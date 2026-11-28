@@ -69,6 +69,7 @@
   <data name="ObsPreview" xml:space="preserve"><value>OBS camera preview</value></data>
   <data name="ObsPreviewWaiting" xml:space="preserve"><value>Waiting for the OBS preview · {0}</value></data>
   <data name="Recoverable" xml:space="preserve"><value>The saved draft and order of this service can be recovered.</value></data>
+  <data name="RecoverableDraft" xml:space="preserve"><value>The saved draft of this service can be recovered.</value></data>
   <data name="RecoverySaveFailed" xml:space="preserve"><value>Could not save the recovery copy · {0}</value></data>
   <data name="RecoverConfirm" xml:space="preserve"><value>Restore the current draft and the worship list to when they were saved?</value></data>
   <data name="RecoverTitle" xml:space="preserve"><value>Recover worship edits</value></data>

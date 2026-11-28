@@ -63,6 +63,7 @@ public partial class CaptionConsole
     // hint stays behind captions and is hidden while one (or the dim one) is drawn.
     private void UpdateHeld()
     {
+        if (!IsVisible) return; // (not seen: laid out when shown, IsVisibleChanged)
         _editor.Held = _captions.Visible && !_captions.ScreenOff ? null
             : new("", _captions.ReadyImage, _captions.ReadyText, _captions.CaptionLines, _captions.ScoreSize,
                 _captions.CaptionBackground, _captions.CaptionForeground);
@@ -176,7 +177,8 @@ public partial class CaptionConsole
 
     private void OpenSettings(object sender, RoutedEventArgs e)
     {
-        Settings.Owner ??= Window.GetWindow(this);
+        if (Window.GetWindow(this) is { } window) Settings.Owner ??= window;
+        else if (HostWindow() is var top and not 0) new System.Windows.Interop.WindowInteropHelper(Settings).Owner = top; // (no WPF window: an ElementHost's form)
         PlaceSettings();
         Settings.Show();
         Settings.Activate();
@@ -187,7 +189,7 @@ public partial class CaptionConsole
     private void PlaceSettings()
     {
         var screens = _screens();
-        if (screens.Count == 0 || Window.GetWindow(this) is not { } host || CaptionWindowPlacement.Bounds(host) is not { } console) return;
+        if (screens.Count == 0 || CaptionWindowPlacement.Bounds(HostWindow()) is not { } console) return;
         var screen = CaptionWindowPlacement.At(new Point(console.Left + console.Width / 2, console.Top + console.Height / 2), screens);
         var size = CaptionWindowPlacement.Bounds(Settings) is { } shown && Settings.IsVisible ? shown.Size
             : new Size(Settings.Width * screen.Scale, Settings.Height * screen.Scale);
@@ -195,6 +197,11 @@ public partial class CaptionConsole
         CaptionWindowPlacement.Apply(Settings, CaptionWindowPlacement.Inside(wanted, screen.WorkArea),
             CaptionWindowPlacement.Minimum(new Size(SettingsMinWidth, SettingsMinHeight), screen));
     }
+
+    // The top-level window the tab is in: its WPF window, else (hosted in another toolkit's window: Axicultuss's
+    // ElementHost) the top-level window of its HWND; 0 while it is in none.
+    private nint HostWindow() => Window.GetWindow(this) is { } window ? new System.Windows.Interop.WindowInteropHelper(window).Handle
+        : PresentationSource.FromVisual(this) is System.Windows.Interop.HwndSource source ? Axicultus.Interop.DesktopWindows.GetRootWindow(source.Handle) : 0;
 
     // ---- the settings window's screens ----
 
@@ -269,12 +276,19 @@ public partial class CaptionConsole
         static double Fixed(Grid grid) => grid.RowDefinitions.Where(row => !row.Height.IsStar).Sum(row => row.ActualHeight);
         double upper = Fixed(Upper) + SourceArea.Margin.Top + source;
         UpperRow.MinHeight = upper; // the splitter over the camera preview stops there
+        // A preview the operator never sized: 16:9 of the column's width, but no taller than leaves the rest of the tab in
+        // view (a wide, short column pushed the look row out; a047 design 2g.8). A height the operator gave is kept. (On the
+        // stage, not its row: an auto row measures what it holds with no height limit.)
+        Stage.MaxHeight = !StageRow.Height.IsAuto ? double.PositiveInfinity : Math.Max(StageRow.MinHeight,
+            Body.ViewportHeight - upper - Column.RowDefinitions[1].ActualHeight - Column.RowDefinitions[3].ActualHeight - 2); // (2: layout rounding)
         double least = upper + Fixed(Column);
         // The column's width comes and goes with its scroll bar, and the camera row and the look row with the width: a
         // least height that followed every such change would show and hide the bar for ever (a layout loop). It grows at
         // once; it shrinks only by more than the bar's change can make (a little extra to scroll, never a control cut).
         Fits++;
-        if (least > Column.MinHeight || Column.MinHeight - least > ScrollBarSlack) Column.MinHeight = least;
+        // (a preview at its cap no longer follows the width: no loop to guard against, the column fits at once)
+        bool capped = StageRow.Height.IsAuto && Stage.ActualHeight >= Stage.MaxHeight - 1;
+        if (least > Column.MinHeight || Column.MinHeight - least > ScrollBarSlack || capped && least < Column.MinHeight) Column.MinHeight = least;
     }
 
     private const double ScrollBarSlack = 64;
@@ -296,7 +310,7 @@ public partial class CaptionConsole
 
     private void WatchColumn()
     {
-        foreach (var part in new FrameworkElement[] { TopBar, ModeTrack, TakeButton, InstantRow, Status, NavBar, Stage, LookRow })
+        foreach (var part in new FrameworkElement[] { TopBar, ModeTrack, TakeButton, InstantRow, Status, RecoveryHint, NavBar, Stage, LookRow, Body })
             part.SizeChanged += (_, _) => RefitColumn();
         EventHandler refit = (_, _) => RefitColumn();
         var fonts = new[] { Control.FontSizeProperty, Control.FontFamilyProperty }
@@ -345,6 +359,7 @@ public partial class CaptionConsole
 
     private void UpdateSteps()
     {
+        if (!IsVisible) return; // (not seen: built when shown)
         bool following = ScreenMode.IsChecked == true && _captions.Following && _captions.Deck != null;
         CaptionPage[] pages = ScreenMode.IsChecked == true && !following && _captions.Mirroring ? [.. _host.OutputPages] : [];
         _pageSteps = pages.Length > 0;

@@ -69,6 +69,7 @@
   <data name="ObsPreview" xml:space="preserve"><value>OBS 카메라 미리보기</value></data>
   <data name="ObsPreviewWaiting" xml:space="preserve"><value>OBS 미리보기 대기 · {0}</value></data>
   <data name="Recoverable" xml:space="preserve"><value>이 예배의 저장된 초안과 순서를 복구할 수 있습니다.</value></data>
+  <data name="RecoverableDraft" xml:space="preserve"><value>이 예배의 저장된 초안을 복구할 수 있습니다.</value></data>
   <data name="RecoverySaveFailed" xml:space="preserve"><value>복구본 저장 실패 · {0}</value></data>
   <data name="RecoverConfirm" xml:space="preserve"><value>현재 편집 초안과 예배 순서를 저장한 시점으로 복구할까요?</value></data>
   <data name="RecoverTitle" xml:space="preserve"><value>예배 편집 복구</value></data>

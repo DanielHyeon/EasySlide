@@ -83,7 +83,7 @@ public sealed partial class CaptionConsoleTests
         async (console, obs, path, profile) =>
         {
             Assert.False(await Until(console, () => obs.Connection != null, 1000));
-            Assert.Equal(CaptionText.Get("CaptionConsole", "Recoverable"), console.Status.Text);
+            Assert.Equal(Visibility.Visible, console.RecoveryHint.Visibility);
             Assert.Contains(CaptionText.Get("CaptionConsole", "ObsUnreadConnectSaves"), console.ObsLabel.Text);
             Assert.Equal(CaptionText.Get("CaptionConsole", "ObsUnreadConnectSaves"), console.Settings.SettingsStatus.Text);
         }, recoverable: true);
@@ -156,7 +156,7 @@ public sealed partial class CaptionConsoleTests
         Assert.False(console.Settings.RecoverButton.IsEnabled);
         await SaveOwnDraft(console, store, host, "이번 실행 초안");
         await show();
-        Assert.NotEqual(CaptionText.Get("CaptionConsole", "Recoverable"), console.Status.Text);
+        Assert.Equal(Visibility.Collapsed, console.RecoveryHint.Visibility);
         Assert.False(console.Settings.RecoverButton.IsEnabled);
     });
 
@@ -167,9 +167,9 @@ public sealed partial class CaptionConsoleTests
     {
         Assert.True(await Until(console, () => console.Settings.RecoverButton.IsEnabled)); // read when made
         await SaveOwnDraft(console, store, host, "이번 실행 초안");
-        console.Status.Text = "";
+        console.RecoveryHint.Visibility = Visibility.Collapsed;
         await show();
-        Assert.Equal(CaptionText.Get("CaptionConsole", "Recoverable"), console.Status.Text);
+        Assert.Equal(Visibility.Visible, console.RecoveryHint.Visibility);
         Assert.True(console.Settings.RecoverButton.IsEnabled);
         var kept = (CaptionRecovery)typeof(CaptionConsole).GetField("_recoverable", Private)!.GetValue(console)!; // what Recover restores
         Assert.Equal("앞선 실행 초안", kept.Draft);
@@ -191,9 +191,9 @@ public sealed partial class CaptionConsoleTests
             held.Set();
             Assert.True(await Until(console, () => DraftSaved(store, host, "이번 실행 초안")));
             await Pump(console, 100);
-            console.Status.Text = "";
+            console.RecoveryHint.Visibility = Visibility.Collapsed;
             await show();
-            Assert.Equal(CaptionText.Get("CaptionConsole", "Recoverable"), console.Status.Text);
+            Assert.Equal(Visibility.Visible, console.RecoveryHint.Visibility);
             Assert.True(console.Settings.RecoverButton.IsEnabled);
             Assert.Equal("앞선 실행 초안", ((CaptionRecovery)typeof(CaptionConsole).GetField("_recoverable", Private)!.GetValue(console)!).Draft);
         }, isItem: item =>
@@ -228,7 +228,7 @@ public sealed partial class CaptionConsoleTests
         await store.SaveAsync(new CaptionRecovery(1, 1, host.PlanName, "다른 저장", null, 1, "", [], [], []));
         await show();
         Assert.True(await Until(console, () => console.Settings.RecoverButton.IsEnabled));
-        Assert.Equal((2, CaptionText.Get("CaptionConsole", "Recoverable")), (loaded, console.Status.Text));
+        Assert.Equal((2, Visibility.Visible), (loaded, console.RecoveryHint.Visibility));
     });
 
     private enum ObsStart { BeforeTheTab, AfterTheTab, Never }

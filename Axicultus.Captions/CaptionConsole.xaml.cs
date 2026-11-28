@@ -64,6 +64,7 @@ public partial class CaptionConsole : UserControl
         captions.SetVisible(false); // a new console starts hidden; the Show button puts the caption on air
         Settings = new CaptionSettingsWindow();
         InitializeComponent();
+        if (_recovery == null) RecoveryHint.Text = CaptionText.Get("CaptionConsole", "RecoverableDraft"); // (a host that keeps its own worship order)
         Strip = new CaptionTabStrip { DataContext = _editor };
         Strip.AirButton.Click += BackToDraft;
         WireSettings();
@@ -104,10 +105,16 @@ public partial class CaptionConsole : UserControl
         Draft.LostKeyboardFocus += (_, _) => { if (_compositionCommit == null) _editor.IsComposing = false; };
         _debounce.Tick += async (_, _) => { _debounce.Stop(); await SaveAsync(); };
         _previewTimer.Tick += ReadObsPreview;
+        // A tab that is not seen (the other tab shown) does no visual work on a change: on each turn of the screen its
+        // previews' text layout and its steps cost the app's UI thread 50-170 ms (a047 review). The session goes on
+        // following and publishing; the held preview, the on-air preview and the steps are brought up to date when shown.
+        PreviewCaption.DataContext = null; // (bound to the session while seen: below)
         IsVisibleChanged += (_, _) =>
         {
             UpdatePreviewTimer();
             StartWhenUsed();
+            PreviewCaption.DataContext = IsVisible ? _captions : null;
+            if (IsVisible) UpdateHeld();
             // (a step put on air while the tab was hidden was not scrolled to: once laid out, it is)
             if (IsVisible) Dispatcher.InvokeAsync(() => { if (!_closed) UpdateSteps(); }, DispatcherPriority.Loaded);
             if (IsVisible && _host.OutputItem == null) StagePickedRow(); // an empty panel: the row already picked
@@ -306,11 +313,8 @@ public partial class CaptionConsole : UserControl
             }
             if (_closed) return;
             RecoverButton.IsEnabled = _recoverable != null;
-            if (_recoverable != null)
-            {
-                _revision = Math.Max(_revision, _recoverable.Revision);
-                Status.Text = CaptionText.Get("CaptionConsole", "Recoverable");
-            }
+            ShowRecoveryHint();
+            if (_recoverable != null) _revision = Math.Max(_revision, _recoverable.Revision);
         }
         catch (Exception ex) when (IsFileError(ex))
         {
@@ -319,6 +323,11 @@ public partial class CaptionConsole : UserControl
         }
     }
 
+    // The hint of a recovery on offer: a line of its own (the status line is cleared as the tab follows the screen), until
+    // the operator has recovered.
+    private void ShowRecoveryHint() => RecoveryHint.Visibility = _recoverable != null && !_recovered ? Visibility.Visible : Visibility.Collapsed;
+
+    private bool _recovered;
     private bool _savedOwn; // this tab has saved a recovery of its own
     private Task? _recoveryRead; // the last read of the recovery file
 
@@ -334,7 +343,8 @@ public partial class CaptionConsole : UserControl
     private async Task SaveAsync()
     {
         if (!_dirty) return;
-        if (_recoveryRead is { IsCompleted: false } reading)
+        // (closing: no wait, the last draft is queued at once, before the host lets the store go; a047 design 2g.9)
+        if (_recoveryRead is { IsCompleted: false } reading && !_closed)
         {
             await Task.WhenAny(reading); // (its failure is LoadRecovery's to tell)
             if (!_dirty) return;
@@ -428,6 +438,8 @@ public partial class CaptionConsole : UserControl
             _captions.History.Clear();
             _captions.History.AddRange(saved.History);
             Told = warning ?? CaptionText.Get("CaptionConsole", "Recovered");
+            _recovered = true;
+            ShowRecoveryHint();
         }
         finally { _editor.IsRestoring = false; }
     }

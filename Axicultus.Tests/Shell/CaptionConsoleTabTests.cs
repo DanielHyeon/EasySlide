@@ -63,8 +63,10 @@ public sealed partial class CaptionConsoleTests
         main.GoToOutputLyricsPageCommand.Execute(1); // the operator turns the output panel from the live tab
         await Pump(console, 300);
         Assert.Equal("둘째 절", session.PublicText);
-        Assert.Equal("2/3", ((CaptionConsoleViewModel)console.DataContext).CurrentStep?.Label);
+        // (a047 review: the hidden tab does no visual work on a turn; its steps are brought up to date when it is seen)
         console.Visibility = Visibility.Visible;
+        await Pump(console, 300);
+        Assert.Equal("2/3", ((CaptionConsoleViewModel)console.DataContext).CurrentStep?.Label);
     });
 
     // The camera preview is resized with the splitter over it (as the main window's live view is): the typed box or the

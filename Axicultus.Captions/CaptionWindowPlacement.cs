@@ -43,12 +43,12 @@ internal static class CaptionWindowPlacement
         new(Math.Min(design.Width, screen.WorkArea.Width / screen.Scale), Math.Min(design.Height, screen.WorkArea.Height / screen.Scale));
 
     /// <summary>A shown window's rectangle in pixels (where it really is, maximized too); null before it has a handle.</summary>
-    internal static Rect? Bounds(Window window)
-    {
-        var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
-        return handle != 0 && Axicultus.Interop.DesktopWindows.GetWindowRect(handle, out var bounds) && bounds.Width > 0
+    internal static Rect? Bounds(Window window) => Bounds(new System.Windows.Interop.WindowInteropHelper(window).Handle);
+
+    /// <summary>A window's rectangle in pixels by its handle; null for none.</summary>
+    internal static Rect? Bounds(nint handle) =>
+        handle != 0 && Axicultus.Interop.DesktopWindows.GetWindowRect(handle, out var bounds) && bounds.Width > 0
             ? new Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height) : null;
-    }
 
     /// <summary>Puts the window at the pixel rectangle (before it is shown: no jump), with its minimum for that screen.</summary>
     internal static void Apply(Window window, Rect bounds, Size minimum)

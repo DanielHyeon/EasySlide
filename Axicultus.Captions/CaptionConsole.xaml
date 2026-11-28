@@ -342,9 +342,15 @@
                 </DockPanel>
             </Grid>
 
-            <!-- What the tab last did or why it could not: one line (its full text in the tool tip), so nothing moves. -->
-            <TextBlock x:Name="Status" Grid.Row="2" Margin="0,6,0,0" Style="{StaticResource Quiet}" TextTrimming="CharacterEllipsis"
-                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.LiveSetting="Polite" />
+            <!-- What the tab last did or why it could not: one line (its full text in the tool tip), so nothing moves. Below
+                 it, a recovery on offer: a line of its own, until the operator recovers it or the tab closes (a047 design 2d). -->
+            <StackPanel Grid.Row="2" Margin="0,6,0,0">
+                <TextBlock x:Name="Status" Style="{StaticResource Quiet}" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock x:Name="RecoveryHint" Style="{StaticResource Quiet}" TextTrimming="CharacterEllipsis" Visibility="Collapsed"
+                           Text="{loc:Text CaptionConsole.Recoverable}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                           AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
 
             <!-- Following: the steps back and on, where the caption is (the item or deck, the slide and row), and sync. -->
             <Grid x:Name="NavBar" Grid.Row="3" Margin="0,8,0,0" Visibility="{Binding IsChecked, ElementName=ScreenMode, Converter={StaticResource Shown}}">

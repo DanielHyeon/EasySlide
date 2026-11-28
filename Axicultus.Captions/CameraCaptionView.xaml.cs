@@ -29,11 +29,27 @@ public partial class CameraCaptionView : Border
 
     private void Refit(object? sender, System.Windows.Data.DataTransferEventArgs e) => Refit();
 
+    // The fits made (text, lines, width, base size, font -> font size, area height): a change is told by each of the bindings
+    // (a new caption: three fits of one text), and a fit of a long passage costs the UI thread 50-200 ms (a047 review);
+    // a text fitted before is given its size again without laying it out. (Cleared when full: pages come back, not all.)
+    private readonly System.Collections.Generic.Dictionary<(string Text, int Lines, double Width, double Font, System.Windows.Media.FontFamily Family), (double Size, double Height)> _fits = [];
+
     private void Refit()
     {
         // Tags carry the caption's lines and score size.
         LowerThirdImage.MaxHeight = _screen.Height * CaptionStyle.ScoreHeight(LowerThirdImage.Tag is int score ? score : 1);
-        CaptionFit.Apply(LowerThirdText, LowerThirdArea, Width - LowerThirdArea.Padding.Left - LowerThirdArea.Padding.Right, _font,
-            LowerThirdText.Tag is int lines ? lines : 3);
+        double width = Width - LowerThirdArea.Padding.Left - LowerThirdArea.Padding.Right;
+        var key = (LowerThirdText.Text ?? "", LowerThirdText.Tag is int lines ? lines : 3, width, _font, LowerThirdText.FontFamily);
+        if (_fits.TryGetValue(key, out var fit))
+        {
+            LowerThirdText.FontSize = fit.Size;
+            LowerThirdText.LineHeight = fit.Size * CaptionFit.Spacing;
+            LowerThirdArea.Height = fit.Height;
+            return;
+        }
+        CaptionFit.Apply(LowerThirdText, LowerThirdArea, width, _font, key.Item2);
+        if (!(width > 0) || !(_font > 0)) return; // (not fitted: nothing to keep)
+        if (_fits.Count >= 256) _fits.Clear();
+        _fits[key] = (LowerThirdText.FontSize, LowerThirdArea.Height);
     }
 }
