@@ -4,6 +4,8 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net11.0-windows7.0</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- the camera caption tab (Axicultus.Captions) is WPF, hosted in this WinForms app (a047) -->
+    <UseWPF>true</UseWPF>
     <EnableUnsafeBinaryFormatterSerialization>true</EnableUnsafeBinaryFormatterSerialization>
     <Platforms>AnyCPU;x64</Platforms>
     <AssemblyName>Axicultuss</AssemblyName>
@@ -68,6 +70,8 @@
     <PackageReference Include="NetOffice.PowerPoint" Version="1.7.4.11" />
     <PackageReference Include="NetOffice.Word" Version="1.7.4.11" />
     <PackageReference Include="System.Data.SQLite.Core" Version="1.0.119" />
+    <!-- the caption server of the camera captions (a047): the PC needs the ASP.NET Core runtime -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
   <ItemGroup>
@@ -101,6 +105,8 @@
     <!-- 공통 도메인(§9.4/B-3 Phase 1): CommonEnum 등은 Axicultus.Core 로 이동. -->
     <ProjectReference Include="..\Axicultus.ScoreEditor\Axicultus.ScoreEditor.csproj" />
     <ProjectReference Include="..\Axicultus.Core\Axicultus.Core.csproj" />
+    <!-- The camera captions shared with Axicultus (a047). -->
+    <ProjectReference Include="..\Axicultus.Captions\Axicultus.Captions.csproj" />
   </ItemGroup>
 
 </Project>

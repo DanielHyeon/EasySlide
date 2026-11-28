@@ -106,6 +106,25 @@ namespace Axicultus.SQLite;
 			}
 		}
 
+		/// <summary>
+		/// Opens the file read-only (a missing file is not made) and throws when it cannot: unlike GetDbConnection, the
+		/// caller learns why (a busy or locked file can be tried again).
+		/// </summary>
+		internal static DbConnection OpenReadOnly(string path)
+		{
+			var connection = new DbConnection(ConnectionStringForFile(path, readOnly: true));
+			try
+			{
+				connection.Open();
+				return connection;
+			}
+			catch
+			{
+				connection.Dispose();
+				throw;
+			}
+		}
+
 		public static DataTable GetRecordSet(DbConnection connection, string sql) => GetDataTable(connection, sql);
 
 		// Obsolete: Use GetDataAdapter instead

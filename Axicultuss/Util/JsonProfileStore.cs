@@ -30,6 +30,9 @@ internal sealed class JsonProfileStore : IRegistrySettingsStore
             Encoding.UTF8.GetBytes(this.path.ToUpperInvariant())));
     }
 
+    /// <summary>The settings file, as resolved when the store was made (a full path).</summary>
+    internal string FilePath => path;
+
     private (DateTime, long) GetStamp()
     {
         var file = new FileInfo(path);
