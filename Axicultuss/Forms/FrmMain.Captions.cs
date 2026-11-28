@@ -16,7 +16,7 @@ namespace Axicultus;
 /// <summary>
 /// The camera caption tab of the output column (a047 Phase 2): the tab strip over the column and the caption tab in its
 /// place (the shared Axicultus.Captions library, WPF, in two ElementHosts), the Output menu's two items (F2, F6), and the
-/// commands the caption host takes from this form. The captions never take the main form down: their start and every
+/// commands the caption host takes from this form, and (Phase 2b) the camera caption over the show window. The captions never take the main form down: their start and every
 /// callback are guarded and logged; on a failure only the captions stop.
 /// </summary>
 public partial class FrmMain : ICaptionCommands
@@ -66,7 +66,17 @@ public partial class FrmMain : ICaptionCommands
             _globalShortcuts.TypingInCaptions = () => IsCaptionTextInput(SwInput.Keyboard.FocusedElement, _captionConsole, _captionConsole?.Settings);
             _captionHost = new WinFormsCaptionHost(this);
             string folder = _captionHost.StorageFolder;
-            _captionSession = new CaptionSession(_captionHost.Live, null, Path.Combine(folder, "caption-style.json"));
+            _captionSession = NewCaptionSession(_captionHost.Live, Path.Combine(folder, "caption-style.json"));
+            // The camera caption on the congregation screen follows the state the host polls and the session's caption
+            // (F6, the destination "camera"): nothing in the show window or the show's start and end calls it (design 2h.1).
+            _captionHost.Polled += FollowShowWithCameraCaption;
+            _captionSession.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(CaptionSession.HasAudienceText)) FollowShowWithCameraCaption();
+            };
+            // The main form's own show end (GoLive(false): the button, F12, the show window telling it stopped) unchecks the
+            // Go Live box first, before its clean-up: the caption goes at that moment (design 2i.3).
+            cbGoLive.CheckedChanged += (_, _) => { if (!cbGoLive.Checked) ConcealCameraCaption(); };
             _captionServer = new CaptionBroadcastServer(_captionSession, CaptionServerPort);
             _captionRecovery = new CaptionRecoveryStore(Path.Combine(folder, "CaptionRecovery"));
             _captionObs = new ObsOperator(folder, System.Windows.Threading.Dispatcher.CurrentDispatcher);
@@ -175,7 +185,6 @@ public partial class FrmMain : ICaptionCommands
         var console = new CaptionConsole(_captionHost!, _captionSession!, _captionServer!, _captionRecovery!, _captionObs!);
         CaptionTheme.Apply(console, dark: false); // (Axicultuss has a light look only)
         ElementHost.EnableModelessKeyboardInterop(console.Settings); // typing in the settings window
-        console.ToCamera.Visibility = Sw.Visibility.Collapsed; // no camera caption on the output screen yet (a047 Phase 2b)
         console.Ended += CaptionsEnded;
         console.Strip.CaptionTab.IsChecked = captionTab;
         console.Strip.LiveTab.Checked += (_, _) => ShowCaptionColumn();
@@ -329,6 +338,8 @@ public partial class FrmMain : ICaptionCommands
     {
         if (_captionsEnded) return;
         _captionsEnded = true;
+        Guard("close the camera caption", () => _cameraCaption?.Close());
+        _cameraCaption = null;
         Guard("end the caption tab", () => _captionConsole?.EndSession());
         Guard("stop following the output for the captions", () => _captionHost?.Dispose());
         var (server, obs) = (_captionServer, _captionObs);
@@ -340,6 +351,89 @@ public partial class FrmMain : ICaptionCommands
         }).Wait(TimeSpan.FromSeconds(3)));
         Guard("save the caption recovery", () => _captionRecovery?.Dispose()); // (waits for the tab's last save)
         Guard("end the caption session", () => _captionSession?.Dispose());
+    }
+
+    // ---- the camera caption on the congregation screen (a047 design 2.13, 2h) ----
+
+    private CameraCaptionWindow? _cameraCaption;
+    private bool _cameraCaptionFailed;
+
+    /// <summary>The camera caption window over the show window, once made (the harness looks at it).</summary>
+    internal CameraCaptionWindow? CameraCaption => _cameraCaption;
+
+    // After each poll of the host and each change of the session's caption for the camera: the caption window shown over
+    // the show window's area, or hidden. The show window is only read (its handle, bounds, visibility). A failure stops the
+    // camera caption for this run (logged once, not tried again 5 times a second); the show goes on as always.
+    private void FollowShowWithCameraCaption()
+    {
+        if (_captionsEnded || _cameraCaptionFailed || _captionSession is not { } session) return;
+        try
+        {
+            var show = LiveShow;
+            if (show != null && !ReferenceEquals(show, _watchedShow)) // (the show window object, made again after a failed load)
+            {
+                _watchedShow = show;
+                // Its hide (after the show end's clean-up) and its handle's end are followed at once, not at the next poll:
+                // an owned window stays shown when its owner is only hidden (design 2i.3). Its events, heard from here.
+                show.VisibleChanged += (_, _) => FollowShowWithCameraCaption();
+                show.HandleDestroyed += (_, _) => ConcealCameraCaption();
+            }
+            bool shown = show is { IsDisposed: false, IsHandleCreated: true, Visible: true };
+            var area = shown ? CameraCaptionRules.Area(show!.Bounds, new System.Drawing.Rectangle(Gf.LS_Left, Gf.LS_Top, Gf.LS_Width, Gf.LS_Height)) : default;
+            if (!CameraCaptionRules.Shows(Gf.ShowRunning, shown, Gf.ShowLiveBlack, session.HasAudienceText, area))
+            {
+                _cameraCaption?.Conceal();
+                return;
+            }
+            if (_cameraCaption is { } made && made.OwnerHandle != show!.Handle) // another show window: one owned by it
+            {
+                _cameraCaption = null;
+                Guard("close the camera caption of an earlier show window", made.Close);
+            }
+            if (_cameraCaption == null)
+            {
+                // (a cloak that failed: not shown, written while it repeats (throttled), tried again at the next poll; not latched)
+                var window = new CameraCaptionWindow(session, show!.Handle, error => WriteDebugLogThrottled("cloak the camera caption", error));
+                window.Closed += (_, _) => { if (_cameraCaption == window) _cameraCaption = null; }; // (also when its show window goes)
+                _cameraCaption = window;
+            }
+            _cameraCaption.Reveal(area);
+        }
+        catch (Exception error)
+        {
+            _cameraCaptionFailed = true;
+            WriteDebugLogThrottled("show the camera caption on the congregation screen", error);
+            var window = _cameraCaption;
+            _cameraCaption = null;
+            Guard("close the camera caption", () => window?.Close());
+        }
+    }
+
+    private FrmLaunchShow? _watchedShow;
+
+    private void ConcealCameraCaption() => Guard("hide the camera caption", () => _cameraCaption?.Conceal());
+
+    /// <summary>
+    /// The caption session. In Axicultuss the destination "camera" starts off unless a saved choice of "on" is read (design 2i.1):
+    /// the congregation screen shows the full text already. Turned off through the library's own setter, which saves it,
+    /// so from then on the operator's choice rules. (The library's default, on, stays for the WPF app.)
+    /// </summary>
+    internal static CaptionSession NewCaptionSession(Axicultus.Wpf.Captions.ICaptionLiveSource live, string stylePath)
+    {
+        var session = new CaptionSession(live, null, stylePath);
+        // Decided from what was read: a file that is missing, locked, not JSON or without a camera choice leaves the library
+        // on its default (on); only a saved "on" keeps it on. (Turning it off saves the style, over an unreadable file too.)
+        if (SavedCamera(stylePath) != true) session.AudienceEnabled = false;
+        return session;
+    }
+
+    private sealed record CameraChoice(bool? Camera = null);
+
+    // The style file's camera choice, read with the library's tolerant reader; null when there is none to read.
+    private static bool? SavedCamera(string stylePath)
+    {
+        try { return File.Exists(stylePath) ? SettingsJson.Read<CameraChoice>(File.ReadAllText(stylePath))?.Camera : null; }
+        catch (Exception) { return null; } // (unreadable: no choice was read)
     }
 
     // ---- ICaptionCommands (a047 design 4) ----

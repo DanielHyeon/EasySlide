@@ -14,7 +14,7 @@
   <data name="TabName" xml:space="preserve"><value>카메라 자막 탭</value></data>
   <data name="Destinations" xml:space="preserve"><value>내보낼 곳</value></data>
   <data name="ToCamera" xml:space="preserve"><value>카메라</value></data>
-  <data name="ToCameraTip" xml:space="preserve"><value>Axicultus 송출 화면의 카메라 하단 자막</value></data>
+  <data name="ToCameraTip" xml:space="preserve"><value>송출 화면의 카메라 하단 자막</value></data>
   <data name="ToObsTip" xml:space="preserve"><value>OBS 브라우저 소스 (http://127.0.0.1:17948/)</value></data>
   <data name="ObsNotConnected" xml:space="preserve"><value>OBS 연결 전</value></data>
   <data name="Settings" xml:space="preserve"><value>설정…</value></data>

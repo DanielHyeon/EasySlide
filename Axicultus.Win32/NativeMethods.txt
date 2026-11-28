@@ -10,6 +10,7 @@ DeleteObject
 DEV_BROADCAST_DEVICEINTERFACE_W
 DrawFocusRect
 DrawTextW
+DwmSetWindowAttribute
 EnumWindows
 ExcludeClipRect
 FillRect
@@ -26,6 +27,7 @@ GetKeyboardState
 GetKeyState
 GetObjectW
 GetTextColor
+GetWindow
 GetWindowLongPtrW
 GetWindowLongW
 GetWindowRect

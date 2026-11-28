@@ -63,6 +63,9 @@ internal sealed class WinFormsCaptionHost : ICaptionHost, IDisposable
 
     public event EventHandler<CaptionHostChange>? Changed;
 
+    /// <summary>After each poll, changed or not (the camera caption window follows the show window from it, design 2h.1).</summary>
+    internal event Action? Polled;
+
     /// <summary>The timer's work: reads the state, then tells what changed since it last told (a test calls it).</summary>
     internal void Poll()
     {
@@ -86,7 +89,18 @@ internal sealed class WinFormsCaptionHost : ICaptionHost, IDisposable
             if (pickChanged) Raise(CaptionHostChange.Picked);
         }
         catch (Exception error) { Fail("follow the output for the captions", error); }
-        finally { _polling = false; }
+        finally
+        {
+            _polling = false;
+            // (a failed poll too: the camera caption still decides to hide, design 2i.3)
+            const string following = "follow the show for the camera caption";
+            try
+            {
+                Polled?.Invoke();
+                Succeed(following);
+            }
+            catch (Exception error) { Fail(following, error); }
+        }
     }
 
     // Each listener on its own: one failing does not keep the change from the others.

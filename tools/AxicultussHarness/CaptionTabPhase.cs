@@ -207,8 +207,8 @@ internal static partial class Program
             Note($"the output column right after start: item '{Gf.OutputItem.Title}' [{Gf.OutputItem.Type}] slide {Gf.OutputItem.CurSlide}/{Gf.OutputItem.TotalSlides}, " +
                 $"host item {host.OutputItem?.Id ?? "none"}, text '{Trim(host.OutputText)}', {host.OutputPages.Count} page(s), live {host.Live.Current.State}, " +
                 $"preview '{Gf.PreviewItem.Title}' [{Gf.PreviewItem.Type}], picked {host.Picked?.Id ?? "none"}");
-            Check(console.ToCamera.Visibility == Sw.Visibility.Collapsed,
-                "the destination \"camera\" is not offered (a047 Phase 2b)");
+            Check(console.ToCamera.Visibility == Sw.Visibility.Visible,
+                "the destination \"camera\" is offered (a047 Phase 2b)");
             Check(tabItem.ShortcutKeys == Keys.F2 && onAirItem.ShortcutKeys == Keys.F6 && tabItem.OwnerItem == Field<ToolStripMenuItem>(form, "Menu_MainOutput"),
                 $"Output menu: '{tabItem.Text}' F2 and '{onAirItem.Text}' F6");
             var shortcuts = new Dictionary<string, Keys> { ["Menu_ClearScreen"] = Keys.F3, ["Menu_RestartCurrentItem"] = Keys.F5, ["Menu_BlackScreen"] = Keys.F9,

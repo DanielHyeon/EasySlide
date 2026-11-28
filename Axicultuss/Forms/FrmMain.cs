@@ -3076,7 +3076,8 @@ public partial class FrmMain : Form
     /// UpdateWorshipShowIcons(). The initialisation may have stopped anywhere, even after a slide
     /// show or media had started on the projector, so all of that is needed. Each step is guarded:
     /// whatever throws, this form ends in "show off" with ShowRunning false. Setting cbGoLive.Checked
-    /// raises no event (its only handler is Click), so the nested GoLive(false) re-enters nothing.
+    /// raises CheckedChanged, whose only listener hides the camera caption (FrmMain.Captions.cs) and must
+    /// never call back into GoLive; its Click handler is not raised, so the nested GoLive(false) re-enters nothing.
     /// </summary>
     private void EndFailedShowStart()
     {

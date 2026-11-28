@@ -39,10 +39,10 @@
 
 - Goal: 쇼가 도는 동안 자막이 회중 화면 아래쪽에 보인다(내보낼 곳 "카메라").
 - Scope: design 2.13. 쇼 창의 그리기 코드는 바꾸지 않는다.
-- [ ] 2b.1 실패하는 테스트 먼저: 자막 창이 보이는 조건(쇼·송출·"카메라"·검은 화면), 영역 맞추기 계산
-- [ ] 2b.2 자막 창(투명, 클릭 통과, 활성화되지 않음)과 열기·닫기·영역 맞추기, 쇼 창을 만들고 끝내는 곳의 호출
-- [ ] 2b.3 내보낼 곳 "카메라" 선택을 Axicultuss에서 켜기
-- [ ] 2b.4 하네스 `captionshow` 단계: 찬양 항목으로 쇼를 잠깐 띄워 자막 창이 회중 화면 영역에 보이는지, 자막을 끄면 숨는지, 검은 화면에서 숨는지, 쇼가 끝나면 사라지는지, 본창의 키보드 포커스가 그대로인지. 그림 저장
+- [x] 2b.1 실패하는 테스트 먼저: 자막 창이 보이는 조건(쇼·송출·"카메라"·검은 화면), 영역 맞추기 계산
+- [x] 2b.2 자막 창(투명, 클릭 통과, 활성화되지 않음)과 열기·닫기·영역 맞추기, 쇼 창을 만들고 끝내는 곳의 호출
+- [x] 2b.3 내보낼 곳 "카메라" 선택을 Axicultuss에서 켜기
+- [x] 2b.4 하네스 `captionshow` 단계: 찬양 항목으로 쇼를 잠깐 띄워 자막 창이 회중 화면 영역에 보이는지, 자막을 끄면 숨는지, 검은 화면에서 숨는지, 쇼가 끝나면 사라지는지, 본창의 키보드 포커스가 그대로인지. 그림 저장
 - Tests: 2b.1, 하네스 `captionshow`, 자막을 끈 상태의 회중 화면이 변경 전과 같은지(자막 창이 숨겨져 있음)
 - DoD: 하네스 통과, 실제 폴더 unchanged, 쇼 창 그리기 파일(`ImageTransitionControl*.cs`, `gfDisplay.cs`)에 변경 없음, 사람이 확인할 것에 "PowerPoint 쇼 위의 자막"과 "수동 영역 지정" 기록
 - Constraints: 쇼를 띄우는 하네스 단계는 짧게 하고 끝나면 반드시 쇼를 멈춘다. PowerPoint를 띄우는 단계는 넣지 않는다.
@@ -222,3 +222,47 @@
 - 그림(총괄이 봄): 화면이 켜져 있던 실행의 본창 그림(`a047p2c-captiontab-steps.png`, `-ppt.png`): 탭 줄 `라이브 / ● 자막`, 쪽 단계 카드와 노란 번호, 탭 안에 들어온 미리보기와 잘리지 않은 자막 네 줄, 아래의 모양·내보낼 곳 줄이 스크롤 없이 보인다. PPT는 악보 줄 단계(1-1 … 5-1)와 미리보기의 악보 줄. 마지막 실행은 화면이 꺼진 뒤라(무입력 90분) 화면을 찍는 그림에 WPF 부분이 비어 나왔고, WPF가 직접 그린 그림(`a047p2-verify-captiontab-steps-wpf.png`)으로 같은 배치를 확인했다.
 - 사람이 확인할 것(하네스로 볼 수 없음): 자막 탭 안에 포커스가 있을 때 실제 F2·F6·F3·F5·F9·F11·F12·Space·화살표, 한글 조합 입력(직접 입력 칸, 설정 창), Tab으로 본창·탭 줄·자막 탭 오가기, 오른쪽 클릭 메뉴, 실제 화살표 후킹에서 키 한 번에 한 번, 영상 재생 중 자막 입력, 실제 OBS, 자막 탭에서 연 설정 창의 위치.
 - 받아들인 것: 같은 행을 다시 클릭해도 다시 올라가지 않는다(같은 행은 같은 고르기다. 다른 행을 고르거나 송출 칸으로 보내기를 쓴다). 탭이 보이는 동안 화살표 후킹이 켜져 있으면 탭 안의 목록·콤보는 화살표로 움직이지 않는다. 후킹이 꺼져 있고 싱크가 꺼져 있으면 자막 탭에 포커스가 있을 때 화살표가 송출을 넘기지 않는다(design 4의 표).
+
+### Phase 2b (구현자, 2026-11-29, design 2.13·2h)
+
+- 새 파일: `Axicultuss\Captions\CameraCaptionWindow.cs`(규칙 `CameraCaptionRules.Shows`·`Area`, 창 `CameraCaptionWindow`), `Axicultuss.Tests\CameraCaptionWindowTests.cs`, `tools\AxicultussHarness\CaptionShowPhase.cs`. 기존 파일: `FrmMain.Captions.cs`(구독 두 줄, `FollowShowWithCameraCaption`, `EndCaptions`의 닫기, "카메라" 상자를 숨기던 줄 삭제), `WinFormsCaptionHost.cs`(`Polled` 사건), `Axicultus.Win32\NativeMethods.txt`(`SetWindowLongPtrW`), 자막 라이브러리 `CaptionConsole(.ko).resx`의 `ToCameraTip`("Axicultus" 뺌), 하네스 `Program.cs`(단계 등록)·`CaptionTabPhase.cs`("카메라" 확인을 "보임"으로)·`README.md`. 쇼 창·송출 로직 파일과 `FrmMain.Designer.cs` 변경 0. 자세한 것은 design 4 "회중 화면의 카메라 자막".
+- 테스트 먼저: 코드 전 빌드 오류 8줄(`CameraCaptionRules` 없음 7, `CameraCaptionWindow` 없음 1). 코드 뒤 새 테스트 11개(이론 6행 포함) 통과. 창 테스트는 화면 밖 좌표에서 확장 스타일(NOACTIVATE·TRANSPARENT·TOOLWINDOW·TOPMOST, APPWINDOW 아님), 주인, 픽셀 자리, 전경 창 그대로, WPF 단위의 맞춤 폭, 숨김 뒤 같은 핸들, 쇼 창이 없어지면 함께 닫힘을 본다.
+- 빌드: 솔루션 Debug·Release `--no-incremental` 오류 0, 경고 1805(같음, 바꾼 파일의 경고 0). 테스트: 분석기 20, `Axicultuss.Tests` 579 통과 / 2 건너뜀(569 + 10, 마지막에 1개 더해 580), `Axicultus.Tests` 3900 / 22. 실패 0.
+- 하네스 `captionshow`: `a047p2b-show1`(종료 1: 화면 캡처 도우미가 같은 그림을 두 번 잠가 `[HARNESS-ERROR]` 4줄, 확인은 모두 PASS), `a047p2b-show2`(종료 0, PASS 31, FAIL 0). 둘 다 실제 폴더·레지스트리 unchanged, 쇼는 `finally`에서 멈춤(`END: the show is not running`). 쇼가 뜬 시간 약 37초. 회중 영역 = 주 모니터의 2560×1440(440,0), 시스템 배율 125%(자막 창 2048×1152 DIP).
+- 회귀: `captiontab`(`a047p2b-captiontab`) PASS 51·FAIL 0, `turncost`(`a047p2b-turncost`) PASS 10·FAIL 0, 둘 다 실제 폴더 unchanged.
+- 쇼 중 쪽 넘김(갈라디아서 2:11-21, 11쪽, 20번씩): 앱 자신의 넘김 평균 약 73~76ms. 자막의 일: 회중 화면에 자막이 보일 때 평균 20~24ms(최대 82~89ms, 처음 보는 쪽의 글 맞춤과 그리기), 자막을 끈 때 평균 0.2~0.5ms(최대 5.7ms).
+- 그림(구현자가 봄, 화면이 켜져 있었음): `a047p2b-show2-on-screen.png`(화면 캡처: 찬양 1쪽 위 아래쪽 88% 폭의 어두운 상자에 1쪽 네 줄), `-on-wpf.png`(WPF가 그린 자막 창: 투명 바탕에 같은 상자), `-black-screen.png`(화면 캡처: 검은색 한 색, 자막 없음), `-off-before-screen.png`·`-off-after-screen.png`(화면 캡처: 자막 없음, 픽셀 0개 다름).
+- 사람이 확인할 것: PowerPoint 쇼 위의 자막(쇼 창 위, `NoPowerpointPanelOverlay`의 0×0 쇼 창), 수동 영역 지정, 단일 모니터 모달 쇼, 시스템 배율과 다른 배율의 모니터, 영상 항목의 미디어 창과의 순서, 실제 F6·F9·F3 키.
+### Phase 2b 적대적 리뷰 반영 (구현자, 2026-11-29, design 2i)
+
+- 먼저 실패한 것: 단위 테스트 `TheRevealLeavesTheShowWindowsZOrder`(`the reveal lifted the show window: other 5, owner 4, caption 3`), `AFailedPollStillTellsPolled`(`Expected: 1 Actual: 0`), "카메라" 처음 값과 가리기 테스트는 대상이 없어 빌드 오류(CS0117 `NewCaptionSession`·`CanRenderNow` 5줄). 하네스: 가리기를 잠시 끈 빌드의 `a047p2bi-nocloak`에서 새 "다시 보인 직후" 확인이 FAIL(상자 671096 픽셀 중 102746만 다름), 그림 `a047p2bi-nocloak-reveal-instant-screen.png`(화면 캡처: 2쪽 가사 위에 1쪽 자막 상자). 화면 밖 창을 `PrintWindow`로 찍는 단위 확인은 0픽셀이라 쓸 수 없었다(하네스의 화면 캡처로 본다).
+- 2i.1: `FrmMain.NewCaptionSession`(설정 파일이 없으면 `AudienceEnabled = false`, 라이브러리가 저장). 테스트: 처음 꺼짐, 켜면 다음에도 켜짐, 끄면 꺼짐, 라이브러리 기본은 켜짐.
+- 2i.2: 창을 WPF `Window`에서 `HwndSource`로 바꾸고, 보일 때 DWM 가리기 → 세 프레임 뒤 풀기. 숨길 때 바로 숨기고 보기를 비운다. 테스트: 처음·다시 보일 때 가려진 채 보이고, 그린 뒤 풀린다, 숨기면 비어 있다.
+- 2i.3: 쇼 창의 `VisibleChanged`·`HandleDestroyed`, 본창 `cbGoLive.CheckedChanged`(꺼질 때)를 `FrmMain.Captions.cs`에서 듣는다(기존 코드 변경 없음). `Polled`는 `finally`에서, 감싸서. 하네스: 쇼를 끌 때 Go Live 상자가 풀리는 순간·쇼 창이 숨는 순간·바로 뒤 모두 자막 창이 이미 숨어 있음.
+- 2i.4: 보이기·숨기기는 `SetWindowPos(SWP_NOOWNERZORDER)`만(실험: `ShowWindow`는 매번 주인을 올리고 `WM_WINDOWPOSCHANGING`에서 막을 수 없다). 자리는 쇼 창 바로 위. 테스트: 첫·둘째 보이기 모두 주인 순서 그대로, 자막은 주인 바로 위, topmost. 하네스: 자막 위의 창 = 처음 보이기 전 쇼 창 위의 창, 자막 아래 = 쇼 창.
+- 2i.6: 숨김·다시 보임을 화면 캡처로도 본다(검은 화면·지우기·"카메라" 끔에서 상자 자리가 자막과 다름, "카메라" 끔은 전체가 자막 창 전 캡처와 0픽셀 다름, 다시 보이면 처음 자막과 거의 같음 159픽셀). 무엇이든 통과하던 줄 둘을 지우고, 캡처가 한 색이면 `NOT CHECKED`. README에 화면 보호기 설정이 남을 수 있음을 적음.
+- 빌드: 솔루션 Debug·Release `--no-incremental` 오류 0, 경고 1805(같음). 테스트: 분석기 20, `Axicultuss.Tests` 584 통과 / 2 건너뜀(569 + 15), `Axicultus.Tests` 3900 / 22. 실패 0.
+- 하네스: `a047p2bi-nocloak`(고치기 전 증명, 종료 1, FAIL 1), `a047p2bi-show1`(종료 0, PASS 40, FAIL 0, NOT CHECKED 0, 쇼 43초, 끝에 쇼 멈춤 확인), 회귀 `a047p2bi-captiontab` PASS 52·FAIL 0, `a047p2bi-turncost` PASS 10·FAIL 0, 모두 실제 폴더·레지스트리 unchanged.
+### Phase 2b `/code-review` 반영 (구현자, 2026-11-29, 여섯 가지)
+
+- 먼저 실패한 것: `TheCameraIsOnOnlyWhenASavedChoiceOfOnWasRead` 4행(JSON이 아님, 카메라 항목 없음, 잘못된 값, 잠긴 파일: 모두 `Expected: False Actual: True`), `APolledFailureIsWrittenAgainAfterACallThatWorked`(`Expected: 2 Actual: 1`).
+- 1: `NewCaptionSession`은 파일이 있는지가 아니라 읽은 것으로 정한다(라이브러리의 `SettingsJson.Read`로 카메라 항목만 읽고, "켜짐"이 읽혔을 때만 켜 둔다). 라이브러리 동작은 그대로. Phase 2 빌드가 저장한 파일의 `"Camera": true`는 그대로 쓰인다: Phase 2 빌드는 배포되지 않았다. Phase 2 빌드를 써 본 운영자는 "카메라" 상자를 한 번 꺼야 한다.
+- 2: 단일 모니터에서 쇼 창의 Esc로 끝내는 길에는 정리 전에 밖에서 들을 사건이 없다(`ProcessCmdKey`가 바로 `StopShowAndTellMainForm`). 쇼 코드를 고치지 않고 한계로 적었다(design 4). 사람이 확인할 것에 더했다.
+- 3: 가리기 호출은 던지지 않는다. 보일 때 실패하면 보이지 않고 다음 읽기에 다시(기록은 `WriteDebugLogThrottled`, 막지 않음), 풀기 실패는 창을 숨긴다. 제품 훅 없이 DWM 호출을 바꿔 끼울 길이 없어 코드로만 확인했다.
+- 4: `FrmMain.cs` `EndFailedShowStart` 주석(Go Live 상자의 `CheckedChanged` 듣는 쪽은 자막만 숨기고 `GoLive`를 부르지 않는다). 주석만.
+- 5: 이번 묶음의 코드 주석에서 한글을 뺐다("카메라" → "camera").
+- 6: `Polled`가 성공하면 그 동작의 기억된 실패를 지운다(`Succeed`).
+- 테스트 정리: 창 테스트 묶음을 다른 테스트와 함께 돌지 않게 하고(`Caption host globals`), z-순서 테스트의 전제(두 창이 topmost)를 `SetWindowPos`로 확실히 했다(전체 실행에서 시험용 주인 창이 topmost가 아닌 때가 있어 한 번씩 실패했다. 제품 동작은 맞았다: 자막은 주인과 같은 층).- 빌드: 솔루션 Debug·Release `--no-incremental` 오류 0, 경고 1805(같음). 테스트: 분석기 20, `Axicultuss.Tests` 591 통과 / 2 건너뜀(569 + 22), `Axicultus.Tests` 3900 / 22. 실패 0. `Axicultuss.Tests` 프로젝트만 여섯 번 더 돌려 모두 통과.
+- 하네스 `a047p2bcr-show`(`captionshow`): 종료 0, PASS 40, FAIL 0, NOT CHECKED 0, 실제 폴더·레지스트리 unchanged, 쇼 43초, 끝에 쇼 멈춤(`END`).
+
+총괄 검증 — Phase 2b (2026-11-29):
+
+- 적대적 리뷰(별도 에이전트): 치명 1(숨겼다 다시 보일 때 옛 자막이 먼저 보임, 화면을 찍어 증명), 주요 2(글 항목에서 자막 상자가 가사 마지막 줄을 가림: 제품 판단, 쇼를 끝낼 때 정리 동안 자막이 남음), 사소 7. 처리(design 2i): 자막 창을 가린 채 띄우고 새 자막이 그려진 뒤에 보임, 쇼 창이 숨거나 없어질 때와 송출 단추가 꺼질 때 바로 숨김, 읽기가 실패한 주기에도 숨김 판단, 첫 표시가 쇼 창의 앞뒤 순서를 바꾸지 않음. 총괄 결정: Axicultuss에서 내보낼 곳 "카메라"는 기본으로 꺼져 있다.
+- `/code-review`: 6건 모두 처리. 설정 파일을 읽지 못했을 때도 "카메라"가 꺼진 채 시작, 화면 표시 호출 실패가 예배 끝까지 자막을 끄지 않음, 그 밖의 사소 3건. 쇼 창이 스스로 쇼를 끝내는 경로(단일 모니터의 Esc)는 정리 전에 밖에서 들을 수 있는 신호가 없어 한계로 적었다(쇼 코드는 고치지 않는다).
+- 기존 파일의 변경: `FrmMain.Captions.cs`(Phase 2의 새 파일), `WinFormsCaptionHost.cs`(`Polled`), `FrmMain.cs` 주석 두 줄, `Axicultus.Win32\NativeMethods.txt`, 자막 라이브러리의 도구 설명 글. 쇼 창·송출 로직 파일과 `FrmMain.Designer.cs`는 변경 0.
+- 총괄이 직접 돌린 결과(`--no-incremental`): Debug·Release 오류 0, 경고 1805. `dotnet test Axicultus.sln` 두 번 모두 분석기 20, `Axicultuss.Tests` 591 통과·2 건너뜀, `Axicultus.Tests` 3900 통과·22 건너뜀, 실패 0. `openspec validate --all` 통과.
+- Axicultuss 하네스(총괄 실행, 화면 켜짐): `captionshow`(`a047p2b-verify-captionshow.log`) 40 PASS·0 FAIL·확인 못 함 0, 쇼는 43초 떠 있었고 단계 안에서 멈춤, 남은 드라이버 프로세스 0. `captiontab` 52 PASS·0 FAIL, `turncost` 종료 코드 0. 모두 실제 폴더와 레지스트리 unchanged.
+- WPF 하네스 `pptcaption,captiontab`(`a047p2b-wpf.log`): 실제 데이터 unchanged, 16 PASS·0 FAIL, `[PPT]` 69줄과 `[AIR]` 67줄이 앞 실행과 모두 같다.
+- 그림(총괄이 봄, 화면을 찍은 것): 자막을 다시 띄운 직후의 회중 화면에는 자막 상자가 없고(`…-reveal-instant-screen.png`), 잠시 뒤 지금 쪽의 자막이 보인다(`…-reveal-settled-screen.png`). 자막이 보일 때는 화면 폭 88%의 어두운 상자가 아래쪽에 놓이고, 글 항목에서는 같은 가사가 한 번 더 보이면서 마지막 가사 줄을 가린다.
+- 사람이 확인할 것: PowerPoint 슬라이드 쇼 위의 자막(0×0 쇼 창 포함), 덱이 있는 예배 순서에서 쇼를 끝낼 때, 단일 모니터 쇼와 거기서 Esc로 끝낼 때, 수동 송출 영역, 배율이 다른 모니터, 영상 항목, 쇼 창 아래쪽의 알림 띠, 본창이 앞에 있을 때 실제 F6·F9·F3, 직접 입력 모드에서 "카메라"가 켜져 있으면 치는 글이 그대로 회중 화면에 나간다는 점.
+- 받아들인 것: 검은 화면·글 지우기 뒤 자막이 사라지기까지 최대 0.2초(잰 값 30~60ms). 자막이 회중 화면에 보이는 동안 쪽 넘김에 평균 20ms쯤 더 든다. 자막 창이 실패하면 기록만 남는다.

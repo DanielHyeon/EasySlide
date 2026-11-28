@@ -14,7 +14,7 @@
   <data name="TabName" xml:space="preserve"><value>Camera captions tab</value></data>
   <data name="Destinations" xml:space="preserve"><value>Send to</value></data>
   <data name="ToCamera" xml:space="preserve"><value>Camera</value></data>
-  <data name="ToCameraTip" xml:space="preserve"><value>The camera lower-third caption on the Axicultus output screen</value></data>
+  <data name="ToCameraTip" xml:space="preserve"><value>The camera lower-third caption on the output screen</value></data>
   <data name="ToObsTip" xml:space="preserve"><value>OBS browser source (http://127.0.0.1:17948/)</value></data>
   <data name="ObsNotConnected" xml:space="preserve"><value>OBS not connected</value></data>
   <data name="Settings" xml:space="preserve"><value>Settings…</value></data>

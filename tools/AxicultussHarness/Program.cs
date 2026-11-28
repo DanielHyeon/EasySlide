@@ -103,10 +103,10 @@ internal static partial class Program
 
     private static int Run(string settings, string[] phases)
     {
-        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost")).ToArray();
+        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow")).ToArray();
         if (phases.Length == 0 || unknown.Length > 0)
         {
-            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost)");
+            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow)");
             return 5;
         }
         _phases = phases;
@@ -220,6 +220,7 @@ internal static partial class Program
                 Report(form);
                 if (_phases.Contains("turncost")) await TurnCostPhase(form);
                 if (_phases.Contains("captiontab")) await CaptionTabPhase(form);
+                if (_phases.Contains("captionshow")) await CaptionShowPhase(form);
             }
             catch (Exception ex) { HarnessError("the run on the shown form", ex); }
             finally
@@ -235,6 +236,7 @@ internal static partial class Program
         Step("smoke:closed");
         Log("SMOKE", $"form disposed={form.IsDisposed} unhandled UI exceptions and harness errors={_unhandled}");
         if (_phases.Contains("captiontab")) AfterClose(form);
+        if (_phases.Contains("captionshow")) AfterShowClose(form);
         return _unhandled > 0 || _failed > 0 ? 1 : 0;
     }
 
