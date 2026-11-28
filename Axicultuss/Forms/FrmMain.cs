@@ -111,6 +111,7 @@ public partial class FrmMain : Form
         Gf.SplashScreenCanClose = true;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnMonitorSettingsChanged;
         Disposed += (_, _) => Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnMonitorSettingsChanged;
+        StartCaptions(); // the camera caption tab (FrmMain.Captions.cs)
 
         // Test resource extraction (25.12.26)
         //string outputDir = @"E:\WorkSpace\wp - ms\dev\Axicultus_v2.5.9\frmMainResource";

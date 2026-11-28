@@ -3,6 +3,8 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net11.0-windows7.0</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- the caption tab (a047) is WPF: the captiontab phase reads it and raises its routed events -->
+    <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <!-- As Axicultuss.csproj: the runtime switch applies to the process, and the process is this driver. -->
     <EnableUnsafeBinaryFormatterSerialization>true</EnableUnsafeBinaryFormatterSerialization>

@@ -214,8 +214,10 @@ internal sealed class WinFormsCaptionHost : ICaptionHost, IDisposable
     }
 
     // Not while the show runs (the main form's send changes the audience screen then), while the main form loads or
-    // sends an item itself, or while either cannot be read; nor media (it would start playing).
-    public bool CanSendPicked => _sending.IsCompleted && !Guard(CheckingSend, () => _app().ShowRunning || _commands.IsLoadingAnItem, true)
+    // sends an item itself, while the preview holds something else (the tab never loads it), or while any of that cannot
+    // be read; nor media (it would start playing).
+    public bool CanSendPicked => _sending.IsCompleted
+        && !Guard(CheckingSend, () => _app().ShowRunning || _commands.IsLoadingAnItem || !_commands.PickedInPreview, true)
         && Picked is { Kind: not CaptionItemKind.Media };
 
     public Task PickedSending => _sending;

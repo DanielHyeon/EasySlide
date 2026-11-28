@@ -22,6 +22,12 @@ internal interface ICaptionCommands
     /// </summary>
     bool IsLoadingAnItem { get; }
 
+    /// <summary>
+    /// Whether the preview holds the picked row (its own click or key loaded it there before the pick was told). Only
+    /// then is it sent: the tab never loads the preview itself (it would replace what the operator opened there).
+    /// </summary>
+    bool PickedInPreview { get; }
+
     /// <summary>The name of the worship list now (Gf.CurSession).</summary>
     string PlanName { get; }
 
@@ -42,8 +48,8 @@ internal interface ICaptionCommands
     void ShowOutputSlide(int slide);
 
     /// <summary>
-    /// Puts the picked row in the output column, as the preview's "send to output" does: the row in the preview if it is not
-    /// there yet, then CopyPreviewToOutput(). Returns when the row is in the output column; throws when it could not be put there.
+    /// Puts the picked row, which the preview holds, in the output column as the preview's "send to output" does:
+    /// CopyPreviewToOutput(). Returns when the row is in the output column; throws when it could not be put there.
     /// </summary>
     void SendPickedToOutput();
 

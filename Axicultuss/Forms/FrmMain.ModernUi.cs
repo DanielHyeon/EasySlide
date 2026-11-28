@@ -137,14 +137,15 @@ public partial class FrmMain
         // The source (left) pane keeps the designer minimum: the operator may drag it as narrow as before.
         // Forcing it to the Default tab's content width stopped the splitter far from the edge.
         ApplyHeaderMinimumWidths(this, splitContainerMain, splitContainer2, panel9, panel10,
-            SizeFromClientSize(Size.Empty).Width, sourceWidth: 0);
+            SizeFromClientSize(Size.Empty).Width, sourceWidth: 0, outputWidth: CaptionColumnMinimumWidth);
     }
 
+    // outputWidth: the output column's least width besides its header's (the caption tab's).
     private static void ApplyHeaderMinimumWidths(Form form, SplitContainer main, SplitContainer panes,
-        Panel preview, Panel output, int windowFrameWidth, int sourceWidth)
+        Panel preview, Panel output, int windowFrameWidth, int sourceWidth, int outputWidth)
     {
         int previewWidth = HeaderMinimumWidth(preview);
-        int outputWidth = HeaderMinimumWidth(output);
+        outputWidth = Math.Max(outputWidth, HeaderMinimumWidth(output));
         int panesWidth = previewWidth + panes.SplitterWidth + outputWidth;
         sourceWidth = Math.Max(sourceWidth, main.Panel1MinSize);
         int mainWidth = sourceWidth + main.SplitterWidth + panesWidth;

@@ -332,6 +332,7 @@ public partial class FrmMain : Form
     private void FocusOutputArea()
     {
         HighlightOutputRichTextBox(OnEnter: true, ScrollToTop: true);
+        if (FocusCaptionTabInstead()) return; // the caption tab shown: the keyboard goes there (FrmMain.Captions.cs)
         OutputInfo.Focus();
     }
 

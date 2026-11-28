@@ -120,7 +120,13 @@ if ($pptAtLaunch) { Stop-Guard 15 "PowerPoint started meanwhile (#$($pptAtLaunch
 $p = $null
 $code = 41
 $scriptError = $null
+# The display stays on while the driver runs (a047 design 2d: a sleeping output monitor comes back at another size and the
+# measured screens change); the finally below gives the setting back.
+Add-Type -Namespace HarnessPower -Name Native -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags);'
+[uint32]$esContinuous = 2147483648
+[uint32]$esAwake = 3 # ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
 try {
+    [void][HarnessPower.Native]::SetThreadExecutionState([uint32]($esContinuous -bor $esAwake))
     Write-Host "launching the driver: phases=$Phases log=$log (hands off keyboard and mouse until it ends)"
     $p = [Diagnostics.Process]::Start($start)
     if ($p.WaitForExit($TimeoutSeconds * 1000)) { $code = $p.ExitCode }
@@ -134,6 +140,7 @@ catch {
     Write-Host "SCRIPT ERROR during the run: $_"
 }
 finally {
+    [void][HarnessPower.Native]::SetThreadExecutionState($esContinuous)
     if ($p -and -not $p.HasExited) { Write-Host "DRIVER STILL RUNNING #$($p.Id) (the script was interrupted; it was not killed)" }
     $state = 'not verified'
     try {

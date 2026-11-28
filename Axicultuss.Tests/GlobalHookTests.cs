@@ -113,6 +113,39 @@ public sealed class GlobalHookTests : IDisposable
         }
     }
 
+    // a047 design 2g.3: while the keyboard is in a text box of the captions, the arrow and media hooks leave the key to the
+    // typing (media: Space, Enter, Esc, S, M; the Korean ㄴ and ㅡ are S and M); the function-key hooks act as always.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TypingInTheCaptionsKeepsTheArrowAndMediaHooksOffItsKeys(bool typing)
+    {
+        Gf.GlobalHookKey_F9 = Gf.GlobalHookKey_Arrow = true;
+        var queued = new List<Keys>();
+        var router = new GlobalShortcutRouter(key => { queued.Add(key); return true; }, (key, _) => queued.Add(key), queued.Add)
+        {
+            TypingInCaptions = () => typing,
+        };
+        KeyEventHandler media = (_, e) => router.OnMediaKey(e.KeyCode);
+        HookManager.KeyUp += router.OnArrowKey;
+        HookManager.KeyDown += router.OnFunctionKey;
+        HookManager.KeyDown += media;
+        try
+        {
+            foreach (var key in new[] { Keys.Up, Keys.Down }) _api.Key(key, down: false);
+            foreach (var key in new[] { Keys.Space, Keys.Enter, Keys.Escape, Keys.S, Keys.M }) _api.Key(key, down: true);
+            Assert.Equal((nint)(-1), _api.Key(Keys.F9, down: true));
+            Keys[] all = [Keys.Up, Keys.Down, Keys.Space, Keys.Enter, Keys.Escape, Keys.S, Keys.M, Keys.F9];
+            Assert.Equal(typing ? [Keys.F9] : all, queued);
+        }
+        finally
+        {
+            HookManager.KeyDown -= media;
+            HookManager.KeyDown -= router.OnFunctionKey;
+            HookManager.KeyUp -= router.OnArrowKey;
+        }
+    }
+
     [Theory]
     [InlineData(0x201, 0x202, MouseButtons.Left)]
     [InlineData(0x204, 0x205, MouseButtons.Right)]

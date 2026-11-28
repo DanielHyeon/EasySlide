@@ -26,7 +26,7 @@ using Axicultus.Util;
 
 namespace Harness;
 
-internal static class Program
+internal static partial class Program
 {
     private const string MarkerName = ".axicultuss-isolated";
     private const int SmokeIdleMs = 5000;
@@ -38,6 +38,7 @@ internal static class Program
 
     private static readonly object Gate = new();
     private static StreamWriter? _log;
+    private static string _logPath = "";
     private static volatile string _ctx = "startup";
     private static long _lastProgress = Environment.TickCount64;
     private static readonly HashSet<string> Seen = new();
@@ -79,6 +80,7 @@ internal static class Program
         if (!PathText.Within(logPath, Path.Combine(HarnessRoot, "logs")) || PathText.Normal(Path.GetDirectoryName(logPath)!) != PathText.Normal(Path.Combine(HarnessRoot, "logs")))
             return 2;
         _log = new StreamWriter(logPath, false, new UTF8Encoding(false)) { AutoFlush = true };
+        _logPath = logPath;
         try
         {
             return Run(settings, phases);
@@ -101,12 +103,13 @@ internal static class Program
 
     private static int Run(string settings, string[] phases)
     {
-        string[] unknown = phases.Where(p => p != "smoke").ToArray();
+        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost")).ToArray();
         if (phases.Length == 0 || unknown.Length > 0)
         {
-            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke)");
+            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost)");
             return 5;
         }
+        _phases = phases;
 
         Step("guard");
         // Before anything of the app reads a setting or makes a window.
@@ -156,6 +159,19 @@ internal static class Program
     private static int RunForm()
     {
         Step("construct");
+        // The caption server on a port of its own (any free one), never the real app's 17948 that OBS's browser source reads.
+        FrmMain.CaptionServerPort = 0;
+        Log("INFO", "caption server port for this run: any free one (0), not 17948");
+        // What reaches the WPF dispatcher (the caption tab) is a failure of the run, but for the phase's own probe; the
+        // app's handler (a047 design 2g.1) marks it handled after this one has counted it.
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.UnhandledException += (_, e) =>
+        {
+            if (e.Exception.Message == DispatcherProbe) { _probeCaught++; return; }
+            Interlocked.Increment(ref _unhandled);
+            Log("DISPATCHER-EXCEPTION", e.Exception.ToString());
+        };
+        // The splitters as the copy keeps them: the start and the close must leave them as they were (a047 design 2g.2).
+        _splittersBefore = Splitters.Select(name => RegUtil.GetRegValue("settings", name, -1)).ToArray();
         var form = new FrmMain();
         if (form.IsDisposed || Field<bool>(form, "InitFormLoad"))
         {
@@ -176,53 +192,59 @@ internal static class Program
         form.HandleCreated += (_, _) => ModalWatch.SetMainWindow(form.Handle);
         // (while closing, and after, the main window may be disabled or gone: only native dialogs count then)
         form.FormClosing += (_, _) => ModalWatch.BeginClosing();
-        form.Shown += (_, _) =>
+        form.Shown += async (_, _) =>
         {
             Step("smoke:shown");
             try { NoDrop(form, "after load"); }
             catch (Exception ex) { HarnessError("turning drag and drop off after load", ex); }
-            // Idle at least SmokeIdleMs, and until the start-up PowerPoint attaches (Gf.InitAppData, on a worker thread)
-            // are done or SmokeAttachMs passed: closing while one is still starting PowerPoint would leave it running.
-            var shown = Stopwatch.StartNew();
-            var idle = new System.Windows.Forms.Timer { Interval = 500 };
-            idle.Tick += (_, _) =>
+            // Drag and drop off again every 0.5 s while the form is open (controls made later, the caption tab's too).
+            var noDrop = new System.Windows.Forms.Timer { Interval = 500 };
+            noDrop.Tick += (_, _) =>
             {
-                // Whatever fails here, the form is closed (no 120 s hang with input dropped and no closing work).
-                bool close = false;
-                try
-                {
-                    NoDrop(form, null);
-                    bool attached = new[] { Gf.LivePP, Gf.PreviewPPT, Gf.OutputPPT, Gf.ExternalPPT }.All(p => p.prePowerPointApp != null);
-                    if (shown.ElapsedMilliseconds < SmokeIdleMs || !attached && shown.ElapsedMilliseconds < SmokeAttachMs) return;
-                    close = true;
-                    Step("smoke:report");
-                    Log("SMOKE", $"idle {shown.ElapsedMilliseconds} ms; start-up PowerPoint attaches done={attached}");
-                    Report(form);
-                }
-                catch (Exception ex)
-                {
-                    close = true;
-                    HarnessError("the smoke idle step", ex);
-                }
-                finally
-                {
-                    if (close)
-                    {
-                        idle.Stop();
-                        idle.Dispose();
-                        Step("smoke:close");
-                        form.Close();
-                    }
-                }
+                try { NoDrop(form, null); }
+                catch (Exception ex) { HarnessError("turning drag and drop off", ex); }
             };
-            idle.Start();
+            noDrop.Start();
+            // Whatever fails here, the form is closed (no 120 s hang with input dropped and no closing work).
+            try
+            {
+                // Idle at least SmokeIdleMs, and until the start-up PowerPoint attaches (Gf.InitAppData, on a worker thread)
+                // are done or SmokeAttachMs passed: closing while one is still starting PowerPoint would leave it running.
+                var shown = Stopwatch.StartNew();
+                bool attached;
+                while (!((attached = new[] { Gf.LivePP, Gf.PreviewPPT, Gf.OutputPPT, Gf.ExternalPPT }.All(p => p.prePowerPointApp != null))
+                    && shown.ElapsedMilliseconds >= SmokeIdleMs || shown.ElapsedMilliseconds >= SmokeAttachMs))
+                    await Task.Delay(500);
+                Step("smoke:report");
+                Log("SMOKE", $"idle {shown.ElapsedMilliseconds} ms; start-up PowerPoint attaches done={attached}");
+                Report(form);
+                if (_phases.Contains("turncost")) await TurnCostPhase(form);
+                if (_phases.Contains("captiontab")) await CaptionTabPhase(form);
+            }
+            catch (Exception ex) { HarnessError("the run on the shown form", ex); }
+            finally
+            {
+                noDrop.Stop();
+                noDrop.Dispose();
+                Step("smoke:close");
+                form.Close();
+            }
         };
         Step("smoke:run");
         Application.Run(form);
         Step("smoke:closed");
         Log("SMOKE", $"form disposed={form.IsDisposed} unhandled UI exceptions and harness errors={_unhandled}");
-        return _unhandled > 0 ? 1 : 0;
+        if (_phases.Contains("captiontab")) AfterClose(form);
+        return _unhandled > 0 || _failed > 0 ? 1 : 0;
     }
+
+    private static string[] _phases = [];
+    private const string DispatcherProbe = "harness probe: an exception thrown on the WPF dispatcher";
+    private static int _probeCaught;
+    // FrmMain's Splitter_* settings: source width, preview/output width, folder height, preview lyrics, output lyrics heights
+    private static readonly string[] Splitters = ["FolderWidthRatio", "OutputWidthRatio", "FolderHeightRatio", "PreviewLyricsHeightRatio", "outputLyricsHeightRatio"];
+    private static int[] _splittersBefore = [];
+    private static int _failed; // FAIL lines of a phase
 
     /// <summary>
     /// Null when this run uses the isolated copy only; otherwise why not. Reads the settings exactly as the app will:

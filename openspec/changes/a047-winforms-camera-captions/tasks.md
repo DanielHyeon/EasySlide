@@ -23,11 +23,14 @@
 ## Phase 2. 본창의 탭과 키
 
 - Goal: 자막 탭이 본창에 보이고 조작된다.
-- [ ] 2.1 `FrmMain.Captions.cs`: 탭 줄과 자막 칸 놓기, 탭 전환, 새 UI 층과 맞추기(design 2.4, 2.5, 2.8)
-- [ ] 2.2 출력 메뉴 항목 둘과 F2·F6, 메뉴 글(한국어·영어)(design 2.6)
-- [ ] 2.3 설정 창 키보드 연동, 닫을 때 끝내기, 예배 순서가 바뀌면 다시 만들기, 실패해도 본창은 뜸(design 2.7, 2.12, 5)
-- [ ] 2.4 OCR 도우미 복사, 옛 .ppt 안내 (내보낼 곳 "카메라"는 Phase 2b가 끝날 때까지 꺼 둔다)
-- [ ] 2.5 하네스 `captiontab` 단계와 그림
+- [x] 2.1 `FrmMain.Captions.cs`: 탭 줄과 자막 칸 놓기, 탭 전환, 새 UI 층과 맞추기(design 2.4, 2.5, 2.8)
+- [x] 2.2 출력 메뉴 항목 둘과 F2·F6, 메뉴 글(한국어·영어)(design 2.6)
+- [x] 2.3 설정 창 키보드 연동, 닫을 때 끝내기, 예배 순서가 바뀌면 다시 만들기, 실패해도 본창은 뜸(design 2.7, 2.12, 5)
+- [x] 2.4 OCR 도우미 복사, 옛 .ppt 안내 (내보낼 곳 "카메라"는 Phase 2b가 끝날 때까지 꺼 둔다)
+- [x] 2.5 하네스 `captiontab` 단계와 그림
+- [x] 2.6 자막 라이브러리: 복구 안내가 화면 맞춤에 지워지지 않게(design 2d, 2f.4), 설정 창의 주인과 위치(design 2b, 2f.5)
+- [x] 2.7 키 한 번에 한 번만 넘기기(design 2f.1), 본창이 불러오는 중(design 2f.2), 하네스의 자막 서버 포트(design 2f.3), 실행 스크립트의 화면 유지(design 2d)
+- [x] 2.8 Phase 1 리뷰가 남긴 하네스 확인(design 2e 끝): 로딩 중의 반쯤 읽힌 상태, 서식·영역 변경 뒤의 페이지, 영역 표시 0·1·2, PPT 행을 고를 때의 멈춤 시간과 겹쳐 올리기, 정보 화면·Word·글 파일·두 번역 성경, 예배 순서를 다시 읽는 동안의 고른 행, 예배 순서 변경 뒤 탭 다시 만들기의 이벤트 순서, 시작 직후의 송출 칸 상태, 렌더러 없는 "악보만" 모드. 쇼가 필요한 것(쇼 중 변경, 단일 모니터 모달 쇼, PowerPoint 안에서 넘긴 장)은 Phase 2b로 넘긴다
 - Tests: 하네스 `captiontab`(탭 줄이 시작부터 보임, F2 전환, 고른 항목이 송출 칸에 올라가고 자막이 준비됨, F6으로 자막이 나감, 페이지 단계, 다른 예배 순서, 닫기), 본창 최소 크기와 저장된 분할 값에서의 그림, 기존 키(F3·F5·F9·F11·F12, 송출 칸의 Space·화살표)가 그대로인지
 - DoD: 하네스 통과, 실제 폴더 unchanged, Debug·Release 빌드(저장소 bin), 전체 테스트 통과, `FrmMain.Designer.cs`에 변경 없음
 - Constraints: 기존 클릭·더블클릭·끌어 놓기·단축키를 바꾸지 않는다.
@@ -155,3 +158,67 @@
 - Axicultuss 하네스 `smoke`(`a047p1-smoke.log`): 종료 코드 0, 실제 폴더와 레지스트리 unchanged, 처리되지 않은 예외 0. WPF와 자막 라이브러리 참조가 들어간 뒤에도 본창이 격리 사본에서 뜨고 닫힌다.
 - 배포 조건(확정): `Axicultuss.runtimeconfig.json`이 `Microsoft.NETCore.App`·`Microsoft.WindowsDesktop.App`·`Microsoft.AspNetCore.App` 11.0.0을 요구한다. ASP.NET Core 런타임이 없는 PC에서는 이 빌드가 뜨지 않는다. 출력 폴더에 `Axicultus.Captions.dll`, `CommunityToolkit.Mvvm.dll`이 늘었다.
 - Phase 2가 받을 것: 명령 인터페이스 `ICaptionCommands`의 8개 멤버를 `FrmMain`에 구현(design 4의 표), 리뷰어가 남긴 하네스 확인 12가지(design 2e 끝), 복구 안내 경쟁(design 2d), 전역 화살표 키 후킹에 대한 결정(design 2c).
+
+### Phase 2 (구현자, 2026-11-28)
+
+- 새 파일: `Axicultuss\Forms\FrmMain.Captions.cs`, `Axicultus.Tests\Shell\CaptionHostedTabTests.cs`, `tools\AxicultussHarness\CaptionTabPhase.cs`. 기존 본창 파일은 부르는 줄만: `FrmMain.cs` 1줄(`StartCaptions()`), `FrmMain.Events.cs` 1줄(`EndCaptions()`), `FrmMain.ModernUi.cs`(`outputWidth` 매개변수), `FrmMain.ModernUi.Surface.cs`(제외 목록에 `ElementHost`). `FrmMain.Designer.cs` 변경 0. 메뉴 글 `Output_CaptionToggle`(한국어·영어). `Axicultuss.csproj`에 OCR 도우미 대상.
+- 라이브러리(테스트 먼저, `--no-incremental` 빌드 뒤 실행): 새 테스트 2개가 실패(`the hint went with the screen's sync`; 설정 창 주인 `Expected: 6819248 Actual: 5179294` = WPF의 숨은 주인 창). 고친 뒤 자막 테스트 433개 통과. 복구 안내는 `Status` 아래 자기 줄(`RecoveryHint`), 복구하면 사라짐. 설정 창은 WPF 창이 없으면 `PresentationSource`의 최상위 HWND(`DesktopWindows.GetRootWindow`, 더한 1줄)를 주인으로, 그 창의 사각형으로 놓는다. 기존 테스트 5곳은 `Status.Text == Recoverable` 대신 `RecoveryHint`를 본다.
+- OCR 도우미: Axicultus의 `BuildOcrHelper`와 같은 `Build` 호출(같은 속성)이라 솔루션 빌드에서 도우미는 한 번만 빌드된다(Release `-v normal` 로그: `Axicultus.Ocr` 구성 11의 Rebuild 하나, 두 앱의 Build 호출은 그 결과를 씀). 복원은 `obj\project.assets.json`이 없을 때만(Axicultus는 매번 복원, 그대로). a051 리뷰의 "다른 전역 속성" 문제는 그대로이고 더 나빠지지 않았다. 하네스 드라이버의 출력 폴더에는 `ocr\`가 없다(드라이버에서는 OCR이 "없음"으로 안내).
+- 하네스 `captiontab`(이번 실행 5번, 모두 실제 폴더 unchanged): 1회차 6 FAIL(이전·다음은 싱크가 꺼져 있으면 송출 칸을 넘기지 않는 라이브러리 동작을 몰랐던 확인 3, 성경 절 표기 "5:8 " 정규식, PPT 단계 수(악보 줄 단계), 같은 예배 순서 다시 읽기에서 1번 행이 송출 칸에 올라감 = 제품 결함, design 4 "고른 행"), 3회차에서 자막 칸이 빈칸인 결함(숨긴 `ElementHost`의 WPF 창이 숨은 채), 4회차에서 최소 폭에서 탭이 옆으로 스크롤되는 결함(300 → 336). 마지막 `a047p2-tab5`: 종료 0, FAIL 0.
+- 빌드: 솔루션 Debug·Release `--no-incremental` 오류 0, 경고 1805(같음, 바꾼 파일의 경고 0). 테스트: Analyzers 20, `Axicultuss.Tests` 562/2, `Axicultus.Tests` 3893/22(+2). 실패 0.
+- Phase 2b로 넘김: 쇼 중 고르기·서식·영역 변경, 검은 화면(F9)·지우기(F3)에서의 자막, 단일 모니터 모달 쇼에서 타이머, PowerPoint 쇼 안에서 넘긴 장의 지연, 쇼 중 F6, 내보낼 곳 "카메라".
+- 사람이 확인할 것: 자막 칸·설정 창의 한글 조합 입력, 실제 키(F2·F6·F9가 자막 칸에 포커스가 있을 때 본창 메뉴로 가는지, Space·화살표, 전역 화살표 후킹이 켜진 실제 설정에서 키 한 번에 한 장), 실제 OBS, 탭 줄을 마우스로 누른 뒤 키보드 위치.
+### Phase 2 리뷰 반영 (구현자, 2026-11-28, design 2g)
+
+- 먼저 실패한 것: 라이브러리 새 테스트 5개(복구 안내가 화면 맞춤에 남음 — 문구 키 `RecoverableDraft` 없음 `[CaptionConsole.RecoverableDraft]`, 닫는 중 저장 `Expected "닫기 직전 초안"`, 넓고 낮은 칸 `the tab scrolls by 496 (preview 880 high)`, 조금 낮춘 칸 `scrolls by 40`). Axicultuss 쪽 새 테스트(디스패처 잡기, 글 입력 판단, 고르기, 후킹 라우터)는 고치기 전에는 대상이 없어 빌드 오류였다. 하네스: 시작할 때 분할 746 → 718(첫 실행), 닫을 때 746 → 731.
+- 2g.1 디스패처 예외: `CatchCaptionExceptions`(시작 첫 줄, 풀기는 본창 `Disposed`). 테스트: 큐에 넣은 일·타이머 틱의 예외가 기록되고 처리됨, 푼 뒤에는 밖으로 나감. 하네스: 드라이버가 디스패처 예외를 세어 실패로 하고, 일부러 던진 예외가 앱 로그에 남고 본창이 계속 도는지 본다(PASS).
+- 2g.2 분할: 탭 줄을 재어 높이를 바로 정하고(`AutoSize` 대신) 그 전후로 `splitContainerOutput` 거리를 지킨다. 하네스: 시작 때 저장값 그대로(5개), 닫을 때 저장값 = 시작 전 값(5개). 하네스 자신의 최소 크기 시험 뒤에는 거리를 되돌린다(앱 비례 축소 때문, 기록됨).
+- 2g.3 글 입력 중 후킹: `GlobalShortcutRouter.TypingInCaptions` + `FrmMain.IsCaptionTextInput`. 테스트: 판단 함수(탭·설정 창 안의 글·암호 상자만 참), 라우터(글 입력 중 위·아래·Space·Enter·Esc·S·M은 안 보냄, F9는 보냄; 아니면 모두 보냄). 하네스: 실제 포커스로 판단(표면 거짓, 직접 입력 칸 참, 다시 표면 거짓).
+- 2g.4·5 고르기: `WorshipListPicks`. 테스트 1개(오른쪽 클릭, 왼쪽 클릭의 기다림, 더블클릭, 밖에서 눌린 키, 움직이지 않은 키, 반복 키, Delete, 클릭 뒤 키). 하네스: 시작 뒤 F2 처리기만으로 송출 칸이 비어 있음, 오른쪽 클릭·Tab·움직이지 않은 키·더블클릭(감시의 처리기를 직접 부름, 앱의 더블클릭 처리기는 송출을 시작하므로 부르지 않음)은 고르기가 아님, 움직인 키는 고르기.
+- 2g.6 올리기 직전 확인, 2g.7 실패 시 전부 치우기: 코드로만 확인(본창에서 실패를 일으킬 길이 없다).
+- 2g.8 미리보기 높이, 2g.9 작은 것: 라이브러리 테스트 통과, WPF 앱의 기존 미리보기 크기 테스트도 통과. 하네스 그림에서 미리보기가 칸 안에 들어오고 모양·내보낼 곳 줄이 보이며 스크롤이 없다(덱 따라가기에서 스크롤 막대 없음 확인).
+- 하네스 2g.10: F2·F6 줄은 "메뉴 항목의 처리기를 부름"으로, F2가 송출 칸을 바꾸면 실패, 쇼는 단계마다와 100ms마다, 긴 성경 본문 비용(갈라디아서 2:11-21, 11쪽: 바뀐 것 없는 읽기 평균 0.04ms, 모든 쪽을 새로 만드는 읽기 0.06ms; 쪽을 넘긴 뒤의 한 틱은 자막 탭 자신의 일까지 평균 약 160ms 최대 약 440ms — 라이브러리 쪽 UI 일, 아래 남은 것), 디스패처 예외 수, 고르기 아닌 것들. 자기 자신과 비교하던 화살표 플래그 줄은 실제 포커스로 판단 함수를 보는 확인으로 바꿨다.
+- 하네스 실행: `a047p2r-tab1`(6 FAIL: 분할, 고르기 아닌 것 확인 셋이 잘못 쓰임 — 오른쪽 클릭은 선택을 더해 앞의 고른 행이 그대로 남는다, 성경 비용이 탭의 일까지 잼, 덱 단계 확인이 너무 이름), `tab2`(2 FAIL: 덱 확인이 앞 탭의 뷰 모델을 봄, 숨은 송출 칸에 분할을 되돌림), `tab3` 0 FAIL, `final` 0 FAIL, `final2`(덱에서 스크롤 막대 없음 확인 추가) 0 FAIL. 모두 실제 폴더·레지스트리 unchanged. 실행 중 사용자의 마우스 휠 하나가 버려졌다(`[INPUT-DROPPED]`, 앱에 닿지 않음).
+- 남은 것: 넓은 칸에서 쪽을 넘길 때 자막 탭(라이브러리)의 UI 일이 평균 약 160ms(최대 약 440ms) 걸린다. 송출은 끊기지 않지만 본창이 그만큼 멈춘다(원인은 아직 모름). 라이브 탭에서 창을 줄이고 자막 탭으로 바꾼 뒤 키우고 닫으면 송출 칸 분할이 줄어든 값으로 저장될 수 있다(design 4).
+### 쪽 넘김 비용과 숨은 송출 칸 (구현자, 2026-11-29, 리뷰 2차)
+
+- 측정: 하네스 `turncost`(새 단계). 한 넘김의 UI 스레드 시간을 앱 자신의 넘김과 자막의 일로 나눔, 상태 a~e × 글(사도신경 10쪽)·성경(갈라디아서 2:11-21, 11쪽)·덱(18장), 상태마다 20번. 표(평균/최대 ms, 자막의 일):
+
+| 항목 | 앱 자신의 넘김 | a 숨김·안 열림 | b 연 뒤 숨김 | c 숨김·송출 중 | d 보임 | e 보임·송출 중 |
+|---|---|---|---|---|---|---|
+| 글, 고치기 전 | 35.6/59.9 | 50.3/100.5 | 54.5/107.8 | 24.6/45.4 | 51.6/101.7 | 24.1/40.3 |
+| 글, 고친 뒤 | 36.1/49.4 | 0.2/0.2 | 0.2/0.2 | 0.2/0.2 | 19.1/46.2 | 16.9/40.5 |
+| 성경, 고치기 전 | 35.7/49.0 | 160.0/436.5 | 176.4/471.1 | 76.2/257.8 | 172.1/468.6 | 74.0/256.2 |
+| 성경, 고친 뒤 | 35.3/49.8 | 0.2/0.2 | 0.2/0.2 | 0.2/0.2 | 58.7/260.3 | 55.8/249.4 |
+| 덱, 고치기 전 | 100.5/142.2 | 3.2/4.7 | 3.9/8.1 | 3.6/5.5 | 7.6/18.6 | 6.8/18.1 |
+| 덱, 고친 뒤 | 100.7/142.7 | 2.6/4.3 | 3.3/8.0 | 3.2/5.5 | 8.0/18.5 | 5.6/18.0 |
+
+- 원인(하네스 스톱워치): 보류 미리보기의 실제 보기에서 긴 성경 쪽의 글 맞춤 한 번 150~210ms, 한 변화에 두 번(묶인 값마다). 단계 목록 0.1ms. 앱 자신의 넘김은 바뀌지 않았다(기준선).
+- 고친 것(라이브러리, design 4): 숨은 탭은 화면 일을 하지 않음, 보기가 맞춘 결과를 기억, `CaptionFit` 반으로 나눠 찾기. 하네스 FAIL 기준: 숨은 상태(a, b)의 자막 일 평균 5ms·최대 15ms.
+- 먼저 실패한 테스트: `AHiddenTabDoesNoVisualWorkOnAChangeAndCatchesUpWhenShown`(`Assert.Null() Failure ... CaptionLook { PublicText = 첫째 절 ... }`). 맞춤 결과 같음 테스트 둘(하나씩과 반으로, 다시 온 글)은 결과가 같음을 지키는 것이라 고치기 전에도 통과. `TheHeldPreviewIsKeptWhileWhatItShowsIsTheSame`는 고치기 전에도 통과(같은 보류 미리보기는 이미 다시 알리지 않았다: 처음 가설이 틀렸고, 측정이 실제 원인을 보였다).
+- 숨은 송출 칸: `FrmMain.Captions.cs`에서 자막 칸 호스트의 크기를 따라가게 함(기존 `FrmMain*` 파일 수정 없음). 하네스 확인 PASS(줄이기 → 자막 탭 → 키우기 → 닫기, 저장값 그대로).
+- 빌드 Debug·Release 오류 0, 경고 1805. 테스트: 분석기 20, `Axicultuss.Tests` 567/2, `Axicultus.Tests` 3900/22. 하네스: `turncost`(`a047p2c-after2`) 0 FAIL, `captiontab`(`a047p2c-captiontab`) 0 FAIL, 둘 다 실제 폴더 unchanged.
+
+### 코드 리뷰 여섯 가지 (구현자, 2026-11-29, design 4 "코드 리뷰 반영")
+
+- 먼저 실패한 것: 단위 테스트 `ASlowDoubleClickIsNoPick`(`Actual: ListViewItem: {row 1}`), `AKeyReleasedElsewhereLeavesNoStaleState`(`Actual: ListViewItem: {row 2}`), `APickIsNotSentWhileTheShowRunsNorForMedia`의 새 줄(미리보기가 그 행이 아니면 `CanSendPicked` 거짓; `Assert.False() Failure Actual: True`). 하네스(고친 것을 잠시 끄고 실행 `review6-revert`): 포커스 FAIL `tab False, list True`, 썸네일 FAIL `thumbnail width 597 -> 597, for this width 381`. 되돌린 뒤 둘 다 PASS(`review6-a`).
+- 1 `FocusOutputArea`: 기존 `FrmMain.Layout.cs` 335행 한 줄 + `FocusCaptionTabInstead`. 하네스 `captiontab focus`: 목록에 키보드 → `CopyPreviewToOutput()` → 자막 칸(표면). 라이브 뒤 위·아래 표는 design 4.
+- 2 닫기: `FrmMain.Events.cs` `RunClosingWork` 296~341행, 단계마다 감싸고 기록. 하네스(닫은 뒤): 앱 로그에 `=== FORM CLOSED SUCCESSFULLY ===`, `Closing: ` 없음.
+- 3·4 고르기: `WorshipListPicks`의 `MouseDown`(Clicks ≥ 2 취소)과 `LostFocus`(키 상태 지움).
+- 5 미리보기: `ICaptionCommands.PickedInPreview`, `CanSendPicked`에 반영, `SendPickedToOutput`은 `CopyPreviewToOutput()`만. 하네스 `captiontab preview kept`: 라이브 탭에서 고르기 → 곡 목록의 곡을 미리보기에 → 자막 탭 → 미리보기·송출 칸 그대로, 오류 없음; 이어 다른 행 고르기 → 미리보기에서 올라감, 키보드는 목록에 남음. 남은 것: 같은 행을 다시 누르면 올리지 않음(design 4, 판단 필요).
+- 6 썸네일: 송출 칸이 다시 보일 때 크기가 바뀌었으면 `DisplayOutputPowerPointThumbnails`. 하네스 `captiontab PowerPoint`: 자막 탭에서 창을 240 DIP 좁힌 뒤 라이브 탭 → 썸네일 폭 452→381 = 지금 폭의 값.
+- 빌드 Debug·Release(`--no-incremental`) 오류 0, 경고 1805. 테스트 `dotnet test Axicultus.sln -c Debug --no-build`: 분석기 20, `Axicultuss.Tests` 569/2, `Axicultus.Tests` 3900/22. 첫 솔루션 실행에서만 `Axicultus.Tests` 하나가 실패(3899)했고 이름은 남기지 못했다. 같은 명령 다시(결과 파일 포함)와 프로젝트만 두 번은 모두 통과(간헐적, 이번 변경과 무관해 보이나 확인 못 함).
+- 하네스 마지막: `captiontab`(`review6-final`) 0 FAIL, `turncost`(`review6-turncost2`) 10 PASS 0 FAIL, 둘 다 실제 폴더·레지스트리 unchanged. 그림: 이번 라운드의 실행들은 PC 화면이 꺼진 뒤(마지막 입력 00:15, 화면 끄기 15분)라 WPF가 화면에 그리지 않아 `PrintWindow`·`-screen` 그림에서 자막 탭과 탭 줄이 비어 보인다(WinForms 부분은 보임). 탭의 내용은 WPF 자체 그림(`-wpf`)으로 확인. 사람이 화면을 켠 뒤 다시 찍어야 화면 그림을 볼 수 있다.
+
+총괄 검증 — Phase 2 (2026-11-29):
+
+- 적대적 리뷰(별도 에이전트): 치명 1(WPF 디스패처로 나간 예외가 앱을 끝냄, 시험 프로그램으로 증명), 주요 3(송출 칸 분할 위치가 시작마다 줄어듦, 영상 재생 중 자막 입력이 영상을 조작, 증명하지 않는 하네스 확인), 사소 5. 모두 처리(design 2g). 쇼가 도는 중에 자막 탭이 송출 칸을 바꾸는 길은 찾지 못했다.
+- 총괄이 따로 문제 삼은 것: 쪽을 넘길 때마다 자막 쪽이 UI 스레드를 평균 160ms(최대 440ms) 쓰던 것. 숨은 탭은 그리지 않게 하고 글 맞춤 결과를 기억하게 해, 숨은 탭 0.2ms, 보이는 탭 글 19ms·성경 59ms(긴 쪽을 처음 볼 때 최대 260ms)가 됐다. 하네스 `turncost` 단계가 재고 숨은 상태에 실패 기준(평균 5ms, 최대 15ms)을 둔다.
+- `/code-review`: 6건 모두 처리. 자막 탭이 보일 때 송출 뒤 키보드가 예배 순서에 남던 것, 탭을 열 때 운영자의 미리보기를 바꾸던 것, 느린 더블클릭, 남은 키 상태, 숨은 동안 크기가 바뀐 썸네일, 그리고 전부터 있던 결함(닫는 단계 하나가 실패하면 PowerPoint 정리까지 건너뛰던 것).
+- 기존 파일의 변경: `FrmMain.cs` 1줄(시작), `FrmMain.Layout.cs` 1줄(포커스), `FrmMain.Events.cs`(닫는 단계를 하나씩 감싸기와 끝내기 호출), `FrmMain.ModernUi.cs`·`FrmMain.ModernUi.Surface.cs`(최소 폭, 표면 제외), `GlobalShortcutRouter.cs`(글 입력 중 후킹 끔). `FrmMain.Designer.cs`와 쇼 창·송출 로직 파일은 변경 0. 하네스의 보호 검사 파일은 `Run-Harness.ps1`의 화면 유지 7줄뿐.
+- 총괄이 직접 돌린 결과(`--no-incremental`): Debug·Release 오류 0, 경고 1805. `dotnet test Axicultus.sln` 두 번 모두 분석기 20, `Axicultuss.Tests` 569 통과·2 건너뜀, `Axicultus.Tests` 3900 통과·22 건너뜀, 실패 0. `openspec validate --all` 통과.
+- Axicultuss 하네스(총괄 실행): `captiontab`(`a047p2-verify-captiontab.log`)과 `turncost`(`a047p2-verify-turncost.log`) 모두 종료 코드 0, FAIL 0, 실제 폴더와 레지스트리 unchanged. 숨은 탭의 쪽 넘김 비용 0.2ms를 다시 확인.
+- WPF 하네스(자막 라이브러리가 바뀌었으므로) `pptcaption,captiontab`(`a047p2-wpf.log`): 실제 데이터 unchanged, `captiontab` 16 PASS·0 FAIL, `[PPT]` 69줄과 `[AIR]` 67줄이 a051 실행과 모두 같다.
+- 그림(총괄이 봄): 화면이 켜져 있던 실행의 본창 그림(`a047p2c-captiontab-steps.png`, `-ppt.png`): 탭 줄 `라이브 / ● 자막`, 쪽 단계 카드와 노란 번호, 탭 안에 들어온 미리보기와 잘리지 않은 자막 네 줄, 아래의 모양·내보낼 곳 줄이 스크롤 없이 보인다. PPT는 악보 줄 단계(1-1 … 5-1)와 미리보기의 악보 줄. 마지막 실행은 화면이 꺼진 뒤라(무입력 90분) 화면을 찍는 그림에 WPF 부분이 비어 나왔고, WPF가 직접 그린 그림(`a047p2-verify-captiontab-steps-wpf.png`)으로 같은 배치를 확인했다.
+- 사람이 확인할 것(하네스로 볼 수 없음): 자막 탭 안에 포커스가 있을 때 실제 F2·F6·F3·F5·F9·F11·F12·Space·화살표, 한글 조합 입력(직접 입력 칸, 설정 창), Tab으로 본창·탭 줄·자막 탭 오가기, 오른쪽 클릭 메뉴, 실제 화살표 후킹에서 키 한 번에 한 번, 영상 재생 중 자막 입력, 실제 OBS, 자막 탭에서 연 설정 창의 위치.
+- 받아들인 것: 같은 행을 다시 클릭해도 다시 올라가지 않는다(같은 행은 같은 고르기다. 다른 행을 고르거나 송출 칸으로 보내기를 쓴다). 탭이 보이는 동안 화살표 후킹이 켜져 있으면 탭 안의 목록·콤보는 화살표로 움직이지 않는다. 후킹이 꺼져 있고 싱크가 꺼져 있으면 자막 탭에 포커스가 있을 때 화살표가 송출을 넘기지 않는다(design 4의 표).

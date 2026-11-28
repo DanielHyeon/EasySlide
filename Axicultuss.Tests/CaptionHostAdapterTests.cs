@@ -343,6 +343,12 @@ public class CaptionHostAdapterTests
         Assert.IsType<InvalidOperationException>(refused.Exception!.InnerException);
         Assert.Equal(0, commands.Sends);
         app.Running = false;
+        // code review: the preview holds something else (a song opened after the pick): the tab never reloads the preview
+        commands.InPreview = false;
+        Assert.False(host.CanSendPicked);
+        Assert.Empty(commands.Errors);
+        commands.InPreview = true;
+        Assert.True(host.CanSendPicked);
         commands.Picked = Row(@"MC:\clips\intro.mp4", "intro");
         Assert.False(host.CanSendPicked);
         commands.Picked = null;
@@ -697,8 +703,9 @@ public class CaptionHostAdapterTests
         public readonly List<int> Steps = [], Slides = [];
         public readonly List<Exception> Errors = [];
 
-        public bool Loading;
+        public bool Loading, InPreview = true;
         public bool IsLoadingAnItem => Loading;
+        public bool PickedInPreview => InPreview;
         public string PlanName => PlanFails ? throw new InvalidOperationException("the plan") : Plan;
         public CaptionRow? PickedRow => PickedFails ? throw new InvalidOperationException("the list") : Picked;
         public bool HasItemBeside(int direction) => Beside(direction);

@@ -22,16 +22,22 @@ internal sealed class GlobalShortcutRouter(
             e.Handled = true;
     }
 
+    /// <summary>
+    /// Whether the keyboard is in a text box of the camera captions (FrmMain.Captions.cs): the arrow and media hooks leave
+    /// the key to the typing then (a047 design 2g.3); the function-key hooks act as always.
+    /// </summary>
+    internal Func<bool> TypingInCaptions { get; set; } = () => false;
+
     internal void OnArrowKey(object sender, KeyEventArgs e)
     {
-        if (e.KeyCode is Keys.Up or Keys.Down &&
+        if (e.KeyCode is Keys.Up or Keys.Down && !TypingInCaptions() &&
             (Gf.GlobalHookKey_Arrow || (e.Control && Gf.GlobalHookKey_CtrlArrow)))
             postArrow(e.KeyCode, e.Control);
     }
 
     internal void OnMediaKey(Keys key)
     {
-        if (key is Keys.Escape or Keys.Space or Keys.Enter or Keys.S or Keys.M)
+        if (key is Keys.Escape or Keys.Space or Keys.Enter or Keys.S or Keys.M && !TypingInCaptions())
             postMedia(key);
     }
 }

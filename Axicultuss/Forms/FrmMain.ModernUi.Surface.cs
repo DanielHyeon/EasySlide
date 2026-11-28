@@ -583,7 +583,8 @@ public partial class FrmMain
     {
         return control == panel10 || control == cbGoLive || control == cbOutputClear || control == cbOutputBlack
             || control == PreviewPanelDisplayName || control == OutputPanelDisplayName || control == WorshipListItems
-            || (liveStatusRow != null && control == liveStatusRow);
+            || (liveStatusRow != null && control == liveStatusRow)
+            || control is System.Windows.Forms.Integration.ElementHost; // the caption tab and its strip: WPF, their own look
     }
 
     private void KeepVisualStyleButtons(Control parent)

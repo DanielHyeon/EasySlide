@@ -109,4 +109,22 @@
     <ProjectReference Include="..\Axicultus.Captions\Axicultus.Captions.csproj" />
   </ItemGroup>
 
+  <!-- The caption tab's OCR helper (Axicultus.Captions\LyricsReader.cs runs ocr\Axicultus.Ocr.exe beside the app), built
+       and copied as Axicultus.csproj's BuildOcrHelper does (a047 design 2.10). Its Build call has the same properties as
+       that one's, so in a solution build MSBuild builds the helper once for both apps; it is restored here only while it
+       has never been restored (Axicultus.csproj restores it on every build). -->
+  <PropertyGroup>
+    <OcrHelperProject>$(MSBuildThisFileDirectory)..\Axicultus.Ocr\Axicultus.Ocr.csproj</OcrHelperProject>
+    <OcrHelperOutput>$(MSBuildThisFileDirectory)..\Axicultus.Ocr\bin\$(Configuration)\net11.0-windows10.0.19041.0\</OcrHelperOutput>
+  </PropertyGroup>
+  <Target Name="BuildOcrHelper" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <MSBuild Projects="$(OcrHelperProject)" Targets="Restore" Properties="Configuration=$(Configuration);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())"
+             Condition="!Exists('$(MSBuildThisFileDirectory)..\Axicultus.Ocr\obj\project.assets.json')" />
+    <MSBuild Projects="$(OcrHelperProject)" Targets="Build" Properties="Configuration=$(Configuration)" />
+    <ItemGroup>
+      <OcrHelperFile Include="$(OcrHelperOutput)**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(OcrHelperFile)" DestinationFiles="@(OcrHelperFile->'$(OutDir)ocr\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+
 </Project>
