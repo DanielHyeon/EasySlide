@@ -52,8 +52,8 @@ public class MenuTextTests
         Assert.StartsWith("EasiSlides 소프트웨어", korean);
         Assert.Contains("북아일랜드 법률", korean);
         Assert.Contains("영문 원문이 우선합니다", korean);
-        // the same paragraphs and the same five restrictions
-        Assert.Equal(english.Split("\n\n").Length + 1, korean.Split("\n\n").Length); // (plus the translation note)
+        // the same paragraphs and the same five restrictions (a resx checked out with CRLF keeps CRLF in its strings)
+        Assert.Equal(english.ReplaceLineEndings("\n").Split("\n\n").Length + 1, korean.ReplaceLineEndings("\n").Split("\n\n").Length); // (plus the translation note)
         Assert.Equal(5, korean.Split('\n').Count(line => System.Text.RegularExpressions.Regex.IsMatch(line, @"^\((가|나|다|라|마)\)")));
     }
 

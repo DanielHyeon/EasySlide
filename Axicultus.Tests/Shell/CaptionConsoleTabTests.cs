@@ -248,12 +248,10 @@ public sealed partial class CaptionConsoleTests
     public Task AtEveryHeightTheColumnSettles(bool typing) => WithConsole(async (console, _, _) =>
     {
         if (!typing) console.ScreenMode.IsChecked = true;
-        var host = Window.GetWindow(console);
-        host.Width = 450;
         // (Task.Delay resumes at the dispatcher's normal priority, above the layout work: a loop fails the test, not hangs it)
         for (double height = 300; height <= 900; height += 3)
         {
-            host.Height = height;
+            SizeAsWindow(console, 450, height);
             await Task.Delay(60);
             int fits = console.Fits;
             await Task.Delay(120);

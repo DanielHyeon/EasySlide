@@ -78,13 +78,16 @@ public class PowerPointWorkerTests
             info.ArgumentList.Add("-Command");
             info.ArgumentList.Add("Start-Sleep -Seconds 60");
             var child = Process.Start(info)!;
-            started.TrySetResult(child);
+            // A handle of the test's own, opened now: on a busy machine the worker's 300 ms run out and it disposes its
+            // handle before the test's continuation runs (GetProcessById alone keeps only the id; the handle opens late).
+            var mine = Process.GetProcessById(child.Id);
+            _ = mine.SafeHandle;
+            started.TrySetResult(mine);
             return child;
         });
 
         var render = worker.RenderSlideAsync(Request(1) with { Timeout = TimeSpan.FromMilliseconds(300) }, CancellationToken.None);
-        var child = await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        using var running = Process.GetProcessById(child.Id);
+        using var running = await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => render.WaitAsync(TimeSpan.FromSeconds(10)));
         Assert.True(running.WaitForExit(2000));
     }

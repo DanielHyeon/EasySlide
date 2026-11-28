@@ -1377,8 +1377,7 @@ public sealed partial class CaptionConsoleTests
     public Task InALowColumnTheTabScrollsAndKeepsARowOfSteps(bool typing) => WithConsole(async (console, _, _) =>
     {
         if (!typing) console.ScreenMode.IsChecked = true;
-        var host = Window.GetWindow(console);
-        (host.Width, host.Height) = (320, 420);
+        SizeAsWindow(console, 320, 420);
         await console.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         await console.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); // (the column's least height, then its layout)
         Assert.True(console.Body.ScrollableHeight > 0, "scrolled, not cut");
@@ -1386,7 +1385,7 @@ public sealed partial class CaptionConsoleTests
         if (typing) Assert.True(console.Draft.ActualHeight >= console.Draft.MinHeight - 0.5 && console.Draft.MinHeight > 40, $"the box {console.Draft.ActualHeight}");
         else Assert.True(console.StepStrip.ActualHeight >= 73.5, $"the steps {console.StepStrip.ActualHeight}");
         // A tall column gives the height left to the steps or the box, and does not scroll.
-        (host.Width, host.Height) = (Column.Width, Column.Height);
+        SizeAsWindow(console, Column.Width, Column.Height);
         await console.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         Assert.Equal(0, console.Body.ScrollableHeight);
         Assert.True((typing ? console.Draft.ActualHeight : console.StepStrip.ActualHeight) > 150);
@@ -1424,6 +1423,15 @@ public sealed partial class CaptionConsoleTests
     // The output column of a maximized 1080p main window: where the caption tab is.
     internal static readonly Size Column = new(720, 960);
 
+    // The stand-in output column the tab is in (the stand-in window's content): a test resizes it, not the window, which
+    // Windows holds to the screen.
+    internal static FrameworkElement Area(CaptionConsole console) => (FrameworkElement)Window.GetWindow(console)!.Content;
+
+    // The column as a window of that outer size gives it to its content (a standard frame: 8 each side, the title bar 31,
+    // as DrawWindow leaves out): the sizes the tests were written with are window sizes.
+    internal static void SizeAsWindow(CaptionConsole console, double width, double height) =>
+        (Area(console).Width, Area(console).Height) = (width - 16, height - 39);
+
     // savedStyle: caption-style.json as kept from an earlier session.
     // openSettings: the settings window is open (shown, owned by the main window) while the exercise runs; show: false,
     // the tab is made in its stand-in window but not shown; appLook: the app's resources (only where no other test made
@@ -1459,9 +1467,10 @@ public sealed partial class CaptionConsoleTests
             DockPanel.SetDock(console.Strip, Dock.Top);
             var host = new Window
             {
-                ShowActivated = false, ShowInTaskbar = false, Width = Column.Width, Height = Column.Height,
+                ShowActivated = false, ShowInTaskbar = false, SizeToContent = SizeToContent.WidthAndHeight,
                 Content = new DockPanel { Children = { console.Strip, console } },
             };
+            SizeAsWindow(console, Column.Width, Column.Height);
             console.Strip.CaptionTab.IsChecked = true; // the caption tab shown, as the main window shows it (its switch is there)
             // The tests start typing (they pick following themselves) unless they check how the tab opens.
             if (!asOpened) console.DirectMode.IsChecked = true;

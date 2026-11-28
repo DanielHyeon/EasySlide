@@ -152,6 +152,7 @@ public sealed partial class CaptionConsoleTests
     {
         var content = (FrameworkElement)window.Content;
         int w = (int)width - 16, h = (int)height - 39; // a standard frame: 8 each side, the title bar 31
+        (content.Width, content.Height) = (w, h); // (the stand-in's content carries the column's size of its own)
         for (int pass = 0; pass < 2; pass++) // the second pass after what the first layout started (fits, bindings)
         {
             content.Measure(new Size(w, h));

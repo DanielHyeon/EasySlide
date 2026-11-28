@@ -128,9 +128,10 @@ internal sealed class FakeCaptionHost : ICaptionHost
                 DockPanel.SetDock(console.Strip, Dock.Top);
                 var window = new Window
                 {
-                    ShowActivated = false, ShowInTaskbar = false, Width = 720, Height = 960,
+                    ShowActivated = false, ShowInTaskbar = false, SizeToContent = SizeToContent.WidthAndHeight,
                     Content = new DockPanel { Children = { console.Strip, console } },
                 };
+                CaptionConsoleTests.SizeAsWindow(console, 720, 960);
                 if (dark is { } look) CaptionTheme.Apply(window, look); // (the window's own background)
                 console.Strip.CaptionTab.IsChecked = true;
                 try

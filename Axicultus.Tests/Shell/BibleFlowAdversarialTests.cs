@@ -783,12 +783,16 @@ public partial class MainViewModelTests
         sut.Session.Current.State.Should().Be(LiveState.Active);
         sut.Session.Current.CurrentLyricsPageIndex.Should().Be(3);
         sut.Session.Current.CurrentItemBodyText.Should().StartWith(sut.OutputLyricsPages[3].BodyText.Split('\n')[0]);
-        sut.Session.Current.CurrentItemBodyText2.Should().StartWith("1:31 In the beginning");
+        // The page breaks fall where the machine's text metrics put them; region 2 must hold the verses of region 1's page.
+        string region2 = sut.Session.Current.CurrentItemBodyText2;
+        string[] region1 = sut.Session.Current.CurrentItemBodyText.Split('\n');
+        region1.Should().BeSubsetOf(FlowKorean, "region 1 shows whole verses");
+        region2.Split('\n').Should().Equal(region1.Select(verse => FlowEnglish[Array.IndexOf(FlowKorean, verse)]));
 
         await sut.ToggleOutputClearCommand.ExecuteAsync(null);
         await sut.ToggleOutputClearCommand.ExecuteAsync(null);
         sut.Session.Current.CurrentLyricsPageIndex.Should().Be(3);
-        sut.Session.Current.CurrentItemBodyText2.Should().StartWith("1:31 In the beginning");
+        sut.Session.Current.CurrentItemBodyText2.Should().Be(region2);
 
         await sut.HideOutputCommand.ExecuteAsync(null);
         await sut.NextOutputSlideCommand.ExecuteAsync(null);

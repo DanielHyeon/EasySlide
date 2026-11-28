@@ -81,18 +81,17 @@ public sealed partial class CaptionConsoleTests
     [Fact]
     public Task InAWideShortColumnTheDefaultPreviewLeavesTheRestOfTheTabInView() => FakeCaptionHost.WithConsole(async (console, session, host, _) =>
     {
-        var window = Window.GetWindow(console)!;
-        (window.Width, window.Height) = (1600, 760);
+        SizeAsWindow(console, 1600, 760);
         await Pump(console, 800);
         Assert.True(console.PreviewHeight.IsAuto);
         var stageRow = console.Column.RowDefinitions[2];
         Assert.True(console.Body.ScrollableHeight < 1, $"the tab scrolls by {console.Body.ScrollableHeight:0} (preview {console.Stage.ActualHeight:0} high, " +
             $"row {stageRow.ActualHeight:0} max {stageRow.MaxHeight:0}, viewport {console.Body.ViewportHeight:0}, upper min {console.Column.RowDefinitions[0].MinHeight:0}, column min {console.Column.MinHeight:0})");
         Assert.InRange(console.Stage.ActualHeight, 96, console.Stage.ActualWidth * 9 / 16 - 50); // less than 16:9 of the width
-        window.Height = 720; // a little lower (less than the column's slack against a scroll bar loop): still all in view
+        SizeAsWindow(console, 1600, 720); // a little lower (less than the column's slack against a scroll bar loop): still all in view
         await Pump(console, 800);
         Assert.True(console.Body.ScrollableHeight < 1, $"a little lower, the tab scrolls by {console.Body.ScrollableHeight:0}");
-        (window.Width, window.Height) = (720, 1400); // narrow and tall: 16:9 of the width again
+        SizeAsWindow(console, 720, 1400); // narrow and tall: 16:9 of the width again
         await Pump(console, 800);
         Assert.True(console.Body.ScrollableHeight < 1);
         double sixteenByNine = (console.Stage.ActualWidth - 16) * 9 / 16 + 16; // (the stage's padding of 8 round the picture)

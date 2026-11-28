@@ -110,9 +110,10 @@ public sealed partial class CaptionConsoleTests
                 DockPanel.SetDock(console.Strip, Dock.Top);
                 var window = new Window
                 {
-                    ShowActivated = false, ShowInTaskbar = false, Width = 720, Height = 960,
+                    ShowActivated = false, ShowInTaskbar = false, SizeToContent = SizeToContent.WidthAndHeight,
                     Content = new DockPanel { Children = { console.Strip, column } },
                 };
+                SizeAsWindow(console, 720, 960);
                 try
                 {
                     window.Show();
@@ -261,9 +262,10 @@ public sealed partial class CaptionConsoleTests
                 DockPanel.SetDock(console.Strip, Dock.Top);
                 var window = new Window
                 {
-                    ShowActivated = false, ShowInTaskbar = false, Width = 720, Height = 960,
+                    ShowActivated = false, ShowInTaskbar = false, SizeToContent = SizeToContent.WidthAndHeight,
                     Content = new DockPanel { Children = { console.Strip, console } },
                 };
+                SizeAsWindow(console, 720, 960);
                 console.Strip.CaptionTab.IsChecked = true;
                 try
                 {

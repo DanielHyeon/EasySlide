@@ -1146,10 +1146,17 @@ public sealed class CaptionScorePictureTests
         return 0;
     }));
 
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool QueryThreadCycleTime(nint thread, out ulong cycles);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern nint GetCurrentThread();
+
     [Fact]
     public void TwelveLargePicturesAreMeasuredQuickly() => StaHelper.RunOnSta(() =>
     {
-        // 2400×1800 pictures of six staves with notes and lyric blocks; design 5g asks 1 s for 12 (this allows for a busy machine).
+        // 2400×1800 pictures of six staves with notes and lyric blocks; design 5g asks 1 s for 12.
         var pictures = Enumerable.Range(0, 12).Select(seed =>
         {
             const int width = 2400, height = 1800;
@@ -1173,12 +1180,44 @@ public sealed class CaptionScorePictureTests
             image.Freeze();
             return image;
         }).ToArray();
+        // Against a plain pass over each picture's pixels, picture by picture in the same run, in the CPU cycles this thread
+        // spent (Layout runs on it alone; time waiting for the processor is not counted, a slower one's clock cancels out),
+        // summed over the twelve. A slow path in the measuring grows only the one.
+        static long PlainPass(BitmapSource picture)
+        {
+            var gray = new FormatConvertedBitmap(picture, PixelFormats.Gray8, null, 0);
+            var pixels = new byte[gray.PixelWidth * gray.PixelHeight];
+            gray.CopyPixels(pixels, gray.PixelWidth, 0);
+            long dark = 0;
+            for (int at = 0; at < pixels.Length; at++) if (pixels[at] < 128) dark++;
+            return dark;
+        }
         ScoreLayout.Layout(pictures[0]); // warm up
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var pages = pictures.Select(picture => ScoreLayout.Layout(picture)).ToArray();
-        clock.Stop();
+        PlainPass(pictures[0]);
+        static ulong Cycles() { Assert.True(QueryThreadCycleTime(GetCurrentThread(), out ulong cycles)); return cycles; }
+        ulong measuring = 0, plain = 0;
+        var pages = pictures.Select(picture =>
+        {
+            ulong start = Cycles();
+            Assert.True(PlainPass(picture) > 0);
+            ulong between = Cycles();
+            var page = ScoreLayout.Layout(picture);
+            ulong end = Cycles();
+            plain += between - start;
+            measuring += end - between;
+            return page;
+        }).ToArray();
         Assert.All(pages, page => Assert.Equal(6, page.Rows.Length));
-        Assert.True(clock.ElapsedMilliseconds < 4000, $"12 pictures measured in {clock.ElapsedMilliseconds} ms");
+        double ratio = (double)measuring / plain;
+        // Measured when this was written, idle / with every core busy: Debug 13.8-14.3 / 15.7-17.6, Release 21.9-23.6 /
+        // 18.7-23.9; a layout doing five times its work (the slow path it replaced took about five times as long): Debug
+        // 66 / 79-83, Release 105-108 / 89-91; twice its work passes (Debug 27 / 33, Release 47 / 35-45).
+#if DEBUG
+        const double limit = 35;
+#else
+        const double limit = 55;
+#endif
+        Assert.True(ratio < limit, $"12 pictures measured in {measuring / 1e6:0} million cycles, {ratio:0.0} times a plain pass over their pixels ({plain / 1e6:0} million)");
     });
 
     [Fact]
