@@ -268,3 +268,34 @@ pwsh -NoProfile -File tools\AxicultussHarness\Run-Harness.ps1 -Phases smoke -Nam
 - **최소 폭과 분할 값**: 탭 줄과 자막 칸이 새 UI의 폭 계산과 `ChangeKeepingSplitterDistances`에 걸린다. 본창 최소 크기와 저장된 분할 값으로 다시 열었을 때의 그림을 하네스로 확인한다.
 - **상태 읽기의 비용**: 200ms마다 값 비교만 하고, 글 만들기는 달라졌을 때만 한다. 긴 성경 본문(수백 페이지)에서도 송출이 끊기지 않는지 하네스로 잰다.
 - **실제 데이터**: 하네스 보호 검사와 저장 위치 규칙(2.9)으로 막는다. 구현 에이전트는 실제 앱을 직접 실행하지 않는다(하네스만 쓴다).
+
+## 6. 배포 안내 (2026-11-29)
+
+배포는 사용자가 요청할 때만 한다. 방송 PC(SSMB-1)는 운영 중인 PC다.
+
+**먼저 확인할 것: ASP.NET Core 런타임**
+- 이 빌드부터 Axicultuss는 시작할 때 세 런타임을 요구한다: `Microsoft.NETCore.App` 11.0, `Microsoft.WindowsDesktop.App` 11.0, `Microsoft.AspNetCore.App` 11.0. 앞의 둘은 지금 빌드도 쓰고, 셋째가 새로 필요하다.
+- 방송 PC에서 `dotnet --list-runtimes`를 실행해 `Microsoft.AspNetCore.App 11.`으로 시작하는 줄이 있는지 본다. 없으면 .NET 11의 "ASP.NET Core Runtime"(x64)을 설치한다("Hosting Bundle"이 아니어도 된다).
+- 없는 채로 새 빌드를 실행하면 앱은 뜨지 않고 "필요한 .NET을 설치하라"는 안내 창만 뜬다. 자막을 쓰지 않아도 마찬가지다.
+
+**늘어나는 파일** (`Axicultuss\bin\Release\net11.0-windows7.0` 기준)
+- `Axicultus.Captions.dll`, `CommunityToolkit.Mvvm.dll`, `ko\Axicultus.Captions.resources.dll`.
+- `ocr\` 폴더(가사 인식 도우미: `Axicultus.Ocr.exe`와 그 dll들, 약 25MB). 없으면 PPT 그림 속 가사 인식만 안 된다.
+- 바뀌는 파일: `Axicultuss.exe`·`Axicultuss.dll`, `Axicultuss.runtimeconfig.json`(요구 런타임), `Axicultuss.deps.json`, `Axicultus.Core.dll`(.NET 11 대상), `Axicultus.Win32.dll`.
+- 설정 폴더(`%APPDATA%\Axicultuss`)에 자막을 처음 쓸 때 `caption-style.json`이 생기고, OBS를 연결하면 `obs.json`, 직접 입력 초안이 있으면 `CaptionRecovery` 폴더가 생긴다. 기존 `settings.json`과 데이터 폴더의 형식은 바뀌지 않는다.
+
+**배포 순서**
+1. 방송 PC에서 Axicultuss를 끝낸다. 프로그램 폴더 전체를 날짜를 붙인 폴더로 복사해 둔다(되돌릴 때 쓴다).
+2. 런타임을 확인한다(위).
+3. Release 출력 폴더를 프로그램 폴더에 덮어쓴다. 데이터 폴더(`Admin` 등)는 지우거나 덮어쓰지 않는다(출력 폴더에 그 폴더들은 없다. 폴더를 통째로 미러 복사하지 않는다).
+4. 실행해 본창이 뜨는지, 송출 칸 위에 `라이브 / 자막` 탭 줄이 보이는지 본다. 예배 순서와 송출이 평소와 같은지 본다.
+
+**되돌리기**
+- 앱을 끝내고 1에서 복사해 둔 폴더의 프로그램 파일로 덮어쓴다. 새로 생긴 `Axicultus.Captions.dll`, `CommunityToolkit.Mvvm.dll`, `ocr\`는 남아 있어도 옛 빌드는 쓰지 않는다.
+- `%APPDATA%\Axicultuss`의 `caption-style.json`, `obs.json`, `CaptionRecovery`는 옛 빌드가 읽지 않으므로 그대로 두어도 된다.
+
+**처음 쓸 때 알아 둘 것**
+- 내보낼 곳 "카메라"(회중 화면의 자막)는 꺼져 있다. 켜면 쇼가 도는 동안 회중 화면 아래쪽에 자막 상자가 뜬다. 글 항목(찬양·성경)에서는 같은 글이 한 번 더 보이고 마지막 줄을 가린다.
+- OBS 브라우저 소스 주소와 OBS 연결은 Axicultus와 같다(자막 서버 포트 17948). Axicultus와 Axicultuss를 같은 PC에서 동시에 켜면 포트가 겹친다.
+- 자막 탭을 켜 둔 채 긴 성경 본문을 처음 넘기면 최대 0.3초쯤 걸릴 수 있다. 탭을 숨겨 두면(라이브 탭) 추가 비용이 없다.
+- 사람이 확인할 것은 tasks.md의 "총괄 검증" 기록들에 모아 두었다(실제 키, 한글 입력, 실제 OBS, PowerPoint 쇼 위의 자막, 단일 모니터).

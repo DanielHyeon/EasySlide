@@ -49,16 +49,16 @@
 
 ## Phase 3. 회귀와 배포 준비
 
-- [ ] 3.1 Debug·Release 빌드, `Axicultuss.Tests`·`Axicultus.Tests` 전체, 하네스 `smoke`·`captiontab`, WPF 하네스 `captiontab`
-- [ ] 3.2 긴 본문(성경 여러 장)에서 상태 읽기 비용 재기(하네스 로그)
-- [ ] 3.3 배포 안내: 늘어나는 파일, ASP.NET Core 런타임 확인 방법, 되돌리는 방법. 방송 PC 배포는 사용자가 한다
+- [x] 3.1 Debug·Release 빌드, `Axicultuss.Tests`·`Axicultus.Tests` 전체, 하네스 `smoke`·`captiontab`, WPF 하네스 `captiontab`
+- [x] 3.2 긴 본문(성경 여러 장)에서 상태 읽기 비용 재기(하네스 로그)
+- [x] 3.3 배포 안내: 늘어나는 파일, ASP.NET Core 런타임 확인 방법, 되돌리는 방법. 방송 PC 배포는 사용자가 한다
 
 ## Phase 4. 리뷰와 기록
 
-- [ ] 4.1 묶음(Phase 0, 1, 2, 2b)마다 적대적 리뷰(구현자와 다른 에이전트) 지적 사항 처리
-- [ ] 4.2 묶음마다 `/code-review`
-- [ ] 4.3 총괄 완료 검증(그림 포함)과 "검증 결과" 기록. 사람이 확인할 것 목록: 한글 조합 입력, 실제 OBS 연결, 듀얼 모니터 쇼에서의 따라가기
-- [ ] 4.4 커밋·푸시, 아카이브(`openspec/changes/archive/<날짜>-a047-winforms-camera-captions`, 새 `openspec/specs/winforms-camera-captions/spec.md`)
+- [x] 4.1 묶음(Phase 0, 1, 2, 2b)마다 적대적 리뷰(구현자와 다른 에이전트) 지적 사항 처리
+- [x] 4.2 묶음마다 `/code-review`
+- [x] 4.3 총괄 완료 검증(그림 포함)과 "검증 결과" 기록. 사람이 확인할 것 목록: 한글 조합 입력, 실제 OBS 연결, 듀얼 모니터 쇼에서의 따라가기
+- [x] 4.4 커밋·푸시, 아카이브(`openspec/changes/archive/<날짜>-a047-winforms-camera-captions`, 새 `openspec/specs/winforms-camera-captions/spec.md`)
 
 ## 검증 결과
 
@@ -266,3 +266,5 @@
 - 그림(총괄이 봄, 화면을 찍은 것): 자막을 다시 띄운 직후의 회중 화면에는 자막 상자가 없고(`…-reveal-instant-screen.png`), 잠시 뒤 지금 쪽의 자막이 보인다(`…-reveal-settled-screen.png`). 자막이 보일 때는 화면 폭 88%의 어두운 상자가 아래쪽에 놓이고, 글 항목에서는 같은 가사가 한 번 더 보이면서 마지막 가사 줄을 가린다.
 - 사람이 확인할 것: PowerPoint 슬라이드 쇼 위의 자막(0×0 쇼 창 포함), 덱이 있는 예배 순서에서 쇼를 끝낼 때, 단일 모니터 쇼와 거기서 Esc로 끝낼 때, 수동 송출 영역, 배율이 다른 모니터, 영상 항목, 쇼 창 아래쪽의 알림 띠, 본창이 앞에 있을 때 실제 F6·F9·F3, 직접 입력 모드에서 "카메라"가 켜져 있으면 치는 글이 그대로 회중 화면에 나간다는 점.
 - 받아들인 것: 검은 화면·글 지우기 뒤 자막이 사라지기까지 최대 0.2초(잰 값 30~60ms). 자막이 회중 화면에 보이는 동안 쪽 넘김에 평균 20ms쯤 더 든다. 자막 창이 실패하면 기록만 남는다.
+
+Phase 3·4 (2026-11-29): 3.1과 3.2는 묶음마다의 총괄 검증으로 끝났다(전체 빌드·테스트, 하네스 `smoke`·`captiontab`·`turncost`·`captionshow`, WPF 하네스; 쪽 넘김 비용은 `turncost`가 잰다). 3.3 배포 안내는 design 6. 4.1~4.3은 묶음마다의 기록에 있다. 사람이 확인할 것은 끝나지 않았다(각 "총괄 검증"의 목록): 이 변경은 그 목록을 남긴 채 보관한다.
