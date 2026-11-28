@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Axicultus.Wpf.Data;
+using Axicultus.Wpf.Localization;
 using Axicultus.Wpf.Settings;
 
 namespace Axicultus.Wpf.Library;
@@ -60,7 +61,7 @@ public sealed partial class FolderEditorViewModel : ObservableObject
         try
         {
             DatabasePath = NormalizePath(databasePath);
-            var ownFolderNo = folder?.FolderNo ?? NextFolderNumber(allFolders);
+            var ownFolderNo = folder?.FolderNo ?? FreeFolderNumber(allFolders);
             FolderNo = ownFolderNo;
             // 자기 자신(같은 FolderNo)을 뺀 나머지 폴더 이름을 모아 둔다 — 저장 시 중복 검증에 쓴다.
             // NameEntryViewModel 은 "이름 일치"로 자기를 제외하지만, 폴더는 더 안정적인 식별자(FolderNo)로 제외한다
@@ -72,9 +73,9 @@ public sealed partial class FolderEditorViewModel : ObservableObject
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             Name = folder?.Name ?? "";
             IsEnabled = folder?.IsEnabled ?? true;
-            ValidationMessage = "";
+            ValidationMessage = ownFolderNo > 0 ? "" : NoFreeFolderMessage;
             StatusMessage = "";
-            FormatFields = FolderFormatField.All.Where(f => folder?.FormatFields?.ContainsKey(f.Column) == true)
+            FormatFields =FolderFormatField.All.Where(f => folder?.FormatFields?.ContainsKey(f.Column) == true)
                 .Select(f => new FolderFormatEdit(f, folder!.FormatFields![f.Column], MarkChanged)).ToArray();
             OnPropertyChanged(nameof(FormatFields));
             IsNew = folder is null;
@@ -108,7 +109,8 @@ public sealed partial class FolderEditorViewModel : ObservableObject
             // GroupStyle is left unset on purpose: the editor does not change the folder's sort order,
             // so an existing folder keeps its stored GroupStyle and a new folder gets 0.
             var fields = FormatFields.Where(f => f.IsChanged).ToDictionary(f => f.Field.Column, f => f.Value);
-            var folder = new SongFolderWriteModel(FolderNo, Name.Trim(), IsEnabled, FormatChanges: fields.Count == 0 ? null : fields);
+            // A new folder takes a row that may have been another folder before: its formatting starts afresh.
+            var folder = new SongFolderWriteModel(FolderNo, Name.Trim(), IsEnabled, FormatChanges: fields.Count == 0 ? null : fields, ResetFormat: IsNew);
             if (StageChanges != null)
             {
                 StageChanges(folder);
@@ -124,8 +126,8 @@ public sealed partial class FolderEditorViewModel : ObservableObject
             {
                 var detail = string.Join("; ", report.Issues.Select(issue => issue.Message));
                 StatusMessage = string.IsNullOrWhiteSpace(detail)
-                    ? "저장 실패"
-                    : $"저장 실패: {detail}";
+                    ? UiText.Get("FolderEditorWindow", "SaveFailed")
+                    : UiText.Format("FolderEditorWindow", "SaveFailedDetail", detail);
                 return;
             }
 
@@ -137,12 +139,12 @@ public sealed partial class FolderEditorViewModel : ObservableObject
             IsNew = false;
             HasChanges = false;
             ValidationMessage = "";
-            StatusMessage = "저장되었습니다.";
+            StatusMessage = UiText.Get("FolderEditorWindow", "Saved");
             Saved?.Invoke(this, new FolderEditorSavedEventArgs(FolderNo));
         }
         catch (Exception ex) when (IsRecoverableSaveException(ex))
         {
-            StatusMessage = $"저장 실패: {ex.Message}";
+            StatusMessage = UiText.Format("FolderEditorWindow", "SaveFailedDetail", ex.Message);
         }
         finally
         {
@@ -173,37 +175,37 @@ public sealed partial class FolderEditorViewModel : ObservableObject
         var invalid = FormatFields.FirstOrDefault(f => f.IsChanged && !f.Field.IsValid(f.Value));
         if (invalid is not null)
         {
-            ValidationMessage = $"{invalid.Field.Label} 값을 확인하세요.";
+            ValidationMessage = UiText.Format("FolderEditorWindow", "CheckValue", invalid.Field.Label);
             return false;
         }
         if (string.IsNullOrWhiteSpace(DatabasePath))
         {
-            ValidationMessage = "AdminDB 경로를 설정해야 합니다.";
+            ValidationMessage = UiText.Get("FolderEditorWindow", "AdminDbPathRequired");
             return false;
         }
 
         if (!File.Exists(DatabasePath))
         {
-            ValidationMessage = $"AdminDB 파일을 찾을 수 없습니다: {DatabasePath}";
+            ValidationMessage = UiText.Format("FolderEditorWindow", "AdminDbNotFound", DatabasePath);
             return false;
         }
 
         if (FolderNo <= 0)
         {
-            ValidationMessage = "폴더 번호가 올바르지 않습니다.";
+            ValidationMessage = IsNew ? NoFreeFolderMessage : UiText.Get("FolderEditorWindow", "InvalidFolderNumber");
             return false;
         }
 
         if (string.IsNullOrWhiteSpace(Name))
         {
-            ValidationMessage = "폴더 이름을 입력하세요.";
+            ValidationMessage = UiText.Get("FolderEditorWindow", "NameRequired");
             return false;
         }
 
         // 다른 폴더와 이름이 겹치면(대소문자 무시) 거부 — 같은 이름의 폴더가 둘 생기지 않게 한다.
         if (_otherFolderNames.Contains(Name.Trim()))
         {
-            ValidationMessage = "이미 있는 폴더 이름입니다. 다른 이름을 입력하세요.";
+            ValidationMessage = UiText.Get("FolderEditorWindow", "NameTaken");
             return false;
         }
 
@@ -228,8 +230,24 @@ public sealed partial class FolderEditorViewModel : ObservableObject
             "Backups");
     }
 
-    private static int NextFolderNumber(IReadOnlyList<SongFolderSummary> folders)
-        => folders.Count == 0 ? 1 : folders.Max(folder => folder.FolderNo) + 1;
+    private static string NoFreeFolderMessage => UiText.Get("FolderEditorWindow", "NoFreeFolder");
+
+    // The WinForms app has folders 1 to 40 and reads no others. A new folder takes the first of them
+    // that is not in use and holds no songs (or has no row yet); 0 when there is none. A number that deleted songs
+    // came from is not free either: recovering them would file them in the new folder.
+    private static int FreeFolderNumber(IReadOnlyList<SongFolderSummary> folders)
+    {
+        for (int number = 1; number <= AdminDatabaseRepository.LastFolderNo; number++)
+        {
+            var slot = folders.FirstOrDefault(folder => folder.FolderNo == number);
+            if (slot is null || (!slot.IsEnabled && slot.SongCount == 0 && slot.DeletedSongCount == 0))
+            {
+                return number;
+            }
+        }
+
+        return 0;
+    }
 
     private static string NormalizePath(string? path)
         => string.IsNullOrWhiteSpace(path) ? "" : Path.GetFullPath(path);

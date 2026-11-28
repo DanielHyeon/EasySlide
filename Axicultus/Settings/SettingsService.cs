@@ -4,10 +4,12 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Axicultus.Wpf.Input;
+using Axicultus.Wpf.Localization;
 using Axicultus.Wpf.Shell;
 using Axicultus.Wpf.Theme;
 
@@ -46,7 +48,8 @@ public sealed record SettingsChangedEventArgs(
     SettingsChangeSource Source,
     string? BackupPath);
 
-public sealed record SettingsServiceOptions(string SettingsFilePath, string BackupRoot, string? LegacyWorkingFolderPath = null)
+// Persist = false: changes stay in memory for this session (an earlier settings.json is still waiting to be copied).
+public sealed record SettingsServiceOptions(string SettingsFilePath, string BackupRoot, string? LegacyWorkingFolderPath = null, bool Persist = true)
 {
     public static SettingsServiceOptions CreateDefault()
     {
@@ -215,17 +218,17 @@ public static class AxicultusSettingKeys
     // 우측 출력 모양 인스펙터 펼침/접힘 상태 저장(레거시 FrmMain 패널 상태). 기본 true=펼침(무회귀). 접어 두면 다음 실행에도 접힌 채 시작.
     public static readonly SettingKey<bool> MainInspectorExpanded = new("general.mainInspectorExpanded", true);
     // 좌측 브라우저/예배순서 패널의 높이 비율(위 브라우저 패널 %, 레거시 splitter 위치 저장). 0=저장된 적 없음 → XAML 기본(반반).
-    public static readonly SettingKey<int> BibleSequentialLimit = new("general.bibleSequentialLimit", 100);
-    public static readonly SettingKey<int> BibleAdHocLimit = new("general.bibleAdHocLimit", 100);
-    public static readonly SettingKey<bool> MessageAlertFlash = new("general.messageAlertFlash", false);
-    public static readonly SettingKey<bool> MessageAlertScroll = new("general.messageAlertScroll", false);
+    public static readonly SettingKey<int> BibleSequentialLimit = new("general.bibleSequentialLimit", 500);
+    public static readonly SettingKey<int> BibleAdHocLimit = new("general.bibleAdHocLimit", 200);
+    public static readonly SettingKey<bool> MessageAlertFlash = new("general.messageAlertFlash", true);
+    public static readonly SettingKey<bool> MessageAlertScroll = new("general.messageAlertScroll", true);
     public static readonly SettingKey<bool> MessageAlertTransparent = new("general.messageAlertTransparent", false);
     public static readonly SettingKey<int> MessageAlertDuration = new("general.messageAlertDuration", 20);
-    public static readonly SettingKey<bool> ParentalAlertFlash = new("general.parentalAlertFlash", false);
-    public static readonly SettingKey<bool> ParentalAlertScroll = new("general.parentalAlertScroll", false);
+    public static readonly SettingKey<bool> ParentalAlertFlash = new("general.parentalAlertFlash", true);
+    public static readonly SettingKey<bool> ParentalAlertScroll = new("general.parentalAlertScroll", true);
     public static readonly SettingKey<bool> ParentalAlertTransparent = new("general.parentalAlertTransparent", false);
     public static readonly SettingKey<int> ParentalAlertDuration = new("general.parentalAlertDuration", 20);
-    public static readonly SettingKey<string> ParentalAlertHeading = new("general.parentalAlertHeading", "보호자 호출");
+    public static readonly SettingKey<string> ParentalAlertHeading = new("general.parentalAlertHeading", "보호자 호출"); // not UI text
     public static readonly SettingKey<bool> LicenceOnFirstPage = new("general.licenceOnFirstPage", true);
     public static readonly SettingKey<string> LicenceNumberSymbol = new("general.licenceNumberSymbol", "#");
     public static readonly SettingKey<string> LicenceNumber3 = new("general.licenceNumber3", "");
@@ -264,7 +267,7 @@ public static class AxicultusSettingKeys
     public static readonly SettingKey<bool> UseSafetyConfirmations = new("liveOutput.useSafetyConfirmations", true);
     public static readonly SettingKey<bool> ShowLyricsMonitorAlertBox = new("liveOutput.showLyricsMonitorAlertBox", false);
     // FrmOptions Reference_Source0..4. 0=None, 1=Song Title, 2=Song Number, 3=Book Reference, 4=User Reference.
-    public static readonly SettingKey<int> ReferenceAlertSource = new("liveOutput.referenceAlertSource", 1);
+    public static readonly SettingKey<int> ReferenceAlertSource = new("liveOutput.referenceAlertSource", 0);
     public static readonly SettingKey<bool> ReferenceAlertUsePick = new("liveOutput.referenceAlertUsePick", false);
     public static readonly SettingKey<bool> ReferenceAlertBlankIfPickNotFound = new("liveOutput.referenceAlertBlankIfPickNotFound", false);
     public static readonly SettingKey<string> ReferenceAlertPickName = new("liveOutput.referenceAlertPickName", "");
@@ -666,7 +669,8 @@ public sealed record GeneralSettings
     public string FormatLicence(string administrator)
     {
         var name = administrator.Trim();
-        if (name.Length == 0 || name == "None") return "";
+        // (a public-domain song shows no licence line, as one with none)
+        if (name.Length == 0 || name is "None" or "Public Domain") return "";
         var number = name switch
         {
             "CCLI" => LicenceNumber3,
@@ -1089,9 +1093,54 @@ public sealed class SettingsService : ISettingsService
     public SettingsService(SettingsServiceOptions options)
     {
         _options = options;
-        var loaded = LoadCurrent(options.SettingsFilePath);
-        var initial = Validate(loaded).Succeeded ? loaded : AxicultusSettingsSnapshot.CreateDefault();
-        Current = ApplyLegacyWorkingFolderFallback(initial, options.LegacyWorkingFolderPath);
+        var loaded = LoadCurrent(options.SettingsFilePath, out var repaired);
+        var repairs = new List<SettingsIssue>();
+        var usable = ResetInvalidKeys(loaded, AxicultusSettingsSnapshot.CreateDefault(), repairs);
+        if (repaired || usable is null || repairs.Count > 0) KeepRejectedFile(options.SettingsFilePath);
+        Current = ApplyLegacyWorkingFolderFallback(usable ?? AxicultusSettingsSnapshot.CreateDefault(), options.LegacyWorkingFolderPath);
+    }
+
+    // Resets only the settings named by validation errors to their fallback value, so one bad value does not
+    // cost the church the rest of its settings. Null: an error is not tied to one setting (schema version).
+    private AxicultusSettingsSnapshot? ResetInvalidKeys(
+        AxicultusSettingsSnapshot snapshot,
+        AxicultusSettingsSnapshot fallback,
+        ICollection<SettingsIssue> repairs)
+    {
+        var invalid = Validate(snapshot).Issues
+            .Where(issue => issue.Severity == SettingsIssueSeverity.Error)
+            .Select(issue => issue.Key)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (invalid.Count == 0) return snapshot;
+
+        foreach (var key in invalid)
+        {
+            if (key.StartsWith(LegacySettingsMap.ShortcutOverridesKeyId, StringComparison.OrdinalIgnoreCase))
+            {
+                snapshot = snapshot with
+                {
+                    Shortcuts = new Dictionary<string, string>(
+                        snapshot.Shortcuts.Where(pair => !string.IsNullOrWhiteSpace(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value)),
+                        StringComparer.OrdinalIgnoreCase),
+                };
+            }
+            else
+            {
+                try
+                {
+                    snapshot = SetValue(snapshot, key, GetValue(fallback, key));
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    return null;
+                }
+            }
+
+            repairs.Add(Warning(key, UiText.Get("SettingsService", "StoredValueReplaced")));
+        }
+
+        return Validate(snapshot).Succeeded ? snapshot : null;
     }
 
     private SettingsService(SettingsService owner)
@@ -1187,12 +1236,12 @@ public sealed class SettingsService : ISettingsService
     {
         if (string.IsNullOrWhiteSpace(slotId))
         {
-            return SettingsResult.Failure([Error("shortcuts", "Shortcut slot id cannot be empty.")]);
+            return SettingsResult.Failure([Error("shortcuts", UiText.Get("SettingsService", "ShortcutSlotEmpty"))]);
         }
 
         if (string.IsNullOrWhiteSpace(gesture))
         {
-            return SettingsResult.Failure([Error($"shortcuts.{slotId}", "Shortcut gesture cannot be empty.")]);
+            return SettingsResult.Failure([Error($"shortcuts.{slotId}", UiText.Get("SettingsService", "ShortcutGestureEmpty"))]);
         }
 
         var shortcuts = new Dictionary<string, string>(Current.Shortcuts, StringComparer.OrdinalIgnoreCase)
@@ -1208,7 +1257,7 @@ public sealed class SettingsService : ISettingsService
     {
         if (string.IsNullOrWhiteSpace(slotId))
         {
-            return SettingsResult.Failure([Error("shortcuts", "Shortcut slot id cannot be empty.")]);
+            return SettingsResult.Failure([Error("shortcuts", UiText.Get("SettingsService", "ShortcutSlotEmpty"))]);
         }
 
         var shortcuts = new Dictionary<string, string>(Current.Shortcuts, StringComparer.OrdinalIgnoreCase);
@@ -1227,12 +1276,12 @@ public sealed class SettingsService : ISettingsService
             if (value is int number && option.Minimum is int min && option.Maximum is int max)
                 RequireRange(number, min, max, option.Id, issues);
             if (option.Default is string && string.IsNullOrWhiteSpace(value as string))
-                issues.Add(Error(option.Id, "글꼴 이름을 입력하세요."));
+                issues.Add(Error(option.Id, UiText.Get("SettingsService", "EnterFontName")));
         }
 
         if (candidate.SchemaVersion != 1)
         {
-            issues.Add(Error("schemaVersion", "Only schema version 1 is supported."));
+            issues.Add(Error("schemaVersion", UiText.Get("SettingsService", "SchemaVersionUnsupported")));
         }
 
         RequireRange(candidate.General.BibleSequentialLimit, 1, 1000, AxicultusSettingKeys.BibleSequentialLimit.Id, issues);
@@ -1252,12 +1301,12 @@ public sealed class SettingsService : ISettingsService
 
         if (!Enum.IsDefined(candidate.Appearance.Theme))
         {
-            issues.Add(Error(AxicultusSettingKeys.Theme.Id, "Theme value is not supported."));
+            issues.Add(Error(AxicultusSettingKeys.Theme.Id, UiText.Get("SettingsService", "ThemeUnsupported")));
         }
 
         if (!Enum.IsDefined(candidate.Appearance.InterfaceSize))
         {
-            issues.Add(Error(AxicultusSettingKeys.InterfaceSize.Id, "Interface size value is not supported."));
+            issues.Add(Error(AxicultusSettingKeys.InterfaceSize.Id, UiText.Get("SettingsService", "InterfaceSizeUnsupported")));
         }
 
         if (!string.IsNullOrWhiteSpace(candidate.LiveOutput.DefaultOutputMonitorId))
@@ -1279,73 +1328,73 @@ public sealed class SettingsService : ISettingsService
 
         if (!Enum.IsDefined(candidate.LiveOutput.GapItemOption))
         {
-            issues.Add(Error(AxicultusSettingKeys.GapItemOption.Id, "Gap item option value is not supported."));
+            issues.Add(Error(AxicultusSettingKeys.GapItemOption.Id, UiText.Get("SettingsService", "GapItemOptionUnsupported")));
         }
 
         // 손상되거나 외부 편집된 settings.json 의 잘못된 정렬 값(예: 정수 99)을 임포트/로드 시 거른다(다른 enum 과 일관).
         if (!Enum.IsDefined(candidate.LiveOutput.LyricsMonitorTextAlignment))
         {
-            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorTextAlignment.Id, "Lyrics text alignment value is not supported."));
+            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorTextAlignment.Id, UiText.Get("SettingsService", "LyricsTextAlignmentUnsupported")));
         }
 
         if (!Enum.IsDefined(candidate.LiveOutput.LyricsMonitorVerticalAlignment))
         {
-            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorVerticalAlignment.Id, "Lyrics vertical alignment value is not supported."));
+            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorVerticalAlignment.Id, UiText.Get("SettingsService", "LyricsVerticalAlignmentUnsupported")));
         }
 
         if (!Enum.IsDefined(candidate.LiveOutput.LyricsMonitorTitleHeadingAlignment))
         {
-            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorTitleHeadingAlignment.Id, "Title heading alignment value is not supported."));
+            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorTitleHeadingAlignment.Id, UiText.Get("SettingsService", "TitleHeadingAlignmentUnsupported")));
         }
 
         // 배경 표시 모드도 잘못된 값(예: 정수 99)을 거른다(정렬 enum 과 일관).
         if (!Enum.IsDefined(candidate.LiveOutput.LyricsMonitorBackgroundMode))
         {
-            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorBackgroundMode.Id, "Background image mode value is not supported."));
+            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorBackgroundMode.Id, UiText.Get("SettingsService", "BackgroundModeUnsupported")));
         }
 
         // 그라데이션 방향도 잘못된 값을 거른다(enum 일관).
         if (candidate.LiveOutput.LyricsMonitorBackgroundPattern is < -1 or > 11)
-            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorBackgroundPattern.Id, "Select a background pattern between 0 and 11."));
+            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorBackgroundPattern.Id, UiText.Get("SettingsService", "BackgroundPatternRange")));
         if (!Enum.IsDefined(candidate.LiveOutput.LyricsMonitorBackgroundGradientDirection))
         {
-            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorBackgroundGradientDirection.Id, "Background gradient direction value is not supported."));
+            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorBackgroundGradientDirection.Id, UiText.Get("SettingsService", "GradientDirectionUnsupported")));
         }
 
         // 영역 표시 모드도 잘못된 값을 거른다(enum 일관).
         if (!Enum.IsDefined(candidate.LiveOutput.LyricsMonitorRegionDisplay))
         {
-            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorRegionDisplay.Id, "Region display mode value is not supported."));
+            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorRegionDisplay.Id, UiText.Get("SettingsService", "RegionDisplayUnsupported")));
         }
 
         // 자동 회전 모드도 잘못된 값(예: 정수 99)을 거른다(enum 일관).
         if (!Enum.IsDefined(candidate.LiveOutput.AutoRotateMode))
         {
-            issues.Add(Error(AxicultusSettingKeys.AutoRotateMode.Id, "Auto-rotate mode value is not supported."));
+            issues.Add(Error(AxicultusSettingKeys.AutoRotateMode.Id, UiText.Get("SettingsService", "AutoRotateUnsupported")));
         }
 
         // 보조 영역(Region2) 전역 정렬도 잘못된 값을 거른다(enum 일관).
         if (!Enum.IsDefined(candidate.LiveOutput.LyricsMonitorRegion2Alignment))
         {
-            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorRegion2Alignment.Id, "Region2 alignment value is not supported."));
+            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorRegion2Alignment.Id, UiText.Get("SettingsService", "Region2AlignmentUnsupported")));
         }
 
         // 보조 영역(Region2) 전역 굵게(3-상태)도 잘못된 값을 거른다(enum 일관).
         if (!Enum.IsDefined(candidate.LiveOutput.LyricsMonitorRegion2Bold))
         {
-            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorRegion2Bold.Id, "Region2 bold value is not supported."));
+            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorRegion2Bold.Id, UiText.Get("SettingsService", "Region2BoldUnsupported")));
         }
 
         // 보조 영역(Region2) 전역 기울임(3-상태)도 잘못된 값을 거른다(enum 일관).
         if (!Enum.IsDefined(candidate.LiveOutput.LyricsMonitorRegion2Italic))
         {
-            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorRegion2Italic.Id, "Region2 italic value is not supported."));
+            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorRegion2Italic.Id, UiText.Get("SettingsService", "Region2ItalicUnsupported")));
         }
 
         // 보조 영역(Region2) 전역 밑줄(3-상태)도 잘못된 값을 거른다(enum 일관).
         if (!Enum.IsDefined(candidate.LiveOutput.LyricsMonitorRegion2Underline))
         {
-            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorRegion2Underline.Id, "Region2 underline value is not supported."));
+            issues.Add(Error(AxicultusSettingKeys.LyricsMonitorRegion2Underline.Id, UiText.Get("SettingsService", "Region2UnderlineUnsupported")));
         }
 
         // 폰트 크기 범위 가드(24~120px) — 0/음수/과대값이 들어와 출력이 깨지지 않도록(다른 수치 설정과 일관).
@@ -1492,7 +1541,7 @@ public sealed class SettingsService : ISettingsService
         ValidatePath(candidate.Media.SourceFolder, AxicultusSettingKeys.MediaSourceFolder.Id, issues, allowEmpty: true);
         ValidatePath(candidate.Media.Directory, AxicultusSettingKeys.MediaDirectory.Id, issues, allowEmpty: true);
         if (candidate.LiveOutput.PanelHeightPercent is < 0 or > 20)
-            issues.Add(Error(AxicultusSettingKeys.PanelHeightPercent.Id, "Panel height must be between 0 and 20 percent."));
+            issues.Add(Error(AxicultusSettingKeys.PanelHeightPercent.Id, UiText.Get("SettingsService", "PanelHeightRange")));
         ValidatePath(candidate.Media.DefaultMediaPath, AxicultusSettingKeys.DefaultMediaPath.Id, issues, allowEmpty: true);
         RequireRange(candidate.Media.Volume, min: 0.0, max: 1.0, AxicultusSettingKeys.MediaVolume.Id, issues);
         RequireRange(candidate.Media.Balance, min: -1.0, max: 1.0, AxicultusSettingKeys.MediaBalance.Id, issues);
@@ -1516,12 +1565,12 @@ public sealed class SettingsService : ISettingsService
         {
             if (string.IsNullOrWhiteSpace(shortcut.Key))
             {
-                issues.Add(Error("shortcuts", "Shortcut command id cannot be empty."));
+                issues.Add(Error("shortcuts", UiText.Get("SettingsService", "ShortcutCommandEmpty")));
             }
 
             if (string.IsNullOrWhiteSpace(shortcut.Value))
             {
-                issues.Add(Error($"shortcuts.{shortcut.Key}", "Shortcut gesture cannot be empty."));
+                issues.Add(Error($"shortcuts.{shortcut.Key}", UiText.Get("SettingsService", "ShortcutGestureEmpty")));
             }
         }
 
@@ -1530,14 +1579,70 @@ public sealed class SettingsService : ISettingsService
             : SettingsResult.Success(issues: issues);
     }
 
+    // Restoring defaults must not disconnect the church from its data or move a window during a service:
+    // folders, licences, registration, where the session was, and where the output and stage windows go all stay;
+    // so does the menus' language. (The reset dialog lists these: MenuText ResetSettings_Confirm.)
+    private static readonly string[] KeptOnRestoreDefaults =
+    [
+        AxicultusSettingKeys.Language.Id,
+        AxicultusSettingKeys.WorkingFolder.Id,
+        AxicultusSettingKeys.AdminDatabasePath.Id,
+        AxicultusSettingKeys.DataBackupRoot.Id,
+        AxicultusSettingKeys.PowerPointSourceFolder.Id,
+        AxicultusSettingKeys.MediaSourceFolder.Id,
+        AxicultusSettingKeys.MediaDirectory.Id,
+        AxicultusSettingKeys.CurrentWorshipListName.Id,
+        AxicultusSettingKeys.CurrentPraiseBookName.Id,
+        AxicultusSettingKeys.SelectedSongFolderNo.Id,
+        AxicultusSettingKeys.OnboardingCompleted.Id,
+        AxicultusSettingKeys.MainWindowLeft.Id,
+        AxicultusSettingKeys.MainWindowTop.Id,
+        AxicultusSettingKeys.MainWindowWidth.Id,
+        AxicultusSettingKeys.MainWindowHeight.Id,
+        AxicultusSettingKeys.MainWindowMaximized.Id,
+        AxicultusSettingKeys.DefaultOutputMonitorId.Id,
+        AxicultusSettingKeys.PreviewMonitorId.Id,
+        AxicultusSettingKeys.OutputPlacementMode.Id,
+        AxicultusSettingKeys.DisplayAlwaysUseSecondaryMonitor.Id,
+        AxicultusSettingKeys.DisplayCustomTop.Id,
+        AxicultusSettingKeys.DisplayCustomLeft.Id,
+        AxicultusSettingKeys.DisplayCustomWidth.Id,
+        AxicultusSettingKeys.IsMonitorWide.Id,
+        "operator.OutputAsSingle",
+        "operator.StagePreferSecondary",
+        "operator.StageCustom",
+        "operator.StageLeft",
+        "operator.StageTop",
+        "operator.StageWidth",
+        AxicultusSettingKeys.RegistrationUser.Id,
+        AxicultusSettingKeys.LicenceNamesImportedFrom.Id,
+        AxicultusSettingKeys.LicenceNumberSymbol.Id,
+        AxicultusSettingKeys.LicenceNumber3.Id,
+        AxicultusSettingKeys.LicenceName4.Id,
+        AxicultusSettingKeys.LicenceNumber4.Id,
+        AxicultusSettingKeys.LicenceName5.Id,
+        AxicultusSettingKeys.LicenceNumber5.Id,
+        AxicultusSettingKeys.LicenceName6.Id,
+        AxicultusSettingKeys.LicenceNumber6.Id,
+        AxicultusSettingKeys.LicenceName7.Id,
+        AxicultusSettingKeys.LicenceNumber7.Id,
+        AxicultusSettingKeys.LicenceName8.Id,
+        AxicultusSettingKeys.LicenceNumber8.Id,
+    ];
+
     public SettingsResult RestoreDefaults()
-        => ApplySnapshot(CreateRuntimeDefaultSnapshot(), SettingsChangeSource.RestoreDefaults, backupPath: null);
+    {
+        var current = Current;
+        var snapshot = CreateRuntimeDefaultSnapshot();
+        foreach (var key in KeptOnRestoreDefaults) snapshot = SetValue(snapshot, key, GetValue(current, key));
+        return ApplySnapshot(snapshot, SettingsChangeSource.RestoreDefaults, backupPath: null);
+    }
 
     public async Task<SettingsResult> ExportAsync(string destinationPath)
     {
         if (string.IsNullOrWhiteSpace(destinationPath))
         {
-            return SettingsResult.Failure([Error("export.path", "Export path cannot be empty.")]);
+            return SettingsResult.Failure([Error("export.path", UiText.Get("SettingsService", "ExportPathEmpty"))]);
         }
 
         try
@@ -1555,7 +1660,7 @@ public sealed class SettingsService : ISettingsService
     {
         if (string.IsNullOrWhiteSpace(sourcePath))
         {
-            return SettingsResult.Failure([Error("import.path", "Import path cannot be empty.")]);
+            return SettingsResult.Failure([Error("import.path", UiText.Get("SettingsService", "ImportPathEmpty"))]);
         }
 
         try
@@ -1591,9 +1696,13 @@ public sealed class SettingsService : ISettingsService
         {
             General = next.General with { Language = value },
         });
-        next = ApplyLegacyString(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.WorkingFolder.Id), next, value => next with
+        // WinForms asks for a folder when its saved root is gone (Gf.ValidateRootFolder). The import cannot ask,
+        // so a folder that does not exist (an old registry value, an unplugged drive) never replaces the current one.
+        next = ApplyLegacyString(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.WorkingFolder.Id), next, value =>
         {
-            General = next.General with { WorkingFolder = value },
+            if (Directory.Exists(value)) return next with { General = next.General with { WorkingFolder = value } };
+            issues.Add(Warning(AxicultusSettingKeys.WorkingFolder.Id, UiText.Format("SettingsService", "LegacyWorkingFolderMissing", value)));
+            return next;
         });
         next = ApplyLegacyBool(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.OnboardingCompleted.Id), next, issues, value => next with
         {
@@ -1605,7 +1714,7 @@ public sealed class SettingsService : ISettingsService
         });
         next = ApplyLegacyInt(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.BibleAdHocLimit.Id), next, issues, value => next with
         {
-            General = next.General with { BibleAdHocLimit = Math.Clamp(value, 1, 500) },
+            General = next.General with { BibleAdHocLimit = value > 500 ? 200 : Math.Max(value, 1) }, // gfDatabase: > 500 -> 200
         });
         next = ApplyLegacyInt(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.MessageAlertFlash.Id), next, issues, value => next with
         {
@@ -1613,7 +1722,7 @@ public sealed class SettingsService : ISettingsService
         });
         next = ApplyLegacyInt(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.MessageAlertDuration.Id), next, issues, value => next with
         {
-            General = next.General with { MessageAlertDuration = Math.Clamp(value, 1, 999) },
+            General = next.General with { MessageAlertDuration = value is >= 1 and <= 999 ? value : 30 }, // gfDatabase: outside 1..999 -> 30
         });
         next = ApplyLegacyInt(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.ParentalAlertFlash.Id), next, issues, value => next with
         {
@@ -1621,7 +1730,7 @@ public sealed class SettingsService : ISettingsService
         });
         next = ApplyLegacyInt(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.ParentalAlertDuration.Id), next, issues, value => next with
         {
-            General = next.General with { ParentalAlertDuration = Math.Clamp(value, 1, 999) },
+            General = next.General with { ParentalAlertDuration = value is >= 1 and <= 60 ? value : 30 }, // gfDatabase: outside 1..60 -> 30
         });
         next = ApplyLegacyString(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.ParentalAlertHeading.Id), next, value => next with
         {
@@ -1711,7 +1820,7 @@ public sealed class SettingsService : ISettingsService
         });
         next = ApplyLegacyString(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.DefaultOutputMonitorId.Id), next, value => next with
         {
-            LiveOutput = next.LiveOutput with { DefaultOutputMonitorId = value },
+            LiveOutput = next.LiveOutput with { DefaultOutputMonitorId = value is "Auto" ? "" : value }, // "None" stays: it means no output
         });
         next = ApplyLegacyBool(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.UseSafetyConfirmations.Id), next, issues, value => next with
         {
@@ -1723,7 +1832,7 @@ public sealed class SettingsService : ISettingsService
         });
         next = ApplyLegacyInt(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.ReferenceAlertSource.Id), next, issues, value => next with
         {
-            LiveOutput = next.LiveOutput with { ReferenceAlertSource = value },
+            LiveOutput = next.LiveOutput with { ReferenceAlertSource = value is >= 0 and <= 4 ? value : 0 },
         });
         next = ApplyLegacyBool(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.ReferenceAlertUsePick.Id), next, issues, value => next with
         {
@@ -1747,7 +1856,7 @@ public sealed class SettingsService : ISettingsService
         });
         next = ApplyLegacyInt(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.ReferenceAlertDurationSeconds.Id), next, issues, value => next with
         {
-            LiveOutput = next.LiveOutput with { ReferenceAlertDurationSeconds = value },
+            LiveOutput = next.LiveOutput with { ReferenceAlertDurationSeconds = value is >= 1 and <= 999 ? value : 30 },
         });
         next = ApplyLegacyReferenceAlertStyle(legacySettings, next, issues);
         next = ApplyLegacyBool(legacySettings, ["ReferenceAlertScroll"], next, issues, value => next with
@@ -1856,11 +1965,11 @@ public sealed class SettingsService : ISettingsService
         });
         next = ApplyLegacyInt(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.PowerPointMaxFiles.Id), next, issues, value => next with
         {
-            PowerPoint = next.PowerPoint with { MaxFiles = value },
+            PowerPoint = next.PowerPoint with { MaxFiles = Math.Min(value, 100) },
         });
         next = ApplyLegacyInt(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.PowerPointSourceListingStyle.Id), next, issues, value => next with
         {
-            PowerPoint = next.PowerPoint with { SourceListingStyle = value },
+            PowerPoint = next.PowerPoint with { SourceListingStyle = value is >= -1 and <= 1 ? value : 0 },
         });
         next = ApplyLegacyBool(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.UseMediaTab.Id), next, issues, value => next with
         {
@@ -1892,7 +2001,7 @@ public sealed class SettingsService : ISettingsService
         });
         next = ApplyLegacyInt(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.LiveCameraNumber.Id), next, issues, value => next with
         {
-            Media = next.Media with { LiveCameraNumber = value },
+            Media = next.Media with { LiveCameraNumber = value is >= 1 and <= 5 ? value : 1 }, // gfDatabase: outside 1..5 -> 1
         });
         next = ApplyLegacyInt(legacySettings, LegacySettingsMap.GetAutomatedAliases(AxicultusSettingKeys.PraiseBookCjkGroupStyle.Id), next, issues, value => next with
         {
@@ -1929,12 +2038,26 @@ public sealed class SettingsService : ISettingsService
             {
                 bool when option.FormatBit != 0 => ApplyLegacyInt(legacySettings, option.LegacyKey, next, issues, bits => Apply((bits & option.FormatBit) != 0)),
                 bool => ApplyLegacyBool(legacySettings, option.LegacyKey, next, issues, value => Apply(value)),
-                int => ApplyLegacyInt(legacySettings, option.LegacyKey, next, issues, value =>
-                    option.Minimum.HasValue && (value < option.Minimum || value > option.Maximum) ? next : Apply(value)),
+                int => ApplyLegacyInt(legacySettings, option.LegacyKey, next, issues, stored =>
+                {
+                    // Where WinForms repairs a stored value to something other than the WPF default, show what it showed.
+                    var value = option.LegacyKey switch
+                    {
+                        "MessageAlertFontSize" or "ParentalAlertFontSize" or "ReferenceAlertFontSize" => stored is >= 20 and <= 50 ? stored : 25,
+                        "LyricsMonitorFontSize" => stored is >= 8 and <= 40 ? stored : 20,
+                        "LyricsMonitorOptionCustomWidth" => stored is >= 1 and <= 9999 ? stored : 100,
+                        _ => stored,
+                    };
+                    return
+                        option.Minimum.HasValue && (value < option.Minimum || value > option.Maximum) ? next : Apply(value);
+                }),
                 _ => ApplyLegacyString(legacySettings, option.LegacyKey, next, value => Apply(value)),
             };
         }
         next = ApplyLegacyShortcutOverrides(legacySettings, next, issues);
+        // WinForms repairs an out-of-range value when it loads it. Here that setting keeps its current value
+        // instead of failing the whole import.
+        next = ResetInvalidKeys(next, Current, issues) ?? next;
 
         var validation = Validate(next);
         var combinedIssues = issues.Concat(validation.Issues).ToArray();
@@ -1970,7 +2093,7 @@ public sealed class SettingsService : ISettingsService
         {
             previous = Current;
             changedKeys = FindChangedKeys(previous, snapshot);
-            if (_owner is null) PersistSnapshot(snapshot);
+            if (_owner is null && _options.Persist) PersistSnapshot(snapshot);
             Current = snapshot;
         }
 
@@ -1992,8 +2115,9 @@ public sealed class SettingsService : ISettingsService
         return path;
     }
 
-    private static AxicultusSettingsSnapshot LoadCurrent(string path)
+    private static AxicultusSettingsSnapshot LoadCurrent(string path, out bool repaired)
     {
+        repaired = false;
         try
         {
             if (!File.Exists(path))
@@ -2001,12 +2125,58 @@ public sealed class SettingsService : ISettingsService
                 return AxicultusSettingsSnapshot.CreateDefault();
             }
 
-            var snapshot = JsonSerializer.Deserialize<AxicultusSettingsSnapshot>(File.ReadAllText(path), JsonOptions);
-            return Normalize(snapshot);
+            var document = JsonNode.Parse(File.ReadAllText(path));
+            repaired = RemoveNulls(document);
+            // A value this build cannot read (an enum name written by another version, a wrong type) is dropped,
+            // so only that setting falls back to its default.
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    return Normalize(document.Deserialize<AxicultusSettingsSnapshot>(JsonOptions));
+                }
+                catch (JsonException ex) when (attempt < 200 && RemoveJsonProperty(document, ex.Path))
+                {
+                    repaired = true;
+                }
+            }
         }
         catch (Exception ex) when (ex is JsonException || IsFileSystemException(ex))
         {
+            repaired = true;
             return AxicultusSettingsSnapshot.CreateDefault();
+        }
+    }
+
+    // path: "$.Section.Property" as reported by JsonException.Path.
+    private static bool RemoveJsonProperty(JsonNode? document, string? path)
+    {
+        if (path is null || !path.StartsWith('$')) return false;
+        // "$.Section.Property" or, for a name with a dot in it (a shortcut slot), "$.Shortcuts['live.next:local']".
+        var names = System.Text.RegularExpressions.Regex.Matches(path, @"\.([^.\[]+)|\['(.*?)'\]")
+            .Select(match => match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value)
+            .ToArray();
+        if (names.Length == 0) return false;
+        var owner = document as JsonObject;
+        foreach (var name in names[..^1])
+        {
+            owner = owner?.FirstOrDefault(pair => string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase)).Value as JsonObject;
+        }
+
+        var property = owner?.FirstOrDefault(pair => string.Equals(pair.Key, names[^1], StringComparison.OrdinalIgnoreCase)).Key;
+        return property is not null && owner!.Remove(property);
+    }
+
+    // The first save after a rejected load writes defaults over settings.json; keep what the church had.
+    private static void KeepRejectedFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Copy(path, Path.ChangeExtension(path, $".invalid-{DateTime.Now:yyyyMMdd-HHmmss}.json"), overwrite: true);
+        }
+        catch (Exception ex) when (IsFileSystemException(ex))
+        {
         }
     }
 
@@ -2090,9 +2260,28 @@ public sealed class SettingsService : ISettingsService
             Data = snapshot.Data ?? defaults.Data,
             Shortcuts = snapshot.Shortcuts is null
                 ? [with(StringComparer.OrdinalIgnoreCase)]
-                : new Dictionary<string, string>(snapshot.Shortcuts, StringComparer.OrdinalIgnoreCase),
+                : CopyShortcuts(snapshot.Shortcuts),
             Advanced = snapshot.Advanced ?? defaults.Advanced,
         };
+    }
+
+    // An explicit null is not a value a setting can have: without the property, the setting keeps its default.
+    private static bool RemoveNulls(JsonNode? node)
+    {
+        if (node is not JsonObject owner) return false;
+        var names = owner.Where(pair => pair.Value is null).Select(pair => pair.Key).ToList();
+        foreach (var name in names) owner.Remove(name);
+        var removed = names.Count > 0;
+        foreach (var pair in owner) removed |= RemoveNulls(pair.Value);
+        return removed;
+    }
+
+    // Slots are compared without case. A file that holds one slot twice keeps the last one instead of failing the load.
+    private static Dictionary<string, string> CopyShortcuts(Dictionary<string, string> shortcuts)
+    {
+        var copy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (slot, gesture) in shortcuts) copy[slot] = gesture;
+        return copy;
     }
 
     private static bool PathsEqual(string? left, string? right)
@@ -2959,7 +3148,7 @@ public sealed class SettingsService : ISettingsService
 
         if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var style))
         {
-            issues.Add(Warning(matchedKey, $"Legacy value '{raw}' is not a valid reference-alert style bitfield."));
+            issues.Add(Warning(matchedKey, UiText.Format("SettingsService", "LegacyNotReferenceStyle", raw)));
             return current;
         }
 
@@ -3006,7 +3195,7 @@ public sealed class SettingsService : ISettingsService
             return apply(parsed);
         }
 
-        issues.Add(Warning(matchedKey, $"Legacy value '{raw}' is not a valid Boolean."));
+        issues.Add(Warning(matchedKey, UiText.Format("SettingsService", "LegacyNotBoolean", raw)));
         return current;
     }
 
@@ -3035,7 +3224,7 @@ public sealed class SettingsService : ISettingsService
             return apply(parsed);
         }
 
-        issues.Add(Warning(matchedKey, $"Legacy value '{raw}' is not a valid integer."));
+        issues.Add(Warning(matchedKey, UiText.Format("SettingsService", "LegacyNotInteger", raw)));
         return current;
     }
 
@@ -3065,7 +3254,7 @@ public sealed class SettingsService : ISettingsService
             return apply(normalize(parsed));
         }
 
-        issues.Add(Warning(matchedKey, $"Legacy value '{raw}' is not a valid number."));
+        issues.Add(Warning(matchedKey, UiText.Format("SettingsService", "LegacyNotNumber", raw)));
         return current;
     }
 
@@ -3096,7 +3285,7 @@ public sealed class SettingsService : ISettingsService
             return apply(parsed);
         }
 
-        issues.Add(Warning(matchedKey, $"Legacy value '{raw}' is not a valid {typeof(TEnum).Name}."));
+        issues.Add(Warning(matchedKey, UiText.Format("SettingsService", "LegacyNotEnum", raw, typeof(TEnum).Name)));
         return current;
     }
 
@@ -3159,7 +3348,7 @@ public sealed class SettingsService : ISettingsService
             }
             else if (keyBoardOption != 0)
             {
-                issues.Add(Warning("KeyBoardOption", $"Legacy value '{keyBoardOption}' is not a supported keyboard option."));
+                issues.Add(Warning("KeyBoardOption", UiText.Format("SettingsService", "LegacyKeyboardOption", keyBoardOption)));
             }
         }
 
@@ -3192,7 +3381,7 @@ public sealed class SettingsService : ISettingsService
             return true;
         }
 
-        issues.Add(Warning(matchedKey, $"Legacy value '{raw}' is not a valid Boolean."));
+        issues.Add(Warning(matchedKey, UiText.Format("SettingsService", "LegacyNotBoolean", raw)));
         value = false;
         return false;
     }
@@ -3214,7 +3403,7 @@ public sealed class SettingsService : ISettingsService
             return true;
         }
 
-        issues.Add(Warning(matchedKey, $"Legacy value '{raw}' is not a valid integer."));
+        issues.Add(Warning(matchedKey, UiText.Format("SettingsService", "LegacyNotInteger", raw)));
         value = 0;
         return false;
     }
@@ -3274,7 +3463,7 @@ public sealed class SettingsService : ISettingsService
     {
         if (string.IsNullOrWhiteSpace(value))
         {
-            issues.Add(Error(key, "Value cannot be empty."));
+            issues.Add(Error(key, UiText.Get("SettingsService", "ValueEmpty")));
         }
     }
 
@@ -3282,7 +3471,7 @@ public sealed class SettingsService : ISettingsService
     {
         if (value < min || value > max)
         {
-            issues.Add(Error(key, $"Value must be between {min} and {max}."));
+            issues.Add(Error(key, UiText.Format("SettingsService", "ValueRange", min, max)));
         }
     }
 
@@ -3290,7 +3479,7 @@ public sealed class SettingsService : ISettingsService
     {
         if (double.IsNaN(value) || value < min || value > max)
         {
-            issues.Add(Error(key, $"Value must be between {min} and {max}."));
+            issues.Add(Error(key, UiText.Format("SettingsService", "ValueRange", min, max)));
         }
     }
 
@@ -3304,7 +3493,7 @@ public sealed class SettingsService : ISettingsService
         {
             if (!allowEmpty)
             {
-                issues.Add(Error(key, "Path cannot be empty."));
+                issues.Add(Error(key, UiText.Get("SettingsService", "PathEmpty")));
             }
 
             return;
@@ -3312,15 +3501,16 @@ public sealed class SettingsService : ISettingsService
 
         if (path.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
         {
-            issues.Add(Error(key, "Path contains invalid characters."));
+            issues.Add(Error(key, UiText.Get("SettingsService", "PathInvalidChars")));
         }
     }
 
-    private static void RequireNoControlCharacters(string value, string key, List<SettingsIssue> issues)
+    private static void RequireNoControlCharacters(string? value, string key, List<SettingsIssue> issues)
     {
-        if (value.Any(char.IsControl))
+        // A hand-edited settings.json can hold an explicit null.
+        if (value?.Any(char.IsControl) == true)
         {
-            issues.Add(Error(key, "Value cannot contain control characters."));
+            issues.Add(Error(key, UiText.Get("SettingsService", "ValueControlChars")));
         }
     }
 
@@ -3332,6 +3522,31 @@ public sealed class SettingsService : ISettingsService
 
     private static bool IsFileSystemException(Exception ex)
         => ex is IOException or UnauthorizedAccessException or NotSupportedException;
+
+    /// <summary>
+    /// The kept UI language read straight from the settings file, before the settings are loaded (start-up messages
+    /// and the PowerPoint worker process show in it); null when the file is missing, unreadable or has none.
+    /// </summary>
+    public static string? ReadLanguage(string settingsFilePath)
+    {
+        try
+        {
+            if (!File.Exists(settingsFilePath)) return null;
+            using var document = JsonDocument.Parse(File.ReadAllText(settingsFilePath));
+            foreach (var section in document.RootElement.EnumerateObject())
+            {
+                if (!section.Name.Equals("General", StringComparison.OrdinalIgnoreCase) || section.Value.ValueKind != JsonValueKind.Object) continue;
+                foreach (var value in section.Value.EnumerateObject())
+                    if (value.Name.Equals("Language", StringComparison.OrdinalIgnoreCase) && value.Value.ValueKind == JsonValueKind.String)
+                        return value.Value.GetString();
+            }
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
 
     private static JsonSerializerOptions CreateJsonOptions()
     {

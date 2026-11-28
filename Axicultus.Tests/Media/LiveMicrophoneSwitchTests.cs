@@ -103,6 +103,7 @@ public sealed class LiveMicrophoneSwitchTests
                             devices[id] = (string)args["inputSettings"]![prop]!;
                             writes.Add(id+"="+devices[id]); data = new {}; break;
                         case "GetInputMute": data = new { inputMuted = muted }; break;
+                        case "PressInputPropertiesButton": data = new {}; break; // the caption page reload on connect
                         case "SetInputMute":
                             Assert.Equal("mic", id);
                             muted = (bool)args!["inputMuted"]!;
@@ -132,7 +133,7 @@ public sealed class LiveMicrophoneSwitchTests
         });
         await server.StartAsync(token);
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var connection = new ObsConnection(new Uri(server.Urls.Single()).Port, "",
+        await using var connection = new ObsConnection(ObsOperator.LocalHost, new Uri(server.Urls.Single()).Port, "",
             new Progress<ObsStatus>(s => { if (s.Connected) ready.TrySetResult(); }));
         connection.Start();
         await ready.Task.WaitAsync(token);

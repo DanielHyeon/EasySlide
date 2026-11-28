@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
+using System.Linq;
 using System.Windows;
+using Axicultus.Wpf.Localization;
 
 namespace Axicultus.Wpf.Shell;
 
@@ -58,8 +60,97 @@ public partial class ManageWorshipListsWindow : Window
     {
         if (SavedListBox.SelectedItem is string name)
         {
+            // FrmManageItemLists asks before deleting.
+            if (MessageBox.Show(this, UiText.Format("ManageWorshipListsWindow", "DeleteConfirm", name), UiText.Get("ManageWorshipListsWindow", "DeleteTitle"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             _viewModel.DeleteWorshipList(name);
             RefreshSavedLists();
+        }
+    }
+
+    /// <summary>Lists in Trash (FrmManageItemLists TrashList).</summary>
+    public ObservableCollection<string> TrashedLists { get; } = [];
+
+    private void RefreshTrashedLists()
+    {
+        TrashedLists.Clear();
+        foreach (var name in _viewModel.GetTrashedWorshipLists())
+        {
+            TrashedLists.Add(name);
+        }
+    }
+
+    // FrmManageItemLists.MainTabControl_SelectedIndexChanged: each tab refreshes its list and shows its own buttons.
+    private void MainTabControl_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, MainTabControl) || TrashButtons is null || ListButtons is null)
+        {
+            return; // a list selection bubbling up, or the first selection during InitializeComponent
+        }
+
+        var trash = ReferenceEquals(MainTabControl.SelectedItem, TrashTab);
+        TrashButtons.Visibility = trash ? Visibility.Visible : Visibility.Collapsed;
+        ListButtons.Visibility = trash ? Visibility.Collapsed : Visibility.Visible;
+        if (trash) RefreshTrashedLists();
+        else RefreshSavedLists();
+    }
+
+    private string[] SelectedTrashedLists() => [.. TrashListBox.SelectedItems.OfType<string>()];
+
+    private void Restore_Click(object sender, RoutedEventArgs e)
+    {
+        var names = SelectedTrashedLists();
+        if (names.Length == 0)
+        {
+            MessageBox.Show(this, UiText.Get("ManageWorshipListsWindow", "RestoreNone"), UiText.Get("ManageWorshipListsWindow", "Restore"), MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var question = names.Length == 1 ? UiText.Format("ManageWorshipListsWindow", "RestoreOne", names[0]) : UiText.Format("ManageWorshipListsWindow", "RestoreMany", names.Length);
+        if (MessageBox.Show(this, question, UiText.Get("ManageWorshipListsWindow", "Restore"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        ReportTrashResult(_viewModel.RestoreWorshipLists(names), names.Length, restore: true);
+    }
+
+    private void DeletePermanently_Click(object sender, RoutedEventArgs e)
+    {
+        var names = SelectedTrashedLists();
+        if (names.Length == 0)
+        {
+            MessageBox.Show(this, UiText.Get("ManageWorshipListsWindow", "DeleteNone"), UiText.Get("ManageWorshipListsWindow", "DeletePermanently"), MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var question = names.Length == 1
+            ? UiText.Format("ManageWorshipListsWindow", "DeleteOne", names[0])
+            : UiText.Format("ManageWorshipListsWindow", "DeleteMany", names.Length);
+        if (MessageBox.Show(this, question, UiText.Get("ManageWorshipListsWindow", "DeletePermanently"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        ReportTrashResult(_viewModel.DeleteTrashedWorshipLists(names), names.Length, restore: false);
+    }
+
+    private void EmptyTrash_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshTrashedLists();
+        if (TrashedLists.Count == 0)
+        {
+            MessageBox.Show(this, UiText.Get("ManageWorshipListsWindow", "TrashEmpty"), UiText.Get("ManageWorshipListsWindow", "EmptyTrash"), MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (MessageBox.Show(this, UiText.Get("ManageWorshipListsWindow", "EmptyTrashConfirm"), UiText.Get("ManageWorshipListsWindow", "EmptyTrash"),
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        string[] names = [.. TrashedLists];
+        ReportTrashResult(_viewModel.DeleteTrashedWorshipLists(names), names.Length, restore: false);
+    }
+
+    // FrmManageItemLists reports the files it could not move or delete; the reason is in the status line.
+    private void ReportTrashResult(int done, int requested, bool restore)
+    {
+        RefreshTrashedLists();
+        if (done < requested)
+        {
+            MessageBox.Show(this, UiText.Format("ManageWorshipListsWindow", restore ? "RestoreIncomplete" : "DeleteIncomplete", requested - done, done, _viewModel.StatusText),
+                UiText.Get("ManageWorshipListsWindow", restore ? "Restore" : "DeletePermanently"),
+                MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -73,8 +164,8 @@ public partial class ManageWorshipListsWindow : Window
 
         // 기존 이름 목록을 넘겨 중복을 막는다(다이얼로그 VM 이 자기 자신은 제외하고 검사).
         var dialogViewModel = new NameEntryViewModel(
-            "예배 순서 이름 변경",
-            $"'{oldName}'의 새 이름:",
+            UiText.Get("ManageWorshipListsWindow", "RenameTitle"),
+            UiText.Format("ManageWorshipListsWindow", "RenamePrompt", oldName),
             oldName,
             _viewModel.GetSavedWorshipLists());
         var dialog = new NameEntryWindow(dialogViewModel) { Owner = this };

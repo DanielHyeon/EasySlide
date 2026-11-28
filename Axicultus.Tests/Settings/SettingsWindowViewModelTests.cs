@@ -233,11 +233,44 @@ public class SettingsWindowViewModelTests
 
         sut.RestoreDefaults();
 
-        sut.Language.Should().Be(AxicultusSettingKeys.Language.DefaultValue);
+        sut.Language.Should().Be("en-US", "a reset keeps the menus' language");
         sut.Theme.Should().Be(AxicultusSettingKeys.Theme.DefaultValue);
         sut.InterfaceSize.Should().Be(AxicultusSettingKeys.InterfaceSize.DefaultValue);
         fixture.Theme.AppliedThemes.Last().Should().Be(AxicultusSettingKeys.Theme.DefaultValue);
         fixture.Theme.AppliedSizes.Last().Should().Be(AxicultusSettingKeys.InterfaceSize.DefaultValue);
+    }
+
+    [Fact]
+    public void RestoreDefaultsCommand_WhenTheOperatorDeclines_ChangesNothing()
+    {
+        using var fixture = SettingsFixture.Create();
+        var sut = fixture.CreateViewModel();
+        sut.Theme = ColorTheme.Dark;
+        sut.ConfirmRestoreDefaults = () => false;
+
+        sut.RestoreDefaultsCommand.Execute(null);
+
+        sut.Theme.Should().Be(ColorTheme.Dark);
+
+        sut.ConfirmRestoreDefaults = () => true;
+        sut.RestoreDefaultsCommand.Execute(null);
+
+        sut.Theme.Should().Be(AxicultusSettingKeys.Theme.DefaultValue);
+    }
+
+    [Fact]
+    public void OptionsDialog_WorkingFolderAndMaxFilesBoxesCanBeTyped()
+    {
+        var xaml = File.ReadAllText(Path.Combine(
+            Axicultus.Wpf.Tests.Accessibility.XamlAccessibilityScanner.FindRepoRoot(), "Axicultus", "SettingsWindow.xaml"));
+
+        // Per-keystroke updates made the dialog re-read every setting while the folder was half typed.
+        xaml.Should().Contain("Text=\"{Binding WorkingFolder}\"");
+        // The setting is valid from 1 to 100.
+        xaml.Should().Contain("Minimum=\"1\" Maximum=\"100\" AutomationProperties.Name=\"Power Point Max Files\"");
+        // "No output" is offered for the audience monitor only, not for the stage monitor.
+        System.Text.RegularExpressions.Regex.IsMatch(xaml, "ItemsSource=\"\\{Binding StageDisplayChoices, ElementName=OptionsWindow\\}\"\\s+DisplayMemberPath=\"Name\" SelectedValuePath=\"Id\"\\s+SelectedValue=\"\\{Binding PreviewMonitorId")
+            .Should().BeTrue();
     }
 
     [Fact]
@@ -256,7 +289,7 @@ public class SettingsWindowViewModelTests
         await sut.AnalyzeDatabaseAsync();
 
         fixture.Database.LastAnalyzedPath.Should().Be("AdminDB.sqlite");
-        sut.DatabaseAnalysisSummary.Should().Contain("schema 4");
+        sut.DatabaseAnalysisSummary.Should().Be(Axicultus.Wpf.Localization.UiText.Format("SettingsWindow", "DbSummary", 4, 1));
         sut.DatabaseTables.Should().ContainSingle(table => table.Name == "Items");
         sut.ValidationMessages.Should().BeEmpty();
     }
@@ -476,11 +509,11 @@ public class SettingsWindowViewModelTests
         other.CustomGesture = alias;
         vm.SaveShortcut(other).Succeeded.Should().BeFalse();
 
-        item.CustomGesture = "F6";
+        item.CustomGesture = "Ctrl+F6";
         vm.SaveShortcut(item).Succeeded.Should().BeTrue();
         var reopened = fixture.CreateViewModel();
         var saved = reopened.ShortcutItems.Single(row => row.SlotId == item.SlotId);
-        saved.EffectiveGesture.Should().Be("F6");
+        saved.EffectiveGesture.Should().Be("Ctrl+F6");
         reopened.ResetShortcut(saved).Succeeded.Should().BeTrue();
         saved.EffectiveGesture.Should().Be(label);
         var effective = ShortcutSettings.ApplyOverrides(fixture.CommandCatalog.GetDefaultShortcuts(), fixture.Settings.Current.Shortcuts);
@@ -494,14 +527,14 @@ public class SettingsWindowViewModelTests
         using var fixture = SettingsFixture.Create();
         var sut = fixture.CreateViewModel();
         var item = sut.ShortcutItems.Single(item => item.CommandId == MainCommandIds.LiveNext && item.IsGlobal);
-        item.CustomGesture = "F6";
+        item.CustomGesture = "Ctrl+F6";
 
         var result = sut.SaveShortcut(item);
 
         result.Succeeded.Should().BeTrue();
-        item.CustomGesture.Should().Be("F6");
-        item.EffectiveGesture.Should().Be("F6");
-        fixture.Settings.Current.Shortcuts[item.SlotId].Should().Be("F6");
+        item.CustomGesture.Should().Be("Ctrl+F6");
+        item.EffectiveGesture.Should().Be("Ctrl+F6");
+        fixture.Settings.Current.Shortcuts[item.SlotId].Should().Be("Ctrl+F6");
         sut.StatusMessage.Should().Contain("단축키");
     }
 
@@ -526,7 +559,7 @@ public class SettingsWindowViewModelTests
         using var fixture = SettingsFixture.Create();
         var sut = fixture.CreateViewModel();
         var item = sut.ShortcutItems.Single(item => item.CommandId == MainCommandIds.LiveNext && item.IsGlobal);
-        item.CustomGesture = "F6";
+        item.CustomGesture = "Ctrl+F6";
         sut.SaveShortcut(item);
 
         var result = sut.ResetShortcut(item);
@@ -557,6 +590,21 @@ public class SettingsWindowViewModelTests
         reopened.Current.PowerPoint.SourceFolder.Should().Be(fixture.Root);
         reopened.Current.Media.UseMediaTab.Should().BeTrue();
         reopened.Current.PowerPoint.UsePowerPointTab.Should().BeTrue();
+    }
+
+    // A public-domain song shows no licence line on the output (as one with none), and the options preview says so.
+    [Fact]
+    public void APublicDomainSongShowsNoLicenceLine()
+    {
+        var general = new GeneralSettings { LicenceNumberSymbol = "#", LicenceNumber3 = "345" };
+        general.FormatLicence("Public Domain").Should().BeEmpty();
+        general.FormatLicence("None").Should().BeEmpty();
+        general.FormatLicence("CCLI").Should().Be("CCLI#345");
+        using var fixture = SettingsFixture.Create();
+        var options = fixture.CreateViewModel();
+        options.BeginOptionsEdit();
+        options.LicenceRows[1].Name.Should().Be("Public Domain");
+        options.LicenceRows[1].Preview.Should().BeEmpty();
     }
 
     [Fact]

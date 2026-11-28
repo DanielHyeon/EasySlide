@@ -30,4 +30,18 @@ public sealed class PaletteItemContainerStyleTests
                 "BasedOn={x:Type ListBoxItem} 가 해석되려면 wpfui 암시적 ListBoxItem 스타일이 있어야 함");
         });
     }
+
+    // The types OutputFormatWindow's button styles are BasedOn: without them the output format window throws XamlParseException as it opens.
+    [Theory]
+    [InlineData(typeof(Button))]
+    [InlineData(typeof(System.Windows.Controls.Primitives.ToggleButton))]
+    public void WpfUi_Provides_ImplicitStyles_UsedByOutputFormatWindow(System.Type control)
+    {
+        StaHelper.RunOnSta(() =>
+        {
+            var resources = new ResourceDictionary();
+            resources.MergedDictionaries.Add(new global::Wpf.Ui.Markup.ControlsDictionary());
+            resources[control].Should().BeOfType<Style>();
+        });
+    }
 }

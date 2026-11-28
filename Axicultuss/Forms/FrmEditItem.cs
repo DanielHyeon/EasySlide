@@ -5,6 +5,7 @@ using System.Data;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
+using Axicultus.Localization;
 using Axicultus.Module;
 using Axicultus.Properties;
 using Axicultus.SQLite;
@@ -210,6 +211,7 @@ namespace Axicultus;
 		public FrmEditItem()
 		{
 			InitializeComponent();
+			UiText.ApplyTo(this);
 			popupHelper = new PopupWindowHelper();
 			popupHelper.PopupClosed += popupHelper_PopupClosed;
 			RegionSlideNavigation.Apply(SyncBtnUp, SyncBtnDown);
@@ -689,7 +691,7 @@ namespace Axicultus;
 		/// </summary>
 		private void ExternalDocumentBtnPressed()
 		{
-			OpenFileDialog1.Filter = "Word Documents and Text Files (*.doc;*.docx;*.txt) | *.doc;*.docx;*.txt|Word Documents (*.doc;*.docx)|*.doc;*.docx|Text Files (*.txt)|*.txt";
+			OpenFileDialog1.Filter = UiText.Get(nameof(FrmEditItem), "DocumentFilter");
 			OpenFileDialog1.InitialDirectory = Gf.EditOpenDocumentDir;
 			OpenFileDialog1.FileName = "";
 			if (OpenFileDialog1.ShowDialog() == DialogResult.OK)
@@ -1046,14 +1048,14 @@ namespace Axicultus;
 			{
 				LabeltbLyrics.Font = new System.Drawing.Font(LabeltbLyrics.Font, FontStyle.Regular);
 				LabeltbLyrics.BackColor = label1.BackColor;
-				LabeltbLyrics.Text = "Lyrics (Region 1)" + (SetRightToLeft1 ? " : Right-To-Left Text On" : "");
+				LabeltbLyrics.Text = SetRightToLeft1 ? UiText.Get(nameof(FrmEditItem), "LyricsRegion1RightToLeft") : UiText.Get(nameof(FrmEditItem), "LyricsRegion1");
 				ScreenBreak1Available = false;
 			}
 			if (Region is 0 or 2)
 			{
 				LabeltbLyrics2.Font = new System.Drawing.Font(LabeltbLyrics2.Font, FontStyle.Regular);
 				LabeltbLyrics2.BackColor = label1.BackColor;
-				LabeltbLyrics2.Text = "Additional lyrics" + (SetRightToLeft2 ? " : Right-To-Left Text On" : "");
+				LabeltbLyrics2.Text = SetRightToLeft2 ? UiText.Get(nameof(FrmEditItem), "AdditionalLyricsRightToLeft") : UiText.Get(nameof(FrmEditItem), "AdditionalLyrics");
 				ScreenBreak2Available = false;
 			}
 		}
@@ -1087,7 +1089,7 @@ namespace Axicultus;
 			{
 				return DialogResult.Yes;
 			}
-			string prompt = (CurSongID >= 0) ? ("Do you wish to save the changes you have made to " + SongTitle.Text + "?") : ("Do you wish to save the new Item " + SongTitle.Text + " to the Songs Database?");
+			string prompt = (CurSongID >= 0) ? UiText.Format(nameof(FrmEditItem), "SaveChangesPrompt", SongTitle.Text) : UiText.Format(nameof(FrmEditItem), "SaveNewItemPrompt", SongTitle.Text);
 			switch (MessageBox.Show(prompt, "", MessageBoxButtons.YesNoCancel))
 			{
 			case DialogResult.Yes:
@@ -1160,7 +1162,7 @@ namespace Axicultus;
 			Gf.EditItem1.Category = "";
 			Gf.EditItem1.Timing = SongTiming.Text;
 			Gf.EditItem1.MusicKey = SongKey.Text;
-			Gf.EditItem1.Capo = SongCapo.SelectedIndex - 1;
+			Gf.EditItem1.Capo = StoredCapo(SongCapo);
 			Gf.EditItem1.Show_LicAdminInfo1 = LicAdminInfo1.Text;
 			Gf.EditItem1.Show_LicAdminInfo2 = LicAdminInfo2.Text;
 			Gf.EditItem1.Book_Reference = BookReference.Text;
@@ -1188,11 +1190,11 @@ namespace Axicultus;
 			}
 			if (itemSaved)
 			{
-				ShowMessage(1, "Song saved");
+				ShowMessage(1, UiText.Get(nameof(FrmEditItem), "SongSaved"));
 			}
 			else
 			{
-				ShowMessage(1, "Error encountered - Item NOT saved.");
+				ShowMessage(1, UiText.Get(nameof(FrmEditItem), "SaveFailed"));
 			}
 			RotateString = Gf.EditItem1.RotateString;
 			UpdateSavedStrings();
@@ -1214,7 +1216,7 @@ namespace Axicultus;
 				Gf.EditItem1.Show_LicAdminInfo1 = Gf.EditItem1.In_LicAdminInfo1;
 				Gf.EditItem1.Show_LicAdminInfo2 = Gf.EditItem1.In_LicAdminInfo2;
 				SongTitle.Text = Gf.EditItem1.Title;
-				SongFolder.Text = Gf.Folders[Gf.EditItem1.FolderNo].Name;
+				SelectSongFolder(SongFolder, Gf.EditItem1.FolderNo, Gf.Folders[Gf.EditItem1.FolderNo].Name);
 				Title2IgnoreChange = true;
 				SongTitle2.Text = Gf.EditItem1.Title2;
 				SongNumber.Text = Gf.EditItem1.SongNumber.ToString();
@@ -1227,7 +1229,7 @@ namespace Axicultus;
 				WriterInfo.Text = Gf.EditItem1.Writer;
 				OrderListSequence = Gf.EditItem1.SongSequence;
 				string capoText = Gf.EditItem1.Capo.ToString();
-				SongCapo.Text = ((capoText is "" or "-1") ? "" : ("Capo " + capoText));
+				SongCapo.Text = ((capoText is "" or "-1") ? "" : Gf.CapoItemText(capoText));
 				if (SongCapo.Text == "")
 				{
 					SongCapo.SelectedIndex = 0;
@@ -1288,6 +1290,21 @@ namespace Axicultus;
 				tbLyrics1.SelectionLength = 0;
 				ClearStack(0);
 			}
+		}
+
+		// -1 is "no capo". A new song is reset before the list is filled and has nothing selected (index -1);
+		// it was stored as -2.
+		internal static int StoredCapo(ComboBox capo) => Math.Max(capo.SelectedIndex, 0) - 1;
+
+		// The list only holds folders in use and ignores a name it does not have: a song from any other folder
+		// was shown with the first folder, and saving moved it there.
+		internal static void SelectSongFolder(ComboBox folders, int folderNo, string folderName)
+		{
+			if (folderNo > 0 && !string.IsNullOrEmpty(folderName) && !folders.Items.Contains(folderName))
+			{
+				folders.Items.Add(folderName);
+			}
+			folders.Text = folderName;
 		}
 
 		private void SongTitle2_Change()
@@ -1366,26 +1383,26 @@ namespace Axicultus;
 		{
 			if (DataUtil.Trim(SongTitle.Text) == "")
 			{
-				ShowMessage(1, "There is no Song Title!");
+				ShowMessage(1, UiText.Get(nameof(FrmEditItem), "NoSongTitle"));
 				return false;
 			}
-			if (!Gf.ValidateTitleDetails(SongTitle.Text, "Song Title"))
+			if (!Gf.ValidateTitleDetails(SongTitle.Text, UiText.Get(nameof(FrmEditItem), "FieldSongTitle")))
 			{
 				return false;
 			}
-			if (!Gf.ValidateTitleDetails(SongTitle2.Text, "Link Title"))
+			if (!Gf.ValidateTitleDetails(SongTitle2.Text, UiText.Get(nameof(FrmEditItem), "FieldLinkTitle")))
 			{
 				return false;
 			}
-			if (!Gf.ValidateTitleDetails(CopyrightInfo.Text, "Copyright Info"))
+			if (!Gf.ValidateTitleDetails(CopyrightInfo.Text, UiText.Get(nameof(FrmEditItem), "FieldCopyright")))
 			{
 				return false;
 			}
-			if (!Gf.ValidateTitleDetails(BookReference.Text, "Book Reference Info"))
+			if (!Gf.ValidateTitleDetails(BookReference.Text, UiText.Get(nameof(FrmEditItem), "FieldBookReference")))
 			{
 				return false;
 			}
-			if (!Gf.ValidateTitleDetails(WriterInfo.Text, "Writer Info"))
+			if (!Gf.ValidateTitleDetails(WriterInfo.Text, UiText.Get(nameof(FrmEditItem), "FieldWriter")))
 			{
 				return false;
 			}
@@ -1394,13 +1411,13 @@ namespace Axicultus;
 				int songNumber = DataUtil.StringToInt(SongNumber.Text, Minus1IfBlank: true);
 				if (songNumber < 0)
 				{
-					MessageBox.Show("Song Number must be numeric and without spaces");
+					MessageBox.Show(UiText.Get(nameof(FrmEditItem), "SongNumberNotNumeric"));
 					return false;
 				}
 			}
 			if ((tbLyrics1.TextLength < 1) && (tbLyrics2.TextLength < 1))
 			{
-				ShowMessage(1, "There are no Lyrics to save!");
+				ShowMessage(1, UiText.Get(nameof(FrmEditItem), "NoLyricsToSave"));
 				return false;
 			}
 			return true;
@@ -1415,11 +1432,11 @@ namespace Axicultus;
 				{
 					if (verseIndex is > 0 and < 13)
 					{
-						ShowMessage(1, "Sequence contains Verse " + Gf.VerseTitle[verseIndex] + " which is not in the lyrics!");
+						ShowMessage(1, UiText.Format(nameof(FrmEditItem), "SequenceHasMissingVerse", Gf.VerseTitle[verseIndex]));
 					}
 					else
 					{
-						ShowMessage(1, "Sequence contains a " + Gf.VerseTitle[verseIndex] + " which is not in the lyrics!");
+						ShowMessage(1, UiText.Format(nameof(FrmEditItem), "SequenceHasMissingItem", Gf.VerseTitle[verseIndex]));
 					}
 					i = OrderList.Items.Count - 1;
 					return false;
@@ -1487,7 +1504,7 @@ namespace Axicultus;
 			int region2IndicatorPos = tbWorkspace.Text.IndexOf(Gf.VerseSymbol[150]);
 			if (region2IndicatorPos >= 0)
 			{
-				ShowMessage(Region, "REGION 2 indicator is not permitted - please remove");
+				ShowMessage(Region, UiText.Get(nameof(FrmEditItem), "Region2NotPermitted"));
 				InTextBox.Focus();
 				InTextBox.SelectionStart = region2IndicatorPos;
 				InTextBox.SelectionLength = Gf.VerseSymbol[150].Length;
@@ -1498,7 +1515,7 @@ namespace Axicultus;
 			verseIndex = 0;
 			int missingVerse = -1;
 			int firstVerseIndex = -1;
-			int firstVersePos = 30000;
+			int firstVersePos = int.MaxValue;
 			int foundIndicator = 0;
 			while (verseIndex < 160 && keepScanning)
 			{
@@ -1507,7 +1524,9 @@ namespace Axicultus;
 					int symbolPos = tbWorkspace.Text.IndexOf(Gf.VerseSymbol[verseIndex]);
 					if (symbolPos >= 0)
 					{
-						if (symbolPos < firstVersePos)
+						// The screen break (151) is no heading: an empty first line hid the lyrics above the first heading,
+						// and the pane was stored as text this check refuses the next time.
+						if (symbolPos < firstVersePos && verseIndex <= 112)
 						{
 							firstVersePos = symbolPos;
 							firstVerseIndex = verseIndex;
@@ -1565,11 +1584,11 @@ namespace Axicultus;
 				}
 				if (verseIndex is > 0 and < 13)
 				{
-					ShowMessage(Region, "Duplicate Verse " + Gf.VerseTitle[verseIndex] + " indicator found - please amend.");
+					ShowMessage(Region, UiText.Format(nameof(FrmEditItem), "DuplicateVerse", Gf.VerseTitle[verseIndex]));
 				}
 				else
 				{
-					ShowMessage(Region, "Duplicate " + Gf.VerseTitle[verseIndex] + " indicator found - please amend.");
+					ShowMessage(Region, UiText.Format(nameof(FrmEditItem), "DuplicateIndicator", Gf.VerseTitle[verseIndex]));
 				}
 				InTextBox.Focus();
 				InTextBox.SelectionStart = duplicatePos;
@@ -1578,18 +1597,18 @@ namespace Axicultus;
 			}
 			if (missingVerse > 0)
 			{
-				ShowMessage(Region, "Verse " + missingVerse + " indicator is missing.");
+				ShowMessage(Region, UiText.Format(nameof(FrmEditItem), "VerseMissing", missingVerse));
 				return false;
 			}
-			if (foundIndicator > 0 && firstVersePos != 0)
+			if (foundIndicator > 0 && tbWorkspace.Text.AsSpan(0, firstVersePos).Trim('\n').Length > 0)
 			{
 				if (firstVerseIndex is > 0 and < 13)
 				{
-					ShowMessage(Region, "Indicator is required for the lyrics before Verse " + firstVerseIndex);
+					ShowMessage(Region, UiText.Format(nameof(FrmEditItem), "IndicatorRequiredBeforeVerse", firstVerseIndex));
 				}
 				else
 				{
-					ShowMessage(Region, "Indicator is required for the lyrics before the " + Gf.VerseTitle[firstVerseIndex]);
+					ShowMessage(Region, UiText.Format(nameof(FrmEditItem), "IndicatorRequiredBefore", Gf.VerseTitle[firstVerseIndex]));
 				}
 				return false;
 			}
@@ -2542,22 +2561,22 @@ namespace Axicultus;
 			case PlayState.Running:
 				PlayPauseBtn.Enabled = true;
 				StopBtn.Enabled = true;
-				PlayPauseBtn.Text = "Pause";
+				PlayPauseBtn.Text = UiText.Get(nameof(FrmEditItem), "Pause");
 				LabelMediaType.Text = DShowPlayer.GetStatusText();
 				Cursor = Cursors.Default;
 				break;
 			case PlayState.Paused:
-				PlayPauseBtn.Text = "Play";
+				PlayPauseBtn.Text = UiText.Get(nameof(FrmEditItem), "Play");
 				Cursor = Cursors.Default;
 				break;
 			case PlayState.Stopped:
 				StopBtn.Enabled = false;
-				PlayPauseBtn.Text = "Play";
+				PlayPauseBtn.Text = UiText.Get(nameof(FrmEditItem), "Play");
 				Cursor = Cursors.Default;
 				break;
 			default:
 				StopBtn.Enabled = false;
-				PlayPauseBtn.Text = "Play";
+				PlayPauseBtn.Text = UiText.Get(nameof(FrmEditItem), "Play");
 				break;
 			}
 		}
@@ -2589,7 +2608,7 @@ namespace Axicultus;
 			{
 			}
 			initialDir = ((initialDir != "") ? initialDir : Gf.MediaDir);
-			OpenFileDialog1.Filter = "All Files (*.*) | *.*";
+			OpenFileDialog1.Filter = UiText.Get(nameof(FrmEditItem), "AllFilesFilter");
 			OpenFileDialog1.InitialDirectory = initialDir;
 			OpenFileDialog1.AddExtension = true;
 			OpenFileDialog1.FileName = Rotate_tbSourceLocation.Text;
@@ -2719,9 +2738,9 @@ namespace Axicultus;
 		{
 			if (ResetAll)
 			{
-				if (LabelMediaType.Text != "" && ((LabelMediaType.Text[0] == 'A') || (LabelMediaType.Text[0] == 'V')))
+				if (PlayerOK && DShowPlayer.LastStatusWasMedia) // (LabelMediaType shows that status)
 				{
-					LabelDuration.Text = "Stream";
+					LabelDuration.Text = UiText.Get(nameof(FrmEditItem), "Stream");
 				}
 				else
 				{
@@ -3005,7 +3024,7 @@ namespace Axicultus;
 			ToolStripMenuItem toolStripMenuItem = new();
 			toolStripMenuItem = new ToolStripMenuItem();
 			toolStripMenuItem.Name = InContextMenu.Name + "_Copy";
-			toolStripMenuItem.Text = "Copy";
+			toolStripMenuItem.Text = UiText.Get(nameof(FrmEditItem), "Copy");
 			InContextMenu.Items.Add(toolStripMenuItem);
 			if (InRegion == 1)
 			{
@@ -3017,7 +3036,7 @@ namespace Axicultus;
 			}
 			toolStripMenuItem = new ToolStripMenuItem();
 			toolStripMenuItem.Name = InContextMenu.Name + "_Paste";
-			toolStripMenuItem.Text = "Paste";
+			toolStripMenuItem.Text = UiText.Get(nameof(FrmEditItem), "Paste");
 			InContextMenu.Items.Add(toolStripMenuItem);
 			if (InRegion == 1)
 			{

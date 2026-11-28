@@ -10,13 +10,13 @@ namespace Axicultus.Wpf.Theme;
 /// <summary>인터페이스 크기 — Q2 결정. 디폴트 Standard.</summary>
 public enum InterfaceSize
 {
-    /// <summary>표준 — 본문 12 DIP, 타깃 44 DIP.</summary>
+    /// <summary>Standard: body 11 DIP, target 44 DIP.</summary>
     Standard,
-    /// <summary>큰 글씨 — 본문 16px, 타깃 48px (ScaleFactor 1.2)</summary>
+    /// <summary>Large: body 16.8 DIP (14 x 1.2), target 52.8 DIP (ScaleFactor 1.2).</summary>
     Large,
-    /// <summary>시니어 — 본문 20px, 타깃 52px+, 버튼 패딩 +50% (ScaleFactor 1.4)</summary>
+    /// <summary>Senior: body 19.6 DIP (14 x 1.4), target 61.6 DIP (ScaleFactor 1.4).</summary>
     Senior,
-    /// <summary>작은 글꼴 — 본문 11 DIP.</summary>
+    /// <summary>Small: body 10 DIP.</summary>
     Small,
 }
 
@@ -62,7 +62,8 @@ public sealed partial class ThemeService : ObservableObject, IThemeService
         ("Type.Title2.FontSize", 20.0),
         ("Type.Title3.FontSize", 18.0),
         ("Type.BodyLarge.FontSize", 16.0),
-        ("Type.Caption.FontSize", 12.0),
+        ("Type.Output.Caption.FontSize", 12.0),
+        ("Type.Badge.FontSize", 10.0),
         ("Type.ButtonLarge.FontSize", 16.0),
     ];
 
@@ -81,7 +82,7 @@ public sealed partial class ThemeService : ObservableObject, IThemeService
 
     [ObservableProperty] private ColorTheme _currentTheme = ColorTheme.Light;
     [ObservableProperty] private InterfaceSize _currentSize = InterfaceSize.Standard;
-    [ObservableProperty] private string _lastDiagnostic = "초기화됨";
+    [ObservableProperty] private string _lastDiagnostic = "Initialized";
 
     public double ScaleFactor => CurrentSize switch
     {
@@ -101,7 +102,7 @@ public sealed partial class ThemeService : ObservableObject, IThemeService
         _lightColors = TryLoadDictionary(ColorsLightPath);
         _darkColors = TryLoadDictionary(ColorsDarkPath);
 
-        LastDiagnostic = $"색 사전 로드 — Light={_lightColors?.Count ?? -1}, Dark={_darkColors?.Count ?? -1}";
+        LastDiagnostic = $"Colour dictionaries loaded: Light={_lightColors?.Count ?? -1}, Dark={_darkColors?.Count ?? -1}";
         System.Diagnostics.Debug.WriteLine($"[ThemeService] {LastDiagnostic}");
     }
 
@@ -113,7 +114,7 @@ public sealed partial class ThemeService : ObservableObject, IThemeService
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"[ThemeService] 사전 로드 실패 ({packUri}): {ex}");
+            System.Diagnostics.Debug.WriteLine($"[ThemeService] Dictionary load failed ({packUri}): {ex}");
             return null;
         }
     }
@@ -142,7 +143,7 @@ public sealed partial class ThemeService : ObservableObject, IThemeService
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"[ThemeService] WPF UI Apply 실패 (계속 진행): {ex}");
+            System.Diagnostics.Debug.WriteLine($"[ThemeService] WPF UI Apply failed (continuing): {ex}");
         }
 
         // 2. EasiDS 색 토큰을 Application.Current.Resources 최상위에 직접 갱신
@@ -150,7 +151,7 @@ public sealed partial class ThemeService : ObservableObject, IThemeService
         var source = theme == ColorTheme.Dark ? _darkColors : _lightColors;
         if (source == null)
         {
-            LastDiagnostic = $"⚠ {theme} 색 사전이 로드되지 않음";
+            LastDiagnostic = $"⚠ {theme} colour dictionary not loaded";
             System.Diagnostics.Debug.WriteLine($"[ThemeService] {LastDiagnostic}");
             return;
         }
@@ -172,7 +173,7 @@ public sealed partial class ThemeService : ObservableObject, IThemeService
         }
 
         CurrentTheme = theme;
-        LastDiagnostic = $"✓ {theme} 적용 — 색 토큰 {updated}개 갱신";
+        LastDiagnostic = $"✓ {theme} applied: {updated} colour tokens updated";
         System.Diagnostics.Debug.WriteLine($"[ThemeService] {LastDiagnostic}");
         ThemeChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -196,12 +197,14 @@ public sealed partial class ThemeService : ObservableObject, IThemeService
         {
             resources[key] = baseValue * factor;
         }
-        double bodySize = size switch
+        // Body, button and caption text sit one step under WinForms' 9 pt at Standard and Small (a044); larger sizes keep their scale.
+        var (bodySize, captionSize) = size switch
         {
-            InterfaceSize.Small => 11,
-            InterfaceSize.Standard => 12,
-            _ => 14 * factor,
+            InterfaceSize.Small => (10.0, 10.0),
+            InterfaceSize.Standard => (11.0, 11.0),
+            _ => (14 * factor, 12 * factor),
         };
+        resources["Type.Caption.FontSize"] = captionSize;
         resources["Type.Body.FontSize"] = resources["Type.Button.FontSize"] = bodySize;
         resources["ContentControlFontSize"] = resources["ControlContentThemeFontSize"] = bodySize;
         resources["DefaultDataGridFontSize"] = resources["TreeViewItemFontSize"] = bodySize;
@@ -211,7 +214,7 @@ public sealed partial class ThemeService : ObservableObject, IThemeService
             resources[key] = baseValue * factor;
         }
 
-        LastDiagnostic = $"✓ 크기 {size} (×{factor:F1}) — 폰트 {ScaledFontSizes.Length}개 / 간격 {ScaledSpacings.Length}개 갱신";
+        LastDiagnostic = $"✓ Size {size} (×{factor:F1}): {ScaledFontSizes.Length} font sizes / {ScaledSpacings.Length} spacings updated";
         System.Diagnostics.Debug.WriteLine($"[ThemeService] {LastDiagnostic}");
         SizeChanged?.Invoke(this, EventArgs.Empty);
         OnPropertyChanged(nameof(ScaleFactor));

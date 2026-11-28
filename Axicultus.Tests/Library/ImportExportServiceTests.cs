@@ -59,6 +59,28 @@ public class ImportExportServiceTests
         saved.Lyrics.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(ImportDuplicatePolicy.SkipExisting, new[] { "first" }, 1, 0, 1)]
+    [InlineData(ImportDuplicatePolicy.KeepExisting, new[] { "first", "second" }, 2, 0, 0)]
+    [InlineData(ImportDuplicatePolicy.ReplaceExisting, new[] { "second" }, 1, 1, 0)]
+    public async Task ImportAsync_WhenATitleComesTwiceInTheFile_AppliesTheDuplicatePolicyWithinTheBatch(
+        ImportDuplicatePolicy policy, string[] savedLyrics, int imported, int replaced, int skipped)
+    {
+        // The songs of one import are written together, so the first "Alpha" has no id yet when the second is met.
+        using var fixture = new ImportExportFixture();
+        var path = fixture.WriteXml(
+            new XElement("Item", new XElement("Title1", "Alpha"), new XElement("Contents", "first")),
+            new XElement("Item", new XElement("Title1", "alpha"), new XElement("Contents", "second")));
+
+        var report = await fixture.CreateService().ImportAsync(new ImportRequest(fixture.AdminDatabasePath, fixture.BackupRoot,
+            path, 4, ["Default Folder"], policy));
+
+        report.Succeeded.Should().BeTrue();
+        fixture.Repository.SavedSongs.Select(song => song.Lyrics).Should().Equal(savedLyrics);
+        fixture.Repository.SavedSongs.Should().OnlyContain(song => song.SongId == null && song.FolderNo == 4);
+        (report.ImportedNew, report.Replaced, report.Skipped).Should().Be((imported, replaced, skipped));
+    }
+
     [Fact]
     public async Task PreviewImportAsync_WhenLegacyText_ReturnsDistinctFoldersAndSongCount()
     {
@@ -130,6 +152,38 @@ public class ImportExportServiceTests
         saved.LicenceAdmin1.Should().Be("AdminA");
         saved.LicenceAdmin2.Should().Be("AdminB");
         saved.Sequence.Should().Be("1,c");
+    }
+
+    // a050 design 10: the sequence of an exchange file (XML, JSON) or a text file is token text: tabs and line breaks
+    // between the tokens or at either end are separators, so it is stored as the verse codes of the same tokens written
+    // with commas (the repository stores what it is given through SongExchangeSequence.ToDatabase).
+    [Theory]
+    [InlineData("1\tc\t2")]
+    [InlineData("1\r\nc\n2")]
+    [InlineData("\n1,c,2\n")]
+    [InlineData("1,c,2\r\n")]
+    [InlineData("1 c 2\t")]
+    public async Task AnImportedSequenceWithTabsOrLineBreaks_IsStoredAsTheVerseCodesOfItsTokens(string sequence)
+    {
+        foreach (var kind in new[] { "xml", "json", "text" })
+        {
+            using var fixture = new ImportExportFixture();
+            string path;
+            if (kind == "xml") path = fixture.WriteXml(new XElement("Item", new XElement("Title1", "Alpha"), new XElement("Folder", "A"), new XElement("Sequence", sequence)));
+            else if (kind == "json")
+            {
+                path = Path.Combine(fixture.Root, "import.json");
+                File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new[] { new { Title1 = "Alpha", Folder = "A", Sequence = sequence } }), Encoding.UTF8);
+            }
+            else path = fixture.WriteLegacyText($"[est3.1]\n[>Alpha>fA>@{sequence}]\nLine 1\n");
+
+            var report = await fixture.CreateService().ImportAsync(new ImportRequest(fixture.AdminDatabasePath, fixture.BackupRoot,
+                path, 1, ["A"], ImportDuplicatePolicy.SkipExisting));
+
+            report.Succeeded.Should().BeTrue(kind);
+            Axicultus.Module.SongExchangeSequence.ToDatabase(fixture.Repository.SavedSongs.Single().Sequence)
+                .Should().Be(Axicultus.Module.SongExchangeSequence.ToDatabase("1,c,2"), kind);
+        }
     }
 
     [Fact]
@@ -405,6 +459,38 @@ public class ImportExportServiceTests
         reader.GetString(0).Should().Be("Alpha");
         reader.GetInt32(1).Should().Be(2);
         reader.GetString(2).Should().Be("Line 1\nLine 2");
+    }
+
+    [Fact]
+    public async Task ExportAsync_WritesWinFormsVerseCodesAsTokens()
+    {
+        // A song saved by WinForms holds its verse order as control characters (1, 0 = chorus, 2).
+        using var fixture = new ImportExportFixture();
+        fixture.Repository.Folders.Add(new SongFolderSummary(2, "Morning", true, 1));
+        fixture.Repository.Details[10] = new SongDetail(10, "Alpha", "", 2, 0, "[1]\nLine", "\u0001\u0000\u0002",
+            "", "", -1, "", "", "", "", "", "", "", "", "", "");
+        var sut = fixture.CreateService();
+        var xmlPath = Path.Combine(fixture.Root, "codes.xml");
+        var textPath = Path.Combine(fixture.Root, "codes.esn");
+
+        (await sut.ExportAsync(new ExportRequest(fixture.AdminDatabasePath, xmlPath, ExportFormat.Xml, [10], [2]))).Succeeded.Should().BeTrue();
+        (await sut.ExportAsync(new ExportRequest(fixture.AdminDatabasePath, textPath, ExportFormat.AxicultusText, [10], [2]))).Succeeded.Should().BeTrue();
+
+        File.ReadAllText(xmlPath).Should().Contain("<Sequence>1,c,2</Sequence>");
+        File.ReadAllText(textPath).Should().Contain(">@1,c,2]");
+    }
+
+    [Fact]
+    public async Task PreviewImportAsync_WhenEsfIsNotSongDatabase_ReportsErrorInsteadOfThrowing()
+    {
+        using var fixture = new ImportExportFixture();
+        var path = Path.Combine(fixture.Root, "old.esf");
+        File.WriteAllText(path, new string('x', 2048));
+
+        var preview = await fixture.CreateService().PreviewImportAsync(path);
+
+        preview.Succeeded.Should().BeFalse();
+        preview.Issues.Should().ContainSingle();
     }
 
     [Fact]

@@ -10,6 +10,11 @@ using Axicultus.Util;
 using OfficeLib;
 using Xunit;
 
+// The program has one UI thread and shares GDI+ objects on it (the ModernIcons bitmap cache, "UI thread only").
+// Test classes that build forms on their own STA threads at the same time put one cached bitmap on two threads:
+// "Object is currently in use elsewhere". So the classes of this assembly run one after another.
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
 namespace Axicultus.Tests;
 
 public class MonitorPresentationTests
@@ -155,8 +160,9 @@ public class MonitorPresentationTests
     }
 
     [Theory]
-    [InlineData(320, 180, 135, 180)]
-    [InlineData(320, 240, 180, 240)]
+    // Framed heights: (width - 2 x border band) x slide aspect + 2 x border band.
+    [InlineData(320, 180, 144, 192)]
+    [InlineData(320, 240, 185, 246)]
     public void PowerPointThumbnailUsesDecodedAspectOnLoadAndResize(int sourceWidth, int sourceHeight, int initialHeight, int resizedHeight)
     {
         DirectoryInfo directory = Directory.CreateTempSubdirectory("axicultus-monitor-test-");

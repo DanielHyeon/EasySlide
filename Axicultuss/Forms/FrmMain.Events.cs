@@ -293,45 +293,54 @@ public partial class FrmMain : Form
         closingWorkStarted = true;
         if (!ForceFormClose)
         {
-            try
+            // Each step on its own: one that fails is logged and the ones after it still run (PowerPoint is still let
+            // go). EndShowBeforeClosing catches and logs its own failures; the hooks' removal catches only Win32Exception.
+            bool failed = false;
+            void Closing(string what, Action step)
             {
-                string filePath = Gf.WorshipDir + Gf.CurSession + ".json";
-                WriteDebugLog($"Closing with {WorshipListItems.Items.Count} items in {filePath}");
-
-                if (atSessionEnd)
+                try
                 {
-                    WriteDebugLog("Windows is ending the session: saving the form state first; the PowerPoint calls after it are made but fail at once inside WM_ENDSESSION (RPC_E_CANTCALLOUT_ININPUTSYNCCALL, logged); Windows ends PowerPoint itself");
-                    RemoveHookBlackScreen();
-                    RemoveHookSlideUpDown();
-                    if (SaveToRegistryOnClosing)
-                    {
-                        SaveFormStateToRegistry();
-                    }
-                    EndShowBeforeClosing(reason);
+                    step();
                 }
-                else
+                catch (Exception ex)
                 {
-                    EndShowBeforeClosing(reason);
-
-                    RemoveHookBlackScreen();
-                    RemoveHookSlideUpDown();
-
-                    if (SaveToRegistryOnClosing)
-                    {
-                        SaveFormStateToRegistry();
-                    }
+                    failed = true;
+                    WriteDebugLogThrottled("Closing: " + what, ex);
                 }
-                //daniel
-                //???? ??????????????
-                Gf.ShutdownPowerpoint(MainPPT);
-                Gf.ReleaseSessionTempDirectory();
-
-                WriteDebugLog("=== FORM CLOSED SUCCESSFULLY ===");
             }
-            catch
+            Closing("log the worship list", () => WriteDebugLog($"Closing with {WorshipListItems.Items.Count} items in {Gf.WorshipDir + Gf.CurSession + ".json"}"));
+
+            if (atSessionEnd)
             {
+                WriteDebugLog("Windows is ending the session: saving the form state first; the PowerPoint calls after it are made but fail at once inside WM_ENDSESSION (RPC_E_CANTCALLOUT_ININPUTSYNCCALL, logged); Windows ends PowerPoint itself");
+                Closing("remove the function-key hook", RemoveHookBlackScreen);
+                Closing("remove the arrow hook", RemoveHookSlideUpDown);
+                if (SaveToRegistryOnClosing)
+                {
+                    Closing("save the form state", SaveFormStateToRegistry);
+                }
+                EndShowBeforeClosing(reason);
             }
+            else
+            {
+                EndShowBeforeClosing(reason);
+
+                Closing("remove the function-key hook", RemoveHookBlackScreen);
+                Closing("remove the arrow hook", RemoveHookSlideUpDown);
+
+                if (SaveToRegistryOnClosing)
+                {
+                    Closing("save the form state", SaveFormStateToRegistry);
+                }
+            }
+            //daniel
+            //???? ??????????????
+            Closing("shut PowerPoint down", () => Gf.ShutdownPowerpoint(MainPPT));
+            Closing("release the session's temporary folder", Gf.ReleaseSessionTempDirectory);
+
+            WriteDebugLog(failed ? "=== FORM CLOSED (a closing step failed: logged above) ===" : "=== FORM CLOSED SUCCESSFULLY ===");
         }
+        EndCaptions(); // the camera captions (FrmMain.Captions.cs), after the work above (first at a session's end)
     }
 
     //private void tabControlSource_Resize(object sender, EventArgs e)

@@ -42,20 +42,23 @@ public class RegistryLegacySettingsSourceTests
     [Fact]
     public async Task MigrateLegacyAsync_UsesRegistryLegacySettingsSource()
     {
+        using var settingsFixture = TempSettingsFolder.Create();
+        // The import keeps a working folder only if it exists, so the test brings its own instead of the machine's.
+        var legacyRoot = System.IO.Directory.CreateDirectory(System.IO.Path.Combine(settingsFixture.Root, "LegacyRoot")).FullName;
+        var legacyMedia = System.IO.Path.Combine(legacyRoot, "Media");
         using var fixture = RegistryFixture.Create();
-        fixture.SetValue("config", "root_directory", @"C:\Axicultus");
-        fixture.SetValue("config", "media_dir", @"C:\Axicultus\Media");
+        fixture.SetValue("config", "root_directory", legacyRoot);
+        fixture.SetValue("config", "media_dir", legacyMedia);
         fixture.SetValue("options", "PowerpointMaxFiles", 80, RegistryValueKind.DWord);
         fixture.SetValue("monitors", "AlwaysTryDualMonitor", 0, RegistryValueKind.DWord);
         fixture.SetValue("monitors", "DualMonitorOptionCustomWidth", 1920, RegistryValueKind.DWord);
-        using var settingsFixture = TempSettingsFolder.Create();
         var settings = settingsFixture.CreateService();
 
         var result = await settings.MigrateLegacyAsync(fixture.CreateSource());
 
         result.Succeeded.Should().BeTrue();
-        settings.Get(AxicultusSettingKeys.WorkingFolder).Should().Be(@"C:\Axicultus");
-        settings.Get(AxicultusSettingKeys.MediaDirectory).Should().Be(@"C:\Axicultus\Media");
+        settings.Get(AxicultusSettingKeys.WorkingFolder).Should().Be(legacyRoot);
+        settings.Get(AxicultusSettingKeys.MediaDirectory).Should().Be(legacyMedia);
         settings.Get(AxicultusSettingKeys.PowerPointMaxFiles).Should().Be(80);
         settings.Get(AxicultusSettingKeys.DisplayAlwaysUseSecondaryMonitor).Should().BeFalse();
         settings.Get(AxicultusSettingKeys.DisplayCustomWidth).Should().Be(1920);
@@ -66,6 +69,7 @@ public class RegistryLegacySettingsSourceTests
     {
         using var fixture = RegistryFixture.Create();
         using var root = Registry.CurrentUser.OpenSubKey(fixture.BasePath, writable: true)!;
+        new RegistryLegacySettingsSource(root).Exists.Should().BeFalse("no legacy profile, so the first-run import has nothing to read");
         using var oldest = root.CreateSubKey(@"Software\EasiSlides\options");
         using var previous = root.CreateSubKey(@"Software\Axicultus");
         using var config = previous.CreateSubKey("config");
@@ -75,6 +79,12 @@ public class RegistryLegacySettingsSourceTests
         config.SetValue("Selected", 4);
         options.SetValue("Selected", 3);
         var source = new RegistryLegacySettingsSource(root);
+        source.Exists.Should().BeTrue();
+        // With no WinForms profile file at all, the first-run import falls back to this (sandboxed) registry profile.
+        var noProfile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"Axicultus_NoProfile_{Guid.NewGuid():N}");
+        LegacySettingsBootstrap.OpenDefaultSource(noProfile, () => new RegistryLegacySettingsSource(root))!
+            .TryGetString("OldOnly", out var fallback).Should().BeTrue();
+        fallback.Should().Be("5");
         source.TryGetString("OldOnly", out var value).Should().BeTrue();
         value.Should().Be("5");
         source.TryGetString("Selected", out value).Should().BeTrue();

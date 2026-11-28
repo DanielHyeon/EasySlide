@@ -17,6 +17,8 @@ public static class DesktopWindows
         bounds = rect;
         return success;
     }
+    /// <summary>The top-level window a (child) window is in.</summary>
+    public static nint GetRootWindow(nint window) => PInvoke.GetAncestor((HWND)window, GET_ANCESTOR_FLAGS.GA_ROOT);
     public static uint GetWindowThreadProcessId(nint window, out uint processId)
         => PInvoke.GetWindowThreadProcessId((HWND)window, out processId);
     public static nint SendMessage(nint window, int message, nint wParam, nint lParam)

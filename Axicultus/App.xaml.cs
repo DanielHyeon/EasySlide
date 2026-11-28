@@ -7,6 +7,7 @@ using Axicultus.Wpf.Data;
 using Axicultus.Wpf.Demo;
 using Axicultus.Wpf.Input;
 using Axicultus.Wpf.Library;
+using Axicultus.Wpf.Localization;
 using Axicultus.Wpf.Media;
 using Axicultus.Wpf.Platform;
 using Axicultus.Wpf.Rendering;
@@ -83,11 +84,13 @@ public partial class App : Application
 
         // M1 운영 셸 — 라이브 세션, 출력 창 상태, 안전 확인, 명령 기록
         services.AddSingleton<ILiveSessionService, LiveSessionService>();
-        services.AddSingleton<Captions.CaptionSession>();
+        services.AddSingleton(sp => new Captions.CaptionSession(Captions.LiveSessionCaptions.ForCaptions(sp.GetRequiredService<ILiveSessionService>()),
+            Captions.LiveSessionCaptions.ForCaptions(sp.GetService<IPowerPointSlideShowControl>()), Path.Combine(profileDirectory, "caption-style.json")));
         services.AddSingleton<Captions.CaptionBroadcastServer>();
         services.AddSingleton(_ => new Captions.ObsOperator(
             profileDirectory, dispatcher));
-        services.AddSingleton(_ => new Captions.CaptionRecoveryStore(Path.Combine(profileDirectory, "CaptionRecovery")));
+        services.AddSingleton(_ => new Captions.CaptionRecoveryStore(Path.Combine(profileDirectory, "CaptionRecovery"),
+            Captions.MainViewModelCaptionHost.IsRecoverableItem));
         services.AddSingleton<IOutputWindowService, OutputWindowService>();
         // 미디어 백엔드 — 생명주기 브리지(출력 창의 MediaElement 가 만들어지면 실제 백엔드를 Attach).
         // 동일 인스턴스를 IMediaPlaybackBackend(서비스용)과 구체 타입(출력 창 Attach용) 양쪽으로 노출.
@@ -173,6 +176,9 @@ public partial class App : Application
 
     private async void OnStartup(object sender, StartupEventArgs e)
     {
+        // The kept language first: the messages below and the PowerPoint worker process show in it (OpenShell applies
+        // it again from the loaded settings).
+        Axicultus.Localization.UiLanguage.Apply(SettingsService.ReadLanguage(SettingsServiceOptions.CreateDefault().SettingsFilePath));
         if (e.Args.Length == 1 && e.Args[0] == PowerPointWorker.Switch)
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -201,7 +207,7 @@ public partial class App : Application
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[LEGACY-UI] 안전망 예외(무시하고 신규 UI 계속): {ex}");
+                System.Diagnostics.Debug.WriteLine($"[LEGACY-UI] Safety-net exception (ignored; continuing with the new UI): {ex}");
             }
 
             if (outcome == LegacyUiLaunchOutcome.Launched)
@@ -211,34 +217,57 @@ public partial class App : Application
             }
 
             MessageBox.Show(
-                $"이전(legacy) UI({LegacyUiLauncher.LegacyExecutableName})를 시작하지 못했습니다.\n\n신규 UI로 계속 시작합니다.",
-                "Axicultus — legacy UI",
+                UiText.Format("App", "LegacyUiFailed", LegacyUiLauncher.LegacyExecutableName),
+                UiText.Get("App", "LegacyUiTitle"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
 
-        try
+        // Copying an earlier WPF profile is a convenience: a failure warns and the app still starts.
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        Exception? profileError = null;
+        bool profileCopied = await Task.Run(() => WpfProfileUpgrade.TryImport(appData, ex => profileError = ex));
+        // The earlier settings file itself was not copied: nothing is saved in this session, so the next start can
+        // still bring it over (a saved file would be kept and the earlier settings lost).
+        bool earlierSettingsPending = !profileCopied && WpfProfileUpgrade.EarlierSettingsPending(appData);
+        if (!profileCopied)
         {
-            await Task.Run(() => WpfProfileUpgrade.Import(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)));
-        }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        {
-            OperationalErrorLog.Default.Write("Profile migration", ex);
-            MessageBox.Show($"기존 설정 복사를 완료하지 못했습니다. 경로와 권한을 확인한 뒤 다시 시작해 주세요.\n\n{ex.Message}",
-                "Axicultus — 설정 이전", MessageBoxButton.OK, MessageBoxImage.Error);
-            Shutdown(1);
-            return;
+            OperationalErrorLog.Default.Write("Profile migration", profileError!);
+            MessageBox.Show(
+                (earlierSettingsPending
+                    ? UiText.Get("App", "EarlierSettingsNotCopied")
+                    : UiText.Get("App", "SomeSettingsNotCopied"))
+                + $"\n\n{profileError!.Message}",
+                UiText.Get("App", "ProfileMigrationTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
         // DI 컨테이너 구성
         var services = new ServiceCollection();
-        ConfigureServices(services, SettingsServiceOptions.CreateDefault(), Current.Dispatcher);
-        OpenShell(services.BuildServiceProvider(), startup.UseDemo);
+        var settingsOptions = SettingsServiceOptions.CreateDefault() with { Persist = !earlierSettingsPending };
+        ConfigureServices(services, settingsOptions, Current.Dispatcher);
+        var provider = services.BuildServiceProvider();
+
+        // First run only (no WPF settings.json yet): take over the WinForms settings. Skipped while an earlier
+        // WPF settings.json is still waiting to be copied, so the import does not take its place.
+        if (!earlierSettingsPending)
+        {
+            var imported = await LegacySettingsBootstrap.ImportOnFirstRunAsync(
+                provider.GetRequiredService<ISettingsService>(),
+                settingsOptions.SettingsFilePath,
+                () => LegacySettingsBootstrap.OpenDefaultSource(appData),
+                ex => OperationalErrorLog.Default.Write("Legacy settings import", ex));
+            if (imported is { Succeeded: false })
+                OperationalErrorLog.Default.Write("Legacy settings import", string.Join("; ", imported.Issues));
+        }
+
+        OpenShell(provider, startup.UseDemo);
     }
 
     internal void OpenShell(IServiceProvider services, bool useDemo)
     {
         Services = services;
+        // The menus' language (View > Language), before any window reads its texts.
+        Axicultus.Localization.UiLanguage.Apply(Services.GetRequiredService<ISettingsService>().Get(AxicultusSettingKeys.Language));
         _ = Services.GetRequiredService<IOutputWindowHost>();
         // 스테이지(Preview) 모니터 호스트도 미리 띄워 세션·창 상태 구독을 시작한다(창은 사용자가 열기 전엔 닫힌 채 대기 — 160-D 에서 열기 명령 추가).
         _ = Services.GetRequiredService<PreviewWindowHost>();
@@ -254,6 +283,9 @@ public partial class App : Application
             : Services.GetRequiredService<MainWindow>();
         MainWindow = window;
         ShutdownMode = ShutdownMode.OnMainWindowClose;
+        // An unexpected error must not take the audience screen down in the middle of a show.
+        if (window.DataContext is Shell.MainViewModel shell)
+            OperationalErrorLog.Default.ReportDuringShow = shell.ReportErrorDuringShow;
         window.Show();
 
         if (!useDemo)
@@ -262,8 +294,8 @@ public partial class App : Application
             if (!globalInput.Start())
             {
                 MessageBox.Show(
-                    "전역 단축키를 시작하지 못했습니다.\n\n앱 내부 단축키는 계속 사용할 수 있습니다.",
-                    "Axicultus — 전역 단축키",
+                    UiText.Get("App", "GlobalHotkeysFailed"),
+                    UiText.Get("App", "GlobalHotkeysTitle"),
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
             }

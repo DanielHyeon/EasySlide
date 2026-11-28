@@ -4,6 +4,7 @@ using System.Xml.Linq;
 using Axicultus.Wpf.Input;
 using Axicultus.Wpf.Shell;
 using Axicultus.Wpf.Tests.Accessibility;
+using Axicultus.Wpf.Tests.Localization;
 using FluentAssertions;
 using Xunit;
 
@@ -51,8 +52,11 @@ public class WorshipListPanelTests
         Attr(list, "Tag").Should().Be("WorshipListItems", "WPF queue should keep the FrmMain ListView role visible");
         Attr(list, "PreviewMouseRightButtonDown").Should().Be("QueueList_PreviewMouseRightButtonDown",
             "right-click should select the row under the mouse before context-menu commands run");
-        var doubleClick = list.Descendants().Single(e => e.Name.LocalName == "MouseBinding" && Attr(e, "MouseAction") == "LeftDoubleClick");
-        Attr(doubleClick, "Command").Should().Contain("WorshipListDoubleClickCommand")
+        // a041: a row's double-click (not a list-wide MouseBinding, which a row's press never reached) sends that row
+        // through RowDoubleClick (see RowDoubleClickTests).
+        list.Descendants().Should().NotContain(e => e.Name.LocalName == "MouseBinding");
+        var doubleClick = list.Descendants().Single(e => e.Name.LocalName == "Setter" && Attr(e, "Property") == "input:RowDoubleClick.Command");
+        Attr(doubleClick, "Value").Should().Contain("WorshipListDoubleClickCommand")
             .And.NotContain("GoLiveCommand",
                 "FrmMain WorshipListItems_DoubleClick has a media special case and otherwise routes through PreviewItemToLive, not the top-level GoLive auto-advance workflow");
 
@@ -63,13 +67,13 @@ public class WorshipListPanelTests
         var titleBlock = list.Descendants().Single(
             e => e.Name.LocalName == "TextBlock" && (Attr(e, "Text")?.Contains("Title") ?? false));
         Attr(titleBlock, "Text").Should().Contain("Title", "제목은 TextBlock 에 그대로 바인딩");
-        // 행(StackPanel)의 자동화 이름을 제목으로 고정 — 장식 아이콘 글리프 대신 제목만 읽힌다(a11y 무회귀).
+        // The row (a DockPanel since a044) takes the title as its automation name, so the decorative icon glyph is not read.
         var rowPanel = list.Descendants().Single(
-            e => e.Name.LocalName == "StackPanel" && (Attr(e, "AutomationProperties.Name")?.Contains("Title") ?? false));
+            e => e.Name.LocalName == "DockPanel" && (Attr(e, "AutomationProperties.Name")?.Contains("Title") ?? false));
         Attr(rowPanel, "AutomationProperties.Name").Should().Contain("Title");
 
         // 카드 제목 보존.
-        composite.Descendants().Any(e => e.Name.LocalName == "TextBlock" && Attr(e, "Text") == "예배 순서")
+        composite.Descendants().Any(e => e.Name.LocalName == "TextBlock" && XamlText.Korean(Attr(e, "Text")) == "예배 순서")
             .Should().BeTrue("예배 순서 제목 보존");
 
         composite.Descendants().Any(e => e.Name.LocalName == "Grid" && Attr(e, "Name") == "ClassicWorshipListSessionStrip")
@@ -152,7 +156,7 @@ public class WorshipListPanelTests
         Attr(wlAdd, "Height").Should().Be("33", "the WPF visible button height should match the clipped 33px panel band");
         Attr(wlAdd, "Margin").Should().Be("0,0,3,0",
             "horizontal Worship List toolbar icons need a small right gap while staying in one WinForms-like row");
-        Attr(wlAdd, "ToolTip").Should().Be("Add to Worship List");
+        XamlText.English(Attr(wlAdd, "ToolTip")).Should().Be("Add to Worship List");
         Attr(wlAdd, "AutomationProperties.Name").Should().Contain("예배 순서에 추가");
         var wlOpen = composite.Descendants().Single(e => e.Name.LocalName == "Button" && Attr(e, "Name") == "WL_Open");
         Attr(wlOpen, "Tag").Should().Be("WL_Open", "FrmMain WL_Open role should be visible in the lower-left toolbar");
@@ -161,12 +165,12 @@ public class WorshipListPanelTests
         Attr(wlOpen, "Height").Should().Be("33", "the WPF visible button height should match the clipped 33px panel band");
         Attr(wlOpen, "Margin").Should().Be("0",
             "the final horizontal icon should not overflow the fixed 94px toolbar strip");
-        Attr(wlOpen, "ToolTip").Should().Be("Add External Document to Worship List");
+        XamlText.English(Attr(wlOpen, "ToolTip")).Should().Be("Add External Document to Worship List");
         Attr(wlOpen, "AutomationProperties.Name").Should().Contain("외부 파일");
         var wlWord = composite.Descendants().Single(e => e.Name.LocalName == "Button" && Attr(e, "Name") == "WL_Word");
         Attr(wlWord, "Tag").Should().Be("WL_Word", "FrmMain WL_Word role should be visible in the lower-left toolbar");
         Attr(wlWord, "Click").Should().Be("WL_Word_Click", "FrmMain WL_Word should generate an RTF document from the Worship List");
-        Attr(wlWord, "ToolTip").Should().Be("Generate RTF Document");
+        XamlText.English(Attr(wlWord, "ToolTip")).Should().Be("Generate RTF Document");
         Attr(wlWord, "AutomationProperties.Name").Should().Contain("RTF");
         wlWord.Descendants().Single(e => e.Name.LocalName == "FrmIcon")
             .Attribute("Icon")!.Value.Should().Be("document_text",
@@ -189,16 +193,16 @@ public class WorshipListPanelTests
         var path = name == "CMenuWorship" ? "Axicultus/Composites/WorshipListPanel.xaml" : "Axicultus/MainWindow.xaml";
         var menu = LoadXaml(path).Descendants().Single(e => Attr(e, "Name") == name);
         Attr(menu, "Style").Should().Contain("FrmMainListContextMenu");
-        var rows = menu.Elements().Select(e => e.Name.LocalName == "Separator" ? "-" : Attr(e, "Header").Replace("_", ""));
+        var rows = menu.Elements().Select(e => e.Name.LocalName == "Separator" ? "-" : XamlText.English(Attr(e, "Header")).Replace("_", ""));
         rows.Should().Equal(captions.Split('|'));
         menu.Elements().Should().OnlyContain(e => Attr(e, "Icon") == "");
     }
 
     [Theory]
-    [InlineData(null, "Edit Item")]
-    [InlineData("값비싼향유를주께드린211(새)", "Edit '값비싼향유를주께드린211(새)'")]
-    [InlineData("Rowley Jefferson's Awesome Friendly Adventure", "Edit 'Rowley Jefferson's A...'")]
-    [InlineData("A_B", "Edit 'A__B'")]
+    [InlineData(null, "항목 편집")]
+    [InlineData("값비싼향유를주께드린211(새)", "'값비싼향유를주께드린211(새)' 편집")]
+    [InlineData("Rowley Jefferson's Awesome Friendly Adventure", "'Rowley Jefferson's A...' 편집")]
+    [InlineData("A_B", "'A__B' 편집")]
     public void EditCaptionUsesTheSelectedTitle(string? title, string expected)
         => MainWindow.EditItemMenuHeader(title).Should().Be(expected);
 
@@ -231,7 +235,7 @@ public class WorshipListPanelTests
         {
             var menuItem = composite.Descendants().Single(
                 e => e.Name.LocalName == "MenuItem" && Attr(e, "Name") == name);
-            Attr(menuItem, "Header").Should().Be(header);
+            XamlText.English(Attr(menuItem, "Header")).Should().Be(header);
             Attr(menuItem, "Tag").Should().Be(name);
             if (!string.IsNullOrEmpty(click))
             {
@@ -264,6 +268,16 @@ public class WorshipListPanelTests
                 "right-click commands should target the row under the pointer");
         composite.ToString().Should().Contain("PlaySelectedWorshipMediaOnOutputCommand",
             "FrmMain CMenuWorship_PlayOnOutput should be visible from the lower-left Worship List context menu");
+    }
+
+    [Fact]
+    public void ClickingTheSelectedRow_ReturnsThePreviewToTheWorshipList()
+    {
+        // FrmMain WorshipList_MouseUp reloads the preview on every click; a click on the selected row changes
+        // no selection in WPF, so the panel asks the view model to drop a library or praise-book preview.
+        LoadText("Axicultus/Composites/WorshipListPanel.xaml.cs")
+            .Should().Contain("ReferenceEquals(_dragCandidate, viewModel.SelectedItem)")
+            .And.Contain("viewModel.ShowWorshipSelectionPreview()");
     }
 
     [Fact]
@@ -326,7 +340,7 @@ public class WorshipListPanelTests
             .Should().BeFalse($"{tag} 탭은 FrmMain처럼 compact text-only 머리글");
         // 스크린리더가 글리프 대신 탭 이름을 읽도록 AutomationProperties.Name 고정.
         Attr(tab, "AutomationProperties.Name").Should().Be(accessibleName, "탭 접근성 이름은 한글 라벨");
-        header.Descendants().Any(e => e.Name.LocalName == "TextBlock" && Attr(e, "Text") == accessibleName)
+        header.Descendants().Any(e => e.Name.LocalName == "TextBlock" && (XamlText.English(Attr(e, "Text")) == accessibleName || XamlText.Korean(Attr(e, "Text")) == accessibleName))
             .Should().BeTrue($"{tag} 탭 머리글 텍스트 보존");
     }
 
@@ -346,7 +360,7 @@ public class WorshipListPanelTests
 
         var tab = window.Descendants().Single(
             e => e.Name.LocalName == "TabItem" && Attr(e, "AutomationProperties.Name") == label);
-        tab.Descendants().Any(e => e.Name.LocalName == "TextBlock" && Attr(e, "Text") == label)
+        tab.Descendants().Any(e => e.Name.LocalName == "TextBlock" && XamlText.English(Attr(e, "Text")) == label)
             .Should().BeTrue($"{label} content-switch header metadata 보존");
 
         var dictionary = LoadXaml("Axicultus/Controls/EsTabView.xaml");
@@ -528,7 +542,7 @@ public class WorshipListPanelTests
             "saving Bible/Notice edits should replace the selected queue row");
         windowCode.Should().Contain("viewModel.EditSelectedExternalWorshipItem",
             "PPT/Media Worship rows should not fall through to the generic rejected selection status");
-        editorCode.Should().Contain("Edit Worship List Item")
+        editorCode.Should().Contain("UiText.Get(nameof(WorshipTextItemEditorWindow), \"Title\")")
             .And.Contain("ItemTitle")
             .And.Contain("ItemText",
                 "the text editor should expose editable title/body values back to MainWindow");

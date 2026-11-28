@@ -1,16 +1,19 @@
 <UserControl x:Class="Axicultus.Wpf.Composites.WorshipListPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Axicultus.Wpf.Localization"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:controls="clr-namespace:Axicultus.Wpf.Controls"
-             xmlns:conv="clr-namespace:Axicultus.Wpf.Converters">
+             xmlns:conv="clr-namespace:Axicultus.Wpf.Converters"
+             xmlns:local="clr-namespace:Axicultus.Wpf.Composites"
+             xmlns:input="clr-namespace:Axicultus.Wpf.Input">
 
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <!-- 항목 종류(곡/성경/PPT/미디어/공지) → Fluent 아이콘 — 목록에서 한눈에 종류 구분(현대 UI). -->
         <conv:KindToFrmIconConverter x:Key="KindToFrmIcon" ForWorshipList="True" />
         <!-- 항목 Id == 라이브 항목 Id → LIVE 표시 가시성(지금 송출 중인 항목 표시). -->
-        <conv:LiveItemBadgeConverter x:Key="LiveBadge" />
+        <local:LiveRowBadgeConverter x:Key="LiveBadge" />
         <!-- 항목 종류 → 한글 라벨 — 툴팁("종류 — 제목")에 쓴다. -->
         <conv:KindToLabelConverter x:Key="KindToLabel" />
     </UserControl.Resources>
@@ -33,16 +36,16 @@
                         DockPanel.Dock="Top"
                         Orientation="Horizontal"
                         Margin="0,0,0,3" Visibility="{Binding WorshipListHasUnsavedChanges, Converter={StaticResource BoolToVis}}">
-                <TextBlock Text="예배 순서"
+                <TextBlock Text="{loc:Text WorshipListPanel.WorshipList}"
                            Style="{StaticResource Type.Caption.Style}"
                            Foreground="{DynamicResource Brush.Text.Primary}"
                            VerticalAlignment="Center" />
-                <TextBlock Text="● 수정됨"
+                <TextBlock Text="{loc:Text WorshipListPanel.Modified}"
                            VerticalAlignment="Center"
                            Margin="10,0,0,0"
                            Style="{StaticResource Type.Caption.Style}"
                            Foreground="{DynamicResource Brush.Status.Warning}"
-                           ToolTip="저장한 이후 예배 순서가 바뀌었습니다. '저장'으로 보존하세요."
+                           ToolTip="{loc:Text WorshipListPanel.ModifiedTip}"
                            AutomationProperties.Name="미저장 변경 있음"
                            Visibility="{Binding WorshipListHasUnsavedChanges, Converter={StaticResource BoolToVis}}" />
             </StackPanel>
@@ -93,7 +96,7 @@
                           MinHeight="0"
                           Padding="8,2,4,2"
                           VerticalContentAlignment="Center"
-                          ToolTip="저장된 예배 순서를 고르면 바로 불러옵니다. 콤보를 열면 목록이 새로고침됩니다."
+                          ToolTip="{loc:Text WorshipListPanel.SavedListsTip}"
                           AutomationProperties.Name="저장된 예배 순서 선택" />
                 <StackPanel x:Name="ClassicWorshipListToolStrip1"
                             Grid.Column="2"
@@ -108,7 +111,7 @@
                         Width="29"
                         Height="33"
                         Padding="0"
-                        ToolTip="Manage Worship Lists"
+                        ToolTip="{loc:Text WorshipListPanel.ManageWorshipLists}"
                         AutomationProperties.Name="Manage Worship Lists"
                         Margin="0,0,3,0">
                     <controls:FrmIcon Icon="clipboard_task_list_ltr" Width="18" Height="18" />
@@ -119,7 +122,7 @@
                         Width="29"
                         Height="33"
                         Padding="0"
-                        ToolTip="Add to Worship List"
+                        ToolTip="{loc:Text WorshipListPanel.AddToWorshipList}"
                         AutomationProperties.Name="현재 소스 항목을 예배 순서에 추가"
                         Margin="0,0,3,0">
                     <controls:FrmIcon Icon="text_bullet_list_add" Width="18" Height="18" />
@@ -131,7 +134,7 @@
                         Width="29"
                         Height="33"
                         Padding="0"
-                        ToolTip="Add External Document to Worship List"
+                        ToolTip="{loc:Text WorshipListPanel.AddExternalDocument}"
                         AutomationProperties.Name="외부 파일을 예배 순서에 추가"
                         Margin="0">
                     <controls:FrmIcon Icon="folder_open" Width="18" Height="18" />
@@ -177,7 +180,7 @@
                         Width="22"
                         Height="22"
                         Padding="0"
-                        ToolTip="선택 항목을 위로 이동 (Ctrl+Shift+↑)"
+                        ToolTip="{loc:Text WorshipListPanel.MoveUpTip}"
                         AutomationProperties.Name="항목 위로 이동 (Ctrl+Shift+Up)"
                         Margin="0,0,0,3">
                     <controls:FrmIcon Icon="arrow_up" Width="18" Height="18" />
@@ -189,7 +192,7 @@
                         Width="22"
                         Height="22"
                         Padding="0"
-                        ToolTip="선택 항목을 아래로 이동 (Ctrl+Shift+↓)"
+                        ToolTip="{loc:Text WorshipListPanel.MoveDownTip}"
                         AutomationProperties.Name="항목 아래로 이동 (Ctrl+Shift+Down)"
                         Margin="0,0,0,3">
                     <controls:FrmIcon Icon="arrow_down" Width="18" Height="18" />
@@ -201,7 +204,7 @@
                         Width="22"
                         Height="22"
                         Padding="0"
-                        ToolTip="선택 항목을 예배 순서에서 제거 (Del)"
+                        ToolTip="{loc:Text WorshipListPanel.RemoveTip}"
                         AutomationProperties.Name="항목 제거 (Delete 키)"
                         Margin="0,0,0,3">
                     <controls:FrmIcon Icon="delete" Width="18" Height="18" />
@@ -216,7 +219,7 @@
                         Width="22"
                         Height="22"
                         Padding="0"
-                        ToolTip="Generate RTF Document"
+                        ToolTip="{loc:Text WorshipListPanel.GenerateRtf}"
                         AutomationProperties.Name="예배 순서 RTF 문서 생성"
                         Margin="0,0,0,3">
                     <controls:FrmIcon Icon="document_text" Width="18" Height="18" />
@@ -228,7 +231,7 @@
                         Width="22"
                         Height="22"
                         Padding="0"
-                        ToolTip="세션 메모 편집"
+                        ToolTip="{loc:Text WorshipListPanel.EditSessionNotes}"
                         AutomationProperties.Name="세션 메모 편집"
                         Margin="0">
                     <controls:FrmIcon Icon="note_edit" Width="18" Height="18" />
@@ -249,7 +252,7 @@
                     BorderThickness="1"
                     Visibility="{Binding HasWorshipListProblems, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
-                    <TextBlock Text="{Binding WorshipListProblems.Count, StringFormat='⚠ 검증 문제 {0}건'}"
+                    <TextBlock Text="{Binding WorshipListProblems.Count, StringFormat={loc:Text WorshipListPanel.ProblemCount}}"
                                Style="{StaticResource Type.Caption.Style}"
                                Foreground="{DynamicResource Brush.Live.Active}"
                                Margin="0,0,0,4" />
@@ -263,7 +266,7 @@
                                         Command="{Binding DataContext.SelectWorshipProblemItemCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                         CommandParameter="{Binding}"
                                         Margin="0,1,0,1"
-                                        ToolTip="클릭하면 이 항목을 예배 순서에서 선택합니다."
+                                        ToolTip="{loc:Text WorshipListPanel.ProblemSelectTip}"
                                         AutomationProperties.Name="{Binding Message}">
                                     <TextBlock Text="{Binding Message}"
                                                TextWrapping="Wrap"
@@ -295,113 +298,100 @@
                           DragOver="QueueList_DragOver"
                           Drop="QueueList_Drop"
                           BorderThickness="1"
-                          FontSize="12"
+                          FontSize="{DynamicResource Type.Body.FontSize}"
                           HorizontalContentAlignment="Stretch"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListView.Resources>
-                        <Style TargetType="{x:Type GridViewColumnHeader}">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                        </Style>
                         <Style TargetType="{x:Type ListViewItem}">
-                            <Setter Property="MinHeight" Value="22" />
-                            <Setter Property="Padding" Value="2,0" />
+                            <Setter Property="MinHeight" Value="20" />
+                            <!-- The right padding keeps the ellipsis and the LIVE badge clear of the scroll bar WPF-UI draws over the rows. -->
+                            <Setter Property="Padding" Value="2,0,14,0" />
                             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <!-- The virtualizing panel keeps arranging rows at an earlier, wider width after the interface size
+                                 changes; sizing each row to the viewport (left-aligned) makes the title trim instead. -->
+                            <Setter Property="Width" Value="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" />
+                            <Setter Property="HorizontalAlignment" Value="Left" />
+                            <!-- A double-click on a row sends that row (FrmMain WorshipListItems_DoubleClick: media plays, other items go out
+                                 through PreviewItemToLive); on the list's empty space nothing. -->
+                            <Setter Property="input:RowDoubleClick.Command" Value="{Binding DataContext.WorshipListDoubleClickCommand, RelativeSource={RelativeSource AncestorType=ListView}}" />
                         </Style>
                     </ListView.Resources>
-                    <!-- 항목 한 줄 = [종류 아이콘] + 제목 + LIVE. FrmMain ListView Details 처럼 헤더는 숨기고 조밀한 행만 보여 준다. -->
-                    <ListView.View>
-                        <GridView AllowsColumnReorder="False">
-                            <GridViewColumn Width="28">
-                                <GridViewColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <controls:FrmIcon Icon="{Binding Converter={StaticResource KindToFrmIcon}}" Width="16" Height="16" />
-                                    </DataTemplate>
-                                </GridViewColumn.CellTemplate>
-                            </GridViewColumn>
-                            <GridViewColumn Width="260">
-                                <GridViewColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <!-- 행의 자동화 이름을 제목으로 고정 — 종류 아이콘은 장식이라 스크린리더가 글리프 대신 제목만 읽게 한다(a11y 무회귀). -->
-                                        <StackPanel Orientation="Horizontal"
-                                                    AutomationProperties.Name="{Binding Title}">
-                                            <!-- 마우스 올리면 "종류 — 전체 제목" 툴팁 — 아이콘 뜻 설명 + 길어서 잘린 제목 전체 보기. -->
-                                            <StackPanel.ToolTip>
-                                                <TextBlock>
-                                                    <TextBlock.Text>
-                                                        <MultiBinding StringFormat="{}{0} — {1}">
-                                                            <Binding Path="Kind" Converter="{StaticResource KindToLabel}" />
-                                                            <Binding Path="Title" />
-                                                        </MultiBinding>
-                                                    </TextBlock.Text>
-                                                </TextBlock>
-                                            </StackPanel.ToolTip>
-                                            <TextBlock Text="{Binding Title}"
-                                                       VerticalAlignment="Center"
-                                                       TextTrimming="CharacterEllipsis" />
-                                            <!-- LIVE 배지 — 이 항목 Id 가 라이브 항목 Id 와 같을 때만 보인다(지금 송출 중인 항목 한눈에). -->
-                                            <Border Background="{DynamicResource Brush.Live.Active}"
-                                                    CornerRadius="3"
-                                                    Padding="5,1"
-                                                    Margin="8,0,0,0"
-                                                    VerticalAlignment="Center">
-                                                <Border.Visibility>
-                                                    <MultiBinding Converter="{StaticResource LiveBadge}">
-                                                        <Binding Path="Id" />
-                                                        <Binding Path="DataContext.LiveItemId" RelativeSource="{RelativeSource AncestorType=ListView}" />
-                                                    </MultiBinding>
-                                                </Border.Visibility>
-                                                <TextBlock Text="LIVE"
-                                                           Foreground="White"
-                                                           FontSize="10"
-                                                           FontWeight="Bold"
-                                                           AutomationProperties.Name="송출 중" />
-                                            </Border>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </GridViewColumn.CellTemplate>
-                            </GridViewColumn>
-                        </GridView>
-                    </ListView.View>
-                    <!-- 더블클릭은 FrmMain WorshipListItems_DoubleClick:
-                         media 는 파일 실행, 그 외 항목은 PreviewItemToLive 흐름으로 OutputItem 복사/송출한다. -->
-                    <ListView.InputBindings>
-                        <MouseBinding MouseAction="LeftDoubleClick"
-                                      Command="{Binding WorshipListDoubleClickCommand}" />
-                    </ListView.InputBindings>
-
+                    <!-- One row = [kind icon] + title + LIVE, dense and without headers like the FrmMain ListView in Details view.
+                         The title takes the row's remaining width, so a long one ends with an ellipsis inside the list (a044). -->
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <!-- The row's automation name is the title: the kind icon is decoration, so screen readers read the title, not the glyph. -->
+                            <DockPanel AutomationProperties.Name="{Binding Title}">
+                                <!-- Hover tool tip "kind — full title": explains the icon and shows a title cut by the ellipsis. -->
+                                <DockPanel.ToolTip>
+                                    <TextBlock>
+                                        <TextBlock.Text>
+                                            <MultiBinding StringFormat="{}{0} — {1}">
+                                                <Binding Path="Kind" Converter="{StaticResource KindToLabel}" />
+                                                <Binding Path="Title" />
+                                            </MultiBinding>
+                                        </TextBlock.Text>
+                                    </TextBlock>
+                                </DockPanel.ToolTip>
+                                <controls:FrmIcon DockPanel.Dock="Left" Icon="{Binding Converter={StaticResource KindToFrmIcon}}" Width="16" Height="16" Margin="4,0,8,0" />
+                                <!-- LIVE badge: shown only on the live row (one row even when the same song is listed twice). -->
+                                <Border DockPanel.Dock="Right"
+                                        Background="{DynamicResource Brush.Live.Active}"
+                                        CornerRadius="3"
+                                        Padding="5,1"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Center">
+                                    <Border.Visibility>
+                                        <MultiBinding Converter="{StaticResource LiveBadge}">
+                                            <Binding />
+                                            <Binding Path="DataContext.LiveRow" RelativeSource="{RelativeSource AncestorType=ListView}" />
+                                        </MultiBinding>
+                                    </Border.Visibility>
+                                    <TextBlock Text="{loc:Text WorshipListPanel.Live}"
+                                               Foreground="White"
+                                               FontSize="{DynamicResource Type.Badge.FontSize}"
+                                               FontWeight="Bold"
+                                               AutomationProperties.Name="송출 중" />
+                                </Border>
+                                <TextBlock Text="{Binding Title}"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
                     <ListView.ContextMenu>
                         <ContextMenu x:Name="CMenuWorship"
                                      Style="{StaticResource FrmMainListContextMenu}"
                                      Tag="CMenuWorship"
                                      Opened="CMenuWorship_Opened">
                             <MenuItem x:Name="CMenuWorship_SelectAll"
-                                      Header="Select All"
+                                      Header="{loc:Text WorshipListPanel.SelectAll}"
                                       Tag="CMenuWorship_SelectAll"
                                       Click="CMenuWorship_SelectAll_Click" />
                             <MenuItem x:Name="CMenuWorship_UnselectAll"
-                                      Header="Unselect All"
+                                      Header="{loc:Text WorshipListPanel.UnselectAll}"
                                       Tag="CMenuWorship_UnselectAll"
                                       Click="CMenuWorship_UnselectAll_Click" />
                             <MenuItem x:Name="CMenuWorship_Clear"
-                                      Header="Clear Worship List"
+                                      Header="{loc:Text WorshipListPanel.ClearWorshipList}"
                                       Tag="CMenuWorship_Clear"
                                       Click="CMenuWorship_Clear_Click" />
                             <Separator />
                             <MenuItem x:Name="CMenuWorship_Edit"
-                                      Header="Edit item"
+                                      Header="{loc:Text WorshipListPanel.EditItem}"
                                       Tag="CMenuWorship_Edit"
                                       Click="CMenuWorship_Edit_Click" />
                             <MenuItem x:Name="CMenuWorship_Play"
-                                      Header="Play Media"
+                                      Header="{loc:Text WorshipListPanel.PlayMedia}"
                                       Tag="CMenuWorship_Play"
                                       Command="{Binding PlacementTarget.DataContext.PlaySelectedWorshipMediaCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                             <MenuItem x:Name="CMenuWorship_PlayOnOutput"
-                                      Header="Play Media on Output Monitor"
+                                      Header="{loc:Text WorshipListPanel.PlayMediaOnOutput}"
                                       Tag="CMenuWorship_PlayOnOutput"
                                       Command="{Binding PlacementTarget.DataContext.PlaySelectedWorshipMediaOnOutputCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                             <Separator />
                             <MenuItem x:Name="CMenuWorship_AddUsages"
-                                      Header="Add Songs to Usages"
+                                      Header="{loc:Text WorshipListPanel.AddSongsToUsages}"
                                       Tag="CMenuWorship_AddUsages"
                                       Click="CMenuWorship_AddUsages_Click" />
                         </ContextMenu>

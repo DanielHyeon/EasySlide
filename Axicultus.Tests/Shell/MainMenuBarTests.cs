@@ -64,7 +64,7 @@ public class MainMenuBarTests
         var entries = menu.Descendants().Where(e => e.Name.LocalName == "MenuItem").ToList();
         entries.Should().NotContain(e => ((string?)e.Attribute("Header") ?? "").StartsWith("More"));
         entries.Count(e => (string?)e.Attribute("Command") == "{Binding RefreshOutputCommand}").Should().Be(1);
-        entries.Should().Contain(e => (string?)e.Attribute("Header") == "송출 조작");
+        entries.Should().Contain(e => (string?)e.Attribute("Header") == "{loc:MenuText Output_Controls}");
     }
 
     [Fact]
@@ -104,13 +104,26 @@ public class MainMenuBarTests
         xaml.Should().Contain("<Menu", "FrmMain menu bar should be ported as a WPF Menu");
         foreach (var header in new[] { "File", "Edit", "View", "Output", "Tools", "Help" })
         {
-            xaml.Should().Contain($"Header=\"{header}\"", $"{header} should match the FrmMain top-level menu label");
+            // the text FrmMain shows too (FrmMain.MenuText.cs), in the UI language
+            xaml.Should().Contain($"Header=\"{{loc:MenuText Menu_{header}}}\"", $"{header} should match the FrmMain top-level menu label");
         }
+    }
 
-        xaml.Should().NotContain("Header=\"파일\"");
-        xaml.Should().NotContain("Header=\"편집\"");
-        xaml.Should().NotContain("Header=\"보기\"");
-        xaml.Should().NotContain("Header=\"출력\"><MenuItem.Icon>");
+    // Every text of the main menu comes from the shared resources (no Korean and English mixed in one language); only
+    // the languages in View > Language are named as they are.
+    [Fact]
+    public void MainMenuTextsComeFromTheResources()
+    {
+        var menu = XDocument.Parse(Xaml).Descendants().Single(e => e.Name.LocalName == "Menu" && (string?)e.Attribute("AutomationProperties.Name") == "주 메뉴");
+        var keys = typeof(Axicultus.Localization.MenuText).GetProperties().Select(p => p.Name).ToHashSet();
+        foreach (var item in menu.Descendants().Where(e => e.Name.LocalName == "MenuItem"))
+            foreach (var text in new[] { "Header", "ToolTip" }.Select(name => (string?)item.Attribute(name)).OfType<string>())
+            {
+                if (text.StartsWith("{Binding", StringComparison.Ordinal) || text is "한국어" or "English") continue;
+                var key = System.Text.RegularExpressions.Regex.Match(text, @"^\{loc:MenuText (\w+)\}$");
+                key.Success.Should().BeTrue($"'{text}' should be a menu text resource");
+                keys.Should().Contain(key.Groups[1].Value);
+            }
     }
 
     [Theory]
@@ -346,7 +359,8 @@ public class MainMenuBarTests
         xaml.Should().Contain("x:Name=\"ClassicSourceColumn\"", "left source/list column should be explicit for FrmMain 1:1 mapping");
         xaml.Should().Contain("x:Name=\"ClassicRightColumn\"", "right Preview/Output splitContainer2 column should be explicit");
         xaml.Should().Contain("Width=\"75*\"", "the two operator previews share three quarters of the initial console width");
-        xaml.Should().Contain("MinWidth=\"205\"", "left column should keep the source browser usable at smaller sizes");
+        System.Text.RegularExpressions.Regex.IsMatch(xaml, "x:Name=\"ClassicSourceColumn\"\\s+Width=\"25\\*\"\\s+MinWidth=\"25\"").Should().BeTrue(
+            "the operator may drag the left column as narrow as FrmMain's splitContainerMain allows (Panel1MinSize 25)");
         xaml.Should().Contain("Tag=\"splitContainer1\"", "left source/list pane should keep the FrmMain splitContainer1 role");
         xaml.Should().Contain("Tag=\"tabControlSource\"", "upper-left source tabs should keep the FrmMain tabControlSource role");
         xaml.Should().Contain("Tag=\"tabControlLists\"", "lower-left list tabs should keep the FrmMain tabControlLists role");
@@ -939,6 +953,24 @@ public class MainMenuBarTests
             "editable combo boxes such as font selectors should count as text input focus");
     }
 
+    // a045: the caption tab's own keys are left to it before anything of the main window's: Esc there hides the caption
+    // and must not end the show, the arrows and digits step it rather than the preview.
+    [Fact]
+    public void MainWindow_LeavesTheCaptionTabsKeysToIt_BeforeEndShowAndTheArrows()
+    {
+        var code = CodeBehind;
+        var onPreviewKeyDown = SectionBetween(code, "protected override void OnPreviewKeyDown", "private bool TryHandlePreviewOutputPowerPointKey");
+        var captionIndex = onPreviewKeyDown.IndexOf("if (CaptionTabKey(e))", StringComparison.Ordinal);
+        captionIndex.Should().BeGreaterThanOrEqualTo(0);
+        captionIndex.Should().BeLessThan(onPreviewKeyDown.IndexOf("MainCommandIds.EndShow", StringComparison.Ordinal));
+        captionIndex.Should().BeLessThan(onPreviewKeyDown.IndexOf("IsShowArrow(e.Key)", StringComparison.Ordinal));
+        onPreviewKeyDown.Should().Contain("if (!CaptionTabKey(e) && IsShowArrow(e.Key))", "an arrow's release in the tab does not turn the show");
+        // The tab strip and the caption tab are over the output (live) column: the caption follows the output screen, and
+        // the preview column stays in view.
+        SectionBetween(Xaml, "x:Name=\"OutputColumnHost\"", "x:Name=\"OutputSplit\"")
+            .Should().Contain("x:Name=\"CaptionHost\"").And.Contain("x:Name=\"CaptionStripHost\"");
+    }
+
     [Fact]
     public void ClassicPreviewAndOutputLocalButtons_ReturnFocusToFrmMainAreas()
     {
@@ -984,20 +1016,22 @@ public class MainMenuBarTests
         var xaml = Xaml;
         xaml.Should().Contain("x:Name=\"LeftBrowserTabs\"", "left source browser stays first-screen");
         xaml.Should().Contain("TabStripPlacement=\"Bottom\"", "FrmMain source tabs are bottom-aligned");
-        xaml.Should().Contain("Style=\"{StaticResource EsTabView.FrmMainBottom}\"",
-            "LeftBrowserTabs must use a compact bottom tab template instead of the large WPF UI tab header layout");
+        var browserStart = xaml.IndexOf("x:Name=\"LeftBrowserTabs\"", StringComparison.Ordinal);
+        var browserDeclaration = xaml[browserStart..xaml.IndexOf('>', browserStart)];
+        browserDeclaration.Should().Contain("Style=\"{StaticResource EsTabView.FrmMainSourceTabs}\"",
+            "LeftBrowserTabs must use the compact bottom tab template that wraps the six source tabs instead of scrolling them (a044)");
 
         var tabs = TabViewXaml;
         tabs.Should().Contain("x:Key=\"EsTabView.FrmMainBottom\"", "FrmMain source/list tabs need their own compact bottom style");
         tabs.Should().Contain("x:Key=\"EsTabView.FrmMainBottomItem\"", "FrmMain tabs need compact item chrome");
-        tabs.Should().Contain("<Setter Property=\"FontSize\" Value=\"{DynamicResource {x:Static SystemFonts.MessageFontSizeKey}}\" />",
-            "FrmMain bottom tabs need WinForms-density labels so all source roles, including Default, fit in the left pane");
-        tabs.Should().Contain("<Setter Property=\"Padding\" Value=\"5,3\" />",
+        tabs.Should().Contain("<Setter Property=\"FontSize\" Value=\"{DynamicResource Type.Body.FontSize}\" />",
+            "FrmMain bottom tabs take the interface size's body text (a044), so they shrink with the rest of the main window");
+        tabs.Should().Contain("<Setter Property=\"Padding\" Value=\"2,3\" />",
             "FrmMain bottom tabs should not carry WPF padding that pushes Default out of the visible strip");
         tabs.Should().Contain("PART_SelectedContentHost", "the FrmMain tab template should render selected content separately from the bottom tab strip");
         tabs.Should().Contain("Grid.Row=\"1\"", "the FrmMain tab template should dock the header strip below selected content");
         SectionBetween(xaml, "Tag=\"PowerPointSource\"", "</TabItem.Header>")
-            .Should().Contain("Text=\"PowerP\"",
+            .Should().Contain("Text=\"{loc:Text MainWindow.PowerP}\"",
                 "FrmMain tabPowerpoint.Text is the compact 'PowerP' label, which keeps Default visible in the left source strip");
 
         var cursor = -1;
@@ -1065,13 +1099,19 @@ public class MainMenuBarTests
         xaml.Should().Contain("x:Name=\"LibrarySongList\"", "existing drag and double-click handlers should keep their stable target");
         xaml.Should().Contain("Tag=\"SongsList\"", "LibrarySongList should be explicitly mapped to FrmMain SongsList");
         xaml.Should().Contain("SelectionMode=\"Extended\"", "FrmMain SongsList supports multi-select add/context gestures");
-        xaml.Should().Contain("<GridView AllowsColumnReorder=\"False\">", "legacy ListView Details behavior should hide headers but keep columns");
+        // a044: the main window's lists lay their columns out in a row template that fits the list width (no headers, title
+        // trims, number never cut); a GridView's fixed column widths ran past the list. (This line used to match the
+        // PraiseBookItems GridView; SongsList itself never had one.)
+        xaml.Should().NotContain("<GridView", "source lists use a row template that fits the list width");
         xaml.Should().Contain("PreviewMouseMove=\"LibrarySongList_PreviewMouseMove\"", "song rows should keep drag-to-Worship behavior");
         xaml.Should().Contain("PreviewMouseRightButtonDown=\"LibrarySongList_PreviewMouseRightButtonDown\"",
             "right-clicking a song row should select it before opening CMenuSongs");
         xaml.Should().Contain("KeyDown=\"LibrarySongList_KeyDown\"",
             "SongsList should keep FrmMain's Delete-key route separate from the generic Enter-add source handler");
-        xaml.Should().Contain("MouseAction=\"LeftDoubleClick\"", "song rows should keep double-click add behavior");
+        // a041: on the rows (a list-wide MouseBinding never saw a row's double-click and added the picked song from the
+        // list's empty space).
+        xaml.Should().Contain("<Setter Property=\"input:RowDoubleClick.Command\" Value=\"{Binding DataContext.AddSelectedLibrarySongCommand",
+            "song rows should keep double-click add behavior");
     }
 
     [Fact]
@@ -1314,7 +1354,7 @@ public class MainMenuBarTests
         }
 
         var queue = XDocument.Load(Path.Combine(FindRepositoryRoot(), "Axicultus", "Composites", "WorshipListPanel.xaml"));
-        var tooltip = queue.Descendants().Single(e => e.Name.LocalName == "StackPanel.ToolTip");
+        var tooltip = queue.Descendants().Single(e => e.Name.LocalName == "DockPanel.ToolTip");
         var format = tooltip.Descendants().Single(e => e.Name.LocalName == "MultiBinding");
         Assert.Equal("TextBlock.Text", format.Parent!.Name.LocalName);
         Assert.Equal(new[] { "Kind", "Title" }, format.Elements().Select(binding => (string?)binding.Attribute("Path")));
@@ -1484,7 +1524,7 @@ public class MainMenuBarTests
         var tab = XDocument.Parse(xaml).Descendants().Single(e => (string?)e.Attribute("Tag") == "DefaultSource");
         XNamespace names = "http://schemas.microsoft.com/winfx/2006/xaml";
         var groups = tab.Descendants().Where(e => e.Name.LocalName == "GroupBox").ToArray();
-        groups.Select(e => (string?)e.Attribute("Header")).Should().Equal("Default Layout", "Default Background", "Display Panel");
+        groups.Select(e => Localization.XamlText.English((string?)e.Attribute("Header") ?? "")).Should().Equal("Default Layout", "Default Background", "Display Panel");
         string[] Controls(XElement row) => row.Elements().Select(e => (string?)e.Attribute(names + "Name")).OfType<string>().ToArray();
         var rows = groups.SelectMany(g => g.Elements().Single().Elements()).ToArray();
         rows.Should().HaveCount(7);
@@ -1583,8 +1623,10 @@ public class MainMenuBarTests
         code.Should().Contain("EnsureInlineImageLoadedOnce(viewModel)", "Images source tab should lazy-load on first selection");
         code.Should().Contain("ImagesSourceTab.DataContext = _inlineImages", "inline Images tab should bind to ImageLibraryViewModel");
         code.Should().Contain("private async void ImageImport_Click", "Image_Import should use a real WPF shell handler");
-        code.Should().Contain("Import An Image into folder:", "Image_Import dialog title should match FrmMain");
-        code.Should().Contain("Images (*.jpg,*jpeg,*.bmp,*.gif,*.ico)|*.jpg;*jpeg;*.bmp;*.gif;*.ico",
+        code.Should().Contain("UiText.Format(\"MainWindow\", \"ImportImageTitle\", folderName)", "Image_Import dialog title should match FrmMain");
+        Axicultus.Wpf.Localization.UiText.Catalog.Manager("MainWindow").GetString("ImportImageTitle", System.Globalization.CultureInfo.InvariantCulture)
+            .Should().Be("Import An Image into folder: {0}", "the English title is FrmMain's");
+        code.Should().Contain("UiText.Get(\"MainWindow\", \"FilterImages\") + \" (*.jpg,*.jpeg,*.bmp,*.gif,*.ico)|*.jpg;*.jpeg;*.bmp;*.gif;*.ico\"",
             "Image_Import should start with FrmMain's legacy image filter");
         code.Should().Contain("ImportImagesAsync(dialog.FileNames)", "Image_Import should import the selected files into the active ImagesFolder");
         code.Should().Contain("case \"ImagesSource\":", "Images source tab should participate in the shared Enter/add gesture route");
@@ -2237,9 +2279,9 @@ public class MainMenuBarTests
         }
 
         SelfClosingControlBlock(xaml, "IndcbPreviewNotes").Should().Contain("Width=\"26\"");
-        SelfClosingControlBlock(xaml, "IndradioButtonText").Should().Contain("Width=\"34\"");
-        SelfClosingControlBlock(xaml, "IndradioButtonFormat").Should().Contain("Width=\"29\"");
-        SelfClosingControlBlock(xaml, "IndradioButtonInfo").Should().Contain("Width=\"33\"");
+        SelfClosingControlBlock(xaml, "IndradioButtonText").Should().Contain("MinWidth=\"34\"", "the FrmMain width is the minimum; a larger interface size widens the label (a044)");
+        SelfClosingControlBlock(xaml, "IndradioButtonFormat").Should().Contain("MinWidth=\"29\"", "the FrmMain width is the minimum; a larger interface size widens the label (a044)");
+        SelfClosingControlBlock(xaml, "IndradioButtonInfo").Should().Contain("MinWidth=\"33\"", "the FrmMain width is the minimum; a larger interface size widens the label (a044)");
     }
 
     [Fact]
@@ -2335,7 +2377,7 @@ public class MainMenuBarTests
 
     [Fact]
     public void MenuBar_FileMenuHasExit()
-        => Xaml.Should().Contain("Header=\"Exit\"", "파일 메뉴에 종료가 있어야 함");
+        => Xaml.Should().Contain("Header=\"{loc:MenuText File_Exit}\"", "파일 메뉴에 종료가 있어야 함");
 
     [Theory]
     // 미디어 전송 컨트롤이 텍스트 글리프 대신 Fluent SymbolIcon(EsIcons.Media*)으로 현대화됐는지(아이콘 업그레이드).
@@ -2385,15 +2427,25 @@ public class MainMenuBarTests
         => Xaml.Should().Contain($"{{Binding {command}}}", $"{command} 메뉴 배선");
 
     [Fact]
-    public void MenuBar_HasLyricsAlignmentSubmenu_WiredToAlignmentCommand()
+    public void OutputFormatWindow_HasLyricsAlignment_WiredToAlignmentChoice()
     {
-        var xaml = Xaml;
-        xaml.Should().Contain("Header=\"가사 정렬\"", "가사 정렬 서브메뉴가 있어야 함");
-        xaml.Should().Contain("{Binding ApplyLyricsAlignmentCommand}", "정렬 명령에 배선");
+        // The format items moved from the Output menu to the output format window (the menu keeps only its launcher).
+        Xaml.Should().Contain("Click=\"OpenOutputFormat_Click\"", "Output 메뉴에서 서식 창을 열 수 있어야 함");
+        var xaml = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "Axicultus", "Shell", "OutputFormatWindow.xaml"), Encoding.UTF8);
+        // The alignment is bound to a two-way choice property (DefaultRegion1AlignmentChoice -> ApplyLyricsAlignment), so the state now shows.
         foreach (var member in new[] { "Left", "Center", "Right" })
-        {
-            xaml.Should().Contain($"{{x:Static settings:LyricsTextAlignment.{member}}}", $"{member} 정렬 파라미터");
-        }
+            xaml.Should().Contain($"{{Binding DefaultRegion1AlignmentChoice, Mode=TwoWay, Converter={{StaticResource OptionChoice}}, ConverterParameter={member}}}", $"{member} 정렬 선택");
+    }
+
+    [Fact]
+    public void OptionChoiceConverter_ReturnsTheChoiceForStringProperties()
+    {
+        // The format window's alignment, region and background mode radios are bound two-way to string properties (Default…Choice).
+        // Were they parsed with Enum.Parse(typeof(string)), the app would end the moment a radio is pressed.
+        var converter = new Axicultus.Wpf.Controls.OptionChoiceConverter();
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        converter.ConvertBack(true, typeof(string), "Left", culture).Should().Be("Left");
+        converter.ConvertBack(true, typeof(DayOfWeek), "Monday", culture).Should().Be(DayOfWeek.Monday);
     }
 
     [Theory]

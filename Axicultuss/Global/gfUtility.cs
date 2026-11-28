@@ -8,6 +8,7 @@ using System.Text;
 using System.Windows.Forms;
 using System.Xml;
 using Axicultus.Global;
+using Axicultus.Localization;
 using Axicultus.Module;
 using Axicultus.SQLite;
 using Axicultus.Util;
@@ -23,7 +24,8 @@ namespace Axicultus;
 
 		public static void LoadEulaText()
 		{
-			EULA = "EasiSlides Software\n\nIMPORTANT: This software end user licence agreement ('EULA') is a legal agreement between you and EasiSlides. Read it carefully before completing the installation process and using the software. It provides a licence to use the software. By installing and using the software, you are confirming your acceptance of the software and agreeing to become bound by the terms of this agreement. If you do not agree with the terms of this licence you must remove EasiSlides Software files from your storage devices and cease to use the product.\n\nAll copyrights to 'EasiSlides Software', hereafter shall be referred to as 'the software', are exclusively owned by EasiSlides. Your licence confers no title or ownership in the software and should not be construed as a sale of any right in the software.\n\nYou MUST NOT use this software for purposes which are unlawful, including, but not limited to, the transmission of obscene or offensive content, or contents which may harass or cause distress to any person.\n\nYou may use this software for any length of time.\n\nYou are hereby licenced to make any number of backup copies of this software and documentation. You can give the copy of the software to anyone or distribute the software provided you abide by the following Licence restrictions:\n(a) You may not reproduce or distribute the software for the purpose of promoting other non-EasiSlides products or organisations unless specific permission to do so have been obtained from the EasiSlides Copyright holder.\n(b) You may not alter, merge, modify, adapt or translate the software, or decompile, reverse engineer, disassemble, or otherwise reduce the Software to a human-perceivable form.\n(c) You may not rent, lease, or sublicence the Software.\n(d) Where the software is placed on a network for distribution, you must place alongside the distributed software a fully functional and visible hyperlink to the official EasiSlides website at http://www.EasiSlides.com.\n(e) No fee is charged for the software.\n\nEASISLIDES SOFTWARE IS DISTRIBUTED 'AS IS'. NO WARRANTY OF ANY KIND IS EXPRESSED OR IMPLIED. YOU USE IT AT YOUR OWN RISK. EASISLIDES WILL NOT BE LIABLE FOR DATA LOSS, DAMAGES, LOSS OF PROFITS OR ANY OTHER KIND OF LOSS WHILE USING OR MISUSING THIS SOFTWARE.\n\nThis EULA  shall be governed by and construed in accordance with the laws of Northern Ireland. Any dispute arising under this EULA shall be subject to the exclusive jurisdiction of the courts of Northern Ireland.\n\nCopyright ï¿?2007 EasiSlides, All rights reserved.\nInternet:  http://www.EasiSlides.com\n";
+			// The EULA in the UI language (the English original, or its Korean translation), shared with the WPF app.
+			EULA = LegalText.Eula;
 		}
 
 		public static string GetUniqueID()
@@ -194,7 +196,7 @@ namespace Axicultus;
 			LicenseAdministrators[7].Number = DataUtil.Trim(RegUtil.GetRegValue("config", "lic7_no", ""));
 			LicenseAdministrators[8].Number = DataUtil.Trim(RegUtil.GetRegValue("config", "lic8_no", ""));
 			LicenseAdministrators[1].DisplayText = "";
-			LicenseAdministrators[2].DisplayText = "Public Domain";
+			LicenseAdministrators[2].DisplayText = ""; // a public-domain song shows no licence line, as one with none
 			for (int administratorIndex = 3; administratorIndex < LicenseAdministrators.Length; administratorIndex++)
 			{
 				ref var administrator = ref LicenseAdministrators[administratorIndex];
@@ -260,7 +262,7 @@ namespace Axicultus;
 				}
 				catch
 				{
-					MessageBox.Show("Error: Cannot Save Folder Settings for Folder Index: " + currentFolderIndex);
+					MessageBox.Show(UiText.Format("gfUtility", "SaveFolderSettingsFailed", currentFolderIndex));
 				}
 			}
 		}
@@ -473,13 +475,16 @@ namespace Axicultus;
 
 		}
 
+		/// <summary>A capo list item ("Capo 3"); the editors store the item's index, not its text.</summary>
+		public static string CapoItemText(object fret) => UiText.Format("gfUtility", "CapoFret", fret);
+
 		public static void LoadSongKeyCapoTiming(ref ComboBox SongCapo, ref ComboBox SongKey, ref ComboBox SongTiming)
 	{
 		SongCapo.Items.Clear();
 		SongCapo.Items.Add("");
 		for (int i = 0; i <= 11; i++)
 		{
-			SongCapo.Items.Add($"Capo {i}");
+			SongCapo.Items.Add(CapoItemText(i));
 		}
 
 		string[] keys = ["", "A", "B", "C", "D", "E", "F", "G", "Am", "Bm", "Cm", "Dm", "Em", "Fm", "Gm", "Ab", "Bb", "Db", "Eb", "F#", "Bbm", "C#m", "D#m", "F#m", "G#m"];
@@ -551,7 +556,7 @@ namespace Axicultus;
 				}
 				if (InString != "")
 				{
-					MessageBox.Show("Please select a song from the " + InString + " to edit");
+					MessageBox.Show(UiText.Format("gfUtility", "SelectSongToEdit", InString));
 				}
 				return -1;
 			}
@@ -1746,7 +1751,7 @@ namespace Axicultus;
 
 		public static bool ClearAllFormatting()
 		{
-			if (MessageBox.Show("This will clear all individual formatting held in the Lyrics Database. Click Yes to proceed.", "Compact Axicultus Databases", MessageBoxButtons.YesNo) == DialogResult.Yes)
+			if (MessageBox.Show(UiText.Get("gfUtility", "ClearFormattingConfirm"), UiText.Get("gfUtility", "ClearFormattingCaption"), MessageBoxButtons.YesNo) == DialogResult.Yes)
 			{
 				try
 				{
@@ -1781,7 +1786,7 @@ namespace Axicultus;
 
 		public static bool ClearRegistrySettings()
 		{
-			if (MessageBox.Show($"Warning: This will clear all Axicultuss Settings and Axicultuss will then Close. Please note that the next time you restart Axicultuss, the Axicultuss Working Folder will be set to {DefaultAxicultusDir}. Click Yes if you wish to proceed.", "Clear Axicultuss Settings", MessageBoxButtons.YesNo) == DialogResult.Yes)
+			if (MessageBox.Show(UiText.Format("gfUtility", "ClearSettingsConfirm", DefaultAxicultusDir), UiText.Get("gfUtility", "ClearSettingsCaption"), MessageBoxButtons.YesNo) == DialogResult.Yes)
 			{
 				try
 				{
@@ -1816,9 +1821,10 @@ namespace Axicultus;
 			}
 		}
 
-		public static bool FormInUse(string InFormName)
+		// By type, not by title: the titles are in the UI language (a Korean title is not found by its English one).
+		public static bool FormInUse<TForm>() where TForm : Form
 		{
-			return !Windows.Win32.PInvoke.FindWindow(null, InFormName).IsNull;
+			return Application.OpenForms.OfType<TForm>().Any();
 		}
 
 		public static void SetMenuItem(ref ToolStripMenuItem InMenuItem, string ItemName, string DefaultText, string MergedText, bool DisableWhenBlank)

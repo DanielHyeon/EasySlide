@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using System.Xml.Linq;
 using Axicultus.Module;
 using Axicultus.Wpf.Data;
+using Axicultus.Wpf.Localization;
 using OfficeLib;
 
 namespace Axicultus.Wpf.Library;
@@ -213,7 +214,7 @@ public sealed class ImportExportService(
     IAdminSongDetailRepository songDetails,
     IDocumentTextExtractor documentTextExtractor) : IImportExportService
 {
-    private const string DefaultSourceFolder = "Default Folder";
+    private static string DefaultSourceFolder => UiText.Get(nameof(ImportExportService), "DefaultSourceFolder");
     private const string DocumentSourceFolder = "Documents";
 
     private readonly IAdminDatabaseRepository _adminDatabase = adminDatabase ?? throw new ArgumentNullException(nameof(adminDatabase));
@@ -237,7 +238,7 @@ public sealed class ImportExportService(
                 sourcePath,
                 [],
                 null,
-                [new ImportExportIssue(ImportExportIssueSeverity.Error, "Source path is empty.")]));
+                [new ImportExportIssue(ImportExportIssueSeverity.Error, UiText.Get(nameof(ImportExportService), "SourcePathEmpty"))]));
         }
 
         var fullPath = Path.GetFullPath(sourcePath);
@@ -248,7 +249,7 @@ public sealed class ImportExportService(
                 fullPath,
                 [],
                 null,
-                [new ImportExportIssue(ImportExportIssueSeverity.Error, "Source file does not exist.")]));
+                [new ImportExportIssue(ImportExportIssueSeverity.Error, UiText.Get(nameof(ImportExportService), "SourceFileMissing"))]));
         }
 
         try
@@ -325,6 +326,10 @@ public sealed class ImportExportService(
         var replaced = 0;
         var skipped = 0;
         var failed = 0;
+        // The songs are written together at the end: one backup and one transaction for the whole import.
+        var writes = new List<SongWriteModel>();
+        // Title -> place in writes of a song this import adds; it has no id until the write.
+        var added = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var source in sourceSongs)
         {
@@ -335,54 +340,52 @@ public sealed class ImportExportService(
                 continue;
             }
 
-            bool duplicate = existing.TryGetValue(source.Song.Title, out int existingId);
-            if (duplicate && request.DuplicatePolicy == ImportDuplicatePolicy.SkipExisting)
+            bool stored = existing.TryGetValue(source.Song.Title, out int existingId);
+            bool addedEarlier = added.TryGetValue(source.Song.Title, out int addedAt);
+            if ((stored || addedEarlier) && request.DuplicatePolicy == ImportDuplicatePolicy.SkipExisting)
             {
                 skipped++;
                 items.Add(new ImportResultItem(source.Song.Title, ImportResultKind.Skipped, "Existing item was kept."));
                 continue;
             }
 
-            var songId = duplicate && request.DuplicatePolicy == ImportDuplicatePolicy.ReplaceExisting
-                ? existingId
-                : (int?)null;
+            bool replace = (stored || addedEarlier) && request.DuplicatePolicy == ImportDuplicatePolicy.ReplaceExisting;
             var writeModel = source.Song with
             {
-                SongId = songId,
+                SongId = replace && stored ? existingId : null,
                 FolderNo = request.TargetFolderNo,
                 Lyrics = source.Kind == ImportSourceKind.AxicultusJson ? source.Song.Lyrics : NormalizeLineEndings(source.Song.Lyrics).TrimStart('\n'),
             };
 
-            var report = await _adminDatabase
-                .SaveSongAsync(request.DatabasePath, request.BackupRoot, writeModel)
-                .ConfigureAwait(false);
-            if (!report.Succeeded)
-            {
-                failed++;
-                issues.AddRange(report.Issues.Select(issue => new ImportExportIssue(
-                    issue.Severity == AdminDatabaseIssueSeverity.Error
-                        ? ImportExportIssueSeverity.Error
-                        : ImportExportIssueSeverity.Warning,
-                    issue.Message)));
-                items.Add(new ImportResultItem(source.Song.Title, ImportResultKind.Failed, "Database write failed."));
-                continue;
-            }
-
-            if (songId is null)
+            if (!replace)
             {
                 inserted++;
                 items.Add(new ImportResultItem(source.Song.Title, ImportResultKind.Inserted, "Imported as a new item."));
-                var newId = report.AffectedSongIds.Count == 0 ? 0 : report.AffectedSongIds[0];
-                if (newId > 0)
-                {
-                    existing.TryAdd(writeModel.Title, newId);
-                }
+                added.TryAdd(writeModel.Title, writes.Count);
+                writes.Add(writeModel);
+                continue;
             }
-            else
-            {
-                replaced++;
-                items.Add(new ImportResultItem(source.Song.Title, ImportResultKind.Replaced, "Existing item was replaced."));
-            }
+
+            replaced++;
+            items.Add(new ImportResultItem(source.Song.Title, ImportResultKind.Replaced, "Existing item was replaced."));
+            // A song added earlier in this import is replaced where it stands.
+            if (stored) writes.Add(writeModel);
+            else writes[addedAt] = writeModel;
+        }
+
+        var report = await _adminDatabase.SaveSongsAsync(request.DatabasePath, request.BackupRoot, writes).ConfigureAwait(false);
+        if (!report.Succeeded)
+        {
+            issues.AddRange(report.Issues.Select(issue => new ImportExportIssue(
+                issue.Severity == AdminDatabaseIssueSeverity.Error
+                    ? ImportExportIssueSeverity.Error
+                    : ImportExportIssueSeverity.Warning,
+                issue.Message)));
+            // Nothing was written.
+            var notWritten = items.Select(item => item.Kind is ImportResultKind.Inserted or ImportResultKind.Replaced
+                ? new ImportResultItem(item.Title, ImportResultKind.Failed, "Database write failed.")
+                : item).ToArray();
+            return new ImportReport(false, request.SourcePath, 0, 0, skipped, failed + inserted + replaced, notWritten, issues);
         }
 
         return new ImportReport(failed == 0, request.SourcePath, inserted, replaced, skipped, failed, items, issues);
@@ -427,7 +430,7 @@ public sealed class ImportExportService(
         if (request.SongIds.Count == 0)
         {
             return new ExportReport(false, request.OutputPath, request.Format, 0, [
-                new ImportExportIssue(ImportExportIssueSeverity.Error, "No songs were selected for export."),
+                new ImportExportIssue(ImportExportIssueSeverity.Error, UiText.Get(nameof(ImportExportService), "NoSongsSelected")),
             ]);
         }
 
@@ -443,7 +446,7 @@ public sealed class ImportExportService(
             var detail = await _songDetails.GetSongDetailAsync(request.DatabasePath, songId).ConfigureAwait(false);
             if (detail is null)
             {
-                issues.Add(new ImportExportIssue(ImportExportIssueSeverity.Warning, $"Song {songId} was not found."));
+                issues.Add(new ImportExportIssue(ImportExportIssueSeverity.Warning, UiText.Format(nameof(ImportExportService), "SongNotFound", songId)));
                 continue;
             }
 
@@ -521,7 +524,7 @@ public sealed class ImportExportService(
     {
         if (string.IsNullOrWhiteSpace(sourcePath))
         {
-            return Failed(ImportSourceKind.Unknown, sourcePath, "Source path is empty.");
+            return Failed(ImportSourceKind.Unknown, sourcePath, UiText.Get(nameof(ImportExportService), "SourcePathEmpty"));
         }
 
         var fullPath = Path.GetFullPath(sourcePath);
@@ -532,7 +535,7 @@ public sealed class ImportExportService(
 
         if (!File.Exists(fullPath))
         {
-            return Failed(ImportSourceKind.Unknown, fullPath, "Source file does not exist.");
+            return Failed(ImportSourceKind.Unknown, fullPath, UiText.Get(nameof(ImportExportService), "SourceFileMissing"));
         }
 
         if (GetExchangeKind(fullPath) is { } kind) return LoadExchange(fullPath, kind);
@@ -542,7 +545,7 @@ public sealed class ImportExportService(
             ".esn" or ".est" => LoadLegacyText(fullPath),
             ".esf" => LoadDatabase(fullPath),
             ".mdb" => LoadAccessDatabase(fullPath, accessMapping),
-            _ => Failed(ImportSourceKind.Unknown, fullPath, "Unsupported import source format."),
+            _ => Failed(ImportSourceKind.Unknown, fullPath, UiText.Get(nameof(ImportExportService), "UnsupportedSource")),
         };
     }
 
@@ -551,7 +554,7 @@ public sealed class ImportExportService(
         var fileContents = NormalizeLineEndings(File.ReadAllText(path));
         if (fileContents.Length < 8)
         {
-            return Failed(ImportSourceKind.AxicultusText, path, "Text import file is too short.");
+            return Failed(ImportSourceKind.AxicultusText, path, UiText.Get(nameof(ImportExportService), "TextTooShort"));
         }
 
         var header = fileContents[..8].ToLowerInvariant();
@@ -563,7 +566,7 @@ public sealed class ImportExportService(
         };
         if (separator == '\0')
         {
-            return Failed(ImportSourceKind.AxicultusText, path, "Text import header is not an Axicultus header.");
+            return Failed(ImportSourceKind.AxicultusText, path, UiText.Get(nameof(ImportExportService), "TextHeaderInvalid"));
         }
 
         var marker = "[" + separator;
@@ -622,7 +625,7 @@ public sealed class ImportExportService(
             FolderNo: 0,
             SongNumber: ToInt(Value(values, separator, "n")),
             Lyrics: NormalizeLineEndings(normalizedLyrics).TrimEnd('\n', '\r'),
-            Sequence: Value(values, separator, "@"),
+            Sequence: SequenceText(Value(values, separator, "@")),
             Writer: Value(values, separator, "w"),
             Copyright: Value(values, separator, "c"),
             Capo: ToInt(Value(values, separator, "0"), defaultValue: -1),
@@ -635,6 +638,12 @@ public sealed class ImportExportService(
             UserReference: Value(values, separator, "u"),
             FormatData: Value(values, separator, "q")));
     }
+
+    // An exchange or text file's sequence is token text ("1,c,2"), never verse codes: a tab or a line break in it is a
+    // separator, so it is made one before the repository stores it (SongExchangeSequence.ToDatabase would take such a
+    // character for a verse code; a050 design 10).
+    private static string SequenceText(string sequence) =>
+        sequence.Trim().Replace('\t', ',').Replace('\r', ',').Replace('\n', ',');
 
     private static ImportSourceKind? GetExchangeKind(string path) =>
         Path.GetExtension(path).ToLowerInvariant() switch
@@ -651,7 +660,7 @@ public sealed class ImportExportService(
             var songs = SongExchangeFile.ReadSongs(path).Select(entry => new ImportSong(kind, entry.SourceFolder,
                 new SongWriteModel(null, entry.Title1, entry.Title2, 0, entry.SongNumber,
                     kind == ImportSourceKind.AxicultusJson ? entry.Contents : NormalizeLineEndings(entry.Contents).TrimEnd('\n', '\r'),
-                    Sequence: entry.Sequence, Writer: entry.Writer, Copyright: entry.Copyright, Capo: entry.Capo,
+                    Sequence: SequenceText(entry.Sequence), Writer: entry.Writer, Copyright: entry.Copyright, Capo: entry.Capo,
                     Timing: entry.Timing, Key: entry.MusicKey, Notations: entry.Notations, Category: entry.Category,
                     LicenceAdmin1: entry.LicenceAdmin1, LicenceAdmin2: entry.LicenceAdmin2, BookReference: entry.BookReference,
                     UserReference: entry.UserReference, Settings: entry.Settings, FormatData: entry.FormatData))).ToArray();
@@ -687,54 +696,62 @@ public sealed class ImportExportService(
 
     private static LoadedImportSongs LoadDatabase(string path)
     {
-        var songs = new List<ImportSong>();
-        var folderNames = new Dictionary<int, string>();
-        using var connection = SqliteFile.Open(path, readOnly: true);
-
-        using (var command = new SQLiteCommand("SELECT FolderNo, Name FROM FOLDER WHERE FolderNo > 0 ORDER BY FolderNo;", connection))
-        using (var reader = command.ExecuteReader())
+        // An .esf from an older product, or any other file with that extension, is not a SQLite song database.
+        try
         {
-            while (reader.Read())
-            {
-                folderNames[reader.GetInt32(0)] = reader.IsDBNull(1) ? DefaultSourceFolder : reader.GetString(1);
-            }
-        }
+            var songs = new List<ImportSong>();
+            var folderNames = new Dictionary<int, string>();
+            using var connection = SqliteFile.Open(path, readOnly: true);
 
-        using (var command = new SQLiteCommand("SELECT * FROM SONG;", connection))
-        using (var reader = command.ExecuteReader())
+            using (var command = new SQLiteCommand("SELECT FolderNo, Name FROM FOLDER WHERE FolderNo > 0 ORDER BY FolderNo;", connection))
+            using (var reader = command.ExecuteReader())
+            {
+                while (reader.Read())
+                {
+                    folderNames[reader.GetInt32(0)] = reader.IsDBNull(1) ? DefaultSourceFolder : reader.GetString(1);
+                }
+            }
+
+            using (var command = new SQLiteCommand("SELECT * FROM SONG;", connection))
+            using (var reader = command.ExecuteReader())
+            {
+                while (reader.Read())
+                {
+                    var folderNo = GetInt(reader, "FOLDERNO");
+                    var folder = folderNames.TryGetValue(folderNo, out var folderName) ? folderName : DefaultSourceFolder;
+                    songs.Add(new ImportSong(
+                        ImportSourceKind.AxicultusDatabase,
+                        folder,
+                        new SongWriteModel(
+                            SongId: null,
+                            Title: GetString(reader, "TITLE_1"),
+                            AlternateTitle: GetString(reader, "TITLE_2"),
+                            FolderNo: 0,
+                            SongNumber: GetInt(reader, "SONG_NUMBER"),
+                            Lyrics: NormalizeLineEndings(GetString(reader, "LYRICS")).TrimEnd('\n', '\r'),
+                            Sequence: GetString(reader, "SEQUENCE"),
+                            Writer: GetString(reader, "WRITER"),
+                            Copyright: GetString(reader, "COPYRIGHT"),
+                            Capo: GetInt(reader, "CAPO", -1),
+                            Timing: GetString(reader, "TIMING"),
+                            Key: GetString(reader, "KEY"),
+                            Notations: GetString(reader, "MSC"),
+                            Category: GetString(reader, "CATEGORY"),
+                            LicenceAdmin1: GetString(reader, "LICENCE_ADMIN1"),
+                            LicenceAdmin2: GetString(reader, "LICENCE_ADMIN2"),
+                            BookReference: GetString(reader, "BOOK_REFERENCE"),
+                            UserReference: GetString(reader, "USER_REFERENCE"),
+                            Settings: GetString(reader, "SETTINGS"),
+                            FormatData: GetString(reader, "FORMATDATA"))));
+                }
+            }
+
+            return new LoadedImportSongs(true, ImportSourceKind.AxicultusDatabase, songs, []);
+        }
+        catch (Exception ex) when (ex is SQLiteException or InvalidOperationException or InvalidCastException or IOException or UnauthorizedAccessException)
         {
-            while (reader.Read())
-            {
-                var folderNo = GetInt(reader, "FOLDERNO");
-                var folder = folderNames.TryGetValue(folderNo, out var folderName) ? folderName : DefaultSourceFolder;
-                songs.Add(new ImportSong(
-                    ImportSourceKind.AxicultusDatabase,
-                    folder,
-                    new SongWriteModel(
-                        SongId: null,
-                        Title: GetString(reader, "TITLE_1"),
-                        AlternateTitle: GetString(reader, "TITLE_2"),
-                        FolderNo: 0,
-                        SongNumber: GetInt(reader, "SONG_NUMBER"),
-                        Lyrics: NormalizeLineEndings(GetString(reader, "LYRICS")).TrimEnd('\n', '\r'),
-                        Sequence: GetString(reader, "SEQUENCE"),
-                        Writer: GetString(reader, "WRITER"),
-                        Copyright: GetString(reader, "COPYRIGHT"),
-                        Capo: GetInt(reader, "CAPO", -1),
-                        Timing: GetString(reader, "TIMING"),
-                        Key: GetString(reader, "KEY"),
-                        Notations: GetString(reader, "MSC"),
-                        Category: GetString(reader, "CATEGORY"),
-                        LicenceAdmin1: GetString(reader, "LICENCE_ADMIN1"),
-                        LicenceAdmin2: GetString(reader, "LICENCE_ADMIN2"),
-                        BookReference: GetString(reader, "BOOK_REFERENCE"),
-                        UserReference: GetString(reader, "USER_REFERENCE"),
-                        Settings: GetString(reader, "SETTINGS"),
-                        FormatData: GetString(reader, "FORMATDATA"))));
-            }
+            return Failed(ImportSourceKind.AxicultusDatabase, path, ex.Message);
         }
-
-        return new LoadedImportSongs(true, ImportSourceKind.AxicultusDatabase, songs, []);
     }
 
     private static LoadedImportSongs LoadAccessDatabase(string path, AccessImportMapping? accessMapping)
@@ -751,14 +768,14 @@ public sealed class ImportExportService(
             var mapping = accessMapping ?? schema.SuggestedMapping;
             if (mapping is null)
             {
-                return Failed(ImportSourceKind.AccessDatabase, path, "Access MDB helper could not infer a table mapping.");
+                return Failed(ImportSourceKind.AccessDatabase, path, UiText.Get(nameof(ImportExportService), "AccessNoMapping"));
             }
 
             var table = schema.Tables.FirstOrDefault(candidate =>
                 string.Equals(candidate.Name, mapping.TableName, StringComparison.OrdinalIgnoreCase));
             if (table is null)
             {
-                return Failed(ImportSourceKind.AccessDatabase, path, $"Access table '{mapping.TableName}' was not found.");
+                return Failed(ImportSourceKind.AccessDatabase, path, UiText.Format(nameof(ImportExportService), "AccessTableMissing", mapping.TableName));
             }
 
             var issues = ValidateAccessMapping(table, mapping);
@@ -832,7 +849,7 @@ public sealed class ImportExportService(
 
         var suggested = BuildSuggestedAccessMapping(hydrated);
         IReadOnlyList<ImportExportIssue> issues = hydrated.Length == 0
-            ? [new ImportExportIssue(ImportExportIssueSeverity.Error, "Access MDB file does not contain importable tables.")]
+            ? [new ImportExportIssue(ImportExportIssueSeverity.Error, UiText.Get(nameof(ImportExportService), "AccessNoTables"))]
             : [];
         return new AccessImportSchema(hydrated.Length > 0, path, hydrated, suggested, issues);
     }
@@ -897,12 +914,12 @@ public sealed class ImportExportService(
         var issues = new List<ImportExportIssue>();
         if (!ColumnExists(table.Columns, mapping.TitleColumn))
         {
-            issues.Add(new ImportExportIssue(ImportExportIssueSeverity.Error, "Access title column is not selected or does not exist."));
+            issues.Add(new ImportExportIssue(ImportExportIssueSeverity.Error, UiText.Get(nameof(ImportExportService), "AccessTitleColumnMissing")));
         }
 
         if (mapping.LyricsColumns.Count == 0 || mapping.LyricsColumns.Any(column => !ColumnExists(table.Columns, column)))
         {
-            issues.Add(new ImportExportIssue(ImportExportIssueSeverity.Error, "Access lyrics merge columns are not selected or do not exist."));
+            issues.Add(new ImportExportIssue(ImportExportIssueSeverity.Error, UiText.Get(nameof(ImportExportService), "AccessLyricsColumnsMissing")));
         }
 
         foreach (var column in new[]
@@ -921,7 +938,7 @@ public sealed class ImportExportService(
         {
             if (!string.IsNullOrWhiteSpace(column) && !ColumnExists(table.Columns, column))
             {
-                issues.Add(new ImportExportIssue(ImportExportIssueSeverity.Error, $"Access column '{column}' does not exist."));
+                issues.Add(new ImportExportIssue(ImportExportIssueSeverity.Error, UiText.Format(nameof(ImportExportService), "AccessColumnMissing", column)));
             }
         }
 
@@ -992,7 +1009,8 @@ public sealed class ImportExportService(
                 new XElement("SongNumber", song.Detail.SongNumber.ToString(CultureInfo.InvariantCulture)),
                 new XElement("Contents", NormalizeLineEndings(song.Detail.Lyrics).Replace("\n", "\r\n", StringComparison.Ordinal)),
                 new XElement("Notations", song.Detail.Notations),
-                new XElement("Sequence", song.Detail.Sequence),
+                // Verse codes are control characters, which XML cannot hold; WinForms writes and reads "1,c,2" here.
+                new XElement("Sequence", SongExchangeSequence.FromWpfDatabase(song.Detail.Sequence)),
                 new XElement("Writer", song.Detail.Writer),
                 new XElement("Copyright", song.Detail.Copyright),
                 new XElement("Category", song.Detail.Category),
@@ -1026,7 +1044,7 @@ public sealed class ImportExportService(
             AppendNumberField(builder, ">0", song.Detail.Capo, greaterThan: -1);
             AppendTextField(builder, ">a", song.Detail.LicenceAdmin1);
             AppendTextField(builder, ">b", song.Detail.LicenceAdmin2);
-            AppendTextField(builder, ">@", song.Detail.Sequence);
+            AppendTextField(builder, ">@", SongExchangeSequence.FromWpfDatabase(song.Detail.Sequence));
             builder.Append(']');
             if (!string.IsNullOrWhiteSpace(song.Detail.Notations))
             {
@@ -1104,7 +1122,7 @@ public sealed class ImportExportService(
             command.Parameters.AddWithValue("@folder", song.Detail.FolderNo);
             command.Parameters.AddWithValue("@number", song.Detail.SongNumber);
             command.Parameters.AddWithValue("@lyrics", NormalizeLineEndings(song.Detail.Lyrics));
-            command.Parameters.AddWithValue("@sequence", song.Detail.Sequence);
+            command.Parameters.AddWithValue("@sequence", SongExchangeSequence.ToDatabase(song.Detail.Sequence));
             command.Parameters.AddWithValue("@writer", song.Detail.Writer);
             command.Parameters.AddWithValue("@copyright", song.Detail.Copyright);
             command.Parameters.AddWithValue("@capo", song.Detail.Capo);

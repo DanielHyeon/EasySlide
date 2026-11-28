@@ -35,10 +35,10 @@ internal sealed class QueueRecoveryJournal : IDisposable
         _timer.Stop();
         if (!_main.WorshipListHasUnsavedChanges) return;
         var plan = _main.CurrentWorshipListName;
-        var items = _main.Queue.Select(CaptionRecoveryStore.Capture).ToArray();
+        var items = _main.Queue.Select(MainViewModelCaptionHost.ToRecovery).ToArray();
         var selected = _main.SelectedItem == null ? -1 : _main.Queue.IndexOf(_main.SelectedItem);
         try { await _store.SaveQueueAsync(plan, items, selected); }
-        catch (Exception ex) { _main.StatusText = "예배 순서 복구본 저장 실패 · " + ex.Message; }
+        catch (Exception ex) { _main.StatusText = CaptionText.Format("CaptionConsole", "QueueRecoverySaveFailed", ex.Message); }
     }
 
     public void Dispose()

@@ -57,7 +57,7 @@ public class LyricsProcessingTests
             if (setKeyAndCapo)
             {
                 key.SelectedItem = "G";
-                capo.SelectedItem = "Capo 0";
+                capo.SelectedItem = Gf.CapoItemText(0);
             }
             first.Text = "첫 줄\n\nG/B »\n마지막 줄";
             second.Text = "Am(add9)            G/B »\ntranslation continues into the next phrase\n\n";
@@ -73,14 +73,14 @@ public class LyricsProcessingTests
                 Field("Lyrics2SavedNotations").GetValue(editor));
             Assert.Equal($"(2;{bassChord};0;)", Field("Lyrics1SavedNotations").GetValue(editor));
             Assert.Equal(setKeyAndCapo ? "Ab" : "", key.Text);
-            Assert.Equal(setKeyAndCapo ? "Capo 11" : "", capo.Text);
+            Assert.Equal(setKeyAndCapo ? Gf.CapoItemText(11) : "", capo.Text);
             down.PerformClick();
             Assert.Equal("첫 줄\n\nG/B »\n마지막 줄", first.Text);
             secondRows = second.Text.Split('\n', 2);
             Assert.Equal(new[] { "Am(add9)", "G/B", "»" }, secondRows[0].Split(' ', StringSplitOptions.RemoveEmptyEntries));
             Assert.Equal(translation, secondRows[1]);
             Assert.Equal(setKeyAndCapo ? "G" : "", key.Text);
-            Assert.Equal(setKeyAndCapo ? "Capo 0" : "", capo.Text);
+            Assert.Equal(setKeyAndCapo ? Gf.CapoItemText(0) : "", capo.Text);
         });
     }
 
@@ -95,8 +95,8 @@ public class LyricsProcessingTests
     }
 
     [Theory]
-    [InlineData(1, "Verse", "Verse 10", "[10]")]
-    [InlineData(2, null, "Chorus", "[chorus]")]
+    [InlineData(1, "절", "10절", "[10]")]   // (the menu in Korean: "Verse", "Verse 10")
+    [InlineData(2, null, "후렴", "[chorus]")] // ("Chorus")
     public void SongEditorInsertMenuTargetsTheChosenLyricsRegion(int region, string submenu, string action, string marker)
     {
         OnSta(() =>
@@ -864,6 +864,100 @@ public class LyricsProcessingTests
     }
 
     [Fact]
+    public void SequenceCharactersThatAreNoVerseCodesAreSkippedNotUsedAsAnIndex()
+    {
+        OnSta(() =>
+        {
+            // The WPF program stored sequences as text for a while; "후" and U+00A0 lie past the 160 verse slots.
+            const string stored = "\u0001후 ";
+            Gf.InitializeVerseHeadings();
+            var song = new SongSettings { SongSequence = stored };
+            using var lines = song.LyricsAndNotationsList;
+            song.VersePresent[1] = true;
+            Gf.ValidateSequence(ref song);
+            Assert.Equal("\u0001", song.SongSequence);
+            Assert.Equal("1", Gf.ConvertSequenceToTextString(stored));
+        });
+    }
+
+    // a050 design 21: the text export's own loop (FrmExport, before it used ConvertSequenceToTextString) gives the same
+    // text for every sequence of one or two verse codes that all have a symbol.
+    [Fact]
+    public void TheSequenceTextIsTheTextExportsOwnForEveryKnownCode()
+    {
+        OnSta(() =>
+        {
+            Gf.InitializeVerseHeadings();
+            static string ExportLoop(string sequence)
+            {
+                string text = "";
+                for (int j = 0; j < sequence.Length; j++)
+                {
+                    int verse = sequence[j];
+                    text += verse is > 0 and < 13 ? Convert.ToString(verse) : Gf.SequenceSymbol[verse];
+                    if (j < sequence.Length - 1) text += ",";
+                }
+                return text;
+            }
+            int[] codes = [.. Enumerable.Range(0, 104), 111, 112];
+            foreach (int a in codes)
+            {
+                Assert.Equal(ExportLoop(((char)a).ToString()), Gf.ConvertSequenceToTextString(((char)a).ToString()));
+                foreach (int b in codes)
+                {
+                    string sequence = new([(char)a, (char)b]);
+                    Assert.Equal(ExportLoop(sequence), Gf.ConvertSequenceToTextString(sequence));
+                }
+            }
+        });
+    }
+
+    // a050 design 24: every verse 1-99 the sequence text names is read back (written by ConvertSequenceToTextString, as the
+    // exports write it), mixed with the chorus and the other parts too.
+    [Fact]
+    public void EveryVerseOfASequenceTextIsReadBack()
+    {
+        OnSta(() =>
+        {
+            Gf.InitializeVerseHeadings();
+            for (int verse = 1; verse <= 99; verse++)
+            {
+                string codes = ((char)verse).ToString();
+                Assert.Equal(codes, Gf.ConvertTextStringToSequence(Gf.ConvertSequenceToTextString(codes)));
+            }
+            string mixed = "\u0001\u000a\u000b\u000c\0cdefgop"; // 1, 10, 11, 12, chorus, 99 ('c'), then bridge, ending, chorus 2, bridge 2, prechorus, prechorus 2
+            Assert.Equal("1,10,11,12,c,99,b,e,t,w,p,q", Gf.ConvertSequenceToTextString(mixed));
+            Assert.Equal(mixed, Gf.ConvertTextStringToSequence("1,10,11,12,c,99,b,e,t,w,p,q"));
+        });
+    }
+
+    // The old limits stay: 0 is the chorus, a number below 0 or above 99 is no verse.
+    [Theory]
+    [InlineData("0,1", "\0\u0001")]
+    [InlineData("100,1", "\u0001")]
+    [InlineData("-1,1", "\u0001")]
+    [InlineData("1,999", "\u0001")]
+    public void ASequenceTextNumberOutsideTheVersesIsNoVerse(string text, string codes)
+        => OnSta(() => Assert.Equal(codes, Gf.ConvertTextStringToSequence(text)));
+
+    // a050 design 7: a code with no symbol is left out with its comma, first, in the middle or last.
+    [Theory]
+    [InlineData(" \u0001\u0002", "1,2")]
+    [InlineData("\u0001 \u0002", "1,2")]
+    [InlineData("\u0001\u0002 ", "1,2")]
+    [InlineData("\u0001h\0", "1,c")] // 104: inside the symbol slots, none set
+    [InlineData(" ", "")]
+    [InlineData("\u0001\0\u0002", "1,c,2")]
+    public void ASequenceCodeWithoutASymbolIsLeftOutWithItsComma(string stored, string text)
+    {
+        OnSta(() =>
+        {
+            Gf.InitializeVerseHeadings();
+            Assert.Equal(text, Gf.ConvertSequenceToTextString(stored));
+        });
+    }
+
+    [Fact]
     public void FormattingRebuildsBothRegionsAndClearsRangesOfThePreviousSong()
     {
         OnSta(() =>
@@ -890,6 +984,26 @@ public class LyricsProcessingTests
             Assert.Equal(1, song.SongVerses[1]);
             Assert.Equal(-1, song.VerseLineLoc[112, 1]);
             Assert.Equal(-1, song.Slide[1, 4]);
+        });
+    }
+
+    [Theory]
+    // Verse 1 starts with an empty line: region 2 has a second screen that follows the only region 1 screen.
+    [InlineData("[chorus]\nc\n[1]\n\nEng a\n[region 2]\nKor a\n\nKor b", 3)]
+    // Verse 2 has nothing in region 1 but an empty line: its region 2 is a slide of its own.
+    [InlineData("[1]\nx\n[2]\n\n[region 2]\nKor", 2)]
+    public void AnEmptyLineAtTheStartOfAVerseDoesNotHideItsSecondRegion(string lyrics, int slides)
+    {
+        OnSta(() =>
+        {
+            Gf.InitializeVerseHeadings();
+            var song = new SongSettings { SplitScreens = false, CompleteLyrics = lyrics };
+            using var lines = song.LyricsAndNotationsList;
+            Gf.FormatDisplayLyrics(ref song, PrepareSlides: true, UseStoredSequence: false);
+
+            Assert.Equal(slides, song.TotalSlides);
+            Assert.Equal("Kor" + (slides == 3 ? " b" : ""), lines.Items[song.Slide[slides, 3]].SubItems[2].Text);
+            Assert.Equal(-1, song.Slide[slides, 1]);
         });
     }
 

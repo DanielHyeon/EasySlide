@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 using Axicultus.Wpf.Data;
+using Axicultus.Wpf.Localization;
 
 namespace Axicultus.Wpf.Library;
 
@@ -54,8 +55,7 @@ public sealed record ExternalFileOperationRequest(
     string? TargetFolderPath = null,
     string? DatabasePath = null,
     int? TargetSongFolderNo = null,
-    string? BackupRoot = null,
-    int StartingSongNumber = 1);
+    string? BackupRoot = null);
 
 public sealed record ExternalFileOperationReport(
     bool Succeeded,
@@ -132,7 +132,7 @@ public sealed class ExternalFileOperationService(IAdminDatabaseRepository adminD
         {
             issues.Add(new ExternalFileOperationIssue(
                 ExternalFileOperationIssueKind.TargetMissing,
-                "대상 외부 폴더를 선택하세요."));
+                UiText.Get("ExternalFileOperationService", "SelectExternalFolder")));
             return CreateReport(request, created, [], issues);
         }
 
@@ -145,7 +145,7 @@ public sealed class ExternalFileOperationService(IAdminDatabaseRepository adminD
         {
             issues.Add(new ExternalFileOperationIssue(
                 ExternalFileOperationIssueKind.WriteFailed,
-                $"대상 폴더를 만들 수 없습니다: {ex.Message}",
+                UiText.Format("ExternalFileOperationService", "CreateFolderFailed", ex.Message),
                 targetFolder));
             return CreateReport(request, created, [], issues);
         }
@@ -175,7 +175,7 @@ public sealed class ExternalFileOperationService(IAdminDatabaseRepository adminD
             {
                 issues.Add(new ExternalFileOperationIssue(
                     ExternalFileOperationIssueKind.WriteFailed,
-                    $"{Path.GetFileName(source)} 처리 실패: {ex.Message}",
+                    UiText.Format("ExternalFileOperationService", "FileFailed", Path.GetFileName(source), ex.Message),
                     source));
             }
         }
@@ -192,7 +192,7 @@ public sealed class ExternalFileOperationService(IAdminDatabaseRepository adminD
         {
             issues.Add(new ExternalFileOperationIssue(
                 ExternalFileOperationIssueKind.UnsupportedDestination,
-                "곡 폴더로 가져오기는 InfoScreen 복사에서만 사용할 수 있습니다."));
+                UiText.Get("ExternalFileOperationService", "SongFolderInfoScreenOnly")));
             return CreateReport(request, [], createdIds, issues);
         }
 
@@ -200,7 +200,7 @@ public sealed class ExternalFileOperationService(IAdminDatabaseRepository adminD
         {
             issues.Add(new ExternalFileOperationIssue(
                 ExternalFileOperationIssueKind.TargetMissing,
-                "AdminDB 파일을 찾을 수 없습니다.",
+                UiText.Get("ExternalFileOperationService", "AdminDbNotFound"),
                 request.DatabasePath));
             return CreateReport(request, [], createdIds, issues);
         }
@@ -209,46 +209,40 @@ public sealed class ExternalFileOperationService(IAdminDatabaseRepository adminD
         {
             issues.Add(new ExternalFileOperationIssue(
                 ExternalFileOperationIssueKind.TargetMissing,
-                "대상 곡 폴더를 선택하세요."));
+                UiText.Get("ExternalFileOperationService", "SelectSongFolder")));
             return CreateReport(request, [], createdIds, issues);
         }
 
         var databasePath = Path.GetFullPath(request.DatabasePath);
         var backupRoot = ResolveBackupRoot(databasePath, request.BackupRoot);
-        var nextSongNumber = Math.Max(request.StartingSongNumber, 1);
+        // The songs are written together: one backup and one transaction for all the files.
+        var songs = new List<SongWriteModel>();
         foreach (var source in NormalizeSources(request.SourceFiles))
         {
-            if (!ValidateSource(source, issues))
+            if (ValidateSource(source, issues))
             {
-                continue;
+                songs.Add(CreateSongFromInfoScreen(source, request.TargetSongFolderNo.Value));
             }
-
-            var song = CreateSongFromInfoScreen(source, request.TargetSongFolderNo.Value, nextSongNumber);
-            var report = await _adminDatabase.SaveSongAsync(databasePath, backupRoot, song).ConfigureAwait(true);
-            if (!report.Succeeded)
-            {
-                var detail = string.Join("; ", report.Issues.Select(issue => issue.Message));
-                issues.Add(new ExternalFileOperationIssue(
-                    ExternalFileOperationIssueKind.WriteFailed,
-                    string.IsNullOrWhiteSpace(detail) ? "AdminDB 저장 실패" : detail,
-                    source));
-                continue;
-            }
-
-            if (report.AffectedSongIds.Count > 0)
-            {
-                createdIds.Add(report.AffectedSongIds[0]);
-            }
-
-            nextSongNumber++;
         }
 
+        var report = await _adminDatabase.SaveSongsAsync(databasePath, backupRoot, songs).ConfigureAwait(true);
+        if (!report.Succeeded)
+        {
+            var detail = string.Join("; ", report.Issues.Select(issue => issue.Message));
+            issues.Add(new ExternalFileOperationIssue(
+                ExternalFileOperationIssueKind.WriteFailed,
+                string.IsNullOrWhiteSpace(detail) ? UiText.Get("ExternalFileOperationService", "AdminDbSaveFailed") : detail));
+            return CreateReport(request, [], createdIds, issues);
+        }
+
+        createdIds.AddRange(report.AffectedSongIds);
         return CreateReport(request, [], createdIds, issues);
     }
 
-    private static SongWriteModel CreateSongFromInfoScreen(string sourcePath, int folderNo, int songNumber)
+    private static SongWriteModel CreateSongFromInfoScreen(string sourcePath, int folderNo)
     {
         var title = Path.GetFileNameWithoutExtension(sourcePath);
+        int songNumber = 0; // The file's own number, as in WinForms; 0 is "no number".
         try
         {
             var document = XDocument.Load(sourcePath, LoadOptions.PreserveWhitespace);
@@ -257,6 +251,7 @@ public sealed class ExternalFileOperationService(IAdminDatabaseRepository adminD
             if (item is not null)
             {
                 title = FirstNonEmpty(ReadElement(item, "Title1"), title);
+                songNumber = int.TryParse(ReadElement(item, "SongNumber"), out int number) && number > 0 ? number : 0;
                 return new SongWriteModel(
                     SongId: null,
                     title,
@@ -320,7 +315,7 @@ public sealed class ExternalFileOperationService(IAdminDatabaseRepository adminD
         {
             issues.Add(new ExternalFileOperationIssue(
                 ExternalFileOperationIssueKind.SourceNotFile,
-                "소스는 파일이어야 합니다.",
+                UiText.Get("ExternalFileOperationService", "SourceNotFile"),
                 source));
             return false;
         }
@@ -329,7 +324,7 @@ public sealed class ExternalFileOperationService(IAdminDatabaseRepository adminD
         {
             issues.Add(new ExternalFileOperationIssue(
                 ExternalFileOperationIssueKind.SourceMissing,
-                "소스 파일을 찾을 수 없습니다.",
+                UiText.Get("ExternalFileOperationService", "SourceMissing"),
                 source));
             return false;
         }
@@ -376,9 +371,9 @@ public sealed class ExternalFileOperationService(IAdminDatabaseRepository adminD
     private static string GetDisplayRootName(ExternalFileItemKind itemKind)
         => itemKind switch
         {
-            ExternalFileItemKind.InfoScreen => "InfoScreen Items",
-            ExternalFileItemKind.PowerPoint => "Powerpoint Items",
-            ExternalFileItemKind.Media => "Media Items",
+            ExternalFileItemKind.InfoScreen => UiText.Get("ExternalFileOperationService", "InfoScreenRoot"),
+            ExternalFileItemKind.PowerPoint => UiText.Get("ExternalFileOperationService", "PowerPointRoot"),
+            ExternalFileItemKind.Media => UiText.Get("ExternalFileOperationService", "MediaRoot"),
             _ => throw new ArgumentOutOfRangeException(nameof(itemKind), itemKind, null),
         };
 

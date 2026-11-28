@@ -10,9 +10,25 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Xml.Linq;
 using Axicultus.Wpf.Library;
+using Axicultus.Wpf.Localization;
 using Axicultus.Wpf.Shell;
 
 namespace Axicultus.Wpf.Composites;
+
+/// <summary>
+/// LIVE badge of a worship-list row: inputs [the row, MainViewModel.LiveRow]. The row itself is compared, not its
+/// id, so that only one of two rows of the same song carries the badge.
+/// </summary>
+public sealed class LiveRowBadgeConverter : System.Windows.Data.IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object? parameter, System.Globalization.CultureInfo culture)
+        => values is { Length: >= 2 } && values[0] is LiveQueueItem row && ReferenceEquals(row, values[1])
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, System.Globalization.CultureInfo culture)
+        => throw new NotSupportedException();
+}
 
 /// <summary>
 /// WorshipListPanel — 계획서 §5.2 재사용 컴포지트(예배 순서 목록 패널).
@@ -38,6 +54,12 @@ public partial class WorshipListPanel : UserControl
     public WorshipListPanel()
     {
         InitializeComponent();
+        // The list is multi-select; removal acts on every selected row, as FrmMain does.
+        DataContextChanged += (_, e) =>
+        {
+            if (e.NewValue is MainViewModel viewModel)
+                viewModel.SelectedQueueRows = () => [.. QueueList.SelectedItems.OfType<LiveQueueItem>()];
+        };
     }
 
     private void WL_Add_Click(object sender, RoutedEventArgs e)
@@ -69,8 +91,8 @@ public partial class WorshipListPanel : UserControl
         {
             MessageBox.Show(
                 Window.GetWindow(this),
-                "Can't produce lyrics document because the Worship List is empty!",
-                "Generate RTF Document",
+                UiText.Get("WorshipListPanel", "EmptyListNoDocument"),
+                UiText.Get("WorshipListPanel", "GenerateRtf"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
             e.Handled = true;
@@ -78,21 +100,29 @@ public partial class WorshipListPanel : UserControl
         }
 
         var documentName = string.IsNullOrWhiteSpace(viewModel.CurrentWorshipListName)
-            ? "Worship List"
+            ? UiText.Get("WorshipListPanel", "DefaultDocumentName")
             : viewModel.CurrentWorshipListName;
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "Generate RTF Document",
+            Title = UiText.Get("WorshipListPanel", "GenerateRtf"),
             DefaultExt = ".rtf",
-            Filter = "Rich Text Format (*.rtf)|*.rtf|모든 파일 (*.*)|*.*",
+            Filter = UiText.Get("WorshipListPanel", "FilterRtf") + " (*.rtf)|*.rtf|" + UiText.Get("WorshipListPanel", "FilterAllFiles") + " (*.*)|*.*",
             FileName = BuildWorshipListExportFileName(documentName),
         };
 
         if (dialog.ShowDialog(Window.GetWindow(this)) == true)
         {
             var rtf = WorshipListRtfExporter.BuildRtf(documentName, viewModel.Queue.ToArray());
-            File.WriteAllText(dialog.FileName, rtf, new UTF8Encoding(false));
-            viewModel.StatusText = $"Worship List RTF 저장: {dialog.FileName}";
+            try
+            {
+                File.WriteAllText(dialog.FileName, rtf, new UTF8Encoding(false));
+                viewModel.StatusText = UiText.Format("WorshipListPanel", "RtfSaved", dialog.FileName);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The target is often still open in Word.
+                viewModel.StatusText = UiText.Format("WorshipListPanel", "RtfSaveFailed", ex.Message);
+            }
         }
 
         e.Handled = true;
@@ -100,7 +130,7 @@ public partial class WorshipListPanel : UserControl
 
     private static string BuildWorshipListExportFileName(string name)
     {
-        var safe = string.IsNullOrWhiteSpace(name) ? "Worship List" : name.Trim();
+        var safe = string.IsNullOrWhiteSpace(name) ? UiText.Get("WorshipListPanel", "DefaultDocumentName") : name.Trim();
         foreach (var invalid in Path.GetInvalidFileNameChars())
         {
             safe = safe.Replace(invalid, '_');
@@ -118,14 +148,14 @@ public partial class WorshipListPanel : UserControl
 
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "예배 순서에 추가할 외부 파일 선택",
-            Filter = "Valid External Files (*.ppt;*.pptx;*.doc;*.docx;*.txt;*.esi;*.esw;*.json)|*.ppt;*.pptx;*.doc;*.docx;*.txt;*.esi;*.esw;*.json"
-                + "|PowerPoint (*.ppt;*.pptx)|*.ppt;*.pptx"
-                + "|Word 문서 (*.doc;*.docx)|*.doc;*.docx"
-                + "|Text/InfoScreen (*.txt;*.esi)|*.txt;*.esi"
-                + "|Worship Lists (*.esw;*.json)|*.esw;*.json"
-                + "|미디어 (*.mp4;*.avi;*.wmv;*.mov;*.mkv;*.mp3;*.wav;*.wma)|*.mp4;*.avi;*.wmv;*.mov;*.mkv;*.mp3;*.wav;*.wma"
-                + "|모든 파일 (*.*)|*.*",
+            Title = UiText.Get("WorshipListPanel", "AddExternalFileTitle"),
+            Filter = UiText.Get("WorshipListPanel", "FilterValidExternal") + " (*.ppt;*.pptx;*.doc;*.docx;*.txt;*.esi;*.esw;*.json)|*.ppt;*.pptx;*.doc;*.docx;*.txt;*.esi;*.esw;*.json"
+                + "|" + SourceFileExtensions.DialogFilter("PowerPoint", SourceFileExtensions.PowerPoint)
+                + "|" + UiText.Get("WorshipListPanel", "FilterWordDocuments") + " (*.doc;*.docx)|*.doc;*.docx"
+                + "|" + UiText.Get("WorshipListPanel", "FilterTextInfoScreen") + " (*.txt;*.esi)|*.txt;*.esi"
+                + "|" + UiText.Get("WorshipListPanel", "FilterWorshipLists") + " (*.esw;*.json)|*.esw;*.json"
+                + "|" + viewModel.MediaDialogFilter(UiText.Get("WorshipListPanel", "FilterMedia"))
+                + "|" + UiText.Get("WorshipListPanel", "FilterAllFiles") + " (*.*)|*.*",
             CheckFileExists = true,
             Multiselect = true,
         };
@@ -161,7 +191,7 @@ public partial class WorshipListPanel : UserControl
 
     private static async Task AddWordDocumentAsync(MainViewModel viewModel, string fileName)
     {
-        viewModel.StatusText = "Word 문서를 읽는 중...";
+        viewModel.StatusText = UiText.Get("WorshipListPanel", "ReadingWordDocument");
         await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Render);
 
         var documentText = new OfficeLib.WordDoc().GetContents(fileName);
@@ -177,7 +207,7 @@ public partial class WorshipListPanel : UserControl
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            viewModel.StatusText = $"텍스트 파일을 읽을 수 없습니다: {ex.Message}";
+            viewModel.StatusText = UiText.Format("WorshipListPanel", "TextFileReadFailed", ex.Message);
         }
     }
 
@@ -311,11 +341,11 @@ public partial class WorshipListPanel : UserControl
         var owner = Window.GetWindow(this);
         if (vm.Queue.Count == 0 || string.IsNullOrWhiteSpace(vm.CurrentWorshipListName))
         {
-            MessageBox.Show(owner, vm.Queue.Count == 0 ? "Worship list is already empty." : "No worship list is currently loaded.", "Clear Worship List");
+            MessageBox.Show(owner, UiText.Get("WorshipListPanel", vm.Queue.Count == 0 ? "ListAlreadyEmpty" : "NoListLoaded"), UiText.Get("WorshipListPanel", "ClearWorshipList"));
             return;
         }
-        if (MessageBox.Show(owner, $"Really clear the worship list '{vm.CurrentWorshipListName}'?\n\nThe current worship list will be moved to trash.",
-                "Clear Worship List", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+        if (MessageBox.Show(owner, UiText.Format("WorshipListPanel", "ClearListConfirm", vm.CurrentWorshipListName),
+                UiText.Get("WorshipListPanel", "ClearWorshipList"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
             vm.ArchiveAndClearCurrentWorshipList();
     }
 
@@ -354,12 +384,24 @@ public partial class WorshipListPanel : UserControl
     {
         _dragStartPoint = e.GetPosition(null);
         _dragCandidate = ItemFromPoint(e.GetPosition(QueueList));
+        // FrmMain WorshipList_MouseUp reloads the preview on every click. Clicking the row that is already
+        // selected changes no selection here, so a library or praise-book preview is dropped explicitly.
+        if (_dragCandidate is not null && DataContext is MainViewModel viewModel && ReferenceEquals(_dragCandidate, viewModel.SelectedItem))
+        {
+            viewModel.ShowWorshipSelectionPreview();
+        }
     }
 
     // 우클릭 메뉴 대상도 FrmMain처럼 "마우스 아래 항목"으로 맞춘다. 기존 선택과 다른 항목을 우클릭해도 Edit/Play가 그 행에 적용된다.
     private void QueueList_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
         var item = ItemFromPoint(e.GetPosition(QueueList));
+        // The context menu acts on the preview item: a right-click on the selected row shows that row again.
+        if (item is not null && DataContext is MainViewModel current && ReferenceEquals(item, current.SelectedItem))
+        {
+            current.ShowWorshipSelectionPreview();
+        }
+
         if (item is null || QueueList.SelectedItems.Contains(item))
         {
             return;

@@ -130,11 +130,14 @@ public class FileLegacySettingsSourceTests
     public async Task MigrateLegacyAsync_UsesFileLegacySettingsSource()
     {
         using var fixture = TempLegacyFileFolder.Create();
+        // The import keeps a working folder only if it exists, so the test brings its own instead of the machine's.
+        var legacyRoot = Directory.CreateDirectory(Path.Combine(fixture.Root, "LegacyRoot")).FullName;
+        var legacyMedia = Path.Combine(legacyRoot, "Media");
         var path = fixture.Write(
             "legacy.ini",
-            """
-            root_directory = C:\Axicultus
-            media_dir = C:\Axicultus\Media
+            $"""
+            root_directory = {legacyRoot}
+            media_dir = {legacyMedia}
             PowerpointMaxFiles = 75
             LiveCamNumber = 4
             """);
@@ -143,8 +146,8 @@ public class FileLegacySettingsSourceTests
         var result = await sut.MigrateLegacyAsync(new FileLegacySettingsSource(path));
 
         result.Succeeded.Should().BeTrue();
-        sut.Get(AxicultusSettingKeys.WorkingFolder).Should().Be(@"C:\Axicultus");
-        sut.Get(AxicultusSettingKeys.MediaDirectory).Should().Be(@"C:\Axicultus\Media");
+        sut.Get(AxicultusSettingKeys.WorkingFolder).Should().Be(legacyRoot);
+        sut.Get(AxicultusSettingKeys.MediaDirectory).Should().Be(legacyMedia);
         sut.Get(AxicultusSettingKeys.PowerPointMaxFiles).Should().Be(75);
         sut.Get(AxicultusSettingKeys.LiveCameraNumber).Should().Be(4);
     }

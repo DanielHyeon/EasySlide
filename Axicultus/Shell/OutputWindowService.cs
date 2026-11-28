@@ -1,5 +1,6 @@
 using System;
 using Axicultus.Wpf.Platform;
+using Axicultus.Wpf.Localization;
 
 namespace Axicultus.Wpf.Shell;
 
@@ -15,7 +16,7 @@ public sealed record OutputDisplay(
 {
     public static OutputDisplay PrimaryFallback { get; } = new(
         "primary",
-        "주 모니터",
+        UiText.Get("OutputWindowService", "PrimaryMonitor"),
         0,
         0,
         1920,
@@ -32,6 +33,9 @@ public sealed record OutputWindowPlacement(
     bool IsWindowed)
 {
     public bool AsSingleMonitor { get; init; }
+
+    /// <summary>The saved custom area lies off every screen, so the display's own bounds were used.</summary>
+    public bool CustomAreaOffScreen { get; init; }
 }
 
 public sealed record OutputWindowState(
