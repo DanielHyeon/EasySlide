@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -72,6 +73,7 @@ public partial class FrmMain : ICaptionCommands
             // The main form's own show end (GoLive(false): the button, F12, the show window telling it stopped) unchecks the
             // Go Live box first, before its clean-up: the caption goes at that moment (design 2i.3).
             cbGoLive.CheckedChanged += (_, _) => { if (!cbGoLive.Checked) ConcealCameraCaption(); };
+            StartKeyScreen(_captionSession, _captionHost);
             _captionServer = new CaptionBroadcastServer(_captionSession, CaptionServerPort);
             _captionRecovery = new CaptionRecoveryStore(Path.Combine(folder, "CaptionRecovery"));
             _captionObs = new ObsOperator(folder, System.Windows.Threading.Dispatcher.CurrentDispatcher);
@@ -335,6 +337,8 @@ public partial class FrmMain : ICaptionCommands
         _captionsEnded = true;
         Guard("close the camera caption", () => _cameraCaption?.Close());
         _cameraCaption = null;
+        Guard("close the key screen", () => _keyScreen?.Dispose());
+        _keyScreen = null;
         Guard("end the caption tab", () => _captionConsole?.EndSession());
         Guard("stop following the output for the captions", () => _captionHost?.Dispose());
         var (server, obs) = (_captionServer, _captionObs);
@@ -407,6 +411,51 @@ public partial class FrmMain : ICaptionCommands
     private FrmLaunchShow? _watchedShow;
 
     private void ConcealCameraCaption() => Guard("hide the camera caption", () => _cameraCaption?.Conceal());
+
+    // ---- the key screen for an ATEM keyer (a053: the library's CaptionKeyScreen) ----
+
+    private CaptionKeyScreen? _keyScreen;
+
+    /// <summary>The key screen while the captions run (the harness looks at it).</summary>
+    internal CaptionKeyScreen? KeyScreen => _keyScreen;
+
+    // Made with the session, ended with the captions (EndCaptions). Looked at again after each poll of the host (the main form
+    // moved, the outputs changed with the options: a check of a few values while it is on, nothing while it is off) and once
+    // the form has read its monitors again after a change of the display settings (OnMonitorSettingsChanged).
+    private void StartKeyScreen(CaptionSession session, WinFormsCaptionHost host)
+    {
+        _keyScreen = new CaptionKeyScreen(session, () => MainFormArea(this), () => OutputAreas(Axicultus.Util.DisplayInfo.Output, Axicultus.Util.DisplayInfo.Lyrics,
+                MediaMonitor(Axicultus.Util.DisplayInfo.GetDisplays(), Gf.MediaOutputMonitorName, Axicultus.Util.DisplayInfo.Output, Gf.isScreenWideMode), LiveShow?.LiveMediaArea),
+            (action, error) => WriteDebugLogThrottled("captions: " + action, error));
+        FollowPolls(host, _keyScreen);
+    }
+
+    internal static void FollowPolls(WinFormsCaptionHost host, CaptionKeyScreen key)
+    {
+        host.KeyScreen = key;
+        host.Polled += key.Update;
+    }
+
+    // Where the show puts media without an item's own monitor (MonitorLayout.ResolveMedia, as FrmLaunchShow does): the
+    // options' media monitor, else the output's.
+    internal static Axicultus.Util.MonitorPlacement MediaMonitor(IReadOnlyList<Axicultus.Util.MonitorDevice> displays, string name, Axicultus.Util.MonitorPlacement output, bool wide) =>
+        Axicultus.Util.MonitorLayout.ResolveMedia(displays, "", name, output, wide);
+
+    // The main form in device pixels; minimized (the form minimizes itself when a show starts in single mode), where it comes
+    // back to; none before its window exists.
+    internal static Sw.Rect? MainFormArea(Form form) => form.IsHandleCreated && !form.IsDisposed ? CaptionWindowPlacement.Main(form.Handle) : null;
+
+    // The congregation output (its monitor or the custom area, as the show window is placed), the lyrics monitor, the media
+    // monitor of the options and the live media window's monitor (an item may set its own), each while in use ("None": not).
+    internal static IReadOnlyList<CaptionOutputArea> OutputAreas(Axicultus.Util.MonitorPlacement output, Axicultus.Util.MonitorPlacement lyrics,
+        Axicultus.Util.MonitorPlacement media, Axicultus.Util.MonitorPlacement? liveMedia)
+    {
+        var areas = new List<CaptionOutputArea>();
+        foreach (var (placement, congregation) in new[] { (output, true), (lyrics, false), (media, false), (liveMedia ?? default, false) })
+            if (placement is { Enabled: true, Bounds: { Width: > 0, Height: > 0 } area } && !(placement.Equals(output) && !congregation))
+                areas.Add(new(new Sw.Rect(area.X, area.Y, area.Width, area.Height), congregation));
+        return areas;
+    }
 
     /// <summary>
     /// The caption session. In Axicultuss the destination "camera" starts off unless a saved choice of "on" is read (design 2i.1):

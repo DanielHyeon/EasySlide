@@ -44,4 +44,18 @@
   <data name="Recovery" xml:space="preserve"><value>복구</value></data>
   <data name="RecoveryHint" xml:space="preserve"><value>앱이 갑자기 꺼졌을 때 이 예배의 초안·순서·자막 선택을 되돌립니다.</value></data>
   <data name="Recover" xml:space="preserve"><value>예배 편집 복구…</value></data>
+  <data name="KeyScreen" xml:space="preserve"><value>키 화면 (ATEM)</value></data>
+  <data name="KeyScreenHint" xml:space="preserve"><value>이 모니터의 출력을 ATEM 입력에 꽂고, ATEM에서 그 입력을 소스로 키어를 켭니다. 그러면 ATEM이 무엇을 내보내든 그 위에 자막이 얹힙니다. 앱은 ATEM을 제어하지 않습니다.</value></data>
+  <data name="KeyMonitor" xml:space="preserve"><value>모니터</value></data>
+  <data name="KeyNone" xml:space="preserve"><value>쓰지 않음</value></data>
+  <data name="KeyMonitorItem" xml:space="preserve"><value>{0}: {1} × {2}</value></data>
+  <data name="KeyPrimary" xml:space="preserve"><value>(주 모니터)</value></data>
+  <data name="KeyMainWindowMark" xml:space="preserve"><value>(본창)</value></data>
+  <data name="KeyOutputMark" xml:space="preserve"><value>(송출 화면)</value></data>
+  <data name="KeyMissingMark" xml:space="preserve"><value>(연결 안 됨)</value></data>
+  <data name="KeyColor" xml:space="preserve"><value>키 색</value></data>
+  <data name="KeyGreen" xml:space="preserve"><value>초록 (크로마 키)</value></data>
+  <data name="KeyBlack" xml:space="preserve"><value>검정 (루마 키)</value></data>
+  <data name="KeyDesktopHint" xml:space="preserve"><value>그 모니터에 보이는 것은 무엇이든 방송에 얹힙니다: 바탕 화면을 키 색 단색으로, 작업 표시줄은 주 모니터에만 두고, 그 모니터에 창과 아이콘을 두지 마세요. 키 화면을 쓰는 동안에는 내보낼 곳 "카메라"를 끄세요. 끄지 않으면 PC 송출 화면에 자막이 두 번 나옵니다. 키 색은 자막의 글자 색과 다르게 고르세요: 검정 키에 검은 글자, 초록 키에 연두 글자는 키와 함께 빠집니다.</value></data>
+  <data name="KeyOtherOutputMark" xml:space="preserve"><value>(다른 출력 화면)</value></data>
 </root>

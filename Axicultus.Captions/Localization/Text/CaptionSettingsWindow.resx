@@ -44,4 +44,18 @@
   <data name="Recovery" xml:space="preserve"><value>Recovery</value></data>
   <data name="RecoveryHint" xml:space="preserve"><value>If the app closed suddenly, brings back this service's draft, order and caption choice.</value></data>
   <data name="Recover" xml:space="preserve"><value>Recover worship edits…</value></data>
+  <data name="KeyScreen" xml:space="preserve"><value>Key screen (ATEM)</value></data>
+  <data name="KeyScreenHint" xml:space="preserve"><value>Plug this monitor's output into an ATEM input and turn on a keyer with that input as its source: the caption then goes over whatever the ATEM sends. The app does not control the ATEM.</value></data>
+  <data name="KeyMonitor" xml:space="preserve"><value>Monitor</value></data>
+  <data name="KeyNone" xml:space="preserve"><value>Not used</value></data>
+  <data name="KeyMonitorItem" xml:space="preserve"><value>{0}: {1} × {2}</value></data>
+  <data name="KeyPrimary" xml:space="preserve"><value>(primary)</value></data>
+  <data name="KeyMainWindowMark" xml:space="preserve"><value>(main window)</value></data>
+  <data name="KeyOutputMark" xml:space="preserve"><value>(output screen)</value></data>
+  <data name="KeyMissingMark" xml:space="preserve"><value>(not connected)</value></data>
+  <data name="KeyColor" xml:space="preserve"><value>Key colour</value></data>
+  <data name="KeyGreen" xml:space="preserve"><value>Green (chroma key)</value></data>
+  <data name="KeyBlack" xml:space="preserve"><value>Black (luma key)</value></data>
+  <data name="KeyDesktopHint" xml:space="preserve"><value>Whatever else shows on that monitor goes on air: set its desktop to the key colour, keep the taskbar on the main monitor and put no windows or icons there. While using the key screen, turn the destination "Camera" off, or the PC output shows the caption twice. Pick a key colour unlike the caption's text colour: black text on a black key, or light green on a green key, is keyed out with it.</value></data>
+  <data name="KeyOtherOutputMark" xml:space="preserve"><value>(other output screen)</value></data>
 </root>

@@ -20,23 +20,42 @@ public sealed record CaptionTake(DateTimeOffset Time, string Text);
 /// The caption console's kept choices: look and destinations (Camera is the output screen's camera caption, Obs
 /// the browser source), Sync: the console's next/previous also turn the output screen, Lines: the fixed
 /// height of the caption area (1 to 3 lines), and Preview: the height the operator gave the caption tab's camera
-/// preview (0: the column's width at 16:9).
+/// preview (0: the column's width at 16:9). Key: the third destination, the key screen (a053), on the monitor KeyMonitor
+/// (a Windows device name, null: none chosen; never on without one) in KeyColor (green or black).
 /// </summary>
 public sealed record CaptionStyle(string Color = CaptionStyle.DefaultColor, bool Box = true, bool Camera = true, bool Obs = true, bool Sync = false, int Lines = 3,
-    int Score = 1, string Display = CaptionStyle.AutoDisplay, double Preview = 0)
+    int Score = 1, string Display = CaptionStyle.AutoDisplay, double Preview = 0, bool Key = false, string? KeyMonitor = null,
+    string KeyColor = CaptionStyle.GreenKey)
 {
     public const string DefaultColor = "#FFFFFF";
+    /// <summary>The key screen's colours: green for a chroma key (the default), black for a luma key.</summary>
+    public const string GreenKey = "#00FF00", BlackKey = "#000000";
     /// <summary>The dark box behind the text on the camera screen (the OBS page draws the same).</summary>
     public const string BoxColor = "#CC101010";
     /// <summary>Display: auto (per slide, the score where its content picture shows staves, else the text), text, score, scoretext.</summary>
     public const string AutoDisplay = "auto";
-    /// <summary>The kept choices put in range: a missing (null) or malformed color is the default color.</summary>
+    /// <summary>
+    /// The kept choices put in range: a missing (null) or malformed color is the default color; a blank key monitor is none,
+    /// the key screen is off without one, and a key colour other than black is green.
+    /// </summary>
     public static CaptionStyle Parse(string? color, bool box, bool camera = true, bool obs = true, bool sync = false, int lines = 3, int score = 1,
-        string? display = null, double preview = 0) =>
-        new(color != null && System.Text.RegularExpressions.Regex.IsMatch(color, "^#[0-9A-Fa-f]{6}$") ? color.ToUpperInvariant() : DefaultColor, box, camera, obs, sync,
-            Math.Clamp(lines, 1, 3), Math.Clamp(score, 0, 2), ParseDisplay(display), double.IsFinite(preview) && preview > 0 ? preview : 0);
+        string? display = null, double preview = 0, bool key = false, string? keyMonitor = null, string? keyColor = null) =>
+        new CaptionStyle(color != null && System.Text.RegularExpressions.Regex.IsMatch(color, "^#[0-9A-Fa-f]{6}$") ? color.ToUpperInvariant() : DefaultColor, box, camera, obs, sync,
+            Math.Clamp(lines, 1, 3), Math.Clamp(score, 0, 2), ParseDisplay(display), double.IsFinite(preview) && preview > 0 ? preview : 0)
+            .WithKey(key, keyMonitor, keyColor);
 
     public static string ParseDisplay(string? display) => display is "text" or "score" or "scoretext" ? display : AutoDisplay;
+
+    // The key screen's choices in range (Parse's rule, also for a style the console sets).
+    internal CaptionStyle WithKey(bool key, string? monitor, string? color)
+    {
+        monitor = string.IsNullOrWhiteSpace(monitor) ? null : monitor;
+        return this with
+        {
+            KeyMonitor = monitor, Key = key && monitor != null,
+            KeyColor = string.Equals(color, BlackKey, StringComparison.Ordinal) ? BlackKey : GreenKey,
+        };
+    }
 
     /// <summary>Most of the screen height a score row may take: small, medium, large.</summary>
     public static double ScoreHeight(int score) => score switch { 0 => .18, 2 => .42, _ => .27 };
@@ -76,7 +95,8 @@ public sealed class CaptionSession : ObservableObject, IDisposable
         {
             if (stylePath != null && File.Exists(stylePath) &&
                 SettingsJson.Read<CaptionStyle>(File.ReadAllText(stylePath)) is { } saved)
-                Style = CaptionStyle.Parse(saved.Color, saved.Box, saved.Camera, saved.Obs, saved.Sync, saved.Lines, saved.Score, saved.Display, saved.Preview);
+                Style = CaptionStyle.Parse(saved.Color, saved.Box, saved.Camera, saved.Obs, saved.Sync, saved.Lines, saved.Score, saved.Display, saved.Preview,
+                    saved.Key, saved.KeyMonitor, saved.KeyColor);
         }
         // (an item that cannot be read is its default; a file that cannot be read at all, or any other failure, starts
         // with the default look; the file stays as it is until the look changes)
@@ -123,7 +143,7 @@ public sealed class CaptionSession : ObservableObject, IDisposable
 
     public void SetStyle(CaptionStyle style)
     {
-        style = style with { Display = CaptionStyle.ParseDisplay(style.Display) };
+        style = (style with { Display = CaptionStyle.ParseDisplay(style.Display) }).WithKey(style.Key, style.KeyMonitor, style.KeyColor);
         if (style == Style) return;
         bool obsChanged = style.Obs != Style.Obs;
         Style = style;
@@ -132,6 +152,7 @@ public sealed class CaptionSession : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CaptionBackground));
         OnPropertyChanged(nameof(AudienceEnabled));
         OnPropertyChanged(nameof(ObsEnabled));
+        OnPropertyChanged(nameof(KeyEnabled));
         OnPropertyChanged(nameof(SyncShow));
         OnPropertyChanged(nameof(CaptionLines));
         OnPropertyChanged(nameof(ScoreSize));
@@ -181,6 +202,13 @@ public sealed class CaptionSession : ObservableObject, IDisposable
     {
         get => Style.Obs;
         set { if (value != Style.Obs) SetStyle(Style with { Obs = value }); }
+    }
+
+    /// <summary>Destination: the key screen (a053); it cannot be on without a monitor chosen.</summary>
+    public bool KeyEnabled
+    {
+        get => Style.Key;
+        set { if (value != Style.Key) SetStyle(Style with { Key = value }); }
     }
 
     /// <summary>The console's next/previous turn the output screen too; the caption then follows the screen.</summary>

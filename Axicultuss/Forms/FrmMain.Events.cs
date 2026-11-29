@@ -212,7 +212,11 @@ public partial class FrmMain : Form
             return;
         try
         {
-            BeginInvoke(RefreshMonitorLayout);
+            BeginInvoke(() =>
+            {
+                try { RefreshMonitorLayout(); }
+                finally { _keyScreen?.DisplaysRead(); } // (closed since the change: judged again with the monitors read now)
+            });
         }
         catch (InvalidOperationException) when (MainFormClosing || !IsHandleCreated)
         {

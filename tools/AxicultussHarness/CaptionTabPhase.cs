@@ -713,6 +713,14 @@ internal static partial class Program
             Describe(console, tabHost, "least-width");
             Check(console.Body.ComputedHorizontalScrollBarVisibility != Sw.Visibility.Visible && console.Body.ScrollableWidth < 1,
                 $"at the least width the caption tab does not scroll sideways (viewport {console.Body.ViewportWidth:0}, extent {console.Body.ExtentWidth:0})");
+            // a053: the destination row with its three check boxes, whole at the least width
+            {
+                var keyRow = (Sw.FrameworkElement)console.ToKey.Parent;
+                var edges = new[] { console.ToCamera, console.ToObs, console.ToKey }.Select(box => (box.Name, Right: box.TranslatePoint(new Sw.Point(box.ActualWidth, 0), console.Column).X)).ToList();
+                Check(console.ToKey.IsVisible && edges.All(edge => edge.Right <= console.Column.ActualWidth + 0.5),
+                    $"at the least width the destination row's boxes are in the column ({console.Column.ActualWidth:0.#} DIP): {string.Join(", ", edges.Select(edge => $"{edge.Name} ends at {edge.Right:0.#}"))}");
+                PictureElement(keyRow, "key-row-least-width");
+            }
             tabItem.PerformClick(); // the live tab at that size
             await Settle(800);
             Picture(form, "least-width-live");
@@ -733,6 +741,8 @@ internal static partial class Program
                 $"small on the live tab, then the caption tab, then large: the hidden output column is the tab's size ({outputColumn.Bounds} / {tabHost.Bounds}) " +
                 $"and the splitters are back as they were: {string.Join(", ", splitsBefore)} -> {string.Join(", ", splitsAfterResize)}");
             Picture(form, "end");
+
+            await KeyScreenChecks(form, console, session);
 
             Stage("captiontab dispatcher");
             await DispatcherProbeCheck(form, console.Dispatcher);

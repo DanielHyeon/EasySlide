@@ -494,17 +494,26 @@
                     <Button Tag="#000000" Style="{StaticResource Swatch}" Click="PickColor" ToolTip="{loc:Text CaptionConsole.Black}" AutomationProperties.Name="검정" />
                     <Button Content="{loc:Text CaptionConsole.CustomColor}" Click="PickCustomColor" Margin="4,0,0,0" />
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                <!-- (a wrap panel: in a narrow column a box goes under the others rather than out of view; the gaps are on the right, so a box
+                     that wraps starts at the left edge) -->
+                <WrapPanel x:Name="DestinationRow" Margin="0,4,0,0">
                     <TextBlock x:Name="DestinationsLabel" Text="{loc:Text CaptionConsole.Destinations}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <CheckBox x:Name="ToCamera" Content="{loc:Text CaptionConsole.ToCamera}" IsChecked="{Binding Session.AudienceEnabled, Mode=TwoWay}"
+                    <CheckBox x:Name="ToCamera" Content="{loc:Text CaptionConsole.ToCamera}" IsChecked="{Binding Session.AudienceEnabled, Mode=TwoWay}" Margin="0,0,12,0"
                               ToolTip="{loc:Text CaptionConsole.ToCameraTip}" />
-                    <CheckBox x:Name="ToObs" Content="OBS" IsChecked="{Binding Session.ObsEnabled, Mode=TwoWay}" Margin="12,0,16,0"
+                    <CheckBox x:Name="ToObs" Content="OBS" IsChecked="{Binding Session.ObsEnabled, Mode=TwoWay}" Margin="0,0,12,0"
                               ToolTip="{loc:Text CaptionConsole.ToObsTip}" />
-                </StackPanel>
+                    <!-- a053: the key screen for the ATEM keyer (its monitor is chosen in the settings window; the tip says so
+                         while none is). -->
+                    <CheckBox x:Name="ToKey" Content="{loc:Text CaptionConsole.ToKey}" IsChecked="{Binding Session.KeyEnabled, Mode=TwoWay}" Margin="0,0,16,0"
+                              ToolTipService.ShowOnDisabled="True" />
+                </WrapPanel>
                 <!-- What OBS and the camera are doing, beside where the caption goes (two lines at most, the whole in the tool tip). -->
                 <StackPanel VerticalAlignment="Center" Margin="0,4,0,0">
                     <TextBlock x:Name="ObsLabel" Text="{loc:Text CaptionConsole.ObsNotConnected}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="44" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                     <TextBlock x:Name="CameraStatus" Text="{Binding Status}" Style="{StaticResource Quiet}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="44" />
+                    <!-- Why the key screen is not shown (its monitor missing, the main window or the output screen on it). -->
+                    <TextBlock x:Name="KeyStatus" Visibility="Collapsed" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="44"
+                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.LiveSetting="Polite" />
                 </StackPanel>
             </WrapPanel>
         </Grid>

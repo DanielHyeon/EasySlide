@@ -266,6 +266,9 @@ internal sealed class WinFormsCaptionHost : ICaptionHost, IDisposable
 
     public ICaptionQueueRecovery? Recovery => null;
 
+    /// <summary>The main form's key screen (FrmMain.StartCaptions makes it with the session).</summary>
+    public CaptionKeyScreen? KeyScreen { get; internal set; }
+
     public void WriteError(string action, Exception error)
     {
         try { _commands.WriteError(action, error); }

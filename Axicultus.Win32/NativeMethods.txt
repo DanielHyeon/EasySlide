@@ -30,6 +30,7 @@ GetTextColor
 GetWindow
 GetWindowLongPtrW
 GetWindowLongW
+GetWindowPlacement
 GetWindowRect
 GetWindowTextW
 GetWindowThreadProcessId
