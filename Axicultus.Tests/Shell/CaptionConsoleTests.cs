@@ -1247,7 +1247,7 @@ public sealed partial class CaptionConsoleTests
         await console.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         Assert.True(console.StepStrip.IsVisible);
         Assert.Equal(["1", "2", "3"], editor.Steps.Select(step => step.Label));
-        Assert.Equal("일장", editor.Steps[0].Text); // the first line
+        Assert.Equal("일장 둘째 줄", editor.Steps[0].Text); // all its lines (a054)
         Assert.Equal(editor.Steps[0], editor.CurrentStep);
         console.StepStrip.SelectedItem = editor.Steps[2];
         Assert.Equal((3, "삼장"), (session.CurrentSlide, session.PublicText));

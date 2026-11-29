@@ -8,6 +8,8 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="Shown" />
         <captions:SameItemConverter x:Key="SameItem" />
+        <!-- A line breaks between words, not inside a Korean word (as the camera caption) -->
+        <captions:CaptionWordWrapping x:Key="WordWrapping" />
         <!-- Spacing follows the app's scale (Theme/Tokens/Spacing.xaml): 8 within a group and between groups of the one
              column. Text and controls are the main window's size: its body and button text (Type.Body, Type.Button), buttons
              and lists 32 high (Spacing.ButtonHeight.Sm), the main actions 40 (Md). -->
@@ -234,7 +236,7 @@
                                  Background="{DynamicResource Brush.Surface.Card}" BorderBrush="{DynamicResource Brush.Border.Default}"
                                  AutomationProperties.Name="PPT 단계 (누르면 자막만 그 단계로)">
                             <ListBox.ItemContainerStyle>
-                                <!-- A screen reader reads the step: its slide (and row) and its first line. The step on air has the
+                                <!-- A screen reader reads the step: its slide (and row) and its text. The step on air has the
                                      accent border (not the theme's white selection), the step the next button goes to a dashed one. -->
                                 <Style TargetType="ListBoxItem">
                                     <Setter Property="AutomationProperties.Name" Value="{Binding Spoken}" />
@@ -280,17 +282,13 @@
                             </ListBox.ItemsPanel>
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Width="140" Height="62" Background="{DynamicResource Brush.Surface.Subtle}" CornerRadius="4">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="ToolTip" Value="{Binding Text}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Text}" Value="">
-                                                        <Setter Property="ToolTip" Value="{x:Null}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
+                                    <Border x:Name="Card" Width="140" Height="62" Background="{DynamicResource Brush.Surface.Subtle}" CornerRadius="4">
+                                        <!-- The whole step's text, wrapped (a long page would run off the screen on one line) -->
+                                        <Border.ToolTip>
+                                            <ToolTip>
+                                                <TextBlock Text="{Binding Text, Converter={StaticResource WordWrapping}}" TextWrapping="Wrap" MaxWidth="400" />
+                                            </ToolTip>
+                                        </Border.ToolTip>
                                         <!-- The step's number in the card's top right corner, as the main window's preview
                                              thumbnails number a slide (the same yellow in either theme; its corner rounded
                                              as the card's). A score row's picture may run under it; the text stays beside it. -->
@@ -301,11 +299,16 @@
                                                         CornerRadius="0,4,0,0" Background="#FFF6E600">
                                                     <TextBlock Text="{Binding Label}" TextAlignment="Center" FontWeight="Bold" Foreground="Black" />
                                                 </Border>
-                                                <TextBlock Text="{Binding Text}" Margin="6,3,4,3" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
-                                                           Foreground="{DynamicResource Brush.Text.Secondary}" />
+                                                <TextBlock Text="{Binding Text, Converter={StaticResource WordWrapping}}" Margin="6,3,4,3" TextWrapping="Wrap"
+                                                           TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.Text.Secondary}" />
                                             </DockPanel>
                                         </Grid>
                                     </Border>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Text}" Value="">
+                                            <Setter TargetName="Card" Property="ToolTip" Value="{x:Null}" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>

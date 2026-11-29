@@ -473,7 +473,7 @@ public partial class CaptionConsole
         try
         {
             IReadOnlyList<CaptionStep> steps = following ? DeckSteps(_captions.Deck!)
-                : [.. pages.Select(page => new CaptionStep(page.Index + 1, 0, PageLabel(page), PageLabel(page), FirstLine(page.Text), null))];
+                : [.. pages.Select(page => new CaptionStep(page.Index + 1, 0, PageLabel(page), PageLabel(page), StepText(page.Text), null))];
             if (!steps.SequenceEqual(_editor.Steps)) _editor.Steps = steps;
             steps = _editor.Steps; // the strip's own steps (equal ones are kept): the marks below are found by reference
             int row = _rowShown ? _scoreRow : 0;
@@ -498,12 +498,13 @@ public partial class CaptionConsole
             if (ScoreOnFor(n) && RowThumbs(deck, n) is { Length: > 0 } rows)
                 for (int k = 0; k < rows.Length; k++)
                     steps.Add(new(n, k, $"{n}-{k + 1}", CaptionText.Format("CaptionConsole", "StepRow", n, k + 1), "", rows[k]));
-            else steps.Add(new(n, 0, $"{n}", CaptionText.Format("CaptionConsole", "StepSlide", n), FirstLine(_captions.TextFor(n, _chosenKey)), null));
+            else steps.Add(new(n, 0, $"{n}", CaptionText.Format("CaptionConsole", "StepSlide", n), StepText(_captions.TextFor(n, _chosenKey)), null));
         }
         return steps;
     }
 
-    private static string FirstLine(string text) => text.Split('\n').Select(line => line.Trim()).FirstOrDefault(line => line.Length > 0) ?? "";
+    // The step's whole text in one paragraph, every run of white space (line breaks, tabs) one space: the card wraps it (a054).
+    private static string StepText(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     // shortcut: only slides whose content picture is in the cache get row steps (a render-path score is one step per
     // slide); make rows for renders too if operators ask for them.
