@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The ATEM camera buttons (a052): the connection to an ATEM switcher over the network (UDP 9910) or over USB
+       (Blackmagic's switcher SDK, installed with ATEM Software Control), shared by both apps. It never references a
+       host app or the caption library. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows7.0</TargetFramework>
+    <RootNamespace>Axicultus.Atem</RootNamespace>
+    <AssemblyName>Axicultus.Atem</AssemblyName>
+    <!-- Phase 2 puts the camera button control here -->
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Axicultus.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Axicultus.Analyzers\Axicultus.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

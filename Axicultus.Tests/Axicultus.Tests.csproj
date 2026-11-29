@@ -29,6 +29,8 @@
     <ProjectReference Include="..\Axicultus.Core\Axicultus.Core.csproj" />
     <!-- a046: the caption code moved out of the app. -->
     <ProjectReference Include="..\Axicultus.Captions\Axicultus.Captions.csproj" />
+    <!-- a052: the ATEM connection. -->
+    <ProjectReference Include="..\Axicultus.Atem\Axicultus.Atem.csproj" />
   </ItemGroup>
 
   <ItemGroup>
