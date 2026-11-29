@@ -79,6 +79,9 @@ namespace Axicultus;
 		private FrmLaunchMediaPlayer liveMediaWindow;
 		private MonitorPlacement liveMediaPlacement;
 
+		/// <summary>Where the live media window is while it exists (read only: the captions' key screen keeps off it); null without one.</summary>
+		internal MonitorPlacement? LiveMediaArea => liveMediaWindow is { IsDisposed: false } && liveMediaPlacement.Enabled ? liveMediaPlacement : null;
+
 		private FrmLyricsScreen lyricsWindow;
 
 		public event Message OnMessage;

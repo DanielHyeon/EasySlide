@@ -1596,6 +1596,8 @@ internal static partial class Program
             }
             else Check(false, "no library songs shown");
 
+            // a053: the key screen (the tab now is the one made for the list after "another worship list": the same key screen)
+            await KeyScreenChecks(Check, _main.CaptionTab!);
         }
         finally
         {

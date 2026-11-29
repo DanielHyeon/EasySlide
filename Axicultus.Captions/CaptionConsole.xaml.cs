@@ -127,6 +127,7 @@ public partial class CaptionConsole : UserControl
         PreviewKeyDown += OnKey;
         _host.Changed += HostChanged;
         _captions.PropertyChanged += CaptionChanged;
+        WireKeyScreen();
         UpdateHeld();
         ShowChosenColor();
         Loaded += LoadRecovery;
@@ -286,6 +287,7 @@ public partial class CaptionConsole : UserControl
         {
             UpdateSteps(); // the next preview in the new look
             ShowChosenColor();
+            ShowKeyScreen();
         }
         if (e.PropertyName is nameof(CaptionSession.CurrentSlide) or nameof(CaptionSession.Following))
         {
@@ -1569,6 +1571,7 @@ public partial class CaptionConsole : UserControl
         _camera.ReleaseLocalCamera -= OnCameraRelease;
         _host.Changed -= HostChanged;
         _captions.PropertyChanged -= CaptionChanged;
+        if (_key != null) _key.Changed -= KeyScreenChanged; // (the host ends the key screen itself, with the captions)
         _live.Changed -= LiveChanged;
         if (!Settings.IsClosed) Settings.Close();
         // The last write runs on a pool thread. Finish before the process can exit.

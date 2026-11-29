@@ -182,6 +182,26 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- a053: the key screen's monitor and colour (the destination itself is turned on in the caption tab). -->
+                    <Border x:Name="KeyScreenCard" Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Text CaptionSettingsWindow.KeyScreen}" Style="{StaticResource Section}" />
+                            <TextBlock Text="{loc:Text CaptionSettingsWindow.KeyScreenHint}" Style="{StaticResource Hint}" Margin="0,0,0,8" />
+                            <DockPanel Margin="0,0,0,8">
+                                <TextBlock x:Name="KeyMonitorLabel" Text="{loc:Text CaptionSettingsWindow.KeyMonitor}" Style="{StaticResource Label}" />
+                                <ComboBox x:Name="KeyMonitors" AutomationProperties.LabeledBy="{Binding ElementName=KeyMonitorLabel}" />
+                            </DockPanel>
+                            <WrapPanel>
+                                <TextBlock Text="{loc:Text CaptionSettingsWindow.KeyColor}" Style="{StaticResource Label}" Margin="0,0,12,6" />
+                                <RadioButton x:Name="KeyGreen" GroupName="KeyColor" Content="{loc:Text CaptionSettingsWindow.KeyGreen}" Margin="0,0,16,6"
+                                             VerticalAlignment="Center" FontSize="{DynamicResource Type.BodyLarge.FontSize}" />
+                                <RadioButton x:Name="KeyBlack" GroupName="KeyColor" Content="{loc:Text CaptionSettingsWindow.KeyBlack}" Margin="0,0,0,6"
+                                             VerticalAlignment="Center" FontSize="{DynamicResource Type.BodyLarge.FontSize}" />
+                            </WrapPanel>
+                            <TextBlock Text="{loc:Text CaptionSettingsWindow.KeyDesktopHint}" Style="{StaticResource Hint}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="{loc:Text CaptionSettingsWindow.Recovery}" Style="{StaticResource Section}" />

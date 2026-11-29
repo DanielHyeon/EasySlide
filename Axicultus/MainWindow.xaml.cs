@@ -148,7 +148,8 @@ public partial class MainWindow : Window
     private void RefreshAfterDisplayChange(object? sender, EventArgs e)
     {
         _displayRefresh.Stop();
-        if (IsLoaded) _viewModel.RefreshDisplays();
+        try { if (IsLoaded) _viewModel.RefreshDisplays(); }
+        finally { _keyScreen?.DisplaysRead(); } // (closed since the change: judged again with the displays read now)
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
@@ -3993,7 +3994,7 @@ public partial class MainWindow : Window
     private Captions.CaptionConsole OpenCaptions(bool captionTab)
     {
         var host = new Captions.MainViewModelCaptionHost(_viewModel, _services.GetRequiredService<Media.CameraOwnership>(),
-            _services.GetService<Rendering.IPowerPointRenderService>());
+            _services.GetService<Rendering.IPowerPointRenderService>(), keyScreen: OpenKeyScreen());
         var console = new Captions.CaptionConsole(host, _services.GetRequiredService<Captions.CaptionSession>(),
             _services.GetRequiredService<Captions.CaptionBroadcastServer>(), _services.GetRequiredService<Captions.CaptionRecoveryStore>(),
             _services.GetRequiredService<Captions.ObsOperator>());

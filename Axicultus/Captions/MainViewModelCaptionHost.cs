@@ -26,9 +26,11 @@ internal sealed class MainViewModelCaptionHost : ICaptionHost, ICaptionQueueReco
     // The caption view of the row last read as Picked: one object per picked row, as Picked promises.
     private (LiveQueueItem Source, CaptionItem View)? _picked;
 
-    public MainViewModelCaptionHost(MainViewModel main, CameraOwnership? camera, IPowerPointRenderService? render, OperationalErrorLog? errors = null)
+    public MainViewModelCaptionHost(MainViewModel main, CameraOwnership? camera, IPowerPointRenderService? render, OperationalErrorLog? errors = null,
+        CaptionKeyScreen? keyScreen = null)
     {
         Main = main;
+        KeyScreen = keyScreen;
         Camera = camera;
         _render = render;
         _errors = errors ?? OperationalErrorLog.Default;
@@ -204,6 +206,9 @@ internal sealed class MainViewModelCaptionHost : ICaptionHost, ICaptionQueueReco
     // ---- recovery ----
 
     public ICaptionQueueRecovery? Recovery => this;
+
+    /// <summary>The main window's key screen (made once with the session, it outlives the tabs of the worship lists).</summary>
+    public CaptionKeyScreen? KeyScreen { get; }
 
     (JsonElement[] Items, int Selected) ICaptionQueueRecovery.Capture() =>
         ([.. Main.Queue.Select(ToRecovery)], Main.SelectedItem == null ? -1 : Main.Queue.IndexOf(Main.SelectedItem));

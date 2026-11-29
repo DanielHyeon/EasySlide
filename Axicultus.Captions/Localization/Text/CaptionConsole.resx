@@ -162,4 +162,13 @@
   <data name="CheckPortScenes" xml:space="preserve"><value>Check the port and the scene shortcut settings.</value></data>
   <data name="Connecting" xml:space="preserve"><value>connecting</value></data>
   <data name="QueueRecoverySaveFailed" xml:space="preserve"><value>Could not save the worship list recovery copy · {0}</value></data>
+  <data name="ToKey" xml:space="preserve"><value>Key screen</value></data>
+  <data name="ToKeyTip" xml:space="preserve"><value>The caption alone on the key colour, on the monitor chosen in the caption settings (for the ATEM keyer)</value></data>
+  <data name="ToKeyNoMonitorTip" xml:space="preserve"><value>Choose the key screen's monitor in the caption settings (⚙) first</value></data>
+  <data name="KeyMissing" xml:space="preserve"><value>Key screen: monitor {0} is not connected, so it is not shown.</value></data>
+  <data name="KeyOnMainWindow" xml:space="preserve"><value>Key screen: the main window is on monitor {0}, so it is not shown there.</value></data>
+  <data name="KeyOnOutput" xml:space="preserve"><value>Key screen: monitor {0} is the congregation output screen, so it is not shown there.</value></data>
+  <data name="KeyFailed" xml:space="preserve"><value>Key screen could not be shown: {0}</value></data>
+  <data name="KeyOnOtherOutput" xml:space="preserve"><value>Key screen: monitor {0} is another output screen of the app (stage or lyrics monitor), so it is not shown there.</value></data>
+  <data name="KeyNotInPlace" xml:space="preserve"><value>Key screen: its window could not be kept over the whole of monitor {0}, so it was closed.</value></data>
 </root>

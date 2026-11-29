@@ -180,6 +180,7 @@ public partial class CaptionConsole
         if (Window.GetWindow(this) is { } window) Settings.Owner ??= window;
         else if (HostWindow() is var top and not 0) new System.Windows.Interop.WindowInteropHelper(Settings).Owner = top; // (no WPF window: an ElementHost's form)
         PlaceSettings();
+        FillKeyMonitors(); // (the monitors as they are now)
         Settings.Show();
         Settings.Activate();
     }
@@ -207,6 +208,110 @@ public partial class CaptionConsole
 
     private readonly Func<IReadOnlyList<CaptionScreen>> _screens; // read again each time the settings window opens
     private const double SettingsMinWidth = 680, SettingsMinHeight = 480;
+
+    // ---- the key screen (a053): its check box here, its monitor and colour in the settings window ----
+
+    private CaptionKeyScreen? _key; // the host's (null: it has none, and none of it is shown)
+    private bool _showingKey; // the settings window's key controls are being set from the choices: no choice of the operator
+
+    private void WireKeyScreen()
+    {
+        _key = _host.KeyScreen;
+        if (_key == null)
+        {
+            ToKey.Visibility = Settings.KeyScreenCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _key.Changed += KeyScreenChanged;
+        Settings.KeyMonitors.SelectionChanged += KeyMonitorPicked;
+        Settings.KeyMonitors.PreviewMouseWheel += ScrollPastMonitors;
+        Settings.KeyGreen.Checked += (_, _) => PickKeyColor(CaptionStyle.GreenKey);
+        Settings.KeyBlack.Checked += (_, _) => PickKeyColor(CaptionStyle.BlackKey);
+        ShowKeyScreen();
+    }
+
+    private void KeyScreenChanged(object? sender, EventArgs e) => ShowKeyScreen();
+
+    // The check box (off and saying where to choose a monitor while none is), why the screen is not shown, and the colour.
+    private void ShowKeyScreen()
+    {
+        if (_key == null) return;
+        bool chosen = _captions.Style.KeyMonitor != null;
+        ToKey.IsEnabled = chosen;
+        ToKey.ToolTip = CaptionText.Get("CaptionConsole", chosen ? "ToKeyTip" : "ToKeyNoMonitorTip");
+        KeyStatus.Text = _key.Problem;
+        KeyStatus.Visibility = _key.Problem.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _showingKey = true;
+        try { (_captions.Style.KeyColor == CaptionStyle.BlackKey ? Settings.KeyBlack : Settings.KeyGreen).IsChecked = true; }
+        finally { _showingKey = false; }
+    }
+
+    // "Not used" first, then each monitor (number, size, the primary marked); the main window's monitor and the output screen
+    // are marked and cannot be picked; a kept monitor not connected now stays in the list, chosen and marked.
+    private void FillKeyMonitors()
+    {
+        if (_key == null) return;
+        var items = new List<ComboBoxItem> { new() { Content = CaptionText.Get("CaptionSettingsWindow", "KeyNone"), Tag = null } };
+        string? chosen = _captions.Style.KeyMonitor;
+        try
+        {
+            var screens = _key.Screens();
+            foreach (var screen in screens)
+            {
+                string? refusal = _key.Refusal(screen, screens);
+                var text = CaptionText.Format("CaptionSettingsWindow", "KeyMonitorItem", CaptionKeyScreen.Label(screen.Name), (int)screen.Bounds.Width, (int)screen.Bounds.Height);
+                if (screen.Primary) text += " " + CaptionText.Get("CaptionSettingsWindow", "KeyPrimary");
+                if (refusal != null) text += " " + CaptionText.Get("CaptionSettingsWindow", refusal switch { "KeyOnOutput" => "KeyOutputMark", "KeyOnOtherOutput" => "KeyOtherOutputMark", _ => "KeyMainWindowMark" });
+                items.Add(new() { Content = text, Tag = screen.Name, IsEnabled = refusal == null });
+            }
+        }
+        catch (Exception error) { _host.WriteError("list the monitors for the key screen", error); } // (the list then has the choice only)
+        if (chosen != null && !items.Any(item => string.Equals(item.Tag as string, chosen, StringComparison.OrdinalIgnoreCase)))
+            items.Add(new() { Content = CaptionKeyScreen.Label(chosen) + " " + CaptionText.Get("CaptionSettingsWindow", "KeyMissingMark"), Tag = chosen, IsEnabled = false });
+        _keyOnBeforeNotUsed = false;
+        _showingKey = true;
+        try
+        {
+            Settings.KeyMonitors.Items.Clear();
+            foreach (var item in items) Settings.KeyMonitors.Items.Add(item);
+            Settings.KeyMonitors.SelectedItem = items.FirstOrDefault(item => string.Equals(item.Tag as string, chosen, StringComparison.OrdinalIgnoreCase)) ?? items[0];
+        }
+        finally { _showingKey = false; }
+    }
+
+    // The key screen was on when "not used" was passed in this opening of the settings window (the arrows on the closed list
+    // go through it on the way to another monitor): a monitor picked after it turns the key screen back on.
+    private bool _keyOnBeforeNotUsed;
+
+    // A monitor picked (the destination stays as it was; "not used" turns it off).
+    private void KeyMonitorPicked(object sender, SelectionChangedEventArgs e)
+    {
+        if (_showingKey || Settings.KeyMonitors.SelectedItem is not ComboBoxItem item) return;
+        var monitor = item.Tag as string;
+        if (monitor == null) _keyOnBeforeNotUsed |= _captions.Style.Key;
+        bool on = monitor != null && (_captions.Style.Key || _keyOnBeforeNotUsed);
+        if (monitor != null) _keyOnBeforeNotUsed = false;
+        _captions.SetStyle(_captions.Style with { KeyMonitor = monitor, Key = on });
+    }
+
+    // The wheel over the closed monitor list scrolls the settings window, never picks another monitor (a closed list that
+    // has the keyboard turns its choice with the wheel).
+    private void ScrollPastMonitors(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if (Settings.KeyMonitors.IsDropDownOpen) return;
+        e.Handled = true;
+        for (DependencyObject? at = Settings.KeyMonitors; at != null; at = VisualTreeHelper.GetParent(at))
+            if (at is ScrollViewer scroll)
+            {
+                scroll.ScrollToVerticalOffset(scroll.VerticalOffset - e.Delta / 120d * WheelStep(SystemParameters.WheelScrollLines, scroll.ViewportHeight));
+                return;
+            }
+    }
+
+    private void PickKeyColor(string color)
+    {
+        if (!_showingKey) _captions.SetStyle(_captions.Style with { KeyColor = color });
+    }
 
     // ---- keys ----
 
@@ -251,7 +356,7 @@ public partial class CaptionConsole
     private void OnSettingsKey(object sender, KeyEventArgs e)
     {
         if (_obs.TrySceneShortcut(e)) { e.Handled = true; return; }
-        if (e.Key != Key.Escape || e.IsRepeat || DropDownOpen(Settings.Scenes, Settings.Slides, Settings.Boxes)) return;
+        if (e.Key != Key.Escape || e.IsRepeat || DropDownOpen(Settings.Scenes, Settings.Slides, Settings.Boxes, Settings.KeyMonitors)) return;
         _editor.HideCommand.Execute(null);
         e.Handled = true;
     }

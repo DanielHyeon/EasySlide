@@ -224,6 +224,12 @@ public interface ICaptionHost
     /// <summary>The worship order kept with the recovery; null when the host keeps its own.</summary>
     ICaptionQueueRecovery? Recovery { get; }
 
+    /// <summary>
+    /// The key screen (a053) the host made with the session, which it also ends; null when it has none (the tab then shows
+    /// none of it). Read once, when the tab is made.
+    /// </summary>
+    CaptionKeyScreen? KeyScreen { get; }
+
     /// <summary>Records a failure the operator is not shown at once (the host's error log).</summary>
     void WriteError(string action, Exception error);
 }

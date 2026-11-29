@@ -328,6 +328,30 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     internal OutputWindowPlacement AudiencePlacement => _output.Current.IsOpen ? _output.Current.Placement
         : new WindowPlacementService(_settings, _display).CreateOutputPlacement(SelectedOutputDisplay ?? OutputDisplay.PrimaryFallback, false);
 
+    /// <summary>
+    /// Where the app shows an output or is set to (device pixels; the captions' key screen keeps off them): the audience
+    /// output's window, the place the chosen output display puts it, and the stage monitor's window. (The media and the
+    /// PowerPoint show go on the output display: LoadMedia's PlayerDisplay, PowerPointSlideShowControl's bounds.) The chosen
+    /// display is read, not IsOutputDisabled: it is already the new one at the first notice of a change of the output display.
+    /// </summary>
+    internal IReadOnlyList<Captions.CaptionOutputArea> OutputAreas
+    {
+        get
+        {
+            static System.Windows.Rect Area(OutputWindowPlacement place) => new(place.Left, place.Top, Math.Max(0, place.Width), Math.Max(0, place.Height));
+            var areas = new List<Captions.CaptionOutputArea>();
+            if (_output.Current.IsOpen) areas.Add(new(Area(_output.Current.Placement)));
+            if (SelectedOutputDisplay is { } audience)
+                areas.Add(new(Area(new WindowPlacementService(_settings, _display).CreateOutputPlacement(audience, false))));
+            // The stage only while its window is open or waiting for its display: a display the app chose for it by itself
+            // (StagePreferSecondary) is no output until the stage is opened.
+            if (_preview.Current.IsOpen) areas.Add(new(Area(_preview.Current.Placement), Congregation: false));
+            else if (_stageWaitingForDisplay && SelectedPreviewDisplay is { } stage)
+                areas.Add(new(new(stage.X, stage.Y, Math.Max(0, stage.Width), Math.Max(0, stage.Height)), Congregation: false));
+            return areas;
+        }
+    }
+
     public double SampleScreenHeight => _settings.Get(AxicultusSettingKeys.IsMonitorWide) ? 540d : 720d;
 
     // Hide: the output is hidden and neither Black nor Clear is on.

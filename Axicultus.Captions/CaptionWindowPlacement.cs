@@ -5,8 +5,11 @@ using System.Windows;
 
 namespace Axicultus.Wpf.Captions;
 
-/// <summary>A screen in physical pixels: its bounds, its work area (without the taskbar) and its scale (1 at 96 DPI).</summary>
-public sealed record CaptionScreen(Rect Bounds, Rect WorkArea, double Scale, bool Primary);
+/// <summary>
+/// A screen in physical pixels: its bounds, its work area (without the taskbar), its scale (1 at 96 DPI) and its Windows
+/// device name (\\.\DISPLAYn).
+/// </summary>
+public sealed record CaptionScreen(Rect Bounds, Rect WorkArea, double Scale, bool Primary, string Name = "");
 
 /// <summary>
 /// Where the caption settings window goes, in physical pixels: one coordinate space over screens of different scales.
@@ -15,7 +18,7 @@ internal static class CaptionWindowPlacement
 {
     /// <summary>The connected screens.</summary>
     public static IReadOnlyList<CaptionScreen> Screens() => [.. System.Windows.Forms.Screen.AllScreens.Select(screen => new CaptionScreen(
-        Pixels(screen.Bounds), Pixels(screen.WorkingArea), Axicultus.Interop.DesktopPixels.Scale(screen.Bounds), screen.Primary))];
+        Pixels(screen.Bounds), Pixels(screen.WorkingArea), Axicultus.Interop.DesktopPixels.Scale(screen.Bounds), screen.Primary, screen.DeviceName))];
 
     private static Rect Pixels(System.Drawing.Rectangle area) => new(area.X, area.Y, area.Width, area.Height);
 
@@ -49,6 +52,34 @@ internal static class CaptionWindowPlacement
     internal static Rect? Bounds(nint handle) =>
         handle != 0 && Axicultus.Interop.DesktopWindows.GetWindowRect(handle, out var bounds) && bounds.Width > 0
             ? new Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height) : null;
+
+    /// <summary>
+    /// A main window's rectangle in pixels as the key screen judges it: where it is, or, minimized, where it comes back to
+    /// (Windows parks a minimized window off every monitor); null when there is no such window (not made yet, or gone).
+    /// </summary>
+    internal static Rect? Main(nint handle)
+    {
+        var window = (Windows.Win32.Foundation.HWND)handle;
+        if (handle == 0 || !Windows.Win32.PInvoke.IsWindow(window)) return null;
+        var placement = new Windows.Win32.UI.WindowsAndMessaging.WINDOWPLACEMENT { length = (uint)System.Runtime.InteropServices.Marshal.SizeOf<Windows.Win32.UI.WindowsAndMessaging.WINDOWPLACEMENT>() };
+        if (!Windows.Win32.PInvoke.GetWindowPlacement(window, ref placement)) return Bounds(handle);
+        // Maximized: its monitor (its frame reaches into the neighbour by more the higher the DPI).
+        if (placement.showCmd == Windows.Win32.UI.WindowsAndMessaging.SHOW_WINDOW_CMD.SW_SHOWMAXIMIZED)
+            return Pixels(System.Windows.Forms.Screen.FromHandle(handle).Bounds);
+        if (placement.showCmd != Windows.Win32.UI.WindowsAndMessaging.SHOW_WINDOW_CMD.SW_SHOWMINIMIZED) return Bounds(handle);
+        var normal = placement.rcNormalPosition;
+        // (the restore rectangle is in workspace coordinates, from the primary monitor's work area, unless a tool window)
+        var origin = new Point();
+        const int toolWindow = 0x80;
+        if ((Windows.Win32.PInvoke.GetWindowLong(window, Windows.Win32.UI.WindowsAndMessaging.WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE) & toolWindow) == 0
+            && System.Windows.Forms.Screen.PrimaryScreen is { } primary)
+            origin = new Point(primary.WorkingArea.Left - primary.Bounds.Left, primary.WorkingArea.Top - primary.Bounds.Top);
+        var restored = new Rect(normal.left + origin.X, normal.top + origin.Y, normal.right - normal.left, normal.bottom - normal.top);
+        // Minimized from maximized: it comes back maximized on the monitor holding most of its restore rectangle.
+        return placement.flags.HasFlag(Windows.Win32.UI.WindowsAndMessaging.WINDOWPLACEMENT_FLAGS.WPF_RESTORETOMAXIMIZED)
+            ? Pixels(System.Windows.Forms.Screen.FromRectangle(new System.Drawing.Rectangle((int)restored.X, (int)restored.Y, (int)restored.Width, (int)restored.Height)).Bounds)
+            : restored;
+    }
 
     /// <summary>Puts the window at the pixel rectangle (before it is shown: no jump), with its minimum for that screen.</summary>
     internal static void Apply(Window window, Rect bounds, Size minimum)
