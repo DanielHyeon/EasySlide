@@ -176,7 +176,7 @@ public class PowerPointThumbnailPanelTests
                 using var tip = new ToolTip();
                 foreach (bool output in new[] { false, true })
                 {
-                    using var panel = new PowerPointThumbnailPanel { Width = width * 3 + 35 };
+                    using var panel = new PowerPointThumbnailPanel { Width = PanelWidthFor(width) };
                     panel.SetSlideCount(2, tip, i => new ImageCanvas
                         { PowerPoint = true, ThinSelectedBorder = output, IsNextSlide = output && i == 1 });
                     foreach (int selected in new[] { 1, 2 })
@@ -215,9 +215,9 @@ public class PowerPointThumbnailPanelTests
         {
             MonitorPresentationTests.RunOnSta(() =>
             {
-                using var preview = new PowerPointThumbnailPanel { AutoScroll = true, Size = new Size(335, 220) };
+                using var preview = new PowerPointThumbnailPanel { AutoScroll = true, Size = new Size(PanelWidthFor(100), 220) };
                 preview.CreateControl();
-                using var output = new PowerPointThumbnailPanel { Width = 335 };
+                using var output = new PowerPointThumbnailPanel { Width = PanelWidthFor(100) };
                 using var tip = new ToolTip();
                 string previewPrefix = Path.Combine(directory.FullName, "preview-");
                 string outputPrefix = Path.Combine(directory.FullName, "output-");
@@ -298,7 +298,7 @@ public class PowerPointThumbnailPanelTests
             }
             MonitorPresentationTests.RunOnSta(() =>
             {
-                using var panel = new PowerPointThumbnailPanel { AutoScroll = true, Size = new Size(335, 150) };
+                using var panel = new PowerPointThumbnailPanel { AutoScroll = true, Size = new Size(PanelWidthFor(100), 150) };
                 panel.CreateControl();
                 using var tip = new ToolTip();
                 panel.SetSlideCount(count, tip, _ => new ImageCanvas { PowerPoint = true });
@@ -345,7 +345,7 @@ public class PowerPointThumbnailPanelTests
             }
             MonitorPresentationTests.RunOnSta(() =>
             {
-                using var panel = new PowerPointThumbnailPanel { Width = 335 };
+                using var panel = new PowerPointThumbnailPanel { Width = PanelWidthFor(100) };
                 using var tip = new ToolTip();
                 panel.SetSlideCount(count, tip, _ => new ImageCanvas { PowerPoint = true });
                 panel.Display(deck, count, tip);
@@ -382,19 +382,19 @@ public class PowerPointThumbnailPanelTests
             }
             MonitorPresentationTests.RunOnSta(() =>
             {
-                using var panel = new PowerPointThumbnailPanel { Width = 335 };
+                using var panel = new PowerPointThumbnailPanel { Width = PanelWidthFor(100) };
                 using var tip = new ToolTip();
                 panel.SetSlideCount(count, tip, _ => new ImageCanvas { PowerPoint = true });
                 // No picture exported yet: the 4:3 placeholder, and the size is read again on the next display.
                 panel.Display(deck, 1, tip);
                 Assert.All(Enumerable.Range(0, count), i => Assert.Equal(new Size(100, 75), panel.SlideAt(i).Size));
                 Export(160, 90);
-                panel.Width = 395; // cells 120 wide
+                panel.Width = PanelWidthFor(120);
                 panel.Display(deck, 1, tip);
                 Assert.All(Enumerable.Range(0, count), i => Assert.Equal(new Size(120, 72), panel.SlideAt(i).Size));
 
                 Remove();
-                panel.Width = 455; // cells 140 wide
+                panel.Width = PanelWidthFor(140);
                 panel.Display(deck, 1, tip);
                 Assert.All(Enumerable.Range(0, count), i => Assert.Equal(new Size(140, 84), panel.SlideAt(i).Size));
 
@@ -406,6 +406,350 @@ public class PowerPointThumbnailPanelTests
 
                 panel.Display(Path.Combine(directory.FullName, "other-"), 1, tip);
                 Assert.All(Enumerable.Range(0, count), i => Assert.Equal(new Size(140, 105), panel.SlideAt(i).Size));
+            });
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static int ScrollBar => SystemInformation.VerticalScrollBarWidth;
+
+    // A panel width whose thumbnails are this wide: three cells (thumbnail and its 3-px margins) and the scroll bar's place.
+    private static int PanelWidthFor(int thumbnail) => thumbnail * 3 + 18 + ScrollBar;
+
+    // Null when the first row holds exactly the first three thumbnails, the third ending before the vertical scroll
+    // bar's place (kept whether or not the bar shows); otherwise what is wrong.
+    private static string RowProblem(PowerPointThumbnailPanel panel)
+    {
+        var first = panel.SlideAt(0);
+        var third = panel.SlideAt(2);
+        int room = panel.ClientSize.Width + (panel.VerticalScroll.Visible ? ScrollBar : 0) - ScrollBar - panel.Padding.Right;
+        int cell = first.Width + first.Margin.Horizontal;
+        if (panel.SlideAt(1).Top != first.Top || third.Top != first.Top)
+            return $"the third thumbnail is not on the first row (tops {first.Top}, {panel.SlideAt(1).Top}, {third.Top})";
+        if (panel.Controls.Count > 3 && panel.SlideAt(3).Top <= first.Top)
+            return "the fourth thumbnail is on the first row";
+        if (third.Right + third.Margin.Right > room)
+            return $"the third thumbnail's cell ends at {third.Right + third.Margin.Right}, past {room}";
+        if (4 * cell <= room - panel.Padding.Left)
+            return $"four {cell}-px cells would fit in {room - panel.Padding.Left}";
+        return null;
+    }
+
+    private static void WriteDeck(string deck, int count)
+    {
+        using var slide = new Bitmap(160, 90);
+        for (int number = 1; number <= count; number++)
+            slide.Save(SlideImageManifest.ImagePath(deck, number), ImageFormat.Png);
+    }
+
+    // a055: at 125% (a 21-px scroll bar) a deck re-laid out at a new width while its scroll bar showed went two per row.
+    // Widths up by one pixel with Display (as the columns' Resize handlers call it), then down again with no Display
+    // (the panel refits itself), then a few wide ones.
+    [Fact]
+    public void ThreeThumbnailsShareTheFirstRowAtEveryWidth()
+    {
+        var directory = Directory.CreateTempSubdirectory("axicultus-thumbnail-rows-");
+        try
+        {
+            const int count = 18;
+            string deck = Path.Combine(directory.FullName, "deck-");
+            WriteDeck(deck, count);
+            MonitorPresentationTests.RunOnSta(() =>
+            {
+                using var panel = new PowerPointThumbnailPanel { AutoScroll = true, Size = new Size(300, 400) };
+                panel.CreateControl();
+                using var tip = new ToolTip();
+                panel.SetSlideCount(count, tip, _ => new ImageCanvas { PowerPoint = true });
+                var problems = new System.Collections.Generic.List<string>();
+                void Check(string pass, int width)
+                {
+                    if (RowProblem(panel) is { } problem)
+                        problems.Add($"{pass} {width} (scroll bar {panel.VerticalScroll.Visible}): {problem}");
+                }
+                foreach (int width in Enumerable.Range(300, 1001).Concat([1500, 1800, 2200, 2500, 2800]))
+                {
+                    panel.Width = width;
+                    panel.Display(deck, 1, tip);
+                    Check("up, Display at", width);
+                }
+                foreach (int width in Enumerable.Range(300, 1001).Reverse())
+                {
+                    panel.Width = width;
+                    Check("down, no Display at", width);
+                }
+                Assert.True(problems.Count == 0, $"{problems.Count} widths ({problems.Count(p => p.Contains("not on the first row"))} " +
+                    "two per row): " + string.Join(" | ", problems.Where(p => p.Contains("not on the first row")).Concat(problems).Take(5)));
+            }, 120);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ThreeSlidesWithoutAScrollBarShareTheFirstRow()
+    {
+        var directory = Directory.CreateTempSubdirectory("axicultus-thumbnail-rows-");
+        try
+        {
+            string deck = Path.Combine(directory.FullName, "deck-");
+            WriteDeck(deck, 3);
+            MonitorPresentationTests.RunOnSta(() =>
+            {
+                using var panel = new PowerPointThumbnailPanel { AutoScroll = true, Size = new Size(300, 1000) };
+                panel.CreateControl();
+                using var tip = new ToolTip();
+                panel.SetSlideCount(3, tip, _ => new ImageCanvas { PowerPoint = true });
+                foreach (int width in Enumerable.Range(0, 51).Select(i => 300 + i * 50))
+                {
+                    panel.Width = width;
+                    panel.Display(deck, 1, tip);
+                    Assert.False(panel.VerticalScroll.Visible);
+                    Assert.Null(RowProblem(panel));
+                }
+            });
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    // The column hidden (the caption tab) while the window changes: shown again, its thumbnails fit its new width.
+    [Fact]
+    public void ThumbnailsFitAWidthReachedWhileTheColumnWasHidden()
+    {
+        var directory = Directory.CreateTempSubdirectory("axicultus-thumbnail-rows-");
+        try
+        {
+            const int count = 18;
+            string deck = Path.Combine(directory.FullName, "deck-");
+            WriteDeck(deck, count);
+            MonitorPresentationTests.RunOnSta(() =>
+            {
+                using var column = new Panel { Size = new Size(PanelWidthFor(200), 400) };
+                column.CreateControl();
+                var panel = new PowerPointThumbnailPanel { AutoScroll = true, Dock = DockStyle.Fill };
+                column.Controls.Add(panel);
+                using var tip = new ToolTip();
+                panel.SetSlideCount(count, tip, _ => new ImageCanvas { PowerPoint = true });
+                panel.Display(deck, 1, tip);
+                Assert.Equal(200, panel.SlideAt(0).Width);
+                column.Visible = false;
+                column.Width = PanelWidthFor(300);
+                column.Visible = true;
+                Assert.Equal(300, panel.SlideAt(0).Width);
+                Assert.Null(RowProblem(panel));
+            });
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    // The scroll bar at 100%, 125%, 150% and 200%: three cells fit beside its place and four do not.
+    [Theory]
+    [InlineData(17)]
+    [InlineData(21)]
+    [InlineData(26)]
+    [InlineData(34)]
+    public void ThumbnailWidthFitsThreeBesideTheScrollBar(int scrollBar)
+    {
+        foreach (int inner in Enumerable.Range(0, 3001))
+        {
+            int width = PowerPointThumbnailPanel.ThumbnailWidth(inner, scrollBar, 0, 6);
+            Assert.True(width >= 1);
+            int room = inner - scrollBar;
+            if (room >= 3 * (1 + 6))
+            {
+                Assert.True(3 * (width + 6) <= room, $"three {width}-px thumbnails in {room}");
+                Assert.True(4 * (width + 6) > room, $"four {width}-px thumbnails in {room}");
+            }
+        }
+        Assert.Equal(98, PowerPointThumbnailPanel.ThumbnailWidth(335, 21, 0, 6));
+        Assert.Equal(96, PowerPointThumbnailPanel.ThumbnailWidth(335, 21, 6, 6)); // the panel's padding too
+    }
+
+    [Fact]
+    public void ATinyPanelKeepsThumbnailsAtLeastOnePixelWide()
+    {
+        MonitorPresentationTests.RunOnSta(() =>
+        {
+            using var panel = new PowerPointThumbnailPanel { AutoScroll = true, Size = new Size(10, 10) };
+            panel.CreateControl();
+            using var tip = new ToolTip();
+            panel.SetSlideCount(4, tip, _ => new ImageCanvas { PowerPoint = true });
+            panel.Display(Path.Combine(Path.GetTempPath(), "a055-not-exported-"), 1, tip);
+            Assert.All(panel.Controls.Cast<ImageCanvas>(), canvas => Assert.Equal(1, canvas.Width));
+            panel.Width = 1;
+            Assert.All(panel.Controls.Cast<ImageCanvas>(), canvas => Assert.Equal(1, canvas.Width));
+        });
+    }
+
+    // A form shown off the screens without taking activation: the panel's scroll bars behave as in the app's shown window
+    // (a panel that only has a handle does not always toggle them the same way).
+    private sealed class OffScreenHost : Form
+    {
+        public OffScreenHost()
+        {
+            StartPosition = FormStartPosition.Manual;
+            Bounds = new Rectangle(-21000, -21000, 300, 200);
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+        }
+        protected override bool ShowWithoutActivation => true;
+    }
+
+    // a055 review: one large size step (maximize, restore, a splitter dragged far) while the vertical scroll bar comes or
+    // goes. After the panel's own refit, and again after the column's Resize handler calls Display: three per row, no
+    // horizontal scroll bar, the vertical one shown when the rows are taller than the panel, the last slide reachable.
+    [Theory]
+    [InlineData("700,2800")]
+    [InlineData("2800,600")]
+    [InlineData("1078,316")]
+    [InlineData("1078,236,1078")]
+    public void OneLargeSizeStepKeepsThreePerRowAndTheScrollBars(string steps)
+    {
+        int[] widths = steps.Split(',').Select(int.Parse).ToArray();
+        var directory = Directory.CreateTempSubdirectory("axicultus-thumbnail-rows-");
+        try
+        {
+            const int count = 18;
+            string deck = Path.Combine(directory.FullName, "deck-");
+            WriteDeck(deck, count);
+            MonitorPresentationTests.RunOnSta(() =>
+            {
+                using var host = new OffScreenHost();
+                var panel = new PowerPointThumbnailPanel { AutoScroll = true, Bounds = new Rectangle(0, 0, widths[0], 600) };
+                host.Controls.Add(panel);
+                host.Show();
+                using var tip = new ToolTip();
+                panel.SetSlideCount(count, tip, _ => new ImageCanvas { PowerPoint = true });
+                panel.Display(deck, 1, tip);
+                void Check(string when)
+                {
+                    string problem = RowProblem(panel);
+                    Assert.True(problem == null, $"{when}: {problem}");
+                    Assert.False(panel.HorizontalScroll.Visible, $"{when}: a horizontal scroll bar");
+                    var last = panel.SlideAt(count - 1);
+                    int extent = last.Bottom + last.Margin.Bottom - panel.AutoScrollPosition.Y;
+                    Assert.True(extent <= panel.ClientSize.Height || panel.VerticalScroll.Visible,
+                        $"{when}: rows {extent} high in a {panel.ClientSize.Height}-px panel with no vertical scroll bar");
+                    panel.ScrollControlIntoView(last);
+                    Assert.True(last.Bottom <= panel.ClientSize.Height, $"{when}: the last slide cannot be scrolled into view ({last.Bounds})");
+                }
+                foreach (int width in widths.Skip(1))
+                {
+                    panel.Width = width;
+                    Check($"{steps} at {width}, refitted by the panel");
+                    panel.Display(deck, 1, tip);
+                    Check($"{steps} at {width}, then Display");
+                }
+            });
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    // Hidden by its own Visible flag (another kind of item in the column), the panel does no refit work for size changes;
+    // shown again, it fits the size it has then.
+    [Fact]
+    public void APanelHiddenByItsOwnFlagIsRefittedWhenShown()
+    {
+        var directory = Directory.CreateTempSubdirectory("axicultus-thumbnail-rows-");
+        try
+        {
+            const int count = 18;
+            string deck = Path.Combine(directory.FullName, "deck-");
+            WriteDeck(deck, count);
+            MonitorPresentationTests.RunOnSta(() =>
+            {
+                using var tip = new ToolTip();
+                using var panel = new PowerPointThumbnailPanel { AutoScroll = true, Size = new Size(PanelWidthFor(200), 400) };
+                panel.CreateControl();
+                panel.SetSlideCount(count, tip, _ => new ImageCanvas { PowerPoint = true });
+                panel.Display(deck, 1, tip);
+                panel.Visible = false;
+                panel.Width = PanelWidthFor(300);
+                Assert.Equal(200, panel.SlideAt(0).Width);
+                panel.Visible = true;
+                Assert.Equal(300, panel.SlideAt(0).Width);
+                Assert.Null(RowProblem(panel));
+
+                using var column = new Panel { Size = new Size(PanelWidthFor(200), 400) };
+                column.CreateControl();
+                var docked = new PowerPointThumbnailPanel { AutoScroll = true, Dock = DockStyle.Fill };
+                column.Controls.Add(docked);
+                docked.SetSlideCount(count, tip, _ => new ImageCanvas { PowerPoint = true });
+                docked.Display(deck, 1, tip);
+                docked.Visible = false;
+                column.Width = PanelWidthFor(300);
+                Assert.Equal(200, docked.SlideAt(0).Width);
+                docked.Visible = true;
+                Assert.Equal(300, docked.SlideAt(0).Width);
+                Assert.Null(RowProblem(docked));
+            });
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    // Without a window handle AutoScroll can mark the vertical scroll bar shown while the client width still includes it.
+    [Fact]
+    public void AHandlelessPanelKeepsTheScrollBarsPlaceOnce()
+    {
+        var directory = Directory.CreateTempSubdirectory("axicultus-thumbnail-rows-");
+        try
+        {
+            const int count = 18;
+            string deck = Path.Combine(directory.FullName, "deck-");
+            WriteDeck(deck, count);
+            MonitorPresentationTests.RunOnSta(() =>
+            {
+                using var tip = new ToolTip();
+                using var panel = new PowerPointThumbnailPanel { AutoScroll = true, Size = new Size(PanelWidthFor(100), 150) };
+                panel.SetSlideCount(count, tip, _ => new ImageCanvas { PowerPoint = true });
+                panel.Display(deck, 1, tip);
+                panel.ResetSelection();
+                panel.Display(deck, 1, tip);
+                Assert.False(panel.IsHandleCreated);
+                Assert.Equal(100, panel.SlideAt(0).Width);
+            });
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ThePanelsPaddingAndTheThumbnailsMarginsAreLeftOut()
+    {
+        var directory = Directory.CreateTempSubdirectory("axicultus-thumbnail-rows-");
+        try
+        {
+            const int count = 18;
+            string deck = Path.Combine(directory.FullName, "deck-");
+            WriteDeck(deck, count);
+            MonitorPresentationTests.RunOnSta(() =>
+            {
+                using var tip = new ToolTip();
+                using var panel = new PowerPointThumbnailPanel
+                    { AutoScroll = true, Padding = new Padding(5, 0, 7, 0), Size = new Size(300 + 3 * 10 + 12 + ScrollBar, 400) };
+                panel.CreateControl();
+                panel.SetSlideCount(count, tip, _ => new ImageCanvas { PowerPoint = true, Margin = new Padding(4, 3, 6, 3) });
+                panel.Display(deck, 1, tip);
+                Assert.Equal(100, panel.SlideAt(0).Width);
+                Assert.Null(RowProblem(panel));
             });
         }
         finally
@@ -430,7 +774,7 @@ public class PowerPointThumbnailPanelTests
             }
             MonitorPresentationTests.RunOnSta(() =>
             {
-                using var panel = new PowerPointThumbnailPanel { Width = 755 }; // cells 240 wide
+                using var panel = new PowerPointThumbnailPanel { Width = PanelWidthFor(240) };
                 using var tip = new ToolTip();
                 panel.SetSlideCount(count, tip, _ => new ImageCanvas { PowerPoint = true });
                 panel.Display(deck, 1, tip);
@@ -444,7 +788,7 @@ public class PowerPointThumbnailPanelTests
                     }
                 }
                 PaintAll();
-                panel.Width = 995; // cells 320 wide
+                panel.Width = PanelWidthFor(320);
                 panel.Display(deck, 1, tip);
                 PaintAll();
                 panel.Display(deck, 2, tip);
