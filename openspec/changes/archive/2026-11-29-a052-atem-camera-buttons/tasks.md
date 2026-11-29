@@ -33,7 +33,7 @@
 - [x] 3.1 묶음(Phase 1, 2)마다 적대적 리뷰(구현자와 다른 에이전트) 지적 사항 처리
 - [x] 3.2 묶음마다 `/code-review`
 - [x] 3.3 총괄 완료 검증(그림 포함)과 "검증 결과" 기록. 사람이 확인할 것(design 3)을 방송 PC에서 따라 할 수 있는 순서로 적기
-- [ ] 3.4 커밋·푸시, 아카이브(새 `openspec/specs/atem-camera-switch/spec.md`)
+- [x] 3.4 커밋·푸시, 아카이브(새 `openspec/specs/atem-camera-switch/spec.md`)
 
 ## 검증 결과
 
