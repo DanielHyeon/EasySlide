@@ -214,7 +214,7 @@ public sealed partial class CaptionConsoleTests
         await Idle(console);
         console.StepStrip.UpdateLayout();
         var peer = (ListBoxAutomationPeer)UIElementAutomationPeer.CreatePeerForElement(console.StepStrip);
-        Assert.Equal(["1장 · 일장", "2장 · 이장"], (peer.GetChildren() ?? []).Select(child => child.GetName()));
+        Assert.Equal(["1장 · 일장 둘째 줄", "2장 · 이장"], (peer.GetChildren() ?? []).Select(child => child.GetName()));
     });
 
     [Fact]

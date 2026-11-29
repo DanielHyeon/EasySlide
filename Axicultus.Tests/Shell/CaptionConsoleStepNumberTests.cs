@@ -58,7 +58,7 @@ public sealed partial class CaptionConsoleTests
 
         var (card, number, texts) = Card(console, 0);
         Assert.Equal("1", number.Text);
-        var text = Assert.Single(texts, block => block.Text == editor.Steps[0].Text);
+        var text = Assert.Single(texts, block => block.Text == Axicultus.Core.LyricWordBreaks.ForDisplay(editor.Steps[0].Text));
         Assert.DoesNotContain(texts, block => block.Text == "1장"); // no label line
         var badge = Bounds(number.Parent as FrameworkElement ?? number, card);
         var words = Bounds(text, card);

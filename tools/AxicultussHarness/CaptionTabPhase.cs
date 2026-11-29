@@ -368,6 +368,9 @@ internal static partial class Program
             Stage("captiontab steps");
             var editor = (CaptionConsoleViewModel)console.DataContext;
             Check(editor.Steps.Count == host.OutputPages.Count && editor.CurrentStep == editor.Steps[0], $"the steps are the output's {host.OutputPages.Count} pages, the first current");
+            Check(editor.Steps.Select(step => step.Text).SequenceEqual(host.OutputPages.Select(page => Regex.Replace(page.Text, @"\s+", " ").Trim())),
+                $"a054: each step's card has its page's whole text in one paragraph; the first: '{Trim(editor.Steps[0].Text, 60)}'");
+            Note($"a054: pages of several lines in this item: {host.OutputPages.Count(page => page.Text.Split('\n').Count(line => line.Trim().Length > 0) > 1)} of {host.OutputPages.Count}");
             console.StepStrip.SelectedItem = editor.Steps[2]; // a step picked (a click on it)
             bool turned = await Until(() => Gf.OutputItem.CurSlide == 3 && session.PublicText == host.OutputPages[2].Text, 3000);
             Check(turned && editor.CurrentStep == editor.Steps[2], "a picked step turns the output column to that page and the caption follows: " + State());

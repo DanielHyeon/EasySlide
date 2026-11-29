@@ -12,7 +12,7 @@ namespace Axicultus.Wpf.Captions;
 /// its position text (the same as Label).</summary>
 internal sealed record CaptionStep(int Slide, int Row, string Label, string Name, string Text, ImageSource? Thumbnail)
 {
-    /// <summary>What a screen reader reads for the step: its name in words and its first line.</summary>
+    /// <summary>What a screen reader reads for the step: its name in words and its text.</summary>
     public string Spoken => Text.Length > 0 ? $"{Name} · {Text}" : Name;
 }
 
