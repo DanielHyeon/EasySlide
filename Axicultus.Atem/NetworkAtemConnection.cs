@@ -88,7 +88,7 @@ internal sealed class NetworkAtemConnection : AtemConnectionBase
     /// 192.168.0.1, "192.168.010.240" (octal) is 192.168.8.240, "0x7f.0.0.1" is 127.0.0.1. A leading zero is refused,
     /// so the operator sees the address is wrong instead of reaching another host.
     /// </summary>
-    private static IPAddress? Dotted(string address)
+    internal static IPAddress? Dotted(string address)
     {
         var parts = address.Split('.');
         if (parts.Length != 4) return null;

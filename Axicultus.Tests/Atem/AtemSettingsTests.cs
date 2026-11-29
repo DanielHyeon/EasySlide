@@ -32,6 +32,22 @@ public sealed class AtemSettingsTests : IDisposable
         Assert.False(Directory.Exists(_folder));
     }
 
+    // The common case at every start (no atem.json): read without an exception, not even a caught one.
+    [Fact]
+    public void AMissingFileIsReadWithoutAnException()
+    {
+        Directory.CreateDirectory(_folder);
+        int thread = Environment.CurrentManagedThreadId, thrown = 0;
+        void Count(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+        {
+            if (Environment.CurrentManagedThreadId == thread) thrown++;
+        }
+        AppDomain.CurrentDomain.FirstChanceException += Count;
+        try { Assert.Equal(new AtemSettings(), AtemSettings.Read(_folder)); }
+        finally { AppDomain.CurrentDomain.FirstChanceException -= Count; }
+        Assert.Equal(0, thrown);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("not json")]
@@ -56,6 +72,9 @@ public sealed class AtemSettingsTests : IDisposable
     [InlineData("{\"mode\":\"notUsed\",\"address\":\"10.0.0.5\"}", AtemMode.NotUsed, "10.0.0.5")]
     [InlineData("{\"mode\":\"usb \",\"address\":\"\"}", AtemMode.Usb, "")]
     [InlineData("{\"mode\":\"\\tNetwork\\n\",\"address\":\"10.0.0.5\"}", AtemMode.Network, "10.0.0.5")]
+    // a lone surrogate escape: valid JSON, not a string .NET can hold
+    [InlineData("{\"mode\":\"\\ud800\",\"address\":\"10.0.0.5\"}", AtemMode.NotUsed, "10.0.0.5")]
+    [InlineData("{\"mode\":\"usb\",\"address\":\"\\udc00\"}", AtemMode.Usb, "")]
     public void EachFieldReadsOnItsOwn(string json, AtemMode mode, string address) =>
         Assert.Equal(new AtemSettings(mode, address), ReadFile(json));
 

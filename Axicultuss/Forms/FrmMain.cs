@@ -111,6 +111,13 @@ public partial class FrmMain : Form
         Gf.SplashScreenCanClose = true;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnMonitorSettingsChanged;
         Disposed += (_, _) => Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnMonitorSettingsChanged;
+        // First, before any WPF object (the ATEM row, the captions): an exception that reaches the WPF dispatcher would
+        // otherwise leave Application.Run and end the app (a047 design 2g.1). Kept until the form is disposed (the caption
+        // tab's last save and anything queued while it closes are still caught).
+        var endCatching = CatchCaptionExceptions(System.Windows.Threading.Dispatcher.CurrentDispatcher,
+            error => WriteDebugLogThrottled("WPF (camera captions, ATEM)", error));
+        Disposed += (_, _) => endCatching();
+        StartAtemAfterFirstPaint(); // the ATEM camera buttons (FrmMain.Atem.cs), under the caption strip
         StartCaptions(); // the camera caption tab (FrmMain.Captions.cs)
 
         // Test resource extraction (25.12.26)

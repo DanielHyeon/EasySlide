@@ -16,6 +16,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Axicultus;
+using Axicultus.Atem;
 using Axicultus.Captions;
 using Axicultus.Util;
 using Axicultus.Wpf.Captions;
@@ -216,6 +217,25 @@ internal static partial class Program
             Check(shortcuts.All(pair => Field<ToolStripMenuItem>(form, pair.Key)!.ShortcutKeys == pair.Value),
                 "the existing menu keys are as before: " + string.Join(", ", shortcuts.Select(pair => $"{pair.Key}={Field<ToolStripMenuItem>(form, pair.Key)!.ShortcutKeys}")));
             Picture(form, "start");
+            // a052: the ATEM camera buttons, not used in the copy (no atem.json): the row docked right under the strip, over the
+            // output column, its four cameras off, only its settings button on. Nothing here presses one or opens the settings.
+            {
+                var atemHost = Field<ElementHost>(form, "_atemHost");
+                var row = Field<AtemCameraSwitch>(form, "_atem")?.Row;
+                Sw.Controls.Button? Part(string name) => row == null ? null : Field<Sw.Controls.Button>(row, name);
+                var cameras = Enumerable.Range(1, 4).Select(n => Part("Camera" + n)).ToList();
+                Check(atemHost is { Visible: true, Height: > 0 } && atemHost.Parent == outputPanel && atemHost.Top == stripHost.Bottom && outputColumn.Top == atemHost.Bottom
+                        && cameras.All(camera => camera is { IsEnabled: false }) && Part("SettingsButton") is { IsEnabled: true }
+                        && !File.Exists(Path.Combine(CaptionStorage.Folder(), AtemSettings.FileName)),
+                    $"the ATEM camera row is right under the strip (strip {stripHost.Top}-{stripHost.Bottom}, row {atemHost?.Top}-{atemHost?.Bottom} px, " +
+                    $"{row?.ActualWidth:0.#}x{row?.ActualHeight:0.#} DIP; output column from {outputColumn.Top}), cameras '{string.Join("|", cameras.Select(c => c?.Content))}' " +
+                    $"all off, settings on, no atem.json in the copy: '{(row == null ? "" : Field<Sw.Controls.TextBlock>(row, "StatusText")?.Text)}'");
+                Picture(form, "atem");
+                if (row != null)
+                {
+                    await AtemWidthPictures(row, "default");
+                }
+            }
             int[] splitsAtStart = [.. SplitContainers(form).Select(s => s.SplitterDistance)];
             Check(splitsAtStart.SequenceEqual(_splittersBefore), "the splitters at the start, with the strip in, are the saved ones: " +
                 string.Join(", ", Splitters.Select((name, i) => $"{name} saved {_splittersBefore[i]}, now {splitsAtStart[i]}")));
@@ -408,6 +428,16 @@ internal static partial class Program
                     $"{(keyboard as Sw.FrameworkElement)?.Name}), back on the surface not ({router.TypingInCaptions()})");
                 if (!session.Visible) onAirItem.PerformClick(); // (on air again for the region checks)
                 await Settle(500);
+            }
+
+            // ---- a052: the ATEM row and the keyboard, on the live tab with pages in the output column ----
+            if (Field<AtemCameraSwitch>(form, "_atem")?.Row is { } keyboardRow)
+            {
+                tabItem.PerformClick(); // the live tab
+                await Settle(800);
+                await AtemKeyboardChecks(form, list, keyboardRow);
+                tabItem.PerformClick(); // the caption tab again
+                await Settle(800);
             }
 
             // ---- region display 0, 1, 2 (the default format's Def_Region) ----
@@ -686,6 +716,7 @@ internal static partial class Program
             tabItem.PerformClick(); // the live tab at that size
             await Settle(800);
             Picture(form, "least-width-live");
+            if (Field<AtemCameraSwitch>(form, "_atem")?.Row is { } atemRow) await AtemWidthPictures(atemRow, "least-width");
             Note($"live tab at the least width: output column {outputColumn.Width}x{outputColumn.Height}, preview {previewColumn.Width}x{previewColumn.Height}");
             tabItem.PerformClick();
             form.Size = form.MinimumSize;

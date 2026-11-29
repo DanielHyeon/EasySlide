@@ -25,9 +25,11 @@ public sealed record AtemSettings(AtemMode Mode = AtemMode.NotUsed, string Addre
     /// </summary>
     public static AtemSettings Read(string folder)
     {
+        string path = Path.Combine(folder, FileName);
+        if (!File.Exists(path)) return new(); // (the usual start, without an exception; one removed meanwhile is caught below)
         try
         {
-            using var file = JsonDocument.Parse(ReadText(Path.Combine(folder, FileName)), Lenient);
+            using var file = JsonDocument.Parse(ReadText(path), Lenient);
             if (file.RootElement.ValueKind != JsonValueKind.Object) return new();
             var mode = Text(file.RootElement, "mode")?.Trim().ToLowerInvariant() switch
             {
@@ -84,6 +86,10 @@ public sealed record AtemSettings(AtemMode Mode = AtemMode.NotUsed, string Addre
         _ => null,
     };
 
-    private static string? Text(JsonElement file, string name) =>
-        file.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    private static string? Text(JsonElement file, string name)
+    {
+        if (!file.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.String) return null;
+        try { return value.GetString(); }
+        catch (InvalidOperationException) { return null; } // (valid JSON, but a lone surrogate escape: no .NET string)
+    }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 using System.Windows.Threading;
@@ -33,6 +34,27 @@ public sealed class CaptionWiringTests
         Assert.Throws<InvalidOperationException>(() => Pump(dispatcher, () => false, 300));
         Assert.Equal(2, logged.Count);
     });
+
+    // a052 review S2: the dispatcher's catch is on before any WPF object of the form is made (the ATEM row is made before
+    // the captions), once, in Form1_Load; the captions' start no longer attaches it.
+    [Fact]
+    public void TheWpfCatchIsOnBeforeTheAtemRowAndTheCaptions()
+    {
+        string forms = Path.Combine(Root(), "Axicultuss", "Forms");
+        string load = File.ReadAllText(Path.Combine(forms, "FrmMain.cs"));
+        load = load[load.IndexOf("private void Form1_Load", StringComparison.Ordinal)..];
+        int catching = load.IndexOf("CatchCaptionExceptions(", StringComparison.Ordinal);
+        Assert.InRange(catching, 0, load.IndexOf("StartAtem", StringComparison.Ordinal));
+        Assert.True(catching < load.IndexOf("StartCaptions();", StringComparison.Ordinal));
+        Assert.DoesNotContain("CatchCaptionExceptions(", File.ReadAllText(Path.Combine(forms, "FrmMain.Captions.cs")).Replace("static Action CatchCaptionExceptions(", ""));
+    }
+
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(dir!.FullName, "Axicultus.sln"))) dir = dir.Parent;
+        return dir.FullName;
+    }
 
     private static void Pump(Dispatcher dispatcher, Func<bool> done, int milliseconds = 3000)
     {

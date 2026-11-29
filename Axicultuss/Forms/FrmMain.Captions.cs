@@ -56,12 +56,7 @@ public partial class FrmMain : ICaptionCommands
     {
         try
         {
-            // First, before any WPF object of the captions: an exception that reaches the WPF dispatcher would otherwise
-            // leave Application.Run and end the app (a047 design 2g.1). Kept until the form is disposed (the tab's last
-            // save and anything queued while it closes are still caught).
-            var endCatching = CatchCaptionExceptions(System.Windows.Threading.Dispatcher.CurrentDispatcher,
-                error => WriteDebugLogThrottled("camera captions (WPF)", error));
-            Disposed += (_, _) => endCatching();
+            // (the WPF dispatcher's exceptions are caught from Form1_Load on, before the ATEM row and these)
             _captionPicks = new WorshipListPicks(WorshipListItems, SystemInformation.DoubleClickTime);
             _globalShortcuts.TypingInCaptions = () => IsCaptionTextInput(SwInput.Keyboard.FocusedElement, _captionConsole, _captionConsole?.Settings);
             _captionHost = new WinFormsCaptionHost(this);

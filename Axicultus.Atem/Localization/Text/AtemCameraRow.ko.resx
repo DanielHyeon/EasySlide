@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Name" xml:space="preserve"><value>ATEM 카메라 전환</value></data>
+  <data name="Camera" xml:space="preserve"><value>카메라 {0}</value></data>
+  <data name="OnProgram" xml:space="preserve"><value>송출 중</value></data>
+  <data name="Settings" xml:space="preserve"><value>ATEM 연결 설정</value></data>
+  <data name="Reconnect" xml:space="preserve"><value>다시 연결</value></data>
+  <data name="NotUsed" xml:space="preserve"><value>ATEM을 쓰지 않음 · ⚙에서 켜기</value></data>
+  <data name="NotConnected" xml:space="preserve"><value>ATEM에 연결되지 않았습니다</value></data>
+  <data name="Connecting" xml:space="preserve"><value>ATEM에 연결하는 중…</value></data>
+  <data name="Connected" xml:space="preserve"><value>ATEM에 연결됨</value></data>
+  <data name="FailureInvalidAddress" xml:space="preserve"><value>ATEM의 주소가 잘못되었습니다. ⚙에서 고치세요</value></data>
+  <data name="FailureNoResponse" xml:space="preserve"><value>ATEM이 응답하지 않습니다. 주소와 랜선을 확인하세요(계속 다시 시도합니다)</value></data>
+  <data name="FailureConnectionLost" xml:space="preserve"><value>ATEM 연결이 끊겼습니다. 랜선을 확인하세요(계속 다시 시도합니다)</value></data>
+  <data name="FailureRefused" xml:space="preserve"><value>ATEM이 연결을 받지 않았습니다. 다른 프로그램이 연결 자리를 모두 쓰고 있을 수 있습니다(계속 다시 시도합니다)</value></data>
+  <data name="FailureSdkNotFound" xml:space="preserve"><value>ATEM Software Control을 찾을 수 없습니다(설치되지 않았거나 64비트 구성 요소가 없습니다). USB로 쓰려면 설치하세요</value></data>
+  <data name="FailureSdkIncompatible" xml:space="preserve"><value>설치된 ATEM Software Control의 버전과 맞지 않습니다. 이더넷으로 연결해 보세요</value></data>
+  <data name="FailureUsbNoResponse" xml:space="preserve"><value>USB로 응답하는 ATEM이 없습니다. USB 케이블과 ATEM의 전원을 확인하세요(30초마다 다시 시도합니다)</value></data>
+  <data name="FailureIncompatibleFirmware" xml:space="preserve"><value>ATEM의 펌웨어가 설치된 ATEM Software Control과 맞지 않습니다. 펌웨어를 업데이트한 뒤 다시 연결하세요</value></data>
+  <data name="FailureCorruptData" xml:space="preserve"><value>ATEM에서 읽을 수 없는 자료가 왔습니다. 다시 연결해 보세요</value></data>
+  <data name="FailureStateSync" xml:space="preserve"><value>ATEM의 상태를 받아 오지 못했습니다. 다시 연결해 보세요</value></data>
+  <data name="FailureStateSyncTimedOut" xml:space="preserve"><value>ATEM의 상태를 받아 오다 시간이 지났습니다. 다시 연결해 보세요</value></data>
+  <data name="FailureUsbConnectTimedOut" xml:space="preserve"><value>USB 연결이 제시간에 끝나지 않았습니다. USB 케이블과 ATEM의 전원을 확인하고 다시 연결해 보세요. 그래도 안 되면 앱을 다시 시작하세요</value></data>
+  <data name="FailureUsbConnectionLost" xml:space="preserve"><value>USB 연결이 끊겼습니다. 다른 프로그램이 제어를 가져갔을 수 있습니다</value></data>
+  <data name="FailureUnexpected" xml:space="preserve"><value>ATEM에 연결하지 못했습니다. 다시 연결해 보세요</value></data>
+</root>

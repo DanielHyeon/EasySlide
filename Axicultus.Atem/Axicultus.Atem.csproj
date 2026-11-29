@@ -7,7 +7,7 @@
     <TargetFramework>net11.0-windows7.0</TargetFramework>
     <RootNamespace>Axicultus.Atem</RootNamespace>
     <AssemblyName>Axicultus.Atem</AssemblyName>
-    <!-- Phase 2 puts the camera button control here -->
+    <!-- the camera button row and the connection settings window -->
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
   </PropertyGroup>
@@ -17,6 +17,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- the UI texts (UiTextCatalog), as the caption library's -->
+    <ProjectReference Include="..\Axicultus.Core\Axicultus.Core.csproj" />
     <ProjectReference Include="..\Axicultus.Analyzers\Axicultus.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Title" xml:space="preserve"><value>ATEM 연결 설정</value></data>
+  <data name="Way" xml:space="preserve"><value>연결 방법</value></data>
+  <data name="NotUsed" xml:space="preserve"><value>쓰지 않음</value></data>
+  <data name="Usb" xml:space="preserve"><value>USB</value></data>
+  <data name="UsbHint" xml:space="preserve"><value>이 PC에 ATEM Software Control이 설치되어 있어야 합니다. USB로는 한 프로그램만 ATEM을 제어합니다.</value></data>
+  <data name="Network" xml:space="preserve"><value>이더넷</value></data>
+  <data name="Address" xml:space="preserve"><value>주소</value></data>
+  <data name="AddressHint" xml:space="preserve"><value>ATEM의 IP 주소. 예: 192.168.10.240</value></data>
+  <data name="Status" xml:space="preserve"><value>지금 상태</value></data>
+  <data name="StatusNotUsed" xml:space="preserve"><value>ATEM을 쓰지 않음</value></data>
+  <data name="InvalidAddress" xml:space="preserve"><value>주소는 192.168.10.240처럼 0~255의 숫자 네 개를 점으로 나눠 씁니다(앞에 0을 붙이지 않습니다).</value></data>
+  <data name="NotSaved" xml:space="preserve"><value>설정을 저장하지 못했습니다. 다른 프로그램이 설정 파일을 쓰고 있을 수 있습니다. 잠시 뒤 다시 확인을 누르세요.</value></data>
+  <data name="Ok" xml:space="preserve"><value>확인</value></data>
+  <data name="Cancel" xml:space="preserve"><value>취소</value></data>
+</root>
