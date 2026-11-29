@@ -252,7 +252,11 @@ public sealed partial class CaptionConsoleTests
         for (double height = 300; height <= 900; height += 3)
         {
             SizeAsWindow(console, 450, height);
-            await Task.Delay(60);
+            // The layout at the new size and the fits it asks for are done once the dispatcher gets to background work, however
+            // late that is (a resized window waits for the composition: about 110 ms while the screens are off). A loop never
+            // lets it get there.
+            var idle = console.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background).Task;
+            Assert.True(await Task.WhenAny(idle, Task.Delay(2000)) == idle, $"at {height}: still fitting after 2 s ({console.Fits} fits)");
             int fits = console.Fits;
             await Task.Delay(120);
             Assert.True(console.Fits - fits <= 1, $"at {height}: fitted {console.Fits - fits} times more while nothing changed");
