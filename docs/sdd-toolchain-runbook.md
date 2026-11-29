@@ -54,7 +54,7 @@ codegraph sync .
 
 ## 6. CI
 
-GitHub Actions is the final blocker for PRs. It runs:
+GitHub Actions no longer runs by itself on pushes or pull requests to `main` (turned off 2026-11-29). The `CI` workflow is started by hand (`gh workflow run CI --ref <branch>` or the Actions tab) when a run on a clean machine is wanted. It runs:
 
 - OpenSpec validation
 - Solution restore

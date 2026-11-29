@@ -4,11 +4,10 @@ name: CI
 # WPF는 Windows 전용이므로 windows 러너에서 실행한다.
 # 스크린샷 회귀 테스트(RenderTargetBitmap 헤드리스 렌더)가 CI에서 동작하는지도 이 잡이 검증한다.
 
+# Manual runs only (Actions tab, or `gh workflow run CI --ref <branch>`): the owner turned off
+# the automatic runs on pushes and pull requests to main (2026-11-29).
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   build-test:
