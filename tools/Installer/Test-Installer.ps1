@@ -1,0 +1,470 @@
+﻿# Self-test for Install.ps1 and the IExpress Setup exe. Runs on the dev PC under pwsh 7; every install run goes
+# through Windows PowerShell 5.1 (powershell.exe -File Install.ps1) or the real exe, always with targets, backups,
+# logs and shortcuts under -TestRoot (Install.ps1 -RequireUnder enforces it, and this script asserts it first).
+param(
+    [string]$TestRoot = (Join-Path $env:TEMP 'AxicultusInstallerTest'),
+    [string]$Exe = '',
+    [switch]$SkipExe
+)
+$ErrorActionPreference = 'Stop'
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$installPs1 = Join-Path $PSScriptRoot 'Install.ps1'
+$ps51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+$script:pass = 0; $script:fail = 0
+
+$TestRoot = [IO.Path]::GetFullPath($TestRoot).TrimEnd('\')
+if (-not $TestRoot.StartsWith([IO.Path]::GetTempPath(), [StringComparison]::OrdinalIgnoreCase)) { throw "TestRoot must be under $([IO.Path]::GetTempPath())" }
+# Only a folder this test made (marker file) or an empty one is ever deleted.
+$marker = Join-Path $TestRoot '.axicultus-installer-test'
+if (Test-Path -LiteralPath $TestRoot) {
+    if (-not (Test-Path -LiteralPath $marker) -and @(Get-ChildItem -LiteralPath $TestRoot -Force).Count) { throw "TestRoot $TestRoot exists, is not empty and was not made by this test: refusing to delete it" }
+    Remove-Item -LiteralPath $TestRoot -Recurse -Force
+}
+[void][IO.Directory]::CreateDirectory($TestRoot)
+[IO.File]::WriteAllText($marker, 'made by tools\Installer\Test-Installer.ps1')
+# Spaces and Korean characters in every path the installer sees.
+$base = Join-Path $TestRoot '설치 테스트 폴더'
+[void][IO.Directory]::CreateDirectory($base)
+
+function Check([bool]$ok, [string]$what) {
+    if ($ok) { $script:pass++; Write-Host "PASS  $what" -ForegroundColor Green } else { $script:fail++; Write-Host "FAIL  $what" -ForegroundColor Red }
+}
+function Test-Under([string]$p, [string]$root) { [IO.Path]::GetFullPath($p).StartsWith($root.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) }
+function Hash([string]$p) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash }
+function Get-TreeHashes([string]$root) {
+    $h = @{}
+    if (Test-Path -LiteralPath $root) { foreach ($f in Get-ChildItem -LiteralPath $root -Recurse -File -Force) { $h[$f.FullName.Substring($root.Length + 1)] = Hash $f.FullName } }
+    $h
+}
+function Write-Bytes([string]$p, [string]$text) { [void][IO.Directory]::CreateDirectory((Split-Path $p)); [IO.File]::WriteAllText($p, $text) }
+
+# Child console input code page, so answers piped to Read-Host decode correctly (Korean answers).
+$cpProbe = & $ps51 -NoProfile -Command '[Console]::InputEncoding.CodePage'  # only reads a property, works with any PSModulePath
+$stdinEncoding = [Text.Encoding]::GetEncoding([int]"$cpProbe".Trim())
+
+$pathArgs = '-AxicultussTarget', '-AxicultusTarget', '-ShortcutDir', '-RequireUnder', '-DotnetRoot'
+function Assert-SafeArgs([string[]]$a, [string]$case) {
+    if ($a -notcontains '-RequireUnder') { throw "test bug: no -RequireUnder in $case" }
+    for ($i = 0; $i -lt $a.Count - 1; $i++) {
+        if ($pathArgs -contains $a[$i] -and -not (Test-Under $a[$i + 1] $TestRoot)) { throw "test bug: $($a[$i]) $($a[$i + 1]) is outside the test root" }
+    }
+    foreach ($req in '-AxicultussTarget', '-AxicultusTarget', '-ShortcutDir') { if ($a -notcontains $req) { throw "test bug: $req missing in $case" } }
+}
+
+function Invoke-Proc([string]$file, [string[]]$argList, [hashtable]$envVars, [string]$stdin, [int]$timeoutSec = 600) {
+    $psi = [Diagnostics.ProcessStartInfo]::new($file)
+    foreach ($x in $argList) { $psi.ArgumentList.Add($x) }
+    foreach ($k in $envVars.Keys) { $psi.Environment[$k] = $envVars[$k] }
+    # As from Explorer: a PSModulePath inherited from pwsh 7 breaks cmdlets in Windows PowerShell 5.1.
+    [void]$psi.Environment.Remove('PSModulePath')
+    $psi.UseShellExecute = $false
+    $psi.WorkingDirectory = $TestRoot
+    $redirect = $file -eq $ps51
+    if ($redirect) {
+        $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+        $psi.StandardInputEncoding = $stdinEncoding
+    }
+    $p = [Diagnostics.Process]::Start($psi)
+    if ($redirect) {
+        $out = $p.StandardOutput.ReadToEndAsync(); $err = $p.StandardError.ReadToEndAsync()
+        if ($stdin) { $p.StandardInput.Write($stdin) }
+        $p.StandardInput.Close()
+    }
+    if (-not $p.WaitForExit($timeoutSec * 1000)) { $p.Kill($true); throw "timeout: $file" }
+    $o = ''; if ($redirect) { $o = $out.Result + $err.Result }
+    [pscustomobject]@{ Code = $p.ExitCode; Out = $o }
+}
+
+# The IExpress stub does not wait for its command when started inside a job object (as this tool's shell is): it exits
+# at once and deletes its temp folder. Explorer starts it outside such a job. So the exe is started from a Windows
+# PowerShell launched through WMI (outside the job), which sets the variables and starts the exe, as an operator would
+# from a cmd window. (Win32_ProcessStartup.EnvironmentVariables is not used: with it the stub fails the same way.)
+function Start-OutsideJob([string]$exePath, [hashtable]$envVars, [int]$timeoutSec = 900) {
+    $resultFile = Join-Path $TestRoot "launch-$([guid]::NewGuid().ToString('N')).txt"
+    $q = { param($s) "'" + $s.Replace("'", "''") + "'" }
+    $body = @("`$psi = New-Object Diagnostics.ProcessStartInfo($(& $q $exePath))", '$psi.UseShellExecute = $false', "[void]`$psi.EnvironmentVariables.Remove('PSModulePath')")
+    foreach ($k in $envVars.Keys) { $body += "`$psi.EnvironmentVariables[$(& $q $k)] = $(& $q $envVars[$k])" }
+    $body += '$p = [Diagnostics.Process]::Start($psi)', '$p.WaitForExit()', "[IO.File]::WriteAllText($(& $q $resultFile), [string]`$p.ExitCode)"
+    $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($body -join "`n"))
+    $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "`"$ps51`" -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand $enc" }
+    if ($r.ReturnValue -ne 0) { throw "Win32_Process.Create failed ($($r.ReturnValue))" }
+    $launcher = Get-Process -Id $r.ProcessId -ErrorAction SilentlyContinue
+    if ($launcher -and -not $launcher.WaitForExit($timeoutSec * 1000)) { $launcher.Kill($true); throw "timeout: $exePath" }
+    if (-not (Test-Path -LiteralPath $resultFile)) { throw "launcher wrote no exit code for $exePath" }
+    $code = [int](Get-Content -LiteralPath $resultFile -Raw)
+    Remove-Item -LiteralPath $resultFile
+    [pscustomobject]@{ Code = $code; Out = '' }
+}
+function Get-Log([string]$caseRoot) {
+    $f = @(Get-ChildItem -LiteralPath (Join-Path $caseRoot 'LocalAppData\AxicultusSetup') -Filter *.log -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime)
+    if ($f.Count) { Get-Content -LiteralPath $f[-1].FullName -Raw -Encoding UTF8 } else { '' }
+}
+
+function New-Case([string]$name) {
+    $c = Join-Path $base $name
+    [void][IO.Directory]::CreateDirectory((Join-Path $c 'LocalAppData'))
+    $c
+}
+
+# Runs Install.ps1 from a package folder under Windows PowerShell 5.1, as the double-click would.
+# -BadTargets: the targets in $extra are deliberately invalid (relative, a drive root); -RequireUnder still applies.
+function Invoke-Install([string]$caseRoot, [string]$pkg, [string[]]$extra, [string]$stdin = '', [hashtable]$moreEnv = @{}, [switch]$NoTargets, [switch]$BadTargets) {
+    $a = @('-RequireUnder', $caseRoot, '-ShortcutDir', (Join-Path $caseRoot 'Desktop'), '-DotnetRoot', (Join-Path $caseRoot 'dotnet'))
+    if (-not $NoTargets) { $a += @('-AxicultussTarget', (Join-Path $caseRoot 'Axicultuss'), '-AxicultusTarget', (Join-Path $caseRoot 'Axicultus')) }
+    $a += $extra
+    if (-not $BadTargets) { Assert-SafeArgs $a $caseRoot }
+    $envVars = @{ LOCALAPPDATA = (Join-Path $caseRoot 'LocalAppData'); AXTEST_DOTNET = (Join-Path $caseRoot 'dotnet'); AXTEST_STUB_LOG = (Join-Path $caseRoot 'stub.log') }
+    foreach ($k in $moreEnv.Keys) { $envVars[$k] = $moreEnv[$k] }
+    $r = Invoke-Proc $ps51 (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $pkg 'Install.ps1')) + $a) $envVars $stdin
+    $r | Add-Member Log (Get-Log $caseRoot)
+    $r
+}
+
+function New-FakeDotnet([string]$caseRoot, [switch]$Empty) {
+    $d = Join-Path $caseRoot 'dotnet\shared'
+    [void][IO.Directory]::CreateDirectory($d)
+    if (-not $Empty) { foreach ($fw in 'Microsoft.NETCore.App', 'Microsoft.WindowsDesktop.App', 'Microsoft.AspNetCore.App') { [void][IO.Directory]::CreateDirectory("$d\$fw\11.0.0") } }
+}
+
+# Fake package with the same layout as the real one: payload\<App>, runtimes\ (stub installers), manifest.txt.
+function New-FakePackage([string]$dir, [string]$version, [hashtable]$extraFiles = @{}) {
+    $files = [ordered]@{
+        'payload\Axicultuss\Axicultuss.exe' = "Axicultuss exe $version"
+        'payload\Axicultuss\Axicultuss.dll' = "Axicultuss dll $version"
+        'payload\Axicultuss\ko\Axicultuss.resources.dll' = "ko $version"
+        'payload\Axicultuss\runtimes\win-x64\native\n.dll' = "native $version"
+        'payload\Axicultus\Axicultus.exe' = "Axicultus exe $version"
+        'payload\Axicultus\Axicultus.dll' = "Axicultus dll $version"
+        'payload\Axicultus\Sys\AudioExtensions.txt' = "sys template $version"
+        'payload\Axicultus\Assets\a.png' = "asset $version"
+    }
+    foreach ($k in $extraFiles.Keys) { $files[$k] = $extraFiles[$k] }
+    foreach ($k in $files.Keys) { Write-Bytes (Join-Path $dir $k) $files[$k] }
+    $stub = @'
+@echo off
+echo %~n0 %*>>"%AXTEST_STUB_LOG%"
+if "%AXTEST_STUB_CREATE%"=="1" mkdir "%AXTEST_DOTNET%\shared\FW1\11.0.9"
+if "%AXTEST_STUB_CREATE%"=="1" if not "FW2"=="" mkdir "%AXTEST_DOTNET%\shared\FW2\11.0.9"
+exit /b %AXTEST_STUB_EXIT%
+'@
+    Write-Bytes (Join-Path $dir 'runtimes\desktop-stub.cmd') ($stub.Replace('FW1', 'Microsoft.NETCore.App').Replace('FW2', 'Microsoft.WindowsDesktop.App') -replace "`r?`n", "`r`n")
+    Write-Bytes (Join-Path $dir 'runtimes\aspnet-stub.cmd') ($stub.Replace('FW1', 'Microsoft.AspNetCore.App').Replace('if not "FW2"=="" mkdir "%AXTEST_DOTNET%\shared\FW2\11.0.9"', 'rem') -replace "`r?`n", "`r`n")
+    $lines = @("info`tcommit`ttest$version", "info`tclean`tTrue", "info`tbuilt`ttest",
+        "runtime`tMicrosoft.NETCore.App`truntimes\desktop-stub.cmd", "runtime`tMicrosoft.WindowsDesktop.App`truntimes\desktop-stub.cmd", "runtime`tMicrosoft.AspNetCore.App`truntimes\aspnet-stub.cmd")
+    foreach ($f in Get-ChildItem -LiteralPath $dir -Recurse -File) { $lines += "file`t$(Hash $f.FullName)`t$($f.Length)`t$($f.FullName.Substring($dir.Length + 1))" }
+    [IO.File]::WriteAllLines((Join-Path $dir 'manifest.txt'), $lines)
+    Copy-Item -LiteralPath $installPs1 -Destination $dir
+}
+
+function Test-PayloadInstalled([string]$pkg, [string]$app, [string]$dst, [switch]$SkipSys) {
+    $src = Join-Path $pkg "payload\$app"
+    $bad = 0; $n = 0
+    foreach ($f in Get-ChildItem -LiteralPath $src -Recurse -File) {
+        $rel = $f.FullName.Substring($src.Length + 1)
+        if ($SkipSys -and $rel.StartsWith('Sys\')) { continue }
+        $n++
+        $t = Join-Path $dst $rel
+        if (-not (Test-Path -LiteralPath $t) -or (Hash $t) -ne (Hash $f.FullName)) { $bad++ }
+    }
+    ($n -gt 0 -and $bad -eq 0)
+}
+
+$pkg = Join-Path $base '패키지 v2'
+New-FakePackage $pkg 'v2'
+$noStubs = @{ AXTEST_STUB_EXIT = '0'; AXTEST_STUB_CREATE = '1' }
+
+# ---- 1. Fresh install: Axicultuss into a missing folder, Axicultus into an empty one; runtimes present -> skipped.
+$c = New-Case '1 새 설치'; New-FakeDotnet $c
+[void][IO.Directory]::CreateDirectory((Join-Path $c 'Axicultus'))
+$r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
+Check ($r.Code -eq 0) "fresh: exit 0 (got $($r.Code))"
+Check (Test-PayloadInstalled $pkg 'Axicultuss' (Join-Path $c 'Axicultuss')) 'fresh: Axicultuss (missing folder) has every payload file, hashes equal'
+Check (Test-PayloadInstalled $pkg 'Axicultus' (Join-Path $c 'Axicultus')) 'fresh: Axicultus (empty folder) has every payload file incl. Sys, hashes equal'
+$ws = New-Object -ComObject WScript.Shell
+foreach ($app in 'Axicultuss', 'Axicultus') {
+    $lnk = Join-Path $c "Desktop\$app.lnk"
+    Check ((Test-Path -LiteralPath $lnk) -and $ws.CreateShortcut($lnk).TargetPath -eq (Join-Path $c "$app\$app.exe")) "fresh: shortcut $app.lnk points at the installed exe"
+}
+Check ($r.Log -match '새로 설치됨\] Axicultuss' -and $r.Log -match '새로 설치됨\] Axicultus\r?\n') 'fresh: summary says freshly installed for both'
+Check ($r.Log -match '데이터는 들어 있지 않습니다') 'fresh: Axicultuss data-not-included note'
+Check ($r.Log -match 'Microsoft.AspNetCore.App : 설치되어 있음' -and -not (Test-Path (Join-Path $c 'stub.log'))) 'runtime present: detected and skipped, no installer run'
+Check ($r.Log -notmatch 'answer:') '-Yes: no prompt'
+
+# ---- 2. Update over an older tree with data folders, a stale file, a log; Axicultus has its own Sys.
+$c = New-Case '2 업데이트'; New-FakeDotnet $c
+$old = Join-Path $base '패키지 v1'; New-FakePackage $old 'v1'
+foreach ($app in 'Axicultuss', 'Axicultus') {
+    $dst = Join-Path $c $app
+    Copy-Item -LiteralPath (Join-Path $old "payload\$app") -Destination $dst -Recurse
+    Write-Bytes "$dst\old-plugin.dll" 'stale file from an older version'
+    Write-Bytes "$dst\Axicultus_Debug.log" 'old log'
+    Write-Bytes "$dst\Admin\Songs.db" ([guid]::NewGuid().ToString() * 50)
+    Write-Bytes "$dst\HolyBibles\KJV.db" 'bible'
+    Write-Bytes "$dst\User Images\사진 1.jpg" 'jpg'
+    Write-Bytes "$dst\Media\a.mp4" 'mp4'
+}
+Write-Bytes (Join-Path $c 'Axicultus\Sys\AudioExtensions.txt') 'church edited sys file'
+Remove-Item -LiteralPath (Join-Path $c 'Axicultuss\ko') -Recurse
+$dataBefore = @{}; foreach ($app in 'Axicultuss', 'Axicultus') { foreach ($d in 'Admin', 'HolyBibles', 'User Images', 'Media', 'Sys') { $p = Join-Path $c "$app\$d"; if (Test-Path $p) { $dataBefore["$app\$d"] = Get-TreeHashes $p } } }
+$logBefore = Hash (Join-Path $c 'Axicultuss\Axicultus_Debug.log')
+$r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
+Check ($r.Code -eq 0) "update: exit 0 (got $($r.Code))"
+Check (Test-PayloadInstalled $pkg 'Axicultuss' (Join-Path $c 'Axicultuss')) 'update: Axicultuss program files equal the payload (missing ko folder restored)'
+Check (Test-PayloadInstalled $pkg 'Axicultus' (Join-Path $c 'Axicultus') -SkipSys) 'update: Axicultus program files equal the payload'
+$same = $true; foreach ($k in $dataBefore.Keys) { $now = Get-TreeHashes (Join-Path $c $k); if ((($now.Keys | Sort-Object) -join '|') -ne (($dataBefore[$k].Keys | Sort-Object) -join '|')) { $same = $false }; foreach ($f in $dataBefore[$k].Keys) { if ($now[$f] -ne $dataBefore[$k][$f]) { $same = $false } } }
+Check $same 'update: data folders (and the existing Sys) byte-identical'
+Check ((Get-Content -LiteralPath (Join-Path $c 'Axicultus\Sys\AudioExtensions.txt') -Raw) -eq 'church edited sys file') 'update: existing WPF Sys not overwritten'
+Check ((Test-Path (Join-Path $c 'Axicultuss\old-plugin.dll')) -and (Hash (Join-Path $c 'Axicultuss\Axicultus_Debug.log')) -eq $logBefore) 'update: stale extra file kept, target log untouched'
+$bk = @(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\AxicultussDeployBackup') -Directory -ErrorAction SilentlyContinue)
+Check ($bk.Count -eq 1 -and (Get-Content -LiteralPath (Join-Path $bk[0].FullName 'Axicultuss.exe') -Raw) -eq 'Axicultuss exe v1' -and (Test-Path (Join-Path $bk[0].FullName 'old-plugin.dll')) -and (Test-Path (Join-Path $bk[0].FullName 'runtimes\win-x64\native\n.dll')) -and -not (Test-Path (Join-Path $bk[0].FullName 'Admin'))) 'update: backup holds the old program files and no data folder'
+Check (@(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\AxicultusDeployBackup') -Directory -ErrorAction SilentlyContinue).Count -eq 1) 'update: Axicultus backup made'
+Check ($r.Log -match '업데이트 완료\] Axicultuss' -and $r.Log -match '데이터 폴더 그대로임' -and $r.Log -match 'Sys 폴더는 이미 있어') 'update: summary says updated, data unchanged, Sys kept'
+Check (-not (Test-Path (Join-Path $c 'Desktop'))) 'update: no shortcut made'
+Check ($r.Log -match '데이터 폴더 상태 기록 중  \(이 창을 닫지 마세요\)' -and $r.Log -match '이전 프로그램 파일 백업 중' -and $r.Log -match '프로그램 파일 복사 중' -and $r.Log -match '설치된 파일 확인 중') 'update: each long step announced with the do-not-close line'
+Check ($r.Log -match '설치 계획 ---  \(프로그램 버전: 커밋 testv2, 빌드 test\)') 'plan shows the package commit and build date'
+
+# ---- 3. Update of the WPF app whose target has no Sys: Sys is created.
+$c = New-Case '3 Sys 없음'; New-FakeDotnet $c
+Copy-Item -LiteralPath (Join-Path $old 'payload\Axicultus') -Destination (Join-Path $c 'Axicultus') -Recurse
+Remove-Item -LiteralPath (Join-Path $c 'Axicultus\Sys') -Recurse
+$r = Invoke-Install $c $pkg @('-Yes', '-Apps', 'Axicultus') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and (Get-Content -LiteralPath (Join-Path $c 'Axicultus\Sys\AudioExtensions.txt') -Raw) -eq 'sys template v2') "update without Sys: Sys created from the payload (exit $($r.Code))"
+Check (-not (Test-Path (Join-Path $c 'Axicultuss'))) '-Apps Axicultus: Axicultuss left alone'
+
+# ---- 4. Non-empty folder without the exe is refused; the other app still installs and both are reported.
+$c = New-Case '4 설치 폴더 아님'; New-FakeDotnet $c
+Write-Bytes (Join-Path $c 'Axicultuss\문서.txt') 'someone else''s folder'
+$r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
+Check ($r.Code -ne 0) "not an install folder: nonzero exit (got $($r.Code))"
+Check (@(Get-ChildItem -LiteralPath (Join-Path $c 'Axicultuss') -Recurse -Force).Count -eq 1) 'not an install folder: folder untouched'
+Check ($r.Log -match '건너뜀\] Axicultuss' -and $r.Log -match '새로 설치됨\] Axicultus' -and (Test-PayloadInstalled $pkg 'Axicultus' (Join-Path $c 'Axicultus'))) 'not an install folder: other app installed, both in summary'
+
+# ---- 5. A blocking process (harmless dummy under the test root) refuses the whole run.
+$c = New-Case '5 실행 중'; New-FakeDotnet $c
+$dummy = Join-Path $c 'AxTestDummy.exe'
+Copy-Item "$env:SystemRoot\System32\ping.exe" $dummy
+$dp = Start-Process -FilePath $dummy -ArgumentList '-n', '120', '127.0.0.1' -WindowStyle Hidden -PassThru
+try { $r = Invoke-Install $c $pkg @('-Yes', '-ExtraBlockingProcess', 'AxTestDummy') -moreEnv $noStubs } finally { Stop-Process -Id $dp.Id -Force -ErrorAction SilentlyContinue }
+Check ($r.Code -ne 0 -and $r.Log -match '실행 중인 프로그램이 있습니다: AxTestDummy') "app running: refused naming the process (exit $($r.Code))"
+Check (-not (Test-Path (Join-Path $c 'Axicultuss')) -and -not (Test-Path (Join-Path $c 'Axicultus'))) 'app running: nothing installed'
+
+# ---- 6. Damaged package (one payload byte changed) is refused before anything is copied.
+$c = New-Case '6 손상'; New-FakeDotnet $c
+$dmg = Join-Path $c '손상된 패키지'
+Copy-Item -LiteralPath $pkg -Destination $dmg -Recurse
+$victim = Join-Path $dmg 'payload\Axicultus\Axicultus.dll'
+$bytes = [IO.File]::ReadAllBytes($victim); $bytes[3] = $bytes[3] -bxor 1; [IO.File]::WriteAllBytes($victim, $bytes)
+$r = Invoke-Install $c $dmg @('-Yes') -moreEnv $noStubs
+Check ($r.Code -ne 0 -and $r.Log -match '손상되었습니다' -and $r.Log -match '내용 다름: payload\\Axicultus\\Axicultus.dll') "damaged package: refused, names the file (exit $($r.Code))"
+Check (-not (Test-Path (Join-Path $c 'Axicultuss')) -and -not (Test-Path (Join-Path $c 'Axicultus')) -and -not (Test-Path (Join-Path $c 'LocalAppData\AxicultussDeployBackup'))) 'damaged package: nothing copied'
+
+# ---- 7. Runtimes missing (fake dotnet root): the stub installers run and their exit codes are handled.
+foreach ($rt in @(
+        @{ Name = '7a 런타임 0'; Exit = '0'; Create = '1'; Ok = $true; Expect = '런타임 설치됨' }
+        @{ Name = '7b 런타임 3010'; Exit = '3010'; Create = '1'; Ok = $true; Expect = '다시 시작해 주세요' }
+        @{ Name = '7c 런타임 여전히 없음'; Exit = '0'; Create = '0'; Ok = $false; Expect = '설치 후에도 없음' }
+        @{ Name = '7d 런타임 1603'; Exit = '1603'; Create = '1'; Ok = $false; Expect = '코드 1603\)\. 자세한 내용은 %TEMP%' }
+        @{ Name = '7e 런타임 1602'; Exit = '1602'; Create = '1'; Ok = $false; Expect = '코드 1602: 관리자 확인 창' }
+        @{ Name = '7f 런타임 1618'; Exit = '1618'; Create = '1'; Ok = $false; Expect = '코드 1618: 다른 설치가 진행 중' })) {
+    $c = New-Case $rt.Name; New-FakeDotnet $c -Empty
+    $r = Invoke-Install $c $pkg @('-Yes') -moreEnv @{ AXTEST_STUB_EXIT = $rt.Exit; AXTEST_STUB_CREATE = $rt.Create }
+    $stubLog = ''; if (Test-Path (Join-Path $c 'stub.log')) { $stubLog = Get-Content -LiteralPath (Join-Path $c 'stub.log') -Raw }
+    $installed = Test-Path (Join-Path $c 'Axicultuss\Axicultuss.exe')
+    if ($rt.Ok) {
+        Check ($r.Code -eq 0 -and $installed -and $r.Log -match $rt.Expect) "runtime stub exit $($rt.Exit): success, apps installed (exit $($r.Code))"
+        Check (@([regex]::Matches($stubLog, 'desktop-stub /install /quiet /norestart')).Count -eq 1 -and @([regex]::Matches($stubLog, 'aspnet-stub /install /quiet /norestart')).Count -eq 1) "runtime stub exit $($rt.Exit): each installer run once with /install /quiet /norestart"
+    } else {
+        Check ($r.Code -ne 0 -and -not $installed -and $r.Log -match $rt.Expect) "runtime stub exit $($rt.Exit) create $($rt.Create): failure reported, apps not installed (exit $($r.Code))"
+    }
+}
+
+# ---- 8. Confirmation prompt without -Yes (answers through stdin).
+foreach ($q in @(
+        @{ In = "`r`n"; Go = $true; Name = 'Enter' }
+        @{ In = "ㅛ`r`n"; Go = $true; Name = 'ㅛ' }
+        @{ In = "예`r`n"; Go = $true; Name = '예' }
+        @{ In = "뭐`r`nY`r`n"; Go = $true; Name = 'unknown then Y' }
+        @{ In = "ㅜ`r`n"; Go = $false; Name = 'ㅜ' }
+        @{ In = "아니오`r`n"; Go = $false; Name = '아니오' }
+        @{ In = "maybe`r`nno`r`n"; Go = $false; Name = 'unknown then no' }
+        @{ In = ''; Go = $false; Name = 'end of input' })) {
+    $c = New-Case "8 질문 $($q.Name)"; New-FakeDotnet $c
+    $r = Invoke-Install $c $pkg @() -stdin $q.In -moreEnv $noStubs
+    $installed = Test-Path (Join-Path $c 'Axicultuss\Axicultuss.exe')
+    $asks = @([regex]::Matches($r.Log, 'answer:')).Count
+    $want = 1; if ($q.Name -like 'unknown*') { $want = 2 }
+    if ($q.Go) { Check ($r.Code -eq 0 -and $installed -and $asks -eq $want) "prompt '$($q.Name)': continues ($asks answer(s), exit $($r.Code))" }
+    else { Check ($r.Code -ne 0 -and -not $installed -and $r.Log -match '취소했습니다' -and $asks -eq $want) "prompt '$($q.Name)': cancels, nothing installed ($asks answer(s), exit $($r.Code))" }
+}
+
+# ---- 9. The guard itself: a target outside -RequireUnder is refused before anything happens.
+$c = New-Case '9 가드'; New-FakeDotnet $c
+$outside = Join-Path $TestRoot 'outside\Axicultuss'
+$r = Invoke-Install $c $pkg @('-PlanOnly', '-AxicultussTarget', $outside, '-AxicultusTarget', (Join-Path $c 'Axicultus')) -NoTargets
+Check ($r.Code -ne 0 -and $r.Out -match 'RequireUnder' -and -not (Test-Path (Split-Path $outside))) "guard: outside target refused, nothing created (exit $($r.Code))"
+
+# ---- 10. -PlanOnly changes nothing.
+$c = New-Case '10 계획만'; New-FakeDotnet $c -Empty
+$r = Invoke-Install $c $pkg @('-PlanOnly') -moreEnv @{ AXTEST_STUB_EXIT = '0'; AXTEST_STUB_CREATE = '1' }
+Check ($r.Code -eq 0 -and $r.Log -match '계획만 표시' -and -not (Test-Path (Join-Path $c 'Axicultuss')) -and -not (Test-Path (Join-Path $c 'stub.log'))) "plan only: nothing installed, no runtime installer run (exit $($r.Code))"
+
+# Snapshot of every file under a folder (relative path -> hash), for "byte-identical to before" checks.
+function Get-Snapshot([string]$dir) { $h = Get-TreeHashes $dir; ($h.Keys | Sort-Object | ForEach-Object { "$_=$($h[$_])" }) -join "`n" }
+function New-OldInstall([string]$caseRoot, [string]$app) {
+    $dst = Join-Path $caseRoot $app
+    Copy-Item -LiteralPath (Join-Path $old "payload\$app") -Destination $dst -Recurse
+    Write-Bytes "$dst\Admin\Songs.db" 'songs'
+    Write-Bytes "$dst\HolyBibles\KJV.db" 'bible'
+    $dst
+}
+
+# ---- 12. Update whose copy fails half-way (a target file held open, read sharing only): put back from the backup.
+$c = New-Case '12 복사 실패 되돌림'; New-FakeDotnet $c
+$dst = New-OldInstall $c 'Axicultuss'
+$snap = Get-Snapshot $dst
+$hold = [IO.File]::Open((Join-Path $dst 'runtimes\win-x64\native\n.dll'), 'Open', 'Read', 'Read')
+try { $r = Invoke-Install $c $pkg @('-Yes', '-Apps', 'Axicultuss') -moreEnv $noStubs } finally { $hold.Dispose() }
+Check ($r.Code -ne 0 -and $r.Log -match '\[실패\] Axicultuss' -and $r.Log -match '복사 실패 \(robocopy 코드') "copy fails: status failed, robocopy error reported (exit $($r.Code))"
+Check ($r.Log -match '바뀌었다가 원래대로 되돌렸습니다') 'copy fails: summary says changed, then put back'
+Check ((Get-Snapshot $dst) -eq $snap) 'copy fails: program files and data byte-identical to before'
+
+# ---- 13. Update whose backup fails (a root file held open exclusively): nothing changed, no backup left behind.
+$c = New-Case '13 백업 실패'; New-FakeDotnet $c
+$dst = New-OldInstall $c 'Axicultuss'
+$snap = Get-Snapshot $dst
+$hold = [IO.File]::Open((Join-Path $dst 'Axicultuss.dll'), 'Open', 'Read', 'None')
+try { $r = Invoke-Install $c $pkg @('-Yes', '-Apps', 'Axicultuss') -moreEnv $noStubs } finally { $hold.Dispose() }
+Check ($r.Code -ne 0 -and $r.Log -match '백업 실패' -and $r.Log -match '결과: 아무것도 바꾸지 않았습니다' -and $r.Log -notmatch '되돌렸습니다') "backup fails: says nothing was changed (exit $($r.Code))"
+Check ((Get-Snapshot $dst) -eq $snap -and -not @(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\AxicultussDeployBackup') -Force -ErrorAction SilentlyContinue).Count -and $r.Log -notmatch '백업 폴더:') 'backup fails: target untouched, incomplete backup removed and not offered'
+
+# ---- 14. Fresh install whose copy fails (target folder denies writing): says the folder holds an incomplete copy.
+$c = New-Case '14 새 설치 실패'; New-FakeDotnet $c
+$dst = Join-Path $c 'Axicultuss'; [void][IO.Directory]::CreateDirectory($dst)
+$me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+icacls $dst /deny "${me}:(WD,AD)" | Out-Null
+try { $r = Invoke-Install $c $pkg @('-Yes', '-Apps', 'Axicultuss') -moreEnv $noStubs } finally { icacls $dst /remove:d $me | Out-Null }
+Check ($r.Code -ne 0 -and $r.Log -match '설치가 덜 된 파일이 남아 있습니다') "fresh copy fails: says the folder holds an incomplete copy (exit $($r.Code))"
+
+# ---- 15. The OCR helper by its real name (a harmless dummy under the test root) blocks; the default list is complete.
+$c = New-Case '15 OCR 도우미'; New-FakeDotnet $c
+$dummy = Join-Path $c 'Axicultus.Ocr.exe'
+Copy-Item "$env:SystemRoot\System32\ping.exe" $dummy
+$dp = Start-Process -FilePath $dummy -ArgumentList '-n', '120', '127.0.0.1' -WindowStyle Hidden -PassThru
+try { $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs } finally { Stop-Process -Id $dp.Id -Force -ErrorAction SilentlyContinue }
+Check ($r.Code -ne 0 -and $r.Log -match '실행 중인 프로그램이 있습니다: Axicultus\.Ocr' -and -not (Test-Path (Join-Path $c 'Axicultuss'))) "OCR helper running: refused naming Axicultus.Ocr (exit $($r.Code))"
+Check ($r.Log -match '실행 중이면 설치하지 않는 프로그램: Axicultuss, Axicultus, Easislides, Axicultus\.Ocr') 'default blocking list holds all four names'
+
+# ---- 16. Not enough free space (injected value): stops before changing anything.
+$c = New-Case '16 공간 부족'; New-FakeDotnet $c
+$dst = New-OldInstall $c 'Axicultuss'
+$snap = Get-Snapshot $dst
+$r = Invoke-Install $c $pkg @('-Yes', '-TestFreeSpaceMB', '0') -moreEnv $noStubs
+Check ($r.Code -ne 0 -and $r.Log -match '디스크 공간이 부족합니다' -and (Get-Snapshot $dst) -eq $snap -and -not (Test-Path (Join-Path $c 'Axicultus')) -and -not (Test-Path (Join-Path $c 'LocalAppData\AxicultussDeployBackup'))) "low free space: refused, nothing changed (exit $($r.Code))"
+
+# ---- 17. Targets that are not absolute paths with a drive letter and a folder are refused first.
+foreach ($bt in 'Axicultuss', 'D:\') {
+    $c = New-Case "17 잘못된 폴더 $($bt.Replace('\', '_').Replace(':', ''))"; New-FakeDotnet $c
+    $r = Invoke-Install $c $pkg @('-Yes', '-AxicultussTarget', $bt, '-AxicultusTarget', (Join-Path $c 'Axicultus')) -moreEnv $noStubs -NoTargets -BadTargets
+    Check ($r.Code -ne 0 -and $r.Out -match '드라이브 문자로 시작하는 전체 경로' -and -not (Test-Path (Join-Path $TestRoot 'Axicultuss')) -and -not (Test-Path (Join-Path $c 'Axicultus'))) "target '$bt' refused before anything (exit $($r.Code))"
+}
+
+# ---- 18. A payload with a data-folder name is refused for that app; the other app installs.
+$c = New-Case '18 데이터 폴더 이름'; New-FakeDotnet $c
+$badPkg = Join-Path $c '나쁜 패키지'; New-FakePackage $badPkg 'v2' @{ 'payload\Axicultuss\Admin\x.txt' = 'must never ship' }
+$r = Invoke-Install $c $badPkg @('-Yes') -moreEnv $noStubs
+Check ($r.Code -ne 0 -and $r.Log -match '패키지에 데이터 폴더 이름이 있습니다: Admin' -and -not (Test-Path (Join-Path $c 'Axicultuss')) -and (Test-Path (Join-Path $c 'Axicultus\Axicultus.exe'))) "data-folder name in payload: that app refused, other installed (exit $($r.Code))"
+
+# ---- 19. Exe layout without the exe: Install.ps1 beside package.zip; leaked work-* folders from earlier runs go.
+$c = New-Case '19 zip 경로'; New-FakeDotnet $c
+$flat = Join-Path $c '임시 압축 폴더'; [void][IO.Directory]::CreateDirectory($flat)
+$zipSrc = Join-Path $c 'zipsrc'; Copy-Item -LiteralPath $pkg -Destination $zipSrc -Recurse; Remove-Item -LiteralPath (Join-Path $zipSrc 'Install.ps1')
+[IO.Compression.ZipFile]::CreateFromDirectory($zipSrc, (Join-Path $flat 'package.zip'))
+Copy-Item -LiteralPath $installPs1 -Destination $flat
+Write-Bytes (Join-Path $c 'LocalAppData\AxicultusSetup\work-20000101-000000\junk.txt') 'leaked'
+Write-Bytes (Join-Path $c 'LocalAppData\AxicultusSetup\keep-me\note.txt') 'not ours to delete'
+$r = Invoke-Install $c $flat @('-Yes') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and $r.Log -match '설치 파일을 푸는 중' -and (Test-PayloadInstalled $pkg 'Axicultuss' (Join-Path $c 'Axicultuss'))) "package.zip path: expanded and installed (exit $($r.Code))"
+Check (-not @(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Directory -Filter 'work-*').Count -and (Test-Path (Join-Path $c 'LocalAppData\AxicultusSetup\keep-me\note.txt'))) 'work folders: this run''s and a leaked one removed, other folders kept'
+
+# ---- 11. The real Setup exe, end to end.# A real runtime installer must never run from this test: the real-exe part needs both runtimes already on this PC.
+$realShared = Join-Path $env:ProgramW6432 'dotnet\shared'
+$runtimesHere = @('Microsoft.NETCore.App', 'Microsoft.WindowsDesktop.App', 'Microsoft.AspNetCore.App' | Where-Object { @(Get-ChildItem -LiteralPath (Join-Path $realShared $_) -Directory -ErrorAction SilentlyContinue | Where-Object Name -match '^11\.\d+\.\d+$').Count }).Count -eq 3
+if (-not $SkipExe -and -not $runtimesHere) { Write-Host 'NOTE  real-exe part skipped: .NET 11 runtimes are not all installed on this PC' -ForegroundColor Yellow }
+if (-not $SkipExe -and $runtimesHere) {
+    if (-not $Exe) { $Exe = @(Get-ChildItem -LiteralPath (Join-Path $repo 'artifacts\installer') -Filter 'Axicultus-Setup-*.exe' | Sort-Object LastWriteTime)[-1].FullName }
+    $c = New-Case '11 실제 exe'
+    $tmp = Join-Path $c '임시 폴더'; [void][IO.Directory]::CreateDirectory($tmp)
+    $exeHere = Join-Path $c '받은 파일\설치 파일.exe'
+    [void][IO.Directory]::CreateDirectory((Split-Path $exeHere)); Copy-Item -LiteralPath $Exe -Destination $exeHere
+    $exeEnv = @{ LOCALAPPDATA = (Join-Path $c 'LocalAppData'); TEMP = $tmp; TMP = $tmp; AXICULTUS_SETUP_NOPAUSE = '1' }
+    function Get-ExeArgs([string]$extra) {
+        $a = @('-RequireUnder', $c, '-ShortcutDir', (Join-Path $c 'Desktop'), '-AxicultussTarget', (Join-Path $c 'Axicultuss'), '-AxicultusTarget', (Join-Path $c 'Axicultus'))
+        Assert-SafeArgs $a 'exe'
+        (($a | ForEach-Object { if ($_.StartsWith('-')) { $_ } else { '"' + $_ + '"' } }) -join ' ') + " $extra"
+    }
+
+    # 11a. Probe: an IExpress exe with the shipped Setup.cmd and a probe Install.ps1 proves the option channel first.
+    $probeDir = Join-Path $TestRoot 'probe'; [void][IO.Directory]::CreateDirectory($probeDir)
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Setup.cmd') -Destination $probeDir
+    [IO.File]::WriteAllText((Join-Path $probeDir 'Install.ps1'), "`$out = @([Environment]::Is64BitProcess) + `$args; [IO.File]::WriteAllLines((Join-Path `$env:LOCALAPPDATA 'probe.txt'), [string[]]`$out); exit 7", [Text.UTF8Encoding]::new($true))
+    $sed = "[Version]`r`nClass=IEXPRESS`r`nSEDVersion=3`r`n[Options]`r`nPackagePurpose=InstallApp`r`nShowInstallProgramWindow=0`r`nHideExtractAnimation=1`r`nUseLongFileName=1`r`nInsideCompressed=0`r`nCAB_FixedSize=0`r`nCAB_ResvCodeSigning=0`r`nRebootMode=N`r`nInstallPrompt=`r`nDisplayLicense=`r`nFinishMessage=`r`nTargetName=$probeDir\probe.exe`r`nFriendlyName=probe`r`nAppLaunched=cmd.exe /c Setup.cmd`r`nPostInstallCmd=<None>`r`nAdminQuietInstCmd=`r`nUserQuietInstCmd=`r`nSourceFiles=SourceFiles`r`n[Strings]`r`nFILE0=`"Setup.cmd`"`r`nFILE1=`"Install.ps1`"`r`n[SourceFiles]`r`nSourceFiles0=$probeDir\`r`n[SourceFiles0]`r`n%FILE0%=`r`n%FILE1%=`r`n"
+    [IO.File]::WriteAllText("$probeDir\probe.sed", $sed, [Text.Encoding]::ASCII)
+    Start-Process "$env:SystemRoot\System32\iexpress.exe" -ArgumentList '/N', '/Q', "$probeDir\probe.sed" -Wait
+    $probeArgs = Get-ExeArgs '-PlanOnly'
+    $pr = Start-OutsideJob "$probeDir\probe.exe" ($exeEnv + @{ AXICULTUS_SETUP_ARGS = $probeArgs }) 120
+    $probe = @(); if (Test-Path (Join-Path $c 'LocalAppData\probe.txt')) { $probe = @(Get-Content -LiteralPath (Join-Path $c 'LocalAppData\probe.txt') -Encoding UTF8) }
+    $channelOk = $probe.Count -gt 0 -and $probe[0] -eq 'True' -and ($probe -contains (Join-Path $c 'Axicultuss')) -and ($probe -contains (Join-Path $c 'Axicultus')) -and ($probe -contains '-PlanOnly')
+    Check $channelOk 'exe channel probe: AXICULTUS_SETUP_ARGS reaches Install.ps1 intact (Korean, spaces) in 64-bit PowerShell'
+    # The stub returns its own status, not the command's exit code (probe exits 7): exe results are judged from the log.
+    Write-Host "NOTE  the exe returned $($pr.Code) for a command that exited 7: the exe exit code does not carry the install result"
+    Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\probe.txt') -ErrorAction SilentlyContinue
+
+    if (-not $channelOk) { Write-Host 'ABORT: options do not reach Install.ps1 through the exe; the real exe is not run.' -ForegroundColor Red; $script:fail++ }
+    else {
+        # 11b. Plan only through the real exe: the plan must name the test targets.
+        $r = Start-OutsideJob $exeHere ($exeEnv + @{ AXICULTUS_SETUP_ARGS = (Get-ExeArgs '-PlanOnly') }) 900
+        $log = Get-Log $c
+        $planOk = $log.Contains("Axicultuss : 새로 설치  ($(Join-Path $c 'Axicultuss'))") -and $log.Contains("Axicultus : 새로 설치  ($(Join-Path $c 'Axicultus'))") -and $log -match '계획만 표시' -and -not (Test-Path (Join-Path $c 'Axicultuss'))
+        Check $planOk 'real exe -PlanOnly: plan names the test targets, nothing installed'
+        if (-not $planOk) { Write-Host 'ABORT: the plan does not name the test targets; the real exe is not run to install.' -ForegroundColor Red; $script:fail++ }
+        else {
+            Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Recurse -Force
+            # 11c. Full fresh install of both apps with the real runtime detection.
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $r = Start-OutsideJob $exeHere ($exeEnv + @{ AXICULTUS_SETUP_ARGS = (Get-ExeArgs '-Yes') }) 900
+            $freshSec = [math]::Round($sw.Elapsed.TotalSeconds)
+            $log = Get-Log $c
+            Check ($log -match '모두 성공했습니다' -and $log -match '종료 코드: 0') "real exe fresh install: log says all succeeded, exit code 0 ($freshSec s)"
+            Check ($log -match 'Microsoft.WindowsDesktop.App : 설치되어 있음' -and $log -match 'Microsoft.AspNetCore.App : 설치되어 있음' -and $log -match '런타임은 이미 설치되어') 'real exe: real runtimes detected, nothing installed'
+            foreach ($app in 'Axicultuss', 'Axicultus') {
+                $src = Join-Path $repo "$app\bin\Release\net11.0-windows7.0"
+                $want = Get-TreeHashes $src; foreach ($k in @($want.Keys)) { if ($k.EndsWith('.log') -or $k.StartsWith('win-x86\')) { $want.Remove($k) } }  # the build leaves out *.log and the stale win-x86\
+                Check (-not (Test-Path (Join-Path $c "$app\win-x86"))) "real exe: no win-x86 folder installed for $app"
+                $got = Get-TreeHashes (Join-Path $c $app)
+                $diff = @($want.Keys | Where-Object { $got[$_] -ne $want[$_] }) + @($got.Keys | Where-Object { -not $want.ContainsKey($_) })
+                Check ($want.Count -gt 0 -and $diff.Count -eq 0) "real exe: every installed $app file equals the Release output ($($got.Count) files, $($diff.Count) different/extra)"
+                Check (Test-Path (Join-Path $c "Desktop\$app.lnk")) "real exe: $app shortcut made under the test root"
+            }
+            Check (-not @(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Directory -ErrorAction SilentlyContinue).Count) 'real exe: expanded work folder cleaned up'
+            Check (-not @(Get-ChildItem -LiteralPath $tmp -Force -ErrorAction SilentlyContinue).Count) 'real exe: IExpress temp folder cleaned up'
+
+            # 11d. Update over that install with data folders, through the real exe.
+            foreach ($app in 'Axicultuss', 'Axicultus') { Write-Bytes (Join-Path $c "$app\Admin\Songs.db") 'data'; Write-Bytes (Join-Path $c "$app\HolyBibles\개역개정.db") 'bible' }
+            Write-Bytes (Join-Path $c 'Axicultus\Sys\AudioExtensions.txt') 'edited'
+            $before = @{}; foreach ($app in 'Axicultuss', 'Axicultus') { foreach ($d in 'Admin', 'HolyBibles') { $before["$app\$d"] = Get-TreeHashes (Join-Path $c "$app\$d") } }
+            Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Recurse -Force
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $r = Start-OutsideJob $exeHere ($exeEnv + @{ AXICULTUS_SETUP_ARGS = (Get-ExeArgs '-Yes') }) 900
+            $updSec = [math]::Round($sw.Elapsed.TotalSeconds)
+            $log = Get-Log $c
+            $same = $true; foreach ($k in $before.Keys) { $now = Get-TreeHashes (Join-Path $c $k); foreach ($f in $before[$k].Keys) { if ($now[$f] -ne $before[$k][$f]) { $same = $false } } }
+            Check ($log -match '종료 코드: 0' -and $log -match '업데이트 완료\] Axicultuss' -and $log -match '업데이트 완료\] Axicultus' -and $same -and (Get-Content -LiteralPath (Join-Path $c 'Axicultus\Sys\AudioExtensions.txt') -Raw) -eq 'edited') "real exe update: both updated, data and Sys unchanged ($updSec s)"
+            Check (@(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\AxicultussDeployBackup') -Directory).Count -eq 1 -and @(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\AxicultusDeployBackup') -Directory).Count -eq 1) 'real exe update: backups made under the test root'
+            Write-Host "timing: real exe fresh install $freshSec s, update $updSec s"
+        }
+    }
+}
+
+Write-Host ''
+Write-Host "TOTAL: $script:pass PASS, $script:fail FAIL"
+if ($script:fail) { exit 1 } else { exit 0 }

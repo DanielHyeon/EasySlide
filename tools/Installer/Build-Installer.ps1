@@ -1,0 +1,159 @@
+﻿# Builds artifacts\installer\Axicultus-Setup-<yyyyMMdd>-<commit>.exe (IExpress self-extractor) and 설치방법.txt beside it.
+# Runs on the dev PC under pwsh 7. Packs the existing Release outputs as they are (framework-dependent, no rebuild).
+param([switch]$AllowDirty)
+$ErrorActionPreference = 'Stop'
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$outDir = Join-Path $repo 'artifacts\installer'
+$cacheDir = Join-Path $outDir 'cache'
+$workDir = Join-Path $outDir 'work'
+$dataFolders = 'Admin', 'Backgrounds', 'Documents', 'HolyBibles', 'Images', 'InfoScreens', 'Media', 'Powerpoint', 'Html', 'Music', 'User Images'
+$sw = [Diagnostics.Stopwatch]::StartNew()
+
+$commit = (git -C $repo rev-parse --short HEAD).Trim()
+# Sources must match HEAD (untracked files count); the installer's own files and the artifacts do not.
+$dirty = @(git -C $repo status --porcelain -- . ':(exclude)tools/Installer' ':(exclude)artifacts')
+$clean = -not $dirty.Count
+$commitTime = [DateTimeOffset]::FromUnixTimeSeconds([long](git -C $repo log -1 --format=%ct)).UtcDateTime
+$problems = @()
+if (-not $clean) { $problems += "the working tree differs from HEAD:`n  $($dirty -join "`n  ")" }
+$date = Get-Date -Format 'yyyyMMdd'
+$name = "Axicultus-Setup-$date-$commit"
+$apps = [ordered]@{
+    'Axicultuss' = Join-Path $repo 'Axicultuss\bin\Release\net11.0-windows7.0'
+    'Axicultus'  = Join-Path $repo 'Axicultus\bin\Release\net11.0-windows7.0'
+}
+foreach ($app in $apps.Keys) {
+    if (-not (Test-Path -LiteralPath (Join-Path $apps[$app] "$app.exe"))) { throw "missing Release output: $($apps[$app])\$app.exe" }
+    $clash = @(Get-ChildItem -LiteralPath $apps[$app] -Directory | Where-Object { $dataFolders -contains $_.Name })
+    if ($clash) { throw "$app output has a data folder name: $($clash.Name -join ', ')" }
+    foreach ($f in "$app.exe", "$app.dll") {
+        $w = (Get-Item -LiteralPath (Join-Path $apps[$app] $f)).LastWriteTimeUtc
+        if ($w -lt $commitTime) { $problems += "$app\$f ($($w.ToLocalTime())) is older than commit $commit ($($commitTime.ToLocalTime())): rebuild Release" }
+    }
+}
+if ($problems.Count) {
+    if (-not $AllowDirty) { throw "refusing to build (pass -AllowDirty to build anyway):`n$($problems -join "`n")" }
+    Write-Warning "building anyway (-AllowDirty):`n$($problems -join "`n")"
+}
+
+# ---- .NET 11 runtime installers from Microsoft's release metadata, verified by SHA-512.
+$meta = Invoke-RestMethod 'https://builds.dotnet.microsoft.com/dotnet/release-metadata/11.0/releases.json'
+$release = @($meta.releases | Where-Object { $_.'release-version' -eq $meta.'latest-release' })[0]
+if (-not $release) { throw "no release entry for latest-release $($meta.'latest-release')" }
+$wanted = @(
+    @{ File = $release.windowsdesktop.files | Where-Object name -eq 'windowsdesktop-runtime-win-x64.exe'; Frameworks = 'Microsoft.NETCore.App', 'Microsoft.WindowsDesktop.App'; Version = $release.windowsdesktop.version }
+    @{ File = $release.'aspnetcore-runtime'.files | Where-Object name -eq 'aspnetcore-runtime-win-x64.exe'; Frameworks = @('Microsoft.AspNetCore.App'); Version = $release.'aspnetcore-runtime'.version }
+)
+[void][IO.Directory]::CreateDirectory($cacheDir)
+$runtimes = foreach ($w in $wanted) {
+    if (-not $w.File -or -not $w.File.url -or -not $w.File.hash) { throw 'runtime installer entry not found in the release metadata' }
+    $local = Join-Path $cacheDir ([IO.Path]::GetFileName(([uri]$w.File.url).AbsolutePath))
+    if (-not (Test-Path -LiteralPath $local) -or (Get-FileHash -LiteralPath $local -Algorithm SHA512).Hash -ne $w.File.hash) {
+        Write-Host "download $($w.File.url)"
+        Invoke-WebRequest -Uri $w.File.url -OutFile "$local.part"
+        Move-Item -LiteralPath "$local.part" -Destination $local -Force
+    }
+    $h = (Get-FileHash -LiteralPath $local -Algorithm SHA512).Hash
+    if ($h -ne $w.File.hash) { Remove-Item -LiteralPath $local; throw "SHA-512 mismatch for $($w.File.url)" }
+    Write-Host "runtime $($w.Version): $($w.File.url)`n  SHA-512 verified $($h.ToLowerInvariant())"
+    [pscustomobject]@{ Path = $local; Frameworks = $w.Frameworks }
+}
+$runtimes = @($runtimes)
+
+# ---- Package folder: payload\<App>, runtimes\, manifest.txt.
+if (Test-Path -LiteralPath $workDir) { Remove-Item -LiteralPath $workDir -Recurse -Force }
+$pkg = Join-Path $workDir 'pkg'
+foreach ($app in $apps.Keys) {
+    # win-x86\ is a leftover of an old x86 build (own Axicultuss.exe, 305 files); current builds do not produce it.
+    $stale = Join-Path $apps[$app] 'win-x86'
+    if (Test-Path -LiteralPath $stale) { Write-Host "$app : leaving out stale win-x86\ ($(@(Get-ChildItem -LiteralPath $stale -Recurse -File).Count) files)" }
+    robocopy $apps[$app] (Join-Path $pkg "payload\$app") /E /XF *.log /XD $stale /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "copy of $app failed (robocopy $LASTEXITCODE)" }
+}
+[void][IO.Directory]::CreateDirectory((Join-Path $pkg 'runtimes'))
+foreach ($r in $runtimes) { Copy-Item -LiteralPath $r.Path -Destination (Join-Path $pkg 'runtimes') }
+
+$lines = [Collections.Generic.List[string]]::new()
+$lines.Add('# Axicultus setup package manifest: kind<TAB>...; file<TAB>sha256<TAB>size<TAB>relative path')
+$lines.Add("info`tcommit`t$commit")
+$lines.Add("info`tclean`t$clean")
+$lines.Add("info`tallowDirty`t$([bool]$AllowDirty)")
+$lines.Add("info`tbuilt`t$(Get-Date -Format 'yyyy-MM-dd HH:mm')")
+foreach ($r in $runtimes) { foreach ($fw in $r.Frameworks) { $lines.Add("runtime`t$fw`truntimes\$([IO.Path]::GetFileName($r.Path))") } }
+foreach ($f in Get-ChildItem -LiteralPath $pkg -Recurse -File | Sort-Object FullName) {
+    $lines.Add("file`t$((Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash)`t$($f.Length)`t$($f.FullName.Substring($pkg.Length + 1))")
+}
+[IO.File]::WriteAllLines((Join-Path $pkg 'manifest.txt'), $lines, [Text.UTF8Encoding]::new($false))
+
+# ---- IExpress: a flat list of three ASCII-named files; the bootstrap expands package.zip itself.
+$stage = Join-Path $workDir 'stage'
+[void][IO.Directory]::CreateDirectory($stage)
+[IO.Compression.ZipFile]::CreateFromDirectory($pkg, (Join-Path $stage 'package.zip'), [IO.Compression.CompressionLevel]::Optimal, $false)
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install.ps1') -Destination $stage
+[IO.File]::WriteAllText((Join-Path $stage 'Setup.cmd'), ((Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Setup.cmd') -Raw) -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
+
+$exe = Join-Path $outDir "$name.exe"
+if (Test-Path -LiteralPath $exe) { Remove-Item -LiteralPath $exe }
+$sed = @"
+[Version]
+Class=IEXPRESS
+SEDVersion=3
+[Options]
+PackagePurpose=InstallApp
+ShowInstallProgramWindow=0
+HideExtractAnimation=0
+UseLongFileName=1
+InsideCompressed=0
+CAB_FixedSize=0
+CAB_ResvCodeSigning=0
+RebootMode=N
+InstallPrompt=%InstallPrompt%
+DisplayLicense=%DisplayLicense%
+FinishMessage=%FinishMessage%
+TargetName=%TargetName%
+FriendlyName=%FriendlyName%
+AppLaunched=%AppLaunched%
+PostInstallCmd=%PostInstallCmd%
+AdminQuietInstCmd=%AdminQuietInstCmd%
+UserQuietInstCmd=%UserQuietInstCmd%
+SourceFiles=SourceFiles
+[Strings]
+InstallPrompt=
+DisplayLicense=
+FinishMessage=
+TargetName=$exe
+FriendlyName=Axicultus Setup
+AppLaunched=cmd.exe /c Setup.cmd
+PostInstallCmd=<None>
+AdminQuietInstCmd=
+UserQuietInstCmd=
+FILE0="Setup.cmd"
+FILE1="Install.ps1"
+FILE2="package.zip"
+[SourceFiles]
+SourceFiles0=$stage\
+[SourceFiles0]
+%FILE0%=
+%FILE1%=
+%FILE2%=
+"@
+if ($sed -match '[^\x00-\x7F]') { throw 'the SED file must be ASCII (repo path has non-ASCII characters)' }
+$sedPath = Join-Path $workDir 'setup.sed'
+# IExpress fails silently (exit 1, no exe) when the SED path is quoted, so it must contain no spaces.
+if ($sedPath.Contains(' ')) { throw "the SED path must not contain spaces: $sedPath" }
+[IO.File]::WriteAllText($sedPath, ($sed -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
+$iexSw = [Diagnostics.Stopwatch]::StartNew()
+$p = Start-Process -FilePath "$env:SystemRoot\System32\iexpress.exe" -ArgumentList '/N', '/Q', $sedPath -Wait -PassThru
+if ($p.ExitCode -or -not (Test-Path -LiteralPath $exe)) { throw "IExpress did not produce $exe (exit $($p.ExitCode))" }
+
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot '설치방법.txt') -Destination $outDir -Force
+$zipSize = (Get-Item -LiteralPath (Join-Path $stage 'package.zip')).Length
+Remove-Item -LiteralPath $workDir -Recurse -Force
+
+$item = Get-Item -LiteralPath $exe
+''
+"exe:     $exe"
+"size:    $($item.Length) bytes ($([math]::Round($item.Length / 1MB, 1)) MB); inner package.zip $([math]::Round($zipSize / 1MB, 1)) MB"
+"sha256:  $((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash)"
+"commit:  $commit (tree clean: $clean); payload files $(@($lines | Where-Object { $_ -match "^file\t.*\tpayload\\" }).Count), runtime installers $($runtimes.Count)"
+"built in $([math]::Round($sw.Elapsed.TotalSeconds)) s (IExpress $([math]::Round($iexSw.Elapsed.TotalSeconds)) s)"

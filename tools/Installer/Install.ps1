@@ -1,0 +1,419 @@
+﻿# Installs or updates Axicultuss (WinForms) and Axicultus (WPF) from this package.
+# Runs under Windows PowerShell 5.1 on the broadcast PC. Saved as UTF-8 with BOM (Korean text).
+# Package layout beside this script: either payload\ + runtimes\ + manifest.txt, or package.zip holding them.
+param(
+    [string]$AxicultussTarget = 'C:\Axicultuss',
+    [string]$AxicultusTarget = 'C:\Axicultus',
+    [string[]]$Apps = @('Axicultuss', 'Axicultus'),
+    [switch]$Yes,
+    [switch]$PlanOnly,
+    # Test and support overrides.
+    [string]$DotnetRoot = '',
+    [string]$ShortcutDir = '',
+    [string]$RequireUnder = '',
+    [string[]]$ExtraBlockingProcess = @(),
+    [int]$TestFreeSpaceMB = -1
+)
+
+$ErrorActionPreference = 'Stop'
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$dataFolders = 'Admin', 'Backgrounds', 'Documents', 'HolyBibles', 'Images', 'InfoScreens', 'Media', 'Powerpoint', 'Html', 'Music', 'User Images'
+# Axicultus.Ocr is the OCR helper both apps start from ocr\; a leftover one keeps ocr\* locked.
+$blockingNames = @('Axicultuss', 'Axicultus', 'Easislides', 'Axicultus.Ocr') + @($ExtraBlockingProcess | Where-Object { $_ })
+$setupDir = Join-Path $env:LOCALAPPDATA 'AxicultusSetup'
+$logPath = Join-Path $setupDir "$stamp.log"
+$margin = 200MB
+$script:workDir = $null
+
+function Say([string]$text = '', [string]$color = '') {
+    if ($color) { Write-Host $text -ForegroundColor $color } else { Write-Host $text }
+    if ($script:logReady) { Add-Content -LiteralPath $logPath -Value $text -Encoding UTF8 }
+}
+
+function Step([string]$text) { Say "  ... $text  (이 창을 닫지 마세요)" }
+
+function Get-FullPath([string]$p) { [IO.Path]::GetFullPath($p).TrimEnd('\') }
+
+function Test-Under([string]$path, [string]$root) {
+    (Get-FullPath $path).StartsWith((Get-FullPath $root) + '\', [StringComparison]::OrdinalIgnoreCase)
+}
+
+function Get-Blocking { @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $blockingNames -contains $_.ProcessName }) }
+
+function Get-BlockingText([object[]]$procs) { ($procs | ForEach-Object ProcessName | Sort-Object -Unique) -join ', ' }
+
+function Get-FreeBytes([string]$path) {
+    if ($TestFreeSpaceMB -ge 0) { return [long]$TestFreeSpaceMB * 1MB }
+    (New-Object IO.DriveInfo([IO.Path]::GetPathRoot($path))).AvailableFreeSpace
+}
+
+# Throws (nothing changed yet) when a drive has less free space than the bytes planned for it plus a margin.
+function Assert-FreeSpace([hashtable]$need) {
+    foreach ($root in $need.Keys) {
+        $free = Get-FreeBytes $root
+        if ($free -lt $need[$root] + $margin) {
+            throw "디스크 공간이 부족합니다: $root 에 약 $([math]::Ceiling(($need[$root] + $margin) / 1MB)) MB 가 필요한데 $([math]::Floor($free / 1MB)) MB 남아 있습니다. 공간을 비운 뒤 다시 실행해 주세요. (아무것도 바꾸지 않았습니다)"
+        }
+    }
+}
+
+function Add-Need([hashtable]$need, [string]$path, [long]$bytes) {
+    $root = [IO.Path]::GetPathRoot($path).ToUpperInvariant()
+    if ($need.ContainsKey($root)) { $need[$root] += $bytes } else { $need[$root] = $bytes }
+}
+
+function Get-StreamSha256([IO.Stream]$s) {
+    $h = [Security.Cryptography.SHA256]::Create()
+    try { ([BitConverter]::ToString($h.ComputeHash($s))) -replace '-', '' } finally { $h.Dispose() }
+}
+
+# Not Get-FileHash: under a PSModulePath inherited from pwsh 7 that cmdlet is missing in Windows PowerShell 5.1.
+function Get-FileSha256([string]$path) {
+    $s = New-Object IO.FileStream($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+    try { Get-StreamSha256 $s } finally { $s.Dispose() }
+}
+
+# Fingerprint of the data folders (and of Sys when it must stay): paths, sizes and times; full content for Admin and Sys.
+function Get-DataHash([string]$root, [string[]]$names) {
+    $sb = New-Object Text.StringBuilder
+    foreach ($name in $names) {
+        $dir = Join-Path $root $name
+        if (-not (Test-Path -LiteralPath $dir)) { [void]$sb.Append("$name|MISSING`n"); continue }
+        foreach ($f in Get-ChildItem -LiteralPath $dir -Recurse -Force | Where-Object { -not $_.PSIsContainer } | Sort-Object FullName) {
+            [void]$sb.Append($f.FullName).Append('|').Append($f.Length).Append('|').Append($f.LastWriteTimeUtc.Ticks)
+            if ($name -eq 'Admin' -or $name -eq 'Sys') { [void]$sb.Append('|').Append((Get-FileSha256 $f.FullName)) }
+            [void]$sb.Append("`n")
+        }
+    }
+    $ms = New-Object IO.MemoryStream(, [Text.Encoding]::UTF8.GetBytes($sb.ToString()))
+    (Get-StreamSha256 $ms).Substring(0, 16)
+}
+
+function Test-Runtime([string]$framework) {
+    $dir = Join-Path (Join-Path $DotnetRoot 'shared') $framework
+    if (-not (Test-Path -LiteralPath $dir)) { return $null }
+    $v = @(Get-ChildItem -LiteralPath $dir | Where-Object { $_.PSIsContainer -and $_.Name -match '^11\.\d+\.\d+$' } | ForEach-Object Name)
+    if ($v.Count) { return ($v -join ', ') }
+    $null
+}
+
+function Invoke-Robocopy([string[]]$roboArgs, [string]$what) {
+    $out = & robocopy @roboArgs /R:1 /W:1 /NFL /NDL /NJH /NJS /NP
+    if ($LASTEXITCODE -ge 8) {
+        foreach ($line in @($out)) { if ("$line".Trim()) { Say "    robocopy: $line" } }
+        throw "$what 실패 (robocopy 코드 $LASTEXITCODE)"
+    }
+}
+
+# ---- Main -------------------------------------------------------------------------------------------------------
+$script:exitCode = 1
+function Invoke-Install {
+    $results = New-Object Collections.ArrayList
+    $Apps = @($Apps | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    foreach ($a in $Apps) { if ($a -ne 'Axicultuss' -and $a -ne 'Axicultus') { throw "알 수 없는 앱 이름: $a (Axicultuss 또는 Axicultus). 아무것도 바꾸지 않았습니다." } }
+    # A relative path would land in the Setup exe's temp folder, 'D:\' or 'D:x' is drive-relative or a whole drive.
+    $rawTargets = @{ 'Axicultuss' = $AxicultussTarget; 'Axicultus' = $AxicultusTarget }
+    foreach ($a in $Apps) {
+        $raw = "$($rawTargets[$a])".Trim()
+        if ($raw -notmatch '^[A-Za-z]:\\' -or $raw.TrimEnd('\').Length -le 2) { throw "설치 폴더는 드라이브 문자로 시작하는 전체 경로여야 합니다 (예: D:\$a): '$raw'. 아무것도 바꾸지 않았습니다." }
+    }
+    $targets = @{ 'Axicultuss' = (Get-FullPath $AxicultussTarget); 'Axicultus' = (Get-FullPath $AxicultusTarget) }
+    if (-not $DotnetRoot) {
+        $pf = $env:ProgramW6432
+        if (-not $pf) { $pf = $env:ProgramFiles }
+        $DotnetRoot = Join-Path $pf 'dotnet'
+    }
+    if (-not $ShortcutDir) { $ShortcutDir = [Environment]::GetFolderPath('Desktop') }
+
+    if ($RequireUnder) {
+        # Guard for tests: every place this run may write must lie under the given folder.
+        $check = @($setupDir, $ShortcutDir) + @($Apps | ForEach-Object { $targets[$_]; (Join-Path $env:LOCALAPPDATA "${_}DeployBackup") })
+        foreach ($p in $check) { if (-not (Test-Under $p $RequireUnder)) { throw "RequireUnder: '$p' is not under '$RequireUnder'; nothing was done" } }
+    }
+
+    [void][IO.Directory]::CreateDirectory($setupDir)
+    $script:logReady = $true
+    Say "=== Axicultus 설치 프로그램  ($(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))"
+    Say "로그 파일: $logPath"
+    Say "실행 중이면 설치하지 않는 프로그램: $($blockingNames -join ', ')"
+
+    $running = Get-Blocking
+    if ($running.Count) {
+        throw "실행 중인 프로그램이 있습니다: $(Get-BlockingText $running)`n  이 프로그램을 모두 닫은 뒤 설치 파일을 다시 실행해 주세요. 창이 보이지 않으면 작업 관리자에서 끝내 주세요. (아무것도 바꾸지 않았습니다)"
+    }
+    # Work folders left by an earlier run that was closed mid-way.
+    foreach ($old in @(Get-ChildItem -LiteralPath $setupDir -Directory -Filter 'work-*' -ErrorAction SilentlyContinue)) {
+        Remove-Item -LiteralPath $old.FullName -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    # ---- Package: expand the inner archive when run from the Setup exe, then check every file against the manifest.
+    $pkg = $PSScriptRoot
+    if (-not (Test-Path -LiteralPath (Join-Path $pkg 'manifest.txt'))) {
+        $zip = Join-Path $PSScriptRoot 'package.zip'
+        if (-not (Test-Path -LiteralPath $zip)) { throw "설치 패키지가 없습니다 (manifest.txt / package.zip): $PSScriptRoot" }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $za = [IO.Compression.ZipFile]::OpenRead($zip)
+        try { $zipBytes = [long]($za.Entries | Measure-Object -Property Length -Sum).Sum } finally { $za.Dispose() }
+        $need = @{}; Add-Need $need $setupDir $zipBytes; Assert-FreeSpace $need
+        $script:workDir = Join-Path $setupDir "work-$stamp"
+        Step '설치 파일을 푸는 중입니다 (1~2분 걸릴 수 있습니다)'
+        [IO.Compression.ZipFile]::ExtractToDirectory($zip, $script:workDir)
+        $pkg = $script:workDir
+    }
+    Step '패키지 검사 중 (모든 파일의 SHA-256 확인)'
+    $manifest = @(Get-Content -LiteralPath (Join-Path $pkg 'manifest.txt') -Encoding UTF8 | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { , ($_ -split "`t") })
+    $files = @($manifest | Where-Object { $_[0] -eq 'file' })
+    $info = @{}; foreach ($m in $manifest | Where-Object { $_[0] -eq 'info' }) { $info[$m[1]] = $m[2] }
+    $bad = @()
+    foreach ($m in $files) {
+        $p = Join-Path $pkg $m[3]
+        if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { $bad += "없음: $($m[3])"; continue }
+        if ((Get-FileSha256 $p) -ne $m[1]) { $bad += "내용 다름: $($m[3])" }
+    }
+    $listed = @{}; foreach ($m in $files) { $listed[$m[3].ToLowerInvariant()] = $true }
+    foreach ($f in Get-ChildItem -LiteralPath $pkg -Recurse -Force | Where-Object { -not $_.PSIsContainer }) {
+        $rel = $f.FullName.Substring($pkg.TrimEnd('\').Length + 1)
+        if ($rel -ne 'manifest.txt' -and $rel -ne 'Install.ps1' -and -not $listed.ContainsKey($rel.ToLowerInvariant())) { $bad += "목록에 없는 파일: $rel" }
+    }
+    if ($bad.Count -or -not $files.Count) {
+        foreach ($b in $bad | Select-Object -First 20) { Say "  $b" 'Red' }
+        throw "설치 패키지가 손상되었습니다 ($($bad.Count)건). 아무것도 설치하지 않았습니다. 설치 파일을 다시 받아 주세요."
+    }
+    Say "패키지 정상: 파일 $($files.Count)개  (빌드 커밋 $($info['commit']), 빌드 날짜 $($info['built']))"
+    $appBytes = @{}
+    foreach ($app in $Apps) { $appBytes[$app] = [long](@($files | Where-Object { $_[3].StartsWith("payload\$app\", [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [long]$_[2] }) | Measure-Object -Sum).Sum }
+
+    # ---- Plan.
+    $plan = @{}
+    $need = @{}
+    Say ''
+    Say "--- 설치 계획 ---  (프로그램 버전: 커밋 $($info['commit']), 빌드 $($info['built']))"
+    foreach ($app in $Apps) {
+        $dst = $targets[$app]
+        if (Test-Path -LiteralPath (Join-Path $dst "$app.exe") -PathType Leaf) {
+            $plan[$app] = 'update'; Say "  $app : 업데이트  ($dst)  - 데이터 폴더와 설정은 그대로 둡니다"
+            Add-Need $need $dst $appBytes[$app]; Add-Need $need $env:LOCALAPPDATA $appBytes[$app]
+        } elseif (-not (Test-Path -LiteralPath $dst) -or ((Test-Path -LiteralPath $dst -PathType Container) -and -not @(Get-ChildItem -LiteralPath $dst -Force).Count)) {
+            $plan[$app] = 'fresh'; Say "  $app : 새로 설치  ($dst)"
+            Add-Need $need $dst $appBytes[$app]
+        } else { $plan[$app] = 'refuse'; Say "  $app : 설치하지 않음  ($dst 에 파일이 있지만 $app.exe 가 없습니다: 설치 폴더가 아닙니다)" 'Yellow' }
+    }
+    $runtimeLines = @($manifest | Where-Object { $_[0] -eq 'runtime' })
+    Say "  .NET 11 런타임 ($DotnetRoot):"
+    foreach ($r in $runtimeLines) {
+        $v = Test-Runtime $r[1]
+        if ($v) { Say "    $($r[1]) : 설치되어 있음 ($v) - 건너뜀" } else { Say "    $($r[1]) : 없음 - 함께 들어 있는 설치 파일로 설치합니다 (관리자 확인 창이 뜨면 '예')" 'Yellow' }
+    }
+    $todo = @($Apps | Where-Object { $plan[$_] -ne 'refuse' })
+    Say '  설치하는 동안 이 창을 닫지 마세요.'
+    Assert-FreeSpace $need
+
+    if ($PlanOnly) { Say ''; Say '계획만 표시했습니다 (-PlanOnly). 아무것도 바꾸지 않았습니다.'; $script:exitCode = 0; return }
+    if ($todo.Count -and -not $Yes) {
+        Say ''
+        # Keys pressed while the package was being checked must not answer the question.
+        try { if (-not [Console]::IsInputRedirected) { while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) } } } catch { }
+        # Korean input mode turns y/n into ㅛ/ㅜ, so those count too; an unknown answer asks again.
+        while ($true) {
+            $answer = Read-Host '계속하려면 Enter 또는 Y, 취소하려면 N 을 누르세요'
+            Add-Content -LiteralPath $logPath -Value "answer: [$answer]" -Encoding UTF8
+            if ($null -eq $answer) { $a = 'n' } else { $a = $answer.Trim().ToLowerInvariant() }
+            if (@('', 'y', 'yes', 'ㅛ', '예') -contains $a) { break }
+            if (@('n', 'no', 'ㅜ', '아니오', '아니요') -contains $a) { Say '취소했습니다. 아무것도 바꾸지 않았습니다.'; $script:exitCode = 1; return }
+            Say "  알 수 없는 답입니다: '$answer'  (Enter 또는 Y = 계속, N = 취소)"
+        }
+    }
+
+    # ---- Runtimes: each missing framework gets its bundled Microsoft installer once.
+    $restartNeeded = $false
+    $ran = @{}
+    $runtimeError = $null
+    foreach ($r in @($runtimeLines | Where-Object { $todo.Count })) {
+        if ((Test-Runtime $r[1]) -or $ran.ContainsKey($r[2])) { continue }
+        $exe = Join-Path $pkg $r[2]
+        Say ''
+        Step "런타임 설치 중: $($r[2]) (끝날 때까지 기다립니다)"
+        $p = Start-Process -FilePath $exe -ArgumentList '/install', '/quiet', '/norestart' -Wait -PassThru
+        $ran[$r[2]] = $p.ExitCode
+        if ($p.ExitCode -eq 3010) { $restartNeeded = $true; Say '  완료 (코드 3010: 설치는 되었고, 나중에 컴퓨터를 다시 시작해야 합니다)' }
+        elseif ($p.ExitCode -eq 0) { Say '  완료 (코드 0)' }
+        elseif ($p.ExitCode -eq 1602) { $runtimeError = "런타임 설치가 취소되었습니다 (코드 1602: 관리자 확인 창에서 '예'를 눌러야 합니다. 일반 사용자는 관리자 암호가 필요합니다)"; break }
+        elseif ($p.ExitCode -eq 1618) { $runtimeError = '런타임을 설치하지 못했습니다 (코드 1618: 다른 설치가 진행 중입니다. Windows 업데이트 등이 끝날 때까지 기다린 뒤 다시 실행해 주세요)'; break }
+        else { $runtimeError = "런타임 설치 실패: $($r[2]) (코드 $($p.ExitCode)). 자세한 내용은 %TEMP% 폴더의 Microsoft*.log 파일에 있습니다"; break }
+    }
+    if ($todo.Count -and -not $runtimeError) {
+        $missing = @($runtimeLines | Where-Object { -not (Test-Runtime $_[1]) } | ForEach-Object { $_[1] })
+        if ($missing.Count) { $runtimeError = "런타임 설치 후에도 없음: $($missing -join ', ')" }
+    }
+    if ($runtimeError) { Say $runtimeError 'Red' }
+
+    # ---- Apps.
+    $hashMap = @{}; foreach ($m in $files) { $hashMap[$m[3]] = $m[1] }
+    foreach ($app in $Apps) {
+        $res = [ordered]@{ App = $app; Status = ''; Lines = (New-Object Collections.ArrayList) }
+        [void]$results.Add($res)
+        $dst = $targets[$app]
+        $backup = $null
+        $changing = $false   # true once the copy into the target has started
+        Say ''
+        Say "=== $app ($dst)"
+        try {
+            if ($plan[$app] -eq 'refuse') {
+                $res.Status = '건너뜀'
+                [void]$res.Lines.Add("$dst 은(는) 비어 있지 않은데 $app.exe 가 없어 설치 폴더가 아닙니다. 아무것도 바꾸지 않았습니다.")
+                [void]$res.Lines.Add("다른 폴더에 설치하려면: 명령 프롬프트(cmd)에서  set AXICULTUS_SETUP_ARGS=-${app}Target `"D:\$app`"  를 입력하고, 같은 창에서 설치 파일(exe)을 실행하세요.")
+                continue
+            }
+            if ($runtimeError) { throw "런타임이 준비되지 않아 설치하지 않았습니다 ($runtimeError)" }
+            $running = Get-Blocking
+            if ($running.Count) { throw "실행 중: $(Get-BlockingText $running) (닫은 뒤 다시 실행해 주세요)" }
+            $src = Join-Path $pkg "payload\$app"
+            if (-not (Test-Path -LiteralPath (Join-Path $src "$app.exe"))) { throw "패키지에 $app.exe 가 없습니다" }
+            $srcDirs = @(Get-ChildItem -LiteralPath $src | Where-Object { $_.PSIsContainer } | ForEach-Object Name)
+            $clash = @($srcDirs | Where-Object { $dataFolders -contains $_ })
+            if ($clash.Count) { throw "패키지에 데이터 폴더 이름이 있습니다: $($clash -join ', ')" }
+            $keepSys = ($srcDirs -contains 'Sys') -and (Test-Path -LiteralPath (Join-Path $dst 'Sys'))
+            $copyDirs = @($srcDirs | Where-Object { -not ($keepSys -and $_ -eq 'Sys') })
+            $watch = @($dataFolders); if ($keepSys) { $watch += 'Sys' }
+
+            $before = $null
+            if ($plan[$app] -eq 'update') {
+                Step '데이터 폴더 상태 기록 중'
+                $before = Get-DataHash $dst $watch
+                Step '이전 프로그램 파일 백업 중'
+                $bk = Join-Path (Join-Path $env:LOCALAPPDATA "${app}DeployBackup") $stamp
+                try {
+                    [void][IO.Directory]::CreateDirectory($bk)
+                    Get-ChildItem -LiteralPath $dst -Force | Where-Object { -not $_.PSIsContainer } | Copy-Item -Destination $bk -Force
+                    foreach ($d in $copyDirs) {
+                        if (Test-Path -LiteralPath (Join-Path $dst $d)) { Invoke-Robocopy @((Join-Path $dst $d), (Join-Path $bk $d), '/E') "백업($d)" }
+                    }
+                } catch {
+                    # An incomplete backup is no way back: remove it so it is never taken for the old version.
+                    Remove-Item -LiteralPath $bk -Recurse -Force -ErrorAction SilentlyContinue
+                    throw "백업 실패: $($_.Exception.Message)"
+                }
+                $backup = $bk
+                $nb = @(Get-ChildItem -LiteralPath $backup -Recurse -Force | Where-Object { -not $_.PSIsContainer }).Count
+                Say "  백업: $backup (파일 $nb 개)"
+                [void]$res.Lines.Add("백업 폴더: $backup (이전 프로그램 파일 $nb 개)")
+            }
+            $running = Get-Blocking
+            if ($running.Count) { throw "실행 중: $(Get-BlockingText $running) (닫은 뒤 다시 실행해 주세요)" }
+
+            # Copy without purge: nothing at the target is ever deleted.
+            Step '프로그램 파일 복사 중'
+            $changing = $true
+            $roboArgs = @($src, $dst, '/E', '/XF', '*.log')
+            if ($keepSys) { $roboArgs += @('/XD', (Join-Path $src 'Sys')) }
+            Invoke-Robocopy $roboArgs '복사'
+
+            Step '설치된 파일 확인 중'
+            $n = 0; $diff = 0
+            foreach ($key in $hashMap.Keys) {
+                $prefix = "payload\$app\"
+                if (-not $key.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
+                $rel = $key.Substring($prefix.Length)
+                if ($keepSys -and $rel.StartsWith('Sys\', [StringComparison]::OrdinalIgnoreCase)) { continue }
+                $n++
+                $t = Join-Path $dst $rel
+                if (-not (Test-Path -LiteralPath $t -PathType Leaf) -or (Get-FileSha256 $t) -ne $hashMap[$key]) { $diff++; Say "  다름: $rel" 'Red' }
+            }
+            Say "  확인한 파일 $n 개, 다른 파일 $diff 개"
+            [void]$res.Lines.Add("설치된 파일 $n 개를 SHA-256 으로 확인, 다른 파일 $diff 개")
+            if ($keepSys) { [void]$res.Lines.Add('Sys 폴더는 이미 있어 덮어쓰지 않았습니다') }
+
+            $dataOk = $true
+            if ($plan[$app] -eq 'update') {
+                Step '데이터 폴더가 그대로인지 확인 중'
+                $after = Get-DataHash $dst $watch
+                $dataOk = ($after -eq $before)
+                if ($dataOk) { [void]$res.Lines.Add("데이터 폴더 그대로임 ($after)") } else { [void]$res.Lines.Add("데이터 폴더가 바뀌었습니다! ($before -> $after)") }
+            }
+            if ($diff -or -not $dataOk) { throw '설치 후 확인에서 차이가 발견되었습니다' }
+            $changing = $false
+
+            $exeItem = Get-Item -LiteralPath (Join-Path $dst "$app.exe")
+            [void]$res.Lines.Add("$app.exe 버전 $($exeItem.VersionInfo.FileVersion), 날짜 $($exeItem.LastWriteTime.ToString('yyyy-MM-dd HH:mm'))")
+            if ($plan[$app] -eq 'update') {
+                $res.Status = '업데이트 완료'
+                [void]$res.Lines.Add("되돌리기: 프로그램을 닫고 백업 폴더의 파일을 모두 $dst 에 덮어쓰면 이전 프로그램으로 돌아갑니다")
+            } else {
+                $res.Status = '새로 설치됨'
+                $lnk = Join-Path $ShortcutDir "$app.lnk"
+                if (Test-Path -LiteralPath $lnk) { [void]$res.Lines.Add("바탕화면 바로가기는 이미 있어 그대로 두었습니다: $lnk") }
+                else {
+                    try {
+                        [void][IO.Directory]::CreateDirectory($ShortcutDir)
+                        $ws = New-Object -ComObject WScript.Shell
+                        try {
+                            $sc = $ws.CreateShortcut($lnk)
+                            $sc.TargetPath = $exeItem.FullName
+                            $sc.WorkingDirectory = $dst
+                            $sc.Save()
+                            [void][Runtime.InteropServices.Marshal]::ReleaseComObject($sc)
+                        } finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($ws) }
+                        [void]$res.Lines.Add("바로가기 만듦: $lnk")
+                    } catch { [void]$res.Lines.Add("바로가기를 만들지 못했습니다 ($($_.Exception.Message)). $($exeItem.FullName) 을 직접 실행하세요") }
+                }
+                if ($app -eq 'Axicultuss') { [void]$res.Lines.Add("주의: 찬양/성경 데이터는 들어 있지 않습니다. 쓰던 PC의 C:\Axicultuss 에서 데이터 폴더($($dataFolders -join ', '))를 $dst 로 복사하세요. Admin\Database 가 없으면 프로그램이 데이터베이스를 열 수 없습니다") }
+                [void]$res.Lines.Add("되돌리기: $dst 폴더와 바로가기를 지우면 됩니다")
+            }
+        } catch {
+            $res.Status = '실패'
+            [void]$res.Lines.Add("$($_.Exception.Message)")
+            if (-not $changing) {
+                [void]$res.Lines.Add('결과: 아무것도 바꾸지 않았습니다. 이전 프로그램은 그대로 작동합니다. 원인을 고친 뒤 다시 실행해 주세요.')
+            } elseif ($plan[$app] -ne 'update') {
+                [void]$res.Lines.Add("결과: $dst 에 설치가 덜 된 파일이 남아 있습니다. 이 폴더를 지운 뒤 다시 실행해 주세요.")
+            } else {
+                # Put the old program files back from this run's backup and check them by hash.
+                Step '이전 프로그램으로 되돌리는 중'
+                $restored = $false
+                try {
+                    Invoke-Robocopy @($backup, $dst, '/E') '되돌리기'
+                    $rbad = 0
+                    foreach ($f in Get-ChildItem -LiteralPath $backup -Recurse -Force | Where-Object { -not $_.PSIsContainer }) {
+                        $t = Join-Path $dst $f.FullName.Substring($backup.Length + 1)
+                        if (-not (Test-Path -LiteralPath $t -PathType Leaf) -or (Get-FileSha256 $t) -ne (Get-FileSha256 $f.FullName)) { $rbad++ }
+                    }
+                    $restored = ($rbad -eq 0)
+                    if (-not $restored) { [void]$res.Lines.Add("되돌린 뒤에도 백업과 다른 파일 $rbad 개") }
+                } catch { [void]$res.Lines.Add("$($_.Exception.Message)") }
+                if ($restored) {
+                    [void]$res.Lines.Add('결과: 바뀌었다가 원래대로 되돌렸습니다. 이전 프로그램이 그대로 있습니다. (이번 버전에서 새로 생긴 파일은 남아 있을 수 있지만 문제없습니다) 원인을 고친 뒤 다시 실행해 주세요.')
+                } else {
+                    [void]$res.Lines.Add('결과: 바뀌었지만 되돌리지 못했습니다. 지금 다음을 하세요:')
+                    [void]$res.Lines.Add("  프로그램을 모두 닫고, 명령 프롬프트(cmd)에서  robocopy `"$backup`" `"$dst`" /E  를 실행하세요.")
+                    [void]$res.Lines.Add("  (또는 $backup 안의 모든 파일과 폴더를 $dst 에 복사해 덮어쓰세요)")
+                }
+            }
+        }
+    }
+
+    Say ''
+    Say '================ 결과 요약 ================'
+    foreach ($res in $results) {
+        $color = 'Green'; if ($res.Status -eq '실패') { $color = 'Red' } elseif ($res.Status -eq '건너뜀') { $color = 'Yellow' }
+        Say "[$($res.Status)] $($res.App)" $color
+        foreach ($l in $res.Lines) { Say "    $l" }
+    }
+    if ($runtimeError) { Say "[실패] .NET 11 런타임: $runtimeError" 'Red' }
+    elseif ($ran.Count) { Say "[완료] .NET 11 런타임 설치됨$(if ($restartNeeded) { ' - 컴퓨터를 다시 시작해 주세요' })" 'Green' }
+    elseif ($todo.Count) { Say '[확인] .NET 11 런타임은 이미 설치되어 있었습니다' }
+    else { Say '[건너뜀] .NET 11 런타임: 설치할 앱이 없어 확인만 했습니다' }
+    $okCount = @($results | Where-Object { $_.Status -eq '업데이트 완료' -or $_.Status -eq '새로 설치됨' }).Count
+    if ($okCount -eq $Apps.Count -and -not $runtimeError) { $script:exitCode = 0; Say '모두 성공했습니다.' 'Green' } else { Say '성공하지 못한 항목이 있습니다. 위 내용을 확인해 주세요.' 'Red' }
+}
+
+try { Invoke-Install } catch {
+    Say ''
+    Say "[실패] $($_.Exception.Message)" 'Red'
+    # Every write into an install folder happens inside the per-app step, which handles its own failures.
+    if ($_.Exception.Message -notmatch '바꾸지 않았습니다|nothing was done') { Say '결과: 설치 폴더는 바꾸지 않았습니다. 원인을 고친 뒤 다시 실행해 주세요.' }
+    $script:exitCode = 1
+} finally {
+    if ($script:workDir -and (Test-Path -LiteralPath $script:workDir)) { Remove-Item -LiteralPath $script:workDir -Recurse -Force -ErrorAction SilentlyContinue }
+    if ($script:logReady) { Say ''; Say "로그 파일: $logPath"; Say "종료 코드: $script:exitCode" }
+}
+exit $script:exitCode
