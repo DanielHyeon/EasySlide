@@ -116,6 +116,7 @@ public partial class MainWindow : Window
         // 성경은 비용이 커 기존대로 "성경" 탭 첫 선택 시 지연 로드한다.
         Loaded += MainWindow_Loaded;
         Loaded += StartObsControl;
+        Loaded += StartAtem; // the ATEM camera buttons (MainWindow.Atem.cs)
     }
 
     // 창 런처(§7.4) — 명령 팔레트(⌘K)가 분리 창을 열 수 있도록 레지스트리에 등록.

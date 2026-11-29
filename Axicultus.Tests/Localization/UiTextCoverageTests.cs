@@ -42,7 +42,7 @@ public sealed class UiTextCoverageTests
     private static readonly Regex Untranslated = new(
         @"https?://\S+|www\.\S+|\{\d+(:[^}]*)?\}|\(&\w\)|\(_\w\)|&&|"
         // (bounded by non-ASCII-letters: a Korean particle may follow a name, "Axicultus를")
-        + @"(?<![A-Za-z])(Axicultus|Axicultuss|EasiSlides|PowerPoint|PPTX?|OBS|Windows|Office|Word|Excel|SQLite|MySQL|MariaDB|CCLI|DirectShow|DirectX|AdminDB|HolyBibles|"
+        + @"(?<![A-Za-z])(Axicultus|Axicultuss|EasiSlides|ATEM Software Control|ATEM|PowerPoint|PPTX?|OBS|Windows|Office|Word|Excel|SQLite|MySQL|MariaDB|CCLI|DirectShow|DirectX|AdminDB|HolyBibles|"
         + @"JSON|XML|HTML|CSV|RTF|PDF|EULA|URL|USB|DPI|PC|ID|IP|NDI|WPF|WinForms|InfoScreen|Copyright|DB|MB|OCR|WebSocket|LIVE|AARRGGBB|A4|pt|px|ms|"
         + @"Ctrl|Alt|Shift|Esc|Enter|Space|Tab|PgUp|PgDn|PageUp|PageDown|Home|End|Del|Insert|F\d{1,2}|"
         // (a single letter: a key name, "M", a list mark, "A.", or a verse key, "p")
@@ -126,7 +126,7 @@ public sealed class UiTextCoverageTests
         {
             string code = File.ReadAllText(file);
             foreach (Match use in UiTextUse.Matches(code))
-                Check(file, use.Groups["catalog"].Value == "CaptionText" ? CaptionFolder : app,
+                Check(file, use.Groups["catalog"].Value switch { "CaptionText" => CaptionFolder, "AtemText" => AtemFolder, _ => app },
                     use.Groups["area"].Success ? use.Groups["area"].Value : use.Groups["type"].Value, use.Groups["key"].Value);
         }
         if (app == "Axicultus")
@@ -143,8 +143,8 @@ public sealed class UiTextCoverageTests
         Assert.True(missing.Count == 0, string.Join("\n", missing));
     }
 
-    private const string CaptionFolder = "Axicultus.Captions";
-    private static readonly Regex UiTextUse = new(@"(?<catalog>UiText|CaptionText)\.(?:Get|Format)\(\s*(?:""(?<area>\w+)""|nameof\((?<type>\w+)\))\s*,\s*""(?<key>[^""]+)""");
+    private const string CaptionFolder = "Axicultus.Captions", AtemFolder = "Axicultus.Atem";
+    private static readonly Regex UiTextUse = new(@"(?<catalog>UiText|CaptionText|AtemText)\.(?:Get|Format)\(\s*(?:""(?<area>\w+)""|nameof\((?<type>\w+)\))\s*,\s*""(?<key>[^""]+)""");
     private static readonly Regex XamlTextUse = new(@"\{loc:Text (\w+)\.([^}\s]+)\}");
     // (an assembly's folder has its name: Axicultus, Axicultus.Captions)
     private static readonly Regex XamlLoc = new(@"xmlns:loc=""clr-namespace:[^"";]+(?:;assembly=(?<assembly>[^""]+))?""");
@@ -403,8 +403,9 @@ public sealed class UiTextCoverageTests
         Folders(app).SelectMany(folder => Directory.EnumerateFiles(Path.Combine(Root, folder), pattern, SearchOption.AllDirectories))
             .Where(path => !Regex.IsMatch(Relative(path), @"/(bin|obj|Demo|Poc|Localization)/"));
 
-    // An app's folders: the WPF app shows the caption library's screens and texts (a046), so they are checked with it.
-    private static string[] Folders(string app) => app == "Axicultus" ? ["Axicultus", "Axicultus.Captions"] : [app];
+    // An app's folders: the WPF app shows the caption library's screens and texts (a046) and the ATEM library's (a052), so
+    // they are checked with it.
+    private static string[] Folders(string app) => app == "Axicultus" ? ["Axicultus", CaptionFolder, AtemFolder] : [app];
 
     private static void AssertOnlyListed(IEnumerable<string> offending, string[] notYet, Func<string, IEnumerable<string>> examples)
     {

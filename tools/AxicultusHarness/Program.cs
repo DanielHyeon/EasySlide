@@ -52,7 +52,7 @@ internal sealed class BindingListener : TraceListener
     }
 }
 
-internal static class Program
+internal static partial class Program
 {
     private static readonly object Gate = new();
     private static StreamWriter _log = null!;
@@ -1406,6 +1406,22 @@ internal static class Program
                 "opened: the caption tab in the output column (the preview column still shown), following the screen, hidden " + State());
             SaveWindowPicture(_main, "captiontab-open.png");
 
+            // a052: the ATEM camera buttons, not used in the copy (no atem.json): the row under the strip, its four cameras
+            // off, only its settings button on. Nothing here presses one or opens the settings window.
+            Ctx("captiontab atem");
+            {
+                var row = _main.Atem?.Row;
+                var column = (FrameworkElement)_main.FindName("OutputColumnHost");
+                double stripBottom = console.Strip.TranslatePoint(new Point(0, 0), column).Y + console.Strip.ActualHeight;
+                bool under = row != null && Math.Abs(row.TranslatePoint(new Point(0, 0), column).Y - stripBottom) < 1;
+                string folder = Path.GetDirectoryName(Path.GetFullPath(_sp.GetRequiredService<SettingsServiceOptions>().SettingsFilePath))!;
+                Check(row is { IsVisible: true } && under && Enumerable.Range(1, 4).All(n => !row.Camera(n).IsEnabled) && row.SettingsButton.IsEnabled
+                        && !File.Exists(Path.Combine(folder, Axicultus.Atem.AtemSettings.FileName)),
+                    $"the ATEM camera row is under the caption strip (strip bottom {stripBottom:0.#}, row {row?.ActualWidth:0.#}x{row?.ActualHeight:0.#} DIP), " +
+                    $"cameras '{string.Join("|", Enumerable.Range(1, 4).Select(n => row?.Camera(n).Content))}' all off, settings on, no atem.json in the copy: '{row?.StatusText.Text}'");
+                SaveWindowPicture(_main, "captiontab-atem.png");
+            }
+
             // The show not on the screen: a row picked in the worship list goes to the output panel and its caption is
             // seen in the tab (hidden); nothing goes out.
             Ctx("captiontab pick");
@@ -1418,6 +1434,13 @@ internal static class Program
                 SaveWindowPicture(_main, "captiontab-pick.png");
             }
             else Check(false, "no other row to pick");
+
+            // a052: the ATEM row and the keyboard, on the live tab with the picked row in the output column
+            _main.ShowCaptionTab(false);
+            await Settle(1000);
+            await AtemChecks(Check);
+            _main.ShowCaptionTab(true);
+            await Settle(1000);
 
             // The camera preview is resized with the splitter over it (chosen with Tab, its arrows move it): the steps
             // take what the preview gives, and the column does not scroll.

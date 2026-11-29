@@ -1,0 +1,110 @@
+using System;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+
+namespace Axicultus.Atem;
+
+/// <summary>
+/// The ATEM camera buttons (a052): made by <see cref="AtemCameraSwitch"/>, which shows the connection's status on it and
+/// acts on its buttons; the host only places it.
+/// </summary>
+public partial class AtemCameraRow : UserControl
+{
+    /// <summary>The status's least room (DIP) beside cameras that show their names; in less they show only their numbers.</summary>
+    internal const double StatusRoom = 40;
+
+    private readonly Button[] _cameras;
+    private long _reconnectedAt = long.MinValue / 2;
+
+    internal Func<long> Clock { get; set; } = () => Environment.TickCount64;
+
+    internal long DoubleClickTime { get; set; } = GetDoubleClickTime();
+
+    internal event Action<int>? CameraPressed;
+    internal event Action? ReconnectPressed;
+    internal event Action? SettingsPressed;
+
+    public AtemCameraRow()
+    {
+        InitializeComponent();
+        _cameras = [Camera1, Camera2, Camera3, Camera4];
+        for (int i = 0; i < _cameras.Length; i++) AutomationProperties.SetName(_cameras[i], CameraName(i + 1));
+        SizeChanged += (_, e) => { if (e.WidthChanged) ShowCaptions(); };
+        Show(null);
+    }
+
+    internal Button Camera(int camera) => _cameras[camera - 1];
+
+    private static string CameraName(int camera) => AtemText.Format(nameof(AtemCameraRow), "Camera", camera);
+
+    // The names when the row holds them, "reconnect" and the status's first words (in this language and type size), else
+    // the numbers. Never the status: "reconnect" counts whether it is shown or not, so the cameras do not move with it.
+    // The accessible names and tool tips stay whole.
+    private void ShowCaptions()
+    {
+        for (int i = 0; i < _cameras.Length; i++) _cameras[i].Content = CameraName(i + 1);
+        var shown = ReconnectButton.Visibility;
+        ReconnectButton.Visibility = Visibility.Visible; // (measured as when shown)
+        var any = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        double names = Bar.Margin.Left + Bar.Margin.Right + StatusRoom;
+        foreach (var part in new FrameworkElement[] { CameraButtons, ReconnectButton, SettingsButton })
+        {
+            part.Measure(any);
+            names += part.DesiredSize.Width;
+        }
+        ReconnectButton.Visibility = shown;
+        if (ActualWidth > 0 && ActualWidth < names)
+            for (int i = 0; i < _cameras.Length; i++) _cameras[i].Content = (i + 1).ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The connection's status; null when ATEM is not used. The camera on program is the one the switcher reports.</summary>
+    internal void Show(AtemStatus? status)
+    {
+        bool connected = status?.State == AtemState.Connected;
+        string text = Describe(status);
+        StatusText.Text = text;
+        StatusText.ToolTip = text;
+        for (int i = 0; i < _cameras.Length; i++)
+        {
+            var camera = _cameras[i];
+            bool onProgram = connected && status!.ProgramInput == i + 1;
+            camera.IsEnabled = connected;
+            camera.Tag = onProgram;
+            camera.ToolTip = connected ? CameraName(i + 1) : CameraName(i + 1) + Environment.NewLine + text;
+            AutomationProperties.SetItemStatus(camera, onProgram ? AtemText.Get(nameof(AtemCameraRow), "OnProgram") : "");
+        }
+        // Trying again can help with every failure but an address the operator has to correct.
+        ReconnectButton.Visibility = status is { State: AtemState.Failed, Failure: not AtemFailure.InvalidAddress } ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>What the status line says (and the settings window).</summary>
+    internal static string Describe(AtemStatus? status) => status switch
+    {
+        null => AtemText.Get(nameof(AtemCameraRow), "NotUsed"),
+        { State: AtemState.Connected } => AtemText.Get(nameof(AtemCameraRow), "Connected"),
+        { State: AtemState.Connecting } => AtemText.Get(nameof(AtemCameraRow), "Connecting"),
+        { State: AtemState.Failed, Failure: var failure } => AtemText.Get(nameof(AtemCameraRow), $"Failure{(failure == AtemFailure.None ? AtemFailure.Unexpected : failure)}"),
+        _ => AtemText.Get(nameof(AtemCameraRow), "NotConnected"),
+    };
+
+    private void Camera_Click(object sender, RoutedEventArgs e)
+    {
+        // (the second click of a double-click on "reconnect", which a quick answer may have turned the cameras on for)
+        if (Clock() - _reconnectedAt < DoubleClickTime) return;
+        CameraPressed?.Invoke(Array.IndexOf(_cameras, sender) + 1);
+    }
+
+    private void Reconnect_Click(object sender, RoutedEventArgs e)
+    {
+        _reconnectedAt = Clock();
+        ReconnectPressed?.Invoke();
+    }
+
+    private void Settings_Click(object sender, RoutedEventArgs e) => SettingsPressed?.Invoke();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDoubleClickTime();
+}

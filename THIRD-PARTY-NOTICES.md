@@ -32,3 +32,100 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Sofie ATEM Connection (atem-connection)
+
+- Project: https://github.com/nrkno/sofie-atem-connection
+- Version: commit de1156fbf46bf8b6baf0c0f5fc62c0e42b187982 (downloaded 2026-11-29)
+- What is used: the UDP socket logic of `src/lib/atemSocketChild.ts` (the hello, the packet flags, acknowledgement coverage across the 15-bit wrap, resends, restarts and the reconnect backoff), followed when writing `Axicultus.Atem/NetworkAtemConnection.cs` in C#. No file of the project is included.
+- Licence: MIT. The licence text below is copied unchanged from the project's `LICENSE` file at that commit.
+
+```text
+MIT License
+
+Copyright (c) 2023 Norsk rikskringkasting AS
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## ATEM Mini Emulator
+
+- Project: https://github.com/tin921/atem-mini-emulator
+- Version: commit ce84c37a3d2fb7dee207dfef09539dd6cb145b53 (downloaded 2026-11-29)
+- What is used: ten datagrams a real ATEM Mini sent when a client connected, copied byte for byte from `sweep/golden/atem-mini_sdk10.2.1_proto2.30/wire.jsonl` into the test fixture `Axicultus.Tests/Atem/AtemMiniConnect.cs`. Only the tests use them.
+- Licence: MIT. The licence text below is copied unchanged from the project's `LICENSE` file at that commit.
+
+```text
+MIT License
+
+Copyright (c) 2025 Tin Lam
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Blackmagic Design ATEM Switchers SDK interface definitions
+
+- Source: `BMDSwitcherAPI.idl` of the ATEM Switchers SDK (the 8.5-8.6.1 interface set), as published in https://github.com/tomblchr/atem-streamlia (`App/Atem/BMDSwitcherAPI.idl`, commit f27b040beae5ae0e8ca1e9df9d4c335707a7851e)
+- What is used: the IIDs, the class id, the method order and the signatures of the interfaces the app calls, transcribed by hand into the COM declarations of `Axicultus.Atem/BlackmagicSdk.cs`. The SDK itself is not included: it comes with ATEM Software Control on the PC that uses USB.
+- Licence: Blackmagic Design's permission notice, copied unchanged below from the head of that file (it is also kept at the head of `BlackmagicSdk.cs`).
+
+```text
+/* -LICENSE-START-
+** Copyright (c) 2020 Blackmagic Design
+**
+** Permission is hereby granted, free of charge, to any person or organization
+** obtaining a copy of the software and accompanying documentation covered by
+** this license (the "Software") to use, reproduce, display, distribute,
+** execute, and transmit the Software, and to prepare derivative works of the
+** Software, and to permit third-parties to whom the Software is furnished to
+** do so, all subject to the following:
+**
+** The copyright notices in the Software and this entire statement, including
+** the above license grant, this restriction and the following disclaimer,
+** must be included in all copies of the Software, in whole or in part, and
+** all derivative works of the Software, unless such copies or derivative
+** works are solely in the form of machine-executable object code generated by
+** a source language processor.
+**
+** THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+** IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+** FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. IN NO EVENT
+** SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
+** FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
+** ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+** DEALINGS IN THE SOFTWARE.
+** -LICENSE-END-
+*/
+```

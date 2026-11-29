@@ -114,17 +114,21 @@ public sealed class GlobalHookTests : IDisposable
     }
 
     // a047 design 2g.3: while the keyboard is in a text box of the captions, the arrow and media hooks leave the key to the
-    // typing (media: Space, Enter, Esc, S, M; the Korean ㄴ and ㅡ are S and M); the function-key hooks act as always.
+    // typing (media: Space, Enter, Esc, S, M; the Korean ㄴ and ㅡ are S and M); the function-key hooks act as always. The
+    // same while the ATEM settings window is the active window, whatever has its keyboard (a052).
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void TypingInTheCaptionsKeepsTheArrowAndMediaHooksOffItsKeys(bool typing)
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void TypingInTheCaptionsKeepsTheArrowAndMediaHooksOffItsKeys(bool captions, bool atem)
     {
+        bool typing = captions || atem;
         Gf.GlobalHookKey_F9 = Gf.GlobalHookKey_Arrow = true;
         var queued = new List<Keys>();
         var router = new GlobalShortcutRouter(key => { queued.Add(key); return true; }, (key, _) => queued.Add(key), queued.Add)
         {
-            TypingInCaptions = () => typing,
+            TypingInCaptions = () => captions,
+            InAtemSettings = () => atem,
         };
         KeyEventHandler media = (_, e) => router.OnMediaKey(e.KeyCode);
         HookManager.KeyUp += router.OnArrowKey;

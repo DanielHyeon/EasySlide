@@ -28,16 +28,24 @@ internal sealed class GlobalShortcutRouter(
     /// </summary>
     internal Func<bool> TypingInCaptions { get; set; } = () => false;
 
+    /// <summary>
+    /// Whether the ATEM settings window is the active window (FrmMain.Atem.cs): every key is that window's then (Down on its
+    /// choices, Esc to close it), so the arrow and media hooks leave it alone, as for <see cref="TypingInCaptions"/>.
+    /// </summary>
+    internal Func<bool> InAtemSettings { get; set; } = () => false;
+
+    private bool Typing => TypingInCaptions() || InAtemSettings(); // (the keys are another window's or a text's)
+
     internal void OnArrowKey(object sender, KeyEventArgs e)
     {
-        if (e.KeyCode is Keys.Up or Keys.Down && !TypingInCaptions() &&
+        if (e.KeyCode is Keys.Up or Keys.Down && !Typing &&
             (Gf.GlobalHookKey_Arrow || (e.Control && Gf.GlobalHookKey_CtrlArrow)))
             postArrow(e.KeyCode, e.Control);
     }
 
     internal void OnMediaKey(Keys key)
     {
-        if (key is Keys.Escape or Keys.Space or Keys.Enter or Keys.S or Keys.M && !TypingInCaptions())
+        if (key is Keys.Escape or Keys.Space or Keys.Enter or Keys.S or Keys.M && !Typing)
             postMedia(key);
     }
 }

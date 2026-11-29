@@ -107,6 +107,8 @@
     <ProjectReference Include="..\Axicultus.Core\Axicultus.Core.csproj" />
     <!-- The camera captions shared with Axicultus (a047). -->
     <ProjectReference Include="..\Axicultus.Captions\Axicultus.Captions.csproj" />
+    <!-- The ATEM camera buttons shared with Axicultus (a052). -->
+    <ProjectReference Include="..\Axicultus.Atem\Axicultus.Atem.csproj" />
   </ItemGroup>
 
   <!-- The caption tab's OCR helper (Axicultus.Captions\LyricsReader.cs runs ocr\Axicultus.Ocr.exe beside the app), built

@@ -3875,15 +3875,18 @@
             <!-- a045: the camera captions are a tab of the output (live) column, as the caption follows the output screen
                  (the preview column stays in view). The tab strip (live / captions, and the caption's on-air switch) and
                  the caption tab are put here when the window has loaded, the live tab shown. The tabs only show and hide
-                 (a hidden caption keeps following the output screen). -->
+                 (a hidden caption keeps following the output screen). a052: the ATEM camera buttons are the row under the
+                 strip, over both tabs (MainWindow.Atem.cs). -->
             <Grid x:Name="OutputColumnHost" Grid.Column="2">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <ContentControl x:Name="CaptionStripHost" Focusable="False" IsTabStop="False" Visibility="Collapsed" />
-                <ContentControl x:Name="CaptionHost" Grid.Row="1" Focusable="False" IsTabStop="False" Visibility="Collapsed" />
-            <Grid x:Name="OutputSplit" Grid.Row="1">
+                <ContentControl x:Name="AtemHost" Grid.Row="1" Focusable="False" IsTabStop="False" />
+                <ContentControl x:Name="CaptionHost" Grid.Row="2" Focusable="False" IsTabStop="False" Visibility="Collapsed" />
+            <Grid x:Name="OutputSplit" Grid.Row="2">
                 <Grid.RowDefinitions>
                     <!-- 50: FrmMain splitContainerOutput.Panel1MinSize. -->
                     <RowDefinition x:Name="OutputTopControlRow"
