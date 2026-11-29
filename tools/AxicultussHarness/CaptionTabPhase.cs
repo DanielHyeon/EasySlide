@@ -630,6 +630,24 @@ internal static partial class Program
                 var normal = form.Bounds;
                 tabItem.PerformClick(); // the live tab at the normal size: the thumbnails laid out for it
                 await Settle(1200);
+                // a055: the first three thumbnails share a row, the fourth starts the next, the third ends before the vertical
+                // scroll bar's place (kept even when no bar shows), no horizontal scroll bar
+                var scrolled = (ScrollableControl)thumbs;
+                int scrollBar = SystemInformation.GetVerticalScrollBarWidthForDpi(thumbs.DeviceDpi);
+                int Room() => thumbs.ClientSize.Width + (scrolled.VerticalScroll.Visible ? scrollBar : 0) - scrollBar - thumbs.Padding.Horizontal;
+                int ExpectedWidth() => thumbs.Controls.Count == 0 ? 1 : Math.Max(1, (Room() - 3 * thumbs.Controls[0].Margin.Horizontal) / 3);
+                void CheckRows(string when)
+                {
+                    var c = thumbs.Controls;
+                    string layout = $"{c.Count} slides, panel {thumbs.Width} wide, client {thumbs.ClientSize.Width}, room {Room()}, " +
+                        $"tops {string.Join(",", c.Cast<Control>().Take(4).Select(t => t.Top))}, third ends at {(c.Count >= 3 ? c[2].Right : 0)}, " +
+                        $"horizontal scroll bar {scrolled.HorizontalScroll.Visible}";
+                    if (c.Count < 4) { Note($"{when}: the deck has {c.Count} slides, rows not checked ({layout})"); return; }
+                    bool ok = c[1].Top == c[0].Top && c[2].Top == c[0].Top && c[3].Top > c[0].Top
+                        && c[2].Right + c[2].Margin.Right <= Room() + thumbs.Padding.Left && !scrolled.HorizontalScroll.Visible;
+                    Check(ok, $"{when}: the live column's slide thumbnails three per row ({layout})");
+                }
+                CheckRows("the live tab at the normal size");
                 int widthBefore = thumbs.Width, renderedBefore = Field<int>(thumbs, "renderedWidth");
                 tabItem.PerformClick(); // the caption tab, then the window narrower
                 await Settle(800);
@@ -637,10 +655,11 @@ internal static partial class Program
                 await Settle(1200);
                 tabItem.PerformClick(); // the live tab again
                 await Settle(1500);
-                int rendered = Field<int>(thumbs, "renderedWidth"), expected = Math.Max(1, (thumbs.Width - 35) / 3);
+                int rendered = Field<int>(thumbs, "renderedWidth"), expected = ExpectedWidth();
                 Check(outputColumn.Visible && thumbs.Visible && thumbs.Width != widthBefore && rendered == expected,
                     $"the window narrower behind the caption tab, then the live tab: the deck's thumbnails are laid out for the column's width now " +
                     $"(panel {widthBefore} -> {thumbs.Width}, thumbnail width {renderedBefore} -> {rendered}, for this width {expected}): " + State());
+                CheckRows("the window narrower behind the caption tab, then the live tab");
                 Picture(form, "ppt-narrower-live");
                 tabItem.PerformClick(); // the caption tab, the window as it was
                 form.Bounds = normal;
