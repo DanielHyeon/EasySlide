@@ -975,7 +975,36 @@ public partial class CaptionConsole : UserControl
 
     // The read lyrics (per slide, per row) with misread words put right from the deck's song in the song database, off
     // the UI thread; as read when nothing was read, no song is sure to be the deck's, or anything fails.
+    /// <summary>
+    /// Sets the words of lines read without spaces apart (Kiwi, through the OCR helper); a test puts a stand-in here.
+    /// </summary>
+    internal Func<IReadOnlyList<string>, CancellationToken, Task<string[]>>? SpaceLines { get; set; }
+
+    // The read lyrics put right from the deck's song (its spaces for a line read without, its words for misread ones);
+    // lines still without word spaces (no song is the deck's, or the line is like none of its parts) are spaced by Kiwi.
     private async Task<string[][]> CorrectLyricsAsync(CaptionDeck deck, string[][] slides)
+    {
+        slides = await CorrectFromSongAsync(deck, slides);
+        string[] unspaced = [.. slides.SelectMany(rows => rows).SelectMany(row => row.Split('\n')).Where(SongLyrics.Unspaced).Distinct()];
+        // (a test that gives its own reading gives its own spacing too, or none)
+        var space = SpaceLines ?? (ReadLyrics == null && LyricsReader.Available && KiwiModel.Ready ? LyricsReader.SpaceAsync : null);
+        if (unspaced.Length == 0 || space is null) return slides;
+        try
+        {
+            string[] spaced = await space(unspaced, _lifetime.Token);
+            var words = unspaced.Zip(spaced).ToDictionary(line => line.First, line => line.Second);
+            return [.. slides.Select(rows => rows.Select(row => string.Join("\n", row.Split('\n').Select(line => words.GetValueOrDefault(line, line)))).ToArray())];
+        }
+        catch (OperationCanceledException) when (_closed || _lifetime.IsCancellationRequested) { return slides; }
+        // (the helper not started, Kiwi not loaded, out of time: the lines go out as read, never left to end the app)
+        catch (Exception error)
+        {
+            _host.WriteError("set the words of read lyrics apart", error);
+            return slides;
+        }
+    }
+
+    private async Task<string[][]> CorrectFromSongAsync(CaptionDeck deck, string[][] slides)
     {
         if (!slides.Any(rows => rows.Any(row => row.Any(c => c is >= '가' and <= '힣')))) return slides; // nothing to put right
         var lifetime = _lifetime.Token; // (taken now: closing during the reading is no failure)
@@ -1013,6 +1042,8 @@ public partial class CaptionConsole : UserControl
         if (slides.Length == 0) return; // (without a renderer only the slides with a content picture are read)
         var read = ReadLyrics ?? (LyricsReader.Available ? LyricsReader.ReadAsync : null);
         if (read is null) { Status.Text = CaptionText.Format("CaptionConsole", "NoOcr", "ocr"); return; }
+        // PP-OCR reads once Kiwi is on the PC: fetched in the background the first time (Windows OCR reads meanwhile).
+        if (ReadLyrics == null && LyricsReader.PpOcrInstalled) KiwiModel.FetchInBackground(error => _host.WriteError("fetch Kiwi for the lyrics", error));
         // Ended when the caption leaves the deck (StartScore): the reading starts no further batch (a048 design 9).
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _lyricsStop = stop;
@@ -1066,6 +1097,7 @@ public partial class CaptionConsole : UserControl
             if (_closed || !ReferenceEquals(_captions.Deck, deck)) return;
             if (files.Count == 0) { DeckLabel.Text = Unread(Path.GetFileName(deck.Path), slides.Length); return; } // (no picture made)
             var pages = await read(files, stop.Token);
+            if (ReadLyrics == null && LyricsReader.TakeTrouble() is { } trouble) _host.WriteError("read lyrics with PP-OCR (Windows OCR reads instead)", new IOException(trouble));
             // Why slides could not be read, once per reading and reason (a failed batch's exit code and error text, its
             // time limit): the error log keeps it, the debug output does not in a release build (design 19).
             foreach (var reason in pages.Select(page => page.Error).OfType<string>().Distinct())

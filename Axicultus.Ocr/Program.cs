@@ -9,6 +9,16 @@ using Windows.Storage;
 // Reads each image with the Windows OCR engine and writes one JSON array to stdout:
 // [{ "File": "...", "Error": null, "Lines": [{ "Words": [{ "Text": "주", "X": 1, "Y": 2, "Width": 3, "Height": 4 }] }] }]
 // Exit codes: 0 done (per-file errors are in the JSON), 2 bad arguments, 3 the language has no OCR engine.
+//
+// Axicultus.Ocr --ppocr <image>...
+// The same, read with PP-OCRv4 (PpOcr.cs); its lines have no word spaces (each page says so: "Unspaced").
+//
+// Axicultus.Ocr --space <folder of Kiwi>
+// Sets the words of the lines given on the standard input apart (KiwiSpacer.cs).
+
+Console.OutputEncoding = new UTF8Encoding(false);
+if (args.Length >= 2 && args[0] == "--ppocr") return await PpOcr.RunAsync(args[1..]);
+if (args.Length == 2 && args[0] == "--space") return KiwiSpacer.Run(args[1]);
 
 if (args.Length < 2)
 {
@@ -16,7 +26,6 @@ if (args.Length < 2)
     return 2;
 }
 
-Console.OutputEncoding = new UTF8Encoding(false);
 var engine = Language.IsWellFormed(args[0]) ? OcrEngine.TryCreateFromLanguage(new Language(args[0])) : null;
 if (engine == null)
 {
@@ -54,4 +63,4 @@ return 0;
 
 internal sealed record OcrWord(string Text, int X, int Y, int Width, int Height);
 internal sealed record OcrLine(OcrWord[] Words);
-internal sealed record OcrPage(string File, string? Error, OcrLine[] Lines);
+internal sealed record OcrPage(string File, string? Error, OcrLine[] Lines, bool Unspaced = false);

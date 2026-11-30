@@ -9,6 +9,24 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- 64-bit Windows only (ONNX Runtime's native files of that one platform, beside the exe), in the same output
+         folder as before: the apps copy the helper from it. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <!-- (the calls into kiwi.dll are generated as unsafe code) -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- PP-OCRv4 (a057): the models run on ONNX Runtime; they go with the helper (THIRD-PARTY-NOTICES.md). -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
+    <None Update="Models\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The ONNX Runtime package puts a 21 MB link library beside its DLL; nothing runs it. -->
+  <Target Name="DropLinkLibrary" AfterTargets="Build">
+    <Delete Files="$(OutDir)onnxruntime_providers_azure.lib" />
+  </Target>
 
 </Project>
