@@ -362,6 +362,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Button x:Name="PreviousButton" Click="Previous" Style="{StaticResource Big}" MinWidth="84" AutomationProperties.Name="이전"
                         ToolTip="{loc:Text CaptionConsole.PreviousTip}">
@@ -391,6 +392,10 @@
                 </StackPanel>
                 <CheckBox x:Name="SyncShow" Grid.Column="3" Content="{loc:Text CaptionConsole.SyncShort}" IsChecked="{Binding Session.SyncShow, Mode=TwoWay}"
                           AutomationProperties.Name="{loc:Text CaptionConsole.SyncShow}" ToolTip="{loc:Text CaptionConsole.SyncShowTip}" />
+                <!-- Following the singing (a056): on, the caption turns by itself; the part sung is shown beside the name. -->
+                <CheckBox x:Name="AutoNext" Grid.Column="4" Margin="12,0,0,0" Content="{loc:Text CaptionConsole.AutoNextShort}"
+                          Checked="AutoNextChanged" Unchecked="AutoNextChanged"
+                          AutomationProperties.Name="{loc:Text CaptionConsole.AutoNext}" ToolTip="{loc:Text CaptionConsole.AutoNextTip}" />
             </Grid>
 
             </Grid>

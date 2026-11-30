@@ -170,6 +170,7 @@ public partial class CaptionConsole : UserControl
                 break;
             case CaptionHostChange.PreviewPanel: UpdateScore(); break;
         }
+        TellSinging();
     }
 
     // The tab shown, following the screen, and the show not on the screen (off or standing by): the row picked in the
@@ -298,6 +299,7 @@ public partial class CaptionConsole : UserControl
             if (_captions.Following && !CueEdited && Slides.SelectedItem is int shown && shown != _captions.CurrentSlide) Slides.SelectedItem = _captions.CurrentSlide;
             UpdateScore();
         }
+        TellSinging();
     }
 
     // Read when the tab is made and again when it is first shown (it is Loaded twice). Once this tab has saved a recovery
@@ -613,6 +615,7 @@ public partial class CaptionConsole : UserControl
     {
         UpdateScoreCore();
         UpdateSteps();
+        TellSinging();
     }
 
     private void UpdateScoreCore()
@@ -1557,6 +1560,7 @@ public partial class CaptionConsole : UserControl
     private async void Finish()
     {
         _closed = true;
+        StopSinging();
         _stopWatchingFonts?.Invoke();
         _compositionCommit?.Abort();
         _editor.SaveRequested -= Changed;

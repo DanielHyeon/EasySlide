@@ -129,3 +129,15 @@ SOFTWARE.
 ** -LICENSE-END-
 */
 ```
+
+## Singing recognition (caption auto advance, a056)
+
+The apps include these libraries as NuGet packages (binaries, unchanged). Their licence texts are in the linked projects.
+
+- sherpa-onnx 2.0.3 (`org.k2fsa.sherpa.onnx`, `org.k2fsa.sherpa.onnx.runtime.win-x64`): https://github.com/k2-fsa/sherpa-onnx, Apache License 2.0. Its native package includes ONNX Runtime (https://github.com/microsoft/onnxruntime, MIT).
+- NAudio 2.4.0 (`NAudio.Wasapi`, `NAudio.Core`): https://github.com/naudio/NAudio, MIT.
+
+These model files are not part of the apps or the installer. The app downloads them on first use of the "auto" switch into `%LOCALAPPDATA%\Axicultus\Singing`:
+
+- Silero VAD (`silero_vad.onnx`): https://github.com/snakers4/silero-vad, MIT. Downloaded from the sherpa-onnx releases.
+- SenseVoice-Small (`model.int8.onnx`, `tokens.txt`): https://github.com/FunAudioLLM/SenseVoice, under that project's model licence. Downloaded from https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.
