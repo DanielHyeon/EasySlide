@@ -11,7 +11,7 @@ using Windows.Storage;
 // Exit codes: 0 done (per-file errors are in the JSON), 2 bad arguments, 3 the language has no OCR engine.
 //
 // Axicultus.Ocr --ppocr <image>...
-// The same, read with PP-OCRv4 (PpOcr.cs); its lines have no word spaces (each page says so: "Unspaced").
+// The same, read with PP-OCR (PpOcr.cs); its lines have no word spaces (each page says so: "Unspaced").
 //
 // Axicultus.Ocr --space <folder of Kiwi>
 // Sets the words of the lines given on the standard input apart (KiwiSpacer.cs).

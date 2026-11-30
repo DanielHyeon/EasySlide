@@ -19,7 +19,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- PP-OCRv4 (a057): the models run on ONNX Runtime; they go with the helper (THIRD-PARTY-NOTICES.md). -->
+    <!-- PP-OCR (a057): the models run on ONNX Runtime; they go with the helper (THIRD-PARTY-NOTICES.md). -->
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
     <None Update="Models\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

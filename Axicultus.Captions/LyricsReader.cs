@@ -17,7 +17,7 @@ internal sealed record OcrLine(OcrWord[] Words);
 internal sealed record OcrPage(string File, string? Error, OcrLine[] Lines, bool Unspaced = false);
 
 /// <summary>
-/// Lyrics written inside slide pictures, read by the OCR helper (ocr\Axicultus.Ocr.exe): with PP-OCRv4 when its models
+/// Lyrics written inside slide pictures, read by the OCR helper (ocr\Axicultus.Ocr.exe): with PP-OCR when its models
 /// are beside the helper and Kiwi (which sets the words it reads apart) is there, else with Windows OCR (a057).
 /// The helper is a separate program because Windows.Media.Ocr needs the Windows 10 SDK target; PP-OCR's ONNX Runtime
 /// and Kiwi run in it too, apart from the app.
@@ -42,7 +42,7 @@ internal static partial class LyricsReader
     internal const int PpOcrBatchPictures = 12;
 
     /// <summary>PP-OCR's models are beside the helper.</summary>
-    internal static bool PpOcrInstalled => File.Exists(Path.Combine(Path.GetDirectoryName(HelperPath)!, "Models", "korean_PP-OCRv4_rec.onnx"));
+    internal static bool PpOcrInstalled => File.Exists(Path.Combine(Path.GetDirectoryName(HelperPath)!, "Models", "korean_PP-OCRv5_rec_mobile.onnx"));
 
     // PP-OCR failed in this run of the app (the helper could not load it): Windows OCR reads from then on.
     private static volatile bool _ppOcrFailed;
