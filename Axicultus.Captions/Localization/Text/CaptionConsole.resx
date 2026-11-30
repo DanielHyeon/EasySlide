@@ -41,6 +41,14 @@
   <data name="SyncShow" xml:space="preserve"><value>Previous/Next turn the output screen too (sync)</value></data>
   <data name="SyncShowTip" xml:space="preserve"><value>When on, Previous/Next turn the output screen (PPT slides, song and Bible pages) and the caption follows. A score sends all rows of a slide before turning to the next slide.</value></data>
   <data name="SyncShort" xml:space="preserve"><value>Sync</value></data>
+  <data name="AutoNext" xml:space="preserve"><value>Turn to the next caption when 80% of the lyrics were sung</value></data>
+  <data name="AutoNextTip" xml:space="preserve"><value>When on, the PC's default recording device listens to the singing and the caption turns to the next one when 80% of its lyrics were sung (for songs and Bible passages the output screen's page turns too). The recognition model (about 230 MB) is downloaded once, the first time. If it turns wrongly, turn it off and step by hand.</value></data>
+  <data name="AutoNextShort" xml:space="preserve"><value>Auto</value></data>
+  <data name="SingingStarting" xml:space="preserve"><value>Getting ready to listen to the singing…</value></data>
+  <data name="SingingFetching" xml:space="preserve"><value>Downloading the recognition model… {0}%</value></data>
+  <data name="SingingOn" xml:space="preserve"><value>Listening to the singing · the caption turns when 80% of its lyrics were sung</value></data>
+  <data name="NoRecordingDevice" xml:space="preserve"><value>Windows has no default recording device, or it cannot be opened (Sound settings › Input)</value></data>
+  <data name="SingingFailed" xml:space="preserve"><value>Could not start listening to the singing · {0}</value></data>
   <data name="PreviewOff" xml:space="preserve"><value>Turn on the camera preview in Settings</value></data>
   <data name="PreviewSizeTip" xml:space="preserve"><value>Resize the camera preview · drag to change its height</value></data>
   <data name="HiddenBadge" xml:space="preserve"><value>Hidden · not sent</value></data>

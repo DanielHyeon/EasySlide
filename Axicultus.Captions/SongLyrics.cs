@@ -12,7 +12,8 @@ namespace Axicultus.Wpf.Captions;
 /// <summary>
 /// Letters misread in a deck's pictures, put right from the song's own words in the song database. The deck's song is
 /// the one most of its read lines are like; in a read line, a word that differs from the song's word in the same place
-/// by one syllable becomes the song's word. Words are never added, dropped or swapped for other words.
+/// by one syllable becomes the song's word. Words are never added, dropped or swapped for other words. A line read
+/// without word spaces (PP-OCR reads none, a057) first gets the spaces the song has between the same syllables.
 /// </summary>
 internal static partial class SongLyrics
 {
@@ -109,7 +110,45 @@ internal static partial class SongLyrics
     {
         string[][] same = [.. slides.Select(rows => rows.ToArray())];
         if (Find(deckPath, slides, songs) is not { } song) return same;
-        return [.. slides.Select(rows => rows.Select(row => string.Join("\n", row.Split('\n').Select(line => Mend(song, line)))).ToArray())];
+        return [.. slides.Select(rows => rows.Select(row => string.Join("\n", row.Split('\n').Select(line =>
+            Mend(song, Unspaced(line) ? Spaced(song, line) ?? line : line)))).ToArray())];
+    }
+
+    /// <summary>A line read without word spaces that has words to set apart: no white space, four Hangul syllables or more.</summary>
+    internal static bool Unspaced(string line) => !line.Any(char.IsWhiteSpace) && line.Count(IsSyllable) >= 4;
+
+    // The line with a space wherever the song has one between the syllables it lines up with (a read syllable the song
+    // lacks stays with the word before it); null when the line is like no part of the song. A sign read inside one of
+    // the song's words (a note's stem read as a digit) is dropped; other letters and digits (a verse number) stand
+    // apart from the Hangul beside them.
+    private static string? Spaced(Song song, string line)
+    {
+        string read = Syllables(line);
+        var (likeness, first, last) = Part(song, read);
+        if (likeness < LineLikeness) return null;
+        int[] across = Align(read, song.Key[first..(last + 1)]);
+        // Per syllable read, the song's word it lines up with (-1: none).
+        int[] wordOf = [.. across.Select(at => at >= 0 ? song.WordOf(first + at) : -1)];
+        int Next(int from) { for (int i = from; i < wordOf.Length; i++) if (wordOf[i] >= 0) return wordOf[i]; return -1; }
+        var spaced = new StringBuilder(line.Length + 8);
+        int syllable = 0, word = -1; // the song's word of the last read syllable that lines up
+        foreach (char c in line)
+        {
+            bool apart = spaced.Length > 0 && spaced[^1] != ' ';
+            if (IsSyllable(c))
+            {
+                int now = wordOf[syllable++];
+                if (apart && (now >= 0 && word >= 0 && now != word || !IsSyllable(spaced[^1]))) spaced.Append(' ');
+                if (now >= 0) word = now;
+            }
+            else
+            {
+                if (word >= 0 && Next(syllable) == word) continue; // inside a word of the song
+                if (apart && IsSyllable(spaced[^1]) && char.IsLetterOrDigit(c)) spaced.Append(' ');
+            }
+            spaced.Append(c);
+        }
+        return spaced.ToString();
     }
 
     /// <summary>A read line that says enough to be evidence for a song (short lines like "amen" are in many songs).</summary>

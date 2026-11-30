@@ -13,11 +13,14 @@ namespace Axicultus.Wpf.Captions;
 
 internal sealed record OcrWord(string Text, int X, int Y, int Width, int Height);
 internal sealed record OcrLine(OcrWord[] Words);
-internal sealed record OcrPage(string File, string? Error, OcrLine[] Lines);
+/// <summary>Unspaced: the engine reads no word spaces (PP-OCR): the page's lines are run together and spaced afterwards.</summary>
+internal sealed record OcrPage(string File, string? Error, OcrLine[] Lines, bool Unspaced = false);
 
 /// <summary>
-/// Lyrics written inside slide pictures, read by the OCR helper (ocr\Axicultus.Ocr.exe, Windows OCR).
-/// The helper is a separate program because Windows.Media.Ocr needs the Windows 10 SDK target.
+/// Lyrics written inside slide pictures, read by the OCR helper (ocr\Axicultus.Ocr.exe): with PP-OCRv4 when its models
+/// are beside the helper and Kiwi (which sets the words it reads apart) is there, else with Windows OCR (a057).
+/// The helper is a separate program because Windows.Media.Ocr needs the Windows 10 SDK target; PP-OCR's ONNX Runtime
+/// and Kiwi run in it too, apart from the app.
 /// </summary>
 internal static partial class LyricsReader
 {
@@ -35,8 +38,61 @@ internal static partial class LyricsReader
     // The time limit of one run (the whole deck's limit before batches): a hung helper is ended and its pictures told unread.
     internal static readonly TimeSpan BatchTime = TimeSpan.FromMinutes(2);
 
-    internal static Task<OcrPage[]> ReadAsync(IReadOnlyList<string> images, CancellationToken cancellation) =>
-        ReadAsync(images, RunHelperAsync, BatchTime, cancellation);
+    // PP-OCR reads a picture in about a third of a second on a fast PC, several times that on a slow one: fewer a run.
+    internal const int PpOcrBatchPictures = 12;
+
+    /// <summary>PP-OCR's models are beside the helper.</summary>
+    internal static bool PpOcrInstalled => File.Exists(Path.Combine(Path.GetDirectoryName(HelperPath)!, "Models", "korean_PP-OCRv4_rec.onnx"));
+
+    // PP-OCR failed in this run of the app (the helper could not load it): Windows OCR reads from then on.
+    private static volatile bool _ppOcrFailed;
+    private static string? _trouble;
+
+    /// <summary>Why PP-OCR was given up for Windows OCR, told once (null: it was not).</summary>
+    internal static string? TakeTrouble() => Interlocked.Exchange(ref _trouble, null);
+
+    internal static Task<OcrPage[]> ReadAsync(IReadOnlyList<string> images, CancellationToken cancellation)
+    {
+        // PP-OCR's lines have no word spaces: it reads only when Kiwi is there to set words apart (a057).
+        bool ppOcr = PpOcrInstalled && KiwiModel.Ready && !_ppOcrFailed;
+        return ReadAsync(images, (batch, stop) => ReadWithFallbackAsync(batch, ppOcr && !_ppOcrFailed, RunHelperAsync, why =>
+        {
+            _ppOcrFailed = true;
+            Interlocked.CompareExchange(ref _trouble, why, null);
+        }, stop), BatchTime, cancellation, ppOcr ? PpOcrBatchPictures : BatchPictures);
+    }
+
+    /// <summary>
+    /// One run of the helper on the pictures: with PP-OCR when asked, and, when that run ends in an error (the helper
+    /// could not load ONNX Runtime or a model), told once through failed and read again with Windows OCR.
+    /// start runs the helper with the arguments given.
+    /// </summary>
+    internal static async Task<(int ExitCode, string Output, string Error)> ReadWithFallbackAsync(IReadOnlyList<string> images, bool ppOcr,
+        Func<IReadOnlyList<string>, string?, CancellationToken, Task<(int ExitCode, string Output, string Error)>> start, Action<string> failed,
+        CancellationToken cancellation)
+    {
+        if (ppOcr)
+        {
+            var read = await start(["--ppocr", .. images], null, cancellation);
+            if (read.ExitCode == 0) return read;
+            failed($"exit code {read.ExitCode}: {read.Error.Trim()}");
+        }
+        return await start([Language, .. images], null, cancellation);
+    }
+
+    /// <summary>
+    /// The lines with their words set apart by Kiwi (one run of the helper), in the order given. Throws when the helper
+    /// cannot do it (not started, Kiwi not loaded, out of time).
+    /// </summary>
+    internal static async Task<string[]> SpaceAsync(IReadOnlyList<string> lines, CancellationToken cancellation)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        limit.CancelAfter(BatchTime);
+        var (exitCode, output, error) = await RunHelperAsync(["--space", KiwiModel.Folder], string.Join("\n", lines.Select(line => line.ReplaceLineEndings(" "))), limit.Token);
+        if (exitCode != 0) throw new IOException(CaptionText.Format("CaptionConsole", "OcrError", exitCode, error.Trim()));
+        string[] spaced = JsonSerializer.Deserialize<string[]>(output) ?? [];
+        return spaced.Length == lines.Count ? spaced : throw new IOException($"Kiwi gave {spaced.Length} lines for {lines.Count}.");
+    }
 
     /// <summary>
     /// The pictures read in batches, one run of the helper each with its own time limit. A batch that fails (the helper
@@ -45,13 +101,14 @@ internal static partial class LyricsReader
     /// the batches left are not run, their pictures unread); when every batch fails, the first failure is thrown (as
     /// one run's failure was). No Korean OCR (exit code 3) ends the reading at once, as does the cancellation.
     /// </summary>
-    internal static async Task<OcrPage[]> ReadAsync(IReadOnlyList<string> images, HelperRun run, TimeSpan batchTime, CancellationToken cancellation)
+    internal static async Task<OcrPage[]> ReadAsync(IReadOnlyList<string> images, HelperRun run, TimeSpan batchTime, CancellationToken cancellation,
+        int batchPictures = BatchPictures)
     {
         var pages = new List<OcrPage>();
         Exception? firstFailure = null;
         bool anyRead = false;
         int timeouts = 0; // batches out of time in a row
-        var batches = Batches(images).ToList();
+        var batches = Batches(images, batchPictures).ToList();
         for (int b = 0; b < batches.Count; b++)
         {
             var batch = batches[b];
@@ -97,14 +154,14 @@ internal static partial class LyricsReader
 
     // The pictures in order, cut where a batch would pass BatchPictures or BatchCharacters (a picture whose path alone
     // passes it is a batch of its own).
-    internal static IEnumerable<IReadOnlyList<string>> Batches(IReadOnlyList<string> images)
+    internal static IEnumerable<IReadOnlyList<string>> Batches(IReadOnlyList<string> images, int batchPictures = BatchPictures)
     {
         var batch = new List<string>();
         int characters = 0;
         foreach (var image in images)
         {
             int length = image.Length + 3; // the space before it and the quotes around it
-            if (batch.Count > 0 && (batch.Count == BatchPictures || characters + length > BatchCharacters))
+            if (batch.Count > 0 && (batch.Count == batchPictures || characters + length > BatchCharacters))
             {
                 yield return batch;
                 batch = [];
@@ -116,17 +173,23 @@ internal static partial class LyricsReader
         if (batch.Count > 0) yield return batch;
     }
 
-    private static async Task<(int ExitCode, string Output, string Error)> RunHelperAsync(IReadOnlyList<string> images, CancellationToken cancellation)
+    // One run of the helper with the arguments, input written to its standard input when given.
+    private static async Task<(int ExitCode, string Output, string Error)> RunHelperAsync(IReadOnlyList<string> arguments, string? input, CancellationToken cancellation)
     {
         var start = new ProcessStartInfo(HelperPath)
         {
             UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true,
+            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = input != null,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
-        start.ArgumentList.Add(Language);
-        foreach (var image in images) start.ArgumentList.Add(image);
+        if (input != null) start.StandardInputEncoding = new UTF8Encoding(false);
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new IOException(CaptionText.Get("CaptionConsole", "OcrStartFailed"));
+        if (input != null)
+        {
+            await process.StandardInput.WriteAsync(input.AsMemory(), cancellation);
+            process.StandardInput.Close();
+        }
         var output = process.StandardOutput.ReadToEndAsync(cancellation);
         var error = process.StandardError.ReadToEndAsync(cancellation);
         try { await process.WaitForExitAsync(cancellation); }
@@ -152,7 +215,8 @@ internal static partial class LyricsReader
     internal static string[] RowLyrics(OcrPage page, ScoreRow[] rows)
     {
         var pieces = Pieces(page);
-        if (rows.Length == 0) return [string.Join("\n", Join(pieces))];
+        string between = page.Unspaced ? "" : " "; // (pieces of one line of a page read without spaces are one run)
+        if (rows.Length == 0) return [string.Join("\n", Join(pieces, between))];
         int[] order = [.. Enumerable.Range(0, rows.Length).OrderBy(i => rows[i].StaffTop)];
         var sorted = order.Select(i => rows[i]).ToArray();
         var lyrics = sorted.Select(_ => new List<Piece>()).ToArray();
@@ -181,7 +245,7 @@ internal static partial class LyricsReader
             lyrics[above].Add(piece);
         }
         var result = new string[rows.Length];
-        for (int s = 0; s < sorted.Length; s++) result[order[s]] = string.Join("\n", Join(lyrics[s]));
+        for (int s = 0; s < sorted.Length; s++) result[order[s]] = string.Join("\n", Join(lyrics[s], between));
         return result;
     }
 
@@ -199,9 +263,13 @@ internal static partial class LyricsReader
         {
             var words = line.Words.Where(w => w.Text.Any(char.IsLetterOrDigit)).ToArray();
             if (words.Length == 0) words = line.Words;
-            return new Piece(Clean(line), words.Min(w => w.X), words.Max(w => w.X + w.Width),
+            return new Piece(page.Unspaced ? Run(Clean(line)) : Clean(line), words.Min(w => w.X), words.Max(w => w.X + w.Width),
                 words.Average(w => w.Y + w.Height / 2.0), Median(words.Select(w => (double)w.Height)));
         }).Where(piece => piece.Text.Length > 0)];
+
+    // A line of a page read without spaces as one run: no space, and none of the quote signs PP-OCR reads the marks
+    // beside the notes as (lyrics under a staff have none).
+    private static string Run(string text) => new([.. text.Where(c => c is not (' ' or '\'' or '"' or '`' or '‘' or '’' or '“' or '”'))]);
 
     private static double Median(IEnumerable<double> values)
     {
@@ -211,7 +279,7 @@ internal static partial class LyricsReader
 
     // The lines top to bottom: pieces read at nearly the same height (centers within half the smaller letter height)
     // and close side by side (a gap of at most PieceGap letter heights) are one line, joined left to right.
-    private static IEnumerable<string> Join(List<Piece> pieces)
+    private static IEnumerable<string> Join(List<Piece> pieces, string between = " ")
     {
         var line = Enumerable.Range(0, pieces.Count).ToArray();
         int Find(int i) => line[i] == i ? i : line[i] = Find(line[i]);
@@ -225,7 +293,7 @@ internal static partial class LyricsReader
             }
         return Enumerable.Range(0, pieces.Count).GroupBy(Find).Select(group => group.Select(i => pieces[i]).ToList())
             .OrderBy(group => group.Average(piece => piece.Center))
-            .Select(group => string.Join(" ", group.OrderBy(piece => piece.Left).Select(piece => piece.Text)));
+            .Select(group => string.Join(between, group.OrderBy(piece => piece.Left).Select(piece => piece.Text)));
     }
 
     // "받으-소-서---" is one word held over several notes; notes read as letters have no Hangul and are dropped.

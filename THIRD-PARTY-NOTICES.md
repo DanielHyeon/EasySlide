@@ -129,3 +129,28 @@ SOFTWARE.
 ** -LICENSE-END-
 */
 ```
+
+## Singing recognition (caption auto advance, a056)
+
+The apps include these libraries as NuGet packages (binaries, unchanged). Their licence texts are in the linked projects.
+
+- sherpa-onnx 2.0.3 (`org.k2fsa.sherpa.onnx`, `org.k2fsa.sherpa.onnx.runtime.win-x64`): https://github.com/k2-fsa/sherpa-onnx, Apache License 2.0. Its native package includes ONNX Runtime (https://github.com/microsoft/onnxruntime, MIT).
+- NAudio 2.4.0 (`NAudio.Wasapi`, `NAudio.Core`): https://github.com/naudio/NAudio, MIT.
+
+These model files are not part of the apps or the installer. The app downloads them on first use of the "auto" switch into `%LOCALAPPDATA%\Axicultus\Singing`:
+
+- Silero VAD (`silero_vad.onnx`): https://github.com/snakers4/silero-vad, MIT. Downloaded from the sherpa-onnx releases.
+- SenseVoice-Small (`model.int8.onnx`, `tokens.txt`): https://github.com/FunAudioLLM/SenseVoice, under that project's model licence. Downloaded from https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.
+
+## Lyrics in score pictures: PP-OCRv4 and Kiwi (a057)
+
+Included with the apps, in the OCR helper's folder (`ocr\`):
+
+- ONNX Runtime 1.32.0 (`Microsoft.ML.OnnxRuntime`, binaries unchanged): https://github.com/microsoft/onnxruntime, MIT.
+- `ocr\Models\korean_PP-OCRv4_rec.onnx` and `korean_dict.txt`: PaddleOCR's Korean PP-OCRv4 recognition model (https://github.com/PaddlePaddle/PaddleOCR, Apache License 2.0), downloaded from `https://paddleocr.bj.bcebos.com/PP-OCRv4/multilingual/korean_PP-OCRv4_rec_infer.tar` and converted to ONNX with paddle2onnx 1.3.1 on 2026-11-30 (weights unchanged); the character list is `ppocr/utils/dict/korean_dict.txt` of PaddleOCR's release/2.7 branch.
+- `ocr\Models\ch_PP-OCRv4_det_infer.onnx`: PaddleOCR's PP-OCRv4 detection model as converted to ONNX by the RapidOCR project (https://github.com/RapidAI/RapidOCR, Apache License 2.0), taken unchanged from the `rapidocr-onnxruntime` 1.4.4 package.
+- `Axicultus.Ocr/PpOcr.cs` follows the steps of RapidOCR 1.4.4's pipeline (Apache License 2.0); `Axicultus.Ocr/KiwiSpacer.cs` is a C# rewrite of the `Kiwi.space` routine of kiwipiepy 0.25.1 (https://github.com/bab2min/kiwipiepy, Apache License 2.0).
+
+Not part of the apps or the installer; downloaded by the app on first use into `%LOCALAPPDATA%\Axicultus\Kiwi\0.25.0`:
+
+- Kiwi 0.25.0, its Windows library and base model (https://github.com/bab2min/Kiwi, Apache License 2.0; the library's archive names its own third-party parts), from the project's GitHub release v0.25.0.

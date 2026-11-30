@@ -456,7 +456,9 @@ public partial class CaptionConsole
         Dispatcher.InvokeAsync(() =>
         {
             _pagesChanged = false;
-            if (!_closed) UpdateSteps();
+            if (_closed) return;
+            UpdateSteps();
+            TellSinging(); // (the page shown and the one after it, once all are told)
         });
     }
 
