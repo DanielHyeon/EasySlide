@@ -4,7 +4,7 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 using Windows.Graphics.Imaging;
 using Windows.Storage;
 
-// PP-OCRv4 on ONNX Runtime (a057): the PP-OCRv4 detection model finds the text boxes of a picture, the Korean PP-OCRv4
+// PP-OCR on ONNX Runtime (a057): the PP-OCRv4 detection model finds the text boxes of a picture, the Korean PP-OCRv5
 // recognition model reads each. The steps and numbers are those of the reference pipeline the models were measured
 // with (RapidOCR 1.4.4 with its defaults, no direction classifier), so that what is read is the same.
 // shortcut: boxes are upright rectangles (the reference takes the least rotated rectangle, and turns a box 1.5 times
@@ -29,7 +29,7 @@ internal static class PpOcr
         // (a few threads: the helper runs beside the show, and more of them make these small models no faster)
         using var options = new SessionOptions { IntraOpNumThreads = Math.Min(4, Environment.ProcessorCount) };
         using var detector = new InferenceSession(Path.Combine(Folder, "ch_PP-OCRv4_det_infer.onnx"), options);
-        using var recognizer = new InferenceSession(Path.Combine(Folder, "korean_PP-OCRv4_rec.onnx"), options);
+        using var recognizer = new InferenceSession(Path.Combine(Folder, "korean_PP-OCRv5_rec_mobile.onnx"), options);
         // The recognizer's classes: nothing (0), the letters of the list, the space.
         string[] letters = ["", .. File.ReadAllLines(Path.Combine(Folder, "korean_dict.txt")), " "];
 
