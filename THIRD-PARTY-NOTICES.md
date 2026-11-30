@@ -151,6 +151,6 @@ Included with the apps, in the OCR helper's folder (`ocr\`):
 - `ocr\Models\ch_PP-OCRv4_det_infer.onnx`: PaddleOCR's PP-OCRv4 detection model as converted to ONNX by the RapidOCR project (https://github.com/RapidAI/RapidOCR, Apache License 2.0), taken unchanged from the `rapidocr-onnxruntime` 1.4.4 package.
 - `Axicultus.Ocr/PpOcr.cs` follows the steps of RapidOCR 1.4.4's pipeline (Apache License 2.0); `Axicultus.Ocr/KiwiSpacer.cs` is a C# rewrite of the `Kiwi.space` routine of kiwipiepy 0.25.1 (https://github.com/bab2min/kiwipiepy, Apache License 2.0).
 
-Not part of the apps or the installer; downloaded by the app on first use into `%LOCALAPPDATA%\Axicultus\Kiwi\0.25.0`:
+Not in the apps' own folders. The Setup exe carries it (the library and the model's files as they are in the release's archives) and copies it into `%LOCALAPPDATA%\Axicultus\Kiwi\0.25.0`; without it there, the app downloads it the first time it reads a score deck:
 
 - Kiwi 0.25.0, its Windows library and base model (https://github.com/bab2min/Kiwi, Apache License 2.0; the library's archive names its own third-party parts), from the project's GitHub release v0.25.0.
