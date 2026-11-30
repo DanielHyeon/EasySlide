@@ -60,7 +60,7 @@ $runtimes = foreach ($w in $wanted) {
 }
 $runtimes = @($runtimes)
 
-# ---- Package folder: payload\<App>, runtimes\, manifest.txt.
+# ---- Package folder: payload\<App>, runtimes\, models\, manifest.txt.
 if (Test-Path -LiteralPath $workDir) { Remove-Item -LiteralPath $workDir -Recurse -Force }
 $pkg = Join-Path $workDir 'pkg'
 foreach ($app in $apps.Keys) {
@@ -72,6 +72,56 @@ foreach ($app in $apps.Keys) {
 }
 [void][IO.Directory]::CreateDirectory((Join-Path $pkg 'runtimes'))
 foreach ($r in $runtimes) { Copy-Item -LiteralPath $r.Path -Destination (Join-Path $pkg 'runtimes') }
+
+# ---- models\Singing: the singing recognizer's models (a056), which the app otherwise downloads on first use of the
+# caption tab's "auto" switch. Taken from this PC's copy (the app fetched it) and checked against the SHA-256 values
+# the app itself pins, so the package can only hold the files the app would have fetched.
+$singing = Join-Path $env:LOCALAPPDATA 'Axicultus\Singing'
+$pinned = @([regex]::Matches((Get-Content -LiteralPath (Join-Path $repo 'Axicultus.Captions\SingingModels.cs') -Raw), '"([0-9A-Fa-f]{64})"') | ForEach-Object { $_.Groups[1].Value.ToUpperInvariant() } | Sort-Object)
+if (-not $pinned.Count) { throw 'no SHA-256 values found in Axicultus.Captions\SingingModels.cs' }
+$models = @(Get-ChildItem -LiteralPath $singing -File -ErrorAction SilentlyContinue | Where-Object Extension -ne '.part')
+$have = @($models | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } | Sort-Object)
+if (($have -join ',') -ne ($pinned -join ',')) {
+    throw "the files in $singing are not the $($pinned.Count) model files SingingModels.cs names (found $($models.Count)): turn the caption tab's auto switch on once on this PC so the app fetches them"
+}
+[void][IO.Directory]::CreateDirectory((Join-Path $pkg 'models\Singing'))
+foreach ($m in $models) { Copy-Item -LiteralPath $m.FullName -Destination (Join-Path $pkg 'models\Singing') }
+Write-Host "models: $($models.Count) singing model files ($([math]::Round(($models | Measure-Object Length -Sum).Sum / 1MB)) MB), SHA-256 as pinned in SingingModels.cs"
+
+# ---- models\Kiwi\<version>: Kiwi (a057), which the app otherwise downloads the first time it reads a score deck.
+# The release's two archives are fetched (and kept in the cache) and checked against the SHA-256 values the app pins,
+# and taken apart as the app does (Axicultus.Captions\KiwiModel.cs): kiwi.dll, the base model's files, the "ready" mark.
+$kiwiSource = Get-Content -LiteralPath (Join-Path $repo 'Axicultus.Captions\KiwiModel.cs') -Raw
+$kiwiVersion = [regex]::Match($kiwiSource, 'Version = "(\d+\.\d+\.\d+)"').Groups[1].Value
+$kiwiPinned = @([regex]::Matches($kiwiSource, '"([0-9A-Fa-f]{64})"') | ForEach-Object { $_.Groups[1].Value.ToUpperInvariant() })
+if (-not $kiwiVersion -or $kiwiPinned.Count -ne 2) { throw 'Kiwi version or its two SHA-256 values not found in Axicultus.Captions\KiwiModel.cs' }
+$kiwiArchives = @("kiwi_win_x64_v$kiwiVersion.zip", "kiwi_model_v${kiwiVersion}_base.tgz")   # in the order KiwiModel.cs lists them
+for ($i = 0; $i -lt 2; $i++) {
+    $local = Join-Path $cacheDir $kiwiArchives[$i]
+    if (-not (Test-Path -LiteralPath $local) -or (Get-FileHash -LiteralPath $local -Algorithm SHA256).Hash -ne $kiwiPinned[$i]) {
+        $url = "https://github.com/bab2min/Kiwi/releases/download/v$kiwiVersion/$($kiwiArchives[$i])"
+        Write-Host "download $url"
+        Invoke-WebRequest -Uri $url -OutFile "$local.part"
+        Move-Item -LiteralPath "$local.part" -Destination $local -Force
+    }
+    if ((Get-FileHash -LiteralPath $local -Algorithm SHA256).Hash -ne $kiwiPinned[$i]) { Remove-Item -LiteralPath $local; throw "SHA-256 mismatch for $($kiwiArchives[$i])" }
+}
+$kiwiDir = Join-Path $pkg "models\Kiwi\$kiwiVersion"
+[void][IO.Directory]::CreateDirectory($kiwiDir)
+$zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $cacheDir $kiwiArchives[0]))
+try {
+    $dll = $zip.GetEntry('lib/kiwi.dll'); if (-not $dll) { throw 'kiwi.dll is not in the Kiwi archive' }
+    [IO.Compression.ZipFileExtensions]::ExtractToFile($dll, (Join-Path $kiwiDir 'kiwi.dll'), $true)
+} finally { $zip.Dispose() }
+$kiwiWork = Join-Path $workDir 'kiwi-model'
+[void][IO.Directory]::CreateDirectory($kiwiWork)
+tar -xzf (Join-Path $cacheDir $kiwiArchives[1]) -C $kiwiWork
+if ($LASTEXITCODE) { throw "the Kiwi model archive did not unpack (tar $LASTEXITCODE)" }
+$kiwiModel = @(Get-ChildItem -LiteralPath (Join-Path $kiwiWork 'models\cong\base') -File)
+if (-not $kiwiModel.Count) { throw 'the Kiwi model archive has no models\cong\base files' }
+foreach ($f in $kiwiModel) { Copy-Item -LiteralPath $f.FullName -Destination $kiwiDir }
+[IO.File]::WriteAllText((Join-Path $kiwiDir 'ready'), $kiwiVersion)
+Write-Host "models: Kiwi $kiwiVersion, $(@(Get-ChildItem -LiteralPath $kiwiDir -File).Count) files ($([math]::Round((Get-ChildItem -LiteralPath $kiwiDir -File | Measure-Object Length -Sum).Sum / 1MB)) MB), archives SHA-256 as pinned in KiwiModel.cs"
 
 $lines = [Collections.Generic.List[string]]::new()
 $lines.Add('# Axicultus setup package manifest: kind<TAB>...; file<TAB>sha256<TAB>size<TAB>relative path')
@@ -155,5 +205,5 @@ $item = Get-Item -LiteralPath $exe
 "exe:     $exe"
 "size:    $($item.Length) bytes ($([math]::Round($item.Length / 1MB, 1)) MB); inner package.zip $([math]::Round($zipSize / 1MB, 1)) MB"
 "sha256:  $((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash)"
-"commit:  $commit (tree clean: $clean); payload files $(@($lines | Where-Object { $_ -match "^file\t.*\tpayload\\" }).Count), runtime installers $($runtimes.Count)"
+"commit:  $commit (tree clean: $clean); payload files $(@($lines | Where-Object { $_ -match "^file\t.*\tpayload\\" }).Count), runtime installers $($runtimes.Count), model files $(@($lines | Where-Object { $_ -match "^file\t.*\tmodels\\" }).Count)"
 "built in $([math]::Round($sw.Elapsed.TotalSeconds)) s (IExpress $([math]::Round($iexSw.Elapsed.TotalSeconds)) s)"

@@ -1,6 +1,7 @@
 # Installer (Setup exe for the broadcast PC)
 
 - `Build-Installer.ps1` (pwsh 7): packs the existing Release outputs of Axicultuss and Axicultus plus the .NET 11 runtime installers into `artifacts\installer\Axicultus-Setup-<yyyyMMdd>-<commit>.exe` (IExpress) and copies `설치방법.txt` beside it. Refuses a dirty tree or outputs older than HEAD unless `-AllowDirty`.
+- The package also holds `models\Singing` (the singing recognizer's models of a056, about 230 MB): `Build-Installer.ps1` takes them from this PC's `%LOCALAPPDATA%\Axicultus\Singing` and refuses unless their SHA-256 values are the ones `Axicultus.Captions\SingingModels.cs` pins; `Install.ps1` copies the ones missing or different to the installing user's `%LOCALAPPDATA%\Axicultus\Singing`. `models\Kiwi\<version>` (a057, about 130 MB) is made from the release's two archives, kept in the cache and checked against the SHA-256 values `Axicultus.Captions\KiwiModel.cs` pins; its `ready` mark is copied last, so a copy cut short is never taken for whole.
 - `Install.ps1` (Windows PowerShell 5.1) does the install; `Setup.cmd` starts it from the exe and appends `AXICULTUS_SETUP_ARGS`.
 - `Test-Installer.ps1` (pwsh 7): self-test; every install goes to a test folder under `%TEMP%`.
 
