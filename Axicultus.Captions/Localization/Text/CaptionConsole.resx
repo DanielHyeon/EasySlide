@@ -43,7 +43,7 @@
   <data name="SyncShort" xml:space="preserve"><value>Sync</value></data>
   <data name="AutoNext" xml:space="preserve"><value>Turn to the next caption when 80% of the lyrics were sung</value></data>
   <data name="AutoNextTip" xml:space="preserve"><value>When on, the PC's default recording device listens to the singing and the caption turns to the next one when 80% of its lyrics were sung (for songs and Bible passages the output screen's page turns too). The recognition model (about 230 MB) is downloaded once, the first time. If it turns wrongly, turn it off and step by hand.</value></data>
-  <data name="AutoNextShort" xml:space="preserve"><value>Auto</value></data>
+  <data name="AutoNextShort" xml:space="preserve"><value>Auto next</value></data>
   <data name="SingingStarting" xml:space="preserve"><value>Getting ready to listen to the singing…</value></data>
   <data name="SingingFetching" xml:space="preserve"><value>Downloading the recognition model… {0}%</value></data>
   <data name="SingingOn" xml:space="preserve"><value>Listening to the singing · the caption turns when 80% of its lyrics were sung</value></data>
