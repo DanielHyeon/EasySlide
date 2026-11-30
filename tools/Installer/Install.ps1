@@ -21,6 +21,9 @@ $dataFolders = 'Admin', 'Backgrounds', 'Documents', 'HolyBibles', 'Images', 'Inf
 # Axicultus.Ocr is the OCR helper both apps start from ocr\; a leftover one keeps ocr\* locked.
 $blockingNames = @('Axicultuss', 'Axicultus', 'Easislides', 'Axicultus.Ocr') + @($ExtraBlockingProcess | Where-Object { $_ })
 $setupDir = Join-Path $env:LOCALAPPDATA 'AxicultusSetup'
+# Model files the apps would otherwise download on first use (package folder models\<Name>\) go where the apps look
+# for them: %LOCALAPPDATA%\Axicultus\<Name>\ of the user who runs the setup.
+$modelsRoot = Join-Path $env:LOCALAPPDATA 'Axicultus'
 $logPath = Join-Path $setupDir "$stamp.log"
 $margin = 200MB
 $script:workDir = $null
@@ -127,7 +130,7 @@ function Invoke-Install {
 
     if ($RequireUnder) {
         # Guard for tests: every place this run may write must lie under the given folder.
-        $check = @($setupDir, $ShortcutDir) + @($Apps | ForEach-Object { $targets[$_]; (Join-Path $env:LOCALAPPDATA "${_}DeployBackup") })
+        $check = @($setupDir, $ShortcutDir, $modelsRoot) + @($Apps | ForEach-Object { $targets[$_]; (Join-Path $env:LOCALAPPDATA "${_}DeployBackup") })
         foreach ($p in $check) { if (-not (Test-Under $p $RequireUnder)) { throw "RequireUnder: '$p' is not under '$RequireUnder'; nothing was done" } }
     }
 
@@ -182,6 +185,14 @@ function Invoke-Install {
     Say "패키지 정상: 파일 $($files.Count)개  (빌드 커밋 $($info['commit']), 빌드 날짜 $($info['built']))"
     $appBytes = @{}
     foreach ($app in $Apps) { $appBytes[$app] = [long](@($files | Where-Object { $_[3].StartsWith("payload\$app\", [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [long]$_[2] }) | Measure-Object -Sum).Sum }
+    # Model files: only those missing at the user's folder, or different there (a download cut short), are copied.
+    $modelFiles = @($files | Where-Object { $_[3].StartsWith('models\', [StringComparison]::OrdinalIgnoreCase) })
+    $modelCopy = @()
+    foreach ($m in $modelFiles) {
+        $t = Join-Path $modelsRoot $m[3].Substring(7)
+        if (-not (Test-Path -LiteralPath $t -PathType Leaf) -or (Get-FileSha256 $t) -ne $m[1]) { $modelCopy += , $m }
+    }
+    $modelBytes = [long](@($modelCopy | ForEach-Object { [long]$_[2] }) | Measure-Object -Sum).Sum
 
     # ---- Plan.
     $plan = @{}
@@ -204,6 +215,10 @@ function Invoke-Install {
         $v = Test-Runtime $r[1]
         if ($v) { Say "    $($r[1]) : 설치되어 있음 ($v) - 건너뜀" } else { Say "    $($r[1]) : 없음 - 함께 들어 있는 설치 파일로 설치합니다 (관리자 확인 창이 뜨면 '예')" 'Yellow' }
     }
+    if ($modelCopy.Count) {
+        Say "  음성 인식 모델 (자막의 '자동' 넘김용): 파일 $($modelCopy.Count)개, 약 $([math]::Ceiling($modelBytes / 1MB)) MB 를 $modelsRoot 에 복사합니다"
+        Add-Need $need $modelsRoot $modelBytes
+    } elseif ($modelFiles.Count) { Say "  음성 인식 모델 (자막의 '자동' 넘김용): 이미 있음 - 건너뜀  ($modelsRoot)" }
     $todo = @($Apps | Where-Object { $plan[$_] -ne 'refuse' })
     Say '  설치하는 동안 이 창을 닫지 마세요.'
     Assert-FreeSpace $need
@@ -391,6 +406,26 @@ function Invoke-Install {
         }
     }
 
+    # ---- Models: each file arrives whole and checked beside the user's other app data, or not at all.
+    $modelError = $null
+    $modelDone = 0
+    foreach ($m in $modelCopy) {
+        $t = Join-Path $modelsRoot $m[3].Substring(7)
+        try {
+            if (-not $modelDone) { Say ''; Step '음성 인식 모델 복사 중' }
+            [void][IO.Directory]::CreateDirectory((Split-Path -Parent $t))
+            Copy-Item -LiteralPath (Join-Path $pkg $m[3]) -Destination "$t.part" -Force
+            if ((Get-FileSha256 "$t.part") -ne $m[1]) { throw "복사한 파일이 패키지의 파일과 다릅니다: $t" }
+            if (Test-Path -LiteralPath $t) { Remove-Item -LiteralPath $t -Force }
+            Move-Item -LiteralPath "$t.part" -Destination $t
+            $modelDone++
+        } catch {
+            $modelError = "$($_.Exception.Message)"
+            Remove-Item -LiteralPath "$t.part" -Force -ErrorAction SilentlyContinue
+            break
+        }
+    }
+
     Say ''
     Say '================ 결과 요약 ================'
     foreach ($res in $results) {
@@ -402,8 +437,14 @@ function Invoke-Install {
     elseif ($ran.Count) { Say "[완료] .NET 11 런타임 설치됨$(if ($restartNeeded) { ' - 컴퓨터를 다시 시작해 주세요' })" 'Green' }
     elseif ($todo.Count) { Say '[확인] .NET 11 런타임은 이미 설치되어 있었습니다' }
     else { Say '[건너뜀] .NET 11 런타임: 설치할 앱이 없어 확인만 했습니다' }
+    if ($modelError) {
+        Say "[실패] 음성 인식 모델: $modelError" 'Red'
+        Say "    프로그램은 이 모델 없이도 쓸 수 있습니다. 자막의 '자동' 을 처음 켤 때 인터넷에서 내려받습니다."
+    }
+    elseif ($modelDone) { Say "[완료] 음성 인식 모델: 파일 $modelDone 개 복사  ($modelsRoot)" 'Green' }
+    elseif ($modelFiles.Count) { Say '[확인] 음성 인식 모델은 이미 있었습니다' }
     $okCount = @($results | Where-Object { $_.Status -eq '업데이트 완료' -or $_.Status -eq '새로 설치됨' }).Count
-    if ($okCount -eq $Apps.Count -and -not $runtimeError) { $script:exitCode = 0; Say '모두 성공했습니다.' 'Green' } else { Say '성공하지 못한 항목이 있습니다. 위 내용을 확인해 주세요.' 'Red' }
+    if ($okCount -eq $Apps.Count -and -not $runtimeError -and -not $modelError) { $script:exitCode = 0; Say '모두 성공했습니다.' 'Green' } else { Say '성공하지 못한 항목이 있습니다. 위 내용을 확인해 주세요.' 'Red' }
 }
 
 try { Invoke-Install } catch {

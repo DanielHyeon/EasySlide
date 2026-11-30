@@ -60,7 +60,7 @@ $runtimes = foreach ($w in $wanted) {
 }
 $runtimes = @($runtimes)
 
-# ---- Package folder: payload\<App>, runtimes\, manifest.txt.
+# ---- Package folder: payload\<App>, runtimes\, models\, manifest.txt.
 if (Test-Path -LiteralPath $workDir) { Remove-Item -LiteralPath $workDir -Recurse -Force }
 $pkg = Join-Path $workDir 'pkg'
 foreach ($app in $apps.Keys) {
@@ -72,6 +72,21 @@ foreach ($app in $apps.Keys) {
 }
 [void][IO.Directory]::CreateDirectory((Join-Path $pkg 'runtimes'))
 foreach ($r in $runtimes) { Copy-Item -LiteralPath $r.Path -Destination (Join-Path $pkg 'runtimes') }
+
+# ---- models\Singing: the singing recognizer's models (a056), which the app otherwise downloads on first use of the
+# caption tab's "auto" switch. Taken from this PC's copy (the app fetched it) and checked against the SHA-256 values
+# the app itself pins, so the package can only hold the files the app would have fetched.
+$singing = Join-Path $env:LOCALAPPDATA 'Axicultus\Singing'
+$pinned = @([regex]::Matches((Get-Content -LiteralPath (Join-Path $repo 'Axicultus.Captions\SingingModels.cs') -Raw), '"([0-9A-Fa-f]{64})"') | ForEach-Object { $_.Groups[1].Value.ToUpperInvariant() } | Sort-Object)
+if (-not $pinned.Count) { throw 'no SHA-256 values found in Axicultus.Captions\SingingModels.cs' }
+$models = @(Get-ChildItem -LiteralPath $singing -File -ErrorAction SilentlyContinue | Where-Object Extension -ne '.part')
+$have = @($models | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } | Sort-Object)
+if (($have -join ',') -ne ($pinned -join ',')) {
+    throw "the files in $singing are not the $($pinned.Count) model files SingingModels.cs names (found $($models.Count)): turn the caption tab's auto switch on once on this PC so the app fetches them"
+}
+[void][IO.Directory]::CreateDirectory((Join-Path $pkg 'models\Singing'))
+foreach ($m in $models) { Copy-Item -LiteralPath $m.FullName -Destination (Join-Path $pkg 'models\Singing') }
+Write-Host "models: $($models.Count) singing model files ($([math]::Round(($models | Measure-Object Length -Sum).Sum / 1MB)) MB), SHA-256 as pinned in SingingModels.cs"
 
 $lines = [Collections.Generic.List[string]]::new()
 $lines.Add('# Axicultus setup package manifest: kind<TAB>...; file<TAB>sha256<TAB>size<TAB>relative path')
@@ -155,5 +170,5 @@ $item = Get-Item -LiteralPath $exe
 "exe:     $exe"
 "size:    $($item.Length) bytes ($([math]::Round($item.Length / 1MB, 1)) MB); inner package.zip $([math]::Round($zipSize / 1MB, 1)) MB"
 "sha256:  $((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash)"
-"commit:  $commit (tree clean: $clean); payload files $(@($lines | Where-Object { $_ -match "^file\t.*\tpayload\\" }).Count), runtime installers $($runtimes.Count)"
+"commit:  $commit (tree clean: $clean); payload files $(@($lines | Where-Object { $_ -match "^file\t.*\tpayload\\" }).Count), runtime installers $($runtimes.Count), model files $(@($lines | Where-Object { $_ -match "^file\t.*\tmodels\\" }).Count)"
 "built in $([math]::Round($sw.Elapsed.TotalSeconds)) s (IExpress $([math]::Round($iexSw.Elapsed.TotalSeconds)) s)"

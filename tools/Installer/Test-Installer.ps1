@@ -137,6 +137,8 @@ function New-FakePackage([string]$dir, [string]$version, [hashtable]$extraFiles 
         'payload\Axicultus\Axicultus.dll' = "Axicultus dll $version"
         'payload\Axicultus\Sys\AudioExtensions.txt' = "sys template $version"
         'payload\Axicultus\Assets\a.png' = "asset $version"
+        'models\Singing\model.int8.onnx' = "singing model $version"
+        'models\Singing\tokens.txt' = "tokens $version"
     }
     foreach ($k in $extraFiles.Keys) { $files[$k] = $extraFiles[$k] }
     foreach ($k in $files.Keys) { Write-Bytes (Join-Path $dir $k) $files[$k] }
@@ -189,6 +191,17 @@ Check ($r.Log -match '새로 설치됨\] Axicultuss' -and $r.Log -match '새로 
 Check ($r.Log -match '데이터는 들어 있지 않습니다') 'fresh: Axicultuss data-not-included note'
 Check ($r.Log -match 'Microsoft.AspNetCore.App : 설치되어 있음' -and -not (Test-Path (Join-Path $c 'stub.log'))) 'runtime present: detected and skipped, no installer run'
 Check ($r.Log -notmatch 'answer:') '-Yes: no prompt'
+# The package's model files (the singing recognizer's) go to the user's %LOCALAPPDATA%\Axicultus\<Name>.
+function Test-ModelsInstalled([string]$pkg, [string]$caseRoot) {
+    $src = Join-Path $pkg 'models'; $bad = 0; $n = 0
+    foreach ($f in Get-ChildItem -LiteralPath $src -Recurse -File) {
+        $n++
+        $t = Join-Path (Join-Path $caseRoot 'LocalAppData\Axicultus') $f.FullName.Substring($src.Length + 1)
+        if (-not (Test-Path -LiteralPath $t) -or (Hash $t) -ne (Hash $f.FullName)) { $bad++ }
+    }
+    ($n -gt 0 -and $bad -eq 0)
+}
+Check ((Test-ModelsInstalled $pkg $c) -and $r.Log -match '\[완료\] 음성 인식 모델: 파일 2 개 복사' -and -not @(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\Axicultus') -Recurse -Filter *.part).Count) 'fresh: model files copied to the user''s Axicultus folder, hashes equal, no .part left'
 
 # ---- 2. Update over an older tree with data folders, a stale file, a log; Axicultus has its own Sys.
 $c = New-Case '2 업데이트'; New-FakeDotnet $c
@@ -205,6 +218,10 @@ foreach ($app in 'Axicultuss', 'Axicultus') {
 }
 Write-Bytes (Join-Path $c 'Axicultus\Sys\AudioExtensions.txt') 'church edited sys file'
 Remove-Item -LiteralPath (Join-Path $c 'Axicultuss\ko') -Recurse
+# Models already at the user's folder: one the same as the package's (kept as it is), one cut short (replaced).
+$sameModel = Join-Path $c 'LocalAppData\Axicultus\Singing\tokens.txt'; Write-Bytes $sameModel 'tokens v2'
+$modelStamp = [datetime]::new(2020, 1, 2, 3, 4, 5, [DateTimeKind]::Utc); (Get-Item -LiteralPath $sameModel).LastWriteTimeUtc = $modelStamp
+Write-Bytes (Join-Path $c 'LocalAppData\Axicultus\Singing\model.int8.onnx') 'cut short'
 $dataBefore = @{}; foreach ($app in 'Axicultuss', 'Axicultus') { foreach ($d in 'Admin', 'HolyBibles', 'User Images', 'Media', 'Sys') { $p = Join-Path $c "$app\$d"; if (Test-Path $p) { $dataBefore["$app\$d"] = Get-TreeHashes $p } } }
 $logBefore = Hash (Join-Path $c 'Axicultuss\Axicultus_Debug.log')
 $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
@@ -222,6 +239,18 @@ Check ($r.Log -match '업데이트 완료\] Axicultuss' -and $r.Log -match '데�
 Check (-not (Test-Path (Join-Path $c 'Desktop'))) 'update: no shortcut made'
 Check ($r.Log -match '데이터 폴더 상태 기록 중  \(이 창을 닫지 마세요\)' -and $r.Log -match '이전 프로그램 파일 백업 중' -and $r.Log -match '프로그램 파일 복사 중' -and $r.Log -match '설치된 파일 확인 중') 'update: each long step announced with the do-not-close line'
 Check ($r.Log -match '설치 계획 ---  \(프로그램 버전: 커밋 testv2, 빌드 test\)') 'plan shows the package commit and build date'
+Check ((Test-ModelsInstalled $pkg $c) -and (Get-Item -LiteralPath $sameModel).LastWriteTimeUtc -eq $modelStamp -and $r.Log -match '음성 인식 모델 \(자막의 ''자동'' 넘김용\): 파일 1개' -and $r.Log -match '\[완료\] 음성 인식 모델: 파일 1 개 복사') 'update: a model file cut short is replaced, one already right is left as it is'
+
+# ---- 2b. Models all there already: nothing copied, said so. A model that cannot be replaced: reported, apps installed.
+$c = New-Case '2b 모델 있음'; New-FakeDotnet $c
+Copy-Item -LiteralPath (Join-Path $pkg 'models\Singing') -Destination (Join-Path $c 'LocalAppData\Axicultus\Singing') -Recurse
+$r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and $r.Log -match '이미 있음 - 건너뜀' -and $r.Log -match '\[확인\] 음성 인식 모델은 이미 있었습니다' -and $r.Log -notmatch '음성 인식 모델 복사 중') "models present: skipped and said so (exit $($r.Code))"
+$c = New-Case '2c 모델 잠김'; New-FakeDotnet $c
+$locked = Join-Path $c 'LocalAppData\Axicultus\Singing\model.int8.onnx'; Write-Bytes $locked 'held open by another program'
+$hold = [IO.File]::Open($locked, 'Open', 'Read', 'Read')
+try { $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs } finally { $hold.Dispose() }
+Check ($r.Code -ne 0 -and $r.Log -match '\[실패\] 음성 인식 모델' -and $r.Log -match '새로 설치됨\] Axicultuss' -and (Test-PayloadInstalled $pkg 'Axicultuss' (Join-Path $c 'Axicultuss')) -and (Get-Content -LiteralPath $locked -Raw) -eq 'held open by another program' -and -not (Test-Path -LiteralPath "$locked.part")) "model cannot be replaced: reported, apps installed, old file whole, no .part (exit $($r.Code))"
 
 # ---- 3. Update of the WPF app whose target has no Sys: Sys is created.
 $c = New-Case '3 Sys 없음'; New-FakeDotnet $c
@@ -306,7 +335,7 @@ Check ($r.Code -ne 0 -and $r.Out -match 'RequireUnder' -and -not (Test-Path (Spl
 # ---- 10. -PlanOnly changes nothing.
 $c = New-Case '10 계획만'; New-FakeDotnet $c -Empty
 $r = Invoke-Install $c $pkg @('-PlanOnly') -moreEnv @{ AXTEST_STUB_EXIT = '0'; AXTEST_STUB_CREATE = '1' }
-Check ($r.Code -eq 0 -and $r.Log -match '계획만 표시' -and -not (Test-Path (Join-Path $c 'Axicultuss')) -and -not (Test-Path (Join-Path $c 'stub.log'))) "plan only: nothing installed, no runtime installer run (exit $($r.Code))"
+Check ($r.Code -eq 0 -and $r.Log -match '계획만 표시' -and -not (Test-Path (Join-Path $c 'Axicultuss')) -and -not (Test-Path (Join-Path $c 'LocalAppData\Axicultus')) -and -not (Test-Path (Join-Path $c 'stub.log'))) "plan only: nothing installed, no model copied, no runtime installer run (exit $($r.Code))"
 
 # Snapshot of every file under a folder (relative path -> hash), for "byte-identical to before" checks.
 function Get-Snapshot([string]$dir) { $h = Get-TreeHashes $dir; ($h.Keys | Sort-Object | ForEach-Object { "$_=$($h[$_])" }) -join "`n" }
@@ -445,6 +474,11 @@ if (-not $SkipExe -and $runtimesHere) {
                 Check ($want.Count -gt 0 -and $diff.Count -eq 0) "real exe: every installed $app file equals the Release output ($($got.Count) files, $($diff.Count) different/extra)"
                 Check (Test-Path (Join-Path $c "Desktop\$app.lnk")) "real exe: $app shortcut made under the test root"
             }
+            # The singing models of the package are the files the app pins (this PC's own copy, which the build checked).
+            $wantModels = Get-TreeHashes (Join-Path $env:LOCALAPPDATA 'Axicultus\Singing'); foreach ($k in @($wantModels.Keys)) { if ($k.EndsWith('.part')) { $wantModels.Remove($k) } }
+            $gotModels = Get-TreeHashes (Join-Path $c 'LocalAppData\Axicultus\Singing')
+            $modelDiff = @($wantModels.Keys | Where-Object { $gotModels[$_] -ne $wantModels[$_] }) + @($gotModels.Keys | Where-Object { -not $wantModels.ContainsKey($_) })
+            Check ($wantModels.Count -eq 3 -and $modelDiff.Count -eq 0 -and $log -match '\[완료\] 음성 인식 모델: 파일 3 개 복사') "real exe: the three singing model files installed under the test root, equal to this PC's ($($gotModels.Count) files, $($modelDiff.Count) different/extra)"
             Check (-not @(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Directory -ErrorAction SilentlyContinue).Count) 'real exe: expanded work folder cleaned up'
             Check (-not @(Get-ChildItem -LiteralPath $tmp -Force -ErrorAction SilentlyContinue).Count) 'real exe: IExpress temp folder cleaned up'
 

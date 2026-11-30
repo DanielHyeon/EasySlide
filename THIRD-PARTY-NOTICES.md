@@ -137,10 +137,10 @@ The apps include these libraries as NuGet packages (binaries, unchanged). Their 
 - sherpa-onnx 2.0.3 (`org.k2fsa.sherpa.onnx`, `org.k2fsa.sherpa.onnx.runtime.win-x64`): https://github.com/k2-fsa/sherpa-onnx, Apache License 2.0. Its native package includes ONNX Runtime (https://github.com/microsoft/onnxruntime, MIT).
 - NAudio 2.4.0 (`NAudio.Wasapi`, `NAudio.Core`): https://github.com/naudio/NAudio, MIT.
 
-These model files are not part of the apps or the installer. The app downloads them on first use of the "auto" switch into `%LOCALAPPDATA%\Axicultus\Singing`:
+These model files are not in the apps' own folders. The Setup exe carries them (unchanged) and copies them into `%LOCALAPPDATA%\Axicultus\Singing`; without them there, the app downloads them on first use of the "auto" switch:
 
-- Silero VAD (`silero_vad.onnx`): https://github.com/snakers4/silero-vad, MIT. Downloaded from the sherpa-onnx releases.
-- SenseVoice-Small (`model.int8.onnx`, `tokens.txt`): https://github.com/FunAudioLLM/SenseVoice, under that project's model licence. Downloaded from https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.
+- Silero VAD (`silero_vad.onnx`), by the Silero Team: https://github.com/snakers4/silero-vad, MIT. From the sherpa-onnx releases.
+- SenseVoice-Small (`model.int8.onnx`, `tokens.txt`), by FunAudioLLM, Alibaba Group: https://github.com/FunAudioLLM/SenseVoice, under the FunASR Model Open Source License Agreement, version 1.1 (https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE; read 2026-11-30: use, copying, modification and sharing are allowed with the source and author named and the model's name kept). The files are the ONNX conversion published at https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.
 
 ## Lyrics in score pictures: PP-OCRv4 and Kiwi (a057)
 
