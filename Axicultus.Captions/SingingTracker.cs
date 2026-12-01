@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using SherpaOnnx;
 
@@ -22,6 +23,7 @@ internal sealed class SingingTracker : IDisposable
 
     private readonly VoiceActivityDetector _vad;
     private readonly OfflineRecognizer _recognizer;
+    private readonly InputLevel _level = new();
     private readonly List<float> _tail = []; // the sound from _tailStart on: the stretch of voice not read for good yet
     private long _tailStart, _fed, _floor; // places in the sound, in samples since the tracker was made
     private int _vadFed, _unread; // samples of the tail given to the VAD; samples come since the tail was last read
@@ -77,7 +79,7 @@ internal sealed class SingingTracker : IDisposable
     /// </summary>
     internal double Feed(ReadOnlySpan<float> samples)
     {
-        _tail.AddRange(samples);
+        _tail.AddRange(_level.Apply(samples));
         _fed += samples.Length;
         _unread += samples.Length;
         var window = new float[VadWindow];
@@ -142,5 +144,56 @@ internal sealed class SingingTracker : IDisposable
     {
         _recognizer.Dispose();
         _vad.Dispose();
+    }
+}
+
+/// <summary>
+/// Brings quiet sound up before the VAD and the recognizer (a058): both miss a voice that comes in quiet (a microphone
+/// far away, a low mixer level). The gain is set when the level is known and then held until the levelled sound leaves
+/// a band. Sound is never made quieter: samples beyond ±1 are clipped, and a short loud sound above the level (a click,
+/// a drum hit) may be clipped. The level is taken in frames of 0.1 s at fixed places in the sound, so the output does
+/// not depend on how the sound is cut into calls.
+/// </summary>
+internal sealed class InputLevel
+{
+    /// <summary>The level the gain brings the sound to when it is set (room to double or halve before it moves again).</summary>
+    private const float Target = 0.2f;
+    /// <summary>Below this levelled sound the gain is set again (the tracker follows the reference recording down to about 0.1).</summary>
+    private const float Low = 0.1f;
+    /// <summary>Above this levelled sound the gain is set again (the peaks, about twice the level, start to clip).</summary>
+    private const float High = 0.4f;
+    /// <summary>Quiet sound is made no more than this much louder (10 brings a 1/10 input back to the reference recording; more only reads the noise floor).</summary>
+    private const float MostGain = 10;
+    /// <summary>The loud level falls by half in this much sound (a pause in the song does not bring the room up at once).</summary>
+    private const int HalfLife = SingingTracker.Rate * 10;
+    private const int Frame = SingingTracker.Rate / 10;
+    /// <summary>The level is the least peak of this many last frames (a sound shorter than 0.2 s touches at most three).</summary>
+    private const int Sustained = 4;
+    private static readonly float FrameDecay = (float)Math.Pow(0.5, (double)Frame / HalfLife);
+
+    private readonly float[] _peaks = new float[Sustained]; // the last frames' peaks
+    private long _frames; // frames complete
+    private int _inFrame; // samples of the frame under way
+    private float _peak, _loud, _gain = 1; // (gain 1 until the level is known)
+
+    /// <summary>The sound brought up (a new array: the caller's is not changed).</summary>
+    internal float[] Apply(ReadOnlySpan<float> samples)
+    {
+        var level = new float[samples.Length];
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float sample = float.IsFinite(samples[i]) ? samples[i] : 0; // (a NaN ends the process in the native code)
+            level[i] = Math.Clamp(sample * _gain, -1, 1);
+            _peak = Math.Max(_peak, Math.Abs(sample));
+            if (++_inFrame < Frame) continue;
+            _peaks[_frames++ % Sustained] = _peak;
+            (_peak, _inFrame) = (0, 0);
+            if (_frames < Sustained) continue;
+            _loud = Math.Max(_peaks.Min(), _loud * FrameDecay);
+            // held while the levelled sound stays inside the band: a gain that moves with the song is read worse
+            if (_frames == Sustained || _loud * _gain > High || _loud * _gain < Low)
+                _gain = Math.Clamp(Target / _loud, 1, MostGain); // (silence: 0.2 / 0 is infinity, held to the most)
+        }
+        return level;
     }
 }
