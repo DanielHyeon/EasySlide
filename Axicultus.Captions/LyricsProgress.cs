@@ -17,6 +17,8 @@ internal static class LyricsProgress
     /// <summary>The next caption has begun when this part of its first syllables was heard.</summary>
     internal const double NextHeard = 0.75;
     private const int NextSyllables = 8;
+    /// <summary>The next caption's first syllables are looked for among only this many last heard (in more, they are found by chance).</summary>
+    private const int NextWithin = 2 * NextSyllables;
 
     /// <summary>
     /// The letters and digits of text, lower case, each Hangul syllable without its final consonant (the part of a sung
@@ -50,7 +52,9 @@ internal static class LyricsProgress
         if (head.Length > NextSyllables) head = head[..NextSyllables];
         if (head.Length < NextSyllables / 2) return false; // (too few syllables to tell)
         int need = (int)Math.Ceiling(NextHeard * head.Length);
-        return Common(head, Fold(lyrics))[head.Length] < need && Common(head, Fold(heard))[head.Length] >= need;
+        string said = Fold(heard);
+        if (said.Length > NextWithin) said = said[^NextWithin..]; // (the next caption is sung after this one: heard last)
+        return Common(head, Fold(lyrics))[head.Length] < need && Common(head, said)[head.Length] >= need;
     }
 
     // For each length i of target's beginning: the most syllables of it found in said, in order.
