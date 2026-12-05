@@ -249,7 +249,9 @@ public partial class FrmMain : Form
     {
         if (Interlocked.Exchange(ref remoteDesktopWarningOpen, 1) == 1)
             return; // (still open from the last connection)
-        string text = UiText.Get(nameof(FrmMain), "RemoteDesktopWarning");
+        const string listSessions = "query session"; // not UI text
+        const string backToConsole = "tscon ID /dest:console"; // not UI text
+        string text = UiText.Format(nameof(FrmMain), "RemoteDesktopWarning", listSessions, backToConsole);
         var thread = new Thread(() =>
         {
             try
