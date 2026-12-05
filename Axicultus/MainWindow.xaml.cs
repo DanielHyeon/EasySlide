@@ -158,6 +158,48 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(new Action(() => { if (IsLoaded) { _displayRefresh.Stop(); _displayRefresh.Start(); } }));
     }
 
+    // A Remote Desktop connection takes the real monitors out of this session (and, by its sound setting, the sound
+    // devices): the output is not on the projector and OBS can lose the mixer. As FrmMain tells it (Axicultuss).
+    private void OnSessionSwitch(object? sender, Microsoft.Win32.SessionSwitchEventArgs e)
+    {
+        if (e.Reason == Microsoft.Win32.SessionSwitchReason.RemoteConnect && !Dispatcher.HasShutdownStarted)
+            Dispatcher.BeginInvoke(new Action(WarnRemoteDesktop));
+    }
+
+    private int remoteDesktopWarningOpen;
+
+    // On a thread of its own and above the other windows: the box never blocks the main window (a service may be
+    // running). Not a pool thread: the box holds its thread for as long as nobody answers it.
+    private void WarnRemoteDesktop()
+    {
+        if (System.Threading.Interlocked.Exchange(ref remoteDesktopWarningOpen, 1) == 1)
+            return; // (still open from the last connection)
+        const string listSessions = "query session"; // not UI text
+        const string backToConsole = "tscon ID /dest:console"; // not UI text
+        string text = UiText.Format("MainWindow", "RemoteDesktopWarning", listSessions, backToConsole);
+        var thread = new System.Threading.Thread(() =>
+        {
+            try
+            {
+                // 0x1000 is MB_SYSTEMMODAL: topmost every time. MB_TOPMOST gave a topmost box only for the first box
+                // of a process (measured). The WinForms box: the WPF one refuses an option it does not name.
+                System.Windows.Forms.MessageBox.Show(text, "Axicultus", System.Windows.Forms.MessageBoxButtons.OK,
+                    System.Windows.Forms.MessageBoxIcon.Warning, System.Windows.Forms.MessageBoxDefaultButton.Button1,
+                    (System.Windows.Forms.MessageBoxOptions)0x1000);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[MainWindow] Remote Desktop warning failed: {ex.Message}");
+            }
+            finally
+            {
+                System.Threading.Volatile.Write(ref remoteDesktopWarningOpen, 0);
+            }
+        }) { IsBackground = true };
+        thread.SetApartmentState(System.Threading.ApartmentState.STA);
+        thread.Start();
+    }
+
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         await EnsureLibraryLoadedOnceAsync().ConfigureAwait(true);
@@ -4969,6 +5011,9 @@ public partial class MainWindow : Window
         base.OnSourceInitialized(e);
         _displayRefresh.Tick += RefreshAfterDisplayChange;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        // Remote Desktop: told once the window is on screen when the app starts inside such a session, and when one connects.
+        Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
+        ContentRendered += (_, _) => { if (System.Windows.Forms.SystemInformation.TerminalServerSession) WarnRemoteDesktop(); };
         _viewModel.RefreshDisplays();
         RestoreWindowPlacement();
         RestoreBrowserSplit();
@@ -5172,6 +5217,7 @@ public partial class MainWindow : Window
         _shortcuts.OutputWindowKey = null;
         CloseLiveDevices();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
         _displayRefresh.Stop();
         _displayRefresh.Tick -= RefreshAfterDisplayChange;
         _powerPointPositionTimer.Stop();

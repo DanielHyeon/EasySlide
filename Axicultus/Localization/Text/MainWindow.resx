@@ -448,4 +448,5 @@
   <data name="FilterRichText" xml:space="preserve"><value>Rich text document</value></data>
   <data name="FilterTabText" xml:space="preserve"><value>Tab-separated text</value></data>
   <data name="OnlineHelpFailed" xml:space="preserve"><value>The online help could not be opened.</value></data>
+  <data name="RemoteDesktopWarning" xml:space="preserve"><value>This PC is being used through Remote Desktop (RDP).&#10;&#10;While it is connected, the output screens are not shown on this PC's real monitors. Depending on the Remote Desktop sound setting, OBS can also lose the mixer's sound.&#10;&#10;Closing the Remote Desktop window leaves it this way. To end, open an administrator command prompt, read this session's ID from "{0}" and run "{1}".</value></data>
 </root>
