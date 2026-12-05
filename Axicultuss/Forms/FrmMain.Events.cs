@@ -12,6 +12,7 @@ using System.Linq;
 using System.Data;
 using System.Threading.Tasks;
 using Axicultus.Util;
+using Axicultus.Localization;
 using System.Threading;
 using Axicultus.SQLite;
 using Axicultus.Module;
@@ -222,6 +223,53 @@ public partial class FrmMain : Form
         {
             // The main window was destroyed before the callback could be queued.
         }
+    }
+
+    // A Remote Desktop connection takes the real monitors out of this session (and, by its sound setting, the sound
+    // devices): the output is not on the projector and OBS can lose the mixer. Measured on the broadcast PC 2026-12-05.
+    private void OnSessionSwitch(object sender, Microsoft.Win32.SessionSwitchEventArgs e)
+    {
+        if (e.Reason != Microsoft.Win32.SessionSwitchReason.RemoteConnect || MainFormClosing || !IsHandleCreated)
+            return;
+        try
+        {
+            BeginInvoke(WarnRemoteDesktop);
+        }
+        catch (InvalidOperationException) when (MainFormClosing || !IsHandleCreated)
+        {
+            // The main window was destroyed before the callback could be queued.
+        }
+    }
+
+    private int remoteDesktopWarningOpen;
+
+    // On a thread of its own and above the other windows: the box never blocks the main form (a service may be
+    // running). Not a pool thread: the box holds its thread for as long as nobody answers it.
+    private void WarnRemoteDesktop()
+    {
+        if (Interlocked.Exchange(ref remoteDesktopWarningOpen, 1) == 1)
+            return; // (still open from the last connection)
+        string text = UiText.Get(nameof(FrmMain), "RemoteDesktopWarning");
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                // 0x1000 is MB_SYSTEMMODAL: topmost every time. MB_TOPMOST and a TopMost owner form gave a topmost box
+                // only for the first box of a process (measured).
+                MessageBox.Show(text, Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning,
+                    MessageBoxDefaultButton.Button1, (MessageBoxOptions)0x1000);
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine($"Remote Desktop warning failed: {ex.Message}");
+            }
+            finally
+            {
+                Volatile.Write(ref remoteDesktopWarningOpen, 0);
+            }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
     }
 
     private void RefreshMonitorLayout()
