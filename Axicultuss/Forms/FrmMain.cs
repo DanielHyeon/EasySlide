@@ -111,6 +111,10 @@ public partial class FrmMain : Form
         Gf.SplashScreenCanClose = true;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnMonitorSettingsChanged;
         Disposed += (_, _) => Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnMonitorSettingsChanged;
+        // Remote Desktop (FrmMain.Events.cs): told when the app starts inside such a session and when one connects.
+        Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
+        Disposed += (_, _) => Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
+        Shown += (_, _) => { if (SystemInformation.TerminalServerSession) WarnRemoteDesktop(); };
         // First, before any WPF object (the ATEM row, the captions): an exception that reaches the WPF dispatcher would
         // otherwise leave Application.Run and end the app (a047 design 2g.1). Kept until the form is disposed (the caption
         // tab's last save and anything queued while it closes are still caught).
