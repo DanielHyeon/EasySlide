@@ -157,7 +157,7 @@ namespace Axicultus;
 
 			//if (Gf.LyricsMonitorNumber > 0 || Gf.LMSelectAutoOption > 0)
 			//{
-			//    Gf.tbLyricsMonitorSpace.Font = new Font(Gf.tbLyricsMonitorSpace.Font.Name, Gf.DisplayFontSize(Gf.LMMainFontSize, Gf.LM_Width, 1, 1), Gf.tbLyricsMonitorSpace.Font.Style);
+			//    Gf.tbLyricsMonitorSpace.Font = new Font(Gf.tbLyricsMonitorSpace.Font.Name, Gf.DisplayFontSize(Gf.LyricsMonitor.FontSize, Gf.LM_Width, 1, 1), Gf.tbLyricsMonitorSpace.Font.Style);
 			//    try
 			//    {
 			//        RemoteControlLyricsWindow(LyricsWindowAction.Show);
@@ -169,7 +169,7 @@ namespace Axicultus;
 
 			//if (Gf.LyricsMonitorName == DisplayInfo.getSecondryDisplayName() || Gf.LMSelectAutoOption > 0)
 			//{
-			//	Gf.tbLyricsMonitorSpace.Font = new Font(Gf.tbLyricsMonitorSpace.Font.Name, Gf.DisplayFontSize(Gf.LMMainFontSize, Gf.LM_Width, 1, 1), Gf.tbLyricsMonitorSpace.Font.Style);
+			//	Gf.tbLyricsMonitorSpace.Font = new Font(Gf.tbLyricsMonitorSpace.Font.Name, Gf.DisplayFontSize(Gf.LyricsMonitor.FontSize, Gf.LM_Width, 1, 1), Gf.tbLyricsMonitorSpace.Font.Style);
 			//	try
 			//	{
 			//		RemoteControlLyricsWindow(LyricsWindowAction.Show);
@@ -712,7 +712,7 @@ namespace Axicultus;
 		{
 			if (!Gf.RepaginateTextFile(ref Gf.LiveItem))
 				return;
-			Gf.DisplaySlidesFormattedLyrics(ref Gf.LiveItem, ref Gf.tbLyricsMonitorSpace, ScrollToCaret: true, Gf.LMShowNotations);
+			Gf.DisplaySlidesFormattedLyrics(ref Gf.LiveItem, ref Gf.tbLyricsMonitorSpace, ScrollToCaret: true, Gf.LyricsMonitor.ShowNotations);
 			lyricsWindow?.Remote_ItemChanged();
 			if (!Gf.ShowLiveCam)
 				ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
@@ -1448,7 +1448,7 @@ namespace Axicultus;
 		{
 			Gf.FormatText(ref InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 			Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: true, UseStoredSequence: true);
-			Gf.DisplaySlidesFormattedLyrics(ref InItem, ref Gf.tbLyricsMonitorSpace, ScrollToCaret: true, Gf.LMShowNotations);
+			Gf.DisplaySlidesFormattedLyrics(ref InItem, ref Gf.tbLyricsMonitorSpace, ScrollToCaret: true, Gf.LyricsMonitor.ShowNotations);
 			return ShowSlide(ref InItem, TransitionAction);
 		}
 
@@ -1781,7 +1781,7 @@ namespace Axicultus;
 			}
 			Gf.FormatText(ref InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 			Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: true, UseStoredSequence: true);
-			Gf.DisplaySlidesFormattedLyrics(ref InItem, ref Gf.tbLyricsMonitorSpace, ScrollToCaret: true, Gf.LMShowNotations);
+			Gf.DisplaySlidesFormattedLyrics(ref InItem, ref Gf.tbLyricsMonitorSpace, ScrollToCaret: true, Gf.LyricsMonitor.ShowNotations);
 			if (liveCameraOverridesItem)
 			{
 				return;

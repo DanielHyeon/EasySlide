@@ -878,25 +878,7 @@ namespace Axicultus;
 
 		public static int LMOption1Width = 1;
 
-		public static Color LMTextColour = BlackScreenColour;
-
-		public static Color LMHighlightColour = Color.Red;
-
-		public static Color LMBackColour = Color.White;
-
-		public static bool LMShowNotations = true;
-
-		public static int LMMainFontSize = 20;
-
-		public static int LMNotationsFontSize = 20;
-
-		public static bool LMFontBold = false;
-
-		public static bool LMFontUnderline = false;
-
-		public static bool LMFontItalic = false;
-
-		public static int LMFontFormat = 0;
+		public static readonly LyricsMonitorStyle LyricsMonitor = new();
 
 		public static int ThumbImagesPerRow = 3;
 

@@ -137,15 +137,15 @@ public partial class FrmLyricsScreen : Form
 			WorshipListItems.Dock = DockStyle.Fill;
 			LyricsAlertTextBox.Dock = DockStyle.Fill;
 			LoadPositions();
-			WorshipListItems.BackColor = Gf.LMBackColour;
-			PreviewLyrics.BackColor = Gf.LMBackColour;
-			OutputLyrics.BackColor = Gf.LMBackColour;
-			LyricsAlertTextBox.BackColor = Gf.LMBackColour;
-			WorshipListItems.ForeColor = Gf.LMTextColour;
-			PreviewLyrics.ForeColor = Gf.LMTextColour;
-			OutputLyrics.ForeColor = Gf.LMTextColour;
-			WorshipListItems.ForeColor = Gf.LMTextColour;
-			LyricsAlertTextBox.ForeColor = Gf.LMHighlightColour;
+			WorshipListItems.BackColor = Gf.LyricsMonitor.BackColour;
+			PreviewLyrics.BackColor = Gf.LyricsMonitor.BackColour;
+			OutputLyrics.BackColor = Gf.LyricsMonitor.BackColour;
+			LyricsAlertTextBox.BackColor = Gf.LyricsMonitor.BackColour;
+			WorshipListItems.ForeColor = Gf.LyricsMonitor.TextColour;
+			PreviewLyrics.ForeColor = Gf.LyricsMonitor.TextColour;
+			OutputLyrics.ForeColor = Gf.LyricsMonitor.TextColour;
+			WorshipListItems.ForeColor = Gf.LyricsMonitor.TextColour;
+			LyricsAlertTextBox.ForeColor = Gf.LyricsMonitor.HighlightColour;
 			SetLyricsFonts();
 			InitFormLoad = false;
 		}
@@ -178,22 +178,22 @@ public partial class FrmLyricsScreen : Form
 		//	WorshipListItems.Dock = DockStyle.Fill;
 		//	LyricsAlertTextBox.Dock = DockStyle.Fill;
 		//	LoadPositions();
-		//	WorshipListItems.BackColor = Gf.LMBackColour;
-		//	PreviewLyrics.BackColor = Gf.LMBackColour;
-		//	OutputLyrics.BackColor = Gf.LMBackColour;
-		//	LyricsAlertTextBox.BackColor = Gf.LMBackColour;
-		//	WorshipListItems.ForeColor = Gf.LMTextColour;
-		//	PreviewLyrics.ForeColor = Gf.LMTextColour;
-		//	OutputLyrics.ForeColor = Gf.LMTextColour;
-		//	WorshipListItems.ForeColor = Gf.LMTextColour;
-		//	LyricsAlertTextBox.ForeColor = Gf.LMHighlightColour;
+		//	WorshipListItems.BackColor = Gf.LyricsMonitor.BackColour;
+		//	PreviewLyrics.BackColor = Gf.LyricsMonitor.BackColour;
+		//	OutputLyrics.BackColor = Gf.LyricsMonitor.BackColour;
+		//	LyricsAlertTextBox.BackColor = Gf.LyricsMonitor.BackColour;
+		//	WorshipListItems.ForeColor = Gf.LyricsMonitor.TextColour;
+		//	PreviewLyrics.ForeColor = Gf.LyricsMonitor.TextColour;
+		//	OutputLyrics.ForeColor = Gf.LyricsMonitor.TextColour;
+		//	WorshipListItems.ForeColor = Gf.LyricsMonitor.TextColour;
+		//	LyricsAlertTextBox.ForeColor = Gf.LyricsMonitor.HighlightColour;
 		//	SetLyricsFonts();
 		//	InitFormLoad = false;
 		//}
 
 		public void SetLyricsFonts()
 		{
-			ScreenFontSize = Gf.DisplayFontSize(Gf.LMMainFontSize, Gf.LM_Width, 1, 1);
+			ScreenFontSize = Gf.DisplayFontSize(Gf.LyricsMonitor.FontSize, Gf.LM_Width, 1, 1);
 			if (ScreenFontSize < 2)
 			{
 				ScreenFontSize = 2;
@@ -249,7 +249,7 @@ public partial class FrmLyricsScreen : Form
 
 		private void Apply_LyricsChanged()
 		{
-			Gf.HighlightDisplaySlidesText(Gf.LiveItem, ref OutputLyrics, ScrollToCaret: true, Gf.LMTextColour, Gf.LMHighlightColour);
+			Gf.HighlightDisplaySlidesText(Gf.LiveItem, ref OutputLyrics, ScrollToCaret: true, Gf.LyricsMonitor.TextColour, Gf.LyricsMonitor.HighlightColour);
 			if (LoadNextItem)
 			{
 				LoadNextItemLyrics();
@@ -374,7 +374,7 @@ public partial class FrmLyricsScreen : Form
 				Gf.LoadIndividualFormatData(ref InItem, InFormatString);
 				Gf.FormatText(ref InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 				Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: true, UseStoredSequence: true);
-				Gf.DisplaySlidesFormattedLyrics(ref InItem, ref PreviewLyrics, ScrollToCaret: true, Gf.LMShowNotations);
+				Gf.DisplaySlidesFormattedLyrics(ref InItem, ref PreviewLyrics, ScrollToCaret: true, Gf.LyricsMonitor.ShowNotations);
 			}
 		}
 
@@ -385,8 +385,8 @@ public partial class FrmLyricsScreen : Form
 
 		private void timerLyricsAlert_Tick(object sender, EventArgs e)
 		{
-			LyricsAlertTextBox.ForeColor = ((LyricsAlertTextBox.ForeColor == Gf.LMHighlightColour) ? Gf.LMTextColour : Gf.LMHighlightColour);
-			LyricsAlertTextBox.BackColor = ((LyricsAlertTextBox.BackColor == Gf.LMBackColour) ? Color.Red : Gf.LMBackColour);
+			LyricsAlertTextBox.ForeColor = ((LyricsAlertTextBox.ForeColor == Gf.LyricsMonitor.HighlightColour) ? Gf.LyricsMonitor.TextColour : Gf.LyricsMonitor.HighlightColour);
+			LyricsAlertTextBox.BackColor = ((LyricsAlertTextBox.BackColor == Gf.LyricsMonitor.BackColour) ? Color.Red : Gf.LyricsMonitor.BackColour);
 			LyricsFlashCount++;
 			if (LyricsFlashCount > 3)
 			{
@@ -399,8 +399,8 @@ public partial class FrmLyricsScreen : Form
 		{
 			LyricsFlashCount = 0;
 			timerLyricsAlert.Stop();
-			LyricsAlertTextBox.ForeColor = Gf.LMHighlightColour;
-			LyricsAlertTextBox.BackColor = Gf.LMBackColour;
+			LyricsAlertTextBox.ForeColor = Gf.LyricsMonitor.HighlightColour;
+			LyricsAlertTextBox.BackColor = Gf.LyricsMonitor.BackColour;
 		}
 
 		private void FrmLyricsScreen_FormClosing(object sender, FormClosingEventArgs e)
