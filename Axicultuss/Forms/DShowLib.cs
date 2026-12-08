@@ -395,15 +395,14 @@ namespace Axicultus;
 
 		private bool GetFrameStepInterface()
 		{
-			IVideoFrameStep videoFrameStep = null;
-			videoFrameStep = (IVideoFrameStep)graphBuilder;
+			// The graph's own RCW seen through another interface: releasing it here released the whole graph
+			// (InvalidComObjectException at the next call) when the graph cannot step. CloseInterfaces releases it.
+			IVideoFrameStep videoFrameStep = (IVideoFrameStep)graphBuilder;
 			if (videoFrameStep.CanStep(0, null) == 0)
 			{
 				frameStep = videoFrameStep;
 				return true;
 			}
-			Marshal.ReleaseComObject(videoFrameStep);
-			//GC.Collect();
 			return false;
 		}
 
