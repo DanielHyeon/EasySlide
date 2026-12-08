@@ -26,6 +26,26 @@ internal static class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern int GetWindowTextW(IntPtr window, StringBuilder text, int size);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] internal static extern uint GetLongPathNameW(string shortPath, StringBuilder longPath, uint size);
 
+    [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint attach, uint attachTo, bool join);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+
+    /// <summary>
+    /// Makes the window the foreground window, as an operator's click on it would, when another app (seen: VS Code)
+    /// holds the foreground; Windows gives the foreground to the caller only while its input is joined to the holder's.
+    /// </summary>
+    internal static bool BringToForeground(IntPtr window)
+    {
+        IntPtr holder = GetForegroundWindow();
+        if (holder == window) return true;
+        uint self = GetCurrentThreadId(), other = GetWindowThreadProcessId(holder, out _);
+        bool joined = other != 0 && other != self && AttachThreadInput(self, other, true);
+        try { SetForegroundWindow(window); }
+        finally { if (joined) AttachThreadInput(self, other, false); }
+        return GetForegroundWindow() == window;
+    }
+
     internal static string ClassOf(IntPtr window) { var b = new StringBuilder(256); GetClassNameW(window, b, b.Capacity); return b.ToString(); }
     internal static string TextOf(IntPtr window) { var b = new StringBuilder(1024); GetWindowTextW(window, b, b.Capacity); return b.ToString(); }
 
