@@ -324,41 +324,16 @@ namespace Axicultus;
 			RegUtil.SaveRegValue("options", "BibleMaxAdhocVersesSelection", HB_MaxAdhocVersesSelection);
 			RegUtil.SaveRegValue("options", "BibleShowVerses", 1);
 			RegUtil.SaveRegValue("options", "PowerpointMaxFiles", PP_MaxFiles);
-			RegUtil.SaveRegValue("options", "UsePowerpointTab", UsePowerpointTab ? 1 : 0);
-			RegUtil.SaveRegValue("options", "UseMediaTab", UseMediaTab ? 1 : 0);
-			RegUtil.SaveRegValue("options", "ShowLyricsMonitorAlertBox", ShowLyricsMonitorAlertBox ? 1 : 0);
+			OperatorScreen.Save();
 			Flow.Save();
 			TextLayout.Save();
 			RegUtil.SaveRegValue("options", "ExternalListing", PowerpointListingStyle);
 			RegUtil.SaveRegValue("options", "PowerPointSortByTitle", PowerPointSourceOrder == PowerPointSortOrder.Title ? 1 : 0);
-			RegUtil.SaveRegValue("options", "KeyBoardOption", KeyBoardOption);
-			// Global Hook F7, F8 (panel black) ??ï¿½ì??
-			RegUtil.SaveRegValue("options", "GlobalHookKey_F7", GlobalHookKey_F7 ? 1 : 0);
-			RegUtil.SaveRegValue("options", "GlobalHookKey_F8", GlobalHookKey_F8 ? 1 : 0);
-
-			// Global Hook F9, F10 (panel black) ??ï¿½ì??
-			RegUtil.SaveRegValue("options", "GlobalHookKey_F9", GlobalHookKey_F9 ? 1 : 0);
-			RegUtil.SaveRegValue("options", "GlobalHookKey_F10", GlobalHookKey_F10 ? 1 : 0);
-
-			// Global Hook Arrow, CtrlArrow (panel black) ??ï¿½ì??
-			RegUtil.SaveRegValue("options", "GlobalHookKey_Arrow", GlobalHookKey_Arrow ? 1 : 0);
-			RegUtil.SaveRegValue("options", "GlobalHookKey_CtrlArrow", GlobalHookKey_CtrlArrow ? 1 : 0);
-
-
-			RegUtil.SaveRegValue("options", "PreviewAreaShowNotations", PreviewArea_ShowNotations ? 1 : 0);
-			RegUtil.SaveRegValue("options", "PreviewAreaLineBetweenScreens", PreviewArea_LineBetweenScreens ? 1 : 0);
-			RegUtil.SaveRegValue("options", "PreviewAreaFontSize", PreviewArea_FontSize);
+			Shortcuts.Save();
 			ParentalAlert.Save();
 			MessageAlert.Save();
 			ReferenceAlert.Save();
 			ReferencePick.Save();
-			RegUtil.SaveRegValue("options", "FocusedBackColour", FocusedTextRegionColour.ToArgb());
-			RegUtil.SaveRegValue("options", "SelectedSlideTextColour", TextRegionSlideTextColour.ToArgb());
-			RegUtil.SaveRegValue("options", "SelectedSlideBackColour", TextRegionSlideBackColour.ToArgb());
-			RegUtil.SaveRegValue("options", "UseFocusedBackColour", UseFocusedTextRegionColour ? 1 : 0);
-			RegUtil.SaveRegValue("options", "JumpToA", JumpToA);
-			RegUtil.SaveRegValue("options", "JumpToB", JumpToB);
-			RegUtil.SaveRegValue("options", "JumpToC", JumpToC);
 			Find.Save();
 
 			Monitors.Save();

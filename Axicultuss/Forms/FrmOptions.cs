@@ -263,11 +263,11 @@ public partial class FrmOptions : Form
             RegUtil.SaveRegValue("options", "PowerPointSourceFolder", _powerPointSourceFolder);
         if (_mediaSourceFolder != RegUtil.GetRegValue("options", "MediaSourceFolder", ""))
             RegUtil.SaveRegValue("options", "MediaSourceFolder", _mediaSourceFolder);
-        Gf.UsePowerpointTab = checkBoxPPTab.Checked;
+        Gf.OperatorScreen.UsePowerpointTab = checkBoxPPTab.Checked;
         Gf.MediaOutput.NoPowerpointPanelOverlay = checkBoxPPNoPanel.Checked;
-        Gf.UseMediaTab = checkBoxMediaTab.Checked;
+        Gf.OperatorScreen.UseMediaTab = checkBoxMediaTab.Checked;
         Gf.MediaOutput.NoMediaPanelOverlay = checkBoxMediaNoPanel.Checked;
-        Gf.ShowLyricsMonitorAlertBox = checkBoxLMBox.Checked;
+        Gf.OperatorScreen.ShowLyricsMonitorAlertBox = checkBoxLMBox.Checked;
         if (Gf.TextLayout.UseLargestFontSize != cbUseLargestFont.Checked || Gf.TextLayout.AutoTextOverflow != cbAutoTextOverflow.Checked || Gf.TextLayout.LineBetweenRegions != cbLineBetweenRegions.Checked || Gf.TextLayout.WordWrapLeftAlignIndent != cbWordWrapLeftAlignIndent.Checked)
         {
             Gf.TextLayout.UseLargestFontSize = cbUseLargestFont.Checked;
@@ -309,13 +309,13 @@ public partial class FrmOptions : Form
         {
             Gf.MaxUserEditHistory = Gf.AbsoluteMaxHitoryItems;
         }
-        if (Gf.PreviewArea_ShowNotations != cbPreviewShowNotations.Checked || Gf.PreviewArea_FontSize != (int)PreviewFontUpDown.Value || Gf.PreviewArea_LineBetweenScreens != cbLineBetweenScreens.Checked)
+        if (Gf.OperatorScreen.PreviewShowNotations != cbPreviewShowNotations.Checked || Gf.OperatorScreen.PreviewFontSize != (int)PreviewFontUpDown.Value || Gf.OperatorScreen.PreviewLineBetweenScreens != cbLineBetweenScreens.Checked)
         {
             PreviewAreaChanged = true;
         }
-        Gf.PreviewArea_ShowNotations = cbPreviewShowNotations.Checked;
-        Gf.PreviewArea_LineBetweenScreens = cbLineBetweenScreens.Checked;
-        Gf.PreviewArea_FontSize = (int)PreviewFontUpDown.Value;
+        Gf.OperatorScreen.PreviewShowNotations = cbPreviewShowNotations.Checked;
+        Gf.OperatorScreen.PreviewLineBetweenScreens = cbLineBetweenScreens.Checked;
+        Gf.OperatorScreen.PreviewFontSize = (int)PreviewFontUpDown.Value;
         string outputName = MonitorPicker.SelectedId(DualMonitorList.ComboBox) ?? Gf.Monitors.OutputName;
         string lyricsName = MonitorPicker.SelectedId(LyricsMonitorList.ComboBox) ?? Gf.Monitors.LyricsName;
         int outputMode = optDM0.Checked ? 0 : 1;
@@ -360,17 +360,17 @@ public partial class FrmOptions : Form
         Gf.Monitors.DisableScreenSaver = cbDisableScreenSaver.Checked;
         Gf.MediaOutput.VideoSize = (int)VideoSizeUpDown1.Value;
         Gf.MediaOutput.VideoVAlign = DataUtil.ObjToInt(Video_VAlign.Tag);
-        if (Gf.FocusedTextRegionColour != btnTextRegionChangeColour.ForeColor || Gf.TextRegionSlideTextColour != btnTextRegionSlideTextColour.ForeColor || Gf.TextRegionSlideBackColour != btnTextRegionSlideBackColour.ForeColor || Gf.UseFocusedTextRegionColour != TextRegionUseColour.Checked)
+        if (Gf.OperatorScreen.FocusedTextRegionColour != btnTextRegionChangeColour.ForeColor || Gf.OperatorScreen.TextRegionSlideTextColour != btnTextRegionSlideTextColour.ForeColor || Gf.OperatorScreen.TextRegionSlideBackColour != btnTextRegionSlideBackColour.ForeColor || Gf.OperatorScreen.UseFocusedTextRegionColour != TextRegionUseColour.Checked)
         {
             PreviewAreaChanged = true;
         }
-        Gf.FocusedTextRegionColour = btnTextRegionChangeColour.ForeColor;
-        Gf.TextRegionSlideTextColour = btnTextRegionSlideTextColour.ForeColor;
-        Gf.TextRegionSlideBackColour = btnTextRegionSlideBackColour.ForeColor;
-        Gf.UseFocusedTextRegionColour = TextRegionUseColour.Checked;
-        Gf.JumpToA = toolStripJumpA.SelectedIndex + 1;
-        Gf.JumpToB = toolStripJumpB.SelectedIndex + 1;
-        Gf.JumpToC = toolStripJumpC.SelectedIndex + 1;
+        Gf.OperatorScreen.FocusedTextRegionColour = btnTextRegionChangeColour.ForeColor;
+        Gf.OperatorScreen.TextRegionSlideTextColour = btnTextRegionSlideTextColour.ForeColor;
+        Gf.OperatorScreen.TextRegionSlideBackColour = btnTextRegionSlideBackColour.ForeColor;
+        Gf.OperatorScreen.UseFocusedTextRegionColour = TextRegionUseColour.Checked;
+        Gf.Shortcuts.JumpToA = toolStripJumpA.SelectedIndex + 1;
+        Gf.Shortcuts.JumpToB = toolStripJumpB.SelectedIndex + 1;
+        Gf.Shortcuts.JumpToC = toolStripJumpC.SelectedIndex + 1;
         Gf.MediaOutput.CamNumber = cbCaptureDevices.SelectedIndex + 1;
         Gf.MediaOutput.CamVolume = TrackBarVolume.Value;
         Gf.MediaOutput.CamBalance = TrackBarBalance.Value;
@@ -455,22 +455,22 @@ public partial class FrmOptions : Form
             Gf.Paths.MediaDir = tbMusicLocation.Text;
             MediaDirChanged = true;
         }
-        Gf.KeyBoardOption = ((!rbKeyBoardOpt0.Checked) ? 1 : 0);
+        Gf.Shortcuts.KeyboardOption = ((!rbKeyBoardOpt0.Checked) ? 1 : 0);
 
         //daniel
         //Global Keyboard F7, F8
-        Gf.GlobalHookKey_F7 = ChkGlobalHookF7.Checked;
-        Gf.GlobalHookKey_F8 = ChkGlobalHookF8.Checked;
+        Gf.Shortcuts.GlobalF7 = ChkGlobalHookF7.Checked;
+        Gf.Shortcuts.GlobalF8 = ChkGlobalHookF8.Checked;
 
         //daniel
         //Global Keyboard F9, F10
-        Gf.GlobalHookKey_F9 = ChkGlobalHookF9.Checked;
-        Gf.GlobalHookKey_F10 = ChkGlobalHookF10.Checked;
+        Gf.Shortcuts.GlobalF9 = ChkGlobalHookF9.Checked;
+        Gf.Shortcuts.GlobalF10 = ChkGlobalHookF10.Checked;
 
-        Gf.GlobalHookKey_Arrow = ChkGlobalHookArrow.Checked;
-        Gf.GlobalHookKey_CtrlArrow = ChkGlobalHookCtrlArrow.Checked;
+        Gf.Shortcuts.GlobalArrow = ChkGlobalHookArrow.Checked;
+        Gf.Shortcuts.GlobalCtrlArrow = ChkGlobalHookCtrlArrow.Checked;
 
-        if (Gf.GlobalHookKey_F7 || Gf.GlobalHookKey_F8 || Gf.GlobalHookKey_F9 || Gf.GlobalHookKey_F10)
+        if (Gf.Shortcuts.GlobalF7 || Gf.Shortcuts.GlobalF8 || Gf.Shortcuts.GlobalF9 || Gf.Shortcuts.GlobalF10)
         {
             FrmMain.frmMain.RemoveHookBlackScreen();
             FrmMain.frmMain.AddHookBlackScreen();
@@ -481,7 +481,7 @@ public partial class FrmOptions : Form
         }
         FrmMain.frmMain.UpdateBlackScreenShortcut();
 
-        if (Gf.GlobalHookKey_Arrow || Gf.GlobalHookKey_CtrlArrow)
+        if (Gf.Shortcuts.GlobalArrow || Gf.Shortcuts.GlobalCtrlArrow)
         {
             FrmMain.frmMain.RemoveHookSlideUpDown();
             FrmMain.frmMain.AddHookSlideUpDown();
@@ -525,15 +525,15 @@ public partial class FrmOptions : Form
         toolStripJumpC.SelectedIndex = 1;
         for (int i = 1; i < Gf.MAXSONGSFOLDERS; i++)
         {
-            if (Gf.JumpToA == i)
+            if (Gf.Shortcuts.JumpToA == i)
             {
                 toolStripJumpA.SelectedIndex = i - 1;
             }
-            if (Gf.JumpToB == i)
+            if (Gf.Shortcuts.JumpToB == i)
             {
                 toolStripJumpB.SelectedIndex = i - 1;
             }
-            if (Gf.JumpToC == i)
+            if (Gf.Shortcuts.JumpToC == i)
             {
                 toolStripJumpC.SelectedIndex = i - 1;
             }
@@ -1308,22 +1308,22 @@ public partial class FrmOptions : Form
         btnLMTextColour.ForeColor = Gf.LyricsMonitor.TextColour;
         btnLMHighlightColour.ForeColor = Gf.LyricsMonitor.HighlightColour;
         btnLMBackColour.ForeColor = Gf.LyricsMonitor.BackColour;
-        PreviewFontUpDown.Value = ((Gf.PreviewArea_FontSize >= 8) ? Gf.PreviewArea_FontSize : 8);
+        PreviewFontUpDown.Value = ((Gf.OperatorScreen.PreviewFontSize >= 8) ? Gf.OperatorScreen.PreviewFontSize : 8);
         LMUpDownFontSize.Value = ((Gf.LyricsMonitor.FontSize is >= 8 and <= 40) ? Gf.LyricsMonitor.FontSize : 20);
         LMNotationsUpDownFontSize.Value = ((Gf.LyricsMonitor.NotationsFontSize is >= 8 and <= 40) ? Gf.LyricsMonitor.NotationsFontSize : 20);
         cbLMShowNotations.Checked = Gf.LyricsMonitor.ShowNotations;
         LM_Bold.Checked = Gf.LyricsMonitor.Bold;
         LM_Italic.Checked = Gf.LyricsMonitor.Italic;
         LM_Underline.Checked = Gf.LyricsMonitor.Underline;
-        btnTextRegionChangeColour.ForeColor = Gf.FocusedTextRegionColour;
-        btnTextRegionSlideTextColour.ForeColor = Gf.TextRegionSlideTextColour;
-        btnTextRegionSlideBackColour.ForeColor = Gf.TextRegionSlideBackColour;
-        TextRegionUseColour.Checked = Gf.UseFocusedTextRegionColour;
-        checkBoxPPTab.Checked = Gf.UsePowerpointTab;
+        btnTextRegionChangeColour.ForeColor = Gf.OperatorScreen.FocusedTextRegionColour;
+        btnTextRegionSlideTextColour.ForeColor = Gf.OperatorScreen.TextRegionSlideTextColour;
+        btnTextRegionSlideBackColour.ForeColor = Gf.OperatorScreen.TextRegionSlideBackColour;
+        TextRegionUseColour.Checked = Gf.OperatorScreen.UseFocusedTextRegionColour;
+        checkBoxPPTab.Checked = Gf.OperatorScreen.UsePowerpointTab;
         checkBoxPPNoPanel.Checked = Gf.MediaOutput.NoPowerpointPanelOverlay;
-        checkBoxMediaTab.Checked = Gf.UseMediaTab;
+        checkBoxMediaTab.Checked = Gf.OperatorScreen.UseMediaTab;
         checkBoxMediaNoPanel.Checked = Gf.MediaOutput.NoMediaPanelOverlay;
-        checkBoxLMBox.Checked = Gf.ShowLyricsMonitorAlertBox;
+        checkBoxLMBox.Checked = Gf.OperatorScreen.ShowLyricsMonitorAlertBox;
         cbUseLargestFont.Checked = Gf.TextLayout.UseLargestFontSize;
         cbAutoTextOverflow.Checked = Gf.TextLayout.AutoTextOverflow;
         cbFitTextFileParagraphs.Checked = Gf.TextLayout.FitTextFileParagraphs;
@@ -1349,9 +1349,9 @@ public partial class FrmOptions : Form
         tbGapLogoLocation.Text = Gf.Flow.GapItemLogoFile;
         cbGapItemUseFade.Checked = Gf.Flow.GapItemUseFade;
         NotationFontFactorUpDown.Value = Gf.TextLayout.NotationFontPercent;
-        cbPreviewShowNotations.Checked = Gf.PreviewArea_ShowNotations;
-        cbLineBetweenScreens.Checked = Gf.PreviewArea_LineBetweenScreens;
-        PreviewFontUpDown.Value = ((Gf.PreviewArea_FontSize >= 8) ? Gf.PreviewArea_FontSize : 8);
+        cbPreviewShowNotations.Checked = Gf.OperatorScreen.PreviewShowNotations;
+        cbLineBetweenScreens.Checked = Gf.OperatorScreen.PreviewLineBetweenScreens;
+        PreviewFontUpDown.Value = ((Gf.OperatorScreen.PreviewFontSize >= 8) ? Gf.OperatorScreen.PreviewFontSize : 8);
         tbMusicLocation.Text = Gf.Paths.MediaDir;
         tbMusicLocation.BackColor = tbGapLogoLocation.BackColor;
         Gf.LoadBlankCaptureDevices(ref cbCaptureDevices);
@@ -1441,7 +1441,7 @@ public partial class FrmOptions : Form
         {
             Reference_Source0.Checked = true;
         }
-        if (Gf.KeyBoardOption == 0)
+        if (Gf.Shortcuts.KeyboardOption == 0)
         {
             rbKeyBoardOpt0.Checked = true;
         }
@@ -1451,15 +1451,15 @@ public partial class FrmOptions : Form
         }
 
         ///Global Hook F7 F8
-        ChkGlobalHookF7.Checked = Gf.GlobalHookKey_F7;
-        ChkGlobalHookF8.Checked = Gf.GlobalHookKey_F8;
+        ChkGlobalHookF7.Checked = Gf.Shortcuts.GlobalF7;
+        ChkGlobalHookF8.Checked = Gf.Shortcuts.GlobalF8;
 
         ///Global Hook F9 F10
-        ChkGlobalHookF9.Checked = Gf.GlobalHookKey_F9;
-        ChkGlobalHookF10.Checked = Gf.GlobalHookKey_F10;
+        ChkGlobalHookF9.Checked = Gf.Shortcuts.GlobalF9;
+        ChkGlobalHookF10.Checked = Gf.Shortcuts.GlobalF10;
 
-        ChkGlobalHookArrow.Checked = Gf.GlobalHookKey_Arrow;
-        ChkGlobalHookCtrlArrow.Checked = Gf.GlobalHookKey_CtrlArrow;
+        ChkGlobalHookArrow.Checked = Gf.Shortcuts.GlobalArrow;
+        ChkGlobalHookCtrlArrow.Checked = Gf.Shortcuts.GlobalCtrlArrow;
 
     }
 

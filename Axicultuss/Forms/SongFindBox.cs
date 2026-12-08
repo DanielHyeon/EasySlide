@@ -247,7 +247,7 @@ internal sealed class SongFindBox : Panel
                 }
                 e.Handled = true;
                 e.SuppressKeyPress = true;
-                // With the global arrow-key hook on (Gf.GlobalHookKey_Arrow, KeyboardActionHandler.HandleGlobalArrowKey)
+                // With the global arrow-key hook on (Gf.Shortcuts.GlobalArrow, KeyboardActionHandler.HandleGlobalArrowKey)
                 // every Down press also moves the live output to the next slide, wherever the focus is. The box
                 // must not invite that key: Down then does nothing here (Tab still reaches the list).
                 if (DownIsGlobalSlideKey?.Invoke() == true)

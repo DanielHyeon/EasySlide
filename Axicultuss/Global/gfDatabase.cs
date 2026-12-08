@@ -505,9 +505,6 @@ namespace Axicultus;
 				PP_MaxFiles = 100;
 			}
 			Flow.Load();
-			UsePowerpointTab = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "UsePowerpointTab", 0)) > 0) ? true : false);
-			UseMediaTab = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "UseMediaTab", 0)) > 0) ? true : false);
-			ShowLyricsMonitorAlertBox = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "ShowLyricsMonitorAlertBox", 0)) > 0) ? true : false);
 			TextLayout.Load();
 			PowerpointListingStyle = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "ExternalListing", 0));
 			PowerPointSourceOrder = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "PowerPointSortByTitle", 0)) == 1
@@ -516,63 +513,15 @@ namespace Axicultus;
 			{
 				PowerpointListingStyle = 0;
 			}
-			KeyBoardOption = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "KeyBoardOption", 0));
-			if (KeyBoardOption is < 0 or > 1)
-			{
-				KeyBoardOption = 0;
-			}
-
-			GlobalHookKey_F7 = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "GlobalHookKey_F7", 0)) > 0) ? true : false);
-			GlobalHookKey_F8 = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "GlobalHookKey_F8", 0)) > 0) ? true : false);
-			GlobalHookKey_F9 = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "GlobalHookKey_F9", 0)) > 0) ? true : false);
-			GlobalHookKey_F10 = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "GlobalHookKey_F10", 0)) > 0) ? true : false);
-
-			GlobalHookKey_Arrow = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "GlobalHookKey_Arrow", 0)) > 0) ? true : false);
-			GlobalHookKey_CtrlArrow = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "GlobalHookKey_CtrlArrow", 0)) > 0) ? true : false);
-
-			EditMainFontName = RegUtil.GetRegValue("options", "EditMainFontName", "Microsoft Sans Serif");
-			if (EditMainFontName == "")
-			{
-				EditMainFontName = "Microsoft Sans Serif";
-			}
-			EditMainFontSize = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "EditMainFontSize", 12));
-			if ((EditMainFontSize < 8) | (EditMainFontSize > 20))
-			{
-				EditMainFontSize = 12;
-			}
-			EditNotationFontSize = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "EditNotationFontSize", 10));
-			if ((EditNotationFontSize < 8) | (EditNotationFontSize > 20))
-			{
-				EditNotationFontSize = 10;
-			}
-			InfoMainFontName = RegUtil.GetRegValue("options", "InfoMainFontName", "Microsoft Sans Serif");
-			if (InfoMainFontName == "")
-			{
-				InfoMainFontName = "Microsoft Sans Serif";
-			}
-			InfoMainFontSize = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "InfoMainFontSize", 12));
-			if ((InfoMainFontSize < 8) | (InfoMainFontSize > 20))
-			{
-				InfoMainFontSize = 12;
-			}
-			Paths.EditOpenDocumentDir = RegUtil.GetRegValue("options", "Paths.EditOpenDocumentDir", Paths.DocumentsDir);
+			Shortcuts.Load();
+			EditorFonts.Load();
+			Paths.EditOpenDocumentDir = RegUtil.GetRegValue("options", "EditOpenDocumentDir", Paths.DocumentsDir);
 			if (Paths.EditOpenDocumentDir == "")
 			{
 				Paths.EditOpenDocumentDir = Paths.DocumentsDir;
 			}
 
-			BibleText_FontSize = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "BibleTextFontSize", 8));
-			if ((BibleText_FontSize < 8) | (BibleText_FontSize > 20))
-			{
-				BibleText_FontSize = 8;
-			}
-			PreviewArea_FontSize = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "PreviewAreaFontSize", 8));
-			if ((PreviewArea_FontSize < 8) | (PreviewArea_FontSize > 20))
-			{
-				PreviewArea_FontSize = 8;
-			}
-			PreviewArea_ShowNotations = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "PreviewAreaShowNotations", 0)) > 0) ? true : false);
-			PreviewArea_LineBetweenScreens = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "PreviewAreaLineBetweenScreens", 0)) > 0) ? true : false);
+			OperatorScreen.Load();
 			ParentalAlert.Load();
 			MessageAlert.Load();
 			ReferenceAlert.Load();
@@ -580,30 +529,8 @@ namespace Axicultus;
 			Monitors.Load();
 			MediaOutput.Load();
 			LyricsMonitor.Load();
-			UseFocusedTextRegionColour = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "UseFocusedBackColour", 1)) > 0) ? true : false);
-			FocusedTextRegionColour = Color.FromArgb(DataUtil.ObjToInt(RegUtil.GetRegValue("options", "FocusedBackColour", FocusedTextRegionColour.ToArgb())));
-			TextRegionSlideTextColour = Color.FromArgb(DataUtil.ObjToInt(RegUtil.GetRegValue("options", "SelectedSlideTextColour", TextRegionSlideTextColour.ToArgb())));
-			TextRegionSlideBackColour = Color.FromArgb(DataUtil.ObjToInt(RegUtil.GetRegValue("options", "SelectedSlideBackColour", TextRegionSlideBackColour.ToArgb())));
-			// Missing value or registry read failure = modern look (GetRegValue falls back to the default 1).
-			// Value 0, or a value that is not a positive number, = previous look.
-			UseModernMainUi = RegUtil.GetRegValue("options", RegUtil.Reg_ModernMainUi, 1) > 0;
 			MediaFileExtensions.Clear();
 			LoadMusicExtArray();
-			JumpToA = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "JumpToA", 1));
-			if ((JumpToA < 1) | (JumpToA > MAXSONGSFOLDERS))
-			{
-				JumpToA = 1;
-			}
-			JumpToB = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "JumpToB", 2));
-			if ((JumpToB < 1) | (JumpToB > MAXSONGSFOLDERS))
-			{
-				JumpToB = 2;
-			}
-			JumpToC = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "JumpToC", 3));
-			if ((JumpToC < 1) | (JumpToC > MAXSONGSFOLDERS))
-			{
-				JumpToC = 3;
-			}
 			Find.Load();
 			OUTPPPrefix = AxicultusTempDir + "~OUTPPPreview";
 			PREPPPrefix = AxicultusTempDir + "~PREPPPreview";

@@ -331,9 +331,9 @@ namespace Axicultus;
 			Gf.BuildFontsList(ref ComboFontName);
 			Gf.BuildFontSizeList(ref ComboMainFontSize);
 			Gf.BuildFontSizeList(ref ComboNotationFontSize);
-			ComboFontName.Text = Gf.EditMainFontName;
-			ComboMainFontSize.Text = Gf.EditMainFontSize.ToString();
-			ComboNotationFontSize.Text = Gf.EditNotationFontSize.ToString();
+			ComboFontName.Text = Gf.EditorFonts.SongMainName;
+			ComboMainFontSize.Text = Gf.EditorFonts.SongMainSize.ToString();
+			ComboNotationFontSize.Text = Gf.EditorFonts.SongNotationSize.ToString();
 			InitFontsLists = false;
 			ApplyFonts();
 			EnableFontNameSize(EnableState: true);
@@ -659,26 +659,24 @@ namespace Axicultus;
 		{
 			if (!InitFontsLists)
 			{
-				Gf.EditMainFontSize = DataUtil.StringToInt(ComboMainFontSize.Text);
-				if (Gf.EditMainFontSize is < 6 or > 20)
+				Gf.EditorFonts.SongMainSize = DataUtil.StringToInt(ComboMainFontSize.Text);
+				if (Gf.EditorFonts.SongMainSize is < EditorFontOptions.MinSize or > EditorFontOptions.MaxSize)
 				{
-					Gf.EditMainFontSize = 12;
+					Gf.EditorFonts.SongMainSize = 12;
 				}
-				Gf.EditNotationFontSize = DataUtil.StringToInt(ComboNotationFontSize.Text);
-				if (Gf.EditNotationFontSize is < 6 or > 20)
+				Gf.EditorFonts.SongNotationSize = DataUtil.StringToInt(ComboNotationFontSize.Text);
+				if (Gf.EditorFonts.SongNotationSize is < EditorFontOptions.MinSize or > EditorFontOptions.MaxSize)
 				{
-					Gf.EditNotationFontSize = 10;
+					Gf.EditorFonts.SongNotationSize = 10;
 				}
-				MainFont = Gf.GetNewFont(ComboFontName.Text, Gf.EditMainFontSize, InBold: false, InItalic: false, InUnderline: false, ShowErrorMsg: false);
-				Gf.EditMainFontName = MainFont.Name;
+				MainFont = Gf.GetNewFont(ComboFontName.Text, Gf.EditorFonts.SongMainSize, InBold: false, InItalic: false, InUnderline: false, ShowErrorMsg: false);
+				Gf.EditorFonts.SongMainName = MainFont.Name;
 				tbLyrics1.Font = MainFont;
 				tbLyrics2.Font = MainFont;
 				tbWorkspace.Font = MainFont;
 				tbTempSpace.Font = MainFont;
-				NotationFont = Gf.GetNewFont(Gf.EditMainFontName, Gf.EditNotationFontSize, InBold: false, InItalic: false, InUnderline: false, ShowErrorMsg: false);
-				RegUtil.SaveRegValue("options", "EditMainFontName", Gf.EditMainFontName);
-				RegUtil.SaveRegValue("options", "EditMainFontSize", Gf.EditMainFontSize);
-				RegUtil.SaveRegValue("options", "EditNotationFontSize", Gf.EditNotationFontSize);
+				NotationFont = Gf.GetNewFont(Gf.EditorFonts.SongMainName, Gf.EditorFonts.SongNotationSize, InBold: false, InItalic: false, InUnderline: false, ShowErrorMsg: false);
+				Gf.EditorFonts.SaveSongEditor();
 			}
 		}
 

@@ -19,28 +19,28 @@ public sealed class GlobalHookTests : IDisposable
     private readonly HookManager.HookApi _original = HookManager.Platform;
     private readonly FakeHookApi _api = new();
     private readonly (bool, bool, bool, bool, bool, bool) _options =
-        (Gf.GlobalHookKey_F7, Gf.GlobalHookKey_F8, Gf.GlobalHookKey_F9, Gf.GlobalHookKey_F10,
-         Gf.GlobalHookKey_Arrow, Gf.GlobalHookKey_CtrlArrow);
+        (Gf.Shortcuts.GlobalF7, Gf.Shortcuts.GlobalF8, Gf.Shortcuts.GlobalF9, Gf.Shortcuts.GlobalF10,
+         Gf.Shortcuts.GlobalArrow, Gf.Shortcuts.GlobalCtrlArrow);
 
     public GlobalHookTests()
     {
         HookManager.Platform = _api;
-        (Gf.GlobalHookKey_F7, Gf.GlobalHookKey_F8, Gf.GlobalHookKey_F9, Gf.GlobalHookKey_F10,
-         Gf.GlobalHookKey_Arrow, Gf.GlobalHookKey_CtrlArrow) = (false, false, false, false, false, false);
+        (Gf.Shortcuts.GlobalF7, Gf.Shortcuts.GlobalF8, Gf.Shortcuts.GlobalF9, Gf.Shortcuts.GlobalF10,
+         Gf.Shortcuts.GlobalArrow, Gf.Shortcuts.GlobalCtrlArrow) = (false, false, false, false, false, false);
     }
 
     public void Dispose()
     {
         HookManager.Platform = _original;
-        (Gf.GlobalHookKey_F7, Gf.GlobalHookKey_F8, Gf.GlobalHookKey_F9, Gf.GlobalHookKey_F10,
-         Gf.GlobalHookKey_Arrow, Gf.GlobalHookKey_CtrlArrow) = _options;
+        (Gf.Shortcuts.GlobalF7, Gf.Shortcuts.GlobalF8, Gf.Shortcuts.GlobalF9, Gf.Shortcuts.GlobalF10,
+         Gf.Shortcuts.GlobalArrow, Gf.Shortcuts.GlobalCtrlArrow) = _options;
         _api.Dispose();
     }
 
     [Fact]
     public void KeyUpAloneCarriesCtrlSnapshotUntilQueuedArrowRuns()
     {
-        Gf.GlobalHookKey_CtrlArrow = true;
+        Gf.Shortcuts.GlobalCtrlArrow = true;
         var moves = new List<(Keys, bool)>();
         var pending = new Queue<Action>();
         var router = new GlobalShortcutRouter(_ => false,
@@ -80,7 +80,7 @@ public sealed class GlobalHookTests : IDisposable
     [Fact]
     public void OnlyEnabledBlackoutKeysAreConsumedAndUnrelatedKeysQueueNothing()
     {
-        Gf.GlobalHookKey_F7 = Gf.GlobalHookKey_F9 = Gf.GlobalHookKey_Arrow = true;
+        Gf.Shortcuts.GlobalF7 = Gf.Shortcuts.GlobalF9 = Gf.Shortcuts.GlobalArrow = true;
         var queued = new List<Keys>();
         var router = new GlobalShortcutRouter(key => { queued.Add(key); return true; },
             (key, _) => queued.Add(key), queued.Add);
@@ -98,7 +98,7 @@ public sealed class GlobalHookTests : IDisposable
             Assert.Empty(queued);
             Assert.Equal((nint)(-1), _api.Key(Keys.F9, down: true));
             Assert.Equal(_api.NextResult, _api.Key(Keys.F10, down: true));
-            Gf.GlobalHookKey_F10 = true;
+            Gf.Shortcuts.GlobalF10 = true;
             Assert.Equal((nint)(-1), _api.Key(Keys.F10, down: true));
             Assert.Equal(_api.NextResult, _api.Key(Keys.F7, down: true));
             Assert.Equal(_api.NextResult, _api.Key(Keys.Up, down: false));
@@ -123,7 +123,7 @@ public sealed class GlobalHookTests : IDisposable
     public void TypingInTheCaptionsKeepsTheArrowAndMediaHooksOffItsKeys(bool captions, bool atem)
     {
         bool typing = captions || atem;
-        Gf.GlobalHookKey_F9 = Gf.GlobalHookKey_Arrow = true;
+        Gf.Shortcuts.GlobalF9 = Gf.Shortcuts.GlobalArrow = true;
         var queued = new List<Keys>();
         var router = new GlobalShortcutRouter(key => { queued.Add(key); return true; }, (key, _) => queued.Add(key), queued.Add)
         {

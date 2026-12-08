@@ -71,7 +71,7 @@ public partial class FrmMain
         songFind = new SongFindBox(SongFolder.Font) { TabIndex = songsListBaseTabIndex };
         songFind.FilterRequested += (s, e) => ApplySongFind();
         songFind.DownPressed += (s, e) => FocusSongsListFromFind();
-        songFind.DownIsGlobalSlideKey = () => Gf.GlobalHookKey_Arrow;
+        songFind.DownIsGlobalSlideKey = () => Gf.Shortcuts.GlobalArrow;
         // No filter reload once the form is closing (Form1_FormClosing never cancels the close).
         FormClosing += (s, e) => songFind?.CancelPending();
         // After the designer's handler (added first), which loads the folder.

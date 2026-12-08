@@ -189,7 +189,7 @@ namespace Axicultus;
 	/// (openspec change modernize-main-form-ui, design D1).
 	/// Preview column uses the blue family, Live (output) column the orange family.
 	/// Only apply these behind FrmMain.IsModernUiActive (revert switch on and no Windows
-	/// high contrast theme); do not check Gf.UseModernMainUi directly.
+	/// high contrast theme); do not check Gf.OperatorScreen.UseModernMainUi directly.
 	/// </summary>
 	internal static class ModernUiPalette
 	{

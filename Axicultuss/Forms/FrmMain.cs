@@ -5267,7 +5267,7 @@ public partial class FrmMain : Form
 
     private void PreviewNotations(bool ShowNotations)
     {
-        Gf.PreviewArea_ShowNotations = ShowNotations;
+        Gf.OperatorScreen.PreviewShowNotations = ShowNotations;
         Menu_PreviewNotations.Checked = ShowNotations;
         ApplyPreviewArea_Setup(2);
     }
@@ -5780,7 +5780,7 @@ public partial class FrmMain : Form
         }
         if (frmOptions.PreviewAreaChanged)
         {
-            PreviewNotations(Gf.PreviewArea_ShowNotations);
+            PreviewNotations(Gf.OperatorScreen.PreviewShowNotations);
         }
         if (frmOptions.DMChanged)
         {
@@ -5813,9 +5813,9 @@ public partial class FrmMain : Form
         int labelLength = 15;
         string folderPrefix = "FOLDER ";
         string folderWord = "FOLDER";
-        string toolTipA = Gf.Folders[Gf.JumpToA]?.Name ?? "";
-        string toolTipB = Gf.Folders[Gf.JumpToB]?.Name ?? "";
-        string toolTipC = Gf.Folders[Gf.JumpToC]?.Name ?? "";
+        string toolTipA = Gf.Folders[Gf.Shortcuts.JumpToA]?.Name ?? "";
+        string toolTipB = Gf.Folders[Gf.Shortcuts.JumpToB]?.Name ?? "";
+        string toolTipC = Gf.Folders[Gf.Shortcuts.JumpToC]?.Name ?? "";
         string labelA = DataUtil.Trim(DataUtil.Left(toolTipA, labelLength));
         string labelB = DataUtil.Trim(DataUtil.Left(toolTipB, labelLength));
         string labelC = DataUtil.Trim(DataUtil.Left(toolTipC, labelLength));
@@ -5833,15 +5833,15 @@ public partial class FrmMain : Form
         }
         if (!toolTipA.Contains(folderWord, StringComparison.OrdinalIgnoreCase))
         {
-            toolTipA = UiText.Format(nameof(FrmMain), "JumpFolderTip", Gf.Folders[Gf.JumpToA]?.Name ?? "");
+            toolTipA = UiText.Format(nameof(FrmMain), "JumpFolderTip", Gf.Folders[Gf.Shortcuts.JumpToA]?.Name ?? "");
         }
         if (!toolTipB.Contains(folderWord, StringComparison.OrdinalIgnoreCase))
         {
-            toolTipB = UiText.Format(nameof(FrmMain), "JumpFolderTip", Gf.Folders[Gf.JumpToB]?.Name ?? "");
+            toolTipB = UiText.Format(nameof(FrmMain), "JumpFolderTip", Gf.Folders[Gf.Shortcuts.JumpToB]?.Name ?? "");
         }
         if (!toolTipC.Contains(folderWord, StringComparison.OrdinalIgnoreCase))
         {
-            toolTipC = UiText.Format(nameof(FrmMain), "JumpFolderTip", Gf.Folders[Gf.JumpToC]?.Name ?? "");
+            toolTipC = UiText.Format(nameof(FrmMain), "JumpFolderTip", Gf.Folders[Gf.Shortcuts.JumpToC]?.Name ?? "");
         }
         Main_JumpA.Text = labelA;
         Main_JumpA.ToolTipText = toolTipA;
@@ -6140,15 +6140,15 @@ public partial class FrmMain : Form
         int folderNo = SongFolder.SelectedIndex;
         if (name == "Main_JumpA")
         {
-            folderNo = Gf.JumpToA;
+            folderNo = Gf.Shortcuts.JumpToA;
         }
         else if (name == "Main_JumpB")
         {
-            folderNo = Gf.JumpToB;
+            folderNo = Gf.Shortcuts.JumpToB;
         }
         else if (name == "Main_JumpC")
         {
-            folderNo = Gf.JumpToC;
+            folderNo = Gf.Shortcuts.JumpToC;
         }
         if (folderNo > 0 && folderNo < Gf.MAXSONGSFOLDERS && Gf.Folders[folderNo].Use > 0)
         {
@@ -6298,7 +6298,7 @@ public partial class FrmMain : Form
 
     private void Main_QuickFind_Enter(object sender, EventArgs e)
     {
-        if (Gf.UseFocusedTextRegionColour)
+        if (Gf.OperatorScreen.UseFocusedTextRegionColour)
         {
             Color InBackground = Main_QuickFind.BackColor;
             Gf.SetEnterColour(ref InBackground);
@@ -7428,7 +7428,7 @@ public partial class FrmMain : Form
     // inherited from a parent are never disposed.
     private void SetPreviewAreaFont(Control InControl)
     {
-        Font font = new(InControl.Font.Name, Gf.PreviewArea_FontSize, InControl.Font.Style);
+        Font font = new(InControl.Font.Name, Gf.OperatorScreen.PreviewFontSize, InControl.Font.Style);
         InControl.Font = font;
         if (!ReferenceEquals(InControl.Font, font))
         {
@@ -8095,9 +8095,9 @@ public partial class FrmMain : Form
 
     private void SetTabsVisibility()
     {
-        SetOneTab(tabControlSource, tabPowerpoint, Gf.UsePowerpointTab, tabFiles.Name);
-        SetOneTab(tabControlSource, tabMedia, Gf.UseMediaTab, tabImages.Name);
-        panelOutputLM1.Visible = Gf.ShowLyricsMonitorAlertBox;
+        SetOneTab(tabControlSource, tabPowerpoint, Gf.OperatorScreen.UsePowerpointTab, tabFiles.Name);
+        SetOneTab(tabControlSource, tabMedia, Gf.OperatorScreen.UseMediaTab, tabImages.Name);
+        panelOutputLM1.Visible = Gf.OperatorScreen.ShowLyricsMonitorAlertBox;
         ResizePreviewBottomPanel();
         ResizeOutputBottomPanel();
     }
@@ -8678,9 +8678,9 @@ public partial class FrmMain : Form
     private void FormatLyricsContainers(SongSettings InItem, bool Reset, bool SetFocus)
     {
         var panel = InItem.OutputStyleScreen ? flowLayoutOutputLyrics : flowLayoutPreviewLyrics;
-        Font font = panel.PrepareFont(Gf.PreviewArea_FontSize);
-        string[] slides = Reset ? [""] : Gf.BuildLyricsSlideTexts(InItem, font, Gf.PreviewArea_ShowNotations);
-        panel.SetSlides(slides, !Reset && Gf.PreviewArea_LineBetweenScreens, Reset);
+        Font font = panel.PrepareFont(Gf.OperatorScreen.PreviewFontSize);
+        string[] slides = Reset ? [""] : Gf.BuildLyricsSlideTexts(InItem, font, Gf.OperatorScreen.PreviewShowNotations);
+        panel.SetSlides(slides, !Reset && Gf.OperatorScreen.PreviewLineBetweenScreens, Reset);
         if (Reset)
         {
             if (SetFocus) panel.Focus();
@@ -8828,7 +8828,7 @@ public partial class FrmMain : Form
 
     private void OutputTextBoxLM_Enter(object sender, EventArgs e)
     {
-        if (Gf.UseFocusedTextRegionColour)
+        if (Gf.OperatorScreen.UseFocusedTextRegionColour)
         {
             Color InBackground = OutputTextBoxLM.BackColor;
             Gf.SetEnterColour(ref InBackground);
@@ -8994,7 +8994,7 @@ public partial class FrmMain : Form
     {
         try
         {
-            if (Gf.GlobalHookKey_Arrow || Gf.GlobalHookKey_CtrlArrow)
+            if (Gf.Shortcuts.GlobalArrow || Gf.Shortcuts.GlobalCtrlArrow)
             {
                 HookManager.KeyUp += _globalShortcuts.OnArrowKey;
             }
@@ -9018,7 +9018,7 @@ public partial class FrmMain : Form
     {
         try
         {
-            if (Gf.GlobalHookKey_F7 || Gf.GlobalHookKey_F8 || Gf.GlobalHookKey_F9 || Gf.GlobalHookKey_F10)
+            if (Gf.Shortcuts.GlobalF7 || Gf.Shortcuts.GlobalF8 || Gf.Shortcuts.GlobalF9 || Gf.Shortcuts.GlobalF10)
             {
                 HookManager.KeyDown += _globalShortcuts.OnFunctionKey;
             }
@@ -9038,7 +9038,7 @@ public partial class FrmMain : Form
     public void UpdateBlackScreenShortcut()
     {
         // Prevent double-toggle when global black-screen hotkeys are enabled.
-        Menu_BlackScreen.ShortcutKeys = (Gf.GlobalHookKey_F9 || Gf.GlobalHookKey_F10) ? Keys.None : Keys.F9;
+        Menu_BlackScreen.ShortcutKeys = (Gf.Shortcuts.GlobalF9 || Gf.Shortcuts.GlobalF10) ? Keys.None : Keys.F9;
         // The global key options may have changed: keep the button tooltips' keys in step.
         RefreshShortcutTooltips();
     }
