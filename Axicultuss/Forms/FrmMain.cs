@@ -521,12 +521,12 @@ public partial class FrmMain : Form
         {
             if (StartAtFirstSlide)
             {
-                Gf.MainAction_SongChanged_Transaction = TransitionAction;
+                Gf.Show.LastItemTransition = TransitionAction;
                 RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);
             }
             else
             {
-                Gf.MainAction_SongChanged_Transaction = TransitionAction;
+                Gf.Show.LastItemTransition = TransitionAction;
                 RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);
             }
         }
@@ -2982,10 +2982,10 @@ public partial class FrmMain : Form
         //}
         if (Gf.ShowRunning)
         {
-            if (Gf.DualMonitorMode && Gf.LaunchShowUpdateDone)
+            if (Gf.DualMonitorMode && Gf.Show.SongChangeShown)
             {
                 Focus();
-                Gf.LaunchShowUpdateDone = false;
+                Gf.Show.SongChangeShown = false;
             }
             if (Gf.OutputItem.CurItemNo > 0)
             {
@@ -3288,7 +3288,7 @@ public partial class FrmMain : Form
         {
             return;
         }
-        Gf.Launch_StartPresAt = Gf.StartPresAt;
+        Gf.Show.LaunchStartPresAt = Gf.StartPresAt;
         flowLayoutOutputPowerPoint.ResetSelection();
 
         switch (InDirection)
@@ -3304,7 +3304,7 @@ public partial class FrmMain : Form
                 {
                     LoadWorshipListItemToOutput(Gf.StartPresAt + 1, SlideNo, NotifyLiveShow: false);
                 }
-                else if (Gf.StartPresAt == 0 || (InItem.Type == "G" && Gf.Launch_StartPresAt != Gf.TotalWorshipListItems))
+                else if (Gf.StartPresAt == 0 || (InItem.Type == "G" && Gf.Show.LaunchStartPresAt != Gf.TotalWorshipListItems))
                 {
                     LoadWorshipListItemToOutput(Gf.StartPresAt + 1, SlideNo, NotifyLiveShow: false);
                 }
@@ -3322,9 +3322,8 @@ public partial class FrmMain : Form
         }
         if (Gf.ShowRunning && NotifyLiveShow)
         {
-            Gf.MainAction_SongChanged_Transaction = ImageTransitionControl.TransitionAction.AsStored;
-            Gf.MainAction_MoveToItemKeyDirection = InDirection;
-            RemoteControlLiveShow(LiveShowAction.Remote_MoveToItemChanged);
+            Gf.Show.LastItemTransition = ImageTransitionControl.TransitionAction.AsStored;
+            RemoteControlLiveShow(LiveShowAction.Remote_MoveToItemChanged, InDirection);
         }
         FocusOutputArea();
     }
@@ -3733,7 +3732,7 @@ public partial class FrmMain : Form
         }
         if (Gf.ShowRunning && NotifyLiveShow)
         {
-            Gf.MainAction_SongChanged_Transaction = ImageTransitionControl.TransitionAction.AsStored;
+            Gf.Show.LastItemTransition = ImageTransitionControl.TransitionAction.AsStored;
             RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);
         }
         UpdateWorshipShowIcons();
@@ -4670,7 +4669,7 @@ public partial class FrmMain : Form
             FormWindowState formWindowState;
             if (Gf.DualMonitorMode)
             {
-                Gf.LaunchShowUpdateDone = false;
+                Gf.Show.SongChangeShown = false;
                 formWindowState = base.WindowState;
 
                 gfFileHelpers.PreLoadPowerpointFiles(ref Gf.LivePP, ref Gf.WorshipSongs);
@@ -4833,7 +4832,7 @@ public partial class FrmMain : Form
             FormWindowState formWindowState;
             if (Gf.DualMonitorMode)
             {
-                Gf.LaunchShowUpdateDone = false;
+                Gf.Show.SongChangeShown = false;
                 formWindowState = base.WindowState;
                 gfFileHelpers.PreLoadPowerpointFiles(ref Gf.LivePP, ref Gf.WorshipSongs);
                 try
@@ -4997,14 +4996,14 @@ public partial class FrmMain : Form
 
         using DbConnection connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
 
-        Gf.AdHocItemPresent = ((Gf.OutputItem.Source != ItemSource.WorshipList) ? true : false);
-        for (int i = 0; i <= WorshipListItems.Items.Count - ((!Gf.AdHocItemPresent) ? 1 : 0); i++)
+        Gf.Show.AdHocItemPresent = ((Gf.OutputItem.Source != ItemSource.WorshipList) ? true : false);
+        for (int i = 0; i <= WorshipListItems.Items.Count - ((!Gf.Show.AdHocItemPresent) ? 1 : 0); i++)
         {
             string title;
             string idString;
             string inString;
             int songIndex;
-            if (Gf.AdHocItemPresent && i == WorshipListItems.Items.Count)
+            if (Gf.Show.AdHocItemPresent && i == WorshipListItems.Items.Count)
             {
                 title = Gf.OutputItem.InMainItemText;
                 idString = Gf.OutputItem.InSubItemItem1Text;
@@ -5320,7 +5319,7 @@ public partial class FrmMain : Form
     private void Menu_RestartCurrentItem_Click(object sender, EventArgs e)
     {
         SetRotateState(RotateOn: false);
-        Gf.RestartItemActioned = false;
+        Gf.Show.RestartItemActioned = false;
         MoveToItem(Gf.OutputItem, KeyDirection.Refresh, 1, NotifyLiveShow: true);
     }
 
@@ -6124,7 +6123,7 @@ public partial class FrmMain : Form
     {
         Main_NoRotate.Checked = !RotateOn;
         Gf.AutoRotateOn = RotateOn;
-        Gf.RestartCurrentItem = false;
+        Gf.Show.RestartCurrentItem = false;
         if (Gf.ShowRunning)
         {
             RemoteControlLiveShow(LiveShowAction.Remote_RotateOnOffChanged);
@@ -7692,7 +7691,7 @@ public partial class FrmMain : Form
                     break;
                 case LiveShowAction.Remote_MoveToItemChanged:
                     // Loads the next / previous item in the show window (item keys, end of a deck).
-                    LiveShow.Remote_MoveToItemChanged();
+                    LiveShow.Remote_MoveToItemChanged(InDirection);
                     ReconcileOutputWithLivePowerPoint();
                     liveLoadSerialSeen = Gf.LiveLoadSerial;
                     break;
@@ -8941,12 +8940,11 @@ public partial class FrmMain : Form
         {
             Gf.StartPresAt = nextNonRotateItem;
             InItem.CurItemNo = Gf.StartPresAt;
-            Gf.Launch_StartPresAt = Gf.StartPresAt;
+            Gf.Show.LaunchStartPresAt = Gf.StartPresAt;
             LoadItem(ref InItem, "G1", "", 0);
             if (Gf.ShowRunning)
             {
-                Gf.MainAction_SongChanged_Transaction = ImageTransitionControl.TransitionAction.AsStored;
-                Gf.MainAction_MoveToItemKeyDirection = KeyDirection.Refresh;
+                Gf.Show.LastItemTransition = ImageTransitionControl.TransitionAction.AsStored;
                 RemoteControlLiveShow(LiveShowAction.Remote_SongJumpTo);
             }
         }

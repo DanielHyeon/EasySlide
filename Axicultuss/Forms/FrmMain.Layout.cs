@@ -1212,13 +1212,13 @@ public partial class FrmMain : Form
         {
             if (Gf.ShowRunning)
             {
-                Gf.MainAction_SongChanged_Transaction = ImageTransitionControl.TransitionAction.None;
+                Gf.Show.LastItemTransition = ImageTransitionControl.TransitionAction.None;
                 RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);
             }
         }
         else
         {
-            Gf.MainAction_SongChanged_Transaction = ImageTransitionControl.TransitionAction.None;
+            Gf.Show.LastItemTransition = ImageTransitionControl.TransitionAction.None;
             if (Gf.ShowRunning)
             {
                 RemoteControlLiveShow(LiveShowAction.Remote_BackgroundChanged);

@@ -2825,7 +2825,7 @@ public partial class FrmMain : Form
                 Gf.WorshipSongs[0].IdString = Gf.OutputItem.InSubItemItem1Text;
                 Gf.WorshipSongs[0].Type = DataUtil.Left(Gf.WorshipSongs[0].IdString, 1);
                 Gf.WorshipSongs[0].FormatString = Gf.PreviewItem.Format.FormatString;
-                Gf.AdHocItemPresent = true;
+                Gf.Show.AdHocItemPresent = true;
             }
             if (Gf.PreviewItem.Type == "P" && Gf.PreviewItem.Source != ItemSource.WorshipList)
             {
@@ -2837,7 +2837,7 @@ public partial class FrmMain : Form
         UpdateWorshipShowIcons();
         if (Gf.ShowRunning)
         {
-            Gf.MainAction_SongChanged_Transaction = ImageTransitionControl.TransitionAction.AsStoredItem;
+            Gf.Show.LastItemTransition = ImageTransitionControl.TransitionAction.AsStoredItem;
             RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);
         }
         FocusOutputArea();

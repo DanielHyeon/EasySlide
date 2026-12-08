@@ -1072,14 +1072,8 @@ namespace Axicultus;
 
 		public static bool AutoRotateOn = true;
 
-		public static bool RestartCurrentItem = false;
-
-		public static bool RestartItemActioned = false;
-
 		public static int PowerpointListingStyle = 0;
 		public static PowerPointSortOrder PowerPointSourceOrder = PowerPointSortOrder.HymnNumber;
-
-		public static bool LaunchShowUpdateDone = false;
 
 		public static string popUpText = "";
 
@@ -1309,10 +1303,6 @@ namespace Axicultus;
 
 		public static int StartPresAt = 0;
 
-		public static int Launch_StartPresAt = 0;
-
-		public static bool AdHocItemPresent = false;
-
 		public long MainFormHwnd = 0L;
 
 		internal static readonly LicenseAdministrator[] LicenseAdministrators = new LicenseAdministrator[9];
@@ -1384,10 +1374,6 @@ namespace Axicultus;
 		public static string OutputMonitorText = "";
 
 		public UnicodeEncoding UnicodeEncoder = new();
-
-		public static KeyDirection MainAction_MoveToItemKeyDirection = KeyDirection.Refresh;
-
-		public static ImageTransitionControl.TransitionAction MainAction_SongChanged_Transaction = ImageTransitionControl.TransitionAction.AsStored;
 
 		private static string DefaultBackgroundID = "";
 
