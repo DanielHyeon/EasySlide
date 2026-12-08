@@ -5740,40 +5740,27 @@ public partial class FrmMain : Form
 
     private void ViewOptions()
     {
-        Gf.CurMainSelectedFolder = Gf.GetFolderNumber(SongFolder.Text);
-        Gf.Options_MediaDirChanged = false;
-        Gf.Options_FolderListChanged = false;
-        Gf.Options_FolderFormatChanged = false;
-        Gf.Options_BibleListChanged = false;
-        Gf.Options_MaxHistoryListChanged = false;
-        Gf.Options_PreviewAreaChanged = false;
-        Gf.Options_DMChanged = false;
-        // A modal form is not disposed when it closes: dispose it here. Nothing below reads the dialog itself
-        // (its results are in the Gf.Options_* flags), so only the result needs to leave the using block.
         var previousPptFolder = RegUtil.GetRegValue("options", "PowerPointSourceFolder", "");
         var previousMediaFolder = RegUtil.GetRegValue("options", "MediaSourceFolder", "");
         bool previousParagraphSetting = Gf.FitTextFileParagraphs;
-        DialogResult optionsResult;
-        using (FrmOptions frmOptions = new())
-        {
-            optionsResult = frmOptions.ShowDialog();
-        }
-        if (optionsResult != DialogResult.OK)
+        // A modal form is not disposed when it closes: the using disposes it.
+        using FrmOptions frmOptions = new(Gf.GetFolderNumber(SongFolder.Text));
+        if (frmOptions.ShowDialog() != DialogResult.OK)
         {
             return;
         }
         if (previousPptFolder != RegUtil.GetRegValue("options", "PowerPointSourceFolder", "")) BuildPowerpointFolderList();
-        if (!Gf.Options_MediaDirChanged && previousMediaFolder != RegUtil.GetRegValue("options", "MediaSourceFolder", "")) BuildMediaFolderList();
-        if (Gf.Options_FolderListChanged || Gf.Options_MediaDirChanged)
+        if (!frmOptions.MediaDirChanged && previousMediaFolder != RegUtil.GetRegValue("options", "MediaSourceFolder", "")) BuildMediaFolderList();
+        if (frmOptions.FolderListChanged || frmOptions.MediaDirChanged)
         {
             Refresh();
             BuildFolderList();
-            if (Gf.Options_MediaDirChanged)
+            if (frmOptions.MediaDirChanged)
             {
                 BuildMediaFolderList();
             }
         }
-        if (Gf.Options_FolderFormatChanged && Gf.PreviewItem.Type == "D")
+        if (frmOptions.FolderFormatChanged && Gf.PreviewItem.Type == "D")
         {
             if (Gf.PreviewItem.Source == ItemSource.SongsList)
             {
@@ -5791,25 +5778,23 @@ public partial class FrmMain : Form
             if (Gf.ShowRunning)
                 LiveShow?.RefreshTextFilePages();
         }
-        if (Gf.Options_BibleListChanged)
+        if (frmOptions.BibleListChanged)
         {
             Refresh();
             Gf.LoadBibleVersions(ref TabBibleVersions);
             Gf.LoadBibleBooksList(TabBibleVersions, ref BookLookup, ShowSearchResultsLine: false, BibleText);
-            Gf.Options_BibleListChanged = false;
         }
-        if (Gf.Options_MaxHistoryListChanged)
+        if (frmOptions.MaxHistoryListChanged)
         {
-            Gf.Options_MaxHistoryListChanged = false;
             Gf.SaveMainEditHistoryToRegistry();
             UpdateMenuEditHistory();
             Gf.Edit_HistoryMaxChanged = true;
         }
-        if (Gf.Options_PreviewAreaChanged)
+        if (frmOptions.PreviewAreaChanged)
         {
             PreviewNotations(Gf.PreviewArea_ShowNotations);
         }
-        if (Gf.Options_DMChanged)
+        if (frmOptions.DMChanged)
         {
             ResizePreviewBottomPanel();
             ResizeOutputBottomPanel();

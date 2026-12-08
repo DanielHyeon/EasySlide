@@ -1170,8 +1170,6 @@ namespace Axicultus;
 
 		private static int MaxBackgroundStyleIndex;
 
-		public static int CurMainSelectedFolder = 1;
-
 		private static int MusicSymLen = " <#>".Length;
 
 		public static readonly double TopBorderFactor = 0.022000000476837159;
@@ -1410,20 +1408,6 @@ namespace Axicultus;
 		public static int TotalWorshipListItems = 0;
 
 		public static int TotalPraiseBookItems = 0;
-
-		public static bool Options_MediaDirChanged = false;
-
-		public static bool Options_MaxHistoryListChanged = false;
-
-		public static bool Options_FolderListChanged = false;
-
-		public static bool Options_FolderFormatChanged = false;
-
-		public static bool Options_BibleListChanged = false;
-
-		public static bool Options_PreviewAreaChanged = false;
-
-		public static bool Options_DMChanged = false;
 
 		public static int ShowDataDisplayMode;
 
