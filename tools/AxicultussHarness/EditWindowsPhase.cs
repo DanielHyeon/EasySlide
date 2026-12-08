@@ -1,0 +1,147 @@
+// The editwindows phase (Gf refactoring, group 2): the find, song editor and info screen windows and the main window
+// talk by direct calls and events, with no polling timer in between, so every effect is checked right after the call
+// that causes it. In the copy only: a song of the worship list gets a new title and then another folder, each saved and
+// put back, and an info screen file is saved unchanged. No OS input, no show.
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Axicultus;
+using Axicultus.Module;
+
+namespace Harness;
+
+internal static partial class Program
+{
+    private static async Task EditWindowsPhase(FrmMain form)
+    {
+        Stage("editwindows");
+        void Ok(bool pass, string what)
+        {
+            if (!pass) _failed++;
+            Log("EDITWIN", (pass ? "PASS " : "FAIL ") + what);
+        }
+        const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+        object? Invoke(object owner, string name, Type[] types, params object?[] args) =>
+            owner.GetType().GetMethod(name, Any, null, types, null)!.Invoke(owner, args);
+        T? Open<T>() where T : Form => Application.OpenForms.OfType<T>().FirstOrDefault();
+        var songs = Field<ListView>(form, "SongsList")!;
+        var folders = Field<ComboBox>(form, "SongFolder")!;
+        var worship = Field<ListView>(form, "WorshipListItems")!;
+
+        // Find: opened once, brought back when asked again, and its search fills the main window's results at once.
+        Step("editwindows:find");
+        Invoke(form, "Find_Items", Type.EmptyTypes);
+        var find = Open<FrmFind>();
+        Ok(find != null, "Find opens the find window");
+        if (find == null) return;
+        Invoke(form, "Find_Items", Type.EmptyTypes);
+        Ok(Application.OpenForms.OfType<FrmFind>().Count() == 1, "Find again keeps one find window (it is brought back)");
+        string word = worship.Items.Cast<ListViewItem>().Select(i => i.Text).Concat(songs.Items.Cast<ListViewItem>().Select(i => i.Text))
+            .SelectMany(t => t.Split(' ', StringSplitOptions.RemoveEmptyEntries)).FirstOrDefault(w => w.Length >= 2) ?? "";
+        Field<TabControl>(find, "TabControl1")!.SelectedIndex = 0;
+        Field<TextBox>(find, "txtName")!.Text = word;
+        Invoke(find, "BtnOK_Click", [typeof(object), typeof(EventArgs)], null, EventArgs.Empty);
+        string results = (string)typeof(FrmMain).GetProperty("SongSearchResultsFolder", Any)!.GetValue(null)!;
+        Ok(folders.Text == results && songs.Items.Count > 0, $"the search for '{word}' shows {songs.Items.Count} song(s) in '{folders.Text}' right after OK");
+        find.Close();
+        await Settle(300);
+        Ok(Open<FrmFind>() == null, "the find window closes");
+
+        // The song editor: a song of the worship list, then a request for another song while it is open.
+        Step("editwindows:editor");
+        int SongId(ListViewItem item) => Regex.Match(item.SubItems.Count > 1 ? item.SubItems[1].Text : "", @"D(\d+)$") is { Success: true } m ? int.Parse(m.Groups[1].Value) : 0;
+        var row = worship.Items.Cast<ListViewItem>().FirstOrDefault(i => SongId(i) > 0);
+        if (row == null) { Ok(false, $"the worship list '{Gf.CurSession}' has a song"); return; }
+        int songId = SongId(row);
+        string title = "";
+        Invoke(form, "UseCorrectEditor", [typeof(string), typeof(string).MakeByRefType()], "D" + songId, title);
+        var editor = Open<FrmEditItem>();
+        Ok(editor != null && Field<int>(editor, "CurSongID") == songId, $"editing song {songId} opens the editor on it");
+        if (editor == null) return;
+
+        // A new title: the worship list row shows it (and the list is saved), then the old title again.
+        var titleBox = Field<TextBox>(editor, "SongTitle")!;
+        string original = titleBox.Text;
+        int rowIndex = row.Index;
+        string rowBefore = worship.Items[rowIndex].Text;
+        string renamed = original + " (harness)";
+        titleBox.Text = renamed;
+        Invoke(editor, "SaveBtn_Click", Type.EmptyTypes);
+        Ok(worship.Items[rowIndex].Text == renamed, $"after saving the title '{renamed}' the worship list row shows it (row: '{worship.Items[rowIndex].Text}')");
+        string listFile = Directory.GetFiles(Gf.WorshipDir, Gf.CurSession + ".*").FirstOrDefault() ?? "";
+        Ok(listFile != "" && File.ReadAllText(listFile).Contains(renamed), $"the worship list file {Path.GetFileName(listFile)} has the new title");
+        titleBox.Text = original;
+        Invoke(editor, "SaveBtn_Click", Type.EmptyTypes);
+        Ok(worship.Items[rowIndex].Text == original, $"after saving the old title the row shows '{original}' again (before the test: '{rowBefore}')");
+
+        // Another folder: the main window's song list goes to it and selects the song; then back.
+        var editorFolder = Field<ComboBox>(editor, "SongFolder")!;
+        string folderBefore = editorFolder.Text;
+        string? otherFolder = editorFolder.Items.Cast<object>().Select(o => o.ToString()!).FirstOrDefault(f => f != folderBefore && f != "");
+        if (otherFolder == null) Log("EDITWIN", "NOTE no second folder: the folder change is not tried");
+        else
+        {
+            editorFolder.Text = otherFolder;
+            Invoke(editor, "SaveBtn_Click", Type.EmptyTypes);
+            Ok(folders.Text == otherFolder && songs.SelectedItems.Cast<ListViewItem>().Any(i => SongId(i) == songId),
+                $"after saving the song in '{otherFolder}' the main window shows that folder with the song selected (now '{folders.Text}')");
+            editorFolder.Text = folderBefore;
+            Invoke(editor, "SaveBtn_Click", Type.EmptyTypes);
+            Ok(folders.Text == folderBefore && songs.SelectedItems.Cast<ListViewItem>().Any(i => SongId(i) == songId),
+                $"after saving it back in '{folderBefore}' the main window shows that folder with the song selected");
+        }
+        // A request while the editor is open: another song of the list the main window shows now, then this song again.
+        int otherId = worship.Items.Cast<ListViewItem>().Concat(songs.Items.Cast<ListViewItem>()).Select(SongId).FirstOrDefault(id => id > 0 && id != songId);
+        if (otherId == 0) Log("EDITWIN", "NOTE no second song: the request while open is not tried");
+        if (otherId > 0)
+        {
+            Invoke(form, "UseCorrectEditor", [typeof(string), typeof(string).MakeByRefType()], "D" + otherId, title);
+            Ok(Application.OpenForms.OfType<FrmEditItem>().Count() == 1 && Field<int>(editor, "CurSongID") == otherId,
+                $"editing song {otherId} while the editor is open loads it there at once");
+            Invoke(form, "UseCorrectEditor", [typeof(string), typeof(string).MakeByRefType()], "D" + songId, title);
+        }
+        Ok(Field<int>(editor, "CurSongID") == songId, $"the editor is back on song {songId}");
+        editor.Close();
+        await Settle(300);
+        Ok(Open<FrmEditItem>() == null, "the editor closes without asking (nothing unsaved)");
+
+        // The info screen editor: two files made in the copy's info screen folder by the app's own writer; open one, ask
+        // for the other while open, save unchanged: the main window's list selects it.
+        Step("editwindows:infoscreen");
+        string? infoFolder = Gf.InfoScreenGroups.Select(g => g.Path).FirstOrDefault(Directory.Exists);
+        if (infoFolder == null || !Within(infoFolder, Gf.RootAxicultusDir)) { Ok(false, $"the copy has an info screen folder in its root (found '{infoFolder}')"); return; }
+        string[] files = [Path.Combine(infoFolder, "harness 1.esi"), Path.Combine(infoFolder, "harness 2.esi")];
+        foreach (string file in files)
+        {
+            var item = new SongSettings();
+            item.Initialise();
+            item.Title = Path.GetFileNameWithoutExtension(file);
+            item.CompleteLyrics = "harness line";
+            Ok(Gf.SaveXMLInfoScreen(item, file, null, ReloadImageData: false, UseOriginalNotations: false) && File.Exists(file), $"made {file}");
+        }
+        Invoke(form, "BuildInfoScreenFolderList", Type.EmptyTypes);
+        Invoke(form, "ShowInfoScreen", [typeof(string)], files[0]);
+        var info = Open<FrmInfoScreen>();
+        Ok(info != null && Field<string>(info, "CurFileName") == files[0], $"opening {Path.GetFileName(files[0])} opens the info screen editor on it");
+        if (info == null) return;
+        string last = files[^1];
+        if (files.Length > 1)
+        {
+            Invoke(form, "ShowInfoScreen", [typeof(string)], last);
+            Ok(Application.OpenForms.OfType<FrmInfoScreen>().Count() == 1 && Field<string>(info, "CurFileName") == last,
+                $"opening {Path.GetFileName(last)} while it is open loads it there at once");
+        }
+        var infoList = Field<ListView>(form, "InfoScreenList")!;
+        infoList.SelectedItems.Clear();
+        Invoke(info, "SaveBtn_Click", [typeof(bool)], false);
+        string shown = Path.GetFileNameWithoutExtension(last);
+        Ok(infoList.SelectedItems.Cast<ListViewItem>().Any(i => i.Text == shown), $"after saving, the main window's info screen list selects '{shown}'");
+        info.Close();
+        await Settle(300);
+        Ok(Open<FrmInfoScreen>() == null, "the info screen editor closes without asking");
+    }
+}

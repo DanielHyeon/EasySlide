@@ -97,16 +97,6 @@
         Number = 2
     }
 
-    public enum InfoType
-    {
-        NoAction,
-        WorshipList,
-        PreviewItem,
-        OutputItemSlide1,
-        OutputItemLastSlide,
-        FormatStringUpdate,
-        Save
-    }
 
     public enum ItemSource
     {
