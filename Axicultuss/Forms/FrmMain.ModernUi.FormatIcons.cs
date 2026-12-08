@@ -229,11 +229,11 @@ public partial class FrmMain
         EnsureIconCacheReleasedOnClose();
         try
         {
-            int count = Math.Min(Gf.TotalMainEditHistory, Menu_EditHistoryList.DropDownItems.Count);
+            int count = Math.Min(Gf.MainHistory.Count, Menu_EditHistoryList.DropDownItems.Count);
             var ids = new List<string>();
             for (int i = 1; i <= count; i++)
             {
-                ids.Add(Gf.MainEditHistoryList[i].Id ?? "");
+                ids.Add(Gf.MainHistory.Items[i].Id ?? "");
             }
             HashSet<string> wordItems = EditHistoryWordItems(ids);
             for (int i = 1; i <= count; i++)

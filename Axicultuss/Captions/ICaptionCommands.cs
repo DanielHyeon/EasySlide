@@ -28,7 +28,7 @@ internal interface ICaptionCommands
     /// </summary>
     bool PickedInPreview { get; }
 
-    /// <summary>The name of the worship list now (Gf.CurSession).</summary>
+    /// <summary>The name of the worship list now (Gf.OpenLists.WorshipList).</summary>
     string PlanName { get; }
 
     /// <summary>The row selected in the worship list, or null (WorshipListItems: the ListViewItem, SubItems[1].Text as it is, SubItems[0].Text).</summary>

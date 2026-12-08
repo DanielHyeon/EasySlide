@@ -22,12 +22,6 @@ namespace Axicultus;
 	internal unsafe partial class Gf
 	{
 
-		public static void LoadEulaText()
-		{
-			// The EULA in the UI language (the English original, or its Korean translation), shared with the WPF app.
-			EULA = LegalText.Eula;
-		}
-
 		public static string GetUniqueID()
 		{
 			return DataUtil.Right(Guid.NewGuid().ToString(), 6);
@@ -152,8 +146,8 @@ namespace Axicultus;
 	
 		public static void LoadLicAdminDetails()
 		{
-			LicAdminEnforceDisplay = ((DataUtil.ObjToInt(RegUtil.GetRegValue("config", "licEnforceDisplay", 1)) > 0) ? true : false);
-			LicAdminNoSymbol = RegUtil.GetRegValue("config", "licNoSym", "#");
+			Registration.EnforceLicenceDisplay = ((DataUtil.ObjToInt(RegUtil.GetRegValue("config", "licEnforceDisplay", 1)) > 0) ? true : false);
+			Registration.LicenceNumberSymbol = RegUtil.GetRegValue("config", "licNoSym", "#");
 			LicenseAdministrators[0].Name = "1";
 			LicenseAdministrators[1].Name = "None";
 			LicenseAdministrators[2].Name = "Public Domain";
@@ -184,7 +178,7 @@ namespace Axicultus;
 			{
 				ref var administrator = ref LicenseAdministrators[administratorIndex];
 				administrator.DisplayText = string.IsNullOrEmpty(administrator.Name) || string.IsNullOrEmpty(administrator.Number)
-					? "" : administrator.Name + LicAdminNoSymbol + administrator.Number;
+					? "" : administrator.Name + Registration.LicenceNumberSymbol + administrator.Number;
 			}
 			LicenseAdministrators[0].Number = LicenseAdministrators[1].Number;
 			LicenseAdministrators[0].DisplayText = LicenseAdministrators[1].DisplayText;
@@ -790,7 +784,7 @@ namespace Axicultus;
 		private static Image NewBackgroundBitmap(SongSettings InItem, bool Transparent, out string patternID)
 		{
 			patternID = "";
-			Image image = new Bitmap(Buffer_LS_Width, Buffer_LS_Height);
+			Image image = new Bitmap(OutputScreen.BufferWidth, OutputScreen.BufferHeight);
 			try
 			{
 				Graphics g = Graphics.FromImage(image);
@@ -803,7 +797,7 @@ namespace Axicultus;
 					else
 					{
 						// SongFormat colours are ARGB ints (main); BackPattern.Fill takes Color.
-					BackPattern.Fill(ref g, Color.FromArgb(InItem.Format.ShowScreenColour[0]), Color.FromArgb(InItem.Format.ShowScreenColour[1]), InItem.Format.ShowScreenStyle, Buffer_LS_Width, Buffer_LS_Height, ref patternID);
+					BackPattern.Fill(ref g, Color.FromArgb(InItem.Format.ShowScreenColour[0]), Color.FromArgb(InItem.Format.ShowScreenColour[1]), InItem.Format.ShowScreenStyle, OutputScreen.BufferWidth, OutputScreen.BufferHeight, ref patternID);
 					}
 				}
 				finally
@@ -929,7 +923,7 @@ namespace Axicultus;
 				return;
 
 			var file = new FileInfo(File_Name);
-			var size = new Size(Buffer_LS_Width, Buffer_LS_Height);
+			var size = new Size(OutputScreen.BufferWidth, OutputScreen.BufferHeight);
 			var key = new ImageTransitionControl.BackgroundFileKey(file.FullName, file.LastWriteTimeUtc,
 				file.Length, PicMode, size, InPic.Size);
 			if (InPic.RenderedBackground == key && InPic.BackgroundID == "")
@@ -1138,75 +1132,6 @@ namespace Axicultus;
 			}
 		}
 
-		public static void LoadRegistryMainEditHistory()
-		{
-			MaxUserEditHistory = RegUtil.GetRegValue("options", "MaxEditHistory", 10);
-			if ((MaxUserEditHistory < 0) | (MaxUserEditHistory > AbsoluteMaxHitoryItems))
-			{
-				MaxUserEditHistory = AbsoluteMaxHitoryItems;
-			}
-			for (int i = 1; i <= AbsoluteMaxHitoryItems; i++)
-			{
-				MainEditHistoryList[i].Id = "";
-			}
-			TotalMainEditHistory = AbsoluteMaxHitoryItems;
-			for (int i = AbsoluteMaxHitoryItems; i >= 1; i--)
-			{
-				MainEditHistoryList[i].Id = RegUtil.GetRegValue("maineditlist", i.ToString(), "");
-				if (MainEditHistoryList[i].Id == "")
-				{
-					TotalMainEditHistory = i - 1;
-				}
-			}
-			ValidateMainHistoryItems();
-		}
-
-		public static void LoadRegistryEditorEditHistory()
-		{
-			MaxUserEditHistory = RegUtil.GetRegValue("options", "MaxEditHistory", 10);
-			if ((MaxUserEditHistory < 0) | (MaxUserEditHistory > AbsoluteMaxHitoryItems))
-			{
-				MaxUserEditHistory = AbsoluteMaxHitoryItems;
-			}
-			for (int i = 1; i <= AbsoluteMaxHitoryItems; i++)
-			{
-				EditorEditHistoryList[i].Id = "";
-			}
-			TotalEditorEditHistory = AbsoluteMaxHitoryItems;
-			for (int i = AbsoluteMaxHitoryItems; i >= 1; i--)
-			{
-				EditorEditHistoryList[i].Id = RegUtil.GetRegValue("editoreditlist", i.ToString(), "");
-				if (EditorEditHistoryList[i].Id == "")
-				{
-					TotalEditorEditHistory = i - 1;
-				}
-			}
-			ValidateEditorHistoryItems();
-		}
-
-		public static void LoadRegistryInfoScreenEditHistory()
-		{
-			MaxUserEditHistory = RegUtil.GetRegValue("options", "MaxEditHistory", 10);
-			if ((MaxUserEditHistory < 0) | (MaxUserEditHistory > AbsoluteMaxHitoryItems))
-			{
-				MaxUserEditHistory = AbsoluteMaxHitoryItems;
-			}
-			for (int i = 1; i <= AbsoluteMaxHitoryItems; i++)
-			{
-				InfoScreenEditHistoryList[i].Id = "";
-			}
-			TotalInfoScreenEditHistory = MaxUserEditHistory;
-			for (int i = AbsoluteMaxHitoryItems; i >= 1; i--)
-			{
-				InfoScreenEditHistoryList[i].Id = RegUtil.GetRegValue("infoscreeneditlist", i.ToString(), "");
-				if (InfoScreenEditHistoryList[i].Id == "")
-				{
-					TotalInfoScreenEditHistory = i - 1;
-				}
-			}
-			ValidateInfoScreenHistoryItems();
-		}
-
 		public static string GetItemTitle(string InIDString)
 		{
 			InIDString = DataUtil.Trim(InIDString);
@@ -1259,107 +1184,6 @@ namespace Axicultus;
 			return InFileName;
 		}
 
-		public static void SaveMainEditHistoryToRegistry()
-		{
-			RegUtil.SaveRegValue("options", "MaxEditHistory", MaxUserEditHistory);
-			if (TotalMainEditHistory > MaxUserEditHistory)
-			{
-				TotalMainEditHistory = MaxUserEditHistory;
-			}
-			for (int i = 1; i <= AbsoluteMaxHitoryItems; i++)
-			{
-				if (i <= TotalMainEditHistory)
-				{
-					RegUtil.SaveRegValue("maineditlist", i.ToString(), MainEditHistoryList[i].Id);
-					continue;
-				}
-				RegUtil.SaveRegValue("maineditlist", i.ToString(), "");
-				MainEditHistoryList[i].Id = "";
-			}
-		}
-
-		public static void RemoveDuplicateEditorHistoryItems(ref EditHistoryList InEditHistoryList, ref int InTotalEditorEditHistory)
-		{
-			int historyCount = (InTotalEditorEditHistory <= AbsoluteMaxHitoryItems) ? InTotalEditorEditHistory : AbsoluteMaxHitoryItems;
-			bool isDuplicate = false;
-			int uniqueCount = 0;
-			int historyIndex = 0;
-			int uniqueIndex = 0;
-			for (historyIndex = 1; historyIndex <= AbsoluteMaxHitoryItems; historyIndex++)
-			{
-				TempEditHistoryList[historyIndex].Id = "";
-				TempEditHistoryList[historyIndex].Title = "";
-			}
-			for (historyIndex = 1; historyIndex <= historyCount; historyIndex++)
-			{
-				if (historyIndex == 1)
-				{
-					uniqueCount = 1;
-					TempEditHistoryList[1].Id = InEditHistoryList[1].Id;
-					TempEditHistoryList[1].Title = InEditHistoryList[1].Title;
-					continue;
-				}
-				isDuplicate = false;
-				for (uniqueIndex = 1; uniqueIndex <= uniqueCount; uniqueIndex++)
-				{
-					if (InEditHistoryList[historyIndex].Id == TempEditHistoryList[uniqueIndex].Id)
-					{
-						isDuplicate = true;
-					}
-				}
-				if (!isDuplicate)
-				{
-					uniqueCount++;
-					TempEditHistoryList[uniqueCount].Id = InEditHistoryList[historyIndex].Id;
-					TempEditHistoryList[uniqueCount].Title = InEditHistoryList[historyIndex].Title;
-				}
-			}
-			for (historyIndex = 1; historyIndex <= AbsoluteMaxHitoryItems; historyIndex++)
-			{
-				InEditHistoryList[historyIndex].Id = TempEditHistoryList[historyIndex].Id;
-				InEditHistoryList[historyIndex].Title = TempEditHistoryList[historyIndex].Title;
-			}
-			InTotalEditorEditHistory = uniqueCount;
-		}
-
-		public static void SaveEditorEditHistoryToRegistry()
-		{
-			RegUtil.SaveRegValue("options", "MaxEditHistory", MaxUserEditHistory);
-			if (TotalEditorEditHistory > MaxUserEditHistory)
-			{
-				TotalEditorEditHistory = MaxUserEditHistory;
-			}
-			for (int i = 1; i <= AbsoluteMaxHitoryItems; i++)
-			{
-				if (i <= TotalEditorEditHistory)
-				{
-					RegUtil.SaveRegValue("editoreditlist", i.ToString(), EditorEditHistoryList[i].Id);
-					continue;
-				}
-				RegUtil.SaveRegValue("editoreditlist", i.ToString(), "");
-				EditorEditHistoryList[i].Id = "";
-			}
-		}
-
-		public static void SaveInfoScreenEditHistoryToRegistry()
-		{
-			RegUtil.SaveRegValue("options", "MaxEditHistory", MaxUserEditHistory);
-			if (TotalInfoScreenEditHistory > MaxUserEditHistory)
-			{
-				TotalInfoScreenEditHistory = MaxUserEditHistory;
-			}
-			for (int i = 1; i <= AbsoluteMaxHitoryItems; i++)
-			{
-				if (i <= TotalInfoScreenEditHistory)
-				{
-					RegUtil.SaveRegValue("infoscreeneditlist", i.ToString(), InfoScreenEditHistoryList[i].Id);
-					continue;
-				}
-				RegUtil.SaveRegValue("infoscreeneditlist", i.ToString(), "");
-				InfoScreenEditHistoryList[i].Id = "";
-			}
-		}
-
 		public static string ConvertSequenceSymbol(string InSymbol)
 		{
 			if (InSymbol == SequenceSymbol[103])
@@ -1380,7 +1204,7 @@ namespace Axicultus;
 		public static void WriteXMLSessionHeader(ref XmlTextWriter xtw, string InFormatString, string InNotes)
 		{
 			xtw.WriteStartElement("ListHeader");
-			xtw.WriteElementString("SystemID", SystemID);
+			xtw.WriteElementString("SystemID", Registration.SystemId);
 			xtw.WriteElementString("FormatData", GetListFormat(InFormatString));
 			xtw.WriteElementString("Notes", InNotes);
 			xtw.WriteEndElement();

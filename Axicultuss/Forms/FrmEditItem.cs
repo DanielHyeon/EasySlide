@@ -934,30 +934,16 @@ namespace Axicultus;
 
 		private void EnableEditHistory()
 		{
-			Gf.LoadRegistryEditorEditHistory();
+			Gf.EditorHistory.Load();
 			UpdateMenu_EditHistory();
 		}
 
 		private void AddToEditHistory(string InItemID)
 		{
-			if (Gf.GetItemTitle(InItemID) != "" && Gf.EditorEditHistoryList[1].Id != InItemID)
+			if (Gf.EditorHistory.Add(InItemID))
 			{
-				if (Gf.TotalEditorEditHistory < Gf.MaxUserEditHistory)
-				{
-					Gf.TotalEditorEditHistory++;
-				}
-				else
-				{
-					Gf.TotalEditorEditHistory = Gf.MaxUserEditHistory;
-				}
-				for (int i = Gf.TotalEditorEditHistory; i >= 2; i--)
-				{
-					Gf.EditorEditHistoryList[i].Id = Gf.EditorEditHistoryList[i - 1].Id;
-				}
-				Gf.EditorEditHistoryList[1].Id = InItemID;
-				Gf.RemoveDuplicateEditorHistoryItems(ref Gf.EditorEditHistoryList, ref Gf.TotalEditorEditHistory);
 				UpdateMenu_EditHistory();
-				Gf.SaveEditorEditHistoryToRegistry();
+				Gf.EditorHistory.Save();
 			}
 		}
 
@@ -965,32 +951,11 @@ namespace Axicultus;
 		{
 			try
 			{
-				int uniqueCount = 0;
-				string itemTitle = "";
-				if ((Gf.TotalEditorEditHistory < 0) || (Gf.TotalEditorEditHistory > Gf.AbsoluteMaxHitoryItems))
-				{
-					Gf.TotalEditorEditHistory = Gf.AbsoluteMaxHitoryItems;
-				}
-				for (int i = 1; i <= Gf.TotalEditorEditHistory; i++)
-				{
-					itemTitle = Gf.GetItemTitle(Gf.EditorEditHistoryList[i].Id);
-					if (itemTitle != "" && Gf.EditorEditHistoryList[uniqueCount].Id != Gf.EditorEditHistoryList[i].Id)
-					{
-						uniqueCount++;
-						Gf.EditorEditHistoryList[uniqueCount].Id = Gf.EditorEditHistoryList[i].Id;
-						Gf.EditorEditHistoryList[uniqueCount].Title = itemTitle;
-					}
-				}
-				Gf.TotalEditorEditHistory = uniqueCount;
-				for (int i = Gf.TotalEditorEditHistory + 1; i <= Gf.AbsoluteMaxHitoryItems; i++)
-				{
-					Gf.EditorEditHistoryList[i].Id = "";
-					Gf.EditorEditHistoryList[i].Title = "";
-				}
+				Gf.EditorHistory.Refresh();
 				for (int i = 1; i < Gf.AbsoluteMaxHitoryItems; i++)
 				{
-					Menu_EditHistoryList.DropDownItems[i - 1].Text = i + " " + Gf.EditorEditHistoryList[i].Title;
-					Menu_EditHistoryList.DropDownItems[i - 1].Visible = i <= Gf.TotalEditorEditHistory;
+					Menu_EditHistoryList.DropDownItems[i - 1].Text = i + " " + Gf.EditorHistory.Items[i].Title;
+					Menu_EditHistoryList.DropDownItems[i - 1].Visible = i <= Gf.EditorHistory.Count;
 				}
 			}
 			catch
@@ -1896,7 +1861,7 @@ namespace Axicultus;
 				int historyIndex = DataUtil.ObjToInt(toolStripMenuItem.Tag) + 1;
 				if (ActionBeforeNextEvent() != DialogResult.Cancel)
 				{
-					int songId = DataUtil.StringToInt(DataUtil.Mid(Gf.EditorEditHistoryList[historyIndex].Id, 1));
+					int songId = DataUtil.StringToInt(DataUtil.Mid(Gf.EditorHistory.Items[historyIndex].Id, 1));
 					LoadSong(songId);
 					AddToEditHistory("D" + songId);
 					ItemChanged?.Invoke(new EditorItemChange(songId, IsNew: false, TitleChanged: false, FolderChanged: false, "", 0));
@@ -2292,11 +2257,15 @@ namespace Axicultus;
 			}
 		}
 
+		// The history size changes this editor has applied (EditHistory.MaxItemsChanges).
+		private int appliedMaxItemsChanges = EditHistory.MaxItemsChanges;
+
 		private void TimerEditRequest_Tick(object sender, EventArgs e)
 		{
-			if (Gf.Edit_HistoryMaxChanged)
+			if (appliedMaxItemsChanges != EditHistory.MaxItemsChanges)
 			{
-				Gf.SaveEditorEditHistoryToRegistry();
+				appliedMaxItemsChanges = EditHistory.MaxItemsChanges;
+				Gf.EditorHistory.Save();
 				UpdateMenu_EditHistory();
 			}
 		}

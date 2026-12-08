@@ -157,7 +157,7 @@ namespace Axicultus;
 
 			//if (Gf.LyricsMonitorNumber > 0 || Gf.Monitors.LyricsOption > 0)
 			//{
-			//    Gf.tbLyricsMonitorSpace.Font = new Font(Gf.tbLyricsMonitorSpace.Font.Name, Gf.DisplayFontSize(Gf.LyricsMonitor.FontSize, Gf.LM_Width, 1, 1), Gf.tbLyricsMonitorSpace.Font.Style);
+			//    Gf.tbLyricsMonitorSpace.Font = new Font(Gf.tbLyricsMonitorSpace.Font.Name, Gf.DisplayFontSize(Gf.LyricsMonitor.FontSize, Gf.OutputScreen.LyricsMonitorWidth, 1, 1), Gf.tbLyricsMonitorSpace.Font.Style);
 			//    try
 			//    {
 			//        RemoteControlLyricsWindow(LyricsWindowAction.Show);
@@ -169,7 +169,7 @@ namespace Axicultus;
 
 			//if (Gf.Monitors.LyricsName == DisplayInfo.getSecondryDisplayName() || Gf.Monitors.LyricsOption > 0)
 			//{
-			//	Gf.tbLyricsMonitorSpace.Font = new Font(Gf.tbLyricsMonitorSpace.Font.Name, Gf.DisplayFontSize(Gf.LyricsMonitor.FontSize, Gf.LM_Width, 1, 1), Gf.tbLyricsMonitorSpace.Font.Style);
+			//	Gf.tbLyricsMonitorSpace.Font = new Font(Gf.tbLyricsMonitorSpace.Font.Name, Gf.DisplayFontSize(Gf.LyricsMonitor.FontSize, Gf.OutputScreen.LyricsMonitorWidth, 1, 1), Gf.tbLyricsMonitorSpace.Font.Style);
 			//	try
 			//	{
 			//		RemoteControlLyricsWindow(LyricsWindowAction.Show);
@@ -210,7 +210,7 @@ namespace Axicultus;
 			//{
 			//	Remote_LiveCamStartStop();
 			//}
-			if (Gf.DualMonitorMode)
+			if (Gf.OutputScreen.Dual)
 			{
 				base.TopMost = true;
 				return;
@@ -348,15 +348,15 @@ namespace Axicultus;
 		{
 			if (max)
 			{
-				base.Left = Gf.LS_Left;
-				base.Top = Gf.LS_Top;
-				base.Height = Gf.LS_Height;
-				base.Width = Gf.LS_Width;
+				base.Left = Gf.OutputScreen.Bounds.Left;
+				base.Top = Gf.OutputScreen.Bounds.Top;
+				base.Height = Gf.OutputScreen.Bounds.Height;
+				base.Width = Gf.OutputScreen.Bounds.Width;
 			}
 			else
 			{
-				base.Left = Gf.LS_Left;
-				base.Top = Gf.LS_Top;
+				base.Left = Gf.OutputScreen.Bounds.Left;
+				base.Top = Gf.OutputScreen.Bounds.Top;
 				base.Height = 0;
 				base.Width = 0;
 			}
@@ -415,7 +415,7 @@ namespace Axicultus;
 				return;
 			}
 			Gf.SetTransparentBackground(Gf.LiveItem, ref LiveScreen);
-			SetShowWindow(max: !(Gf.DualMonitorMode && Gf.MediaOutput.NoPowerpointPanelOverlay));
+			SetShowWindow(max: !(Gf.OutputScreen.Dual && Gf.MediaOutput.NoPowerpointPanelOverlay));
 			Gf.DrawText(ref Gf.LiveItem, ref LiveScreen, Gf.LiveItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
 		}
 
@@ -427,7 +427,7 @@ namespace Axicultus;
 		/// </summary>
 		internal void KeepAboveSlideShow()
 		{
-			if (!Gf.DualMonitorMode || !StayTopMost || !Visible || !IsHandleCreated)
+			if (!Gf.OutputScreen.Dual || !StayTopMost || !Visible || !IsHandleCreated)
 			{
 				return;
 			}
@@ -450,7 +450,7 @@ namespace Axicultus;
 		/// </summary>
 		private void LowerSlideShowsWhenItemShown()
 		{
-			if (!Gf.DualMonitorMode || !PowerPoint.HasRaisedSlideShowWindows)
+			if (!Gf.OutputScreen.Dual || !PowerPoint.HasRaisedSlideShowWindows)
 			{
 				return;
 			}
@@ -500,9 +500,9 @@ namespace Axicultus;
 		{
 			StayTopMost = StartTimer;
 			base.TopMost = StayTopMost;
-			if (StartTimer && !Gf.DualMonitorMode)
+			if (StartTimer && !Gf.OutputScreen.Dual)
 			{
-				Cursor.Position = new Point(Gf.LS_Left, Gf.LS_Height - 1);
+				Cursor.Position = new Point(Gf.OutputScreen.Bounds.Left, Gf.OutputScreen.Bounds.Height - 1);
 				TimerSingleScreen.Start();
 			}
 			else
@@ -749,7 +749,7 @@ namespace Axicultus;
 			}
 			else
 			{
-				LoadWorshipListItemToLive(Gf.DualMonitorMode ? Gf.OutputItem.CurItemNo : Gf.LiveItem.CurItemNo, Gf.OutputItem.CurSlide, Gf.Show.LastItemTransition, ReLoadIfCaptureDevice);
+				LoadWorshipListItemToLive(Gf.OutputScreen.Dual ? Gf.OutputItem.CurItemNo : Gf.LiveItem.CurItemNo, Gf.OutputItem.CurSlide, Gf.Show.LastItemTransition, ReLoadIfCaptureDevice);
 			}
 			Gf.Show.SongChangeShown = true;
 		}
@@ -935,7 +935,7 @@ namespace Axicultus;
 		//	if (StayTopMost && Cursor.Position.X >= base.Left && Cursor.Position.X <= base.Left + base.Width && Cursor.Position.Y >= base.Top && Cursor.Position.Y <= base.Top + base.Bottom)
 		//	{
 		//		Activate();
-		//		Cursor.Position = new Point(Gf.LS_Left, Gf.LS_Height - 1);
+		//		Cursor.Position = new Point(Gf.OutputScreen.Bounds.Left, Gf.OutputScreen.Bounds.Height - 1);
 		//	}
 		//}
 
@@ -952,7 +952,7 @@ namespace Axicultus;
 
     private void TimerMouseDown_Tick(object sender, EventArgs e)
 		{
-			if (!Gf.DualMonitorMode)
+			if (!Gf.OutputScreen.Dual)
 			{
 				mousedown_timelapse += Gf.AlertGap;
 			}
@@ -968,7 +968,7 @@ namespace Axicultus;
 		/// <param name="KeyCode"></param>
 		private void ItemKeyPressed(SongSettings InItem, Keys KeyCode)
 		{
-			if (Gf.DualMonitorMode)
+			if (Gf.OutputScreen.Dual)
 			{
 				Gf.ReMapKeyBoard(ref KeyCode);
 				if (KeyCode is Keys.Escape or Keys.Subtract or Keys.OemMinus or Keys.F12)
@@ -1306,7 +1306,7 @@ namespace Axicultus;
 
 		public void DoMouseDown(MouseButtons InBtn)
 		{
-			if (!Gf.DualMonitorMode)
+			if (!Gf.OutputScreen.Dual)
 			{
 				mouse_btn = InBtn;
 				mousedown_timelapse = 0;
@@ -1321,7 +1321,7 @@ namespace Axicultus;
 
 		public void DoMouseUp()
 		{
-			if (Gf.DualMonitorMode)
+			if (Gf.OutputScreen.Dual)
 			{
 				return;
 			}
@@ -1379,7 +1379,7 @@ namespace Axicultus;
 					// -1 is "the end of the show was reached": the last slide, as the main form shows it.
 					InItem.CurSlide = Math.Max(1, InItem.TotalSlides);
 				}
-				if ((Gf.DualMonitorMode && Gf.MediaOutput.NoPowerpointPanelOverlay && InItem.Type == "P")/* || (Gf.DualMonitorMode && Gf.MediaOutput.NoCamPanelOverlay && Gf.ShowLiveCam)*/)
+				if ((Gf.OutputScreen.Dual && Gf.MediaOutput.NoPowerpointPanelOverlay && InItem.Type == "P")/* || (Gf.OutputScreen.Dual && Gf.MediaOutput.NoCamPanelOverlay && Gf.ShowLiveCam)*/)
 				{
 					SetShowWindow(max: false);
 				}
@@ -1411,7 +1411,7 @@ namespace Axicultus;
 			if (TransitionAction == ImageTransitionControl.TransitionAction.AsStored)
 			{
 			}
-			if ((Gf.DualMonitorMode && Gf.MediaOutput.NoMediaPanelOverlay && InItem.Type == "M" && MediaOnAudience) || (Gf.DualMonitorMode && Gf.MediaOutput.NoCamPanelOverlay && Gf.ShowLiveCam))
+			if ((Gf.OutputScreen.Dual && Gf.MediaOutput.NoMediaPanelOverlay && InItem.Type == "M" && MediaOnAudience) || (Gf.OutputScreen.Dual && Gf.MediaOutput.NoCamPanelOverlay && Gf.ShowLiveCam))
 			{
 				SetShowWindow(max: false);
 			}
@@ -1450,7 +1450,7 @@ namespace Axicultus;
 
 		private void MoveToLiveItem(SongSettings InItem, KeyDirection InDirection, int SlideNo)
 		{
-			Gf.Show.LaunchStartPresAt = (Gf.DualMonitorMode ? Gf.Show.LaunchStartPresAt : Gf.Show.StartPresAt);
+			Gf.Show.LaunchStartPresAt = (Gf.OutputScreen.Dual ? Gf.Show.LaunchStartPresAt : Gf.Show.StartPresAt);
 			switch (InDirection)
 			{
 			case KeyDirection.FirstOne:
@@ -1743,7 +1743,7 @@ namespace Axicultus;
 				{
 					Gf.DrawText(ref InItem, ref LiveScreen, InItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
 				}
-				if (Gf.DualMonitorMode && Gf.MediaOutput.NoPowerpointPanelOverlay && slideShowStarted)
+				if (Gf.OutputScreen.Dual && Gf.MediaOutput.NoPowerpointPanelOverlay && slideShowStarted)
 				{
 					SetShowWindow(max: false);
 				}
@@ -2473,7 +2473,7 @@ namespace Axicultus;
 
 		private void TimerToFront_Tick(object sender, EventArgs e)
 		{
-			if (Gf.DualMonitorMode)
+			if (Gf.OutputScreen.Dual)
 			{
 				TimerToFront.Stop();
 			}

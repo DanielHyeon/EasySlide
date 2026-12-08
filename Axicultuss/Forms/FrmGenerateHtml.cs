@@ -125,7 +125,7 @@ public partial class FrmGenerateHtml : Form
 
 		private void FrmGenerateHTML_Load(object sender, EventArgs e)
 		{
-			Text = UiText.Format(nameof(FrmGenerateHtml), "TitleFor", Gf.CurPraiseBook);
+			Text = UiText.Format(nameof(FrmGenerateHtml), "TitleFor", Gf.OpenLists.PraiseBook);
 			HeadingText0.Text = RegUtil.GetRegValue("config", "HTML_Publisher", "");
 			HeadingText1.Text = RegUtil.GetRegValue("config", "HTML_Web", "");
 			HeadingText2.Text = RegUtil.GetRegValue("config", "HTML_Info1", "");

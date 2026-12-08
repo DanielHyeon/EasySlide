@@ -361,7 +361,7 @@ public partial class FrmMain : Form
                     WriteDebugLogThrottled("Closing: " + what, ex);
                 }
             }
-            Closing("log the worship list", () => WriteDebugLog($"Closing with {WorshipListItems.Items.Count} items in {Gf.Paths.WorshipDir + Gf.CurSession + ".json"}"));
+            Closing("log the worship list", () => WriteDebugLog($"Closing with {WorshipListItems.Items.Count} items in {Gf.Paths.WorshipDir + Gf.OpenLists.WorshipList + ".json"}"));
 
             if (atSessionEnd)
             {

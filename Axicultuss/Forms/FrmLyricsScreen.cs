@@ -159,7 +159,7 @@ public partial class FrmLyricsScreen : Form
 		//		base.Left = Gf.LM_Left;
 		//		base.Top = Gf.LM_Top;
 		//		base.Height = Gf.LM_Height;
-		//		base.Width = Gf.LM_Width;
+		//		base.Width = Gf.OutputScreen.LyricsMonitorWidth;
 		//		base.Visible = true;
 		//	}
 		//	else
@@ -193,7 +193,7 @@ public partial class FrmLyricsScreen : Form
 
 		public void SetLyricsFonts()
 		{
-			ScreenFontSize = Gf.DisplayFontSize(Gf.LyricsMonitor.FontSize, Gf.LM_Width, 1, 1);
+			ScreenFontSize = Gf.DisplayFontSize(Gf.LyricsMonitor.FontSize, Gf.OutputScreen.LyricsMonitorWidth, 1, 1);
 			if (ScreenFontSize < 2)
 			{
 				ScreenFontSize = 2;

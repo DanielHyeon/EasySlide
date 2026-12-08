@@ -190,20 +190,20 @@ internal static partial class Program
             // ---- the list: text rows only ----
             Step("captionshow list");
             if (!sessions.Items.Cast<object>().Any(item => item?.ToString() == ShowList)) { ShowCheck(false, $"the copy has the text-only worship list '{ShowList}'"); return; }
-            if (Gf.CurSession != ShowList)
+            if (Gf.OpenLists.WorshipList != ShowList)
             {
                 var before = form.CaptionTab;
                 sessions.SelectedItem = ShowList;
-                await Until(() => Gf.CurSession == ShowList && form.CaptionTab is { } tab && tab != before && tab.IsLoaded, 15_000);
+                await Until(() => Gf.OpenLists.WorshipList == ShowList && form.CaptionTab is { } tab && tab != before && tab.IsLoaded, 15_000);
                 await Settle(1000);
             }
             string[] ids = [.. list.Items.Cast<ListViewItem>().Select(row => row.SubItems[1].Text)];
-            if (Gf.CurSession != ShowList || ids.Length == 0 || ids.Any(id => id.Length == 0 || id[0] is not ('B' or 'D' or 'T')))
+            if (Gf.OpenLists.WorshipList != ShowList || ids.Length == 0 || ids.Any(id => id.Length == 0 || id[0] is not ('B' or 'D' or 'T')))
             {
-                ShowCheck(false, $"the worship list '{Gf.CurSession}' has text rows only (song, Bible, text file): {string.Join(" | ", ids)}; the show is not started");
+                ShowCheck(false, $"the worship list '{Gf.OpenLists.WorshipList}' has text rows only (song, Bible, text file): {string.Join(" | ", ids)}; the show is not started");
                 return;
             }
-            ShowNote($"worship list '{Gf.CurSession}': {string.Join(" | ", ids)}");
+            ShowNote($"worship list '{Gf.OpenLists.WorshipList}': {string.Join(" | ", ids)}");
             list.SelectedItems.Clear();
             list.Items[0].Selected = true;
             form.GetType().GetMethod("WorshipListIndexChanged", BindingFlags.Instance | BindingFlags.NonPublic, Type.EmptyTypes)!.Invoke(form, null);
@@ -224,11 +224,11 @@ internal static partial class Program
             showClock.Start();
             goLive.Invoke(form, [true]);
             bool up = await Until(() => Gf.Show.Running && ShowWindow() is { Visible: true, IsHandleCreated: true }, 10_000);
-            Log("CAPTIONSHOW", $"NOTE go live: {started.ElapsedMilliseconds} ms, show window {(up ? Rect(ShowWindow().Handle).ToString() : "not up")}, LS area {Gf.LS_Left},{Gf.LS_Top} {Gf.LS_Width}x{Gf.LS_Height}");
+            Log("CAPTIONSHOW", $"NOTE go live: {started.ElapsedMilliseconds} ms, show window {(up ? Rect(ShowWindow().Handle).ToString() : "not up")}, LS area {Gf.OutputScreen.Bounds.Left},{Gf.OutputScreen.Bounds.Top} {Gf.OutputScreen.Bounds.Width}x{Gf.OutputScreen.Bounds.Height}");
             if (!up) { ShowCheck(false, "the show started within 10 s: " + State()); return; }
             await Settle(1500);
             var show = ShowWindow();
-            var area = new Rectangle(Gf.LS_Left, Gf.LS_Top, Gf.LS_Width, Gf.LS_Height);
+            var area = Gf.OutputScreen.Bounds;
             ShowCheck(Rect(show.Handle) == area, $"the show window covers the congregation area {area}: {Rect(show.Handle)}");
 
             // ---- a song, sent as the operator sends it (songs list -> preview -> send to output) ----

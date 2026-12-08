@@ -119,7 +119,7 @@ internal static partial class Program
         }
         async Task OpenList(string name)
         {
-            if (Gf.CurSession == name) return;
+            if (Gf.OpenLists.WorshipList == name) return;
             var before = form.CaptionTab;
             sessions.SelectedItem = name;
             await Until(() => form.CaptionTab is { } tab && tab != before && tab.IsLoaded, 15_000);
@@ -205,7 +205,7 @@ internal static partial class Program
             else Check(false, "no text row of about 10 pages to send");
 
             // the longest Bible passage of the copy, in its own list (a tab of that list, never opened yet)
-            string first = Gf.CurSession;
+            string first = Gf.OpenLists.WorshipList;
             var longest = Directory.EnumerateFiles(Gf.Paths.WorshipDir, "*.json")
                 .SelectMany(file =>
                 {

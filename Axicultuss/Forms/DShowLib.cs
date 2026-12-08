@@ -973,7 +973,7 @@ namespace Axicultus;
 
 		public static void DebugMessage(string Message)
 		{
-			if (Gf.DualMonitorMode && Gf.ShowDebugVideoMessages)
+			if (Gf.OutputScreen.Dual && Gf.ShowDebugVideoMessages)
 			{
 				MessageBox.Show(Message);
 			}

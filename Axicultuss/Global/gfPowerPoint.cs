@@ -485,12 +485,12 @@ internal unsafe partial class Gf
 
 		/// <summary>
 		/// Tells the wrapper which monitor the output goes to (the monitor holding most of the output area
-		/// LS_Left/LS_Top/LS_Width/LS_Height) and which monitor the main form is on: the slide show is made
+		/// OutputScreen.Bounds) and which monitor the main form is on: the slide show is made
 		/// topmost only when it is on the first and not on the second.
 		/// </summary>
 		private static void SetSlideShowMonitorBounds(PowerPoint InPPT)
 		{
-			Rectangle output = Screen.FromRectangle(new Rectangle(LS_Left, LS_Top, Math.Max(1, LS_Width), Math.Max(1, LS_Height))).Bounds;
+			Rectangle output = Screen.FromRectangle(new Rectangle(OutputScreen.Bounds.Left, OutputScreen.Bounds.Top, Math.Max(1, OutputScreen.Bounds.Width), Math.Max(1, OutputScreen.Bounds.Height))).Bounds;
 			FrmMain mainForm = FrmMain.frmMain;
 			Rectangle operatorScreen = (mainForm != null && mainForm.IsHandleCreated) ? Screen.FromHandle(mainForm.Handle).Bounds : Screen.PrimaryScreen.Bounds;
 			InPPT.OutputMonitorBounds = (output.Left, output.Top, output.Right, output.Bottom);
@@ -580,11 +580,11 @@ internal unsafe partial class Gf
 			// slide show must sit above other applications' windows on the output monitor. In single monitor
 			// mode the show window covers the screen and keeps itself on top with its own timer.
 			var target = !ShowLiveCam && Gf.Monitors.OutputOption == 1
-				? new Rectangle(LS_Left, LS_Top, LS_Width, LS_Height)
+				? OutputScreen.Bounds
 				: MonitorLayout.FindDisplay(DisplayInfo.GetDisplays(), DisplayInfo.ActiveOutputMonitorName)?.Bounds ?? Rectangle.Empty;
 			InPPT.TargetBounds = target.Width > 0 && target.Height > 0 ? (target.Left, target.Top, target.Width, target.Height) : null;
-			InPPT.KeepSlideShowOnTop = DualMonitorMode;
-			if (DualMonitorMode)
+			InPPT.KeepSlideShowOnTop = OutputScreen.Dual;
+			if (OutputScreen.Dual)
 			{
 				SetSlideShowMonitorBounds(InPPT);
 			}

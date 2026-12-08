@@ -378,7 +378,7 @@ public partial class FrmMain : ICaptionCommands
                 show.HandleDestroyed += (_, _) => ConcealCameraCaption();
             }
             bool shown = show is { IsDisposed: false, IsHandleCreated: true, Visible: true };
-            var area = shown ? CameraCaptionRules.Area(show!.Bounds, new System.Drawing.Rectangle(Gf.LS_Left, Gf.LS_Top, Gf.LS_Width, Gf.LS_Height)) : default;
+            var area = shown ? CameraCaptionRules.Area(show!.Bounds, Gf.OutputScreen.Bounds) : default;
             if (!CameraCaptionRules.Shows(Gf.Show.Running, shown, Gf.Show.Black, session.HasAudienceText, area))
             {
                 _cameraCaption?.Conceal();
@@ -484,7 +484,7 @@ public partial class FrmMain : ICaptionCommands
 
     bool ICaptionCommands.IsLoadingAnItem => _captionSends > 0 || OfficeLib.PowerPointCallLimit.Current != null;
 
-    string ICaptionCommands.PlanName => Gf.CurSession ?? "";
+    string ICaptionCommands.PlanName => Gf.OpenLists.WorshipList ?? "";
 
     // The row the operator picked (WorshipListPicks: a left click once no double-click came, or a key that moved the
     // selection), while it is still in the list and selected. A selection the app makes itself (the first row at the

@@ -92,7 +92,7 @@ static class Program
             Console.WriteLine(e.Message);
             Console.WriteLine(e.StackTrace);
 
-            Gf.SplashScreenCanClose = true;
+            Gf.Startup.SplashCanClose = true;
         }
     }
 
@@ -139,7 +139,7 @@ static class Program
             startupMessageBoxOpen = true;
             try
             {
-                Gf.SplashScreenCanClose = true;
+                Gf.Startup.SplashCanClose = true;
                 MessageBox.Show(UiText.Format(nameof(Program), "StartupError", ex?.Message, DebugLogName),
                     "Axicultuss", MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1,
                     MessageBoxOptions.DefaultDesktopOnly);

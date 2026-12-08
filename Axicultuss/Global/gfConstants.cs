@@ -591,11 +591,7 @@ namespace Axicultus;
 
 		public const int EM_GETFIRSTVISIBLELINE = 206;
 
-		public static string SystemID = "";
-
 		private static bool ApplicationFirstRun = false;
-
-		public static bool RestoreSongsDatabase = false;
 
 		private static DateTime MusicBuildStartTime;
 
@@ -604,12 +600,6 @@ namespace Axicultus;
 		private static bool MusicBuildContinue = true;
 
 		public static readonly Patterns BackPattern = new();
-
-		public static bool SplashScreenCanClose = false;
-
-		public static bool SplashScreenBack = false;
-
-		public static bool SplashScreenFront = false;
 
 		public static readonly Color SelectedTextColour = Color.Red;
 
@@ -659,24 +649,8 @@ namespace Axicultus;
 
 		public static string PREPPFullPath = "";
 
-		public static int TotalMainEditHistory = 0;
-
-		public static int MaxUserEditHistory = 10;
-
 		public static readonly int AbsoluteMaxHitoryItems = 20;
 
-        public static readonly EditHistoryList TempEditHistoryList = new();
-
-        public static EditHistoryList MainEditHistoryList = new();
-
-        public static int TotalEditorEditHistory = 0;
-
-
-        public static EditHistoryList EditorEditHistoryList = new();
-
-        public static int TotalInfoScreenEditHistory = 0;
-
-        public static EditHistoryList InfoScreenEditHistoryList = new();
 
 		public static readonly int AlertGap = 200;
 
@@ -689,13 +663,9 @@ namespace Axicultus;
         
 		public static readonly MonitorSettings Monitors = new();
 
-		public static bool InfoMainShowAllButtons = false;
+		public static readonly RegistrationInfo Registration = new();
 
-		public static string LicAdminNoSymbol = "#";
-
-		public static bool LicAdminEnforceDisplay = true;
-
-		public static string UserString = "";
+		public static readonly StartupState Startup = new();
 
 		public static readonly AlertState Alert = new();
 
@@ -722,8 +692,6 @@ namespace Axicultus;
 		private static readonly HashSet<string> MediaTitles = [with(StringComparer.OrdinalIgnoreCase)];
 		private static readonly Dictionary<(string Title, string Extension), MediaFileInfo> MediaByTitleAndExtension = [];
 
-		public static int AdjustedOutlineThreshold = 58;
-
 		public static bool WMP_Present = false;
 
 		public static string SymbolsString = "";
@@ -743,6 +711,14 @@ namespace Axicultus;
 		public static readonly EditorFontOptions EditorFonts = new();
 
 		public static readonly ListOptions Lists = new();
+
+		public static readonly OutputScreenState OutputScreen = new();
+
+		public static readonly EditHistory MainHistory = new("maineditlist");
+
+		public static readonly EditHistory EditorHistory = new("editoreditlist");
+
+		public static readonly EditHistory InfoScreenHistory = new("infoscreeneditlist");
 
 		public static int ThumbImagesPerRow = 3;
 
@@ -765,20 +741,6 @@ namespace Axicultus;
 		public static SongSettings InfoItem1 = new();
 
 		public static SongSettings InfoItem2 = new();
-
-		public static int LS_Height = 0;
-
-		public static int LS_Width = 0;
-
-		public static int LS_Top = 0;
-
-		public static int LS_Left = 0;
-
-		public static int Buffer_LS_Height = 0;
-
-		public static int Buffer_LS_Width = 0;
-
-		public static int LM_Width = 0;
 
 		public static readonly int PreviewSampleFactor = 1;
 
@@ -816,21 +778,15 @@ namespace Axicultus;
 
 		public static readonly double MinBottomBorderFactor = 0.08;
 
-		public static int ShowTopBorderSize;
-
 		public static readonly string[] SequenceSymbol = [.. Enumerable.Repeat(string.Empty, 160)];// new string[160]
 
 		public static readonly AppPaths Paths = new();
-
-		public static bool Edit_HistoryMaxChanged = false;
 
 		public static readonly string[] VerseSymbol = [.. Enumerable.Repeat(string.Empty, 160)];// new string[160];
 
 		public static readonly string[] VerseTitle = [.. Enumerable.Repeat(string.Empty, 160)];  //new string[160];
 
-		public static string EULA;
-
-		public static string CurPraiseBook;
+		public static readonly OpenListsState OpenLists = new();
 
 		private static readonly Lazy<SessionTempDirectory> sessionTemp = new(() => new SessionTempDirectory());
 		private static string AxicultusTempDir => sessionTemp.Value.PathWithSeparator;
@@ -840,8 +796,6 @@ namespace Axicultus;
 			if (sessionTemp.IsValueCreated)
 				sessionTemp.Value.Dispose();
 		}
-
-		public static string CurSession;
 
 		public long MainFormHwnd = 0L;
 
@@ -856,8 +810,6 @@ namespace Axicultus;
 		public static int TotalPraiseBookItems = 0;
 
 		public static string[] HeaderData = new string[255];
-
-		public static UsageMode AxicultusMode = UsageMode.Worship;
 
 		public static readonly string RTFTab = "\\tab ";
 
@@ -883,17 +835,11 @@ namespace Axicultus;
 
 		public static readonly bool ShowLiveCam = false;
 
-		public static bool DualMonitorMode = false;
-
 		public static bool ShowDebugVideoMessages = false;
-
-		public static string OutputMonitorText = "";
 
 		public UnicodeEncoding UnicodeEncoder = new();
 
 		private static string DefaultBackgroundID = "";
-
-		public static object missing = Missing.Value;
 
 		private static bool PriorScreenSaverState = false;
 

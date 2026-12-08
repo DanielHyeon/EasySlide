@@ -27,11 +27,11 @@ public class ImageRenderingTests
         {
             var path = Path.GetTempFileName();
             var screen = new ImageTransitionControl { Size = new Size(13, 9) };
-            var originalSize = new Size(Gf.Buffer_LS_Width, Gf.Buffer_LS_Height);
+            var originalSize = new Size(Gf.OutputScreen.BufferWidth, Gf.OutputScreen.BufferHeight);
             try
             {
-                Gf.Buffer_LS_Width = 13;
-                Gf.Buffer_LS_Height = 9;
+                Gf.OutputScreen.BufferWidth = 13;
+                Gf.OutputScreen.BufferHeight = 9;
                 using var tile = new Bitmap(tileWidth, tileHeight);
                 for (int y = 0; y < tile.Height; y++)
                     for (int x = 0; x < tile.Width; x++)
@@ -68,7 +68,7 @@ public class ImageRenderingTests
                 Gf.SetImageFormat(ref screen, path, ImageMode.Centre, false);
                 Assert.NotSame(centered, screen.NewBackgroundPicture);
                 var resizedViewport = screen.NewBackgroundPicture;
-                Gf.Buffer_LS_Width += 5;
+                Gf.OutputScreen.BufferWidth += 5;
                 Gf.SetImageFormat(ref screen, path, ImageMode.Centre, false);
                 Assert.NotSame(resizedViewport, screen.NewBackgroundPicture);
                 Assert.Equal(18, screen.NewBackgroundPicture.Width);
@@ -80,8 +80,8 @@ public class ImageRenderingTests
             finally
             {
                 screen.Dispose();
-                Gf.Buffer_LS_Width = originalSize.Width;
-                Gf.Buffer_LS_Height = originalSize.Height;
+                Gf.OutputScreen.BufferWidth = originalSize.Width;
+                Gf.OutputScreen.BufferHeight = originalSize.Height;
                 File.Delete(path);
             }
         });

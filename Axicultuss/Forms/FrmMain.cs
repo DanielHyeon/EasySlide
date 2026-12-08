@@ -73,12 +73,12 @@ public partial class FrmMain : Form
     {
         if (!Gf.InitAxicultusDir())
         {
-            Gf.SplashScreenCanClose = true;
+            Gf.Startup.SplashCanClose = true;
             Close();
         }
         else if (!InitFormControls())
         {
-            Gf.SplashScreenCanClose = true;
+            Gf.Startup.SplashCanClose = true;
             Close();
         }
     }
@@ -107,7 +107,7 @@ public partial class FrmMain : Form
         MainPPT.Init();
         Gf.MainFormPPT = MainPPT;
         TimerToFront.Start();
-        Gf.SplashScreenCanClose = true;
+        Gf.Startup.SplashCanClose = true;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnMonitorSettingsChanged;
         Disposed += (_, _) => Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnMonitorSettingsChanged;
         // Remote Desktop (FrmMain.Events.cs): told when the app starts inside such a session and when one connects.
@@ -556,7 +556,7 @@ public partial class FrmMain : Form
         }
         else if (name == "Def_SaveTemplate")
         {
-            SaveWorshipListTemplate(Gf.Paths.WorshipDir + Gf.CurSession + ".est", Gf.Paths.WorshipTemplatesDir);
+            SaveWorshipListTemplate(Gf.Paths.WorshipDir + Gf.OpenLists.WorshipList + ".est", Gf.Paths.WorshipTemplatesDir);
         }
         else if (name == "Def_Shadow")
         {
@@ -799,7 +799,7 @@ public partial class FrmMain : Form
         {
             ToolStripMenuItem toolStripMenuItem = (ToolStripMenuItem)sender;
             int historyIndex = DataUtil.ObjToInt(toolStripMenuItem.Tag) + 1;
-            Edit_Item(Gf.MainEditHistoryList[historyIndex].Id);
+            Edit_Item(Gf.MainHistory.Items[historyIndex].Id);
         }
         catch
         {
@@ -1341,7 +1341,7 @@ public partial class FrmMain : Form
     {
         if (DataUtil.Trim(PraiseBook.Text) != "")
         {
-            Gf.CurPraiseBook = PraiseBook.Text;
+            Gf.OpenLists.PraiseBook = PraiseBook.Text;
             Gf.PraiseBookFormat.TextStyles[3].Visible = true;
             Gf.PraiseBookFormat.TextStyles[4].Visible = true;
             for (int i = 1; i <= PraiseBookItems.Items.Count; i++)
@@ -1350,7 +1350,7 @@ public partial class FrmMain : Form
                 Gf.DocumentSongs[i].IdString = DataUtil.Trim(PraiseBookItems.Items[i - 1].SubItems[3].Text);
                 Gf.DocumentSongs[i].NumberAndInfo = "";
             }
-            if (persist) gfFileHelpers.SaveIndexFile(Gf.Paths.PraiseBookDir + Gf.CurPraiseBook + ".json", ref PraiseBookItems, UsageMode.PraiseBook, SaveAllItems: true, "", CurPraiseBookNotes);
+            if (persist) gfFileHelpers.SaveIndexFile(Gf.Paths.PraiseBookDir + Gf.OpenLists.PraiseBook + ".json", ref PraiseBookItems, UsageMode.PraiseBook, SaveAllItems: true, "", CurPraiseBookNotes);
         }
     }
 
@@ -2032,7 +2032,7 @@ public partial class FrmMain : Form
     {
         if (Gf.GetSelectedIndex(SongsList) >= 0)
         {
-            if (Gf.AxicultusMode == UsageMode.Worship)
+            if (Gf.OpenLists.Mode == UsageMode.Worship)
             {
                 AddToWorshipList();
             }
@@ -2847,13 +2847,13 @@ public partial class FrmMain : Form
         if (worshipList)
         {
             LoadWorshipList(1);
-            documentName = Gf.CurSession;
+            documentName = Gf.OpenLists.WorshipList;
             prepared = PrepareWorshipListLyricsForRTF();
         }
         else
         {
             LoadPraiseBook(1);
-            documentName = Gf.CurPraiseBook;
+            documentName = Gf.OpenLists.PraiseBook;
             prepared = PreparePraiseBookLyricsForRTF();
         }
         if (!prepared)
@@ -2980,7 +2980,7 @@ public partial class FrmMain : Form
         //}
         if (Gf.Show.Running)
         {
-            if (Gf.DualMonitorMode && Gf.Show.SongChangeShown)
+            if (Gf.OutputScreen.Dual && Gf.Show.SongChangeShown)
             {
                 Focus();
                 Gf.Show.SongChangeShown = false;
@@ -3010,7 +3010,7 @@ public partial class FrmMain : Form
 
     private void SyncNativePowerPointSlide()
     {
-        if (!Gf.DualMonitorMode || Gf.LivePowerPointRunState != Gf.LivePowerPointRun.Started ||
+        if (!Gf.OutputScreen.Dual || Gf.LivePowerPointRunState != Gf.LivePowerPointRun.Started ||
             Gf.OutputItem.Type != "P" || Gf.LiveItem.Type != "P" ||
             !string.Equals(Gf.OutputItem.Path, Gf.LiveItem.Path, StringComparison.OrdinalIgnoreCase))
             return;
@@ -3036,7 +3036,7 @@ public partial class FrmMain : Form
 
     public void Remote_SongChanged()
     {
-        if (Gf.DualMonitorMode)
+        if (Gf.OutputScreen.Dual)
         {
             LoadWorshipListItemToOutput(Gf.LiveItem.CurItemNo, Gf.LiveItem.CurSlide, NotifyLiveShow: false);
             FocusOutputArea();
@@ -3046,7 +3046,7 @@ public partial class FrmMain : Form
 
     public void Remote_SlideChanged()
     {
-        if (Gf.DualMonitorMode)
+        if (Gf.OutputScreen.Dual)
         {
             Gf.OutputItem.CurSlide = Gf.LiveItem.CurSlide;
             MoveToSlideOutputItem(Gf.OutputItem, KeyDirection.Refresh, NotifyLiveShow: false);
@@ -3057,7 +3057,7 @@ public partial class FrmMain : Form
 
     public void Remote_MovedToGapItem()
     {
-        if (Gf.DualMonitorMode)
+        if (Gf.OutputScreen.Dual)
         {
             LoadItem(ref Gf.OutputItem, "G1", "", 0);
             FocusOutputArea();
@@ -3067,7 +3067,7 @@ public partial class FrmMain : Form
 
     public void Remote_EndShow()
     {
-        if (Gf.DualMonitorMode)
+        if (Gf.OutputScreen.Dual)
         {
             GoLive(InStatus: false);
         }
@@ -3197,7 +3197,7 @@ public partial class FrmMain : Form
     private void ItemKeyPressed(SongSettings InItem, Keys KeyCode, bool ShiftKey)
     {
         // Ignored in PraiseBook mode and for the Tab key
-        if (Gf.AxicultusMode == UsageMode.PraiseBook || KeyCode == Keys.Tab)
+        if (Gf.OpenLists.Mode == UsageMode.PraiseBook || KeyCode == Keys.Tab)
         {
             return;
         }
@@ -3637,7 +3637,7 @@ public partial class FrmMain : Form
     /// </summary>
     private void ReconcileOutputWithLivePowerPoint()
     {
-        if (!Gf.Show.Running || !Gf.DualMonitorMode || Gf.OutputItem.Type != "P" || Gf.LiveItem.Type != "P"
+        if (!Gf.Show.Running || !Gf.OutputScreen.Dual || Gf.OutputItem.Type != "P" || Gf.LiveItem.Type != "P"
             || !string.Equals(Gf.OutputItem.Path, Gf.LiveItem.Path, StringComparison.OrdinalIgnoreCase))
         {
             return;
@@ -4617,7 +4617,7 @@ public partial class FrmMain : Form
                 UpdateWorshipShowIcons();
             }
         }
-        if (Gf.DualMonitorMode)
+        if (Gf.OutputScreen.Dual)
         {
             FocusOutputArea();
             Focus();
@@ -4665,7 +4665,7 @@ public partial class FrmMain : Form
                 return;
 
             FormWindowState formWindowState;
-            if (Gf.DualMonitorMode)
+            if (Gf.OutputScreen.Dual)
             {
                 Gf.Show.SongChangeShown = false;
                 formWindowState = base.WindowState;
@@ -4828,7 +4828,7 @@ public partial class FrmMain : Form
             {
             }
             FormWindowState formWindowState;
-            if (Gf.DualMonitorMode)
+            if (Gf.OutputScreen.Dual)
             {
                 Gf.Show.SongChangeShown = false;
                 formWindowState = base.WindowState;
@@ -5157,22 +5157,22 @@ public partial class FrmMain : Form
         {
             newListFormat = " ";
         }
-        string sessionFile = Gf.Paths.WorshipDir + Gf.CurSession + ".json";
+        string sessionFile = Gf.Paths.WorshipDir + Gf.OpenLists.WorshipList + ".json";
         bool sessionFileExisted = File.Exists(sessionFile);
         using FrmManageItemLists frmManageItemLists = new(newListFormat);
         frmManageItemLists.ShowDialog();
         if (frmManageItemLists.PraiseBooksListChanged)
         {
-            string curPraiseBook = Gf.CurPraiseBook;
+            string curPraiseBook = Gf.OpenLists.PraiseBook;
             PopulatePraiseBooksList();
-            Gf.CurPraiseBook = curPraiseBook;
+            Gf.OpenLists.PraiseBook = curPraiseBook;
         }
-        if (Gf.CurSession != SessionList.Text)
+        if (Gf.OpenLists.WorshipList != SessionList.Text)
         {
             WriteCurSession();
             PopulateWorshipList();
             LoadWorshipList(0);
-            SessionList.Text = Gf.CurSession;
+            SessionList.Text = Gf.OpenLists.WorshipList;
         }
         else if (frmManageItemLists.WorshipListsChanged)
         {
@@ -5199,21 +5199,21 @@ public partial class FrmMain : Form
 
     private void PraiseBooksManage()
     {
-        Gf.CurPraiseBook = PraiseBook.Text;
+        Gf.OpenLists.PraiseBook = PraiseBook.Text;
         using FrmManageItemLists frmManageItemLists = new();
         frmManageItemLists.ShowDialog();
         if (frmManageItemLists.WorshipListsChanged)
         {
-            string curSession = Gf.CurSession;
+            string curSession = Gf.OpenLists.WorshipList;
             PopulateWorshipList();
-            Gf.CurSession = curSession;
+            Gf.OpenLists.WorshipList = curSession;
         }
-        if (Gf.CurPraiseBook != PraiseBook.Text)
+        if (Gf.OpenLists.PraiseBook != PraiseBook.Text)
         {
             WriteCurPraiseBook();
             PopulatePraiseBooksList();
             LoadPraiseBook(0);
-            PraiseBook.Text = Gf.CurPraiseBook;
+            PraiseBook.Text = Gf.OpenLists.PraiseBook;
         }
         else if (frmManageItemLists.PraiseBooksListChanged)
         {
@@ -5774,9 +5774,8 @@ public partial class FrmMain : Form
         }
         if (frmOptions.MaxHistoryListChanged)
         {
-            Gf.SaveMainEditHistoryToRegistry();
+            Gf.MainHistory.Save();
             UpdateMenuEditHistory();
-            Gf.Edit_HistoryMaxChanged = true;
         }
         if (frmOptions.PreviewAreaChanged)
         {
@@ -6413,7 +6412,7 @@ public partial class FrmMain : Form
             return;
         }
 
-        string currentSession = Gf.CurSession;
+        string currentSession = Gf.OpenLists.WorshipList;
         if (string.IsNullOrEmpty(currentSession))
         {
             MessageBox.Show(UiText.Get(nameof(FrmMain), "NoWorshipListLoaded"));
@@ -6951,7 +6950,7 @@ public partial class FrmMain : Form
     {
         using FrmAbout frmAbout = new();
         frmAbout.ShowDialog();
-        Text = "Axicultuss" + ((Gf.UserString != "") ? (" - " + Gf.UserString) : "");
+        Text = "Axicultuss" + ((Gf.Registration.User != "") ? (" - " + Gf.Registration.User) : "");
     }
 
     private void AddNew()
@@ -7818,7 +7817,7 @@ public partial class FrmMain : Form
 
     private void InfoScreenList_MouseDoubleClick(object sender, MouseEventArgs e)
     {
-        if (Gf.AxicultusMode == UsageMode.Worship && Gf.GetSelectedIndex(InfoScreenList) >= 0)
+        if (Gf.OpenLists.Mode == UsageMode.Worship && Gf.GetSelectedIndex(InfoScreenList) >= 0)
         {
             AddToWorshipList();
         }
@@ -8367,7 +8366,7 @@ public partial class FrmMain : Form
 
     private void PowerpointList_MouseDoubleClick(object sender, MouseEventArgs e)
     {
-        if (Gf.AxicultusMode == UsageMode.Worship && Gf.GetSelectedIndex(PowerpointList) >= 0)
+        if (Gf.OpenLists.Mode == UsageMode.Worship && Gf.GetSelectedIndex(PowerpointList) >= 0)
         {
             AddToWorshipList();
         }
@@ -8475,7 +8474,7 @@ public partial class FrmMain : Form
 
     private void MediaList_MouseDoubleClick(object sender, MouseEventArgs e)
     {
-        if (Gf.AxicultusMode == UsageMode.Worship && Gf.GetSelectedIndex(MediaList) >= 0)
+        if (Gf.OpenLists.Mode == UsageMode.Worship && Gf.GetSelectedIndex(MediaList) >= 0)
         {
             AddToWorshipList();
         }

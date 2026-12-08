@@ -44,7 +44,7 @@ namespace Axicultus;
 			{
 				if (CreateFolder(Gf.Paths.Root))
 				{
-					Gf.RestoreSongsDatabase = true;
+					Gf.Startup.RestoreSongsDatabase = true;
 					base.DialogResult = DialogResult.OK;
 					Close();
 				}

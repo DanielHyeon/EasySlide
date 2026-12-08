@@ -46,15 +46,15 @@ public partial class FrmSplashScreen : Form
 
     private void TimerCheckClose_Tick(object sender, EventArgs e)
     {
-        if (Gf.SplashScreenBack)
+        if (Gf.Startup.SplashBack)
         {
             SplashBack(Min: true);
         }
-        if (Gf.SplashScreenFront)
+        if (Gf.Startup.SplashFront)
         {
             SplashBack(Min: false);
         }
-        if (Gf.SplashScreenCanClose)
+        if (Gf.Startup.SplashCanClose)
         {
             CloseSplash();
         }
@@ -70,8 +70,8 @@ public partial class FrmSplashScreen : Form
         {
             BringToFront();
         }
-        Gf.SplashScreenBack = false;
-        Gf.SplashScreenFront = false;
+        Gf.Startup.SplashBack = false;
+        Gf.Startup.SplashFront = false;
     }
 
     private void FrmSplashScreen_Load(object sender, EventArgs e)

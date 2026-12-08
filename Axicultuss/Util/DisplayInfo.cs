@@ -38,29 +38,10 @@ internal class DisplayInfo
     internal static void ApplyLaunchDisplays((MonitorPlacement Output, MonitorPlacement Lyrics) placement)
     {
         (Output, Lyrics) = placement;
-        Gf.LS_Left = Output.Bounds.Left;
-        Gf.LS_Top = Output.Bounds.Top;
-        Gf.LS_Width = Output.Bounds.Width;
-        Gf.LS_Height = Output.Bounds.Height;
-        Gf.DualMonitorMode = Output.IsDual;
-        Gf.OutputMonitorText = UiText.Get(nameof(DisplayInfo), !Output.Enabled ? "NoOutputMonitor" : Gf.Monitors.OutputOption == 1 ? "CustomMonitorMode"
-            : Output.IsDual ? "DualMonitorMode" : "SingleMonitorMode");
-
-        if (Gf.LS_Height >= 768)
-        {
-            Gf.Buffer_LS_Height = Gf.LS_Height;
-            Gf.Buffer_LS_Width = Gf.LS_Width;
-        }
-        else
-        {
-            float bufferScale = 768f / (float)Gf.LS_Height;
-            Gf.Buffer_LS_Height = 768;
-            Gf.Buffer_LS_Width = (int)((float)Gf.LS_Width * bufferScale);
-        }
-        Gf.ShowTopBorderSize = (int)((double)Gf.Buffer_LS_Height * Gf.TopBorderFactor);
-        Gf.AdjustedOutlineThreshold = Gf.TextLayout.OutlineFontSizeThreshold * Gf.Buffer_LS_Width / 960;
-
-        Gf.LM_Width = Lyrics.Bounds.Width;
+        Gf.OutputScreen.Apply(Output.Bounds, Output.IsDual,
+            UiText.Get(nameof(DisplayInfo), !Output.Enabled ? "NoOutputMonitor" : Gf.Monitors.OutputOption == 1 ? "CustomMonitorMode"
+                : Output.IsDual ? "DualMonitorMode" : "SingleMonitorMode"),
+            Lyrics.Bounds.Width);
     }
 
     public static Screen getPrimaryDisplay()

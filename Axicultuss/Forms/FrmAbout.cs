@@ -23,15 +23,15 @@ namespace Axicultus;
 			lblRegDetails.Text = RegUtil.GetRegValue("config", "RegistrationUser", "");
 			lblVersion.Text = UiText.Format(nameof(FrmAbout), "SoftwareVersion", "5.0.0");
 			lblCopyright.Text = "Copyright " + '©' + " 2019 daniel park revision";
-			lbleula.Text = Gf.EULA;
+			lbleula.Text = LegalText.Eula;
 			lbleula.SelectionStart = 0;
 			lbleula.SelectionLength = 0;
 		}
 
 		private void BtnOK_Click(object sender, EventArgs e)
 		{
-			Gf.UserString = DataUtil.Trim(lblRegDetails.Text);
-			RegUtil.SaveRegValue("config", "RegistrationUser", Gf.UserString);
+			Gf.Registration.User = DataUtil.Trim(lblRegDetails.Text);
+			RegUtil.SaveRegValue("config", "RegistrationUser", Gf.Registration.User);
 		}
 
 		private void linkLabel1_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)

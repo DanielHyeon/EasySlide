@@ -397,7 +397,7 @@ public partial class FrmMain : Form
         if (!InitFormLoad)
         {
             Cursor = Cursors.WaitCursor;
-            Gf.CurPraiseBook = DataUtil.Trim(PraiseBook.Text);
+            Gf.OpenLists.PraiseBook = DataUtil.Trim(PraiseBook.Text);
             LoadPraiseBook(0);
             PraiseBookIndexChanged();
             ShowStatusBarSummary();
@@ -527,7 +527,7 @@ public partial class FrmMain : Form
 
     private void ApplyWorshipMode()
     {
-        Gf.AxicultusMode = UsageMode.Worship;
+        Gf.OpenLists.Mode = UsageMode.Worship;
         ModeEnableItems(EnableWorshipMode: true);
         LoadWorshipList(1);
         WorshipListIndexChanged();
@@ -538,7 +538,7 @@ public partial class FrmMain : Form
     private void ApplyPraisebookMode()
     {
         Cursor = Cursors.WaitCursor;
-        Gf.AxicultusMode = UsageMode.PraiseBook;
+        Gf.OpenLists.Mode = UsageMode.PraiseBook;
         ModeEnableItems(EnableWorshipMode: false);
         if (PraiseBook.Text == "")
         {
@@ -581,7 +581,7 @@ public partial class FrmMain : Form
         if (DataUtil.Trim(PraiseBook.Text) != "")
         {
             ListViewItem listViewItem = new();
-            string inFileName = Gf.Paths.PraiseBookDir + Gf.CurPraiseBook + ".json";
+            string inFileName = Gf.Paths.PraiseBookDir + Gf.OpenLists.PraiseBook + ".json";
             if (original == null) gfFileHelpers.LoadFileContents(inFileName, ref InContents);
             else InContents = original;
             int headerLength = Gf.Load32HeaderData(inFileName, InContents, ref Gf.HeaderData);
@@ -704,7 +704,7 @@ public partial class FrmMain : Form
             if (InFileName != "")
             {
                 SessionList.Items.Add(InFileName);
-                if (Gf.CurSession == InFileName)
+                if (Gf.OpenLists.WorshipList == InFileName)
                 {
                     currentSessionListed = true;
                 }
@@ -712,18 +712,18 @@ public partial class FrmMain : Form
         }
         if (currentSessionListed)
         {
-            SessionList.Text = Gf.CurSession;
+            SessionList.Text = Gf.OpenLists.WorshipList;
         }
         else if (SessionList.Items.Count > 0)
         {
             SessionList.SelectedIndex = 0;
-            Gf.CurSession = SessionList.Items[0].ToString();
+            Gf.OpenLists.WorshipList = SessionList.Items[0].ToString();
         }
         else
         {
-            Gf.CurSession = "Worship Service";
-            new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.SystemID, Gf.GetListFormat(""), "", []).Save(Gf.Paths.WorshipDir + Gf.CurSession + ".json");
-            SessionList.Items.Add(Gf.CurSession);
+            Gf.OpenLists.WorshipList = "Worship Service";
+            new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.Registration.SystemId, Gf.GetListFormat(""), "", []).Save(Gf.Paths.WorshipDir + Gf.OpenLists.WorshipList + ".json");
+            SessionList.Items.Add(Gf.OpenLists.WorshipList);
             SessionList.SelectedIndex = 0;
         }
         SessionList_Change();
@@ -746,7 +746,7 @@ public partial class FrmMain : Form
             if (InFileName != "")
             {
                 PraiseBook.Items.Add(InFileName);
-                if (Gf.CurPraiseBook == InFileName)
+                if (Gf.OpenLists.PraiseBook == InFileName)
                 {
                     currentPraiseBookListed = true;
                 }
@@ -754,21 +754,21 @@ public partial class FrmMain : Form
         }
         if (currentPraiseBookListed)
         {
-            PraiseBook.Text = Gf.CurPraiseBook;
+            PraiseBook.Text = Gf.OpenLists.PraiseBook;
         }
         else if (PraiseBook.Items.Count > 0)
         {
             PraiseBook.SelectedIndex = 0;
-            Gf.CurPraiseBook = PraiseBook.Items[0].ToString();
+            Gf.OpenLists.PraiseBook = PraiseBook.Items[0].ToString();
         }
         else
         {
-            Gf.CurPraiseBook = "PraiseBook 1";
-            new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.SystemID, Gf.GetListFormat(""), "", []).Save(Gf.Paths.PraiseBookDir + Gf.CurPraiseBook + ".json");
-            PraiseBook.Items.Add(Gf.CurPraiseBook);
+            Gf.OpenLists.PraiseBook = "PraiseBook 1";
+            new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.Registration.SystemId, Gf.GetListFormat(""), "", []).Save(Gf.Paths.PraiseBookDir + Gf.OpenLists.PraiseBook + ".json");
+            PraiseBook.Items.Add(Gf.OpenLists.PraiseBook);
             PraiseBook.SelectedIndex = 0;
         }
-        PraiseBook.Text = Gf.CurPraiseBook;
+        PraiseBook.Text = Gf.OpenLists.PraiseBook;
     }
 
     private void ApplyUseSongNumbers(bool InUseSongNumbers)
@@ -1252,7 +1252,7 @@ public partial class FrmMain : Form
 
     private void SessionList_Change()
     {
-        Gf.CurSession = SessionList.Text;
+        Gf.OpenLists.WorshipList = SessionList.Text;
         Cursor = Cursors.WaitCursor;
         LoadWorshipList(0);
         WriteCurSession();
@@ -1266,17 +1266,17 @@ public partial class FrmMain : Form
 
     private static void WriteCurSession()
     {
-        RegUtil.SaveRegValue("config", "current_session", Gf.CurSession);
+        RegUtil.SaveRegValue("config", "current_session", Gf.OpenLists.WorshipList);
     }
 
     private static void WriteCurPraiseBook()
     {
-        RegUtil.SaveRegValue("config", "current_praisebook", Gf.CurPraiseBook);
+        RegUtil.SaveRegValue("config", "current_praisebook", Gf.OpenLists.PraiseBook);
     }
 
     private void LoadWorshipList(int DataType)
     {
-        string inFileName = Gf.Paths.WorshipDir + Gf.CurSession + ".json";
+        string inFileName = Gf.Paths.WorshipDir + Gf.OpenLists.WorshipList + ".json";
         LoadWorshipList(DataType, inFileName);
     }
 
@@ -1291,7 +1291,7 @@ public partial class FrmMain : Form
 
     private void LoadPraiseBook(int DataType)
     {
-        string inFileName = Gf.Paths.PraiseBookDir + Gf.CurPraiseBook + ".json";
+        string inFileName = Gf.Paths.PraiseBookDir + Gf.OpenLists.PraiseBook + ".json";
         LoadIndexFile(DataType, inFileName, ref PraiseBookItems, UsageMode.PraiseBook, ref CurPraiseBookNotes);
     }
 
@@ -1321,7 +1321,7 @@ public partial class FrmMain : Form
                 return "";
             }
             string format = document.FormatData ?? "";
-            WorshipListIDOK = Gf.SystemID == document.SystemId;
+            WorshipListIDOK = Gf.Registration.SystemId == document.SystemId;
             if (DataType == 2) return format;
             Gf.LoadHeaderData(format, ref Gf.HeaderData, '>');
             Gf.ApplyHeaderData();
@@ -1354,7 +1354,7 @@ public partial class FrmMain : Form
     private void Load32WorshipList(int DataType, string original = null)
     {
         Gf.TotalMusicFiles = -1;
-        string inFileName = Gf.Paths.WorshipDir + Gf.CurSession + ".json";
+        string inFileName = Gf.Paths.WorshipDir + Gf.OpenLists.WorshipList + ".json";
         if (original == null) gfFileHelpers.LoadFileContents(inFileName, ref InContents);
         else InContents = original;
         int headerLength = Gf.Load32HeaderData(inFileName, InContents, ref Gf.HeaderData);
@@ -1469,7 +1469,7 @@ public partial class FrmMain : Form
         {
             var document = ServiceListDocument.Read(File.ReadAllText(InFileName));
             using var connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
-            WorshipListIDOK = Gf.SystemID == document.SystemId;
+            WorshipListIDOK = Gf.Registration.SystemId == document.SystemId;
             InNotes += document.Notes;
             foreach (var entry in document.Items)
             {
@@ -1690,7 +1690,7 @@ public partial class FrmMain : Form
 
         if (!UpdatingFormatFields)
         {
-            Gf.CurSession = SessionList.Text;
+            Gf.OpenLists.WorshipList = SessionList.Text;
             for (int i = 1; i <= WorshipListItems.Items.Count; i++)
             {
                 Gf.WorshipSongs[i].Title = Gf.RemoveMusicSym(DataUtil.Trim(WorshipListItems.Items[i - 1].Text));
@@ -1700,7 +1700,7 @@ public partial class FrmMain : Form
             }
             Gf.TotalWorshipListItems = WorshipListItems.Items.Count;
 
-            string filePath = Gf.Paths.WorshipDir + Gf.CurSession + ".json";
+            string filePath = Gf.Paths.WorshipDir + Gf.OpenLists.WorshipList + ".json";
 
             // Get file size BEFORE save
             long fileSizeBefore = -1;
@@ -1904,7 +1904,7 @@ public partial class FrmMain : Form
                 outputPowerpointLoadSerial++;
                 // The run above made the slide show topmost; the show window must stay above it.
                 LiveShow?.KeepAboveSlideShow();
-                if (Gf.DualMonitorMode)
+                if (Gf.OutputScreen.Dual)
                 {
                     if (MainPPT.LastRunStarted)
                     {
@@ -2267,7 +2267,7 @@ public partial class FrmMain : Form
         }
         else if (InItem.Type == "D")
         {
-            if (Gf.AxicultusMode == UsageMode.Worship)
+            if (Gf.OpenLists.Mode == UsageMode.Worship)
             {
                 InItem.CurSlide = clampedSlide;
                 ShowSlide(ref InItem, TransitionAction);
@@ -2279,7 +2279,7 @@ public partial class FrmMain : Form
         }
         else if (InItem.Type is "B" or "T" or "I" or "W" or "G")
         {
-            if (Gf.AxicultusMode == UsageMode.Worship)
+            if (Gf.OpenLists.Mode == UsageMode.Worship)
             {
                 InItem.CurSlide = clampedSlide;
                 ShowSlide(ref InItem, TransitionAction);
@@ -2287,7 +2287,7 @@ public partial class FrmMain : Form
         }
         else if (InItem.Type is "M" or "G")
         {
-            if (Gf.AxicultusMode == UsageMode.Worship)
+            if (Gf.OpenLists.Mode == UsageMode.Worship)
             {
                 InItem.CurSlide = 1;
                 ShowSlide(ref InItem, TransitionAction);
@@ -2427,30 +2427,16 @@ public partial class FrmMain : Form
 
     private void EnableEditHistory()
     {
-        Gf.LoadRegistryMainEditHistory();
+        Gf.MainHistory.Load();
         UpdateMenuEditHistory();
     }
 
     private void AddToEditHistory(string InItemID)
     {
-        if (Gf.GetItemTitle(InItemID) != "" && Gf.MainEditHistoryList[1].Id != InItemID)
+        if (Gf.MainHistory.Add(InItemID))
         {
-            if (Gf.TotalMainEditHistory < Gf.MaxUserEditHistory)
-            {
-                Gf.TotalMainEditHistory++;
-            }
-            else
-            {
-                Gf.TotalMainEditHistory = Gf.MaxUserEditHistory;
-            }
-            for (int historyIndex = Gf.TotalMainEditHistory; historyIndex >= 2; historyIndex--)
-            {
-                Gf.MainEditHistoryList[historyIndex].Id = Gf.MainEditHistoryList[historyIndex - 1].Id;
-            }
-            Gf.MainEditHistoryList[1].Id = InItemID;
-            Gf.RemoveDuplicateEditorHistoryItems(ref Gf.MainEditHistoryList, ref Gf.TotalMainEditHistory);
             UpdateMenuEditHistory();
-            Gf.SaveMainEditHistoryToRegistry();
+            Gf.MainHistory.Save();
         }
     }
 
@@ -2458,36 +2444,19 @@ public partial class FrmMain : Form
     {
         try
         {
-            int keptCount = 0;
             string itemType = "";
-            string itemTitle = "";
-            for (int i = 1; i <= Gf.TotalMainEditHistory; i++)
-            {
-                itemTitle = Gf.GetItemTitle(Gf.MainEditHistoryList[i].Id);
-                if (itemTitle != "" && Gf.MainEditHistoryList[keptCount].Id != Gf.MainEditHistoryList[i].Id)
-                {
-                    keptCount++;
-                    Gf.MainEditHistoryList[keptCount].Id = Gf.MainEditHistoryList[i].Id;
-                    Gf.MainEditHistoryList[keptCount].Title = itemTitle;
-                }
-            }
-            Gf.TotalMainEditHistory = keptCount;
-            for (int i = Gf.TotalMainEditHistory + 1; i <= Gf.AbsoluteMaxHitoryItems; i++)
-            {
-                Gf.MainEditHistoryList[i].Id = "";
-                Gf.MainEditHistoryList[i].Title = "";
-            }
+            Gf.MainHistory.Refresh();
             for (int i = 1; i < Gf.AbsoluteMaxHitoryItems; i++)
             {
-                Menu_EditHistoryList.DropDownItems[i - 1].Text = i + " " + Gf.MainEditHistoryList[i].Title;
-                if (i > Gf.TotalMainEditHistory)
+                Menu_EditHistoryList.DropDownItems[i - 1].Text = i + " " + Gf.MainHistory.Items[i].Title;
+                if (i > Gf.MainHistory.Count)
                 {
                     Menu_EditHistoryList.DropDownItems[i - 1].Visible = false;
                 }
                 else
                 {
                     Menu_EditHistoryList.DropDownItems[i - 1].Visible = true;
-                    itemType = DataUtil.Left(Gf.MainEditHistoryList[i].Id, 1);
+                    itemType = DataUtil.Left(Gf.MainHistory.Items[i].Id, 1);
                     if (itemType == "D")
                     {
                         Menu_EditHistoryList.DropDownItems[i - 1].Image = Resources.ES_16;
