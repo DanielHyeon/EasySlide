@@ -145,25 +145,27 @@ namespace Axicultus;
             };
             fontSize = DisplayFontSize(fontSizes[formatIndex], buffer_LS_Width, i, InItem.FolderNo);
 				previewFontSize = (double)fontSize / previewFactor;
+				// The item's fonts are only measured here; elsewhere only their name, style and size are read,
+				// so the ones replaced can be disposed.
 				try
 				{
-					InItem.Lyrics[i].FS_Font = new Font(fontNames[formatIndex], fontSize, fontStyle);
-					InItem.Lyrics[i].FS_ChorusFont = new Font(fontNames[formatIndex], fontSize, chorusFontStyle);
+					ReplaceFont(ref InItem.Lyrics[i].FS_Font, new Font(fontNames[formatIndex], fontSize, fontStyle));
+					ReplaceFont(ref InItem.Lyrics[i].FS_ChorusFont, new Font(fontNames[formatIndex], fontSize, chorusFontStyle));
 				}
 				catch
 				{
-					InItem.Lyrics[i].FS_Font = new Font("Microsoft Sans Serif", fontSize, fontStyle);
-					InItem.Lyrics[i].FS_ChorusFont = new Font("Microsoft Sans Serif", fontSize, chorusFontStyle);
+					ReplaceFont(ref InItem.Lyrics[i].FS_Font, new Font("Microsoft Sans Serif", fontSize, fontStyle));
+					ReplaceFont(ref InItem.Lyrics[i].FS_ChorusFont, new Font("Microsoft Sans Serif", fontSize, chorusFontStyle));
 				}
 				try
 				{
-					InItem.Lyrics[i].Font = new Font(fontNames[formatIndex], (float)((previewFontSize > 0.0) ? previewFontSize : 1.0), fontStyle);
-					InItem.Lyrics[i].ChorusFont = new Font(fontNames[formatIndex], (float)((previewFontSize > 0.0) ? previewFontSize : 1.0), chorusFontStyle);
+					ReplaceFont(ref InItem.Lyrics[i].Font, new Font(fontNames[formatIndex], (float)((previewFontSize > 0.0) ? previewFontSize : 1.0), fontStyle));
+					ReplaceFont(ref InItem.Lyrics[i].ChorusFont, new Font(fontNames[formatIndex], (float)((previewFontSize > 0.0) ? previewFontSize : 1.0), chorusFontStyle));
 				}
 				catch
 				{
-					InItem.Lyrics[i].Font = new Font("Microsoft Sans Serif", (float)((previewFontSize > 0.0) ? previewFontSize : 1.0), fontStyle);
-					InItem.Lyrics[i].ChorusFont = new Font("Microsoft Sans Serif", (float)((previewFontSize > 0.0) ? previewFontSize : 1.0), chorusFontStyle);
+					ReplaceFont(ref InItem.Lyrics[i].Font, new Font("Microsoft Sans Serif", (float)((previewFontSize > 0.0) ? previewFontSize : 1.0), fontStyle));
+					ReplaceFont(ref InItem.Lyrics[i].ChorusFont, new Font("Microsoft Sans Serif", (float)((previewFontSize > 0.0) ? previewFontSize : 1.0), chorusFontStyle));
 				}
 			}
 			double headingHeight = (double)graphics.MeasureString("A", InItem.Lyrics[2].FS_Font, layoutArea).Height * 1.1;
@@ -231,7 +233,7 @@ namespace Axicultus;
 			while (graphics.MeasureString("A", font, layoutArea).Height > (float)(InItem.Lyrics[i].FS_Height * 9 / 20) && font.Size > 1f)
 			{
 				fontSize--;
-				font = new Font(font.Name, fontSize, fontStyle);
+				ReplaceFont(ref font, new Font(font.Name, fontSize, fontStyle));
 			}
 			fontSize = (int)font.Size + 1;
 			previewFontSize = (double)font.Size / previewFactor;
@@ -241,8 +243,9 @@ namespace Axicultus;
 			InItem.Lyrics[i].Top = (int)((double)InItem.Lyrics[i].FS_Top / previewFactor);
 			InItem.Lyrics[i].Height = (int)((double)InItem.Lyrics[i].FS_Height / previewFactor);
 			InItem.Lyrics[i].Height_R2Bound = (int)((double)InItem.Lyrics[i].FS_Height_R2Bound / previewFactor);
-			InItem.Lyrics[i].FS_Font = new Font(font.Name, fontSize, fontStyle);
-			InItem.Lyrics[i].Font = new Font(font.Name, (!(previewFontSize > 0.0)) ? 1 : ((int)previewFontSize), fontStyle);
+			ReplaceFont(ref InItem.Lyrics[i].FS_Font, new Font(font.Name, fontSize, fontStyle));
+			ReplaceFont(ref InItem.Lyrics[i].Font, new Font(font.Name, (!(previewFontSize > 0.0)) ? 1 : ((int)previewFontSize), fontStyle));
+			font.Dispose();
 			//graphics.Dispose();
 			//image.Dispose();
 		}

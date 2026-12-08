@@ -407,7 +407,7 @@ public partial class FrmMain : Form
 
     private void Def_Media_Clicked()
     {
-        FrmMediaPlayerControl frmMediaPlayerControl = new();
+        using FrmMediaPlayerControl frmMediaPlayerControl = new();
         Gf.MPC_Type = MPCType.Session;
         Gf.Temp_MediaTitle1 = "";
         Gf.Temp_MediaTitle2 = "";
@@ -562,7 +562,7 @@ public partial class FrmMain : Form
 
     private void Ind_Media_Clicked()
     {
-        FrmMediaPlayerControl frmMediaPlayerControl = new();
+        using FrmMediaPlayerControl frmMediaPlayerControl = new();
         Gf.MPC_Type = MPCType.Individual;
         Gf.Temp_MediaItemType = Gf.PreviewItem.Type;
         Gf.Temp_MediaTitle1 = Gf.PreviewItem.Title;

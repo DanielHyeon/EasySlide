@@ -1091,13 +1091,13 @@ namespace Axicultus;
 		{
 			if (Region is 0 or 1)
 			{
-				LabeltbLyrics.Font = new Font(LabeltbLyrics.Font, FontStyle.Bold);
+				Gf.SetControlFont(LabeltbLyrics, new Font(LabeltbLyrics.Font, FontStyle.Bold));
 				LabeltbLyrics.BackColor = Color.Yellow;
 				LabeltbLyrics.Text = MsgText;
 			}
 			if (Region is 0 or 2)
 			{
-				LabeltbLyrics2.Font = new Font(LabeltbLyrics2.Font, FontStyle.Bold);
+				Gf.SetControlFont(LabeltbLyrics2, new Font(LabeltbLyrics2.Font, FontStyle.Bold));
 				LabeltbLyrics2.BackColor = Color.Yellow;
 				LabeltbLyrics2.Text = MsgText;
 			}
@@ -1107,14 +1107,14 @@ namespace Axicultus;
 		{
 			if (Region is 0 or 1)
 			{
-				LabeltbLyrics.Font = new Font(LabeltbLyrics.Font, FontStyle.Regular);
+				Gf.SetControlFont(LabeltbLyrics, new Font(LabeltbLyrics.Font, FontStyle.Regular));
 				LabeltbLyrics.BackColor = label2.BackColor;
 				LabeltbLyrics.Text = SetRightToLeft1 ? UiText.Get(nameof(FrmInfoScreen), "Region1RightToLeft") : UiText.Get(nameof(FrmInfoScreen), "Region1");
 				ScreenBreak1Available = false;
 			}
 			if (Region is 0 or 2)
 			{
-				LabeltbLyrics2.Font = new Font(LabeltbLyrics2.Font, FontStyle.Regular);
+				Gf.SetControlFont(LabeltbLyrics2, new Font(LabeltbLyrics2.Font, FontStyle.Regular));
 				LabeltbLyrics2.BackColor = label2.BackColor;
 				LabeltbLyrics2.Text = SetRightToLeft2 ? UiText.Get(nameof(FrmInfoScreen), "Region2RightToLeft") : UiText.Get(nameof(FrmInfoScreen), "Region2");
 				ScreenBreak2Available = false;
@@ -2393,7 +2393,7 @@ namespace Axicultus;
 			{
 				Gf.Lookup_NameSelected = "*" + DataUtil.Trim(SongTitle2.Text) + "*";
 			}
-			FrmLookupTitles frmLookupTitles = new();
+			using FrmLookupTitles frmLookupTitles = new();
 			if (frmLookupTitles.ShowDialog() == DialogResult.OK && Gf.Lookup_NameSelected != "")
 			{
 				SongTitle2.Text = Gf.Lookup_NameSelected;

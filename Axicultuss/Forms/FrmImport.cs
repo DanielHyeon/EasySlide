@@ -881,7 +881,7 @@ public partial class FrmImport : Form
 			if (strExt == ".mdb")
 			{
 				Gf.Import_AccessFileName = ImportFileName;
-				FrmImportAccessHelper frmImportAccessHelper = new();
+				using FrmImportAccessHelper frmImportAccessHelper = new();
 				if (frmImportAccessHelper.ShowDialog() == DialogResult.OK)
 				{
 					Update();
@@ -1068,7 +1068,7 @@ public partial class FrmImport : Form
 			else if (string.Equals(Path.GetExtension(importPath), ".mdb", StringComparison.OrdinalIgnoreCase))
 			{
 				Gf.Import_AccessFileName = importPath;
-				FrmImportAccessHelper frmImportAccessHelper = new();
+				using FrmImportAccessHelper frmImportAccessHelper = new();
 				if (frmImportAccessHelper.ShowDialog() == DialogResult.OK)
 				{
 					Import_AccessDatabase(importPath, UsedHelper: true);

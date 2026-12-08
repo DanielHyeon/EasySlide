@@ -162,7 +162,7 @@ namespace Axicultus;
 		{
 			Gf.NameChangeAction = 1;
 			Gf.NameChangeSucceeded = false;
-			FrmUpdateFileName frmUpdateFileName = new();
+			using FrmUpdateFileName frmUpdateFileName = new();
 			if (frmUpdateFileName.ShowDialog() == DialogResult.OK)
 			{
 				UpdateLists();
@@ -260,7 +260,7 @@ namespace Axicultus;
 			}
 			Gf.SelectedListName = ItemList.SelectedItems[0].Text;
 			bool renamingSelectedList = (Gf.SelectedListName == CurFile) ? true : false;
-			FrmUpdateFileName frmUpdateFileName = new();
+			using FrmUpdateFileName frmUpdateFileName = new();
 			if (frmUpdateFileName.ShowDialog() == DialogResult.OK)
 			{
 				if (renamingSelectedList)
@@ -319,7 +319,7 @@ namespace Axicultus;
 			}
 			string selectedListName = ItemList.SelectedItems[0].Text;
 			Gf.SelectedListName = InputDir + selectedListName + Ext_ToUse;
-			FrmUpdateFileName frmUpdateFileName = new();
+			using FrmUpdateFileName frmUpdateFileName = new();
 			Gf.NameChangeSucceeded = false;
 			if (Gf.AxicultusMode == UsageMode.Worship)
 			{

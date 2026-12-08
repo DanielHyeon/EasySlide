@@ -74,8 +74,6 @@ namespace Axicultus;
 
 		private int LoadRepaintCount = 0;
 
-		private Cursor LiveCursor;
-
 		private FrmLaunchMediaPlayer liveMediaWindow;
 		private MonitorPlacement liveMediaPlacement;
 
@@ -112,18 +110,12 @@ namespace Axicultus;
 			StartInitCompleted = false;
 			if (FormFirstLoad)
 			{
-				Bitmap bitmap = new(55, 25);
-				Graphics graphics = Graphics.FromImage(bitmap);
-				IntPtr hicon = bitmap.GetHicon();
-				LiveCursor = new Cursor(hicon);
-				Cursor = LiveCursor;
+				Cursor = DShowLib.HiddenCursor;
 				InitForm();
 				LiveScreen.MouseUp += FrmLiveShow_MouseUp;
 				LiveScreen.MouseDown += FrmLiveShow_MouseDown;
 				//LyricsWindow.OnMessage += LyricsWindow_OnMessage;
-				LiveScreen.Cursor = LiveCursor;
-				bitmap.Dispose();
-				graphics.Dispose();
+				LiveScreen.Cursor = DShowLib.HiddenCursor;
 			}
 			FirstLoadCompleted = true;
 			StartInitCompleted = Gf.ShowRunning;
@@ -995,7 +987,7 @@ namespace Axicultus;
 			case Keys.F1:
 			{
 				SetScreenOnTop(StartTimer: false);
-				FrmHelp frmHelp = new();
+				using FrmHelp frmHelp = new();
 				frmHelp.ShowDialog();
 				SetScreenOnTop(StartTimer: true);
 				return;
