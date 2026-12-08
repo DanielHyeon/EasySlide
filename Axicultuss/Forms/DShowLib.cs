@@ -85,21 +85,21 @@ namespace Axicultus;
 
 		public MouseButtons MouseBtnPressed = MouseButtons.Left;
 
-		private Cursor LiveCursor;
+		// One for the process: a Cursor made from an icon handle does not own it, so one per instance leaked a handle.
+		internal static readonly Cursor HiddenCursor = CreateHiddenCursor();
 
+		private static Cursor CreateHiddenCursor()
+		{
+			using Bitmap bitmap = new(55, 25);
+			return new Cursor(bitmap.GetHicon());
+		}
 
 		public DShowLib()
 		{
 			BackColor = Gf.TransparentColour;
-			Bitmap bitmap = new(55, 25);
-			//Graphics graphics = Graphics.FromImage(bitmap);
-			IntPtr hicon = bitmap.GetHicon();
-			LiveCursor = new Cursor(hicon);
-			Cursor = LiveCursor;
+			Cursor = HiddenCursor;
 			base.MouseDown += DShowLib_MouseDown;
 			base.MouseUp += DShowLib_MouseUp;
-        //bitmap.Dispose();
-        //graphics.Dispose();
     }
 
 		private void DShowLib_MouseDown(object sender, MouseEventArgs e)
