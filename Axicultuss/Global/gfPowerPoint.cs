@@ -579,7 +579,7 @@ internal unsafe partial class Gf
 			// Dual monitor show only: there the show window is transparent over a PowerPoint item, so the
 			// slide show must sit above other applications' windows on the output monitor. In single monitor
 			// mode the show window covers the screen and keeps itself on top with its own timer.
-			var target = !ShowLiveCam && Gf.DualMonitorSelectAutoOption == 1
+			var target = !ShowLiveCam && Gf.Monitors.OutputOption == 1
 				? new Rectangle(LS_Left, LS_Top, LS_Width, LS_Height)
 				: MonitorLayout.FindDisplay(DisplayInfo.GetDisplays(), DisplayInfo.ActiveOutputMonitorName)?.Bounds ?? Rectangle.Empty;
 			InPPT.TargetBounds = target.Width > 0 && target.Height > 0 ? (target.Left, target.Top, target.Width, target.Height) : null;

@@ -84,7 +84,7 @@ public partial class FrmMain : Form
     /// </summary>
     private bool InitFormControls()
     {
-        Gf.isScreenWideMode = ((DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "IsMonitorWide", 0)) > 0) ? true : false);
+        Gf.Monitors.Wide = ((DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "IsMonitorWide", 0)) > 0) ? true : false);
 
         Gf.ShowTaskBar();
         int mainLeft = RegUtil.GetRegValue("settings", "MainLeft", -1);
@@ -205,7 +205,7 @@ public partial class FrmMain : Form
         int indicatorHeight = AdjustForIndicator ? panelOutputLM1.Height : 0;
         var available = new Rectangle(0, 0, InPanelContainer.Width * 18 / 20,
             Math.Max(0, InPanelContainer.Height - indicatorHeight - 15));
-        Size size = MonitorLayout.Fit(available, Gf.isScreenWideMode).Size;
+        Size size = MonitorLayout.Fit(available, Gf.Monitors.Wide).Size;
         int shade = size.Height / 40;
         InHolder.SetBounds((InPanelContainer.Width - size.Width - shade) / 2,
             (InPanelContainer.Height - indicatorHeight - size.Height) / 2, size.Width, size.Height);
@@ -235,7 +235,7 @@ public partial class FrmMain : Form
             // daniel
             // holderWidth = holderHeight * 4 / 3;
 
-            //if (Gf.isScreenWideMode)
+            //if (Gf.Monitors.Wide)
             //    holderWidth = holderHeight * 5 / 3;
             //else
             holderWidth = holderHeight * 4 / 3;

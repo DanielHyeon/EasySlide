@@ -591,9 +591,6 @@ namespace Axicultus;
 				EditOpenDocumentDir = DocumentsDir;
 			}
 
-			OutputMonitorName = RegUtil.GetRegValue("options", "OutputmonitorName", MonitorLayout.Auto);
-			LyricsMonitorName = RegUtil.GetRegValue("options", "LyricsMonitorName", "None");
-
 			BibleText_FontSize = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "BibleTextFontSize", 8));
 			if ((BibleText_FontSize < 8) | (BibleText_FontSize > 20))
 			{
@@ -615,35 +612,7 @@ namespace Axicultus;
 			ReferenceAlertPickName = RegUtil.GetRegValue("options", "ReferenceAlertPickName", "");
 			ReferenceAlertPickSubstitute = RegUtil.GetRegValue("options", "ReferenceAlertPickSubstitute", "");
 			ReferenceAlertPickSeparator = RegUtil.GetRegValue("options", "ReferenceAlertPickSeparator", ",");
-			MonitorRegistrySettings.MigrateLegacyDualMonitorValues(RegUtil.Settings);
-			DMAlwaysUseSecondaryMonitor = MonitorRegistrySettings.ReadDualMonitorValue(RegUtil.Settings, RegUtil.Reg_DMAlwaysUse, 1) > 0;
-			isScreenWideMode = ((DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "IsMonitorWide", 0)) > 0) ? true : false);
-
-			DualMonitorSelectAutoOption = MonitorRegistrySettings.ReadDualMonitorValue(RegUtil.Settings, RegUtil.Reg_DMOption, 0);
-			if ((DualMonitorSelectAutoOption < 0) | (DualMonitorSelectAutoOption > 1))
-			{
-				/// 모니???�택 ?�션
-				/// 0??경우 ?�용?��? 리스?�에???�택?�여 ?�동?�로 PPT ?�치�??�는??
-				/// 1??경우 ?�용?��? 커스?�?�로 모니???�치�??�동?�로 ?�력?�다.
-				DualMonitorSelectAutoOption = 0;
-			}
-			DMOption1Left = MonitorRegistrySettings.ReadDualMonitorValue(RegUtil.Settings, RegUtil.Reg_DMOptionCusLeft, 0);
-			if ((DMOption1Left < -9999) | (DMOption1Left > 9999))
-			{
-				DMOption1Left = 0;
-			}
-			DMOption1Top = MonitorRegistrySettings.ReadDualMonitorValue(RegUtil.Settings, RegUtil.Reg_DMOptionCusTop, 0);
-			if ((DMOption1Top < -9999) | (DMOption1Top > 9999))
-			{
-				DMOption1Top = 0;
-			}
-			DMOption1Width = MonitorRegistrySettings.ReadDualMonitorValue(RegUtil.Settings, RegUtil.Reg_DMOptionCusWidth, 1);
-			if ((DMOption1Width < 1) | (DMOption1Width > 9999))
-			{
-				DMOption1Width = 100;
-			}
-
-			DMOption1AsSingleMonitor = ((DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "DualMonitorOptionCustomAsSingle", 0)) > 0) ? true : false);
+			Monitors.Load();
 			DisableSreenSaver = ((DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "DisableSreenSaver", 1)) > 0) ? true : false);
 			VideoSize = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "VideoSize", 100));
 			if ((VideoSize < 25) | (VideoSize > 100))
@@ -654,27 +623,6 @@ namespace Axicultus;
 			if ((VideoVAlign < 0) | (VideoVAlign > 2))
 			{
 				VideoVAlign = 1;
-			}
-			LMAlwaysUseSecondaryMonitor = ((DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "AlwaysTrySecondaryLyricsMonitor", 1)) > 0) ? true : false);
-			LMSelectAutoOption = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LyricsMonitorOption", 0));
-			if ((LMSelectAutoOption < 0) | (LMSelectAutoOption > 1))
-			{
-				LMSelectAutoOption = 0;
-			}
-			LMOption1Left = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LyricsMonitorOptionCustomLeft", 0));
-			if ((LMOption1Left < -9999) | (LMOption1Left > 9999))
-			{
-				LMOption1Left = 0;
-			}
-			LMOption1Top = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LyricsMonitorOptionCustomTop", 0));
-			if ((LMOption1Top < -9999) | (LMOption1Top > 9999))
-			{
-				LMOption1Top = 0;
-			}
-			LMOption1Width = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LyricsMonitorOptionCustomWidth", 1));
-			if ((LMOption1Width < 1) | (LMOption1Width > 9999))
-			{
-				LMOption1Width = 100;
 			}
 
 			LyricsMonitor.Load();

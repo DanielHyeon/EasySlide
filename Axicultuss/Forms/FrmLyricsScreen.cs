@@ -153,8 +153,8 @@ public partial class FrmLyricsScreen : Form
 		//private void SetShowWindow()
 		//{
 		//	InitFormLoad = true;
-		//	//if ((Gf.LyricsMonitorNumber > 0 || Gf.LMSelectAutoOption > 0) && Gf.LMSelectAutoOption != 2)
-		//	if ((Gf.LyricsMonitorNumber == Gf.GetSecondryMonitorIndex() || Gf.LMSelectAutoOption > 0) && Gf.LMSelectAutoOption != 2)
+		//	//if ((Gf.LyricsMonitorNumber > 0 || Gf.Monitors.LyricsOption > 0) && Gf.Monitors.LyricsOption != 2)
+		//	if ((Gf.LyricsMonitorNumber == Gf.GetSecondryMonitorIndex() || Gf.Monitors.LyricsOption > 0) && Gf.Monitors.LyricsOption != 2)
 		//	{
 		//		base.Left = Gf.LM_Left;
 		//		base.Top = Gf.LM_Top;
