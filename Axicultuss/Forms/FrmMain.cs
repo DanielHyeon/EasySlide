@@ -2849,31 +2849,34 @@ public partial class FrmMain : Form
 
     private void SetDocLayout(PraiseBookLayout InLayout)
     {
-        Gf.PB_FormatChanged = false;
-        Gf.PB_Layout = InLayout;
-        using FrmGenerateDoc frmGenerateDoc = new();
-        if (InLayout == PraiseBookLayout.WorshipList)
+        bool worshipList = InLayout == PraiseBookLayout.WorshipList;
+        string documentName;
+        bool prepared;
+        if (worshipList)
         {
             LoadWorshipList(1);
-            Gf.PB_FullFileName = Gf.RootAxicultusDir + "Documents\\" + Gf.CurSession + ".rtf";
-            Gf.PB_DocumentName = Gf.CurSession;
-            if (PrepareWorshipListLyricsForRTF())
-            {
-                frmGenerateDoc.ShowDialog();
-                if (Gf.PB_FormatChanged)
-                {
-                    SaveWorshipList();
-                }
-            }
+            documentName = Gf.CurSession;
+            prepared = PrepareWorshipListLyricsForRTF();
+        }
+        else
+        {
+            LoadPraiseBook(1);
+            documentName = Gf.CurPraiseBook;
+            prepared = PreparePraiseBookLyricsForRTF();
+        }
+        if (!prepared)
+        {
             return;
         }
-        LoadPraiseBook(1);
-        Gf.PB_FullFileName = Gf.RootAxicultusDir + "Documents\\" + Gf.CurPraiseBook + ".rtf";
-        Gf.PB_DocumentName = Gf.CurPraiseBook;
-        if (PreparePraiseBookLyricsForRTF())
+        using FrmGenerateDoc frmGenerateDoc = new(InLayout, documentName, Gf.RootAxicultusDir + "Documents\\" + documentName + ".rtf");
+        frmGenerateDoc.ShowDialog();
+        if (frmGenerateDoc.FormatChanged)
         {
-            frmGenerateDoc.ShowDialog();
-            if (Gf.PB_FormatChanged)
+            if (worshipList)
+            {
+                SaveWorshipList();
+            }
+            else
             {
                 SavePraiseBook();
             }
@@ -7988,19 +7991,17 @@ public partial class FrmMain : Form
             return;
         }
         Gf.SelectedItemsCount = InListView.SelectedItems.Count;
-        Gf.ExternalMoveFolder = -1;
-        Gf.ExternalCopyFolder = 1;
-        Gf.ExternalMoveCopyType = InFileSymbol;
-        using FrmCopyMoveExternal frmCopyMoveExternal = new();
+        using FrmCopyMoveExternal frmCopyMoveExternal = new(copy: true, InFileSymbol);
         if (frmCopyMoveExternal.ShowDialog() != DialogResult.OK)
         {
             return;
         }
-        if (Gf.ExternalCopyFolder >= 0)
+        int target = frmCopyMoveExternal.Folder;
+        if (target >= 0)
         {
-            string folder = InFileSymbol == "I" ? Gf.InfoScreenGroups[Gf.ExternalCopyFolder].Path : Gf.PowerpointGroups[Gf.ExternalCopyFolder].Path;
+            string folder = InFileSymbol == "I" ? Gf.InfoScreenGroups[target].Path : Gf.PowerpointGroups[target].Path;
             var fileKeys = TransferFiles(SelectedItemKeys(InListView), folder, Gf.CopyExternalFile);
-            HighlightCopyMoveExternalItems(InListView, Gf.ExternalCopyFolder, fileKeys, InFileSymbol);
+            HighlightCopyMoveExternalItems(InListView, target, fileKeys, InFileSymbol);
         }
         else
         {
@@ -8008,13 +8009,9 @@ public partial class FrmMain : Form
             {
                 return;
             }
-            Gf.ExternalCopyFolder = -1 * Gf.ExternalCopyFolder;
-            if (Gf.ExternalCopyFolder <= 0)
-            {
-                Gf.ExternalCopyFolder = 1;
-            }
-            var copiedIds = CopyInfoScreensToSongFolder(InListView, Gf.ExternalCopyFolder, Gf.ConnectStringMainDB);
-            HighlightCopyMoveItems(Gf.ExternalCopyFolder, copiedIds);
+            int songFolder = -target;
+            var copiedIds = CopyInfoScreensToSongFolder(InListView, songFolder, Gf.ConnectStringMainDB);
+            HighlightCopyMoveItems(songFolder, copiedIds);
         }
     }
 
@@ -8068,18 +8065,16 @@ public partial class FrmMain : Form
             return;
         }
         Gf.SelectedItemsCount = InListView.SelectedItems.Count;
-        Gf.ExternalMoveFolder = 1;
-        Gf.ExternalCopyFolder = -1;
-        Gf.ExternalMoveCopyType = InFileSymbol;
-        using FrmCopyMoveExternal frmCopyMoveExternal = new();
+        using FrmCopyMoveExternal frmCopyMoveExternal = new(copy: false, InFileSymbol);
         int sourceFolder = InFileSymbol == "I" ? InfoScreenFolder.SelectedIndex : PowerpointFolder.SelectedIndex;
-        if (frmCopyMoveExternal.ShowDialog() != DialogResult.OK || Gf.ExternalMoveFolder < 0 || Gf.ExternalMoveFolder == sourceFolder)
+        if (frmCopyMoveExternal.ShowDialog() != DialogResult.OK || frmCopyMoveExternal.Folder < 0 || frmCopyMoveExternal.Folder == sourceFolder)
         {
             return;
         }
-        string folder = InFileSymbol == "I" ? Gf.InfoScreenGroups[Gf.ExternalMoveFolder].Path : Gf.PowerpointGroups[Gf.ExternalMoveFolder].Path;
+        int target = frmCopyMoveExternal.Folder;
+        string folder = InFileSymbol == "I" ? Gf.InfoScreenGroups[target].Path : Gf.PowerpointGroups[target].Path;
         var fileKeys = TransferFiles(SelectedItemKeys(InListView), folder, Gf.MoveExternalFile);
-        HighlightCopyMoveExternalItems(InListView, Gf.ExternalMoveFolder, fileKeys, InFileSymbol);
+        HighlightCopyMoveExternalItems(InListView, target, fileKeys, InFileSymbol);
     }
 
     private void RemoveExternalItems(ListView InListView, string InFileSymbol)

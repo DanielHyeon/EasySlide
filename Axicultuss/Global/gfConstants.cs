@@ -1133,14 +1133,6 @@ namespace Axicultus;
 
 		public static bool LaunchShowUpdateDone = false;
 
-		public static Color ChangedBackColour1 = BlackScreenColour;
-
-		public static Color ChangedBackColour2 = BlackScreenColour;
-
-		public static int ChangedBackStyle = 0;
-
-		public static bool ChangedIsDefault = true;
-
 		public static string popUpText = "";
 
 		public static int popUpTextMaxLength = 100;
@@ -1203,12 +1195,6 @@ namespace Axicultus;
 		public static int PB_PageSize = 0;
 
 		public static readonly int[] PB_ShowHeadings = new int[4];
-
-		public static string PB_DocumentName;
-
-		public static string PB_FullFileName;
-
-		public static PraiseBookLayout PB_Layout = PraiseBookLayout.WorshipList;
 
 		public static int PB_PrinterSpaces = 0;
 
@@ -1425,8 +1411,6 @@ namespace Axicultus;
 
 		public static UsageMode AxicultusMode = UsageMode.Worship;
 
-		public static bool PB_FormatChanged;
-
 		public static readonly string RTFTab = "\\tab ";
 
 		public const string RTFNewLine = @"\b0\i0\ulnone\par ";
@@ -1434,12 +1418,6 @@ namespace Axicultus;
 		public static int MoveToFolder;
 
 		public static int CopyToFolder;
-
-		public static string ExternalMoveCopyType = "";
-
-		public static int ExternalMoveFolder;
-
-		public static int ExternalCopyFolder;
 
 		public static readonly List<FolderGroup> PictureGroups = [];
 
