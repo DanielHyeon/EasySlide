@@ -425,7 +425,7 @@ public partial class FrmMain : ICaptionCommands
     private void StartKeyScreen(CaptionSession session, WinFormsCaptionHost host)
     {
         _keyScreen = new CaptionKeyScreen(session, () => MainFormArea(this), () => OutputAreas(Axicultus.Util.DisplayInfo.Output, Axicultus.Util.DisplayInfo.Lyrics,
-                MediaMonitor(Axicultus.Util.DisplayInfo.GetDisplays(), Gf.MediaOutputMonitorName, Axicultus.Util.DisplayInfo.Output, Gf.isScreenWideMode), LiveShow?.LiveMediaArea),
+                MediaMonitor(Axicultus.Util.DisplayInfo.GetDisplays(), Gf.ListFormat.MediaOutputMonitorName, Axicultus.Util.DisplayInfo.Output, Gf.isScreenWideMode), LiveShow?.LiveMediaArea),
             (action, error) => WriteDebugLogThrottled("captions: " + action, error));
         FollowPolls(host, _keyScreen);
     }

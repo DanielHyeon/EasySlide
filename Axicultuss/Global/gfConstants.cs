@@ -681,44 +681,6 @@ namespace Axicultus;
 
 		private static int ShowRotateGap = 0;
 
-		public static int ShowDataDisplayPrevNext = 0;
-
-		public static int ShowDataDisplayCopyright = 0;
-
-		public static int ShowDataDisplayTitle = 0;
-
-		public static int ShowDataDisplaySongs = 0;
-
-		public static int ShowDataDisplaySlides = 0;
-
-		public static string ShowDataDisplayFontName = "Microsoft Sans Serif";
-
-		public static int ShowDataDisplayFontBold = 0;
-
-		public static int ShowDataDisplayFontItalic = 0;
-
-		public static int ShowDataDisplayFontUnderline = 0;
-
-		public static int ShowDataDisplayFontShadow = 0;
-
-		public static int ShowDataDisplayFontOutline = 0;
-
-		private static int ShowDataDisplayIndicatorsFontSize = 11;
-
-		public static int ShowVerticalAlign = 1;
-
-		public static int ShowLyrics = 0;
-
-		public static int ShowSongHeadings = 0;
-
-		public static int ShowSongHeadingsAlign = 0;
-
-		public static int ShowInterlace = 0;
-
-		public static int ShowCapoZero = 0;
-
-		public static int ShowNotations = 0;
-
 		public static string OUTPPPrefix;
 
 		private static string PREPPPrefix;
@@ -842,6 +804,8 @@ namespace Axicultus;
 		public static readonly AlertState Alert = new();
 
 		public static readonly LiveShowState Show = new();
+
+		public static readonly ListDefaultFormat ListFormat = new();
 
 		public static readonly AlertStyle ParentalAlert = new("ParentalAlert", hasHeading: true, maxDuration: 60, textAlign: 3, verticalAlign: 2, styleFlags: 3, Color.Magenta) { Heading = "Parental Alert:" };
 
@@ -1010,15 +974,13 @@ namespace Axicultus;
 
 		//public static DBEngine DAODBEngine_definst = new DBEngine();//"DAO.DBEngine.120");
 
-		private static int MaxBackgroundStyleIndex;
+		internal static int MaxBackgroundStyleIndex;
 
 		private static int MusicSymLen = " <#>".Length;
 
 		public static readonly double TopBorderFactor = 0.022000000476837159;
 
 		public static readonly double MinBottomBorderFactor = 0.08;
-
-		public static double BottomBorderFactor = 0.08;
 
 		public static int ShowTopBorderSize;
 
@@ -1125,45 +1087,9 @@ namespace Axicultus;
 
 		public static string EditNotesHeading = "";
 
-		public static int UseOutlineFont = 0;
-
-		public static int UseShadowFont = 0;
-
-		public static ImageMode BackgroundMode = ImageMode.Tile;
-
-		public static int ShowSlideTransition = 0;
-
-		public static int ShowItemTransition = 0;
-
-		public static readonly Color[] ShowFontColour = new Color[2];
-
-		public static readonly Color[] ShowScreenColour = new Color[2];
-
-		public static int ShowScreenStyle = 0;
-
-		public static string BackgroundPicture = "";
-
 		public static int VideoSize = 100;
 
 		public static int VideoVAlign = 1;
-
-		public static string MediaLocation = "";
-
-		public static int MediaOption = 0;
-
-		public static int MediaVolume = 50;
-
-		public static int MediaBalance = 0;
-
-		public static int MediaMute = 0;
-
-		public static int MediaRepeat = 0;
-
-		public static int MediaWidescreen = 0;
-
-		public static int MediaCaptureDeviceNumber = 1;
-
-		public static string MediaOutputMonitorName = "";
 
 		public static double NotationFontFactor = 0.75;
 
@@ -1220,16 +1146,6 @@ namespace Axicultus;
 		public static int TotalWorshipListItems = 0;
 
 		public static int TotalPraiseBookItems = 0;
-
-		public static int ShowDataDisplayMode;
-
-		public static Color PanelTextColour;
-
-		public static Color PanelBackColour;
-
-		public static int PanelTextColourAsRegion1 = 1;
-
-		public static int PanelBackColourTransparent = 1;
 
 		public static string[] HeaderData = new string[255];
 

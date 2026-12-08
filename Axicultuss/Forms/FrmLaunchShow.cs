@@ -362,7 +362,7 @@ namespace Axicultus;
 			}
 		}
 		private static MonitorPlacement ResolveLiveMedia(string itemMonitor) =>
-			MonitorLayout.ResolveMedia(DisplayInfo.GetDisplays(), itemMonitor, Gf.MediaOutputMonitorName,
+			MonitorLayout.ResolveMedia(DisplayInfo.GetDisplays(), itemMonitor, Gf.ListFormat.MediaOutputMonitorName,
 				DisplayInfo.Output, Gf.isScreenWideMode);
 
 		private bool MediaOnAudience => liveMediaPlacement.Enabled &&
@@ -845,7 +845,7 @@ namespace Axicultus;
 		{
 			Gf.AlertSettings(type);
 			AlertState a = Gf.Alert;
-			LiveScreen.StartAlert(Gf.LiveItem, a.Text, a.TimeRemaining, a.Font, a.Scroll, a.Flash, a.Transparent, a.FontShadow, a.FontOutline, a.TextColour, a.BackColour, a.TextAlign, a.VerticalAlign, Gf.BottomBorderFactor);
+			LiveScreen.StartAlert(Gf.LiveItem, a.Text, a.TimeRemaining, a.Font, a.Scroll, a.Flash, a.Transparent, a.FontShadow, a.FontOutline, a.TextColour, a.BackColour, a.TextAlign, a.VerticalAlign, Gf.ListFormat.BottomBorderFactor);
 		}
 
 		public void Remote_ReferenceAlertRequested(bool NewStatus)
@@ -1020,7 +1020,7 @@ namespace Axicultus;
 			//		DialogResult dialogResult = frmSingleMonitorAlert.ShowDialog();
 			//		if (dialogResult == DialogResult.OK)
 			//		{
-			//			LiveScreen.StartAlert(Gf.LiveItem, Gf.Alert.Text, Gf.Alert.TimeRemaining, Gf.Alert.Font, Gf.Alert.Scroll, Gf.Alert.Flash, Gf.Alert.Transparent, Gf.Alert.FontShadow, Gf.Alert.FontOutline, Gf.Alert.TextColour, Gf.Alert.BackColour, Gf.Alert.TextAlign, Gf.Alert.VerticalAlign, Gf.BottomBorderFactor);
+			//			LiveScreen.StartAlert(Gf.LiveItem, Gf.Alert.Text, Gf.Alert.TimeRemaining, Gf.Alert.Font, Gf.Alert.Scroll, Gf.Alert.Flash, Gf.Alert.Transparent, Gf.Alert.FontShadow, Gf.Alert.FontOutline, Gf.Alert.TextColour, Gf.Alert.BackColour, Gf.Alert.TextAlign, Gf.Alert.VerticalAlign, Gf.ListFormat.BottomBorderFactor);
 			//		}
 			//		SetScreenOnTop(StartTimer: true);
 			//		return;
@@ -1239,7 +1239,7 @@ namespace Axicultus;
 
 		private void ToggleShowDataDisplayMode()
 		{
-			Gf.ShowDataDisplayMode = ((Gf.ShowDataDisplayMode <= 0) ? 1 : 0);
+			Gf.ListFormat.ShowDataDisplayMode = ((Gf.ListFormat.ShowDataDisplayMode <= 0) ? 1 : 0);
 			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
@@ -1446,7 +1446,7 @@ namespace Axicultus;
 
 		private bool RefreshSlidesFonts(ref SongSettings InItem, ImageTransitionControl.TransitionAction TransitionAction)
 		{
-			Gf.FormatText(ref InItem, Gf.PanelBackColour, Gf.PanelBackColourTransparent, Gf.PanelTextColour, Gf.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
+			Gf.FormatText(ref InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 			Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: true, UseStoredSequence: true);
 			Gf.DisplaySlidesFormattedLyrics(ref InItem, ref Gf.tbLyricsMonitorSpace, ScrollToCaret: true, Gf.LMShowNotations);
 			return ShowSlide(ref InItem, TransitionAction);
@@ -1731,7 +1731,7 @@ namespace Axicultus;
 			if (itemTypeCode == "P" && !liveCameraOverridesItem)
 			{
 				SetScreenOnTop(StartTimer: false);
-				Gf.FormatText(ref InItem, Gf.PanelBackColour, Gf.PanelBackColourTransparent, Gf.PanelTextColour, Gf.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
+				Gf.FormatText(ref InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 				InItem.TotalSlides = Gf.RunPowerpointSong(ref InItem, ref Gf.LivePP, StartingSlide);
 				bool slideShowStarted = Gf.LivePP.LastRunStarted;
 				Gf.LivePowerPointRunState = slideShowStarted ? Gf.LivePowerPointRun.Started : Gf.LivePowerPointRun.NotStarted;
@@ -1779,7 +1779,7 @@ namespace Axicultus;
 			{
 				mediaBackgroundStyle = ((!MediaCurrentItemIsVideo) ? MediaBackgroundStyle.Audio : MediaBackgroundStyle.Video);
 			}
-			Gf.FormatText(ref InItem, Gf.PanelBackColour, Gf.PanelBackColourTransparent, Gf.PanelTextColour, Gf.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
+			Gf.FormatText(ref InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 			Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: true, UseStoredSequence: true);
 			Gf.DisplaySlidesFormattedLyrics(ref InItem, ref Gf.tbLyricsMonitorSpace, ScrollToCaret: true, Gf.LMShowNotations);
 			if (liveCameraOverridesItem)

@@ -68,8 +68,8 @@ public class SongEditorSaveTests
         OnSta(() =>
         {
             Gf.InitializeVerseHeadings();
-            int showNotations = Gf.ShowNotations, capoZero = Gf.ShowCapoZero;
-            Gf.ShowNotations = Gf.ShowCapoZero = 1;
+            int showNotations = Gf.ListFormat.ShowNotations, capoZero = Gf.ListFormat.ShowCapoZero;
+            Gf.ListFormat.ShowNotations = Gf.ListFormat.ShowCapoZero = 1;
             try
             {
                 var (_, chords) = Merge("Amazing grace", "(0;G;0;C;8;)", "", "", capo);
@@ -77,8 +77,8 @@ public class SongEditorSaveTests
             }
             finally
             {
-                Gf.ShowNotations = showNotations;
-                Gf.ShowCapoZero = capoZero;
+                Gf.ListFormat.ShowNotations = showNotations;
+                Gf.ListFormat.ShowCapoZero = capoZero;
             }
         });
     }
@@ -104,8 +104,8 @@ public class SongEditorSaveTests
             ref SongSettings item = ref editorType == typeof(FrmEditItem) ? ref Gf.EditItem1 : ref Gf.InfoItem1;
             item.OriginalNotations = "(0;C;0;)";
             item.Capo = 2;
-            int showNotations = Gf.ShowNotations, capoZero = Gf.ShowCapoZero;
-            Gf.ShowNotations = Gf.ShowCapoZero = 1;
+            int showNotations = Gf.ListFormat.ShowNotations, capoZero = Gf.ListFormat.ShowCapoZero;
+            Gf.ListFormat.ShowNotations = Gf.ListFormat.ShowCapoZero = 1;
             try
             {
                 Assert.True((bool)editorType.GetMethod("ValidateAllDetails", members).Invoke(editor, null));
@@ -114,8 +114,8 @@ public class SongEditorSaveTests
             }
             finally
             {
-                Gf.ShowNotations = showNotations;
-                Gf.ShowCapoZero = capoZero;
+                Gf.ListFormat.ShowNotations = showNotations;
+                Gf.ListFormat.ShowCapoZero = capoZero;
                 Gf.InitialiseIndividualData(ref item);
             }
         });
@@ -129,12 +129,12 @@ public class SongEditorSaveTests
         {
             Gf.InitializeVerseHeadings();
             string path = Path.GetTempFileName();
-            var saved = (Gf.ConnectStringMainDB, Gf.DBFileName, Gf.Folders[1].Use, Gf.ShowNotations, Gf.ShowCapoZero);
+            var saved = (Gf.ConnectStringMainDB, Gf.DBFileName, Gf.Folders[1].Use, Gf.ListFormat.ShowNotations, Gf.ListFormat.ShowCapoZero);
             try
             {
                 Gf.ConnectStringMainDB = DbController.ConnectionStringForFile(path);
                 Gf.DBFileName = path;
-                Gf.Folders[1].Use = Gf.ShowNotations = Gf.ShowCapoZero = 1;
+                Gf.Folders[1].Use = Gf.ListFormat.ShowNotations = Gf.ListFormat.ShowCapoZero = 1;
                 using (var connection = DbController.GetDbConnection(Gf.ConnectStringMainDB))
                 using (var command = connection.CreateCommand())
                 {
@@ -162,7 +162,7 @@ public class SongEditorSaveTests
             }
             finally
             {
-                (Gf.ConnectStringMainDB, Gf.DBFileName, Gf.Folders[1].Use, Gf.ShowNotations, Gf.ShowCapoZero) = saved;
+                (Gf.ConnectStringMainDB, Gf.DBFileName, Gf.Folders[1].Use, Gf.ListFormat.ShowNotations, Gf.ListFormat.ShowCapoZero) = saved;
                 File.Delete(path);
             }
         });
@@ -177,8 +177,8 @@ public class SongEditorSaveTests
             Gf.InitializeVerseHeadings();
             var song = new SongSettings { SplitScreens = false, CompleteLyrics = "Amazing grace", Notations = "(0;G;0;C;8;)", OriginalNotations = "(0;G;0;C;8;)", Capo = 2 };
             using var lines = song.LyricsAndNotationsList;
-            int showNotations = Gf.ShowNotations, capoZero = Gf.ShowCapoZero;
-            Gf.ShowNotations = Gf.ShowCapoZero = 1;
+            int showNotations = Gf.ListFormat.ShowNotations, capoZero = Gf.ListFormat.ShowCapoZero;
+            Gf.ListFormat.ShowNotations = Gf.ListFormat.ShowCapoZero = 1;
             try
             {
                 Gf.FormatDisplayLyrics(ref song, PrepareSlides: true, UseStoredSequence: true);
@@ -188,8 +188,8 @@ public class SongEditorSaveTests
             }
             finally
             {
-                Gf.ShowNotations = showNotations;
-                Gf.ShowCapoZero = capoZero;
+                Gf.ListFormat.ShowNotations = showNotations;
+                Gf.ListFormat.ShowCapoZero = capoZero;
             }
         });
     }

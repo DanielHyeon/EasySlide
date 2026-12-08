@@ -149,6 +149,30 @@ internal static partial class Program
         Ok(Open<FrmInfoScreen>() == null, "the info screen editor closes without asking");
     }
 
+    private static void ListFormatPhase()
+    {
+        void Check(bool pass, string what)
+        {
+            if (!pass) _failed++;
+            Log("LISTFORMAT", (pass ? "PASS " : "FAIL ") + what);
+        }
+        // The list's default format (Gf refactoring 4b, ListDefaultFormat): what the new writer gives for the open list
+        // against the header the old app wrote in the pristine copy (the app saves the list again at every start). It runs before every other phase, so no phase has changed the list yet.
+        Step("listformat");
+        string pristine = Gf.WorshipDir.Replace(@"\iso\", @"\iso.pristine\") + Gf.CurSession + ".json";
+        if (!File.Exists(pristine)) Log("LISTFORMAT", $"NOTE no pristine copy of the list at {pristine}: the list format is not compared");
+        else
+        {
+            static System.Collections.Generic.Dictionary<string, string> Values(string format) => format.Split('>', StringSplitOptions.RemoveEmptyEntries)
+                .Select(part => part.Split('=', 2)).Where(kv => kv.Length == 2).GroupBy(kv => kv[0]).ToDictionary(g => g.Key, g => g.Last()[1]);
+            var before = Values(ServiceListDocument.Read(File.ReadAllText(pristine)).FormatData ?? "");
+            var now = Values(Gf.GetListFormat(""));
+            string[] keys = [.. "11 12 13 14 15 16 17 18 19 21 22 23 25 26 27 28 29 30 31 32 50 51 52 53 54 55 56 61 62 63 64 65 66 72 73".Split(' ')];
+            string[] differ = [.. keys.Where(k => (before.GetValueOrDefault(k) ?? "") != (now.GetValueOrDefault(k) ?? "")).Select(k => $"{k}: '{before.GetValueOrDefault(k)}' -> '{now.GetValueOrDefault(k)}'")];
+            Check(differ.Length == 0 && before.Count > 0, $"the list '{Gf.CurSession}' default format written now is the one the old app wrote ({keys.Length} values; differing: {string.Join("; ", differ)})");
+        }
+    }
+
     // A songs folder (not search results) with at least minSongs songs in the main window's songs list.
     private static async Task<bool> ShowSongFolder(FrmMain form, int minSongs)
     {

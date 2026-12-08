@@ -117,19 +117,19 @@ internal unsafe partial class Gf
 		{
 			DisplaySettings settings = new()
         {
-				ShowNotations = InItem.UseDefaultFormat ? ShowNotations : InItem.Format.ShowNotations,
-				ShowInterlace = InItem.UseDefaultFormat ? ShowInterlace : InItem.Format.ShowInterlace,
-				ShowVerticalAlign = InItem.UseDefaultFormat ? ShowVerticalAlign : InItem.Format.ShowVerticalAlign,
-				ItemTransition = InItem.UseDefaultFormat ? ShowItemTransition : InItem.Format.ShowItemTransition,
-				SlideTransition = InItem.UseDefaultFormat ? ShowSlideTransition : InItem.Format.ShowSlideTransition,
-				UseShadowFont = InItem.UseDefaultFormat ? UseShadowFont : InItem.Format.UseShadowFont,
-				UseOutlineFont = InItem.UseDefaultFormat ? UseOutlineFont : InItem.Format.UseOutlineFont,
-				HideDisplayPanel = (!InItem.UseDefaultFormat) ? InItem.Format.HideDisplayPanel : ((ShowDataDisplayMode <= 0) ? 1 : 0)
+				ShowNotations = InItem.UseDefaultFormat ? ListFormat.ShowNotations : InItem.Format.ShowNotations,
+				ShowInterlace = InItem.UseDefaultFormat ? ListFormat.ShowInterlace : InItem.Format.ShowInterlace,
+				ShowVerticalAlign = InItem.UseDefaultFormat ? ListFormat.ShowVerticalAlign : InItem.Format.ShowVerticalAlign,
+				ItemTransition = InItem.UseDefaultFormat ? ListFormat.ShowItemTransition : InItem.Format.ShowItemTransition,
+				SlideTransition = InItem.UseDefaultFormat ? ListFormat.ShowSlideTransition : InItem.Format.ShowSlideTransition,
+				UseShadowFont = InItem.UseDefaultFormat ? ListFormat.UseShadowFont : InItem.Format.UseShadowFont,
+				UseOutlineFont = InItem.UseDefaultFormat ? ListFormat.UseOutlineFont : InItem.Format.UseOutlineFont,
+				HideDisplayPanel = (!InItem.UseDefaultFormat) ? InItem.Format.HideDisplayPanel : ((ListFormat.ShowDataDisplayMode <= 0) ? 1 : 0)
 			};
 
-			InItem.Format.ShowLyrics = (InItem.UseDefaultFormat ? ShowLyrics : InItem.Format.ShowLyrics);
-			InItem.Format.ShowSongHeadings = (InItem.UseDefaultFormat ? ShowSongHeadings : InItem.Format.ShowSongHeadings);
-			InItem.Format.ShowSongHeadingsAlign = (InItem.UseDefaultFormat ? ShowSongHeadingsAlign : InItem.Format.ShowSongHeadingsAlign);
+			InItem.Format.ShowLyrics = (InItem.UseDefaultFormat ? ListFormat.ShowLyrics : InItem.Format.ShowLyrics);
+			InItem.Format.ShowSongHeadings = (InItem.UseDefaultFormat ? ListFormat.ShowSongHeadings : InItem.Format.ShowSongHeadings);
+			InItem.Format.ShowSongHeadingsAlign = (InItem.UseDefaultFormat ? ListFormat.ShowSongHeadingsAlign : InItem.Format.ShowSongHeadingsAlign);
 
 			return settings;
 		}
@@ -381,7 +381,7 @@ internal unsafe partial class Gf
 			}
 			if (!options.ClearAll && InItem.Lyrics[0].Font != null)
 			{
-				if (((ShowDataDisplayMode == 1 && options.HideDisplayPanel == 0) || InItem.Show_LicAdim) && InItem.Type != "G")
+				if (((ListFormat.ShowDataDisplayMode == 1 && options.HideDisplayPanel == 0) || InItem.Show_LicAdim) && InItem.Type != "G")
 				{
 					DrawDisplayPanel(InItem, options.HideDisplayPanel, ref InPictureBox, panelGraphics);
 				}
@@ -1460,14 +1460,14 @@ internal unsafe partial class Gf
 			int leftMargin = 0;
 			int fontSize = 1;
 			int titleGap = 0;
-			Color inColour = (PanelTextColourAsRegion1 > 0) ? Color.FromArgb(songLyrics.ForeColour) : PanelTextColour;
+			Color inColour = (ListFormat.PanelTextColourAsRegion1 > 0) ? Color.FromArgb(songLyrics.ForeColour) : ListFormat.PanelTextColour;
 			int panelLeft = songLyrics.FS_Left;
 			int panelTop = songLyrics.FS_Top;
 			int panelWidth = songLyrics.FS_Width;
 			int panelHeight = songLyrics.FS_Height;
-			if (PanelBackColourTransparent < 1)
+			if (ListFormat.PanelBackColourTransparent < 1)
 			{
-				g.FillRectangle(GetCachedBrush(PanelBackColour), 0, panelTop - 5, Buffer_LS_Width, panelHeight + 5);
+				g.FillRectangle(GetCachedBrush(ListFormat.PanelBackColour), 0, panelTop - 5, Buffer_LS_Width, panelHeight + 5);
 			}
 			Font inFont = GetCachedFont(songLyrics.FS_Font.Name, panelFontSize, songLyrics.FS_Font.Style);
 			lineTop = panelTop;
@@ -1476,7 +1476,7 @@ internal unsafe partial class Gf
 			string nextTitle = InItem.NextTitle ?? "";
 			StringAlignment alignNear = DisplayPanelFormatNear.Alignment;
 			StringAlignment alignFar = DisplayPanelFormatFar.Alignment;
-			if (ShowDataDisplayMode > 0 && InHideDisplayPanel == 0)
+			if (ListFormat.ShowDataDisplayMode > 0 && InHideDisplayPanel == 0)
 			{
 				int prevNextWidth = 0;
 				int prevWidth = 0;
@@ -1491,7 +1491,7 @@ internal unsafe partial class Gf
 				inFont = GetCachedFont(songLyrics.FS_Font.Name, fontSize, songLyrics.FS_Font.Style);
 				int indicatorsHeight = fontSize * panelHeight / panelFontSize;
 				int indicatorsTop = panelTop + (panelHeight - indicatorsHeight);
-				if (ShowDataDisplayPrevNext > 0)
+				if (ListFormat.ShowDataDisplayPrevNext > 0)
 				{
 					textAreaWidth -= prevNextAreaWidth;
 					string prevMarker = (prevTitle == "") ? "...  " : "<<";
@@ -1519,9 +1519,9 @@ internal unsafe partial class Gf
 					nextWidth = MeasureStringWidthCached(g, nextTitle, inFont, DisplayPanelMeasureMaxWidth, measureScale);
 					prevNextWidth = ((prevWidth > nextWidth) ? prevWidth : nextWidth);
 					RectangleF markerRect = new(panelWidth - prevWidth, indicatorsTop + 1, prevWidth, indicatorsHeight);
-					OutputOneLineToScreen(InItem, prevTitle, inFont, g, inColour, alignFar, ShowDataDisplayFontShadow, ShowDataDisplayFontOutline, (int)markerRect.Left, (int)markerRect.Top, (int)markerRect.Width, 0);
+					OutputOneLineToScreen(InItem, prevTitle, inFont, g, inColour, alignFar, ListFormat.ShowDataDisplayFontShadow, ListFormat.ShowDataDisplayFontOutline, (int)markerRect.Left, (int)markerRect.Top, (int)markerRect.Width, 0);
 					markerRect = new RectangleF(panelWidth - nextWidth, indicatorsTop + indicatorsHeight / 2, nextWidth, indicatorsHeight);
-					OutputOneLineToScreen(InItem, nextTitle, inFont, g, inColour, alignFar, ShowDataDisplayFontShadow, ShowDataDisplayFontOutline, (int)markerRect.Left, (int)markerRect.Top, (int)markerRect.Width, 0);
+					OutputOneLineToScreen(InItem, nextTitle, inFont, g, inColour, alignFar, ListFormat.ShowDataDisplayFontShadow, ListFormat.ShowDataDisplayFontOutline, (int)markerRect.Left, (int)markerRect.Top, (int)markerRect.Width, 0);
 					prevNextWidth = ((prevWidth > nextWidth) ? prevWidth : nextWidth);
 				}
 				int indicatorGap = 4;
@@ -1529,7 +1529,7 @@ internal unsafe partial class Gf
 				textAreaWidth = DP_SetSlideIndicators(InItem, ref InPictureBox, ref g, inFont, rect_slidesinfo) - indicatorGap;
 				lineTop = panelTop + panelHeight / 2;
 				panelFontSize = DisplayFontSize(panelFontSize, Buffer_LS_Width, 3, 1);
-				fontSize = ((ShowDataDisplayTitle > 0) ? (panelFontSize * 7 / 8) : panelFontSize);
+				fontSize = ((ListFormat.ShowDataDisplayTitle > 0) ? (panelFontSize * 7 / 8) : panelFontSize);
 				if (fontSize < 1)
 				{
 					fontSize = 1;
@@ -1537,7 +1537,7 @@ internal unsafe partial class Gf
 				inFont = GetCachedFont(songLyrics.FS_Font.Name, fontSize, songLyrics.FS_Font.Style);
 				bool licenseShown = false;
 				int titleHeight = panelHeight;
-				if ((ShowDataDisplayCopyright > 0 || InItem.Show_LicAdim) && licenseText != "")
+				if ((ListFormat.ShowDataDisplayCopyright > 0 || InItem.Show_LicAdim) && licenseText != "")
 				{
 					int licenseTop = 0;
 					int licenseWidth = MeasureStringWidthCached(g, licenseText, inFont, DisplayPanelMeasureMaxWidth, measureScale);
@@ -1546,7 +1546,7 @@ internal unsafe partial class Gf
 						ReduceFontToFit(g, licenseText, ref inFont, textAreaWidth - leftMargin, panelHeight / 2, MultiLine: true);
 					}
 					RectangleF licenseRect = new(leftMargin + indicatorGap, lineTop, textAreaWidth - leftMargin, panelHeight / 2 + 2);
-					licenseTop = OutputOneLineToScreen(InItem, licenseText, inFont, g, inColour, alignNear, ShowDataDisplayFontShadow, ShowDataDisplayFontOutline, (int)licenseRect.Left, (int)licenseRect.Top, (int)licenseRect.Width, panelHeight / 2);
+					licenseTop = OutputOneLineToScreen(InItem, licenseText, inFont, g, inColour, alignNear, ListFormat.ShowDataDisplayFontShadow, ListFormat.ShowDataDisplayFontOutline, (int)licenseRect.Left, (int)licenseRect.Top, (int)licenseRect.Width, panelHeight / 2);
 					titleHeight = licenseTop - panelTop;
 					lineTop = licenseTop - titleHeight;
 					licenseShown = true;
@@ -1559,7 +1559,7 @@ internal unsafe partial class Gf
 				titleHeight -= titleGap;
 				lineTop += titleGap;
 				inFont = GetCachedFont(songLyrics.FS_Font.Name, panelFontSize * 12 / 10, songLyrics.FS_Font.Style);
-				if (ShowDataDisplayTitle > 0)
+				if (ListFormat.ShowDataDisplayTitle > 0)
 				{
 					string title = InItem.Title;
 					int titleWidth = MeasureStringWidthCached(g, title, inFont, DisplayPanelMeasureMaxWidth, measureScale);
@@ -1577,7 +1577,7 @@ internal unsafe partial class Gf
 						lineTop += 2;
 					}
 					RectangleF titleRect = new(leftMargin + indicatorGap, lineTop + (licenseShown ? 3 : (-2)), textAreaWidth - leftMargin, titleHeight);
-					OutputOneLineToScreen(InItem, title, inFont, g, inColour, alignNear, ShowDataDisplayFontShadow, ShowDataDisplayFontOutline, (int)titleRect.Left, (int)titleRect.Top, (int)titleRect.Width, titleHeight);
+					OutputOneLineToScreen(InItem, title, inFont, g, inColour, alignNear, ListFormat.ShowDataDisplayFontShadow, ListFormat.ShowDataDisplayFontOutline, (int)titleRect.Left, (int)titleRect.Top, (int)titleRect.Width, titleHeight);
 				}
 				InItem.Show_LicAdim = false;
 			}
@@ -1585,7 +1585,7 @@ internal unsafe partial class Gf
 			{
 				lineTop = panelTop + panelHeight / 2;
 				RectangleF licenseRect = new(leftMargin, lineTop, panelWidth, panelHeight / 2);
-				OutputOneLineToScreen(InItem, licenseText, inFont, g, inColour, alignNear, ShowDataDisplayFontShadow, ShowDataDisplayFontOutline, (int)licenseRect.Left, (int)licenseRect.Top, (int)licenseRect.Width, 0);
+				OutputOneLineToScreen(InItem, licenseText, inFont, g, inColour, alignNear, ListFormat.ShowDataDisplayFontShadow, ListFormat.ShowDataDisplayFontOutline, (int)licenseRect.Left, (int)licenseRect.Top, (int)licenseRect.Width, 0);
 				InItem.Show_LicAdim = false;
 			}
 		}
@@ -1629,8 +1629,8 @@ internal unsafe partial class Gf
                     g.DrawRectangle(framePen, OffsetLeft + 1, RectOffsetTop, labelWidth + 1, rect_slidesinfo.Height * 2f / 5f);
                 }
 					color = (isCurrent ? Color.Red : In_TextColour);
-					OutputOneLineToScreen(InItem, symbolLabel, tempFont, g, color, StringAlignment.Near, ShowDataDisplayFontShadow, ShowDataDisplayFontOutline, OffsetLeft, VersesSymOffsetTop, OffsetLeft + labelWidth, 0);
-					OutputOneLineToScreen(InItem, slideLabel, tempFont, g, color, StringAlignment.Near, ShowDataDisplayFontShadow, ShowDataDisplayFontOutline, OffsetLeft, SlidesSymOffsetTop, OffsetLeft + labelWidth, 0);
+					OutputOneLineToScreen(InItem, symbolLabel, tempFont, g, color, StringAlignment.Near, ListFormat.ShowDataDisplayFontShadow, ListFormat.ShowDataDisplayFontOutline, OffsetLeft, VersesSymOffsetTop, OffsetLeft + labelWidth, 0);
+					OutputOneLineToScreen(InItem, slideLabel, tempFont, g, color, StringAlignment.Near, ListFormat.ShowDataDisplayFontShadow, ListFormat.ShowDataDisplayFontOutline, OffsetLeft, SlidesSymOffsetTop, OffsetLeft + labelWidth, 0);
 				}
 				OffsetLeft += labelWidth;
 			}
@@ -1663,16 +1663,16 @@ internal unsafe partial class Gf
 		{
 			int itemNo = (InItem.Source == ItemSource.WorshipList) ? InItem.CurItemNo : 0;
 			int totalWorshipListItems = TotalWorshipListItems;
-			Color color = (PanelTextColourAsRegion1 > 0) ? Color.FromArgb(InItem.Lyrics[3].ForeColour) : PanelTextColour;
+			Color color = (ListFormat.PanelTextColourAsRegion1 > 0) ? Color.FromArgb(InItem.Lyrics[3].ForeColour) : ListFormat.PanelTextColour;
 			using StringFormat stringFormat = new();
 			string totalText = "";
 			string itemText = "";
 			FontStyle fontStyle = FontStyle.Regular;
-			if (ShowDataDisplayFontBold > 0)
+			if (ListFormat.ShowDataDisplayFontBold > 0)
 			{
 				fontStyle |= FontStyle.Bold;
 			}
-			if (ShowDataDisplayFontItalic > 0)
+			if (ListFormat.ShowDataDisplayFontItalic > 0)
 			{
 				fontStyle |= FontStyle.Italic;
 			}
@@ -1684,7 +1684,7 @@ internal unsafe partial class Gf
 			int bottomRowY = (int)(rect_slidesinfo.Top + rect_slidesinfo.Height / 2f);
 			int separatorY = bottomRowY - lineHeight / 20;
 			int indicatorsLeft = 0;
-			if (ShowDataDisplaySlides > 0)
+			if (ListFormat.ShowDataDisplaySlides > 0)
 			{
 				int slidesWidth = DataDisplaySlides(InItem, ref g, tempFont, color, rect_slidesinfo, topRowY, bottomRowY, separatorY, 0, DisplayIndicators: false);
 				indicatorsLeft = (int)rect_slidesinfo.Width - slidesWidth;
@@ -1695,15 +1695,15 @@ internal unsafe partial class Gf
 			{
 				indicatorsLeft = (int)rect_slidesinfo.Width;
 			}
-			if (ShowDataDisplaySongs > 0)
+			if (ListFormat.ShowDataDisplaySongs > 0)
 			{
 				itemText = ((itemNo > 0) ? itemNo.ToString() : "A");
 				int itemTextWidth = (int)g.MeasureString(itemText, tempFont, 10000).Width;
 				totalText = totalWorshipListItems.ToString();
 				int totalTextWidth = (int)g.MeasureString(totalText, tempFont, 10000).Width;
 				indicatorsLeft -= totalTextWidth;
-				OutputOneLineToScreen(InItem, itemText, tempFont, g, color, stringFormat.Alignment, ShowDataDisplayFontShadow, ShowDataDisplayFontOutline, indicatorsLeft + (totalTextWidth - itemTextWidth) / 2, topRowY, indicatorsLeft + totalTextWidth, 0);
-				OutputOneLineToScreen(InItem, totalText, tempFont, g, color, stringFormat.Alignment, ShowDataDisplayFontShadow, ShowDataDisplayFontOutline, indicatorsLeft, bottomRowY, indicatorsLeft + totalTextWidth, 0);
+				OutputOneLineToScreen(InItem, itemText, tempFont, g, color, stringFormat.Alignment, ListFormat.ShowDataDisplayFontShadow, ListFormat.ShowDataDisplayFontOutline, indicatorsLeft + (totalTextWidth - itemTextWidth) / 2, topRowY, indicatorsLeft + totalTextWidth, 0);
+				OutputOneLineToScreen(InItem, totalText, tempFont, g, color, stringFormat.Alignment, ListFormat.ShowDataDisplayFontShadow, ListFormat.ShowDataDisplayFontOutline, indicatorsLeft, bottomRowY, indicatorsLeft + totalTextWidth, 0);
             using Pen separatorPen = new(color);
             g.DrawLine(separatorPen, indicatorsLeft, separatorY, indicatorsLeft + totalTextWidth, separatorY);
         }

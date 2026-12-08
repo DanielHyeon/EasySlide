@@ -345,35 +345,35 @@ public partial class FrmMain : Form
 
     private void UpdateDefaultFields()
     {
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ShowSongHeadings == 0) ? Def_HeadNoTitles.Name : ((Gf.ShowSongHeadings != 1) ? Def_HeadFirstScreen.Name : Def_HeadAllTitles.Name), SelectedBtn: ref Def_Head, InMenuItem1: Def_HeadNoTitles, InMenuItem2: Def_HeadAllTitles, InMenuItem3: Def_HeadFirstScreen);
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ShowSongHeadingsAlign == 1) ? Def_HeadAlignAsR2.Name : ((Gf.ShowSongHeadingsAlign == 2) ? Def_HeadAlignLeft.Name : ((Gf.ShowSongHeadingsAlign == 3) ? Def_HeadAlignCentre.Name : ((Gf.ShowSongHeadingsAlign != 4) ? Def_HeadAlignAsR1.Name : Def_HeadAlignRight.Name))), SelectedBtn: ref Def_HeadAlign, InMenuItem1: Def_HeadAlignAsR1, InMenuItem2: Def_HeadAlignAsR2, InMenuItem3: Def_HeadAlignLeft, InMenuItem4: Def_HeadAlignCentre, InMenuItem5: Def_HeadAlignRight);
-        Def_Shadow.Checked = ((Gf.UseShadowFont == 1) ? true : false);
-        Def_Outline.Checked = ((Gf.UseOutlineFont == 1) ? true : false);
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ShowLyrics == 0) ? Def_ShowRegion1.Name : ((Gf.ShowLyrics != 1) ? Def_ShowRegionBoth.Name : Def_ShowRegion2.Name), SelectedBtn: ref Def_Region, InMenuItem1: Def_ShowRegion1, InMenuItem2: Def_ShowRegion2, InMenuItem3: Def_ShowRegionBoth);
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ShowVerticalAlign == 0) ? Def_VAlignTop.Name : ((Gf.ShowVerticalAlign != 1) ? Def_VAlignBottom.Name : Def_VAlignCentre.Name), SelectedBtn: ref Def_VAlign, InMenuItem1: Def_VAlignTop, InMenuItem2: Def_VAlignCentre, InMenuItem3: Def_VAlignBottom);
-        Def_Interlace.Checked = ((Gf.ShowInterlace == 1) ? true : false);
-        Def_Notations.Checked = ((Gf.ShowNotations == 1) ? true : false);
-        Def_ToZero.Checked = ((Gf.ShowCapoZero == 1) ? true : false);
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.BackgroundMode == ImageMode.Tile) ? Def_ImageTile.Name : ((Gf.BackgroundMode != ImageMode.Centre) ? Def_ImageBestFit.Name : Def_ImageCentre.Name), SelectedBtn: ref Def_ImageMode, InMenuItem1: Def_ImageTile, InMenuItem2: Def_ImageCentre, InMenuItem3: Def_ImageBestFit);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ListFormat.ShowSongHeadings == 0) ? Def_HeadNoTitles.Name : ((Gf.ListFormat.ShowSongHeadings != 1) ? Def_HeadFirstScreen.Name : Def_HeadAllTitles.Name), SelectedBtn: ref Def_Head, InMenuItem1: Def_HeadNoTitles, InMenuItem2: Def_HeadAllTitles, InMenuItem3: Def_HeadFirstScreen);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ListFormat.ShowSongHeadingsAlign == 1) ? Def_HeadAlignAsR2.Name : ((Gf.ListFormat.ShowSongHeadingsAlign == 2) ? Def_HeadAlignLeft.Name : ((Gf.ListFormat.ShowSongHeadingsAlign == 3) ? Def_HeadAlignCentre.Name : ((Gf.ListFormat.ShowSongHeadingsAlign != 4) ? Def_HeadAlignAsR1.Name : Def_HeadAlignRight.Name))), SelectedBtn: ref Def_HeadAlign, InMenuItem1: Def_HeadAlignAsR1, InMenuItem2: Def_HeadAlignAsR2, InMenuItem3: Def_HeadAlignLeft, InMenuItem4: Def_HeadAlignCentre, InMenuItem5: Def_HeadAlignRight);
+        Def_Shadow.Checked = ((Gf.ListFormat.UseShadowFont == 1) ? true : false);
+        Def_Outline.Checked = ((Gf.ListFormat.UseOutlineFont == 1) ? true : false);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ListFormat.ShowLyrics == 0) ? Def_ShowRegion1.Name : ((Gf.ListFormat.ShowLyrics != 1) ? Def_ShowRegionBoth.Name : Def_ShowRegion2.Name), SelectedBtn: ref Def_Region, InMenuItem1: Def_ShowRegion1, InMenuItem2: Def_ShowRegion2, InMenuItem3: Def_ShowRegionBoth);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ListFormat.ShowVerticalAlign == 0) ? Def_VAlignTop.Name : ((Gf.ListFormat.ShowVerticalAlign != 1) ? Def_VAlignBottom.Name : Def_VAlignCentre.Name), SelectedBtn: ref Def_VAlign, InMenuItem1: Def_VAlignTop, InMenuItem2: Def_VAlignCentre, InMenuItem3: Def_VAlignBottom);
+        Def_Interlace.Checked = ((Gf.ListFormat.ShowInterlace == 1) ? true : false);
+        Def_Notations.Checked = ((Gf.ListFormat.ShowNotations == 1) ? true : false);
+        Def_ToZero.Checked = ((Gf.ListFormat.ShowCapoZero == 1) ? true : false);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ListFormat.BackgroundMode == ImageMode.Tile) ? Def_ImageTile.Name : ((Gf.ListFormat.BackgroundMode != ImageMode.Centre) ? Def_ImageBestFit.Name : Def_ImageCentre.Name), SelectedBtn: ref Def_ImageMode, InMenuItem1: Def_ImageTile, InMenuItem2: Def_ImageCentre, InMenuItem3: Def_ImageBestFit);
         UpdateDefaultNoImageButton();
         Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.Folders[0].FontAlign[0] == 1) ? Def_R1AlignLeft.Name : ((Gf.Folders[0].FontAlign[0] != 2) ? Def_R1AlignRight.Name : Def_R1AlignCentre.Name), SelectedBtn: ref Def_R1Align, InMenuItem1: Def_R1AlignLeft, InMenuItem2: Def_R1AlignCentre, InMenuItem3: Def_R1AlignRight);
         Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.Folders[0].FontAlign[1] == 1) ? Def_R2AlignLeft.Name : ((Gf.Folders[0].FontAlign[1] != 2) ? Def_R2AlignRight.Name : Def_R2AlignCentre.Name), SelectedBtn: ref Def_R2Align, InMenuItem1: Def_R2AlignLeft, InMenuItem2: Def_R2AlignCentre, InMenuItem3: Def_R2AlignRight);
-        Def_BackColour.ForeColor = Gf.ShowScreenColour[0];
-        Def_R1Colour.ForeColor = Gf.ShowFontColour[0];
-        Def_R2Colour.ForeColor = Gf.ShowFontColour[1];
+        Def_BackColour.ForeColor = Gf.ListFormat.ShowScreenColour[0];
+        Def_R1Colour.ForeColor = Gf.ListFormat.ShowFontColour[0];
+        Def_R2Colour.ForeColor = Gf.ListFormat.ShowFontColour[1];
         UpdatingDefaultFields = true;
-        Def_TransItem.SelectedIndex = Gf.ShowItemTransition;
-        Def_TransSlides.SelectedIndex = Gf.ShowSlideTransition;
-        AssignMediaText(ref Def_AssignMedia, Gf.MediaOption);
+        Def_TransItem.SelectedIndex = Gf.ListFormat.ShowItemTransition;
+        Def_TransSlides.SelectedIndex = Gf.ListFormat.ShowSlideTransition;
+        AssignMediaText(ref Def_AssignMedia, Gf.ListFormat.MediaOption);
         UpdatingDefaultFields = false;
     }
 
     private void UpdateDefaultNoImageButton()
     {
-        if (Gf.BackgroundPicture != "")
+        if (Gf.ListFormat.BackgroundPicture != "")
         {
             Def_NoImage.Enabled = true;
-            Def_NoImage.ToolTipText = UiText.Format(nameof(FrmMain), "RemoveDefaultBackground", Gf.BackgroundPicture);
+            Def_NoImage.ToolTipText = UiText.Format(nameof(FrmMain), "RemoveDefaultBackground", Gf.ListFormat.BackgroundPicture);
         }
         else
         {
@@ -384,30 +384,30 @@ public partial class FrmMain : Form
 
     private void UpdateDisplayPanelFields()
     {
-        Def_PanelTransparent.Checked = ((Gf.PanelBackColourTransparent > 0) ? true : false);
-        Def_PanelAsR1.Checked = ((Gf.PanelTextColourAsRegion1 > 0) ? true : false);
-        Def_PanelShow.Checked = ((Gf.ShowDataDisplayMode > 0) ? true : false);
-        Def_PanelSong.Checked = ((Gf.ShowDataDisplaySongs > 0) ? true : false);
-        Def_PanelSlides.Checked = ((Gf.ShowDataDisplaySlides > 0) ? true : false);
-        Def_PanelTitle.Checked = ((Gf.ShowDataDisplayTitle > 0) ? true : false);
-        Def_PanelCopyright.Checked = ((Gf.ShowDataDisplayCopyright > 0) ? true : false);
-        Def_PanelPrevNext.Checked = ((Gf.ShowDataDisplayPrevNext > 0) ? true : false);
-        Def_PanelFontBold.Checked = ((Gf.ShowDataDisplayFontBold > 0) ? true : false);
-        Def_PanelFontItalics.Checked = ((Gf.ShowDataDisplayFontItalic > 0) ? true : false);
-        Def_PanelFontUnderline.Checked = ((Gf.ShowDataDisplayFontUnderline > 0) ? true : false);
-        Def_PanelFontShadow.Checked = ((Gf.ShowDataDisplayFontShadow > 0) ? true : false);
-        Def_PanelFontOutline.Checked = ((Gf.ShowDataDisplayFontOutline > 0) ? true : false);
-        int heightPercent = (int)(Gf.BottomBorderFactor * 100.0);
+        Def_PanelTransparent.Checked = ((Gf.ListFormat.PanelBackColourTransparent > 0) ? true : false);
+        Def_PanelAsR1.Checked = ((Gf.ListFormat.PanelTextColourAsRegion1 > 0) ? true : false);
+        Def_PanelShow.Checked = ((Gf.ListFormat.ShowDataDisplayMode > 0) ? true : false);
+        Def_PanelSong.Checked = ((Gf.ListFormat.ShowDataDisplaySongs > 0) ? true : false);
+        Def_PanelSlides.Checked = ((Gf.ListFormat.ShowDataDisplaySlides > 0) ? true : false);
+        Def_PanelTitle.Checked = ((Gf.ListFormat.ShowDataDisplayTitle > 0) ? true : false);
+        Def_PanelCopyright.Checked = ((Gf.ListFormat.ShowDataDisplayCopyright > 0) ? true : false);
+        Def_PanelPrevNext.Checked = ((Gf.ListFormat.ShowDataDisplayPrevNext > 0) ? true : false);
+        Def_PanelFontBold.Checked = ((Gf.ListFormat.ShowDataDisplayFontBold > 0) ? true : false);
+        Def_PanelFontItalics.Checked = ((Gf.ListFormat.ShowDataDisplayFontItalic > 0) ? true : false);
+        Def_PanelFontUnderline.Checked = ((Gf.ListFormat.ShowDataDisplayFontUnderline > 0) ? true : false);
+        Def_PanelFontShadow.Checked = ((Gf.ListFormat.ShowDataDisplayFontShadow > 0) ? true : false);
+        Def_PanelFontOutline.Checked = ((Gf.ListFormat.ShowDataDisplayFontOutline > 0) ? true : false);
+        int heightPercent = (int)(Gf.ListFormat.BottomBorderFactor * 100.0);
         if (heightPercent is < 6 or > 20)
         {
             heightPercent = 6;
         }
         // The clamped value, kept within the control's own range (setting Value out of range throws).
         Def_PanelHeight.Value = Math.Max(Def_PanelHeight.Minimum, Math.Min(Def_PanelHeight.Maximum, heightPercent));
-        Def_PanelFontOutline.Checked = ((Gf.ShowDataDisplayFontOutline > 0) ? true : false);
-        Def_PanelTextColour.ForeColor = Gf.PanelTextColour;
-        Def_PanelBackColour.ForeColor = Gf.PanelBackColour;
-        Def_PanelFontList.Text = Gf.ShowDataDisplayFontName;
+        Def_PanelFontOutline.Checked = ((Gf.ListFormat.ShowDataDisplayFontOutline > 0) ? true : false);
+        Def_PanelTextColour.ForeColor = Gf.ListFormat.PanelTextColour;
+        Def_PanelBackColour.ForeColor = Gf.ListFormat.PanelBackColour;
+        Def_PanelFontList.Text = Gf.ListFormat.ShowDataDisplayFontName;
     }
 
     private void UpdateDisplayPanelData(bool RefreshSlides)
@@ -560,39 +560,39 @@ public partial class FrmMain : Form
         }
         else if (name == "Def_Shadow")
         {
-            Gf.UseShadowFont = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.UseShadowFont = (toolStripButton.Checked ? 1 : 0);
             ApplyDefaultData(StartAtFirstSlide: false);
         }
         else if (name == "Def_Outline")
         {
-            Gf.UseOutlineFont = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.UseOutlineFont = (toolStripButton.Checked ? 1 : 0);
             ApplyDefaultData(StartAtFirstSlide: false);
         }
         else if (name == "Def_Interlace")
         {
-            Gf.ShowInterlace = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.ShowInterlace = (toolStripButton.Checked ? 1 : 0);
             ApplyDefaultData(StartAtFirstSlide: false);
         }
         else if (name == "Def_Notations")
         {
-            Gf.ShowNotations = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.ShowNotations = (toolStripButton.Checked ? 1 : 0);
             ApplyDefaultData(StartAtFirstSlide: true);
         }
         else if (name == "Def_ToZero")
         {
-            Gf.ShowCapoZero = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.ShowCapoZero = (toolStripButton.Checked ? 1 : 0);
             ApplyDefaultData(StartAtFirstSlide: true);
         }
         else if (name == "Def_R1Colour")
         {
-            if (Gf.SelectColorFromBtn(ref Def_R1Colour, ref Gf.ShowFontColour[0]))
+            if (Gf.SelectColorFromBtn(ref Def_R1Colour, ref Gf.ListFormat.ShowFontColour[0]))
             {
                 ApplyDefaultData(StartAtFirstSlide: false);
             }
         }
         else if (name == "Def_R2Colour")
         {
-            if (Gf.SelectColorFromBtn(ref Def_R2Colour, ref Gf.ShowFontColour[1]))
+            if (Gf.SelectColorFromBtn(ref Def_R2Colour, ref Gf.ListFormat.ShowFontColour[1]))
             {
                 ApplyDefaultData(StartAtFirstSlide: false);
             }
@@ -603,7 +603,7 @@ public partial class FrmMain : Form
         }
         else if (name == "Def_BackColour")
         {
-            if (Gf.SelectBackgroundColors(ref Def_BackColour, ref Gf.ShowScreenColour[0], ref Gf.ShowScreenColour[1], ref Gf.ShowScreenStyle, IsDefault: true))
+            if (Gf.SelectBackgroundColors(ref Def_BackColour, ref Gf.ListFormat.ShowScreenColour[0], ref Gf.ListFormat.ShowScreenColour[1], ref Gf.ListFormat.ShowScreenStyle, IsDefault: true))
             {
                 SetMainDefaultBackScreen();
                 Def_SetNoImage();
@@ -615,88 +615,88 @@ public partial class FrmMain : Form
         }
         else if (name == "Def_PanelAsR1")
         {
-            Gf.PanelTextColourAsRegion1 = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.PanelTextColourAsRegion1 = (toolStripButton.Checked ? 1 : 0);
             UpdateDisplayPanelData(RefreshSlides: false);
         }
         else if (name == "Def_PanelTextColour")
         {
-            if (Gf.SelectColorFromBtn(ref Def_PanelTextColour, ref Gf.PanelTextColour))
+            if (Gf.SelectColorFromBtn(ref Def_PanelTextColour, ref Gf.ListFormat.PanelTextColour))
             {
                 UpdateDisplayPanelData(RefreshSlides: false);
             }
         }
         else if (name == "Def_PanelTransparent")
         {
-            Gf.PanelBackColourTransparent = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.PanelBackColourTransparent = (toolStripButton.Checked ? 1 : 0);
             UpdateDisplayPanelData(RefreshSlides: false);
         }
         else if (name == "Def_PanelBackColour")
         {
-            if (Gf.SelectColorFromBtn(ref Def_PanelBackColour, ref Gf.PanelBackColour))
+            if (Gf.SelectColorFromBtn(ref Def_PanelBackColour, ref Gf.ListFormat.PanelBackColour))
             {
                 UpdateDisplayPanelData(RefreshSlides: false);
             }
         }
         else if (name == "Def_PanelShow")
         {
-            Gf.ShowDataDisplayMode = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.ShowDataDisplayMode = (toolStripButton.Checked ? 1 : 0);
             UpdateDisplayPanelData(RefreshSlides: false);
         }
         else if (name == "Def_PanelSong")
         {
-            Gf.ShowDataDisplaySongs = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.ShowDataDisplaySongs = (toolStripButton.Checked ? 1 : 0);
             UpdateDisplayPanelData(RefreshSlides: false);
         }
         else if (name == "Def_PanelSlides")
         {
-            Gf.ShowDataDisplaySlides = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.ShowDataDisplaySlides = (toolStripButton.Checked ? 1 : 0);
             UpdateDisplayPanelData(RefreshSlides: false);
         }
         else if (name == "Def_PanelTitle")
         {
-            Gf.ShowDataDisplayTitle = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.ShowDataDisplayTitle = (toolStripButton.Checked ? 1 : 0);
             UpdateDisplayPanelData(RefreshSlides: false);
         }
         else if (name == "Def_PanelCopyright")
         {
-            Gf.ShowDataDisplayCopyright = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.ShowDataDisplayCopyright = (toolStripButton.Checked ? 1 : 0);
             UpdateDisplayPanelData(RefreshSlides: false);
         }
         else if (name == "Def_PanelPrevNext")
         {
-            Gf.ShowDataDisplayPrevNext = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.ShowDataDisplayPrevNext = (toolStripButton.Checked ? 1 : 0);
             UpdateDisplayPanelData(RefreshSlides: false);
         }
         else if (name == "Def_PanelFontBold")
         {
-            Gf.ShowDataDisplayFontBold = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.ShowDataDisplayFontBold = (toolStripButton.Checked ? 1 : 0);
             UpdateDisplayPanelData(RefreshSlides: false);
         }
         else if (name == "Def_PanelFontItalics")
         {
-            Gf.ShowDataDisplayFontItalic = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.ShowDataDisplayFontItalic = (toolStripButton.Checked ? 1 : 0);
             UpdateDisplayPanelData(RefreshSlides: false);
         }
         else if (name == "Def_PanelFontUnderline")
         {
-            Gf.ShowDataDisplayFontUnderline = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.ShowDataDisplayFontUnderline = (toolStripButton.Checked ? 1 : 0);
             UpdateDisplayPanelData(RefreshSlides: false);
         }
         else if (name == "Def_PanelFontShadow")
         {
-            Gf.ShowDataDisplayFontShadow = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.ShowDataDisplayFontShadow = (toolStripButton.Checked ? 1 : 0);
             UpdateDisplayPanelData(RefreshSlides: false);
         }
         else if (name == "Def_PanelFontOutline")
         {
-            Gf.ShowDataDisplayFontOutline = (toolStripButton.Checked ? 1 : 0);
+            Gf.ListFormat.ShowDataDisplayFontOutline = (toolStripButton.Checked ? 1 : 0);
             UpdateDisplayPanelData(RefreshSlides: false);
         }
     }
 
     private void Def_PanelHeight_MouseUp(object sender, MouseEventArgs e)
     {
-        Gf.BottomBorderFactor = (double)Def_PanelHeight.Value / 100.0;
+        Gf.ListFormat.BottomBorderFactor = (double)Def_PanelHeight.Value / 100.0;
             UpdateDisplayPanelData(RefreshSlides: true);
     }
 
@@ -704,7 +704,7 @@ public partial class FrmMain : Form
     {
         if (!InitFormLoad)
         {
-            Gf.ShowDataDisplayFontName = Def_PanelFontList.Text;
+            Gf.ListFormat.ShowDataDisplayFontName = Def_PanelFontList.Text;
             UpdateDisplayPanelData(RefreshSlides: false);
         }
     }
@@ -7389,7 +7389,7 @@ public partial class FrmMain : Form
     private void Def_Head_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
         Gf.AssignDropDownItem(ref Def_Head, e.ClickedItem.Name, Def_HeadNoTitles, Def_HeadAllTitles, Def_HeadFirstScreen);
-        Gf.ShowSongHeadings = DataUtil.ObjToInt(Def_Head.Tag);
+        Gf.ListFormat.ShowSongHeadings = DataUtil.ObjToInt(Def_Head.Tag);
         ApplyDefaultData(StartAtFirstSlide: false);
     }
 
@@ -7403,7 +7403,7 @@ public partial class FrmMain : Form
     private void Def_HeadAlign_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
         Gf.AssignDropDownItem(ref Def_HeadAlign, e.ClickedItem.Name, Def_HeadAlignAsR1, Def_HeadAlignAsR2, Def_HeadAlignLeft, Def_HeadAlignCentre, Def_HeadAlignRight);
-        Gf.ShowSongHeadingsAlign = DataUtil.ObjToInt(Def_HeadAlign.Tag);
+        Gf.ListFormat.ShowSongHeadingsAlign = DataUtil.ObjToInt(Def_HeadAlign.Tag);
         ApplyDefaultData(StartAtFirstSlide: false);
     }
 
@@ -8977,8 +8977,8 @@ public partial class FrmMain : Form
     {
         if (Ind_checkBox.Checked)
         {
-            Gf.PreviewItem.Format.BackgroundPicture = Gf.BackgroundPicture;
-            Gf.PreviewItem.Format.BackgroundMode = Gf.BackgroundMode;
+            Gf.PreviewItem.Format.BackgroundPicture = Gf.ListFormat.BackgroundPicture;
+            Gf.PreviewItem.Format.BackgroundMode = Gf.ListFormat.BackgroundMode;
             Ind_NoImage.Enabled = ((Gf.PreviewItem.Format.BackgroundPicture != "") ? true : false);
             Gf.LoadIndividualFormatData(ref Gf.PreviewItem, GetNewFormatString());
             AllowIndividualFormat(AllowFormat: true, BoxChecked: true);

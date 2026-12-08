@@ -408,29 +408,29 @@ public partial class FrmMain : Form
     {
         MediaPlayerSettings media = new()
         {
-            Option = Gf.MediaOption,
-            Location = Gf.MediaLocation,
-            CaptureDeviceNumber = Gf.MediaCaptureDeviceNumber,
-            OutputMonitorName = Gf.MediaOutputMonitorName,
-            Volume = Gf.MediaVolume,
-            Balance = Gf.MediaBalance,
-            Mute = Gf.MediaMute,
-            Repeat = Gf.MediaRepeat,
-            Widescreen = Gf.MediaWidescreen,
+            Option = Gf.ListFormat.MediaOption,
+            Location = Gf.ListFormat.MediaLocation,
+            CaptureDeviceNumber = Gf.ListFormat.MediaCaptureDeviceNumber,
+            OutputMonitorName = Gf.ListFormat.MediaOutputMonitorName,
+            Volume = Gf.ListFormat.MediaVolume,
+            Balance = Gf.ListFormat.MediaBalance,
+            Mute = Gf.ListFormat.MediaMute,
+            Repeat = Gf.ListFormat.MediaRepeat,
+            Widescreen = Gf.ListFormat.MediaWidescreen,
         };
         using FrmMediaPlayerControl frmMediaPlayerControl = new(media);
         if (frmMediaPlayerControl.ShowDialog() == DialogResult.OK)
         {
-            Gf.MediaOption = media.Option;
-            Gf.MediaLocation = media.Location;
-            Gf.MediaCaptureDeviceNumber = media.CaptureDeviceNumber;
-            Gf.MediaOutputMonitorName = media.OutputMonitorName;
-            Gf.MediaVolume = media.Volume;
-            Gf.MediaBalance = media.Balance;
-            Gf.MediaMute = media.Mute;
-            Gf.MediaRepeat = media.Repeat;
-            Gf.MediaWidescreen = media.Widescreen;
-            AssignMediaText(ref Def_AssignMedia, Gf.MediaOption);
+            Gf.ListFormat.MediaOption = media.Option;
+            Gf.ListFormat.MediaLocation = media.Location;
+            Gf.ListFormat.MediaCaptureDeviceNumber = media.CaptureDeviceNumber;
+            Gf.ListFormat.MediaOutputMonitorName = media.OutputMonitorName;
+            Gf.ListFormat.MediaVolume = media.Volume;
+            Gf.ListFormat.MediaBalance = media.Balance;
+            Gf.ListFormat.MediaMute = media.Mute;
+            Gf.ListFormat.MediaRepeat = media.Repeat;
+            Gf.ListFormat.MediaWidescreen = media.Widescreen;
+            AssignMediaText(ref Def_AssignMedia, Gf.ListFormat.MediaOption);
             ApplyDefaultData(StartAtFirstSlide: false);
         }
     }
@@ -438,14 +438,14 @@ public partial class FrmMain : Form
     private void Def_Region_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
         Gf.AssignDropDownItem(ref Def_Region, e.ClickedItem.Name, Def_ShowRegion1, Def_ShowRegion2, Def_ShowRegionBoth);
-        Gf.ShowLyrics = DataUtil.ObjToInt(Def_Region.Tag);
+        Gf.ListFormat.ShowLyrics = DataUtil.ObjToInt(Def_Region.Tag);
         ApplyDefaultData(StartAtFirstSlide: false);
     }
 
     private void Def_VAlign_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
         Gf.AssignDropDownItem(ref Def_VAlign, e.ClickedItem.Name, Def_VAlignTop, Def_VAlignCentre, Def_VAlignBottom);
-        Gf.ShowVerticalAlign = DataUtil.ObjToInt(Def_VAlign.Tag);
+        Gf.ListFormat.ShowVerticalAlign = DataUtil.ObjToInt(Def_VAlign.Tag);
         ApplyDefaultData(StartAtFirstSlide: false);
     }
 
@@ -466,7 +466,7 @@ public partial class FrmMain : Form
     private void Def_ImageMode_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
         Gf.AssignDropDownItem(ref Def_ImageMode, e.ClickedItem.Name, Def_ImageTile, Def_ImageCentre, Def_ImageBestFit);
-        Gf.BackgroundMode = (ImageMode)DataUtil.ObjToInt(Def_ImageMode.Tag);
+        Gf.ListFormat.BackgroundMode = (ImageMode)DataUtil.ObjToInt(Def_ImageMode.Tag);
         ApplyDefaultData(StartAtFirstSlide: false);
     }
 
@@ -476,8 +476,8 @@ public partial class FrmMain : Form
         {
             ToolStripComboBox toolStripComboBox = (ToolStripComboBox)sender;
             ImageTransitionControl.TransitionAction transitionAction = (toolStripComboBox.Name == "Def_TransItem") ? ImageTransitionControl.TransitionAction.AsStoredItem : ImageTransitionControl.TransitionAction.AsStoredSlide;
-            Gf.ShowItemTransition = Def_TransItem.SelectedIndex;
-            Gf.ShowSlideTransition = Def_TransSlides.SelectedIndex;
+            Gf.ListFormat.ShowItemTransition = Def_TransItem.SelectedIndex;
+            Gf.ListFormat.ShowSlideTransition = Def_TransSlides.SelectedIndex;
             ApplyDefaultData(StartAtFirstSlide: false, transitionAction);
         }
     }
