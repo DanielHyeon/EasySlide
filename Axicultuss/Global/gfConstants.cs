@@ -702,14 +702,6 @@ namespace Axicultus;
 
 		public static bool ShowLyricsMonitorAlertBox = false;
 
-		public static bool AutoTextOverflow = true;
-
-		public static bool FitTextFileParagraphs = true;
-
-		public static bool UseLargestFontSize = true;
-
-		public static bool LineBetweenRegions = true;
-
 		public static int KeyBoardOption = 0;
 
 		public static int TotalMainEditHistory = 0;
@@ -802,8 +794,6 @@ namespace Axicultus;
 		private static readonly HashSet<string> MediaTitles = [with(StringComparer.OrdinalIgnoreCase)];
 		private static readonly Dictionary<(string Title, string Extension), MediaFileInfo> MediaByTitleAndExtension = [];
 
-		public static int OutlineFontSizeThreshold = 55;
-
 		public static int AdjustedOutlineThreshold = 58;
 
 		public static bool WMP_Present = false;
@@ -815,6 +805,8 @@ namespace Axicultus;
 		public static readonly MediaOutputOptions MediaOutput = new();
 
 		public static readonly ShowFlowOptions Flow = new();
+
+		public static readonly TextLayoutOptions TextLayout = new();
 
 		public static int ThumbImagesPerRow = 3;
 
@@ -919,8 +911,6 @@ namespace Axicultus;
 
 		public static string CurSession;
 
-		public static double NotationFontFactor = 0.75;
-
 		public long MainFormHwnd = 0L;
 
 		internal static readonly LicenseAdministrator[] LicenseAdministrators = new LicenseAdministrator[9];
@@ -960,10 +950,6 @@ namespace Axicultus;
         public static ShowCopyList PowerpointList = new();
 
 		public static readonly bool ShowLiveCam = false;
-
-		public static bool WordWrapLeftAlignIndent = false;
-
-		public static int WordWrapIgnoreStartSpaces = 8;
 
 		public static bool DualMonitorMode = false;
 

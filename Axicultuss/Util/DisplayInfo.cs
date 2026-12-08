@@ -58,7 +58,7 @@ internal class DisplayInfo
             Gf.Buffer_LS_Width = (int)((float)Gf.LS_Width * bufferScale);
         }
         Gf.ShowTopBorderSize = (int)((double)Gf.Buffer_LS_Height * Gf.TopBorderFactor);
-        Gf.AdjustedOutlineThreshold = Gf.OutlineFontSizeThreshold * Gf.Buffer_LS_Width / 960;
+        Gf.AdjustedOutlineThreshold = Gf.TextLayout.OutlineFontSizeThreshold * Gf.Buffer_LS_Width / 960;
 
         Gf.LM_Width = Lyrics.Bounds.Width;
     }

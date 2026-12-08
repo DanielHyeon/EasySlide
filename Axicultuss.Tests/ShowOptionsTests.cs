@@ -29,6 +29,20 @@ public class ShowOptionsTests
     }
 
     [Fact]
+    public void TheChordSizePercentComesBackAsSet()
+    {
+        var layout = new TextLayoutOptions();
+        for (int percent = 20; percent <= 200; percent++)
+        {
+            layout.NotationFontPercent = percent;
+            Assert.Equal(percent, layout.NotationFontPercent);
+        }
+        // The factor keeps the float the drawing code has always used.
+        layout.NotationFontPercent = 57;
+        Assert.Equal((double)(57f / 100f), layout.NotationFontFactor);
+    }
+
+    [Fact]
     public void TheGKeyTurnsTheGapItemOffAndBackOn()
     {
         var flow = new ShowFlowOptions { GapItemOption = GapType.User };

@@ -5730,7 +5730,7 @@ public partial class FrmMain : Form
     {
         var previousPptFolder = RegUtil.GetRegValue("options", "PowerPointSourceFolder", "");
         var previousMediaFolder = RegUtil.GetRegValue("options", "MediaSourceFolder", "");
-        bool previousParagraphSetting = Gf.FitTextFileParagraphs;
+        bool previousParagraphSetting = Gf.TextLayout.FitTextFileParagraphs;
         // A modal form is not disposed when it closes: the using disposes it.
         using FrmOptions frmOptions = new(Gf.GetFolderNumber(SongFolder.Text));
         if (frmOptions.ShowDialog() != DialogResult.OK)
@@ -5759,7 +5759,7 @@ public partial class FrmMain : Form
                 WorshipListIndexChanged();
             }
         }
-        if (previousParagraphSetting != Gf.FitTextFileParagraphs)
+        if (previousParagraphSetting != Gf.TextLayout.FitTextFileParagraphs)
         {
             RefreshTextFilePages(ref Gf.PreviewItem);
             RefreshTextFilePages(ref Gf.OutputItem);

@@ -324,17 +324,11 @@ namespace Axicultus;
 			RegUtil.SaveRegValue("options", "BibleMaxAdhocVersesSelection", HB_MaxAdhocVersesSelection);
 			RegUtil.SaveRegValue("options", "BibleShowVerses", 1);
 			RegUtil.SaveRegValue("options", "PowerpointMaxFiles", PP_MaxFiles);
-			RegUtil.SaveRegValue("options", "AutoTextOverflow", AutoTextOverflow ? 1 : 0);
-			RegUtil.SaveRegValue("options", RegUtil.Reg_FitTextFileParagraphs, FitTextFileParagraphs ? 1 : 0);
-			RegUtil.SaveRegValue("options", "UseLargestFontSize", UseLargestFontSize ? 1 : 0);
 			RegUtil.SaveRegValue("options", "UsePowerpointTab", UsePowerpointTab ? 1 : 0);
 			RegUtil.SaveRegValue("options", "UseMediaTab", UseMediaTab ? 1 : 0);
 			RegUtil.SaveRegValue("options", "ShowLyricsMonitorAlertBox", ShowLyricsMonitorAlertBox ? 1 : 0);
 			Flow.Save();
-			RegUtil.SaveRegValue("options", "LineBetweenRegions", LineBetweenRegions ? 1 : 0);
-			RegUtil.SaveRegValue("options", "WordWrapLeftAlignIndent", WordWrapLeftAlignIndent ? 1 : 0);
-			RegUtil.SaveRegValue("options", "WordWrapIgnoreStartSpaces", WordWrapIgnoreStartSpaces);
-			RegUtil.SaveRegValue("options", "NotationFontFactor", (int)(NotationFontFactor * 100.0));
+			TextLayout.Save();
 			RegUtil.SaveRegValue("options", "ExternalListing", PowerpointListingStyle);
 			RegUtil.SaveRegValue("options", "PowerPointSortByTitle", PowerPointSourceOrder == PowerPointSortOrder.Title ? 1 : 0);
 			RegUtil.SaveRegValue("options", "KeyBoardOption", KeyBoardOption);
@@ -366,7 +360,6 @@ namespace Axicultus;
 			RegUtil.SaveRegValue("options", "JumpToB", JumpToB);
 			RegUtil.SaveRegValue("options", "JumpToC", JumpToC);
 			Find.Save();
-			RegUtil.SaveRegValue("options", "OutlineFontSizeThreshold", OutlineFontSizeThreshold);
 
 			Monitors.Save();
 			MediaOutput.Save();
@@ -1057,7 +1050,7 @@ namespace Axicultus;
 				return 0;
 			}
 			int lyricFontSize = (int)InItem.Lyrics[RegNum].FS_Font.Size;
-			int notationFontSize = (int)((double)lyricFontSize * NotationFontFactor);
+			int notationFontSize = (int)((double)lyricFontSize * TextLayout.NotationFontFactor);
 			string regionText = "";
 			string lineText = "";
 			int regionBottom = 0;
@@ -1070,7 +1063,7 @@ namespace Axicultus;
 			SizeF layoutArea = new(fS_Width, 32000f);
 			int wrappedLineCount = 0;
 			int lyricLineCount = 0;
-			double lineSpacingFactor = Folders[InItem.FolderNo].FontSpacingFactor[(RegNum != 0) ? 1 : 0] + ((InShowNotations > 0) ? NotationFontFactor : 0.0);
+			double lineSpacingFactor = Folders[InItem.FolderNo].FontSpacingFactor[(RegNum != 0) ? 1 : 0] + ((InShowNotations > 0) ? TextLayout.NotationFontFactor : 0.0);
 			int firstLineIndex;
 			int lastLineIndex;
 			switch (RegNum)
@@ -1129,7 +1122,7 @@ namespace Axicultus;
 				ReplaceFont(ref MainFont, new Font(InItem.Lyrics[RegNum].Font.Name, lyricFontSize, InItem.CurSlideIsVerse ? InItem.Lyrics[RegNum].Font.Style : InItem.Lyrics[RegNum].ChorusFont.Style));
 				bool OnlyOneDisplayLine = false;
 				measuredHeight = IncreaseFontToLargest(g, regionText, ref MainFont, fS_Width, availableHeight, ref OnlyOneDisplayLine);
-				ReplaceFont(ref NotationsFont, new Font(InItem.Lyrics[RegNum].Font.Name, (!(MainFont.Size >= 2f)) ? 1 : Convert.ToInt32((double)MainFont.Size * NotationFontFactor), InItem.Lyrics[RegNum].Font.Style));
+				ReplaceFont(ref NotationsFont, new Font(InItem.Lyrics[RegNum].Font.Name, (!(MainFont.Size >= 2f)) ? 1 : Convert.ToInt32((double)MainFont.Size * TextLayout.NotationFontFactor), InItem.Lyrics[RegNum].Font.Style));
 				InItem.Lyrics[RegNum].FS_OneLyricAndNotationHeight = (int)((double)g.MeasureString("A", MainFont, layoutArea).Height * lineSpacingFactor);
 				return (int)((double)measuredHeight * lineSpacingFactor);
 			}
@@ -1143,14 +1136,14 @@ namespace Axicultus;
 					lyricFontSize = (int)InItem.Lyrics[RegNum].Font.Size;
 				}
 				ReplaceFont(ref MainFont, new Font(InItem.Lyrics[RegNum].Font.Name, lyricFontSize, InItem.CurSlideIsVerse ? InItem.Lyrics[RegNum].Font.Style : InItem.Lyrics[RegNum].ChorusFont.Style));
-				ReplaceFont(ref NotationsFont, new Font(InItem.Lyrics[RegNum].Font.Name, (!(MainFont.Size >= 2f)) ? 1 : Convert.ToInt32((double)MainFont.Size * NotationFontFactor), InItem.Lyrics[RegNum].Font.Style));
+				ReplaceFont(ref NotationsFont, new Font(InItem.Lyrics[RegNum].Font.Name, (!(MainFont.Size >= 2f)) ? 1 : Convert.ToInt32((double)MainFont.Size * TextLayout.NotationFontFactor), InItem.Lyrics[RegNum].Font.Style));
 				InItem.Lyrics[RegNum].FS_OneLyricAndNotationHeight = (int)((double)g.MeasureString("A", MainFont, layoutArea).Height * lineSpacingFactor);
 				return InItem.Lyrics[RegNum].FS_OneLyricAndNotationHeight * wrappedLineCount;
 			}
 			ReplaceFont(ref MainFont, new Font(InItem.Lyrics[RegNum].Font.Name, lyricFontSize, InItem.CurSlideIsVerse ? InItem.Lyrics[RegNum].Font.Style : InItem.Lyrics[RegNum].ChorusFont.Style));
 			ReduceFontToFit(g, regionText, ref MainFont, fS_Width, availableHeight, MultiLine: true);
 			measuredHeight = availableHeight;
-			ReplaceFont(ref NotationsFont, new Font(InItem.Lyrics[RegNum].Font.Name, (!(MainFont.Size >= 2f)) ? 1 : Convert.ToInt32((double)MainFont.Size * NotationFontFactor), InItem.Lyrics[RegNum].Font.Style));
+			ReplaceFont(ref NotationsFont, new Font(InItem.Lyrics[RegNum].Font.Name, (!(MainFont.Size >= 2f)) ? 1 : Convert.ToInt32((double)MainFont.Size * TextLayout.NotationFontFactor), InItem.Lyrics[RegNum].Font.Style));
 			InItem.Lyrics[RegNum].FS_OneLyricAndNotationHeight = (int)((double)g.MeasureString("A", MainFont, layoutArea).Height * lineSpacingFactor);
 			return (int)((double)measuredHeight * lineSpacingFactor);
 		}
