@@ -807,6 +807,10 @@ namespace Axicultus;
 
 		public static readonly ListDefaultFormat ListFormat = new();
 
+		public static readonly PraiseBookFormat PraiseBookFormat = new();
+
+		public static readonly FindOptions Find = new();
+
 		public static readonly AlertStyle ParentalAlert = new("ParentalAlert", hasHeading: true, maxDuration: 60, textAlign: 3, verticalAlign: 2, styleFlags: 3, Color.Magenta) { Heading = "Parental Alert:" };
 
 		public static readonly AlertStyle MessageAlert = new("MessageAlert", hasHeading: false, maxDuration: 999, textAlign: 2, verticalAlign: 2, styleFlags: 3, BlackScreenColour);
@@ -988,37 +992,7 @@ namespace Axicultus;
 
 		public static string RootAxicultusDir;
 
-		internal static readonly PraiseBookTextStyle[] PraiseBookTextStyles = new PraiseBookTextStyle[PraiseBookTextStyle.PartCount];
-
-		public static SortBy PB_CJKGroupStyle = SortBy.Alpha;
-
-		public static int PB_ShowScreenBreaks = 0;
-
-		public static int PB_OneSongPerPage = 0;
-
-		public static readonly int[] PB_Spacing = new int[2];
-
-		public static int PB_ShowColumns = 0;
-
-		public static int PB_ShowSection = 0;
-
-		public static int PB_LyricsPattern = 0;
-
-		public static int PB_PageSize = 0;
-
-		public static readonly int[] PB_ShowHeadings = new int[4];
-
 		public static int PB_PrinterSpaces = 0;
-
-		public static int PB_CapoZero = 0;
-
-		public static int PB_ShowCapo = 0;
-
-		public static int PB_ShowKey = 0;
-
-		public static int PB_ShowTiming = 0;
-
-		public static int PB_ShowNotations = 0;
 
 		public static bool Edit_HistoryMaxChanged = false;
 
@@ -1098,30 +1072,6 @@ namespace Axicultus;
 		public static string Lookup_NameBookRef;
 
 		public static string Lookup_NameUserRef;
-
-		public static bool FindItemInTitle = true;
-
-		public static bool FindItemInSongNumber = true;
-
-		public static bool FindItemInBookRef = true;
-
-		public static bool FindItemInUserRef = true;
-
-		public static bool FindItemInContents = true;
-
-		public static bool FindItemInWriter = false;
-
-		public static bool FindItemInCopyright = false;
-
-		public static bool FindItemInLicAdmin = false;
-
-		public static bool FindItemMediaOnly = false;
-
-		public static bool FindItemUseDates = false;
-
-		public static DateTime FindItemDateFrom;
-
-		public static DateTime FindItemDateTo;
 
 		private static string BiblesListFileName = "";
 

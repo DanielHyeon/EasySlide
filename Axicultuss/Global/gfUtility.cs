@@ -380,18 +380,7 @@ namespace Axicultus;
 			RegUtil.SaveRegValue("options", "JumpToA", JumpToA);
 			RegUtil.SaveRegValue("options", "JumpToB", JumpToB);
 			RegUtil.SaveRegValue("options", "JumpToC", JumpToC);
-			RegUtil.SaveRegValue("options", "FindItemInTitle", FindItemInTitle ? 1 : 0);
-			RegUtil.SaveRegValue("options", "FindItemInContents", FindItemInContents ? 1 : 0);
-			RegUtil.SaveRegValue("options", "FindItemInSongNumber", FindItemInSongNumber ? 1 : 0);
-			RegUtil.SaveRegValue("options", "FindItemInBookRef", FindItemInBookRef ? 1 : 0);
-			RegUtil.SaveRegValue("options", "FindItemInUserRef", FindItemInUserRef ? 1 : 0);
-			RegUtil.SaveRegValue("options", "FindItemInLicAdmin", FindItemInLicAdmin ? 1 : 0);
-			RegUtil.SaveRegValue("options", "FindItemInWriter", FindItemInWriter ? 1 : 0);
-			RegUtil.SaveRegValue("options", "FindItemInCopyright", FindItemInCopyright ? 1 : 0);
-			RegUtil.SaveRegValue("options", "FindItemInTitle", FindItemInTitle ? 1 : 0);
-			RegUtil.SaveRegValue("options", "FindItemUseDates", FindItemUseDates ? 1 : 0);
-			RegUtil.SaveRegValue("options", "FindItemDateFrom", DataUtil.ToStoredDate(FindItemDateFrom));
-			RegUtil.SaveRegValue("options", "FindItemDateTo", DataUtil.ToStoredDate(FindItemDateTo));
+			Find.Save();
 			RegUtil.SaveRegValue("options", "OutlineFontSizeThreshold", OutlineFontSizeThreshold);
 
 			RegUtil.SaveRegValue("monitors", "AlwaysTryDualMonitor", DMAlwaysUseSecondaryMonitor ? 1 : 0);
@@ -1491,21 +1480,7 @@ namespace Axicultus;
 			else
 			{
 				ListFormat.AppendTo(stringBuilder);
-				for (int part = 0; part < PraiseBookTextStyles.Length; part++)
-				{
-					PraiseBookTextStyles[part].AppendToHeader(stringBuilder, part);
-				}
-				stringBuilder.AppendFormat("{0}={1}>", 151, PB_ShowHeadings[0] + PB_ShowHeadings[1] * 2 + PB_ShowHeadings[2] * 4 + PB_ShowHeadings[3] * 8);
-				stringBuilder.AppendFormat("{0}={1}>", 153, PB_LyricsPattern);
-				stringBuilder.AppendFormat("{0}={1}>", 154, PB_ShowSection);
-				stringBuilder.AppendFormat("{0}={1}>", 155, PB_ShowColumns);
-				stringBuilder.AppendFormat("{0}={1}>", 156, PB_PageSize);
-				stringBuilder.AppendFormat("{0}={1}>", 170, PB_Spacing[0]);
-				stringBuilder.AppendFormat("{0}={1}>", 171, PB_Spacing[1]);
-				stringBuilder.AppendFormat("{0}={1}>", 172, PB_ShowScreenBreaks);
-				stringBuilder.AppendFormat("{0}={1}>", 173, PB_OneSongPerPage);
-				stringBuilder.AppendFormat("{0}={1}>", 174, PB_CJKGroupStyle);
-				stringBuilder.AppendFormat("{0}={1}>", 180, PB_ShowNotations + PB_ShowTiming * 2 + PB_ShowKey * 4 + PB_ShowCapo * 8 + PB_CapoZero * 16);
+				PraiseBookFormat.AppendTo(stringBuilder);
 			}
 			return stringBuilder.ToString();
 		}

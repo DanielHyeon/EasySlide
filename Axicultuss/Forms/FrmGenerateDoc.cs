@@ -77,42 +77,42 @@ namespace Axicultus;
 
 		private void FrmFormatPraiseBookDoc_Load(object sender, EventArgs e)
 		{
-			UpdateFontFields(toolStripFont0, tbFontSize0, PanelFontColour0, Gf.PraiseBookTextStyles[0]);
-			UpdateFontFields(toolStripFont1, tbFontSize1, PanelFontColour1, Gf.PraiseBookTextStyles[1]);
-			UpdateFontFields(toolStripFont2, tbFontSize2, PanelFontColour2, Gf.PraiseBookTextStyles[2]);
-			UpdateFontFields(toolStripFont3, tbFontSize3, PanelFontColour3, Gf.PraiseBookTextStyles[3]);
-			UpdateFontFields(toolStripFont4, tbFontSize4, PanelFontColour4, Gf.PraiseBookTextStyles[4]);
-			UpdateFontFields(toolStripFont5, tbFontSize5, PanelFontColour5, Gf.PraiseBookTextStyles[5]);
-			optWords0.Checked = Gf.PraiseBookTextStyles[0].Visible;
-			optWords1.Checked = Gf.PraiseBookTextStyles[1].Visible;
-			optWords2.Checked = Gf.PraiseBookTextStyles[2].Visible;
-			optWords6.Checked = Gf.PraiseBookTextStyles[6].Visible;
-			optWords7.Checked = Gf.PraiseBookTextStyles[7].Visible;
-			optHeadings0.Checked = ((Gf.PB_ShowHeadings[0] == 1) ? true : false);
-			optHeadings1.Checked = ((Gf.PB_ShowHeadings[1] == 1) ? true : false);
-			optHeadings2.Checked = ((Gf.PB_ShowHeadings[2] == 1) ? true : false);
-			optHeadings3.Checked = ((Gf.PB_ShowHeadings[3] == 1) ? true : false);
-			if (Gf.PB_ShowSection == 0)
+			UpdateFontFields(toolStripFont0, tbFontSize0, PanelFontColour0, Gf.PraiseBookFormat.TextStyles[0]);
+			UpdateFontFields(toolStripFont1, tbFontSize1, PanelFontColour1, Gf.PraiseBookFormat.TextStyles[1]);
+			UpdateFontFields(toolStripFont2, tbFontSize2, PanelFontColour2, Gf.PraiseBookFormat.TextStyles[2]);
+			UpdateFontFields(toolStripFont3, tbFontSize3, PanelFontColour3, Gf.PraiseBookFormat.TextStyles[3]);
+			UpdateFontFields(toolStripFont4, tbFontSize4, PanelFontColour4, Gf.PraiseBookFormat.TextStyles[4]);
+			UpdateFontFields(toolStripFont5, tbFontSize5, PanelFontColour5, Gf.PraiseBookFormat.TextStyles[5]);
+			optWords0.Checked = Gf.PraiseBookFormat.TextStyles[0].Visible;
+			optWords1.Checked = Gf.PraiseBookFormat.TextStyles[1].Visible;
+			optWords2.Checked = Gf.PraiseBookFormat.TextStyles[2].Visible;
+			optWords6.Checked = Gf.PraiseBookFormat.TextStyles[6].Visible;
+			optWords7.Checked = Gf.PraiseBookFormat.TextStyles[7].Visible;
+			optHeadings0.Checked = ((Gf.PraiseBookFormat.ShowHeadings[0] == 1) ? true : false);
+			optHeadings1.Checked = ((Gf.PraiseBookFormat.ShowHeadings[1] == 1) ? true : false);
+			optHeadings2.Checked = ((Gf.PraiseBookFormat.ShowHeadings[2] == 1) ? true : false);
+			optHeadings3.Checked = ((Gf.PraiseBookFormat.ShowHeadings[3] == 1) ? true : false);
+			if (Gf.PraiseBookFormat.ShowSection == 0)
 			{
 				OptShowSection0.Checked = true;
 			}
-			else if (Gf.PB_ShowSection == 1)
+			else if (Gf.PraiseBookFormat.ShowSection == 1)
 			{
 				OptShowSection1.Checked = true;
 			}
-			else if (Gf.PB_ShowSection == 2)
+			else if (Gf.PraiseBookFormat.ShowSection == 2)
 			{
 				OptShowSection2.Checked = true;
 			}
-			if (Gf.PB_ShowColumns == 1)
+			if (Gf.PraiseBookFormat.ShowColumns == 1)
 			{
 				OptShowColumns1.Checked = true;
 			}
-			else if (Gf.PB_ShowColumns == 2)
+			else if (Gf.PraiseBookFormat.ShowColumns == 2)
 			{
 				OptShowColumns2.Checked = true;
 			}
-			if (Gf.PB_LyricsPattern == 0)
+			if (Gf.PraiseBookFormat.LyricsPattern == 0)
 			{
 				OptLyricsPattern0.Checked = true;
 			}
@@ -120,7 +120,7 @@ namespace Axicultus;
 			{
 				OptLyricsPattern1.Checked = true;
 			}
-			if (Gf.PB_PageSize == 1)
+			if (Gf.PraiseBookFormat.PageSize == 1)
 			{
 				OptPageSize1.Checked = true;
 			}
@@ -129,19 +129,19 @@ namespace Axicultus;
 				OptPageSize0.Checked = true;
 			}
 			optPrinterSpaces.Checked = ((Gf.PB_PrinterSpaces > 0) ? true : false);
-			optWords5.Checked = ((Gf.PB_ShowNotations == 1) ? true : false);
-			optShowTiming.Checked = ((Gf.PB_ShowTiming == 1) ? true : false);
-			optShowKey.Checked = ((Gf.PB_ShowKey == 1) ? true : false);
-			optShowCapo.Checked = ((Gf.PB_ShowCapo == 1) ? true : false);
-			optCapoZero.Checked = ((Gf.PB_CapoZero == 1) ? true : false);
+			optWords5.Checked = ((Gf.PraiseBookFormat.ShowNotations == 1) ? true : false);
+			optShowTiming.Checked = ((Gf.PraiseBookFormat.ShowTiming == 1) ? true : false);
+			optShowKey.Checked = ((Gf.PraiseBookFormat.ShowKey == 1) ? true : false);
+			optShowCapo.Checked = ((Gf.PraiseBookFormat.ShowCapo == 1) ? true : false);
+			optCapoZero.Checked = ((Gf.PraiseBookFormat.CapoZero == 1) ? true : false);
 			tbSpacing0.Minimum = 0m;
 			tbSpacing0.Maximum = 5m;
-			tbSpacing0.Value = Gf.PB_Spacing[0];
+			tbSpacing0.Value = Gf.PraiseBookFormat.Spacing[0];
 			tbSpacing1.Minimum = 1m;
 			tbSpacing1.Maximum = 20m;
-			tbSpacing1.Value = Gf.PB_Spacing[1];
-			optNewScreen.Checked = ((Gf.PB_ShowScreenBreaks == 1) ? true : false);
-			optOneSongPerPage.Checked = ((Gf.PB_OneSongPerPage == 1) ? true : false);
+			tbSpacing1.Value = Gf.PraiseBookFormat.Spacing[1];
+			optNewScreen.Checked = ((Gf.PraiseBookFormat.ShowScreenBreaks == 1) ? true : false);
+			optOneSongPerPage.Checked = ((Gf.PraiseBookFormat.OneSongPerPage == 1) ? true : false);
 			Mess1.Text = UiText.Format(nameof(FrmGenerateDoc), "OverwriteNote", fullFileName);
 			DocItem.Initialise();
 			DocItem.SplitScreens = false;
@@ -173,7 +173,7 @@ namespace Axicultus;
 
 		private void InitRTF()
 		{
-			paragraphs = new ParagraphLayout(Gf.PB_ShowColumns);
+			paragraphs = new ParagraphLayout(Gf.PraiseBookFormat.ShowColumns);
 			RichTextBox1.Height = 0;
 			RichTextBox1.Top = 0;
 		}
@@ -200,49 +200,49 @@ namespace Axicultus;
 
 		private void UpdatePBFormat()
 		{
-			UpdateFontInfo(toolStripFont0, tbFontSize0, PanelFontColour0, ref Gf.PraiseBookTextStyles[0]);
-			UpdateFontInfo(toolStripFont1, tbFontSize1, PanelFontColour1, ref Gf.PraiseBookTextStyles[1]);
-			UpdateFontInfo(toolStripFont2, tbFontSize2, PanelFontColour2, ref Gf.PraiseBookTextStyles[2]);
-			UpdateFontInfo(toolStripFont3, tbFontSize3, PanelFontColour3, ref Gf.PraiseBookTextStyles[3]);
-			UpdateFontInfo(toolStripFont4, tbFontSize4, PanelFontColour4, ref Gf.PraiseBookTextStyles[4]);
-			UpdateFontInfo(toolStripFont5, tbFontSize5, PanelFontColour5, ref Gf.PraiseBookTextStyles[5]);
-			UpdateFontInfo(toolStripFont2, tbFontSize2, PanelFontColour2, ref Gf.PraiseBookTextStyles[6]);
-			UpdateFontInfo(toolStripFont2, tbFontSize2, PanelFontColour2, ref Gf.PraiseBookTextStyles[7]);
-			Gf.PraiseBookTextStyles[0].Visible = optWords0.Checked;
-			Gf.PraiseBookTextStyles[1].Visible = optWords1.Checked;
-			Gf.PraiseBookTextStyles[2].Visible = optWords2.Checked;
-			Gf.PraiseBookTextStyles[6].Visible = optWords6.Checked;
-			Gf.PraiseBookTextStyles[7].Visible = optWords7.Checked;
-			Gf.PB_ShowHeadings[0] = (optHeadings0.Checked ? 1 : 0);
-			Gf.PB_ShowHeadings[1] = (optHeadings1.Checked ? 1 : 0);
-			Gf.PB_ShowHeadings[2] = (optHeadings2.Checked ? 1 : 0);
-			Gf.PB_ShowHeadings[3] = (optHeadings3.Checked ? 1 : 0);
+			UpdateFontInfo(toolStripFont0, tbFontSize0, PanelFontColour0, ref Gf.PraiseBookFormat.TextStyles[0]);
+			UpdateFontInfo(toolStripFont1, tbFontSize1, PanelFontColour1, ref Gf.PraiseBookFormat.TextStyles[1]);
+			UpdateFontInfo(toolStripFont2, tbFontSize2, PanelFontColour2, ref Gf.PraiseBookFormat.TextStyles[2]);
+			UpdateFontInfo(toolStripFont3, tbFontSize3, PanelFontColour3, ref Gf.PraiseBookFormat.TextStyles[3]);
+			UpdateFontInfo(toolStripFont4, tbFontSize4, PanelFontColour4, ref Gf.PraiseBookFormat.TextStyles[4]);
+			UpdateFontInfo(toolStripFont5, tbFontSize5, PanelFontColour5, ref Gf.PraiseBookFormat.TextStyles[5]);
+			UpdateFontInfo(toolStripFont2, tbFontSize2, PanelFontColour2, ref Gf.PraiseBookFormat.TextStyles[6]);
+			UpdateFontInfo(toolStripFont2, tbFontSize2, PanelFontColour2, ref Gf.PraiseBookFormat.TextStyles[7]);
+			Gf.PraiseBookFormat.TextStyles[0].Visible = optWords0.Checked;
+			Gf.PraiseBookFormat.TextStyles[1].Visible = optWords1.Checked;
+			Gf.PraiseBookFormat.TextStyles[2].Visible = optWords2.Checked;
+			Gf.PraiseBookFormat.TextStyles[6].Visible = optWords6.Checked;
+			Gf.PraiseBookFormat.TextStyles[7].Visible = optWords7.Checked;
+			Gf.PraiseBookFormat.ShowHeadings[0] = (optHeadings0.Checked ? 1 : 0);
+			Gf.PraiseBookFormat.ShowHeadings[1] = (optHeadings1.Checked ? 1 : 0);
+			Gf.PraiseBookFormat.ShowHeadings[2] = (optHeadings2.Checked ? 1 : 0);
+			Gf.PraiseBookFormat.ShowHeadings[3] = (optHeadings3.Checked ? 1 : 0);
 			if (OptShowSection1.Checked)
 			{
-				Gf.PB_ShowSection = 1;
+				Gf.PraiseBookFormat.ShowSection = 1;
 			}
 			else if (OptShowSection2.Checked)
 			{
-				Gf.PB_ShowSection = 2;
+				Gf.PraiseBookFormat.ShowSection = 2;
 			}
 			else
 			{
-				Gf.PB_ShowSection = 0;
+				Gf.PraiseBookFormat.ShowSection = 0;
 			}
-			Gf.PB_ShowColumns = (OptShowColumns1.Checked ? 1 : 2);
-			Gf.PB_LyricsPattern = ((!OptLyricsPattern0.Checked) ? 1 : 0);
-			Gf.PB_PageSize = ((!OptPageSize0.Checked) ? 1 : 0);
-			Gf.PB_ShowScreenBreaks = (optNewScreen.Checked ? 1 : 0);
-			Gf.PB_OneSongPerPage = (optOneSongPerPage.Checked ? 1 : 0);
-			Gf.PB_Spacing[0] = (int)tbSpacing0.Value;
-			Gf.PB_Spacing[1] = (int)tbSpacing1.Value;
+			Gf.PraiseBookFormat.ShowColumns = (OptShowColumns1.Checked ? 1 : 2);
+			Gf.PraiseBookFormat.LyricsPattern = ((!OptLyricsPattern0.Checked) ? 1 : 0);
+			Gf.PraiseBookFormat.PageSize = ((!OptPageSize0.Checked) ? 1 : 0);
+			Gf.PraiseBookFormat.ShowScreenBreaks = (optNewScreen.Checked ? 1 : 0);
+			Gf.PraiseBookFormat.OneSongPerPage = (optOneSongPerPage.Checked ? 1 : 0);
+			Gf.PraiseBookFormat.Spacing[0] = (int)tbSpacing0.Value;
+			Gf.PraiseBookFormat.Spacing[1] = (int)tbSpacing1.Value;
 			Gf.PB_PrinterSpaces = (optPrinterSpaces.Checked ? 1 : 0);
 			RegUtil.SaveRegValue("options", "PrinterSpaces", Gf.PB_PrinterSpaces);
-			Gf.PB_ShowNotations = (optWords5.Checked ? 1 : 0);
-			Gf.PB_ShowTiming = (optShowTiming.Checked ? 1 : 0);
-			Gf.PB_ShowKey = (optShowKey.Checked ? 1 : 0);
-			Gf.PB_ShowCapo = (optShowCapo.Checked ? 1 : 0);
-			Gf.PB_CapoZero = (optCapoZero.Checked ? 1 : 0);
+			Gf.PraiseBookFormat.ShowNotations = (optWords5.Checked ? 1 : 0);
+			Gf.PraiseBookFormat.ShowTiming = (optShowTiming.Checked ? 1 : 0);
+			Gf.PraiseBookFormat.ShowKey = (optShowKey.Checked ? 1 : 0);
+			Gf.PraiseBookFormat.ShowCapo = (optShowCapo.Checked ? 1 : 0);
+			Gf.PraiseBookFormat.CapoZero = (optCapoZero.Checked ? 1 : 0);
 			FormatChanged = true;
 		}
 
@@ -329,7 +329,7 @@ namespace Axicultus;
 					int capo = 0;
 					rtfLineSpacing = "";
 					RTFLineandNotationsSpacing = "";
-					for (int i = 0; i <= Gf.PB_Spacing[0]; i++)
+					for (int i = 0; i <= Gf.PraiseBookFormat.Spacing[0]; i++)
 					{
 						rtfLineSpacing += Gf.RTFNewLine;
 						RTFLineandNotationsSpacing += "\n";
@@ -346,35 +346,35 @@ namespace Axicultus;
 							LoadItem(ref DocItem);
 							songFolderLog[i] = DocItem.FolderNo;
 							string titleLine = "";
-							if (Gf.PraiseBookTextStyles[0].Visible)
+							if (Gf.PraiseBookFormat.TextStyles[0].Visible)
 							{
 								songNumber = DataUtil.ExtractOneInfo(ref Gf.DocumentSongs[CurrentSong].NumberAndInfo, '>', RemoveExtract: false, MinusOneIfBlank: false);
 								titleLine = ((songNumber != "") ? songNumber : Convert.ToString(i + 1));
 							}
-							if (Gf.PraiseBookTextStyles[1].Visible)
+							if (Gf.PraiseBookFormat.TextStyles[1].Visible)
 							{
-								titleLine = (!Gf.PraiseBookTextStyles[0].Visible ? (Gf.FormatMode(1) + DocItem.Title) : ($"{titleLine}.{Gf.FormatMode(1)} {DocItem.Title}"));
+								titleLine = (!Gf.PraiseBookFormat.TextStyles[0].Visible ? (Gf.FormatMode(1) + DocItem.Title) : ($"{titleLine}.{Gf.FormatMode(1)} {DocItem.Title}"));
 							}
-							if (Gf.PraiseBookTextStyles[2].Visible || Gf.PraiseBookTextStyles[6].Visible || Gf.PraiseBookTextStyles[7].Visible)
+							if (Gf.PraiseBookFormat.TextStyles[2].Visible || Gf.PraiseBookFormat.TextStyles[6].Visible || Gf.PraiseBookFormat.TextStyles[7].Visible)
 							{
-								if (Gf.PraiseBookTextStyles[1].Visible)
+								if (Gf.PraiseBookFormat.TextStyles[1].Visible)
 								{
 									streamWriter.Write(AddtoRTF(titleLine, 0, 0, 4, 0, 0));
 								}
-								else if (Gf.PraiseBookTextStyles[0].Visible)
+								else if (Gf.PraiseBookFormat.TextStyles[0].Visible)
 								{
 									titleLine = $"{titleLine}.{Gf.FormatMode(2)} {DocItem.Copyright} {DocItem.Book_Reference} {DocItem.User_Reference}";
 									streamWriter.Write(AddtoRTF(titleLine, 0, 0, 4, 0, 0));
 								}
-								if (Gf.PraiseBookTextStyles[2].Visible && (DocItem.Copyright != ""))
+								if (Gf.PraiseBookFormat.TextStyles[2].Visible && (DocItem.Copyright != ""))
 								{
 									streamWriter.Write(AddtoRTF(DocItem.Copyright, 0, 2, 0, 0, 0));
 								}
-								if (Gf.PraiseBookTextStyles[6].Visible && (DocItem.Book_Reference != ""))
+								if (Gf.PraiseBookFormat.TextStyles[6].Visible && (DocItem.Book_Reference != ""))
 								{
 									streamWriter.Write(AddtoRTF(DocItem.Book_Reference, 0, 2, 0, 0, 0));
 								}
-								if (Gf.PraiseBookTextStyles[7].Visible && (DocItem.User_Reference != ""))
+								if (Gf.PraiseBookFormat.TextStyles[7].Visible && (DocItem.User_Reference != ""))
 								{
 									streamWriter.Write(AddtoRTF(DocItem.User_Reference, 0, 2, 0, 0, 0));
 								}
@@ -386,7 +386,7 @@ namespace Axicultus;
 							capo = DocItem.Capo;
 							musicKey = DocItem.MusicKey;
 							InTransposeOffset = 0;
-							if (Gf.PB_CapoZero > 0)
+							if (Gf.PraiseBookFormat.CapoZero > 0)
 							{
 								if (DocItem.MusicKey != "" && capo >= 0)
 								{
@@ -407,7 +407,7 @@ namespace Axicultus;
 									Gf.TransposeKey(ref musicKey, Gf.IncrementChord(ref CurPos, InTransposeOffset));
 								}
 							}
-							string keyLine = ((Gf.PB_ShowKey != 1) ? "" : ((musicKey != "") ? ("Key: " + musicKey + " ") : "")) + (((Gf.PB_ShowCapo == 1) && (Gf.PB_CapoZero < 1)) ? ((capo > 0) ? ("Capo " + Convert.ToString(capo) + " ") : "") : "") + ((Gf.PB_ShowTiming != 1) ? "" : ((DocItem.Timing != "") ? ("(" + DocItem.Timing + ")") : ""));
+							string keyLine = ((Gf.PraiseBookFormat.ShowKey != 1) ? "" : ((musicKey != "") ? ("Key: " + musicKey + " ") : "")) + (((Gf.PraiseBookFormat.ShowCapo == 1) && (Gf.PraiseBookFormat.CapoZero < 1)) ? ((capo > 0) ? ("Capo " + Convert.ToString(capo) + " ") : "") : "") + ((Gf.PraiseBookFormat.ShowTiming != 1) ? "" : ((DocItem.Timing != "") ? ("(" + DocItem.Timing + ")") : ""));
 							if (keyLine != "")
 							{
 								streamWriter.Write(AddtoRTF(keyLine, 0, 3, 0, 0, 0));
@@ -437,7 +437,7 @@ namespace Axicultus;
 									string headingText = "";
 									if (DocItem.Slide[CurSlide, 0] == 0)
 									{
-										if (Gf.PB_ShowHeadings[1] > 0)
+										if (Gf.PraiseBookFormat.ShowHeadings[1] > 0)
 										{
 											tabNum = 2;
 											if (!ChorusDone)
@@ -450,9 +450,9 @@ namespace Axicultus;
 												ShowFirstLineOnly = true;
 											}
 										}
-										else if (Gf.PB_ShowHeadings[0] > 0)
+										else if (Gf.PraiseBookFormat.ShowHeadings[0] > 0)
 										{
-											tabNum = ((!((Gf.PB_ShowHeadings[0] > 0) && DocItem.VersePresent[2])) ? 1 : 2);
+											tabNum = ((!((Gf.PraiseBookFormat.ShowHeadings[0] > 0) && DocItem.VersePresent[2])) ? 1 : 2);
 											if (!ChorusDone)
 											{
 												ChorusDone = true;
@@ -479,9 +479,9 @@ namespace Axicultus;
 									}
 									else if (DocItem.Slide[CurSlide, 0] == 102)
 									{
-										if (Gf.PB_ShowHeadings[1] <= 0)
+										if (Gf.PraiseBookFormat.ShowHeadings[1] <= 0)
 										{
-											tabNum = ((Gf.PB_ShowHeadings[0] <= 0) ? 1 : ((!((Gf.PB_ShowHeadings[0] > 0) && DocItem.VersePresent[2])) ? 1 : 2));
+											tabNum = ((Gf.PraiseBookFormat.ShowHeadings[0] <= 0) ? 1 : ((!((Gf.PraiseBookFormat.ShowHeadings[0] > 0) && DocItem.VersePresent[2])) ? 1 : 2));
 										}
 										else
 										{
@@ -493,9 +493,9 @@ namespace Axicultus;
 									}
 									else if (DocItem.Slide[CurSlide, 0] == 111)
 									{
-										if (Gf.PB_ShowHeadings[3] <= 0)
+										if (Gf.PraiseBookFormat.ShowHeadings[3] <= 0)
 										{
-											tabNum = ((Gf.PB_ShowHeadings[0] <= 0) ? 1 : ((!((Gf.PB_ShowHeadings[0] > 0) && DocItem.VersePresent[2])) ? 1 : 2));
+											tabNum = ((Gf.PraiseBookFormat.ShowHeadings[0] <= 0) ? 1 : ((!((Gf.PraiseBookFormat.ShowHeadings[0] > 0) && DocItem.VersePresent[2])) ? 1 : 2));
 										}
 										else
 										{
@@ -507,9 +507,9 @@ namespace Axicultus;
 									}
 									else if (DocItem.Slide[CurSlide, 0] == 112)
 									{
-										if (Gf.PB_ShowHeadings[3] <= 0)
+										if (Gf.PraiseBookFormat.ShowHeadings[3] <= 0)
 										{
-											tabNum = ((Gf.PB_ShowHeadings[0] <= 0) ? 1 : ((!((Gf.PB_ShowHeadings[0] > 0) && DocItem.VersePresent[2])) ? 1 : 2));
+											tabNum = ((Gf.PraiseBookFormat.ShowHeadings[0] <= 0) ? 1 : ((!((Gf.PraiseBookFormat.ShowHeadings[0] > 0) && DocItem.VersePresent[2])) ? 1 : 2));
 										}
 										else
 										{
@@ -521,9 +521,9 @@ namespace Axicultus;
 									}
 									else if (DocItem.Slide[CurSlide, 0] == 100)
 									{
-										if (Gf.PB_ShowHeadings[2] <= 0)
+										if (Gf.PraiseBookFormat.ShowHeadings[2] <= 0)
 										{
-											tabNum = ((Gf.PB_ShowHeadings[0] <= 0) ? 1 : ((!((Gf.PB_ShowHeadings[0] > 0) && DocItem.VersePresent[2])) ? 1 : 2));
+											tabNum = ((Gf.PraiseBookFormat.ShowHeadings[0] <= 0) ? 1 : ((!((Gf.PraiseBookFormat.ShowHeadings[0] > 0) && DocItem.VersePresent[2])) ? 1 : 2));
 										}
 										else
 										{
@@ -535,9 +535,9 @@ namespace Axicultus;
 									}
 									else if (DocItem.Slide[CurSlide, 0] == 103)
 									{
-										if (Gf.PB_ShowHeadings[2] <= 0)
+										if (Gf.PraiseBookFormat.ShowHeadings[2] <= 0)
 										{
-											tabNum = ((Gf.PB_ShowHeadings[0] <= 0) ? 1 : ((!((Gf.PB_ShowHeadings[0] > 0) && DocItem.VersePresent[2])) ? 1 : 2));
+											tabNum = ((Gf.PraiseBookFormat.ShowHeadings[0] <= 0) ? 1 : ((!((Gf.PraiseBookFormat.ShowHeadings[0] > 0) && DocItem.VersePresent[2])) ? 1 : 2));
 										}
 										else
 										{
@@ -549,7 +549,7 @@ namespace Axicultus;
 									}
 									else if (DocItem.Slide[CurSlide, 0] > 0)
 									{
-										if ((Gf.PB_ShowHeadings[0] > 0) && DocItem.VersePresent[2])
+										if ((Gf.PraiseBookFormat.ShowHeadings[0] > 0) && DocItem.VersePresent[2])
 										{
 											if (DocItem.Slide[CurSlide, 0] != 101)
 											{
@@ -575,35 +575,35 @@ namespace Axicultus;
 											streamWriter.Write(AddtoRTF("", 0, formatOption, 0, 0, 0));
 										}
 									}
-									else if (Gf.PB_ShowScreenBreaks > 0)
+									else if (Gf.PraiseBookFormat.ShowScreenBreaks > 0)
 									{
-										streamWriter.Write(AddtoRTF("", 0, formatOption, 0, 0, Gf.PB_Spacing[0]));
+										streamWriter.Write(AddtoRTF("", 0, formatOption, 0, 0, Gf.PraiseBookFormat.Spacing[0]));
 									}
-									if (Gf.PB_ShowSection == 0)
+									if (Gf.PraiseBookFormat.ShowSection == 0)
 									{
 										if (DocItem.Slide[CurSlide, 2] >= 0)
 										{
-											streamWriter.Write(AddtoRTF(headingText, 0, formatOption, tabNum, headingText.Length, Gf.PB_Spacing[0], DocItem.Slide[CurSlide, 1], DocItem.Slide[CurSlide, 2]));
+											streamWriter.Write(AddtoRTF(headingText, 0, formatOption, tabNum, headingText.Length, Gf.PraiseBookFormat.Spacing[0], DocItem.Slide[CurSlide, 1], DocItem.Slide[CurSlide, 2]));
 										}
 									}
-									else if (Gf.PB_ShowSection == 1)
+									else if (Gf.PraiseBookFormat.ShowSection == 1)
 									{
 										if (DocItem.Slide[CurSlide, 4] >= 0)
 										{
-											streamWriter.Write(AddtoRTF(headingText, 0, formatOption, tabNum, headingText.Length, Gf.PB_Spacing[0], DocItem.Slide[CurSlide, 3], DocItem.Slide[CurSlide, 4]));
+											streamWriter.Write(AddtoRTF(headingText, 0, formatOption, tabNum, headingText.Length, Gf.PraiseBookFormat.Spacing[0], DocItem.Slide[CurSlide, 3], DocItem.Slide[CurSlide, 4]));
 										}
 									}
-									else if (Gf.PB_ShowSection == 2)
+									else if (Gf.PraiseBookFormat.ShowSection == 2)
 									{
 										bool region1Written = false;
 										if (DocItem.Slide[CurSlide, 2] >= 0)
 										{
-											streamWriter.Write(AddtoRTF(headingText, 0, formatOption, tabNum, headingText.Length, Gf.PB_Spacing[0], DocItem.Slide[CurSlide, 1], DocItem.Slide[CurSlide, 2]));
+											streamWriter.Write(AddtoRTF(headingText, 0, formatOption, tabNum, headingText.Length, Gf.PraiseBookFormat.Spacing[0], DocItem.Slide[CurSlide, 1], DocItem.Slide[CurSlide, 2]));
 											region1Written = true;
 										}
 										if (DocItem.Slide[CurSlide, 4] >= 0)
 										{
-											streamWriter.Write(AddtoRTF((!region1Written) ? headingText : "", 1, formatOption, tabNum, (!region1Written) ? headingText.Length : 0, Gf.PB_Spacing[0], DocItem.Slide[CurSlide, 3], DocItem.Slide[CurSlide, 4]));
+											streamWriter.Write(AddtoRTF((!region1Written) ? headingText : "", 1, formatOption, tabNum, (!region1Written) ? headingText.Length : 0, Gf.PraiseBookFormat.Spacing[0], DocItem.Slide[CurSlide, 3], DocItem.Slide[CurSlide, 4]));
 										}
 									}
 									if (ShowFirstLineOnly)
@@ -612,8 +612,8 @@ namespace Axicultus;
 									}
 								}
 							}
-							streamWriter.Write(AddtoRTF("", 0, formatOption, 0, 0, Gf.PB_Spacing[1] - 1));
-							if (Gf.PB_OneSongPerPage > 0)
+							streamWriter.Write(AddtoRTF("", 0, formatOption, 0, 0, Gf.PraiseBookFormat.Spacing[1] - 1));
+							if (Gf.PraiseBookFormat.OneSongPerPage > 0)
 							{
 								streamWriter.Write("\\page ");
 							}
@@ -621,7 +621,7 @@ namespace Axicultus;
 					}
 					if (layout == PraiseBookLayout.PraiseBook)
 					{
-						if (Gf.PB_OneSongPerPage < 1 && GenType == DocGenType.Complete)
+						if (Gf.PraiseBookFormat.OneSongPerPage < 1 && GenType == DocGenType.Complete)
 						{
 							streamWriter.Write("\\page ");
 						}
@@ -725,14 +725,14 @@ namespace Axicultus;
 			fontTable += "}";
 			for (int l = 0; l < 6; l++)
 			{
-				colourTable = colourTable + "\\red" + Gf.PraiseBookTextStyles[l].Colour.R;
-				colourTable = colourTable + "\\green" + Gf.PraiseBookTextStyles[l].Colour.G;
-				colourTable = colourTable + "\\blue" + Gf.PraiseBookTextStyles[l].Colour.B + ";";
+				colourTable = colourTable + "\\red" + Gf.PraiseBookFormat.TextStyles[l].Colour.R;
+				colourTable = colourTable + "\\green" + Gf.PraiseBookFormat.TextStyles[l].Colour.G;
+				colourTable = colourTable + "\\blue" + Gf.PraiseBookFormat.TextStyles[l].Colour.B + ";";
 			}
 			colourTable += "}";
 			string header = rtfStart + fontTable + colourTable + viewSettings;
 			string footer = "{\\footer\\fs16\\sectd\\footery400\\pard\\qr {\\i " + documentName + "\\par Document Generated by Axicultuss}{\\par }}";
-			if (Gf.PB_ShowColumns == 1)
+			if (Gf.PraiseBookFormat.ShowColumns == 1)
 			{
 				return header + footer + "\\margr900\\margl1300\\margt900\\margb1000";
 			}
@@ -775,21 +775,21 @@ namespace Axicultus;
 				tabPrefix = Gf.RTFTab;
 			}
 			FontStyle fontStyle = FontStyle.Regular;
-			if (Gf.PraiseBookTextStyles[FormatOption].Bold)
+			if (Gf.PraiseBookFormat.TextStyles[FormatOption].Bold)
 			{
 				fontStyle |= FontStyle.Bold;
 			}
-			if (Gf.PraiseBookTextStyles[FormatOption].Italic)
+			if (Gf.PraiseBookFormat.TextStyles[FormatOption].Italic)
 			{
 				fontStyle |= FontStyle.Italic;
 			}
-			if (Gf.PraiseBookTextStyles[FormatOption].Underline)
+			if (Gf.PraiseBookFormat.TextStyles[FormatOption].Underline)
 			{
 				fontStyle |= FontStyle.Underline;
 			}
-			int notationsFontSize = Gf.PraiseBookTextStyles[5].FontSize;
+			int notationsFontSize = Gf.PraiseBookFormat.TextStyles[5].FontSize;
 			FontStyle style = fontStyle | FontStyle.Italic;
-			using Font mainFont = new(FList[FolderFNum[folderNo, Section]], Gf.PraiseBookTextStyles[FormatOption].FontSize, fontStyle);
+			using Font mainFont = new(FList[FolderFNum[folderNo, Section]], Gf.PraiseBookFormat.TextStyles[FormatOption].FontSize, fontStyle);
 			using Font notationsFont = new(FList[FolderFNum[folderNo, Section]], notationsFontSize, style);
 			rtfPrefix = "\\f" + Convert.ToString(FolderFNum[folderNo, Section]);
 			string notationsFormat = "\\fs" + Convert.ToString(notationsFontSize * 2) + Gf.FormatMode(5);
@@ -832,13 +832,13 @@ namespace Axicultus;
 				for (int j = StartLoc; j <= EndLoc; j++)
 				{
 					lyricLine = DocItem.LyricsAndNotationsList.Items[j].SubItems[2].Text + (ShowFirstLineOnly ? " ..." : "");
-					Gf.SubstituteDashes(ref lyricLine, Gf.PB_ShowNotations);
-					if (Gf.PB_ShowNotations == 1)
+					Gf.SubstituteDashes(ref lyricLine, Gf.PraiseBookFormat.ShowNotations);
+					if (Gf.PraiseBookFormat.ShowNotations == 1)
 					{
 						notations = DocItem.LyricsAndNotationsList.Items[j].SubItems[3].Text;
 						if (hasNotations && !ShowFirstLineOnly)
 						{
-							if (Gf.PB_CapoZero == 1)
+							if (Gf.PraiseBookFormat.CapoZero == 1)
 							{
 								notations = Gf.TransposeOneNotationString(notations, transposeTo, -1);
 							}
@@ -957,7 +957,7 @@ namespace Axicultus;
 			InItem.CompleteLyrics = Gf.RTFCheck(InItem.CompleteLyrics);
 			InItem.Copyright = Gf.RTFCheck(InItem.Writer + (((InItem.Writer != "") && (InItem.Copyright != "")) ? "; " : "") + InItem.Copyright);
 			InItem.Copyright = InItem.Copyright + ((InItem.Copyright == "") ? "" : " ") + InItem.Show_LicAdminInfo1 + ((InItem.Show_LicAdminInfo1 == "") ? "" : " ") + InItem.Show_LicAdminInfo2;
-			Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: true, (Gf.PB_LyricsPattern > 0) ? true : false);
+			Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: true, (Gf.PraiseBookFormat.LyricsPattern > 0) ? true : false);
 		}
 
 }
