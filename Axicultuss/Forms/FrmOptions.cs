@@ -326,7 +326,6 @@ public partial class FrmOptions : Form
         Gf.DMOption1Top = (int)DM1UpDownTop.Value;
         Gf.DMOption1Left = (int)DM1UpDownLeft.Value;
         Gf.DMOption1Width = (int)DM1UpDownWidth.Value;
-        Gf.DMOption1Height = MonitorLayout.HeightForWidth(Gf.DMOption1Width, wide);
         Gf.DMOption1AsSingleMonitor = DM_CustomAsSingleMonitor.Checked;
 
         Gf.LyricsMonitorName = lyricsName;
@@ -335,7 +334,6 @@ public partial class FrmOptions : Form
         Gf.LMOption1Top = (int)LM1UpDownTop.Value;
         Gf.LMOption1Left = (int)LM1UpDownLeft.Value;
         Gf.LMOption1Width = (int)LM1UpDownWidth.Value;
-        Gf.LMOption1Height = MonitorLayout.HeightForWidth(Gf.LMOption1Width, wide);
         Gf.LMTextColour = btnLMTextColour.ForeColor;
         Gf.LMHighlightColour = btnLMHighlightColour.ForeColor;
         Gf.LMBackColour = btnLMBackColour.ForeColor;
@@ -357,7 +355,6 @@ public partial class FrmOptions : Form
         Gf.TextRegionSlideTextColour = btnTextRegionSlideTextColour.ForeColor;
         Gf.TextRegionSlideBackColour = btnTextRegionSlideBackColour.ForeColor;
         Gf.UseFocusedTextRegionColour = TextRegionUseColour.Checked;
-        Gf.AutoFocusTextRegion = false;
         Gf.JumpToA = toolStripJumpA.SelectedIndex + 1;
         Gf.JumpToB = toolStripJumpB.SelectedIndex + 1;
         Gf.JumpToC = toolStripJumpC.SelectedIndex + 1;

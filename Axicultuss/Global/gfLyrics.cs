@@ -771,7 +771,7 @@ namespace Axicultus;
 		public static void ApplyHeaderData(int InMode)
 		{
 			static int GetNumeric(int index) => ExtractNumericData(HeaderData[index]);
-			int headerValue = IndexFileVersion = GetNumeric(1);
+			int headerValue = GetNumeric(1);
 			if (InMode != 1)
 			{
 				headerValue = GetNumeric(11);
@@ -2735,9 +2735,6 @@ namespace Axicultus;
 			ParentalAlertLive = false;
 			MessageAlertLive = false;
 			AlertTimeRemaining = 0;
-			Alert_FormattedMessage = "";
-			Alert_MessageHeight = 0;
-			Alert_MessageDisplayed = false;
 			switch (InAlertType)
 			{
 				case AlertType.Parental:
@@ -2754,7 +2751,6 @@ namespace Axicultus;
 					Alert_UserFontShadow = ParentalAlertShadow;
 					Alert_UserFontOutline = ParentalAlertOutline;
 					BuildAlertSequence();
-					Alert_NewMessage = true;
 					ParentalAlertLive = true;
 					break;
 				case AlertType.Message:
@@ -2771,7 +2767,6 @@ namespace Axicultus;
 					Alert_UserFontShadow = MessageAlertShadow;
 					Alert_UserFontOutline = MessageAlertOutline;
 					BuildAlertSequence();
-					Alert_NewMessage = true;
 					MessageAlertLive = true;
 					break;
 			}
@@ -2796,8 +2791,6 @@ namespace Axicultus;
 				{
 					Alert_FormatSequence = Alert_FormatSequence + "S" + '>';
 				}
-				Alert_FormattedMessage = "";
-				Alert_MessageLength = 0;
 			}
 			else if (!scrollMessage)
 			{
@@ -2805,8 +2798,6 @@ namespace Axicultus;
 				{
 					Alert_FormatSequence = Alert_FormatSequence + "A" + '>';
 				}
-				Alert_FormattedMessage = "";
-				Alert_MessageLength = Alert_OriginalMessage.Length;
 			}
 			Alert_FormatSequence += flashSequence;
 			for (int i = 1; i <= 30; i++)
@@ -2817,7 +2808,6 @@ namespace Axicultus;
 			{
 				Alert_FormatSequence = Alert_FormatSequence + "C" + '>';
 			}
-			Alert_FormatOriginalSequence = Alert_FormatSequence;
 		}
 
 		private const int AlertHistoryLimit = 20;
@@ -3730,7 +3720,6 @@ namespace Axicultus;
 			if (UpdateVariables)
 			{
 				CurrentMediaLocation = mediaLocation;
-				CurrentMediaIsVideo = ((mediaType == MediaBackgroundStyle.Video) ? true : false);
 			}
 			return mediaType;
 		}

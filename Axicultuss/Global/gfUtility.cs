@@ -33,23 +33,6 @@ namespace Axicultus;
 			return DataUtil.Right(Guid.NewGuid().ToString(), 6);
 		}
 
-		public static void SetPatternPeriod()
-		{
-			TimeSpan timeSpan = DateTime.Now.Subtract(PerformanceStartTime);
-			if (timeSpan.TotalSeconds < 12.0)
-			{
-				PatternTimerPeriod = 40;
-			}
-			else if (timeSpan.TotalSeconds < 25.0)
-			{
-				PatternTimerPeriod = 80;
-			}
-			else
-			{
-				PatternTimerPeriod = 200;
-			}
-		}
-
 		public static void AssignDropDownItem(ref ToolStripDropDownButton SelectedBtn, string SelectedMenuItemName, ToolStripMenuItem InMenuItem1, ToolStripMenuItem InMenuItem2)
 		{
 			string selectedItemTag = "";

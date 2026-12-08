@@ -55,7 +55,6 @@ namespace Axicultus;
 		internal void ApplyOutputMonitor(MonitorPlacement placement)
 		{
 			outputBounds = placement.Bounds;
-			Gf.CurrentMediaOutputMonitorName = placement.DeviceName;
 			SetShowWindow(placement.Bounds);
 		}
 
@@ -113,7 +112,6 @@ namespace Axicultus;
 			case PlayState.Running:
 			{
 				TimerAttemptConnect.Stop();
-				Gf.MediaNotifyItemConnecting = false;
 				if (ItemFirstPlay)
 				{
 					if (!Gf.ShowLiveCam)
@@ -264,7 +262,6 @@ namespace Axicultus;
 		{
 			if (Gf.WMP_Present)
 			{
-				Gf.MediaNotifyRepeatItem = false;
 				return LoadMedia(ResumeFromPreviousPosition: false, FirstLoad: false);
 			}
 			return 0;
@@ -367,7 +364,6 @@ namespace Axicultus;
 			}
 			DShowPlayer.SetMute(standalonePath == null && Gf.LiveItem.Format.MediaMute > 0);
 			DShowPlayer.SetWideScreen(standalonePath == null && Gf.LiveItem.Format.MediaWidescreen > 0, ResizeWindow: false);
-			if (standalonePath == null) Gf.MediaResetStartTime = true;
 			DShowPlayer.newFilename = mediaLocation;
 			DShowPlayer.currentInputDevice = currentInputDevice;
 			PreviousItemLocation = mediaLocation;
@@ -391,7 +387,6 @@ namespace Axicultus;
 		{
 			DShowPlayer.SetMute(Gf.LiveCamMute);
 			DShowPlayer.SetWideScreen(Gf.LiveCamWidescreen, ResizeWindow: false);
-			Gf.MediaResetStartTime = true;
 			DShowPlayer.newFilename = "<<Capture>>" + Gf.LiveCamNumber;
 			DShowPlayer.currentInputDevice = Gf.LiveCamNumber;
 			PreviousItemLocation = DShowPlayer.newFilename;
@@ -412,7 +407,6 @@ namespace Axicultus;
 			DShowPlayer.SetWideScreen(Gf.LiveCamWidescreen, ResizeWindow: true);
 			if (PreviousItemLocation != "<<Capture>>" + Gf.LiveCamNumber)
 			{
-				Gf.MediaResetStartTime = true;
 				DShowPlayer.newFilename = "<<Capture>>" + Gf.LiveCamNumber;
 				DShowPlayer.currentInputDevice = Gf.LiveCamNumber;
 				PreviousItemLocation = DShowPlayer.newFilename;

@@ -597,8 +597,6 @@ namespace Axicultus;
 
 		public static bool RestoreSongsDatabase = false;
 
-		public static DateTime PerformanceStartTime;
-
 		public static DateTime MusicBuildStartTime;
 
 		public static TimeSpan MusicBuildLapseTime = new(0L);
@@ -607,7 +605,7 @@ namespace Axicultus;
 
 		public static bool WorshipListIDOK = false;
 
-		public static Patterns BackPattern = new();
+		public static readonly Patterns BackPattern = new();
 
 		public static bool SplashScreenCanClose = false;
 
@@ -633,38 +631,34 @@ namespace Axicultus;
 
 		public static string ImportFolder_FolderName = "";
 
-		public static Color SelectedTextColour = Color.Red;
+		public static readonly Color SelectedTextColour = Color.Red;
 
-		public static Color NormalTextColour = BlackScreenColour;
+		public static readonly Color NormalTextColour = BlackScreenColour;
 
-		public static Color NotationColour = Color.Blue;
+		public static readonly Color NotationColour = Color.Blue;
 
-		public static ImageTransitionControl GlobalImageCanvas = new();
+		public static readonly ImageTransitionControl GlobalImageCanvas = new();
 
-		public static Color ButtonDefaultForeColour = BlackScreenColour;
+		public static readonly Color ButtonDefaultForeColour = BlackScreenColour;
 
-		public static Color ButtonPressedForeColour = Color.Red;
+		public static readonly Color ButtonPressedForeColour = Color.Red;
 
-		public static string DashesString = "----";
+		public static readonly string DashesString = "----";
 
-		public static string DashesStringSubstitute = "짙!짭~짭"; // not UI text
+		public static readonly string DashesStringSubstitute = "짙!짭~짭"; // not UI text
 
-		public static ImageTransitionControl tempScreen = new();
-
-		public static int PatternTimerPeriod = 80;
+		public static readonly ImageTransitionControl tempScreen = new();
 
 		public static ListView ListViewNotations = new();
 
 		public static bool UseSongNumbers = false;
 
 
-		public static bool AutoFocusTextRegion = false;
-
 		public static bool UseFocusedTextRegionColour = true;
 
-		public static Color TransparentColour = Color.FromArgb(255, 16, 0, 16);
+		public static readonly Color TransparentColour = Color.FromArgb(255, 16, 0, 16);
 
-		public static Color BlackScreenColour = Color.FromArgb(255, 0, 0, 0);
+		public static readonly Color BlackScreenColour = Color.FromArgb(255, 0, 0, 0);
 
 		public static Color FocusedTextRegionColour = Color.FromArgb(-2097921);
 
@@ -684,8 +678,6 @@ namespace Axicultus;
 		public static bool UseModernMainUi = true;
 
 		public static readonly List<MediaExtension> MediaFileExtensions = [];
-
-		public static int IndexFileVersion = 0;
 
 		public static int JumpToA = 1;
 
@@ -786,9 +778,9 @@ namespace Axicultus;
 
 		public static int MaxUserEditHistory = 10;
 
-		public static int AbsoluteMaxHitoryItems = 20;
+		public static readonly int AbsoluteMaxHitoryItems = 20;
 
-        public static EditHistoryList TempEditHistoryList = new();
+        public static readonly EditHistoryList TempEditHistoryList = new();
 
         public static EditHistoryList MainEditHistoryList = new();
 
@@ -805,13 +797,7 @@ namespace Axicultus;
 
 		public static string ParentalDataFile = "";
 
-		public static int AlertGap = 200;
-
-		public static string MediaExtensionsDatafile = "";
-
-		public static string AudioExtensionsDatafile = "";
-
-		public static string VideoExtensionsDatafile = "";
+		public static readonly int AlertGap = 200;
 
 		public static bool FindItemsRequested = false;
 
@@ -868,8 +854,6 @@ namespace Axicultus;
 		public static bool LicAdminEnforceDisplay = true;
 
 		public static string UserString = "";
-
-		public static bool AlertFormOpen = false;
 
 		public static bool AlertRestoreWindow = false;
 
@@ -997,8 +981,6 @@ namespace Axicultus;
 
 		public static Font ReferenceAlertFont = new("Microsoft Sans Serif", 30f);
 
-		public static bool LyricsAlertRequested = false;
-
 		public static string LyricsAlertDetails = "";
 
 		public static int TotalMusicFiles = -1;
@@ -1040,8 +1022,6 @@ namespace Axicultus;
 
 		public static int DMOption1Width = 1;
 
-		public static int DMOption1Height = 1;
-
 		public static bool DMOption1AsSingleMonitor = false;
 
 		public static bool DisableSreenSaver = true;
@@ -1055,8 +1035,6 @@ namespace Axicultus;
 		public static int LMOption1Top = 0;
 
 		public static int LMOption1Width = 1;
-
-		public static int LMOption1Height = 1;
 
 		public static Color LMTextColour = BlackScreenColour;
 
@@ -1095,8 +1073,6 @@ namespace Axicultus;
 		public static bool InfoScreenLoadNewBackground = true;
 
 		public static bool InfoScreenLoadItem = false;
-
-		public static bool InfoScreenItemNew = false;
 
 		public static bool EditorLoadItem = false;
 
@@ -1154,7 +1130,7 @@ namespace Axicultus;
 
 		public static SongSettings TempItem1 = new();
 
-		public static SongSettings TempItem2 = new();
+		public static readonly SongSettings TempItem2 = new();
 
 		public static SongSettings EditItem1 = new();
 
@@ -1176,19 +1152,13 @@ namespace Axicultus;
 
 		public static int Buffer_LS_Width = 0;
 
-		public static int LM_Height = 0;
-
 		public static int LM_Width = 0;
 
-		public static int LM_Top = 0;
+		public static readonly int PreviewSampleFactor = 1;
 
-		public static int LM_Left = 0;
+		public static readonly Color DefaultBackColour = Color.FromArgb(DataUtil.ObjToInt(-16777056));
 
-		public static int PreviewSampleFactor = 1;
-
-		public static Color DefaultBackColour = Color.FromArgb(DataUtil.ObjToInt(-16777056));
-
-		public static Color DefaultForeColour = Color.FromArgb(DataUtil.ObjToInt(-1));
+		public static readonly Color DefaultForeColour = Color.FromArgb(DataUtil.ObjToInt(-1));
 
 		public static int AutoRotateStyle = 3;
 
@@ -1209,15 +1179,7 @@ namespace Axicultus;
 
 		public static string Alert_OriginalMessage = "";
 
-		public static string Alert_FormattedMessage = "";
-
-		public static string Alert_FormatOriginalSequence = "";
-
 		public static string Alert_FormatSequence = "";
-
-		public static int Alert_MessageLength = 0;
-
-		public static bool Alert_MessageDisplayed = false;
 
 		public static Color Alert_TextColour = Color.Red;
 
@@ -1227,15 +1189,11 @@ namespace Axicultus;
 
 		public static int Alert_VerticalAlign = 2;
 
-		public static bool Alert_NewMessage = true;
-
 		public static Font Alert_UserFont = new("Microsoft Sans Serif", 30f);
 
 		public static bool Alert_UserFontShadow = true;
 
 		public static bool Alert_UserFontOutline = true;
-
-		public static int Alert_MessageHeight = 0;
 
 		public static int ShowRunning_ShowVerticalAlign = 0;
 
@@ -1250,8 +1208,6 @@ namespace Axicultus;
 		public static int ShowRunning_UseOutlineFont = 0;
 
 		public static int ShowRunning_UseShadowFont = 0;
-
-		public static int ShowRunning_ShowDataDisplayMode = 0;
 
 		public static bool LaunchShowUpdateDone = false;
 
@@ -1281,12 +1237,6 @@ namespace Axicultus;
 
 		public static RichTextBox tbLyricsMonitorSpace = new();
 
-		public static int ShowRMargin = 0;
-
-		public static int ShowLMargin = 0;
-
-		public static int ShowLyricsWidth = 0;
-
 		internal static BibleVersionCatalog BibleVersions { get; private set; } = BibleVersionCatalog.Empty;
 
 		public static int HB_CurVersionTabIndex = -1;
@@ -1303,8 +1253,6 @@ namespace Axicultus;
 		public static string HelpFile_Location;
 
 		//public static DBEngine DAODBEngine_definst = new DBEngine();//"DAO.DBEngine.120");
-
-		public static bool LoadInitData = true;
 
 		public static int MaxBackgroundStyleIndex;
 
@@ -1340,17 +1288,15 @@ namespace Axicultus;
 
 		public static int MusicSymLen = " <#>".Length;
 
-		public static double TopBorderFactor = 0.022000000476837159;
+		public static readonly double TopBorderFactor = 0.022000000476837159;
 
-		public static double MinBottomBorderFactor = 0.08;
+		public static readonly double MinBottomBorderFactor = 0.08;
 
 		public static double BottomBorderFactor = 0.08;
 
 		public static int ShowTopBorderSize;
 
-		public static int ShowBottomBorderSize;
-
-		public static string[] SequenceSymbol = [.. Enumerable.Repeat(string.Empty, 160)];// new string[160]
+		public static readonly string[] SequenceSymbol = [.. Enumerable.Repeat(string.Empty, 160)];// new string[160]
 
 		public static string RootAxicultusDir;
 
@@ -1362,7 +1308,7 @@ namespace Axicultus;
 
 		public static int PB_OneSongPerPage = 0;
 
-		public static int[] PB_Spacing = new int[2];
+		public static readonly int[] PB_Spacing = new int[2];
 
 		public static int PB_ShowColumns = 0;
 
@@ -1372,7 +1318,7 @@ namespace Axicultus;
 
 		public static int PB_PageSize = 0;
 
-		public static int[] PB_ShowHeadings = new int[4];
+		public static readonly int[] PB_ShowHeadings = new int[4];
 
 		public static string PB_DocumentName;
 
@@ -1402,9 +1348,9 @@ namespace Axicultus;
 
 		public static string EditBible_IDString;
 
-		public static string[] VerseSymbol = [.. Enumerable.Repeat(string.Empty, 160)];// new string[160];
+		public static readonly string[] VerseSymbol = [.. Enumerable.Repeat(string.Empty, 160)];// new string[160];
 
-		public static string[] VerseTitle = [.. Enumerable.Repeat(string.Empty, 160)];  //new string[160];
+		public static readonly string[] VerseTitle = [.. Enumerable.Repeat(string.Empty, 160)];  //new string[160];
 
 		public static string EULA;
 
@@ -1412,9 +1358,7 @@ namespace Axicultus;
 
 		public static bool WorshipListsChanged;
 
-		public static bool NameChangeSucceeded;
-
-		public static int FolderRenameNo = 0;
+		public static readonly int FolderRenameNo = 0;
 
 		public static int NameChangeAction = 0;
 
@@ -1479,9 +1423,9 @@ namespace Axicultus;
 
 		public static int ShowItemTransition = 0;
 
-		public static Color[] ShowFontColour = new Color[2];
+		public static readonly Color[] ShowFontColour = new Color[2];
 
-		public static Color[] ShowScreenColour = new Color[2];
+		public static readonly Color[] ShowScreenColour = new Color[2];
 
 		public static int ShowScreenStyle = 0;
 
@@ -1494,10 +1438,6 @@ namespace Axicultus;
 		public static string MediaLocation = "";
 
 		public static string CurrentMediaLocation = "";
-
-		public static string CurrentMediaOutputMonitorName = "";
-
-		public static bool CurrentMediaIsVideo = false;
 
 		public static int MediaOption = 0;
 
@@ -1515,15 +1455,9 @@ namespace Axicultus;
 
 		public static string MediaOutputMonitorName = "";
 
-		public static bool MediaNotifyRepeatItem = false;
-
 		public static bool MediaCurrentItemIsVideo = false;
 
-		public static bool MediaNotifyItemConnecting = false;
-
 		public static bool MediaDoRotate = false;
-
-		public static bool MediaResetStartTime = false;
 
 		public static bool MediaLengthAsRotateLength = false;
 
@@ -1560,8 +1494,6 @@ namespace Axicultus;
 		public static string Lookup_NameBookRef;
 
 		public static string Lookup_NameUserRef;
-
-		public static bool SplashUp = true;
 
 		public static bool FindBibleVerses;
 
@@ -1601,12 +1533,6 @@ namespace Axicultus;
 
 		public static int FindBibleBookIndex = 0;
 
-		public static string tempDBFileName = "";
-
-		public static string tempBiblesListFileName = "";
-
-		public static string tempUsageFileName = "";
-
 		public static string BiblesListFileName = "";
 
 		public static string UsageFileName = "";
@@ -1633,13 +1559,11 @@ namespace Axicultus;
 
         public static WorshipItemList WorshipSongs = new();
 
-        public static DocumentItemList DocumentSongs = new();
+        public static readonly DocumentItemList DocumentSongs = new();
 
 		public static int TotalWorshipListItems = 0;
 
 		public static int TotalPraiseBookItems = 0;
-
-		public static bool Options_MediaExtChanged = false;
 
 		public static bool Options_MediaDirChanged = false;
 
@@ -1677,7 +1601,7 @@ namespace Axicultus;
 
 		public static bool PB_FormatChanged;
 
-		public static string RTFTab = "\\tab ";
+		public static readonly string RTFTab = "\\tab ";
 
 		public const string RTFNewLine = @"\b0\i0\ulnone\par ";
 
@@ -1703,11 +1627,11 @@ namespace Axicultus;
 
 		public static PowerPoint LivePP = new();
 
-		public static PowerPoint PreviewPPT = new();
+		public static readonly PowerPoint PreviewPPT = new();
 
-		public static PowerPoint OutputPPT = new();
+		public static readonly PowerPoint OutputPPT = new();
 
-		public static PowerPoint ExternalPPT = new();
+		public static readonly PowerPoint ExternalPPT = new();
 
         public static ShowCopyList PowerpointList = new();
 
@@ -1715,7 +1639,7 @@ namespace Axicultus;
 
 		public static bool ShowLiveClear = false;
 
-		public static bool ShowLiveCam = false;
+		public static readonly bool ShowLiveCam = false;
 
 		public static bool WordWrapLeftAlignIndent = false;
 
@@ -1731,8 +1655,6 @@ namespace Axicultus;
 
 		public static bool TimerFlashOn = false;
 
-		public static bool LyricsMonitor_LyricsChanged = false;
-
 		public static KeyDirection MainAction_MoveToItemKeyDirection = KeyDirection.Refresh;
 
 		public static ImageTransitionControl.TransitionAction MainAction_SongChanged_Transaction = ImageTransitionControl.TransitionAction.AsStored;
@@ -1747,8 +1669,6 @@ namespace Axicultus;
 
 		//daniel  ?占쏀겕占??占쎌씠占?4:3 , wide
 		public static bool isScreenWideMode = false;
-
-		public static bool formLoaded = false;
 
         public static readonly FolderSettings[] Folders = CreateFolders();
 

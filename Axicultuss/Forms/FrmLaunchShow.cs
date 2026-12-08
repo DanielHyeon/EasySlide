@@ -177,7 +177,6 @@ namespace Axicultus;
 			//	}
 			//}
 
-			Gf.MediaResetStartTime = true;
 			ResetMediaSettings();
 			FirstItemBeingProcessed = true;
 			if (Gf.OutputItem.Type == "G")
@@ -850,7 +849,6 @@ namespace Axicultus;
 
 		public void Remote_LyricsAlertRequested()
 		{
-			Gf.LyricsAlertRequested = false;
 			lyricsWindow?.Remote_LyricsAlertChanged();
 		}
 
@@ -1714,7 +1712,6 @@ namespace Axicultus;
 				if (Gf.GetMediaLocation(InItem) != Gf.CurrentMediaLocation || Gf.CurrentMediaLocation == "")
 				{
 					Gf.CurrentMediaLocation = "";
-					Gf.CurrentMediaOutputMonitorName = "";
 				}
 				if (itemTypeCode == "P")
 				{
@@ -1912,9 +1909,6 @@ namespace Axicultus;
 		private static void ResetMediaSettings()
 		{
 			Gf.CurrentMediaLocation = "";
-			Gf.CurrentMediaOutputMonitorName = "";
-			Gf.CurrentMediaIsVideo = false;
-			Gf.MediaNotifyRepeatItem = false;
 		}
 
 		private void Start_ItemRotate(int InRotateGap, string InRotateTimings, MediaBackgroundStyle MediaBackground)

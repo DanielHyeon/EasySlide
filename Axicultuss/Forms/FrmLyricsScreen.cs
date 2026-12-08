@@ -274,11 +274,6 @@ public partial class FrmLyricsScreen : Form
 			}
 		}
 
-		private static void EnableRemoteUpdate()
-		{
-			Gf.LyricsMonitor_LyricsChanged = true;
-		}
-
 		private void UpdateWorshipList()
 		{
 			WorshipListItems.Items.Clear();
