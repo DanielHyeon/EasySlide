@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using SherpaOnnx;
 
@@ -135,10 +136,17 @@ internal sealed class SingingTracker : IDisposable
     private string Read(ReadOnlySpan<float> samples)
     {
         using var stream = _recognizer.CreateStream();
-        stream.AcceptWaveform(Rate, samples.ToArray());
+        // Passed where they are: the wrapper's AcceptWaveform(int, float[]) takes an array of exactly the samples, so
+        // every read (once a second while a voice is heard) copied the whole stretch, up to 8.5 s or about 540 KB on
+        // the large object heap. The native call takes a length and copies the samples during the call.
+        AcceptWaveformOffline(stream.Handle, Rate, ref MemoryMarshal.GetReference(samples), samples.Length);
         _recognizer.Decode(stream);
         return stream.Result.Text;
     }
+
+    // The call OfflineStream.AcceptWaveform makes (sherpa-onnx 2.0.3), with the length given apart from the samples.
+    [DllImport("sherpa-onnx-c-api", EntryPoint = "SherpaOnnxAcceptWaveformOffline")]
+    private static extern void AcceptWaveformOffline(IntPtr stream, int sampleRate, ref float samples, int n);
 
     public void Dispose()
     {
