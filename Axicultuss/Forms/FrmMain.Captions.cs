@@ -484,7 +484,7 @@ public partial class FrmMain : ICaptionCommands
 
     bool ICaptionCommands.IsLoadingAnItem => _captionSends > 0 || OfficeLib.PowerPointCallLimit.Current != null;
 
-    string ICaptionCommands.PlanName => Gf.CurSession ?? "";
+    string ICaptionCommands.PlanName => Gf.OpenLists.WorshipList ?? "";
 
     // The row the operator picked (WorshipListPicks: a left click once no double-click came, or a key that moved the
     // selection), while it is still in the list and selected. A selection the app makes itself (the first row at the

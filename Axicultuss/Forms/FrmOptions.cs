@@ -1241,8 +1241,8 @@ public partial class FrmOptions : Form
         AdminLicPreview6.Text = Gf.LicenseAdministrators[6].DisplayText;
         AdminLicPreview7.Text = Gf.LicenseAdministrators[7].DisplayText;
         AdminLicPreview8.Text = Gf.LicenseAdministrators[8].DisplayText;
-        tbNumberSymbol.Text = Gf.LicAdminNoSymbol;
-        cbEnforceDisplay.Checked = Gf.LicAdminEnforceDisplay;
+        tbNumberSymbol.Text = Gf.Registration.LicenceNumberSymbol;
+        cbEnforceDisplay.Checked = Gf.Registration.EnforceLicenceDisplay;
     }
 
     private void AdminLic_TextChanged(object sender, EventArgs e)

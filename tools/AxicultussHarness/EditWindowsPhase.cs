@@ -77,7 +77,7 @@ internal static partial class Program
         titleBox.Text = renamed;
         Invoke(editor, "SaveBtn_Click", Type.EmptyTypes);
         Ok(worship.Items[rowIndex].Text == renamed, $"after saving the title '{renamed}' the worship list row shows it (row: '{worship.Items[rowIndex].Text}')");
-        string listFile = Directory.GetFiles(Gf.Paths.WorshipDir, Gf.CurSession + ".*").FirstOrDefault() ?? "";
+        string listFile = Directory.GetFiles(Gf.Paths.WorshipDir, Gf.OpenLists.WorshipList + ".*").FirstOrDefault() ?? "";
         Ok(listFile != "" && File.ReadAllText(listFile).Contains(renamed), $"the worship list file {Path.GetFileName(listFile)} has the new title");
         titleBox.Text = original;
         Invoke(editor, "SaveBtn_Click", Type.EmptyTypes);
@@ -160,7 +160,7 @@ internal static partial class Program
         // The list's default format (Gf refactoring 4b, ListDefaultFormat): what the new writer gives for the open list
         // against the header the old app wrote in the pristine copy (the app saves the list again at every start). It runs before every other phase, so no phase has changed the list yet.
         Step("listformat");
-        string pristine = Gf.Paths.WorshipDir.Replace(@"\iso\", @"\iso.pristine\") + Gf.CurSession + ".json";
+        string pristine = Gf.Paths.WorshipDir.Replace(@"\iso\", @"\iso.pristine\") + Gf.OpenLists.WorshipList + ".json";
         if (!File.Exists(pristine)) Log("LISTFORMAT", $"NOTE no pristine copy of the list at {pristine}: the list format is not compared");
         else
         {
@@ -171,7 +171,7 @@ internal static partial class Program
             // every value of the header: the default format (11-73), the praise book text styles and layout (4c: 101-180)
             string[] keys = [.. before.Keys.Union(now.Keys).OrderBy(k => int.TryParse(k, out int n) ? n : int.MaxValue)];
             string[] differ = [.. keys.Where(k => (before.GetValueOrDefault(k) ?? "") != (now.GetValueOrDefault(k) ?? "")).Select(k => $"{k}: '{before.GetValueOrDefault(k)}' -> '{now.GetValueOrDefault(k)}'")];
-            Check(differ.Length == 0 && before.Count > 0, $"the list '{Gf.CurSession}' default format written now is the one the old app wrote ({keys.Length} values; differing: {string.Join("; ", differ)})");
+            Check(differ.Length == 0 && before.Count > 0, $"the list '{Gf.OpenLists.WorshipList}' default format written now is the one the old app wrote ({keys.Length} values; differing: {string.Join("; ", differ)})");
         }
 
         // The find options as loaded at start, against the copy's settings read by the rules the loader had before
@@ -228,11 +228,11 @@ internal static partial class Program
     private static async Task<bool> OpenOwnList(FrmMain form, string name, IReadOnlyList<ServiceListEntry> rows)
     {
         var list = Field<ListView>(form, "WorshipListItems")!;
-        new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.SystemID, Gf.GetListFormat(""), "", rows).Save(Gf.Paths.WorshipDir + name + ".json");
+        new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.Registration.SystemId, Gf.GetListFormat(""), "", rows).Save(Gf.Paths.WorshipDir + name + ".json");
         Call(form, "PopulateWorshipList");
         Field<ComboBox>(form, "SessionList")!.SelectedItem = name;
-        await Until(() => Gf.CurSession == name && list.Items.Count == rows.Count, 15_000);
+        await Until(() => Gf.OpenLists.WorshipList == name && list.Items.Count == rows.Count, 15_000);
         await Settle(2000);
-        return Gf.CurSession == name && list.Items.Count == rows.Count;
+        return Gf.OpenLists.WorshipList == name && list.Items.Count == rows.Count;
     }
 }

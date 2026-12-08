@@ -591,11 +591,7 @@ namespace Axicultus;
 
 		public const int EM_GETFIRSTVISIBLELINE = 206;
 
-		public static string SystemID = "";
-
 		private static bool ApplicationFirstRun = false;
-
-		public static bool RestoreSongsDatabase = false;
 
 		private static DateTime MusicBuildStartTime;
 
@@ -604,12 +600,6 @@ namespace Axicultus;
 		private static bool MusicBuildContinue = true;
 
 		public static readonly Patterns BackPattern = new();
-
-		public static bool SplashScreenCanClose = false;
-
-		public static bool SplashScreenBack = false;
-
-		public static bool SplashScreenFront = false;
 
 		public static readonly Color SelectedTextColour = Color.Red;
 
@@ -673,13 +663,9 @@ namespace Axicultus;
         
 		public static readonly MonitorSettings Monitors = new();
 
-		public static bool InfoMainShowAllButtons = false;
+		public static readonly RegistrationInfo Registration = new();
 
-		public static string LicAdminNoSymbol = "#";
-
-		public static bool LicAdminEnforceDisplay = true;
-
-		public static string UserString = "";
+		public static readonly StartupState Startup = new();
 
 		public static readonly AlertState Alert = new();
 
@@ -800,9 +786,7 @@ namespace Axicultus;
 
 		public static readonly string[] VerseTitle = [.. Enumerable.Repeat(string.Empty, 160)];  //new string[160];
 
-		public static string EULA;
-
-		public static string CurPraiseBook;
+		public static readonly OpenListsState OpenLists = new();
 
 		private static readonly Lazy<SessionTempDirectory> sessionTemp = new(() => new SessionTempDirectory());
 		private static string AxicultusTempDir => sessionTemp.Value.PathWithSeparator;
@@ -812,8 +796,6 @@ namespace Axicultus;
 			if (sessionTemp.IsValueCreated)
 				sessionTemp.Value.Dispose();
 		}
-
-		public static string CurSession;
 
 		public long MainFormHwnd = 0L;
 
@@ -828,8 +810,6 @@ namespace Axicultus;
 		public static int TotalPraiseBookItems = 0;
 
 		public static string[] HeaderData = new string[255];
-
-		public static UsageMode AxicultusMode = UsageMode.Worship;
 
 		public static readonly string RTFTab = "\\tab ";
 
@@ -860,8 +840,6 @@ namespace Axicultus;
 		public UnicodeEncoding UnicodeEncoder = new();
 
 		private static string DefaultBackgroundID = "";
-
-		public static object missing = Missing.Value;
 
 		private static bool PriorScreenSaverState = false;
 

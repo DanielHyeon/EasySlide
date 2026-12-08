@@ -60,12 +60,12 @@ namespace Axicultus;
 		/// </summary>
 		private static bool PromptRestoreDatabaseOnFirstRun()
 		{
-			SplashScreenBack = true;
+			Startup.SplashBack = true;
 			bool result = MessageBox.Show(
 				UiText.Get("gfConfig", "ReplaceDatabase"),
 				UiText.Format("gfConfig", "ReplaceDatabaseCaption", Axicultus_Version),
 				MessageBoxButtons.YesNo) == DialogResult.Yes;
-			SplashScreenBack = false;
+			Startup.SplashBack = false;
 			return result;
 		}
 
@@ -74,12 +74,12 @@ namespace Axicultus;
 		/// </summary>
 		private static bool PromptRestoreDatabaseOnMissing()
 		{
-			SplashScreenBack = true;
+			Startup.SplashBack = true;
 			bool result = MessageBox.Show(
 				UiText.Get("gfConfig", "InstallDatabase"),
 				UiText.Format("gfConfig", "InstallDatabaseCaption", Axicultus_Version),
 				MessageBoxButtons.YesNo) == DialogResult.Yes;
-			SplashScreenBack = false;
+			Startup.SplashBack = false;
 			return result;
 		}
 
@@ -92,17 +92,17 @@ namespace Axicultus;
 			{
 				CovertItemsTov4();
 				
-				if (!RestoreSongsDatabase && ApplicationFirstRun)
+				if (!Startup.RestoreSongsDatabase && ApplicationFirstRun)
 				{
-					RestoreSongsDatabase = PromptRestoreDatabaseOnFirstRun();
+					Startup.RestoreSongsDatabase = PromptRestoreDatabaseOnFirstRun();
 				}
-				else if (!RestoreSongsDatabase && !databaseExists)
+				else if (!Startup.RestoreSongsDatabase && !databaseExists)
 				{
-					RestoreSongsDatabase = PromptRestoreDatabaseOnMissing();
+					Startup.RestoreSongsDatabase = PromptRestoreDatabaseOnMissing();
 				}
 			}
 
-			if (RestoreSongsDatabase)
+			if (Startup.RestoreSongsDatabase)
 			{
 				string backupFileName = RestoreOriginalSongsDatabase();
 				if (backupFileName != "-1")
@@ -141,7 +141,7 @@ namespace Axicultus;
 
 			HandleDatabaseRestoration(databaseExists);
 
-			SplashScreenFront = true;
+			Startup.SplashFront = true;
 			return true;
 		}
 
@@ -261,7 +261,6 @@ namespace Axicultus;
 
 		public static bool InitAppData()
 		{
-			LoadEulaText();
 			//if (!LoadUnicodeStrokeCount())
 			//{
 			//	return false;
@@ -279,7 +278,7 @@ namespace Axicultus;
 
 			
 			InitializeDatabasePaths();
-			UserString = DataUtil.Trim(RegUtil.GetRegValue("config", "RegistrationUser", ""));
+			Registration.User = DataUtil.Trim(RegUtil.GetRegValue("config", "RegistrationUser", ""));
 
 			if (!ValidateVer_3_4_Fields())
 			{
@@ -326,16 +325,16 @@ namespace Axicultus;
 
 		public static void ValidateID()
 		{
-			SystemID = RegUtil.GetRegValue("config", "ID", "");
-			if (SystemID.Length < 12)
+			Registration.SystemId = RegUtil.GetRegValue("config", "ID", "");
+			if (Registration.SystemId.Length < 12)
 			{
-				SystemID = DataUtil.Right(Guid.NewGuid().ToString(), 12);
-				RegUtil.SaveRegValue("config", "ID", SystemID);
+				Registration.SystemId = DataUtil.Right(Guid.NewGuid().ToString(), 12);
+				RegUtil.SaveRegValue("config", "ID", Registration.SystemId);
 			}
-			else if (SystemID.Length > 12)
+			else if (Registration.SystemId.Length > 12)
 			{
-				SystemID = DataUtil.Left(SystemID, 12);
-				RegUtil.SaveRegValue("config", "ID", SystemID);
+				Registration.SystemId = DataUtil.Left(Registration.SystemId, 12);
+				RegUtil.SaveRegValue("config", "ID", Registration.SystemId);
 			}
 		}
 
@@ -355,7 +354,7 @@ namespace Axicultus;
 				{
 					if (FileUtil.MakeDir(Paths.Root))
 					{
-						RestoreSongsDatabase = true;
+						Startup.RestoreSongsDatabase = true;
 						RestoreBackgroundImages();
 						return true;
 					}
@@ -367,15 +366,15 @@ namespace Axicultus;
 			{
 				Trace.WriteLine($"ERROR creating Axicultus working folder: {ex.Message}, {ex.StackTrace}");
 			}
-			SplashScreenBack = true;
+			Startup.SplashBack = true;
 			using FrmGetWorkingFolder frmGetWorkingFolder = new();
 			if (frmGetWorkingFolder.ShowDialog() == DialogResult.OK)
 			{
 				RestoreBackgroundImages();
-				SplashScreenBack = false;
+				Startup.SplashBack = false;
 				return true;
 			}
-			SplashScreenBack = false;
+			Startup.SplashBack = false;
 			return false;
 		}
 
@@ -627,8 +626,8 @@ namespace Axicultus;
 		{
 
 			RegUtil.SaveRegValue("config", "root_directory", Paths.Root);
-			RegUtil.SaveRegValue("config", "current_session", CurSession);
-			RegUtil.SaveRegValue("config", "current_praisebook", CurPraiseBook);
+			RegUtil.SaveRegValue("config", "current_session", OpenLists.WorshipList);
+			RegUtil.SaveRegValue("config", "current_praisebook", OpenLists.PraiseBook);
 			RegUtil.SaveRegValue("config", "export_dir", Paths.ExportToDir);
 			RegUtil.SaveRegValue("config", "import_dir", Paths.ImportFromDir);
 			RegUtil.SaveRegValue("config", "praiseoutput_dir", Paths.PraiseOutputDir);
@@ -646,8 +645,8 @@ namespace Axicultus;
 			RegUtil.SaveRegValue("config", "lic6_no", LicenseAdministrators[6].Number);
 			RegUtil.SaveRegValue("config", "lic7_no", LicenseAdministrators[7].Number);
 			RegUtil.SaveRegValue("config", "lic8_no", LicenseAdministrators[8].Number);
-			RegUtil.SaveRegValue("config", "licNoSym", LicAdminNoSymbol);
-			RegUtil.SaveRegValue("config", "licEnforceDisplay", LicAdminEnforceDisplay ? 1 : 0);
+			RegUtil.SaveRegValue("config", "licNoSym", Registration.LicenceNumberSymbol);
+			RegUtil.SaveRegValue("config", "licEnforceDisplay", Registration.EnforceLicenceDisplay ? 1 : 0);
 		}
 
 		public static bool ValidateDefaultFolders()

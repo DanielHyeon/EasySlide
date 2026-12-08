@@ -522,10 +522,10 @@ internal static partial class Program
                 Note($"Bible rows in the copy: {passages.Count}; the longest: {string.Join(" | ", passages.Take(3).Select(p => $"{p.List}: {p.Title} (~{p.Verses} verses)"))}");
                 if (passages.FirstOrDefault() is { Title.Length: > 0 } longest)
                 {
-                    string startList = Gf.CurSession;
+                    string startList = Gf.OpenLists.WorshipList;
                     async Task OpenList(string name)
                     {
-                        if (Gf.CurSession == name) return;
+                        if (Gf.OpenLists.WorshipList == name) return;
                         var before = form.CaptionTab;
                         sessions.SelectedItem = name;
                         await Until(() => form.CaptionTab is { } tab && tab != before && tab.IsLoaded, 15_000);
@@ -692,7 +692,7 @@ internal static partial class Program
 
             // ---- another worship list ----
             Stage("captiontab another list");
-            string plan = Gf.CurSession;
+            string plan = Gf.OpenLists.WorshipList;
             string? other = sessions.Items.Cast<object>().Select(o => o.ToString()!).FirstOrDefault(name => name != plan && name.StartsWith("02"));
             if (other == null) Check(false, "no other worship list to open");
             else
@@ -702,7 +702,7 @@ internal static partial class Program
                 bool renewed = await Until(() => form.CaptionTab is { } tab && tab != console && tab.IsLoaded, 15_000);
                 await Settle(1000);
                 var tab = form.CaptionTab;
-                Check(renewed && Gf.CurSession == other && tab!.IsVisible && form.CaptionTabShown && stripHost.Child == tab.Strip && !session.Visible,
+                Check(renewed && Gf.OpenLists.WorshipList == other && tab!.IsVisible && form.CaptionTabShown && stripHost.Child == tab.Strip && !session.Visible,
                     $"another worship list ({other}): a new caption tab, on the caption tab still, the caption hidden: " + State());
                 Note("the order of events: " + string.Join(", ", events));
                 Picture(form, "another-list");
@@ -713,7 +713,7 @@ internal static partial class Program
                 await Settle(1000);
                 console = form.CaptionTab ?? console;
                 _openedConsole = console;
-                Check(back && Gf.CurSession == plan && console.IsVisible, $"and back to {plan}: a new tab again; events: {string.Join(", ", events)}: " + State());
+                Check(back && Gf.OpenLists.WorshipList == plan && console.IsVisible, $"and back to {plan}: a new tab again; events: {string.Join(", ", events)}: " + State());
             }
 
             // ---- the main form at its least size ----

@@ -206,7 +206,7 @@ internal unsafe partial class Gf
 			if (InItem.FirstShowing)
 			{
 				InPictureBox.TransitionType = (ImageTransitionControl.TransitionTypes)settings.ItemTransition;
-				if (LicAdminEnforceDisplay)
+				if (Registration.EnforceLicenceDisplay)
 				{
 					InItem.Show_LicAdim = true;
 				}
@@ -1640,9 +1640,9 @@ internal unsafe partial class Gf
 
 		public static void MessageOverSplashScreen(string InString)
 		{
-			SplashScreenBack = true;
+			Startup.SplashBack = true;
 			MessageBox.Show(InString);
-			SplashScreenBack = false;
+			Startup.SplashBack = false;
 		}
 
 		public static void ComputeShowLineSpacing()

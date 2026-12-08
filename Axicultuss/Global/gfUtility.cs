@@ -22,12 +22,6 @@ namespace Axicultus;
 	internal unsafe partial class Gf
 	{
 
-		public static void LoadEulaText()
-		{
-			// The EULA in the UI language (the English original, or its Korean translation), shared with the WPF app.
-			EULA = LegalText.Eula;
-		}
-
 		public static string GetUniqueID()
 		{
 			return DataUtil.Right(Guid.NewGuid().ToString(), 6);
@@ -152,8 +146,8 @@ namespace Axicultus;
 	
 		public static void LoadLicAdminDetails()
 		{
-			LicAdminEnforceDisplay = ((DataUtil.ObjToInt(RegUtil.GetRegValue("config", "licEnforceDisplay", 1)) > 0) ? true : false);
-			LicAdminNoSymbol = RegUtil.GetRegValue("config", "licNoSym", "#");
+			Registration.EnforceLicenceDisplay = ((DataUtil.ObjToInt(RegUtil.GetRegValue("config", "licEnforceDisplay", 1)) > 0) ? true : false);
+			Registration.LicenceNumberSymbol = RegUtil.GetRegValue("config", "licNoSym", "#");
 			LicenseAdministrators[0].Name = "1";
 			LicenseAdministrators[1].Name = "None";
 			LicenseAdministrators[2].Name = "Public Domain";
@@ -184,7 +178,7 @@ namespace Axicultus;
 			{
 				ref var administrator = ref LicenseAdministrators[administratorIndex];
 				administrator.DisplayText = string.IsNullOrEmpty(administrator.Name) || string.IsNullOrEmpty(administrator.Number)
-					? "" : administrator.Name + LicAdminNoSymbol + administrator.Number;
+					? "" : administrator.Name + Registration.LicenceNumberSymbol + administrator.Number;
 			}
 			LicenseAdministrators[0].Number = LicenseAdministrators[1].Number;
 			LicenseAdministrators[0].DisplayText = LicenseAdministrators[1].DisplayText;
@@ -1210,7 +1204,7 @@ namespace Axicultus;
 		public static void WriteXMLSessionHeader(ref XmlTextWriter xtw, string InFormatString, string InNotes)
 		{
 			xtw.WriteStartElement("ListHeader");
-			xtw.WriteElementString("SystemID", SystemID);
+			xtw.WriteElementString("SystemID", Registration.SystemId);
 			xtw.WriteElementString("FormatData", GetListFormat(InFormatString));
 			xtw.WriteElementString("Notes", InNotes);
 			xtw.WriteEndElement();

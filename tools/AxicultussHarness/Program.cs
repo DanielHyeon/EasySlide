@@ -319,7 +319,7 @@ internal static partial class Program
         Log("SMOKE", $"title='{form.Text}' visible={form.Visible} state={form.WindowState} bounds={form.Bounds}");
         var list = Field<ListView>(form, "WorshipListItems");
         var session = Field<ComboBox>(form, "SessionList");
-        Log("SMOKE", $"worship list='{Gf.CurSession}' (box '{session?.Text}') items={list?.Items.Count}" +
+        Log("SMOKE", $"worship list='{Gf.OpenLists.WorshipList}' (box '{session?.Text}') items={list?.Items.Count}" +
             (list == null ? "" : ": " + string.Join(" | ", list.Items.Cast<ListViewItem>().Take(10).Select(i => i.Text))));
         foreach (Screen screen in Screen.AllScreens)
             Log("SMOKE", $"screen {screen.DeviceName} bounds={screen.Bounds} primary={screen.Primary}");

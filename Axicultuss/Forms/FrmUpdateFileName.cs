@@ -38,7 +38,7 @@ namespace Axicultus;
 
 		private void frmUpdateFileName_Load(object sender, EventArgs e)
 		{
-			if (Gf.AxicultusMode == UsageMode.Worship)
+			if (Gf.OpenLists.Mode == UsageMode.Worship)
 			{
 				InputDir = Gf.Paths.WorshipDir;
 				ListText = UiText.Get(nameof(FrmUpdateFileName), "WorshipList");

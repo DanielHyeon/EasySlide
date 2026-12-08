@@ -237,7 +237,7 @@ static class gfFileHelpers
                         entries.Add(new(id, title, folder, format));
                     }
                 }
-                new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.SystemID, Gf.GetListFormat(InFormatString), InNotes, entries).Save(InFileName);
+                new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.Registration.SystemId, Gf.GetListFormat(InFormatString), InNotes, entries).Save(InFileName);
                 return true;
             }
             xtw = new XmlTextWriter(InFileName, Encoding.UTF8);

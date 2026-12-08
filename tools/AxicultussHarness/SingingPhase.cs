@@ -40,14 +40,14 @@ internal static partial class Program
         const string name = "99.singing";
         string text = Path.Combine(Gf.Paths.Root, "singing.txt");
         File.WriteAllText(text, File.ReadAllText(lyrics), new UTF8Encoding(true));
-        new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.SystemID, Gf.GetListFormat(""), "", [new ServiceListEntry("T1", text, "", "")])
+        new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.Registration.SystemId, Gf.GetListFormat(""), "", [new ServiceListEntry("T1", text, "", "")])
             .Save(Gf.Paths.WorshipDir + name + ".json");
         var list = Field<ListView>(form, "WorshipListItems")!;
         Call(form, "PopulateWorshipList");
         Field<ComboBox>(form, "SessionList")!.SelectedItem = name;
-        await Until(() => Gf.CurSession == name && list.Items.Count == 1, 15_000);
+        await Until(() => Gf.OpenLists.WorshipList == name && list.Items.Count == 1, 15_000);
         await Settle(2000); // (another list: another caption tab)
-        if (Gf.CurSession != name || list.Items.Count != 1) { Sing(false, $"the list '{name}' of one row is open (now '{Gf.CurSession}', {list.Items.Count} row(s))"); return; }
+        if (Gf.OpenLists.WorshipList != name || list.Items.Count != 1) { Sing(false, $"the list '{name}' of one row is open (now '{Gf.OpenLists.WorshipList}', {list.Items.Count} row(s))"); return; }
         list.Items[0].Selected = true;
         Call(form, "WorshipListIndexChanged");
         form.CopyPreviewToOutput();

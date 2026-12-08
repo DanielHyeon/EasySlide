@@ -315,8 +315,7 @@ namespace Axicultus;
 			SetLyricsWordWrap(SetWordWrap);
 			SetChordsMenu = RegUtil.GetRegValue("settings", Reg_FormSetChordsMenu, 0) > 0;
 			SetMenuChordsMenu(SetChordsMenu);
-			Gf.InfoMainShowAllButtons = DataUtil.ObjToInt(RegUtil.GetRegValue("settings", "InfoMainShowAllButtons", 0)) > 0;
-			ShowAllButtons(Gf.InfoMainShowAllButtons);
+			ShowAllButtons(DataUtil.ObjToInt(RegUtil.GetRegValue("settings", "InfoMainShowAllButtons", 0)) > 0);
 			Gf.BuildFontsList(ref ComboFontName);
 			Gf.BuildFontSizeList(ref ComboMainFontSize);
 			Gf.BuildFontSizeList(ref ComboNotationFontSize);
@@ -3040,8 +3039,7 @@ namespace Axicultus;
 		private void ShowAllButtons(bool ShowAllBtns)
 		{
 			Menu_ShowAllButtons.Checked = ShowAllBtns;
-			Gf.InfoMainShowAllButtons = ShowAllBtns;
-			RegUtil.SaveRegValue("settings", "InfoMainShowAllButtons", Gf.InfoMainShowAllButtons ? 1 : 0);
+			RegUtil.SaveRegValue("settings", "InfoMainShowAllButtons", ShowAllBtns ? 1 : 0);
 			panelR1LeftMiddle.Visible = ShowAllBtns;
 			panelR2LeftMiddle.Visible = ShowAllBtns;
 		}

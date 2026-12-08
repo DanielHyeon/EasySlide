@@ -48,7 +48,7 @@ internal static partial class Program
             Log("SHOWKEYS", $"NOTE songs with chords in folders in use: {chordRows.Count} of the 3 wanted");
         }
         const string name = "99.showkeys";
-        if (!await OpenOwnList(form, name, rows)) { Ok(false, $"the list '{name}' of three songs is open (now '{Gf.CurSession}', {list.Items.Count} row(s))"); return; }
+        if (!await OpenOwnList(form, name, rows)) { Ok(false, $"the list '{name}' of three songs is open (now '{Gf.OpenLists.WorshipList}', {list.Items.Count} row(s))"); return; }
         list.SelectedItems.Clear();
         list.Items[0].Selected = true;
         Call(form, "WorshipListIndexChanged");

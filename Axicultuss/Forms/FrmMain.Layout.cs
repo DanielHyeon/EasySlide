@@ -185,7 +185,7 @@ public partial class FrmMain : Form
         PreviewNotations(Gf.OperatorScreen.PreviewShowNotations);
         SetNotesPreview(NotesChecked: false);
         AlertWindow.OnMessage += AlertWindow_OnMessage;
-        Text = "Axicultuss" + ((Gf.UserString != "") ? (" - " + Gf.UserString) : "");
+        Text = "Axicultuss" + ((Gf.Registration.User != "") ? (" - " + Gf.Registration.User) : "");
 
         return true;
     }
@@ -732,11 +732,11 @@ public partial class FrmMain : Form
         {
             paneText = UiText.Format(nameof(FrmMain), "StatusVerses", 0);
         }
-        if (Gf.AxicultusMode == UsageMode.Worship)
+        if (Gf.OpenLists.Mode == UsageMode.Worship)
         {
             paneText += UiText.Format(nameof(FrmMain), (WorshipListItems.Items.Count < 1) ? "StatusWorshipItem" : "StatusWorshipItems", WorshipListItems.Items.Count);
         }
-        else if (Gf.AxicultusMode == UsageMode.PraiseBook)
+        else if (Gf.OpenLists.Mode == UsageMode.PraiseBook)
         {
             paneText += UiText.Format(nameof(FrmMain), (PraiseBookItems.Items.Count < 1) ? "StatusPraiseBookItem" : "StatusPraiseBookItems", PraiseBookItems.Items.Count);
         }

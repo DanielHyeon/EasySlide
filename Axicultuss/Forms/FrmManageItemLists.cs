@@ -40,21 +40,21 @@ namespace Axicultus;
 
 		private void FrmManageItemLists_Load(object sender, EventArgs e)
 		{
-			if (Gf.AxicultusMode == UsageMode.Worship)
+			if (Gf.OpenLists.Mode == UsageMode.Worship)
 			{
 				Text = UiText.Get(nameof(FrmManageItemLists), "TitleWorshipLists");
 				InputDir = Gf.Paths.WorshipDir;
 				TrashDir = InputDir + "Trash\\";
-				CurFile = Gf.CurSession;
+				CurFile = Gf.OpenLists.WorshipList;
 				ListText = UiText.Get(nameof(FrmManageItemLists), "WorshipList");
 				ListTextTo = UiText.Get(nameof(FrmManageItemLists), "PraiseBook");
 			}
-			else if (Gf.AxicultusMode == UsageMode.PraiseBook)
+			else if (Gf.OpenLists.Mode == UsageMode.PraiseBook)
 			{
 				Text = UiText.Get(nameof(FrmManageItemLists), "TitlePraiseBooks");
 				InputDir = Gf.Paths.PraiseBookDir;
 				TrashDir = InputDir + "Trash\\";
-				CurFile = Gf.CurPraiseBook;
+				CurFile = Gf.OpenLists.PraiseBook;
 				ListText = UiText.Get(nameof(FrmManageItemLists), "PraiseBook");
 				ListTextTo = UiText.Get(nameof(FrmManageItemLists), "WorshipList");
 			}
@@ -123,26 +123,26 @@ namespace Axicultus;
 				}
 				ItemList.Items[currentListIndex].Selected = true;
 			}
-			else if (Gf.AxicultusMode == UsageMode.Worship)
+			else if (Gf.OpenLists.Mode == UsageMode.Worship)
 			{
 				if (ItemList.Items.Count > 0)
 				{
-					Gf.CurSession = ItemList.Items[0].Text;
+					Gf.OpenLists.WorshipList = ItemList.Items[0].Text;
 				}
 				else
 				{
-					Gf.CurSession = "";
+					Gf.OpenLists.WorshipList = "";
 				}
 			}
-			else if (Gf.AxicultusMode == UsageMode.PraiseBook)
+			else if (Gf.OpenLists.Mode == UsageMode.PraiseBook)
 			{
 				if (ItemList.Items.Count > 0)
 				{
-					Gf.CurPraiseBook = ItemList.Items[0].Text;
+					Gf.OpenLists.PraiseBook = ItemList.Items[0].Text;
 				}
 				else
 				{
-					Gf.CurPraiseBook = "";
+					Gf.OpenLists.PraiseBook = "";
 				}
 			}
 		}
@@ -172,11 +172,11 @@ namespace Axicultus;
 			if (frmUpdateFileName.ShowDialog() == DialogResult.OK)
 			{
 				UpdateLists();
-				if (Gf.AxicultusMode == UsageMode.Worship)
+				if (Gf.OpenLists.Mode == UsageMode.Worship)
 				{
 					WorshipListsChanged = true;
 				}
-				else if (Gf.AxicultusMode == UsageMode.PraiseBook)
+				else if (Gf.OpenLists.Mode == UsageMode.PraiseBook)
 				{
 					PraiseBooksListChanged = true;
 				}
@@ -241,11 +241,11 @@ namespace Axicultus;
 				UpdateLists();
 				UpdateTrashList();
 
-				if (Gf.AxicultusMode == UsageMode.Worship)
+				if (Gf.OpenLists.Mode == UsageMode.Worship)
 				{
 					WorshipListsChanged = true;
 				}
-				else if (Gf.AxicultusMode == UsageMode.PraiseBook)
+				else if (Gf.OpenLists.Mode == UsageMode.PraiseBook)
 				{
 					PraiseBooksListChanged = true;
 				}
@@ -272,15 +272,15 @@ namespace Axicultus;
 				{
 					CurFile = frmUpdateFileName.ListName;
 				}
-				if (Gf.AxicultusMode == UsageMode.Worship)
+				if (Gf.OpenLists.Mode == UsageMode.Worship)
 				{
 					WorshipListsChanged = true;
-					Gf.CurSession = CurFile;
+					Gf.OpenLists.WorshipList = CurFile;
 				}
 				else
 				{
 					PraiseBooksListChanged = true;
-					Gf.CurPraiseBook = CurFile;
+					Gf.OpenLists.PraiseBook = CurFile;
 				}
 				UpdateLists();
 			}
@@ -300,11 +300,11 @@ namespace Axicultus;
 			string selectedListName = ItemList.SelectedItems[0].Text;
 			if (SaveAsItem(InputDir + selectedListName + Ext_ToUse) != "")
 			{
-				if (Gf.AxicultusMode == UsageMode.Worship)
+				if (Gf.OpenLists.Mode == UsageMode.Worship)
 				{
 					WorshipListsChanged = true;
 				}
-				else if (Gf.AxicultusMode == UsageMode.PraiseBook)
+				else if (Gf.OpenLists.Mode == UsageMode.PraiseBook)
 				{
 					PraiseBooksListChanged = true;
 				}
@@ -323,7 +323,7 @@ namespace Axicultus;
 				return;
 			}
 			string selectedListName = ItemList.SelectedItems[0].Text;
-			bool worship = Gf.AxicultusMode == UsageMode.Worship;
+			bool worship = Gf.OpenLists.Mode == UsageMode.Worship;
 			using FrmUpdateFileName frmUpdateFileName = new(worship ? FrmUpdateFileName.ListAction.CopyToPraiseBook : FrmUpdateFileName.ListAction.CopyToWorshipList, InputDir + selectedListName + Ext_ToUse);
 			if (worship)
 			{
@@ -431,13 +431,13 @@ namespace Axicultus;
 		{
 			if (ItemList.SelectedItems.Count > 0)
 			{
-				if (Gf.AxicultusMode == UsageMode.Worship)
+				if (Gf.OpenLists.Mode == UsageMode.Worship)
 				{
-					Gf.CurSession = ItemList.SelectedItems[0].Text;
+					Gf.OpenLists.WorshipList = ItemList.SelectedItems[0].Text;
 				}
 				else
 				{
-					Gf.CurPraiseBook = ItemList.SelectedItems[0].Text;
+					Gf.OpenLists.PraiseBook = ItemList.SelectedItems[0].Text;
 				}
 			}
 		}
@@ -500,11 +500,11 @@ namespace Axicultus;
 				UpdateTrashList();
 				UpdateLists();
 
-				if (Gf.AxicultusMode == UsageMode.Worship)
+				if (Gf.OpenLists.Mode == UsageMode.Worship)
 				{
 					WorshipListsChanged = true;
 				}
-				else if (Gf.AxicultusMode == UsageMode.PraiseBook)
+				else if (Gf.OpenLists.Mode == UsageMode.PraiseBook)
 				{
 					PraiseBooksListChanged = true;
 				}

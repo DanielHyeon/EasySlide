@@ -240,7 +240,7 @@ namespace Axicultus;
 		{
 			string bundledDatabasePath = ProductStorage.SongDatabaseIn(Path.Combine(Application.StartupPath, "Sys"));
 
-			RestoreSongsDatabase = false;
+			Startup.RestoreSongsDatabase = false;
 			if (File.Exists(bundledDatabasePath))
 			{
 				try
@@ -459,8 +459,8 @@ namespace Axicultus;
 			{
 				RestoreBackgroundImages();
 			}
-			CurSession = RegUtil.GetRegValue("config", "current_session", "");
-			CurPraiseBook = RegUtil.GetRegValue("config", "current_praisebook", "");
+			OpenLists.WorshipList = RegUtil.GetRegValue("config", "current_session", "");
+			OpenLists.PraiseBook = RegUtil.GetRegValue("config", "current_praisebook", "");
 			string configuredMediaDirectory = RegUtil.GetRegValue("config", "media_dir", Paths.MediaDir);
 			if (DataUtil.Right(configuredMediaDirectory, 1) != "\\")
 			{
@@ -485,7 +485,7 @@ namespace Axicultus;
 			{
 				Paths.PraiseOutputDir += "\\";
 			}
-			CurPraiseBook = RegUtil.GetRegValue("config", "current_praisebook", "");
+			OpenLists.PraiseBook = RegUtil.GetRegValue("config", "current_praisebook", "");
 			Lists.Load();
 			Flow.Load();
 			TextLayout.Load();
