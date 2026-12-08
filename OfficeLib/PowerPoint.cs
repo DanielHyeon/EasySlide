@@ -7,6 +7,7 @@ using NetOffice.PowerPointApi;
 using NetOffice.OfficeApi.Enums;
 using Application = NetOffice.PowerPointApi.Application;
 using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
 using NetOffice.PowerPointApi.Enums;
 using System.Reflection;
 using System.Diagnostics;
@@ -166,8 +167,10 @@ namespace OfficeLib
 						if (PowerPointCallLimit.CurrentAbandoned)
 						{
 							// Given up: closed (then released) when PowerPoint answers again. Its collection proxy is
-							// kept too (releasing it would release the presentation's proxy with it).
+							// kept too (releasing it would release the presentation's proxy with it), and released
+							// after the presentation (CloseLeftOpenPresentations).
 							presentationsToClose.Add(presentation);
+							KeepOpenedThrough(presentation, openTarget);
 							openTarget = null;
 						}
 						else
@@ -2509,21 +2512,53 @@ namespace OfficeLib
         private _Presentation OpenTemporary(string path, MsoTriState readOnly, MsoTriState untitled)
         {
             bool sourceIsOpen = IsFileOpenInPowerPoint(path);
-            if (untitled == MsoTriState.msoTrue || sourceIsOpen)
-            {
-                return OpenShowCopy(prePowerPointApp.Presentations, path, MsoTriState.msoFalse, sourceIsOpen);
-            }
+            bool showCopy = untitled == MsoTriState.msoTrue || sourceIsOpen;
+            Presentations collection = prePowerPointApp.Presentations;
+            _Presentation opened;
             try
             {
-                return prePowerPointApp.Presentations.Open(path, readOnly, untitled, MsoTriState.msoFalse);
+                opened = showCopy
+                    ? OpenShowCopy(collection, path, MsoTriState.msoFalse, sourceIsOpen)
+                    : collection.Open(path, readOnly, untitled, MsoTriState.msoFalse);
             }
             catch
             {
-                if (PowerPointCallLimit.CurrentAbandoned && untitled == MsoTriState.msoFalse)
+                if (!showCopy && PowerPointCallLimit.CurrentAbandoned && untitled == MsoTriState.msoFalse)
                 {
                     cancelledTitledOpens.Add((this, path));
                 }
+                // Nothing opened through it is kept.
+                ReleaseProxy(collection);
                 throw;
+            }
+            KeepOpenedThrough(opened, collection);
+            return opened;
+        }
+
+        // The Presentations proxy each temporary presentation was opened through. It stayed a child of the
+        // Application proxy, one per open, until that was released (PreviewPPT keeps its Application all session).
+        // NetOffice releases a proxy's children with it, so the collection is released only after its presentation:
+        // ClosePresentation, or CloseLeftOpenPresentations when the close was put off.
+        private static readonly ConditionalWeakTable<_Presentation, Presentations> openedThrough = new ConditionalWeakTable<_Presentation, Presentations>();
+
+        private static void KeepOpenedThrough(_Presentation presentation, Presentations collection)
+        {
+            if (presentation == null)
+            {
+                ReleaseProxy(collection);
+                return;
+            }
+            openedThrough.AddOrUpdate(presentation, collection);
+        }
+
+        // Call after the presentation's own proxy is released (or kept, see ReleaseProxy): a kept presentation is
+        // released before its collection, in the order ReleaseHeldProxies keeps.
+        private static void ReleaseOpenedThrough(_Presentation presentation)
+        {
+            if (presentation != null && openedThrough.TryGetValue(presentation, out Presentations collection))
+            {
+                openedThrough.Remove(presentation);
+                ReleaseProxy(collection);
             }
         }
 
@@ -2611,6 +2646,7 @@ namespace OfficeLib
                     closedCount++;
                     PowerPointCallLimit.Progress();
                     ReleaseProxy(left[i] as IDisposable);
+                    ReleaseOpenedThrough(left[i]);
                 }
                 catch (Exception ex)
                 {
@@ -2622,6 +2658,7 @@ namespace OfficeLib
                     // Gone already (closed in PowerPoint, PowerPoint exited): nothing left to close.
                     Console.WriteLine($"Closing a presentation left open: {ex.GetBaseException().Message}");
                     ReleaseProxy(left[i] as IDisposable);
+                    ReleaseOpenedThrough(left[i]);
                 }
             }
             (PowerPoint Wrapper, string Path)[] opens = cancelledTitledOpens.ToArray();
@@ -2698,6 +2735,7 @@ namespace OfficeLib
                         throw;
                     }
                     ReleaseProxy(presentation as IDisposable);
+                    ReleaseOpenedThrough(presentation);
                 }
             }
             catch (Exception e)
