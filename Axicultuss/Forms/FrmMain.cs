@@ -556,7 +556,7 @@ public partial class FrmMain : Form
         }
         else if (name == "Def_SaveTemplate")
         {
-            SaveWorshipListTemplate(Gf.WorshipDir + Gf.CurSession + ".est", Gf.WorshipTemplatesDir);
+            SaveWorshipListTemplate(Gf.Paths.WorshipDir + Gf.CurSession + ".est", Gf.Paths.WorshipTemplatesDir);
         }
         else if (name == "Def_Shadow")
         {
@@ -1350,7 +1350,7 @@ public partial class FrmMain : Form
                 Gf.DocumentSongs[i].IdString = DataUtil.Trim(PraiseBookItems.Items[i - 1].SubItems[3].Text);
                 Gf.DocumentSongs[i].NumberAndInfo = "";
             }
-            if (persist) gfFileHelpers.SaveIndexFile(Gf.PraiseBookDir + Gf.CurPraiseBook + ".json", ref PraiseBookItems, UsageMode.PraiseBook, SaveAllItems: true, "", CurPraiseBookNotes);
+            if (persist) gfFileHelpers.SaveIndexFile(Gf.Paths.PraiseBookDir + Gf.CurPraiseBook + ".json", ref PraiseBookItems, UsageMode.PraiseBook, SaveAllItems: true, "", CurPraiseBookNotes);
         }
     }
 
@@ -1645,7 +1645,7 @@ public partial class FrmMain : Form
     {
         if (e.Button != MouseButtons.Left || PraiseBookItems.GetItemAt(e.X, e.Y) is not { } entry) return;
         string id = entry.SubItems[3].Text;
-        using var connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
+        using var connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
         var song = connection == null ? null : SongQueries.FindPraiseBookSong(connection, id);
         if (song == null)
         {
@@ -1781,7 +1781,7 @@ public partial class FrmMain : Form
         try
         {
             string searchString = "Select * from SONG";
-            using DataTable dt = DbController.GetDataTable(Gf.ConnectStringMainDB, searchString);
+            using DataTable dt = DbController.GetDataTable(Gf.Paths.MainDbConnection, searchString);
 
             DataColumn[] primarykey = [dt.Columns["SONGID"]];
             dt.PrimaryKey = primarykey;
@@ -2860,7 +2860,7 @@ public partial class FrmMain : Form
         {
             return;
         }
-        using FrmGenerateDoc frmGenerateDoc = new(InLayout, documentName, Gf.RootAxicultusDir + "Documents\\" + documentName + ".rtf");
+        using FrmGenerateDoc frmGenerateDoc = new(InLayout, documentName, Gf.Paths.Root + "Documents\\" + documentName + ".rtf");
         frmGenerateDoc.ShowDialog();
         if (frmGenerateDoc.FormatChanged)
         {
@@ -3897,7 +3897,7 @@ public partial class FrmMain : Form
             filter += "|" + UiText.Format(nameof(FrmMain), "MediaFilesFilter", mediaLabel, mediaPattern);
         }
         openFileDialog1.Filter = filter;
-        openFileDialog1.InitialDirectory = Gf.DocumentsDir;
+        openFileDialog1.InitialDirectory = Gf.Paths.DocumentsDir;
         if (openFileDialog1.ShowDialog() == DialogResult.OK)
         {
             string fileName = openFileDialog1.FileName;
@@ -4992,7 +4992,7 @@ public partial class FrmMain : Form
         string typeSymbol = "";
         int powerpointCount = 0;
 
-        using DbConnection connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
+        using DbConnection connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
 
         Gf.Show.AdHocItemPresent = ((Gf.OutputItem.Source != ItemSource.WorshipList) ? true : false);
         for (int i = 0; i <= WorshipListItems.Items.Count - ((!Gf.Show.AdHocItemPresent) ? 1 : 0); i++)
@@ -5152,12 +5152,12 @@ public partial class FrmMain : Form
 
     private void WorshipListsManage()
     {
-        string newListFormat = LoadWorshipList(2, Gf.WorshipTemplatesDir + "Default.est");
+        string newListFormat = LoadWorshipList(2, Gf.Paths.WorshipTemplatesDir + "Default.est");
         if (newListFormat == "")
         {
             newListFormat = " ";
         }
-        string sessionFile = Gf.WorshipDir + Gf.CurSession + ".json";
+        string sessionFile = Gf.Paths.WorshipDir + Gf.CurSession + ".json";
         bool sessionFileExisted = File.Exists(sessionFile);
         using FrmManageItemLists frmManageItemLists = new(newListFormat);
         frmManageItemLists.ShowDialog();
@@ -5249,7 +5249,7 @@ public partial class FrmMain : Form
 
     private void Menu_AxicultusFolder_Click(object sender, EventArgs e)
     {
-        Gf.RunProcess(Gf.RootAxicultusDir);
+        Gf.RunProcess(Gf.Paths.Root);
     }
 
     private void Menu_StatusBar_Click(object sender, EventArgs e)
@@ -5511,7 +5511,7 @@ public partial class FrmMain : Form
             infoScreenGroupIndex = -copyTo - 1;
             infoScreenDir = Gf.InfoScreenGroups[infoScreenGroupIndex].Path;
         }
-        var (songIds, fileKeys) = CopySelectedSongs(SongsList, copyTo, infoScreenDir, Gf.ConnectStringMainDB);
+        var (songIds, fileKeys) = CopySelectedSongs(SongsList, copyTo, infoScreenDir, Gf.Paths.MainDbConnection);
         if (copyTo > 0)
             HighlightCopyMoveItems(copyTo, songIds);
         else
@@ -5573,7 +5573,7 @@ public partial class FrmMain : Form
         int folderNumber = Gf.GetFolderNumber(SongFolder.Text);
         if (frmMove.Folder > 0)
         {
-            var movedIds = Gf.ReFileSelectedSongs(SongsList, folderNumber, frmMove.Folder, false, Gf.ConnectStringMainDB);
+            var movedIds = Gf.ReFileSelectedSongs(SongsList, folderNumber, frmMove.Folder, false, Gf.Paths.MainDbConnection);
             HighlightCopyMoveItems(frmMove.Folder, movedIds);
         }
     }
@@ -5608,7 +5608,7 @@ public partial class FrmMain : Form
                 firstSelectedIndex = i;
             }
         }
-        Gf.ReFileSelectedSongs(SongsList, folderNumber, 0, true, Gf.ConnectStringMainDB);
+        Gf.ReFileSelectedSongs(SongsList, folderNumber, 0, true, Gf.Paths.MainDbConnection);
         if (SongsList.Items.Count > firstSelectedIndex)
         {
             if (firstSelectedIndex >= 0)
@@ -6430,8 +6430,8 @@ public partial class FrmMain : Form
         {
             try
             {
-                string sourceFile = Gf.WorshipDir + currentSession + ".json";
-                string trashDir = Gf.WorshipDir + "Trash\\";
+                string sourceFile = Gf.Paths.WorshipDir + currentSession + ".json";
+                string trashDir = Gf.Paths.WorshipDir + "Trash\\";
 
                 if (!Directory.Exists(trashDir))
                 {
@@ -6864,7 +6864,7 @@ public partial class FrmMain : Form
         }
         try
         {
-            using DbConnection connection = DbController.GetDbConnection(Gf.ConnectStringUsageDB);
+            using DbConnection connection = DbController.GetDbConnection(Gf.Paths.UsageDbConnection);
            string sql = "";
             for (int i = 0; i < WorshipListItems.Items.Count; i++)
             {
@@ -6927,7 +6927,7 @@ public partial class FrmMain : Form
 
     private void Menu_Contents_Click(object sender, EventArgs e)
     {
-        if (!Gf.RunProcess(Gf.HelpFile_Location))
+        if (!Gf.RunProcess(Gf.Paths.HelpFile))
         {
             MessageBox.Show(UiText.Get(nameof(FrmMain), "HelpFileMissing"));
         }
@@ -7459,7 +7459,7 @@ public partial class FrmMain : Form
         }
         if (GenerateListingDir == "")
         {
-            GenerateListingDir = Gf.RootAxicultusDir + "Documents\\";
+            GenerateListingDir = Gf.Paths.Root + "Documents\\";
         }
         string fileName = SaveListingOfFolder(ref GenerateListingFileName, ref GenerateListingDir);
         if (Path.GetExtension(fileName) == ".rtf")
@@ -7489,7 +7489,7 @@ public partial class FrmMain : Form
                 const string songListTabs = "\\pard\\tx1200\\tx3500\\tx8200\\tx9000 ";
                 string rtfHeader = "{\\rtf1\\ansi\\ansicpg1252\\deff0\\deflang1033{\\fonttbl{\\f0\\fnil\\fcharset0 Microsoft Sans Serif;}}\\viewkind1\\uc1\\pard\\f0\\fs24\\margr600\\margl1000\\margt900\\margb1000\\cols2\\colno1\\colw4650\\colsr750\\colno2\\colw4650 ";
 
-                //Recordset tableRecordSet = DbDaoController.GetTableRecordSet(Gf.ConnectStringMainDB, "SONG");
+                //Recordset tableRecordSet = DbDaoController.GetTableRecordSet(Gf.Paths.MainDbConnection, "SONG");
                 //tableRecordSet.Index = "PrimaryKey";
 
                 streamWriter.Write(rtfHeader);
@@ -7533,7 +7533,7 @@ public partial class FrmMain : Form
             string writer = "";
             int codeIndex = -1;
 
-            using DbConnection connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
+            using DbConnection connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
             stringBuilder.Append("Song Title\tWriter\tMP\tSF\tTS\r\n");
 
             for (int i = 0; i < SongsList.Items.Count; i++)
@@ -7952,7 +7952,7 @@ public partial class FrmMain : Form
                 return;
             }
             int songFolder = -target;
-            var copiedIds = CopyInfoScreensToSongFolder(InListView, songFolder, Gf.ConnectStringMainDB);
+            var copiedIds = CopyInfoScreensToSongFolder(InListView, songFolder, Gf.Paths.MainDbConnection);
             HighlightCopyMoveItems(songFolder, copiedIds);
         }
     }

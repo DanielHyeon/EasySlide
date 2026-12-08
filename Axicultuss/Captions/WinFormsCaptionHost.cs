@@ -308,7 +308,7 @@ internal sealed class WinFormsCaptionHost : ICaptionHost, IDisposable
 /// <summary>The song database (a047 design 2.11): the app's own file, read-only, through the app's SQLite access.</summary>
 internal sealed class CaptionSongDatabase : ICaptionSongSource
 {
-    public string DatabasePath => Gf.DBFileName ?? "";
+    public string DatabasePath => Gf.Paths.MainDbFile ?? "";
 
     // Off the UI thread; a connection of its own (nothing shared with the app's), read-only, so it never makes or changes the file.
     public Task<IReadOnlyList<CaptionSong>> ReadAsync(string path) => Task.Run<IReadOnlyList<CaptionSong>>(() =>

@@ -37,7 +37,7 @@ namespace Axicultus;
 			try
 			{
 				ListViewItem listViewItem = new();
-				using DataTable datatable = DbController.GetDataTable(Gf.ConnectStringMainDB,
+				using DataTable datatable = DbController.GetDataTable(Gf.Paths.MainDbConnection,
 					"select Title_1, SongID, FolderNo, Book_Reference, User_Reference from SONG where title_1 like @title and folderno > 0 order by cjk_strokecount", ("@title", SelectedTitle));
 				if (datatable.Rows.Count>0)
 				{

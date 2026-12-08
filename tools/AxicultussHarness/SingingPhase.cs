@@ -38,10 +38,10 @@ internal static partial class Program
 
         // The lyrics as the text item of a list of their own, both in the copy (CheckIsolation: the root is in iso\work).
         const string name = "99.singing";
-        string text = Path.Combine(Gf.RootAxicultusDir, "singing.txt");
+        string text = Path.Combine(Gf.Paths.Root, "singing.txt");
         File.WriteAllText(text, File.ReadAllText(lyrics), new UTF8Encoding(true));
         new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.SystemID, Gf.GetListFormat(""), "", [new ServiceListEntry("T1", text, "", "")])
-            .Save(Gf.WorshipDir + name + ".json");
+            .Save(Gf.Paths.WorshipDir + name + ".json");
         var list = Field<ListView>(form, "WorshipListItems")!;
         Call(form, "PopulateWorshipList");
         Field<ComboBox>(form, "SessionList")!.SelectedItem = name;

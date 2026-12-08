@@ -352,7 +352,7 @@ public partial class FrmMain
                 return result;
             }
             string query = "select SONGID, FolderNo from SONG where SONGID in (" + string.Join(",", numbers) + ")";
-            using DataTable table = DbController.GetDataTable(Gf.ConnectStringMainDB, query);
+            using DataTable table = DbController.GetDataTable(Gf.Paths.MainDbConnection, query);
             if (table == null)
             {
                 // GetDataTable returns null when the query cannot run (it logs the error itself).

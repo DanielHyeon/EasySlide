@@ -22,7 +22,7 @@ internal unsafe partial class Gf
 		{
 			try
 			{
-				ShowBibleVersions(tabs, BibleVersionCatalog.Load(ConnectStringBibleDB));
+				ShowBibleVersions(tabs, BibleVersionCatalog.Load(Paths.BibleDbConnection));
 			}
 			catch (Exception ex)
 			{
@@ -107,7 +107,7 @@ internal unsafe partial class Gf
 		}
 
 		public static string GetBibleFileName(int index) =>
-			BibleVersions.ContainsIndex(index) ? BibleDir + BibleVersions[index].FileName : "";
+			BibleVersions.ContainsIndex(index) ? Paths.BibleDir + BibleVersions[index].FileName : "";
 
 		public static bool LoadBiblePassagesFromTabIndex(int InBiBleVersion, ComboBox InBookList, ref RichTextBox InTextBox, bool InShowVerses)
 		{
@@ -122,7 +122,7 @@ internal unsafe partial class Gf
 		{
 			try
 			{
-				string connectString = DbController.ConnectionStringForFile(BibleDir + BibleVersions[InBiBleVersion].FileName, readOnly: true);
+				string connectString = DbController.ConnectionStringForFile(Paths.BibleDir + BibleVersions[InBiBleVersion].FileName, readOnly: true);
 				string bookName = "";
             using DbConnection connection = DbController.GetDbConnection(connectString);
             if (AdHocListing)
@@ -206,7 +206,7 @@ internal unsafe partial class Gf
 			StringBuilder stringBuilder = new();
 			try
 			{
-				string connectString = DbController.ConnectionStringForFile(BibleDir + BibleVersions[InBibleVersion].FileName, readOnly: true);
+				string connectString = DbController.ConnectionStringForFile(Paths.BibleDir + BibleVersions[InBibleVersion].FileName, readOnly: true);
 				using var connection = DbController.GetDbConnection(connectString);
 				using var verseQuery = connection.CreateCommand();
 				verseQuery.CommandText = "select bibletext from Bible where book=@book and chapter=@chapter and verse=@verse limit 1";
@@ -297,7 +297,7 @@ internal unsafe partial class Gf
 		{
 			try
 			{
-				string connectString = DbController.ConnectionStringForFile(BibleDir + BibleVersions[InBibleVersion].FileName, readOnly: true);
+				string connectString = DbController.ConnectionStringForFile(Paths.BibleDir + BibleVersions[InBibleVersion].FileName, readOnly: true);
 				const string fullSearchString = "select bibletext from Bible where book=0 and chapter=10 and verse=@book";
 
 				using DataTable datatable = DbController.GetDataTable(connectString, fullSearchString, ("@book", InBookNumber));
@@ -431,7 +431,7 @@ internal unsafe partial class Gf
 
 			try
 			{
-				string connectString = DbController.ConnectionStringForFile(BibleDir + BibleVersions[VersionIndex].FileName, readOnly: true);
+				string connectString = DbController.ConnectionStringForFile(Paths.BibleDir + BibleVersions[VersionIndex].FileName, readOnly: true);
 				using var connection = DbController.GetDbConnection(connectString);
 				using var command = DbController.CreateCommand(connection, "SELECT 1 FROM Bible WHERE book=0 AND chapter=0 AND verse=20 LIMIT 1");
 				return command.ExecuteScalar() != null;
@@ -451,7 +451,7 @@ internal unsafe partial class Gf
 
 			int matchCount = 0;
 			string verseReference = "";
-			string connectString = DbController.ConnectionStringForFile(BibleDir + BibleVersions[InBibleVersion].FileName, readOnly: true);
+			string connectString = DbController.ConnectionStringForFile(Paths.BibleDir + BibleVersions[InBibleVersion].FileName, readOnly: true);
 			StringBuilder stringBuilder = new();
 
 			DbConnection connection = null;

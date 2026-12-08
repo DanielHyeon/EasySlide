@@ -747,10 +747,6 @@ namespace Axicultus;
 
         public static EditHistoryList InfoScreenEditHistoryList = new();
 
-        public static string AlertsDataFile = "";
-
-		public static string ParentalDataFile = "";
-
 		public static readonly int AlertGap = 200;
 
 		public static int HB_MaxVersesSelection = 1000;
@@ -924,8 +920,6 @@ namespace Axicultus;
 
 		public static SQLite.BoundQuery BibleSearchQuery;
 
-		public static string HelpFile_Location;
-
 		//public static DBEngine DAODBEngine_definst = new DBEngine();//"DAO.DBEngine.120");
 
 		internal static int MaxBackgroundStyleIndex;
@@ -940,7 +934,7 @@ namespace Axicultus;
 
 		public static readonly string[] SequenceSymbol = [.. Enumerable.Repeat(string.Empty, 160)];// new string[160]
 
-		public static string RootAxicultusDir;
+		public static readonly AppPaths Paths = new();
 
 		public static int PB_PrinterSpaces = 0;
 
@@ -954,30 +948,6 @@ namespace Axicultus;
 
 		public static string CurPraiseBook;
 
-		public static string InfoScreenDir;
-
-		public static string PowerpointDir;
-
-		public static string WorshipTemplatesDir;
-
-		public static string SettingsTemplatesDir;
-
-		public static string BibleDir;
-
-		public static string ImagesDir;
-
-		private static string PraiseOutputDir;
-
-		public static string ImportFromDir;
-
-		public static string ExportToDir;
-
-		public static string DocumentsDir;
-
-		public static string PraiseBookDir;
-
-		public static string MediaDir;
-
 		private static readonly Lazy<SessionTempDirectory> sessionTemp = new(() => new SessionTempDirectory());
 		private static string AxicultusTempDir => sessionTemp.Value.PathWithSeparator;
 
@@ -987,10 +957,6 @@ namespace Axicultus;
 				sessionTemp.Value.Dispose();
 		}
 
-		public static string WorshipDir;
-
-		public static string EditOpenDocumentDir;
-
 		public static string CurSession;
 
 		public static int VideoSize = 100;
@@ -998,18 +964,6 @@ namespace Axicultus;
 		public static int VideoVAlign = 1;
 
 		public static double NotationFontFactor = 0.75;
-
-		private static string BiblesListFileName = "";
-
-		private static string UsageFileName = "";
-
-		public static string DBFileName = "";
-
-		public static string ConnectStringMainDB = "";
-
-		public static string ConnectStringUsageDB = "";
-
-		public static string ConnectStringBibleDB = "";
 
 		public long MainFormHwnd = 0L;
 

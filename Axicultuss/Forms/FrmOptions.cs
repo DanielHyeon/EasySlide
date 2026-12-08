@@ -451,9 +451,9 @@ public partial class FrmOptions : Form
         {
             Gf.ReferenceAlertSource = 0;
         }
-        if (Gf.MediaDir != tbMusicLocation.Text)
+        if (Gf.Paths.MediaDir != tbMusicLocation.Text)
         {
-            Gf.MediaDir = tbMusicLocation.Text;
+            Gf.Paths.MediaDir = tbMusicLocation.Text;
             MediaDirChanged = true;
         }
         Gf.KeyBoardOption = ((!rbKeyBoardOpt0.Checked) ? 1 : 0);
@@ -966,7 +966,7 @@ public partial class FrmOptions : Form
         BibleList.Items.Clear();
         try
         {
-            originalBibleVersions = BibleVersionCatalog.Load(Gf.ConnectStringBibleDB);
+            originalBibleVersions = BibleVersionCatalog.Load(Gf.Paths.BibleDbConnection);
             foreach (var version in originalBibleVersions)
                 AddBibleRow(version);
             if (BibleList.Items.Count > 0)
@@ -980,7 +980,7 @@ public partial class FrmOptions : Form
 
     private void AddBibleRow(BibleVersion version)
     {
-        bool available = File.Exists(Gf.BibleDir + version.FileName);
+        bool available = File.Exists(Gf.Paths.BibleDir + version.FileName);
         string description = available ? version.Description : UiText.Get(nameof(FrmOptions), "BibleNotFound");
         BibleList.Items.Add(new ListViewItem([version.Name, description, Path.GetFileName(version.FileName),
             version.Copyright, version.SongFolder.ToString(), version.FontSize.ToString()], available ? 4 : 27)
@@ -1009,7 +1009,7 @@ public partial class FrmOptions : Form
             listedFiles.Add(((BibleVersion)row.Tag).FileName);
         try
         {
-            foreach (string path in FindUnlistedBibleFiles(Gf.BibleDir, listedFiles))
+            foreach (string path in FindUnlistedBibleFiles(Gf.Paths.BibleDir, listedFiles))
             {
                 string name = "", description = "", copyright = "", info = "";
                 if (Gf.LookUpBibleName(path, ref name, ref description, ref copyright, ref info))
@@ -1124,7 +1124,7 @@ public partial class FrmOptions : Form
         int selectedIndex = Gf.GetSelectedIndex(BibleList);
         if (selectedIndex >= 0)
         {
-            string fileName = Gf.BibleDir + ((BibleVersion)BibleList.Items[selectedIndex].Tag).FileName;
+            string fileName = Gf.Paths.BibleDir + ((BibleVersion)BibleList.Items[selectedIndex].Tag).FileName;
             string Name = "";
             string Description = "";
             string Copyright = "";
@@ -1159,7 +1159,7 @@ public partial class FrmOptions : Form
         var edited = new List<BibleVersion>(BibleList.Items.Count);
         foreach (ListViewItem item in BibleList.Items)
             edited.Add((BibleVersion)item.Tag);
-        originalBibleVersions.Save(Gf.ConnectStringBibleDB, edited);
+        originalBibleVersions.Save(Gf.Paths.BibleDbConnection, edited);
     }
 
     private void btnBibleNameChange_Click(object sender, EventArgs e)
@@ -1353,7 +1353,7 @@ public partial class FrmOptions : Form
         cbPreviewShowNotations.Checked = Gf.PreviewArea_ShowNotations;
         cbLineBetweenScreens.Checked = Gf.PreviewArea_LineBetweenScreens;
         PreviewFontUpDown.Value = ((Gf.PreviewArea_FontSize >= 8) ? Gf.PreviewArea_FontSize : 8);
-        tbMusicLocation.Text = Gf.MediaDir;
+        tbMusicLocation.Text = Gf.Paths.MediaDir;
         tbMusicLocation.BackColor = tbGapLogoLocation.BackColor;
         Gf.LoadBlankCaptureDevices(ref cbCaptureDevices);
         if (Gf.WMP_Present)
@@ -1722,7 +1722,7 @@ public partial class FrmOptions : Form
 
     private void MusicLocationBtn_Click(object sender, EventArgs e)
     {
-        folderBrowserDialog1.SelectedPath = ((DataUtil.Trim(tbMusicLocation.Text) != "") ? DataUtil.Trim(tbMusicLocation.Text) : Gf.MediaDir);
+        folderBrowserDialog1.SelectedPath = ((DataUtil.Trim(tbMusicLocation.Text) != "") ? DataUtil.Trim(tbMusicLocation.Text) : Gf.Paths.MediaDir);
         folderBrowserDialog1.Description = UiText.Get(nameof(FrmOptions), "MediaFolderDescription");
         if (folderBrowserDialog1.ShowDialog() == DialogResult.OK)
         {
@@ -1740,7 +1740,7 @@ public partial class FrmOptions : Form
         string initialDirectory = (tbGapLogoLocation.Text != "") ? Path.GetDirectoryName(tbGapLogoLocation.Text) : "";
         if (initialDirectory == "")
         {
-            initialDirectory = Gf.ImagesDir;
+            initialDirectory = Gf.Paths.ImagesDir;
         }
         OpenFileDialog1.Filter = UiText.Get(nameof(FrmOptions), "ImageFilter");
         OpenFileDialog1.InitialDirectory = initialDirectory;

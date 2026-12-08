@@ -52,16 +52,16 @@ namespace Axicultus;
 
 		public static void CovertItemsTov4()
 		{
-			RenameExtensions(Path.Combine(RootAxicultusDir, "Admin", "WorshipLists") + Path.DirectorySeparatorChar, ".dat", ".esw");
-			RenameExtensions(Path.Combine(RootAxicultusDir, "Admin", "PraiseBooks") + Path.DirectorySeparatorChar, ".dat", ".esp");
+			RenameExtensions(Path.Combine(Paths.Root, "Admin", "WorshipLists") + Path.DirectorySeparatorChar, ".dat", ".esw");
+			RenameExtensions(Path.Combine(Paths.Root, "Admin", "PraiseBooks") + Path.DirectorySeparatorChar, ".dat", ".esp");
 			string name = "music_dir";
-			string regValue = RegUtil.GetRegValue("config", name, RootAxicultusDir + "Music\\");
-			if (regValue == RootAxicultusDir + "Music\\")
+			string regValue = RegUtil.GetRegValue("config", name, Paths.Root + "Music\\");
+			if (regValue == Paths.Root + "Music\\")
 			{
 				try
 				{
-					Directory.Move(regValue, RootAxicultusDir + "Media\\");
-					RegUtil.SaveRegValue("config", "media_dir", RootAxicultusDir + "Media\\");
+					Directory.Move(regValue, Paths.Root + "Media\\");
+					RegUtil.SaveRegValue("config", "media_dir", Paths.Root + "Media\\");
 				}
 				catch (Exception ex)
 				{
@@ -73,8 +73,8 @@ namespace Axicultus;
 				RegUtil.SaveRegValue("config", "media_dir", regValue);
 			}
 			RegUtil.DeleteRegKey("config", name);
-			string legacyMusicExtensionsPath = RootAxicultusDir + "Admin\\Database\\MusicExtensions.txt";
-			string mediaExtensionsPath = RootAxicultusDir + "Admin\\Database\\MediaExtensions.txt";
+			string legacyMusicExtensionsPath = Paths.Root + "Admin\\Database\\MusicExtensions.txt";
+			string mediaExtensionsPath = Paths.Root + "Admin\\Database\\MediaExtensions.txt";
 			if (File.Exists(legacyMusicExtensionsPath) && !File.Exists(mediaExtensionsPath))
 			{
 				try
@@ -86,8 +86,8 @@ namespace Axicultus;
 					Debug.WriteLine($"Failed to move MusicExtensions.txt to MediaExtensions.txt: {ex.Message}");
 				}
 			}
-			string legacyImagesDirectory = RootAxicultusDir + "User Images";
-			string imagesDirectory = RootAxicultusDir + "Images\\";
+			string legacyImagesDirectory = Paths.Root + "User Images";
+			string imagesDirectory = Paths.Root + "Images\\";
 			if (Directory.Exists(legacyImagesDirectory) && !Directory.Exists(imagesDirectory))
 			{
 				try
@@ -198,7 +198,7 @@ namespace Axicultus;
 			{
 
 				// GetDbConnection returns an open connection; opening it again threw, so no edit was ever saved.
-				using DbConnection connection = DbController.GetDbConnection(ConnectStringMainDB);
+				using DbConnection connection = DbController.GetDbConnection(Paths.MainDbConnection);
 				string updateSongSql = "Update SONG SET Title_1 =@Title_1,Title_2 =@Title_2,song_number =@song_number,FolderNo =@FolderNo,Lyrics =@Lyrics,Sequence =@Sequence,writer =@writer,copyright =@copyright,CJK_WordCount =@CJK_WordCount,CJK_StrokeCount =@CJK_StrokeCount,capo =@capo,Timing =@Timing,[Key] =@Key,msc =@msc,CATEGORY =@CATEGORY,LICENCE_ADMIN1 =@LICENCE_ADMIN1,LICENCE_ADMIN2 =@LICENCE_ADMIN2,BOOK_REFERENCE =@BOOK_REFERENCE,USER_REFERENCE =@USER_REFERENCE,SETTINGS =@SETTINGS,FORMATDATA =@FORMATDATA,LastModified =@LastModified where songid=@songId";
 				using DbCommand command = new(updateSongSql, connection);
 				command.CommandText = updateSongSql;
@@ -245,16 +245,16 @@ namespace Axicultus;
 			{
 				try
 				{
-					FileUtil.MakeDir(RootAxicultusDir + "Admin\\Database\\");
+					FileUtil.MakeDir(Paths.Root + "Admin\\Database\\");
 					int backupNumber = 1;
-					string dBFileName = DBFileName;
+					string dBFileName = Paths.MainDbFile;
 					if (File.Exists(dBFileName))
 					{
-						dBFileName = $@"{RootAxicultusDir}Admin\Database\{Path.GetFileNameWithoutExtension("AxicultusDb.mdb")}{DateTime.Now.ToString("-yyyy-MM-dd-")}{backupNumber}{Path.GetExtension("AxicultusDb.db")}";
+						dBFileName = $@"{Paths.Root}Admin\Database\{Path.GetFileNameWithoutExtension("AxicultusDb.mdb")}{DateTime.Now.ToString("-yyyy-MM-dd-")}{backupNumber}{Path.GetExtension("AxicultusDb.db")}";
 						while (File.Exists(dBFileName))
 						{
 							backupNumber++;
-							dBFileName = $@"{RootAxicultusDir}Admin\Database\{Path.GetFileNameWithoutExtension("AxicultusDb.mdb")}{DateTime.Now.ToString("-yyyy-MM-dd-")}{backupNumber}{Path.GetExtension("AxicultusDb.db")}";
+							dBFileName = $@"{Paths.Root}Admin\Database\{Path.GetFileNameWithoutExtension("AxicultusDb.mdb")}{DateTime.Now.ToString("-yyyy-MM-dd-")}{backupNumber}{Path.GetExtension("AxicultusDb.db")}";
 						}
 					}
 					else
@@ -265,9 +265,9 @@ namespace Axicultus;
 					{
 						if (dBFileName != "")
 						{
-							File.Move(DBFileName, dBFileName);
+							File.Move(Paths.MainDbFile, dBFileName);
 						}
-						File.Copy(bundledDatabasePath, DBFileName);
+						File.Copy(bundledDatabasePath, Paths.MainDbFile);
 						return dBFileName;
 					}
 					catch (Exception ex)
@@ -292,9 +292,9 @@ namespace Axicultus;
 		{
 			string bundledSceneryDirectory = $@"{Application.StartupPath}\Backgrounds\Scenery\";
 			string bundledTilesDirectory = $@"{Application.StartupPath}\Backgrounds\Tiles\";
-			string sceneryDirectory = $@"{RootAxicultusDir}Images\Scenery\";
-			string tilesDirectory = $@"{RootAxicultusDir}Images\Tiles\";
-			if (FileUtil.MakeDir($@"{RootAxicultusDir}Images\"))
+			string sceneryDirectory = $@"{Paths.Root}Images\Scenery\";
+			string tilesDirectory = $@"{Paths.Root}Images\Tiles\";
+			if (FileUtil.MakeDir($@"{Paths.Root}Images\"))
 			{
 				if (Directory.Exists(bundledSceneryDirectory) && FileUtil.MakeDir(sceneryDirectory))
 				{
@@ -314,15 +314,15 @@ namespace Axicultus;
 			switch (InType)
 			{
 				case DatabaseType.Usages:
-					destFileName = UsageFileName;
+					destFileName = Paths.UsageDbFile;
 					dbFileName = "EsUsage";
 					break;
 				case DatabaseType.Bible:
-					destFileName = BiblesListFileName;
+					destFileName = Paths.BibleDbFile;
 					dbFileName = "EsBiblesList";
 					break;
 				default:
-					destFileName = DBFileName;
+					destFileName = Paths.MainDbFile;
 					dbFileName = "AxicultusDb";
 					break;
 			}
@@ -337,7 +337,7 @@ namespace Axicultus;
 
 			if (File.Exists(sourceFileName))
 			{
-				Directory.CreateDirectory($@"{RootAxicultusDir}Admin\Database\");
+				Directory.CreateDirectory($@"{Paths.Root}Admin\Database\");
 				File.Copy(sourceFileName, destFileName, overwrite: true);
 				return true;
 			}
@@ -347,8 +347,8 @@ namespace Axicultus;
 
 		internal static bool IsMainDatabaseFile(string path)
 		{
-			if (string.IsNullOrWhiteSpace(ConnectStringMainDB)) return false;
-			string main = new System.Data.SQLite.SQLiteConnectionStringBuilder(ConnectStringMainDB).DataSource;
+			if (string.IsNullOrWhiteSpace(Paths.MainDbConnection)) return false;
+			string main = new System.Data.SQLite.SQLiteConnectionStringBuilder(Paths.MainDbConnection).DataSource;
 			return string.Equals(Path.GetFullPath(path), Path.GetFullPath(main), StringComparison.OrdinalIgnoreCase);
 		}
 
@@ -412,78 +412,78 @@ namespace Axicultus;
 			{
 				Folders[i].FindSongs = true;
 			}
-			RootAxicultusDir = RegUtil.GetRegValue("config", "root_directory", DefaultAxicultusDir);
-			WorshipDir = Axicultus.Module.ServiceListDocument.WorkingDirectory(Path.Combine(RootAxicultusDir, "Admin", "WorshipLists"), ".esw") + Path.DirectorySeparatorChar;
-			InfoScreenDir = $@"{RootAxicultusDir}InfoScreens\";
-			if (!Directory.Exists(InfoScreenDir))
+			Paths.Root = RegUtil.GetRegValue("config", "root_directory", DefaultAxicultusDir);
+			Paths.WorshipDir = Axicultus.Module.ServiceListDocument.WorkingDirectory(Path.Combine(Paths.Root, "Admin", "WorshipLists"), ".esw") + Path.DirectorySeparatorChar;
+			Paths.InfoScreenDir = $@"{Paths.Root}InfoScreens\";
+			if (!Directory.Exists(Paths.InfoScreenDir))
 			{
-				FileUtil.MakeDir(InfoScreenDir);
+				FileUtil.MakeDir(Paths.InfoScreenDir);
 			}
-			PowerpointDir = $@"{RootAxicultusDir}Powerpoint\";
-			if (!Directory.Exists(PowerpointDir))
+			Paths.PowerpointDir = $@"{Paths.Root}Powerpoint\";
+			if (!Directory.Exists(Paths.PowerpointDir))
 			{
-				FileUtil.MakeDir(PowerpointDir);
+				FileUtil.MakeDir(Paths.PowerpointDir);
 			}
-			BibleDir = $@"{RootAxicultusDir}HolyBibles\";
-			if (!Directory.Exists(BibleDir))
+			Paths.BibleDir = $@"{Paths.Root}HolyBibles\";
+			if (!Directory.Exists(Paths.BibleDir))
 			{
-				FileUtil.MakeDir(BibleDir);
+				FileUtil.MakeDir(Paths.BibleDir);
 			}
-			PraiseBookDir = Axicultus.Module.ServiceListDocument.WorkingDirectory(Path.Combine(RootAxicultusDir, "Admin", "PraiseBooks"), ".esp") + Path.DirectorySeparatorChar;
-			WorshipTemplatesDir = $@"{RootAxicultusDir}Admin\Templates\WorshipListsTemplates\";
-			if (!Directory.Exists(WorshipTemplatesDir))
+			Paths.PraiseBookDir = Axicultus.Module.ServiceListDocument.WorkingDirectory(Path.Combine(Paths.Root, "Admin", "PraiseBooks"), ".esp") + Path.DirectorySeparatorChar;
+			Paths.WorshipTemplatesDir = $@"{Paths.Root}Admin\Templates\WorshipListsTemplates\";
+			if (!Directory.Exists(Paths.WorshipTemplatesDir))
 			{
-				FileUtil.MakeDir(WorshipTemplatesDir);
+				FileUtil.MakeDir(Paths.WorshipTemplatesDir);
 			}
-			SettingsTemplatesDir = $@"{RootAxicultusDir}Admin\Templates\SettingsTemplates\";
-			if (!Directory.Exists(SettingsTemplatesDir))
+			Paths.SettingsTemplatesDir = $@"{Paths.Root}Admin\Templates\SettingsTemplates\";
+			if (!Directory.Exists(Paths.SettingsTemplatesDir))
 			{
-				FileUtil.MakeDir(SettingsTemplatesDir);
+				FileUtil.MakeDir(Paths.SettingsTemplatesDir);
 			}
-			MediaDir = $@"{RootAxicultusDir}Media\";
-			if (!Directory.Exists(MediaDir))
+			Paths.MediaDir = $@"{Paths.Root}Media\";
+			if (!Directory.Exists(Paths.MediaDir))
 			{
-				FileUtil.MakeDir(MediaDir);
+				FileUtil.MakeDir(Paths.MediaDir);
 			}
-			DocumentsDir = $@"{RootAxicultusDir}Documents\";
-			if (!Directory.Exists(DocumentsDir))
+			Paths.DocumentsDir = $@"{Paths.Root}Documents\";
+			if (!Directory.Exists(Paths.DocumentsDir))
 			{
-				FileUtil.MakeDir(DocumentsDir);
+				FileUtil.MakeDir(Paths.DocumentsDir);
 			}
-			ImagesDir = $@"{RootAxicultusDir}Images\";
-			if (!Directory.Exists(ImagesDir))
+			Paths.ImagesDir = $@"{Paths.Root}Images\";
+			if (!Directory.Exists(Paths.ImagesDir))
 			{
 				RestoreBackgroundImages();
 			}
-			if (!Directory.Exists($@"{ImagesDir}Tiles\") || !Directory.Exists($@"{ImagesDir}Scenery\"))
+			if (!Directory.Exists($@"{Paths.ImagesDir}Tiles\") || !Directory.Exists($@"{Paths.ImagesDir}Scenery\"))
 			{
 				RestoreBackgroundImages();
 			}
 			CurSession = RegUtil.GetRegValue("config", "current_session", "");
 			CurPraiseBook = RegUtil.GetRegValue("config", "current_praisebook", "");
-			string configuredMediaDirectory = RegUtil.GetRegValue("config", "media_dir", MediaDir);
+			string configuredMediaDirectory = RegUtil.GetRegValue("config", "media_dir", Paths.MediaDir);
 			if (DataUtil.Right(configuredMediaDirectory, 1) != "\\")
 			{
 				configuredMediaDirectory += "\\";
 			}
 			if (Directory.Exists(configuredMediaDirectory))
 			{
-				MediaDir = configuredMediaDirectory;
+				Paths.MediaDir = configuredMediaDirectory;
 			}
-			ExportToDir = RegUtil.GetRegValue("config", "export_dir", DocumentsDir);
-			if (DataUtil.Right(ExportToDir, 1) != "\\")
+			Paths.ExportToDir = RegUtil.GetRegValue("config", "export_dir", Paths.DocumentsDir);
+			if (DataUtil.Right(Paths.ExportToDir, 1) != "\\")
 			{
-				ExportToDir += "\\";
+				Paths.ExportToDir += "\\";
 			}
-			ImportFromDir = RegUtil.GetRegValue("config", "import_dir", DocumentsDir);
-			if (DataUtil.Right(ImportFromDir, 1) != "\\")
+			Paths.ImportFromDir = RegUtil.GetRegValue("config", "import_dir", Paths.DocumentsDir);
+			if (DataUtil.Right(Paths.ImportFromDir, 1) != "\\")
 			{
-				ImportFromDir += "\\";
+				Paths.ImportFromDir += "\\";
 			}
-			PraiseOutputDir = RegUtil.GetRegValue("config", "praiseoutput_dir", DocumentsDir);
-			if (DataUtil.Right(PraiseOutputDir, 1) != "\\")
+			Paths.PraiseOutputDir = RegUtil.GetRegValue("config", "praiseoutput_dir", Paths.DocumentsDir);
+			if (DataUtil.Right(Paths.PraiseOutputDir, 1) != "\\")
 			{
-				PraiseOutputDir += "\\";
+				Paths.PraiseOutputDir += "\\";
 			}
 			CurPraiseBook = RegUtil.GetRegValue("config", "current_praisebook", "");
 			UseSongNumbers = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "UseSongNumbers", 0)) > 0) ? true : false);
@@ -585,10 +585,10 @@ namespace Axicultus;
 			{
 				InfoMainFontSize = 12;
 			}
-			EditOpenDocumentDir = RegUtil.GetRegValue("options", "EditOpenDocumentDir", DocumentsDir);
-			if (EditOpenDocumentDir == "")
+			Paths.EditOpenDocumentDir = RegUtil.GetRegValue("options", "Paths.EditOpenDocumentDir", Paths.DocumentsDir);
+			if (Paths.EditOpenDocumentDir == "")
 			{
-				EditOpenDocumentDir = DocumentsDir;
+				Paths.EditOpenDocumentDir = Paths.DocumentsDir;
 			}
 
 			BibleText_FontSize = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "BibleTextFontSize", 8));
@@ -687,7 +687,7 @@ namespace Axicultus;
 		{
 			try
 			{
-				using DataTable datatable = DbController.GetDataTable(ConnectStringMainDB, "select FolderNo from SONG where songid=@id", ("@id", InSongID));
+				using DataTable datatable = DbController.GetDataTable(Paths.MainDbConnection, "select FolderNo from SONG where songid=@id", ("@id", InSongID));
 
 				if (datatable.Rows.Count > 0)
 				{
@@ -801,7 +801,7 @@ namespace Axicultus;
 			var ids = new HashSet<int>();
 			try
 			{
-				using DbConnection connection = DbController.GetDbConnection(ConnectStringMainDB);
+				using DbConnection connection = DbController.GetDbConnection(Paths.MainDbConnection);
 				if (connection == null)
 				{
 					return null;

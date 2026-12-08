@@ -214,12 +214,12 @@ public class CaptionHostAdapterTests
     public void TheAppsStateIsReadFromItsStatics() => Sta(() =>
     {
         var kept = (Gf.OutputItem, Gf.LiveItem, Gf.Show.Running, Gf.Show.Black, Gf.Show.Clear, Gf.LiveLoadSerial, Gf.AdvanceNextItem,
-            Gf.ListFormat.ShowLyrics, Gf.Show.LyricsOffset, Gf.LivePowerPointRunState, Gf.DBFileName);
+            Gf.ListFormat.ShowLyrics, Gf.Show.LyricsOffset, Gf.LivePowerPointRunState, Gf.Paths.MainDbFile);
         try
         {
             var (output, live) = (new SongSettings(), new SongSettings());
             (Gf.OutputItem, Gf.LiveItem, Gf.Show.Running, Gf.Show.Black, Gf.Show.Clear, Gf.LiveLoadSerial, Gf.AdvanceNextItem) = (output, live, true, true, true, 41, true);
-            (Gf.ListFormat.ShowLyrics, Gf.Show.LyricsOffset, Gf.LivePowerPointRunState, Gf.DBFileName) = (1, 2, Gf.LivePowerPointRun.NotStarted, @"C:\songs\test.db");
+            (Gf.ListFormat.ShowLyrics, Gf.Show.LyricsOffset, Gf.LivePowerPointRunState, Gf.Paths.MainDbFile) = (1, 2, Gf.LivePowerPointRun.NotStarted, @"C:\songs\test.db");
             Assert.Equal(new CaptionAppState(output, live, true, true, true, 41, true, 1, 2, Gf.LivePowerPointRun.NotStarted, false), CaptionAppState.Now());
             Assert.Equal(@"C:\songs\test.db", new CaptionSongDatabase().DatabasePath);
         }
@@ -227,7 +227,7 @@ public class CaptionHostAdapterTests
         {
             (Gf.OutputItem, Gf.LiveItem, Gf.Show.Running, Gf.Show.Black, Gf.Show.Clear, Gf.LiveLoadSerial, Gf.AdvanceNextItem) =
                 (kept.Item1, kept.Item2, kept.Item3, kept.Item4, kept.Item5, kept.Item6, kept.Item7);
-            (Gf.ListFormat.ShowLyrics, Gf.Show.LyricsOffset, Gf.LivePowerPointRunState, Gf.DBFileName) = (kept.Item8, kept.Item9, kept.Item10, kept.Item11);
+            (Gf.ListFormat.ShowLyrics, Gf.Show.LyricsOffset, Gf.LivePowerPointRunState, Gf.Paths.MainDbFile) = (kept.Item8, kept.Item9, kept.Item10, kept.Item11);
         }
     });
 

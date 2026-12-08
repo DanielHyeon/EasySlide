@@ -38,7 +38,7 @@ internal static partial class Program
         if (rows.Count < 3) { Ok(false, $"the songs list has three songs (it has {rows.Count})"); return; }
         // Songs with chords from folders in use (a song of an unused folder is "not found" at show start: a modal dialog),
         // when there are three, so the lyrics monitor shows chord lines.
-        using (var withChords = Axicultus.SQLite.DbController.GetDataTable(Gf.ConnectStringMainDB,
+        using (var withChords = Axicultus.SQLite.DbController.GetDataTable(Gf.Paths.MainDbConnection,
             "select songid, title_1, folderno from SONG where folderno > 0 and msc is not null and msc <> '' order by songid"))
         {
             var chordRows = withChords?.Rows.Cast<System.Data.DataRow>()

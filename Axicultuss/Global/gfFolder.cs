@@ -102,7 +102,7 @@ namespace Axicultus;
 			DbConnection connection = null;
 			DbDataReader dataReader = null;
 
-			(connection, dataReader) = DbController.GetDataReader(ConnectStringMainDB, fullSearchString);
+			(connection, dataReader) = DbController.GetDataReader(Paths.MainDbConnection, fullSearchString);
 
 			using (connection)
 			{
@@ -280,7 +280,7 @@ namespace Axicultus;
 		{
 			try
 			{
-            using DbConnection connection = DbController.GetDbConnection(ConnectStringMainDB);
+            using DbConnection connection = DbController.GetDbConnection(Paths.MainDbConnection);
             using DbCommand command = new("DELETE FROM Song WHERE FolderNo = 0", connection);
             command.ExecuteNonQuery();
             return true;
@@ -353,7 +353,7 @@ namespace Axicultus;
 			var recovered = new List<ListViewItem>();
 			try
 			{
-				using var connection = DbController.GetDbConnection(ConnectStringMainDB);
+				using var connection = DbController.GetDbConnection(Paths.MainDbConnection);
 				using var transaction = connection.BeginTransaction();
 				using var command = new DbCommand("""
 					UPDATE SONG SET OldFolder=0, FolderNo=@folder, LastModified=@date
@@ -409,7 +409,7 @@ namespace Axicultus;
 				}
 				// Deleted songs too: they are recovered into their OldFolder, so that number follows the folder.
 				string fullSearchString = "select * from SONG";
-            using DbConnection connection = new(ConnectStringMainDB);
+            using DbConnection connection = new(Paths.MainDbConnection);
             // One transaction: the songs and the folders are renumbered together, or not at all.
             connection.Open();
             using var transaction = connection.BeginTransaction();
@@ -520,7 +520,7 @@ namespace Axicultus;
 				for (int i = directories.Length - 1; i >= 0; i--)
 				{
 					string subdirectoryPath = directories[i];
-					if ((!(RemovePrefix == ImagesDir) || !(subdirectoryPath == RootAxicultusDir + "Images\\Scenery")) && !(subdirectoryPath == RootAxicultusDir + "Images\\Tiles") && InGroup.Count < 255)
+					if ((!(RemovePrefix == Paths.ImagesDir) || !(subdirectoryPath == Paths.Root + "Images\\Scenery")) && !(subdirectoryPath == Paths.Root + "Images\\Tiles") && InGroup.Count < 255)
 					{
 						InGroup.Add(new FolderGroup
 						{

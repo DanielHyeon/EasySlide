@@ -129,13 +129,13 @@ public class SongEditorSaveTests
         {
             Gf.InitializeVerseHeadings();
             string path = Path.GetTempFileName();
-            var saved = (Gf.ConnectStringMainDB, Gf.DBFileName, Gf.Folders[1].Use, Gf.ListFormat.ShowNotations, Gf.ListFormat.ShowCapoZero);
+            var saved = (Gf.Paths.MainDbConnection, Gf.Paths.MainDbFile, Gf.Folders[1].Use, Gf.ListFormat.ShowNotations, Gf.ListFormat.ShowCapoZero);
             try
             {
-                Gf.ConnectStringMainDB = DbController.ConnectionStringForFile(path);
-                Gf.DBFileName = path;
+                Gf.Paths.MainDbConnection = DbController.ConnectionStringForFile(path);
+                Gf.Paths.MainDbFile = path;
                 Gf.Folders[1].Use = Gf.ListFormat.ShowNotations = Gf.ListFormat.ShowCapoZero = 1;
-                using (var connection = DbController.GetDbConnection(Gf.ConnectStringMainDB))
+                using (var connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection))
                 using (var command = connection.CreateCommand())
                 {
                     command.CommandText = """
@@ -162,7 +162,7 @@ public class SongEditorSaveTests
             }
             finally
             {
-                (Gf.ConnectStringMainDB, Gf.DBFileName, Gf.Folders[1].Use, Gf.ListFormat.ShowNotations, Gf.ListFormat.ShowCapoZero) = saved;
+                (Gf.Paths.MainDbConnection, Gf.Paths.MainDbFile, Gf.Folders[1].Use, Gf.ListFormat.ShowNotations, Gf.ListFormat.ShowCapoZero) = saved;
                 File.Delete(path);
             }
         });

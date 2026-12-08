@@ -34,7 +34,7 @@ internal unsafe partial class Gf
 				MusicBuildContinue = true;
 				MusicBuildStartTime = DateTime.Now;
 				MusicBuildLapseTime = new TimeSpan(0L);
-				BuildMusicFilesListArray(MediaDir, StoreDirPath);
+				BuildMusicFilesListArray(Paths.MediaDir, StoreDirPath);
 			}
 			if (TotalMusicFiles < 1)
 			{
@@ -57,7 +57,7 @@ internal unsafe partial class Gf
 			{
 				InMediaType = MediaBackgroundStyle.Audio;
 			}
-			string extensionsFilePath = RootAxicultusDir + "Admin\\Database\\" + InFile;
+			string extensionsFilePath = Paths.Root + "Admin\\Database\\" + InFile;
 			if (!File.Exists(extensionsFilePath))
 			{
 				if (File.Exists(Application.StartupPath + "\\Sys\\" + InFile))
@@ -195,7 +195,7 @@ internal unsafe partial class Gf
 					}
 					else
 					{
-						string mediaFileNameFromDir = GetMediaFileNameFromDir(MediaDir, MediaFileExtensions[j].Extension, candidateTitle, ref DirPath, ref FileName);
+						string mediaFileNameFromDir = GetMediaFileNameFromDir(Paths.MediaDir, MediaFileExtensions[j].Extension, candidateTitle, ref DirPath, ref FileName);
 						if (mediaFileNameFromDir != "")
 						{
 							return mediaFileNameFromDir;

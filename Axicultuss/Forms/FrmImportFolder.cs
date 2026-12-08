@@ -102,7 +102,7 @@ public partial class FrmImportFolder : Form
 					ImportItem.FolderNo = folderNumber;
 					ImportItem.Title = Path.GetFileNameWithoutExtension(path);
 					ImportItem.CompleteLyrics = Gf.ExtractDocTextContents(path);
-					Gf.InsertItemIntoDatabase(Gf.ConnectStringMainDB, ImportItem);
+					Gf.InsertItemIntoDatabase(Gf.Paths.MainDbConnection, ImportItem);
 				}
 				ProgressBar1.Value = 100;
 				string wordDocumentSummary = (wordDocumentCount > 0) ? UiText.Format(nameof(FrmImportFolder), (wordDocumentCount > 1) ? "WordDocuments" : "WordDocument", wordDocumentCount) : "";

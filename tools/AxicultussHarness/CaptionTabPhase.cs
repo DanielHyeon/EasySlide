@@ -505,7 +505,7 @@ internal static partial class Program
             Stage("captiontab read cost");
             {
                 // every Bible row of every copied worship list: "B<n>;<db>;;<book>;<chapter>;<verse>;<to chapter>;<to verse>;"
-                var passages = Directory.EnumerateFiles(Gf.WorshipDir, "*.json")
+                var passages = Directory.EnumerateFiles(Gf.Paths.WorshipDir, "*.json")
                     .SelectMany(file =>
                     {
                         try

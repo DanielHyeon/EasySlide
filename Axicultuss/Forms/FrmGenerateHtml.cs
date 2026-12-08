@@ -156,7 +156,7 @@ public partial class FrmGenerateHtml : Form
 				OptOutputRTF.Checked = true;
 			}
 			RTFFontSize.Value = HTMLRTFFontSize;
-			GenHTMLDir = Gf.RootAxicultusDir + "Html\\";
+			GenHTMLDir = Gf.Paths.Root + "Html\\";
 			WarningLabel.Text = UiText.Format(nameof(FrmGenerateHtml), "DeleteWarning", GenHTMLDir);
 			ToolTip1.SetToolTip(WarningLabel, WarningLabel.Text);
 			Gf.SetListViewColumns(SubDivideList, 6);
@@ -168,7 +168,7 @@ public partial class FrmGenerateHtml : Form
 		{
 			try
 			{
-				//OleDbConnection connection = new OleDbConnection(Gf.ConnectStringMainDB);
+				//OleDbConnection connection = new OleDbConnection(Gf.Paths.MainDbConnection);
 
 				//DBEngine dBEngine = new DBEngine();// DBEngineClass();
 				//Workspace workspace = dBEngine.Workspaces[0];
@@ -319,7 +319,7 @@ public partial class FrmGenerateHtml : Form
 				string musicLink = "";
 				int progressPercent = 0;
 
-				using DbConnection connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
+				using DbConnection connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
 				for (int i = 0; i < Gf.TotalPraiseBookItems; i++)
 				{
 					progressPercent = (i + 1) * 100 / Gf.TotalPraiseBookItems;

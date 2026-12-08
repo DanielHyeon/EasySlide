@@ -233,7 +233,7 @@ public partial class FrmSmartMerge : Form
 
 			try
 			{
-				using DbConnection connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
+				using DbConnection connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
 				var pairs = SongQueries.FindMergePairs(connection, sourceFolder, OptionSourceATitle1.Checked,
 					targetFolder, OptionSourceBTitle1.Checked);
 				foreach (var pair in pairs)
@@ -359,7 +359,7 @@ public partial class FrmSmartMerge : Form
 			{
 				const string fullSearchString = "select * from SONG where songid=@id";
 
-				using DataTable datatable = DbController.GetDataTable(Gf.ConnectStringMainDB, fullSearchString, ("@id", InID));
+				using DataTable datatable = DbController.GetDataTable(Gf.Paths.MainDbConnection, fullSearchString, ("@id", InID));
 
 				if (datatable.Rows.Count>0)
 				{
@@ -392,7 +392,7 @@ public partial class FrmSmartMerge : Form
 
 		private static void SaveSong(string Title, string FolderNum, string Title2, string InLyrics, string InNotations, string Sequence, string Copyright, string BookReference, string UserReference, string Writer, string SongCapo, string SongKey, string SongTiming, string SongAdmin1, string SongAdmin2)
 		{
-			Gf.InsertItemIntoDatabase(Gf.ConnectStringMainDB, Title, Title2, 0, DataUtil.StringToInt(FolderNum), InLyrics, Sequence, Writer, Copyright, SongCapo, SongTiming, SongKey, InNotations, "", SongAdmin1, SongAdmin2, BookReference, UserReference, "", "");
+			Gf.InsertItemIntoDatabase(Gf.Paths.MainDbConnection, Title, Title2, 0, DataUtil.StringToInt(FolderNum), InLyrics, Sequence, Writer, Copyright, SongCapo, SongTiming, SongKey, InNotations, "", SongAdmin1, SongAdmin2, BookReference, UserReference, "", "");
 		}
 
 		            }
