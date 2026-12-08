@@ -71,16 +71,12 @@ namespace Axicultus;
 
 		public static bool SelectBackgroundColors(ref ToolStripButton InBtn, ref Color InColour1, ref Color InColour2, ref int InStyle, bool IsDefault)
 		{
-			ChangedBackColour1 = InColour1;
-			ChangedBackColour2 = InColour2;
-			ChangedBackStyle = InStyle;
-			ChangedIsDefault = IsDefault;
-			using FrmBackground frmBackground = new();
+			using FrmBackground frmBackground = new(InColour1, InColour2, InStyle, IsDefault);
 			if (frmBackground.ShowDialog() == DialogResult.OK)
 			{
-				InColour1 = ChangedBackColour1;
-				InColour2 = ChangedBackColour2;
-				InStyle = ChangedBackStyle;
+				InColour1 = frmBackground.Colour1;
+				InColour2 = frmBackground.Colour2;
+				InStyle = frmBackground.Style;
 				InBtn.ForeColor = InColour1;
 				return true;
 			}

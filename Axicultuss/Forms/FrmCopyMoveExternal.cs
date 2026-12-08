@@ -11,18 +11,28 @@ namespace Axicultus;
 
 		private string ActionString1 = "";
 
-		public FrmCopyMoveExternal()
+		private readonly bool copy;
+
+		// "I" for info screens, "P" for PowerPoint files.
+		private readonly string fileType;
+
+		/// <summary>After OK: the index of the external folder picked, or minus the number of the song folder picked.</summary>
+		internal int Folder { get; private set; }
+
+		public FrmCopyMoveExternal(bool copy, string fileType)
 		{
+			this.copy = copy;
+			this.fileType = fileType;
 			InitializeComponent();
 			UiText.ApplyTo(this);
 		}
 
 		private void FrmCopyMoveExternal_Load(object sender, EventArgs e)
 		{
-			if (Gf.ExternalCopyFolder >= 1)
+			if (copy)
 			{
 				ActionString1 = "Copy";
-				switch (Gf.ExternalMoveCopyType)
+				switch (fileType)
 				{
 				case "I":
 					Text = UiText.Get(nameof(FrmCopyMoveExternal), "CopyInfoScreens");
@@ -43,7 +53,7 @@ namespace Axicultus;
 				optCopyToInfoScreen.Checked = true;
 				optCopyToFolder.Enabled = false;
 				SongFolder.Enabled = false;
-				switch (Gf.ExternalMoveCopyType)
+				switch (fileType)
 				{
 				case "I":
 					Text = UiText.Get(nameof(FrmCopyMoveExternal), "MoveInfoScreens");
@@ -55,7 +65,7 @@ namespace Axicultus;
 			}
 			Label1.Text = UiText.Format(nameof(FrmCopyMoveExternal), ActionString1 + (Gf.SelectedItemsCount > 1 ? "SelectedItems" : "SelectedItem"), Gf.SelectedItemsCount);
 			ExternalFilesFolder.Items.Clear();
-			switch (Gf.ExternalMoveCopyType)
+			switch (fileType)
 			{
 			case "I":
 			{
@@ -92,14 +102,7 @@ namespace Axicultus;
 			{
 				if (ExternalFilesFolder.SelectedItems.Count > 0)
 				{
-					if (Gf.ExternalCopyFolder >= 1)
-					{
-						Gf.ExternalCopyFolder = Gf.GetSelectedIndex(ExternalFilesFolder);
-					}
-					else
-					{
-						Gf.ExternalMoveFolder = Gf.GetSelectedIndex(ExternalFilesFolder);
-					}
+					Folder = Gf.GetSelectedIndex(ExternalFilesFolder);
 					base.DialogResult = DialogResult.OK;
 					Close();
 				}
@@ -112,14 +115,7 @@ namespace Axicultus;
 			{
 				if (SongFolder.SelectedItems.Count > 0)
 				{
-					if (Gf.ExternalCopyFolder >= 1)
-					{
-						Gf.ExternalCopyFolder = -1 * Gf.GetFolderNumber(SongFolder.SelectedItems[0].Text);
-					}
-					else
-					{
-						Gf.ExternalMoveFolder = -1 * Gf.GetFolderNumber(SongFolder.SelectedItems[0].Text);
-					}
+					Folder = -1 * Gf.GetFolderNumber(SongFolder.SelectedItems[0].Text);
 					base.DialogResult = DialogResult.OK;
 					Close();
 				}

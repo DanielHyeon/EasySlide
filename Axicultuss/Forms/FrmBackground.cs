@@ -21,19 +21,24 @@ namespace Axicultus;
 
 		private int PicHeight = 60;
 
-		public FrmBackground()
+		// The colours and style picked, read by the caller after OK.
+		internal Color Colour1 => InColour1;
+		internal Color Colour2 => InColour2;
+		internal int Style => SelectedStyle;
+
+		public FrmBackground(Color colour1, Color colour2, int style, bool isDefault)
 		{
 			InitializeComponent();
 			UiText.ApplyTo(this);
-			LoadData();
+			LoadData(colour1, colour2, style, isDefault);
 		}
 
-		private void LoadData()
+		private void LoadData(Color colour1, Color colour2, int style, bool isDefault)
 		{
-			Text = UiText.Get(nameof(FrmBackground), Gf.ChangedIsDefault ? "DefaultTitle" : "ItemTitle");
-			InColour1 = Gf.ChangedBackColour1;
-			InColour2 = Gf.ChangedBackColour2;
-			SelectedStyle = Gf.ChangedBackStyle;
+			Text = UiText.Get(nameof(FrmBackground), isDefault ? "DefaultTitle" : "ItemTitle");
+			InColour1 = colour1;
+			InColour2 = colour2;
+			SelectedStyle = style;
 			PicWidth = pictureBox0.Width;
 			PicHeight = pictureBox0.Height;
 			Colour1Btn.ForeColor = InColour1;
@@ -147,9 +152,6 @@ namespace Axicultus;
 
 		private void UseNewSettingsAndExit()
 		{
-			Gf.ChangedBackColour1 = InColour1;
-			Gf.ChangedBackColour2 = InColour2;
-			Gf.ChangedBackStyle = SelectedStyle;
 			base.DialogResult = DialogResult.OK;
 			Close();
 		}
