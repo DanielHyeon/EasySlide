@@ -263,7 +263,7 @@ public partial class FrmLyricsScreen : Form
 
 		private void Apply_LyricsAlertChanged()
 		{
-			LyricsAlertTextBox.Text = Gf.LyricsAlertDetails;
+			LyricsAlertTextBox.Text = Gf.Alert.LyricsDetails;
 			LyricsAlertTextBox.SelectAll();
 			LyricsAlertTextBox.SelectionAlignment = HorizontalAlignment.Center;
 			LyricsAlertTextBox.SelectionLength = 0;

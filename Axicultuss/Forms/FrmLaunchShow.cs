@@ -194,11 +194,11 @@ namespace Axicultus;
 				FirstItemBeingProcessed = false;
 				return;
 			}
-			if (Gf.MessageAlertRequested)
+			if (Gf.Alert.MessageRequested)
 			{
 				Remote_MessageAlertRequested();
 			}
-			else if (Gf.ParentalAlertRequested)
+			else if (Gf.Alert.ParentalRequested)
 			{
 				Remote_ParentalAlertRequested();
 			}
@@ -645,8 +645,7 @@ namespace Axicultus;
 			CloseLiveMediaWindow();
 			CloseLyricsMonitor();
 			Gf.ResetShowRunningSettings();
-			Gf.MessageAlertLive = false;
-			Gf.ParentalAlertLive = false;
+			Gf.Alert.StopLive();
 			Gf.ShowRunning = false;
 			TimerRotate.Stop();
 			TimerSingleScreen.Stop();
@@ -830,16 +829,21 @@ namespace Axicultus;
 
 		public void Remote_MessageAlertRequested()
 		{
-			Gf.MessageAlertRequested = false;
-			Gf.AlertSettings(AlertType.Message);
-			LiveScreen.StartAlert(Gf.LiveItem, Gf.Alert_OriginalMessage, Gf.AlertTimeRemaining, Gf.Alert_UserFont, Gf.Alert_Scroll, Gf.Alert_Flash, Gf.Alert_Transparent, Gf.Alert_UserFontShadow, Gf.Alert_UserFontOutline, Gf.Alert_TextColour, Gf.Alert_BackColour, Gf.Alert_TextAlign, Gf.Alert_VerticalAlign, Gf.BottomBorderFactor);
+			Gf.Alert.MessageRequested = false;
+			StartAlert(AlertType.Message);
 		}
 
 		public void Remote_ParentalAlertRequested()
 		{
-			Gf.ParentalAlertRequested = false;
-			Gf.AlertSettings(AlertType.Parental);
-			LiveScreen.StartAlert(Gf.LiveItem, Gf.Alert_OriginalMessage, Gf.AlertTimeRemaining, Gf.Alert_UserFont, Gf.Alert_Scroll, Gf.Alert_Flash, Gf.Alert_Transparent, Gf.Alert_UserFontShadow, Gf.Alert_UserFontOutline, Gf.Alert_TextColour, Gf.Alert_BackColour, Gf.Alert_TextAlign, Gf.Alert_VerticalAlign, Gf.BottomBorderFactor);
+			Gf.Alert.ParentalRequested = false;
+			StartAlert(AlertType.Parental);
+		}
+
+		private void StartAlert(AlertType type)
+		{
+			Gf.AlertSettings(type);
+			AlertState a = Gf.Alert;
+			LiveScreen.StartAlert(Gf.LiveItem, a.Text, a.TimeRemaining, a.Font, a.Scroll, a.Flash, a.Transparent, a.FontShadow, a.FontOutline, a.TextColour, a.BackColour, a.TextAlign, a.VerticalAlign, Gf.BottomBorderFactor);
 		}
 
 		public void Remote_ReferenceAlertRequested(bool NewStatus)
@@ -1014,7 +1018,7 @@ namespace Axicultus;
 			//		DialogResult dialogResult = frmSingleMonitorAlert.ShowDialog();
 			//		if (dialogResult == DialogResult.OK)
 			//		{
-			//			LiveScreen.StartAlert(Gf.LiveItem, Gf.Alert_OriginalMessage, Gf.AlertTimeRemaining, Gf.Alert_UserFont, Gf.Alert_Scroll, Gf.Alert_Flash, Gf.Alert_Transparent, Gf.Alert_UserFontShadow, Gf.Alert_UserFontOutline, Gf.Alert_TextColour, Gf.Alert_BackColour, Gf.Alert_TextAlign, Gf.Alert_VerticalAlign, Gf.BottomBorderFactor);
+			//			LiveScreen.StartAlert(Gf.LiveItem, Gf.Alert.Text, Gf.Alert.TimeRemaining, Gf.Alert.Font, Gf.Alert.Scroll, Gf.Alert.Flash, Gf.Alert.Transparent, Gf.Alert.FontShadow, Gf.Alert.FontOutline, Gf.Alert.TextColour, Gf.Alert.BackColour, Gf.Alert.TextAlign, Gf.Alert.VerticalAlign, Gf.BottomBorderFactor);
 			//		}
 			//		SetScreenOnTop(StartTimer: true);
 			//		return;
