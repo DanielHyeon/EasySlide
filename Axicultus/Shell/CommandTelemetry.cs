@@ -18,6 +18,9 @@ public interface ICommandTelemetry
 
 public sealed class InMemoryCommandTelemetry : ICommandTelemetry
 {
+    // Only the latest: Record runs at every live command (each slide of a service) and the app never empties it.
+    internal const int Capacity = 500;
+
     private readonly List<CommandTelemetryEntry> _entries = [];
 
     public IReadOnlyList<CommandTelemetryEntry> Entries => _entries;
@@ -25,6 +28,10 @@ public sealed class InMemoryCommandTelemetry : ICommandTelemetry
     public void Record(string commandName, bool succeeded, string detail = "")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(commandName);
+        if (_entries.Count == Capacity)
+        {
+            _entries.RemoveAt(0);
+        }
         _entries.Add(new CommandTelemetryEntry(
             DateTimeOffset.Now,
             commandName,
