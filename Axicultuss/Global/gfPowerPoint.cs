@@ -567,7 +567,7 @@ internal unsafe partial class Gf
 
 		public static int RunPowerpointSong(ref SongSettings InItem, ref PowerPoint InPPT, int StartingSlide, bool ShowResult)
 		{
-			if (PowerPointPreloadPending && ShowRunning)
+			if (PowerPointPreloadPending && Show.Running)
 			{
 				// The show's files were not opened: the existing mid-show pre-load opens them now (skipped again,
 				// at once, while PowerPoint does not answer; this item then does not start).

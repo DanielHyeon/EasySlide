@@ -80,7 +80,7 @@ public partial class FrmMain : Form
         {
             case 0:
                 Gf.Alert.MessageRequested = true;
-                if (!Gf.ShowRunning)
+                if (!Gf.Show.Running)
                 {
                     GoLive(InStatus: true);
                 }
@@ -91,7 +91,7 @@ public partial class FrmMain : Form
                 break;
             case 1:
                 Gf.Alert.ParentalRequested = true;
-                if (!Gf.ShowRunning)
+                if (!Gf.Show.Running)
                 {
                     GoLive(InStatus: true);
                 }
@@ -101,7 +101,7 @@ public partial class FrmMain : Form
                 }
                 break;
             case 2:
-                if (Gf.ShowRunning)
+                if (Gf.Show.Running)
                 {
                     RemoteControlLiveShow(LiveShowAction.Remote_LyricsAlertShow);
                 }
@@ -281,7 +281,7 @@ public partial class FrmMain : Form
         var updated = DisplayInfo.ResolveLaunchDisplays();
         bool outputChanged = updated.Output != DisplayInfo.Output;
         bool lyricsChanged = updated.Lyrics != DisplayInfo.Lyrics;
-        if (!outputChanged && Gf.ShowRunning)
+        if (!outputChanged && Gf.Show.Running)
             LiveShow?.RefreshLiveMediaMonitor();
         if (!outputChanged && !lyricsChanged)
             return;
@@ -295,7 +295,7 @@ public partial class FrmMain : Form
         }
 
         DisplayInfo.ApplyLaunchDisplays(updated);
-        if (Gf.ShowRunning && LiveShow is { IsDisposed: false, Visible: true })
+        if (Gf.Show.Running && LiveShow is { IsDisposed: false, Visible: true })
             LiveShow.OpenLyricsMonitor();
         SetStatusbarSize();
     }

@@ -31,19 +31,13 @@ internal static partial class Program
         }
         var songs = Field<ListView>(form, "SongsList")!;
         var list = Field<ListView>(form, "WorshipListItems")!;
-        var sessions = Field<ComboBox>(form, "SessionList")!;
+        // (an earlier phase may have left search results in the songs list)
+        if (!await ShowSongFolder(form, 3)) { Ok(false, "a songs folder with three songs or more"); return; }
         var rows = songs.Items.Cast<ListViewItem>().Where(i => i.SubItems.Count > 1 && i.SubItems[1].Text.StartsWith('D'))
             .Select(i => new ServiceListEntry(i.SubItems[1].Text, i.Text, "", "")).DistinctBy(e => e.ItemId).Take(3).ToList();
         if (rows.Count < 3) { Ok(false, $"the songs list has three songs (it has {rows.Count})"); return; }
-
-        // The list in the copy (CheckIsolation: the root is in iso\work).
         const string name = "99.showkeys";
-        new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.SystemID, Gf.GetListFormat(""), "", rows).Save(Gf.WorshipDir + name + ".json");
-        Call(form, "PopulateWorshipList");
-        sessions.SelectedItem = name;
-        await Until(() => Gf.CurSession == name && list.Items.Count == 3, 15_000);
-        await Settle(2000);
-        if (Gf.CurSession != name || list.Items.Count != 3) { Ok(false, $"the list '{name}' of three songs is open (now '{Gf.CurSession}', {list.Items.Count} row(s))"); return; }
+        if (!await OpenOwnList(form, name, rows)) { Ok(false, $"the list '{name}' of three songs is open (now '{Gf.CurSession}', {list.Items.Count} row(s))"); return; }
         list.SelectedItems.Clear();
         list.Items[0].Selected = true;
         Call(form, "WorshipListIndexChanged");
@@ -59,7 +53,7 @@ internal static partial class Program
         {
             Step("showkeys go live");
             goLive.Invoke(form, [true]);
-            bool up = await Until(() => Gf.ShowRunning && Field<FrmLaunchShow>(form, "LiveShow") is { Visible: true }, 10_000);
+            bool up = await Until(() => Gf.Show.Running && Field<FrmLaunchShow>(form, "LiveShow") is { Visible: true }, 10_000);
             if (!up) { Ok(false, "the show started within 10 s"); return; }
             await Settle(1500);
             Ok(LiveIsOutput() && Gf.OutputItem.CurItemNo == 1, $"the show starts on the list's first item ({Where()})");
@@ -90,13 +84,13 @@ internal static partial class Program
         finally
         {
             Step("showkeys stop");
-            if (Gf.ShowRunning)
+            if (Gf.Show.Running)
             {
                 goLive.Invoke(form, [false]);
-                await Until(() => !Gf.ShowRunning, 10_000);
+                await Until(() => !Gf.Show.Running, 10_000);
                 await Settle(1000);
             }
-            Ok(!Gf.ShowRunning, "the show is stopped at the end of the phase");
+            Ok(!Gf.Show.Running, "the show is stopped at the end of the phase");
         }
     }
 }

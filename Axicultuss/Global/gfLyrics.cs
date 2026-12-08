@@ -3582,8 +3582,8 @@ namespace Axicultus;
 
 		internal static int GetNextNonRotateItem(bool CurrentItemIsGapItem)
 		{
-			int startPresAt = StartPresAt;
-			int searchFrom = StartPresAt;
+			int startPresAt = Show.StartPresAt;
+			int searchFrom = Show.StartPresAt;
 			int firstNonRotate = -1;
 			int secondNonRotate = -1;
 			if (TotalWorshipListItems > 0)

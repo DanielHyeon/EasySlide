@@ -421,7 +421,7 @@ public partial class FrmMain : Form
         {
             RefreshSlidesFonts(ref Gf.OutputItem, ImageTransitionControl.TransitionAction.None);
         }
-        if (Gf.ShowRunning)
+        if (Gf.Show.Running)
         {
             RemoteControlLiveShow(LiveShowAction.Remote_FormatChanged);
             if (RefreshSlides)
@@ -517,7 +517,7 @@ public partial class FrmMain : Form
         {
             Gf.OutputItem.CurSlide = 1;
         }
-        if (Gf.ShowRunning)
+        if (Gf.Show.Running)
         {
             if (StartAtFirstSlide)
             {
@@ -1517,7 +1517,7 @@ public partial class FrmMain : Form
                 return;
             }
         }
-        if (Gf.ShowRunning)
+        if (Gf.Show.Running)
         {
             if (Gf.PreviewItem.ItemID != "")
             {
@@ -2385,12 +2385,12 @@ public partial class FrmMain : Form
     {
         if (WorshipListItems.Items.Count == 0)
         {
-            if (Gf.ShowRunning)
+            if (Gf.Show.Running)
             {
                 GoLive(InStatus: false);
             }
             Gf.OutputItem.CurItemNo = 0;
-            Gf.StartPresAt = 0;
+            Gf.Show.StartPresAt = 0;
             return;
         }
         int rowIndex = 0;
@@ -2400,10 +2400,10 @@ public partial class FrmMain : Form
             {
                 if (WorshipListItems.Items[rowIndex].SubItems[6].Text == "O")
                 {
-                    Gf.StartPresAt = rowIndex + 1;
+                    Gf.Show.StartPresAt = rowIndex + 1;
                     if (Gf.OutputItem.CurItemNo != 0)
                     {
-                        Gf.OutputItem.CurItemNo = Gf.StartPresAt;
+                        Gf.OutputItem.CurItemNo = Gf.Show.StartPresAt;
                     }
                     WorshipListItems.Items[rowIndex].EnsureVisible();
                     break;
@@ -2415,23 +2415,23 @@ public partial class FrmMain : Form
             {
                 break;
             }
-            if (Gf.StartPresAt > WorshipListItems.Items.Count)
+            if (Gf.Show.StartPresAt > WorshipListItems.Items.Count)
             {
-                Gf.StartPresAt = WorshipListItems.Items.Count;
+                Gf.Show.StartPresAt = WorshipListItems.Items.Count;
             }
             if (Gf.OutputItem.CurItemNo != 0)
             {
-                if (Gf.StartPresAt == 0)
+                if (Gf.Show.StartPresAt == 0)
                 {
-                    Gf.StartPresAt = 1;
+                    Gf.Show.StartPresAt = 1;
                 }
-                WorshipListItems.Items[Gf.StartPresAt - 1].SubItems[6].Text = "O";
-                WorshipListItems.Items[Gf.StartPresAt - 1].EnsureVisible();
-                Gf.OutputItem.CurItemNo = Gf.StartPresAt;
+                WorshipListItems.Items[Gf.Show.StartPresAt - 1].SubItems[6].Text = "O";
+                WorshipListItems.Items[Gf.Show.StartPresAt - 1].EnsureVisible();
+                Gf.OutputItem.CurItemNo = Gf.Show.StartPresAt;
             }
             break;
         }
-        if (Gf.ShowRunning)
+        if (Gf.Show.Running)
         {
             ValidateWorshipListItems(ShowErrorMessage: false);
             RemoteControlLiveShow(LiveShowAction.Remote_WorshipListChanged);
@@ -2980,7 +2980,7 @@ public partial class FrmMain : Form
         //{
         //    cbOutputCam.ImageIndex = (TimerFlashOn ? 31 : 30);
         //}
-        if (Gf.ShowRunning)
+        if (Gf.Show.Running)
         {
             if (Gf.DualMonitorMode && Gf.Show.SongChangeShown)
             {
@@ -2991,13 +2991,13 @@ public partial class FrmMain : Form
             {
                 try
                 {
-                    if (WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex is 0 or 2 or 4 or 6 or 8 or 28 or 10)
+                    if (WorshipListItems.Items[Gf.Show.StartPresAt - 1].ImageIndex is 0 or 2 or 4 or 6 or 8 or 28 or 10)
                     {
-                        WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex = WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex + (TimerFlashOn ? 1 : 0);
+                        WorshipListItems.Items[Gf.Show.StartPresAt - 1].ImageIndex = WorshipListItems.Items[Gf.Show.StartPresAt - 1].ImageIndex + (TimerFlashOn ? 1 : 0);
                     }
                     else
                     {
-                        WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex = WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex - 1 + (TimerFlashOn ? 1 : 0);
+                        WorshipListItems.Items[Gf.Show.StartPresAt - 1].ImageIndex = WorshipListItems.Items[Gf.Show.StartPresAt - 1].ImageIndex - 1 + (TimerFlashOn ? 1 : 0);
                     }
                 }
                 catch
@@ -3019,7 +3019,7 @@ public partial class FrmMain : Form
 
         int loadSerial = Gf.LiveLoadSerial;
         int? slide = Gf.LivePP.ReadRunSlideNumber();
-        if (!Gf.ShowRunning || loadSerial != Gf.LiveLoadSerial ||
+        if (!Gf.Show.Running || loadSerial != Gf.LiveLoadSerial ||
             !ApplyNativeSlidePosition(Gf.LiveItem, Gf.OutputItem, slide, flowLayoutOutputPowerPoint.SelectedSlide)) return;
 
         ShowDualMonitorPP_Preview(ref Gf.OutputItem);
@@ -3077,7 +3077,7 @@ public partial class FrmMain : Form
 
     /// <summary>
     /// Ends a show whose start failed in the dual-monitor branch of Start_Presentation (called from
-    /// GoLive(true)). Gf.ShowRunning is still true here, so GoLive(false) takes the Stop button's
+    /// GoLive(true)). Gf.Show.Running is still true here, so GoLive(false) takes the Stop button's
     /// path: ShowRunning = false, LiveShow.StopShow() (FormClosingCleanup: screen saver restored,
     /// the presentations PreLoadPowerpointFiles opened closed, task bar shown; the window hidden),
     /// UpdateWorshipShowIcons(). The initialisation may have stopped anywhere, even after a slide
@@ -3097,7 +3097,7 @@ public partial class FrmMain : Form
             // StopShow stopped somewhere in its clean-up: repeat the clean-up steps that are safe to
             // repeat, each on its own.
             WriteDebugLogThrottled("Start_Presentation stop after failed start", ex);
-            Gf.ShowRunning = false;
+            Gf.Show.Running = false;
             TryStep("RestoreScreenSaverSettings", Gf.RestoreScreenSaverSettings);
             TryStep("ClearUpPowerpointWindows", Gf.ClearUpPowerpointWindows);
             TryStep("ShowTaskBar", Gf.ShowTaskBar);
@@ -3144,7 +3144,7 @@ public partial class FrmMain : Form
 
     private void StopRunningShowSafely(string context)
     {
-        if (!Gf.ShowRunning)
+        if (!Gf.Show.Running)
         {
             return;
         }
@@ -3156,7 +3156,7 @@ public partial class FrmMain : Form
         catch (Exception ex)
         {
             WriteDebugLogThrottled(context + ": end show", ex);
-            Gf.ShowRunning = false;
+            Gf.Show.Running = false;
             TryStep("RestoreScreenSaverSettings", Gf.RestoreScreenSaverSettings);
             TryStep("ClearUpPowerpointWindows", Gf.ClearUpPowerpointWindows);
             TryStep("ShowTaskBar", Gf.ShowTaskBar);
@@ -3185,13 +3185,13 @@ public partial class FrmMain : Form
     /// <summary>
     /// The show window has ended a non-modal show itself (FrmLaunchShow.StopShowAndTellMainForm),
     /// or a failed show start has been cleaned up (EndFailedShowStart): bring this form to
-    /// "show off". The show is already stopped (Gf.ShowRunning is false), so GoLive(false) only
+    /// "show off". The show is already stopped (Gf.Show.Running is false), so GoLive(false) only
     /// resets the show button, menu and status row and does not stop it again; the worship list
     /// marks are refreshed here because GoLive does that only when it stops the show.
     /// </summary>
     public void Remote_ShowStopped()
     {
-        Gf.ShowRunning = false;
+        Gf.Show.Running = false;
         GoLive(InStatus: false);
         UpdateWorshipShowIcons();
     }
@@ -3265,7 +3265,7 @@ public partial class FrmMain : Form
         if (GotoItemNumber <= WorshipListItems.Items.Count)
         {
             InItem.CurItemNo = GotoItemNumber;
-            Gf.StartPresAt = GotoItemNumber;
+            Gf.Show.StartPresAt = GotoItemNumber;
             MoveToItem(InItem, KeyDirection.Refresh, 0, NotifyLiveShow: true);
         }
     }
@@ -3288,7 +3288,7 @@ public partial class FrmMain : Form
         {
             return;
         }
-        Gf.Show.LaunchStartPresAt = Gf.StartPresAt;
+        Gf.Show.LaunchStartPresAt = Gf.Show.StartPresAt;
         flowLayoutOutputPowerPoint.ResetSelection();
 
         switch (InDirection)
@@ -3297,16 +3297,16 @@ public partial class FrmMain : Form
                 LoadWorshipListItemToOutput(1, SlideNo, NotifyLiveShow: false);
                 break;
             case KeyDirection.PrevOne:
-                LoadWorshipListItemToOutput((InItem.CurItemNo > 0 && InItem.OutputStyleScreen) ? (Gf.StartPresAt - ((InItem.Type != "G") ? 1 : 0)) : Gf.StartPresAt, SlideNo, NotifyLiveShow: false);
+                LoadWorshipListItemToOutput((InItem.CurItemNo > 0 && InItem.OutputStyleScreen) ? (Gf.Show.StartPresAt - ((InItem.Type != "G") ? 1 : 0)) : Gf.Show.StartPresAt, SlideNo, NotifyLiveShow: false);
                 break;
             case KeyDirection.NextOne:
                 if (Gf.GapItemOption == GapType.None)
                 {
-                    LoadWorshipListItemToOutput(Gf.StartPresAt + 1, SlideNo, NotifyLiveShow: false);
+                    LoadWorshipListItemToOutput(Gf.Show.StartPresAt + 1, SlideNo, NotifyLiveShow: false);
                 }
-                else if (Gf.StartPresAt == 0 || (InItem.Type == "G" && Gf.Show.LaunchStartPresAt != Gf.TotalWorshipListItems))
+                else if (Gf.Show.StartPresAt == 0 || (InItem.Type == "G" && Gf.Show.LaunchStartPresAt != Gf.TotalWorshipListItems))
                 {
-                    LoadWorshipListItemToOutput(Gf.StartPresAt + 1, SlideNo, NotifyLiveShow: false);
+                    LoadWorshipListItemToOutput(Gf.Show.StartPresAt + 1, SlideNo, NotifyLiveShow: false);
                 }
                 else
                 {
@@ -3320,7 +3320,7 @@ public partial class FrmMain : Form
                 LoadWorshipListItemToOutput(InItem.CurItemNo, SlideNo, NotifyLiveShow: false);
                 break;
         }
-        if (Gf.ShowRunning && NotifyLiveShow)
+        if (Gf.Show.Running && NotifyLiveShow)
         {
             Gf.Show.LastItemTransition = ImageTransitionControl.TransitionAction.AsStored;
             RemoteControlLiveShow(LiveShowAction.Remote_MoveToItemChanged, InDirection);
@@ -3442,7 +3442,7 @@ public partial class FrmMain : Form
             }
             else if (InDirection == KeyDirection.NextOne && InItem.CurItemNo < WorshipListItems.Items.Count && InItem.CurSlide >= InItem.TotalSlides)
             {
-                if (Gf.ShowRunning && InItem.Type == "P")
+                if (Gf.Show.Running && InItem.Type == "P")
                 {
                     int pptResult = MainPptFor(InItem).ImplementPowerpointSlideMovement(ref InItem.CurSlide, InItem.TotalSlides, (OfficeLibKeys)Gf.ReMapKeyDirectionToPowerpoint(InDirection));
                     // The end of the item, so the next item: PowerPoint reached the end of the show (-1, also
@@ -3466,7 +3466,7 @@ public partial class FrmMain : Form
                 return;
             }
         }
-        if (Gf.ShowRunning && InItem.Type == "P")
+        if (Gf.Show.Running && InItem.Type == "P")
         {
             MainPptFor(InItem).ImplementPowerpointSlideMovement(ref InItem.CurSlide, InItem.TotalSlides, (OfficeLibKeys)Gf.ReMapKeyDirectionToPowerpoint(InDirection));
             Gf.ReportPowerpointNavigation(MainPPT, InItem);
@@ -3515,7 +3515,7 @@ public partial class FrmMain : Form
                     break;
             }
             ImplementSlideMove(InItem, ScrollToTop: true);
-            if (Gf.ShowRunning && NotifyLiveShow)
+            if (Gf.Show.Running && NotifyLiveShow)
             {
                 RemoteControlLiveShow(LiveShowAction.Remote_SlideChanged);
             }
@@ -3639,7 +3639,7 @@ public partial class FrmMain : Form
     /// </summary>
     private void ReconcileOutputWithLivePowerPoint()
     {
-        if (!Gf.ShowRunning || !Gf.DualMonitorMode || Gf.OutputItem.Type != "P" || Gf.LiveItem.Type != "P"
+        if (!Gf.Show.Running || !Gf.DualMonitorMode || Gf.OutputItem.Type != "P" || Gf.LiveItem.Type != "P"
             || !string.Equals(Gf.OutputItem.Path, Gf.LiveItem.Path, StringComparison.OrdinalIgnoreCase))
         {
             return;
@@ -3721,7 +3721,7 @@ public partial class FrmMain : Form
         string formatData = WorshipListItems.Items[Selecteditem].SubItems[2].Text;
         string InTitle = WorshipListItems.Items[Selecteditem].SubItems[0].Text;
         Gf.OutputItem.CurItemNo = Selecteditem + 1;
-        Gf.StartPresAt = Gf.OutputItem.CurItemNo;
+        Gf.Show.StartPresAt = Gf.OutputItem.CurItemNo;
         Gf.OutputItem.Source = ItemSource.WorshipList;
         Gf.OutputItem.OutputStyleScreen = true;
         LoadItem(ref Gf.OutputItem, idString, formatData, SlideNo, ref InTitle, ScrollToCaret: true);
@@ -3730,7 +3730,7 @@ public partial class FrmMain : Form
             // Asked for the last slide, and the item type did not bring the number into its range.
             Gf.OutputItem.CurSlide = SlideToOpen(Gf.OutputItem.CurSlide, Gf.OutputItem.TotalSlides);
         }
-        if (Gf.ShowRunning && NotifyLiveShow)
+        if (Gf.Show.Running && NotifyLiveShow)
         {
             Gf.Show.LastItemTransition = ImageTransitionControl.TransitionAction.AsStored;
             RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);
@@ -3937,7 +3937,7 @@ public partial class FrmMain : Form
         {
             typeSymbol = "P";
             imageIndex = 2;
-            if (Gf.ShowRunning)
+            if (Gf.Show.Running)
             {
                 preloadPowerpoint = true;
             }
@@ -4254,7 +4254,7 @@ public partial class FrmMain : Form
                     bool isInfo = strExt == ".esi";
                     bool isWorship = strExt is ".esw" or ".json";
                     bool isMedia = ValidMediaExt(strExt);
-                    if ((!isPowerpoint && !isDoc && !isText && !isInfo && !isWorship && !isMedia) || (isPowerpoint && Gf.ShowRunning))
+                    if ((!isPowerpoint && !isDoc && !isText && !isInfo && !isWorship && !isMedia) || (isPowerpoint && Gf.Show.Running))
                     {
                         allSupported = false;
                     }
@@ -4578,7 +4578,7 @@ public partial class FrmMain : Form
 
     private void PreviewItemToLive()
     {
-        if (Gf.ShowRunning)
+        if (Gf.Show.Running)
         {
             if (Gf.PreviewItem.ItemID != "")
             {
@@ -4598,7 +4598,7 @@ public partial class FrmMain : Form
         Menu_StartShow.Checked = InStatus;
         if (InStatus)
         {
-            if (!Gf.ShowRunning)
+            if (!Gf.Show.Running)
             {
                 Menu_StartShow.Checked = InStatus;
                 Start_Presentation();
@@ -4612,9 +4612,9 @@ public partial class FrmMain : Form
         else
         {
             cbGoLive.ForeColor = DefaultButtonForeColour;
-            if (Gf.ShowRunning)
+            if (Gf.Show.Running)
             {
-                Gf.ShowRunning = false;
+                Gf.Show.Running = false;
                 LiveShow.StopShow();
                 UpdateWorshipShowIcons();
             }
@@ -4640,8 +4640,8 @@ public partial class FrmMain : Form
 
         if (Gf.OutputItem.ItemID == "")
         {
-            Gf.StartPresAt = 1;
-            LoadWorshipListItemToOutput(Gf.StartPresAt, 0);
+            Gf.Show.StartPresAt = 1;
+            LoadWorshipListItemToOutput(Gf.Show.StartPresAt, 0);
             if (Gf.OutputItem.ItemID == "")
             {
                 GoLive(InStatus: false);
@@ -4651,7 +4651,7 @@ public partial class FrmMain : Form
         }
         if (ValidateWorshipListItems(ShowErrorMessage: true) < 0)
         {
-            Gf.ShowRunning = true;
+            Gf.Show.Running = true;
             Gf.Show.ResetToggles();
             Gf.ResetPowerPointShowState();
             mainPptRunItemPath = null;
@@ -4663,7 +4663,7 @@ public partial class FrmMain : Form
             // The clean-up an earlier show end skipped because PowerPoint did not answer, before this show's
             // pre-load opens its own copies (fix-ppt-show-end-timeout T3).
             Gf.RetryPowerPointCleanUp("Start_Presentation");
-            if (MainFormClosing || !Gf.ShowRunning)
+            if (MainFormClosing || !Gf.Show.Running)
                 return;
 
             FormWindowState formWindowState;
@@ -4673,7 +4673,7 @@ public partial class FrmMain : Form
                 formWindowState = base.WindowState;
 
                 gfFileHelpers.PreLoadPowerpointFiles(ref Gf.LivePP, ref Gf.WorshipSongs);
-                if (MainFormClosing || !Gf.ShowRunning)
+                if (MainFormClosing || !Gf.Show.Running)
                     return;
 
                 bool started = false;
@@ -4717,7 +4717,7 @@ public partial class FrmMain : Form
             gfFileHelpers.PreLoadPowerpointFiles(ref Gf.LivePP, ref Gf.WorshipSongs);
             if (MainFormClosing)
                 return;
-            if (!Gf.ShowRunning)
+            if (!Gf.Show.Running)
             {
                 base.WindowState = formWindowState;
                 return;
@@ -4735,7 +4735,7 @@ public partial class FrmMain : Form
                 // Application.ThreadException instead. The code below restores the main window
                 // and must run; the show window did not run, so the show is not running.
                 LogLiveShowFailure("Start_Presentation ShowDialog", ex);
-                Gf.ShowRunning = false;
+                Gf.Show.Running = false;
             }
             // The main form was closed while the modal show ran (Task Manager's End task, or the end of a Windows
             // session; a shutdown that is only being asked about does not end the modal show, see
@@ -4766,7 +4766,7 @@ public partial class FrmMain : Form
             }
             else
             {
-                LoadWorshipListItemToOutput(Gf.StartPresAt, Gf.OutputItem.CurSlide, NotifyLiveShow: false);
+                LoadWorshipListItemToOutput(Gf.Show.StartPresAt, Gf.OutputItem.CurSlide, NotifyLiveShow: false);
             }
             base.WindowState = formWindowState;
             UpdateWorshipShowIcons();
@@ -4774,8 +4774,8 @@ public partial class FrmMain : Form
             cbGoLive.Checked = false;
             cbGoLive.ForeColor = DefaultButtonForeColour;
             SetAutoRotateButtons();
-            LiveBlack(Gf.ShowLiveBlack);
-            LiveClear(Gf.ShowLiveClear);
+            LiveBlack(Gf.Show.Black);
+            LiveClear(Gf.Show.Clear);
             //LiveCam(Gf.ShowLiveCam);
             if (SaveShowOptions)
             {
@@ -4790,14 +4790,14 @@ public partial class FrmMain : Form
 
     private void Start_Presentation_Old()
     {
-        if (Gf.ShowRunning)
+        if (Gf.Show.Running)
         {
             return;
         }
         if (Gf.OutputItem.ItemID == "")
         {
-            Gf.StartPresAt = 1;
-            LoadWorshipListItemToOutput(Gf.StartPresAt, 0);
+            Gf.Show.StartPresAt = 1;
+            LoadWorshipListItemToOutput(Gf.Show.StartPresAt, 0);
             if (Gf.OutputItem.ItemID == "")
             {
                 GoLive(InStatus: false);
@@ -4808,7 +4808,7 @@ public partial class FrmMain : Form
         Cursor.Current = Cursors.WaitCursor;
         if (ValidateWorshipListItems(ShowErrorMessage: true) < 0)
         {
-            Gf.ShowRunning = true;
+            Gf.Show.Running = true;
             Gf.Show.ResetToggles();
             UpdateWorshipShowIcons();
             SaveShowOptions = false;
@@ -4873,7 +4873,7 @@ public partial class FrmMain : Form
             }
             else
             {
-                LoadWorshipListItemToOutput(Gf.StartPresAt, Gf.OutputItem.CurSlide, NotifyLiveShow: false);
+                LoadWorshipListItemToOutput(Gf.Show.StartPresAt, Gf.OutputItem.CurSlide, NotifyLiveShow: false);
             }
             base.WindowState = formWindowState;
             UpdateWorshipShowIcons();
@@ -4881,8 +4881,8 @@ public partial class FrmMain : Form
             cbGoLive.Checked = false;
             cbGoLive.ForeColor = DefaultButtonForeColour;
             SetAutoRotateButtons();
-            LiveBlack(Gf.ShowLiveBlack);
-            LiveClear(Gf.ShowLiveClear);
+            LiveBlack(Gf.Show.Black);
+            LiveClear(Gf.Show.Clear);
             //LiveCam(Gf.ShowLiveCam);
             if (SaveShowOptions)
             {
@@ -4907,13 +4907,13 @@ public partial class FrmMain : Form
     {
         try
         {
-            Gf.ShowLiveBlack = InStatus;
-            cbOutputBlack.Checked = Gf.ShowLiveBlack;
-            Menu_BlackScreen.Checked = Gf.ShowLiveBlack;
+            Gf.Show.Black = InStatus;
+            cbOutputBlack.Checked = Gf.Show.Black;
+            Menu_BlackScreen.Checked = Gf.Show.Black;
             PostitionBlackClearGapLabels();
             RedrawOutputItemText();
             cbOutputBlack.ImageIndex = (cbOutputBlack.Checked ? 16 : 15);
-            if (Gf.ShowRunning)
+            if (Gf.Show.Running)
             {
                 RemoteControlLiveShow(LiveShowAction.Remote_LiveBlackClearChanged);
             }
@@ -4931,13 +4931,13 @@ public partial class FrmMain : Form
 
     private void LiveClear(bool InStatus)
     {
-        Gf.ShowLiveClear = InStatus;
-        cbOutputClear.Checked = Gf.ShowLiveClear;
-        Menu_ClearScreen.Checked = Gf.ShowLiveClear;
+        Gf.Show.Clear = InStatus;
+        cbOutputClear.Checked = Gf.Show.Clear;
+        Menu_ClearScreen.Checked = Gf.Show.Clear;
         PostitionBlackClearGapLabels();
         RedrawOutputItemText();
         cbOutputClear.ImageIndex = (cbOutputClear.Checked ? 18 : 17);
-        if (Gf.ShowRunning)
+        if (Gf.Show.Running)
         {
             RemoteControlLiveShow(LiveShowAction.Remote_LiveBlackClearChanged);
         }
@@ -4946,19 +4946,19 @@ public partial class FrmMain : Form
 
     private void PostitionBlackClearGapLabels()
     {
-        if (Gf.ShowLiveBlack)
+        if (Gf.Show.Black)
         {
             labelBlackScreen.Left = 0;
         }
-        labelBlackScreen.Visible = (Gf.ShowLiveBlack ? true : false);
-        if (Gf.ShowLiveClear)
+        labelBlackScreen.Visible = (Gf.Show.Black ? true : false);
+        if (Gf.Show.Clear)
         {
-            labelHideText.Left = (Gf.ShowLiveBlack ? labelBlackScreen.Width : 0);
+            labelHideText.Left = (Gf.Show.Black ? labelBlackScreen.Width : 0);
         }
-        labelHideText.Visible = (Gf.ShowLiveClear ? true : false);
+        labelHideText.Visible = (Gf.Show.Clear ? true : false);
         if (Gf.OutputItem.Type == "G")
         {
-            labelGapItem.Left = (Gf.ShowLiveBlack ? labelBlackScreen.Width : 0) + (Gf.ShowLiveClear ? labelHideText.Width : 0);
+            labelGapItem.Left = (Gf.Show.Black ? labelBlackScreen.Width : 0) + (Gf.Show.Clear ? labelHideText.Width : 0);
         }
         labelGapItem.Visible = ((Gf.OutputItem.Type == "G") ? true : false);
         ResizeOutputBottomPanel();
@@ -4971,7 +4971,7 @@ public partial class FrmMain : Form
     //    cbOutputCam.Checked = Gf.ShowLiveCam;
     //    Menu_LiveCam.Checked = Gf.ShowLiveCam;
     //    cbOutputCam.ImageIndex = (cbOutputCam.Checked ? 31 : 30);
-    //    if (Gf.ShowRunning)
+    //    if (Gf.Show.Running)
     //    {
     //        RemoteControlLiveShow(LiveShowAction.Remote_LiveCamStartStop);
     //    }
@@ -5303,12 +5303,12 @@ public partial class FrmMain : Form
 
     private void Menu_StartShow_Click(object sender, EventArgs e)
     {
-        GoLive(!Gf.ShowRunning);
+        GoLive(!Gf.Show.Running);
     }
 
     private void Menu_ClearScreen_Click(object sender, EventArgs e)
     {
-        LiveClear(!Gf.ShowLiveClear);
+        LiveClear(!Gf.Show.Clear);
     }
 
     //private void Menu_LiveCam_Click(object sender, EventArgs e)
@@ -5335,7 +5335,7 @@ public partial class FrmMain : Form
             int switchResult = Gf.SwitchChinese(ref Gf.OutputItem.CompleteLyrics);
             Gf.SwitchChineseLyricsNotationListView(ref Gf.OutputItem, switchResult);
             DisplayLyrics(Gf.OutputItem, Gf.OutputItem.CurSlide, ScrollToCaret: true, 2, ImageTransitionControl.TransitionAction.None);
-            if (Gf.ShowRunning && switchResult >= 0)
+            if (Gf.Show.Running && switchResult >= 0)
             {
                 RemoteControlLiveShow(LiveShowAction.Remote_ChineseChanged);
             }
@@ -5771,7 +5771,7 @@ public partial class FrmMain : Form
         {
             RefreshTextFilePages(ref Gf.PreviewItem);
             RefreshTextFilePages(ref Gf.OutputItem);
-            if (Gf.ShowRunning)
+            if (Gf.Show.Running)
                 LiveShow?.RefreshTextFilePages();
         }
         if (frmOptions.BibleListChanged)
@@ -5798,7 +5798,7 @@ public partial class FrmMain : Form
             LoadItem(ref Gf.PreviewItem, Gf.PreviewItem.Type + Gf.PreviewItem.ItemID, Gf.PreviewItem.Format.FormatString, Gf.PreviewItem.CurSlide);
             LoadItem(ref Gf.OutputItem, Gf.OutputItem.Type + Gf.OutputItem.ItemID, Gf.OutputItem.Format.FormatString, Gf.OutputItem.CurSlide);
         }
-        //if (Gf.ShowRunning && Gf.ShowLiveCam)
+        //if (Gf.Show.Running && Gf.ShowLiveCam)
         //{
         //    RemoteControlLiveShow(LiveShowAction.Remote_LiveCamUpdate);
         //}
@@ -6124,7 +6124,7 @@ public partial class FrmMain : Form
         Main_NoRotate.Checked = !RotateOn;
         Gf.AutoRotateOn = RotateOn;
         Gf.Show.RestartCurrentItem = false;
-        if (Gf.ShowRunning)
+        if (Gf.Show.Running)
         {
             RemoteControlLiveShow(LiveShowAction.Remote_RotateOnOffChanged);
         }
@@ -6364,7 +6364,7 @@ public partial class FrmMain : Form
         {
             int selectedIndex = Gf.GetSelectedIndex(WorshipListItems);
             WorshipListItems.EnsureVisible(selectedIndex);
-            Gf.StartPresAt = selectedIndex + 1;
+            Gf.Show.StartPresAt = selectedIndex + 1;
             PreviewItemToLive();
         }
     }
@@ -7153,7 +7153,7 @@ public partial class FrmMain : Form
         {
             int selectedIndex = Gf.GetSelectedIndex(WorshipListItems);
             WorshipListItems.EnsureVisible(selectedIndex);
-            Gf.StartPresAt = selectedIndex + 1;
+            Gf.Show.StartPresAt = selectedIndex + 1;
             PreviewItemToLive();
         }
     }
@@ -8316,7 +8316,7 @@ public partial class FrmMain : Form
         {
             int selectedIndex = Gf.GetSelectedIndex(WorshipListItems);
             WorshipListItems.EnsureVisible(selectedIndex);
-            Gf.StartPresAt = selectedIndex + 1;
+            Gf.Show.StartPresAt = selectedIndex + 1;
             PreviewItemToLive();
         }
     }
@@ -8702,7 +8702,7 @@ public partial class FrmMain : Form
     private void Menu_RefreshOutput_Click(object sender, EventArgs e)
     {
         Gf.RefreshWindowsDesktop();
-        if (Gf.ShowRunning)
+        if (Gf.Show.Running)
         {
             RemoteControlLiveShow(LiveShowAction.Remote_RefreshMediaWindow);
         }
@@ -8775,7 +8775,7 @@ public partial class FrmMain : Form
     private void OutputRichTextBox_ShowSlide(int NewSlideNumber)
     {
         Gf.OutputItem.CurSlide = NewSlideNumber;
-        if (ImplementSlideMove(Gf.OutputItem, ScrollToTop: false) && Gf.ShowRunning)
+        if (ImplementSlideMove(Gf.OutputItem, ScrollToTop: false) && Gf.Show.Running)
         {
             RemoteControlLiveShow(LiveShowAction.Remote_SlideChanged);
         }
@@ -8920,12 +8920,12 @@ public partial class FrmMain : Form
         bool loadGapItem = false;
         if (Gf.GapItemOption == GapType.None)
         {
-            if (nextNonRotateItem != Gf.StartPresAt)
+            if (nextNonRotateItem != Gf.Show.StartPresAt)
             {
                 ManualMoveToItem(InItem, nextNonRotateItem);
             }
         }
-        else if (nextNonRotateItem == Gf.StartPresAt)
+        else if (nextNonRotateItem == Gf.Show.StartPresAt)
         {
             if (InItem.Type != "G")
             {
@@ -8938,11 +8938,11 @@ public partial class FrmMain : Form
         }
         if (loadGapItem)
         {
-            Gf.StartPresAt = nextNonRotateItem;
-            InItem.CurItemNo = Gf.StartPresAt;
-            Gf.Show.LaunchStartPresAt = Gf.StartPresAt;
+            Gf.Show.StartPresAt = nextNonRotateItem;
+            InItem.CurItemNo = Gf.Show.StartPresAt;
+            Gf.Show.LaunchStartPresAt = Gf.Show.StartPresAt;
             LoadItem(ref InItem, "G1", "", 0);
-            if (Gf.ShowRunning)
+            if (Gf.Show.Running)
             {
                 Gf.Show.LastItemTransition = ImageTransitionControl.TransitionAction.AsStored;
                 RemoteControlLiveShow(LiveShowAction.Remote_SongJumpTo);
@@ -9022,7 +9022,7 @@ public partial class FrmMain : Form
 
     private void Menu_BlackScreen_Click(object sender, EventArgs e)
     {
-        LiveBlack(!Gf.ShowLiveBlack);
+        LiveBlack(!Gf.Show.Black);
     }
 
     /// <summary>

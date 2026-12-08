@@ -369,11 +369,11 @@ internal unsafe partial class Gf
 				options.ClearAll = true;
 				liveCamOnShow = true;
 			}
-			else if (InItem.OutputStyleScreen && ShowLiveClear)
+			else if (InItem.OutputStyleScreen && Show.Clear)
 			{
 				options.ClearAll = true;
 			}
-			if (InItem.OutputStyleScreen && ShowLiveBlack)
+			if (InItem.OutputStyleScreen && Show.Black)
 			{
 				options.ClearAll = true;
 				g.Clear(BlackScreenColour);
@@ -539,11 +539,11 @@ internal unsafe partial class Gf
 		{
 			if (InItem.FirstShowing)
 			{
-				InPictureBox.TransitionTime = ((ShowRunning && InItem.OutputStyleScreen && !InItem.AtLiveScreen) ? 0.7f : 1.5f);
+				InPictureBox.TransitionTime = ((Show.Running && InItem.OutputStyleScreen && !InItem.AtLiveScreen) ? 0.7f : 1.5f);
 			}
 			else
 			{
-				InPictureBox.TransitionTime = ((ShowRunning && InItem.OutputStyleScreen && !InItem.AtLiveScreen) ? 0.1f : 0.6f);
+				InPictureBox.TransitionTime = ((Show.Running && InItem.OutputStyleScreen && !InItem.AtLiveScreen) ? 0.1f : 0.6f);
 			}
 			if (!clearAll)
 			{

@@ -238,7 +238,7 @@ public class KeyboardActionHandler(FrmMain form)
                 if (Gf.PreviewItem.ItemID != "")
                 {
                     _form.CopyPreviewToOutput();
-                    _form.BeginInvoke(new Action(() => { _form.LiveBlack(Gf.ShowLiveBlack = false); }));
+                    _form.BeginInvoke(new Action(() => { _form.LiveBlack(Gf.Show.Black = false); }));
                 }
                 break;
             case Keys.F8 when Gf.GlobalHookKey_F8:
@@ -248,10 +248,10 @@ public class KeyboardActionHandler(FrmMain form)
                 }
                 break;
             case Keys.F9 when Gf.GlobalHookKey_F9:
-                _form.LiveBlack(!Gf.ShowLiveBlack);
+                _form.LiveBlack(!Gf.Show.Black);
                 break;
             case Keys.F10 when Gf.GlobalHookKey_F10:
-                _form.LiveBlack(!Gf.ShowLiveBlack);
+                _form.LiveBlack(!Gf.Show.Black);
                 break;
         }
     }

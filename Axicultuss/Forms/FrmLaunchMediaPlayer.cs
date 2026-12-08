@@ -84,7 +84,7 @@ namespace Axicultus;
 			if (standalonePath != null) return;
 			if (DShowPlayer.ForeColor == Color.Red)
 			{
-				if (Gf.ShowRunning)
+				if (Gf.Show.Running)
 				{
 					if (DShowPlayer.MouseBtnPressed == MouseButtons.Left)
 					{
@@ -99,7 +99,7 @@ namespace Axicultus;
 			}
 			if (DShowPlayer.ForeColor == Color.Blue)
 			{
-				if (Gf.ShowRunning)
+				if (Gf.Show.Running)
 				{
 					OnMessage?.Invoke(13, "");
 				}

@@ -379,7 +379,7 @@ public partial class FrmMain : ICaptionCommands
             }
             bool shown = show is { IsDisposed: false, IsHandleCreated: true, Visible: true };
             var area = shown ? CameraCaptionRules.Area(show!.Bounds, new System.Drawing.Rectangle(Gf.LS_Left, Gf.LS_Top, Gf.LS_Width, Gf.LS_Height)) : default;
-            if (!CameraCaptionRules.Shows(Gf.ShowRunning, shown, Gf.ShowLiveBlack, session.HasAudienceText, area))
+            if (!CameraCaptionRules.Shows(Gf.Show.Running, shown, Gf.Show.Black, session.HasAudienceText, area))
             {
                 _cameraCaption?.Conceal();
                 return;
@@ -520,7 +520,7 @@ public partial class FrmMain : ICaptionCommands
             // there before the pick was told. Again right before the send (a047 design 2g.6): the show may have started,
             // or another row been picked or the preview been given something else meanwhile.
             if (!PreviewHolds(row)) throw new InvalidOperationException($"The preview no longer holds the picked row {id}: not sent.");
-            if (Gf.ShowRunning) throw new InvalidOperationException("The show started: the picked row is not sent to the output column.");
+            if (Gf.Show.Running) throw new InvalidOperationException("The show started: the picked row is not sent to the output column.");
             if (!ReferenceEquals(PickedListRow, row) || Gf.GetSelectedIndex(WorshipListItems) != index)
                 throw new InvalidOperationException($"The picked row {id} is no longer the selected one: not sent.");
             CopyPreviewToOutput();

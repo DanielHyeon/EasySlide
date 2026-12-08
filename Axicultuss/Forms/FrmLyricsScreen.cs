@@ -330,18 +330,18 @@ public partial class FrmLyricsScreen : Form
 
 		private void HighlightStartPresAtItem()
 		{
-			if (Gf.StartPresAt > 0 && Gf.StartPresAt <= WorshipListItems.Items.Count)
+			if (Gf.Show.StartPresAt > 0 && Gf.Show.StartPresAt <= WorshipListItems.Items.Count)
 			{
-				WorshipListItems.Items[Gf.StartPresAt - 1].Selected = true;
-				WorshipListItems.Items[Gf.StartPresAt - 1].EnsureVisible();
+				WorshipListItems.Items[Gf.Show.StartPresAt - 1].Selected = true;
+				WorshipListItems.Items[Gf.Show.StartPresAt - 1].EnsureVisible();
 			}
 		}
 
 		private void LoadNextItemLyrics()
 		{
-			if (Gf.StartPresAt > 0 && Gf.StartPresAt < Gf.TotalWorshipListItems)
+			if (Gf.Show.StartPresAt > 0 && Gf.Show.StartPresAt < Gf.TotalWorshipListItems)
 			{
-				int index = Gf.StartPresAt + 1;
+				int index = Gf.Show.StartPresAt + 1;
 				var item = Gf.WorshipSongs[index];
 				string title = item.Title;
 				LoadItem(ref Gf.LyricsItem, item.IdString, item.FormatString, ref title);

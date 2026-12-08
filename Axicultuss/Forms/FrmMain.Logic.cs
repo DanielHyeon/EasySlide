@@ -1256,7 +1256,7 @@ public partial class FrmMain : Form
         Cursor = Cursors.WaitCursor;
         LoadWorshipList(0);
         WriteCurSession();
-        if (Gf.ShowRunning)
+        if (Gf.Show.Running)
         {
             ValidateWorshipListItems(ShowErrorMessage: false);
             gfFileHelpers.PreLoadPowerpointFiles(ref Gf.LivePP, ref Gf.WorshipSongs);
@@ -1282,7 +1282,7 @@ public partial class FrmMain : Form
 
     private string LoadWorshipList(int DataType, string InFileName)
     {
-        Gf.StartPresAt = 0;
+        Gf.Show.StartPresAt = 0;
         string result = LoadIndexFile(DataType, InFileName, ref WorshipListItems, UsageMode.Worship, ref CurSessionNotes);
         WriteDebugLog($"LoadWorshipList() completed - Items loaded in ListView: {WorshipListItems.Items.Count}");
         PreviewNotes.Text = CurSessionNotes;
@@ -1595,7 +1595,7 @@ public partial class FrmMain : Form
     {
         Gf.SetDefaultBackScreen(ref PreviewScreen);
         Gf.SetDefaultBackScreen(ref OutputScreen);
-        if (Gf.ShowRunning)
+        if (Gf.Show.Running)
         {
             RemoteControlLiveShow(LiveShowAction.Remote_DefaultBackgroundChanged);
         }
@@ -1828,7 +1828,7 @@ public partial class FrmMain : Form
     {
         string prevTitle = "";
         string nextTitle = "";
-        int itemPosition = Gf.StartPresAt;
+        int itemPosition = Gf.Show.StartPresAt;
         if (WorshipListItems.Items.Count > 0)
         {
             int prevIndex = -1;
@@ -1869,7 +1869,7 @@ public partial class FrmMain : Form
         MakePowerpointPreviewVisible(InItem, itemType == "P");
         if (itemType == "P")
         {
-            if (Gf.ShowRunning && InItem.OutputStyleScreen)
+            if (Gf.Show.Running && InItem.OutputStyleScreen)
             {
                 // Before the PowerPoint work below (it can pump messages): a lowering of the slide shows still
                 // waiting in the show window after a non-PowerPoint item must not run any more.
@@ -1897,7 +1897,7 @@ public partial class FrmMain : Form
             }
             InItem.Format.ShowItemTransition = 0;
             InItem.Format.ShowSlideTransition = 0;
-            if (Gf.ShowRunning && InItem.OutputStyleScreen)
+            if (Gf.Show.Running && InItem.OutputStyleScreen)
             {
                 InItem.TotalSlides = Gf.RunPowerpointSong(ref InItem, ref MainPPT, StartingSlide, ShowResult: true);
                 mainPptRunItemPath = MainPPT.LastRunStarted ? InItem.Path : null;
@@ -2059,7 +2059,7 @@ public partial class FrmMain : Form
         {
             return true;
         }
-        if (Gf.ShowRunning)
+        if (Gf.Show.Running)
         {
             // During a show no modal box: it stops the operator, and in single monitor mode it is hidden
             // behind the show window, so the app looks frozen.
@@ -2134,7 +2134,7 @@ public partial class FrmMain : Form
                     // (from the session cache, else from the notes). While the show runs, LoadItem calls
                     // Gf.RunPowerpointSong right after this, which resets and re-reads the verses anyway,
                     // so the file is not opened here in that case.
-                    Gf.OutputPPT.LoadVerses(InItem.Path, Gf.MAX_VERSES, Gf.DB_MAXSLIDES, ref InItem.SongVerses, ref InItem.Slide, Gf.SequenceSymbol, allowOpen: !Gf.ShowRunning);
+                    Gf.OutputPPT.LoadVerses(InItem.Path, Gf.MAX_VERSES, Gf.DB_MAXSLIDES, ref InItem.SongVerses, ref InItem.Slide, Gf.SequenceSymbol, allowOpen: !Gf.Show.Running);
                     if (InItem.TotalSlides > 0)
                     {
                         FormatPowerPointThumbContainers(flowLayoutOutputPowerPoint, InItem.TotalSlides);
@@ -2344,7 +2344,7 @@ public partial class FrmMain : Form
         {
             if (InItem.OutputStyleScreen)
             {
-                if (Gf.ShowRunning)
+                if (Gf.Show.Running)
                 {
                     MainPptFor(InItem).ImplementPowerpointSlideMovement(ref InItem.CurSlide, InItem.TotalSlides, OfficeLibKeys.None, InItem.CurSlide);
                     Gf.ReportPowerpointNavigation(MainPPT, InItem);
@@ -2563,7 +2563,7 @@ public partial class FrmMain : Form
             WorshipListIndexChanged(Gf.PreviewItem.CurSlide);
             Gf.SetShowBackground(Gf.OutputItem, ref OutputScreen);
             DisplayLyrics(Gf.OutputItem, Gf.OutputItem.CurSlide);
-            if (Gf.ShowRunning)
+            if (Gf.Show.Running)
             {
                 RemoteControlLiveShow(LiveShowAction.Remote_BackgroundChanged);
             }
@@ -2628,7 +2628,7 @@ public partial class FrmMain : Form
                     WorshipListIndexChanged(Gf.PreviewItem.CurSlide);
                     Gf.SetShowBackground(Gf.OutputItem, ref OutputScreen);
                     DisplayLyrics(Gf.OutputItem, Gf.OutputItem.CurSlide, ImageTransitionControl.TransitionAction.None);
-                    if (Gf.ShowRunning)
+                    if (Gf.Show.Running)
                     {
                         RemoteControlLiveShow(LiveShowAction.Remote_BackgroundChanged);
                     }
@@ -2706,7 +2706,7 @@ public partial class FrmMain : Form
             Gf.SetShowBackground(Gf.OutputItem, ref OutputScreen);
             DisplayLyrics(Gf.OutputItem, Gf.OutputItem.CurSlide, ImageTransitionControl.TransitionAction.None);
         }
-        if (Gf.ShowRunning && UpdateGalleryBackground(Gf.LiveItem, source, row, itemKey, path, mode, format))
+        if (Gf.Show.Running && UpdateGalleryBackground(Gf.LiveItem, source, row, itemKey, path, mode, format))
             RemoteControlLiveShow(LiveShowAction.Remote_BackgroundChanged);
     }
 
@@ -2732,53 +2732,53 @@ public partial class FrmMain : Form
             {
                 try
                 {
-                    if (WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex is 0 or 2 or 4 or 6 or 8 or 28 or 10)
+                    if (WorshipListItems.Items[Gf.Show.StartPresAt - 1].ImageIndex is 0 or 2 or 4 or 6 or 8 or 28 or 10)
                     {
-                        WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex = WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex + 1;
-                        WorshipListItems.Items[Gf.StartPresAt - 1].SubItems[6].Text = "O";
+                        WorshipListItems.Items[Gf.Show.StartPresAt - 1].ImageIndex = WorshipListItems.Items[Gf.Show.StartPresAt - 1].ImageIndex + 1;
+                        WorshipListItems.Items[Gf.Show.StartPresAt - 1].SubItems[6].Text = "O";
                     }
-                    WorshipListItems.Items[Gf.StartPresAt - 1].ForeColor = Color.Red;
-                    WorshipListItems.Items[Gf.StartPresAt - 1].EnsureVisible();
+                    WorshipListItems.Items[Gf.Show.StartPresAt - 1].ForeColor = Color.Red;
+                    WorshipListItems.Items[Gf.Show.StartPresAt - 1].EnsureVisible();
                 }
                 catch
                 {
                 }
             }
-            else if (Gf.StartPresAt > 0 && Gf.StartPresAt <= WorshipListItems.Items.Count)
+            else if (Gf.Show.StartPresAt > 0 && Gf.Show.StartPresAt <= WorshipListItems.Items.Count)
             {
                 try
                 {
-                    if (DataUtil.Left(WorshipListItems.Items[Gf.StartPresAt - 1].SubItems[1].Text, 1) == "D")
+                    if (DataUtil.Left(WorshipListItems.Items[Gf.Show.StartPresAt - 1].SubItems[1].Text, 1) == "D")
                     {
-                        WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex = 0;
+                        WorshipListItems.Items[Gf.Show.StartPresAt - 1].ImageIndex = 0;
                     }
-                    else if (DataUtil.Left(WorshipListItems.Items[Gf.StartPresAt - 1].SubItems[1].Text, 1) == "P")
+                    else if (DataUtil.Left(WorshipListItems.Items[Gf.Show.StartPresAt - 1].SubItems[1].Text, 1) == "P")
                     {
-                        WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex = 2;
+                        WorshipListItems.Items[Gf.Show.StartPresAt - 1].ImageIndex = 2;
                     }
-                    else if (DataUtil.Left(WorshipListItems.Items[Gf.StartPresAt - 1].SubItems[1].Text, 1) == "B")
+                    else if (DataUtil.Left(WorshipListItems.Items[Gf.Show.StartPresAt - 1].SubItems[1].Text, 1) == "B")
                     {
-                        WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex = 4;
+                        WorshipListItems.Items[Gf.Show.StartPresAt - 1].ImageIndex = 4;
                     }
-                    else if (DataUtil.Left(WorshipListItems.Items[Gf.StartPresAt - 1].SubItems[1].Text, 1) == "T")
+                    else if (DataUtil.Left(WorshipListItems.Items[Gf.Show.StartPresAt - 1].SubItems[1].Text, 1) == "T")
                     {
-                        WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex = 6;
+                        WorshipListItems.Items[Gf.Show.StartPresAt - 1].ImageIndex = 6;
                     }
-                    else if (DataUtil.Left(WorshipListItems.Items[Gf.StartPresAt - 1].SubItems[1].Text, 1) == "I")
+                    else if (DataUtil.Left(WorshipListItems.Items[Gf.Show.StartPresAt - 1].SubItems[1].Text, 1) == "I")
                     {
-                        WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex = 8;
+                        WorshipListItems.Items[Gf.Show.StartPresAt - 1].ImageIndex = 8;
                     }
-                    else if (DataUtil.Left(WorshipListItems.Items[Gf.StartPresAt - 1].SubItems[1].Text, 1) == "W")
+                    else if (DataUtil.Left(WorshipListItems.Items[Gf.Show.StartPresAt - 1].SubItems[1].Text, 1) == "W")
                     {
-                        WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex = 10;
+                        WorshipListItems.Items[Gf.Show.StartPresAt - 1].ImageIndex = 10;
                     }
-                    else if (DataUtil.Left(WorshipListItems.Items[Gf.StartPresAt - 1].SubItems[1].Text, 1) == "M")
+                    else if (DataUtil.Left(WorshipListItems.Items[Gf.Show.StartPresAt - 1].SubItems[1].Text, 1) == "M")
                     {
-                        WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex = 28;
+                        WorshipListItems.Items[Gf.Show.StartPresAt - 1].ImageIndex = 28;
                     }
                     else
                     {
-                        WorshipListItems.Items[Gf.StartPresAt - 1].SubItems[6].Text = "";
+                        WorshipListItems.Items[Gf.Show.StartPresAt - 1].SubItems[6].Text = "";
                     }
                 }
                 catch
@@ -2815,9 +2815,9 @@ public partial class FrmMain : Form
         Gf.OutputItem.InSubItemItem1Text = Gf.PreviewItem.InSubItemItem1Text;
         Gf.OutputItem.Source = Gf.PreviewItem.Source;
         Gf.OutputItem.CurItemNo = Gf.PreviewItem.CurItemNo;
-        Gf.StartPresAt = ((Gf.OutputItem.CurItemNo > 0) ? Gf.OutputItem.CurItemNo : Gf.StartPresAt);
+        Gf.Show.StartPresAt = ((Gf.OutputItem.CurItemNo > 0) ? Gf.OutputItem.CurItemNo : Gf.Show.StartPresAt);
         Gf.OutputItem.OutputStyleScreen = true;
-        if (Gf.ShowRunning)
+        if (Gf.Show.Running)
         {
             if (Gf.OutputItem.CurItemNo == 0)
             {
@@ -2835,7 +2835,7 @@ public partial class FrmMain : Form
         flowLayoutOutputPowerPoint.ResetSelection();
         LoadItem(ref Gf.OutputItem, Gf.PreviewItem.Type + Gf.PreviewItem.ItemID, Gf.PreviewItem.Format.FormatString, Gf.PreviewItem.CurSlide, ref Gf.PreviewItem.Title, ScrollToCaret: true);
         UpdateWorshipShowIcons();
-        if (Gf.ShowRunning)
+        if (Gf.Show.Running)
         {
             Gf.Show.LastItemTransition = ImageTransitionControl.TransitionAction.AsStoredItem;
             RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);

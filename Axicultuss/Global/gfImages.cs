@@ -302,7 +302,7 @@ with(StringComparer.OrdinalIgnoreCase), 			".bmp", ".jpg", ".jpeg", ".ico", ".gi
 		public static ImageTransitionControl.TransitionTypes ComputeTransition(SongSettings InItem, ref ImageTransitionControl InPictureBox, ImageTransitionControl.TransitionAction TransitionAction)
 		{
 			bool suppressTransition = false;
-			if ((ShowLiveCam & InItem.AtLiveScreen) || (InItem.OutputStyleScreen && ShowLiveBlack && TransitionAction != ImageTransitionControl.TransitionAction.AsFade))
+			if ((ShowLiveCam & InItem.AtLiveScreen) || (InItem.OutputStyleScreen && Show.Black && TransitionAction != ImageTransitionControl.TransitionAction.AsFade))
 			{
 				suppressTransition = true;
 			}

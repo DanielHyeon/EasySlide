@@ -156,7 +156,7 @@ internal static partial class Program
         bool CaptionShown() => Window() is { } w && Native.IsWindowVisible(w.Handle);
         string Text(CameraCaptionWindow w) => (w.View.LowerThirdText.Text ?? "").Replace("⁠", "");
         Rectangle Rect(IntPtr window) { Axicultus.Interop.DesktopWindows.GetWindowRect(window, out var r); return r; }
-        string State() => $"show={Gf.ShowRunning} black={Gf.ShowLiveBlack} clear={Gf.ShowLiveClear} live='{Trim(Gf.LiveItem.Title, 30)}' [{Gf.LiveItem.Type}] " +
+        string State() => $"show={Gf.Show.Running} black={Gf.Show.Black} clear={Gf.Show.Clear} live='{Trim(Gf.LiveItem.Title, 30)}' [{Gf.LiveItem.Type}] " +
             $"{Gf.LiveItem.CurSlide}/{Gf.LiveItem.TotalSlides} output='{Trim(Gf.OutputItem.Title, 30)}' [{Gf.OutputItem.Type}] {Gf.OutputItem.CurSlide}/{Gf.OutputItem.TotalSlides} " +
             $"hostLive={host.Live.Current.State} hostText='{Trim(host.OutputText)}' onAir={session.Visible} camera={session.AudienceEnabled} public='{Trim(session.PublicText)}' " +
             $"window={(Window() is { } w ? $"{(Native.IsWindowVisible(w.Handle) ? "shown" : "hidden")} at {Rect(w.Handle)} text '{Trim(Text(w))}'" : "not made")}";
@@ -223,7 +223,7 @@ internal static partial class Program
             var started = Stopwatch.StartNew();
             showClock.Start();
             goLive.Invoke(form, [true]);
-            bool up = await Until(() => Gf.ShowRunning && ShowWindow() is { Visible: true, IsHandleCreated: true }, 10_000);
+            bool up = await Until(() => Gf.Show.Running && ShowWindow() is { Visible: true, IsHandleCreated: true }, 10_000);
             Log("CAPTIONSHOW", $"NOTE go live: {started.ElapsedMilliseconds} ms, show window {(up ? Rect(ShowWindow().Handle).ToString() : "not up")}, LS area {Gf.LS_Left},{Gf.LS_Top} {Gf.LS_Width}x{Gf.LS_Height}");
             if (!up) { ShowCheck(false, "the show started within 10 s: " + State()); return; }
             await Settle(1500);
@@ -326,22 +326,22 @@ internal static partial class Program
             Step("captionshow black");
             black.PerformClick(); // (Menu_BlackScreen's handler: LiveBlack)
             long hidMs = await Within(() => !CaptionShown(), 1000);
-            ShowCheck(Gf.ShowLiveBlack && hidMs >= 0 && session.PublicText.Length == 0, $"the black screen (F9's handler): the caption window hides within {hidMs} ms, nothing published: " + State());
+            ShowCheck(Gf.Show.Black && hidMs >= 0 && session.PublicText.Length == 0, $"the black screen (F9's handler): the caption window hides within {hidMs} ms, nothing published: " + State());
             await ScreenGone("black");
             black.PerformClick();
             long backMs = await Within(CaptionShown, 1000);
-            ShowCheck(!Gf.ShowLiveBlack && backMs >= 0 && Text(window) == host.OutputText, $"black off again: the caption is back within {backMs} ms with the output's text: " + State());
+            ShowCheck(!Gf.Show.Black && backMs >= 0 && Text(window) == host.OutputText, $"black off again: the caption is back within {backMs} ms with the output's text: " + State());
             await ScreenBack("black-off");
 
             // ---- clear (F3) and back ----
             Step("captionshow clear");
             clear.PerformClick();
             hidMs = await Within(() => !CaptionShown(), 1000);
-            ShowCheck(Gf.ShowLiveClear && hidMs >= 0 && session.PublicText.Length == 0, $"the text cleared (F3's handler): the caption window hides within {hidMs} ms (the clear is Hidden, design 4): " + State());
+            ShowCheck(Gf.Show.Clear && hidMs >= 0 && session.PublicText.Length == 0, $"the text cleared (F3's handler): the caption window hides within {hidMs} ms (the clear is Hidden, design 4): " + State());
             await ScreenGone("clear");
             clear.PerformClick();
             backMs = await Within(CaptionShown, 1000);
-            ShowCheck(!Gf.ShowLiveClear && backMs >= 0 && Text(window) == host.OutputText, $"clear off again: the caption is back within {backMs} ms: " + State());
+            ShowCheck(!Gf.Show.Clear && backMs >= 0 && Text(window) == host.OutputText, $"clear off again: the caption is back within {backMs} ms: " + State());
             await ScreenBack("clear-off");
 
             // ---- the "camera" destination off and on (OBS keeps the caption) ----
@@ -541,7 +541,7 @@ internal static partial class Program
                     show.VisibleChanged -= hidden;
                 }
                 bool rightAfter = CaptionShown();
-                ShowCheck(atUncheck == false && atShowHidden == false && !rightAfter && !Gf.ShowRunning && !show.Visible,
+                ShowCheck(atUncheck == false && atShowHidden == false && !rightAfter && !Gf.Show.Running && !show.Visible,
                     $"the show stopped (GoLive(false), the Stop path, {stopping.ElapsedMilliseconds} ms): the caption window was hidden already when the Go Live box was " +
                     $"unchecked (before the show's clean-up: shown {atUncheck}), when the show window hid (shown {atShowHidden}), and right after (shown {rightAfter}): " + State());
             }        }
@@ -552,12 +552,12 @@ internal static partial class Program
             Step("captionshow stop");
             try
             {
-                if (Gf.ShowRunning)
+                if (Gf.Show.Running)
                 {
                     var stopping = Stopwatch.StartNew();
                     goLive.Invoke(form, [false]);
                     long goneMs = await Within(() => !CaptionShown(), 2000);
-                    ShowCheck(!Gf.ShowRunning && goneMs >= 0 && !ShowWindow().Visible,
+                    ShowCheck(!Gf.Show.Running && goneMs >= 0 && !ShowWindow().Visible,
                         $"the show stopped (GoLive(false), the Stop path) in {stopping.ElapsedMilliseconds} ms; the caption window hidden within {goneMs} ms: " + State());
                 }
             }
@@ -571,7 +571,7 @@ internal static partial class Program
             }
             catch (Exception ex) { HarnessError("restoring the caption and region", ex); }
             await Settle(500);
-            ShowCheck(!Gf.ShowRunning && !CaptionShown(), $"END: the show is not running ({Gf.ShowRunning}), no caption window shown; the show was up {showClock.ElapsedMilliseconds} ms in all");
+            ShowCheck(!Gf.Show.Running && !CaptionShown(), $"END: the show is not running ({Gf.Show.Running}), no caption window shown; the show was up {showClock.ElapsedMilliseconds} ms in all");
         }
     }
 

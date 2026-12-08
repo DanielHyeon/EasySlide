@@ -323,7 +323,7 @@ internal static partial class Program
         foreach (Screen screen in Screen.AllScreens)
             Log("SMOKE", $"screen {screen.DeviceName} bounds={screen.Bounds} primary={screen.Primary}");
         Log("SMOKE", $"output display={DisplayInfo.Output} lyrics display={DisplayInfo.Lyrics}");
-        Log("SMOKE", $"root={Gf.RootAxicultusDir} worship folder={Gf.WorshipDir} database={Gf.DBFileName} show running={Gf.ShowRunning}");
+        Log("SMOKE", $"root={Gf.RootAxicultusDir} worship folder={Gf.WorshipDir} database={Gf.DBFileName} show running={Gf.Show.Running}");
         Log("SMOKE", $"preview item='{Gf.PreviewItem.Title}' type={Gf.PreviewItem.Type} output item='{Gf.OutputItem.Title}' type={Gf.OutputItem.Type}");
         string debugLog = Path.Combine(Path.GetDirectoryName(typeof(FrmMain).Assembly.Location)!, "Axicultus_Debug.log");
         Log("SMOKE", $"app debug log {debugLog} exists={File.Exists(debugLog)}");

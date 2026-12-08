@@ -490,7 +490,7 @@ public partial class FrmMain : Form
         btnToOutputMoveNext.Enabled = EnableWorshipMode;
         IndradioButtonText.Checked = true;
         SetPreviewAreas();
-        Menu_WorshipSessions.Enabled = EnableWorshipMode && !Gf.ShowRunning;
+        Menu_WorshipSessions.Enabled = EnableWorshipMode && !Gf.Show.Running;
         splitContainerPreview.Panel2Collapsed = !EnableWorshipMode;
         Menu_PraiseBookTemplates.Enabled = !EnableWorshipMode;
     }
@@ -841,7 +841,7 @@ public partial class FrmMain : Form
 
     private void SetStatusBarMediaTimings()
     {
-        if (Gf.ShowRunning)
+        if (Gf.Show.Running)
         {
             string mediaTimings = RemoteControlLiveShow(LiveShowAction.Remote_GetMediaTimings);
             if (mediaTimings != "")
@@ -1210,7 +1210,7 @@ public partial class FrmMain : Form
         Gf.SetShowBackground(Gf.OutputItem, ref OutputScreen);
         if (StartAtFirstSlide)
         {
-            if (Gf.ShowRunning)
+            if (Gf.Show.Running)
             {
                 Gf.Show.LastItemTransition = ImageTransitionControl.TransitionAction.None;
                 RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);
@@ -1219,7 +1219,7 @@ public partial class FrmMain : Form
         else
         {
             Gf.Show.LastItemTransition = ImageTransitionControl.TransitionAction.None;
-            if (Gf.ShowRunning)
+            if (Gf.Show.Running)
             {
                 RemoteControlLiveShow(LiveShowAction.Remote_BackgroundChanged);
             }
