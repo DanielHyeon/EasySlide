@@ -393,10 +393,10 @@ public class LyricsProcessingTests
                 screenLine += chord;
                 printLine += new string(' ', spaces + spaces / 12) + chord;
             }
-            int previous = Gf.PB_PrinterSpaces;
+            bool previous = Gf.Lists.PrinterSpaces;
             try
             {
-                Gf.PB_PrinterSpaces = printer ? 1 : 0;
+                Gf.Lists.PrinterSpaces = printer;
                 string notes = string.Concat(chords.Select(pair => $"{pair.Chord};{pair.Position};"));
                 Assert.Equal(printer ? printLine : screenLine, Gf.FormatNotationString(list, lyrics, notes, lyricFont, chordFont));
                 Assert.Equal(" ", Gf.FormatNotationString(list, lyrics, "C;-1;", lyricFont, chordFont));
@@ -404,7 +404,7 @@ public class LyricsProcessingTests
             }
             finally
             {
-                Gf.PB_PrinterSpaces = previous;
+                Gf.Lists.PrinterSpaces = previous;
             }
         });
     }

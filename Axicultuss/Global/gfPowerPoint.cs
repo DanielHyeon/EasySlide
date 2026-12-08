@@ -285,7 +285,7 @@ internal unsafe partial class Gf
 
 		/// <summary>
 		/// True the first time in this show the worship list is found to hold more PowerPoint files than
-		/// PP_MaxFiles while the show runs (ValidateWorshipListItems without message boxes).
+		/// Lists.PowerpointMaxFiles while the show runs (ValidateWorshipListItems without message boxes).
 		/// </summary>
 		internal static bool FirstPowerpointMaxFilesReport()
 		{

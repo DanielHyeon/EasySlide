@@ -631,8 +631,6 @@ namespace Axicultus;
 
 		public static ListView ListViewNotations = new();
 
-		public static bool UseSongNumbers = false;
-
 
 		public static readonly Color TransparentColour = Color.FromArgb(255, 16, 0, 16);
 
@@ -682,13 +680,8 @@ namespace Axicultus;
 
 		public static readonly int AlertGap = 200;
 
-		public static int HB_MaxVersesSelection = 1000;
-
-		public static int HB_MaxAdhocVersesSelection = 200;
-
-		public static bool HB_ShowVerses = true;
-
-		public static int PP_MaxFiles = 50;
+		// Bible passages are always shown with their verse numbers.
+		public const bool HB_ShowVerses = true;
 
         //public static int OutputMonitorNumber = 1;
 
@@ -749,6 +742,8 @@ namespace Axicultus;
 
 		public static readonly EditorFontOptions EditorFonts = new();
 
+		public static readonly ListOptions Lists = new();
+
 		public static int ThumbImagesPerRow = 3;
 
 		public static SongSettings PreviewItem = new();
@@ -791,8 +786,6 @@ namespace Axicultus;
 
 		public static readonly Color DefaultForeColour = Color.FromArgb(DataUtil.ObjToInt(-1));
 
-		public static int PowerpointListingStyle = 0;
-		public static PowerPointSortOrder PowerPointSourceOrder = PowerPointSortOrder.HymnNumber;
 
 		private static Dictionary<string, int> verseNumbersByHeading = [with(StringComparer.Ordinal)];
 
@@ -828,8 +821,6 @@ namespace Axicultus;
 		public static readonly string[] SequenceSymbol = [.. Enumerable.Repeat(string.Empty, 160)];// new string[160]
 
 		public static readonly AppPaths Paths = new();
-
-		public static int PB_PrinterSpaces = 0;
 
 		public static bool Edit_HistoryMaxChanged = false;
 

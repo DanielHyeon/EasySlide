@@ -128,7 +128,7 @@ namespace Axicultus;
 			{
 				OptPageSize0.Checked = true;
 			}
-			optPrinterSpaces.Checked = ((Gf.PB_PrinterSpaces > 0) ? true : false);
+			optPrinterSpaces.Checked = Gf.Lists.PrinterSpaces;
 			optWords5.Checked = ((Gf.PraiseBookFormat.ShowNotations == 1) ? true : false);
 			optShowTiming.Checked = ((Gf.PraiseBookFormat.ShowTiming == 1) ? true : false);
 			optShowKey.Checked = ((Gf.PraiseBookFormat.ShowKey == 1) ? true : false);
@@ -236,8 +236,8 @@ namespace Axicultus;
 			Gf.PraiseBookFormat.OneSongPerPage = (optOneSongPerPage.Checked ? 1 : 0);
 			Gf.PraiseBookFormat.Spacing[0] = (int)tbSpacing0.Value;
 			Gf.PraiseBookFormat.Spacing[1] = (int)tbSpacing1.Value;
-			Gf.PB_PrinterSpaces = (optPrinterSpaces.Checked ? 1 : 0);
-			RegUtil.SaveRegValue("options", "PrinterSpaces", Gf.PB_PrinterSpaces);
+			Gf.Lists.PrinterSpaces = optPrinterSpaces.Checked;
+			RegUtil.SaveRegValue("options", "PrinterSpaces", Gf.Lists.PrinterSpaces ? 1 : 0);
 			Gf.PraiseBookFormat.ShowNotations = (optWords5.Checked ? 1 : 0);
 			Gf.PraiseBookFormat.ShowTiming = (optShowTiming.Checked ? 1 : 0);
 			Gf.PraiseBookFormat.ShowKey = (optShowKey.Checked ? 1 : 0);

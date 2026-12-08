@@ -486,33 +486,9 @@ namespace Axicultus;
 				Paths.PraiseOutputDir += "\\";
 			}
 			CurPraiseBook = RegUtil.GetRegValue("config", "current_praisebook", "");
-			UseSongNumbers = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "UseSongNumbers", 0)) > 0) ? true : false);
-			PB_PrinterSpaces = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "PrinterSpaces", 0)) > 0) ? 1 : 0);
-			HB_MaxVersesSelection = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "BibleMaxSelectVerses", 500));
-			if (HB_MaxVersesSelection > 1000)
-			{
-				HB_MaxVersesSelection = 1000;
-			}
-			HB_MaxAdhocVersesSelection = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "BibleMaxAdhocVersesSelection", 200));
-			if (HB_MaxAdhocVersesSelection > 500)
-			{
-				HB_MaxAdhocVersesSelection = 200;
-			}
-			HB_ShowVerses = true;
-			PP_MaxFiles = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "PowerpointMaxFiles", 20));
-			if (PP_MaxFiles > 100)
-			{
-				PP_MaxFiles = 100;
-			}
+			Lists.Load();
 			Flow.Load();
 			TextLayout.Load();
-			PowerpointListingStyle = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "ExternalListing", 0));
-			PowerPointSourceOrder = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "PowerPointSortByTitle", 0)) == 1
-				? PowerPointSortOrder.Title : PowerPointSortOrder.HymnNumber;
-			if (PowerpointListingStyle is < 0 or > 1)
-			{
-				PowerpointListingStyle = 0;
-			}
 			Shortcuts.Load();
 			EditorFonts.Load();
 			Paths.EditOpenDocumentDir = RegUtil.GetRegValue("options", "EditOpenDocumentDir", Paths.DocumentsDir);

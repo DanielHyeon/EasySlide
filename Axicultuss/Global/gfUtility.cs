@@ -318,17 +318,10 @@ namespace Axicultus;
 
 		private static void SaveOptionsValues()
 		{
-			RegUtil.SaveRegValue("options", "PrinterSpaces", PB_PrinterSpaces);
-			RegUtil.SaveRegValue("options", "UseSongNumbers", UseSongNumbers ? 1 : 0);
-			RegUtil.SaveRegValue("options", "BibleMaxSelectVerses", HB_MaxVersesSelection);
-			RegUtil.SaveRegValue("options", "BibleMaxAdhocVersesSelection", HB_MaxAdhocVersesSelection);
-			RegUtil.SaveRegValue("options", "BibleShowVerses", 1);
-			RegUtil.SaveRegValue("options", "PowerpointMaxFiles", PP_MaxFiles);
+			Lists.Save();
 			OperatorScreen.Save();
 			Flow.Save();
 			TextLayout.Save();
-			RegUtil.SaveRegValue("options", "ExternalListing", PowerpointListingStyle);
-			RegUtil.SaveRegValue("options", "PowerPointSortByTitle", PowerPointSourceOrder == PowerPointSortOrder.Title ? 1 : 0);
 			Shortcuts.Save();
 			ParentalAlert.Save();
 			MessageAlert.Save();

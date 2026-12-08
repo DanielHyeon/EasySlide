@@ -297,9 +297,9 @@ public partial class FrmOptions : Form
         Gf.Flow.GapItemLogoFile = DataUtil.Trim(tbGapLogoLocation.Text);
         Gf.Flow.GapItemUseFade = cbGapItemUseFade.Checked;
         Gf.TextLayout.NotationFontPercent = (int)NotationFontFactorUpDown.Value;
-        Gf.HB_MaxVersesSelection = (int)VersesMaxUpDown.Value;
-        Gf.HB_MaxAdhocVersesSelection = (int)AdhocVersesMaxUpDown.Value;
-        Gf.PP_MaxFiles = (int)PPMaxUpDown.Value;
+        Gf.Lists.BibleMaxVerses = (int)VersesMaxUpDown.Value;
+        Gf.Lists.BibleMaxAdhocVerses = (int)AdhocVersesMaxUpDown.Value;
+        Gf.Lists.PowerpointMaxFiles = (int)PPMaxUpDown.Value;
         if (EditHistoryMaxUpDown.Value != (decimal)Gf.MaxUserEditHistory)
         {
             MaxHistoryListChanged = true;
@@ -1266,9 +1266,9 @@ public partial class FrmOptions : Form
 
     private void LoadGeneralSetting()
     {
-        VersesMaxUpDown.Value = Gf.HB_MaxVersesSelection;
-        AdhocVersesMaxUpDown.Value = Gf.HB_MaxAdhocVersesSelection;
-        PPMaxUpDown.Value = Gf.PP_MaxFiles;
+        VersesMaxUpDown.Value = Gf.Lists.BibleMaxVerses;
+        AdhocVersesMaxUpDown.Value = Gf.Lists.BibleMaxAdhocVerses;
+        PPMaxUpDown.Value = Gf.Lists.PowerpointMaxFiles;
         EditHistoryMaxUpDown.Value = Gf.MaxUserEditHistory;
         BuildMonitorsList();
         cbDisableScreenSaver.Checked = Gf.Monitors.DisableScreenSaver;
