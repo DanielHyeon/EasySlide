@@ -52,6 +52,8 @@ public partial class FrmLyricsScreen : Form
 
 		public event Message OnMessage;
 
+		private readonly SongSettings lyricsItem = new();
+
 		public FrmLyricsScreen()
 			: this(DisplayInfo.Lyrics)
 		{
@@ -74,7 +76,7 @@ public partial class FrmLyricsScreen : Form
 		internal void PrepareLayout()
 		{
 			SetShowWindow();
-			Gf.LyricsItem.Initialise();
+			lyricsItem.Initialise();
 			UpdateWorshipList();
 		}
 
@@ -221,12 +223,12 @@ public partial class FrmLyricsScreen : Form
 
 		private void Apply_NotationsChanged()
 		{
-			int index = Gf.LyricsItem.CurItemNo;
+			int index = lyricsItem.CurItemNo;
 			if (index < 1 || index > Gf.TotalWorshipListItems)
 				return;
 			var item = Gf.WorshipSongs[index];
 			string title = item.Title;
-			LoadItem(Gf.LyricsItem, item.IdString, item.FormatString, ref title);
+			LoadItem(lyricsItem, item.IdString, item.FormatString, ref title);
 		}
 
 		public void Remote_ItemChanged()
@@ -349,8 +351,8 @@ public partial class FrmLyricsScreen : Form
 				int index = Gf.Show.StartPresAt + 1;
 				var item = Gf.WorshipSongs[index];
 				string title = item.Title;
-				LoadItem(Gf.LyricsItem, item.IdString, item.FormatString, ref title);
-				Gf.LyricsItem.CurItemNo = index;
+				LoadItem(lyricsItem, item.IdString, item.FormatString, ref title);
+				lyricsItem.CurItemNo = index;
 			}
 			else
 				PreviewLyrics.Clear();

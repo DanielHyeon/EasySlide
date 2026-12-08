@@ -3459,10 +3459,11 @@ namespace Axicultus;
 			int secondNonRotate = -1;
 			if (TotalWorshipListItems > 0)
 			{
+				var scratch = new SongSettings();
 				int itemIndex = searchFrom + 1;
 				for (itemIndex = searchFrom + 1; itemIndex <= TotalWorshipListItems; itemIndex++)
 				{
-					int itemRotateResult = GetItemRotateResult(TempItem2, WorshipSongs[itemIndex].IdString);
+					int itemRotateResult = GetItemRotateResult(scratch, WorshipSongs[itemIndex].IdString);
 					if (itemRotateResult < 1)
 					{
 						if (firstNonRotate < 0)

@@ -250,12 +250,7 @@ namespace Axicultus;
 			PreviewItem.Initialise();
 			OutputItem.Initialise();
 			LiveItem.Initialise();
-			LyricsItem.Initialise();
 			TempItem1.Initialise();
-			EditItem1.Initialise();
-			EditItem2.Initialise();
-			InfoItem1.Initialise();
-			InfoItem2.Initialise();
 			OutputItem.OutputStyleScreen = true;
 		}
 

@@ -718,19 +718,7 @@ namespace Axicultus;
 
 		public static readonly SongSettings LiveItem = new();
 
-		public static readonly SongSettings LyricsItem = new();
-
 		public static readonly SongSettings TempItem1 = new();
-
-		public static readonly SongSettings TempItem2 = new();
-
-		public static readonly SongSettings EditItem1 = new();
-
-		public static readonly SongSettings EditItem2 = new();
-
-		public static readonly SongSettings InfoItem1 = new();
-
-		public static readonly SongSettings InfoItem2 = new();
 
 		public static readonly int PreviewSampleFactor = 1;
 

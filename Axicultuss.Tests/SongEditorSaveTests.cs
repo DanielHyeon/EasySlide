@@ -101,7 +101,7 @@ public class SongEditorSaveTests
             Field("sArray").SetValue(editor, Gf.SymbolsString.Split(','));
             ((TextBox)Field("SongTitle").GetValue(editor)).Text = "Title";
             ((RichTextBox)Field("tbLyrics1").GetValue(editor)).Text = "G »\nAmazing grace";
-            SongSettings item = editorType == typeof(FrmEditItem) ? Gf.EditItem1 : Gf.InfoItem1;
+            var item = (SongSettings)Field(editorType == typeof(FrmEditItem) ? "editItem1" : "infoItem1").GetValue(editor);
             item.OriginalNotations = "(0;C;0;)";
             item.Capo = 2;
             int showNotations = Gf.ListFormat.ShowNotations, capoZero = Gf.ListFormat.ShowCapoZero;
@@ -116,7 +116,6 @@ public class SongEditorSaveTests
             {
                 Gf.ListFormat.ShowNotations = showNotations;
                 Gf.ListFormat.ShowCapoZero = capoZero;
-                Gf.InitialiseIndividualData(item);
             }
         });
     }
