@@ -4009,7 +4009,7 @@ public partial class FrmMain : Form
     private void DisplayPreviewPowerPointThumbnails(int selectedSlide)
     {
         if (Gf.PreviewItem.Type == "P")
-            DisplayPowerPointThumbnails(flowLayoutPreviewPowerPoint, Gf.PreviewItem.TotalSlides, Gf.PREPPFullPath, selectedSlide);
+            DisplayPowerPointThumbnails(flowLayoutPreviewPowerPoint, Gf.PreviewItem.TotalSlides, Gf.PreviewSlideImages.FullPath, selectedSlide);
     }
 
     private void MakePowerpointPreviewVisible(SongSettings InItem, bool MakeVisible)
@@ -4031,7 +4031,7 @@ public partial class FrmMain : Form
             try
             {
                 int slideNo = (InItem.CurSlide < 0) ? InItem.TotalSlides : InItem.CurSlide;
-                InItem.Format.BackgroundPicture = (InItem.OutputStyleScreen ? Gf.OUTPPFullPath : Gf.PREPPFullPath) + slideNo + ".jpg";
+                InItem.Format.BackgroundPicture = (InItem.OutputStyleScreen ? Gf.OutputSlideImages.FullPath : Gf.PreviewSlideImages.FullPath) + slideNo + ".jpg";
                 InItem.UseDefaultFormat = false;
                 InItem.Format.BackgroundMode = ImageMode.BestFit;
                 Gf.DrawText(ref InItem, ref PreviewScreen, ref OutputScreen, InItem.LyricsAndNotationsList);
@@ -4055,7 +4055,7 @@ public partial class FrmMain : Form
     {
         if (Gf.OutputItem.Type == "P")
         {
-            DisplayPowerPointThumbnails(flowLayoutOutputPowerPoint, Gf.OutputItem.TotalSlides, Gf.OUTPPFullPath, selectedSlide);
+            DisplayPowerPointThumbnails(flowLayoutOutputPowerPoint, Gf.OutputItem.TotalSlides, Gf.OutputSlideImages.FullPath, selectedSlide);
             RefreshLiveIndicators();
         }
     }

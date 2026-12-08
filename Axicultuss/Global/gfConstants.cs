@@ -630,10 +630,6 @@ namespace Axicultus;
 
 		public static readonly List<MediaExtension> MediaFileExtensions = [];
 
-		public static string OUTPPPrefix;
-
-		private static string PREPPPrefix;
-
 		// First-slide pictures of the presentations listed in the PowerPoint tab (thumbnail style), kept across
 		// listings and across restarts, separate from the current process's slide images, so
 		// a presentation is exported once per version, not once per session. Pruned by OfficeLib.ExternalPreviewCache
@@ -641,13 +637,9 @@ namespace Axicultus;
 		// used first; only the cache's own file names).
 		public static string ExternalPreviewCacheDir => System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Axicultus Preview Cache") + "\\";
 
-		private static int OUTPPSequence = 0;
+		public static readonly SlideImageFiles OutputSlideImages = new();
 
-		private static int PREPPSequence = 0;
-
-		public static string OUTPPFullPath = "";
-
-		public static string PREPPFullPath = "";
+		public static readonly SlideImageFiles PreviewSlideImages = new();
 
 		public static readonly int AbsoluteMaxHitoryItems = 20;
 

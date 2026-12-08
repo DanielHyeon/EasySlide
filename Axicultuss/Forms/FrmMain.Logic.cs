@@ -2210,7 +2210,7 @@ public partial class FrmMain : Form
     private void PP_Preview(ref SongSettings InItem)
     {
         Cursor = Cursors.WaitCursor;
-        InItem.Format.BackgroundPicture = (InItem.OutputStyleScreen ? Gf.OUTPPFullPath : Gf.PREPPFullPath) + InItem.CurSlide + ".jpg";
+        InItem.Format.BackgroundPicture = (InItem.OutputStyleScreen ? Gf.OutputSlideImages.FullPath : Gf.PreviewSlideImages.FullPath) + InItem.CurSlide + ".jpg";
         InItem.Format.BackgroundMode = ImageMode.BestFit;
         InItem.UseDefaultFormat = false;
         if (InItem.OutputStyleScreen)

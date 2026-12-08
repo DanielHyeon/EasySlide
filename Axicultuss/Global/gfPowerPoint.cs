@@ -22,7 +22,6 @@ namespace Axicultus;
 internal unsafe partial class Gf
 {
 		private const int ExecutableBufferSize = 260;
-		private const int MaxPowerpointSequence = 49;
 		private const int MainWindowWaitCount = 80;
 		private const int MainWindowWaitDelayMs = 100;
 		private const int WindowInitialSearchDelayMs = 1500;
@@ -79,36 +78,9 @@ internal unsafe partial class Gf
 				return "";
 			}
 
-			if (useTitlePrefix)
-			{
-				// The title keeps the names readable; the path key keeps two items with the same title but
-				// different files from sharing (and showing each other's) slide images.
-				if (InItem.OutputStyleScreen)
-				{
-					OUTPPFullPath = PowerpointImagePrefix(InItem, OUTPPPrefix);
-					return OUTPPFullPath;
-				}
-				PREPPFullPath = PowerpointImagePrefix(InItem, PREPPPrefix);
-				return PREPPFullPath;
-			}
-
-			if (InItem.OutputStyleScreen)
-			{
-				if ((OUTPPSequence < 0) | (OUTPPSequence >= MaxPowerpointSequence))
-				{
-					OUTPPSequence = 0;
-				}
-				OUTPPSequence++;
-				OUTPPFullPath = OUTPPPrefix + OUTPPSequence;
-				return OUTPPFullPath;
-			}
-			if ((PREPPSequence < 0) | (PREPPSequence >= MaxPowerpointSequence))
-			{
-				PREPPSequence = 0;
-			}
-			PREPPSequence++;
-			PREPPFullPath = PREPPPrefix + PREPPSequence;
-			return PREPPFullPath;
+			// The title keeps the names readable; the path key keeps two items with the same title but different files from
+			// sharing (and showing each other's) slide images.
+			return (InItem.OutputStyleScreen ? OutputSlideImages : PreviewSlideImages).Next(InItem, useTitlePrefix);
 		}
 
 		internal static string PowerpointImagePrefix(SongSettings item, string prefix) =>
