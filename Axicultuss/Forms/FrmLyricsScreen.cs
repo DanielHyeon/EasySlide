@@ -372,7 +372,7 @@ public partial class FrmLyricsScreen : Form
 					InFormatString = InItem.Format.FormatString;
 				}
 				Gf.LoadIndividualFormatData(ref InItem, InFormatString);
-				Gf.FormatText(ref InItem, Gf.PanelBackColour, Gf.PanelBackColourTransparent, Gf.PanelTextColour, Gf.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
+				Gf.FormatText(ref InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 				Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: true, UseStoredSequence: true);
 				Gf.DisplaySlidesFormattedLyrics(ref InItem, ref PreviewLyrics, ScrollToCaret: true, Gf.LMShowNotations);
 			}

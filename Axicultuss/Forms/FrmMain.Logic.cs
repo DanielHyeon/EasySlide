@@ -159,7 +159,7 @@ public partial class FrmMain : Form
 
     private void Def_SetNoImage()
     {
-        Gf.BackgroundPicture = "";
+        Gf.ListFormat.BackgroundPicture = "";
         ApplyDefaultData(StartAtFirstSlide: false);
         Gf.SetShowBackground(Gf.OutputItem, ref OutputScreen);
         RefreshSlidesFonts(ref Gf.OutputItem);
@@ -522,7 +522,7 @@ public partial class FrmMain : Form
 
     private static void SetItemFontSettings(ref SongSettings InItem)
     {
-        Gf.FormatText(ref InItem, Gf.PanelBackColour, Gf.PanelBackColourTransparent, Gf.PanelTextColour, Gf.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
+        Gf.FormatText(ref InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
     }
 
     private void ApplyWorshipMode()
@@ -2552,10 +2552,10 @@ public partial class FrmMain : Form
     {
         if (InMode == 0)
         {
-            Gf.BackgroundPicture = InImageFileName;
+            Gf.ListFormat.BackgroundPicture = InImageFileName;
             if (BackgroundImageMode is >= 0 and < 3)
             {
-                Gf.BackgroundMode = (ImageMode)BackgroundImageMode;
+                Gf.ListFormat.BackgroundMode = (ImageMode)BackgroundImageMode;
                 Gf.PreviewItem.Format.BackgroundMode = (ImageMode)BackgroundImageMode;
                 Gf.OutputItem.Format.BackgroundMode = (ImageMode)BackgroundImageMode;
             }
@@ -2618,10 +2618,10 @@ public partial class FrmMain : Form
                 }
                 else if (InMode == 2)
                 {
-                    Gf.BackgroundPicture = InImageFileName;
+                    Gf.ListFormat.BackgroundPicture = InImageFileName;
                     if (BackgroundImageMode is >= 0 and < 3)
                     {
-                        Gf.BackgroundMode = (ImageMode)BackgroundImageMode;
+                        Gf.ListFormat.BackgroundMode = (ImageMode)BackgroundImageMode;
                         Gf.OutputItem.Format.BackgroundMode = (ImageMode)BackgroundImageMode;
                     }
                     SaveWorshipList();
@@ -2689,7 +2689,7 @@ public partial class FrmMain : Form
                     InImageFileName, BackgroundImageMode, Gf.PreviewItem.Format.FormatString);
             }
         }
-        Def_NoImage.Enabled = ((Gf.BackgroundPicture != "") ? true : false);
+        Def_NoImage.Enabled = ((Gf.ListFormat.BackgroundPicture != "") ? true : false);
         Ind_NoImage.Enabled = ((Gf.PreviewItem.Format.BackgroundPicture != "") ? true : false);
         UpdateWorshipShowIcons();
         UpdateDefaultNoImageButton();

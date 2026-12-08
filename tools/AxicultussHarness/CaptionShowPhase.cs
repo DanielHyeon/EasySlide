@@ -180,7 +180,7 @@ internal static partial class Program
         }
 
         bool cameraBefore = session.AudienceEnabled;
-        int regionBefore = Gf.ShowLyrics;
+        int regionBefore = Gf.ListFormat.ShowLyrics;
         string[] regionItems = ["Def_ShowRegion1", "Def_ShowRegion2", "Def_ShowRegionBoth"];
         void Region(int mode) => form.GetType().GetMethod("Def_Region_DropDownItemClicked", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(form, [Field<ToolStripDropDownButton>(form, "Def_Region"), new ToolStripItemClickedEventArgs(Field<ToolStripMenuItem>(form, regionItems[mode]))]);
@@ -422,10 +422,10 @@ internal static partial class Program
                 string expected = mode == 0 ? one : mode == 1 ? two : one + two;
                 bool followed = Squeeze(host.OutputText) == Squeeze(expected) && session.PublicText == host.OutputText
                     && (host.OutputText.Length == 0 ? !CaptionShown() : CaptionShown() && Text(window) == host.OutputText);
-                ShowCheck(Gf.ShowLyrics == mode && followed,
+                ShowCheck(Gf.ListFormat.ShowLyrics == mode && followed,
                     $"region display {mode} while the show runs: the caption is the screen's region text (region 1 '{Trim(one, 20)}', region 2 '{Trim(two, 20)}'; an empty region hides it): " + State());
             }
-            if (Gf.ShowLyrics != regionBefore) Region(Math.Clamp(regionBefore, 0, 2));
+            if (Gf.ListFormat.ShowLyrics != regionBefore) Region(Math.Clamp(regionBefore, 0, 2));
             await Settle(1000);
 
             // ---- the page-turn cost on the longest Bible passage of the copy, while the show runs ----
@@ -567,7 +567,7 @@ internal static partial class Program
             {
                 if (session.Visible) session.SetVisible(false);
                 session.AudienceEnabled = cameraBefore;
-                if (Gf.ShowLyrics != regionBefore) Region(Math.Clamp(regionBefore, 0, 2));
+                if (Gf.ListFormat.ShowLyrics != regionBefore) Region(Math.Clamp(regionBefore, 0, 2));
             }
             catch (Exception ex) { HarnessError("restoring the caption and region", ex); }
             await Settle(500);

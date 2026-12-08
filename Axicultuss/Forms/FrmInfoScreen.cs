@@ -376,7 +376,7 @@ namespace Axicultus;
 			tbLyrics1.DragDrop += tbLyrics1_DragDrop;
 			tbLyrics2.DragEnter += tbLyrics_DragEnter;
 			tbLyrics2.DragDrop += tbLyrics2_DragDrop;
-			TrackBarVolume.Value = ((Gf.MediaVolume is >= 0 and <= 100) ? Gf.MediaVolume : 20);
+			TrackBarVolume.Value = ((Gf.ListFormat.MediaVolume is >= 0 and <= 100) ? Gf.ListFormat.MediaVolume : 20);
 			TimerTrack.Start();
 			TimerEditRequest.Start();
 			BeginInvoke(new MethodInvoker(focustbLyrics1));
@@ -2862,7 +2862,7 @@ namespace Axicultus;
 			if (PlayerOK)
 			{
 				DShowPlayer.SetVolume(TrackBarVolume.Value);
-				Gf.MediaVolume = TrackBarVolume.Value;
+				Gf.ListFormat.MediaVolume = TrackBarVolume.Value;
 			}
 		}
 

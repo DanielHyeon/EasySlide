@@ -163,8 +163,8 @@ public class SongEditorAdversarialTests
         OnSta(() =>
         {
             Gf.InitializeVerseHeadings();
-            int showNotations = Gf.ShowNotations;
-            Gf.ShowNotations = 0;
+            int showNotations = Gf.ListFormat.ShowNotations;
+            Gf.ListFormat.ShowNotations = 0;
             try
             {
                 var report = new StringBuilder();
@@ -198,7 +198,7 @@ public class SongEditorAdversarialTests
             }
             finally
             {
-                Gf.ShowNotations = showNotations;
+                Gf.ListFormat.ShowNotations = showNotations;
             }
         }, 600);
     }
@@ -210,8 +210,8 @@ public class SongEditorAdversarialTests
         OnSta(() =>
         {
             Gf.InitializeVerseHeadings();
-            int showNotations = Gf.ShowNotations;
-            Gf.ShowNotations = 0;
+            int showNotations = Gf.ListFormat.ShowNotations;
+            Gf.ListFormat.ShowNotations = 0;
             try
             {
                 var random = new Random(7);
@@ -264,7 +264,7 @@ public class SongEditorAdversarialTests
             }
             finally
             {
-                Gf.ShowNotations = showNotations;
+                Gf.ListFormat.ShowNotations = showNotations;
             }
         }, 600);
     }

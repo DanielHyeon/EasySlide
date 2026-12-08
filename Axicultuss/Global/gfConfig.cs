@@ -269,11 +269,11 @@ namespace Axicultus;
 			HelpFile_Location = ProductStorage.HelpFileIn(Path.Combine(Application.StartupPath, "Sys"));
 			MusicSymLen = MusicSym.Length;
 			MaxBackgroundStyleIndex = BackPattern.MaxStyleIndex;
-			ShowScreenColour[0] = DefaultBackColour;
-			ShowScreenColour[1] = DefaultBackColour;
-			ShowScreenStyle = 0;
-			ShowFontColour[0] = DefaultBackColour;
-			ShowFontColour[1] = DefaultBackColour;
+			ListFormat.ShowScreenColour[0] = DefaultBackColour;
+			ListFormat.ShowScreenColour[1] = DefaultBackColour;
+			ListFormat.ShowScreenStyle = 0;
+			ListFormat.ShowFontColour[0] = DefaultBackColour;
+			ListFormat.ShowFontColour[1] = DefaultBackColour;
 
 			InitializeVerseHeadings();
 
@@ -744,7 +744,7 @@ namespace Axicultus;
 		private static void ApplyGapMediaSettings(ref SongSettings item, GapMedia gapMedia)
 		{
 			// Adjust gap media if needed
-			if (gapMedia == GapMedia.SessionMedia && MediaOption == 1)
+			if (gapMedia == GapMedia.SessionMedia && ListFormat.MediaOption == 1)
 			{
 				gapMedia = GapMedia.None;
 			}
@@ -752,18 +752,18 @@ namespace Axicultus;
 			switch (gapMedia)
 			{
 				case GapMedia.SameAsPrevious:
-					item.Format.MediaOption = (item.UseDefaultFormat ? MediaOption : item.Format.MediaOption);
-					item.Format.MediaLocation = (item.UseDefaultFormat ? MediaLocation : item.Format.MediaLocation);
-					item.Format.MediaVolume = (item.UseDefaultFormat ? MediaVolume : item.Format.MediaVolume);
-					item.Format.MediaBalance = (item.UseDefaultFormat ? MediaBalance : item.Format.MediaBalance);
-					item.Format.MediaCaptureDeviceNumber = (item.UseDefaultFormat ? MediaCaptureDeviceNumber : item.Format.MediaCaptureDeviceNumber);
+					item.Format.MediaOption = (item.UseDefaultFormat ? ListFormat.MediaOption : item.Format.MediaOption);
+					item.Format.MediaLocation = (item.UseDefaultFormat ? ListFormat.MediaLocation : item.Format.MediaLocation);
+					item.Format.MediaVolume = (item.UseDefaultFormat ? ListFormat.MediaVolume : item.Format.MediaVolume);
+					item.Format.MediaBalance = (item.UseDefaultFormat ? ListFormat.MediaBalance : item.Format.MediaBalance);
+					item.Format.MediaCaptureDeviceNumber = (item.UseDefaultFormat ? ListFormat.MediaCaptureDeviceNumber : item.Format.MediaCaptureDeviceNumber);
 					break;
 				case GapMedia.SessionMedia:
-					item.Format.MediaOption = MediaOption;
-					item.Format.MediaLocation = MediaLocation;
-					item.Format.MediaVolume = MediaVolume;
-					item.Format.MediaBalance = MediaBalance;
-					item.Format.MediaCaptureDeviceNumber = MediaCaptureDeviceNumber;
+					item.Format.MediaOption = ListFormat.MediaOption;
+					item.Format.MediaLocation = ListFormat.MediaLocation;
+					item.Format.MediaVolume = ListFormat.MediaVolume;
+					item.Format.MediaBalance = ListFormat.MediaBalance;
+					item.Format.MediaCaptureDeviceNumber = ListFormat.MediaCaptureDeviceNumber;
 					break;
 				default:
 					item.Title = "";

@@ -445,7 +445,7 @@ internal static partial class Program
 
             // ---- region display 0, 1, 2 (the default format's Def_Region) ----
             Stage("captiontab regions");
-            int kept = Gf.ShowLyrics;
+            int kept = Gf.ListFormat.ShowLyrics;
             string[] regionItems = ["Def_ShowRegion1", "Def_ShowRegion2", "Def_ShowRegionBoth"];
             // the default format's region chosen, as its drop-down's item click does (Def_Region_DropDownItemClicked)
             void Region(int mode) => form.GetType().GetMethod("Def_Region_DropDownItemClicked", BindingFlags.Instance | BindingFlags.NonPublic)!
@@ -459,7 +459,7 @@ internal static partial class Program
                     int slide = Gf.OutputItem.CurSlide;
                     string one = Gf.GetSlideContents(Gf.OutputItem, slide, 0, form.Font, false), two = Gf.GetSlideContents(Gf.OutputItem, slide, 1, form.Font, false);
                     string expected = mode == 0 ? one : mode == 1 ? two : one + two;
-                    Check(Gf.ShowLyrics == mode && Squeeze(host.OutputText) == Squeeze(expected) && host.OutputPages.Count == Gf.OutputItem.TotalSlides
+                    Check(Gf.ListFormat.ShowLyrics == mode && Squeeze(host.OutputText) == Squeeze(expected) && host.OutputPages.Count == Gf.OutputItem.TotalSlides
                             && session.PublicText == host.OutputText,
                         $"region display {mode}: the caption is the screen's region text (region 1 '{Trim(one, 20)}', region 2 '{Trim(two, 20)}'), " +
                         $"pages {host.OutputPages.Count}/{Gf.OutputItem.TotalSlides}: " + State());
@@ -467,7 +467,7 @@ internal static partial class Program
             }
             finally
             {
-                if (Gf.ShowLyrics != kept) Region(Math.Clamp(kept, 0, 2));
+                if (Gf.ListFormat.ShowLyrics != kept) Region(Math.Clamp(kept, 0, 2));
                 await Settle(800);
             }
             onAirItem.PerformClick(); // the caption hidden again

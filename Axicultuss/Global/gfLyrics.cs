@@ -40,7 +40,7 @@ namespace Axicultus;
 			int leftMargin = UseDefault ? folder.LeftMargin : format.ShowLeftMargin;
 			int rightMargin = UseDefault ? folder.RightMargin : format.ShowRightMargin;
 			int bottomMargin = UseDefault ? folder.BottomMargin : format.ShowBottomMargin;
-			int headingAlign = (UseDefault ? ShowSongHeadingsAlign : format.ShowSongHeadingsAlign) switch
+			int headingAlign = (UseDefault ? ListFormat.ShowSongHeadingsAlign : format.ShowSongHeadingsAlign) switch
 			{
 				1 => fontAligns[1],
 				2 => 1,
@@ -55,7 +55,7 @@ namespace Axicultus;
 			bool headingChorusItalic = folder.HeadingFontItalic[1] > 0;
 			int lyricsLeft = leftMargin * buffer_LS_Width / 100;
 			int lyricsWidth = buffer_LS_Width - (lyricsLeft + rightMargin * buffer_LS_Width / 100);
-			int lyricsAreaHeight = buffer_LS_Height - (int)(TopBorderFactor * (double)buffer_LS_Height + (BottomBorderFactor + 0.029999999329447746) * (double)buffer_LS_Height + (double)(bottomMargin * buffer_LS_Height / 100));
+			int lyricsAreaHeight = buffer_LS_Height - (int)(TopBorderFactor * (double)buffer_LS_Height + (ListFormat.BottomBorderFactor + 0.029999999329447746) * (double)buffer_LS_Height + (double)(bottomMargin * buffer_LS_Height / 100));
 			ShowTopBorderSize = (int)((double)buffer_LS_Height * TopBorderFactor);
 
 			using var image = new Bitmap(lyricsWidth, 1, PixelFormat.Format24bppRgb);
@@ -136,7 +136,7 @@ namespace Axicultus;
 						chorusFontStyle |= FontStyle.Italic;
 					}
 				}
-				InItem.Lyrics[i].ForeColour = UseDefault ? ShowFontColour[formatIndex].ToArgb() : format.ShowFontColour[formatIndex];
+				InItem.Lyrics[i].ForeColour = UseDefault ? ListFormat.ShowFontColour[formatIndex].ToArgb() : format.ShowFontColour[formatIndex];
             InItem.Lyrics[i].TextAlign = ((i == 2) ? headingAlign : fontAligns[formatIndex]) switch
             {
                 3 => StringAlignment.Far,
@@ -200,31 +200,31 @@ namespace Axicultus;
 			i = 3;
 			InItem.Lyrics[i].BackColour = PanelBackColour.ToArgb();
 			InItem.Lyrics[i].Transparent = ((PanelBackColorAsScreen > 0) ? true : false);
-			InItem.Lyrics[i].ForeColour = ((PaneltextColourAsRegion1 > 0) ? InItem.Lyrics[0].ForeColour : PanelTextColour.ToArgb());
+			InItem.Lyrics[i].ForeColour = ((PaneltextColourAsRegion1 > 0) ? InItem.Lyrics[0].ForeColour : ListFormat.PanelTextColour.ToArgb());
 			InItem.Lyrics[i].FS_Width = buffer_LS_Width - buffer_LS_Width / 50;
 			InItem.Lyrics[i].FS_Left = (buffer_LS_Width - InItem.Lyrics[i].FS_Width) / 2;
 			fontStyle = FontStyle.Regular;
-			if (ShowDataDisplayFontBold > 0)
+			if (ListFormat.ShowDataDisplayFontBold > 0)
 			{
 				fontStyle |= FontStyle.Bold;
 			}
-			if (ShowDataDisplayFontItalic > 0)
+			if (ListFormat.ShowDataDisplayFontItalic > 0)
 			{
 				fontStyle |= FontStyle.Italic;
 			}
-			if (ShowDataDisplayFontUnderline > 0)
+			if (ListFormat.ShowDataDisplayFontUnderline > 0)
 			{
 				fontStyle |= FontStyle.Underline;
 			}
 			InItem.Lyrics[i].TextAlign = StringAlignment.Near;
-			double bottomBorderHeight = BottomBorderFactor * (double)buffer_LS_Height;
+			double bottomBorderHeight = ListFormat.BottomBorderFactor * (double)buffer_LS_Height;
 			InItem.Lyrics[i].FS_Height = (int)(bottomBorderHeight * 0.8);
 			InItem.Lyrics[i].FS_Top = buffer_LS_Height - InItem.Lyrics[i].FS_Height;
 			fontSize = 40;
 			Font font;
 			try
 			{
-				font = new Font(ShowDataDisplayFontName, fontSize, fontStyle);
+				font = new Font(ListFormat.ShowDataDisplayFontName, fontSize, fontStyle);
 			}
 			catch
 			{
@@ -507,8 +507,8 @@ namespace Axicultus;
 		public static void FormatDisplayLyrics(ref SongSettings InItem, bool PrepareSlides, bool UseStoredSequence)
 		{
 			//using var perf = PerfLog.Enabled ? PerfLog.Scope("FormatDisplayLyrics", $"prepare={PrepareSlides} useStored={UseStoredSequence} lyricsLen={(InItem != null && InItem.CompleteLyrics != null ? InItem.CompleteLyrics.Length : 0)}") : null;
-			int showNotations = InItem.UseDefaultFormat ? ShowNotations : InItem.Format.ShowNotations;
-			int transposeOffset = (!InItem.UseDefaultFormat) ? InItem.Format.TransposeOffset : ((ShowCapoZero == 1) ? IncrementChord(ref InItem.Capo, 0) : 0);
+			int showNotations = InItem.UseDefaultFormat ? ListFormat.ShowNotations : InItem.Format.ShowNotations;
+			int transposeOffset = (!InItem.UseDefaultFormat) ? InItem.Format.TransposeOffset : ((ListFormat.ShowCapoZero == 1) ? IncrementChord(ref InItem.Capo, 0) : 0);
 			ListViewItem listViewItem;
 			InItem.CompleteLyrics = InItem.CompleteLyrics.Replace("\r\n", "\n");
 			if (InItem != null && InItem.Capo < 0)
@@ -774,93 +774,7 @@ namespace Axicultus;
 			int headerValue = GetNumeric(1);
 			if (InMode != 1)
 			{
-				headerValue = GetNumeric(11);
-				PanelBackColour = ((HeaderData[11] == "" || !ValidateColour(headerValue)) ? DefaultBackColour : Color.FromArgb(Convert.ToInt32(headerValue)));
-				headerValue = GetNumeric(12);
-				PanelBackColourTransparent = ((headerValue is < 0 or > 1) ? 1 : headerValue);
-				headerValue = GetNumeric(13);
-				PanelTextColour = ((HeaderData[13] == "" || !ValidateColour(headerValue)) ? DefaultForeColour : Color.FromArgb(Convert.ToInt32(headerValue)));
-				headerValue = GetNumeric(14);
-				PanelTextColourAsRegion1 = ((headerValue is < 0 or > 1) ? 1 : headerValue);
-				headerValue = GetNumeric(15);
-				headerValue = ((headerValue < 0) ? 31 : headerValue);
-				ShowDataDisplayMode = DataUtil.GetBitValue(headerValue, 1);
-				ShowDataDisplaySlides = DataUtil.GetBitValue(headerValue, 2);
-				ShowDataDisplaySongs = DataUtil.GetBitValue(headerValue, 3);
-				ShowDataDisplayTitle = DataUtil.GetBitValue(headerValue, 4);
-				ShowDataDisplayCopyright = DataUtil.GetBitValue(headerValue, 5);
-				ShowDataDisplayPrevNext = DataUtil.GetBitValue(headerValue, 6);
-				headerValue = GetNumeric(16);
-				headerValue = ((headerValue is < 6 or > 20) ? 8 : headerValue);
-				BottomBorderFactor = (double)headerValue / 100.0;
-				ShowDataDisplayFontName = HeaderData[17];
-				if (ShowDataDisplayFontName == "")
-				{
-					ShowDataDisplayFontName = "Microsoft Sans Serif";
-				}
-				headerValue = GetNumeric(18);
-				headerValue = ((headerValue >= 0) ? headerValue : 0);
-				ShowDataDisplayFontBold = DataUtil.GetBitValue(headerValue, 1);
-				ShowDataDisplayFontItalic = DataUtil.GetBitValue(headerValue, 2);
-				ShowDataDisplayFontUnderline = DataUtil.GetBitValue(headerValue, 3);
-				ShowDataDisplayFontShadow = DataUtil.GetBitValue(headerValue, 4);
-				ShowDataDisplayFontOutline = DataUtil.GetBitValue(headerValue, 5);
-				headerValue = GetNumeric(19);
-				ShowDataDisplayIndicatorsFontSize = ((headerValue is < 8 or > 20) ? 8 : headerValue);
-				headerValue = GetNumeric(21);
-				ShowSongHeadings = ((headerValue is < 0 or > 3) ? 1 : headerValue);
-				headerValue = GetNumeric(22);
-				headerValue = ((headerValue < 0) ? 2 : headerValue);
-				UseShadowFont = DataUtil.GetBitValue(headerValue, 2);
-				ShowNotations = DataUtil.GetBitValue(headerValue, 3);
-				ShowCapoZero = DataUtil.GetBitValue(headerValue, 4);
-				ShowInterlace = DataUtil.GetBitValue(headerValue, 5);
-				UseOutlineFont = DataUtil.GetBitValue(headerValue, 6);
-				headerValue = GetNumeric(23);
-				ShowSongHeadingsAlign = ((headerValue is not (< 0 or > 4)) ? headerValue : 0);
-				headerValue = GetNumeric(25);
-				ShowLyrics = ((headerValue is < 0 or > 2) ? 2 : headerValue);
-				headerValue = GetNumeric(26);
-				ShowScreenColour[0] = ((HeaderData[26] == "" || !ValidateColour(headerValue)) ? DefaultBackColour : Color.FromArgb(Convert.ToInt32(headerValue)));
-				headerValue = GetNumeric(27);
-				ShowScreenColour[1] = ((HeaderData[27] == "" || !ValidateColour(headerValue)) ? ShowScreenColour[0] : Color.FromArgb(Convert.ToInt32(headerValue)));
-				headerValue = GetNumeric(28);
-				ShowScreenStyle = ((!(headerValue < 0 || headerValue > MaxBackgroundStyleIndex)) ? headerValue : 0);
-				headerValue = GetNumeric(29);
-				ShowFontColour[0] = ((HeaderData[29] == "" || !ValidateColour(headerValue)) ? DefaultForeColour : Color.FromArgb(Convert.ToInt32(headerValue)));
-				headerValue = GetNumeric(30);
-				ShowFontColour[1] = ((HeaderData[30] == "" || !ValidateColour(headerValue)) ? DefaultForeColour : Color.FromArgb(Convert.ToInt32(headerValue)));
-				headerValue = GetNumeric(31);
-				Folders[0].FontAlign[0] = ((headerValue is < 0 or > 3) ? 2 : headerValue);
-				headerValue = GetNumeric(32);
-				Folders[0].FontAlign[1] = ((headerValue is < 0 or > 3) ? 2 : headerValue);
-				headerValue = GetNumeric(50);
-				MediaOption = ((headerValue is not (< 0 or > 3)) ? headerValue : 0);
-				MediaLocation = HeaderData[51];
-				headerValue = GetNumeric(52);
-				MediaVolume = ((headerValue is < 0 or > 100) ? 50 : headerValue);
-				headerValue = GetNumeric(53);
-				MediaBalance = ((headerValue is not (< -100 or > 100)) ? headerValue : 0);
-				headerValue = GetNumeric(54);
-				MediaMute = DataUtil.GetBitValue(headerValue, 1);
-				MediaRepeat = DataUtil.GetBitValue(headerValue, 2);
-				MediaWidescreen = DataUtil.GetBitValue(headerValue, 3);
-				headerValue = GetNumeric(55);
-				MediaCaptureDeviceNumber = ((headerValue is < 1 or > 5) ? 1 : headerValue);
-				MediaOutputMonitorName = HeaderData[56];
-				BackgroundPicture = ProductStorage.ResolveLegacyBackground(HeaderData[61], RootAxicultusDir);
-				headerValue = GetNumeric(62);
-				BackgroundMode = (ImageMode)((headerValue is < 0 or > 2) ? 2 : headerValue);
-				headerValue = GetNumeric(63);
-				ShowVerticalAlign = ((headerValue is < 0 or > 2) ? 1 : headerValue);
-				headerValue = GetNumeric(64);
-				Folders[0].LeftMargin = ((headerValue is < 0 or > 40) ? 2 : headerValue);
-				headerValue = GetNumeric(65);
-				Folders[0].RightMargin = ((headerValue is < 0 or > 40) ? 2 : headerValue);
-				headerValue = GetNumeric(66);
-				Folders[0].BottomMargin = ((headerValue is not (< 0 or > 100)) ? headerValue : 0);
-				ShowItemTransition = GlobalImageCanvas.GetTransitionType(HeaderData[72]);
-				ShowSlideTransition = GlobalImageCanvas.GetTransitionType(HeaderData[73]);
+				ListFormat.Read(HeaderData);
 			}
 			PraiseBookTextStyle.ReadHeader(HeaderData, PraiseBookTextStyles, BlackScreenColour);
 			PB_ShowHeadings[0] = 1;
@@ -933,11 +847,11 @@ namespace Axicultus;
 						break;
 					}
 				case GapType.Default:
-					InItem.Format.ShowScreenColour[0] = ShowScreenColour[0].ToArgb();
-					InItem.Format.ShowScreenColour[1] = ShowScreenColour[1].ToArgb();
-					InItem.Format.ShowScreenStyle = ShowScreenStyle;
-					InItem.Format.BackgroundPicture = BackgroundPicture;
-					InItem.Format.BackgroundMode = BackgroundMode;
+					InItem.Format.ShowScreenColour[0] = ListFormat.ShowScreenColour[0].ToArgb();
+					InItem.Format.ShowScreenColour[1] = ListFormat.ShowScreenColour[1].ToArgb();
+					InItem.Format.ShowScreenStyle = ListFormat.ShowScreenStyle;
+					InItem.Format.BackgroundPicture = ListFormat.BackgroundPicture;
+					InItem.Format.BackgroundMode = ListFormat.BackgroundMode;
 					break;
 				default:
 					return "";
@@ -3499,12 +3413,12 @@ namespace Axicultus;
 
 		public static string GetMediaLocation(int InMediaOption, string InTitle1, string InTitle2, bool InUseDefaultFormat, string InType, string InMediaLocation, int InMediaCaptureDeviceNumber)
 		{
-			InMediaOption = ((InUseDefaultFormat && InType != "M") ? MediaOption : InMediaOption);
+			InMediaOption = ((InUseDefaultFormat && InType != "M") ? ListFormat.MediaOption : InMediaOption);
         return InMediaOption switch
         {
             1 => GetMediaFileName(InTitle1, InTitle2),
-            2 => (InUseDefaultFormat && InType != "M") ? MediaLocation : InMediaLocation,
-            3 => "<<Capture>>" + (InUseDefaultFormat ? MediaCaptureDeviceNumber.ToString() : InMediaCaptureDeviceNumber.ToString()),
+            2 => (InUseDefaultFormat && InType != "M") ? ListFormat.MediaLocation : InMediaLocation,
+            3 => "<<Capture>>" + (InUseDefaultFormat ? ListFormat.MediaCaptureDeviceNumber.ToString() : InMediaCaptureDeviceNumber.ToString()),
             _ => "",
         };
     }
@@ -4072,28 +3986,28 @@ namespace Axicultus;
 				Folders[0].LineSpacing[1] = Folders[folderNo].LineSpacing[1];
 			}
 			int headerValue = ExtractNumericData(InItem.Format.HeaderData[21]);
-			InItem.Format.ShowSongHeadings = ((headerValue is < 0 or > 3) ? ShowSongHeadings : headerValue);
+			InItem.Format.ShowSongHeadings = ((headerValue is < 0 or > 3) ? ListFormat.ShowSongHeadings : headerValue);
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[22]);
-			InItem.Format.UseShadowFont = ((headerValue < 0) ? UseShadowFont : DataUtil.GetBitValue(headerValue, 2));
-			InItem.Format.ShowNotations = ((headerValue < 0) ? ShowNotations : DataUtil.GetBitValue(headerValue, 3));
-			InItem.Format.ShowInterlace = ((headerValue < 0) ? ShowInterlace : DataUtil.GetBitValue(headerValue, 5));
-			InItem.Format.UseOutlineFont = ((headerValue < 0) ? UseOutlineFont : DataUtil.GetBitValue(headerValue, 6));
+			InItem.Format.UseShadowFont = ((headerValue < 0) ? ListFormat.UseShadowFont : DataUtil.GetBitValue(headerValue, 2));
+			InItem.Format.ShowNotations = ((headerValue < 0) ? ListFormat.ShowNotations : DataUtil.GetBitValue(headerValue, 3));
+			InItem.Format.ShowInterlace = ((headerValue < 0) ? ListFormat.ShowInterlace : DataUtil.GetBitValue(headerValue, 5));
+			InItem.Format.UseOutlineFont = ((headerValue < 0) ? ListFormat.UseOutlineFont : DataUtil.GetBitValue(headerValue, 6));
 			InItem.Format.HideDisplayPanel = ((headerValue >= 0) ? DataUtil.GetBitValue(headerValue, 7) : 0);
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[23]);
-			InItem.Format.ShowSongHeadingsAlign = ((headerValue is < 0 or > 4) ? ShowSongHeadingsAlign : headerValue);
+			InItem.Format.ShowSongHeadingsAlign = ((headerValue is < 0 or > 4) ? ListFormat.ShowSongHeadingsAlign : headerValue);
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[25]);
-			InItem.Format.ShowLyrics = ((headerValue is < 0 or > 2) ? ShowLyrics : headerValue);
+			InItem.Format.ShowLyrics = ((headerValue is < 0 or > 2) ? ListFormat.ShowLyrics : headerValue);
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[26]);
 			// SongFormat stores colours as ARGB ints: convert the Color result with .ToArgb() (FromArgb -> ToArgb round-trips the same value).
-			InItem.Format.ShowScreenColour[0] = ((InItem.Format.HeaderData[26] == "" || !ValidateColour(headerValue)) ? ShowScreenColour[0] : Color.FromArgb(Convert.ToInt32(headerValue))).ToArgb();
+			InItem.Format.ShowScreenColour[0] = ((InItem.Format.HeaderData[26] == "" || !ValidateColour(headerValue)) ? ListFormat.ShowScreenColour[0] : Color.FromArgb(Convert.ToInt32(headerValue))).ToArgb();
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[27]);
-			InItem.Format.ShowScreenColour[1] = ((InItem.Format.HeaderData[27] == "" || !ValidateColour(headerValue)) ? ShowScreenColour[0] : Color.FromArgb(Convert.ToInt32(headerValue))).ToArgb();
+			InItem.Format.ShowScreenColour[1] = ((InItem.Format.HeaderData[27] == "" || !ValidateColour(headerValue)) ? ListFormat.ShowScreenColour[0] : Color.FromArgb(Convert.ToInt32(headerValue))).ToArgb();
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[28]);
-			InItem.Format.ShowScreenStyle = ((headerValue < 0 || headerValue > MaxBackgroundStyleIndex) ? ShowScreenStyle : headerValue);
+			InItem.Format.ShowScreenStyle = ((headerValue < 0 || headerValue > MaxBackgroundStyleIndex) ? ListFormat.ShowScreenStyle : headerValue);
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[29]);
-			InItem.Format.ShowFontColour[0] = ((InItem.Format.HeaderData[29] == "" || !ValidateColour(headerValue)) ? ShowFontColour[0] : Color.FromArgb(Convert.ToInt32(headerValue))).ToArgb();
+			InItem.Format.ShowFontColour[0] = ((InItem.Format.HeaderData[29] == "" || !ValidateColour(headerValue)) ? ListFormat.ShowFontColour[0] : Color.FromArgb(Convert.ToInt32(headerValue))).ToArgb();
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[30]);
-			InItem.Format.ShowFontColour[1] = ((InItem.Format.HeaderData[30] == "" || !ValidateColour(headerValue)) ? ShowFontColour[1] : Color.FromArgb(Convert.ToInt32(headerValue))).ToArgb();
+			InItem.Format.ShowFontColour[1] = ((InItem.Format.HeaderData[30] == "" || !ValidateColour(headerValue)) ? ListFormat.ShowFontColour[1] : Color.FromArgb(Convert.ToInt32(headerValue))).ToArgb();
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[31]);
 			InItem.Format.ShowFontAlign[0] = ((headerValue is < 1 or > 3) ? Folders[0].FontAlign[0] : headerValue);
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[32]);
@@ -4127,16 +4041,16 @@ namespace Axicultus;
 			InItem.Format.PreviousTransposeOffset = InItem.Format.TransposeOffset;
 			InItem.Format.BackgroundPicture = ProductStorage.ResolveLegacyBackground(InItem.Format.HeaderData[61], RootAxicultusDir);
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[50]);
-			InItem.Format.MediaOption = ((headerValue is < 0 or > 3) ? MediaOption : headerValue);
+			InItem.Format.MediaOption = ((headerValue is < 0 or > 3) ? ListFormat.MediaOption : headerValue);
 			InItem.Format.MediaLocation = InItem.Format.HeaderData[51];
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[52]);
-			InItem.Format.MediaVolume = ((headerValue is < 0 or > 100) ? MediaVolume : headerValue);
+			InItem.Format.MediaVolume = ((headerValue is < 0 or > 100) ? ListFormat.MediaVolume : headerValue);
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[53]);
-			InItem.Format.MediaBalance = ((headerValue is < -100 or > 100) ? MediaBalance : headerValue);
+			InItem.Format.MediaBalance = ((headerValue is < -100 or > 100) ? ListFormat.MediaBalance : headerValue);
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[54]);
-			InItem.Format.MediaMute = ((headerValue < 0) ? MediaMute : DataUtil.GetBitValue(headerValue, 1));
-			InItem.Format.MediaRepeat = ((headerValue < 0) ? MediaRepeat : DataUtil.GetBitValue(headerValue, 2));
-			InItem.Format.MediaWidescreen = ((headerValue < 0) ? MediaWidescreen : DataUtil.GetBitValue(headerValue, 3));
+			InItem.Format.MediaMute = ((headerValue < 0) ? ListFormat.MediaMute : DataUtil.GetBitValue(headerValue, 1));
+			InItem.Format.MediaRepeat = ((headerValue < 0) ? ListFormat.MediaRepeat : DataUtil.GetBitValue(headerValue, 2));
+			InItem.Format.MediaWidescreen = ((headerValue < 0) ? ListFormat.MediaWidescreen : DataUtil.GetBitValue(headerValue, 3));
 			if (InItem.Type == "M")
 			{
 				InItem.Format.ShowSongHeadings = 0;
@@ -4147,9 +4061,9 @@ namespace Axicultus;
 			InItem.Format.MediaCaptureDeviceNumber = ((headerValue is < 1 or > 5) ? 1 : headerValue);
 			InItem.Format.MediaOutputMonitorName = InItem.Format.HeaderData[56];
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[62]);
-			InItem.Format.BackgroundMode = (ImageMode)((headerValue is < 0 or > 2) ? ((int)BackgroundMode) : headerValue);
+			InItem.Format.BackgroundMode = (ImageMode)((headerValue is < 0 or > 2) ? ((int)ListFormat.BackgroundMode) : headerValue);
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[63]);
-			InItem.Format.ShowVerticalAlign = ((headerValue is < 0 or > 2) ? ShowVerticalAlign : headerValue);
+			InItem.Format.ShowVerticalAlign = ((headerValue is < 0 or > 2) ? ListFormat.ShowVerticalAlign : headerValue);
 			var marginFolder = Folders[Math.Max(0, folderNo)];
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[64]);
 			InItem.Format.ShowLeftMargin = ((headerValue is < 0 or > 40) ? marginFolder.LeftMargin : headerValue);
@@ -4163,7 +4077,7 @@ namespace Axicultus;
 			}
 			else
 			{
-				InItem.Format.ShowItemTransition = ShowItemTransition;
+				InItem.Format.ShowItemTransition = ListFormat.ShowItemTransition;
 			}
 			if (InItem.Format.HeaderData[73] != "")
 			{
@@ -4171,7 +4085,7 @@ namespace Axicultus;
 			}
 			else
 			{
-				InItem.Format.ShowSlideTransition = ShowSlideTransition;
+				InItem.Format.ShowSlideTransition = ListFormat.ShowSlideTransition;
 			}
 			InItem.Format.FormatString = InFormatString;
 			InItem.UseDefaultFormat = ((InFormatString == "") ? true : false);

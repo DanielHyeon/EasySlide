@@ -841,11 +841,11 @@ namespace Axicultus;
 			string backgroundImagePath = "";
 			if (InItem.UseDefaultFormat)
 			{
-				if (File.Exists(BackgroundPicture))
+				if (File.Exists(ListFormat.BackgroundPicture))
 				{
-					backgroundImagePath = BackgroundPicture;
+					backgroundImagePath = ListFormat.BackgroundPicture;
 				}
-				picMode = BackgroundMode;
+				picMode = ListFormat.BackgroundMode;
 			}
 			else
 			{
@@ -857,9 +857,9 @@ namespace Axicultus;
 				}
 				else if (InItem.Type == "I" && InItem.Format.TempImageFileName == "")
 				{
-					InItem.Format.ShowScreenColour[0] = ShowScreenColour[0].ToArgb();
-					InItem.Format.ShowScreenColour[1] = ShowScreenColour[1].ToArgb();
-					InItem.Format.ShowScreenStyle = ShowScreenStyle;
+					InItem.Format.ShowScreenColour[0] = ListFormat.ShowScreenColour[0].ToArgb();
+					InItem.Format.ShowScreenColour[1] = ListFormat.ShowScreenColour[1].ToArgb();
+					InItem.Format.ShowScreenStyle = ListFormat.ShowScreenStyle;
 				}
 			}
 			if (backgroundImagePath == "")
@@ -1483,7 +1483,6 @@ namespace Axicultus;
 
 		public static string GetListFormat(string InFormatString)
 		{
-			int mediaFlags = MediaMute + MediaRepeat * 2 + MediaWidescreen * 4;
 			StringBuilder stringBuilder = new();
 			if (InFormatString != "")
 			{
@@ -1491,41 +1490,7 @@ namespace Axicultus;
 			}
 			else
 			{
-				stringBuilder.AppendFormat("{0}={1}>", 11, Convert.ToString(PanelBackColour.ToArgb()));
-				stringBuilder.AppendFormat("{0}={1}>", 12, PanelBackColourTransparent);
-				stringBuilder.AppendFormat("{0}={1}>", 13, Convert.ToString(PanelTextColour.ToArgb()));
-				stringBuilder.AppendFormat("{0}={1}>", 14, PanelTextColourAsRegion1);
-				stringBuilder.AppendFormat("{0}={1}>", 15, ShowDataDisplayMode + ShowDataDisplaySlides * 2 + ShowDataDisplaySongs * 4 + ShowDataDisplayTitle * 8 + ShowDataDisplayCopyright * 16 + ShowDataDisplayPrevNext * 32);
-				stringBuilder.AppendFormat("{0}={1}>", 16, Convert.ToString((int)(BottomBorderFactor * 100.0)));
-				stringBuilder.AppendFormat("{0}={1}>", 17, ShowDataDisplayFontName);
-				stringBuilder.AppendFormat("{0}={1}>", 18, ShowDataDisplayFontBold + ShowDataDisplayFontItalic * 2 + ShowDataDisplayFontUnderline * 4 + ShowDataDisplayFontShadow * 8 + ShowDataDisplayFontOutline * 16);
-				stringBuilder.AppendFormat("{0}={1}>", 19, ShowDataDisplayIndicatorsFontSize);
-				stringBuilder.AppendFormat("{0}={1}>", 21, ShowSongHeadings);
-				stringBuilder.AppendFormat("{0}={1}>", 23, ShowSongHeadingsAlign);
-				stringBuilder.AppendFormat("{0}={1}>", 22, UseShadowFont * 2 + ShowNotations * 4 + ShowCapoZero * 8 + ShowInterlace * 16 + UseOutlineFont * 32);
-				stringBuilder.AppendFormat("{0}={1}>", 25, ShowLyrics);
-				stringBuilder.AppendFormat("{0}={1}>", 26, Convert.ToString(ShowScreenColour[0].ToArgb()));
-				stringBuilder.AppendFormat("{0}={1}>", 27, Convert.ToString(ShowScreenColour[1].ToArgb()));
-				stringBuilder.AppendFormat("{0}={1}>", 28, ShowScreenStyle.ToString());
-				stringBuilder.AppendFormat("{0}={1}>", 29, Convert.ToString(ShowFontColour[0].ToArgb()));
-				stringBuilder.AppendFormat("{0}={1}>", 30, Convert.ToString(ShowFontColour[1].ToArgb()));
-				stringBuilder.AppendFormat("{0}={1}>", 31, Folders[0].FontAlign[0]);
-				stringBuilder.AppendFormat("{0}={1}>", 32, Folders[0].FontAlign[1]);
-				stringBuilder.AppendFormat("{0}={1}>", 50, MediaOption);
-				stringBuilder.AppendFormat("{0}={1}>", 51, MediaLocation);
-				stringBuilder.AppendFormat("{0}={1}>", 52, MediaVolume);
-				stringBuilder.AppendFormat("{0}={1}>", 53, MediaBalance);
-				stringBuilder.AppendFormat("{0}={1}>", 54, mediaFlags.ToString());
-				stringBuilder.AppendFormat("{0}={1}>", 55, MediaCaptureDeviceNumber.ToString());
-				stringBuilder.AppendFormat("{0}={1}>", 56, MediaOutputMonitorName);
-				stringBuilder.AppendFormat("{0}={1}>", 61, BackgroundPicture);
-				stringBuilder.AppendFormat("{0}={1}>", 62, Convert.ToString((int)BackgroundMode));
-				stringBuilder.AppendFormat("{0}={1}>", 63, ShowVerticalAlign);
-				stringBuilder.AppendFormat("{0}={1}>", 64, Folders[0].LeftMargin);
-				stringBuilder.AppendFormat("{0}={1}>", 65, Folders[0].RightMargin);
-				stringBuilder.AppendFormat("{0}={1}>", 66, Folders[0].BottomMargin);
-				stringBuilder.AppendFormat("{0}={1}>", 72, GlobalImageCanvas.GetTransitionText(ShowItemTransition));
-				stringBuilder.AppendFormat("{0}={1}>", 73, GlobalImageCanvas.GetTransitionText(ShowSlideTransition));
+				ListFormat.AppendTo(stringBuilder);
 				for (int part = 0; part < PraiseBookTextStyles.Length; part++)
 				{
 					PraiseBookTextStyles[part].AppendToHeader(stringBuilder, part);

@@ -103,10 +103,10 @@ internal static partial class Program
 
     private static int Run(string settings, string[] phases)
     {
-        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys")).ToArray();
+        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat")).ToArray();
         if (phases.Length == 0 || unknown.Length > 0)
         {
-            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys)");
+            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat)");
             return 5;
         }
         _phases = phases;
@@ -218,6 +218,7 @@ internal static partial class Program
                 Step("smoke:report");
                 Log("SMOKE", $"idle {shown.ElapsedMilliseconds} ms; start-up PowerPoint attaches done={attached}");
                 Report(form);
+                if (_phases.Contains("listformat")) ListFormatPhase();
                 if (_phases.Contains("turncost")) await TurnCostPhase(form);
                 if (_phases.Contains("captiontab")) await CaptionTabPhase(form);
                 if (_phases.Contains("captionshow")) await CaptionShowPhase(form);

@@ -150,12 +150,12 @@ with(StringComparer.OrdinalIgnoreCase), 			".bmp", ".jpg", ".jpeg", ".ico", ".gi
 						}
 					case GapType.Default:
 						InItem.UseDefaultFormat = false;
-						InItem.Format.ShowScreenColour[0] = ShowScreenColour[0].ToArgb();
-						InItem.Format.ShowScreenColour[1] = ShowScreenColour[1].ToArgb();
-						InItem.Format.ShowScreenStyle = ShowScreenStyle;
-						InItem.Format.TempImageFileName = BackgroundPicture;
-						InItem.Format.BackgroundPicture = BackgroundPicture;
-						InItem.Format.BackgroundMode = BackgroundMode;
+						InItem.Format.ShowScreenColour[0] = ListFormat.ShowScreenColour[0].ToArgb();
+						InItem.Format.ShowScreenColour[1] = ListFormat.ShowScreenColour[1].ToArgb();
+						InItem.Format.ShowScreenStyle = ListFormat.ShowScreenStyle;
+						InItem.Format.TempImageFileName = ListFormat.BackgroundPicture;
+						InItem.Format.BackgroundPicture = ListFormat.BackgroundPicture;
+						InItem.Format.BackgroundMode = ListFormat.BackgroundMode;
 						InItem.Format.ShowSlideTransition = (GapItemUseFade ? 15 : 0);
 						break;
 				}
@@ -224,7 +224,7 @@ with(StringComparer.OrdinalIgnoreCase), 			".bmp", ".jpg", ".jpeg", ".ico", ".gi
 			else
 			{
 				ReferenceAlertFont = GetReusedFont(ReferenceAlertFont, ref ReferenceAlertFontKey, ReferenceAlert.FontName, ReferenceAlert.FontSize, ReferenceAlert.Bold, ReferenceAlert.Italic, ReferenceAlert.Underline);
-				InScreen.LoadRef(InItem, DataUtil.Left(referenceText, 50), ReferenceAlert.Duration, ReferenceAlertFont, ReferenceAlert.Scroll, ReferenceAlert.Flash, ReferenceAlert.Transparent, ReferenceAlert.Shadow, ReferenceAlert.Outline, ReferenceAlert.TextColour, ReferenceAlert.BackColour, ReferenceAlert.TextAlign, ReferenceAlert.VerticalAlign, BottomBorderFactor);
+				InScreen.LoadRef(InItem, DataUtil.Left(referenceText, 50), ReferenceAlert.Duration, ReferenceAlertFont, ReferenceAlert.Scroll, ReferenceAlert.Flash, ReferenceAlert.Transparent, ReferenceAlert.Shadow, ReferenceAlert.Outline, ReferenceAlert.TextColour, ReferenceAlert.BackColour, ReferenceAlert.TextAlign, ReferenceAlert.VerticalAlign, ListFormat.BottomBorderFactor);
 			}
 		}
 
@@ -281,7 +281,7 @@ with(StringComparer.OrdinalIgnoreCase), 			".bmp", ".jpg", ".jpeg", ".ico", ".gi
 				{
 					using Graphics g = Graphics.FromImage(image);
 					Graphics pattern = g;
-					BackPattern.Fill(ref pattern, ShowScreenColour[0], ShowScreenColour[1], ShowScreenStyle, Buffer_LS_Width, Buffer_LS_Height, ref DefaultBackgroundID);
+					BackPattern.Fill(ref pattern, ListFormat.ShowScreenColour[0], ListFormat.ShowScreenColour[1], ListFormat.ShowScreenStyle, Buffer_LS_Width, Buffer_LS_Height, ref DefaultBackgroundID);
 				}
 				catch
 				{
