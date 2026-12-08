@@ -438,9 +438,9 @@ namespace Axicultus;
 
 		public static string RemoveMusicSym(string InString)
 		{
-			if (DataUtil.Right(InString, MusicSymLen) == " <#>")
+			if (DataUtil.Right(InString, MusicSym.Length) == MusicSym)
 			{
-				return DataUtil.Left(InString, InString.Length - MusicSymLen);
+				return DataUtil.Left(InString, InString.Length - MusicSym.Length);
 			}
 			return InString;
 		}
@@ -520,7 +520,7 @@ namespace Axicultus;
 						InItem.Category = DataUtil.GetDataString(dr, "category");
 						InItem.RotateString = ExtractSettings(DataUtil.GetDataString(dr, "SETTINGS"), SettingsCategory.RotateString);
 						GetRotationStyle(ref InItem);
-						if ((ListViewNotations == null) | (InItem.LyricsAndNotationsList == null))
+						if (InItem.LyricsAndNotationsList == null)
 						{
 							InItem.CompleteLyrics = "";
 						}

@@ -619,8 +619,6 @@ namespace Axicultus;
 
 		public static readonly ImageTransitionControl tempScreen = new();
 
-		public static ListView ListViewNotations = new();
-
 
 		public static readonly Color TransparentColour = Color.FromArgb(255, 16, 0, 16);
 
@@ -712,7 +710,7 @@ namespace Axicultus;
 
 		public static readonly EditHistory InfoScreenHistory = new("infoscreeneditlist");
 
-		public static int ThumbImagesPerRow = 3;
+		public const int ThumbImagesPerRow = 3;
 
 		public static SongSettings PreviewItem = new();
 
@@ -757,10 +755,6 @@ namespace Axicultus;
         public static BibleVerseLocationList HB_VersesLocation = new();
 
 		//public static DBEngine DAODBEngine_definst = new DBEngine();//"DAO.DBEngine.120");
-
-		internal static int MaxBackgroundStyleIndex;
-
-		private static int MusicSymLen = " <#>".Length;
 
 		public static readonly double TopBorderFactor = 0.022000000476837159;
 

@@ -369,7 +369,6 @@ public partial class FrmMain : Form
 
     private void FormatPowerPointThumbContainers(PowerPointThumbnailPanel panel, int count)
     {
-        Gf.ThumbImagesPerRow = 3;
         panel.SetSlideCount(count, toolTip1, index =>
         {
             var canvas = new ImageCanvas

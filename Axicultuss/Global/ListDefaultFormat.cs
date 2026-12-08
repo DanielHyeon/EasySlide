@@ -120,7 +120,7 @@ internal sealed class ListDefaultFormat
 		headerValue = Numeric(27);
 		ShowScreenColour[1] = ((header[27] == "" || !Gf.ValidateColour(headerValue)) ? ShowScreenColour[0] : Color.FromArgb(Convert.ToInt32(headerValue)));
 		headerValue = Numeric(28);
-		ShowScreenStyle = ((!(headerValue < 0 || headerValue > Gf.MaxBackgroundStyleIndex)) ? headerValue : 0);
+		ShowScreenStyle = ((!(headerValue < 0 || headerValue > Patterns.MaxStyleIndex)) ? headerValue : 0);
 		headerValue = Numeric(29);
 		ShowFontColour[0] = ((header[29] == "" || !Gf.ValidateColour(headerValue)) ? Gf.DefaultForeColour : Color.FromArgb(Convert.ToInt32(headerValue)));
 		headerValue = Numeric(30);
