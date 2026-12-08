@@ -47,23 +47,22 @@ namespace Axicultus;
 			base.Top = windowTop;
 			base.Left = windowLeft;
 			LoadAlertList();
-			cbParentalAlert.Text = Gf.ParentalAlertDetails;
+			cbParentalAlert.Text = Gf.Alert.ParentalDetails;
 			Parental_Flash.Checked = Gf.ParentalAlertFlash;
 			Parental_Scroll.Checked = Gf.ParentalAlertScroll;
 			Parental_Transparent.Checked = Gf.ParentalAlertTransparent;
 			ParentalPrefix.Text = Gf.ParentalAlertHeading + " ";
-			cbMessageAlert.Text = Gf.MessageAlertDetails;
+			cbMessageAlert.Text = Gf.Alert.MessageDetails;
 			Message_Flash.Checked = Gf.MessageAlertFlash;
 			Message_Scroll.Checked = Gf.MessageAlertScroll;
 			Message_Transparent.Checked = Gf.MessageAlertTransparent;
-			tbLyricsAlert.Text = Gf.LyricsAlertDetails;
+			tbLyricsAlert.Text = Gf.Alert.LyricsDetails;
 			TimerRestoreWindow.Start();
 		}
 
 		private void BtnStop_Click(object sender, EventArgs e)
 		{
-			Gf.MessageAlertLive = false;
-			Gf.ParentalAlertLive = false;
+			Gf.Alert.StopLive();
 		}
 
 		private void BtnCancel_Click(object sender, EventArgs e)
@@ -79,8 +78,8 @@ namespace Axicultus;
 
 		private void ParentalShow_Click(object sender, EventArgs e)
 		{
-			Gf.ParentalAlertDetails = DataUtil.Trim(cbParentalAlert.Text);
-			if (!(Gf.ParentalAlertDetails == ""))
+			Gf.Alert.ParentalDetails = DataUtil.Trim(cbParentalAlert.Text);
+			if (!(Gf.Alert.ParentalDetails == ""))
 			{
 				Gf.RecordAlertHistory(cbParentalAlert, Gf.ParentalDataFile);
 				this.OnMessage(1, "");
@@ -89,8 +88,8 @@ namespace Axicultus;
 
 		private void MessageShow_Click(object sender, EventArgs e)
 		{
-			Gf.MessageAlertDetails = DataUtil.Trim(cbMessageAlert.Text);
-			if (!(Gf.MessageAlertDetails == ""))
+			Gf.Alert.MessageDetails = DataUtil.Trim(cbMessageAlert.Text);
+			if (!(Gf.Alert.MessageDetails == ""))
 			{
 				cbMessageAlert.Text = DataUtil.Trim(cbMessageAlert.Text);
 				Gf.RecordAlertHistory(cbMessageAlert, Gf.AlertsDataFile);
@@ -113,9 +112,9 @@ namespace Axicultus;
 
 		private void TimerRestoreWindow_Tick(object sender, EventArgs e)
 		{
-			if (Gf.AlertRestoreWindow)
+			if (Gf.Alert.RestoreWindow)
 			{
-				Gf.AlertRestoreWindow = false;
+				Gf.Alert.RestoreWindow = false;
 				if (base.WindowState == FormWindowState.Minimized)
 				{
 					base.WindowState = FormWindowState.Normal;
@@ -143,7 +142,7 @@ namespace Axicultus;
 		{
 			cbMessageAlert.Items.Clear();
 			cbMessageAlert.Text = "";
-			Gf.MessageAlertDetails = "";
+			Gf.Alert.MessageDetails = "";
 			Gf.SaveComboBoxToTextFile(ref cbMessageAlert, Gf.AlertsDataFile);
 		}
 
@@ -151,7 +150,7 @@ namespace Axicultus;
 		{
 			cbParentalAlert.Items.Clear();
 			cbParentalAlert.Text = "";
-			Gf.ParentalAlertDetails = "";
+			Gf.Alert.ParentalDetails = "";
 			Gf.SaveComboBoxToTextFile(ref cbParentalAlert, Gf.ParentalDataFile);
 		}
 
@@ -172,8 +171,8 @@ namespace Axicultus;
 
 		private void LyricsShow_Click(object sender, EventArgs e)
 		{
-			Gf.LyricsAlertDetails = DataUtil.Trim(tbLyricsAlert.Text);
-			if (!(Gf.LyricsAlertDetails == ""))
+			Gf.Alert.LyricsDetails = DataUtil.Trim(tbLyricsAlert.Text);
+			if (!(Gf.Alert.LyricsDetails == ""))
 			{
 				tbLyricsAlert.Text = DataUtil.Trim(tbLyricsAlert.Text);
 				this.OnMessage(2, "");
@@ -183,7 +182,7 @@ namespace Axicultus;
 		private void btnClearLyrics_Click(object sender, EventArgs e)
 		{
 			tbLyricsAlert.Text = "";
-			Gf.LyricsAlertDetails = "";
+			Gf.Alert.LyricsDetails = "";
 			this.OnMessage(2, "");
 		}
 	}

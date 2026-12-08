@@ -2732,81 +2732,40 @@ namespace Axicultus;
 		// GetMusicFileName methods redirect to GetMediaFileName for compatibility
 		public static void AlertSettings(AlertType InAlertType)
 		{
-			ParentalAlertLive = false;
-			MessageAlertLive = false;
-			AlertTimeRemaining = 0;
+			Alert.StopLive();
+			Alert.TimeRemaining = 0;
 			switch (InAlertType)
 			{
 				case AlertType.Parental:
-					Alert_OriginalMessage = DataUtil.Trim(ParentalAlertHeading) + " " + ParentalAlertDetails;
-					Alert_TextAlign = ParentalAlertTextAlign;
-					Alert_VerticalAlign = ParentalAlertVerticalAlign;
-					Alert_TextColour = ParentalAlertTextColour;
-					Alert_BackColour = ParentalAlertBackColour;
-					Alert_Flash = ParentalAlertFlash;
-					Alert_Scroll = ParentalAlertScroll;
-					Alert_Transparent = ParentalAlertTransparent;
-					AlertTimeRemaining = ParentalAlertDuration;
-					Alert_UserFont = GetReusedFont(Alert_UserFont, ref AlertUserFontKey, ParentalAlertFontName, ParentalAlertFontSize, ParentalAlertBold, ParentalAlertItalic, ParentalAlertUnderline);
-					Alert_UserFontShadow = ParentalAlertShadow;
-					Alert_UserFontOutline = ParentalAlertOutline;
-					BuildAlertSequence();
-					ParentalAlertLive = true;
+					Alert.Text = DataUtil.Trim(ParentalAlertHeading) + " " + Alert.ParentalDetails;
+					Alert.TextAlign = ParentalAlertTextAlign;
+					Alert.VerticalAlign = ParentalAlertVerticalAlign;
+					Alert.TextColour = ParentalAlertTextColour;
+					Alert.BackColour = ParentalAlertBackColour;
+					Alert.Flash = ParentalAlertFlash;
+					Alert.Scroll = ParentalAlertScroll;
+					Alert.Transparent = ParentalAlertTransparent;
+					Alert.TimeRemaining = ParentalAlertDuration;
+					Alert.Font = GetReusedFont(Alert.Font, ref Alert.FontKey, ParentalAlertFontName, ParentalAlertFontSize, ParentalAlertBold, ParentalAlertItalic, ParentalAlertUnderline);
+					Alert.FontShadow = ParentalAlertShadow;
+					Alert.FontOutline = ParentalAlertOutline;
+					Alert.ParentalLive = true;
 					break;
 				case AlertType.Message:
-					Alert_OriginalMessage = MessageAlertDetails;
-					Alert_TextAlign = MessageAlertTextAlign;
-					Alert_VerticalAlign = MessageAlertVerticalAlign;
-					Alert_TextColour = MessageAlertTextColour;
-					Alert_BackColour = MessageAlertBackColour;
-					Alert_Flash = MessageAlertFlash;
-					Alert_Scroll = MessageAlertScroll;
-					Alert_Transparent = MessageAlertTransparent;
-					AlertTimeRemaining = MessageAlertDuration;
-					Alert_UserFont = GetReusedFont(Alert_UserFont, ref AlertUserFontKey, MessageAlertFontName, MessageAlertFontSize, MessageAlertBold, MessageAlertItalic, MessageAlertUnderline);
-					Alert_UserFontShadow = MessageAlertShadow;
-					Alert_UserFontOutline = MessageAlertOutline;
-					BuildAlertSequence();
-					MessageAlertLive = true;
+					Alert.Text = Alert.MessageDetails;
+					Alert.TextAlign = MessageAlertTextAlign;
+					Alert.VerticalAlign = MessageAlertVerticalAlign;
+					Alert.TextColour = MessageAlertTextColour;
+					Alert.BackColour = MessageAlertBackColour;
+					Alert.Flash = MessageAlertFlash;
+					Alert.Scroll = MessageAlertScroll;
+					Alert.Transparent = MessageAlertTransparent;
+					Alert.TimeRemaining = MessageAlertDuration;
+					Alert.Font = GetReusedFont(Alert.Font, ref Alert.FontKey, MessageAlertFontName, MessageAlertFontSize, MessageAlertBold, MessageAlertItalic, MessageAlertUnderline);
+					Alert.FontShadow = MessageAlertShadow;
+					Alert.FontOutline = MessageAlertOutline;
+					Alert.MessageLive = true;
 					break;
-			}
-		}
-
-		public static void BuildAlertSequence()
-		{
-			string flashSequence = "";
-			if (Alert_Flash)
-			{
-				flashSequence = "R" + '>' + "R" + '>' + "R" + '>' + "R" + '>';
-			}
-			Alert_FormatSequence = flashSequence;
-			bool scrollMessage = Alert_Scroll;
-			if ((Alert_OriginalMessage.Length + 30) * AlertGap > AlertTimeRemaining)
-			{
-				scrollMessage = false;
-			}
-			if (scrollMessage)
-			{
-				for (int i = 0; i < Alert_OriginalMessage.Length; i++)
-				{
-					Alert_FormatSequence = Alert_FormatSequence + "S" + '>';
-				}
-			}
-			else if (!scrollMessage)
-			{
-				for (int i = 0; i < Alert_OriginalMessage.Length; i++)
-				{
-					Alert_FormatSequence = Alert_FormatSequence + "A" + '>';
-				}
-			}
-			Alert_FormatSequence += flashSequence;
-			for (int i = 1; i <= 30; i++)
-			{
-				Alert_FormatSequence = Alert_FormatSequence + "A" + '>';
-			}
-			if (Alert_Scroll)
-			{
-				Alert_FormatSequence = Alert_FormatSequence + "C" + '>';
 			}
 		}
 

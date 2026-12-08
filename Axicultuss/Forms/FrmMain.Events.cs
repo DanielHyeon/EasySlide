@@ -79,7 +79,7 @@ public partial class FrmMain : Form
         switch (MsgCode)
         {
             case 0:
-                Gf.MessageAlertRequested = true;
+                Gf.Alert.MessageRequested = true;
                 if (!Gf.ShowRunning)
                 {
                     GoLive(InStatus: true);
@@ -90,7 +90,7 @@ public partial class FrmMain : Form
                 }
                 break;
             case 1:
-                Gf.ParentalAlertRequested = true;
+                Gf.Alert.ParentalRequested = true;
                 if (!Gf.ShowRunning)
                 {
                     GoLive(InStatus: true);

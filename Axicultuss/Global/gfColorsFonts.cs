@@ -131,12 +131,11 @@ namespace Axicultus;
 			InCombo.Items.Add("20");
 		}
 
-		// The requests ReferenceAlertFont and Alert_UserFont were last made for (GetReusedFont).
+		// The request ReferenceAlertFont was last made for (GetReusedFont).
 		private static string ReferenceAlertFontKey;
-		private static string AlertUserFontKey;
 
 		/// <summary>
-		/// For a font kept in one Gf field and replaced on every use (ReferenceAlertFont, Alert_UserFont):
+		/// For a font kept in one field and replaced on every use (ReferenceAlertFont, Alert.Font):
 		/// returns <paramref name="current"/> when it was made for the same request (name, size, style),
 		/// otherwise a new font from GetNewFont, and disposes the one it replaces. Those fields are only read
 		/// on the UI thread, for name, size and style, by calls that keep nothing (LoadRef, StartAlert), so

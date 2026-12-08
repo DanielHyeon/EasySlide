@@ -855,17 +855,11 @@ namespace Axicultus;
 
 		public static string UserString = "";
 
-		public static bool AlertRestoreWindow = false;
+		public static readonly AlertState Alert = new();
 
 		public static string ParentalAlertHeading = "Parental Alert:";
 
 		public static int ParentalAlertDuration = 20;
-
-		public static string ParentalAlertDetails = "";
-
-		public static bool ParentalAlertLive = false;
-
-		public static bool ParentalAlertRequested = false;
 
 		public static int ParentalAlertTextAlign = 3;
 
@@ -898,12 +892,6 @@ namespace Axicultus;
 		public static bool ParentalAlertOutline = false;
 
 		public static int MessageAlertDuration = 20;
-
-		public static string MessageAlertDetails = "";
-
-		public static bool MessageAlertLive = false;
-
-		public static bool MessageAlertRequested = false;
 
 		public static int MessageAlertTextAlign = 2;
 
@@ -981,8 +969,6 @@ namespace Axicultus;
 
 		public static Font ReferenceAlertFont = new("Microsoft Sans Serif", 30f);
 
-		public static string LyricsAlertDetails = "";
-
 		public static int TotalMusicFiles = -1;
 
 		private static readonly HashSet<string> MediaTitles = [with(StringComparer.OrdinalIgnoreCase)];
@@ -1009,8 +995,6 @@ namespace Axicultus;
 		public static bool LiveCamWidescreen = false;
 
 		public static bool LiveCamNoPanelOverlay = false;
-
-		public static int AlertTimeRemaining = 0;
 
 		public static bool DMAlwaysUseSecondaryMonitor = true;
 
@@ -1170,30 +1154,6 @@ namespace Axicultus;
 
 		public static int PowerpointListingStyle = 0;
 		public static PowerPointSortOrder PowerPointSourceOrder = PowerPointSortOrder.HymnNumber;
-
-		public static bool Alert_Scroll = true;
-
-		public static bool Alert_Flash = true;
-
-		public static bool Alert_Transparent = true;
-
-		public static string Alert_OriginalMessage = "";
-
-		public static string Alert_FormatSequence = "";
-
-		public static Color Alert_TextColour = Color.Red;
-
-		public static Color Alert_BackColour = Color.White;
-
-		public static int Alert_TextAlign = 3;
-
-		public static int Alert_VerticalAlign = 2;
-
-		public static Font Alert_UserFont = new("Microsoft Sans Serif", 30f);
-
-		public static bool Alert_UserFontShadow = true;
-
-		public static bool Alert_UserFontOutline = true;
 
 		public static int ShowRunning_ShowVerticalAlign = 0;
 

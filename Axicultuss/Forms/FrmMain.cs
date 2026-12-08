@@ -4759,8 +4759,7 @@ public partial class FrmMain : Form
                     EnsureLiveShowWindow();
                 }
             });
-            Gf.ParentalAlertLive = false;
-            Gf.MessageAlertLive = false;
+            Gf.Alert.StopLive();
             if (Gf.OutputItem.CurItemNo == 0)
             {
                 CopyPreviewToOutput();
@@ -4867,8 +4866,7 @@ public partial class FrmMain : Form
             Cursor.Current = Cursors.Default;
             Cursor.Hide();
             Cursor.Show();
-            Gf.ParentalAlertLive = false;
-            Gf.MessageAlertLive = false;
+            Gf.Alert.StopLive();
             if (Gf.OutputItem.CurItemNo == 0)
             {
                 CopyPreviewToOutput();
@@ -5427,13 +5425,7 @@ public partial class FrmMain : Form
 
     private void Menu_StopAlert_Click(object sender, EventArgs e)
     {
-        ShowStopAlert();
-    }
-
-    private static void ShowStopAlert()
-    {
-        Gf.ParentalAlertLive = false;
-        Gf.MessageAlertLive = false;
+        Gf.Alert.StopLive();
     }
 
     private void Menu_AddSong_Click(object sender, EventArgs e)
@@ -5890,11 +5882,11 @@ public partial class FrmMain : Form
     {
         if (Gf.FormInUse<FrmShowAlert>())
         {
-            Gf.AlertRestoreWindow = true;
+            Gf.Alert.RestoreWindow = true;
             return;
         }
-        Gf.MessageAlertRequested = false;
-        Gf.ParentalAlertRequested = false;
+        Gf.Alert.MessageRequested = false;
+        Gf.Alert.ParentalRequested = false;
         try
         {
             AlertWindow.Show();
@@ -8970,7 +8962,7 @@ public partial class FrmMain : Form
 
     private void SendLyricsMonitorMessage()
     {
-        Gf.LyricsAlertDetails = DataUtil.Trim(OutputTextBoxLM.Text);
+        Gf.Alert.LyricsDetails = DataUtil.Trim(OutputTextBoxLM.Text);
         OutputTextBoxLM.Text = DataUtil.Trim(OutputTextBoxLM.Text);
         AlertWindow_OnMessage(2, "");
     }

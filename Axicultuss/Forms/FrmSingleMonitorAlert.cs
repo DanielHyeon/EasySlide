@@ -27,12 +27,12 @@ namespace Axicultus;
 			Message_Scroll.Checked = Gf.MessageAlertScroll;
 			Message_Flash.Checked = Gf.MessageAlertFlash;
 			Message_Transparent.Checked = Gf.MessageAlertTransparent;
-			cbMessageAlert.Text = Gf.MessageAlertDetails;
+			cbMessageAlert.Text = Gf.Alert.MessageDetails;
 			cbMessageAlert.SelectAll();
 			Parental_Scroll.Checked = Gf.ParentalAlertScroll;
 			Parental_Flash.Checked = Gf.ParentalAlertFlash;
 			Parental_Transparent.Checked = Gf.ParentalAlertTransparent;
-			cbParentalAlert.Text = Gf.ParentalAlertDetails;
+			cbParentalAlert.Text = Gf.Alert.ParentalDetails;
 			ParentalPrefix.Text = Gf.ParentalAlertHeading + " ";
 			Cursor.Position = new Point(270, base.Top + 12);
 			Cursor.Show();
@@ -46,15 +46,15 @@ namespace Axicultus;
 
 		private void MessageShow_Click(object sender, EventArgs e)
 		{
-			Gf.MessageAlertDetails = DataUtil.Trim(cbMessageAlert.Text);
-			if (!(Gf.MessageAlertDetails == ""))
+			Gf.Alert.MessageDetails = DataUtil.Trim(cbMessageAlert.Text);
+			if (!(Gf.Alert.MessageDetails == ""))
 			{
 				cbMessageAlert.Text = DataUtil.Trim(cbMessageAlert.Text);
 				Gf.RecordAlertHistory(cbMessageAlert, Gf.AlertsDataFile);
 				Gf.MessageAlertScroll = Message_Scroll.Checked;
 				Gf.MessageAlertFlash = Message_Flash.Checked;
 				Gf.MessageAlertTransparent = Message_Transparent.Checked;
-				Gf.MessageAlertDetails = cbMessageAlert.Text;
+				Gf.Alert.MessageDetails = cbMessageAlert.Text;
 				base.DialogResult = DialogResult.OK;
 				Gf.AlertSettings(AlertType.Message);
 				Close();
@@ -63,14 +63,14 @@ namespace Axicultus;
 
 		private void ParentalShow_Click(object sender, EventArgs e)
 		{
-			Gf.ParentalAlertDetails = DataUtil.Trim(cbParentalAlert.Text);
-			if (!(Gf.ParentalAlertDetails == ""))
+			Gf.Alert.ParentalDetails = DataUtil.Trim(cbParentalAlert.Text);
+			if (!(Gf.Alert.ParentalDetails == ""))
 			{
 				Gf.RecordAlertHistory(cbParentalAlert, Gf.ParentalDataFile);
 				Gf.ParentalAlertScroll = Parental_Scroll.Checked;
 				Gf.ParentalAlertFlash = Parental_Flash.Checked;
 				Gf.ParentalAlertTransparent = Parental_Transparent.Checked;
-				Gf.ParentalAlertDetails = cbParentalAlert.Text;
+				Gf.Alert.ParentalDetails = cbParentalAlert.Text;
 				base.DialogResult = DialogResult.OK;
 				Gf.AlertSettings(AlertType.Parental);
 				Close();
@@ -79,8 +79,7 @@ namespace Axicultus;
 
 		private void BtnDismiss_Click(object sender, EventArgs e)
 		{
-			Gf.ParentalAlertLive = false;
-			Gf.MessageAlertLive = false;
+			Gf.Alert.StopLive();
 			Close();
 		}
 
@@ -99,7 +98,7 @@ namespace Axicultus;
 		{
 			cbMessageAlert.Items.Clear();
 			cbMessageAlert.Text = "";
-			Gf.MessageAlertDetails = "";
+			Gf.Alert.MessageDetails = "";
 			Gf.SaveComboBoxToTextFile(ref cbMessageAlert, Gf.AlertsDataFile);
 		}
 
@@ -107,7 +106,7 @@ namespace Axicultus;
 		{
 			cbParentalAlert.Items.Clear();
 			cbParentalAlert.Text = "";
-			Gf.ParentalAlertDetails = "";
+			Gf.Alert.ParentalDetails = "";
 			Gf.SaveComboBoxToTextFile(ref cbParentalAlert, Gf.ParentalDataFile);
 		}
 

@@ -402,7 +402,7 @@ namespace Axicultus;
 					{
 						return;
 					}
-					if (_kind == OverlayKind.Alert && (!Gf.ParentalAlertLive & !Gf.MessageAlertLive))
+					if (_kind == OverlayKind.Alert && (!Gf.Alert.ParentalLive & !Gf.Alert.MessageLive))
 					{
 						Expire();
 					}
