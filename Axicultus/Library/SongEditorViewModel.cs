@@ -23,7 +23,7 @@ public sealed record SongEditorSavedEventArgs(int? SongId, int FolderNo);
 /// </summary>
 public sealed record SongPreviewLine(string Text, string Notation);
 
-public sealed partial class SongEditorViewModel : ObservableObject, IDisposable
+public sealed partial class SongEditorViewModel : ObservableObject
 {
     private readonly ISettingsService _settings;
     private readonly IAdminDatabaseRepository _adminDatabase;
@@ -46,7 +46,6 @@ public sealed partial class SongEditorViewModel : ObservableObject, IDisposable
     private bool _syncingLyrics;
     // Set while Lyrics/Notations may not be what the panes show: a pane edit that could not be read.
     private bool _storedLyricsStale;
-    private bool _disposed;
 
     [ObservableProperty] private string _databasePath = "";
     [ObservableProperty] private int? _songId;
@@ -734,17 +733,12 @@ public sealed partial class SongEditorViewModel : ObservableObject, IDisposable
         FormatData = updated.Encode(); // OnFormatDataChanged → MarkChanged(dirty + 미리보기 갱신).
     }
 
-    public void Dispose()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _liveSession?.SessionChanged -= OnLiveSessionChanged;
-
-        _disposed = true;
-    }
+    /// <summary>
+    /// Stops listening to the live session; the window calls it when it closes. Not IDisposable on purpose: the
+    /// window is resolved from the root service provider, which keeps every IDisposable transient it makes until
+    /// the app exits, so each editor opened kept its view model and song for the rest of the session.
+    /// </summary>
+    public void Detach() => _liveSession?.SessionChanged -= OnLiveSessionChanged;
 
     private void ApplyDetail(SongDetail detail)
     {
