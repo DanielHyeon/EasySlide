@@ -236,6 +236,33 @@ namespace Axicultus;
 			return result;
 		}
 
+		/// <summary>
+		/// Replaces the names of the licence administrators 4-8 (the options window's Licence tab) in the LICENCE table;
+		/// names[i] is administrator i, an empty name leaves no row. Ref is stored as a number: the column has no type,
+		/// and LoadLicAdminDetails's "Ref >= 4 and Ref &lt; 9" does not match a text value.
+		/// </summary>
+		internal static void SaveLicenceAdministratorNames(DbConnection connection, IReadOnlyList<string> names)
+		{
+			using var transaction = connection.BeginTransaction();
+			using (DbCommand delete = DbController.CreateCommand(connection,
+				"delete from LICENCE where Ref in (4, 5, 6, 7, 8) or Ref in ('4', '5', '6', '7', '8')"))
+			{
+				delete.ExecuteNonQuery();
+			}
+			for (int administratorIndex = 4; administratorIndex <= 8; administratorIndex++)
+			{
+				string name = DataUtil.Trim(names[administratorIndex]);
+				if (name == "")
+				{
+					continue;
+				}
+				using DbCommand insert = DbController.CreateCommand(connection,
+					"insert into LICENCE (ADMINISTRATOR, Ref) values (@name, @ref)", ("@name", name), ("@ref", administratorIndex));
+				insert.ExecuteNonQuery();
+			}
+			transaction.Commit();
+		}
+
 		public static string RestoreOriginalSongsDatabase()
 		{
 			string bundledDatabasePath = ProductStorage.SongDatabaseIn(Path.Combine(Application.StartupPath, "Sys"));
