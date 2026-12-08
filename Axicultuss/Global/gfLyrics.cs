@@ -2734,38 +2734,38 @@ namespace Axicultus;
 		{
 			Alert.StopLive();
 			Alert.TimeRemaining = 0;
+			AlertStyle style;
 			switch (InAlertType)
 			{
 				case AlertType.Parental:
-					Alert.Text = DataUtil.Trim(ParentalAlertHeading) + " " + Alert.ParentalDetails;
-					Alert.TextAlign = ParentalAlertTextAlign;
-					Alert.VerticalAlign = ParentalAlertVerticalAlign;
-					Alert.TextColour = ParentalAlertTextColour;
-					Alert.BackColour = ParentalAlertBackColour;
-					Alert.Flash = ParentalAlertFlash;
-					Alert.Scroll = ParentalAlertScroll;
-					Alert.Transparent = ParentalAlertTransparent;
-					Alert.TimeRemaining = ParentalAlertDuration;
-					Alert.Font = GetReusedFont(Alert.Font, ref Alert.FontKey, ParentalAlertFontName, ParentalAlertFontSize, ParentalAlertBold, ParentalAlertItalic, ParentalAlertUnderline);
-					Alert.FontShadow = ParentalAlertShadow;
-					Alert.FontOutline = ParentalAlertOutline;
-					Alert.ParentalLive = true;
+					style = ParentalAlert;
+					Alert.Text = DataUtil.Trim(ParentalAlert.Heading) + " " + Alert.ParentalDetails;
 					break;
 				case AlertType.Message:
+					style = MessageAlert;
 					Alert.Text = Alert.MessageDetails;
-					Alert.TextAlign = MessageAlertTextAlign;
-					Alert.VerticalAlign = MessageAlertVerticalAlign;
-					Alert.TextColour = MessageAlertTextColour;
-					Alert.BackColour = MessageAlertBackColour;
-					Alert.Flash = MessageAlertFlash;
-					Alert.Scroll = MessageAlertScroll;
-					Alert.Transparent = MessageAlertTransparent;
-					Alert.TimeRemaining = MessageAlertDuration;
-					Alert.Font = GetReusedFont(Alert.Font, ref Alert.FontKey, MessageAlertFontName, MessageAlertFontSize, MessageAlertBold, MessageAlertItalic, MessageAlertUnderline);
-					Alert.FontShadow = MessageAlertShadow;
-					Alert.FontOutline = MessageAlertOutline;
-					Alert.MessageLive = true;
 					break;
+				default:
+					return;
+			}
+			Alert.TextAlign = style.TextAlign;
+			Alert.VerticalAlign = style.VerticalAlign;
+			Alert.TextColour = style.TextColour;
+			Alert.BackColour = style.BackColour;
+			Alert.Flash = style.Flash;
+			Alert.Scroll = style.Scroll;
+			Alert.Transparent = style.Transparent;
+			Alert.TimeRemaining = style.Duration;
+			Alert.Font = GetReusedFont(Alert.Font, ref Alert.FontKey, style.FontName, style.FontSize, style.Bold, style.Italic, style.Underline);
+			Alert.FontShadow = style.Shadow;
+			Alert.FontOutline = style.Outline;
+			if (InAlertType == AlertType.Parental)
+			{
+				Alert.ParentalLive = true;
+			}
+			else
+			{
+				Alert.MessageLive = true;
 			}
 		}
 
