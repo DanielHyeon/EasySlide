@@ -194,11 +194,11 @@ internal unsafe partial class Gf
 
 		private static void ApplyDisplayOverrides(ref DisplaySettings settings)
 		{
-			if (ShowRunning_ShowNotations == 1)
+			if (Show.NotationsToggled == 1)
 			{
 				settings.ShowNotations = ((settings.ShowNotations <= 0) ? 1 : 0);
 			}
-			settings.ShowVerticalAlign = (settings.ShowVerticalAlign + ShowRunning_ShowVerticalAlign) % 3;
+			settings.ShowVerticalAlign = (settings.ShowVerticalAlign + Show.VerticalAlignOffset) % 3;
 		}
 
 		private static void ConfigureTransition(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, DisplaySettings settings)
@@ -352,15 +352,15 @@ internal unsafe partial class Gf
 
 			Image panelImage;
 			Graphics panelGraphics = InPictureBox.GetPanelDrawGraphics(width, height, out panelImage);
-			if (ShowRunning_UseShadowFont == 1)
+			if (Show.ShadowToggled == 1)
 			{
 				options.UseShadowFont = ((options.UseShadowFont <= 0) ? 1 : 0);
 			}
-			if (ShowRunning_UseOutlineFont == 1)
+			if (Show.OutlineToggled == 1)
 			{
 				options.UseOutlineFont = ((options.UseOutlineFont <= 0) ? 1 : 0);
 			}
-			if (ShowRunning_ShowInterlace == 1)
+			if (Show.InterlaceToggled == 1)
 			{
 				interlaceEnabled = !interlaceEnabled;
 			}
@@ -457,9 +457,9 @@ internal unsafe partial class Gf
 
 		private static void RenderSongRegions(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, ListView LyricsAndNotationsList, ref Graphics g, int useShadowFont, int useOutlineFont, int showNotations, int showInterlace, int showVerticalAlign, bool interlaceEnabled, bool fitAllIntoOneScreen)
 		{
-			int showLyricsMode = (InItem.Format.ShowLyrics + ShowRunning_ShowLyrics) % 3;
+			int showLyricsMode = (InItem.Format.ShowLyrics + Show.LyricsOffset) % 3;
 			int showHeadings = (InItem.Format.ShowSongHeadings == 1 || (InItem.Format.ShowSongHeadings == 2 && InItem.FirstShowing)) ? 1 : 0;
-			showHeadings = (showHeadings + ShowRunning_ShowSongHeadings) % 2;
+			showHeadings = (showHeadings + Show.HeadingsOffset) % 2;
 			if (InItem.Type == "M")
 			{
 				showHeadings = 0;
@@ -1657,17 +1657,6 @@ internal unsafe partial class Gf
 		public static int SetLyricsTopPos(int TopSetting, int ScreenHeight)
 		{
 			return ScreenHeight * TopSetting / 100;
-		}
-
-		public static void ResetShowRunningSettings()
-		{
-			ShowRunning_ShowSongHeadings = 0;
-			ShowRunning_ShowLyrics = 0;
-			ShowRunning_UseShadowFont = 0;
-			ShowRunning_UseOutlineFont = 0;
-			ShowRunning_ShowNotations = 0;
-			ShowRunning_ShowInterlace = 0;
-			ShowRunning_ShowVerticalAlign = 0;
 		}
 
 		public static int DP_SetSlideIndicators(SongSettings InItem, ref ImageTransitionControl InPic, ref Graphics g, Font tempFont, RectangleF rect_slidesinfo)

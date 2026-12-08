@@ -515,7 +515,7 @@ namespace Axicultus;
 			{
 				InItem.Capo = -1;
 			}
-			if (ShowRunning_ShowNotations == 1)
+			if (Show.NotationsToggled == 1)
 			{
 				showNotations = ((showNotations <= 0) ? 1 : 0);
 			}
@@ -3667,18 +3667,18 @@ namespace Axicultus;
 			{
 				if (UpdateVariables)
 				{
-					CurrentMediaLocation = "";
+					Show.MediaLocation = "";
 				}
 				return MediaBackgroundStyle.None;
 			}
-			if (mediaLocation == CurrentMediaLocation)
+			if (mediaLocation == Show.MediaLocation)
 			{
 				return MediaBackgroundStyle.SameAsPrevious;
 			}
 			MediaBackgroundStyle mediaType = GetMediaType(mediaLocation);
 			if (UpdateVariables)
 			{
-				CurrentMediaLocation = mediaLocation;
+				Show.MediaLocation = mediaLocation;
 			}
 			return mediaType;
 		}
