@@ -737,22 +737,7 @@ namespace Axicultus;
 			LiveCamWidescreen = ((DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LiveCamWidescreen", 0)) > 0) ? true : false);
 			LiveCamMute = ((DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LiveCamMute", 0)) > 0) ? true : false);
 			LiveCamNoPanelOverlay = ((DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LiveCamNoPanelOverlay", 0)) > 0) ? true : false);
-			FindItemInTitle = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "FindItemInTitle", 1)) > 0) ? true : false);
-			FindItemInContents = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "FindItemInContents", 1)) > 0) ? true : false);
-			FindItemInSongNumber = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "FindItemInSongNumber", 1)) > 0) ? true : false);
-			FindItemInBookRef = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "FindItemInBookRef", 1)) > 0) ? true : false);
-			FindItemInUserRef = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "FindItemInUserRef", 1)) > 0) ? true : false);
-			FindItemInLicAdmin = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "FindItemInLicAdmin", 1)) > 0) ? true : false);
-			FindItemInWriter = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "FindItemInWriter", 1)) > 0) ? true : false);
-			FindItemInCopyright = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "FindItemInCopyright", 1)) > 0) ? true : false);
-			FindItemUseDates = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "FindItemUseDates", 0)) > 0) ? true : false);
-			// Saved as yyyy-MM-dd; older versions saved DateTime.ToString() of the regional format (Korean or English).
-			FindItemDateFrom = DataUtil.TryParseStoredDate(RegUtil.GetRegValue("options", "FindItemDateFrom", ""), out DateTime dateFrom)
-				? dateFrom.Date
-				: DateTime.Today.Subtract(TimeSpan.FromDays(91.0));
-			FindItemDateTo = DataUtil.TryParseStoredDate(RegUtil.GetRegValue("options", "FindItemDateTo", ""), out DateTime dateTo)
-				? dateTo.Date
-				: DateTime.Today;
+			Find.Load();
 			OutlineFontSizeThreshold = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "OutlineFontSizeThreshold", 55));
 			if ((OutlineFontSizeThreshold < 25) | (OutlineFontSizeThreshold > 100))
 			{

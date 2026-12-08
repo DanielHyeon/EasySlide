@@ -770,55 +770,11 @@ namespace Axicultus;
 
 		public static void ApplyHeaderData(int InMode)
 		{
-			static int GetNumeric(int index) => ExtractNumericData(HeaderData[index]);
-			int headerValue = GetNumeric(1);
 			if (InMode != 1)
 			{
 				ListFormat.Read(HeaderData);
 			}
-			PraiseBookTextStyle.ReadHeader(HeaderData, PraiseBookTextStyles, BlackScreenColour);
-			PB_ShowHeadings[0] = 1;
-			PB_ShowHeadings[1] = 1;
-			PB_ShowHeadings[2] = 0;
-			PB_ShowHeadings[3] = 0;
-			PB_LyricsPattern = 1;
-			PB_ShowSection = 2;
-			PB_ShowColumns = 2;
-			PB_PageSize = 0;
-			PB_Spacing[0] = 0;
-			PB_Spacing[1] = 2;
-			PB_ShowScreenBreaks = 1;
-			PB_OneSongPerPage = 0;
-			PB_CJKGroupStyle = SortBy.Alpha;
-			headerValue = GetNumeric(151);
-			PB_ShowHeadings[0] = DataUtil.GetBitValue(headerValue, 1);
-			PB_ShowHeadings[1] = DataUtil.GetBitValue(headerValue, 2);
-			PB_ShowHeadings[2] = DataUtil.GetBitValue(headerValue, 3);
-			PB_ShowHeadings[3] = DataUtil.GetBitValue(headerValue, 4);
-			headerValue = GetNumeric(153);
-			PB_LyricsPattern = ((headerValue is < 0 or > 1) ? 1 : headerValue);
-			headerValue = GetNumeric(154);
-			PB_ShowSection = ((headerValue is < 0 or > 2) ? 2 : headerValue);
-			headerValue = GetNumeric(155);
-			PB_ShowColumns = ((headerValue is < 1 or > 2) ? 2 : headerValue);
-			headerValue = GetNumeric(156);
-			PB_PageSize = ((headerValue is not (< 0 or > 1)) ? headerValue : 0);
-			headerValue = GetNumeric(170);
-			PB_Spacing[0] = ((headerValue is not (< 0 or > 5)) ? headerValue : 0);
-			headerValue = GetNumeric(171);
-			PB_Spacing[1] = ((headerValue is < 1 or > 20) ? 2 : headerValue);
-			headerValue = GetNumeric(172);
-			PB_ShowScreenBreaks = ((headerValue is < 0 or > 1) ? 1 : headerValue);
-			headerValue = GetNumeric(173);
-			PB_OneSongPerPage = ((headerValue is not (< 0 or > 1)) ? headerValue : 0);
-			headerValue = GetNumeric(174);
-			PB_CJKGroupStyle = (SortBy)((headerValue is not (< 0 or > 1)) ? headerValue : 0);
-			headerValue = GetNumeric(180);
-			PB_ShowNotations = DataUtil.GetBitValue(headerValue, 1);
-			PB_ShowTiming = DataUtil.GetBitValue(headerValue, 2);
-			PB_ShowKey = DataUtil.GetBitValue(headerValue, 3);
-			PB_ShowCapo = DataUtil.GetBitValue(headerValue, 4);
-			PB_CapoZero = ((headerValue >= 0) ? DataUtil.GetBitValue(headerValue, 5) : 0);
+			PraiseBookFormat.Read(HeaderData);
 		}
 
 		private static string GapFormatString(ref SongSettings InItem)
@@ -3300,7 +3256,7 @@ namespace Axicultus;
 			return "";
 		}
 
-		public static string FormatMode(int part) => PraiseBookTextStyles[part].ToRtf(part);
+		public static string FormatMode(int part) => PraiseBookFormat.TextStyles[part].ToRtf(part);
 
 
 		public static bool LoadDataIntoItem(ref SongSettings InItem, DataTable dt, string InID)

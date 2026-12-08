@@ -495,10 +495,10 @@ public partial class FrmMain : Form
                 SongFolder.Items.RemoveAt(SongFolder.Items.Count - 1);
             }
             SongFolder.ForeColor = SongsList.ForeColor;
-            bool findItemMediaOnly = Gf.FindItemMediaOnly;
-            Gf.FindItemMediaOnly = false;
-            bool findItemInContents = Gf.FindItemInContents;
-            Gf.FindItemInContents = false;
+            bool findItemMediaOnly = Gf.Find.MediaOnly;
+            Gf.Find.MediaOnly = false;
+            bool findItemInContents = Gf.Find.InContents;
+            Gf.Find.InContents = false;
             // A full folder load shows every song: the find box is emptied first (design D26).
             ResetSongFindForFolderLoad();
             SongsList.Items.Clear();
@@ -511,9 +511,9 @@ public partial class FrmMain : Form
                 SetSortButton(CurStyle);
                 SongsList.RightToLeft = ((Gf.Folders[folderNumber].FontRTL[0] > 0) ? RightToLeft.Yes : RightToLeft.No);
                 SongsList.RightToLeftLayout = ((Gf.Folders[folderNumber].FontRTL[0] > 0) ? true : false);
-                FillList(folderNumber, "", Gf.FindItemMediaOnly);
-                Gf.FindItemMediaOnly = findItemMediaOnly;
-                Gf.FindItemInContents = findItemInContents;
+                FillList(folderNumber, "", Gf.Find.MediaOnly);
+                Gf.Find.MediaOnly = findItemMediaOnly;
+                Gf.Find.InContents = findItemInContents;
                 ShowStatusBarSummary();
                 Cursor = Cursors.Default;
             }
@@ -678,7 +678,7 @@ public partial class FrmMain : Form
                 listItemId = "D0";
                 Gf.GetDisplayNameOnly(ref DisplayName1, UpdateByRef: true);
             }
-            listViewItem = PraiseBookItems.Items.Add(DataUtil.GetCJKTitle(DisplayName1, Gf.PB_CJKGroupStyle, ref FirstCharSym));
+            listViewItem = PraiseBookItems.Items.Add(DataUtil.GetCJKTitle(DisplayName1, Gf.PraiseBookFormat.CJKGroupStyle, ref FirstCharSym));
             listViewItem.SubItems.Add("");
             listViewItem.SubItems.Add(DisplayName1);
             listViewItem.SubItems.Add(listItemId);
@@ -787,7 +787,7 @@ public partial class FrmMain : Form
             Folders_WordCount.Enabled = true;
             PB_WordCount.Enabled = true;
         }
-        SetSortButtonPB(Gf.PB_CJKGroupStyle);
+        SetSortButtonPB(Gf.PraiseBookFormat.CJKGroupStyle);
     }
 
     private void BuildFolderList()
@@ -1452,7 +1452,7 @@ public partial class FrmMain : Form
         }
         else
         {
-            SetSortButtonPB(Gf.PB_CJKGroupStyle);
+            SetSortButtonPB(Gf.PraiseBookFormat.CJKGroupStyle);
             if (PraiseBookItems.Items.Count > 0)
             {
                 PraiseBookItems.Items[0].Selected = true;

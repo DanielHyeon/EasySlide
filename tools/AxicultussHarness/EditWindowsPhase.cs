@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using Axicultus;
 using Axicultus.Module;
+using Axicultus.Util;
 
 namespace Harness;
 
@@ -167,10 +168,20 @@ internal static partial class Program
                 .Select(part => part.Split('=', 2)).Where(kv => kv.Length == 2).GroupBy(kv => kv[0]).ToDictionary(g => g.Key, g => g.Last()[1]);
             var before = Values(ServiceListDocument.Read(File.ReadAllText(pristine)).FormatData ?? "");
             var now = Values(Gf.GetListFormat(""));
-            string[] keys = [.. "11 12 13 14 15 16 17 18 19 21 22 23 25 26 27 28 29 30 31 32 50 51 52 53 54 55 56 61 62 63 64 65 66 72 73".Split(' ')];
+            // every value of the header: the default format (11-73), the praise book text styles and layout (4c: 101-180)
+            string[] keys = [.. before.Keys.Union(now.Keys).OrderBy(k => int.TryParse(k, out int n) ? n : int.MaxValue)];
             string[] differ = [.. keys.Where(k => (before.GetValueOrDefault(k) ?? "") != (now.GetValueOrDefault(k) ?? "")).Select(k => $"{k}: '{before.GetValueOrDefault(k)}' -> '{now.GetValueOrDefault(k)}'")];
             Check(differ.Length == 0 && before.Count > 0, $"the list '{Gf.CurSession}' default format written now is the one the old app wrote ({keys.Length} values; differing: {string.Join("; ", differ)})");
         }
+
+        // The find options as loaded at start, against the copy's settings read by the rules the loader had before
+        // FindOptions (Gf refactoring 4c).
+        bool Flag(string key, int fallback) => DataUtil.ObjToInt(RegUtil.GetRegValue("options", key, fallback)) > 0;
+        var find = Gf.Find;
+        var findExpected = (Flag("FindItemInTitle", 1), Flag("FindItemInContents", 1), Flag("FindItemInSongNumber", 1), Flag("FindItemInBookRef", 1),
+            Flag("FindItemInUserRef", 1), Flag("FindItemInLicAdmin", 1), Flag("FindItemInWriter", 1), Flag("FindItemInCopyright", 1), Flag("FindItemUseDates", 0));
+        var findLoaded = (find.InTitle, find.InContents, find.InSongNumber, find.InBookRef, find.InUserRef, find.InLicAdmin, find.InWriter, find.InCopyright, find.UseDates);
+        Check(findLoaded == findExpected && find.DateFrom <= find.DateTo, $"the find options as loaded {findLoaded} are what the copy's settings give {findExpected} (dates {find.DateFrom:yyyy-MM-dd} to {find.DateTo:yyyy-MM-dd})");
     }
 
     // A songs folder (not search results) with at least minSongs songs in the main window's songs list.

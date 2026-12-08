@@ -89,20 +89,20 @@ namespace Axicultus;
 			}
 			Gf.FindSongQuery = null;
 			txtName.Text = FindSearchPhrase;
-			cbTitle.Checked = Gf.FindItemInTitle;
-			cbContents.Checked = Gf.FindItemInContents;
-			cbSongNumber.Checked = Gf.FindItemInSongNumber;
-			cbBookRef.Checked = Gf.FindItemInBookRef;
-			cbUserRef.Checked = Gf.FindItemInUserRef;
-			cbLicAdmin.Checked = Gf.FindItemInLicAdmin;
-			cbWriter.Checked = Gf.FindItemInWriter;
-			cbCopyright.Checked = Gf.FindItemInCopyright;
-			cbMusicOnly.Checked = Gf.FindItemMediaOnly;
+			cbTitle.Checked = Gf.Find.InTitle;
+			cbContents.Checked = Gf.Find.InContents;
+			cbSongNumber.Checked = Gf.Find.InSongNumber;
+			cbBookRef.Checked = Gf.Find.InBookRef;
+			cbUserRef.Checked = Gf.Find.InUserRef;
+			cbLicAdmin.Checked = Gf.Find.InLicAdmin;
+			cbWriter.Checked = Gf.Find.InWriter;
+			cbCopyright.Checked = Gf.Find.InCopyright;
+			cbMusicOnly.Checked = Gf.Find.MediaOnly;
 			cbNotationsOnly.Checked = FindItemNotationsOnly;
-			cbUseDates.Checked = Gf.FindItemUseDates;
+			cbUseDates.Checked = Gf.Find.UseDates;
 			// Was DateTime.Parse(date.ToShortTimeString()), which kept only the time: both pickers always showed today.
-			CalendarFrom.Value = WithinPicker(CalendarFrom, Gf.FindItemDateFrom.Date);
-			CalendarTo.Value = WithinPicker(CalendarTo, Gf.FindItemDateTo.Date);
+			CalendarFrom.Value = WithinPicker(CalendarFrom, Gf.Find.DateFrom.Date);
+			CalendarTo.Value = WithinPicker(CalendarTo, Gf.Find.DateTo.Date);
 			cbUseDatesChanged();
 			PopulateKeyTiming();
 			BibleLookup.Items.Clear();
@@ -269,37 +269,37 @@ namespace Axicultus;
 				}
 				txtName.Text = DataUtil.Trim(txtName.Text);
 				FindSearchPhrase = txtName.Text;
-				Gf.FindItemInTitle = cbTitle.Checked;
-				Gf.FindItemInContents = cbContents.Checked;
-				Gf.FindItemInSongNumber = cbSongNumber.Checked;
-				Gf.FindItemInBookRef = cbBookRef.Checked;
-				Gf.FindItemInUserRef = cbUserRef.Checked;
-				Gf.FindItemInLicAdmin = cbLicAdmin.Checked;
-				Gf.FindItemInWriter = cbWriter.Checked;
-				Gf.FindItemInCopyright = cbCopyright.Checked;
-				Gf.FindItemMediaOnly = cbMusicOnly.Checked;
+				Gf.Find.InTitle = cbTitle.Checked;
+				Gf.Find.InContents = cbContents.Checked;
+				Gf.Find.InSongNumber = cbSongNumber.Checked;
+				Gf.Find.InBookRef = cbBookRef.Checked;
+				Gf.Find.InUserRef = cbUserRef.Checked;
+				Gf.Find.InLicAdmin = cbLicAdmin.Checked;
+				Gf.Find.InWriter = cbWriter.Checked;
+				Gf.Find.InCopyright = cbCopyright.Checked;
+				Gf.Find.MediaOnly = cbMusicOnly.Checked;
 				FindItemNotationsOnly = cbNotationsOnly.Checked;
 				FindItemWithKey = SongKey.Text;
 				FindItemWithTiming = SongTiming.Text;
-				Gf.FindItemUseDates = cbUseDates.Checked;
-				Gf.FindItemDateFrom = CalendarFrom.Value;
-				Gf.FindItemDateTo = CalendarTo.Value;
+				Gf.Find.UseDates = cbUseDates.Checked;
+				Gf.Find.DateFrom = CalendarFrom.Value;
+				Gf.Find.DateTo = CalendarTo.Value;
 				var options = new ItemSearchOptions
 				{
-					InTitle = Gf.FindItemInTitle,
-					InContents = Gf.FindItemInContents,
-					InSongNumber = Gf.FindItemInSongNumber,
-					InBookRef = Gf.FindItemInBookRef,
-					InUserRef = Gf.FindItemInUserRef,
-					InLicAdmin = Gf.FindItemInLicAdmin,
-					InWriter = Gf.FindItemInWriter,
-					InCopyright = Gf.FindItemInCopyright,
+					InTitle = Gf.Find.InTitle,
+					InContents = Gf.Find.InContents,
+					InSongNumber = Gf.Find.InSongNumber,
+					InBookRef = Gf.Find.InBookRef,
+					InUserRef = Gf.Find.InUserRef,
+					InLicAdmin = Gf.Find.InLicAdmin,
+					InWriter = Gf.Find.InWriter,
+					InCopyright = Gf.Find.InCopyright,
 					NotationsOnly = FindItemNotationsOnly,
 					Key = FindItemWithKey,
 					Timing = FindItemWithTiming,
-					UseDates = Gf.FindItemUseDates,
-					DateFrom = Gf.FindItemDateFrom,
-					DateTo = Gf.FindItemDateTo,
+					UseDates = Gf.Find.UseDates,
+					DateFrom = Gf.Find.DateFrom,
+					DateTo = Gf.Find.DateTo,
 				};
 				Gf.FindSongQuery = Gf.BuildItemSearchQuery(txtName.Text, options, FolderList);
 				if (Gf.FindSongQuery != null)

@@ -1304,11 +1304,11 @@ public partial class FrmMain : Form
         {
             case SortBy.Alpha:
                 PB_WordCount.Checked = false;
-                Gf.PB_CJKGroupStyle = SortBy.Alpha;
+                Gf.PraiseBookFormat.CJKGroupStyle = SortBy.Alpha;
                 break;
             case SortBy.WordCount:
                 PB_WordCount.Checked = true;
-                Gf.PB_CJKGroupStyle = SortBy.WordCount;
+                Gf.PraiseBookFormat.CJKGroupStyle = SortBy.WordCount;
                 break;
         }
         string FirstCharSym = "";
@@ -1320,7 +1320,7 @@ public partial class FrmMain : Form
             {
                 string inTitle = Gf.RemoveMusicSym(PraiseBookItems.Items[i].SubItems[2].Text);
                 songNumber = DataUtil.Format6(PraiseBookItems.Items[i].SubItems[5].Text);
-                PraiseBookItems.Items[i].SubItems[0].Text = songNumber + DataUtil.GetCJKTitle(inTitle, Gf.PB_CJKGroupStyle, ref FirstCharSym);
+                PraiseBookItems.Items[i].SubItems[0].Text = songNumber + DataUtil.GetCJKTitle(inTitle, Gf.PraiseBookFormat.CJKGroupStyle, ref FirstCharSym);
                 PraiseBookItems.Items[i].SubItems[4].Text = FirstCharSym;
             }
         }
@@ -1329,7 +1329,7 @@ public partial class FrmMain : Form
             for (int i = 0; i <= PraiseBookItems.Items.Count - 1; i++)
             {
                 string inTitle = Gf.RemoveMusicSym(PraiseBookItems.Items[i].SubItems[2].Text);
-                PraiseBookItems.Items[i].SubItems[0].Text = DataUtil.GetCJKTitle(inTitle, Gf.PB_CJKGroupStyle, ref FirstCharSym);
+                PraiseBookItems.Items[i].SubItems[0].Text = DataUtil.GetCJKTitle(inTitle, Gf.PraiseBookFormat.CJKGroupStyle, ref FirstCharSym);
                 PraiseBookItems.Items[i].SubItems[4].Text = FirstCharSym;
             }
         }
@@ -1342,8 +1342,8 @@ public partial class FrmMain : Form
         if (DataUtil.Trim(PraiseBook.Text) != "")
         {
             Gf.CurPraiseBook = PraiseBook.Text;
-            Gf.PraiseBookTextStyles[3].Visible = true;
-            Gf.PraiseBookTextStyles[4].Visible = true;
+            Gf.PraiseBookFormat.TextStyles[3].Visible = true;
+            Gf.PraiseBookFormat.TextStyles[4].Visible = true;
             for (int i = 1; i <= PraiseBookItems.Items.Count; i++)
             {
                 Gf.DocumentSongs[i].Title = Gf.RemoveMusicSym(DataUtil.Trim(PraiseBookItems.Items[i - 1].SubItems[2].Text));
@@ -1971,7 +1971,7 @@ public partial class FrmMain : Form
                 songNumber = (Gf.UseSongNumbers ? DataUtil.Format6(SongsList.SelectedItems[i].SubItems[4].Text) : "");
                 newItems[i] = new ListViewItem(
                 [
-                    songNumber + DataUtil.GetCJKTitle(title, Gf.PB_CJKGroupStyle, ref FirstCharSym),
+                    songNumber + DataUtil.GetCJKTitle(title, Gf.PraiseBookFormat.CJKGroupStyle, ref FirstCharSym),
                     " ",
                     title,
                     SongsList.SelectedItems[i].SubItems[1].Text,
@@ -2003,7 +2003,7 @@ public partial class FrmMain : Form
             {
                 string title = Gf.RemoveMusicSym(SongsList.SelectedItems[i].Text);
                 songNumber = DataUtil.Format6(SongsList.SelectedItems[i].SubItems[4].Text);
-                listViewItem = PraiseBookItems.Items.Add(songNumber + DataUtil.GetCJKTitle(title, Gf.PB_CJKGroupStyle, ref FirstCharSym));
+                listViewItem = PraiseBookItems.Items.Add(songNumber + DataUtil.GetCJKTitle(title, Gf.PraiseBookFormat.CJKGroupStyle, ref FirstCharSym));
                 listViewItem.SubItems.Add(" ");
                 listViewItem.SubItems.Add(title);
                 listViewItem.SubItems.Add(SongsList.SelectedItems[i].SubItems[1].Text);
@@ -2016,7 +2016,7 @@ public partial class FrmMain : Form
             for (int i = 0; i < SongsList.SelectedItems.Count; i++)
             {
                 string title = Gf.RemoveMusicSym(SongsList.SelectedItems[i].Text);
-                listViewItem = PraiseBookItems.Items.Add(DataUtil.GetCJKTitle(title, Gf.PB_CJKGroupStyle, ref FirstCharSym));
+                listViewItem = PraiseBookItems.Items.Add(DataUtil.GetCJKTitle(title, Gf.PraiseBookFormat.CJKGroupStyle, ref FirstCharSym));
                 listViewItem.SubItems.Add(" ");
                 listViewItem.SubItems.Add(title);
                 listViewItem.SubItems.Add(SongsList.SelectedItems[i].SubItems[1].Text);
@@ -6330,7 +6330,7 @@ public partial class FrmMain : Form
             return;
         }
         FrmFind frmFind = new(bibleVerses: IsSelectedTab(tabControlSource, "tabBibles"));
-        frmFind.SearchRequested += folderItems => Do_Find(folderItems, Gf.FindItemMediaOnly);
+        frmFind.SearchRequested += folderItems => Do_Find(folderItems, Gf.Find.MediaOnly);
         frmFind.Show();
     }
 
