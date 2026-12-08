@@ -208,8 +208,23 @@ namespace Axicultus;
 
 		private int tbLyrics2MouseUpPos = 0;
 
-		public FrmEditItem()
+		// The song to open, or 0 for a new song in initialFolder (the main window's folder).
+		private readonly int initialSongId;
+
+		private readonly string initialFolder;
+
+		/// <summary>A song was saved, or opened from the edit history: FrmMain updates its lists and preview.</summary>
+		internal event Action<EditorItemChange> ItemChanged;
+
+		// (tests make the window with no song: Activator.CreateInstance needs a parameterless constructor)
+		public FrmEditItem() : this(0, "")
 		{
+		}
+
+		public FrmEditItem(int songId, string folderName)
+		{
+			initialSongId = songId;
+			initialFolder = folderName;
 			InitializeComponent();
 			UiText.ApplyTo(this);
 			popupHelper = new PopupWindowHelper();
@@ -341,23 +356,22 @@ namespace Axicultus;
 			ApplyFonts();
 			EnableFontNameSize(EnableState: true);
 			LoadLists();
-			if (Gf.ValidSongID(Gf.DB_CurSongID))
+			if (Gf.ValidSongID(initialSongId))
 			{
 				EnableFontNameSize(EnableState: false);
 				IgnoreChange = true;
-				LoadSong(Gf.DB_CurSongID);
+				LoadSong(initialSongId);
 				IgnoreChange = false;
 				tbLyrics1.Focus();
 			}
-			else if (Gf.CurFolderName != "")
+			else if (initialFolder != "")
 			{
-				SongFolder.Text = Gf.CurFolderName;
+				SongFolder.Text = initialFolder;
 				SavedFolder = Gf.GetFolderNumber(SongFolder.Items[SongFolder.SelectedIndex].ToString()).ToString();
 			}
 			BuildEditHistoryMenuItems();
-			Gf.EditorItemID = Gf.DB_CurSongID;
 			EnableEditHistory();
-			AddToEditHistory("D" + Convert.ToString(Gf.DB_CurSongID));
+			AddToEditHistory("D" + Convert.ToString(initialSongId));
 			tbLyrics1.DragEnter += tbLyrics_DragEnter;
 			tbLyrics1.DragDrop += tbLyrics1_DragDrop;
 			tbLyrics2.DragEnter += tbLyrics_DragEnter;
@@ -1145,15 +1159,13 @@ namespace Axicultus;
 				return;
 			}
 			bool itemSaved = false;
-			Gf.EditorItemNew = false;
-			Gf.EditorItemFolderChanged = false;
-			Gf.EditorItemTitleChanged = false;
-			Gf.EditorItemTitle = DataUtil.Left(SongTitle.Text, 100);
-			Gf.EditorItemNewFolder = Gf.GetFolderNumber(SongFolder.Items[SongFolder.SelectedIndex].ToString());
-			Gf.EditItem1.Title = Gf.EditorItemTitle;
+			bool isNew = CurSongID < 0;
+			string title = DataUtil.Left(SongTitle.Text, 100);
+			int folder = Gf.GetFolderNumber(SongFolder.Items[SongFolder.SelectedIndex].ToString());
+			Gf.EditItem1.Title = title;
 			Gf.EditItem1.Title2 = SongTitle2.Text;
 			Gf.EditItem1.SongNumber = DataUtil.StringToInt(SongNumber.Text);
-			Gf.EditItem1.FolderNo = Gf.EditorItemNewFolder;
+			Gf.EditItem1.FolderNo = folder;
 			Gf.EditItem1.CompleteLyrics = CombinedLyrics;
 			Gf.EditItem1.Notations = CombinedNotations;
 			Gf.EditItem1.SongSequence = OrderListSequence;
@@ -1169,9 +1181,8 @@ namespace Axicultus;
 			Gf.EditItem1.User_Reference = UserReference.Text;
 			Gf.EditItem1.RotateString = GenerateRotateString();
 			Gf.EditItem1.Settings = Gf.CombineSettings(Gf.EditItem1);
-			if (CurSongID < 0)
+			if (isNew)
 			{
-				Gf.EditorItemNew = true;
 				if (SongNumber.Text == "")
 				{
 					SongNumber.Text = "0";
@@ -1196,11 +1207,17 @@ namespace Axicultus;
 			{
 				ShowMessage(1, UiText.Get(nameof(FrmEditItem), "SaveFailed"));
 			}
+			// (compared with the strings of the last save before they are replaced)
+			bool titleChanged = itemSaved && !isNew && SongTitle.Text != SavedTitle;
+			bool folderChanged = itemSaved && !isNew && folder != DataUtil.StringToInt(SavedFolder);
 			RotateString = Gf.EditItem1.RotateString;
-			UpdateSavedStrings();
-			Gf.EditorItemID = CurSongID;
+			// A failed save keeps the changes unsaved, so closing still asks to save them.
+			if (itemSaved)
+			{
+				UpdateSavedStrings();
+			}
 			AddToEditHistory("D" + CurSongID);
-			Gf.EditorLoadItem = true;
+			ItemChanged?.Invoke(new EditorItemChange(CurSongID, isNew, titleChanged, folderChanged, title, folder));
 		}
 
 		private void LoadSong(int InDB_CurSongID)
@@ -1860,7 +1877,6 @@ namespace Axicultus;
 					e.Cancel = true;
 					return;
 				}
-				Gf.EditorFormOpen = false;
 			}
 			try
 			{
@@ -1900,10 +1916,10 @@ namespace Axicultus;
 				int historyIndex = DataUtil.ObjToInt(toolStripMenuItem.Tag) + 1;
 				if (ActionBeforeNextEvent() != DialogResult.Cancel)
 				{
-					Gf.EditorItemID = DataUtil.StringToInt(DataUtil.Mid(Gf.EditorEditHistoryList[historyIndex].Id, 1));
-					LoadSong(Gf.EditorItemID);
-					AddToEditHistory("D" + Gf.EditorItemID);
-					Gf.EditorLoadItem = true;
+					int songId = DataUtil.StringToInt(DataUtil.Mid(Gf.EditorEditHistoryList[historyIndex].Id, 1));
+					LoadSong(songId);
+					AddToEditHistory("D" + songId);
+					ItemChanged?.Invoke(new EditorItemChange(songId, IsNew: false, TitleChanged: false, FolderChanged: false, "", 0));
 				}
 			}
 			catch
@@ -2270,33 +2286,34 @@ namespace Axicultus;
 			Gf.FormatPlainLyrics(ref tbLyrics2);
 		}
 
+		/// <summary>FrmMain asks the open window for a song (songId &gt; 0) or a new one.</summary>
+		internal void Request(int songId)
+		{
+			ClearErrorMessage(0);
+			if (base.WindowState == FormWindowState.Minimized)
+			{
+				base.WindowState = FormWindowState.Normal;
+			}
+			base.TopMost = true;
+			Focus();
+			base.TopMost = false;
+			if (songId > 0)
+			{
+				if (ActionBeforeNextEvent() == DialogResult.Cancel)
+				{
+					return;
+				}
+				LoadSong(songId);
+				AddToEditHistory("D" + songId);
+			}
+			else
+			{
+				NewItem();
+			}
+		}
+
 		private void TimerEditRequest_Tick(object sender, EventArgs e)
 		{
-			if (Gf.Edit_RequestReceived)
-			{
-				Gf.Edit_RequestReceived = false;
-				ClearErrorMessage(0);
-				if (base.WindowState == FormWindowState.Minimized)
-				{
-					base.WindowState = FormWindowState.Normal;
-				}
-				base.TopMost = true;
-				Focus();
-				base.TopMost = false;
-				if (Gf.DB_CurSongID > 0)
-				{
-					if (ActionBeforeNextEvent() == DialogResult.Cancel)
-					{
-						return;
-					}
-					LoadSong(Gf.DB_CurSongID);
-					AddToEditHistory("D" + Gf.DB_CurSongID);
-				}
-				else
-				{
-					NewItem();
-				}
-			}
 			if (Gf.Edit_HistoryMaxChanged)
 			{
 				Gf.SaveEditorEditHistoryToRegistry();
@@ -3147,3 +3164,6 @@ namespace Axicultus;
 		}
 
 		            }
+
+/// <summary>What FrmEditItem saved or opened: the song, and for a save whether it is new and whether its title or folder changed.</summary>
+internal readonly record struct EditorItemChange(int ItemId, bool IsNew, bool TitleChanged, bool FolderChanged, string Title, int Folder);

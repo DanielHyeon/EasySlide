@@ -793,12 +793,6 @@ namespace Axicultus;
 
 		public static readonly int AlertGap = 200;
 
-		public static bool FindItemsRequested = false;
-
-		public static bool FindItemsFormOpen = false;
-
-		public static string CurFolderName = "";
-
 		public static int HB_MaxVersesSelection = 1000;
 
 		public static int HB_MaxAdhocVersesSelection = 200;
@@ -1032,38 +1026,6 @@ namespace Axicultus;
 
 		public static int ThumbImagesPerRow = 3;
 
-		public static bool InfoScreen_RequestReceived = false;
-
-		public static bool InfoScreenFormOpen = false;
-
-		public static InfoType InfoScreenAction = InfoType.NoAction;
-
-		public static string InfoScreenFileName = "";
-
-		public static string InfoScreenNewFormatString = "";
-
-		public static string InfoScreenBackgroundPicture = "";
-
-		public static bool InfoScreenLoadNewBackground = true;
-
-		public static bool InfoScreenLoadItem = false;
-
-		public static bool EditorLoadItem = false;
-
-		public static bool EditorFormOpen = false;
-
-		public static int EditorItemID = 0;
-
-		public static bool EditorItemNew = false;
-
-		public static bool EditorItemFolderChanged = false;
-
-		public static bool EditorItemTitleChanged = false;
-
-		public static int EditorItemNewFolder = 0;
-
-		public static string EditorItemTitle = "";
-
 		public static int SelectedItemsCount = 0;
 
 		public static SongSettings PreviewItem = new();
@@ -1208,10 +1170,6 @@ namespace Axicultus;
 
 		public static int PB_ShowNotations = 0;
 
-		public static int DB_CurSongID;
-
-		public static bool Edit_RequestReceived = false;
-
 		public static bool Edit_HistoryMaxChanged = false;
 
 		public static string EditBible_Title;
@@ -1334,12 +1292,6 @@ namespace Axicultus;
 		public static string Lookup_NameBookRef;
 
 		public static string Lookup_NameUserRef;
-
-		public static bool FindBibleVerses;
-
-		public static bool FindFolderItems;
-
-		public static bool FindItemRestoreWindow = false;
 
 		public static bool FindItemInTitle = true;
 

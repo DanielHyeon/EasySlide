@@ -49,7 +49,6 @@ namespace Axicultus
 		private TabPage tabPage2;
 		private TextBox PassageSearchBox;
 		private TextBox txtName;
-		private Timer TimerRestoreWindow;
 
 protected override void Dispose(bool disposing)
 		{
@@ -102,7 +101,6 @@ private void InitializeComponent()
             label2 = new Label();
             BtnCancel = new Button();
             BtnOK = new Button();
-            TimerRestoreWindow = new Timer(components);
             TabControl1.SuspendLayout();
             tabPage1.SuspendLayout();
             groupBox2.SuspendLayout();
@@ -507,10 +505,6 @@ private void InitializeComponent()
             BtnOK.TabIndex = 0;
             BtnOK.Text = "Search";
             BtnOK.Click += BtnOK_Click;
-            //
-            // TimerRestoreWindow
-            //
-            TimerRestoreWindow.Tick += TimerRestoreWindow_Tick;
             //
             // FrmFind
             //

@@ -35,8 +35,15 @@ namespace Axicultus;
 
 		private string Reg_FormTop = "SearchFormTop";
 
-		public FrmFind()
+		// Opened from the Bibles tab: the passage search is shown first.
+		private readonly bool bibleVerses;
+
+		/// <summary>A search was built (Gf.FindSongQuery, or Gf.BibleSearchQuery when the argument is false): FrmMain shows the results.</summary>
+		internal event Action<bool> SearchRequested;
+
+		public FrmFind(bool bibleVerses)
 		{
+			this.bibleVerses = bibleVerses;
 			InitializeComponent();
 			UiText.ApplyTo(this);
 		}
@@ -48,7 +55,6 @@ namespace Axicultus;
 		/// <param name="e"></param>
 		private void FrmFind_Load(object sender, EventArgs e)
 		{
-			Gf.FindItemsFormOpen = true;
 			int windowLeft = RegUtil.GetRegValue("settings", Reg_FormLeft, 50);
 			int windowTop = RegUtil.GetRegValue("settings", Reg_FormTop, 100);
 			if (windowLeft < 0)
@@ -99,7 +105,6 @@ namespace Axicultus;
 			CalendarTo.Value = WithinPicker(CalendarTo, Gf.FindItemDateTo.Date);
 			cbUseDatesChanged();
 			PopulateKeyTiming();
-			TimerRestoreWindow.Start();
 			BibleLookup.Items.Clear();
 			BookLookup.Items.Clear();
 			if (Gf.BibleVersions.Count < 1)
@@ -122,7 +127,7 @@ namespace Axicultus;
 			BibleLookup.SelectedIndex = Gf.BibleVersions.ContainsIndex(Gf.HB_CurVersionTabIndex) ? Gf.HB_CurVersionTabIndex : 0;
 			if (FindBibleBookIndex >= 0 && FindBibleBookIndex < BookLookup.Items.Count)
 				BookLookup.SelectedIndex = FindBibleBookIndex;
-			if (Gf.FindBibleVerses)
+			if (bibleVerses)
 			{
 				TabControl1.SelectedIndex = 1;
 				PassageSearchBox.Focus();
@@ -234,26 +239,21 @@ namespace Axicultus;
 		private void FrmFind_FormClosing(object sender, FormClosingEventArgs e)
 		{
 			SaveFormLocation();
-			TimerRestoreWindow.Stop();
-			Gf.FindItemsFormOpen = false;
 		}
 
-		private void TimerRestoreWindow_Tick(object sender, EventArgs e)
+		/// <summary>Brings the window back when Find is chosen while it is already open.</summary>
+		internal void RestoreWindow()
 		{
-			if (Gf.FindItemRestoreWindow)
+			if (base.WindowState == FormWindowState.Minimized)
 			{
-				Gf.FindItemRestoreWindow = false;
-				if (base.WindowState == FormWindowState.Minimized)
-				{
-					base.WindowState = FormWindowState.Normal;
-				}
-				else
-				{
-					Focus();
-				}
-				base.TopMost = true;
-				base.TopMost = false;
+				base.WindowState = FormWindowState.Normal;
 			}
+			else
+			{
+				Focus();
+			}
+			base.TopMost = true;
+			base.TopMost = false;
 		}
 
 		private void BtnOK_Click(object sender, EventArgs e)
@@ -304,8 +304,7 @@ namespace Axicultus;
 				Gf.FindSongQuery = Gf.BuildItemSearchQuery(txtName.Text, options, FolderList);
 				if (Gf.FindSongQuery != null)
 				{
-					Gf.FindFolderItems = true;
-					Gf.FindItemsRequested = true;
+					SearchRequested?.Invoke(true);
 				}
 			}
 			else if (TabControl1.SelectedIndex == 1 && Gf.BibleVersions.Count >= 1)
@@ -317,7 +316,7 @@ namespace Axicultus;
 					Gf.BibleSearchQuery = bibleSearchQuery;
 					FindBibleSearchPhrase = PassageSearchBox.Text;
 					FindBibleBookIndex = BookLookup.SelectedIndex;
-					Gf.FindItemsRequested = true;
+					SearchRequested?.Invoke(false);
 				}
 			}
 		}

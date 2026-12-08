@@ -1554,7 +1554,6 @@ public partial class FrmMain : Form
             {
                 WorshipListItems.Items[i].Selected = true;
             }
-            Gf.DB_CurSongID = 0;
             ClearLyrics(flowLayoutPreviewLyrics);
             ResetMainPictureBox(ref Gf.PreviewItem);
             Cursor = Cursors.Default;
@@ -1570,7 +1569,6 @@ public partial class FrmMain : Form
             {
                 WorshipListItems.Items[i].Selected = false;
             }
-            Gf.DB_CurSongID = 0;
             ClearLyrics(flowLayoutPreviewLyrics);
             WorshipListIndexChanged();
             Cursor = Cursors.Default;
@@ -1597,7 +1595,6 @@ public partial class FrmMain : Form
             {
                 PraiseBookItems.Items[i].Selected = true;
             }
-            Gf.DB_CurSongID = 0;
             ClearLyrics(flowLayoutPreviewLyrics);
             Cursor = Cursors.Default;
             DisplayLyrics(Gf.PreviewItem, 1, ImageTransitionControl.TransitionAction.None);
@@ -1613,7 +1610,6 @@ public partial class FrmMain : Form
             {
                 PraiseBookItems.Items[i].Selected = false;
             }
-            Gf.DB_CurSongID = 0;
             ClearLyrics(flowLayoutPreviewLyrics);
             PraiseBookListIndexChanged();
             Cursor = Cursors.Default;
@@ -2334,8 +2330,6 @@ public partial class FrmMain : Form
             {
                 return;
             }
-            Gf.FindBibleVerses = true;
-            Gf.FindFolderItems = false;
             Gf.BibleSearchQuery = Gf.BuildBibleSearchQuery(inText, TabBibleVersions.SelectedIndex);
             BibleVerseSearch();
         }
@@ -5891,7 +5885,6 @@ public partial class FrmMain : Form
             {
             }
         }
-        TimerMessagingWindowOpen.Start();
     }
 
     private void Menu_Recover_Click(object sender, EventArgs e)
@@ -6232,10 +6225,8 @@ public partial class FrmMain : Form
         Cursor = Cursors.WaitCursor;
         if (IsSelectedTab(tabControlSource, "tabFolders"))
         {
-            Gf.FindFolderItems = true;
-            Gf.FindBibleVerses = false;
             Gf.FindSongQuery = Gf.BuildItemSearchQuery(Main_QuickFind.Text, activeFoldersOnly: true);
-            Do_Find(InMusicOnly: false);
+            Do_Find(folderItems: true, InMusicOnly: false);
         }
         else if (IsSelectedTab(tabControlSource, "tabBibles"))
         {
@@ -6244,8 +6235,6 @@ public partial class FrmMain : Form
                 Cursor = Cursors.Default;
                 return;
             }
-            Gf.FindBibleVerses = true;
-            Gf.FindFolderItems = false;
             Gf.BibleSearchQuery = Gf.BuildBibleSearchQuery(Main_QuickFind.Text, TabBibleVersions.SelectedIndex);
             BibleVerseSearch();
         }
@@ -6270,11 +6259,11 @@ public partial class FrmMain : Form
         Cursor = Cursors.Default;
     }
 
-    private void Do_Find(bool InMusicOnly)
+    /// <summary>Shows the results of Gf.FindSongQuery (folderItems) or of Gf.BibleSearchQuery.</summary>
+    private void Do_Find(bool folderItems, bool InMusicOnly)
     {
-        if (Gf.FindFolderItems)
+        if (folderItems)
         {
-            Gf.FindFolderItems = false;
             tabControlSource.SelectedIndex = GetTabIndex(tabControlSource, "tabFolders");
             ImplementFolderChange = false;
             if (SongFolder.Text != SongSearchResultsFolder)
@@ -6336,31 +6325,14 @@ public partial class FrmMain : Form
 
     private void Find_Items()
     {
-        Gf.FindFolderItems = false;
-        Gf.FindBibleVerses = IsSelectedTab(tabControlSource, "tabBibles");
-        if (Gf.FormInUse<FrmFind>())
+        if (Application.OpenForms.OfType<FrmFind>().FirstOrDefault() is { } open)
         {
-            Gf.FindItemRestoreWindow = true;
+            open.RestoreWindow();
             return;
         }
-        FrmFind frmFind = new();
-        Gf.FindItemsRequested = false;
-        Gf.FindItemsFormOpen = true;
+        FrmFind frmFind = new(bibleVerses: IsSelectedTab(tabControlSource, "tabBibles"));
+        frmFind.SearchRequested += folderItems => Do_Find(folderItems, Gf.FindItemMediaOnly);
         frmFind.Show();
-        TimerSearch.Start();
-    }
-
-    private void TimerSearch_Tick(object sender, EventArgs e)
-    {
-        if (Gf.FindItemsRequested)
-        {
-            Gf.FindItemsRequested = false;
-            Do_Find(Gf.FindItemMediaOnly);
-        }
-        if (!Gf.FindItemsFormOpen)
-        {
-            TimerSearch.Stop();
-        }
     }
 
     private void CMenuSongs_SelectAll_Click(object sender, EventArgs e)
@@ -6993,15 +6965,13 @@ public partial class FrmMain : Form
 
     private void AddNew()
     {
-        Gf.CurFolderName = SongFolder.Text;
-        Gf.DB_CurSongID = 0;
-        if (Gf.FormInUse<FrmEditItem>())
+        if (Application.OpenForms.OfType<FrmEditItem>().FirstOrDefault() is { } open)
         {
-            Gf.Edit_RequestReceived = true;
+            open.Request(0);
         }
         else
         {
-            ShowEditItemForm();
+            ShowEditItemForm(0, SongFolder.Text);
         }
     }
 
@@ -7054,16 +7024,16 @@ public partial class FrmMain : Form
         string strExt = Path.GetExtension(idValue).ToLower();
         if (typeSymbol == "D")
         {
-            Gf.DB_CurSongID = DataUtil.StringToInt(idValue);
-            if (Gf.ValidSongID(Gf.DB_CurSongID))
+            int songId = DataUtil.StringToInt(idValue);
+            if (Gf.ValidSongID(songId))
             {
-                if (Gf.FormInUse<FrmEditItem>())
+                if (Application.OpenForms.OfType<FrmEditItem>().FirstOrDefault() is { } open)
                 {
-                    Gf.Edit_RequestReceived = true;
+                    open.Request(songId);
                 }
                 else
                 {
-                    ShowEditItemForm();
+                    ShowEditItemForm(songId, "");
                 }
             }
             return "";
@@ -7147,11 +7117,10 @@ public partial class FrmMain : Form
         return "";
     }
 
-    private void ShowEditItemForm()
+    private void ShowEditItemForm(int songId, string folderName)
     {
-        FrmEditItem frmEditItem = new();
-        Gf.EditorFormOpen = true;
-        TimerMessagingWindowOpen.Start();
+        FrmEditItem frmEditItem = new(songId, folderName);
+        frmEditItem.ItemChanged += OnEditorItemChanged;
         frmEditItem.Show();
     }
 
@@ -7260,85 +7229,66 @@ public partial class FrmMain : Form
 
     private void ShowInfoScreen(string TitleString)
     {
-        if (Gf.FormInUse<FrmInfoScreen>())
+        if (Application.OpenForms.OfType<FrmInfoScreen>().FirstOrDefault() is { } open)
         {
-            Gf.InfoScreenFileName = TitleString;
-            Gf.InfoScreen_RequestReceived = true;
+            open.Request(TitleString);
             return;
         }
-        FrmInfoScreen frmInfoScreen = new();
-        Gf.InfoScreen_RequestReceived = false;
-        Gf.InfoScreenFormOpen = true;
-        Gf.InfoScreenAction = InfoType.NoAction;
-        Gf.InfoScreenFileName = TitleString;
-        Gf.InfoScreenBackgroundPicture = "";
-        Gf.InfoScreenLoadNewBackground = false;
+        FrmInfoScreen frmInfoScreen = new(TitleString);
+        frmInfoScreen.ItemChanged += OnInfoScreenItemChanged;
         frmInfoScreen.Show();
-        TimerMessagingWindowOpen.Start();
     }
 
-    private void TimerMessagingWindowOpen_Tick(object sender, EventArgs e)
+    private void OnInfoScreenItemChanged(string fileName, bool saved)
     {
-        if (Gf.InfoScreenFormOpen || Gf.InfoScreenLoadItem || Gf.EditorFormOpen)
+        AddToEditHistory("I" + fileName);
+        if (!saved)
         {
-            if (Gf.InfoScreenLoadItem)
-            {
-                Gf.InfoScreenLoadItem = false;
-                AddToEditHistory("I" + Gf.InfoScreenFileName);
-                if (Gf.InfoScreenAction == InfoType.Save)
-                {
-                    Gf.InfoScreenAction = InfoType.NoAction;
-                    if (Gf.PreviewItem.Source == ItemSource.WorshipList && Gf.PreviewItem.ItemID == Gf.InfoScreenFileName)
-                    {
-                        WorshipListIndexChanged();
-                    }
-                    else
-                    {
-                        if (!IsSelectedTab(tabControlSource, "tabFiles"))
-                        {
-                            tabControlSource.SelectedIndex = GetTabIndex(tabControlSource, "tabFiles");
-                        }
-                        HighlightNewInfoScreenItem();
-                    }
-                }
-            }
-            if (!Gf.EditorLoadItem)
-            {
-                return;
-            }
-            Gf.EditorLoadItem = false;
-            AddToEditHistory("D" + Gf.EditorItemID);
-            if (Gf.EditorItemNew || Gf.EditorItemFolderChanged || Gf.EditorItemTitleChanged)
-            {
-                HighlightNewFolderItem();
-            }
-            if (Gf.PreviewItem.ItemID == Gf.EditorItemID.ToString())
-            {
-                if (Gf.PreviewItem.Source == ItemSource.SongsList)
-                {
-                    SongsListIndexChanged();
-                }
-                else if (Gf.PreviewItem.Source == ItemSource.WorshipList)
-                {
-                    WorshipListIndexChanged();
-                }
-                else if (Gf.PreviewItem.Source == ItemSource.PraiseBook)
-                {
-                    PraiseBookListIndexChanged();
-                }
-            }
+            return;
+        }
+        if (Gf.PreviewItem.Source == ItemSource.WorshipList && Gf.PreviewItem.ItemID == fileName)
+        {
+            WorshipListIndexChanged();
         }
         else
         {
-            TimerMessagingWindowOpen.Stop();
+            if (!IsSelectedTab(tabControlSource, "tabFiles"))
+            {
+                tabControlSource.SelectedIndex = GetTabIndex(tabControlSource, "tabFiles");
+            }
+            HighlightNewInfoScreenItem(fileName);
         }
     }
 
-    private void HighlightNewInfoScreenItem()
+    private void OnEditorItemChanged(EditorItemChange change)
+    {
+        AddToEditHistory("D" + change.ItemId);
+        if (change.IsNew || change.FolderChanged || change.TitleChanged)
+        {
+            HighlightNewFolderItem(change);
+        }
+        if (Gf.PreviewItem.ItemID == change.ItemId.ToString())
+        {
+            if (Gf.PreviewItem.Source == ItemSource.SongsList)
+            {
+                SongsListIndexChanged();
+            }
+            else if (Gf.PreviewItem.Source == ItemSource.WorshipList)
+            {
+                WorshipListIndexChanged();
+            }
+            else if (Gf.PreviewItem.Source == ItemSource.PraiseBook)
+            {
+                PraiseBookListIndexChanged();
+            }
+        }
+    }
+
+    private void HighlightNewInfoScreenItem(string fileName)
     {
         BuildInfoScreenFolderList();
         int groupIndex = -1;
-        string folderPath = Path.GetDirectoryName(Gf.InfoScreenFileName) + "\\";
+        string folderPath = Path.GetDirectoryName(fileName) + "\\";
         for (int i = 0; i < Gf.InfoScreenGroups.Count; i++)
         {
             if (folderPath == Gf.InfoScreenGroups[i].Path)
@@ -7350,7 +7300,7 @@ public partial class FrmMain : Form
         if (groupIndex >= 0)
         {
             InfoScreenFolder.SelectedIndex = groupIndex;
-            string displayNameOnly = Gf.GetDisplayNameOnly(ref Gf.InfoScreenFileName, UpdateByRef: false);
+            string displayNameOnly = Gf.GetDisplayNameOnly(ref fileName, UpdateByRef: false);
             try
             {
                 for (int i = 0; i < InfoScreenList.Items.Count; i++)
@@ -7368,31 +7318,32 @@ public partial class FrmMain : Form
             {
             }
         }
-        Gf.InfoScreenLoadItem = false;
     }
 
-    private void HighlightNewFolderItem()
+    private void HighlightNewFolderItem(EditorItemChange change)
     {
-        if (Gf.EditorItemNew || Gf.EditorItemFolderChanged || SongFolder.Text != Gf.Folders[Gf.EditorItemNewFolder].Name)
+        // A song list reloaded from the database shows the new title already.
+        bool renameInSongsList = change.TitleChanged;
+        if (change.IsNew || change.FolderChanged || SongFolder.Text != Gf.Folders[change.Folder].Name)
         {
             ImplementFolderChange = true;
-            if (SongFolder.Text == Gf.Folders[Gf.EditorItemNewFolder].Name)
+            if (SongFolder.Text == Gf.Folders[change.Folder].Name)
             {
                 SongFolder_Change();
             }
             else
             {
-                SongFolder.Text = Gf.Folders[Gf.EditorItemNewFolder].Name;
+                SongFolder.Text = Gf.Folders[change.Folder].Name;
             }
-            Gf.EditorItemTitleChanged = false;
+            renameInSongsList = false;
         }
         for (int i = 0; i < SongsList.Items.Count; i++)
         {
-            if (DataUtil.Mid(SongsList.Items[i].SubItems[1].Text, 1) == Gf.EditorItemID.ToString())
+            if (DataUtil.Mid(SongsList.Items[i].SubItems[1].Text, 1) == change.ItemId.ToString())
             {
-                if (Gf.EditorItemTitleChanged)
+                if (renameInSongsList)
                 {
-                    SongsList.Items[i].SubItems[0].Text = Gf.EditorItemTitle;
+                    SongsList.Items[i].SubItems[0].Text = change.Title;
                 }
                 SongsList.Items[i].Selected = true;
                 SongsList.EnsureVisible(i);
@@ -7401,29 +7352,32 @@ public partial class FrmMain : Form
         }
         // A title rewritten in place under a find-box filter: the filter is applied again (design D26).
         ReapplySongFindAfterEdit();
-        if (Gf.EditorItemTitleChanged)
+        if (change.TitleChanged)
         {
+            // The rows keep the item ID as "D" + song ID (worship list: second column, praise book: fourth).
+            string itemId = "D" + change.ItemId;
+            bool renamed = false;
             for (int i = 0; i < WorshipListItems.Items.Count; i++)
             {
-                if (DataUtil.Mid(WorshipListItems.Items[i].SubItems[1].Text, 2) == Gf.EditorItemID.ToString())
+                if (WorshipListItems.Items[i].SubItems[1].Text == itemId)
                 {
-                    WorshipListItems.Items[i].SubItems[0].Text = Gf.EditorItemTitle;
-                    SaveWorshipList();
-                    break;
+                    WorshipListItems.Items[i].SubItems[0].Text = change.Title;
+                    renamed = true;
                 }
+            }
+            if (renamed)
+            {
+                SaveWorshipList();
             }
             for (int i = 0; i < PraiseBookItems.Items.Count; i++)
             {
-                if (DataUtil.Mid(PraiseBookItems.Items[i].SubItems[3].Text, 2) == Gf.EditorItemID.ToString())
+                if (PraiseBookItems.Items[i].SubItems[3].Text == itemId)
                 {
                     PraiseBookList_Change();
                     break;
                 }
             }
         }
-        Gf.EditorItemNew = false;
-        Gf.EditorItemFolderChanged = false;
-        Gf.EditorItemTitleChanged = false;
     }
 
     private void Ind_Head_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
@@ -9008,17 +8962,10 @@ public partial class FrmMain : Form
         }
         string songSequence = Gf.PreviewItem.SongSequence;
         Gf.PreviewItem.SongSequence = Gf.PreviewItem.SongOriginalLoadedSequence;
-        if (Gf.SaveXMLInfoScreen(Gf.PreviewItem, Gf.PreviewItem.ItemID, null, ReloadImageData, UseOriginalNotations: true) && Gf.FormInUse<FrmInfoScreen>())
+        if (Gf.SaveXMLInfoScreen(Gf.PreviewItem, Gf.PreviewItem.ItemID, null, ReloadImageData, UseOriginalNotations: true)
+            && Application.OpenForms.OfType<FrmInfoScreen>().FirstOrDefault() is { } infoScreen)
         {
-            Gf.InfoScreenAction = InfoType.FormatStringUpdate;
-            Gf.InfoScreenFileName = Gf.PreviewItem.ItemID;
-            Gf.InfoScreenNewFormatString = Gf.PreviewItem.Format.FormatString;
-            Gf.InfoScreenBackgroundPicture = Gf.PreviewItem.Format.BackgroundPicture;
-            if (ReloadImageData)
-            {
-                Gf.InfoScreenLoadNewBackground = true;
-            }
-            Gf.InfoScreen_RequestReceived = true;
+            infoScreen.UpdateFormat(Gf.PreviewItem.ItemID, Gf.PreviewItem.Format.FormatString, Gf.PreviewItem.Format.BackgroundPicture, ReloadImageData);
         }
         Gf.PreviewItem.SongSequence = songSequence;
     }

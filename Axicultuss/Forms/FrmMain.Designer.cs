@@ -273,8 +273,6 @@ namespace Axicultus
             CMenuImages_AddDefault = new ToolStripMenuItem();
             toolStripSeparator35 = new ToolStripSeparator();
             CMenuImages_Refresh = new ToolStripMenuItem();
-            TimerMessagingWindowOpen = new Timer(components);
-            TimerSearch = new Timer(components);
             saveFileDialog1 = new SaveFileDialog();
             statusStripMain = new StatusStrip();
             Menu_About = new ToolStripMenuItem();
@@ -3259,17 +3257,7 @@ namespace Axicultus
             CMenuImages_Refresh.Size = new System.Drawing.Size(211, 24);
             CMenuImages_Refresh.Text = "Refresh Images Lists";
             CMenuImages_Refresh.Click += CMenuImages_Refresh_Click;
-            // 
-            // TimerMessagingWindowOpen
-            // 
-            TimerMessagingWindowOpen.Interval = 1000;
-            TimerMessagingWindowOpen.Tick += TimerMessagingWindowOpen_Tick;
-            // 
-            // TimerSearch
-            // 
-            TimerSearch.Interval = 500;
-            TimerSearch.Tick += TimerSearch_Tick;
-            // 
+            //
             // statusStripMain
             // 
             statusStripMain.AutoSize = false;
@@ -6980,8 +6968,6 @@ namespace Axicultus
         private ToolStripMenuItem CMenuImages_AddDefault;
         private ToolStripSeparator toolStripSeparator35;
         private ToolStripMenuItem CMenuImages_Refresh;
-        private Timer TimerMessagingWindowOpen;
-        private Timer TimerSearch;
         private SaveFileDialog saveFileDialog1;
         private StatusStrip statusStripMain;
         private ToolStripMenuItem Menu_About;

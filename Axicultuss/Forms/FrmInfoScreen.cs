@@ -194,8 +194,23 @@ namespace Axicultus;
 
 		private int tbLyrics2MouseUpPos = 0;
 
-		public FrmInfoScreen()
+		// The file to open ("*NEW*>folder>title" for a new item), or "".
+		private readonly string initialFile;
+
+		// Set when FrmMain sent this item's format with a new background: saves then store the image again.
+		private bool loadNewBackground;
+
+		/// <summary>An item was saved (true) or opened from the edit history (false): FrmMain updates its lists.</summary>
+		internal event Action<string, bool> ItemChanged;
+
+		// (tests make the window with no file: Activator.CreateInstance needs a parameterless constructor)
+		public FrmInfoScreen() : this("")
 		{
+		}
+
+		public FrmInfoScreen(string fileName)
+		{
+			initialFile = fileName;
 			InitializeComponent();
 			UiText.ApplyTo(this);
 			popupHelper = new PopupWindowHelper();
@@ -332,10 +347,10 @@ namespace Axicultus;
 			LoadLists();
 			BuildEditHistoryMenuItems();
 			EnableEditHistory();
-			if (Gf.InfoScreenFileName != "")
+			if (initialFile != "")
 			{
-				CurFileName = Gf.InfoScreenFileName;
-				if (DataUtil.Left(Gf.InfoScreenFileName, "*NEW*".Length) == "*NEW*")
+				CurFileName = initialFile;
+				if (DataUtil.Left(initialFile, "*NEW*".Length) == "*NEW*")
 				{
 					string newItemSpec = CurFileName;
 					if (NewItem())
@@ -1074,7 +1089,6 @@ namespace Axicultus;
 				return false;
 			}
 			ResetAll();
-			Gf.InfoScreenFileName = "";
 			return true;
 		}
 
@@ -1187,11 +1201,9 @@ namespace Axicultus;
 				if (SaveDataToFile(UseDialog))
 				{
 					UpdateSavedStrings();
-					Gf.InfoScreenFileName = CurFileName;
-					AddToEditHistory("I" + Gf.InfoScreenFileName);
-					Gf.InfoScreenAction = InfoType.Save;
-					Gf.InfoScreenLoadItem = true;
-					toolStripStatusLabel1.Text = " " + Gf.InfoScreenFileName;
+					AddToEditHistory("I" + CurFileName);
+					toolStripStatusLabel1.Text = " " + CurFileName;
+					ItemChanged?.Invoke(CurFileName, true);
 					Cursor = Cursors.Default;
 					return true;
 				}
@@ -1278,7 +1290,7 @@ namespace Axicultus;
 			}
 			try
 			{
-				Gf.SaveXMLInfoScreen(Gf.InfoItem1, fileName, Info_HeaderData, Gf.InfoScreenLoadNewBackground, UseOriginalNotations: false);
+				Gf.SaveXMLInfoScreen(Gf.InfoItem1, fileName, Info_HeaderData, loadNewBackground, UseOriginalNotations: false);
 				ShowMessage(1, UiText.Get(nameof(FrmInfoScreen), "Saved"));
 				CurFileName = fileName;
 				ThisItemFileName = Gf.GetDisplayNameOnly(ref CurFileName, UpdateByRef: false);
@@ -1923,7 +1935,6 @@ namespace Axicultus;
 					e.Cancel = true;
 					return;
 				}
-				Gf.InfoScreenFormOpen = false;
 			}
 			try
 			{
@@ -1966,8 +1977,7 @@ namespace Axicultus;
 					CurFileName = DataUtil.Mid(Gf.InfoScreenEditHistoryList[historyIndex].Id, 1);
 					LoadInfoScreen(CurFileName);
 					AddToEditHistory("I" + CurFileName);
-					Gf.InfoScreenFileName = CurFileName;
-					Gf.InfoScreenLoadItem = true;
+					ItemChanged?.Invoke(CurFileName, false);
 				}
 			}
 			catch
@@ -2334,49 +2344,48 @@ namespace Axicultus;
 			Gf.FormatPlainLyrics(ref tbLyrics2);
 		}
 
+		/// <summary>FrmMain asks the open window for a file, or for a new item when the name is "".</summary>
+		internal void Request(string fileName)
+		{
+			ClearErrorMessage(0);
+			if (base.WindowState == FormWindowState.Minimized)
+			{
+				base.WindowState = FormWindowState.Normal;
+			}
+			base.TopMost = true;
+			Focus();
+			base.TopMost = false;
+			if (fileName != "")
+			{
+				if (ActionBeforeNextEvent() == DialogResult.Cancel)
+				{
+					return;
+				}
+				LoadInfoScreen(fileName);
+				AddToEditHistory("I" + fileName);
+			}
+			else
+			{
+				NewItem();
+			}
+		}
+
+		/// <summary>FrmMain saved a new format for an item: taken over when it is the item open here.</summary>
+		internal void UpdateFormat(string fileName, string formatString, string backgroundPicture, bool newBackground)
+		{
+			if (fileName != "" && fileName == Gf.InfoScreenDir + ThisItemFileName + ".esi")
+			{
+				Gf.InfoItem1.Format.FormatString = formatString;
+				if (newBackground)
+				{
+					loadNewBackground = true;
+					Gf.InfoItem1.Format.BackgroundPicture = backgroundPicture;
+				}
+			}
+		}
+
 		private void TimerEditRequest_Tick(object sender, EventArgs e)
 		{
-			if (Gf.InfoScreen_RequestReceived)
-			{
-				Gf.InfoScreen_RequestReceived = false;
-				if (Gf.InfoScreenAction == InfoType.FormatStringUpdate)
-				{
-					if (Gf.InfoScreenFileName != "" && Gf.InfoScreenFileName == Gf.InfoScreenDir + ThisItemFileName + ".esi")
-					{
-						Gf.InfoItem1.Format.FormatString = Gf.InfoScreenNewFormatString;
-						Gf.InfoScreenNewFormatString = "";
-						if (Gf.InfoScreenLoadNewBackground)
-						{
-							Gf.InfoItem1.Format.BackgroundPicture = Gf.InfoScreenBackgroundPicture;
-						}
-					}
-				}
-				else
-				{
-					ClearErrorMessage(0);
-					if (base.WindowState == FormWindowState.Minimized)
-					{
-						base.WindowState = FormWindowState.Normal;
-					}
-					base.TopMost = true;
-					Focus();
-					base.TopMost = false;
-					if (Gf.InfoScreenFileName != "")
-					{
-						if (ActionBeforeNextEvent() == DialogResult.Cancel)
-						{
-							return;
-						}
-						LoadInfoScreen(Gf.InfoScreenFileName);
-						AddToEditHistory("I" + Gf.InfoScreenFileName);
-					}
-					else
-					{
-						NewItem();
-					}
-				}
-				Gf.InfoScreenAction = InfoType.NoAction;
-			}
 			if (Gf.Edit_HistoryMaxChanged)
 			{
 				Gf.SaveInfoScreenEditHistoryToRegistry();
