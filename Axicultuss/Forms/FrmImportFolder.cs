@@ -83,7 +83,7 @@ public partial class FrmImportFolder : Form
 		private void ImportDocuments(List<string> documents)
 		{
 			ProgressBar1.Value = 0;
-			Gf.InitialiseIndividualData(ref ImportItem);
+			Gf.InitialiseIndividualData(ImportItem);
 			int wordDocumentCount = 0;
 			int textFileCount = 0;
 			int folderNumber = Gf.GetFolderNumber(SongFolder.Text);

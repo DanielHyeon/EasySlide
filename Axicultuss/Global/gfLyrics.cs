@@ -17,12 +17,12 @@ namespace Axicultus;
 	internal unsafe partial class Gf
 	{
 
-		public static void FormatText(ref SongSettings InItem, Color PanelBackColour, int PanelBackColorAsScreen, Color PanelTextColor, int PaneltextColourAsRegion1)
+		public static void FormatText(SongSettings InItem, Color PanelBackColour, int PanelBackColorAsScreen, Color PanelTextColor, int PaneltextColourAsRegion1)
 		{
-			FormatText(ref InItem, PanelBackColour, PanelBackColorAsScreen, PanelTextColor, PaneltextColourAsRegion1, UseDefault: true);
+			FormatText(InItem, PanelBackColour, PanelBackColorAsScreen, PanelTextColor, PaneltextColourAsRegion1, UseDefault: true);
 		}
 
-		public static void FormatText(ref SongSettings InItem, Color PanelBackColour, int PanelBackColorAsScreen, Color PanelTextColor, int PaneltextColourAsRegion1, bool UseDefault)
+		public static void FormatText(SongSettings InItem, Color PanelBackColour, int PanelBackColorAsScreen, Color PanelTextColor, int PaneltextColourAsRegion1, bool UseDefault)
 		{
 			//using var perf = PerfLog.Enabled ? PerfLog.Scope("FormatText", $"folder={(InItem != null ? InItem.FolderNo : -1)} type={(InItem != null ? InItem.Type : "null")} useDefault={UseDefault}") : null;
 			var folder = Folders[InItem.FolderNo];
@@ -464,7 +464,7 @@ namespace Axicultus;
 
 		// The slide count can change when the operator toggles paragraph fitting mid-item.
 		// Locate its first text line again even if repeated blank separators have collapsed.
-		internal static bool RepaginateTextFile(ref SongSettings item)
+		internal static bool RepaginateTextFile(SongSettings item)
 		{
 			if (item.Type != "T")
 				return false;
@@ -482,7 +482,7 @@ namespace Axicultus;
 				if (!string.IsNullOrWhiteSpace(rows[i].SubItems[2].Text))
 					linesBefore++;
 
-			FormatDisplayLyrics(ref item, PrepareSlides: true, UseStoredSequence: true);
+			FormatDisplayLyrics(item, PrepareSlides: true, UseStoredSequence: true);
 			item.CurSlide = Math.Clamp(item.CurSlide, 1, Math.Max(1, item.TotalSlides));
 			for (int line = 0; line < rows.Count; line++)
 			{
@@ -504,7 +504,7 @@ namespace Axicultus;
 		private static bool FitWholeLyricPage(SongSettings item) =>
 			item.Type != "B" && (!TextLayout.AutoTextOverflow || item.RotateStyle == 2 || (item.Type == "T" && TextLayout.FitTextFileParagraphs));
 
-		public static void FormatDisplayLyrics(ref SongSettings InItem, bool PrepareSlides, bool UseStoredSequence)
+		public static void FormatDisplayLyrics(SongSettings InItem, bool PrepareSlides, bool UseStoredSequence)
 		{
 			//using var perf = PerfLog.Enabled ? PerfLog.Scope("FormatDisplayLyrics", $"prepare={PrepareSlides} useStored={UseStoredSequence} lyricsLen={(InItem != null && InItem.CompleteLyrics != null ? InItem.CompleteLyrics.Length : 0)}") : null;
 			int showNotations = InItem.UseDefaultFormat ? ListFormat.ShowNotations : InItem.Format.ShowNotations;
@@ -631,7 +631,7 @@ namespace Axicultus;
 			{
 				if (UseStoredSequence)
 				{
-					ValidateSequence(ref InItem);
+					ValidateSequence(InItem);
 				}
 				else
 				{
@@ -777,7 +777,7 @@ namespace Axicultus;
 			PraiseBookFormat.Read(HeaderData);
 		}
 
-		private static string GapFormatString(ref SongSettings InItem)
+		private static string GapFormatString(SongSettings InItem)
 		{
 			InItem.UseDefaultFormat = false;
 			switch (Flow.GapItemOption)
@@ -1759,7 +1759,7 @@ namespace Axicultus;
 			}
 		}
 
-		public static void SwitchChineseLyricsNotationListView(ref SongSettings InItem, int ChangeTo)
+		public static void SwitchChineseLyricsNotationListView(SongSettings InItem, int ChangeTo)
 		{
 			if (InItem.LyricsAndNotationsList.Items.Count > 0)
 			{
@@ -2307,8 +2307,8 @@ namespace Axicultus;
 
 		public static void Merge_Songs(SongSettings InItem1, SongSettings InItem2, ref string CombinedLyrics, ref string CombinedNotations)
 		{
-			FormatDisplayLyrics(ref InItem1, PrepareSlides: false, UseStoredSequence: true);
-			FormatDisplayLyrics(ref InItem2, PrepareSlides: false, UseStoredSequence: true);
+			FormatDisplayLyrics(InItem1, PrepareSlides: false, UseStoredSequence: true);
+			FormatDisplayLyrics(InItem2, PrepareSlides: false, UseStoredSequence: true);
 			ListViewItem listViewItem = new();
 			TempItem1.LyricsAndNotationsList.Items.Clear();
 			bool keepFirstHeading = false;
@@ -3260,7 +3260,7 @@ namespace Axicultus;
 		public static string FormatMode(int part) => PraiseBookFormat.TextStyles[part].ToRtf(part);
 
 
-		public static bool LoadDataIntoItem(ref SongSettings InItem, DataTable dt, string InID)
+		public static bool LoadDataIntoItem(SongSettings InItem, DataTable dt, string InID)
 		{
 			try
 			{
@@ -3269,10 +3269,10 @@ namespace Axicultus;
 
 				if (arrRows != null && arrRows.Length > 0)
 				{
-					return LoadDataIntoItem(ref InItem, arrRows[0]);
+					return LoadDataIntoItem(InItem, arrRows[0]);
 				}
 
-				InitialiseIndividualData(ref InItem);
+				InitialiseIndividualData(InItem);
 			}
 			catch
 			{
@@ -3280,9 +3280,9 @@ namespace Axicultus;
 			return false;
 		}
 
-		public static bool LoadDataIntoItem(ref SongSettings InItem, DataRow dr)
+		public static bool LoadDataIntoItem(SongSettings InItem, DataRow dr)
 		{
-			InitialiseIndividualData(ref InItem);
+			InitialiseIndividualData(InItem);
 			try
 			{
 				InItem.Title = DataUtil.GetDataString(dr, "Title_1");
@@ -3380,7 +3380,7 @@ namespace Axicultus;
         };
     }
 
-		public static void GetRotationStyle(ref SongSettings InItem)
+		public static void GetRotationStyle(SongSettings InItem)
 		{
 			string InString = InItem.RotateString;
 			string InString2 = "";
@@ -3510,7 +3510,7 @@ namespace Axicultus;
 			if (idPrefix is "I" or "D")
 			{
 				string InTitle = "";
-				LoadIndividualData(ref InItem, InIDString, "", 1, ref InTitle);
+				LoadIndividualData(InItem, InIDString, "", 1, ref InTitle);
 				MediaBackgroundStyle mediaBackgroundType = GetMediaBackgroundType(InItem, UpdateVariables: false);
 				switch (InItem.RotateStyle)
 				{
@@ -3712,20 +3712,20 @@ namespace Axicultus;
 			}
 		}
 
-		public static void DisplaySlidesFormattedLyrics(ref SongSettings InItem, ref RichTextBox PInTextBox, ref RichTextBox OInTextBox, bool ScrollToCaret, bool PreviewNotations)
+		public static void DisplaySlidesFormattedLyrics(SongSettings InItem, ref RichTextBox PInTextBox, ref RichTextBox OInTextBox, bool ScrollToCaret, bool PreviewNotations)
 		{
 			if (InItem.OutputStyleScreen)
 			{
-				DisplaySlidesFormattedLyrics(ref InItem, ref OInTextBox, ScrollToCaret, PreviewNotations);
+				DisplaySlidesFormattedLyrics(InItem, ref OInTextBox, ScrollToCaret, PreviewNotations);
 			}
 			else
 			{
-				DisplaySlidesFormattedLyrics(ref InItem, ref PInTextBox, ScrollToCaret, PreviewNotations);
+				DisplaySlidesFormattedLyrics(InItem, ref PInTextBox, ScrollToCaret, PreviewNotations);
 			}
 		}
 
 		/// <param name="NotationScale">The chord lines' size against the lyrics' (1: the same font).</param>
-		public static void DisplaySlidesFormattedLyrics(ref SongSettings InItem, ref RichTextBox InTextBox, bool ScrollToCaret, bool PreviewNotations, float NotationScale = 1f)
+		public static void DisplaySlidesFormattedLyrics(SongSettings InItem, ref RichTextBox InTextBox, bool ScrollToCaret, bool PreviewNotations, float NotationScale = 1f)
 		{
 			using Font notationFont = (PreviewNotations && NotationScale != 1f) ? new Font(InTextBox.Font.FontFamily, Math.Max(1f, InTextBox.Font.Size * NotationScale), InTextBox.Font.Style) : null;
 			//using var perf = PerfLog.Enabled ? PerfLog.Scope("DisplaySlidesFormattedLyrics", $"total={(InItem != null ? InItem.TotalSlides : 0)} previewNotations={PreviewNotations}") : null;
@@ -3846,14 +3846,14 @@ namespace Axicultus;
 		}
 
 		/// <summary>Builds the lyrics monitor's text of an item in tbLyricsMonitorSpace, in the lyrics monitor's font style and chord size.</summary>
-		public static void FormatLyricsMonitorText(ref SongSettings InItem)
+		public static void FormatLyricsMonitorText(SongSettings InItem)
 		{
 			Font font = tbLyricsMonitorSpace.Font;
 			if (font.Style != LyricsMonitor.Style)
 			{
 				SetControlFont(tbLyricsMonitorSpace, new Font(font.FontFamily, font.Size, LyricsMonitor.Style));
 			}
-			DisplaySlidesFormattedLyrics(ref InItem, ref tbLyricsMonitorSpace, ScrollToCaret: true, LyricsMonitor.ShowNotations, LyricsMonitor.NotationScale);
+			DisplaySlidesFormattedLyrics(InItem, ref tbLyricsMonitorSpace, ScrollToCaret: true, LyricsMonitor.ShowNotations, LyricsMonitor.NotationScale);
 		}
 
 
@@ -3929,7 +3929,7 @@ namespace Axicultus;
 			return -1;
 		}
 
-		public static void LoadIndividualFormatData(ref SongSettings InItem, string InFormatString)
+		public static void LoadIndividualFormatData(SongSettings InItem, string InFormatString)
 		{
 			ReadIndividualFormatHeader(InFormatString, InItem.Format.HeaderData.AsSpan(0, HeaderDataMax));
 			int folderNo = InItem.FolderNo;

@@ -162,7 +162,7 @@ public partial class FrmMain : Form
         Gf.ListFormat.BackgroundPicture = "";
         ApplyDefaultData(StartAtFirstSlide: false);
         Gf.SetShowBackground(Gf.OutputItem, ref OutputScreen);
-        RefreshSlidesFonts(ref Gf.OutputItem);
+        RefreshSlidesFonts(Gf.OutputItem);
         UpdateDefaultNoImageButton();
     }
 
@@ -212,17 +212,17 @@ public partial class FrmMain : Form
         Ind_NoImage.Enabled = false;
     }
 
-    private void ApplyIndividualFormat(ref SongSettings InItem)
+    private void ApplyIndividualFormat(SongSettings InItem)
     {
-        ApplyIndividualFormat(ref InItem, "D");
+        ApplyIndividualFormat(InItem, "D");
     }
 
-    private void ApplyIndividualFormat(ref SongSettings InItem, string InItemSym)
+    private void ApplyIndividualFormat(SongSettings InItem, string InItemSym)
     {
-        ApplyIndividualFormat(ref InItem, InItemSym, 0);
+        ApplyIndividualFormat(InItem, InItemSym, 0);
     }
 
-    private void ApplyIndividualFormat(ref SongSettings InItem, string InItemSym, int FNum)
+    private void ApplyIndividualFormat(SongSettings InItem, string InItemSym, int FNum)
     {
         Ind_checkBox.Checked = true;
         if (Gf.PreviewItem.Source == ItemSource.WorshipList)
@@ -245,7 +245,7 @@ public partial class FrmMain : Form
                 formatWasEmpty = true;
             }
             SongFormatData = WorshipListItems.Items[selectedIndex].SubItems[2].Text;
-            Gf.LoadIndividualFormatData(ref Gf.PreviewItem, SongFormatData);
+            Gf.LoadIndividualFormatData(Gf.PreviewItem, SongFormatData);
             UpdateFormatFields();
             if (formatWasEmpty)
             {
@@ -261,8 +261,8 @@ public partial class FrmMain : Form
     private void NoIndividualFormat()
     {
         Ind_checkBox.Checked = false;
-        Gf.LoadIndividualFormatData(ref Gf.PreviewItem, "");
-        RefreshSlidesFonts(ref Gf.PreviewItem, ImageTransitionControl.TransitionAction.None);
+        Gf.LoadIndividualFormatData(Gf.PreviewItem, "");
+        RefreshSlidesFonts(Gf.PreviewItem, ImageTransitionControl.TransitionAction.None);
         UpdateFormatFields();
         AllowIndividualFormat(AllowFormat: true, BoxChecked: false);
         if (Gf.PreviewItem.Source == ItemSource.WorshipList)
@@ -327,14 +327,14 @@ public partial class FrmMain : Form
             WorshipListItems.Items[selectedIndex].SubItems[2].Text = Gf.PreviewItem.Format.FormatString;
             SaveWorshipList();
         }
-        Gf.LoadIndividualFormatData(ref Gf.PreviewItem, templateFormat);
+        Gf.LoadIndividualFormatData(Gf.PreviewItem, templateFormat);
         if (type == "I")
         {
             Gf.PreviewItem.Format.TempImageFileName = Gf.PreviewItem.Format.BackgroundPicture;
             SaveInfoFilePreview(ReloadImageData: true);
         }
-        SetItemFontSettings(ref Gf.PreviewItem);
-        Gf.FormatDisplayLyrics(ref Gf.PreviewItem, PrepareSlides: true, UseStoredSequence: true);
+        SetItemFontSettings(Gf.PreviewItem);
+        Gf.FormatDisplayLyrics(Gf.PreviewItem, PrepareSlides: true, UseStoredSequence: true);
         AllowIndividualFormat(AllowFormat: true, BoxChecked: true);
         UpdateFormatFields();
         BuildVerseButtons(Gf.PreviewItem);
@@ -520,9 +520,9 @@ public partial class FrmMain : Form
         }
     }
 
-    private static void SetItemFontSettings(ref SongSettings InItem)
+    private static void SetItemFontSettings(SongSettings InItem)
     {
-        Gf.FormatText(ref InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
+        Gf.FormatText(InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
     }
 
     private void ApplyWorshipMode()
@@ -566,7 +566,7 @@ public partial class FrmMain : Form
             Gf.PreviewItem.CurItemNo = selectedIndex + 1;
             Gf.PreviewItem.TotalItems = PraiseBook.Items.Count;
             Gf.PreviewItem.Source = ItemSource.PraiseBook;
-            LoadItem(ref Gf.PreviewItem, itemId);
+            LoadItem(Gf.PreviewItem, itemId);
         }
         else
         {
@@ -1543,7 +1543,7 @@ public partial class FrmMain : Form
             if (reference.Kind == LegacyListItemKind.InfoScreen)
             {
                 string infoTitle = "";
-                Gf.LoadIndividualData(ref Gf.TempItem1, listItemId, "", 1, ref infoTitle);
+                Gf.LoadIndividualData(Gf.TempItem1, listItemId, "", 1, ref infoTitle);
                 musicTitle2 = Gf.TempItem1.Title;
                 musicTitle = Gf.TempItem1.Title2;
             }
@@ -1655,7 +1655,7 @@ public partial class FrmMain : Form
                 || Gf.PreviewItem.Type + Gf.PreviewItem.ItemID != itemId
                 || !Gf.PreviewPPT.IsBuildedFileCheck(Gf.PreviewItem.Path, filePrefix, ref Gf.PreviewItem.TotalSlides, ref Gf.PreviewItem.Slide))
             {
-                LoadItem(ref Gf.PreviewItem, itemId, WorshipListItems.Items[selectedIndex].SubItems[2].Text, StartingSlide, ref InTitle, ScrollToCaret: true);
+                LoadItem(Gf.PreviewItem, itemId, WorshipListItems.Items[selectedIndex].SubItems[2].Text, StartingSlide, ref InTitle, ScrollToCaret: true);
                 UpdateDisplayPanelFields();
             }
 
@@ -1663,15 +1663,15 @@ public partial class FrmMain : Form
         }
         else
         {
-            Gf.InitialiseIndividualData(ref Gf.PreviewItem);
-            Gf.LoadIndividualFormatData(ref Gf.PreviewItem, "");
+            Gf.InitialiseIndividualData(Gf.PreviewItem);
+            Gf.LoadIndividualFormatData(Gf.PreviewItem, "");
             AllowIndividualFormat(AllowFormat: false);
             NoIndividualFormat();
             BuildVerseButtons(Gf.PreviewItem, Reset: true);
             Gf.PreviewItem.Format.ShowSlideTransition = 0;
             Gf.PreviewItem.Format.ShowItemTransition = 0;
 
-            ResetMainPictureBox(ref Gf.PreviewItem);
+            ResetMainPictureBox(Gf.PreviewItem);
             ClearLyrics(flowLayoutPreviewLyrics);
             UpdateDisplayPanelFields();
         }
@@ -1810,21 +1810,21 @@ public partial class FrmMain : Form
         }
     }
 
-    private void LoadItem(ref SongSettings InItem, string InIDString)
+    private void LoadItem(SongSettings InItem, string InIDString)
     {
-        LoadItem(ref InItem, InIDString, "", 1);
+        LoadItem(InItem, InIDString, "", 1);
     }
 
-    private void LoadItem(ref SongSettings InItem, string InIDString, string InFormatString, int StartingSlide)
+    private void LoadItem(SongSettings InItem, string InIDString, string InFormatString, int StartingSlide)
     {
         string InTitle = "";
-        LoadItem(ref InItem, InIDString, InFormatString, StartingSlide, ref InTitle, ScrollToCaret: true);
+        LoadItem(InItem, InIDString, InFormatString, StartingSlide, ref InTitle, ScrollToCaret: true);
     }
 
     /// <summary>
     /// Loads item InIDString (type letter + id) into InItem (preview or output) and shows it from StartingSlide.
     /// </summary>
-    private void LoadItem(ref SongSettings InItem, string InIDString, string InFormatString, int StartingSlide, ref string InTitle, bool ScrollToCaret)
+    private void LoadItem(SongSettings InItem, string InIDString, string InFormatString, int StartingSlide, ref string InTitle, bool ScrollToCaret)
     {
         string prevTitle = "";
         string nextTitle = "";
@@ -1863,7 +1863,7 @@ public partial class FrmMain : Form
             nextTitle = ((nextIndex >= 0) ? Gf.RemoveMusicSym(WorshipListItems.Items[nextIndex].SubItems[0].Text) : "");
         }
         string itemType = DataUtil.Left(InIDString, 1);
-        Gf.InitialiseIndividualData(ref InItem, GapMedia.None, itemType);
+        Gf.InitialiseIndividualData(InItem, GapMedia.None, itemType);
         InItem.PrevTitle = prevTitle;
         InItem.NextTitle = nextTitle;
         MakePowerpointPreviewVisible(InItem, itemType == "P");
@@ -1875,16 +1875,16 @@ public partial class FrmMain : Form
                 // waiting in the show window after a non-PowerPoint item must not run any more.
                 Gf.PowerPointItemLoading();
             }
-            Gf.LoadIndividualData(ref InItem, InIDString, "", StartingSlide);
+            Gf.LoadIndividualData(InItem, InIDString, "", StartingSlide);
             ValidatePowerpointItem(InItem);
-            Gf.LoadIndividualFormatData(ref InItem, "");
+            Gf.LoadIndividualFormatData(InItem, "");
             AllowIndividualFormat(AllowFormat: false);
-            SetItemFontSettings(ref InItem);
+            SetItemFontSettings(InItem);
             if (!InItem.OutputStyleScreen)
             {
                 UpdateFormatFields();
             }
-            BuildAllPowerpointScreenDumps(ref InItem);
+            BuildAllPowerpointScreenDumps(InItem);
             InItem.CurSlide = StartingSlide;
             InItem.CurSlide = ((InItem.CurSlide < 1) ? 1 : ((InItem.CurSlide > InItem.TotalSlides) ? InItem.TotalSlides : InItem.CurSlide));
             if (InItem.OutputStyleScreen)
@@ -1899,7 +1899,7 @@ public partial class FrmMain : Form
             InItem.Format.ShowSlideTransition = 0;
             if (Gf.Show.Running && InItem.OutputStyleScreen)
             {
-                InItem.TotalSlides = Gf.RunPowerpointSong(ref InItem, ref MainPPT, StartingSlide, ShowResult: true);
+                InItem.TotalSlides = Gf.RunPowerpointSong(InItem, ref MainPPT, StartingSlide, ShowResult: true);
                 mainPptRunItemPath = MainPPT.LastRunStarted ? InItem.Path : null;
                 outputPowerpointLoadSerial++;
                 // The run above made the slide show topmost; the show window must stay above it.
@@ -1908,13 +1908,13 @@ public partial class FrmMain : Form
                 {
                     if (MainPPT.LastRunStarted)
                     {
-                        ShowDualMonitorPP_Preview(ref InItem);
+                        ShowDualMonitorPP_Preview(InItem);
                     }
                     else
                     {
                         // The slide show did not start: the output pane must not keep showing the previous
                         // item's slide as if it were live (the show window shows its default background).
-                        Gf.ResetPictureBox(ref InItem, ref OutputScreen, GapType.Default, ImageTransitionControl.TransitionAction.None);
+                        Gf.ResetPictureBox(InItem, ref OutputScreen, GapType.Default, ImageTransitionControl.TransitionAction.None);
                     }
                     // When the show window ran this item first (it changed the item itself), its result is
                     // known now: the output side follows it. Only a show-window load the main form has not
@@ -1929,7 +1929,7 @@ public partial class FrmMain : Form
             }
             else
             {
-                PP_Preview(ref InItem);
+                PP_Preview(InItem);
             }
             ShowStatusBarSummary();
             BuildVerseButtons(InItem);
@@ -1945,7 +1945,7 @@ public partial class FrmMain : Form
             if (isListedType)
             {
                 Cursor.Current = Cursors.WaitCursor;
-                Gf.LoadIndividualData(ref InItem, InIDString, "", StartingSlide, ref InTitle);
+                Gf.LoadIndividualData(InItem, InIDString, "", StartingSlide, ref InTitle);
                 if (InItem.Source == ItemSource.SongsList)
                 {
                     if (!InItem.OutputStyleScreen)
@@ -1957,9 +1957,9 @@ public partial class FrmMain : Form
                 {
                     InFormatString = InItem.Format.FormatString;
                 }
-                Gf.LoadIndividualFormatData(ref InItem, InFormatString);
-                SetItemFontSettings(ref InItem);
-                Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: true, UseStoredSequence: true);
+                Gf.LoadIndividualFormatData(InItem, InFormatString);
+                SetItemFontSettings(InItem);
+                Gf.FormatDisplayLyrics(InItem, PrepareSlides: true, UseStoredSequence: true);
                 if (InItem.OutputStyleScreen)
                 {
                     BuildVerseButtons(Gf.OutputItem);
@@ -1975,11 +1975,11 @@ public partial class FrmMain : Form
             }
             else
             {
-                Gf.LoadIndividualData(ref InItem, InIDString, "", StartingSlide, ref InTitle);
+                Gf.LoadIndividualData(InItem, InIDString, "", StartingSlide, ref InTitle);
                 AllowIndividualFormat(AllowFormat: true, InFormatString != "");
                 if (InFormatString != "")
                 {
-                    ApplyIndividualFormat(ref InItem);
+                    ApplyIndividualFormat(InItem);
                 }
                 UpdateFormatFields();
                 BuildVerseButtons(InItem);
@@ -2091,7 +2091,7 @@ public partial class FrmMain : Form
     static string previwItem = "";
     static string OutputItem = "";
 
-    private void BuildAllPowerpointScreenDumps(ref SongSettings InItem)
+    private void BuildAllPowerpointScreenDumps(SongSettings InItem)
     {
         Console.WriteLine($"[ThumbPreview] BuildAllPowerpointScreenDumps start: ItemID={InItem.ItemID}, OutputStyleScreen={InItem.OutputStyleScreen}, Path={InItem.Path}");
         Console.WriteLine($"[PPTPath] BuildAllPowerpointScreenDumps: ItemID={InItem.ItemID}, OutputStyleScreen={InItem.OutputStyleScreen}, Path='{InItem.Path}'");
@@ -2207,7 +2207,7 @@ public partial class FrmMain : Form
         }
     }
 
-    private void PP_Preview(ref SongSettings InItem)
+    private void PP_Preview(SongSettings InItem)
     {
         Cursor = Cursors.WaitCursor;
         InItem.Format.BackgroundPicture = (InItem.OutputStyleScreen ? Gf.OutputSlideImages.FullPath : Gf.PreviewSlideImages.FullPath) + InItem.CurSlide + ".jpg";
@@ -2221,8 +2221,8 @@ public partial class FrmMain : Form
         {
             Gf.SetShowBackground(InItem, ref PreviewScreen);
         }
-        SetItemFontSettings(ref InItem);
-        Gf.DrawText(ref InItem, ref PreviewScreen, ref OutputScreen, InItem.LyricsAndNotationsList);
+        SetItemFontSettings(InItem);
+        Gf.DrawText(InItem, ref PreviewScreen, ref OutputScreen, InItem.LyricsAndNotationsList);
         ShowStatusBarSummary();
         DisplaySettingsLabel(InItem);
         Cursor = Cursors.Default;
@@ -2263,18 +2263,18 @@ public partial class FrmMain : Form
         }
         if (InItem.Type == "P")
         {
-            ResetMainPictureBox(ref InItem);
+            ResetMainPictureBox(InItem);
         }
         else if (InItem.Type == "D")
         {
             if (Gf.OpenLists.Mode == UsageMode.Worship)
             {
                 InItem.CurSlide = clampedSlide;
-                ShowSlide(ref InItem, TransitionAction);
+                ShowSlide(InItem, TransitionAction);
             }
             else
             {
-                Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: true, UseStoredSequence: true);
+                Gf.FormatDisplayLyrics(InItem, PrepareSlides: true, UseStoredSequence: true);
             }
         }
         else if (InItem.Type is "B" or "T" or "I" or "W" or "G")
@@ -2282,7 +2282,7 @@ public partial class FrmMain : Form
             if (Gf.OpenLists.Mode == UsageMode.Worship)
             {
                 InItem.CurSlide = clampedSlide;
-                ShowSlide(ref InItem, TransitionAction);
+                ShowSlide(InItem, TransitionAction);
             }
         }
         else if (InItem.Type is "M" or "G")
@@ -2290,12 +2290,12 @@ public partial class FrmMain : Form
             if (Gf.OpenLists.Mode == UsageMode.Worship)
             {
                 InItem.CurSlide = 1;
-                ShowSlide(ref InItem, TransitionAction);
+                ShowSlide(InItem, TransitionAction);
             }
         }
         else
         {
-            ResetMainPictureBox(ref InItem, GapType.Default, ImageTransitionControl.TransitionAction.None);
+            ResetMainPictureBox(InItem, GapType.Default, ImageTransitionControl.TransitionAction.None);
             if (InItem.OutputStyleScreen)
             {
                 ClearLyrics(flowLayoutOutputLyrics);
@@ -2313,32 +2313,32 @@ public partial class FrmMain : Form
         ShowStatusBarSummary();
     }
 
-    private void ResetMainPictureBox(ref SongSettings InItem)
+    private void ResetMainPictureBox(SongSettings InItem)
     {
         GapType gapItemBackground = GapType.Default;
-        ResetMainPictureBox(ref InItem, gapItemBackground, ImageTransitionControl.TransitionAction.None);
+        ResetMainPictureBox(InItem, gapItemBackground, ImageTransitionControl.TransitionAction.None);
     }
 
-    private void ResetMainPictureBox(ref SongSettings InItem, GapType GapItemBackground, ImageTransitionControl.TransitionAction TransitionAction)
+    private void ResetMainPictureBox(SongSettings InItem, GapType GapItemBackground, ImageTransitionControl.TransitionAction TransitionAction)
     {
         if (InItem.OutputStyleScreen)
         {
-            Gf.ResetPictureBox(ref InItem, ref OutputScreen, GapItemBackground, TransitionAction);
+            Gf.ResetPictureBox(InItem, ref OutputScreen, GapItemBackground, TransitionAction);
         }
         else
         {
-            Gf.ResetPictureBox(ref InItem, ref PreviewScreen, GapItemBackground, TransitionAction);
+            Gf.ResetPictureBox(InItem, ref PreviewScreen, GapItemBackground, TransitionAction);
         }
         DisplaySettingsLabel(InItem);
         ShowStatusBarSummary();
     }
 
-    private bool ShowSlide(ref SongSettings InItem, ImageTransitionControl.TransitionAction TransitionAction)
+    private bool ShowSlide(SongSettings InItem, ImageTransitionControl.TransitionAction TransitionAction)
     {
-        return ShowSlide(ref InItem, TransitionAction, DoActiveIndicator: false);
+        return ShowSlide(InItem, TransitionAction, DoActiveIndicator: false);
     }
 
-    private bool ShowSlide(ref SongSettings InItem, ImageTransitionControl.TransitionAction TransitionAction, bool DoActiveIndicator)
+    private bool ShowSlide(SongSettings InItem, ImageTransitionControl.TransitionAction TransitionAction, bool DoActiveIndicator)
     {
         if (InItem.Type == "P")
         {
@@ -2348,7 +2348,7 @@ public partial class FrmMain : Form
                 {
                     MainPptFor(InItem).ImplementPowerpointSlideMovement(ref InItem.CurSlide, InItem.TotalSlides, OfficeLibKeys.None, InItem.CurSlide);
                     Gf.ReportPowerpointNavigation(MainPPT, InItem);
-                    ShowDualMonitorPP_Preview(ref InItem);
+                    ShowDualMonitorPP_Preview(InItem);
                     if (InItem.CurSlide < 1)
                     {
                         InItem.CurSlide = InItem.TotalSlides;
@@ -2357,12 +2357,12 @@ public partial class FrmMain : Form
                 }
                 else
                 {
-                    PP_Preview(ref InItem);
+                    PP_Preview(InItem);
                 }
             }
             else
             {
-                PP_Preview(ref InItem);
+                PP_Preview(InItem);
             }
             return true;
         }
@@ -2370,11 +2370,11 @@ public partial class FrmMain : Form
         if (TransitionAction == ImageTransitionControl.TransitionAction.AsStored)
         {
         }
-        if (Gf.ShowDBSlide(ref InItem, ref PreviewScreen, ref OutputScreen, DoActiveIndicator, TransitionAction))
+        if (Gf.ShowDBSlide(InItem, ref PreviewScreen, ref OutputScreen, DoActiveIndicator, TransitionAction))
         {
             return true;
         }
-        ResetMainPictureBox(ref InItem);
+        ResetMainPictureBox(InItem);
         return false;
     }
 
@@ -2407,7 +2407,7 @@ public partial class FrmMain : Form
             Gf.PreviewItem.InMainItemText = InTitle;
             Gf.PreviewItem.InSubItemItem1Text = itemId;
             Gf.PreviewItem.CurItemNo = 0;
-            LoadItem(ref Gf.PreviewItem, itemId, "", StartingSlide, ref InTitle, ScrollToCaret);
+            LoadItem(Gf.PreviewItem, itemId, "", StartingSlide, ref InTitle, ScrollToCaret);
             UpdateDisplayPanelFields();
         }
         else
@@ -2416,7 +2416,7 @@ public partial class FrmMain : Form
             Gf.PreviewItem.Title = "";
             Gf.PreviewItem.ItemID = "";
             Gf.PreviewItem.CurItemNo = 0;
-            Gf.LoadIndividualFormatData(ref Gf.PreviewItem, "");
+            Gf.LoadIndividualFormatData(Gf.PreviewItem, "");
             AllowIndividualFormat(AllowFormat: false);
             UpdateFormatFields();
             BuildVerseButtons(Gf.PreviewItem);
@@ -2570,7 +2570,7 @@ public partial class FrmMain : Form
                             Gf.PreviewItem.UseDefaultFormat = false;
                             Gf.PreviewItem.Format.FormatString = GetNewFormatString();
                             Gf.SetShowBackground(Gf.PreviewItem, ref PreviewScreen);
-                            Gf.DrawText(ref Gf.PreviewItem, ref PreviewScreen, Gf.PreviewItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
+                            Gf.DrawText(Gf.PreviewItem, ref PreviewScreen, Gf.PreviewItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
                             AllowIndividualFormat(AllowFormat: true, BoxChecked: true);
                             UpdateFormatFields();
                             SaveInfoFilePreview(ReloadImageData: true);
@@ -2634,7 +2634,7 @@ public partial class FrmMain : Form
                     RefreshGalleryBackgroundOnOutput(ItemSource.HolyBible, 0, Gf.PreviewItem.Type + Gf.PreviewItem.ItemID,
                         InImageFileName, BackgroundImageMode, HB_CurSelectedFormat);
                     Gf.SetShowBackground(Gf.PreviewItem, ref PreviewScreen);
-                    Gf.DrawText(ref Gf.PreviewItem, ref PreviewScreen, Gf.PreviewItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
+                    Gf.DrawText(Gf.PreviewItem, ref PreviewScreen, Gf.PreviewItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
                     AllowIndividualFormat(AllowFormat: true, BoxChecked: true);
                     UpdateFormatFields();
                 }
@@ -2650,7 +2650,7 @@ public partial class FrmMain : Form
                 Gf.PreviewItem.Format.FormatString = GetNewFormatString();
                 Gf.PreviewItem.Format.TempImageFileName = Gf.PreviewItem.Format.BackgroundPicture;
                 Gf.SetShowBackground(Gf.PreviewItem, ref PreviewScreen);
-                Gf.DrawText(ref Gf.PreviewItem, ref PreviewScreen, Gf.PreviewItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
+                Gf.DrawText(Gf.PreviewItem, ref PreviewScreen, Gf.PreviewItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
                 AllowIndividualFormat(AllowFormat: true, BoxChecked: true);
                 UpdateFormatFields();
                 SaveInfoFilePreview(ReloadImageData: true);
@@ -2802,7 +2802,7 @@ public partial class FrmMain : Form
             }
         }
         flowLayoutOutputPowerPoint.ResetSelection();
-        LoadItem(ref Gf.OutputItem, Gf.PreviewItem.Type + Gf.PreviewItem.ItemID, Gf.PreviewItem.Format.FormatString, Gf.PreviewItem.CurSlide, ref Gf.PreviewItem.Title, ScrollToCaret: true);
+        LoadItem(Gf.OutputItem, Gf.PreviewItem.Type + Gf.PreviewItem.ItemID, Gf.PreviewItem.Format.FormatString, Gf.PreviewItem.CurSlide, ref Gf.PreviewItem.Title, ScrollToCaret: true);
         UpdateWorshipShowIcons();
         if (Gf.Show.Running)
         {
@@ -2812,17 +2812,17 @@ public partial class FrmMain : Form
         FocusOutputArea();
     }
 
-    private void ShowSong(ref SongSettings InItem)
+    private void ShowSong(SongSettings InItem)
     {
-        ShowSong(ref InItem, 1);
+        ShowSong(InItem, 1);
     }
 
-    private void ShowSong(ref SongSettings InItem, int StartingSlide)
+    private void ShowSong(SongSettings InItem, int StartingSlide)
     {
-        ShowSong(ref InItem, StartingSlide, ImageTransitionControl.TransitionAction.AsStored);
+        ShowSong(InItem, StartingSlide, ImageTransitionControl.TransitionAction.AsStored);
     }
 
-    private void ShowSong(ref SongSettings InItem, int StartingSlide, ImageTransitionControl.TransitionAction TransitionAction)
+    private void ShowSong(SongSettings InItem, int StartingSlide, ImageTransitionControl.TransitionAction TransitionAction)
     {
         if (TransitionAction == ImageTransitionControl.TransitionAction.AsStored)
         {
@@ -2830,6 +2830,6 @@ public partial class FrmMain : Form
             TransitionAction = Gf.StoredItemTransitionAction(InItem);
         }
         InItem.CurSlide = StartingSlide;
-        RefreshSlidesFonts(ref InItem, TransitionAction);
+        RefreshSlidesFonts(InItem, TransitionAction);
     }
 }

@@ -329,10 +329,10 @@ public partial class FrmSmartMerge : Form
 					continue;
 				}
 				SongID1 = DataUtil.StringToInt(SongsList.Items[i].SubItems[1].Text);
-				if (LookUpSong(SongID1.ToString(), ref SmartMergeItemA, ref SongLayoutSequenceA, ref SongLyricsA, ref SongSequenceA, ref SongCopyrightA, ref BookReferenceA, ref UserReferenceA, ref SongWriterInfoA, ref SongCapoA, ref SongKeyA, ref SongTimingA, ref SongAdminA))
+				if (LookUpSong(SongID1.ToString(), SmartMergeItemA, ref SongLayoutSequenceA, ref SongLyricsA, ref SongSequenceA, ref SongCopyrightA, ref BookReferenceA, ref UserReferenceA, ref SongWriterInfoA, ref SongCapoA, ref SongKeyA, ref SongTimingA, ref SongAdminA))
 				{
 					SongID2 = DataUtil.StringToInt(SongsList.Items[i].SubItems[2].Text);
-					if (LookUpSong(SongID2.ToString(), ref SmartMergeItemB, ref SongLayoutSequenceB, ref SongLyricsB, ref SongSequenceB, ref SongCopyrightB, ref BookReferenceB, ref UserReferenceB, ref SongWriterInfoB, ref SongCapoB, ref SongKeyB, ref SongTimingB, ref SongAdminB))
+					if (LookUpSong(SongID2.ToString(), SmartMergeItemB, ref SongLayoutSequenceB, ref SongLyricsB, ref SongSequenceB, ref SongCopyrightB, ref BookReferenceB, ref UserReferenceB, ref SongWriterInfoB, ref SongCapoB, ref SongKeyB, ref SongTimingB, ref SongAdminB))
 					{
 						Gf.Merge_Songs(SmartMergeItemA, SmartMergeItemB, ref CombinedLyrics, ref CombinedNotations);
 						SaveSong(SongsList.Items[i].SubItems[0].Text, folderNum, SongsList.Items[i].SubItems[3].Text, CombinedLyrics, CombinedNotations, SongSequenceA, (SongCopyrightA != "") ? SongCopyrightA : SongCopyrightB, BookReferenceA + (((BookReferenceA != "") & (BookReferenceB != "")) ? "," : "") + BookReferenceB, UserReferenceA + (((UserReferenceA != "") & (UserReferenceB != "")) ? "," : "") + UserReferenceB, (SongWriterInfoA != "") ? SongWriterInfoA : SongWriterInfoB, (SongCapoA != "-1") ? SongCapoA : SongCapoB, (SongKeyA != "") ? SongKeyA : SongKeyB, (SongTimingA != "") ? SongTimingA : SongTimingB, SongAdminA, SongAdminB);
@@ -345,7 +345,7 @@ public partial class FrmSmartMerge : Form
 			ProgressBar1.Value = 0;
 		}
 
-		private static bool LookUpSong(string InID, ref SongSettings InItem, ref string LayoutSequence, ref string Lyrics, ref string DBSequence, ref string Copyright, ref string BookReference, ref string UserReference, ref string Writer, ref string SongCapo, ref string SongKey, ref string SongTiming, ref string SongAdmin)
+		private static bool LookUpSong(string InID, SongSettings InItem, ref string LayoutSequence, ref string Lyrics, ref string DBSequence, ref string Copyright, ref string BookReference, ref string UserReference, ref string Writer, ref string SongCapo, ref string SongKey, ref string SongTiming, ref string SongAdmin)
 		{
 			if (!Gf.ValidateDB(DatabaseType.Songs))
 			{
@@ -380,7 +380,7 @@ public partial class FrmSmartMerge : Form
 					InItem.SongSequence = DataUtil.ObjToString(dr["Sequence"]);
 					InItem.CompleteLyrics = DataUtil.ObjToString(dr["Lyrics"]);
 					InItem.Notations = DataUtil.ObjToString(dr["msc"]);
-					Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: false, UseStoredSequence: true);
+					Gf.FormatDisplayLyrics(InItem, PrepareSlides: false, UseStoredSequence: true);
 					DBSequence = InItem.SongSequence;
 				}
 			}

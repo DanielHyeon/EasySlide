@@ -639,8 +639,8 @@ namespace Axicultus;
 
 		private void ResetAll()
 		{
-			Gf.InitialiseIndividualData(ref Gf.InfoItem1);
-			Gf.InitialiseIndividualData(ref Gf.InfoItem2);
+			Gf.InitialiseIndividualData(Gf.InfoItem1);
+			Gf.InitialiseIndividualData(Gf.InfoItem2);
 			ThisItemFileName = "";
 			CurFileName = "";
 			SongTitle.Text = "";
@@ -1253,7 +1253,7 @@ namespace Axicultus;
 			string OutText = "";
 			string OutText2 = "";
 			Title2IgnoreChange = true;
-        gfFileHelpers.LoadInfoFile(InFileName, ref Gf.InfoItem1);
+        gfFileHelpers.LoadInfoFile(InFileName, Gf.InfoItem1);
 			Gf.InfoItem1.Show_LicAdminInfo1 = Gf.InfoItem1.In_LicAdminInfo1;
 			Gf.InfoItem1.Show_LicAdminInfo2 = Gf.InfoItem1.In_LicAdminInfo2;
 			ThisItemFileName = Gf.GetDisplayNameOnly(ref InFileName, UpdateByRef: false);

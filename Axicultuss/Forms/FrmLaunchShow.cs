@@ -185,7 +185,7 @@ namespace Axicultus;
 			{
 				string InTitle = "";
 				Gf.LiveItem.CurItemNo = Gf.Show.StartPresAt;
-				LoadItem(ref Gf.LiveItem, "G1", "", 0, ref InTitle, ImageTransitionControl.TransitionAction.None, ReLoadIfCaptureDevice: false);
+				LoadItem(Gf.LiveItem, "G1", "", 0, ref InTitle, ImageTransitionControl.TransitionAction.None, ReLoadIfCaptureDevice: false);
 			}
 			else
 			{
@@ -255,7 +255,7 @@ namespace Axicultus;
 		{
 			Gf.LiveItem.Format.MediaTransparent = true;
 			MediaCurrentItemIsVideo = true;
-			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 			Gf.MinimizePowerPointWindows(ref Gf.LivePP);
 		}
 
@@ -381,7 +381,7 @@ namespace Axicultus;
 			if (liveMediaWindow.Visible && wasOnAudience != MediaOnAudience)
 			{
 				Gf.LiveItem.Format.MediaTransparent = MediaOnAudience;
-				ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None, false, true);
+				ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None, false, true);
 				if (MediaOnAudience)
 					BringToFront();
 			}
@@ -399,7 +399,7 @@ namespace Axicultus;
 				return;
 			}
 			SetShowWindow(max: true);
-			Gf.ResetPictureBox(ref Gf.LiveItem, ref LiveScreen, GapType.Default, ImageTransitionControl.TransitionAction.None);
+			Gf.ResetPictureBox(Gf.LiveItem, ref LiveScreen, GapType.Default, ImageTransitionControl.TransitionAction.None);
 		}
 
 		/// <summary>
@@ -416,7 +416,7 @@ namespace Axicultus;
 			}
 			Gf.SetTransparentBackground(Gf.LiveItem, ref LiveScreen);
 			SetShowWindow(max: !(Gf.OutputScreen.Dual && Gf.MediaOutput.NoPowerpointPanelOverlay));
-			Gf.DrawText(ref Gf.LiveItem, ref LiveScreen, Gf.LiveItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
+			Gf.DrawText(Gf.LiveItem, ref LiveScreen, Gf.LiveItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
 		}
 
 		/// <summary>
@@ -691,7 +691,7 @@ namespace Axicultus;
 			try
 			{
 				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_StopShow);
-				Gf.DrawText(ref Gf.LiveItem, ref LiveScreen, Gf.LiveItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: true);
+				Gf.DrawText(Gf.LiveItem, ref LiveScreen, Gf.LiveItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: true);
 			}
 			catch
 			{
@@ -710,25 +710,25 @@ namespace Axicultus;
 
 		internal void RefreshTextFilePages()
 		{
-			if (!Gf.RepaginateTextFile(ref Gf.LiveItem))
+			if (!Gf.RepaginateTextFile(Gf.LiveItem))
 				return;
-			Gf.FormatLyricsMonitorText(ref Gf.LiveItem);
+			Gf.FormatLyricsMonitorText(Gf.LiveItem);
 			lyricsWindow?.Remote_ItemChanged();
 			if (!Gf.ShowLiveCam)
-				ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+				ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
 		public void Remote_DefaultBackgroundChanged()
 		{
 			Gf.SetDefaultBackScreen(ref LiveScreen);
 			Gf.SetShowBackground(Gf.LiveItem, ref LiveScreen);
-			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
 		public void Remote_BackgroundChanged()
 		{
 			Gf.SetShowBackground(Gf.LiveItem, ref LiveScreen);
-			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
 		public void Remote_MoveToItemChanged(KeyDirection direction)
@@ -740,7 +740,7 @@ namespace Axicultus;
 		{
 			if (Gf.OutputItem.Type == "G")
 			{
-				ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+				ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 				if (Gf.LiveItem.Type != "P")
 				{
 					// This window shows an opaque item now (a PowerPoint item stays transparent).
@@ -780,7 +780,7 @@ namespace Axicultus;
 			if (Gf.OutputItem.Type == "G")
 			{
 				string InTitle = "";
-				LoadItem(ref Gf.LiveItem, "G1", "", 0, ref InTitle, ImageTransitionControl.TransitionAction.None, ReLoadIfCaptureDevice: false);
+				LoadItem(Gf.LiveItem, "G1", "", 0, ref InTitle, ImageTransitionControl.TransitionAction.None, ReLoadIfCaptureDevice: false);
 			}
 			else
 			{
@@ -792,11 +792,11 @@ namespace Axicultus;
 		{
 			if (Gf.LiveItem.Type == "P")
 			{
-				Gf.DrawText(ref Gf.LiveItem, ref LiveScreen, Gf.LiveItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
+				Gf.DrawText(Gf.LiveItem, ref LiveScreen, Gf.LiveItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
 			}
 			else
 			{
-				ShowSlide(ref Gf.LiveItem, Gf.Flow.GapItemUseFade ? ImageTransitionControl.TransitionAction.AsFade : ImageTransitionControl.TransitionAction.None);
+				ShowSlide(Gf.LiveItem, Gf.Flow.GapItemUseFade ? ImageTransitionControl.TransitionAction.AsFade : ImageTransitionControl.TransitionAction.None);
 			}
 		}
 
@@ -804,7 +804,7 @@ namespace Axicultus;
 		{
 			if (Gf.LiveItem.Type != "P")
 			{
-				RefreshSlidesFonts(ref Gf.LiveItem, Gf.Show.LastItemTransition);
+				RefreshSlidesFonts(Gf.LiveItem, Gf.Show.LastItemTransition);
 			}
 		}
 
@@ -812,20 +812,20 @@ namespace Axicultus;
 		{
 			if (Gf.LiveItem.Type == "P")
 			{
-				Gf.DrawText(ref Gf.LiveItem, ref LiveScreen, Gf.LiveItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
+				Gf.DrawText(Gf.LiveItem, ref LiveScreen, Gf.LiveItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
 			}
 			else
 			{
-				RefreshSlidesFonts(ref Gf.LiveItem, Gf.Show.LastItemTransition);
+				RefreshSlidesFonts(Gf.LiveItem, Gf.Show.LastItemTransition);
 			}
 		}
 
 		public void Remote_ChineseChanged()
 		{
-			Gf.SwitchChineseLyricsNotationListView(ref Gf.LiveItem, Gf.SwitchChinese(ref Gf.LiveItem.CompleteLyrics));
+			Gf.SwitchChineseLyricsNotationListView(Gf.LiveItem, Gf.SwitchChinese(ref Gf.LiveItem.CompleteLyrics));
 			if (Gf.LiveItem.Type != "P")
 			{
-				ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+				ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 			}
 		}
 
@@ -998,11 +998,11 @@ namespace Axicultus;
 			}
 			case Keys.F9 or Keys.F10:
 				Gf.Show.Black = !Gf.Show.Black;
-				ShowSlide(ref Gf.LiveItem, Gf.Flow.GapItemUseFade ? ImageTransitionControl.TransitionAction.AsFade : ImageTransitionControl.TransitionAction.None);
+				ShowSlide(Gf.LiveItem, Gf.Flow.GapItemUseFade ? ImageTransitionControl.TransitionAction.AsFade : ImageTransitionControl.TransitionAction.None);
 				return;
 			case Keys.F3:
 				Gf.Show.Clear = !Gf.Show.Clear;
-				ShowSlide(ref Gf.LiveItem, Gf.Flow.GapItemUseFade ? ImageTransitionControl.TransitionAction.AsFade : ImageTransitionControl.TransitionAction.None);
+				ShowSlide(Gf.LiveItem, Gf.Flow.GapItemUseFade ? ImageTransitionControl.TransitionAction.AsFade : ImageTransitionControl.TransitionAction.None);
 				return;
 			//case Keys.F4:
 			//	Gf.ShowLiveCam = !Gf.ShowLiveCam;
@@ -1200,7 +1200,7 @@ namespace Axicultus;
 		{
 			if (NewStatus)
 			{
-				ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None, DoActiveIndicator: true, RedoBackground: false);
+				ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None, DoActiveIndicator: true, RedoBackground: false);
 			}
 			else
 			{
@@ -1231,38 +1231,38 @@ namespace Axicultus;
 		private void ToggleShowDataDisplayMode()
 		{
 			Gf.ListFormat.ShowDataDisplayMode = ((Gf.ListFormat.ShowDataDisplayMode <= 0) ? 1 : 0);
-			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
 		private void ToggleShowHeader()
 		{
 			Gf.Show.HeadingsOffset = ((Gf.Show.HeadingsOffset <= 0) ? 1 : 0);
-			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
 		private void ToggleUseShadowFont()
 		{
 			Gf.Show.ShadowToggled = ((Gf.Show.ShadowToggled <= 0) ? 1 : 0);
-			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
 		private void ToggleUseOutlineFont()
 		{
 			Gf.Show.OutlineToggled = ((Gf.Show.OutlineToggled <= 0) ? 1 : 0);
-			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
 		private void ToggleShowNotations()
 		{
 			Gf.Show.NotationsToggled = ((Gf.Show.NotationsToggled <= 0) ? 1 : 0);
-			ShowSong(ref Gf.LiveItem, 1, ImageTransitionControl.TransitionAction.None);
+			ShowSong(Gf.LiveItem, 1, ImageTransitionControl.TransitionAction.None);
 			lyricsWindow?.Remote_ItemChanged();
 		}
 
 		private void ToggleInterlace()
 		{
 			Gf.Show.InterlaceToggled = ((Gf.Show.InterlaceToggled <= 0) ? 1 : 0);
-			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
 		private void ToggleVerticalAlignment()
@@ -1279,7 +1279,7 @@ namespace Axicultus;
 			{
 				Gf.Show.VerticalAlignOffset = 0;
 			}
-			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
 		private void ToggleShowLyrics()
@@ -1296,7 +1296,7 @@ namespace Axicultus;
 			{
 				Gf.Show.LyricsOffset = 0;
 			}
-			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
 		private void FrmLiveShow_MouseDown(object sender, MouseEventArgs e)
@@ -1354,12 +1354,12 @@ namespace Axicultus;
 			return base.ProcessCmdKey(ref msg, keyData);
 		}
 
-		private bool ShowSlide(ref SongSettings InItem, ImageTransitionControl.TransitionAction TransitionAction)
+		private bool ShowSlide(SongSettings InItem, ImageTransitionControl.TransitionAction TransitionAction)
 		{
-			return ShowSlide(ref InItem, TransitionAction, DoActiveIndicator: false, RedoBackground: false);
+			return ShowSlide(InItem, TransitionAction, DoActiveIndicator: false, RedoBackground: false);
 		}
 
-		private bool ShowSlide(ref SongSettings InItem, ImageTransitionControl.TransitionAction TransitionAction, bool DoActiveIndicator, bool RedoBackground)
+		private bool ShowSlide(SongSettings InItem, ImageTransitionControl.TransitionAction TransitionAction, bool DoActiveIndicator, bool RedoBackground)
 		{
 			if (InItem.Type == "P")
 			{
@@ -1371,7 +1371,7 @@ namespace Axicultus;
 					// whatever is below it (the desktop, another application, an earlier slide show). The default
 					// background, as for any item this window cannot show.
 					SetShowWindow(max: true);
-					Gf.ResetPictureBox(ref InItem, ref LiveScreen, GapType.Default, TransitionAction);
+					Gf.ResetPictureBox(InItem, ref LiveScreen, GapType.Default, TransitionAction);
 					return true;
 				}
 				if (InItem.CurSlide < 1)
@@ -1404,7 +1404,7 @@ namespace Axicultus;
 				{
 					Gf.SetTransparentBackground(InItem, ref LiveScreen);
 				}
-				Gf.DrawText(ref InItem, ref LiveScreen, InItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
+				Gf.DrawText(InItem, ref LiveScreen, InItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
 				lyricsWindow?.Remote_LyricsChanged();
 				return true;
 			}
@@ -1420,27 +1420,27 @@ namespace Axicultus;
 				SetShowWindow(max: true);
 			}
 			InItem.TotalItems = Gf.TotalWorshipListItems;
-			bool slideShown = Gf.ShowDBSlide(ref InItem, ref LiveScreen, DoActiveIndicator, TransitionAction, RedoBackground);
+			bool slideShown = Gf.ShowDBSlide(InItem, ref LiveScreen, DoActiveIndicator, TransitionAction, RedoBackground);
 			if (!slideShown)
 			{
-				Gf.ResetPictureBox(ref InItem, ref LiveScreen, GapType.Default, TransitionAction);
+				Gf.ResetPictureBox(InItem, ref LiveScreen, GapType.Default, TransitionAction);
 			}
 			lyricsWindow?.Remote_LyricsChanged();
 			return slideShown;
 		}
 
-		private void ShowSong(ref SongSettings InItem, int StartingSlide, ImageTransitionControl.TransitionAction TransitionAction)
+		private void ShowSong(SongSettings InItem, int StartingSlide, ImageTransitionControl.TransitionAction TransitionAction)
 		{
 			InItem.CurSlide = StartingSlide;
-			RefreshSlidesFonts(ref InItem, TransitionAction);
+			RefreshSlidesFonts(InItem, TransitionAction);
 		}
 
-		private bool RefreshSlidesFonts(ref SongSettings InItem, ImageTransitionControl.TransitionAction TransitionAction)
+		private bool RefreshSlidesFonts(SongSettings InItem, ImageTransitionControl.TransitionAction TransitionAction)
 		{
-			Gf.FormatText(ref InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
-			Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: true, UseStoredSequence: true);
-			Gf.FormatLyricsMonitorText(ref InItem);
-			return ShowSlide(ref InItem, TransitionAction);
+			Gf.FormatText(InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
+			Gf.FormatDisplayLyrics(InItem, PrepareSlides: true, UseStoredSequence: true);
+			Gf.FormatLyricsMonitorText(InItem);
+			return ShowSlide(InItem, TransitionAction);
 		}
 
 		private void MoveToLiveItem(SongSettings InItem, KeyDirection InIndex)
@@ -1475,7 +1475,7 @@ namespace Axicultus;
 					break;
 				}
 				string InTitle = "";
-				LoadItem(ref InItem, "G1", "", 0, ref InTitle, ImageTransitionControl.TransitionAction.None, ReLoadIfCaptureDevice: false);
+				LoadItem(InItem, "G1", "", 0, ref InTitle, ImageTransitionControl.TransitionAction.None, ReLoadIfCaptureDevice: false);
 				break;
 			}
 			case KeyDirection.LastOne:
@@ -1532,7 +1532,7 @@ namespace Axicultus;
 			Gf.LiveItem.Source = ((Gf.LiveItem.CurItemNo > 0) ? ItemSource.WorshipList : Gf.OutputItem.Source);
 			Gf.LiveItem.OutputStyleScreen = true;
 			Gf.LiveItem.AtLiveScreen = true;
-			LoadItem(ref Gf.LiveItem, inIDString, inFormatString, SlideNo, ref InTitle, TransitionAction, ReLoadIfCaptureDevice);
+			LoadItem(Gf.LiveItem, inIDString, inFormatString, SlideNo, ref InTitle, TransitionAction, ReLoadIfCaptureDevice);
 			return true;
 		}
 
@@ -1565,7 +1565,7 @@ namespace Axicultus;
 						if (!itemEnded)
 						{
 							Gf.ReportPowerpointNavigation(Gf.LivePP, InItem);
-							Gf.DrawText(ref InItem, ref LiveScreen, InItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
+							Gf.DrawText(InItem, ref LiveScreen, InItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
 							return;
 						}
 					}
@@ -1600,7 +1600,7 @@ namespace Axicultus;
 						return;
 					}
 				}
-				Gf.DrawText(ref InItem, ref LiveScreen, InItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
+				Gf.DrawText(InItem, ref LiveScreen, InItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
 				return;
 			}
 			switch (InDirection)
@@ -1636,10 +1636,10 @@ namespace Axicultus;
 				InItem.CurSlide = InItem.TotalSlides;
 				break;
 			}
-			ShowSlide(ref InItem, ImageTransitionControl.TransitionAction.AsStored);
+			ShowSlide(InItem, ImageTransitionControl.TransitionAction.AsStored);
 		}
 
-		private void LoadItem(ref SongSettings InItem, string InIDString, string InFormatString, int StartingSlide, ref string InTitle, ImageTransitionControl.TransitionAction TransitionAction, bool ReLoadIfCaptureDevice)
+		private void LoadItem(SongSettings InItem, string InIDString, string InFormatString, int StartingSlide, ref string InTitle, ImageTransitionControl.TransitionAction TransitionAction, bool ReLoadIfCaptureDevice)
 		{
 			Stop_TimerRotate();
 			if (Gf.Show.RestartItemActioned)
@@ -1694,16 +1694,16 @@ namespace Axicultus;
 				prevTitle = ((previousItemIndex >= 1) ? Gf.RemoveMusicSym(Gf.WorshipSongs[previousItemIndex].Title) : "");
 				nextTitle = ((nextItemIndex >= 1) ? Gf.RemoveMusicSym(Gf.WorshipSongs[nextItemIndex].Title) : "");
 			}
-			Gf.InitialiseIndividualData(ref InItem, (itemTypeCode == "G" && Media_NextItemHasSameMedia()) ? GapMedia.SameAsPrevious : GapMedia.SessionMedia, "");
+			Gf.InitialiseIndividualData(InItem, (itemTypeCode == "G" && Media_NextItemHasSameMedia()) ? GapMedia.SameAsPrevious : GapMedia.SessionMedia, "");
 			InItem.PrevTitle = prevTitle;
 			InItem.NextTitle = nextTitle;
-			Gf.LoadIndividualData(ref InItem, InIDString, "", StartingSlide, ref InTitle);
+			Gf.LoadIndividualData(InItem, InIDString, "", StartingSlide, ref InTitle);
 			if (InItem.Type == "I" || itemTypeCode == "G")
 			{
 				InFormatString = InItem.Format.FormatString;
 				TransitionAction = ImageTransitionControl.TransitionAction.AsStored;
 			}
-			Gf.LoadIndividualFormatData(ref InItem, InFormatString);
+			Gf.LoadIndividualFormatData(InItem, InFormatString);
 			if (Gf.ShowLiveCam & !FirstItemBeingProcessed)
 			{
 				if (Gf.GetMediaLocation(InItem) != Gf.Show.MediaLocation || Gf.Show.MediaLocation == "")
@@ -1722,8 +1722,8 @@ namespace Axicultus;
 			if (itemTypeCode == "P" && !liveCameraOverridesItem)
 			{
 				SetScreenOnTop(StartTimer: false);
-				Gf.FormatText(ref InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
-				InItem.TotalSlides = Gf.RunPowerpointSong(ref InItem, ref Gf.LivePP, StartingSlide);
+				Gf.FormatText(InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
+				InItem.TotalSlides = Gf.RunPowerpointSong(InItem, ref Gf.LivePP, StartingSlide);
 				bool slideShowStarted = Gf.LivePP.LastRunStarted;
 				Gf.LivePowerPointRunState = slideShowStarted ? Gf.LivePowerPointRun.Started : Gf.LivePowerPointRun.NotStarted;
 				ResetMediaSettings();
@@ -1741,14 +1741,14 @@ namespace Axicultus;
 				}
 				else if (slideShowStarted)
 				{
-					Gf.DrawText(ref InItem, ref LiveScreen, InItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
+					Gf.DrawText(InItem, ref LiveScreen, InItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
 				}
 				if (Gf.OutputScreen.Dual && Gf.MediaOutput.NoPowerpointPanelOverlay && slideShowStarted)
 				{
 					SetShowWindow(max: false);
 				}
 				CurItemRotates = false;
-				ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None, DoActiveIndicator: false, RedoBackground: true);
+				ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None, DoActiveIndicator: false, RedoBackground: true);
 				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_ClearScreen);
 				Gf.tbLyricsMonitorSpace.Text = "";
 				lyricsWindow?.Remote_ItemChanged();
@@ -1770,9 +1770,9 @@ namespace Axicultus;
 			{
 				mediaBackgroundStyle = ((!MediaCurrentItemIsVideo) ? MediaBackgroundStyle.Audio : MediaBackgroundStyle.Video);
 			}
-			Gf.FormatText(ref InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
-			Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: true, UseStoredSequence: true);
-			Gf.FormatLyricsMonitorText(ref InItem);
+			Gf.FormatText(InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
+			Gf.FormatDisplayLyrics(InItem, PrepareSlides: true, UseStoredSequence: true);
+			Gf.FormatLyricsMonitorText(InItem);
 			if (liveCameraOverridesItem)
 			{
 				return;
@@ -1820,7 +1820,7 @@ namespace Axicultus;
 			}
 			else
 			{
-				ShowSlide(ref InItem, TransitionAction, DoActiveIndicator: false, RedoBackground: true);
+				ShowSlide(InItem, TransitionAction, DoActiveIndicator: false, RedoBackground: true);
 			}
 			lyricsWindow?.Remote_ItemChanged();
 			if (InItem.Format.MediaTransparent)
@@ -2467,7 +2467,7 @@ namespace Axicultus;
 				Gf.Show.StartPresAt = nextNonRotateItem;
 				Gf.Show.LaunchStartPresAt = Gf.Show.StartPresAt;
 				string InTitle = "";
-				LoadItem(ref Gf.LiveItem, "G1", "", 0, ref InTitle, ImageTransitionControl.TransitionAction.None, ReLoadIfCaptureDevice: false);
+				LoadItem(Gf.LiveItem, "G1", "", 0, ref InTitle, ImageTransitionControl.TransitionAction.None, ReLoadIfCaptureDevice: false);
 			}
 		}
 

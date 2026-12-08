@@ -204,7 +204,7 @@ public partial class FrmGenerateHtml : Form
 			HtmlItem.SongSequence = SongSequence;
 			HtmlItem.CompleteLyrics = SongLyrics;
 			HtmlItem.Notations = SongNotations;
-			Gf.FormatDisplayLyrics(ref HtmlItem, PrepareSlides: true, UseStoredSequence: true);
+			Gf.FormatDisplayLyrics(HtmlItem, PrepareSlides: true, UseStoredSequence: true);
 			SongSequence = HtmlItem.SongSequence;
 			CurSlide = 1;
 		}

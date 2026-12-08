@@ -327,7 +327,7 @@ static class gfFileHelpers
         }
     }
 
-    private static bool Load32InfoFile(string InFileName, ref SongSettings InItem)
+    private static bool Load32InfoFile(string InFileName, SongSettings InItem)
     {
         try
         {
@@ -365,7 +365,7 @@ static class gfFileHelpers
         return false;
     }
 
-    public static bool LoadInfoFile(string InFileName, ref SongSettings InItem)
+    public static bool LoadInfoFile(string InFileName, SongSettings InItem)
     {
         XmlTextReader reader = null;
         try
@@ -374,13 +374,13 @@ static class gfFileHelpers
             if (Gf.ValidateAxicultusXML(ref reader))
             {
                 string itemID = InItem.ItemID;
-                bool loaded = Gf.ExtractAxicultusXMLItem(ref reader, ref InItem);
+                bool loaded = Gf.ExtractAxicultusXMLItem(ref reader, InItem);
                 InItem.ItemID = itemID;
                 return loaded;
             }
             else
             {
-                return Load32InfoFile(InFileName, ref InItem);
+                return Load32InfoFile(InFileName, InItem);
             }
         }
         catch (Exception ex)

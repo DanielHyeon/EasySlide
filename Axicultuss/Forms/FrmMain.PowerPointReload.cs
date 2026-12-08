@@ -56,7 +56,7 @@ public partial class FrmMain
                 ApplyReloadedSlides(Gf.OutputItem, slides, live.Slide, live.Count);
                 flowLayoutOutputPowerPoint.ResetSelection();
                 DisplayOutputPowerPointThumbnails(live.Slide);
-                ShowDualMonitorPP_Preview(ref Gf.OutputItem);
+                ShowDualMonitorPP_Preview(Gf.OutputItem);
                 BuildVerseButtons(Gf.OutputItem);
             }
             if (IsPowerPointFile(Gf.PreviewItem, path) && Gf.PreviewSlideImages.FullPath == previewPrefix)
@@ -64,7 +64,7 @@ public partial class FrmMain
                 ApplyReloadedSlides(Gf.PreviewItem, slides, Gf.PreviewItem.CurSlide, live.Count);
                 flowLayoutPreviewPowerPoint.ResetSelection();
                 DisplayPreviewPowerPointThumbnails(Gf.PreviewItem.CurSlide);
-                PP_Preview(ref Gf.PreviewItem);
+                PP_Preview(Gf.PreviewItem);
                 BuildVerseButtons(Gf.PreviewItem);
             }
             ShowStatusBarSummary();

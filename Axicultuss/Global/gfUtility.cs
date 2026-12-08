@@ -455,7 +455,7 @@ namespace Axicultus;
 			}
 		}
 
-		public static void LoadDBFormatString(ref SongSettings InItem)
+		public static void LoadDBFormatString(SongSettings InItem)
 		{
 			try
 			{
@@ -472,13 +472,13 @@ namespace Axicultus;
 			}
 		}
 
-		public static void LoadIndividualData(ref SongSettings InItem, string InIDString, string InFormatString, int StartingSlide)
+		public static void LoadIndividualData(SongSettings InItem, string InIDString, string InFormatString, int StartingSlide)
 		{
 			string InTitle = "";
-			LoadIndividualData(ref InItem, InIDString, InFormatString, StartingSlide, ref InTitle);
+			LoadIndividualData(InItem, InIDString, InFormatString, StartingSlide, ref InTitle);
 		}
 
-		public static void LoadIndividualData(ref SongSettings InItem, string InIDString, string InFormatString, int StartingSlide, ref string InTitle)
+		public static void LoadIndividualData(SongSettings InItem, string InIDString, string InFormatString, int StartingSlide, ref string InTitle)
 		{
 			string a = DataUtil.Left(InIDString, 1);
 			InItem.ItemID = DataUtil.Mid(InIDString, 1);
@@ -519,7 +519,7 @@ namespace Axicultus;
 						InItem.MusicKey = DataUtil.GetDataString(dr, "key");
 						InItem.Category = DataUtil.GetDataString(dr, "category");
 						InItem.RotateString = ExtractSettings(DataUtil.GetDataString(dr, "SETTINGS"), SettingsCategory.RotateString);
-						GetRotationStyle(ref InItem);
+						GetRotationStyle(InItem);
 						if (InItem.LyricsAndNotationsList == null)
 						{
 							InItem.CompleteLyrics = "";
@@ -594,7 +594,7 @@ namespace Axicultus;
 			else if (a == "I")
 			{
 				InItem.Type = "I";
-				gfFileHelpers.LoadInfoFile(InFileName, ref InItem);
+				gfFileHelpers.LoadInfoFile(InFileName, InItem);
 				InItem.CurSlide = StartingSlide;
 				InItem.Path = DataUtil.Mid(InIDString, 1);
 			}
@@ -626,7 +626,7 @@ namespace Axicultus;
 				InItem.Title = "";
 				InItem.Type = "G";
 				InItem.CompleteLyrics = " ";
-				InItem.Format.FormatString = GapFormatString(ref InItem);
+				InItem.Format.FormatString = GapFormatString(InItem);
 				InItem.Capo = -1;
 				InItem.CurSlide = StartingSlide;
 			}
@@ -684,9 +684,9 @@ namespace Axicultus;
 			return name;
 		}
 
-		public static void LoadIndividualFormatData(ref SongSettings InItem)
+		public static void LoadIndividualFormatData(SongSettings InItem)
 		{
-			LoadIndividualFormatData(ref InItem, "");
+			LoadIndividualFormatData(InItem, "");
 		}
 
 		public static void UpdatePosUpDowns(ref NumericUpDown Reg1_UpDown, ref NumericUpDown Reg2_UpDown, ref NumericUpDown RegBottom_UpDown, ref int Reg1_Value, ref int Reg2_Value, int RegBottom_Value)
@@ -1005,7 +1005,7 @@ namespace Axicultus;
 			}
 		}
 
-		public static int GetOneRegionHeight(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, int RegNum, ListView LyricsAndNotationsList, ref Graphics g, int InUseShadowFont, int InUseOutlineFont, int InShowNotations, bool OnlyOneRegionShown, ref Font MainFont, ref Font NotationsFont, int InterlaceOption, bool FitAllIntoOneScreen, bool UseLargestFontSize)
+		public static int GetOneRegionHeight(SongSettings InItem, ref ImageTransitionControl InPictureBox, int RegNum, ListView LyricsAndNotationsList, ref Graphics g, int InUseShadowFont, int InUseOutlineFont, int InShowNotations, bool OnlyOneRegionShown, ref Font MainFont, ref Font NotationsFont, int InterlaceOption, bool FitAllIntoOneScreen, bool UseLargestFontSize)
 		{
 			if (InItem.LyricsAndNotationsList.Items.Count == 0)
 			{
@@ -1240,21 +1240,21 @@ namespace Axicultus;
 			return false;
 		}
 
-		public static bool ExtractAxicultusXMLItem(ref XmlTextReader reader, ref SongSettings item)
+		public static bool ExtractAxicultusXMLItem(ref XmlTextReader reader, SongSettings item)
 		{
 			while (MoveToXMLItemElement(ref reader))
 			{
 				using var subtree = reader.ReadSubtree();
 				var song = ExchangeSong.ReadXmlItem(subtree);
 				if (song == null) continue;
-				ApplyExchangeSong(song, ref item, ConvertTextStringToSequence(song.Sequence));
+				ApplyExchangeSong(song, item, ConvertTextStringToSequence(song.Sequence));
 				LoadLicAdminDisplayInfo(ref item.Show_LicAdminInfo1, ref item.Show_LicAdminInfo2);
 				return true;
 			}
 			return false;
 		}
 
-		internal static void ApplyExchangeSong(ExchangeSong song, ref SongSettings item, string decodedSequence)
+		internal static void ApplyExchangeSong(ExchangeSong song, SongSettings item, string decodedSequence)
 		{
 			item.Type = "I";
 			item.FolderName = song.Folder;
@@ -1283,7 +1283,7 @@ namespace Axicultus;
 			item.In_LicAdminInfo2 = song.LicenceAdmin2;
 			item.Format.ImageString = song.Image ?? "";
 			item.RotateString = ExtractSettings(song.Settings, SettingsCategory.RotateString);
-			GetRotationStyle(ref item);
+			GetRotationStyle(item);
 		}
 
 		internal static ExchangeSong ToExchangeSong(SongSettings item, string folder) =>
@@ -1310,8 +1310,8 @@ namespace Axicultus;
 
 		public static void GetTitle2AndFormatFromInfoFile(string InFileName, ref string Title2, ref string FormatString)
 		{
-			InitialiseIndividualData(ref TempItem1);
-			gfFileHelpers.LoadInfoFile(InFileName, ref TempItem1);
+			InitialiseIndividualData(TempItem1);
+			gfFileHelpers.LoadInfoFile(InFileName, TempItem1);
 			Title2 = TempItem1.Title2;
 			FormatString = TempItem1.Format.FormatString;
 		}

@@ -94,7 +94,7 @@ with(StringComparer.OrdinalIgnoreCase), 			".bmp", ".jpg", ".jpeg", ".ico", ".gi
 			SetColoursFormat(InItem, ref InPic, SetTransparent: true);
 		}
 
-		public static void ResetPictureBox(ref SongSettings InItem, ref ImageTransitionControl InScreen, GapType GapItemBackground, ImageTransitionControl.TransitionAction InTransAction)
+		public static void ResetPictureBox(SongSettings InItem, ref ImageTransitionControl InScreen, GapType GapItemBackground, ImageTransitionControl.TransitionAction InTransAction)
 		{
 			// 원래 색상을 잠시 보관했다가 마지막에 복원 — SongFormat 색상이 ARGB int 라 int 로 보관(변환 불필요).
 			int color = InItem.Format.ShowScreenColour[0];
@@ -168,7 +168,7 @@ with(StringComparer.OrdinalIgnoreCase), 			".bmp", ".jpg", ".jpeg", ".ico", ".gi
 			InItem.Format.BackgroundPicture = backgroundPicture;
 			InItem.Format.TempImageFileName = tempImageFileName;
 			InItem.Format.BackgroundMode = (ImageMode)backgroundMode;
-			DrawText(ref InItem, ref InScreen, InItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: true);
+			DrawText(InItem, ref InScreen, InItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: true);
 		}
 
 		public static void LoadReferenceAlert(ref ImageTransitionControl InScreen, SongSettings InItem, bool ClearAll, bool DoActiveIndicator)

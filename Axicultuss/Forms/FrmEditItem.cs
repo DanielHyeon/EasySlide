@@ -573,8 +573,8 @@ namespace Axicultus;
 
 		private void ResetAll()
 		{
-			Gf.InitialiseIndividualData(ref Gf.EditItem1);
-			Gf.InitialiseIndividualData(ref Gf.EditItem2);
+			Gf.InitialiseIndividualData(Gf.EditItem1);
+			Gf.InitialiseIndividualData(Gf.EditItem2);
 			CurSongID = -1;
 			SongTitle.Text = "";
 			SongTitle2.Text = "";
@@ -1141,7 +1141,7 @@ namespace Axicultus;
 			}
 			else
 			{
-				Gf.LoadDBFormatString(ref Gf.EditItem1);
+				Gf.LoadDBFormatString(Gf.EditItem1);
 				itemSaved = Gf.UpdateDatabaseItem(Gf.Paths.MainDbConnection, CurSongID, Gf.EditItem1.Title, Gf.EditItem1.Title2, Gf.EditItem1.SongNumber, Gf.EditItem1.FolderNo, Gf.EditItem1.CompleteLyrics, Gf.EditItem1.SongSequence, Gf.EditItem1.Writer, Gf.EditItem1.Copyright, Gf.EditItem1.Capo, Gf.EditItem1.Timing, Gf.EditItem1.MusicKey, Gf.EditItem1.Notations, "", Gf.EditItem1.Show_LicAdminInfo1, Gf.EditItem1.Show_LicAdminInfo2, Gf.EditItem1.Book_Reference, Gf.EditItem1.User_Reference, Gf.EditItem1.Settings, Gf.EditItem1.Format.DBStoredFormat);
 			}
 			if (itemSaved)
@@ -1173,8 +1173,8 @@ namespace Axicultus;
 				CurSongID = InDB_CurSongID;
 				string OutText = "";
 				string OutText2 = "";
-				Gf.InitialiseIndividualData(ref Gf.EditItem1);
-				Gf.LoadIndividualData(ref Gf.EditItem1, "D" + InDB_CurSongID, "", 1);
+				Gf.InitialiseIndividualData(Gf.EditItem1);
+				Gf.LoadIndividualData(Gf.EditItem1, "D" + InDB_CurSongID, "", 1);
 				Gf.EditItem1.Show_LicAdminInfo1 = Gf.EditItem1.In_LicAdminInfo1;
 				Gf.EditItem1.Show_LicAdminInfo2 = Gf.EditItem1.In_LicAdminInfo2;
 				SongTitle.Text = Gf.EditItem1.Title;
