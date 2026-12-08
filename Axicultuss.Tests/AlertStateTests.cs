@@ -16,8 +16,8 @@ public class AlertStateTests
             Gf.Alert.MessageDetails = "Welcome";
 
             Gf.AlertSettings(AlertType.Parental);
-            Assert.Equal(Gf.ParentalAlertHeading.Trim() + " Car 12", Gf.Alert.Text);
-            Assert.Equal(Gf.ParentalAlertDuration, Gf.Alert.TimeRemaining);
+            Assert.Equal(Gf.ParentalAlert.Heading.Trim() + " Car 12", Gf.Alert.Text);
+            Assert.Equal(Gf.ParentalAlert.Duration, Gf.Alert.TimeRemaining);
             Assert.True(Gf.Alert.ParentalLive);
             Assert.False(Gf.Alert.MessageLive);
 

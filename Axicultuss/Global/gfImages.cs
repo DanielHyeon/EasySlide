@@ -223,8 +223,8 @@ with(StringComparer.OrdinalIgnoreCase), 			".bmp", ".jpg", ".jpeg", ".ico", ".gi
 			}
 			else
 			{
-				ReferenceAlertFont = GetReusedFont(ReferenceAlertFont, ref ReferenceAlertFontKey, ReferenceAlertFontName, ReferenceAlertFontSize, ReferenceAlertBold, ReferenceAlertItalic, ReferenceAlertUnderline);
-				InScreen.LoadRef(InItem, DataUtil.Left(referenceText, 50), ReferenceAlertDuration, ReferenceAlertFont, ReferenceAlertScroll, ReferenceAlertFlash, ReferenceAlertTransparent, ReferenceAlertShadow, ReferenceAlertOutline, ReferenceAlertTextColour, ReferenceAlertBackColour, ReferenceAlertTextAlign, ReferenceAlertVerticalAlign, BottomBorderFactor);
+				ReferenceAlertFont = GetReusedFont(ReferenceAlertFont, ref ReferenceAlertFontKey, ReferenceAlert.FontName, ReferenceAlert.FontSize, ReferenceAlert.Bold, ReferenceAlert.Italic, ReferenceAlert.Underline);
+				InScreen.LoadRef(InItem, DataUtil.Left(referenceText, 50), ReferenceAlert.Duration, ReferenceAlertFont, ReferenceAlert.Scroll, ReferenceAlert.Flash, ReferenceAlert.Transparent, ReferenceAlert.Shadow, ReferenceAlert.Outline, ReferenceAlert.TextColour, ReferenceAlert.BackColour, ReferenceAlert.TextAlign, ReferenceAlert.VerticalAlign, BottomBorderFactor);
 			}
 		}
 

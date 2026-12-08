@@ -48,14 +48,14 @@ namespace Axicultus;
 			base.Left = windowLeft;
 			LoadAlertList();
 			cbParentalAlert.Text = Gf.Alert.ParentalDetails;
-			Parental_Flash.Checked = Gf.ParentalAlertFlash;
-			Parental_Scroll.Checked = Gf.ParentalAlertScroll;
-			Parental_Transparent.Checked = Gf.ParentalAlertTransparent;
-			ParentalPrefix.Text = Gf.ParentalAlertHeading + " ";
+			Parental_Flash.Checked = Gf.ParentalAlert.Flash;
+			Parental_Scroll.Checked = Gf.ParentalAlert.Scroll;
+			Parental_Transparent.Checked = Gf.ParentalAlert.Transparent;
+			ParentalPrefix.Text = Gf.ParentalAlert.Heading + " ";
 			cbMessageAlert.Text = Gf.Alert.MessageDetails;
-			Message_Flash.Checked = Gf.MessageAlertFlash;
-			Message_Scroll.Checked = Gf.MessageAlertScroll;
-			Message_Transparent.Checked = Gf.MessageAlertTransparent;
+			Message_Flash.Checked = Gf.MessageAlert.Flash;
+			Message_Scroll.Checked = Gf.MessageAlert.Scroll;
+			Message_Transparent.Checked = Gf.MessageAlert.Transparent;
 			tbLyricsAlert.Text = Gf.Alert.LyricsDetails;
 			TimerRestoreWindow.Start();
 		}
@@ -130,12 +130,12 @@ namespace Axicultus;
 
 		private void ScrollFlashOption_Click(object sender, EventArgs e)
 		{
-			Gf.ParentalAlertScroll = Parental_Scroll.Checked;
-			Gf.ParentalAlertFlash = Parental_Flash.Checked;
-			Gf.ParentalAlertTransparent = Parental_Transparent.Checked;
-			Gf.MessageAlertScroll = Message_Scroll.Checked;
-			Gf.MessageAlertFlash = Message_Flash.Checked;
-			Gf.MessageAlertTransparent = Message_Transparent.Checked;
+			Gf.ParentalAlert.Scroll = Parental_Scroll.Checked;
+			Gf.ParentalAlert.Flash = Parental_Flash.Checked;
+			Gf.ParentalAlert.Transparent = Parental_Transparent.Checked;
+			Gf.MessageAlert.Scroll = Message_Scroll.Checked;
+			Gf.MessageAlert.Flash = Message_Flash.Checked;
+			Gf.MessageAlert.Transparent = Message_Transparent.Checked;
 		}
 
 		private void btnClearHistoryMessage_Click(object sender, EventArgs e)

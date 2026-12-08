@@ -79,6 +79,42 @@ internal static partial class Program
             form.GetType().GetMethod("Menu_RestartCurrentItem_Click", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, [null, EventArgs.Empty]);
             await Settle(1000);
             Ok(LiveIsOutput() && Gf.OutputItem.CurItemNo == 2 && Gf.LiveItem.CurSlide == 1, $"restart current item: item 2 from its first page ({Where()})");
+
+            Step("showkeys alerts");
+            // The three alert styles as loaded at start, against the copy's settings read by the rules the loader had
+            // before AlertStyle (Gf refactoring 4a): same keys, defaults, ranges and fall-backs.
+            foreach (var (prefix, style, maxDuration, textAlign, verticalAlign, styleFlags) in new[]
+            {
+                ("ParentalAlert", Gf.ParentalAlert, 60, 3, 2, 3), ("MessageAlert", Gf.MessageAlert, 999, 2, 2, 3), ("ReferenceAlert", Gf.ReferenceAlert, 999, 3, 1, 1),
+            })
+            {
+                int Int(string key, int fallback) => DataUtil.ObjToInt(RegUtil.GetRegValue("options", prefix + key, fallback));
+                int duration = Int("Duration", 20), align = Int("TextAlign", textAlign), valign = Int("VerticalAlign", verticalAlign);
+                int flags = Int("Style", styleFlags), size = Int("FontSize", 22), format = Int("FontFormat", 0);
+                string font = RegUtil.GetRegValue("options", prefix + "FontName", "Microsoft Sans Serif");
+                var expected = (Duration: duration is < 1 || duration > maxDuration ? 30 : duration, Align: align is < 1 or > 3 ? textAlign : align,
+                    VAlign: valign is < 0 or > 2 ? verticalAlign : valign, Scroll: (flags & 1) != 0, Flash: (flags & 2) != 0, Transparent: (flags & 4) != 0,
+                    Font: font == "" ? "Microsoft Sans Serif" : font, Size: size is < 20 or > 50 ? 25 : size, Format: format is < 0 or > 100 ? 0 : format);
+                var loaded = (style.Duration, Align: style.TextAlign, VAlign: style.VerticalAlign, style.Scroll, style.Flash, style.Transparent, Font: style.FontName, Size: style.FontSize, Format: style.FontFormat);
+                Ok(loaded == expected && style.Bold == ((expected.Format & 1) != 0) && style.Outline == ((expected.Format & 16) != 0),
+                    $"{prefix} as loaded {loaded} is what the copy's settings give {expected}");
+            }
+            Ok(Gf.ParentalAlert.Heading == RegUtil.GetRegValue("options", "ParentalAlertHeading", ""), $"the parental heading as loaded: '{Gf.ParentalAlert.Heading}'");
+
+            // A message alert, and the reference alert, on the running show.
+            Gf.Alert.MessageDetails = "harness message";
+            form.RemoteControlLiveShow(FrmMain.LiveShowAction.Remote_MessageAlertRequested);
+            await Settle(800);
+            Ok(Gf.Alert.MessageLive && Gf.Alert.Text == "harness message" && Gf.Alert.TimeRemaining == Gf.MessageAlert.Duration
+                && Gf.Alert.TextAlign == Gf.MessageAlert.TextAlign && Gf.Alert.Scroll == Gf.MessageAlert.Scroll,
+                $"the message alert runs with the message style (text '{Gf.Alert.Text}', {Gf.Alert.TimeRemaining} s, align {Gf.Alert.TextAlign}, font {Gf.Alert.Font.Name} {Gf.Alert.Font.Size})");
+            Gf.Alert.StopLive();
+            Gf.Alert.MessageDetails = "";
+            form.RemoteControlLiveShow(FrmMain.LiveShowAction.Remote_ReferenceAlertShow);
+            await Settle(800);
+            form.RemoteControlLiveShow(FrmMain.LiveShowAction.Remote_ReferenceAlertHide);
+            await Settle(500);
+            Ok(Gf.Show.Running, "the reference alert was shown and hidden on the running show");
         }
         catch (Exception ex) { HarnessError("the showkeys phase", ex); }
         finally

@@ -843,103 +843,11 @@ namespace Axicultus;
 
 		public static readonly LiveShowState Show = new();
 
-		public static string ParentalAlertHeading = "Parental Alert:";
+		public static readonly AlertStyle ParentalAlert = new("ParentalAlert", hasHeading: true, maxDuration: 60, textAlign: 3, verticalAlign: 2, styleFlags: 3, Color.Magenta) { Heading = "Parental Alert:" };
 
-		public static int ParentalAlertDuration = 20;
+		public static readonly AlertStyle MessageAlert = new("MessageAlert", hasHeading: false, maxDuration: 999, textAlign: 2, verticalAlign: 2, styleFlags: 3, BlackScreenColour);
 
-		public static int ParentalAlertTextAlign = 3;
-
-		public static int ParentalAlertVerticalAlign = 2;
-
-		public static Color ParentalAlertBackColour = Color.White;
-
-		public static Color ParentalAlertTextColour = Color.Magenta;
-
-		public static bool ParentalAlertScroll = true;
-
-		public static bool ParentalAlertFlash = true;
-
-		public static bool ParentalAlertTransparent = false;
-
-		public static string ParentalAlertFontName = "";
-
-		public static int ParentalAlertFontSize = 25;
-
-		public static int ParentalAlertFontFormat = 0;
-
-		public static bool ParentalAlertBold = false;
-
-		public static bool ParentalAlertItalic = false;
-
-		public static bool ParentalAlertUnderline = false;
-
-		public static bool ParentalAlertShadow = false;
-
-		public static bool ParentalAlertOutline = false;
-
-		public static int MessageAlertDuration = 20;
-
-		public static int MessageAlertTextAlign = 2;
-
-		public static int MessageAlertVerticalAlign = 2;
-
-		public static Color MessageAlertBackColour = Color.White;
-
-		public static Color MessageAlertTextColour = BlackScreenColour;
-
-		public static bool MessageAlertScroll = true;
-
-		public static bool MessageAlertFlash = true;
-
-		public static bool MessageAlertTransparent = false;
-
-		public static string MessageAlertFontName = "";
-
-		public static int MessageAlertFontSize = 25;
-
-		public static int MessageAlertFontFormat = 0;
-
-		public static bool MessageAlertBold = false;
-
-		public static bool MessageAlertItalic = false;
-
-		public static bool MessageAlertUnderline = false;
-
-		public static bool MessageAlertShadow = false;
-
-		public static bool MessageAlertOutline = false;
-
-		public static int ReferenceAlertDuration = 20;
-
-		public static int ReferenceAlertTextAlign = 3;
-
-		public static int ReferenceAlertVerticalAlign = 1;
-
-		public static Color ReferenceAlertBackColour = Color.White;
-
-		public static Color ReferenceAlertTextColour = BlackScreenColour;
-
-		public static bool ReferenceAlertScroll = true;
-
-		public static bool ReferenceAlertFlash = false;
-
-		public static bool ReferenceAlertTransparent = false;
-
-		public static string ReferenceAlertFontName = "";
-
-		public static int ReferenceAlertFontSize = 25;
-
-		public static int ReferenceAlertFontFormat = 0;
-
-		public static bool ReferenceAlertBold = false;
-
-		public static bool ReferenceAlertItalic = false;
-
-		public static bool ReferenceAlertUnderline = false;
-
-		public static bool ReferenceAlertShadow = false;
-
-		public static bool ReferenceAlertOutline = false;
+		public static readonly AlertStyle ReferenceAlert = new("ReferenceAlert", hasHeading: false, maxDuration: 999, textAlign: 3, verticalAlign: 1, styleFlags: 1, BlackScreenColour);
 
 		public static int ReferenceAlertSource = 0;
 
