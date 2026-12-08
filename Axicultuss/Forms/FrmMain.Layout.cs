@@ -185,8 +185,6 @@ public partial class FrmMain : Form
         PreviewNotations(Gf.PreviewArea_ShowNotations);
         SetNotesPreview(NotesChecked: false);
         AlertWindow.OnMessage += AlertWindow_OnMessage;
-        popupHelper = new PopupWindowHelper();
-        popupHelper.PopupClosed += popupHelper_PopupClosed;
         Text = "Axicultuss" + ((Gf.UserString != "") ? (" - " + Gf.UserString) : "");
 
         return true;

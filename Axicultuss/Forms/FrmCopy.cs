@@ -9,16 +9,21 @@ namespace Axicultus;
 	public partial class FrmCopy : Form
 	{
 
-		public FrmCopy()
+		private readonly int selectedCount;
+
+		/// <summary>After OK: the song folder number picked, or minus (1 + the info screen folder index).</summary>
+		internal int Folder { get; private set; } = -1;
+
+		public FrmCopy(int selectedCount)
 		{
+			this.selectedCount = selectedCount;
 			InitializeComponent();
 			UiText.ApplyTo(this);
 		}
 
 		private void FrmCopy_Load(object sender, EventArgs e)
 		{
-			Label1.Text = UiText.Format(nameof(FrmCopy), Gf.SelectedItemsCount > 1 ? "SelectedItems" : "SelectedItem", Gf.SelectedItemsCount);
-			Gf.CopyToFolder = -1;
+			Label1.Text = UiText.Format(nameof(FrmCopy), selectedCount > 1 ? "SelectedItems" : "SelectedItem", selectedCount);
 			SongFolder.Items.Clear();
 			for (int i = 1; i <= 40; i++)
 			{
@@ -42,7 +47,7 @@ namespace Axicultus;
 				{
 					if (SongFolder.SelectedItems.Count > 0)
 					{
-						Gf.CopyToFolder = Gf.GetFolderNumber(SongFolder.SelectedItems[0].Text);
+						Folder = Gf.GetFolderNumber(SongFolder.SelectedItems[0].Text);
 						base.DialogResult = DialogResult.OK;
 						Close();
 					}
@@ -58,7 +63,7 @@ namespace Axicultus;
 			}
 			else if (ExternalFilesFolder.SelectedItems.Count > 0)
 			{
-				Gf.CopyToFolder = -1 * (1 + Gf.GetSelectedIndex(ExternalFilesFolder));
+				Folder = -1 * (1 + Gf.GetSelectedIndex(ExternalFilesFolder));
 				base.DialogResult = DialogResult.OK;
 				Close();
 			}

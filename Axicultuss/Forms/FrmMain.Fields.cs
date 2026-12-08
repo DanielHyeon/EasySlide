@@ -116,10 +116,6 @@ public partial class FrmMain : Form
 
     private bool ForceFormClose = false;
 
-    private PopupWindowHelper popupHelper = null;
-
-    private string PopupBtnPressed = "";
-
     private string Splitter_FolderWidth = "FolderWidthRatio";
 
     private string Splitter_FolderHeight = "FolderHeightRatio";

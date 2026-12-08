@@ -8,16 +8,23 @@ namespace Axicultus;
 	public partial class FrmEditNotes : Form
 	{
 
-		public FrmEditNotes()
+		private readonly string heading;
+
+		/// <summary>The notes: the ones given, or after OK the ones typed.</summary>
+		internal string Notes { get; private set; }
+
+		public FrmEditNotes(string heading, string notes)
 		{
+			this.heading = heading;
+			Notes = notes;
 			InitializeComponent();
 			UiText.ApplyTo(this);
 		}
 
 		private void FrmEditNotes_Load(object sender, EventArgs e)
 		{
-			Text = Gf.EditNotesHeading;
-			tbData.Text = Gf.EditNotes;
+			Text = heading;
+			tbData.Text = Notes;
 			if (tbData.Text != "")
 			{
 				tbData.SelectionStart = 0;
@@ -27,6 +34,6 @@ namespace Axicultus;
 
 		private void BtnOK_Click(object sender, EventArgs e)
 		{
-			Gf.EditNotes = tbData.Text;
+			Notes = tbData.Text;
 		}
 	}

@@ -24,7 +24,6 @@ public sealed class FolderSettings
     public string Name = "";
     public int Use;
     public SortBy GroupStyle = SortBy.Alpha;
-    public string RenameName;
     public bool FindSongs;
     public FourSlots<string> LyricsHeading; // 0 PreChorus, 1 Chorus, 2 Bridge, 3 Ending
     public int HeadingPercentSize;

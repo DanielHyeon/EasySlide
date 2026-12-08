@@ -2086,12 +2086,10 @@ public partial class FrmMain : Form
 
     private void EditSessionNotes()
     {
-        Gf.EditNotes = CurSessionNotes;
-        Gf.EditNotesHeading = UiText.Get(nameof(FrmMain), "EditSessionNotes");
-        using FrmEditNotes frmEditNotes = new();
+        using FrmEditNotes frmEditNotes = new(UiText.Get(nameof(FrmMain), "EditSessionNotes"), CurSessionNotes);
         if (frmEditNotes.ShowDialog() == DialogResult.OK)
         {
-            CurSessionNotes = Gf.EditNotes;
+            CurSessionNotes = frmEditNotes.Notes;
             PreviewNotes.Text = CurSessionNotes;
             SaveWorshipList();
         }
@@ -5154,23 +5152,20 @@ public partial class FrmMain : Form
 
     private void WorshipListsManage()
     {
-        Gf.WorshipListsChanged = false;
-        Gf.PraiseBooksListChanged = false;
-        Gf.Def_FormatString = LoadWorshipList(2, Gf.WorshipTemplatesDir + "Default.est");
-        if (Gf.Def_FormatString == "")
+        string newListFormat = LoadWorshipList(2, Gf.WorshipTemplatesDir + "Default.est");
+        if (newListFormat == "")
         {
-            Gf.Def_FormatString = " ";
+            newListFormat = " ";
         }
         string sessionFile = Gf.WorshipDir + Gf.CurSession + ".json";
         bool sessionFileExisted = File.Exists(sessionFile);
-        using FrmManageItemLists frmManageItemLists = new();
+        using FrmManageItemLists frmManageItemLists = new(newListFormat);
         frmManageItemLists.ShowDialog();
-        if (Gf.PraiseBooksListChanged)
+        if (frmManageItemLists.PraiseBooksListChanged)
         {
             string curPraiseBook = Gf.CurPraiseBook;
             PopulatePraiseBooksList();
             Gf.CurPraiseBook = curPraiseBook;
-            Gf.PraiseBooksListChanged = false;
         }
         if (Gf.CurSession != SessionList.Text)
         {
@@ -5179,7 +5174,7 @@ public partial class FrmMain : Form
             LoadWorshipList(0);
             SessionList.Text = Gf.CurSession;
         }
-        else if (Gf.WorshipListsChanged)
+        else if (frmManageItemLists.WorshipListsChanged)
         {
             PopulateWorshipList();
             if (SessionListWasRestored(sessionFileExisted, File.Exists(sessionFile)))
@@ -5204,18 +5199,14 @@ public partial class FrmMain : Form
 
     private void PraiseBooksManage()
     {
-        Gf.PraiseBooksListChanged = false;
-        Gf.WorshipListsChanged = false;
         Gf.CurPraiseBook = PraiseBook.Text;
-        Gf.Def_FormatString = "";
         using FrmManageItemLists frmManageItemLists = new();
         frmManageItemLists.ShowDialog();
-        if (Gf.WorshipListsChanged)
+        if (frmManageItemLists.WorshipListsChanged)
         {
             string curSession = Gf.CurSession;
             PopulateWorshipList();
             Gf.CurSession = curSession;
-            Gf.WorshipListsChanged = false;
         }
         if (Gf.CurPraiseBook != PraiseBook.Text)
         {
@@ -5224,7 +5215,7 @@ public partial class FrmMain : Form
             LoadPraiseBook(0);
             PraiseBook.Text = Gf.CurPraiseBook;
         }
-        else if (Gf.PraiseBooksListChanged)
+        else if (frmManageItemLists.PraiseBooksListChanged)
         {
             PopulatePraiseBooksList();
         }
@@ -5502,26 +5493,27 @@ public partial class FrmMain : Form
 
     private void Copy_Song()
     {
-        Gf.SelectedItemsCount = SongsList.SelectedItems.Count;
-        if (Gf.SelectedItemsCount == 0)
+        int selectedCount = SongsList.SelectedItems.Count;
+        if (selectedCount == 0)
         {
             return;
         }
-        using FrmCopy frmCopy = new();
+        using FrmCopy frmCopy = new(selectedCount);
         if (frmCopy.ShowDialog() != DialogResult.OK)
         {
             return;
         }
         int infoScreenGroupIndex = 0;
         string infoScreenDir = "";
-        if (Gf.CopyToFolder < 0)
+        int copyTo = frmCopy.Folder;
+        if (copyTo < 0)
         {
-            infoScreenGroupIndex = -Gf.CopyToFolder - 1;
+            infoScreenGroupIndex = -copyTo - 1;
             infoScreenDir = Gf.InfoScreenGroups[infoScreenGroupIndex].Path;
         }
-        var (songIds, fileKeys) = CopySelectedSongs(SongsList, Gf.CopyToFolder, infoScreenDir, Gf.ConnectStringMainDB);
-        if (Gf.CopyToFolder > 0)
-            HighlightCopyMoveItems(Gf.CopyToFolder, songIds);
+        var (songIds, fileKeys) = CopySelectedSongs(SongsList, copyTo, infoScreenDir, Gf.ConnectStringMainDB);
+        if (copyTo > 0)
+            HighlightCopyMoveItems(copyTo, songIds);
         else
             HighlightCopyMoveExternalItems(InfoScreenList, infoScreenGroupIndex, fileKeys, "I");
     }
@@ -5568,39 +5560,39 @@ public partial class FrmMain : Form
 
     private void Move_Song()
     {
-        Gf.SelectedItemsCount = SongsList.SelectedItems.Count;
-        if (Gf.SelectedItemsCount == 0)
+        int selectedCount = SongsList.SelectedItems.Count;
+        if (selectedCount == 0)
         {
             return;
         }
-        using FrmMove frmMove = new();
+        using FrmMove frmMove = new(selectedCount);
         if (frmMove.ShowDialog() != DialogResult.OK)
         {
             return;
         }
         int folderNumber = Gf.GetFolderNumber(SongFolder.Text);
-        if (Gf.MoveToFolder > 0)
+        if (frmMove.Folder > 0)
         {
-            var movedIds = Gf.ReFileSelectedSongs(SongsList, folderNumber, Gf.MoveToFolder, false, Gf.ConnectStringMainDB);
-            HighlightCopyMoveItems(Gf.MoveToFolder, movedIds);
+            var movedIds = Gf.ReFileSelectedSongs(SongsList, folderNumber, frmMove.Folder, false, Gf.ConnectStringMainDB);
+            HighlightCopyMoveItems(frmMove.Folder, movedIds);
         }
     }
 
     private void RemoveSongsListSong()
     {
-        Gf.SelectedItemsCount = SongsList.SelectedItems.Count;
+        int selectedCount = SongsList.SelectedItems.Count;
         string prompt = "";
-        if (Gf.SelectedItemsCount == 1)
+        if (selectedCount == 1)
         {
             prompt = UiText.Get(nameof(FrmMain), "DeleteSongConfirm");
         }
         else
         {
-            if (Gf.SelectedItemsCount <= 1)
+            if (selectedCount <= 1)
             {
                 return;
             }
-            prompt = UiText.Format(nameof(FrmMain), "DeleteSongsConfirm", Gf.SelectedItemsCount);
+            prompt = UiText.Format(nameof(FrmMain), "DeleteSongsConfirm", selectedCount);
         }
         if (MessageBox.Show(prompt, UiText.Get(nameof(FrmMain), "DeleteSongsTitle"), MessageBoxButtons.YesNo) != DialogResult.Yes)
         {
@@ -7054,14 +7046,12 @@ public partial class FrmMain : Form
         }
         if (typeSymbol == "B")
         {
-            Gf.EditBible_IDString = InIDString;
-            Gf.EditBible_Title = InTitle;
-            using FrmEditBibleItem frmEditBibleItem = new();
+            using FrmEditBibleItem frmEditBibleItem = new(InIDString, InTitle);
             if (frmEditBibleItem.ShowDialog() == DialogResult.OK)
             {
-                InTitle = Gf.EditBible_Title;
+                InTitle = frmEditBibleItem.ItemTitle;
             }
-            return Gf.EditBible_IDString;
+            return frmEditBibleItem.NewIdString;
         }
         if (typeSymbol == "T")
         {
@@ -7943,8 +7933,7 @@ public partial class FrmMain : Form
         {
             return;
         }
-        Gf.SelectedItemsCount = InListView.SelectedItems.Count;
-        using FrmCopyMoveExternal frmCopyMoveExternal = new(copy: true, InFileSymbol);
+        using FrmCopyMoveExternal frmCopyMoveExternal = new(copy: true, InFileSymbol, InListView.SelectedItems.Count);
         if (frmCopyMoveExternal.ShowDialog() != DialogResult.OK)
         {
             return;
@@ -8017,8 +8006,7 @@ public partial class FrmMain : Form
         {
             return;
         }
-        Gf.SelectedItemsCount = InListView.SelectedItems.Count;
-        using FrmCopyMoveExternal frmCopyMoveExternal = new(copy: false, InFileSymbol);
+        using FrmCopyMoveExternal frmCopyMoveExternal = new(copy: false, InFileSymbol, InListView.SelectedItems.Count);
         int sourceFolder = InFileSymbol == "I" ? InfoScreenFolder.SelectedIndex : PowerpointFolder.SelectedIndex;
         if (frmCopyMoveExternal.ShowDialog() != DialogResult.OK || frmCopyMoveExternal.Folder < 0 || frmCopyMoveExternal.Folder == sourceFolder)
         {
@@ -8670,32 +8658,6 @@ public partial class FrmMain : Form
             {
                 MessageBox.Show(UiText.Get(nameof(FrmMain), "MediaImportFailed"));
             }
-        }
-    }
-
-    private void Btn_Popup_Click(object sender, EventArgs e)
-    {
-        Point popupPoint = new(0, 0);
-        Button button = (Button)sender;
-        PopupBtnPressed = button.Name;
-        string popupBtnPressed = PopupBtnPressed;
-        if (popupBtnPressed is not null and "BtnEditSessionNotes")
-        {
-            Gf.popUpText = PreviewNotes.Text;
-            Gf.popUpTextMaxLength = PreviewNotes.MaxLength;
-            popupPoint = new Point(splitContainerMain.Left + splitContainerMain.Panel1.Width + splitContainerMain.SplitterWidth, menuStripMain.Top + toolStripMain.Height + splitContainerPreview.Panel1.Height + panel1.Height + 20);
-        }
-        FrmPopupText popup = new();
-        Point location = PointToScreen(popupPoint);
-        popupHelper.ShowPopup(this, popup, location);
-    }
-
-    private void popupHelper_PopupClosed(object sender, PopupClosedEventArgs e)
-    {
-        string popupBtnPressed = PopupBtnPressed;
-        if (popupBtnPressed is not null and "BtnEditSessionNotes")
-        {
-            PreviewNotes.Text = Gf.popUpText;
         }
     }
 

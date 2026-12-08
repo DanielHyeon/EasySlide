@@ -17,8 +17,21 @@ namespace Axicultus;
 
 		private string InputDir;
 
-		public FrmUpdateFileName()
+		internal enum ListAction { Add, Rename, CopyToPraiseBook, CopyToWorshipList }
+
+		private readonly ListAction action;
+
+		// The format data a new list starts with (Add).
+		private readonly string newListFormat;
+
+		/// <summary>The list name: the one to rename, or the path of the list to copy; after OK with Add or Rename the new name.</summary>
+		internal string ListName { get; private set; }
+
+		internal FrmUpdateFileName(ListAction action, string listName = "", string newListFormat = "")
 		{
+			this.action = action;
+			ListName = listName;
+			this.newListFormat = newListFormat;
 			InitializeComponent();
 			UiText.ApplyTo(this);
 		}
@@ -35,67 +48,43 @@ namespace Axicultus;
 				InputDir = Gf.PraiseBookDir;
 				ListText = UiText.Get(nameof(FrmUpdateFileName), "PraiseBookList");
 			}
-			if (Gf.NameChangeAction == 1)
+			if (action == ListAction.Add)
 			{
 				Text = UiText.Format(nameof(FrmUpdateFileName), "AddNewTitle", ListText);
 				Mess.Text = UiText.Format(nameof(FrmUpdateFileName), "EnterNewTitle", ListText);
 			}
-			else if (Gf.NameChangeAction == 2)
+			else if (action == ListAction.Rename)
 			{
 				Text = UiText.Format(nameof(FrmUpdateFileName), "RenameTitle", ListText);
-				Mess.Text = UiText.Format(nameof(FrmUpdateFileName), "RenameTo", Gf.SelectedListName);
-				tbFileName.Text = Gf.SelectedListName;
+				Mess.Text = UiText.Format(nameof(FrmUpdateFileName), "RenameTo", ListName);
+				tbFileName.Text = ListName;
 				tbFileName.SelectAll();
 			}
-			else if (Gf.NameChangeAction == 3)
-			{
-				Text = UiText.Format(nameof(FrmUpdateFileName), "RenameFolderTitle", Gf.Folders[Gf.FolderRenameNo].RenameName);
-				Mess.Text = UiText.Format(nameof(FrmUpdateFileName), "RenameTo", Gf.SelectedListName);
-				tbFileName.Text = Gf.Folders[Gf.FolderRenameNo].RenameName;
-				tbFileName.SelectAll();
-			}
-			else if (Gf.NameChangeAction == 6)
-			{
-				Text = UiText.Get(nameof(FrmUpdateFileName), "SaveInfoScreenTitle");
-				Mess.Text = UiText.Get(nameof(FrmUpdateFileName), "SaveAs");
-				tbFileName.Text = Gf.Folders[Gf.FolderRenameNo].RenameName;
-				tbFileName.SelectAll();
-			}
-			else if (Gf.NameChangeAction == 7)
+			else if (action == ListAction.CopyToPraiseBook)
 			{
 				Text = UiText.Get(nameof(FrmUpdateFileName), "CopySessionTitle");
-				tbFileName.Text = Gf.GetDisplayNameOnly(ref Gf.SelectedListName, UpdateByRef: false, KeepExt: false);
+				string source = ListName;
+				tbFileName.Text = Gf.GetDisplayNameOnly(ref source, UpdateByRef: false, KeepExt: false);
 				tbFileName.SelectAll();
 				InputDir = Gf.PraiseBookDir;
 				Mess.Text = UiText.Format(nameof(FrmUpdateFileName), "CopyAs", tbFileName.Text);
 			}
-			else if (Gf.NameChangeAction == 8)
+			else if (action == ListAction.CopyToWorshipList)
 			{
 				Text = UiText.Get(nameof(FrmUpdateFileName), "CopyPraiseBookTitle");
-				tbFileName.Text = Gf.GetDisplayNameOnly(ref Gf.SelectedListName, UpdateByRef: false, KeepExt: false);
+				string source = ListName;
+				tbFileName.Text = Gf.GetDisplayNameOnly(ref source, UpdateByRef: false, KeepExt: false);
 				tbFileName.SelectAll();
 				InputDir = Gf.WorshipDir;
 				Mess.Text = UiText.Format(nameof(FrmUpdateFileName), "CopyAs", tbFileName.Text);
 			}
 		}
 
-		internal static bool TryRenameFolder(FolderSettings[] folders, int selected, string requestedName)
-		{
-			if (selected < 1 || selected >= folders.Length || folders[selected] is null || string.IsNullOrWhiteSpace(requestedName)) return false;
-			for (int i = 1; i < folders.Length; i++)
-			{
-				if (i != selected && string.Equals(folders[i]?.RenameName, requestedName, StringComparison.OrdinalIgnoreCase))
-					return false;
-			}
-			folders[selected].RenameName = requestedName;
-			return true;
-		}
-
 		private bool PerformAction()
 		{
 			string requestedName = tbFileName.Text;
 			string listExtension = "";
-			if (Gf.NameChangeAction == 1)
+			if (action == ListAction.Add)
 			{
 				listExtension = ".json";
 				if (!Gf.ValidateDirNameFormat(requestedName, UiText.Format(nameof(FrmUpdateFileName), "ListTitleHeading", ListText)))
@@ -111,15 +100,16 @@ namespace Axicultus;
 				try
 				{
 					string inNotes = "";
-                gfFileHelpers.SaveIndexFile(InputDir + requestedName + listExtension, ref Gf.ListViewNotations, UsageMode.Worship, SaveAllItems: false, Gf.Def_FormatString, inNotes);
-					Gf.SelectedListName = requestedName;
+                gfFileHelpers.SaveIndexFile(InputDir + requestedName + listExtension, ref Gf.ListViewNotations, UsageMode.Worship, SaveAllItems: false, newListFormat, inNotes);
+					ListName = requestedName;
 				}
 				catch
 				{
 					MessageBox.Show(UiText.Format(nameof(FrmUpdateFileName), "CreateFailed", InputDir), "", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
+					return false;
 				}
 			}
-			else if (Gf.NameChangeAction == 2)
+			else if (action == ListAction.Rename)
 			{
 				listExtension = ".json";
 				if (!Gf.ValidateDirNameFormat(requestedName, UiText.Format(nameof(FrmUpdateFileName), "ListTitleHeading", ListText)))
@@ -134,34 +124,30 @@ namespace Axicultus;
 				Gf.ValidateDir(InputDir, CreateDir: true);
 				try
 				{
-					File.Move(InputDir + Gf.SelectedListName + listExtension, InputDir + requestedName + listExtension);
-					Gf.SelectedListName = requestedName;
+					File.Move(InputDir + ListName + listExtension, InputDir + requestedName + listExtension);
+					ListName = requestedName;
 				}
 				catch
 				{
 					MessageBox.Show(UiText.Get(nameof(FrmUpdateFileName), "RenameFailed"), "", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
+					return false;
 				}
 			}
 			else
 			{
-				if (Gf.NameChangeAction == 3)
-				{
-					return Gf.ValidateDirNameFormat(requestedName, UiText.Get(nameof(FrmUpdateFileName), "NewFolderName"))
-						&& TryRenameFolder(Gf.Folders, Gf.FolderRenameNo, requestedName);
-				}
-				if (Gf.NameChangeAction == 7)
+				if (action == ListAction.CopyToPraiseBook)
 				{
 					string praiseBookPath = Gf.PraiseBookDir + DataUtil.Trim(tbFileName.Text) + ".json";
 					try
 					{
 						if (!File.Exists(praiseBookPath))
 						{
-							File.Copy(Gf.SelectedListName, praiseBookPath, overwrite: true);
+							File.Copy(ListName, praiseBookPath, overwrite: true);
 							return true;
 						}
 						if (MessageBox.Show(UiText.Get(nameof(FrmUpdateFileName), "PraiseBookExists"), UiText.Get(nameof(FrmUpdateFileName), "Overwrite"), MessageBoxButtons.YesNo) == DialogResult.Yes)
 						{
-							File.Copy(Gf.SelectedListName, praiseBookPath, overwrite: true);
+							File.Copy(ListName, praiseBookPath, overwrite: true);
 							return true;
 						}
 						return false;
@@ -172,19 +158,19 @@ namespace Axicultus;
 						return false;
 					}
 				}
-				if (Gf.NameChangeAction == 8)
+				if (action == ListAction.CopyToWorshipList)
 				{
 					string worshipListPath = Gf.WorshipDir + DataUtil.Trim(tbFileName.Text) + ".json";
 					try
 					{
 						if (!File.Exists(worshipListPath))
 						{
-							File.Copy(Gf.SelectedListName, worshipListPath, overwrite: true);
+							File.Copy(ListName, worshipListPath, overwrite: true);
 							return true;
 						}
 						if (MessageBox.Show(UiText.Get(nameof(FrmUpdateFileName), "WorshipListExists"), UiText.Get(nameof(FrmUpdateFileName), "Overwrite"), MessageBoxButtons.YesNo) == DialogResult.Yes)
 						{
-							File.Copy(Gf.SelectedListName, worshipListPath, overwrite: true);
+							File.Copy(ListName, worshipListPath, overwrite: true);
 							return true;
 						}
 						return false;

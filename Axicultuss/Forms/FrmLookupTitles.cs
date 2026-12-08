@@ -16,23 +16,29 @@ namespace Axicultus;
 
 		private const string Reg_LookupIncludeUserRef = "LookupIncludeUserRef";
 
-		public FrmLookupTitles()
+		/// <summary>The title pattern to look up (* for any text); after OK the title picked.</summary>
+		internal string SelectedTitle { get; private set; }
+
+		// After OK: the picked song's book and user references, when their check boxes are on; otherwise "".
+		internal string BookReference { get; private set; } = "";
+		internal string UserReference { get; private set; } = "";
+
+		public FrmLookupTitles(string titlePattern)
 		{
+			SelectedTitle = titlePattern;
 			InitializeComponent();
 			UiText.ApplyTo(this);
 		}
 
 		private void FrmLookupTitles_Load(object sender, EventArgs e)
 		{
-			Gf.Lookup_NameBookRef = "";
-			Gf.Lookup_NameUserRef = "";
 			cbBookRef.Checked = ((RegUtil.GetRegValue("options", "LookupIncludeBookRef", 1) > 0) ? true : false);
 			cbUserRef.Checked = ((RegUtil.GetRegValue("options", "LookupIncludeUserRef", 0) > 0) ? true : false);
 			try
 			{
 				ListViewItem listViewItem = new();
 				using DataTable datatable = DbController.GetDataTable(Gf.ConnectStringMainDB,
-					"select Title_1, SongID, FolderNo, Book_Reference, User_Reference from SONG where title_1 like @title and folderno > 0 order by cjk_strokecount", ("@title", Gf.Lookup_NameSelected));
+					"select Title_1, SongID, FolderNo, Book_Reference, User_Reference from SONG where title_1 like @title and folderno > 0 order by cjk_strokecount", ("@title", SelectedTitle));
 				if (datatable.Rows.Count>0)
 				{
 					//recordSet.MoveFirst();
@@ -72,14 +78,14 @@ namespace Axicultus;
 			int selectedIndex = Gf.GetSelectedIndex(SongsList);
 			if (selectedIndex >= 0)
 			{
-				Gf.Lookup_NameSelected = SongsList.Items[selectedIndex].Text;
+				SelectedTitle = SongsList.Items[selectedIndex].Text;
 				if (cbBookRef.Checked)
 				{
-					Gf.Lookup_NameBookRef = SongsList.Items[selectedIndex].SubItems[3].Text;
+					BookReference = SongsList.Items[selectedIndex].SubItems[3].Text;
 				}
 				if (cbUserRef.Checked)
 				{
-					Gf.Lookup_NameUserRef = SongsList.Items[selectedIndex].SubItems[4].Text;
+					UserReference = SongsList.Items[selectedIndex].SubItems[4].Text;
 				}
 			}
 			base.DialogResult = DialogResult.OK;
