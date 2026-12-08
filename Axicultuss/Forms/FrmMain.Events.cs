@@ -101,7 +101,6 @@ public partial class FrmMain : Form
                 }
                 break;
             case 2:
-                Gf.LyricsAlertRequested = true;
                 if (Gf.ShowRunning)
                 {
                     RemoteControlLiveShow(LiveShowAction.Remote_LyricsAlertShow);

@@ -1661,7 +1661,6 @@ internal unsafe partial class Gf
 
 		public static void ResetShowRunningSettings()
 		{
-			ShowRunning_ShowDataDisplayMode = 0;
 			ShowRunning_ShowSongHeadings = 0;
 			ShowRunning_ShowLyrics = 0;
 			ShowRunning_UseShadowFont = 0;

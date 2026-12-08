@@ -1185,7 +1185,6 @@ namespace Axicultus;
 				if (SaveDataToFile(UseDialog))
 				{
 					UpdateSavedStrings();
-					Gf.InfoScreenItemNew = Gf.InfoScreenFileName != CurFileName;
 					Gf.InfoScreenFileName = CurFileName;
 					AddToEditHistory("I" + Gf.InfoScreenFileName);
 					Gf.InfoScreenAction = InfoType.Save;

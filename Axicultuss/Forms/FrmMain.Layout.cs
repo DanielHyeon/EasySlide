@@ -187,7 +187,6 @@ public partial class FrmMain : Form
         AlertWindow.OnMessage += AlertWindow_OnMessage;
         popupHelper = new PopupWindowHelper();
         popupHelper.PopupClosed += popupHelper_PopupClosed;
-        Gf.SplashUp = false;
         Text = "Axicultuss" + ((Gf.UserString != "") ? (" - " + Gf.UserString) : "");
 
         return true;

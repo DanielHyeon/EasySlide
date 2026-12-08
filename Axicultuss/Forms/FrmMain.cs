@@ -86,7 +86,6 @@ public partial class FrmMain : Form
     private void Form1_Load(object sender, EventArgs e)
     {
 
-        Gf.formLoaded = true;
         // Keyboard hooking
         RemoveHookBlackScreen();
         AddHookBlackScreen();
@@ -5750,7 +5749,6 @@ public partial class FrmMain : Form
     private void ViewOptions()
     {
         Gf.CurMainSelectedFolder = Gf.GetFolderNumber(SongFolder.Text);
-        Gf.Options_MediaExtChanged = false;
         Gf.Options_MediaDirChanged = false;
         Gf.Options_FolderListChanged = false;
         Gf.Options_FolderFormatChanged = false;
@@ -5897,8 +5895,6 @@ public partial class FrmMain : Form
         }
         Gf.MessageAlertRequested = false;
         Gf.ParentalAlertRequested = false;
-        Gf.LyricsAlertRequested = false;
-        Gf.AlertFormOpen = true;
         try
         {
             AlertWindow.Show();
@@ -7325,7 +7321,6 @@ public partial class FrmMain : Form
                         HighlightNewInfoScreenItem();
                     }
                 }
-                Gf.InfoScreenItemNew = false;
             }
             if (!Gf.EditorLoadItem)
             {
@@ -7393,7 +7388,6 @@ public partial class FrmMain : Form
             {
             }
         }
-        Gf.InfoScreenItemNew = false;
         Gf.InfoScreenLoadItem = false;
     }
 

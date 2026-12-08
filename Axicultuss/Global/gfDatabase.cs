@@ -764,7 +764,6 @@ namespace Axicultus;
 				DMOption1Width = 100;
 			}
 
-			DMOption1Height = MonitorLayout.HeightForWidth(DMOption1Width, isScreenWideMode);
 			DMOption1AsSingleMonitor = ((DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "DualMonitorOptionCustomAsSingle", 0)) > 0) ? true : false);
 			DisableSreenSaver = ((DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "DisableSreenSaver", 1)) > 0) ? true : false);
 			VideoSize = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "VideoSize", 100));
@@ -799,7 +798,6 @@ namespace Axicultus;
 				LMOption1Width = 100;
 			}
 
-			LMOption1Height = MonitorLayout.HeightForWidth(LMOption1Width, isScreenWideMode);
 			LMTextColour = Color.FromArgb(DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LyricsMonitorTextColour", LMTextColour.ToArgb())));
 			LMHighlightColour = Color.FromArgb(DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LyricsMonitorHighlightColour", LMHighlightColour.ToArgb())));
 			LMBackColour = Color.FromArgb(DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LyricsMonitorBackColour", LMBackColour.ToArgb())));
@@ -818,7 +816,6 @@ namespace Axicultus;
 			LMFontBold = DataUtil.GetBitBoolean(LMFontFormat, 1);
 			LMFontItalic = DataUtil.GetBitBoolean(LMFontFormat, 2);
 			LMFontUnderline = DataUtil.GetBitBoolean(LMFontFormat, 3);
-			AutoFocusTextRegion = false;
 			UseFocusedTextRegionColour = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "UseFocusedBackColour", 1)) > 0) ? true : false);
 			FocusedTextRegionColour = Color.FromArgb(DataUtil.ObjToInt(RegUtil.GetRegValue("options", "FocusedBackColour", FocusedTextRegionColour.ToArgb())));
 			TextRegionSlideTextColour = Color.FromArgb(DataUtil.ObjToInt(RegUtil.GetRegValue("options", "SelectedSlideTextColour", TextRegionSlideTextColour.ToArgb())));
@@ -827,9 +824,6 @@ namespace Axicultus;
 			// Value 0, or a value that is not a positive number, = previous look.
 			UseModernMainUi = RegUtil.GetRegValue("options", RegUtil.Reg_ModernMainUi, 1) > 0;
 			MediaFileExtensions.Clear();
-			MediaExtensionsDatafile = RootAxicultusDir + "Admin\\Database\\MediaExtensions.txt";
-			AudioExtensionsDatafile = RootAxicultusDir + "Admin\\Database\\AudioExtensions.txt";
-			VideoExtensionsDatafile = RootAxicultusDir + "Admin\\Database\\VideoExtensions.txt";
 			LoadMusicExtArray();
 			JumpToA = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "JumpToA", 1));
 			if ((JumpToA < 1) | (JumpToA > MAXSONGSFOLDERS))

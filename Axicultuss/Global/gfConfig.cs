@@ -237,9 +237,6 @@ namespace Axicultus;
 		{
 			UsageFileName = RootAxicultusDir + DefaultDBDir + DefaultUsageFilename.Replace(".mdb", ".db");
 			BiblesListFileName = RootAxicultusDir + DefaultDBDir + DefaultBibleDBFilename.Replace(".mdb", ".db");
-			tempDBFileName = RootAxicultusDir + DefaultDBDir + "~tempAxicultusDb.db";
-			tempUsageFileName = RootAxicultusDir + DefaultDBDir + "~tempEsUsage.db";
-			tempBiblesListFileName = RootAxicultusDir + DefaultDBDir + "~tempEsBiblesList.db";
 			ConnectStringMainDB = DbController.ConnectionStringForFile(DBFileName);
 			ConnectStringUsageDB = DbController.ConnectionStringForFile(UsageFileName);
 			ConnectStringBibleDB = DbController.ConnectionStringForFile(BiblesListFileName);
@@ -264,8 +261,6 @@ namespace Axicultus;
 
 		public static bool InitAppData()
 		{
-			PerformanceStartTime = DateTime.Now;
-			LoadInitData = true;
 			LoadEulaText();
 			//if (!LoadUnicodeStrokeCount())
 			//{
@@ -282,9 +277,6 @@ namespace Axicultus;
 
 			InitializeVerseHeadings();
 
-			ShowLMargin = Screen.PrimaryScreen.Bounds.Width / 50;
-			ShowRMargin = ShowLMargin;
-			ShowLyricsWidth = Screen.PrimaryScreen.Bounds.Width - ShowLMargin - ShowRMargin;
 			
 			InitializeDatabasePaths();
 			UserString = DataUtil.Trim(RegUtil.GetRegValue("config", "RegistrationUser", ""));
@@ -316,8 +308,6 @@ namespace Axicultus;
 				AttachAtStartup(OutputPPT, nameof(OutputPPT));
 				AttachAtStartup(ExternalPPT, nameof(ExternalPPT));
 			});
-
-			SetPatternPeriod();
 
 			return true;
 		}

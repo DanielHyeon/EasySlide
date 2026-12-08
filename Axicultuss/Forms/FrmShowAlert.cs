@@ -26,7 +26,6 @@ namespace Axicultus;
 
 		private void FrmShowAlert_Load(object sender, EventArgs e)
 		{
-			Gf.AlertFormOpen = true;
 			int windowLeft = RegUtil.GetRegValue("settings", FormRegLeft, 50);
 			int windowTop = RegUtil.GetRegValue("settings", FormRegTop, 100);
 			if (windowLeft < 0)
@@ -104,7 +103,6 @@ namespace Axicultus;
 			SaveFormLocation();
 			Gf.SaveOptionsData();
 			TimerRestoreWindow.Stop();
-			Gf.AlertFormOpen = false;
 		}
 
 		private void SaveFormLocation()

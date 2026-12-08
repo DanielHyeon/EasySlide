@@ -7,7 +7,7 @@ namespace Axicultus;
 
 public static class Debouncer
 {
-    static ConcurrentDictionary<string, CancellationTokenSource> _tokens = new();
+    static readonly ConcurrentDictionary<string, CancellationTokenSource> _tokens = new();
     public static void Debounce(string uniqueKey, Action action, int seconds)
     {
         var token = _tokens.AddOrUpdate(uniqueKey,

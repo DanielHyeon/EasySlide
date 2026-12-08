@@ -161,7 +161,6 @@ namespace Axicultus;
 		private void AddBtn_Click(object sender, EventArgs e)
 		{
 			Gf.NameChangeAction = 1;
-			Gf.NameChangeSucceeded = false;
 			using FrmUpdateFileName frmUpdateFileName = new();
 			if (frmUpdateFileName.ShowDialog() == DialogResult.OK)
 			{
@@ -320,7 +319,6 @@ namespace Axicultus;
 			string selectedListName = ItemList.SelectedItems[0].Text;
 			Gf.SelectedListName = InputDir + selectedListName + Ext_ToUse;
 			using FrmUpdateFileName frmUpdateFileName = new();
-			Gf.NameChangeSucceeded = false;
 			if (Gf.AxicultusMode == UsageMode.Worship)
 			{
 				Gf.NameChangeAction = 7;

@@ -58,13 +58,9 @@ internal class DisplayInfo
             Gf.Buffer_LS_Width = (int)((float)Gf.LS_Width * bufferScale);
         }
         Gf.ShowTopBorderSize = (int)((double)Gf.Buffer_LS_Height * Gf.TopBorderFactor);
-        Gf.ShowBottomBorderSize = (int)((double)Gf.Buffer_LS_Height * Gf.BottomBorderFactor);
         Gf.AdjustedOutlineThreshold = Gf.OutlineFontSizeThreshold * Gf.Buffer_LS_Width / 960;
 
-        Gf.LM_Left = Lyrics.Bounds.Left;
-        Gf.LM_Top = Lyrics.Bounds.Top;
         Gf.LM_Width = Lyrics.Bounds.Width;
-        Gf.LM_Height = Lyrics.Bounds.Height;
     }
 
     public static Screen getPrimaryDisplay()
