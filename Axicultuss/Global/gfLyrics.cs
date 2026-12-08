@@ -863,7 +863,8 @@ namespace Axicultus;
 			return ReadVerseIndicator(secondSection).Length > 0;
 		}
 
-		public static string GetSlideContents(SongSettings InItem, int CurSlide, int RegionNumber, Font InFont, bool PreviewNotations)
+		/// <param name="NotationFont">The font the chord lines are shown in, when it is not InFont (their spacing is measured in it).</param>
+		public static string GetSlideContents(SongSettings InItem, int CurSlide, int RegionNumber, Font InFont, bool PreviewNotations, Font NotationFont = null)
 		{
 			tbWorkspace.WordWrap = false;
 			tbTempSpace.WordWrap = false;
@@ -893,7 +894,7 @@ namespace Axicultus;
 
 			string text = lyrics.ToString();
 			if (notes != null)
-				text = CombineLyricsAndNotations(text, notes.ToString(), InFont, InFont, ref tbWorkspace, ref tbTempSpace);
+				text = CombineLyricsAndNotations(text, notes.ToString(), InFont, NotationFont ?? InFont, ref tbWorkspace, ref tbTempSpace);
 			else if (!PreviewNotations)
 				SubstituteDashes(ref text, 0);
 			if (InItem.Type == "B")
@@ -3723,8 +3724,10 @@ namespace Axicultus;
 			}
 		}
 
-		public static void DisplaySlidesFormattedLyrics(ref SongSettings InItem, ref RichTextBox InTextBox, bool ScrollToCaret, bool PreviewNotations)
+		/// <param name="NotationScale">The chord lines' size against the lyrics' (1: the same font).</param>
+		public static void DisplaySlidesFormattedLyrics(ref SongSettings InItem, ref RichTextBox InTextBox, bool ScrollToCaret, bool PreviewNotations, float NotationScale = 1f)
 		{
+			using Font notationFont = (PreviewNotations && NotationScale != 1f) ? new Font(InTextBox.Font.FontFamily, Math.Max(1f, InTextBox.Font.Size * NotationScale), InTextBox.Font.Style) : null;
 			//using var perf = PerfLog.Enabled ? PerfLog.Scope("DisplaySlidesFormattedLyrics", $"total={(InItem != null ? InItem.TotalSlides : 0)} previewNotations={PreviewNotations}") : null;
 			InItem.CurSlide = ((InItem.CurSlide < 1) ? 1 : ((InItem.CurSlide > InItem.TotalSlides) ? InItem.TotalSlides : InItem.CurSlide));
 			InItem.FolderNo = ((InItem.FolderNo <= 0) ? 1 : InItem.FolderNo);
@@ -3791,11 +3794,11 @@ namespace Axicultus;
 				textBuilder.Append('\n');
 				if (InItem.Slide[i, 2] >= 0)
 				{
-					textBuilder.Append(GetSlideContents(InItem, i, 0, InTextBox.Font, PreviewNotations));
+					textBuilder.Append(GetSlideContents(InItem, i, 0, InTextBox.Font, PreviewNotations, notationFont));
 				}
 				if (InItem.Slide[i, 4] >= 0)
 				{
-					textBuilder.Append(GetSlideContents(InItem, i, 1, InTextBox.Font, PreviewNotations));
+					textBuilder.Append(GetSlideContents(InItem, i, 1, InTextBox.Font, PreviewNotations, notationFont));
 				}
 				slideLength = textBuilder.Length - slideStart + 1;
 				InItem.Slide[i, 5] = slideStart;
@@ -3808,11 +3811,49 @@ namespace Axicultus;
 				if (InItem.Slide[i, 7] > 0)
 				{
 					InTextBox.Select(InItem.Slide[i, 5], InItem.Slide[i, 7]);
-					InTextBox.SelectionFont = new Font(InTextBox.Font, FontStyle.Regular);
+					using Font headingFont = new(InTextBox.Font, FontStyle.Regular);
+					InTextBox.SelectionFont = headingFont;
 					InTextBox.SelectionLength = 0;
 				}
 			}
+			if (notationFont != null)
+			{
+				FormatNotationLines(InTextBox, notationFont);
+			}
 			HighlightDisplaySlidesText(InItem, ref InTextBox, ScrollToCaret);
+		}
+
+		/// <summary>Shows the chord lines (the lines CombineLyricsAndNotations ends with " »") in their own font.</summary>
+		public static void FormatNotationLines(RichTextBox InTextBox, Font NotationFont)
+		{
+			string text = InTextBox.Text;
+			int lineStart = 0;
+			while (lineStart < text.Length)
+			{
+				int lineEnd = text.IndexOf('\n', lineStart);
+				if (lineEnd < 0)
+				{
+					lineEnd = text.Length;
+				}
+				if (text.AsSpan(lineStart, lineEnd - lineStart).EndsWith(" »"))
+				{
+					InTextBox.Select(lineStart, lineEnd - lineStart);
+					InTextBox.SelectionFont = NotationFont;
+				}
+				lineStart = lineEnd + 1;
+			}
+			InTextBox.SelectionLength = 0;
+		}
+
+		/// <summary>Builds the lyrics monitor's text of an item in tbLyricsMonitorSpace, in the lyrics monitor's font style and chord size.</summary>
+		public static void FormatLyricsMonitorText(ref SongSettings InItem)
+		{
+			Font font = tbLyricsMonitorSpace.Font;
+			if (font.Style != LyricsMonitor.Style)
+			{
+				SetControlFont(tbLyricsMonitorSpace, new Font(font.FontFamily, font.Size, LyricsMonitor.Style));
+			}
+			DisplaySlidesFormattedLyrics(ref InItem, ref tbLyricsMonitorSpace, ScrollToCaret: true, LyricsMonitor.ShowNotations, LyricsMonitor.NotationScale);
 		}
 
 
