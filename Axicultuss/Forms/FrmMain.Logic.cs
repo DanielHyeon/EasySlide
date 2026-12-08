@@ -1904,7 +1904,7 @@ public partial class FrmMain : Form
                 outputPowerpointLoadSerial++;
                 // The run above made the slide show topmost; the show window must stay above it.
                 LiveShow?.KeepAboveSlideShow();
-                if (Gf.DualMonitorMode)
+                if (Gf.OutputScreen.Dual)
                 {
                     if (MainPPT.LastRunStarted)
                     {

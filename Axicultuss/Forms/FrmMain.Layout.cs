@@ -821,9 +821,9 @@ public partial class FrmMain : Form
             _ => ""
         };
         outputText += ((gapText != "") ? (((outputText == "") ? "" : " ") + gapText) : "");
-        statusStripMain.Items[2].Image = (Gf.DualMonitorMode ? DualMonIcon : SingleMonIcon);
+        statusStripMain.Items[2].Image = (Gf.OutputScreen.Dual ? DualMonIcon : SingleMonIcon);
         statusStripMain.Items[2].Text = outputText;
-        statusStripMain.Items[2].ToolTipText = Gf.OutputMonitorText;
+        statusStripMain.Items[2].ToolTipText = Gf.OutputScreen.MonitorText;
         if (Gf.Shortcuts.KeyboardOption == 1)
         {
             statusStripMain.Items[3].Image = Keyboard1Icon;

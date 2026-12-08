@@ -378,7 +378,7 @@ public partial class FrmMain : ICaptionCommands
                 show.HandleDestroyed += (_, _) => ConcealCameraCaption();
             }
             bool shown = show is { IsDisposed: false, IsHandleCreated: true, Visible: true };
-            var area = shown ? CameraCaptionRules.Area(show!.Bounds, new System.Drawing.Rectangle(Gf.LS_Left, Gf.LS_Top, Gf.LS_Width, Gf.LS_Height)) : default;
+            var area = shown ? CameraCaptionRules.Area(show!.Bounds, Gf.OutputScreen.Bounds) : default;
             if (!CameraCaptionRules.Shows(Gf.Show.Running, shown, Gf.Show.Black, session.HasAudienceText, area))
             {
                 _cameraCaption?.Conceal();

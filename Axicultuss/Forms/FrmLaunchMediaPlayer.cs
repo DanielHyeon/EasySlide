@@ -46,7 +46,7 @@ namespace Axicultus;
 
 		private void FrmLaunchMediaPlayer_Load(object sender, EventArgs e)
 		{
-			Bounds = outputBounds ?? new Rectangle(Gf.LS_Left, Gf.LS_Top, Gf.LS_Width, Gf.LS_Height);
+			Bounds = outputBounds ?? Gf.OutputScreen.Bounds;
 			PreparePlayer();
 		}
 

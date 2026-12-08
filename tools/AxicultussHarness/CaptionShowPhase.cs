@@ -224,11 +224,11 @@ internal static partial class Program
             showClock.Start();
             goLive.Invoke(form, [true]);
             bool up = await Until(() => Gf.Show.Running && ShowWindow() is { Visible: true, IsHandleCreated: true }, 10_000);
-            Log("CAPTIONSHOW", $"NOTE go live: {started.ElapsedMilliseconds} ms, show window {(up ? Rect(ShowWindow().Handle).ToString() : "not up")}, LS area {Gf.LS_Left},{Gf.LS_Top} {Gf.LS_Width}x{Gf.LS_Height}");
+            Log("CAPTIONSHOW", $"NOTE go live: {started.ElapsedMilliseconds} ms, show window {(up ? Rect(ShowWindow().Handle).ToString() : "not up")}, LS area {Gf.OutputScreen.Bounds.Left},{Gf.OutputScreen.Bounds.Top} {Gf.OutputScreen.Bounds.Width}x{Gf.OutputScreen.Bounds.Height}");
             if (!up) { ShowCheck(false, "the show started within 10 s: " + State()); return; }
             await Settle(1500);
             var show = ShowWindow();
-            var area = new Rectangle(Gf.LS_Left, Gf.LS_Top, Gf.LS_Width, Gf.LS_Height);
+            var area = Gf.OutputScreen.Bounds;
             ShowCheck(Rect(show.Handle) == area, $"the show window covers the congregation area {area}: {Rect(show.Handle)}");
 
             // ---- a song, sent as the operator sends it (songs list -> preview -> send to output) ----

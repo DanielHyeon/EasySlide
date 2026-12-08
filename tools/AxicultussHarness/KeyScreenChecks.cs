@@ -74,7 +74,7 @@ internal static partial class Program
         // a monitor no part of the main form and no output area (show, lyrics monitor, Gf.LS_*) is on.
         var screens = CaptionWindowPlacement.Screens();
         Axicultus.Interop.DesktopWindows.GetWindowRect(form.Handle, out var formAt);
-        var taken = new[] { formAt, Axicultus.Util.DisplayInfo.Output.Bounds, Axicultus.Util.DisplayInfo.Lyrics.Bounds, new Rectangle(Gf.LS_Left, Gf.LS_Top, Gf.LS_Width, Gf.LS_Height) }
+        var taken = new[] { formAt, Axicultus.Util.DisplayInfo.Output.Bounds, Axicultus.Util.DisplayInfo.Lyrics.Bounds, Gf.OutputScreen.Bounds }
             .Where(area => area.Width > 0 && area.Height > 0).Select(area => new Sw.Rect(area.X, area.Y, area.Width, area.Height)).ToList();
         bool Free(CaptionScreen screen) => !taken.Any(area => Sw.Rect.Intersect(area, screen.Bounds) is { IsEmpty: false, Width: > 0, Height: > 0 });
         string Describe(CaptionScreen screen) => $"{screen.Name} {screen.Bounds} {(Free(screen) ? "free" : "taken")} (product: {key.Refusal(screen, screens) ?? "free"})";

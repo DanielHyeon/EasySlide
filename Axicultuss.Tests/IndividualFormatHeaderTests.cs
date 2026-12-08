@@ -18,9 +18,9 @@ public class IndividualFormatHeaderTests
         MonitorPresentationTests.RunOnSta(() =>
         {
             var directory = Directory.CreateTempSubdirectory();
-            var oldSize = new Size(Gf.Buffer_LS_Width, Gf.Buffer_LS_Height);
+            var oldSize = new Size(Gf.OutputScreen.BufferWidth, Gf.OutputScreen.BufferHeight);
             var oldFolder = Gf.Folders[0];
-            int oldBorder = Gf.ShowTopBorderSize;
+            int oldBorder = Gf.OutputScreen.TopBorderSize;
             try
             {
                 string path = Path.Combine(directory.FullName, "Sunday.esw");
@@ -35,16 +35,16 @@ public class IndividualFormatHeaderTests
                 Gf.Folders[0] = new();
                 foreach (bool live in new[] { false, true })
                 {
-                    Gf.Buffer_LS_Width = live ? 640 : 320;
-                    Gf.Buffer_LS_Height = live ? 360 : 180;
+                    Gf.OutputScreen.BufferWidth = live ? 640 : 320;
+                    Gf.OutputScreen.BufferHeight = live ? 360 : 180;
                     Assert.Equal(RenderSlide(before, live), RenderSlide(after, live));
                 }
             }
             finally
             {
-                (Gf.Buffer_LS_Width, Gf.Buffer_LS_Height) = (oldSize.Width, oldSize.Height);
+                (Gf.OutputScreen.BufferWidth, Gf.OutputScreen.BufferHeight) = (oldSize.Width, oldSize.Height);
                 Gf.Folders[0] = oldFolder;
-                Gf.ShowTopBorderSize = oldBorder;
+                Gf.OutputScreen.TopBorderSize = oldBorder;
                 directory.Delete(true);
             }
         });
@@ -59,7 +59,7 @@ public class IndividualFormatHeaderTests
         item.CompleteLyrics = "설교 말씀";
         item.OutputStyleScreen = item.AtLiveScreen = live;
         item.Show_LicAdim = false;
-        using var initialFrame = new Bitmap(Gf.Buffer_LS_Width, Gf.Buffer_LS_Height);
+        using var initialFrame = new Bitmap(Gf.OutputScreen.BufferWidth, Gf.OutputScreen.BufferHeight);
         using var canvas = new ImageTransitionControl { Size = initialFrame.Size, BackgroundImage = initialFrame };
         var screen = canvas;
         try

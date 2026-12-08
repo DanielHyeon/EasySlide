@@ -790,7 +790,7 @@ namespace Axicultus;
 		private static Image NewBackgroundBitmap(SongSettings InItem, bool Transparent, out string patternID)
 		{
 			patternID = "";
-			Image image = new Bitmap(Buffer_LS_Width, Buffer_LS_Height);
+			Image image = new Bitmap(OutputScreen.BufferWidth, OutputScreen.BufferHeight);
 			try
 			{
 				Graphics g = Graphics.FromImage(image);
@@ -803,7 +803,7 @@ namespace Axicultus;
 					else
 					{
 						// SongFormat colours are ARGB ints (main); BackPattern.Fill takes Color.
-					BackPattern.Fill(ref g, Color.FromArgb(InItem.Format.ShowScreenColour[0]), Color.FromArgb(InItem.Format.ShowScreenColour[1]), InItem.Format.ShowScreenStyle, Buffer_LS_Width, Buffer_LS_Height, ref patternID);
+					BackPattern.Fill(ref g, Color.FromArgb(InItem.Format.ShowScreenColour[0]), Color.FromArgb(InItem.Format.ShowScreenColour[1]), InItem.Format.ShowScreenStyle, OutputScreen.BufferWidth, OutputScreen.BufferHeight, ref patternID);
 					}
 				}
 				finally
@@ -929,7 +929,7 @@ namespace Axicultus;
 				return;
 
 			var file = new FileInfo(File_Name);
-			var size = new Size(Buffer_LS_Width, Buffer_LS_Height);
+			var size = new Size(OutputScreen.BufferWidth, OutputScreen.BufferHeight);
 			var key = new ImageTransitionControl.BackgroundFileKey(file.FullName, file.LastWriteTimeUtc,
 				file.Length, PicMode, size, InPic.Size);
 			if (InPic.RenderedBackground == key && InPic.BackgroundID == "")

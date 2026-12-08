@@ -122,7 +122,7 @@ internal static partial class Program
         await Settle(500);
         Check(helper.Owner == form.Handle && Screen.FromHandle(helper.Handle).DeviceName == Screen.FromControl(form).DeviceName,
             $"the ATEM settings window opens from its button, owned by the main form ({helper.Owner} / {form.Handle}), on its screen " +
-            $"({Screen.FromHandle(helper.Handle).DeviceName}, main form {Screen.FromControl(form).DeviceName}, show screen {Gf.LS_Left},{Gf.LS_Top} {Gf.LS_Width}x{Gf.LS_Height})");
+            $"({Screen.FromHandle(helper.Handle).DeviceName}, main form {Screen.FromControl(form).DeviceName}, show screen {Gf.OutputScreen.Bounds.Left},{Gf.OutputScreen.Bounds.Top} {Gf.OutputScreen.Bounds.Width}x{Gf.OutputScreen.Bounds.Height})");
         PictureWindow(helper.Handle, "atem-settings");
 
         // The settings window active, its keys are its own: in the address box (digits typed, arrows not the hook's) and on a

@@ -520,7 +520,7 @@ internal unsafe partial class Gf
 					topOffset = InItem.Lyrics[0].FS_Height - (region0Height + region1Height + separatorHeight);
 					break;
 			}
-			topOffset += ShowTopBorderSize;
+			topOffset += OutputScreen.TopBorderSize;
 			if (showLyricsMode is 0 or 2)
 			{
 				DrawOneRegion(ref InItem, ref InPictureBox, 0, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontRegion0, ref notationsFont, topOffset, interlaceEnabled, showVerticalAlign, 0, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
@@ -615,10 +615,10 @@ internal unsafe partial class Gf
 							InItem.Lyrics[1].FS_InterlaceGapHeight = InItem.Lyrics[0].FS_OneLyricAndNotationHeight;
 							break;
 						}
-						topPosition = InItem.Lyrics[0].FS_Top + OffsetAfterAlignment + Region1Height + Buffer_LS_Height / BufferLSHeightDivisor30;
+						topPosition = InItem.Lyrics[0].FS_Top + OffsetAfterAlignment + Region1Height + OutputScreen.BufferHeight / BufferLSHeightDivisor30;
 						if (TextLayout.LineBetweenRegions)
 						{
-							OutputOneLineToScreen(InItem, "<<DrawLine>>", MainFont, g, Color.FromArgb(InItem.Lyrics[RegNum].ForeColour), StringAlignment.Center, InUseShadowFont, InUseOutlineFont, regionLeft, topPosition - Buffer_LS_Height / BufferLSHeightDivisor40, regionWidth, 0);
+							OutputOneLineToScreen(InItem, "<<DrawLine>>", MainFont, g, Color.FromArgb(InItem.Lyrics[RegNum].ForeColour), StringAlignment.Center, InUseShadowFont, InUseOutlineFont, regionLeft, topPosition - OutputScreen.BufferHeight / BufferLSHeightDivisor40, regionWidth, 0);
 						}
 						break;
 				}
@@ -826,7 +826,7 @@ internal unsafe partial class Gf
 
 		public static int OutputOneLineToScreen(SongSettings InItem, string ExtractedText, Font InFont, Graphics g, Color InColour, StringAlignment alignformat, int InUseShadowFont, int InUseOutlineFont, int x, int y, int w, int h, bool IndentLeftAligned)
 		{
-			float outlineWidth = InFont.Size / (float)AdjustedOutlineThreshold;
+			float outlineWidth = InFont.Size / (float)OutputScreen.OutlineThreshold;
 			string superScript = "";
 			if (InItem.Type == "B" && ExtractedText.Contains('\u0098'))
 			{
@@ -1467,7 +1467,7 @@ internal unsafe partial class Gf
 			int panelHeight = songLyrics.FS_Height;
 			if (ListFormat.PanelBackColourTransparent < 1)
 			{
-				g.FillRectangle(GetCachedBrush(ListFormat.PanelBackColour), 0, panelTop - 5, Buffer_LS_Width, panelHeight + 5);
+				g.FillRectangle(GetCachedBrush(ListFormat.PanelBackColour), 0, panelTop - 5, OutputScreen.BufferWidth, panelHeight + 5);
 			}
 			Font inFont = GetCachedFont(songLyrics.FS_Font.Name, panelFontSize, songLyrics.FS_Font.Style);
 			lineTop = panelTop;
@@ -1487,7 +1487,7 @@ internal unsafe partial class Gf
 				int prevNextAreaWidth = (int)((float)panelWidth * 0.15f);
 				int maxTitleWidth = (int)((float)panelWidth * ((InItem.TotalSlides > 20) ? 0.15f : 0.25f));
 				int textAreaWidth = panelWidth;
-				fontSize = DisplayFontSize(11, Buffer_LS_Width, 3, 1);
+				fontSize = DisplayFontSize(11, OutputScreen.BufferWidth, 3, 1);
 				inFont = GetCachedFont(songLyrics.FS_Font.Name, fontSize, songLyrics.FS_Font.Style);
 				int indicatorsHeight = fontSize * panelHeight / panelFontSize;
 				int indicatorsTop = panelTop + (panelHeight - indicatorsHeight);
@@ -1528,7 +1528,7 @@ internal unsafe partial class Gf
 				RectangleF rect_slidesinfo = new(0f, indicatorsTop, panelWidth - (prevNextWidth + indicatorGap), indicatorsHeight);
 				textAreaWidth = DP_SetSlideIndicators(InItem, ref InPictureBox, ref g, inFont, rect_slidesinfo) - indicatorGap;
 				lineTop = panelTop + panelHeight / 2;
-				panelFontSize = DisplayFontSize(panelFontSize, Buffer_LS_Width, 3, 1);
+				panelFontSize = DisplayFontSize(panelFontSize, OutputScreen.BufferWidth, 3, 1);
 				fontSize = ((ListFormat.ShowDataDisplayTitle > 0) ? (panelFontSize * 7 / 8) : panelFontSize);
 				if (fontSize < 1)
 				{

@@ -2980,7 +2980,7 @@ public partial class FrmMain : Form
         //}
         if (Gf.Show.Running)
         {
-            if (Gf.DualMonitorMode && Gf.Show.SongChangeShown)
+            if (Gf.OutputScreen.Dual && Gf.Show.SongChangeShown)
             {
                 Focus();
                 Gf.Show.SongChangeShown = false;
@@ -3010,7 +3010,7 @@ public partial class FrmMain : Form
 
     private void SyncNativePowerPointSlide()
     {
-        if (!Gf.DualMonitorMode || Gf.LivePowerPointRunState != Gf.LivePowerPointRun.Started ||
+        if (!Gf.OutputScreen.Dual || Gf.LivePowerPointRunState != Gf.LivePowerPointRun.Started ||
             Gf.OutputItem.Type != "P" || Gf.LiveItem.Type != "P" ||
             !string.Equals(Gf.OutputItem.Path, Gf.LiveItem.Path, StringComparison.OrdinalIgnoreCase))
             return;
@@ -3036,7 +3036,7 @@ public partial class FrmMain : Form
 
     public void Remote_SongChanged()
     {
-        if (Gf.DualMonitorMode)
+        if (Gf.OutputScreen.Dual)
         {
             LoadWorshipListItemToOutput(Gf.LiveItem.CurItemNo, Gf.LiveItem.CurSlide, NotifyLiveShow: false);
             FocusOutputArea();
@@ -3046,7 +3046,7 @@ public partial class FrmMain : Form
 
     public void Remote_SlideChanged()
     {
-        if (Gf.DualMonitorMode)
+        if (Gf.OutputScreen.Dual)
         {
             Gf.OutputItem.CurSlide = Gf.LiveItem.CurSlide;
             MoveToSlideOutputItem(Gf.OutputItem, KeyDirection.Refresh, NotifyLiveShow: false);
@@ -3057,7 +3057,7 @@ public partial class FrmMain : Form
 
     public void Remote_MovedToGapItem()
     {
-        if (Gf.DualMonitorMode)
+        if (Gf.OutputScreen.Dual)
         {
             LoadItem(ref Gf.OutputItem, "G1", "", 0);
             FocusOutputArea();
@@ -3067,7 +3067,7 @@ public partial class FrmMain : Form
 
     public void Remote_EndShow()
     {
-        if (Gf.DualMonitorMode)
+        if (Gf.OutputScreen.Dual)
         {
             GoLive(InStatus: false);
         }
@@ -3637,7 +3637,7 @@ public partial class FrmMain : Form
     /// </summary>
     private void ReconcileOutputWithLivePowerPoint()
     {
-        if (!Gf.Show.Running || !Gf.DualMonitorMode || Gf.OutputItem.Type != "P" || Gf.LiveItem.Type != "P"
+        if (!Gf.Show.Running || !Gf.OutputScreen.Dual || Gf.OutputItem.Type != "P" || Gf.LiveItem.Type != "P"
             || !string.Equals(Gf.OutputItem.Path, Gf.LiveItem.Path, StringComparison.OrdinalIgnoreCase))
         {
             return;
@@ -4617,7 +4617,7 @@ public partial class FrmMain : Form
                 UpdateWorshipShowIcons();
             }
         }
-        if (Gf.DualMonitorMode)
+        if (Gf.OutputScreen.Dual)
         {
             FocusOutputArea();
             Focus();
@@ -4665,7 +4665,7 @@ public partial class FrmMain : Form
                 return;
 
             FormWindowState formWindowState;
-            if (Gf.DualMonitorMode)
+            if (Gf.OutputScreen.Dual)
             {
                 Gf.Show.SongChangeShown = false;
                 formWindowState = base.WindowState;
@@ -4828,7 +4828,7 @@ public partial class FrmMain : Form
             {
             }
             FormWindowState formWindowState;
-            if (Gf.DualMonitorMode)
+            if (Gf.OutputScreen.Dual)
             {
                 Gf.Show.SongChangeShown = false;
                 formWindowState = base.WindowState;

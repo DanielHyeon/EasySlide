@@ -722,8 +722,6 @@ namespace Axicultus;
 		private static readonly HashSet<string> MediaTitles = [with(StringComparer.OrdinalIgnoreCase)];
 		private static readonly Dictionary<(string Title, string Extension), MediaFileInfo> MediaByTitleAndExtension = [];
 
-		public static int AdjustedOutlineThreshold = 58;
-
 		public static bool WMP_Present = false;
 
 		public static string SymbolsString = "";
@@ -743,6 +741,8 @@ namespace Axicultus;
 		public static readonly EditorFontOptions EditorFonts = new();
 
 		public static readonly ListOptions Lists = new();
+
+		public static readonly OutputScreenState OutputScreen = new();
 
 		public static int ThumbImagesPerRow = 3;
 
@@ -765,20 +765,6 @@ namespace Axicultus;
 		public static SongSettings InfoItem1 = new();
 
 		public static SongSettings InfoItem2 = new();
-
-		public static int LS_Height = 0;
-
-		public static int LS_Width = 0;
-
-		public static int LS_Top = 0;
-
-		public static int LS_Left = 0;
-
-		public static int Buffer_LS_Height = 0;
-
-		public static int Buffer_LS_Width = 0;
-
-		public static int LM_Width = 0;
 
 		public static readonly int PreviewSampleFactor = 1;
 
@@ -815,8 +801,6 @@ namespace Axicultus;
 		public static readonly double TopBorderFactor = 0.022000000476837159;
 
 		public static readonly double MinBottomBorderFactor = 0.08;
-
-		public static int ShowTopBorderSize;
 
 		public static readonly string[] SequenceSymbol = [.. Enumerable.Repeat(string.Empty, 160)];// new string[160]
 
@@ -883,11 +867,7 @@ namespace Axicultus;
 
 		public static readonly bool ShowLiveCam = false;
 
-		public static bool DualMonitorMode = false;
-
 		public static bool ShowDebugVideoMessages = false;
-
-		public static string OutputMonitorText = "";
 
 		public UnicodeEncoding UnicodeEncoder = new();
 
