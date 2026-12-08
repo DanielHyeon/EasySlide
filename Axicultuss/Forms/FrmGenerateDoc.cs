@@ -343,7 +343,7 @@ namespace Axicultus;
 							ProgressBar1.Value = ((progressPercent > 100) ? 100 : progressPercent);
 							Invalidate();
 							CurrentSong = i + 1;
-							LoadItem(ref DocItem);
+							LoadItem(DocItem);
 							songFolderLog[i] = DocItem.FolderNo;
 							string titleLine = "";
 							if (Gf.PraiseBookFormat.TextStyles[0].Visible)
@@ -913,12 +913,12 @@ namespace Axicultus;
             return body.Append("\r\n").Append(Gf.RTFNewLine).ToString();
 		}
 
-		private void LoadItem(ref SongSettings InItem)
+		private void LoadItem(SongSettings InItem)
 		{
 			string itemType = Gf.DocumentSongs[CurrentSong].Type;
 			string inIDString = Gf.DocumentSongs[CurrentSong].IdString;
 			BibleItem = false;
-			Gf.InitialiseIndividualData(ref InItem);
+			Gf.InitialiseIndividualData(InItem);
 			if (itemType == "P")
 			{
 				InItem.Type = itemType;
@@ -927,37 +927,37 @@ namespace Axicultus;
 			}
 			else if (itemType == "D")
 			{
-				Gf.LoadIndividualData(ref InItem, inIDString, "", 0);
+				Gf.LoadIndividualData(InItem, inIDString, "", 0);
 			}
 			else if (itemType == "B")
 			{
 				string InTitle = Gf.DocumentSongs[CurrentSong].Title;
 				BibleItem = true;
-				Gf.LoadIndividualData(ref InItem, inIDString, "", 0, ref InTitle);
+				Gf.LoadIndividualData(InItem, inIDString, "", 0, ref InTitle);
 				InItem.CompleteLyrics = InItem.CompleteLyrics.Replace('\u0098'.ToString(), " ");
 			}
 			else if (itemType == "T")
 			{
 				string InTitle = Gf.DocumentSongs[CurrentSong].Title;
-				Gf.LoadIndividualData(ref InItem, inIDString, "", 0, ref InTitle);
+				Gf.LoadIndividualData(InItem, inIDString, "", 0, ref InTitle);
 			}
 			else if (itemType == "I")
 			{
 				string InTitle = Gf.DocumentSongs[CurrentSong].Title;
-				Gf.LoadIndividualData(ref InItem, inIDString, "", 0, ref InTitle);
+				Gf.LoadIndividualData(InItem, inIDString, "", 0, ref InTitle);
 				InItem.Title = InTitle;
 			}
 			else if (itemType == "W")
 			{
 				string InTitle = Gf.DocumentSongs[CurrentSong].Title;
-				Gf.LoadIndividualData(ref InItem, inIDString, "", 0, ref InTitle);
+				Gf.LoadIndividualData(InItem, inIDString, "", 0, ref InTitle);
 			}
 			InItem.Title = Gf.RTFCheck(InItem.Title);
 			InItem.Title2 = Gf.RTFCheck(InItem.Title);
 			InItem.CompleteLyrics = Gf.RTFCheck(InItem.CompleteLyrics);
 			InItem.Copyright = Gf.RTFCheck(InItem.Writer + (((InItem.Writer != "") && (InItem.Copyright != "")) ? "; " : "") + InItem.Copyright);
 			InItem.Copyright = InItem.Copyright + ((InItem.Copyright == "") ? "" : " ") + InItem.Show_LicAdminInfo1 + ((InItem.Show_LicAdminInfo1 == "") ? "" : " ") + InItem.Show_LicAdminInfo2;
-			Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: true, (Gf.PraiseBookFormat.LyricsPattern > 0) ? true : false);
+			Gf.FormatDisplayLyrics(InItem, PrepareSlides: true, (Gf.PraiseBookFormat.LyricsPattern > 0) ? true : false);
 		}
 
 }

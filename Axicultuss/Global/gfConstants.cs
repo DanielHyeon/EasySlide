@@ -712,25 +712,13 @@ namespace Axicultus;
 
 		public const int ThumbImagesPerRow = 3;
 
-		public static SongSettings PreviewItem = new();
+		public static readonly SongSettings PreviewItem = new();
 
-		public static SongSettings OutputItem = new();
+		public static readonly SongSettings OutputItem = new();
 
-		public static SongSettings LiveItem = new();
+		public static readonly SongSettings LiveItem = new();
 
-		public static SongSettings LyricsItem = new();
-
-		public static SongSettings TempItem1 = new();
-
-		public static readonly SongSettings TempItem2 = new();
-
-		public static SongSettings EditItem1 = new();
-
-		public static SongSettings EditItem2 = new();
-
-		public static SongSettings InfoItem1 = new();
-
-		public static SongSettings InfoItem2 = new();
+		public static readonly SongSettings TempItem1 = new();
 
 		public static readonly int PreviewSampleFactor = 1;
 
@@ -783,7 +771,7 @@ namespace Axicultus;
 
 		internal static readonly LicenseAdministrator[] LicenseAdministrators = new LicenseAdministrator[9];
 
-        public static WorshipItemList WorshipSongs = new();
+        public static readonly WorshipItemList WorshipSongs = new();
 
         public static readonly DocumentItemList DocumentSongs = new();
 
@@ -791,7 +779,7 @@ namespace Axicultus;
 
 		public static int TotalPraiseBookItems = 0;
 
-		public static string[] HeaderData = new string[255];
+		public static readonly string[] HeaderData = new string[255];
 
 		public static readonly string RTFTab = "\\tab ";
 
@@ -805,7 +793,7 @@ namespace Axicultus;
 
 		public static readonly List<FolderGroup> PowerpointGroups = [];
 
-		public static PowerPoint LivePP = new();
+		public static readonly PowerPoint LivePP = new();
 
 		public static readonly PowerPoint PreviewPPT = new();
 

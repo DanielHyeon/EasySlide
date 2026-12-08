@@ -24,7 +24,7 @@ public class SessionFormatHeaderTests
         expected[7] = "last";
         expected[254] = "final";
         expected[255] = "previous";
-        Assert.Equal(1, Gf.LoadHeaderData(header, ref slots, separator));
+        Assert.Equal(1, Gf.LoadHeaderData(header, slots, separator));
         Assert.Equal(expected, slots);
     }
 
@@ -35,8 +35,8 @@ public class SessionFormatHeaderTests
     public void ReloadClearsPreviousSessionEvenWhenHeaderIsEmptyOrLegacy(string header, int result)
     {
         var slots = new string[Gf.HeaderDataMax];
-        Gf.LoadHeaderData("1=320>254=last", ref slots, '>');
-        Assert.Equal(result, Gf.LoadHeaderData(header, ref slots, '>'));
+        Gf.LoadHeaderData("1=320>254=last", slots, '>');
+        Assert.Equal(result, Gf.LoadHeaderData(header, slots, '>'));
         Assert.All(slots, value => Assert.Equal("", value));
     }
 
@@ -55,7 +55,7 @@ public class SessionFormatHeaderTests
     {
         const string file = "[\u0001=320|\u0002=old|\u0002=last|\u0003=kept=whole]\nfirst song";
         var slots = new string[Gf.HeaderDataMax];
-        Assert.Equal(file.IndexOf(']'), Gf.Load32HeaderData("", file, ref slots, '|'));
+        Assert.Equal(file.IndexOf(']'), Gf.Load32HeaderData("", file, slots, '|'));
         Assert.Equal("last", slots[11]);
         Assert.Equal("kept=whole", slots[12]);
     }

@@ -162,8 +162,8 @@ public partial class FrmMain : Form
         PopulateWorshipList();
 
         ApplyWorshipMode();
-        SetItemFontSettings(ref Gf.PreviewItem);
-        ResetMainPictureBox(ref Gf.OutputItem);
+        SetItemFontSettings(Gf.PreviewItem);
+        ResetMainPictureBox(Gf.OutputItem);
         BuildPicturesFolderList();
         BuildInfoScreenFolderList();
         BuildMediaFolderList();
@@ -1188,7 +1188,7 @@ public partial class FrmMain : Form
         {
             HB_CurSelectedFormat = Gf.PreviewItem.Format.FormatString;
         }
-        ShowSong(ref Gf.PreviewItem, (!StartAtFirstSlide) ? Gf.PreviewItem.CurSlide : 0, TransitionAction);
+        ShowSong(Gf.PreviewItem, (!StartAtFirstSlide) ? Gf.PreviewItem.CurSlide : 0, TransitionAction);
         FormatLyricsContainers(Gf.PreviewItem);
     }
 
@@ -1203,7 +1203,7 @@ public partial class FrmMain : Form
         {
             return;
         }
-        Gf.LoadIndividualFormatData(ref Gf.OutputItem, Gf.PreviewItem.Format.FormatString);
+        Gf.LoadIndividualFormatData(Gf.OutputItem, Gf.PreviewItem.Format.FormatString);
         Gf.SetShowBackground(Gf.OutputItem, ref OutputScreen);
         if (StartAtFirstSlide)
         {
@@ -1223,10 +1223,10 @@ public partial class FrmMain : Form
         }
         if (Gf.OutputItem.ItemID != "")
         {
-            RefreshSlidesFonts(ref Gf.OutputItem);
+            RefreshSlidesFonts(Gf.OutputItem);
             if (StartAtFirstSlide)
             {
-                ShowSong(ref Gf.OutputItem);
+                ShowSong(Gf.OutputItem);
                 FormatLyricsContainers(Gf.OutputItem);
             }
         }

@@ -101,7 +101,7 @@ public class SongEditorSaveTests
             Field("sArray").SetValue(editor, Gf.SymbolsString.Split(','));
             ((TextBox)Field("SongTitle").GetValue(editor)).Text = "Title";
             ((RichTextBox)Field("tbLyrics1").GetValue(editor)).Text = "G »\nAmazing grace";
-            ref SongSettings item = ref editorType == typeof(FrmEditItem) ? ref Gf.EditItem1 : ref Gf.InfoItem1;
+            var item = (SongSettings)Field(editorType == typeof(FrmEditItem) ? "editItem1" : "infoItem1").GetValue(editor);
             item.OriginalNotations = "(0;C;0;)";
             item.Capo = 2;
             int showNotations = Gf.ListFormat.ShowNotations, capoZero = Gf.ListFormat.ShowCapoZero;
@@ -116,7 +116,6 @@ public class SongEditorSaveTests
             {
                 Gf.ListFormat.ShowNotations = showNotations;
                 Gf.ListFormat.ShowCapoZero = capoZero;
-                Gf.InitialiseIndividualData(ref item);
             }
         });
     }
@@ -181,7 +180,7 @@ public class SongEditorSaveTests
             Gf.ListFormat.ShowNotations = Gf.ListFormat.ShowCapoZero = 1;
             try
             {
-                Gf.FormatDisplayLyrics(ref song, PrepareSlides: true, UseStoredSequence: true);
+                Gf.FormatDisplayLyrics(song, PrepareSlides: true, UseStoredSequence: true);
                 Assert.Equal("(0;A;0;D;8;)", song.Notations);
                 Assert.Equal("A;0;D;8;", lines.Items[0].SubItems[3].Text);
                 Assert.Equal("(0;G;0;C;8;)", song.OriginalNotations);

@@ -408,7 +408,7 @@ public partial class FrmImport : Form
 					ProgressBar1.Value = ((progressPercent > 100) ? 100 : progressPercent);
 					Invalidate();
 					ProgressBar1.Invalidate();
-					if (Gf.LoadDataIntoItem(ref ImportItem, row))
+					if (Gf.LoadDataIntoItem(ImportItem, row))
 					{
 						listViewItem = SongsList.Items.Add(Convert.ToString(rowNo));
 						listViewItem.SubItems.Add(ImportItem.Title);
@@ -489,7 +489,7 @@ public partial class FrmImport : Form
 						row.SubItems.Add(UiText.Get(nameof(FrmImport), "NoTitle"));
 						continue;
 					}
-					Gf.ApplyExchangeSong(song, ref ImportItem, sequence);
+					Gf.ApplyExchangeSong(song, ImportItem, sequence);
 					ImportItem.FolderNo = destination;
 					if (!isJson)
 					{
@@ -704,8 +704,8 @@ public partial class FrmImport : Form
 						ProgressBar1.Invalidate();
 						if (selectedFolders.Contains(folderName))
 						{
-							Gf.InitialiseIndividualData(ref ImportItem);
-							LoadTextFileHeaderToItem(ref ImportItem, header);
+							Gf.InitialiseIndividualData(ImportItem);
+							LoadTextFileHeaderToItem(ImportItem, header);
 							lyrics = DataUtil.Mid(songBlocks[i], (headerEnd + 1 < songBlocks[i].Length) ? (headerEnd + 1) : 0);
 							if (lyrics.Contains("[~", StringComparison.CurrentCulture))
 							{
@@ -777,7 +777,7 @@ public partial class FrmImport : Form
 			return;
 		}
 
-		private void LoadTextFileHeaderToItem(ref SongSettings InItem, string InString)
+		private void LoadTextFileHeaderToItem(SongSettings InItem, string InString)
 		{
 			int separatorPos = InString.IndexOf(esfImportFieldSeparator);
 			string fieldValue = "";
@@ -1100,7 +1100,7 @@ public partial class FrmImport : Form
 						ProgressBar1.Value = ((progressPercent > 100) ? 100 : progressPercent);
 						Invalidate();
 						ProgressBar1.Invalidate();
-						ExtractOneSourceCDHTMLIntoItem(ref ImportItem, importFileName, songTitles);
+						ExtractOneSourceCDHTMLIntoItem(ImportItem, importFileName, songTitles);
 						listViewItem = SongsList.Items.Add(fileNo.ToString());
 						listViewItem.SubItems.Add(ImportItem.Title);
 
@@ -1215,7 +1215,7 @@ public partial class FrmImport : Form
             return [];
         }
 
-		private static void ExtractOneSourceCDHTMLIntoItem(ref SongSettings InItem, string ImportFileName, Dictionary<int, string> songTitles)
+		private static void ExtractOneSourceCDHTMLIntoItem(SongSettings InItem, string ImportFileName, Dictionary<int, string> songTitles)
 		{
 			if (!File.Exists(ImportFileName))
 			{
@@ -1255,7 +1255,7 @@ public partial class FrmImport : Form
 					}
 				}
 			}
-			Gf.InitialiseIndividualData(ref InItem);
+			Gf.InitialiseIndividualData(InItem);
 			if (songNo <= 0)
 			{
 				return;

@@ -721,7 +721,7 @@ public class LyricsProcessingTests
                 Gf.Folders[folder].FontSpacingFactor[0] = 1.05;
                 Gf.TextLayout.AutoTextOverflow = true;
                 Gf.TextLayout.FitTextFileParagraphs = true;
-                Gf.FormatDisplayLyrics(ref song, PrepareSlides: true, UseStoredSequence: false);
+                Gf.FormatDisplayLyrics(song, PrepareSlides: true, UseStoredSequence: false);
                 Assert.Equal(2, song.TotalSlides);
                 string TextOf(int slide) => string.Join("\n", Enumerable.Range(song.Slide[slide, 1],
                     song.Slide[slide, 2] - song.Slide[slide, 1] + 1).Select(index => rows.Items[index].SubItems[2].Text));
@@ -733,19 +733,19 @@ public class LyricsProcessingTests
                 // Switch both ways while looking at the second half of the first body paragraph.
                 song.CompleteLyrics = heading + "\n\n" + body;
                 Gf.TextLayout.FitTextFileParagraphs = false;
-                Assert.True(Gf.RepaginateTextFile(ref song));
+                Assert.True(Gf.RepaginateTextFile(song));
                 Assert.True(song.TotalSlides > 2);
                 Assert.StartsWith("나는 전능하신", TextOf(song.CurSlide));
                 song.CurSlide = song.TotalSlides;
                 Gf.TextLayout.FitTextFileParagraphs = true;
-                Assert.True(Gf.RepaginateTextFile(ref song));
+                Assert.True(Gf.RepaginateTextFile(song));
                 Assert.Equal(2, song.CurSlide);
                 Assert.Equal(body, TextOf(song.CurSlide));
 
                 song.Type = "D";
-                Gf.FormatDisplayLyrics(ref song, PrepareSlides: true, UseStoredSequence: false);
+                Gf.FormatDisplayLyrics(song, PrepareSlides: true, UseStoredSequence: false);
                 Assert.True(song.TotalSlides > 2);
-                Assert.False(Gf.RepaginateTextFile(ref song));
+                Assert.False(Gf.RepaginateTextFile(song));
             }
             finally
             {
@@ -874,7 +874,7 @@ public class LyricsProcessingTests
             var song = new SongSettings { SongSequence = stored };
             using var lines = song.LyricsAndNotationsList;
             song.VersePresent[1] = true;
-            Gf.ValidateSequence(ref song);
+            Gf.ValidateSequence(song);
             Assert.Equal("\u0001", song.SongSequence);
             Assert.Equal("1", Gf.ConvertSequenceToTextString(stored));
         });
@@ -965,14 +965,14 @@ public class LyricsProcessingTests
             Gf.InitializeVerseHeadings();
             var song = new SongSettings { SplitScreens = false, CompleteLyrics = "[1]\none\n[region 2]\ntwo" };
             using var lines = song.LyricsAndNotationsList;
-            Gf.FormatDisplayLyrics(ref song, PrepareSlides: true, UseStoredSequence: false);
+            Gf.FormatDisplayLyrics(song, PrepareSlides: true, UseStoredSequence: false);
             Assert.Equal(2, song.VerseLineLoc.GetLength(0));
             Assert.Equal(1, song.TotalSlides);
             Assert.Equal(1, song.Slide[1, 3]);
             Assert.True(song.VersePresent[150]);
 
             song.CompleteLyrics = "[prechorus 2]\nlast\nline";
-            Gf.FormatDisplayLyrics(ref song, PrepareSlides: true, UseStoredSequence: false);
+            Gf.FormatDisplayLyrics(song, PrepareSlides: true, UseStoredSequence: false);
             Assert.Equal(112, song.Slide[1, 0]);
             Assert.Equal(0, song.VerseLineLoc[112, 1]);
             Assert.Equal(1, song.VerseLineLoc[112, 2]);
@@ -980,7 +980,7 @@ public class LyricsProcessingTests
             Assert.False(song.VersePresent[150]);
 
             song.CompleteLyrics = "[1]\nnew";
-            Gf.FormatDisplayLyrics(ref song, PrepareSlides: true, UseStoredSequence: false);
+            Gf.FormatDisplayLyrics(song, PrepareSlides: true, UseStoredSequence: false);
             Assert.Equal(1, song.SongVerses[1]);
             Assert.Equal(-1, song.VerseLineLoc[112, 1]);
             Assert.Equal(-1, song.Slide[1, 4]);
@@ -999,7 +999,7 @@ public class LyricsProcessingTests
             Gf.InitializeVerseHeadings();
             var song = new SongSettings { SplitScreens = false, CompleteLyrics = lyrics };
             using var lines = song.LyricsAndNotationsList;
-            Gf.FormatDisplayLyrics(ref song, PrepareSlides: true, UseStoredSequence: false);
+            Gf.FormatDisplayLyrics(song, PrepareSlides: true, UseStoredSequence: false);
 
             Assert.Equal(slides, song.TotalSlides);
             Assert.Equal("Kor" + (slides == 3 ? " b" : ""), lines.Items[song.Slide[slides, 3]].SubItems[2].Text);

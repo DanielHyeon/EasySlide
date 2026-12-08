@@ -86,7 +86,7 @@ internal unsafe partial class Gf
 		internal static string PowerpointImagePrefix(SongSettings item, string prefix) =>
 			prefix + "$" + InvalidFileNameCharsRegex.Replace(item.Title, "") + "$" + SlideImageManifest.PrefixKey(item.Path) + "$";
 
-		public static void MinimizePowerPointWindows(ref PowerPoint InPPT)
+		public static void MinimizePowerPointWindows(PowerPoint InPPT)
 		{
 			// The slide show windows are shrunk to one pixel at the primary monitor's corner: they must not
 			// stay topmost there.
@@ -404,7 +404,7 @@ internal unsafe partial class Gf
 		/// show window's run (FollowRunOf) and reads the slide count and verse data from it, as RunPowerpointSong
 		/// does after a run. Returns the slide count (0 when it could not be taken).
 		/// </summary>
-		internal static int AdoptLivePowerpointRun(ref SongSettings InItem, PowerPoint InMainPPT)
+		internal static int AdoptLivePowerpointRun(SongSettings InItem, PowerPoint InMainPPT)
 		{
 			InMainPPT.FollowRunOf(LivePP, InItem.Path, PowerpointList);
 			int count = InMainPPT.Count(ref InItem.Slide);
@@ -418,7 +418,7 @@ internal unsafe partial class Gf
 			// does not have the file.
 			if (!InMainPPT.LoadVerses(InItem.Path, MAX_VERSES, DB_MAXSLIDES, ref InItem.SongVerses, ref InItem.Slide, SequenceSymbol, allowOpen: false))
 			{
-				ResetPowerpointVerses(ref InItem);
+				ResetPowerpointVerses(InItem);
 				InMainPPT.LoadVersesAndSlides(ref InItem.SongVerses, ref InItem.Slide, SequenceSymbol);
 			}
 			return count;
@@ -428,15 +428,15 @@ internal unsafe partial class Gf
 		/// Decision (b): the show window's run did not start while the main form's did. The main form stops
 		/// driving that slide show (it is not on the projector) and shows the item as not started.
 		/// </summary>
-		internal static void DropMainPowerpointRun(ref SongSettings InItem, PowerPoint InMainPPT)
+		internal static void DropMainPowerpointRun(SongSettings InItem, PowerPoint InMainPPT)
 		{
 			InMainPPT.ForgetRun();
-			ResetPowerpointVerses(ref InItem);
+			ResetPowerpointVerses(InItem);
 			InItem.TotalSlides = 0;
 			InItem.CurSlide = 1;
 		}
 
-		private static void ResetPowerpointVerses(ref SongSettings InItem)
+		private static void ResetPowerpointVerses(SongSettings InItem)
 		{
 			PowerPoint.ResetVerses(MAX_VERSES, DB_MAXSLIDES, ref InItem.SongVerses, ref InItem.Slide);
 		}
@@ -503,9 +503,9 @@ internal unsafe partial class Gf
 			FrmMain.ReportErrorNotice(UiText.Format("gfPowerPoint", "WindowNotLowered", error));
 		}
 
-		public static int RunPowerpointSong(ref SongSettings InItem, ref PowerPoint InPPT, int StartingSlide)
+		public static int RunPowerpointSong(SongSettings InItem, PowerPoint InPPT, int StartingSlide)
 		{
-			return RunPowerpointSong(ref InItem, ref InPPT, StartingSlide, ShowResult: false);
+			return RunPowerpointSong(InItem, InPPT, StartingSlide, ShowResult: false);
 		}
 
 		/// <summary>
@@ -537,16 +537,16 @@ internal unsafe partial class Gf
 			PowerPointGate.Trace += text => FrmMain.WriteDebugLog(text);
 		}
 
-		public static int RunPowerpointSong(ref SongSettings InItem, ref PowerPoint InPPT, int StartingSlide, bool ShowResult)
+		public static int RunPowerpointSong(SongSettings InItem, PowerPoint InPPT, int StartingSlide, bool ShowResult)
 		{
 			if (PowerPointPreloadPending && Show.Running)
 			{
 				// The show's files were not opened: the existing mid-show pre-load opens them now (skipped again,
 				// at once, while PowerPoint does not answer; this item then does not start).
 				FrmMain.WriteDebugLog("RunPowerpointSong: the PowerPoint files were not pre-loaded; pre-loading them now");
-				gfFileHelpers.PreLoadPowerpointFiles(ref LivePP, ref WorshipSongs);
+				gfFileHelpers.PreLoadPowerpointFiles(LivePP, WorshipSongs);
 			}
-			ResetPowerpointVerses(ref InItem);
+			ResetPowerpointVerses(InItem);
 			SlideShowRunCount++;
 			// Dual monitor show only: there the show window is transparent over a PowerPoint item, so the
 			// slide show must sit above other applications' windows on the output monitor. In single monitor
@@ -580,7 +580,7 @@ internal unsafe partial class Gf
 					runMessage = InPPT.Run(InItem.Path, ref PowerpointList);
 					if (InPPT.LastRunStarted)
 					{
-						count = RunPowerpointSongCalls(ref InItem, InPPT, StartingSlide);
+						count = RunPowerpointSongCalls(InItem, InPPT, StartingSlide);
 					}
 				}
 				givenUp = PowerPointCallLimit.CurrentAbandoned;
@@ -590,7 +590,7 @@ internal unsafe partial class Gf
 				// Given up after the slide show started: the item counts as not started (default background, status
 				// row, notice); the wrapper does not act on that slide show any more.
 				InPPT.ForgetAbandonedRun();
-				ResetPowerpointVerses(ref InItem);
+				ResetPowerpointVerses(InItem);
 				runMessage = PowerPoint.NotRespondingText;
 			}
 			if (!InPPT.LastRunStarted)
@@ -626,7 +626,7 @@ internal unsafe partial class Gf
 		/// The calls of RunPowerpointSong after its slide show started (inside its group): the starting slide, the
 		/// window placement, the verse markers; returns the slide count.
 		/// </summary>
-		private static int RunPowerpointSongCalls(ref SongSettings InItem, PowerPoint InPPT, int StartingSlide)
+		private static int RunPowerpointSongCalls(SongSettings InItem, PowerPoint InPPT, int StartingSlide)
 		{
 			// A new slide show runs: its end, when a later call finds it gone, is reported again.
 			showLostReportedPath = null;

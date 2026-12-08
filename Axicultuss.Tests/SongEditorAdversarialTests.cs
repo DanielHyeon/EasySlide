@@ -45,8 +45,8 @@ public class SongEditorAdversarialTests
     // Merge_Songs as it was before the change (base0 gfLyrics.cs 2419-2487), unchanged but for the names it reaches.
     private static void OldMergeSongs(SongSettings InItem1, SongSettings InItem2, ref string CombinedLyrics, ref string CombinedNotations)
     {
-        Gf.FormatDisplayLyrics(ref InItem1, PrepareSlides: false, UseStoredSequence: true);
-        Gf.FormatDisplayLyrics(ref InItem2, PrepareSlides: false, UseStoredSequence: true);
+        Gf.FormatDisplayLyrics(InItem1, PrepareSlides: false, UseStoredSequence: true);
+        Gf.FormatDisplayLyrics(InItem2, PrepareSlides: false, UseStoredSequence: true);
         ListViewItem listViewItem = new();
         Gf.TempItem1.LyricsAndNotationsList.Items.Clear();
         bool keepFirstHeading = false;

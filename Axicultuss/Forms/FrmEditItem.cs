@@ -222,8 +222,13 @@ namespace Axicultus;
 		{
 		}
 
+		// The song being edited and its second-language lyrics.
+		private readonly SongSettings editItem1 = new(), editItem2 = new();
+
 		public FrmEditItem(int songId, string folderName)
 		{
+			editItem1.Initialise();
+			editItem2.Initialise();
 			initialSongId = songId;
 			initialFolder = folderName;
 			InitializeComponent();
@@ -573,8 +578,8 @@ namespace Axicultus;
 
 		private void ResetAll()
 		{
-			Gf.InitialiseIndividualData(ref Gf.EditItem1);
-			Gf.InitialiseIndividualData(ref Gf.EditItem2);
+			Gf.InitialiseIndividualData(editItem1);
+			Gf.InitialiseIndividualData(editItem2);
 			CurSongID = -1;
 			SongTitle.Text = "";
 			SongTitle2.Text = "";
@@ -1107,32 +1112,32 @@ namespace Axicultus;
 			bool isNew = CurSongID < 0;
 			string title = DataUtil.Left(SongTitle.Text, 100);
 			int folder = Gf.GetFolderNumber(SongFolder.Items[SongFolder.SelectedIndex].ToString());
-			Gf.EditItem1.Title = title;
-			Gf.EditItem1.Title2 = SongTitle2.Text;
-			Gf.EditItem1.SongNumber = DataUtil.StringToInt(SongNumber.Text);
-			Gf.EditItem1.FolderNo = folder;
-			Gf.EditItem1.CompleteLyrics = CombinedLyrics;
-			Gf.EditItem1.Notations = CombinedNotations;
-			Gf.EditItem1.SongSequence = OrderListSequence;
-			Gf.EditItem1.Writer = WriterInfo.Text;
-			Gf.EditItem1.Copyright = CopyrightInfo.Text;
-			Gf.EditItem1.Category = "";
-			Gf.EditItem1.Timing = SongTiming.Text;
-			Gf.EditItem1.MusicKey = SongKey.Text;
-			Gf.EditItem1.Capo = StoredCapo(SongCapo);
-			Gf.EditItem1.Show_LicAdminInfo1 = LicAdminInfo1.Text;
-			Gf.EditItem1.Show_LicAdminInfo2 = LicAdminInfo2.Text;
-			Gf.EditItem1.Book_Reference = BookReference.Text;
-			Gf.EditItem1.User_Reference = UserReference.Text;
-			Gf.EditItem1.RotateString = GenerateRotateString();
-			Gf.EditItem1.Settings = Gf.CombineSettings(Gf.EditItem1);
+			editItem1.Title = title;
+			editItem1.Title2 = SongTitle2.Text;
+			editItem1.SongNumber = DataUtil.StringToInt(SongNumber.Text);
+			editItem1.FolderNo = folder;
+			editItem1.CompleteLyrics = CombinedLyrics;
+			editItem1.Notations = CombinedNotations;
+			editItem1.SongSequence = OrderListSequence;
+			editItem1.Writer = WriterInfo.Text;
+			editItem1.Copyright = CopyrightInfo.Text;
+			editItem1.Category = "";
+			editItem1.Timing = SongTiming.Text;
+			editItem1.MusicKey = SongKey.Text;
+			editItem1.Capo = StoredCapo(SongCapo);
+			editItem1.Show_LicAdminInfo1 = LicAdminInfo1.Text;
+			editItem1.Show_LicAdminInfo2 = LicAdminInfo2.Text;
+			editItem1.Book_Reference = BookReference.Text;
+			editItem1.User_Reference = UserReference.Text;
+			editItem1.RotateString = GenerateRotateString();
+			editItem1.Settings = Gf.CombineSettings(editItem1);
 			if (isNew)
 			{
 				if (SongNumber.Text == "")
 				{
 					SongNumber.Text = "0";
 				}
-				int newSongID = Gf.InsertItemIntoDatabase(Gf.Paths.MainDbConnection, Gf.EditItem1.Title, Gf.EditItem1.Title2, Gf.EditItem1.SongNumber, Gf.EditItem1.FolderNo, Gf.EditItem1.CompleteLyrics, Gf.EditItem1.SongSequence, Gf.EditItem1.Writer, Gf.EditItem1.Copyright, Gf.EditItem1.Capo, Gf.EditItem1.Timing, Gf.EditItem1.MusicKey, Gf.EditItem1.Notations, "", Gf.EditItem1.Show_LicAdminInfo1, Gf.EditItem1.Show_LicAdminInfo2, Gf.EditItem1.Book_Reference, Gf.EditItem1.User_Reference, Gf.EditItem1.Settings, Gf.EditItem1.Format.FormatString);
+				int newSongID = Gf.InsertItemIntoDatabase(Gf.Paths.MainDbConnection, editItem1.Title, editItem1.Title2, editItem1.SongNumber, editItem1.FolderNo, editItem1.CompleteLyrics, editItem1.SongSequence, editItem1.Writer, editItem1.Copyright, editItem1.Capo, editItem1.Timing, editItem1.MusicKey, editItem1.Notations, "", editItem1.Show_LicAdminInfo1, editItem1.Show_LicAdminInfo2, editItem1.Book_Reference, editItem1.User_Reference, editItem1.Settings, editItem1.Format.FormatString);
 				if (newSongID > 0)
 				{
 					itemSaved = true;
@@ -1141,8 +1146,8 @@ namespace Axicultus;
 			}
 			else
 			{
-				Gf.LoadDBFormatString(ref Gf.EditItem1);
-				itemSaved = Gf.UpdateDatabaseItem(Gf.Paths.MainDbConnection, CurSongID, Gf.EditItem1.Title, Gf.EditItem1.Title2, Gf.EditItem1.SongNumber, Gf.EditItem1.FolderNo, Gf.EditItem1.CompleteLyrics, Gf.EditItem1.SongSequence, Gf.EditItem1.Writer, Gf.EditItem1.Copyright, Gf.EditItem1.Capo, Gf.EditItem1.Timing, Gf.EditItem1.MusicKey, Gf.EditItem1.Notations, "", Gf.EditItem1.Show_LicAdminInfo1, Gf.EditItem1.Show_LicAdminInfo2, Gf.EditItem1.Book_Reference, Gf.EditItem1.User_Reference, Gf.EditItem1.Settings, Gf.EditItem1.Format.DBStoredFormat);
+				Gf.LoadDBFormatString(editItem1);
+				itemSaved = Gf.UpdateDatabaseItem(Gf.Paths.MainDbConnection, CurSongID, editItem1.Title, editItem1.Title2, editItem1.SongNumber, editItem1.FolderNo, editItem1.CompleteLyrics, editItem1.SongSequence, editItem1.Writer, editItem1.Copyright, editItem1.Capo, editItem1.Timing, editItem1.MusicKey, editItem1.Notations, "", editItem1.Show_LicAdminInfo1, editItem1.Show_LicAdminInfo2, editItem1.Book_Reference, editItem1.User_Reference, editItem1.Settings, editItem1.Format.DBStoredFormat);
 			}
 			if (itemSaved)
 			{
@@ -1155,7 +1160,7 @@ namespace Axicultus;
 			// (compared with the strings of the last save before they are replaced)
 			bool titleChanged = itemSaved && !isNew && SongTitle.Text != SavedTitle;
 			bool folderChanged = itemSaved && !isNew && folder != DataUtil.StringToInt(SavedFolder);
-			RotateString = Gf.EditItem1.RotateString;
+			RotateString = editItem1.RotateString;
 			// A failed save keeps the changes unsaved, so closing still asks to save them.
 			if (itemSaved)
 			{
@@ -1173,33 +1178,33 @@ namespace Axicultus;
 				CurSongID = InDB_CurSongID;
 				string OutText = "";
 				string OutText2 = "";
-				Gf.InitialiseIndividualData(ref Gf.EditItem1);
-				Gf.LoadIndividualData(ref Gf.EditItem1, "D" + InDB_CurSongID, "", 1);
-				Gf.EditItem1.Show_LicAdminInfo1 = Gf.EditItem1.In_LicAdminInfo1;
-				Gf.EditItem1.Show_LicAdminInfo2 = Gf.EditItem1.In_LicAdminInfo2;
-				SongTitle.Text = Gf.EditItem1.Title;
-				SelectSongFolder(SongFolder, Gf.EditItem1.FolderNo, Gf.Folders[Gf.EditItem1.FolderNo].Name);
+				Gf.InitialiseIndividualData(editItem1);
+				Gf.LoadIndividualData(editItem1, "D" + InDB_CurSongID, "", 1);
+				editItem1.Show_LicAdminInfo1 = editItem1.In_LicAdminInfo1;
+				editItem1.Show_LicAdminInfo2 = editItem1.In_LicAdminInfo2;
+				SongTitle.Text = editItem1.Title;
+				SelectSongFolder(SongFolder, editItem1.FolderNo, Gf.Folders[editItem1.FolderNo].Name);
 				Title2IgnoreChange = true;
-				SongTitle2.Text = Gf.EditItem1.Title2;
-				SongNumber.Text = Gf.EditItem1.SongNumber.ToString();
-				BookReference.Text = Gf.EditItem1.Book_Reference;
-				UserReference.Text = Gf.EditItem1.User_Reference;
+				SongTitle2.Text = editItem1.Title2;
+				SongNumber.Text = editItem1.SongNumber.ToString();
+				BookReference.Text = editItem1.Book_Reference;
+				UserReference.Text = editItem1.User_Reference;
 				InitSongTitle2 = SongTitle.Text;
-				CopyrightInfo.Text = Gf.EditItem1.Copyright;
-				LicAdminInfo1.Text = Gf.EditItem1.Show_LicAdminInfo1;
-				LicAdminInfo2.Text = Gf.EditItem1.Show_LicAdminInfo2;
-				WriterInfo.Text = Gf.EditItem1.Writer;
-				OrderListSequence = Gf.EditItem1.SongSequence;
-				string capoText = Gf.EditItem1.Capo.ToString();
+				CopyrightInfo.Text = editItem1.Copyright;
+				LicAdminInfo1.Text = editItem1.Show_LicAdminInfo1;
+				LicAdminInfo2.Text = editItem1.Show_LicAdminInfo2;
+				WriterInfo.Text = editItem1.Writer;
+				OrderListSequence = editItem1.SongSequence;
+				string capoText = editItem1.Capo.ToString();
 				SongCapo.Text = ((capoText is "" or "-1") ? "" : Gf.CapoItemText(capoText));
 				if (SongCapo.Text == "")
 				{
 					SongCapo.SelectedIndex = 0;
 				}
-				SongTiming.Text = Gf.EditItem1.Timing;
-				SongKey.Text = Gf.EditItem1.MusicKey;
-				Lyrics1SavedNotations = Gf.EditItem1.Notations;
-				Gf.ExtractLyrics(Gf.EditItem1.CompleteLyrics, Lyrics1SavedNotations, ref OutText, ref Lyrics1SavedNotations, ref OutText2, ref Lyrics2SavedNotations);
+				SongTiming.Text = editItem1.Timing;
+				SongKey.Text = editItem1.MusicKey;
+				Lyrics1SavedNotations = editItem1.Notations;
+				Gf.ExtractLyrics(editItem1.CompleteLyrics, Lyrics1SavedNotations, ref OutText, ref Lyrics1SavedNotations, ref OutText2, ref Lyrics2SavedNotations);
 				InitLoad = true;
 				tbLyrics1.Text = Gf.CombineLyricsAndNotations(OutText, Lyrics1SavedNotations, MainFont, NotationFont, ref tbWorkspace, ref tbTempSpace);
 				tbLyrics2.Text = Gf.CombineLyricsAndNotations(OutText2, Lyrics2SavedNotations, MainFont, NotationFont, ref tbWorkspace, ref tbTempSpace);
@@ -1209,7 +1214,7 @@ namespace Axicultus;
 				Gf.FormatEditorLyrics(tbLyrics1, ref formattedLyrics1, sArray, MainFont, NotationFont, formatAll: true);
 				Gf.FormatEditorLyrics(tbLyrics2, ref formattedLyrics2, sArray, MainFont, NotationFont, formatAll: true);
 				IgnoreChange = false;
-				RotateString = Gf.EditItem1.RotateString;
+				RotateString = editItem1.RotateString;
 				OrderList.Items.Clear();
 				Rotate_OrderList.Items.Clear();
 				Rotate_tbSourceLocation.Text = Gf.GetMediaFileName(SongTitle.Text, SongTitle2.Text);
@@ -1229,13 +1234,13 @@ namespace Axicultus;
 					{
 					}
 				}
-				if (Gf.EditItem1.RotateSequence.Length > 0)
+				if (editItem1.RotateSequence.Length > 0)
 				{
 					try
 					{
-						for (int i = 0; i < Gf.EditItem1.RotateSequence.Length; i++)
+						for (int i = 0; i < editItem1.RotateSequence.Length; i++)
 						{
-							int verseIndex = Gf.EditItem1.RotateSequence[i];
+							int verseIndex = editItem1.RotateSequence[i];
 							listViewItem = Rotate_OrderList.Items.Add(Gf.VerseTitle[verseIndex]);
 							listViewItem.SubItems.Add(verseIndex.ToString());
 						}
@@ -1244,7 +1249,7 @@ namespace Axicultus;
 					{
 					}
 				}
-				UpdateRotateTimePositions(Gf.EditItem1.RotateStyle, Gf.EditItem1.RotateGap, Gf.EditItem1.RotateTotal, Gf.EditItem1.RotateTimings, UseRotateTimings: true, ResetAll: false);
+				UpdateRotateTimePositions(editItem1.RotateStyle, editItem1.RotateGap, editItem1.RotateTotal, editItem1.RotateTimings, UseRotateTimings: true, ResetAll: false);
 				UpdateSavedStrings();
 				Title2IgnoreChange = false;
 				SongTitle2_Change();
@@ -1331,13 +1336,13 @@ namespace Axicultus;
 			tbLyrics2.SelectionStart = selectionStart2;
 			tbLyrics2.SelectionLength = 0;
 			tbLyrics2.ScrollToCaret();
-			Gf.EditItem1.CompleteLyrics = Lyrics1Only;
-			Gf.EditItem1.Notations = Lyrics1SavedNotations;
-			Gf.EditItem1.OriginalNotations = Lyrics1SavedNotations;
-			Gf.EditItem2.CompleteLyrics = Lyrics2Only;
-			Gf.EditItem2.Notations = Lyrics2SavedNotations;
-			Gf.EditItem2.OriginalNotations = Lyrics2SavedNotations;
-			Gf.Merge_Songs(Gf.EditItem1, Gf.EditItem2, ref CombinedLyrics, ref CombinedNotations);
+			editItem1.CompleteLyrics = Lyrics1Only;
+			editItem1.Notations = Lyrics1SavedNotations;
+			editItem1.OriginalNotations = Lyrics1SavedNotations;
+			editItem2.CompleteLyrics = Lyrics2Only;
+			editItem2.Notations = Lyrics2SavedNotations;
+			editItem2.OriginalNotations = Lyrics2SavedNotations;
+			Gf.Merge_Songs(editItem1, editItem2, ref CombinedLyrics, ref CombinedNotations);
 			return true;
 		}
 

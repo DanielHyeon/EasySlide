@@ -250,12 +250,7 @@ namespace Axicultus;
 			PreviewItem.Initialise();
 			OutputItem.Initialise();
 			LiveItem.Initialise();
-			LyricsItem.Initialise();
 			TempItem1.Initialise();
-			EditItem1.Initialise();
-			EditItem2.Initialise();
-			InfoItem1.Initialise();
-			InfoItem2.Initialise();
 			OutputItem.OutputStyleScreen = true;
 		}
 
@@ -680,7 +675,7 @@ namespace Axicultus;
 		/// <summary>
 		/// Resets SongSettings to default values
 		/// </summary>
-		private static void ResetSongSettings(ref SongSettings item)
+		private static void ResetSongSettings(SongSettings item)
 		{
 			item.ItemID = "";
 			item.PrevItemPP = (item.Type == PPFileSym);
@@ -726,7 +721,7 @@ namespace Axicultus;
 		/// <summary>
 		/// Resets format-related settings
 		/// </summary>
-		private static void ResetFormatSettings(ref SongSettings item)
+		private static void ResetFormatSettings(SongSettings item)
 		{
 			item.Format.ImageString = "";
 			item.Format.TempImageFileName = "";
@@ -737,7 +732,7 @@ namespace Axicultus;
 		/// <summary>
 		/// Applies gap media settings based on the specified gap media type
 		/// </summary>
-		private static void ApplyGapMediaSettings(ref SongSettings item, GapMedia gapMedia)
+		private static void ApplyGapMediaSettings(SongSettings item, GapMedia gapMedia)
 		{
 			// Adjust gap media if needed
 			if (gapMedia == GapMedia.SessionMedia && ListFormat.MediaOption == 1)
@@ -774,19 +769,19 @@ namespace Axicultus;
 			item.UseDefaultFormat = true;
 		}
 
-		public static void InitialiseIndividualData(ref SongSettings InItem)
+		public static void InitialiseIndividualData(SongSettings InItem)
 		{
-			InitialiseIndividualData(ref InItem, GapMedia.None, "");
+			InitialiseIndividualData(InItem, GapMedia.None, "");
 		}
 
-		public static void InitialiseIndividualData(ref SongSettings InItem, GapMedia InGapMedia, string InType)
+		public static void InitialiseIndividualData(SongSettings InItem, GapMedia InGapMedia, string InType)
 		{
-			ResetSongSettings(ref InItem);
-			ResetFormatSettings(ref InItem);
-			ApplyGapMediaSettings(ref InItem, InGapMedia);
+			ResetSongSettings(InItem);
+			ResetFormatSettings(InItem);
+			ApplyGapMediaSettings(InItem, InGapMedia);
 		}
 
-		public static void ValidateSequence(ref SongSettings InItem)
+		public static void ValidateSequence(SongSettings InItem)
 		{
 			if (InItem.SongSequence == null)
 			{

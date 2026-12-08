@@ -213,21 +213,20 @@ public class CaptionHostAdapterTests
     [Fact]
     public void TheAppsStateIsReadFromItsStatics() => Sta(() =>
     {
-        var kept = (Gf.OutputItem, Gf.LiveItem, Gf.Show.Running, Gf.Show.Black, Gf.Show.Clear, Gf.LiveLoadSerial, Gf.Flow.AdvanceNextItem,
+        var kept = (Gf.Show.Running, Gf.Show.Black, Gf.Show.Clear, Gf.LiveLoadSerial, Gf.Flow.AdvanceNextItem,
             Gf.ListFormat.ShowLyrics, Gf.Show.LyricsOffset, Gf.LivePowerPointRunState, Gf.Paths.MainDbFile);
         try
         {
-            var (output, live) = (new SongSettings(), new SongSettings());
-            (Gf.OutputItem, Gf.LiveItem, Gf.Show.Running, Gf.Show.Black, Gf.Show.Clear, Gf.LiveLoadSerial, Gf.Flow.AdvanceNextItem) = (output, live, true, true, true, 41, true);
+            (Gf.Show.Running, Gf.Show.Black, Gf.Show.Clear, Gf.LiveLoadSerial, Gf.Flow.AdvanceNextItem) = (true, true, true, 41, true);
             (Gf.ListFormat.ShowLyrics, Gf.Show.LyricsOffset, Gf.LivePowerPointRunState, Gf.Paths.MainDbFile) = (1, 2, Gf.LivePowerPointRun.NotStarted, @"C:\songs\test.db");
-            Assert.Equal(new CaptionAppState(output, live, true, true, true, 41, true, 1, 2, Gf.LivePowerPointRun.NotStarted, false), CaptionAppState.Now());
+            Assert.Equal(new CaptionAppState(Gf.OutputItem, Gf.LiveItem, true, true, true, 41, true, 1, 2, Gf.LivePowerPointRun.NotStarted, false), CaptionAppState.Now());
             Assert.Equal(@"C:\songs\test.db", new CaptionSongDatabase().DatabasePath);
         }
         finally
         {
-            (Gf.OutputItem, Gf.LiveItem, Gf.Show.Running, Gf.Show.Black, Gf.Show.Clear, Gf.LiveLoadSerial, Gf.Flow.AdvanceNextItem) =
-                (kept.Item1, kept.Item2, kept.Item3, kept.Item4, kept.Item5, kept.Item6, kept.Item7);
-            (Gf.ListFormat.ShowLyrics, Gf.Show.LyricsOffset, Gf.LivePowerPointRunState, Gf.Paths.MainDbFile) = (kept.Item8, kept.Item9, kept.Item10, kept.Item11);
+            (Gf.Show.Running, Gf.Show.Black, Gf.Show.Clear, Gf.LiveLoadSerial, Gf.Flow.AdvanceNextItem) =
+                (kept.Item1, kept.Item2, kept.Item3, kept.Item4, kept.Item5);
+            (Gf.ListFormat.ShowLyrics, Gf.Show.LyricsOffset, Gf.LivePowerPointRunState, Gf.Paths.MainDbFile) = (kept.Item6, kept.Item7, kept.Item8, kept.Item9);
         }
     });
 

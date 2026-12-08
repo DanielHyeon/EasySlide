@@ -43,12 +43,12 @@ public class SongExchangeTests
         using var reader = xml;
         var song = new SongSettings();
         Assert.True(Gf.ValidateAxicultusXML(ref xml));
-        Assert.True(Gf.ExtractAxicultusXMLItem(ref xml, ref song));
-        Assert.True(Gf.ExtractAxicultusXMLItem(ref xml, ref song));
+        Assert.True(Gf.ExtractAxicultusXMLItem(ref xml, song));
+        Assert.True(Gf.ExtractAxicultusXMLItem(ref xml, song));
         Assert.Equal("Second", song.Title);
         Assert.Equal("", song.CompleteLyrics);
         Assert.Equal("", song.Settings);
-        Assert.False(Gf.ExtractAxicultusXMLItem(ref xml, ref song));
+        Assert.False(Gf.ExtractAxicultusXMLItem(ref xml, song));
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class SongExchangeTests
                 LicenceAdmin1 = "Raw licence", FormatData = "2=abc>"
             };
             var song = new SongSettings();
-            Gf.ApplyExchangeSong(source, ref song, SongExchangeSequence.ToLegacy(source));
+            Gf.ApplyExchangeSong(source, song, SongExchangeSequence.ToLegacy(source));
             Assert.Equal("\u000c\0\u0002d", song.SongSequence);
             SongExchangeFile.WriteJson(path, [Gf.ToExchangeSong(song, song.FolderName)]);
             var imported = Assert.Single(SongExchangeFile.ReadSongs(path));
@@ -104,7 +104,7 @@ public class SongExchangeTests
         using var reader = xml;
         var song = new SongSettings();
         Assert.True(Gf.ValidateAxicultusXML(ref xml));
-        Assert.True(Gf.ExtractAxicultusXMLItem(ref xml, ref song));
+        Assert.True(Gf.ExtractAxicultusXMLItem(ref xml, song));
         Assert.Equal("\u0001\0\u0002", song.SongSequence);
     }
 

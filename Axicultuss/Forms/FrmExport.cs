@@ -378,7 +378,7 @@ public partial class FrmExport : Form
 					for (int i = 0; i < checkedItems.Count; i++)
 					{
 						int songId = DataUtil.StringToInt(checkedItems[i].SubItems[1].Text);
-						if (rowMap.TryGetValue(songId, out DataRow row) && Gf.LoadDataIntoItem(ref ExportItem, row))
+						if (rowMap.TryGetValue(songId, out DataRow row) && Gf.LoadDataIntoItem(ExportItem, row))
 						{
 							exportedSongId = Gf.InsertItemIntoDatabase(exportConnectionString, ExportItem);
 						}
@@ -432,7 +432,7 @@ public partial class FrmExport : Form
 			for (int i = 0; i < checkedItems.Count; i++)
 			{
 				int songId = DataUtil.StringToInt(checkedItems[i].SubItems[1].Text);
-				if (!rowMap.TryGetValue(songId, out DataRow row) || !Gf.LoadDataIntoItem(ref ExportItem, row))
+				if (!rowMap.TryGetValue(songId, out DataRow row) || !Gf.LoadDataIntoItem(ExportItem, row))
 				{
 					continue;
 				}
@@ -549,7 +549,7 @@ public partial class FrmExport : Form
 					foreach (var item in checkedItems)
 					{
 						int id = DataUtil.StringToInt(item.SubItems[1].Text);
-						if (!rows.TryGetValue(id, out var row) || !Gf.LoadDataIntoItem(ref ExportItem, row))
+						if (!rows.TryGetValue(id, out var row) || !Gf.LoadDataIntoItem(ExportItem, row))
 							throw new InvalidDataException(UiText.Format(nameof(FrmExport), "SongReadFailed", id));
 						yield return Gf.ToExchangeSong(ExportItem, Gf.Folders[ExportItem.FolderNo].Name);
 						ProgressBar1.Value = (int)(++exported * 100L / checkedItems.Count);
@@ -593,7 +593,7 @@ public partial class FrmExport : Form
 					int songId = DataUtil.StringToInt(checkedItems[i].SubItems[1].Text);
 					if (rowMap.TryGetValue(songId, out DataRow row))
 					{
-						if (Gf.LoadDataIntoItem(ref ExportItem, row))
+						if (Gf.LoadDataIntoItem(ExportItem, row))
 						{
 							Gf.WriteXMLOneItem(ref xtw, ExportItem, null, ReloadImageData: false);
 							exportedSongCount++;

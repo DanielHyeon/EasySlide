@@ -92,13 +92,13 @@ internal unsafe partial class Gf
 			return result;
 		}
 
-		public static bool ShowDBSlide(ref SongSettings InItem, ref ImageTransitionControl PInPictureBox, ref ImageTransitionControl OInPictureBox, bool DoActiveIndicator, ImageTransitionControl.TransitionAction TransitionAction)
+		public static bool ShowDBSlide(SongSettings InItem, ref ImageTransitionControl PInPictureBox, ref ImageTransitionControl OInPictureBox, bool DoActiveIndicator, ImageTransitionControl.TransitionAction TransitionAction)
 		{
 			if (InItem.OutputStyleScreen)
 			{
-				return ShowDBSlide(ref InItem, ref OInPictureBox, DoActiveIndicator, TransitionAction, RedoBackground: false);
+				return ShowDBSlide(InItem, ref OInPictureBox, DoActiveIndicator, TransitionAction, RedoBackground: false);
 			}
-			return ShowDBSlide(ref InItem, ref PInPictureBox, DoActiveIndicator, TransitionAction, RedoBackground: false);
+			return ShowDBSlide(InItem, ref PInPictureBox, DoActiveIndicator, TransitionAction, RedoBackground: false);
 		}
 
 		private struct DisplaySettings
@@ -113,7 +113,7 @@ internal unsafe partial class Gf
 			public int HideDisplayPanel;
 		}
 
-		private static DisplaySettings ExtractDisplaySettings(ref SongSettings InItem)
+		private static DisplaySettings ExtractDisplaySettings(SongSettings InItem)
 		{
 			DisplaySettings settings = new()
         {
@@ -134,7 +134,7 @@ internal unsafe partial class Gf
 			return settings;
 		}
 
-		private static void DetermineLyricsHeading(ref SongSettings InItem)
+		private static void DetermineLyricsHeading(SongSettings InItem)
 		{
 			InItem.CurSlide = ((InItem.CurSlide <= 0) ? 1 : ((InItem.CurSlide > InItem.TotalSlides) ? InItem.TotalSlides : InItem.CurSlide));
 
@@ -201,7 +201,7 @@ internal unsafe partial class Gf
 			settings.ShowVerticalAlign = (settings.ShowVerticalAlign + Show.VerticalAlignOffset) % 3;
 		}
 
-		private static void ConfigureTransition(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, DisplaySettings settings)
+		private static void ConfigureTransition(SongSettings InItem, ref ImageTransitionControl InPictureBox, DisplaySettings settings)
 		{
 			if (InItem.FirstShowing)
 			{
@@ -217,7 +217,7 @@ internal unsafe partial class Gf
 			}
 		}
 
-		private static void UpdateBackground(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, ImageTransitionControl.TransitionAction TransitionAction, bool RedoBackground)
+		private static void UpdateBackground(SongSettings InItem, ref ImageTransitionControl InPictureBox, ImageTransitionControl.TransitionAction TransitionAction, bool RedoBackground)
 		{
 			if (InItem.FirstShowing || RedoBackground || ComputeTransition(InItem, ref InPictureBox, TransitionAction) != 0)
 			{
@@ -236,36 +236,36 @@ internal unsafe partial class Gf
 			}
 		}
 
-		public static bool ShowDBSlide(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, bool DoActiveIndicator, ImageTransitionControl.TransitionAction TransitionAction, bool RedoBackground)
+		public static bool ShowDBSlide(SongSettings InItem, ref ImageTransitionControl InPictureBox, bool DoActiveIndicator, ImageTransitionControl.TransitionAction TransitionAction, bool RedoBackground)
 		{
-			DisplaySettings settings = ExtractDisplaySettings(ref InItem);
-			DetermineLyricsHeading(ref InItem);
+			DisplaySettings settings = ExtractDisplaySettings(InItem);
+			DetermineLyricsHeading(InItem);
 			ApplyDisplayOverrides(ref settings);
-			ConfigureTransition(ref InItem, ref InPictureBox, settings);
-			UpdateBackground(ref InItem, ref InPictureBox, TransitionAction, RedoBackground);
+			ConfigureTransition(InItem, ref InPictureBox, settings);
+			UpdateBackground(InItem, ref InPictureBox, TransitionAction, RedoBackground);
 
 			if (InItem.Type != "")
 			{
-				DrawText(ref InItem, ref InPictureBox, InItem.LyricsAndNotationsList, settings.UseShadowFont, settings.UseOutlineFont, settings.ShowNotations, settings.ShowInterlace, settings.ShowVerticalAlign, settings.HideDisplayPanel, TransitionAction, DoActiveIndicator, ClearAll: false);
+				DrawText(InItem, ref InPictureBox, InItem.LyricsAndNotationsList, settings.UseShadowFont, settings.UseOutlineFont, settings.ShowNotations, settings.ShowInterlace, settings.ShowVerticalAlign, settings.HideDisplayPanel, TransitionAction, DoActiveIndicator, ClearAll: false);
 			}
 			return true;
 		}
 
-		public static void DrawText(ref SongSettings InItem, ref ImageTransitionControl PPictureBox, ref ImageTransitionControl OPictureBox, ListView LyricsAndNotationsList)
+		public static void DrawText(SongSettings InItem, ref ImageTransitionControl PPictureBox, ref ImageTransitionControl OPictureBox, ListView LyricsAndNotationsList)
 		{
 			if (InItem.OutputStyleScreen)
 			{
-				DrawText(ref InItem, ref OPictureBox, LyricsAndNotationsList, InItem.Format.UseShadowFont, InItem.Format.UseOutlineFont, InItem.Format.ShowNotations, InItem.Format.ShowInterlace, InItem.Format.ShowVerticalAlign, InItem.Format.HideDisplayPanel, StoredSlideTransitionAction(InItem), DoActiveIndicator: false, ClearAll: false);
+				DrawText(InItem, ref OPictureBox, LyricsAndNotationsList, InItem.Format.UseShadowFont, InItem.Format.UseOutlineFont, InItem.Format.ShowNotations, InItem.Format.ShowInterlace, InItem.Format.ShowVerticalAlign, InItem.Format.HideDisplayPanel, StoredSlideTransitionAction(InItem), DoActiveIndicator: false, ClearAll: false);
 			}
 			else
 			{
-				DrawText(ref InItem, ref PPictureBox, LyricsAndNotationsList, InItem.Format.UseShadowFont, InItem.Format.UseOutlineFont, InItem.Format.ShowNotations, InItem.Format.ShowInterlace, InItem.Format.ShowVerticalAlign, InItem.Format.HideDisplayPanel, StoredSlideTransitionAction(InItem), DoActiveIndicator: false, ClearAll: false);
+				DrawText(InItem, ref PPictureBox, LyricsAndNotationsList, InItem.Format.UseShadowFont, InItem.Format.UseOutlineFont, InItem.Format.ShowNotations, InItem.Format.ShowInterlace, InItem.Format.ShowVerticalAlign, InItem.Format.HideDisplayPanel, StoredSlideTransitionAction(InItem), DoActiveIndicator: false, ClearAll: false);
 			}
 		}
 
-		public static void DrawText(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, ListView LyricsAndNotationsList, bool DoActiveIndicator, bool ClearAll)
+		public static void DrawText(SongSettings InItem, ref ImageTransitionControl InPictureBox, ListView LyricsAndNotationsList, bool DoActiveIndicator, bool ClearAll)
 		{
-			DrawText(ref InItem, ref InPictureBox, LyricsAndNotationsList, InItem.Format.UseShadowFont, InItem.Format.UseOutlineFont, InItem.Format.ShowNotations, InItem.Format.ShowInterlace, InItem.Format.ShowVerticalAlign, InItem.Format.HideDisplayPanel, StoredSlideTransitionAction(InItem, ClearAll), DoActiveIndicator, ClearAll);
+			DrawText(InItem, ref InPictureBox, LyricsAndNotationsList, InItem.Format.UseShadowFont, InItem.Format.UseOutlineFont, InItem.Format.ShowNotations, InItem.Format.ShowInterlace, InItem.Format.ShowVerticalAlign, InItem.Format.HideDisplayPanel, StoredSlideTransitionAction(InItem, ClearAll), DoActiveIndicator, ClearAll);
 		}
 
 		/// <summary>
@@ -289,7 +289,7 @@ internal unsafe partial class Gf
 			return (item.Format.ShowItemTransition == 0) ? ImageTransitionControl.TransitionAction.None : ImageTransitionControl.TransitionAction.AsStoredItem;
 		}
 
-		public static void DrawText(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, ListView LyricsAndNotationsList, int InUseShadowFont, int InUseOutlineFont, int InShowNotations, int InShowInterlace, int InShowVerticalAlign, int InHideDisplayPanel, ImageTransitionControl.TransitionAction TransitionAction, bool DoActiveIndicator, bool ClearAll)
+		public static void DrawText(SongSettings InItem, ref ImageTransitionControl InPictureBox, ListView LyricsAndNotationsList, int InUseShadowFont, int InUseOutlineFont, int InShowNotations, int InShowInterlace, int InShowVerticalAlign, int InHideDisplayPanel, ImageTransitionControl.TransitionAction TransitionAction, bool DoActiveIndicator, bool ClearAll)
 		{
 			DrawTextOptions options = new()
         {
@@ -303,7 +303,7 @@ internal unsafe partial class Gf
 				DoActiveIndicator = DoActiveIndicator,
 				ClearAll = ClearAll
 			};
-			DrawTextCore(ref InItem, ref InPictureBox, LyricsAndNotationsList, ref options);
+			DrawTextCore(InItem, ref InPictureBox, LyricsAndNotationsList, ref options);
 		}
 
 		private struct DrawTextOptions
@@ -319,18 +319,18 @@ internal unsafe partial class Gf
 			public bool ClearAll;
 		}
 
-		private static void DrawTextCore(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, ListView LyricsAndNotationsList, ref DrawTextOptions options)
+		private static void DrawTextCore(SongSettings InItem, ref ImageTransitionControl InPictureBox, ListView LyricsAndNotationsList, ref DrawTextOptions options)
 		{
 			bool interlaceEnabled = (options.ShowInterlace == 1);
 			bool liveCamOnShow = false;
 			bool fitAllIntoOneScreen = FitWholeLyricPage(InItem);
 			int width;
 			int height;
-			if (!EnsureBackgroundAndSize(ref InItem, ref InPictureBox, out width, out height))
+			if (!EnsureBackgroundAndSize(InItem, ref InPictureBox, out width, out height))
 			{
 				return;
 			}
-			ResetLyricsLayout(ref InItem);
+			ResetLyricsLayout(InItem);
 			EnsureImageBuffers(ref InPictureBox);
 			ComputeTransition(InItem, ref InPictureBox, options.TransitionAction);
 			// The transition starts from what the screen shows now: the layers shown before this draw.
@@ -387,7 +387,7 @@ internal unsafe partial class Gf
 				}
 				if (InItem.Type is "D" or "B" or "T" or "I" or "W" or "M")
 				{
-					RenderSongRegions(ref InItem, ref InPictureBox, LyricsAndNotationsList, ref g, options.UseShadowFont, options.UseOutlineFont, options.ShowNotations, options.ShowInterlace, options.ShowVerticalAlign, interlaceEnabled, fitAllIntoOneScreen);
+					RenderSongRegions(InItem, ref InPictureBox, LyricsAndNotationsList, ref g, options.UseShadowFont, options.UseOutlineFont, options.ShowNotations, options.ShowInterlace, options.ShowVerticalAlign, interlaceEnabled, fitAllIntoOneScreen);
 				}
 				if ((options.ShowNotations == 1) && (InItem.Capo > 0))
 				{
@@ -395,7 +395,7 @@ internal unsafe partial class Gf
 				}
 			}
 			bool firstShowing = InItem.FirstShowing;
-			FinalizeTransitionAndGo(ref InItem, ref InPictureBox, options.ClearAll);
+			FinalizeTransitionAndGo(InItem, ref InPictureBox, options.ClearAll);
 			InPictureBox.NewPanelImage = panelImage;
 			InPictureBox.NewTextImage = textImage;
 			if (firstShowing || options.DoActiveIndicator)
@@ -405,7 +405,7 @@ internal unsafe partial class Gf
 			InPictureBox.Go(options.TransitionAction, firstShowing, options.ClearAll, options.DoActiveIndicator, liveCamOnShow);
 		}
 
-		private static bool EnsureBackgroundAndSize(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, out int width, out int height)
+		private static bool EnsureBackgroundAndSize(SongSettings InItem, ref ImageTransitionControl InPictureBox, out int width, out int height)
 		{
 			width = 0;
 			height = 0;
@@ -422,7 +422,7 @@ internal unsafe partial class Gf
 			return true;
 		}
 
-		private static void ResetLyricsLayout(ref SongSettings InItem)
+		private static void ResetLyricsLayout(SongSettings InItem)
 		{
 			for (int i = 0; i <= 2; i++)
 			{
@@ -455,7 +455,7 @@ internal unsafe partial class Gf
 			}
 		}
 
-		private static void RenderSongRegions(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, ListView LyricsAndNotationsList, ref Graphics g, int useShadowFont, int useOutlineFont, int showNotations, int showInterlace, int showVerticalAlign, bool interlaceEnabled, bool fitAllIntoOneScreen)
+		private static void RenderSongRegions(SongSettings InItem, ref ImageTransitionControl InPictureBox, ListView LyricsAndNotationsList, ref Graphics g, int useShadowFont, int useOutlineFont, int showNotations, int showInterlace, int showVerticalAlign, bool interlaceEnabled, bool fitAllIntoOneScreen)
 		{
 			int showLyricsMode = (InItem.Format.ShowLyrics + Show.LyricsOffset) % 3;
 			int showHeadings = (InItem.Format.ShowSongHeadings == 1 || (InItem.Format.ShowSongHeadings == 2 && InItem.FirstShowing)) ? 1 : 0;
@@ -495,14 +495,14 @@ internal unsafe partial class Gf
 			Font notationsFont2 = RenderingCache.GetFont("Microsoft Sans Serif", DefaultInitialFontSize, FontStyle.Regular);
 			int topOffset = 0;
 			int separatorHeight = 0;
-			region2Height = GetOneRegionHeight(ref InItem, ref InPictureBox, 2, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontHeader, ref notationsFont, showInterlace, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
+			region2Height = GetOneRegionHeight(InItem, ref InPictureBox, 2, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontHeader, ref notationsFont, showInterlace, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
 			if (showLyricsMode is 0 or 2)
 			{
-				region0Height = GetOneRegionHeight(ref InItem, ref InPictureBox, 0, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontRegion0, ref notationsFont, showInterlace, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
+				region0Height = GetOneRegionHeight(InItem, ref InPictureBox, 0, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontRegion0, ref notationsFont, showInterlace, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
 			}
 			if (showLyricsMode is 1 or 2)
 			{
-				region1Height = GetOneRegionHeight(ref InItem, ref InPictureBox, 1, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontRegion1, ref notationsFont2, showInterlace, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
+				region1Height = GetOneRegionHeight(InItem, ref InPictureBox, 1, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontRegion1, ref notationsFont2, showInterlace, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
 				if (onlyOneRegionShown)
 				{
 					InItem.Lyrics[1].FS_Top = InItem.Lyrics[0].FS_Top;
@@ -523,19 +523,19 @@ internal unsafe partial class Gf
 			topOffset += OutputScreen.TopBorderSize;
 			if (showLyricsMode is 0 or 2)
 			{
-				DrawOneRegion(ref InItem, ref InPictureBox, 0, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontRegion0, ref notationsFont, topOffset, interlaceEnabled, showVerticalAlign, 0, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
+				DrawOneRegion(InItem, ref InPictureBox, 0, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontRegion0, ref notationsFont, topOffset, interlaceEnabled, showVerticalAlign, 0, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
 			}
 			if (showLyricsMode is 1 or 2)
 			{
-				DrawOneRegion(ref InItem, ref InPictureBox, 1, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontRegion1, ref notationsFont2, topOffset, interlaceEnabled, showVerticalAlign, region0Height + separatorHeight, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
+				DrawOneRegion(InItem, ref InPictureBox, 1, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontRegion1, ref notationsFont2, topOffset, interlaceEnabled, showVerticalAlign, region0Height + separatorHeight, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
 			}
 			if (showHeadings > 0)
 			{
-				DrawOneRegion(ref InItem, ref InPictureBox, 2, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontHeader, ref notationsFont2, topOffset, interlaceEnabled, showVerticalAlign, 0, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
+				DrawOneRegion(InItem, ref InPictureBox, 2, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontHeader, ref notationsFont2, topOffset, interlaceEnabled, showVerticalAlign, 0, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
 			}
 		}
 
-		private static void FinalizeTransitionAndGo(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, bool clearAll)
+		private static void FinalizeTransitionAndGo(SongSettings InItem, ref ImageTransitionControl InPictureBox, bool clearAll)
 		{
 			if (InItem.FirstShowing)
 			{
@@ -553,7 +553,7 @@ internal unsafe partial class Gf
 			// DrawTextCore before drawing; nothing to copy here.
 		}
 
-		public static int DrawOneRegion(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, int RegNum, ListView LyricsAndNotationsList, ref Graphics g, int InUseShadowFont, int InUseOutlineFont, int InShowNotations, bool OnlyOneRegionShown, ref Font MainFont, ref Font NotationsFont, int OffsetAfterAlignment, bool InterlaceOption, int InShowVerticalAlign, int Region1Height, bool FitAllIntoOneScreen, bool UseLargestFontSize)
+		public static int DrawOneRegion(SongSettings InItem, ref ImageTransitionControl InPictureBox, int RegNum, ListView LyricsAndNotationsList, ref Graphics g, int InUseShadowFont, int InUseOutlineFont, int InShowNotations, bool OnlyOneRegionShown, ref Font MainFont, ref Font NotationsFont, int OffsetAfterAlignment, bool InterlaceOption, int InShowVerticalAlign, int Region1Height, bool FitAllIntoOneScreen, bool UseLargestFontSize)
 		{
 			if (InItem.LyricsAndNotationsList.Items.Count == 0)
 			{
@@ -586,7 +586,7 @@ internal unsafe partial class Gf
 				case 2:
 					lyricsText = InItem.Lyrics[RegNum].Text;
 					topPosition += OffsetAfterAlignment;
-					DrawOneLine(rect_normal: new RectangleF(regionLeft, topPosition + InItem.Lyrics[RegNum].FS_TopOffset, regionWidth, regionHeight), InItem: ref InItem, InPictureBox: ref InPictureBox, InLyrics: InItem.Lyrics[2], RegionNumber: 2, Slide: InItem.Slide, LyricsAndNotationsList: LyricsAndNotationsList, g: ref g, MainFont: MainFont, NotationsFont: NotationsFont, OneLineHeight: oneLineHeight, NotationsLineHeight: 0, NotationsLineTextVOffset: 0, InHeight: regionHeight, LyricsText: lyricsText, InUseShadowFont: InUseShadowFont, InUseOutlineFont: InUseOutlineFont, InShowNotations: 0);
+					DrawOneLine(rect_normal: new RectangleF(regionLeft, topPosition + InItem.Lyrics[RegNum].FS_TopOffset, regionWidth, regionHeight), InItem: InItem, InPictureBox: ref InPictureBox, InLyrics: InItem.Lyrics[2], RegionNumber: 2, Slide: InItem.Slide, LyricsAndNotationsList: LyricsAndNotationsList, g: ref g, MainFont: MainFont, NotationsFont: NotationsFont, OneLineHeight: oneLineHeight, NotationsLineHeight: 0, NotationsLineTextVOffset: 0, InHeight: regionHeight, LyricsText: lyricsText, InUseShadowFont: InUseShadowFont, InUseOutlineFont: InUseOutlineFont, InShowNotations: 0);
 					return 0;
 			}
 			if ((lineStartIndex < 0) || (lineEndIndex < 0))
@@ -630,7 +630,7 @@ internal unsafe partial class Gf
 				for (int i = lineStartIndex; i <= lineEndIndex; i++)
 				{
 					linesRequired = 0;
-					DrawOneLine(ref InItem, ref InPictureBox, InItem.Lyrics[RegNum], RegNum, InItem.Slide, LyricsAndNotationsList, ref g, MainFont, NotationsFont, oneLineHeight, notationsLineHeight, notationsLineTextVOffset, regionRect, regionHeight, lyricsText, InUseShadowFont, InUseOutlineFont, InShowNotations, i, ref HeightOffset, ref linesRequired, InterlaceOption, interlaceLinePattern);
+					DrawOneLine(InItem, ref InPictureBox, InItem.Lyrics[RegNum], RegNum, InItem.Slide, LyricsAndNotationsList, ref g, MainFont, NotationsFont, oneLineHeight, notationsLineHeight, notationsLineTextVOffset, regionRect, regionHeight, lyricsText, InUseShadowFont, InUseOutlineFont, InShowNotations, i, ref HeightOffset, ref linesRequired, InterlaceOption, interlaceLinePattern);
 					if (RegNum == 0)
 					{
 						SongLyrics region1Lyrics = InItem.Lyrics[1];
@@ -644,46 +644,46 @@ internal unsafe partial class Gf
 		/// <summary>
 		/// Draws one line of lyrics - Simplified overload without line tracking.
 		/// </summary>
-		public static void DrawOneLine(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, SongLyrics InLyrics, int RegionNumber, int[,] Slide, ListView LyricsAndNotationsList, ref Graphics g, Font MainFont, Font NotationsFont, int OneLineHeight, int NotationsLineHeight, int NotationsLineTextVOffset, RectangleF rect_normal, int InHeight, string LyricsText, int InUseShadowFont, int InUseOutlineFont, int InShowNotations)
+		public static void DrawOneLine(SongSettings InItem, ref ImageTransitionControl InPictureBox, SongLyrics InLyrics, int RegionNumber, int[,] Slide, ListView LyricsAndNotationsList, ref Graphics g, Font MainFont, Font NotationsFont, int OneLineHeight, int NotationsLineHeight, int NotationsLineTextVOffset, RectangleF rect_normal, int InHeight, string LyricsText, int InUseShadowFont, int InUseOutlineFont, int InShowNotations)
 		{
 			int heightOffset = 0;
 			int linesRequired = 0;
-			DrawOneLine(ref InItem, ref InPictureBox, InLyrics, RegionNumber, Slide, LyricsAndNotationsList, ref g, MainFont, NotationsFont, OneLineHeight, NotationsLineHeight, NotationsLineTextVOffset, rect_normal, InHeight, LyricsText, InUseShadowFont, InUseOutlineFont, InShowNotations, -1, ref heightOffset, ref linesRequired, false, string.Empty);
+			DrawOneLine(InItem, ref InPictureBox, InLyrics, RegionNumber, Slide, LyricsAndNotationsList, ref g, MainFont, NotationsFont, OneLineHeight, NotationsLineHeight, NotationsLineTextVOffset, rect_normal, InHeight, LyricsText, InUseShadowFont, InUseOutlineFont, InShowNotations, -1, ref heightOffset, ref linesRequired, false, string.Empty);
 		}
 
 		/// <summary>
 		/// Draws one line of lyrics - Overload with current line index.
 		/// </summary>
-		public static void DrawOneLine(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, SongLyrics InLyrics, int RegionNumber, int[,] Slide, ListView LyricsAndNotationsList, ref Graphics g, Font MainFont, Font NotationsFont, int OneLineHeight, int NotationsLineHeight, int NotationsLineTextVOffset, RectangleF rect_normal, int InHeight, string LyricsText, int InUseShadowFont, int InUseOutlineFont, int InShowNotations, int CurLine)
+		public static void DrawOneLine(SongSettings InItem, ref ImageTransitionControl InPictureBox, SongLyrics InLyrics, int RegionNumber, int[,] Slide, ListView LyricsAndNotationsList, ref Graphics g, Font MainFont, Font NotationsFont, int OneLineHeight, int NotationsLineHeight, int NotationsLineTextVOffset, RectangleF rect_normal, int InHeight, string LyricsText, int InUseShadowFont, int InUseOutlineFont, int InShowNotations, int CurLine)
 		{
 			int heightOffset = 0;
 			int linesRequired = 0;
-			DrawOneLine(ref InItem, ref InPictureBox, InLyrics, RegionNumber, Slide, LyricsAndNotationsList, ref g, MainFont, NotationsFont, OneLineHeight, NotationsLineHeight, NotationsLineTextVOffset, rect_normal, InHeight, LyricsText, InUseShadowFont, InUseOutlineFont, InShowNotations, CurLine, ref heightOffset, ref linesRequired, false, string.Empty);
+			DrawOneLine(InItem, ref InPictureBox, InLyrics, RegionNumber, Slide, LyricsAndNotationsList, ref g, MainFont, NotationsFont, OneLineHeight, NotationsLineHeight, NotationsLineTextVOffset, rect_normal, InHeight, LyricsText, InUseShadowFont, InUseOutlineFont, InShowNotations, CurLine, ref heightOffset, ref linesRequired, false, string.Empty);
 		}
 
 		/// <summary>
 		/// Draws one line of lyrics - Overload with height offset tracking.
 		/// </summary>
-		public static void DrawOneLine(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, SongLyrics InLyrics, int RegionNumber, int[,] Slide, ListView LyricsAndNotationsList, ref Graphics g, Font MainFont, Font NotationsFont, int OneLineHeight, int NotationsLineHeight, int NotationsLineTextVOffset, RectangleF rect_normal, int InHeight, string LyricsText, int InUseShadowFont, int InUseOutlineFont, int InShowNotations, int CurLine, ref int HeightOffset)
+		public static void DrawOneLine(SongSettings InItem, ref ImageTransitionControl InPictureBox, SongLyrics InLyrics, int RegionNumber, int[,] Slide, ListView LyricsAndNotationsList, ref Graphics g, Font MainFont, Font NotationsFont, int OneLineHeight, int NotationsLineHeight, int NotationsLineTextVOffset, RectangleF rect_normal, int InHeight, string LyricsText, int InUseShadowFont, int InUseOutlineFont, int InShowNotations, int CurLine, ref int HeightOffset)
 		{
 			int linesRequired = 0;
-			DrawOneLine(ref InItem, ref InPictureBox, InLyrics, RegionNumber, Slide, LyricsAndNotationsList, ref g, MainFont, NotationsFont, OneLineHeight, NotationsLineHeight, NotationsLineTextVOffset, rect_normal, InHeight, LyricsText, InUseShadowFont, InUseOutlineFont, InShowNotations, CurLine, ref HeightOffset, ref linesRequired, false, string.Empty);
+			DrawOneLine(InItem, ref InPictureBox, InLyrics, RegionNumber, Slide, LyricsAndNotationsList, ref g, MainFont, NotationsFont, OneLineHeight, NotationsLineHeight, NotationsLineTextVOffset, rect_normal, InHeight, LyricsText, InUseShadowFont, InUseOutlineFont, InShowNotations, CurLine, ref HeightOffset, ref linesRequired, false, string.Empty);
 		}
 
 		/// <summary>
 		/// Draws one line of lyrics - Overload with height and lines tracking.
 		/// </summary>
-		public static void DrawOneLine(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, SongLyrics InLyrics, int RegionNumber, int[,] Slide, ListView LyricsAndNotationsList, ref Graphics g, Font MainFont, Font NotationsFont, int OneLineHeight, int NotationsLineHeight, int NotationsLineTextVOffset, RectangleF rect_normal, int InHeight, string LyricsText, int InUseShadowFont, int InUseOutlineFont, int InShowNotations, int CurLine, ref int HeightOffset, ref int LinesRequired)
+		public static void DrawOneLine(SongSettings InItem, ref ImageTransitionControl InPictureBox, SongLyrics InLyrics, int RegionNumber, int[,] Slide, ListView LyricsAndNotationsList, ref Graphics g, Font MainFont, Font NotationsFont, int OneLineHeight, int NotationsLineHeight, int NotationsLineTextVOffset, RectangleF rect_normal, int InHeight, string LyricsText, int InUseShadowFont, int InUseOutlineFont, int InShowNotations, int CurLine, ref int HeightOffset, ref int LinesRequired)
 		{
-			DrawOneLine(ref InItem, ref InPictureBox, InLyrics, RegionNumber, Slide, LyricsAndNotationsList, ref g, MainFont, NotationsFont, OneLineHeight, NotationsLineHeight, NotationsLineTextVOffset, rect_normal, InHeight, LyricsText, InUseShadowFont, InUseOutlineFont, InShowNotations, CurLine, ref HeightOffset, ref LinesRequired, false, string.Empty);
+			DrawOneLine(InItem, ref InPictureBox, InLyrics, RegionNumber, Slide, LyricsAndNotationsList, ref g, MainFont, NotationsFont, OneLineHeight, NotationsLineHeight, NotationsLineTextVOffset, rect_normal, InHeight, LyricsText, InUseShadowFont, InUseOutlineFont, InShowNotations, CurLine, ref HeightOffset, ref LinesRequired, false, string.Empty);
 		}
 
 		/// <summary>
 		/// Draws one line of lyrics - Overload with interlace option support.
 		/// </summary>
-		public static void DrawOneLine(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, SongLyrics InLyrics, int RegionNumber, int[,] Slide, ListView LyricsAndNotationsList, ref Graphics g, Font MainFont, Font NotationsFont, int OneLineHeight, int NotationsLineHeight, int NotationsLineTextVOffset, RectangleF rect_normal, int InHeight, string LyricsText, int InUseShadowFont, int InUseOutlineFont, int InShowNotations, int CurLine, ref int HeightOffset, ref int LinesRequired, bool InterlaceOption)
+		public static void DrawOneLine(SongSettings InItem, ref ImageTransitionControl InPictureBox, SongLyrics InLyrics, int RegionNumber, int[,] Slide, ListView LyricsAndNotationsList, ref Graphics g, Font MainFont, Font NotationsFont, int OneLineHeight, int NotationsLineHeight, int NotationsLineTextVOffset, RectangleF rect_normal, int InHeight, string LyricsText, int InUseShadowFont, int InUseOutlineFont, int InShowNotations, int CurLine, ref int HeightOffset, ref int LinesRequired, bool InterlaceOption)
 		{
-			DrawOneLine(ref InItem, ref InPictureBox, InLyrics, RegionNumber, Slide, LyricsAndNotationsList, ref g, MainFont, NotationsFont, OneLineHeight, NotationsLineHeight, NotationsLineTextVOffset, rect_normal, InHeight, LyricsText, InUseShadowFont, InUseOutlineFont, InShowNotations, CurLine, ref HeightOffset, ref LinesRequired, InterlaceOption, string.Empty);
+			DrawOneLine(InItem, ref InPictureBox, InLyrics, RegionNumber, Slide, LyricsAndNotationsList, ref g, MainFont, NotationsFont, OneLineHeight, NotationsLineHeight, NotationsLineTextVOffset, rect_normal, InHeight, LyricsText, InUseShadowFont, InUseOutlineFont, InShowNotations, CurLine, ref HeightOffset, ref LinesRequired, InterlaceOption, string.Empty);
 		}
 
 		/// <summary>
@@ -691,7 +691,7 @@ internal unsafe partial class Gf
 		/// All other DrawOneLine overloads delegate to this method for actual rendering.
 		/// Handles line wrapping, notations, interlace mode, and height tracking.
 		/// </summary>
-		public static void DrawOneLine(ref SongSettings InItem, ref ImageTransitionControl InPictureBox, SongLyrics InLyrics, int RegionNumber, int[,] Slide, ListView LyricsAndNotationsList, ref Graphics g, Font MainFont, Font NotationsFont, int OneLineHeight, int NotationsLineHeight, int NotationsLineTextVOffset, RectangleF rect_normal, int InHeight, string LyricsText, int InUseShadowFont, int InUseOutlineFont, int InShowNotations, int CurLine, ref int HeightOffset, ref int LinesRequired, bool InterlaceOption, string InterlaceLinePattern)
+		public static void DrawOneLine(SongSettings InItem, ref ImageTransitionControl InPictureBox, SongLyrics InLyrics, int RegionNumber, int[,] Slide, ListView LyricsAndNotationsList, ref Graphics g, Font MainFont, Font NotationsFont, int OneLineHeight, int NotationsLineHeight, int NotationsLineTextVOffset, RectangleF rect_normal, int InHeight, string LyricsText, int InUseShadowFont, int InUseOutlineFont, int InShowNotations, int CurLine, ref int HeightOffset, ref int LinesRequired, bool InterlaceOption, string InterlaceLinePattern)
 		{
 			int startPos = 0;
 			int EndExtractedTextPos = -1;

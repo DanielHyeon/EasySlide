@@ -64,10 +64,10 @@ public class IndividualFormatHeaderTests
         var screen = canvas;
         try
         {
-            Gf.LoadIndividualFormatData(ref item, format);
-            Gf.FormatText(ref item, Color.Black, 1, Color.White, 1, item.UseDefaultFormat);
-            Gf.FormatDisplayLyrics(ref item, PrepareSlides: true, UseStoredSequence: true);
-            Gf.DrawText(ref item, ref screen, lines, DoActiveIndicator: false, ClearAll: false);
+            Gf.LoadIndividualFormatData(item, format);
+            Gf.FormatText(item, Color.Black, 1, Color.White, 1, item.UseDefaultFormat);
+            Gf.FormatDisplayLyrics(item, PrepareSlides: true, UseStoredSequence: true);
+            Gf.DrawText(item, ref screen, lines, DoActiveIndicator: false, ClearAll: false);
             using var bitmap = new Bitmap(screen.NewBackgroundPicture);
             using (var g = Graphics.FromImage(bitmap)) g.DrawImageUnscaled(screen.NewTextImage, Point.Empty);
             Assert.Contains(Enumerable.Range(0, bitmap.Width * bitmap.Height), i =>
@@ -104,8 +104,8 @@ public class IndividualFormatHeaderTests
             var word = new SongSettings { FolderNo = -1, Source = ItemSource.WorshipList, CurItemNo = 2, Type = "W", ItemID = "doc" };
             using var infoLines = info.LyricsAndNotationsList;
             using var wordLines = word.LyricsAndNotationsList;
-            Gf.LoadIndividualFormatData(ref info, format);
-            Gf.LoadIndividualFormatData(ref word, format);
+            Gf.LoadIndividualFormatData(info, format);
+            Gf.LoadIndividualFormatData(word, format);
 
             Assert.Equal((false, true), FrmMain.ApplyWorshipListDefaults(list.Items, info, word));
             Assert.Equal(format, info.Format.FormatString);
@@ -126,7 +126,7 @@ public class IndividualFormatHeaderTests
             Gf.Folders[1] = new() { LeftMargin = 4, RightMargin = 5, BottomMargin = 6 };
             var song = new SongSettings { FolderNo = 1 };
             using var lines = song.LyricsAndNotationsList;
-            Gf.LoadIndividualFormatData(ref song, "");
+            Gf.LoadIndividualFormatData(song, "");
             Assert.Equal((4, 5, 6), (song.Format.ShowLeftMargin, song.Format.ShowRightMargin, song.Format.ShowBottomMargin));
             Assert.Equal((1, 2, 3), (Gf.Folders[0].LeftMargin, Gf.Folders[0].RightMargin, Gf.Folders[0].BottomMargin));
         }
@@ -164,7 +164,7 @@ public class IndividualFormatHeaderTests
             {
                 var expected = Enumerable.Range(0, slots.Length)
                     .Select(key => Gf.ExtractHeaderInfo(header, key, '>')).ToArray();
-                Gf.LoadIndividualFormatData(ref song, header);
+                Gf.LoadIndividualFormatData(song, header);
                 Assert.Same(slots, song.Format.HeaderData);
                 Assert.Equal(expected, slots);
             }
@@ -181,7 +181,7 @@ public class IndividualFormatHeaderTests
         var song = new SongSettings { FolderNo = -1 };
         using var lines = song.LyricsAndNotationsList;
         const string header = "21=2>43= 맑은 고딕 >43=Arial>51=>51=late>61=images/a=b.png>71=4>254=incomplete";
-        Gf.LoadIndividualFormatData(ref song, header);
+        Gf.LoadIndividualFormatData(song, header);
         Assert.Equal(2, song.Format.ShowSongHeadings);
         Assert.Equal(" 맑은 고딕 ", song.Format.ShowFontName[0]);
         Assert.Equal("", song.Format.MediaLocation);
@@ -190,7 +190,7 @@ public class IndividualFormatHeaderTests
         Assert.Equal("", song.Format.HeaderData[254]);
         Assert.False(song.UseDefaultFormat);
 
-        Gf.LoadIndividualFormatData(ref song, "");
+        Gf.LoadIndividualFormatData(song, "");
         Assert.True(song.UseDefaultFormat);
         Assert.All(song.Format.HeaderData, value => Assert.Equal("", value));
     }
