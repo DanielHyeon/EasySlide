@@ -39,7 +39,7 @@ namespace Axicultus;
 
 		public static bool SelectColor(ref Color InColour)
 		{
-			ColorDialog colorDialog = new();
+			using ColorDialog colorDialog = new();
 			colorDialog.Color = InColour;
 			if (colorDialog.ShowDialog() == DialogResult.OK)
 			{
@@ -55,7 +55,7 @@ namespace Axicultus;
 			ChangedBackColour2 = InColour2;
 			ChangedBackStyle = InStyle;
 			ChangedIsDefault = IsDefault;
-			FrmBackground frmBackground = new();
+			using FrmBackground frmBackground = new();
 			if (frmBackground.ShowDialog() == DialogResult.OK)
 			{
 				InColour1 = ChangedBackColour1;

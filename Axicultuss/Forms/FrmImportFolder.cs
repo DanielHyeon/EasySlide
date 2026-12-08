@@ -30,7 +30,7 @@ public partial class FrmImportFolder : Form
 
 		private void LocationBtn_Click(object sender, EventArgs e)
 		{
-			FolderBrowserDialog folderBrowserDialog = new();
+			using FolderBrowserDialog folderBrowserDialog = new();
 			folderBrowserDialog.SelectedPath = ((tbLocation.Text != "") ? tbLocation.Text : "C:\\");
 			folderBrowserDialog.Description = UiText.Get(nameof(FrmImportFolder), "SelectSourceFolder");
 			if (folderBrowserDialog.ShowDialog() == DialogResult.OK)

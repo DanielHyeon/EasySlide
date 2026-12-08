@@ -987,7 +987,7 @@ namespace Axicultus;
 			case Keys.F1:
 			{
 				SetScreenOnTop(StartTimer: false);
-				FrmHelp frmHelp = new();
+				using FrmHelp frmHelp = new();
 				frmHelp.ShowDialog();
 				SetScreenOnTop(StartTimer: true);
 				return;

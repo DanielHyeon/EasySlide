@@ -2093,7 +2093,7 @@ public partial class FrmMain : Form
     {
         Gf.EditNotes = Gf.CurSessionNotes;
         Gf.EditNotesHeading = UiText.Get(nameof(FrmMain), "EditSessionNotes");
-        FrmEditNotes frmEditNotes = new();
+        using FrmEditNotes frmEditNotes = new();
         if (frmEditNotes.ShowDialog() == DialogResult.OK)
         {
             Gf.CurSessionNotes = Gf.EditNotes;
@@ -2139,7 +2139,7 @@ public partial class FrmMain : Form
         {
             if (ValidatePraiseBookItems() < 0)
             {
-                FrmGenerateHtml frmGenerateHtml = new();
+                using FrmGenerateHtml frmGenerateHtml = new();
                 frmGenerateHtml.ShowDialog();
             }
         }
@@ -2852,7 +2852,7 @@ public partial class FrmMain : Form
     {
         Gf.PB_FormatChanged = false;
         Gf.PB_Layout = InLayout;
-        FrmGenerateDoc frmGenerateDoc = new();
+        using FrmGenerateDoc frmGenerateDoc = new();
         if (InLayout == PraiseBookLayout.WorshipList)
         {
             LoadWorshipList(1);
@@ -5170,7 +5170,7 @@ public partial class FrmMain : Form
         }
         string sessionFile = Gf.WorshipDir + Gf.CurSession + ".json";
         bool sessionFileExisted = File.Exists(sessionFile);
-        FrmManageItemLists frmManageItemLists = new();
+        using FrmManageItemLists frmManageItemLists = new();
         frmManageItemLists.ShowDialog();
         if (Gf.PraiseBooksListChanged)
         {
@@ -5215,7 +5215,7 @@ public partial class FrmMain : Form
         Gf.WorshipListsChanged = false;
         Gf.CurPraiseBook = PraiseBook.Text;
         Gf.Def_FormatString = "";
-        FrmManageItemLists frmManageItemLists = new();
+        using FrmManageItemLists frmManageItemLists = new();
         frmManageItemLists.ShowDialog();
         if (Gf.WorshipListsChanged)
         {
@@ -5385,19 +5385,19 @@ public partial class FrmMain : Form
 
     private void Menu_Import_Click(object sender, EventArgs e)
     {
-        FrmImport frmImport = new();
+        using FrmImport frmImport = new();
         frmImport.ShowDialog();
     }
 
     private void Menu_ImportFolder_Click(object sender, EventArgs e)
     {
-        FrmImportFolder frmImportFolder = new();
+        using FrmImportFolder frmImportFolder = new();
         frmImportFolder.ShowDialog();
     }
 
     private void Menu_Export_Click(object sender, EventArgs e)
     {
-        FrmExport frmExport = new();
+        using FrmExport frmExport = new();
         frmExport.ShowDialog();
     }
 
@@ -5408,7 +5408,7 @@ public partial class FrmMain : Form
 
     private void Menu_ReArrangeSongFolders_Click(object sender, EventArgs e)
     {
-        FrmRearrangeFolderPositions frmRearrangeFolderPositions = new();
+        using FrmRearrangeFolderPositions frmRearrangeFolderPositions = new();
         if (frmRearrangeFolderPositions.ShowDialog() == DialogResult.OK)
         {
             BuildFolderList();
@@ -5520,7 +5520,7 @@ public partial class FrmMain : Form
         {
             return;
         }
-        FrmCopy frmCopy = new();
+        using FrmCopy frmCopy = new();
         if (frmCopy.ShowDialog() != DialogResult.OK)
         {
             return;
@@ -5586,7 +5586,7 @@ public partial class FrmMain : Form
         {
             return;
         }
-        FrmMove frmMove = new();
+        using FrmMove frmMove = new();
         if (frmMove.ShowDialog() != DialogResult.OK)
         {
             return;
@@ -5920,7 +5920,7 @@ public partial class FrmMain : Form
 
     private void Menu_Recover_Click(object sender, EventArgs e)
     {
-        FrmRecoverDeleted frmRecoverDeleted = new();
+        using FrmRecoverDeleted frmRecoverDeleted = new();
         if (frmRecoverDeleted.ShowDialog() == DialogResult.OK)
         {
             SongFolder_Change();
@@ -6905,7 +6905,7 @@ public partial class FrmMain : Form
 
     private void Menu_ViewUsages_Click(object sender, EventArgs e)
     {
-        FrmUsages frmUsages = new();
+        using FrmUsages frmUsages = new();
         frmUsages.ShowDialog();
     }
 
@@ -6982,7 +6982,7 @@ public partial class FrmMain : Form
 
     private void Menu_SmartMerge_Click(object sender, EventArgs e)
     {
-        FrmSmartMerge frmSmartMerge = new();
+        using FrmSmartMerge frmSmartMerge = new();
         frmSmartMerge.ShowDialog();
     }
 
@@ -7004,13 +7004,13 @@ public partial class FrmMain : Form
 
     private void Menu_Register_Click(object sender, EventArgs e)
     {
-        FrmRegister frmRegister = new();
+        using FrmRegister frmRegister = new();
         frmRegister.ShowDialog();
     }
 
     private void Menu_About_Click(object sender, EventArgs e)
     {
-        FrmAbout frmAbout = new();
+        using FrmAbout frmAbout = new();
         frmAbout.ShowDialog();
         Text = "Axicultuss" + ((Gf.UserString != "") ? (" - " + Gf.UserString) : "");
     }
@@ -7111,7 +7111,7 @@ public partial class FrmMain : Form
         {
             Gf.EditBible_IDString = InIDString;
             Gf.EditBible_Title = InTitle;
-            FrmEditBibleItem frmEditBibleItem = new();
+            using FrmEditBibleItem frmEditBibleItem = new();
             if (frmEditBibleItem.ShowDialog() == DialogResult.OK)
             {
                 InTitle = Gf.EditBible_Title;
@@ -8020,7 +8020,7 @@ public partial class FrmMain : Form
         Gf.ExternalMoveFolder = -1;
         Gf.ExternalCopyFolder = 1;
         Gf.ExternalMoveCopyType = InFileSymbol;
-        FrmCopyMoveExternal frmCopyMoveExternal = new();
+        using FrmCopyMoveExternal frmCopyMoveExternal = new();
         if (frmCopyMoveExternal.ShowDialog() != DialogResult.OK)
         {
             return;
@@ -8100,7 +8100,7 @@ public partial class FrmMain : Form
         Gf.ExternalMoveFolder = 1;
         Gf.ExternalCopyFolder = -1;
         Gf.ExternalMoveCopyType = InFileSymbol;
-        FrmCopyMoveExternal frmCopyMoveExternal = new();
+        using FrmCopyMoveExternal frmCopyMoveExternal = new();
         int sourceFolder = InFileSymbol == "I" ? InfoScreenFolder.SelectedIndex : PowerpointFolder.SelectedIndex;
         if (frmCopyMoveExternal.ShowDialog() != DialogResult.OK || Gf.ExternalMoveFolder < 0 || Gf.ExternalMoveFolder == sourceFolder)
         {

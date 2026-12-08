@@ -2314,7 +2314,7 @@ namespace Axicultus;
 			{
 				Gf.Lookup_NameSelected = "*" + DataUtil.Trim(SongTitle2.Text) + "*";
 			}
-			FrmLookupTitles frmLookupTitles = new();
+			using FrmLookupTitles frmLookupTitles = new();
 			if (frmLookupTitles.ShowDialog() == DialogResult.OK && Gf.Lookup_NameSelected != "")
 			{
 				SongTitle2.Text = Gf.Lookup_NameSelected;

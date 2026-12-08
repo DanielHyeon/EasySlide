@@ -378,7 +378,7 @@ namespace Axicultus;
 				Trace.WriteLine($"ERROR creating Axicultus working folder: {ex.Message}, {ex.StackTrace}");
 			}
 			SplashScreenBack = true;
-			FrmGetWorkingFolder frmGetWorkingFolder = new();
+			using FrmGetWorkingFolder frmGetWorkingFolder = new();
 			if (frmGetWorkingFolder.ShowDialog() == DialogResult.OK)
 			{
 				RestoreBackgroundImages();
