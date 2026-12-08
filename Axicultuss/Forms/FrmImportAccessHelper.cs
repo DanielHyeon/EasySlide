@@ -25,28 +25,21 @@ public partial class FrmImportAccessHelper : Form
 	{
 		private bool FormInit = true;
 
-		public FrmImportAccessHelper()
+		private readonly string fileName;
+
+		/// <summary>The table and columns picked, set when the dialog closes with OK.</summary>
+		internal AccessImportColumns Columns { get; private set; }
+
+		public FrmImportAccessHelper(string fileName)
 		{
+			this.fileName = fileName;
 			InitializeComponent();
 			UiText.ApplyTo(this);
 		}
 
 		private void FrmImportAccessHelper_Load(object sender, EventArgs e)
 		{
-			Text = UiText.Format(nameof(FrmImportAccessHelper), "TitleWithFile", Gf.Import_AccessFileName);
-			Gf.Import_TableName = "";
-			Gf.Import_SongTitleColumnName = "";
-			Gf.Import_SongTitle2ColumnName = "";
-			Gf.Import_SongNumberColumnName = "";
-			Gf.Import_BookReferenceColumnName = "";
-			Gf.Import_UserReferenceColumnName = "";
-			Gf.Import_SongLyricsColumnName = "";
-			Gf.Import_SongWriterInfoColumnName = "";
-			Gf.Import_SongCopyrightColumnName = "";
-			Gf.Import_SongKeyColumnName = "";
-			Gf.Import_SongTimingColumnName = "";
-			Gf.Import_Admin1ColumnName = "";
-			Gf.Import_Admin2ColumnName = "";
+			Text = UiText.Format(nameof(FrmImportAccessHelper), "TitleWithFile", fileName);
 			ClearColumns();
 			LoadTables();
 			FormInit = false;
@@ -59,7 +52,7 @@ public partial class FrmImportAccessHelper : Form
 		private bool LoadTables()
 		{
 
-			using DbConnection connection = DbController.GetDbConnection(DbController.ConnectionStringForFile(Gf.Import_AccessFileName, readOnly: true));
+			using DbConnection connection = DbController.GetDbConnection(DbController.ConnectionStringForFile(fileName, readOnly: true));
 
 			TablesList.Items.Clear();
 			try
@@ -102,7 +95,7 @@ public partial class FrmImportAccessHelper : Form
 				return;
 			}
 
-			using DbConnection connection = DbController.GetDbConnection(DbController.ConnectionStringForFile(Gf.Import_AccessFileName, readOnly: true));
+			using DbConnection connection = DbController.GetDbConnection(DbController.ConnectionStringForFile(fileName, readOnly: true));
 
 			System.Collections.Generic.List<string> columns;
 			try
@@ -183,10 +176,10 @@ public partial class FrmImportAccessHelper : Form
 			Cursor = Cursors.WaitCursor;
 			string fullSearchString = "select * from " + DbController.QuoteIdentifier(TablesList.Text);
 
-			using DataTable datatable = DbController.GetDataTable(DbController.ConnectionStringForFile(Gf.Import_AccessFileName, readOnly: true), fullSearchString);
+			using DataTable datatable = DbController.GetDataTable(DbController.ConnectionStringForFile(fileName, readOnly: true), fullSearchString);
 
 			int displayedRowCount = 0;
-			if (datatable.Rows.Count > 0)
+			if (datatable?.Rows.Count > 0)
 			{
 				//recordSet.MoveFirst();
 				int totalRowCount = 0;
@@ -375,27 +368,51 @@ public partial class FrmImportAccessHelper : Form
 		{
 			if (ValidateColumns())
 			{
-				Gf.Import_TableName = "[" + TablesList.Text + "]";
-				Gf.Import_SongTitleColumnName = "[" + AssignedTitle.Text + "]";
-				for (int i = 0; i <= AssignedLyricsMergeOrderList.Items.Count - 1; i++)
+				string[] lyrics = new string[AssignedLyricsMergeOrderList.Items.Count];
+				for (int i = 0; i < lyrics.Length; i++)
 				{
-					object import_SongLyricsColumnName = Gf.Import_SongLyricsColumnName;
-					Gf.Import_SongLyricsColumnName = string.Concat(import_SongLyricsColumnName, "[", AssignedLyricsMergeOrderList.Items[i].Text, "]", '>');
+					lyrics[i] = AssignedLyricsMergeOrderList.Items[i].Text;
 				}
-				string unassignedColumn = "";
-				Gf.Import_SongTitle2ColumnName = ((AssignedTitle2.Text != "") ? ("[" + AssignedTitle2.Text + "]") : unassignedColumn);
-				Gf.Import_SongNumberColumnName = ((AssignedSongNumber.Text != "") ? ("[" + AssignedSongNumber.Text + "]") : unassignedColumn);
-				Gf.Import_SongWriterInfoColumnName = ((AssignedWriter.Text != "") ? ("[" + AssignedWriter.Text + "]") : unassignedColumn);
-				Gf.Import_BookReferenceColumnName = ((AssignedBookReference.Text != "") ? ("[" + AssignedBookReference.Text + "]") : unassignedColumn);
-				Gf.Import_UserReferenceColumnName = ((AssignedUserReference.Text != "") ? ("[" + AssignedUserReference.Text + "]") : unassignedColumn);
-				Gf.Import_SongCopyrightColumnName = ((AssignedCopyright.Text != "") ? ("[" + AssignedCopyright.Text + "]") : unassignedColumn);
-				Gf.Import_SongKeyColumnName = ((AssignedKey.Text != "") ? ("[" + AssignedKey.Text + "]") : unassignedColumn);
-				Gf.Import_SongTimingColumnName = ((AssignedTiming.Text != "") ? ("[" + AssignedTiming.Text + "]") : unassignedColumn);
-				Gf.Import_Admin1ColumnName = ((AssignedAdmin1.Text != "") ? ("[" + AssignedAdmin1.Text + "]") : unassignedColumn);
-				Gf.Import_Admin2ColumnName = ((AssignedAdmin2.Text != "") ? ("[" + AssignedAdmin2.Text + "]") : unassignedColumn);
+				Columns = new AccessImportColumns
+				{
+					Table = TablesList.Text,
+					Title = AssignedTitle.Text,
+					Lyrics = lyrics,
+					Title2 = AssignedTitle2.Text,
+					SongNumber = AssignedSongNumber.Text,
+					Writer = AssignedWriter.Text,
+					BookReference = AssignedBookReference.Text,
+					UserReference = AssignedUserReference.Text,
+					Copyright = AssignedCopyright.Text,
+					Key = AssignedKey.Text,
+					Timing = AssignedTiming.Text,
+					Admin1 = AssignedAdmin1.Text,
+					Admin2 = AssignedAdmin2.Text,
+				};
 				base.DialogResult = DialogResult.OK;
 				Close();
 			}
 		}
 
 		            }
+
+/// <summary>
+/// The table of a song database and the columns FrmImportAccessHelper maps to song fields, by their
+/// plain names; "" for a field with no column.
+/// </summary>
+internal sealed class AccessImportColumns
+{
+	public string Table = "";
+	public string Title = "";
+	public string[] Lyrics = [];
+	public string Title2 = "";
+	public string SongNumber = "";
+	public string Writer = "";
+	public string BookReference = "";
+	public string UserReference = "";
+	public string Copyright = "";
+	public string Key = "";
+	public string Timing = "";
+	public string Admin1 = "";
+	public string Admin2 = "";
+}
