@@ -5,8 +5,7 @@ namespace Axicultus;
 
 /// <summary>
 /// The lyrics monitor's look (Gf.LyricsMonitor), kept in the settings under "LyricsMonitor..." keys of the "monitors"
-/// and "options" sections. Bold, Italic, Underline (FontFormat) and NotationsFontSize are set in the options window and
-/// saved, but the lyrics monitor does not read them.
+/// and "options" sections.
 /// </summary>
 internal sealed class LyricsMonitorStyle
 {
@@ -20,6 +19,12 @@ internal sealed class LyricsMonitorStyle
 	public bool Italic;
 	public bool Underline;
 	public int FontFormat;
+
+	/// <summary>The lyrics' font style: Bold, Italic and Underline.</summary>
+	public FontStyle Style => (Bold ? FontStyle.Bold : FontStyle.Regular) | (Italic ? FontStyle.Italic : FontStyle.Regular) | (Underline ? FontStyle.Underline : FontStyle.Regular);
+
+	/// <summary>The chord lines' size against the lyrics' (NotationsFontSize to FontSize).</summary>
+	public float NotationScale => (FontSize > 0 && NotationsFontSize > 0) ? (float)NotationsFontSize / FontSize : 1f;
 
 	/// <summary>Reads the saved values; one missing or out of range keeps its default.</summary>
 	public void Load()

@@ -317,37 +317,37 @@ public partial class FrmOptions : Form
         Gf.PreviewArea_ShowNotations = cbPreviewShowNotations.Checked;
         Gf.PreviewArea_LineBetweenScreens = cbLineBetweenScreens.Checked;
         Gf.PreviewArea_FontSize = (int)PreviewFontUpDown.Value;
-        string outputName = MonitorPicker.SelectedId(DualMonitorList.ComboBox) ?? Gf.OutputMonitorName;
-        string lyricsName = MonitorPicker.SelectedId(LyricsMonitorList.ComboBox) ?? Gf.LyricsMonitorName;
+        string outputName = MonitorPicker.SelectedId(DualMonitorList.ComboBox) ?? Gf.Monitors.OutputName;
+        string lyricsName = MonitorPicker.SelectedId(LyricsMonitorList.ComboBox) ?? Gf.Monitors.LyricsName;
         int outputMode = optDM0.Checked ? 0 : 1;
         int lyricsMode = optLM0.Checked ? 0 : 1;
         bool wide = optWide.Checked;
 
-        DMChanged = DMChanged || Gf.isScreenWideMode != wide ||
-            Gf.OutputMonitorName != outputName || Gf.LyricsMonitorName != lyricsName ||
-            Gf.DMAlwaysUseSecondaryMonitor != DM_AlwaysUseSecondaryMonitor.Checked ||
-            Gf.LMAlwaysUseSecondaryMonitor != LM_AlwaysUse.Checked ||
-            Gf.DualMonitorSelectAutoOption != outputMode || Gf.LMSelectAutoOption != lyricsMode ||
-            Gf.DMOption1Top != (int)DM1UpDownTop.Value || Gf.DMOption1Left != (int)DM1UpDownLeft.Value ||
-            Gf.DMOption1Width != (int)DM1UpDownWidth.Value || Gf.DMOption1AsSingleMonitor != DM_CustomAsSingleMonitor.Checked ||
-            Gf.LMOption1Top != (int)LM1UpDownTop.Value || Gf.LMOption1Left != (int)LM1UpDownLeft.Value ||
-            Gf.LMOption1Width != (int)LM1UpDownWidth.Value;
+        DMChanged = DMChanged || Gf.Monitors.Wide != wide ||
+            Gf.Monitors.OutputName != outputName || Gf.Monitors.LyricsName != lyricsName ||
+            Gf.Monitors.OutputUseSecondary != DM_AlwaysUseSecondaryMonitor.Checked ||
+            Gf.Monitors.LyricsUseSecondary != LM_AlwaysUse.Checked ||
+            Gf.Monitors.OutputOption != outputMode || Gf.Monitors.LyricsOption != lyricsMode ||
+            Gf.Monitors.OutputCustomTop != (int)DM1UpDownTop.Value || Gf.Monitors.OutputCustomLeft != (int)DM1UpDownLeft.Value ||
+            Gf.Monitors.OutputCustomWidth != (int)DM1UpDownWidth.Value || Gf.Monitors.OutputCustomAsSingle != DM_CustomAsSingleMonitor.Checked ||
+            Gf.Monitors.LyricsCustomTop != (int)LM1UpDownTop.Value || Gf.Monitors.LyricsCustomLeft != (int)LM1UpDownLeft.Value ||
+            Gf.Monitors.LyricsCustomWidth != (int)LM1UpDownWidth.Value;
 
-        Gf.isScreenWideMode = wide;
-        Gf.OutputMonitorName = outputName;
-        Gf.DMAlwaysUseSecondaryMonitor = DM_AlwaysUseSecondaryMonitor.Checked;
-        Gf.DualMonitorSelectAutoOption = outputMode;
-        Gf.DMOption1Top = (int)DM1UpDownTop.Value;
-        Gf.DMOption1Left = (int)DM1UpDownLeft.Value;
-        Gf.DMOption1Width = (int)DM1UpDownWidth.Value;
-        Gf.DMOption1AsSingleMonitor = DM_CustomAsSingleMonitor.Checked;
+        Gf.Monitors.Wide = wide;
+        Gf.Monitors.OutputName = outputName;
+        Gf.Monitors.OutputUseSecondary = DM_AlwaysUseSecondaryMonitor.Checked;
+        Gf.Monitors.OutputOption = outputMode;
+        Gf.Monitors.OutputCustomTop = (int)DM1UpDownTop.Value;
+        Gf.Monitors.OutputCustomLeft = (int)DM1UpDownLeft.Value;
+        Gf.Monitors.OutputCustomWidth = (int)DM1UpDownWidth.Value;
+        Gf.Monitors.OutputCustomAsSingle = DM_CustomAsSingleMonitor.Checked;
 
-        Gf.LyricsMonitorName = lyricsName;
-        Gf.LMAlwaysUseSecondaryMonitor = LM_AlwaysUse.Checked;
-        Gf.LMSelectAutoOption = lyricsMode;
-        Gf.LMOption1Top = (int)LM1UpDownTop.Value;
-        Gf.LMOption1Left = (int)LM1UpDownLeft.Value;
-        Gf.LMOption1Width = (int)LM1UpDownWidth.Value;
+        Gf.Monitors.LyricsName = lyricsName;
+        Gf.Monitors.LyricsUseSecondary = LM_AlwaysUse.Checked;
+        Gf.Monitors.LyricsOption = lyricsMode;
+        Gf.Monitors.LyricsCustomTop = (int)LM1UpDownTop.Value;
+        Gf.Monitors.LyricsCustomLeft = (int)LM1UpDownLeft.Value;
+        Gf.Monitors.LyricsCustomWidth = (int)LM1UpDownWidth.Value;
         Gf.LyricsMonitor.TextColour = btnLMTextColour.ForeColor;
         Gf.LyricsMonitor.HighlightColour = btnLMHighlightColour.ForeColor;
         Gf.LyricsMonitor.BackColour = btnLMBackColour.ForeColor;
@@ -1276,8 +1276,8 @@ public partial class FrmOptions : Form
         VideoSizeUpDown1.Value = Gf.VideoSize;
         Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.VideoVAlign == 0) ? Video_VAlignTop.Name : ((Gf.VideoVAlign != 1) ? Video_VAlignBottom.Name : Video_VAlignCentre.Name), SelectedBtn: ref Video_VAlign, InMenuItem1: Video_VAlignTop, InMenuItem2: Video_VAlignCentre, InMenuItem3: Video_VAlignBottom);
         UpdateVideoSizeSample();
-        DM_AlwaysUseSecondaryMonitor.Checked = Gf.DMAlwaysUseSecondaryMonitor;
-        if (Gf.DualMonitorSelectAutoOption == 0)
+        DM_AlwaysUseSecondaryMonitor.Checked = Gf.Monitors.OutputUseSecondary;
+        if (Gf.Monitors.OutputOption == 0)
         {
             optDM0.Checked = true;
         }
@@ -1287,14 +1287,14 @@ public partial class FrmOptions : Form
         }
         // daniel
         // 스크린 옵션 추가
-        optWide.Checked = (Gf.isScreenWideMode) ? true : false;
+        optWide.Checked = (Gf.Monitors.Wide) ? true : false;
 
-        DM1UpDownTop.Value = Gf.DMOption1Top;
-        DM1UpDownLeft.Value = Gf.DMOption1Left;
-        DM1UpDownWidth.Value = (Gf.DMOption1Width < 1) ? 1 : Gf.DMOption1Width;
-        DM_CustomAsSingleMonitor.Checked = Gf.DMOption1AsSingleMonitor;
-        LM_AlwaysUse.Checked = Gf.LMAlwaysUseSecondaryMonitor;
-        if (Gf.LMSelectAutoOption == 1)
+        DM1UpDownTop.Value = Gf.Monitors.OutputCustomTop;
+        DM1UpDownLeft.Value = Gf.Monitors.OutputCustomLeft;
+        DM1UpDownWidth.Value = (Gf.Monitors.OutputCustomWidth < 1) ? 1 : Gf.Monitors.OutputCustomWidth;
+        DM_CustomAsSingleMonitor.Checked = Gf.Monitors.OutputCustomAsSingle;
+        LM_AlwaysUse.Checked = Gf.Monitors.LyricsUseSecondary;
+        if (Gf.Monitors.LyricsOption == 1)
         {
             optLM1.Checked = true;
         }
@@ -1302,9 +1302,9 @@ public partial class FrmOptions : Form
         {
             optLM0.Checked = true;
         }
-        LM1UpDownTop.Value = Gf.LMOption1Top;
-        LM1UpDownLeft.Value = Gf.LMOption1Left;
-        LM1UpDownWidth.Value = ((Gf.LMOption1Width < 1) ? 1 : Gf.LMOption1Width);
+        LM1UpDownTop.Value = Gf.Monitors.LyricsCustomTop;
+        LM1UpDownLeft.Value = Gf.Monitors.LyricsCustomLeft;
+        LM1UpDownWidth.Value = ((Gf.Monitors.LyricsCustomWidth < 1) ? 1 : Gf.Monitors.LyricsCustomWidth);
         UpdateCustomMonitorHeights();
         btnLMTextColour.ForeColor = Gf.LyricsMonitor.TextColour;
         btnLMHighlightColour.ForeColor = Gf.LyricsMonitor.HighlightColour;
@@ -1528,8 +1528,8 @@ public partial class FrmOptions : Form
     public void BuildMonitorsList()
     {
         var displays = DisplayInfo.GetDisplays();
-        MonitorPicker.Populate(DualMonitorList.ComboBox, displays, MonitorPurpose.Output, Gf.OutputMonitorName);
-        MonitorPicker.Populate(LyricsMonitorList.ComboBox, displays, MonitorPurpose.Lyrics, Gf.LyricsMonitorName);
+        MonitorPicker.Populate(DualMonitorList.ComboBox, displays, MonitorPurpose.Output, Gf.Monitors.OutputName);
+        MonitorPicker.Populate(LyricsMonitorList.ComboBox, displays, MonitorPurpose.Lyrics, Gf.Monitors.LyricsName);
     }
 
     private void Monitor_Info_Click(object sender, EventArgs e)

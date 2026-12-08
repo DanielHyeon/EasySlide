@@ -153,8 +153,8 @@ public partial class FrmLyricsScreen : Form
 		//private void SetShowWindow()
 		//{
 		//	InitFormLoad = true;
-		//	//if ((Gf.LyricsMonitorNumber > 0 || Gf.LMSelectAutoOption > 0) && Gf.LMSelectAutoOption != 2)
-		//	if ((Gf.LyricsMonitorNumber == Gf.GetSecondryMonitorIndex() || Gf.LMSelectAutoOption > 0) && Gf.LMSelectAutoOption != 2)
+		//	//if ((Gf.LyricsMonitorNumber > 0 || Gf.Monitors.LyricsOption > 0) && Gf.Monitors.LyricsOption != 2)
+		//	if ((Gf.LyricsMonitorNumber == Gf.GetSecondryMonitorIndex() || Gf.Monitors.LyricsOption > 0) && Gf.Monitors.LyricsOption != 2)
 		//	{
 		//		base.Left = Gf.LM_Left;
 		//		base.Top = Gf.LM_Top;
@@ -198,8 +198,8 @@ public partial class FrmLyricsScreen : Form
 			{
 				ScreenFontSize = 2;
 			}
-			Gf.SetControlFont(OutputLyrics, new Font(Gf.tbLyricsMonitorSpace.Font.Name, ScreenFontSize, Gf.tbLyricsMonitorSpace.Font.Style));
-			Gf.SetControlFont(PreviewLyrics, new Font(Gf.tbLyricsMonitorSpace.Font.Name, ScreenFontSize * 2 / 3, Gf.tbLyricsMonitorSpace.Font.Style));
+			Gf.SetControlFont(OutputLyrics, new Font(Gf.tbLyricsMonitorSpace.Font.Name, ScreenFontSize, Gf.LyricsMonitor.Style));
+			Gf.SetControlFont(PreviewLyrics, new Font(Gf.tbLyricsMonitorSpace.Font.Name, ScreenFontSize * 2 / 3, Gf.LyricsMonitor.Style));
 			Gf.SetControlFont(WorshipListItems, new Font(Gf.tbLyricsMonitorSpace.Font.Name, ScreenFontSize * 2 / 3, Gf.tbLyricsMonitorSpace.Font.Style));
 			Gf.SetControlFont(LyricsAlertTextBox, new Font(Gf.tbLyricsMonitorSpace.Font.Name, ScreenFontSize * 5 / 6, Gf.tbLyricsMonitorSpace.Font.Style));
 		}
@@ -237,6 +237,11 @@ public partial class FrmLyricsScreen : Form
 		private void Apply_ItemChanged()
 		{
 			OutputLyrics.Text = Gf.tbLyricsMonitorSpace.Text;
+			if (Gf.LyricsMonitor.ShowNotations && Gf.LyricsMonitor.NotationScale != 1f)
+			{
+				using Font notationFont = new(OutputLyrics.Font.FontFamily, Math.Max(1f, OutputLyrics.Font.Size * Gf.LyricsMonitor.NotationScale), OutputLyrics.Font.Style);
+				Gf.FormatNotationLines(OutputLyrics, notationFont);
+			}
 			HighlightStartPresAtItem();
 			LoadNextItem = true;
 			Remote_LyricsChanged();
@@ -374,7 +379,7 @@ public partial class FrmLyricsScreen : Form
 				Gf.LoadIndividualFormatData(ref InItem, InFormatString);
 				Gf.FormatText(ref InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 				Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: true, UseStoredSequence: true);
-				Gf.DisplaySlidesFormattedLyrics(ref InItem, ref PreviewLyrics, ScrollToCaret: true, Gf.LyricsMonitor.ShowNotations);
+				Gf.DisplaySlidesFormattedLyrics(ref InItem, ref PreviewLyrics, ScrollToCaret: true, Gf.LyricsMonitor.ShowNotations, Gf.LyricsMonitor.NotationScale);
 			}
 		}
 

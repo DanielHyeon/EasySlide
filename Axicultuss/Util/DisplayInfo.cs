@@ -20,16 +20,16 @@ internal class DisplayInfo
     internal static (MonitorPlacement Output, MonitorPlacement Lyrics) ResolveLaunchDisplays()
     {
         var displays = GetDisplays();
-        bool custom = Gf.DualMonitorSelectAutoOption == 1;
-        bool wide = Gf.isScreenWideMode;
-        Point? outputOrigin = custom ? new Point(Gf.DMOption1Left, Gf.DMOption1Top) : null;
-        var output = MonitorLayout.ResolveOutput(displays, Gf.OutputMonitorName, Gf.DMAlwaysUseSecondaryMonitor, wide,
-            outputOrigin, Gf.DMOption1Width, Gf.DMOption1AsSingleMonitor);
-        Point? lyricsOrigin = Gf.LMSelectAutoOption == 1 ? new Point(Gf.LMOption1Left, Gf.LMOption1Top) : null;
+        bool custom = Gf.Monitors.OutputOption == 1;
+        bool wide = Gf.Monitors.Wide;
+        Point? outputOrigin = custom ? new Point(Gf.Monitors.OutputCustomLeft, Gf.Monitors.OutputCustomTop) : null;
+        var output = MonitorLayout.ResolveOutput(displays, Gf.Monitors.OutputName, Gf.Monitors.OutputUseSecondary, wide,
+            outputOrigin, Gf.Monitors.OutputCustomWidth, Gf.Monitors.OutputCustomAsSingle);
+        Point? lyricsOrigin = Gf.Monitors.LyricsOption == 1 ? new Point(Gf.Monitors.LyricsCustomLeft, Gf.Monitors.LyricsCustomTop) : null;
         string operatorDisplayName = FrmMain.frmMain is { IsHandleCreated: true, IsDisposed: false } main
             ? Screen.FromHandle(main.Handle).DeviceName : null;
-        var lyrics = MonitorLayout.ResolveLyrics(displays, Gf.LyricsMonitorName, Gf.LMAlwaysUseSecondaryMonitor, wide,
-            output, lyricsOrigin, Gf.LMOption1Width, operatorDisplayName);
+        var lyrics = MonitorLayout.ResolveLyrics(displays, Gf.Monitors.LyricsName, Gf.Monitors.LyricsUseSecondary, wide,
+            output, lyricsOrigin, Gf.Monitors.LyricsCustomWidth, operatorDisplayName);
         return (output, lyrics);
     }
 
@@ -43,7 +43,7 @@ internal class DisplayInfo
         Gf.LS_Width = Output.Bounds.Width;
         Gf.LS_Height = Output.Bounds.Height;
         Gf.DualMonitorMode = Output.IsDual;
-        Gf.OutputMonitorText = UiText.Get(nameof(DisplayInfo), !Output.Enabled ? "NoOutputMonitor" : Gf.DualMonitorSelectAutoOption == 1 ? "CustomMonitorMode"
+        Gf.OutputMonitorText = UiText.Get(nameof(DisplayInfo), !Output.Enabled ? "NoOutputMonitor" : Gf.Monitors.OutputOption == 1 ? "CustomMonitorMode"
             : Output.IsDual ? "DualMonitorMode" : "SingleMonitorMode");
 
         if (Gf.LS_Height >= 768)
@@ -334,7 +334,7 @@ internal class DisplayInfo
                 // daniel
                 // ?�리?�테?�션 ?�이�??�?�드�?변�?
                 // //w = h * 4 / 3;
-                if (Gf.isScreenWideMode)
+                if (Gf.Monitors.Wide)
                     w = screenSize.Width;
                 else
                     w = h * 4 / 3;
@@ -353,7 +353,7 @@ internal class DisplayInfo
                 // daniel
                 // ?�리?�테?�션 ?�이�??�?�드�?변�?
                 // //w = h * 4 / 3;
-                if (Gf.isScreenWideMode)
+                if (Gf.Monitors.Wide)
                     w = screenSize.Width;
                 else
                     w = h * 4 / 3;
@@ -388,7 +388,7 @@ internal class DisplayInfo
             // daniel
             // ?�리?�테?�션 ?�이�??�?�드�?변�?
             // //w = h * 4 / 3;
-            if (Gf.isScreenWideMode)
+            if (Gf.Monitors.Wide)
                 w = screenSize.Width;
             else
                 w = h * 4 / 3;
@@ -404,7 +404,7 @@ internal class DisplayInfo
             // daniel
             // ?�리?�테?�션 ?�이�??�?�드�?변�?
             // //w = h * 4 / 3;
-            if (Gf.isScreenWideMode)
+            if (Gf.Monitors.Wide)
                 w = screenSize.Width;
             else
                 w = h * 4 / 3;

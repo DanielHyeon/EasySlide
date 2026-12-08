@@ -155,7 +155,7 @@ namespace Axicultus;
 			Gf.Show.RestartItemActioned = true;
 			Gf.SetDefaultBackScreen(ref LiveScreen);
 
-			//if (Gf.LyricsMonitorNumber > 0 || Gf.LMSelectAutoOption > 0)
+			//if (Gf.LyricsMonitorNumber > 0 || Gf.Monitors.LyricsOption > 0)
 			//{
 			//    Gf.tbLyricsMonitorSpace.Font = new Font(Gf.tbLyricsMonitorSpace.Font.Name, Gf.DisplayFontSize(Gf.LyricsMonitor.FontSize, Gf.LM_Width, 1, 1), Gf.tbLyricsMonitorSpace.Font.Style);
 			//    try
@@ -167,7 +167,7 @@ namespace Axicultus;
 			//    }
 			//}
 
-			//if (Gf.LyricsMonitorName == DisplayInfo.getSecondryDisplayName() || Gf.LMSelectAutoOption > 0)
+			//if (Gf.Monitors.LyricsName == DisplayInfo.getSecondryDisplayName() || Gf.Monitors.LyricsOption > 0)
 			//{
 			//	Gf.tbLyricsMonitorSpace.Font = new Font(Gf.tbLyricsMonitorSpace.Font.Name, Gf.DisplayFontSize(Gf.LyricsMonitor.FontSize, Gf.LM_Width, 1, 1), Gf.tbLyricsMonitorSpace.Font.Style);
 			//	try
@@ -363,7 +363,7 @@ namespace Axicultus;
 		}
 		private static MonitorPlacement ResolveLiveMedia(string itemMonitor) =>
 			MonitorLayout.ResolveMedia(DisplayInfo.GetDisplays(), itemMonitor, Gf.ListFormat.MediaOutputMonitorName,
-				DisplayInfo.Output, Gf.isScreenWideMode);
+				DisplayInfo.Output, Gf.Monitors.Wide);
 
 		private bool MediaOnAudience => liveMediaPlacement.Enabled &&
 			liveMediaPlacement.Bounds.IntersectsWith(DisplayInfo.Output.Bounds);
@@ -712,7 +712,7 @@ namespace Axicultus;
 		{
 			if (!Gf.RepaginateTextFile(ref Gf.LiveItem))
 				return;
-			Gf.DisplaySlidesFormattedLyrics(ref Gf.LiveItem, ref Gf.tbLyricsMonitorSpace, ScrollToCaret: true, Gf.LyricsMonitor.ShowNotations);
+			Gf.FormatLyricsMonitorText(ref Gf.LiveItem);
 			lyricsWindow?.Remote_ItemChanged();
 			if (!Gf.ShowLiveCam)
 				ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
@@ -1448,7 +1448,7 @@ namespace Axicultus;
 		{
 			Gf.FormatText(ref InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 			Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: true, UseStoredSequence: true);
-			Gf.DisplaySlidesFormattedLyrics(ref InItem, ref Gf.tbLyricsMonitorSpace, ScrollToCaret: true, Gf.LyricsMonitor.ShowNotations);
+			Gf.FormatLyricsMonitorText(ref InItem);
 			return ShowSlide(ref InItem, TransitionAction);
 		}
 
@@ -1781,7 +1781,7 @@ namespace Axicultus;
 			}
 			Gf.FormatText(ref InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 			Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: true, UseStoredSequence: true);
-			Gf.DisplaySlidesFormattedLyrics(ref InItem, ref Gf.tbLyricsMonitorSpace, ScrollToCaret: true, Gf.LyricsMonitor.ShowNotations);
+			Gf.FormatLyricsMonitorText(ref InItem);
 			if (liveCameraOverridesItem)
 			{
 				return;
@@ -2348,8 +2348,8 @@ namespace Axicultus;
 
 		//private void RemoteControlLyricsWindow(LyricsWindowAction InAction)
 		//{
-		//	//if (Gf.LyricsMonitorNumber > 0 || Gf.LMSelectAutoOption > 0)//Gf.GetSecondryMonitorIndex()
-		//	if (Gf.LyricsMonitorName == DisplayInfo.getSecondryDisplayName() || Gf.LMSelectAutoOption > 0)
+		//	//if (Gf.LyricsMonitorNumber > 0 || Gf.Monitors.LyricsOption > 0)//Gf.GetSecondryMonitorIndex()
+		//	if (Gf.Monitors.LyricsName == DisplayInfo.getSecondryDisplayName() || Gf.Monitors.LyricsOption > 0)
 		//	{
 		//		try
 		//		{
@@ -2395,8 +2395,8 @@ namespace Axicultus;
 
 		//private void RemoteControlLyricsWindow(LyricsWindowAction InAction)
 		//{
-		//	//if (Gf.LyricsMonitorNumber > 0 || Gf.LMSelectAutoOption > 0)//Gf.GetSecondryMonitorIndex()
-		//	if (Gf.LyricsMonitorNumber == Gf.GetSecondryMonitorIndex() || Gf.LMSelectAutoOption > 0)
+		//	//if (Gf.LyricsMonitorNumber > 0 || Gf.Monitors.LyricsOption > 0)//Gf.GetSecondryMonitorIndex()
+		//	if (Gf.LyricsMonitorNumber == Gf.GetSecondryMonitorIndex() || Gf.Monitors.LyricsOption > 0)
 		//	{
 		//		try
 		//		{

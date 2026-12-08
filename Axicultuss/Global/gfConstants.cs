@@ -777,9 +777,7 @@ namespace Axicultus;
 
         public static bool GlobalHookKey_CtrlArrow = false;
 
-        public static string OutputMonitorName = MonitorLayout.Auto;
-
-		public static string LyricsMonitorName = "None";
+		public static readonly MonitorSettings Monitors = new();
 
 		public static string EditMainFontName;
 
@@ -854,29 +852,7 @@ namespace Axicultus;
 
 		public static bool LiveCamNoPanelOverlay = false;
 
-		public static bool DMAlwaysUseSecondaryMonitor = true;
-
-		public static int DualMonitorSelectAutoOption = 0;
-
-		public static int DMOption1Left = 0;
-
-		public static int DMOption1Top = 0;
-
-		public static int DMOption1Width = 1;
-
-		public static bool DMOption1AsSingleMonitor = false;
-
 		public static bool DisableSreenSaver = true;
-
-		public static bool LMAlwaysUseSecondaryMonitor = true;
-
-		public static int LMSelectAutoOption = 0;
-
-		public static int LMOption1Left = 0;
-
-		public static int LMOption1Top = 0;
-
-		public static int LMOption1Width = 1;
 
 		public static readonly LyricsMonitorStyle LyricsMonitor = new();
 
@@ -1094,8 +1070,6 @@ namespace Axicultus;
 		private static bool PriorScreenSaverState = false;
 
 		//daniel  ?占쏀겕占??占쎌씠占?4:3 , wide
-		public static bool isScreenWideMode = false;
-
         public static readonly FolderSettings[] Folders = CreateFolders();
 
         private static FolderSettings[] CreateFolders()

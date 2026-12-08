@@ -191,7 +191,17 @@ internal static partial class Program
         var lmLoaded = (lm.ShowNotations, lm.FontSize, lm.FontFormat);
         Check(lmLoaded == lmExpected && lm.Bold == ((lmExpected.Item3 & 1) != 0) && lm.TextColour.ToArgb() == Int("monitors", "LyricsMonitorTextColour", Gf.BlackScreenColour.ToArgb()),
             $"the lyrics monitor style as loaded {lmLoaded} is what the copy's settings give {lmExpected} (text colour {lm.TextColour.ToArgb():X8})");
-    }
+
+        // The monitor placement as loaded at start, against the copy's settings read by the old rules (Gf refactoring C).
+        var mon = Gf.Monitors;
+        int Clamp(int value, int low, int high, int fallback) => value < low || value > high ? fallback : value;
+        int DualValue(string key, int fallback) => MonitorRegistrySettings.ReadDualMonitorValue(RegUtil.Settings, key, fallback);
+        var monExpected = (RegUtil.GetRegValue("options", "OutputmonitorName", MonitorLayout.Auto), RegUtil.GetRegValue("options", "LyricsMonitorName", "None"),
+            DualValue(RegUtil.Reg_DMAlwaysUse, 1) > 0, Int("monitors", "IsMonitorWide", 0) > 0, Clamp(DualValue(RegUtil.Reg_DMOption, 0), 0, 1, 0),
+            Clamp(DualValue(RegUtil.Reg_DMOptionCusWidth, 1), 1, 9999, 100), Int("monitors", "AlwaysTrySecondaryLyricsMonitor", 1) > 0,
+            Clamp(Int("monitors", "LyricsMonitorOption", 0), 0, 1, 0), Clamp(Int("monitors", "LyricsMonitorOptionCustomWidth", 1), 1, 9999, 100));
+        var monLoaded = (mon.OutputName, mon.LyricsName, mon.OutputUseSecondary, mon.Wide, mon.OutputOption, mon.OutputCustomWidth, mon.LyricsUseSecondary, mon.LyricsOption, mon.LyricsCustomWidth);
+        Check(monLoaded == monExpected, $"the monitor placement as loaded {monLoaded} is what the copy's settings give {monExpected}");    }
 
     // A songs folder (not search results) with at least minSongs songs in the main window's songs list.
     private static async Task<bool> ShowSongFolder(FrmMain form, int minSongs)

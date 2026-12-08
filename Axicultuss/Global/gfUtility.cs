@@ -358,8 +358,6 @@ namespace Axicultus;
 			RegUtil.SaveRegValue("options", "GlobalHookKey_Arrow", GlobalHookKey_Arrow ? 1 : 0);
 			RegUtil.SaveRegValue("options", "GlobalHookKey_CtrlArrow", GlobalHookKey_CtrlArrow ? 1 : 0);
 
-			RegUtil.SaveRegValue("options", "OutputmonitorName", OutputMonitorName);
-			RegUtil.SaveRegValue("options", "LyricsMonitorName", LyricsMonitorName);
 
 			RegUtil.SaveRegValue("options", "PreviewAreaShowNotations", PreviewArea_ShowNotations ? 1 : 0);
 			RegUtil.SaveRegValue("options", "PreviewAreaLineBetweenScreens", PreviewArea_LineBetweenScreens ? 1 : 0);
@@ -383,24 +381,10 @@ namespace Axicultus;
 			Find.Save();
 			RegUtil.SaveRegValue("options", "OutlineFontSizeThreshold", OutlineFontSizeThreshold);
 
-			RegUtil.SaveRegValue("monitors", "AlwaysTryDualMonitor", DMAlwaysUseSecondaryMonitor ? 1 : 0);
-
-			// daniel
-			// ï§â¤???Wide ??ï¿½ï¿½?ê²å ?Mode
-			RegUtil.SaveRegValue("monitors", "IsMonitorWide", isScreenWideMode ? 1 : 0);
-			RegUtil.SaveRegValue("monitors", "DualMonitorOption", DualMonitorSelectAutoOption);
-			RegUtil.SaveRegValue("monitors", "DualMonitorOptionCustomLeft", DMOption1Left);
-			RegUtil.SaveRegValue("monitors", "DualMonitorOptionCustomTop", DMOption1Top);
-			RegUtil.SaveRegValue("monitors", "DualMonitorOptionCustomWidth", DMOption1Width);
-			RegUtil.SaveRegValue("monitors", "DualMonitorOptionCustomAsSingle", DMOption1AsSingleMonitor ? 1 : 0);
+			Monitors.Save();
 			RegUtil.SaveRegValue("monitors", "DisableSreenSaver", DisableSreenSaver ? 1 : 0);
 			RegUtil.SaveRegValue("monitors", "VideoSize", VideoSize);
 			RegUtil.SaveRegValue("monitors", "VideoVAlign", VideoVAlign);
-			RegUtil.SaveRegValue("monitors", "AlwaysTrySecondaryLyricsMonitor", LMAlwaysUseSecondaryMonitor ? 1 : 0);
-			RegUtil.SaveRegValue("monitors", "LyricsMonitorOption", LMSelectAutoOption);
-			RegUtil.SaveRegValue("monitors", "LyricsMonitorOptionCustomLeft", LMOption1Left);
-			RegUtil.SaveRegValue("monitors", "LyricsMonitorOptionCustomTop", LMOption1Top);
-			RegUtil.SaveRegValue("monitors", "LyricsMonitorOptionCustomWidth", LMOption1Width);
 			LyricsMonitor.Save();
 			RegUtil.SaveRegValue("monitors", "LiveCamNumber", LiveCamNumber);
 			RegUtil.SaveRegValue("monitors", "LiveCamVolume", LiveCamVolume);
