@@ -39,8 +39,20 @@ public partial class FrmOptions : Form
 
     private BibleVersionCatalog originalBibleVersions;
 
-		public FrmOptions()
+    // What OK changed, for FrmMain to refresh.
+    internal bool MediaDirChanged { get; private set; }
+    internal bool FolderListChanged { get; private set; }
+    internal bool FolderFormatChanged { get; private set; }
+    internal bool BibleListChanged { get; private set; }
+    internal bool MaxHistoryListChanged { get; private set; }
+    internal bool PreviewAreaChanged { get; private set; }
+    internal bool DMChanged { get; private set; }
+
+    private readonly int selectedFolder;
+
+    public FrmOptions(int selectedFolder = 1)
     {
+        this.selectedFolder = selectedFolder;
         tempFolders[0] = new FolderSettings { Name = null };
         InitializeComponent();
         UiText.ApplyTo(this);
@@ -135,7 +147,7 @@ public partial class FrmOptions : Form
         Gf.BuildFontsList(ref MessageComboFont);
         Gf.BuildFontsList(ref ParentalComboFont);
         Gf.BuildFontsList(ref ReferenceComboFont);
-        CurFolder = Gf.CurMainSelectedFolder;
+        CurFolder = selectedFolder;
         LoadGeneralSetting();
         BuildFolderList();
         SongFolder.Items[CurFolder - 1].Selected = true;
@@ -166,7 +178,7 @@ public partial class FrmOptions : Form
 
     private void BtnOK_Click(object sender, EventArgs e)
     {
-        if (Gf.Options_BibleListChanged)
+        if (BibleListChanged)
         {
             try
             {
@@ -198,7 +210,7 @@ public partial class FrmOptions : Form
         {
             if ((Gf.Folders[i].Name != tempFolders[i].Name) | (Gf.Folders[i].GroupStyle != tempFolders[i].GroupStyle) | (Gf.Folders[i].Use != tempFolders[i].Use))
             {
-                Gf.Options_FolderListChanged = true;
+                FolderListChanged = true;
             }
             Gf.Folders[i].Name = tempFolders[i].Name;
             Gf.Folders[i].GroupStyle = tempFolders[i].GroupStyle;
@@ -218,13 +230,13 @@ public partial class FrmOptions : Form
                 Gf.Folders[i].HeadingFontBold[1] = tempFolders[i].HeadingFontBold[1];
                 Gf.Folders[i].HeadingFontItalic[1] = tempFolders[i].HeadingFontItalic[1];
                 Gf.Folders[i].HeadingFontUnderline[1] = tempFolders[i].HeadingFontUnderline[1];
-                Gf.Options_FolderFormatChanged = true;
+                FolderFormatChanged = true;
             }
             for (int j = 0; j < 4; j++)
             {
                 if (Gf.Folders[i].LyricsHeading[j] != tempFolders[i].LyricsHeading[j])
                 {
-                    Gf.Options_FolderFormatChanged = true;
+                    FolderFormatChanged = true;
                 }
                 Gf.Folders[i].LyricsHeading[j] = tempFolders[i].LyricsHeading[j];
             }
@@ -232,7 +244,7 @@ public partial class FrmOptions : Form
             {
                 if (Gf.Folders[i].FontSize[j] != tempFolders[i].FontSize[j] || Gf.Folders[i].FontBold[j] != tempFolders[i].FontBold[j] || Gf.Folders[i].FontItalic[j] != tempFolders[i].FontItalic[j] || Gf.Folders[i].FontUnderline[j] != tempFolders[i].FontUnderline[j] || Gf.Folders[i].FontRTL[j] != tempFolders[i].FontRTL[j] || Gf.Folders[i].FontBold[j + 2] != tempFolders[i].FontBold[j + 2] || Gf.Folders[i].FontItalic[j + 2] != tempFolders[i].FontItalic[j + 2] || Gf.Folders[i].FontUnderline[j + 2] != tempFolders[i].FontUnderline[j + 2] || Gf.Folders[i].FontName[j] != tempFolders[i].FontName[j] || Gf.Folders[i].FontVPosition[j] != tempFolders[i].FontVPosition[j])
                 {
-                    Gf.Options_FolderFormatChanged = true;
+                    FolderFormatChanged = true;
                 }
                 Gf.Folders[i].FontSize[j] = tempFolders[i].FontSize[j];
                 Gf.Folders[i].FontBold[j] = tempFolders[i].FontBold[j];
@@ -262,7 +274,7 @@ public partial class FrmOptions : Form
             Gf.AutoTextOverflow = cbAutoTextOverflow.Checked;
             Gf.LineBetweenRegions = cbLineBetweenRegions.Checked;
             Gf.WordWrapLeftAlignIndent = cbWordWrapLeftAlignIndent.Checked;
-            Gf.Options_FolderFormatChanged = true;
+            FolderFormatChanged = true;
         }
         Gf.FitTextFileParagraphs = cbFitTextFileParagraphs.Checked;
         Gf.AdvanceNextItem = cbAdvanceNextItem.Checked;
@@ -291,7 +303,7 @@ public partial class FrmOptions : Form
         Gf.PP_MaxFiles = (int)PPMaxUpDown.Value;
         if (EditHistoryMaxUpDown.Value != (decimal)Gf.MaxUserEditHistory)
         {
-            Gf.Options_MaxHistoryListChanged = true;
+            MaxHistoryListChanged = true;
         }
         Gf.MaxUserEditHistory = (int)EditHistoryMaxUpDown.Value;
         if (Gf.MaxUserEditHistory > Gf.AbsoluteMaxHitoryItems)
@@ -300,7 +312,7 @@ public partial class FrmOptions : Form
         }
         if (Gf.PreviewArea_ShowNotations != cbPreviewShowNotations.Checked || Gf.PreviewArea_FontSize != (int)PreviewFontUpDown.Value || Gf.PreviewArea_LineBetweenScreens != cbLineBetweenScreens.Checked)
         {
-            Gf.Options_PreviewAreaChanged = true;
+            PreviewAreaChanged = true;
         }
         Gf.PreviewArea_ShowNotations = cbPreviewShowNotations.Checked;
         Gf.PreviewArea_LineBetweenScreens = cbLineBetweenScreens.Checked;
@@ -311,7 +323,7 @@ public partial class FrmOptions : Form
         int lyricsMode = optLM0.Checked ? 0 : 1;
         bool wide = optWide.Checked;
 
-        Gf.Options_DMChanged = Gf.Options_DMChanged || Gf.isScreenWideMode != wide ||
+        DMChanged = DMChanged || Gf.isScreenWideMode != wide ||
             Gf.OutputMonitorName != outputName || Gf.LyricsMonitorName != lyricsName ||
             Gf.DMAlwaysUseSecondaryMonitor != DM_AlwaysUseSecondaryMonitor.Checked ||
             Gf.LMAlwaysUseSecondaryMonitor != LM_AlwaysUse.Checked ||
@@ -351,7 +363,7 @@ public partial class FrmOptions : Form
         Gf.VideoVAlign = DataUtil.ObjToInt(Video_VAlign.Tag);
         if (Gf.FocusedTextRegionColour != btnTextRegionChangeColour.ForeColor || Gf.TextRegionSlideTextColour != btnTextRegionSlideTextColour.ForeColor || Gf.TextRegionSlideBackColour != btnTextRegionSlideBackColour.ForeColor || Gf.UseFocusedTextRegionColour != TextRegionUseColour.Checked)
         {
-            Gf.Options_PreviewAreaChanged = true;
+            PreviewAreaChanged = true;
         }
         Gf.FocusedTextRegionColour = btnTextRegionChangeColour.ForeColor;
         Gf.TextRegionSlideTextColour = btnTextRegionSlideTextColour.ForeColor;
@@ -442,7 +454,7 @@ public partial class FrmOptions : Form
         if (Gf.MediaDir != tbMusicLocation.Text)
         {
             Gf.MediaDir = tbMusicLocation.Text;
-            Gf.Options_MediaDirChanged = true;
+            MediaDirChanged = true;
         }
         Gf.KeyBoardOption = ((!rbKeyBoardOpt0.Checked) ? 1 : 0);
 
@@ -1059,7 +1071,7 @@ public partial class FrmOptions : Form
                 result.Remove();
             }
         }
-        Gf.Options_BibleListChanged = true;
+        BibleListChanged = true;
     }
 
     private void btnBibleRemove_Click(object sender, EventArgs e)
@@ -1081,7 +1093,7 @@ public partial class FrmOptions : Form
                 BibleList.Items[bibleIndex].Remove();
             }
         }
-        Gf.Options_BibleListChanged = true;
+        BibleListChanged = true;
     }
 
     private void Bibles_Click(object sender, EventArgs e)
@@ -1137,7 +1149,7 @@ public partial class FrmOptions : Form
         item.Selected = true;
         item.Focused = true;
         item.EnsureVisible();
-        Gf.Options_BibleListChanged = true;
+        BibleListChanged = true;
     }
 
     public void SaveBibleChanges()
@@ -1168,7 +1180,7 @@ public partial class FrmOptions : Form
         {
             item.Tag = ((BibleVersion)item.Tag) with { Name = dialog.BibleName };
             item.Text = dialog.BibleName;
-            Gf.Options_BibleListChanged = true;
+            BibleListChanged = true;
         }
     }
 
@@ -1200,7 +1212,7 @@ public partial class FrmOptions : Form
         int folder = BibleAssociatedFolder.SelectedIndex + 1;
         item.Tag = ((BibleVersion)item.Tag) with { SongFolder = folder };
         item.SubItems[4].Text = folder.ToString();
-        Gf.Options_BibleListChanged = true;
+        BibleListChanged = true;
     }
 
     private void BibleFontSizeUpDown_ValueChanged(object sender, EventArgs e)
@@ -1212,7 +1224,7 @@ public partial class FrmOptions : Form
         int size = (int)BibleFontSizeUpDown.Value;
         item.Tag = ((BibleVersion)item.Tag) with { FontSize = size };
         item.SubItems[5].Text = size.ToString();
-        Gf.Options_BibleListChanged = true;
+        BibleListChanged = true;
     }
 
     private void BuildLicencesList()

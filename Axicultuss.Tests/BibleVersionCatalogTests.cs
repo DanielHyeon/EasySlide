@@ -191,7 +191,6 @@ public sealed class BibleVersionCatalogTests
         {
             var previousConnection = Gf.ConnectStringBibleDB;
             var previousDirectory = Gf.BibleDir;
-            var previouslyChanged = Gf.Options_BibleListChanged;
             try
             {
                 Gf.ConnectStringBibleDB = folder.ConnectionString;
@@ -221,7 +220,6 @@ public sealed class BibleVersionCatalogTests
             {
                 Gf.ConnectStringBibleDB = previousConnection;
                 Gf.BibleDir = previousDirectory;
-                Gf.Options_BibleListChanged = previouslyChanged;
             }
         });
         thread.SetApartmentState(ApartmentState.STA);
