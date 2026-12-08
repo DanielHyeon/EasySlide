@@ -112,6 +112,10 @@ internal static partial class Program
 
         // H2: the settings window, from its button.
         Stage("captiontab atem settings");
+        // The operator works in this app (the focus return on Cancel is Windows activating the owner, which needs the
+        // foreground): another app holding the foreground made the Cancel check fail without a fault of the app.
+        bool foreground = Native.BringToForeground(form.Handle);
+        Log("CAPTIONTAB", $"NOTE the main form is {(foreground ? "" : "NOT ")}the foreground window for the settings window checks");
         list.Focus();
         await Settle(300);
         var atem = Field<AtemCameraSwitch>(form, "_atem")!;
@@ -158,12 +162,14 @@ internal static partial class Program
         finally { Gf.Shortcuts.GlobalArrow = hookWas; }
 
         // Cancel: closed, nothing saved, the keyboard back on the worship list.
+        string Foreground() { IntPtr f = GetForegroundWindow(); return f == helper.Handle ? "the settings window" : f == form.Handle ? "the main form" : $"{f} '{Native.ClassOf(f)}'"; }
+        string foregroundBefore = Foreground();
         ((Sw.Automation.Provider.IInvokeProvider)new Sw.Automation.Peers.ButtonAutomationPeer(Field<Sw.Controls.Button>(settings, "CancelButton")!)).Invoke();
         bool closed = await Until(() => atem.SettingsWindow == null && !settings.IsVisible, 5000);
         await Settle(600);
         Check(closed && !File.Exists(Path.Combine(CaptionStorage.Folder(), AtemSettings.FileName)) && list.ContainsFocus,
             $"Cancel closes the ATEM settings window, nothing is saved (no atem.json), and the keyboard is back on the worship list ({form.ActiveControl?.Name}, " +
-            $"focus {Native.ClassOf(GetFocus())})");
+            $"focus {Native.ClassOf(GetFocus())}; foreground before Cancel {foregroundBefore}, after {Foreground()}, active form {Form.ActiveForm?.Name})");
     }
 
     // H3: the row at the form's least width, and at a width where names and numbers were decided by the status before the
