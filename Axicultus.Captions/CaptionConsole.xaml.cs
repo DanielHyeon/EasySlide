@@ -1592,6 +1592,8 @@ public partial class CaptionConsole : UserControl
     private async void Finish()
     {
         _closed = true;
+        // The static cache would keep the last slide picture for the rest of the session; a later crop just reads again.
+        Volatile.Write(ref _rowCache, null);
         StopSinging();
         _stopWatchingFonts?.Invoke();
         _compositionCommit?.Abort();
