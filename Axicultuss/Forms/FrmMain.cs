@@ -799,7 +799,7 @@ public partial class FrmMain : Form
         {
             ToolStripMenuItem toolStripMenuItem = (ToolStripMenuItem)sender;
             int historyIndex = DataUtil.ObjToInt(toolStripMenuItem.Tag) + 1;
-            Edit_Item(Gf.MainEditHistoryList[historyIndex].Id);
+            Edit_Item(Gf.MainHistory.Items[historyIndex].Id);
         }
         catch
         {
@@ -5774,9 +5774,8 @@ public partial class FrmMain : Form
         }
         if (frmOptions.MaxHistoryListChanged)
         {
-            Gf.SaveMainEditHistoryToRegistry();
+            Gf.MainHistory.Save();
             UpdateMenuEditHistory();
-            Gf.Edit_HistoryMaxChanged = true;
         }
         if (frmOptions.PreviewAreaChanged)
         {

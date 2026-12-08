@@ -2427,30 +2427,16 @@ public partial class FrmMain : Form
 
     private void EnableEditHistory()
     {
-        Gf.LoadRegistryMainEditHistory();
+        Gf.MainHistory.Load();
         UpdateMenuEditHistory();
     }
 
     private void AddToEditHistory(string InItemID)
     {
-        if (Gf.GetItemTitle(InItemID) != "" && Gf.MainEditHistoryList[1].Id != InItemID)
+        if (Gf.MainHistory.Add(InItemID))
         {
-            if (Gf.TotalMainEditHistory < Gf.MaxUserEditHistory)
-            {
-                Gf.TotalMainEditHistory++;
-            }
-            else
-            {
-                Gf.TotalMainEditHistory = Gf.MaxUserEditHistory;
-            }
-            for (int historyIndex = Gf.TotalMainEditHistory; historyIndex >= 2; historyIndex--)
-            {
-                Gf.MainEditHistoryList[historyIndex].Id = Gf.MainEditHistoryList[historyIndex - 1].Id;
-            }
-            Gf.MainEditHistoryList[1].Id = InItemID;
-            Gf.RemoveDuplicateEditorHistoryItems(ref Gf.MainEditHistoryList, ref Gf.TotalMainEditHistory);
             UpdateMenuEditHistory();
-            Gf.SaveMainEditHistoryToRegistry();
+            Gf.MainHistory.Save();
         }
     }
 
@@ -2458,36 +2444,19 @@ public partial class FrmMain : Form
     {
         try
         {
-            int keptCount = 0;
             string itemType = "";
-            string itemTitle = "";
-            for (int i = 1; i <= Gf.TotalMainEditHistory; i++)
-            {
-                itemTitle = Gf.GetItemTitle(Gf.MainEditHistoryList[i].Id);
-                if (itemTitle != "" && Gf.MainEditHistoryList[keptCount].Id != Gf.MainEditHistoryList[i].Id)
-                {
-                    keptCount++;
-                    Gf.MainEditHistoryList[keptCount].Id = Gf.MainEditHistoryList[i].Id;
-                    Gf.MainEditHistoryList[keptCount].Title = itemTitle;
-                }
-            }
-            Gf.TotalMainEditHistory = keptCount;
-            for (int i = Gf.TotalMainEditHistory + 1; i <= Gf.AbsoluteMaxHitoryItems; i++)
-            {
-                Gf.MainEditHistoryList[i].Id = "";
-                Gf.MainEditHistoryList[i].Title = "";
-            }
+            Gf.MainHistory.Refresh();
             for (int i = 1; i < Gf.AbsoluteMaxHitoryItems; i++)
             {
-                Menu_EditHistoryList.DropDownItems[i - 1].Text = i + " " + Gf.MainEditHistoryList[i].Title;
-                if (i > Gf.TotalMainEditHistory)
+                Menu_EditHistoryList.DropDownItems[i - 1].Text = i + " " + Gf.MainHistory.Items[i].Title;
+                if (i > Gf.MainHistory.Count)
                 {
                     Menu_EditHistoryList.DropDownItems[i - 1].Visible = false;
                 }
                 else
                 {
                     Menu_EditHistoryList.DropDownItems[i - 1].Visible = true;
-                    itemType = DataUtil.Left(Gf.MainEditHistoryList[i].Id, 1);
+                    itemType = DataUtil.Left(Gf.MainHistory.Items[i].Id, 1);
                     if (itemType == "D")
                     {
                         Menu_EditHistoryList.DropDownItems[i - 1].Image = Resources.ES_16;

@@ -659,24 +659,8 @@ namespace Axicultus;
 
 		public static string PREPPFullPath = "";
 
-		public static int TotalMainEditHistory = 0;
-
-		public static int MaxUserEditHistory = 10;
-
 		public static readonly int AbsoluteMaxHitoryItems = 20;
 
-        public static readonly EditHistoryList TempEditHistoryList = new();
-
-        public static EditHistoryList MainEditHistoryList = new();
-
-        public static int TotalEditorEditHistory = 0;
-
-
-        public static EditHistoryList EditorEditHistoryList = new();
-
-        public static int TotalInfoScreenEditHistory = 0;
-
-        public static EditHistoryList InfoScreenEditHistoryList = new();
 
 		public static readonly int AlertGap = 200;
 
@@ -744,6 +728,12 @@ namespace Axicultus;
 
 		public static readonly OutputScreenState OutputScreen = new();
 
+		public static readonly EditHistory MainHistory = new("maineditlist");
+
+		public static readonly EditHistory EditorHistory = new("editoreditlist");
+
+		public static readonly EditHistory InfoScreenHistory = new("infoscreeneditlist");
+
 		public static int ThumbImagesPerRow = 3;
 
 		public static SongSettings PreviewItem = new();
@@ -805,8 +795,6 @@ namespace Axicultus;
 		public static readonly string[] SequenceSymbol = [.. Enumerable.Repeat(string.Empty, 160)];// new string[160]
 
 		public static readonly AppPaths Paths = new();
-
-		public static bool Edit_HistoryMaxChanged = false;
 
 		public static readonly string[] VerseSymbol = [.. Enumerable.Repeat(string.Empty, 160)];// new string[160];
 

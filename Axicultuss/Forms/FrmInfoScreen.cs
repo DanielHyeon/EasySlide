@@ -997,30 +997,16 @@ namespace Axicultus;
 
 		private void EnableEditHistory()
 		{
-			Gf.LoadRegistryEditorEditHistory();
+			Gf.InfoScreenHistory.Load();
 			UpdateMenu_EditHistory();
 		}
 
 		private void AddToEditHistory(string InItemID)
 		{
-			if (Gf.GetItemTitle(InItemID) != "" && Gf.InfoScreenEditHistoryList[1].Id != InItemID)
+			if (Gf.InfoScreenHistory.Add(InItemID))
 			{
-				if (Gf.TotalInfoScreenEditHistory < Gf.MaxUserEditHistory)
-				{
-					Gf.TotalInfoScreenEditHistory++;
-				}
-				else
-				{
-					Gf.TotalInfoScreenEditHistory = Gf.MaxUserEditHistory;
-				}
-				for (int i = Gf.TotalInfoScreenEditHistory; i >= 2; i--)
-				{
-					Gf.InfoScreenEditHistoryList[i].Id = Gf.InfoScreenEditHistoryList[i - 1].Id;
-				}
-				Gf.InfoScreenEditHistoryList[1].Id = InItemID;
-				Gf.RemoveDuplicateEditorHistoryItems(ref Gf.InfoScreenEditHistoryList, ref Gf.TotalInfoScreenEditHistory);
 				UpdateMenu_EditHistory();
-				Gf.SaveEditorEditHistoryToRegistry();
+				Gf.InfoScreenHistory.Save();
 			}
 		}
 
@@ -1028,32 +1014,11 @@ namespace Axicultus;
 		{
 			try
 			{
-				int uniqueCount = 0;
-				string itemTitle = "";
-				if ((Gf.TotalInfoScreenEditHistory < 0) || (Gf.TotalInfoScreenEditHistory > Gf.AbsoluteMaxHitoryItems))
-				{
-					Gf.TotalInfoScreenEditHistory = Gf.AbsoluteMaxHitoryItems;
-				}
-				for (int i = 1; i <= Gf.TotalInfoScreenEditHistory; i++)
-				{
-					itemTitle = Gf.GetItemTitle(Gf.InfoScreenEditHistoryList[i].Id);
-					if (itemTitle != "" && Gf.InfoScreenEditHistoryList[uniqueCount].Id != Gf.InfoScreenEditHistoryList[i].Id)
-					{
-						uniqueCount++;
-						Gf.InfoScreenEditHistoryList[uniqueCount].Id = Gf.InfoScreenEditHistoryList[i].Id;
-						Gf.InfoScreenEditHistoryList[uniqueCount].Title = itemTitle;
-					}
-				}
-				Gf.TotalInfoScreenEditHistory = uniqueCount;
-				for (int i = Gf.TotalInfoScreenEditHistory + 1; i <= Gf.AbsoluteMaxHitoryItems; i++)
-				{
-					Gf.InfoScreenEditHistoryList[i].Id = "";
-					Gf.InfoScreenEditHistoryList[i].Title = "";
-				}
+				Gf.InfoScreenHistory.Refresh();
 				for (int i = 1; i < Gf.AbsoluteMaxHitoryItems; i++)
 				{
-					Menu_EditHistoryList.DropDownItems[i - 1].Text = i + " " + Gf.InfoScreenEditHistoryList[i].Title;
-					Menu_EditHistoryList.DropDownItems[i - 1].Visible = i <= Gf.TotalInfoScreenEditHistory;
+					Menu_EditHistoryList.DropDownItems[i - 1].Text = i + " " + Gf.InfoScreenHistory.Items[i].Title;
+					Menu_EditHistoryList.DropDownItems[i - 1].Visible = i <= Gf.InfoScreenHistory.Count;
 				}
 			}
 			catch
@@ -1954,7 +1919,7 @@ namespace Axicultus;
 				int historyIndex = DataUtil.ObjToInt(toolStripMenuItem.Tag) + 1;
 				if (ActionBeforeNextEvent() != DialogResult.Cancel)
 				{
-					CurFileName = DataUtil.Mid(Gf.InfoScreenEditHistoryList[historyIndex].Id, 1);
+					CurFileName = DataUtil.Mid(Gf.InfoScreenHistory.Items[historyIndex].Id, 1);
 					LoadInfoScreen(CurFileName);
 					AddToEditHistory("I" + CurFileName);
 					ItemChanged?.Invoke(CurFileName, false);
@@ -2364,11 +2329,15 @@ namespace Axicultus;
 			}
 		}
 
+		// The history size changes this editor has applied (EditHistory.MaxItemsChanges).
+		private int appliedMaxItemsChanges = EditHistory.MaxItemsChanges;
+
 		private void TimerEditRequest_Tick(object sender, EventArgs e)
 		{
-			if (Gf.Edit_HistoryMaxChanged)
+			if (appliedMaxItemsChanges != EditHistory.MaxItemsChanges)
 			{
-				Gf.SaveInfoScreenEditHistoryToRegistry();
+				appliedMaxItemsChanges = EditHistory.MaxItemsChanges;
+				Gf.InfoScreenHistory.Save();
 				UpdateMenu_EditHistory();
 			}
 		}

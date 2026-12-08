@@ -818,44 +818,6 @@ namespace Axicultus;
 			}
 		}
 
-		/// <summary>
-		/// Validates history items by removing empty entries and ensuring count is within limits
-		/// </summary>
-		private static void ValidateHistoryItems(ref EditHistoryList historyList, ref int totalCount, int maxItems, bool validateMaxLimit)
-		{
-			if (validateMaxLimit && (totalCount < 0 || totalCount > maxItems))
-			{
-				totalCount = maxItems;
-			}
-
-			int validCount = 0;
-			for (int i = 1; i <= totalCount; i++)
-			{
-				if (GetItemTitle(historyList[i].Id) != "")
-				{
-					validCount++;
-					historyList[validCount].Id = historyList[i].Id;
-				}
-			}
-			totalCount = validCount;
-			RemoveDuplicateEditorHistoryItems(ref historyList, ref totalCount);
-		}
-
-		public static void ValidateMainHistoryItems()
-		{
-			ValidateHistoryItems(ref MainEditHistoryList, ref TotalMainEditHistory, AbsoluteMaxHitoryItems, validateMaxLimit: true);
-		}
-
-		public static void ValidateEditorHistoryItems()
-		{
-			ValidateHistoryItems(ref EditorEditHistoryList, ref TotalEditorEditHistory, AbsoluteMaxHitoryItems, validateMaxLimit: false);
-		}
-
-		public static void ValidateInfoScreenHistoryItems()
-		{
-			ValidateHistoryItems(ref InfoScreenEditHistoryList, ref TotalInfoScreenEditHistory, AbsoluteMaxHitoryItems, validateMaxLimit: false);
-		}
-
 		public static bool ValidateAxicultusXML(ref XmlTextReader reader)
 		{
 			try

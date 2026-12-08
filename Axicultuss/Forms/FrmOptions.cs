@@ -300,14 +300,10 @@ public partial class FrmOptions : Form
         Gf.Lists.BibleMaxVerses = (int)VersesMaxUpDown.Value;
         Gf.Lists.BibleMaxAdhocVerses = (int)AdhocVersesMaxUpDown.Value;
         Gf.Lists.PowerpointMaxFiles = (int)PPMaxUpDown.Value;
-        if (EditHistoryMaxUpDown.Value != (decimal)Gf.MaxUserEditHistory)
+        if (EditHistoryMaxUpDown.Value != EditHistory.MaxItems)
         {
             MaxHistoryListChanged = true;
-        }
-        Gf.MaxUserEditHistory = (int)EditHistoryMaxUpDown.Value;
-        if (Gf.MaxUserEditHistory > Gf.AbsoluteMaxHitoryItems)
-        {
-            Gf.MaxUserEditHistory = Gf.AbsoluteMaxHitoryItems;
+            EditHistory.ChangeMaxItems((int)EditHistoryMaxUpDown.Value);
         }
         if (Gf.OperatorScreen.PreviewShowNotations != cbPreviewShowNotations.Checked || Gf.OperatorScreen.PreviewFontSize != (int)PreviewFontUpDown.Value || Gf.OperatorScreen.PreviewLineBetweenScreens != cbLineBetweenScreens.Checked)
         {
@@ -1269,7 +1265,7 @@ public partial class FrmOptions : Form
         VersesMaxUpDown.Value = Gf.Lists.BibleMaxVerses;
         AdhocVersesMaxUpDown.Value = Gf.Lists.BibleMaxAdhocVerses;
         PPMaxUpDown.Value = Gf.Lists.PowerpointMaxFiles;
-        EditHistoryMaxUpDown.Value = Gf.MaxUserEditHistory;
+        EditHistoryMaxUpDown.Value = EditHistory.MaxItems;
         BuildMonitorsList();
         cbDisableScreenSaver.Checked = Gf.Monitors.DisableScreenSaver;
         VideoSizeUpDown1.Value = Gf.MediaOutput.VideoSize;
