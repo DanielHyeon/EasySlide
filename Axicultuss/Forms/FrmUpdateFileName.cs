@@ -100,7 +100,15 @@ namespace Axicultus;
 				try
 				{
 					string inNotes = "";
-                gfFileHelpers.SaveIndexFile(InputDir + requestedName + listExtension, ref Gf.ListViewNotations, UsageMode.Worship, SaveAllItems: false, newListFormat, inNotes);
+					ListView noRows = new(); // a new list: SaveAllItems false writes no rows
+					try
+					{
+						gfFileHelpers.SaveIndexFile(InputDir + requestedName + listExtension, ref noRows, UsageMode.Worship, SaveAllItems: false, newListFormat, inNotes);
+					}
+					finally
+					{
+						noRows.Dispose();
+					}
 					ListName = requestedName;
 				}
 				catch

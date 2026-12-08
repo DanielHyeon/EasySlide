@@ -266,8 +266,6 @@ namespace Axicultus;
 			//	return false;
 			//}
 			Paths.HelpFile = ProductStorage.HelpFileIn(Path.Combine(Application.StartupPath, "Sys"));
-			MusicSymLen = MusicSym.Length;
-			MaxBackgroundStyleIndex = BackPattern.MaxStyleIndex;
 			ListFormat.ShowScreenColour[0] = DefaultBackColour;
 			ListFormat.ShowScreenColour[1] = DefaultBackColour;
 			ListFormat.ShowScreenStyle = 0;
@@ -296,7 +294,6 @@ namespace Axicultus;
 			Paths.ParentalFile = Paths.Root + DefaultDBDir + DefaultParentalFilename;
 			
 			InitializeItemInstances();
-			SetListViewColumns(ListViewNotations, 5);
 			
 			// Each wrapper attaches on its own: one failure (PowerPoint slow to start) must not leave the others
 			// unattached. Wrappers that stay unattached attach lazily on the UI thread when first needed.

@@ -619,8 +619,6 @@ namespace Axicultus;
 
 		public static readonly ImageTransitionControl tempScreen = new();
 
-		public static ListView ListViewNotations = new();
-
 
 		public static readonly Color TransparentColour = Color.FromArgb(255, 16, 0, 16);
 
@@ -630,10 +628,6 @@ namespace Axicultus;
 
 		public static readonly List<MediaExtension> MediaFileExtensions = [];
 
-		public static string OUTPPPrefix;
-
-		private static string PREPPPrefix;
-
 		// First-slide pictures of the presentations listed in the PowerPoint tab (thumbnail style), kept across
 		// listings and across restarts, separate from the current process's slide images, so
 		// a presentation is exported once per version, not once per session. Pruned by OfficeLib.ExternalPreviewCache
@@ -641,13 +635,9 @@ namespace Axicultus;
 		// used first; only the cache's own file names).
 		public static string ExternalPreviewCacheDir => System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Axicultus Preview Cache") + "\\";
 
-		private static int OUTPPSequence = 0;
+		public static readonly SlideImageFiles OutputSlideImages = new();
 
-		private static int PREPPSequence = 0;
-
-		public static string OUTPPFullPath = "";
-
-		public static string PREPPFullPath = "";
+		public static readonly SlideImageFiles PreviewSlideImages = new();
 
 		public static readonly int AbsoluteMaxHitoryItems = 20;
 
@@ -720,7 +710,7 @@ namespace Axicultus;
 
 		public static readonly EditHistory InfoScreenHistory = new("infoscreeneditlist");
 
-		public static int ThumbImagesPerRow = 3;
+		public const int ThumbImagesPerRow = 3;
 
 		public static SongSettings PreviewItem = new();
 
@@ -759,20 +749,12 @@ namespace Axicultus;
 
 		internal static BibleVersionCatalog BibleVersions { get; private set; } = BibleVersionCatalog.Empty;
 
-		public static int HB_CurVersionTabIndex = -1;
+		public static readonly SearchState Search = new();
 
 
         public static BibleVerseLocationList HB_VersesLocation = new();
 
-        public static SQLite.BoundQuery FindSongQuery;
-
-		public static SQLite.BoundQuery BibleSearchQuery;
-
 		//public static DBEngine DAODBEngine_definst = new DBEngine();//"DAO.DBEngine.120");
-
-		internal static int MaxBackgroundStyleIndex;
-
-		private static int MusicSymLen = " <#>".Length;
 
 		public static readonly double TopBorderFactor = 0.022000000476837159;
 

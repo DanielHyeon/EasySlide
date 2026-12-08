@@ -48,8 +48,8 @@ internal unsafe partial class Gf
 
 		public static bool LoadBibleBooksList(TabControl InTab, ref ComboBox InChapterList, bool ShowSearchResultsLine, RichTextBox OutputTextBox)
 		{
-			HB_CurVersionTabIndex = InTab.SelectedIndex;
-			if (LoadBibleBooksList(HB_CurVersionTabIndex, ref InChapterList, ShowAllBooksLine: false, ShowSearchResultsLine))
+			Search.BibleVersionIndex = InTab.SelectedIndex;
+			if (LoadBibleBooksList(Search.BibleVersionIndex, ref InChapterList, ShowAllBooksLine: false, ShowSearchResultsLine))
 			{
 				return true;
 			}

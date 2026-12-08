@@ -858,7 +858,7 @@ public partial class FrmMain : Form
         BoundQuery songs;
         if (FNumber < 0)
         {
-            songs = Gf.FindSongQuery;
+            songs = Gf.Search.SongQuery;
             if (songs == null) return;
         }
         else if (FNumber == 0)
@@ -1072,11 +1072,11 @@ public partial class FrmMain : Form
         }
         if (Gf.LoadBibleBooksList(TabBibleVersions, ref BookLookup, HB_SearchInProgress, null))
         {
-            Gf.HB_CurVersionTabIndex = TabBibleVersions.SelectedIndex;
-            if (BookLookup.SelectedIndex == 66 && Gf.BibleSearchQuery == null)
+            Gf.Search.BibleVersionIndex = TabBibleVersions.SelectedIndex;
+            if (BookLookup.SelectedIndex == 66 && Gf.Search.BibleQuery == null)
             {
                 Cursor = Cursors.WaitCursor;
-                Gf.RefreshBiblePassages(Gf.HB_CurVersionTabIndex, BookLookup, ref BibleText, Gf.HB_ShowVerses);
+                Gf.RefreshBiblePassages(Gf.Search.BibleVersionIndex, BookLookup, ref BibleText, Gf.HB_ShowVerses);
                 Cursor = Cursors.Default;
             }
             HB_ReselectSame();
@@ -2210,7 +2210,7 @@ public partial class FrmMain : Form
     private void PP_Preview(ref SongSettings InItem)
     {
         Cursor = Cursors.WaitCursor;
-        InItem.Format.BackgroundPicture = (InItem.OutputStyleScreen ? Gf.OUTPPFullPath : Gf.PREPPFullPath) + InItem.CurSlide + ".jpg";
+        InItem.Format.BackgroundPicture = (InItem.OutputStyleScreen ? Gf.OutputSlideImages.FullPath : Gf.PreviewSlideImages.FullPath) + InItem.CurSlide + ".jpg";
         InItem.Format.BackgroundMode = ImageMode.BestFit;
         InItem.UseDefaultFormat = false;
         if (InItem.OutputStyleScreen)

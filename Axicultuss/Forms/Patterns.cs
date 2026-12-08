@@ -25,7 +25,7 @@ namespace Axicultus;
 
 		private int Height;
 
-		public int MaxStyleIndex = 11;
+		public const int MaxStyleIndex = 11;
 
 		public static void Clear(ref Graphics g, Color InColour)
 		{

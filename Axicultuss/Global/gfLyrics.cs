@@ -4000,7 +4000,7 @@ namespace Axicultus;
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[27]);
 			InItem.Format.ShowScreenColour[1] = ((InItem.Format.HeaderData[27] == "" || !ValidateColour(headerValue)) ? ListFormat.ShowScreenColour[0] : Color.FromArgb(Convert.ToInt32(headerValue))).ToArgb();
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[28]);
-			InItem.Format.ShowScreenStyle = ((headerValue < 0 || headerValue > MaxBackgroundStyleIndex) ? ListFormat.ShowScreenStyle : headerValue);
+			InItem.Format.ShowScreenStyle = ((headerValue < 0 || headerValue > Patterns.MaxStyleIndex) ? ListFormat.ShowScreenStyle : headerValue);
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[29]);
 			InItem.Format.ShowFontColour[0] = ((InItem.Format.HeaderData[29] == "" || !ValidateColour(headerValue)) ? ListFormat.ShowFontColour[0] : Color.FromArgb(Convert.ToInt32(headerValue))).ToArgb();
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[30]);

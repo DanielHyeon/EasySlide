@@ -37,11 +37,11 @@ public partial class FrmMain
             var slides = new SongSettingsBase();
             // Give a file still being saved, or an unresponsive PowerPoint, time before retrying an export.
             nextCheckDelay = 10000;
-            string outputPrefix = Gf.PowerpointImagePrefix(IsPowerPointFile(Gf.OutputItem, path) ? Gf.OutputItem : Gf.LiveItem, Gf.OUTPPPrefix);
+            string outputPrefix = Gf.PowerpointImagePrefix(IsPowerPointFile(Gf.OutputItem, path) ? Gf.OutputItem : Gf.LiveItem, Gf.OutputSlideImages.Prefix);
             if (!wrapper.BuildScreenOutDumps(path, outputPrefix, ref slides.TotalSlides, Gf.MAX_VERSES, Gf.DB_MAXSLIDES,
                 ref slides.SongVerses, ref slides.Slide, Gf.SequenceSymbol) || !StillLive()) return;
             // The preview can list the same file under a different title and therefore use a different cache prefix.
-            string previewPrefix = Gf.PREPPFullPath;
+            string previewPrefix = Gf.PreviewSlideImages.FullPath;
             if (IsPowerPointFile(Gf.PreviewItem, path) && !wrapper.BuildScreenDumps(path, previewPrefix, ref slides.TotalSlides,
                 Gf.MAX_VERSES, Gf.DB_MAXSLIDES, ref slides.SongVerses, ref slides.Slide, Gf.SequenceSymbol)) return;
 
@@ -50,7 +50,7 @@ public partial class FrmMain
             ApplyReloadedSlides(Gf.LiveItem, slides, live.Slide, live.Count);
             nextCheckDelay = 2000;
             LiveShow?.KeepAboveSlideShow();
-            if (IsPowerPointFile(Gf.OutputItem, path) && Gf.OUTPPFullPath == outputPrefix)
+            if (IsPowerPointFile(Gf.OutputItem, path) && Gf.OutputSlideImages.FullPath == outputPrefix)
             {
                 MainPPT.FollowRunOf(wrapper, path, Gf.PowerpointList);
                 ApplyReloadedSlides(Gf.OutputItem, slides, live.Slide, live.Count);
@@ -59,7 +59,7 @@ public partial class FrmMain
                 ShowDualMonitorPP_Preview(ref Gf.OutputItem);
                 BuildVerseButtons(Gf.OutputItem);
             }
-            if (IsPowerPointFile(Gf.PreviewItem, path) && Gf.PREPPFullPath == previewPrefix)
+            if (IsPowerPointFile(Gf.PreviewItem, path) && Gf.PreviewSlideImages.FullPath == previewPrefix)
             {
                 ApplyReloadedSlides(Gf.PreviewItem, slides, Gf.PreviewItem.CurSlide, live.Count);
                 flowLayoutPreviewPowerPoint.ResetSelection();
