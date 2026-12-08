@@ -365,7 +365,7 @@ namespace Axicultus;
 
 		public const string DirSym = "\\";
 
-		public static string DefaultAxicultusDir => ProductStorage.WinFormsWorkingDirectory(@"C:\") + "\\";
+		private static string DefaultAxicultusDir => ProductStorage.WinFormsWorkingDirectory(@"C:\") + "\\";
 
 		public const string DefaultSysDir = "Admin\\";
 
@@ -593,17 +593,15 @@ namespace Axicultus;
 
 		public static string SystemID = "";
 
-		public static bool ApplicationFirstRun = false;
+		private static bool ApplicationFirstRun = false;
 
 		public static bool RestoreSongsDatabase = false;
 
-		public static DateTime MusicBuildStartTime;
+		private static DateTime MusicBuildStartTime;
 
-		public static TimeSpan MusicBuildLapseTime = new(0L);
+		private static TimeSpan MusicBuildLapseTime = new(0L);
 
-		public static bool MusicBuildContinue = true;
-
-		public static bool WorshipListIDOK = false;
+		private static bool MusicBuildContinue = true;
 
 		public static readonly Patterns BackPattern = new();
 
@@ -623,13 +621,9 @@ namespace Axicultus;
 
 		public static int PreviewArea_FontSize = 8;
 
-		public static int BibleText_FontSize = 8;
+		private static int BibleText_FontSize = 8;
 
 		public static string Def_FormatString = "";
-
-		public static string ImportFolder_StartDir = "";
-
-		public static string ImportFolder_FolderName = "";
 
 		public static readonly Color SelectedTextColour = Color.Red;
 
@@ -685,7 +679,7 @@ namespace Axicultus;
 
 		public static int JumpToC = 3;
 
-		public static int ShowRotateGap = 0;
+		private static int ShowRotateGap = 0;
 
 		public static int ShowDataDisplayPrevNext = 0;
 
@@ -709,7 +703,7 @@ namespace Axicultus;
 
 		public static int ShowDataDisplayFontOutline = 0;
 
-		public static int ShowDataDisplayIndicatorsFontSize = 11;
+		private static int ShowDataDisplayIndicatorsFontSize = 11;
 
 		public static int ShowVerticalAlign = 1;
 
@@ -727,7 +721,7 @@ namespace Axicultus;
 
 		public static string OUTPPPrefix;
 
-		public static string PREPPPrefix;
+		private static string PREPPPrefix;
 
 		// First-slide pictures of the presentations listed in the PowerPoint tab (thumbnail style), kept across
 		// listings and across restarts, separate from the current process's slide images, so
@@ -736,9 +730,9 @@ namespace Axicultus;
 		// used first; only the cache's own file names).
 		public static string ExternalPreviewCacheDir => System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Axicultus Preview Cache") + "\\";
 
-		public static int OUTPPSequence = 0;
+		private static int OUTPPSequence = 0;
 
-		public static int PREPPSequence = 0;
+		private static int PREPPSequence = 0;
 
 		public static string OUTPPFullPath = "";
 
@@ -803,8 +797,6 @@ namespace Axicultus;
 
 		public static bool FindItemsFormOpen = false;
 
-		public static int Options_SelectedTabIndex = 0;
-
 		public static string CurFolderName = "";
 
 		public static int HB_MaxVersesSelection = 1000;
@@ -844,8 +836,6 @@ namespace Axicultus;
 		public static string InfoMainFontName;
 
 		public static int InfoMainFontSize = 12;
-
-		public static int InfoNotationFontSize = 10;
 
 		public static bool InfoMainShowAllButtons = false;
 
@@ -967,7 +957,7 @@ namespace Axicultus;
 
 		public static string ReferenceAlertPickSeparator = ",";
 
-		public static Font ReferenceAlertFont = new("Microsoft Sans Serif", 30f);
+		private static Font ReferenceAlertFont = new("Microsoft Sans Serif", 30f);
 
 		public static int TotalMusicFiles = -1;
 
@@ -1171,12 +1161,6 @@ namespace Axicultus;
 
 		public static bool LaunchShowUpdateDone = false;
 
-		public static bool TabSourceImagesChanged = false;
-
-		public static bool TabSourceExternalFilesChanged = false;
-
-		public static bool TabSourceMediaFolderFilesChanged = false;
-
 		public static Color ChangedBackColour1 = BlackScreenColour;
 
 		public static Color ChangedBackColour2 = BlackScreenColour;
@@ -1208,45 +1192,15 @@ namespace Axicultus;
 
 		public static SQLite.BoundQuery BibleSearchQuery;
 
-		public static bool HB_SequentialListing = true;
-
 		public static string HelpFile_Location;
 
 		//public static DBEngine DAODBEngine_definst = new DBEngine();//"DAO.DBEngine.120");
 
-		public static int MaxBackgroundStyleIndex;
-
-		public static string HTMLPublisher;
-
-		public static string HTMLWeb;
-
-		public static string HTMLInfo1;
-
-		public static bool HTMLMusicLink;
-
-		public static bool HTMLShowIndex;
-
-		public static bool HTMLShowChorusItalics;
-
-		public static bool HTMLShowNumbers;
-
-		public static bool HTMLShowBookRef;
-
-		public static bool HTMLShowUserRef;
-
-		public static bool HTMLDoubleByte;
-
-		public static int HTMLDocumentOption;
-
-		public static int HTMLRTFFontSize = 12;
-
-		public static string FindSearchPhrase = "";
-
-		public static string FindBibleSearchPhrase = "";
+		private static int MaxBackgroundStyleIndex;
 
 		public static int CurMainSelectedFolder = 1;
 
-		public static int MusicSymLen = " <#>".Length;
+		private static int MusicSymLen = " <#>".Length;
 
 		public static readonly double TopBorderFactor = 0.022000000476837159;
 
@@ -1324,8 +1278,6 @@ namespace Axicultus;
 
 		public static string CurPraiseBook;
 
-		public static string CurPraiseBookNotes = "";
-
 		public static string SelectedListName;
 
 		public static string InfoScreenDir;
@@ -1340,7 +1292,7 @@ namespace Axicultus;
 
 		public static string ImagesDir;
 
-		public static string PraiseOutputDir;
+		private static string PraiseOutputDir;
 
 		public static string ImportFromDir;
 
@@ -1353,7 +1305,7 @@ namespace Axicultus;
 		public static string MediaDir;
 
 		private static readonly Lazy<SessionTempDirectory> sessionTemp = new(() => new SessionTempDirectory());
-		public static string AxicultusTempDir => sessionTemp.Value.PathWithSeparator;
+		private static string AxicultusTempDir => sessionTemp.Value.PathWithSeparator;
 
 		internal static void ReleaseSessionTempDirectory()
 		{
@@ -1366,8 +1318,6 @@ namespace Axicultus;
 		public static string EditOpenDocumentDir;
 
 		public static string CurSession;
-
-		public static string CurSessionNotes = "";
 
 		public static string EditNotes = "";
 
@@ -1414,8 +1364,6 @@ namespace Axicultus;
 		public static int MediaCaptureDeviceNumber = 1;
 
 		public static string MediaOutputMonitorName = "";
-
-		public static bool MediaCurrentItemIsVideo = false;
 
 		public static bool MediaDoRotate = false;
 
@@ -1479,23 +1427,15 @@ namespace Axicultus;
 
 		public static bool FindItemMediaOnly = false;
 
-		public static bool FindItemNotationsOnly = false;
-
-		public static string FindItemWithKey = "";
-
-		public static string FindItemWithTiming = "";
-
 		public static bool FindItemUseDates = false;
 
 		public static DateTime FindItemDateFrom;
 
 		public static DateTime FindItemDateTo;
 
-		public static int FindBibleBookIndex = 0;
+		private static string BiblesListFileName = "";
 
-		public static string BiblesListFileName = "";
-
-		public static string UsageFileName = "";
+		private static string UsageFileName = "";
 
 		public static string DBFileName = "";
 
@@ -1504,8 +1444,6 @@ namespace Axicultus;
 		public static string ConnectStringUsageDB = "";
 
 		public static string ConnectStringBibleDB = "";
-
-		public static string ExportFileName = "";
 
 		public static int StartPresAt = 0;
 
@@ -1551,11 +1489,7 @@ namespace Axicultus;
 
 		public static int PanelBackColourTransparent = 1;
 
-		public static string SongFormatData = "";
-
 		public static string[] HeaderData = new string[255];
-
-		public static bool SaveShowOptions;
 
 		public static UsageMode AxicultusMode = UsageMode.Worship;
 
@@ -1574,8 +1508,6 @@ namespace Axicultus;
 		public static int ExternalMoveFolder;
 
 		public static int ExternalCopyFolder;
-
-		public static string GenHTMLDir;
 
 		public static readonly List<FolderGroup> PictureGroups = [];
 
@@ -1613,19 +1545,17 @@ namespace Axicultus;
 
 		public UnicodeEncoding UnicodeEncoder = new();
 
-		public static bool TimerFlashOn = false;
-
 		public static KeyDirection MainAction_MoveToItemKeyDirection = KeyDirection.Refresh;
 
 		public static ImageTransitionControl.TransitionAction MainAction_SongChanged_Transaction = ImageTransitionControl.TransitionAction.AsStored;
 
 		public static MPCType MPC_Type = MPCType.Session;
 
-		public static string DefaultBackgroundID = "";
+		private static string DefaultBackgroundID = "";
 
 		public static object missing = Missing.Value;
 
-		public static bool PriorScreenSaverState = false;
+		private static bool PriorScreenSaverState = false;
 
 		//daniel  ?占쏀겕占??占쎌씠占?4:3 , wide
 		public static bool isScreenWideMode = false;

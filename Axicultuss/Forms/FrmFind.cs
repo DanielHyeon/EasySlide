@@ -13,6 +13,18 @@ namespace Axicultus;
 
 	public partial class FrmFind : Form
 	{
+		private static int FindBibleBookIndex = 0;
+
+		private static string FindBibleSearchPhrase = "";
+
+		private static bool FindItemNotationsOnly = false;
+
+		private static string FindItemWithKey = "";
+
+		private static string FindItemWithTiming = "";
+
+		private static string FindSearchPhrase = "";
+
 		private const int WordListMax = 20;
 
 		private bool InitFormLoad = true;
@@ -70,7 +82,7 @@ namespace Axicultus;
 				}
 			}
 			Gf.FindSongQuery = null;
-			txtName.Text = Gf.FindSearchPhrase;
+			txtName.Text = FindSearchPhrase;
 			cbTitle.Checked = Gf.FindItemInTitle;
 			cbContents.Checked = Gf.FindItemInContents;
 			cbSongNumber.Checked = Gf.FindItemInSongNumber;
@@ -80,7 +92,7 @@ namespace Axicultus;
 			cbWriter.Checked = Gf.FindItemInWriter;
 			cbCopyright.Checked = Gf.FindItemInCopyright;
 			cbMusicOnly.Checked = Gf.FindItemMediaOnly;
-			cbNotationsOnly.Checked = Gf.FindItemNotationsOnly;
+			cbNotationsOnly.Checked = FindItemNotationsOnly;
 			cbUseDates.Checked = Gf.FindItemUseDates;
 			// Was DateTime.Parse(date.ToShortTimeString()), which kept only the time: both pickers always showed today.
 			CalendarFrom.Value = WithinPicker(CalendarFrom, Gf.FindItemDateFrom.Date);
@@ -100,7 +112,7 @@ namespace Axicultus;
 			}
 			TabControl1.TabPages[1].Enabled = true;
 			Gf.BibleSearchQuery = null;
-			PassageSearchBox.Text = Gf.FindBibleSearchPhrase;
+			PassageSearchBox.Text = FindBibleSearchPhrase;
 			InitFormLoad = true;
 			foreach (var version in Gf.BibleVersions)
 			{
@@ -108,8 +120,8 @@ namespace Axicultus;
 			}
 			InitFormLoad = false;
 			BibleLookup.SelectedIndex = Gf.BibleVersions.ContainsIndex(Gf.HB_CurVersionTabIndex) ? Gf.HB_CurVersionTabIndex : 0;
-			if (Gf.FindBibleBookIndex >= 0 && Gf.FindBibleBookIndex < BookLookup.Items.Count)
-				BookLookup.SelectedIndex = Gf.FindBibleBookIndex;
+			if (FindBibleBookIndex >= 0 && FindBibleBookIndex < BookLookup.Items.Count)
+				BookLookup.SelectedIndex = FindBibleBookIndex;
 			if (Gf.FindBibleVerses)
 			{
 				TabControl1.SelectedIndex = 1;
@@ -153,7 +165,7 @@ namespace Axicultus;
 			SongKey.Items.Add("Gbm");
 			SongKey.Items.Add("F#");
 			SongKey.Items.Add("F#m");
-			SongKey.Text = Gf.FindItemWithKey;
+			SongKey.Text = FindItemWithKey;
 		}
 
 		private void PopulateKeyTiming()
@@ -175,7 +187,7 @@ namespace Axicultus;
 				}
 			}
 
-			SongKey.Text = Gf.FindItemWithKey;
+			SongKey.Text = FindItemWithKey;
 			SongTiming.Items.Clear();
 			SongTiming.Items.Add("");
 			fullSearchString = "select DISTINCT Timing FROM SONG ORDER BY Timing";
@@ -194,7 +206,7 @@ namespace Axicultus;
 				}
 			}
 
-			SongTiming.Text = Gf.FindItemWithTiming;
+			SongTiming.Text = FindItemWithTiming;
 		}
 
 		private void BibleLookup_SelectedIndexChanged(object sender, EventArgs e)
@@ -256,7 +268,7 @@ namespace Axicultus;
 					return;
 				}
 				txtName.Text = DataUtil.Trim(txtName.Text);
-				Gf.FindSearchPhrase = txtName.Text;
+				FindSearchPhrase = txtName.Text;
 				Gf.FindItemInTitle = cbTitle.Checked;
 				Gf.FindItemInContents = cbContents.Checked;
 				Gf.FindItemInSongNumber = cbSongNumber.Checked;
@@ -266,9 +278,9 @@ namespace Axicultus;
 				Gf.FindItemInWriter = cbWriter.Checked;
 				Gf.FindItemInCopyright = cbCopyright.Checked;
 				Gf.FindItemMediaOnly = cbMusicOnly.Checked;
-				Gf.FindItemNotationsOnly = cbNotationsOnly.Checked;
-				Gf.FindItemWithKey = SongKey.Text;
-				Gf.FindItemWithTiming = SongTiming.Text;
+				FindItemNotationsOnly = cbNotationsOnly.Checked;
+				FindItemWithKey = SongKey.Text;
+				FindItemWithTiming = SongTiming.Text;
 				Gf.FindItemUseDates = cbUseDates.Checked;
 				Gf.FindItemDateFrom = CalendarFrom.Value;
 				Gf.FindItemDateTo = CalendarTo.Value;
@@ -282,9 +294,9 @@ namespace Axicultus;
 					InLicAdmin = Gf.FindItemInLicAdmin,
 					InWriter = Gf.FindItemInWriter,
 					InCopyright = Gf.FindItemInCopyright,
-					NotationsOnly = Gf.FindItemNotationsOnly,
-					Key = Gf.FindItemWithKey,
-					Timing = Gf.FindItemWithTiming,
+					NotationsOnly = FindItemNotationsOnly,
+					Key = FindItemWithKey,
+					Timing = FindItemWithTiming,
 					UseDates = Gf.FindItemUseDates,
 					DateFrom = Gf.FindItemDateFrom,
 					DateTo = Gf.FindItemDateTo,
@@ -303,8 +315,8 @@ namespace Axicultus;
 				{
 					Gf.HB_CurVersionTabIndex = BibleLookup.SelectedIndex;
 					Gf.BibleSearchQuery = bibleSearchQuery;
-					Gf.FindBibleSearchPhrase = PassageSearchBox.Text;
-					Gf.FindBibleBookIndex = BookLookup.SelectedIndex;
+					FindBibleSearchPhrase = PassageSearchBox.Text;
+					FindBibleBookIndex = BookLookup.SelectedIndex;
 					Gf.FindItemsRequested = true;
 				}
 			}

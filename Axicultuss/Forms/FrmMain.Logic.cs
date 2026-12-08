@@ -234,7 +234,7 @@ public partial class FrmMain : Form
                 return;
             }
             bool formatWasEmpty = false;
-            Gf.SongFormatData = "";
+            SongFormatData = "";
             Gf.PreviewItem.UseDefaultFormat = false;
             if (Gf.PreviewItem.Type == "I")
             {
@@ -244,8 +244,8 @@ public partial class FrmMain : Form
             {
                 formatWasEmpty = true;
             }
-            Gf.SongFormatData = WorshipListItems.Items[selectedIndex].SubItems[2].Text;
-            Gf.LoadIndividualFormatData(ref Gf.PreviewItem, Gf.SongFormatData);
+            SongFormatData = WorshipListItems.Items[selectedIndex].SubItems[2].Text;
+            Gf.LoadIndividualFormatData(ref Gf.PreviewItem, SongFormatData);
             UpdateFormatFields();
             if (formatWasEmpty)
             {
@@ -618,7 +618,7 @@ public partial class FrmMain : Form
                             nameEnd = entry.Length + 1;
                         }
                         string displayName = DataUtil.Mid(entry, idEnd + 1, nameEnd - (idEnd + 1));
-                        Gf.WorshipListIDOK = true;
+                        WorshipListIDOK = true;
                         WriteItemtoPraiseBook(connection, LegacyListReference.FromFields(DataUtil.Left(entry, 1), fNum_ID, displayName), displayName, "");
                     }
                     entry = "";
@@ -646,7 +646,7 @@ public partial class FrmMain : Form
                 bool found = false;
                 try
                 {
-                    DataRow dr = SongQueries.FindListEntry(connection, Gf.WorshipListIDOK, listItemId, DisplayName1, Gf.WorshipListIDOK ? 0 : Gf.GetFolderNumber(FolderName));
+                    DataRow dr = SongQueries.FindListEntry(connection, WorshipListIDOK, listItemId, DisplayName1, WorshipListIDOK ? 0 : Gf.GetFolderNumber(FolderName));
                     if (dr != null)
                     {
                         if (DataUtil.GetDataInt(dr, "FolderNo") > 0 && Gf.Folders[DataUtil.GetDataInt(dr, "FolderNo")].Use > 0)
@@ -1034,7 +1034,7 @@ public partial class FrmMain : Form
                     BibleText.Text = "";
                     BibleUserLookup.Text = "";
                     Gf.LoadBiblePassagesFromTabIndex(TabBibleVersions.SelectedIndex, BookLookup, ref BibleText, Gf.HB_ShowVerses);
-                    Gf.HB_SequentialListing = true;
+                    HB_SequentialListing = true;
                     ShowStatusBarSummary();
                     Cursor = Cursors.Default;
                 }
@@ -1053,7 +1053,7 @@ public partial class FrmMain : Form
                 BibleText.Text = "";
                 BibleUserLookup.Text = "";
                 Gf.LoadBiblePassagesFromTabIndex(TabBibleVersions.SelectedIndex, BookLookup, ref BibleText, Gf.HB_ShowVerses);
-                Gf.HB_SequentialListing = true;
+                HB_SequentialListing = true;
                 ShowStatusBarSummary();
                 Cursor = Cursors.Default;
             }
@@ -1187,7 +1187,7 @@ public partial class FrmMain : Form
                 }
             }
             int verseCount = lastVerse - firstVerse + 1;
-            if (Gf.HB_SequentialListing)
+            if (HB_SequentialListing)
             {
                 if (verseCount > Gf.HB_MaxVersesSelection)
                 {
@@ -1208,7 +1208,7 @@ public partial class FrmMain : Form
                 BibleText.SelectionLength = Gf.HB_VersesLocation[lastVerse].Start - Gf.HB_VersesLocation[firstVerse].Start + Gf.HB_VersesLocation[lastVerse].Length - 2;
             }
             BibleText.ScrollToCaret();
-            if (Gf.HB_SequentialListing)
+            if (HB_SequentialListing)
             {
                 string startReference = Convert.ToString(Gf.HB_VersesLocation[firstVerse].Chapter) + ":" + Convert.ToString(Gf.HB_VersesLocation[firstVerse].Verse);
                 string endReference = " - " + Convert.ToString(Gf.HB_VersesLocation[lastVerse].Chapter) + ":" + Convert.ToString(Gf.HB_VersesLocation[lastVerse].Verse);
@@ -1283,16 +1283,16 @@ public partial class FrmMain : Form
     private string LoadWorshipList(int DataType, string InFileName)
     {
         Gf.StartPresAt = 0;
-        string result = LoadIndexFile(DataType, InFileName, ref WorshipListItems, UsageMode.Worship, ref Gf.CurSessionNotes);
+        string result = LoadIndexFile(DataType, InFileName, ref WorshipListItems, UsageMode.Worship, ref CurSessionNotes);
         WriteDebugLog($"LoadWorshipList() completed - Items loaded in ListView: {WorshipListItems.Items.Count}");
-        PreviewNotes.Text = Gf.CurSessionNotes;
+        PreviewNotes.Text = CurSessionNotes;
         return result;
     }
 
     private void LoadPraiseBook(int DataType)
     {
         string inFileName = Gf.PraiseBookDir + Gf.CurPraiseBook + ".json";
-        LoadIndexFile(DataType, inFileName, ref PraiseBookItems, UsageMode.PraiseBook, ref Gf.CurPraiseBookNotes);
+        LoadIndexFile(DataType, inFileName, ref PraiseBookItems, UsageMode.PraiseBook, ref CurPraiseBookNotes);
     }
 
     /// <summary>
@@ -1321,7 +1321,7 @@ public partial class FrmMain : Form
                 return "";
             }
             string format = document.FormatData ?? "";
-            Gf.WorshipListIDOK = Gf.SystemID == document.SystemId;
+            WorshipListIDOK = Gf.SystemID == document.SystemId;
             if (DataType == 2) return format;
             Gf.LoadHeaderData(format, ref Gf.HeaderData, '>');
             Gf.ApplyHeaderData();
@@ -1385,11 +1385,11 @@ public partial class FrmMain : Form
             {
                 string entry = DataUtil.Trim(DataUtil.Mid(InContents, entryStart, entryEnd - entryStart));
                 int formatStart = 0;
-                Gf.SongFormatData = "";
+                SongFormatData = "";
                 formatStart = entry.IndexOf('*');
                 if (formatStart >= 0)
                 {
-                    Gf.SongFormatData = DataUtil.Trim(DataUtil.Right(entry, entry.Length - formatStart - 1));
+                    SongFormatData = DataUtil.Trim(DataUtil.Right(entry, entry.Length - formatStart - 1));
                     entry = DataUtil.Trim(DataUtil.Left(entry, formatStart));
                 }
                 if (entry != "")
@@ -1412,10 +1412,10 @@ public partial class FrmMain : Form
                     }
                     string displayName = DataUtil.Mid(entry, idEnd + 1, nameEnd - (idEnd + 1));
                     string inSym = DataUtil.Left(entry, 1);
-                    Gf.WorshipListIDOK = true;
-                    DataUtil.Convertv32FormatString(ref Gf.SongFormatData, '*');
+                    WorshipListIDOK = true;
+                    DataUtil.Convertv32FormatString(ref SongFormatData, '*');
 
-                    WriteItemtoWorshipList(connection, LegacyListReference.FromFields(inSym, fNum_ID, displayName), displayName, "", Gf.SongFormatData, -1);
+                    WriteItemtoWorshipList(connection, LegacyListReference.FromFields(inSym, fNum_ID, displayName), displayName, "", SongFormatData, -1);
 
 
                 }
@@ -1469,7 +1469,7 @@ public partial class FrmMain : Form
         {
             var document = ServiceListDocument.Read(File.ReadAllText(InFileName));
             using var connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
-            Gf.WorshipListIDOK = Gf.SystemID == document.SystemId;
+            WorshipListIDOK = Gf.SystemID == document.SystemId;
             InNotes += document.Notes;
             foreach (var entry in document.Items)
             {
@@ -1503,7 +1503,7 @@ public partial class FrmMain : Form
             bool found = false;
             try
             {
-                DataRow dr = SongQueries.FindListEntry(connection, Gf.WorshipListIDOK, listItemId, DisplayName1, Gf.WorshipListIDOK ? 0 : Gf.GetFolderNumber(FolderName));
+                DataRow dr = SongQueries.FindListEntry(connection, WorshipListIDOK, listItemId, DisplayName1, WorshipListIDOK ? 0 : Gf.GetFolderNumber(FolderName));
                 if (dr != null)
                 {
                     if (DataUtil.GetDataInt(dr, "FolderNo") > 0 && Gf.Folders[DataUtil.GetDataInt(dr, "FolderNo")].Use > 0)
@@ -1707,7 +1707,7 @@ public partial class FrmMain : Form
             try { if (System.IO.File.Exists(filePath)) fileSizeBefore = new System.IO.FileInfo(filePath).Length; } catch { }
             WriteDebugLog($"Saving to file: {filePath} (size before: {fileSizeBefore} bytes)");
 
-            bool saveResult = gfFileHelpers.SaveIndexFile(filePath, ref WorshipListItems, UsageMode.Worship, SaveAllItems: true, "", Gf.CurSessionNotes);
+            bool saveResult = gfFileHelpers.SaveIndexFile(filePath, ref WorshipListItems, UsageMode.Worship, SaveAllItems: true, "", CurSessionNotes);
 
             // Get file size AFTER save and count items in file
             WriteDebugLog($"Saved {WorshipListItems.Items.Count} list entries to {filePath}: {saveResult}");

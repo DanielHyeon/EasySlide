@@ -11,6 +11,8 @@ namespace Axicultus;
 
 	public partial class FrmLaunchShow : Form
 	{
+		private static bool MediaCurrentItemIsVideo = false;
+
 		public delegate void Message(int MsgCode, string MsgString);
 
 		private enum MediaPlayerWindowAction
@@ -252,14 +254,14 @@ namespace Axicultus;
 		public void Remote_ItemIsVideo()
 		{
 			Gf.LiveItem.Format.MediaTransparent = true;
-			Gf.MediaCurrentItemIsVideo = true;
+			MediaCurrentItemIsVideo = true;
 			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 			Gf.MinimizePowerPointWindows(ref Gf.LivePP);
 		}
 
 		public static void Remote_ItemIsNotVideo()
 		{
-			Gf.MediaCurrentItemIsVideo = false;
+			MediaCurrentItemIsVideo = false;
 			Gf.LiveItem.Format.MediaTransparent = false;
 		}
 
@@ -1775,7 +1777,7 @@ namespace Axicultus;
 			MediaBackgroundStyle mediaBackgroundStyle = Gf.GetMediaBackgroundType(InItem, UpdateVariables: true);
 			if (InItem.Format.MediaOption == 3 && ReLoadIfCaptureDevice)
 			{
-				mediaBackgroundStyle = ((!Gf.MediaCurrentItemIsVideo) ? MediaBackgroundStyle.Audio : MediaBackgroundStyle.Video);
+				mediaBackgroundStyle = ((!MediaCurrentItemIsVideo) ? MediaBackgroundStyle.Audio : MediaBackgroundStyle.Video);
 			}
 			Gf.FormatText(ref InItem, Gf.PanelBackColour, Gf.PanelBackColourTransparent, Gf.PanelTextColour, Gf.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 			Gf.FormatDisplayLyrics(ref InItem, PrepareSlides: true, UseStoredSequence: true);
@@ -1793,7 +1795,7 @@ namespace Axicultus;
 				break;
 			case MediaBackgroundStyle.SameAsPrevious:
 				RefreshLiveMediaMonitor();
-				playingMedia = ((!Gf.MediaCurrentItemIsVideo) ? MediaBackgroundStyle.Audio : MediaBackgroundStyle.Video);
+				playingMedia = ((!MediaCurrentItemIsVideo) ? MediaBackgroundStyle.Audio : MediaBackgroundStyle.Video);
 				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_ItemPlayingStatus);
 				if (!CurMediaPlayingStatus)
 				{
@@ -1813,12 +1815,12 @@ namespace Axicultus;
 				!string.IsNullOrEmpty(InItem.Format.HeaderData[56]);
 			if (playingMedia == MediaBackgroundStyle.Video && itemHasExplicitMedia)
 			{
-				Gf.MediaCurrentItemIsVideo = true;
+				MediaCurrentItemIsVideo = true;
 				InItem.Format.MediaTransparent = MediaOnAudience;
 			}
         else
 			{
-				Gf.MediaCurrentItemIsVideo = false;
+				MediaCurrentItemIsVideo = false;
 				InItem.Format.MediaTransparent = false;
 			}
 			if (Gf.ShowLiveCam)
