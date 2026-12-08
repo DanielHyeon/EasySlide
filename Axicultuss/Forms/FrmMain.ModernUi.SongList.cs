@@ -270,7 +270,7 @@ public partial class FrmMain
         {
             DbConnection connection;
             DbDataReader reader;
-            (connection, reader) = DbController.GetDataReader(Gf.ConnectStringMainDB, query, ("@folder", folderNumber));
+            (connection, reader) = DbController.GetDataReader(Gf.Paths.MainDbConnection, query, ("@folder", folderNumber));
             using (connection)
             using (reader)
             {

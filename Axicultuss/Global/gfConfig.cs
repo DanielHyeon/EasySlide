@@ -119,10 +119,10 @@ namespace Axicultus;
 
 		public static bool InitAxicultusDir()
 		{
-			RootAxicultusDir = RegUtil.GetRegValue("config", "root_directory", DefaultAxicultusDir);
-			if (string.IsNullOrEmpty(RootAxicultusDir))
+			Paths.Root = RegUtil.GetRegValue("config", "root_directory", DefaultAxicultusDir);
+			if (string.IsNullOrEmpty(Paths.Root))
 			{
-				RootAxicultusDir = DefaultAxicultusDir;
+				Paths.Root = DefaultAxicultusDir;
 			}
 
 			CheckAndUpdateVersion();
@@ -133,11 +133,11 @@ namespace Axicultus;
 				return false;
 			}
 
-			RegUtil.SaveRegValue("config", "root_directory", RootAxicultusDir);
+			RegUtil.SaveRegValue("config", "root_directory", Paths.Root);
 			ValidateID();
 
-			DBFileName = ProductStorage.SongDatabase(RootAxicultusDir);
-			bool databaseExists = File.Exists(DBFileName);
+			Paths.MainDbFile = ProductStorage.SongDatabase(Paths.Root);
+			bool databaseExists = File.Exists(Paths.MainDbFile);
 
 			HandleDatabaseRestoration(databaseExists);
 
@@ -235,11 +235,11 @@ namespace Axicultus;
 		/// </summary>
 		private static void InitializeDatabasePaths()
 		{
-			UsageFileName = RootAxicultusDir + DefaultDBDir + DefaultUsageFilename.Replace(".mdb", ".db");
-			BiblesListFileName = RootAxicultusDir + DefaultDBDir + DefaultBibleDBFilename.Replace(".mdb", ".db");
-			ConnectStringMainDB = DbController.ConnectionStringForFile(DBFileName);
-			ConnectStringUsageDB = DbController.ConnectionStringForFile(UsageFileName);
-			ConnectStringBibleDB = DbController.ConnectionStringForFile(BiblesListFileName);
+			Paths.UsageDbFile = Paths.Root + DefaultDBDir + DefaultUsageFilename.Replace(".mdb", ".db");
+			Paths.BibleDbFile = Paths.Root + DefaultDBDir + DefaultBibleDBFilename.Replace(".mdb", ".db");
+			Paths.MainDbConnection = DbController.ConnectionStringForFile(Paths.MainDbFile);
+			Paths.UsageDbConnection = DbController.ConnectionStringForFile(Paths.UsageDbFile);
+			Paths.BibleDbConnection = DbController.ConnectionStringForFile(Paths.BibleDbFile);
 		}
 
 		/// <summary>
@@ -266,7 +266,7 @@ namespace Axicultus;
 			//{
 			//	return false;
 			//}
-			HelpFile_Location = ProductStorage.HelpFileIn(Path.Combine(Application.StartupPath, "Sys"));
+			Paths.HelpFile = ProductStorage.HelpFileIn(Path.Combine(Application.StartupPath, "Sys"));
 			MusicSymLen = MusicSym.Length;
 			MaxBackgroundStyleIndex = BackPattern.MaxStyleIndex;
 			ListFormat.ShowScreenColour[0] = DefaultBackColour;
@@ -286,15 +286,15 @@ namespace Axicultus;
 				return false;
 			}
 			// Song dates written by older versions in a regional format become yyyy-MM-dd (no change when all are).
-			NormalizeLastModified(ConnectStringMainDB);
+			NormalizeLastModified(Paths.MainDbConnection);
 
 			LoadSavedData();
 
 			DisplayInfo.SizeLaunchDisplay();
 			Show.ResetToggles();
 
-			AlertsDataFile = RootAxicultusDir + DefaultDBDir + DefaultAlertsFilename;
-			ParentalDataFile = RootAxicultusDir + DefaultDBDir + DefaultParentalFilename;
+			Paths.AlertsFile = Paths.Root + DefaultDBDir + DefaultAlertsFilename;
+			Paths.ParentalFile = Paths.Root + DefaultDBDir + DefaultParentalFilename;
 			
 			InitializeItemInstances();
 			SetListViewColumns(ListViewNotations, 5);
@@ -341,11 +341,11 @@ namespace Axicultus;
 
 		public static bool ValidateRootFolder()
 		{
-			if (DataUtil.Right(RootAxicultusDir, 1) != "\\")
+			if (DataUtil.Right(Paths.Root, 1) != "\\")
 			{
-				RootAxicultusDir += "\\";
+				Paths.Root += "\\";
 			}
-			if (Directory.Exists(RootAxicultusDir))
+			if (Directory.Exists(Paths.Root))
 			{
 				return true;
 			}
@@ -353,13 +353,13 @@ namespace Axicultus;
 			{
 				if (ApplicationFirstRun)
 				{
-					if (FileUtil.MakeDir(RootAxicultusDir))
+					if (FileUtil.MakeDir(Paths.Root))
 					{
 						RestoreSongsDatabase = true;
 						RestoreBackgroundImages();
 						return true;
 					}
-					MessageOverSplashScreen(UiText.Format("gfConfig", "CreateWorkingFolderFailed", RootAxicultusDir));
+					MessageOverSplashScreen(UiText.Format("gfConfig", "CreateWorkingFolderFailed", Paths.Root));
 					return false;
 				}
 			}
@@ -565,7 +565,7 @@ namespace Axicultus;
 				return false;
 			}
 
-			return ExecuteWithConnection(ConnectStringMainDB, connection =>
+			return ExecuteWithConnection(Paths.MainDbConnection, connection =>
 			{
 				if (connection == null)
 				{
@@ -626,13 +626,13 @@ namespace Axicultus;
 		private static void SaveConfigurationValues()
 		{
 
-			RegUtil.SaveRegValue("config", "root_directory", RootAxicultusDir);
+			RegUtil.SaveRegValue("config", "root_directory", Paths.Root);
 			RegUtil.SaveRegValue("config", "current_session", CurSession);
 			RegUtil.SaveRegValue("config", "current_praisebook", CurPraiseBook);
-			RegUtil.SaveRegValue("config", "export_dir", ExportToDir);
-			RegUtil.SaveRegValue("config", "import_dir", ImportFromDir);
-			RegUtil.SaveRegValue("config", "praiseoutput_dir", PraiseOutputDir);
-			RegUtil.SaveRegValue("config", "media_dir", MediaDir);
+			RegUtil.SaveRegValue("config", "export_dir", Paths.ExportToDir);
+			RegUtil.SaveRegValue("config", "import_dir", Paths.ImportFromDir);
+			RegUtil.SaveRegValue("config", "praiseoutput_dir", Paths.PraiseOutputDir);
+			RegUtil.SaveRegValue("config", "media_dir", Paths.MediaDir);
 
 			SaveOptionsValues();
 			SaveLicenceConfigSettings();
@@ -663,7 +663,7 @@ namespace Axicultus;
 			}
 			for (int i = 0; i < MAXSONGSFOLDERS; i++)
 			{
-				ResetFolder(i, "", ConnectStringMainDB);
+				ResetFolder(i, "", Paths.MainDbConnection);
 			}
 			return true;
 		}

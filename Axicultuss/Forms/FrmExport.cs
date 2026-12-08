@@ -50,7 +50,7 @@ public partial class FrmExport : Form
 			ExportItem.Initialise();
 			SongsList.Sorting = SortOrder.None;
 			Preferred_Ext = ".xml";
-			tbExportTo.Text = ((ExportFileName != "") ? ExportFileName : GetLowestFileNum(Gf.DocumentsDir + "Export_" + DateTime.Today.ToString("yyyy-MM-dd"), Preferred_Ext));
+			tbExportTo.Text = ((ExportFileName != "") ? ExportFileName : GetLowestFileNum(Gf.Paths.DocumentsDir + "Export_" + DateTime.Today.ToString("yyyy-MM-dd"), Preferred_Ext));
 		}
 
 		private void BuildFolderList()
@@ -97,7 +97,7 @@ public partial class FrmExport : Form
 				{
 					Cursor = Cursors.WaitCursor;
 
-					using DataTable datatable = DbController.GetDataTable(Gf.ConnectStringMainDB, exportQuery, dates?.Parameters ?? []);
+					using DataTable datatable = DbController.GetDataTable(Gf.Paths.MainDbConnection, exportQuery, dates?.Parameters ?? []);
 
 					if (datatable.Rows.Count > 0)
 					{
@@ -267,7 +267,7 @@ public partial class FrmExport : Form
 		private void Export_FileName_Click(object sender, EventArgs e)
 		{
 			saveFileDialog1.Filter = UiText.Format(nameof(FrmExport), "ExportFilter", "*.xml", "*.esf", "*.esn", "*.json");
-			saveFileDialog1.InitialDirectory = Gf.ExportToDir;
+			saveFileDialog1.InitialDirectory = Gf.Paths.ExportToDir;
 			string InFileName = tbExportTo.Text;
 			saveFileDialog1.FileName = Gf.GetDisplayNameOnly(ref InFileName, UpdateByRef: false, KeepExt: false);
 			saveFileDialog1.OverwritePrompt = false;
@@ -278,7 +278,7 @@ public partial class FrmExport : Form
 				string str = DataUtil.Left(saveFileDialog1.FileName, saveFileDialog1.FileName.Length - extension.Length);
 				tbExportTo.Text = str + extension;
 				ExportFileName = tbExportTo.Text;
-				Gf.ExportToDir = Path.GetDirectoryName(tbExportTo.Text) + "\\";
+				Gf.Paths.ExportToDir = Path.GetDirectoryName(tbExportTo.Text) + "\\";
 				string extension2 = Path.GetExtension(tbExportTo.Text);
 				Preferred_Ext = ValidateExportExtension(extension2);
 				RegUtil.SaveRegValue("settings", "export_ext", Preferred_Ext);
@@ -653,7 +653,7 @@ public partial class FrmExport : Form
 				return new DataTable();
 			}
 			string query = "select * from SONG where SONGID in (" + string.Join(",", ids) + ")";
-			return DbController.GetDataTable(Gf.ConnectStringMainDB, query);
+			return DbController.GetDataTable(Gf.Paths.MainDbConnection, query);
 		}
 
 		private static Dictionary<int, DataRow> BuildSongRowMap(DataTable dt)

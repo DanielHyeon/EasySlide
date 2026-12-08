@@ -166,12 +166,12 @@ public sealed class DatabaseQueryTests
     {
         MonitorPresentationTests.RunOnSta(() =>
         {
-            string original = Gf.ConnectStringMainDB;
+            string original = Gf.Paths.MainDbConnection;
             string path = Path.GetTempFileName();
             try
             {
-                Gf.ConnectStringMainDB = DbController.ConnectionStringForFile(path);
-                using var connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
+                Gf.Paths.MainDbConnection = DbController.ConnectionStringForFile(path);
+                using var connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
                 using var command = connection.CreateCommand();
                 command.CommandText = """
                     CREATE TABLE SONG (SongID INTEGER PRIMARY KEY, FolderNo INTEGER, OldFolder INTEGER, LastModified TEXT);
@@ -195,7 +195,7 @@ public sealed class DatabaseQueryTests
             }
             finally
             {
-                Gf.ConnectStringMainDB = original;
+                Gf.Paths.MainDbConnection = original;
                 File.Delete(path);
             }
         });
@@ -206,13 +206,13 @@ public sealed class DatabaseQueryTests
     {
         MonitorPresentationTests.RunOnSta(() =>
         {
-            string original = Gf.ConnectStringMainDB;
+            string original = Gf.Paths.MainDbConnection;
             string[] names = Gf.Folders.Select(folder => folder.Name).ToArray();
             string path = Path.GetTempFileName();
             try
             {
-                Gf.ConnectStringMainDB = DbController.ConnectionStringForFile(path);
-                using (var connection = DbController.GetDbConnection(Gf.ConnectStringMainDB))
+                Gf.Paths.MainDbConnection = DbController.ConnectionStringForFile(path);
+                using (var connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection))
                 using (var command = connection.CreateCommand())
                 {
                     command.CommandText = """
@@ -237,7 +237,7 @@ public sealed class DatabaseQueryTests
 
                 bool done = Gf.SwapFolderNumbers(order);
 
-                using var check = DbController.GetDbConnection(Gf.ConnectStringMainDB);
+                using var check = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
                 using var read = check.CreateCommand();
                 read.CommandText = "SELECT group_concat(SongID || ':' || FolderNo || ':' || OldFolder, ' ') FROM (SELECT * FROM SONG ORDER BY SongID)";
                 Assert.Equal("1:2:0 2:1:0 3:0:2 4:0:1 5:3:0", read.ExecuteScalar());
@@ -247,7 +247,7 @@ public sealed class DatabaseQueryTests
             }
             finally
             {
-                Gf.ConnectStringMainDB = original;
+                Gf.Paths.MainDbConnection = original;
                 for (int i = 0; i < names.Length; i++) Gf.Folders[i].Name = names[i];
                 ResetFolderNameIndex();
                 System.Data.SQLite.SQLiteConnection.ClearAllPools();
@@ -263,12 +263,12 @@ public sealed class DatabaseQueryTests
     [Fact]
     public void ExportResetRecognizesTheSameDatabaseDespiteDifferentConnectionOptions()
     {
-        string original = Gf.ConnectStringMainDB;
+        string original = Gf.Paths.MainDbConnection;
         string path = Path.GetTempFileName();
         try
         {
-            Gf.ConnectStringMainDB = DbController.ConnectionStringForFile(path);
-            using var connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
+            Gf.Paths.MainDbConnection = DbController.ConnectionStringForFile(path);
+            using var connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
             using var command = connection.CreateCommand();
             command.CommandText = "CREATE TABLE Folder (FolderNo INTEGER); INSERT INTO Folder VALUES (1)";
             command.ExecuteNonQuery();
@@ -279,7 +279,7 @@ public sealed class DatabaseQueryTests
         }
         finally
         {
-            Gf.ConnectStringMainDB = original;
+            Gf.Paths.MainDbConnection = original;
             File.Delete(path);
         }
     }

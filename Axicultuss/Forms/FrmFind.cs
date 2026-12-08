@@ -178,7 +178,7 @@ namespace Axicultus;
 			SongKey.Items.Clear();
 			SongKey.Items.Add("");
 			string fullSearchString = "select DISTINCT Key FROM SONG ORDER BY Key";
-			using DataTable datatable1 = DbController.GetDataTable(Gf.ConnectStringMainDB, fullSearchString);
+			using DataTable datatable1 = DbController.GetDataTable(Gf.Paths.MainDbConnection, fullSearchString);
 
 			if (datatable1.Rows.Count > 0)
 			{
@@ -197,7 +197,7 @@ namespace Axicultus;
 			SongTiming.Items.Add("");
 			fullSearchString = "select DISTINCT Timing FROM SONG ORDER BY Timing";
 
-			using DataTable datatable2 = DbController.GetDataTable(Gf.ConnectStringMainDB, fullSearchString);
+			using DataTable datatable2 = DbController.GetDataTable(Gf.Paths.MainDbConnection, fullSearchString);
 
 			if (datatable2.Rows.Count > 0)
 			{

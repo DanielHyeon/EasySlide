@@ -297,14 +297,14 @@ public partial class FrmImport : Form
 		private void LocationBtn_Click(object sender, EventArgs e)
 		{
 			OpenFileDialog1.Filter = UiText.Format(nameof(FrmImport), "ImportFilter", "*.esf,*.est,*.esn,*.xml,*.json", "*.esf;*.est;*.esn;*.xml;*.json", "*.mdb");
-			OpenFileDialog1.InitialDirectory = Gf.ImportFromDir;
+			OpenFileDialog1.InitialDirectory = Gf.Paths.ImportFromDir;
 			OpenFileDialog1.AddExtension = true;
 			OpenFileDialog1.DefaultExt = "*.xml";
 			OpenFileDialog1.FileName = "";
 			if (OpenFileDialog1.ShowDialog() == DialogResult.OK)
 			{
 				tbImportFrom.Text = OpenFileDialog1.FileName;
-				Gf.ImportFromDir = Path.GetDirectoryName(tbImportFrom.Text) + "\\";
+				Gf.Paths.ImportFromDir = Path.GetDirectoryName(tbImportFrom.Text) + "\\";
 				BuildImportFolderList();
 			}
 		}
@@ -396,8 +396,8 @@ public partial class FrmImport : Form
 				//DataTable dt = DbController.GetDataTable(connection, fullSearchString);
 
 				// GetDbConnection opens a new connection for each call, so this method owns it.
-				using DbConnection connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
-				//Database daoDb = DbDaoController.GetDaoDb(Gf.ConnectStringMainDB);
+				using DbConnection connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
+				//Database daoDb = DbDaoController.GetDaoDb(Gf.Paths.MainDbConnection);
 
 				foreach (DataRow row in dataTable.Rows)
 				{
@@ -474,7 +474,7 @@ public partial class FrmImport : Form
 				int total = songs.Count();
 				input.Position = 0;
 				int destination = Gf.GetFolderNumber(SongFolder.SelectedItems[0].Text);
-				using var connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
+				using var connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
 				ProgressBar1.Value = 0;
 				ProgressBar1.Visible = true;
 				int processed = 0;
@@ -569,7 +569,7 @@ public partial class FrmImport : Form
 			{
 				if (InSongID < 1)
 				{
-					if (Gf.InsertItemIntoDatabase(Gf.ConnectStringMainDB, InItem) <= 0)
+					if (Gf.InsertItemIntoDatabase(Gf.Paths.MainDbConnection, InItem) <= 0)
 					{
 						listItem.SubItems.Add(UiText.Get(nameof(FrmImport), "InsertFailed"));
 						return;
@@ -579,7 +579,7 @@ public partial class FrmImport : Form
 				}
 				else
 				{
-					if (!Gf.UpdateDatabaseItem(Gf.ConnectStringMainDB, InItem, InSongID))
+					if (!Gf.UpdateDatabaseItem(Gf.Paths.MainDbConnection, InItem, InSongID))
 					{
 						listItem.SubItems.Add(UiText.Get(nameof(FrmImport), "UpdateFailed"));
 						return;
@@ -660,7 +660,7 @@ public partial class FrmImport : Form
 			string[] songBlocks = InString.Split('\u0001');
 			var selectedFolders = GetSelectedImportFolders();
 
-			using DbConnection connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
+			using DbConnection connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
 
 			ProgressBar1.Visible = true;
 			listViewItem = SongsList.Items.Add("");
@@ -923,7 +923,7 @@ public partial class FrmImport : Form
 			int progressPercent = 0;
 			int folderNumber = Gf.GetFolderNumber(SongFolder.SelectedItems[0].Text);
 
-			using DbConnection connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
+			using DbConnection connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
 
 			foreach (DataRow dr in dataTable.Rows)
 			{
@@ -1077,7 +1077,7 @@ public partial class FrmImport : Form
 			if (ReadSourceCdTitles(@"D:\Source CD\hymnindex.htm", songTitles))
 			{
 
-				using DbConnection connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
+				using DbConnection connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
 				try
 				{
 					ListViewItem listViewItem = new();

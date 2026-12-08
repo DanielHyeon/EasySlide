@@ -143,7 +143,7 @@ internal sealed class ListDefaultFormat
 		headerValue = Numeric(55);
 		MediaCaptureDeviceNumber = ((headerValue is < 1 or > 5) ? 1 : headerValue);
 		MediaOutputMonitorName = header[56];
-		BackgroundPicture = ProductStorage.ResolveLegacyBackground(header[61], Gf.RootAxicultusDir);
+		BackgroundPicture = ProductStorage.ResolveLegacyBackground(header[61], Gf.Paths.Root);
 		headerValue = Numeric(62);
 		BackgroundMode = (ImageMode)((headerValue is < 0 or > 2) ? 2 : headerValue);
 		headerValue = Numeric(63);

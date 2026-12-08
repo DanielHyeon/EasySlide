@@ -409,7 +409,7 @@ namespace Axicultus;
 		private void LocationBtn_MouseUp(object sender, MouseEventArgs e)
 		{
 			OpenFileDialog1.Filter = gfFileHelpers.GetOpenFileDialogMediaString();
-			OpenFileDialog1.InitialDirectory = Gf.MediaDir;
+			OpenFileDialog1.InitialDirectory = Gf.Paths.MediaDir;
 			OpenFileDialog1.AddExtension = true;
 			tbSourceLocation.Text = DataUtil.Trim(tbSourceLocation.Text);
 			OpenFileDialog1.FileName = tbSourceLocation.Text;

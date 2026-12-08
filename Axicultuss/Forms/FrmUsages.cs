@@ -123,11 +123,11 @@ namespace Axicultus;
 			try
 			{
 				//daniel ���� �ӵ��� ������ �ϱ�����OledataReader ���
-				//OleDbConnection connection = new OleDbConnection(Gf.ConnectStringUsageDB);
+				//OleDbConnection connection = new OleDbConnection(Gf.Paths.UsageDbConnection);
 				//connection.Open();
-				//using (OleDbConnection daoDb = DatabaseController.GetOleDbConnection(Gf.ConnectStringUsageDB))
+				//using (OleDbConnection daoDb = DatabaseController.GetOleDbConnection(Gf.Paths.UsageDbConnection))
 
-				using DbConnection connection = DbController.GetDbConnection(Gf.ConnectStringUsageDB);
+				using DbConnection connection = DbController.GetDbConnection(Gf.Paths.UsageDbConnection);
 				using var command = CreateUsageQuery(connection, CalendarFrom.SelectionStart, CalendarTo.SelectionStart);
 				using var dataTableReader = command.ExecuteReader();
 
@@ -302,7 +302,7 @@ namespace Axicultus;
 							ids.Add(long.Parse(row.SubItems[7].Text));
 							rows.Add(row);
 						}
-						using var connection = DbController.GetDbConnection(Gf.ConnectStringUsageDB);
+						using var connection = DbController.GetDbConnection(Gf.Paths.UsageDbConnection);
 						DeleteUsageRecords(connection, ids);
 						foreach (var row in rows)
 							row.Remove();
@@ -358,7 +358,7 @@ namespace Axicultus;
 
 		private void GenerateReport()
 		{
-			string reportPath = Gf.RootAxicultusDir + "Documents\\Song Usages.rtf";
+			string reportPath = Gf.Paths.Root + "Documents\\Song Usages.rtf";
 			if (MessageBox.Show(UiText.Format(nameof(FrmUsages), "OverwriteReport", reportPath), "", MessageBoxButtons.OKCancel) == DialogResult.OK)
 			{
 				try

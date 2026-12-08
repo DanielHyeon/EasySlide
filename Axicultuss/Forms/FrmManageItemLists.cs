@@ -43,7 +43,7 @@ namespace Axicultus;
 			if (Gf.AxicultusMode == UsageMode.Worship)
 			{
 				Text = UiText.Get(nameof(FrmManageItemLists), "TitleWorshipLists");
-				InputDir = Gf.WorshipDir;
+				InputDir = Gf.Paths.WorshipDir;
 				TrashDir = InputDir + "Trash\\";
 				CurFile = Gf.CurSession;
 				ListText = UiText.Get(nameof(FrmManageItemLists), "WorshipList");
@@ -52,7 +52,7 @@ namespace Axicultus;
 			else if (Gf.AxicultusMode == UsageMode.PraiseBook)
 			{
 				Text = UiText.Get(nameof(FrmManageItemLists), "TitlePraiseBooks");
-				InputDir = Gf.PraiseBookDir;
+				InputDir = Gf.Paths.PraiseBookDir;
 				TrashDir = InputDir + "Trash\\";
 				CurFile = Gf.CurPraiseBook;
 				ListText = UiText.Get(nameof(FrmManageItemLists), "PraiseBook");
@@ -356,7 +356,7 @@ namespace Axicultus;
 			try
 			{
 				string sourceListPath = InputDir + selectedListName + Ext_ToUse;
-				string templatePath = Gf.WorshipTemplatesDir + selectedListName + ".est";
+				string templatePath = Gf.Paths.WorshipTemplatesDir + selectedListName + ".est";
 				if (File.Exists(sourceListPath))
 				{
 					DialogResult dialogResult = DialogResult.Yes;

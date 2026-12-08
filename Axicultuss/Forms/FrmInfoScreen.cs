@@ -757,12 +757,12 @@ namespace Axicultus;
 		private void ExternalDocumentBtnPressed()
 		{
 			OpenFileDialog1.Filter = UiText.Get(nameof(FrmInfoScreen), "DocumentFilter");
-			OpenFileDialog1.InitialDirectory = Gf.EditOpenDocumentDir;
+			OpenFileDialog1.InitialDirectory = Gf.Paths.EditOpenDocumentDir;
 			OpenFileDialog1.FileName = "";
 			if (OpenFileDialog1.ShowDialog() == DialogResult.OK)
 			{
-				Gf.EditOpenDocumentDir = Path.GetDirectoryName(OpenFileDialog1.FileName);
-				RegUtil.SaveRegValue("options", "EditOpenDocumentDir", Gf.EditOpenDocumentDir);
+				Gf.Paths.EditOpenDocumentDir = Path.GetDirectoryName(OpenFileDialog1.FileName);
+				RegUtil.SaveRegValue("options", "EditOpenDocumentDir", Gf.Paths.EditOpenDocumentDir);
 				string fileName = OpenFileDialog1.FileName;
 				GetExternalDocumentContents(fileName, 3);
 			}
@@ -1240,7 +1240,7 @@ namespace Axicultus;
 			{
 				if (PreviousFileDir == "")
 				{
-					initialDirectory = Gf.InfoScreenDir;
+					initialDirectory = Gf.Paths.InfoScreenDir;
 				}
 			}
 			try
@@ -1385,7 +1385,7 @@ namespace Axicultus;
 				try
 				{
 
-					using DataTable datatable = DbController.GetDataTable(Gf.ConnectStringMainDB,
+					using DataTable datatable = DbController.GetDataTable(Gf.Paths.MainDbConnection,
 						"select Title_1 from SONG where lower(Title_1) like @title limit 1", ("@title", SongTitle2.Text.ToLower()));
 
 					if (datatable.Rows.Count>0)
@@ -2355,7 +2355,7 @@ namespace Axicultus;
 		/// <summary>FrmMain saved a new format for an item: taken over when it is the item open here.</summary>
 		internal void UpdateFormat(string fileName, string formatString, string backgroundPicture, bool newBackground)
 		{
-			if (fileName != "" && fileName == Gf.InfoScreenDir + ThisItemFileName + ".esi")
+			if (fileName != "" && fileName == Gf.Paths.InfoScreenDir + ThisItemFileName + ".esi")
 			{
 				Gf.InfoItem1.Format.FormatString = formatString;
 				if (newBackground)
@@ -2671,7 +2671,7 @@ namespace Axicultus;
 			catch
 			{
 			}
-			initialDir = ((initialDir != "") ? initialDir : Gf.MediaDir);
+			initialDir = ((initialDir != "") ? initialDir : Gf.Paths.MediaDir);
 			OpenFileDialog1.Filter = UiText.Get(nameof(FrmInfoScreen), "AllFilesFilter");
 			OpenFileDialog1.InitialDirectory = initialDir;
 			OpenFileDialog1.AddExtension = true;

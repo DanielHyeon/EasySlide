@@ -170,7 +170,7 @@ public partial class FrmMain : Form
     {
         openFileDialog1.Filter = UiText.Get(nameof(FrmMain), "TemplateFileFilter");
         openFileDialog1.Title = UiText.Get(nameof(FrmMain), "LoadSessionTemplate");
-        openFileDialog1.InitialDirectory = Gf.WorshipTemplatesDir;
+        openFileDialog1.InitialDirectory = Gf.Paths.WorshipTemplatesDir;
         if (openFileDialog1.ShowDialog() == DialogResult.OK)
         {
             string fileName = openFileDialog1.FileName;
@@ -295,7 +295,7 @@ public partial class FrmMain : Form
     {
         openFileDialog1.Filter = UiText.Get(nameof(FrmMain), "TemplateFileFilter");
         openFileDialog1.Title = UiText.Get(nameof(FrmMain), "LoadIndividualTemplate");
-        openFileDialog1.InitialDirectory = Gf.SettingsTemplatesDir;
+        openFileDialog1.InitialDirectory = Gf.Paths.SettingsTemplatesDir;
         if (openFileDialog1.ShowDialog() != DialogResult.OK)
         {
             return;
@@ -347,7 +347,7 @@ public partial class FrmMain : Form
         InTitle = Gf.MakeTitleValidFileName(InTitle);
         saveFileDialog1.Filter = UiText.Get(nameof(FrmMain), "TemplateFileFilter");
         saveFileDialog1.Title = UiText.Get(nameof(FrmMain), "SaveIndividualTemplate");
-        saveFileDialog1.InitialDirectory = Gf.SettingsTemplatesDir;
+        saveFileDialog1.InitialDirectory = Gf.Paths.SettingsTemplatesDir;
         saveFileDialog1.FileName = InTitle;
         saveFileDialog1.OverwritePrompt = true;
         saveFileDialog1.AddExtension = true;
@@ -409,17 +409,17 @@ public partial class FrmMain : Form
     private void BuildPicturesFolderList()
     {
         Gf.PictureGroups.Clear();
-        Gf.PictureGroups.Add(new FolderGroup { Name = UiText.Get(nameof(FrmMain), "GroupScenery"), Path = Gf.RootAxicultusDir + "Images\\" + "Scenery" + "\\" });
-        Gf.PictureGroups.Add(new FolderGroup { Name = UiText.Get(nameof(FrmMain), "GroupTiles"), Path = Gf.RootAxicultusDir + "Images\\" + "Tiles" + "\\" });
-        Gf.PictureGroups.Add(new FolderGroup { Name = UiText.Get(nameof(FrmMain), "GroupImages"), Path = Gf.ImagesDir });
-        string[] directories = Directory.GetDirectories(Gf.ImagesDir);
+        Gf.PictureGroups.Add(new FolderGroup { Name = UiText.Get(nameof(FrmMain), "GroupScenery"), Path = Gf.Paths.Root + "Images\\" + "Scenery" + "\\" });
+        Gf.PictureGroups.Add(new FolderGroup { Name = UiText.Get(nameof(FrmMain), "GroupTiles"), Path = Gf.Paths.Root + "Images\\" + "Tiles" + "\\" });
+        Gf.PictureGroups.Add(new FolderGroup { Name = UiText.Get(nameof(FrmMain), "GroupImages"), Path = Gf.Paths.ImagesDir });
+        string[] directories = Directory.GetDirectories(Gf.Paths.ImagesDir);
         if (directories.Length > 0)
         {
             Gf.SingleArraySort(directories);
         }
-        string sceneryDir = Gf.RootAxicultusDir + "Images\\Scenery";
-        string tilesDir = Gf.RootAxicultusDir + "Images\\Tiles";
-        Gf.BuildSubFolderList(Gf.ImagesDir, Gf.ImagesDir, Gf.PictureGroups);
+        string sceneryDir = Gf.Paths.Root + "Images\\Scenery";
+        string tilesDir = Gf.Paths.Root + "Images\\Tiles";
+        Gf.BuildSubFolderList(Gf.Paths.ImagesDir, Gf.Paths.ImagesDir, Gf.PictureGroups);
         ImagesFolder.Items.Clear();
         for (int i = 0; i < Gf.PictureGroups.Count; i++)
         {
@@ -430,8 +430,8 @@ public partial class FrmMain : Form
     private void BuildInfoScreenFolderList()
     {
         Gf.InfoScreenGroups.Clear();
-        Gf.InfoScreenGroups.Add(new FolderGroup { Name = UiText.Get(nameof(FrmMain), "GroupInfoScreens"), Path = Gf.InfoScreenDir });
-        Gf.BuildSubFolderList(Gf.InfoScreenDir, Gf.InfoScreenDir, Gf.InfoScreenGroups);
+        Gf.InfoScreenGroups.Add(new FolderGroup { Name = UiText.Get(nameof(FrmMain), "GroupInfoScreens"), Path = Gf.Paths.InfoScreenDir });
+        Gf.BuildSubFolderList(Gf.Paths.InfoScreenDir, Gf.Paths.InfoScreenDir, Gf.InfoScreenGroups);
         InfoScreenFolder.Items.Clear();
         for (int i = 0; i < Gf.InfoScreenGroups.Count; i++)
         {
@@ -446,11 +446,11 @@ public partial class FrmMain : Form
     private void BuildPowerpointFolderList()
     {
         Gf.PowerpointGroups.Clear();
-        Gf.PowerpointGroups.Add(new FolderGroup { Name = UiText.Get(nameof(FrmMain), "GroupPowerPoint"), Path = Gf.PowerpointDir });
-        foreach (var path in PowerPointSourceFiles.ListSubfolders(Gf.PowerpointDir))
+        Gf.PowerpointGroups.Add(new FolderGroup { Name = UiText.Get(nameof(FrmMain), "GroupPowerPoint"), Path = Gf.Paths.PowerpointDir });
+        foreach (var path in PowerPointSourceFiles.ListSubfolders(Gf.Paths.PowerpointDir))
             Gf.PowerpointGroups.Add(new FolderGroup
             {
-                Name = "\\" + Path.GetRelativePath(Gf.PowerpointDir, path),
+                Name = "\\" + Path.GetRelativePath(Gf.Paths.PowerpointDir, path),
                 Path = path + Path.DirectorySeparatorChar
             });
         var selected = SourceFileFolder.IncludeSelection(Gf.PowerpointGroups,
@@ -470,8 +470,8 @@ public partial class FrmMain : Form
     private void BuildMediaFolderList()
     {
         Gf.MediaGroups.Clear();
-        Gf.MediaGroups.Add(new FolderGroup { Name = UiText.Get(nameof(FrmMain), "GroupMedia"), Path = Gf.MediaDir });
-        Gf.BuildSubFolderList(Gf.MediaDir, Gf.MediaDir, Gf.MediaGroups);
+        Gf.MediaGroups.Add(new FolderGroup { Name = UiText.Get(nameof(FrmMain), "GroupMedia"), Path = Gf.Paths.MediaDir });
+        Gf.BuildSubFolderList(Gf.Paths.MediaDir, Gf.Paths.MediaDir, Gf.MediaGroups);
         var selected = SourceFileFolder.IncludeSelection(Gf.MediaGroups,
             RegUtil.GetRegValue("options", "MediaSourceFolder", ""), group => group.Path,
             path => new FolderGroup { Name = path, Path = Path.EndsInDirectorySeparator(path) ? path : path + Path.DirectorySeparatorChar });
@@ -581,7 +581,7 @@ public partial class FrmMain : Form
         if (DataUtil.Trim(PraiseBook.Text) != "")
         {
             ListViewItem listViewItem = new();
-            string inFileName = Gf.PraiseBookDir + Gf.CurPraiseBook + ".json";
+            string inFileName = Gf.Paths.PraiseBookDir + Gf.CurPraiseBook + ".json";
             if (original == null) gfFileHelpers.LoadFileContents(inFileName, ref InContents);
             else InContents = original;
             int headerLength = Gf.Load32HeaderData(inFileName, InContents, ref Gf.HeaderData);
@@ -603,7 +603,7 @@ public partial class FrmMain : Form
             try
             {
                 // GetDbConnection opens a new connection for each call: it is closed when this block ends.
-                using DbConnection connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
+                using DbConnection connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
 
                 while (entryEnd >= 0)
                 {
@@ -691,11 +691,11 @@ public partial class FrmMain : Form
     {
         bool currentSessionListed = false;
         SessionList.Items.Clear();
-        if (!Directory.Exists(Gf.WorshipDir))
+        if (!Directory.Exists(Gf.Paths.WorshipDir))
         {
-            FileUtil.MakeDir(Gf.WorshipDir);
+            FileUtil.MakeDir(Gf.Paths.WorshipDir);
         }
-        DirectoryInfo directoryInfo = new(Gf.WorshipDir);
+        DirectoryInfo directoryInfo = new(Gf.Paths.WorshipDir);
         FileInfo[] files = directoryInfo.GetFiles("*.json");
         foreach (FileInfo fileInfo in files)
         {
@@ -722,7 +722,7 @@ public partial class FrmMain : Form
         else
         {
             Gf.CurSession = "Worship Service";
-            new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.SystemID, Gf.GetListFormat(""), "", []).Save(Gf.WorshipDir + Gf.CurSession + ".json");
+            new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.SystemID, Gf.GetListFormat(""), "", []).Save(Gf.Paths.WorshipDir + Gf.CurSession + ".json");
             SessionList.Items.Add(Gf.CurSession);
             SessionList.SelectedIndex = 0;
         }
@@ -733,11 +733,11 @@ public partial class FrmMain : Form
     {
         bool currentPraiseBookListed = false;
         PraiseBook.Items.Clear();
-        if (!Directory.Exists(Gf.PraiseBookDir))
+        if (!Directory.Exists(Gf.Paths.PraiseBookDir))
         {
-            FileUtil.MakeDir(Gf.PraiseBookDir);
+            FileUtil.MakeDir(Gf.Paths.PraiseBookDir);
         }
-        DirectoryInfo directoryInfo = new(Gf.PraiseBookDir);
+        DirectoryInfo directoryInfo = new(Gf.Paths.PraiseBookDir);
         FileInfo[] files = directoryInfo.GetFiles("*.json");
         foreach (FileInfo fileInfo in files)
         {
@@ -764,7 +764,7 @@ public partial class FrmMain : Form
         else
         {
             Gf.CurPraiseBook = "PraiseBook 1";
-            new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.SystemID, Gf.GetListFormat(""), "", []).Save(Gf.PraiseBookDir + Gf.CurPraiseBook + ".json");
+            new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.SystemID, Gf.GetListFormat(""), "", []).Save(Gf.Paths.PraiseBookDir + Gf.CurPraiseBook + ".json");
             PraiseBook.Items.Add(Gf.CurPraiseBook);
             PraiseBook.SelectedIndex = 0;
         }
@@ -879,7 +879,7 @@ public partial class FrmMain : Form
         SongsList.BeginUpdate();
         try
         {
-            var (connection, reader) = DbController.GetDataReader(Gf.ConnectStringMainDB,
+            var (connection, reader) = DbController.GetDataReader(Gf.Paths.MainDbConnection,
                 songs.Text + SongListOrderClause(Gf.UseSongNumbers, CurStyle), songs.Parameters);
             using (connection)
             using (reader)
@@ -1276,7 +1276,7 @@ public partial class FrmMain : Form
 
     private void LoadWorshipList(int DataType)
     {
-        string inFileName = Gf.WorshipDir + Gf.CurSession + ".json";
+        string inFileName = Gf.Paths.WorshipDir + Gf.CurSession + ".json";
         LoadWorshipList(DataType, inFileName);
     }
 
@@ -1291,7 +1291,7 @@ public partial class FrmMain : Form
 
     private void LoadPraiseBook(int DataType)
     {
-        string inFileName = Gf.PraiseBookDir + Gf.CurPraiseBook + ".json";
+        string inFileName = Gf.Paths.PraiseBookDir + Gf.CurPraiseBook + ".json";
         LoadIndexFile(DataType, inFileName, ref PraiseBookItems, UsageMode.PraiseBook, ref CurPraiseBookNotes);
     }
 
@@ -1330,7 +1330,7 @@ public partial class FrmMain : Form
                 if (InMode == UsageMode.Worship) { UpdateDefaultFields(); UpdateDisplayPanelFields(); }
                 return format;
             }
-            using var connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
+            using var connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
             InList.Items.Clear();
             InNotes = document.Notes ?? "";
             foreach (var entry in document.Items)
@@ -1354,7 +1354,7 @@ public partial class FrmMain : Form
     private void Load32WorshipList(int DataType, string original = null)
     {
         Gf.TotalMusicFiles = -1;
-        string inFileName = Gf.WorshipDir + Gf.CurSession + ".json";
+        string inFileName = Gf.Paths.WorshipDir + Gf.CurSession + ".json";
         if (original == null) gfFileHelpers.LoadFileContents(inFileName, ref InContents);
         else InContents = original;
         int headerLength = Gf.Load32HeaderData(inFileName, InContents, ref Gf.HeaderData);
@@ -1380,7 +1380,7 @@ public partial class FrmMain : Form
         {
 
             // GetDbConnection opens a new connection for each call: it is closed when this block ends.
-            using DbConnection connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
+            using DbConnection connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
             while (entryEnd >= 0)
             {
                 string entry = DataUtil.Trim(DataUtil.Mid(InContents, entryStart, entryEnd - entryStart));
@@ -1468,7 +1468,7 @@ public partial class FrmMain : Form
         try
         {
             var document = ServiceListDocument.Read(File.ReadAllText(InFileName));
-            using var connection = DbController.GetDbConnection(Gf.ConnectStringMainDB);
+            using var connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
             WorshipListIDOK = Gf.SystemID == document.SystemId;
             InNotes += document.Notes;
             foreach (var entry in document.Items)
@@ -1700,7 +1700,7 @@ public partial class FrmMain : Form
             }
             Gf.TotalWorshipListItems = WorshipListItems.Items.Count;
 
-            string filePath = Gf.WorshipDir + Gf.CurSession + ".json";
+            string filePath = Gf.Paths.WorshipDir + Gf.CurSession + ".json";
 
             // Get file size BEFORE save
             long fileSizeBefore = -1;
@@ -2531,11 +2531,11 @@ public partial class FrmMain : Form
         if ((uint)ImageTag >= (uint)BackgroundImagename.Length) return;
         string directoryName = Path.GetDirectoryName(BackgroundImagename[ImageTag]);
         int backgroundImageMode = -1;
-        if (directoryName == Gf.RootAxicultusDir + "Images\\Scenery")
+        if (directoryName == Gf.Paths.Root + "Images\\Scenery")
         {
             backgroundImageMode = 2;
         }
-        else if (directoryName == Gf.RootAxicultusDir + "Images\\Tiles")
+        else if (directoryName == Gf.Paths.Root + "Images\\Tiles")
         {
             backgroundImageMode = 0;
         }

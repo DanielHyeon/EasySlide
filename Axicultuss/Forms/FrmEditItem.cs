@@ -688,12 +688,12 @@ namespace Axicultus;
 		private void ExternalDocumentBtnPressed()
 		{
 			OpenFileDialog1.Filter = UiText.Get(nameof(FrmEditItem), "DocumentFilter");
-			OpenFileDialog1.InitialDirectory = Gf.EditOpenDocumentDir;
+			OpenFileDialog1.InitialDirectory = Gf.Paths.EditOpenDocumentDir;
 			OpenFileDialog1.FileName = "";
 			if (OpenFileDialog1.ShowDialog() == DialogResult.OK)
 			{
-				Gf.EditOpenDocumentDir = Path.GetDirectoryName(OpenFileDialog1.FileName);
-				RegUtil.SaveRegValue("options", "EditOpenDocumentDir", Gf.EditOpenDocumentDir);
+				Gf.Paths.EditOpenDocumentDir = Path.GetDirectoryName(OpenFileDialog1.FileName);
+				RegUtil.SaveRegValue("options", "EditOpenDocumentDir", Gf.Paths.EditOpenDocumentDir);
 				string fileName = OpenFileDialog1.FileName;
 				GetExternalDocumentContents(fileName, 3);
 			}
@@ -1169,7 +1169,7 @@ namespace Axicultus;
 				{
 					SongNumber.Text = "0";
 				}
-				int newSongID = Gf.InsertItemIntoDatabase(Gf.ConnectStringMainDB, Gf.EditItem1.Title, Gf.EditItem1.Title2, Gf.EditItem1.SongNumber, Gf.EditItem1.FolderNo, Gf.EditItem1.CompleteLyrics, Gf.EditItem1.SongSequence, Gf.EditItem1.Writer, Gf.EditItem1.Copyright, Gf.EditItem1.Capo, Gf.EditItem1.Timing, Gf.EditItem1.MusicKey, Gf.EditItem1.Notations, "", Gf.EditItem1.Show_LicAdminInfo1, Gf.EditItem1.Show_LicAdminInfo2, Gf.EditItem1.Book_Reference, Gf.EditItem1.User_Reference, Gf.EditItem1.Settings, Gf.EditItem1.Format.FormatString);
+				int newSongID = Gf.InsertItemIntoDatabase(Gf.Paths.MainDbConnection, Gf.EditItem1.Title, Gf.EditItem1.Title2, Gf.EditItem1.SongNumber, Gf.EditItem1.FolderNo, Gf.EditItem1.CompleteLyrics, Gf.EditItem1.SongSequence, Gf.EditItem1.Writer, Gf.EditItem1.Copyright, Gf.EditItem1.Capo, Gf.EditItem1.Timing, Gf.EditItem1.MusicKey, Gf.EditItem1.Notations, "", Gf.EditItem1.Show_LicAdminInfo1, Gf.EditItem1.Show_LicAdminInfo2, Gf.EditItem1.Book_Reference, Gf.EditItem1.User_Reference, Gf.EditItem1.Settings, Gf.EditItem1.Format.FormatString);
 				if (newSongID > 0)
 				{
 					itemSaved = true;
@@ -1179,7 +1179,7 @@ namespace Axicultus;
 			else
 			{
 				Gf.LoadDBFormatString(ref Gf.EditItem1);
-				itemSaved = Gf.UpdateDatabaseItem(Gf.ConnectStringMainDB, CurSongID, Gf.EditItem1.Title, Gf.EditItem1.Title2, Gf.EditItem1.SongNumber, Gf.EditItem1.FolderNo, Gf.EditItem1.CompleteLyrics, Gf.EditItem1.SongSequence, Gf.EditItem1.Writer, Gf.EditItem1.Copyright, Gf.EditItem1.Capo, Gf.EditItem1.Timing, Gf.EditItem1.MusicKey, Gf.EditItem1.Notations, "", Gf.EditItem1.Show_LicAdminInfo1, Gf.EditItem1.Show_LicAdminInfo2, Gf.EditItem1.Book_Reference, Gf.EditItem1.User_Reference, Gf.EditItem1.Settings, Gf.EditItem1.Format.DBStoredFormat);
+				itemSaved = Gf.UpdateDatabaseItem(Gf.Paths.MainDbConnection, CurSongID, Gf.EditItem1.Title, Gf.EditItem1.Title2, Gf.EditItem1.SongNumber, Gf.EditItem1.FolderNo, Gf.EditItem1.CompleteLyrics, Gf.EditItem1.SongSequence, Gf.EditItem1.Writer, Gf.EditItem1.Copyright, Gf.EditItem1.Capo, Gf.EditItem1.Timing, Gf.EditItem1.MusicKey, Gf.EditItem1.Notations, "", Gf.EditItem1.Show_LicAdminInfo1, Gf.EditItem1.Show_LicAdminInfo2, Gf.EditItem1.Book_Reference, Gf.EditItem1.User_Reference, Gf.EditItem1.Settings, Gf.EditItem1.Format.DBStoredFormat);
 			}
 			if (itemSaved)
 			{
@@ -1321,7 +1321,7 @@ namespace Axicultus;
 				bool titleFound = false;
 				try
 				{
-					using DataTable datatable = DbController.GetDataTable(Gf.ConnectStringMainDB,
+					using DataTable datatable = DbController.GetDataTable(Gf.Paths.MainDbConnection,
 						"select Title_1 from SONG where lower(Title_1) like @title limit 1", ("@title", SongTitle2.Text.ToLower()));
 
 					if (datatable.Rows.Count > 0)
@@ -2599,7 +2599,7 @@ namespace Axicultus;
 			catch
 			{
 			}
-			initialDir = ((initialDir != "") ? initialDir : Gf.MediaDir);
+			initialDir = ((initialDir != "") ? initialDir : Gf.Paths.MediaDir);
 			OpenFileDialog1.Filter = UiText.Get(nameof(FrmEditItem), "AllFilesFilter");
 			OpenFileDialog1.InitialDirectory = initialDir;
 			OpenFileDialog1.AddExtension = true;

@@ -206,7 +206,7 @@ internal static partial class Program
 
             // the longest Bible passage of the copy, in its own list (a tab of that list, never opened yet)
             string first = Gf.CurSession;
-            var longest = Directory.EnumerateFiles(Gf.WorshipDir, "*.json")
+            var longest = Directory.EnumerateFiles(Gf.Paths.WorshipDir, "*.json")
                 .SelectMany(file =>
                 {
                     try

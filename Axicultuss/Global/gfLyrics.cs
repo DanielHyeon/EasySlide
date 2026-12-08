@@ -792,7 +792,7 @@ namespace Axicultus;
 					{
 						InItem.Format.BackgroundPicture = GapItemLogoFile;
 						string directoryName = Path.GetDirectoryName(InItem.Format.BackgroundPicture);
-						if (directoryName == RootAxicultusDir + "Images\\Tiles")
+						if (directoryName == Paths.Root + "Images\\Tiles")
 						{
 							InItem.Format.BackgroundMode = ImageMode.Tile;
 						}
@@ -4036,7 +4036,7 @@ namespace Axicultus;
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[71]);
 			InItem.Format.TransposeOffset = ((headerValue is not (< 0 or > 11)) ? headerValue : 0);
 			InItem.Format.PreviousTransposeOffset = InItem.Format.TransposeOffset;
-			InItem.Format.BackgroundPicture = ProductStorage.ResolveLegacyBackground(InItem.Format.HeaderData[61], RootAxicultusDir);
+			InItem.Format.BackgroundPicture = ProductStorage.ResolveLegacyBackground(InItem.Format.HeaderData[61], Paths.Root);
 			headerValue = ExtractNumericData(InItem.Format.HeaderData[50]);
 			InItem.Format.MediaOption = ((headerValue is < 0 or > 3) ? ListFormat.MediaOption : headerValue);
 			InItem.Format.MediaLocation = InItem.Format.HeaderData[51];

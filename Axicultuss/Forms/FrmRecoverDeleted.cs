@@ -31,7 +31,7 @@ namespace Axicultus;
 				ListViewItem listViewItem = new();
 				string fullSearchString = "select * from SONG where FolderNo=" + 0 + " order by LastModified";
 
-				using DataTable datatable = DbController.GetDataTable(Gf.ConnectStringMainDB, fullSearchString);
+				using DataTable datatable = DbController.GetDataTable(Gf.Paths.MainDbConnection, fullSearchString);
 
 				SongsList.Sorting = SortOrder.None;
 				if (datatable.Rows.Count > 0)

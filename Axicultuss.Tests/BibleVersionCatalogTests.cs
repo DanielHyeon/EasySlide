@@ -36,16 +36,16 @@ public sealed class BibleVersionCatalogTests
                 """;
             seed.ExecuteNonQuery();
         }
-        string previousConnection = Gf.ConnectStringBibleDB;
-        string previousDirectory = Gf.BibleDir;
+        string previousConnection = Gf.Paths.BibleDbConnection;
+        string previousDirectory = Gf.Paths.BibleDir;
         var previousCatalog = Gf.BibleVersions;
         var previousVerses = Gf.HB_VersesLocation;
         using var control = new TabControl();
         var tabs = control;
         try
         {
-            Gf.ConnectStringBibleDB = folder.ConnectionString;
-            Gf.BibleDir = folder.DirectoryPath + Path.DirectorySeparatorChar;
+            Gf.Paths.BibleDbConnection = folder.ConnectionString;
+            Gf.Paths.BibleDir = folder.DirectoryPath + Path.DirectorySeparatorChar;
             Gf.HB_VersesLocation = new();
             Gf.HB_VersesLocation[0].Version = 1;
             Gf.HB_VersesLocation[1].Version = count - 1;
@@ -54,7 +54,7 @@ public sealed class BibleVersionCatalogTests
             Assert.Equal("Bible 001", tabs.TabPages[0].Text);
             // Dropping the table proves that switching tabs and looking up saved IDs use the loaded catalog.
             folder.Execute("DROP TABLE Biblefolder");
-            Assert.Equal(Gf.BibleDir + "001.db", Gf.GetBibleFileName(0));
+            Assert.Equal(Gf.Paths.BibleDir + "001.db", Gf.GetBibleFileName(0));
             Assert.Equal(count - 1, Gf.LookUpBibleVersionNumber($"{count:000}.db"));
             Assert.Equal(-1, Gf.LookUpBibleVersionNumber("hidden.db"));
             Assert.Equal("", Gf.GetBibleFileName(count));
@@ -96,8 +96,8 @@ public sealed class BibleVersionCatalogTests
         }
         finally
         {
-            Gf.ConnectStringBibleDB = previousConnection;
-            Gf.BibleDir = previousDirectory;
+            Gf.Paths.BibleDbConnection = previousConnection;
+            Gf.Paths.BibleDir = previousDirectory;
             Gf.HB_VersesLocation = previousVerses;
             Gf.ShowBibleVersions(tabs, previousCatalog);
         }
@@ -189,12 +189,12 @@ public sealed class BibleVersionCatalogTests
         ExceptionDispatchInfo failure = null;
         var thread = new Thread(() =>
         {
-            var previousConnection = Gf.ConnectStringBibleDB;
-            var previousDirectory = Gf.BibleDir;
+            var previousConnection = Gf.Paths.BibleDbConnection;
+            var previousDirectory = Gf.Paths.BibleDir;
             try
             {
-                Gf.ConnectStringBibleDB = folder.ConnectionString;
-                Gf.BibleDir = folder.DirectoryPath + Path.DirectorySeparatorChar;
+                Gf.Paths.BibleDbConnection = folder.ConnectionString;
+                Gf.Paths.BibleDir = folder.DirectoryPath + Path.DirectorySeparatorChar;
                 using var options = new FrmOptions();
                 const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
                 var type = typeof(FrmOptions);
@@ -218,8 +218,8 @@ public sealed class BibleVersionCatalogTests
             catch (Exception ex) { failure = ExceptionDispatchInfo.Capture(ex); }
             finally
             {
-                Gf.ConnectStringBibleDB = previousConnection;
-                Gf.BibleDir = previousDirectory;
+                Gf.Paths.BibleDbConnection = previousConnection;
+                Gf.Paths.BibleDir = previousDirectory;
             }
         });
         thread.SetApartmentState(ApartmentState.STA);

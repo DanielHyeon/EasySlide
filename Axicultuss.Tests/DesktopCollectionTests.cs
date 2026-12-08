@@ -182,11 +182,11 @@ public class MediaIndexTests
     public void RescanUsesConfiguredDirectoryExtensionPriorityAndCurrentFiles()
     {
         var folder = Directory.CreateTempSubdirectory();
-        string previousDirectory = Gf.MediaDir;
+        string previousDirectory = Gf.Paths.MediaDir;
         var previousExtensions = Gf.MediaFileExtensions.ToArray();
         try
         {
-            Gf.MediaDir = folder.FullName;
+            Gf.Paths.MediaDir = folder.FullName;
             Gf.MediaFileExtensions.Clear();
             foreach (string extension in new[] { ".wav", ".mp3" })
                 Gf.MediaFileExtensions.Add(new Axicultus.Global.MediaExtension { Extension = extension });
@@ -210,7 +210,7 @@ public class MediaIndexTests
         }
         finally
         {
-            Gf.MediaDir = previousDirectory;
+            Gf.Paths.MediaDir = previousDirectory;
             Gf.MediaFileExtensions.Clear();
             Gf.MediaFileExtensions.AddRange(previousExtensions);
             Gf.TotalMusicFiles = -1;

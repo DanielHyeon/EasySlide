@@ -20,7 +20,7 @@ namespace Axicultus;
 
 		private void FrmGetWorkingFolder_Load(object sender, EventArgs e)
 		{
-			labelMsg.Text = UiText.Format(nameof(FrmGetWorkingFolder), "FolderMissing", Gf.RootAxicultusDir);
+			labelMsg.Text = UiText.Format(nameof(FrmGetWorkingFolder), "FolderMissing", Gf.Paths.Root);
 		}
 
 		private void BtnOK_Click(object sender, EventArgs e)
@@ -33,7 +33,7 @@ namespace Axicultus;
 			}
 			if (OptionNewFolder.Checked)
 			{
-				if (CreateFolder(Gf.RootAxicultusDir))
+				if (CreateFolder(Gf.Paths.Root))
 				{
 					base.DialogResult = DialogResult.OK;
 					Close();
@@ -42,7 +42,7 @@ namespace Axicultus;
 			}
 			if (OptionRestoreOriginalDatabase.Checked)
 			{
-				if (CreateFolder(Gf.RootAxicultusDir))
+				if (CreateFolder(Gf.Paths.Root))
 				{
 					Gf.RestoreSongsDatabase = true;
 					base.DialogResult = DialogResult.OK;
@@ -62,7 +62,7 @@ namespace Axicultus;
 			}
 			if (Directory.Exists(workingDirectory))
 			{
-				Gf.RootAxicultusDir = workingDirectory;
+				Gf.Paths.Root = workingDirectory;
 				base.DialogResult = DialogResult.OK;
 				Close();
 			}
@@ -70,7 +70,7 @@ namespace Axicultus;
 			{
 				if (CreateFolder(workingDirectory))
 				{
-					Gf.RootAxicultusDir = workingDirectory;
+					Gf.Paths.Root = workingDirectory;
 					base.DialogResult = DialogResult.OK;
 					Close();
 				}

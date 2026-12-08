@@ -77,7 +77,7 @@ internal static partial class Program
         titleBox.Text = renamed;
         Invoke(editor, "SaveBtn_Click", Type.EmptyTypes);
         Ok(worship.Items[rowIndex].Text == renamed, $"after saving the title '{renamed}' the worship list row shows it (row: '{worship.Items[rowIndex].Text}')");
-        string listFile = Directory.GetFiles(Gf.WorshipDir, Gf.CurSession + ".*").FirstOrDefault() ?? "";
+        string listFile = Directory.GetFiles(Gf.Paths.WorshipDir, Gf.CurSession + ".*").FirstOrDefault() ?? "";
         Ok(listFile != "" && File.ReadAllText(listFile).Contains(renamed), $"the worship list file {Path.GetFileName(listFile)} has the new title");
         titleBox.Text = original;
         Invoke(editor, "SaveBtn_Click", Type.EmptyTypes);
@@ -118,7 +118,7 @@ internal static partial class Program
         // for the other while open, save unchanged: the main window's list selects it.
         Step("editwindows:infoscreen");
         string? infoFolder = Gf.InfoScreenGroups.Select(g => g.Path).FirstOrDefault(Directory.Exists);
-        if (infoFolder == null || !Within(infoFolder, Gf.RootAxicultusDir)) { Ok(false, $"the copy has an info screen folder in its root (found '{infoFolder}')"); return; }
+        if (infoFolder == null || !Within(infoFolder, Gf.Paths.Root)) { Ok(false, $"the copy has an info screen folder in its root (found '{infoFolder}')"); return; }
         string[] files = [Path.Combine(infoFolder, "harness 1.esi"), Path.Combine(infoFolder, "harness 2.esi")];
         foreach (string file in files)
         {
@@ -160,7 +160,7 @@ internal static partial class Program
         // The list's default format (Gf refactoring 4b, ListDefaultFormat): what the new writer gives for the open list
         // against the header the old app wrote in the pristine copy (the app saves the list again at every start). It runs before every other phase, so no phase has changed the list yet.
         Step("listformat");
-        string pristine = Gf.WorshipDir.Replace(@"\iso\", @"\iso.pristine\") + Gf.CurSession + ".json";
+        string pristine = Gf.Paths.WorshipDir.Replace(@"\iso\", @"\iso.pristine\") + Gf.CurSession + ".json";
         if (!File.Exists(pristine)) Log("LISTFORMAT", $"NOTE no pristine copy of the list at {pristine}: the list format is not compared");
         else
         {
@@ -228,7 +228,7 @@ internal static partial class Program
     private static async Task<bool> OpenOwnList(FrmMain form, string name, IReadOnlyList<ServiceListEntry> rows)
     {
         var list = Field<ListView>(form, "WorshipListItems")!;
-        new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.SystemID, Gf.GetListFormat(""), "", rows).Save(Gf.WorshipDir + name + ".json");
+        new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.SystemID, Gf.GetListFormat(""), "", rows).Save(Gf.Paths.WorshipDir + name + ".json");
         Call(form, "PopulateWorshipList");
         Field<ComboBox>(form, "SessionList")!.SelectedItem = name;
         await Until(() => Gf.CurSession == name && list.Items.Count == rows.Count, 15_000);

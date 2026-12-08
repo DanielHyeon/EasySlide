@@ -72,8 +72,8 @@ namespace Axicultus;
 
 		private void LoadAlertList()
 		{
-			Gf.LoadComboBoxFromTextFile(ref cbMessageAlert, Gf.AlertsDataFile);
-			Gf.LoadComboBoxFromTextFile(ref cbParentalAlert, Gf.ParentalDataFile);
+			Gf.LoadComboBoxFromTextFile(ref cbMessageAlert, Gf.Paths.AlertsFile);
+			Gf.LoadComboBoxFromTextFile(ref cbParentalAlert, Gf.Paths.ParentalFile);
 		}
 
 		private void ParentalShow_Click(object sender, EventArgs e)
@@ -81,7 +81,7 @@ namespace Axicultus;
 			Gf.Alert.ParentalDetails = DataUtil.Trim(cbParentalAlert.Text);
 			if (!(Gf.Alert.ParentalDetails == ""))
 			{
-				Gf.RecordAlertHistory(cbParentalAlert, Gf.ParentalDataFile);
+				Gf.RecordAlertHistory(cbParentalAlert, Gf.Paths.ParentalFile);
 				this.OnMessage(1, "");
 			}
 		}
@@ -92,7 +92,7 @@ namespace Axicultus;
 			if (!(Gf.Alert.MessageDetails == ""))
 			{
 				cbMessageAlert.Text = DataUtil.Trim(cbMessageAlert.Text);
-				Gf.RecordAlertHistory(cbMessageAlert, Gf.AlertsDataFile);
+				Gf.RecordAlertHistory(cbMessageAlert, Gf.Paths.AlertsFile);
 				this.OnMessage(0, "");
 			}
 		}
@@ -143,7 +143,7 @@ namespace Axicultus;
 			cbMessageAlert.Items.Clear();
 			cbMessageAlert.Text = "";
 			Gf.Alert.MessageDetails = "";
-			Gf.SaveComboBoxToTextFile(ref cbMessageAlert, Gf.AlertsDataFile);
+			Gf.SaveComboBoxToTextFile(ref cbMessageAlert, Gf.Paths.AlertsFile);
 		}
 
 		private void btnClearHistoryParental_Click(object sender, EventArgs e)
@@ -151,7 +151,7 @@ namespace Axicultus;
 			cbParentalAlert.Items.Clear();
 			cbParentalAlert.Text = "";
 			Gf.Alert.ParentalDetails = "";
-			Gf.SaveComboBoxToTextFile(ref cbParentalAlert, Gf.ParentalDataFile);
+			Gf.SaveComboBoxToTextFile(ref cbParentalAlert, Gf.Paths.ParentalFile);
 		}
 
 		private void cbParentalAlert_Enter(object sender, EventArgs e)

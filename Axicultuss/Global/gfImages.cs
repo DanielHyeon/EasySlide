@@ -137,7 +137,7 @@ with(StringComparer.OrdinalIgnoreCase), 			".bmp", ".jpg", ".jpeg", ".ico", ".gi
 							InItem.Format.TempImageFileName = GapItemLogoFile;
 							InItem.Format.BackgroundPicture = GapItemLogoFile;
 							string directoryName = Path.GetDirectoryName(InItem.Format.BackgroundPicture);
-							if (directoryName == RootAxicultusDir + "Images\\Tiles")
+							if (directoryName == Paths.Root + "Images\\Tiles")
 							{
 								InItem.Format.BackgroundMode = ImageMode.Tile;
 							}

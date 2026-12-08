@@ -163,7 +163,7 @@ namespace Axicultus;
 				LicenseAdministrators[administratorIndex].Name = "";
 			}
 			string fullSearchString = $"select * from LICENCE where Ref >=4 and Ref < {LicenseAdministrators.Length}";
-			using DataTable datatable = DbController.GetDataTable(ConnectStringMainDB, fullSearchString);
+			using DataTable datatable = DbController.GetDataTable(Paths.MainDbConnection, fullSearchString);
 
 			foreach (DataRow row in datatable.Rows)
 			{
@@ -199,8 +199,8 @@ namespace Axicultus;
 				{
 					string sQuery = "select * from Folder";
 
-					using DbConnection connection = DbController.GetDbConnection(ConnectStringMainDB);
-					using DataTable dataTable = DbController.GetDataTable(ConnectStringMainDB, sQuery);
+					using DbConnection connection = DbController.GetDbConnection(Paths.MainDbConnection);
+					using DataTable dataTable = DbController.GetDataTable(Paths.MainDbConnection, sQuery);
 
 					DataColumn[] primarykey = [dataTable.Columns["FolderNo"]];
 					dataTable.PrimaryKey = primarykey;
@@ -260,7 +260,7 @@ namespace Axicultus;
 				try
 				{
 					string folderQuery = "";
-					using DbConnection connection = DbController.GetDbConnection(ConnectStringMainDB);
+					using DbConnection connection = DbController.GetDbConnection(Paths.MainDbConnection);
 
 					DbDataAdapter sQLiteDataAdapter = null;
 					DataTable dataTable = null;
@@ -527,7 +527,7 @@ namespace Axicultus;
 		{
 			try
 			{
-				using DataTable datatable = DbController.GetDataTable(ConnectStringMainDB, "select FORMATDATA from SONG where songid=@id", ("@id", InItem.ItemID));
+				using DataTable datatable = DbController.GetDataTable(Paths.MainDbConnection, "select FORMATDATA from SONG where songid=@id", ("@id", InItem.ItemID));
 
 				if (datatable.Rows.Count > 0)
 				{
@@ -556,7 +556,7 @@ namespace Axicultus;
 				InItem.Type = "D";
 				try
 				{
-					using DataTable datatable = DbController.GetDataTable(ConnectStringMainDB, "select * from SONG where songid=@id", ("@id", InItem.ItemID));
+					using DataTable datatable = DbController.GetDataTable(Paths.MainDbConnection, "select * from SONG where songid=@id", ("@id", InItem.ItemID));
 
 					if (datatable.Rows.Count > 0)
 					{
@@ -1283,7 +1283,7 @@ namespace Axicultus;
 			{
 				try
 				{
-					using DataTable datatable = DbController.GetDataTable(ConnectStringMainDB, "select * from SONG where songid=@id", ("@id", itemIdOrPath));
+					using DataTable datatable = DbController.GetDataTable(Paths.MainDbConnection, "select * from SONG where songid=@id", ("@id", itemIdOrPath));
 
 					if (datatable.Rows.Count > 0 && DataUtil.GetDataInt(datatable.Rows[0], "FolderNo") > 0 && Folders[DataUtil.GetDataInt(datatable.Rows[0], "FolderNo")].Use > 0)
 					{
@@ -1629,7 +1629,7 @@ namespace Axicultus;
 				{
 					string fullSearchString = "select * from SONG where FORMATDATA <> ''";
 
-					using DbConnection connection = DbController.GetDbConnection(ConnectStringMainDB);
+					using DbConnection connection = DbController.GetDbConnection(Paths.MainDbConnection);
 
 					DbDataAdapter sQLiteDataAdapter = null;
 
@@ -1682,7 +1682,7 @@ namespace Axicultus;
 
 			try
 			{
-				using var connection = DbController.GetDbConnection(ConnectStringMainDB);
+				using var connection = DbController.GetDbConnection(Paths.MainDbConnection);
 				using var command = DbController.CreateCommand(connection, "UPDATE SONG SET FormatData=@format WHERE SongID=@id",
 					("@format", FormatString), ("@id", intSongID));
 				command.ExecuteNonQuery();
@@ -1721,7 +1721,7 @@ namespace Axicultus;
 		{
 			try
 			{
-				using DataTable datatable = DbController.GetDataTable(ConnectStringMainDB, "select Title_2 from SONG where songid=@id", ("@id", Convert.ToString(InKey)));
+				using DataTable datatable = DbController.GetDataTable(Paths.MainDbConnection, "select Title_2 from SONG where songid=@id", ("@id", Convert.ToString(InKey)));
 
 				if (datatable.Rows.Count > 0)
 				{

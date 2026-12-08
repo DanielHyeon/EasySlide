@@ -40,12 +40,12 @@ namespace Axicultus;
 		{
 			if (Gf.AxicultusMode == UsageMode.Worship)
 			{
-				InputDir = Gf.WorshipDir;
+				InputDir = Gf.Paths.WorshipDir;
 				ListText = UiText.Get(nameof(FrmUpdateFileName), "WorshipList");
 			}
 			else
 			{
-				InputDir = Gf.PraiseBookDir;
+				InputDir = Gf.Paths.PraiseBookDir;
 				ListText = UiText.Get(nameof(FrmUpdateFileName), "PraiseBookList");
 			}
 			if (action == ListAction.Add)
@@ -66,7 +66,7 @@ namespace Axicultus;
 				string source = ListName;
 				tbFileName.Text = Gf.GetDisplayNameOnly(ref source, UpdateByRef: false, KeepExt: false);
 				tbFileName.SelectAll();
-				InputDir = Gf.PraiseBookDir;
+				InputDir = Gf.Paths.PraiseBookDir;
 				Mess.Text = UiText.Format(nameof(FrmUpdateFileName), "CopyAs", tbFileName.Text);
 			}
 			else if (action == ListAction.CopyToWorshipList)
@@ -75,7 +75,7 @@ namespace Axicultus;
 				string source = ListName;
 				tbFileName.Text = Gf.GetDisplayNameOnly(ref source, UpdateByRef: false, KeepExt: false);
 				tbFileName.SelectAll();
-				InputDir = Gf.WorshipDir;
+				InputDir = Gf.Paths.WorshipDir;
 				Mess.Text = UiText.Format(nameof(FrmUpdateFileName), "CopyAs", tbFileName.Text);
 			}
 		}
@@ -137,7 +137,7 @@ namespace Axicultus;
 			{
 				if (action == ListAction.CopyToPraiseBook)
 				{
-					string praiseBookPath = Gf.PraiseBookDir + DataUtil.Trim(tbFileName.Text) + ".json";
+					string praiseBookPath = Gf.Paths.PraiseBookDir + DataUtil.Trim(tbFileName.Text) + ".json";
 					try
 					{
 						if (!File.Exists(praiseBookPath))
@@ -160,7 +160,7 @@ namespace Axicultus;
 				}
 				if (action == ListAction.CopyToWorshipList)
 				{
-					string worshipListPath = Gf.WorshipDir + DataUtil.Trim(tbFileName.Text) + ".json";
+					string worshipListPath = Gf.Paths.WorshipDir + DataUtil.Trim(tbFileName.Text) + ".json";
 					try
 					{
 						if (!File.Exists(worshipListPath))
