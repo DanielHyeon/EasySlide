@@ -20,6 +20,8 @@ namespace Axicultus;
 public partial class FrmExport : Form
 	{
 
+		private static string ExportFileName = "";
+
 		private string SongID1;
 
 		private string SongTitle;
@@ -48,7 +50,7 @@ public partial class FrmExport : Form
 			ExportItem.Initialise();
 			SongsList.Sorting = SortOrder.None;
 			Preferred_Ext = ".xml";
-			tbExportTo.Text = ((Gf.ExportFileName != "") ? Gf.ExportFileName : GetLowestFileNum(Gf.DocumentsDir + "Export_" + DateTime.Today.ToString("yyyy-MM-dd"), Preferred_Ext));
+			tbExportTo.Text = ((ExportFileName != "") ? ExportFileName : GetLowestFileNum(Gf.DocumentsDir + "Export_" + DateTime.Today.ToString("yyyy-MM-dd"), Preferred_Ext));
 		}
 
 		private void BuildFolderList()
@@ -275,7 +277,7 @@ public partial class FrmExport : Form
 				string extension = Path.GetExtension(saveFileDialog1.FileName);
 				string str = DataUtil.Left(saveFileDialog1.FileName, saveFileDialog1.FileName.Length - extension.Length);
 				tbExportTo.Text = str + extension;
-				Gf.ExportFileName = tbExportTo.Text;
+				ExportFileName = tbExportTo.Text;
 				Gf.ExportToDir = Path.GetDirectoryName(tbExportTo.Text) + "\\";
 				string extension2 = Path.GetExtension(tbExportTo.Text);
 				Preferred_Ext = ValidateExportExtension(extension2);

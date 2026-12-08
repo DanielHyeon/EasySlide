@@ -15,6 +15,8 @@ namespace Axicultus;
 
 	public partial class FrmInfoScreen : Form
 	{
+		private static int InfoNotationFontSize = 10;
+
 		private enum ControlsBtn
 		{
 			PlayPausebtn,
@@ -323,7 +325,7 @@ namespace Axicultus;
 			Gf.BuildFontSizeList(ref ComboNotationFontSize);
 			ComboFontName.Text = Gf.InfoMainFontName;
 			ComboMainFontSize.Text = Gf.InfoMainFontSize.ToString();
-			ComboNotationFontSize.Text = Gf.InfoNotationFontSize.ToString();
+			ComboNotationFontSize.Text = InfoNotationFontSize.ToString();
 			InitFontsLists = false;
 			ApplyFonts();
 			EnableFontNameSize(EnableState: true);
@@ -734,10 +736,10 @@ namespace Axicultus;
 				{
 					Gf.InfoMainFontSize = 12;
 				}
-				Gf.InfoNotationFontSize = DataUtil.StringToInt(ComboNotationFontSize.Text);
-				if (Gf.InfoNotationFontSize is < 6 or > 20)
+				InfoNotationFontSize = DataUtil.StringToInt(ComboNotationFontSize.Text);
+				if (InfoNotationFontSize is < 6 or > 20)
 				{
-					Gf.InfoNotationFontSize = 10;
+					InfoNotationFontSize = 10;
 				}
 				MainFont = Gf.GetNewFont(ComboFontName.Text, Gf.InfoMainFontSize, InBold: false, InItalic: false, InUnderline: false, ShowErrorMsg: false);
 				Gf.InfoMainFontName = MainFont.Name;
@@ -745,7 +747,7 @@ namespace Axicultus;
 				tbLyrics2.Font = MainFont;
 				tbWorkspace.Font = MainFont;
 				tbTempSpace.Font = MainFont;
-				NotationFont = Gf.GetNewFont(Gf.InfoMainFontName, Gf.InfoNotationFontSize, InBold: false, InItalic: false, InUnderline: false, ShowErrorMsg: false);
+				NotationFont = Gf.GetNewFont(Gf.InfoMainFontName, InfoNotationFontSize, InBold: false, InItalic: false, InUnderline: false, ShowErrorMsg: false);
 				RegUtil.SaveRegValue("options", "InfoMainFontName", Gf.InfoMainFontName);
 				RegUtil.SaveRegValue("options", "InfoMainFontSize", Gf.InfoMainFontSize);
 				// The InfoScreen notation font size has no registry key that is read back, so it is not saved.

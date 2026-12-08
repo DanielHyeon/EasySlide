@@ -41,6 +41,26 @@ namespace Axicultus;
 
 public partial class FrmMain : Form
 {
+    private static string CurPraiseBookNotes = "";
+
+    private static string CurSessionNotes = "";
+
+    private static bool HB_SequentialListing = true;
+
+    private static bool SaveShowOptions;
+
+    private static string SongFormatData = "";
+
+    private static bool TabSourceExternalFilesChanged = false;
+
+    private static bool TabSourceImagesChanged = false;
+
+    private static bool TabSourceMediaFolderFilesChanged = false;
+
+    private static bool TimerFlashOn = false;
+
+    private static bool WorshipListIDOK = false;
+
     // Win32 API for window management
 
     private static readonly IntPtr HWND_TOPMOST = new(-1);

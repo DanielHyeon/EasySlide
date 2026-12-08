@@ -12,6 +12,10 @@ namespace Axicultus;
 
 public partial class FrmImportFolder : Form
 	{
+		private static string ImportFolder_FolderName = "";
+
+		private static string ImportFolder_StartDir = "";
+
 		private CancellationTokenSource documentScan;
 
 		private SongSettings ImportItem = new();
@@ -24,7 +28,7 @@ public partial class FrmImportFolder : Form
 
 		private void FrmImportFolder_Load(object sender, EventArgs e)
 		{
-			tbLocation.Text = Gf.ImportFolder_StartDir;
+			tbLocation.Text = ImportFolder_StartDir;
 			BuildFolderList();
 		}
 
@@ -137,9 +141,9 @@ public partial class FrmImportFolder : Form
 				if (Gf.Folders[i].Use > 0)
 				{
 					SongFolder.Items.Add(Gf.Folders[i].Name);
-					if (Gf.Folders[i].Name == Gf.ImportFolder_FolderName)
+					if (Gf.Folders[i].Name == ImportFolder_FolderName)
 					{
-						selectedFolderName = Gf.ImportFolder_FolderName;
+						selectedFolderName = ImportFolder_FolderName;
 					}
 				}
 			}
@@ -149,8 +153,8 @@ public partial class FrmImportFolder : Form
 		private void FrmImportFolder_FormClosing(object sender, FormClosingEventArgs e)
 		{
 			documentScan?.Cancel();
-			Gf.ImportFolder_FolderName = SongFolder.Text;
-			Gf.ImportFolder_StartDir = tbLocation.Text;
+			ImportFolder_FolderName = SongFolder.Text;
+			ImportFolder_StartDir = tbLocation.Text;
 		}
 
 		            }

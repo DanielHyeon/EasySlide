@@ -236,16 +236,16 @@ public partial class FrmMain : Form
         }
         else
         {
-            Gf.TabSourceImagesChanged = true;
+            TabSourceImagesChanged = true;
         }
         if (IsSelectedTab(tabControlSource, "tabPowerpoint") && Gf.PowerpointListingStyle > 0)
         {
             LoadExternalPowerpointThumbImages(0);
-            Gf.TabSourceExternalFilesChanged = false;
+            TabSourceExternalFilesChanged = false;
         }
         if (IsSelectedTab(tabControlSource, "tabFiles"))
         {
-            Gf.TabSourceExternalFilesChanged = true;
+            TabSourceExternalFilesChanged = true;
         }
         int lookupWidth = tabControlSource.Width * 7 / 12;
         lookupWidth = ((lookupWidth < 60) ? 60 : lookupWidth);
@@ -1147,12 +1147,12 @@ public partial class FrmMain : Form
             if (ImagesFolder.Items.Count > 0 && ImagesFolder.Text == "")
             {
                 ImagesFolder.SelectedIndex = 0;
-                Gf.TabSourceImagesChanged = false;
+                TabSourceImagesChanged = false;
             }
-            if (Gf.TabSourceImagesChanged)
+            if (TabSourceImagesChanged)
             {
                 FormatBackgroundThumbContainers();
-                Gf.TabSourceImagesChanged = false;
+                TabSourceImagesChanged = false;
             }
         }
         else if (IsSelectedTab(tabControlSource, "tabFiles"))
@@ -1160,9 +1160,9 @@ public partial class FrmMain : Form
             if (InfoScreenFolder.Items.Count > 0 && InfoScreenFolder.Text == "")
             {
                 InfoScreenFolder.SelectedIndex = 0;
-                Gf.TabSourceExternalFilesChanged = false;
+                TabSourceExternalFilesChanged = false;
             }
-            if (!Gf.TabSourceExternalFilesChanged)
+            if (!TabSourceExternalFilesChanged)
             {
             }
         }
@@ -1171,9 +1171,9 @@ public partial class FrmMain : Form
             if (MediaFolder.Items.Count > 0 && MediaFolder.Text == "")
             {
                 MediaFolder.SelectedIndex = 0;
-                Gf.TabSourceMediaFolderFilesChanged = false;
+                TabSourceMediaFolderFilesChanged = false;
             }
-            if (!Gf.TabSourceMediaFolderFilesChanged)
+            if (!TabSourceMediaFolderFilesChanged)
             {
             }
         }
@@ -1182,12 +1182,12 @@ public partial class FrmMain : Form
             if (PowerpointFolder.Items.Count > 0 && PowerpointFolder.Text == "")
             {
                 PowerpointFolder.SelectedIndex = 0;
-                Gf.TabSourceExternalFilesChanged = false;
+                TabSourceExternalFilesChanged = false;
             }
-            if (Gf.TabSourceExternalFilesChanged)
+            if (TabSourceExternalFilesChanged)
             {
                 FormatExternalPowerpointThumbContainers();
-                Gf.TabSourceExternalFilesChanged = false;
+                TabSourceExternalFilesChanged = false;
             }
         }
         ShowStatusBarSummary();
@@ -1350,7 +1350,7 @@ public partial class FrmMain : Form
                 Gf.DocumentSongs[i].IdString = DataUtil.Trim(PraiseBookItems.Items[i - 1].SubItems[3].Text);
                 Gf.DocumentSongs[i].NumberAndInfo = "";
             }
-            if (persist) gfFileHelpers.SaveIndexFile(Gf.PraiseBookDir + Gf.CurPraiseBook + ".json", ref PraiseBookItems, UsageMode.PraiseBook, SaveAllItems: true, "", Gf.CurPraiseBookNotes);
+            if (persist) gfFileHelpers.SaveIndexFile(Gf.PraiseBookDir + Gf.CurPraiseBook + ".json", ref PraiseBookItems, UsageMode.PraiseBook, SaveAllItems: true, "", CurPraiseBookNotes);
         }
     }
 
@@ -2090,13 +2090,13 @@ public partial class FrmMain : Form
 
     private void EditSessionNotes()
     {
-        Gf.EditNotes = Gf.CurSessionNotes;
+        Gf.EditNotes = CurSessionNotes;
         Gf.EditNotesHeading = UiText.Get(nameof(FrmMain), "EditSessionNotes");
         using FrmEditNotes frmEditNotes = new();
         if (frmEditNotes.ShowDialog() == DialogResult.OK)
         {
-            Gf.CurSessionNotes = Gf.EditNotes;
-            PreviewNotes.Text = Gf.CurSessionNotes;
+            CurSessionNotes = Gf.EditNotes;
+            PreviewNotes.Text = CurSessionNotes;
             SaveWorshipList();
         }
     }
@@ -2966,22 +2966,22 @@ public partial class FrmMain : Form
 
     private void TimerFlasher_Tick(object sender, EventArgs e)
     {
-        Gf.TimerFlashOn = !Gf.TimerFlashOn;
+        TimerFlashOn = !TimerFlashOn;
         if (cbGoLive.Checked)
         {
-            cbGoLive.ForeColor = (Gf.TimerFlashOn ? Gf.ButtonPressedForeColour : Gf.ButtonDefaultForeColour);
+            cbGoLive.ForeColor = (TimerFlashOn ? Gf.ButtonPressedForeColour : Gf.ButtonDefaultForeColour);
         }
         if (cbOutputBlack.Checked)
         {
-            cbOutputBlack.ImageIndex = (Gf.TimerFlashOn ? 16 : 15);
+            cbOutputBlack.ImageIndex = (TimerFlashOn ? 16 : 15);
         }
         if (cbOutputClear.Checked)
         {
-            cbOutputClear.ImageIndex = (Gf.TimerFlashOn ? 18 : 17);
+            cbOutputClear.ImageIndex = (TimerFlashOn ? 18 : 17);
         }
         //if (cbOutputCam.Checked)
         //{
-        //    cbOutputCam.ImageIndex = (Gf.TimerFlashOn ? 31 : 30);
+        //    cbOutputCam.ImageIndex = (TimerFlashOn ? 31 : 30);
         //}
         if (Gf.ShowRunning)
         {
@@ -2996,11 +2996,11 @@ public partial class FrmMain : Form
                 {
                     if (WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex is 0 or 2 or 4 or 6 or 8 or 28 or 10)
                     {
-                        WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex = WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex + (Gf.TimerFlashOn ? 1 : 0);
+                        WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex = WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex + (TimerFlashOn ? 1 : 0);
                     }
                     else
                     {
-                        WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex = WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex - 1 + (Gf.TimerFlashOn ? 1 : 0);
+                        WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex = WorshipListItems.Items[Gf.StartPresAt - 1].ImageIndex - 1 + (TimerFlashOn ? 1 : 0);
                     }
                 }
                 catch
@@ -3972,7 +3972,7 @@ public partial class FrmMain : Form
         }
         else if (extension is ".esw" or ".json")
         {
-            bool inserted = InsertIndexFileItems(FullPathFileName, ref WorshipListItems, AddToLocation, ref Gf.CurSessionNotes);
+            bool inserted = InsertIndexFileItems(FullPathFileName, ref WorshipListItems, AddToLocation, ref CurSessionNotes);
             if (inserted)
             {
                 SaveWorshipList(preloadPowerpoint);
@@ -4660,7 +4660,7 @@ public partial class FrmMain : Form
             Gf.ResetPowerPointShowState();
             mainPptRunItemPath = null;
             UpdateWorshipShowIcons();
-            Gf.SaveShowOptions = false;
+            SaveShowOptions = false;
             Gf.OutputItem.GapItemOnDisplay = false;
             // Slide shows a crashed or killed run left topmost (they are not closed).
             Gf.LowerLeftoverSlideShowWindows("Start_Presentation");
@@ -4781,7 +4781,7 @@ public partial class FrmMain : Form
             LiveBlack(Gf.ShowLiveBlack);
             LiveClear(Gf.ShowLiveClear);
             //LiveCam(Gf.ShowLiveCam);
-            if (Gf.SaveShowOptions)
+            if (SaveShowOptions)
             {
                 SaveWorshipList();
             }
@@ -4815,7 +4815,7 @@ public partial class FrmMain : Form
             Gf.ShowRunning = true;
             Gf.ResetShowRunningSettings();
             UpdateWorshipShowIcons();
-            Gf.SaveShowOptions = false;
+            SaveShowOptions = false;
             DisplayInfo.SizeLaunchDisplay();
             try
             {
@@ -4888,7 +4888,7 @@ public partial class FrmMain : Form
             LiveBlack(Gf.ShowLiveBlack);
             LiveClear(Gf.ShowLiveClear);
             //LiveCam(Gf.ShowLiveCam);
-            if (Gf.SaveShowOptions)
+            if (SaveShowOptions)
             {
                 SaveWorshipList();
             }
@@ -6322,7 +6322,7 @@ public partial class FrmMain : Form
         HB_CurSelectedTitle = "";
         Gf.SearchBiblePassages(TabBibleVersions.SelectedIndex, ref BookLookup, Gf.BibleSearchQuery, ref BibleText, Gf.HB_ShowVerses);
         Gf.BibleSearchQuery = null;
-        Gf.HB_SequentialListing = false;
+        HB_SequentialListing = false;
         HB_SearchInProgress = false;
         ShowStatusBarSummary();
         Cursor = Cursors.Default;

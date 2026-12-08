@@ -14,6 +14,8 @@ namespace Axicultus;
 
 public partial class FrmOptions : Form
 {
+    private static int Options_SelectedTabIndex = 0;
+
     private const int SampleSplitterTop = 6;
 
     private const int SampleSplitterBottom = 117;
@@ -145,9 +147,9 @@ public partial class FrmOptions : Form
         BuildBibleList();
         BibleListIndexChanged();
         BuildLicencesList();
-        if (Gf.Options_SelectedTabIndex <= tabControl1.TabCount)
+        if (Options_SelectedTabIndex <= tabControl1.TabCount)
         {
-            tabControl1.SelectedIndex = Gf.Options_SelectedTabIndex;
+            tabControl1.SelectedIndex = Options_SelectedTabIndex;
         }
         if (Gf.ShowRunning)
         {
@@ -178,14 +180,14 @@ public partial class FrmOptions : Form
         }
         SaveVariables();
         //SaveLicenceChanges();
-        Gf.Options_SelectedTabIndex = tabControl1.SelectedIndex;
+        Options_SelectedTabIndex = tabControl1.SelectedIndex;
         base.DialogResult = DialogResult.OK;
         Close();
     }
 
     private void BtnCancel_Click(object sender, EventArgs e)
     {
-        Gf.Options_SelectedTabIndex = tabControl1.SelectedIndex;
+        Options_SelectedTabIndex = tabControl1.SelectedIndex;
         base.DialogResult = DialogResult.Cancel;
         Close();
     }
