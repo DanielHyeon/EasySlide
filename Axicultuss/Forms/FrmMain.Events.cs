@@ -406,30 +406,30 @@ public partial class FrmMain : Form
 
     private void Def_Media_Clicked()
     {
-        using FrmMediaPlayerControl frmMediaPlayerControl = new();
-        Gf.MPC_Type = MPCType.Session;
-        Gf.Temp_MediaTitle1 = "";
-        Gf.Temp_MediaTitle2 = "";
-        Gf.Temp_MediaOption = Gf.MediaOption;
-        Gf.Temp_MediaLocation = Gf.MediaLocation;
-        Gf.Temp_MediaCaptureDeviceNumber = Gf.MediaCaptureDeviceNumber;
-        Gf.Temp_MediaOutputMonitorName = Gf.MediaOutputMonitorName;
-        Gf.Temp_MediaVolume = Gf.MediaVolume;
-        Gf.Temp_MediaBalance = Gf.MediaBalance;
-        Gf.Temp_MediaMute = Gf.MediaMute;
-        Gf.Temp_MediaRepeat = Gf.MediaRepeat;
-        Gf.Temp_MediaWidescreen = Gf.MediaWidescreen;
+        MediaPlayerSettings media = new()
+        {
+            Option = Gf.MediaOption,
+            Location = Gf.MediaLocation,
+            CaptureDeviceNumber = Gf.MediaCaptureDeviceNumber,
+            OutputMonitorName = Gf.MediaOutputMonitorName,
+            Volume = Gf.MediaVolume,
+            Balance = Gf.MediaBalance,
+            Mute = Gf.MediaMute,
+            Repeat = Gf.MediaRepeat,
+            Widescreen = Gf.MediaWidescreen,
+        };
+        using FrmMediaPlayerControl frmMediaPlayerControl = new(media);
         if (frmMediaPlayerControl.ShowDialog() == DialogResult.OK)
         {
-            Gf.MediaOption = Gf.Temp_MediaOption;
-            Gf.MediaLocation = Gf.Temp_MediaLocation;
-            Gf.MediaCaptureDeviceNumber = Gf.Temp_MediaCaptureDeviceNumber;
-            Gf.MediaOutputMonitorName = Gf.Temp_MediaOutputMonitorName;
-            Gf.MediaVolume = Gf.Temp_MediaVolume;
-            Gf.MediaBalance = Gf.Temp_MediaBalance;
-            Gf.MediaMute = Gf.Temp_MediaMute;
-            Gf.MediaRepeat = Gf.Temp_MediaRepeat;
-            Gf.MediaWidescreen = Gf.Temp_MediaWidescreen;
+            Gf.MediaOption = media.Option;
+            Gf.MediaLocation = media.Location;
+            Gf.MediaCaptureDeviceNumber = media.CaptureDeviceNumber;
+            Gf.MediaOutputMonitorName = media.OutputMonitorName;
+            Gf.MediaVolume = media.Volume;
+            Gf.MediaBalance = media.Balance;
+            Gf.MediaMute = media.Mute;
+            Gf.MediaRepeat = media.Repeat;
+            Gf.MediaWidescreen = media.Widescreen;
             AssignMediaText(ref Def_AssignMedia, Gf.MediaOption);
             ApplyDefaultData(StartAtFirstSlide: false);
         }
@@ -561,32 +561,32 @@ public partial class FrmMain : Form
 
     private void Ind_Media_Clicked()
     {
-        using FrmMediaPlayerControl frmMediaPlayerControl = new();
-        Gf.MPC_Type = MPCType.Individual;
-        Gf.Temp_MediaItemType = Gf.PreviewItem.Type;
-        Gf.Temp_MediaTitle1 = Gf.PreviewItem.Title;
-        Gf.Temp_MediaTitle2 = Gf.PreviewItem.Title2;
-        Gf.Temp_MediaOption = Gf.PreviewItem.Format.MediaOption;
-        Gf.Temp_MediaLocation = Gf.PreviewItem.Format.MediaLocation;
-        Gf.Temp_MediaCaptureDeviceNumber = Gf.PreviewItem.Format.MediaCaptureDeviceNumber;
-        Gf.Temp_MediaOutputMonitorName = Gf.PreviewItem.Format.MediaOutputMonitorName;
-        Gf.Temp_MediaVolume = Gf.PreviewItem.Format.MediaVolume;
-        Gf.Temp_MediaBalance = Gf.PreviewItem.Format.MediaBalance;
-        Gf.Temp_MediaMute = Gf.PreviewItem.Format.MediaMute;
-        Gf.Temp_MediaRepeat = Gf.PreviewItem.Format.MediaRepeat;
-        Gf.Temp_MediaWidescreen = Gf.PreviewItem.Format.MediaWidescreen;
+        SongFormat format = Gf.PreviewItem.Format;
+        MediaPlayerSettings media = new()
+        {
+            Option = format.MediaOption,
+            Location = format.MediaLocation,
+            CaptureDeviceNumber = format.MediaCaptureDeviceNumber,
+            OutputMonitorName = format.MediaOutputMonitorName,
+            Volume = format.MediaVolume,
+            Balance = format.MediaBalance,
+            Mute = format.MediaMute,
+            Repeat = format.MediaRepeat,
+            Widescreen = format.MediaWidescreen,
+        };
+        using FrmMediaPlayerControl frmMediaPlayerControl = new(media, Gf.PreviewItem);
         if (frmMediaPlayerControl.ShowDialog() == DialogResult.OK)
         {
-            Gf.PreviewItem.Format.MediaOption = Gf.Temp_MediaOption;
-            Gf.PreviewItem.Format.MediaLocation = Gf.Temp_MediaLocation;
-            Gf.PreviewItem.Format.MediaCaptureDeviceNumber = Gf.Temp_MediaCaptureDeviceNumber;
-            Gf.PreviewItem.Format.MediaOutputMonitorName = Gf.Temp_MediaOutputMonitorName;
-            Gf.PreviewItem.Format.MediaVolume = Gf.Temp_MediaVolume;
-            Gf.PreviewItem.Format.MediaBalance = Gf.Temp_MediaBalance;
-            Gf.PreviewItem.Format.MediaMute = Gf.Temp_MediaMute;
-            Gf.PreviewItem.Format.MediaRepeat = Gf.Temp_MediaRepeat;
-            Gf.PreviewItem.Format.MediaWidescreen = Gf.Temp_MediaWidescreen;
-            AssignMediaText(ref Ind_AssignMedia, Gf.PreviewItem.Format.MediaOption);
+            format.MediaOption = media.Option;
+            format.MediaLocation = media.Location;
+            format.MediaCaptureDeviceNumber = media.CaptureDeviceNumber;
+            format.MediaOutputMonitorName = media.OutputMonitorName;
+            format.MediaVolume = media.Volume;
+            format.MediaBalance = media.Balance;
+            format.MediaMute = media.Mute;
+            format.MediaRepeat = media.Repeat;
+            format.MediaWidescreen = media.Widescreen;
+            AssignMediaText(ref Ind_AssignMedia, format.MediaOption);
             UpdateFormatData(StartAtFirstSlide: false);
         }
     }

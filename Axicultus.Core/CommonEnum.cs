@@ -129,9 +129,4 @@
         SpaceOne,
         Refresh
     }
-    public enum MPCType
-    {
-        Session,
-        Individual
-    }
 }
