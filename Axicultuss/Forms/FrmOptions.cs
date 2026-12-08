@@ -264,9 +264,9 @@ public partial class FrmOptions : Form
         if (_mediaSourceFolder != RegUtil.GetRegValue("options", "MediaSourceFolder", ""))
             RegUtil.SaveRegValue("options", "MediaSourceFolder", _mediaSourceFolder);
         Gf.UsePowerpointTab = checkBoxPPTab.Checked;
-        Gf.NoPowerpointPanelOverlay = checkBoxPPNoPanel.Checked;
+        Gf.MediaOutput.NoPowerpointPanelOverlay = checkBoxPPNoPanel.Checked;
         Gf.UseMediaTab = checkBoxMediaTab.Checked;
-        Gf.NoMediaPanelOverlay = checkBoxMediaNoPanel.Checked;
+        Gf.MediaOutput.NoMediaPanelOverlay = checkBoxMediaNoPanel.Checked;
         Gf.ShowLyricsMonitorAlertBox = checkBoxLMBox.Checked;
         if (Gf.UseLargestFontSize != cbUseLargestFont.Checked || Gf.AutoTextOverflow != cbAutoTextOverflow.Checked || Gf.LineBetweenRegions != cbLineBetweenRegions.Checked || Gf.WordWrapLeftAlignIndent != cbWordWrapLeftAlignIndent.Checked)
         {
@@ -277,26 +277,25 @@ public partial class FrmOptions : Form
             FolderFormatChanged = true;
         }
         Gf.FitTextFileParagraphs = cbFitTextFileParagraphs.Checked;
-        Gf.AdvanceNextItem = cbAdvanceNextItem.Checked;
+        Gf.Flow.AdvanceNextItem = cbAdvanceNextItem.Checked;
         if (rbGapItemOption1.Checked)
         {
-            Gf.GapItemOption = GapType.Black;
+            Gf.Flow.GapItemOption = GapType.Black;
         }
         else if (rbGapItemOption2.Checked)
         {
-            Gf.GapItemOption = GapType.Default;
+            Gf.Flow.GapItemOption = GapType.Default;
         }
         else if (rbGapItemOption3.Checked)
         {
-            Gf.GapItemOption = GapType.User;
+            Gf.Flow.GapItemOption = GapType.User;
         }
         else
         {
-            Gf.GapItemOption = GapType.None;
+            Gf.Flow.GapItemOption = GapType.None;
         }
-        Gf.AltGapItemOption = GapType.None;
-        Gf.GapItemLogoFile = DataUtil.Trim(tbGapLogoLocation.Text);
-        Gf.GapItemUseFade = cbGapItemUseFade.Checked;
+        Gf.Flow.GapItemLogoFile = DataUtil.Trim(tbGapLogoLocation.Text);
+        Gf.Flow.GapItemUseFade = cbGapItemUseFade.Checked;
         Gf.NotationFontFactor = (float)NotationFontFactorUpDown.Value / 100f;
         Gf.HB_MaxVersesSelection = (int)VersesMaxUpDown.Value;
         Gf.HB_MaxAdhocVersesSelection = (int)AdhocVersesMaxUpDown.Value;
@@ -358,9 +357,9 @@ public partial class FrmOptions : Form
         Gf.LyricsMonitor.Italic = LM_Italic.Checked;
         Gf.LyricsMonitor.Underline = LM_Underline.Checked;
         Gf.LyricsMonitor.FontFormat = (Gf.LyricsMonitor.Bold ? 1 : 0) + (Gf.LyricsMonitor.Italic ? 1 : 0) * 2 + (Gf.LyricsMonitor.Underline ? 1 : 0) * 4;
-        Gf.DisableSreenSaver = cbDisableScreenSaver.Checked;
-        Gf.VideoSize = (int)VideoSizeUpDown1.Value;
-        Gf.VideoVAlign = DataUtil.ObjToInt(Video_VAlign.Tag);
+        Gf.Monitors.DisableScreenSaver = cbDisableScreenSaver.Checked;
+        Gf.MediaOutput.VideoSize = (int)VideoSizeUpDown1.Value;
+        Gf.MediaOutput.VideoVAlign = DataUtil.ObjToInt(Video_VAlign.Tag);
         if (Gf.FocusedTextRegionColour != btnTextRegionChangeColour.ForeColor || Gf.TextRegionSlideTextColour != btnTextRegionSlideTextColour.ForeColor || Gf.TextRegionSlideBackColour != btnTextRegionSlideBackColour.ForeColor || Gf.UseFocusedTextRegionColour != TextRegionUseColour.Checked)
         {
             PreviewAreaChanged = true;
@@ -372,12 +371,12 @@ public partial class FrmOptions : Form
         Gf.JumpToA = toolStripJumpA.SelectedIndex + 1;
         Gf.JumpToB = toolStripJumpB.SelectedIndex + 1;
         Gf.JumpToC = toolStripJumpC.SelectedIndex + 1;
-        Gf.LiveCamNumber = cbCaptureDevices.SelectedIndex + 1;
-        Gf.LiveCamVolume = TrackBarVolume.Value;
-        Gf.LiveCamBalance = TrackBarBalance.Value;
-        Gf.LiveCamMute = cbMute.Checked;
-        Gf.LiveCamWidescreen = cbWidescreen.Checked;
-        Gf.LiveCamNoPanelOverlay = checkBoxLiveCamNoPanel.Checked;
+        Gf.MediaOutput.CamNumber = cbCaptureDevices.SelectedIndex + 1;
+        Gf.MediaOutput.CamVolume = TrackBarVolume.Value;
+        Gf.MediaOutput.CamBalance = TrackBarBalance.Value;
+        Gf.MediaOutput.CamMute = cbMute.Checked;
+        Gf.MediaOutput.CamWidescreen = cbWidescreen.Checked;
+        Gf.MediaOutput.NoCamPanelOverlay = checkBoxLiveCamNoPanel.Checked;
         Gf.ParentalAlert.Duration = (int)ParentalAlertUpDown.Value;
         Gf.ParentalAlert.Scroll = Parental_Scroll.Checked;
         Gf.ParentalAlert.Flash = Parental_Flash.Checked;
@@ -427,29 +426,29 @@ public partial class FrmOptions : Form
         Gf.ReferenceAlert.BackColour = btnReferenceChangeBackColour.ForeColor;
         Gf.ReferenceAlert.TextAlign = DataUtil.ObjToInt(Reference_Align.Tag);
         Gf.ReferenceAlert.VerticalAlign = DataUtil.ObjToInt(Reference_VAlign.Tag);
-        Gf.ReferenceAlertUsePick = cbPick.Checked;
-        Gf.ReferenceAlertBlankIfPickNotFound = cbPickBlank.Checked;
-        Gf.ReferenceAlertPickName = tbPick.Text;
-        Gf.ReferenceAlertPickSubstitute = tbSubstitute.Text;
+        Gf.ReferencePick.UsePick = cbPick.Checked;
+        Gf.ReferencePick.BlankIfNotFound = cbPickBlank.Checked;
+        Gf.ReferencePick.PickName = tbPick.Text;
+        Gf.ReferencePick.Substitute = tbSubstitute.Text;
         if (Reference_Source1.Checked)
         {
-            Gf.ReferenceAlertSource = 1;
+            Gf.ReferencePick.Source = 1;
         }
         else if (Reference_Source2.Checked)
         {
-            Gf.ReferenceAlertSource = 2;
+            Gf.ReferencePick.Source = 2;
         }
         else if (Reference_Source3.Checked)
         {
-            Gf.ReferenceAlertSource = 3;
+            Gf.ReferencePick.Source = 3;
         }
         else if (Reference_Source4.Checked)
         {
-            Gf.ReferenceAlertSource = 4;
+            Gf.ReferencePick.Source = 4;
         }
         else
         {
-            Gf.ReferenceAlertSource = 0;
+            Gf.ReferencePick.Source = 0;
         }
         if (Gf.Paths.MediaDir != tbMusicLocation.Text)
         {
@@ -1272,9 +1271,9 @@ public partial class FrmOptions : Form
         PPMaxUpDown.Value = Gf.PP_MaxFiles;
         EditHistoryMaxUpDown.Value = Gf.MaxUserEditHistory;
         BuildMonitorsList();
-        cbDisableScreenSaver.Checked = Gf.DisableSreenSaver;
-        VideoSizeUpDown1.Value = Gf.VideoSize;
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.VideoVAlign == 0) ? Video_VAlignTop.Name : ((Gf.VideoVAlign != 1) ? Video_VAlignBottom.Name : Video_VAlignCentre.Name), SelectedBtn: ref Video_VAlign, InMenuItem1: Video_VAlignTop, InMenuItem2: Video_VAlignCentre, InMenuItem3: Video_VAlignBottom);
+        cbDisableScreenSaver.Checked = Gf.Monitors.DisableScreenSaver;
+        VideoSizeUpDown1.Value = Gf.MediaOutput.VideoSize;
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.MediaOutput.VideoVAlign == 0) ? Video_VAlignTop.Name : ((Gf.MediaOutput.VideoVAlign != 1) ? Video_VAlignBottom.Name : Video_VAlignCentre.Name), SelectedBtn: ref Video_VAlign, InMenuItem1: Video_VAlignTop, InMenuItem2: Video_VAlignCentre, InMenuItem3: Video_VAlignBottom);
         UpdateVideoSizeSample();
         DM_AlwaysUseSecondaryMonitor.Checked = Gf.Monitors.OutputUseSecondary;
         if (Gf.Monitors.OutputOption == 0)
@@ -1321,25 +1320,25 @@ public partial class FrmOptions : Form
         btnTextRegionSlideBackColour.ForeColor = Gf.TextRegionSlideBackColour;
         TextRegionUseColour.Checked = Gf.UseFocusedTextRegionColour;
         checkBoxPPTab.Checked = Gf.UsePowerpointTab;
-        checkBoxPPNoPanel.Checked = Gf.NoPowerpointPanelOverlay;
+        checkBoxPPNoPanel.Checked = Gf.MediaOutput.NoPowerpointPanelOverlay;
         checkBoxMediaTab.Checked = Gf.UseMediaTab;
-        checkBoxMediaNoPanel.Checked = Gf.NoMediaPanelOverlay;
+        checkBoxMediaNoPanel.Checked = Gf.MediaOutput.NoMediaPanelOverlay;
         checkBoxLMBox.Checked = Gf.ShowLyricsMonitorAlertBox;
         cbUseLargestFont.Checked = Gf.UseLargestFontSize;
         cbAutoTextOverflow.Checked = Gf.AutoTextOverflow;
         cbFitTextFileParagraphs.Checked = Gf.FitTextFileParagraphs;
-        cbAdvanceNextItem.Checked = Gf.AdvanceNextItem;
+        cbAdvanceNextItem.Checked = Gf.Flow.AdvanceNextItem;
         cbLineBetweenRegions.Checked = Gf.LineBetweenRegions;
         cbWordWrapLeftAlignIndent.Checked = Gf.WordWrapLeftAlignIndent;
-        if (Gf.GapItemOption == GapType.Black)
+        if (Gf.Flow.GapItemOption == GapType.Black)
         {
             rbGapItemOption1.Checked = true;
         }
-        else if (Gf.GapItemOption == GapType.Default)
+        else if (Gf.Flow.GapItemOption == GapType.Default)
         {
             rbGapItemOption2.Checked = true;
         }
-        else if (Gf.GapItemOption == GapType.User)
+        else if (Gf.Flow.GapItemOption == GapType.User)
         {
             rbGapItemOption3.Checked = true;
         }
@@ -1347,8 +1346,8 @@ public partial class FrmOptions : Form
         {
             rbGapItemOption0.Checked = true;
         }
-        tbGapLogoLocation.Text = Gf.GapItemLogoFile;
-        cbGapItemUseFade.Checked = Gf.GapItemUseFade;
+        tbGapLogoLocation.Text = Gf.Flow.GapItemLogoFile;
+        cbGapItemUseFade.Checked = Gf.Flow.GapItemUseFade;
         NotationFontFactorUpDown.Value = (int)(Gf.NotationFontFactor * 100.0);
         cbPreviewShowNotations.Checked = Gf.PreviewArea_ShowNotations;
         cbLineBetweenScreens.Checked = Gf.PreviewArea_LineBetweenScreens;
@@ -1366,12 +1365,12 @@ public partial class FrmOptions : Form
             {
             }
         }
-        cbCaptureDevices.SelectedIndex = Gf.LiveCamNumber - 1;
-        TrackBarVolume.Value = (((Gf.LiveCamVolume >= 0) & (Gf.LiveCamVolume <= 100)) ? Gf.LiveCamVolume : 30);
-        TrackBarBalance.Value = (((Gf.LiveCamBalance >= -100) & (Gf.LiveCamBalance <= 100)) ? Gf.LiveCamBalance : 0);
-        cbMute.Checked = Gf.LiveCamMute;
-        cbWidescreen.Checked = Gf.LiveCamWidescreen;
-        checkBoxLiveCamNoPanel.Checked = Gf.LiveCamNoPanelOverlay;
+        cbCaptureDevices.SelectedIndex = Gf.MediaOutput.CamNumber - 1;
+        TrackBarVolume.Value = (((Gf.MediaOutput.CamVolume >= 0) & (Gf.MediaOutput.CamVolume <= 100)) ? Gf.MediaOutput.CamVolume : 30);
+        TrackBarBalance.Value = (((Gf.MediaOutput.CamBalance >= -100) & (Gf.MediaOutput.CamBalance <= 100)) ? Gf.MediaOutput.CamBalance : 0);
+        cbMute.Checked = Gf.MediaOutput.CamMute;
+        cbWidescreen.Checked = Gf.MediaOutput.CamWidescreen;
+        checkBoxLiveCamNoPanel.Checked = Gf.MediaOutput.NoCamPanelOverlay;
         MessageAlertDurationUpDown.Value = Gf.MessageAlert.Duration;
         Message_Scroll.Checked = Gf.MessageAlert.Scroll;
         Message_Flash.Checked = Gf.MessageAlert.Flash;
@@ -1418,23 +1417,23 @@ public partial class FrmOptions : Form
         Reference_Underline.Checked = Gf.ReferenceAlert.Underline;
         Reference_Shadow.Checked = Gf.ReferenceAlert.Shadow;
         Reference_Outline.Checked = Gf.ReferenceAlert.Outline;
-        cbPick.Checked = Gf.ReferenceAlertUsePick;
-        cbPickBlank.Checked = Gf.ReferenceAlertBlankIfPickNotFound;
-        tbPick.Text = Gf.ReferenceAlertPickName;
-        tbSubstitute.Text = Gf.ReferenceAlertPickSubstitute;
-        if (Gf.ReferenceAlertSource == 1)
+        cbPick.Checked = Gf.ReferencePick.UsePick;
+        cbPickBlank.Checked = Gf.ReferencePick.BlankIfNotFound;
+        tbPick.Text = Gf.ReferencePick.PickName;
+        tbSubstitute.Text = Gf.ReferencePick.Substitute;
+        if (Gf.ReferencePick.Source == 1)
         {
             Reference_Source1.Checked = true;
         }
-        else if (Gf.ReferenceAlertSource == 2)
+        else if (Gf.ReferencePick.Source == 2)
         {
             Reference_Source2.Checked = true;
         }
-        else if (Gf.ReferenceAlertSource == 3)
+        else if (Gf.ReferencePick.Source == 3)
         {
             Reference_Source3.Checked = true;
         }
-        else if (Gf.ReferenceAlertSource == 4)
+        else if (Gf.ReferencePick.Source == 4)
         {
             Reference_Source4.Checked = true;
         }

@@ -83,7 +83,7 @@ namespace Axicultus;
 					DShowPlayer.Parent = this;
 					DShowPlayer.Parent = panel1;
 					DShowPlayer.Location = new Point(0, 0);
-					DShowPlayer.SetDefaultSize(0, 0, panel1.Width, panel1.Height, (VAlign)Gf.VideoVAlign);
+					DShowPlayer.SetDefaultSize(0, 0, panel1.Width, panel1.Height, (VAlign)Gf.MediaOutput.VideoVAlign);
 					DShowPlayer.ForeColorChanged += DShowPlayer_ForeColorChanged;
 					DShowLib.ListCaptureDevices(ref cbCaptureDevices);
 					PlayerOK = true;

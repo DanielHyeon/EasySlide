@@ -12,7 +12,7 @@ namespace Axicultus.Captions;
 /// The app's output state the captions read (a047 design 2.2, 2e), passed in so that a test gives its own items.
 /// DefaultShowLyrics and ShowRunningShowLyrics pick the regions shown (Gf.ListFormat.ShowLyrics, Gf.Show.LyricsOffset);
 /// PowerPointRun and PowerPointShowLost say whether the show window's deck runs as a slide show; GapItemOption is
-/// Gf.GapItemOption (a closing gap item after the last item).
+/// Gf.Flow.GapItemOption (a closing gap item after the last item).
 /// </summary>
 internal sealed record CaptionAppState(SongSettings Output, SongSettings Live, bool ShowRunning, bool Black, bool Clear, int LoadSerial, bool AdvanceNextItem,
     int DefaultShowLyrics = 2, int ShowRunningShowLyrics = 0, Gf.LivePowerPointRun PowerPointRun = Gf.LivePowerPointRun.None, bool PowerPointShowLost = false,
@@ -20,7 +20,7 @@ internal sealed record CaptionAppState(SongSettings Output, SongSettings Live, b
 {
     /// <summary>The app's state now (UI thread).</summary>
     internal static CaptionAppState Now() => new(Gf.OutputItem, Gf.LiveItem, Gf.Show.Running, Gf.Show.Black, Gf.Show.Clear, Gf.LiveLoadSerial,
-        Gf.AdvanceNextItem, Gf.ListFormat.ShowLyrics, Gf.Show.LyricsOffset, Gf.LivePowerPointRunState, Gf.LivePP?.RunShowLost == true, Gf.GapItemOption);
+        Gf.Flow.AdvanceNextItem, Gf.ListFormat.ShowLyrics, Gf.Show.LyricsOffset, Gf.LivePowerPointRunState, Gf.LivePP?.RunShowLost == true, Gf.Flow.GapItemOption);
 
     /// <summary>The item on the audience screen: the show window's while the show runs (it moves it itself), else the output column's.</summary>
     internal SongSettings Target => ShowRunning ? Live : Output;

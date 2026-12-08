@@ -504,34 +504,20 @@ namespace Axicultus;
 			{
 				PP_MaxFiles = 100;
 			}
-			// The old check used "&", which could never be true, so an out-of-range stored value was never repaired.
-			ShowRotateGap = MonitorRegistrySettings.ReadRotateGap(RegUtil.Settings);
+			Flow.Load();
 			UsePowerpointTab = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "UsePowerpointTab", 0)) > 0) ? true : false);
-			NoPowerpointPanelOverlay = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "NoPowerpointPanelOverlay", 0)) > 0) ? true : false);
 			UseMediaTab = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "UseMediaTab", 0)) > 0) ? true : false);
 			ShowLyricsMonitorAlertBox = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "ShowLyricsMonitorAlertBox", 0)) > 0) ? true : false);
-			NoMediaPanelOverlay = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "NoMediaPanelOverlay", 0)) > 0) ? true : false);
 			AutoTextOverflow = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "AutoTextOverflow", 1)) > 0) ? true : false);
 			FitTextFileParagraphs = RegUtil.GetRegValue("options", RegUtil.Reg_FitTextFileParagraphs, 1) > 0;
 			UseLargestFontSize = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "UseLargestFontSize", 0)) > 0) ? true : false);
-			AdvanceNextItem = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "AdvanceNextItem", 0)) > 0) ? true : false);
 			LineBetweenRegions = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "LineBetweenRegions", 1)) > 0) ? true : false);
-			GapItemOption = MonitorRegistrySettings.ReadGapItemOption(RegUtil.Settings);
-			AltGapItemOption = GapType.None;
-			GapItemLogoFile = RegUtil.GetRegValue("options", "GapItemLogoFile", "");
-			GapItemUseFade = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "GapItemUseFade", 1)) > 0) ? true : false);
 			// Off unless chosen: indenting the wrapped lines made the first line look shifted to the left.
 			WordWrapLeftAlignIndent = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "WordWrapLeftAlignIndent", 0)) > 0;
 			WordWrapIgnoreStartSpaces = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "WordWrapIgnoreStartSpaces", 8));
 			if (WordWrapIgnoreStartSpaces is < 1 or > 15)
 			{
 				WordWrapIgnoreStartSpaces = 9;
-			}
-			AutoRotateOn = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "AutoRotateOn", 1)) > 0) ? true : false);
-			AutoRotateStyle = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "AutoRotateStyle", 3));
-			if (AutoRotateStyle is < 1 or > 3)
-			{
-				AutoRotateStyle = 3;
 			}
 			int notationFontFactor = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "NotationFontFactor", 75));
 			if (notationFontFactor is < 20 or > 200)
@@ -606,25 +592,9 @@ namespace Axicultus;
 			ParentalAlert.Load();
 			MessageAlert.Load();
 			ReferenceAlert.Load();
-			ReferenceAlertUsePick = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "ReferenceAlertUsePick", 0)) > 0) ? true : false);
-			ReferenceAlertBlankIfPickNotFound = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "ReferenceAlertBlankIfPickNotFound", 0)) > 0) ? true : false);
-			ReferenceAlertSource = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "ReferenceAlertSource", 0));
-			ReferenceAlertPickName = RegUtil.GetRegValue("options", "ReferenceAlertPickName", "");
-			ReferenceAlertPickSubstitute = RegUtil.GetRegValue("options", "ReferenceAlertPickSubstitute", "");
-			ReferenceAlertPickSeparator = RegUtil.GetRegValue("options", "ReferenceAlertPickSeparator", ",");
+			ReferencePick.Load();
 			Monitors.Load();
-			DisableSreenSaver = ((DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "DisableSreenSaver", 1)) > 0) ? true : false);
-			VideoSize = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "VideoSize", 100));
-			if ((VideoSize < 25) | (VideoSize > 100))
-			{
-				VideoSize = 100;
-			}
-			VideoVAlign = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "VideoVAlign", 1));
-			if ((VideoVAlign < 0) | (VideoVAlign > 2))
-			{
-				VideoVAlign = 1;
-			}
-
+			MediaOutput.Load();
 			LyricsMonitor.Load();
 			UseFocusedTextRegionColour = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "UseFocusedBackColour", 1)) > 0) ? true : false);
 			FocusedTextRegionColour = Color.FromArgb(DataUtil.ObjToInt(RegUtil.GetRegValue("options", "FocusedBackColour", FocusedTextRegionColour.ToArgb())));
@@ -650,24 +620,6 @@ namespace Axicultus;
 			{
 				JumpToC = 3;
 			}
-			LiveCamNumber = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LiveCamNumber", 1));
-			if ((LiveCamNumber < 1) | (LiveCamNumber > 5))
-			{
-				LiveCamNumber = 1;
-			}
-			LiveCamVolume = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LiveCamVolume", 50));
-			if ((LiveCamVolume < 0) | (LiveCamVolume > 100))
-			{
-				LiveCamVolume = 50;
-			}
-			LiveCamBalance = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LiveCamBalance", 0));
-			if ((LiveCamBalance < -100) | (LiveCamBalance > 100))
-			{
-				LiveCamBalance = 0;
-			}
-			LiveCamWidescreen = ((DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LiveCamWidescreen", 0)) > 0) ? true : false);
-			LiveCamMute = ((DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LiveCamMute", 0)) > 0) ? true : false);
-			LiveCamNoPanelOverlay = ((DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LiveCamNoPanelOverlay", 0)) > 0) ? true : false);
 			Find.Load();
 			OutlineFontSizeThreshold = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "OutlineFontSizeThreshold", 55));
 			if ((OutlineFontSizeThreshold < 25) | (OutlineFontSizeThreshold > 100))
