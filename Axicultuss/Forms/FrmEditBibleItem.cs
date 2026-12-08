@@ -18,19 +18,28 @@ namespace Axicultus;
 
 		private int InRegion2;
 
-		public FrmEditBibleItem()
+		private readonly string idString;
+
+		/// <summary>After OK with other versions: the item's new ID string; otherwise "".</summary>
+		internal string NewIdString { get; private set; } = "";
+
+		/// <summary>The item's title; after OK with other versions, with the new version names.</summary>
+		internal string ItemTitle { get; private set; }
+
+		public FrmEditBibleItem(string idString, string title)
 		{
+			this.idString = idString;
+			ItemTitle = title;
 			InitializeComponent();
 			UiText.ApplyTo(this);
 		}
 
 		private void FrmEditBibleItem_Load(object sender, EventArgs e)
 		{
-			Title.Text = Gf.EditBible_Title;
+			Title.Text = ItemTitle;
 			LoadBibleList(ref BibleVersionsRegion1);
 			LoadBibleList(ref BibleVersionsRegion2);
-			InIDString = Gf.EditBible_IDString;
-			Gf.EditBible_IDString = "";
+			InIDString = idString;
 			InIDStringFirstPart = DataUtil.ExtractOneInfo(ref InIDString, ';');
 			InRegion1 = Gf.LookUpBibleVersionNumber(DataUtil.ExtractOneInfo(ref InIDString, ';')) + 1;
 			InRegion2 = Gf.LookUpBibleVersionNumber(DataUtil.ExtractOneInfo(ref InIDString, ';')) + 1;
@@ -82,13 +91,13 @@ namespace Axicultus;
 			var primaryVersion = Gf.BibleVersions[BibleVersionsRegion1.SelectedIndex - 1];
 			var secondaryVersion = BibleVersionsRegion2.SelectedIndex > 0
 				? Gf.BibleVersions[BibleVersionsRegion2.SelectedIndex - 1] : null;
-			Gf.EditBible_IDString = $"{InIDStringFirstPart};{primaryVersion.FileName};{secondaryVersion?.FileName};{InIDString}";
+			NewIdString = $"{InIDStringFirstPart};{primaryVersion.FileName};{secondaryVersion?.FileName};{InIDString}";
 
-			int parenthesisIndex = Gf.EditBible_Title.IndexOf('(');
+			int parenthesisIndex = ItemTitle.IndexOf('(');
 			if (parenthesisIndex > 0)
-				Gf.EditBible_Title = DataUtil.Trim(DataUtil.Left(Gf.EditBible_Title, parenthesisIndex - 1));
+				ItemTitle = DataUtil.Trim(DataUtil.Left(ItemTitle, parenthesisIndex - 1));
 			string versionNames = secondaryVersion == null ? primaryVersion.Name : $"{primaryVersion.Name}/{secondaryVersion.Name}";
-			Gf.EditBible_Title += $" ({versionNames})";
+			ItemTitle += $" ({versionNames})";
 		}
 
 	}

@@ -32,7 +32,8 @@ namespace Axicultus;
 
 		private PopupWindowHelper popupHelper = null;
 
-		private string PopupBtnPressed = "";
+		// The text box the open popup edits.
+		private TextBox popupField;
 
 		private string Lyrics1SavedCopy = "";
 
@@ -227,8 +228,7 @@ namespace Axicultus;
 
 		private void Btn_Click(object sender, EventArgs e)
 		{
-			PopupBtnPressed = ((Button)sender).Name;
-			TextBox field = PopupBtnPressed switch
+			TextBox field = ((Button)sender).Name switch
 			{
 				"Btn_Title" => SongTitle,
 				"Btn_Title2" => SongTitle2,
@@ -239,33 +239,15 @@ namespace Axicultus;
 				_ => null
 			};
 			if (field == null) return;
-			Gf.popUpText = field.Text;
-			Gf.popUpTextMaxLength = field.MaxLength;
-			popupHelper.ShowPopup(this, new FrmPopupText(), field.PointToScreen(new Point(0, field.Height)));
+			popupField = field;
+			popupHelper.ShowPopup(this, new FrmPopupText(field.Text, field.MaxLength), field.PointToScreen(new Point(0, field.Height)));
 		}
 
 		private void popupHelper_PopupClosed(object sender, PopupClosedEventArgs e)
 		{
-			switch (PopupBtnPressed)
+			if (popupField != null && e.Popup is FrmPopupText popup)
 			{
-			case "Btn_Title":
-				SongTitle.Text = Gf.popUpText;
-				break;
-			case "Btn_Title2":
-				SongTitle2.Text = Gf.popUpText;
-				break;
-			case "Btn_Writer":
-				WriterInfo.Text = Gf.popUpText;
-				break;
-			case "Btn_Copyright":
-				CopyrightInfo.Text = Gf.popUpText;
-				break;
-			case "Btn_BookRef":
-				BookReference.Text = Gf.popUpText;
-				break;
-			case "Btn_UserRef":
-				UserReference.Text = Gf.popUpText;
-				break;
+				popupField.Text = popup.Value;
 			}
 		}
 
@@ -2395,25 +2377,18 @@ namespace Axicultus;
 
 		private void Title2_LookUp_Click(object sender, EventArgs e)
 		{
-			if (SongTitle2.Text == "")
+			string pattern = (SongTitle2.Text == "") ? "*" : ("*" + DataUtil.Trim(SongTitle2.Text) + "*");
+			using FrmLookupTitles frmLookupTitles = new(pattern);
+			if (frmLookupTitles.ShowDialog() == DialogResult.OK && frmLookupTitles.SelectedTitle != "")
 			{
-				Gf.Lookup_NameSelected = "*";
-			}
-			else
-			{
-				Gf.Lookup_NameSelected = "*" + DataUtil.Trim(SongTitle2.Text) + "*";
-			}
-			using FrmLookupTitles frmLookupTitles = new();
-			if (frmLookupTitles.ShowDialog() == DialogResult.OK && Gf.Lookup_NameSelected != "")
-			{
-				SongTitle2.Text = Gf.Lookup_NameSelected;
-				if (Gf.Lookup_NameBookRef != "")
+				SongTitle2.Text = frmLookupTitles.SelectedTitle;
+				if (frmLookupTitles.BookReference != "")
 				{
-					Gf.UpdateRefString(Gf.Lookup_NameBookRef, ",", ref BookReference, ",");
+					Gf.UpdateRefString(frmLookupTitles.BookReference, ",", ref BookReference, ",");
 				}
-				if (Gf.Lookup_NameUserRef != "")
+				if (frmLookupTitles.UserReference != "")
 				{
-					Gf.UpdateRefString(Gf.Lookup_NameUserRef, ",", ref UserReference, ",");
+					Gf.UpdateRefString(frmLookupTitles.UserReference, ",", ref UserReference, ",");
 				}
 			}
 		}

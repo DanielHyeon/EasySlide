@@ -9,16 +9,21 @@ namespace Axicultus;
 	public partial class FrmMove : Form
 	{
 
-		public FrmMove()
+		private readonly int selectedCount;
+
+		/// <summary>After OK: the song folder number picked.</summary>
+		internal int Folder { get; private set; } = -1;
+
+		public FrmMove(int selectedCount)
 		{
+			this.selectedCount = selectedCount;
 			InitializeComponent();
 			UiText.ApplyTo(this);
 		}
 
 		private void FrmMove_Load(object sender, EventArgs e)
 		{
-			Label1.Text = UiText.Format(nameof(FrmMove), Gf.SelectedItemsCount > 1 ? "SelectedItems" : "SelectedItem", Gf.SelectedItemsCount);
-			Gf.MoveToFolder = -1;
+			Label1.Text = UiText.Format(nameof(FrmMove), selectedCount > 1 ? "SelectedItems" : "SelectedItem", selectedCount);
 			SongFolder.Items.Clear();
 			for (int i = 1; i <= 40; i++)
 			{
@@ -35,7 +40,7 @@ namespace Axicultus;
 			{
 				if (SongFolder.SelectedItems.Count > 0)
 				{
-					Gf.MoveToFolder = Gf.GetFolderNumber(SongFolder.SelectedItems[0].Text);
+					Folder = Gf.GetFolderNumber(SongFolder.SelectedItems[0].Text);
 					base.DialogResult = DialogResult.OK;
 					Close();
 				}

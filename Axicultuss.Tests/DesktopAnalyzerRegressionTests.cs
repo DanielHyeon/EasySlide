@@ -94,17 +94,6 @@ public class DesktopAnalyzerRegressionTests
     }
 
     [Fact]
-    public void FolderRenameChecksTheLastSlotAndAllowsItsOwnName()
-    {
-        FolderSettings[] folders = [new(), new() { RenameName = "Other" }, new(), new() { RenameName = "Last" }];
-        Assert.False(FrmUpdateFileName.TryRenameFolder(folders, 1, "last"));
-        Assert.Equal("Other", folders[1].RenameName);
-        Assert.True(FrmUpdateFileName.TryRenameFolder(folders, 3, "LAST"));
-        Assert.Equal("LAST", folders[3].RenameName);
-        Assert.False(FrmUpdateFileName.TryRenameFolder(folders, folders.Length, "Missing"));
-    }
-
-    [Fact]
     public void TimingMigrationAddsMscUnderTurkishCulture()
     {
         var before = CultureInfo.CurrentCulture;

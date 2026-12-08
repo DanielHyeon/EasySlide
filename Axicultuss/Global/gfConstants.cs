@@ -623,8 +623,6 @@ namespace Axicultus;
 
 		private static int BibleText_FontSize = 8;
 
-		public static string Def_FormatString = "";
-
 		public static readonly Color SelectedTextColour = Color.Red;
 
 		public static readonly Color NormalTextColour = BlackScreenColour;
@@ -902,8 +900,6 @@ namespace Axicultus;
 
 		public static int ThumbImagesPerRow = 3;
 
-		public static int SelectedItemsCount = 0;
-
 		public static SongSettings PreviewItem = new();
 
 		public static SongSettings OutputItem = new();
@@ -951,10 +947,6 @@ namespace Axicultus;
 		public static int PowerpointListingStyle = 0;
 		public static PowerPointSortOrder PowerPointSourceOrder = PowerPointSortOrder.HymnNumber;
 
-		public static string popUpText = "";
-
-		public static int popUpTextMaxLength = 100;
-
 		private static Dictionary<string, int> verseNumbersByHeading = [with(StringComparer.Ordinal)];
 
 		public static RichTextBox tbWorkspace = new();
@@ -996,27 +988,13 @@ namespace Axicultus;
 
 		public static bool Edit_HistoryMaxChanged = false;
 
-		public static string EditBible_Title;
-
-		public static string EditBible_IDString;
-
 		public static readonly string[] VerseSymbol = [.. Enumerable.Repeat(string.Empty, 160)];// new string[160];
 
 		public static readonly string[] VerseTitle = [.. Enumerable.Repeat(string.Empty, 160)];  //new string[160];
 
 		public static string EULA;
 
-		public static bool PraiseBooksListChanged;
-
-		public static bool WorshipListsChanged;
-
-		public static readonly int FolderRenameNo = 0;
-
-		public static int NameChangeAction = 0;
-
 		public static string CurPraiseBook;
-
-		public static string SelectedListName;
 
 		public static string InfoScreenDir;
 
@@ -1057,21 +1035,11 @@ namespace Axicultus;
 
 		public static string CurSession;
 
-		public static string EditNotes = "";
-
-		public static string EditNotesHeading = "";
-
 		public static int VideoSize = 100;
 
 		public static int VideoVAlign = 1;
 
 		public static double NotationFontFactor = 0.75;
-
-		public static string Lookup_NameSelected;
-
-		public static string Lookup_NameBookRef;
-
-		public static string Lookup_NameUserRef;
 
 		private static string BiblesListFileName = "";
 
@@ -1104,10 +1072,6 @@ namespace Axicultus;
 		public static readonly string RTFTab = "\\tab ";
 
 		public const string RTFNewLine = @"\b0\i0\ulnone\par ";
-
-		public static int MoveToFolder;
-
-		public static int CopyToFolder;
 
 		public static readonly List<FolderGroup> PictureGroups = [];
 

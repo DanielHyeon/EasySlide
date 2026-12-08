@@ -24,8 +24,16 @@ namespace Axicultus;
 
 		private string TrashDir;
 
-		public FrmManageItemLists()
+		// The format data a list made here starts with.
+		private readonly string newListFormat;
+
+		// What changed while the window was open, for FrmMain to reload.
+		internal bool WorshipListsChanged { get; private set; }
+		internal bool PraiseBooksListChanged { get; private set; }
+
+		public FrmManageItemLists(string newListFormat = "")
 		{
+			this.newListFormat = newListFormat;
 			InitializeComponent();
 			UiText.ApplyTo(this);
 		}
@@ -160,18 +168,17 @@ namespace Axicultus;
 
 		private void AddBtn_Click(object sender, EventArgs e)
 		{
-			Gf.NameChangeAction = 1;
-			using FrmUpdateFileName frmUpdateFileName = new();
+			using FrmUpdateFileName frmUpdateFileName = new(FrmUpdateFileName.ListAction.Add, newListFormat: newListFormat);
 			if (frmUpdateFileName.ShowDialog() == DialogResult.OK)
 			{
 				UpdateLists();
 				if (Gf.AxicultusMode == UsageMode.Worship)
 				{
-					Gf.WorshipListsChanged = true;
+					WorshipListsChanged = true;
 				}
 				else if (Gf.AxicultusMode == UsageMode.PraiseBook)
 				{
-					Gf.PraiseBooksListChanged = true;
+					PraiseBooksListChanged = true;
 				}
 			}
 		}
@@ -236,11 +243,11 @@ namespace Axicultus;
 
 				if (Gf.AxicultusMode == UsageMode.Worship)
 				{
-					Gf.WorshipListsChanged = true;
+					WorshipListsChanged = true;
 				}
 				else if (Gf.AxicultusMode == UsageMode.PraiseBook)
 				{
-					Gf.PraiseBooksListChanged = true;
+					PraiseBooksListChanged = true;
 				}
 			}
 		}
@@ -250,30 +257,29 @@ namespace Axicultus;
 			if (MainTabControl.SelectedTab != ListsTab)
 				return;
 
-			Gf.NameChangeAction = 2;
 			if (ItemList.SelectedItems.Count < 1)
 			{
 				string text = UiText.Format(nameof(FrmManageItemLists), "SelectToRename", ListText);
 				MessageBox.Show(text);
 				return;
 			}
-			Gf.SelectedListName = ItemList.SelectedItems[0].Text;
-			bool renamingSelectedList = (Gf.SelectedListName == CurFile) ? true : false;
-			using FrmUpdateFileName frmUpdateFileName = new();
+			string selectedName = ItemList.SelectedItems[0].Text;
+			bool renamingSelectedList = selectedName == CurFile;
+			using FrmUpdateFileName frmUpdateFileName = new(FrmUpdateFileName.ListAction.Rename, selectedName);
 			if (frmUpdateFileName.ShowDialog() == DialogResult.OK)
 			{
 				if (renamingSelectedList)
 				{
-					CurFile = Gf.SelectedListName;
+					CurFile = frmUpdateFileName.ListName;
 				}
 				if (Gf.AxicultusMode == UsageMode.Worship)
 				{
-					Gf.WorshipListsChanged = true;
+					WorshipListsChanged = true;
 					Gf.CurSession = CurFile;
 				}
 				else
 				{
-					Gf.PraiseBooksListChanged = true;
+					PraiseBooksListChanged = true;
 					Gf.CurPraiseBook = CurFile;
 				}
 				UpdateLists();
@@ -296,11 +302,11 @@ namespace Axicultus;
 			{
 				if (Gf.AxicultusMode == UsageMode.Worship)
 				{
-					Gf.WorshipListsChanged = true;
+					WorshipListsChanged = true;
 				}
 				else if (Gf.AxicultusMode == UsageMode.PraiseBook)
 				{
-					Gf.PraiseBooksListChanged = true;
+					PraiseBooksListChanged = true;
 				}
 			}
 		}
@@ -317,22 +323,20 @@ namespace Axicultus;
 				return;
 			}
 			string selectedListName = ItemList.SelectedItems[0].Text;
-			Gf.SelectedListName = InputDir + selectedListName + Ext_ToUse;
-			using FrmUpdateFileName frmUpdateFileName = new();
-			if (Gf.AxicultusMode == UsageMode.Worship)
+			bool worship = Gf.AxicultusMode == UsageMode.Worship;
+			using FrmUpdateFileName frmUpdateFileName = new(worship ? FrmUpdateFileName.ListAction.CopyToPraiseBook : FrmUpdateFileName.ListAction.CopyToWorshipList, InputDir + selectedListName + Ext_ToUse);
+			if (worship)
 			{
-				Gf.NameChangeAction = 7;
 				if (frmUpdateFileName.ShowDialog() == DialogResult.OK)
 				{
-					Gf.PraiseBooksListChanged = true;
+					PraiseBooksListChanged = true;
 				}
 			}
 			else
 			{
-				Gf.NameChangeAction = 8;
 				if (frmUpdateFileName.ShowDialog() == DialogResult.OK)
 				{
-					Gf.WorshipListsChanged = true;
+					WorshipListsChanged = true;
 				}
 			}
 		}
@@ -498,11 +502,11 @@ namespace Axicultus;
 
 				if (Gf.AxicultusMode == UsageMode.Worship)
 				{
-					Gf.WorshipListsChanged = true;
+					WorshipListsChanged = true;
 				}
 				else if (Gf.AxicultusMode == UsageMode.PraiseBook)
 				{
-					Gf.PraiseBooksListChanged = true;
+					PraiseBooksListChanged = true;
 				}
 			}
 		}

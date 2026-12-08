@@ -19,8 +19,11 @@ namespace Axicultus;
 		/// <summary>After OK: the index of the external folder picked, or minus the number of the song folder picked.</summary>
 		internal int Folder { get; private set; }
 
-		public FrmCopyMoveExternal(bool copy, string fileType)
+		private readonly int selectedCount;
+
+		public FrmCopyMoveExternal(bool copy, string fileType, int selectedCount)
 		{
+			this.selectedCount = selectedCount;
 			this.copy = copy;
 			this.fileType = fileType;
 			InitializeComponent();
@@ -63,7 +66,7 @@ namespace Axicultus;
 					break;
 				}
 			}
-			Label1.Text = UiText.Format(nameof(FrmCopyMoveExternal), ActionString1 + (Gf.SelectedItemsCount > 1 ? "SelectedItems" : "SelectedItem"), Gf.SelectedItemsCount);
+			Label1.Text = UiText.Format(nameof(FrmCopyMoveExternal), ActionString1 + (selectedCount > 1 ? "SelectedItems" : "SelectedItem"), selectedCount);
 			ExternalFilesFolder.Items.Clear();
 			switch (fileType)
 			{
