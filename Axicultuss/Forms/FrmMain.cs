@@ -238,7 +238,7 @@ public partial class FrmMain : Form
         {
             TabSourceImagesChanged = true;
         }
-        if (IsSelectedTab(tabControlSource, "tabPowerpoint") && Gf.PowerpointListingStyle > 0)
+        if (IsSelectedTab(tabControlSource, "tabPowerpoint") && Gf.Lists.PowerpointListingStyle > 0)
         {
             LoadExternalPowerpointThumbImages(0);
             TabSourceExternalFilesChanged = false;
@@ -1314,7 +1314,7 @@ public partial class FrmMain : Form
         string FirstCharSym = "";
         string songNumber = "000000";
         Cursor = Cursors.WaitCursor;
-        if (Gf.UseSongNumbers)
+        if (Gf.Lists.UseSongNumbers)
         {
             for (int i = 0; i <= PraiseBookItems.Items.Count - 1; i++)
             {
@@ -1363,14 +1363,14 @@ public partial class FrmMain : Form
         Cursor = Cursors.WaitCursor;
         PraiseBookItems.Sorting = SortOrder.Ascending;
         PraiseBookItems.Sort();
-        if (Gf.UseSongNumbers)
+        if (Gf.Lists.UseSongNumbers)
         {
             for (int i = 0; i <= PraiseBookItems.Items.Count - 1; i++)
             {
                 PraiseBookItems.Items[i].SubItems[1].Text = PraiseBookItems.Items[i].SubItems[5].Text;
             }
         }
-        else if (!Gf.UseSongNumbers)
+        else if (!Gf.Lists.UseSongNumbers)
         {
             for (int i = 0; i <= PraiseBookItems.Items.Count - 1; i++)
             {
@@ -1922,7 +1922,7 @@ public partial class FrmMain : Form
 
     private bool AddFromPowerpointList(int AddToLocation)
     {
-        if (Gf.PowerpointListingStyle == 0)
+        if (Gf.Lists.PowerpointListingStyle == 0)
         {
             if (PowerpointList.SelectedItems.Count > 0)
             {
@@ -1968,7 +1968,7 @@ public partial class FrmMain : Form
             for (int i = 0; i < SongsList.SelectedItems.Count; i++)
             {
                 string title = Gf.RemoveMusicSym(SongsList.SelectedItems[i].Text);
-                songNumber = (Gf.UseSongNumbers ? DataUtil.Format6(SongsList.SelectedItems[i].SubItems[4].Text) : "");
+                songNumber = (Gf.Lists.UseSongNumbers ? DataUtil.Format6(SongsList.SelectedItems[i].SubItems[4].Text) : "");
                 newItems[i] = new ListViewItem(
                 [
                     songNumber + DataUtil.GetCJKTitle(title, Gf.PraiseBookFormat.CJKGroupStyle, ref FirstCharSym),
@@ -1997,7 +1997,7 @@ public partial class FrmMain : Form
         string songNumber = "000000";
         Cursor = Cursors.WaitCursor;
         PraiseBookItems.Sorting = SortOrder.None;
-        if (Gf.UseSongNumbers)
+        if (Gf.Lists.UseSongNumbers)
         {
             for (int i = 0; i < SongsList.SelectedItems.Count; i++)
             {
@@ -2942,7 +2942,7 @@ public partial class FrmMain : Form
             }
         }
         PraiseBookListIndexChanged();
-        if (Gf.UseSongNumbers)
+        if (Gf.Lists.UseSongNumbers)
         {
             for (int i = 0; i <= PraiseBookItems.Items.Count - 1; i++)
             {
@@ -5125,9 +5125,9 @@ public partial class FrmMain : Form
         }
 
         Gf.TotalWorshipListItems = WorshipListItems.Items.Count;
-        if (powerpointCount > Gf.PP_MaxFiles)
+        if (powerpointCount > Gf.Lists.PowerpointMaxFiles)
         {
-            string maxFilesMessage = UiText.Format(nameof(FrmMain), "TooManyPowerPoints", powerpointCount, Gf.PP_MaxFiles);
+            string maxFilesMessage = UiText.Format(nameof(FrmMain), "TooManyPowerPoints", powerpointCount, Gf.Lists.PowerpointMaxFiles);
             if (ShowErrorMessage)
             {
                 MessageBox.Show(this, maxFilesMessage);
@@ -5710,7 +5710,7 @@ public partial class FrmMain : Form
         else if (InFileSymbol == "P")
         {
             tabControlSource.SelectedIndex = GetTabIndex(tabControlSource, "tabPowerpoint");
-            Gf.PowerpointListingStyle = 0;
+            Gf.Lists.PowerpointListingStyle = 0;
             SetPowerpointListingButton();
             PowerpointFolder.SelectedIndex = SelectedFolderIndex;
             ShowPowerpointFolderContents(ShowThumbs: false);
@@ -7121,7 +7121,7 @@ public partial class FrmMain : Form
             Gf.DocumentSongs[i + 1].Type = "D";
             Gf.DocumentSongs[i + 1].Title = Gf.RemoveMusicSym(DataUtil.Trim(PraiseBookItems.Items[i].SubItems[2].Text));
             Gf.DocumentSongs[i + 1].IndexGroup = PraiseBookItems.Items[i].SubItems[4].Text;
-            Gf.DocumentSongs[i + 1].NumberAndInfo = (Gf.UseSongNumbers ? PraiseBookItems.Items[i].SubItems[5].Text : "") + '>';
+            Gf.DocumentSongs[i + 1].NumberAndInfo = (Gf.Lists.UseSongNumbers ? PraiseBookItems.Items[i].SubItems[5].Text : "") + '>';
             Gf.TotalPraiseBookItems = PraiseBookItems.Items.Count;
         }
         return -1;
@@ -8159,9 +8159,9 @@ public partial class FrmMain : Form
         if (e.ClickedItem == PP_SortByNumber || e.ClickedItem == PP_SortByTitle)
         {
             var order = e.ClickedItem == PP_SortByTitle ? PowerPointSortOrder.Title : PowerPointSortOrder.HymnNumber;
-            if (order != Gf.PowerPointSourceOrder)
+            if (order != Gf.Lists.PowerpointSortOrder)
             {
-                Gf.PowerPointSourceOrder = order;
+                Gf.Lists.PowerpointSortOrder = order;
                 UpdatePowerPointSortMenu();
                 SortPowerPointFolderContents();
             }
@@ -8169,7 +8169,7 @@ public partial class FrmMain : Form
         }
         if (e.ClickedItem != PP_ListStyle && e.ClickedItem != PP_PreviewStyle) return;
         Gf.AssignDropDownItem(ref PP_ListType, e.ClickedItem.Name, PP_ListStyle, PP_PreviewStyle);
-        Gf.PowerpointListingStyle = DataUtil.ObjToInt(PP_ListType.Tag);
+        Gf.Lists.PowerpointListingStyle = DataUtil.ObjToInt(PP_ListType.Tag);
         PowerpointStyle_Changed(RebuildPowerpointFolders: false);
     }
 
@@ -8177,7 +8177,7 @@ public partial class FrmMain : Form
     {
         UpdatePowerPointSortMenu();
         PP_OpenFolder.ToolTipText = UiText.Get(nameof(FrmMain), "OpenPowerPointFolder");
-        if (Gf.PowerpointListingStyle == 0)
+        if (Gf.Lists.PowerpointListingStyle == 0)
         {
             PowerpointList.Visible = true;
             flowLayoutExternalPowerPoint.Visible = false;
@@ -8193,14 +8193,14 @@ public partial class FrmMain : Form
         }
         else
         {
-            ShowPowerpointFolderContents((Gf.PowerpointListingStyle == 1) ? true : false);
+            ShowPowerpointFolderContents((Gf.Lists.PowerpointListingStyle == 1) ? true : false);
         }
     }
 
     private void UpdatePowerPointSortMenu()
     {
-        PP_SortByNumber.Checked = Gf.PowerPointSourceOrder == PowerPointSortOrder.HymnNumber;
-        PP_SortByTitle.Checked = Gf.PowerPointSourceOrder == PowerPointSortOrder.Title;
+        PP_SortByNumber.Checked = Gf.Lists.PowerpointSortOrder == PowerPointSortOrder.HymnNumber;
+        PP_SortByTitle.Checked = Gf.Lists.PowerpointSortOrder == PowerPointSortOrder.Title;
         PP_ListType.ToolTipText = UiText.Get(nameof(FrmMain), "PowerPointViewAndSort");
     }
 
@@ -8340,7 +8340,7 @@ public partial class FrmMain : Form
 
     private void PowerpointFolder_SelectedIndexChanged(object sender, EventArgs e)
     {
-        ShowPowerpointFolderContents((Gf.PowerpointListingStyle == 1) ? true : false);
+        ShowPowerpointFolderContents((Gf.Lists.PowerpointListingStyle == 1) ? true : false);
     }
 
     private void PowerpointList_KeyUp(object sender, KeyEventArgs e)
@@ -8588,8 +8588,8 @@ public partial class FrmMain : Form
             try
             {
                 File.Copy(fileName, folderPath + Path.GetFileName(fileName));
-                ShowPowerpointFolderContents((Gf.PowerpointListingStyle == 1) ? true : false);
-                if (Gf.PowerpointListingStyle == 0)
+                ShowPowerpointFolderContents((Gf.Lists.PowerpointListingStyle == 1) ? true : false);
+                if (Gf.Lists.PowerpointListingStyle == 0)
                 {
                     ShowPowerpointFolderContents(ShowThumbs: false);
                     int index = 0;

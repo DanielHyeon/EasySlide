@@ -330,7 +330,7 @@ public partial class FrmGenerateHtml : Form
 					string encodedSongTitle = "";
 					if (HTMLShowNumbers)
 					{
-						songNumberPrefix = ((!Gf.UseSongNumbers) ? (Convert.ToString(CurrentSong) + ". ") : (Gf.DocumentSongs[CurrentSong].NumberAndInfo + ". "));
+						songNumberPrefix = ((!Gf.Lists.UseSongNumbers) ? (Convert.ToString(CurrentSong) + ". ") : (Gf.DocumentSongs[CurrentSong].NumberAndInfo + ". "));
 					}
 					encodedSongTitle = DataUtil.HexString(songTitle);
 					int chorusStartSlide = 0;

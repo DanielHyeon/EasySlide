@@ -145,7 +145,7 @@ public partial class FrmMain : Form
         }
         BuildFolderSortMenu();
         ApplyModernUi();
-        ApplyUseSongNumbers(Gf.UseSongNumbers);
+        ApplyUseSongNumbers(Gf.Lists.UseSongNumbers);
         BuildFolderList();
 
         SetJumpToolTips();
@@ -464,7 +464,7 @@ public partial class FrmMain : Form
 
     private void SetPowerpointListingButton()
     {
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.PowerpointListingStyle != 0) ? PP_PreviewStyle.Name : PP_ListStyle.Name, SelectedBtn: ref PP_ListType, InMenuItem1: PP_ListStyle, InMenuItem2: PP_PreviewStyle);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.Lists.PowerpointListingStyle != 0) ? PP_PreviewStyle.Name : PP_ListStyle.Name, SelectedBtn: ref PP_ListType, InMenuItem1: PP_ListStyle, InMenuItem2: PP_PreviewStyle);
         PowerpointStyle_Changed(RebuildPowerpointFolders: true);
     }
 

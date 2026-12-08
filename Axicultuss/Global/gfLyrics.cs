@@ -968,7 +968,7 @@ namespace Axicultus;
 			float spaceAdvance = (graphics.MeasureString("        i", chordFont, PointF.Empty, layout).Width
 				- graphics.MeasureString("i", chordFont, PointF.Empty, layout).Width) / 8;
 			var screenLine = new StringBuilder();
-			var printLine = PB_PrinterSpaces > 0 ? new StringBuilder() : null;
+			var printLine = Lists.PrinterSpaces ? new StringBuilder() : null;
 			ReadOnlySpan<char> text = lyrics;
 			while (!chord.SequenceEqual("-1") && !position.SequenceEqual("-1"))
 			{

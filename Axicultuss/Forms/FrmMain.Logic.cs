@@ -773,8 +773,8 @@ public partial class FrmMain : Form
 
     private void ApplyUseSongNumbers(bool InUseSongNumbers)
     {
-        Gf.UseSongNumbers = InUseSongNumbers;
-        Menu_UseSongNumbering.Checked = Gf.UseSongNumbers;
+        Gf.Lists.UseSongNumbers = InUseSongNumbers;
+        Menu_UseSongNumbering.Checked = Gf.Lists.UseSongNumbers;
         if (InUseSongNumbers)
         {
             SongsList.Columns[4].Width = 60;
@@ -880,7 +880,7 @@ public partial class FrmMain : Form
         try
         {
             var (connection, reader) = DbController.GetDataReader(Gf.Paths.MainDbConnection,
-                songs.Text + SongListOrderClause(Gf.UseSongNumbers, CurStyle), songs.Parameters);
+                songs.Text + SongListOrderClause(Gf.Lists.UseSongNumbers, CurStyle), songs.Parameters);
             using (connection)
             using (reader)
             {
@@ -964,19 +964,19 @@ public partial class FrmMain : Form
         try
         {
             ExternalPPCurImagePath = PowerpointFolder.SelectedIndex >= 0 ? Gf.PowerpointGroups[PowerpointFolder.SelectedIndex].Path : "";
-            var files = PowerPointSourceFiles.ListFiles(ExternalPPCurImagePath, includeSubfolders: true, Gf.PowerPointSourceOrder);
-            ExternalPPImagename = Gf.PowerpointListingStyle == 1 ? files : [];
+            var files = PowerPointSourceFiles.ListFiles(ExternalPPCurImagePath, includeSubfolders: true, Gf.Lists.PowerpointSortOrder);
+            ExternalPPImagename = Gf.Lists.PowerpointListingStyle == 1 ? files : [];
             PowerpointCurPreview = "";
             PowerpointList.BeginUpdate();
             try
             {
                 PowerpointList.Items.Clear();
-                if (Gf.PowerpointListingStyle == 0)
+                if (Gf.Lists.PowerpointListingStyle == 0)
                     foreach (var path in files)
                         PowerpointList.Items.Add(Path.GetFileNameWithoutExtension(path)).SubItems.Add("P" + path);
             }
             finally { PowerpointList.EndUpdate(); }
-            if (Gf.PowerpointListingStyle == 1)
+            if (Gf.Lists.PowerpointListingStyle == 1)
                 Gf.ExternalPPT.BuildFirstScreenDump(files, files.Length, Gf.ExternalPreviewCacheDir);
             FormatExternalPowerpointThumbContainers();
             SetPowerpointListColWidth();
@@ -989,13 +989,13 @@ public partial class FrmMain : Form
 
     private void SortPowerPointFolderContents()
     {
-        if (Gf.PowerpointListingStyle == 0)
+        if (Gf.Lists.PowerpointListingStyle == 0)
         {
-            SortPowerPointList(PowerpointList, Gf.PowerPointSourceOrder);
+            SortPowerPointList(PowerpointList, Gf.Lists.PowerpointSortOrder);
             return;
         }
 
-        ExternalPPImagename = PowerPointSourceFiles.Sort(ExternalPPImagename, path => path, Gf.PowerPointSourceOrder).ToArray();
+        ExternalPPImagename = PowerPointSourceFiles.Sort(ExternalPPImagename, path => path, Gf.Lists.PowerpointSortOrder).ToArray();
         Gf.ExternalPPT.BuildFirstScreenDump(ExternalPPImagename, ExternalPPImagename.Length, Gf.ExternalPreviewCacheDir);
         int selected = PowerpointCurPreview.Length > 1 ? Array.IndexOf(ExternalPPImagename, PowerpointCurPreview[1..]) : -1;
         LoadExternalPowerpointThumbImages(selected + 1);
@@ -1189,14 +1189,14 @@ public partial class FrmMain : Form
             int verseCount = lastVerse - firstVerse + 1;
             if (HB_SequentialListing)
             {
-                if (verseCount > Gf.HB_MaxVersesSelection)
+                if (verseCount > Gf.Lists.BibleMaxVerses)
                 {
-                    lastVerse = firstVerse + Gf.HB_MaxVersesSelection - 1;
+                    lastVerse = firstVerse + Gf.Lists.BibleMaxVerses - 1;
                 }
             }
-            else if (verseCount > Gf.HB_MaxAdhocVersesSelection)
+            else if (verseCount > Gf.Lists.BibleMaxAdhocVerses)
             {
-                lastVerse = firstVerse + Gf.HB_MaxAdhocVersesSelection - 1;
+                lastVerse = firstVerse + Gf.Lists.BibleMaxAdhocVerses - 1;
             }
             if (firstVerse >= 0)
             {
