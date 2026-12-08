@@ -103,10 +103,10 @@ internal static partial class Program
 
     private static int Run(string settings, string[] phases)
     {
-        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows")).ToArray();
+        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys")).ToArray();
         if (phases.Length == 0 || unknown.Length > 0)
         {
-            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows)");
+            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys)");
             return 5;
         }
         _phases = phases;
@@ -223,6 +223,7 @@ internal static partial class Program
                 if (_phases.Contains("captionshow")) await CaptionShowPhase(form);
                 if (_phases.Contains("singing")) await SingingPhase(form);
                 if (_phases.Contains("editwindows")) await EditWindowsPhase(form);
+                if (_phases.Contains("showkeys")) await ShowKeysPhase(form);
             }
             catch (Exception ex) { HarnessError("the run on the shown form", ex); }
             finally

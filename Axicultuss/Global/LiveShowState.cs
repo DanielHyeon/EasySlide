@@ -27,6 +27,22 @@ internal sealed class LiveShowState
 	public DateTime MediaStartTime;
 	public TimeSpan MediaPlayedTime;
 
+	// The worship list item the show window loads from (dual monitor: kept apart from Gf.StartPresAt).
+	public int LaunchStartPresAt;
+
+	// The output item is not from the worship list: the show runs it as an extra item after the list.
+	public bool AdHocItemPresent;
+
+	// The transition of the main window's last item change; format and panel changes redraw with it.
+	public ImageTransitionControl.TransitionAction LastItemTransition = ImageTransitionControl.TransitionAction.AsStored;
+
+	// Set by the show window after it showed an item change: the main window takes the focus back (dual monitor).
+	public bool SongChangeShown;
+
+	// "Restart current item": asked (RestartCurrentItem) and carried out once (RestartItemActioned).
+	public bool RestartCurrentItem;
+	public bool RestartItemActioned;
+
 	public void ResetToggles()
 	{
 		LyricsOffset = 0;

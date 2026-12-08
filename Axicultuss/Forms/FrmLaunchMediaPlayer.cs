@@ -140,7 +140,7 @@ namespace Axicultus;
 					{
 						Gf.Show.MediaLengthAsRotateLength = false;
 					}
-					if (Gf.LiveItem.Format.MediaRepeat > 0 && !Gf.RestartCurrentItem)
+					if (Gf.LiveItem.Format.MediaRepeat > 0 && !Gf.Show.RestartCurrentItem)
 					{
 						loopClip = true;
 					}
