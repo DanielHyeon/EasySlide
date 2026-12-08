@@ -148,6 +148,30 @@ internal static partial class Program
         info.Close();
         await Settle(300);
         Ok(Open<FrmInfoScreen>() == null, "the info screen editor closes without asking");
+
+        // The options window's Licence tab: OK keeps administrator 4's number in the settings and its name in the copy's
+        // songs database (both were dropped before), then puts the old values back.
+        Step("editwindows:licence");
+        async Task SaveLicence(string name, string number)
+        {
+            using var options = new FrmOptions();
+            options.Show();
+            await Settle(300);
+            Field<TextBox>(options, "AdminLic4")!.Text = name;
+            Field<TextBox>(options, "AdminLicNo4")!.Text = number;
+            Invoke(options, "BtnOK_Click", [typeof(object), typeof(EventArgs)], null, EventArgs.Empty);
+            await Settle(300);
+        }
+        string name0 = Gf.LicenseAdministrators[4].Name, number0 = Gf.LicenseAdministrators[4].Number;
+        await SaveLicence("Harness", "4321");
+        Ok(Gf.LicenseAdministrators[4].DisplayText == "Harness" + Gf.Registration.LicenceNumberSymbol + "4321" && RegUtil.GetRegValue("config", "lic4_no", "") == "4321",
+            $"after OK the licence line of administrator 4 is '{Gf.LicenseAdministrators[4].DisplayText}' and its number is in the settings");
+        Gf.LoadLicAdminDetails();
+        Ok(Gf.LicenseAdministrators[4].Name == "Harness", $"read again from the database, administrator 4 is '{Gf.LicenseAdministrators[4].Name}'");
+        await SaveLicence(name0, number0);
+        Gf.LoadLicAdminDetails();
+        Ok(Gf.LicenseAdministrators[4].Name == name0 && Gf.LicenseAdministrators[4].Number == number0 && Open<FrmOptions>() == null,
+            $"administrator 4 is back to '{name0}' / '{number0}' and the options window is closed");
     }
 
     private static void ListFormatPhase()

@@ -8,6 +8,7 @@ using Axicultus.Util;
 using Axicultus.Module;
 using Axicultus.Global;
 using Axicultus.Localization;
+using Axicultus.SQLite;
 using System.Collections.Generic;
 
 namespace Axicultus;
@@ -191,7 +192,7 @@ public partial class FrmOptions : Form
             }
         }
         SaveVariables();
-        //SaveLicenceChanges();
+        SaveLicenceChanges();
         Options_SelectedTabIndex = tabControl1.SelectedIndex;
         base.DialogResult = DialogResult.OK;
         Close();
@@ -1243,6 +1244,41 @@ public partial class FrmOptions : Form
         AdminLicPreview8.Text = Gf.LicenseAdministrators[8].DisplayText;
         tbNumberSymbol.Text = Gf.Registration.LicenceNumberSymbol;
         cbEnforceDisplay.Checked = Gf.Registration.EnforceLicenceDisplay;
+    }
+
+    /// <summary>
+    /// Keeps the Licence tab: numbers, number symbol and first-showing choice in the settings, the names of
+    /// administrators 4-8 in the songs database (written only when one changed), then reloads the licence lines.
+    /// </summary>
+    private void SaveLicenceChanges()
+    {
+        TextBox[] numbers = [null, null, null, AdminLicNo3, AdminLicNo4, AdminLicNo5, AdminLicNo6, AdminLicNo7, AdminLicNo8];
+        string[] names = ["", "", "", "", AdminLic4.Text, AdminLic5.Text, AdminLic6.Text, AdminLic7.Text, AdminLic8.Text];
+        for (int administratorIndex = 3; administratorIndex <= 8; administratorIndex++)
+        {
+            Gf.LicenseAdministrators[administratorIndex].Number = DataUtil.Trim(numbers[administratorIndex].Text);
+        }
+        Gf.Registration.LicenceNumberSymbol = tbNumberSymbol.Text;
+        Gf.Registration.EnforceLicenceDisplay = cbEnforceDisplay.Checked;
+        Gf.SaveLicenceConfigSettings();
+        bool namesChanged = false;
+        for (int administratorIndex = 4; administratorIndex <= 8; administratorIndex++)
+        {
+            namesChanged |= DataUtil.Trim(names[administratorIndex]) != Gf.LicenseAdministrators[administratorIndex].Name;
+        }
+        if (namesChanged)
+        {
+            try
+            {
+                using var connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
+                Gf.SaveLicenceAdministratorNames(connection, names);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, UiText.Format("gfDatabase", "WriteFailed", ex.Message));
+            }
+        }
+        Gf.LoadLicAdminDetails();
     }
 
     private void AdminLic_TextChanged(object sender, EventArgs e)
