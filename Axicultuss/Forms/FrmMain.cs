@@ -1121,7 +1121,7 @@ public partial class FrmMain : Form
 
     private void TabBibleVersions_Click(object sender, EventArgs e)
     {
-        if (TabBibleVersions.SelectedIndex != Gf.HB_CurVersionTabIndex)
+        if (TabBibleVersions.SelectedIndex != Gf.Search.BibleVersionIndex)
         {
             TabBibleVersionsChanged();
         }
@@ -2159,7 +2159,7 @@ public partial class FrmMain : Form
     // InMusicOnly of the last Find whose results are shown ("Search Results:"), to refill them in another order.
     private bool searchResultsMusicOnly;
 
-    // The search statement (Gf.FindSongQuery at that time) of the shown "Search Results:".
+    // The search statement (Gf.Search.SongQuery at that time) of the shown "Search Results:".
     private BoundQuery searchResultsSql;
 
     private static string FolderSortToolTip(SortBy mode)
@@ -2241,15 +2241,15 @@ public partial class FrmMain : Form
         if (folderNumber <= 0)
         {
             // No folder: only the shown search results can be re-sorted, and only from the query that
-            // produced them (Gf.FindSongQuery may have been cleared or replaced by the Find dialog since).
+            // produced them (Gf.Search.SongQuery may have been cleared or replaced by the Find dialog since).
             // Without it the list and the button stay as they are.
             if (SongFolder.Text != SongSearchResultsFolder || searchResultsSql == null)
             {
                 return;
             }
             SetSortButton(mode);
-            var findSql = Gf.FindSongQuery;
-            Gf.FindSongQuery = searchResultsSql;
+            var findSql = Gf.Search.SongQuery;
+            Gf.Search.SongQuery = searchResultsSql;
             try
             {
                 SongsList.Items.Clear();
@@ -2257,7 +2257,7 @@ public partial class FrmMain : Form
             }
             finally
             {
-                Gf.FindSongQuery = findSql;
+                Gf.Search.SongQuery = findSql;
             }
             return;
         }
@@ -2328,7 +2328,7 @@ public partial class FrmMain : Form
             {
                 return;
             }
-            Gf.BibleSearchQuery = Gf.BuildBibleSearchQuery(inText, TabBibleVersions.SelectedIndex);
+            Gf.Search.BibleQuery = Gf.BuildBibleSearchQuery(inText, TabBibleVersions.SelectedIndex);
             BibleVerseSearch();
         }
     }
@@ -6215,7 +6215,7 @@ public partial class FrmMain : Form
         Cursor = Cursors.WaitCursor;
         if (IsSelectedTab(tabControlSource, "tabFolders"))
         {
-            Gf.FindSongQuery = Gf.BuildItemSearchQuery(Main_QuickFind.Text, activeFoldersOnly: true);
+            Gf.Search.SongQuery = Gf.BuildItemSearchQuery(Main_QuickFind.Text, activeFoldersOnly: true);
             Do_Find(folderItems: true, InMusicOnly: false);
         }
         else if (IsSelectedTab(tabControlSource, "tabBibles"))
@@ -6225,7 +6225,7 @@ public partial class FrmMain : Form
                 Cursor = Cursors.Default;
                 return;
             }
-            Gf.BibleSearchQuery = Gf.BuildBibleSearchQuery(Main_QuickFind.Text, TabBibleVersions.SelectedIndex);
+            Gf.Search.BibleQuery = Gf.BuildBibleSearchQuery(Main_QuickFind.Text, TabBibleVersions.SelectedIndex);
             BibleVerseSearch();
         }
         if (Main_QuickFind.Items.Count == 0 || Main_QuickFind.Text != Main_QuickFind.Items[0].ToString())
@@ -6249,7 +6249,7 @@ public partial class FrmMain : Form
         Cursor = Cursors.Default;
     }
 
-    /// <summary>Shows the results of Gf.FindSongQuery (folderItems) or of Gf.BibleSearchQuery.</summary>
+    /// <summary>Shows the results of Gf.Search.SongQuery (folderItems) or of Gf.Search.BibleQuery.</summary>
     private void Do_Find(bool folderItems, bool InMusicOnly)
     {
         if (folderItems)
@@ -6268,10 +6268,10 @@ public partial class FrmMain : Form
             statusStripMain.Items[0].Text = "";
             statusStripMain.Items[0].ToolTipText = "";
             searchResultsMusicOnly = InMusicOnly;
-            searchResultsSql = Gf.FindSongQuery;
+            searchResultsSql = Gf.Search.SongQuery;
             FillList(-1, "", InMusicOnly);
         }
-        else if (Gf.BibleSearchQuery != null)
+        else if (Gf.Search.BibleQuery != null)
         {
             BibleVerseSearch();
         }
@@ -6282,13 +6282,13 @@ public partial class FrmMain : Form
         Cursor = Cursors.WaitCursor;
         HB_SearchInProgress = true;
         tabControlSource.SelectedIndex = GetTabIndex(tabControlSource, "tabBibles");
-        TabBibleVersions.SelectedIndex = Gf.HB_CurVersionTabIndex;
+        TabBibleVersions.SelectedIndex = Gf.Search.BibleVersionIndex;
         TabBibleVersionsChanged();
         BibleText.Text = "";
         HB_CurSelectedPassages = "";
         HB_CurSelectedTitle = "";
-        Gf.SearchBiblePassages(TabBibleVersions.SelectedIndex, ref BookLookup, Gf.BibleSearchQuery, ref BibleText, Gf.HB_ShowVerses);
-        Gf.BibleSearchQuery = null;
+        Gf.SearchBiblePassages(TabBibleVersions.SelectedIndex, ref BookLookup, Gf.Search.BibleQuery, ref BibleText, Gf.HB_ShowVerses);
+        Gf.Search.BibleQuery = null;
         HB_SequentialListing = false;
         HB_SearchInProgress = false;
         ShowStatusBarSummary();

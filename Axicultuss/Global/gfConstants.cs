@@ -751,14 +751,10 @@ namespace Axicultus;
 
 		internal static BibleVersionCatalog BibleVersions { get; private set; } = BibleVersionCatalog.Empty;
 
-		public static int HB_CurVersionTabIndex = -1;
+		public static readonly SearchState Search = new();
 
 
         public static BibleVerseLocationList HB_VersesLocation = new();
-
-        public static SQLite.BoundQuery FindSongQuery;
-
-		public static SQLite.BoundQuery BibleSearchQuery;
 
 		//public static DBEngine DAODBEngine_definst = new DBEngine();//"DAO.DBEngine.120");
 

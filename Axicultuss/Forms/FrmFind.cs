@@ -38,7 +38,7 @@ namespace Axicultus;
 		// Opened from the Bibles tab: the passage search is shown first.
 		private readonly bool bibleVerses;
 
-		/// <summary>A search was built (Gf.FindSongQuery, or Gf.BibleSearchQuery when the argument is false): FrmMain shows the results.</summary>
+		/// <summary>A search was built (Gf.Search.SongQuery, or Gf.Search.BibleQuery when the argument is false): FrmMain shows the results.</summary>
 		internal event Action<bool> SearchRequested;
 
 		public FrmFind(bool bibleVerses)
@@ -87,7 +87,7 @@ namespace Axicultus;
 					}
 				}
 			}
-			Gf.FindSongQuery = null;
+			Gf.Search.SongQuery = null;
 			txtName.Text = FindSearchPhrase;
 			cbTitle.Checked = Gf.Find.InTitle;
 			cbContents.Checked = Gf.Find.InContents;
@@ -116,7 +116,7 @@ namespace Axicultus;
 				return;
 			}
 			TabControl1.TabPages[1].Enabled = true;
-			Gf.BibleSearchQuery = null;
+			Gf.Search.BibleQuery = null;
 			PassageSearchBox.Text = FindBibleSearchPhrase;
 			InitFormLoad = true;
 			foreach (var version in Gf.BibleVersions)
@@ -124,7 +124,7 @@ namespace Axicultus;
 				BibleLookup.Items.Add(version.Name + " - " + version.Description);
 			}
 			InitFormLoad = false;
-			BibleLookup.SelectedIndex = Gf.BibleVersions.ContainsIndex(Gf.HB_CurVersionTabIndex) ? Gf.HB_CurVersionTabIndex : 0;
+			BibleLookup.SelectedIndex = Gf.BibleVersions.ContainsIndex(Gf.Search.BibleVersionIndex) ? Gf.Search.BibleVersionIndex : 0;
 			if (FindBibleBookIndex >= 0 && FindBibleBookIndex < BookLookup.Items.Count)
 				BookLookup.SelectedIndex = FindBibleBookIndex;
 			if (bibleVerses)
@@ -301,8 +301,8 @@ namespace Axicultus;
 					DateFrom = Gf.Find.DateFrom,
 					DateTo = Gf.Find.DateTo,
 				};
-				Gf.FindSongQuery = Gf.BuildItemSearchQuery(txtName.Text, options, FolderList);
-				if (Gf.FindSongQuery != null)
+				Gf.Search.SongQuery = Gf.BuildItemSearchQuery(txtName.Text, options, FolderList);
+				if (Gf.Search.SongQuery != null)
 				{
 					SearchRequested?.Invoke(true);
 				}
@@ -312,8 +312,8 @@ namespace Axicultus;
 				var bibleSearchQuery = Gf.BuildBibleSearchQuery(MatchSelected: MatchAny.Checked ? 1 : ((!MatchAll.Checked) ? 2 : 0), InSearchPassage: PassageSearchBox.Text, VersionIndex: BibleLookup.SelectedIndex, BookIndex: BookLookup.SelectedIndex);
 				if (bibleSearchQuery != null)
 				{
-					Gf.HB_CurVersionTabIndex = BibleLookup.SelectedIndex;
-					Gf.BibleSearchQuery = bibleSearchQuery;
+					Gf.Search.BibleVersionIndex = BibleLookup.SelectedIndex;
+					Gf.Search.BibleQuery = bibleSearchQuery;
 					FindBibleSearchPhrase = PassageSearchBox.Text;
 					FindBibleBookIndex = BookLookup.SelectedIndex;
 					SearchRequested?.Invoke(false);
