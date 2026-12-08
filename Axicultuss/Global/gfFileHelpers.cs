@@ -403,7 +403,7 @@ static class gfFileHelpers
     /// answer, nothing is opened and the show goes on (Gf.PowerPointPreloadPending: the files are opened when a
     /// PowerPoint item is loaded after PowerPoint answers again).
     /// </summary>
-    public static void PreLoadPowerpointFiles(ref PowerPoint InPP, ref WorshipItemList InSongsArray)
+    public static void PreLoadPowerpointFiles(PowerPoint InPP, WorshipItemList InSongsArray)
     {
         int files = 0;
         for (int i = 0; i <= Gf.TotalWorshipListItems; i++)
@@ -426,7 +426,7 @@ static class gfFileHelpers
             FrmMain.WriteDebugLog("PreLoadPowerpointFiles: skipped, PowerPoint is not responding; the files are opened when a PowerPoint item is loaded after it answers again");
             return;
         }
-        PreLoadPowerpointFileCalls(ref InPP, ref InSongsArray);
+        PreLoadPowerpointFileCalls(InPP, InSongsArray);
         Gf.PowerPointPreloadPending = PowerPointCallLimit.CurrentAbandoned;
         if (Gf.PowerPointPreloadPending)
         {
@@ -434,7 +434,7 @@ static class gfFileHelpers
         }
     }
 
-    private static void PreLoadPowerpointFileCalls(ref PowerPoint InPP, ref WorshipItemList InSongsArray)
+    private static void PreLoadPowerpointFileCalls(PowerPoint InPP, WorshipItemList InSongsArray)
     {
         bool powerpointInitialized = false;
         int failedCount = 0;

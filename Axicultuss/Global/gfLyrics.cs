@@ -685,12 +685,12 @@ namespace Axicultus;
 			return notations;
 		}
 
-		public static int Load32HeaderData(string InFileName, string InContents, ref string[] ThisHeaderData)
+		public static int Load32HeaderData(string InFileName, string InContents, string[] ThisHeaderData)
 		{
-			return Load32HeaderData(InFileName, InContents, ref ThisHeaderData, '>');
+			return Load32HeaderData(InFileName, InContents, ThisHeaderData, '>');
 		}
 
-		public static int Load32HeaderData(string InFileName, string InContents, ref string[] ThisHeaderData, char SeparatorSym)
+		public static int Load32HeaderData(string InFileName, string InContents, string[] ThisHeaderData, char SeparatorSym)
 		{
 			for (int i = 0; i < 255; i++)
 			{
@@ -705,7 +705,7 @@ namespace Axicultus;
 				string InFormatString = DataUtil.Mid(InContents, openPos, closePos - openPos + 1);
 				if (DataUtil.Convertv32FormatString(ref InFormatString, SeparatorSym) == 320)
 				{
-					LoadHeaderData(InFormatString, ref ThisHeaderData, '>');
+					LoadHeaderData(InFormatString, ThisHeaderData, '>');
 					return closePos;
 				}
 			}
@@ -740,7 +740,7 @@ namespace Axicultus;
 		}
 
 
-		public static int LoadHeaderData(string InFormatString, ref string[] ThisHeaderData, char SeparatorSym)
+		public static int LoadHeaderData(string InFormatString, string[] ThisHeaderData, char SeparatorSym)
 		{
 			for (int index = 0; index < HeaderDataMax; index++)
 				ThisHeaderData[index] = string.Empty;

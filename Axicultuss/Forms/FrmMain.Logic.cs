@@ -584,7 +584,7 @@ public partial class FrmMain : Form
             string inFileName = Gf.Paths.PraiseBookDir + Gf.OpenLists.PraiseBook + ".json";
             if (original == null) gfFileHelpers.LoadFileContents(inFileName, ref InContents);
             else InContents = original;
-            int headerLength = Gf.Load32HeaderData(inFileName, InContents, ref Gf.HeaderData);
+            int headerLength = Gf.Load32HeaderData(inFileName, InContents, Gf.HeaderData);
             if (headerLength < 1)
             {
                 Gf.ApplyHeaderData(1);
@@ -1259,7 +1259,7 @@ public partial class FrmMain : Form
         if (Gf.Show.Running)
         {
             ValidateWorshipListItems(ShowErrorMessage: false);
-            gfFileHelpers.PreLoadPowerpointFiles(ref Gf.LivePP, ref Gf.WorshipSongs);
+            gfFileHelpers.PreLoadPowerpointFiles(Gf.LivePP, Gf.WorshipSongs);
         }
         Cursor = Cursors.Default;
     }
@@ -1323,7 +1323,7 @@ public partial class FrmMain : Form
             string format = document.FormatData ?? "";
             WorshipListIDOK = Gf.Registration.SystemId == document.SystemId;
             if (DataType == 2) return format;
-            Gf.LoadHeaderData(format, ref Gf.HeaderData, '>');
+            Gf.LoadHeaderData(format, Gf.HeaderData, '>');
             Gf.ApplyHeaderData();
             if (DataType == 1)
             {
@@ -1357,7 +1357,7 @@ public partial class FrmMain : Form
         string inFileName = Gf.Paths.WorshipDir + Gf.OpenLists.WorshipList + ".json";
         if (original == null) gfFileHelpers.LoadFileContents(inFileName, ref InContents);
         else InContents = original;
-        int headerLength = Gf.Load32HeaderData(inFileName, InContents, ref Gf.HeaderData);
+        int headerLength = Gf.Load32HeaderData(inFileName, InContents, Gf.HeaderData);
         if (headerLength < 1)
         {
             InContents = "";
@@ -1714,7 +1714,7 @@ public partial class FrmMain : Form
 
             if (PreloadPowerpoint)
             {
-                gfFileHelpers.PreLoadPowerpointFiles(ref Gf.LivePP, ref Gf.WorshipSongs);
+                gfFileHelpers.PreLoadPowerpointFiles(Gf.LivePP, Gf.WorshipSongs);
             }
             return saveResult;
         }
@@ -1899,7 +1899,7 @@ public partial class FrmMain : Form
             InItem.Format.ShowSlideTransition = 0;
             if (Gf.Show.Running && InItem.OutputStyleScreen)
             {
-                InItem.TotalSlides = Gf.RunPowerpointSong(InItem, ref MainPPT, StartingSlide, ShowResult: true);
+                InItem.TotalSlides = Gf.RunPowerpointSong(InItem, MainPPT, StartingSlide, ShowResult: true);
                 mainPptRunItemPath = MainPPT.LastRunStarted ? InItem.Path : null;
                 outputPowerpointLoadSerial++;
                 // The run above made the slide show topmost; the show window must stay above it.
@@ -2798,7 +2798,7 @@ public partial class FrmMain : Form
             }
             if (Gf.PreviewItem.Type == "P" && Gf.PreviewItem.Source != ItemSource.WorshipList)
             {
-                gfFileHelpers.PreLoadPowerpointFiles(ref Gf.LivePP, ref Gf.WorshipSongs);
+                gfFileHelpers.PreLoadPowerpointFiles(Gf.LivePP, Gf.WorshipSongs);
             }
         }
         flowLayoutOutputPowerPoint.ResetSelection();

@@ -771,7 +771,7 @@ namespace Axicultus;
 
 		internal static readonly LicenseAdministrator[] LicenseAdministrators = new LicenseAdministrator[9];
 
-        public static WorshipItemList WorshipSongs = new();
+        public static readonly WorshipItemList WorshipSongs = new();
 
         public static readonly DocumentItemList DocumentSongs = new();
 
@@ -779,7 +779,7 @@ namespace Axicultus;
 
 		public static int TotalPraiseBookItems = 0;
 
-		public static string[] HeaderData = new string[255];
+		public static readonly string[] HeaderData = new string[255];
 
 		public static readonly string RTFTab = "\\tab ";
 
@@ -793,7 +793,7 @@ namespace Axicultus;
 
 		public static readonly List<FolderGroup> PowerpointGroups = [];
 
-		public static PowerPoint LivePP = new();
+		public static readonly PowerPoint LivePP = new();
 
 		public static readonly PowerPoint PreviewPPT = new();
 

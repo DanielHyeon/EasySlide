@@ -10,7 +10,7 @@ public class PraiseBookTextStyleTests
     public void SessionStylesKeepReferenceVisibilityAndInheritTheCopyrightFont()
     {
         string[] header = new string[255];
-        Gf.LoadHeaderData("101=8>102=99>111=7>112=18>113=-65536>131=0>132=40>136=1>", ref header, '>');
+        Gf.LoadHeaderData("101=8>102=99>111=7>112=18>113=-65536>131=0>132=40>136=1>", header, '>');
         var styles = new PraiseBookTextStyle[PraiseBookTextStyle.PartCount];
         PraiseBookTextStyle.ReadHeader(header, styles, Color.Black);
 

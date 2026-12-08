@@ -4670,7 +4670,7 @@ public partial class FrmMain : Form
                 Gf.Show.SongChangeShown = false;
                 formWindowState = base.WindowState;
 
-                gfFileHelpers.PreLoadPowerpointFiles(ref Gf.LivePP, ref Gf.WorshipSongs);
+                gfFileHelpers.PreLoadPowerpointFiles(Gf.LivePP, Gf.WorshipSongs);
                 if (MainFormClosing || !Gf.Show.Running)
                     return;
 
@@ -4712,7 +4712,7 @@ public partial class FrmMain : Form
             TimerReMax.Enabled = true;
             formWindowState = base.WindowState;
             base.WindowState = FormWindowState.Minimized;
-            gfFileHelpers.PreLoadPowerpointFiles(ref Gf.LivePP, ref Gf.WorshipSongs);
+            gfFileHelpers.PreLoadPowerpointFiles(Gf.LivePP, Gf.WorshipSongs);
             if (MainFormClosing)
                 return;
             if (!Gf.Show.Running)
@@ -4832,7 +4832,7 @@ public partial class FrmMain : Form
             {
                 Gf.Show.SongChangeShown = false;
                 formWindowState = base.WindowState;
-                gfFileHelpers.PreLoadPowerpointFiles(ref Gf.LivePP, ref Gf.WorshipSongs);
+                gfFileHelpers.PreLoadPowerpointFiles(Gf.LivePP, Gf.WorshipSongs);
                 try
                 {
                     LiveShow.Show();
@@ -4849,7 +4849,7 @@ public partial class FrmMain : Form
             base.WindowState = FormWindowState.Minimized;
             Cursor.Current = Cursors.Default;
             Cursor.Hide();
-            gfFileHelpers.PreLoadPowerpointFiles(ref Gf.LivePP, ref Gf.WorshipSongs);
+            gfFileHelpers.PreLoadPowerpointFiles(Gf.LivePP, Gf.WorshipSongs);
             try
             {
                 LiveShow.ShowDialog();

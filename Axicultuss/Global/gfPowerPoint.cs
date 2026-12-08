@@ -86,7 +86,7 @@ internal unsafe partial class Gf
 		internal static string PowerpointImagePrefix(SongSettings item, string prefix) =>
 			prefix + "$" + InvalidFileNameCharsRegex.Replace(item.Title, "") + "$" + SlideImageManifest.PrefixKey(item.Path) + "$";
 
-		public static void MinimizePowerPointWindows(ref PowerPoint InPPT)
+		public static void MinimizePowerPointWindows(PowerPoint InPPT)
 		{
 			// The slide show windows are shrunk to one pixel at the primary monitor's corner: they must not
 			// stay topmost there.
@@ -503,9 +503,9 @@ internal unsafe partial class Gf
 			FrmMain.ReportErrorNotice(UiText.Format("gfPowerPoint", "WindowNotLowered", error));
 		}
 
-		public static int RunPowerpointSong(SongSettings InItem, ref PowerPoint InPPT, int StartingSlide)
+		public static int RunPowerpointSong(SongSettings InItem, PowerPoint InPPT, int StartingSlide)
 		{
-			return RunPowerpointSong(InItem, ref InPPT, StartingSlide, ShowResult: false);
+			return RunPowerpointSong(InItem, InPPT, StartingSlide, ShowResult: false);
 		}
 
 		/// <summary>
@@ -537,14 +537,14 @@ internal unsafe partial class Gf
 			PowerPointGate.Trace += text => FrmMain.WriteDebugLog(text);
 		}
 
-		public static int RunPowerpointSong(SongSettings InItem, ref PowerPoint InPPT, int StartingSlide, bool ShowResult)
+		public static int RunPowerpointSong(SongSettings InItem, PowerPoint InPPT, int StartingSlide, bool ShowResult)
 		{
 			if (PowerPointPreloadPending && Show.Running)
 			{
 				// The show's files were not opened: the existing mid-show pre-load opens them now (skipped again,
 				// at once, while PowerPoint does not answer; this item then does not start).
 				FrmMain.WriteDebugLog("RunPowerpointSong: the PowerPoint files were not pre-loaded; pre-loading them now");
-				gfFileHelpers.PreLoadPowerpointFiles(ref LivePP, ref WorshipSongs);
+				gfFileHelpers.PreLoadPowerpointFiles(LivePP, WorshipSongs);
 			}
 			ResetPowerpointVerses(InItem);
 			SlideShowRunCount++;

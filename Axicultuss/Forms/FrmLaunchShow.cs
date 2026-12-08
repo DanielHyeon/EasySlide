@@ -256,7 +256,7 @@ namespace Axicultus;
 			Gf.LiveItem.Format.MediaTransparent = true;
 			MediaCurrentItemIsVideo = true;
 			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
-			Gf.MinimizePowerPointWindows(ref Gf.LivePP);
+			Gf.MinimizePowerPointWindows(Gf.LivePP);
 		}
 
 		public static void Remote_ItemIsNotVideo()
@@ -1712,7 +1712,7 @@ namespace Axicultus;
 				}
 				if (itemTypeCode == "P")
 				{
-					Gf.MinimizePowerPointWindows(ref Gf.LivePP);
+					Gf.MinimizePowerPointWindows(Gf.LivePP);
 					// This item is not run as a slide show: LivePP's run is an earlier item's, which nothing
 					// here may move.
 					Gf.LivePP.ForgetRun();
@@ -1723,7 +1723,7 @@ namespace Axicultus;
 			{
 				SetScreenOnTop(StartTimer: false);
 				Gf.FormatText(InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
-				InItem.TotalSlides = Gf.RunPowerpointSong(InItem, ref Gf.LivePP, StartingSlide);
+				InItem.TotalSlides = Gf.RunPowerpointSong(InItem, Gf.LivePP, StartingSlide);
 				bool slideShowStarted = Gf.LivePP.LastRunStarted;
 				Gf.LivePowerPointRunState = slideShowStarted ? Gf.LivePowerPointRun.Started : Gf.LivePowerPointRun.NotStarted;
 				ResetMediaSettings();
@@ -1737,7 +1737,7 @@ namespace Axicultus;
 				InItem.Format.ShowSlideTransition = 0;
 				if (Gf.ShowLiveCam)
 				{
-					Gf.MinimizePowerPointWindows(ref Gf.LivePP);
+					Gf.MinimizePowerPointWindows(Gf.LivePP);
 				}
 				else if (slideShowStarted)
 				{
@@ -1816,7 +1816,7 @@ namespace Axicultus;
 			}
 			if (Gf.ShowLiveCam)
 			{
-				Gf.MinimizePowerPointWindows(ref Gf.LivePP);
+				Gf.MinimizePowerPointWindows(Gf.LivePP);
 			}
 			else
 			{
@@ -1825,7 +1825,7 @@ namespace Axicultus;
 			lyricsWindow?.Remote_ItemChanged();
 			if (InItem.Format.MediaTransparent)
 			{
-				Gf.MinimizePowerPointWindows(ref Gf.LivePP);
+				Gf.MinimizePowerPointWindows(Gf.LivePP);
 			}
 			else
 			{
