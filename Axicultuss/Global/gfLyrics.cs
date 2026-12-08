@@ -780,7 +780,7 @@ namespace Axicultus;
 		private static string GapFormatString(ref SongSettings InItem)
 		{
 			InItem.UseDefaultFormat = false;
-			switch (GapItemOption)
+			switch (Flow.GapItemOption)
 			{
 				case GapType.Black:
 					InItem.Format.ShowScreenColour[0] = BlackScreenColour.ToArgb();
@@ -790,7 +790,7 @@ namespace Axicultus;
 					break;
 				case GapType.User:
 					{
-						InItem.Format.BackgroundPicture = GapItemLogoFile;
+						InItem.Format.BackgroundPicture = Flow.GapItemLogoFile;
 						string directoryName = Path.GetDirectoryName(InItem.Format.BackgroundPicture);
 						if (directoryName == Paths.Root + "Images\\Tiles")
 						{
@@ -812,7 +812,7 @@ namespace Axicultus;
 				default:
 					return "";
 			}
-			InItem.Format.ShowItemTransition = (GapItemUseFade ? 15 : 0);
+			InItem.Format.ShowItemTransition = (Flow.GapItemUseFade ? 15 : 0);
 			InItem.Format.ShowSlideTransition = InItem.Format.ShowItemTransition;
 			StringBuilder stringBuilder = new();
 			// SongFormat colours are already ARGB ints: serialise them as-is (same as the former .ToArgb()).
@@ -3481,7 +3481,7 @@ namespace Axicultus;
 				}
 				if (firstNonRotate > 0)
 				{
-					if (GapItemOption == GapType.None)
+					if (Flow.GapItemOption == GapType.None)
 					{
 						return firstNonRotate;
 					}

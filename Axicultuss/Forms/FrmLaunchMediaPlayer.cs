@@ -71,12 +71,12 @@ namespace Axicultus;
 
 		private void ApplyPlayerBounds(int screenWidth, int screenHeight)
 		{
-			int playerWidth = screenWidth * Gf.VideoSize / 100;
-			int playerHeight = screenHeight * Gf.VideoSize / 100;
+			int playerWidth = screenWidth * Gf.MediaOutput.VideoSize / 100;
+			int playerHeight = screenHeight * Gf.MediaOutput.VideoSize / 100;
 			int playerLeft = (screenWidth - playerWidth) / 2 - 1;
 			playerLeft = ((playerLeft >= 0) ? playerLeft : 0);
-			int playerTop = (Gf.VideoVAlign == 1) ? ((screenHeight - playerHeight) / 2) : ((Gf.VideoVAlign == 2) ? (screenHeight - playerHeight) : 0);
-			DShowPlayer.SetDefaultSize(playerLeft, playerTop, playerWidth, playerHeight, (VAlign)Gf.VideoVAlign);
+			int playerTop = (Gf.MediaOutput.VideoVAlign == 1) ? ((screenHeight - playerHeight) / 2) : ((Gf.MediaOutput.VideoVAlign == 2) ? (screenHeight - playerHeight) : 0);
+			DShowPlayer.SetDefaultSize(playerLeft, playerTop, playerWidth, playerHeight, (VAlign)Gf.MediaOutput.VideoVAlign);
 		}
 
 		private void DShowPlayer_ForeColorChanged(object sender, EventArgs e)
@@ -385,15 +385,15 @@ namespace Axicultus;
 
 		private int LoadLiveCam()
 		{
-			DShowPlayer.SetMute(Gf.LiveCamMute);
-			DShowPlayer.SetWideScreen(Gf.LiveCamWidescreen, ResizeWindow: false);
-			DShowPlayer.newFilename = "<<Capture>>" + Gf.LiveCamNumber;
-			DShowPlayer.currentInputDevice = Gf.LiveCamNumber;
+			DShowPlayer.SetMute(Gf.MediaOutput.CamMute);
+			DShowPlayer.SetWideScreen(Gf.MediaOutput.CamWidescreen, ResizeWindow: false);
+			DShowPlayer.newFilename = "<<Capture>>" + Gf.MediaOutput.CamNumber;
+			DShowPlayer.currentInputDevice = Gf.MediaOutput.CamNumber;
 			PreviousItemLocation = DShowPlayer.newFilename;
 			ItemFirstPlay = true;
 			DShowPlayer.ResumeFromPreviousPosition = false;
 			DShowPlayer.OpenClip();
-			DShowPlayer.SetVolume(Gf.LiveCamVolume);
+			DShowPlayer.SetVolume(Gf.MediaOutput.CamVolume);
 			if (DShowPlayer.currentState == PlayState.Running)
 			{
 				return (!DShowPlayer.isVideo) ? 1 : 2;
@@ -403,17 +403,17 @@ namespace Axicultus;
 
 		private int UpdateLiveCam()
 		{
-			DShowPlayer.SetMute(Gf.LiveCamMute);
-			DShowPlayer.SetWideScreen(Gf.LiveCamWidescreen, ResizeWindow: true);
-			if (PreviousItemLocation != "<<Capture>>" + Gf.LiveCamNumber)
+			DShowPlayer.SetMute(Gf.MediaOutput.CamMute);
+			DShowPlayer.SetWideScreen(Gf.MediaOutput.CamWidescreen, ResizeWindow: true);
+			if (PreviousItemLocation != "<<Capture>>" + Gf.MediaOutput.CamNumber)
 			{
-				DShowPlayer.newFilename = "<<Capture>>" + Gf.LiveCamNumber;
-				DShowPlayer.currentInputDevice = Gf.LiveCamNumber;
+				DShowPlayer.newFilename = "<<Capture>>" + Gf.MediaOutput.CamNumber;
+				DShowPlayer.currentInputDevice = Gf.MediaOutput.CamNumber;
 				PreviousItemLocation = DShowPlayer.newFilename;
 				ItemFirstPlay = true;
 				DShowPlayer.ResumeFromPreviousPosition = false;
 				DShowPlayer.OpenClip();
-				DShowPlayer.SetVolume(Gf.LiveCamVolume);
+				DShowPlayer.SetVolume(Gf.MediaOutput.CamVolume);
 			}
 			if (DShowPlayer.currentState == PlayState.Running)
 			{

@@ -677,8 +677,6 @@ namespace Axicultus;
 
 		public static int JumpToC = 3;
 
-		private static int ShowRotateGap = 0;
-
 		public static string OUTPPPrefix;
 
 		private static string PREPPPrefix;
@@ -700,11 +698,7 @@ namespace Axicultus;
 
 		public static bool UsePowerpointTab = false;
 
-		public static bool NoPowerpointPanelOverlay = false;
-
 		public static bool UseMediaTab = false;
-
-		public static bool NoMediaPanelOverlay = false;
 
 		public static bool ShowLyricsMonitorAlertBox = false;
 
@@ -714,17 +708,7 @@ namespace Axicultus;
 
 		public static bool UseLargestFontSize = true;
 
-		public static bool AdvanceNextItem = false;
-
 		public static bool LineBetweenRegions = true;
-
-		public static GapType GapItemOption = GapType.None;
-
-		public static GapType AltGapItemOption = GapType.None;
-
-		public static bool GapItemUseFade = true;
-
-		public static string GapItemLogoFile = "";
 
 		public static int KeyBoardOption = 0;
 
@@ -809,17 +793,7 @@ namespace Axicultus;
 
 		public static readonly AlertStyle ReferenceAlert = new("ReferenceAlert", hasHeading: false, maxDuration: 999, textAlign: 3, verticalAlign: 1, styleFlags: 1, BlackScreenColour);
 
-		public static int ReferenceAlertSource = 0;
-
-		public static bool ReferenceAlertUsePick = false;
-
-		public static bool ReferenceAlertBlankIfPickNotFound = false;
-
-		public static string ReferenceAlertPickName = "";
-
-		public static string ReferenceAlertPickSubstitute = "";
-
-		public static string ReferenceAlertPickSeparator = ",";
+		public static readonly ReferenceAlertPick ReferencePick = new();
 
 		private static Font ReferenceAlertFont = new("Microsoft Sans Serif", 30f);
 
@@ -836,21 +810,11 @@ namespace Axicultus;
 
 		public static string SymbolsString = "";
 
-		public static int LiveCamNumber = 1;
-
-		public static int LiveCamBalance = 0;
-
-		public static int LiveCamVolume = 50;
-
-		public static bool LiveCamMute = false;
-
-		public static bool LiveCamWidescreen = false;
-
-		public static bool LiveCamNoPanelOverlay = false;
-
-		public static bool DisableSreenSaver = true;
-
 		public static readonly LyricsMonitorStyle LyricsMonitor = new();
+
+		public static readonly MediaOutputOptions MediaOutput = new();
+
+		public static readonly ShowFlowOptions Flow = new();
 
 		public static int ThumbImagesPerRow = 3;
 
@@ -893,10 +857,6 @@ namespace Axicultus;
 		public static readonly Color DefaultBackColour = Color.FromArgb(DataUtil.ObjToInt(-16777056));
 
 		public static readonly Color DefaultForeColour = Color.FromArgb(DataUtil.ObjToInt(-1));
-
-		public static int AutoRotateStyle = 3;
-
-		public static bool AutoRotateOn = true;
 
 		public static int PowerpointListingStyle = 0;
 		public static PowerPointSortOrder PowerPointSourceOrder = PowerPointSortOrder.HymnNumber;
@@ -958,10 +918,6 @@ namespace Axicultus;
 		}
 
 		public static string CurSession;
-
-		public static int VideoSize = 100;
-
-		public static int VideoVAlign = 1;
 
 		public static double NotationFontFactor = 0.75;
 

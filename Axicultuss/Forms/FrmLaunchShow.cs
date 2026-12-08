@@ -415,7 +415,7 @@ namespace Axicultus;
 				return;
 			}
 			Gf.SetTransparentBackground(Gf.LiveItem, ref LiveScreen);
-			SetShowWindow(max: !(Gf.DualMonitorMode && Gf.NoPowerpointPanelOverlay));
+			SetShowWindow(max: !(Gf.DualMonitorMode && Gf.MediaOutput.NoPowerpointPanelOverlay));
 			Gf.DrawText(ref Gf.LiveItem, ref LiveScreen, Gf.LiveItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
 		}
 
@@ -796,7 +796,7 @@ namespace Axicultus;
 			}
 			else
 			{
-				ShowSlide(ref Gf.LiveItem, Gf.GapItemUseFade ? ImageTransitionControl.TransitionAction.AsFade : ImageTransitionControl.TransitionAction.None);
+				ShowSlide(ref Gf.LiveItem, Gf.Flow.GapItemUseFade ? ImageTransitionControl.TransitionAction.AsFade : ImageTransitionControl.TransitionAction.None);
 			}
 		}
 
@@ -892,7 +892,7 @@ namespace Axicultus;
 				return "";
 			}
 			string result = "";
-			if (Gf.AutoRotateOn && CurItemRotates)
+			if (Gf.Flow.AutoRotateOn && CurItemRotates)
 			{
 				LiveMediaPosition = new DateTime(Gf.Show.MediaPlayedTime.Ticks).ToString("mm:ss");
 				LiveMediaDuration = new DateTime(new TimeSpan(0, 0, Gf.LiveItem.RotateTotal).Ticks).ToString("mm:ss");
@@ -998,11 +998,11 @@ namespace Axicultus;
 			}
 			case Keys.F9 or Keys.F10:
 				Gf.Show.Black = !Gf.Show.Black;
-				ShowSlide(ref Gf.LiveItem, Gf.GapItemUseFade ? ImageTransitionControl.TransitionAction.AsFade : ImageTransitionControl.TransitionAction.None);
+				ShowSlide(ref Gf.LiveItem, Gf.Flow.GapItemUseFade ? ImageTransitionControl.TransitionAction.AsFade : ImageTransitionControl.TransitionAction.None);
 				return;
 			case Keys.F3:
 				Gf.Show.Clear = !Gf.Show.Clear;
-				ShowSlide(ref Gf.LiveItem, Gf.GapItemUseFade ? ImageTransitionControl.TransitionAction.AsFade : ImageTransitionControl.TransitionAction.None);
+				ShowSlide(ref Gf.LiveItem, Gf.Flow.GapItemUseFade ? ImageTransitionControl.TransitionAction.AsFade : ImageTransitionControl.TransitionAction.None);
 				return;
 			//case Keys.F4:
 			//	Gf.ShowLiveCam = !Gf.ShowLiveCam;
@@ -1010,7 +1010,7 @@ namespace Axicultus;
 			//	return;
 			case Keys.F5:
 				Gf.Show.RestartItemActioned = false;
-				Gf.AutoRotateOn = false;
+				Gf.Flow.AutoRotateOn = false;
 				MoveToLiveItem(InItem, KeyDirection.Refresh);
 				return;
 			//case Keys.F9:
@@ -1030,7 +1030,7 @@ namespace Axicultus;
 				//	ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 				//	return;
 				case Keys.A:
-				Gf.AutoRotateOn = !Gf.AutoRotateOn;
+				Gf.Flow.AutoRotateOn = !Gf.Flow.AutoRotateOn;
 				Gf.Show.RestartCurrentItem = false;
 				TimerRotate.Start();
 				return;
@@ -1104,7 +1104,7 @@ namespace Axicultus;
 				MoveToSlideLiveItem(InItem, KeyDirection.LastOne);
 				return;
 			case Keys.Down:
-				if (InItem.CurSlide < InItem.TotalSlides || Gf.AdvanceNextItem)
+				if (InItem.CurSlide < InItem.TotalSlides || Gf.Flow.AdvanceNextItem)
 				{
 					MoveToSlideLiveItem(InItem, KeyDirection.NextOne);
 				}
@@ -1113,16 +1113,7 @@ namespace Axicultus;
 				MoveToSlideLiveItem(InItem, KeyDirection.NextOne);
 				return;
 			case Keys.G:
-				if (Gf.GapItemOption == GapType.None)
-				{
-					Gf.GapItemOption = Gf.AltGapItemOption;
-					Gf.AltGapItemOption = GapType.None;
-				}
-				else
-				{
-					Gf.AltGapItemOption = Gf.GapItemOption;
-					Gf.GapItemOption = GapType.None;
-				}
+				Gf.Flow.ToggleGapItem();
 				return;
 			default:
 				secondBridgeKeyMismatch = ((KeyCode != (Keys)65602) ? 1 : 0);
@@ -1388,7 +1379,7 @@ namespace Axicultus;
 					// -1 is "the end of the show was reached": the last slide, as the main form shows it.
 					InItem.CurSlide = Math.Max(1, InItem.TotalSlides);
 				}
-				if ((Gf.DualMonitorMode && Gf.NoPowerpointPanelOverlay && InItem.Type == "P")/* || (Gf.DualMonitorMode && Gf.LiveCamNoPanelOverlay && Gf.ShowLiveCam)*/)
+				if ((Gf.DualMonitorMode && Gf.MediaOutput.NoPowerpointPanelOverlay && InItem.Type == "P")/* || (Gf.DualMonitorMode && Gf.MediaOutput.NoCamPanelOverlay && Gf.ShowLiveCam)*/)
 				{
 					SetShowWindow(max: false);
 				}
@@ -1420,7 +1411,7 @@ namespace Axicultus;
 			if (TransitionAction == ImageTransitionControl.TransitionAction.AsStored)
 			{
 			}
-			if ((Gf.DualMonitorMode && Gf.NoMediaPanelOverlay && InItem.Type == "M" && MediaOnAudience) || (Gf.DualMonitorMode && Gf.LiveCamNoPanelOverlay && Gf.ShowLiveCam))
+			if ((Gf.DualMonitorMode && Gf.MediaOutput.NoMediaPanelOverlay && InItem.Type == "M" && MediaOnAudience) || (Gf.DualMonitorMode && Gf.MediaOutput.NoCamPanelOverlay && Gf.ShowLiveCam))
 			{
 				SetShowWindow(max: false);
 			}
@@ -1473,7 +1464,7 @@ namespace Axicultus;
 				break;
 			case KeyDirection.NextOne:
 			{
-				if (Gf.GapItemOption == GapType.None)
+				if (Gf.Flow.GapItemOption == GapType.None)
 				{
 					LoadWorshipListItemToLive(Gf.Show.LaunchStartPresAt + 1, SlideNo, ImageTransitionControl.TransitionAction.AsStored);
 					break;
@@ -1547,7 +1538,7 @@ namespace Axicultus;
 
 		private void MoveToSlideLiveItem(SongSettings InItem, KeyDirection InDirection)
 		{
-			if (Gf.AdvanceNextItem)
+			if (Gf.Flow.AdvanceNextItem)
 			{
 				if (InDirection == KeyDirection.PrevOne)
 				{
@@ -1632,7 +1623,7 @@ namespace Axicultus;
 				{
 					InItem.CurSlide++;
 				}
-				else if (Gf.GapItemOption == GapType.None)
+				else if (Gf.Flow.GapItemOption == GapType.None)
 				{
 					InItem.CurSlide = InItem.TotalSlides;
 				}
@@ -1752,7 +1743,7 @@ namespace Axicultus;
 				{
 					Gf.DrawText(ref InItem, ref LiveScreen, InItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
 				}
-				if (Gf.DualMonitorMode && Gf.NoPowerpointPanelOverlay && slideShowStarted)
+				if (Gf.DualMonitorMode && Gf.MediaOutput.NoPowerpointPanelOverlay && slideShowStarted)
 				{
 					SetShowWindow(max: false);
 				}
@@ -1841,7 +1832,7 @@ namespace Axicultus;
 				LowerSlideShowsWhenItemShown();
 			}
 			tempRotateTimings = "";
-			if (Gf.AutoRotateOn && playingMedia != MediaBackgroundStyle.None)
+			if (Gf.Flow.AutoRotateOn && playingMedia != MediaBackgroundStyle.None)
 			{
 				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_ResumeItem);
 			}
@@ -1977,7 +1968,7 @@ namespace Axicultus;
 
 		private void TimerRotate_Tick(object sender, EventArgs e)
 		{
-			if ((Gf.AutoRotateOn && CurItemRotates) || Gf.Show.RestartCurrentItem)
+			if ((Gf.Flow.AutoRotateOn && CurItemRotates) || Gf.Show.RestartCurrentItem)
 			{
 				if (!Gf.Show.MediaDoRotate)
 				{
@@ -2033,17 +2024,17 @@ namespace Axicultus;
 							TimerRotate.Start();
 							break;
 						}
-						prevRefMode = Gf.ReferenceAlertSource;
-						Gf.ReferenceAlertSource = ((targetItemIndex != Gf.LiveItem.CurItemNo) ? Gf.ReferenceAlertSource : 0);
+						prevRefMode = Gf.ReferencePick.Source;
+						Gf.ReferencePick.Source = ((targetItemIndex != Gf.LiveItem.CurItemNo) ? Gf.ReferencePick.Source : 0);
 						LoadWorshipListItemToLive(targetItemIndex, 1, ImageTransitionControl.TransitionAction.AsStored);
 						Gf.Show.MediaStartTime = DateTime.Now;
-						Gf.ReferenceAlertSource = prevRefMode;
+						Gf.ReferencePick.Source = prevRefMode;
 						if (Gf.Show.Running)
 						{
 							this.OnMessage(7, "");
 						}
 					}
-					else if (Gf.GapItemOption != 0)
+					else if (Gf.Flow.GapItemOption != 0)
 					{
 						Gf.Show.StartPresAt = (Gf.Show.AdHocItemPresent ? Gf.Show.StartPresAt : Gf.LiveItem.CurItemNo);
 						Gf.Show.LaunchStartPresAt = Gf.Show.StartPresAt;
@@ -2066,21 +2057,21 @@ namespace Axicultus;
 					int targetItemIndex = ImplementAutoRotateOption();
 					if (targetItemIndex >= 0)
 					{
-						prevRefMode = Gf.ReferenceAlertSource;
-						Gf.ReferenceAlertSource = ((targetItemIndex != Gf.LiveItem.CurItemNo) ? Gf.ReferenceAlertSource : 0);
+						prevRefMode = Gf.ReferencePick.Source;
+						Gf.ReferencePick.Source = ((targetItemIndex != Gf.LiveItem.CurItemNo) ? Gf.ReferencePick.Source : 0);
 						if (Gf.Show.MediaLengthAsRotateLength)
 						{
 							RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_StopItem);
 						}
 						LoadWorshipListItemToLive(targetItemIndex, 1, ImageTransitionControl.TransitionAction.AsStored);
 						Gf.Show.MediaStartTime = DateTime.Now;
-						Gf.ReferenceAlertSource = prevRefMode;
+						Gf.ReferencePick.Source = prevRefMode;
 						if (Gf.Show.Running)
 						{
 							this.OnMessage(7, "");
 						}
 					}
-					else if (Gf.GapItemOption != 0)
+					else if (Gf.Flow.GapItemOption != 0)
 					{
 						Gf.Show.StartPresAt = (Gf.Show.AdHocItemPresent ? Gf.Show.StartPresAt : Gf.LiveItem.CurItemNo);
 						Gf.Show.LaunchStartPresAt = Gf.Show.StartPresAt;
@@ -2118,9 +2109,9 @@ namespace Axicultus;
 			{
 				return -1;
 			}
-			if (Gf.AutoRotateOn)
+			if (Gf.Flow.AutoRotateOn)
 			{
-				switch (Gf.AutoRotateStyle)
+				switch (Gf.Flow.AutoRotateStyle)
 				{
 				case 0:
 					return -1;
@@ -2452,7 +2443,7 @@ namespace Axicultus;
 		{
 			int nextNonRotateItem = Gf.GetNextNonRotateItem((Gf.LiveItem.Type == "G") ? true : false);
 			bool shouldLoadGapItem = false;
-			if (Gf.GapItemOption == GapType.None)
+			if (Gf.Flow.GapItemOption == GapType.None)
 			{
 				if (nextNonRotateItem != Gf.Show.StartPresAt)
 				{

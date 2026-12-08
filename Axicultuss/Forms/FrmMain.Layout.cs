@@ -813,7 +813,7 @@ public partial class FrmMain : Form
             string previousText = outputText;
             outputText = $"[{Convert.ToString(Gf.OutputItem.CurItemNo)}/{WorshipListItems.Items.Count}] {Gf.OutputItem.Title} {previousText}{Gf.OutputItem.CurSlide}/{Gf.OutputItem.TotalSlides} ";
         }
-        string gapText = Gf.GapItemOption switch
+        string gapText = Gf.Flow.GapItemOption switch
         {
             GapType.Black => UiText.Get(nameof(FrmMain), "StatusGapBlack"),
             GapType.Default => UiText.Get(nameof(FrmMain), "StatusGapDefault"),

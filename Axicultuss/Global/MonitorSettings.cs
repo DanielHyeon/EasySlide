@@ -30,6 +30,9 @@ internal sealed class MonitorSettings
 	// Both screens are laid out 16:9 rather than 4:3.
 	public bool Wide;
 
+	// The screen saver is kept off while a show runs.
+	public bool DisableScreenSaver = true;
+
 	/// <summary>Reads the saved values; one missing or out of range gets its default.</summary>
 	public void Load()
 	{
@@ -81,6 +84,7 @@ internal sealed class MonitorSettings
 		{
 			LyricsCustomWidth = 100;
 		}
+		DisableScreenSaver = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "DisableSreenSaver", 1)) > 0;
 	}
 
 	public void Save()
@@ -99,5 +103,6 @@ internal sealed class MonitorSettings
 		RegUtil.SaveRegValue("monitors", "LyricsMonitorOptionCustomLeft", LyricsCustomLeft);
 		RegUtil.SaveRegValue("monitors", "LyricsMonitorOptionCustomTop", LyricsCustomTop);
 		RegUtil.SaveRegValue("monitors", "LyricsMonitorOptionCustomWidth", LyricsCustomWidth);
+		RegUtil.SaveRegValue("monitors", "DisableSreenSaver", DisableScreenSaver ? 1 : 0);
 	}
 }

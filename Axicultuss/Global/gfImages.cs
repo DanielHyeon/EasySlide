@@ -129,13 +129,13 @@ with(StringComparer.OrdinalIgnoreCase), 			".bmp", ".jpg", ".jpeg", ".ico", ".gi
 						InItem.Format.ShowScreenStyle = 11;
 						InItem.Format.TempImageFileName = "";
 						InItem.Format.BackgroundPicture = "";
-						InItem.Format.ShowSlideTransition = (GapItemUseFade ? 15 : 0);
+						InItem.Format.ShowSlideTransition = (Flow.GapItemUseFade ? 15 : 0);
 						break;
 					case GapType.User:
 						{
 							InItem.UseDefaultFormat = false;
-							InItem.Format.TempImageFileName = GapItemLogoFile;
-							InItem.Format.BackgroundPicture = GapItemLogoFile;
+							InItem.Format.TempImageFileName = Flow.GapItemLogoFile;
+							InItem.Format.BackgroundPicture = Flow.GapItemLogoFile;
 							string directoryName = Path.GetDirectoryName(InItem.Format.BackgroundPicture);
 							if (directoryName == Paths.Root + "Images\\Tiles")
 							{
@@ -145,7 +145,7 @@ with(StringComparer.OrdinalIgnoreCase), 			".bmp", ".jpg", ".jpeg", ".ico", ".gi
 							{
 								InItem.Format.BackgroundMode = ImageMode.BestFit;
 							}
-							InItem.Format.ShowSlideTransition = (GapItemUseFade ? 15 : 0);
+							InItem.Format.ShowSlideTransition = (Flow.GapItemUseFade ? 15 : 0);
 							break;
 						}
 					case GapType.Default:
@@ -156,7 +156,7 @@ with(StringComparer.OrdinalIgnoreCase), 			".bmp", ".jpg", ".jpeg", ".ico", ".gi
 						InItem.Format.TempImageFileName = ListFormat.BackgroundPicture;
 						InItem.Format.BackgroundPicture = ListFormat.BackgroundPicture;
 						InItem.Format.BackgroundMode = ListFormat.BackgroundMode;
-						InItem.Format.ShowSlideTransition = (GapItemUseFade ? 15 : 0);
+						InItem.Format.ShowSlideTransition = (Flow.GapItemUseFade ? 15 : 0);
 						break;
 				}
 			}
@@ -177,41 +177,16 @@ with(StringComparer.OrdinalIgnoreCase), 			".bmp", ".jpg", ".jpeg", ".ico", ".gi
 			string referenceText = "";
 			if (!ClearAll)
 			{
-            referenceText = ReferenceAlertSource switch
-            {
-                1 => InItem.Title,
-                2 => InItem.SongNumber.ToString(),
-                3 => InItem.Book_Reference,
-                4 => InItem.User_Reference,
-                _ => "",
-            };
-        }
-			if (ReferenceAlertUsePick & (referenceText != "") & (ReferenceAlertPickName != ""))
-			{
-				int pickNameStart = referenceText.IndexOf(ReferenceAlertPickName);
-				if (pickNameStart >= 0)
+				referenceText = ReferencePick.Source switch
 				{
-					int pickNameEnd = pickNameStart + ReferenceAlertPickName.Length;
-					if (referenceText.Length == pickNameEnd)
-					{
-						referenceText = ReferenceAlertPickSubstitute;
-					}
-					else if (ReferenceAlertPickSeparator != "")
-					{
-						int separatorIndex = referenceText.IndexOfAny(ReferenceAlertPickSeparator.ToCharArray(), pickNameEnd);
-						separatorIndex = ((separatorIndex >= 0) ? separatorIndex : referenceText.Length);
-						referenceText = ((ReferenceAlertPickSubstitute == "") ? ReferenceAlertPickName : ReferenceAlertPickSubstitute) + DataUtil.Mid(referenceText, pickNameEnd, separatorIndex - pickNameEnd);
-					}
-					else
-					{
-						referenceText = ((ReferenceAlertPickSubstitute == "") ? ReferenceAlertPickName : ReferenceAlertPickSubstitute) + DataUtil.Mid(referenceText, pickNameEnd, referenceText.Length - pickNameEnd);
-					}
-				}
-				else if (ReferenceAlertBlankIfPickNotFound)
-				{
-					referenceText = "";
-				}
+					1 => InItem.Title,
+					2 => InItem.SongNumber.ToString(),
+					3 => InItem.Book_Reference,
+					4 => InItem.User_Reference,
+					_ => "",
+				};
 			}
+			referenceText = ReferencePick.Apply(referenceText);
 			if (DoActiveIndicator && referenceText == "")
 			{
 				referenceText = " ";

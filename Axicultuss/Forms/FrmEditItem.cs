@@ -2521,7 +2521,7 @@ namespace Axicultus;
 					DShowPlayer.Parent = this;
 					DShowPlayer.Parent = panelRotate_Media;
 					DShowPlayer.Location = new System.Drawing.Point(0, 0);
-					DShowPlayer.SetDefaultSize(0, 0, panelRotate_Media.Width, panelRotate_Media.Height, (VAlign)Gf.VideoVAlign);
+					DShowPlayer.SetDefaultSize(0, 0, panelRotate_Media.Width, panelRotate_Media.Height, (VAlign)Gf.MediaOutput.VideoVAlign);
 					DShowPlayer.ForeColorChanged += DShowPlayer_ForeColorChanged;
 					PlayerOK = true;
 				}

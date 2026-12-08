@@ -328,20 +328,12 @@ namespace Axicultus;
 			RegUtil.SaveRegValue("options", RegUtil.Reg_FitTextFileParagraphs, FitTextFileParagraphs ? 1 : 0);
 			RegUtil.SaveRegValue("options", "UseLargestFontSize", UseLargestFontSize ? 1 : 0);
 			RegUtil.SaveRegValue("options", "UsePowerpointTab", UsePowerpointTab ? 1 : 0);
-			RegUtil.SaveRegValue("options", "NoPowerpointPanelOverlay", NoPowerpointPanelOverlay ? 1 : 0);
 			RegUtil.SaveRegValue("options", "UseMediaTab", UseMediaTab ? 1 : 0);
 			RegUtil.SaveRegValue("options", "ShowLyricsMonitorAlertBox", ShowLyricsMonitorAlertBox ? 1 : 0);
-			RegUtil.SaveRegValue("options", "NoMediaPanelOverlay", NoMediaPanelOverlay ? 1 : 0);
-			RegUtil.SaveRegValue("options", "RotateGap", ShowRotateGap);
-			RegUtil.SaveRegValue("options", "AdvanceNextItem", AdvanceNextItem ? 1 : 0);
+			Flow.Save();
 			RegUtil.SaveRegValue("options", "LineBetweenRegions", LineBetweenRegions ? 1 : 0);
-			RegUtil.SaveRegValue("options", "GapItemOption", (int)GapItemOption);
-			RegUtil.SaveRegValue("options", "GapItemLogoFile", GapItemLogoFile);
-			RegUtil.SaveRegValue("options", "GapItemUseFade", GapItemUseFade ? 1 : 0);
 			RegUtil.SaveRegValue("options", "WordWrapLeftAlignIndent", WordWrapLeftAlignIndent ? 1 : 0);
 			RegUtil.SaveRegValue("options", "WordWrapIgnoreStartSpaces", WordWrapIgnoreStartSpaces);
-			RegUtil.SaveRegValue("options", "AutoRotateOn", AutoRotateOn ? 1 : 0);
-			RegUtil.SaveRegValue("options", "AutoRotateStyle", AutoRotateStyle);
 			RegUtil.SaveRegValue("options", "NotationFontFactor", (int)(NotationFontFactor * 100.0));
 			RegUtil.SaveRegValue("options", "ExternalListing", PowerpointListingStyle);
 			RegUtil.SaveRegValue("options", "PowerPointSortByTitle", PowerPointSourceOrder == PowerPointSortOrder.Title ? 1 : 0);
@@ -365,12 +357,7 @@ namespace Axicultus;
 			ParentalAlert.Save();
 			MessageAlert.Save();
 			ReferenceAlert.Save();
-			RegUtil.SaveRegValue("options", "ReferenceAlertUsePick", ReferenceAlertUsePick ? 1 : 0);
-			RegUtil.SaveRegValue("options", "ReferenceAlertBlankIfPickNotFound", ReferenceAlertBlankIfPickNotFound ? 1 : 0);
-			RegUtil.SaveRegValue("options", "ReferenceAlertSource", ReferenceAlertSource);
-			RegUtil.SaveRegValue("options", "ReferenceAlertPickName", ReferenceAlertPickName);
-			RegUtil.SaveRegValue("options", "ReferenceAlertPickSubstitute", ReferenceAlertPickSubstitute);
-			RegUtil.SaveRegValue("options", "ReferenceAlertPickSeparator", ReferenceAlertPickSeparator);
+			ReferencePick.Save();
 			RegUtil.SaveRegValue("options", "FocusedBackColour", FocusedTextRegionColour.ToArgb());
 			RegUtil.SaveRegValue("options", "SelectedSlideTextColour", TextRegionSlideTextColour.ToArgb());
 			RegUtil.SaveRegValue("options", "SelectedSlideBackColour", TextRegionSlideBackColour.ToArgb());
@@ -382,18 +369,8 @@ namespace Axicultus;
 			RegUtil.SaveRegValue("options", "OutlineFontSizeThreshold", OutlineFontSizeThreshold);
 
 			Monitors.Save();
-			RegUtil.SaveRegValue("monitors", "DisableSreenSaver", DisableSreenSaver ? 1 : 0);
-			RegUtil.SaveRegValue("monitors", "VideoSize", VideoSize);
-			RegUtil.SaveRegValue("monitors", "VideoVAlign", VideoVAlign);
+			MediaOutput.Save();
 			LyricsMonitor.Save();
-			RegUtil.SaveRegValue("monitors", "LiveCamNumber", LiveCamNumber);
-			RegUtil.SaveRegValue("monitors", "LiveCamVolume", LiveCamVolume);
-			RegUtil.SaveRegValue("monitors", "LiveCamBalance", LiveCamBalance);
-			RegUtil.SaveRegValue("monitors", "LiveCamWidescreen", LiveCamWidescreen ? 1 : 0);
-			RegUtil.SaveRegValue("monitors", "LiveCamNoPanelOverlay", LiveCamNoPanelOverlay ? 1 : 0);
-			RegUtil.SaveRegValue("monitors", "LiveCamMute", LiveCamMute ? 1 : 0);
-
-
 		}
 
 		/// <summary>A capo list item ("Capo 3"); the editors store the item's index, not its text.</summary>

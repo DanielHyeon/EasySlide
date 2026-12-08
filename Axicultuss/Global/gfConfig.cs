@@ -905,7 +905,7 @@ namespace Axicultus;
 		public static void SetLiveShowScreenSaverSettings()
 		{
 			SystemParametersInfo(16, 0, ref PriorScreenSaverState, 0);
-			if (PriorScreenSaverState && DisableSreenSaver)
+			if (PriorScreenSaverState && Monitors.DisableScreenSaver)
 			{
 				SetScreenSaverActive(SetOn: false);
 			}

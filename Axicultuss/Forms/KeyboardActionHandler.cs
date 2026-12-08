@@ -213,7 +213,7 @@ public class KeyboardActionHandler(FrmMain form)
                 }
                 break;
             case Keys.A:
-                _form.SetRotateState(!Gf.AutoRotateOn);
+                _form.SetRotateState(!Gf.Flow.AutoRotateOn);
                 break;
             case Keys.J:
                 _form.GotoNextNonRotateItem(item);
@@ -301,16 +301,7 @@ public class KeyboardActionHandler(FrmMain form)
     /// </summary>
     private void ToggleGapOption()
     {
-        if (Gf.GapItemOption == GapType.None)
-        {
-            Gf.GapItemOption = Gf.AltGapItemOption;
-            Gf.AltGapItemOption = GapType.None;
-        }
-        else
-        {
-            Gf.AltGapItemOption = Gf.GapItemOption;
-            Gf.GapItemOption = GapType.None;
-        }
+        Gf.Flow.ToggleGapItem();
         _form.ShowStatusBarSummary();
     }
 }

@@ -339,8 +339,8 @@ public partial class FrmMain : Form
 
     private void SetAutoRotateButtons()
     {
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.AutoRotateStyle == 0) ? Main_Rotate0.Name : ((Gf.AutoRotateStyle == 1) ? Main_Rotate1.Name : ((Gf.AutoRotateStyle != 2) ? Main_Rotate3.Name : Main_Rotate2.Name)), SelectedBtn: ref Main_RotateStyle, InMenuItem1: Main_Rotate0, InMenuItem2: Main_Rotate1, InMenuItem3: Main_Rotate2, InMenuItem4: Main_Rotate3);
-        Main_NoRotate.Checked = !Gf.AutoRotateOn;
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.Flow.AutoRotateStyle == 0) ? Main_Rotate0.Name : ((Gf.Flow.AutoRotateStyle == 1) ? Main_Rotate1.Name : ((Gf.Flow.AutoRotateStyle != 2) ? Main_Rotate3.Name : Main_Rotate2.Name)), SelectedBtn: ref Main_RotateStyle, InMenuItem1: Main_Rotate0, InMenuItem2: Main_Rotate1, InMenuItem3: Main_Rotate2, InMenuItem4: Main_Rotate3);
+        Main_NoRotate.Checked = !Gf.Flow.AutoRotateOn;
     }
 
     private void UpdateDefaultFields()
@@ -3298,7 +3298,7 @@ public partial class FrmMain : Form
                 LoadWorshipListItemToOutput((InItem.CurItemNo > 0 && InItem.OutputStyleScreen) ? (Gf.Show.StartPresAt - ((InItem.Type != "G") ? 1 : 0)) : Gf.Show.StartPresAt, SlideNo, NotifyLiveShow: false);
                 break;
             case KeyDirection.NextOne:
-                if (Gf.GapItemOption == GapType.None)
+                if (Gf.Flow.GapItemOption == GapType.None)
                 {
                     LoadWorshipListItemToOutput(Gf.Show.StartPresAt + 1, SlideNo, NotifyLiveShow: false);
                 }
@@ -3383,7 +3383,7 @@ public partial class FrmMain : Form
                 // run now (an earlier try may have met a busy PowerPoint); otherwise "next" would do nothing.
                 ReconcileOutputWithLivePowerPoint();
             }
-            if (InDirection != KeyDirection.NextOne || InItem.CurSlide < InItem.TotalSlides || Gf.AdvanceNextItem)
+            if (InDirection != KeyDirection.NextOne || InItem.CurSlide < InItem.TotalSlides || Gf.Flow.AdvanceNextItem)
             {
                 MoveToSlideOutputItem(InItem, InDirection, NotifyLiveShow: true);
                 DisplayOutputPowerPointThumbnails(Gf.OutputItem.CurSlide);
@@ -3421,7 +3421,7 @@ public partial class FrmMain : Form
 
     private void MoveToSlideOutputItem(SongSettings InItem, KeyDirection InDirection, bool NotifyLiveShow)
     {
-        if (Gf.AdvanceNextItem)
+        if (Gf.Flow.AdvanceNextItem)
         {
             if (InDirection == KeyDirection.PrevOne)
             {
@@ -3501,7 +3501,7 @@ public partial class FrmMain : Form
                         InItem.CurSlide++;
                         break;
                     }
-                    if (Gf.GapItemOption == GapType.None)
+                    if (Gf.Flow.GapItemOption == GapType.None)
                     {
                         InItem.CurSlide = InItem.TotalSlides;
                         break;
@@ -4978,7 +4978,7 @@ public partial class FrmMain : Form
 
     private void RedrawOutputItemText()
     {
-        ShowSlide(ref Gf.OutputItem, Gf.GapItemUseFade ? ImageTransitionControl.TransitionAction.AsFade : ImageTransitionControl.TransitionAction.None);
+        ShowSlide(ref Gf.OutputItem, Gf.Flow.GapItemUseFade ? ImageTransitionControl.TransitionAction.AsFade : ImageTransitionControl.TransitionAction.None);
     }
 
     /// <summary>
@@ -6103,7 +6103,7 @@ public partial class FrmMain : Form
     private void Main_RotateStyle_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
         Gf.AssignDropDownItem(ref Main_RotateStyle, e.ClickedItem.Name, Main_Rotate0, Main_Rotate1, Main_Rotate2, Main_Rotate3);
-        Gf.AutoRotateStyle = DataUtil.ObjToInt(Main_RotateStyle.Tag);
+        Gf.Flow.AutoRotateStyle = DataUtil.ObjToInt(Main_RotateStyle.Tag);
     }
 
     private void Main_NoRotate_Click(object sender, EventArgs e)
@@ -6114,7 +6114,7 @@ public partial class FrmMain : Form
     internal void SetRotateState(bool RotateOn)
     {
         Main_NoRotate.Checked = !RotateOn;
-        Gf.AutoRotateOn = RotateOn;
+        Gf.Flow.AutoRotateOn = RotateOn;
         Gf.Show.RestartCurrentItem = false;
         if (Gf.Show.Running)
         {
@@ -7555,7 +7555,7 @@ public partial class FrmMain : Form
                     if (codeIndex >= 0)
                     {
                         int numberStart = codeIndex + 2;
-                        int numberEnd = bookReference.IndexOfAny(Gf.ReferenceAlertPickSeparator.ToCharArray(), numberStart);
+                        int numberEnd = bookReference.IndexOfAny(Gf.ReferencePick.Separator.ToCharArray(), numberStart);
                         numberEnd = ((numberEnd >= 0) ? numberEnd : bookReference.Length);
                         referenceNumber = DataUtil.Mid(bookReference, numberStart, numberEnd - numberStart);
                     }
@@ -7565,7 +7565,7 @@ public partial class FrmMain : Form
                     if (codeIndex >= 0)
                     {
                         int numberStart = codeIndex + 2;
-                        int numberEnd = bookReference.IndexOfAny(Gf.ReferenceAlertPickSeparator.ToCharArray(), numberStart);
+                        int numberEnd = bookReference.IndexOfAny(Gf.ReferencePick.Separator.ToCharArray(), numberStart);
                         numberEnd = ((numberEnd >= 0) ? numberEnd : bookReference.Length);
                         referenceNumber = DataUtil.Mid(bookReference, numberStart, numberEnd - numberStart);
                     }
@@ -7575,7 +7575,7 @@ public partial class FrmMain : Form
                     if (codeIndex >= 0)
                     {
                         int numberStart = codeIndex + 2;
-                        int numberEnd = bookReference.IndexOfAny(Gf.ReferenceAlertPickSeparator.ToCharArray(), numberStart);
+                        int numberEnd = bookReference.IndexOfAny(Gf.ReferencePick.Separator.ToCharArray(), numberStart);
                         numberEnd = ((numberEnd >= 0) ? numberEnd : bookReference.Length);
                         referenceNumber = DataUtil.Mid(bookReference, numberStart, numberEnd - numberStart);
                     }
@@ -8880,7 +8880,7 @@ public partial class FrmMain : Form
         SaveWorshipList();
         int nextNonRotateItem = Gf.GetNextNonRotateItem((InItem.Type == "G") ? true : false);
         bool loadGapItem = false;
-        if (Gf.GapItemOption == GapType.None)
+        if (Gf.Flow.GapItemOption == GapType.None)
         {
             if (nextNonRotateItem != Gf.Show.StartPresAt)
             {
