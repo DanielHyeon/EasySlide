@@ -861,7 +861,7 @@ public partial class FrmOptions : Form
             {
                 fontStyle |= FontStyle.Underline;
             }
-            labelPreviewCentreTop.Font = new Font(tempFolders[CurFolder].FontName[0], 11f, fontStyle);
+            Gf.SetControlFont(labelPreviewCentreTop, new Font(tempFolders[CurFolder].FontName[0], 11f, fontStyle));
             fontStyle = FontStyle.Regular;
             if (tempFolders[CurFolder].FontBold[1] > 0)
             {
@@ -875,7 +875,7 @@ public partial class FrmOptions : Form
             {
                 fontStyle |= FontStyle.Underline;
             }
-            labelPreviewCentreBottom.Font = new Font(tempFolders[CurFolder].FontName[1], 11f, fontStyle);
+            Gf.SetControlFont(labelPreviewCentreBottom, new Font(tempFolders[CurFolder].FontName[1], 11f, fontStyle));
         }
         catch
         {

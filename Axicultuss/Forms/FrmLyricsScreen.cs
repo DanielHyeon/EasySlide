@@ -198,10 +198,10 @@ public partial class FrmLyricsScreen : Form
 			{
 				ScreenFontSize = 2;
 			}
-			OutputLyrics.Font = new Font(Gf.tbLyricsMonitorSpace.Font.Name, ScreenFontSize, Gf.tbLyricsMonitorSpace.Font.Style);
-			PreviewLyrics.Font = new Font(Gf.tbLyricsMonitorSpace.Font.Name, ScreenFontSize * 2 / 3, Gf.tbLyricsMonitorSpace.Font.Style);
-			WorshipListItems.Font = new Font(Gf.tbLyricsMonitorSpace.Font.Name, ScreenFontSize * 2 / 3, Gf.tbLyricsMonitorSpace.Font.Style);
-			LyricsAlertTextBox.Font = new Font(Gf.tbLyricsMonitorSpace.Font.Name, ScreenFontSize * 5 / 6, Gf.tbLyricsMonitorSpace.Font.Style);
+			Gf.SetControlFont(OutputLyrics, new Font(Gf.tbLyricsMonitorSpace.Font.Name, ScreenFontSize, Gf.tbLyricsMonitorSpace.Font.Style));
+			Gf.SetControlFont(PreviewLyrics, new Font(Gf.tbLyricsMonitorSpace.Font.Name, ScreenFontSize * 2 / 3, Gf.tbLyricsMonitorSpace.Font.Style));
+			Gf.SetControlFont(WorshipListItems, new Font(Gf.tbLyricsMonitorSpace.Font.Name, ScreenFontSize * 2 / 3, Gf.tbLyricsMonitorSpace.Font.Style));
+			Gf.SetControlFont(LyricsAlertTextBox, new Font(Gf.tbLyricsMonitorSpace.Font.Name, ScreenFontSize * 5 / 6, Gf.tbLyricsMonitorSpace.Font.Style));
 		}
 
 		public void Remote_StopShow()

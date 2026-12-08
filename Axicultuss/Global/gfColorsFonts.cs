@@ -1,11 +1,31 @@
 using System.Drawing;
 using System.Drawing.Text;
+using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 
 namespace Axicultus;
 
 	internal unsafe partial class Gf
 	{
+		// The font SetControlFont last gave each control. A control without a font of its own shows its
+		// parent's, so only a font made here may be disposed when it is replaced.
+		private static readonly ConditionalWeakTable<Control, Font> controlFonts = new();
+
+		/// <summary>
+		/// Gives <paramref name="control"/> a font made for it, and disposes the one it replaces if that one
+		/// was also given here. UI thread only.
+		/// </summary>
+		internal static void SetControlFont(Control control, Font font)
+		{
+			Font previous = control.Font;
+			control.Font = font;
+			if (controlFonts.TryGetValue(control, out Font given) && ReferenceEquals(given, previous) && !ReferenceEquals(previous, font))
+			{
+				previous.Dispose();
+			}
+			controlFonts.AddOrUpdate(control, font);
+		}
+
 		public static Color SelectNewColour(Color CurColour)
 		{
 			Color InColour = CurColour;
