@@ -325,7 +325,7 @@ public partial class FrmMain
     /// "Actually live" (design D9): the show runs, the screen is not black and no gap item
     /// is on display. Hidden text still counts as live because the background is on the screen.
     /// </summary>
-    private static bool IsOutputActuallyLive => Gf.ShowRunning && !Gf.ShowLiveBlack && !IsGapItemOnDisplay && LivePowerPointProblem == null;
+    private static bool IsOutputActuallyLive => Gf.Show.Running && !Gf.Show.Black && !IsGapItemOnDisplay && LivePowerPointProblem == null;
 
     /// <summary>
     /// Why the live PowerPoint item is not on the projector (fix-ppt-wrong-presentation P4), or null: its
@@ -337,7 +337,7 @@ public partial class FrmMain
     {
         get
         {
-            if (!Gf.ShowRunning || Gf.LiveItem.Type != "P")
+            if (!Gf.Show.Running || Gf.LiveItem.Type != "P")
             {
                 return null;
             }
@@ -351,7 +351,7 @@ public partial class FrmMain
 
     private static LiveIndicatorState CurrentLiveIndicatorState()
     {
-        return new LiveIndicatorState(IsModernUiActive, Gf.ShowRunning, Gf.ShowLiveBlack, Gf.ShowLiveClear, IsGapItemOnDisplay,
+        return new LiveIndicatorState(IsModernUiActive, Gf.Show.Running, Gf.Show.Black, Gf.Show.Clear, IsGapItemOnDisplay,
             Gf.OutputItem.ItemID, Gf.OutputItem.Type, Gf.OutputItem.CurSlide, Gf.OutputItem.TotalSlides, LivePowerPointProblem);
     }
 

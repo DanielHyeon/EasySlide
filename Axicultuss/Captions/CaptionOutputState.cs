@@ -19,7 +19,7 @@ internal sealed record CaptionAppState(SongSettings Output, SongSettings Live, b
     GapType GapItemOption = GapType.None)
 {
     /// <summary>The app's state now (UI thread).</summary>
-    internal static CaptionAppState Now() => new(Gf.OutputItem, Gf.LiveItem, Gf.ShowRunning, Gf.ShowLiveBlack, Gf.ShowLiveClear, Gf.LiveLoadSerial,
+    internal static CaptionAppState Now() => new(Gf.OutputItem, Gf.LiveItem, Gf.Show.Running, Gf.Show.Black, Gf.Show.Clear, Gf.LiveLoadSerial,
         Gf.AdvanceNextItem, Gf.ShowLyrics, Gf.Show.LyricsOffset, Gf.LivePowerPointRunState, Gf.LivePP?.RunShowLost == true, Gf.GapItemOption);
 
     /// <summary>The item on the audience screen: the show window's while the show runs (it moves it itself), else the output column's.</summary>

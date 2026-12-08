@@ -245,7 +245,7 @@ internal static partial class Program
         finally
         {
             if (session.Visible) session.SetVisible(false);
-            Check(!Gf.ShowRunning, "the show never ran");
+            Check(!Gf.Show.Running, "the show never ran");
         }
     }
 }

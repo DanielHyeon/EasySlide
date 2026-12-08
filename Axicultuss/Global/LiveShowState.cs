@@ -7,6 +7,16 @@ namespace Axicultus;
 /// </summary>
 internal sealed class LiveShowState
 {
+	// The show is on (the show window, or PowerPoint's slide show, on the output display).
+	public bool Running;
+
+	// The worship list item the output shows (1-based; 0 before the first item or for an item from elsewhere).
+	public int StartPresAt;
+
+	// The congregation screen is blacked out, or cleared to its background, by the operator.
+	public bool Black;
+	public bool Clear;
+
 	// The operator's toggles while the show runs, laid over each item's own format; ResetToggles clears them.
 	// Offsets are added to the item's value (lyrics regions and vertical alignment mod 3, headings mod 2);
 	// the others are 1 when the item's setting is turned over.
@@ -27,7 +37,7 @@ internal sealed class LiveShowState
 	public DateTime MediaStartTime;
 	public TimeSpan MediaPlayedTime;
 
-	// The worship list item the show window loads from (dual monitor: kept apart from Gf.StartPresAt).
+	// The worship list item the show window loads from (dual monitor: kept apart from StartPresAt).
 	public int LaunchStartPresAt;
 
 	// The output item is not from the worship list: the show runs it as an extra item after the list.

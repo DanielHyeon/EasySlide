@@ -140,7 +140,7 @@ internal static partial class Program
     private static void Stage(string name)
     {
         Step(name);
-        if (Gf.ShowRunning) Check(false, $"the show runs at the stage '{name}'");
+        if (Gf.Show.Running) Check(false, $"the show runs at the stage '{name}'");
     }
 
     private static async Task CaptionTabPhase(FrmMain form)
@@ -164,7 +164,7 @@ internal static partial class Program
         CaptionConsole console = form.CaptionTab!;
         _openedConsole = console;
         string State() => $"tab={form.CaptionTabShown} tabHost={tabHost.Visible} outputColumn={outputColumn.Visible} preview={previewColumn.Visible} " +
-            $"tabVisible={form.CaptionTab?.IsVisible} show={Gf.ShowRunning} live={host.Live.Current.State} output='{Trim(Gf.OutputItem.Title, 30)}' [{Gf.OutputItem.Type}] " +
+            $"tabVisible={form.CaptionTab?.IsVisible} show={Gf.Show.Running} live={host.Live.Current.State} output='{Trim(Gf.OutputItem.Title, 30)}' [{Gf.OutputItem.Type}] " +
             $"slide={Gf.OutputItem.CurSlide}/{Gf.OutputItem.TotalSlides} hostText='{Trim(host.OutputText)}' pages={host.OutputPages.Count} " +
             $"caption='{Trim(session.ReadyText)}' onAir={session.Visible} public='{Trim(session.PublicText)}' following={session.Following} " +
             $"deck={Path.GetFileName(session.Deck?.Path ?? "")} status='{Trim(form.CaptionTab?.Status.Text, 60)}'";
@@ -194,7 +194,7 @@ internal static partial class Program
         // The show must never run: checked at every stage, and sampled every 100 ms through the phase (a047 design 2g.10).
         string? showSeen = null;
         var showWatch = new System.Windows.Forms.Timer { Interval = 100 };
-        showWatch.Tick += (_, _) => { if (Gf.ShowRunning && showSeen == null) showSeen = $"{clock.ElapsedMilliseconds} ms ({_ctx})"; };
+        showWatch.Tick += (_, _) => { if (Gf.Show.Running && showSeen == null) showSeen = $"{clock.ElapsedMilliseconds} ms ({_ctx})"; };
         showWatch.Start();
         var picks = Field<WorshipListPicks>(form, "_captionPicks")!;
         try
@@ -316,7 +316,7 @@ internal static partial class Program
                 if (sent && host.OutputPages.Count >= 3) { text = index; break; }
             }
             if (text < 0) { Check(false, "no text row of three pages or more in the worship list: " + State()); return; }
-            Check(InOutput(text) && !Gf.ShowRunning && !session.Visible && session.PublicText.Length == 0 && host.OutputText.Length > 0
+            Check(InOutput(text) && !Gf.Show.Running && !session.Visible && session.PublicText.Length == 0 && host.OutputText.Length > 0
                     && session.ReadyText == host.OutputText && Gf.OutputItem.TotalSlides == host.OutputPages.Count,
                 "a picked text row goes to the output column and its caption is ready (its first page), nothing goes out: " + State());
             Picture(form, "pick");
@@ -775,7 +775,7 @@ internal static partial class Program
             if (session.Visible) session.SetVisible(false);
             showWatch.Stop();
             showWatch.Dispose();
-            Check(showSeen == null && !Gf.ShowRunning, $"the show never ran (checked at every stage and every 100 ms; first seen: {showSeen ?? "never"})");
+            Check(showSeen == null && !Gf.Show.Running, $"the show never ran (checked at every stage and every 100 ms; first seen: {showSeen ?? "never"})");
         }
     }
 

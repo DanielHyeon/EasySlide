@@ -3,6 +3,7 @@
 // that causes it. In the copy only: a song of the worship list gets a new title and then another folder, each saved and
 // put back, and an info screen file is saved unchanged. No OS input, no show.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -54,8 +55,11 @@ internal static partial class Program
         // The song editor: a song of the worship list, then a request for another song while it is open.
         Step("editwindows:editor");
         int SongId(ListViewItem item) => Regex.Match(item.SubItems.Count > 1 ? item.SubItems[1].Text : "", @"D(\d+)$") is { Success: true } m ? int.Parse(m.Groups[1].Value) : 0;
-        var row = worship.Items.Cast<ListViewItem>().FirstOrDefault(i => SongId(i) > 0);
-        if (row == null) { Ok(false, $"the worship list '{Gf.CurSession}' has a song"); return; }
+        // A list of one song made in the copy (an earlier phase may have left another list and search results open).
+        if (!await ShowSongFolder(form, 2)) { Ok(false, "a songs folder with two songs or more"); return; }
+        var first = songs.Items.Cast<ListViewItem>().First(i => SongId(i) > 0);
+        if (!await OpenOwnList(form, "99.editwindows", [new ServiceListEntry(first.SubItems[1].Text, first.Text, "", "")])) { Ok(false, "the list 99.editwindows of one song is open"); return; }
+        var row = worship.Items[0];
         int songId = SongId(row);
         string title = "";
         Invoke(form, "UseCorrectEditor", [typeof(string), typeof(string).MakeByRefType()], "D" + songId, title);
@@ -143,5 +147,38 @@ internal static partial class Program
         info.Close();
         await Settle(300);
         Ok(Open<FrmInfoScreen>() == null, "the info screen editor closes without asking");
+    }
+
+    // A songs folder (not search results) with at least minSongs songs in the main window's songs list.
+    private static async Task<bool> ShowSongFolder(FrmMain form, int minSongs)
+    {
+        var songs = Field<ListView>(form, "SongsList")!;
+        var folders = Field<ComboBox>(form, "SongFolder")!;
+        string results = (string)typeof(FrmMain).GetProperty("SongSearchResultsFolder", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+        bool Enough() => folders.Text != results && songs.Items.Cast<ListViewItem>().Count(i => i.SubItems.Count > 1 && i.SubItems[1].Text.StartsWith('D')) >= minSongs;
+        if (Enough()) return true;
+        var implement = typeof(FrmMain).GetField("ImplementFolderChange", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        for (int i = 0; i < folders.Items.Count; i++)
+        {
+            if (folders.Items[i]?.ToString() == results) continue;
+            implement.SetValue(form, true);
+            folders.SelectedIndex = i;
+            Call(form, "SongFolder_Change");
+            await Settle(500);
+            if (Enough()) return true;
+        }
+        return false;
+    }
+
+    // A worship list made in the copy (CheckIsolation: the root is in iso\work) for a phase, and opened.
+    private static async Task<bool> OpenOwnList(FrmMain form, string name, IReadOnlyList<ServiceListEntry> rows)
+    {
+        var list = Field<ListView>(form, "WorshipListItems")!;
+        new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.SystemID, Gf.GetListFormat(""), "", rows).Save(Gf.WorshipDir + name + ".json");
+        Call(form, "PopulateWorshipList");
+        Field<ComboBox>(form, "SessionList")!.SelectedItem = name;
+        await Until(() => Gf.CurSession == name && list.Items.Count == rows.Count, 15_000);
+        await Settle(2000);
+        return Gf.CurSession == name && list.Items.Count == rows.Count;
     }
 }

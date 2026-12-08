@@ -163,7 +163,7 @@ public partial class FrmOptions : Form
         {
             tabControl1.SelectedIndex = Options_SelectedTabIndex;
         }
-        if (Gf.ShowRunning)
+        if (Gf.Show.Running)
         {
             DualMonitorList.Enabled = false;
             DM_AlwaysUseSecondaryMonitor.Enabled = false;
@@ -1484,7 +1484,7 @@ public partial class FrmOptions : Form
             DM1UpDownLeft.Enabled = (optDM1.Checked ? true : false);
             DM1UpDownWidth.Enabled = (optDM1.Checked ? true : false);
             DM_CustomAsSingleMonitor.Enabled = (optDM1.Checked ? true : false);
-            groupBoxDM.Enabled = !Gf.ShowRunning;
+            groupBoxDM.Enabled = !Gf.Show.Running;
         }
         else
         {
@@ -1493,7 +1493,7 @@ public partial class FrmOptions : Form
             LM1UpDownTop.Enabled = (optLM1.Checked ? true : false);
             LM1UpDownLeft.Enabled = (optLM1.Checked ? true : false);
             LM1UpDownWidth.Enabled = (optLM1.Checked ? true : false);
-            groupBoxLM.Enabled = !Gf.ShowRunning;
+            groupBoxLM.Enabled = !Gf.Show.Running;
         }
     }
 

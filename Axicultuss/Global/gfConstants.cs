@@ -1301,8 +1301,6 @@ namespace Axicultus;
 
 		public static string ConnectStringBibleDB = "";
 
-		public static int StartPresAt = 0;
-
 		public long MainFormHwnd = 0L;
 
 		internal static readonly LicenseAdministrator[] LicenseAdministrators = new LicenseAdministrator[9];
@@ -1316,8 +1314,6 @@ namespace Axicultus;
 		public static int TotalPraiseBookItems = 0;
 
 		public static int ShowDataDisplayMode;
-
-		public static bool ShowRunning = false;
 
 		public static Color PanelTextColour;
 
@@ -1356,10 +1352,6 @@ namespace Axicultus;
 		public static readonly PowerPoint ExternalPPT = new();
 
         public static ShowCopyList PowerpointList = new();
-
-		public static bool ShowLiveBlack = false;
-
-		public static bool ShowLiveClear = false;
 
 		public static readonly bool ShowLiveCam = false;
 

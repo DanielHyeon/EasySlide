@@ -120,7 +120,7 @@ namespace Axicultus;
 				LiveScreen.Cursor = DShowLib.HiddenCursor;
 			}
 			FirstLoadCompleted = true;
-			StartInitCompleted = Gf.ShowRunning;
+			StartInitCompleted = Gf.Show.Running;
 		}
 
 		/// <summary>
@@ -184,14 +184,14 @@ namespace Axicultus;
 			if (Gf.OutputItem.Type == "G")
 			{
 				string InTitle = "";
-				Gf.LiveItem.CurItemNo = Gf.StartPresAt;
+				Gf.LiveItem.CurItemNo = Gf.Show.StartPresAt;
 				LoadItem(ref Gf.LiveItem, "G1", "", 0, ref InTitle, ImageTransitionControl.TransitionAction.None, ReLoadIfCaptureDevice: false);
 			}
 			else
 			{
-				LoadWorshipListItemToLive((!Gf.Show.AdHocItemPresent) ? Gf.StartPresAt : 0, Gf.OutputItem.CurSlide, ImageTransitionControl.TransitionAction.AsStored);
+				LoadWorshipListItemToLive((!Gf.Show.AdHocItemPresent) ? Gf.Show.StartPresAt : 0, Gf.OutputItem.CurSlide, ImageTransitionControl.TransitionAction.AsStored);
 			}
-			if (!Gf.ShowRunning)
+			if (!Gf.Show.Running)
 			{
 				FirstItemBeingProcessed = false;
 				return;
@@ -313,7 +313,7 @@ namespace Axicultus;
 
 		internal void OpenLyricsMonitor()
 		{
-			if (!Gf.ShowRunning || !DisplayInfo.Lyrics.Enabled)
+			if (!Gf.Show.Running || !DisplayInfo.Lyrics.Enabled)
 				return;
 
 			try
@@ -394,7 +394,7 @@ namespace Axicultus;
 		/// </summary>
 		internal void PaintEndedPowerPointItem()
 		{
-			if (!Gf.ShowRunning || Gf.LiveItem.Type != "P" || !Gf.LivePowerPointEnded || !IsHandleCreated || IsDisposed)
+			if (!Gf.Show.Running || Gf.LiveItem.Type != "P" || !Gf.LivePowerPointEnded || !IsHandleCreated || IsDisposed)
 			{
 				return;
 			}
@@ -409,7 +409,7 @@ namespace Axicultus;
 		/// </summary>
 		internal void ResumeStartedPowerPointItem()
 		{
-			if (!Gf.ShowRunning || Gf.LiveItem.Type != "P" || Gf.LivePowerPointRunState != Gf.LivePowerPointRun.Started
+			if (!Gf.Show.Running || Gf.LiveItem.Type != "P" || Gf.LivePowerPointRunState != Gf.LivePowerPointRun.Started
 				|| Gf.LivePP.RunShowLost || !IsHandleCreated || IsDisposed)
 			{
 				return;
@@ -473,7 +473,7 @@ namespace Axicultus;
 
 		private void LowerSlideShowsTimer_Tick(object sender, EventArgs e)
 		{
-			if (lowerSlideShowsRunCount != Gf.SlideShowRunCount || !Gf.ShowRunning)
+			if (lowerSlideShowsRunCount != Gf.SlideShowRunCount || !Gf.Show.Running)
 			{
 				// A PowerPoint item followed (its slide show is up again), or the show ended (it lowers them).
 				lowerSlideShowsTimer.Stop();
@@ -570,7 +570,7 @@ namespace Axicultus;
 			// WinForms keeps WindowsShutDown as the close reason after a cancelled shutdown; outside the
 			// query it is an ordinary request from outside (e.g. Task Manager's End task).
 			CloseReason reason = (e.CloseReason == CloseReason.WindowsShutDown) ? CloseReason.TaskManagerClosing : e.CloseReason;
-			if (!Modal && Gf.ShowRunning && IsSelfCloseReason(reason))
+			if (!Modal && Gf.Show.Running && IsSelfCloseReason(reason))
 			{
 				// Non-modal show (the main form does not wait for this window): a close that does not
 				// come from the main form would dispose this window while the main form still shows
@@ -589,7 +589,7 @@ namespace Axicultus;
 			// The session ends (WM_ENDSESSION with wParam TRUE, to this window or to the main form that owns a
 			// modal show): no FormClosing came for this close, or it came at the query and did nothing. The show
 			// may have been ended meanwhile (the main form's closing work: StopShow).
-			if (FrmMain.EndSessionDepth > 0 && Gf.ShowRunning)
+			if (FrmMain.EndSessionDepth > 0 && Gf.Show.Running)
 			{
 				FormClosingCleanup();
 			}
@@ -613,13 +613,13 @@ namespace Axicultus;
 			{
 				endShowRequestPending = false;
 				// The show may have been stopped from the main form meanwhile: nothing left to end.
-				if (Gf.ShowRunning)
+				if (Gf.Show.Running)
 				{
 					this.OnMessage?.Invoke(10, "");
 				}
 				// The main form ends the show only in dual monitor mode (Remote_EndShow). If it did
 				// not, end it here: a close request must never leave the window open.
-				if (Gf.ShowRunning && Visible)
+				if (Gf.Show.Running && Visible)
 				{
 					StopShowAndTellMainForm();
 				}
@@ -648,7 +648,7 @@ namespace Axicultus;
 			CloseLyricsMonitor();
 			Gf.Show.ResetToggles();
 			Gf.Alert.StopLive();
-			Gf.ShowRunning = false;
+			Gf.Show.Running = false;
 			TimerRotate.Stop();
 			TimerSingleScreen.Stop();
 			TimerRemote.Stop();
@@ -997,11 +997,11 @@ namespace Axicultus;
 				return;
 			}
 			case Keys.F9 or Keys.F10:
-				Gf.ShowLiveBlack = !Gf.ShowLiveBlack;
+				Gf.Show.Black = !Gf.Show.Black;
 				ShowSlide(ref Gf.LiveItem, Gf.GapItemUseFade ? ImageTransitionControl.TransitionAction.AsFade : ImageTransitionControl.TransitionAction.None);
 				return;
 			case Keys.F3:
-				Gf.ShowLiveClear = !Gf.ShowLiveClear;
+				Gf.Show.Clear = !Gf.Show.Clear;
 				ShowSlide(ref Gf.LiveItem, Gf.GapItemUseFade ? ImageTransitionControl.TransitionAction.AsFade : ImageTransitionControl.TransitionAction.None);
 				return;
 			//case Keys.F4:
@@ -1459,7 +1459,7 @@ namespace Axicultus;
 
 		private void MoveToLiveItem(SongSettings InItem, KeyDirection InDirection, int SlideNo)
 		{
-			Gf.Show.LaunchStartPresAt = (Gf.DualMonitorMode ? Gf.Show.LaunchStartPresAt : Gf.StartPresAt);
+			Gf.Show.LaunchStartPresAt = (Gf.DualMonitorMode ? Gf.Show.LaunchStartPresAt : Gf.Show.StartPresAt);
 			switch (InDirection)
 			{
 			case KeyDirection.FirstOne:
@@ -1537,7 +1537,7 @@ namespace Axicultus;
 			string inFormatString = Gf.WorshipSongs[Selecteditem].FormatString;
 			string InTitle = Gf.WorshipSongs[Selecteditem].Title;
 			Gf.LiveItem.CurItemNo = Selecteditem;
-			Gf.StartPresAt = (Gf.Show.AdHocItemPresent ? Gf.StartPresAt : Gf.LiveItem.CurItemNo);
+			Gf.Show.StartPresAt = (Gf.Show.AdHocItemPresent ? Gf.Show.StartPresAt : Gf.LiveItem.CurItemNo);
 			Gf.LiveItem.Source = ((Gf.LiveItem.CurItemNo > 0) ? ItemSource.WorshipList : Gf.OutputItem.Source);
 			Gf.LiveItem.OutputStyleScreen = true;
 			Gf.LiveItem.AtLiveScreen = true;
@@ -1582,7 +1582,7 @@ namespace Axicultus;
 					return;
 				}
 			}
-			if (Gf.ShowRunning & (InItem.Type == "P"))
+			if (Gf.Show.Running & (InItem.Type == "P"))
 			{
 				// A slide show believed ended is asked about again (one lookup): it may run again.
 				Gf.ReprobeEndedLivePowerPoint();
@@ -1680,13 +1680,13 @@ namespace Axicultus;
 				int nextItemIndex = -1;
 				if (InItem.CurItemNo == 0)
 				{
-					previousItemIndex = Gf.StartPresAt;
-					nextItemIndex = Gf.StartPresAt + 1;
+					previousItemIndex = Gf.Show.StartPresAt;
+					nextItemIndex = Gf.Show.StartPresAt + 1;
 				}
 				else
 				{
-					previousItemIndex = Gf.StartPresAt - 1;
-					nextItemIndex = Gf.StartPresAt + 1;
+					previousItemIndex = Gf.Show.StartPresAt - 1;
+					nextItemIndex = Gf.Show.StartPresAt + 1;
 				}
 				if (previousItemIndex < 1 && InItem.CurItemNo == 0)
 				{
@@ -1878,13 +1878,13 @@ namespace Axicultus;
 
 		private bool Media_NextItemHasSameMedia()
 		{
-			if (Gf.Show.MediaLocation == "" || Gf.LiveItem.CurItemNo == Gf.TotalWorshipListItems || Gf.StartPresAt == Gf.TotalWorshipListItems)
+			if (Gf.Show.MediaLocation == "" || Gf.LiveItem.CurItemNo == Gf.TotalWorshipListItems || Gf.Show.StartPresAt == Gf.TotalWorshipListItems)
 			{
 				return false;
 			}
 			try
 			{
-				int nextItemIndex = Gf.StartPresAt + 1;
+				int nextItemIndex = Gf.Show.StartPresAt + 1;
 				string inTitle = Gf.WorshipSongs[nextItemIndex].Title;
 				string nextItemType = Gf.WorshipSongs[nextItemIndex].Type;
 				string Title = "";
@@ -2011,7 +2011,7 @@ namespace Axicultus;
 						Gf.LiveItem.CurSlide++;
 						MoveToSlideLiveItem(Gf.LiveItem, KeyDirection.Refresh);
 						ItemRotationNextTiming += Gf.LiveItem.RotateGap;
-						if (Gf.ShowRunning)
+						if (Gf.Show.Running)
 						{
 							this.OnMessage(9, "");
 						}
@@ -2026,7 +2026,7 @@ namespace Axicultus;
 							ItemRotationNextTiming = (int)Gf.Show.MediaPlayedTime.TotalSeconds + Gf.LiveItem.RotateGap;
 							Gf.LiveItem.CurSlide = 1;
 							MoveToSlideLiveItem(Gf.LiveItem, KeyDirection.Refresh);
-							if (Gf.ShowRunning)
+							if (Gf.Show.Running)
 							{
 								this.OnMessage(9, "");
 							}
@@ -2038,17 +2038,17 @@ namespace Axicultus;
 						LoadWorshipListItemToLive(targetItemIndex, 1, ImageTransitionControl.TransitionAction.AsStored);
 						Gf.Show.MediaStartTime = DateTime.Now;
 						Gf.ReferenceAlertSource = prevRefMode;
-						if (Gf.ShowRunning)
+						if (Gf.Show.Running)
 						{
 							this.OnMessage(7, "");
 						}
 					}
 					else if (Gf.GapItemOption != 0)
 					{
-						Gf.StartPresAt = (Gf.Show.AdHocItemPresent ? Gf.StartPresAt : Gf.LiveItem.CurItemNo);
-						Gf.Show.LaunchStartPresAt = Gf.StartPresAt;
+						Gf.Show.StartPresAt = (Gf.Show.AdHocItemPresent ? Gf.Show.StartPresAt : Gf.LiveItem.CurItemNo);
+						Gf.Show.LaunchStartPresAt = Gf.Show.StartPresAt;
 						MoveToLiveItem(Gf.LiveItem, KeyDirection.NextOne);
-						if (Gf.ShowRunning)
+						if (Gf.Show.Running)
 						{
 							this.OnMessage(8, "");
 						}
@@ -2075,17 +2075,17 @@ namespace Axicultus;
 						LoadWorshipListItemToLive(targetItemIndex, 1, ImageTransitionControl.TransitionAction.AsStored);
 						Gf.Show.MediaStartTime = DateTime.Now;
 						Gf.ReferenceAlertSource = prevRefMode;
-						if (Gf.ShowRunning)
+						if (Gf.Show.Running)
 						{
 							this.OnMessage(7, "");
 						}
 					}
 					else if (Gf.GapItemOption != 0)
 					{
-						Gf.StartPresAt = (Gf.Show.AdHocItemPresent ? Gf.StartPresAt : Gf.LiveItem.CurItemNo);
-						Gf.Show.LaunchStartPresAt = Gf.StartPresAt;
+						Gf.Show.StartPresAt = (Gf.Show.AdHocItemPresent ? Gf.Show.StartPresAt : Gf.LiveItem.CurItemNo);
+						Gf.Show.LaunchStartPresAt = Gf.Show.StartPresAt;
 						MoveToLiveItem(Gf.LiveItem, KeyDirection.NextOne);
-						if (Gf.ShowRunning)
+						if (Gf.Show.Running)
 						{
 							this.OnMessage(8, "");
 						}
@@ -2097,7 +2097,7 @@ namespace Axicultus;
 					ItemRotationNextSlideNumber++;
 					Gf.LiveItem.CurSlide = ItemRotationNextSlideNumber;
 					MoveToSlideLiveItem(Gf.LiveItem, KeyDirection.Refresh);
-					if (Gf.ShowRunning)
+					if (Gf.Show.Running)
 					{
 						this.OnMessage(9, "");
 					}
@@ -2125,23 +2125,23 @@ namespace Axicultus;
 				case 0:
 					return -1;
 				case 1:
-					return (!Gf.Show.AdHocItemPresent) ? Gf.StartPresAt : 0;
+					return (!Gf.Show.AdHocItemPresent) ? Gf.Show.StartPresAt : 0;
 				case 2:
 					targetItemIndex = Rotate_FindNextItem(GetPreviousIfNoNext: false);
 					if (targetItemIndex == Gf.LiveItem.CurItemNo)
 					{
 						return -1;
 					}
-					Gf.StartPresAt = targetItemIndex;
-					return Gf.StartPresAt;
+					Gf.Show.StartPresAt = targetItemIndex;
+					return Gf.Show.StartPresAt;
 				default:
 					targetItemIndex = Rotate_FindNextItem(GetPreviousIfNoNext: true);
 					if (targetItemIndex == Gf.LiveItem.CurItemNo)
 					{
 						return Gf.LiveItem.CurItemNo;
 					}
-					Gf.StartPresAt = targetItemIndex;
-					return Gf.StartPresAt;
+					Gf.Show.StartPresAt = targetItemIndex;
+					return Gf.Show.StartPresAt;
 				}
 			}
 			return -1;
@@ -2149,7 +2149,7 @@ namespace Axicultus;
 
 		private int Rotate_FindNextItem(bool GetPreviousIfNoNext)
 		{
-			if (Gf.LiveItem.CurItemNo == Gf.TotalWorshipListItems || Gf.StartPresAt == Gf.TotalWorshipListItems)
+			if (Gf.LiveItem.CurItemNo == Gf.TotalWorshipListItems || Gf.Show.StartPresAt == Gf.TotalWorshipListItems)
 			{
 				if (GetPreviousIfNoNext)
 				{
@@ -2159,7 +2159,7 @@ namespace Axicultus;
 			}
 			try
 			{
-				int nextItemIndex = Gf.StartPresAt + 1;
+				int nextItemIndex = Gf.Show.StartPresAt + 1;
 				int itemRotateResult = Gf.GetItemRotateResult(Gf.WorshipSongs[nextItemIndex].IdString);
 				if (itemRotateResult > 0)
 				{
@@ -2172,19 +2172,19 @@ namespace Axicultus;
 						{
 						}
 					}
-					return Gf.StartPresAt + 1;
+					return Gf.Show.StartPresAt + 1;
 				}
 				if (Gf.Show.AdHocItemPresent && GetPreviousIfNoNext)
 				{
-					int currentItemRotateResult = Gf.StartPresAt;
+					int currentItemRotateResult = Gf.Show.StartPresAt;
 					try
 					{
-						currentItemRotateResult = Gf.GetItemRotateResult(Gf.WorshipSongs[Gf.StartPresAt].IdString);
+						currentItemRotateResult = Gf.GetItemRotateResult(Gf.WorshipSongs[Gf.Show.StartPresAt].IdString);
 					}
 					catch
 					{
 					}
-					int result = Rotate_FindPreviousItem(Gf.StartPresAt);
+					int result = Rotate_FindPreviousItem(Gf.Show.StartPresAt);
 					if (currentItemRotateResult < 1)
 					{
 						return Gf.LiveItem.CurItemNo;
@@ -2247,9 +2247,9 @@ namespace Axicultus;
 					// A later show of the same window: Load does not run again, this is its initialisation.
 					StartInitCompleted = false;
 					InitForm();
-					StartInitCompleted = Gf.ShowRunning;
+					StartInitCompleted = Gf.Show.Running;
 				}
-				if (Gf.ShowRunning)
+				if (Gf.Show.Running)
 					Activate();
 			}
 		}
@@ -2454,13 +2454,13 @@ namespace Axicultus;
 			bool shouldLoadGapItem = false;
 			if (Gf.GapItemOption == GapType.None)
 			{
-				if (nextNonRotateItem != Gf.StartPresAt)
+				if (nextNonRotateItem != Gf.Show.StartPresAt)
 				{
-					Gf.StartPresAt = nextNonRotateItem;
+					Gf.Show.StartPresAt = nextNonRotateItem;
 					MoveToLiveItem(Gf.LiveItem, KeyDirection.Refresh);
 				}
 			}
-			else if (nextNonRotateItem == Gf.StartPresAt)
+			else if (nextNonRotateItem == Gf.Show.StartPresAt)
 			{
 				if (Gf.LiveItem.Type != "G")
 				{
@@ -2473,8 +2473,8 @@ namespace Axicultus;
 			}
 			if (shouldLoadGapItem)
 			{
-				Gf.StartPresAt = nextNonRotateItem;
-				Gf.Show.LaunchStartPresAt = Gf.StartPresAt;
+				Gf.Show.StartPresAt = nextNonRotateItem;
+				Gf.Show.LaunchStartPresAt = Gf.Show.StartPresAt;
 				string InTitle = "";
 				LoadItem(ref Gf.LiveItem, "G1", "", 0, ref InTitle, ImageTransitionControl.TransitionAction.None, ReLoadIfCaptureDevice: false);
 			}

@@ -21,7 +21,7 @@ public partial class FrmMain
         var opened = wrapper.GetRunSourceVersion(path, Gf.PowerpointList);
         if (opened == null) return;
         int serial = Gf.LiveLoadSerial;
-        bool StillLive() => !IsDisposed && !Disposing && Gf.ShowRunning && !Gf.ShowLiveCam &&
+        bool StillLive() => !IsDisposed && !Disposing && Gf.Show.Running && !Gf.ShowLiveCam &&
             serial == Gf.LiveLoadSerial && Gf.LivePowerPointRunState == Gf.LivePowerPointRun.Started &&
             IsPowerPointFile(Gf.LiveItem, path) && ReferenceEquals(wrapper, Gf.LivePP);
 
