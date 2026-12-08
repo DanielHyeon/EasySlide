@@ -66,12 +66,16 @@ namespace Axicultus;
 			string BackgroundID = "";
 			int inStyle = DataUtil.StringToInt((string)InPictureBox.Tag);
 			Image image = new Bitmap(PicWidth, PicHeight);
-			Graphics g = Graphics.FromImage(image);
-			Gf.BackPattern.Fill(ref g, InColour1, InColour2, inStyle, PicWidth, PicHeight, ref BackgroundID);
+			using (Graphics g = Graphics.FromImage(image))
+			{
+				Graphics pattern = g;
+				Gf.BackPattern.Fill(ref pattern, InColour1, InColour2, inStyle, PicWidth, PicHeight, ref BackgroundID);
+			}
+			// The boxes start without a picture, so the one replaced is always a sample drawn here.
+			Image previous = InPictureBox.BackgroundImage;
 			InPictureBox.BackgroundImage = image;
+			previous?.Dispose();
 			InPanel.BackColor = BackColor;
-			//image.Dispose();
-			//g.Dispose();
 		}
 
 		private void SetBorder(int InStyle)
