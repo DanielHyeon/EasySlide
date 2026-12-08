@@ -40,8 +40,6 @@ public partial class FrmImport : Form
 
 		private int InFolderNo;
 
-		private string[] sArray;
-
 		private string[] EsfFolderNames = new string[Gf.MAXSONGSFOLDERS];
 
 		private string esf1SongTitle = "[#";
@@ -880,42 +878,18 @@ public partial class FrmImport : Form
 			string strExt = Path.GetExtension(ImportFileName).ToLower();
 			if (strExt == ".mdb")
 			{
-				Gf.Import_AccessFileName = ImportFileName;
-				using FrmImportAccessHelper frmImportAccessHelper = new();
+				using FrmImportAccessHelper frmImportAccessHelper = new(ImportFileName);
 				if (frmImportAccessHelper.ShowDialog() == DialogResult.OK)
 				{
 					Update();
-					Import_AccessDatabase(ImportFileName, UsedHelper: true);
+					Import_AccessDatabase(ImportFileName, frmImportAccessHelper.Columns);
 					Update();
 				}
 			}
 		}
 
-		private void Import_AccessDatabase(string ImportFileName, bool UsedHelper)
+		private void Import_AccessDatabase(string ImportFileName, AccessImportColumns columns)
 		{
-			if (!UsedHelper)
-			{
-				Gf.Import_SongTitleColumnName = "Title_1";
-				Gf.Import_SongTitle2ColumnName = "Title_2";
-				Gf.Import_SongNumberColumnName = "SONG_NUMBER";
-				Gf.Import_SongCopyrightColumnName = "copyright";
-				Gf.Import_BookReferenceColumnName = "BOOK_REFERENCE";
-				Gf.Import_UserReferenceColumnName = "USER_REFERENCE";
-				Gf.Import_SongWriterInfoColumnName = "writer";
-				Gf.Import_SongLyricsColumnName = "Lyrics";
-				Gf.Import_SongKeyColumnName = "key";
-				Gf.Import_SongTimingColumnName = "Timing";
-				Gf.Import_Admin1ColumnName = "LICENCE_ADMIN1";
-				Gf.Import_Admin2ColumnName = "LICENCE_ADMIN2";
-			}
-			sArray = Gf.Import_SongLyricsColumnName.Split('>');
-			if (sArray != null)
-			{
-				for (int i = 0; i <= sArray.GetUpperBound(0); i++)
-				{
-					sArray[i] = DataUtil.Trim(sArray[i]);
-				}
-			}
 			int rowNo = 0;
 			ListViewItem listViewItem = new();
 			bool songRequired = false;
@@ -927,7 +901,14 @@ public partial class FrmImport : Form
 			ProgressBar1.Value = 0;
 			int totalRows = 0;
 
-			using DataTable dataTable = DbController.GetDataTable(DbController.ConnectionStringForFile(ImportFileName, readOnly: true), "select * from " + DbController.QuoteIdentifier(Gf.Import_TableName));
+			using DataTable dataTable = DbController.GetDataTable(DbController.ConnectionStringForFile(ImportFileName, readOnly: true), "select * from " + DbController.QuoteIdentifier(columns.Table));
+			if (dataTable == null)
+			{
+				ProgressBar1.Visible = false;
+				Cursor = Cursors.Default;
+				MessageBox.Show(UiText.Get(nameof(FrmImportAccessHelper), "ReadError"));
+				return;
+			}
 			if (dataTable.Rows.Count <= 0)
 			{
 				// (an empty table: the wait cursor and the progress bar do not stay)
@@ -956,7 +937,7 @@ public partial class FrmImport : Form
 
 				ProgressBar1.Invalidate();
 
-				if (LoadExternalAccessDatabaseToItem(ref ImportItem, dr))
+				if (LoadExternalAccessDatabaseToItem(ImportItem, dr, columns))
 				{
 					listViewItem = SongsList.Items.Add(Convert.ToString(rowNo));
 					listViewItem.SubItems.Add(ImportItem.Title);
@@ -1001,25 +982,26 @@ public partial class FrmImport : Form
 			Cursor = Cursors.Default;
 		}
 
-		private bool LoadExternalAccessDatabaseToItem(ref SongSettings InItem, DataRow row)
+		internal static bool LoadExternalAccessDatabaseToItem(SongSettings InItem, DataRow row, AccessImportColumns columns)
 		{
 			try
 			{
-				InItem.Title = DataUtil.GetDataString(row, Gf.Import_SongTitleColumnName);
-				InItem.Title2 = DataUtil.GetDataString(row, Gf.Import_SongTitle2ColumnName);
-				InItem.SongNumber = DataUtil.GetDataInt(row, Gf.Import_SongNumberColumnName);
-				InItem.CompleteLyrics = GetMergedSongLyrics(row);
-				InItem.Copyright = DataUtil.GetDataString(row, Gf.Import_SongCopyrightColumnName);
-				InItem.Show_LicAdminInfo1 = DataUtil.GetDataString(row, Gf.Import_Admin1ColumnName);
-				InItem.Show_LicAdminInfo2 = DataUtil.GetDataString(row, Gf.Import_Admin2ColumnName);
+				InItem.Title = DataUtil.GetDataString(row, columns.Title);
+				InItem.Title2 = DataUtil.GetDataString(row, columns.Title2);
+				// The overload that throws on an unknown column would skip every row when no number column was picked.
+				InItem.SongNumber = DataUtil.GetDataInt(row, columns.SongNumber, Minus1IfBlank: false);
+				InItem.CompleteLyrics = GetMergedSongLyrics(row, columns.Lyrics);
+				InItem.Copyright = DataUtil.GetDataString(row, columns.Copyright);
+				InItem.Show_LicAdminInfo1 = DataUtil.GetDataString(row, columns.Admin1);
+				InItem.Show_LicAdminInfo2 = DataUtil.GetDataString(row, columns.Admin2);
 				InItem.Notations = DataUtil.GetDataString(row, "msc");
 				InItem.Capo = DataUtil.GetDataInt(row, "capo", Minus1IfBlank: true);
 				InItem.SongSequence = DataUtil.GetDataString(row, "Sequence");
-				InItem.Writer = DataUtil.GetDataString(row, Gf.Import_SongWriterInfoColumnName);
-				InItem.Book_Reference = DataUtil.GetDataString(row, Gf.Import_BookReferenceColumnName);
-				InItem.User_Reference = DataUtil.GetDataString(row, Gf.Import_UserReferenceColumnName);
-				InItem.Timing = DataUtil.GetDataString(row, Gf.Import_SongTimingColumnName);
-				InItem.MusicKey = DataUtil.GetDataString(row, Gf.Import_SongKeyColumnName);
+				InItem.Writer = DataUtil.GetDataString(row, columns.Writer);
+				InItem.Book_Reference = DataUtil.GetDataString(row, columns.BookReference);
+				InItem.User_Reference = DataUtil.GetDataString(row, columns.UserReference);
+				InItem.Timing = DataUtil.GetDataString(row, columns.Timing);
+				InItem.MusicKey = DataUtil.GetDataString(row, columns.Key);
 				InItem.Format.FormatString = "";
 				return true;
 			}
@@ -1029,20 +1011,15 @@ public partial class FrmImport : Form
 			}
 		}
 
-		private string GetMergedSongLyrics(DataRow row)
+		private static string GetMergedSongLyrics(DataRow row, string[] lyricsColumns)
 		{
-			string columnText = "";
 			string mergedLyrics = "";
-			if (sArray != null)
+			foreach (string column in lyricsColumns)
 			{
-				for (int i = 0; i <= sArray.GetUpperBound(0); i++)
+				string columnText = DataUtil.TrimEnd(DataUtil.GetDataString(row, column));
+				if (columnText != "")
 				{
-					columnText = "";
-					columnText = DataUtil.TrimEnd(Convert.ToString(DataUtil.GetDataString(row, sArray[i])));
-					if (columnText != "")
-					{
-						mergedLyrics = mergedLyrics + columnText + "\n\n";
-					}
+					mergedLyrics = mergedLyrics + columnText + "\n\n";
 				}
 			}
 			return DataUtil.TrimEnd(mergedLyrics);
@@ -1067,13 +1044,7 @@ public partial class FrmImport : Form
 			}
 			else if (string.Equals(Path.GetExtension(importPath), ".mdb", StringComparison.OrdinalIgnoreCase))
 			{
-				Gf.Import_AccessFileName = importPath;
-				using FrmImportAccessHelper frmImportAccessHelper = new();
-				if (frmImportAccessHelper.ShowDialog() == DialogResult.OK)
-				{
-					Import_AccessDatabase(importPath, UsedHelper: true);
-					Update();
-				}
+				AccessHelper(importPath);
 			}
 			else
 			{

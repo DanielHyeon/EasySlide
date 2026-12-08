@@ -1064,34 +1064,6 @@ namespace Axicultus;
 
 		public static string EditorItemTitle = "";
 
-		public static string Import_Admin2ColumnName = "";
-
-		public static string Import_Admin1ColumnName = "";
-
-		public static string Import_SongTimingColumnName = "";
-
-		public static string Import_SongNumberColumnName = "";
-
-		public static string Import_SongKeyColumnName = "";
-
-		public static string Import_UserReferenceColumnName = "";
-
-		public static string Import_BookReferenceColumnName = "";
-
-		public static string Import_SongCopyrightColumnName = "";
-
-		public static string Import_SongWriterInfoColumnName = "";
-
-		public static string Import_SongLyricsColumnName = "";
-
-		public static string Import_SongTitle2ColumnName = "";
-
-		public static string Import_SongTitleColumnName = "";
-
-		public static string Import_TableName = "";
-
-		public static string Import_AccessFileName = "";
-
 		public static int SelectedItemsCount = 0;
 
 		public static SongSettings PreviewItem = new();
