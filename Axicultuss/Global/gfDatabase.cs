@@ -677,24 +677,7 @@ namespace Axicultus;
 				LMOption1Width = 100;
 			}
 
-			LMTextColour = Color.FromArgb(DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LyricsMonitorTextColour", LMTextColour.ToArgb())));
-			LMHighlightColour = Color.FromArgb(DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LyricsMonitorHighlightColour", LMHighlightColour.ToArgb())));
-			LMBackColour = Color.FromArgb(DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LyricsMonitorBackColour", LMBackColour.ToArgb())));
-			LMShowNotations = ((DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LyricsMonitorShowNotations", 1)) > 0) ? true : false);
-			LMMainFontSize = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LyricsMonitorFontSize", 22));
-			if ((LMMainFontSize < 8) | (LMMainFontSize > 40))
-			{
-				LMMainFontSize = 20;
-			}
-			LMNotationsFontSize = MonitorRegistrySettings.ReadNotationsFontSize(RegUtil.Settings);
-			LMFontFormat = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "LyricsMonitorFontFormat", 0));
-			if ((LMFontFormat < 0) | (LMFontFormat > 7))
-			{
-				LMFontFormat = 0;
-			}
-			LMFontBold = DataUtil.GetBitBoolean(LMFontFormat, 1);
-			LMFontItalic = DataUtil.GetBitBoolean(LMFontFormat, 2);
-			LMFontUnderline = DataUtil.GetBitBoolean(LMFontFormat, 3);
+			LyricsMonitor.Load();
 			UseFocusedTextRegionColour = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "UseFocusedBackColour", 1)) > 0) ? true : false);
 			FocusedTextRegionColour = Color.FromArgb(DataUtil.ObjToInt(RegUtil.GetRegValue("options", "FocusedBackColour", FocusedTextRegionColour.ToArgb())));
 			TextRegionSlideTextColour = Color.FromArgb(DataUtil.ObjToInt(RegUtil.GetRegValue("options", "SelectedSlideTextColour", TextRegionSlideTextColour.ToArgb())));

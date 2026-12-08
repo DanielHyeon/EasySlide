@@ -182,6 +182,15 @@ internal static partial class Program
             Flag("FindItemInUserRef", 1), Flag("FindItemInLicAdmin", 1), Flag("FindItemInWriter", 1), Flag("FindItemInCopyright", 1), Flag("FindItemUseDates", 0));
         var findLoaded = (find.InTitle, find.InContents, find.InSongNumber, find.InBookRef, find.InUserRef, find.InLicAdmin, find.InWriter, find.InCopyright, find.UseDates);
         Check(findLoaded == findExpected && find.DateFrom <= find.DateTo, $"the find options as loaded {findLoaded} are what the copy's settings give {findExpected} (dates {find.DateFrom:yyyy-MM-dd} to {find.DateTo:yyyy-MM-dd})");
+
+        // The lyrics monitor's style as loaded at start, against the copy's settings read by the old rules (Gf refactoring B).
+        int Int(string section, string key, int fallback) => DataUtil.ObjToInt(RegUtil.GetRegValue(section, key, fallback));
+        var lm = Gf.LyricsMonitor;
+        int size = Int("monitors", "LyricsMonitorFontSize", 22), format = Int("options", "LyricsMonitorFontFormat", 0);
+        var lmExpected = (Int("monitors", "LyricsMonitorShowNotations", 1) > 0, size is < 8 or > 40 ? 20 : size, format is < 0 or > 7 ? 0 : format);
+        var lmLoaded = (lm.ShowNotations, lm.FontSize, lm.FontFormat);
+        Check(lmLoaded == lmExpected && lm.Bold == ((lmExpected.Item3 & 1) != 0) && lm.TextColour.ToArgb() == Int("monitors", "LyricsMonitorTextColour", Gf.BlackScreenColour.ToArgb()),
+            $"the lyrics monitor style as loaded {lmLoaded} is what the copy's settings give {lmExpected} (text colour {lm.TextColour.ToArgb():X8})");
     }
 
     // A songs folder (not search results) with at least minSongs songs in the main window's songs list.
