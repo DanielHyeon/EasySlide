@@ -714,13 +714,13 @@ public class LyricsProcessingTests
             using var font = new Font("Malgun Gothic", 60);
             song.Lyrics[0] = new SongLyrics { Font = font, FS_Font = font, FS_Width = 884, FS_Height = 316 };
             double savedSpacing = Gf.Folders[folder].FontSpacingFactor[0];
-            bool previousOverflow = Gf.AutoTextOverflow;
-            bool previousFit = Gf.FitTextFileParagraphs;
+            bool previousOverflow = Gf.TextLayout.AutoTextOverflow;
+            bool previousFit = Gf.TextLayout.FitTextFileParagraphs;
             try
             {
                 Gf.Folders[folder].FontSpacingFactor[0] = 1.05;
-                Gf.AutoTextOverflow = true;
-                Gf.FitTextFileParagraphs = true;
+                Gf.TextLayout.AutoTextOverflow = true;
+                Gf.TextLayout.FitTextFileParagraphs = true;
                 Gf.FormatDisplayLyrics(ref song, PrepareSlides: true, UseStoredSequence: false);
                 Assert.Equal(2, song.TotalSlides);
                 string TextOf(int slide) => string.Join("\n", Enumerable.Range(song.Slide[slide, 1],
@@ -732,12 +732,12 @@ public class LyricsProcessingTests
                 Assert.InRange(float.Parse(rows.Items[firstLine].SubItems[4].Text.Split('>')[1]), 1, 59);
                 // Switch both ways while looking at the second half of the first body paragraph.
                 song.CompleteLyrics = heading + "\n\n" + body;
-                Gf.FitTextFileParagraphs = false;
+                Gf.TextLayout.FitTextFileParagraphs = false;
                 Assert.True(Gf.RepaginateTextFile(ref song));
                 Assert.True(song.TotalSlides > 2);
                 Assert.StartsWith("나는 전능하신", TextOf(song.CurSlide));
                 song.CurSlide = song.TotalSlides;
-                Gf.FitTextFileParagraphs = true;
+                Gf.TextLayout.FitTextFileParagraphs = true;
                 Assert.True(Gf.RepaginateTextFile(ref song));
                 Assert.Equal(2, song.CurSlide);
                 Assert.Equal(body, TextOf(song.CurSlide));
@@ -750,8 +750,8 @@ public class LyricsProcessingTests
             finally
             {
                 Gf.Folders[folder].FontSpacingFactor[0] = savedSpacing;
-                Gf.AutoTextOverflow = previousOverflow;
-                Gf.FitTextFileParagraphs = previousFit;
+                Gf.TextLayout.AutoTextOverflow = previousOverflow;
+                Gf.TextLayout.FitTextFileParagraphs = previousFit;
             }
         });
     }

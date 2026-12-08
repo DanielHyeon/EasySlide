@@ -495,14 +495,14 @@ internal unsafe partial class Gf
 			Font notationsFont2 = RenderingCache.GetFont("Microsoft Sans Serif", DefaultInitialFontSize, FontStyle.Regular);
 			int topOffset = 0;
 			int separatorHeight = 0;
-			region2Height = GetOneRegionHeight(ref InItem, ref InPictureBox, 2, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontHeader, ref notationsFont, showInterlace, fitAllIntoOneScreen, UseLargestFontSize);
+			region2Height = GetOneRegionHeight(ref InItem, ref InPictureBox, 2, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontHeader, ref notationsFont, showInterlace, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
 			if (showLyricsMode is 0 or 2)
 			{
-				region0Height = GetOneRegionHeight(ref InItem, ref InPictureBox, 0, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontRegion0, ref notationsFont, showInterlace, fitAllIntoOneScreen, UseLargestFontSize);
+				region0Height = GetOneRegionHeight(ref InItem, ref InPictureBox, 0, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontRegion0, ref notationsFont, showInterlace, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
 			}
 			if (showLyricsMode is 1 or 2)
 			{
-				region1Height = GetOneRegionHeight(ref InItem, ref InPictureBox, 1, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontRegion1, ref notationsFont2, showInterlace, fitAllIntoOneScreen, UseLargestFontSize);
+				region1Height = GetOneRegionHeight(ref InItem, ref InPictureBox, 1, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontRegion1, ref notationsFont2, showInterlace, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
 				if (onlyOneRegionShown)
 				{
 					InItem.Lyrics[1].FS_Top = InItem.Lyrics[0].FS_Top;
@@ -523,15 +523,15 @@ internal unsafe partial class Gf
 			topOffset += ShowTopBorderSize;
 			if (showLyricsMode is 0 or 2)
 			{
-				DrawOneRegion(ref InItem, ref InPictureBox, 0, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontRegion0, ref notationsFont, topOffset, interlaceEnabled, showVerticalAlign, 0, fitAllIntoOneScreen, UseLargestFontSize);
+				DrawOneRegion(ref InItem, ref InPictureBox, 0, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontRegion0, ref notationsFont, topOffset, interlaceEnabled, showVerticalAlign, 0, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
 			}
 			if (showLyricsMode is 1 or 2)
 			{
-				DrawOneRegion(ref InItem, ref InPictureBox, 1, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontRegion1, ref notationsFont2, topOffset, interlaceEnabled, showVerticalAlign, region0Height + separatorHeight, fitAllIntoOneScreen, UseLargestFontSize);
+				DrawOneRegion(ref InItem, ref InPictureBox, 1, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontRegion1, ref notationsFont2, topOffset, interlaceEnabled, showVerticalAlign, region0Height + separatorHeight, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
 			}
 			if (showHeadings > 0)
 			{
-				DrawOneRegion(ref InItem, ref InPictureBox, 2, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontHeader, ref notationsFont2, topOffset, interlaceEnabled, showVerticalAlign, 0, fitAllIntoOneScreen, UseLargestFontSize);
+				DrawOneRegion(ref InItem, ref InPictureBox, 2, LyricsAndNotationsList, ref g, useShadowFont, useOutlineFont, showNotations, onlyOneRegionShown, ref mainFontHeader, ref notationsFont2, topOffset, interlaceEnabled, showVerticalAlign, 0, fitAllIntoOneScreen, TextLayout.UseLargestFontSize);
 			}
 		}
 
@@ -569,7 +569,7 @@ internal unsafe partial class Gf
 			int regionHeight = (InItem.Slide[0, 3] > 0 && !OnlyOneRegionShown) ? InItem.Lyrics[RegNum].FS_Height_R2Bound : InItem.Lyrics[RegNum].FS_Height;
 			SizeF layoutArea = new(regionWidth, MaxLayoutHeight);
 			int oneLineHeight = (int)((double)RenderingCache.MeasureString(g, "A", MainFont, layoutArea).Height * Folders[InItem.FolderNo].FontSpacingFactor[(RegNum != 0) ? 1 : 0]);
-			int notationsLineHeight = (int)((double)oneLineHeight * ((MainFont.Size >= 2f) ? NotationFontFactor : 1.0));
+			int notationsLineHeight = (int)((double)oneLineHeight * ((MainFont.Size >= 2f) ? TextLayout.NotationFontFactor : 1.0));
 			int notationsLineTextVOffset = 0;
 			string interlaceLinePattern = (RegNum == 1) ? InItem.Lyrics[RegNum].FS_InterlaceLinePattern : string.Empty;
 			int linesRequired = 0;
@@ -616,7 +616,7 @@ internal unsafe partial class Gf
 							break;
 						}
 						topPosition = InItem.Lyrics[0].FS_Top + OffsetAfterAlignment + Region1Height + Buffer_LS_Height / BufferLSHeightDivisor30;
-						if (LineBetweenRegions)
+						if (TextLayout.LineBetweenRegions)
 						{
 							OutputOneLineToScreen(InItem, "<<DrawLine>>", MainFont, g, Color.FromArgb(InItem.Lyrics[RegNum].ForeColour), StringAlignment.Center, InUseShadowFont, InUseOutlineFont, regionLeft, topPosition - Buffer_LS_Height / BufferLSHeightDivisor40, regionWidth, 0);
 						}
@@ -723,12 +723,12 @@ internal unsafe partial class Gf
 				while ((RenderingCache.MeasureString(g, LyricsText, MainFont, 100000).Width + 10f > rect_normal.Width * (float)R2_MaxLinesPermitted) && (MainFont.Size > 1f))
 				{
 					MainFont = RenderingCache.GetFont(InLyrics.Font.Name, MainFont.Size - 1f, InLyrics.Font.Style);
-					NotationsFont = RenderingCache.GetFont(InLyrics.Font.Name, Convert.ToInt32((double)MainFont.Size * NotationFontFactor), InLyrics.Font.Style);
+					NotationsFont = RenderingCache.GetFont(InLyrics.Font.Name, Convert.ToInt32((double)MainFont.Size * TextLayout.NotationFontFactor), InLyrics.Font.Style);
 				}
 			}
 			LinesRequired++;
 			string ReplacedLog = "";
-			if (UseLargestFontSize)
+			if (TextLayout.UseLargestFontSize)
 			{
 				InString = "";
 				ReplacedLog = ActionWordWrapSpacesAtStart(ref LyricsText);
@@ -781,7 +781,7 @@ internal unsafe partial class Gf
 			HeightOffset += ((InShowNotations == 1) ? NotationsLineHeight : 0);
 			ActionUndoWordWrapSpacesAtStart(ref ExtractedText, ref ReplacedLog);
 			SubstituteDashes(ref ExtractedText, InShowNotations);
-			int textLeft = OutputOneLineToScreen(InItem, ExtractedText, MainFont, g, Color.FromArgb(InLyrics.ForeColour), InLyrics.TextAlign, InUseShadowFont, InUseOutlineFont, InLeft, InTop + HeightOffset, InWidth, 0, IsWrappedText && WordWrapLeftAlignIndent && InItem.Type != "I" && RegionNumber != 2);
+			int textLeft = OutputOneLineToScreen(InItem, ExtractedText, MainFont, g, Color.FromArgb(InLyrics.ForeColour), InLyrics.TextAlign, InUseShadowFont, InUseOutlineFont, InLeft, InTop + HeightOffset, InWidth, 0, IsWrappedText && TextLayout.WordWrapLeftAlignIndent && InItem.Type != "I" && RegionNumber != 2);
 			if (InShowNotations == 1)
 			{
 				int measureFontSize = (int)MainFont.Size - 2;
@@ -807,7 +807,7 @@ internal unsafe partial class Gf
 							int iLen = i - StartPos;
 							string textBeforeNotation = DataUtil.Mid(InText, StartPos, iLen);
 							int textBeforeWidth = (int)RenderingCache.MeasureString(g, textBeforeNotation, measureFont).Width;
-							OutputOneLineToScreen(InItem, notation, NotationsFont, g, Color.FromArgb(InLyrics.ForeColour), StringAlignment.Near, InUseShadowFont, InUseOutlineFont, textLeft + textBeforeWidth + notationsShift, InTop + HeightOffset + NotationsLineTextVOffset, InWidth, 0, IsWrappedText && WordWrapLeftAlignIndent && InItem.Type != "I");
+							OutputOneLineToScreen(InItem, notation, NotationsFont, g, Color.FromArgb(InLyrics.ForeColour), StringAlignment.Near, InUseShadowFont, InUseOutlineFont, textLeft + textBeforeWidth + notationsShift, InTop + HeightOffset + NotationsLineTextVOffset, InWidth, 0, IsWrappedText && TextLayout.WordWrapLeftAlignIndent && InItem.Type != "I");
 							notationsShift += (int)((i == EndExtractedTextPos) ? RenderingCache.MeasureString(g, notation + "S", NotationsFont).Width : 0f);
 							i = EndExtractedTextPos;
 						}

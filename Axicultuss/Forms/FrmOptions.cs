@@ -268,15 +268,15 @@ public partial class FrmOptions : Form
         Gf.UseMediaTab = checkBoxMediaTab.Checked;
         Gf.MediaOutput.NoMediaPanelOverlay = checkBoxMediaNoPanel.Checked;
         Gf.ShowLyricsMonitorAlertBox = checkBoxLMBox.Checked;
-        if (Gf.UseLargestFontSize != cbUseLargestFont.Checked || Gf.AutoTextOverflow != cbAutoTextOverflow.Checked || Gf.LineBetweenRegions != cbLineBetweenRegions.Checked || Gf.WordWrapLeftAlignIndent != cbWordWrapLeftAlignIndent.Checked)
+        if (Gf.TextLayout.UseLargestFontSize != cbUseLargestFont.Checked || Gf.TextLayout.AutoTextOverflow != cbAutoTextOverflow.Checked || Gf.TextLayout.LineBetweenRegions != cbLineBetweenRegions.Checked || Gf.TextLayout.WordWrapLeftAlignIndent != cbWordWrapLeftAlignIndent.Checked)
         {
-            Gf.UseLargestFontSize = cbUseLargestFont.Checked;
-            Gf.AutoTextOverflow = cbAutoTextOverflow.Checked;
-            Gf.LineBetweenRegions = cbLineBetweenRegions.Checked;
-            Gf.WordWrapLeftAlignIndent = cbWordWrapLeftAlignIndent.Checked;
+            Gf.TextLayout.UseLargestFontSize = cbUseLargestFont.Checked;
+            Gf.TextLayout.AutoTextOverflow = cbAutoTextOverflow.Checked;
+            Gf.TextLayout.LineBetweenRegions = cbLineBetweenRegions.Checked;
+            Gf.TextLayout.WordWrapLeftAlignIndent = cbWordWrapLeftAlignIndent.Checked;
             FolderFormatChanged = true;
         }
-        Gf.FitTextFileParagraphs = cbFitTextFileParagraphs.Checked;
+        Gf.TextLayout.FitTextFileParagraphs = cbFitTextFileParagraphs.Checked;
         Gf.Flow.AdvanceNextItem = cbAdvanceNextItem.Checked;
         if (rbGapItemOption1.Checked)
         {
@@ -296,7 +296,7 @@ public partial class FrmOptions : Form
         }
         Gf.Flow.GapItemLogoFile = DataUtil.Trim(tbGapLogoLocation.Text);
         Gf.Flow.GapItemUseFade = cbGapItemUseFade.Checked;
-        Gf.NotationFontFactor = (float)NotationFontFactorUpDown.Value / 100f;
+        Gf.TextLayout.NotationFontPercent = (int)NotationFontFactorUpDown.Value;
         Gf.HB_MaxVersesSelection = (int)VersesMaxUpDown.Value;
         Gf.HB_MaxAdhocVersesSelection = (int)AdhocVersesMaxUpDown.Value;
         Gf.PP_MaxFiles = (int)PPMaxUpDown.Value;
@@ -1324,12 +1324,12 @@ public partial class FrmOptions : Form
         checkBoxMediaTab.Checked = Gf.UseMediaTab;
         checkBoxMediaNoPanel.Checked = Gf.MediaOutput.NoMediaPanelOverlay;
         checkBoxLMBox.Checked = Gf.ShowLyricsMonitorAlertBox;
-        cbUseLargestFont.Checked = Gf.UseLargestFontSize;
-        cbAutoTextOverflow.Checked = Gf.AutoTextOverflow;
-        cbFitTextFileParagraphs.Checked = Gf.FitTextFileParagraphs;
+        cbUseLargestFont.Checked = Gf.TextLayout.UseLargestFontSize;
+        cbAutoTextOverflow.Checked = Gf.TextLayout.AutoTextOverflow;
+        cbFitTextFileParagraphs.Checked = Gf.TextLayout.FitTextFileParagraphs;
         cbAdvanceNextItem.Checked = Gf.Flow.AdvanceNextItem;
-        cbLineBetweenRegions.Checked = Gf.LineBetweenRegions;
-        cbWordWrapLeftAlignIndent.Checked = Gf.WordWrapLeftAlignIndent;
+        cbLineBetweenRegions.Checked = Gf.TextLayout.LineBetweenRegions;
+        cbWordWrapLeftAlignIndent.Checked = Gf.TextLayout.WordWrapLeftAlignIndent;
         if (Gf.Flow.GapItemOption == GapType.Black)
         {
             rbGapItemOption1.Checked = true;
@@ -1348,7 +1348,7 @@ public partial class FrmOptions : Form
         }
         tbGapLogoLocation.Text = Gf.Flow.GapItemLogoFile;
         cbGapItemUseFade.Checked = Gf.Flow.GapItemUseFade;
-        NotationFontFactorUpDown.Value = (int)(Gf.NotationFontFactor * 100.0);
+        NotationFontFactorUpDown.Value = Gf.TextLayout.NotationFontPercent;
         cbPreviewShowNotations.Checked = Gf.PreviewArea_ShowNotations;
         cbLineBetweenScreens.Checked = Gf.PreviewArea_LineBetweenScreens;
         PreviewFontUpDown.Value = ((Gf.PreviewArea_FontSize >= 8) ? Gf.PreviewArea_FontSize : 8);

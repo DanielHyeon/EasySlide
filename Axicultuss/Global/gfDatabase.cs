@@ -508,23 +508,7 @@ namespace Axicultus;
 			UsePowerpointTab = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "UsePowerpointTab", 0)) > 0) ? true : false);
 			UseMediaTab = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "UseMediaTab", 0)) > 0) ? true : false);
 			ShowLyricsMonitorAlertBox = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "ShowLyricsMonitorAlertBox", 0)) > 0) ? true : false);
-			AutoTextOverflow = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "AutoTextOverflow", 1)) > 0) ? true : false);
-			FitTextFileParagraphs = RegUtil.GetRegValue("options", RegUtil.Reg_FitTextFileParagraphs, 1) > 0;
-			UseLargestFontSize = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "UseLargestFontSize", 0)) > 0) ? true : false);
-			LineBetweenRegions = ((DataUtil.ObjToInt(RegUtil.GetRegValue("options", "LineBetweenRegions", 1)) > 0) ? true : false);
-			// Off unless chosen: indenting the wrapped lines made the first line look shifted to the left.
-			WordWrapLeftAlignIndent = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "WordWrapLeftAlignIndent", 0)) > 0;
-			WordWrapIgnoreStartSpaces = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "WordWrapIgnoreStartSpaces", 8));
-			if (WordWrapIgnoreStartSpaces is < 1 or > 15)
-			{
-				WordWrapIgnoreStartSpaces = 9;
-			}
-			int notationFontFactor = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "NotationFontFactor", 75));
-			if (notationFontFactor is < 20 or > 200)
-			{
-				notationFontFactor = 75;
-			}
-			NotationFontFactor = (float)notationFontFactor / 100f;
+			TextLayout.Load();
 			PowerpointListingStyle = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "ExternalListing", 0));
 			PowerPointSourceOrder = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "PowerPointSortByTitle", 0)) == 1
 				? PowerPointSortOrder.Title : PowerPointSortOrder.HymnNumber;
@@ -621,11 +605,6 @@ namespace Axicultus;
 				JumpToC = 3;
 			}
 			Find.Load();
-			OutlineFontSizeThreshold = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "OutlineFontSizeThreshold", 55));
-			if ((OutlineFontSizeThreshold < 25) | (OutlineFontSizeThreshold > 100))
-			{
-				OutlineFontSizeThreshold = 55;
-			}
 			OUTPPPrefix = AxicultusTempDir + "~OUTPPPreview";
 			PREPPPrefix = AxicultusTempDir + "~PREPPPreview";
 			LoadFolderNamesArray();

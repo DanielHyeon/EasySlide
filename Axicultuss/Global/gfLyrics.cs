@@ -502,7 +502,7 @@ namespace Axicultus;
 		}
 
 		private static bool FitWholeLyricPage(SongSettings item) =>
-			item.Type != "B" && (!AutoTextOverflow || item.RotateStyle == 2 || (item.Type == "T" && FitTextFileParagraphs));
+			item.Type != "B" && (!TextLayout.AutoTextOverflow || item.RotateStyle == 2 || (item.Type == "T" && TextLayout.FitTextFileParagraphs));
 
 		public static void FormatDisplayLyrics(ref SongSettings InItem, bool PrepareSlides, bool UseStoredSequence)
 		{
@@ -533,7 +533,7 @@ namespace Axicultus;
 				}
 			}
 			Array.Clear(InItem.VersePresent);
-			bool fitParagraphs = InItem.Type == "T" && FitTextFileParagraphs;
+			bool fitParagraphs = InItem.Type == "T" && TextLayout.FitTextFileParagraphs;
 			string lyrics = fitParagraphs ? InItem.CompleteLyrics.Replace('\r', '\n') : InItem.CompleteLyrics;
 			using ListView listView = ExtractLyrics(lyrics, InItem.Notations);
 			InItem.LyricsAndNotationsList.Items.Clear();
@@ -1558,7 +1558,7 @@ namespace Axicultus;
 			using var initialFont = new Font(InLyricsFormat.Font.Name, InLyricsFormat.Font.Size, InLyricsFormat.Font.Style);
 			Font MainFont = initialFont;
 			SizeF layoutArea = new(InLyricsFormat.FS_Width, 32000f);
-			double lineSpacingFactor = Folders[FolderNo].FontSpacingFactor[0] + ((InShowNotations > 0) ? NotationFontFactor : 0.0);
+			double lineSpacingFactor = Folders[FolderNo].FontSpacingFactor[0] + ((InShowNotations > 0) ? TextLayout.NotationFontFactor : 0.0);
 			int availableHeight = (int)((double)(Region2Present ? InLyricsFormat.FS_Height_R2Bound : InLyricsFormat.FS_Height) / lineSpacingFactor);
 			if (FitAllIntoOneScreen)
 			{
@@ -1592,7 +1592,7 @@ namespace Axicultus;
 
 		public static string ActionWordWrapSpacesAtStart(ref string InString)
 		{
-			int prefixLength = WordWrapIgnoreStartSpaces;
+			int prefixLength = TextLayout.WordWrapIgnoreStartSpaces;
 			if (prefixLength <= 0 || InString.Length <= prefixLength)
 				return "";
 
