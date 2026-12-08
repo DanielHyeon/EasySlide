@@ -116,13 +116,13 @@ namespace Axicultus;
 				{
 					if (!Gf.ShowLiveCam)
 					{
-						Gf.MediaLiveItemStartTime = DateTime.Now;
-						Gf.MediaPlayedLapseTime = new TimeSpan(0L);
+						Gf.Show.MediaStartTime = DateTime.Now;
+						Gf.Show.MediaPlayedTime = new TimeSpan(0L);
 					}
 				}
 				else
 				{
-					Gf.MediaDoRotate = false;
+					Gf.Show.MediaDoRotate = false;
 				}
 				ItemFirstPlay = false;
 				bool loopClip = false;
@@ -131,14 +131,14 @@ namespace Axicultus;
 				{
 					if (!Gf.ShowLiveCam)
 					{
-						Gf.MediaLengthAsRotateLength = true;
+						Gf.Show.MediaLengthAsRotateLength = true;
 					}
 				}
 				else
 				{
 					if (!Gf.ShowLiveCam)
 					{
-						Gf.MediaLengthAsRotateLength = false;
+						Gf.Show.MediaLengthAsRotateLength = false;
 					}
 					if (Gf.LiveItem.Format.MediaRepeat > 0 && !Gf.RestartCurrentItem)
 					{
@@ -152,7 +152,7 @@ namespace Axicultus;
 				DShowPlayer.currentVolume = 0;
 				if (!Gf.ShowLiveCam)
 				{
-					Gf.MediaPlayedLapseTime = DateTime.Now.Subtract(Gf.MediaLiveItemStartTime) + new TimeSpan(0, 0, 1);
+					Gf.Show.MediaPlayedTime = DateTime.Now.Subtract(Gf.Show.MediaStartTime) + new TimeSpan(0, 0, 1);
 				}
 				break;
 			}
@@ -331,16 +331,16 @@ namespace Axicultus;
 			{
 				return;
 			}
-			if ((int)Gf.MediaPlayedLapseTime.TotalSeconds <= currentPosition)
+			if ((int)Gf.Show.MediaPlayedTime.TotalSeconds <= currentPosition)
 			{
-				if (!Gf.ShowLiveCam && Gf.MediaDoRotate)
+				if (!Gf.ShowLiveCam && Gf.Show.MediaDoRotate)
 				{
-					Gf.MediaPlayedLapseTime = new TimeSpan(0, 0, currentPosition);
+					Gf.Show.MediaPlayedTime = new TimeSpan(0, 0, currentPosition);
 				}
 			}
-			else if (!Gf.ShowLiveCam && Gf.MediaDoRotate)
+			else if (!Gf.ShowLiveCam && Gf.Show.MediaDoRotate)
 			{
-				Gf.MediaPlayedLapseTime = DateTime.Now.Subtract(Gf.MediaLiveItemStartTime);
+				Gf.Show.MediaPlayedTime = DateTime.Now.Subtract(Gf.Show.MediaStartTime);
 			}
 		}
 

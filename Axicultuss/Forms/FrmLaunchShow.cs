@@ -274,7 +274,7 @@ namespace Axicultus;
 		//{
 		//	if (Gf.ShowLiveCam)
 		//	{
-		//		CurMediaDoRotate = Gf.MediaDoRotate;
+		//		CurMediaDoRotate = Gf.Show.MediaDoRotate;
 		//		TimerRotate.Stop();
 		//		RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_LoadLiveCam);
 		//		ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
@@ -291,14 +291,14 @@ namespace Axicultus;
 		//		Remote_SongChanged(ReLoadIfCaptureDevice: true);
 		//		return;
 		//	}
-		//	Gf.MediaLiveItemStartTime = DateTime.Now.Subtract(Gf.MediaPlayedLapseTime);
+		//	Gf.Show.MediaStartTime = DateTime.Now.Subtract(Gf.Show.MediaPlayedTime);
 		//	TimerRotate.Start();
 		//	RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_ResumeItem);
-		//	Gf.MediaDoRotate = CurMediaDoRotate;
-		//	if (Gf.MediaDoRotate)
+		//	Gf.Show.MediaDoRotate = CurMediaDoRotate;
+		//	if (Gf.Show.MediaDoRotate)
 		//	{
 		//		RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_GetMediaTimings);
-		//		Gf.MediaLiveItemStartTime = DateTime.Now.Subtract(new TimeSpan(0, 0, intLiveMediaPosition));
+		//		Gf.Show.MediaStartTime = DateTime.Now.Subtract(new TimeSpan(0, 0, intLiveMediaPosition));
 		//	}
 		//	ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None, DoActiveIndicator: false, RedoBackground: true);
 		//}
@@ -646,7 +646,7 @@ namespace Axicultus;
 		{
 			CloseLiveMediaWindow();
 			CloseLyricsMonitor();
-			Gf.ResetShowRunningSettings();
+			Gf.Show.ResetToggles();
 			Gf.Alert.StopLive();
 			Gf.ShowRunning = false;
 			TimerRotate.Stop();
@@ -894,7 +894,7 @@ namespace Axicultus;
 			string result = "";
 			if (Gf.AutoRotateOn && CurItemRotates)
 			{
-				LiveMediaPosition = new DateTime(Gf.MediaPlayedLapseTime.Ticks).ToString("mm:ss");
+				LiveMediaPosition = new DateTime(Gf.Show.MediaPlayedTime.Ticks).ToString("mm:ss");
 				LiveMediaDuration = new DateTime(new TimeSpan(0, 0, Gf.LiveItem.RotateTotal).Ticks).ToString("mm:ss");
 				result = LiveMediaPosition + ((Gf.LiveItem.RotateTotal > 0) ? (" [" + LiveMediaDuration + "]") : "");
 			}
@@ -911,10 +911,10 @@ namespace Axicultus;
 
 		//public string Remote_MediaItemPausePlay()
 		//{
-		//	if (Gf.CurrentMediaLocation != "" && !Gf.ShowLiveCam)
+		//	if (Gf.Show.MediaLocation != "" && !Gf.ShowLiveCam)
 		//	{
 		//		RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_PausePlayItem);
-		//		Gf.MediaDoRotate = false;
+		//		Gf.Show.MediaDoRotate = false;
 		//	}
 		//	return "";
 		//}
@@ -1245,65 +1245,65 @@ namespace Axicultus;
 
 		private void ToggleShowHeader()
 		{
-			Gf.ShowRunning_ShowSongHeadings = ((Gf.ShowRunning_ShowSongHeadings <= 0) ? 1 : 0);
+			Gf.Show.HeadingsOffset = ((Gf.Show.HeadingsOffset <= 0) ? 1 : 0);
 			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
 		private void ToggleUseShadowFont()
 		{
-			Gf.ShowRunning_UseShadowFont = ((Gf.ShowRunning_UseShadowFont <= 0) ? 1 : 0);
+			Gf.Show.ShadowToggled = ((Gf.Show.ShadowToggled <= 0) ? 1 : 0);
 			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
 		private void ToggleUseOutlineFont()
 		{
-			Gf.ShowRunning_UseOutlineFont = ((Gf.ShowRunning_UseOutlineFont <= 0) ? 1 : 0);
+			Gf.Show.OutlineToggled = ((Gf.Show.OutlineToggled <= 0) ? 1 : 0);
 			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
 		private void ToggleShowNotations()
 		{
-			Gf.ShowRunning_ShowNotations = ((Gf.ShowRunning_ShowNotations <= 0) ? 1 : 0);
+			Gf.Show.NotationsToggled = ((Gf.Show.NotationsToggled <= 0) ? 1 : 0);
 			ShowSong(ref Gf.LiveItem, 1, ImageTransitionControl.TransitionAction.None);
 			lyricsWindow?.Remote_ItemChanged();
 		}
 
 		private void ToggleInterlace()
 		{
-			Gf.ShowRunning_ShowInterlace = ((Gf.ShowRunning_ShowInterlace <= 0) ? 1 : 0);
+			Gf.Show.InterlaceToggled = ((Gf.Show.InterlaceToggled <= 0) ? 1 : 0);
 			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
 		private void ToggleVerticalAlignment()
 		{
-			if (Gf.ShowRunning_ShowVerticalAlign == 0)
+			if (Gf.Show.VerticalAlignOffset == 0)
 			{
-				Gf.ShowRunning_ShowVerticalAlign = 1;
+				Gf.Show.VerticalAlignOffset = 1;
 			}
-			else if (Gf.ShowRunning_ShowVerticalAlign == 1)
+			else if (Gf.Show.VerticalAlignOffset == 1)
 			{
-				Gf.ShowRunning_ShowVerticalAlign = 2;
+				Gf.Show.VerticalAlignOffset = 2;
 			}
-			else if (Gf.ShowRunning_ShowVerticalAlign == 2)
+			else if (Gf.Show.VerticalAlignOffset == 2)
 			{
-				Gf.ShowRunning_ShowVerticalAlign = 0;
+				Gf.Show.VerticalAlignOffset = 0;
 			}
 			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
 		private void ToggleShowLyrics()
 		{
-			if (Gf.ShowRunning_ShowLyrics == 0)
+			if (Gf.Show.LyricsOffset == 0)
 			{
-				Gf.ShowRunning_ShowLyrics = 1;
+				Gf.Show.LyricsOffset = 1;
 			}
-			else if (Gf.ShowRunning_ShowLyrics == 1)
+			else if (Gf.Show.LyricsOffset == 1)
 			{
-				Gf.ShowRunning_ShowLyrics = 2;
+				Gf.Show.LyricsOffset = 2;
 			}
-			else if (Gf.ShowRunning_ShowLyrics == 2)
+			else if (Gf.Show.LyricsOffset == 2)
 			{
-				Gf.ShowRunning_ShowLyrics = 0;
+				Gf.Show.LyricsOffset = 0;
 			}
 			ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
@@ -1715,9 +1715,9 @@ namespace Axicultus;
 			Gf.LoadIndividualFormatData(ref InItem, InFormatString);
 			if (Gf.ShowLiveCam & !FirstItemBeingProcessed)
 			{
-				if (Gf.GetMediaLocation(InItem) != Gf.CurrentMediaLocation || Gf.CurrentMediaLocation == "")
+				if (Gf.GetMediaLocation(InItem) != Gf.Show.MediaLocation || Gf.Show.MediaLocation == "")
 				{
-					Gf.CurrentMediaLocation = "";
+					Gf.Show.MediaLocation = "";
 				}
 				if (itemTypeCode == "P")
 				{
@@ -1878,7 +1878,7 @@ namespace Axicultus;
 
 		private bool Media_NextItemHasSameMedia()
 		{
-			if (Gf.CurrentMediaLocation == "" || Gf.LiveItem.CurItemNo == Gf.TotalWorshipListItems || Gf.StartPresAt == Gf.TotalWorshipListItems)
+			if (Gf.Show.MediaLocation == "" || Gf.LiveItem.CurItemNo == Gf.TotalWorshipListItems || Gf.StartPresAt == Gf.TotalWorshipListItems)
 			{
 				return false;
 			}
@@ -1903,7 +1903,7 @@ namespace Axicultus;
 				int inMediaCaptureDeviceNumber = DataUtil.StringToInt(Gf.ExtractHeaderInfo(FormatString, 55, '>'));
 				string inMediaOutputMonitorName = Gf.ExtractHeaderInfo(FormatString, 56, '>');
 				string mediaLocation = Gf.GetMediaLocation(inMediaOption, inTitle, Title, inUseDefaultFormat, nextItemType, inMediaLocation, inMediaCaptureDeviceNumber);
-				return Gf.CurrentMediaLocation == mediaLocation &&
+				return Gf.Show.MediaLocation == mediaLocation &&
 					ResolveLiveMedia(inMediaOutputMonitorName).DeviceName == liveMediaPlacement.DeviceName;
 			}
 			catch
@@ -1914,7 +1914,7 @@ namespace Axicultus;
 
 		private static void ResetMediaSettings()
 		{
-			Gf.CurrentMediaLocation = "";
+			Gf.Show.MediaLocation = "";
 		}
 
 		private void Start_ItemRotate(int InRotateGap, string InRotateTimings, MediaBackgroundStyle MediaBackground)
@@ -1929,12 +1929,12 @@ namespace Axicultus;
 				ItemRotationNextTiming = Gf.LiveItem.RotateGap;
 			}
 			ItemRotationNextSlideNumber = 1;
-			Gf.MediaDoRotate = ((MediaBackground != 0) ? true : false);
+			Gf.Show.MediaDoRotate = ((MediaBackground != 0) ? true : false);
 			if (Gf.LiveItem.RotateStyle == 2)
 			{
 				if (Gf.LiveItem.RotateTotal == 0)
 				{
-					if (Gf.MediaDoRotate)
+					if (Gf.Show.MediaDoRotate)
 					{
 						RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_GetMediaTimings);
 						Gf.LiveItem.RotateTotal = intLiveMediaDuration;
@@ -1960,11 +1960,11 @@ namespace Axicultus;
 					int mediaDuration = intLiveMediaDuration;
 					if (mediaDuration != Gf.LiveItem.RotateTotal)
 					{
-						Gf.MediaDoRotate = false;
+						Gf.Show.MediaDoRotate = false;
 					}
 				}
 			}
-			Gf.MediaLiveItemStartTime = DateTime.Now;
+			Gf.Show.MediaStartTime = DateTime.Now;
 			CurItemRotates = true;
 			TimerRotate.Start();
 		}
@@ -1979,9 +1979,9 @@ namespace Axicultus;
 		{
 			if ((Gf.AutoRotateOn && CurItemRotates) || Gf.RestartCurrentItem)
 			{
-				if (!Gf.MediaDoRotate)
+				if (!Gf.Show.MediaDoRotate)
 				{
-					Gf.MediaPlayedLapseTime = DateTime.Now.Subtract(Gf.MediaLiveItemStartTime);
+					Gf.Show.MediaPlayedTime = DateTime.Now.Subtract(Gf.Show.MediaStartTime);
 				}
 				DoRotate();
 			}
@@ -2002,7 +2002,7 @@ namespace Axicultus;
 				}
 				else
 				{
-					if (!(Gf.MediaPlayedLapseTime.TotalSeconds > 0.0) || !(Gf.MediaPlayedLapseTime.TotalSeconds >= (double)ItemRotationNextTiming))
+					if (!(Gf.Show.MediaPlayedTime.TotalSeconds > 0.0) || !(Gf.Show.MediaPlayedTime.TotalSeconds >= (double)ItemRotationNextTiming))
 					{
 						break;
 					}
@@ -2023,7 +2023,7 @@ namespace Axicultus;
 					{
 						if (targetItemIndex == Gf.LiveItem.CurItemNo)
 						{
-							ItemRotationNextTiming = (int)Gf.MediaPlayedLapseTime.TotalSeconds + Gf.LiveItem.RotateGap;
+							ItemRotationNextTiming = (int)Gf.Show.MediaPlayedTime.TotalSeconds + Gf.LiveItem.RotateGap;
 							Gf.LiveItem.CurSlide = 1;
 							MoveToSlideLiveItem(Gf.LiveItem, KeyDirection.Refresh);
 							if (Gf.ShowRunning)
@@ -2036,7 +2036,7 @@ namespace Axicultus;
 						prevRefMode = Gf.ReferenceAlertSource;
 						Gf.ReferenceAlertSource = ((targetItemIndex != Gf.LiveItem.CurItemNo) ? Gf.ReferenceAlertSource : 0);
 						LoadWorshipListItemToLive(targetItemIndex, 1, ImageTransitionControl.TransitionAction.AsStored);
-						Gf.MediaLiveItemStartTime = DateTime.Now;
+						Gf.Show.MediaStartTime = DateTime.Now;
 						Gf.ReferenceAlertSource = prevRefMode;
 						if (Gf.ShowRunning)
 						{
@@ -2056,11 +2056,11 @@ namespace Axicultus;
 				}
 				break;
 			case 2:
-				if ((!(Gf.MediaPlayedLapseTime.TotalSeconds > 0.0) || !(Gf.MediaPlayedLapseTime.TotalSeconds >= (double)ItemRotationNextTiming)) && !(Gf.MediaPlayedLapseTime.TotalSeconds >= (double)Gf.LiveItem.RotateTotal))
+				if ((!(Gf.Show.MediaPlayedTime.TotalSeconds > 0.0) || !(Gf.Show.MediaPlayedTime.TotalSeconds >= (double)ItemRotationNextTiming)) && !(Gf.Show.MediaPlayedTime.TotalSeconds >= (double)Gf.LiveItem.RotateTotal))
 				{
 					break;
 				}
-				if (Gf.MediaPlayedLapseTime.TotalSeconds >= (double)Gf.LiveItem.RotateTotal)
+				if (Gf.Show.MediaPlayedTime.TotalSeconds >= (double)Gf.LiveItem.RotateTotal)
 				{
 					TimerRotate.Stop();
 					int targetItemIndex = ImplementAutoRotateOption();
@@ -2068,12 +2068,12 @@ namespace Axicultus;
 					{
 						prevRefMode = Gf.ReferenceAlertSource;
 						Gf.ReferenceAlertSource = ((targetItemIndex != Gf.LiveItem.CurItemNo) ? Gf.ReferenceAlertSource : 0);
-						if (Gf.MediaLengthAsRotateLength)
+						if (Gf.Show.MediaLengthAsRotateLength)
 						{
 							RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_StopItem);
 						}
 						LoadWorshipListItemToLive(targetItemIndex, 1, ImageTransitionControl.TransitionAction.AsStored);
-						Gf.MediaLiveItemStartTime = DateTime.Now;
+						Gf.Show.MediaStartTime = DateTime.Now;
 						Gf.ReferenceAlertSource = prevRefMode;
 						if (Gf.ShowRunning)
 						{

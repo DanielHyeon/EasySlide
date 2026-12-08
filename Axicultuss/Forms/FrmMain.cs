@@ -4653,7 +4653,7 @@ public partial class FrmMain : Form
         if (ValidateWorshipListItems(ShowErrorMessage: true) < 0)
         {
             Gf.ShowRunning = true;
-            Gf.ResetShowRunningSettings();
+            Gf.Show.ResetToggles();
             Gf.ResetPowerPointShowState();
             mainPptRunItemPath = null;
             UpdateWorshipShowIcons();
@@ -4810,7 +4810,7 @@ public partial class FrmMain : Form
         if (ValidateWorshipListItems(ShowErrorMessage: true) < 0)
         {
             Gf.ShowRunning = true;
-            Gf.ResetShowRunningSettings();
+            Gf.Show.ResetToggles();
             UpdateWorshipShowIcons();
             SaveShowOptions = false;
             DisplayInfo.SizeLaunchDisplay();

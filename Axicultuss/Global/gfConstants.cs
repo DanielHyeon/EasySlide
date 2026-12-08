@@ -841,6 +841,8 @@ namespace Axicultus;
 
 		public static readonly AlertState Alert = new();
 
+		public static readonly LiveShowState Show = new();
+
 		public static string ParentalAlertHeading = "Parental Alert:";
 
 		public static int ParentalAlertDuration = 20;
@@ -957,8 +959,6 @@ namespace Axicultus;
 
 		private static readonly HashSet<string> MediaTitles = [with(StringComparer.OrdinalIgnoreCase)];
 		private static readonly Dictionary<(string Title, string Extension), MediaFileInfo> MediaByTitleAndExtension = [];
-
-		public static TimeSpan MediaPlayedLapseTime = new(0L);
 
 		public static int OutlineFontSizeThreshold = 55;
 
@@ -1078,20 +1078,6 @@ namespace Axicultus;
 
 		public static int PowerpointListingStyle = 0;
 		public static PowerPointSortOrder PowerPointSourceOrder = PowerPointSortOrder.HymnNumber;
-
-		public static int ShowRunning_ShowVerticalAlign = 0;
-
-		public static int ShowRunning_ShowInterlace = 0;
-
-		public static int ShowRunning_ShowNotations = 0;
-
-		public static int ShowRunning_ShowLyrics = 0;
-
-		public static int ShowRunning_ShowSongHeadings = 0;
-
-		public static int ShowRunning_UseOutlineFont = 0;
-
-		public static int ShowRunning_UseShadowFont = 0;
 
 		public static bool LaunchShowUpdateDone = false;
 
@@ -1261,8 +1247,6 @@ namespace Axicultus;
 
 		public static string MediaLocation = "";
 
-		public static string CurrentMediaLocation = "";
-
 		public static int MediaOption = 0;
 
 		public static int MediaVolume = 50;
@@ -1278,12 +1262,6 @@ namespace Axicultus;
 		public static int MediaCaptureDeviceNumber = 1;
 
 		public static string MediaOutputMonitorName = "";
-
-		public static bool MediaDoRotate = false;
-
-		public static bool MediaLengthAsRotateLength = false;
-
-		public static DateTime MediaLiveItemStartTime = default(DateTime);
 
 		public static double NotationFontFactor = 0.75;
 

@@ -291,7 +291,7 @@ namespace Axicultus;
 			LoadSavedData();
 
 			DisplayInfo.SizeLaunchDisplay();
-			ResetShowRunningSettings();
+			Show.ResetToggles();
 
 			AlertsDataFile = RootAxicultusDir + DefaultDBDir + DefaultAlertsFilename;
 			ParentalDataFile = RootAxicultusDir + DefaultDBDir + DefaultParentalFilename;
