@@ -31,18 +31,25 @@ namespace Axicultus;
 
 		private bool PlayerOK = false;
 
-		public FrmMediaPlayerControl()
+		private readonly MediaPlayerSettings settings;
+
+		// The item whose media is set; null for the session's default media.
+		private readonly SongSettings item;
+
+		public FrmMediaPlayerControl(MediaPlayerSettings settings, SongSettings item = null)
 		{
+			this.settings = settings;
+			this.item = item;
 			InitializeComponent();
 			UiText.ApplyTo(this);
 		}
 
 		private void FrmMediaPlayerControl_Load(object sender, EventArgs e)
 		{
-			groupBox1.Enabled = ((!(Gf.Temp_MediaItemType == "M") || Gf.MPC_Type != MPCType.Individual) ? true : false);
-			if (Gf.MPC_Type == MPCType.Individual)
+			groupBox1.Enabled = item?.Type != "M";
+			if (item != null)
 			{
-				Text = (Gf.Temp_MediaTitle1 != "") ? UiText.Format(nameof(FrmMediaPlayerControl), "TitleForItem", Gf.Temp_MediaTitle1) : UiText.Get(nameof(FrmMediaPlayerControl), "$this.Text");
+				Text = (item.Title != "") ? UiText.Format(nameof(FrmMediaPlayerControl), "TitleForItem", item.Title) : UiText.Get(nameof(FrmMediaPlayerControl), "$this.Text");
 			}
 			else
 			{
@@ -52,16 +59,16 @@ namespace Axicultus;
 			Gf.LoadBlankCaptureDevices(ref cbCaptureDevices);
 			InitMediaPlayer();
 			LoadOutputMonitors();
-			tbSourceLocation.Text = Gf.Temp_MediaLocation;
-			cbCaptureDevices.SelectedIndex = Gf.Temp_MediaCaptureDeviceNumber - 1;
-			TrackBarVolume.Value = (((Gf.Temp_MediaVolume >= 0) & (Gf.Temp_MediaVolume <= 100)) ? Gf.Temp_MediaVolume : 50);
-			TrackBarBalance.Value = (((Gf.Temp_MediaBalance >= -100) & (Gf.Temp_MediaBalance <= 100)) ? Gf.Temp_MediaBalance : 0);
-			cbMute.Checked = ((Gf.Temp_MediaMute > 0) ? true : false);
-			cbRepeat.Checked = ((Gf.Temp_MediaRepeat > 0) ? true : false);
-			cbWidescreen.Checked = ((Gf.Temp_MediaWidescreen > 0) ? true : false);
+			tbSourceLocation.Text = settings.Location;
+			cbCaptureDevices.SelectedIndex = settings.CaptureDeviceNumber - 1;
+			TrackBarVolume.Value = (((settings.Volume >= 0) & (settings.Volume <= 100)) ? settings.Volume : 50);
+			TrackBarBalance.Value = (((settings.Balance >= -100) & (settings.Balance <= 100)) ? settings.Balance : 0);
+			cbMute.Checked = ((settings.Mute > 0) ? true : false);
+			cbRepeat.Checked = ((settings.Repeat > 0) ? true : false);
+			cbWidescreen.Checked = ((settings.Widescreen > 0) ? true : false);
 			LabelMediaType.Text = "";
 			LabelResolution.Text = "";
-			AssignSourceOption(Gf.Temp_MediaOption);
+			AssignSourceOption(settings.Option);
 			ApplySoundControls(ApplyMute: false);
 			TimerTrack.Start();
 			InitLoad = false;
@@ -102,7 +109,7 @@ namespace Axicultus;
 
 		private void LoadOutputMonitors()
 		{
-			MonitorPicker.Populate(cbOutputMonitor, DisplayInfo.GetDisplays(), MonitorPurpose.Media, Gf.Temp_MediaOutputMonitorName);
+			MonitorPicker.Populate(cbOutputMonitor, DisplayInfo.GetDisplays(), MonitorPurpose.Media, settings.OutputMonitorName);
 		}
 
 		private void EnableMediaControls(bool MediaOn)
@@ -251,7 +258,7 @@ namespace Axicultus;
 					switch (selectedSourceOption)
 					{
 					case 1:
-						Option1MediaFile = Gf.GetMediaFileName(Gf.Temp_MediaTitle1, Gf.Temp_MediaTitle2);
+						Option1MediaFile = Gf.GetMediaFileName(item?.Title ?? "", item?.Title2 ?? "");
 						if (Option1MediaFile == "")
 						{
 							SourceOption1.Text = UiText.Get(nameof(FrmMediaPlayerControl), "PlayByItemTitle");
@@ -371,15 +378,15 @@ namespace Axicultus;
 
 		private void BtnOK_Click(object sender, EventArgs e)
 		{
-			Gf.Temp_MediaOption = GetSelectedSourceOption();
-			Gf.Temp_MediaLocation = DataUtil.Trim(tbSourceLocation.Text);
-			Gf.Temp_MediaCaptureDeviceNumber = cbCaptureDevices.SelectedIndex + 1;
-			Gf.Temp_MediaOutputMonitorName = MonitorPicker.SelectedId(cbOutputMonitor) ?? "";
-			Gf.Temp_MediaVolume = TrackBarVolume.Value;
-			Gf.Temp_MediaBalance = TrackBarBalance.Value;
-			Gf.Temp_MediaMute = (cbMute.Checked ? 1 : 0);
-			Gf.Temp_MediaRepeat = (cbRepeat.Checked ? 1 : 0);
-			Gf.Temp_MediaWidescreen = (cbWidescreen.Checked ? 1 : 0);
+			settings.Option = GetSelectedSourceOption();
+			settings.Location = DataUtil.Trim(tbSourceLocation.Text);
+			settings.CaptureDeviceNumber = cbCaptureDevices.SelectedIndex + 1;
+			settings.OutputMonitorName = MonitorPicker.SelectedId(cbOutputMonitor) ?? "";
+			settings.Volume = TrackBarVolume.Value;
+			settings.Balance = TrackBarBalance.Value;
+			settings.Mute = (cbMute.Checked ? 1 : 0);
+			settings.Repeat = (cbRepeat.Checked ? 1 : 0);
+			settings.Widescreen = (cbWidescreen.Checked ? 1 : 0);
 		}
 
 		private int GetSelectedSourceOption()
@@ -559,3 +566,17 @@ namespace Axicultus;
 			}
 		}
 	}
+
+/// <summary>The media settings FrmMediaPlayerControl edits: the session's defaults or one item's.</summary>
+public sealed class MediaPlayerSettings
+{
+	public int Option;
+	public string Location = "";
+	public int CaptureDeviceNumber = 1;
+	public string OutputMonitorName = "";
+	public int Volume = 50;
+	public int Balance;
+	public int Mute;
+	public int Repeat;
+	public int Widescreen;
+}

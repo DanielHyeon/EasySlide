@@ -1343,30 +1343,6 @@ namespace Axicultus;
 
 		public static DateTime MediaLiveItemStartTime = default(DateTime);
 
-		public static string Temp_MediaItemType = "";
-
-		public static string Temp_MediaTitle1 = "";
-
-		public static string Temp_MediaTitle2 = "";
-
-		public static string Temp_MediaLocation = "";
-
-		public static int Temp_MediaOption = 0;
-
-		public static int Temp_MediaVolume = 50;
-
-		public static int Temp_MediaBalance = 0;
-
-		public static int Temp_MediaMute = 0;
-
-		public static int Temp_MediaRepeat = 0;
-
-		public static int Temp_MediaWidescreen = 0;
-
-		public static int Temp_MediaCaptureDeviceNumber = 1;
-
-		public static string Temp_MediaOutputMonitorName = "";
-
 		public static double NotationFontFactor = 0.75;
 
 		public static string Lookup_NameSelected;
@@ -1520,8 +1496,6 @@ namespace Axicultus;
 		public static KeyDirection MainAction_MoveToItemKeyDirection = KeyDirection.Refresh;
 
 		public static ImageTransitionControl.TransitionAction MainAction_SongChanged_Transaction = ImageTransitionControl.TransitionAction.AsStored;
-
-		public static MPCType MPC_Type = MPCType.Session;
 
 		private static string DefaultBackgroundID = "";
 
