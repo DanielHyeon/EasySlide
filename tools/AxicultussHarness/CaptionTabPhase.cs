@@ -387,7 +387,7 @@ internal static partial class Program
 
             // ---- one step per key press ----
             Stage("captiontab keys");
-            Gf.GlobalHookKey_Arrow = true; // (the flag only: this run installs no hook)
+            Gf.Shortcuts.GlobalArrow = true; // (the flag only: this run installs no hook)
             try
             {
                 console.ReleaseFocus();
@@ -397,7 +397,7 @@ internal static partial class Program
                 Check(handled && Gf.OutputItem.CurSlide == before,
                     $"with the global arrow hook on, an arrow in the tab is the hook's: the tab does not step (slide {before} -> {Gf.OutputItem.CurSlide}): " + State());
             }
-            finally { Gf.GlobalHookKey_Arrow = false; }
+            finally { Gf.Shortcuts.GlobalArrow = false; }
             {
                 int before = Gf.OutputItem.CurSlide;
                 Press(console.Surface, SwInput.Key.Up);

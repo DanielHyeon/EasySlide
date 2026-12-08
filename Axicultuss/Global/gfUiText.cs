@@ -187,7 +187,7 @@ namespace Axicultus;
 
 		public static void Control_Enter(Control InControl)
 		{
-			InControl.BackColor = UseFocusedTextRegionColour ? FocusedTextRegionColour : NormalTextRegionBackColour;
+			InControl.BackColor = OperatorScreen.UseFocusedTextRegionColour ? OperatorScreen.FocusedTextRegionColour : NormalTextRegionBackColour;
 			if (InControl.Name == "Main_QuickFind")
 			{
 				((TextBox)InControl).SelectAll();
@@ -201,7 +201,7 @@ namespace Axicultus;
 
 		public static void SetEnterColour(ref Color InBackground)
 		{
-			InBackground = UseFocusedTextRegionColour ? FocusedTextRegionColour : NormalTextRegionBackColour;
+			InBackground = OperatorScreen.UseFocusedTextRegionColour ? OperatorScreen.FocusedTextRegionColour : NormalTextRegionBackColour;
 		}
 
 		public static void SetLeaveColor(ref Color InBackground)

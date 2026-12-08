@@ -31,7 +31,7 @@ public partial class FrmMain
     /// Single gate for the new look: revert switch on (design D3) and no
     /// Windows high contrast theme (design D7).
     /// </summary>
-    private static bool IsModernUiActive => Gf.UseModernMainUi && !SystemInformation.HighContrast;
+    private static bool IsModernUiActive => Gf.OperatorScreen.UseModernMainUi && !SystemInformation.HighContrast;
 
     // Status line of the live column (design D10), created only in the new look.
     private FlowLayoutPanel liveStatusRow;
@@ -596,9 +596,9 @@ public partial class FrmMain
     /// </summary>
     private void GetLyricsSelectionColours(Panel lyricsPanel, out Color textColour, out Color backColour)
     {
-        textColour = Gf.TextRegionSlideTextColour;
-        backColour = Gf.TextRegionSlideBackColour;
-        if (!IsModernUiActive || !AreSelectedSlideColoursDefault())
+        textColour = Gf.OperatorScreen.TextRegionSlideTextColour;
+        backColour = Gf.OperatorScreen.TextRegionSlideBackColour;
+        if (!IsModernUiActive || !Gf.OperatorScreen.SlideColoursAreDefault)
         {
             return;
         }
@@ -622,13 +622,6 @@ public partial class FrmMain
         }
     }
 
-    // Compare ARGB values: colours loaded from the registry are not named colours,
-    // so Color equality with Color.Red / Color.Yellow would always be false.
-    private static bool AreSelectedSlideColoursDefault()
-    {
-        return Gf.TextRegionSlideTextColour.ToArgb() == Gf.DefaultTextRegionSlideTextColour.ToArgb()
-            && Gf.TextRegionSlideBackColour.ToArgb() == Gf.DefaultTextRegionSlideBackColour.ToArgb();
-    }
 
     // ----- Shortcut keys in button tooltips (design D13) -----
 
@@ -655,7 +648,7 @@ public partial class FrmMain
         (cbOutputClear, () => Menu_ClearScreen.ShortcutKeys),
         (cbGoLive, () => Menu_StartShow.ShortcutKeys),
         // Preview header.
-        (btnToOutput, () => Gf.GlobalHookKey_F8 ? Keys.F8 : Keys.None), // global hook: CopyPreviewToOutput
+        (btnToOutput, () => Gf.Shortcuts.GlobalF8 ? Keys.F8 : Keys.None), // global hook: CopyPreviewToOutput
         (btnToLive, NoShortcut),            // F7 hook also turns black off and does not start the show
         (btnToOutputMoveNext, NoShortcut),  // F11 also starts the show
         // Preview tool row.
@@ -691,7 +684,7 @@ public partial class FrmMain
     /// </summary>
     private Keys EffectiveBlackScreenKey()
     {
-        return Menu_BlackScreen.ShortcutKeys == Keys.F9 || Gf.GlobalHookKey_F9 ? Keys.F9 : Keys.None;
+        return Menu_BlackScreen.ShortcutKeys == Keys.F9 || Gf.Shortcuts.GlobalF9 ? Keys.F9 : Keys.None;
     }
 
     private void CaptureShortcutTooltipBases()

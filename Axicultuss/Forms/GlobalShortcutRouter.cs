@@ -12,10 +12,10 @@ internal sealed class GlobalShortcutRouter(
     {
         bool enabled = e.KeyCode switch
         {
-            Keys.F7 => Gf.GlobalHookKey_F7,
-            Keys.F8 => Gf.GlobalHookKey_F8,
-            Keys.F9 => Gf.GlobalHookKey_F9,
-            Keys.F10 => Gf.GlobalHookKey_F10,
+            Keys.F7 => Gf.Shortcuts.GlobalF7,
+            Keys.F8 => Gf.Shortcuts.GlobalF8,
+            Keys.F9 => Gf.Shortcuts.GlobalF9,
+            Keys.F10 => Gf.Shortcuts.GlobalF10,
             _ => false
         };
         if (enabled && postFunction(e.KeyCode) && e.KeyCode is Keys.F9 or Keys.F10)
@@ -39,7 +39,7 @@ internal sealed class GlobalShortcutRouter(
     internal void OnArrowKey(object sender, KeyEventArgs e)
     {
         if (e.KeyCode is Keys.Up or Keys.Down && !Typing &&
-            (Gf.GlobalHookKey_Arrow || (e.Control && Gf.GlobalHookKey_CtrlArrow)))
+            (Gf.Shortcuts.GlobalArrow || (e.Control && Gf.Shortcuts.GlobalCtrlArrow)))
             postArrow(e.KeyCode, e.Control);
     }
 

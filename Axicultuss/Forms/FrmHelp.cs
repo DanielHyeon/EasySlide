@@ -17,7 +17,7 @@ public partial class FrmHelp : Form
 
     private void FrmHelp_Load(object sender, EventArgs e)
     {
-        int keyBoardOption = Gf.KeyBoardOption;
+        int keyBoardOption = Gf.Shortcuts.KeyboardOption;
         if (keyBoardOption == 1)
         {
             label_FirstItem.Text = UiText.Get(nameof(FrmHelp), "LeftArrow");

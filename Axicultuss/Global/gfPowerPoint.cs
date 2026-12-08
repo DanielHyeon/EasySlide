@@ -1054,7 +1054,7 @@ internal unsafe partial class Gf
 
 		public static void ReMapKeyBoard(ref Keys InKey)
 		{
-			if (KeyBoardOption != 1)
+			if (Shortcuts.KeyboardOption != 1)
 			{
 				return;
 			}

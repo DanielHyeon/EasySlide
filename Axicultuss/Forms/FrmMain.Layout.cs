@@ -182,7 +182,7 @@ public partial class FrmMain : Form
         BuildEditHistoryMenuItems();
         EnableEditHistory();
         SetAutoRotateButtons();
-        PreviewNotations(Gf.PreviewArea_ShowNotations);
+        PreviewNotations(Gf.OperatorScreen.PreviewShowNotations);
         SetNotesPreview(NotesChecked: false);
         AlertWindow.OnMessage += AlertWindow_OnMessage;
         Text = "Axicultuss" + ((Gf.UserString != "") ? (" - " + Gf.UserString) : "");
@@ -197,7 +197,7 @@ public partial class FrmMain : Form
 
     private void ResizeOutputBottomPanel()
     {
-        ResizeSampleScreen(panelOutputBottom, OutputHolder, OutputBack, Gf.ShowLyricsMonitorAlertBox);
+        ResizeSampleScreen(panelOutputBottom, OutputHolder, OutputBack, Gf.OperatorScreen.ShowLyricsMonitorAlertBox);
     }
 
     private void ResizeSampleScreen(Panel InPanelContainer, Panel InHolder, Panel InBack, bool AdjustForIndicator)
@@ -824,7 +824,7 @@ public partial class FrmMain : Form
         statusStripMain.Items[2].Image = (Gf.DualMonitorMode ? DualMonIcon : SingleMonIcon);
         statusStripMain.Items[2].Text = outputText;
         statusStripMain.Items[2].ToolTipText = Gf.OutputMonitorText;
-        if (Gf.KeyBoardOption == 1)
+        if (Gf.Shortcuts.KeyboardOption == 1)
         {
             statusStripMain.Items[3].Image = Keyboard1Icon;
             statusStripMain.Items[3].ToolTipText = UiText.Get(nameof(FrmMain), "AlternateKeys");
@@ -870,7 +870,7 @@ public partial class FrmMain : Form
         }
         int summaryWidth = splitContainerMain.Panel1.Width + 1;
         int previewWidth = splitContainer2.Panel1.Width + 2;
-        int keyboardWidth = (Gf.KeyBoardOption == 1) ? 40 : 0;
+        int keyboardWidth = (Gf.Shortcuts.KeyboardOption == 1) ? 40 : 0;
         int noticeWidth = 0;
         // Available, not Visible: Visible reads false while the strip has no room to place the label.
         if (errorNoticeLabel != null && errorNoticeLabel.Available)

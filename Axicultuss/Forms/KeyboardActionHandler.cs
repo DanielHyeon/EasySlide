@@ -136,7 +136,7 @@ public class KeyboardActionHandler(FrmMain form)
                 _form.ManualMoveToItem(item, KeyDirection.NextOne);
                 break;
             case Keys.Up:
-                if (!Gf.GlobalHookKey_CtrlArrow && !Gf.GlobalHookKey_Arrow)
+                if (!Gf.Shortcuts.GlobalCtrlArrow && !Gf.Shortcuts.GlobalArrow)
                 {
                     _form.MoveToSlide(item, KeyDirection.PrevOne);
                 }
@@ -148,7 +148,7 @@ public class KeyboardActionHandler(FrmMain form)
                 _form.MoveToSlide(item, KeyDirection.LastOne);
                 break;
             case Keys.Down:
-                if (!Gf.GlobalHookKey_CtrlArrow && !Gf.GlobalHookKey_Arrow)
+                if (!Gf.Shortcuts.GlobalCtrlArrow && !Gf.Shortcuts.GlobalArrow)
                 {
                     _form.MoveToSlide(item, KeyDirection.NextOne);
                 }
@@ -234,23 +234,23 @@ public class KeyboardActionHandler(FrmMain form)
     {
         switch (key)
         {
-            case Keys.F7 when Gf.GlobalHookKey_F7:
+            case Keys.F7 when Gf.Shortcuts.GlobalF7:
                 if (Gf.PreviewItem.ItemID != "")
                 {
                     _form.CopyPreviewToOutput();
                     _form.BeginInvoke(new Action(() => { _form.LiveBlack(Gf.Show.Black = false); }));
                 }
                 break;
-            case Keys.F8 when Gf.GlobalHookKey_F8:
+            case Keys.F8 when Gf.Shortcuts.GlobalF8:
                 if (Gf.PreviewItem.ItemID != "")
                 {
                     _form.CopyPreviewToOutput();
                 }
                 break;
-            case Keys.F9 when Gf.GlobalHookKey_F9:
+            case Keys.F9 when Gf.Shortcuts.GlobalF9:
                 _form.LiveBlack(!Gf.Show.Black);
                 break;
-            case Keys.F10 when Gf.GlobalHookKey_F10:
+            case Keys.F10 when Gf.Shortcuts.GlobalF10:
                 _form.LiveBlack(!Gf.Show.Black);
                 break;
         }
@@ -261,7 +261,7 @@ public class KeyboardActionHandler(FrmMain form)
     /// </summary>
     public void HandleGlobalArrowKey(Keys key, bool controlPressed)
     {
-        bool shouldHandle = Gf.GlobalHookKey_Arrow || (controlPressed && Gf.GlobalHookKey_CtrlArrow);
+        bool shouldHandle = Gf.Shortcuts.GlobalArrow || (controlPressed && Gf.Shortcuts.GlobalCtrlArrow);
 
         if (!shouldHandle)
             return;

@@ -136,8 +136,8 @@ internal static partial class Program
         await Settle(300);
         string beforeTyping = Output();
         SwInput.TextCompositionManager.StartComposition(new SwInput.TextComposition(SwInput.InputManager.Current, box, "192"));
-        bool hookWas = Gf.GlobalHookKey_Arrow;
-        Gf.GlobalHookKey_Arrow = true; // (the flag only: this run installs no hook; the router is called as the hook calls it)
+        bool hookWas = Gf.Shortcuts.GlobalArrow;
+        Gf.Shortcuts.GlobalArrow = true; // (the flag only: this run installs no hook; the router is called as the hook calls it)
         try
         {
             foreach (var key in new[] { Keys.Down, Keys.Down, Keys.Up }) router.OnArrowKey(router, new KeyEventArgs(key));
@@ -155,7 +155,7 @@ internal static partial class Program
                 $"on a choice of the settings window (keyboard {(SwInput.Keyboard.FocusedElement as Sw.FrameworkElement)?.Name}, window active {settings.IsActive}) " +
                 $"the arrows are not the hook's: the live output did not move ({beforeChoice} -> {Output()})");
         }
-        finally { Gf.GlobalHookKey_Arrow = hookWas; }
+        finally { Gf.Shortcuts.GlobalArrow = hookWas; }
 
         // Cancel: closed, nothing saved, the keyboard back on the worship list.
         ((Sw.Automation.Provider.IInvokeProvider)new Sw.Automation.Peers.ButtonAutomationPeer(Field<Sw.Controls.Button>(settings, "CancelButton")!)).Invoke();

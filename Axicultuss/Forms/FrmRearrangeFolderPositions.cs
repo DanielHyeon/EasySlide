@@ -91,15 +91,15 @@ namespace Axicultus;
 		private void OKBtn_Click(object sender, EventArgs e)
 		{
 			Cursor = Cursors.WaitCursor;
-			string inName = Gf.Folders[Gf.JumpToA].Name;
-			string inName2 = Gf.Folders[Gf.JumpToB].Name;
-			string inName3 = Gf.Folders[Gf.JumpToC].Name;
+			string inName = Gf.Folders[Gf.Shortcuts.JumpToA].Name;
+			string inName2 = Gf.Folders[Gf.Shortcuts.JumpToB].Name;
+			string inName3 = Gf.Folders[Gf.Shortcuts.JumpToC].Name;
 			if (Gf.SwapFolderNumbers(SongFolder))
 			{
 				Gf.LoadFolderNamesArray();
-				Gf.JumpToA = Gf.GetFolderNumber(inName);
-				Gf.JumpToB = Gf.GetFolderNumber(inName2);
-				Gf.JumpToC = Gf.GetFolderNumber(inName3);
+				Gf.Shortcuts.JumpToA = Gf.GetFolderNumber(inName);
+				Gf.Shortcuts.JumpToB = Gf.GetFolderNumber(inName2);
+				Gf.Shortcuts.JumpToC = Gf.GetFolderNumber(inName3);
 				base.DialogResult = DialogResult.OK;
 			}
 			else

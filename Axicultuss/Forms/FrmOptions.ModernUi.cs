@@ -16,7 +16,7 @@ namespace Axicultus;
 /// </summary>
 public partial class FrmOptions
 {
-    private static bool IsModernUiActive => Gf.UseModernMainUi && !SystemInformation.HighContrast;
+    private static bool IsModernUiActive => Gf.OperatorScreen.UseModernMainUi && !SystemInformation.HighContrast;
 
     // Image list of the modern look for the lists (same size and index layout as imageListSys) and the cells
     // it holds: an ImageList keeps, not copies, its images, so they live as long as the list.

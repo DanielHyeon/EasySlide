@@ -611,18 +611,6 @@ namespace Axicultus;
 
 		public static bool SplashScreenFront = false;
 
-		public static bool PreviewArea_ShowNotations = true;
-
-		/// <summary>
-		/// daniel ?占쎄꼍?占쎈굹 ?占쎌뒪???占쎌씪??1?占쎌뵫 ?占쎌뼱?占?RichEditBox??蹂댁뿬以꾨븣
-		/// RichEditBox??borderStyle??FixedSingle:1占??占쎄쾬?占쏙옙? None:0 ?占쎈줈 ??寃껋씤吏 寃곗젙
-		/// </summary>
-		public static bool PreviewArea_LineBetweenScreens = true;
-
-		public static int PreviewArea_FontSize = 8;
-
-		private static int BibleText_FontSize = 8;
-
 		public static readonly Color SelectedTextColour = Color.Red;
 
 		public static readonly Color NormalTextColour = BlackScreenColour;
@@ -646,36 +634,13 @@ namespace Axicultus;
 		public static bool UseSongNumbers = false;
 
 
-		public static bool UseFocusedTextRegionColour = true;
-
 		public static readonly Color TransparentColour = Color.FromArgb(255, 16, 0, 16);
 
 		public static readonly Color BlackScreenColour = Color.FromArgb(255, 0, 0, 0);
 
-		public static Color FocusedTextRegionColour = Color.FromArgb(-2097921);
-
 		public static Color NormalTextRegionBackColour = Color.Black;
 
-		// Built-in defaults of the selected-slide colours (single source; also used to detect user changes).
-		public static readonly Color DefaultTextRegionSlideTextColour = Color.Red;
-
-		public static readonly Color DefaultTextRegionSlideBackColour = Color.Yellow;
-
-		public static Color TextRegionSlideTextColour = DefaultTextRegionSlideTextColour;
-
-		public static Color TextRegionSlideBackColour = DefaultTextRegionSlideBackColour;
-
-		// Modern main form look (preview/live colour split). Registry: options\ModernMainUi.
-		// Missing value or registry read failure = modern look; 0 or a value that is not a positive number = previous look (see LoadSavedData).
-		public static bool UseModernMainUi = true;
-
 		public static readonly List<MediaExtension> MediaFileExtensions = [];
-
-		public static int JumpToA = 1;
-
-		public static int JumpToB = 2;
-
-		public static int JumpToC = 3;
 
 		public static string OUTPPPrefix;
 
@@ -695,14 +660,6 @@ namespace Axicultus;
 		public static string OUTPPFullPath = "";
 
 		public static string PREPPFullPath = "";
-
-		public static bool UsePowerpointTab = false;
-
-		public static bool UseMediaTab = false;
-
-		public static bool ShowLyricsMonitorAlertBox = false;
-
-		public static int KeyBoardOption = 0;
 
 		public static int TotalMainEditHistory = 0;
 
@@ -737,29 +694,7 @@ namespace Axicultus;
 
         //public static int LyricsMonitorNumber = 0;
         
-		public static bool GlobalHookKey_F7 = false;
-
-        public static bool GlobalHookKey_F8 = false;
-
-        public static bool GlobalHookKey_F9 = false;
-
-        public static bool GlobalHookKey_F10 = false;
-
-        public static bool GlobalHookKey_Arrow = false;
-
-        public static bool GlobalHookKey_CtrlArrow = false;
-
 		public static readonly MonitorSettings Monitors = new();
-
-		public static string EditMainFontName;
-
-		public static int EditMainFontSize = 12;
-
-		public static int EditNotationFontSize = 10;
-
-		public static string InfoMainFontName;
-
-		public static int InfoMainFontSize = 12;
 
 		public static bool InfoMainShowAllButtons = false;
 
@@ -807,6 +742,12 @@ namespace Axicultus;
 		public static readonly ShowFlowOptions Flow = new();
 
 		public static readonly TextLayoutOptions TextLayout = new();
+
+		public static readonly ShortcutOptions Shortcuts = new();
+
+		public static readonly OperatorScreenOptions OperatorScreen = new();
+
+		public static readonly EditorFontOptions EditorFonts = new();
 
 		public static int ThumbImagesPerRow = 3;
 

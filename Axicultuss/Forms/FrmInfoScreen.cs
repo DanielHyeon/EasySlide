@@ -320,8 +320,8 @@ namespace Axicultus;
 			Gf.BuildFontsList(ref ComboFontName);
 			Gf.BuildFontSizeList(ref ComboMainFontSize);
 			Gf.BuildFontSizeList(ref ComboNotationFontSize);
-			ComboFontName.Text = Gf.InfoMainFontName;
-			ComboMainFontSize.Text = Gf.InfoMainFontSize.ToString();
+			ComboFontName.Text = Gf.EditorFonts.InfoMainName;
+			ComboMainFontSize.Text = Gf.EditorFonts.InfoMainSize.ToString();
 			ComboNotationFontSize.Text = InfoNotationFontSize.ToString();
 			InitFontsLists = false;
 			ApplyFonts();
@@ -728,26 +728,24 @@ namespace Axicultus;
 		{
 			if (!InitFontsLists)
 			{
-				Gf.InfoMainFontSize = DataUtil.StringToInt(ComboMainFontSize.Text);
-				if (Gf.InfoMainFontSize is < 6 or > 20)
+				Gf.EditorFonts.InfoMainSize = DataUtil.StringToInt(ComboMainFontSize.Text);
+				if (Gf.EditorFonts.InfoMainSize is < EditorFontOptions.MinSize or > EditorFontOptions.MaxSize)
 				{
-					Gf.InfoMainFontSize = 12;
+					Gf.EditorFonts.InfoMainSize = 12;
 				}
 				InfoNotationFontSize = DataUtil.StringToInt(ComboNotationFontSize.Text);
-				if (InfoNotationFontSize is < 6 or > 20)
+				if (InfoNotationFontSize is < EditorFontOptions.MinSize or > EditorFontOptions.MaxSize)
 				{
 					InfoNotationFontSize = 10;
 				}
-				MainFont = Gf.GetNewFont(ComboFontName.Text, Gf.InfoMainFontSize, InBold: false, InItalic: false, InUnderline: false, ShowErrorMsg: false);
-				Gf.InfoMainFontName = MainFont.Name;
+				MainFont = Gf.GetNewFont(ComboFontName.Text, Gf.EditorFonts.InfoMainSize, InBold: false, InItalic: false, InUnderline: false, ShowErrorMsg: false);
+				Gf.EditorFonts.InfoMainName = MainFont.Name;
 				tbLyrics1.Font = MainFont;
 				tbLyrics2.Font = MainFont;
 				tbWorkspace.Font = MainFont;
 				tbTempSpace.Font = MainFont;
-				NotationFont = Gf.GetNewFont(Gf.InfoMainFontName, InfoNotationFontSize, InBold: false, InItalic: false, InUnderline: false, ShowErrorMsg: false);
-				RegUtil.SaveRegValue("options", "InfoMainFontName", Gf.InfoMainFontName);
-				RegUtil.SaveRegValue("options", "InfoMainFontSize", Gf.InfoMainFontSize);
-				// The InfoScreen notation font size has no registry key that is read back, so it is not saved.
+				NotationFont = Gf.GetNewFont(Gf.EditorFonts.InfoMainName, InfoNotationFontSize, InBold: false, InItalic: false, InUnderline: false, ShowErrorMsg: false);
+				Gf.EditorFonts.SaveInfoScreen();
 			}
 		}
 

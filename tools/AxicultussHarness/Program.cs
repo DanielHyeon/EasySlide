@@ -180,10 +180,10 @@ internal static partial class Program
         }
         // No system-wide keyboard hook from the harness: the PC stays in use while it runs (Form1_Load installs the
         // hooks only when one of these options is on).
-        Log("INFO", $"global key options in the copy: F7={Gf.GlobalHookKey_F7} F8={Gf.GlobalHookKey_F8} F9={Gf.GlobalHookKey_F9} " +
-            $"F10={Gf.GlobalHookKey_F10} Arrow={Gf.GlobalHookKey_Arrow} CtrlArrow={Gf.GlobalHookKey_CtrlArrow}; all off for this run");
-        Gf.GlobalHookKey_F7 = Gf.GlobalHookKey_F8 = Gf.GlobalHookKey_F9 = Gf.GlobalHookKey_F10 = false;
-        Gf.GlobalHookKey_Arrow = Gf.GlobalHookKey_CtrlArrow = false;
+        Log("INFO", $"global key options in the copy: F7={Gf.Shortcuts.GlobalF7} F8={Gf.Shortcuts.GlobalF8} F9={Gf.Shortcuts.GlobalF9} " +
+            $"F10={Gf.Shortcuts.GlobalF10} Arrow={Gf.Shortcuts.GlobalArrow} CtrlArrow={Gf.Shortcuts.GlobalCtrlArrow}; all off for this run");
+        Gf.Shortcuts.GlobalF7 = Gf.Shortcuts.GlobalF8 = Gf.Shortcuts.GlobalF9 = Gf.Shortcuts.GlobalF10 = false;
+        Gf.Shortcuts.GlobalArrow = Gf.Shortcuts.GlobalCtrlArrow = false;
 
         // No drag and drop from Explorer (OLE, past the message filter): a drop on the worship list would add files and
         // open decks where they really are. Again once shown and on every idle tick, for controls made later.
