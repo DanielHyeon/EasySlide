@@ -36,4 +36,6 @@
   <data name="EntryAdded" xml:space="preserve"><value>Praise book entry added: {0}</value></data>
   <data name="EntriesRemoved" xml:space="preserve"><value>Praise book entries removed: {0} songs</value></data>
   <data name="Cleared" xml:space="preserve"><value>Praise book list cleared.</value></data>
+  <data name="SavedAsCopy" xml:space="preserve"><value>'{0}' was changed in Axicultuss after it was opened here, so it was not written over. This praise book was saved as '{1}'.</value></data>
+  <data name="Failed" xml:space="preserve"><value>Praise book '{0}': {1}</value></data>
 </root>

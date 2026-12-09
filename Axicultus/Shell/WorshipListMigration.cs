@@ -22,11 +22,13 @@ internal static class WorshipListMigration
 
     public static void Run(string ownDirectory, string? notesDirectory, string sharedDirectory, Func<string?> systemId)
     {
-        Move(ownDirectory, notesDirectory, sharedDirectory, systemId);
-        Move(Path.Combine(ownDirectory, "Trash"), null, Path.Combine(sharedDirectory, "Trash"), systemId);
+        MoveAll(ownDirectory, sharedDirectory, (bytes, name) => Convert(bytes, name, notesDirectory, systemId));
+        MoveAll(Path.Combine(ownDirectory, "Trash"), Path.Combine(sharedDirectory, "Trash"), (bytes, name) => Convert(bytes, name, null, systemId));
     }
 
-    private static void Move(string source, string? notesDirectory, string target, Func<string?> systemId)
+    /// <summary>Moves every *.json of <paramref name="source"/> into <paramref name="target"/> once, as above;
+    /// <paramref name="convert"/> turns a file's bytes (and its name) into the shared format, or throws to leave it.</summary>
+    internal static void MoveAll(string source, string target, Func<byte[], string, ServiceListDocument> convert)
     {
         string[] files;
         try { files = Directory.Exists(source) ? Directory.GetFiles(source, "*.json") : []; }
@@ -38,7 +40,7 @@ internal static class WorshipListMigration
 
         foreach (var file in files)
         {
-            try { MoveOne(file, notesDirectory, target, systemId); }
+            try { MoveOne(file, target, convert); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException)
             {
                 Trace.WriteLine($"Cannot move the worship list {file}: {ex.Message}");
@@ -46,7 +48,7 @@ internal static class WorshipListMigration
         }
     }
 
-    private static void MoveOne(string file, string? notesDirectory, string target, Func<string?> systemId)
+    private static void MoveOne(string file, string target, Func<byte[], string, ServiceListDocument> convert)
     {
         var name = Path.GetFileNameWithoutExtension(file);
         var migrated = Path.Combine(Path.GetDirectoryName(file)!, "Migrated");
@@ -56,7 +58,7 @@ internal static class WorshipListMigration
         var done = File.Exists(receipt) && File.ReadAllLines(receipt) is [var read, var written] && read == stamp ? written : null;
         if (done is null || !File.Exists(Path.Combine(target, done)))
         {
-            var document = Convert(bytes, name, notesDirectory, systemId); // a file that cannot be read stays where it is
+            var document = convert(bytes, name); // a file that cannot be read stays where it is
             Directory.CreateDirectory(target);
             bool Taken(string candidate) => File.Exists(Path.Combine(target, candidate + ".json"));
             var listName = done is not null && !Taken(Path.GetFileNameWithoutExtension(done)) ? Path.GetFileNameWithoutExtension(done)
@@ -72,12 +74,15 @@ internal static class WorshipListMigration
         File.Move(file, kept);
     }
 
+    /// <summary>The document when the file is already in the shared format, otherwise null.</summary>
+    internal static ServiceListDocument? SharedFormat(JsonElement root)
+        => root.ValueKind == JsonValueKind.Object && root.TryGetProperty("version", out _) ? ServiceListDocument.ReadJson(root.GetRawText()) : null;
+
     private static ServiceListDocument Convert(byte[] bytes, string name, string? notesDirectory, Func<string?> systemId)
     {
         using var json = JsonDocument.Parse(bytes);
         var root = json.RootElement;
-        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("version", out _))
-            return ServiceListDocument.ReadJson(root.GetRawText()); // already the shared format
+        if (SharedFormat(root) is { } shared) return shared;
 
         var session = root.ValueKind == JsonValueKind.Object ? root.Deserialize<SavedSession>() : null;
         var rows = session is not null ? session.Items : root.Deserialize<WorshipListItemDto[]>();

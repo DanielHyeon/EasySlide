@@ -43,6 +43,39 @@ public class PraiseBookIndexViewModelTests
         => new(new PraiseBookIndexService(), store, songs);
 
     [Fact]
+    public async Task SavingABookChangedInAxicultussGoesToACopyAndADiskErrorIsShown()
+    {
+        var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"Axicultus_PBVM_{Guid.NewGuid():N}");
+        try
+        {
+            var store = new PraiseBookStore(dir);
+            await store.SaveAsync("주일", [new PraiseBookIndexEntry("찬송", 12, 7)]);
+            var sut = CreateSut(store);
+            await sut.OpenBookCommand.ExecuteAsync("주일");
+            var path = System.IO.Path.Combine(dir, "주일.json");
+            var other = Axicultus.Module.ServiceListDocument.ReadJson(await System.IO.File.ReadAllTextAsync(path)) with { Notes = "Axicultuss" };
+            other.Save(path);
+
+            sut.AddEntry(new PraiseBookIndexEntry("새 곡", 3, 8));
+            await sut.SaveAsCommand.ExecuteAsync("주일");
+
+            sut.CurrentBookName.Should().Be("주일 (WPF)");
+            sut.StatusText.Should().Contain("주일 (WPF)");
+            (await store.LoadAsync("주일")).Should().ContainSingle("Axicultuss's book is not written over");
+            (await store.LoadAsync("주일 (WPF)")).Should().HaveCount(2);
+
+            await System.IO.File.WriteAllTextAsync(path, "{ \"version\": 2, \"items\": [");
+            await sut.SaveAsCommand.ExecuteAsync("주일");
+            sut.StatusText.Should().Contain("주일", "a damaged file is reported, not thrown at the window");
+            sut.CurrentBookName.Should().Be("주일 (WPF)");
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Constructor_BuildsGroupsFromSongs()
     {
         var sut = CreateSut(

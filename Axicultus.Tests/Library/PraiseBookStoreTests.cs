@@ -42,12 +42,82 @@ public sealed class PraiseBookStoreTests : IDisposable
         Assert.Throws<InvalidDataException>(() => PraiseBookDocument.Build("old", [new("same <title>", 2)], songs, true));
     }
 
+    // a067: the books live in the shared folder (<working folder>\Admin\PraiseBooks\Json) in Axicultuss's format;
+    // the books older builds kept in the profile move there once.
     [Fact]
-    public async Task JsonWithoutSongIdRemainsReadable()
+    public async Task OwnBooksMoveOnceIntoTheSharedFolder_AClashGetsWpfAndTheOriginalIsKept()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"Axicultus_PB_Move_{Guid.NewGuid():N}");
+        try
+        {
+            var settings = CreateSettings(root);
+            Directory.CreateDirectory(_dir);
+            await File.WriteAllTextAsync(Path.Combine(_dir, "old.json"), """[{"Title":"Grace","Number":42}]""");
+            await File.WriteAllTextAsync(Path.Combine(_dir, "주일예배.json"), """[{"Title":"은혜","Number":7,"SongId":101}]""");
+            await File.WriteAllTextAsync(Path.Combine(_dir, "broken.json"), "{ not json");
+            var legacyDir = Path.Combine(root, "Admin", "PraiseBooks");
+            Directory.CreateDirectory(legacyDir);
+            await File.WriteAllTextAsync(Path.Combine(legacyDir, "주일예배.esp"), SampleLegacyEsp("D123", "은혜로다"));
+
+            var store = new PraiseBookStore(_dir, settings, () => "7bc46510be87");
+            store.ListNames().Should().Equal("old", "주일예배", "주일예배 (WPF)");
+            (await store.LoadAsync("old")).Should().Equal(new PraiseBookIndexEntry("Grace", 42));
+            (await store.LoadAsync("주일예배")).Single().Title.Should().Be("은혜로다", "the book Axicultuss has stays as it is");
+            (await store.LoadAsync("주일예배 (WPF)")).Should().Equal(new PraiseBookIndexEntry("은혜", 7, 101));
+
+            var shared = Path.Combine(legacyDir, "Json");
+            var copy = Axicultus.Module.ServiceListDocument.ReadJson(await File.ReadAllTextAsync(Path.Combine(shared, "주일예배 (WPF).json")));
+            copy.SystemId.Should().Be("7bc46510be87");
+            copy.Items.Single().Should().Be(new Axicultus.Module.ServiceListEntry("D101", "은혜", "", "7"));
+            File.Exists(Path.Combine(_dir, "Migrated", "주일예배.json")).Should().BeTrue("the original is kept");
+            File.Exists(Path.Combine(_dir, "broken.json")).Should().BeTrue("a file that cannot be read stays where it is");
+
+            // Once: the next start (a new store) makes no second copy.
+            new PraiseBookStore(_dir, settings, () => null).ListNames().Should().Equal("old", "주일예배", "주일예배 (WPF)");
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task ASaveKeepsWhatAxicultussWroteAndRefusesABookChangedSinceItWasRead()
     {
         Directory.CreateDirectory(_dir);
-        await File.WriteAllTextAsync(Path.Combine(_dir, "old.json"), """[{"Title":"Grace","Number":42}]""");
-        (await new PraiseBookStore(_dir).LoadAsync("old")).Should().Equal(new PraiseBookIndexEntry("Grace", 42));
+        var path = Path.Combine(_dir, "주일.json");
+        await File.WriteAllTextAsync(path, """
+            { "version": 2, "systemId": "abc", "formatData": { "region1FontSize": 30 }, "notes": "메모",
+              "items": [ { "itemId": "D7", "title": "찬송", "folder": "Hymns", "formatData": { "displayNumber": "12" }, "future": 1 } ] }
+            """);
+        var store = new PraiseBookStore(_dir);
+        var book = await store.LoadAsync("주일");
+        book.Should().Equal(new PraiseBookIndexEntry("찬송", 12, 7));
+
+        await store.SaveAsync("주일", [.. book, new PraiseBookIndexEntry("새 곡", 3, 8)]);
+        var saved = Axicultus.Module.ServiceListDocument.ReadJson(await File.ReadAllTextAsync(path));
+        saved.SystemId.Should().Be("abc");
+        saved.Notes.Should().Be("메모");
+        saved.FormatData.Should().Be("47=30>");
+        saved.Items[0].Folder.Should().Be("Hymns");
+        saved.Items[0].Extensions!.Should().ContainKey("future");
+        saved.Items[1].Should().Be(new Axicultus.Module.ServiceListEntry("D8", "새 곡", "", "3"));
+
+        (saved with { Notes = "Axicultuss" }).Save(path);
+        await store.Invoking(s => s.SaveAsync("주일", book)).Should().ThrowAsync<Axicultus.Module.ServiceListChangedException>();
+        Axicultus.Module.ServiceListDocument.ReadJson(await File.ReadAllTextAsync(path)).Notes.Should().Be("Axicultuss");
+    }
+
+    [Fact]
+    public async Task ADamagedBookOpensEmptyAndIsNotWrittenOver()
+    {
+        Directory.CreateDirectory(_dir);
+        var path = Path.Combine(_dir, "깨진.json");
+        await File.WriteAllTextAsync(path, "{ \"version\": 2, \"items\": [");
+        var store = new PraiseBookStore(_dir);
+        (await store.LoadAsync("깨진")).Should().BeEmpty();
+        await store.Invoking(s => s.SaveAsync("깨진", [new PraiseBookIndexEntry("곡", 1, 1)])).Should().ThrowAsync<IOException>();
+        (await File.ReadAllTextAsync(path)).Should().Be("{ \"version\": 2, \"items\": [");
     }
 
     [Fact]
