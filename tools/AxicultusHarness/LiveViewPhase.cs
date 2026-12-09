@@ -77,6 +77,17 @@ internal static partial class Program
             $"the panel's header and rail toggles say \"{toggleTip}\" (tooltip and name); both View menu items checked");
         SaveWindowPicture(_main, "liveview-default.png");
 
+        // The least window width keeps the open panel and the live column in the window.
+        _main.Width = 700; // below any least width: the window takes its MinWidth
+        await Settle(1500);
+        var outputHost = Named<FrameworkElement>("OutputColumnHost");
+        double outputRight = outputHost.TranslatePoint(new Point(outputHost.ActualWidth, 0), panelBody).X;
+        Check(_main.ActualWidth > 780 && outputHost.ActualWidth >= 200 && outputRight <= 1 && panelBody.IsVisible,
+            $"at the least width ({_main.ActualWidth:0} DIP, MinWidth {_main.MinWidth:0}) the live column ({outputHost.ActualWidth:0} DIP) ends before the panel");
+        SaveWindowPicture(_main, "liveview-narrowest.png");
+        _main.Width = 1600;
+        await Settle(1000);
+
         // One click picks, a double click sends (a062 decisions).
         Ctx("liveview pick and send");
         var list = Logical(_main).OfType<ListView>().First(l => l.Name == "QueueList");

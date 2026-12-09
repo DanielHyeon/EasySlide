@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,6 +13,7 @@ namespace Axicultus.Wpf;
 public partial class MainWindow
 {
     private const double PreviewRailWidth = 28;
+    private const double DefaultMinWidth = 780; // MainWindow.xaml MinWidth
     private GridLength _expandedPreviewWidth = new(50, GridUnitType.Star);
     private int _unifiedSearchRequest;
 
@@ -22,6 +24,19 @@ public partial class MainWindow
         LocationChanged += (_, _) => UnifiedSearchPopup.IsOpen = false;
         SizeChanged += (_, _) => UnifiedSearchPopup.IsOpen = false;
         Deactivated += (_, _) => UnifiedSearchPopup.IsOpen = false;
+        ItemSettingsPanel.SizeChanged += (_, _) => FitMinWidthToItemSettingsPanel();
+        FitMinWidthToItemSettingsPanel();
+    }
+
+    // The window is never narrower than the console's least widths plus the item settings panel (or its rail), so the
+    // open panel does not push the live column off the window (as FrmMain widens its MinimumSize).
+    private void FitMinWidthToItemSettingsPanel()
+    {
+        if (ClassicFrmMainConsole.ActualWidth <= 0) return;
+        double console = ClassicFrmMainConsole.ColumnDefinitions.Take(3).Sum(column => column.Width.IsAbsolute ? column.Width.Value : column.MinWidth)
+            + ItemSettingsPanel.ActualWidth;
+        double around = ActualWidth - ClassicFrmMainConsole.ActualWidth; // the window frame
+        MinWidth = Math.Max(DefaultMinWidth, Math.Ceiling(console + around));
     }
 
     private void ItemSettingsToggle_Click(object sender, RoutedEventArgs e)
