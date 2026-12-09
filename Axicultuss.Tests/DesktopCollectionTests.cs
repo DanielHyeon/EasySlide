@@ -12,6 +12,18 @@ namespace Axicultus.Tests;
 public class DesktopCollectionTests
 {
     [Fact]
+    public void DocumentListCountIsTheLastFillAfterClear()
+    {
+        // The document generators loop to Count: a shorter list after a longer one must not keep the old rows.
+        var songs = new Axicultus.Global.DocumentItemList();
+        for (int i = 1; i <= 5; i++) songs[i].Title = "long " + i;
+        songs.Clear();
+        for (int i = 1; i <= 2; i++) songs[i].Title = "short " + i;
+        Assert.Equal(2, songs.Count);
+        Assert.Equal("short 2", songs[2].Title);
+    }
+
+    [Fact]
     public void SourceCdIndexesUseRealRowsAndSparseSongNumbers()
     {
         string file = Path.GetTempFileName();

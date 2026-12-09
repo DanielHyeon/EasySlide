@@ -320,9 +320,9 @@ public partial class FrmGenerateHtml : Form
 				int progressPercent = 0;
 
 				using DbConnection connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
-				for (int i = 0; i < Gf.TotalPraiseBookItems; i++)
+				for (int i = 0; i < Gf.DocumentSongs.Count; i++)
 				{
-					progressPercent = (i + 1) * 100 / Gf.TotalPraiseBookItems;
+					progressPercent = (i + 1) * 100 / Gf.DocumentSongs.Count;
 					ProgressBar1.Value = ((progressPercent > 100) ? 100 : progressPercent);
 					CurrentSong = i + 1;
 					LookupSong(connection);
