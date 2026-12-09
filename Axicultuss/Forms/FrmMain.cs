@@ -302,11 +302,11 @@ public partial class FrmMain : Form
     private void ResizetabControlLists()
     {
         ResizeTabList(tabControlLists, WorshipListItems, ToolBarMargin: true);
-        ResizeComboAndToolBar(tabControlLists, ref SessionList, ref panelWorshipList1);
-        RelocateRightToolBar(WorshipListItems, ref panelWorshipList2);
+        ResizeComboAndToolBar(tabControlLists, SessionList, panelWorshipList1);
+        RelocateRightToolBar(WorshipListItems, panelWorshipList2);
         ResizeTabList(tabControlLists, PraiseBookItems, ToolBarMargin: true);
-        ResizeComboAndToolBar(tabControlLists, ref PraiseBook, ref panelPraiseBook1);
-        RelocateRightToolBar(PraiseBookItems, ref panelPraiseBook2);
+        ResizeComboAndToolBar(tabControlLists, PraiseBook, panelPraiseBook1);
+        RelocateRightToolBar(PraiseBookItems, panelPraiseBook2);
         SetWorshipPraiseListColWidth();
     }
 
@@ -317,54 +317,54 @@ public partial class FrmMain : Form
         InList.Width = ((InList.Width < 60) ? 60 : InList.Width);
     }
 
-    private static void ResizeComboAndToolBar(TabControl InTabControl, ref ComboBox InCombo)
+    private static void ResizeComboAndToolBar(TabControl InTabControl, ComboBox InCombo)
     {
         Panel InToolBarPanel = new();
         InToolBarPanel.Width = 0;
         InToolBarPanel.Height = 1;
-        ResizeComboAndToolBar(InTabControl, ref InCombo, ref InToolBarPanel);
+        ResizeComboAndToolBar(InTabControl, InCombo, InToolBarPanel);
     }
 
-    private static void ResizeComboAndToolBar(TabControl InTabControl, ref ComboBox InCombo, ref Panel InToolBarPanel)
+    private static void ResizeComboAndToolBar(TabControl InTabControl, ComboBox InCombo, Panel InToolBarPanel)
     {
         InCombo.Width = InTabControl.Width - (InToolBarPanel.Width + 15);
         InCombo.Width = ((InCombo.Width < 60) ? 60 : InCombo.Width);
         InToolBarPanel.Left = InCombo.Left + InCombo.Width + 1;
     }
 
-    private static void RelocateRightToolBar(ListView InListView, ref Panel InToolBarPanel)
+    private static void RelocateRightToolBar(ListView InListView, Panel InToolBarPanel)
     {
         InToolBarPanel.Left = InListView.Left + InListView.Width + 3;
     }
 
     private void SetAutoRotateButtons()
     {
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.Flow.AutoRotateStyle == 0) ? Main_Rotate0.Name : ((Gf.Flow.AutoRotateStyle == 1) ? Main_Rotate1.Name : ((Gf.Flow.AutoRotateStyle != 2) ? Main_Rotate3.Name : Main_Rotate2.Name)), SelectedBtn: ref Main_RotateStyle, InMenuItem1: Main_Rotate0, InMenuItem2: Main_Rotate1, InMenuItem3: Main_Rotate2, InMenuItem4: Main_Rotate3);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.Flow.AutoRotateStyle == 0) ? Main_Rotate0.Name : ((Gf.Flow.AutoRotateStyle == 1) ? Main_Rotate1.Name : ((Gf.Flow.AutoRotateStyle != 2) ? Main_Rotate3.Name : Main_Rotate2.Name)), SelectedBtn: Main_RotateStyle, InMenuItem1: Main_Rotate0, InMenuItem2: Main_Rotate1, InMenuItem3: Main_Rotate2, InMenuItem4: Main_Rotate3);
         Main_NoRotate.Checked = !Gf.Flow.AutoRotateOn;
     }
 
     private void UpdateDefaultFields()
     {
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ListFormat.ShowSongHeadings == 0) ? Def_HeadNoTitles.Name : ((Gf.ListFormat.ShowSongHeadings != 1) ? Def_HeadFirstScreen.Name : Def_HeadAllTitles.Name), SelectedBtn: ref Def_Head, InMenuItem1: Def_HeadNoTitles, InMenuItem2: Def_HeadAllTitles, InMenuItem3: Def_HeadFirstScreen);
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ListFormat.ShowSongHeadingsAlign == 1) ? Def_HeadAlignAsR2.Name : ((Gf.ListFormat.ShowSongHeadingsAlign == 2) ? Def_HeadAlignLeft.Name : ((Gf.ListFormat.ShowSongHeadingsAlign == 3) ? Def_HeadAlignCentre.Name : ((Gf.ListFormat.ShowSongHeadingsAlign != 4) ? Def_HeadAlignAsR1.Name : Def_HeadAlignRight.Name))), SelectedBtn: ref Def_HeadAlign, InMenuItem1: Def_HeadAlignAsR1, InMenuItem2: Def_HeadAlignAsR2, InMenuItem3: Def_HeadAlignLeft, InMenuItem4: Def_HeadAlignCentre, InMenuItem5: Def_HeadAlignRight);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ListFormat.ShowSongHeadings == 0) ? Def_HeadNoTitles.Name : ((Gf.ListFormat.ShowSongHeadings != 1) ? Def_HeadFirstScreen.Name : Def_HeadAllTitles.Name), SelectedBtn: Def_Head, InMenuItem1: Def_HeadNoTitles, InMenuItem2: Def_HeadAllTitles, InMenuItem3: Def_HeadFirstScreen);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ListFormat.ShowSongHeadingsAlign == 1) ? Def_HeadAlignAsR2.Name : ((Gf.ListFormat.ShowSongHeadingsAlign == 2) ? Def_HeadAlignLeft.Name : ((Gf.ListFormat.ShowSongHeadingsAlign == 3) ? Def_HeadAlignCentre.Name : ((Gf.ListFormat.ShowSongHeadingsAlign != 4) ? Def_HeadAlignAsR1.Name : Def_HeadAlignRight.Name))), SelectedBtn: Def_HeadAlign, InMenuItem1: Def_HeadAlignAsR1, InMenuItem2: Def_HeadAlignAsR2, InMenuItem3: Def_HeadAlignLeft, InMenuItem4: Def_HeadAlignCentre, InMenuItem5: Def_HeadAlignRight);
         Def_Shadow.Checked = ((Gf.ListFormat.UseShadowFont == 1) ? true : false);
         Def_Outline.Checked = ((Gf.ListFormat.UseOutlineFont == 1) ? true : false);
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ListFormat.ShowLyrics == 0) ? Def_ShowRegion1.Name : ((Gf.ListFormat.ShowLyrics != 1) ? Def_ShowRegionBoth.Name : Def_ShowRegion2.Name), SelectedBtn: ref Def_Region, InMenuItem1: Def_ShowRegion1, InMenuItem2: Def_ShowRegion2, InMenuItem3: Def_ShowRegionBoth);
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ListFormat.ShowVerticalAlign == 0) ? Def_VAlignTop.Name : ((Gf.ListFormat.ShowVerticalAlign != 1) ? Def_VAlignBottom.Name : Def_VAlignCentre.Name), SelectedBtn: ref Def_VAlign, InMenuItem1: Def_VAlignTop, InMenuItem2: Def_VAlignCentre, InMenuItem3: Def_VAlignBottom);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ListFormat.ShowLyrics == 0) ? Def_ShowRegion1.Name : ((Gf.ListFormat.ShowLyrics != 1) ? Def_ShowRegionBoth.Name : Def_ShowRegion2.Name), SelectedBtn: Def_Region, InMenuItem1: Def_ShowRegion1, InMenuItem2: Def_ShowRegion2, InMenuItem3: Def_ShowRegionBoth);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ListFormat.ShowVerticalAlign == 0) ? Def_VAlignTop.Name : ((Gf.ListFormat.ShowVerticalAlign != 1) ? Def_VAlignBottom.Name : Def_VAlignCentre.Name), SelectedBtn: Def_VAlign, InMenuItem1: Def_VAlignTop, InMenuItem2: Def_VAlignCentre, InMenuItem3: Def_VAlignBottom);
         Def_Interlace.Checked = ((Gf.ListFormat.ShowInterlace == 1) ? true : false);
         Def_Notations.Checked = ((Gf.ListFormat.ShowNotations == 1) ? true : false);
         Def_ToZero.Checked = ((Gf.ListFormat.ShowCapoZero == 1) ? true : false);
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ListFormat.BackgroundMode == ImageMode.Tile) ? Def_ImageTile.Name : ((Gf.ListFormat.BackgroundMode != ImageMode.Centre) ? Def_ImageBestFit.Name : Def_ImageCentre.Name), SelectedBtn: ref Def_ImageMode, InMenuItem1: Def_ImageTile, InMenuItem2: Def_ImageCentre, InMenuItem3: Def_ImageBestFit);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ListFormat.BackgroundMode == ImageMode.Tile) ? Def_ImageTile.Name : ((Gf.ListFormat.BackgroundMode != ImageMode.Centre) ? Def_ImageBestFit.Name : Def_ImageCentre.Name), SelectedBtn: Def_ImageMode, InMenuItem1: Def_ImageTile, InMenuItem2: Def_ImageCentre, InMenuItem3: Def_ImageBestFit);
         UpdateDefaultNoImageButton();
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.Folders[0].FontAlign[0] == 1) ? Def_R1AlignLeft.Name : ((Gf.Folders[0].FontAlign[0] != 2) ? Def_R1AlignRight.Name : Def_R1AlignCentre.Name), SelectedBtn: ref Def_R1Align, InMenuItem1: Def_R1AlignLeft, InMenuItem2: Def_R1AlignCentre, InMenuItem3: Def_R1AlignRight);
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.Folders[0].FontAlign[1] == 1) ? Def_R2AlignLeft.Name : ((Gf.Folders[0].FontAlign[1] != 2) ? Def_R2AlignRight.Name : Def_R2AlignCentre.Name), SelectedBtn: ref Def_R2Align, InMenuItem1: Def_R2AlignLeft, InMenuItem2: Def_R2AlignCentre, InMenuItem3: Def_R2AlignRight);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.Folders[0].FontAlign[0] == 1) ? Def_R1AlignLeft.Name : ((Gf.Folders[0].FontAlign[0] != 2) ? Def_R1AlignRight.Name : Def_R1AlignCentre.Name), SelectedBtn: Def_R1Align, InMenuItem1: Def_R1AlignLeft, InMenuItem2: Def_R1AlignCentre, InMenuItem3: Def_R1AlignRight);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.Folders[0].FontAlign[1] == 1) ? Def_R2AlignLeft.Name : ((Gf.Folders[0].FontAlign[1] != 2) ? Def_R2AlignRight.Name : Def_R2AlignCentre.Name), SelectedBtn: Def_R2Align, InMenuItem1: Def_R2AlignLeft, InMenuItem2: Def_R2AlignCentre, InMenuItem3: Def_R2AlignRight);
         Def_BackColour.ForeColor = Gf.ListFormat.ShowScreenColour[0];
         Def_R1Colour.ForeColor = Gf.ListFormat.ShowFontColour[0];
         Def_R2Colour.ForeColor = Gf.ListFormat.ShowFontColour[1];
         UpdatingDefaultFields = true;
         Def_TransItem.SelectedIndex = Gf.ListFormat.ShowItemTransition;
         Def_TransSlides.SelectedIndex = Gf.ListFormat.ShowSlideTransition;
-        AssignMediaText(ref Def_AssignMedia, Gf.ListFormat.MediaOption);
+        AssignMediaText(Def_AssignMedia, Gf.ListFormat.MediaOption);
         UpdatingDefaultFields = false;
     }
 
@@ -585,14 +585,14 @@ public partial class FrmMain : Form
         }
         else if (name == "Def_R1Colour")
         {
-            if (Gf.SelectColorFromBtn(ref Def_R1Colour, ref Gf.ListFormat.ShowFontColour[0]))
+            if (Gf.SelectColorFromBtn(Def_R1Colour, ref Gf.ListFormat.ShowFontColour[0]))
             {
                 ApplyDefaultData(StartAtFirstSlide: false);
             }
         }
         else if (name == "Def_R2Colour")
         {
-            if (Gf.SelectColorFromBtn(ref Def_R2Colour, ref Gf.ListFormat.ShowFontColour[1]))
+            if (Gf.SelectColorFromBtn(Def_R2Colour, ref Gf.ListFormat.ShowFontColour[1]))
             {
                 ApplyDefaultData(StartAtFirstSlide: false);
             }
@@ -603,7 +603,7 @@ public partial class FrmMain : Form
         }
         else if (name == "Def_BackColour")
         {
-            if (Gf.SelectBackgroundColors(ref Def_BackColour, ref Gf.ListFormat.ShowScreenColour[0], ref Gf.ListFormat.ShowScreenColour[1], ref Gf.ListFormat.ShowScreenStyle, IsDefault: true))
+            if (Gf.SelectBackgroundColors(Def_BackColour, ref Gf.ListFormat.ShowScreenColour[0], ref Gf.ListFormat.ShowScreenColour[1], ref Gf.ListFormat.ShowScreenStyle, IsDefault: true))
             {
                 SetMainDefaultBackScreen();
                 Def_SetNoImage();
@@ -620,7 +620,7 @@ public partial class FrmMain : Form
         }
         else if (name == "Def_PanelTextColour")
         {
-            if (Gf.SelectColorFromBtn(ref Def_PanelTextColour, ref Gf.ListFormat.PanelTextColour))
+            if (Gf.SelectColorFromBtn(Def_PanelTextColour, ref Gf.ListFormat.PanelTextColour))
             {
                 UpdateDisplayPanelData(RefreshSlides: false);
             }
@@ -632,7 +632,7 @@ public partial class FrmMain : Form
         }
         else if (name == "Def_PanelBackColour")
         {
-            if (Gf.SelectColorFromBtn(ref Def_PanelBackColour, ref Gf.ListFormat.PanelBackColour))
+            if (Gf.SelectColorFromBtn(Def_PanelBackColour, ref Gf.ListFormat.PanelBackColour))
             {
                 UpdateDisplayPanelData(RefreshSlides: false);
             }
@@ -772,7 +772,7 @@ public partial class FrmMain : Form
                 SongsListIndexChanged();
             }
             Gf.GetSelectedIndex(SongsList, ref OutString);
-            Gf.SetMenuItem(ref CMenuSongs_Edit, OutString, UiText.Get(nameof(FrmMain), "EditItem"), UiText.Get(nameof(FrmMain), "Edit"), DisableWhenBlank: true);
+            Gf.SetMenuItem(CMenuSongs_Edit, OutString, UiText.Get(nameof(FrmMain), "EditItem"), UiText.Get(nameof(FrmMain), "Edit"), DisableWhenBlank: true);
             CMenuSongs.Show(SongsList, e.X, e.Y);
         }
         SongsList.Focus();
@@ -1008,12 +1008,12 @@ public partial class FrmMain : Form
                 if (name == "Ind_Reg1TopUpDown")
                 {
                     Gf.PreviewItem.Format.ShowFontVPosition[0] = (int)Ind_Reg1TopUpDown.Value;
-                    Gf.UpdatePosUpDowns(ref Ind_Reg1TopUpDown, ref Ind_Reg2TopUpDown, ref Ind_BottomUpDown, ref Gf.PreviewItem.Format.ShowFontVPosition[0], ref Gf.PreviewItem.Format.ShowFontVPosition[1], Gf.PreviewItem.Format.ShowBottomMargin);
+                    Gf.UpdatePosUpDowns(Ind_Reg1TopUpDown, Ind_Reg2TopUpDown, Ind_BottomUpDown, ref Gf.PreviewItem.Format.ShowFontVPosition[0], ref Gf.PreviewItem.Format.ShowFontVPosition[1], Gf.PreviewItem.Format.ShowBottomMargin);
                 }
                 else if (name == "Ind_Reg2TopUpDown")
                 {
                     Gf.PreviewItem.Format.ShowFontVPosition[1] = (int)Ind_Reg2TopUpDown.Value;
-                    Gf.UpdatePosUpDowns(ref Ind_Reg1TopUpDown, ref Ind_Reg2TopUpDown, ref Ind_BottomUpDown, ref Gf.PreviewItem.Format.ShowFontVPosition[0], ref Gf.PreviewItem.Format.ShowFontVPosition[1], Gf.PreviewItem.Format.ShowBottomMargin);
+                    Gf.UpdatePosUpDowns(Ind_Reg1TopUpDown, Ind_Reg2TopUpDown, Ind_BottomUpDown, ref Gf.PreviewItem.Format.ShowFontVPosition[0], ref Gf.PreviewItem.Format.ShowFontVPosition[1], Gf.PreviewItem.Format.ShowBottomMargin);
                 }
                 else if (name == "Ind_LeftUpDown")
                 {
@@ -1026,7 +1026,7 @@ public partial class FrmMain : Form
                 else if (name == "Ind_BottomUpDown")
                 {
                     Gf.PreviewItem.Format.ShowBottomMargin = (int)Ind_BottomUpDown.Value;
-                    Gf.UpdatePosUpDowns(ref Ind_Reg1TopUpDown, ref Ind_Reg2TopUpDown, ref Ind_BottomUpDown, ref Gf.PreviewItem.Format.ShowFontVPosition[0], ref Gf.PreviewItem.Format.ShowFontVPosition[1], Gf.PreviewItem.Format.ShowBottomMargin);
+                    Gf.UpdatePosUpDowns(Ind_Reg1TopUpDown, Ind_Reg2TopUpDown, Ind_BottomUpDown, ref Gf.PreviewItem.Format.ShowFontVPosition[0], ref Gf.PreviewItem.Format.ShowFontVPosition[1], Gf.PreviewItem.Format.ShowBottomMargin);
                 }
             }
             finally
@@ -1350,7 +1350,7 @@ public partial class FrmMain : Form
                 Gf.DocumentSongs[i].IdString = DataUtil.Trim(PraiseBookItems.Items[i - 1].SubItems[3].Text);
                 Gf.DocumentSongs[i].NumberAndInfo = "";
             }
-            if (persist) gfFileHelpers.SaveIndexFile(Gf.Paths.PraiseBookDir + Gf.OpenLists.PraiseBook + ".json", ref PraiseBookItems, UsageMode.PraiseBook, SaveAllItems: true, "", CurPraiseBookNotes);
+            if (persist) gfFileHelpers.SaveIndexFile(Gf.Paths.PraiseBookDir + Gf.OpenLists.PraiseBook + ".json", PraiseBookItems, UsageMode.PraiseBook, SaveAllItems: true, "", CurPraiseBookNotes);
         }
     }
 
@@ -1401,7 +1401,7 @@ public partial class FrmMain : Form
             Point point = default(Point);
             point = WorshipListItems.PointToClient(Cursor.Position);
             Gf.GetSelectedIndex(WorshipListItems, ref OutString);
-            Gf.SetMenuItem(ref CMenuWorship_Edit, OutString, UiText.Get(nameof(FrmMain), "EditItem"), UiText.Get(nameof(FrmMain), "Edit"), DisableWhenBlank: true);
+            Gf.SetMenuItem(CMenuWorship_Edit, OutString, UiText.Get(nameof(FrmMain), "EditItem"), UiText.Get(nameof(FrmMain), "Edit"), DisableWhenBlank: true);
             bool canPlayMedia = IsSelectedWorshipListMediaItem();
             CMenuWorship_Play.Enabled = canPlayMedia;
             CMenuWorship_PlayOnOutput.Enabled = canPlayMedia;
@@ -1631,7 +1631,7 @@ public partial class FrmMain : Form
             Point point = default(Point);
             point = PraiseBookItems.PointToClient(Cursor.Position);
             Gf.GetSelectedIndex(PraiseBookItems, ref OutString, "", 2);
-            Gf.SetMenuItem(ref CMenuPraiseB_Edit, OutString, UiText.Get(nameof(FrmMain), "EditItem"), UiText.Get(nameof(FrmMain), "Edit"), DisableWhenBlank: true);
+            Gf.SetMenuItem(CMenuPraiseB_Edit, OutString, UiText.Get(nameof(FrmMain), "EditItem"), UiText.Get(nameof(FrmMain), "Edit"), DisableWhenBlank: true);
             CMenuPraiseB.Show(PraiseBookItems, point);
         }
         else
@@ -3966,7 +3966,7 @@ public partial class FrmMain : Form
         }
         else if (extension is ".esw" or ".json")
         {
-            bool inserted = InsertIndexFileItems(FullPathFileName, ref WorshipListItems, AddToLocation, ref CurSessionNotes);
+            bool inserted = InsertIndexFileItems(FullPathFileName, WorshipListItems, AddToLocation, ref CurSessionNotes);
             if (inserted)
             {
                 SaveWorshipList(preloadPowerpoint);
@@ -5769,8 +5769,8 @@ public partial class FrmMain : Form
         if (frmOptions.BibleListChanged)
         {
             Refresh();
-            Gf.LoadBibleVersions(ref TabBibleVersions);
-            Gf.LoadBibleBooksList(TabBibleVersions, ref BookLookup, ShowSearchResultsLine: false, BibleText);
+            Gf.LoadBibleVersions(TabBibleVersions);
+            Gf.LoadBibleBooksList(TabBibleVersions, BookLookup, ShowSearchResultsLine: false, BibleText);
         }
         if (frmOptions.MaxHistoryListChanged)
         {
@@ -6101,7 +6101,7 @@ public partial class FrmMain : Form
 
     private void Main_RotateStyle_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Main_RotateStyle, e.ClickedItem.Name, Main_Rotate0, Main_Rotate1, Main_Rotate2, Main_Rotate3);
+        Gf.AssignDropDownItem(Main_RotateStyle, e.ClickedItem.Name, Main_Rotate0, Main_Rotate1, Main_Rotate2, Main_Rotate3);
         Gf.Flow.AutoRotateStyle = DataUtil.ObjToInt(Main_RotateStyle.Tag);
     }
 
@@ -6287,7 +6287,7 @@ public partial class FrmMain : Form
         BibleText.Text = "";
         HB_CurSelectedPassages = "";
         HB_CurSelectedTitle = "";
-        Gf.SearchBiblePassages(TabBibleVersions.SelectedIndex, ref BookLookup, Gf.Search.BibleQuery, ref BibleText, Gf.HB_ShowVerses);
+        Gf.SearchBiblePassages(TabBibleVersions.SelectedIndex, BookLookup, Gf.Search.BibleQuery, BibleText, Gf.HB_ShowVerses);
         Gf.Search.BibleQuery = null;
         HB_SequentialListing = false;
         HB_SearchInProgress = false;
@@ -7370,28 +7370,28 @@ public partial class FrmMain : Form
 
     private void Ind_Head_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Ind_Head, e.ClickedItem.Name, Ind_HeadNoTitles, Ind_HeadAllTitles, Ind_HeadFirstScreen);
+        Gf.AssignDropDownItem(Ind_Head, e.ClickedItem.Name, Ind_HeadNoTitles, Ind_HeadAllTitles, Ind_HeadFirstScreen);
         Gf.PreviewItem.Format.ShowSongHeadings = DataUtil.ObjToInt(Ind_Head.Tag);
         UpdateFormatData(StartAtFirstSlide: false);
     }
 
     private void Def_Head_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Def_Head, e.ClickedItem.Name, Def_HeadNoTitles, Def_HeadAllTitles, Def_HeadFirstScreen);
+        Gf.AssignDropDownItem(Def_Head, e.ClickedItem.Name, Def_HeadNoTitles, Def_HeadAllTitles, Def_HeadFirstScreen);
         Gf.ListFormat.ShowSongHeadings = DataUtil.ObjToInt(Def_Head.Tag);
         ApplyDefaultData(StartAtFirstSlide: false);
     }
 
     private void Ind_HeadAlign_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Ind_HeadAlign, e.ClickedItem.Name, Ind_HeadAlignAsR1, Ind_HeadAlignAsR2, Ind_HeadAlignLeft, Ind_HeadAlignCentre, Ind_HeadAlignRight);
+        Gf.AssignDropDownItem(Ind_HeadAlign, e.ClickedItem.Name, Ind_HeadAlignAsR1, Ind_HeadAlignAsR2, Ind_HeadAlignLeft, Ind_HeadAlignCentre, Ind_HeadAlignRight);
         Gf.PreviewItem.Format.ShowSongHeadingsAlign = DataUtil.ObjToInt(Ind_HeadAlign.Tag);
         UpdateFormatData(StartAtFirstSlide: false);
     }
 
     private void Def_HeadAlign_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Def_HeadAlign, e.ClickedItem.Name, Def_HeadAlignAsR1, Def_HeadAlignAsR2, Def_HeadAlignLeft, Def_HeadAlignCentre, Def_HeadAlignRight);
+        Gf.AssignDropDownItem(Def_HeadAlign, e.ClickedItem.Name, Def_HeadAlignAsR1, Def_HeadAlignAsR2, Def_HeadAlignLeft, Def_HeadAlignCentre, Def_HeadAlignRight);
         Gf.ListFormat.ShowSongHeadingsAlign = DataUtil.ObjToInt(Def_HeadAlign.Tag);
         ApplyDefaultData(StartAtFirstSlide: false);
     }
@@ -8167,7 +8167,7 @@ public partial class FrmMain : Form
             return;
         }
         if (e.ClickedItem != PP_ListStyle && e.ClickedItem != PP_PreviewStyle) return;
-        Gf.AssignDropDownItem(ref PP_ListType, e.ClickedItem.Name, PP_ListStyle, PP_PreviewStyle);
+        Gf.AssignDropDownItem(PP_ListType, e.ClickedItem.Name, PP_ListStyle, PP_PreviewStyle);
         Gf.Lists.PowerpointListingStyle = DataUtil.ObjToInt(PP_ListType.Tag);
         PowerpointStyle_Changed(RebuildPowerpointFolders: false);
     }

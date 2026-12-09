@@ -133,7 +133,7 @@ namespace Axicultus;
 
 		private RichTextBox tbWorkspace = new();
 
-		private RichTextBox tbTempSpace = new();
+		private readonly RichTextBox tbTempSpace = new();
 
 		private string Lyrics1SavedNotations = "";
 
@@ -321,9 +321,9 @@ namespace Axicultus;
 			SetChordsMenu = RegUtil.GetRegValue("settings", Reg_FormSetChordsMenu, 0) > 0;
 			SetMenuChordsMenu(SetChordsMenu);
 			ShowAllButtons(DataUtil.ObjToInt(RegUtil.GetRegValue("settings", "InfoMainShowAllButtons", 0)) > 0);
-			Gf.BuildFontsList(ref ComboFontName);
-			Gf.BuildFontSizeList(ref ComboMainFontSize);
-			Gf.BuildFontSizeList(ref ComboNotationFontSize);
+			Gf.BuildFontsList(ComboFontName);
+			Gf.BuildFontSizeList(ComboMainFontSize);
+			Gf.BuildFontSizeList(ComboNotationFontSize);
 			ComboFontName.Text = Gf.EditorFonts.InfoMainName;
 			ComboMainFontSize.Text = Gf.EditorFonts.InfoMainSize.ToString();
 			ComboNotationFontSize.Text = InfoNotationFontSize.ToString();
@@ -473,7 +473,7 @@ namespace Axicultus;
 		{
 			InsertingPresetItem = true;
 			Button button = (Button)sender;
-			Gf.InsertIndicator(ref tbLyrics1, DataUtil.ObjToInt(button.Tag));
+			Gf.InsertIndicator(tbLyrics1, DataUtil.ObjToInt(button.Tag));
 			InsertingPresetItem = false;
 			Lyrics_TextChanged(1);
 		}
@@ -482,7 +482,7 @@ namespace Axicultus;
 		{
 			InsertingPresetItem = true;
 			Button button = (Button)sender;
-			Gf.InsertIndicator(ref tbLyrics2, DataUtil.ObjToInt(button.Tag));
+			Gf.InsertIndicator(tbLyrics2, DataUtil.ObjToInt(button.Tag));
 			InsertingPresetItem = false;
 			Lyrics_TextChanged(2);
 		}
@@ -831,11 +831,11 @@ namespace Axicultus;
 				}
 				if (region1Lyrics != "")
 				{
-					tbLyrics1.Text = Gf.CombineLyricsAndNotations(region1Lyrics, Lyrics1SavedNotations, MainFont, NotationFont, ref tbWorkspace, ref tbTempSpace);
+					tbLyrics1.Text = Gf.CombineLyricsAndNotations(region1Lyrics, Lyrics1SavedNotations, MainFont, NotationFont, tbWorkspace, tbTempSpace);
 				}
 				if (region2Lyrics != "")
 				{
-					tbLyrics2.Text = Gf.CombineLyricsAndNotations(region2Lyrics, Lyrics2SavedNotations, MainFont, NotationFont, ref tbWorkspace, ref tbTempSpace);
+					tbLyrics2.Text = Gf.CombineLyricsAndNotations(region2Lyrics, Lyrics2SavedNotations, MainFont, NotationFont, tbWorkspace, tbTempSpace);
 				}
 			}
 			Cursor = Cursors.Default;
@@ -848,7 +848,7 @@ namespace Axicultus;
 			{
 			case 1:
 			{
-				chineseType = Gf.SwitchChinese(ref tbLyrics1);
+				chineseType = Gf.SwitchChinese(tbLyrics1);
 				string fieldText = SongTitle.Text;
 				Gf.SwitchChinese(ref fieldText, chineseType);
 				SongTitle.Text = fieldText;
@@ -864,7 +864,7 @@ namespace Axicultus;
 				break;
 			}
 			case 2:
-				Gf.SwitchChinese(ref tbLyrics2);
+				Gf.SwitchChinese(tbLyrics2);
 				break;
 			}
 		}
@@ -888,7 +888,7 @@ namespace Axicultus;
 			}
 		}
 
-		public static void BuildListofNotationLines(ref RichTextBox InTextBox, ref ListView StoreNotationsList, ref string InLyricsOnly, int TotalLines)
+		public static void BuildListofNotationLines(RichTextBox InTextBox, ListView StoreNotationsList, ref string InLyricsOnly, int TotalLines)
 		{
 			ListViewItem listViewItem = new();
 			int InMin = 0;
@@ -983,7 +983,7 @@ namespace Axicultus;
 			return false;
 		}
 
-		public static int GetAssociatedLyricsLineCurPos(ref RichTextBox IntextBox, int MusicNotationCoOrdX, int LyricsCurPosMin, int LyricsCurPosMax)
+		public static int GetAssociatedLyricsLineCurPos(RichTextBox IntextBox, int MusicNotationCoOrdX, int LyricsCurPosMin, int LyricsCurPosMax)
 		{
 			int lastLeftOffset = 0;
 			int charOffset = lastLeftOffset;
@@ -1288,8 +1288,8 @@ namespace Axicultus;
 			string completeLyrics = infoItem1.CompleteLyrics;
 			Gf.ExtractLyrics(completeLyrics, Lyrics1SavedNotations, ref OutText, ref Lyrics1SavedNotations, ref OutText2, ref Lyrics2SavedNotations);
 			InitLoad = true;
-			tbLyrics1.Text = Gf.CombineLyricsAndNotations(OutText, Lyrics1SavedNotations, MainFont, NotationFont, ref tbWorkspace, ref tbTempSpace);
-			tbLyrics2.Text = Gf.CombineLyricsAndNotations(OutText2, Lyrics2SavedNotations, MainFont, NotationFont, ref tbWorkspace, ref tbTempSpace);
+			tbLyrics1.Text = Gf.CombineLyricsAndNotations(OutText, Lyrics1SavedNotations, MainFont, NotationFont, tbWorkspace, tbTempSpace);
+			tbLyrics2.Text = Gf.CombineLyricsAndNotations(OutText2, Lyrics2SavedNotations, MainFont, NotationFont, tbWorkspace, tbTempSpace);
 			InitLoad = false;
 			UpdateVersesList();
 			IgnoreChange = true;
@@ -1471,18 +1471,18 @@ namespace Axicultus;
 
 		private bool ValidateContents()
 		{
-			if (!ValidateContents(ref tbLyrics1, 1))
+			if (!ValidateContents(tbLyrics1, 1))
 			{
 				return false;
 			}
-			if (!ValidateContents(ref tbLyrics2, 2))
+			if (!ValidateContents(tbLyrics2, 2))
 			{
 				return false;
 			}
 			return true;
 		}
 
-		private bool ValidateContents(ref RichTextBox InTextBox, int Region)
+		private bool ValidateContents(RichTextBox InTextBox, int Region)
 		{
 			IgnoreChange = true;
 			InTextBox.Text = InTextBox.Text.Replace("\r\n", "\n");
@@ -2014,15 +2014,15 @@ namespace Axicultus;
 			ToolStripButton toolStripButton = (ToolStripButton)sender;
 			if (toolStripButton.Name == "Verses_Add")
 			{
-				AddBtn_Click(ref VersesList, ref OrderList, ref OrderListSequence);
+				AddBtn_Click(VersesList, OrderList, ref OrderListSequence);
 			}
 			else
 			{
-				SmartAddBtn_Click(ref OrderList, ref OrderListSequence);
+				SmartAddBtn_Click(OrderList, ref OrderListSequence);
 			}
 		}
 
-		private void AddBtn_Click(ref ListView InVersesList, ref ListView InOrderList, ref string InSequence)
+		private void AddBtn_Click(ListView InVersesList, ListView InOrderList, ref string InSequence)
 		{
 			ListViewItem listViewItem = new();
 			ClearErrorMessage(0);
@@ -2034,10 +2034,10 @@ namespace Axicultus;
 					listViewItem.SubItems.Add(InVersesList.Items[i].SubItems[1].Text);
 				}
 			}
-			UpdateSequence(ref InOrderList, ref InSequence);
+			UpdateSequence(InOrderList, ref InSequence);
 		}
 
-		private void UpdateSequence(ref ListView InOrderList, ref string InSequence)
+		private void UpdateSequence(ListView InOrderList, ref string InSequence)
 		{
 			InSequence = "";
 			if (InOrderList.Items.Count > 0)
@@ -2053,7 +2053,7 @@ namespace Axicultus;
 			}
 		}
 
-		private void SmartAddBtn_Click(ref ListView InOrderList, ref string InSequence)
+		private void SmartAddBtn_Click(ListView InOrderList, ref string InSequence)
 		{
 			ListViewItem listViewItem = new();
 			ClearErrorMessage(0);
@@ -2110,7 +2110,7 @@ namespace Axicultus;
 				listViewItem = InOrderList.Items.Add(Gf.VerseTitle[101]);
 				listViewItem.SubItems.Add(101.ToString());
 			}
-			UpdateSequence(ref InOrderList, ref InSequence);
+			UpdateSequence(InOrderList, ref InSequence);
 		}
 
 		private void OrderList_Btn_Click(object sender, EventArgs e)
@@ -2118,19 +2118,19 @@ namespace Axicultus;
 			ToolStripButton toolStripButton = (ToolStripButton)sender;
 			if (toolStripButton.Name == "OrderList_Up")
 			{
-				MoveUPBtn_Click(ref OrderList, ref OrderListSequence);
+				MoveUPBtn_Click(OrderList, ref OrderListSequence);
 			}
 			else if (toolStripButton.Name == "OrderList_Down")
 			{
-				MoveDownBtn_Click(ref OrderList, ref OrderListSequence);
+				MoveDownBtn_Click(OrderList, ref OrderListSequence);
 			}
 			else
 			{
-				DelBtn_Click(ref OrderList, ref OrderListSequence);
+				DelBtn_Click(OrderList, ref OrderListSequence);
 			}
 		}
 
-		private void MoveUPBtn_Click(ref ListView InOrderList, ref string InSequence)
+		private void MoveUPBtn_Click(ListView InOrderList, ref string InSequence)
 		{
 			ClearErrorMessage(0);
 			int count = InOrderList.Items.Count;
@@ -2161,11 +2161,11 @@ namespace Axicultus;
 				(current.SubItems[1].Text, adjacent.SubItems[1].Text) = (adjacent.SubItems[1].Text, current.SubItems[1].Text);
 				InOrderList.Items[selectedIndex].Selected = false;
 				InOrderList.Items[selectedIndex - 1].Selected = true;
-				UpdateSequence(ref InOrderList, ref InSequence);
+				UpdateSequence(InOrderList, ref InSequence);
 			}
 		}
 
-		private void MoveDownBtn_Click(ref ListView InOrderList, ref string InSequence)
+		private void MoveDownBtn_Click(ListView InOrderList, ref string InSequence)
 		{
 			ClearErrorMessage(0);
 			int count = InOrderList.Items.Count;
@@ -2196,11 +2196,11 @@ namespace Axicultus;
 				(current.SubItems[1].Text, adjacent.SubItems[1].Text) = (adjacent.SubItems[1].Text, current.SubItems[1].Text);
 				InOrderList.Items[selectedIndex].Selected = false;
 				InOrderList.Items[selectedIndex + 1].Selected = true;
-				UpdateSequence(ref InOrderList, ref InSequence);
+				UpdateSequence(InOrderList, ref InSequence);
 			}
 		}
 
-		private void DelBtn_Click(ref ListView InOrderList, ref string InSequence)
+		private void DelBtn_Click(ListView InOrderList, ref string InSequence)
 		{
 			ClearErrorMessage(0);
 			if (InOrderList.Items.Count == 0)
@@ -2224,15 +2224,15 @@ namespace Axicultus;
 			{
 				InOrderList.Items[lastRemovedIndex].Selected = true;
 			}
-			UpdateSequence(ref InOrderList, ref InSequence);
+			UpdateSequence(InOrderList, ref InSequence);
 		}
 
 		private void OrderList_KeyUp(object sender, KeyEventArgs e)
 		{
-			Action_OrderList_KeyUpEvent(ref OrderList, e, ref OrderListSequence);
+			Action_OrderList_KeyUpEvent(OrderList, e, ref OrderListSequence);
 		}
 
-		private void Action_OrderList_KeyUpEvent(ref ListView InOrderList, KeyEventArgs e, ref string InSequence)
+		private void Action_OrderList_KeyUpEvent(ListView InOrderList, KeyEventArgs e, ref string InSequence)
 		{
 			if (e.Control && e.KeyCode == Keys.A)
 			{
@@ -2262,11 +2262,11 @@ namespace Axicultus;
 					listViewItem = InOrderList.Items.Add(tempSequenceCopied.Items[i].Text);
 					listViewItem.SubItems.Add(tempSequenceCopied.Items[i].SubItems[1].Text);
 				}
-				UpdateSequence(ref InOrderList, ref InSequence);
+				UpdateSequence(InOrderList, ref InSequence);
 			}
 			else if (e.KeyCode == Keys.Delete)
 			{
-				DelBtn_Click(ref InOrderList, ref InSequence);
+				DelBtn_Click(InOrderList, ref InSequence);
 			}
 		}
 
@@ -2274,7 +2274,7 @@ namespace Axicultus;
 		{
 			if (VersesList.SelectedItems.Count > 0)
 			{
-				AddBtn_Click(ref VersesList, ref OrderList, ref OrderListSequence);
+				AddBtn_Click(VersesList, OrderList, ref OrderListSequence);
 			}
 		}
 
@@ -2285,12 +2285,12 @@ namespace Axicultus;
 
 		private void R1VerseFormat_Click(object sender, EventArgs e)
 		{
-			Gf.FormatPlainLyrics(ref tbLyrics1);
+			Gf.FormatPlainLyrics(tbLyrics1);
 		}
 
 		private void R2VerseFormat_Click(object sender, EventArgs e)
 		{
-			Gf.FormatPlainLyrics(ref tbLyrics2);
+			Gf.FormatPlainLyrics(tbLyrics2);
 		}
 
 		/// <summary>FrmMain asks the open window for a file, or for a new item when the name is "".</summary>
@@ -2355,11 +2355,11 @@ namespace Axicultus;
 				SongTitle2.Text = frmLookupTitles.SelectedTitle;
 				if (frmLookupTitles.BookReference != "")
 				{
-					Gf.UpdateRefString(frmLookupTitles.BookReference, ",", ref BookReference, ",");
+					Gf.UpdateRefString(frmLookupTitles.BookReference, ",", BookReference, ",");
 				}
 				if (frmLookupTitles.UserReference != "")
 				{
-					Gf.UpdateRefString(frmLookupTitles.UserReference, ",", ref UserReference, ",");
+					Gf.UpdateRefString(frmLookupTitles.UserReference, ",", UserReference, ",");
 				}
 			}
 		}
@@ -2379,11 +2379,11 @@ namespace Axicultus;
 			int NewPositionLength = selectionLength;
 			if (!ScreenBreak1Available)
 			{
-				Gf.MapLyricsBreak(ref ScreenBreaks1, ref tbLyrics1, ref ScreenBreak1Available);
+				Gf.MapLyricsBreak(ScreenBreaks1, tbLyrics1, ref ScreenBreak1Available);
 			}
 			if (!ScreenBreak2Available)
 			{
-				Gf.MapLyricsBreak(ref ScreenBreaks2, ref tbLyrics2, ref ScreenBreak2Available);
+				Gf.MapLyricsBreak(ScreenBreaks2, tbLyrics2, ref ScreenBreak2Available);
 			}
 			string LookupVerseSym = "";
 			int LookupScreenCount = 0;
@@ -2482,7 +2482,7 @@ namespace Axicultus;
 			if (e.KeyCode == Keys.F8)
 			{
 				InsertingPresetItem = true;
-				Gf.InsertIndicator(ref tbLyrics1, 152);
+				Gf.InsertIndicator(tbLyrics1, 152);
 				InsertingPresetItem = false;
 				Lyrics_TextChanged(1);
 			}
@@ -2505,7 +2505,7 @@ namespace Axicultus;
 			if (e.KeyCode == Keys.F8)
 			{
 				InsertingPresetItem = true;
-				Gf.InsertIndicator(ref tbLyrics2, 152);
+				Gf.InsertIndicator(tbLyrics2, 152);
 				InsertingPresetItem = false;
 				Lyrics_TextChanged(2);
 			}
@@ -2974,11 +2974,11 @@ namespace Axicultus;
 			string InSequence = "";
 			if (toolStripButton.Name == "Rotate_Verses_Add")
 			{
-				AddBtn_Click(ref Rotate_VersesList, ref Rotate_OrderList, ref InSequence);
+				AddBtn_Click(Rotate_VersesList, Rotate_OrderList, ref InSequence);
 			}
 			else
 			{
-				SmartAddBtn_Click(ref Rotate_OrderList, ref InSequence);
+				SmartAddBtn_Click(Rotate_OrderList, ref InSequence);
 			}
 		}
 
@@ -2987,7 +2987,7 @@ namespace Axicultus;
 			string InSequence = "";
 			if (Rotate_VersesList.SelectedItems.Count > 0)
 			{
-				AddBtn_Click(ref Rotate_VersesList, ref Rotate_OrderList, ref InSequence);
+				AddBtn_Click(Rotate_VersesList, Rotate_OrderList, ref InSequence);
 			}
 		}
 
@@ -2997,22 +2997,22 @@ namespace Axicultus;
 			string InSequence = "";
 			if (toolStripButton.Name == "Rotate_OrderList_Up")
 			{
-				MoveUPBtn_Click(ref Rotate_OrderList, ref InSequence);
+				MoveUPBtn_Click(Rotate_OrderList, ref InSequence);
 			}
 			else if (toolStripButton.Name == "Rotate_OrderList_Down")
 			{
-				MoveDownBtn_Click(ref Rotate_OrderList, ref InSequence);
+				MoveDownBtn_Click(Rotate_OrderList, ref InSequence);
 			}
 			else
 			{
-				DelBtn_Click(ref Rotate_OrderList, ref InSequence);
+				DelBtn_Click(Rotate_OrderList, ref InSequence);
 			}
 		}
 
 		private void Rotate_OrderList_KeyUp(object sender, KeyEventArgs e)
 		{
 			string InSequence = "";
-			Action_OrderList_KeyUpEvent(ref Rotate_OrderList, e, ref InSequence);
+			Action_OrderList_KeyUpEvent(Rotate_OrderList, e, ref InSequence);
 		}
 
 		private void btnDuration_Click(object sender, EventArgs e)
@@ -3053,15 +3053,15 @@ namespace Axicultus;
 		{
 			if (InRegion == 1)
 			{
-				BuildContextMenuItems(ref CMRegion1, InRegion, SetChordsMenu);
+				BuildContextMenuItems(CMRegion1, InRegion, SetChordsMenu);
 			}
 			else
 			{
-				BuildContextMenuItems(ref CMRegion2, InRegion, SetChordsMenu);
+				BuildContextMenuItems(CMRegion2, InRegion, SetChordsMenu);
 			}
 		}
 
-		private void BuildContextMenuItems(ref ContextMenuStrip InContextMenu, int InRegion, bool InSetChordsMenu)
+		private void BuildContextMenuItems(ContextMenuStrip InContextMenu, int InRegion, bool InSetChordsMenu)
 		{
 			InContextMenu.Items.Clear();
 			ToolStripMenuItem toolStripMenuItem = new();
@@ -3103,7 +3103,7 @@ namespace Axicultus;
 					tbLyrics1.SelectionStart = tbLyrics1MouseUpPos;
 					tbLyrics1.SelectionLength = 0;
 					InsertingPresetItem = true;
-					Gf.InsertChordAboveCurrentLine(ref tbLyrics1, toolStripMenuItem.Text);
+					Gf.InsertChordAboveCurrentLine(tbLyrics1, toolStripMenuItem.Text);
 					InsertingPresetItem = false;
 					Lyrics_TextChanged(1);
 				}
@@ -3112,7 +3112,7 @@ namespace Axicultus;
 					tbLyrics2.SelectionStart = tbLyrics2MouseUpPos;
 					tbLyrics2.SelectionLength = 0;
 					InsertingPresetItem = true;
-					Gf.InsertChordAboveCurrentLine(ref tbLyrics2, toolStripMenuItem.Text);
+					Gf.InsertChordAboveCurrentLine(tbLyrics2, toolStripMenuItem.Text);
 					InsertingPresetItem = false;
 					Lyrics_TextChanged(2);
 				}

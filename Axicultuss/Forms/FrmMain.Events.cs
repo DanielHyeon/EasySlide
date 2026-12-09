@@ -430,42 +430,42 @@ public partial class FrmMain : Form
             Gf.ListFormat.MediaMute = media.Mute;
             Gf.ListFormat.MediaRepeat = media.Repeat;
             Gf.ListFormat.MediaWidescreen = media.Widescreen;
-            AssignMediaText(ref Def_AssignMedia, Gf.ListFormat.MediaOption);
+            AssignMediaText(Def_AssignMedia, Gf.ListFormat.MediaOption);
             ApplyDefaultData(StartAtFirstSlide: false);
         }
     }
 
     private void Def_Region_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Def_Region, e.ClickedItem.Name, Def_ShowRegion1, Def_ShowRegion2, Def_ShowRegionBoth);
+        Gf.AssignDropDownItem(Def_Region, e.ClickedItem.Name, Def_ShowRegion1, Def_ShowRegion2, Def_ShowRegionBoth);
         Gf.ListFormat.ShowLyrics = DataUtil.ObjToInt(Def_Region.Tag);
         ApplyDefaultData(StartAtFirstSlide: false);
     }
 
     private void Def_VAlign_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Def_VAlign, e.ClickedItem.Name, Def_VAlignTop, Def_VAlignCentre, Def_VAlignBottom);
+        Gf.AssignDropDownItem(Def_VAlign, e.ClickedItem.Name, Def_VAlignTop, Def_VAlignCentre, Def_VAlignBottom);
         Gf.ListFormat.ShowVerticalAlign = DataUtil.ObjToInt(Def_VAlign.Tag);
         ApplyDefaultData(StartAtFirstSlide: false);
     }
 
     private void Def_R1Align_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Def_R1Align, e.ClickedItem.Name, Def_R1AlignLeft, Def_R1AlignCentre, Def_R1AlignRight);
+        Gf.AssignDropDownItem(Def_R1Align, e.ClickedItem.Name, Def_R1AlignLeft, Def_R1AlignCentre, Def_R1AlignRight);
         Gf.Folders[0].FontAlign[0] = DataUtil.ObjToInt(Def_R1Align.Tag);
         ApplyDefaultData(StartAtFirstSlide: false);
     }
 
     private void Def_R2Align_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Def_R2Align, e.ClickedItem.Name, Def_R2AlignLeft, Def_R2AlignCentre, Def_R2AlignRight);
+        Gf.AssignDropDownItem(Def_R2Align, e.ClickedItem.Name, Def_R2AlignLeft, Def_R2AlignCentre, Def_R2AlignRight);
         Gf.Folders[0].FontAlign[1] = DataUtil.ObjToInt(Def_R2Align.Tag);
         ApplyDefaultData(StartAtFirstSlide: false);
     }
 
     private void Def_ImageMode_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Def_ImageMode, e.ClickedItem.Name, Def_ImageTile, Def_ImageCentre, Def_ImageBestFit);
+        Gf.AssignDropDownItem(Def_ImageMode, e.ClickedItem.Name, Def_ImageTile, Def_ImageCentre, Def_ImageBestFit);
         Gf.ListFormat.BackgroundMode = (ImageMode)DataUtil.ObjToInt(Def_ImageMode.Tag);
         ApplyDefaultData(StartAtFirstSlide: false);
     }
@@ -541,7 +541,7 @@ public partial class FrmMain : Form
             // SongFormat 색상은 ARGB int 로 보관 → Color 로 풀어 대화상자에 넘기고, 성공 시 다시 int 로 저장.
             Color back0 = Color.FromArgb(Gf.PreviewItem.Format.ShowScreenColour[0]);
             Color back1 = Color.FromArgb(Gf.PreviewItem.Format.ShowScreenColour[1]);
-            if (Gf.SelectBackgroundColors(ref Ind_BackColour, ref back0, ref back1, ref Gf.PreviewItem.Format.ShowScreenStyle, IsDefault: false))
+            if (Gf.SelectBackgroundColors(Ind_BackColour, ref back0, ref back1, ref Gf.PreviewItem.Format.ShowScreenStyle, IsDefault: false))
             {
                 Gf.PreviewItem.Format.ShowScreenColour[0] = back0.ToArgb();
                 Gf.PreviewItem.Format.ShowScreenColour[1] = back1.ToArgb();
@@ -586,7 +586,7 @@ public partial class FrmMain : Form
             format.MediaMute = media.Mute;
             format.MediaRepeat = media.Repeat;
             format.MediaWidescreen = media.Widescreen;
-            AssignMediaText(ref Ind_AssignMedia, format.MediaOption);
+            AssignMediaText(Ind_AssignMedia, format.MediaOption);
             UpdateFormatData(StartAtFirstSlide: false);
         }
     }
@@ -610,7 +610,7 @@ public partial class FrmMain : Form
         {
             // SongFormat 글자색은 ARGB int → Color 로 풀어 선택, 성공 시 다시 int 로 저장.
             Color r1Colour = Color.FromArgb(Gf.PreviewItem.Format.ShowFontColour[0]);
-            if (Gf.SelectColorFromBtn(ref Ind_R1Colour, ref r1Colour))
+            if (Gf.SelectColorFromBtn(Ind_R1Colour, ref r1Colour))
             {
                 Gf.PreviewItem.Format.ShowFontColour[0] = r1Colour.ToArgb();
                 UpdateFormatData(StartAtFirstSlide: false);
@@ -630,7 +630,7 @@ public partial class FrmMain : Form
         {
             // SongFormat 글자색은 ARGB int → Color 로 풀어 선택, 성공 시 다시 int 로 저장.
             Color r2Colour = Color.FromArgb(Gf.PreviewItem.Format.ShowFontColour[1]);
-            if (Gf.SelectColorFromBtn(ref Ind_R2Colour, ref r2Colour))
+            if (Gf.SelectColorFromBtn(Ind_R2Colour, ref r2Colour))
             {
                 Gf.PreviewItem.Format.ShowFontColour[1] = r2Colour.ToArgb();
                 UpdateFormatData(StartAtFirstSlide: false);
@@ -640,7 +640,7 @@ public partial class FrmMain : Form
 
     private void Ind_R1Italics_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Ind_R1Italics, e.ClickedItem.Name, Ind_R1Italics0, Ind_R1Italics1, Ind_R1Italics2);
+        Gf.AssignDropDownItem(Ind_R1Italics, e.ClickedItem.Name, Ind_R1Italics0, Ind_R1Italics1, Ind_R1Italics2);
         int italicMode = DataUtil.ObjToInt(Ind_R1Italics.Tag);
         if (italicMode == 2)
         {
@@ -657,7 +657,7 @@ public partial class FrmMain : Form
 
     private void Ind_R2Italics_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Ind_R2Italics, e.ClickedItem.Name, Ind_R2Italics0, Ind_R2Italics1, Ind_R2Italics2);
+        Gf.AssignDropDownItem(Ind_R2Italics, e.ClickedItem.Name, Ind_R2Italics0, Ind_R2Italics1, Ind_R2Italics2);
         int italicMode = DataUtil.ObjToInt(Ind_R2Italics.Tag);
         if (italicMode == 2)
         {
@@ -674,21 +674,21 @@ public partial class FrmMain : Form
 
     private void Ind_Region_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Ind_Region, e.ClickedItem.Name, Ind_ShowRegion1, Ind_ShowRegion2, Ind_ShowRegionBoth);
+        Gf.AssignDropDownItem(Ind_Region, e.ClickedItem.Name, Ind_ShowRegion1, Ind_ShowRegion2, Ind_ShowRegionBoth);
         Gf.PreviewItem.Format.ShowLyrics = DataUtil.ObjToInt(Ind_Region.Tag);
         UpdateFormatData(StartAtFirstSlide: false);
     }
 
     private void Ind_VAlign_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Ind_VAlign, e.ClickedItem.Name, Ind_VAlignTop, Ind_VAlignCentre, Ind_VAlignBottom);
+        Gf.AssignDropDownItem(Ind_VAlign, e.ClickedItem.Name, Ind_VAlignTop, Ind_VAlignCentre, Ind_VAlignBottom);
         Gf.PreviewItem.Format.ShowVerticalAlign = DataUtil.ObjToInt(Ind_VAlign.Tag);
         UpdateFormatData(StartAtFirstSlide: false);
     }
 
     private void Ind_ImageMode_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Ind_ImageMode, e.ClickedItem.Name, Ind_ImageTile, Ind_ImageCentre, Ind_ImageBestFit);
+        Gf.AssignDropDownItem(Ind_ImageMode, e.ClickedItem.Name, Ind_ImageTile, Ind_ImageCentre, Ind_ImageBestFit);
         Gf.PreviewItem.Format.BackgroundMode = (ImageMode)DataUtil.ObjToInt(Ind_ImageMode.Tag);
         Gf.SetShowBackground(Gf.PreviewItem, ref PreviewScreen);
         UpdateFormatData(StartAtFirstSlide: false);
@@ -696,14 +696,14 @@ public partial class FrmMain : Form
 
     private void Ind_R1Align_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Ind_R1Align, e.ClickedItem.Name, Ind_R1AlignLeft, Ind_R1AlignCentre, Ind_R1AlignRight);
+        Gf.AssignDropDownItem(Ind_R1Align, e.ClickedItem.Name, Ind_R1AlignLeft, Ind_R1AlignCentre, Ind_R1AlignRight);
         Gf.PreviewItem.Format.ShowFontAlign[0] = DataUtil.ObjToInt(Ind_R1Align.Tag);
         UpdateFormatData(StartAtFirstSlide: false);
     }
 
     private void Ind_R2Align_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Ind_R2Align, e.ClickedItem.Name, Ind_R2AlignLeft, Ind_R2AlignCentre, Ind_R2AlignRight);
+        Gf.AssignDropDownItem(Ind_R2Align, e.ClickedItem.Name, Ind_R2AlignLeft, Ind_R2AlignCentre, Ind_R2AlignRight);
         Gf.PreviewItem.Format.ShowFontAlign[1] = DataUtil.ObjToInt(Ind_R2Align.Tag);
         UpdateFormatData(StartAtFirstSlide: false);
     }

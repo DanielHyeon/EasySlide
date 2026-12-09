@@ -125,7 +125,7 @@ namespace Axicultus;
 			InTextBox.Paste();
 		}
 
-		public static void InsertIndicator(ref RichTextBox InTextBox, int InNum)
+		public static void InsertIndicator(RichTextBox InTextBox, int InNum)
 		{
 			int CurPos = InTextBox.SelectionStart;
 			string selectedText = (InNum == 152) ? " »" : VerseSymbol[InNum];
@@ -165,12 +165,12 @@ namespace Axicultus;
 			}
 		}
 
-		public static void LoadBlankCaptureDevices(ref ToolStripComboBox InComboBoxDevice)
+		public static void LoadBlankCaptureDevices(ToolStripComboBox InComboBoxDevice)
 		{
-			LoadBlankCaptureDevices(ref InComboBoxDevice, null);
+			LoadBlankCaptureDevices(InComboBoxDevice, null);
 		}
 
-		public static void LoadBlankCaptureDevices(ref ToolStripComboBox InComboBoxDevice, ToolStripComboBox InComboBoxMedium)
+		public static void LoadBlankCaptureDevices(ToolStripComboBox InComboBoxDevice, ToolStripComboBox InComboBoxMedium)
 		{
 			InComboBoxDevice.Items.Clear();
 			for (int i = 1; i <= 10; i++)

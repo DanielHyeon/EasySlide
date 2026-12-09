@@ -217,7 +217,7 @@ static class gfFileHelpers
         formatData = item.SubItems[5].Text;
     }
 
-    public static bool SaveIndexFile(string InFileName, ref ListView InList, UsageMode InMode, bool SaveAllItems, string InFormatString, string InNotes)
+    public static bool SaveIndexFile(string InFileName, ListView InList, UsageMode InMode, bool SaveAllItems, string InFormatString, string InNotes)
     {
         XmlTextWriter xtw = null;
         try

@@ -23,7 +23,7 @@ public class ListFileFormatTests
                 rows.Items.Add(mode == UsageMode.Worship
                     ? new ListViewItem(new[] { "설교", "P" + title, format })
                     : new ListViewItem(new[] { "찬송", "", title, id, "", format }));
-                Assert.True(gfFileHelpers.SaveIndexFile(path, ref list, mode, true, "29=-1>", "주일"));
+                Assert.True(gfFileHelpers.SaveIndexFile(path, list, mode, true, "29=-1>", "주일"));
                 var document = ServiceListDocument.ReadJson(File.ReadAllText(path));
                 var item = Assert.Single(document.Items);
                 Assert.Equal(id, item.ItemId);
@@ -50,7 +50,7 @@ public class ListFileFormatTests
             try
             {
                 rows.Items.Add(new ListViewItem(new[] { "찬송" + suffix, "D0", "", "", "", "", "", "1" }));
-                Assert.True(gfFileHelpers.SaveIndexFile(path, ref list, UsageMode.Worship, true, "", ""));
+                Assert.True(gfFileHelpers.SaveIndexFile(path, list, UsageMode.Worship, true, "", ""));
                 Assert.Equal("찬송", Assert.Single(ServiceListDocument.ReadJson(File.ReadAllText(path)).Items).Title);
             }
             finally { directory.Delete(true); }

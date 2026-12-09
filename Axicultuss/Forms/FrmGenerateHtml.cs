@@ -627,7 +627,7 @@ public partial class FrmGenerateHtml : Form
 					if (NotationsPresent)
 					{
 						notationText = HtmlItem.LyricsAndNotationsList.Items[i].SubItems[3].Text;
-						Gf.SubDivideTextAndNotations(lyricText, notationText, MainFont, NotationsFont, ref SubDivideList, RTFMaxTextWidth);
+						Gf.SubDivideTextAndNotations(lyricText, notationText, MainFont, NotationsFont, SubDivideList, RTFMaxTextWidth);
 						notationText = notationFontRtf + SubDivideList.Items[0].SubItems[1].Text + "\\par " + headingIndentRtf;
 					}
 					string precedingRtf = sectionRtf;

@@ -433,7 +433,7 @@ public partial class FrmImport : Form
 					{
 						CurSongID = -1;
 					}
-					SaveSong(songRequired, CurSongID, ImportItem, ref listViewItem, ref SongsNew, ref SongsUpdated);
+					SaveSong(songRequired, CurSongID, ImportItem, listViewItem, ref SongsNew, ref SongsUpdated);
 					SongsList.Items[SongsList.Items.Count - 1].EnsureVisible();
 					SongsList.Update();
 				}
@@ -498,7 +498,7 @@ public partial class FrmImport : Form
 					}
 					int? existingId = SongQueries.FindImportSongId(connection, destination, song.Title1);
 					CurSongID = OptImport1.Checked ? -1 : existingId ?? -1;
-					SaveSong(!existingId.HasValue || !OptImport0.Checked, CurSongID, ImportItem, ref row, ref SongsNew, ref SongsUpdated);
+					SaveSong(!existingId.HasValue || !OptImport0.Checked, CurSongID, ImportItem, row, ref SongsNew, ref SongsUpdated);
 				}
 				Show_Import_Result();
 			}
@@ -563,7 +563,7 @@ public partial class FrmImport : Form
 			return 0;
 		}
 
-		private static void SaveSong(bool SongRequired, int InSongID, SongSettings InItem, ref ListViewItem listItem, ref int SongsNew, ref int SongsUpdated)
+		private static void SaveSong(bool SongRequired, int InSongID, SongSettings InItem, ListViewItem listItem, ref int SongsNew, ref int SongsUpdated)
 		{
 			if (SongRequired)
 			{
@@ -752,7 +752,7 @@ public partial class FrmImport : Form
 								{
 									ImportItem.CompleteLyrics = lyrics.Replace("\r\n", "\n");
 									ImportItem.FolderNo = folderNumber;
-									SaveSong(songRequired, CurSongID, ImportItem, ref listViewItem, ref SongsNew, ref SongsUpdated);
+									SaveSong(songRequired, CurSongID, ImportItem, listViewItem, ref SongsNew, ref SongsUpdated);
 								}
 								else
 								{
@@ -970,7 +970,7 @@ public partial class FrmImport : Form
 				}
 
 
-				SaveSong(songRequired, CurSongID, ImportItem, ref listViewItem, ref SongsNew, ref SongsUpdated);
+				SaveSong(songRequired, CurSongID, ImportItem, listViewItem, ref SongsNew, ref SongsUpdated);
 
 				SongsList.Items[SongsList.Items.Count - 1].EnsureVisible();
 				SongsList.Update();
@@ -1154,7 +1154,7 @@ public partial class FrmImport : Form
 										}
 									}
 								}
-								SaveSong(songRequired, CurSongID, ImportItem, ref listViewItem, ref SongsNew, ref SongsUpdated);
+								SaveSong(songRequired, CurSongID, ImportItem, listViewItem, ref SongsNew, ref SongsUpdated);
 							}
 							else
 							{

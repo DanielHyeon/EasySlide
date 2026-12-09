@@ -28,7 +28,7 @@ public class LyricsProcessingTests
             using var scratch = new RichTextBox();
             var work = workspace;
             var chords = scratch;
-            Assert.Equal(expected, Gf.CombineLyricsAndNotations(lyrics, notes, font, font, ref work, ref chords));
+            Assert.Equal(expected, Gf.CombineLyricsAndNotations(lyrics, notes, font, font, work, chords));
         });
     }
 
@@ -53,7 +53,7 @@ public class LyricsProcessingTests
             var key = (ComboBox)Field("SongKey").GetValue(editor);
             var capo = (ComboBox)Field("SongCapo").GetValue(editor);
             var timing = (ComboBox)Field("SongTiming").GetValue(editor);
-            Gf.LoadSongKeyCapoTiming(ref capo, ref key, ref timing);
+            Gf.LoadSongKeyCapoTiming(capo, key, timing);
             if (setKeyAndCapo)
             {
                 key.SelectedItem = "G";
@@ -287,7 +287,7 @@ public class LyricsProcessingTests
             const string lyric = "한글 lyric many columns\tthrough the end 🎵 with more text";
             (string Chord, int Position)[] notes = [("C", 0), ("אב", 6), ("G/B", 17), ("Am", lyric.Length), ("Dm", 3)];
             work.Text = lyric + "\n";
-            Gf.MarkSelectedRTB(ref work, 0, work.TextLength, 0, lyricFont, chordFont);
+            Gf.MarkSelectedRTB(work, 0, work.TextLength, 0, lyricFont, chordFont);
             string expected = "";
             foreach (var (chord, position) in notes)
             {
@@ -297,17 +297,17 @@ public class LyricsProcessingTests
                     expected += " ";
                     Assert.True(expected.Length < 1000);
                     scratch.Text = expected;
-                    Gf.MarkSelectedRTB(ref scratch, 0, scratch.TextLength, 2, lyricFont, chordFont);
+                    Gf.MarkSelectedRTB(scratch, 0, scratch.TextLength, 2, lyricFont, chordFont);
                 }
                 if (expected.Length > 1 && expected[^1] != ' ')
                     expected += " ";
                 expected += chord;
                 scratch.Text = expected;
-                Gf.MarkSelectedRTB(ref scratch, 0, scratch.TextLength, 2, lyricFont, chordFont);
+                Gf.MarkSelectedRTB(scratch, 0, scratch.TextLength, 2, lyricFont, chordFont);
             }
             string fields = string.Concat(notes.Select(note => $"{note.Chord};{note.Position};"));
             Assert.Equal(expected + " »\n" + lyric, Gf.CombineLyricsAndNotations(lyric, $"(0;{fields})",
-                lyricFont, chordFont, ref work, ref scratch));
+                lyricFont, chordFont, work, scratch));
         });
     }
 
@@ -420,7 +420,7 @@ public class LyricsProcessingTests
             var rows = list;
             using var font = new Font("Arial", 12);
             const string lyrics = "첫줄 second last";
-            Gf.SubDivideTextAndNotations(lyrics, "C;0;Am;3;G;10;", font, font, ref rows, width);
+            Gf.SubDivideTextAndNotations(lyrics, "C;0;Am;3;G;10;", font, font, rows, width);
             Assert.True(rows.Items.Count > 1);
             Assert.Equal(lyrics, string.Concat(rows.Items.Cast<ListViewItem>().Select(row => row.Text)));
             var positions = new List<(string Chord, int Position)>();
@@ -477,7 +477,7 @@ public class LyricsProcessingTests
             var lyrics = lyricsBox;
             var chords = chordBox;
             Assert.Equal("첫 줄\n\nG »\n끝 줄", Gf.CombineLyricsAndNotations(
-                "첫 줄\r\n\r\n끝 줄\r\n", "(2;C;0;)(32000;X;0;)(2;G;0;)", font, font, ref lyrics, ref chords));
+                "첫 줄\r\n\r\n끝 줄\r\n", "(2;C;0;)(32000;X;0;)(2;G;0;)", font, font, lyrics, chords));
         });
     }
 
@@ -580,7 +580,7 @@ public class LyricsProcessingTests
             var lyrics = editor;
             var rows = breaks;
             bool complete = false;
-            Gf.MapLyricsBreak(ref rows, ref lyrics, ref complete);
+            Gf.MapLyricsBreak(rows, lyrics, ref complete);
             Assert.True(complete);
             Assert.Equal(text, lyrics.Text);
             Assert.Equal(new[]
@@ -602,7 +602,7 @@ public class LyricsProcessingTests
             const string translation = "[prechorus]first page\n\nsecond page";
             lyrics.Text = translation;
             complete = false;
-            Gf.MapLyricsBreak(ref rows, ref lyrics, ref complete);
+            Gf.MapLyricsBreak(rows, lyrics, ref complete);
             Gf.GetBreakPosition(rows, ref position, ref length, heading, page);
             Assert.Equal((translation.IndexOf("second", StringComparison.Ordinal), -1), (position, length));
         });
@@ -620,14 +620,14 @@ public class LyricsProcessingTests
             var lyrics = editor;
             var rows = breaks;
             bool complete = false;
-            Gf.MapLyricsBreak(ref rows, ref lyrics, ref complete);
+            Gf.MapLyricsBreak(rows, lyrics, ref complete);
             int start = 0, length = text.IndexOf("[2]", StringComparison.Ordinal), page = 0;
             string heading = "";
             Gf.GetBreakPosition(rows, start, 1, ref start, ref length, ref heading, ref page);
             Assert.Equal((text.IndexOf("[2]", StringComparison.Ordinal), -1, "[2]", 0), (start, length, heading, page));
 
             lyrics.Text = "[1]First\n\n[2]Second";
-            Gf.MapLyricsBreak(ref rows, ref lyrics, ref complete);
+            Gf.MapLyricsBreak(rows, lyrics, ref complete);
             Gf.GetBreakPosition(rows, ref start, ref length, heading, page);
             Assert.Equal("[2]Second", lyrics.Text[start..]);
             Gf.GetBreakPosition(rows, start, 0, ref start, ref length, ref heading, ref page);
@@ -662,7 +662,7 @@ public class LyricsProcessingTests
             var rows = breaks;
             breaks.Items.Add("previous map");
             bool complete = false;
-            Gf.MapLyricsBreak(ref rows, ref lyrics, ref complete);
+            Gf.MapLyricsBreak(rows, lyrics, ref complete);
             Assert.True(complete);
             Assert.Equal(expected, string.Join(";", rows.Items.Cast<ListViewItem>()
                 .Select(row => $"{row.Text}|{row.SubItems[1].Text}|{row.SubItems[2].Text}")));
@@ -1022,7 +1022,7 @@ public class LyricsProcessingTests
             using var image = new Bitmap(1, 1);
             using var graphics = Graphics.FromImage(image);
             using var font = new Font("Arial", 12);
-            Assert.Equal(expectedLines, Gf.GetLinesRequiredAndAddBreakPlusFont(ref lines, font, graphics, 0, width));
+            Assert.Equal(expectedLines, Gf.GetLinesRequiredAndAddBreakPlusFont(lines, font, graphics, 0, width));
             Assert.Equal(expectedBreaks, item.SubItems[4].Text);
         });
     }

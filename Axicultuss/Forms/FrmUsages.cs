@@ -175,7 +175,7 @@ namespace Axicultus;
 				UsageDetails.Columns[3].Width = 54;
 			}
 			UsageDetails.Sorting = sorting;
-			Lv.Sort(ref UsageDetails, ref sortColumnUsages, sortColumnUsages, FlipSort: false);
+			Lv.Sort(UsageDetails, ref sortColumnUsages, sortColumnUsages, FlipSort: false);
 			SessionList.Text = SelectedSession;
 			return result;
 		}
@@ -199,7 +199,7 @@ namespace Axicultus;
 				SummaryDetails.Columns[2].Width = 64;
 			}
 			SummaryDetails.Sorting = sorting;
-			Lv.Sort(ref SummaryDetails, ref sortColumnSummary, sortColumnSummary, FlipSort: false);
+			Lv.Sort(SummaryDetails, ref sortColumnSummary, sortColumnSummary, FlipSort: false);
 		}
 
 		private void AddItemToRank(int InIndex)
@@ -231,7 +231,7 @@ namespace Axicultus;
 
 		private void SortSummaryDetails()
 		{
-			Lv.Sort(ref SummaryDetails, ref sortColumnSummary, 0, FlipSort: true);
+			Lv.Sort(SummaryDetails, ref sortColumnSummary, 0, FlipSort: true);
 		}
 
 		private void BtnCancel_Click(object sender, EventArgs e)
@@ -338,12 +338,12 @@ namespace Axicultus;
 
 		private void UsageDetails_ColumnClick(object sender, ColumnClickEventArgs e)
 		{
-			Lv.Sort(ref UsageDetails, ref sortColumnUsages, e.Column, FlipSort: true);
+			Lv.Sort(UsageDetails, ref sortColumnUsages, e.Column, FlipSort: true);
 		}
 
 		private void SummaryDetails_ColumnClick(object sender, ColumnClickEventArgs e)
 		{
-			Lv.Sort(ref SummaryDetails, ref sortColumnSummary, e.Column, FlipSort: true);
+			Lv.Sort(SummaryDetails, ref sortColumnSummary, e.Column, FlipSort: true);
 		}
 
 		private void BtnGenerate_Click(object sender, EventArgs e)

@@ -723,11 +723,12 @@ namespace Axicultus;
 
 		private static Dictionary<string, int> verseNumbersByHeading = [with(StringComparer.Ordinal)];
 
+		// Writable on purpose: a test swaps both for text boxes made on its own STA thread (a window belongs to its thread).
 		public static RichTextBox tbWorkspace = new();
 
 		public static RichTextBox tbTempSpace = new();
 
-		public static RichTextBox tbLyricsMonitorSpace = new();
+		public static readonly RichTextBox tbLyricsMonitorSpace = new();
 
 		internal static BibleVersionCatalog BibleVersions { get; private set; } = BibleVersionCatalog.Empty;
 

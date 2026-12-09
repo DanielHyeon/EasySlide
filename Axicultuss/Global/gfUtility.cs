@@ -27,7 +27,7 @@ namespace Axicultus;
 			return DataUtil.Right(Guid.NewGuid().ToString(), 6);
 		}
 
-		public static void AssignDropDownItem(ref ToolStripDropDownButton SelectedBtn, string SelectedMenuItemName, ToolStripMenuItem InMenuItem1, ToolStripMenuItem InMenuItem2)
+		public static void AssignDropDownItem(ToolStripDropDownButton SelectedBtn, string SelectedMenuItemName, ToolStripMenuItem InMenuItem1, ToolStripMenuItem InMenuItem2)
 		{
 			string selectedItemTag = "";
 			string selectedToolTip = "";
@@ -47,7 +47,7 @@ namespace Axicultus;
 			SelectedBtn.ToolTipText = selectedToolTip;
 		}
 
-		public static void AssignDropDownItem(ref ToolStripDropDownButton SelectedBtn, string SelectedMenuItemName, ToolStripMenuItem InMenuItem1, ToolStripMenuItem InMenuItem2, ToolStripMenuItem InMenuItem3)
+		public static void AssignDropDownItem(ToolStripDropDownButton SelectedBtn, string SelectedMenuItemName, ToolStripMenuItem InMenuItem1, ToolStripMenuItem InMenuItem2, ToolStripMenuItem InMenuItem3)
 		{
 			string selectedItemTag = "";
 			string selectedToolTip = "";
@@ -73,7 +73,7 @@ namespace Axicultus;
 			SelectedBtn.ToolTipText = selectedToolTip;
 		}
 
-		public static void AssignDropDownItem(ref ToolStripDropDownButton SelectedBtn, string SelectedMenuItemName, ToolStripMenuItem InMenuItem1, ToolStripMenuItem InMenuItem2, ToolStripMenuItem InMenuItem3, ToolStripMenuItem InMenuItem4)
+		public static void AssignDropDownItem(ToolStripDropDownButton SelectedBtn, string SelectedMenuItemName, ToolStripMenuItem InMenuItem1, ToolStripMenuItem InMenuItem2, ToolStripMenuItem InMenuItem3, ToolStripMenuItem InMenuItem4)
 		{
 			string selectedItemTag = "";
 			string selectedToolTip = "";
@@ -105,7 +105,7 @@ namespace Axicultus;
 			SelectedBtn.ToolTipText = selectedToolTip;
 		}
 
-		public static void AssignDropDownItem(ref ToolStripDropDownButton SelectedBtn, string SelectedMenuItemName, ToolStripMenuItem InMenuItem1, ToolStripMenuItem InMenuItem2, ToolStripMenuItem InMenuItem3, ToolStripMenuItem InMenuItem4, ToolStripMenuItem InMenuItem5)
+		public static void AssignDropDownItem(ToolStripDropDownButton SelectedBtn, string SelectedMenuItemName, ToolStripMenuItem InMenuItem1, ToolStripMenuItem InMenuItem2, ToolStripMenuItem InMenuItem3, ToolStripMenuItem InMenuItem4, ToolStripMenuItem InMenuItem5)
 		{
 			string selectedItemTag = "";
 			string selectedToolTip = "";
@@ -331,7 +331,7 @@ namespace Axicultus;
 		/// <summary>A capo list item ("Capo 3"); the editors store the item's index, not its text.</summary>
 		public static string CapoItemText(object fret) => UiText.Format("gfUtility", "CapoFret", fret);
 
-		public static void LoadSongKeyCapoTiming(ref ComboBox SongCapo, ref ComboBox SongKey, ref ComboBox SongTiming)
+		public static void LoadSongKeyCapoTiming(ComboBox SongCapo, ComboBox SongKey, ComboBox SongTiming)
 	{
 		SongCapo.Items.Clear();
 		SongCapo.Items.Add("");
@@ -689,7 +689,7 @@ namespace Axicultus;
 			LoadIndividualFormatData(InItem, "");
 		}
 
-		public static void UpdatePosUpDowns(ref NumericUpDown Reg1_UpDown, ref NumericUpDown Reg2_UpDown, ref NumericUpDown RegBottom_UpDown, ref int Reg1_Value, ref int Reg2_Value, int RegBottom_Value)
+		public static void UpdatePosUpDowns(NumericUpDown Reg1_UpDown, NumericUpDown Reg2_UpDown, NumericUpDown RegBottom_UpDown, ref int Reg1_Value, ref int Reg2_Value, int RegBottom_Value)
 		{
 			if (Reg1_Value < 0)
 			{
@@ -1461,7 +1461,7 @@ namespace Axicultus;
 			return Application.OpenForms.OfType<TForm>().Any();
 		}
 
-		public static void SetMenuItem(ref ToolStripMenuItem InMenuItem, string ItemName, string DefaultText, string MergedText, bool DisableWhenBlank)
+		public static void SetMenuItem(ToolStripMenuItem InMenuItem, string ItemName, string DefaultText, string MergedText, bool DisableWhenBlank)
 		{
 			if (ItemName == "")
 			{

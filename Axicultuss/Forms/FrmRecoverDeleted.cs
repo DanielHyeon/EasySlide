@@ -75,7 +75,7 @@ namespace Axicultus;
 			Cursor = Cursors.WaitCursor;
 			if (MessageBox.Show(UiText.Get(nameof(FrmRecoverDeleted), "RecoverConfirm"), UiText.Get(nameof(FrmRecoverDeleted), "RecoverCaption"), MessageBoxButtons.YesNo) == DialogResult.Yes)
 			{
-				if (Gf.ReFileSelectedSongs(ref SongsList) == 0)
+				if (Gf.ReFileSelectedSongs(SongsList) == 0)
 				{
 					Cursor = Cursors.Default;
 					base.DialogResult = DialogResult.OK;
@@ -152,7 +152,7 @@ namespace Axicultus;
 
 		private void SongsList_ColumnClick(object sender, ColumnClickEventArgs e)
 		{
-			Lv.Sort(ref SongsList, ref sortColumn, e.Column, FlipSort: true);
+			Lv.Sort(SongsList, ref sortColumn, e.Column, FlipSort: true);
 		}
 
 		private void oldSongsList_ColumnClick(object sender, ColumnClickEventArgs e)

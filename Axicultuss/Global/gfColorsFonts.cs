@@ -33,7 +33,7 @@ namespace Axicultus;
 			return InColour;
 		}
 
-		public static bool SelectColorFromBtn(ref Button InBtn, ref Color ColourSymbol)
+		public static bool SelectColorFromBtn(Button InBtn, ref Color ColourSymbol)
 		{
 			Color InColour = InBtn.ForeColor;
 			if (SelectColor(ref InColour))
@@ -45,7 +45,7 @@ namespace Axicultus;
 			return false;
 		}
 
-		public static bool SelectColorFromBtn(ref ToolStripButton InBtn, ref Color ColourSymbol)
+		public static bool SelectColorFromBtn(ToolStripButton InBtn, ref Color ColourSymbol)
 		{
 			Color InColour = InBtn.ForeColor;
 			if (SelectColor(ref InColour))
@@ -69,7 +69,7 @@ namespace Axicultus;
 			return false;
 		}
 
-		public static bool SelectBackgroundColors(ref ToolStripButton InBtn, ref Color InColour1, ref Color InColour2, ref int InStyle, bool IsDefault)
+		public static bool SelectBackgroundColors(ToolStripButton InBtn, ref Color InColour1, ref Color InColour2, ref int InStyle, bool IsDefault)
 		{
 			using FrmBackground frmBackground = new(InColour1, InColour2, InStyle, IsDefault);
 			if (frmBackground.ShowDialog() == DialogResult.OK)
@@ -85,7 +85,7 @@ namespace Axicultus;
 
 		private static string[] installedFontNames = [];
 
-		public static void BuildFontsList(ref ToolStripComboBox InTSComboBox)
+		public static void BuildFontsList(ToolStripComboBox InTSComboBox)
 		{
 			if (installedFontNames.Length == 0)
 			{
@@ -109,7 +109,7 @@ namespace Axicultus;
 			}
 		}
 
-		public static void BuildFontSizeList(ref ToolStripComboBox InCombo)
+		public static void BuildFontSizeList(ToolStripComboBox InCombo)
 		{
 			InCombo.Items.Clear();
 			InCombo.Items.Add("8");

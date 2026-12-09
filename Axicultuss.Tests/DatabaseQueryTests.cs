@@ -184,12 +184,12 @@ public sealed class DatabaseQueryTests
                 var list = ownedList;
                 for (int id = 1; id <= 3; id++)
                     list.Items.Add(new System.Windows.Forms.ListViewItem(new[] { "Title", "Folder", "", id.ToString(), (id + 2).ToString() }) { Checked = true });
-                Assert.Equal(3, Gf.ReFileSelectedSongs(ref list));
+                Assert.Equal(3, Gf.ReFileSelectedSongs(list));
                 command.CommandText = "SELECT COUNT(*) FROM SONG WHERE FolderNo=0";
                 Assert.Equal(2L, command.ExecuteScalar());
                 command.CommandText = "DROP TRIGGER keep_song";
                 command.ExecuteNonQuery();
-                Assert.Equal(1, Gf.ReFileSelectedSongs(ref list));
+                Assert.Equal(1, Gf.ReFileSelectedSongs(list));
                 command.CommandText = "SELECT COUNT(*) FROM SONG WHERE (SongID=1 AND FolderNo=3) OR (SongID=2 AND FolderNo=4) OR (SongID=3 AND FolderNo=7)";
                 Assert.Equal(3L, command.ExecuteScalar());
             }
