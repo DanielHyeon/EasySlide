@@ -118,7 +118,7 @@ internal static partial class Program
         Ok(Gf.OutputItem.Format.ShowFontSize[0] == sizeNow && !Gf.OutputItem.UseDefaultFormat && Gf.OutputItem.CurSlide == slide && slide >= 2
                 && pictureAfter != pictureBefore && Key(Gf.OutputItem) == Row(0),
             $"the region 1 size of the output's item set to {sizeNow} in the preview: the output has it ({Gf.OutputItem.Format.ShowFontSize[0]}, was {sizeBefore}), " +
-            $"on its slide {Gf.OutputItem.CurSlide} (was {slide}), the output picture redrawn ({pictureBefore} -> {pictureAfter})");
+            $"on its slide {Gf.OutputItem.CurSlide} (was {slide}, of {Gf.OutputItem.TotalSlides}, output style {Gf.OutputItem.OutputStyleScreen}), the output picture redrawn ({pictureBefore} -> {pictureAfter})");
         IndividualOff();
         await Settle(1000);
         Ok(Gf.OutputItem.UseDefaultFormat && Gf.OutputItem.CurSlide == slide && Key(Gf.OutputItem) == Row(0),
@@ -133,6 +133,9 @@ internal static partial class Program
             $"a format change of row 2 (not in the output) leaves the output's format alone ({Gf.OutputItem.Format.ShowFontSize[0]}, was {outputSize})");
         IndividualOff();
         await Settle(500);
+
+        // ---- 3: the item settings panel, the rails, the next strip, Shift+F11, Ctrl+K and the search (no show) ----
+        await PanelChecks(form, list, Ok, Pick, Key, Row);
 
         // ---- the show part: a double click sends, the format reaches the show on its slide ----
         var output = DisplayInfo.ResolveLaunchDisplays();
@@ -171,6 +174,28 @@ internal static partial class Program
             IndividualOff();
             await Settle(1000);
             Ok(Gf.LiveItem.UseDefaultFormat && Gf.LiveItem.CurSlide == liveSlide, $"the show's item back on the list's format, slide {Gf.LiveItem.CurSlide}");
+
+            // 5.1: the next strip's send button is F11: the preview item sent live, the preview on the next row.
+            Step("liveview show next strip");
+            Pick(0);
+            await Settle(SystemInformation.DoubleClickTime + 300);
+            Field<Button>(form, "_nextSend")!.PerformClick();
+            await Settle(1500);
+            Ok(Key(Gf.OutputItem) == Row(0) && Live() == Row(0) && Key(Gf.PreviewItem) == Row(1),
+                $"the next strip's send button sends the preview item and previews the next: output {Key(Gf.OutputItem)}, live {Live()}, preview {Key(Gf.PreviewItem)}");
+            // Shift+F11 on the first row: nothing to go back to.
+            Command(form, Keys.Shift | Keys.F11);
+            await Settle(1000);
+            Ok(Key(Gf.OutputItem) == Row(0) && Live() == Row(0), $"Shift+F11 on the first row sends nothing: output {Key(Gf.OutputItem)}, live {Live()}");
+            // 4.2: Ctrl+Enter on a search result: picked, then sent live.
+            Step("liveview show search send");
+            var search = Field<ToolStripTextBox>(form, "Main_UnifiedSearch")!;
+            search.Text = list.Items[2].Text;
+            await Settle(300);
+            Field<ListBox>(form, "_searchResults")!.SelectedIndex = 0;
+            form.OpenSearchHit(send: true);
+            await Settle(1500);
+            Ok(Key(Gf.OutputItem) == Row(2) && Live() == Row(2), $"Ctrl+Enter on the order row's result sends it live: output {Key(Gf.OutputItem)}, live {Live()}");
         }
         catch (Exception ex) { HarnessError("the liveview phase", ex); }
         finally
@@ -184,5 +209,193 @@ internal static partial class Program
             }
             Ok(!Gf.Show.Running, "the show is stopped at the end of the phase");
         }
+    }
+
+    // A command key as the form gets it (menu shortcuts and Ctrl+K go through ProcessCmdKey). True when it was taken.
+    private static bool Command(FrmMain form, Keys keys)
+    {
+        var message = Message.Create(form.Handle, 0x100, (IntPtr)(int)(keys & Keys.KeyCode), IntPtr.Zero);
+        object[] args = [message, keys];
+        return (bool)typeof(FrmMain).GetMethod("ProcessCmdKey", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, args)!;
+    }
+
+    private static async Task PanelChecks(FrmMain form, ListView list, Action<bool, string> Ok, Action<int> Pick, Func<SongSettings, string> Key, Func<int, string> Row)
+    {
+        bool Inside(Control control, Control root) { for (var c = control; c != null; c = c.Parent) if (c == root) return true; return false; }
+        var panel = Field<Panel>(form, "_settingsPanel")!;
+        var panes = Field<SplitContainer>(form, "splitContainer2")!;
+        var previewSplit = Field<SplitContainer>(form, "splitContainerPreview")!;
+        var settingsMenu = Field<ToolStripMenuItem>(form, "Menu_ItemSettingsPanel")!;
+        var previewMenu = Field<ToolStripMenuItem>(form, "Menu_PreviewPane")!;
+        var rail = Field<Panel>(form, "_previewRail")!;
+        var badge = Field<Label>(form, "_liveBadge")!;
+        int railWidth = form.LogicalToDeviceUnits(28);
+
+        // 3.1: the Text, Set and Info tabs and their pages in the panel; the preview keeps its header and picture.
+        Step("liveview panel");
+        string[] moved = ["IndradioButtonText", "IndradioButtonFormat", "IndradioButtonInfo", "flowLayoutPreviewLyrics", "IndPanel", "PreviewInfo"];
+        var outside = moved.Where(name => !Inside(Field<Control>(form, name)!, panel)).ToList();
+        Ok(outside.Count == 0 && Field<Panel>(form, "panel9")!.Parent == previewSplit.Panel2 && previewSplit.Panel1Collapsed && panel.Width > railWidth
+                && typeof(FrmMain).GetField("PreviewBtnItemUp", BindingFlags.Instance | BindingFlags.NonPublic) == null,
+            $"the slide list, format and info and their tabs are in the item settings panel (outside: {string.Join(", ", outside)}), the preview header " +
+            $"over its picture, no preview item buttons; panel width {panel.Width}");
+        GalleryShot(form, "FrmMain-a062-panel", "a062: item settings panel expanded");
+
+        // 3.3: collapsed to a rail and back, by its own icons and by the View menu; the preview keeps its width.
+        Step("liveview panel collapse");
+        int previewWidth = panes.SplitterDistance, panelWidth = panel.Width;
+        Field<Button>(form, "_settingsToggle")!.PerformClick();
+        await Settle(500);
+        bool railOk = panel.Width == railWidth && !Field<Control>(form, "IndPanel")!.Visible && !form.ItemSettingsShown && !settingsMenu.Checked;
+        Call(form, "SaveLiveViewState");
+        int savedCollapsed = RegUtil.GetRegValue("settings", "ItemSettingsPanelShown", 1);
+        GalleryShot(form, "FrmMain-a062-panel-collapsed", "a062: item settings panel collapsed to its rail");
+        Field<Button>(form, "_settingsToggle")!.PerformClick();
+        await Settle(500);
+        bool backOk = panel.Width == panelWidth && form.ItemSettingsShown && settingsMenu.Checked && panes.SplitterDistance == previewWidth;
+        settingsMenu.PerformClick();
+        await Settle(300);
+        bool menuOff = !form.ItemSettingsShown;
+        settingsMenu.PerformClick();
+        await Settle(300);
+        Call(form, "SaveLiveViewState");
+        int savedShown = RegUtil.GetRegValue("settings", "ItemSettingsPanelShown", 0);
+        Ok(railOk && backOk && menuOff && form.ItemSettingsShown && panes.SplitterDistance == previewWidth && savedCollapsed == 0 && savedShown == 1,
+            $"the panel collapses to a {railWidth} px rail and back by its icon ({railOk}, {backOk}) and by the View menu ({menuOff}, {form.ItemSettingsShown}); " +
+            $"the preview width kept ({panes.SplitterDistance}, was {previewWidth}); saved state {savedCollapsed} then {savedShown}");
+
+        // 5.2: the preview collapses to its rail (expand, title, F8 · F11 · →) and comes back at its width.
+        Step("liveview preview collapse");
+        Field<Button>(form, "_previewToggle")!.PerformClick();
+        await Settle(500);
+        bool collapsed = panes.Panel1Collapsed && rail.Visible && !form.PreviewShown && !previewMenu.Checked
+            && new[] { "previewRailbtnToOutput", "previewRailbtnToOutputMoveNext", "previewRailbtnToLive", "previewExpand" }.All(name => rail.Controls.ContainsKey(name));
+        Call(form, "SaveLiveViewState");
+        int savedPreview = RegUtil.GetRegValue("settings", "PreviewPaneShown", 1);
+        int savedWidth = (int)typeof(FrmMain).GetProperty("SavedPreviewWidth", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!;
+        GalleryShot(form, "FrmMain-a062-preview-collapsed", "a062: preview collapsed to its rail");
+        previewMenu.PerformClick();
+        await Settle(500);
+        Call(form, "SaveLiveViewState");
+        Ok(collapsed && savedPreview == 0 && savedWidth == previewWidth && form.PreviewShown && !rail.Visible && previewMenu.Checked && panes.SplitterDistance == previewWidth
+                && RegUtil.GetRegValue("settings", "PreviewPaneShown", 0) == 1,
+            $"the preview collapses to its rail with the send buttons ({collapsed}), saved collapsed ({savedPreview}) with its width ({savedWidth}), " +
+            $"and the View menu brings it back at {panes.SplitterDistance} (was {previewWidth})");
+
+        // 3.2: the badge follows whether the picked item is the output's.
+        Step("liveview badge");
+        Pick(0);
+        form.CopyPreviewToOutput();
+        await Settle(800);
+        Call(form, "RefreshLiveView");
+        string on = badge.Text;
+        GalleryShot(form, "FrmMain-a062-live-badge", "a062: the picked item is in the output (live badge)");
+        Pick(1);
+        await Settle(SystemInformation.DoubleClickTime + 300);
+        Call(form, "RefreshLiveView");
+        Ok(on.Contains("라이브에 바로 반영") && badge.Text.Contains("송출 중 아님") && Key(Gf.OutputItem) == Row(0),
+            $"the badge: '{on}' on the output's row, '{badge.Text}' on another row");
+        // 5.1: the strip shows the preview item (what F11 sends) with the preview picture.
+        var nextTitle = Field<Label>(form, "_nextTitle")!;
+        Ok(nextTitle.Text.Contains(Gf.PreviewItem.Title) && nextTitle.Text.Contains($"2/{list.Items.Count}") && Field<PictureBox>(form, "_nextThumb")!.Image != null,
+            $"the next strip shows the preview item: '{nextTitle.Text.Replace('\n', ' ')}', thumbnail {Field<PictureBox>(form, "_nextThumb")!.Image?.Size}");
+
+        // 5.1: Shift+F11 sends the item before the output's.
+        Step("liveview previous item");
+        Pick(1);
+        form.CopyPreviewToOutput();
+        await Settle(800);
+        string from = Key(Gf.OutputItem);
+        bool taken = Command(form, Keys.Shift | Keys.F11);
+        await Settle(1000);
+        string after = Key(Gf.OutputItem);
+        Command(form, Keys.Shift | Keys.F11);
+        await Settle(1000);
+        Ok(taken && from == Row(1) && after == Row(0) && Key(Gf.OutputItem) == Row(0),
+            $"Shift+F11 sends the previous item ({from} -> {after}) and nothing before the first ({Key(Gf.OutputItem)})");
+
+        // 4.2: Ctrl+K opens the search, but not from a text being typed (the caption's direct input, a number box).
+        Step("liveview ctrl+k");
+        var search = Field<ToolStripTextBox>(form, "Main_UnifiedSearch")!;
+        list.Focus();
+        await Settle(200);
+        bool opened = Command(form, Keys.Control | Keys.K) && search.Focused;
+        list.Focus();
+        await Settle(200);
+        var format = Field<RadioButton>(form, "IndradioButtonFormat")!;
+        format.PerformClick();
+        await Settle(200);
+        var sizeBox = Field<NumericUpDown>(form, "Ind_Reg1SizeUpDown")!;
+        sizeBox.Focus();
+        await Settle(200);
+        bool numberKept = sizeBox.ContainsFocus && !Command(form, Keys.Control | Keys.K) && !search.Focused;
+        Field<RadioButton>(form, "IndradioButtonText")!.PerformClick();
+        bool captionKept = true;
+        string captionNote = "no caption tab";
+        if (form.CaptionTab is { } console)
+        {
+            form.ShowCaptionTab(true);
+            await Settle(300);
+            console.DirectMode.IsChecked = true;
+            await Settle(300);
+            Field<System.Windows.Forms.Integration.ElementHost>(form, "_captionTabHost")!.Focus();
+            console.Draft.Focus();
+            await Settle(300);
+            bool typing = Field<GlobalShortcutRouter>(form, "_globalShortcuts")!.TypingInCaptions();
+            captionKept = typing && !Command(form, Keys.Control | Keys.K) && !search.Focused;
+            captionNote = $"typing {typing}";
+            console.ScreenMode.IsChecked = true;
+            await Settle(300);
+            console.ReleaseFocus();
+            form.ShowCaptionTab(false);
+            await Settle(300);
+        }
+        Ok(opened && numberKept && captionKept,
+            $"Ctrl+K opens the search from the worship list ({opened}), not from a number box ({numberKept}) nor the caption's direct input ({captionKept}, {captionNote})");
+
+        // 4.1, 4.2: results grouped worship order, song, Bible; Enter picks a row or adds a song or verses after the selected row.
+        Step("liveview search");
+        var results = Field<ListBox>(form, "_searchResults")!;
+        string title = list.Items[0].Text;
+        form.OpenUnifiedSearch();
+        search.Text = title;
+        await Settle(400);
+        var texts = form.SearchResultTexts;
+        GalleryShot(form, "FrmMain-a062-search", "a062: unified search open");
+        int firstSong = texts.ToList().FindIndex(t => t.StartsWith("곡"));
+        bool grouped = texts.Count > 0 && texts[0].StartsWith("예배 순서") && firstSong > 0 && form.SearchResultsShown;
+        Pick(1);
+        await Settle(SystemInformation.DoubleClickTime + 300);
+        results.SelectedIndex = 0;
+        form.OpenSearchHit(send: false);
+        await Settle(800);
+        bool picked = Key(Gf.PreviewItem) == Row(0) && Gf.GetSelectedIndex(list) == 0 && !form.SearchResultsShown;
+        int rows = list.Items.Count;
+        Pick(rows - 1);
+        await Settle(SystemInformation.DoubleClickTime + 300);
+        search.Text = title;
+        await Settle(400);
+        results.SelectedIndex = Math.Max(0, form.SearchResultTexts.ToList().FindIndex(t => t.StartsWith("곡")));
+        form.OpenSearchHit(send: false);
+        await Settle(800);
+        bool added = list.Items.Count == rows + 1 && list.Items[rows].SubItems[1].Text.StartsWith('D') && Gf.GetSelectedIndex(list) == rows && Gf.PreviewItem.CurItemNo == rows + 1;
+        Ok(grouped && picked && added,
+            $"the search for '{title}': {string.Join(" | ", texts.Take(4))} (grouped {grouped}); Enter on the order row picks it ({picked}); " +
+            $"Enter on a song adds it after the selected row ({added}, rows {list.Items.Count})");
+        string bible = "";
+        if (Field<ComboBox>(form, "BookLookup")!.Items.Count >= 66)
+        {
+            search.Text = "요 3:16";
+            await Settle(400);
+            bible = form.SearchResultTexts.FirstOrDefault(t => t.StartsWith("성경")) ?? "";
+            results.SelectedIndex = form.SearchResultTexts.ToList().IndexOf(bible);
+            form.OpenSearchHit(send: false);
+            await Settle(1500);
+            Ok(bible.Contains("3:16") && list.Items.Count == rows + 2 && list.Items[rows + 1].SubItems[1].Text.StartsWith('B') && Gf.PreviewItem.Type == "B",
+                $"'요 3:16' finds '{bible}' and Enter adds the verse after the selected row (rows {list.Items.Count}, preview type {Gf.PreviewItem.Type} {Gf.PreviewItem.Title})");
+        }
+        else Log("LIVEVIEW", "NOTE SKIPPED the Bible search: no Bible open in the copy");
+        Call(form, "CloseUnifiedSearch");
+        await Settle(300);
     }
 }
