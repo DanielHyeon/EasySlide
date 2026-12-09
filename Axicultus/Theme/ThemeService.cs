@@ -68,7 +68,7 @@ public sealed partial class ThemeService : ObservableObject, IThemeService
         ("Type.ButtonLarge.FontSize", 12.0),
     ];
 
-    // 시니어 모드에 영향받는 간격 토큰 — 보더·반경은 제외 (ADR-0006). a061 compact scale (Spacing.xaml).
+    // Spacing tokens scaled by the interface size; borders and radii excluded (ADR-0006). a061 compact scale (Spacing.xaml).
     private static readonly (string Key, double Base)[] ScaledSpacings =
     [
         ("Spacing.TargetMin", 24.0),
@@ -202,8 +202,8 @@ public sealed partial class ThemeService : ObservableObject, IThemeService
             resources[key] = baseValue * factor;
         }
         // Body and button text 11 DIP, secondary (caption) text 10 DIP, as Axicultuss' 8.25 pt (a061); Large and Senior
-        // multiply them, Small is one step under.
-        var (bodySize, captionSize) = size == InterfaceSize.Small ? (10.0, 9.0) : (11 * factor, 10 * factor);
+        // multiply them; Small's body is one step under, its caption takes the factor as the badge does (never under the badge).
+        var (bodySize, captionSize) = size == InterfaceSize.Small ? (10.0, 10 * factor) : (11 * factor, 10 * factor);
         resources["Type.Caption.FontSize"] = captionSize;
         resources["Type.Body.FontSize"] = resources["Type.Button.FontSize"] = bodySize;
         resources["ContentControlFontSize"] = resources["ControlContentThemeFontSize"] = bodySize;

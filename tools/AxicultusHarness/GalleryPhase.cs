@@ -120,7 +120,17 @@ internal static partial class Program
                     await Task.Delay(100);
                     window = _app.Windows.Cast<Window>().FirstOrDefault(w => w.GetType() == type && !known.Contains(w) && w.IsVisible);
                 }
-                if (window == null) { GalleryNotOpened(type.Name, $"MainWindow.{opener.Method} did not show it within 5 s"); continue; }
+                if (window == null)
+                {
+                    GalleryNotOpened(type.Name, $"MainWindow.{opener.Method} did not show it within 5 s");
+                    // a late window of the handler still queued would block the next shots: close it when it comes
+                    for (int wait = 0; wait < 50; wait++)
+                    {
+                        await Task.Delay(100);
+                        if (_app.Windows.Cast<Window>().FirstOrDefault(w => w.GetType() == type && !known.Contains(w)) is { } late) { late.Close(); break; }
+                    }
+                    continue;
+                }
                 Keep.Add(window);
                 window.WindowStartupLocation = WindowStartupLocation.Manual;
                 window.Left = work.Left + 40;
@@ -128,7 +138,8 @@ internal static partial class Program
             }
             else
             {
-                try { window = _sp.GetService(type) as Window ?? MakeWithSampleValues(type) as Window; }
+                Window? fromDi = null;
+                try { window = (fromDi = _sp.GetService(type) as Window) ?? MakeWithSampleValues(type) as Window; }
                 catch (Exception ex) { GalleryNotOpened(type.Name, $"could not be made: {(ex as TargetInvocationException)?.InnerException?.Message ?? ex.Message}"); continue; }
                 if (window is null)
                 {
@@ -136,7 +147,7 @@ internal static partial class Program
                         string.Join("; ", type.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Select(c => string.Join(", ", c.GetParameters().Select(p => p.ParameterType.Name)))) + ")");
                     continue;
                 }
-                how = _sp.GetService(type) != null ? "from DI" : "made with sample values";
+                how = fromDi != null ? "from DI" : "made with sample values"; // (asking DI again would make a second window)
                 Keep.Add(window);
             }
             try

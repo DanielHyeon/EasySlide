@@ -28,4 +28,7 @@
     <sys:Double x:Key="Type.BodyLarge.FontSize">12</sys:Double>
     <sys:Double x:Key="Type.Body.FontSize">11</sys:Double>
     <sys:Double x:Key="Type.Button.FontSize">11</sys:Double>
+    <!-- a061: the compact input padding and menu icon of the app's Spacing tokens (the settings inputs, the ATEM gear) -->
+    <sys:Double x:Key="Spacing.Icon.Menu">16</sys:Double>
+    <Thickness x:Key="Thickness.Input.Default">8,4</Thickness>
 </ResourceDictionary>

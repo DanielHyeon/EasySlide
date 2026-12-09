@@ -63,13 +63,16 @@ public class CompactScaleTests
     [InlineData(InterfaceSize.Senior, 1.4)]
     public void LargerSizes_MultiplyTheCompactScale(InterfaceSize size, double factor)
     {
-        new ThemeService().ApplyInterfaceSize(size);
-
-        foreach (var row in Scale)
+        try
         {
-            ((double)Application.Current.Resources[(string)row[0]]).Should().BeApproximately((double)row[1] * factor, 1e-9, (string)row[0]);
+            new ThemeService().ApplyInterfaceSize(size);
+            foreach (var row in Scale)
+                ((double)Application.Current.Resources[(string)row[0]]).Should().BeApproximately((double)row[1] * factor, 1e-9, (string)row[0]);
         }
-        new ThemeService().ApplyInterfaceSize(InterfaceSize.Standard);
+        finally
+        {
+            new ThemeService().ApplyInterfaceSize(InterfaceSize.Standard); // the shared Application keeps Standard for the other tests
+        }
     }
 
     [Fact]

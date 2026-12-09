@@ -98,7 +98,7 @@ public sealed class MainWindowTextSizeTests
 
     [Theory]
     [InlineData(InterfaceSize.Standard, 10.0)] // a061: secondary text 10 DIP, one step under the body at every size
-    [InlineData(InterfaceSize.Small, 9.0)]
+    [InlineData(InterfaceSize.Small, 10 * 11.0 / 12.0)] // Small: the factor, as the LIVE badge (code review)
     [InlineData(InterfaceSize.Large, 10 * 1.2)]
     [InlineData(InterfaceSize.Senior, 10 * 1.4)]
     public void CaptionIsOneStepUnderTheBody(InterfaceSize size, double caption)
