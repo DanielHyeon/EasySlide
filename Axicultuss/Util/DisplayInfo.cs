@@ -191,7 +191,7 @@ internal class DisplayInfo
         {
             if (allScreens[inMonitor] == null)
             {
-                //None ?�로 ?�정
+                // No such screen: use the primary one.
                 inMonitor = getPrimaryDisplayIndex();
                 return;
             }
@@ -312,9 +312,7 @@ internal class DisplayInfo
                 t = selectScreen.Bounds.Y;
                 l = selectScreen.Bounds.X;
                 h = screenSize.Height;
-                // daniel
-                // ?�리?�테?�션 ?�이�??�?�드�?변�?
-                // //w = h * 4 / 3;
+                // The full width on a wide screen, else 4:3.
                 if (Gf.Monitors.Wide)
                     w = screenSize.Width;
                 else
@@ -331,64 +329,12 @@ internal class DisplayInfo
                 t = primaryScreen.Bounds.Y;
                 l = primaryScreen.Bounds.X;
                 h = screenSize.Height;
-                // daniel
-                // ?�리?�테?�션 ?�이�??�?�드�?변�?
-                // //w = h * 4 / 3;
+                // The full width on a wide screen, else 4:3.
                 if (Gf.Monitors.Wide)
                     w = screenSize.Width;
                 else
                     w = h * 4 / 3;
             }
-
-            Console.WriteLine(e.Message);
-            Console.WriteLine(e.StackTrace);
-        }
-    }
-
-    public static void GetScreenNumber(ref int inMonitor, ref int t, ref int l, ref int w, ref int h, int skipMonitor)
-    {
-
-        Screen[] allScreens = Screen.AllScreens;
-
-        int monitorIndex = inMonitor;
-
-        try
-        {
-            if ((skipMonitor != -1) && (skipMonitor == getPrimaryDisplayIndex()))
-            {
-                monitorIndex = getSecondryMonitorIndex();
-            }
-
-            Screen selectScreen = Screen.AllScreens[monitorIndex];
-
-            Size screenSize = selectScreen.Bounds.Size;
-
-            t = selectScreen.Bounds.X;
-            l = selectScreen.Bounds.Y;
-            h = screenSize.Height;
-            // daniel
-            // ?�리?�테?�션 ?�이�??�?�드�?변�?
-            // //w = h * 4 / 3;
-            if (Gf.Monitors.Wide)
-                w = screenSize.Width;
-            else
-                w = h * 4 / 3;
-        }
-        catch (Exception e)
-        {
-            Screen primaryScreen = getPrimaryDisplay();
-            Size screenSize = primaryScreen.Bounds.Size;
-
-            t = primaryScreen.Bounds.X;
-            l = primaryScreen.Bounds.Y;
-            h = screenSize.Height;
-            // daniel
-            // ?�리?�테?�션 ?�이�??�?�드�?변�?
-            // //w = h * 4 / 3;
-            if (Gf.Monitors.Wide)
-                w = screenSize.Width;
-            else
-                w = h * 4 / 3;
 
             Console.WriteLine(e.Message);
             Console.WriteLine(e.StackTrace);

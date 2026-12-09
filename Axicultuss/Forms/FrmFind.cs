@@ -48,11 +48,6 @@ namespace Axicultus;
 			UiText.ApplyTo(this);
 		}
 
-		/// <summary>
-		/// daniel �˻�
-		/// </summary>
-		/// <param name="sender"></param>
-		/// <param name="e"></param>
 		private void FrmFind_Load(object sender, EventArgs e)
 		{
 			int windowLeft = RegUtil.GetRegValue("settings", Reg_FormLeft, 50);
