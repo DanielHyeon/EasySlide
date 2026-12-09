@@ -1753,15 +1753,28 @@ public partial class FrmMain : Form
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; } // the save reports it
         if (now == null || now == _worshipListStamp.Stamp) return true;
         _askingAboutChangedList = true;
+        var answer = DialogResult.No;
         try
         {
-            var answer = MessageBox.Show(this, UiText.Format(nameof(FrmMain), "ListChangedElsewhere", Path.GetFileNameWithoutExtension(path)),
+            answer = MessageBox.Show(this, UiText.Format(nameof(FrmMain), "ListChangedElsewhere", Path.GetFileNameWithoutExtension(path)),
                 UiText.Get(nameof(FrmMain), "ListChangedElsewhereTitle"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
-            if (answer == DialogResult.Yes) return true;
-            LoadWorshipList(0, path);
-            return false;
         }
-        finally { _askingAboutChangedList = false; }
+        finally
+        {
+            if (answer == DialogResult.Yes) _askingAboutChangedList = false;
+            // The caller goes on with the rows on screen (it selects the row it added...); the saved list replaces
+            // them after it, unless another list has been opened meanwhile. Saves wait until then.
+            else BeginInvoke(() =>
+            {
+                try
+                {
+                    if (string.Equals(path, Gf.Paths.WorshipDir + Gf.OpenLists.WorshipList + ".json", StringComparison.OrdinalIgnoreCase))
+                        LoadWorshipList(0, path);
+                }
+                finally { _askingAboutChangedList = false; }
+            });
+        }
+        return answer == DialogResult.Yes;
     }
 
     private const long MaxLogFileSize = 512 * 1024; // 512KB
