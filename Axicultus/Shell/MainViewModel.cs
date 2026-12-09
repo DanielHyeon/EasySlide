@@ -3364,7 +3364,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 // file is read again in case that list is the one being opened.
                 revision = _queueRevision;
                 (items, format) = await _worshipLists.LoadSessionAsync(name.Trim()).ConfigureAwait(true);
-                items = await RefreshSongsFromDatabaseAsync(items).ConfigureAwait(true);
+                items = RefreshTextFromFiles(await RefreshSongsFromDatabaseAsync(items).ConfigureAwait(true));
                 if (!await SavePendingWorshipListChangesAsync()) return;
             }
             while (revision != _queueRevision);
@@ -3378,6 +3378,64 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             StatusText = UiText.Format("MainViewModel", "ListLoadFailed", ex.Message);
         }
     }
+
+    /// <summary>Reads a Word row's text (FrmMain GetOfficeDocContents). Set by tests; Word itself is never started at list load.</summary>
+    internal IDocumentTextExtractor DocumentTextExtractor { get; set; } = new OfficeDocumentTextExtractor();
+
+    private readonly Dictionary<string, Task<string>> _wordTexts = new(StringComparer.OrdinalIgnoreCase);
+
+    // A Word row of a worship list holds only its title until it is previewed or sent: then its document is read
+    // once, off the UI thread, and the row takes the text (and pages like any text row). Returns the row as it is now.
+    private async Task<LiveQueueItem?> LoadWordTextAsync(LiveQueueItem? item)
+    {
+        if (item is null || !string.Equals(ResolveLegacyTypeCode(item), "W", StringComparison.OrdinalIgnoreCase)
+            || item.ContentPath is not { Length: > 0 } path
+            || Path.GetExtension(path).ToLowerInvariant() is not (".doc" or ".docx")
+            || !(string.IsNullOrWhiteSpace(item.Lyrics) || item.Lyrics == item.Title || item.Lyrics.Trim() == path.Trim())
+            || !File.Exists(path)) return item;
+        bool first = !_wordTexts.TryGetValue(path, out var read);
+        if (first)
+        {
+            StatusText = UiText.Get("MainWindow", "ReadingWordDocument");
+            var extractor = DocumentTextExtractor;
+            _wordTexts[path] = read = Task.Run(() =>
+            {
+                try { return extractor.ExtractText(path) ?? ""; }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { return ""; }
+            });
+        }
+        string text = await read!.ConfigureAwait(true);
+        int index = Queue.IndexOf(item);
+        // Another caller waiting on the same read has already put the text in the row.
+        if (index < 0) return Queue.FirstOrDefault(row => row.Id == item.Id) ?? item;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            if (first) StatusText = UiText.Get("MainViewModel", "WordReadFailed");
+            return item;
+        }
+        var loaded = item with { Lyrics = text };
+        bool selected = ReferenceEquals(SelectedItem, item);
+        // Reading the document is not an edit of the list: nothing is marked to be saved.
+        bool unsaved = WorshipListHasUnsavedChanges, replacing = _replacingQueue;
+        _replacingQueue = true;
+        try { Queue[index] = loaded; }
+        finally { _replacingQueue = replacing; WorshipListHasUnsavedChanges = unsaved; }
+        if (selected) SelectedItem = loaded;
+        StatusText = string.Empty;
+        return loaded;
+    }
+
+    // A text or info-screen row reads its file each time the list opens, as FrmMain does (LoadTextFile,
+    // LoadInfoFile); the saved copy stays when the file is gone or unreadable.
+    private static IReadOnlyList<LiveQueueItem> RefreshTextFromFiles(IReadOnlyList<LiveQueueItem> items)
+        => [.. items.Select(item => LiveItemKindMatcher.IsNotice(item.Kind) && ReadNoticeFileText(item.ContentPath) is { } text && text != item.Lyrics
+            ? item with { Lyrics = text }
+            : item)];
+
+    // The text of a .txt file or of a legacy .esi info screen; null for any other file or when it cannot be read.
+    private static string? ReadNoticeFileText(string? path)
+        => string.IsNullOrWhiteSpace(path) ? null
+            : TryReadTextFile(path) ?? (InfoScreenStore.ReadLegacyFile(path)?.Text is { } text && !string.IsNullOrWhiteSpace(text) ? text : null);
 
     // A saved list carries a copy of every song, but FrmMain reads the song from the database each time it
     // loads a list, so a lyric corrected in the library must reach lists saved before the correction. The
@@ -3485,7 +3543,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
 
             var items = await _worshipLists.LoadAsync(name.Trim()).ConfigureAwait(true);
-            items = await RefreshSongsFromDatabaseAsync(items).ConfigureAwait(true);
+            items = RefreshTextFromFiles(await RefreshSongsFromDatabaseAsync(items).ConfigureAwait(true));
             var wasEmpty = Queue.Count == 0;
             foreach (var item in items)
             {
@@ -3656,10 +3714,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     FormatData = esw.FormatData,
                 };
 
-            default: // T(텍스트)·I(InfoScreen)·W(Word)·미상 → 텍스트(공지) 항목으로 제목 표시(정확한 내용 재구성은 후속).
+            default: // T(텍스트)·I(InfoScreen)·W(Word)·미상 → 텍스트(공지) 항목.
                 var contentPath = esw.Reference.ContentPath ?? esw.Id;
+                // An info screen's text and format come from its .esi file, as FrmMain loads it (gfFileHelpers.LoadInfoFile);
+                // the row's own format wins when it has one. A Word row still shows its title: its text needs Office.
+                var infoScreen = esw.Reference.Kind == LegacyListItemKind.InfoScreen ? InfoScreenStore.ReadLegacyFile(contentPath) : null;
                 return new LiveQueueItem($"esw:{esw.TypeCode}:{contentPath}", DisplayTitleForPath(title, contentPath), LiveItemKinds.Notice)
-                { ContentPath = contentPath, Lyrics = TryReadTextFile(contentPath) ?? title, FormatData = esw.FormatData };
+                {
+                    ContentPath = contentPath,
+                    Lyrics = ReadNoticeFileText(contentPath) ?? title,
+                    FormatData = string.IsNullOrWhiteSpace(esw.FormatData) ? infoScreen?.LegacyFormatData ?? esw.FormatData : esw.FormatData,
+                };
         }
     }
 
@@ -3794,7 +3859,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         => !string.IsNullOrWhiteSpace(value)
             && (Path.IsPathRooted(value) || !string.IsNullOrWhiteSpace(Path.GetExtension(value)));
 
+    // FrmMain's LoadTextFile: a vertical tab (a line break pasted from Word) is a new line, as is CR LF.
     private static string? TryReadTextFile(string path)
+        => ReadTextFileAsIs(path)?.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\v', '\n');
+
+    private static string? ReadTextFileAsIs(string path)
     {
         if (string.IsNullOrWhiteSpace(path)
             || !File.Exists(path)
@@ -5480,6 +5549,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // 안전 불변식을 호출 메서드 안에서 봉인.
         try
         {
+            if (await LoadWordTextAsync(item).ConfigureAwait(true) is { } loaded && !ReferenceEquals(loaded, item)) return;
             var generation = ++_itemContentGeneration;
             if (item is { Kind: LiveItemKinds.PowerPoint, ContentPath: { Length: > 0 } pptPath })
             {
@@ -8032,6 +8102,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task PublishOutputItemAsync(LiveQueueItem item, string commandId, int lyricsPageIndex = 0)
     {
         if (RefuseWhileShowCloses() || RefuseDisabledOutput()) return;
+        item = await LoadWordTextAsync(item).ConfigureAwait(true) ?? item;
         var display = EnsureLiveOutputDisplay();
         var prepared = PrepareOutputFromSource(item);
         OutputItem = prepared;

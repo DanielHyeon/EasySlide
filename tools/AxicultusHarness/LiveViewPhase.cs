@@ -242,19 +242,27 @@ internal static partial class Program
 
         await Exec("StopLiveCommand", null, 1500);
 
-        // Paging on the real list: an info-screen, Word or text row flows over as many slides as it needs and no line
-        // is lost between the pages (a065 paging fix). The counts are logged for the gallery.
+        // Paging on the real list (a065 paging fix): the lists are JSON since 2026-11-21 and their text rows are Notice
+        // rows reading a .txt file under D:\예배자료. The Sunday list (else the first saved list) is opened again so the
+        // rows come through the JSON load path; each text row's slides together hold every line of its text.
         Ctx("liveview paging");
+        var lists = _vm.GetSavedWorshipLists();
+        var sunday = lists.FirstOrDefault(n => n.StartsWith("01.", StringComparison.Ordinal)) ?? lists.FirstOrDefault();
+        if (sunday is null) { Log("LIVEVIEW", "FAIL no saved worship list to check the paging on"); return; }
+        await _vm.LoadWorshipListAsync(sunday);
+        await Settle(2000);
         static string[] Lines(string? text) => (text ?? "").Replace("\r", "").Split('\n')
             .Select(line => line.Trim()).Where(line => line.Length > 0).ToArray();
-        foreach (var row in _vm.Queue.Where(r => r.Kind == LiveItemKinds.Notice && !string.IsNullOrWhiteSpace(r.Lyrics)).Take(6).ToList())
+        var textRows = _vm.Queue.Where(r => r.Kind == LiveItemKinds.Notice && !string.IsNullOrWhiteSpace(r.Lyrics)).ToList();
+        Check(textRows.Count > 0, $"\"{sunday}\" opened from JSON with {textRows.Count} text row(s) of {_vm.Queue.Count}");
+        foreach (var row in textRows.Take(8))
         {
             _vm.SelectedItem = row;
             await Settle(800);
             var pages = _vm.PreviewLyricsPages.Select(p => p.BodyText).ToList();
             var paged = pages.SelectMany(Lines).ToArray();
             Check(pages.Count >= 1 && paged.SequenceEqual(Lines(row.Lyrics)),
-                $"\"{row.Title}\" ({row.Id.Split(':').ElementAtOrDefault(1)}): {Lines(row.Lyrics).Length} lines on {pages.Count} slide(s), {paged.Length} lines shown");
+                $"\"{row.Title}\" ({System.IO.Path.GetExtension(row.ContentPath)}): {Lines(row.Lyrics).Length} lines on {pages.Count} slide(s), {paged.Length} lines shown");
         }
     }
 

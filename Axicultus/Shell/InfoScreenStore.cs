@@ -307,22 +307,43 @@ public sealed class InfoScreenStore : IInfoScreenStore
     {
         try
         {
-            var fileContents = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
-            var item = TryReadLegacyItem(fileContents);
-            var contents = item == null ? fileContents : ReadElement(item, "Contents");
-            var raw = item == null ? null : ReadElement(item, "FormatData");
-            var format = Axicultus.Wpf.Library.SongFormatData.Parse(raw);
-            return new InfoScreenDto(NormalizeLegacyInfoFileContents(contents), format?.FontSize1 ?? 0,
-                format?.Alignment1 ?? 0, format?.TextColorArgb1 ?? 0, format?.BackgroundColorArgb1 ?? 0,
-                format?.Bold1 ?? false, format?.Italic1 ?? false, format?.Underline1 ?? false,
-                string.IsNullOrEmpty(format?.FontName1) ? null : format.FontName1,
-                string.IsNullOrEmpty(format?.MediaPath) ? null : format.MediaPath,
-                string.IsNullOrWhiteSpace(raw) ? null : raw);
+            return ParseLegacy(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false));
         }
         catch (Exception ex) when (IsRecoverableFileException(ex))
         {
             return null;
         }
+    }
+
+    /// <summary>Reads a legacy .esi file at any path, as FrmMain loads an info-screen row of a worship list
+    /// (gfFileHelpers.LoadInfoFile). Null when the file is missing or unreadable.</summary>
+    internal static InfoScreenDto? ReadLegacyFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)
+            || !string.Equals(Path.GetExtension(path), ".esi", StringComparison.OrdinalIgnoreCase)
+            || !File.Exists(path)) return null;
+        try
+        {
+            return ParseLegacy(File.ReadAllText(path));
+        }
+        catch (Exception ex) when (IsRecoverableFileException(ex))
+        {
+            return null;
+        }
+    }
+
+    private static InfoScreenDto ParseLegacy(string fileContents)
+    {
+        var item = TryReadLegacyItem(fileContents);
+        var contents = item == null ? fileContents : ReadElement(item, "Contents");
+        var raw = item == null ? null : ReadElement(item, "FormatData");
+        var format = Axicultus.Wpf.Library.SongFormatData.Parse(raw);
+        return new InfoScreenDto(NormalizeLegacyInfoFileContents(contents), format?.FontSize1 ?? 0,
+            format?.Alignment1 ?? 0, format?.TextColorArgb1 ?? 0, format?.BackgroundColorArgb1 ?? 0,
+            format?.Bold1 ?? false, format?.Italic1 ?? false, format?.Underline1 ?? false,
+            string.IsNullOrEmpty(format?.FontName1) ? null : format.FontName1,
+            string.IsNullOrEmpty(format?.MediaPath) ? null : format.MediaPath,
+            string.IsNullOrWhiteSpace(raw) ? null : raw);
     }
 
     private static XElement? TryReadLegacyItem(string text)
