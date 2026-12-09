@@ -1,21 +1,20 @@
-#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 
-namespace Axicultus;
+namespace Axicultus.Core;
 
 /// <summary>
 /// The matching rules of the main window's unified search (Ctrl+K, a062): songs by number, title or first line, Bible
 /// references (a book's Korean short or full name, then chapter and verses), and worship-order rows by title. Spaces and
-/// letter case do not count.
+/// letter case do not count. Shared by both apps (a065).
 /// </summary>
-internal static partial class UnifiedSearch
+public static partial class UnifiedSearch
 {
     /// <summary>The Korean short names of the 66 books, in order (book = index + 1).</summary>
-    internal static readonly string[] KoreanBookAbbreviations =
+    public static readonly string[] KoreanBookAbbreviations =
     [
         "창", "출", "레", "민", "신", "수", "삿", "룻", "삼상", "삼하", "왕상", "왕하", "대상", "대하", "스", "느", "에", "욥", "시", "잠", "전", "아",
         "사", "렘", "애", "겔", "단", "호", "욜", "암", "옵", "욘", "미", "나", "합", "습", "학", "슥", "말",
@@ -24,11 +23,11 @@ internal static partial class UnifiedSearch
     ];
 
     /// <summary>The text compared: no white space, lower case.</summary>
-    internal static string Key(string? text) =>
+    public static string Key(string? text) =>
         string.Concat((text ?? "").Where(c => !char.IsWhiteSpace(c))).ToLower(CultureInfo.CurrentCulture);
 
     /// <summary>The first line of a song's words that is not a section marker ("[1]", "[chorus]"); "" when none.</summary>
-    internal static string FirstLine(string? lyrics) =>
+    public static string FirstLine(string? lyrics) =>
         (lyrics ?? "").Replace("\r", "").Split('\n').Select(line => line.Trim())
             .FirstOrDefault(line => line.Length > 0 && !line.StartsWith('[')) ?? "";
 
@@ -36,7 +35,7 @@ internal static partial class UnifiedSearch
     /// How well a song matches the query, best first: 0 its number, 1 its title starts with it, 2 its title has it, 3 its
     /// first line has it; -1 no match.
     /// </summary>
-    internal static int SongRank(string query, string? title, string? lyrics, int number)
+    public static int SongRank(string query, string? title, string? lyrics, int number)
     {
         string key = Key(query);
         if (key.Length == 0) return -1;
@@ -48,7 +47,7 @@ internal static partial class UnifiedSearch
     }
 
     /// <summary>Whether a worship-order row's title has the query.</summary>
-    internal static bool RowMatches(string query, string? title)
+    public static bool RowMatches(string query, string? title)
     {
         string key = Key(query);
         return key.Length > 0 && Key(title).Contains(key, StringComparison.Ordinal);
@@ -62,7 +61,7 @@ internal static partial class UnifiedSearch
     /// "3:16-18", "1"). The book is a Korean short name (KoreanBookAbbreviations), a full name of bookNames (index =
     /// book - 1), or the start of only one full name. Null when the text is not one.
     /// </summary>
-    internal static (int Book, string Reference)? ParseBibleReference(string? text, IReadOnlyList<string> bookNames)
+    public static (int Book, string Reference)? ParseBibleReference(string? text, IReadOnlyList<string> bookNames)
     {
         Match match = ReferencePattern().Match(text ?? "");
         if (!match.Success) return null;

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Axicultus.Localization;
+using Axicultus.Core;
 using Axicultus.Module;
 using Axicultus.SQLite;
 using Axicultus.Util;
