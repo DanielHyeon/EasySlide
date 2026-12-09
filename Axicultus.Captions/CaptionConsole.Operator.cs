@@ -255,10 +255,8 @@ public partial class CaptionConsole
         string? chosen = _captions.Style.KeyMonitor;
         try
         {
-            var screens = _key.Screens();
-            foreach (var screen in screens)
+            foreach (var (screen, refusal) in _key.Listed())
             {
-                string? refusal = _key.Refusal(screen, screens);
                 var text = CaptionText.Format("CaptionSettingsWindow", "KeyMonitorItem", CaptionKeyScreen.Label(screen.Name), (int)screen.Bounds.Width, (int)screen.Bounds.Height);
                 if (screen.Primary) text += " " + CaptionText.Get("CaptionSettingsWindow", "KeyPrimary");
                 if (refusal != null) text += " " + CaptionText.Get("CaptionSettingsWindow", refusal switch { "KeyOnOutput" => "KeyOutputMark", "KeyOnOtherOutput" => "KeyOtherOutputMark", _ => "KeyMainWindowMark" });

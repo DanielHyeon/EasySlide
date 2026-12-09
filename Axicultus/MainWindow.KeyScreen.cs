@@ -26,7 +26,8 @@ public partial class MainWindow
             var handle = new WindowInteropHelper(this).Handle;
             var key = new Captions.CaptionKeyScreen(_services.GetRequiredService<Captions.CaptionSession>(),
                 () => Captions.CaptionWindowPlacement.Main(handle), () => _viewModel.OutputAreas,
-                (action, error) => OperationalErrorLog.Default.Write("Captions: " + action, error));
+                (action, error) => OperationalErrorLog.Default.Write("Captions: " + action, error),
+                line => OperationalErrorLog.Default.Write("Captions", line)); // (a line each time a decision changes: a064)
             _keyScreen = key;
             var follow = FollowKeyScreen(this, _viewModel, key);
             Closed += (_, _) =>
