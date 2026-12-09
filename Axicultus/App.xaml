@@ -28,13 +28,11 @@
             </ResourceDictionary.MergedDictionaries>
             <!-- Generated WPF UI labels otherwise take the theme's 14 DIP even inside a 12 DIP control. -->
             <Style TargetType="TextBlock" />
-            <!-- a061: WPF UI's grids and list rows keep the theme's 14 DIP and tall rows; the compact body size and row instead. -->
+            <!-- a061: WPF UI's grids and list rows keep the theme's 14 DIP and tall rows; the compact body size and row instead.
+                 (WPF UI gives every grid its own column header style, which takes the grid's font size.) -->
             <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
                 <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />
                 <Setter Property="MinRowHeight" Value="{DynamicResource Spacing.RowHeight}" />
-            </Style>
-            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-                <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />
             </Style>
             <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                 <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />

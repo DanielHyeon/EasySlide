@@ -36,6 +36,7 @@ internal static partial class Program
             foreach (string old in Directory.GetFiles(_galleryDir)) File.Delete(old);
         Directory.CreateDirectory(_galleryDir);
         GalleryManifest.Clear();
+        var openBefore = Application.OpenForms.Cast<Form>().ToHashSet(); // (an earlier phase may leave a window of its own)
         Log("GALLERY", $"pictures in {_galleryDir}; screen DPI {form.DeviceDpi}");
 
         // The main window at one size on the primary screen, then with the caption tab shown.
@@ -134,7 +135,8 @@ internal static partial class Program
         File.WriteAllText(Path.Combine(_galleryDir, "manifest.txt"), GalleryManifest.ToString(), new UTF8Encoding(false));
         int shots = Directory.GetFiles(_galleryDir, "*.png").Length;
         Log("GALLERY", $"{shots} picture(s), manifest {Path.Combine(_galleryDir, "manifest.txt")}");
-        Check(shots > 0 && Application.OpenForms.Count == 1, $"the gallery took {shots} picture(s) and closed every window it opened (open forms now: {string.Join(", ", Application.OpenForms.Cast<Form>().Select(f => f.Name))})");
+        var left = Application.OpenForms.Cast<Form>().Where(f => !openBefore.Contains(f)).Select(f => f.Name).ToList();
+        Check(shots > 0 && left.Count == 0, $"the gallery took {shots} picture(s) and closed every window it opened (left open: {string.Join(", ", left)})");
     }
 
     // A window and each page of its tab controls (those not inside another tab control).

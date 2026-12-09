@@ -34,7 +34,7 @@ namespace Axicultus;
 			Parental_Transparent.Checked = Gf.ParentalAlert.Transparent;
 			cbParentalAlert.Text = Gf.Alert.ParentalDetails;
 			ParentalPrefix.Text = Gf.ParentalAlert.Heading + " ";
-			Cursor.Position = new Point(270, base.Top + base.Height / 2);
+			Cursor.Position = MessageShow.PointToScreen(new Point(MessageShow.Width / 2, MessageShow.Height / 2)); // (on the Show button at any scale)
 			Cursor.Show();
 		}
 
