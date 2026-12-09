@@ -796,7 +796,7 @@ namespace Axicultus;
 
 		public static readonly PowerPoint ExternalPPT = new();
 
-        public static ShowCopyList PowerpointList = new();
+        public static readonly ShowCopyList PowerpointList = new();
 
 		public static readonly bool ShowLiveCam = false;
 
