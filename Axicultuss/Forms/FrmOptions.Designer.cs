@@ -1994,7 +1994,7 @@ private void InitializeComponent()
             groupBox23.Margin = new Padding(5, 4, 5, 4);
             groupBox23.Name = "groupBox23";
             groupBox23.Padding = new Padding(5, 4, 5, 4);
-            groupBox23.Size = new Size(335, 221);
+            groupBox23.Size = new Size(335, 280);
             groupBox23.TabIndex = 1;
             groupBox23.TabStop = false;
             groupBox23.Text = "Live Cam Settings";
@@ -2146,7 +2146,7 @@ private void InitializeComponent()
             groupBoxDM.Margin = new Padding(5, 4, 5, 4);
             groupBoxDM.Name = "groupBoxDM";
             groupBoxDM.Padding = new Padding(5, 4, 5, 4);
-            groupBoxDM.Size = new Size(335, 256);
+            groupBoxDM.Size = new Size(335, 280);
             groupBoxDM.TabIndex = 0;
             groupBoxDM.TabStop = false;
             groupBoxDM.Text = "Live Output Monitor";
@@ -2190,7 +2190,7 @@ private void InitializeComponent()
             // DM_CustomAsSingleMonitor
             //
             DM_CustomAsSingleMonitor.AutoSize = true;
-            DM_CustomAsSingleMonitor.Location = new Point(41, 217);
+            DM_CustomAsSingleMonitor.Location = new Point(41, 244);
             DM_CustomAsSingleMonitor.Margin = new Padding(5, 4, 5, 4);
             DM_CustomAsSingleMonitor.Name = "DM_CustomAsSingleMonitor";
             DM_CustomAsSingleMonitor.Size = new Size(216, 24);
@@ -2200,7 +2200,7 @@ private void InitializeComponent()
             // DM1UpDownHeight
             //
             DM1UpDownHeight.Enabled = false;
-            DM1UpDownHeight.Location = new Point(255, 180);
+            DM1UpDownHeight.Location = new Point(255, 207);
             DM1UpDownHeight.Margin = new Padding(5, 4, 5, 4);
             DM1UpDownHeight.Maximum = new decimal(new int[] { 9999, 0, 0, 0 });
             DM1UpDownHeight.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
@@ -2211,7 +2211,7 @@ private void InitializeComponent()
             //
             // DM1UpDownLeft
             //
-            DM1UpDownLeft.Location = new Point(135, 180);
+            DM1UpDownLeft.Location = new Point(95, 207);
             DM1UpDownLeft.Margin = new Padding(5, 4, 5, 4);
             DM1UpDownLeft.Maximum = new decimal(new int[] { 9999, 0, 0, 0 });
             DM1UpDownLeft.Minimum = new decimal(new int[] { 9999, 0, 0, int.MinValue });
@@ -2222,7 +2222,7 @@ private void InitializeComponent()
             // label44
             //
             label44.AutoSize = true;
-            label44.Location = new Point(95, 145);
+            label44.Location = new Point(41, 176);
             label44.Margin = new Padding(5, 0, 5, 0);
             label44.Name = "label44";
             label44.Size = new Size(37, 20);
@@ -2231,7 +2231,7 @@ private void InitializeComponent()
             //
             // DM1UpDownWidth
             //
-            DM1UpDownWidth.Location = new Point(255, 141);
+            DM1UpDownWidth.Location = new Point(255, 172);
             DM1UpDownWidth.Margin = new Padding(5, 4, 5, 4);
             DM1UpDownWidth.Maximum = new decimal(new int[] { 9999, 0, 0, 0 });
             DM1UpDownWidth.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
@@ -2243,7 +2243,7 @@ private void InitializeComponent()
             //
             // DM1UpDownTop
             //
-            DM1UpDownTop.Location = new Point(135, 141);
+            DM1UpDownTop.Location = new Point(95, 172);
             DM1UpDownTop.Margin = new Padding(5, 4, 5, 4);
             DM1UpDownTop.Maximum = new decimal(new int[] { 9999, 0, 0, 0 });
             DM1UpDownTop.Minimum = new decimal(new int[] { 9999, 0, 0, int.MinValue });
@@ -2359,7 +2359,7 @@ private void InitializeComponent()
             // label46
             //
             label46.AutoSize = true;
-            label46.Location = new Point(201, 187);
+            label46.Location = new Point(185, 211);
             label46.Margin = new Padding(5, 0, 5, 0);
             label46.Name = "label46";
             label46.Size = new Size(57, 20);
@@ -2369,7 +2369,7 @@ private void InitializeComponent()
             // label43
             //
             label43.AutoSize = true;
-            label43.Location = new Point(96, 184);
+            label43.Location = new Point(41, 211);
             label43.Margin = new Padding(5, 0, 5, 0);
             label43.Name = "label43";
             label43.Size = new Size(37, 20);
@@ -2379,7 +2379,7 @@ private void InitializeComponent()
             // label45
             //
             label45.AutoSize = true;
-            label45.Location = new Point(203, 145);
+            label45.Location = new Point(185, 176);
             label45.Margin = new Padding(5, 0, 5, 0);
             label45.Name = "label45";
             label45.Size = new Size(52, 20);
@@ -2892,11 +2892,11 @@ private void InitializeComponent()
             //
             // ParentalAlert
             //
-            ParentalAlert.Location = new Point(128, 227);
+            ParentalAlert.Location = new Point(150, 227);
             ParentalAlert.Margin = new Padding(5, 4, 5, 4);
             ParentalAlert.MaxLength = 50;
             ParentalAlert.Name = "ParentalAlert";
-            ParentalAlert.Size = new Size(195, 27);
+            ParentalAlert.Size = new Size(173, 27);
             ParentalAlert.TabIndex = 6;
             //
             // panel23
@@ -3626,10 +3626,10 @@ private void InitializeComponent()
             // panel18
             //
             panel18.Controls.Add(toolStrip3);
-            panel18.Location = new Point(67, 136);
+            panel18.Location = new Point(79, 136);
             panel18.Margin = new Padding(5, 4, 5, 4);
             panel18.Name = "panel18";
-            panel18.Size = new Size(102, 33);
+            panel18.Size = new Size(90, 33);
             panel18.TabIndex = 23;
             //
             // toolStrip3
@@ -3653,16 +3653,16 @@ private void InitializeComponent()
             tbLyricsHeading3.AutoSize = false;
             tbLyricsHeading3.MaxDropDownItems = 12;
             tbLyricsHeading3.Name = "tbLyricsHeading3";
-            tbLyricsHeading3.Size = new Size(92, 28);
+            tbLyricsHeading3.Size = new Size(82, 28);
             tbLyricsHeading3.TextChanged += tbLyricsHeading_TextChanged;
             //
             // panel16
             //
             panel16.Controls.Add(toolStrip8);
-            panel16.Location = new Point(67, 100);
+            panel16.Location = new Point(79, 100);
             panel16.Margin = new Padding(5, 4, 5, 4);
             panel16.Name = "panel16";
-            panel16.Size = new Size(102, 33);
+            panel16.Size = new Size(90, 33);
             panel16.TabIndex = 21;
             //
             // toolStrip8
@@ -3686,16 +3686,16 @@ private void InitializeComponent()
             tbLyricsHeading2.AutoSize = false;
             tbLyricsHeading2.MaxDropDownItems = 12;
             tbLyricsHeading2.Name = "tbLyricsHeading2";
-            tbLyricsHeading2.Size = new Size(92, 28);
+            tbLyricsHeading2.Size = new Size(82, 28);
             tbLyricsHeading2.TextChanged += tbLyricsHeading_TextChanged;
             //
             // panel15
             //
             panel15.Controls.Add(toolStrip7);
-            panel15.Location = new Point(67, 64);
+            panel15.Location = new Point(79, 64);
             panel15.Margin = new Padding(5, 4, 5, 4);
             panel15.Name = "panel15";
-            panel15.Size = new Size(102, 33);
+            panel15.Size = new Size(90, 33);
             panel15.TabIndex = 20;
             //
             // toolStrip7
@@ -3719,7 +3719,7 @@ private void InitializeComponent()
             tbLyricsHeading1.AutoSize = false;
             tbLyricsHeading1.MaxDropDownItems = 12;
             tbLyricsHeading1.Name = "tbLyricsHeading1";
-            tbLyricsHeading1.Size = new Size(92, 28);
+            tbLyricsHeading1.Size = new Size(82, 28);
             tbLyricsHeading1.TextChanged += tbLyricsHeading_TextChanged;
             //
             // label47
@@ -3735,10 +3735,10 @@ private void InitializeComponent()
             // panel14
             //
             panel14.Controls.Add(toolStrip6);
-            panel14.Location = new Point(67, 29);
+            panel14.Location = new Point(79, 29);
             panel14.Margin = new Padding(5, 4, 5, 4);
             panel14.Name = "panel14";
-            panel14.Size = new Size(102, 33);
+            panel14.Size = new Size(90, 33);
             panel14.TabIndex = 19;
             //
             // toolStrip6
@@ -3762,7 +3762,7 @@ private void InitializeComponent()
             tbLyricsHeading0.AutoSize = false;
             tbLyricsHeading0.MaxDropDownItems = 12;
             tbLyricsHeading0.Name = "tbLyricsHeading0";
-            tbLyricsHeading0.Size = new Size(92, 28);
+            tbLyricsHeading0.Size = new Size(82, 28);
             tbLyricsHeading0.TextChanged += tbLyricsHeading_TextChanged;
             //
             // label13
@@ -4142,7 +4142,7 @@ private void InitializeComponent()
             //
             RightMarginUpDown.BackColor = Color.Green;
             RightMarginUpDown.ForeColor = Color.White;
-            RightMarginUpDown.Location = new Point(142, 204);
+            RightMarginUpDown.Location = new Point(165, 204);
             RightMarginUpDown.Margin = new Padding(5, 4, 5, 4);
             RightMarginUpDown.Maximum = new decimal(new int[] { 99, 0, 0, 0 });
             RightMarginUpDown.Name = "RightMarginUpDown";
@@ -4334,7 +4334,7 @@ private void InitializeComponent()
             // label15
             //
             label15.AutoSize = true;
-            label15.Location = new Point(64, 209);
+            label15.Location = new Point(68, 209);
             label15.Margin = new Padding(5, 0, 5, 0);
             label15.Name = "label15";
             label15.Size = new Size(83, 20);
