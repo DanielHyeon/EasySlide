@@ -473,19 +473,25 @@ internal static partial class Program
             Ok(bible.Contains("3:16") && list.Items.Count == rows + 2 && list.Items[rows + 1].SubItems[1].Text.StartsWith('B') && Gf.PreviewItem.Type == "B",
                 $"'요 3:16' finds '{bible}' and Enter adds the verse after the selected row (rows {list.Items.Count}, preview type {Gf.PreviewItem.Type} {Gf.PreviewItem.Title})");
             // a066: a whole chapter goes to the preview only, with Enter and with Ctrl+Enter: nothing added, nothing sent; it is
-            // paged as an order's Bible item ("시 119", 176 verses: more than one slide).
+            // paged as an order's Bible item ("Ps 119", 176 verses: more than one slide). Enter's key-up goes to the control that
+            // has the focus after it: it must not load the selected order row over the chapter.
             async Task<(string Hit, bool Kept, int Slides, string Title)> Chapter(string query, bool send)
             {
                 int rowsBefore = list.Items.Count;
                 string outputBefore = Key(Gf.OutputItem);
+                search.Focus();
                 search.Text = query;
                 await Settle(400);
                 string hit = form.SearchResultTexts.FirstOrDefault(t => t.StartsWith("성경")) ?? "";
                 results.SelectedIndex = form.SearchResultTexts.ToList().IndexOf(hit);
                 form.OpenSearchHit(send);
                 await Settle(1500);
+                Control? focused = form.ActiveControl;
+                while (focused is ContainerControl { ActiveControl: { } inner }) focused = inner;
+                if (focused != null) typeof(Control).GetMethod("OnKeyUp", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(focused, [new KeyEventArgs(Keys.Enter)]);
+                await Settle(SystemInformation.DoubleClickTime + 300);
                 bool kept = list.Items.Count == rowsBefore && Key(Gf.OutputItem) == outputBefore && Gf.PreviewItem is { Type: "B", Source: ItemSource.HolyBible };
-                return (hit, kept, Gf.PreviewItem.TotalSlides, Gf.PreviewItem.Title);
+                return (hit, kept, Gf.PreviewItem.TotalSlides, $"{Gf.PreviewItem.Title}, key-up in {focused?.Name ?? "nothing"}");
             }
             var psalm23 = await Chapter("시 23", send: false);
             GalleryShot(form, "FrmMain-a066-chapter-preview", "a066: '시 23' from the search: in the preview only, paged, not in the order");
@@ -493,6 +499,15 @@ internal static partial class Program
             Ok(psalm23.Hit.EndsWith(" 23") && psalm23.Kept && psalm119.Hit.EndsWith(" 119") && psalm119.Kept && psalm119.Slides > 1,
                 $"Enter on '{psalm23.Hit}' puts the chapter in the preview only ({psalm23.Kept}: '{psalm23.Title}', {psalm23.Slides} slide(s)); Ctrl+Enter on " +
                 $"'{psalm119.Hit}' too, nothing added nor sent ({psalm119.Kept}), paged: {psalm119.Slides} slides");
+            // F11 on it sends the chapter and brings the selected order row back to the preview (the row after it would skip it).
+            int selected = Gf.GetSelectedIndex(list), rowsNow = list.Items.Count;
+            await Settle(SendRepeatGuard.Window + 200);
+            Call(form, "btnToOutputMoveNext_Click", form, EventArgs.Empty);
+            await Settle(SystemInformation.DoubleClickTime + 1200);
+            bool sentChapter = Gf.OutputItem is { Type: "B", Source: ItemSource.HolyBible }, rowBack = selected >= 0 && Key(Gf.PreviewItem) == Row(selected);
+            Ok(sentChapter && rowBack && list.Items.Count == rowsNow,
+                $"F11 on the chapter sends it ({sentChapter}: {Gf.OutputItem.Title}) and the selected row {selected + 1} comes back to the preview " +
+                $"({rowBack}: {Key(Gf.PreviewItem)}), rows {list.Items.Count}");
         }
         else Log("LIVEVIEW", "NOTE SKIPPED the Bible search: no Bible open in the copy");
         Call(form, "CloseUnifiedSearch");
