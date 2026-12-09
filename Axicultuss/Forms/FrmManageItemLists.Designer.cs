@@ -154,7 +154,7 @@ private void InitializeComponent()
             AddBtn.Location = new Point(287, 18);
             AddBtn.Margin = new Padding(4, 5, 4, 5);
             AddBtn.Name = "AddBtn";
-            AddBtn.Size = new Size(117, 37);
+            AddBtn.Size = new Size(175, 37);
             AddBtn.TabIndex = 1;
             AddBtn.Text = "Add New";
             AddBtn.TextImageRelation = TextImageRelation.ImageBeforeText;
@@ -166,7 +166,7 @@ private void InitializeComponent()
             RenameBtn.Location = new Point(287, 65);
             RenameBtn.Margin = new Padding(4, 5, 4, 5);
             RenameBtn.Name = "RenameBtn";
-            RenameBtn.Size = new Size(117, 37);
+            RenameBtn.Size = new Size(175, 37);
             RenameBtn.TabIndex = 2;
             RenameBtn.Text = "Rename";
             RenameBtn.TextImageRelation = TextImageRelation.ImageBeforeText;
@@ -178,7 +178,7 @@ private void InitializeComponent()
             DelBtn.Location = new Point(287, 111);
             DelBtn.Margin = new Padding(4, 5, 4, 5);
             DelBtn.Name = "DelBtn";
-            DelBtn.Size = new Size(117, 37);
+            DelBtn.Size = new Size(175, 37);
             DelBtn.TabIndex = 3;
             DelBtn.Text = "Delete";
             DelBtn.TextImageRelation = TextImageRelation.ImageBeforeText;
@@ -187,7 +187,7 @@ private void InitializeComponent()
             // CloseBtn
             //
             CloseBtn.DialogResult = DialogResult.OK;
-            CloseBtn.Location = new Point(161, 375);
+            CloseBtn.Location = new Point(180, 375);
             CloseBtn.Margin = new Padding(4, 5, 4, 5);
             CloseBtn.Name = "CloseBtn";
             CloseBtn.Size = new Size(117, 37);
@@ -201,7 +201,7 @@ private void InitializeComponent()
             SaveAsBtn.Location = new Point(287, 197);
             SaveAsBtn.Margin = new Padding(4, 5, 4, 5);
             SaveAsBtn.Name = "SaveAsBtn";
-            SaveAsBtn.Size = new Size(117, 37);
+            SaveAsBtn.Size = new Size(175, 37);
             SaveAsBtn.TabIndex = 5;
             SaveAsBtn.Text = "Save As";
             SaveAsBtn.TextImageRelation = TextImageRelation.ImageBeforeText;
@@ -213,7 +213,7 @@ private void InitializeComponent()
             SaveToBtn.Location = new Point(287, 289);
             SaveToBtn.Margin = new Padding(4, 5, 4, 5);
             SaveToBtn.Name = "SaveToBtn";
-            SaveToBtn.Size = new Size(117, 37);
+            SaveToBtn.Size = new Size(175, 37);
             SaveToBtn.TabIndex = 6;
             SaveToBtn.Text = "WorshipList";
             SaveToBtn.TextAlign = ContentAlignment.MiddleRight;
@@ -226,7 +226,7 @@ private void InitializeComponent()
             SaveTemplateBtn.Location = new Point(287, 243);
             SaveTemplateBtn.Margin = new Padding(4, 5, 4, 5);
             SaveTemplateBtn.Name = "SaveTemplateBtn";
-            SaveTemplateBtn.Size = new Size(117, 37);
+            SaveTemplateBtn.Size = new Size(175, 37);
             SaveTemplateBtn.TabIndex = 7;
             SaveTemplateBtn.Text = "Template";
             SaveTemplateBtn.TextImageRelation = TextImageRelation.ImageBeforeText;
@@ -238,7 +238,7 @@ private void InitializeComponent()
             RestoreBtn.Location = new Point(287, 18);
             RestoreBtn.Margin = new Padding(4, 5, 4, 5);
             RestoreBtn.Name = "RestoreBtn";
-            RestoreBtn.Size = new Size(117, 37);
+            RestoreBtn.Size = new Size(175, 37);
             RestoreBtn.TabIndex = 8;
             RestoreBtn.Text = "Restore";
             RestoreBtn.TextImageRelation = TextImageRelation.ImageBeforeText;
@@ -251,7 +251,7 @@ private void InitializeComponent()
             DeletePermanentlyBtn.Location = new Point(287, 65);
             DeletePermanentlyBtn.Margin = new Padding(4, 5, 4, 5);
             DeletePermanentlyBtn.Name = "DeletePermanentlyBtn";
-            DeletePermanentlyBtn.Size = new Size(117, 37);
+            DeletePermanentlyBtn.Size = new Size(175, 37);
             DeletePermanentlyBtn.TabIndex = 9;
             DeletePermanentlyBtn.Text = "Delete";
             DeletePermanentlyBtn.TextImageRelation = TextImageRelation.ImageBeforeText;
@@ -263,7 +263,7 @@ private void InitializeComponent()
             EmptyTrashBtn.Location = new Point(287, 111);
             EmptyTrashBtn.Margin = new Padding(4, 5, 4, 5);
             EmptyTrashBtn.Name = "EmptyTrashBtn";
-            EmptyTrashBtn.Size = new Size(117, 37);
+            EmptyTrashBtn.Size = new Size(175, 37);
             EmptyTrashBtn.TabIndex = 10;
             EmptyTrashBtn.Text = "Empty Trash";
             EmptyTrashBtn.Visible = false;
@@ -273,7 +273,7 @@ private void InitializeComponent()
             //
             AutoScaleDimensions = new SizeF(8F, 20F);
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(420, 431);
+            ClientSize = new Size(478, 431);
             Controls.Add(EmptyTrashBtn);
             Controls.Add(DeletePermanentlyBtn);
             Controls.Add(RestoreBtn);

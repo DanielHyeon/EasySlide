@@ -210,7 +210,7 @@ private void InitializeComponent()
             WarningLabel.Location = new Point(27, 331);
             WarningLabel.Margin = new Padding(4, 0, 4, 0);
             WarningLabel.Name = "WarningLabel";
-            WarningLabel.Size = new Size(573, 20);
+            WarningLabel.Size = new Size(573, 44);
             WarningLabel.TabIndex = 12;
             //
             // OptOutputHTML
@@ -242,7 +242,7 @@ private void InitializeComponent()
             // BtnCancel
             //
             BtnCancel.DialogResult = DialogResult.Cancel;
-            BtnCancel.Location = new Point(507, 366);
+            BtnCancel.Location = new Point(507, 390);
             BtnCancel.Margin = new Padding(4, 5, 4, 5);
             BtnCancel.Name = "BtnCancel";
             BtnCancel.Size = new Size(107, 37);
@@ -251,7 +251,7 @@ private void InitializeComponent()
             //
             // BtnOK
             //
-            BtnOK.Location = new Point(379, 366);
+            BtnOK.Location = new Point(379, 390);
             BtnOK.Margin = new Padding(4, 5, 4, 5);
             BtnOK.Name = "BtnOK";
             BtnOK.Size = new Size(107, 37);
@@ -319,7 +319,7 @@ private void InitializeComponent()
             AcceptButton = BtnOK;
             AutoScaleDimensions = new SizeF(8F, 20F);
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(629, 429);
+            ClientSize = new Size(629, 453);
             Controls.Add(ChorusItaliccb);
             Controls.Add(DoubleBytecb);
             Controls.Add(BtnCancel);

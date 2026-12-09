@@ -20,7 +20,7 @@ namespace Axicultus;
 
 		private void FrmSingleMonitorAlert_Load(object sender, EventArgs e)
 		{
-			base.Height = 24;
+			base.Height = MessageShow.Bottom + MessageShow.Top; // the scaled buttons with their margin (a fixed 24 cut them at 125%)
 			base.Top = Screen.PrimaryScreen.Bounds.Height - base.Height;
 			base.Left = 0;
 			LoadAlertList();
@@ -34,7 +34,7 @@ namespace Axicultus;
 			Parental_Transparent.Checked = Gf.ParentalAlert.Transparent;
 			cbParentalAlert.Text = Gf.Alert.ParentalDetails;
 			ParentalPrefix.Text = Gf.ParentalAlert.Heading + " ";
-			Cursor.Position = new Point(270, base.Top + 12);
+			Cursor.Position = new Point(270, base.Top + base.Height / 2);
 			Cursor.Show();
 		}
 

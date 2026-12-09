@@ -871,21 +871,21 @@ private void InitializeComponent()
             //
             // BookReference
             //
-            BookReference.Location = new Point(75, 72);
+            BookReference.Location = new Point(95, 72);
             BookReference.Margin = new Padding(4, 5, 4, 5);
             BookReference.MaxLength = 100;
             BookReference.Name = "BookReference";
-            BookReference.Size = new Size(215, 27);
+            BookReference.Size = new Size(195, 27);
             BookReference.TabIndex = 4;
             BookReference.Enter += TextBox_Enter;
             BookReference.Leave += TextBox_Leave;
             //
             // UserReference
             //
-            UserReference.Location = new Point(75, 106);
+            UserReference.Location = new Point(95, 106);
             UserReference.Margin = new Padding(4, 5, 4, 5);
             UserReference.Name = "UserReference";
-            UserReference.Size = new Size(215, 27);
+            UserReference.Size = new Size(195, 27);
             UserReference.TabIndex = 5;
             UserReference.Enter += TextBox_Enter;
             UserReference.Leave += TextBox_Leave;
