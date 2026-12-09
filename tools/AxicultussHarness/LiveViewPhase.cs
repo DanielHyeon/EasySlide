@@ -169,6 +169,8 @@ internal static partial class Program
         await PanelChecks(form, list, Ok, Pick, Key, Row);
         // ---- a066: the collapsed states, the peek, Ctrl+[ / Ctrl+], the live marks (no show) ----
         await CollapsedChecks(form, list, Ok, Pick, Key, Row);
+        // ---- a066: no slide text runs off the slide (AutoTextOverflow on) ----
+        await SlideFitChecks(form, list, Ok, Pick);
 
         // ---- the show part: a double click sends, the format reaches the show on its slide ----
         var output = DisplayInfo.ResolveLaunchDisplays();
