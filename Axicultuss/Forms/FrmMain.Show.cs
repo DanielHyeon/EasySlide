@@ -125,7 +125,8 @@ public partial class FrmMain
 
 
 
-    private void btnToOutputMoveNext_Click(object sender, EventArgs e)
+    // Sends and moves on: one item per press (SendRepeatGuard).
+    private void btnToOutputMoveNext_Click(object sender, EventArgs e) => _sendGuard.Run(() =>
     {
         if (Gf.PreviewItem.ItemID != "")
         {
@@ -133,7 +134,7 @@ public partial class FrmMain
         }
         ManualMoveToItem(Gf.PreviewItem, KeyDirection.NextOne);
         FocusOutputArea();
-    }
+    });
 
     private void UpdateOutputCurItemNo()
     {
@@ -1067,7 +1068,8 @@ public partial class FrmMain
         PreviewItemToLive();
     }
 
-    private void Menu_PreviewGoLiveNext_Click(object sender, EventArgs e)
+    // Sends and moves on: one item per press (SendRepeatGuard).
+    private void Menu_PreviewGoLiveNext_Click(object sender, EventArgs e) => _sendGuard.Run(() =>
     {
         if (Gf.PreviewItem.ItemID != "")
         {
@@ -1076,7 +1078,7 @@ public partial class FrmMain
         ManualMoveToItem(Gf.PreviewItem, KeyDirection.NextOne);
         FocusOutputArea();
         GoLive(InStatus: true);
-    }
+    });
 
     private void PreviewItemToLive()
     {

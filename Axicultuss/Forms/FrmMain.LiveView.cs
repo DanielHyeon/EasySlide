@@ -20,12 +20,12 @@ namespace Axicultus;
 /// </summary>
 public partial class FrmMain
 {
-    private const string Reg_ItemSettingsShown = "ItemSettingsPanelShown", Reg_PreviewShown = "PreviewPaneShown";
+    private const string Reg_ItemSettingsShown = "ItemSettingsPanelShown", Reg_PreviewShown = "PreviewPaneShown", Reg_PreviewPairShown = "PreviewPairShown";
     private const string PointLeftGlyph = "«", PointRightGlyph = "»", PinGlyph = "•"; // when an icon cannot be drawn
 
     private Panel _settingsPanel, _settingsHeader, _settingsTabs, _settingsRail, _settingsRailLive, _settingsRailTitle;
-    private Panel _previewRail, _previewRailTitle, _nextStrip, _nextText;
-    private Label _settingsItemName, _liveBadge, _nextHead, _nextTitle;
+    private Panel _previewRail, _previewRailTitle, _nextStrip, _nextText, _pvwPane, _pairGrip;
+    private Label _settingsItemName, _liveBadge, _nextHead, _nextTitle, _pvwLabel, _pgmLabel;
     private Button _settingsToggle, _previewToggle, _nextSend, _previousSend, _railToOutput, _railToOutputMoveNext, _railToLive;
     private PictureBox _nextThumb;
     private ToolStripMenuItem Menu_ItemSettingsPanel, Menu_PreviewPane, Menu_SendPreviousItem;
@@ -36,6 +36,11 @@ public partial class FrmMain
     private string _liveViewKey, _nextKey;
     private int _nextThumbAge;
     private bool _previewIsLive; // the preview item is the output's (the rail's live mark)
+    private bool _worshipMode = true; // ModeEnableItems: the praise-book mode has no preview picture
+    private int _previewBottomIndex;
+    private bool _pairOpen; // the grip's "two lines": the preview picture beside the live one (saved; one line by default)
+    private int? _gripFrom; // a drag on the grip: the screen Y since its last snap
+    private readonly SendRepeatGuard _sendGuard = new(() => Environment.TickCount64);
 
     internal bool ItemSettingsShown { get; private set; } = true;
     internal bool PreviewShown => !splitContainer2.Panel1Collapsed;
@@ -59,6 +64,7 @@ public partial class FrmMain
         BuildPreviewHeader();
         BuildPreviewRail();
         BuildNextStrip();
+        BuildPreviewPair();
         BuildPeek();
         MoveNotesButton();
         BuildUnifiedSearch();
@@ -361,6 +367,7 @@ public partial class FrmMain
         splitContainer2.Panel1Collapsed = !shown;
         _previewRail.Visible = !shown;
         SizeNextStrip();
+        PlacePreviewPicture();
         splitContainerMain.Panel2.ResumeLayout(true);
         if (shown && _previewKeptWidth > 0) SetDistance(splitContainer2, _previewKeptWidth);
         Menu_PreviewPane.Checked = shown;
@@ -375,6 +382,7 @@ public partial class FrmMain
     {
         RegUtil.SaveRegValue("settings", Reg_ItemSettingsShown, ItemSettingsShown ? 1 : 0);
         RegUtil.SaveRegValue("settings", Reg_PreviewShown, PreviewShown ? 1 : 0);
+        RegUtil.SaveRegValue("settings", Reg_PreviewPairShown, _pairOpen ? 1 : 0);
     }
 
     // ---- the next-item strip under the live picture ----
@@ -421,12 +429,116 @@ public partial class FrmMain
         return host;
     }
 
-    // With the preview collapsed the strip's thumbnail is all that shows what F11 sends: the strip grows to 88 DIP (only when
-    // the preview is collapsed or expanded, never while the operator works), the thumbnail 16:9 of its height.
+    // 56 DIP, the thumbnail 16:9 of its height (hidden while the pair shows the preview picture itself).
     private void SizeNextStrip()
     {
-        _nextStrip.Height = LogicalToDeviceUnits(PreviewShown ? 56 : 88);
+        _nextStrip.Height = LogicalToDeviceUnits(56);
         _nextThumb.Width = (_nextStrip.Height - _nextStrip.Padding.Vertical) * 16 / 9;
+    }
+
+    // ---- the preview and live pictures side by side while the preview column is collapsed (a066, operator 2026-12-10) ----
+
+    // With the preview column collapsed the bottom of the output column is "one line" (the strip, the live picture keeps the
+    // room) or, dragged up on the grip over the strip, "two lines": as a video switcher's PVW/PGM pair, the preview's own
+    // picture (panelPreviewBottom, moved here, drawn as in its column) in the left half labelled "Next (F11)", the live
+    // picture in the right half labelled "Live output", over the strip. Only these two: the grip snaps, a double click toggles.
+    private void BuildPreviewPair()
+    {
+        var area = splitContainerOutput.Panel2;
+        _pairGrip = new Panel
+        {
+            Name = "previewPairGrip", Dock = DockStyle.Bottom, Height = LogicalToDeviceUnits(8), Cursor = Cursors.SizeNS, Visible = false,
+            AccessibleRole = AccessibleRole.Grip, AccessibleName = UiText.Get(nameof(FrmMain), "PairGripTip"),
+        };
+        _pairGrip.Paint += (_, e) =>
+        {
+            int width = LogicalToDeviceUnits(32), x = (_pairGrip.Width - width) / 2, y = _pairGrip.Height / 2;
+            e.Graphics.DrawLine(SystemPens.ControlDark, x, y - 1, x + width, y - 1);
+            e.Graphics.DrawLine(SystemPens.ControlDark, x, y + 1, x + width, y + 1);
+        };
+        // The snap is on the move (12 DIP up opens, down closes); the release decides nothing (a drag may go on past a snap).
+        _pairGrip.MouseDown += (_, e) =>
+        {
+            _gripFrom = null;
+            if (e.Button != MouseButtons.Left) return;
+            if (e.Clicks > 1) Guard("toggle the preview picture", () => SetPreviewPair(!_pairOpen));
+            else _gripFrom = _pairGrip.PointToScreen(e.Location).Y;
+        };
+        _pairGrip.MouseMove += (_, e) =>
+        {
+            if (_gripFrom is not int from) return;
+            int y = _pairGrip.PointToScreen(e.Location).Y, snap = LogicalToDeviceUnits(12);
+            if (_pairOpen ? y < from + snap : y > from - snap) return;
+            _gripFrom = y;
+            Guard("toggle the preview picture", () => SetPreviewPair(!_pairOpen));
+        };
+        _pairGrip.MouseUp += (_, _) => _gripFrom = null;
+        _pairGrip.MouseCaptureChanged += (_, _) => _gripFrom = null;
+        toolTip1.SetToolTip(_pairGrip, _pairGrip.AccessibleName);
+        _pvwLabel = PairLabel("previewPairLabel");
+        _pgmLabel = PairLabel("outputPairLabel");
+        _pgmLabel.Text = UiText.Get(nameof(FrmMain), "OutputPairLabel");
+        _pgmLabel.Visible = false;
+        _pvwPane = new Panel { Name = "previewPair", Dock = DockStyle.Left, Visible = false };
+        _pvwPane.Controls.Add(_pvwLabel);
+        area.Controls.AddRange([_pairGrip, _pvwPane, _pgmLabel]);
+        // Docked in reverse z-order: the rows and the strip, the grip (over the strip, or under the rows with two lines), the
+        // left half, the right half's label, the live picture.
+        int at = area.Controls.GetChildIndex(panelOutputBottom) + 1;
+        area.Controls.SetChildIndex(_pairGrip, at);
+        area.Controls.SetChildIndex(_pvwPane, at);
+        area.Controls.SetChildIndex(_pgmLabel, at);
+        area.Resize += (_, _) => _pvwPane.Width = area.ClientSize.Width / 2;
+        _previewBottomIndex = splitContainerPreview.Panel2.Controls.GetChildIndex(panelPreviewBottom);
+        RestorePreviewPair();
+    }
+
+    // The saved state (one line by default); laid out when the preview column is collapsed.
+    private void RestorePreviewPair()
+    {
+        _pairOpen = RegUtil.GetRegValue("settings", Reg_PreviewPairShown, 0) != 0;
+        PlacePreviewPicture();
+    }
+
+    private bool PairShown => !PreviewShown && _pairOpen && _worshipMode;
+
+    /// <summary>The grip's two states with the preview collapsed: two lines (the pair) or one line (the strip). Saved at close.</summary>
+    internal void SetPreviewPair(bool open)
+    {
+        if (open == _pairOpen) return;
+        _pairOpen = open;
+        PlacePreviewPicture();
+        FitOutputPicture();
+        _nextKey = null; // the strip's thumbnail drawn again when it shows
+    }
+
+    private Label PairLabel(string name) => new()
+    {
+        Name = name, Dock = DockStyle.Top, AutoSize = false, UseMnemonic = false, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft,
+        Height = Font.Height + LogicalToDeviceUnits(6), Padding = new Padding(LogicalToDeviceUnits(6), 0, 0, 0),
+    };
+
+    // The preview's picture in the pair with two lines (and its peek not open: the peek shows the whole column, the pair's
+    // half stays, empty, so the live picture does not move); in its column otherwise. The grip shows while the column is
+    // collapsed: over the strip with one line, under the rows (the top of the two lines) with two.
+    private void PlacePreviewPicture()
+    {
+        bool pair = PairShown;
+        var area = splitContainerOutput.Panel2;
+        area.SuspendLayout();
+        _pairGrip.Visible = !PreviewShown && _worshipMode;
+        _pairGrip.Dock = pair ? DockStyle.Top : DockStyle.Bottom;
+        _nextThumb.Visible = !pair;
+        _pvwPane.Width = area.ClientSize.Width / 2;
+        _pvwPane.Visible = _pgmLabel.Visible = pair;
+        Control home = pair && _peek != PeekPane.Preview ? _pvwPane : splitContainerPreview.Panel2;
+        if (panelPreviewBottom.Parent != home)
+        {
+            panelPreviewBottom.Parent = home;
+            if (home == _pvwPane) panelPreviewBottom.BringToFront(); // filled under the label: docked last
+            else home.Controls.SetChildIndex(panelPreviewBottom, _previewBottomIndex);
+        }
+        area.ResumeLayout(true);
     }
 
     // On the flasher's tick (600 ms): the panel's item and badge, the rails and the next strip follow the preview.
@@ -460,6 +572,11 @@ public partial class FrmMain
         _nextTitle.Text = preview.Title;
         _nextSend.Text = UiText.Get(nameof(FrmMain), live ? "SendAgainButton" : "NextSendButton");
         _nextSend.Enabled = preview.ItemID != "";
+        _pvwLabel.Text = UiText.Get(nameof(FrmMain), live ? "NowLiveLabel" : "PreviewPairLabel");
+        _pvwLabel.ForeColor = _nextHead.ForeColor;
+        _pvwLabel.Font = _nextHead.Font;
+        _pgmLabel.ForeColor = IsModernUiActive ? ModernUiPalette.TextSecondary : SystemColors.ControlText;
+        if (PairShown) return; // no thumbnail: the pair shows the preview picture itself
         // The thumbnail: the preview picture as it is drawn now (no new rendering; hidden with the column, it is still drawn).
         string key = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{PreviewScreen.Size}";
         if (key == _nextKey || PreviewScreen.Width < 2 || PreviewScreen.Height < 2 || !PreviewScreen.IsHandleCreated) return;
@@ -474,13 +591,13 @@ public partial class FrmMain
     }
 
     /// <summary>Shift+F11: the worship-order item before the live one, sent (as the live tool row's previous item button).</summary>
-    internal void SendPreviousItem()
+    internal void SendPreviousItem() => _sendGuard.Run(() =>
     {
         // Nothing before the first row (the move would send row 1 again from its first slide).
         if (Gf.OutputItem.CurItemNo <= 1 && Gf.OutputItem.Type != "G") return;
         ManualMoveToItem(Gf.OutputItem, KeyDirection.PrevOne);
         FocusOutputArea();
-    }
+    });
 
     // ---- the memo button in the worship-order header ----
 
@@ -572,6 +689,8 @@ public partial class FrmMain
             OpenUnifiedSearch();
             return true;
         }
+        // A held F11 / Shift+F11 sends once: the key's repeats are dropped (each press sends and moves on).
+        if ((keyData & Keys.KeyCode) == Keys.F11 && SendRepeatGuard.IsAutoRepeat(msg)) return true;
         return base.ProcessCmdKey(ref msg, keyData);
     }
 

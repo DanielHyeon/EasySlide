@@ -191,6 +191,19 @@ internal static partial class Program
             Command(form, Keys.Shift | Keys.F11);
             await Settle(1000);
             Ok(Key(Gf.OutputItem) == Row(0) && Live() == Row(0), $"Shift+F11 on the first row sends nothing: output {Key(Gf.OutputItem)}, live {Live()}");
+            // a066: F11 pressed twice at once and held sends one item; the next press after the window sends the next.
+            Step("liveview show f11 once");
+            Command(form, Keys.F11);
+            Command(form, Keys.F11);
+            Command(form, Keys.F11, repeat: true);
+            Field<Button>(form, "_nextSend")!.PerformClick();
+            await Settle(1500);
+            string onceOut = Key(Gf.OutputItem), onceLive = Live(), oncePreview = Key(Gf.PreviewItem);
+            Command(form, Keys.F11);
+            await Settle(1500);
+            Ok(onceOut == Row(1) && onceLive == Row(1) && oncePreview == Row(2) && Key(Gf.OutputItem) == Row(2) && Live() == Row(2),
+                $"F11 twice at once, held, and the strip's button with it send one item: output {onceOut}, live {onceLive}, preview {oncePreview} " +
+                $"(row 2 sent, row 3 previewed); a press after that sends the next: output {Key(Gf.OutputItem)}, live {Live()}");
             // 4.2: Ctrl+Enter on a search result: picked, then sent live.
             Step("liveview show search send");
             var search = Field<ToolStripTextBox>(form, "Main_UnifiedSearch")!;
@@ -220,9 +233,10 @@ internal static partial class Program
         typeof(Control).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(button, [EventArgs.Empty]);
 
     // A command key as the form gets it (menu shortcuts and Ctrl+K go through ProcessCmdKey). True when it was taken.
-    private static bool Command(FrmMain form, Keys keys)
+    // repeat: the key-down Windows repeats while the key is held (lParam bit 30).
+    private static bool Command(FrmMain form, Keys keys, bool repeat = false)
     {
-        var message = Message.Create(form.Handle, 0x100, (IntPtr)(int)(keys & Keys.KeyCode), IntPtr.Zero);
+        var message = Message.Create(form.Handle, 0x100, (IntPtr)(int)(keys & Keys.KeyCode), repeat ? (IntPtr)(1 << 30) : IntPtr.Zero);
         object[] args = [message, keys];
         return (bool)typeof(FrmMain).GetMethod("ProcessCmdKey", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, args)!;
     }
@@ -312,18 +326,28 @@ internal static partial class Program
             $"the next strip shows the preview item: '{nextHead.Text}' '{nextTitle.Text}', thumbnail {Field<PictureBox>(form, "_nextThumb")!.Image?.Size}");
 
         // 5.1: Shift+F11 sends the item before the output's.
+        // a066: pressed twice at once, or held (its repeats), it sends one item.
         Step("liveview previous item");
-        Pick(1);
+        Pick(2);
         form.CopyPreviewToOutput();
         await Settle(800);
         string from = Key(Gf.OutputItem);
         bool taken = Command(form, Keys.Shift | Keys.F11);
+        Command(form, Keys.Shift | Keys.F11);
+        Command(form, Keys.Shift | Keys.F11, repeat: true);
+        await Settle(1000);
+        string once = Key(Gf.OutputItem);
+        Command(form, Keys.Shift | Keys.F11, repeat: true);
+        await Settle(600);
+        bool heldNothing = Key(Gf.OutputItem) == once;
+        Command(form, Keys.Shift | Keys.F11);
         await Settle(1000);
         string after = Key(Gf.OutputItem);
         Command(form, Keys.Shift | Keys.F11);
         await Settle(1000);
-        Ok(taken && from == Row(1) && after == Row(0) && Key(Gf.OutputItem) == Row(0),
-            $"Shift+F11 sends the previous item ({from} -> {after}) and nothing before the first ({Key(Gf.OutputItem)})");
+        Ok(taken && from == Row(2) && once == Row(1) && heldNothing && after == Row(0) && Key(Gf.OutputItem) == Row(0),
+            $"Shift+F11 sends the previous item: pressed twice at once and held it sends one ({from} -> {once}), a held key's repeat later nothing ({heldNothing}), " +
+            $"a new press the next ({after}), nothing before the first ({Key(Gf.OutputItem)})");
 
         // 4.2: Ctrl+K opens the search, but not from a text being typed (the caption's direct input, a number box).
         Step("liveview ctrl+k");

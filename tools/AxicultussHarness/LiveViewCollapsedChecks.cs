@@ -60,6 +60,13 @@ internal static partial class Program
         string Icon(Button button) => button.Tag is ValueTuple<string, string> icon ? icon.Item1 : "(none)";
         // The picture as wide as the column lets it (90 %), or the live lyrics list at its least height.
         bool Fitted() => holder.Width >= bottom.Width * 18 / 20 - 2 || outputSplit.SplitterDistance <= Math.Max(outputSplit.Panel1MinSize, form.LogicalToDeviceUnits(180)) + 1;
+        string Shot(Control control)
+        {
+            if (control.Width < 2 || control.Height < 2) return "";
+            using var picture = new Bitmap(control.Width, control.Height);
+            control.DrawToBitmap(picture, new Rectangle(Point.Empty, picture.Size));
+            return Hash(picture);
+        }
         string Hash(Image? image)
         {
             if (image == null) return "";
@@ -74,7 +81,8 @@ internal static partial class Program
             await Settle(500);
         }
 
-        // The output on row 1, the preview on row 2, both pinned.
+        // The output on row 1, the preview on row 2, both pinned; one line under the live picture when collapsed (the default).
+        form.SetPreviewPair(false);
         await Layout(true, true);
         Pick(0);
         form.CopyPreviewToOutput();
@@ -121,16 +129,101 @@ internal static partial class Program
         int stripMiddle = OnScreen(strip).Top + strip.Height / 2;
         var offCentre = new[] { nextSend, previousSend }.Where(b => b.Height != buttonHeight || Math.Abs(OnScreen(b).Top + b.Height / 2 - stripMiddle) > 1)
             .Select(b => $"{b.Name} {b.Height} px at {OnScreen(b).Top + b.Height / 2} (strip middle {stripMiddle})").ToList();
-        bool stripTall = strip.Height == form.LogicalToDeviceUnits(88) && thumb.Width == (strip.Height - strip.Padding.Vertical) * 16 / 9;
+        bool stripCollapsed = strip.Height == form.LogicalToDeviceUnits(56) && thumb.Visible; // one line: the strip with its thumbnail
         bool icons = Icon(previewToggle) == "chevron_left" && Icon(settingsToggle) == "panel_right_contract"
             && Icon(RailButton(previewRail, "previewExpand")) == "chevron_right" && Icon(RailButton(settingsRail, "itemSettingsRailOpen")) == "panel_right_expand"
             && new[] { previewToggle, settingsToggle, RailButton(previewRail, "previewExpand"), RailButton(settingsRail, "itemSettingsRailOpen") }.All(b => b.Image != null && b.Text.Length == 0);
         await Layout(true, true);
-        bool stripBack = strip.Height == form.LogicalToDeviceUnits(56);
-        Ok(offCentre.Count == 0 && stripTall && stripBack && icons && titleBoth && titlePanel && TitleFits(),
-            $"the strip's buttons are 26 DIP in its middle ({string.Join("; ", offCentre)}); the strip grows to 88 DIP with a 16:9 thumbnail while the preview " +
-            $"is collapsed ({stripTall}) and is 56 DIP again ({stripBack}); the toggles are Fluent icons ({icons}); the preview title's column fills it " +
+        bool stripBack = strip.Height == form.LogicalToDeviceUnits(56) && thumb.Visible && thumb.Width == (strip.Height - strip.Padding.Vertical) * 16 / 9;
+        Ok(offCentre.Count == 0 && stripCollapsed && stripBack && icons && titleBoth && titlePanel && TitleFits(),
+            $"the strip's buttons are 26 DIP in its middle ({string.Join("; ", offCentre)}); the strip is 56 DIP with its 16:9 thumbnail, the preview " +
+            $"collapsed to one line ({stripCollapsed}) and shown ({stripBack}); the toggles are Fluent icons ({icons}); the preview title's column fills it " +
             $"({titleBoth}, {titlePanel}, {TitleFits()}: {title.Columns[0].Width} of {title.Width})");
+
+        // ---- 4.3: one line or two under the live area while the preview is collapsed: the grip snaps between the strip alone
+        // and the preview picture beside the live one (PVW / PGM) over it; a double click toggles; saved ----
+        Step("liveview preview pair");
+        var pair = Field<Panel>(form, "_pvwPane")!;
+        var grip = Field<Panel>(form, "_pairGrip")!;
+        var pvwLabel = Field<Label>(form, "_pvwLabel")!;
+        var pgmLabel = Field<Label>(form, "_pgmLabel")!;
+        var previewBottom = Field<Control>(form, "panelPreviewBottom")!;
+        var previewHolder = Field<Control>(form, "PreviewHolder")!;
+        var previewScreen = Field<Control>(form, "PreviewScreen")!;
+        bool PairOpen() => Field<bool>(form, "_pairOpen");
+        async Task Drag(int by)
+        {
+            int x = grip.Width / 2, y = grip.Height / 2;
+            IntPtr At(int dy) => (IntPtr)(((y + dy) << 16) | (x & 0xFFFF));
+            PostMessage(grip.Handle, 0x201, 1, At(0));
+            PostMessage(grip.Handle, 0x200, 1, At(by / 2));
+            PostMessage(grip.Handle, 0x200, 1, At(by));
+            PostMessage(grip.Handle, 0x202, IntPtr.Zero, At(by));
+            await Settle(500);
+        }
+        async Task DoubleClick()
+        {
+            IntPtr at = (IntPtr)(((grip.Height / 2) << 16) | (grip.Width / 2));
+            foreach (int message in new[] { 0x201, 0x202, 0x203, 0x202 }) PostMessage(grip.Handle, message, message == 0x202 ? IntPtr.Zero : 1, at);
+            await Settle(500);
+        }
+        int dip30 = form.LogicalToDeviceUnits(30);
+        await Layout(false, true);
+        Pick(1);
+        await Settle(click);
+        Call(form, "RefreshLiveView");
+        bool oneLine = !PairOpen() && grip.Visible && grip.Dock == DockStyle.Bottom && grip.Bottom == strip.Top && grip.Height >= form.LogicalToDeviceUnits(6)
+            && thumb.Visible && !pair.Visible && !pgmLabel.Visible && previewBottom.Parent == previewSplit.Panel2 && Fitted();
+        GalleryShot(form, "FrmMain-a066-one-line", "a066: preview collapsed, one line (the default): the strip under the live picture, the grip over it");
+        int pictureOne = holder.Width;
+        await Drag(-dip30);
+        Rectangle pvw = OnScreen(previewHolder), pgm = OnScreen(holder);
+        int wideHeight = Axicultus.Core.SlideAspectRatio.HeightForWidth(pgm.Width, Gf.Monitors.Wide);
+        bool twoLines = PairOpen() && pair.Visible && grip.Dock == DockStyle.Top && !thumb.Visible && previewBottom.Parent == pair && previewScreen.Visible
+            && pvw.Right <= pgm.Left && Math.Abs(pvw.Width - pgm.Width) <= 2 && Math.Abs(pvw.Height - pgm.Height) <= 2 && Math.Abs(pgm.Height - wideHeight) <= 2
+            && Math.Abs(pvw.Top - pgm.Top) <= 2 && OnScreen(pvwLabel).Bottom <= pvw.Top && OnScreen(pgmLabel).Bottom <= pgm.Top
+            && pgm.Bottom <= OnScreen(strip).Top && OnScreen(grip).Bottom <= OnScreen(pvwLabel).Top && Fitted();
+        bool labels = pvwLabel.Text == "다음 (F11)" && pgmLabel.Text == "송출";
+        GalleryShot(form, "FrmMain-a066-two-lines", "a066: dragged up, two lines: the preview picture ('다음 (F11)') beside the live one ('송출'), over the strip");
+        Rectangle pvwBefore = pvw;
+        await Drag(-dip30 * 2); // no third size
+        bool maximum = PairOpen() && OnScreen(previewHolder) == pvwBefore;
+        string pictureBefore = Shot(previewScreen);
+        Pick(2);
+        await Settle(click + 500);
+        Call(form, "RefreshLiveView");
+        string pictureAfter = Shot(previewScreen);
+        bool follows = pictureBefore.Length > 0 && pictureAfter.Length > 0 && pictureAfter != pictureBefore && previewBottom.Parent == pair;
+        await Drag(dip30);
+        bool snappedBack = !PairOpen() && grip.Dock == DockStyle.Bottom && !pair.Visible && thumb.Visible && Math.Abs(holder.Width - pictureOne) <= 2;
+        await DoubleClick();
+        bool doubleOpens = PairOpen() && pair.Visible;
+        Pick(0); // the output's row: the preview picture's label says it is live
+        await Settle(click);
+        Call(form, "RefreshLiveView");
+        bool pairLive = pvwLabel.Text == "지금 송출 중";
+        GalleryShot(form, "FrmMain-a066-two-lines-live", "a066: two lines, the preview item is the live one: '지금 송출 중' over the preview picture");
+        Call(form, "SaveLiveViewState");
+        bool saved = RegUtil.GetRegValue("settings", "PreviewPairShown", 0) == 1;
+        typeof(FrmMain).GetField("_pairOpen", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(form, false);
+        Call(form, "RestorePreviewPair"); // as at the start: the saved state laid out
+        await Settle(300);
+        bool restored = PairOpen() && pair.Visible && previewBottom.Parent == pair;
+        await DoubleClick();
+        bool doubleCloses = !PairOpen() && !pair.Visible;
+        form.SetPreviewPair(true);
+        await Layout(true, true);
+        bool backHome = !pair.Visible && !pgmLabel.Visible && !grip.Visible && previewBottom.Parent == previewSplit.Panel2 && previewScreen.Visible && thumb.Visible;
+        form.SetPreviewPair(false);
+        Call(form, "SaveLiveViewState");
+        Ok(oneLine && twoLines && labels && maximum && follows && snappedBack && doubleOpens && pairLive && saved && restored && doubleCloses && backHome,
+            $"one line by default, the grip over the strip ({oneLine}); dragged up two lines: the preview picture left of the live one, the same 16:9 size " +
+            $"(preview {pvw}, live {pgm}, 16:9 height {wideHeight}; {twoLines}) labelled '{pvwLabel.Text}' / '{pgmLabel.Text}' ({labels}); no taller ({maximum}); " +
+            $"the picture follows the preview ({pictureBefore} -> {pictureAfter}); dragged down one line again ({snappedBack}); a double click opens ({doubleOpens}); " +
+            $"'{(pairLive ? "지금 송출 중" : pvwLabel.Text)}' over it on the live item ({pairLive}); a double click " +
+            $"closes ({doubleCloses}); saved ({saved}) and laid out again from the setting ({restored}); the column's own when the preview is shown ({backHome})");
+        Pick(1);
+        await Settle(click);
 
         // ---- 1.5: Ctrl+[ and Ctrl+] from a text box ----
         Step("liveview ctrl+brackets");
@@ -247,15 +340,15 @@ internal static partial class Program
         await Settle(click);
         Call(form, "RefreshLiveView");
         bool railLive = Field<bool>(form, "_previewIsLive");
-        bool liveNow = nextHead.Text.StartsWith("지금 송출 중") && nextSend.Text == "다시 송출 (F11)" && railLive;
-        GalleryShot(form, "FrmMain-a066-live-collapsed", "a066: the preview item is live: band and word on the rail, 'live now' in the strip (both collapsed)");
+        bool liveNow = nextHead.Text.StartsWith("지금 송출 중") && nextSend.Text == "다시 송출 (F11)" && railLive && pvwLabel.Text == "지금 송출 중";
+        GalleryShot(form, "FrmMain-a066-live-collapsed", "a066: the preview item is live: band and word on the rail, 'live now' in the strip (both collapsed, one line)");
         string thumbLive = Hash(thumb.Image);
         Pick(2);
         await Settle(click + 500);
         Call(form, "RefreshLiveView");
         string thumbNext = Hash(thumb.Image);
-        bool next = nextHead.Text.StartsWith("다음") && nextSend.Text == "다음 송출 (F11)" && !Field<bool>(form, "_previewIsLive");
-        GalleryShot(form, "FrmMain-a066-next-collapsed", "a066: another item picked: 'next' in the strip, no live mark (both collapsed)");
+        bool next = nextHead.Text.StartsWith("다음") && nextSend.Text == "다음 송출 (F11)" && !Field<bool>(form, "_previewIsLive") && pvwLabel.Text == "다음 (F11)";
+        GalleryShot(form, "FrmMain-a066-next-collapsed", "a066: another item picked: 'next' in the strip, no live mark (both collapsed, one line)");
         Ok(liveNow && next && thumbLive.Length > 0 && thumbNext.Length > 0 && thumbNext != thumbLive,
             $"the live item: '{(liveNow ? "지금 송출 중" : nextHead.Text)}', the rail marked ({railLive}); another item: '{nextHead.Text}' '{nextSend.Text}' ({next}); " +
             $"the thumbnail is drawn again with the preview hidden ({thumbLive} -> {thumbNext})");

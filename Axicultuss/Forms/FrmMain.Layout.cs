@@ -403,6 +403,8 @@ public partial class FrmMain : Form
         Menu_WorshipSessions.Enabled = EnableWorshipMode && !Gf.Show.Running;
         // The praise book mode has no preview picture (the preview's top area, its slide list, is in the item settings panel).
         foreach (Control part in new Control[] { panelPreviewBottom, panel7, panel1 }) part.Visible = EnableWorshipMode;
+        _worshipMode = EnableWorshipMode;
+        if (_pvwPane != null) PlacePreviewPicture();
         Menu_PraiseBookTemplates.Enabled = !EnableWorshipMode;
     }
 

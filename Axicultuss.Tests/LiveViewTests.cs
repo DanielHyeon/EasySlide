@@ -110,4 +110,35 @@ public class LiveViewTests
             Assert.Equal(1, clicks);
         });
     }
+
+    // a066: F11 / Shift+F11 send and move on: a double press or a held key sends one item, a press after the window sends.
+    [Fact]
+    public void ASecondSendWithinHalfASecondOfTheLastIsDropped()
+    {
+        long now = 1_000;
+        var guard = new SendRepeatGuard(() => now);
+        int sends = 0;
+        Assert.True(guard.Run(() => sends++));
+        now += 100;
+        Assert.False(guard.Run(() => sends++));
+        now += SendRepeatGuard.Window;
+        Assert.True(guard.Run(() => now += 800)); // a slow send (a PowerPoint item): the window counts from its end
+        now += 300;
+        Assert.False(guard.Run(() => sends++));
+        now += 300;
+        Assert.True(guard.Run(() => sends++));
+        Assert.Equal(2, sends);
+        // A send that throws still closes the window.
+        now += 1_000;
+        Assert.Throws<InvalidOperationException>(() => guard.Run(() => throw new InvalidOperationException()));
+        Assert.False(guard.Run(() => sends++));
+    }
+
+    [Theory]
+    [InlineData(0x100, 0L, false)]
+    [InlineData(0x100, 1L << 30, true)]          // WM_KEYDOWN of a held key
+    [InlineData(0x104, (1L << 30) | 1, true)]    // WM_SYSKEYDOWN of a held key
+    [InlineData(0x101, (1L << 30) | (1L << 31), false)] // a key-up has bit 30 set always
+    public void AHeldKeysRepeatIsKnown(int msg, long lParam, bool repeat) =>
+        Assert.Equal(repeat, SendRepeatGuard.IsAutoRepeat(Message.Create(IntPtr.Zero, msg, IntPtr.Zero, (IntPtr)lParam)));
 }

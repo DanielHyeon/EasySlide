@@ -424,6 +424,9 @@
   <data name="RailLive" xml:space="preserve"><value>라이브</value></data>
   <data name="NowLiveLabel" xml:space="preserve"><value>지금 송출 중</value></data>
   <data name="SendAgainButton" xml:space="preserve"><value>다시 송출 (F11)</value></data>
+  <data name="PreviewPairLabel" xml:space="preserve"><value>다음 (F11)</value></data>
+  <data name="OutputPairLabel" xml:space="preserve"><value>송출</value></data>
+  <data name="PairGripTip" xml:space="preserve"><value>끌어 올리면 송출 그림 옆에 미리보기 그림, 끌어 내리면 숨김(두 번 눌러도 전환)</value></data>
   <data name="LiveBadgeOn" xml:space="preserve"><value>● 라이브에 바로 반영</value></data>
   <data name="LiveBadgeOff" xml:space="preserve"><value>고른 항목 · 송출 중 아님</value></data>
   <data name="NextLabel" xml:space="preserve"><value>다음</value></data>
