@@ -14072,7 +14072,8 @@ public partial class MainViewModelTests
         Func<TimeSpan, Action, IDisposable>? referenceAlertDelayScheduler = null,
         bool seedSampleQueue = true,
         ISearchUsageService? searchUsageService = null,
-        WorshipSessionNotesService? sessionNotes = null)
+        WorshipSessionNotesService? sessionNotes = null,
+        BibleViewModel? bible = null)
     {
         output ??= new OutputWindowService();
         var session = liveSession ?? new LiveSessionService();
@@ -14083,7 +14084,7 @@ public partial class MainViewModelTests
         var resolvedSettings = settings ?? TempSettingsFolder.CreateDetachedSettings();
         // 라이브러리/성경/검색 VM — 테스트는 작업 폴더/DB 미설정이라 실제 repo 가 데이터를 반환하지 않는다(빈 목록).
         var library = new LibraryViewModel(resolvedSettings, new AdminDatabaseRepository());
-        var bible = new BibleViewModel(resolvedSettings, new BibleRepository());
+        bible ??= new BibleViewModel(resolvedSettings, new BibleRepository());
         var search = new SearchUsageViewModel(
             resolvedSettings,
             searchUsageService ?? new SearchUsageService(new AdminDatabaseRepository()));

@@ -948,7 +948,7 @@ public class BibleViewModelTests
         sut.GetAddableVersions().Select(a => a.FileName).Should().BeEquivalentTo("niv.db", "hidden.db");
     }
 
-    private sealed class FakeBibleRepository : IBibleRepository
+    internal sealed class FakeBibleRepository : IBibleRepository // (also the main view model's tests)
     {
         public IReadOnlyList<BibleVersion> Versions { get; init; } = [];
 
@@ -1162,7 +1162,7 @@ public class BibleViewModelTests
         }
     }
 
-    private sealed class TempBibleSettings : IDisposable
+    internal sealed class TempBibleSettings : IDisposable
     {
         private TempBibleSettings(string root)
         {

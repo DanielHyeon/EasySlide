@@ -150,4 +150,76 @@ public partial class MainViewModelTests
         sut.Queue.Remove(row);
         (await sut.OpenUnifiedSearchHitAsync(hit, send: false)).Should().BeFalse("a removed row is not opened");
     }
+
+    [Fact]
+    public async Task LiveView_AWholeChapterHitOnlyPreviews_AVerseHitIsAddedAndCtrlEnterSendsIt()
+    {
+        // Operator decision 2026-12-10: "시 23" goes to the preview only, with Enter or Ctrl+Enter; verses as before.
+        using var fixture = Axicultus.Wpf.Tests.Library.BibleViewModelTests.TempBibleSettings.Create();
+        fixture.Settings.Set(AxicultusSettingKeys.WorkingFolder, fixture.WorkingFolder);
+        var repository = new Axicultus.Wpf.Tests.Library.BibleViewModelTests.FakeBibleRepository
+        {
+            Versions = [fixture.Kjv],
+            Books = [new Axicultus.Wpf.Library.BibleBook(19, "Psalms")],
+            LoadedBook = new Axicultus.Wpf.Library.BiblePassageResult(
+                "23:1 The LORD is my shepherd\n23:2 He maketh me",
+                [new(0, 19, 23, 1, Start: 0, Length: 28), new(0, 19, 23, 2, Start: 29, Length: 14)],
+                IsSequential: true,
+                WasLimited: false),
+            Selection = new Axicultus.Wpf.Library.BibleSelection("0;kjv.db;;19;23;1;23;2;", "Psalms 23 (KJV)"),
+        };
+        var bible = new Axicultus.Wpf.Library.BibleViewModel(fixture.Settings, repository);
+        await bible.LoadAsync();
+        var sut = CreateSut(settings: fixture.Settings, bible: bible);
+        int rows = sut.Queue.Count;
+
+        var chapter = (await sut.FindUnifiedSearchHitsAsync("시 23")).Single(h => h.Kind == UnifiedSearchHitKind.Bible);
+        foreach (bool send in new[] { false, true })
+        {
+            (await sut.OpenUnifiedSearchHitAsync(chapter, send)).Should().BeTrue();
+            sut.Queue.Should().HaveCount(rows, "a whole chapter is not added");
+            sut.PreviewPanelItem!.Kind.Should().Be(LiveItemKinds.Bible, "it is shown in the preview");
+            sut.Session.Current.State.Should().Be(LiveState.Off, "and not sent, not even with Ctrl+Enter");
+        }
+
+        var verses = (await sut.FindUnifiedSearchHitsAsync("시 23:1-2")).Single(h => h.Kind == UnifiedSearchHitKind.Bible);
+        (await sut.OpenUnifiedSearchHitAsync(verses, send: false)).Should().BeTrue();
+        sut.Queue.Should().HaveCount(rows + 1, "Enter adds verses");
+        sut.Session.Current.State.Should().Be(LiveState.Off);
+        (await sut.OpenUnifiedSearchHitAsync(verses, send: true)).Should().BeTrue();
+        sut.Queue.Should().HaveCount(rows + 2);
+        sut.LiveRow!.Kind.Should().Be(LiveItemKinds.Bible, "Ctrl+Enter adds and sends them");
+    }
+
+    [Fact]
+    public async Task LiveView_AWholeChapterInThePreviewIsPagedAsTheSameChapterInTheOrder()
+    {
+        // Operator decision 2026-12-10: "시 119" previews as many slides, never one slide holding the chapter.
+        using var fixture = Axicultus.Wpf.Tests.Library.BibleViewModelTests.TempBibleSettings.Create();
+        fixture.Settings.Set(AxicultusSettingKeys.WorkingFolder, fixture.WorkingFolder);
+        var verses = Enumerable.Range(1, 176).Select(n => $"119:{n} Blessed are the undefiled in the way, who walk in the law of the LORD.").ToList();
+        var repository = new Axicultus.Wpf.Tests.Library.BibleViewModelTests.FakeBibleRepository
+        {
+            Versions = [fixture.Kjv],
+            Books = [new Axicultus.Wpf.Library.BibleBook(19, "Psalms")],
+            LoadedBook = new Axicultus.Wpf.Library.BiblePassageResult(
+                string.Join("\n", verses),
+                [new(0, 19, 119, 1, Start: 0, Length: 10), new(0, 19, 119, 176, Start: 11, Length: 10)],
+                IsSequential: true,
+                WasLimited: false),
+            Selection = new Axicultus.Wpf.Library.BibleSelection("0;kjv.db;;19;119;1;119;176;", "Psalms 119 (KJV)"),
+            ExpandedBody = Axicultus.Wpf.Library.BiblePassageComposer.Compose(verses, []),
+        };
+        var bible = new Axicultus.Wpf.Library.BibleViewModel(fixture.Settings, repository);
+        await bible.LoadAsync();
+        var sut = CreateSut(settings: fixture.Settings, bible: bible, seedSampleQueue: false);
+
+        var chapter = (await sut.FindUnifiedSearchHitsAsync("시 119")).Single(h => h.Kind == UnifiedSearchHitKind.Bible);
+        (await sut.OpenUnifiedSearchHitAsync(chapter, send: false)).Should().BeTrue();
+        int previewPages = sut.PreviewLyricsPages.Count;
+
+        sut.AddBibleSelection(repository.Selection).Should().NotBeNull();
+        sut.SelectedItem = sut.Queue.Single();
+        previewPages.Should().BeGreaterThan(10, "176 verses do not fit one slide").And.Be(sut.PreviewLyricsPages.Count, "the order's paging");
+    }
 }

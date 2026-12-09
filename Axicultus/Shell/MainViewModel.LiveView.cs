@@ -148,8 +148,8 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Enter: the row picked, or the song or verses added to the worship order after the selected row and picked.
-    /// Ctrl+Enter (<paramref name="send"/>): the same, then sent live as the preview's → button sends. False when nothing
-    /// was picked or added.
+    /// Ctrl+Enter (<paramref name="send"/>): the same, then sent live as the preview's → button sends. A whole-chapter
+    /// Bible hit is only shown in the preview, with either key. False when nothing was picked, added or shown.
     /// </summary>
     public async Task<bool> OpenUnifiedSearchHitAsync(UnifiedSearchHit hit, bool send)
     {
@@ -174,6 +174,10 @@ public sealed partial class MainViewModel
                 // Through the Bible tab's own lookup, as FrmMain does: the tab then shows that book and passage.
                 Bible.TypedReference = $"{hit.Row} {hit.Reference}";
                 var selection = Bible.JumpToReference();
+                // Whole chapters ("시 23") are only shown in the preview, with Enter or Ctrl+Enter (operator decision
+                // 2026-12-10); verses ("요 3:16", "23-24:3") are added like a song.
+                if (!hit.Reference.Contains(':'))
+                    return selection.IdString.Length > 0 && PreviewBibleSelection(selection) is not null;
                 opened = selection.IdString.Length > 0 && AddBibleSelection(selection) is not null;
                 break;
         }
