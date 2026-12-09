@@ -218,14 +218,24 @@ static class gfFileHelpers
     }
 
     // A row read from a list keeps the fields this app does not use (Axicultus's, or a newer version's) while it is
-    // the same row: same ItemID and, for a file row ("P1", "T1"...), the same path.
+    // the same row: same ItemID and, for a file row ("P1", "T1"...), the same path. A format set here replaces the
+    // switched-off one Axicultus keeps.
     internal static ServiceListEntry KeepUnusedFields(ServiceListEntry read, ServiceListEntry written) =>
         read != null && read.ItemId == written.ItemId && (written.ItemId.StartsWith('D') || read.Title == written.Title)
-            ? read with { Title = written.Title, Folder = written.Folder, FormatData = written.FormatData }
+            ? read with
+            {
+                Title = written.Title, Folder = written.Folder, FormatData = written.FormatData,
+                DisabledFormatData = read.FormatData == written.FormatData ? read.DisabledFormatData : null,
+            }
             : written;
 
     public static bool SaveIndexFile(string InFileName, ListView InList, UsageMode InMode, bool SaveAllItems, string InFormatString, string InNotes)
+        => SaveIndexFile(InFileName, InList, InMode, SaveAllItems, InFormatString, InNotes, out _);
+
+    /// <param name="stamp">The stamp of the list file written (ServiceListDocument.Stamp); null for an XML file.</param>
+    public static bool SaveIndexFile(string InFileName, ListView InList, UsageMode InMode, bool SaveAllItems, string InFormatString, string InNotes, out string stamp)
     {
+        stamp = null;
         XmlTextWriter xtw = null;
         try
         {
@@ -244,7 +254,7 @@ static class gfFileHelpers
                         entries.Add(KeepUnusedFields(item.Tag as ServiceListEntry, new(id, title, folder, format)));
                     }
                 }
-                new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.Registration.SystemId, Gf.GetListFormat(InFormatString), InNotes, entries).Save(InFileName);
+                stamp = new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.Registration.SystemId, Gf.GetListFormat(InFormatString), InNotes, entries).Save(InFileName);
                 return true;
             }
             xtw = new XmlTextWriter(InFileName, Encoding.UTF8);

@@ -55,6 +55,14 @@ public class SharedListFieldsTests
     }
 
     [Fact]
+    public void AFormatSetHereReplacesTheSwitchedOffFormatAxicultusKept()
+    {
+        var read = new ServiceListEntry("D7", "찬송", "Hymns", "") { DisabledFormatData = "47=60>" };
+        Assert.Equal("47=60>", gfFileHelpers.KeepUnusedFields(read, new("D7", "찬송", "Hymns", "")).DisabledFormatData);
+        Assert.Null(gfFileHelpers.KeepUnusedFields(read, new("D7", "찬송", "Hymns", "47=40>")).DisabledFormatData);
+    }
+
+    [Fact]
     public void SaveIfUnchangedRefusesAFileChangedSinceItWasRead()
     {
         var directory = Directory.CreateTempSubdirectory();

@@ -1713,8 +1713,9 @@ public partial class FrmMain : Form
             WriteDebugLog($"Saving to file: {filePath} (size before: {fileSizeBefore} bytes)");
 
             if (!WorshipListUnchangedOnDisk(filePath)) return false;
-            bool saveResult = gfFileHelpers.SaveIndexFile(filePath, WorshipListItems, UsageMode.Worship, SaveAllItems: true, "", CurSessionNotes);
-            if (saveResult) RememberWorshipListStamp(filePath);
+            bool saveResult = gfFileHelpers.SaveIndexFile(filePath, WorshipListItems, UsageMode.Worship, SaveAllItems: true, "", CurSessionNotes, out var savedStamp);
+            // What was written, not the file read again: a save by Axicultus right after must still be noticed.
+            if (saveResult) _worshipListStamp = (filePath, savedStamp);
 
             // Get file size AFTER save and count items in file
             WriteDebugLog($"Saved {WorshipListItems.Items.Count} list entries to {filePath}: {saveResult}");
