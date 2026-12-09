@@ -150,6 +150,33 @@ public sealed class GlobalHookTests : IDisposable
         }
     }
 
+    // a066: while a collapsed panel is open over the live area (peek), Esc closes it: the media hook does not stop the video
+    // with the same key. The other media keys and the arrow hook act as always.
+    [Fact]
+    public void AnOpenPeekKeepsEscFromTheMediaHook()
+    {
+        Gf.Shortcuts.GlobalArrow = true;
+        bool peek = true;
+        var queued = new List<Keys>();
+        var router = new GlobalShortcutRouter(_ => false, (key, _) => queued.Add(key), queued.Add) { InPeek = () => peek };
+        KeyEventHandler media = (_, e) => router.OnMediaKey(e.KeyCode);
+        HookManager.KeyUp += router.OnArrowKey;
+        HookManager.KeyDown += media;
+        try
+        {
+            foreach (var key in new[] { Keys.Escape, Keys.Space, Keys.S }) _api.Key(key, down: true);
+            _api.Key(Keys.Down, down: false);
+            peek = false;
+            _api.Key(Keys.Escape, down: true);
+            Assert.Equal([Keys.Space, Keys.S, Keys.Down, Keys.Escape], queued);
+        }
+        finally
+        {
+            HookManager.KeyDown -= media;
+            HookManager.KeyUp -= router.OnArrowKey;
+        }
+    }
+
     [Theory]
     [InlineData(0x201, 0x202, MouseButtons.Left)]
     [InlineData(0x204, 0x205, MouseButtons.Right)]
