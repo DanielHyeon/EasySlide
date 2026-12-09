@@ -46,6 +46,7 @@
     - 순서 수와 송출이 그대로다.
     - 미리보기에 그 장이 들어간다.
     - "시 119"는 여러 슬라이드로 나뉜다.
+- [x] 8.4 "텍스트 넘침 자동 처리"를 한 번만 켜는 이전 작업을 넣는다(표식 AutoTextOverflowDefaultOn). 단위 테스트를 둔다. 하니스로 격리 프로필에서 켜져 있는지 확인한다.
 
 ## 6. 확인
 - [x] 6.1 Debug와 Release로 빌드하고 Axicultuss.Tests(필요하면 Axicultus.Tests)를 돌린다. CompactScaleTests가 코드에서 정한 글꼴도 보게 한다.

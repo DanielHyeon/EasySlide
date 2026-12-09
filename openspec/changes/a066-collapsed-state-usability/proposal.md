@@ -96,6 +96,12 @@ UI/UX 점검 4개를 돌렸다. 근거 문서는 `artifacts/a066-review/` 폴더
     - 운영자는 미리보기에서 슬라이드를 넘겨 보고 F11이나 더블클릭으로 보낸다.
     - 미리보기는 예배 순서의 성경 항목과 같게 여러 슬라이드로 나눈다(절 수와 맞춤 설정을 따른다). 새로 나누는 코드는 쓰지 않는다. 성경 탭 조회가 미리보기를 만드는 길(`HB_SelectedPassagesChanged` → `LoadItem`)을 그대로 쓴다.
     - 절 결과("요 3:16", "마 23-24:3")와 곡·예배 순서 결과는 지금과 같다. Enter는 순서에 넣고, Ctrl+Enter는 넣고 송출한다.
+14. **"텍스트 넘침 자동 처리" 기본 켬**
+    - 긴 텍스트는 기본으로 슬라이드를 더 만들어 나눈다. 코드의 기본값은 이미 켬이다. 하지만 이 PC의 저장값은 0이고, 교회 PC도 0일 수 있다.
+    - TextLayoutOptions를 읽을 때 한 번만 옮긴다. `options\AutoTextOverflowDefaultOn` 표식이 없으면 AutoTextOverflow를 켜서 저장하고 표식을 쓴다. 그 뒤로는 운영자가 고른 값을 따른다.
+    - 저장소는 기존 RegUtil(settings.json)을 쓴다. FitTextFileParagraphs는 그대로다.
+    - 실제 설정은 건드리지 않는다. 운영자가 새 빌드를 설치하면 그때 적용된다.
+    - WPF Axicultus는 이미 켬이므로 바꾸지 않는다.
 
 ## Non-goals
 - 미리보기 열 삭제(2단계).
