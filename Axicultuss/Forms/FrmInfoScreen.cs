@@ -174,28 +174,6 @@ namespace Axicultus;
 		/// <summary>
 		/// Shows the copy cursor when a supported document file is dragged over a lyrics box.
 		/// </summary>
-		private void tbLyrics_DragEnter(object sender, DragEventArgs e)
-		{
-			string itemType = DragDropItemType(e);
-			if (itemType == DataFormats.FileDrop)
-			{
-				bool acceptDrop = true;
-				string[] fileNames = (string[])e.Data.GetData(DataFormats.FileDrop);
-				if (fileNames == null)
-				{
-					acceptDrop = false;
-				}
-				else
-				{
-					string strExt = Path.GetExtension(fileNames[0]).ToLower();
-					if (strExt is not ".doc" and not ".docx" and not ".txt")
-					{
-						acceptDrop = false;
-					}
-				}
-				e.Effect = acceptDrop ? DragDropEffects.Copy : DragDropEffects.None;
-			}
-		}
 
 		private void R1Btn_Click(object sender, EventArgs e)
 		{
@@ -305,6 +283,7 @@ namespace Axicultus;
 			LicAdminInfo2.Text = "";
 			tbLyrics1.Text = "";
 			tbLyrics2.Text = "";
+			SongNumber.Text = "";
 			SongCapo.Text = "";
 			SongKey.Text = "";
 			SongTiming.Text = "";
@@ -465,53 +444,6 @@ namespace Axicultus;
 				}
 			}
 			Cursor = Cursors.Default;
-		}
-
-		public static void BuildListofNotationLines(RichTextBox InTextBox, ListView StoreNotationsList, ref string InLyricsOnly, int TotalLines)
-		{
-			ListViewItem listViewItem = new();
-			int InMin = 0;
-			int InMax = 0;
-			InLyricsOnly = "";
-			StoreNotationsList.Items.Clear();
-			for (int i = 0; i <= TotalLines - 1; i++)
-			{
-				string lineText = InTextBox.Lines[i];
-				bool isNotationLine = lineText.Contains('»');
-				if (isNotationLine)
-				{
-					if (i < TotalLines - 1)
-					{
-						if (InTextBox.Lines[i + 1].Contains('»'))
-						{
-							isNotationLine = false;
-						}
-						else if (DataUtil.TrimEnd(InTextBox.Lines[i + 1]) == "")
-						{
-							isNotationLine = false;
-						}
-					}
-					else
-					{
-						isNotationLine = false;
-					}
-				}
-				listViewItem = StoreNotationsList.Items.Add(Convert.ToString(i));
-				if (isNotationLine)
-				{
-					listViewItem.SubItems.Add("»");
-					listViewItem.SubItems.Add("");
-					continue;
-				}
-				listViewItem.SubItems.Add("");
-				listViewItem.SubItems.Add("");
-				Gf.GetMinMaxfromTextBox(InTextBox, Convert.ToInt32(i), ref InMin, ref InMax);
-				lineText = DataUtil.Mid(InTextBox.Text, InMin, InMax - InMin + 1);
-				InLyricsOnly = InLyricsOnly + lineText + ((i < TotalLines - 1) ? "\n" : "");
-			}
-			InLyricsOnly = InLyricsOnly.Replace(" »", "");
-			InLyricsOnly = InLyricsOnly.Replace(" »", "");
-			InLyricsOnly = InLyricsOnly.Replace("»", "");
 		}
 
 		public static void oldGetMinMaxfromTextBox(RichTextBox InBox, int InLineNumber, ref int InMin, ref int InMax)
