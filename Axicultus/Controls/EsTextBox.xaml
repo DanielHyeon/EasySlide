@@ -66,7 +66,7 @@
 
     <!-- Search 변종: 좌측 검색 아이콘 + 안쪽 패딩 조정 -->
     <Style x:Key="EsTextBox.Search" TargetType="TextBox" BasedOn="{StaticResource EsTextBox.Base}">
-        <Setter Property="Padding" Value="{StaticResource Thickness.Input.Search}" />
+        <Setter Property="Padding" Value="{DynamicResource Thickness.Input.Search}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
@@ -79,7 +79,7 @@
                         <Grid>
                             <ui:SymbolIcon Symbol="Search24"
                                            FontSize="{DynamicResource Spacing.Icon.Menu}"
-                                           Width="16" Height="16"
+                                           Width="{DynamicResource Spacing.Icon.Menu}" Height="{DynamicResource Spacing.Icon.Menu}"
                                            Margin="8,0,0,0"
                                            HorizontalAlignment="Left"
                                            VerticalAlignment="Center"

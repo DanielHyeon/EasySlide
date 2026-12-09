@@ -29,7 +29,7 @@
     <!-- Audience-screen captions (alert banner, monitor name) keep the caption's size from before a044's one-step-smaller body. -->
     <sys:Double x:Key="Type.Output.Caption.FontSize">12</sys:Double>
     <sys:Double x:Key="Type.Output.Title3.FontSize">18</sys:Double>
-    <!-- Small badges inside list rows (the worship list's LIVE): a step under the caption, scaled with the interface size. -->
+    <!-- Small badges inside list rows (the worship list's LIVE): the caption's size (10 since a061), scaled with the interface size. -->
     <sys:Double x:Key="Type.Badge.FontSize">10</sys:Double>
 
     <!-- Line height multiplier (LineStackingStrategy='BlockLineHeight'와 함께 사용) -->

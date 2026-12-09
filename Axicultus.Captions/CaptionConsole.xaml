@@ -12,7 +12,7 @@
         <captions:CaptionWordWrapping x:Key="WordWrapping" />
         <!-- Spacing follows the app's scale (Theme/Tokens/Spacing.xaml): 8 within a group and between groups of the one
              column. Text and controls are the main window's size: its body and button text (Type.Body, Type.Button), buttons
-             and lists 32 high (Spacing.ButtonHeight.Sm), the main actions 40 (Md). -->
+             and lists 26 high (Spacing.ButtonHeight.Md), the main actions 28 (Lg) (a061 compact scale). -->
 
         <!-- A choice of one: a track holding its options, the chosen one raised as a card with the accent border, so a choice
              reads apart from the command buttons. -->
@@ -67,7 +67,7 @@
         </Style>
         <!-- Commands: the app's secondary button (EsButton.Secondary: card face, strong border) at its size. -->
         <Style TargetType="Button">
-            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="MinHeight" Value="26" />
             <Setter Property="FontFamily" Value="{DynamicResource Font.Primary}" />
             <Setter Property="FontSize" Value="{DynamicResource Type.Button.FontSize}" />
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -105,7 +105,7 @@
             </Style.Triggers>
         </Style>
         <Style x:Key="Big" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="MinHeight" Value="28" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
         </Style>
         <!-- The one main action of the source on screen (send the typed caption, the next step): the only filled button. -->
@@ -133,7 +133,7 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
         <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="MinHeight" Value="26" />
             <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>

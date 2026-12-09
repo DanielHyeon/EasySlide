@@ -211,8 +211,12 @@ public sealed partial class ThemeService : ObservableObject, IThemeService
 
         foreach (var (key, baseValue) in ScaledSpacings)
         {
-            resources[key] = baseValue * factor;
+            // Click targets never go under 24 DIP (WCAG 2.5.8), also at Small.
+            resources[key] = key is "Spacing.TargetMin" or "Spacing.ButtonHeight.Sm" or "Spacing.ButtonHeight.Md" or "Spacing.ButtonHeight.Lg"
+                ? Math.Max(24, baseValue * factor) : baseValue * factor;
         }
+        // The search box's text starts after its icon, which grows with the size (8 + icon + 4).
+        resources["Thickness.Input.Search"] = new Thickness(12 + 16 * factor, 4, 8, 4);
 
         LastDiagnostic = $"✓ Size {size} (×{factor:F1}): {ScaledFontSizes.Length} font sizes / {ScaledSpacings.Length} spacings updated";
         System.Diagnostics.Debug.WriteLine($"[ThemeService] {LastDiagnostic}");
