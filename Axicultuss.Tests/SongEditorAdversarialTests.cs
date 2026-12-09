@@ -441,6 +441,34 @@ public class SongEditorAdversarialTests
             Assert.Equal((pane1, ""), Merge(false, pane1, "", "", ""));
         }, 60);
     }
+    [Fact]
+    public void Editors_TheRotationBaselineIsThePanelsOwnString_AndANewInfoScreenHasNoNumber()
+    {
+        OnSta(() =>
+        {
+            const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+            // A stored rotation in another form (here the old '?' separator) is not an unsaved change by itself.
+            using (var song = new FrmEditItem())
+            {
+                var type = song.GetType();
+                var folder = (ComboBox)type.GetField("SongFolder", members).GetValue(song);
+                folder.Items.Add("folder");
+                folder.SelectedIndex = 0;
+                type.GetField("RotateString", members).SetValue(song, "2;0;294;1;0;2;0;?42;71;");
+                type.GetMethod("UpdateSavedStrings", members).Invoke(song, null);
+                Assert.Equal(type.GetMethod("GenerateRotateString", members).Invoke(song, null), type.GetField("SavedRotateString", members).GetValue(song));
+            }
+            using var info = new FrmInfoScreen();
+            var infoFolder = (ComboBox)info.GetType().GetField("SongFolder", members).GetValue(info);
+            infoFolder.Items.Add("folder");
+            infoFolder.SelectedIndex = 0;
+            var number = (TextBox)info.GetType().GetField("SongNumber", members).GetValue(info);
+            number.Text = "5";
+            info.GetType().GetMethod("ResetAll", members).Invoke(info, null);
+            Assert.Equal("", number.Text);
+        }, 60);
+    }
+
     private static void OnSta(Action check, int seconds)
     {
         Exception failure = null;
