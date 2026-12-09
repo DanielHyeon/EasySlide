@@ -586,4 +586,113 @@ namespace Axicultus;
 				ReleaseImages();
 			}
 		}
+
+		public void StartAlert(SongSettings InItem, string InString, int InDuration, Font InFont, bool InUseScroll, bool InUseFlash, bool InTransparent, bool InUseShadow, bool InUseOutline, Color InTextColour, Color InBackColour, int InAlignment, int InVerticalAlignment, double BottomBorderFactor)
+		{
+			if (_newBackgroundPicture != null)
+			{
+				// Cheap checks for setups that cannot succeed (zero-width message bitmap, font size <= 0).
+				if (string.IsNullOrWhiteSpace(InString) || InFont == null || InFont.Size <= 1f)
+				{
+					AbortAlert("StartAlert skipped: empty message or font too small");
+					return;
+				}
+				// The alert bitmaps are drawn by OnPaint while the alert runs, so they must stay alive
+				// until the next alert replaces them (or the control is disposed). Release the previous
+				// ones first; paint runs on this (UI) thread, so it cannot observe the gap.
+				_alert.ReleaseImages();
+				try
+				{
+					_alert.Build(InItem, InString, InDuration, InFont, InUseScroll, InUseFlash, InTransparent, InUseShadow, InUseOutline, InTextColour, InBackColour, InAlignment, InVerticalAlignment);
+					_alert.Start();
+					Invalidate();
+				}
+				catch (Exception ex)
+				{
+					// Never let a failed alert reach the caller (FrmMain.RemoteControlLiveShow would replace the show window).
+					AbortAlert("StartAlert failed: " + ex);
+				}
+			}
+		}
+
+		private void AddAlertTextToImage(PaintEventArgs e)
+		{
+			_alert.Paint(e);
+		}
+
+		public void StopAlert()
+		{
+			_alert.Expire();
+		}
+
+		// Leaves no alert running: releases the alert images and Graphics, stops the alert timer.
+		private void AbortAlert(string reason)
+		{
+			System.Diagnostics.Trace.WriteLine("ImageTransitionControl." + reason);
+			_alert.ReleaseImages();
+			_alert.Stop();
+			Invalidate();
+		}
+
+		public void LoadRef(SongSettings InItem, string InString, int InDuration, Font InFont, bool InUseScroll, bool InUseFlash, bool InTransparent, bool InUseShadow, bool InUseOutline, Color InTextColour, Color InBackColour, int InAlignment, int InVerticalAlignment, double BottomBorderFactor)
+		{
+			// The reference bitmaps are drawn by OnPaint while the reference runs, so they stay alive
+			// until the next LoadRef replaces them (or the control is disposed).
+			_reference.ReleaseImages();
+			if (string.IsNullOrEmpty(InString))
+			{
+				// No reference at all: prepare nothing, stop a running reference, and keep RefDisplayString
+				// empty so RefGo and paint draw nothing. Whitespace is not "no reference": the operator's toggle
+				// passes " " on purpose (active indicator), which is set up normally and shows an empty box.
+				RefDisplayString = "";
+				StopRef();
+				return;
+			}
+			RefDisplayString = InString;
+			try
+			{
+				// Sized from the picture like everything here (paint scales the result to the screen): sizing
+				// from the control's client height made the reference about 3.6 times smaller on the operator's
+				// small Output/Preview screens than on the projector.
+				_reference.Build(InItem, InString, InDuration, InFont, InUseScroll, InUseFlash, InTransparent, InUseShadow, InUseOutline, InTextColour, InBackColour, InAlignment, InVerticalAlignment);
+			}
+			catch (Exception ex)
+			{
+				System.Diagnostics.Trace.WriteLine("ImageTransitionControl.LoadRef failed: " + ex);
+				// Leave no partially built (or disposed) bitmap reachable from paint, and nothing for RefGo to start.
+				_reference.ReleaseImages();
+				RefDisplayString = "";
+				StopRef();
+			}
+		}
+
+		private void RefGo()
+		{
+			if (RefDisplayString != "")
+			{
+				_reference.Start();
+			}
+		}
+
+		private void AddRefTextToImage(PaintEventArgs e)
+		{
+			_reference.Paint(e);
+		}
+
+		public void StopRef()
+		{
+			// The timer is stopped here too: the 100 % paint stops it only while the reference runs, so a
+			// stopped reference kept repainting the whole screen every 150 ms until the next one started.
+			_reference.Stop();
+			// The reference box is erased by the next paint (that was the leaked timer's tick before).
+			if (IsHandleCreated && !IsDisposed)
+			{
+				Invalidate();
+			}
+		}
+
+		public bool RefStatus()
+		{
+			return _reference.Running;
+		}
 	}
