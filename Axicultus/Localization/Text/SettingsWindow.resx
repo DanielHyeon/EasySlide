@@ -198,8 +198,8 @@
   <data name="SlideUpDown" xml:space="preserve"><value>SlideUpDown</value></data>
   <data name="GlobalF7" xml:space="preserve"><value>F7 (turn off Black Output)</value></data>
   <data name="GlobalF8" xml:space="preserve"><value>F8 (no control Output)</value></data>
-  <data name="OutputCtrlArrowKeys" xml:space="preserve"><value>OutputView_CtrlArrowKeys</value></data>
-  <data name="OutputArrowKeys" xml:space="preserve"><value>OutputView_ArrowKeys</value></data>
+  <data name="OutputCtrlArrowKeys" xml:space="preserve"><value>Output view Ctrl+arrow keys</value></data>
+  <data name="OutputArrowKeys" xml:space="preserve"><value>Output view arrow keys</value></data>
   <data name="KeyboardMapping" xml:space="preserve"><value>Keyboard Mapping during Show and in Preview.Output Areas</value></data>
   <data name="PageDownSpace" xml:space="preserve"><value>Page Down / Space Bar</value></data>
   <data name="RightArrow" xml:space="preserve"><value>Right Arrow</value></data>
