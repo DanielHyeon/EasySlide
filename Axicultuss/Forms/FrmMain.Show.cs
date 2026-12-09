@@ -956,15 +956,7 @@ public partial class FrmMain
     {
         Button button = (Button)sender;
         string name = button.Name;
-        if (name == "PreviewBtnItemUp")
-        {
-            ManualMoveToItem(Gf.PreviewItem, KeyDirection.PrevOne);
-        }
-        else if (name == "PreviewBtnItemDown")
-        {
-            ManualMoveToItem(Gf.PreviewItem, KeyDirection.NextOne);
-        }
-        else if (name == "PreviewBtnSlideUp")
+        if (name == "PreviewBtnSlideUp")
         {
             MoveToSlide(Gf.PreviewItem, KeyDirection.PrevOne);
         }

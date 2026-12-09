@@ -137,18 +137,19 @@ public partial class FrmMain
         // The source (left) pane keeps the designer minimum: the operator may drag it as narrow as before.
         // Forcing it to the Default tab's content width stopped the splitter far from the edge.
         ApplyHeaderMinimumWidths(this, splitContainerMain, splitContainer2, panel9, panel10,
-            SizeFromClientSize(Size.Empty).Width, sourceWidth: 0, outputWidth: CaptionColumnMinimumWidth);
+            SizeFromClientSize(Size.Empty).Width, sourceWidth: 0, outputWidth: CaptionColumnMinimumWidth, sideWidth: LiveViewSideWidth);
     }
 
-    // outputWidth: the output column's least width besides its header's (the caption tab's).
+    // outputWidth: the output column's least width besides its header's (the caption tab's). sideWidth: the item settings
+    // panel and the collapsed preview's rail beside the panes (a062).
     private static void ApplyHeaderMinimumWidths(Form form, SplitContainer main, SplitContainer panes,
-        Panel preview, Panel output, int windowFrameWidth, int sourceWidth, int outputWidth)
+        Panel preview, Panel output, int windowFrameWidth, int sourceWidth, int outputWidth, int sideWidth)
     {
         int previewWidth = HeaderMinimumWidth(preview);
         outputWidth = Math.Max(outputWidth, HeaderMinimumWidth(output));
         int panesWidth = previewWidth + panes.SplitterWidth + outputWidth;
         sourceWidth = Math.Max(sourceWidth, main.Panel1MinSize);
-        int mainWidth = sourceWidth + main.SplitterWidth + panesWidth;
+        int mainWidth = sourceWidth + main.SplitterWidth + panesWidth + sideWidth;
         Rectangle restoredBounds = form.WindowState == FormWindowState.Normal ? form.Bounds : form.RestoreBounds;
         form.MinimumSize = new Size(Math.Max(form.MinimumSize.Width, mainWidth + windowFrameWidth),
             form.MinimumSize.Height);
@@ -166,7 +167,7 @@ public partial class FrmMain
         }
 
         // Clamp the restored positions from the outside in before raising the panel limits.
-        SetSplitterMinimumWidths(main, sourceWidth, panesWidth);
+        SetSplitterMinimumWidths(main, sourceWidth, panesWidth + sideWidth);
         SetSplitterMinimumWidths(panes, previewWidth, outputWidth);
     }
 
@@ -175,7 +176,7 @@ public partial class FrmMain
         int width = header.Padding.Horizontal + header.LogicalToDeviceUnits(HeaderTitleMinimumWidth);
         foreach (Control control in header.Controls)
         {
-            if (control.Dock == DockStyle.Right)
+            if (control.Dock is DockStyle.Right or DockStyle.Left)
             {
                 width += control.Width;
             }
@@ -654,8 +655,6 @@ public partial class FrmMain
         // Preview tool row.
         (IndcbPreviewNotes, NoShortcut),
         (IndradioButtonFormat, NoShortcut),
-        (PreviewBtnItemUp, NoShortcut),     // PageUp only with the preview panel focused
-        (PreviewBtnItemDown, NoShortcut),
         (PreviewBtnSlideUp, NoShortcut),    // Up only with the preview panel focused
         (PreviewBtnSlideDown, NoShortcut),
         // Live tool row.
