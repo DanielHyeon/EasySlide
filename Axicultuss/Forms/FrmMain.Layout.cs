@@ -1558,8 +1558,8 @@ public partial class FrmMain : Form
             int width = (tabControlSource.ClientSize.Width - LogicalToDeviceUnits(4)) / count;
             int longest = 0;
             foreach (TabPage page in tabControlSource.TabPages)
-                longest = Math.Max(longest, TextRenderer.MeasureText(page.Text, tabControlSource.Font).Width);
-            if (width < longest + 2 * tabControlSource.Padding.X)
+                longest = Math.Max(longest, TextRenderer.MeasureText(page.Text, tabControlSource.Font, Size.Empty, TextFormatFlags.NoPadding).Width);
+            if (width < longest + LogicalToDeviceUnits(4))
             {
                 tabControlSource.SizeMode = TabSizeMode.Normal;
                 return;
