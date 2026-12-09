@@ -357,6 +357,8 @@ internal static partial class Program
         Step("liveview search");
         var results = Field<ListBox>(form, "_searchResults")!;
         string title = list.Items[0].Text;
+        Pick(1); // (first: the list's focus hides the results)
+        await Settle(SystemInformation.DoubleClickTime + 300);
         form.OpenUnifiedSearch();
         search.Text = title;
         await Settle(400);
@@ -364,8 +366,6 @@ internal static partial class Program
         GalleryShot(form, "FrmMain-a062-search", "a062: unified search open");
         int firstSong = texts.ToList().FindIndex(t => t.StartsWith("곡"));
         bool grouped = texts.Count > 0 && texts[0].StartsWith("예배 순서") && firstSong > 0 && form.SearchResultsShown;
-        Pick(1);
-        await Settle(SystemInformation.DoubleClickTime + 300);
         results.SelectedIndex = 0;
         form.OpenSearchHit(send: false);
         await Settle(800);
