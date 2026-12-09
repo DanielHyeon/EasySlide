@@ -28,6 +28,181 @@
             </ResourceDictionary.MergedDictionaries>
             <!-- Generated WPF UI labels otherwise take the theme's 14 DIP even inside a 12 DIP control. -->
             <Style TargetType="TextBlock" />
+            <!-- a061: WPF UI's grids and list rows keep the theme's 14 DIP and tall rows (32 DIP cells and headers); the compact
+                 body size and row instead. WPF UI gives every grid its own cell and column header style, so the grid sets both.
+                 The styles are based on WPF UI's named styles: in the compiled App.xaml a BasedOn that looks up the type key
+                 finds the implicit style itself while it loads and ends up based on nothing. -->
+            <Style TargetType="DataGrid" BasedOn="{StaticResource DefaultDataGridStyle}">
+                <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />
+                <Setter Property="MinRowHeight" Value="{DynamicResource Spacing.RowHeight}" />
+                <Setter Property="CellStyle">
+                    <Setter.Value>
+                        <Style TargetType="DataGridCell" BasedOn="{StaticResource DefaultDataGridCellStyle}">
+                            <Setter Property="MinHeight" Value="{DynamicResource Spacing.RowHeight}" />
+                        </Style>
+                    </Setter.Value>
+                </Setter>
+                <Setter Property="ColumnHeaderStyle">
+                    <Setter.Value>
+                        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource DefaultDataGridColumnHeaderStyle}">
+                            <Setter Property="MinHeight" Value="{DynamicResource Spacing.TargetMin}" />
+                            <Setter Property="Padding" Value="8,0,0,0" />
+                        </Style>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style TargetType="ListBoxItem" BasedOn="{StaticResource DefaultListBoxItemStyle}">
+                <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />
+                <Setter Property="Padding" Value="8,3" />
+            </Style>
+            <!-- a061: WPF UI's check box (a 22 DIP box in a 32 DIP row) and radio button (20 DIP in a 32 DIP row) were oversized
+                 next to the 11 DIP text. The same look and brushes, with the box at the menu icon size and the row at the target size. -->
+            <Style TargetType="CheckBox" BasedOn="{StaticResource DefaultCheckBoxStyle}">
+                <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="MinHeight" Value="{DynamicResource Spacing.TargetMin}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="CheckBox">
+                            <BulletDecorator Background="Transparent"
+                                             HorizontalAlignment="{TemplateBinding HorizontalAlignment}"
+                                             VerticalAlignment="{TemplateBinding VerticalAlignment}">
+                                <BulletDecorator.Bullet>
+                                    <Border x:Name="ControlBorderIconPresenter"
+                                            Width="{DynamicResource Spacing.Icon.Menu}" Height="{DynamicResource Spacing.Icon.Menu}"
+                                            CornerRadius="{TemplateBinding Border.CornerRadius}"
+                                            Background="{TemplateBinding Background}"
+                                            HorizontalAlignment="Left" VerticalAlignment="Center">
+                                        <Border x:Name="StrokeBorder"
+                                                BorderThickness="{TemplateBinding BorderThickness}"
+                                                CornerRadius="{TemplateBinding Border.CornerRadius}"
+                                                BorderBrush="{TemplateBinding BorderBrush}">
+                                            <ui:SymbolIcon x:Name="ControlIcon" Symbol="Checkmark48" FontWeight="Bold"
+                                                           FontSize="{DynamicResource Type.Body.FontSize}"
+                                                           Foreground="{DynamicResource CheckBoxCheckGlyphForeground}"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                                        </Border>
+                                    </Border>
+                                </BulletDecorator.Bullet>
+                                <ContentPresenter x:Name="ContentPresenter" Margin="6,0,0,0" RecognizesAccessKey="True"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </BulletDecorator>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="Content" Value="{x:Null}">
+                                    <Setter TargetName="ContentPresenter" Property="Margin" Value="0" />
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="{x:Null}">
+                                    <Setter TargetName="ControlIcon" Property="Symbol" Value="Subtract16" />
+                                    <Setter TargetName="ControlIcon" Property="Visibility" Value="Visible" />
+                                    <Setter TargetName="ControlBorderIconPresenter" Property="Background" Value="{DynamicResource CheckBoxCheckBackgroundFillChecked}" />
+                                    <Setter TargetName="StrokeBorder" Property="BorderBrush" Value="{DynamicResource CheckBoxCheckBorderBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="ControlIcon" Property="Visibility" Value="Visible" />
+                                    <Setter TargetName="ControlBorderIconPresenter" Property="Background" Value="{DynamicResource CheckBoxCheckBackgroundFillChecked}" />
+                                    <Setter TargetName="StrokeBorder" Property="BorderBrush" Value="{DynamicResource CheckBoxCheckBorderBrush}" />
+                                </Trigger>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsMouseOver" Value="True" />
+                                        <Condition Property="IsChecked" Value="False" />
+                                    </MultiTrigger.Conditions>
+                                    <Setter TargetName="StrokeBorder" Property="Background" Value="{DynamicResource CheckBoxCheckBackgroundFillUncheckedPointerOver}" />
+                                </MultiTrigger>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsMouseOver" Value="True" />
+                                        <Condition Property="IsChecked" Value="{x:Null}" />
+                                    </MultiTrigger.Conditions>
+                                    <Setter TargetName="ControlBorderIconPresenter" Property="Background" Value="{DynamicResource CheckBoxCheckBackgroundFillCheckedPointerOver}" />
+                                </MultiTrigger>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsMouseOver" Value="True" />
+                                        <Condition Property="IsChecked" Value="True" />
+                                    </MultiTrigger.Conditions>
+                                    <Setter TargetName="ControlBorderIconPresenter" Property="Background" Value="{DynamicResource CheckBoxCheckBackgroundFillCheckedPointerOver}" />
+                                </MultiTrigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="ControlBorderIconPresenter" Property="Background" Value="{DynamicResource CheckBoxCheckBackgroundFillUncheckedDisabled}" />
+                                    <Setter TargetName="StrokeBorder" Property="BorderBrush" Value="{DynamicResource CheckBoxCheckBackgroundStrokeUncheckedDisabled}" />
+                                    <Setter TargetName="ControlIcon" Property="Foreground" Value="{DynamicResource CheckBoxForegroundUncheckedDisabled}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style TargetType="RadioButton" BasedOn="{StaticResource DefaultRadioButtonStyle}">
+                <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="MinHeight" Value="{DynamicResource Spacing.TargetMin}" />
+                <Setter Property="Padding" Value="6,0,0,0" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Grid Background="Transparent" VerticalAlignment="{TemplateBinding VerticalAlignment}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid Width="{DynamicResource Spacing.Icon.Menu}" Height="{DynamicResource Spacing.Icon.Menu}" VerticalAlignment="Center">
+                                    <Ellipse x:Name="OuterEllipse" StrokeThickness="1"
+                                             Fill="{DynamicResource RadioButtonOuterEllipseFill}" Stroke="{DynamicResource RadioButtonOuterEllipseStroke}" />
+                                    <Ellipse x:Name="CheckOuterEllipse" StrokeThickness="1" Opacity="0"
+                                             Fill="{TemplateBinding Background}" Stroke="{TemplateBinding Background}" />
+                                    <Ellipse x:Name="CheckGlyph" Margin="4" Opacity="0"
+                                             Fill="{DynamicResource RadioButtonCheckGlyphFill}" Stroke="{DynamicResource CircleElevationBorderBrush}" />
+                                </Grid>
+                                <ContentPresenter x:Name="ContentPresenter" Grid.Column="1" Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                  TextElement.Foreground="{TemplateBinding Foreground}" />
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="CheckGlyph" Property="Opacity" Value="1" />
+                                    <Setter TargetName="OuterEllipse" Property="Opacity" Value="0" />
+                                    <Setter TargetName="CheckOuterEllipse" Property="Opacity" Value="1" />
+                                </Trigger>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsPressed" Value="True" />
+                                        <Condition Property="IsChecked" Value="False" />
+                                        <Condition Property="IsEnabled" Value="True" />
+                                    </MultiTrigger.Conditions>
+                                    <Setter TargetName="CheckGlyph" Property="Opacity" Value="1" />
+                                    <Setter TargetName="OuterEllipse" Property="Fill" Value="{DynamicResource RadioButtonOuterEllipseFillPressed}" />
+                                    <Setter TargetName="OuterEllipse" Property="Stroke" Value="{DynamicResource RadioButtonOuterEllipseStrokePressed}" />
+                                </MultiTrigger>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsMouseOver" Value="True" />
+                                        <Condition Property="IsEnabled" Value="True" />
+                                    </MultiTrigger.Conditions>
+                                    <Setter TargetName="OuterEllipse" Property="Fill" Value="{DynamicResource RadioButtonOuterEllipseFillPointerOver}" />
+                                </MultiTrigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Foreground" Value="{DynamicResource RadioButtonForegroundDisabled}" />
+                                    <Setter TargetName="OuterEllipse" Property="Fill" Value="{DynamicResource RadioButtonOuterEllipseFillDisabled}" />
+                                    <Setter TargetName="OuterEllipse" Property="Stroke" Value="{DynamicResource RadioButtonOuterEllipseStrokeDisabled}" />
+                                </Trigger>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsChecked" Value="True" />
+                                        <Condition Property="IsEnabled" Value="False" />
+                                    </MultiTrigger.Conditions>
+                                    <Setter TargetName="CheckOuterEllipse" Property="Opacity" Value="0.7" />
+                                    <Setter TargetName="CheckGlyph" Property="Opacity" Value="0.7" />
+                                </MultiTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

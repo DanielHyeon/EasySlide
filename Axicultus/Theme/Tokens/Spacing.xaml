@@ -26,16 +26,22 @@
     <Thickness x:Key="Thickness.Sm">8</Thickness>
     <Thickness x:Key="Thickness.Md">12</Thickness>
     <Thickness x:Key="Thickness.Lg">16</Thickness>
-    <Thickness x:Key="Thickness.Xl">24</Thickness>
+    <Thickness x:Key="Thickness.Xl">16</Thickness>
 
     <!-- 타깃 크기 (시니어 모드 대응 — ScaleFactor 적용) -->
-    <sys:Double x:Key="Spacing.TargetMin">44</sys:Double>
-    <sys:Double x:Key="Spacing.ButtonHeight.Sm">32</sys:Double>
-    <sys:Double x:Key="Spacing.ButtonHeight.Md">40</sys:Double>
-    <sys:Double x:Key="Spacing.ButtonHeight.Lg">48</sys:Double>
+    <sys:Double x:Key="Spacing.TargetMin">24</sys:Double>
+    <sys:Double x:Key="Spacing.ButtonHeight.Sm">24</sys:Double>
+    <sys:Double x:Key="Spacing.ButtonHeight.Md">26</sys:Double>
+    <sys:Double x:Key="Spacing.ButtonHeight.Lg">28</sys:Double>
+    <!-- a061: list row, toolbar and menu pictures (mouse use: 24 DIP click targets, WCAG 2.5.8) -->
+    <sys:Double x:Key="Spacing.RowHeight">22</sys:Double>
+    <sys:Double x:Key="Spacing.Icon.Toolbar">20</sys:Double>
+    <sys:Double x:Key="Spacing.Icon.Menu">16</sys:Double>
 
     <!-- 입력 컨트롤 패딩 — EsTextBox 등에서 사용 (리뷰 #5 매직 값 제거) -->
-    <Thickness x:Key="Thickness.Input.Default">12,8</Thickness>
-    <Thickness x:Key="Thickness.Input.Search">40,8,12,8</Thickness>
+    <Thickness x:Key="Thickness.Input.Default">8,4</Thickness>
+    <Thickness x:Key="Thickness.Input.Search">28,4,8,4</Thickness>
+    <!-- The WPF-UI scroll bar is drawn over the content, so a ScrollViewer that holds a form or list keeps this right gutter free for it. -->
+    <Thickness x:Key="Thickness.ScrollGutter">0,0,16,0</Thickness>
 
 </ResourceDictionary>

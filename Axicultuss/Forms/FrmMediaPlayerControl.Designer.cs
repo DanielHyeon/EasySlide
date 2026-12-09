@@ -284,7 +284,7 @@ private void InitializeComponent()
             //
             // label9
             //
-            label9.Font = new Font("Microsoft Sans Serif", 11.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            label9.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
             label9.Location = new Point(19, 128);
             label9.Margin = new Padding(4, 0, 4, 0);
             label9.Name = "label9";
@@ -295,7 +295,7 @@ private void InitializeComponent()
             //
             // labelNoPlayer2
             //
-            labelNoPlayer2.Font = new Font("Microsoft Sans Serif", 11.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            labelNoPlayer2.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
             labelNoPlayer2.Location = new Point(8, 72);
             labelNoPlayer2.Margin = new Padding(4, 0, 4, 0);
             labelNoPlayer2.Name = "labelNoPlayer2";
@@ -306,7 +306,7 @@ private void InitializeComponent()
             //
             // labelNoPlayer1
             //
-            labelNoPlayer1.Font = new Font("Microsoft Sans Serif", 11.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            labelNoPlayer1.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
             labelNoPlayer1.Location = new Point(19, 43);
             labelNoPlayer1.Margin = new Padding(4, 0, 4, 0);
             labelNoPlayer1.Name = "labelNoPlayer1";

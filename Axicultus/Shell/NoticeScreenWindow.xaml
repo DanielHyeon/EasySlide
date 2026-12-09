@@ -42,7 +42,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel>
                 <Label Target="{Binding ElementName=ScreenName}" Content="{loc:Text NoticeScreenWindow.NoticeName}" />
-                <TextBox x:Name="ScreenName" VerticalContentAlignment="Center" MinHeight="32"
+                <TextBox x:Name="ScreenName" VerticalContentAlignment="Center" MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                          Text="{Binding NewScreenName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                          AutomationProperties.Name="새 정보 화면 이름" />
             </StackPanel>
@@ -109,7 +109,7 @@
                 </DockPanel>
             </Border>
             <Border Grid.Column="2" Style="{StaticResource EditorCard}">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="{DynamicResource Thickness.ScrollGutter}">
                     <StackPanel>
                         <TextBlock Text="{loc:Text NoticeScreenWindow.OutputFormat}" FontWeight="SemiBold" Margin="0,0,0,12"
                                    FontSize="{DynamicResource Type.BodyLarge.FontSize}" />

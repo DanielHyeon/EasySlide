@@ -32,7 +32,8 @@
         </StackPanel>
 
         <ScrollViewer Grid.Row="1"
-                      VerticalScrollBarVisibility="Auto">
+                      VerticalScrollBarVisibility="Auto"
+                      Padding="{DynamicResource Thickness.ScrollGutter}">
             <StackPanel>
                 <TextBlock x:Name="LblRegistrationUser"
                            Text="{loc:Text AboutWindow.RegistrationUser}"
@@ -41,7 +42,7 @@
                 <TextBox Text="{Binding RegistrationUser, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                          AutomationProperties.LabeledBy="{Binding ElementName=LblRegistrationUser}"
                          Margin="0,4,0,16"
-                         MinHeight="36" />
+                         MinHeight="{DynamicResource Spacing.ButtonHeight.Md}" />
 
                 <TextBlock Text="{loc:Text AboutWindow.Website}"
                            Style="{StaticResource Type.Caption.Style}"

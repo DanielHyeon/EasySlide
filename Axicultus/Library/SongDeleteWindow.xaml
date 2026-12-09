@@ -41,7 +41,7 @@
                            Foreground="{DynamicResource Brush.Text.Tertiary}" />
                 <TextBox Text="{Binding SourceFolderName, Mode=OneWay}"
                          IsReadOnly="True"
-                         MinHeight="36"
+                         MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                          Margin="0,4,0,0"
                          AutomationProperties.Name="삭제할 곡의 현재 폴더" />
             </StackPanel>

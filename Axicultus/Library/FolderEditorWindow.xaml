@@ -9,7 +9,7 @@
             <TextBlock Text="{loc:Text FolderEditorWindow.Title}" Style="{StaticResource Type.Title1.Style}" Foreground="{DynamicResource Brush.Text.Primary}" />
             <TextBlock Text="{Binding FolderNo, StringFormat={loc:Text FolderEditorWindow.FolderNumberFormat}}" Style="{StaticResource Type.Caption.Style}" Foreground="{DynamicResource Brush.Text.Secondary}" Margin="0,6,0,0" />
         </StackPanel>
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="{DynamicResource Thickness.ScrollGutter}">
             <StackPanel>
                 <Grid>
                     <Grid.RowDefinitions>
@@ -19,11 +19,11 @@
                     </Grid.RowDefinitions>
                     <StackPanel Margin="0,0,0,14">
                         <TextBlock x:Name="LblFolderNo" Text="{loc:Text FolderEditorWindow.FolderNumber}" Style="{StaticResource Type.Caption.Style}" Foreground="{DynamicResource Brush.Text.Tertiary}" />
-                        <TextBox Text="{Binding FolderNo, Mode=OneWay}" IsReadOnly="True" MinHeight="36" Margin="0,4,0,0" AutomationProperties.LabeledBy="{Binding ElementName=LblFolderNo}" />
+                        <TextBox Text="{Binding FolderNo, Mode=OneWay}" IsReadOnly="True" MinHeight="{DynamicResource Spacing.ButtonHeight.Md}" Margin="0,4,0,0" AutomationProperties.LabeledBy="{Binding ElementName=LblFolderNo}" />
                     </StackPanel>
                     <StackPanel Grid.Row="1" Margin="0,0,0,14">
                         <TextBlock x:Name="LblFolderName" Text="{loc:Text FolderEditorWindow.FolderName}" Style="{StaticResource Type.Caption.Style}" Foreground="{DynamicResource Brush.Text.Tertiary}" />
-                        <TextBox Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MinHeight="36" Margin="0,4,0,0" AutomationProperties.LabeledBy="{Binding ElementName=LblFolderName}" />
+                        <TextBox Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MinHeight="{DynamicResource Spacing.ButtonHeight.Md}" Margin="0,4,0,0" AutomationProperties.LabeledBy="{Binding ElementName=LblFolderName}" />
                     </StackPanel>
                     <CheckBox Grid.Row="2" IsChecked="{Binding IsEnabled, Mode=TwoWay}" Content="{loc:Text FolderEditorWindow.Enabled}" AutomationProperties.Name="폴더 사용 여부" />
                 </Grid>

@@ -47,7 +47,7 @@
                            Foreground="{DynamicResource Brush.Text.Tertiary}" />
                 <TextBox Text="{Binding SourceFolderName, Mode=OneWay}"
                          IsReadOnly="True"
-                         MinHeight="36"
+                         MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                          Margin="0,4,0,0"
                          AutomationProperties.LabeledBy="{Binding ElementName=LblSourceFolder}" />
             </StackPanel>
@@ -84,7 +84,7 @@
                            Style="{StaticResource Type.Caption.Style}"
                            Foreground="{DynamicResource Brush.Text.Tertiary}" />
                 <TextBox Text="{Binding CopyTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                         MinHeight="36"
+                         MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                          Margin="0,4,0,0"
                          AutomationProperties.LabeledBy="{Binding ElementName=LblCopyTitle}" />
             </StackPanel>
@@ -96,7 +96,7 @@
                            Style="{StaticResource Type.Caption.Style}"
                            Foreground="{DynamicResource Brush.Text.Tertiary}" />
                 <TextBox Text="{Binding SongNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                         MinHeight="36"
+                         MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                          Margin="0,4,0,0"
                          AutomationProperties.LabeledBy="{Binding ElementName=LblSongNumber}" />
             </StackPanel>

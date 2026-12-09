@@ -71,7 +71,7 @@
         <Setter Property="HeadersVisibility" Value="Column" />
         <Setter Property="AutoGenerateColumns" Value="False" />
         <Setter Property="CanUserAddRows" Value="False" />
-        <Setter Property="RowHeight" Value="36" />
+        <Setter Property="MinRowHeight" Value="{DynamicResource Spacing.RowHeight}" />
         <Setter Property="SelectionMode" Value="Single" />
         <Setter Property="SelectionUnit" Value="FullRow" />
         <Setter Property="SnapsToDevicePixels" Value="True" />

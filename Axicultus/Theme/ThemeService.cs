@@ -10,11 +10,11 @@ namespace Axicultus.Wpf.Theme;
 /// <summary>인터페이스 크기 — Q2 결정. 디폴트 Standard.</summary>
 public enum InterfaceSize
 {
-    /// <summary>Standard: body 11 DIP, target 44 DIP.</summary>
+    /// <summary>Standard: body 11 DIP, controls 26 DIP, target 24 DIP (a061).</summary>
     Standard,
-    /// <summary>Large: body 16.8 DIP (14 x 1.2), target 52.8 DIP (ScaleFactor 1.2).</summary>
+    /// <summary>Large: body 13.2 DIP (11 x 1.2), controls 31.2 DIP (ScaleFactor 1.2).</summary>
     Large,
-    /// <summary>Senior: body 19.6 DIP (14 x 1.4), target 61.6 DIP (ScaleFactor 1.4).</summary>
+    /// <summary>Senior: body 15.4 DIP (11 x 1.4), controls 36.4 DIP (ScaleFactor 1.4).</summary>
     Senior,
     /// <summary>Small: body 10 DIP.</summary>
     Small,
@@ -57,23 +57,27 @@ public sealed partial class ThemeService : ObservableObject, IThemeService
     // ADR-0006: ScaleFactor가 이 값에 곱해져 런타임에 갱신됨.
     private static readonly (string Key, double Base)[] ScaledFontSizes =
     [
-        ("Type.Display.FontSize", 32.0),
-        ("Type.Title1.FontSize", 24.0),
-        ("Type.Title2.FontSize", 20.0),
-        ("Type.Title3.FontSize", 18.0),
-        ("Type.BodyLarge.FontSize", 16.0),
+        ("Type.Display.FontSize", 20.0),
+        ("Type.Title1.FontSize", 14.0),
+        ("Type.Title2.FontSize", 13.0),
+        ("Type.Title3.FontSize", 12.0),
+        ("Type.BodyLarge.FontSize", 12.0),
         ("Type.Output.Caption.FontSize", 12.0),
+        ("Type.Output.Title3.FontSize", 18.0),
         ("Type.Badge.FontSize", 10.0),
-        ("Type.ButtonLarge.FontSize", 16.0),
+        ("Type.ButtonLarge.FontSize", 12.0),
     ];
 
-    // 시니어 모드에 영향받는 간격 토큰 — 보더·반경은 제외 (ADR-0006).
+    // Spacing tokens scaled by the interface size; borders and radii excluded (ADR-0006). a061 compact scale (Spacing.xaml).
     private static readonly (string Key, double Base)[] ScaledSpacings =
     [
-        ("Spacing.TargetMin", 44.0),
-        ("Spacing.ButtonHeight.Sm", 32.0),
-        ("Spacing.ButtonHeight.Md", 40.0),
-        ("Spacing.ButtonHeight.Lg", 48.0),
+        ("Spacing.TargetMin", 24.0),
+        ("Spacing.ButtonHeight.Sm", 24.0),
+        ("Spacing.ButtonHeight.Md", 26.0),
+        ("Spacing.ButtonHeight.Lg", 28.0),
+        ("Spacing.RowHeight", 22.0),
+        ("Spacing.Icon.Toolbar", 20.0),
+        ("Spacing.Icon.Menu", 16.0),
     ];
 
     // 색 사전을 미리 로드 — ApplyTheme 호출 시 매번 로드하지 않고 메모리에서 키 값만 복사
@@ -197,13 +201,9 @@ public sealed partial class ThemeService : ObservableObject, IThemeService
         {
             resources[key] = baseValue * factor;
         }
-        // Body, button and caption text sit one step under WinForms' 9 pt at Standard and Small (a044); larger sizes keep their scale.
-        var (bodySize, captionSize) = size switch
-        {
-            InterfaceSize.Small => (10.0, 10.0),
-            InterfaceSize.Standard => (11.0, 11.0),
-            _ => (14 * factor, 12 * factor),
-        };
+        // Body and button text 11 DIP, secondary (caption) text 10 DIP, as Axicultuss' 8.25 pt (a061); Large and Senior
+        // multiply them; Small's body is one step under, its caption takes the factor as the badge does (never under the badge).
+        var (bodySize, captionSize) = size == InterfaceSize.Small ? (10.0, 10 * factor) : (11 * factor, 10 * factor);
         resources["Type.Caption.FontSize"] = captionSize;
         resources["Type.Body.FontSize"] = resources["Type.Button.FontSize"] = bodySize;
         resources["ContentControlFontSize"] = resources["ControlContentThemeFontSize"] = bodySize;
@@ -211,8 +211,12 @@ public sealed partial class ThemeService : ObservableObject, IThemeService
 
         foreach (var (key, baseValue) in ScaledSpacings)
         {
-            resources[key] = baseValue * factor;
+            // Click targets never go under 24 DIP (WCAG 2.5.8), also at Small.
+            resources[key] = key is "Spacing.TargetMin" or "Spacing.ButtonHeight.Sm" or "Spacing.ButtonHeight.Md" or "Spacing.ButtonHeight.Lg"
+                ? Math.Max(24, baseValue * factor) : baseValue * factor;
         }
+        // The search box's text starts after its icon, which grows with the size (8 + icon + 4).
+        resources["Thickness.Input.Search"] = new Thickness(12 + 16 * factor, 4, 8, 4);
 
         LastDiagnostic = $"✓ Size {size} (×{factor:F1}): {ScaledFontSizes.Length} font sizes / {ScaledSpacings.Length} spacings updated";
         System.Diagnostics.Debug.WriteLine($"[ThemeService] {LastDiagnostic}");

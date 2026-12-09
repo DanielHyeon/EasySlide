@@ -1,4 +1,4 @@
-<Window x:Class="Axicultus.Wpf.SettingsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:composites="clr-namespace:Axicultus.Wpf.Composites" xmlns:options="clr-namespace:Axicultus.Wpf.Controls" xmlns:library="clr-namespace:Axicultus.Wpf.Library" xmlns:loc="clr-namespace:Axicultus.Wpf.Localization" x:Name="OptionsWindow" Title="{loc:Text SettingsWindow.Title}" Width="800" Height="705" MinWidth="540" MinHeight="430" FontFamily="Segoe UI" FontSize="14" Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}" Foreground="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}" WindowStartupLocation="CenterOwner">
+<Window x:Class="Axicultus.Wpf.SettingsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:composites="clr-namespace:Axicultus.Wpf.Composites" xmlns:options="clr-namespace:Axicultus.Wpf.Controls" xmlns:library="clr-namespace:Axicultus.Wpf.Library" xmlns:loc="clr-namespace:Axicultus.Wpf.Localization" x:Name="OptionsWindow" Title="{loc:Text SettingsWindow.Title}" Width="800" Height="705" MinWidth="540" MinHeight="430" FontFamily="{DynamicResource Font.Primary}" FontSize="{DynamicResource Type.Body.FontSize}" Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}" Foreground="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}" WindowStartupLocation="CenterOwner">
     <Window.Resources><ResourceDictionary Source="Controls/OptionsLayout.xaml" /></Window.Resources>
     <Grid Margin="16">
         <Grid.RowDefinitions><RowDefinition /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -120,13 +120,13 @@
                         <GroupBox Style="{StaticResource ClassicOptionsGroup}" Canvas.Left="8" Canvas.Top="458"
                             Width="691" Height="70" Header="{loc:Text SettingsWindow.InterfaceSize}">
                             <StackPanel Orientation="Horizontal" Margin="15,20,0,0" VerticalAlignment="Center">
-                                <RadioButton Style="{x:Null}" GroupName="InterfaceSize" Content="{loc:Text SettingsWindow.SizeSmall}" FontSize="10" Margin="0,0,28,0"
+                                <RadioButton Style="{x:Null}" GroupName="InterfaceSize" VerticalAlignment="Center" VerticalContentAlignment="Center" Content="{loc:Text SettingsWindow.SizeSmall}" FontSize="10" Margin="0,0,28,0"
                                     IsChecked="{Binding InterfaceSize, Mode=TwoWay, Converter={StaticResource OptionChoice}, ConverterParameter=Small}" />
-                                <RadioButton Style="{x:Null}" GroupName="InterfaceSize" Content="{loc:Text SettingsWindow.SizeStandard}" FontSize="11" Margin="0,0,28,0"
+                                <RadioButton Style="{x:Null}" GroupName="InterfaceSize" VerticalAlignment="Center" VerticalContentAlignment="Center" Content="{loc:Text SettingsWindow.SizeStandard}" FontSize="11" Margin="0,0,28,0"
                                     IsChecked="{Binding InterfaceSize, Mode=TwoWay, Converter={StaticResource OptionChoice}, ConverterParameter=Standard}" />
-                                <RadioButton Style="{x:Null}" GroupName="InterfaceSize" Content="{loc:Text SettingsWindow.SizeLarge}" FontSize="16.8" Margin="0,0,28,0"
+                                <RadioButton Style="{x:Null}" GroupName="InterfaceSize" VerticalAlignment="Center" VerticalContentAlignment="Center" Content="{loc:Text SettingsWindow.SizeLarge}" FontSize="13.2" Margin="0,0,28,0"
                                     IsChecked="{Binding InterfaceSize, Mode=TwoWay, Converter={StaticResource OptionChoice}, ConverterParameter=Large}" />
-                                <RadioButton Style="{x:Null}" GroupName="InterfaceSize" Content="{loc:Text SettingsWindow.SizeSenior}" FontSize="19.6"
+                                <RadioButton Style="{x:Null}" GroupName="InterfaceSize" VerticalAlignment="Center" VerticalContentAlignment="Center" Content="{loc:Text SettingsWindow.SizeSenior}" FontSize="15.4"
                                     IsChecked="{Binding InterfaceSize, Mode=TwoWay, Converter={StaticResource OptionChoice}, ConverterParameter=Senior}" />
                             </StackPanel>
                         </GroupBox>

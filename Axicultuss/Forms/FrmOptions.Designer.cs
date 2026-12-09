@@ -1158,7 +1158,7 @@ private void InitializeComponent()
             toolStripJump.CanOverflow = false;
             toolStripJump.Dock = DockStyle.None;
             toolStripJump.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripJump.ImageScalingSize = new Size(24, 24);
+            toolStripJump.ImageScalingSize = new Size(20, 20);
             toolStripJump.Items.AddRange(new ToolStripItem[] { toolStripJumpA, toolStripSeparator1, toolStripJumpB, toolStripSeparator2, toolStripJumpC });
             toolStripJump.LayoutStyle = ToolStripLayoutStyle.VerticalStackWithOverflow;
             toolStripJump.Location = new Point(42, 7);
@@ -1397,7 +1397,7 @@ private void InitializeComponent()
             toolStrip1.CanOverflow = false;
             toolStrip1.Dock = DockStyle.None;
             toolStrip1.GripStyle = ToolStripGripStyle.Hidden;
-            toolStrip1.ImageScalingSize = new Size(24, 24);
+            toolStrip1.ImageScalingSize = new Size(20, 20);
             toolStrip1.Items.AddRange(new ToolStripItem[] { MusicLocationBtn });
             toolStrip1.LayoutStyle = ToolStripLayoutStyle.Flow;
             toolStrip1.Location = new Point(0, 0);
@@ -1657,7 +1657,7 @@ private void InitializeComponent()
             toolStrip10.CanOverflow = false;
             toolStrip10.Dock = DockStyle.None;
             toolStrip10.GripStyle = ToolStripGripStyle.Hidden;
-            toolStrip10.ImageScalingSize = new Size(24, 24);
+            toolStrip10.ImageScalingSize = new Size(20, 20);
             toolStrip10.Items.AddRange(new ToolStripItem[] { GapLogoLocationBtn });
             toolStrip10.LayoutStyle = ToolStripLayoutStyle.Flow;
             toolStrip10.Location = new Point(0, -1);
@@ -1769,7 +1769,7 @@ private void InitializeComponent()
             toolStripVideo.CanOverflow = false;
             toolStripVideo.Dock = DockStyle.None;
             toolStripVideo.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripVideo.ImageScalingSize = new Size(24, 24);
+            toolStripVideo.ImageScalingSize = new Size(20, 20);
             toolStripVideo.Items.AddRange(new ToolStripItem[] { Video_VAlign });
             toolStripVideo.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripVideo.Location = new Point(0, -1);
@@ -1994,7 +1994,7 @@ private void InitializeComponent()
             groupBox23.Margin = new Padding(5, 4, 5, 4);
             groupBox23.Name = "groupBox23";
             groupBox23.Padding = new Padding(5, 4, 5, 4);
-            groupBox23.Size = new Size(335, 221);
+            groupBox23.Size = new Size(335, 280);
             groupBox23.TabIndex = 1;
             groupBox23.TabStop = false;
             groupBox23.Text = "Live Cam Settings";
@@ -2024,7 +2024,7 @@ private void InitializeComponent()
             toolStripCaptureDevices.CanOverflow = false;
             toolStripCaptureDevices.Dock = DockStyle.None;
             toolStripCaptureDevices.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripCaptureDevices.ImageScalingSize = new Size(24, 24);
+            toolStripCaptureDevices.ImageScalingSize = new Size(20, 20);
             toolStripCaptureDevices.Items.AddRange(new ToolStripItem[] { cbCaptureDevices });
             toolStripCaptureDevices.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripCaptureDevices.Location = new Point(0, -1);
@@ -2146,7 +2146,7 @@ private void InitializeComponent()
             groupBoxDM.Margin = new Padding(5, 4, 5, 4);
             groupBoxDM.Name = "groupBoxDM";
             groupBoxDM.Padding = new Padding(5, 4, 5, 4);
-            groupBoxDM.Size = new Size(335, 256);
+            groupBoxDM.Size = new Size(335, 280);
             groupBoxDM.TabIndex = 0;
             groupBoxDM.TabStop = false;
             groupBoxDM.Text = "Live Output Monitor";
@@ -2190,7 +2190,7 @@ private void InitializeComponent()
             // DM_CustomAsSingleMonitor
             //
             DM_CustomAsSingleMonitor.AutoSize = true;
-            DM_CustomAsSingleMonitor.Location = new Point(41, 217);
+            DM_CustomAsSingleMonitor.Location = new Point(41, 244);
             DM_CustomAsSingleMonitor.Margin = new Padding(5, 4, 5, 4);
             DM_CustomAsSingleMonitor.Name = "DM_CustomAsSingleMonitor";
             DM_CustomAsSingleMonitor.Size = new Size(216, 24);
@@ -2200,7 +2200,7 @@ private void InitializeComponent()
             // DM1UpDownHeight
             //
             DM1UpDownHeight.Enabled = false;
-            DM1UpDownHeight.Location = new Point(255, 180);
+            DM1UpDownHeight.Location = new Point(255, 207);
             DM1UpDownHeight.Margin = new Padding(5, 4, 5, 4);
             DM1UpDownHeight.Maximum = new decimal(new int[] { 9999, 0, 0, 0 });
             DM1UpDownHeight.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
@@ -2211,7 +2211,7 @@ private void InitializeComponent()
             //
             // DM1UpDownLeft
             //
-            DM1UpDownLeft.Location = new Point(135, 180);
+            DM1UpDownLeft.Location = new Point(95, 207);
             DM1UpDownLeft.Margin = new Padding(5, 4, 5, 4);
             DM1UpDownLeft.Maximum = new decimal(new int[] { 9999, 0, 0, 0 });
             DM1UpDownLeft.Minimum = new decimal(new int[] { 9999, 0, 0, int.MinValue });
@@ -2222,7 +2222,7 @@ private void InitializeComponent()
             // label44
             //
             label44.AutoSize = true;
-            label44.Location = new Point(95, 145);
+            label44.Location = new Point(41, 176);
             label44.Margin = new Padding(5, 0, 5, 0);
             label44.Name = "label44";
             label44.Size = new Size(37, 20);
@@ -2231,7 +2231,7 @@ private void InitializeComponent()
             //
             // DM1UpDownWidth
             //
-            DM1UpDownWidth.Location = new Point(255, 141);
+            DM1UpDownWidth.Location = new Point(255, 172);
             DM1UpDownWidth.Margin = new Padding(5, 4, 5, 4);
             DM1UpDownWidth.Maximum = new decimal(new int[] { 9999, 0, 0, 0 });
             DM1UpDownWidth.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
@@ -2243,7 +2243,7 @@ private void InitializeComponent()
             //
             // DM1UpDownTop
             //
-            DM1UpDownTop.Location = new Point(135, 141);
+            DM1UpDownTop.Location = new Point(95, 172);
             DM1UpDownTop.Margin = new Padding(5, 4, 5, 4);
             DM1UpDownTop.Maximum = new decimal(new int[] { 9999, 0, 0, 0 });
             DM1UpDownTop.Minimum = new decimal(new int[] { 9999, 0, 0, int.MinValue });
@@ -2291,7 +2291,7 @@ private void InitializeComponent()
             toolStripMonitorList.CanOverflow = false;
             toolStripMonitorList.Dock = DockStyle.None;
             toolStripMonitorList.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripMonitorList.ImageScalingSize = new Size(24, 24);
+            toolStripMonitorList.ImageScalingSize = new Size(20, 20);
             toolStripMonitorList.Items.AddRange(new ToolStripItem[] { DualMonitorList });
             toolStripMonitorList.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripMonitorList.Location = new Point(0, -1);
@@ -2324,7 +2324,7 @@ private void InitializeComponent()
             toolStrip2.CanOverflow = false;
             toolStrip2.Dock = DockStyle.None;
             toolStrip2.GripStyle = ToolStripGripStyle.Hidden;
-            toolStrip2.ImageScalingSize = new Size(24, 24);
+            toolStrip2.ImageScalingSize = new Size(20, 20);
             toolStrip2.Items.AddRange(new ToolStripItem[] { Monitor_Info });
             toolStrip2.LayoutStyle = ToolStripLayoutStyle.Flow;
             toolStrip2.Location = new Point(0, -1);
@@ -2359,7 +2359,7 @@ private void InitializeComponent()
             // label46
             //
             label46.AutoSize = true;
-            label46.Location = new Point(201, 187);
+            label46.Location = new Point(185, 211);
             label46.Margin = new Padding(5, 0, 5, 0);
             label46.Name = "label46";
             label46.Size = new Size(57, 20);
@@ -2369,7 +2369,7 @@ private void InitializeComponent()
             // label43
             //
             label43.AutoSize = true;
-            label43.Location = new Point(96, 184);
+            label43.Location = new Point(41, 211);
             label43.Margin = new Padding(5, 0, 5, 0);
             label43.Name = "label43";
             label43.Size = new Size(37, 20);
@@ -2379,7 +2379,7 @@ private void InitializeComponent()
             // label45
             //
             label45.AutoSize = true;
-            label45.Location = new Point(203, 145);
+            label45.Location = new Point(185, 176);
             label45.Margin = new Padding(5, 0, 5, 0);
             label45.Name = "label45";
             label45.Size = new Size(52, 20);
@@ -2612,7 +2612,7 @@ private void InitializeComponent()
             toolBarReferenceFormat.CanOverflow = false;
             toolBarReferenceFormat.Dock = DockStyle.None;
             toolBarReferenceFormat.GripStyle = ToolStripGripStyle.Hidden;
-            toolBarReferenceFormat.ImageScalingSize = new Size(24, 24);
+            toolBarReferenceFormat.ImageScalingSize = new Size(20, 20);
             toolBarReferenceFormat.Items.AddRange(new ToolStripItem[] { Reference_Scroll, Reference_Flash, Reference_Transparent, Reference_Align, Reference_VAlign, Reference_Bold, Reference_Italics, Reference_Underline, Reference_Shadow, Reference_Outline });
             toolBarReferenceFormat.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolBarReferenceFormat.Location = new Point(0, -1);
@@ -2794,7 +2794,7 @@ private void InitializeComponent()
             toolStrip5.CanOverflow = false;
             toolStrip5.Dock = DockStyle.None;
             toolStrip5.GripStyle = ToolStripGripStyle.Hidden;
-            toolStrip5.ImageScalingSize = new Size(24, 24);
+            toolStrip5.ImageScalingSize = new Size(20, 20);
             toolStrip5.Items.AddRange(new ToolStripItem[] { ReferenceComboFont });
             toolStrip5.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStrip5.Location = new Point(106, -1);
@@ -2892,11 +2892,11 @@ private void InitializeComponent()
             //
             // ParentalAlert
             //
-            ParentalAlert.Location = new Point(128, 227);
+            ParentalAlert.Location = new Point(150, 227);
             ParentalAlert.Margin = new Padding(5, 4, 5, 4);
             ParentalAlert.MaxLength = 50;
             ParentalAlert.Name = "ParentalAlert";
-            ParentalAlert.Size = new Size(195, 27);
+            ParentalAlert.Size = new Size(173, 27);
             ParentalAlert.TabIndex = 6;
             //
             // panel23
@@ -2961,7 +2961,7 @@ private void InitializeComponent()
             ToolBarParentalFormat.CanOverflow = false;
             ToolBarParentalFormat.Dock = DockStyle.None;
             ToolBarParentalFormat.GripStyle = ToolStripGripStyle.Hidden;
-            ToolBarParentalFormat.ImageScalingSize = new Size(24, 24);
+            ToolBarParentalFormat.ImageScalingSize = new Size(20, 20);
             ToolBarParentalFormat.Items.AddRange(new ToolStripItem[] { Parental_Scroll, Parental_Flash, Parental_Transparent, Parental_Align, Parental_VAlign, Parental_Bold, Parental_Italics, Parental_Underline, Parental_Shadow, Parental_Outline });
             ToolBarParentalFormat.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             ToolBarParentalFormat.Location = new Point(0, -1);
@@ -3136,7 +3136,7 @@ private void InitializeComponent()
             toolStrip14.CanOverflow = false;
             toolStrip14.Dock = DockStyle.None;
             toolStrip14.GripStyle = ToolStripGripStyle.Hidden;
-            toolStrip14.ImageScalingSize = new Size(24, 24);
+            toolStrip14.ImageScalingSize = new Size(20, 20);
             toolStrip14.Items.AddRange(new ToolStripItem[] { ParentalComboFont });
             toolStrip14.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStrip14.Location = new Point(106, -1);
@@ -3281,7 +3281,7 @@ private void InitializeComponent()
             ToolBarMessageFormat.CanOverflow = false;
             ToolBarMessageFormat.Dock = DockStyle.None;
             ToolBarMessageFormat.GripStyle = ToolStripGripStyle.Hidden;
-            ToolBarMessageFormat.ImageScalingSize = new Size(24, 24);
+            ToolBarMessageFormat.ImageScalingSize = new Size(20, 20);
             ToolBarMessageFormat.Items.AddRange(new ToolStripItem[] { Message_Scroll, Message_Flash, Message_Transparent, Message_Align, Message_VAlign, Message_Bold, Message_Italics, Message_Underline, Message_Shadow, Message_Outline });
             ToolBarMessageFormat.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             ToolBarMessageFormat.Location = new Point(0, -1);
@@ -3455,7 +3455,7 @@ private void InitializeComponent()
             toolStrip11.CanOverflow = false;
             toolStrip11.Dock = DockStyle.None;
             toolStrip11.GripStyle = ToolStripGripStyle.Hidden;
-            toolStrip11.ImageScalingSize = new Size(24, 24);
+            toolStrip11.ImageScalingSize = new Size(20, 20);
             toolStrip11.Items.AddRange(new ToolStripItem[] { MessageComboFont });
             toolStrip11.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStrip11.Location = new Point(106, -1);
@@ -3626,10 +3626,10 @@ private void InitializeComponent()
             // panel18
             //
             panel18.Controls.Add(toolStrip3);
-            panel18.Location = new Point(67, 136);
+            panel18.Location = new Point(79, 136);
             panel18.Margin = new Padding(5, 4, 5, 4);
             panel18.Name = "panel18";
-            panel18.Size = new Size(102, 33);
+            panel18.Size = new Size(90, 33);
             panel18.TabIndex = 23;
             //
             // toolStrip3
@@ -3638,7 +3638,7 @@ private void InitializeComponent()
             toolStrip3.CanOverflow = false;
             toolStrip3.Dock = DockStyle.None;
             toolStrip3.GripStyle = ToolStripGripStyle.Hidden;
-            toolStrip3.ImageScalingSize = new Size(24, 24);
+            toolStrip3.ImageScalingSize = new Size(20, 20);
             toolStrip3.Items.AddRange(new ToolStripItem[] { tbLyricsHeading3 });
             toolStrip3.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStrip3.Location = new Point(0, -1);
@@ -3653,16 +3653,16 @@ private void InitializeComponent()
             tbLyricsHeading3.AutoSize = false;
             tbLyricsHeading3.MaxDropDownItems = 12;
             tbLyricsHeading3.Name = "tbLyricsHeading3";
-            tbLyricsHeading3.Size = new Size(92, 28);
+            tbLyricsHeading3.Size = new Size(82, 28);
             tbLyricsHeading3.TextChanged += tbLyricsHeading_TextChanged;
             //
             // panel16
             //
             panel16.Controls.Add(toolStrip8);
-            panel16.Location = new Point(67, 100);
+            panel16.Location = new Point(79, 100);
             panel16.Margin = new Padding(5, 4, 5, 4);
             panel16.Name = "panel16";
-            panel16.Size = new Size(102, 33);
+            panel16.Size = new Size(90, 33);
             panel16.TabIndex = 21;
             //
             // toolStrip8
@@ -3671,7 +3671,7 @@ private void InitializeComponent()
             toolStrip8.CanOverflow = false;
             toolStrip8.Dock = DockStyle.None;
             toolStrip8.GripStyle = ToolStripGripStyle.Hidden;
-            toolStrip8.ImageScalingSize = new Size(24, 24);
+            toolStrip8.ImageScalingSize = new Size(20, 20);
             toolStrip8.Items.AddRange(new ToolStripItem[] { tbLyricsHeading2 });
             toolStrip8.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStrip8.Location = new Point(0, -1);
@@ -3686,16 +3686,16 @@ private void InitializeComponent()
             tbLyricsHeading2.AutoSize = false;
             tbLyricsHeading2.MaxDropDownItems = 12;
             tbLyricsHeading2.Name = "tbLyricsHeading2";
-            tbLyricsHeading2.Size = new Size(92, 28);
+            tbLyricsHeading2.Size = new Size(82, 28);
             tbLyricsHeading2.TextChanged += tbLyricsHeading_TextChanged;
             //
             // panel15
             //
             panel15.Controls.Add(toolStrip7);
-            panel15.Location = new Point(67, 64);
+            panel15.Location = new Point(79, 64);
             panel15.Margin = new Padding(5, 4, 5, 4);
             panel15.Name = "panel15";
-            panel15.Size = new Size(102, 33);
+            panel15.Size = new Size(90, 33);
             panel15.TabIndex = 20;
             //
             // toolStrip7
@@ -3704,7 +3704,7 @@ private void InitializeComponent()
             toolStrip7.CanOverflow = false;
             toolStrip7.Dock = DockStyle.None;
             toolStrip7.GripStyle = ToolStripGripStyle.Hidden;
-            toolStrip7.ImageScalingSize = new Size(24, 24);
+            toolStrip7.ImageScalingSize = new Size(20, 20);
             toolStrip7.Items.AddRange(new ToolStripItem[] { tbLyricsHeading1 });
             toolStrip7.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStrip7.Location = new Point(0, -1);
@@ -3719,7 +3719,7 @@ private void InitializeComponent()
             tbLyricsHeading1.AutoSize = false;
             tbLyricsHeading1.MaxDropDownItems = 12;
             tbLyricsHeading1.Name = "tbLyricsHeading1";
-            tbLyricsHeading1.Size = new Size(92, 28);
+            tbLyricsHeading1.Size = new Size(82, 28);
             tbLyricsHeading1.TextChanged += tbLyricsHeading_TextChanged;
             //
             // label47
@@ -3735,10 +3735,10 @@ private void InitializeComponent()
             // panel14
             //
             panel14.Controls.Add(toolStrip6);
-            panel14.Location = new Point(67, 29);
+            panel14.Location = new Point(79, 29);
             panel14.Margin = new Padding(5, 4, 5, 4);
             panel14.Name = "panel14";
-            panel14.Size = new Size(102, 33);
+            panel14.Size = new Size(90, 33);
             panel14.TabIndex = 19;
             //
             // toolStrip6
@@ -3747,7 +3747,7 @@ private void InitializeComponent()
             toolStrip6.CanOverflow = false;
             toolStrip6.Dock = DockStyle.None;
             toolStrip6.GripStyle = ToolStripGripStyle.Hidden;
-            toolStrip6.ImageScalingSize = new Size(24, 24);
+            toolStrip6.ImageScalingSize = new Size(20, 20);
             toolStrip6.Items.AddRange(new ToolStripItem[] { tbLyricsHeading0 });
             toolStrip6.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStrip6.Location = new Point(0, -1);
@@ -3762,7 +3762,7 @@ private void InitializeComponent()
             tbLyricsHeading0.AutoSize = false;
             tbLyricsHeading0.MaxDropDownItems = 12;
             tbLyricsHeading0.Name = "tbLyricsHeading0";
-            tbLyricsHeading0.Size = new Size(92, 28);
+            tbLyricsHeading0.Size = new Size(82, 28);
             tbLyricsHeading0.TextChanged += tbLyricsHeading_TextChanged;
             //
             // label13
@@ -3823,7 +3823,7 @@ private void InitializeComponent()
             toolStrip4.CanOverflow = false;
             toolStrip4.Dock = DockStyle.None;
             toolStrip4.GripStyle = ToolStripGripStyle.Hidden;
-            toolStrip4.ImageScalingSize = new Size(24, 24);
+            toolStrip4.ImageScalingSize = new Size(20, 20);
             toolStrip4.Items.AddRange(new ToolStripItem[] { ComboFontName1 });
             toolStrip4.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStrip4.Location = new Point(0, -1);
@@ -3869,7 +3869,7 @@ private void InitializeComponent()
             ToolBarFontBtn1.CanOverflow = false;
             ToolBarFontBtn1.Dock = DockStyle.None;
             ToolBarFontBtn1.GripStyle = ToolStripGripStyle.Hidden;
-            ToolBarFontBtn1.ImageScalingSize = new Size(24, 24);
+            ToolBarFontBtn1.ImageScalingSize = new Size(20, 20);
             ToolBarFontBtn1.Items.AddRange(new ToolStripItem[] { ToolBarFont_R2Bold, ToolBarFont_R2Italics, ToolBarFont_R2Underline, ToolBarFont_R2RTL });
             ToolBarFontBtn1.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             ToolBarFontBtn1.Location = new Point(0, -1);
@@ -3972,7 +3972,7 @@ private void InitializeComponent()
             toolStripInd5.CanOverflow = false;
             toolStripInd5.Dock = DockStyle.None;
             toolStripInd5.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripInd5.ImageScalingSize = new Size(24, 24);
+            toolStripInd5.ImageScalingSize = new Size(20, 20);
             toolStripInd5.Items.AddRange(new ToolStripItem[] { ComboFontName0 });
             toolStripInd5.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripInd5.Location = new Point(0, -1);
@@ -4018,7 +4018,7 @@ private void InitializeComponent()
             ToolBarFontBtn0.CanOverflow = false;
             ToolBarFontBtn0.Dock = DockStyle.None;
             ToolBarFontBtn0.GripStyle = ToolStripGripStyle.Hidden;
-            ToolBarFontBtn0.ImageScalingSize = new Size(24, 24);
+            ToolBarFontBtn0.ImageScalingSize = new Size(20, 20);
             ToolBarFontBtn0.Items.AddRange(new ToolStripItem[] { ToolBarFont_R1Bold, ToolBarFont_R1Italics, ToolBarFont_R1Underline, ToolBarFont_R1RTL });
             ToolBarFontBtn0.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             ToolBarFontBtn0.Location = new Point(0, -1);
@@ -4142,7 +4142,7 @@ private void InitializeComponent()
             //
             RightMarginUpDown.BackColor = Color.Green;
             RightMarginUpDown.ForeColor = Color.White;
-            RightMarginUpDown.Location = new Point(142, 204);
+            RightMarginUpDown.Location = new Point(165, 204);
             RightMarginUpDown.Margin = new Padding(5, 4, 5, 4);
             RightMarginUpDown.Maximum = new decimal(new int[] { 99, 0, 0, 0 });
             RightMarginUpDown.Name = "RightMarginUpDown";
@@ -4334,7 +4334,7 @@ private void InitializeComponent()
             // label15
             //
             label15.AutoSize = true;
-            label15.Location = new Point(64, 209);
+            label15.Location = new Point(68, 209);
             label15.Margin = new Padding(5, 0, 5, 0);
             label15.Name = "label15";
             label15.Size = new Size(83, 20);
@@ -4344,7 +4344,7 @@ private void InitializeComponent()
             // label16
             //
             label16.AutoSize = true;
-            label16.Font = new Font("Microsoft Sans Serif", 15.75F, FontStyle.Bold);
+            label16.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
             label16.Location = new Point(191, 17);
             label16.Margin = new Padding(5, 0, 5, 0);
             label16.Name = "label16";
@@ -4365,7 +4365,7 @@ private void InitializeComponent()
             // label19
             //
             label19.AutoSize = true;
-            label19.Font = new Font("Microsoft Sans Serif", 15.75F, FontStyle.Bold);
+            label19.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
             label19.Location = new Point(191, 168);
             label19.Margin = new Padding(5, 0, 5, 0);
             label19.Name = "label19";
@@ -4403,7 +4403,7 @@ private void InitializeComponent()
             toolStrip9.CanOverflow = false;
             toolStrip9.Dock = DockStyle.None;
             toolStrip9.GripStyle = ToolStripGripStyle.Hidden;
-            toolStrip9.ImageScalingSize = new Size(24, 24);
+            toolStrip9.ImageScalingSize = new Size(20, 20);
             toolStrip9.Items.AddRange(new ToolStripItem[] { ComboLyricsHeading });
             toolStrip9.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStrip9.Location = new Point(0, -1);
@@ -4438,7 +4438,7 @@ private void InitializeComponent()
             HeadingsFontToolbar.CanOverflow = false;
             HeadingsFontToolbar.Dock = DockStyle.None;
             HeadingsFontToolbar.GripStyle = ToolStripGripStyle.Hidden;
-            HeadingsFontToolbar.ImageScalingSize = new Size(24, 24);
+            HeadingsFontToolbar.ImageScalingSize = new Size(20, 20);
             HeadingsFontToolbar.Items.AddRange(new ToolStripItem[] { HeadingsFont_Bold, HeadingsFont_Italics, HeadingsFont_Underline });
             HeadingsFontToolbar.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             HeadingsFontToolbar.Location = new Point(0, -1);
@@ -4792,7 +4792,7 @@ private void InitializeComponent()
             ToolBarBibles.CanOverflow = false;
             ToolBarBibles.Dock = DockStyle.None;
             ToolBarBibles.GripStyle = ToolStripGripStyle.Hidden;
-            ToolBarBibles.ImageScalingSize = new Size(24, 24);
+            ToolBarBibles.ImageScalingSize = new Size(20, 20);
             ToolBarBibles.Items.AddRange(new ToolStripItem[] { Bibles_Info, Bibles_Up, Bibles_Down });
             ToolBarBibles.LayoutStyle = ToolStripLayoutStyle.VerticalStackWithOverflow;
             ToolBarBibles.Location = new Point(0, 0);
@@ -4889,7 +4889,7 @@ private void InitializeComponent()
             toolStrip16.CanOverflow = false;
             toolStrip16.Dock = DockStyle.None;
             toolStrip16.GripStyle = ToolStripGripStyle.Hidden;
-            toolStrip16.ImageScalingSize = new Size(24, 24);
+            toolStrip16.ImageScalingSize = new Size(20, 20);
             toolStrip16.Items.AddRange(new ToolStripItem[] { BibleAssociatedFolder });
             toolStrip16.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStrip16.Location = new Point(0, -1);

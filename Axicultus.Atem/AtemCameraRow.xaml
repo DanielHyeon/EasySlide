@@ -84,7 +84,7 @@
                 <Button x:Name="Camera4" Style="{StaticResource Camera}" Click="Camera_Click" />
             </StackPanel>
             <Button x:Name="SettingsButton" Grid.Column="2" Style="{StaticResource RowButton}" Margin="6,0,0,0" Padding="0" Click="Settings_Click"
-                    Content="⚙" FontFamily="Segoe UI Symbol" FontSize="14"
+                    Content="⚙" FontFamily="Segoe UI Symbol" FontSize="{DynamicResource Spacing.Icon.Menu}"
                     ToolTip="{loc:Text AtemCameraRow.Settings}" AutomationProperties.Name="{loc:Text AtemCameraRow.Settings}" />
         </Grid>
     </Border>

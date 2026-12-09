@@ -53,7 +53,7 @@
             <TextBlock Grid.Column="1"
                        Text="{Binding StateLabel}"
                        FontFamily="{DynamicResource Font.Primary}"
-                       FontSize="16"
+                       FontSize="{DynamicResource Type.Title2.FontSize}"
                        FontWeight="Bold"
                        Foreground="{DynamicResource Brush.Text.Inverse}"
                        VerticalAlignment="Center"
@@ -63,14 +63,14 @@
             <StackPanel Grid.Column="2" VerticalAlignment="Center">
                 <TextBlock Text="{Binding CurrentItemTitle}"
                            FontFamily="{DynamicResource Font.Primary}"
-                           FontSize="16"
+                           FontSize="{DynamicResource Type.Title2.FontSize}"
                            FontWeight="Medium"
                            Foreground="{DynamicResource Brush.Text.Inverse}"
                            TextTrimming="CharacterEllipsis" />
                 <!-- 다음 예정 항목(마지막이거나 없으면 빈 문자열→줄 숨김). 흐리게 작게 — 현재 항목을 가리지 않게. -->
                 <TextBlock Text="{Binding NextItemTitle, StringFormat={loc:Text LiveBar.NextItem}}"
                            FontFamily="{DynamicResource Font.Primary}"
-                           FontSize="12"
+                           FontSize="{DynamicResource Type.Caption.FontSize}"
                            Foreground="{DynamicResource Brush.Text.Inverse}"
                            Opacity="0.75"
                            TextTrimming="CharacterEllipsis"
@@ -105,7 +105,7 @@
                 </Border.Style>
                 <TextBlock Text="{Binding PositionLabel}"
                            FontFamily="{DynamicResource Font.Mono}"
-                           FontSize="13"
+                           FontSize="{DynamicResource Type.Body.FontSize}"
                            Foreground="{DynamicResource Brush.Text.Inverse}"
                            VerticalAlignment="Center" />
             </Border>
@@ -114,7 +114,7 @@
             <TextBlock Grid.Column="4"
                        Text="{Binding OutputMonitorName, StringFormat=→ {0}}"
                        FontFamily="{DynamicResource Font.Primary}"
-                       FontSize="14"
+                       FontSize="{DynamicResource Type.Body.FontSize}"
                        Foreground="{DynamicResource Brush.Text.Inverse}"
                        VerticalAlignment="Center"
                        Margin="20,0,20,0"
@@ -125,7 +125,7 @@
                     Padding="8,4">
                 <TextBlock Text="{Binding ShortcutHint}"
                            FontFamily="{DynamicResource Font.Mono}"
-                           FontSize="13"
+                           FontSize="{DynamicResource Type.Body.FontSize}"
                            Foreground="{DynamicResource Brush.Text.Inverse}"
                            VerticalAlignment="Center" />
             </Border>

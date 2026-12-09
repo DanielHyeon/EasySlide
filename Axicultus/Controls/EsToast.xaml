@@ -40,7 +40,7 @@
                                 <ui:SymbolIcon x:Name="KindIcon"
                                                Grid.Column="0"
                                                Symbol="Info24"
-                                               FontSize="20"
+                                               FontSize="{DynamicResource Spacing.Icon.Toolbar}"
                                                Foreground="{DynamicResource Brush.Status.Info}"
                                                VerticalAlignment="Top"
                                                Margin="0,2,12,0" />
@@ -56,7 +56,7 @@
                                 </StackPanel>
                                 <ui:SymbolIcon Grid.Column="2"
                                                Symbol="Dismiss24"
-                                               FontSize="14"
+                                               FontSize="{DynamicResource Spacing.Icon.Menu}"
                                                Foreground="{DynamicResource Brush.Text.Tertiary}"
                                                VerticalAlignment="Top"
                                                Margin="8,2,0,0" />

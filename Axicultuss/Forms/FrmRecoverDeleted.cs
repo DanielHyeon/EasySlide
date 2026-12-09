@@ -23,6 +23,7 @@ namespace Axicultus;
 
 		private void FrmRecoverDeleted_Load(object sender, EventArgs e)
 		{
+			Gf.FitColumnHeadings(SongsList);
 			try
 			{
 				InitListItems = true;

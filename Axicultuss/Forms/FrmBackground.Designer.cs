@@ -138,7 +138,7 @@ private void InitializeComponent()
             // Colour1Btn
             //
             Colour1Btn.FlatStyle = FlatStyle.Flat;
-            Colour1Btn.Font = new Font("Microsoft Sans Serif", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            Colour1Btn.Font = new Font("Segoe UI", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
             Colour1Btn.Location = new Point(9, 14);
             Colour1Btn.Margin = new Padding(4, 5, 4, 5);
             Colour1Btn.Name = "Colour1Btn";
@@ -150,7 +150,7 @@ private void InitializeComponent()
             // Colour2Btn
             //
             Colour2Btn.FlatStyle = FlatStyle.Flat;
-            Colour2Btn.Font = new Font("Microsoft Sans Serif", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            Colour2Btn.Font = new Font("Segoe UI", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
             Colour2Btn.Location = new Point(29, 14);
             Colour2Btn.Margin = new Padding(4, 5, 4, 5);
             Colour2Btn.Name = "Colour2Btn";
@@ -199,7 +199,7 @@ private void InitializeComponent()
             // SwapBtn
             //
             SwapBtn.FlatStyle = FlatStyle.Flat;
-            SwapBtn.Font = new Font("Microsoft Sans Serif", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            SwapBtn.Font = new Font("Segoe UI", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
             SwapBtn.Image = Resources.SwapColours;
             SwapBtn.Location = new Point(119, 14);
             SwapBtn.Margin = new Padding(4, 5, 4, 5);

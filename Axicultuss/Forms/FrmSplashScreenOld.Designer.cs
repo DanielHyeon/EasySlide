@@ -42,7 +42,7 @@ private void InitializeComponent()
             // labelVersion
             //
             this.labelVersion.BackColor = System.Drawing.Color.Transparent;
-            this.labelVersion.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point);
+            this.labelVersion.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point);
             this.labelVersion.ForeColor = System.Drawing.Color.MediumBlue;
             this.labelVersion.Location = new System.Drawing.Point(10, 243);
             this.labelVersion.Name = "labelVersion";
@@ -54,7 +54,7 @@ private void InitializeComponent()
             // labelUser
             //
             this.labelUser.BackColor = System.Drawing.Color.Transparent;
-            this.labelUser.Font = new System.Drawing.Font("Microsoft Sans Serif", 12.75F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point);
+            this.labelUser.Font = new System.Drawing.Font("Segoe UI", 12.75F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point);
             this.labelUser.ForeColor = System.Drawing.Color.RoyalBlue;
             this.labelUser.Location = new System.Drawing.Point(20, 203);
             this.labelUser.Name = "labelUser";
@@ -79,7 +79,7 @@ private void InitializeComponent()
             // labelCopyright
             //
             this.labelCopyright.BackColor = System.Drawing.Color.Transparent;
-            this.labelCopyright.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point);
+            this.labelCopyright.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point);
             this.labelCopyright.ForeColor = System.Drawing.Color.MediumBlue;
             this.labelCopyright.Location = new System.Drawing.Point(170, 241);
             this.labelCopyright.Name = "labelCopyright";

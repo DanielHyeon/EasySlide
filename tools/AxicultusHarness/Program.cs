@@ -328,6 +328,7 @@ internal static partial class Program
                 case "bible2": await Bible2(); break;
                 case "rows": await Rows(); break;
                 case "showend": await ShowEnd(); break;
+                case "gallery": await Gallery(); break;
                 default: Log("WARN", "unknown phase " + phase); break;
             }
             Summary("after-" + phase);

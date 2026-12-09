@@ -53,7 +53,7 @@
                               DisplayMemberPath="Name"
                               SelectedItem="{Binding SelectedFolder, Mode=TwoWay}"
                               MinWidth="220"
-                              MinHeight="32"
+                              MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                               ToolTip="{loc:Text SongEditorWindow.FolderToolTip}"
                               AutomationProperties.LabeledBy="{Binding ElementName=LblFolder}" />
                 </StackPanel>
@@ -93,7 +93,7 @@
                 <ColumnDefinition Width="2*" />
             </Grid.ColumnDefinitions>
 
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="{DynamicResource Thickness.ScrollGutter}">
                 <StackPanel>
                     <StackPanel Margin="0,0,0,14">
                         <TextBlock x:Name="LblTitle"
@@ -101,7 +101,7 @@
                                    Style="{StaticResource Type.Caption.Style}"
                                    Foreground="{DynamicResource Brush.Text.Tertiary}" />
                         <TextBox Text="{Binding Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                 MinHeight="36"
+                                 MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                  Margin="0,4,0,0"
                                  AutomationProperties.LabeledBy="{Binding ElementName=LblTitle}" />
                     </StackPanel>
@@ -221,7 +221,7 @@
                                        Style="{StaticResource Type.Caption.Style}"
                                        Foreground="{DynamicResource Brush.Text.Tertiary}" />
                                     <TextBox Text="{Binding AlternateTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                     MinHeight="36"
+                                     MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                      Margin="0,4,0,0"
                                      AutomationProperties.LabeledBy="{Binding ElementName=LblAlternateTitle}" />
                                 </StackPanel>
@@ -234,7 +234,7 @@
                                        Style="{StaticResource Type.Caption.Style}"
                                        Foreground="{DynamicResource Brush.Text.Tertiary}" />
                                     <TextBox Text="{Binding SongNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                     MinHeight="36"
+                                     MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                      Margin="0,4,0,0"
                                      AutomationProperties.LabeledBy="{Binding ElementName=LblNumber}" />
                                 </StackPanel>
@@ -247,7 +247,7 @@
                                        Style="{StaticResource Type.Caption.Style}"
                                        Foreground="{DynamicResource Brush.Text.Tertiary}" />
                                     <TextBox Text="{Binding Category, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                     MinHeight="36"
+                                     MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                      Margin="0,4,0,0"
                                      AutomationProperties.LabeledBy="{Binding ElementName=LblCategory}" />
                                 </StackPanel>
@@ -266,7 +266,7 @@
                                            Style="{StaticResource Type.Caption.Style}"
                                            Foreground="{DynamicResource Brush.Text.Tertiary}" />
                                         <TextBox Text="{Binding Key, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                         MinHeight="36"
+                                         MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                          Margin="0,4,0,0"
                                          AutomationProperties.LabeledBy="{Binding ElementName=LblKey}" />
                                     </StackPanel>
@@ -280,7 +280,7 @@
                                                   DisplayMemberPath="Value"
                                                   SelectedValuePath="Key"
                                                   SelectedValue="{Binding Capo, Mode=TwoWay}"
-                                                  MinHeight="36"
+                                                  MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                                   Margin="0,4,0,0"
                                                   AutomationProperties.LabeledBy="{Binding ElementName=LblCapo}" />
                                     </StackPanel>
@@ -305,7 +305,7 @@
                                                Style="{StaticResource Type.Caption.Style}"
                                                Foreground="{DynamicResource Brush.Text.Tertiary}" />
                                     <TextBox Text="{Binding Writer, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                             MinHeight="34"
+                                             MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                              Margin="0,4,0,0"
                                              AutomationProperties.LabeledBy="{Binding ElementName=LblWriter}" />
                                 </StackPanel>
@@ -316,7 +316,7 @@
                                                Style="{StaticResource Type.Caption.Style}"
                                                Foreground="{DynamicResource Brush.Text.Tertiary}" />
                                     <TextBox Text="{Binding Copyright, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                             MinHeight="34"
+                                             MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                              Margin="0,4,0,0"
                                              AutomationProperties.LabeledBy="{Binding ElementName=LblCopyright}" />
                                 </StackPanel>
@@ -328,7 +328,7 @@
                                                Style="{StaticResource Type.Caption.Style}"
                                                Foreground="{DynamicResource Brush.Text.Tertiary}" />
                                     <TextBox Text="{Binding Timing, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                             MinHeight="34"
+                                             MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                              Margin="0,4,0,0"
                                              AutomationProperties.LabeledBy="{Binding ElementName=LblTiming}" />
                                 </StackPanel>
@@ -340,7 +340,7 @@
                                                Style="{StaticResource Type.Caption.Style}"
                                                Foreground="{DynamicResource Brush.Text.Tertiary}" />
                                     <TextBox Text="{Binding BookReference, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                             MinHeight="34"
+                                             MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                              Margin="0,4,0,0"
                                              AutomationProperties.LabeledBy="{Binding ElementName=LblBookReference}" />
                                 </StackPanel>
@@ -352,7 +352,7 @@
                                                Style="{StaticResource Type.Caption.Style}"
                                                Foreground="{DynamicResource Brush.Text.Tertiary}" />
                                     <TextBox Text="{Binding UserReference, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                             MinHeight="34"
+                                             MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                              Margin="0,4,0,0"
                                              AutomationProperties.LabeledBy="{Binding ElementName=LblUserReference}" />
                                 </StackPanel>
@@ -369,11 +369,11 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBox Text="{Binding LicenceAdmin1, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                 MinHeight="34"
+                                                 MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                                  AutomationProperties.Name="라이선스 관리자 1" />
                                         <TextBox Grid.Column="2"
                                                  Text="{Binding LicenceAdmin2, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                 MinHeight="34"
+                                                 MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                                  AutomationProperties.Name="라이선스 관리자 2" />
                                     </Grid>
                                 </StackPanel>
@@ -427,7 +427,7 @@
                                            Foreground="{DynamicResource Brush.Text.Tertiary}"
                                            Margin="0,8,0,0" />
                                 <TextBox Text="{Binding Region1ColorHex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                         MinHeight="34"
+                                         MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                          Margin="0,4,0,0"
                                          AutomationProperties.LabeledBy="{Binding ElementName=LblR1Color}" />
                                 <TextBlock x:Name="LblR1Align"
@@ -439,7 +439,7 @@
                                           DisplayMemberPath="Value"
                                           SelectedValuePath="Key"
                                           SelectedValue="{Binding Region1Alignment, Mode=TwoWay}"
-                                          MinHeight="34"
+                                          MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                           Margin="0,4,0,0"
                                           AutomationProperties.LabeledBy="{Binding ElementName=LblR1Align}" />
                                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
@@ -469,7 +469,7 @@
                                            Foreground="{DynamicResource Brush.Text.Tertiary}"
                                            Margin="0,8,0,0" />
                                 <TextBox Text="{Binding Region2ColorHex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                         MinHeight="34"
+                                         MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                          Margin="0,4,0,0"
                                          AutomationProperties.LabeledBy="{Binding ElementName=LblR2Color}" />
                                 <TextBlock x:Name="LblR2Align"
@@ -481,7 +481,7 @@
                                           DisplayMemberPath="Value"
                                           SelectedValuePath="Key"
                                           SelectedValue="{Binding Region2Alignment, Mode=TwoWay}"
-                                          MinHeight="34"
+                                          MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                           Margin="0,4,0,0"
                                           AutomationProperties.LabeledBy="{Binding ElementName=LblR2Align}" />
                                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
@@ -540,17 +540,17 @@
                             <Label Grid.Column="4" Content="{loc:Text SongEditorWindow.ChordSize}" Target="{Binding ElementName=NotationSize}" Padding="0,0,0,4" />
                             <ComboBox Grid.Row="1" x:Name="PreviewFont" ItemsSource="{Binding PreviewFontFamilyOptions}"
                                       SelectedItem="{Binding PreviewFontFamilyName, Mode=TwoWay}"
-                                      MinHeight="32"
+                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                       AutomationProperties.Name="미리보기 글꼴" />
                             <ComboBox Grid.Row="1" Grid.Column="2" x:Name="PreviewSize"
                                       ItemsSource="{Binding PreviewFontSizeOptions}"
                                       SelectedItem="{Binding PreviewMainFontSize, Mode=TwoWay}"
-                                      MinHeight="32"
+                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                       AutomationProperties.Name="미리보기 가사 글자 크기" />
                             <ComboBox Grid.Row="1" Grid.Column="4" x:Name="NotationSize"
                                       ItemsSource="{Binding PreviewFontSizeOptions}"
                                       SelectedItem="{Binding PreviewNotationFontSize, Mode=TwoWay}"
-                                      MinHeight="32"
+                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                       AutomationProperties.Name="미리보기 보조(메타·코드) 글자 크기" />
                         </Grid>
 
@@ -590,7 +590,7 @@
                             </Grid.RowDefinitions>
                             <TextBlock Text="{Binding PreviewTitle}"
                                        FontFamily="{Binding PreviewFontFamilyName}"
-                                       FontSize="24"
+                                       FontSize="{DynamicResource Type.Display.FontSize}"
                                        FontWeight="SemiBold"
                                        TextWrapping="Wrap"
                                        Foreground="{Binding PreviewForegroundHex}" />
@@ -648,7 +648,7 @@
                    Margin="0,18,0,0">
             <StackPanel DockPanel.Dock="Right"
                         Orientation="Horizontal"
-                        HorizontalAlignment="Right">
+                        HorizontalAlignment="Right" VerticalAlignment="Top">
                 <Button Content="{loc:Text SongEditorWindow.EditScore}" Click="ScoreClick" Margin="0,0,8,0"
                         Style="{StaticResource EsButton.Secondary}" />
                 <Button x:Name="SaveButton"

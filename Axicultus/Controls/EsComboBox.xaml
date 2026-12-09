@@ -56,7 +56,7 @@
                                               VerticalAlignment="Center" />
                             <ui:SymbolIcon Grid.Column="1"
                                            Symbol="ChevronDown24"
-                                           FontSize="14"
+                                           FontSize="{DynamicResource Type.Body.FontSize}"
                                            Foreground="{DynamicResource Brush.Text.Tertiary}"
                                            VerticalAlignment="Center"
                                            Margin="8,0,0,0" />
@@ -116,7 +116,7 @@
         <Setter Property="ItemContainerStyle">
             <Setter.Value>
                 <Style TargetType="ComboBoxItem">
-                    <Setter Property="Padding" Value="12,8" />
+                    <Setter Property="Padding" Value="{StaticResource Thickness.Input.Default}" />
                     <Setter Property="Cursor" Value="Hand" />
                     <Setter Property="Template">
                         <Setter.Value>

@@ -438,7 +438,7 @@ private void InitializeComponent()
             // statusStrip1
             //
             statusStrip1.BackColor = SystemColors.Control;
-            statusStrip1.ImageScalingSize = new Size(20, 20);
+            statusStrip1.ImageScalingSize = new Size(16, 16);
             statusStrip1.Items.AddRange(new ToolStripItem[] { toolStripStatusLabel1 });
             statusStrip1.Location = new Point(0, 861);
             statusStrip1.Name = "statusStrip1";
@@ -871,21 +871,21 @@ private void InitializeComponent()
             //
             // BookReference
             //
-            BookReference.Location = new Point(75, 72);
+            BookReference.Location = new Point(95, 72);
             BookReference.Margin = new Padding(4, 5, 4, 5);
             BookReference.MaxLength = 100;
             BookReference.Name = "BookReference";
-            BookReference.Size = new Size(215, 27);
+            BookReference.Size = new Size(195, 27);
             BookReference.TabIndex = 4;
             BookReference.Enter += TextBox_Enter;
             BookReference.Leave += TextBox_Leave;
             //
             // UserReference
             //
-            UserReference.Location = new Point(75, 106);
+            UserReference.Location = new Point(95, 106);
             UserReference.Margin = new Padding(4, 5, 4, 5);
             UserReference.Name = "UserReference";
-            UserReference.Size = new Size(215, 27);
+            UserReference.Size = new Size(195, 27);
             UserReference.TabIndex = 5;
             UserReference.Enter += TextBox_Enter;
             UserReference.Leave += TextBox_Leave;
@@ -1232,7 +1232,7 @@ private void InitializeComponent()
             //
             // CMRegion1
             //
-            CMRegion1.ImageScalingSize = new Size(20, 20);
+            CMRegion1.ImageScalingSize = new Size(16, 16);
             CMRegion1.Items.AddRange(new ToolStripItem[] { CMRegion1_Copy, CMRegion1_Paste });
             CMRegion1.Name = "CMRegion1";
             CMRegion1.Size = new Size(113, 52);
@@ -1417,7 +1417,7 @@ private void InitializeComponent()
             //
             // CMRegion2
             //
-            CMRegion2.ImageScalingSize = new Size(20, 20);
+            CMRegion2.ImageScalingSize = new Size(16, 16);
             CMRegion2.Items.AddRange(new ToolStripItem[] { CMRegion2_Copy, CMRegion2_Paste });
             CMRegion2.Name = "CMRegion1";
             CMRegion2.Size = new Size(113, 52);
@@ -1966,7 +1966,7 @@ private void InitializeComponent()
             //
             // label14
             //
-            label14.Font = new Font("Microsoft Sans Serif", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            label14.Font = new Font("Segoe UI", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
             label14.Location = new Point(-1, 92);
             label14.Margin = new Padding(4, 0, 4, 0);
             label14.Name = "label14";
@@ -1977,7 +1977,7 @@ private void InitializeComponent()
             //
             // labelNoPlayer1
             //
-            labelNoPlayer1.Font = new Font("Microsoft Sans Serif", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            labelNoPlayer1.Font = new Font("Segoe UI", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
             labelNoPlayer1.Location = new Point(27, 25);
             labelNoPlayer1.Margin = new Padding(4, 0, 4, 0);
             labelNoPlayer1.Name = "labelNoPlayer1";
@@ -1988,7 +1988,7 @@ private void InitializeComponent()
             //
             // labelNoPlayer2
             //
-            labelNoPlayer2.Font = new Font("Microsoft Sans Serif", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            labelNoPlayer2.Font = new Font("Segoe UI", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
             labelNoPlayer2.Location = new Point(3, 51);
             labelNoPlayer2.Margin = new Padding(4, 0, 4, 0);
             labelNoPlayer2.Name = "labelNoPlayer2";
@@ -2010,7 +2010,7 @@ private void InitializeComponent()
             // LabelPosition
             //
             LabelPosition.AutoSize = true;
-            LabelPosition.Font = new Font("Microsoft Sans Serif", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            LabelPosition.Font = new Font("Segoe UI", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
             LabelPosition.ForeColor = Color.Red;
             LabelPosition.Location = new Point(8, 157);
             LabelPosition.Margin = new Padding(4, 0, 4, 0);
@@ -2163,7 +2163,7 @@ private void InitializeComponent()
             // LabelDuration
             //
             LabelDuration.AutoSize = true;
-            LabelDuration.Font = new Font("Microsoft Sans Serif", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            LabelDuration.Font = new Font("Segoe UI", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
             LabelDuration.ForeColor = SystemColors.MenuHighlight;
             LabelDuration.Location = new Point(8, 66);
             LabelDuration.Margin = new Padding(4, 0, 4, 0);
@@ -2243,7 +2243,7 @@ private void InitializeComponent()
             // label19
             //
             label19.AutoSize = true;
-            label19.Font = new Font("Microsoft Sans Serif", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            label19.Font = new Font("Segoe UI", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
             label19.Location = new Point(5, 52);
             label19.Margin = new Padding(4, 0, 4, 0);
             label19.Name = "label19";
@@ -2319,7 +2319,7 @@ private void InitializeComponent()
             //
             // menuStripMain
             //
-            menuStripMain.ImageScalingSize = new Size(20, 20);
+            menuStripMain.ImageScalingSize = new Size(16, 16);
             menuStripMain.Items.AddRange(new ToolStripItem[] { Menu_MainFile, Menu_MainTools });
             menuStripMain.Location = new Point(0, 0);
             menuStripMain.Name = "menuStripMain";

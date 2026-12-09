@@ -46,7 +46,7 @@
                            Foreground="{DynamicResource Brush.Text.Tertiary}" />
                 <ComboBox x:Name="ItemKindPicker" ItemsSource="{Binding ItemKinds}"
                           SelectedItem="{Binding ItemKind, Mode=TwoWay}"
-                          MinHeight="36"
+                          MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                           Margin="0,4,0,0"
                           AutomationProperties.Name="외부 파일 종류">
                     <ComboBox.ItemTemplate>
@@ -61,7 +61,7 @@
                            Foreground="{DynamicResource Brush.Text.Tertiary}" />
                 <ComboBox x:Name="OperationPicker" ItemsSource="{Binding OperationKinds}"
                           SelectedItem="{Binding OperationKind, Mode=TwoWay}"
-                          MinHeight="36"
+                          MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                           Margin="0,4,0,0"
                           AutomationProperties.Name="외부 파일 작업">
                     <ComboBox.ItemTemplate>
@@ -76,7 +76,7 @@
                            Foreground="{DynamicResource Brush.Text.Tertiary}" />
                 <ComboBox ItemsSource="{Binding DestinationKinds}"
                           SelectedItem="{Binding DestinationKind, Mode=TwoWay}"
-                          MinHeight="36"
+                          MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                           Margin="0,4,0,0"
                           AutomationProperties.Name="외부 파일 대상 종류">
                     <ComboBox.ItemTemplate>

@@ -51,7 +51,7 @@
             <TabItem Header="{loc:Text SearchUsageWindow.SongsTab}">
                 <Grid Margin="0,16,0,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="300" />
+                        <ColumnDefinition Width="380" />
                         <ColumnDefinition Width="16" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
@@ -152,8 +152,8 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <WrapPanel Margin="0,0,0,12">
-                        <DatePicker SelectedDate="{Binding UsageFrom}" Width="150" Margin="0,0,8,8" />
-                        <DatePicker SelectedDate="{Binding UsageTo}" Width="150" Margin="0,0,8,8" />
+                        <DatePicker SelectedDate="{Binding UsageFrom}" Width="200" Margin="0,0,8,8" />
+                        <DatePicker SelectedDate="{Binding UsageTo}" Width="200" Margin="0,0,8,8" />
                         <ComboBox ItemsSource="{Binding UsageSessions}"
                                   SelectedItem="{Binding SelectedUsageSession}"
                                   AutomationProperties.Name="사용 세션 선택"

@@ -56,7 +56,7 @@ namespace Axicultus
             // labelVersion
             // 
             labelVersion.BackColor = System.Drawing.Color.Transparent;
-            labelVersion.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, 0);
+            labelVersion.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, 0);
             labelVersion.ForeColor = System.Drawing.Color.DarkSlateGray;
             labelVersion.Location = new System.Drawing.Point(0, 253);
             labelVersion.Name = "labelVersion";
@@ -82,7 +82,7 @@ namespace Axicultus
             // labelCopyright
             // 
             labelCopyright.BackColor = System.Drawing.Color.Transparent;
-            labelCopyright.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
+            labelCopyright.Font = new System.Drawing.Font("Segoe UI", 9F);
             labelCopyright.ForeColor = System.Drawing.Color.DarkSlateGray;
             labelCopyright.Location = new System.Drawing.Point(118, 253);
             labelCopyright.Name = "labelCopyright";

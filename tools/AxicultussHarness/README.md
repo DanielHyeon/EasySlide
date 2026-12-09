@@ -1,3 +1,4 @@
+| `gallery` | `smoke`의 기다림 뒤 앱의 창을 모두 하나씩 열어 그림을 찍고 닫는다(`GalleryPhase.cs`, a061). 본창(1600x1000 DIP로 맞춤, 자막 탭을 연 모습 포함), 자막 설정·ATEM 설정 창, 그리고 대화 상자 30여 개(탭이 있으면 탭마다). 크기를 바꿀 수 있는 창은 1200x820 DIP로 맞추고, 고정 크기 대화 상자는 제 크기 그대로 찍는다. 그림과 `manifest.txt`(파일, 창, 크기, 메모. 열지 않은 창은 `-`와 이유)는 `logs\<Name>-gallery\`에. 글이 컨트롤보다 넓으면 `[GALLERY] NOTE` 줄. 송출 창(쇼 창, 미디어 창)은 열지 않는다. 아무것도 누르거나 저장하지 않는다 |
 # Axicultuss 실행 검증 하네스
 
 WinForms 앱 Axicultuss(`Axicultuss/`)를 **격리한 설정과 데이터 사본**으로 실행해 본창을 점검한다. 단계, 처리되지 않은 예외, 첫 예외(first-chance), 앱의 콘솔·Trace 출력, 앱 자신의 `Axicultus_Debug.log`에 이번 실행이 더한 줄을 모두 한 로그에 남긴다. WPF 앱용 하네스(`tools\AxicultusHarness`)와 같은 짜임이다.

@@ -68,7 +68,7 @@ public sealed class CaptionLibraryTests
 
     // ---- default look ----
 
-    // The colour, font and type keys the caption screens use (a046 design 1).
+    // The colour, font, type and spacing keys the caption and ATEM screens use (a046 design 1, a061).
     private static readonly string[] ThemeKeys =
     [
         "Brush.Surface.Page", "Brush.Surface.Subtle", "Brush.Surface.Card",
@@ -77,6 +77,7 @@ public sealed class CaptionLibraryTests
         "Brush.Accent.Primary", "Brush.Accent.PrimaryHover", "Brush.Accent.PrimaryPressed",
         "Brush.Live.Active", "Brush.Live.Standby", "Brush.Live.Hidden", "Brush.Live.OnActive", "Brush.Live.OnStandby", "Brush.Live.OnHidden",
         "Font.Primary", "Type.Body.FontSize", "Type.BodyLarge.FontSize", "Type.Button.FontSize", "Type.Title3.FontSize",
+        "Spacing.Icon.Menu", "Thickness.Input.Default", "Thickness.ScrollGutter",
     ];
 
     [Theory]
@@ -91,7 +92,8 @@ public sealed class CaptionLibraryTests
             Assert.True(key switch
             {
                 "Font.Primary" => value is FontFamily { Source: var source } && !source.Contains("pack:", StringComparison.Ordinal),
-                _ when key.StartsWith("Type.", StringComparison.Ordinal) => value is double size && size > 0,
+                _ when key.StartsWith("Type.", StringComparison.Ordinal) || key.StartsWith("Spacing.", StringComparison.Ordinal) => value is double size && size > 0,
+                _ when key.StartsWith("Thickness.", StringComparison.Ordinal) => value is Thickness,
                 _ => value is SolidColorBrush,
             }, $"{key}: {value}");
         }
@@ -100,18 +102,21 @@ public sealed class CaptionLibraryTests
         foreach (var key in ThemeKeys.Where(key => key != "Font.Primary"))
         {
             object mine = look[key] is SolidColorBrush brush ? brush.Color.ToString() : look[key];
-            object theirs = key.StartsWith("Type.", StringComparison.Ordinal)
-                ? double.Parse(app[key], CultureInfo.InvariantCulture)
-                : ((Color)ColorConverter.ConvertFromString(app[key])).ToString();
+            object theirs = key.Split('.')[0] switch
+            {
+                "Type" or "Spacing" => double.Parse(app[key], CultureInfo.InvariantCulture),
+                "Thickness" => (Thickness)new ThicknessConverter().ConvertFromInvariantString(app[key])!,
+                _ => ((Color)ColorConverter.ConvertFromString(app[key])).ToString(),
+            };
             Assert.True(Equals(mine, theirs), $"{key}: {mine}, the app's token {theirs}");
         }
         // every key the caption XAML and code ask for (in the app and in the library) is one of them
-        var used = new[] { Path.Combine(Root, "Axicultus", "Captions"), Path.Combine(Root, "Axicultus.Captions") }
+        var used = new[] { Path.Combine(Root, "Axicultus", "Captions"), Path.Combine(Root, "Axicultus.Captions"), Path.Combine(Root, "Axicultus.Atem") }
             .SelectMany(folder => Directory.EnumerateFiles(folder, "*.*", SearchOption.AllDirectories))
             .Where(file => file.EndsWith(".xaml", StringComparison.Ordinal) || file.EndsWith(".cs", StringComparison.Ordinal))
             .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
                 && !file.Contains($"{Path.DirectorySeparatorChar}Theme{Path.DirectorySeparatorChar}"))
-            .SelectMany(file => Regex.Matches(File.ReadAllText(file), @"(?:DynamicResource |"")((?:Brush|Font|Type)\.[A-Za-z0-9.]+?)(?:""|\}|\s)").Select(m => m.Groups[1].Value))
+            .SelectMany(file => Regex.Matches(File.ReadAllText(file), @"(?:DynamicResource |"")((?:Brush|Font|Type|Spacing|Thickness)\.[A-Za-z0-9.]+?)(?:""|\}|\s)").Select(m => m.Groups[1].Value))
             .ToHashSet();
         Assert.NotEmpty(used);
         Assert.Empty(used.Except(ThemeKeys));
@@ -123,7 +128,7 @@ public sealed class CaptionLibraryTests
     {
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var file in new[] { dark ? "Colors.Dark.xaml" : "Colors.Light.xaml", "Typography.xaml" })
+        foreach (var file in new[] { dark ? "Colors.Dark.xaml" : "Colors.Light.xaml", "Typography.xaml", "Spacing.xaml" })
             foreach (var element in XDocument.Load(Path.Combine(Root, "Axicultus", "Theme", "Tokens", file)).Root!.Elements())
                 if ((string?)element.Attribute(x + "Key") is { } key)
                     values[key] = (string?)element.Attribute("Color") ?? element.Value.Trim();

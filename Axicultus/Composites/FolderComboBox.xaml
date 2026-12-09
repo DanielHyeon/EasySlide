@@ -15,7 +15,7 @@
                   ItemsSource="{Binding ItemsSource, ElementName=Root}"
                   SelectedItem="{Binding SelectedItem, ElementName=Root, Mode=TwoWay}"
                   DisplayMemberPath="Name"
-                  MinHeight="36"
+                  MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                   Margin="0,4,0,0"
                   AutomationProperties.Name="{Binding AutomationName, ElementName=Root}" />
     </StackPanel>

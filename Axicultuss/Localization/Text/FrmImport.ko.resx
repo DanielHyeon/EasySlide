@@ -7,11 +7,11 @@
   <data name="$this.Text" xml:space="preserve"><value>가져오기</value></data>
   <data name="groupBox1.Text" xml:space="preserve"><value>가 - 가져올 파일:</value></data>
   <data name="LocationBtn.ToolTipText" xml:space="preserve"><value>가져올 파일 이름</value></data>
-  <data name="groupBox2.Text" xml:space="preserve"><value>나 - 가져올 파일의 폴더 (있는 경우)</value></data>
+  <data name="groupBox2.Text" xml:space="preserve"><value>나 - 원본 폴더 (있으면)</value></data>
   <data name="groupBox3.Text" xml:space="preserve"><value>다 - 가져올 대상 폴더 선택</value></data>
-  <data name="groupBox4.Text" xml:space="preserve"><value>라 - Axicultuss에 같은 제목이 있으면</value></data>
-  <data name="OptImport2.Text" xml:space="preserve"><value>가져와서 기존 항목을 바꿉니다.</value></data>
-  <data name="OptImport1.Text" xml:space="preserve"><value>가져오고 기존 항목도 유지합니다</value></data>
+  <data name="groupBox4.Text" xml:space="preserve"><value>라 - 같은 제목이 있으면</value></data>
+  <data name="OptImport2.Text" xml:space="preserve"><value>바꿔서 가져옵니다</value></data>
+  <data name="OptImport1.Text" xml:space="preserve"><value>가져오고 기존 것도 둡니다</value></data>
   <data name="OptImport0.Text" xml:space="preserve"><value>가져오지 않습니다</value></data>
   <data name="BtnCancel.Text" xml:space="preserve"><value>닫기</value></data>
   <data name="BtnOK.Text" xml:space="preserve"><value>가져오기</value></data>

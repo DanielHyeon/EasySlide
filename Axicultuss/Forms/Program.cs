@@ -10,6 +10,13 @@ namespace Axicultus;
 
 static class Program
 {
+    // a061: the one UI font every form scales from (AutoScaleMode.Font): Segoe UI 8.25 pt = 11 DIP, as Axicultus.
+    internal const string UiFontName = "Segoe UI";
+    internal const float UiFontSize = 8.25f;
+
+    /// <summary>Sets the default font of every window; before the first window is made (the splash screen included).</summary>
+    internal static void ApplyUiFont() => Application.SetDefaultFont(new System.Drawing.Font(UiFontName, UiFontSize));
+
     // The main window, for the unhandled-exception notice (null until it is created).
     private static FrmMain mainForm;
 
@@ -78,6 +85,7 @@ static class Program
                 Axicultus.Localization.UiLanguage.Apply(RegUtil.GetRegValue("settings", FrmMain.Reg_UiLanguage, Axicultus.Localization.UiLanguage.Korean));
                 Application.SetHighDpiMode(HighDpiMode.SystemAware);
                 Application.SetCompatibleTextRenderingDefault(false);
+                ApplyUiFont();
                 var task1 = Task.Run(() =>
                 {
                     FrmSplashScreen.ShowSplash();

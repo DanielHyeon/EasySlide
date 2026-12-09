@@ -2,7 +2,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:settings="clr-namespace:Axicultus.Wpf.Settings"
     xmlns:sys="clr-namespace:System;assembly=mscorlib" xmlns:loc="clr-namespace:Axicultus.Wpf.Localization"
     Title="{loc:Text OutputFormatWindow.Title}" Width="760" Height="530" ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
-    FontFamily="Segoe UI" FontSize="14" Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"
+    FontFamily="{DynamicResource Font.Primary}" FontSize="{DynamicResource Type.Body.FontSize}" Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"
     Foreground="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}">
     <!-- Same look as the Options window: classic controls inside titled groups, two columns per tab, button row at the bottom. -->
     <Window.Resources>
@@ -10,11 +10,15 @@
             <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="../Controls/OptionsLayout.xaml" /></ResourceDictionary.MergedDictionaries>
             <Thickness x:Key="GroupPad">14,26,14,6</Thickness>
             <Style TargetType="GroupBox" BasedOn="{StaticResource ClassicOptionsGroup}"><Setter Property="Margin" Value="0,0,0,10" /></Style>
+            <!-- (long labels wrap inside the column instead of running out of the group) -->
+            <DataTemplate x:Key="WrappedLabel"><TextBlock Text="{Binding}" TextWrapping="Wrap" /></DataTemplate>
             <Style TargetType="CheckBox">
                 <Setter Property="Margin" Value="0,0,0,8" /><Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="ContentTemplate" Value="{StaticResource WrappedLabel}" />
             </Style>
             <Style TargetType="RadioButton">
-                <Setter Property="Margin" Value="0,0,0,8" /><Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Margin" Value="0,0,16,8" /><Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="ContentTemplate" Value="{StaticResource WrappedLabel}" />
             </Style>
             <Style x:Key="Row" TargetType="DockPanel"><Setter Property="Margin" Value="0,0,0,8" /></Style>
             <Style x:Key="Step" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
@@ -47,11 +51,11 @@
                             </StackPanel>
                         </GroupBox>
                         <GroupBox DockPanel.Dock="Top" Header="{loc:Text OutputFormatWindow.RegionDisplay}">
-                            <UniformGrid VerticalAlignment="Top" Columns="3" Margin="{StaticResource GroupPad}">
+                            <WrapPanel VerticalAlignment="Top" Margin="{StaticResource GroupPad}">
                                 <RadioButton Content="{loc:Text OutputFormatWindow.Both}" IsChecked="{Binding DefaultRegionChoice, Mode=TwoWay, Converter={StaticResource OptionChoice}, ConverterParameter=Both}" />
                                 <RadioButton Content="{loc:Text OutputFormatWindow.Region1Only}" IsChecked="{Binding DefaultRegionChoice, Mode=TwoWay, Converter={StaticResource OptionChoice}, ConverterParameter=Region1Only}" />
                                 <RadioButton Content="{loc:Text OutputFormatWindow.Region2Only}" IsChecked="{Binding DefaultRegionChoice, Mode=TwoWay, Converter={StaticResource OptionChoice}, ConverterParameter=Region2Only}" />
-                            </UniformGrid>
+                            </WrapPanel>
                         </GroupBox>
                         <GroupBox DockPanel.Dock="Top" Header="{loc:Text OutputFormatWindow.Transpose}">
                             <DockPanel VerticalAlignment="Top" Margin="14,26,14,14">

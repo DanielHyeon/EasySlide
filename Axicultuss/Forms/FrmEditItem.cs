@@ -776,8 +776,9 @@ namespace Axicultus;
 			Btn_Title2.Left = SongTitle2.Left + SongTitle2.Width - Btn_Title2.Width;
 			Btn_Writer.Left = WriterInfo.Left + WriterInfo.Width - Btn_Writer.Width;
 			Btn_Copyright.Left = CopyrightInfo.Left + CopyrightInfo.Width - Btn_Copyright.Width;
-			UserReference.Width = (Btn_UserRef.Visible ? (162 - Btn_UserRef.Width) : 162);
-			BookReference.Width = (Btn_BookRef.Visible ? (162 - Btn_BookRef.Width) : 162);
+			// The reference boxes end at their lookup button, or where it would be (scaled with the form).
+			UserReference.Width = (Btn_UserRef.Visible ? Btn_UserRef.Left : Btn_UserRef.Right) - UserReference.Left;
+			BookReference.Width = (Btn_BookRef.Visible ? Btn_BookRef.Left : Btn_BookRef.Right) - BookReference.Left;
 			SongTitle.Width -= (Btn_Title.Visible ? Btn_Title.Width : 0);
 			SongTitle2.Width -= (Btn_Title2.Visible ? Btn_Title2.Width : 0);
 			WriterInfo.Width -= (Btn_Writer.Visible ? Btn_Writer.Width : 0);

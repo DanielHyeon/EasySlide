@@ -36,9 +36,9 @@
         <Setter Property="FontFamily" Value="{DynamicResource Font.Primary}" />
         <Setter Property="FontSize" Value="{DynamicResource Type.Button.FontSize}" />
         <Setter Property="FontWeight" Value="{StaticResource Type.Weight.Semibold}" />
-        <Setter Property="Padding" Value="16,0" />
+        <Setter Property="Padding" Value="12,0" />
         <Setter Property="MinHeight" Value="{DynamicResource Spacing.ButtonHeight.Md}" />
-        <Setter Property="MinWidth" Value="80" />
+        <Setter Property="MinWidth" Value="72" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource EsButton.FocusVisual}" />
         <Setter Property="SnapsToDevicePixels" Value="True" />

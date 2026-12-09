@@ -155,7 +155,7 @@ private void InitializeComponent()
             //
             // CloseBtn
             //
-            CloseBtn.Location = new Point(181, 599);
+            CloseBtn.Location = new Point(206, 599);
             CloseBtn.Margin = new Padding(5, 4, 5, 4);
             CloseBtn.Name = "CloseBtn";
             CloseBtn.Size = new Size(106, 37);
@@ -240,7 +240,7 @@ private void InitializeComponent()
             groupBox1.Margin = new Padding(5, 4, 5, 4);
             groupBox1.Name = "groupBox1";
             groupBox1.Padding = new Padding(5, 4, 5, 4);
-            groupBox1.Size = new Size(449, 584);
+            groupBox1.Size = new Size(499, 584);
             groupBox1.TabIndex = 4;
             groupBox1.TabStop = false;
             //
@@ -304,7 +304,7 @@ private void InitializeComponent()
             label7.Location = new Point(55, 488);
             label7.Margin = new Padding(5, 0, 5, 0);
             label7.Name = "label7";
-            label7.Size = new Size(139, 53);
+            label7.Size = new Size(170, 53);
             label7.TabIndex = 61;
             label7.Text = "Jump To Next Non-Rotating Item";
             //
@@ -555,7 +555,7 @@ private void InitializeComponent()
             //
             // label31
             //
-            label31.Location = new Point(330, 156);
+            label31.Location = new Point(350, 156);
             label31.Margin = new Padding(5, 0, 5, 0);
             label31.Name = "label31";
             label31.Size = new Size(82, 20);
@@ -573,37 +573,37 @@ private void InitializeComponent()
             //
             // label33
             //
-            label33.Location = new Point(330, 107);
+            label33.Location = new Point(350, 107);
             label33.Margin = new Padding(5, 0, 5, 0);
             label33.Name = "label33";
-            label33.Size = new Size(104, 20);
+            label33.Size = new Size(130, 20);
             label33.TabIndex = 31;
             label33.Text = "Next Slide";
             //
             // label34
             //
-            label34.Location = new Point(330, 81);
+            label34.Location = new Point(350, 81);
             label34.Margin = new Padding(5, 0, 5, 0);
             label34.Name = "label34";
-            label34.Size = new Size(104, 20);
+            label34.Size = new Size(130, 20);
             label34.TabIndex = 30;
             label34.Text = "Previous Slide";
             //
             // label35
             //
-            label35.Location = new Point(330, 57);
+            label35.Location = new Point(350, 57);
             label35.Margin = new Padding(5, 0, 5, 0);
             label35.Name = "label35";
-            label35.Size = new Size(104, 20);
+            label35.Size = new Size(130, 20);
             label35.TabIndex = 29;
             label35.Text = "Last Slide";
             //
             // label36
             //
-            label36.Location = new Point(330, 32);
+            label36.Location = new Point(350, 32);
             label36.Margin = new Padding(5, 0, 5, 0);
             label36.Name = "label36";
-            label36.Size = new Size(104, 20);
+            label36.Size = new Size(130, 20);
             label36.TabIndex = 28;
             label36.Text = "First Slide";
             //
@@ -709,7 +709,7 @@ private void InitializeComponent()
             label_PreviousSlide.Location = new Point(234, 81);
             label_PreviousSlide.Margin = new Padding(5, 0, 5, 0);
             label_PreviousSlide.Name = "label_PreviousSlide";
-            label_PreviousSlide.Size = new Size(91, 20);
+            label_PreviousSlide.Size = new Size(110, 20);
             label_PreviousSlide.TabIndex = 9;
             label_PreviousSlide.Text = "Up Arrow";
             //
@@ -718,7 +718,7 @@ private void InitializeComponent()
             label_LastSlide.Location = new Point(234, 57);
             label_LastSlide.Margin = new Padding(5, 0, 5, 0);
             label_LastSlide.Name = "label_LastSlide";
-            label_LastSlide.Size = new Size(91, 20);
+            label_LastSlide.Size = new Size(110, 20);
             label_LastSlide.TabIndex = 8;
             label_LastSlide.Text = "Right Arrow";
             //
@@ -727,7 +727,7 @@ private void InitializeComponent()
             label_FirstSlide.Location = new Point(234, 32);
             label_FirstSlide.Margin = new Padding(5, 0, 5, 0);
             label_FirstSlide.Name = "label_FirstSlide";
-            label_FirstSlide.Size = new Size(91, 20);
+            label_FirstSlide.Size = new Size(110, 20);
             label_FirstSlide.TabIndex = 7;
             label_FirstSlide.Text = "Left Arrow";
             //
@@ -763,7 +763,7 @@ private void InitializeComponent()
             label_NextSlide.Location = new Point(234, 107);
             label_NextSlide.Margin = new Padding(5, 0, 5, 0);
             label_NextSlide.Name = "label_NextSlide";
-            label_NextSlide.Size = new Size(91, 43);
+            label_NextSlide.Size = new Size(110, 43);
             label_NextSlide.TabIndex = 10;
             label_NextSlide.Text = "Down Arrow, Space";
             //
@@ -807,7 +807,7 @@ private void InitializeComponent()
             //
             AutoScaleDimensions = new SizeF(8F, 20F);
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(474, 651);
+            ClientSize = new Size(524, 651);
             Controls.Add(groupBox1);
             Controls.Add(CloseBtn);
             FormBorderStyle = FormBorderStyle.FixedDialog;
