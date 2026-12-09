@@ -1547,7 +1547,6 @@ public partial class FrmMain : Form
         else if (reference.ContentPath is not null)
         {
             listItemId = reference.Code.ToUpperInvariant() + DisplayName1;
-            gfFileHelpers.RememberTypedText(listItemId, source);
             if (reference.Kind == LegacyListItemKind.InfoScreen)
             {
                 string infoTitle = "";
@@ -1648,6 +1647,7 @@ public partial class FrmMain : Form
             Gf.PreviewItem.InMainItemText = InTitle;
             Gf.PreviewItem.InSubItemItem1Text = itemId;
             Gf.PreviewItem.CurItemNo = selectedIndex + 1;
+            Gf.PreviewItem.ListEntryText = gfFileHelpers.EntryText(WorshipListItems.Items[selectedIndex]);
             Gf.PreviewItem.TotalItems = WorshipListItems.Items.Count;
 
             string filePrefix = Gf.SetPowerpointPreviewPrefix(Gf.PreviewItem, useTitlePrefix: true);
@@ -1706,6 +1706,7 @@ public partial class FrmMain : Form
                 Gf.WorshipSongs[i].IdString = DataUtil.Trim(WorshipListItems.Items[i - 1].SubItems[1].Text);
                 Gf.WorshipSongs[i].Type = DataUtil.Left(Gf.WorshipSongs[i].IdString, 1);
                 Gf.WorshipSongs[i].FormatString = DataUtil.Trim(WorshipListItems.Items[i - 1].SubItems[2].Text);
+                Gf.WorshipSongs[i].Text = gfFileHelpers.EntryText(WorshipListItems.Items[i - 1]);
             }
             Gf.TotalWorshipListItems = WorshipListItems.Items.Count;
 
@@ -2843,6 +2844,7 @@ public partial class FrmMain : Form
         Gf.OutputItem.InSubItemItem1Text = Gf.PreviewItem.InSubItemItem1Text;
         Gf.OutputItem.Source = Gf.PreviewItem.Source;
         Gf.OutputItem.CurItemNo = Gf.PreviewItem.CurItemNo;
+        Gf.OutputItem.ListEntryText = Gf.PreviewItem.ListEntryText;
         Gf.Show.StartPresAt = ((Gf.OutputItem.CurItemNo > 0) ? Gf.OutputItem.CurItemNo : Gf.Show.StartPresAt);
         Gf.OutputItem.OutputStyleScreen = true;
         if (Gf.Show.Running)
@@ -2853,6 +2855,7 @@ public partial class FrmMain : Form
                 Gf.WorshipSongs[0].IdString = Gf.OutputItem.InSubItemItem1Text;
                 Gf.WorshipSongs[0].Type = DataUtil.Left(Gf.WorshipSongs[0].IdString, 1);
                 Gf.WorshipSongs[0].FormatString = Gf.PreviewItem.Format.FormatString;
+                Gf.WorshipSongs[0].Text = null;
                 Gf.Show.AdHocItemPresent = true;
             }
             if (Gf.PreviewItem.Type == "P" && Gf.PreviewItem.Source != ItemSource.WorshipList)

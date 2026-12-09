@@ -49,3 +49,7 @@ A list row that carries the optional `text` field and has no file behind it SHAL
 #### Scenario: A notice typed in WPF
 - **WHEN** the operator types a notice into "01.주일예배" in Axicultus and Axicultuss opens the list and shows that row
 - **THEN** Axicultuss shows the typed text, and after Axicultuss saves the list the row still has it
+
+#### Scenario: Two notices with the same title
+- **WHEN** the list has two typed rows titled "공지" with different texts
+- **THEN** each row shows its own text, taken from the entry that row was read from

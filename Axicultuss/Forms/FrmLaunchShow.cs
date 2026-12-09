@@ -704,6 +704,7 @@ namespace Axicultus;
 			Gf.LiveItem.CurItemNo = Selecteditem;
 			Gf.Show.StartPresAt = (Gf.Show.AdHocItemPresent ? Gf.Show.StartPresAt : Gf.LiveItem.CurItemNo);
 			Gf.LiveItem.Source = ((Gf.LiveItem.CurItemNo > 0) ? ItemSource.WorshipList : Gf.OutputItem.Source);
+			Gf.LiveItem.ListEntryText = Gf.WorshipSongs[Selecteditem].Text;
 			Gf.LiveItem.OutputStyleScreen = true;
 			Gf.LiveItem.AtLiveScreen = true;
 			LoadItem(Gf.LiveItem, inIDString, inFormatString, SlideNo, ref InTitle, TransitionAction, ReLoadIfCaptureDevice);

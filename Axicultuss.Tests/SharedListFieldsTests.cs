@@ -63,24 +63,46 @@ public class SharedListFieldsTests
     }
 
     [Fact]
-    public void ATextTypedInAxicultusIsTheRowsContentWhenNoFileIsBehindIt()
+    public void ATextTypedInAxicultusIsTheContentOfItsOwnRowEvenWhenTwoRowsShareTheTitle()
     {
-        var typed = ServiceListDocument.ReadJson(WpfList).Items[1];
-        gfFileHelpers.RememberTypedText("T광고", typed);
-        var item = new SongSettings();
-        Gf.LoadIndividualData(item, "T광고", "", 1);
-        Assert.Equal("오늘 광고\n둘째 줄", item.CompleteLyrics);
-
-        var directory = Directory.CreateTempSubdirectory();
-        try
+        MonitorPresentationTests.RunOnSta(() =>
         {
-            var file = Path.Combine(directory.FullName, "광고.txt");
-            File.WriteAllText(file, "파일 내용");
-            gfFileHelpers.RememberTypedText("T" + file, typed);
-            Gf.LoadIndividualData(item, "T" + file, "", 1);
-            Assert.Equal("파일 내용", item.CompleteLyrics); // a real file wins
-        }
-        finally { directory.Delete(true); }
+            const string list = """
+                {
+                  "version": 2, "systemId": "abc", "formatData": {}, "notes": "",
+                  "items": [
+                    { "itemId": "T1", "title": "공지", "folder": "", "formatData": {}, "text": "첫 공지\r\n둘째 줄" },
+                    { "itemId": "T1", "title": "공지", "folder": "", "formatData": {}, "text": "두 번째 공지" }
+                  ]
+                }
+                """;
+            var read = ServiceListDocument.ReadJson(list).Items;
+            // As FrmMain.WriteItemtoWorshipList builds the rows: same id ("T" + title), each with its own entry.
+            var rows = read.Select(e => new ListViewItem(["공지", "T공지", "", "0", "", "", "", ""]) { Tag = e }).ToArray();
+
+            string Content(ListViewItem row, int itemNo, ItemSource source = ItemSource.WorshipList)
+            {
+                // As FrmMain.WorshipListIndexChanged loads the selected row into the preview.
+                var item = new SongSettings { Source = source, CurItemNo = itemNo, ListEntryText = gfFileHelpers.EntryText(row) };
+                Gf.LoadIndividualData(item, row.SubItems[1].Text, "", 1);
+                return item.CompleteLyrics;
+            }
+
+            Assert.Equal("첫 공지\n둘째 줄", Content(rows[0], 1));
+            Assert.Equal("두 번째 공지", Content(rows[1], 2));
+            Assert.Equal("첫 공지\n둘째 줄", Content(rows[0], 1)); // not the text read last
+            Assert.DoesNotContain("공지", Content(rows[1], 2, ItemSource.SongsList)); // only an item from the worship list
+
+            var directory = Directory.CreateTempSubdirectory();
+            try
+            {
+                var file = Path.Combine(directory.FullName, "공지.txt");
+                File.WriteAllText(file, "파일 내용");
+                var withFile = new ListViewItem(["공지", "T" + file, "", "0", "", "", "", ""]) { Tag = read[0] };
+                Assert.Equal("파일 내용", Content(withFile, 1)); // a real file wins
+            }
+            finally { directory.Delete(true); }
+        });
     }
 
     [Fact]

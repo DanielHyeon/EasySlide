@@ -228,18 +228,12 @@ static class gfFileHelpers
         formatData = item.SubItems[5].Text;
     }
 
-    // The text of rows typed in Axicultus (WPF): a list entry with "text" and no file behind it, by item id ("T" + title).
-    // shortcut: two typed rows with the same title show the text read last; key it by row if that ever matters.
-    private static readonly System.Collections.Generic.Dictionary<string, string> TypedTexts = new(StringComparer.Ordinal);
+    /// <summary>The "text" of the list entry a worship list row was read from (typed in Axicultus, WPF); null when none.</summary>
+    internal static string EntryText(ListViewItem row) => (row?.Tag as ServiceListEntry)?.Text?.Replace("\r\n", "\n");
 
-    internal static void RememberTypedText(string idString, ServiceListEntry source)
-    {
-        if (source?.Text != null) TypedTexts[idString] = source.Text.Replace("\r\n", "\n");
-    }
-
-    /// <summary>The typed text of a text or Word row whose file does not exist; null for a row with a file.</summary>
-    internal static string TypedText(string idString, string fileName)
-        => TypedTexts.TryGetValue(idString, out var text) && !File.Exists(fileName) ? text : null;
+    /// <summary>The typed text of a text or Word row of the worship list whose file does not exist; null otherwise.</summary>
+    internal static string TypedText(SongSettings item, string fileName)
+        => item.Source == ItemSource.WorshipList && item.ListEntryText != null && !File.Exists(fileName) ? item.ListEntryText : null;
 
     // A row read from a list keeps the fields this app does not use (Axicultus's, or a newer version's) while it is
     // the same row: same ItemID and, for a file row ("P1", "T1"...), the same path. A format set here replaces the

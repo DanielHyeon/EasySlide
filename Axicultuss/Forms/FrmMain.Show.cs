@@ -936,6 +936,7 @@ public partial class FrmMain
         Gf.OutputItem.CurItemNo = Selecteditem + 1;
         Gf.Show.StartPresAt = Gf.OutputItem.CurItemNo;
         Gf.OutputItem.Source = ItemSource.WorshipList;
+        Gf.OutputItem.ListEntryText = gfFileHelpers.EntryText(WorshipListItems.Items[Selecteditem]);
         Gf.OutputItem.OutputStyleScreen = true;
         LoadItem(Gf.OutputItem, idString, formatData, SlideNo, ref InTitle, ScrollToCaret: true);
         if (Gf.OutputItem.CurSlide >= LastSlide)

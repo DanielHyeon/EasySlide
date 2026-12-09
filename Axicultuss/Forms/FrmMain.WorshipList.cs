@@ -1699,6 +1699,7 @@ public partial class FrmMain
                 inString = WorshipListItems.Items[i].SubItems[2].Text;
                 songIndex = i + 1;
             }
+            Gf.WorshipSongs[songIndex].Text = songIndex == 0 ? null : gfFileHelpers.EntryText(WorshipListItems.Items[i]);
             typeSymbol = DataUtil.Left(idString, 1);
             string idValue = DataUtil.Right(idString, idString.Length - 1);
             if (typeSymbol == "D")
