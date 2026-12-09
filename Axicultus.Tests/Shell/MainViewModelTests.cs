@@ -5558,9 +5558,10 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task CopyPreviewToOutputAndNextCommand_SourcePowerPointPreview_AdvancesFromCurrentWorshipSelection()
+    public async Task CopyPreviewToOutputAndNextCommand_SourcePowerPointPreview_BringsTheSelectedRowBack()
     {
-        // FrmMain btnToOutputMoveNext_Click: external PowerPoint PreviewItem is copied, then ManualMoveToItem moves the Worship List selection.
+        // FrmMain btnToOutputMoveNext_Click copies the external PowerPoint PreviewItem. a066 (operator, 2026-12-10): the
+        // picked row then comes back to the preview instead of the row after it, which would skip the picked row.
         var powerPoint = new PowerPointPreviewViewModel(new SuccessPowerPointRenderService(), _ => Frozen());
         var outputPowerPoint = new PowerPointPreviewViewModel(new SuccessPowerPointRenderService(), _ => Frozen());
         var first = new LiveQueueItem("song:1", "입례 찬양", LiveItemKinds.Song) { Lyrics = "[1]\n입례" };
@@ -5576,15 +5577,17 @@ public partial class MainViewModelTests
         sut.OutputItem!.Kind.Should().Be(LiveItemKinds.PowerPoint);
         sut.OutputItem.ContentPath.Should().Be(@"C:\decks\external.pptx");
         sut.OutputPowerPoint.LoadedContentPath.Should().Be(@"C:\decks\external.pptx");
-        sut.SelectedItem.Should().BeSameAs(second, "source PreviewItem is not in Queue, so Next follows the current Worship List selection like FrmMain");
+        sut.SelectedItem.Should().BeSameAs(first, "a preview that is no order row gives way to the picked row");
+        sut.PreviewPanelItem.Should().BeSameAs(first);
         sut.Session.Current.State.Should().Be(LiveState.Off);
         sut.LiveItemId.Should().BeNull();
     }
 
     [Fact]
-    public async Task SendToOutputAndNextCommand_SourcePowerPointPreview_PublishesSourceAndAdvancesWorshipSelection()
+    public async Task SendToOutputAndNextCommand_SourcePowerPointPreview_PublishesSourceAndBringsTheSelectedRowBack()
     {
-        // FrmMain Menu_PreviewGoLiveNext_Click copies the external Preview item, moves Preview selection, then starts live.
+        // FrmMain Menu_PreviewGoLiveNext_Click copies the external Preview item and starts live; a066: the picked row
+        // then comes back to the preview.
         var powerPoint = new PowerPointPreviewViewModel(new SuccessPowerPointRenderService(), _ => Frozen());
         var outputPowerPoint = new PowerPointPreviewViewModel(new SuccessPowerPointRenderService(), _ => Frozen());
         var first = new LiveQueueItem("song:1", "입례 찬양", LiveItemKinds.Song) { Lyrics = "[1]\n입례" };
@@ -5601,7 +5604,8 @@ public partial class MainViewModelTests
         sut.Session.Current.CurrentItemTitle.Should().Be("external");
         sut.OutputItem.Should().NotBeNull();
         sut.OutputItem!.ContentPath.Should().Be(@"C:\decks\external.pptx");
-        sut.SelectedItem.Should().BeSameAs(second, "Live+Next should still move the Worship List preview selection after publishing a source preview");
+        sut.SelectedItem.Should().BeSameAs(first, "the picked row is not skipped after a source preview is sent");
+        sut.PreviewPanelItem.Should().BeSameAs(first);
     }
 
     [Fact]

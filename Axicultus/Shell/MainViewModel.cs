@@ -1207,7 +1207,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OpenStageMonitorCommand = new RelayCommand(OpenStageMonitor);
         CloseStageMonitorCommand = new RelayCommand(CloseStageMonitor, () => IsStageMonitorOpen || _stageWaitingForDisplay);
         CopyPreviewToOutputCommand = new RelayCommand(CopyPreviewToOutput, CanCopyPreviewToOutput);
-        CopyPreviewToOutputAndNextCommand = new RelayCommand(CopyPreviewToOutputAndNext, CanCopyPreviewToOutput);
+        CopyPreviewToOutputAndNextCommand = new RelayCommand(() => _ = GuardedSendAsync(next: true, () => { CopyPreviewToOutputAndNext(); return Task.CompletedTask; }), CanCopyPreviewToOutput);
         CopyPreviewToOutputShortcutCommand = new RelayCommand(CopyPreviewToOutputShortcut, CanCopyPreviewToOutput);
         CopyPreviewToOutputAndClearBlackCommand = new RelayCommand(CopyPreviewToOutputAndClearBlack, CanCopyPreviewToOutput);
         ShowPreviewTextModeCommand = new RelayCommand(() => ShowPreviewPanelMode(PreviewPanelMode.Text));
@@ -1215,9 +1215,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ShowPreviewInfoModeCommand = new RelayCommand(() => ShowPreviewPanelMode(PreviewPanelMode.Info));
         WorshipListDoubleClickCommand = new AsyncRelayCommand(WorshipListDoubleClickAsync, CanWorshipListDoubleClick);
         SendWorshipSelectionToOutputCommand = new AsyncRelayCommand(() => SendWorshipSelectionAsync(goLive: false), CanWorshipListDoubleClick);
-        PreviewToLiveCommand = new AsyncRelayCommand(PreviewToLiveAsync, CanPreviewToLive);
+        PreviewToLiveCommand = new AsyncRelayCommand(() => GuardedSendAsync(next: true, PreviewToLiveAsync), CanPreviewToLive);
         GoLiveCommand = new AsyncRelayCommand(GoLiveAsync, CanGoLive);
-        SendToOutputAndNextCommand = new AsyncRelayCommand(SendToOutputAndNextAsync, CanGoLive);
+        SendToOutputAndNextCommand = new AsyncRelayCommand(() => GuardedSendAsync(next: true, SendToOutputAndNextAsync), CanGoLive);
         StopLiveCommand = new AsyncRelayCommand(StopLiveAsync, () => _session.Current.State != LiveState.Off);
         NextItemCommand = new RelayCommand(NextItem, CanMoveNext);
         PreviousItemCommand = new RelayCommand(PreviousItem, CanMovePrevious);
@@ -1231,7 +1231,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         LiveNextShortcutCommand = new AsyncRelayCommand(() => ExecuteLiveNavigationShortcutAsync(+1));
         LivePreviousShortcutCommand = new AsyncRelayCommand(() => ExecuteLiveNavigationShortcutAsync(-1));
         NextOutputItemCommand = new AsyncRelayCommand(() => MoveOutputItemAsync(+1), CanMoveOutputNext);
-        PreviousOutputItemCommand = new AsyncRelayCommand(() => MoveOutputItemAsync(-1), CanMoveOutputPrevious);
+        PreviousOutputItemCommand = new AsyncRelayCommand(() => GuardedSendAsync(next: false, () => MoveOutputItemAsync(-1)), CanMoveOutputPrevious);
         FirstOutputItemCommand = new AsyncRelayCommand(
             () => MoveOutputItemToIndexAsync(0, MainCommandIds.LiveFirst),
             CanUseOutputItemNavigation);
@@ -7080,6 +7080,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void CopyPreviewToOutputAndNext()
     {
+        bool fromSource = IsNonOrderPreview;
         var item = PrepareOutputFromPreview();
         if (item is null)
         {
@@ -7095,7 +7096,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RefreshHiddenOutputPayload(item, MainCommandIds.LivePreviewToOutput);
         }
 
-        var next = MovePreviewSelectionToNext(item);
+        var next = fromSource ? BringSelectedRowBackToPreview() : MovePreviewSelectionToNext(item);
         StatusText = next is null
             ? UiText.Format("MainViewModel", "OutputReady", item.Title)
             : UiText.Format("MainViewModel", "OutputReadyNextPreview", item.Title, next.Title);
@@ -7140,10 +7141,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         NotifyCommandStates();
     }
 
-    private Task PreviewToLiveAsync()
+    private async Task PreviewToLiveAsync()
     {
+        bool fromSource = IsNonOrderPreview;
         var item = PrepareOutputFromPreview();
-        return PreviewToLiveAsync(item);
+        await PreviewToLiveAsync(item).ConfigureAwait(true);
+        if (fromSource && item is not null) BringSelectedRowBackToPreview();
+    }
+
+    // A preview that is no worship-order row (a chapter from the unified search, a Bible lookup, a library song).
+    private bool IsNonOrderPreview => _sourcePreviewItem is { } source && IndexOfReference(source) < 0;
+
+    // a066: once such a preview is sent, the selected row comes back to the preview, not the row after it: moving on
+    // would skip the row the operator had picked. Returns the selected row.
+    private LiveQueueItem? BringSelectedRowBackToPreview()
+    {
+        _ = ShowWorshipSelectionPreviewAsync();
+        return SelectedItem;
     }
 
     private Task PreviewToLiveAsync(LiveQueueItem? item)
@@ -7482,8 +7496,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         // 자동 advance 를 끈 채 송출한 뒤(중복 이동 방지), 설정과 무관하게 명시적으로 다음 항목으로 이동.
         var published = item;
+        bool fromSource = IsNonOrderPreview;
         await PublishSelectedItemAsync(autoAdvance: false).ConfigureAwait(true);
-        if (ReferenceEquals(published, SelectedItem))
+        if (fromSource)
+        {
+            BringSelectedRowBackToPreview();
+        }
+        else if (ReferenceEquals(published, SelectedItem))
         {
             AdvanceSelectionToNext(published);
         }
