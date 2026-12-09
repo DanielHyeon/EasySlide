@@ -79,8 +79,13 @@ public interface IWorshipListStore
 
 public interface ILegacyWorshipListStore
 {
-    /// <summary>The text of the list file (XML or JSON), null when there is none.</summary>
+    /// <summary>The text of the list file (XML or JSON), null when there is none. The list read becomes the one
+    /// on screen: a later save checks that the file is still as it was read here.</summary>
     Task<string?> LoadLegacyXmlAsync(string name, CancellationToken cancellationToken = default);
+
+    /// <summary>The text of a list file read only for its rows (a merge); the list on screen is not this file.</summary>
+    Task<string?> ReadLegacyXmlAsync(string name, CancellationToken cancellationToken = default)
+        => LoadLegacyXmlAsync(name, cancellationToken);
 
     bool IsLegacyWorshipListPath(string path);
 }
@@ -101,7 +106,12 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
 
     // The bytes of each list file as this window last read or wrote it (FullPath -> stamp; null: there was no file).
     private readonly Dictionary<string, string?> _stamps = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _migrated = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _sharedLock = new();
+    private (string WorkingFolder, string Directory)? _shared;
+
+    /// <summary>The name of a song folder (FrmMain writes it beside each song so another PC finds the song by
+    /// title and folder). Set by the view model, which has the library's folders.</summary>
+    public Func<int, string?>? FolderName { get; set; }
 
     public WorshipListStore(string directory)
         : this(directory, settings: null)
@@ -119,12 +129,17 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
 
         var workingFolder = _settings.Current.General.WorkingFolder;
         if (string.IsNullOrWhiteSpace(workingFolder)) throw new IOException(UiText.Get("WorshipListStore", "NoWorkingFolder"));
-        var shared = ServiceListDocument.WorkingDirectory(Path.Combine(workingFolder, "Admin", "WorshipLists"), ".esw");
-        lock (_migrated)
+        // As Axicultuss sets its list folder once at start (Gf.Paths.WorshipDir): the .esw import and the move of the
+        // profile's lists run once per working folder, not at every save.
+        lock (_sharedLock)
         {
-            if (_migrated.Add(shared)) WorshipListMigration.Run(_directory, notesDirectory, shared, _systemId);
+            if (_shared is { } known && string.Equals(known.WorkingFolder, workingFolder, StringComparison.OrdinalIgnoreCase)
+                && Directory.Exists(known.Directory)) return known.Directory;
+            var shared = ServiceListDocument.WorkingDirectory(Path.Combine(workingFolder, "Admin", "WorshipLists"), ".esw");
+            WorshipListMigration.Run(_directory, notesDirectory, shared, _systemId);
+            _shared = (workingFolder, shared);
+            return shared;
         }
-        return shared;
     }
 
     public Task SaveAsync(string name, IReadOnlyList<LiveQueueItem> items, CancellationToken cancellationToken = default)
@@ -136,27 +151,35 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
     public Task SaveSessionAsync(string name, IReadOnlyList<LiveQueueItem> items, string? format, string? notes, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(items);
-        var path = ResolvePath(name);
-        try
+        var rows = items.ToArray();
+        // Read on the caller's thread: the library's folders belong to the UI.
+        var folders = rows.Select(item => item.SourceFolderNo).OfType<int>().Distinct()
+            .ToDictionary(no => no, no => FolderName?.Invoke(no) ?? "");
+        // The file work (a working folder on a NAS too) stays off the UI thread.
+        return Task.Run(() =>
         {
-            var existing = File.Exists(path) ? ServiceListDocument.ReadJson(File.ReadAllText(path)) : null;
-            // What this app does not keep (the header, the notes, Axicultuss's folder names) stays as the file has it.
-            var document = new ServiceListDocument(ServiceListDocument.CurrentVersion, existing?.SystemId ?? _systemId(),
-                format ?? existing?.FormatData, notes ?? existing?.Notes ?? "",
-                [.. items.Select(item => WorshipListEntries.ToEntry(item, existing))]);
-            lock (_stamps)
+            var path = ResolvePath(name);
+            try
             {
-                _stamps[path] = _stamps.TryGetValue(path, out var read)
-                    ? document.SaveIfUnchanged(path, read)
-                    : document.Save(path); // never opened here: an explicit save under this name
+                var existing = File.Exists(path) ? ServiceListDocument.ReadJson(File.ReadAllText(path)) : null;
+                // What this app does not keep (the header, the notes, Axicultuss's folder names) stays as the file has it.
+                var document = new ServiceListDocument(ServiceListDocument.CurrentVersion, existing?.SystemId ?? _systemId(),
+                    format ?? existing?.FormatData, notes ?? existing?.Notes ?? "",
+                    [.. rows.Select(item => WorshipListEntries.ToEntry(item, existing,
+                        item.SourceFolderNo is int no ? folders[no] : ""))]);
+                lock (_stamps)
+                {
+                    _stamps[path] = _stamps.TryGetValue(path, out var read)
+                        ? document.SaveIfUnchanged(path, read)
+                        : document.Save(path); // never opened here: an explicit save under this name
+                }
             }
-        }
-        catch (Exception ex) when (ex is InvalidDataException or JsonException)
-        {
-            // A damaged or newer file is left for recovery, not written over.
-            throw new IOException(UiText.Format("WorshipListStore", "FormatUnreadable", name), ex);
-        }
-        return Task.CompletedTask;
+            catch (Exception ex) when (ex is InvalidDataException or JsonException)
+            {
+                // A damaged or newer file is left for recovery, not written over.
+                throw new IOException(UiText.Format("WorshipListStore", "FormatUnreadable", name), ex);
+            }
+        }, cancellationToken);
     }
 
     public async Task<IReadOnlyList<LiveQueueItem>> LoadAsync(string name, CancellationToken cancellationToken = default)
@@ -187,14 +210,20 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
         return [.. Directory.GetFiles(directory, "*.json").Select(f => Path.GetFileNameWithoutExtension(f)).Order(StringComparer.OrdinalIgnoreCase)];
     }
 
-    public async Task<string?> LoadLegacyXmlAsync(string name, CancellationToken cancellationToken = default)
+    public Task<string?> LoadLegacyXmlAsync(string name, CancellationToken cancellationToken = default)
+        => ReadListTextAsync(name, remember: true, cancellationToken);
+
+    public Task<string?> ReadLegacyXmlAsync(string name, CancellationToken cancellationToken = default)
+        => ReadListTextAsync(name, remember: false, cancellationToken);
+
+    private async Task<string?> ReadListTextAsync(string name, bool remember, CancellationToken cancellationToken)
     {
         var path = ResolvePath(name);
         byte[] bytes;
         try { bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false); }
         catch (FileNotFoundException) { return null; }
         catch (DirectoryNotFoundException) { return null; }
-        lock (_stamps) _stamps[path] = ServiceListDocument.Stamp(bytes);
+        if (remember) lock (_stamps) _stamps[path] = ServiceListDocument.Stamp(bytes);
         using var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         return await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -208,13 +237,18 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
     }
 
     // FrmManageItemLists files a list under "Trash" in the same folder.
-    public void MoveToTrash(string name) => Archive(Forget(ResolvePath(name)));
+    public void MoveToTrash(string name)
+    {
+        var path = ResolvePath(name);
+        Archive(path);
+        Forget(path);
+    }
 
-    // A list that leaves its name is new to this window when a list of that name comes back.
-    private string Forget(string path)
+    // A list that has left its name is new to this window when a list of that name comes back. Only once it has
+    // left: a list whose move failed is still open and its saves still check the file.
+    private void Forget(string path)
     {
         lock (_stamps) _stamps.Remove(path);
-        return path;
     }
 
     private static void Archive(string source)
@@ -256,7 +290,12 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
         var from = TrashFile(name); // refuses a name that is not a file name before anything is looked up
         // FrmManageItemLists.RestoreBtn_Click: a list of the same name stays; the restored one gets a time stamp.
         var restored = File.Exists(Path.Combine(ListDirectory(), name + ".json")) ? $"{name}_{DateTime.Now:yyyyMMdd_HHmmss}" : name;
-        if (File.Exists(from)) File.Move(from, Forget(Path.Combine(ListDirectory(), restored + ".json")));
+        var to = Path.Combine(ListDirectory(), restored + ".json");
+        if (File.Exists(from))
+        {
+            File.Move(from, to);
+            Forget(to);
+        }
         return restored;
     }
 
@@ -268,8 +307,9 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
 
     public void Delete(string name)
     {
-        var path = Forget(ResolvePath(name));
+        var path = ResolvePath(name);
         if (File.Exists(path)) File.Delete(path);
+        Forget(path);
     }
 
     public void Rename(string oldName, string newName)
@@ -314,11 +354,11 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
 /// <summary>A worship-list row as the shared list file names it (FrmMain: ItemID, Title1, Folder, FormatData).</summary>
 internal static class WorshipListEntries
 {
-    public static ServiceListEntry ToEntry(LiveQueueItem item, ServiceListDocument? existing = null)
+    public static ServiceListEntry ToEntry(LiveQueueItem item, ServiceListDocument? existing = null, string folder = "")
     {
         var (itemId, title, text) = Reference(item);
         var format = item.FormatData ?? "";
-        var entry = new ServiceListEntry(itemId, title, "", item.UseIndividualFormatting ? format : "")
+        var entry = new ServiceListEntry(itemId, title, itemId.StartsWith('D') ? folder : "", item.UseIndividualFormatting ? format : "")
         {
             Text = text,
             // FrmMain has no switched-off format: the row's FormatData is empty, and the format waits here.
@@ -327,7 +367,11 @@ internal static class WorshipListEntries
         // The same row as the file has it keeps Axicultuss's folder name and fields this app does not use.
         var kept = existing?.Items.FirstOrDefault(e => e.ItemId == itemId && (itemId.StartsWith('D') || e.Title == title));
         return kept is null ? entry
-            : kept with { Title = title, FormatData = entry.FormatData, Text = entry.Text, DisabledFormatData = entry.DisabledFormatData };
+            : kept with
+            {
+                Title = title, Folder = kept.Folder is { Length: > 0 } ? kept.Folder : entry.Folder,
+                FormatData = entry.FormatData, Text = entry.Text, DisabledFormatData = entry.DisabledFormatData,
+            };
     }
 
     // FrmMain writes a song as D + id, a passage as B + reference and a file as its type code + "1" with the path as

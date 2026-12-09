@@ -30,8 +30,9 @@ public partial class MainViewModelTests
         await File.WriteAllTextAsync(textFile, "광고 본문");
         using var sut = CreateSut(seedSampleQueue: false, settings: settings,
             worshipLists: new WorshipListStore(Path.Combine(folder.Root, "Own"), settings));
+        sut.Library.Folders.Add(new Axicultus.Wpf.Data.SongFolderSummary(3, "찬송가", true, 0));
         sut.LoadQueue([
-            new LiveQueueItem("song:12", "찬양", LiveItemKinds.Song) { Lyrics = "가사", FormatData = "29=-65536>" },
+            new LiveQueueItem("song:12", "찬양", LiveItemKinds.Song) { Lyrics = "가사", FormatData = "29=-65536>", SourceFolderNo = 3 },
             new LiveQueueItem(@"powerpoint:D:\a\설교.pptx", "설교", LiveItemKinds.PowerPoint) { ContentPath = @"D:\a\설교.pptx" },
             new LiveQueueItem("text-file:1", "광고.txt", LiveItemKinds.Notice) { ContentPath = textFile, Lyrics = "광고 본문" },
             new LiveQueueItem(PassageId, "데살로니가전서 5:8-12", LiveItemKinds.Bible) { Lyrics = "본문", FormatData = "47=40>", UseIndividualFormatting = false },
@@ -48,6 +49,7 @@ public partial class MainViewModelTests
             LegacyListItemKind.TextFile, LegacyListItemKind.BiblePassage, LegacyListItemKind.TextFile);
         rows[0].Reference.SongId.Should().Be(12);
         rows[0].Entry.FormatData.Should().Be("29=-65536>");
+        rows[0].Entry.Folder.Should().Be("찬송가", "FrmMain finds a song of another PC's list by title and folder");
         rows[1].Reference.ContentPath.Should().Be(@"D:\a\설교.pptx");
         rows[2].Reference.ContentPath.Should().Be(textFile);
         rows[3].Reference.BibleReference.Should().Be(PassageId);

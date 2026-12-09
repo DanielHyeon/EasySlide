@@ -199,6 +199,31 @@ public sealed class WorshipListMigrationTests : IDisposable
     }
 
     [Fact]
+    public async Task AMergeReadOrAFailedTrashDoesNotLetASaveGoOverAChangeMadeElsewhere()
+    {
+        var store = new WorshipListStore(Shared);
+        await store.SaveAsync("주일", [new LiveQueueItem("song:7", "찬송", LiveItemKinds.Song)]);
+        (SharedList("주일") with { Notes = "Axicultuss 에서 고침" }).Save(Path.Combine(Shared, "주일.json"));
+
+        (await store.ReadLegacyXmlAsync("주일")).Should().NotBeNull(); // merged into the list on screen, not opened
+        await store.Invoking(s => s.SaveAsync("주일", [])).Should().ThrowAsync<ServiceListChangedException>();
+
+        using (new FileStream(Path.Combine(Shared, "주일.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            store.Invoking(s => s.MoveToTrash("주일")).Should().Throw<IOException>();
+        await store.Invoking(s => s.SaveAsync("주일", [])).Should().ThrowAsync<ServiceListChangedException>("the list is still open here");
+        SharedList("주일").Notes.Should().Be("Axicultuss 에서 고침");
+    }
+
+    [Fact]
+    public async Task ASongRowCarriesItsFolderName()
+    {
+        var store = new WorshipListStore(Shared) { FolderName = no => no == 3 ? "찬송가" : null };
+        await store.SaveAsync("주일", [new LiveQueueItem("song:7", "찬송", LiveItemKinds.Song) { SourceFolderNo = 3 },
+            new LiveQueueItem("song:8", "새 곡", LiveItemKinds.Song)]);
+        SharedList("주일").Items.Select(i => i.Folder).Should().Equal("찬송가", "");
+    }
+
+    [Fact]
     public async Task ADamagedListIsNotWrittenOver()
     {
         var store = new WorshipListStore(Shared);

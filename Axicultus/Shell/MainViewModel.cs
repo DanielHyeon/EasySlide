@@ -796,7 +796,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        var xml = await legacyStore.LoadLegacyXmlAsync(name).ConfigureAwait(true);
+        var xml = await legacyStore.ReadLegacyXmlAsync(name).ConfigureAwait(true);
         if (xml is null)
         {
             return false;
@@ -1158,6 +1158,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _worshipValidator = worshipValidator ?? new WorshipListValidator();
         Media = media;
         Library = library;
+        // A song row carries its folder's name, as FrmMain writes it (another PC finds the song by title and folder).
+        if (worshipLists is WorshipListStore store) store.FolderName = no => Library.Folders.FirstOrDefault(f => f.FolderNo == no)?.Name;
         Bible = bible;
         Search = search;
         PowerPoint = powerPoint;
@@ -3295,9 +3297,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task<string> WriteWorshipListAsync(string name, string notes)
     {
         var rows = Queue.ToArray();
-        var known = _worshipLists.ListNames().Contains(name, StringComparer.OrdinalIgnoreCase);
-        // FrmMain writes its list format into every list; a new list takes the current one.
-        var format = _sessionTemplateFormat is not null || !known ? GetSessionFormat() : null;
+        // FrmMain writes its list format into every list; a new list (and a copy) takes the current one.
+        var current = GetSessionFormat();
+        var format = _sessionTemplateFormat is not null || !_worshipLists.ListNames().Contains(name, StringComparer.OrdinalIgnoreCase) ? current : null;
+        // No UI work after the awaits: SaveCurrentWorshipListNow waits for this on the UI thread.
         try
         {
             await _worshipLists.SaveSessionAsync(name, rows, format, notes).ConfigureAwait(false);
@@ -3307,7 +3310,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             var names = _worshipLists.ListNames().ToHashSet(StringComparer.OrdinalIgnoreCase);
             var copy = WorshipListStore.FreeCopyName(name, names.Contains);
-            await _worshipLists.SaveSessionAsync(copy, rows, format ?? GetSessionFormat(), notes).ConfigureAwait(false);
+            await _worshipLists.SaveSessionAsync(copy, rows, current, notes).ConfigureAwait(false);
             return copy;
         }
     }
@@ -3332,10 +3335,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             catch (Exception) { /* the save that started it reports its own failure */ }
             var notes = CurrentSessionNotes;
             var savedAs = WriteWorshipListAsync(name, notes).GetAwaiter().GetResult();
-            if (savedAs != name) TakeWorshipListCopy(name, savedAs, notes);
             HasPendingWorshipListSave = false;
             WorshipListHasUnsavedChanges = false;
-            return true;
+            if (savedAs == name) return true;
+            // The list changed in Axicultuss: the rows on screen went to a copy, which is now the open list. Clear,
+            // Delete or Restore of the name the operator chose would act on Axicultuss's version, so it stops here.
+            TakeWorshipListCopy(name, savedAs, notes);
+            return false;
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
         {
