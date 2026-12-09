@@ -32,11 +32,13 @@ internal static partial class Program
             .Select(i => new ServiceListEntry(i.SubItems[1].Text, i.Text, "", "")).DistinctBy(e => e.ItemId).Take(3).ToList();
         // Songs of three pages or more from folders in use, when there are three (the format check moves to page 3).
         using (var long3 = Axicultus.SQLite.DbController.GetDataTable(Gf.Paths.MainDbConnection,
-            "select songid, title_1, folderno, lyrics from SONG where folderno > 0 order by songid limit 400"))
+            "select songid, title_1, folderno, lyrics, sequence from SONG where folderno > 0 order by songid"))
         {
             var longRows = long3?.Rows.Cast<System.Data.DataRow>()
                 .Where(r => DataUtil.ObjToInt(r["folderno"]) is int folder && folder < Gf.Folders.Length && Gf.Folders[folder].Use > 0
-                    && r["lyrics"].ToString()!.Replace("\r", "").Split("\n\n").Length >= 4)
+                    && r["lyrics"].ToString()!.Replace("\r", "") is string words
+                    && (words.Split("\n\n").Length >= 4 || System.Text.RegularExpressions.Regex.Matches(words, @"(?m)^\[").Count >= 4)
+                    && r["sequence"].ToString() is not { Length: > 0 and < 3 }) // (a sequence of one or two sections: as many pages)
                 .Take(3).Select(r => new ServiceListEntry("D" + r["songid"], r["title_1"].ToString()!, "", "")).ToList() ?? [];
             if (longRows.Count == 3) rows = longRows;
         }
@@ -326,9 +328,22 @@ internal static partial class Program
         format.PerformClick();
         await Settle(200);
         var sizeBox = Field<NumericUpDown>(form, "Ind_Reg1SizeUpDown")!;
+        var individual = Field<CheckBox>(form, "Ind_checkBox")!;
+        individual.Checked = true; // (the format's boxes are enabled with the item's own format)
+        Call(form, "Ind_checkBox_Action");
+        await Settle(300);
         sizeBox.Focus();
         await Settle(200);
-        bool numberKept = sizeBox.ContainsFocus && !Command(form, Keys.Control | Keys.K) && !search.Focused;
+        bool inNumber = sizeBox.ContainsFocus;
+        bool numberKept = inNumber && !Command(form, Keys.Control | Keys.K) && !search.Focused;
+        individual.Checked = false;
+        Call(form, "Ind_checkBox_Action");
+        var quickFind = Field<ToolStripComboBox>(form, "Main_QuickFind")!;
+        quickFind.Focus();
+        await Settle(200);
+        bool inFind = quickFind.Focused;
+        bool findKept = inFind && !Command(form, Keys.Control | Keys.K) && !search.Focused;
+        numberKept = numberKept && findKept;
         Field<RadioButton>(form, "IndradioButtonText")!.PerformClick();
         bool captionKept = true;
         string captionNote = "no caption tab";
@@ -351,7 +366,8 @@ internal static partial class Program
             await Settle(300);
         }
         Ok(opened && numberKept && captionKept,
-            $"Ctrl+K opens the search from the worship list ({opened}), not from a number box ({numberKept}) nor the caption's direct input ({captionKept}, {captionNote})");
+            $"Ctrl+K opens the search from the worship list ({opened}), not from a number box nor the search-phrase box ({numberKept}: focus {inNumber}, {inFind}) " +
+            $"nor the caption's direct input ({captionKept}, {captionNote})");
 
         // 4.1, 4.2: results grouped worship order, song, Bible; Enter picks a row or adds a song or verses after the selected row.
         Step("liveview search");
