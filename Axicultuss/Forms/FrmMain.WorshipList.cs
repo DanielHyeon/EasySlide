@@ -1031,6 +1031,7 @@ public partial class FrmMain
                 Gf.DocumentSongs[i + 1].Title = Gf.RemoveMusicSym(DataUtil.Trim(Gf.WorshipSongs[i + 1].Title));
                 Gf.DocumentSongs[i + 1].IndexGroup = Gf.WorshipSongs[i + 1].Flag;
                 Gf.DocumentSongs[i + 1].NumberAndInfo = '>' + Gf.ExtractHeaderInfo(Gf.WorshipSongs[i + 1].FormatString, 71, '>');
+                Gf.DocumentSongs[i + 1].Text = Gf.WorshipSongs[i + 1].Text;
             }
             return true;
         }

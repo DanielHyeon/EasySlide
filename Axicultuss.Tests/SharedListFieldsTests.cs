@@ -106,6 +106,37 @@ public class SharedListFieldsTests
     }
 
     [Fact]
+    public void ADocumentOfTheWorshipListPrintsTheTextOfEachTypedRowsOwnEntry()
+    {
+        MonitorPresentationTests.RunOnSta(() =>
+        {
+            // As FrmMain.PrepareWorshipListLyricsForRTF fills the rows from Gf.WorshipSongs (Text from the row's own entry).
+            string Printed(string idString, string text)
+            {
+                var item = new SongSettings();
+                Assert.False(FrmGenerateDoc.LoadItem(item, new Axicultus.Global.DocumentItem { Type = idString[..1], IdString = idString, Title = "공지", Text = text }));
+                return item.CompleteLyrics;
+            }
+
+            Assert.Contains("first notice", Printed("T공지", "first notice\nsecond line"));
+            Assert.Contains("another notice", Printed("T공지", "another notice"));
+            Assert.DoesNotContain("first notice", Printed("T공지", "another notice"));
+            Assert.Contains("typed in Word", Printed("W공지", "typed in Word"));
+
+            var directory = Directory.CreateTempSubdirectory();
+            try
+            {
+                var file = Path.Combine(directory.FullName, "notice.txt");
+                File.WriteAllText(file, "file content");
+                var printed = Printed("T" + file, "first notice");
+                Assert.Contains("file content", printed); // a real file wins
+                Assert.DoesNotContain("first notice", printed);
+            }
+            finally { directory.Delete(true); }
+        });
+    }
+
+    [Fact]
     public void APraiseBookSaveKeepsUnusedFieldsAndNoLongerGrowsTheNotFoundSuffix()
     {
         MonitorPresentationTests.RunOnSta(() =>

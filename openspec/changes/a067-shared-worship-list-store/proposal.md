@@ -82,4 +82,4 @@
 - 그대로 둔 것: 행별 절 순서·DB에 없는 곡의 가사는 저장하지 않는다(절 순서는 a067 전에도 열 때 DB 값으로 덮였다. 가사는 FrmMain처럼 DB에서). 저장 확인 창이 떠 있는 동안의 Axicultuss 저장 실패 알림은 그대로 뜬다.
 
 ### 직접 쓴 글(7)
-Axicultuss의 각 행은 읽은 항목을 `Tag`에 갖고 있다. 미리보기·송출·라이브 쇼가 목록의 행을 불러올 때 **그 행의 항목**의 `text`를 함께 넘기고(`SongSettings.ListEntryText`, 라이브 쇼는 `WorshipSongs[n].Text`), 파일이 없으면 그 글을 내용으로 쓴다(`gfFileHelpers.TypedText`). 항목 ID(`T` + 제목)로 찾지 않으므로 제목이 같은 직접 쓴 글이 둘이어도(예: "공지" 둘) 각 행이 자기 글을 보여 준다. 저장 때는 읽은 항목의 `text`를 그대로 쓴다.
+Axicultuss의 각 행은 읽은 항목을 `Tag`에 갖고 있다. 미리보기·송출·라이브 쇼가 목록의 행을 불러올 때 **그 행의 항목**의 `text`를 함께 넘기고(`SongSettings.ListEntryText`, 라이브 쇼는 `WorshipSongs[n].Text`), 파일이 없으면 그 글을 내용으로 쓴다(`gfFileHelpers.TypedText`). 항목 ID(`T` + 제목)로 찾지 않으므로 제목이 같은 직접 쓴 글이 둘이어도(예: "공지" 둘) 각 행이 자기 글을 보여 준다. 예배 목록으로 만드는 문서(`FrmGenerateDoc`)도 같은 규칙으로 그 행의 글을 찍는다(`DocumentItem.Text`, 파일이 있으면 파일). 저장 때는 읽은 항목의 `text`를 그대로 쓴다.

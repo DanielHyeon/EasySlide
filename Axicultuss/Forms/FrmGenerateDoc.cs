@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
+using Axicultus.Global;
 using Axicultus.Localization;
 using Axicultus.Module;
 using Axicultus.Properties;
@@ -915,14 +916,23 @@ namespace Axicultus;
 
 		private void LoadItem(SongSettings InItem)
 		{
-			string itemType = Gf.DocumentSongs[CurrentSong].Type;
-			string inIDString = Gf.DocumentSongs[CurrentSong].IdString;
-			BibleItem = false;
+			BibleItem = LoadItem(InItem, Gf.DocumentSongs[CurrentSong]);
+		}
+
+		/// <summary>Loads one row of the document into InItem; true for a Bible passage.</summary>
+		internal static bool LoadItem(SongSettings InItem, DocumentItem row)
+		{
+			string itemType = row.Type;
+			string inIDString = row.IdString;
+			bool bibleItem = false;
 			Gf.InitialiseIndividualData(InItem);
+			// a067: a row typed in Axicultus (WPF) with no file prints the text of its own list entry (gfFileHelpers.TypedText).
+			InItem.ListEntryText = row.Text;
+			if (row.Text != null) InItem.Source = ItemSource.WorshipList;
 			if (itemType == "P")
 			{
 				InItem.Type = itemType;
-				InItem.Title = Gf.RTFCheck(Gf.DocumentSongs[CurrentSong].Title);
+				InItem.Title = Gf.RTFCheck(row.Title);
 				InItem.CompleteLyrics = "(Powerpoint File)";
 			}
 			else if (itemType == "D")
@@ -931,25 +941,25 @@ namespace Axicultus;
 			}
 			else if (itemType == "B")
 			{
-				string InTitle = Gf.DocumentSongs[CurrentSong].Title;
-				BibleItem = true;
+				string InTitle = row.Title;
+				bibleItem = true;
 				Gf.LoadIndividualData(InItem, inIDString, "", 0, ref InTitle);
 				InItem.CompleteLyrics = InItem.CompleteLyrics.Replace('\u0098'.ToString(), " ");
 			}
 			else if (itemType == "T")
 			{
-				string InTitle = Gf.DocumentSongs[CurrentSong].Title;
+				string InTitle = row.Title;
 				Gf.LoadIndividualData(InItem, inIDString, "", 0, ref InTitle);
 			}
 			else if (itemType == "I")
 			{
-				string InTitle = Gf.DocumentSongs[CurrentSong].Title;
+				string InTitle = row.Title;
 				Gf.LoadIndividualData(InItem, inIDString, "", 0, ref InTitle);
 				InItem.Title = InTitle;
 			}
 			else if (itemType == "W")
 			{
-				string InTitle = Gf.DocumentSongs[CurrentSong].Title;
+				string InTitle = row.Title;
 				Gf.LoadIndividualData(InItem, inIDString, "", 0, ref InTitle);
 			}
 			InItem.Title = Gf.RTFCheck(InItem.Title);
@@ -958,6 +968,7 @@ namespace Axicultus;
 			InItem.Copyright = Gf.RTFCheck(InItem.Writer + (((InItem.Writer != "") && (InItem.Copyright != "")) ? "; " : "") + InItem.Copyright);
 			InItem.Copyright = InItem.Copyright + ((InItem.Copyright == "") ? "" : " ") + InItem.Show_LicAdminInfo1 + ((InItem.Show_LicAdminInfo1 == "") ? "" : " ") + InItem.Show_LicAdminInfo2;
 			Gf.FormatDisplayLyrics(InItem, PrepareSlides: true, (Gf.PraiseBookFormat.LyricsPattern > 0) ? true : false);
+			return bibleItem;
 		}
 
 }
