@@ -90,6 +90,12 @@ UI/UX 점검 4개를 돌렸다. 근거 문서는 `artifacts/a066-review/` 폴더
     - F11을 누르고 있거나 두 번 누르면 여러 항목이 잇달아 송출됐다. 누를 때마다 송출하고 다음으로 넘어가기 때문이다.
     - 키 자동 반복은 무시한다. 송출이 끝나고 500 ms 안에 다시 오면 무시한다. 시간은 송출이 끝난 때부터 잰다.
     - Shift+F11, 다음 항목 줄의 두 단추, 같은 경로를 쓰는 → 단추(머리글과 막대)에도 같은 가드를 둔다.
+13. **통합 검색의 장 전체 성경 결과는 미리보기에만**
+    - 장만 있고 절이 없는 결과("시 23", "창 1-2")에서 Enter를 누르면 그 장을 미리보기에만 넣는다. 예배 순서에 넣지 않고 송출하지 않는다.
+    - Ctrl+Enter를 눌러도 미리보기에만 넣는다. 운영자가 보지 않은 장 전체가 송출되는 일은 없게 한다.
+    - 운영자는 미리보기에서 슬라이드를 넘겨 보고 F11이나 더블클릭으로 보낸다.
+    - 미리보기는 예배 순서의 성경 항목과 같게 여러 슬라이드로 나눈다(절 수와 맞춤 설정을 따른다). 새로 나누는 코드는 쓰지 않는다. 성경 탭 조회가 미리보기를 만드는 길(`HB_SelectedPassagesChanged` → `LoadItem`)을 그대로 쓴다.
+    - 절 결과("요 3:16", "마 23-24:3")와 곡·예배 순서 결과는 지금과 같다. Enter는 순서에 넣고, Ctrl+Enter는 넣고 송출한다.
 
 ## Non-goals
 - 미리보기 열 삭제(2단계).
@@ -129,4 +135,5 @@ WinForms 구현(`FrmMain.LiveView.cs`, `FrmMain.LiveView.Peek.cs`, `PeekClickFil
   - 상태는 PreviewPairShown으로 저장하고 기본은 한 줄이다.
 - **F11 반복 막기(12번)**: F11 / Shift+F11의 키 자동 반복(lParam bit 30)은 버린다. 송출과 다음 이동을 하는 모든 경로(F11 메뉴, Shift+F11, 줄의 두 단추, → 단추)는 같은 가드를 지난다. 송출이 끝나고 500 ms 안의 두 번째 누름은 버린다.
 - **송출 줄과 선택**: 라이브 가사 목록의 송출 줄 왼쪽에 4 DIP LiveAccent 막대를 둔다. 고른 줄은 SelectionTint #CCE4F7 바탕에 검은 글자다. 미리보기 목록과 예배 순서의 포커스 있는 선택이 해당된다. 고대비에서는 둘 다 쓰지 않는다(D7).
+- **장 전체 성경 검색(13번)**: 절이 없는 참조는 Enter와 Ctrl+Enter 모두 미리보기에만 넣는다. 미리보기는 예배 순서의 성경 항목과 같은 페이지 나누기를 쓴다. 절 참조는 지금처럼 순서에 넣고, Ctrl+Enter면 송출한다.
 - **새 UI 문자열**: PreviewPeekTip, ItemSettingsPeekTip, PeekPinTip, RailLive, NowLiveLabel, SendAgainButton, PreviewPairLabel("다음 (F11)"), OutputPairLabel("송출"), PairGripTip. 바뀐 문자열은 PreviewToggleTip, ItemSettingsToggleTip(Ctrl+[ / Ctrl+]).
