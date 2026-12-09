@@ -414,8 +414,6 @@
   <data name="JumpFolderTip" xml:space="preserve"><value>{0} Folder</value></data>
   <data name="RemoteDesktopWarning" xml:space="preserve"><value>This PC is being used through Remote Desktop (RDP).&#10;&#10;While it is connected, the output screens are not shown on this PC's real monitors. Depending on the Remote Desktop sound setting, OBS can also lose the mixer's sound.&#10;&#10;Closing the Remote Desktop window leaves it this way. To end, open an administrator command prompt, read this session's ID from "{0}" and run "{1}".</value></data>
   <data name="ItemSettingsToggleTip" xml:space="preserve"><value>Collapse or expand the item settings</value></data>
-  <data name="ItemSettingsMenu" xml:space="preserve"><value>Item settings panel</value></data>
-  <data name="PreviewMenu" xml:space="preserve"><value>Preview</value></data>
   <data name="PreviewToggleTip" xml:space="preserve"><value>Collapse or expand the preview</value></data>
   <data name="PreviewRailTitle" xml:space="preserve"><value>Preview</value></data>
   <data name="LiveBadgeOn" xml:space="preserve"><value>● Changes go live at once</value></data>
@@ -423,7 +421,6 @@
   <data name="NextLabel" xml:space="preserve"><value>Next</value></data>
   <data name="NextSendButton" xml:space="preserve"><value>Send next (F11)</value></data>
   <data name="PreviousSendButton" xml:space="preserve"><value>◂ Send previous (Shift+F11)</value></data>
-  <data name="SendPreviousItemMenu" xml:space="preserve"><value>Send the previous item</value></data>
   <data name="UnifiedSearchPlaceholder" xml:space="preserve"><value>Search — songs · Bible · worship order (Ctrl+K)</value></data>
   <data name="SearchGroupOrder" xml:space="preserve"><value>Worship order</value></data>
   <data name="SearchGroupSong" xml:space="preserve"><value>Song</value></data>

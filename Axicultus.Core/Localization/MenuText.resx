@@ -44,9 +44,12 @@
   <data name="View_Refresh" xml:space="preserve"><value>Refresh</value></data>
   <data name="View_ShowNotations" xml:space="preserve"><value>Show Notations in Preview</value></data>
   <data name="View_StatusBar" xml:space="preserve"><value>Status Bar</value></data>
+  <data name="View_ItemSettingsPanel" xml:space="preserve"><value>Item settings panel</value></data>
+  <data name="View_PreviewPane" xml:space="preserve"><value>Preview</value></data>
   <data name="View_Language" xml:space="preserve"><value>Language / 언어</value></data>
   <data name="Output_StartShow" xml:space="preserve"><value>Start Show - Go LIVE</value></data>
   <data name="Output_GoLiveMoveNext" xml:space="preserve"><value>Preview: Go Live, Move Next</value></data>
+  <data name="Output_SendPreviousItem" xml:space="preserve"><value>Send the previous item</value></data>
   <data name="Output_RefreshOutput" xml:space="preserve"><value>Refresh Output</value></data>
   <data name="Output_BlackScreen" xml:space="preserve"><value>Black Screen</value></data>
   <data name="Output_ClearScreen" xml:space="preserve"><value>Clear Screen</value></data>

@@ -307,14 +307,14 @@ public partial class FrmMain
 
     private void AddLiveViewMenu()
     {
-        Menu_ItemSettingsPanel = new ToolStripMenuItem(UiText.Get(nameof(FrmMain), "ItemSettingsMenu")) { Name = "Menu_ItemSettingsPanel", Checked = true };
+        Menu_ItemSettingsPanel = new ToolStripMenuItem(MenuText.View_ItemSettingsPanel) { Name = "Menu_ItemSettingsPanel", Checked = true };
         Menu_ItemSettingsPanel.Click += (_, _) => Guard("collapse or expand the item settings", () => SetItemSettingsShown(!ItemSettingsShown));
-        Menu_PreviewPane = new ToolStripMenuItem(UiText.Get(nameof(FrmMain), "PreviewMenu")) { Name = "Menu_PreviewPane", Checked = true };
+        Menu_PreviewPane = new ToolStripMenuItem(MenuText.View_PreviewPane) { Name = "Menu_PreviewPane", Checked = true };
         Menu_PreviewPane.Click += (_, _) => Guard("collapse or expand the preview", () => SetPreviewShown(!PreviewShown));
         int at = Menu_MainView.DropDownItems.IndexOf(Menu_StatusBar) + 1;
         Menu_MainView.DropDownItems.Insert(at, Menu_PreviewPane);
         Menu_MainView.DropDownItems.Insert(at, Menu_ItemSettingsPanel);
-        Menu_SendPreviousItem = new ToolStripMenuItem(UiText.Get(nameof(FrmMain), "SendPreviousItemMenu")) { Name = "Menu_SendPreviousItem", ShortcutKeys = Keys.Shift | Keys.F11 };
+        Menu_SendPreviousItem = new ToolStripMenuItem(MenuText.Output_SendPreviousItem) { Name = "Menu_SendPreviousItem", ShortcutKeys = Keys.Shift | Keys.F11 };
         Menu_SendPreviousItem.Click += (_, _) => Guard("send the previous item", SendPreviousItem);
         Menu_MainOutput.DropDownItems.Insert(Menu_MainOutput.DropDownItems.IndexOf(Menu_GoLiveWithPreview) + 1, Menu_SendPreviousItem);
     }
