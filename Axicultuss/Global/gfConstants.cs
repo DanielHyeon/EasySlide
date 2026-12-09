@@ -593,12 +593,6 @@ namespace Axicultus;
 
 		private static bool ApplicationFirstRun = false;
 
-		private static DateTime MusicBuildStartTime;
-
-		private static TimeSpan MusicBuildLapseTime = new(0L);
-
-		private static bool MusicBuildContinue = true;
-
 		public static readonly Patterns BackPattern = new();
 
 		public static readonly Color SelectedTextColour = Color.Red;

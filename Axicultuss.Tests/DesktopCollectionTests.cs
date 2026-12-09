@@ -217,4 +217,30 @@ public class MediaIndexTests
             folder.Delete(true);
         }
     }
+
+    [Fact]
+    public void ScanStopsOnceItsDeadlinePassed()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var previousExtensions = Gf.MediaFileExtensions.ToArray();
+        var scan = typeof(Gf).GetMethod("BuildMusicFilesListArray", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        try
+        {
+            Gf.MediaFileExtensions.Clear();
+            Gf.MediaFileExtensions.Add(new Axicultus.Global.MediaExtension { Extension = ".wav" });
+            File.WriteAllBytes(Path.Combine(folder.CreateSubdirectory("Praise").FullName, "Song.wav"), []);
+            Gf.TotalMusicFiles = 0;
+            Assert.False((bool)scan.Invoke(null, [folder.FullName, false, DateTime.Now.AddSeconds(-1)]));
+            Assert.Equal(0, Gf.TotalMusicFiles);
+            Assert.True((bool)scan.Invoke(null, [folder.FullName, false, DateTime.Now.AddSeconds(10)]));
+            Assert.Equal(1, Gf.TotalMusicFiles);
+        }
+        finally
+        {
+            Gf.MediaFileExtensions.Clear();
+            Gf.MediaFileExtensions.AddRange(previousExtensions);
+            Gf.TotalMusicFiles = -1;
+            folder.Delete(true);
+        }
+    }
 }
