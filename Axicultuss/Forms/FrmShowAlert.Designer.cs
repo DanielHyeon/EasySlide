@@ -12,24 +12,20 @@ namespace Axicultus
 		private Button BtnCancel;
 		private Button btnClearHistoryMessage;
 		private Button btnClearHistoryParental;
-		private Button btnClearLyrics;
 		private Button BtnStop1;
 		private Button BtnStop2;
-		private Button LyricsShow;
 		private Button MessageShow;
 		private Button ParentalShow;
 		private ComboBox cbMessageAlert;
 		private ComboBox cbParentalAlert;
 		private GroupBox groupBox1;
 		private GroupBox groupBox2;
-		private GroupBox groupBox3;
 		private IContainer components = null;
 		private Label label1;
 		private Label label2;
 		private Label label3;
 		private Panel panel1;
 		private Panel panel2;
-		private RichTextBox tbLyricsAlert;
 		private TextBox ParentalPrefix;
 		private Timer TimerRestoreWindow;
 		private ToolStrip toolStripMessageBtns;
@@ -81,17 +77,12 @@ private void InitializeComponent()
             ParentalShow = new Button();
             TimerRestoreWindow = new Timer(components);
             BtnCancel = new Button();
-            groupBox3 = new GroupBox();
-            LyricsShow = new Button();
-            btnClearLyrics = new Button();
-            tbLyricsAlert = new RichTextBox();
             groupBox1.SuspendLayout();
             panel2.SuspendLayout();
             toolStripMessageBtns.SuspendLayout();
             groupBox2.SuspendLayout();
             panel1.SuspendLayout();
             toolStripParentalBtns.SuspendLayout();
-            groupBox3.SuspendLayout();
             SuspendLayout();
             //
             // groupBox1
@@ -383,7 +374,7 @@ private void InitializeComponent()
             // BtnCancel
             //
             BtnCancel.DialogResult = DialogResult.Cancel;
-            BtnCancel.Location = new Point(172, 443);
+            BtnCancel.Location = new Point(172, 317);
             BtnCancel.Margin = new Padding(4, 5, 4, 5);
             BtnCancel.Name = "BtnCancel";
             BtnCancel.Size = new Size(107, 37);
@@ -391,66 +382,12 @@ private void InitializeComponent()
             BtnCancel.Text = "Close";
             BtnCancel.Click += BtnCancel_Click;
             //
-            // groupBox3
-            //
-            groupBox3.BackColor = SystemColors.Control;
-            groupBox3.Controls.Add(LyricsShow);
-            groupBox3.Controls.Add(btnClearLyrics);
-            groupBox3.Controls.Add(tbLyricsAlert);
-            groupBox3.Location = new Point(11, 312);
-            groupBox3.Margin = new Padding(4, 5, 4, 5);
-            groupBox3.Name = "groupBox3";
-            groupBox3.Padding = new Padding(4, 5, 4, 5);
-            groupBox3.Size = new Size(409, 118);
-            groupBox3.TabIndex = 6;
-            groupBox3.TabStop = false;
-            groupBox3.Text = "Lyrics Monitor Alert";
-            //
-            // LyricsShow
-            //
-            LyricsShow.DialogResult = DialogResult.Cancel;
-            LyricsShow.Image = Resources.Tick;
-            LyricsShow.Location = new Point(285, 29);
-            LyricsShow.Margin = new Padding(4, 5, 4, 5);
-            LyricsShow.Name = "LyricsShow";
-            LyricsShow.Size = new Size(108, 37);
-            LyricsShow.TabIndex = 7;
-            LyricsShow.Text = "Send";
-            LyricsShow.TextAlign = ContentAlignment.MiddleRight;
-            LyricsShow.TextImageRelation = TextImageRelation.ImageBeforeText;
-            LyricsShow.Click += LyricsShow_Click;
-            //
-            // btnClearLyrics
-            //
-            btnClearLyrics.Image = Resources.Delete;
-            btnClearLyrics.Location = new Point(285, 72);
-            btnClearLyrics.Margin = new Padding(4, 5, 4, 5);
-            btnClearLyrics.Name = "btnClearLyrics";
-            btnClearLyrics.Size = new Size(108, 37);
-            btnClearLyrics.TabIndex = 8;
-            btnClearLyrics.Text = "Clear";
-            btnClearLyrics.TextAlign = ContentAlignment.MiddleRight;
-            btnClearLyrics.TextImageRelation = TextImageRelation.ImageBeforeText;
-            btnClearLyrics.Click += btnClearLyrics_Click;
-            //
-            // tbLyricsAlert
-            //
-            tbLyricsAlert.Location = new Point(13, 29);
-            tbLyricsAlert.Margin = new Padding(4, 5, 4, 5);
-            tbLyricsAlert.Name = "tbLyricsAlert";
-            tbLyricsAlert.ScrollBars = RichTextBoxScrollBars.Vertical;
-            tbLyricsAlert.Size = new Size(263, 75);
-            tbLyricsAlert.TabIndex = 0;
-            tbLyricsAlert.Text = "";
-            tbLyricsAlert.Enter += tbLyricsAlert_Enter;
-            //
             // FrmShowAlert
             //
             AcceptButton = BtnCancel;
             AutoScaleDimensions = new SizeF(8F, 20F);
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(436, 502);
-            Controls.Add(groupBox3);
+            ClientSize = new Size(436, 376);
             Controls.Add(groupBox2);
             Controls.Add(BtnCancel);
             Controls.Add(groupBox1);
@@ -472,7 +409,6 @@ private void InitializeComponent()
             panel1.ResumeLayout(false);
             toolStripParentalBtns.ResumeLayout(false);
             toolStripParentalBtns.PerformLayout();
-            groupBox3.ResumeLayout(false);
             ResumeLayout(false);
         }
 

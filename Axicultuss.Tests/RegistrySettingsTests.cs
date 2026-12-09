@@ -95,28 +95,6 @@ public class RegistrySettingsTests
         Assert.Equal(0, store.Values[("monitors", flag)]);
     }
 
-    [Fact]
-    public void UsesTheSavedNotationsFontSizeOnReloadAndSupportsThePreviousKey()
-    {
-        const string fontSize = "LyricsMonitorNotationsFontSize";
-        var store = new MemoryStore();
-        var settings = new RegistrySettings(store, _ => { });
-        Assert.Equal(22, MonitorRegistrySettings.ReadNotationsFontSize(settings));
-
-        store.Values[("options", fontSize)] = 24;
-        Assert.Equal(24, MonitorRegistrySettings.ReadNotationsFontSize(settings));
-
-        MonitorRegistrySettings.SaveNotationsFontSize(settings, 32);
-        var restarted = new RegistrySettings(store, _ => { });
-
-        Assert.Equal(32, MonitorRegistrySettings.ReadNotationsFontSize(restarted));
-        Assert.Equal(32, store.Values[("monitors", fontSize)]);
-        Assert.Equal(24, store.Values[("options", fontSize)]);
-
-        store.Values[("monitors", fontSize)] = 99;
-        Assert.Equal(20, MonitorRegistrySettings.ReadNotationsFontSize(restarted));
-    }
-
     [Theory]
     [InlineData(45, 45)]
     [InlineData(999, 999)]

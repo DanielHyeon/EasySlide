@@ -16,35 +16,54 @@ public sealed class KeyScreenWiringTests
 {
     private static readonly CaptionScreen Spare = new(new(-28720, -30000, 480, 270), new(-28720, -30000, 480, 270), 1, false, @"\\.\DISPLAY3");
 
-    // The congregation output and the lyrics monitor, each only while it is in use.
+    // The congregation output, only while it is in use.
     [Fact]
-    public void TheOutputAreasAreTheShowAndTheLyricsMonitor()
+    public void TheOutputAreaIsTheShow()
     {
         var output = new MonitorPlacement(@"\\.\DISPLAY2", new Rectangle(1920, 0, 1920, 1080), Enabled: true);
-        var lyrics = new MonitorPlacement(@"\\.\DISPLAY3", new Rectangle(3840, 0, 1280, 1024), Enabled: true);
-        Assert.Equal([new CaptionOutputArea(new Sw.Rect(1920, 0, 1920, 1080)), new CaptionOutputArea(new Sw.Rect(3840, 0, 1280, 1024), Congregation: false)],
-            FrmMain.OutputAreas(output, lyrics, default, null));
-        Assert.Equal([new CaptionOutputArea(new Sw.Rect(3840, 0, 1280, 1024), Congregation: false)],
-            FrmMain.OutputAreas(output with { Enabled = false }, lyrics, default, null));
-        Assert.Empty(FrmMain.OutputAreas(output with { Enabled = false }, lyrics with { Bounds = Rectangle.Empty }, default, null));
+        Assert.Equal([new CaptionOutputArea(new Sw.Rect(1920, 0, 1920, 1080))], FrmMain.OutputAreas(output, default, null));
+        Assert.Empty(FrmMain.OutputAreas(output with { Enabled = false }, default, null));
     }
 
-    // a064: a saved lyrics monitor is no output until a show opens its window (the key screen refused that monitor with no
-    // show running); while the window is open it is one, where the window is.
+    // a060: the lyrics monitor is gone. A spare monitor that an old lyrics-monitor setting still names (with the old
+    // "use another monitor" flag on) is no output of the app: the key screen may go on it, while the show's monitor and
+    // the main window's stay refused.
     [Fact]
-    public void TheLyricsMonitorCountsOnlyWhileItsWindowIsOpen() => MonitorPresentationTests.RunOnSta(() =>
+    public void ASpareMonitorIsFreeForTheKeyScreen()
     {
-        using var show = new FrmLaunchShow();
-        Assert.Null(show.LiveLyricsArea);
-        var bounds = new Rectangle(-28720, -30000, 480, 270);
-        var window = new FrmLyricsScreen(new MonitorPlacement(@"\\.\DISPLAY3", bounds, true), new RegistrySettings(new RegistrySettingsTests.MemoryStore(), _ => { }));
-        // (as OpenLyricsMonitor puts it during a show; opening it for real reads the app's settings)
-        typeof(FrmLaunchShow).GetField("lyricsWindow", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(show, window);
-        Assert.Equal(new MonitorPlacement(@"\\.\DISPLAY3", bounds, true), show.LiveLyricsArea);
-        show.CloseLyricsMonitor();
-        Assert.True(window.IsDisposed);
-        Assert.Null(show.LiveLyricsArea);
-    });
+        CaptionScreen main = new(new(0, 0, 1920, 1080), new(0, 0, 1920, 1040), 1, true, @"\\.\DISPLAY1");
+        CaptionScreen show = new(new(1920, 0, 1920, 1080), new(1920, 0, 1920, 1080), 1, false, @"\\.\DISPLAY2");
+        CaptionScreen spare = new(new(3840, 0, 1280, 1024), new(3840, 0, 1280, 1024), 1, false, @"\\.\DISPLAY3");
+        CaptionScreen[] screens = [main, show, spare];
+        MonitorDevice[] displays = [new(main.Name, new Rectangle(0, 0, 1920, 1080), true), new(show.Name, new Rectangle(1920, 0, 1920, 1080), false),
+            new(spare.Name, new Rectangle(3840, 0, 1280, 1024), false)];
+        var output = MonitorLayout.ResolveOutput(displays, show.Name, true, false);
+        var outputs = FrmMain.OutputAreas(output, FrmMain.MediaMonitor(displays, "", output, wide: false), null);
+        var mainWindow = new Sw.Rect(100, 100, 1200, 800);
+
+        Assert.Null(CaptionKeyScreen.Refusal(spare, screens, mainWindow, outputs));
+        Assert.Equal("KeyOnOutput", CaptionKeyScreen.Refusal(show, screens, mainWindow, outputs));
+        Assert.Equal("KeyOnMainWindow", CaptionKeyScreen.Refusal(main, screens, mainWindow, outputs));
+    }
+
+    // a060: nothing reads the old lyrics-monitor settings any more (they may stay in the registry: harmless), and there is no
+    // lyrics monitor window to open.
+    [Fact]
+    public void TheOldLyricsMonitorSettingsAreNotRead()
+    {
+        Assert.Null(typeof(FrmMain).Assembly.GetType("Axicultus.FrmLyricsScreen"));
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(dir.FullName, "Axicultus.sln")))
+            dir = dir.Parent ?? throw new InvalidOperationException($"Axicultus.sln is not above {AppContext.BaseDirectory}: run the tests from the repo's own bin.");
+        foreach (string file in Directory.EnumerateFiles(Path.Combine(dir.FullName, "Axicultuss"), "*.cs", SearchOption.AllDirectories))
+        {
+            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") || file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+                continue;
+            string source = File.ReadAllText(file);
+            foreach (string key in new[] { "\"LyricsMonitorName\"", "\"AlwaysTrySecondaryLyricsMonitor\"", "\"LyricsMonitorOption", "\"ShowLyricsMonitorAlertBox\"" })
+                Assert.False(source.Contains(key, StringComparison.Ordinal), $"{file} reads the old setting {key}");
+        }
+    }
 
     // Code review 3: the media monitor (the options' media output monitor, and the live media window's monitor, which an
     // item can set) is another output screen.
@@ -52,13 +71,12 @@ public sealed class KeyScreenWiringTests
     public void TheMediaMonitorsAreOtherOutputs()
     {
         var output = new MonitorPlacement(@"\\.\DISPLAY2", new Rectangle(1920, 0, 1920, 1080), Enabled: true);
-        var lyrics = new MonitorPlacement(null!, Rectangle.Empty, Enabled: false);
         var media = new MonitorPlacement(@"\\.\DISPLAY3", new Rectangle(3840, 0, 1280, 720), Enabled: true);
         var live = new MonitorPlacement(@"\\.\DISPLAY4", new Rectangle(5120, 0, 1280, 720), Enabled: true);
         Assert.Equal([new CaptionOutputArea(new Sw.Rect(1920, 0, 1920, 1080)), new CaptionOutputArea(new Sw.Rect(3840, 0, 1280, 720), Congregation: false),
                 new CaptionOutputArea(new Sw.Rect(5120, 0, 1280, 720), Congregation: false)],
-            FrmMain.OutputAreas(output, lyrics, media, live));
-        Assert.Equal([new CaptionOutputArea(new Sw.Rect(1920, 0, 1920, 1080))], FrmMain.OutputAreas(output, lyrics, media with { Enabled = false }, null));
+            FrmMain.OutputAreas(output, media, live));
+        Assert.Equal([new CaptionOutputArea(new Sw.Rect(1920, 0, 1920, 1080))], FrmMain.OutputAreas(output, media with { Enabled = false }, null));
         // The options' media monitor as the show places media without an item's own (MonitorLayout.ResolveMedia).
         MonitorDevice[] displays = [new(@"\\.\DISPLAY2", new Rectangle(1920, 0, 1920, 1080), false), new(@"\\.\DISPLAY3", new Rectangle(3840, 0, 1280, 720), false)];
         Assert.Equal(@"\\.\DISPLAY3", FrmMain.MediaMonitor(displays, @"\\.\DISPLAY3", output, wide: true).DeviceName);

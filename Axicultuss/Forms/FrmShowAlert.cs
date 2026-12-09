@@ -56,7 +56,6 @@ namespace Axicultus;
 			Message_Flash.Checked = Gf.MessageAlert.Flash;
 			Message_Scroll.Checked = Gf.MessageAlert.Scroll;
 			Message_Transparent.Checked = Gf.MessageAlert.Transparent;
-			tbLyricsAlert.Text = Gf.Alert.LyricsDetails;
 			TimerRestoreWindow.Start();
 		}
 
@@ -162,27 +161,5 @@ namespace Axicultus;
 		private void cbMessageAlert_Enter(object sender, EventArgs e)
 		{
 			base.AcceptButton = MessageShow;
-		}
-
-		private void tbLyricsAlert_Enter(object sender, EventArgs e)
-		{
-			base.AcceptButton = LyricsShow;
-		}
-
-		private void LyricsShow_Click(object sender, EventArgs e)
-		{
-			Gf.Alert.LyricsDetails = DataUtil.Trim(tbLyricsAlert.Text);
-			if (!(Gf.Alert.LyricsDetails == ""))
-			{
-				tbLyricsAlert.Text = DataUtil.Trim(tbLyricsAlert.Text);
-				this.OnMessage(2, "");
-			}
-		}
-
-		private void btnClearLyrics_Click(object sender, EventArgs e)
-		{
-			tbLyricsAlert.Text = "";
-			Gf.Alert.LyricsDetails = "";
-			this.OnMessage(2, "");
 		}
 	}

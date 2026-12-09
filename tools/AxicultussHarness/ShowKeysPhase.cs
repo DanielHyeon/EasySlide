@@ -23,7 +23,7 @@ internal static partial class Program
             if (!pass) _failed++;
             Log("SHOWKEYS", (pass ? "PASS " : "FAIL ") + what);
         }
-        var output = DisplayInfo.ResolveLaunchDisplays().Output;
+        var output = DisplayInfo.ResolveLaunchDisplays();
         if (!output.Enabled || !output.IsDual)
         {
             Log("SHOWKEYS", $"NOTE SKIPPED: no dual-monitor output in the copy ({output})");
@@ -37,7 +37,7 @@ internal static partial class Program
             .Select(i => new ServiceListEntry(i.SubItems[1].Text, i.Text, "", "")).DistinctBy(e => e.ItemId).Take(3).ToList();
         if (rows.Count < 3) { Ok(false, $"the songs list has three songs (it has {rows.Count})"); return; }
         // Songs with chords from folders in use (a song of an unused folder is "not found" at show start: a modal dialog),
-        // when there are three, so the lyrics monitor shows chord lines.
+        // when there are three.
         using (var withChords = Axicultus.SQLite.DbController.GetDataTable(Gf.Paths.MainDbConnection,
             "select songid, title_1, folderno from SONG where folderno > 0 and msc is not null and msc <> '' order by songid"))
         {
@@ -55,11 +55,6 @@ internal static partial class Program
         form.CopyPreviewToOutput();
         await Settle(1000);
 
-        // The lyrics monitor's style for this run only (the copy's settings file is not written): bold, chords at 3/4.
-        var monitorStyle = Gf.LyricsMonitor;
-        var styleBefore = (monitorStyle.Bold, monitorStyle.NotationsFontSize);
-        monitorStyle.Bold = true;
-        monitorStyle.NotationsFontSize = Math.Max(8, monitorStyle.FontSize * 3 / 4);
         var goLive = typeof(FrmMain).GetMethod("GoLive", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(bool)])!;
         var moveToItem = typeof(FrmMain).GetMethod("MoveToItem", BindingFlags.Instance | BindingFlags.NonPublic,
             [typeof(SongSettings), typeof(KeyDirection), typeof(int), typeof(bool)])!;
@@ -96,33 +91,18 @@ internal static partial class Program
             await Settle(1000);
             Ok(LiveIsOutput() && Gf.OutputItem.CurItemNo == 2 && Gf.LiveItem.CurSlide == 1, $"restart current item: item 2 from its first page ({Where()})");
 
-            Step("showkeys lyrics monitor");
-            // The lyrics monitor's lyrics in its font style, and chord lines (" »") in the chord size (Gf refactoring B, (가)).
-            if (Application.OpenForms.OfType<FrmLyricsScreen>().FirstOrDefault() is not { } lyricsScreen)
-                Log("SHOWKEYS", "NOTE no lyrics monitor window open: its fonts are not checked");
-            else
-            {
-                var monitorLyrics = Field<RichTextBox>(lyricsScreen, "OutputLyrics")!;
-                string lyricsText = monitorLyrics.Text;
-                Ok(lyricsText.Length > 0 && monitorLyrics.Font.Style == Gf.LyricsMonitor.Style,
-                    $"the lyrics monitor shows the live item's lyrics ({lyricsText.Length} characters) in its font style {monitorLyrics.Font.Style} (settings: {Gf.LyricsMonitor.Style})");
-                int chordLine = lyricsText.IndexOf(" »", StringComparison.Ordinal);
-                if (chordLine < 0) Log("SHOWKEYS", $"NOTE the live item has no chord lines on the lyrics monitor (notations {Gf.LyricsMonitor.ShowNotations}): the chord size is not checked");
-                else
-                {
-                    int lineStart = lyricsText.LastIndexOf('\n', chordLine) + 1;
-                    int lyricLine = lyricsText.IndexOf('\n', chordLine) + 1;
-                    monitorLyrics.Select(lineStart, 1);
-                    float chordSize = monitorLyrics.SelectionFont!.Size;
-                    monitorLyrics.Select(lyricLine, 1);
-                    float lyricSize = monitorLyrics.SelectionFont!.Size;
-                    monitorLyrics.SelectionLength = 0;
-                    float expected = lyricSize * Gf.LyricsMonitor.NotationScale;
-                    await Settle(1500); // (the window repaints after the font changes: a capture right away can miss text)
-                    Picture(lyricsScreen, "lyrics-monitor"); // (the chord lines over their lyrics, for a person to look at)
-                    Ok(Math.Abs(chordSize - expected) <= 1f, $"the chord lines are {chordSize:0.0} pt against the lyrics' {lyricSize:0.0} pt (scale {Gf.LyricsMonitor.NotationScale:0.00}: {expected:0.0})");
-                }
-            }
+            Step("showkeys no lyrics monitor");
+            // a060: the show opens no window but its own on another monitor: a monitor that neither the show window nor the
+            // main form is on gets no window of the app (the removed lyrics monitor opened itself on one). The media windows
+            // are left out: the media output monitor setting may put them on a third monitor.
+            var screens = Screen.AllScreens;
+            var showWindow = Field<FrmLaunchShow>(form, "LiveShow")!;
+            var used = new[] { Screen.FromControl(showWindow).DeviceName, Screen.FromControl(form).DeviceName };
+            var spareScreens = screens.Where(screen => !used.Contains(screen.DeviceName)).ToList();
+            var onSpare = Application.OpenForms.Cast<Form>().Where(open => open.Visible && open != form && open != showWindow && open is not FrmLaunchMediaPlayer
+                && spareScreens.Any(screen => screen.Bounds.IntersectsWith(open.Bounds))).Select(open => $"{open.GetType().Name} {open.Bounds}").ToList();
+            Ok(onSpare.Count == 0, $"no window of the app on a spare monitor during the show (spare: {(spareScreens.Count == 0 ? "none" : string.Join(", ", spareScreens.Select(screen => $"{screen.DeviceName} {screen.Bounds}")))}; " +
+                $"open: {string.Join(", ", Application.OpenForms.Cast<Form>().Where(open => open.Visible).Select(open => $"{open.GetType().Name} {open.Bounds}"))}){(onSpare.Count > 0 ? ": " + string.Join(", ", onSpare) : "")}");
 
             Step("showkeys alerts");
             // The three alert styles as loaded at start, against the copy's settings read by the rules the loader had
@@ -163,7 +143,6 @@ internal static partial class Program
         catch (Exception ex) { HarnessError("the showkeys phase", ex); }
         finally
         {
-            (monitorStyle.Bold, monitorStyle.NotationsFontSize) = styleBefore;
             Step("showkeys stop");
             if (Gf.Show.Running)
             {

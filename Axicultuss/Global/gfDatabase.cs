@@ -534,7 +534,6 @@ namespace Axicultus;
 			ReferencePick.Load();
 			Monitors.Load();
 			MediaOutput.Load();
-			LyricsMonitor.Load();
 			MediaFileExtensions.Clear();
 			LoadMusicExtArray();
 			Find.Load();

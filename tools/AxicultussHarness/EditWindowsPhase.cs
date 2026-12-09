@@ -172,6 +172,53 @@ internal static partial class Program
         Gf.LoadLicAdminDetails();
         Ok(Gf.LicenseAdministrators[4].Name == name0 && Gf.LicenseAdministrators[4].Number == number0 && Open<FrmOptions>() == null,
             $"administrator 4 is back to '{name0}' / '{number0}' and the options window is closed");
+
+        // a060: where the lyrics monitor's parts were (the options' Main Window and Monitors tabs, the alert window, the main
+        // window's output area), the rest lies inside its container without overlapping; pictures for a person to look at.
+        Step("editwindows:no lyrics monitor");
+        string Overlaps(Control parent)
+        {
+            var boxes = parent.Controls.Cast<Control>().Where(c => c.Visible || !parent.Visible).ToList();
+            var found = boxes.SelectMany((a, i) => boxes.Skip(i + 1).Where(b => a.Bounds.IntersectsWith(b.Bounds)).Select(b => $"{a.Name}/{b.Name}"))
+                .Concat(boxes.Where(c => !parent.ClientRectangle.Contains(c.Bounds)).Select(c => $"{c.Name} {c.Bounds} outside {parent.ClientRectangle}"));
+            return string.Join(", ", found);
+        }
+        using (var options = new FrmOptions())
+        {
+            options.Show();
+            await Settle(300);
+            var tabs = Field<TabControl>(options, "tabControl1")!;
+            foreach (string page in new[] { "tabPageMainWindow", "tabPageMonitors" })
+            {
+                var tab = Field<TabPage>(options, page)!;
+                tabs.SelectedTab = tab;
+                await Settle(300);
+                Picture(options, "options-" + page);
+                string problems = Overlaps(tab);
+                Ok(problems.Length == 0, $"the options' {tab.Text} tab: its groups lie inside it without overlapping ({string.Join(", ", tab.Controls.Cast<Control>().Select(c => $"{c.Name} {c.Bounds}"))}){(problems.Length > 0 ? ": " + problems : "")}");
+            }
+            options.Close();
+        }
+        using (var alert = new FrmShowAlert())
+        {
+            alert.Show();
+            await Settle(300);
+            Picture(alert, "alert");
+            string problems = Overlaps(alert);
+            var close = Field<Button>(alert, "BtnCancel")!;
+            var parental = Field<GroupBox>(alert, "groupBox2")!;
+            Ok(problems.Length == 0 && close.Top > parental.Bottom && alert.ClientSize.Height - close.Bottom < 40,
+                $"the alert window: two alert groups and Close below them without a gap ({string.Join(", ", alert.Controls.Cast<Control>().Select(c => $"{c.Name} {c.Bounds}"))}, client {alert.ClientSize}){(problems.Length > 0 ? ": " + problems : "")}");
+            alert.Close();
+        }
+        await Settle(300);
+        var outputBottom = Field<Panel>(form, "panelOutputBottom")!;
+        var holder = Field<Panel>(form, "OutputHolder")!;
+        Picture(form, "output-area");
+        int below = outputBottom.Height - holder.Bottom, above = holder.Top;
+        Ok(outputBottom.Controls.Count == 2 && Math.Abs(below - above) <= holder.Height / 40 + 2,
+            $"the output area holds the output picture only, centred top to bottom ({above} px above, {below} px below; {string.Join(", ", outputBottom.Controls.Cast<Control>().Select(c => c.Name))})");
+        Ok(Open<FrmOptions>() == null && Open<FrmShowAlert>() == null, "the options and alert windows are closed again");
     }
 
     private static void ListFormatPhase()
@@ -207,24 +254,15 @@ internal static partial class Program
         var findLoaded = (find.InTitle, find.InContents, find.InSongNumber, find.InBookRef, find.InUserRef, find.InLicAdmin, find.InWriter, find.InCopyright, find.UseDates);
         Check(findLoaded == findExpected && find.DateFrom <= find.DateTo, $"the find options as loaded {findLoaded} are what the copy's settings give {findExpected} (dates {find.DateFrom:yyyy-MM-dd} to {find.DateTo:yyyy-MM-dd})");
 
-        // The lyrics monitor's style as loaded at start, against the copy's settings read by the old rules (Gf refactoring B).
-        int Int(string section, string key, int fallback) => DataUtil.ObjToInt(RegUtil.GetRegValue(section, key, fallback));
-        var lm = Gf.LyricsMonitor;
-        int size = Int("monitors", "LyricsMonitorFontSize", 22), format = Int("options", "LyricsMonitorFontFormat", 0);
-        var lmExpected = (Int("monitors", "LyricsMonitorShowNotations", 1) > 0, size is < 8 or > 40 ? 20 : size, format is < 0 or > 7 ? 0 : format);
-        var lmLoaded = (lm.ShowNotations, lm.FontSize, lm.FontFormat);
-        Check(lmLoaded == lmExpected && lm.Bold == ((lmExpected.Item3 & 1) != 0) && lm.TextColour.ToArgb() == Int("monitors", "LyricsMonitorTextColour", Gf.BlackScreenColour.ToArgb()),
-            $"the lyrics monitor style as loaded {lmLoaded} is what the copy's settings give {lmExpected} (text colour {lm.TextColour.ToArgb():X8})");
-
         // The monitor placement as loaded at start, against the copy's settings read by the old rules (Gf refactoring C).
+        int Int(string section, string key, int fallback) => DataUtil.ObjToInt(RegUtil.GetRegValue(section, key, fallback));
         var mon = Gf.Monitors;
         int Clamp(int value, int low, int high, int fallback) => value < low || value > high ? fallback : value;
         int DualValue(string key, int fallback) => MonitorRegistrySettings.ReadDualMonitorValue(RegUtil.Settings, key, fallback);
-        var monExpected = (RegUtil.GetRegValue("options", "OutputmonitorName", MonitorLayout.Auto), RegUtil.GetRegValue("options", "LyricsMonitorName", "None"),
+        var monExpected = (RegUtil.GetRegValue("options", "OutputmonitorName", MonitorLayout.Auto),
             DualValue(RegUtil.Reg_DMAlwaysUse, 1) > 0, Int("monitors", "IsMonitorWide", 0) > 0, Clamp(DualValue(RegUtil.Reg_DMOption, 0), 0, 1, 0),
-            Clamp(DualValue(RegUtil.Reg_DMOptionCusWidth, 1), 1, 9999, 100), Int("monitors", "AlwaysTrySecondaryLyricsMonitor", 1) > 0,
-            Clamp(Int("monitors", "LyricsMonitorOption", 0), 0, 1, 0), Clamp(Int("monitors", "LyricsMonitorOptionCustomWidth", 1), 1, 9999, 100));
-        var monLoaded = (mon.OutputName, mon.LyricsName, mon.OutputUseSecondary, mon.Wide, mon.OutputOption, mon.OutputCustomWidth, mon.LyricsUseSecondary, mon.LyricsOption, mon.LyricsCustomWidth);
+            Clamp(DualValue(RegUtil.Reg_DMOptionCusWidth, 1), 1, 9999, 100));
+        var monLoaded = (mon.OutputName, mon.OutputUseSecondary, mon.Wide, mon.OutputOption, mon.OutputCustomWidth);
         Check(monLoaded == monExpected, $"the monitor placement as loaded {monLoaded} is what the copy's settings give {monExpected}");    }
 
     // A songs folder (not search results) with at least minSongs songs in the main window's songs list.

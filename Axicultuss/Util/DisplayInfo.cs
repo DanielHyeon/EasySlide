@@ -10,38 +10,29 @@ namespace Axicultus.Util;
 internal class DisplayInfo
 {
     internal static MonitorPlacement Output { get; private set; }
-    internal static MonitorPlacement Lyrics { get; private set; }
     internal static string ActiveOutputMonitorName => Output.DeviceName ?? MonitorLayout.None;
 
     internal static MonitorDevice[] GetDisplays() => [.. Screen.AllScreens
         .Where(screen => screen.Bounds.Width > 0 && screen.Bounds.Height > 0)
         .Select(screen => new MonitorDevice(screen.DeviceName, screen.Bounds, screen.Primary))];
 
-    internal static (MonitorPlacement Output, MonitorPlacement Lyrics) ResolveLaunchDisplays()
+    internal static MonitorPlacement ResolveLaunchDisplays()
     {
         var displays = GetDisplays();
         bool custom = Gf.Monitors.OutputOption == 1;
-        bool wide = Gf.Monitors.Wide;
         Point? outputOrigin = custom ? new Point(Gf.Monitors.OutputCustomLeft, Gf.Monitors.OutputCustomTop) : null;
-        var output = MonitorLayout.ResolveOutput(displays, Gf.Monitors.OutputName, Gf.Monitors.OutputUseSecondary, wide,
+        return MonitorLayout.ResolveOutput(displays, Gf.Monitors.OutputName, Gf.Monitors.OutputUseSecondary, Gf.Monitors.Wide,
             outputOrigin, Gf.Monitors.OutputCustomWidth, Gf.Monitors.OutputCustomAsSingle);
-        Point? lyricsOrigin = Gf.Monitors.LyricsOption == 1 ? new Point(Gf.Monitors.LyricsCustomLeft, Gf.Monitors.LyricsCustomTop) : null;
-        string operatorDisplayName = FrmMain.frmMain is { IsHandleCreated: true, IsDisposed: false } main
-            ? Screen.FromHandle(main.Handle).DeviceName : null;
-        var lyrics = MonitorLayout.ResolveLyrics(displays, Gf.Monitors.LyricsName, Gf.Monitors.LyricsUseSecondary, wide,
-            output, lyricsOrigin, Gf.Monitors.LyricsCustomWidth, operatorDisplayName);
-        return (output, lyrics);
     }
 
     public static void SizeLaunchDisplay() => ApplyLaunchDisplays(ResolveLaunchDisplays());
 
-    internal static void ApplyLaunchDisplays((MonitorPlacement Output, MonitorPlacement Lyrics) placement)
+    internal static void ApplyLaunchDisplays(MonitorPlacement output)
     {
-        (Output, Lyrics) = placement;
+        Output = output;
         Gf.OutputScreen.Apply(Output.Bounds, Output.IsDual,
             UiText.Get(nameof(DisplayInfo), !Output.Enabled ? "NoOutputMonitor" : Gf.Monitors.OutputOption == 1 ? "CustomMonitorMode"
-                : Output.IsDual ? "DualMonitorMode" : "SingleMonitorMode"),
-            Lyrics.Bounds.Width);
+                : Output.IsDual ? "DualMonitorMode" : "SingleMonitorMode"));
     }
 
     public static Screen getPrimaryDisplay()

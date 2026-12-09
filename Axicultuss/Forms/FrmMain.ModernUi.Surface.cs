@@ -81,15 +81,15 @@ public partial class FrmMain
     private readonly Dictionary<(float Size, FontStyle Style, GraphicsUnit Unit), Font> surfaceFonts = [];
 
     /// <summary>
-    /// The ten places where the designer sets a font of its own on the main form (MS Sans Serif / Microsoft
+    /// The eight places where the designer sets a font of its own on the main form (MS Sans Serif / Microsoft
     /// Sans Serif and Tahoma). Everything else uses the form's font and is not touched; nor is the form's
     /// font or the lyrics boxes' fonts (set from the options).
     /// </summary>
     private Control[] SurfaceFontControls() =>
     [
-        // cbGoLive (the tenth designer font) is left out: the live toggles belong to ApplyLiveHeaderButtons,
+        // cbGoLive (the eighth designer font) is left out: the live toggles belong to ApplyLiveHeaderButtons,
         // and it shows no text, so its font is never seen.
-        btnToLive, OutputBtnLMSend, OutputBtnLMClear, labelGapItem, labelHideText, labelBlackScreen,
+        btnToLive, labelGapItem, labelHideText, labelBlackScreen,
     ];
 
     private ToolStripItem[] SurfaceFontItems() => [Main_JumpA, Main_JumpB, Main_JumpC];
@@ -542,8 +542,7 @@ public partial class FrmMain
             SetSurfaceBackColor(control, ModernUiPalette.SurfaceAlt);
         }
         // 3D frames: none. The splitters get a 1 px Border line instead (SurfaceSplitter_Paint).
-        // The lyrics-monitor message panel's own text box and buttons have their own frames.
-        foreach (Control control in new Control[] { splitContainer1, splitContainer2, panelOutputLM1 })
+        foreach (Control control in new Control[] { splitContainer1, splitContainer2 })
         {
             try
             {

@@ -18,7 +18,6 @@ internal sealed class AlertState
 	// Texts last entered in the alert windows.
 	public string MessageDetails = "";
 	public string ParentalDetails = "";
-	public string LyricsDetails = "";
 
 	// Set when the alert window is asked to open while it is already open.
 	public bool RestoreWindow;

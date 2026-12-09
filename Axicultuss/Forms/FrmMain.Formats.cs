@@ -825,50 +825,6 @@ public partial class FrmMain
         HighlightOutputRichTextBox(OnEnter: false, ScrollToTop: false);
     }
 
-    private void OutputTextBoxLM_KeyUp(object sender, KeyEventArgs e)
-    {
-        if (e.KeyCode == Keys.Return)
-        {
-            SendLyricsMonitorMessage();
-        }
-    }
-
-    private void OutputTextBoxLM_Enter(object sender, EventArgs e)
-    {
-        if (Gf.OperatorScreen.UseFocusedTextRegionColour)
-        {
-            Color InBackground = OutputTextBoxLM.BackColor;
-            Gf.SetEnterColour(ref InBackground);
-            OutputTextBoxLM.BackColor = InBackground;
-        }
-        OutputTextBoxLM.SelectAll();
-    }
-
-    private void OutputTextBoxLM_Leave(object sender, EventArgs e)
-    {
-        Color InBackground = OutputTextBoxLM.BackColor;
-        Gf.SetLeaveColor(ref InBackground);
-        OutputTextBoxLM.BackColor = InBackground;
-    }
-
-    private void OutputBtnLMSend_Click(object sender, EventArgs e)
-    {
-        SendLyricsMonitorMessage();
-    }
-
-    private void OutputBtnLMClear_Click(object sender, EventArgs e)
-    {
-        OutputTextBoxLM.Text = "";
-        SendLyricsMonitorMessage();
-    }
-
-    private void SendLyricsMonitorMessage()
-    {
-        Gf.Alert.LyricsDetails = DataUtil.Trim(OutputTextBoxLM.Text);
-        OutputTextBoxLM.Text = DataUtil.Trim(OutputTextBoxLM.Text);
-        AlertWindow_OnMessage(2, "");
-    }
-
     private void OutputInfo_KeyUp(object sender, KeyEventArgs e)
     {
         Keys keyCode = e.KeyCode;

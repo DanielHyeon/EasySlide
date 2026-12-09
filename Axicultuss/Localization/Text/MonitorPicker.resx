@@ -6,6 +6,5 @@
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="DefaultOutputMonitor" xml:space="preserve"><value>Default output monitor</value></data>
   <data name="Auto" xml:space="preserve"><value>Automatic</value></data>
-  <data name="NotForLyrics" xml:space="preserve"><value>{0} (cannot be used as the lyrics monitor)</value></data>
   <data name="None" xml:space="preserve"><value>None</value></data>
 </root>

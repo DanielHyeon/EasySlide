@@ -22,10 +22,8 @@ internal sealed class OutputScreenState
 	// The font size from which text is outlined, for this buffer width.
 	public int OutlineThreshold = 58;
 
-	public int LyricsMonitorWidth;
-
-	/// <summary>Takes a new placement of the output screen and the lyrics monitor.</summary>
-	public void Apply(Rectangle output, bool dual, string monitorText, int lyricsMonitorWidth)
+	/// <summary>Takes a new placement of the output screen.</summary>
+	public void Apply(Rectangle output, bool dual, string monitorText)
 	{
 		Bounds = output;
 		Dual = dual;
@@ -43,6 +41,5 @@ internal sealed class OutputScreenState
 		}
 		TopBorderSize = (int)(BufferHeight * Gf.TopBorderFactor);
 		OutlineThreshold = Gf.TextLayout.OutlineFontSizeThreshold * BufferWidth / 960;
-		LyricsMonitorWidth = lyricsMonitorWidth;
 	}
 }

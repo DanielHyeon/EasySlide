@@ -51,15 +51,6 @@ internal static class MonitorRegistrySettings
         return current != null ? DataUtil.ObjToInt(current) : defaultValue;
     }
 
-    internal static int ReadNotationsFontSize(RegistrySettings settings)
-    {
-        settings.TryReadValue(MonitorSection, RegUtil.Reg_LMNotationsFontSize, out object stored);
-        if (stored == null)
-            settings.TryReadValue(LegacySection, RegUtil.Reg_LMNotationsFontSize, out stored);
-        int size = stored != null ? DataUtil.ObjToInt(stored) : 22;
-        return size is >= 8 and <= 40 ? size : 20;
-    }
-
     // Seconds between rotated items; a stored value outside 0..999 is read as 0.
     internal static int ReadRotateGap(RegistrySettings settings)
     {
@@ -77,9 +68,6 @@ internal static class MonitorRegistrySettings
             ? (Axicultus.Module.GapType)value
             : Axicultus.Module.GapType.None;
     }
-
-    internal static void SaveNotationsFontSize(RegistrySettings settings, int size) =>
-        settings.TryWriteValue(MonitorSection, RegUtil.Reg_LMNotationsFontSize, size, RegistryValueKind.DWord);
 
     private static bool HasLegacyDualMonitorValues(RegistrySettings settings) =>
         settings.TryReadValue(LegacySection, RegUtil.Reg_DMAlwaysUse, out object marker)

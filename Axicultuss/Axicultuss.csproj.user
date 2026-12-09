@@ -22,9 +22,6 @@
     <Compile Update="Forms\FrmLaunchShow.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Update="Forms\FrmLyricsScreen.cs">
-      <SubType>Form</SubType>
-    </Compile>
     <Compile Update="Forms\FrmMain.Events.cs">
       <SubType>Form</SubType>
     </Compile>

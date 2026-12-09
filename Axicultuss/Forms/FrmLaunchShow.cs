@@ -28,17 +28,6 @@ namespace Axicultus;
 			Remote_ItemPlayingStatus
 		}
 
-		private enum LyricsWindowAction
-		{
-			Show,
-			Remote_StopShow,
-			Remote_LyricsChanged,
-			Remote_ItemChanged,
-			Remote_NotationsChanged,
-			Remote_WorshipListChanged,
-			Remote_LyricsAlertChanged
-		}
-
 		private bool FormFirstLoad = true;
 
 		private bool StayTopMost = true;
@@ -81,11 +70,6 @@ namespace Axicultus;
 
 		/// <summary>Where the live media window is while it exists (read only: the captions' key screen keeps off it); null without one.</summary>
 		internal MonitorPlacement? LiveMediaArea => liveMediaWindow is { IsDisposed: false } && liveMediaPlacement.Enabled ? liveMediaPlacement : null;
-
-		private FrmLyricsScreen lyricsWindow;
-
-		/// <summary>Where the lyrics monitor's window is while it is open (read only: the captions' key screen keeps off it); null without one.</summary>
-		internal MonitorPlacement? LiveLyricsArea => lyricsWindow is { IsDisposed: false } window && window.Placement.Enabled ? window.Placement : null;
 
 		public event Message OnMessage;
 
@@ -153,33 +137,8 @@ namespace Axicultus;
 			TimerMouseDown.Interval = Gf.AlertGap;
 			TimerOpacity.Interval = Gf.AlertGap;
 			Gf.LiveItem.Initialise();
-			Gf.tbLyricsMonitorSpace.Clear();
 			Gf.Show.RestartItemActioned = true;
 			Gf.SetDefaultBackScreen(ref LiveScreen);
-
-			//if (Gf.LyricsMonitorNumber > 0 || Gf.Monitors.LyricsOption > 0)
-			//{
-			//    Gf.tbLyricsMonitorSpace.Font = new Font(Gf.tbLyricsMonitorSpace.Font.Name, Gf.DisplayFontSize(Gf.LyricsMonitor.FontSize, Gf.OutputScreen.LyricsMonitorWidth, 1, 1), Gf.tbLyricsMonitorSpace.Font.Style);
-			//    try
-			//    {
-			//        RemoteControlLyricsWindow(LyricsWindowAction.Show);
-			//    }
-			//    catch
-			//    {
-			//    }
-			//}
-
-			//if (Gf.Monitors.LyricsName == DisplayInfo.getSecondryDisplayName() || Gf.Monitors.LyricsOption > 0)
-			//{
-			//	Gf.tbLyricsMonitorSpace.Font = new Font(Gf.tbLyricsMonitorSpace.Font.Name, Gf.DisplayFontSize(Gf.LyricsMonitor.FontSize, Gf.OutputScreen.LyricsMonitorWidth, 1, 1), Gf.tbLyricsMonitorSpace.Font.Style);
-			//	try
-			//	{
-			//		RemoteControlLyricsWindow(LyricsWindowAction.Show);
-			//	}
-			//	catch
-			//	{
-			//	}
-			//}
 
 			ResetMediaSettings();
 			FirstItemBeingProcessed = true;
@@ -207,7 +166,6 @@ namespace Axicultus;
 				Remote_ParentalAlertRequested();
 			}
 			FirstItemBeingProcessed = false;
-			OpenLyricsMonitor();
 			//if (Gf.ShowLiveCam)
 			//{
 			//	Remote_LiveCamStartStop();
@@ -499,7 +457,6 @@ namespace Axicultus;
 		private void FormClosingCleanup()
 		{
 			CloseLiveMediaWindow();
-			CloseLyricsMonitor();
 			Gf.Show.ResetToggles();
 			Gf.Alert.StopLive();
 			Gf.Show.Running = false;
@@ -546,13 +503,6 @@ namespace Axicultus;
 			{
 				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_StopShow);
 				Gf.DrawText(Gf.LiveItem, ref LiveScreen, Gf.LiveItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: true);
-			}
-			catch
-			{
-			}
-			try
-			{
-				//RemoteControlLyricsWindow(LyricsWindowAction.Remote_StopShow);
 			}
 			catch
 			{
@@ -635,7 +585,6 @@ namespace Axicultus;
 					Gf.SetTransparentBackground(InItem, ref LiveScreen);
 				}
 				Gf.DrawText(InItem, ref LiveScreen, InItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
-				lyricsWindow?.Remote_LyricsChanged();
 				return true;
 			}
 			if (TransitionAction == ImageTransitionControl.TransitionAction.AsStored)
@@ -655,7 +604,6 @@ namespace Axicultus;
 			{
 				Gf.ResetPictureBox(InItem, ref LiveScreen, GapType.Default, TransitionAction);
 			}
-			lyricsWindow?.Remote_LyricsChanged();
 			return slideShown;
 		}
 
@@ -669,7 +617,7 @@ namespace Axicultus;
 		{
 			Gf.FormatText(InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 			Gf.FormatDisplayLyrics(InItem, PrepareSlides: true, UseStoredSequence: true);
-			Gf.FormatLyricsMonitorText(InItem);
+			Gf.KeepSlideInRange(InItem);
 			return ShowSlide(InItem, TransitionAction);
 		}
 
@@ -976,8 +924,6 @@ namespace Axicultus;
 				CurItemRotates = false;
 				ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None, DoActiveIndicator: false, RedoBackground: true);
 				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_ClearScreen);
-				Gf.tbLyricsMonitorSpace.Text = "";
-				lyricsWindow?.Remote_ItemChanged();
 				SetScreenOnTop(StartTimer: true);
 				return;
 			}
@@ -998,7 +944,7 @@ namespace Axicultus;
 			}
 			Gf.FormatText(InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 			Gf.FormatDisplayLyrics(InItem, PrepareSlides: true, UseStoredSequence: true);
-			Gf.FormatLyricsMonitorText(InItem);
+			Gf.KeepSlideInRange(InItem);
 			if (liveCameraOverridesItem)
 			{
 				return;
@@ -1048,7 +994,6 @@ namespace Axicultus;
 			{
 				ShowSlide(InItem, TransitionAction, DoActiveIndicator: false, RedoBackground: true);
 			}
-			lyricsWindow?.Remote_ItemChanged();
 			if (InItem.Format.MediaTransparent)
 			{
 				Gf.MinimizePowerPointWindows(Gf.LivePP);
@@ -1113,100 +1058,6 @@ namespace Axicultus;
 					Activate();
 			}
 		}
-
-		//private void RemoteControlLyricsWindow(LyricsWindowAction InAction)
-		//{
-		//	//if (Gf.LyricsMonitorNumber > 0 || Gf.Monitors.LyricsOption > 0)//Gf.GetSecondryMonitorIndex()
-		//	if (Gf.Monitors.LyricsName == DisplayInfo.getSecondryDisplayName() || Gf.Monitors.LyricsOption > 0)
-		//	{
-		//		try
-		//		{
-		//			switch (InAction)
-		//			{
-		//				case LyricsWindowAction.Show:
-		//					LyricsWindow.Show();
-		//					break;
-		//				case LyricsWindowAction.Remote_StopShow:
-		//					LyricsWindow.Remote_StopShow();
-		//					break;
-		//				case LyricsWindowAction.Remote_ItemChanged:
-		//					LyricsWindow.Remote_ItemChanged();
-		//					break;
-		//				case LyricsWindowAction.Remote_LyricsChanged:
-		//					LyricsWindow.Remote_LyricsChanged();
-		//					break;
-		//				case LyricsWindowAction.Remote_NotationsChanged:
-		//					LyricsWindow.Remote_NotationsChanged();
-		//					break;
-		//				case LyricsWindowAction.Remote_WorshipListChanged:
-		//					LyricsWindow.Remote_WorshipListChanged();
-		//					break;
-		//				case LyricsWindowAction.Remote_LyricsAlertChanged:
-		//					LyricsWindow.Remote_LyricsAlertChanged();
-		//					break;
-		//			}
-		//		}
-		//		catch
-		//		{
-		//			try
-		//			{
-		//				LyricsWindow = new FrmLyricsScreen();
-		//				LyricsWindow.OnMessage += LyricsWindow_OnMessage;
-		//				RemoteControlLyricsWindow(InAction);
-		//			}
-		//			catch
-		//			{
-		//			}
-		//		}
-		//	}
-		//}
-
-		//private void RemoteControlLyricsWindow(LyricsWindowAction InAction)
-		//{
-		//	//if (Gf.LyricsMonitorNumber > 0 || Gf.Monitors.LyricsOption > 0)//Gf.GetSecondryMonitorIndex()
-		//	if (Gf.LyricsMonitorNumber == Gf.GetSecondryMonitorIndex() || Gf.Monitors.LyricsOption > 0)
-		//	{
-		//		try
-		//		{
-		//			switch (InAction)
-		//			{
-		//				case LyricsWindowAction.Show:
-		//					LyricsWindow.Show();
-		//					break;
-		//				case LyricsWindowAction.Remote_StopShow:
-		//					LyricsWindow.Remote_StopShow();
-		//					break;
-		//				case LyricsWindowAction.Remote_ItemChanged:
-		//					LyricsWindow.Remote_ItemChanged();
-		//					break;
-		//				case LyricsWindowAction.Remote_LyricsChanged:
-		//					LyricsWindow.Remote_LyricsChanged();
-		//					break;
-		//				case LyricsWindowAction.Remote_NotationsChanged:
-		//					LyricsWindow.Remote_NotationsChanged();
-		//					break;
-		//				case LyricsWindowAction.Remote_WorshipListChanged:
-		//					LyricsWindow.Remote_WorshipListChanged();
-		//					break;
-		//				case LyricsWindowAction.Remote_LyricsAlertChanged:
-		//					LyricsWindow.Remote_LyricsAlertChanged();
-		//					break;
-		//			}
-		//		}
-		//		catch
-		//		{
-		//			try
-		//			{
-		//				LyricsWindow = new FrmLyricsScreen();
-		//				LyricsWindow.OnMessage += LyricsWindow_OnMessage;
-		//				RemoteControlLyricsWindow(InAction);
-		//			}
-		//			catch
-		//			{
-		//			}
-		//		}
-		//	}
-		//}
 
 		private void FrmLaunchShow_Enter(object sender, EventArgs e)
 		{

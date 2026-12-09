@@ -36,14 +36,11 @@ public class MonitorPresentationTests
             using var options = new FrmOptions();
             options.BuildMonitorsList();
             var outputStrip = Assert.IsType<ToolStrip>(Assert.Single(options.Controls.Find("toolStripMonitorList", true)));
-            var lyricsStrip = Assert.IsType<ToolStrip>(Assert.Single(options.Controls.Find("toolStrip12", true)));
             var output = Assert.IsType<ToolStripComboBox>(outputStrip.Items["DualMonitorList"]);
-            var lyrics = Assert.IsType<ToolStripComboBox>(lyricsStrip.Items["LyricsMonitorList"]);
             foreach (var screen in Screen.AllScreens.Where(s => s.Bounds.Width > 0 && s.Bounds.Height > 0))
             {
                 string expected = $"{(screen.Primary ? "주 모니터" : "출력 모니터")} {screen.DeviceName} ({screen.Bounds.Width}x{screen.Bounds.Height})";
                 Assert.True(output.FindStringExact(expected) >= 0);
-                Assert.Equal(!screen.Primary, lyrics.FindStringExact(expected) >= 0);
             }
         });
     }
@@ -80,22 +77,6 @@ public class MonitorPresentationTests
                 Assert.Equal(MonitorLayout.None, MonitorPicker.SelectedId(picker));
             }
             finally { temp.Delete(recursive: true); }
-        });
-    }
-
-    [Fact]
-    public void LyricsPickerDistinguishesAnIneligiblePrimaryFromADisconnectedMonitor()
-    {
-        RunOnSta(() =>
-        {
-            using var item = new ToolStripComboBox();
-            var picker = item.ComboBox;
-            MonitorPicker.Populate(picker, Connected, MonitorPurpose.Lyrics, PrimaryId);
-            Assert.Equal($"주 모니터 {PrimaryId} (3440x1440) (가사 모니터로 사용 불가)", picker.SelectedItem.ToString());
-            Assert.Equal(PrimaryId, MonitorPicker.SelectedId(picker));
-            MonitorPicker.Populate(picker, Connected, MonitorPurpose.Lyrics, SavedId);
-            Assert.Equal($"{SavedId} (연결 해제)", picker.SelectedItem.ToString());
-            Assert.DoesNotContain(picker.Items.Cast<object>(), choice => choice.ToString().Contains(PrimaryId));
         });
     }
 
@@ -190,23 +171,6 @@ public class MonitorPresentationTests
         {
             directory.Delete(recursive: true);
         }
-    }
-
-    [Fact]
-    public void LyricsWindowUsesResolvedBoundsWithoutOpeningTheApplication()
-    {
-        RunOnSta(() =>
-        {
-            Rectangle bounds = new(-1700, 120, 960, 540);
-            var store = new RegistrySettingsTests.MemoryStore();
-            var settings = new RegistrySettings(store, _ => { });
-            using var window = new FrmLyricsScreen(new MonitorPlacement("STAGE", bounds, true), settings);
-            window.PrepareLayout();
-            Assert.Equal(FormStartPosition.Manual, window.StartPosition);
-            Assert.Equal(bounds, window.Bounds);
-            Assert.False(window.Visible);
-            Assert.Empty(store.Values);
-        });
     }
 
     internal static void RunOnSta(Action action, int timeoutSeconds = 15)

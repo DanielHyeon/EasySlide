@@ -100,12 +100,6 @@ public partial class FrmMain : Form
                     RemoteControlLiveShow(LiveShowAction.Remote_ParentalAlertRequested);
                 }
                 break;
-            case 2:
-                if (Gf.Show.Running)
-                {
-                    RemoteControlLiveShow(LiveShowAction.Remote_LyricsAlertShow);
-                }
-                break;
         }
     }
 
@@ -128,7 +122,7 @@ public partial class FrmMain : Form
 
     private void panelPreviewBottom_Resize(object sender, EventArgs e)
     {
-        ResizeSampleScreen(panelPreviewBottom, PreviewHolder, PreviewBack, AdjustForIndicator: false);
+        ResizeSampleScreen(panelPreviewBottom, PreviewHolder, PreviewBack);
     }
 
     private void panelOutputTop_Resize(object sender, EventArgs e)
@@ -279,24 +273,18 @@ public partial class FrmMain : Form
             return;
 
         var updated = DisplayInfo.ResolveLaunchDisplays();
-        bool outputChanged = updated.Output != DisplayInfo.Output;
-        bool lyricsChanged = updated.Lyrics != DisplayInfo.Lyrics;
-        if (!outputChanged && Gf.Show.Running)
-            LiveShow?.RefreshLiveMediaMonitor();
-        if (!outputChanged && !lyricsChanged)
-            return;
-
-        LiveShow?.CloseLyricsMonitor();
-        if (outputChanged)
+        if (updated == DisplayInfo.Output)
         {
-            StopRunningShowSafely("Output monitor changed");
-            if (_mediaPlayerWindow is { IsDisposed: false, Visible: true })
-                TryStep("Stop media after monitor change", StopMediaPlayer);
+            if (Gf.Show.Running)
+                LiveShow?.RefreshLiveMediaMonitor();
+            return;
         }
 
+        StopRunningShowSafely("Output monitor changed");
+        if (_mediaPlayerWindow is { IsDisposed: false, Visible: true })
+            TryStep("Stop media after monitor change", StopMediaPlayer);
+
         DisplayInfo.ApplyLaunchDisplays(updated);
-        if (Gf.Show.Running && LiveShow is { IsDisposed: false, Visible: true })
-            LiveShow.OpenLyricsMonitor();
         SetStatusbarSize();
     }
 

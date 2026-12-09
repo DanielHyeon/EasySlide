@@ -323,7 +323,7 @@ internal static partial class Program
             (list == null ? "" : ": " + string.Join(" | ", list.Items.Cast<ListViewItem>().Take(10).Select(i => i.Text))));
         foreach (Screen screen in Screen.AllScreens)
             Log("SMOKE", $"screen {screen.DeviceName} bounds={screen.Bounds} primary={screen.Primary}");
-        Log("SMOKE", $"output display={DisplayInfo.Output} lyrics display={DisplayInfo.Lyrics}");
+        Log("SMOKE", $"output display={DisplayInfo.Output}");
         Log("SMOKE", $"root={Gf.Paths.Root} worship folder={Gf.Paths.WorshipDir} database={Gf.Paths.MainDbFile} show running={Gf.Show.Running}");
         Log("SMOKE", $"preview item='{Gf.PreviewItem.Title}' type={Gf.PreviewItem.Type} output item='{Gf.OutputItem.Title}' type={Gf.OutputItem.Type}");
         string debugLog = Path.Combine(Path.GetDirectoryName(typeof(FrmMain).Assembly.Location)!, "Axicultus_Debug.log");

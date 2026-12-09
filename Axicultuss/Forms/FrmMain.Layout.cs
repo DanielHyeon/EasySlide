@@ -192,111 +192,23 @@ public partial class FrmMain : Form
 
     private void ResizePreviewBottomPanel()
     {
-        ResizeSampleScreen(panelPreviewBottom, PreviewHolder, PreviewBack, AdjustForIndicator: false);
+        ResizeSampleScreen(panelPreviewBottom, PreviewHolder, PreviewBack);
     }
 
     private void ResizeOutputBottomPanel()
     {
-        ResizeSampleScreen(panelOutputBottom, OutputHolder, OutputBack, Gf.OperatorScreen.ShowLyricsMonitorAlertBox);
+        ResizeSampleScreen(panelOutputBottom, OutputHolder, OutputBack);
     }
 
-    private void ResizeSampleScreen(Panel InPanelContainer, Panel InHolder, Panel InBack, bool AdjustForIndicator)
+    private void ResizeSampleScreen(Panel InPanelContainer, Panel InHolder, Panel InBack)
     {
-        int indicatorHeight = AdjustForIndicator ? panelOutputLM1.Height : 0;
         var available = new Rectangle(0, 0, InPanelContainer.Width * 18 / 20,
-            Math.Max(0, InPanelContainer.Height - indicatorHeight - 15));
+            Math.Max(0, InPanelContainer.Height - 15));
         Size size = MonitorLayout.Fit(available, Gf.Monitors.Wide).Size;
         int shade = size.Height / 40;
         InHolder.SetBounds((InPanelContainer.Width - size.Width - shade) / 2,
-            (InPanelContainer.Height - indicatorHeight - size.Height) / 2, size.Width, size.Height);
+            (InPanelContainer.Height - size.Height) / 2, size.Width, size.Height);
         InBack.SetBounds(InHolder.Left + shade + 1, InHolder.Top + shade + 1, size.Width, size.Height);
-        SetStatusbarSize();
-    }
-
-    /// <summary>
-    /// Earlier ResizeSampleScreen (version 1, no wide-screen branch).
-    /// </summary>
-    private void ResizeSampleScreen_v1(Panel InPanelContainer, Panel InHolder, Panel InBack, bool AdjustForIndicator)
-    {
-        int containerWidth = InPanelContainer.Width;
-        if (containerWidth < 0)
-        {
-            containerWidth = 0;
-        }
-        int topOffset = 0;
-        int indicatorHeight = AdjustForIndicator ? panelOutputLM1.Height : 0;
-        int bottomMargin = 15;
-        int holderWidth = containerWidth * 18 / 20;
-        int holderHeight = ((holderWidth <= 0) ? 1 : holderWidth) * 3 / 4;
-        if (holderHeight > InPanelContainer.Height - (topOffset + indicatorHeight + bottomMargin))
-        {
-            holderHeight = InPanelContainer.Height - (topOffset + indicatorHeight + bottomMargin);
-            holderHeight = ((holderHeight <= 0) ? 1 : holderHeight);
-            // daniel
-            // holderWidth = holderHeight * 4 / 3;
-
-            //if (Gf.Monitors.Wide)
-            //    holderWidth = holderHeight * 5 / 3;
-            //else
-            holderWidth = holderHeight * 4 / 3;
-        }
-        InHolder.Left = (InPanelContainer.Width - holderWidth - holderHeight / 40) / 2;
-        InHolder.Height = holderHeight;
-        InHolder.Width = holderWidth;
-        InHolder.Top = (InPanelContainer.Height - (indicatorHeight + holderHeight)) / 2;
-        if (InHolder.Top < topOffset + 2 && topOffset > 0)
-        {
-            InHolder.Top = topOffset + 2;
-        }
-        if (holderHeight > 0)
-        {
-            InBack.Left = InHolder.Left + holderHeight / 40 + 1;
-            InBack.Top = InHolder.Top + holderHeight / 40 + 1;
-            InBack.Height = holderHeight;
-            InBack.Width = holderWidth;
-        }
-        else
-        {
-            InBack.Height = 0;
-            InBack.Width = 0;
-        }
-        SetStatusbarSize();
-    }
-
-    /// <summary>
-    /// Original ResizeSampleScreen (version 0, sized from the panel height).
-    /// </summary>
-    private void ResizeSampleScreen_v0(Panel InPanelContainer, Panel InHolder, Panel InBack, bool AdjustForIndicator)
-    {
-        int availableHeight = InPanelContainer.Height - (AdjustForIndicator ? labelBlackScreen.Height : 0);
-        if (availableHeight < 0)
-        {
-            availableHeight = 0;
-        }
-        int holderHeight = availableHeight * 18 / 20;
-        int holderWidth = ((holderHeight <= 0) ? 1 : holderHeight) * 4 / 3;
-        if (holderWidth > InPanelContainer.Width - 40)
-        {
-            holderWidth = InPanelContainer.Width - 40;
-            holderWidth = ((holderWidth <= 0) ? 1 : holderWidth);
-            holderHeight = holderWidth * 3 / 4;
-        }
-        InHolder.Left = (InPanelContainer.Width - holderWidth - holderHeight / 40) / 2;
-        InHolder.Height = holderHeight;
-        InHolder.Width = holderWidth;
-        InHolder.Top = (AdjustForIndicator ? labelBlackScreen.Height : 0) + (int)((double)(availableHeight - InHolder.Height) / 2.5) + availableHeight / 60;
-        if (holderHeight > 0)
-        {
-            InBack.Left = InHolder.Left + holderHeight / 40 + 1;
-            InBack.Top = InHolder.Top + holderHeight / 40 + 1;
-            InBack.Height = holderHeight;
-            InBack.Width = holderWidth;
-        }
-        else
-        {
-            InBack.Height = 0;
-            InBack.Width = 0;
-        }
         SetStatusbarSize();
     }
 
@@ -1621,7 +1533,6 @@ public partial class FrmMain : Form
     {
         SetOneTab(tabControlSource, tabPowerpoint, Gf.OperatorScreen.UsePowerpointTab, tabFiles.Name);
         SetOneTab(tabControlSource, tabMedia, Gf.OperatorScreen.UseMediaTab, tabImages.Name);
-        panelOutputLM1.Visible = Gf.OperatorScreen.ShowLyricsMonitorAlertBox;
         ResizePreviewBottomPanel();
         ResizeOutputBottomPanel();
     }

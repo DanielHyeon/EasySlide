@@ -325,7 +325,6 @@ namespace Axicultus;
 
 			Monitors.Save();
 			MediaOutput.Save();
-			LyricsMonitor.Save();
 		}
 
 		/// <summary>A capo list item ("Capo 3"); the editors store the item's index, not its text.</summary>

@@ -132,7 +132,7 @@ internal static partial class Program
     {
         Step("captionshow");
         if (!await Until(() => form.CaptionTab != null, 15_000)) { ShowCheck(false, "the caption tab was made within 15 s"); return; }
-        var output = DisplayInfo.ResolveLaunchDisplays().Output;
+        var output = DisplayInfo.ResolveLaunchDisplays();
         if (!output.Enabled || !output.IsDual)
         {
             ShowNote($"SKIPPED: the copy's settings give no dual-monitor output ({output}): the show would be modal or not run at all, which the driver cannot drive. A person checks the single-monitor show.");

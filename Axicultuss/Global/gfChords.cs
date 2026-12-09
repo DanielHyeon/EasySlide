@@ -676,26 +676,4 @@ namespace Axicultus;
 				row.SubItems[1].Text = FormatNotationString(graphics, layout, row.Text, row.SubItems[2].Text, MainFont, NotationsFont);
 			}
 		}
-
-		/// <summary>Shows the chord lines (the lines CombineLyricsAndNotations ends with " »") in their own font.</summary>
-		public static void FormatNotationLines(RichTextBox InTextBox, Font NotationFont)
-		{
-			string text = InTextBox.Text;
-			int lineStart = 0;
-			while (lineStart < text.Length)
-			{
-				int lineEnd = text.IndexOf('\n', lineStart);
-				if (lineEnd < 0)
-				{
-					lineEnd = text.Length;
-				}
-				if (text.AsSpan(lineStart, lineEnd - lineStart).EndsWith(" »"))
-				{
-					InTextBox.Select(lineStart, lineEnd - lineStart);
-					InTextBox.SelectionFont = NotationFont;
-				}
-				lineStart = lineEnd + 1;
-			}
-			InTextBox.SelectionLength = 0;
-		}
 	}

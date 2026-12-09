@@ -105,12 +105,6 @@ namespace Axicultus
             columnHeader16 = new ColumnHeader();
             cbGoLive = new CheckBox();
             panelOutputBottom = new Panel();
-            panelOutputLM1 = new Panel();
-            OutputTextBoxLM = new TextBox();
-            panelOutputLM2 = new Panel();
-            panelOutputLM3 = new Panel();
-            OutputBtnLMSend = new Button();
-            OutputBtnLMClear = new Button();
             OutputHolder = new Panel();
             OutputBack = new Panel();
             Ind_R2Italics = new ToolStripDropDownButton();
@@ -619,8 +613,6 @@ namespace Axicultus
             panelOutputTop.SuspendLayout();
             panel10.SuspendLayout();
             panelOutputBottom.SuspendLayout();
-            panelOutputLM1.SuspendLayout();
-            panelOutputLM3.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)splitContainerOutput).BeginInit();
             splitContainerOutput.Panel1.SuspendLayout();
             splitContainerOutput.Panel2.SuspendLayout();
@@ -1617,7 +1609,6 @@ namespace Axicultus
             // panelOutputBottom
             // 
             panelOutputBottom.BackColor = System.Drawing.Color.Gray;
-            panelOutputBottom.Controls.Add(panelOutputLM1);
             panelOutputBottom.Controls.Add(OutputHolder);
             panelOutputBottom.Controls.Add(OutputBack);
             panelOutputBottom.Dock = DockStyle.Fill;
@@ -1627,78 +1618,6 @@ namespace Axicultus
             panelOutputBottom.Size = new System.Drawing.Size(249, 109);
             panelOutputBottom.TabIndex = 3;
             panelOutputBottom.Resize += panelOutputBottom_Resize;
-            // 
-            // panelOutputLM1
-            // 
-            panelOutputLM1.BorderStyle = BorderStyle.Fixed3D;
-            panelOutputLM1.Controls.Add(OutputTextBoxLM);
-            panelOutputLM1.Controls.Add(panelOutputLM2);
-            panelOutputLM1.Controls.Add(panelOutputLM3);
-            panelOutputLM1.Dock = DockStyle.Bottom;
-            panelOutputLM1.Location = new System.Drawing.Point(0, 76);
-            panelOutputLM1.Margin = new Padding(3, 5, 3, 5);
-            panelOutputLM1.Name = "panelOutputLM1";
-            panelOutputLM1.Size = new System.Drawing.Size(249, 33);
-            panelOutputLM1.TabIndex = 7;
-            // 
-            // OutputTextBoxLM
-            // 
-            OutputTextBoxLM.Dock = DockStyle.Fill;
-            OutputTextBoxLM.Location = new System.Drawing.Point(0, 3);
-            OutputTextBoxLM.Margin = new Padding(3, 5, 3, 5);
-            OutputTextBoxLM.Name = "OutputTextBoxLM";
-            OutputTextBoxLM.Size = new System.Drawing.Size(183, 27);
-            OutputTextBoxLM.TabIndex = 15;
-            OutputTextBoxLM.WordWrap = false;
-            OutputTextBoxLM.KeyUp += OutputTextBoxLM_KeyUp;
-            // 
-            // panelOutputLM2
-            // 
-            panelOutputLM2.Dock = DockStyle.Top;
-            panelOutputLM2.Location = new System.Drawing.Point(0, 0);
-            panelOutputLM2.Margin = new Padding(3, 5, 3, 5);
-            panelOutputLM2.Name = "panelOutputLM2";
-            panelOutputLM2.Size = new System.Drawing.Size(183, 3);
-            panelOutputLM2.TabIndex = 14;
-            // 
-            // panelOutputLM3
-            // 
-            panelOutputLM3.Controls.Add(OutputBtnLMSend);
-            panelOutputLM3.Controls.Add(OutputBtnLMClear);
-            panelOutputLM3.Dock = DockStyle.Right;
-            panelOutputLM3.Location = new System.Drawing.Point(183, 0);
-            panelOutputLM3.Margin = new Padding(3, 5, 3, 5);
-            panelOutputLM3.Name = "panelOutputLM3";
-            panelOutputLM3.Size = new System.Drawing.Size(62, 29);
-            panelOutputLM3.TabIndex = 13;
-            // 
-            // OutputBtnLMSend
-            // 
-            OutputBtnLMSend.BackColor = System.Drawing.SystemColors.ButtonFace;
-            OutputBtnLMSend.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold);
-            OutputBtnLMSend.Image = (System.Drawing.Image)resources.GetObject("OutputBtnLMSend.Image");
-            OutputBtnLMSend.Location = new System.Drawing.Point(1, -1);
-            OutputBtnLMSend.Margin = new Padding(3, 5, 3, 5);
-            OutputBtnLMSend.Name = "OutputBtnLMSend";
-            OutputBtnLMSend.Size = new System.Drawing.Size(31, 33);
-            OutputBtnLMSend.TabIndex = 9;
-            toolTip1.SetToolTip(OutputBtnLMSend, "Send Message to Lyrics Monitor");
-            OutputBtnLMSend.UseVisualStyleBackColor = false;
-            OutputBtnLMSend.Click += OutputBtnLMSend_Click;
-            // 
-            // OutputBtnLMClear
-            // 
-            OutputBtnLMClear.BackColor = System.Drawing.SystemColors.ButtonFace;
-            OutputBtnLMClear.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold);
-            OutputBtnLMClear.Image = (System.Drawing.Image)resources.GetObject("OutputBtnLMClear.Image");
-            OutputBtnLMClear.Location = new System.Drawing.Point(31, -1);
-            OutputBtnLMClear.Margin = new Padding(3, 5, 3, 5);
-            OutputBtnLMClear.Name = "OutputBtnLMClear";
-            OutputBtnLMClear.Size = new System.Drawing.Size(31, 33);
-            OutputBtnLMClear.TabIndex = 11;
-            toolTip1.SetToolTip(OutputBtnLMClear, "Clear Lyrics Monitor Message");
-            OutputBtnLMClear.UseVisualStyleBackColor = false;
-            OutputBtnLMClear.Click += OutputBtnLMClear_Click;
             // 
             // OutputHolder
             // 
@@ -6556,9 +6475,6 @@ namespace Axicultus
             panelOutputTop.PerformLayout();
             panel10.ResumeLayout(false);
             panelOutputBottom.ResumeLayout(false);
-            panelOutputLM1.ResumeLayout(false);
-            panelOutputLM1.PerformLayout();
-            panelOutputLM3.ResumeLayout(false);
             splitContainerOutput.Panel1.ResumeLayout(false);
             splitContainerOutput.Panel2.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)splitContainerOutput).EndInit();
@@ -6800,12 +6716,6 @@ namespace Axicultus
         private ColumnHeader columnHeader16;
         private CheckBox cbGoLive;
         private Panel panelOutputBottom;
-        private Panel panelOutputLM1;
-        private TextBox OutputTextBoxLM;
-        private Panel panelOutputLM2;
-        private Panel panelOutputLM3;
-        private Button OutputBtnLMSend;
-        private Button OutputBtnLMClear;
         private Panel OutputHolder;
         private Panel OutputBack;
         private ToolStripDropDownButton Ind_R2Italics;
