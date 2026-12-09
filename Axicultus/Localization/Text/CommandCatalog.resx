@@ -90,4 +90,6 @@
   <data name="HelpShortcut" xml:space="preserve"><value>Help</value></data>
   <data name="PreviewToOutputClearBlackShortcut" xml:space="preserve"><value>Preview → Output + clear black</value></data>
   <data name="PreviewToOutputShortcut" xml:space="preserve"><value>Preview → Output</value></data>
+  <data name="LiveSendPrevious" xml:space="preserve"><value>Send the previous item</value></data>
+  <data name="LiveSendPreviousDescription" xml:space="preserve"><value>Sends the worship-order item before the live one. Nothing happens on the first item.</value></data>
 </root>

@@ -1,5 +1,9 @@
+using System.Linq;
 using System.Threading.Tasks;
 using Axicultus.Wpf.Controls;
+using Axicultus.Wpf.Input;
+using Axicultus.Wpf.Localization;
+using Axicultus.Wpf.Settings;
 using Axicultus.Wpf.Shell;
 using FluentAssertions;
 using Xunit;
@@ -48,5 +52,82 @@ public partial class MainViewModelTests
         sut.SetSelectedItemFontSize("72");
 
         session.Current.OverrideFontSizePx.Should().Be(before, "another row of the same song is not the output's row");
+    }
+
+    [Fact]
+    public async Task LiveView_ShiftF11SendsTheItemBeforeTheLiveOne_AndNothingOnTheFirst()
+    {
+        var sut = CreateSut(); // three rows
+        var registry = new ShortcutRegistry();
+        sut.BindShortcuts(registry);
+        registry.All.Should().Contain(s => s.CommandName == MainCommandIds.LiveSendPrevious && s.Key == System.Windows.Input.Key.F11
+            && s.Modifiers == System.Windows.Input.ModifierKeys.Shift && !s.IsGlobal);
+
+        sut.SelectedItem = sut.Queue[2];
+        await sut.PreviewToLiveCommand.ExecuteAsync(null);
+        registry.TryInvoke(MainCommandIds.LiveSendPrevious).Should().BeTrue();
+        await Task.Yield();
+        sut.OutputItem.Should().BeSameAs(sut.Queue[1]);
+
+        sut.SelectedItem = sut.Queue[0];
+        await sut.PreviewToLiveCommand.ExecuteAsync(null);
+        registry.TryInvoke(MainCommandIds.LiveSendPrevious);
+        await Task.Yield();
+        sut.OutputItem.Should().BeSameAs(sut.Queue[0], "there is no item before the first");
+    }
+
+    [Fact]
+    public async Task LiveView_TheBadgeSaysWhetherThePickedRowIsLive()
+    {
+        var sut = CreateSut();
+        sut.SelectedItem = sut.Queue[1];
+        sut.IsPreviewItemInOutput.Should().BeFalse();
+        await sut.PreviewToLiveCommand.ExecuteAsync(null);
+        sut.IsPreviewItemInOutput.Should().BeTrue();
+        sut.LiveBadgeText.Should().Be(UiText.Get("MainWindow", "LiveBadgeOn"));
+
+        sut.SelectedItem = sut.Queue[2];
+        sut.IsPreviewItemInOutput.Should().BeFalse("a pick does not send");
+        sut.LiveBadgeText.Should().Be(UiText.Get("MainWindow", "LiveBadgeOff"));
+    }
+
+    [Fact]
+    public void LiveView_ThePanelAndPreviewStatesAreSaved()
+    {
+        using var temp = TempSettingsFolder.Create();
+        var settings = temp.CreateSettings();
+        using (var first = CreateSut(settings: settings))
+        {
+            first.IsItemSettingsPanelShown.Should().BeTrue("expanded by default");
+            first.IsPreviewPaneShown.Should().BeTrue();
+            first.IsItemSettingsPanelShown = false;
+            first.IsPreviewPaneShown = false;
+        }
+
+        using var again = CreateSut(settings: settings);
+        again.IsItemSettingsPanelShown.Should().BeFalse();
+        again.IsPreviewPaneShown.Should().BeFalse();
+        again.IsSessionNotesShown = true;
+        again.IsPreviewPaneShown.Should().BeTrue("the memo shows over the preview picture");
+    }
+
+    [Fact]
+    public async Task LiveView_UnifiedSearchFindsRows_EnterPicks_CtrlEnterSends()
+    {
+        var sut = CreateSut(); // 예배 시작 안내 / 주일 찬양 #1 / 말씀 본문
+        (await sut.FindUnifiedSearchHitsAsync("  ")).Should().BeEmpty();
+
+        var hits = await sut.FindUnifiedSearchHitsAsync("찬양 #");
+        hits.Should().ContainSingle();
+        hits[0].Kind.Should().Be(UnifiedSearchHitKind.WorshipRow);
+        hits[0].Row.Should().Be(1);
+
+        (await sut.OpenUnifiedSearchHitAsync(hits[0], send: false)).Should().BeTrue();
+        sut.SelectedItem.Should().BeSameAs(sut.Queue[1]);
+        sut.OutputItem.Should().BeNull("Enter only picks");
+
+        var sermon = (await sut.FindUnifiedSearchHitsAsync("말씀")).Single();
+        (await sut.OpenUnifiedSearchHitAsync(sermon, send: true)).Should().BeTrue();
+        sut.OutputItem.Should().BeSameAs(sut.Queue[2], "Ctrl+Enter sends");
     }
 }

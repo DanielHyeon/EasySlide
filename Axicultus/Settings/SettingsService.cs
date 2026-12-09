@@ -217,6 +217,9 @@ public static class AxicultusSettingKeys
     public static readonly SettingKey<bool> MainWindowMaximized = new("general.mainWindowMaximized", false);
     // 우측 출력 모양 인스펙터 펼침/접힘 상태 저장(레거시 FrmMain 패널 상태). 기본 true=펼침(무회귀). 접어 두면 다음 실행에도 접힌 채 시작.
     public static readonly SettingKey<bool> MainInspectorExpanded = new("general.mainInspectorExpanded", true);
+    // a065 live view: the item settings panel and the preview column, expanded or collapsed (expanded at first).
+    public static readonly SettingKey<bool> MainItemSettingsPanelShown = new("general.mainItemSettingsPanelShown", true);
+    public static readonly SettingKey<bool> MainPreviewPaneShown = new("general.mainPreviewPaneShown", true);
     // 좌측 브라우저/예배순서 패널의 높이 비율(위 브라우저 패널 %, 레거시 splitter 위치 저장). 0=저장된 적 없음 → XAML 기본(반반).
     public static readonly SettingKey<int> BibleSequentialLimit = new("general.bibleSequentialLimit", 500);
     public static readonly SettingKey<int> BibleAdHocLimit = new("general.bibleAdHocLimit", 200);
@@ -493,6 +496,8 @@ public static class AxicultusSettingKeys
         MainWindowHeight,
         MainWindowMaximized,
         MainInspectorExpanded,
+        MainItemSettingsPanelShown,
+        MainPreviewPaneShown,
         BibleSequentialLimit,
         BibleAdHocLimit,
         MessageAlertFlash,
@@ -706,6 +711,10 @@ public sealed record GeneralSettings
     public bool MainWindowMaximized { get; init; } = AxicultusSettingKeys.MainWindowMaximized.DefaultValue;
 
     public bool MainInspectorExpanded { get; init; } = AxicultusSettingKeys.MainInspectorExpanded.DefaultValue;
+
+    public bool MainItemSettingsPanelShown { get; init; } = AxicultusSettingKeys.MainItemSettingsPanelShown.DefaultValue;
+
+    public bool MainPreviewPaneShown { get; init; } = AxicultusSettingKeys.MainPreviewPaneShown.DefaultValue;
 
     public int BibleSequentialLimit { get; init; } = AxicultusSettingKeys.BibleSequentialLimit.DefaultValue;
     public int BibleAdHocLimit { get; init; } = AxicultusSettingKeys.BibleAdHocLimit.DefaultValue;
@@ -2371,6 +2380,8 @@ public sealed class SettingsService : ISettingsService
             "general.mainWindowHeight" => snapshot.General.MainWindowHeight,
             "general.mainWindowMaximized" => snapshot.General.MainWindowMaximized,
             "general.mainInspectorExpanded" => snapshot.General.MainInspectorExpanded,
+            "general.mainItemSettingsPanelShown" => snapshot.General.MainItemSettingsPanelShown,
+            "general.mainPreviewPaneShown" => snapshot.General.MainPreviewPaneShown,
             "general.bibleSequentialLimit" => snapshot.General.BibleSequentialLimit,
             "general.bibleAdHocLimit" => snapshot.General.BibleAdHocLimit,
             "general.messageAlertFlash" => snapshot.General.MessageAlertFlash,
@@ -2614,6 +2625,8 @@ public sealed class SettingsService : ISettingsService
             {
                 General = snapshot.General with { MainInspectorExpanded = Cast<bool>(keyId, value) },
             },
+            "general.mainItemSettingsPanelShown" => snapshot with { General = snapshot.General with { MainItemSettingsPanelShown = Cast<bool>(keyId, value) } },
+            "general.mainPreviewPaneShown" => snapshot with { General = snapshot.General with { MainPreviewPaneShown = Cast<bool>(keyId, value) } },
             "general.bibleSequentialLimit" => snapshot with { General = snapshot.General with { BibleSequentialLimit = Cast<int>(keyId, value) } },
             "general.bibleAdHocLimit" => snapshot with { General = snapshot.General with { BibleAdHocLimit = Cast<int>(keyId, value) } },
             "general.messageAlertFlash" => snapshot with { General = snapshot.General with { MessageAlertFlash = Cast<bool>(keyId, value) } },

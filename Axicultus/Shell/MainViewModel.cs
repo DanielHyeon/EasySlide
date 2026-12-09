@@ -1177,6 +1177,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             // A replacing load clears first and then adds; it checks once at its end.
             if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Remove) EndShowIfQueueEmpty();
             OnPropertyChanged(nameof(CanAddWorshipListSongsToUsages));
+            OnPropertyChanged(nameof(NextStripHeading));
             // 큐가 비거나 차면 "전체 비우기" 가능 여부가 바뀌므로 명령 활성 상태를 갱신(생성 도중엔 명령이 아직 null 일 수 있어 가드).
             ClearWorshipListCommand?.NotifyCanExecuteChanged();
             // 큐 내용이 바뀌면 미저장 변경으로 표시 — 불러오기(LoadQueue)·저장·시작은 끝에서 false 로 되돌려 깨끗한 상태로 만든다.
@@ -2660,9 +2661,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             await AddSongByIdAsync(result.SongId, result.Title, previewOnly: true);
     }
 
-    private async Task AddSongByIdAsync(int songId, string fallbackTitle, bool previewOnly = false)
+    private async Task AddSongByIdAsync(int songId, string fallbackTitle, bool previewOnly = false, string? databasePath = null)
     {
-        var databasePath = Search.DatabasePath;
+        databasePath ??= Search.DatabasePath;
         if (string.IsNullOrWhiteSpace(databasePath))
         {
             StatusText = UiText.Get("MainViewModel", "SearchDatabasePathNotSet");
@@ -4177,6 +4178,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // F11 = 송출 후 다음 항목. 형제 명령 LiveGo 와 같은 방식으로 바인딩 —
         // 둘 다 CanGoLive 조건·내부 안전 확인을 SendToOutputAndNextAsync 안에서 처리하므로 여기서 따로 게이트하지 않는다.
         registry.Bind(MainCommandIds.LiveGoAndNext, () => _ = SendToOutputAndNextCommand.ExecuteAsync(null));
+        // Shift+F11 = the previous item sent (the live tool row's ⇈): nothing before the first row.
+        registry.Bind(MainCommandIds.LiveSendPrevious, () => { if (PreviousOutputItemCommand.CanExecute(null)) _ = PreviousOutputItemCommand.ExecuteAsync(null); });
         registry.IsPowerPointOutputWindow = _powerPointSlideShow.OwnsOutputWindow;
         bool MediaOwnsKeys() => Media.HasFilePlayback && CanRouteMediaShortcut && (_output.Current.IsOpen || Media.IsOutputPlayerVisible);
         registry.ResolveOutputMediaKey = key =>
@@ -4552,6 +4555,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(PreviewPanelItem));
         OnPropertyChanged(nameof(PreviewPanelSourceText));
         OnPropertyChanged(nameof(PreviewPanelStatusText));
+        NotifyLiveViewProperties();
     }
 
     private void NotifyOutputPanelDisplayProperties()
@@ -4560,6 +4564,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(OutputPanelItem));
         OnPropertyChanged(nameof(OutputPanelSourceText));
         OnPropertyChanged(nameof(OutputPanelStatusText));
+        NotifyLiveViewProperties();
     }
 
     private void NotifyOutputMediaProperties()
@@ -11673,6 +11678,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             IsInspectorExpanded = _settings.Get(AxicultusSettingKeys.MainInspectorExpanded);
+            ApplyLiveViewSettings();
         }
         finally
         {
