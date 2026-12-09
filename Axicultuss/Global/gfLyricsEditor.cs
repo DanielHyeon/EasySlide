@@ -784,8 +784,7 @@ namespace Axicultus;
 		public static void DisplaySlidesFormattedLyrics(SongSettings InItem, RichTextBox InTextBox, bool ScrollToCaret, bool PreviewNotations)
 		{
 			//using var perf = PerfLog.Enabled ? PerfLog.Scope("DisplaySlidesFormattedLyrics", $"total={(InItem != null ? InItem.TotalSlides : 0)} previewNotations={PreviewNotations}") : null;
-			InItem.CurSlide = ((InItem.CurSlide < 1) ? 1 : ((InItem.CurSlide > InItem.TotalSlides) ? InItem.TotalSlides : InItem.CurSlide));
-			InItem.FolderNo = ((InItem.FolderNo <= 0) ? 1 : InItem.FolderNo);
+			KeepSlideInRange(InItem);
 			InTextBox.Text = "";
 			if (InItem.Type == "P")
 			{

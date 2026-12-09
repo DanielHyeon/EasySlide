@@ -16,6 +16,7 @@ namespace Axicultus;
 		{
 			if (!Gf.RepaginateTextFile(Gf.LiveItem))
 				return;
+			Gf.KeepSlideInRange(Gf.LiveItem);
 			if (!Gf.ShowLiveCam)
 				ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}

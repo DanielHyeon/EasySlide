@@ -20,7 +20,7 @@ public sealed class KeyScreenWiringTests
     [Fact]
     public void TheOutputAreaIsTheShow()
     {
-        var output = new MonitorPlacement(@"\.\DISPLAY2", new Rectangle(1920, 0, 1920, 1080), Enabled: true);
+        var output = new MonitorPlacement(@"\\.\DISPLAY2", new Rectangle(1920, 0, 1920, 1080), Enabled: true);
         Assert.Equal([new CaptionOutputArea(new Sw.Rect(1920, 0, 1920, 1080))], FrmMain.OutputAreas(output, default, null));
         Assert.Empty(FrmMain.OutputAreas(output with { Enabled = false }, default, null));
     }
@@ -31,9 +31,9 @@ public sealed class KeyScreenWiringTests
     [Fact]
     public void ASpareMonitorIsFreeForTheKeyScreen()
     {
-        CaptionScreen main = new(new(0, 0, 1920, 1080), new(0, 0, 1920, 1040), 1, true, @"\.\DISPLAY1");
-        CaptionScreen show = new(new(1920, 0, 1920, 1080), new(1920, 0, 1920, 1080), 1, false, @"\.\DISPLAY2");
-        CaptionScreen spare = new(new(3840, 0, 1280, 1024), new(3840, 0, 1280, 1024), 1, false, @"\.\DISPLAY3");
+        CaptionScreen main = new(new(0, 0, 1920, 1080), new(0, 0, 1920, 1040), 1, true, @"\\.\DISPLAY1");
+        CaptionScreen show = new(new(1920, 0, 1920, 1080), new(1920, 0, 1920, 1080), 1, false, @"\\.\DISPLAY2");
+        CaptionScreen spare = new(new(3840, 0, 1280, 1024), new(3840, 0, 1280, 1024), 1, false, @"\\.\DISPLAY3");
         CaptionScreen[] screens = [main, show, spare];
         MonitorDevice[] displays = [new(main.Name, new Rectangle(0, 0, 1920, 1080), true), new(show.Name, new Rectangle(1920, 0, 1920, 1080), false),
             new(spare.Name, new Rectangle(3840, 0, 1280, 1024), false)];
@@ -53,7 +53,8 @@ public sealed class KeyScreenWiringTests
     {
         Assert.Null(typeof(FrmMain).Assembly.GetType("Axicultus.FrmLyricsScreen"));
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(dir!.FullName, "Axicultus.sln"))) dir = dir.Parent;
+        while (!File.Exists(Path.Combine(dir.FullName, "Axicultus.sln")))
+            dir = dir.Parent ?? throw new InvalidOperationException($"Axicultus.sln is not above {AppContext.BaseDirectory}: run the tests from the repo's own bin.");
         foreach (string file in Directory.EnumerateFiles(Path.Combine(dir.FullName, "Axicultuss"), "*.cs", SearchOption.AllDirectories))
         {
             if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") || file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))

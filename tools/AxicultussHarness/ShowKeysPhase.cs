@@ -93,12 +93,13 @@ internal static partial class Program
 
             Step("showkeys no lyrics monitor");
             // a060: the show opens no window but its own on another monitor: a monitor that neither the show window nor the
-            // main form is on gets no window of the app (the removed lyrics monitor opened itself on one).
+            // main form is on gets no window of the app (the removed lyrics monitor opened itself on one). The media windows
+            // are left out: the media output monitor setting may put them on a third monitor.
             var screens = Screen.AllScreens;
             var showWindow = Field<FrmLaunchShow>(form, "LiveShow")!;
             var used = new[] { Screen.FromControl(showWindow).DeviceName, Screen.FromControl(form).DeviceName };
             var spareScreens = screens.Where(screen => !used.Contains(screen.DeviceName)).ToList();
-            var onSpare = Application.OpenForms.Cast<Form>().Where(open => open.Visible && open != form && open != showWindow
+            var onSpare = Application.OpenForms.Cast<Form>().Where(open => open.Visible && open != form && open != showWindow && open is not FrmLaunchMediaPlayer
                 && spareScreens.Any(screen => screen.Bounds.IntersectsWith(open.Bounds))).Select(open => $"{open.GetType().Name} {open.Bounds}").ToList();
             Ok(onSpare.Count == 0, $"no window of the app on a spare monitor during the show (spare: {(spareScreens.Count == 0 ? "none" : string.Join(", ", spareScreens.Select(screen => $"{screen.DeviceName} {screen.Bounds}")))}; " +
                 $"open: {string.Join(", ", Application.OpenForms.Cast<Form>().Where(open => open.Visible).Select(open => $"{open.GetType().Name} {open.Bounds}"))}){(onSpare.Count > 0 ? ": " + string.Join(", ", onSpare) : "")}");

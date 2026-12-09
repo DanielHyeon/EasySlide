@@ -151,6 +151,12 @@ internal static partial class Program
             ("options", "LyricsMonitorName", target.Name), ("monitors", "AlwaysTrySecondaryLyricsMonitor", 1), ("monitors", "LyricsMonitorOption", 0),
         };
         var keptOld = oldSettings.Select(setting => RegUtil.Settings.TryReadValue(setting.Section, setting.Name, out object value) ? value : null).ToArray();
+        // The kind each read type comes from (the store gives an int for a DWord, a long for a QWord and so on).
+        static RegistryValueKind KindOf(object value) => value switch
+        {
+            int => RegistryValueKind.DWord, long => RegistryValueKind.QWord, string[] => RegistryValueKind.MultiString,
+            byte[] => RegistryValueKind.Binary, _ => RegistryValueKind.String,
+        };
         try
         {
             if (shown) session.SetVisible(false); // (no caption: the whole monitor is the key colour)
@@ -164,7 +170,7 @@ internal static partial class Program
             await KeyScreenThroughTheControls(console, session, key, target, "spare");
 
             foreach (var (section, name, value) in oldSettings)
-                Check(RegUtil.Settings.TryWriteValue(section, name, value, value is int ? RegistryValueKind.DWord : RegistryValueKind.String),
+                Check(RegUtil.Settings.TryWriteValue(section, name, value, KindOf(value)),
                     $"old-lyrics-setting: the copy saves the removed lyrics monitor's {section}\\{name} = {value}");
             DisplayInfo.SizeLaunchDisplay();
             Note($"the removed lyrics monitor's old settings saved as {target.Name}: output {DisplayInfo.Output}, show running {Gf.Show.Running}");
@@ -179,7 +185,7 @@ internal static partial class Program
             {
                 var (section, name, _) = oldSettings[i];
                 bool back = keptOld[i] is { } value
-                    ? RegUtil.Settings.TryWriteValue(section, name, value, value is int ? RegistryValueKind.DWord : RegistryValueKind.String)
+                    ? RegUtil.Settings.TryWriteValue(section, name, value, KindOf(value))
                     : RegUtil.Settings.TryDeleteValue(section, name);
                 Check(back, $"old-lyrics-setting: the copy's {section}\\{name} is put back ({keptOld[i] ?? "none"})");
             }

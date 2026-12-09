@@ -617,6 +617,7 @@ namespace Axicultus;
 		{
 			Gf.FormatText(InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 			Gf.FormatDisplayLyrics(InItem, PrepareSlides: true, UseStoredSequence: true);
+			Gf.KeepSlideInRange(InItem);
 			return ShowSlide(InItem, TransitionAction);
 		}
 
@@ -943,6 +944,7 @@ namespace Axicultus;
 			}
 			Gf.FormatText(InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 			Gf.FormatDisplayLyrics(InItem, PrepareSlides: true, UseStoredSequence: true);
+			Gf.KeepSlideInRange(InItem);
 			if (liveCameraOverridesItem)
 			{
 				return;

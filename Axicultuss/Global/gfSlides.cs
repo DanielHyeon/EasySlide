@@ -250,6 +250,14 @@ namespace Axicultus;
 			//image.Dispose();
 		}
 
+		// The current slide within the item's slides and a real folder, before the show draws the item: a refresh can
+		// leave the slide past a shorter item's end, and folder 0 has no line spacing or headings of its own.
+		internal static void KeepSlideInRange(SongSettings item)
+		{
+			item.CurSlide = item.CurSlide < 1 ? 1 : (item.CurSlide > item.TotalSlides ? item.TotalSlides : item.CurSlide);
+			item.FolderNo = item.FolderNo <= 0 ? 1 : item.FolderNo;
+		}
+
 		// The slide count can change when the operator toggles paragraph fitting mid-item.
 		// Locate its first text line again even if repeated blank separators have collapsed.
 		internal static bool RepaginateTextFile(SongSettings item)
