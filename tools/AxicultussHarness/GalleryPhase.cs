@@ -28,14 +28,21 @@ internal static partial class Program
     private static readonly Size GalleryMainSize = new(1600, 1000);
     private static readonly Size GalleryDialogSize = new(1200, 820);
 
-    private static async Task GalleryPhase(FrmMain form)
+    // The run's picture folder, emptied once per run: an earlier phase (liveview) may take pictures before this one.
+    private static void EnsureGalleryDir()
     {
-        Stage("gallery");
+        if (_galleryDir.Length > 0) return;
         _galleryDir = Path.Combine(Path.GetDirectoryName(_logPath)!, Path.GetFileNameWithoutExtension(_logPath) + "-gallery");
         if (Directory.Exists(_galleryDir))
             foreach (string old in Directory.GetFiles(_galleryDir)) File.Delete(old);
         Directory.CreateDirectory(_galleryDir);
         GalleryManifest.Clear();
+    }
+
+    private static async Task GalleryPhase(FrmMain form)
+    {
+        Stage("gallery");
+        EnsureGalleryDir();
         var openBefore = Application.OpenForms.Cast<Form>().ToHashSet(); // (an earlier phase may leave a window of its own)
         Log("GALLERY", $"pictures in {_galleryDir}; screen DPI {form.DeviceDpi}");
 
@@ -220,6 +227,7 @@ internal static partial class Program
 
     private static void GalleryShot(Form window, string name, string note)
     {
+        EnsureGalleryDir();
         GalleryShotWindow(window.Handle, name, note);
         string clipped = ClippedTexts(window);
         if (clipped.Length > 0) Log("GALLERY", $"NOTE {name}: text wider than its control: {clipped}");
