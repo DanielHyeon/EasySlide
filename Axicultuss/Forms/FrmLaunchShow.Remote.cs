@@ -1,0 +1,199 @@
+using System;
+using System.ComponentModel;
+using System.Drawing;
+using System.Windows.Forms;
+using Axicultus.Localization;
+using Axicultus.Module;
+using Axicultus.Util;
+using OfficeLib;
+
+namespace Axicultus;
+
+	// Messages from the main form: item, slide, format, background and alert changes, and stopping the show.
+	public partial class FrmLaunchShow
+	{
+		public void Remote_WorshipListChanged()
+		{
+			lyricsWindow?.Remote_WorshipListChanged();
+		}
+
+		internal void RefreshTextFilePages()
+		{
+			if (!Gf.RepaginateTextFile(Gf.LiveItem))
+				return;
+			Gf.FormatLyricsMonitorText(Gf.LiveItem);
+			lyricsWindow?.Remote_ItemChanged();
+			if (!Gf.ShowLiveCam)
+				ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+		}
+
+		public void Remote_DefaultBackgroundChanged()
+		{
+			Gf.SetDefaultBackScreen(ref LiveScreen);
+			Gf.SetShowBackground(Gf.LiveItem, ref LiveScreen);
+			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+		}
+
+		public void Remote_BackgroundChanged()
+		{
+			Gf.SetShowBackground(Gf.LiveItem, ref LiveScreen);
+			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+		}
+
+		public void Remote_MoveToItemChanged(KeyDirection direction)
+		{
+			MoveToLiveItem(Gf.LiveItem, direction, Gf.OutputItem.CurSlide);
+		}
+
+		public void Remote_SongChanged(bool ReLoadIfCaptureDevice)
+		{
+			if (Gf.OutputItem.Type == "G")
+			{
+				ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+				if (Gf.LiveItem.Type != "P")
+				{
+					// This window shows an opaque item now (a PowerPoint item stays transparent).
+					LowerSlideShowsWhenItemShown();
+				}
+			}
+			else
+			{
+				LoadWorshipListItemToLive(Gf.OutputScreen.Dual ? Gf.OutputItem.CurItemNo : Gf.LiveItem.CurItemNo, Gf.OutputItem.CurSlide, Gf.Show.LastItemTransition, ReLoadIfCaptureDevice);
+			}
+			Gf.Show.SongChangeShown = true;
+		}
+
+		public void Remote_SlideChanged(int InDirection)
+		{
+			if (Gf.LiveItem.CurItemNo == Gf.OutputItem.CurItemNo)
+			{
+				if (Gf.LiveItem.Type == "P")
+				{
+					Gf.LiveItem.CurSlide = Gf.OutputItem.CurSlide;
+					MoveToSlideLiveItem(Gf.LiveItem, KeyDirection.Refresh);
+				}
+				else
+				{
+					Gf.LiveItem.CurSlide = Gf.OutputItem.CurSlide;
+					MoveToSlideLiveItem(Gf.LiveItem, KeyDirection.Refresh);
+				}
+			}
+			else
+			{
+				LoadWorshipListItemToLive(Gf.OutputItem.CurItemNo, Gf.OutputItem.CurSlide, ImageTransitionControl.TransitionAction.AsStored);
+			}
+		}
+
+		public void Remote_SongJumpTo()
+		{
+			if (Gf.OutputItem.Type == "G")
+			{
+				string InTitle = "";
+				LoadItem(Gf.LiveItem, "G1", "", 0, ref InTitle, ImageTransitionControl.TransitionAction.None, ReLoadIfCaptureDevice: false);
+			}
+			else
+			{
+				MoveToLiveItem(Gf.LiveItem, KeyDirection.Refresh);
+			}
+		}
+
+		public void Remote_LiveBlackClearChanged()
+		{
+			if (Gf.LiveItem.Type == "P")
+			{
+				Gf.DrawText(Gf.LiveItem, ref LiveScreen, Gf.LiveItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
+			}
+			else
+			{
+				ShowSlide(Gf.LiveItem, Gf.Flow.GapItemUseFade ? ImageTransitionControl.TransitionAction.AsFade : ImageTransitionControl.TransitionAction.None);
+			}
+		}
+
+		public void Remote_FormatChanged()
+		{
+			if (Gf.LiveItem.Type != "P")
+			{
+				RefreshSlidesFonts(Gf.LiveItem, Gf.Show.LastItemTransition);
+			}
+		}
+
+		public void Remote_PanelChanged()
+		{
+			if (Gf.LiveItem.Type == "P")
+			{
+				Gf.DrawText(Gf.LiveItem, ref LiveScreen, Gf.LiveItem.LyricsAndNotationsList, DoActiveIndicator: false, ClearAll: false);
+			}
+			else
+			{
+				RefreshSlidesFonts(Gf.LiveItem, Gf.Show.LastItemTransition);
+			}
+		}
+
+		public void Remote_ChineseChanged()
+		{
+			Gf.SwitchChineseLyricsNotationListView(Gf.LiveItem, Gf.SwitchChinese(ref Gf.LiveItem.CompleteLyrics));
+			if (Gf.LiveItem.Type != "P")
+			{
+				ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+			}
+		}
+
+		public void Remote_MessageAlertRequested()
+		{
+			Gf.Alert.MessageRequested = false;
+			StartAlert(AlertType.Message);
+		}
+
+		public void Remote_ParentalAlertRequested()
+		{
+			Gf.Alert.ParentalRequested = false;
+			StartAlert(AlertType.Parental);
+		}
+
+		private void StartAlert(AlertType type)
+		{
+			Gf.AlertSettings(type);
+			AlertState a = Gf.Alert;
+			LiveScreen.StartAlert(Gf.LiveItem, a.Text, a.TimeRemaining, a.Font, a.Scroll, a.Flash, a.Transparent, a.FontShadow, a.FontOutline, a.TextColour, a.BackColour, a.TextAlign, a.VerticalAlign, Gf.ListFormat.BottomBorderFactor);
+		}
+
+		public void Remote_ReferenceAlertRequested(bool NewStatus)
+		{
+			QueryShowActive(NewStatus);
+		}
+
+		public void Remote_LyricsAlertRequested()
+		{
+			lyricsWindow?.Remote_LyricsAlertChanged();
+		}
+
+		public void Remote_RotateOnOffChanged()
+		{
+			TimerRotate.Start();
+		}
+
+		public void Remote_StopShow()
+		{
+			try
+			{
+				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_StopShow);
+			}
+			catch
+			{
+			}
+		}
+
+		//public string Remote_MediaItemPausePlay()
+		//{
+		//	if (Gf.Show.MediaLocation != "" && !Gf.ShowLiveCam)
+		//	{
+		//		RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_PausePlayItem);
+		//		Gf.Show.MediaDoRotate = false;
+		//	}
+		//	return "";
+		//}
+
+		private void TimerRemote_Tick(object sender, EventArgs e)
+		{
+		}
+	}
