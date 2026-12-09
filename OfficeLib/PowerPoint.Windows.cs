@@ -42,7 +42,7 @@ namespace OfficeLib
 		private const uint SWP_ASYNCWINDOWPOS = 0x4000;
 
 		/// <summary>
-		/// Set by the caller before <see cref="Run(string, ref ShowCopyList)"/> and
+		/// Set by the caller before <see cref="Run(string, ShowCopyList)"/> and
 		/// <see cref="SetShowWindow"/>: make the slide show window topmost without activating it, while it is on
 		/// the output monitor (<see cref="OutputMonitorBounds"/>). PowerPoint runs in its own process, so Windows
 		/// does not let it come to the front by itself while another application's window covers the output

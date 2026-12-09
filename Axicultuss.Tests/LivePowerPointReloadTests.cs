@@ -83,8 +83,8 @@ public class LivePowerPointReloadTests
                     editor.Slides.Add(i, PpSlideLayout.ppLayoutTitleOnly).Shapes.Title.TextFrame.TextRange.Text = $"original {i}";
                 editor.SaveAs(path, PpSaveAsFileType.ppSaveAsOpenXMLPresentation);
                 if (!editorOpenAtStart) wrapper.ClosePresentation(ref editor);
-                Assert.Equal("", wrapper.Open(path, ref copies));
-                wrapper.Run(path, ref copies);
+                Assert.Equal("", wrapper.Open(path, copies));
+                wrapper.Run(path, copies);
                 Assert.True(wrapper.LastRunStarted);
                 wrapper.GotoSlide(3);
                 string oldName = wrapper.GetPresentationName(path, copies);
@@ -143,7 +143,7 @@ public class LivePowerPointReloadTests
             }
             finally
             {
-                wrapper.ClearUpPowerpointWindows(ref copies, quitWhenEmpty: false);
+                wrapper.ClearUpPowerpointWindows(copies, quitWhenEmpty: false);
                 wrapper.ClosePresentation(ref editor);
                 wrapper.QuitPowerPointApp(app);
                 dir.Delete(true);

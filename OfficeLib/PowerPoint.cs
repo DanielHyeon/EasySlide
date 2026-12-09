@@ -87,7 +87,7 @@ namespace OfficeLib
 		/// </summary>
 		public const string NotRespondingText = "PowerPoint is not responding";
 
-		public string Open(string InPowerpointFullPath, ref ShowCopyList PowerpointList)
+		public string Open(string InPowerpointFullPath, ShowCopyList PowerpointList)
 		{
 			string showCopyName = "";
 			Presentation presentation = null;
@@ -195,7 +195,7 @@ namespace OfficeLib
 			return "";
 		}
 
-		public string Run(string InPowerpointFullPath, ref ShowCopyList PowerpointList)
+		public string Run(string InPowerpointFullPath, ShowCopyList PowerpointList)
 		{
 			string showCopyName = "";
 			string inspectedPresentations = "";
@@ -1256,9 +1256,9 @@ namespace OfficeLib
 		/// Show end: closes the presentations this app opened for the show (listed name and mark), then quits
 		/// PowerPoint when nothing else is open in it. Returns a summary for the log.
 		/// </summary>
-		public string ClearUpPowerpointWindows(ref ShowCopyList PowerpointList)
+		public string ClearUpPowerpointWindows(ShowCopyList PowerpointList)
 		{
-			return ClearUpPowerpointWindows(ref PowerpointList, quitWhenEmpty: true);
+			return ClearUpPowerpointWindows(PowerpointList, quitWhenEmpty: true);
 		}
 
 		/// <summary>
@@ -1266,7 +1266,7 @@ namespace OfficeLib
 		/// closed (show start: the pre-load attaches to PowerPoint right after, it must not meet an exiting one).
 		/// Each completed read and Close is reported to the show-end time limit (PowerPointCallLimit.Progress).
 		/// </summary>
-		public string ClearUpPowerpointWindows(ref ShowCopyList PowerpointList, bool quitWhenEmpty)
+		public string ClearUpPowerpointWindows(ShowCopyList PowerpointList, bool quitWhenEmpty)
 		{
 			LastCloseFailedCount = 0;
 			LastCloseFailedName = null;

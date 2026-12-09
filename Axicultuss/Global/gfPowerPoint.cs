@@ -540,7 +540,7 @@ internal unsafe partial class Gf
 				}
 				else
 				{
-					runMessage = InPPT.Run(InItem.Path, ref PowerpointList);
+					runMessage = InPPT.Run(InItem.Path, PowerpointList);
 					if (InPPT.LastRunStarted)
 					{
 						count = RunPowerpointSongCalls(InItem, InPPT, StartingSlide);
@@ -633,7 +633,7 @@ internal unsafe partial class Gf
 		// T3: the show copies a show end could not close because PowerPoint did not answer (rows as in
 		// PowerpointList: source path, copy name), and whether a clean-up (these copies, the quit, or proxies that
 		// were not released) waits for PowerPoint. Tried again at the next show start and at app exit.
-		private static ShowCopyList pendingShowCopies = new();
+		private static readonly ShowCopyList pendingShowCopies = new();
 		private static bool powerPointCleanUpPending;
 
 		public static void ClearUpPowerpointWindows()
@@ -698,7 +698,7 @@ internal unsafe partial class Gf
         }
         if (liveWork)
         {
-            string cleanupReport = LivePP.ClearUpPowerpointWindows(ref PowerpointList);
+            string cleanupReport = LivePP.ClearUpPowerpointWindows(PowerpointList);
             if (!PowerPointCallLimit.CurrentAbandoned)
             {
                 ReportShowEndCloseFailures(cleanupReport);
@@ -876,7 +876,7 @@ internal unsafe partial class Gf
 				if (pendingShowCopies.Count > 0)
 				{
 					int kept = pendingShowCopies.Count;
-					string cleanupReport = LivePP.ClearUpPowerpointWindows(ref pendingShowCopies, quitWhenEmpty: atExit);
+					string cleanupReport = LivePP.ClearUpPowerpointWindows(pendingShowCopies, quitWhenEmpty: atExit);
 					if (PowerPointCallLimit.CurrentAbandoned)
 					{
 						return false;

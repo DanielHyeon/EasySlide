@@ -470,7 +470,7 @@ static class gfFileHelpers
                         powerpointInitialized = true;
                     }
                     string path = DataUtil.Right(InSongsArray[i].IdString, InSongsArray[i].IdString.Length - 1);
-                    string result = InPP.Open(path, ref Gf.PowerpointList);
+                    string result = InPP.Open(path, Gf.PowerpointList);
                     if (result == PowerPoint.NotRespondingText || PowerPointCallLimit.CurrentAbandoned)
                     {
                         // PowerPoint did not answer: not a failure of this file (no "could not be opened"
