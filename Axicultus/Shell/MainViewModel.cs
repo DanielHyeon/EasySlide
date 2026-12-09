@@ -30,6 +30,7 @@ using Wpf.Ui.Controls;
 
 using static Axicultus.Wpf.Shell.LiveItemKindMatcher;
 using LegacyListItemKind = Axicultus.Module.LegacyListItemKind;
+using ServiceListChangedException = Axicultus.Module.ServiceListChangedException;
 
 namespace Axicultus.Wpf.Shell;
 
@@ -3256,17 +3257,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (owner != CurrentWorshipListName || (pendingChangesOnly && !HasPendingWorshipListSave)) return true;
             var revision = _queueRevision;
             var notes = CurrentSessionNotes;
-            _worshipListWrite = _worshipLists.SaveSessionAsync(name, Queue.ToArray(), _sessionTemplateFormat is null ? null : GetSessionFormat());
-            await _worshipListWrite.ConfigureAwait(true);
-            if (SessionNotes.GetNotes(name) != notes && !SessionNotes.SetNotes(name, notes))
-            {
-                StatusText = UiText.Get("MainViewModel", "SessionNotesSaveFailed");
-                return false;
-            }
+            var write = WriteWorshipListAsync(name, notes);
+            _worshipListWrite = write;
+            var savedAs = await write.ConfigureAwait(true);
             if (owner != CurrentWorshipListName) return true;
-            if (!pendingChangesOnly)
+            if (savedAs != name) TakeWorshipListCopy(name, savedAs, notes);
+            else if (!pendingChangesOnly)
             {
-                RecordRecentWorshipList(name);
+                RecordRecentWorshipList(name, notes);
                 RefreshSavedWorshipListNames();
             }
             if (revision == _queueRevision)
@@ -3275,7 +3273,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 WorshipListHasUnsavedChanges = false;
             }
             // The save that follows every edit must not replace the status line of the edit itself.
-            if (!pendingChangesOnly) StatusText = UiText.Format("MainViewModel", "ListSaved", name, Queue.Count);
+            if (!pendingChangesOnly && savedAs == name) StatusText = UiText.Format("MainViewModel", "ListSaved", name, Queue.Count);
             return true;
         }
         catch (ArgumentException)
@@ -3291,6 +3289,36 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return false;
     }
 
+    // Writes the list on screen under the name and returns the name it was written under. The list file is shared
+    // with Axicultuss: when it changed there after it was read here, it is not written over. This list goes to a
+    // copy beside it ("name (WPF)") instead, so neither version is lost.
+    private async Task<string> WriteWorshipListAsync(string name, string notes)
+    {
+        var rows = Queue.ToArray();
+        var known = _worshipLists.ListNames().Contains(name, StringComparer.OrdinalIgnoreCase);
+        // FrmMain writes its list format into every list; a new list takes the current one.
+        var format = _sessionTemplateFormat is not null || !known ? GetSessionFormat() : null;
+        try
+        {
+            await _worshipLists.SaveSessionAsync(name, rows, format, notes).ConfigureAwait(false);
+            return name;
+        }
+        catch (ServiceListChangedException)
+        {
+            var names = _worshipLists.ListNames().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var copy = WorshipListStore.FreeCopyName(name, names.Contains);
+            await _worshipLists.SaveSessionAsync(copy, rows, format ?? GetSessionFormat(), notes).ConfigureAwait(false);
+            return copy;
+        }
+    }
+
+    private void TakeWorshipListCopy(string name, string copy, string notes)
+    {
+        RecordRecentWorshipList(copy, notes);
+        RefreshSavedWorshipListNames();
+        StatusText = UiText.Format("MainViewModel", "ListChangedElsewhereSavedAsCopy", name, copy);
+    }
+
     // Clear, Delete and Restore act on the list file at once, so the list on screen must be in the file first:
     // FrmMain has saved it after every change. Waits for a save that is being written (its file write needs no UI
     // thread) and then writes what is on screen. False, with the reason in the status line, when it cannot.
@@ -3303,9 +3331,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             try { _worshipListWrite?.GetAwaiter().GetResult(); }
             catch (Exception) { /* the save that started it reports its own failure */ }
             var notes = CurrentSessionNotes;
-            _worshipLists.SaveSessionAsync(name, Queue.ToArray(), _sessionTemplateFormat is null ? null : GetSessionFormat())
-                .GetAwaiter().GetResult();
-            if (SessionNotes.GetNotes(name) != notes) SessionNotes.SetNotes(name, notes);
+            var savedAs = WriteWorshipListAsync(name, notes).GetAwaiter().GetResult();
+            if (savedAs != name) TakeWorshipListCopy(name, savedAs, notes);
             HasPendingWorshipListSave = false;
             WorshipListHasUnsavedChanges = false;
             return true;
@@ -3672,7 +3699,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 || string.Equals(Path.GetExtension(filePath), ".json", StringComparison.OrdinalIgnoreCase))
             && File.Exists(filePath);
 
+    // A row with no file carries its text (a notice typed in Axicultus); a switched-off format comes back switched off.
     private LiveQueueItem BuildEswQueueItem(EswWorshipListItem esw)
+        => esw.Text is not null ? WorshipListEntries.FromEntry(new(esw.TypeCode + esw.Id, esw.Title, esw.Folder, esw.FormatData)
+            { Text = esw.Text, DisabledFormatData = esw.DisabledFormatData })
+            : WithDisabledFormat(esw, BuildEswRow(esw));
+
+    private static LiveQueueItem WithDisabledFormat(EswWorshipListItem esw, LiveQueueItem item)
+        => string.IsNullOrEmpty(esw.FormatData) && esw.DisabledFormatData is { } off
+            ? item with { FormatData = off.Length == 0 ? null : off, UseIndividualFormatting = false }
+            : item;
+
+    private LiveQueueItem BuildEswRow(EswWorshipListItem esw)
     {
         var title = string.IsNullOrWhiteSpace(esw.Title) ? esw.Id : esw.Title;
         switch (esw.Reference.Kind)
@@ -3752,7 +3790,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var detail = await ReadSongDetailOrNullAsync(databasePath, songId).ConfigureAwait(true);
             if (detail is not null)
             {
-                return CreateEswSongQueueItem(detail, esw);
+                return WithDisabledFormat(esw, CreateEswSongQueueItem(detail, esw));
             }
         }
 
@@ -3905,10 +3943,33 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public string CurrentWorshipListName { get; private set; } = string.Empty;
     internal WorshipSessionNotesService SessionNotes { get; }
-    private string _importedNotes = "";
-    public string CurrentSessionNotes => SessionNotes.GetNotes(
-        string.IsNullOrWhiteSpace(CurrentWorshipListName) ? "일반" : CurrentWorshipListName, _importedNotes); // not UI text
+    // A named list's notes are in its file (FrmMain keeps them in the list header, ServiceListDocument.Notes), so both
+    // apps show the same notes; notes kept per name in the profile folder by older builds are not read for a list.
+    private string _listNotes = "";
+    private const string UnnamedSessionKey = "일반"; // not UI text: the notes file name of the unnamed session
+    public string CurrentSessionNotes => string.IsNullOrWhiteSpace(CurrentWorshipListName)
+        ? SessionNotes.GetNotes(UnnamedSessionKey) : _listNotes;
     internal void RefreshSessionNotes() => OnPropertyChanged(nameof(CurrentSessionNotes));
+
+    /// <summary>The notes window's store: a named list's notes go into its file with the next save.</summary>
+    internal IWorshipSessionNotes SessionNotesEditor => field ??= new CurrentListNotes(this);
+
+    private sealed class CurrentListNotes(MainViewModel owner) : IWorshipSessionNotes
+    {
+        public string GetNotes(string sessionKey) => owner.CurrentSessionNotes;
+
+        public bool SetNotes(string sessionKey, string notes)
+        {
+            if (string.IsNullOrWhiteSpace(owner.CurrentWorshipListName)) return owner.SessionNotes.SetNotes(UnnamedSessionKey, notes);
+            notes = string.IsNullOrWhiteSpace(notes) ? "" : notes;
+            if (notes == owner._listNotes) return true;
+            owner._listNotes = notes;
+            owner.RefreshSessionNotes();
+            owner.WorshipListHasUnsavedChanges = true;
+            owner.HasPendingWorshipListSave = true;
+            return true;
+        }
+    }
 
     // 최근 예배 순서에 이름을 기록하고 메뉴 바인딩 컬렉션을 갱신한다(저장·불러오기 성공 시 호출).
     private void RecordRecentWorshipList(string name, string? importedNotes = null)
@@ -3921,7 +3982,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void SetCurrentWorshipList(string name, string? importedNotes)
     {
-        _importedNotes = importedNotes ?? "";
+        _listNotes = importedNotes ?? "";
         if (CurrentWorshipListName != name)
         {
             CurrentWorshipListName = name;
@@ -4215,9 +4276,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             StatusText = UiText.Format("MainViewModel", "RenameFailed", to);
             return false;
         }
-
-        // Notes are stored per list name (FrmMain keeps them inside the list file), so they follow the rename.
-        if (SessionNotes.GetNotes(from) is { Length: > 0 } notes) SessionNotes.SetNotes(to, notes);
 
         // 선택 중이던 이름이 바뀌었으면 세션 콤보 선택도 새 이름으로 따라가게 먼저 맞춘 뒤 목록을 새로고침한다.
         if (string.Equals(CurrentWorshipListName, from, StringComparison.OrdinalIgnoreCase))

@@ -474,4 +474,5 @@
   <data name="StateBlack" xml:space="preserve"><value>검은 화면</value></data>
   <data name="StateGap" xml:space="preserve"><value>대기 화면</value></data>
   <data name="StateNormal" xml:space="preserve"><value>보통</value></data>
+  <data name="ListChangedElsewhereSavedAsCopy" xml:space="preserve"><value>'{0}'이(가) 여기서 연 뒤 Axicultuss에서 바뀌어 덮어쓰지 않았습니다. 이 순서는 '{1}'(으)로 저장했습니다.</value></data>
 </root>

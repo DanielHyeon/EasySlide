@@ -470,9 +470,9 @@ public partial class MainViewModelTests
         sut.Library.Folders.Add(new SongFolderSummary(3, "말씀", true, 0, SlideLayout: FlowFolderLayout(points, vpos1)));
     }
 
-    private static MainViewModel FlowSut(ISettingsService? settings = null, int points = 14, int vpos1 = 50, IWorshipListStore? store = null, bool listed = true)
+    private static MainViewModel FlowSut(ISettingsService? settings = null, int points = 14, int vpos1 = 50, IWorshipListStore? store = null, bool listed = true, BibleViewModel? bible = null)
     {
-        var sut = CreateSut(settings: settings, worshipLists: store, seedSampleQueue: false);
+        var sut = CreateSut(settings: settings, worshipLists: store, seedSampleQueue: false, bible: bible);
         if (listed) FlowListVersions(sut, points, vpos1);
         return sut;
     }
@@ -832,7 +832,10 @@ public partial class MainViewModelTests
         await store.SaveAsync("Sunday", [passage with { SongLayout = FlowFolderLayout(30, 30), Lyrics = passage.Lyrics!.Replace("\n", "\r\n") }]);
         var reference = await FlowLiveAsync(FlowPassage());
 
-        var sut = FlowSut(temp.CreateSettings(), store: store);
+        // The list names the passage; the Bible gives its text, here with CRLF line ends.
+        var settings = temp.CreateSettings();
+        var bible = new BibleViewModel(settings, new Axicultus.Wpf.Tests.Library.BibleViewModelTests.FakeBibleRepository { ExpandedBody = passage.Lyrics!.Replace("\n", "\r\n") });
+        var sut = FlowSut(settings, store: store, bible: bible);
         await sut.LoadWorshipListAsync("Sunday");
         sut.OpenOutputCommand.Execute(null);
         sut.SelectedItem = sut.Queue[0];

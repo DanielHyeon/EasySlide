@@ -474,4 +474,5 @@
   <data name="StateBlack" xml:space="preserve"><value>black</value></data>
   <data name="StateGap" xml:space="preserve"><value>gap</value></data>
   <data name="StateNormal" xml:space="preserve"><value>normal</value></data>
+  <data name="ListChangedElsewhereSavedAsCopy" xml:space="preserve"><value>'{0}' was changed in Axicultuss after it was opened here, so it was not written over. This list was saved as '{1}'.</value></data>
 </root>
