@@ -745,6 +745,7 @@ public partial class MainWindow : Window
     {
         ModifierKeys.None => key is Key.F1 or Key.F3 or Key.F5 or Key.F9 or Key.F11 or Key.F12,
         ModifierKeys.Control => key == Key.F,
+        ModifierKeys.Shift => key == Key.F11, // send the previous item (a065)
         _ => false,
     };
 

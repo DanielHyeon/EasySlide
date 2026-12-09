@@ -123,7 +123,7 @@ internal static partial class Program
         Check(!_vm.IsPreviewItemInOutput && badge.Text == UiText.Get("MainWindow", "LiveBadgeOff") && Out(song),
             $"another row picked: the badge says \"{badge.Text}\", the live row still out: " + State());
 
-        // The next strip: the picked row's title and picture, 다음 송출 sends it; Shift+F11 the one before the live row.
+        // The next strip: the picked row's title and picture, its send button sends it; Shift+F11 the one before the live row.
         Ctx("liveview next strip");
         var nextTitle = Named<TextBlock>("nextTitle");
         var thumb = Named<FrameworkElement>("nextThumb");

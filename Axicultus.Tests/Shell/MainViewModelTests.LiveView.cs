@@ -114,7 +114,7 @@ public partial class MainViewModelTests
     [Fact]
     public async Task LiveView_UnifiedSearchFindsRows_EnterPicks_CtrlEnterSends()
     {
-        var sut = CreateSut(); // 예배 시작 안내 / 주일 찬양 #1 / 말씀 본문
+        var sut = CreateSut(); // three rows: a notice, a song, a Bible passage
         (await sut.FindUnifiedSearchHitsAsync("  ")).Should().BeEmpty();
 
         var hits = await sut.FindUnifiedSearchHitsAsync("찬양 #");
@@ -129,5 +129,25 @@ public partial class MainViewModelTests
         var sermon = (await sut.FindUnifiedSearchHitsAsync("말씀")).Single();
         (await sut.OpenUnifiedSearchHitAsync(sermon, send: true)).Should().BeTrue();
         sut.OutputItem.Should().BeSameAs(sut.Queue[2], "Ctrl+Enter sends");
+    }
+
+    [Fact]
+    public async Task LiveView_AWorshipRowHitOpensItsRowWhereverItMoved_AndDropsASourcePreview()
+    {
+        var sut = CreateSut(seedSampleQueue: false);
+        var row = new LiveQueueItem("song:1", "예배 곡", LiveItemKinds.Song) { Lyrics = "[1]\n예배 순서 가사" };
+        sut.LoadQueue([row, new LiveQueueItem("song:2", "둘째 곡", LiveItemKinds.Song) { Lyrics = "[1]\n둘" }]);
+        var hit = (await sut.FindUnifiedSearchHitsAsync("예배 곡")).Single();
+        sut.Queue.Move(0, 1);
+        sut.PreviewLibrarySong(new Axicultus.Wpf.Data.SongSummary(42, "다른 곡", "", 1, 0, "", "", "[1]\n라이브러리 가사"));
+        sut.SelectedItem = row;
+        sut.PreviewLyricsText.Should().Be("라이브러리 가사", "the library preview is on the screen, the row selected under it");
+
+        (await sut.OpenUnifiedSearchHitAsync(hit, send: false)).Should().BeTrue();
+
+        sut.SelectedItem.Should().BeSameAs(row, "the hit's row, now the second");
+        sut.PreviewLyricsText.Should().Be("예배 순서 가사", "the picked row is what the preview shows, so Ctrl+Enter sends the row");
+        sut.Queue.Remove(row);
+        (await sut.OpenUnifiedSearchHitAsync(hit, send: false)).Should().BeFalse("a removed row is not opened");
     }
 }

@@ -15,7 +15,14 @@ public partial class MainWindow
     private GridLength _expandedPreviewWidth = new(50, GridUnitType.Star);
     private int _unifiedSearchRequest;
 
-    private void LiveView_Loaded(object sender, RoutedEventArgs e) => ApplyPreviewShown(_viewModel.IsPreviewPaneShown);
+    private void LiveView_Loaded(object sender, RoutedEventArgs e)
+    {
+        ApplyPreviewShown(_viewModel.IsPreviewPaneShown);
+        // A popup does not follow its window: the results close when the window moves, resizes or loses the keyboard.
+        LocationChanged += (_, _) => UnifiedSearchPopup.IsOpen = false;
+        SizeChanged += (_, _) => UnifiedSearchPopup.IsOpen = false;
+        Deactivated += (_, _) => UnifiedSearchPopup.IsOpen = false;
+    }
 
     private void ItemSettingsToggle_Click(object sender, RoutedEventArgs e)
         => _viewModel.IsItemSettingsPanelShown = !_viewModel.IsItemSettingsPanelShown;
@@ -33,6 +40,7 @@ public partial class MainWindow
             if (previewRail.Visibility != Visibility.Visible) return;
             PreviewSplit.ClearValue(WidthProperty);
             PreviewSplit.ClearValue(HorizontalAlignmentProperty);
+            PreviewSplit.IsEnabled = true;
             ClassicPreviewColumn.MinWidth = 220;
             ClassicPreviewColumn.Width = _expandedPreviewWidth;
             splitter.Width = new GridLength(4);
@@ -44,6 +52,7 @@ public partial class MainWindow
         // Before the first layout there is no width yet; 480 still gives the thumbnail a readable picture.
         PreviewSplit.Width = PreviewSplit.ActualWidth > PreviewRailWidth ? PreviewSplit.ActualWidth : 480;
         PreviewSplit.HorizontalAlignment = HorizontalAlignment.Left;
+        PreviewSplit.IsEnabled = false; // under the rail: nothing in it takes the keyboard or a click
         ClassicPreviewColumn.MinWidth = PreviewRailWidth;
         ClassicPreviewColumn.Width = new GridLength(PreviewRailWidth);
         splitter.Width = new GridLength(0);

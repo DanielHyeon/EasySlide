@@ -17,8 +17,8 @@ public enum UnifiedSearchHitKind
 }
 
 /// <summary>A unified search result: a worship-order row, a song of a folder in use, or Bible verses.</summary>
-/// <remarks>Reference: the verses for a Bible hit, the song's title for a song hit.</remarks>
-public sealed record UnifiedSearchHit(UnifiedSearchHitKind Kind, string Text, int Row = -1, int SongId = 0, string Reference = "")
+/// <remarks>Reference: the verses for a Bible hit, the song's title for a song hit. Item: a worship-order hit's row.</remarks>
+public sealed record UnifiedSearchHit(UnifiedSearchHitKind Kind, string Text, int Row = -1, int SongId = 0, string Reference = "", LiveQueueItem? Item = null)
 {
     public override string ToString() => Text;
 }
@@ -34,7 +34,7 @@ public sealed partial class MainViewModel
     // The worship-order memo over the preview picture (the button in the worship-order header).
     [ObservableProperty] private bool _isSessionNotesShown;
 
-    private IReadOnlyList<Data.SongSummary>? _unifiedSearchSongs;
+    private Task<IReadOnlyList<Data.SongSummary>>? _unifiedSearchSongs; // read once per opening of the box, off the UI thread
 
     partial void OnIsItemSettingsPanelShownChanged(bool value)
     {
@@ -99,7 +99,7 @@ public sealed partial class MainViewModel
         string order = UiText.Get("MainWindow", "SearchGroupOrder");
         for (int i = 0; i < Queue.Count; i++)
             if (UnifiedSearch.RowMatches(query, Queue[i].Title))
-                hits.Add(new(UnifiedSearchHitKind.WorshipRow, $"{order} · {i + 1}. {Queue[i].Title}", Row: i));
+                hits.Add(new(UnifiedSearchHitKind.WorshipRow, $"{order} · {i + 1}. {Queue[i].Title}", Row: i, Item: Queue[i]));
 
         hits.AddRange(await FindSongHitsAsync(query).ConfigureAwait(true));
         if (FindBibleHit(query) is { } verses) hits.Add(verses);
@@ -110,19 +110,21 @@ public sealed partial class MainViewModel
     {
         string database = SongDatabasePath;
         if (database.Length == 0) return [];
+        IReadOnlyList<Data.SongSummary> songs;
         try
         {
-            _unifiedSearchSongs ??= await Library.ReadSongsAsync(database).ConfigureAwait(true);
+            songs = await (_unifiedSearchSongs ??= Task.Run(() => Library.ReadSongsAsync(database))).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Data.Common.DbException or InvalidOperationException)
         {
+            _unifiedSearchSongs = null; // the next keystroke reads again
             StatusText = ex.Message;
             return [];
         }
 
         var inUse = Library.Folders.Where(folder => folder.IsEnabled).Select(folder => folder.FolderNo).ToHashSet();
         string group = UiText.Get("MainWindow", "SearchGroupSong");
-        return _unifiedSearchSongs
+        return songs
             .Where(song => song.FolderNo > 0 && (inUse.Count == 0 || inUse.Contains(song.FolderNo)))
             .Select(song => (Song: song, Rank: UnifiedSearch.SongRank(query, song.Title, song.Lyrics, song.SongNumber)))
             .Where(hit => hit.Rank >= 0)
@@ -133,7 +135,7 @@ public sealed partial class MainViewModel
             .ToList();
     }
 
-    // shortcut: a reference needs a verse ("시 23:1"); a whole chapter ("시 23") finds nothing, as the Bible tab's own
+    // shortcut: a reference needs a verse ("Ps 23:1"); a whole chapter ("Ps 23") finds nothing, as the Bible tab's own
     // lookup (BibleReferenceParser) takes chapter and verse. Upgrade when that lookup takes a chapter.
     private UnifiedSearchHit? FindBibleHit(string query)
     {
@@ -157,8 +159,12 @@ public sealed partial class MainViewModel
         switch (hit.Kind)
         {
             case UnifiedSearchHitKind.WorshipRow:
-                opened = hit.Row < Queue.Count;
-                if (opened) SelectedItem = Queue[hit.Row];
+                // the row itself, wherever it is now (rows can move between the search and Enter)
+                var row = Queue.FirstOrDefault(item => ReferenceEquals(item, hit.Item));
+                opened = row is not null;
+                if (row is null) break;
+                SelectedItem = row;
+                await ShowWorshipSelectionPreviewAsync().ConfigureAwait(true); // a source preview on the screen gives way to the row
                 break;
             case UnifiedSearchHitKind.Song:
                 int count = Queue.Count;
@@ -166,7 +172,7 @@ public sealed partial class MainViewModel
                 opened = Queue.Count > count;
                 break;
             default:
-                // Through the Bible tab's own lookup: the book by its number, then chapter and verses.
+                // Through the Bible tab's own lookup, as FrmMain does: the tab then shows that book and passage.
                 Bible.TypedReference = $"{hit.Row} {hit.Reference}";
                 var selection = Bible.JumpToReference();
                 opened = selection.IdString.Length > 0 && AddBibleSelection(selection) is not null;
