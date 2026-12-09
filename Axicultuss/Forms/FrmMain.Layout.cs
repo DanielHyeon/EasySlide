@@ -1385,6 +1385,7 @@ public partial class FrmMain : Form
 
     private void ResizetabControlSouceItems()
     {
+        FitSourceTabs();
         ResizeTabList(tabControlSource, SongsList, ToolBarMargin: false);
         // The find box above the song list (new look only) takes its height from the list (design D26).
         LayoutSongFind(listHeightIsBase: true);
@@ -1533,8 +1534,24 @@ public partial class FrmMain : Form
     {
         SetOneTab(tabControlSource, tabPowerpoint, Gf.OperatorScreen.UsePowerpointTab, tabFiles.Name);
         SetOneTab(tabControlSource, tabMedia, Gf.OperatorScreen.UseMediaTab, tabImages.Name);
+        FitSourceTabs();
         ResizePreviewBottomPanel();
         ResizeOutputBottomPanel();
+    }
+
+    // The source tabs share the strip's width, so every tab name shows without the scroll arrows (a061).
+    private void FitSourceTabs()
+    {
+        int count = tabControlSource.TabCount;
+        if (count == 0)
+            return;
+        int height = tabControlSource.ItemSize.Height; // (the measured tab height until the first fit, then the fixed one)
+        if (height <= 0)
+            return;
+        int width = Math.Max(1, (tabControlSource.ClientSize.Width - LogicalToDeviceUnits(4)) / count);
+        tabControlSource.SizeMode = TabSizeMode.Fixed;
+        if (tabControlSource.ItemSize != new System.Drawing.Size(width, height))
+            tabControlSource.ItemSize = new System.Drawing.Size(width, height);
     }
 
     internal static void SetOneTab(TabControl tabs, TabPage page, bool visible, string insertAfterTabName)
