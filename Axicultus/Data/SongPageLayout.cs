@@ -154,8 +154,19 @@ public sealed record SongPageLayout(int FontPoints, string FontName, int TopPerc
             if (AvailableHeight <= 0) return 1; // no room at all (the screen is not measured yet): nothing fits at any size
             string text = LyricsDisplayFormatter.StripInlineNotation(firstLine);
             var area = new SizeF(_textWidth, 32000);
-            for (float size = _font.Size; size > 1 && _graphics.MeasureString(text, _reduced ?? _font, area).Height > AvailableHeight; )
+            float size = _font.Size;
+            while (size > 1 && _graphics.MeasureString(text, _reduced ?? _font, area).Height > AvailableHeight)
             {
+                _reduced?.Dispose();
+                _reduced = CreateFont(_font.Name, --size, _font.Style);
+            }
+            // a066 (gfSlides.ShrinkToDrawnHeight): GDI+'s own wrapping above can need a line less than the breaks the
+            // slide is drawn with (LyricLineMeasurement); smaller still until those lines, at the font's own height, fit.
+            string counted = Counted(firstLine);
+            while (size > 1)
+            {
+                var font = _reduced ?? _font;
+                if (LyricLineMeasurement.Count(counted, font, _graphics, _textWidth) * _graphics.MeasureString("A", font, area).Height <= AvailableHeight) break;
                 _reduced?.Dispose();
                 _reduced = CreateFont(_font.Name, --size, _font.Style);
             }
@@ -163,13 +174,16 @@ public sealed record SongPageLayout(int FontPoints, string FontName, int TopPerc
         }
 
         internal double Required(string line)
+            // The line height stays that of the full font, as in GetOneScreen.
+            => LyricLineMeasurement.Count(Counted(line), _reduced ?? _font, _graphics, _textWidth) * _lineHeight;
+
+        private static string Counted(string line)
         {
             string text = LyricsDisplayFormatter.StripInlineNotation(line);
             const int legacyPrefixLength = 8;
             if (text.Length > legacyPrefixLength && text.AsSpan(0, legacyPrefixLength).Contains(' '))
                 text = string.Concat(text[..legacyPrefixLength].Replace(' ', '_'), text.AsSpan(legacyPrefixLength));
-            // The line height stays that of the full font, as in GetOneScreen.
-            return LyricLineMeasurement.Count(text, _reduced ?? _font, _graphics, _textWidth) * _lineHeight;
+            return text;
         }
 
         public void Dispose()

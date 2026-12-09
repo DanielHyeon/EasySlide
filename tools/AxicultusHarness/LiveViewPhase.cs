@@ -317,6 +317,9 @@ internal static partial class Program
             Check(pages.Count >= 1 && paged.SequenceEqual(Lines(row.Lyrics)),
                 $"\"{row.Title}\" ({System.IO.Path.GetExtension(row.ContentPath)}): {Lines(row.Lyrics).Length} lines on {pages.Count} slide(s), {paged.Length} lines shown");
         }
+
+        // a066: on the same list, no slide text is cut (SlideFitChecks.cs).
+        await SlideFitChecks();
     }
 
     // A key as the keyboard sends it to an element: the window's preview of it first, then the element's own.

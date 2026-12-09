@@ -86,40 +86,43 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task Paging_AWordRowOfAnEswListReadsItsDocumentWhenPreviewed_NeverAtLoad_AndOnlyOnce()
-    {
-        // FrmMain reads a W row through Word (GetOfficeDocContents). Word is slow, so the row reads it when it is
-        // first previewed or sent, not when the list opens.
-        using var temp = TempSettingsFolder.Create();
-        var doc = Path.Combine(temp.Root, "설교.docx");
-        File.WriteAllText(doc, "not a real document: the extractor is a fake");
-        var extractor = new CountingExtractor(LongParagraph);
-        var store = new InMemoryWorshipListStore();
-        using var sut = CreateSut(settings: temp.CreateSettings(), worshipLists: store, seedSampleQueue: false);
-        sut.DocumentTextExtractor = extractor;
-        string xml = "<EasiSlides><ListItem>"
-            + "<Item><ItemID>T1</ItemID><Title1>없음.txt</Title1><Folder /></Item>"
-            + $"<Item><ItemID>W1</ItemID><Title1>{doc}</Title1><Folder /></Item></ListItem></EasiSlides>";
+    public Task Paging_AWordRowOfAnEswListReadsItsDocumentWhenPreviewed_NeverAtLoad_AndOnlyOnce()
+        // On a dispatcher, as in the app: the selection's own load and this call wait on one read, and resume in turn.
+        => StaHelper.RunOnStaAsync(async () =>
+        {
+            // FrmMain reads a W row through Word (GetOfficeDocContents). Word is slow, so the row reads it when it is
+            // first previewed or sent, not when the list opens.
+            using var temp = TempSettingsFolder.Create();
+            var doc = Path.Combine(temp.Root, "설교.docx");
+            File.WriteAllText(doc, "not a real document: the extractor is a fake");
+            var extractor = new CountingExtractor(LongParagraph);
+            var store = new InMemoryWorshipListStore();
+            using var sut = CreateSut(settings: temp.CreateSettings(), worshipLists: store, seedSampleQueue: false);
+            sut.DocumentTextExtractor = extractor;
+            string xml = "<EasiSlides><ListItem>"
+                + "<Item><ItemID>T1</ItemID><Title1>없음.txt</Title1><Folder /></Item>"
+                + $"<Item><ItemID>W1</ItemID><Title1>{doc}</Title1><Folder /></Item></ListItem></EasiSlides>";
 
-        await sut.OpenLegacySessionAsync("설교 순서", xml, importCopy: true);
-        extractor.Calls.Should().Be(0, "the list opens without starting Word");
-        (await sut.SavePendingWorshipListChangesAsync()).Should().BeTrue();
-        sut.HasPendingWorshipListSave.Should().BeFalse();
+            await sut.OpenLegacySessionAsync("설교 순서", xml, importCopy: true);
+            extractor.Calls.Should().Be(0, "the list opens without starting Word");
+            (await sut.SavePendingWorshipListChangesAsync()).Should().BeTrue();
+            sut.HasPendingWorshipListSave.Should().BeFalse();
 
-        var row = sut.Queue[1];
-        row.Kind.Should().Be(LiveItemKinds.Notice);
-        sut.SelectedItem = row;
-        await sut.ApplySelectedItemContentAsync(row);
+            var row = sut.Queue[1];
+            row.Kind.Should().Be(LiveItemKinds.Notice);
+            sut.SelectedItem = row;
+            await sut.ApplySelectedItemContentAsync(row);
 
-        extractor.Calls.Should().Be(1);
-        sut.Queue[1].Lyrics.Should().Be(LongParagraph);
-        sut.SelectedItem.Should().BeSameAs(sut.Queue[1]);
-        sut.PreviewLyricsPages.Count.Should().BeGreaterThan(1, "the document pages as any notice");
-        sut.HasPendingWorshipListSave.Should().BeFalse("reading the document is not an edit of the list");
-        await sut.PreviewToLiveCommand.ExecuteAsync(null);
-        sut.OutputLyricsPages.Should().HaveCount(sut.PreviewLyricsPages.Count);
-        extractor.Calls.Should().Be(1, "a document is read once");
-    }
+            extractor.Calls.Should().Be(1);
+            sut.Queue[1].Lyrics.Should().Be(LongParagraph);
+            sut.SelectedItem.Should().BeSameAs(sut.Queue[1]);
+            sut.PreviewLyricsPages.Count.Should().BeGreaterThan(1, "the document pages as any notice");
+            sut.HasPendingWorshipListSave.Should().BeFalse("reading the document is not an edit of the list");
+            await sut.PreviewToLiveCommand.ExecuteAsync(null);
+            sut.OutputLyricsPages.Should().HaveCount(sut.PreviewLyricsPages.Count);
+            extractor.Calls.Should().Be(1, "a document is read once");
+    
+        });
 
     [Fact]
     public async Task Paging_ATextRowReadsAVerticalTabAsANewLine_AsFrmMainDoes()

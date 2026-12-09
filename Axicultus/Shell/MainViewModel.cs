@@ -9658,6 +9658,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 LyricsPageIndex = index, ProjectedTextPage = songPages.Bodies[index], ProjectedSectionLabel = songPages.Labels[index],
                 ProjectedFontScale = songPages.FontScales[index],
+                IsMeasuredPage = true,
                 // A song row without a layout was paged by the fallback layout (SongLayoutOf), so the page is drawn by it.
                 SongLayout = item.SongLayout ?? SongLayoutOf(item),
             };

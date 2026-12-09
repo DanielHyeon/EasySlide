@@ -298,7 +298,8 @@ public sealed class LiveSessionService : ILiveSessionService
             BodyFontScale = item.ProjectedFontScale,
             // Region 1 of a two-language song is cut into screens by measurement only with Auto Text Overflow on
             // (MainViewModel.GetSongPages); without it, a region too high for its room is drawn smaller, not clipped.
-            ShrinkBody = twoLanguageSong,
+            // a066: a page cut by measurement too: GDI+ may have found room that WPF's wrapping needs a line more for.
+            ShrinkBody = twoLanguageSong || item.IsMeasuredPage,
             // Region 2 is not measured when the screens are cut (gfLyrics.BuildSlidesReg2); FrmLaunchShow reduces
             // its font until it fits its room (Gf.GetOneRegionHeight).
             ShrinkBody2 = twoLanguageSong || (LiveItemKindMatcher.IsBible(item.Kind)
