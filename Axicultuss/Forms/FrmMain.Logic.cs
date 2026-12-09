@@ -129,6 +129,7 @@ public partial class FrmMain : Form
         // A status bar shown only for the error notice is hidden first: the splitter distances
         // saved below depend on it, and they must be those of the layout the operator chose.
         HideStatusStripShownForNotice();
+        SaveLiveViewState(); // (also when closed minimized)
         switch (base.WindowState)
         {
             case FormWindowState.Maximized:
@@ -154,7 +155,6 @@ public partial class FrmMain : Form
         RegUtil.SaveRegValue("settings", Splitter_FolderHeight, splitContainer1.SplitterDistance);
         RegUtil.SaveRegValue("settings", Splitter_PreviewLyricsHeight, splitContainerPreview.SplitterDistance);
         RegUtil.SaveRegValue("settings", Splitter_outputLyricsHeight, splitContainerOutput.SplitterDistance);
-        SaveLiveViewState();
         Gf.SaveConfigSettings();
     }
 

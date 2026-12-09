@@ -876,9 +876,6 @@ public partial class FrmMain
                 if (formatString != Gf.PreviewItem.Format.FormatString)
                 {
                     WorshipListIndexChanged();
-                    // a062: only the output's own row, on its slide (this sent the preview row, at its slide, to the
-                    // output when only the song matched: the same song on another row went live).
-                    ApplyPreviewChangesToLive();
                 }
             }
             else if (Gf.PreviewItem.Source == ItemSource.SongsList)
@@ -887,5 +884,8 @@ public partial class FrmMain
             }
         }
         SaveInfoFilePreview(ReloadImageData: true);
+        // a062: on or off, the item in the output gets it at once, on its slide (only the output's own row or source
+        // item: this used to send the preview row, at its slide, when only the song matched).
+        ApplyPreviewChangesToLive();
     }
 }

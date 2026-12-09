@@ -9,7 +9,8 @@ namespace Axicultus;
 
 /// <summary>
 /// The matching rules of the main window's unified search (Ctrl+K, a062): songs by number, title or first line, Bible
-/// references ("요 3:16", "고린도전서 13:4-7"), and worship-order rows by title. Spaces and letter case do not count.
+/// references (a book's Korean short or full name, then chapter and verses), and worship-order rows by title. Spaces and
+/// letter case do not count.
 /// </summary>
 internal static partial class UnifiedSearch
 {
@@ -58,8 +59,8 @@ internal static partial class UnifiedSearch
 
     /// <summary>
     /// A Bible reference: the book (1-66) and the chapter and verses as the Bible tab's lookup box takes them ("3:16",
-    /// "3:16-18", "1"). The book is a short name ("요", "고전"), a full name of bookNames (index = book - 1), or the only
-    /// full name that starts with it ("고린도전"). Null when the text is not one.
+    /// "3:16-18", "1"). The book is a Korean short name (KoreanBookAbbreviations), a full name of bookNames (index =
+    /// book - 1), or the start of only one full name. Null when the text is not one.
     /// </summary>
     internal static (int Book, string Reference)? ParseBibleReference(string? text, IReadOnlyList<string> bookNames)
     {

@@ -32,6 +32,7 @@ public partial class FrmMain
     private ListBox _searchResults;
     private int _previewKeptWidth;
     private string _liveViewKey, _nextKey;
+    private int _nextThumbAge;
 
     internal bool ItemSettingsShown { get; private set; } = true;
     internal bool PreviewShown => !splitContainer2.Panel1Collapsed;
@@ -238,7 +239,9 @@ public partial class FrmMain
         SongSettings preview = Gf.PreviewItem, output = Gf.OutputItem;
         bool live = preview.ItemID != "" && IsOutputItem(preview, output);
         string key = $"{live}|{preview.Title}|{preview.Type}{preview.ItemID}|{preview.CurItemNo}|{preview.CurSlide}|{preview.Format.FormatString}|{WorshipListItems.Items.Count}";
-        if (key == _liveViewKey) return;
+        // The picture may be drawn after the item changed (PowerPoint dumps): taken again every 5 ticks (3 s).
+        if (++_nextThumbAge >= 5) _nextKey = null;
+        if (key == _liveViewKey && _nextKey != null) return;
         _liveViewKey = key;
         _settingsItemName.Text = preview.Title;
         _liveBadge.Text = UiText.Get(nameof(FrmMain), live ? "LiveBadgeOn" : "LiveBadgeOff");
@@ -257,6 +260,7 @@ public partial class FrmMain
         string key = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{PreviewScreen.Size}";
         if (key == _nextKey || PreviewScreen.Width < 2 || PreviewScreen.Height < 2 || !PreviewScreen.IsHandleCreated) return;
         _nextKey = key;
+        _nextThumbAge = 0;
         var thumb = new Bitmap(PreviewScreen.Width, PreviewScreen.Height);
         PreviewScreen.DrawToBitmap(thumb, new Rectangle(Point.Empty, thumb.Size));
         var old = _nextThumb.Image;
@@ -289,6 +293,7 @@ public partial class FrmMain
             if (IndcbPreviewNotes.Checked == WL_ShowNotes.Checked) return;
             IndcbPreviewNotes.Checked = WL_ShowNotes.Checked; // the state the notes code reads
             SetNotesPreview(WL_ShowNotes.Checked);
+            if (WL_ShowNotes.Checked && !PreviewShown) SetPreviewShown(true); // the notes show over the preview picture
         };
         IndcbPreviewNotes.CheckedChanged += (_, _) => WL_ShowNotes.Checked = IndcbPreviewNotes.Checked;
         IndcbPreviewNotes.Visible = false;
@@ -315,7 +320,8 @@ public partial class FrmMain
 
     // ---- the unified search (Ctrl+K) ----
 
-    private sealed record SearchHit(string Text, Action Open)
+    // Open: true when the row was picked or the item added (and picked).
+    private sealed record SearchHit(string Text, Func<bool> Open)
     {
         public override string ToString() => Text;
     }
@@ -331,6 +337,8 @@ public partial class FrmMain
         Controls.Add(_searchResults);
         Main_UnifiedSearch.TextChanged += (_, _) => Guard("search", RunUnifiedSearch);
         Main_UnifiedSearch.KeyDown += UnifiedSearch_KeyDown;
+        // Back in the box: the results again, for the list as it is now (they were hidden with the focus).
+        Main_UnifiedSearch.GotFocus += (_, _) => Guard("search", () => { if (Main_UnifiedSearch.Text.Length > 0 && !_searchResults.Visible) RunUnifiedSearch(); });
         Main_UnifiedSearch.LostFocus += (_, _) => BeginInvoke(() =>
         {
             if (!_searchResults.Focused && !Main_UnifiedSearch.Focused) _searchResults.Visible = false;
@@ -387,11 +395,11 @@ public partial class FrmMain
             case Keys.Escape:
                 CloseUnifiedSearch();
                 break;
-            case Keys.Down or Keys.Up when _searchResults.Items.Count > 0:
+            case Keys.Down or Keys.Up when _searchResults.Visible:
                 int step = e.KeyCode == Keys.Down ? 1 : -1;
                 _searchResults.SelectedIndex = Math.Clamp(_searchResults.SelectedIndex + step, 0, _searchResults.Items.Count - 1);
                 break;
-            case Keys.Enter:
+            case Keys.Enter when _searchResults.Visible:
                 Guard("open the search result", () => OpenSearchHit(e.Control));
                 break;
             default:
@@ -411,12 +419,11 @@ public partial class FrmMain
     // Ctrl+Enter: the same, then sent live (as → in the preview header).
     internal void OpenSearchHit(bool send)
     {
-        if (_searchResults.SelectedItem is not SearchHit hit) return;
+        if (!_searchResults.Visible || _searchResults.SelectedItem is not SearchHit hit) return;
         _searchResults.Visible = false;
         Main_UnifiedSearch.Text = "";
         tabControlLists.SelectedTab = tabWorshipList;
-        hit.Open();
-        if (send) PreviewItemToLive();
+        if (hit.Open() && send) PreviewItemToLive();
         else WorshipListItems.Focus();
     }
 
@@ -460,11 +467,12 @@ public partial class FrmMain
         _searchResults.BringToFront();
     }
 
-    private void PickWorshipRow(int row)
+    private bool PickWorshipRow(int row)
     {
-        if (row >= WorshipListItems.Items.Count) return;
+        if (row >= WorshipListItems.Items.Count) return false;
         SelectWorshipListItem(row, 1);
         WorshipListItems.EnsureVisible(row);
+        return true;
     }
 
     // Songs of the folders in use, best first (UnifiedSearch.SongRank), at most 15.
@@ -474,8 +482,8 @@ public partial class FrmMain
         string like = "%" + key.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
         int number = int.TryParse(key, out int n) ? n : -1;
         using DataTable songs = DbController.GetDataTable(Gf.Paths.MainDbConnection,
-            "select * from SONG where FOLDERNO > 0 and (replace(TITLE_1, ' ', '') like @q escape '\\' " +
-            "or replace(substr(LYRICS, 1, 300), ' ', '') like @q escape '\\' or SONG_NUMBER = @n) limit 400",
+            "select SONGID, TITLE_1, FOLDERNO, SONG_NUMBER, substr(LYRICS, 1, 300) as LYRICS from SONG where FOLDERNO > 0 and " +
+            "(replace(TITLE_1, ' ', '') like @q escape '\\' or replace(substr(LYRICS, 1, 300), ' ', '') like @q escape '\\' or SONG_NUMBER = @n)",
             ("@q", like), ("@n", number));
         if (songs == null) return [];
         string group = UiText.Get(nameof(FrmMain), "SearchGroupSong");
@@ -491,14 +499,17 @@ public partial class FrmMain
                 DataRow song = s.Song;
                 int songNumber = DataUtil.GetDataInt(song, "SONG_NUMBER");
                 string title = DataUtil.GetDataString(song, "Title_1") + (songNumber > 0 ? $" ({songNumber})" : "");
-                return new SearchHit($"{group} · {title}", () => AddSongToWorshipList(song));
+                return new SearchHit($"{group} · {title}", () => AddSongToWorshipList(DataUtil.GetDataString(song, "SONGID")));
             })
             .ToList();
     }
 
     // As a double click in the praise book list: after the selected row, saved, picked.
-    private void AddSongToWorshipList(DataRow song)
+    private bool AddSongToWorshipList(string id)
     {
+        using DataTable rows = DbController.GetDataTable(Gf.Paths.MainDbConnection, "select * from SONG where SONGID = @id", ("@id", id));
+        if (rows is not { Rows.Count: > 0 }) return false;
+        DataRow song = rows.Rows[0];
         int index = GetWorshipListNextSelectedLoc();
         Gf.TotalMusicFiles = -1;
         WorshipListItems.Items.Insert(index, CreateWorshipSongRow(song, "D" + DataUtil.GetDataString(song, "SONGID")));
@@ -509,6 +520,7 @@ public partial class FrmMain
         UpdateOutputCurItemNo();
         ShowStatusBarSummary();
         if (!saved) ReportErrorNotice(UiText.Get(nameof(FrmMain), "SongAddedListNotSaved"));
+        return true;
     }
 
     // A reference in the open Bible: through the Bible tab's own lookup (book, then "3:16-18" in its lookup box).
@@ -520,10 +532,12 @@ public partial class FrmMain
         return new SearchHit($"{UiText.Get(nameof(FrmMain), "SearchGroupBible")} · {books[book - 1]} {reference}", () =>
         {
             if (BookLookup.SelectedIndex != book - 1) BookLookup.SelectedIndex = book - 1;
+            BibleText.SelectionLength = 0; // the lookup selects the verses only when it finds them: nothing older is added
             BibleUserLookup.Text = reference;
             BibleUserLookup_ShowVerses();
-            if (AddFromHolyBible(GetWorshipListNextSelectedLoc()) && Gf.GetSelectedIndex(WorshipListItems) is int row and >= 0)
-                WorshipListItems.EnsureVisible(row);
+            if (!AddFromHolyBible(GetWorshipListNextSelectedLoc())) return false;
+            if (Gf.GetSelectedIndex(WorshipListItems) is int row and >= 0) WorshipListItems.EnsureVisible(row);
+            return true;
         });
     }
 }

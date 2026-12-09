@@ -35,7 +35,7 @@ public class UnifiedSearchTests
     }
 
     [Theory]
-    [InlineData("요한 3:16")] // 요한복음, 요한일서, 요한이서, 요한삼서: not one book
+    [InlineData("요한 3:16")] // the start of John and of 1, 2 and 3 John: not one book
     [InlineData("은혜 369")]
     [InlineData("주 은혜 3")]
     [InlineData("3:16")]

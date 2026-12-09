@@ -1122,7 +1122,8 @@ public partial class FrmMain : Form
     /// </summary>
     private void ApplyPreviewChangesToLive()
     {
-        if (!IsOutputItem(Gf.PreviewItem, Gf.OutputItem))
+        // PowerPoint and media items are not redrawn: their format has no text, and a reload would restart them in the show.
+        if (!IsOutputItem(Gf.PreviewItem, Gf.OutputItem) || Gf.OutputItem.Type is "P" or "M")
         {
             return;
         }
