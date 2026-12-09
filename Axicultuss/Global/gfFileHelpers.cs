@@ -217,6 +217,13 @@ static class gfFileHelpers
         formatData = item.SubItems[5].Text;
     }
 
+    // A row read from a list keeps the fields this app does not use (Axicultus's, or a newer version's) while it is
+    // the same row: same ItemID and, for a file row ("P1", "T1"...), the same path.
+    internal static ServiceListEntry KeepUnusedFields(ServiceListEntry read, ServiceListEntry written) =>
+        read != null && read.ItemId == written.ItemId && (written.ItemId.StartsWith('D') || read.Title == written.Title)
+            ? read with { Title = written.Title, Folder = written.Folder, FormatData = written.FormatData }
+            : written;
+
     public static bool SaveIndexFile(string InFileName, ListView InList, UsageMode InMode, bool SaveAllItems, string InFormatString, string InNotes)
     {
         XmlTextWriter xtw = null;
@@ -234,7 +241,7 @@ static class gfFileHelpers
                             ExtractWorshipItemData(item, out id, out title, out folder, out format);
                         else
                             ExtractPraiseBookItemData(item, out id, out title, out folder, out format);
-                        entries.Add(new(id, title, folder, format));
+                        entries.Add(KeepUnusedFields(item.Tag as ServiceListEntry, new(id, title, folder, format)));
                     }
                 }
                 new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.Registration.SystemId, Gf.GetListFormat(InFormatString), InNotes, entries).Save(InFileName);

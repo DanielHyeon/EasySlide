@@ -11,7 +11,28 @@ using System.Xml.Linq;
 namespace Axicultus.Module;
 
 public sealed record ServiceListEntry(string ItemId, string Title, string Folder,
-    [property: JsonConverter(typeof(ListEntryFormatJsonConverter))] string FormatData);
+    [property: JsonConverter(typeof(ListEntryFormatJsonConverter))] string FormatData)
+{
+    // Optional fields (version 2 stays: older readers ignore them). An app that rewrites an entry it read keeps them.
+
+    /// <summary>The text of a row that has no file behind it (a typed notice). Null for every other row.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Text { get; init; }
+
+    /// <summary>The row's own format while the operator has switched it off. FormatData is then empty, as FrmMain
+    /// keeps a switched-off row; a reader that sets FormatData again ignores this.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(ListEntryFormatJsonConverter))]
+    public string? DisabledFormatData { get; init; }
+
+    /// <summary>Fields written by a newer version, kept as they are.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extensions { get; init; }
+}
+
+/// <summary>The list file changed on disk after it was read: it is not written over.</summary>
+public sealed class ServiceListChangedException(string path)
+    : IOException($"The list {Path.GetFileNameWithoutExtension(path)} was changed by another program after it was opened.");
 
 /// <summary>Shared on-disk contract for .esw and .esp. Item order, reference spelling and formatting are significant.</summary>
 public sealed record ServiceListDocument(int Version, string? SystemId,
@@ -79,7 +100,7 @@ public sealed record ServiceListDocument(int Version, string? SystemId,
                     var start = original.AsSpan().TrimStart();
                     var document = start.StartsWith("<") || start.StartsWith("{") ? Read(original)
                         : new ServiceListDocument(CurrentVersion, null, null, null, []) { LegacyText = original };
-                    document.Write(destination, overwrite: false);
+                    document.SaveNew(destination);
                 }
                 using var marker = File.Open(receipt, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite);
             }
@@ -91,21 +112,45 @@ public sealed record ServiceListDocument(int Version, string? SystemId,
         return directory;
     }
 
-    public void Save(string path) => Write(path, overwrite: true);
+    /// <summary>Writes the file (a damaged or newer one is left alone: InvalidDataException). Returns the stamp of what was written.</summary>
+    public string Save(string path) => Write(path, overwrite: true);
 
-    private void Write(string path, bool overwrite)
+    /// <summary>Writes a new file; an existing file of that name is never replaced (IOException).</summary>
+    public string SaveNew(string path) => Write(path, overwrite: false);
+
+    /// <summary>
+    /// Writes over the file only when it is still as it was read (<paramref name="expectedStamp"/>, null for a file
+    /// that did not exist); otherwise throws <see cref="ServiceListChangedException"/>. Returns the stamp of the file written.
+    /// </summary>
+    public string SaveIfUnchanged(string path, string? expectedStamp) => Write(path, overwrite: true, expectedStamp, check: true);
+
+    /// <summary>A stamp of the file's bytes (null when there is no file), to tell whether it changed since it was read.</summary>
+    public static string? Stamp(string path)
+    {
+        try { return Stamp(File.ReadAllBytes(path)); }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+    }
+
+    public static string Stamp(byte[] bytes) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+
+    private string Write(string path, bool overwrite, string? expectedStamp = null, bool check = false)
     {
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             if (File.Exists(path) && overwrite)
                 ReadJson(File.ReadAllText(path)); // Leave damaged or newer documents available for recovery.
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(this with { Version = CurrentVersion }, Options);
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                JsonSerializer.Serialize(stream, this with { Version = CurrentVersion }, Options);
+                stream.Write(bytes);
                 stream.Flush(true);
             }
+            // shortcut: another program can still write between this check and the move; the window is a few milliseconds.
+            if (check && Stamp(path) != expectedStamp) throw new ServiceListChangedException(path);
             File.Move(temp, path, overwrite);
+            return Stamp(bytes);
         }
         finally { File.Delete(temp); }
     }

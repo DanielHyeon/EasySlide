@@ -425,4 +425,9 @@
   <data name="SearchGroupOrder" xml:space="preserve"><value>Worship order</value></data>
   <data name="SearchGroupSong" xml:space="preserve"><value>Song</value></data>
   <data name="SearchGroupBible" xml:space="preserve"><value>Bible</value></data>
+  <data name="ListChangedElsewhereTitle" xml:space="preserve"><value>Worship list changed</value></data>
+  <data name="ListChangedElsewhere" xml:space="preserve"><value>The worship list '{0}' was changed by another program (Axicultus) after it was opened here.
+
+Yes: save this window's list over it (the other change is lost).
+No: open the list as it is saved now (this window's last change is dropped).</value></data>
 </root>

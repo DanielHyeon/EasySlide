@@ -1,0 +1,78 @@
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using Axicultus.Module;
+using Xunit;
+
+namespace Axicultus.Tests;
+
+// a067: Axicultus (WPF) writes the same list files; fields this app does not use survive its save.
+public class SharedListFieldsTests
+{
+    private const string WpfList = """
+        {
+          "version": 2, "systemId": "abc", "formatData": {}, "notes": "",
+          "items": [
+            { "itemId": "D7", "title": "찬송", "folder": "Hymns", "formatData": {}, "disabledFormatData": { "region1FontSize": 60 } },
+            { "itemId": "T1", "title": "광고", "folder": "", "formatData": {}, "text": "오늘 광고\n둘째 줄", "futureField": [1, 2] },
+            { "itemId": "P1", "title": "E:\\a.pptx", "folder": "", "formatData": {} }
+          ]
+        }
+        """;
+
+    [Fact]
+    public void SaveKeepsTheFieldsOfRowsReadFromTheFileEvenAfterAMove()
+    {
+        MonitorPresentationTests.RunOnSta(() =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var path = Path.Combine(directory.FullName, "list.json");
+            using var list = new ListView();
+            try
+            {
+                var read = ServiceListDocument.ReadJson(WpfList).Items;
+                // As FrmMain.WriteItemtoWorshipList builds the rows (SubItems: text, id, format, ..., folder).
+                list.Items.Add(new ListViewItem(["찬송", "D7", "", "0", "", "", "", "Hymns"]) { Tag = read[0] });
+                list.Items.Add(new ListViewItem(["광고", "T광고", "", "0", "", "", "", ""]) { Tag = read[1] });
+                list.Items.Add(new ListViewItem(["a", @"PE:\b.pptx", "", "0", "", "", "", ""]) { Tag = read[2] }); // another file now
+                var moved = (ListViewItem)list.Items[0].Clone(); // the drag-move of FrmMain.WorshipList
+                list.Items.RemoveAt(0);
+                list.Items.Add(moved);
+
+                Assert.True(gfFileHelpers.SaveIndexFile(path, list, UsageMode.Worship, true, "", ""));
+                var saved = ServiceListDocument.ReadJson(File.ReadAllText(path)).Items;
+
+                Assert.Equal(["T1", "P1", "D7"], saved.Select(e => e.ItemId));
+                Assert.Equal("오늘 광고\n둘째 줄", saved[0].Text);
+                Assert.True(saved[0].Extensions!.ContainsKey("futureField"));
+                Assert.Null(saved[1].Text);
+                Assert.Equal(@"E:\b.pptx", saved[1].Title);
+                Assert.Equal("47=60>", saved[2].DisabledFormatData);
+                Assert.Equal("Hymns", saved[2].Folder);
+            }
+            finally { directory.Delete(true); }
+        });
+    }
+
+    [Fact]
+    public void SaveIfUnchangedRefusesAFileChangedSinceItWasRead()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(directory.FullName, "list.json");
+            var document = new ServiceListDocument(2, null, null, "", [new ServiceListEntry("D1", "A", "", "")]);
+            var stamp = document.Save(path);
+            Assert.Equal(stamp, ServiceListDocument.Stamp(path));
+            var next = document.SaveIfUnchanged(path, stamp);
+
+            (document with { Notes = "elsewhere" }).Save(path);
+            var before = File.ReadAllText(path);
+            Assert.Throws<ServiceListChangedException>(() => document.SaveIfUnchanged(path, next));
+            Assert.Equal(before, File.ReadAllText(path));
+            Assert.Throws<ServiceListChangedException>(() => document.SaveIfUnchanged(path, null)); // it did not exist when read
+            Assert.Empty(Directory.GetFiles(directory.FullName, "*.tmp"));
+        }
+        finally { directory.Delete(true); }
+    }
+}
