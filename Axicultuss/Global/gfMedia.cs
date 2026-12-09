@@ -31,10 +31,8 @@ internal unsafe partial class Gf
 				// whole Media folder again, so the list and every MusicFound lookup grew with each load.
 				MediaTitles.Clear();
 				MediaByTitleAndExtension.Clear();
-				MusicBuildContinue = true;
-				MusicBuildStartTime = DateTime.Now;
-				MusicBuildLapseTime = new TimeSpan(0L);
-				BuildMusicFilesListArray(Paths.MediaDir, StoreDirPath);
+				// The scan gives up after 10 seconds (a huge or slow Media folder must not hold up a folder load).
+				BuildMusicFilesListArray(Paths.MediaDir, StoreDirPath, DateTime.Now.AddSeconds(10));
 			}
 			if (TotalMusicFiles < 1)
 			{
@@ -92,17 +90,19 @@ internal unsafe partial class Gf
 			}
 		}
 
-		public static void BuildMusicFilesListArray(string FolderPath, bool StoreDirPath)
+		/// <summary>
+		/// Adds the media files in FolderPath and its subfolders to the list. Returns false when the deadline passed: the
+		/// scan stops there.
+		/// </summary>
+		private static bool BuildMusicFilesListArray(string FolderPath, bool StoreDirPath, DateTime deadline)
 		{
-			if (FolderPath == "" || !MusicBuildContinue || (!Directory.Exists(FolderPath) | (DataUtil.Mid(FolderPath, 1) == ":\\System Volume Information\\")))
+			if (FolderPath == "" || (!Directory.Exists(FolderPath) | (DataUtil.Mid(FolderPath, 1) == ":\\System Volume Information\\")))
 			{
-				return;
+				return true;
 			}
-			MusicBuildLapseTime = DateTime.Now.Subtract(MusicBuildStartTime);
-			if (MusicBuildLapseTime.TotalSeconds > 10)
+			if (DateTime.Now > deadline)
 			{
-				MusicBuildContinue = false;
-				return;
+				return false;
 			}
 			for (int i = 0; i < MediaFileExtensions.Count; i++)
 			{
@@ -132,9 +132,12 @@ internal unsafe partial class Gf
 			}
 			foreach (string child in GetMediaSubdirectories(FolderPath))
 			{
-				if (!MusicBuildContinue) break;
-				BuildMusicFilesListArray(child, StoreDirPath);
+				if (!BuildMusicFilesListArray(child, StoreDirPath, deadline))
+				{
+					return false;
+				}
 			}
+			return true;
 		}
 
 		private static readonly EnumerationOptions MediaSubdirectoryOptions = new()
