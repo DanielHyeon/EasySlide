@@ -268,6 +268,8 @@ public partial class FrmMain
     /// <summary>Shift+F11: the worship-order item before the live one, sent (as the live tool row's previous item button).</summary>
     internal void SendPreviousItem()
     {
+        // Nothing before the first row (the move would send row 1 again from its first slide).
+        if (Gf.OutputItem.CurItemNo <= 1 && Gf.OutputItem.Type != "G") return;
         ManualMoveToItem(Gf.OutputItem, KeyDirection.PrevOne);
         FocusOutputArea();
     }
