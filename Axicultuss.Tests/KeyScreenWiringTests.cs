@@ -29,6 +29,23 @@ public sealed class KeyScreenWiringTests
         Assert.Empty(FrmMain.OutputAreas(output with { Enabled = false }, lyrics with { Bounds = Rectangle.Empty }, default, null));
     }
 
+    // a064: a saved lyrics monitor is no output until a show opens its window (the key screen refused that monitor with no
+    // show running); while the window is open it is one, where the window is.
+    [Fact]
+    public void TheLyricsMonitorCountsOnlyWhileItsWindowIsOpen() => MonitorPresentationTests.RunOnSta(() =>
+    {
+        using var show = new FrmLaunchShow();
+        Assert.Null(show.LiveLyricsArea);
+        var bounds = new Rectangle(-28720, -30000, 480, 270);
+        var window = new FrmLyricsScreen(new MonitorPlacement(@"\\.\DISPLAY3", bounds, true), new RegistrySettings(new RegistrySettingsTests.MemoryStore(), _ => { }));
+        // (as OpenLyricsMonitor puts it during a show; opening it for real reads the app's settings)
+        typeof(FrmLaunchShow).GetField("lyricsWindow", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(show, window);
+        Assert.Equal(new MonitorPlacement(@"\\.\DISPLAY3", bounds, true), show.LiveLyricsArea);
+        show.CloseLyricsMonitor();
+        Assert.True(window.IsDisposed);
+        Assert.Null(show.LiveLyricsArea);
+    });
+
     // Code review 3: the media monitor (the options' media output monitor, and the live media window's monitor, which an
     // item can set) is another output screen.
     [Fact]

@@ -34,24 +34,28 @@ public sealed class CaptionKeyScreen : IDisposable
     private readonly Func<Rect?> _mainWindow;
     private readonly Func<IReadOnlyList<CaptionOutputArea>> _outputAreas;
     private readonly Action<string, Exception>? _failed;
+    private readonly Action<string>? _noted;
     private readonly Func<IReadOnlyList<CaptionScreen>> _screens;
     private readonly IDisposable _displays;
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly Dictionary<string, string> _logged = []; // per action: the failure last logged while it repeats
+    private readonly Dictionary<string, string> _noteWritten = []; // per kind (the decision, the settings list): the line last written
     private (string Inputs, string Problem)? _failure; // showing last failed with these inputs, told with this reason
     private bool _waitingForDisplays, _lookQueued, _disposed;
 
     /// <param name="mainWindow">The main window's rectangle in device pixels (minimized: where it comes back to); null before it exists.</param>
     /// <param name="outputAreas">The app's output areas in device pixels (those it shows on or is set to show on).</param>
     /// <param name="failed">Told of a failure (the host's error log).</param>
-    public CaptionKeyScreen(CaptionSession session, Func<Rect?> mainWindow, Func<IReadOnlyList<CaptionOutputArea>> outputAreas, Action<string, Exception>? failed = null)
-        : this(session, mainWindow, outputAreas, failed, CaptionWindowPlacement.Screens) { }
+    /// <param name="noted">Told a line when the decision or what it is made from changed (the host's log; a064), never per poll.</param>
+    public CaptionKeyScreen(CaptionSession session, Func<Rect?> mainWindow, Func<IReadOnlyList<CaptionOutputArea>> outputAreas, Action<string, Exception>? failed = null,
+        Action<string>? noted = null)
+        : this(session, mainWindow, outputAreas, failed, CaptionWindowPlacement.Screens, noted: noted) { }
 
     /// <param name="watchDisplays">Starts watching the display settings with the handler; disposing the result stops it.</param>
     internal CaptionKeyScreen(CaptionSession session, Func<Rect?> mainWindow, Func<IReadOnlyList<CaptionOutputArea>> outputAreas, Action<string, Exception>? failed,
-        Func<IReadOnlyList<CaptionScreen>> screens, Func<EventHandler, IDisposable>? watchDisplays = null)
+        Func<IReadOnlyList<CaptionScreen>> screens, Func<EventHandler, IDisposable>? watchDisplays = null, Action<string>? noted = null)
     {
-        (_session, _mainWindow, _outputAreas, _failed, _screens) = (session, mainWindow, outputAreas, failed, screens);
+        (_session, _mainWindow, _outputAreas, _failed, _screens, _noted) = (session, mainWindow, outputAreas, failed, screens, noted);
         session.PropertyChanged += StyleChanged;
         _displays = (watchDisplays ?? WatchDisplays)(DisplaysChanged);
         Update();
@@ -83,8 +87,21 @@ public sealed class CaptionKeyScreen : IDisposable
     /// <summary>Puts a window at a rectangle in device pixels (a test gives one that fails).</summary>
     internal Action<nint, Rect> Placer { get; set; } = (handle, bounds) => Axicultus.Interop.DesktopPixels.Place(handle, bounds.Left, bounds.Top, bounds.Width, bounds.Height);
 
-    /// <summary>The monitors now (the settings window lists them).</summary>
-    internal IReadOnlyList<CaptionScreen> Screens() => _screens();
+    /// <summary>
+    /// The monitors now, each with why the key screen may not go on it (null: it may), for the settings window's list. Written
+    /// to the log when it changed: an operator who cannot pick the monitor leaves no decision to log.
+    /// </summary>
+    internal IReadOnlyList<(CaptionScreen Screen, string? Refusal)> Listed()
+    {
+        var screens = _screens();
+        var main = _mainWindow();
+        var outputs = _outputAreas();
+        var listed = screens.Select(screen => (Screen: screen, Refusal: Refusal(screen, screens, main, outputs))).ToList();
+        string Seen(string mainArea) => $"key screen list: {string.Join(", ", listed.Select(item => $"{Monitor(item.Screen)} {item.Refusal ?? "free"}"))}; "
+            + $"{Chosen(_session.Style)}; main window {mainArea}on {MainOn(screens, main)}; outputs {Outputs(outputs)}";
+        Note("list", Seen(""), Seen(Area(main) + " "));
+        return listed;
+    }
 
     /// <summary>Why the key screen may not go on the screen (the CaptionConsole text key), or null when it may.</summary>
     internal string? Refusal(CaptionScreen screen, IReadOnlyList<CaptionScreen> screens) => Refusal(screen, screens, _mainWindow(), _outputAreas());
@@ -143,6 +160,8 @@ public sealed class CaptionKeyScreen : IDisposable
             Close();
             problem = CaptionText.Format("CaptionConsole", "KeyFailed", error.Message);
             Log("show the key screen", error);
+            string line = $"key screen: failed: {problem}; {Chosen(_session.Style)}";
+            Note("decision", line, line);
         }
         if (problem == Problem) return;
         Problem = problem;
@@ -164,25 +183,36 @@ public sealed class CaptionKeyScreen : IDisposable
         {
             Close();
             Succeeded();
+            string line = $"key screen: {(style is { Key: true, KeyMonitor: not null } ? "waiting for the displays to be read" : "off")}; {Chosen(style)}";
+            Note("decision", line, line);
             return "";
         }
         var screens = _screens();
         var main = _mainWindow();
         var outputs = _outputAreas();
+        string mainOn = MainOn(screens, main);
+        // (the main window's rectangle is in the line, but only the monitors it is on make a new one: a drag is many moves)
+        string Seen(string mainArea) => $"{Chosen(style)}; monitors {string.Join(", ", screens.Select(Monitor))}; main window {mainArea}on {mainOn}; outputs {Outputs(outputs)}";
+        void Decided(string decision) => Note("decision", $"key screen: {decision}; {Seen("")}", $"key screen: {decision}; {Seen(Area(main) + " ")}");
         var target = screens.FirstOrDefault(screen => string.Equals(screen.Name, name, StringComparison.OrdinalIgnoreCase));
         string? refusal = target == null ? "KeyMissing" : Refusal(target, screens, main, outputs);
         if (refusal != null)
         {
             Close();
             Succeeded();
+            Decided($"refused {refusal}");
             return CaptionText.Format("CaptionConsole", refusal, Label(name));
         }
         // What showing depends on: after a failure it is not tried again until one of these changed.
         string inputs = string.Join("|", style.Key, name, style.KeyColor,
             string.Join(";", screens.Select(screen => $"{screen.Name}={screen.Bounds}")),
-            string.Join(";", screens.Where(screen => main is { IsEmpty: false } window && OnMainWindow(screen, screens, window)).Select(screen => screen.Name)),
+            mainOn,
             string.Join(";", outputs.Select(output => $"{output.Area}:{output.Congregation}")));
-        if (_failure is { } failed && failed.Inputs == inputs) return failed.Problem;
+        if (_failure is { } failed && failed.Inputs == inputs)
+        {
+            Decided($"failed: {failed.Problem}");
+            return failed.Problem;
+        }
         try
         {
             if (Window is { } made && !made.Alive) Close(); // (destroyed from outside: a new one)
@@ -194,6 +224,7 @@ public sealed class CaptionKeyScreen : IDisposable
             }
             Window.Show(target!.Bounds, style.KeyColor, Placer, name);
             Succeeded();
+            Decided("shown");
             return "";
         }
         catch (Exception error)
@@ -204,6 +235,7 @@ public sealed class CaptionKeyScreen : IDisposable
                 : CaptionText.Format("CaptionConsole", "KeyFailed", error.Message);
             _failure = (inputs, problem);
             Log("show the key screen", error);
+            Decided($"failed: {problem}");
             return problem;
         }
     }
@@ -247,6 +279,29 @@ public sealed class CaptionKeyScreen : IDisposable
     }
 
     private void Forget(string action) => _logged.Remove(action);
+
+    // One line per kind while what it says stays the same (the key: the line without what may move by the pixel): a poll that
+    // finds all as it was writes nothing.
+    private void Note(string kind, string key, string line)
+    {
+        if (_noteWritten.TryGetValue(kind, out var written) && written == key) return;
+        _noteWritten[kind] = key;
+        try { _noted?.Invoke(line); }
+        catch { } // (a log that cannot be written is no reason to stop)
+    }
+
+    private static string MainOn(IReadOnlyList<CaptionScreen> screens, Rect? main) =>
+        main is { IsEmpty: false } window && screens.Where(screen => OnMainWindow(screen, screens, window)).Select(screen => screen.Name).ToList() is { Count: > 0 } on
+            ? string.Join(", ", on) : "none";
+
+    private static string Chosen(CaptionStyle style) => $"chosen {style.KeyMonitor ?? "none"} {(style.Key ? "on" : "off")} {style.KeyColor}";
+
+    private static string Area(Rect? area) => area is { IsEmpty: false } at ? FormattableString.Invariant($"{at.X},{at.Y},{at.Width},{at.Height}") : "none";
+
+    private static string Monitor(CaptionScreen screen) => $"{screen.Name} {Area(screen.Bounds)}{(screen.Primary ? " primary" : "")}";
+
+    private static string Outputs(IReadOnlyList<CaptionOutputArea> outputs) =>
+        outputs.Count == 0 ? "none" : string.Join(", ", outputs.Select(output => $"{Area(output.Area)} {(output.Congregation ? "congregation" : "other")}"));
 
     private void StyleChanged(object? sender, PropertyChangedEventArgs e)
     {

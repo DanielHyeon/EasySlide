@@ -43,6 +43,8 @@ public sealed class CaptionKeyScreenTests
         public List<CaptionOutputArea> Outputs = [new(Audience.Bounds)];
         public Func<IReadOnlyList<CaptionScreen>>? ScreensRead;
         public readonly List<string> Failures = [];
+        public readonly List<string> Notes = []; // the decision log's lines (a064)
+        public Action<string>? Noted;
         public readonly CaptionKeyScreen Key;
         public int Told, MainRead;
         public EventHandler? DisplaysChanged;
@@ -56,6 +58,10 @@ public sealed class CaptionKeyScreenTests
                 {
                     DisplaysChanged = handler;
                     return new Unwatch(() => DisplaysUnwatched = true);
+                }, line =>
+                {
+                    Notes.Add(line);
+                    Noted?.Invoke(line);
                 });
             Key.Changed += (_, _) => Told++;
         }
@@ -437,6 +443,108 @@ public sealed class CaptionKeyScreenTests
         rig.ScreensRead = null;
         rig.Key.Update();
         Assert.NotNull(rig.Key.Window);
+    });
+
+    // ---- the decision log (a064: the church PC showed no key screen and no reason; its next try must say why) ----
+
+    private const string AllMonitors = @"monitors \\.\DISPLAY1 -30000,-30000,640,360 primary, \\.\DISPLAY2 -29360,-30000,640,360, \\.\DISPLAY3 -28720,-30000,480,270";
+
+    // One line when the decision or what it is made from changes (monitors, chosen monitor, main window, outputs); a poll
+    // that finds all as it was writes nothing.
+    [Fact]
+    public Task TheDecisionIsWrittenOnlyWhenItOrWhatItIsMadeFromChanges() => OnSta(async rig =>
+    {
+        Assert.Equal(["key screen: off; chosen none off #00FF00"], rig.Notes); // (made with the session: off)
+        rig.Key.Update();
+        rig.Key.Update();
+        Assert.Single(rig.Notes);
+        rig.Choose(Spare.Name);
+        await Idle();
+        Assert.Equal(@"key screen: shown; chosen \\.\DISPLAY3 on #00FF00; " + AllMonitors
+            + @"; main window -29900,-29900,400,200 on \\.\DISPLAY1; outputs -29360,-30000,640,360 congregation", rig.Notes[^1]);
+        int written = rig.Notes.Count;
+        for (int poll = 0; poll < 5; poll++) rig.Key.Update();
+        await Idle();
+        Assert.Equal(written, rig.Notes.Count);
+
+        rig.Outputs = [new(Audience.Bounds), new(Spare.Bounds, Congregation: false)]; // (a lyrics monitor there)
+        rig.Key.Update();
+        rig.Key.Update();
+        Assert.Equal(written + 1, rig.Notes.Count);
+        Assert.Equal(@"key screen: refused KeyOnOtherOutput; chosen \\.\DISPLAY3 on #00FF00; " + AllMonitors
+            + @"; main window -29900,-29900,400,200 on \\.\DISPLAY1; outputs -29360,-30000,640,360 congregation, -28720,-30000,480,270 other", rig.Notes[^1]);
+
+        // The main window dragged within its monitor: nothing new (a drag is many moves); onto another monitor: a line.
+        for (int x = -29890; x < -29750; x += 10) // (its inner rectangle stays on DISPLAY1)
+        {
+            rig.Main = new Rect(x, -29900, 400, 200);
+            rig.Key.Update();
+        }
+        Assert.Equal(written + 1, rig.Notes.Count);
+        rig.Main = new Rect(-29300, -29900, 400, 200);
+        rig.Key.Update();
+        Assert.Equal(written + 2, rig.Notes.Count);
+        Assert.Contains(@"; main window -29300,-29900,400,200 on \\.\DISPLAY2;", rig.Notes[^1]);
+        rig.Main = null;
+        rig.Key.Update();
+        Assert.Contains("; main window none on none;", rig.Notes[^1]);
+
+        rig.Session.KeyEnabled = false;
+        Assert.Equal(@"key screen: off; chosen \\.\DISPLAY3 off #00FF00", rig.Notes[^1]);
+        rig.Key.Update();
+        Assert.Equal(written + 4, rig.Notes.Count);
+    });
+
+    // A failure is one line while it repeats with the same inputs; waiting for the displays and a missing monitor say so.
+    [Fact]
+    public Task AFailureAndTheWaitsAreWrittenOnce() => OnSta(async rig =>
+    {
+        rig.Key.Placer = (_, _) => throw new InvalidOperationException("no place");
+        rig.Choose(Spare.Name);
+        rig.Key.Update();
+        rig.Key.Update();
+        await Idle();
+        Assert.Single(rig.Notes, line => line.StartsWith("key screen: failed: ", StringComparison.Ordinal));
+        Assert.Contains("no place", rig.Notes[^1]);
+        Assert.EndsWith("outputs -29360,-30000,640,360 congregation", rig.Notes[^1]);
+
+        rig.DisplaysChanged!(null, EventArgs.Empty);
+        Assert.Equal(@"key screen: waiting for the displays to be read; chosen \\.\DISPLAY3 on #00FF00", rig.Notes[^1]);
+        rig.Screens = [Operator, Audience];
+        rig.Key.DisplaysRead();
+        Assert.StartsWith(@"key screen: refused KeyMissing; chosen \\.\DISPLAY3 on #00FF00; monitors \\.\DISPLAY1", rig.Notes[^1]);
+        int written = rig.Notes.Count;
+        rig.Key.Update();
+        Assert.Equal(written, rig.Notes.Count);
+    });
+
+    // A log that cannot be written is no reason to stop.
+    [Fact]
+    public Task ALogThatThrowsDoesNotStopTheKeyScreen() => OnSta(async rig =>
+    {
+        rig.Noted = _ => throw new IOException("log locked");
+        rig.Choose(Spare.Name);
+        await Idle();
+        Assert.NotNull(rig.Key.Window);
+        Assert.Equal("", rig.Key.Problem);
+    });
+
+    // The settings window's list: each monitor with why it cannot be chosen, written when that changes (an operator who
+    // cannot pick the monitor never gets a decision to log).
+    [Fact]
+    public Task TheSettingsListIsWrittenWhenItChanges() => OnSta(async rig =>
+    {
+        var listed = rig.Key.Listed();
+        Assert.Equal([(Operator, "KeyOnMainWindow"), (Audience, "KeyOnOutput"), (Spare, (string?)null)], listed.Select(item => (item.Screen, item.Refusal)));
+        Assert.Equal(@"key screen list: \\.\DISPLAY1 -30000,-30000,640,360 primary KeyOnMainWindow, \\.\DISPLAY2 -29360,-30000,640,360 KeyOnOutput, "
+            + @"\\.\DISPLAY3 -28720,-30000,480,270 free; chosen none off #00FF00; main window -29900,-29900,400,200 on \\.\DISPLAY1; outputs -29360,-30000,640,360 congregation", rig.Notes[^1]);
+        int written = rig.Notes.Count;
+        rig.Key.Listed();
+        Assert.Equal(written, rig.Notes.Count);
+        rig.Outputs = [new(Audience.Bounds), new(Spare.Bounds, Congregation: false)];
+        rig.Key.Listed();
+        Assert.Contains(@"\\.\DISPLAY3 -28720,-30000,480,270 KeyOnOtherOutput;", rig.Notes[^1]);
+        await Idle();
     });
 
     // ---- the caption tab and its settings window ----

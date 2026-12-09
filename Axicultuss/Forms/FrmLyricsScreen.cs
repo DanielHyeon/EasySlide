@@ -64,12 +64,16 @@ public partial class FrmLyricsScreen : Form
 			InitializeComponent();
 			UiText.ApplyTo(this);
 			layoutSettings = settings ?? RegUtil.Settings;
+			Placement = placement;
 			StartPosition = FormStartPosition.Manual;
 			if (placement.Enabled)
 				Bounds = placement.Bounds;
 			updateTimer = new Timer(components) { Interval = 250 };
 			updateTimer.Tick += (_, _) => UpdateProgress();
 		}
+
+		/// <summary>Where it was made to go (the captions' key screen keeps off it while it is open).</summary>
+		internal MonitorPlacement Placement { get; }
 
 		protected override bool ShowWithoutActivation => true;
 

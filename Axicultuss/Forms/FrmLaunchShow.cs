@@ -84,6 +84,9 @@ namespace Axicultus;
 
 		private FrmLyricsScreen lyricsWindow;
 
+		/// <summary>Where the lyrics monitor's window is while it is open (read only: the captions' key screen keeps off it); null without one.</summary>
+		internal MonitorPlacement? LiveLyricsArea => lyricsWindow is { IsDisposed: false } window && window.Placement.Enabled ? window.Placement : null;
+
 		public event Message OnMessage;
 
 		// An end-show request posted from FormClosing that has not run yet (see PostEndShowRequest).
