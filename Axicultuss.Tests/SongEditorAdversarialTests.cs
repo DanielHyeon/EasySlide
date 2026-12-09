@@ -269,16 +269,21 @@ public class SongEditorAdversarialTests
         }, 600);
     }
 
-    // FrmEditItem's own checks (ValidateContents) on pane text. Text with a heading that shares its line is left
+    // The editors' own checks (ValidateContents, shared by FrmEditItem and FrmInfoScreen) on pane text. Text with a heading that shares its line is left
     // out: FrmEditItem rewrites it through the clipboard.
     private sealed class Editor : IDisposable
     {
         private const BindingFlags Members = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
-        private readonly FrmEditItem _form = new();
+        private readonly Form _form;
         private readonly Font _font = new("Arial", 12);
 
-        public Editor()
+        public Editor() : this(typeof(FrmEditItem))
         {
+        }
+
+        public Editor(Type editorType)
+        {
+            _form = (Form)Activator.CreateInstance(editorType);
             Field("MainFont").SetValue(_form, _font);
             Field("NotationFont").SetValue(_form, _font);
             Field("sArray").SetValue(_form, Gf.SymbolsString.Split(','));
@@ -286,7 +291,7 @@ public class SongEditorAdversarialTests
             Field("InitLoad").SetValue(_form, false);
         }
 
-        private static FieldInfo Field(string name) => typeof(FrmEditItem).GetField(name, Members);
+        private FieldInfo Field(string name) => _form.GetType().GetField(name, Members);
 
         public string Message1 => ((Label)Field("LabeltbLyrics").GetValue(_form)).Text;
 
@@ -315,9 +320,9 @@ public class SongEditorAdversarialTests
             ((RichTextBox)Field("tbLyrics1").GetValue(_form)).Text = pane1;
             ((RichTextBox)Field("tbLyrics2").GetValue(_form)).Text = pane2;
             Field("IgnoreChange").SetValue(_form, false);
-            typeof(FrmEditItem).GetMethod("UpdateVersesList", Members).Invoke(_form, null);
-            bool valid = (bool)typeof(FrmEditItem).GetMethod("ValidateContents", Members, Type.EmptyTypes).Invoke(_form, null);
-            return (valid, valid ? "" : (Message1.Contains("Region 1") ? "" : "1: " + Message1) + (Message2.StartsWith("Additional") ? "" : " 2: " + Message2));
+            _form.GetType().GetMethod("UpdateVersesList", Members).Invoke(_form, null);
+            bool valid = (bool)_form.GetType().GetMethod("ValidateContents", Members, Type.EmptyTypes).Invoke(_form, null);
+            return (valid, valid ? "" : (Message1.Contains("Region 1") ? "" : "1: " + Message1) + (Message2.StartsWith("Additional") || Message2 == "Region 2" ? "" : " 2: " + Message2));
         }
 
         public (bool Valid, string Lyrics, string Notations) Save(string pane1, string pane2)
@@ -328,8 +333,8 @@ public class SongEditorAdversarialTests
             ((RichTextBox)Field("tbLyrics1").GetValue(_form)).Text = pane1;
             ((RichTextBox)Field("tbLyrics2").GetValue(_form)).Text = pane2;
             Field("IgnoreChange").SetValue(_form, false);
-            typeof(FrmEditItem).GetMethod("UpdateVersesList", Members).Invoke(_form, null);
-            bool valid = (bool)typeof(FrmEditItem).GetMethod("ValidateAllDetails", Members).Invoke(_form, null);
+            _form.GetType().GetMethod("UpdateVersesList", Members).Invoke(_form, null);
+            bool valid = (bool)_form.GetType().GetMethod("ValidateAllDetails", Members).Invoke(_form, null);
             return (valid, (string)Field("CombinedLyrics").GetValue(_form), (string)Field("CombinedNotations").GetValue(_form));
         }
 
@@ -340,7 +345,7 @@ public class SongEditorAdversarialTests
             Field("IgnoreChange").SetValue(_form, true);
             box.Text = pane1;
             box.SelectionStart = caret;
-            typeof(FrmEditItem).GetMethod("InsertMarker", Members).Invoke(_form, [1, verse]);
+            _form.GetType().GetMethod("InsertMarker", Members).Invoke(_form, [1, verse]);
             return box.Text;
         }
 
@@ -365,17 +370,20 @@ public class SongEditorAdversarialTests
     [InlineData("[1]\na\n[2]\nb\n[1]\nc", "", "1: Duplicate Verse 1 indicator found - please amend.")]
     [InlineData("[1]\na", "x\n[1]\nb", " 2: Indicator is required for the lyrics before Verse 1")]
     [InlineData("[1]\na", "\nx\n[1]\nb", " 2: Indicator is required for the lyrics before Verse 1")]
-    public void FrmEditItem_ValidateContents_AcceptsAPaneOrRefusesItWithThisMessage(string pane1, string pane2, string refusal)
+    public void Editors_ValidateContents_AcceptAPaneOrRefuseItWithThisMessage(string pane1, string pane2, string refusal)
     {
         OnSta(() =>
         {
             // The refusals above are the English texts.
             System.Threading.Thread.CurrentThread.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(Axicultus.Localization.UiLanguage.English);
             Gf.InitializeVerseHeadings();
-            using var editor = new Editor();
-            var (valid, message) = editor.Validate(pane1, pane2);
-            Assert.Equal(refusal.Length == 0, valid);
-            Assert.StartsWith(refusal, message);
+            foreach (var type in new[] { typeof(FrmEditItem), typeof(FrmInfoScreen) })
+            {
+                using var editor = new Editor(type);
+                var (valid, message) = editor.Validate(pane1, pane2);
+                Assert.True((refusal.Length == 0) == valid, $"{type.Name}: {message}");
+                Assert.StartsWith(refusal, message);
+            }
         }, 60);
     }
 
