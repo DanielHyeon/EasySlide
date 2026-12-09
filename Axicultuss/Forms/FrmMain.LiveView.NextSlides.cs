@@ -121,10 +121,18 @@ public partial class FrmMain
         _nextSlidesTimer.Tick += (_, _) => Guard("draw the next item's slides", DrawNextSlide);
         Disposed += (_, _) =>
         {
+            StopNextSlides();
             _nextSlidesTimer.Dispose();
-            _nextSlidesJob?.Dispose();
         };
         PlaceNextSlides();
+    }
+
+    /// <summary>At close, before the session folder is deleted: no more drawing, the drawing screen and copy released.</summary>
+    private void StopNextSlides()
+    {
+        _nextSlidesTimer.Stop();
+        if (!_drawingNextSlide) _nextSlidesJob?.Dispose(); // (else the drawing disposes it when it ends)
+        _nextSlidesJob = null;
     }
 
     /// <summary>One row or two (the grip). Saved at close.</summary>
@@ -177,7 +185,7 @@ public partial class FrmMain
     /// selection. On the live view's tick and when the preview loads an item.</summary>
     private void RefreshNextSlides()
     {
-        if (_nextSlides == null || !NextSlidesShown)
+        if (_nextSlides == null || !NextSlidesShown || MainFormClosing)
         {
             _nextSlidesTimer.Stop();
             return;
@@ -226,9 +234,7 @@ public partial class FrmMain
 
     private void LoadNextSlides(SongSettings preview, string key)
     {
-        _nextSlidesTimer.Stop();
-        _nextSlidesJob?.Dispose(); // (what it drew stays in the cache)
-        _nextSlidesJob = null;
+        StopNextSlides(); // (what it drew stays in the cache)
         _nextSlidesKey = key;
         NextSlidesFillTime = TimeSpan.Zero; // nothing to draw (drawn before, or a PowerPoint item's own pictures)
         int count = key == "" ? 0 : preview.TotalSlides;
@@ -384,7 +390,7 @@ public partial class FrmMain
     private void DrawNextSlide()
     {
         var job = _nextSlidesJob;
-        if (job == null || !NextSlidesShown)
+        if (job == null || !NextSlidesShown || MainFormClosing)
         {
             _nextSlidesTimer.Stop();
             return;
@@ -406,7 +412,9 @@ public partial class FrmMain
         try { paths[index] = DrawSlidePicture(job, index + 1); }
         catch (Exception error)
         {
-            paths[index] = ""; // not drawn again
+            // Not drawn again; unless the job was replaced meanwhile (a message pumped during the drawing): then its
+            // screen was the one that failed, and the slide is drawn when the item comes back.
+            paths[index] = job == _nextSlidesJob ? "" : null;
             WriteDebugLogThrottled("draw a next slide", error);
         }
         finally
@@ -415,7 +423,8 @@ public partial class FrmMain
             var took = Stopwatch.GetElapsedTime(started);
             if (took > NextSlidesLongestDraw) NextSlidesLongestDraw = took;
         }
-        if (job == _nextSlidesJob && index < _nextSlides.Controls.Count) ShowNextSlide(index, paths[index], Math.Max(1, _nextSlidesSelected));
+        if (job != _nextSlidesJob) job.Dispose(); // replaced (or stopped) while it drew: released now
+        else if (index < _nextSlides.Controls.Count) ShowNextSlide(index, paths[index], Math.Max(1, _nextSlidesSelected));
     }
 
     private int NextSlideToDraw(string[] paths)

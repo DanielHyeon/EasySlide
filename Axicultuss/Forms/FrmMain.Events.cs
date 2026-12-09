@@ -376,6 +376,7 @@ public partial class FrmMain : Form
             //daniel
             //???? ??????????????
             Closing("shut PowerPoint down", () => Gf.ShutdownPowerpoint(MainPPT));
+            Closing("stop drawing the next item's slides", StopNextSlides); // (they are saved in the temporary folder)
             Closing("release the session's temporary folder", Gf.ReleaseSessionTempDirectory);
 
             WriteDebugLog(failed ? "=== FORM CLOSED (a closing step failed: logged above) ===" : "=== FORM CLOSED SUCCESSFULLY ===");
