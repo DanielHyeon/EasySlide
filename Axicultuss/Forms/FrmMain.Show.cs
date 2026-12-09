@@ -188,7 +188,6 @@ public partial class FrmMain
         if (Gf.Show.Running)
         {
             ValidateWorshipListItems(ShowErrorMessage: false);
-            RemoteControlLiveShow(LiveShowAction.Remote_WorshipListChanged);
         }
     }
 
@@ -1562,9 +1561,6 @@ public partial class FrmMain
                 case LiveShowAction.Remote_ReferenceAlertShow:
                     LiveShow.Remote_ReferenceAlertRequested(NewStatus: true);
                     break;
-                case LiveShowAction.Remote_LyricsAlertShow:
-                    LiveShow.Remote_LyricsAlertRequested();
-                    break;
                 case LiveShowAction.Remote_ReferenceAlertHide:
                     LiveShow.Remote_ReferenceAlertRequested(NewStatus: false);
                     break;
@@ -1591,9 +1587,6 @@ public partial class FrmMain
                     break;
                 case LiveShowAction.Remote_ChineseChanged:
                     LiveShow.Remote_ChineseChanged();
-                    break;
-                case LiveShowAction.Remote_WorshipListChanged:
-                    LiveShow.Remote_WorshipListChanged();
                     break;
                 //case LiveShowAction.Remote_LiveCamStartStop:
                 //    LiveShow.Remote_LiveCamStartStop();

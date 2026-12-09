@@ -29,7 +29,6 @@ internal sealed class OperatorScreenOptions
 
 	public bool UsePowerpointTab;
 	public bool UseMediaTab;
-	public bool ShowLyricsMonitorAlertBox;
 
 	// Compare ARGB values: colours read from the settings are not named colours, so Color equality with Color.Red
 	// would always be false.
@@ -42,7 +41,6 @@ internal sealed class OperatorScreenOptions
 	{
 		UsePowerpointTab = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "UsePowerpointTab", 0)) > 0;
 		UseMediaTab = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "UseMediaTab", 0)) > 0;
-		ShowLyricsMonitorAlertBox = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "ShowLyricsMonitorAlertBox", 0)) > 0;
 		PreviewFontSize = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "PreviewAreaFontSize", 8));
 		if ((PreviewFontSize < 8) | (PreviewFontSize > 20))
 		{
@@ -62,7 +60,6 @@ internal sealed class OperatorScreenOptions
 	{
 		RegUtil.SaveRegValue("options", "UsePowerpointTab", UsePowerpointTab ? 1 : 0);
 		RegUtil.SaveRegValue("options", "UseMediaTab", UseMediaTab ? 1 : 0);
-		RegUtil.SaveRegValue("options", "ShowLyricsMonitorAlertBox", ShowLyricsMonitorAlertBox ? 1 : 0);
 		RegUtil.SaveRegValue("options", "PreviewAreaShowNotations", PreviewShowNotations ? 1 : 0);
 		RegUtil.SaveRegValue("options", "PreviewAreaLineBetweenScreens", PreviewLineBetweenScreens ? 1 : 0);
 		RegUtil.SaveRegValue("options", "PreviewAreaFontSize", PreviewFontSize);

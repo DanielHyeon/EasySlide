@@ -238,8 +238,6 @@
   <data name="cbOutputBlack.ToolTip" xml:space="preserve"><value>Black Screen</value></data>
   <data name="cbOutputClear.ToolTip" xml:space="preserve"><value>Hide Text</value></data>
   <data name="cbGoLive.ToolTip" xml:space="preserve"><value>Start Show</value></data>
-  <data name="OutputBtnLMSend.ToolTip" xml:space="preserve"><value>Send Message to Lyrics Monitor</value></data>
-  <data name="OutputBtnLMClear.ToolTip" xml:space="preserve"><value>Clear Lyrics Monitor Message</value></data>
   <data name="OutputBtnSlideDown.ToolTip" xml:space="preserve"><value>Next Slide</value></data>
   <data name="OutputBtnSlideUp.ToolTip" xml:space="preserve"><value>Previous Slide</value></data>
   <data name="OutputBtnItemDown.ToolTip" xml:space="preserve"><value>Next Item</value></data>

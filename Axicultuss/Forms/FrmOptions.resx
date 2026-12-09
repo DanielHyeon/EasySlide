@@ -212,44 +212,6 @@
   <metadata name="toolStripCaptureDevices.TrayLocation" type="System.Drawing.Point, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a">
     <value>17, 134</value>
   </metadata>
-  <metadata name="toolStripLyricsMonitor.TrayLocation" type="System.Drawing.Point, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a">
-    <value>972, 95</value>
-  </metadata>
-  <data name="LM_Bold.Image" type="System.Drawing.Bitmap, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
-    <value>
-        iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8
-        YQUAAAAJcEhZcwAAEnQAABJ0Ad5mH3gAAAA8SURBVDhP7csxCgAwDMPA/P/T7RrKmWYuFXgRctVzrMtG
-        6CAXUSwXUSwX6fG5ETrIRRTLRRTLkR5qH7AB1yc6xqCs6j0AAAAASUVORK5CYII=
-</value>
-  </data>
-  <data name="LM_Italic.Image" type="System.Drawing.Bitmap, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
-    <value>
-        iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8
-        YQUAAAAJcEhZcwAAEnQAABJ0Ad5mH3gAAAAqSURBVDhPY2AY1uA/FkwyAGtsaWkhXTNUE9k2g8Co7WTY
-        jmwzxa4YSQAA10Eqtd+MT0AAAAAASUVORK5CYII=
-</value>
-  </data>
-  <data name="LM_Underline.Image" type="System.Drawing.Bitmap, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
-    <value>
-        iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8
-        YQUAAAAJcEhZcwAAEnQAABJ0Ad5mH3gAAABKSURBVDhP3Y3BCgAgCMX8eP+7SDqI7AXSJRpIMGaafcco
-        o9wRCslJKCYnoZichGJyEorJSSgmJ4nY3WNhv60PFnmpvXxFvUrzGBMjxDblSWPOdAAAAABJRU5ErkJg
-        gg==
-</value>
-  </data>
-  <metadata name="toolStrip12.TrayLocation" type="System.Drawing.Point, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a">
-    <value>860, 95</value>
-  </metadata>
-  <metadata name="toolStrip13.TrayLocation" type="System.Drawing.Point, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a">
-    <value>748, 95</value>
-  </metadata>
-  <data name="LyricsMonitor_Info.Image" type="System.Drawing.Bitmap, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
-    <value>
-        iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8
-        YQUAAAAJcEhZcwAAEnQAABJ0Ad5mH3gAAAA+SURBVDhPY2AYtOA/A8N/ZIwujxegaybJEFwasIlhBbgU
-        4hInCuByFVFg4DSDAEWaQYBiAygGFLuAYgPoAgArWke5ppjHSAAAAABJRU5ErkJggg==
-</value>
-  </data>
   <metadata name="toolStripMonitorList.TrayLocation" type="System.Drawing.Point, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a">
     <value>587, 95</value>
   </metadata>

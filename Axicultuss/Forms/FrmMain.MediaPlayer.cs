@@ -279,7 +279,7 @@ public partial class FrmMain
 
     private void PlayMediaOnOutputMonitor(string mediaFilePath)
     {
-        var output = DisplayInfo.ResolveLaunchDisplays().Output;
+        var output = DisplayInfo.ResolveLaunchDisplays();
         if (!output.Enabled)
         {
             MessageBox.Show(UiText.Get(nameof(FrmMain), "ConfigureOutputMonitor"));

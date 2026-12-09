@@ -34,9 +34,6 @@ namespace Axicultus
         private Button btnBibleRemove;
         private Button btnBibleSearch;
         private Button BtnCancel;
-        private Button btnLMBackColour;
-        private Button btnLMHighlightColour;
-        private Button btnLMTextColour;
         private Button btnMessageChangeBackColour;
         private Button btnMessageChangeTextColour;
         private Button BtnOK;
@@ -57,8 +54,6 @@ namespace Axicultus
         private CheckBox cbGapItemUseFade;
         private CheckBox cbLineBetweenRegions;
         private CheckBox cbLineBetweenScreens;
-        private CheckBox cbLMBroadcast;
-        private CheckBox cbLMShowNotations;
         private CheckBox cbMute;
         private CheckBox cbPick;
         private CheckBox cbPickBlank;
@@ -67,7 +62,6 @@ namespace Axicultus
         private CheckBox cbWidescreen;
         private CheckBox cbWordWrapLeftAlignIndent;
         private CheckBox checkBoxLiveCamNoPanel;
-        private CheckBox checkBoxLMBox;
         private CheckBox checkBoxMediaNoPanel;
         private CheckBox checkBoxMediaTab;
         private CheckBox checkBoxPPNoPanel;
@@ -80,7 +74,6 @@ namespace Axicultus
         private CheckBox ChkGlobalHookF9;
         private CheckBox DM_AlwaysUseSecondaryMonitor;
         private CheckBox DM_CustomAsSingleMonitor;
-        private CheckBox LM_AlwaysUse;
         private CheckBox TextRegionUseColour;
         private ColorDialog ColorDialog1;
         private ColumnHeader columnHeader12;
@@ -111,7 +104,6 @@ namespace Axicultus
         private GroupBox groupBox21;
         private GroupBox groupBox22;
         private GroupBox groupBox23;
-        private GroupBox groupBox24;
         private GroupBox groupBox3;
         private GroupBox groupBox4;
         private GroupBox groupBox5;
@@ -124,7 +116,6 @@ namespace Axicultus
         private GroupBox GroupBoxFont0;
         private GroupBox GroupBoxFont1;
         private GroupBox GroupBoxHeadings;
-        private GroupBox groupBoxLM;
         private GroupBox SelectedFolderGroupBox;
         private IContainer components = null;
         private ImageList imageListSys;
@@ -143,10 +134,7 @@ namespace Axicultus
         private Label label20;
         private Label label21;
         private Label label22;
-        private Label label23;
         private Label label24;
-        private Label label25;
-        private Label label26;
         private Label label27;
         private Label label28;
         private Label label29;
@@ -170,8 +158,6 @@ namespace Axicultus
         private Label label45;
         private Label label46;
         private Label label47;
-        private Label label48;
-        private Label label49;
         private Label label5;
         private Label label50;
         private Label label51;
@@ -187,7 +173,6 @@ namespace Axicultus
         private Label label60;
         private Label label7;
         private Label label8;
-        private Label label9;
         private Label labelPreviewCentreBottom;
         private Label labelPreviewCentreTop;
         private ListView BibleList;
@@ -206,12 +191,6 @@ namespace Axicultus
         private NumericUpDown FontSizeUpDown0;
         private NumericUpDown FontSizeUpDown1;
         private NumericUpDown LeftMarginUpDown;
-        private NumericUpDown LM1UpDownHeight;
-        private NumericUpDown LM1UpDownLeft;
-        private NumericUpDown LM1UpDownTop;
-        private NumericUpDown LM1UpDownWidth;
-        private NumericUpDown LMNotationsUpDownFontSize;
-        private NumericUpDown LMUpDownFontSize;
         private NumericUpDown MessageAlertDurationUpDown;
         private NumericUpDown MessageSizeUpDown;
         private NumericUpDown NotationFontFactorUpDown;
@@ -265,12 +244,9 @@ namespace Axicultus
         private Panel panel40;
         private Panel panel41;
         private Panel panel42;
-        private Panel panel43;
-        private Panel panel44;
         private Panel panel45;
         private Panel panel46;
         private Panel panel47;
-        private Panel panel48;
         private Panel panel49;
         private Panel panel5;
         private Panel panel6;
@@ -292,8 +268,6 @@ namespace Axicultus
         private Panel SamplePanel_Top;
         private RadioButton optDM0;
         private RadioButton optDM1;
-        private RadioButton optLM0;
-        private RadioButton optLM1;
         private RadioButton optStandard;
         private RadioButton optWide;
         private RadioButton rbGapItemOption0;
@@ -382,8 +356,6 @@ namespace Axicultus
         private ToolStrip toolStrip1;
         private ToolStrip toolStrip10;
         private ToolStrip toolStrip11;
-        private ToolStrip toolStrip12;
-        private ToolStrip toolStrip13;
         private ToolStrip toolStrip14;
         private ToolStrip toolStrip16;
         private ToolStrip toolStrip2;
@@ -397,7 +369,6 @@ namespace Axicultus
         private ToolStrip toolStripCaptureDevices;
         private ToolStrip toolStripInd5;
         private ToolStrip toolStripJump;
-        private ToolStrip toolStripLyricsMonitor;
         private ToolStrip toolStripMonitorList;
         private ToolStrip toolStripVideo;
         private ToolStripButton Bibles_Down;
@@ -406,10 +377,6 @@ namespace Axicultus
         private ToolStripButton GapLogoLocationBtn;
         private ToolStripButton HeadingsFont_Bold;
         private ToolStripButton HeadingsFont_Underline;
-        private ToolStripButton LM_Bold;
-        private ToolStripButton LM_Italic;
-        private ToolStripButton LM_Underline;
-        private ToolStripButton LyricsMonitor_Info;
         private ToolStripButton Message_Bold;
         private ToolStripButton Message_Flash;
         private ToolStripButton Message_Italics;
@@ -448,7 +415,6 @@ namespace Axicultus
         private ToolStripComboBox ComboFontName1;
         private ToolStripComboBox ComboLyricsHeading;
         private ToolStripComboBox DualMonitorList;
-        private ToolStripComboBox LyricsMonitorList;
         private ToolStripComboBox MessageComboFont;
         private ToolStripComboBox ParentalComboFont;
         private ToolStripComboBox ReferenceComboFont;
@@ -519,8 +485,6 @@ private void InitializeComponent()
             ComponentResourceManager resources = new ComponentResourceManager(typeof(FrmOptions));
             tabControl1 = new TabControl();
             tabPageMainWindow = new TabPage();
-            groupBox24 = new GroupBox();
-            checkBoxLMBox = new CheckBox();
             groupBox12 = new GroupBox();
             panelJump = new Panel();
             label56 = new Label();
@@ -615,38 +579,6 @@ private void InitializeComponent()
             cbWidescreen = new CheckBox();
             cbMute = new CheckBox();
             label52 = new Label();
-            groupBoxLM = new GroupBox();
-            cbLMBroadcast = new CheckBox();
-            btnLMHighlightColour = new Button();
-            btnLMBackColour = new Button();
-            btnLMTextColour = new Button();
-            LM1UpDownLeft = new NumericUpDown();
-            label23 = new Label();
-            LM1UpDownTop = new NumericUpDown();
-            label26 = new Label();
-            LMNotationsUpDownFontSize = new NumericUpDown();
-            panel48 = new Panel();
-            toolStripLyricsMonitor = new ToolStrip();
-            LM_Bold = new ToolStripButton();
-            LM_Italic = new ToolStripButton();
-            LM_Underline = new ToolStripButton();
-            LM_AlwaysUse = new CheckBox();
-            LMUpDownFontSize = new NumericUpDown();
-            optLM0 = new RadioButton();
-            panel43 = new Panel();
-            toolStrip12 = new ToolStrip();
-            LyricsMonitorList = new ToolStripComboBox();
-            panel44 = new Panel();
-            toolStrip13 = new ToolStrip();
-            LyricsMonitor_Info = new ToolStripButton();
-            LM1UpDownHeight = new NumericUpDown();
-            LM1UpDownWidth = new NumericUpDown();
-            optLM1 = new RadioButton();
-            label25 = new Label();
-            label48 = new Label();
-            label9 = new Label();
-            cbLMShowNotations = new CheckBox();
-            label49 = new Label();
             groupBoxDM = new GroupBox();
             panel49 = new Panel();
             optWide = new RadioButton();
@@ -988,7 +920,6 @@ private void InitializeComponent()
             OpenFileDialog1 = new OpenFileDialog();
             tabControl1.SuspendLayout();
             tabPageMainWindow.SuspendLayout();
-            groupBox24.SuspendLayout();
             groupBox12.SuspendLayout();
             panelJump.SuspendLayout();
             toolStripJump.SuspendLayout();
@@ -1027,19 +958,6 @@ private void InitializeComponent()
             toolStripCaptureDevices.SuspendLayout();
             ((ISupportInitialize)TrackBarBalance).BeginInit();
             ((ISupportInitialize)TrackBarVolume).BeginInit();
-            groupBoxLM.SuspendLayout();
-            ((ISupportInitialize)LM1UpDownLeft).BeginInit();
-            ((ISupportInitialize)LM1UpDownTop).BeginInit();
-            ((ISupportInitialize)LMNotationsUpDownFontSize).BeginInit();
-            panel48.SuspendLayout();
-            toolStripLyricsMonitor.SuspendLayout();
-            ((ISupportInitialize)LMUpDownFontSize).BeginInit();
-            panel43.SuspendLayout();
-            toolStrip12.SuspendLayout();
-            panel44.SuspendLayout();
-            toolStrip13.SuspendLayout();
-            ((ISupportInitialize)LM1UpDownHeight).BeginInit();
-            ((ISupportInitialize)LM1UpDownWidth).BeginInit();
             groupBoxDM.SuspendLayout();
             panel49.SuspendLayout();
             ((ISupportInitialize)DM1UpDownHeight).BeginInit();
@@ -1168,7 +1086,6 @@ private void InitializeComponent()
             // tabPageMainWindow
             //
             tabPageMainWindow.BackColor = SystemColors.Control;
-            tabPageMainWindow.Controls.Add(groupBox24);
             tabPageMainWindow.Controls.Add(groupBox12);
             tabPageMainWindow.Controls.Add(groupBox22);
             tabPageMainWindow.Controls.Add(groupBox7);
@@ -1182,32 +1099,10 @@ private void InitializeComponent()
             tabPageMainWindow.TabIndex = 0;
             tabPageMainWindow.Text = "Main Window";
             //
-            // groupBox24
-            //
-            groupBox24.Controls.Add(checkBoxLMBox);
-            groupBox24.Location = new Point(357, 207);
-            groupBox24.Margin = new Padding(5, 4, 5, 4);
-            groupBox24.Name = "groupBox24";
-            groupBox24.Padding = new Padding(5, 4, 5, 4);
-            groupBox24.Size = new Size(342, 72);
-            groupBox24.TabIndex = 4;
-            groupBox24.TabStop = false;
-            groupBox24.Text = "Other Settings";
-            //
-            // checkBoxLMBox
-            //
-            checkBoxLMBox.AutoSize = true;
-            checkBoxLMBox.Location = new Point(15, 32);
-            checkBoxLMBox.Margin = new Padding(5, 4, 5, 4);
-            checkBoxLMBox.Name = "checkBoxLMBox";
-            checkBoxLMBox.Size = new Size(228, 24);
-            checkBoxLMBox.TabIndex = 2;
-            checkBoxLMBox.Text = "Show Lyrics Monitor Alert Box";
-            //
             // groupBox12
             //
             groupBox12.Controls.Add(panelJump);
-            groupBox12.Location = new Point(357, 287);
+            groupBox12.Location = new Point(357, 207);
             groupBox12.Margin = new Padding(5, 4, 5, 4);
             groupBox12.Name = "groupBox12";
             groupBox12.Padding = new Padding(5, 4, 5, 4);
@@ -2075,7 +1970,6 @@ private void InitializeComponent()
             //
             tabPageMonitors.BackColor = SystemColors.Control;
             tabPageMonitors.Controls.Add(groupBox23);
-            tabPageMonitors.Controls.Add(groupBoxLM);
             tabPageMonitors.Controls.Add(groupBoxDM);
             tabPageMonitors.Location = new Point(4, 29);
             tabPageMonitors.Margin = new Padding(5, 4, 5, 4);
@@ -2096,7 +1990,7 @@ private void InitializeComponent()
             groupBox23.Controls.Add(cbWidescreen);
             groupBox23.Controls.Add(cbMute);
             groupBox23.Controls.Add(label52);
-            groupBox23.Location = new Point(9, 285);
+            groupBox23.Location = new Point(360, 21);
             groupBox23.Margin = new Padding(5, 4, 5, 4);
             groupBox23.Name = "groupBox23";
             groupBox23.Padding = new Padding(5, 4, 5, 4);
@@ -2230,387 +2124,6 @@ private void InitializeComponent()
             label52.Size = new Size(37, 20);
             label52.TabIndex = 74;
             label52.Text = "Max";
-            //
-            // groupBoxLM
-            //
-            groupBoxLM.Controls.Add(cbLMBroadcast);
-            groupBoxLM.Controls.Add(btnLMHighlightColour);
-            groupBoxLM.Controls.Add(btnLMBackColour);
-            groupBoxLM.Controls.Add(btnLMTextColour);
-            groupBoxLM.Controls.Add(LM1UpDownLeft);
-            groupBoxLM.Controls.Add(label23);
-            groupBoxLM.Controls.Add(LM1UpDownTop);
-            groupBoxLM.Controls.Add(label26);
-            groupBoxLM.Controls.Add(LMNotationsUpDownFontSize);
-            groupBoxLM.Controls.Add(panel48);
-            groupBoxLM.Controls.Add(LM_AlwaysUse);
-            groupBoxLM.Controls.Add(LMUpDownFontSize);
-            groupBoxLM.Controls.Add(optLM0);
-            groupBoxLM.Controls.Add(panel43);
-            groupBoxLM.Controls.Add(panel44);
-            groupBoxLM.Controls.Add(LM1UpDownHeight);
-            groupBoxLM.Controls.Add(LM1UpDownWidth);
-            groupBoxLM.Controls.Add(optLM1);
-            groupBoxLM.Controls.Add(label25);
-            groupBoxLM.Controls.Add(label48);
-            groupBoxLM.Controls.Add(label9);
-            groupBoxLM.Controls.Add(cbLMShowNotations);
-            groupBoxLM.Controls.Add(label49);
-            groupBoxLM.Location = new Point(360, 21);
-            groupBoxLM.Margin = new Padding(5, 4, 5, 4);
-            groupBoxLM.Name = "groupBoxLM";
-            groupBoxLM.Padding = new Padding(5, 4, 5, 4);
-            groupBoxLM.Size = new Size(335, 491);
-            groupBoxLM.TabIndex = 2;
-            groupBoxLM.TabStop = false;
-            groupBoxLM.Text = "Lyrics Monitor";
-            //
-            // cbLMBroadcast
-            //
-            cbLMBroadcast.AutoSize = true;
-            cbLMBroadcast.Location = new Point(25, 419);
-            cbLMBroadcast.Margin = new Padding(5, 4, 5, 4);
-            cbLMBroadcast.Name = "cbLMBroadcast";
-            cbLMBroadcast.Size = new Size(136, 24);
-            cbLMBroadcast.TabIndex = 45;
-            cbLMBroadcast.Text = "Broadcast Lyrics";
-            cbLMBroadcast.Visible = false;
-            //
-            // btnLMHighlightColour
-            //
-            btnLMHighlightColour.BackColor = Color.LightGray;
-            btnLMHighlightColour.FlatStyle = FlatStyle.Flat;
-            btnLMHighlightColour.Location = new Point(25, 323);
-            btnLMHighlightColour.Margin = new Padding(5, 4, 5, 4);
-            btnLMHighlightColour.Name = "btnLMHighlightColour";
-            btnLMHighlightColour.Size = new Size(130, 39);
-            btnLMHighlightColour.TabIndex = 17;
-            btnLMHighlightColour.Text = "Selected Colour";
-            btnLMHighlightColour.UseVisualStyleBackColor = false;
-            btnLMHighlightColour.Click += btnLMHighlightColour_Click;
-            //
-            // btnLMBackColour
-            //
-            btnLMBackColour.BackColor = Color.LightGray;
-            btnLMBackColour.FlatStyle = FlatStyle.Flat;
-            btnLMBackColour.Location = new Point(25, 371);
-            btnLMBackColour.Margin = new Padding(5, 4, 5, 4);
-            btnLMBackColour.Name = "btnLMBackColour";
-            btnLMBackColour.Size = new Size(130, 39);
-            btnLMBackColour.TabIndex = 18;
-            btnLMBackColour.Text = "Back Colour";
-            btnLMBackColour.UseVisualStyleBackColor = false;
-            btnLMBackColour.Click += btnLMBackColour_Click;
-            //
-            // btnLMTextColour
-            //
-            btnLMTextColour.BackColor = Color.LightGray;
-            btnLMTextColour.FlatStyle = FlatStyle.Flat;
-            btnLMTextColour.Location = new Point(25, 276);
-            btnLMTextColour.Margin = new Padding(5, 4, 5, 4);
-            btnLMTextColour.Name = "btnLMTextColour";
-            btnLMTextColour.Size = new Size(130, 39);
-            btnLMTextColour.TabIndex = 16;
-            btnLMTextColour.Text = "Text Colour";
-            btnLMTextColour.UseVisualStyleBackColor = false;
-            btnLMTextColour.Click += btnLMTextColour_Click;
-            //
-            // LM1UpDownLeft
-            //
-            LM1UpDownLeft.Location = new Point(129, 152);
-            LM1UpDownLeft.Margin = new Padding(5, 4, 5, 4);
-            LM1UpDownLeft.Maximum = new decimal(new int[] { 9999, 0, 0, 0 });
-            LM1UpDownLeft.Minimum = new decimal(new int[] { 9999, 0, 0, int.MinValue });
-            LM1UpDownLeft.Name = "LM1UpDownLeft";
-            LM1UpDownLeft.Size = new Size(65, 27);
-            LM1UpDownLeft.TabIndex = 7;
-            //
-            // label23
-            //
-            label23.AutoSize = true;
-            label23.Location = new Point(89, 117);
-            label23.Margin = new Padding(5, 0, 5, 0);
-            label23.Name = "label23";
-            label23.Size = new Size(37, 20);
-            label23.TabIndex = 2;
-            label23.Text = "Top:";
-            //
-            // LM1UpDownTop
-            //
-            LM1UpDownTop.Location = new Point(129, 113);
-            LM1UpDownTop.Margin = new Padding(5, 4, 5, 4);
-            LM1UpDownTop.Maximum = new decimal(new int[] { 9999, 0, 0, 0 });
-            LM1UpDownTop.Minimum = new decimal(new int[] { 9999, 0, 0, int.MinValue });
-            LM1UpDownTop.Name = "LM1UpDownTop";
-            LM1UpDownTop.Size = new Size(65, 27);
-            LM1UpDownTop.TabIndex = 3;
-            //
-            // label26
-            //
-            label26.AutoSize = true;
-            label26.Location = new Point(90, 156);
-            label26.Margin = new Padding(5, 0, 5, 0);
-            label26.Name = "label26";
-            label26.Size = new Size(37, 20);
-            label26.TabIndex = 6;
-            label26.Text = "Left:";
-            //
-            // LMNotationsUpDownFontSize
-            //
-            LMNotationsUpDownFontSize.Location = new Point(255, 239);
-            LMNotationsUpDownFontSize.Margin = new Padding(5, 4, 5, 4);
-            LMNotationsUpDownFontSize.Maximum = new decimal(new int[] { 40, 0, 0, 0 });
-            LMNotationsUpDownFontSize.Minimum = new decimal(new int[] { 8, 0, 0, 0 });
-            LMNotationsUpDownFontSize.Name = "LMNotationsUpDownFontSize";
-            LMNotationsUpDownFontSize.Size = new Size(65, 27);
-            LMNotationsUpDownFontSize.TabIndex = 14;
-            LMNotationsUpDownFontSize.Value = new decimal(new int[] { 8, 0, 0, 0 });
-            LMNotationsUpDownFontSize.Visible = false;
-            //
-            // panel48
-            //
-            panel48.Controls.Add(toolStripLyricsMonitor);
-            panel48.Location = new Point(208, 200);
-            panel48.Margin = new Padding(5, 4, 5, 4);
-            panel48.Name = "panel48";
-            panel48.Size = new Size(96, 33);
-            panel48.TabIndex = 44;
-            panel48.Visible = false;
-            //
-            // toolStripLyricsMonitor
-            //
-            toolStripLyricsMonitor.AutoSize = false;
-            toolStripLyricsMonitor.CanOverflow = false;
-            toolStripLyricsMonitor.Dock = DockStyle.None;
-            toolStripLyricsMonitor.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripLyricsMonitor.ImageScalingSize = new Size(24, 24);
-            toolStripLyricsMonitor.Items.AddRange(new ToolStripItem[] { LM_Bold, LM_Italic, LM_Underline });
-            toolStripLyricsMonitor.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
-            toolStripLyricsMonitor.Location = new Point(0, -1);
-            toolStripLyricsMonitor.Name = "toolStripLyricsMonitor";
-            toolStripLyricsMonitor.Padding = new Padding(0, 0, 2, 0);
-            toolStripLyricsMonitor.RenderMode = ToolStripRenderMode.System;
-            toolStripLyricsMonitor.Size = new Size(97, 39);
-            toolStripLyricsMonitor.TabIndex = 0;
-            //
-            // LM_Bold
-            //
-            LM_Bold.CheckOnClick = true;
-            LM_Bold.DisplayStyle = ToolStripItemDisplayStyle.Image;
-            LM_Bold.Image = (Image)resources.GetObject("LM_Bold.Image");
-            LM_Bold.ImageTransparentColor = Color.Magenta;
-            LM_Bold.Name = "LM_Bold";
-            LM_Bold.Size = new Size(29, 36);
-            //
-            // LM_Italic
-            //
-            LM_Italic.CheckOnClick = true;
-            LM_Italic.DisplayStyle = ToolStripItemDisplayStyle.Image;
-            LM_Italic.Image = (Image)resources.GetObject("LM_Italic.Image");
-            LM_Italic.ImageTransparentColor = Color.Magenta;
-            LM_Italic.Name = "LM_Italic";
-            LM_Italic.Size = new Size(29, 36);
-            //
-            // LM_Underline
-            //
-            LM_Underline.CheckOnClick = true;
-            LM_Underline.DisplayStyle = ToolStripItemDisplayStyle.Image;
-            LM_Underline.Image = (Image)resources.GetObject("LM_Underline.Image");
-            LM_Underline.ImageTransparentColor = Color.Magenta;
-            LM_Underline.Name = "LM_Underline";
-            LM_Underline.Size = new Size(29, 36);
-            //
-            // LM_AlwaysUse
-            //
-            LM_AlwaysUse.AutoSize = true;
-            LM_AlwaysUse.Location = new Point(41, 71);
-            LM_AlwaysUse.Margin = new Padding(5, 4, 5, 4);
-            LM_AlwaysUse.Name = "LM_AlwaysUse";
-            LM_AlwaysUse.Size = new Size(264, 24);
-            LM_AlwaysUse.TabIndex = 1;
-            LM_AlwaysUse.Text = "Use another monitor if unavailable";
-            //
-            // LMUpDownFontSize
-            //
-            LMUpDownFontSize.Location = new Point(129, 200);
-            LMUpDownFontSize.Margin = new Padding(5, 4, 5, 4);
-            LMUpDownFontSize.Maximum = new decimal(new int[] { 40, 0, 0, 0 });
-            LMUpDownFontSize.Minimum = new decimal(new int[] { 8, 0, 0, 0 });
-            LMUpDownFontSize.Name = "LMUpDownFontSize";
-            LMUpDownFontSize.Size = new Size(65, 27);
-            LMUpDownFontSize.TabIndex = 12;
-            LMUpDownFontSize.Value = new decimal(new int[] { 8, 0, 0, 0 });
-            //
-            // optLM0
-            //
-            optLM0.AutoSize = true;
-            optLM0.Checked = true;
-            optLM0.Location = new Point(14, 33);
-            optLM0.Margin = new Padding(5, 4, 5, 4);
-            optLM0.Name = "optLM0";
-            optLM0.Size = new Size(17, 16);
-            optLM0.TabIndex = 0;
-            optLM0.TabStop = true;
-            optLM0.UseVisualStyleBackColor = true;
-            optLM0.CheckedChanged += optLM_CheckedChanged;
-            //
-            // panel43
-            //
-            panel43.Controls.Add(toolStrip12);
-            panel43.Location = new Point(39, 29);
-            panel43.Margin = new Padding(5, 4, 5, 4);
-            panel43.Name = "panel43";
-            panel43.Size = new Size(251, 33);
-            panel43.TabIndex = 30;
-            //
-            // toolStrip12
-            //
-            toolStrip12.AutoSize = false;
-            toolStrip12.CanOverflow = false;
-            toolStrip12.Dock = DockStyle.None;
-            toolStrip12.GripStyle = ToolStripGripStyle.Hidden;
-            toolStrip12.ImageScalingSize = new Size(24, 24);
-            toolStrip12.Items.AddRange(new ToolStripItem[] { LyricsMonitorList });
-            toolStrip12.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
-            toolStrip12.Location = new Point(0, -1);
-            toolStrip12.Name = "toolStrip12";
-            toolStrip12.Padding = new Padding(0, 0, 2, 0);
-            toolStrip12.RenderMode = ToolStripRenderMode.System;
-            toolStrip12.Size = new Size(255, 39);
-            toolStrip12.TabIndex = 0;
-            //
-            // LyricsMonitorList
-            //
-            LyricsMonitorList.AutoSize = false;
-            LyricsMonitorList.DropDownStyle = ComboBoxStyle.DropDownList;
-            LyricsMonitorList.MaxDropDownItems = 12;
-            LyricsMonitorList.Name = "LyricsMonitorList";
-            LyricsMonitorList.Size = new Size(249, 28);
-            //
-            // panel44
-            //
-            panel44.Controls.Add(toolStrip13);
-            panel44.Location = new Point(297, 32);
-            panel44.Margin = new Padding(5, 4, 5, 4);
-            panel44.Name = "panel44";
-            panel44.Size = new Size(30, 32);
-            panel44.TabIndex = 29;
-            //
-            // toolStrip13
-            //
-            toolStrip13.AutoSize = false;
-            toolStrip13.CanOverflow = false;
-            toolStrip13.Dock = DockStyle.None;
-            toolStrip13.GripStyle = ToolStripGripStyle.Hidden;
-            toolStrip13.ImageScalingSize = new Size(24, 24);
-            toolStrip13.Items.AddRange(new ToolStripItem[] { LyricsMonitor_Info });
-            toolStrip13.LayoutStyle = ToolStripLayoutStyle.Flow;
-            toolStrip13.Location = new Point(0, -1);
-            toolStrip13.Name = "toolStrip13";
-            toolStrip13.Padding = new Padding(0, 0, 2, 0);
-            toolStrip13.RenderMode = ToolStripRenderMode.System;
-            toolStrip13.Size = new Size(38, 37);
-            toolStrip13.TabIndex = 0;
-            //
-            // LyricsMonitor_Info
-            //
-            LyricsMonitor_Info.AutoSize = false;
-            LyricsMonitor_Info.DisplayStyle = ToolStripItemDisplayStyle.Image;
-            LyricsMonitor_Info.Image = (Image)resources.GetObject("LyricsMonitor_Info.Image");
-            LyricsMonitor_Info.ImageTransparentColor = Color.Magenta;
-            LyricsMonitor_Info.Name = "LyricsMonitor_Info";
-            LyricsMonitor_Info.Size = new Size(22, 22);
-            LyricsMonitor_Info.Tag = "";
-            LyricsMonitor_Info.ToolTipText = "Monitor Info";
-            LyricsMonitor_Info.Click += LyricsMonitor_Info_Click;
-            //
-            // LM1UpDownHeight
-            //
-            LM1UpDownHeight.Enabled = false;
-            LM1UpDownHeight.Location = new Point(255, 152);
-            LM1UpDownHeight.Margin = new Padding(5, 4, 5, 4);
-            LM1UpDownHeight.Maximum = new decimal(new int[] { 9999, 0, 0, 0 });
-            LM1UpDownHeight.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
-            LM1UpDownHeight.Name = "LM1UpDownHeight";
-            LM1UpDownHeight.Size = new Size(65, 27);
-            LM1UpDownHeight.TabIndex = 9;
-            LM1UpDownHeight.Value = new decimal(new int[] { 1, 0, 0, 0 });
-            //
-            // LM1UpDownWidth
-            //
-            LM1UpDownWidth.Location = new Point(255, 113);
-            LM1UpDownWidth.Margin = new Padding(5, 4, 5, 4);
-            LM1UpDownWidth.Maximum = new decimal(new int[] { 9999, 0, 0, 0 });
-            LM1UpDownWidth.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
-            LM1UpDownWidth.Name = "LM1UpDownWidth";
-            LM1UpDownWidth.Size = new Size(65, 27);
-            LM1UpDownWidth.TabIndex = 5;
-            LM1UpDownWidth.Value = new decimal(new int[] { 1, 0, 0, 0 });
-            LM1UpDownWidth.ValueChanged += LM1UpDownWidth_ValueChanged;
-            //
-            // optLM1
-            //
-            optLM1.AutoSize = true;
-            optLM1.Location = new Point(14, 113);
-            optLM1.Margin = new Padding(5, 4, 5, 4);
-            optLM1.Name = "optLM1";
-            optLM1.Size = new Size(83, 24);
-            optLM1.TabIndex = 1;
-            optLM1.TabStop = true;
-            optLM1.Text = "Custom:";
-            optLM1.UseVisualStyleBackColor = true;
-            optLM1.CheckedChanged += optLM_CheckedChanged;
-            //
-            // label25
-            //
-            label25.AutoSize = true;
-            label25.Location = new Point(201, 159);
-            label25.Margin = new Padding(5, 0, 5, 0);
-            label25.Name = "label25";
-            label25.Size = new Size(57, 20);
-            label25.TabIndex = 8;
-            label25.Text = "Height:";
-            //
-            // label48
-            //
-            label48.AutoSize = true;
-            label48.Location = new Point(203, 117);
-            label48.Margin = new Padding(5, 0, 5, 0);
-            label48.Name = "label48";
-            label48.Size = new Size(52, 20);
-            label48.TabIndex = 4;
-            label48.Text = "Width:";
-            //
-            // label9
-            //
-            label9.AutoSize = true;
-            label9.Location = new Point(215, 241);
-            label9.Margin = new Padding(5, 0, 5, 0);
-            label9.Name = "label9";
-            label9.Size = new Size(39, 20);
-            label9.TabIndex = 13;
-            label9.Text = "Size:";
-            label9.Visible = false;
-            //
-            // cbLMShowNotations
-            //
-            cbLMShowNotations.AutoSize = true;
-            cbLMShowNotations.Location = new Point(25, 240);
-            cbLMShowNotations.Margin = new Padding(5, 4, 5, 4);
-            cbLMShowNotations.Name = "cbLMShowNotations";
-            cbLMShowNotations.Size = new Size(136, 24);
-            cbLMShowNotations.TabIndex = 15;
-            cbLMShowNotations.Text = "Show Notations";
-            //
-            // label49
-            //
-            label49.AutoSize = true;
-            label49.Location = new Point(22, 204);
-            label49.Margin = new Padding(5, 0, 5, 0);
-            label49.Name = "label49";
-            label49.Size = new Size(109, 20);
-            label49.TabIndex = 11;
-            label49.Text = "Main Font Size:";
             //
             // groupBoxDM
             //
@@ -6380,8 +5893,6 @@ private void InitializeComponent()
             Load += FrmOptions_Load;
             tabControl1.ResumeLayout(false);
             tabPageMainWindow.ResumeLayout(false);
-            groupBox24.ResumeLayout(false);
-            groupBox24.PerformLayout();
             groupBox12.ResumeLayout(false);
             panelJump.ResumeLayout(false);
             panelJump.PerformLayout();
@@ -6440,23 +5951,6 @@ private void InitializeComponent()
             toolStripCaptureDevices.PerformLayout();
             ((ISupportInitialize)TrackBarBalance).EndInit();
             ((ISupportInitialize)TrackBarVolume).EndInit();
-            groupBoxLM.ResumeLayout(false);
-            groupBoxLM.PerformLayout();
-            ((ISupportInitialize)LM1UpDownLeft).EndInit();
-            ((ISupportInitialize)LM1UpDownTop).EndInit();
-            ((ISupportInitialize)LMNotationsUpDownFontSize).EndInit();
-            panel48.ResumeLayout(false);
-            toolStripLyricsMonitor.ResumeLayout(false);
-            toolStripLyricsMonitor.PerformLayout();
-            ((ISupportInitialize)LMUpDownFontSize).EndInit();
-            panel43.ResumeLayout(false);
-            toolStrip12.ResumeLayout(false);
-            toolStrip12.PerformLayout();
-            panel44.ResumeLayout(false);
-            toolStrip13.ResumeLayout(false);
-            toolStrip13.PerformLayout();
-            ((ISupportInitialize)LM1UpDownHeight).EndInit();
-            ((ISupportInitialize)LM1UpDownWidth).EndInit();
             groupBoxDM.ResumeLayout(false);
             groupBoxDM.PerformLayout();
             panel49.ResumeLayout(false);

@@ -22,8 +22,5 @@
   <data name="label3.Text" xml:space="preserve"><value>Prefix:</value></data>
   <data name="ParentalShow.Text" xml:space="preserve"><value>Go Live</value></data>
   <data name="BtnCancel.Text" xml:space="preserve"><value>Close</value></data>
-  <data name="groupBox3.Text" xml:space="preserve"><value>Lyrics Monitor Alert</value></data>
-  <data name="LyricsShow.Text" xml:space="preserve"><value>Send</value></data>
-  <data name="btnClearLyrics.Text" xml:space="preserve"><value>Clear</value></data>
   <data name="$this.Text" xml:space="preserve"><value>Show Alert</value></data>
 </root>

@@ -17,7 +17,7 @@ namespace Axicultus;
 /// (plus one extra image after the last index, used only here) is built in code, and the controls
 /// that use imageListSys are pointed at it while the new look is on. No code that sets an index is
 /// changed. Gate closed (high contrast switched on while the app runs): everything points back at
-/// imageListSys and the three output buttons with their own pictures get them back.
+/// imageListSys and the output button with its own picture gets it back.
 /// </summary>
 public partial class FrmMain
 {
@@ -131,11 +131,9 @@ public partial class FrmMain
     private (ButtonBase Button, string Icon)[] OutputButtonIcons() =>
     [
         (OutputBtnJumpToNonRotate, "arrow_step_over"),
-        (OutputBtnLMSend, "send"),
-        (OutputBtnLMClear, "broom"),
     ];
 
-    /// <summary>Puts the new image list and the three output button pictures in place (new look only).</summary>
+    /// <summary>Puts the new image list and the output button picture in place (new look only).</summary>
     private void ApplyModernImageList()
     {
         if (!IsModernUiActive || modernImageListApplied)

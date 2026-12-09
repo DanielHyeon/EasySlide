@@ -117,42 +117,12 @@ public class MonitorLayoutTests
     }
 
     [Fact]
-    public void LyricsMonitorLookupUsesNameAndExcludesAudienceDisplay()
+    public void FindDisplayLooksUpTheNameIgnoringCase()
     {
         MonitorDevice[] screens = [Primary, Secondary, Third];
         Assert.Equal(Secondary.Bounds, MonitorLayout.FindDisplay(screens, "secondary").Bounds);
         Assert.Null(MonitorLayout.FindDisplay(screens, MonitorLayout.None));
         Assert.Null(MonitorLayout.FindDisplay(screens, null));
-
-        var output = MonitorLayout.ResolveOutput(screens, "SECONDARY", true, false);
-        var lyrics = MonitorLayout.ResolveLyrics(screens, "SECONDARY", true, false, output);
-        Assert.Equal("THIRD", lyrics.DeviceName);
-        Assert.True(lyrics.Enabled);
-        Assert.False(MonitorLayout.ResolveLyrics(screens, MonitorLayout.None, true, false, output).Enabled);
-        Assert.False(MonitorLayout.ResolveLyrics([Primary, Secondary], "SECONDARY", true, false, output).Enabled);
-    }
-
-    [Fact]
-    public void AutomaticLyricsFallbackSkipsTheOperatorsActualMonitor()
-    {
-        var output = MonitorLayout.ResolveOutput([Primary, Secondary], Primary.Name, true, true);
-        Assert.False(MonitorLayout.ResolveLyrics([Primary, Secondary], Primary.Name, true, true, output,
-            operatorDisplayName: Secondary.Name).Enabled);
-        Assert.Equal(Third.Name, MonitorLayout.ResolveLyrics([Primary, Secondary, Third], Primary.Name, true, true,
-            output, operatorDisplayName: Secondary.Name).DeviceName);
-        Assert.Equal(Secondary.Name, MonitorLayout.ResolveLyrics([Primary, Secondary], Secondary.Name, true, true,
-            output, operatorDisplayName: Secondary.Name).DeviceName);
-    }
-
-    [Fact]
-    public void CustomLyricsWindowCannotCoverTheAudienceWindow()
-    {
-        var output = MonitorLayout.ResolveOutput([Primary, Secondary, Third], "SECONDARY", true, false);
-        var overlap = MonitorLayout.ResolveLyrics([Primary, Secondary, Third], "THIRD", true, false, output, new Point(3800, 0), 640);
-        var separate = MonitorLayout.ResolveLyrics([Primary, Secondary, Third], "THIRD", true, false, output, new Point(-1900, 0), 640);
-        Assert.False(overlap.Enabled);
-        Assert.Equal(new Rectangle(-1900, 0, 640, 480), separate.Bounds);
-        Assert.True(separate.Enabled);
     }
 
     [Fact]

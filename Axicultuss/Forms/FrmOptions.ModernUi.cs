@@ -44,10 +44,6 @@ public partial class FrmOptions
         (MusicLocationBtn, "folder_open"),
         (GapLogoLocationBtn, "folder_open"),
         // Monitors
-        (LM_Bold, "text_bold"),
-        (LM_Italic, "text_italic"),
-        (LM_Underline, "text_underline"),
-        (LyricsMonitor_Info, "info"),
         (Monitor_Info, "info"),
         // Alerts (Reference, Parental, Message)
         (Reference_Scroll, "text_direction_horizontal_left"),

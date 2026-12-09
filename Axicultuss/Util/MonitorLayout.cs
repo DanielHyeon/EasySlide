@@ -84,30 +84,6 @@ internal static class MonitorLayout
         return new MonitorPlacement(selected.Name, Fit(selected.Bounds, wide), true, displays.Count > 1);
     }
 
-    internal static MonitorPlacement ResolveLyrics(
-        IReadOnlyList<MonitorDevice> displays, string preferredName, bool preferSecondary, bool wide,
-        MonitorPlacement output, Point? customOrigin = null, int customWidth = 1, string operatorDisplayName = null)
-    {
-        if (customOrigin is Point origin)
-        {
-            Rectangle bounds = CustomBounds(origin, customWidth, wide);
-            var device = FindOverlappingDisplay(displays, bounds);
-            return device != null && (!output.Enabled || !output.Bounds.IntersectsWith(bounds))
-                ? new MonitorPlacement(device.Name, bounds, true)
-                : default;
-        }
-
-        if (string.Equals(preferredName, None, StringComparison.OrdinalIgnoreCase))
-            return default;
-
-        var candidates = displays.Where(display => !display.IsPrimary && (!output.Enabled ||
-            !display.Bounds.IntersectsWith(output.Bounds)));
-        var selected = FindDisplay(candidates, preferredName) ?? (preferSecondary
-            ? candidates.FirstOrDefault(display => !string.Equals(display.Name, operatorDisplayName, StringComparison.OrdinalIgnoreCase))
-            : null);
-        return selected != null ? new MonitorPlacement(selected.Name, Fit(selected.Bounds, wide), true) : default;
-    }
-
 
     private static Rectangle CustomBounds(Point origin, int width, bool wide) =>
         new(origin, new Size(Math.Max(1, width), HeightForWidth(width, wide)));

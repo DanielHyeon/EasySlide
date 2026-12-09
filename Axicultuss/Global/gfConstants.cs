@@ -636,8 +636,6 @@ namespace Axicultus;
 
         //public static int OutputMonitorNumber = 1;
 
-        //public static int LyricsMonitorNumber = 0;
-        
 		public static readonly MonitorSettings Monitors = new();
 
 		public static readonly RegistrationInfo Registration = new();
@@ -672,8 +670,6 @@ namespace Axicultus;
 		public static bool WMP_Present = false;
 
 		public static string SymbolsString = "";
-
-		public static readonly LyricsMonitorStyle LyricsMonitor = new();
 
 		public static readonly MediaOutputOptions MediaOutput = new();
 
@@ -720,8 +716,6 @@ namespace Axicultus;
 		public static RichTextBox tbWorkspace = new();
 
 		public static RichTextBox tbTempSpace = new();
-
-		public static readonly RichTextBox tbLyricsMonitorSpace = new();
 
 		internal static BibleVersionCatalog BibleVersions { get; private set; } = BibleVersionCatalog.Empty;
 

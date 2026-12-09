@@ -420,12 +420,12 @@ public partial class FrmMain : ICaptionCommands
     internal CaptionKeyScreen? KeyScreen => _keyScreen;
 
     // Made with the session, ended with the captions (EndCaptions). Looked at again after each poll of the host (the main form
-    // moved, the outputs changed with the options or a show opened the lyrics monitor: a check of a few values while it is on,
+    // moved, the outputs changed with the options or a show opened a media window: a check of a few values while it is on,
     // only the choice while it is off) and once the form has read its monitors again after a change of the display settings
     // (OnMonitorSettingsChanged). Its decisions go to the debug log, a line each time one changes (a064).
     private void StartKeyScreen(CaptionSession session, WinFormsCaptionHost host)
     {
-        _keyScreen = new CaptionKeyScreen(session, () => MainFormArea(this), () => OutputAreas(Axicultus.Util.DisplayInfo.Output, LiveShow?.LiveLyricsArea ?? default,
+        _keyScreen = new CaptionKeyScreen(session, () => MainFormArea(this), () => OutputAreas(Axicultus.Util.DisplayInfo.Output,
                 MediaMonitor(Axicultus.Util.DisplayInfo.GetDisplays(), Gf.ListFormat.MediaOutputMonitorName, Axicultus.Util.DisplayInfo.Output, Gf.Monitors.Wide), LiveShow?.LiveMediaArea),
             (action, error) => WriteDebugLogThrottled("captions: " + action, error), line => WriteDebugLog("captions: " + line));
         FollowPolls(host, _keyScreen);
@@ -446,14 +446,13 @@ public partial class FrmMain : ICaptionCommands
     // back to; none before its window exists.
     internal static Sw.Rect? MainFormArea(Form form) => form.IsHandleCreated && !form.IsDisposed ? CaptionWindowPlacement.Main(form.Handle) : null;
 
-    // The congregation output (its monitor or the custom area, as the show window is placed), the lyrics monitor (the caller
-    // gives it only while its window is open: a064), the media monitor of the options and the live media window's monitor (an
-    // item may set its own), each while in use ("None": not).
-    internal static IReadOnlyList<CaptionOutputArea> OutputAreas(Axicultus.Util.MonitorPlacement output, Axicultus.Util.MonitorPlacement lyrics,
+    // The congregation output (its monitor or the custom area, as the show window is placed), the media monitor of the options
+    // and the live media window's monitor (an item may set its own), each while in use ("None": not).
+    internal static IReadOnlyList<CaptionOutputArea> OutputAreas(Axicultus.Util.MonitorPlacement output,
         Axicultus.Util.MonitorPlacement media, Axicultus.Util.MonitorPlacement? liveMedia)
     {
         var areas = new List<CaptionOutputArea>();
-        foreach (var (placement, congregation) in new[] { (output, true), (lyrics, false), (media, false), (liveMedia ?? default, false) })
+        foreach (var (placement, congregation) in new[] { (output, true), (media, false), (liveMedia ?? default, false) })
             if (placement is { Enabled: true, Bounds: { Width: > 0, Height: > 0 } area } && !(placement.Equals(output) && !congregation))
                 areas.Add(new(new Sw.Rect(area.X, area.Y, area.Width, area.Height), congregation));
         return areas;

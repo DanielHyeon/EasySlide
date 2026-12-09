@@ -7,7 +7,7 @@ using Axicultus.Localization;
 
 namespace Axicultus.Util;
 
-internal enum MonitorPurpose { Output, Lyrics, Media }
+internal enum MonitorPurpose { Output, Media }
 
 internal static class MonitorPicker
 {
@@ -28,15 +28,7 @@ internal static class MonitorPicker
 
         foreach (var display in displays.OrderByDescending(d => d.IsPrimary)
                      .ThenBy(d => d.Bounds.Top).ThenBy(d => d.Bounds.Left).ThenBy(d => d.Name, StringComparer.CurrentCulture))
-        {
-            if (purpose == MonitorPurpose.Lyrics && display.IsPrimary)
-            {
-                if (string.Equals(display.Name, savedId, StringComparison.OrdinalIgnoreCase))
-                    choices.Add(new Choice(display.Name, UiText.Format(nameof(MonitorPicker), "NotForLyrics", display.Label)));
-            }
-            else
-                choices.Add(new Choice(display.Name, display.Label));
-        }
+            choices.Add(new Choice(display.Name, display.Label));
         if (purpose != MonitorPurpose.Media)
             choices.Add(new Choice(MonitorLayout.None, UiText.Get(nameof(MonitorPicker), "None")));
 

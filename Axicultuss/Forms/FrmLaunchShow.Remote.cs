@@ -12,17 +12,10 @@ namespace Axicultus;
 	// Messages from the main form: item, slide, format, background and alert changes, and stopping the show.
 	public partial class FrmLaunchShow
 	{
-		public void Remote_WorshipListChanged()
-		{
-			lyricsWindow?.Remote_WorshipListChanged();
-		}
-
 		internal void RefreshTextFilePages()
 		{
 			if (!Gf.RepaginateTextFile(Gf.LiveItem))
 				return;
-			Gf.FormatLyricsMonitorText(Gf.LiveItem);
-			lyricsWindow?.Remote_ItemChanged();
 			if (!Gf.ShowLiveCam)
 				ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
@@ -160,11 +153,6 @@ namespace Axicultus;
 		public void Remote_ReferenceAlertRequested(bool NewStatus)
 		{
 			QueryShowActive(NewStatus);
-		}
-
-		public void Remote_LyricsAlertRequested()
-		{
-			lyricsWindow?.Remote_LyricsAlertChanged();
 		}
 
 		public void Remote_RotateOnOffChanged()

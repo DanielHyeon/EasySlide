@@ -22,8 +22,5 @@
   <data name="label3.Text" xml:space="preserve"><value>머리말:</value></data>
   <data name="ParentalShow.Text" xml:space="preserve"><value>송출</value></data>
   <data name="BtnCancel.Text" xml:space="preserve"><value>닫기</value></data>
-  <data name="groupBox3.Text" xml:space="preserve"><value>가사 모니터 알림</value></data>
-  <data name="LyricsShow.Text" xml:space="preserve"><value>보내기</value></data>
-  <data name="btnClearLyrics.Text" xml:space="preserve"><value>지우기</value></data>
   <data name="$this.Text" xml:space="preserve"><value>알림 표시</value></data>
 </root>

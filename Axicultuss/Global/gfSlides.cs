@@ -436,8 +436,7 @@ namespace Axicultus;
 			}
 		}
 
-		/// <param name="NotationFont">The font the chord lines are shown in, when it is not InFont (their spacing is measured in it).</param>
-		public static string GetSlideContents(SongSettings InItem, int CurSlide, int RegionNumber, Font InFont, bool PreviewNotations, Font NotationFont = null)
+		public static string GetSlideContents(SongSettings InItem, int CurSlide, int RegionNumber, Font InFont, bool PreviewNotations)
 		{
 			tbWorkspace.WordWrap = false;
 			tbTempSpace.WordWrap = false;
@@ -467,7 +466,7 @@ namespace Axicultus;
 
 			string text = lyrics.ToString();
 			if (notes != null)
-				text = CombineLyricsAndNotations(text, notes.ToString(), InFont, NotationFont ?? InFont, tbWorkspace, tbTempSpace);
+				text = CombineLyricsAndNotations(text, notes.ToString(), InFont, InFont, tbWorkspace, tbTempSpace);
 			else if (!PreviewNotations)
 				SubstituteDashes(ref text, 0);
 			if (InItem.Type == "B")

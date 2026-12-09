@@ -238,8 +238,6 @@
   <data name="cbOutputBlack.ToolTip" xml:space="preserve"><value>검은 화면</value></data>
   <data name="cbOutputClear.ToolTip" xml:space="preserve"><value>텍스트 숨기기</value></data>
   <data name="cbGoLive.ToolTip" xml:space="preserve"><value>송출 시작</value></data>
-  <data name="OutputBtnLMSend.ToolTip" xml:space="preserve"><value>가사 모니터로 메시지 보내기</value></data>
-  <data name="OutputBtnLMClear.ToolTip" xml:space="preserve"><value>가사 모니터 메시지 지우기</value></data>
   <data name="OutputBtnSlideDown.ToolTip" xml:space="preserve"><value>다음 슬라이드</value></data>
   <data name="OutputBtnSlideUp.ToolTip" xml:space="preserve"><value>이전 슬라이드</value></data>
   <data name="OutputBtnItemDown.ToolTip" xml:space="preserve"><value>다음 항목</value></data>

@@ -13,6 +13,7 @@ using System.Windows.Forms;
 using Axicultus;
 using Axicultus.Util;
 using Axicultus.Wpf.Captions;
+using Microsoft.Win32;
 using Sw = System.Windows;
 using SwInput = System.Windows.Input;
 
@@ -74,10 +75,10 @@ internal static partial class Program
         Check(session.Style is { Key: false, KeyMonitor: null } && key.Window == null, "after the settings window, still off and no key window");
 
         // The key screen on a spare monitor, if this PC has one: chosen by the harness itself (not by the product's rule),
-        // a monitor no part of the main form and no output area (show, lyrics monitor, Gf.LS_*) is on.
+        // a monitor no part of the main form and no output area (show, Gf.LS_*) is on.
         var screens = CaptionWindowPlacement.Screens();
         Axicultus.Interop.DesktopWindows.GetWindowRect(form.Handle, out var formAt);
-        var taken = new[] { formAt, Axicultus.Util.DisplayInfo.Output.Bounds, Axicultus.Util.DisplayInfo.Lyrics.Bounds, Gf.OutputScreen.Bounds }
+        var taken = new[] { formAt, Axicultus.Util.DisplayInfo.Output.Bounds, Gf.OutputScreen.Bounds }
             .Where(area => area.Width > 0 && area.Height > 0).Select(area => new Sw.Rect(area.X, area.Y, area.Width, area.Height)).ToList();
         bool Free(CaptionScreen screen) => !taken.Any(area => Sw.Rect.Intersect(area, screen.Bounds) is { IsEmpty: false, Width: > 0, Height: > 0 });
         string Describe(CaptionScreen screen) => $"{screen.Name} {screen.Bounds} {(Free(screen) ? "free" : "taken")} (product: {key.Refusal(screen, screens) ?? "free"})";
@@ -118,10 +119,10 @@ internal static partial class Program
     }
 
     // a064: the key screen on a real monitor through the real controls, as the operator tried it at the church PC. One monitor
-    // is made spare in the copy (output "None", lyrics monitor "None", the main form maximized on another monitor), picked in
-    // the settings window's list and turned on with the tab's check box through their automation peers (their own handlers
-    // run), captured and checked to be all key colour, the tab's reason line recorded; then the same with only the lyrics
-    // monitor saved as that monitor and no show running. All put back in any case.
+    // is made spare in the copy (output "None", the main form maximized on another monitor), picked in the settings window's
+    // list and turned on with the tab's check box through their automation peers (their own handlers run), captured and
+    // checked to be all key colour, the tab's reason line recorded. a060: then the same with the removed lyrics monitor's old
+    // settings saved in the copy as that monitor (as a PC that used it keeps them): they change nothing. All put back in any case.
     private static async Task KeyScreenOnASpareMonitor(FrmMain form, CaptionConsole console, CaptionSession session)
     {
         Stage("captiontab key screen on a spare monitor");
@@ -132,7 +133,7 @@ internal static partial class Program
             Note("no monitor listed: the key screen on a spare monitor was not tried");
             return;
         }
-        // (not the primary when there is another: the lyrics monitor is never the primary, and the second try needs it there)
+        // (not the primary when there is another: the old lyrics monitor could not be the primary)
         var target = screens.FirstOrDefault(screen => !screen.Primary) ?? screens[0];
         if (screens.FirstOrDefault(screen => screen != target) is not { } home)
         {
@@ -140,33 +141,49 @@ internal static partial class Program
             return;
         }
         var monitors = Gf.Monitors;
-        var keptMonitors = (monitors.OutputName, monitors.OutputOption, monitors.LyricsName, monitors.LyricsOption);
+        var keptMonitors = (monitors.OutputName, monitors.OutputOption);
         var (keptBounds, keptState) = (form.WindowState == FormWindowState.Normal ? form.Bounds : form.RestoreBounds, form.WindowState);
         var keptStyle = session.Style;
         bool shown = session.Visible;
+        // The removed lyrics monitor's settings as the copy has them, put back afterwards (a value it did not have is deleted).
+        var oldSettings = new (string Section, string Name, object Value)[]
+        {
+            ("options", "LyricsMonitorName", target.Name), ("monitors", "AlwaysTrySecondaryLyricsMonitor", 1), ("monitors", "LyricsMonitorOption", 0),
+        };
+        var keptOld = oldSettings.Select(setting => RegUtil.Settings.TryReadValue(setting.Section, setting.Name, out object value) ? value : null).ToArray();
         try
         {
             if (shown) session.SetVisible(false); // (no caption: the whole monitor is the key colour)
-            (monitors.OutputName, monitors.OutputOption, monitors.LyricsName, monitors.LyricsOption) = (MonitorLayout.None, 0, MonitorLayout.None, 0);
+            (monitors.OutputName, monitors.OutputOption) = (MonitorLayout.None, 0);
             DisplayInfo.SizeLaunchDisplay();
             form.WindowState = FormWindowState.Normal;
             form.Bounds = new Rectangle((int)home.WorkArea.X + 40, (int)home.WorkArea.Y + 40, 800, 600);
             form.WindowState = FormWindowState.Maximized;
             await Settle(1000);
-            Note($"the copy made {target.Name} {target.Bounds} spare: output {DisplayInfo.Output}, lyrics {DisplayInfo.Lyrics}, main form maximized on {home.Name} at {form.Bounds}");
+            Note($"the copy made {target.Name} {target.Bounds} spare: output {DisplayInfo.Output}, main form maximized on {home.Name} at {form.Bounds}");
             await KeyScreenThroughTheControls(console, session, key, target, "spare");
 
-            monitors.LyricsName = target.Name; // (only this saved; no show runs, so no lyrics window is open)
+            foreach (var (section, name, value) in oldSettings)
+                Check(RegUtil.Settings.TryWriteValue(section, name, value, value is int ? RegistryValueKind.DWord : RegistryValueKind.String),
+                    $"old-lyrics-setting: the copy saves the removed lyrics monitor's {section}\\{name} = {value}");
             DisplayInfo.SizeLaunchDisplay();
-            Note($"the lyrics monitor saved as {target.Name}: resolved {DisplayInfo.Lyrics}, show running {Gf.Show.Running}");
-            await KeyScreenThroughTheControls(console, session, key, target, "lyrics-saved");
+            Note($"the removed lyrics monitor's old settings saved as {target.Name}: output {DisplayInfo.Output}, show running {Gf.Show.Running}");
+            await KeyScreenThroughTheControls(console, session, key, target, "old-lyrics-setting");
         }
         finally
         {
             session.SetStyle(keptStyle);
             if (shown) session.SetVisible(true);
             if (console.Settings.IsVisible) console.Settings.Close();
-            (monitors.OutputName, monitors.OutputOption, monitors.LyricsName, monitors.LyricsOption) = keptMonitors;
+            for (int i = 0; i < oldSettings.Length; i++)
+            {
+                var (section, name, _) = oldSettings[i];
+                bool back = keptOld[i] is { } value
+                    ? RegUtil.Settings.TryWriteValue(section, name, value, value is int ? RegistryValueKind.DWord : RegistryValueKind.String)
+                    : RegUtil.Settings.TryDeleteValue(section, name);
+                Check(back, $"old-lyrics-setting: the copy's {section}\\{name} is put back ({keptOld[i] ?? "none"})");
+            }
+            (monitors.OutputName, monitors.OutputOption) = keptMonitors;
             DisplayInfo.SizeLaunchDisplay();
             form.WindowState = FormWindowState.Normal;
             form.Bounds = keptBounds;

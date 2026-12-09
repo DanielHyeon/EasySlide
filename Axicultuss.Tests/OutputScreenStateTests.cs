@@ -13,11 +13,10 @@ public class OutputScreenStateTests
     public void SlidesAreDrawnAtTheOutputSizeOrAtLeast768High(int width, int height, int bufferWidth, int bufferHeight)
     {
         var screen = new OutputScreenState();
-        screen.Apply(new Rectangle(1920, 0, width, height), dual: true, "Dual", lyricsMonitorWidth: 1280);
+        screen.Apply(new Rectangle(1920, 0, width, height), dual: true, "Dual");
         Assert.Equal((bufferWidth, bufferHeight), (screen.BufferWidth, screen.BufferHeight));
         Assert.Equal(new Rectangle(1920, 0, width, height), screen.Bounds);
         Assert.Equal((int)(bufferHeight * Gf.TopBorderFactor), screen.TopBorderSize);
         Assert.Equal(Gf.TextLayout.OutlineFontSizeThreshold * bufferWidth / 960, screen.OutlineThreshold);
-        Assert.Equal(1280, screen.LyricsMonitorWidth);
     }
 }

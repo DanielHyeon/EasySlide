@@ -9,7 +9,7 @@ using OfficeLib;
 
 namespace Axicultus;
 
-	// Media items: the media player window and its messages, and the lyrics monitor.
+	// Media items: the media player window and its messages.
 	public partial class FrmLaunchShow
 	{
 		private void MediaPlayerWindow_OnMessage(int MsgCode, string MsgString)
@@ -98,40 +98,6 @@ namespace Axicultus;
 		//		RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_UpdateLiveCam);
 		//	}
 		//}
-
-		internal void OpenLyricsMonitor()
-		{
-			if (!Gf.Show.Running || !DisplayInfo.Lyrics.Enabled)
-				return;
-
-			try
-			{
-				lyricsWindow = new FrmLyricsScreen(DisplayInfo.Lyrics);
-				lyricsWindow.PrepareLayout();
-				lyricsWindow.Show(this);
-				lyricsWindow.Remote_ItemChanged();
-				lyricsWindow.Remote_LyricsAlertChanged();
-			}
-			catch (Exception ex)
-			{
-				FrmMain.WriteDebugLog("Opening lyrics monitor failed: " + ex.Message);
-				CloseLyricsMonitor();
-			}
-		}
-
-		internal void CloseLyricsMonitor()
-		{
-			var window = lyricsWindow;
-			lyricsWindow = null;
-			try
-			{
-				window?.Dispose();
-			}
-			catch (Exception ex)
-			{
-				FrmMain.WriteDebugLog("Closing lyrics monitor failed: " + ex.Message);
-			}
-		}
 
 		private static MonitorPlacement ResolveLiveMedia(string itemMonitor) =>
 			MonitorLayout.ResolveMedia(DisplayInfo.GetDisplays(), itemMonitor, Gf.ListFormat.MediaOutputMonitorName,

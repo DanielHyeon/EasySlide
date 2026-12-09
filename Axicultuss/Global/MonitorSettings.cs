@@ -3,8 +3,8 @@ using Axicultus.Util;
 namespace Axicultus;
 
 /// <summary>
-/// Where the output (congregation) screen and the lyrics monitor go (Gf.Monitors), as the options window sets them;
-/// DisplayInfo resolves them against the displays present. Kept in the settings' "options" and "monitors" sections
+/// Where the output (congregation) screen goes (Gf.Monitors), as the options window sets it;
+/// DisplayInfo resolves it against the displays present. Kept in the settings' "options" and "monitors" sections
 /// under the keys the app has always used.
 /// </summary>
 internal sealed class MonitorSettings
@@ -19,15 +19,7 @@ internal sealed class MonitorSettings
 	public int OutputCustomWidth = 1;
 	public bool OutputCustomAsSingle;
 
-	// The lyrics monitor: a display by name ("None": no lyrics monitor), or the custom area when LyricsOption is 1.
-	public string LyricsName = "None";
-	public bool LyricsUseSecondary = true;
-	public int LyricsOption;
-	public int LyricsCustomLeft;
-	public int LyricsCustomTop;
-	public int LyricsCustomWidth = 1;
-
-	// Both screens are laid out 16:9 rather than 4:3.
+	// The screen is laid out 16:9 rather than 4:3.
 	public bool Wide;
 
 	// The screen saver is kept off while a show runs.
@@ -37,7 +29,6 @@ internal sealed class MonitorSettings
 	public void Load()
 	{
 		OutputName = RegUtil.GetRegValue("options", "OutputmonitorName", MonitorLayout.Auto);
-		LyricsName = RegUtil.GetRegValue("options", "LyricsMonitorName", "None");
 		MonitorRegistrySettings.MigrateLegacyDualMonitorValues(RegUtil.Settings);
 		OutputUseSecondary = MonitorRegistrySettings.ReadDualMonitorValue(RegUtil.Settings, RegUtil.Reg_DMAlwaysUse, 1) > 0;
 		Wide = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "IsMonitorWide", 0)) > 0;
@@ -63,34 +54,12 @@ internal sealed class MonitorSettings
 			OutputCustomWidth = 100;
 		}
 		OutputCustomAsSingle = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "DualMonitorOptionCustomAsSingle", 0)) > 0;
-		LyricsUseSecondary = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "AlwaysTrySecondaryLyricsMonitor", 1)) > 0;
-		LyricsOption = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LyricsMonitorOption", 0));
-		if ((LyricsOption < 0) | (LyricsOption > 1))
-		{
-			LyricsOption = 0;
-		}
-		LyricsCustomLeft = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LyricsMonitorOptionCustomLeft", 0));
-		if ((LyricsCustomLeft < -9999) | (LyricsCustomLeft > 9999))
-		{
-			LyricsCustomLeft = 0;
-		}
-		LyricsCustomTop = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LyricsMonitorOptionCustomTop", 0));
-		if ((LyricsCustomTop < -9999) | (LyricsCustomTop > 9999))
-		{
-			LyricsCustomTop = 0;
-		}
-		LyricsCustomWidth = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LyricsMonitorOptionCustomWidth", 1));
-		if ((LyricsCustomWidth < 1) | (LyricsCustomWidth > 9999))
-		{
-			LyricsCustomWidth = 100;
-		}
 		DisableScreenSaver = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "DisableSreenSaver", 1)) > 0;
 	}
 
 	public void Save()
 	{
 		RegUtil.SaveRegValue("options", "OutputmonitorName", OutputName);
-		RegUtil.SaveRegValue("options", "LyricsMonitorName", LyricsName);
 		RegUtil.SaveRegValue("monitors", "AlwaysTryDualMonitor", OutputUseSecondary ? 1 : 0);
 		RegUtil.SaveRegValue("monitors", "IsMonitorWide", Wide ? 1 : 0);
 		RegUtil.SaveRegValue("monitors", "DualMonitorOption", OutputOption);
@@ -98,11 +67,6 @@ internal sealed class MonitorSettings
 		RegUtil.SaveRegValue("monitors", "DualMonitorOptionCustomTop", OutputCustomTop);
 		RegUtil.SaveRegValue("monitors", "DualMonitorOptionCustomWidth", OutputCustomWidth);
 		RegUtil.SaveRegValue("monitors", "DualMonitorOptionCustomAsSingle", OutputCustomAsSingle ? 1 : 0);
-		RegUtil.SaveRegValue("monitors", "AlwaysTrySecondaryLyricsMonitor", LyricsUseSecondary ? 1 : 0);
-		RegUtil.SaveRegValue("monitors", "LyricsMonitorOption", LyricsOption);
-		RegUtil.SaveRegValue("monitors", "LyricsMonitorOptionCustomLeft", LyricsCustomLeft);
-		RegUtil.SaveRegValue("monitors", "LyricsMonitorOptionCustomTop", LyricsCustomTop);
-		RegUtil.SaveRegValue("monitors", "LyricsMonitorOptionCustomWidth", LyricsCustomWidth);
 		RegUtil.SaveRegValue("monitors", "DisableSreenSaver", DisableScreenSaver ? 1 : 0);
 	}
 }

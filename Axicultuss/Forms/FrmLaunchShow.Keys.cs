@@ -301,7 +301,6 @@ namespace Axicultus;
 		{
 			Gf.Show.NotationsToggled = ((Gf.Show.NotationsToggled <= 0) ? 1 : 0);
 			ShowSong(Gf.LiveItem, 1, ImageTransitionControl.TransitionAction.None);
-			lyricsWindow?.Remote_ItemChanged();
 		}
 
 		private void ToggleInterlace()

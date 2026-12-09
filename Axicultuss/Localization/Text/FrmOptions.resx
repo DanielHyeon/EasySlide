@@ -4,8 +4,6 @@
   <resheader name="version"><value>2.0</value></resheader>
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>  <data name="tabPageMainWindow.Text" xml:space="preserve"><value>Main Window</value></data>
-  <data name="groupBox24.Text" xml:space="preserve"><value>Other Settings</value></data>
-  <data name="checkBoxLMBox.Text" xml:space="preserve"><value>Show Lyrics Monitor Alert Box</value></data>
   <data name="groupBox12.Text" xml:space="preserve"><value>Jump To Folder Icons</value></data>
   <data name="groupBox22.Text" xml:space="preserve"><value>Powerpoint</value></data>
   <data name="checkBoxPPTab.Text" xml:space="preserve"><value>Show Powerpoint Tab</value></data>
@@ -60,21 +58,6 @@
   <data name="cbWidescreen.Text" xml:space="preserve"><value>WideScreen</value></data>
   <data name="cbMute.Text" xml:space="preserve"><value>Mute</value></data>
   <data name="label52.Text" xml:space="preserve"><value>Max</value></data>
-  <data name="groupBoxLM.Text" xml:space="preserve"><value>Lyrics Monitor</value></data>
-  <data name="cbLMBroadcast.Text" xml:space="preserve"><value>Broadcast Lyrics</value></data>
-  <data name="btnLMHighlightColour.Text" xml:space="preserve"><value>Selected Colour</value></data>
-  <data name="btnLMBackColour.Text" xml:space="preserve"><value>Back Colour</value></data>
-  <data name="btnLMTextColour.Text" xml:space="preserve"><value>Text Colour</value></data>
-  <data name="label23.Text" xml:space="preserve"><value>Top:</value></data>
-  <data name="label26.Text" xml:space="preserve"><value>Left:</value></data>
-  <data name="LM_AlwaysUse.Text" xml:space="preserve"><value>Use another monitor if unavailable</value></data>
-  <data name="LyricsMonitor_Info.ToolTipText" xml:space="preserve"><value>Monitor Info</value></data>
-  <data name="optLM1.Text" xml:space="preserve"><value>Custom:</value></data>
-  <data name="label25.Text" xml:space="preserve"><value>Height:</value></data>
-  <data name="label48.Text" xml:space="preserve"><value>Width:</value></data>
-  <data name="label9.Text" xml:space="preserve"><value>Size:</value></data>
-  <data name="cbLMShowNotations.Text" xml:space="preserve"><value>Show Notations</value></data>
-  <data name="label49.Text" xml:space="preserve"><value>Main Font Size:</value></data>
   <data name="groupBoxDM.Text" xml:space="preserve"><value>Live Output Monitor</value></data>
   <data name="optWide.Text" xml:space="preserve"><value>wide(16:9)</value></data>
   <data name="optStandard.Text" xml:space="preserve"><value>standard(4:3)</value></data>
@@ -258,7 +241,6 @@
   <data name="SelectBibleToRemove" xml:space="preserve"><value>Please select a Bible from the list to Remove</value></data>
   <data name="ReopenToReloadBibles" xml:space="preserve"><value>Reopen Options to reload the Bible list before saving.</value></data>
   <data name="NoOutputMonitor" xml:space="preserve"><value>No Output Monitor</value></data>
-  <data name="NoLyricsMonitor" xml:space="preserve"><value>No Lyrics Monitor</value></data>
   <data name="MonitorInfo" xml:space="preserve"><value>{0}
 Top:	{1}
 Left:	{2}

@@ -76,8 +76,6 @@ class RegUtil
 
 		public const string Reg_UseMediaTab = "UseMediaTab";
 
-		public const string Reg_ShowLyricsMonitorAlertBox = "ShowLyricsMonitorAlertBox";
-
 		public const string Reg_NoMediaPanelOverlay = "NoMediaPanelOverlay";
 
 		public const string Reg_AutoTextOverflow = "AutoTextOverflow";
@@ -99,8 +97,6 @@ class RegUtil
 		public const string Reg_KeyBoardOption = "KeyBoardOption";
 
 		public const string Reg_OutputMonitorNo = "OutputmonitorNumber";
-
-		public const string Reg_LyricsMonitorNo = "LyricsMonitorNumber";
 
 		public const string Reg_PreviewAreaShowNotations = "PreviewAreaShowNotations";
 
@@ -167,30 +163,6 @@ class RegUtil
 		public const string Reg_VideoSize = "VideoSize";
 
 		public const string Reg_VideoVAlign = "VideoVAlign";
-
-		public const string Reg_LMAlwaysUse = "AlwaysTrySecondaryLyricsMonitor";
-
-		public const string Reg_LMOption = "LyricsMonitorOption";
-
-		public const string Reg_LMOptionCusLeft = "LyricsMonitorOptionCustomLeft";
-
-		public const string Reg_LMOptionCusTop = "LyricsMonitorOptionCustomTop";
-
-		public const string Reg_LMOptionCusWidth = "LyricsMonitorOptionCustomWidth";
-
-		public const string Reg_LMTextColour = "LyricsMonitorTextColour";
-
-		public const string Reg_LMHighlightColour = "LyricsMonitorHighlightColour";
-
-		public const string Reg_LMBackColour = "LyricsMonitorBackColour";
-
-		public const string Reg_LMShowNotations = "LyricsMonitorShowNotations";
-
-		public const string Reg_LMFontSize = "LyricsMonitorFontSize";
-
-		public const string Reg_LMNotationsFontSize = "LyricsMonitorNotationsFontSize";
-
-		public const string Reg_LMFontFormat = "LyricsMonitorFontFormat";
 
 		public const string Reg_FocusedTextRegionColour = "FocusedBackColour";
 
