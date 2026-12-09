@@ -45,7 +45,8 @@ internal static partial class Program
             if (UIElementAutomationPeer.CreatePeerForElement(button).GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke) invoke.Invoke();
             else if (button is ToggleButton toggle) toggle.IsChecked = !toggle.IsChecked;
         }
-        bool Out(LiveQueueItem item) => _vm.OutputItem?.Id == item.Id && ReferenceEquals(_vm.LiveRow, item);
+        // A format change replaces the row with an edited copy (the same id), so rows are matched by id.
+        bool Out(LiveQueueItem item) => _vm.OutputItem?.Id == item.Id && _vm.LiveRow?.Id == item.Id;
         string State() => $"selected=\"{_vm.SelectedItem?.Title}\" live={_vm.Session.Current.State} liveRow=\"{_vm.LiveRow?.Title}\" output=\"{_vm.OutputItem?.Title}\" " +
             $"page={_vm.Session.Current.CurrentLyricsPageIndex} keyboard={(Keyboard.FocusedElement as FrameworkElement)?.Name}:{Keyboard.FocusedElement?.GetType().Name}";
 
@@ -139,6 +140,10 @@ internal static partial class Program
         Ctx("liveview next strip");
         var nextTitle = Named<TextBlock>("nextTitle");
         var thumb = Named<FrameworkElement>("nextThumb");
+        // The rail title is three runs: TextBlock.Text stays empty for inline content.
+        string RailTitle() => string.Concat(Named<TextBlock>("previewRailTitle").Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text));
+        string Strip() => $"picture {thumb.Visibility} visible={thumb.IsVisible} strip visible={Named<FrameworkElement>("nextStrip").IsVisible} "
+            + $"live column visible={Named<FrameworkElement>("ClassicOutputSlidePane").IsVisible} item=\"{_vm.PreviewPanelItem?.Title}\" pair={_vm.IsPreviewPairShown}/{_vm.IsPreviewPairVisible}";
         Check(nextTitle.Text == _vm.PreviewPanelTitleText && thumb.IsVisible && thumb.ActualWidth > 10,
             $"the strip shows the picked row \"{nextTitle.Text}\" with its picture ({thumb.ActualWidth:0}x{thumb.ActualHeight:0} DIP), heading \"{Named<TextBlock>("nextHeading").Text}\"");
         SaveWindowPicture(_main, "liveview-next.png");
@@ -214,15 +219,15 @@ internal static partial class Program
         Press(Named<ButtonBase>("previewToggle"));
         await Settle(1500);
         Check(!_vm.IsPreviewPaneShown && previewRail.IsVisible && previewColumn.ActualWidth < 40 && !settings.Get(AxicultusSettingKeys.MainPreviewPaneShown)
-                && Named<TextBlock>("previewRailTitle").Text.Contains(_vm.PreviewPanelTitleText, StringComparison.Ordinal) && thumb.IsVisible,
-            $"the preview collapses to its rail ({previewColumn.ActualWidth:0} DIP) titled \"{Named<TextBlock>("previewRailTitle").Text}\", saved; the strip's picture still shown");
+                && RailTitle().Contains(_vm.PreviewPanelTitleText, StringComparison.Ordinal) && thumb.IsVisible,
+            $"the preview collapses to its rail ({previewColumn.ActualWidth:0} DIP) titled \"{RailTitle()}\", saved; the strip's picture still shown ({Strip()})");
         SaveWindowPicture(_main, "liveview-preview-collapsed.png");
         // a066: one line by default; two lines (the grip's double click) put the preview picture beside the live one at its
         // size, the strip's thumbnail hidden; saved; back to one line.
         var pair = Named<FrameworkElement>("previewPair");
         var grip = Named<FrameworkElement>("previewPairGrip");
         Check(!_vm.IsPreviewPairShown && grip.IsVisible && !pair.IsVisible && thumb.IsVisible && grip.ActualHeight is > 7 and < 9,
-            $"one line: the grip ({grip.ActualHeight:0} DIP) over the strip, its picture shown");
+            $"one line: the grip ({grip.ActualHeight:0} DIP) over the strip, its picture shown ({Strip()})");
         Clicks(grip, 1, 2);
         await Settle(1500);
         var livePictureNow = Named<FrameworkElement>("ClassicOutputHolder");
@@ -232,7 +237,7 @@ internal static partial class Program
         SaveWindowPicture(_main, "liveview-preview-pair.png");
         Clicks(grip, 1, 2);
         await Settle(1500);
-        Check(!_vm.IsPreviewPairShown && !pair.IsVisible && thumb.IsVisible && !settings.Get(AxicultusSettingKeys.MainPreviewPairShown), "a double click again: one line");
+        Check(!_vm.IsPreviewPairShown && !pair.IsVisible && thumb.IsVisible && !settings.Get(AxicultusSettingKeys.MainPreviewPairShown), $"a double click again: one line ({Strip()})");
         Press(Named<ButtonBase>("previewRailbtnToOutput"));
         await Settle(3000);
         Check(Out(_vm.Queue[1]), "the rail's F8 copies the preview to the output: " + State());
