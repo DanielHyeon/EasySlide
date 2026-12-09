@@ -770,6 +770,8 @@ namespace Axicultus;
 
         public static readonly DocumentItemList DocumentSongs = new();
 
+		// The rows of WorshipSongs that are valid. Not WorshipSongs.Count: that list never shrinks, and trashing the
+		// list clears the screen rows without a save.
 		public static int TotalWorshipListItems = 0;
 
 		public static readonly string[] HeaderData = new string[255];
