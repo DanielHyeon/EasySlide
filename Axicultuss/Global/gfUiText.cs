@@ -208,4 +208,18 @@ namespace Axicultus;
 		{
 			InBackground = NormalTextRegionBackColour;
 		}
+
+		// Widens each shown list column to its heading, so no heading ends in "..." (a061). Hidden (0 wide) columns stay hidden.
+		public static void FitColumnHeadings(ListView list)
+		{
+			int room = list.LogicalToDeviceUnits(16);
+			foreach (ColumnHeader column in list.Columns)
+			{
+				if (column.Width <= 0)
+					continue;
+				int needed = TextRenderer.MeasureText(column.Text, list.Font).Width + room;
+				if (column.Width < needed)
+					column.Width = needed;
+			}
+		}
 	}

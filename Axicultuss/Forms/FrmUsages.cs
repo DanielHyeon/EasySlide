@@ -45,6 +45,8 @@ namespace Axicultus;
 
 		private void FrmViewUsages_Load(object sender, EventArgs e)
 		{
+			Gf.FitColumnHeadings(UsageDetails);
+			Gf.FitColumnHeadings(SummaryDetails);
 			CalendarFrom.SetDate(DateTime.Now.Subtract(TimeSpan.FromDays(91.0)));
 			SessionList.Text = "";
 			ReCalc();

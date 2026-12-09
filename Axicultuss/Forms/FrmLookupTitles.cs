@@ -31,6 +31,7 @@ namespace Axicultus;
 
 		private void FrmLookupTitles_Load(object sender, EventArgs e)
 		{
+			Gf.FitColumnHeadings(SongsList);
 			cbBookRef.Checked = ((RegUtil.GetRegValue("options", "LookupIncludeBookRef", 1) > 0) ? true : false);
 			cbUserRef.Checked = ((RegUtil.GetRegValue("options", "LookupIncludeUserRef", 0) > 0) ? true : false);
 			try
