@@ -1,14 +1,17 @@
 // The key screen's checks in the captiontab phase (a053): off in the copy (no key screen choice saved), the destination
 // row, the settings window's section, and, only on a monitor that is neither the main form's nor the output screen's, the
-// key screen itself for about a second (it covers that whole monitor), put back off in any case.
+// key screen itself for about a second (it covers that whole monitor), put back off in any case. a064: the key screen on a
+// monitor made spare in the copy, through the settings window's list and the tab's check box (KeyScreenOnASpareMonitor).
 using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Axicultus;
+using Axicultus.Util;
 using Axicultus.Wpf.Captions;
 using Sw = System.Windows;
 using SwInput = System.Windows.Input;
@@ -112,5 +115,129 @@ internal static partial class Program
             await Settle(300);
             Check(key.Window == null, "the key screen is off again and its window gone");
         }
+    }
+
+    // a064: the key screen on a real monitor through the real controls, as the operator tried it at the church PC. One monitor
+    // is made spare in the copy (output "None", lyrics monitor "None", the main form maximized on another monitor), picked in
+    // the settings window's list and turned on with the tab's check box through their automation peers (their own handlers
+    // run), captured and checked to be all key colour, the tab's reason line recorded; then the same with only the lyrics
+    // monitor saved as that monitor and no show running. All put back in any case.
+    private static async Task KeyScreenOnASpareMonitor(FrmMain form, CaptionConsole console, CaptionSession session)
+    {
+        Stage("captiontab key screen on a spare monitor");
+        if (form.KeyScreen is not { } key) return;
+        var screens = CaptionWindowPlacement.Screens();
+        // (not the primary when there is another: the lyrics monitor is never the primary, and the second try needs it there)
+        var target = screens.FirstOrDefault(screen => !screen.Primary) ?? screens[0];
+        if (screens.FirstOrDefault(screen => screen != target) is not { } home)
+        {
+            Note("one monitor only: the key screen on a spare monitor was not tried");
+            return;
+        }
+        var monitors = Gf.Monitors;
+        var keptMonitors = (monitors.OutputName, monitors.OutputOption, monitors.LyricsName, monitors.LyricsOption);
+        var (keptBounds, keptState) = (form.Bounds, form.WindowState);
+        var keptStyle = session.Style;
+        bool shown = session.Visible;
+        try
+        {
+            if (shown) session.SetVisible(false); // (no caption: the whole monitor is the key colour)
+            (monitors.OutputName, monitors.OutputOption, monitors.LyricsName, monitors.LyricsOption) = (MonitorLayout.None, 0, MonitorLayout.None, 0);
+            DisplayInfo.SizeLaunchDisplay();
+            form.WindowState = FormWindowState.Normal;
+            form.Bounds = new Rectangle((int)home.WorkArea.X + 40, (int)home.WorkArea.Y + 40, 800, 600);
+            form.WindowState = FormWindowState.Maximized;
+            await Settle(1000);
+            Note($"the copy made {target.Name} {target.Bounds} spare: output {DisplayInfo.Output}, lyrics {DisplayInfo.Lyrics}, main form maximized on {home.Name} at {form.Bounds}");
+            await KeyScreenThroughTheControls(console, session, key, target, "spare");
+
+            monitors.LyricsName = target.Name; // (only this saved; no show runs, so no lyrics window is open)
+            DisplayInfo.SizeLaunchDisplay();
+            Note($"the lyrics monitor saved as {target.Name}: resolved {DisplayInfo.Lyrics}, show running {Gf.Show.Running}");
+            await KeyScreenThroughTheControls(console, session, key, target, "lyrics-saved");
+        }
+        finally
+        {
+            session.SetStyle(keptStyle);
+            if (shown) session.SetVisible(true);
+            if (console.Settings.IsVisible) console.Settings.Close();
+            (monitors.OutputName, monitors.OutputOption, monitors.LyricsName, monitors.LyricsOption) = keptMonitors;
+            DisplayInfo.SizeLaunchDisplay();
+            form.WindowState = FormWindowState.Normal;
+            form.Bounds = keptBounds;
+            form.WindowState = keptState;
+            await Settle(500);
+            Check(key.Window == null, "after the spare monitor's tries the key screen is off and its window gone");
+        }
+    }
+
+    // The monitor picked in the settings window's list, the key screen turned on with the tab's check box, the monitor captured,
+    // then turned off with the check box; the app's decision log lines of the try recorded.
+    private static async Task KeyScreenThroughTheControls(CaptionConsole console, CaptionSession session, CaptionKeyScreen key, CaptionScreen target, string name)
+    {
+        long logAt = AppLogLength();
+        Click(console.SettingsButton);
+        if (!await Until(() => console.Settings.IsVisible, 5000)) { Check(false, $"{name}: the caption settings window opens"); return; }
+        await Settle(500);
+        var list = console.Settings.KeyMonitors;
+        var items = list.Items.Cast<Sw.Controls.ComboBoxItem>().ToList();
+        var item = items.FirstOrDefault(each => string.Equals(each.Tag as string, target.Name, StringComparison.OrdinalIgnoreCase));
+        string picked;
+        try
+        {
+            // (opened first, as the operator does: a closed list's peer has no item peers)
+            var peer = (Sw.Automation.Peers.ItemsControlAutomationPeer)Sw.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(list);
+            ((Sw.Automation.Provider.IExpandCollapseProvider)peer.GetPattern(Sw.Automation.Peers.PatternInterface.ExpandCollapse)).Expand();
+            await Settle(300);
+            var itemPeer = peer.GetChildren().OfType<Sw.Automation.Peers.ItemAutomationPeer>().First(each => ReferenceEquals(each.Item, item));
+            ((Sw.Automation.Provider.ISelectionItemProvider)itemPeer.GetPattern(Sw.Automation.Peers.PatternInterface.SelectionItem)).Select();
+            picked = "picked through its automation peer";
+        }
+        catch (Exception ex) { picked = $"not picked: {ex.GetType().Name}: {ex.Message}"; } // (a disabled item: ElementNotEnabledException)
+        list.IsDropDownOpen = false;
+        Check(item is { IsEnabled: true } && ReferenceEquals(list.SelectedItem, item) && session.Style.KeyMonitor == target.Name,
+            $"{name}: {target.Name} can be chosen in the settings window's list ({picked}; chosen {session.Style.KeyMonitor ?? "none"}): " +
+            string.Join(" | ", items.Select(each => $"{each.Content}{(each.IsEnabled ? "" : " [cannot be chosen]")}")));
+        PictureWindow(new Sw.Interop.WindowInteropHelper(console.Settings).Handle, $"key-{name}-settings");
+        console.Settings.Close(); // (hidden)
+        await Settle(300);
+
+        var box = new Sw.Automation.Peers.CheckBoxAutomationPeer(console.ToKey);
+        try { ((Sw.Automation.Provider.IToggleProvider)box).Toggle(); }
+        catch (Exception ex) { Note($"{name}: the check box was not toggled: {ex.GetType().Name}: {ex.Message}"); }
+        await Settle(600);
+        string state = $"check box enabled={console.ToKey.IsEnabled} checked={console.ToKey.IsChecked}, reason line " +
+            $"{(console.KeyStatus.Visibility == Sw.Visibility.Visible ? $"'{console.KeyStatus.Text}'" : "hidden")}, problem '{key.Problem}'";
+        var window = key.Window;
+        Axicultus.Interop.DesktopWindows.GetWindowRect(window?.Handle ?? 0, out var at);
+        var area = new Rectangle((int)target.Bounds.X, (int)target.Bounds.Y, (int)target.Bounds.Width, (int)target.Bounds.Height);
+        int wanted = ColorTranslator.FromHtml(session.Style.KeyColor).ToArgb(), other = -1;
+        try
+        {
+            using var shot = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppArgb);
+            using (var graphics = Graphics.FromImage(shot)) graphics.CopyFromScreen(area.Location, Point.Empty, area.Size);
+            string path = Path.Combine(Path.GetDirectoryName(_logPath)!, Path.GetFileNameWithoutExtension(_logPath) + $"-key-{name}-screen.png");
+            shot.Save(path, ImageFormat.Png);
+            Log("PICTURE", path);
+            var data = shot.LockBits(new Rectangle(Point.Empty, shot.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            var pixels = new int[data.Width * data.Height]; // (32 bpp: no row padding)
+            Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
+            shot.UnlockBits(data);
+            other = pixels.Count(pixel => (pixel | unchecked((int)0xFF000000)) != wanted);
+        }
+        catch (Exception ex) { HarnessError("capturing the key screen's monitor", ex); }
+        Check(window != null && new Sw.Rect(at.X, at.Y, at.Width, at.Height) == target.Bounds && Native.IsWindowVisible(window.Handle) && other == 0,
+            $"{name}: the key screen covers {target.Name} {target.Bounds} all in {session.Style.KeyColor}: window {(window == null ? "none" : $"at {at}")}, " +
+            $"{other} of {area.Width * area.Height} pixels another colour; {state}");
+
+        if (console.ToKey.IsChecked == true)
+            try { ((Sw.Automation.Provider.IToggleProvider)box).Toggle(); }
+            catch (Exception ex) { Note($"{name}: the check box was not toggled off: {ex.GetType().Name}: {ex.Message}"); }
+        await Settle(400);
+        Check(key.Window == null && console.ToKey.IsChecked != true, $"{name}: off with the check box, no key window");
+        await Settle(600); // (polls that change nothing write nothing)
+        var lines = AppLogSince(logAt).Split('\n').Where(line => line.Contains("captions: key screen", StringComparison.Ordinal)).Select(line => line.TrimEnd()).ToList();
+        Check(lines.Count is > 0 and <= 8, $"{name}: the decision log wrote {lines.Count} line(s) for this try (one per change, none per poll)");
+        foreach (var line in lines) Note($"{name}: log: {line}");
     }
 }

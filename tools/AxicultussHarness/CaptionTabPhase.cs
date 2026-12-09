@@ -765,6 +765,7 @@ internal static partial class Program
             Picture(form, "end");
 
             await KeyScreenChecks(form, console, session);
+            await KeyScreenOnASpareMonitor(form, console, session);
 
             Stage("captiontab dispatcher");
             await DispatcherProbeCheck(form, console.Dispatcher);
