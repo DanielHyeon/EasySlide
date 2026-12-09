@@ -122,11 +122,6 @@ namespace Axicultus;
 			string worshipListName = "";
 			try
 			{
-				//daniel ���� �ӵ��� ������ �ϱ�����OledataReader ���
-				//OleDbConnection connection = new OleDbConnection(Gf.Paths.UsageDbConnection);
-				//connection.Open();
-				//using (OleDbConnection daoDb = DatabaseController.GetOleDbConnection(Gf.Paths.UsageDbConnection))
-
 				using DbConnection connection = DbController.GetDbConnection(Gf.Paths.UsageDbConnection);
 				using var command = CreateUsageQuery(connection, CalendarFrom.SelectionStart, CalendarTo.SelectionStart);
 				using var dataTableReader = command.ExecuteReader();

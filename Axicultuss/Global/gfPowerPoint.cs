@@ -1041,15 +1041,12 @@ internal unsafe partial class Gf
 			try
 			{
 				ProcessStartInfo psi = new()
-            {
+				{
 					WindowStyle = ProcessWindowStyle.Normal,
 					FileName = InProcessString,
-					UseShellExecute = true
+					UseShellExecute = true // .NET defaults it to false, which cannot open a file by its type
 				};
 				Process.Start(psi);
-
-				//.net core??�쎌�????�쎈????媛숈????�쎈????�쎌?????�쏙?? ??�쎌????�쎌???�쎌???�쏙?? ??�쎌????�쎌??
-				//Process process = Process.Start(InProcessString);
 			}
 			catch (Exception e)
 			{
@@ -1087,11 +1084,11 @@ internal unsafe partial class Gf
 						windowTitle.Contains(MediaPlayerWindowKeywords[5]))
 					{
 						foundWindow = hWnd;
-						return false; // 李얠�??�㈃ 以묐??
+						return false; // found: stop
 					}
 				}
 
-				return true; // ?�꾩??寃??
+				return true; // keep looking
 			}, IntPtr.Zero);
 
 			return foundWindow;
