@@ -41,5 +41,7 @@
     <!-- 입력 컨트롤 패딩 — EsTextBox 등에서 사용 (리뷰 #5 매직 값 제거) -->
     <Thickness x:Key="Thickness.Input.Default">8,4</Thickness>
     <Thickness x:Key="Thickness.Input.Search">28,4,8,4</Thickness>
+    <!-- The WPF-UI scroll bar is drawn over the content, so a ScrollViewer that holds a form or list keeps this right gutter free for it. -->
+    <Thickness x:Key="Thickness.ScrollGutter">0,0,16,0</Thickness>
 
 </ResourceDictionary>

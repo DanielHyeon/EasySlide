@@ -182,7 +182,7 @@
                                                Style="{StaticResource Type.Body.Style}"
                                                Foreground="{DynamicResource Brush.Text.Secondary}"
                                                VerticalAlignment="Center"
-                                               Margin="10,0,0,0" />
+                                               Margin="10,0,16,0" />
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>

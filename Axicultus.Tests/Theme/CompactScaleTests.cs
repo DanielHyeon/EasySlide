@@ -125,4 +125,25 @@ public class CompactScaleTests
 
         offenders.Should().BeEmpty("operator windows take their text size from the Type.* tokens (a061), so the interface size scales them");
     }
+
+    // The scrolling forms and lists of the popups: the WPF-UI scroll bar is drawn over the content, so each keeps a gutter.
+    private static readonly string[] ScrollingPopups =
+    [
+        "Axicultus.Captions/CaptionSettingsWindow.xaml", "Axicultus/Library/SongEditorWindow.xaml",
+        "Axicultus/Library/PraiseBookIndexWindow.xaml", "Axicultus/Composites/SongSearchQueryPanel.xaml",
+        "Axicultus/Library/FolderEditorWindow.xaml", "Axicultus/Shell/NoticeScreenWindow.xaml",
+        "Axicultus/Support/AboutWindow.xaml", "Axicultus/Support/HelpWindow.xaml",
+    ];
+
+    [Fact]
+    public void ScrollingPopups_KeepAGutterForTheScrollBar()
+    {
+        Application.Current.Resources["Thickness.ScrollGutter"].Should().Be(new Thickness(0, 0, 16, 0));
+        var root = XamlAccessibilityScanner.FindRepoRoot();
+        foreach (var file in ScrollingPopups)
+        {
+            var scrollViewer = Regex.Match(File.ReadAllText(Path.Combine(root, file)), @"<ScrollViewer\b[^>]*>").Value;
+            scrollViewer.Should().Contain("Padding=\"{DynamicResource Thickness.ScrollGutter}\"", file);
+        }
+    }
 }

@@ -16,7 +16,7 @@
             BorderThickness="1"
             CornerRadius="{StaticResource CornerRadius.Medium}"
             Padding="{StaticResource Thickness.Lg}">
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="{DynamicResource Thickness.ScrollGutter}">
             <StackPanel>
                 <TextBlock Text="{loc:Text SongSearchQueryPanel.Search}"
                            Style="{StaticResource Type.Title3.Style}"

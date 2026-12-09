@@ -9,7 +9,7 @@
             <TextBlock Text="{loc:Text FolderEditorWindow.Title}" Style="{StaticResource Type.Title1.Style}" Foreground="{DynamicResource Brush.Text.Primary}" />
             <TextBlock Text="{Binding FolderNo, StringFormat={loc:Text FolderEditorWindow.FolderNumberFormat}}" Style="{StaticResource Type.Caption.Style}" Foreground="{DynamicResource Brush.Text.Secondary}" Margin="0,6,0,0" />
         </StackPanel>
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="{DynamicResource Thickness.ScrollGutter}">
             <StackPanel>
                 <Grid>
                     <Grid.RowDefinitions>

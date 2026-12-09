@@ -66,6 +66,7 @@
         <!-- 머리글자 그룹 → 각 그룹의 곡 제목. ItemsControl 중첩으로 색인 형태로 표시. -->
         <ScrollViewer Grid.Row="2"
                       VerticalScrollBarVisibility="Auto"
+                      Padding="{DynamicResource Thickness.ScrollGutter}"
                       BorderBrush="{DynamicResource Brush.Border.Default}"
                       BorderThickness="1">
             <ItemsControl ItemsSource="{Binding Groups}"

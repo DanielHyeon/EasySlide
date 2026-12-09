@@ -31,4 +31,5 @@
     <!-- a061: the compact input padding and menu icon of the app's Spacing tokens (the settings inputs, the ATEM gear) -->
     <sys:Double x:Key="Spacing.Icon.Menu">16</sys:Double>
     <Thickness x:Key="Thickness.Input.Default">8,4</Thickness>
+    <Thickness x:Key="Thickness.ScrollGutter">0,0,16,0</Thickness>
 </ResourceDictionary>

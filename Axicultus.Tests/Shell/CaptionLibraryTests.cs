@@ -77,7 +77,7 @@ public sealed class CaptionLibraryTests
         "Brush.Accent.Primary", "Brush.Accent.PrimaryHover", "Brush.Accent.PrimaryPressed",
         "Brush.Live.Active", "Brush.Live.Standby", "Brush.Live.Hidden", "Brush.Live.OnActive", "Brush.Live.OnStandby", "Brush.Live.OnHidden",
         "Font.Primary", "Type.Body.FontSize", "Type.BodyLarge.FontSize", "Type.Button.FontSize", "Type.Title3.FontSize",
-        "Spacing.Icon.Menu", "Thickness.Input.Default",
+        "Spacing.Icon.Menu", "Thickness.Input.Default", "Thickness.ScrollGutter",
     ];
 
     [Theory]

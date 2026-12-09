@@ -55,7 +55,7 @@
     <DockPanel Margin="12">
         <TextBlock x:Name="SettingsStatus" DockPanel.Dock="Bottom" Style="{StaticResource Hint}" Margin="0,4,0,0"
                    AutomationProperties.LiveSetting="Polite" />
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="{DynamicResource Thickness.ScrollGutter}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

@@ -109,7 +109,7 @@
                 </DockPanel>
             </Border>
             <Border Grid.Column="2" Style="{StaticResource EditorCard}">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="{DynamicResource Thickness.ScrollGutter}">
                     <StackPanel>
                         <TextBlock Text="{loc:Text NoticeScreenWindow.OutputFormat}" FontWeight="SemiBold" Margin="0,0,0,12"
                                    FontSize="{DynamicResource Type.BodyLarge.FontSize}" />

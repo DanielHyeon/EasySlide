@@ -32,7 +32,8 @@
         </StackPanel>
 
         <ScrollViewer Grid.Row="1"
-                      VerticalScrollBarVisibility="Auto">
+                      VerticalScrollBarVisibility="Auto"
+                      Padding="{DynamicResource Thickness.ScrollGutter}">
             <StackPanel>
                 <TextBlock x:Name="LblRegistrationUser"
                            Text="{loc:Text AboutWindow.RegistrationUser}"
