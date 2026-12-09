@@ -97,8 +97,9 @@ public sealed class CaptionKeyScreen : IDisposable
         var main = _mainWindow();
         var outputs = _outputAreas();
         var listed = screens.Select(screen => (Screen: screen, Refusal: Refusal(screen, screens, main, outputs))).ToList();
-        Note("list", $"key screen list: {string.Join(", ", listed.Select(item => $"{Monitor(item.Screen)} {item.Refusal ?? "free"}"))}; "
-            + $"{Chosen(_session.Style)}; main window {Area(main)}; outputs {Outputs(outputs)}");
+        string Seen(string mainArea) => $"key screen list: {string.Join(", ", listed.Select(item => $"{Monitor(item.Screen)} {item.Refusal ?? "free"}"))}; "
+            + $"{Chosen(_session.Style)}; main window {mainArea}on {MainOn(screens, main)}; outputs {Outputs(outputs)}";
+        Note("list", Seen(""), Seen(Area(main) + " "));
         return listed;
     }
 
@@ -159,7 +160,8 @@ public sealed class CaptionKeyScreen : IDisposable
             Close();
             problem = CaptionText.Format("CaptionConsole", "KeyFailed", error.Message);
             Log("show the key screen", error);
-            Note("decision", $"key screen: failed: {problem}; {Chosen(_session.Style)}");
+            string line = $"key screen: failed: {problem}; {Chosen(_session.Style)}";
+            Note("decision", line, line);
         }
         if (problem == Problem) return;
         Problem = problem;
@@ -181,30 +183,34 @@ public sealed class CaptionKeyScreen : IDisposable
         {
             Close();
             Succeeded();
-            Note("decision", $"key screen: {(style is { Key: true, KeyMonitor: not null } ? "waiting for the displays to be read" : "off")}; {Chosen(style)}");
+            string line = $"key screen: {(style is { Key: true, KeyMonitor: not null } ? "waiting for the displays to be read" : "off")}; {Chosen(style)}";
+            Note("decision", line, line);
             return "";
         }
         var screens = _screens();
         var main = _mainWindow();
         var outputs = _outputAreas();
-        string seen = $"{Chosen(style)}; monitors {string.Join(", ", screens.Select(Monitor))}; main window {Area(main)}; outputs {Outputs(outputs)}";
+        string mainOn = MainOn(screens, main);
+        // (the main window's rectangle is in the line, but only the monitors it is on make a new one: a drag is many moves)
+        string Seen(string mainArea) => $"{Chosen(style)}; monitors {string.Join(", ", screens.Select(Monitor))}; main window {mainArea}on {mainOn}; outputs {Outputs(outputs)}";
+        void Decided(string decision) => Note("decision", $"key screen: {decision}; {Seen("")}", $"key screen: {decision}; {Seen(Area(main) + " ")}");
         var target = screens.FirstOrDefault(screen => string.Equals(screen.Name, name, StringComparison.OrdinalIgnoreCase));
         string? refusal = target == null ? "KeyMissing" : Refusal(target, screens, main, outputs);
         if (refusal != null)
         {
             Close();
             Succeeded();
-            Note("decision", $"key screen: refused {refusal}; {seen}");
+            Decided($"refused {refusal}");
             return CaptionText.Format("CaptionConsole", refusal, Label(name));
         }
         // What showing depends on: after a failure it is not tried again until one of these changed.
         string inputs = string.Join("|", style.Key, name, style.KeyColor,
             string.Join(";", screens.Select(screen => $"{screen.Name}={screen.Bounds}")),
-            string.Join(";", screens.Where(screen => main is { IsEmpty: false } window && OnMainWindow(screen, screens, window)).Select(screen => screen.Name)),
+            mainOn,
             string.Join(";", outputs.Select(output => $"{output.Area}:{output.Congregation}")));
         if (_failure is { } failed && failed.Inputs == inputs)
         {
-            Note("decision", $"key screen: failed: {failed.Problem}; {seen}");
+            Decided($"failed: {failed.Problem}");
             return failed.Problem;
         }
         try
@@ -218,7 +224,7 @@ public sealed class CaptionKeyScreen : IDisposable
             }
             Window.Show(target!.Bounds, style.KeyColor, Placer, name);
             Succeeded();
-            Note("decision", $"key screen: shown; {seen}");
+            Decided("shown");
             return "";
         }
         catch (Exception error)
@@ -229,7 +235,7 @@ public sealed class CaptionKeyScreen : IDisposable
                 : CaptionText.Format("CaptionConsole", "KeyFailed", error.Message);
             _failure = (inputs, problem);
             Log("show the key screen", error);
-            Note("decision", $"key screen: failed: {problem}; {seen}");
+            Decided($"failed: {problem}");
             return problem;
         }
     }
@@ -274,14 +280,19 @@ public sealed class CaptionKeyScreen : IDisposable
 
     private void Forget(string action) => _logged.Remove(action);
 
-    // One line per kind while it stays the same: a poll that finds all as it was writes nothing.
-    private void Note(string kind, string line)
+    // One line per kind while what it says stays the same (the key: the line without what may move by the pixel): a poll that
+    // finds all as it was writes nothing.
+    private void Note(string kind, string key, string line)
     {
-        if (_noteWritten.TryGetValue(kind, out var written) && written == line) return;
-        _noteWritten[kind] = line;
+        if (_noteWritten.TryGetValue(kind, out var written) && written == key) return;
+        _noteWritten[kind] = key;
         try { _noted?.Invoke(line); }
         catch { } // (a log that cannot be written is no reason to stop)
     }
+
+    private static string MainOn(IReadOnlyList<CaptionScreen> screens, Rect? main) =>
+        main is { IsEmpty: false } window && screens.Where(screen => OnMainWindow(screen, screens, window)).Select(screen => screen.Name).ToList() is { Count: > 0 } on
+            ? string.Join(", ", on) : "none";
 
     private static string Chosen(CaptionStyle style) => $"chosen {style.KeyMonitor ?? "none"} {(style.Key ? "on" : "off")} {style.KeyColor}";
 

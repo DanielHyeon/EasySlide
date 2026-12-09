@@ -421,7 +421,7 @@ public partial class FrmMain : ICaptionCommands
 
     // Made with the session, ended with the captions (EndCaptions). Looked at again after each poll of the host (the main form
     // moved, the outputs changed with the options or a show opened the lyrics monitor: a check of a few values while it is on,
-    // nothing while it is off) and once the form has read its monitors again after a change of the display settings
+    // only the choice while it is off) and once the form has read its monitors again after a change of the display settings
     // (OnMonitorSettingsChanged). Its decisions go to the debug log, a line each time one changes (a064).
     private void StartKeyScreen(CaptionSession session, WinFormsCaptionHost host)
     {

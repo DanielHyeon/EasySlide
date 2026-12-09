@@ -461,7 +461,7 @@ public sealed class CaptionKeyScreenTests
         rig.Choose(Spare.Name);
         await Idle();
         Assert.Equal(@"key screen: shown; chosen \\.\DISPLAY3 on #00FF00; " + AllMonitors
-            + "; main window -29900,-29900,400,200; outputs -29360,-30000,640,360 congregation", rig.Notes[^1]);
+            + @"; main window -29900,-29900,400,200 on \\.\DISPLAY1; outputs -29360,-30000,640,360 congregation", rig.Notes[^1]);
         int written = rig.Notes.Count;
         for (int poll = 0; poll < 5; poll++) rig.Key.Update();
         await Idle();
@@ -472,15 +472,22 @@ public sealed class CaptionKeyScreenTests
         rig.Key.Update();
         Assert.Equal(written + 1, rig.Notes.Count);
         Assert.Equal(@"key screen: refused KeyOnOtherOutput; chosen \\.\DISPLAY3 on #00FF00; " + AllMonitors
-            + "; main window -29900,-29900,400,200; outputs -29360,-30000,640,360 congregation, -28720,-30000,480,270 other", rig.Notes[^1]);
+            + @"; main window -29900,-29900,400,200 on \\.\DISPLAY1; outputs -29360,-30000,640,360 congregation, -28720,-30000,480,270 other", rig.Notes[^1]);
 
-        rig.Main = new Rect(-29800, -29900, 400, 200); // (the same decision from another main window)
+        // The main window dragged within its monitor: nothing new (a drag is many moves); onto another monitor: a line.
+        for (int x = -29890; x < -29750; x += 10) // (its inner rectangle stays on DISPLAY1)
+        {
+            rig.Main = new Rect(x, -29900, 400, 200);
+            rig.Key.Update();
+        }
+        Assert.Equal(written + 1, rig.Notes.Count);
+        rig.Main = new Rect(-29300, -29900, 400, 200);
         rig.Key.Update();
         Assert.Equal(written + 2, rig.Notes.Count);
-        Assert.Contains("; main window -29800,-29900,400,200;", rig.Notes[^1]);
+        Assert.Contains(@"; main window -29300,-29900,400,200 on \\.\DISPLAY2;", rig.Notes[^1]);
         rig.Main = null;
         rig.Key.Update();
-        Assert.Contains("; main window none;", rig.Notes[^1]);
+        Assert.Contains("; main window none on none;", rig.Notes[^1]);
 
         rig.Session.KeyEnabled = false;
         Assert.Equal(@"key screen: off; chosen \\.\DISPLAY3 off #00FF00", rig.Notes[^1]);
@@ -530,7 +537,7 @@ public sealed class CaptionKeyScreenTests
         var listed = rig.Key.Listed();
         Assert.Equal([(Operator, "KeyOnMainWindow"), (Audience, "KeyOnOutput"), (Spare, (string?)null)], listed.Select(item => (item.Screen, item.Refusal)));
         Assert.Equal(@"key screen list: \\.\DISPLAY1 -30000,-30000,640,360 primary KeyOnMainWindow, \\.\DISPLAY2 -29360,-30000,640,360 KeyOnOutput, "
-            + @"\\.\DISPLAY3 -28720,-30000,480,270 free; chosen none off #00FF00; main window -29900,-29900,400,200; outputs -29360,-30000,640,360 congregation", rig.Notes[^1]);
+            + @"\\.\DISPLAY3 -28720,-30000,480,270 free; chosen none off #00FF00; main window -29900,-29900,400,200 on \\.\DISPLAY1; outputs -29360,-30000,640,360 congregation", rig.Notes[^1]);
         int written = rig.Notes.Count;
         rig.Key.Listed();
         Assert.Equal(written, rig.Notes.Count);

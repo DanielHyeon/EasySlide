@@ -127,6 +127,11 @@ internal static partial class Program
         Stage("captiontab key screen on a spare monitor");
         if (form.KeyScreen is not { } key) return;
         var screens = CaptionWindowPlacement.Screens();
+        if (screens.Count == 0)
+        {
+            Note("no monitor listed: the key screen on a spare monitor was not tried");
+            return;
+        }
         // (not the primary when there is another: the lyrics monitor is never the primary, and the second try needs it there)
         var target = screens.FirstOrDefault(screen => !screen.Primary) ?? screens[0];
         if (screens.FirstOrDefault(screen => screen != target) is not { } home)
@@ -136,7 +141,7 @@ internal static partial class Program
         }
         var monitors = Gf.Monitors;
         var keptMonitors = (monitors.OutputName, monitors.OutputOption, monitors.LyricsName, monitors.LyricsOption);
-        var (keptBounds, keptState) = (form.Bounds, form.WindowState);
+        var (keptBounds, keptState) = (form.WindowState == FormWindowState.Normal ? form.Bounds : form.RestoreBounds, form.WindowState);
         var keptStyle = session.Style;
         bool shown = session.Visible;
         try
