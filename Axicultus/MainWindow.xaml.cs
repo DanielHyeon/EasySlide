@@ -638,6 +638,11 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        // The unified search box's own keys (MainWindow.LiveView.cs): its Esc closes the search, it does not end the show.
+        if (Main_UnifiedSearch.IsKeyboardFocusWithin && e.Key is Key.Escape or Key.Enter or Key.Up or Key.Down)
+        {
+            return;
+        }
 
         if (FolderTitleFilterBox?.IsKeyboardFocusWithin == true && Keyboard.Modifiers == ModifierKeys.None
             && HandleFolderFilterKey(e.Key))
