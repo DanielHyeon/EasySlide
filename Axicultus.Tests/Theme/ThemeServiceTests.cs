@@ -77,8 +77,8 @@ public class ThemeServiceTests
         sut.ApplyInterfaceSize(InterfaceSize.Senior);
         var seniorSize = Application.Current.Resources[bodyKey];
 
-        standardSize.Should().Be(11.0); // a044: one step under WinForms' 9 pt (12 DIP)
-        seniorSize.Should().Be(14.0 * 1.4); // ScaleFactor 1.4 적용
+        standardSize.Should().Be(11.0); // a061: Axicultuss' 8.25 pt
+        seniorSize.Should().Be(11.0 * 1.4); // a061: ScaleFactor 1.4 on the compact body
     }
 
     [Fact]
@@ -93,8 +93,8 @@ public class ThemeServiceTests
         sut.ApplyInterfaceSize(InterfaceSize.Large);
         var largeTarget = Application.Current.Resources[targetKey];
 
-        standardTarget.Should().Be(44.0);
-        largeTarget.Should().Be(44.0 * 1.2);
+        standardTarget.Should().Be(24.0); // a061: mouse target (WCAG 2.5.8)
+        largeTarget.Should().Be(24.0 * 1.2);
     }
 
     [Theory]

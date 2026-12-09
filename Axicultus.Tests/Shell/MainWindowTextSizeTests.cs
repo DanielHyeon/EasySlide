@@ -79,8 +79,8 @@ public sealed class MainWindowTextSizeTests
     [Theory]
     [InlineData(InterfaceSize.Standard, 11.0)]
     [InlineData(InterfaceSize.Small, 10.0)]
-    [InlineData(InterfaceSize.Large, 14 * 1.2)]
-    [InlineData(InterfaceSize.Senior, 14 * 1.4)]
+    [InlineData(InterfaceSize.Large, 11 * 1.2)] // a061: Large and Senior multiply the compact body (were 14 x factor)
+    [InlineData(InterfaceSize.Senior, 11 * 1.4)]
     public void BodyButtonAndControlDefaultsTakeTheSizesBodyFont(InterfaceSize size, double body)
     {
         try
@@ -97,11 +97,11 @@ public sealed class MainWindowTextSizeTests
     }
 
     [Theory]
-    [InlineData(InterfaceSize.Standard, 11.0)]
-    [InlineData(InterfaceSize.Small, 10.0)]
-    [InlineData(InterfaceSize.Large, 12 * 1.2)]
-    [InlineData(InterfaceSize.Senior, 12 * 1.4)]
-    public void CaptionIsOneStepSmallerAtStandardAndSmallOnly(InterfaceSize size, double caption)
+    [InlineData(InterfaceSize.Standard, 10.0)] // a061: secondary text 10 DIP, one step under the body at every size
+    [InlineData(InterfaceSize.Small, 9.0)]
+    [InlineData(InterfaceSize.Large, 10 * 1.2)]
+    [InlineData(InterfaceSize.Senior, 10 * 1.4)]
+    public void CaptionIsOneStepUnderTheBody(InterfaceSize size, double caption)
     {
         try
         {
@@ -114,20 +114,21 @@ public sealed class MainWindowTextSizeTests
         }
     }
 
-    // The caption console and the settings pages draw with these; they stay as they were.
+    // a061 compact scale: dialog title 14, header 12 (the output screen keeps its own Type.Output.* sizes).
     [Theory]
     [InlineData(InterfaceSize.Standard, 1.0)]
     [InlineData(InterfaceSize.Small, 11.0 / 12.0)]
     [InlineData(InterfaceSize.Large, 1.2)]
     [InlineData(InterfaceSize.Senior, 1.4)]
-    public void TitleAndLargeTextTokensKeepTheirSizes(InterfaceSize size, double factor)
+    public void TitleAndLargeTextTokensFollowTheCompactScale(InterfaceSize size, double factor)
     {
         try
         {
             new ThemeService().ApplyInterfaceSize(size);
             var resources = Application.Current.Resources;
-            foreach (var (key, standard) in new[] { ("Type.Display.FontSize", 32.0), ("Type.Title1.FontSize", 24.0), ("Type.Title2.FontSize", 20.0),
-                         ("Type.Title3.FontSize", 18.0), ("Type.BodyLarge.FontSize", 16.0), ("Type.ButtonLarge.FontSize", 16.0) })
+            foreach (var (key, standard) in new[] { ("Type.Display.FontSize", 20.0), ("Type.Title1.FontSize", 14.0), ("Type.Title2.FontSize", 13.0),
+                         ("Type.Title3.FontSize", 12.0), ("Type.BodyLarge.FontSize", 12.0), ("Type.ButtonLarge.FontSize", 12.0),
+                         ("Type.Output.Title3.FontSize", 18.0) })
                 resources[key].Should().Be(standard * factor, key);
         }
         finally
@@ -141,8 +142,8 @@ public sealed class MainWindowTextSizeTests
     {
         var tokens = Load("Theme/Tokens/Typography.xaml").Root!.Elements()
             .Where(e => e.Name.LocalName == "Double").ToDictionary(e => Attr(e, "Key"), e => e.Value);
-        foreach (var key in new[] { "Type.Body.FontSize", "Type.Caption.FontSize", "Type.Button.FontSize" })
-            tokens[key].Should().Be("11", key);
+        foreach (var (key, size) in new[] { ("Type.Body.FontSize", "11"), ("Type.Caption.FontSize", "10"), ("Type.Button.FontSize", "11") })
+            tokens[key].Should().Be(size, key);
     }
 
     // Scenario: Standard 11 / switching to Small gives 10 — menus, worship list, song list, bottom tabs, context menus.
