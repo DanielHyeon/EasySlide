@@ -143,11 +143,11 @@ public partial class FrmOptions : Form
         tbLyricsHeading3.Items.Clear();
         tbLyricsHeading3.Items.Add("");
         tbLyricsHeading3.Items.Add("End..."); // not UI text
-        Gf.BuildFontsList(ref ComboFontName0);
-        Gf.BuildFontsList(ref ComboFontName1);
-        Gf.BuildFontsList(ref MessageComboFont);
-        Gf.BuildFontsList(ref ParentalComboFont);
-        Gf.BuildFontsList(ref ReferenceComboFont);
+        Gf.BuildFontsList(ComboFontName0);
+        Gf.BuildFontsList(ComboFontName1);
+        Gf.BuildFontsList(MessageComboFont);
+        Gf.BuildFontsList(ParentalComboFont);
+        Gf.BuildFontsList(ReferenceComboFont);
         CurFolder = selectedFolder;
         LoadGeneralSetting();
         BuildFolderList();
@@ -598,7 +598,7 @@ public partial class FrmOptions : Form
         try
         {
             LoadTempPos = true;
-            Gf.UpdatePosUpDowns(ref FontPositionUpDown0, ref FontPositionUpDown1, ref FontPositionUpDownBottom, ref tempFolders[CurFolder].FontVPosition[0], ref tempFolders[CurFolder].FontVPosition[1], tempFolders[CurFolder].BottomMargin);
+            Gf.UpdatePosUpDowns(FontPositionUpDown0, FontPositionUpDown1, FontPositionUpDownBottom, ref tempFolders[CurFolder].FontVPosition[0], ref tempFolders[CurFolder].FontVPosition[1], tempFolders[CurFolder].BottomMargin);
             LeftMarginUpDown.Value = tempFolders[CurFolder].LeftMargin;
             RightMarginUpDown.Value = tempFolders[CurFolder].RightMargin;
             SamplePanel_Top.Height = (int)((float)FontPositionUpDown0.Value * SampleSplitterVerticalIncrement);
@@ -629,7 +629,7 @@ public partial class FrmOptions : Form
             ComboLyricsHeading.SelectedIndex = 2;
         }
         HeadingsFont_Bold.Checked = tempFolders[CurFolder].HeadingFontBold[0] > 0;
-        Gf.AssignDropDownItem(SelectedMenuItemName: ((tempFolders[CurFolder].HeadingFontItalic[0] > 0) && (tempFolders[CurFolder].HeadingFontItalic[1] > 0)) ? HeadingsFont_Italics1.Name : ((!(tempFolders[CurFolder].HeadingFontItalic[1] > 0)) ? HeadingsFont_Italics0.Name : HeadingsFont_Italics2.Name), SelectedBtn: ref HeadingsFont_Italics, InMenuItem1: HeadingsFont_Italics0, InMenuItem2: HeadingsFont_Italics1, InMenuItem3: HeadingsFont_Italics2);
+        Gf.AssignDropDownItem(SelectedMenuItemName: ((tempFolders[CurFolder].HeadingFontItalic[0] > 0) && (tempFolders[CurFolder].HeadingFontItalic[1] > 0)) ? HeadingsFont_Italics1.Name : ((!(tempFolders[CurFolder].HeadingFontItalic[1] > 0)) ? HeadingsFont_Italics0.Name : HeadingsFont_Italics2.Name), SelectedBtn: HeadingsFont_Italics, InMenuItem1: HeadingsFont_Italics0, InMenuItem2: HeadingsFont_Italics1, InMenuItem3: HeadingsFont_Italics2);
         HeadingsFont_Underline.Checked = tempFolders[CurFolder].HeadingFontUnderline[0] > 0;
     }
 
@@ -640,11 +640,11 @@ public partial class FrmOptions : Form
         FontSizeUpDown0.Value = tempFolders[CurFolder].FontSize[0];
         FontSizeUpDown1.Value = tempFolders[CurFolder].FontSize[1];
         ToolBarFont_R1Bold.Checked = tempFolders[CurFolder].FontBold[0] > 0;
-        Gf.AssignDropDownItem(SelectedMenuItemName: ((tempFolders[CurFolder].FontItalic[0] > 0) && (tempFolders[CurFolder].FontItalic[2] > 0)) ? ToolBarFont_R1Italics1.Name : ((!(tempFolders[CurFolder].FontItalic[2] > 0)) ? ToolBarFont_R1Italics0.Name : ToolBarFont_R1Italics2.Name), SelectedBtn: ref ToolBarFont_R1Italics, InMenuItem1: ToolBarFont_R1Italics0, InMenuItem2: ToolBarFont_R1Italics1, InMenuItem3: ToolBarFont_R1Italics2);
+        Gf.AssignDropDownItem(SelectedMenuItemName: ((tempFolders[CurFolder].FontItalic[0] > 0) && (tempFolders[CurFolder].FontItalic[2] > 0)) ? ToolBarFont_R1Italics1.Name : ((!(tempFolders[CurFolder].FontItalic[2] > 0)) ? ToolBarFont_R1Italics0.Name : ToolBarFont_R1Italics2.Name), SelectedBtn: ToolBarFont_R1Italics, InMenuItem1: ToolBarFont_R1Italics0, InMenuItem2: ToolBarFont_R1Italics1, InMenuItem3: ToolBarFont_R1Italics2);
         ToolBarFont_R1Underline.Checked = tempFolders[CurFolder].FontUnderline[0] > 0;
         ToolBarFont_R1RTL.Checked = tempFolders[CurFolder].FontRTL[0] > 0;
         ToolBarFont_R2Bold.Checked = tempFolders[CurFolder].FontBold[1] > 0;
-        Gf.AssignDropDownItem(SelectedMenuItemName: ((tempFolders[CurFolder].FontItalic[1] > 0) && (tempFolders[CurFolder].FontItalic[3] > 0)) ? ToolBarFont_R2Italics1.Name : ((!(tempFolders[CurFolder].FontItalic[3] > 0)) ? ToolBarFont_R2Italics0.Name : ToolBarFont_R2Italics2.Name), SelectedBtn: ref ToolBarFont_R2Italics, InMenuItem1: ToolBarFont_R2Italics0, InMenuItem2: ToolBarFont_R2Italics1, InMenuItem3: ToolBarFont_R2Italics2);
+        Gf.AssignDropDownItem(SelectedMenuItemName: ((tempFolders[CurFolder].FontItalic[1] > 0) && (tempFolders[CurFolder].FontItalic[3] > 0)) ? ToolBarFont_R2Italics1.Name : ((!(tempFolders[CurFolder].FontItalic[3] > 0)) ? ToolBarFont_R2Italics0.Name : ToolBarFont_R2Italics2.Name), SelectedBtn: ToolBarFont_R2Italics, InMenuItem1: ToolBarFont_R2Italics0, InMenuItem2: ToolBarFont_R2Italics1, InMenuItem3: ToolBarFont_R2Italics2);
         ToolBarFont_R2Underline.Checked = tempFolders[CurFolder].FontUnderline[1] > 0;
         ToolBarFont_R2RTL.Checked = tempFolders[CurFolder].FontRTL[1] > 0;
         UpdateFontDisplay();
@@ -658,7 +658,7 @@ public partial class FrmOptions : Form
 
     private void HeadingsFont_Italics_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref HeadingsFont_Italics, e.ClickedItem.Name, HeadingsFont_Italics0, HeadingsFont_Italics1, HeadingsFont_Italics2);
+        Gf.AssignDropDownItem(HeadingsFont_Italics, e.ClickedItem.Name, HeadingsFont_Italics0, HeadingsFont_Italics1, HeadingsFont_Italics2);
         int italicMode = DataUtil.ObjToInt(HeadingsFont_Italics.Tag);
         if (italicMode == 2)
         {
@@ -799,7 +799,7 @@ public partial class FrmOptions : Form
 
     private void ToolBarFont_R1Italics_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref ToolBarFont_R1Italics, e.ClickedItem.Name, ToolBarFont_R1Italics0, ToolBarFont_R1Italics1, ToolBarFont_R1Italics2);
+        Gf.AssignDropDownItem(ToolBarFont_R1Italics, e.ClickedItem.Name, ToolBarFont_R1Italics0, ToolBarFont_R1Italics1, ToolBarFont_R1Italics2);
         int italicMode = DataUtil.ObjToInt(ToolBarFont_R1Italics.Tag);
         if (italicMode == 2)
         {
@@ -836,7 +836,7 @@ public partial class FrmOptions : Form
 
     private void ToolBarFont_R2Italics_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref ToolBarFont_R2Italics, e.ClickedItem.Name, ToolBarFont_R2Italics0, ToolBarFont_R2Italics1, ToolBarFont_R2Italics2);
+        Gf.AssignDropDownItem(ToolBarFont_R2Italics, e.ClickedItem.Name, ToolBarFont_R2Italics0, ToolBarFont_R2Italics1, ToolBarFont_R2Italics2);
         int italicMode = DataUtil.ObjToInt(ToolBarFont_R2Italics.Tag);
         if (italicMode == 2)
         {
@@ -1305,7 +1305,7 @@ public partial class FrmOptions : Form
         BuildMonitorsList();
         cbDisableScreenSaver.Checked = Gf.Monitors.DisableScreenSaver;
         VideoSizeUpDown1.Value = Gf.MediaOutput.VideoSize;
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.MediaOutput.VideoVAlign == 0) ? Video_VAlignTop.Name : ((Gf.MediaOutput.VideoVAlign != 1) ? Video_VAlignBottom.Name : Video_VAlignCentre.Name), SelectedBtn: ref Video_VAlign, InMenuItem1: Video_VAlignTop, InMenuItem2: Video_VAlignCentre, InMenuItem3: Video_VAlignBottom);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.MediaOutput.VideoVAlign == 0) ? Video_VAlignTop.Name : ((Gf.MediaOutput.VideoVAlign != 1) ? Video_VAlignBottom.Name : Video_VAlignCentre.Name), SelectedBtn: Video_VAlign, InMenuItem1: Video_VAlignTop, InMenuItem2: Video_VAlignCentre, InMenuItem3: Video_VAlignBottom);
         UpdateVideoSizeSample();
         DM_AlwaysUseSecondaryMonitor.Checked = Gf.Monitors.OutputUseSecondary;
         if (Gf.Monitors.OutputOption == 0)
@@ -1386,12 +1386,12 @@ public partial class FrmOptions : Form
         PreviewFontUpDown.Value = ((Gf.OperatorScreen.PreviewFontSize >= 8) ? Gf.OperatorScreen.PreviewFontSize : 8);
         tbMusicLocation.Text = Gf.Paths.MediaDir;
         tbMusicLocation.BackColor = tbGapLogoLocation.BackColor;
-        Gf.LoadBlankCaptureDevices(ref cbCaptureDevices);
+        Gf.LoadBlankCaptureDevices(cbCaptureDevices);
         if (Gf.WMP_Present)
         {
             try
             {
-                DShowLib.ListCaptureDevices(ref cbCaptureDevices);
+                DShowLib.ListCaptureDevices(cbCaptureDevices);
             }
             catch
             {
@@ -1411,8 +1411,8 @@ public partial class FrmOptions : Form
         MessageSizeUpDown.Value = Gf.MessageAlert.FontSize;
         btnMessageChangeTextColour.ForeColor = Gf.MessageAlert.TextColour;
         btnMessageChangeBackColour.ForeColor = Gf.MessageAlert.BackColour;
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.MessageAlert.TextAlign == 1) ? Message_AlignLeft.Name : ((Gf.MessageAlert.TextAlign != 2) ? Message_AlignRight.Name : Message_AlignCentre.Name), SelectedBtn: ref Message_Align, InMenuItem1: Message_AlignLeft, InMenuItem2: Message_AlignCentre, InMenuItem3: Message_AlignRight);
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.MessageAlert.VerticalAlign != 0) ? Message_VAlignBottom.Name : Message_VAlignTop.Name, SelectedBtn: ref Message_VAlign, InMenuItem1: Message_VAlignTop, InMenuItem2: Message_VAlignBottom);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.MessageAlert.TextAlign == 1) ? Message_AlignLeft.Name : ((Gf.MessageAlert.TextAlign != 2) ? Message_AlignRight.Name : Message_AlignCentre.Name), SelectedBtn: Message_Align, InMenuItem1: Message_AlignLeft, InMenuItem2: Message_AlignCentre, InMenuItem3: Message_AlignRight);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.MessageAlert.VerticalAlign != 0) ? Message_VAlignBottom.Name : Message_VAlignTop.Name, SelectedBtn: Message_VAlign, InMenuItem1: Message_VAlignTop, InMenuItem2: Message_VAlignBottom);
         Message_Bold.Checked = Gf.MessageAlert.Bold;
         Message_Italics.Checked = Gf.MessageAlert.Italic;
         Message_Underline.Checked = Gf.MessageAlert.Underline;
@@ -1427,8 +1427,8 @@ public partial class FrmOptions : Form
         btnParentalChangeTextColour.ForeColor = Gf.ParentalAlert.TextColour;
         btnParentalChangeBackColour.ForeColor = Gf.ParentalAlert.BackColour;
         ParentalAlert.Text = Gf.ParentalAlert.Heading;
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ParentalAlert.TextAlign == 1) ? Parental_AlignLeft.Name : ((Gf.ParentalAlert.TextAlign != 2) ? Parental_AlignRight.Name : Parental_AlignCentre.Name), SelectedBtn: ref Parental_Align, InMenuItem1: Parental_AlignLeft, InMenuItem2: Parental_AlignCentre, InMenuItem3: Parental_AlignRight);
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ParentalAlert.VerticalAlign != 0) ? Parental_VAlignBottom.Name : Parental_VAlignTop.Name, SelectedBtn: ref Parental_VAlign, InMenuItem1: Parental_VAlignTop, InMenuItem2: Parental_VAlignBottom);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ParentalAlert.TextAlign == 1) ? Parental_AlignLeft.Name : ((Gf.ParentalAlert.TextAlign != 2) ? Parental_AlignRight.Name : Parental_AlignCentre.Name), SelectedBtn: Parental_Align, InMenuItem1: Parental_AlignLeft, InMenuItem2: Parental_AlignCentre, InMenuItem3: Parental_AlignRight);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ParentalAlert.VerticalAlign != 0) ? Parental_VAlignBottom.Name : Parental_VAlignTop.Name, SelectedBtn: Parental_VAlign, InMenuItem1: Parental_VAlignTop, InMenuItem2: Parental_VAlignBottom);
         Parental_Bold.Checked = Gf.ParentalAlert.Bold;
         Parental_Italics.Checked = Gf.ParentalAlert.Italic;
         Parental_Underline.Checked = Gf.ParentalAlert.Underline;
@@ -1442,8 +1442,8 @@ public partial class FrmOptions : Form
         ReferenceSizeUpDown.Value = Gf.ReferenceAlert.FontSize;
         btnReferenceChangeTextColour.ForeColor = Gf.ReferenceAlert.TextColour;
         btnReferenceChangeBackColour.ForeColor = Gf.ReferenceAlert.BackColour;
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ReferenceAlert.TextAlign == 1) ? Reference_AlignLeft.Name : ((Gf.ReferenceAlert.TextAlign != 2) ? Reference_AlignRight.Name : Reference_AlignCentre.Name), SelectedBtn: ref Reference_Align, InMenuItem1: Reference_AlignLeft, InMenuItem2: Reference_AlignCentre, InMenuItem3: Reference_AlignRight);
-        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ReferenceAlert.VerticalAlign == 0) ? Reference_VAlignTop.Name : ((Gf.ReferenceAlert.VerticalAlign != 2) ? Reference_VAlignCentre.Name : Reference_VAlignBottom.Name), SelectedBtn: ref Reference_VAlign, InMenuItem1: Reference_VAlignTop, InMenuItem2: Reference_VAlignCentre, InMenuItem3: Reference_VAlignBottom);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ReferenceAlert.TextAlign == 1) ? Reference_AlignLeft.Name : ((Gf.ReferenceAlert.TextAlign != 2) ? Reference_AlignRight.Name : Reference_AlignCentre.Name), SelectedBtn: Reference_Align, InMenuItem1: Reference_AlignLeft, InMenuItem2: Reference_AlignCentre, InMenuItem3: Reference_AlignRight);
+        Gf.AssignDropDownItem(SelectedMenuItemName: (Gf.ReferenceAlert.VerticalAlign == 0) ? Reference_VAlignTop.Name : ((Gf.ReferenceAlert.VerticalAlign != 2) ? Reference_VAlignCentre.Name : Reference_VAlignBottom.Name), SelectedBtn: Reference_VAlign, InMenuItem1: Reference_VAlignTop, InMenuItem2: Reference_VAlignCentre, InMenuItem3: Reference_VAlignBottom);
         Reference_Bold.Checked = Gf.ReferenceAlert.Bold;
         Reference_Italics.Checked = Gf.ReferenceAlert.Italic;
         Reference_Underline.Checked = Gf.ReferenceAlert.Underline;
@@ -1540,19 +1540,19 @@ public partial class FrmOptions : Form
     private void btnLMTextColour_Click(object sender, EventArgs e)
     {
         Color ColourSymbol = btnLMTextColour.ForeColor;
-        Gf.SelectColorFromBtn(ref btnLMTextColour, ref ColourSymbol);
+        Gf.SelectColorFromBtn(btnLMTextColour, ref ColourSymbol);
     }
 
     private void btnLMHighlightColour_Click(object sender, EventArgs e)
     {
         Color ColourSymbol = btnLMHighlightColour.ForeColor;
-        Gf.SelectColorFromBtn(ref btnLMHighlightColour, ref ColourSymbol);
+        Gf.SelectColorFromBtn(btnLMHighlightColour, ref ColourSymbol);
     }
 
     private void btnLMBackColour_Click(object sender, EventArgs e)
     {
         Color ColourSymbol = btnLMBackColour.ForeColor;
-        Gf.SelectColorFromBtn(ref btnLMBackColour, ref ColourSymbol);
+        Gf.SelectColorFromBtn(btnLMBackColour, ref ColourSymbol);
     }
 
 
@@ -1591,85 +1591,85 @@ public partial class FrmOptions : Form
     private void btnTextRegionChangeColour_Click(object sender, EventArgs e)
     {
         Color ColourSymbol = btnTextRegionChangeColour.ForeColor;
-        Gf.SelectColorFromBtn(ref btnTextRegionChangeColour, ref ColourSymbol);
+        Gf.SelectColorFromBtn(btnTextRegionChangeColour, ref ColourSymbol);
     }
 
     private void btnTextRegionSlideTextColour_Click(object sender, EventArgs e)
     {
         Color ColourSymbol = btnTextRegionSlideTextColour.ForeColor;
-        Gf.SelectColorFromBtn(ref btnTextRegionSlideTextColour, ref ColourSymbol);
+        Gf.SelectColorFromBtn(btnTextRegionSlideTextColour, ref ColourSymbol);
     }
 
     private void btnTextRegionSlideBackColour_Click(object sender, EventArgs e)
     {
         Color ColourSymbol = btnTextRegionSlideBackColour.ForeColor;
-        Gf.SelectColorFromBtn(ref btnTextRegionSlideBackColour, ref ColourSymbol);
+        Gf.SelectColorFromBtn(btnTextRegionSlideBackColour, ref ColourSymbol);
     }
 
     private void Message_Align_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Message_Align, e.ClickedItem.Name, Message_AlignLeft, Message_AlignCentre, Message_AlignRight);
+        Gf.AssignDropDownItem(Message_Align, e.ClickedItem.Name, Message_AlignLeft, Message_AlignCentre, Message_AlignRight);
     }
 
     private void Message_VAlign_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Message_VAlign, e.ClickedItem.Name, Message_VAlignTop, Message_VAlignBottom);
+        Gf.AssignDropDownItem(Message_VAlign, e.ClickedItem.Name, Message_VAlignTop, Message_VAlignBottom);
     }
 
     private void Parental_Align_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Parental_Align, e.ClickedItem.Name, Parental_AlignLeft, Parental_AlignCentre, Parental_AlignRight);
+        Gf.AssignDropDownItem(Parental_Align, e.ClickedItem.Name, Parental_AlignLeft, Parental_AlignCentre, Parental_AlignRight);
     }
 
     private void Parental_VAlign_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Parental_VAlign, e.ClickedItem.Name, Parental_VAlignTop, Parental_VAlignBottom);
+        Gf.AssignDropDownItem(Parental_VAlign, e.ClickedItem.Name, Parental_VAlignTop, Parental_VAlignBottom);
     }
 
     private void Reference_Align_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Reference_Align, e.ClickedItem.Name, Reference_AlignLeft, Reference_AlignCentre, Reference_AlignRight);
+        Gf.AssignDropDownItem(Reference_Align, e.ClickedItem.Name, Reference_AlignLeft, Reference_AlignCentre, Reference_AlignRight);
     }
 
     private void Reference_VAlign_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Reference_VAlign, e.ClickedItem.Name, Reference_VAlignTop, Reference_VAlignCentre, Reference_VAlignBottom);
+        Gf.AssignDropDownItem(Reference_VAlign, e.ClickedItem.Name, Reference_VAlignTop, Reference_VAlignCentre, Reference_VAlignBottom);
     }
 
     private void btnParentalChangeTextColour_Click(object sender, EventArgs e)
     {
         Color ColourSymbol = btnParentalChangeTextColour.ForeColor;
-        Gf.SelectColorFromBtn(ref btnParentalChangeTextColour, ref ColourSymbol);
+        Gf.SelectColorFromBtn(btnParentalChangeTextColour, ref ColourSymbol);
     }
 
     private void btnParentalChangeBackColour_Click(object sender, EventArgs e)
     {
         Color ColourSymbol = btnParentalChangeBackColour.ForeColor;
-        Gf.SelectColorFromBtn(ref btnParentalChangeBackColour, ref ColourSymbol);
+        Gf.SelectColorFromBtn(btnParentalChangeBackColour, ref ColourSymbol);
     }
 
     private void btnMessageChangeTextColour_Click(object sender, EventArgs e)
     {
         Color ColourSymbol = btnMessageChangeTextColour.ForeColor;
-        Gf.SelectColorFromBtn(ref btnMessageChangeTextColour, ref ColourSymbol);
+        Gf.SelectColorFromBtn(btnMessageChangeTextColour, ref ColourSymbol);
     }
 
     private void btnMessageChangeBackColour_Click(object sender, EventArgs e)
     {
         Color ColourSymbol = btnMessageChangeBackColour.ForeColor;
-        Gf.SelectColorFromBtn(ref btnMessageChangeBackColour, ref ColourSymbol);
+        Gf.SelectColorFromBtn(btnMessageChangeBackColour, ref ColourSymbol);
     }
 
     private void btnReferenceChangeTextColour_Click(object sender, EventArgs e)
     {
         Color ColourSymbol = btnReferenceChangeTextColour.ForeColor;
-        Gf.SelectColorFromBtn(ref btnReferenceChangeTextColour, ref ColourSymbol);
+        Gf.SelectColorFromBtn(btnReferenceChangeTextColour, ref ColourSymbol);
     }
 
     private void btnReferenceChangeBackColour_Click(object sender, EventArgs e)
     {
         Color ColourSymbol = btnReferenceChangeBackColour.ForeColor;
-        Gf.SelectColorFromBtn(ref btnReferenceChangeBackColour, ref ColourSymbol);
+        Gf.SelectColorFromBtn(btnReferenceChangeBackColour, ref ColourSymbol);
     }
 
     private void ShowHeadingsPercentSizeUpDown_ValueChanged(object sender, EventArgs e)
@@ -1818,7 +1818,7 @@ public partial class FrmOptions : Form
 
     private void Video_VAlign_DropDownItemClicked(object sender, ToolStripItemClickedEventArgs e)
     {
-        Gf.AssignDropDownItem(ref Video_VAlign, e.ClickedItem.Name, Video_VAlignTop, Video_VAlignCentre, Video_VAlignBottom);
+        Gf.AssignDropDownItem(Video_VAlign, e.ClickedItem.Name, Video_VAlignTop, Video_VAlignCentre, Video_VAlignBottom);
         UpdateVideoSizeSample();
     }
 

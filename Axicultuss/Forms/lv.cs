@@ -4,12 +4,12 @@ namespace Axicultus;
 
 	internal class Lv
 	{
-		public static void Sort(ref ListView InListView, int SortColumn)
+		public static void Sort(ListView InListView, int SortColumn)
 		{
-			Sort(ref InListView, ref SortColumn, SortColumn, FlipSort: false);
+			Sort(InListView, ref SortColumn, SortColumn, FlipSort: false);
 		}
 
-		public static void Sort(ref ListView InListView, ref int CurSortColumn, int NewSortColumn, bool FlipSort)
+		public static void Sort(ListView InListView, ref int CurSortColumn, int NewSortColumn, bool FlipSort)
 		{
 			if (InListView.Columns.Count == 0)
 			{

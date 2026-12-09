@@ -852,7 +852,7 @@ namespace Axicultus;
 			return devices[selected];
 		}
 
-		public static void ListCaptureDevices(ref ToolStripComboBox InComboBox)
+		public static void ListCaptureDevices(ToolStripComboBox InComboBox)
 		{
 			var devices = DsDevice.GetDevicesOfCat(FilterCategory.VideoInputDevice);
 			try

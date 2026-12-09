@@ -269,16 +269,16 @@ namespace Axicultus;
 				chord = DataUtil.ExtractOneInfo(ref remainingNotations, ';');
 				lyricsPos = Convert.ToInt32(DataUtil.ExtractOneInfo(ref remainingNotations, ';'));
 				InNotationString = remainingNotations;
-				targetPosX = GetAssociatedLyricsLineCurPosX(ref tbWorkspace, lyricsPos, 0);
-				while (GetAssociatedLyricsLineCurPosX(ref tbTempSpace, tbTempSpace.Text.Length - 1) < targetPosX - 1)
+				targetPosX = GetAssociatedLyricsLineCurPosX(tbWorkspace, lyricsPos, 0);
+				while (GetAssociatedLyricsLineCurPosX(tbTempSpace, tbTempSpace.Text.Length - 1) < targetPosX - 1)
 				{
 					notationLine += " ";
 					tbTempSpace.Text = notationLine;
-					MarkSelectedRTB(ref tbTempSpace, 0, tbTempSpace.Text.Length, 2, MainFont, NotationFont);
+					MarkSelectedRTB(tbTempSpace, 0, tbTempSpace.Text.Length, 2, MainFont, NotationFont);
 				}
 				notationLine += ((notationLine.Length > 1 && DataUtil.Right(notationLine, 1) != " ") ? (" " + chord) : chord);
 				tbTempSpace.Text = notationLine;
-				MarkSelectedRTB(ref tbTempSpace, 0, tbTempSpace.Text.Length, 2, MainFont, NotationFont);
+				MarkSelectedRTB(tbTempSpace, 0, tbTempSpace.Text.Length, 2, MainFont, NotationFont);
 			}
 			return notationLine;
 		}
@@ -371,11 +371,11 @@ namespace Axicultus;
 				return;
 			}
 			notations = TransposeNotations(notations, steps, spelling);
-			string display = CombineLyricsAndNotations(lyrics, notations, lyricFont, chordFont, ref workspace, ref scratch);
+			string display = CombineLyricsAndNotations(lyrics, notations, lyricFont, chordFont, workspace, scratch);
 			editor.Text = lyrics.EndsWith('\n') ? display + "\n" : display;
 		}
 
-		public static string CombineLyricsAndNotations(string InText, string InNotations, Font MainFont, Font NotationFont, ref RichTextBox InWorkspace, ref RichTextBox InTempSpace)
+		public static string CombineLyricsAndNotations(string InText, string InNotations, Font MainFont, Font NotationFont, RichTextBox InWorkspace, RichTextBox InTempSpace)
 		{
 			if (string.IsNullOrEmpty(InNotations) || string.IsNullOrEmpty(InText))
 				return InText;
@@ -404,7 +404,7 @@ namespace Axicultus;
 					{
 						var chord = TakeNotationField(ref fields);
 						int position = int.Parse(TakeNotationField(ref fields));
-						int target = GetAssociatedLyricsLineCurPosX(ref InWorkspace, position, lineStart, lineEnd - 1) - 4;
+						int target = GetAssociatedLyricsLineCurPosX(InWorkspace, position, lineStart, lineEnd - 1) - 4;
 						int padding = GetRichTextChordPadding(InTempSpace, NotationFont, chordLine, target);
 						chordLine.Append(' ', padding);
 						if (chordLine.Length > 1 && chordLine[^1] != ' ')
@@ -894,7 +894,7 @@ namespace Axicultus;
 
 			string text = lyrics.ToString();
 			if (notes != null)
-				text = CombineLyricsAndNotations(text, notes.ToString(), InFont, NotationFont ?? InFont, ref tbWorkspace, ref tbTempSpace);
+				text = CombineLyricsAndNotations(text, notes.ToString(), InFont, NotationFont ?? InFont, tbWorkspace, tbTempSpace);
 			else if (!PreviewNotations)
 				SubstituteDashes(ref text, 0);
 			if (InItem.Type == "B")
@@ -928,7 +928,7 @@ namespace Axicultus;
 					{
 						if (hasNotations)
 						{
-							slideText = slideText + CombineLyricsAndNotations(InItem.LyricsAndNotationsList.Items[i].SubItems[2].Text, InItem.LyricsAndNotationsList.Items[i].SubItems[3].Text, InFont, InFont, ref tbWorkspace, ref tbTempSpace) + "\n";
+							slideText = slideText + CombineLyricsAndNotations(InItem.LyricsAndNotationsList.Items[i].SubItems[2].Text, InItem.LyricsAndNotationsList.Items[i].SubItems[3].Text, InFont, InFont, tbWorkspace, tbTempSpace) + "\n";
 						}
 						slideText = slideText + InItem.LyricsAndNotationsList.Items[i].SubItems[2].Text + "\n";
 					}
@@ -1028,17 +1028,17 @@ namespace Axicultus;
 			return high;
 		}
 
-		public static int GetAssociatedLyricsLineCurPosX(ref RichTextBox IntextBox, int InCurPos)
+		public static int GetAssociatedLyricsLineCurPosX(RichTextBox IntextBox, int InCurPos)
 		{
-			return GetAssociatedLyricsLineCurPosX(ref IntextBox, InCurPos, 0);
+			return GetAssociatedLyricsLineCurPosX(IntextBox, InCurPos, 0);
 		}
 
-		public static int GetAssociatedLyricsLineCurPosX(ref RichTextBox IntextBox, int InCurPos, int LyricsCurPosMin)
+		public static int GetAssociatedLyricsLineCurPosX(RichTextBox IntextBox, int InCurPos, int LyricsCurPosMin)
 		{
-			return GetAssociatedLyricsLineCurPosX(ref IntextBox, InCurPos, LyricsCurPosMin, 64000);
+			return GetAssociatedLyricsLineCurPosX(IntextBox, InCurPos, LyricsCurPosMin, 64000);
 		}
 
-		public static int GetAssociatedLyricsLineCurPosX(ref RichTextBox IntextBox, int InCurPos, int LyricsCurPosMin, int LyricsCurPosMax)
+		public static int GetAssociatedLyricsLineCurPosX(RichTextBox IntextBox, int InCurPos, int LyricsCurPosMin, int LyricsCurPosMax)
 		{
 			if (InCurPos < 0)
 			{
@@ -1270,7 +1270,7 @@ namespace Axicultus;
 									Slide[CurSongMaxSlides, 4] = -1;
 									int endLine = Slide[CurSongMaxSlides, 2];
 									int screenCount = endLine >= 0 && splitRanges != null
-										? GetScreensRequired(InItem, InItem.Lyrics[0], ref LyricsLists, verseScreenLoc, endLine, splitRanges, InItem.VersePresent[150], 0, folderNo, InShowNotations)
+										? GetScreensRequired(InItem, InItem.Lyrics[0], LyricsLists, verseScreenLoc, endLine, splitRanges, InItem.VersePresent[150], 0, folderNo, InShowNotations)
 										: 1;
 									if (screenCount > 1)
 									{
@@ -1332,7 +1332,7 @@ namespace Axicultus;
 									Slide[CurSongMaxSlides, 3] = verseScreenLoc;
 									Slide[CurSongMaxSlides, 4] = GetVerseScreenEndLoc(LyricsLists, verseScreenLoc, InItem.VerseLineLoc[verseIndex, 4]);
 									int endLine = Slide[CurSongMaxSlides, 4];
-									if (endLine >= 0 && splitRanges != null && GetScreensRequired(InItem, InItem.Lyrics[1], ref LyricsLists, verseScreenLoc, endLine, splitRanges, Region2Present: true, 1, folderNo, InShowNotations) > 1)
+									if (endLine >= 0 && splitRanges != null && GetScreensRequired(InItem, InItem.Lyrics[1], LyricsLists, verseScreenLoc, endLine, splitRanges, Region2Present: true, 1, folderNo, InShowNotations) > 1)
 									{
 										CurSongMaxSlides--;
 										for (int k = 0; k < splitRanges.Count; k++)
@@ -1529,13 +1529,13 @@ namespace Axicultus;
 
 		// ========== GetScreensRequired (Line 2309) ==========
 
-		private static int GetScreensRequired(SongSettings InItem, SongLyrics InLyricsFormat, ref ListView LyricsLists, int StartLoc, int EndLoc, List<(int Start, int End)> splitRanges, bool Region2Present, int RegionNumber, int FolderNo, int InShowNotations)
+		private static int GetScreensRequired(SongSettings InItem, SongLyrics InLyricsFormat, ListView LyricsLists, int StartLoc, int EndLoc, List<(int Start, int End)> splitRanges, bool Region2Present, int RegionNumber, int FolderNo, int InShowNotations)
 		{
 			using Graphics g = LyricsLists.CreateGraphics();
 			splitRanges.Clear();
 			int startLine = StartLoc;
 			int endline = EndLoc;
-			while (GetOneScreen(InItem, InLyricsFormat, ref LyricsLists, g, startLine, ref endline, EndLoc, Region2Present, RegionNumber, FolderNo, InShowNotations) > 0)
+			while (GetOneScreen(InItem, InLyricsFormat, LyricsLists, g, startLine, ref endline, EndLoc, Region2Present, RegionNumber, FolderNo, InShowNotations) > 0)
 			{
 				splitRanges.Add((startLine, endline));
 				startLine = endline + 1;
@@ -1544,12 +1544,12 @@ namespace Axicultus;
 			return splitRanges.Count;
 		}
 
-		public static int GetOneScreen(SongSettings InItem, SongLyrics InLyricsFormat, ref ListView LyricsLists, Graphics g, int startline, ref int endline, int EndLoc, bool Region2Present, int RegionNumber, int FolderNo, int InShowNotations)
+		public static int GetOneScreen(SongSettings InItem, SongLyrics InLyricsFormat, ListView LyricsLists, Graphics g, int startline, ref int endline, int EndLoc, bool Region2Present, int RegionNumber, int FolderNo, int InShowNotations)
 		{
-			return GetOneScreen(InItem, InLyricsFormat, ref LyricsLists, g, startline, ref endline, EndLoc, Region2Present, RegionNumber, FolderNo, InShowNotations, FitAllIntoOneScreen: FitWholeLyricPage(InItem), UseLargestFontSize: false);
+			return GetOneScreen(InItem, InLyricsFormat, LyricsLists, g, startline, ref endline, EndLoc, Region2Present, RegionNumber, FolderNo, InShowNotations, FitAllIntoOneScreen: FitWholeLyricPage(InItem), UseLargestFontSize: false);
 		}
 
-		public static int GetOneScreen(SongSettings InItem, SongLyrics InLyricsFormat, ref ListView LyricsLists, Graphics g, int startline, ref int endline, int EndLoc, bool Region2Present, int RegionNumber, int FolderNo, int InShowNotations, bool FitAllIntoOneScreen, bool UseLargestFontSize)
+		public static int GetOneScreen(SongSettings InItem, SongLyrics InLyricsFormat, ListView LyricsLists, Graphics g, int startline, ref int endline, int EndLoc, bool Region2Present, int RegionNumber, int FolderNo, int InShowNotations, bool FitAllIntoOneScreen, bool UseLargestFontSize)
 		{
 			if (endline < startline)
 			{
@@ -1579,7 +1579,7 @@ namespace Axicultus;
 				{
 					ReduceFontToFit(g, LyricsLists.Items[i].SubItems[2].Text, ref MainFont, InLyricsFormat.FS_Width, availableHeight, MultiLine: true);
 				}
-				usedHeight += GetLinesRequiredAndAddBreakPlusFont(ref LyricsLists, MainFont, g, i, layoutArea.Width) * lineHeight;
+				usedHeight += GetLinesRequiredAndAddBreakPlusFont(LyricsLists, MainFont, g, i, layoutArea.Width) * lineHeight;
 				if (!FitAllIntoOneScreen && usedHeight > availableHeight)
 				{
 					endline = ((i > startline) ? (i - 1) : startline);
@@ -1639,7 +1639,7 @@ namespace Axicultus;
 			ReplacedLog = result;
 		}
 
-		public static int GetLinesRequiredAndAddBreakPlusFont(ref ListView LyricsLists, Font MainFont, Graphics g, int LyricsIndex, float InWidth)
+		public static int GetLinesRequiredAndAddBreakPlusFont(ListView LyricsLists, Font MainFont, Graphics g, int LyricsIndex, float InWidth)
 		{
 			string InString = LyricsLists.Items[LyricsIndex].SubItems[2].Text;
 			ActionWordWrapSpacesAtStart(ref InString);
@@ -1746,7 +1746,7 @@ namespace Axicultus;
 			}
 		}
 
-		public static void OldSwitchChineseLyricsNotationListView(ref ListView InLyricsAndNotationsList, int ChangeTo)
+		public static void OldSwitchChineseLyricsNotationListView(ListView InLyricsAndNotationsList, int ChangeTo)
 		{
 			if (InLyricsAndNotationsList.Items.Count > 0)
 			{
@@ -1775,7 +1775,7 @@ namespace Axicultus;
 			}
 		}
 
-		public static int SwitchChinese(ref RichTextBox InTextBox)
+		public static int SwitchChinese(RichTextBox InTextBox)
 		{
 			string InString = InTextBox.Text;
 			int conversionType = SwitchChinese(ref InString);
@@ -1919,7 +1919,7 @@ namespace Axicultus;
 			}
 		}
 
-		public static void InsertChordAboveCurrentLine(ref RichTextBox InTextBox, string InChordString)
+		public static void InsertChordAboveCurrentLine(RichTextBox InTextBox, string InChordString)
 		{
 			bool isSlashChord = (InChordString[0].ToString() == "/") ? true : false;
 			int insertPos = InTextBox.SelectionStart;
@@ -1956,9 +1956,9 @@ namespace Axicultus;
 				}
 				if (needChordLine)
 				{
-					InsertIndicator(ref InTextBox, 151);
+					InsertIndicator(InTextBox, 151);
 					InTextBox.SelectionStart -= 1;
-					InsertIndicator(ref InTextBox, 152);
+					InsertIndicator(InTextBox, 152);
 					insertPos = InTextBox.SelectionStart;
 				}
 				else
@@ -2082,7 +2082,7 @@ namespace Axicultus;
 			return true;
 		}
 
-		public static void FormatPlainLyrics(ref RichTextBox InTextBox)
+		public static void FormatPlainLyrics(RichTextBox InTextBox)
 		{
 			string normalizedText = InTextBox.Text.Replace("\r\n", "\n").Replace("\r", "");
 			if (normalizedText.Length == 0)
@@ -2407,7 +2407,7 @@ namespace Axicultus;
 			CombinedLyrics = DataUtil.TrimEnd(CombinedLyrics);
 		}
 
-		public static bool UpdateRefString(string Instring, string InStringDelim, ref TextBox StoredTextBox, string StoredStringDelim)
+		public static bool UpdateRefString(string Instring, string InStringDelim, TextBox StoredTextBox, string StoredStringDelim)
 		{
 			string newEntries = "";
 			bool found = false;
@@ -2657,10 +2657,10 @@ namespace Axicultus;
 			{
 				history.Items.RemoveAt(history.Items.Count - 1);
 			}
-			SaveComboBoxToTextFile(ref history, filePath);
+			SaveComboBoxToTextFile(history, filePath);
 		}
 
-		public static void LoadComboBoxFromTextFile(ref ComboBox InComboBox, string InTextFile)
+		public static void LoadComboBoxFromTextFile(ComboBox InComboBox, string InTextFile)
 		{
 			InComboBox.Items.Clear();
 			string InString = "";
@@ -2685,7 +2685,7 @@ namespace Axicultus;
 			InComboBox.Text = "";
 		}
 
-		public static void SaveComboBoxToTextFile(ref ComboBox InComboBox, string InTextFile)
+		public static void SaveComboBoxToTextFile(ComboBox InComboBox, string InTextFile)
 		{
 			string fileContents = "";
 			for (int i = 0; i < InComboBox.Items.Count && i < AlertHistoryLimit; i++)
@@ -2698,7 +2698,7 @@ namespace Axicultus;
 			FileUtil.CreateNewFile(InTextFile, FileUtil.FileContentsType.DoubleByte, fileContents);
 		}
 
-		public static void LoadListViewFromTextFile(ref ListView InListView, string InTextFile)
+		public static void LoadListViewFromTextFile(ListView InListView, string InTextFile)
 		{
 			InListView.Items.Clear();
 			string InString = "";
@@ -2723,7 +2723,7 @@ namespace Axicultus;
 			InListView.Text = "";
 		}
 
-		public static void SaveListViewToTextFile(ref ListView InListView, string InTextFile)
+		public static void SaveListViewToTextFile(ListView InListView, string InTextFile)
 		{
 			string fileContents = "";
 			for (int i = 0; i < InListView.Items.Count; i++)
@@ -2736,7 +2736,7 @@ namespace Axicultus;
 			FileUtil.CreateNewFile(InTextFile, FileUtil.FileContentsType.DoubleByte, fileContents);
 		}
 
-		public static void MapLyricsBreak(ref ListView screenBreaks, ref RichTextBox editor, ref bool screenBreakListDone)
+		public static void MapLyricsBreak(ListView screenBreaks, RichTextBox editor, ref bool screenBreakListDone)
 		{
 			string lyrics = DataUtil.TrimStart(editor.Text);
 			editor.Text = lyrics;
@@ -2744,7 +2744,7 @@ namespace Axicultus;
 			editor.Focus();
 
 			string currentHeading = ValidateVerseIndicator(lyrics, 0);
-			AddItemToScreenBreak(ref screenBreaks, 0, currentHeading, 0);
+			AddItemToScreenBreak(screenBreaks, 0, currentHeading, 0);
 			int nextScreenNumber = 1;
 			for (int position = Math.Max(1, currentHeading.Length); position < lyrics.Length; position++)
 			{
@@ -2756,13 +2756,13 @@ namespace Axicultus;
 					if (heading != currentHeading)
 						nextScreenNumber = 0;
 					currentHeading = heading;
-					AddItemToScreenBreak(ref screenBreaks, position, currentHeading, nextScreenNumber++);
+					AddItemToScreenBreak(screenBreaks, position, currentHeading, nextScreenNumber++);
 					position += heading.Length - 1;
 				}
 				else if (lyrics[position] == '\n' && position + 1 < lyrics.Length && lyrics[position + 1] == '\n')
 				{
 					position++;
-					AddItemToScreenBreak(ref screenBreaks, position + 1, currentHeading, nextScreenNumber++);
+					AddItemToScreenBreak(screenBreaks, position + 1, currentHeading, nextScreenNumber++);
 				}
 			}
 			screenBreakListDone = true;
@@ -2789,7 +2789,7 @@ namespace Axicultus;
 			return headings.TryGetValue(heading, out int verse) && verse != REGION2 ? VerseSymbol[verse] : string.Empty;
 		}
 
-		public static void AddItemToScreenBreak(ref ListView InListView, int NewPosition, string VerseSym, int ScreenBreakCount)
+		public static void AddItemToScreenBreak(ListView InListView, int NewPosition, string VerseSym, int ScreenBreakCount)
 		{
 			ListViewItem listViewItem = InListView.Items.Add(NewPosition.ToString());
 			listViewItem.SubItems.Add(VerseSym);
@@ -3024,7 +3024,7 @@ namespace Axicultus;
 			editor.SelectionColor = color;
 		}
 
-		public static void MarkSelectedRTB(ref RichTextBox InTextBox, int SelStartPos, int SelLen, int InMode, Font MainFont, Font NotationFont)
+		public static void MarkSelectedRTB(RichTextBox InTextBox, int SelStartPos, int SelLen, int InMode, Font MainFont, Font NotationFont)
 		{
 			SendMessage(InTextBox.Handle, 11u, 0u, 0u);
 			InTextBox.SelectionStart = SelStartPos;
@@ -3584,7 +3584,7 @@ namespace Axicultus;
 			return MediaBackgroundStyle.Audio;
 		}
 
-		public static void SubDivideTextAndNotations(string InString, string InNotation, Font MainFont, Font NotationsFont, ref ListView TextNotationsList, int InWidth)
+		public static void SubDivideTextAndNotations(string InString, string InNotation, Font MainFont, Font NotationsFont, ListView TextNotationsList, int InWidth)
 		{
 			//using var perf = PerfLog.Enabled ? PerfLog.Scope("SubDivideTextAndNotations", $"textLen={(InString != null ? InString.Length : 0)} notationLen={(InNotation != null ? InNotation.Length : 0)} width={InWidth}") : null;
 			InWidth /= 15;
@@ -3640,7 +3640,7 @@ namespace Axicultus;
 			}
 		}
 
-		public static void OldSubDivideTextAndNotations(string InString, string InNotation, Font MainFont, Font NotationsFont, ref ListView TextNotationsList, int InWidth)
+		public static void OldSubDivideTextAndNotations(string InString, string InNotation, Font MainFont, Font NotationsFont, ListView TextNotationsList, int InWidth)
 		{
 			InWidth /= 15;
 			Graphics graphics = TextNotationsList.CreateGraphics();
@@ -3686,17 +3686,17 @@ namespace Axicultus;
 			}
 		}
 
-		public static void HighlightDisplaySlidesText(SongSettings InItem, ref RichTextBox InTextBox)
+		public static void HighlightDisplaySlidesText(SongSettings InItem, RichTextBox InTextBox)
 		{
-			HighlightDisplaySlidesText(InItem, ref InTextBox, ScrollToCaret: true);
+			HighlightDisplaySlidesText(InItem, InTextBox, ScrollToCaret: true);
 		}
 
-		public static void HighlightDisplaySlidesText(SongSettings InItem, ref RichTextBox InTextBox, bool ScrollToCaret)
+		public static void HighlightDisplaySlidesText(SongSettings InItem, RichTextBox InTextBox, bool ScrollToCaret)
 		{
-			HighlightDisplaySlidesText(InItem, ref InTextBox, ScrollToCaret, BlackScreenColour, Color.Red);
+			HighlightDisplaySlidesText(InItem, InTextBox, ScrollToCaret, BlackScreenColour, Color.Red);
 		}
 
-		public static void HighlightDisplaySlidesText(SongSettings InItem, ref RichTextBox InTextBox, bool ScrollToCaret, Color TextColour, Color HighlightColour)
+		public static void HighlightDisplaySlidesText(SongSettings InItem, RichTextBox InTextBox, bool ScrollToCaret, Color TextColour, Color HighlightColour)
 		{
 			InItem.CurSlide = ((InItem.CurSlide < 1) ? 1 : ((InItem.CurSlide > InItem.TotalSlides) ? InItem.TotalSlides : InItem.CurSlide));
 			InTextBox.Select(0, InTextBox.Text.Length);
@@ -3713,20 +3713,20 @@ namespace Axicultus;
 			}
 		}
 
-		public static void DisplaySlidesFormattedLyrics(SongSettings InItem, ref RichTextBox PInTextBox, ref RichTextBox OInTextBox, bool ScrollToCaret, bool PreviewNotations)
+		public static void DisplaySlidesFormattedLyrics(SongSettings InItem, RichTextBox PInTextBox, RichTextBox OInTextBox, bool ScrollToCaret, bool PreviewNotations)
 		{
 			if (InItem.OutputStyleScreen)
 			{
-				DisplaySlidesFormattedLyrics(InItem, ref OInTextBox, ScrollToCaret, PreviewNotations);
+				DisplaySlidesFormattedLyrics(InItem, OInTextBox, ScrollToCaret, PreviewNotations);
 			}
 			else
 			{
-				DisplaySlidesFormattedLyrics(InItem, ref PInTextBox, ScrollToCaret, PreviewNotations);
+				DisplaySlidesFormattedLyrics(InItem, PInTextBox, ScrollToCaret, PreviewNotations);
 			}
 		}
 
 		/// <param name="NotationScale">The chord lines' size against the lyrics' (1: the same font).</param>
-		public static void DisplaySlidesFormattedLyrics(SongSettings InItem, ref RichTextBox InTextBox, bool ScrollToCaret, bool PreviewNotations, float NotationScale = 1f)
+		public static void DisplaySlidesFormattedLyrics(SongSettings InItem, RichTextBox InTextBox, bool ScrollToCaret, bool PreviewNotations, float NotationScale = 1f)
 		{
 			using Font notationFont = (PreviewNotations && NotationScale != 1f) ? new Font(InTextBox.Font.FontFamily, Math.Max(1f, InTextBox.Font.Size * NotationScale), InTextBox.Font.Style) : null;
 			//using var perf = PerfLog.Enabled ? PerfLog.Scope("DisplaySlidesFormattedLyrics", $"total={(InItem != null ? InItem.TotalSlides : 0)} previewNotations={PreviewNotations}") : null;
@@ -3821,7 +3821,7 @@ namespace Axicultus;
 			{
 				FormatNotationLines(InTextBox, notationFont);
 			}
-			HighlightDisplaySlidesText(InItem, ref InTextBox, ScrollToCaret);
+			HighlightDisplaySlidesText(InItem, InTextBox, ScrollToCaret);
 		}
 
 		/// <summary>Shows the chord lines (the lines CombineLyricsAndNotations ends with " »") in their own font.</summary>
@@ -3854,7 +3854,7 @@ namespace Axicultus;
 			{
 				SetControlFont(tbLyricsMonitorSpace, new Font(font.FontFamily, font.Size, LyricsMonitor.Style));
 			}
-			DisplaySlidesFormattedLyrics(InItem, ref tbLyricsMonitorSpace, ScrollToCaret: true, LyricsMonitor.ShowNotations, LyricsMonitor.NotationScale);
+			DisplaySlidesFormattedLyrics(InItem, tbLyricsMonitorSpace, ScrollToCaret: true, LyricsMonitor.ShowNotations, LyricsMonitor.NotationScale);
 		}
 
 

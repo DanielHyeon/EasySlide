@@ -37,8 +37,8 @@ namespace Axicultus;
 		private void FrmEditBibleItem_Load(object sender, EventArgs e)
 		{
 			Title.Text = ItemTitle;
-			LoadBibleList(ref BibleVersionsRegion1);
-			LoadBibleList(ref BibleVersionsRegion2);
+			LoadBibleList(BibleVersionsRegion1);
+			LoadBibleList(BibleVersionsRegion2);
 			InIDString = idString;
 			InIDStringFirstPart = DataUtil.ExtractOneInfo(ref InIDString, ';');
 			InRegion1 = Gf.LookUpBibleVersionNumber(DataUtil.ExtractOneInfo(ref InIDString, ';')) + 1;
@@ -47,7 +47,7 @@ namespace Axicultus;
 			BibleVersionsRegion2.SelectedIndex = InRegion2;
 		}
 
-		private static void LoadBibleList(ref ComboBox InBibleList)
+		private static void LoadBibleList(ComboBox InBibleList)
 		{
 			InBibleList.Items.Clear();
 			InBibleList.Items.Add("");

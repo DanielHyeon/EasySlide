@@ -103,7 +103,7 @@ namespace Axicultus;
 					ListView noRows = new(); // a new list: SaveAllItems false writes no rows
 					try
 					{
-						gfFileHelpers.SaveIndexFile(InputDir + requestedName + listExtension, ref noRows, UsageMode.Worship, SaveAllItems: false, newListFormat, inNotes);
+						gfFileHelpers.SaveIndexFile(InputDir + requestedName + listExtension, noRows, UsageMode.Worship, SaveAllItems: false, newListFormat, inNotes);
 					}
 					finally
 					{

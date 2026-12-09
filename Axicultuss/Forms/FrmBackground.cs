@@ -101,7 +101,7 @@ namespace Axicultus;
 
 		private void Colour1_MouseUp(object sender, MouseEventArgs e)
 		{
-			if (Gf.SelectColorFromBtn(ref Colour1Btn, ref InColour1))
+			if (Gf.SelectColorFromBtn(Colour1Btn, ref InColour1))
 			{
 				if (!checkBoxColour2.Checked)
 				{
@@ -113,7 +113,7 @@ namespace Axicultus;
 
 		private void Colour2_MouseUp(object sender, MouseEventArgs e)
 		{
-			if (Gf.SelectColorFromBtn(ref Colour2Btn, ref InColour2))
+			if (Gf.SelectColorFromBtn(Colour2Btn, ref InColour2))
 			{
 				DrawAllPatterns();
 			}

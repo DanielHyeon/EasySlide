@@ -40,8 +40,8 @@ namespace Axicultus;
 
 		private void LoadAlertList()
 		{
-			Gf.LoadComboBoxFromTextFile(ref cbMessageAlert, Gf.Paths.AlertsFile);
-			Gf.LoadComboBoxFromTextFile(ref cbParentalAlert, Gf.Paths.ParentalFile);
+			Gf.LoadComboBoxFromTextFile(cbMessageAlert, Gf.Paths.AlertsFile);
+			Gf.LoadComboBoxFromTextFile(cbParentalAlert, Gf.Paths.ParentalFile);
 		}
 
 		private void MessageShow_Click(object sender, EventArgs e)
@@ -99,7 +99,7 @@ namespace Axicultus;
 			cbMessageAlert.Items.Clear();
 			cbMessageAlert.Text = "";
 			Gf.Alert.MessageDetails = "";
-			Gf.SaveComboBoxToTextFile(ref cbMessageAlert, Gf.Paths.AlertsFile);
+			Gf.SaveComboBoxToTextFile(cbMessageAlert, Gf.Paths.AlertsFile);
 		}
 
 		private void btnClearHistoryParental_Click(object sender, EventArgs e)
@@ -107,7 +107,7 @@ namespace Axicultus;
 			cbParentalAlert.Items.Clear();
 			cbParentalAlert.Text = "";
 			Gf.Alert.ParentalDetails = "";
-			Gf.SaveComboBoxToTextFile(ref cbParentalAlert, Gf.Paths.ParentalFile);
+			Gf.SaveComboBoxToTextFile(cbParentalAlert, Gf.Paths.ParentalFile);
 		}
 
 		private void cbMessageAlert_Enter(object sender, EventArgs e)

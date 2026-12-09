@@ -49,7 +49,7 @@ public sealed class BibleVersionCatalogTests
             Gf.HB_VersesLocation = new();
             Gf.HB_VersesLocation[0].Version = 1;
             Gf.HB_VersesLocation[1].Version = count - 1;
-            Gf.LoadBibleVersions(ref tabs);
+            Gf.LoadBibleVersions(tabs);
             Assert.Equal(count, tabs.TabPages.Count);
             Assert.Equal("Bible 001", tabs.TabPages[0].Text);
             // Dropping the table proves that switching tabs and looking up saved IDs use the loaded catalog.
@@ -74,22 +74,22 @@ public sealed class BibleVersionCatalogTests
                     """, db);
                 command.ExecuteNonQuery();
             }
-            Assert.True(Gf.LoadBibleBooksList(0, ref books, true, true));
+            Assert.True(Gf.LoadBibleBooksList(0, books, true, true));
             Assert.Equal(new[] { UiText.Get("gfBible", "AllBooks"), "Genesis", "Exodus", UiText.Get("gfBible", "SearchResults") }, books.Items.Cast<string>());
             Assert.Equal(UiText.Get("gfBible", "SearchResults"), books.SelectedItem);
-            Assert.True(Gf.LoadBibleBooksList(0, ref books, false, false));
+            Assert.True(Gf.LoadBibleBooksList(0, books, false, false));
             Assert.Equal("Genesis", books.SelectedItem);
             Gf.HB_VersesLocation[1].Book = 1;
             Gf.HB_VersesLocation[1].Chapter = 1;
             Gf.HB_VersesLocation[1].Verse = 2;
             using var controlText = new RichTextBox();
             var verses = controlText;
-            Assert.True(Gf.RefreshBiblePassages(0, books, ref verses));
+            Assert.True(Gf.RefreshBiblePassages(0, books, verses));
             Assert.Equal("Genesis 1:2 Second verse", verses.Text);
 
-            Assert.False(Gf.LoadBibleBooksList(1, ref books, false, false));
+            Assert.False(Gf.LoadBibleBooksList(1, books, false, false));
             Assert.False(File.Exists(Gf.GetBibleFileName(1)));
-            Gf.LoadBibleVersions(ref tabs);
+            Gf.LoadBibleVersions(tabs);
             Assert.False(tabs.Enabled);
             Assert.Equal(UiText.Get("gfBible", "ErrorLoadingBibles"), tabs.TabPages[0].Text);
             Assert.Equal(-1, Gf.LookUpBibleVersionNumber("001.db"));

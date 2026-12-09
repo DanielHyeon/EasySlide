@@ -95,7 +95,7 @@ public class ImageRenderingTests
             using var screen = new ImageTransitionControl();
             using var combo = new ToolStripComboBox();
             var list = combo;
-            screen.BuildTransitionsList(ref list, ImageTransitionControl.TransitionTypes.Fade);
+            screen.BuildTransitionsList(list, ImageTransitionControl.TransitionTypes.Fade);
             Assert.Equal(58, combo.Items.Count);
             Assert.DoesNotContain(combo.Items.Cast<string>(), text => text.StartsWith('['));
             Assert.Equal(Axicultus.Localization.UiText.Get("ImageTransitionControl", "TransitionFade"), combo.Text);

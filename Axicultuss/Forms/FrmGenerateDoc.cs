@@ -846,7 +846,7 @@ namespace Axicultus;
 							{
 								notations = Gf.TransposeOneNotationString(notations, InTransposeOffset, -1);
 							}
-							Gf.SubDivideTextAndNotations(lyricLine, notations, mainFont, notationsFont, ref SubDivideList, paragraphs.TextWidth - 400 - 200);
+							Gf.SubDivideTextAndNotations(lyricLine, notations, mainFont, notationsFont, SubDivideList, paragraphs.TextWidth - 400 - 200);
 							lyrics.Append(Gf.FormatMode(FormatOption));
 							for (int k = 0; k < SubDivideList.Items.Count; k++)
 							{

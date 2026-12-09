@@ -226,7 +226,7 @@ namespace Axicultus;
 		{
 			if (BibleLookup.Items.Count >= 1)
 			{
-				Gf.LoadBibleBooksList(BibleLookup.SelectedIndex, ref BookLookup, ShowAllBooksLine: true, ShowSearchResultsLine: false);
+				Gf.LoadBibleBooksList(BibleLookup.SelectedIndex, BookLookup, ShowAllBooksLine: true, ShowSearchResultsLine: false);
 			}
 		}
 

@@ -348,7 +348,7 @@ namespace Axicultus;
 			return movedIds;
 		}
 
-		public static int ReFileSelectedSongs(ref ListView InListView)
+		public static int ReFileSelectedSongs(ListView InListView)
 		{
 			var recovered = new List<ListViewItem>();
 			try

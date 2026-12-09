@@ -56,7 +56,7 @@ namespace Axicultus;
 				Text = UiText.Get(nameof(FrmMediaPlayerControl), "TitleDefaultSettings");
 			}
 			SourceOption1.Text = UiText.Get(nameof(FrmMediaPlayerControl), "PlayByItemTitle");
-			Gf.LoadBlankCaptureDevices(ref cbCaptureDevices);
+			Gf.LoadBlankCaptureDevices(cbCaptureDevices);
 			InitMediaPlayer();
 			LoadOutputMonitors();
 			tbSourceLocation.Text = settings.Location;
@@ -85,7 +85,7 @@ namespace Axicultus;
 					DShowPlayer.Location = new Point(0, 0);
 					DShowPlayer.SetDefaultSize(0, 0, panel1.Width, panel1.Height, (VAlign)Gf.MediaOutput.VideoVAlign);
 					DShowPlayer.ForeColorChanged += DShowPlayer_ForeColorChanged;
-					DShowLib.ListCaptureDevices(ref cbCaptureDevices);
+					DShowLib.ListCaptureDevices(cbCaptureDevices);
 					PlayerOK = true;
 				}
 				catch

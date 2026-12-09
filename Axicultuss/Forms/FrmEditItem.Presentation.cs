@@ -107,7 +107,7 @@ public partial class FrmEditItem
         InsertingPresetItem = true;
         try
         {
-            Gf.InsertIndicator(ref editor, marker);
+            Gf.InsertIndicator(editor, marker);
         }
         finally
         {

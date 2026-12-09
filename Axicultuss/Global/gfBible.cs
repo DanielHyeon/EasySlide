@@ -18,7 +18,7 @@ namespace Axicultus;
 internal unsafe partial class Gf
 {
 
-		public static void LoadBibleVersions(ref TabControl tabs)
+		public static void LoadBibleVersions(TabControl tabs)
 		{
 			try
 			{
@@ -46,10 +46,10 @@ internal unsafe partial class Gf
 				tabs.TabPages.Add(emptyLabel ?? UiText.Get("gfBible", "NoBible"));
 		}
 
-		public static bool LoadBibleBooksList(TabControl InTab, ref ComboBox InChapterList, bool ShowSearchResultsLine, RichTextBox OutputTextBox)
+		public static bool LoadBibleBooksList(TabControl InTab, ComboBox InChapterList, bool ShowSearchResultsLine, RichTextBox OutputTextBox)
 		{
 			Search.BibleVersionIndex = InTab.SelectedIndex;
-			if (LoadBibleBooksList(Search.BibleVersionIndex, ref InChapterList, ShowAllBooksLine: false, ShowSearchResultsLine))
+			if (LoadBibleBooksList(Search.BibleVersionIndex, InChapterList, ShowAllBooksLine: false, ShowSearchResultsLine))
 			{
 				return true;
 			}
@@ -58,7 +58,7 @@ internal unsafe partial class Gf
 			return false;
 		}
 
-		public static bool LoadBibleBooksList(int InBibleVersion, ref ComboBox InChapterList, bool ShowAllBooksLine, bool ShowSearchResultsLine)
+		public static bool LoadBibleBooksList(int InBibleVersion, ComboBox InChapterList, bool ShowAllBooksLine, bool ShowSearchResultsLine)
 		{
 			string filePath = GetBibleFileName(InBibleVersion);
 			int previousIndex = Math.Max(InChapterList.SelectedIndex, 0);
@@ -109,7 +109,7 @@ internal unsafe partial class Gf
 		public static string GetBibleFileName(int index) =>
 			BibleVersions.ContainsIndex(index) ? Paths.BibleDir + BibleVersions[index].FileName : "";
 
-		public static bool LoadBiblePassagesFromTabIndex(int InBiBleVersion, ComboBox InBookList, ref RichTextBox InTextBox, bool InShowVerses)
+		public static bool LoadBiblePassagesFromTabIndex(int InBiBleVersion, ComboBox InBookList, RichTextBox InTextBox, bool InShowVerses)
 		{
 			InTextBox.Clear();
 			StringBuilder InTextString = new();
@@ -195,12 +195,12 @@ internal unsafe partial class Gf
 			}
 		}
 
-		public static bool RefreshBiblePassages(int InBibleVersion, ComboBox InBookList, ref RichTextBox InTextContainer)
+		public static bool RefreshBiblePassages(int InBibleVersion, ComboBox InBookList, RichTextBox InTextContainer)
 		{
-			return RefreshBiblePassages(InBibleVersion, InBookList, ref InTextContainer, InShowVerses: true);
+			return RefreshBiblePassages(InBibleVersion, InBookList, InTextContainer, InShowVerses: true);
 		}
 
-		public static bool RefreshBiblePassages(int InBibleVersion, ComboBox InBookList, ref RichTextBox InTextContainer, bool InShowVerses)
+		public static bool RefreshBiblePassages(int InBibleVersion, ComboBox InBookList, RichTextBox InTextContainer, bool InShowVerses)
 		{
 			HBConvertVersion(InBibleVersion);
 			StringBuilder stringBuilder = new();
@@ -444,7 +444,7 @@ internal unsafe partial class Gf
 			return false;
 		}
 
-		public static bool SearchBiblePassages(int InBibleVersion, ref ComboBox InBookList, BoundQuery query, ref RichTextBox InTextContainer, bool InShowVerses)
+		public static bool SearchBiblePassages(int InBibleVersion, ComboBox InBookList, BoundQuery query, RichTextBox InTextContainer, bool InShowVerses)
 		{
 			if (query == null || !BibleVersions.ContainsIndex(InBibleVersion))
 				return false;

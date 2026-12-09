@@ -194,7 +194,7 @@ public partial class FrmMain : Form
             string fileName = saveFileDialog1.FileName;
             try
             {
-                gfFileHelpers.SaveIndexFile(fileName, ref WorshipListItems, UsageMode.Worship, SaveAllItems: false, "", "");
+                gfFileHelpers.SaveIndexFile(fileName, WorshipListItems, UsageMode.Worship, SaveAllItems: false, "", "");
             }
             catch
             {
@@ -339,7 +339,7 @@ public partial class FrmMain : Form
         UpdateFormatFields();
         BuildVerseButtons(Gf.PreviewItem);
         DisplayLyrics(Gf.PreviewItem, 0, ScrollToCaret: true);
-        DisplayItemInfo(Gf.PreviewItem, ref PreviewInfo);
+        DisplayItemInfo(Gf.PreviewItem, PreviewInfo);
     }
 
     private void SaveIndividualTemplate(string InTitle)
@@ -357,7 +357,7 @@ public partial class FrmMain : Form
             string fileName = saveFileDialog1.FileName;
             try
             {
-                gfFileHelpers.SaveIndexFile(fileName, ref WorshipListItems, UsageMode.Worship, SaveAllItems: false, Gf.PreviewItem.Format.FormatString, "");
+                gfFileHelpers.SaveIndexFile(fileName, WorshipListItems, UsageMode.Worship, SaveAllItems: false, Gf.PreviewItem.Format.FormatString, "");
             }
             catch
             {
@@ -366,7 +366,7 @@ public partial class FrmMain : Form
         }
     }
 
-    private static void AssignMediaText(ref ToolStripButton InButton, int InMediaOption)
+    private static void AssignMediaText(ToolStripButton InButton, int InMediaOption)
     {
         InButton.Text = InMediaOption switch
         {
@@ -1033,7 +1033,7 @@ public partial class FrmMain : Form
                     }
                     BibleText.Text = "";
                     BibleUserLookup.Text = "";
-                    Gf.LoadBiblePassagesFromTabIndex(TabBibleVersions.SelectedIndex, BookLookup, ref BibleText, Gf.HB_ShowVerses);
+                    Gf.LoadBiblePassagesFromTabIndex(TabBibleVersions.SelectedIndex, BookLookup, BibleText, Gf.HB_ShowVerses);
                     HB_SequentialListing = true;
                     ShowStatusBarSummary();
                     Cursor = Cursors.Default;
@@ -1052,7 +1052,7 @@ public partial class FrmMain : Form
                 }
                 BibleText.Text = "";
                 BibleUserLookup.Text = "";
-                Gf.LoadBiblePassagesFromTabIndex(TabBibleVersions.SelectedIndex, BookLookup, ref BibleText, Gf.HB_ShowVerses);
+                Gf.LoadBiblePassagesFromTabIndex(TabBibleVersions.SelectedIndex, BookLookup, BibleText, Gf.HB_ShowVerses);
                 HB_SequentialListing = true;
                 ShowStatusBarSummary();
                 Cursor = Cursors.Default;
@@ -1070,13 +1070,13 @@ public partial class FrmMain : Form
         {
             HB_SearchInProgress = true;
         }
-        if (Gf.LoadBibleBooksList(TabBibleVersions, ref BookLookup, HB_SearchInProgress, null))
+        if (Gf.LoadBibleBooksList(TabBibleVersions, BookLookup, HB_SearchInProgress, null))
         {
             Gf.Search.BibleVersionIndex = TabBibleVersions.SelectedIndex;
             if (BookLookup.SelectedIndex == 66 && Gf.Search.BibleQuery == null)
             {
                 Cursor = Cursors.WaitCursor;
-                Gf.RefreshBiblePassages(Gf.Search.BibleVersionIndex, BookLookup, ref BibleText, Gf.HB_ShowVerses);
+                Gf.RefreshBiblePassages(Gf.Search.BibleVersionIndex, BookLookup, BibleText, Gf.HB_ShowVerses);
                 Cursor = Cursors.Default;
             }
             HB_ReselectSame();
@@ -1283,7 +1283,7 @@ public partial class FrmMain : Form
     private string LoadWorshipList(int DataType, string InFileName)
     {
         Gf.Show.StartPresAt = 0;
-        string result = LoadIndexFile(DataType, InFileName, ref WorshipListItems, UsageMode.Worship, ref CurSessionNotes);
+        string result = LoadIndexFile(DataType, InFileName, WorshipListItems, UsageMode.Worship, ref CurSessionNotes);
         WriteDebugLog($"LoadWorshipList() completed - Items loaded in ListView: {WorshipListItems.Items.Count}");
         PreviewNotes.Text = CurSessionNotes;
         return result;
@@ -1292,7 +1292,7 @@ public partial class FrmMain : Form
     private void LoadPraiseBook(int DataType)
     {
         string inFileName = Gf.Paths.PraiseBookDir + Gf.OpenLists.PraiseBook + ".json";
-        LoadIndexFile(DataType, inFileName, ref PraiseBookItems, UsageMode.PraiseBook, ref CurPraiseBookNotes);
+        LoadIndexFile(DataType, inFileName, PraiseBookItems, UsageMode.PraiseBook, ref CurPraiseBookNotes);
     }
 
     /// <summary>
@@ -1300,7 +1300,7 @@ public partial class FrmMain : Form
     /// 2: only returns the header format data). Falls back to the v3.2 text format when the file is
     /// not an Axicultus XML list.
     /// </summary>
-    private string LoadIndexFile(int DataType, string InFileName, ref ListView InList, UsageMode InMode, ref string InNotes)
+    private string LoadIndexFile(int DataType, string InFileName, ListView InList, UsageMode InMode, ref string InNotes)
     {
         try
         {
@@ -1463,7 +1463,7 @@ public partial class FrmMain : Form
         Cursor = Cursors.Default;
     }
 
-    private bool InsertIndexFileItems(string InFileName, ref ListView InList, int AddToLocation, ref string InNotes)
+    private bool InsertIndexFileItems(string InFileName, ListView InList, int AddToLocation, ref string InNotes)
     {
         try
         {
@@ -1707,7 +1707,7 @@ public partial class FrmMain : Form
             try { if (System.IO.File.Exists(filePath)) fileSizeBefore = new System.IO.FileInfo(filePath).Length; } catch { }
             WriteDebugLog($"Saving to file: {filePath} (size before: {fileSizeBefore} bytes)");
 
-            bool saveResult = gfFileHelpers.SaveIndexFile(filePath, ref WorshipListItems, UsageMode.Worship, SaveAllItems: true, "", CurSessionNotes);
+            bool saveResult = gfFileHelpers.SaveIndexFile(filePath, WorshipListItems, UsageMode.Worship, SaveAllItems: true, "", CurSessionNotes);
 
             // Get file size AFTER save and count items in file
             WriteDebugLog($"Saved {WorshipListItems.Items.Count} list entries to {filePath}: {saveResult}");
@@ -1991,11 +1991,11 @@ public partial class FrmMain : Form
             PostitionBlackClearGapLabels();
             return;
         }
-        DisplayItemInfo(InItem, ref PreviewInfo);
+        DisplayItemInfo(InItem, PreviewInfo);
         ShowStatusBarSummary();
     }
 
-    private void DisplayItemInfo(SongSettings InItem, ref RichTextBox InTextBox)
+    private void DisplayItemInfo(SongSettings InItem, RichTextBox InTextBox)
     {
         InTextBox.Text = "";
         InTextBox.SelectionStart = 0;

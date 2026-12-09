@@ -561,12 +561,12 @@ internal partial class ImageTransitionControl : Control
 			DissolveTotal = DissolveCountX * DissolveCountY;
 		}
 
-		public void BuildTransitionsList(ref ToolStripComboBox InCombo)
+		public void BuildTransitionsList(ToolStripComboBox InCombo)
 		{
-			BuildTransitionsList(ref InCombo, TransitionTypes.None);
+			BuildTransitionsList(InCombo, TransitionTypes.None);
 		}
 
-		public void BuildTransitionsList(ref ToolStripComboBox InCombo, TransitionTypes SelectedTransition)
+		public void BuildTransitionsList(ToolStripComboBox InCombo, TransitionTypes SelectedTransition)
 		{
 			InCombo.Items.Clear();
 			for (int i = 0; i < 58; i++)
