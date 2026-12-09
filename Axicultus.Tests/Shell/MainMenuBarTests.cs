@@ -1933,10 +1933,11 @@ public class MainMenuBarTests
             "Preview lyrics rows should fill the scroller width like FrmMain docked RichTextBox controls");
         previewLyricsSurface.Should().Contain("Text=\"{Binding BodyText, Converter={StaticResource LyricWordWrapping}}\"",
             "Preview lyrics rows should show the full RichTextBox body without a separate page badge");
-        previewLyricsSurface.Should().Contain("DataContext.PreviewSelectionBackground",
-            "the current Preview lyrics row should use the active FrmMain slide accent");
-        previewLyricsSurface.Should().Contain("DataContext.PreviewSelectionForeground",
-            "the current Preview lyrics row should use white text on the active slide accent");
+        // a066: the picked slide's colours: the operator's slide colours, or SelectionTint with the default ones.
+        previewLyricsSurface.Should().Contain("DataContext.PreviewPickedBackground",
+            "the current Preview lyrics row should use the picked slide's background");
+        previewLyricsSurface.Should().Contain("DataContext.PreviewPickedForeground",
+            "the current Preview lyrics row should use the picked slide's text colour");
         previewLyricsSurface.Should().NotContain("<WrapPanel />");
         previewLyricsSurface.Should().NotContain("Width=\"180\"");
         previewLyricsSurface.Should().NotContain("MaxHeight=\"90\"");
