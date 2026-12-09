@@ -47,6 +47,13 @@ internal static partial class Program
             if (!pass) _failed++;
             Log("LIVEVIEW", (pass ? "PASS " : "FAIL ") + what);
         }
+        // a066: long text goes on to more slides by default: the copy's profile (saved off by the operator's defaults) has it on
+        // once, with the marker written.
+        Step("liveview text overflow default");
+        Ok(Gf.TextLayout.AutoTextOverflow && RegUtil.GetRegValue("options", "AutoTextOverflow", 0) == 1
+                && RegUtil.GetRegValue("options", TextLayoutOptions.AutoTextOverflowDefaultOnMarker, 0) == 1,
+            $"'텍스트 넘침 자동 처리' is on in the isolated profile ({Gf.TextLayout.AutoTextOverflow}; saved {RegUtil.GetRegValue("options", "AutoTextOverflow", -1)}, " +
+            $"marker {RegUtil.GetRegValue("options", TextLayoutOptions.AutoTextOverflowDefaultOnMarker, -1)})");
         var songs = Field<ListView>(form, "SongsList")!;
         var list = Field<ListView>(form, "WorshipListItems")!;
         if (!await ShowSongFolder(form, 3)) { Ok(false, "a songs folder with three songs or more"); return; }
@@ -286,7 +293,8 @@ internal static partial class Program
             $"over its picture, no preview item buttons; panel width {panel.Width}");
         GalleryShot(form, "FrmMain-a066-panel", "a066: item settings panel expanded (pinned)");
 
-        // 3.3: collapsed to a rail and back, by its own icons and by the View menu; the preview keeps its width.
+        // 3.3: collapsed to a rail by its own icon (a066: the icon collapses; the rail's icon opens the peek, its pin pins), back
+        // by the View menu, and off and on again by the menu; the preview keeps its width.
         Step("liveview panel collapse");
         int previewWidth = panes.SplitterDistance, panelWidth = panel.Width;
         Press(Field<Button>(form, "_settingsToggle")!);
@@ -296,7 +304,7 @@ internal static partial class Program
         Call(form, "SaveLiveViewState");
         int savedCollapsed = RegUtil.GetRegValue("settings", "ItemSettingsPanelShown", 1);
         GalleryShot(form, "FrmMain-a066-panel-collapsed", "a066: item settings panel collapsed to its rail");
-        Press(Field<Button>(form, "_settingsToggle")!);
+        settingsMenu.PerformClick();
         await Settle(500);
         bool backOk = panel.Visible && !settingsRail.Visible && panel.Width == panelWidth && form.ItemSettingsShown && settingsMenu.Checked && panes.SplitterDistance == previewWidth;
         settingsMenu.PerformClick();
@@ -307,7 +315,7 @@ internal static partial class Program
         Call(form, "SaveLiveViewState");
         int savedShown = RegUtil.GetRegValue("settings", "ItemSettingsPanelShown", 0);
         Ok(railOk && backOk && menuOff && form.ItemSettingsShown && panes.SplitterDistance == previewWidth && savedCollapsed == 0 && savedShown == 1,
-            $"the panel collapses to a {railWidth} px rail and back by its icon ({railOk}, {backOk}) and by the View menu ({menuOff}, {form.ItemSettingsShown}); " +
+            $"the panel collapses to a {railWidth} px rail by its icon and comes back by the View menu ({railOk}, {backOk}) and by the View menu ({menuOff}, {form.ItemSettingsShown}); " +
             $"the preview width kept ({panes.SplitterDistance}, was {previewWidth}); saved state {savedCollapsed} then {savedShown}");
 
         // 5.2: the preview collapses to its rail (expand, title, F8 · F11 · →) and comes back at its width.
@@ -315,7 +323,7 @@ internal static partial class Program
         Press(Field<Button>(form, "_previewToggle")!);
         await Settle(500);
         bool collapsed = panes.Panel1Collapsed && rail.Visible && !form.PreviewShown && !previewMenu.Checked
-            && new[] { "previewRailbtnToOutput", "previewRailbtnToOutputMoveNext", "previewRailbtnToLive", "previewExpand" }.All(name => rail.Controls.ContainsKey(name));
+            && new[] { "previewRailbtnToOutput", "previewRailbtnToOutputMoveNext", "previewRailbtnToLive", "previewExpand" }.All(name => rail.Controls.Find(name, true).Length == 1);
         Call(form, "SaveLiveViewState");
         int savedPreview = RegUtil.GetRegValue("settings", "PreviewPaneShown", 1);
         int savedWidth = (int)typeof(FrmMain).GetProperty("SavedPreviewWidth", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!;

@@ -191,6 +191,8 @@ internal static partial class Program
             && Math.Abs(pvw.Top - pgm.Top) <= 2 && OnScreen(pvwLabel).Bottom <= pvw.Top && OnScreen(pgmLabel).Bottom <= pgm.Top
             && pgm.Bottom <= OnScreen(strip).Top && OnScreen(grip).Bottom <= OnScreen(pvwLabel).Top && Fitted();
         bool labels = pvwLabel.Text == "다음 (F11)" && pgmLabel.Text == "송출";
+        Log("LIVEVIEW", "NOTE the output column's rows, docked from the last: " + string.Join("; ", grip.Parent!.Controls.Cast<Control>()
+            .Select((c, i) => $"{i} {c.Name} {c.Dock} {(c.Visible ? "" : "hidden ")}{c.Bounds}")));
         GalleryShot(form, "FrmMain-a066-two-lines", "a066: dragged up, two lines: the preview picture ('다음 (F11)') beside the live one ('송출'), over the strip");
         Rectangle pvwBefore = pvw;
         await Drag(-dip30 * 2); // no third size
