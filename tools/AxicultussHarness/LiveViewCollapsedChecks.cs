@@ -132,8 +132,9 @@ internal static partial class Program
 
         int buttonHeight = form.LogicalToDeviceUnits(26);
         int stripMiddle = OnScreen(strip).Top + strip.Height / 2;
-        var offCentre = new[] { nextSend, previousSend }.Where(b => b.Height != buttonHeight || Math.Abs(OnScreen(b).Top + b.Height / 2 - stripMiddle) > 1)
-            .Select(b => $"{b.Name} {b.Height} px at {OnScreen(b).Top + b.Height / 2} (strip middle {stripMiddle})").ToList();
+        var offCentre = new[] { nextSend, previousSend }.Where(b => b.Height != buttonHeight || Math.Abs(OnScreen(b).Top + b.Height / 2 - stripMiddle) > 1
+                || b.Parent!.Width < b.Width || b.Width < TextRenderer.MeasureText(b.Text, b.Font).Width || !OnScreen(strip).Contains(OnScreen(b)))
+            .Select(b => $"{b.Name} {b.Size} at {OnScreen(b)} in a {b.Parent!.Width} px host (strip {OnScreen(strip)}, middle {stripMiddle})").ToList();
         bool stripCollapsed = strip.Height == form.LogicalToDeviceUnits(56) && thumb.Visible; // one line: the strip with its thumbnail
         bool icons = Icon(previewToggle) == "chevron_left" && Icon(settingsToggle) == "panel_right_contract"
             && Icon(RailButton(previewRail, "previewExpand")) == "chevron_right" && Icon(RailButton(settingsRail, "itemSettingsRailOpen")) == "panel_right_expand"
@@ -141,7 +142,7 @@ internal static partial class Program
         await Layout(true, true);
         bool stripBack = strip.Height == form.LogicalToDeviceUnits(56) && thumb.Visible && thumb.Width == (strip.Height - strip.Padding.Vertical) * 16 / 9;
         Ok(offCentre.Count == 0 && stripCollapsed && stripBack && icons && titleBoth && titlePanel && TitleFits(),
-            $"the strip's buttons are 26 DIP in its middle ({string.Join("; ", offCentre)}); the strip is 56 DIP with its 16:9 thumbnail, the preview " +
+            $"the strip's buttons are 26 DIP, whole and shown, in its middle ({string.Join("; ", offCentre)}); the strip is 56 DIP with its 16:9 thumbnail, the preview " +
             $"collapsed to one line ({stripCollapsed}) and shown ({stripBack}); the toggles are Fluent icons ({icons}); the preview title's column fills it " +
             $"({titleBoth}, {titlePanel}, {TitleFits()}: {title.Columns[0].Width} of {title.Width})");
 

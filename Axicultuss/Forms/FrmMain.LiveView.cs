@@ -422,8 +422,9 @@ public partial class FrmMain
 
     private static Panel StripHost(Button button, DockStyle dock)
     {
-        var host = new Panel { Name = button.Name + "Host", Dock = dock, Width = button.Width };
+        var host = new Panel { Name = button.Name + "Host", Dock = dock };
         host.Controls.Add(button);
+        host.Width = button.Width; // (sized by AutoSize once it has a parent: the host was 0 wide and hid it)
         host.Resize += (_, _) => button.Top = (host.ClientSize.Height - button.Height) / 2;
         button.SizeChanged += (_, _) => host.Width = button.Width;
         return host;
