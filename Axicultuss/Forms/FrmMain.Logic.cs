@@ -1920,10 +1920,10 @@ public partial class FrmMain : Form
                     // known now: the output side follows it. Only a show-window load the main form has not
                     // seen yet counts: in the usual order (main form first) the show window's state still
                     // belongs to the previous live item, which may be the same file (listed twice, reload).
-                    if (Gf.LiveLoadSerial != liveLoadSerialSeen)
+                    if (Gf.PowerPointRuns.LiveLoadSerial != liveLoadSerialSeen)
                     {
                         ReconcileOutputWithLivePowerPoint();
-                        liveLoadSerialSeen = Gf.LiveLoadSerial;
+                        liveLoadSerialSeen = Gf.PowerPointRuns.LiveLoadSerial;
                     }
                 }
             }

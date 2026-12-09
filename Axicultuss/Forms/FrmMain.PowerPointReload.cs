@@ -13,16 +13,16 @@ public partial class FrmMain
     private async Task RefreshEditedLivePowerPointAsync()
     {
         if (checkingLivePowerPoint || Environment.TickCount64 < nextPowerPointFileCheck ||
-            Gf.LivePowerPointRunState != Gf.LivePowerPointRun.Started || Gf.LiveItem.Type != "P" ||
+            Gf.PowerPointRuns.LiveRun != Gf.LivePowerPointRun.Started || Gf.LiveItem.Type != "P" ||
             Gf.ShowLiveCam || Gf.LivePP.RunShowLost || PowerPointCallLimit.Current != null) return;
 
         var wrapper = Gf.LivePP;
         string path = Gf.LiveItem.Path;
         var opened = wrapper.GetRunSourceVersion(path, Gf.PowerpointList);
         if (opened == null) return;
-        int serial = Gf.LiveLoadSerial;
+        int serial = Gf.PowerPointRuns.LiveLoadSerial;
         bool StillLive() => !IsDisposed && !Disposing && Gf.Show.Running && !Gf.ShowLiveCam &&
-            serial == Gf.LiveLoadSerial && Gf.LivePowerPointRunState == Gf.LivePowerPointRun.Started &&
+            serial == Gf.PowerPointRuns.LiveLoadSerial && Gf.PowerPointRuns.LiveRun == Gf.LivePowerPointRun.Started &&
             IsPowerPointFile(Gf.LiveItem, path) && ReferenceEquals(wrapper, Gf.LivePP);
 
         checkingLivePowerPoint = true;
