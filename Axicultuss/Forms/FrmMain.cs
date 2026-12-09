@@ -3010,14 +3010,14 @@ public partial class FrmMain : Form
 
     private void SyncNativePowerPointSlide()
     {
-        if (!Gf.OutputScreen.Dual || Gf.LivePowerPointRunState != Gf.LivePowerPointRun.Started ||
+        if (!Gf.OutputScreen.Dual || Gf.PowerPointRuns.LiveRun != Gf.LivePowerPointRun.Started ||
             Gf.OutputItem.Type != "P" || Gf.LiveItem.Type != "P" ||
             !string.Equals(Gf.OutputItem.Path, Gf.LiveItem.Path, StringComparison.OrdinalIgnoreCase))
             return;
 
-        int loadSerial = Gf.LiveLoadSerial;
+        int loadSerial = Gf.PowerPointRuns.LiveLoadSerial;
         int? slide = Gf.LivePP.ReadRunSlideNumber();
-        if (!Gf.Show.Running || loadSerial != Gf.LiveLoadSerial ||
+        if (!Gf.Show.Running || loadSerial != Gf.PowerPointRuns.LiveLoadSerial ||
             !ApplyNativeSlidePosition(Gf.LiveItem, Gf.OutputItem, slide, flowLayoutOutputPowerPoint.SelectedSlide)) return;
 
         ShowDualMonitorPP_Preview(Gf.OutputItem);
@@ -3617,12 +3617,12 @@ public partial class FrmMain : Form
     // The output item path whose slide show the main form's own run (or an adopted run) drives, or null.
     private string mainPptRunItemPath;
 
-    // Counts the main form's loads of a PowerPoint output item; with Gf.LiveLoadSerial and the show window's
+    // Counts the main form's loads of a PowerPoint output item; with Gf.PowerPointRuns.LiveLoadSerial and the show window's
     // run state it names the situation an adopt was last tried for (tried once per situation).
     private int outputPowerpointLoadSerial;
     private string adoptTriedFor;
 
-    // Gf.LiveLoadSerial when the main form last looked at the show window's run state.
+    // Gf.PowerPointRuns.LiveLoadSerial when the main form last looked at the show window's run state.
     private int liveLoadSerialSeen;
 
     /// <summary>
@@ -3643,12 +3643,12 @@ public partial class FrmMain : Form
             return;
         }
         bool mainRuns = string.Equals(mainPptRunItemPath, Gf.OutputItem.Path, StringComparison.OrdinalIgnoreCase);
-        if (Gf.LivePowerPointRunState == Gf.LivePowerPointRun.Started && !mainRuns)
+        if (Gf.PowerPointRuns.LiveRun == Gf.LivePowerPointRun.Started && !mainRuns)
         {
             // Tried once per item load and show-window state, not on every key press; again on a later
             // slide change or key only while the item still has no slides (a busy PowerPoint may have
             // refused the first try, and with 0 slides "next" does nothing). Once taken, mainRuns is true.
-            string situation = outputPowerpointLoadSerial + "|" + Gf.LiveLoadSerial + "|" + Gf.LivePowerPointRunState;
+            string situation = outputPowerpointLoadSerial + "|" + Gf.PowerPointRuns.LiveLoadSerial + "|" + Gf.PowerPointRuns.LiveRun;
             if (situation == adoptTriedFor && Gf.OutputItem.TotalSlides > 0)
             {
                 return;
@@ -3670,7 +3670,7 @@ public partial class FrmMain : Form
             ShowStatusBarSummary();
             WriteDebugLog("ReconcileOutputWithLivePowerPoint: the main form follows the show window's run of '" + Gf.OutputItem.Path + "'");
         }
-        else if (Gf.LivePowerPointRunState == Gf.LivePowerPointRun.NotStarted && mainRuns)
+        else if (Gf.PowerPointRuns.LiveRun == Gf.LivePowerPointRun.NotStarted && mainRuns)
         {
             Gf.DropMainPowerpointRun(Gf.OutputItem, MainPPT);
             mainPptRunItemPath = null;
@@ -4704,7 +4704,7 @@ public partial class FrmMain : Form
                 }
                 // The show window's load at its start is of the item already on the output: nothing the main
                 // form's next item load has to reconcile with.
-                liveLoadSerialSeen = Gf.LiveLoadSerial;
+                liveLoadSerialSeen = Gf.PowerPointRuns.LiveLoadSerial;
                 FocusOutputArea();
                 return;
             }
@@ -7644,12 +7644,12 @@ public partial class FrmMain : Form
                     LiveShow.Remote_SongChanged(ReLoadIfCaptureDevice: false);
                     // The show window has just processed the current output item: its state is current.
                     ReconcileOutputWithLivePowerPoint();
-                    liveLoadSerialSeen = Gf.LiveLoadSerial;
+                    liveLoadSerialSeen = Gf.PowerPointRuns.LiveLoadSerial;
                     break;
                 case LiveShowAction.Remote_SlideChanged:
                     LiveShow.Remote_SlideChanged((int)InDirection);
                     ReconcileOutputWithLivePowerPoint();
-                    liveLoadSerialSeen = Gf.LiveLoadSerial;
+                    liveLoadSerialSeen = Gf.PowerPointRuns.LiveLoadSerial;
                     break;
                 case LiveShowAction.Remote_MessageAlertRequested:
                     LiveShow.Remote_MessageAlertRequested();
@@ -7682,7 +7682,7 @@ public partial class FrmMain : Form
                     // Loads the next / previous item in the show window (item keys, end of a deck).
                     LiveShow.Remote_MoveToItemChanged(InDirection);
                     ReconcileOutputWithLivePowerPoint();
-                    liveLoadSerialSeen = Gf.LiveLoadSerial;
+                    liveLoadSerialSeen = Gf.PowerPointRuns.LiveLoadSerial;
                     break;
                 case LiveShowAction.Remote_LiveBlackClearChanged:
                     LiveShow.Remote_LiveBlackClearChanged();
@@ -7713,7 +7713,7 @@ public partial class FrmMain : Form
                     // Loads the jumped-to item (or a gap item) in the show window.
                     LiveShow.Remote_SongJumpTo();
                     ReconcileOutputWithLivePowerPoint();
-                    liveLoadSerialSeen = Gf.LiveLoadSerial;
+                    liveLoadSerialSeen = Gf.PowerPointRuns.LiveLoadSerial;
                     break;
             }
         }

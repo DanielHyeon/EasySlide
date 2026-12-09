@@ -106,39 +106,39 @@ internal unsafe partial class Gf
 		/// </summary>
 		private static void ReportSlideShowRaiseError(PowerPoint InPPT, string itemPath, string runFailure)
 		{
-			if (reportPostedAtUtc != DateTime.MinValue && (DateTime.UtcNow - reportPostedAtUtc).TotalMilliseconds > ReportPostLostAfterMs)
+			if (raiseReport.PostedAtUtc != DateTime.MinValue && (DateTime.UtcNow - raiseReport.PostedAtUtc).TotalMilliseconds > ReportPostLostAfterMs)
 			{
 				// The posted report never ran (e.g. the main form's handle was recreated): report what was
 				// collected now, so a lost post cannot keep reports off for the rest of the session.
 				ReportPendingSlideShowRaiseError();
 			}
-			if (reportItemPath != null && !string.Equals(reportItemPath, itemPath, StringComparison.OrdinalIgnoreCase))
+			if (raiseReport.ItemPath != null && !string.Equals(raiseReport.ItemPath, itemPath, StringComparison.OrdinalIgnoreCase))
 			{
 				// Another item's results are still waiting for the posted report: they are complete.
 				ReportPendingSlideShowRaiseError();
 			}
-			reportItemPath = itemPath ?? "";
+			raiseReport.ItemPath = itemPath ?? "";
 			if (InPPT.SlideShowRaiseSkipped != null)
 			{
-				if (!slideShowRaiseSkippedLogged)
+				if (!raiseReport.SkippedLogged)
 				{
-					slideShowRaiseSkippedLogged = true;
+					raiseReport.SkippedLogged = true;
 					FrmMain.WriteDebugLog("RunPowerpointSong: slide show not brought to the front on purpose: " + InPPT.SlideShowRaiseSkipped + " (logged once per session)");
 				}
 			}
 			else if (InPPT.SlideShowRaiseError == null && InPPT.CurrentSlideShowWindow != IntPtr.Zero)
 			{
-				reportItemRaisedWindow = InPPT.CurrentSlideShowWindow;
+				raiseReport.RaisedWindow = InPPT.CurrentSlideShowWindow;
 			}
 			else if (InPPT.SlideShowRaiseError != null)
 			{
-				reportItemError = InPPT.SlideShowRaiseError;
+				raiseReport.Error = InPPT.SlideShowRaiseError;
 			}
 			if (runFailure != null)
 			{
-				reportItemRunFailure = runFailure;
+				raiseReport.RunFailure = runFailure;
 			}
-			if (reportPostedAtUtc != DateTime.MinValue)
+			if (raiseReport.PostedAtUtc != DateTime.MinValue)
 			{
 				return;
 			}
@@ -148,7 +148,7 @@ internal unsafe partial class Gf
 				ReportPendingSlideShowRaiseError();
 				return;
 			}
-			reportPostedAtUtc = DateTime.UtcNow;
+			raiseReport.PostedAtUtc = DateTime.UtcNow;
 			try
 			{
 				mainForm.BeginInvoke((MethodInvoker)ReportPendingSlideShowRaiseError);
@@ -159,27 +159,20 @@ internal unsafe partial class Gf
 			}
 		}
 
-		// The item whose run results wait for the posted report, and what its runs did.
-		private static string reportItemPath;
-		private static IntPtr reportItemRaisedWindow;
-		private static string reportItemError;
-		private static string reportItemRunFailure;
-		// When the report was posted; MinValue when none is waiting.
-		private static DateTime reportPostedAtUtc = DateTime.MinValue;
+		private static readonly SlideShowRaiseReport raiseReport = new();
 		private const int ReportPostLostAfterMs = 5000;
-		private static bool slideShowRaiseSkippedLogged;
 
 		private static void ReportPendingSlideShowRaiseError()
 		{
-			reportPostedAtUtc = DateTime.MinValue;
-			string error = reportItemError;
-			string runFailure = reportItemRunFailure;
-			IntPtr raisedWindow = reportItemRaisedWindow;
-			string itemPath = reportItemPath;
-			reportItemPath = null;
-			reportItemError = null;
-			reportItemRunFailure = null;
-			reportItemRaisedWindow = IntPtr.Zero;
+			raiseReport.PostedAtUtc = DateTime.MinValue;
+			string error = raiseReport.Error;
+			string runFailure = raiseReport.RunFailure;
+			IntPtr raisedWindow = raiseReport.RaisedWindow;
+			string itemPath = raiseReport.ItemPath;
+			raiseReport.ItemPath = null;
+			raiseReport.Error = null;
+			raiseReport.RunFailure = null;
+			raiseReport.RaisedWindow = IntPtr.Zero;
 			if (PowerPoint.IsTopMostWindow(raisedWindow))
 			{
 				return;
@@ -188,7 +181,7 @@ internal unsafe partial class Gf
 			{
 				FrmMain.WriteDebugLogThrottled("RunPowerpointSong: start the slide show", new InvalidOperationException(runFailure));
 				// A missing file has already been reported for this item in this show (ValidatePowerpointItem).
-				if (!missingFileReported.Contains(itemPath ?? ""))
+				if (!showNotices.MissingFile.Contains(itemPath ?? ""))
 				{
 					FrmMain.ReportErrorNotice(UiText.Format("gfPowerPoint", "ItemNotStarted", runFailure));
 				}
@@ -209,14 +202,9 @@ internal unsafe partial class Gf
 		/// </summary>
 		internal static void PowerPointItemLoading()
 		{
-			SlideShowRunCount++;
+			PowerPointRuns.SlideShowRunCount++;
 		}
 
-		/// <summary>
-		/// What the show window's last item load did with PowerPoint (set by FrmLaunchShow.LoadItem): None for
-		/// an item it did not run as a slide show (not a PowerPoint item, or a live camera show), Started or
-		/// NotStarted after RunPowerpointSong for a PowerPoint item.
-		/// </summary>
 		internal enum LivePowerPointRun
 		{
 			None,
@@ -224,7 +212,7 @@ internal unsafe partial class Gf
 			NotStarted
 		}
 
-		internal static LivePowerPointRun LivePowerPointRunState;
+		internal static readonly PowerPointRuns PowerPointRuns = new();
 
 		/// <summary>
 		/// The show window's run of the live PowerPoint item did not start (RunPowerpointSong failed). Together
@@ -232,13 +220,13 @@ internal unsafe partial class Gf
 		/// the run that puts the slides on the output in both monitor modes; in dual monitor mode the main form's
 		/// run only drives the same slide show. Remembered state only: PowerPoint is not asked.
 		/// </summary>
-		internal static bool LivePowerPointNotStarted => LivePowerPointRunState == LivePowerPointRun.NotStarted;
+		internal static bool LivePowerPointNotStarted => PowerPointRuns.LiveRun == LivePowerPointRun.NotStarted;
 
 		/// <summary>
 		/// The show window's run of the live PowerPoint item started, and a later call found its slide show gone
 		/// (ended in PowerPoint, Esc, closed, PowerPoint exited). Remembered state only.
 		/// </summary>
-		internal static bool LivePowerPointEnded => LivePowerPointRunState == LivePowerPointRun.Started && LivePP.RunShowLost;
+		internal static bool LivePowerPointEnded => PowerPointRuns.LiveRun == LivePowerPointRun.Started && LivePP.RunShowLost;
 
 		/// <summary>
 		/// The main form's PowerPoint wrapper (set by FrmMain at start-up), so the pre-load can attach it again
@@ -246,14 +234,7 @@ internal unsafe partial class Gf
 		/// </summary>
 		internal static PowerPoint MainFormPPT;
 
-		// Notices given in this show, so each is given once: ended slide show (per item and run), navigation
-		// error (per item), missing file (per item), file not pre-opened (per file). Cleared at show start and end.
-		private static string showLostReportedPath;
-		private static readonly HashSet<string> navigationErrorReported = [with(StringComparer.OrdinalIgnoreCase)];
-		private static readonly HashSet<string> missingFileReported = [with(StringComparer.OrdinalIgnoreCase)];
-		private static readonly HashSet<string> preloadFailureReported = [with(StringComparer.OrdinalIgnoreCase)];
-		private static bool attachFailureReported;
-		private static bool powerpointMaxFilesReported;
+		private static readonly PowerPointShowNotices showNotices = new();
 
 		/// <summary>
 		/// True the first time in this show the worship list is found to hold more PowerPoint files than
@@ -261,31 +242,24 @@ internal unsafe partial class Gf
 		/// </summary>
 		internal static bool FirstPowerpointMaxFilesReport()
 		{
-			if (powerpointMaxFilesReported)
+			if (showNotices.PowerpointMaxFiles)
 			{
 				return false;
 			}
-			powerpointMaxFilesReported = true;
+			showNotices.PowerpointMaxFiles = true;
 			return true;
 		}
-
-		/// <summary>
-		/// Counts the show window's item loads (FrmLaunchShow.LoadItem). The main form uses it to tell whether
-		/// the show window's PowerPoint run state belongs to a load it has not seen yet, and not to an earlier
-		/// load of the same file.
-		/// </summary>
-		internal static int LiveLoadSerial;
 
 		/// <summary>
 		/// True the first time in this show the main form's PowerPoint reference could not be attached again.
 		/// </summary>
 		internal static bool FirstAttachFailureReport()
 		{
-			if (attachFailureReported)
+			if (showNotices.AttachFailure)
 			{
 				return false;
 			}
-			attachFailureReported = true;
+			showNotices.AttachFailure = true;
 			return true;
 		}
 
@@ -295,13 +269,8 @@ internal unsafe partial class Gf
 		/// </summary>
 		internal static void ResetPowerPointShowState()
 		{
-			attachFailureReported = false;
-			powerpointMaxFilesReported = false;
-			LivePowerPointRunState = LivePowerPointRun.None;
-			showLostReportedPath = null;
-			navigationErrorReported.Clear();
-			missingFileReported.Clear();
-			preloadFailureReported.Clear();
+			showNotices.Clear();
+			PowerPointRuns.LiveRun = LivePowerPointRun.None;
 		}
 
 		/// <summary>
@@ -309,7 +278,7 @@ internal unsafe partial class Gf
 		/// </summary>
 		internal static bool FirstMissingFileReport(string path)
 		{
-			return missingFileReported.Add(path ?? "");
+			return showNotices.MissingFile.Add(path ?? "");
 		}
 
 		/// <summary>
@@ -317,7 +286,7 @@ internal unsafe partial class Gf
 		/// </summary>
 		internal static bool FirstPreloadFailureReport(string path)
 		{
-			return preloadFailureReported.Add(path ?? "");
+			return showNotices.PreloadFailure.Add(path ?? "");
 		}
 
 		/// <summary>
@@ -331,7 +300,7 @@ internal unsafe partial class Gf
 			if (error != null)
 			{
 				FrmMain.WriteDebugLogThrottled("PowerPoint slide movement", error);
-				if (navigationErrorReported.Add(InItem?.Path ?? ""))
+				if (showNotices.NavigationError.Add(InItem?.Path ?? ""))
 				{
 					FrmMain.ReportErrorNotice(UiText.Format("gfPowerPoint", "SlideNotMoved", error.GetBaseException().Message));
 				}
@@ -355,7 +324,7 @@ internal unsafe partial class Gf
 		{
 			if (!LivePowerPointEnded)
 			{
-				return LivePowerPointRunState == LivePowerPointRun.Started;
+				return PowerPointRuns.LiveRun == LivePowerPointRun.Started;
 			}
 			LivePP.RefreshRunShowState();
 			if (LivePowerPointEnded)
@@ -380,7 +349,7 @@ internal unsafe partial class Gf
 			{
 				return;
 			}
-			if (!ReferenceEquals(InPPT, LivePP) && LivePowerPointRunState == LivePowerPointRun.Started && !LivePP.RunShowLost)
+			if (!ReferenceEquals(InPPT, LivePP) && PowerPointRuns.LiveRun == LivePowerPointRun.Started && !LivePP.RunShowLost)
 			{
 				LivePP.RefreshRunShowState();
 			}
@@ -389,11 +358,11 @@ internal unsafe partial class Gf
 				FrmMain.frmMain?.LivePowerPointEnded();
 			}
 			string path = InItem?.Path ?? "";
-			if (string.Equals(showLostReportedPath, path, StringComparison.OrdinalIgnoreCase))
+			if (string.Equals(showNotices.ShowLostPath, path, StringComparison.OrdinalIgnoreCase))
 			{
 				return;
 			}
-			showLostReportedPath = path;
+			showNotices.ShowLostPath = path;
 			FrmMain.WriteDebugLog("PowerPoint: the slide show of '" + path + "' is no longer running (ended or closed in PowerPoint)");
 			FrmMain.ReportErrorNotice(UiText.Format("gfPowerPoint", "ShowNoLongerRunning", Path.GetFileName(path)));
 		}
@@ -448,12 +417,6 @@ internal unsafe partial class Gf
 		{
 			SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 		}
-
-		/// <summary>
-		/// Counts the slide show runs (RunPowerpointSong). A delayed lowering of the slide show windows
-		/// (FrmLaunchShow, after a non-PowerPoint item) is dropped when a slide show was run since it was asked for.
-		/// </summary>
-		internal static int SlideShowRunCount;
 
 		/// <summary>
 		/// Tells the wrapper which monitor the output goes to (the monitor holding most of the output area
@@ -547,7 +510,7 @@ internal unsafe partial class Gf
 				gfFileHelpers.PreLoadPowerpointFiles(LivePP, WorshipSongs);
 			}
 			ResetPowerpointVerses(InItem);
-			SlideShowRunCount++;
+			PowerPointRuns.SlideShowRunCount++;
 			// Dual monitor show only: there the show window is transparent over a PowerPoint item, so the
 			// slide show must sit above other applications' windows on the output monitor. In single monitor
 			// mode the show window covers the screen and keeps itself on top with its own timer.
@@ -629,7 +592,7 @@ internal unsafe partial class Gf
 		private static int RunPowerpointSongCalls(SongSettings InItem, PowerPoint InPPT, int StartingSlide)
 		{
 			// A new slide show runs: its end, when a later call finds it gone, is reported again.
-			showLostReportedPath = null;
+			showNotices.ShowLostPath = null;
 			if (StartingSlide < 2)
 			{
 				InPPT.First();

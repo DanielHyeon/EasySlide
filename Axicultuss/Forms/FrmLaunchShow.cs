@@ -409,7 +409,7 @@ namespace Axicultus;
 		/// </summary>
 		internal void ResumeStartedPowerPointItem()
 		{
-			if (!Gf.Show.Running || Gf.LiveItem.Type != "P" || Gf.LivePowerPointRunState != Gf.LivePowerPointRun.Started
+			if (!Gf.Show.Running || Gf.LiveItem.Type != "P" || Gf.PowerPointRuns.LiveRun != Gf.LivePowerPointRun.Started
 				|| Gf.LivePP.RunShowLost || !IsHandleCreated || IsDisposed)
 			{
 				return;
@@ -465,7 +465,7 @@ namespace Axicultus;
 					lowerSlideShowsTimer = null;
 				};
 			}
-			lowerSlideShowsRunCount = Gf.SlideShowRunCount;
+			lowerSlideShowsRunCount = Gf.PowerPointRuns.SlideShowRunCount;
 			lowerSlideShowsDeadline = DateTime.UtcNow.AddMilliseconds(LowerSlideShowsMaxWaitMs);
 			lowerSlideShowsTimer.Stop();
 			lowerSlideShowsTimer.Start();
@@ -473,7 +473,7 @@ namespace Axicultus;
 
 		private void LowerSlideShowsTimer_Tick(object sender, EventArgs e)
 		{
-			if (lowerSlideShowsRunCount != Gf.SlideShowRunCount || !Gf.Show.Running)
+			if (lowerSlideShowsRunCount != Gf.PowerPointRuns.SlideShowRunCount || !Gf.Show.Running)
 			{
 				// A PowerPoint item followed (its slide show is up again), or the show ended (it lowers them).
 				lowerSlideShowsTimer.Stop();
@@ -1390,7 +1390,7 @@ namespace Axicultus;
 				}
 				// An item this window did not run as a slide show (live camera show) moves no deck: LivePP's run
 				// is an earlier item's.
-				if (Gf.LivePowerPointRunState != Gf.LivePowerPointRun.None)
+				if (Gf.PowerPointRuns.LiveRun != Gf.LivePowerPointRun.None)
 				{
 					Gf.LivePP.ImplementPowerpointSlideMovement(ref InItem.CurSlide, InItem.TotalSlides, (OfficeLibKeys)Keys.None, InItem.CurSlide);
 					Gf.ReportPowerpointNavigation(Gf.LivePP, InItem);
@@ -1555,7 +1555,7 @@ namespace Axicultus;
 				}
 				else if (InDirection == KeyDirection.NextOne && InItem.CurItemNo < Gf.TotalWorshipListItems && InItem.CurSlide >= InItem.TotalSlides)
 				{
-					if (InItem.Type == "P" && Gf.LivePowerPointRunState != Gf.LivePowerPointRun.None)
+					if (InItem.Type == "P" && Gf.PowerPointRuns.LiveRun != Gf.LivePowerPointRun.None)
 					{
 						int powerpointSlideNumber = Gf.LivePP.ImplementPowerpointSlideMovement(ref InItem.CurSlide, InItem.TotalSlides, (OfficeLibKeys)Gf.ReMapKeyDirectionToPowerpoint(InDirection));
 						// The end of the item, so the next item: PowerPoint reached the end of the show (-1, also
@@ -1583,7 +1583,7 @@ namespace Axicultus;
 					return;
 				}
 				// An item this window did not run as a slide show (live camera show) moves no deck.
-				if (Gf.LivePowerPointRunState != Gf.LivePowerPointRun.None)
+				if (Gf.PowerPointRuns.LiveRun != Gf.LivePowerPointRun.None)
 				{
 					Gf.LivePP.ImplementPowerpointSlideMovement(ref InItem.CurSlide, InItem.TotalSlides, (OfficeLibKeys)Gf.ReMapKeyDirectionToPowerpoint(InDirection));
 					Gf.ReportPowerpointNavigation(Gf.LivePP, InItem);
@@ -1654,8 +1654,8 @@ namespace Axicultus;
 			FrmMain.frmMain?.CloseMediaPlayer();
 			string itemTypeCode = DataUtil.Left(InIDString, 1);
 			// Set again below when this item runs a slide show. The serial tells the main form this state is new.
-			Gf.LivePowerPointRunState = Gf.LivePowerPointRun.None;
-			Gf.LiveLoadSerial++;
+			Gf.PowerPointRuns.LiveRun = Gf.LivePowerPointRun.None;
+			Gf.PowerPointRuns.LiveLoadSerial++;
 			if (itemTypeCode == "P")
 			{
 				// Before any PowerPoint work: a lowering still waiting after a non-PowerPoint item must not run.
@@ -1725,7 +1725,7 @@ namespace Axicultus;
 				Gf.FormatText(InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);
 				InItem.TotalSlides = Gf.RunPowerpointSong(InItem, Gf.LivePP, StartingSlide);
 				bool slideShowStarted = Gf.LivePP.LastRunStarted;
-				Gf.LivePowerPointRunState = slideShowStarted ? Gf.LivePowerPointRun.Started : Gf.LivePowerPointRun.NotStarted;
+				Gf.PowerPointRuns.LiveRun = slideShowStarted ? Gf.LivePowerPointRun.Started : Gf.LivePowerPointRun.NotStarted;
 				ResetMediaSettings();
 				if (slideShowStarted)
 				{
