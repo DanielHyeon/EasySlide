@@ -168,14 +168,14 @@ public sealed class BibleVersionCatalogTests
     }
 
     [Fact]
-    public void DiscoveryFindsInstalledSqliteAndLegacyExtensionsAndSkipsListedFiles()
+    public void DiscoveryFindsOnlySqliteFilesAndSkipsListedFiles()
     {
         using var folder = new TemporaryBibleDirectory();
-        foreach (string name in new[] { "new.DB", "legacy.mdb", "listed.db", "notes.txt" })
+        foreach (string name in new[] { "new.DB", "new.mdb", "listed.db", "notes.txt" })
             File.WriteAllText(Path.Combine(folder.DirectoryPath, name), "");
         var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "LISTED.DB", "catalog.db" };
         var names = FrmOptions.FindUnlistedBibleFiles(folder.DirectoryPath, listed).Select(Path.GetFileName).Order();
-        Assert.Equal(new[] { "legacy.mdb", "new.DB" }, names);
+        Assert.Equal(new[] { "new.DB" }, names);
     }
 
     [Fact]

@@ -1,4 +1,3 @@
-//using NetOffice.DAOApi;
 using System;
 using System.ComponentModel;
 using System.Data;
@@ -36,8 +35,6 @@ namespace Axicultus;
 				SongsList.Sorting = SortOrder.None;
 				if (datatable.Rows.Count > 0)
 				{
-					//recordSet.MoveFirst();
-					//while (!recordSet.EOF)
 					foreach (DataRow dr in datatable.Rows)
 					{
 						originalFolderNumber = DataUtil.ObjToInt(dr["OldFolder"]);

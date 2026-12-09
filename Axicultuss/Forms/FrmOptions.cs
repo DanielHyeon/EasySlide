@@ -1,4 +1,3 @@
-//using NetOffice.DAOApi;
 using System;
 using System.ComponentModel;
 using System.Drawing;
@@ -1028,9 +1027,7 @@ public partial class FrmOptions : Form
     {
         foreach (string path in Directory.EnumerateFiles(directory))
         {
-            string extension = Path.GetExtension(path);
-            if ((extension.Equals(".db", StringComparison.OrdinalIgnoreCase) ||
-                 extension.Equals(".mdb", StringComparison.OrdinalIgnoreCase)) && !listedFiles.Contains(Path.GetFileName(path)))
+            if (Path.GetExtension(path).Equals(".db", StringComparison.OrdinalIgnoreCase) && !listedFiles.Contains(Path.GetFileName(path)))
                 yield return path;
         }
     }

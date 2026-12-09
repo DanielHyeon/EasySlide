@@ -263,6 +263,9 @@ namespace Axicultus;
 			transaction.Commit();
 		}
 
+		internal static string SongsDatabaseBackupFileName(string root, DateTime now, int backupNumber) =>
+			$@"{root}Admin\Database\AxicultusDb{now:-yyyy-MM-dd-}{backupNumber}.db";
+
 		public static string RestoreOriginalSongsDatabase()
 		{
 			string bundledDatabasePath = ProductStorage.SongDatabaseIn(Path.Combine(Application.StartupPath, "Sys"));
@@ -277,11 +280,11 @@ namespace Axicultus;
 					string dBFileName = Paths.MainDbFile;
 					if (File.Exists(dBFileName))
 					{
-						dBFileName = $@"{Paths.Root}Admin\Database\{Path.GetFileNameWithoutExtension("AxicultusDb.mdb")}{DateTime.Now.ToString("-yyyy-MM-dd-")}{backupNumber}{Path.GetExtension("AxicultusDb.db")}";
+						dBFileName = SongsDatabaseBackupFileName(Paths.Root, DateTime.Now, backupNumber);
 						while (File.Exists(dBFileName))
 						{
 							backupNumber++;
-							dBFileName = $@"{Paths.Root}Admin\Database\{Path.GetFileNameWithoutExtension("AxicultusDb.mdb")}{DateTime.Now.ToString("-yyyy-MM-dd-")}{backupNumber}{Path.GetExtension("AxicultusDb.db")}";
+							dBFileName = SongsDatabaseBackupFileName(Paths.Root, DateTime.Now, backupNumber);
 						}
 					}
 					else

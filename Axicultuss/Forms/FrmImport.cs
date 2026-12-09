@@ -1,4 +1,3 @@
-//using NetOffice.DAOApi;
 using Axicultus.Properties;
 using System;
 using System.ComponentModel;
@@ -182,8 +181,6 @@ public partial class FrmImport : Form
 			{
 				return;
 			}
-			//recordset.MoveFirst();
-			//while (!recordset.EOF)
 			foreach (DataRow dr in dt.Rows)
 			{
 				EsfFolderNames[DataUtil.GetDataInt(dr, "FolderNo")] = DataUtil.GetDataString(dr, "name");
@@ -195,7 +192,6 @@ public partial class FrmImport : Form
 				{
 					ImportFolderList.Items.Add(DataUtil.GetDataString(dr, "name"));
 				}
-				//recordset.MoveNext();
 			}
 		}
 
@@ -296,7 +292,7 @@ public partial class FrmImport : Form
 
 		private void LocationBtn_Click(object sender, EventArgs e)
 		{
-			OpenFileDialog1.Filter = UiText.Format(nameof(FrmImport), "ImportFilter", "*.esf,*.est,*.esn,*.xml,*.json", "*.esf;*.est;*.esn;*.xml;*.json", "*.mdb");
+			OpenFileDialog1.Filter = UiText.Format(nameof(FrmImport), "ImportFilter", "*.esf,*.est,*.esn,*.xml,*.json", "*.esf;*.est;*.esn;*.xml;*.json");
 			OpenFileDialog1.InitialDirectory = Gf.Paths.ImportFromDir;
 			OpenFileDialog1.AddExtension = true;
 			OpenFileDialog1.DefaultExt = "*.xml";
@@ -351,9 +347,6 @@ public partial class FrmImport : Form
 					case ".json":
 						ImportExchangeFile(importPath);
 						break;
-					case ".mdb":
-						AccessHelper(importPath);
-						break;
 					default:
 						MessageBox.Show(UiText.Get(nameof(FrmImport), "InvalidExtension"));
 						break;
@@ -397,7 +390,6 @@ public partial class FrmImport : Form
 
 				// GetDbConnection opens a new connection for each call, so this method owns it.
 				using DbConnection connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
-				//Database daoDb = DbDaoController.GetDaoDb(Gf.Paths.MainDbConnection);
 
 				foreach (DataRow row in dataTable.Rows)
 				{
@@ -544,11 +536,6 @@ public partial class FrmImport : Form
 			SongsList.Update();
 			MessageBox.Show(UiText.Format(nameof(FrmImport), "CompletedSummary", summary));
 			ProgressBar1.Visible = false;
-			string strExt = Path.GetExtension(tbImportFrom.Text).ToLower();
-			if (strExt == ".mdb")
-			{
-				tbImportFrom.Text = "";
-			}
 		}
 
 		private int GetImportFolderNumber(string InFolderName)
@@ -873,185 +860,6 @@ public partial class FrmImport : Form
 			}
 		}
 
-		private void AccessHelper(string ImportFileName)
-		{
-			string strExt = Path.GetExtension(ImportFileName).ToLower();
-			if (strExt == ".mdb")
-			{
-				using FrmImportAccessHelper frmImportAccessHelper = new(ImportFileName);
-				if (frmImportAccessHelper.ShowDialog() == DialogResult.OK)
-				{
-					Update();
-					Import_AccessDatabase(ImportFileName, frmImportAccessHelper.Columns);
-					Update();
-				}
-			}
-		}
-
-		private void Import_AccessDatabase(string ImportFileName, AccessImportColumns columns)
-		{
-			int rowNo = 0;
-			ListViewItem listViewItem = new();
-			bool songRequired = false;
-			SongsUpdated = 0;
-			SongsNew = 0;
-			Cursor = Cursors.WaitCursor;
-			SongsList.Items.Clear();
-			ProgressBar1.Visible = true;
-			ProgressBar1.Value = 0;
-			int totalRows = 0;
-
-			using DataTable dataTable = DbController.GetDataTable(DbController.ConnectionStringForFile(ImportFileName, readOnly: true), "select * from " + DbController.QuoteIdentifier(columns.Table));
-			if (dataTable == null)
-			{
-				ProgressBar1.Visible = false;
-				Cursor = Cursors.Default;
-				MessageBox.Show(UiText.Get(nameof(FrmImportAccessHelper), "ReadError"));
-				return;
-			}
-			if (dataTable.Rows.Count <= 0)
-			{
-				// (an empty table: the wait cursor and the progress bar do not stay)
-				ProgressBar1.Visible = false;
-				Cursor = Cursors.Default;
-				return;
-			}
-
-			totalRows = dataTable.Rows.Count;
-
-			listViewItem = SongsList.Items.Add(UiText.Get(nameof(FrmImport), "Importing"));
-			int progressPercent = 0;
-			int folderNumber = Gf.GetFolderNumber(SongFolder.SelectedItems[0].Text);
-
-			using DbConnection connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
-
-			foreach (DataRow dr in dataTable.Rows)
-			{
-				songRequired = false;
-				int? existingId = null;
-				rowNo++;
-				progressPercent = rowNo * 100 / totalRows;
-				ProgressBar1.Value = ((progressPercent > 100) ? 100 : progressPercent);
-
-				Invalidate();
-
-				ProgressBar1.Invalidate();
-
-				if (LoadExternalAccessDatabaseToItem(ImportItem, dr, columns))
-				{
-					listViewItem = SongsList.Items.Add(Convert.ToString(rowNo));
-					listViewItem.SubItems.Add(ImportItem.Title);
-
-					songRequired = true;
-					ImportItem.FolderNo = folderNumber;
-					existingId = SongQueries.FindImportSongId(connection, folderNumber, ImportItem.Title);
-				}
-				else
-				{
-					// The row could not be read (e.g. a mapped column is missing): skip it.
-					continue;
-				}
-
-				if (existingId.HasValue)
-				{
-					CurSongID = existingId.Value;
-					if (OptImport0.Checked)
-					{
-						songRequired = false;
-					}
-					else if (OptImport1.Checked)
-					{
-						CurSongID = -1;
-					}
-				}
-				else
-				{
-					CurSongID = -1;
-				}
-
-
-				SaveSong(songRequired, CurSongID, ImportItem, listViewItem, ref SongsNew, ref SongsUpdated);
-
-				SongsList.Items[SongsList.Items.Count - 1].EnsureVisible();
-				SongsList.Update();
-			}
-
-			ProgressBar1.Value = 100;
-			Show_Import_Result();
-
-			Cursor = Cursors.Default;
-		}
-
-		internal static bool LoadExternalAccessDatabaseToItem(SongSettings InItem, DataRow row, AccessImportColumns columns)
-		{
-			try
-			{
-				InItem.Title = DataUtil.GetDataString(row, columns.Title);
-				InItem.Title2 = DataUtil.GetDataString(row, columns.Title2);
-				// The overload that throws on an unknown column would skip every row when no number column was picked.
-				InItem.SongNumber = DataUtil.GetDataInt(row, columns.SongNumber, Minus1IfBlank: false);
-				InItem.CompleteLyrics = GetMergedSongLyrics(row, columns.Lyrics);
-				InItem.Copyright = DataUtil.GetDataString(row, columns.Copyright);
-				InItem.Show_LicAdminInfo1 = DataUtil.GetDataString(row, columns.Admin1);
-				InItem.Show_LicAdminInfo2 = DataUtil.GetDataString(row, columns.Admin2);
-				InItem.Notations = DataUtil.GetDataString(row, "msc");
-				InItem.Capo = DataUtil.GetDataInt(row, "capo", Minus1IfBlank: true);
-				InItem.SongSequence = DataUtil.GetDataString(row, "Sequence");
-				InItem.Writer = DataUtil.GetDataString(row, columns.Writer);
-				InItem.Book_Reference = DataUtil.GetDataString(row, columns.BookReference);
-				InItem.User_Reference = DataUtil.GetDataString(row, columns.UserReference);
-				InItem.Timing = DataUtil.GetDataString(row, columns.Timing);
-				InItem.MusicKey = DataUtil.GetDataString(row, columns.Key);
-				InItem.Format.FormatString = "";
-				return true;
-			}
-			catch
-			{
-				return false;
-			}
-		}
-
-		private static string GetMergedSongLyrics(DataRow row, string[] lyricsColumns)
-		{
-			string mergedLyrics = "";
-			foreach (string column in lyricsColumns)
-			{
-				string columnText = DataUtil.TrimEnd(DataUtil.GetDataString(row, column));
-				if (columnText != "")
-				{
-					mergedLyrics = mergedLyrics + columnText + "\n\n";
-				}
-			}
-			return DataUtil.TrimEnd(mergedLyrics);
-		}
-
-		private void BtnImportHelper_Click(object sender, EventArgs e)
-		{
-			if (DataUtil.Trim(tbImportFrom.Text) == "")
-			{
-				MessageBox.Show(UiText.Get(nameof(FrmImport), "HelperNoFile"));
-				return;
-			}
-			if (SongFolder.SelectedItems.Count < 1)
-			{
-				MessageBox.Show(UiText.Get(nameof(FrmImport), "HelperNoFolder"));
-				return;
-			}
-			string importPath = DataUtil.Trim(tbImportFrom.Text);
-			if (!File.Exists(importPath))
-			{
-				MessageBox.Show(UiText.Get(nameof(FrmImport), "HelperFileMissing"));
-			}
-			else if (string.Equals(Path.GetExtension(importPath), ".mdb", StringComparison.OrdinalIgnoreCase))
-			{
-				AccessHelper(importPath);
-			}
-			else
-			{
-				MessageBox.Show(UiText.Get(nameof(FrmImport), "HelperNotAccess"));
-			}
-		}
-
 		private void FrmImport_KeyUp(object sender, KeyEventArgs e)
 		{
 			if (e.Control && e.KeyCode == Keys.T)
@@ -1109,7 +917,6 @@ public partial class FrmImport : Form
 						int? existingId = SongQueries.FindImportSongId(connection, folderNumber, ImportItem.Title);
 						if (existingId.HasValue)
 						{
-							//recordset.MoveFirst();
 							CurSongID = existingId.Value;
 							if (OptImport0.Checked)
 							{

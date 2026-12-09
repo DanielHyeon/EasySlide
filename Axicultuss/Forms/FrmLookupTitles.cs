@@ -1,4 +1,3 @@
-//using NetOffice.DAOApi;
 using System;
 using System.ComponentModel;
 using System.Data;
@@ -41,8 +40,6 @@ namespace Axicultus;
 					"select Title_1, SongID, FolderNo, Book_Reference, User_Reference from SONG where title_1 like @title and folderno > 0 order by cjk_strokecount", ("@title", SelectedTitle));
 				if (datatable.Rows.Count>0)
 				{
-					//recordSet.MoveFirst();
-					//while (!recordSet.EOF)
 					foreach(DataRow dr in datatable.Rows)
 					{
 						listViewItem = SongsList.Items.Add(DataUtil.ObjToString(dr["Title_1"]));
@@ -50,7 +47,6 @@ namespace Axicultus;
 						listViewItem.SubItems.Add(Gf.Folders[DataUtil.ObjToInt(dr["FolderNo"])].Name);
 						listViewItem.SubItems.Add(DataUtil.ObjToString(dr["Book_Reference"]));
 						listViewItem.SubItems.Add(DataUtil.ObjToString(dr["User_Reference"]));
-						//recordSet.MoveNext();
 					}
 				}
 			}

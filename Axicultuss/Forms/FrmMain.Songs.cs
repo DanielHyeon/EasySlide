@@ -1157,9 +1157,6 @@ public partial class FrmMain
                 const string songListTabs = "\\pard\\tx1200\\tx3500\\tx8200\\tx9000 ";
                 string rtfHeader = "{\\rtf1\\ansi\\ansicpg1252\\deff0\\deflang1033{\\fonttbl{\\f0\\fnil\\fcharset0 Microsoft Sans Serif;}}\\viewkind1\\uc1\\pard\\f0\\fs24\\margr600\\margl1000\\margt900\\margb1000\\cols2\\colno1\\colw4650\\colsr750\\colno2\\colw4650 ";
 
-                //Recordset tableRecordSet = DbDaoController.GetTableRecordSet(Gf.Paths.MainDbConnection, "SONG");
-                //tableRecordSet.Index = "PrimaryKey";
-
                 streamWriter.Write(rtfHeader);
                 streamWriter.Write(DataUtil.UnicodeToAscii_RTF("\\b1\\ul " + SongFolder.Text + "\\b0\\ulnone " + Gf.RTFNewLine));
                 streamWriter.Write(DataUtil.UnicodeToAscii_RTF(Gf.RTFNewLine));

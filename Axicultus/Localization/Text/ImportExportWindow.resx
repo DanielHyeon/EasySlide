@@ -10,19 +10,12 @@
   <data name="Source" xml:space="preserve"><value>Source</value></data>
   <data name="File" xml:space="preserve"><value>File</value></data>
   <data name="Folder" xml:space="preserve"><value>Folder</value></data>
-  <data name="AccessTable" xml:space="preserve"><value>Access Table</value></data>
   <data name="SongTitle" xml:space="preserve"><value>Title</value></data>
-  <data name="LyricsMerge" xml:space="preserve"><value>Lyrics Merge</value></data>
-  <data name="AltTitle" xml:space="preserve"><value>Alt Title</value></data>
-  <data name="SongNumber" xml:space="preserve"><value>Song No.</value></data>
-  <data name="Writer" xml:space="preserve"><value>Writer</value></data>
-  <data name="LoadSchemaTip" xml:space="preserve"><value>Load MDB schema</value></data>
   <data name="Copyright" xml:space="preserve"><value>Copyright</value></data>
   <data name="Key" xml:space="preserve"><value>Key</value></data>
   <data name="Timing" xml:space="preserve"><value>Timing</value></data>
   <data name="BookRef" xml:space="preserve"><value>Book Ref.</value></data>
   <data name="UserRef" xml:space="preserve"><value>User Ref.</value></data>
-  <data name="Admin" xml:space="preserve"><value>Admin</value></data>
   <data name="SourceFolders" xml:space="preserve"><value>Source Folders</value></data>
   <data name="Songs" xml:space="preserve"><value>Songs</value></data>
   <data name="Target" xml:space="preserve"><value>Target</value></data>
@@ -42,7 +35,6 @@
   <data name="Browse" xml:space="preserve"><value>Browse</value></data>
   <data name="Export" xml:space="preserve"><value>Export</value></data>
   <data name="Close" xml:space="preserve"><value>Close</value></data>
-  <data name="FilterAccessDatabase" xml:space="preserve"><value>Access Database</value></data>
   <data name="FilterAllFiles" xml:space="preserve"><value>All files</value></data>
   <data name="ImportFolderDescription" xml:space="preserve"><value>Select a folder containing .txt, .doc, or .docx files.</value></data>
   <data name="HtmlExportFolderDescription" xml:space="preserve"><value>Select an HTML export folder.</value></data>

@@ -141,6 +141,14 @@ public sealed class ProductIdentityTests
     }
 
     [Fact]
+    public void SongsDatabaseBackupKeepsItsFileName()
+    {
+        // The name the backup had while it was built from "AxicultusDb.mdb".
+        Assert.Equal(@"C:\Root\Admin\Database\AxicultusDb-2026-12-09-3.db",
+            Gf.SongsDatabaseBackupFileName(@"C:\Root\", new DateTime(2026, 12, 9, 23, 59, 0), 3));
+    }
+
+    [Fact]
     public void ClearedIntermediateProfileDoesNotResurrectOriginalValues()
     {
         string sandbox = @"Software\Axicultus.Tests\" + Guid.NewGuid().ToString("N");

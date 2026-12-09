@@ -1,4 +1,3 @@
-//using NetOffice.DAOApi;
 using System;
 using System.ComponentModel;
 using System.Data;
@@ -11,7 +10,6 @@ using System.Xml;
 using Axicultus.Localization;
 using Axicultus.Module;
 using Axicultus.Properties;
-//using Microsoft.Office.Interop.Access.Dao;
 using Axicultus.SQLite;
 using Axicultus.Util;
 
@@ -364,7 +362,6 @@ public partial class FrmExport : Form
 				List<ListViewItem> checkedItems = GetCheckedSongItems();
 				using DataTable dt = GetSongsForExport(checkedItems);
 				Dictionary<int, DataRow> rowMap = BuildSongRowMap(dt);
-				//tableRecordSet.Index = "PrimaryKey";
 				Cursor = Cursors.WaitCursor;
 				ProgressBar1.Visible = true;
 				ProgressBar1.Value = 0;
@@ -427,7 +424,6 @@ public partial class FrmExport : Form
 			List<ListViewItem> checkedItems = GetCheckedSongItems();
 			using DataTable dt = GetSongsForExport(checkedItems);
 			Dictionary<int, DataRow> rowMap = BuildSongRowMap(dt);
-			//tableRecordSet.Index = "PrimaryKey";
 			Cursor = Cursors.WaitCursor;
 			for (int i = 0; i < checkedItems.Count; i++)
 			{
@@ -575,7 +571,6 @@ public partial class FrmExport : Form
 			List<ListViewItem> checkedItems = GetCheckedSongItems();
 			using DataTable dt = GetSongsForExport(checkedItems);
 			Dictionary<int, DataRow> rowMap = BuildSongRowMap(dt);
-			//tableRecordSet.Index = "PrimaryKey";
 			Cursor = Cursors.WaitCursor;
 			ProgressBar1.Visible = true;
 			ProgressBar1.Value = 0;

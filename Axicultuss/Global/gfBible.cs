@@ -1,4 +1,3 @@
-//using JRO;
 using System;
 using System.Data;
 using System.Data.SQLite;
@@ -151,8 +150,6 @@ internal unsafe partial class Gf
 
             if (recordset.Rows.Count > 0)
             {
-                //recordset.MoveFirst();
-                //while (!recordset.EOF)
                 foreach (DataRow dr in recordset.Rows)
                 {
                     verseLocationIndex++;
@@ -179,7 +176,6 @@ internal unsafe partial class Gf
                     {
                         stringBuilder.Append(verseLabel + (NoneSpacingText ? c.ToString() : " ") + verseText + "\n");
                     }
-                    //recordset.MoveNext();
                 }
             }
             if (TrackOutput)

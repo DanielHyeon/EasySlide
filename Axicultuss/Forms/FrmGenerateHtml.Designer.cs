@@ -1,6 +1,3 @@
-//using NetOffice.DAOApi;
-//using NetOffice.DAOApi.Enums;
-
 using Axicultus.Util;
 using System;
 using System.ComponentModel;

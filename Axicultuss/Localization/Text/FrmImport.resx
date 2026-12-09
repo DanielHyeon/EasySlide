@@ -21,7 +21,7 @@
   <data name="ReadError" xml:space="preserve"><value>There was an error reading the Import File - the file might not be a valid Axicultus File</value></data>
   <data name="DefaultFolder" xml:space="preserve"><value>Default Folder</value></data>
   <data name="SongFileReadFailed" xml:space="preserve"><value>Could not read the song file. {0}</value></data>
-  <data name="ImportFilter" xml:space="preserve"><value>Axicultus Files ({0})|{1}|Access Database ({2})|{2}</value></data>
+  <data name="ImportFilter" xml:space="preserve"><value>Axicultus Files ({0})|{1}</value></data>
   <data name="SpecifyImportFile" xml:space="preserve"><value>Please specify an import file (A).</value></data>
   <data name="ImportFileMissing" xml:space="preserve"><value>The selected import file doesn't exist! Please re-select the import file (A).</value></data>
   <data name="SelectImportFolders" xml:space="preserve"><value>Please select Folder(s) from the list of Import File Folders (B).</value></data>
@@ -44,10 +44,6 @@
   <data name="NotImported" xml:space="preserve"><value>Not Imported</value></data>
   <data name="StartingImport" xml:space="preserve"><value>Starting Import...</value></data>
   <data name="SongExists" xml:space="preserve"><value>Song exists in Database - NOT Imported</value></data>
-  <data name="HelperNoFile" xml:space="preserve"><value>Cannot start Helper - Please specify an Access Database file.</value></data>
-  <data name="HelperNoFolder" xml:space="preserve"><value>Cannot start Helper - Please select a Song Folder to Import Access database items into.</value></data>
-  <data name="HelperFileMissing" xml:space="preserve"><value>Cannot start Helper - The Access Database file specified does not exist - please select a valid import file!</value></data>
-  <data name="HelperNotAccess" xml:space="preserve"><value>Cannot start Helper - The specified file is not an Access Database file</value></data>
   <data name="SelectSourceCdFolder" xml:space="preserve"><value>Please select a Folder to Import the Source materials into (C).</value></data>
   <data name="SourceCdFolderMissing" xml:space="preserve"><value>The source CD Folder '{0}' does not exists!</value></data>
 </root>

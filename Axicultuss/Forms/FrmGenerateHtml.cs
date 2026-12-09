@@ -1,6 +1,3 @@
-//using NetOffice.DAOApi;
-//using NetOffice.DAOApi.Enums;
-
 using Axicultus.Localization;
 using Axicultus.Util;
 using System;
@@ -168,11 +165,6 @@ public partial class FrmGenerateHtml : Form
 		{
 			try
 			{
-				//OleDbConnection connection = new OleDbConnection(Gf.Paths.MainDbConnection);
-
-				//DBEngine dBEngine = new DBEngine();// DBEngineClass();
-				//Workspace workspace = dBEngine.Workspaces[0];
-				//Database database = workspace.OpenDatabase(connection.DataSource, false, false);
 				string songId = DataUtil.Right(Gf.DocumentSongs[CurrentSong].IdString, Gf.DocumentSongs[CurrentSong].IdString.Length - 1);
 				using DataTable dt = DbController.GetDataTable(connection, "select * from SONG where songid=@id", ("@id", songId));
 				if (dt.Rows.Count > 0)

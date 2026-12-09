@@ -2,12 +2,10 @@ using static Axicultus.Interop.DesktopWindows;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
-//using JRO;
 //using Axicultus.Model.AxicultusDbDataSetTableAdapters;
 using Axicultus.Global;
 using Axicultus.Module;
 using Axicultus.Util;
-//using Microsoft.Office.Interop.Access.Dao;
 //using NetOffice.PowerPointApi;
 using OfficeLib;
 using System;
@@ -19,7 +17,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 
-//using NetOffice.DAOApi;
 
 #if SQLite
 #elif MariaDB
@@ -144,8 +141,6 @@ namespace Axicultus;
 		public const string ESW_Ext = ".esw";
 
 		public const string ESP_Ext = ".esp";
-
-		public const string Access_Ext = ".mdb";
 
 		public const string WebPage_Ext = ".htm";
 
@@ -403,11 +398,9 @@ namespace Axicultus;
 
 		public const string DefaultHTMLDir = "Html\\";
 
-		public const string DefaultDBFilename = "AxicultusDb.mdb";
+		public const string DefaultUsageFilename = "EsUsage.db";
 
-		public const string DefaultUsageFilename = "EsUsage.mdb";
-
-		public const string DefaultBibleDBFilename = "EsBiblesList.mdb";
+		public const string DefaultBibleDBFilename = "EsBiblesList.db";
 
 		public const string DefaultAlertsFilename = "Alerts.txt";
 
@@ -736,8 +729,6 @@ namespace Axicultus;
 
 
         public static BibleVerseLocationList HB_VersesLocation = new();
-
-		//public static DBEngine DAODBEngine_definst = new DBEngine();//"DAO.DBEngine.120");
 
 		public static readonly double TopBorderFactor = 0.022000000476837159;
 
