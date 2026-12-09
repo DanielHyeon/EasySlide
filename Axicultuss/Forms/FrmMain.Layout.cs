@@ -1102,46 +1102,46 @@ public partial class FrmMain : Form
         }
         ShowSong(Gf.PreviewItem, (!StartAtFirstSlide) ? Gf.PreviewItem.CurSlide : 0, TransitionAction);
         FormatLyricsContainers(Gf.PreviewItem);
+        ApplyPreviewChangesToLive();
     }
 
-    private void AppyPreviewChangesToLive(int Selecteditem)
-    {
-        AppyPreviewChangesToLive(Selecteditem, StartAtFirstSlide: true);
-    }
+    /// <summary>
+    /// Whether <paramref name="item"/> is the item in the output: the same item from the same place, and on a worship list
+    /// the same row (the same song on another row has a format of its own). a062.
+    /// </summary>
+    internal static bool IsOutputItem(SongSettings item, SongSettings output) =>
+        !string.IsNullOrEmpty(output.ItemID) && item.Source == output.Source
+        && string.Equals(item.Type + item.ItemID, output.Type + output.ItemID, StringComparison.OrdinalIgnoreCase)
+        && (item.Source != ItemSource.WorshipList || item.CurItemNo == output.CurItemNo);
 
-    private void AppyPreviewChangesToLive(int Selecteditem, bool StartAtFirstSlide)
+    /// <summary>
+    /// a062: a change of the preview item's own format, made while that item is in the output, reaches the output column
+    /// and the show at once, on the slide shown (the default format's changes do the same, RefreshDefaultOutput).
+    /// </summary>
+    private void ApplyPreviewChangesToLive()
     {
-        if (Gf.OutputItem.CurItemNo != Selecteditem + 1)
+        if (!IsOutputItem(Gf.PreviewItem, Gf.OutputItem))
         {
             return;
         }
         Gf.LoadIndividualFormatData(Gf.OutputItem, Gf.PreviewItem.Format.FormatString);
         Gf.SetShowBackground(Gf.OutputItem, ref OutputScreen);
-        if (StartAtFirstSlide)
+        SetItemFontSettings(Gf.OutputItem);
+        Gf.FormatDisplayLyrics(Gf.OutputItem, PrepareSlides: true, UseStoredSequence: true);
+        Gf.KeepSlideInRange(Gf.OutputItem); // (another font size can give a text another number of pages)
+        ShowSlide(Gf.OutputItem, ImageTransitionControl.TransitionAction.None);
+        FormatLyricsContainers(Gf.OutputItem);
+        if (!Gf.Show.Running)
         {
-            if (Gf.Show.Running)
-            {
-                Gf.Show.LastItemTransition = ImageTransitionControl.TransitionAction.None;
-                RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);
-            }
+            return;
         }
-        else
+        if (Gf.OutputItem.CurItemNo == 0)
         {
-            Gf.Show.LastItemTransition = ImageTransitionControl.TransitionAction.None;
-            if (Gf.Show.Running)
-            {
-                RemoteControlLiveShow(LiveShowAction.Remote_BackgroundChanged);
-            }
+            Gf.WorshipSongs[0].FormatString = Gf.PreviewItem.Format.FormatString; // (the show reads an ad hoc item's format there)
         }
-        if (Gf.OutputItem.ItemID != "")
-        {
-            RefreshSlidesFonts(Gf.OutputItem);
-            if (StartAtFirstSlide)
-            {
-                ShowSong(Gf.OutputItem);
-                FormatLyricsContainers(Gf.OutputItem);
-            }
-        }
+        // The show loads the item again from the list (its format saved there) on the output's slide.
+        Gf.Show.LastItemTransition = ImageTransitionControl.TransitionAction.None;
+        RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);
     }
 
     private string GetNewFormatString()

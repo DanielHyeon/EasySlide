@@ -876,10 +876,9 @@ public partial class FrmMain
                 if (formatString != Gf.PreviewItem.Format.FormatString)
                 {
                     WorshipListIndexChanged();
-                    if (Gf.OutputItem.ItemID != "" && Gf.PreviewItem.ItemID == Gf.OutputItem.ItemID)
-                    {
-                        CopyPreviewToOutput();
-                    }
+                    // a062: only the output's own row, on its slide (this sent the preview row, at its slide, to the
+                    // output when only the song matched: the same song on another row went live).
+                    ApplyPreviewChangesToLive();
                 }
             }
             else if (Gf.PreviewItem.Source == ItemSource.SongsList)
