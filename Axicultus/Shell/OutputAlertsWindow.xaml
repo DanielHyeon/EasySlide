@@ -1,20 +1,52 @@
 <Window x:Class="Axicultus.Wpf.Shell.OutputAlertsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="clr-namespace:Axicultus.Wpf.Localization" Title="{loc:Text OutputAlertsWindow.Title}" Width="490" SizeToContent="Height" WindowStartupLocation="CenterOwner">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="clr-namespace:Axicultus.Wpf.Localization" Title="{loc:Text OutputAlertsWindow.Title}" Width="490" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+    FontFamily="{DynamicResource Font.Primary}" FontSize="{DynamicResource Type.Body.FontSize}" Background="{DynamicResource Brush.Surface.Page}">
+    <!-- a061: the compact body size (WPF UI's controls set their own 14 DIP), and each row's buttons kept on the right so a long
+         check box label wraps instead of pushing them out of the window. -->
+    <Window.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />
+            <Setter Property="MinHeight" Value="{DynamicResource Spacing.ButtonHeight.Md}" />
+            <Setter Property="Padding" Value="12,3" />
+        </Style>
+        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />
+            <Setter Property="MinHeight" Value="{DynamicResource Spacing.ButtonHeight.Md}" />
+            <Setter Property="Padding" Value="{DynamicResource Thickness.Input.Default}" />
+        </Style>
+        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />
+            <Setter Property="MinHeight" Value="{DynamicResource Spacing.ButtonHeight.Md}" />
+            <Setter Property="Padding" Value="{DynamicResource Thickness.Input.Default}" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+            <Setter Property="Margin" Value="0,0,12,0" />
+        </Style>
+    </Window.Resources>
     <StackPanel Margin="14">
-        <TextBlock x:Name="AudienceMessageLabel" Text="{loc:Text OutputAlertsWindow.AudienceMessage}" /><ComboBox AutomationProperties.LabeledBy="{Binding ElementName=AudienceMessageLabel}" x:Name="Message" IsEditable="True" />
-        <StackPanel Orientation="Horizontal" Margin="0,3,0,10">
-            <CheckBox x:Name="MessageFlash" Content="{loc:Text OutputAlertsWindow.Flash}" /><CheckBox x:Name="MessageScroll" Content="{loc:Text OutputAlertsWindow.Scroll}" Margin="8,0"/><CheckBox x:Name="MessageTransparent" Content="{loc:Text OutputAlertsWindow.Transparent}" />
-            <Button Content="{loc:Text OutputAlertsWindow.Show}" Click="Message_Click" Margin="8,0" IsEnabled="{Binding IsOutputLiveActive}"/>
-            <Button Content="{loc:Text OutputAlertsWindow.ClearHistory}" Click="ClearMessageHistory_Click"/>
-        </StackPanel>
-        <TextBlock Text="{loc:Text OutputAlertsWindow.ParentalAlert}" /><DockPanel><TextBox AutomationProperties.Name="호출 머리말" x:Name="Prefix" Text="{loc:Text OutputAlertsWindow.ParentalAlert}" Width="105"/><ComboBox AutomationProperties.Name="보호자 호출 내용" x:Name="Parental" IsEditable="True"/></DockPanel>
-        <StackPanel Orientation="Horizontal" Margin="0,3,0,10">
-            <CheckBox x:Name="ParentalFlash" Content="{loc:Text OutputAlertsWindow.Flash}"/><CheckBox x:Name="ParentalScroll" Content="{loc:Text OutputAlertsWindow.Scroll}" Margin="8,0"/><CheckBox x:Name="ParentalTransparent" Content="{loc:Text OutputAlertsWindow.Transparent}"/>
-            <Button Content="{loc:Text OutputAlertsWindow.Call}" Click="Parental_Click" Margin="8,0" IsEnabled="{Binding IsOutputLiveActive}"/>
-            <Button Content="{loc:Text OutputAlertsWindow.ClearHistory}" Click="ClearParentalHistory_Click"/>
-        </StackPanel>
-        <TextBlock x:Name="LyricsMessageLabel" Text="{loc:Text OutputAlertsWindow.LyricsMessage}"/><TextBox AutomationProperties.LabeledBy="{Binding ElementName=LyricsMessageLabel}" Text="{Binding OutputLiveMessage, UpdateSourceTrigger=PropertyChanged}"/>
-        <StackPanel Orientation="Horizontal" Margin="0,3,0,10"><Button Content="{loc:Text OutputAlertsWindow.Show}" Command="{Binding SendLiveMessageCommand}"/><Button Content="{loc:Text OutputAlertsWindow.Clear}" Command="{Binding ClearLiveMessageCommand}" Margin="8,0"/></StackPanel>
+        <TextBlock x:Name="AudienceMessageLabel" Text="{loc:Text OutputAlertsWindow.AudienceMessage}" Margin="0,0,0,4" /><ComboBox AutomationProperties.LabeledBy="{Binding ElementName=AudienceMessageLabel}" x:Name="Message" IsEditable="True" />
+        <DockPanel Margin="0,4,0,12">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="{loc:Text OutputAlertsWindow.Show}" Click="Message_Click" Margin="0,0,8,0" IsEnabled="{Binding IsOutputLiveActive}"/>
+                <Button Content="{loc:Text OutputAlertsWindow.ClearHistory}" Click="ClearMessageHistory_Click"/>
+            </StackPanel>
+            <WrapPanel VerticalAlignment="Center">
+                <CheckBox x:Name="MessageFlash" Content="{loc:Text OutputAlertsWindow.Flash}" /><CheckBox x:Name="MessageScroll" Content="{loc:Text OutputAlertsWindow.Scroll}" /><CheckBox x:Name="MessageTransparent" Content="{loc:Text OutputAlertsWindow.Transparent}" />
+            </WrapPanel>
+        </DockPanel>
+        <TextBlock Text="{loc:Text OutputAlertsWindow.ParentalAlert}" Margin="0,0,0,4" /><DockPanel><TextBox AutomationProperties.Name="호출 머리말" x:Name="Prefix" Text="{loc:Text OutputAlertsWindow.ParentalAlert}" Width="105" Margin="0,0,8,0"/><ComboBox AutomationProperties.Name="보호자 호출 내용" x:Name="Parental" IsEditable="True"/></DockPanel>
+        <DockPanel Margin="0,4,0,12">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="{loc:Text OutputAlertsWindow.Call}" Click="Parental_Click" Margin="0,0,8,0" IsEnabled="{Binding IsOutputLiveActive}"/>
+                <Button Content="{loc:Text OutputAlertsWindow.ClearHistory}" Click="ClearParentalHistory_Click"/>
+            </StackPanel>
+            <WrapPanel VerticalAlignment="Center">
+                <CheckBox x:Name="ParentalFlash" Content="{loc:Text OutputAlertsWindow.Flash}"/><CheckBox x:Name="ParentalScroll" Content="{loc:Text OutputAlertsWindow.Scroll}"/><CheckBox x:Name="ParentalTransparent" Content="{loc:Text OutputAlertsWindow.Transparent}"/>
+            </WrapPanel>
+        </DockPanel>
+        <TextBlock x:Name="LyricsMessageLabel" Text="{loc:Text OutputAlertsWindow.LyricsMessage}" Margin="0,0,0,4"/><TextBox AutomationProperties.LabeledBy="{Binding ElementName=LyricsMessageLabel}" Text="{Binding OutputLiveMessage, UpdateSourceTrigger=PropertyChanged}"/>
+        <StackPanel Orientation="Horizontal" Margin="0,4,0,12"><Button Content="{loc:Text OutputAlertsWindow.Show}" Command="{Binding SendLiveMessageCommand}"/><Button Content="{loc:Text OutputAlertsWindow.Clear}" Command="{Binding ClearLiveMessageCommand}" Margin="8,0"/></StackPanel>
         <Button Content="{loc:Text OutputAlertsWindow.StopAll}" Click="Stop_Click" HorizontalAlignment="Left"/>
     </StackPanel>
 </Window>

@@ -120,13 +120,13 @@
                         <GroupBox Style="{StaticResource ClassicOptionsGroup}" Canvas.Left="8" Canvas.Top="458"
                             Width="691" Height="70" Header="{loc:Text SettingsWindow.InterfaceSize}">
                             <StackPanel Orientation="Horizontal" Margin="15,20,0,0" VerticalAlignment="Center">
-                                <RadioButton Style="{x:Null}" GroupName="InterfaceSize" Content="{loc:Text SettingsWindow.SizeSmall}" FontSize="10" Margin="0,0,28,0"
+                                <RadioButton Style="{x:Null}" GroupName="InterfaceSize" VerticalAlignment="Center" VerticalContentAlignment="Center" Content="{loc:Text SettingsWindow.SizeSmall}" FontSize="10" Margin="0,0,28,0"
                                     IsChecked="{Binding InterfaceSize, Mode=TwoWay, Converter={StaticResource OptionChoice}, ConverterParameter=Small}" />
-                                <RadioButton Style="{x:Null}" GroupName="InterfaceSize" Content="{loc:Text SettingsWindow.SizeStandard}" FontSize="11" Margin="0,0,28,0"
+                                <RadioButton Style="{x:Null}" GroupName="InterfaceSize" VerticalAlignment="Center" VerticalContentAlignment="Center" Content="{loc:Text SettingsWindow.SizeStandard}" FontSize="11" Margin="0,0,28,0"
                                     IsChecked="{Binding InterfaceSize, Mode=TwoWay, Converter={StaticResource OptionChoice}, ConverterParameter=Standard}" />
-                                <RadioButton Style="{x:Null}" GroupName="InterfaceSize" Content="{loc:Text SettingsWindow.SizeLarge}" FontSize="13.2" Margin="0,0,28,0"
+                                <RadioButton Style="{x:Null}" GroupName="InterfaceSize" VerticalAlignment="Center" VerticalContentAlignment="Center" Content="{loc:Text SettingsWindow.SizeLarge}" FontSize="13.2" Margin="0,0,28,0"
                                     IsChecked="{Binding InterfaceSize, Mode=TwoWay, Converter={StaticResource OptionChoice}, ConverterParameter=Large}" />
-                                <RadioButton Style="{x:Null}" GroupName="InterfaceSize" Content="{loc:Text SettingsWindow.SizeSenior}" FontSize="15.4"
+                                <RadioButton Style="{x:Null}" GroupName="InterfaceSize" VerticalAlignment="Center" VerticalContentAlignment="Center" Content="{loc:Text SettingsWindow.SizeSenior}" FontSize="15.4"
                                     IsChecked="{Binding InterfaceSize, Mode=TwoWay, Converter={StaticResource OptionChoice}, ConverterParameter=Senior}" />
                             </StackPanel>
                         </GroupBox>

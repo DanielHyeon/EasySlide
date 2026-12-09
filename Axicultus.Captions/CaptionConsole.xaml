@@ -136,6 +136,7 @@
             <Setter Property="MinHeight" Value="26" />
             <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="{DynamicResource Thickness.Input.Default}" />
         </Style>
         <Style x:Key="Quiet" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
@@ -230,7 +231,8 @@
                          more scroll), also while there is no step (a deck being read, a media item, an empty panel). A step shows
                          its number and its text, or the score row's picture; the whole text is in its tool tip. -->
                     <Grid x:Name="StepArea" Margin="0,8,0,0">
-                        <ListBox x:Name="StepStrip" MinHeight="74" Foreground="{DynamicResource Brush.Text.Primary}"
+                        <!-- (the cards at one step over the body: WPF UI's list would set 14 DIP, the caption theme none) -->
+                        <ListBox x:Name="StepStrip" MinHeight="74" Foreground="{DynamicResource Brush.Text.Primary}" FontSize="{DynamicResource Type.BodyLarge.FontSize}"
                                  ItemsSource="{Binding Steps}" SelectedItem="{Binding CurrentStep, Mode=OneWay}" SelectionChanged="StepPicked"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
                                  Background="{DynamicResource Brush.Surface.Card}" BorderBrush="{DynamicResource Brush.Border.Default}"
@@ -475,7 +477,7 @@
             <WrapPanel x:Name="LookRow" Grid.Row="3" Margin="0,4,0,0">
                 <StackPanel Orientation="Horizontal" Margin="0,4,16,0">
                     <TextBlock x:Name="LinesLabel" Text="{loc:Text CaptionConsole.Lines}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <ComboBox x:Name="LinesBox" Width="76" SelectionChanged="LinesChanged" AutomationProperties.LabeledBy="{Binding ElementName=LinesLabel}"
+                    <ComboBox x:Name="LinesBox" Width="96" SelectionChanged="LinesChanged" AutomationProperties.LabeledBy="{Binding ElementName=LinesLabel}"
                               ToolTip="{loc:Text CaptionConsole.LinesTip}">
                         <ComboBoxItem Content="{loc:Text CaptionConsole.Lines1}" />
                         <ComboBoxItem Content="{loc:Text CaptionConsole.Lines2}" />
@@ -484,7 +486,7 @@
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,4,16,0">
                     <TextBlock x:Name="ScoreSizeLabel" Text="{loc:Text CaptionConsole.ScoreSize}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <ComboBox x:Name="ScoreSizeBox" Width="88" SelectionChanged="ScoreSizeChanged" AutomationProperties.LabeledBy="{Binding ElementName=ScoreSizeLabel}"
+                    <ComboBox x:Name="ScoreSizeBox" Width="120" SelectionChanged="ScoreSizeChanged" AutomationProperties.LabeledBy="{Binding ElementName=ScoreSizeLabel}"
                               ToolTip="{loc:Text CaptionConsole.ScoreSizeTip}">
                         <ComboBoxItem Content="{loc:Text CaptionConsole.Small}" />
                         <ComboBoxItem Content="{loc:Text CaptionConsole.Medium}" />
