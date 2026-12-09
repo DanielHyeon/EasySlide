@@ -217,6 +217,19 @@ static class gfFileHelpers
         formatData = item.SubItems[5].Text;
     }
 
+    // The text of rows typed in Axicultus (WPF): a list entry with "text" and no file behind it, by item id ("T" + title).
+    // shortcut: two typed rows with the same title show the text read last; key it by row if that ever matters.
+    private static readonly System.Collections.Generic.Dictionary<string, string> TypedTexts = new(StringComparer.Ordinal);
+
+    internal static void RememberTypedText(string idString, ServiceListEntry source)
+    {
+        if (source?.Text != null) TypedTexts[idString] = source.Text.Replace("\r\n", "\n");
+    }
+
+    /// <summary>The typed text of a text or Word row whose file does not exist; null for a row with a file.</summary>
+    internal static string TypedText(string idString, string fileName)
+        => TypedTexts.TryGetValue(idString, out var text) && !File.Exists(fileName) ? text : null;
+
     // A row read from a list keeps the fields this app does not use (Axicultus's, or a newer version's) while it is
     // the same row: same ItemID and, for a file row ("P1", "T1"...), the same path. A format set here replaces the
     // switched-off one Axicultus keeps.

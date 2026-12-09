@@ -1544,6 +1544,7 @@ public partial class FrmMain : Form
         else if (reference.ContentPath is not null)
         {
             listItemId = reference.Code.ToUpperInvariant() + DisplayName1;
+            gfFileHelpers.RememberTypedText(listItemId, source);
             if (reference.Kind == LegacyListItemKind.InfoScreen)
             {
                 string infoTitle = "";

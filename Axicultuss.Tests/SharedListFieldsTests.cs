@@ -63,6 +63,27 @@ public class SharedListFieldsTests
     }
 
     [Fact]
+    public void ATextTypedInAxicultusIsTheRowsContentWhenNoFileIsBehindIt()
+    {
+        var typed = ServiceListDocument.ReadJson(WpfList).Items[1];
+        gfFileHelpers.RememberTypedText("T광고", typed);
+        var item = new SongSettings();
+        Gf.LoadIndividualData(item, "T광고", "", 1);
+        Assert.Equal("오늘 광고\n둘째 줄", item.CompleteLyrics);
+
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var file = Path.Combine(directory.FullName, "광고.txt");
+            File.WriteAllText(file, "파일 내용");
+            gfFileHelpers.RememberTypedText("T" + file, typed);
+            Gf.LoadIndividualData(item, "T" + file, "", 1);
+            Assert.Equal("파일 내용", item.CompleteLyrics); // a real file wins
+        }
+        finally { directory.Delete(true); }
+    }
+
+    [Fact]
     public void SaveIfUnchangedRefusesAFileChangedSinceItWasRead()
     {
         var directory = Directory.CreateTempSubdirectory();
