@@ -1539,19 +1539,39 @@ public partial class FrmMain : Form
         ResizeOutputBottomPanel();
     }
 
-    // The source tabs share the strip's width, so every tab name shows without the scroll arrows (a061).
+    private bool fittingSourceTabs;
+
+    // The source tabs share the strip's width, so every tab name shows without the scroll arrows (a061). When the strip is
+    // too narrow for the longest name, the tabs size to their names again and the strip scrolls.
     private void FitSourceTabs()
     {
         int count = tabControlSource.TabCount;
-        if (count == 0)
+        if (count == 0 || fittingSourceTabs)
             return;
         int height = tabControlSource.ItemSize.Height; // (the measured tab height until the first fit, then the fixed one)
         if (height <= 0)
             return;
-        int width = Math.Max(1, (tabControlSource.ClientSize.Width - LogicalToDeviceUnits(4)) / count);
-        tabControlSource.SizeMode = TabSizeMode.Fixed;
-        if (tabControlSource.ItemSize != new System.Drawing.Size(width, height))
-            tabControlSource.ItemSize = new System.Drawing.Size(width, height);
+        // Setting ItemSize nudges the control's size, which raises Resize and comes back here: one fit at a time.
+        fittingSourceTabs = true;
+        try
+        {
+            int width = (tabControlSource.ClientSize.Width - LogicalToDeviceUnits(4)) / count;
+            int longest = 0;
+            foreach (TabPage page in tabControlSource.TabPages)
+                longest = Math.Max(longest, TextRenderer.MeasureText(page.Text, tabControlSource.Font).Width);
+            if (width < longest + 2 * tabControlSource.Padding.X)
+            {
+                tabControlSource.SizeMode = TabSizeMode.Normal;
+                return;
+            }
+            tabControlSource.SizeMode = TabSizeMode.Fixed;
+            if (tabControlSource.ItemSize != new System.Drawing.Size(width, height))
+                tabControlSource.ItemSize = new System.Drawing.Size(width, height);
+        }
+        finally
+        {
+            fittingSourceTabs = false;
+        }
     }
 
     internal static void SetOneTab(TabControl tabs, TabPage page, bool visible, string insertAfterTabName)

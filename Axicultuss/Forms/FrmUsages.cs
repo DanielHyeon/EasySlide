@@ -169,7 +169,8 @@ namespace Axicultus;
 
 			if (SongNumberUsed)
 			{
-				UsageDetails.Columns[3].Width = 54;
+				UsageDetails.Columns[3].Width = UsageDetails.LogicalToDeviceUnits(54);
+				Gf.FitColumnHeadings(UsageDetails);
 			}
 			UsageDetails.Sorting = sorting;
 			Lv.Sort(UsageDetails, ref sortColumnUsages, sortColumnUsages, FlipSort: false);
@@ -193,7 +194,8 @@ namespace Axicultus;
 			}
 			if (SongNumberUsed)
 			{
-				SummaryDetails.Columns[2].Width = 64;
+				SummaryDetails.Columns[2].Width = SummaryDetails.LogicalToDeviceUnits(64);
+				Gf.FitColumnHeadings(SummaryDetails);
 			}
 			SummaryDetails.Sorting = sorting;
 			Lv.Sort(SummaryDetails, ref sortColumnSummary, sortColumnSummary, FlipSort: false);

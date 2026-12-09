@@ -157,7 +157,7 @@
                                     <Ellipse x:Name="CheckGlyph" Margin="4" Opacity="0"
                                              Fill="{DynamicResource RadioButtonCheckGlyphFill}" Stroke="{DynamicResource CircleElevationBorderBrush}" />
                                 </Grid>
-                                <ContentPresenter x:Name="ContentPresenter" Grid.Column="1" Margin="{TemplateBinding Padding}"
+                                <ContentPresenter x:Name="ContentPresenter" Grid.Column="1" Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"
                                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                                   VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                                   TextElement.Foreground="{TemplateBinding Foreground}" />
