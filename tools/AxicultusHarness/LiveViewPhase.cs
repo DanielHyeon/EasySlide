@@ -226,18 +226,21 @@ internal static partial class Program
         // size, the strip's thumbnail hidden; saved; back to one line.
         var pair = Named<FrameworkElement>("previewPair");
         var grip = Named<FrameworkElement>("previewPairGrip");
-        Check(!_vm.IsPreviewPairShown && grip.IsVisible && !pair.IsVisible && thumb.IsVisible && grip.ActualHeight is > 7 and < 9,
+        // One line keeps the pair (sized to the live picture) in a zero-width column: still IsVisible, so it is drawn only
+        // when its column has a width.
+        bool PairDrawn() => pair.IsVisible && Named<ColumnDefinition>("PreviewPairColumn").ActualWidth > 1;
+        Check(!_vm.IsPreviewPairShown && grip.IsVisible && !PairDrawn() && thumb.IsVisible && grip.ActualHeight is > 7 and < 9,
             $"one line: the grip ({grip.ActualHeight:0} DIP) over the strip, its picture shown ({Strip()})");
         Clicks(grip, 1, 2);
         await Settle(1500);
         var livePictureNow = Named<FrameworkElement>("ClassicOutputHolder");
-        Check(_vm.IsPreviewPairShown && pair.IsVisible && !thumb.IsVisible && settings.Get(AxicultusSettingKeys.MainPreviewPairShown)
+        Check(_vm.IsPreviewPairShown && PairDrawn() && !thumb.IsVisible && settings.Get(AxicultusSettingKeys.MainPreviewPairShown)
                 && Math.Abs(pair.ActualWidth - livePictureNow.ActualWidth) < 1 && Named<TextBlock>("previewPairLabel").Text == _vm.PreviewPairHeading,
             $"two lines: \"{Named<TextBlock>("previewPairLabel").Text}\" {pair.ActualWidth:0}x{pair.ActualHeight:0} beside the live picture {livePictureNow.ActualWidth:0}x{livePictureNow.ActualHeight:0}, saved");
         SaveWindowPicture(_main, "liveview-preview-pair.png");
         Clicks(grip, 1, 2);
         await Settle(1500);
-        Check(!_vm.IsPreviewPairShown && !pair.IsVisible && thumb.IsVisible && !settings.Get(AxicultusSettingKeys.MainPreviewPairShown), $"a double click again: one line ({Strip()})");
+        Check(!_vm.IsPreviewPairShown && !PairDrawn() && thumb.IsVisible && !settings.Get(AxicultusSettingKeys.MainPreviewPairShown), $"a double click again: one line ({Strip()})");
         Press(Named<ButtonBase>("previewRailbtnToOutput"));
         await Settle(3000);
         Check(Out(_vm.Queue[1]), "the rail's F8 copies the preview to the output: " + State());
