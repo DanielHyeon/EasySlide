@@ -47,25 +47,29 @@ public class TextFileProjectionTests
         var directory = Directory.CreateTempSubdirectory();
         try
         {
+            // A list an older build kept in the profile folder moves once into the shared folder (a067).
+            var own = Directory.CreateDirectory(Path.Combine(directory.FullName, "own")).FullName;
             var path = Path.Combine(directory.FullName, "Sunday.json");
-            await File.WriteAllTextAsync(path, $$"""
+            await File.WriteAllTextAsync(Path.Combine(own, "Sunday.json"), $$"""
                 {"Format":"11=-16777216>","Items":[{"Id":"esw:T:sermon.txt","Title":"설교말씀.txt","Kind":"Notice",
                  "Lyrics":"설교 말씀","ContentPath":"sermon.txt","FormatData":"{{header}}","UseIndividualFormatting":true}]}
                 """);
+            WorshipListMigration.Run(own, null, directory.FullName, () => null);
             var store = new WorshipListStore(directory.FullName);
             var original = await store.LoadSessionAsync("Sunday");
             await store.SaveSessionAsync("Sunday", original.Items, original.Format);
             using var json = JsonDocument.Parse(await File.ReadAllTextAsync(path));
-            var format = json.RootElement.GetProperty("Items")[0].GetProperty("FormatData");
+            var format = json.RootElement.GetProperty("items")[0].GetProperty("formatData");
             format.GetProperty("region1FontFamily").GetString().Should().Be("Arial");
             format.GetProperty("region1FontSize").GetInt32().Should().Be(60);
             format.GetProperty("region1TextColorArgb").GetString().Should().Be("#FFFFFF00");
             format.GetProperty("backgroundStartColorArgb").GetString().Should().Be("#FF0000FF");
-            json.RootElement.GetProperty("Format").GetProperty("panelBackgroundColorArgb").GetString().Should().Be("#FF000000");
+            json.RootElement.GetProperty("formatData").GetProperty("panelBackgroundColorArgb").GetString().Should().Be("#FF000000");
             var migrated = await store.LoadSessionAsync("Sunday");
             migrated.Format.Should().Be(original.Format);
-            var before = original.Items.Single();
-            var after = migrated.Items.Single();
+            // The text comes from sermon.txt when the app opens the list.
+            var before = original.Items.Single() with { Lyrics = "설교 말씀" };
+            var after = migrated.Items.Single() with { Lyrics = "설교 말씀" };
             before.FormatData.Should().Be(header);
             after.FormatData.Should().Be(before.FormatData);
             StaHelper.RunOnSta(() =>

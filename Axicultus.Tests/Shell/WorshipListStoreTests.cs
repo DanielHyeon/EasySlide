@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Axicultus.Wpf.Settings;
 using Axicultus.Wpf.Shell;
@@ -54,66 +55,23 @@ public sealed class WorshipListStoreTests : IDisposable
         store.Invoking(s => s.DeleteFromTrash(@"..\주일")).Should().Throw<ArgumentException>("a trash name is a file name");
     }
 
-    // a050 design 8: a list in the trash of both folders (this store's and the WinForms working copy's) whose second move
-    // fails is put back in both trashes; tried again, it is restored under its own name, no copy made.
     [Fact]
-    public async Task ARestoreThatFailsInOneFolderChangesNeitherAndCanBeTriedAgain()
+    public async Task Save_Then_Load_RoundTripsWhatTheListNames()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"Axicultus_WLRestore_{Guid.NewGuid():N}");
-        try
-        {
-            var settings = new SettingsService(new SettingsServiceOptions(Path.Combine(root, "settings.json"), Path.Combine(root, "Backups")));
-            settings.Set(AxicultusSettingKeys.WorkingFolder, root);
-            var legacyTrash = Path.Combine(root, "Admin", "WorshipLists", "Json", "Trash");
-            var ownTrash = Path.Combine(_dir, "Trash");
-            Directory.CreateDirectory(legacyTrash);
-            Directory.CreateDirectory(ownTrash);
-            await File.WriteAllTextAsync(Path.Combine(ownTrash, "주일.json"), "[]");
-            await File.WriteAllTextAsync(Path.Combine(legacyTrash, "주일.json"), "[]");
-            var store = new WorshipListStore(_dir, settings);
-
-            using (new FileStream(Path.Combine(legacyTrash, "주일.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
-                store.Invoking(s => s.RestoreFromTrash("주일")).Should().Throw<IOException>();
-
-            File.Exists(Path.Combine(ownTrash, "주일.json")).Should().BeTrue("the move done is undone");
-            File.Exists(Path.Combine(_dir, "주일.json")).Should().BeFalse();
-            File.Exists(Path.Combine(legacyTrash, "주일.json")).Should().BeTrue();
-            store.ListNames().Should().BeEmpty();
-            store.ListTrashNames().Should().Equal("주일");
-
-            store.RestoreFromTrash("주일").Should().Be("주일");
-            store.ListNames().Should().Equal("주일");
-            File.Exists(Path.Combine(root, "Admin", "WorshipLists", "Json", "주일.json")).Should().BeTrue();
-            store.ListTrashNames().Should().BeEmpty();
-        }
-        finally
-        {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Fact]
-    public async Task Save_Then_Load_RoundTripsPersistentFields()
-    {
+        // The file names each row as Axicultuss does; lyrics, chords, verse order and layout come from the database when it opens.
         var store = new WorshipListStore(_dir);
         var items = new[]
         {
-            new LiveQueueItem("song:1", "찬양", "Song") { Lyrics = "은혜", SlideNumber = 2, Sequence = "\u0001\0\u0002",
+            new LiveQueueItem("song:1", "찬양", "Song") { Lyrics = "은혜", SlideNumber = 2, Sequence = "\u0001\0\u0002", Notations = "(1;G;0;Am;6;)",
                 SongLayout = new(60, "Arial", 10, 6, 2, 0, 1, 80, 0) },
-            new LiveQueueItem("bible:1", "요한복음", "Bible") { ContentPath = null },
+            new LiveQueueItem("bible:0;kr.db;;43;3;16;3;16;", "요한복음 3:16", "Bible") { Lyrics = "본문" },
         };
 
         await store.SaveAsync("주일오전", items);
         var loaded = await store.LoadAsync("주일오전");
 
-        loaded.Should().HaveCount(2);
-        loaded[0].Id.Should().Be("song:1");
-        loaded[0].Kind.Should().Be("Song");
-        loaded[0].Lyrics.Should().Be("은혜");
-        loaded[0].SlideNumber.Should().Be(2);
-        loaded[0].Sequence.Should().Be("1,c,2");
-        loaded[0].SongLayout.Should().Be(items[0].SongLayout);
-        loaded[1].Title.Should().Be("요한복음");
+        loaded.Select(i => (i.Id, i.Kind, i.Title)).Should().Equal(("song:1", "Song", "찬양"), ("bible:0;kr.db;;43;3;16;3;16;", "Bible", "요한복음 3:16"));
+        loaded.Should().OnlyContain(i => i.Lyrics == null && i.SongLayout == null && i.Notations == null);
     }
 
     [Fact]
@@ -151,37 +109,19 @@ public sealed class WorshipListStoreTests : IDisposable
     [Fact]
     public async Task Load_OldJsonWithoutIndividualFields_DefaultsSafely()
     {
-        // 구버전 JSON(FormatData·UseIndividualFormatting 없음) → 기본값(null·true)으로 안전 복원.
-        var path = System.IO.Path.Combine(_dir, "구버전.json");
-        System.IO.Directory.CreateDirectory(_dir);
-        await System.IO.File.WriteAllTextAsync(path,
+        // 구버전 JSON(FormatData·UseIndividualFormatting 없음) → 기본값(null·true)으로 안전 복원 — through the one-time move.
+        var own = Path.Combine(_dir, "own");
+        Directory.CreateDirectory(own);
+        await File.WriteAllTextAsync(Path.Combine(own, "구버전.json"),
             """[{"Id":"song:1","Title":"찬양","Kind":"Song","SlideNumber":0,"Lyrics":"가사","ContentPath":null}]""");
+        WorshipListMigration.Run(own, null, _dir, () => null);
         var store = new WorshipListStore(_dir);
 
         var loaded = await store.LoadAsync("구버전");
 
-        loaded.Should().ContainSingle();
+        loaded.Should().ContainSingle().Which.Id.Should().Be("song:1");
         loaded[0].FormatData.Should().BeNull();
         loaded[0].UseIndividualFormatting.Should().BeTrue();
-        loaded[0].Notations.Should().BeNull("a list saved before the chords were kept has none");
-        loaded[0].LyricsWithChords.Should().Be("가사");
-    }
-
-    [Fact]
-    public async Task Save_Then_Load_KeepsTheStoredChordsOfASong()
-    {
-        var store = new WorshipListStore(_dir);
-        var song = new LiveQueueItem("song:3327", "주의 친절한 팔에 안기세", "Song")
-        {
-            Lyrics = "[1]\n주의 친절한 팔에 안기세", Notations = "(1;G;0;Am;6;)",
-        };
-
-        await store.SaveAsync("주일", [song]);
-        var loaded = await store.LoadAsync("주일");
-
-        loaded[0].Lyrics.Should().Be(song.Lyrics, "the lyrics are saved without the chords");
-        loaded[0].Notations.Should().Be("(1;G;0;Am;6;)");
-        loaded[0].LyricsWithChords.Should().Be(song.LyricsWithChords);
     }
 
     [Fact]
@@ -305,7 +245,7 @@ public sealed class WorshipListStoreTests : IDisposable
         var loaded = await store.LoadAsync("주일");
 
         loaded.Should().HaveCount(2);
-        loaded[0].Id.Should().Be("b");
+        loaded[0].Title.Should().Be("B");
     }
 
     [Fact]
@@ -332,7 +272,7 @@ public sealed class WorshipListStoreTests : IDisposable
 
         store.ListNames().Should().Contain("새이름").And.NotContain("옛이름");
         var loaded = await store.LoadAsync("새이름");
-        loaded.Should().ContainSingle().Which.Lyrics.Should().Be("은혜", "이름만 바뀌고 내용은 보존");
+        loaded.Should().ContainSingle().Which.Id.Should().Be("song:1", "이름만 바뀌고 내용은 보존");
     }
 
     [Fact]

@@ -11,6 +11,12 @@ public sealed record EswWorshipListItem(LegacyListReference Reference, string Ti
     public EswWorshipListItem(string TypeCode, string Id, string Title, string Folder, string FormatData)
         : this(LegacyListReference.FromFields(TypeCode, Id, Title), Title, Folder, FormatData) { }
 
+    /// <summary>The text of a row with no file behind it (ServiceListEntry.Text); null otherwise.</summary>
+    public string? Text { get; init; }
+
+    /// <summary>The row's format while it is switched off (ServiceListEntry.DisabledFormatData).</summary>
+    public string? DisabledFormatData { get; init; }
+
     public string TypeCode => Reference.Code;
     public string Id => Reference.Id;
 }
@@ -50,6 +56,8 @@ public static class EswWorshipListParser
             {
                 if (string.IsNullOrWhiteSpace(entry.ItemId)) continue;
                 var item = project(LegacyListReference.Parse(entry.ItemId, entry.Title), entry.Title, entry.Folder, entry.FormatData);
+                if (item is EswWorshipListItem row && (entry.Text ?? entry.DisabledFormatData) is not null)
+                    item = (T)(object)(row with { Text = entry.Text, DisabledFormatData = entry.DisabledFormatData });
                 if (item is not null) items.Add(item);
             }
             return items;

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -14,7 +16,9 @@ using Axicultus.Wpf.Localization;
 
 namespace Axicultus.Wpf.Shell;
 
-/// <summary>워십 리스트 항목의 영속 DTO — LiveQueueItem 의 직렬화 가능 필드만(ImageSource 등 런타임 상태 제외).</summary>
+/// <summary>워십 리스트 항목의 영속 DTO — LiveQueueItem 의 직렬화 가능 필드만(ImageSource 등 런타임 상태 제외).
+/// The lists themselves are shared ServiceListDocument files now; this shape remains for the caption recovery file and
+/// for the lists older builds kept in the profile folder (moved once by <see cref="WorshipListStore"/>).</summary>
 public sealed record WorshipListItemDto(
     string Id,
     string Title,
@@ -41,6 +45,12 @@ public interface IWorshipListStore
 
     Task SaveSessionAsync(string name, IReadOnlyList<LiveQueueItem> items, string? format, CancellationToken cancellationToken = default)
         => SaveAsync(name, items, cancellationToken);
+
+    /// <summary>Saves the list with its session notes (FrmMain keeps them in the list header). Stores that keep no
+    /// notes drop them. Throws <see cref="ServiceListChangedException"/> when another program changed the file since it
+    /// was read here.</summary>
+    Task SaveSessionAsync(string name, IReadOnlyList<LiveQueueItem> items, string? format, string? notes, CancellationToken cancellationToken = default)
+        => SaveSessionAsync(name, items, format, cancellationToken);
 
     async Task<(IReadOnlyList<LiveQueueItem> Items, string? Format)> LoadSessionAsync(string name, CancellationToken cancellationToken = default)
         => (await LoadAsync(name, cancellationToken).ConfigureAwait(false), null);
@@ -69,175 +79,124 @@ public interface IWorshipListStore
 
 public interface ILegacyWorshipListStore
 {
+    /// <summary>The text of the list file (XML or JSON), null when there is none.</summary>
     Task<string?> LoadLegacyXmlAsync(string name, CancellationToken cancellationToken = default);
 
     bool IsLegacyWorshipListPath(string path);
 }
 
 /// <summary>
-/// 워십 리스트를 JSON 파일로 영속화하는 기본 스토어 — `%AppData%/Axicultus/WorshipLists/{name}.json`.
+/// Worship lists in the folder Axicultuss uses, in its format: &lt;working folder&gt;\Admin\WorshipLists\Json\{name}.json
+/// (<see cref="ServiceListDocument"/>). The .esw files there are imported once by <see cref="ServiceListDocument.WorkingDirectory"/>
+/// and never written. Without settings (tests) <paramref name="directory"/> is that folder itself; with settings it is
+/// the folder older builds kept their own lists in, which are moved into the shared folder once (<see cref="WorshipListMigration"/>).
 /// 이름은 파일명으로 쓰이므로 무효 문자/경로 구분자를 막아 경로 탈출을 방지한다.
-/// 디렉터리는 생성자 주입 가능(테스트는 임시 폴더 사용).
 /// </summary>
-public sealed class WorshipListStore(string directory, ISettingsService? settings) : IWorshipListStore, ILegacyWorshipListStore
+public sealed class WorshipListStore(string directory, ISettingsService? settings, string? notesDirectory = null, Func<string?>? systemId = null)
+    : IWorshipListStore, ILegacyWorshipListStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        Encoder = JavaScriptEncoder.Create(UnicodeRanges.All)
-    };
-
     private readonly string _directory = directory ?? throw new ArgumentNullException(nameof(directory));
     private readonly ISettingsService? _settings = settings;
+    private readonly Func<string?> _systemId = systemId ?? AxicultussSystemId;
 
-    public WorshipListStore()
-        : this(DefaultDirectory())
-    {
-    }
-
-    public WorshipListStore(ISettingsService settings)
-        : this(DefaultDirectory(), settings)
-    {
-    }
+    // The bytes of each list file as this window last read or wrote it (FullPath -> stamp; null: there was no file).
+    private readonly Dictionary<string, string?> _stamps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _migrated = new(StringComparer.OrdinalIgnoreCase);
 
     public WorshipListStore(string directory)
         : this(directory, settings: null)
     {
     }
 
-    private static string DefaultDirectory() => Path.Combine(ProductStorage.WpfProfileDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)),
-        "WorshipLists");
+    /// <summary>The folder the lists are in (created when missing). Throws IOException when the working folder cannot be reached.</summary>
+    public string ListDirectory()
+    {
+        if (_settings is null)
+        {
+            Directory.CreateDirectory(_directory);
+            return _directory;
+        }
 
-    private sealed record SavedSession(WorshipListItemDto[] Items,
-        [property: JsonConverter(typeof(ListFormatJsonConverter))] string Format);
+        var workingFolder = _settings.Current.General.WorkingFolder;
+        if (string.IsNullOrWhiteSpace(workingFolder)) throw new IOException(UiText.Get("WorshipListStore", "NoWorkingFolder"));
+        var shared = ServiceListDocument.WorkingDirectory(Path.Combine(workingFolder, "Admin", "WorshipLists"), ".esw");
+        lock (_migrated)
+        {
+            if (_migrated.Add(shared)) WorshipListMigration.Run(_directory, notesDirectory, shared, _systemId);
+        }
+        return shared;
+    }
 
     public Task SaveAsync(string name, IReadOnlyList<LiveQueueItem> items, CancellationToken cancellationToken = default)
-        => SaveSessionAsync(name, items, null, cancellationToken);
+        => SaveSessionAsync(name, items, null, null, cancellationToken);
 
-    public async Task SaveSessionAsync(string name, IReadOnlyList<LiveQueueItem> items, string? format, CancellationToken cancellationToken = default)
+    public Task SaveSessionAsync(string name, IReadOnlyList<LiveQueueItem> items, string? format, CancellationToken cancellationToken = default)
+        => SaveSessionAsync(name, items, format, null, cancellationToken);
+
+    public Task SaveSessionAsync(string name, IReadOnlyList<LiveQueueItem> items, string? format, string? notes, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(items);
         var path = ResolvePath(name);
-        Directory.CreateDirectory(_directory);
-
-        var dtos = items
-            .Select(i => new WorshipListItemDto(i.Id, i.Title, i.Kind, i.SlideNumber, i.Lyrics, i.ContentPath, i.FormatData, i.UseIndividualFormatting, i.Sequence, i.SongLayout, i.SourceFolderNo, i.Capo, i.Notations))
-            .ToArray();
-        var json = format is null ? JsonSerializer.Serialize(dtos, JsonOptions)
-            : JsonSerializer.Serialize(new SavedSession(dtos, format), JsonOptions);
-
-        // 원자적 쓰기 — temp 에 완전히 쓴 뒤 교체. 저장 중 중단돼도 기존 예배 순서가 손상되지 않는다(SettingsService 패턴).
-        var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
-            await File.WriteAllTextAsync(tempPath, json, cancellationToken).ConfigureAwait(false);
-            File.Move(tempPath, path, overwrite: true);
+            var existing = File.Exists(path) ? ServiceListDocument.ReadJson(File.ReadAllText(path)) : null;
+            // What this app does not keep (the header, the notes, Axicultuss's folder names) stays as the file has it.
+            var document = new ServiceListDocument(ServiceListDocument.CurrentVersion, existing?.SystemId ?? _systemId(),
+                format ?? existing?.FormatData, notes ?? existing?.Notes ?? "",
+                [.. items.Select(item => WorshipListEntries.ToEntry(item, existing))]);
+            lock (_stamps)
+            {
+                _stamps[path] = _stamps.TryGetValue(path, out var read)
+                    ? document.SaveIfUnchanged(path, read)
+                    : document.Save(path); // never opened here: an explicit save under this name
+            }
         }
-        catch
+        catch (Exception ex) when (ex is InvalidDataException or JsonException)
         {
-            try { File.Delete(tempPath); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-            throw;
+            // A damaged or newer file is left for recovery, not written over.
+            throw new IOException(UiText.Format("WorshipListStore", "FormatUnreadable", name), ex);
         }
+        return Task.CompletedTask;
     }
 
     public async Task<IReadOnlyList<LiveQueueItem>> LoadAsync(string name, CancellationToken cancellationToken = default)
         => (await LoadSessionAsync(name, cancellationToken).ConfigureAwait(false)).Items;
 
+    // The app opens lists through LoadLegacyXmlAsync (rows rebuilt from the database and the files, as FrmMain does);
+    // this reads the rows as the file names them.
     public async Task<(IReadOnlyList<LiveQueueItem> Items, string? Format)> LoadSessionAsync(string name, CancellationToken cancellationToken = default)
     {
-        var path = ResolvePath(name);
-        if (!File.Exists(path))
+        var text = await LoadLegacyXmlAsync(name, cancellationToken).ConfigureAwait(false);
+        if (text is null) return (Array.Empty<LiveQueueItem>(), null);
+        ServiceListDocument document;
+        try { document = ServiceListDocument.Read(text); }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException or System.Xml.XmlException)
         {
-            return (Array.Empty<LiveQueueItem>(), null);
-        }
-
-        var json = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
-        WorshipListItemDto[]? dtos;
-        string? format = null;
-        JsonDocument document;
-        try { document = JsonDocument.Parse(json); }
-        catch (JsonException ex)
-        {
-            // A cut-off file is not an empty list: the caller keeps its queue, as for an unreadable format below.
+            // A cut-off file is not an empty list: the caller keeps its queue.
             throw new IOException(UiText.Format("WorshipListStore", "Corrupt", name), ex);
         }
-
-        using (document)
-        {
-            try
-            {
-                if (document.RootElement.ValueKind == JsonValueKind.Object)
-                {
-                    var session = document.RootElement.Deserialize<SavedSession>(JsonOptions);
-                    dtos = session?.Items;
-                    format = session?.Format;
-                }
-                else dtos = document.RootElement.Deserialize<WorshipListItemDto[]>(JsonOptions);
-            }
-            catch (JsonException ex)
-            {
-                // Keep the current queue if a newer file contains formatting this presenter cannot read.
-                throw new IOException(UiText.Format("WorshipListStore", "FormatUnreadable", name), ex);
-            }
-        }
-
-        dtos ??= [];
-        return (dtos
-            .Select(d => new LiveQueueItem(d.Id, d.Title, d.Kind)
-            {
-                SlideNumber = d.SlideNumber,
-                Lyrics = d.Lyrics,
-                ContentPath = d.ContentPath,
-                FormatData = d.FormatData,
-                Sequence = d.Sequence,
-                SongLayout = d.SongLayout,
-                SourceFolderNo = d.SourceFolderNo,
-                Capo = d.Capo,
-                Notations = d.Notations,
-                UseIndividualFormatting = d.UseIndividualFormatting,
-            })
-            .ToList(), format);
+        return ([.. document.Items.Select(WorshipListEntries.FromEntry)], document.FormatData);
     }
 
     public IReadOnlyList<string> ListNames()
     {
-        var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (Directory.Exists(_directory))
-        {
-            foreach (var name in Directory.GetFiles(_directory, "*.json")
-                         .Select(Path.GetFileNameWithoutExtension)
-                         .Where(n => !string.IsNullOrEmpty(n))
-                         .Select(n => n!))
-            {
-                names.Add(name);
-            }
-        }
-
-        foreach (var name in EnumerateLegacyNames())
-        {
-            names.Add(name);
-        }
-
-        return names
-            .ToArray();
+        string directory;
+        // A working folder on a dropped USB/NAS drive must not take the session list (or app start) down with it.
+        try { directory = ListDirectory(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+        return [.. Directory.GetFiles(directory, "*.json").Select(f => Path.GetFileNameWithoutExtension(f)).Order(StringComparer.OrdinalIgnoreCase)];
     }
 
     public async Task<string?> LoadLegacyXmlAsync(string name, CancellationToken cancellationToken = default)
     {
-        if (File.Exists(ResolvePath(name)))
-        {
-            return null; // WPF JSON lists win when both stores contain the same display name.
-        }
-
-        var path = ResolveLegacyPath(name);
-        if (path is null || !File.Exists(path))
-        {
-            return null;
-        }
-
-        return await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
+        var path = ResolvePath(name);
+        byte[] bytes;
+        try { bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false); }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+        lock (_stamps) _stamps[path] = ServiceListDocument.Stamp(bytes);
+        using var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public bool IsLegacyWorshipListPath(string path)
@@ -248,15 +207,19 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
             && File.Exists(path);
     }
 
-    public void MoveToTrash(string name)
+    // FrmManageItemLists files a list under "Trash" in the same folder.
+    public void MoveToTrash(string name) => Archive(Forget(ResolvePath(name)));
+
+    // A list that leaves its name is new to this window when a list of that name comes back.
+    private string Forget(string path)
     {
-        Archive(ResolveLegacyPath(name));
-        Archive(ResolvePath(name));
+        lock (_stamps) _stamps.Remove(path);
+        return path;
     }
 
-    private static void Archive(string? source)
+    private static void Archive(string source)
     {
-        if (source is null || !File.Exists(source)) return;
+        if (!File.Exists(source)) return;
         var trash = Path.Combine(Path.GetDirectoryName(source)!, "Trash");
         Directory.CreateDirectory(trash);
         var destination = Path.Combine(trash, Path.GetFileName(source));
@@ -267,15 +230,7 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
         }
     }
 
-    // MoveToTrash files a list under "Trash" next to where it was: this store's folder and, for a list that
-    // came from the WinForms app, its working copy under the working folder.
-    private IEnumerable<string> ListFolders()
-    {
-        yield return _directory;
-        if (LegacyDirectory() is { } legacy) yield return legacy;
-    }
-
-    private static string TrashFile(string folder, string name)
+    private string TrashFile(string name)
     {
         // A trash name is a file name taken from the folder listing; anything else is refused.
         if (string.IsNullOrWhiteSpace(name) || Path.GetFileName(name) != name)
@@ -283,143 +238,146 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
             throw new ArgumentException(UiText.Format("WorshipListStore", "NameInvalid", name), nameof(name));
         }
 
-        return Path.Combine(folder, "Trash", name + ".json");
+        return Path.Combine(ListDirectory(), "Trash", name + ".json");
     }
 
     public IReadOnlyList<string> ListTrashNames()
     {
-        var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var folder in ListFolders())
-        {
-            var trash = Path.Combine(folder, "Trash");
-            if (!Directory.Exists(trash)) continue;
-            foreach (var file in Directory.GetFiles(trash, "*.json"))
-            {
-                names.Add(Path.GetFileNameWithoutExtension(file));
-            }
-        }
-
-        return names.ToArray();
+        string trash;
+        try { trash = Path.Combine(ListDirectory(), "Trash"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+        return Directory.Exists(trash)
+            ? [.. Directory.GetFiles(trash, "*.json").Select(f => Path.GetFileNameWithoutExtension(f)).Order(StringComparer.OrdinalIgnoreCase)]
+            : [];
     }
 
     public string RestoreFromTrash(string name)
     {
-        _ = TrashFile(_directory, name); // refuses a name that is not a file name before anything is looked up
-        var folders = ListFolders().ToArray();
+        var from = TrashFile(name); // refuses a name that is not a file name before anything is looked up
         // FrmManageItemLists.RestoreBtn_Click: a list of the same name stays; the restored one gets a time stamp.
-        // The name is one across both folders (ListNames), so a clash in either counts.
-        var restored = folders.Any(folder => File.Exists(Path.Combine(folder, name + ".json")))
-            ? $"{name}_{DateTime.Now:yyyyMMdd_HHmmss}"
-            : name;
-        // All or nothing: a move that fails puts the ones done back in the trash, so a retry finds the name free.
-        var moved = new List<(string From, string To)>();
-        try
-        {
-            foreach (var folder in folders.Where(folder => File.Exists(TrashFile(folder, name))))
-            {
-                var move = (From: TrashFile(folder, name), To: Path.Combine(folder, restored + ".json"));
-                File.Move(move.From, move.To);
-                moved.Add(move);
-            }
-        }
-        catch (Exception failure) when (moved.Count > 0)
-        {
-            var undoFailures = new List<Exception>();
-            foreach (var (from, to) in Enumerable.Reverse(moved))
-            {
-                try { File.Move(to, from); }
-                catch (Exception undo) { undoFailures.Add(undo); }
-            }
-            if (undoFailures.Count == 0) throw;
-            // (an IOException, as the callers expect of a file that cannot be moved)
-            throw new IOException(UiText.Format("WorshipListStore", "RestoreHalfDone", name, failure.Message),
-                new AggregateException([failure, .. undoFailures]));
-        }
-
+        var restored = File.Exists(Path.Combine(ListDirectory(), name + ".json")) ? $"{name}_{DateTime.Now:yyyyMMdd_HHmmss}" : name;
+        if (File.Exists(from)) File.Move(from, Forget(Path.Combine(ListDirectory(), restored + ".json")));
         return restored;
     }
 
     public void DeleteFromTrash(string name)
     {
-        foreach (var folder in ListFolders())
-        {
-            var file = TrashFile(folder, name);
-            if (File.Exists(file)) File.Delete(file);
-        }
+        var file = TrashFile(name);
+        if (File.Exists(file)) File.Delete(file);
     }
 
     public void Delete(string name)
     {
-        var path = ResolvePath(name);
-        if (File.Exists(path))
-        {
-            File.Delete(path);
-        }
-        if (ResolveLegacyPath(name) is { } migrated) File.Delete(migrated);
+        var path = Forget(ResolvePath(name));
+        if (File.Exists(path)) File.Delete(path);
     }
 
-    public void Rename(string oldName, string newName) =>
-        StoreFileNaming.RenameList(ResolvePath(oldName), ResolvePath(newName), ResolveLegacyPath(oldName), ResolveLegacyPath(newName));
-
-    private string ResolvePath(string name) => StoreFileNaming.ResolveJsonPath(_directory, name, UiText.Get("WorshipListStore", "Kind"));
-
-    private IEnumerable<string> EnumerateLegacyNames()
+    public void Rename(string oldName, string newName)
     {
-        var legacyDirectory = LegacyDirectory();
-        if (legacyDirectory is null || !Directory.Exists(legacyDirectory))
+        string from = ResolvePath(oldName), to = ResolvePath(newName);
+        StoreFileNaming.RenameList(from, to, null, null);
+        lock (_stamps)
         {
-            return Array.Empty<string>();
+            if (!string.Equals(from, to, StringComparison.OrdinalIgnoreCase) && _stamps.Remove(from, out var stamp)) _stamps[to] = stamp;
         }
-
-        return Directory.GetFiles(legacyDirectory, "*.json")
-            .Select(Path.GetFileNameWithoutExtension)
-            .Where(n => !string.IsNullOrEmpty(n))
-            .Select(n => n!);
     }
 
-    private string? ResolveLegacyPath(string name)
+    private string ResolvePath(string name) => StoreFileNaming.ResolveJsonPath(ListDirectory(), name, UiText.Get("WorshipListStore", "Kind"));
+
+    /// <summary>"name (WPF)", then "name (WPF 2)"...: the first name <paramref name="taken"/> does not hold.</summary>
+    internal static string FreeCopyName(string name, Func<string, bool> taken)
     {
-        var legacyDirectory = LegacyDirectory();
-        if (legacyDirectory is null || string.IsNullOrWhiteSpace(name))
+        var prefix = name.Length > 85 ? name[..85].TrimEnd() : name; // StoreFileNaming allows 100 characters
+        for (var n = 1; ; n++)
         {
-            return null;
+            var candidate = n == 1 ? $"{prefix} (WPF)" : $"{prefix} (WPF {n.ToString(CultureInfo.InvariantCulture)})";
+            if (!taken(candidate)) return candidate;
         }
-
-        var trimmed = name.Trim();
-        if (trimmed.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
-            || trimmed.Contains("..", StringComparison.Ordinal)
-            || trimmed.EndsWith('.'))
-        {
-            throw new ArgumentException(UiText.Format("WorshipListStore", "NameInvalid", name), nameof(name));
-        }
-
-        var full = Path.GetFullPath(Path.Combine(legacyDirectory, trimmed + ".json"));
-        var root = Path.GetFullPath(legacyDirectory);
-        var rootPrefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
-        if (!full.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ArgumentException(UiText.Format("WorshipListStore", "NameOutside", name), nameof(name));
-        }
-
-        return full;
     }
 
-    private string? LegacyDirectory()
+    // Axicultuss writes its registration id into every list and finds songs by id only in lists that carry it
+    // (FrmMain.WorshipListIDOK); a list without it is matched by title and folder.
+    private static string? AxicultussSystemId()
     {
-        var workingFolder = _settings?.Current.General.WorkingFolder;
-        if (string.IsNullOrWhiteSpace(workingFolder))
-        {
-            return null;
-        }
-
-        // A working folder on a dropped USB/NAS drive must not take the session list (or app start) down with it.
         try
         {
-            return Axicultus.Module.ServiceListDocument.WorkingDirectory(Path.Combine(workingFolder, "Admin", "WorshipLists"), ".esw");
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Axicultuss\config");
+            return key?.GetValue("ID") is string { Length: 12 } id ? id : null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
             return null;
         }
+    }
+}
+
+/// <summary>A worship-list row as the shared list file names it (FrmMain: ItemID, Title1, Folder, FormatData).</summary>
+internal static class WorshipListEntries
+{
+    public static ServiceListEntry ToEntry(LiveQueueItem item, ServiceListDocument? existing = null)
+    {
+        var (itemId, title, text) = Reference(item);
+        var format = item.FormatData ?? "";
+        var entry = new ServiceListEntry(itemId, title, "", item.UseIndividualFormatting ? format : "")
+        {
+            Text = text,
+            // FrmMain has no switched-off format: the row's FormatData is empty, and the format waits here.
+            DisabledFormatData = item.UseIndividualFormatting ? null : format,
+        };
+        // The same row as the file has it keeps Axicultuss's folder name and fields this app does not use.
+        var kept = existing?.Items.FirstOrDefault(e => e.ItemId == itemId && (itemId.StartsWith('D') || e.Title == title));
+        return kept is null ? entry
+            : kept with { Title = title, FormatData = entry.FormatData, Text = entry.Text, DisabledFormatData = entry.DisabledFormatData };
+    }
+
+    // FrmMain writes a song as D + id, a passage as B + reference and a file as its type code + "1" with the path as
+    // the title. A row with no file (a typed notice, a Word text) carries its text.
+    private static (string ItemId, string Title, string? Text) Reference(LiveQueueItem item)
+    {
+        if (LiveItemKindMatcher.IsSong(item.Kind) && item.Id.StartsWith("song:", StringComparison.OrdinalIgnoreCase)
+            && int.TryParse(item.Id.AsSpan("song:".Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out var songId))
+            return ("D" + songId.ToString(CultureInfo.InvariantCulture), item.Title, null);
+        if (LiveItemKindMatcher.IsBible(item.Kind))
+        {
+            var reference = item.Id.StartsWith("bible:", StringComparison.OrdinalIgnoreCase) ? item.Id["bible:".Length..]
+                : item.Id.StartsWith('B') ? item.Id[1..] : item.Id;
+            return ("B" + reference, item.Title, null);
+        }
+
+        if (item.ContentPath is { Length: > 0 } path)
+        {
+            var code = LiveItemKindMatcher.IsPowerPoint(item.Kind) ? "P"
+                : LiveItemKindMatcher.IsMedia(item.Kind) ? "M"
+                : Path.GetExtension(path).ToLowerInvariant() switch
+                {
+                    ".esi" => "I",
+                    ".doc" or ".docx" => "W",
+                    _ => LiveItemKindMatcher.ResolveLegacyTypeCode(item) is "I" or "W" ? LiveItemKindMatcher.ResolveLegacyTypeCode(item) : "T",
+                };
+            return (code + "1", path, null);
+        }
+
+        var typed = item.Id.StartsWith("word:", StringComparison.OrdinalIgnoreCase) ? "W1" : "T1";
+        return (typed, item.Title, item.Lyrics ?? "");
+    }
+
+    /// <summary>A row as the file names it, without the database or the files (the app rebuilds them as FrmMain does).</summary>
+    public static LiveQueueItem FromEntry(ServiceListEntry entry)
+    {
+        var reference = LegacyListReference.Parse(entry.ItemId, entry.Title);
+        var format = string.IsNullOrEmpty(entry.FormatData) ? null : entry.FormatData;
+        var item = entry.Text is { } text
+            ? new LiveQueueItem($"{(reference.Code == "W" ? "word" : "text")}:{Guid.NewGuid():N}", entry.Title, LiveItemKinds.Notice) { Lyrics = text }
+            : reference.Kind switch
+            {
+                LegacyListItemKind.DatabaseSong => new LiveQueueItem($"song:{reference.Id}", entry.Title, LiveItemKinds.Song),
+                LegacyListItemKind.BiblePassage => new LiveQueueItem($"bible:{reference.Id}", entry.Title, LiveItemKinds.Bible),
+                LegacyListItemKind.PowerPoint => new LiveQueueItem($"powerpoint:{reference.ContentPath}", Path.GetFileName(reference.ContentPath) ?? entry.Title, LiveItemKinds.PowerPoint) { ContentPath = reference.ContentPath },
+                LegacyListItemKind.Media => new LiveQueueItem($"media:{reference.ContentPath}", Path.GetFileName(reference.ContentPath) ?? entry.Title, LiveItemKinds.Media) { ContentPath = reference.ContentPath },
+                _ => new LiveQueueItem($"esw:{reference.Code.ToUpperInvariant()}:{reference.ContentPath ?? reference.Id}", entry.Title, LiveItemKinds.Notice) { ContentPath = reference.ContentPath },
+            };
+        return format is null && entry.DisabledFormatData is { } off
+            ? item with { FormatData = off.Length == 0 ? null : off, UseIndividualFormatting = false }
+            : item with { FormatData = format };
     }
 }
