@@ -6,9 +6,6 @@
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="FoldersLoaded" xml:space="preserve"><value>{0} folders loaded.</value></data>
   <data name="SourcePathEmpty" xml:space="preserve"><value>Import source path is empty.</value></data>
-  <data name="AccessTablesLoaded" xml:space="preserve"><value>{0} Access MDB tables loaded.</value></data>
-  <data name="AccessSchemaFailed" xml:space="preserve"><value>Access MDB schema failed.</value></data>
-  <data name="AccessMappingIncomplete" xml:space="preserve"><value>Access MDB mapping is incomplete.</value></data>
   <data name="ImportItemsFound" xml:space="preserve"><value>{0} import items found.</value></data>
   <data name="PreviewFailed" xml:space="preserve"><value>Import preview failed.</value></data>
   <data name="TargetFolderNotSelected" xml:space="preserve"><value>Import target folder is not selected.</value></data>

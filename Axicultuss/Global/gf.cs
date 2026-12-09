@@ -1,11 +1,8 @@
-//using JRO;
 //using Axicultus.Model.AxicultusDbDataSetTableAdapters;
-//using Microsoft.Office.Interop.Access.Dao;
 //using NetOffice.PowerPointApi;
 using System;
 using System.Runtime.InteropServices;
 
-//using NetOffice.DAOApi;
 
 #if SQLite
 #elif MariaDB

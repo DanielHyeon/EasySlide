@@ -1,5 +1,3 @@
-//using NetOffice.DAOApi;
-
 using Axicultus.Localization;
 using Axicultus.Util;
 using System;
@@ -363,7 +361,6 @@ public partial class FrmSmartMerge : Form
 
 				if (datatable.Rows.Count>0)
 				{
-					//recordSet.MoveFirst();
 					DataRow dr = datatable.Rows[0];
 					BookReference = DataUtil.ObjToString(dr["Book_Reference"]);
 					UserReference = DataUtil.ObjToString(dr["User_Reference"]);

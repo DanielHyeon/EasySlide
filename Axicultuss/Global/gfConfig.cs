@@ -235,8 +235,8 @@ namespace Axicultus;
 		/// </summary>
 		private static void InitializeDatabasePaths()
 		{
-			Paths.UsageDbFile = Paths.Root + DefaultDBDir + DefaultUsageFilename.Replace(".mdb", ".db");
-			Paths.BibleDbFile = Paths.Root + DefaultDBDir + DefaultBibleDBFilename.Replace(".mdb", ".db");
+			Paths.UsageDbFile = Paths.Root + DefaultDBDir + DefaultUsageFilename;
+			Paths.BibleDbFile = Paths.Root + DefaultDBDir + DefaultBibleDBFilename;
 			Paths.MainDbConnection = DbController.ConnectionStringForFile(Paths.MainDbFile);
 			Paths.UsageDbConnection = DbController.ConnectionStringForFile(Paths.UsageDbFile);
 			Paths.BibleDbConnection = DbController.ConnectionStringForFile(Paths.BibleDbFile);

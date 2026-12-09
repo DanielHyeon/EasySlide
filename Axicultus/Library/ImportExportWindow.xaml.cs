@@ -7,7 +7,7 @@ using Forms = System.Windows.Forms;
 
 namespace Axicultus.Wpf.Library;
 
-// 레거시 대체(통합): FrmImport, FrmExport, FrmGenerateDoc(Rtf), FrmGenerateHtml(Html), FrmImportFolder, FrmImportAccessHelper.
+// 레거시 대체(통합): FrmImport, FrmExport, FrmGenerateDoc(Rtf), FrmGenerateHtml(Html), FrmImportFolder.
 public partial class ImportExportWindow : Window
 {
     private bool _loadedOnce;
@@ -42,7 +42,7 @@ public partial class ImportExportWindow : Window
 
         var dialog = new OpenFileDialog
         {
-            Filter = "Axicultus (*.esf;*.est;*.esn;*.xml;*.json)|*.esf;*.est;*.esn;*.xml;*.json|" + UiText.Get("ImportExportWindow", "FilterAccessDatabase") + " (*.mdb)|*.mdb|" + UiText.Get("ImportExportWindow", "FilterAllFiles") + " (*.*)|*.*",
+            Filter = "Axicultus (*.esf;*.est;*.esn;*.xml;*.json)|*.esf;*.est;*.esn;*.xml;*.json|" + UiText.Get("ImportExportWindow", "FilterAllFiles") + " (*.*)|*.*",
             InitialDirectory = ResolveInitialDirectory(viewModel.ImportSourcePath, viewModel.WorkingFolder),
             CheckFileExists = true,
         };

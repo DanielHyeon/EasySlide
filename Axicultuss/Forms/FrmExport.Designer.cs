@@ -1,4 +1,3 @@
-//using NetOffice.DAOApi;
 using System;
 using System.ComponentModel;
 using System.Data;
@@ -10,7 +9,6 @@ using System.Windows.Forms;
 using System.Xml;
 using Axicultus.Module;
 using Axicultus.Properties;
-//using Microsoft.Office.Interop.Access.Dao;
 using Axicultus.SQLite;
 using Axicultus.Util;
 

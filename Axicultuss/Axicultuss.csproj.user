@@ -112,9 +112,6 @@
     <Compile Update="Forms\FrmImport.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Update="Forms\FrmImportAccessHelper.cs">
-      <SubType>Form</SubType>
-    </Compile>
     <Compile Update="Forms\FrmImportFolder.cs">
       <SubType>Form</SubType>
     </Compile>

@@ -709,7 +709,6 @@ namespace Axicultus.Util
 
 				// DataAdapter는 자동으로 Connection을
 				// 핸들링한다. conn.Open() 불필요.
-				//string connStr = @"Provider=Microsoft.ACE.OLEDB.12.0;Data Source=C:\Axicultus\Admin\Database\AxicultusDb.mdb";
 				//string sql = "select * from FOLDER where FolderNo >=0 and FolderNo < 41";
 				SQLiteCommand scdCommand = new SQLiteCommand(FullSearchString, sQLiteConnection);
 				SQLiteDataReader sqliteDataReader = scdCommand.ExecuteReader(CommandBehavior.CloseConnection);
@@ -764,7 +763,6 @@ namespace Axicultus.Util
 
 				// DataAdapter는 자동으로 Connection을
 				// 핸들링한다. conn.Open() 불필요.
-				//string connStr = @"Provider=Microsoft.ACE.OLEDB.12.0;Data Source=C:\Axicultus\Admin\Database\AxicultusDb.mdb";
 				//string sql = "select * from FOLDER where FolderNo >=0 and FolderNo < 41";
 
 				//SQLiteConnection sQLiteConnection = GetSqliteDbConnection(ConnectString);
@@ -795,7 +793,6 @@ namespace Axicultus.Util
 
 				// DataAdapter는 자동으로 Connection을
 				// 핸들링한다. conn.Open() 불필요.
-				//string connStr = @"Provider=Microsoft.ACE.OLEDB.12.0;Data Source=C:\Axicultus\Admin\Database\AxicultusDb.mdb";
 				//string sql = "select * from FOLDER where FolderNo >=0 and FolderNo < 41";
 
 				SQLiteDataAdapter da = new SQLiteDataAdapter(FullSearchString, sQLiteConnection);

@@ -1,4 +1,3 @@
-//using NetOffice.DAOApi;
 using Axicultus.Properties;
 using System;
 using System.ComponentModel;
