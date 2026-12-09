@@ -85,7 +85,6 @@ public partial class FrmMain
             _previewPeekHost.BringToFront();
         }
         _peek = pane;
-        if (pane == PeekPane.Preview) PlacePreviewPicture(); // the picture back in the column the peek shows
         area.ResumeLayout(true);
         _peekReturnFocus = returnTo;
         SetToggleIcons();
@@ -109,7 +108,6 @@ public partial class FrmMain
         {
             _previewPeekHost.Visible = false;
             splitContainer2.Panel1.Controls.Add(splitContainerPreview);
-            PlacePreviewPicture();
         }
         area.ResumeLayout(true);
         SetToggleIcons();

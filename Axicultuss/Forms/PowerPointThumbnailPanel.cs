@@ -135,7 +135,7 @@ internal sealed class PowerPointThumbnailPanel : FlowLayoutPanel
 
     // The slide size of a deck, from the header of one of its exported slide pictures (all are exported at the
     // deck's slide size); empty when none is readable.
-    private static Size DeckSlideSize(string prefix, int current, int count)
+    internal static Size DeckSlideSize(string prefix, int current, int count)
     {
         foreach (int number in new[] { current, 1, count }.Distinct())
         {

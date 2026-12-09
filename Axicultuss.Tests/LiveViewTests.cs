@@ -158,4 +158,77 @@ public class LiveViewTests
     [InlineData(0x101, (1L << 30) | (1L << 31), false)] // a key-up has bit 30 set always
     public void AHeldKeysRepeatIsKnown(int msg, long lParam, bool repeat) =>
         Assert.Equal(repeat, SendRepeatGuard.IsAutoRepeat(Message.Create(IntPtr.Zero, msg, IntPtr.Zero, (IntPtr)lParam)));
+
+    // a066: the next item's slides are drawn from a copy: drawing it changes nothing of the preview item.
+    [Fact]
+    public void ACopyForDrawingSharesNothingThatDrawingChanges()
+    {
+        var item = new SongSettings();
+        using var rows = item.LyricsAndNotationsList;
+        item.Initialise();
+        item.Type = "D";
+        item.ItemID = "17";
+        item.TotalSlides = 1;
+        item.Slide = new int[2, 8];
+        item.Slide[1, 1] = 3;
+        item.Format.ShowFontSize[0] = 40;
+        item.Lyrics[0].FS_Top = 12;
+        rows.Items.Add(new ListViewItem(["0", "1", "line", "", "1>40>"]));
+
+        var copy = item.CopyForDrawing();
+        using var copyRows = copy.LyricsAndNotationsList;
+        copy.CurSlide = 1;
+        copy.FirstShowing = false;
+        copy.Slide[1, 1] = 9;
+        copy.Format.ShowFontSize[0] = 20;
+        copy.Format.ShowLyrics = 7;
+        copy.Lyrics[0].FS_Top = 99;
+        copy.Lyrics[2].Text = "heading";
+        copy.LyricsAndNotationsList.Items[0].SubItems[4].Text = "2>20>4";
+
+        Assert.Equal(3, item.Slide[1, 1]);
+        Assert.Equal(40, item.Format.ShowFontSize[0]);
+        Assert.NotEqual(7, item.Format.ShowLyrics);
+        Assert.Equal(12, item.Lyrics[0].FS_Top);
+        Assert.Equal("", item.Lyrics[2].Text);
+        Assert.Equal("1>40>", rows.Items[0].SubItems[4].Text);
+        Assert.True(item.FirstShowing);
+        Assert.Equal("line", copy.LyricsAndNotationsList.Items[0].SubItems[2].Text);
+        Assert.Equal(rows.Columns.Count, copy.LyricsAndNotationsList.Columns.Count);
+    }
+
+    // a066: the slides are drawn again when the item's text or format changes, not when another slide is picked.
+    [Fact]
+    public void TheNextSlidesFollowTheTextAndFormatNotTheSlide()
+    {
+        var item = new SongSettings();
+        using var rows = item.LyricsAndNotationsList;
+        item.Initialise();
+        item.Type = "D";
+        item.ItemID = "17";
+        item.TotalSlides = 3;
+        item.CompleteLyrics = "one";
+        string key = FrmMain.NextSlidesKey(item);
+
+        item.CurSlide = 3;
+        Assert.Equal(key, FrmMain.NextSlidesKey(item));
+        item.Format.ShowFontSize[0] += 4;
+        string sized = FrmMain.NextSlidesKey(item);
+        Assert.NotEqual(key, sized);
+        item.CompleteLyrics = "two";
+        Assert.NotEqual(sized, FrmMain.NextSlidesKey(item));
+        // Nothing to show: no item, or no slides.
+        item.TotalSlides = 0;
+        Assert.Equal("", FrmMain.NextSlidesKey(item));
+    }
+
+    [Fact]
+    public void TheGuardSaysWhileASendRuns()
+    {
+        var guard = new SendRepeatGuard(() => 0);
+        bool during = false;
+        guard.Run(() => { during = guard.Running; return true; });
+        Assert.True(during);
+        Assert.False(guard.Running);
+    }
 }

@@ -635,6 +635,7 @@ public partial class FrmMain
         {
             MoveToSlidePreviewItem(InItem, InDirection);
             DisplayPreviewPowerPointThumbnails(Gf.PreviewItem.CurSlide);
+            SelectNextSlide(Gf.PreviewItem.CurSlide); // the slides under the live picture (a066)
         }
     }
 
