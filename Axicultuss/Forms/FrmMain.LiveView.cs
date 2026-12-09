@@ -650,7 +650,8 @@ public partial class FrmMain
     // ---- the unified search (Ctrl+K) ----
 
     // Open: true when the row was picked or the item added (and picked).
-    private sealed record SearchHit(string Text, Func<bool> Open)
+    // PreviewOnly: opened into the preview, never sent from the search (a whole Bible chapter: the operator looks first).
+    private sealed record SearchHit(string Text, Func<bool> Open, bool PreviewOnly = false)
     {
         public override string ToString() => Text;
     }
@@ -757,14 +758,15 @@ public partial class FrmMain
     }
 
     // Enter: the order row picked, or the song or verses added to the order after the selected row and picked.
-    // Ctrl+Enter: the same, then sent live (as → in the preview header).
+    // Ctrl+Enter: the same, then sent live (as → in the preview header). A whole Bible chapter ("시 23"): in the preview
+    // only with either key, not added nor sent (the operator steps through its slides, then sends with F11).
     internal void OpenSearchHit(bool send)
     {
         if (!_searchResults.Visible || _searchResults.SelectedItem is not SearchHit hit) return;
         _searchResults.Visible = false;
         Main_UnifiedSearch.Text = "";
         tabControlLists.SelectedTab = tabWorshipList;
-        if (hit.Open() && send) PreviewItemToLive();
+        if (hit.Open() && send && !hit.PreviewOnly) PreviewItemToLive();
         else WorshipListItems.Focus();
     }
 
@@ -864,21 +866,25 @@ public partial class FrmMain
         return true;
     }
 
-    // A reference in the open Bible: through the Bible tab's own lookup (book, then "3:16-18" in its lookup box).
+    // A reference in the open Bible: through the Bible tab's own lookup (book, then "3:16-18" in its lookup box). The lookup
+    // previews the selected verses (HB_SelectedPassagesChanged: LoadItem pages them as an order's Bible item); verses are
+    // then added to the order, a whole chapter stays in the preview only.
     private SearchHit FindBibleHit(string query)
     {
         if (BookLookup.Items.Count < 66 || Gf.BibleVersions.Count < 1) return null;
         var books = BookLookup.Items.Cast<object>().Take(66).Select(book => book.ToString()).ToList();
         if (UnifiedSearch.ParseBibleReference(query, books) is not var (book, reference)) return null;
+        bool chapter = UnifiedSearch.IsChapterOnly(reference);
         return new SearchHit($"{UiText.Get(nameof(FrmMain), "SearchGroupBible")} · {books[book - 1]} {reference}", () =>
         {
             if (BookLookup.SelectedIndex != book - 1) BookLookup.SelectedIndex = book - 1;
             BibleText.SelectionLength = 0; // the lookup selects the verses only when it finds them: nothing older is added
             BibleUserLookup.Text = reference;
             BibleUserLookup_ShowVerses();
+            if (chapter) return BibleText.SelectionLength > 0 && Gf.PreviewItem is { Type: "B", Source: ItemSource.HolyBible };
             if (!AddFromHolyBible(GetWorshipListNextSelectedLoc())) return false;
             if (Gf.GetSelectedIndex(WorshipListItems) is int row and >= 0) WorshipListItems.EnsureVisible(row);
             return true;
-        });
+        }, PreviewOnly: chapter);
     }
 }

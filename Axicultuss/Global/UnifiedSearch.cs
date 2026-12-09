@@ -72,6 +72,9 @@ internal static partial class UnifiedSearch
         return (book, reference);
     }
 
+    /// <summary>A reference of whole chapters, no verse ("23", "23-24"; not "3:16", "23-24:3").</summary>
+    internal static bool IsChapterOnly(string reference) => !reference.Contains(':');
+
     private static int FindBook(string name, IReadOnlyList<string> bookNames)
     {
         int index = Array.IndexOf(KoreanBookAbbreviations, name);
