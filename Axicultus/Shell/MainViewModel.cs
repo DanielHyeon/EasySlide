@@ -4787,13 +4787,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RebuildOutputLyricsPages();
     }
 
-    private (string? Lyrics, string? Sequence, TextFileLayout? Layout, IReadOnlyList<string> Pages)? _textFilePages;
+    private (string? Lyrics, string? Sequence, TextFileLayout? Layout, bool TextFile, IReadOnlyList<string> Pages)? _textFilePages;
 
     private IReadOnlyList<string> GetTextFilePages(LiveQueueItem item)
     {
         var options = _settings.Current.LiveOutput;
         TextFileLayout? layout = null;
-        if (options.AutoTextOverflow && !options.FitTextFileParagraphs)
+        // Fit Text File Paragraphs keeps a text file's paragraphs whole (gfSlides.FitWholeLyricPage: type T only).
+        bool textFile = IsExternalTextFileItem(item);
+        if (options.AutoTextOverflow && !(textFile && options.FitTextFileParagraphs))
         {
             var display = SelectedOutputDisplay ?? OutputDisplay.PrimaryFallback;
             var placement = AudiencePlacement;
@@ -4803,12 +4805,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             string? raw = item.UseIndividualFormatting ? item.FormatData : null;
             var format = SongFormatData.Parse(raw);
             var itemDisplay = ItemDisplayFormat.Read(raw);
-            var folder = ResolveTextFileLayout(item);
-            double size = TextFileLayout.FontAtWidth(LiveSessionService.LegacyPointToPixel(format?.FontSize1 ?? folder?.FontPoints) ?? options.LyricsMonitorFontSize, width);
-            double left = TextFileLayout.MarginAt(width, format?.BodyLeftMargin ?? folder?.LeftPercent, options.LyricsMonitorBodyLeftMargin);
-            double right = TextFileLayout.MarginAt(width, format?.BodyRightMargin ?? folder?.RightPercent, options.LyricsMonitorBodyRightMargin);
-            double bottom = TextFileLayout.MarginAt(height, format?.BodyBottomMargin ?? folder?.BottomPercent, options.LyricsMonitorBodyBottomMargin)
-                + TextFileLayout.BottomInset(height);
+            // An info-screen or Word row is drawn by its own layout when it has one, else at the output's font and margins
+            // in pixels (OutputRenderer), so it is measured that way.
+            var folder = textFile ? ResolveTextFileLayout(item) : item.SongLayout;
+            bool scaled = textFile || folder is not null;
+            double fontPx = LiveSessionService.LegacyPointToPixel(format?.FontSize1 ?? folder?.FontPoints) ?? options.LyricsMonitorFontSize;
+            double size = scaled ? TextFileLayout.FontAtWidth(fontPx, width) : fontPx;
+            double Margin(double dimension, int? own, int? percent, int fallback) =>
+                scaled ? TextFileLayout.MarginAt(dimension, own ?? percent, fallback) : own ?? fallback;
+            double left = Margin(width, format?.BodyLeftMargin, folder?.LeftPercent, options.LyricsMonitorBodyLeftMargin);
+            double right = Margin(width, format?.BodyRightMargin, folder?.RightPercent, options.LyricsMonitorBodyRightMargin);
+            double bottom = Margin(height, format?.BodyBottomMargin, folder?.BottomPercent, options.LyricsMonitorBodyBottomMargin)
+                + (textFile ? TextFileLayout.BottomInset(height) : 0);
             if (options.LyricsMonitorShowDisplayPanel && itemDisplay?.Flag(64) != true)
                 bottom += height * options.PanelHeightPercent / 100;
             double top = TextFileLayout.TopInset(height, itemDisplay?.Top1 ?? folder?.TopPercent);
@@ -4817,10 +4825,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             double advance = folder is null ? size * lineSpacing : TextFileLayout.LineAdvance(family, size, lineSpacing);
             layout = new(width - left - right, height - top - bottom, family, size, advance);
         }
-        if (_textFilePages is { } cached && cached.Lyrics == item.Lyrics && cached.Sequence == item.Sequence && cached.Layout == layout)
+        if (_textFilePages is { } cached && cached.Lyrics == item.Lyrics && cached.Sequence == item.Sequence && cached.Layout == layout && cached.TextFile == textFile)
             return cached.Pages;
-        var pages = TextFilePagination.Create(item.Lyrics, item.Sequence, layout);
-        _textFilePages = (item.Lyrics, item.Sequence, layout, pages);
+        // An info screen is free text: its » is a character, not a chord marker.
+        var pages = textFile ? TextFilePagination.Create(item.Lyrics, item.Sequence, layout)
+            : [.. TextFilePagination.Create(LyricsDisplayFormatter.GuardLiteralNotation(item.Lyrics), item.Sequence, layout)
+                .Select(LyricsDisplayFormatter.UnguardLiteralNotation)];
+        _textFilePages = (item.Lyrics, item.Sequence, layout, textFile, pages);
         return pages;
     }
 
@@ -4836,7 +4847,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // The page count and the cards use the layout the projected page uses (ProjectLyricsPage): the version's
         // layout as it is now, not the one the row was given when it was added.
         if (bible) item = RestoreBibleLayout(item);
-        if ((CurrentSongLayout(item) ?? (bible ? DefaultBibleLayout() : null)) is not { } layout || item.LyricsWithChords is not { Length: > 0 } lyrics ||
+        if ((bible ? CurrentSongLayout(item) ?? DefaultBibleLayout() : SongLayoutOf(item)) is not { } layout || item.LyricsWithChords is not { Length: > 0 } lyrics ||
             (!bible && !_settings.Get(AxicultusSettingKeys.AutoTextOverflow))) return null;
         // With a second region (a two-language song, a passage in two Bible versions) region 1 decides the screens
         // and region 2 follows (gfLyrics.BuildSlides, BuildSlidesReg2).
@@ -4883,7 +4894,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return (0, Array.Empty<string>());
         }
 
-        if (IsExternalTextFileItem(item!))
+        if (IsPagedText(item!))
             return (GetTextFilePages(item!).Count, Array.Empty<string>());
         if (GetSongPages(item!) is { } songPages) return (songPages.Bodies.Count, songPages.Labels);
 
@@ -4920,8 +4931,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         => item is not null
             && (LiveItemKindMatcher.IsSong(item.Kind)
                 || LiveItemKindMatcher.IsBible(item.Kind)
-                || IsExternalTextFileItem(item))
+                || IsPagedText(item))
             && !string.IsNullOrEmpty(item.Lyrics);
+
+    // Text that flows over screens as a text file's does: text files, and the info-screen (I) and Word (W) rows, which
+    // FrmMain pages as it pages any lyrics (gfSlides.BuildSlides, GetOneScreen); a blank line ends a screen.
+    // The notice sent at once from the info-screen window (PublishNotice) stays one screen, as before.
+    private static bool IsPagedText(LiveQueueItem item)
+        => IsExternalTextFileItem(item)
+            || LiveItemKindMatcher.IsNotice(InferLegacyKind(item)) && item.Id != LiveItemKinds.NoticeLiveId;
 
     // 페이지 라벨에서 중복을 제거(첫 등장 순서)해 점프 버튼 목록을 만든다.
     private void RebuildAvailableSectionLabels()
@@ -6725,7 +6743,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // Prepare the displayed content once. The card list and the live surface use the same index and fallback rules.
     private Func<int, string> PrepareLyricsPageText(LiveQueueItem item, bool preview = false)
     {
-        if (IsExternalTextFileItem(item))
+        if (IsPagedText(item))
         {
             var pages = GetTextFilePages(item);
             return index => TextOrTitle(PageAt(pages, index), item.Title);
@@ -6742,13 +6760,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 ? index => PageAt(songPages.Bodies, index) is { } page && Data.SongPageLayout.SplitRegions(page) is var (region1, region2)
                     ? TextOrTitle(JoinOutputBodyText(region1, region2), item.Title)
                     : item.Title
-                : index =>
-                {
-                    var (region1, region2) = Data.SongPageLayout.SplitRegions(PageAt(songPages.Bodies, index) ?? "");
-                    int transpose = ResolveChordTranspose(item, itemDisplay);
-                    return JoinOutputBodyText(LyricsDisplayFormatter.FormatSongSlide(region1, showChords, transpose),
-                        LyricsDisplayFormatter.FormatSongSlide(region2, showChords, transpose));
-                };
+                : PrepareSongPages(songPages.Bodies, item, itemDisplay, showChords);
         }
         string lyrics = bible
             ? LyricsDisplayFormatter.GuardLiteralNotation(LyricsDisplayFormatter.NormalizeText(item.Lyrics ?? string.Empty))
@@ -6768,6 +6780,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         var verses = LyricsDisplayFormatter.ToVersePages(lyrics, item.Sequence);
         return index => DisplayText(PageAt(verses, index));
+    }
+
+    // A page repeated by the sequence (a chorus sung twice) is formatted once and its text shared.
+    private Func<int, string> PrepareSongPages(IReadOnlyList<string> bodies, LiveQueueItem item, ItemDisplayFormat? itemDisplay, bool showChords)
+    {
+        var formatted = new Dictionary<(string Page, int Transpose), string>();
+        return index =>
+        {
+            string page = PageAt(bodies, index) ?? "";
+            int transpose = ResolveChordTranspose(item, itemDisplay);
+            if (formatted.TryGetValue((page, transpose), out var text)) return text;
+            var (region1, region2) = Data.SongPageLayout.SplitRegions(page);
+            text = JoinOutputBodyText(LyricsDisplayFormatter.FormatSongSlide(region1, showChords, transpose),
+                LyricsDisplayFormatter.FormatSongSlide(region2, showChords, transpose));
+            formatted[(page, transpose)] = text;
+            return text;
+        };
     }
 
     private static T? PageAt<T>(IReadOnlyList<T> pages, int index) where T : class
@@ -9522,11 +9551,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     internal LiveQueueItem ProjectLyricsPage(LiveQueueItem item, int pageIndex)
     {
         item = RestoreBibleLayout(item);
-        if (IsExternalTextFileItem(item))
+        if (IsPagedText(item))
         {
             var pages = GetTextFilePages(item);
             int index = Math.Clamp(pageIndex, 0, Math.Max(0, pages.Count - 1));
-            return item with { SongLayout = ResolveTextFileLayout(item), LyricsPageIndex = index, ProjectedTextPage = PageAt(pages, index) ?? item.Title };
+            return item with
+            {
+                SongLayout = IsExternalTextFileItem(item) ? ResolveTextFileLayout(item) : item.SongLayout,
+                LyricsPageIndex = index, ProjectedTextPage = PageAt(pages, index) ?? item.Title,
+            };
         }
         if (GetSongPages(item) is { Bodies.Count: > 0 } songPages)
         {
@@ -9535,6 +9568,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 LyricsPageIndex = index, ProjectedTextPage = songPages.Bodies[index], ProjectedSectionLabel = songPages.Labels[index],
                 ProjectedFontScale = songPages.FontScales[index],
+                // A song row without a layout was paged by the fallback layout (SongLayoutOf), so the page is drawn by it.
+                SongLayout = item.SongLayout ?? SongLayoutOf(item),
             };
         }
         return item with { LyricsPageIndex = pageIndex };
@@ -9597,6 +9632,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private Data.SongPageLayout? CurrentSongLayout(LiveQueueItem item) =>
         item.SourceFolderNo is int folder ? Library.Folders.FirstOrDefault(f => f.FolderNo == folder)?.SlideLayout ?? item.SongLayout : item.SongLayout;
+
+    // A song row always has a layout to flow by, as every FrmMain song has a folder: a row without one (a list saved
+    // before rows kept their layout) takes the first song folder's, else the output's own font.
+    private Data.SongPageLayout? SongLayoutOf(LiveQueueItem item) => CurrentSongLayout(item)
+        ?? (LiveItemKindMatcher.IsSong(item.Kind) ? Library.Folders.FirstOrDefault(f => f.FolderNo == 1)?.SlideLayout ?? DefaultBibleLayout() : null);
 
     internal void RefreshLibraryFormatting()
     {

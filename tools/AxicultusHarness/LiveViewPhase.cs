@@ -241,6 +241,21 @@ internal static partial class Program
             "Esc closes the search, keeps the show and gives the worship order the keyboard: " + State());
 
         await Exec("StopLiveCommand", null, 1500);
+
+        // Paging on the real list: an info-screen, Word or text row flows over as many slides as it needs and no line
+        // is lost between the pages (a065 paging fix). The counts are logged for the gallery.
+        Ctx("liveview paging");
+        static string[] Lines(string? text) => (text ?? "").Replace("\r", "").Split('\n')
+            .Select(line => line.Trim()).Where(line => line.Length > 0).ToArray();
+        foreach (var row in _vm.Queue.Where(r => r.Kind == LiveItemKinds.Notice && !string.IsNullOrWhiteSpace(r.Lyrics)).Take(6).ToList())
+        {
+            _vm.SelectedItem = row;
+            await Settle(800);
+            var pages = _vm.PreviewLyricsPages.Select(p => p.BodyText).ToList();
+            var paged = pages.SelectMany(Lines).ToArray();
+            Check(pages.Count >= 1 && paged.SequenceEqual(Lines(row.Lyrics)),
+                $"\"{row.Title}\" ({row.Id.Split(':').ElementAtOrDefault(1)}): {Lines(row.Lyrics).Length} lines on {pages.Count} slide(s), {paged.Length} lines shown");
+        }
     }
 
     // A key as the keyboard sends it to an element: the window's preview of it first, then the element's own.

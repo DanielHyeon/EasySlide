@@ -363,7 +363,8 @@ public sealed class LiveSessionService : ILiveSessionService
         // 가사 포맷터를 건너뛰고 입력 그대로 본문으로 송출한다(마커 손상·빈 화면 false-positive 방지).
         if (LiveItemKindMatcher.IsNotice(item.Kind))
         {
-            return TextOrTitle(item.Lyrics, item.Title);
+            // A notice row's screen (MainViewModel.ProjectLyricsPage pages it as FrmMain does); a notice sent at once is whole.
+            return item.ProjectedTextPage ?? TextOrTitle(item.Lyrics, item.Title);
         }
 
         // 성경 본문은 가사 코드 마커(») 규약을 쓰지 않는다 — 코드 전처리(ExpandNotations)를 건너뛰고,
