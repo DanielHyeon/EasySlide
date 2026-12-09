@@ -61,8 +61,6 @@ namespace Axicultus
             panel3 = new Panel();
             PreviewBtnSlideDown = new Button();
             PreviewBtnSlideUp = new Button();
-            PreviewBtnItemDown = new Button();
-            PreviewBtnItemUp = new Button();
             IndradioButtonInfo = new RadioButton();
             IndradioButtonFormat = new RadioButton();
             IndradioButtonText = new RadioButton();
@@ -1061,8 +1059,6 @@ namespace Axicultus
             // 
             panel3.Controls.Add(PreviewBtnSlideDown);
             panel3.Controls.Add(PreviewBtnSlideUp);
-            panel3.Controls.Add(PreviewBtnItemDown);
-            panel3.Controls.Add(PreviewBtnItemUp);
             panel3.Controls.Add(IndradioButtonInfo);
             panel3.Controls.Add(IndradioButtonFormat);
             panel3.Controls.Add(IndradioButtonText);
@@ -1099,32 +1095,6 @@ namespace Axicultus
             PreviewBtnSlideUp.TabIndex = 2;
             toolTip1.SetToolTip(PreviewBtnSlideUp, "Previous Slide");
             PreviewBtnSlideUp.Click += PreviewBtnUpDown_Click;
-            // 
-            // PreviewBtnItemDown
-            // 
-            PreviewBtnItemDown.Dock = DockStyle.Left;
-            PreviewBtnItemDown.ImageIndex = 43;
-            PreviewBtnItemDown.ImageList = imageListSys;
-            PreviewBtnItemDown.Location = new System.Drawing.Point(194, 0);
-            PreviewBtnItemDown.Margin = new Padding(3, 5, 3, 5);
-            PreviewBtnItemDown.Name = "PreviewBtnItemDown";
-            PreviewBtnItemDown.Size = new System.Drawing.Size(30, 33);
-            PreviewBtnItemDown.TabIndex = 7;
-            toolTip1.SetToolTip(PreviewBtnItemDown, "Next Item");
-            PreviewBtnItemDown.Click += PreviewBtnUpDown_Click;
-            // 
-            // PreviewBtnItemUp
-            // 
-            PreviewBtnItemUp.Dock = DockStyle.Left;
-            PreviewBtnItemUp.ImageIndex = 42;
-            PreviewBtnItemUp.ImageList = imageListSys;
-            PreviewBtnItemUp.Location = new System.Drawing.Point(164, 0);
-            PreviewBtnItemUp.Margin = new Padding(3, 5, 3, 5);
-            PreviewBtnItemUp.Name = "PreviewBtnItemUp";
-            PreviewBtnItemUp.Size = new System.Drawing.Size(30, 33);
-            PreviewBtnItemUp.TabIndex = 6;
-            toolTip1.SetToolTip(PreviewBtnItemUp, "Previous Item");
-            PreviewBtnItemUp.Click += PreviewBtnUpDown_Click;
             // 
             // IndradioButtonInfo
             // 
@@ -6671,8 +6641,6 @@ namespace Axicultus
         private Button PreviewBtnSlideDown;
         private ToolTip toolTip1;
         private Button PreviewBtnSlideUp;
-        private Button PreviewBtnItemDown;
-        private Button PreviewBtnItemUp;
         private RadioButton IndradioButtonInfo;
         private RadioButton IndradioButtonFormat;
         private RadioButton IndradioButtonText;

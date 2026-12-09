@@ -150,10 +150,11 @@ public partial class FrmMain : Form
                 return;
         }
         RegUtil.SaveRegValue("settings", Splitter_FolderWidth, splitContainerMain.SplitterDistance);
-        RegUtil.SaveRegValue("settings", Splitter_OutputWidth, splitContainer2.SplitterDistance);
+        RegUtil.SaveRegValue("settings", Splitter_OutputWidth, SavedPreviewWidth);
         RegUtil.SaveRegValue("settings", Splitter_FolderHeight, splitContainer1.SplitterDistance);
         RegUtil.SaveRegValue("settings", Splitter_PreviewLyricsHeight, splitContainerPreview.SplitterDistance);
         RegUtil.SaveRegValue("settings", Splitter_outputLyricsHeight, splitContainerOutput.SplitterDistance);
+        SaveLiveViewState();
         Gf.SaveConfigSettings();
     }
 

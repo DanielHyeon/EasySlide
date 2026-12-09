@@ -98,6 +98,7 @@ public partial class FrmMain : Form
         frmTop = Top;
         frmHeight = Height;
         frmWidth = Width;
+        BuildLiveView(); // the item settings panel and the rails take their width before the saved splitters (a062)
         if (RegUtil.GetRegValue("settings", "MainMax", 0) > 0)
         {
             base.WindowState = FormWindowState.Maximized;
@@ -400,7 +401,8 @@ public partial class FrmMain : Form
         IndradioButtonText.Checked = true;
         SetPreviewAreas();
         Menu_WorshipSessions.Enabled = EnableWorshipMode && !Gf.Show.Running;
-        splitContainerPreview.Panel2Collapsed = !EnableWorshipMode;
+        // The praise book mode has no preview picture (the preview's top area, its slide list, is in the item settings panel).
+        foreach (Control part in new Control[] { panelPreviewBottom, panel7, panel1 }) part.Visible = EnableWorshipMode;
         Menu_PraiseBookTemplates.Enabled = !EnableWorshipMode;
     }
 

@@ -321,7 +321,7 @@ public partial class FrmMain
     // The Text / Set / Info view buttons and the verse letters are not part of this.
     private ButtonBase[] SurfaceRowButtons() =>
     [
-        IndcbPreviewNotes, PreviewBtnItemUp, PreviewBtnItemDown, PreviewBtnSlideUp, PreviewBtnSlideDown,
+        IndcbPreviewNotes, PreviewBtnSlideUp, PreviewBtnSlideDown,
         OutputBtnJumpToNonRotate, OutputBtnMedia, OutputBtnRefAlert, OutputBtnItemUp, OutputBtnItemDown, OutputBtnSlideUp, OutputBtnSlideDown,
     ];
 

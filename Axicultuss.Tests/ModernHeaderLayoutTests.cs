@@ -104,7 +104,7 @@ public class ModernHeaderLayoutTests
             }
 
             typeof(FrmMain).GetMethod("ApplyHeaderMinimumWidths", BindingFlags.Static | BindingFlags.NonPublic)
-                .Invoke(null, [form, main, panes, preview, output, form.Width - form.ClientSize.Width, Scale(240), 0]);
+                .Invoke(null, [form, main, panes, preview, output, form.Width - form.ClientSize.Width, Scale(240), 0, 0]);
             form.WindowState = FormWindowState.Normal;
             Assert.True(form.MinimumSize.Width > 220);
             if (initialSplit == 0)
