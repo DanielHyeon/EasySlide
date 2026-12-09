@@ -126,6 +126,52 @@ public class CompactScaleTests
         offenders.Should().BeEmpty("operator windows take their text size from the Type.* tokens (a061), so the interface size scales them");
     }
 
+    // App.xaml's own resources (WPF-UI theme, tokens, control styles and the implicit styles), read as a loose dictionary:
+    // the shared test application only holds the tokens.
+    private static ResourceDictionary AppResources()
+    {
+        var app = File.ReadAllText(Path.Combine(XamlAccessibilityScanner.FindRepoRoot(), "Axicultus", "App.xaml"));
+        var body = Regex.Match(app, @"<Application\.Resources>\s*(.*)\s*</Application\.Resources>", RegexOptions.Singleline).Groups[1].Value;
+        body = Regex.Replace(body, @"Source=""(?!pack:)([^""]+)""", "Source=\"pack://application:,,,/Axicultus;component/$1\"");
+        var declarations = string.Join(" ", Regex.Matches(app, @"xmlns(?::\w+)?=""[^""]+""").Select(match => match.Value));
+        return (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(new Regex("^<ResourceDictionary>").Replace(body, $"<ResourceDictionary {declarations}>", 1));
+    }
+
+    [Fact]
+    public void CheckBoxesAndRadios_HaveTheCompactBoxAndTheThemeLook() => StaHelper.RunOnSta(() =>
+    {
+        var radio = new System.Windows.Controls.RadioButton { Content = "r", IsChecked = true };
+        var check = new System.Windows.Controls.CheckBox { Content = "c", IsChecked = true };
+        var panel = new System.Windows.Controls.StackPanel { Children = { radio, check } };
+        panel.Resources.MergedDictionaries.Add(AppResources());
+        panel.Measure(new Size(400, 400));
+        panel.Arrange(new Rect(0, 0, 400, 400));
+
+        var ring = (System.Windows.Shapes.Ellipse)radio.Template.FindName("CheckOuterEllipse", radio);
+        ring.ActualWidth.Should().Be(16);
+        ring.Opacity.Should().Be(1, "a chosen radio shows its accent ring");
+        ((SolidColorBrush)ring.Fill).Color.Should().Be(((SolidColorBrush)panel.FindResource("RadioButtonOuterEllipseCheckedStroke")).Color,
+            "the ring takes the theme's accent");
+        var box = (System.Windows.Controls.Border)check.Template.FindName("ControlBorderIconPresenter", check);
+        box.ActualWidth.Should().Be(16);
+        check.MinHeight.Should().Be(24);
+        radio.MinHeight.Should().Be(24);
+        check.MinWidth.Should().Be(0, "WPF UI's 120 DIP least width pushes short labels apart");
+        radio.MinWidth.Should().Be(0);
+    });
+
+    // In the compiled App.xaml an implicit style's BasedOn="{StaticResource {x:Type X}}" finds the style itself while it loads
+    // and ends up based on nothing (seen in the running app: the radio lost WPF UI's accent and grids lost WPF UI's look).
+    // WPF UI names each default style, so the app's styles are based on those names.
+    [Fact]
+    public void AppStyles_AreBasedOnWpfUiNamedStyles()
+    {
+        var app = File.ReadAllText(Path.Combine(XamlAccessibilityScanner.FindRepoRoot(), "Axicultus", "App.xaml"));
+
+        Regex.Matches(app, @"BasedOn=""\{StaticResource \{x:Type").Should().BeEmpty();
+        Regex.Matches(app, @"BasedOn=""\{StaticResource Default\w+Style\}""").Should().HaveCount(6);
+    }
+
     // The scrolling forms and lists of the popups: the WPF-UI scroll bar is drawn over the content, so each keeps a gutter.
     private static readonly string[] ScrollingPopups =
     [

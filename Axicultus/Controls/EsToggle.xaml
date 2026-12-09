@@ -68,7 +68,7 @@
                 <ControlTemplate TargetType="CheckBox">
                     <StackPanel Orientation="Horizontal" Background="Transparent">
                         <Border x:Name="Box"
-                                Width="20" Height="20"
+                                Width="{DynamicResource Spacing.Icon.Menu}" Height="{DynamicResource Spacing.Icon.Menu}"
                                 CornerRadius="{StaticResource CornerRadius.Small}"
                                 Background="{DynamicResource Brush.Surface.Card}"
                                 BorderBrush="{DynamicResource Brush.Border.Strong}"
@@ -77,9 +77,9 @@
                             <Path x:Name="Check"
                                   Stroke="{DynamicResource Brush.Text.Inverse}"
                                   StrokeThickness="2"
-                                  Data="M 4 10 L 8 14 L 16 6"
-                                  Stretch="None"
-                                  Margin="0"
+                                  Data="M 0 4 L 4 8 L 12 0"
+                                  Stretch="Uniform"
+                                  Margin="3"
                                   HorizontalAlignment="Center"
                                   VerticalAlignment="Center"
                                   Visibility="Collapsed" />
@@ -118,14 +118,14 @@
                 <ControlTemplate TargetType="RadioButton">
                     <StackPanel Orientation="Horizontal" Background="Transparent">
                         <Border x:Name="Outer"
-                                Width="20" Height="20"
-                                CornerRadius="10"
+                                Width="{DynamicResource Spacing.Icon.Menu}" Height="{DynamicResource Spacing.Icon.Menu}"
+                                CornerRadius="999"
                                 Background="{DynamicResource Brush.Surface.Card}"
                                 BorderBrush="{DynamicResource Brush.Border.Strong}"
                                 BorderThickness="1.5"
                                 VerticalAlignment="Center">
                             <Ellipse x:Name="Inner"
-                                     Width="10" Height="10"
+                                     Margin="3"
                                      Fill="{DynamicResource Brush.Accent.Primary}"
                                      Visibility="Collapsed" />
                         </Border>
