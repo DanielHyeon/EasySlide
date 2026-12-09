@@ -1254,7 +1254,7 @@ namespace Axicultus
             // btnToLive
             // 
             btnToLive.Dock = DockStyle.Right;
-            btnToLive.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold);
+            btnToLive.Font = new System.Drawing.Font("Segoe UI", 8.25F, System.Drawing.FontStyle.Bold);
             btnToLive.ImageIndex = 38;
             btnToLive.ImageList = imageListSys;
             btnToLive.Location = new System.Drawing.Point(228, 0);
@@ -1594,7 +1594,7 @@ namespace Axicultus
             // 
             cbGoLive.Appearance = Appearance.Button;
             cbGoLive.Dock = DockStyle.Right;
-            cbGoLive.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold);
+            cbGoLive.Font = new System.Drawing.Font("Segoe UI", 8.25F, System.Drawing.FontStyle.Bold);
             cbGoLive.ImageIndex = 38;
             cbGoLive.ImageList = imageListSys;
             cbGoLive.Location = new System.Drawing.Point(193, 0);
@@ -1716,7 +1716,7 @@ namespace Axicultus
             // 
             labelGapItem.BackColor = System.Drawing.Color.FromArgb(192, 255, 192);
             labelGapItem.BorderStyle = BorderStyle.FixedSingle;
-            labelGapItem.Font = new System.Drawing.Font("Microsoft Sans Serif", 8F, System.Drawing.FontStyle.Bold);
+            labelGapItem.Font = new System.Drawing.Font("Segoe UI", 8F, System.Drawing.FontStyle.Bold);
             labelGapItem.Location = new System.Drawing.Point(145, 3);
             labelGapItem.Name = "labelGapItem";
             labelGapItem.Size = new System.Drawing.Size(88, 23);
@@ -1729,7 +1729,7 @@ namespace Axicultus
             // 
             labelHideText.BackColor = System.Drawing.Color.PowderBlue;
             labelHideText.BorderStyle = BorderStyle.FixedSingle;
-            labelHideText.Font = new System.Drawing.Font("Microsoft Sans Serif", 8F, System.Drawing.FontStyle.Bold);
+            labelHideText.Font = new System.Drawing.Font("Segoe UI", 8F, System.Drawing.FontStyle.Bold);
             labelHideText.Location = new System.Drawing.Point(83, 3);
             labelHideText.Name = "labelHideText";
             labelHideText.Size = new System.Drawing.Size(88, 23);
@@ -1742,7 +1742,7 @@ namespace Axicultus
             // 
             labelBlackScreen.BackColor = System.Drawing.Color.White;
             labelBlackScreen.BorderStyle = BorderStyle.FixedSingle;
-            labelBlackScreen.Font = new System.Drawing.Font("Microsoft Sans Serif", 8F, System.Drawing.FontStyle.Bold);
+            labelBlackScreen.Font = new System.Drawing.Font("Segoe UI", 8F, System.Drawing.FontStyle.Bold);
             labelBlackScreen.ForeColor = System.Drawing.Color.Black;
             labelBlackScreen.Location = new System.Drawing.Point(0, 3);
             labelBlackScreen.Name = "labelBlackScreen";
@@ -2138,7 +2138,7 @@ namespace Axicultus
             toolStripInd3.CanOverflow = false;
             toolStripInd3.Dock = DockStyle.None;
             toolStripInd3.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripInd3.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripInd3.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripInd3.Items.AddRange(new ToolStripItem[] { Ind_TransItem, Ind_TransSlides });
             toolStripInd3.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripInd3.Location = new System.Drawing.Point(0, -1);
@@ -2195,7 +2195,7 @@ namespace Axicultus
             toolStripInd2.CanOverflow = false;
             toolStripInd2.Dock = DockStyle.None;
             toolStripInd2.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripInd2.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripInd2.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripInd2.Items.AddRange(new ToolStripItem[] { Ind_ImageMode, Ind_NoImage, Ind_BackColour, toolStripSeparator27, Ind_AssignMedia });
             toolStripInd2.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripInd2.Location = new System.Drawing.Point(0, -1);
@@ -2436,7 +2436,7 @@ namespace Axicultus
             toolStripInd5.CanOverflow = false;
             toolStripInd5.Dock = DockStyle.None;
             toolStripInd5.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripInd5.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripInd5.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripInd5.Items.AddRange(new ToolStripItem[] { Ind_Reg1FontsList });
             toolStripInd5.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripInd5.Location = new System.Drawing.Point(0, -1);
@@ -2462,7 +2462,7 @@ namespace Axicultus
             toolStripInd4.CanOverflow = false;
             toolStripInd4.Dock = DockStyle.None;
             toolStripInd4.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripInd4.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripInd4.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripInd4.Items.AddRange(new ToolStripItem[] { Ind_R1Bold, Ind_R1Italics, Ind_R1Underline, toolStripSeparator13, Ind_R1Align, Ind_R1Colour });
             toolStripInd4.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripInd4.Location = new System.Drawing.Point(0, -1);
@@ -2628,7 +2628,7 @@ namespace Axicultus
             toolStrip1.CanOverflow = false;
             toolStrip1.Dock = DockStyle.None;
             toolStrip1.GripStyle = ToolStripGripStyle.Hidden;
-            toolStrip1.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStrip1.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStrip1.Items.AddRange(new ToolStripItem[] { Ind_HeadAlign, Ind_CapoDown, Ind_CapoUp, toolStripSeparator5, Ind_HideDisplayPanel });
             toolStrip1.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStrip1.Location = new System.Drawing.Point(0, -1);
@@ -2754,7 +2754,7 @@ namespace Axicultus
             toolStripInd1.CanOverflow = false;
             toolStripInd1.Dock = DockStyle.None;
             toolStripInd1.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripInd1.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripInd1.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripInd1.Items.AddRange(new ToolStripItem[] { Ind_Head, Ind_Region, Ind_VAlign, Ind_Shadow, Ind_Outline, Ind_Interlace, Ind_Notations });
             toolStripInd1.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripInd1.Location = new System.Drawing.Point(0, -1);
@@ -3145,7 +3145,7 @@ namespace Axicultus
             // 
             // CMenuImages
             // 
-            CMenuImages.ImageScalingSize = new System.Drawing.Size(24, 24);
+            CMenuImages.ImageScalingSize = new System.Drawing.Size(16, 16);
             CMenuImages.Items.AddRange(new ToolStripItem[] { CMenuImages_AddItem, CMenuImages_AddDefault, toolStripSeparator35, CMenuImages_Refresh });
             CMenuImages.Name = "CMenuImages";
             CMenuImages.Size = new System.Drawing.Size(212, 82);
@@ -3180,7 +3180,7 @@ namespace Axicultus
             // statusStripMain
             // 
             statusStripMain.AutoSize = false;
-            statusStripMain.ImageScalingSize = new System.Drawing.Size(24, 24);
+            statusStripMain.ImageScalingSize = new System.Drawing.Size(16, 16);
             statusStripMain.Items.AddRange(new ToolStripItem[] { StatusBarPanel1, StatusBarPanel2, StatusBarPanel3, StatusBarPanel4 });
             statusStripMain.Location = new System.Drawing.Point(0, 719);
             statusStripMain.Name = "statusStripMain";
@@ -3243,7 +3243,7 @@ namespace Axicultus
             // 
             toolStripMain.Dock = DockStyle.None;
             toolStripMain.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripMain.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripMain.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripMain.Items.AddRange(new ToolStripItem[] { Main_New, Main_Edit, Main_Copy, Main_Move, Main_Delete, toolStripSeparator1, Main_Media, Main_Refresh, toolStripSeparator2, Main_Options, toolStripSeparator3, Main_NoRotate, Main_RotateStyle, Main_Alerts, Main_Chinese, toolStripSeparator4, Main_Find, Main_QuickFind, Main_JumpA, Main_JumpB, Main_JumpC });
             toolStripMain.Location = new System.Drawing.Point(4, 0);
             toolStripMain.Name = "toolStripMain";
@@ -3487,7 +3487,7 @@ namespace Axicultus
             // Main_JumpA
             // 
             Main_JumpA.DisplayStyle = ToolStripItemDisplayStyle.Text;
-            Main_JumpA.Font = new System.Drawing.Font("Tahoma", 8.25F);
+            Main_JumpA.Font = new System.Drawing.Font("Segoe UI", 8.25F);
             Main_JumpA.ImageTransparentColor = System.Drawing.Color.Magenta;
             Main_JumpA.Name = "Main_JumpA";
             Main_JumpA.Overflow = ToolStripItemOverflow.Never;
@@ -3498,7 +3498,7 @@ namespace Axicultus
             // Main_JumpB
             // 
             Main_JumpB.DisplayStyle = ToolStripItemDisplayStyle.Text;
-            Main_JumpB.Font = new System.Drawing.Font("Tahoma", 8.25F);
+            Main_JumpB.Font = new System.Drawing.Font("Segoe UI", 8.25F);
             Main_JumpB.ImageTransparentColor = System.Drawing.Color.Magenta;
             Main_JumpB.Name = "Main_JumpB";
             Main_JumpB.Overflow = ToolStripItemOverflow.Never;
@@ -3508,7 +3508,7 @@ namespace Axicultus
             // 
             // Main_JumpC
             // 
-            Main_JumpC.Font = new System.Drawing.Font("Tahoma", 8.25F);
+            Main_JumpC.Font = new System.Drawing.Font("Segoe UI", 8.25F);
             Main_JumpC.ImageTransparentColor = System.Drawing.Color.Magenta;
             Main_JumpC.Name = "Main_JumpC";
             Main_JumpC.Overflow = ToolStripItemOverflow.Never;
@@ -3518,7 +3518,7 @@ namespace Axicultus
             // 
             // menuStripMain
             // 
-            menuStripMain.ImageScalingSize = new System.Drawing.Size(24, 24);
+            menuStripMain.ImageScalingSize = new System.Drawing.Size(16, 16);
             menuStripMain.Items.AddRange(new ToolStripItem[] { Menu_MainFile, Menu_MainEdit, Menu_MainView, Menu_MainOutput, Menu_MainTools, Menu_MainHelp });
             menuStripMain.Location = new System.Drawing.Point(0, 0);
             menuStripMain.Name = "menuStripMain";
@@ -3646,7 +3646,7 @@ namespace Axicultus
             toolStripBible2.CanOverflow = false;
             toolStripBible2.Dock = DockStyle.None;
             toolStripBible2.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripBible2.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripBible2.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripBible2.Items.AddRange(new ToolStripItem[] { Bibles_Go });
             toolStripBible2.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripBible2.Location = new System.Drawing.Point(0, -1);
@@ -3757,7 +3757,7 @@ namespace Axicultus
             toolStripImage1.CanOverflow = false;
             toolStripImage1.Dock = DockStyle.None;
             toolStripImage1.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripImage1.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripImage1.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripImage1.Items.AddRange(new ToolStripItem[] { Image_OpenFolder, Image_Import });
             toolStripImage1.Location = new System.Drawing.Point(0, -1);
             toolStripImage1.Name = "toolStripImage1";
@@ -3827,7 +3827,7 @@ namespace Axicultus
             toolStripPowerpoint1.CanOverflow = false;
             toolStripPowerpoint1.Dock = DockStyle.None;
             toolStripPowerpoint1.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripPowerpoint1.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripPowerpoint1.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripPowerpoint1.Items.AddRange(new ToolStripItem[] { PP_ListType, PP_OpenFolder, PP_Import });
             toolStripPowerpoint1.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripPowerpoint1.Location = new System.Drawing.Point(0, -1);
@@ -3937,7 +3937,7 @@ namespace Axicultus
             // 
             // CMenuBible
             // 
-            CMenuBible.ImageScalingSize = new System.Drawing.Size(24, 24);
+            CMenuBible.ImageScalingSize = new System.Drawing.Size(16, 16);
             CMenuBible.Items.AddRange(new ToolStripItem[] { CMenuBible_SelectAll, CMenuBible_UnselectAll, CMenuBible_AddShow, toolStripSeparator17, CMenuBible_AddRegion2, toolStripSeparator24, CMenuBible_Copy, CMenuBible_CopyInfoScreen });
             CMenuBible.Name = "ContextMenuBibleText";
             CMenuBible.Size = new System.Drawing.Size(205, 160);
@@ -4006,7 +4006,7 @@ namespace Axicultus
             toolStripMedia1.CanOverflow = false;
             toolStripMedia1.Dock = DockStyle.None;
             toolStripMedia1.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripMedia1.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripMedia1.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripMedia1.Items.AddRange(new ToolStripItem[] { Media_OpenFolder, Media_Import });
             toolStripMedia1.Location = new System.Drawing.Point(0, -1);
             toolStripMedia1.Name = "toolStripMedia1";
@@ -4097,7 +4097,7 @@ namespace Axicultus
             // 
             // CMenuFiles
             // 
-            CMenuFiles.ImageScalingSize = new System.Drawing.Size(24, 24);
+            CMenuFiles.ImageScalingSize = new System.Drawing.Size(16, 16);
             CMenuFiles.Items.AddRange(new ToolStripItem[] { CMenuFiles_SelectAll, CMenuFiles_UnselectAll, CMenuFiles_AddShow, toolStripSeparator12, CMenuFiles_Edit, CMenuFiles_Copy, toolStripSeparator25, CMenuFiles_Refresh });
             CMenuFiles.Name = "ContextMenuBibleText";
             CMenuFiles.Size = new System.Drawing.Size(163, 160);
@@ -4192,7 +4192,7 @@ namespace Axicultus
             toolStripDef4.CanOverflow = false;
             toolStripDef4.Dock = DockStyle.None;
             toolStripDef4.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripDef4.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripDef4.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripDef4.Items.AddRange(new ToolStripItem[] { Def_TransItem, Def_TransSlides });
             toolStripDef4.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripDef4.Location = new System.Drawing.Point(0, -1);
@@ -4237,7 +4237,7 @@ namespace Axicultus
             toolStripDef3.CanOverflow = false;
             toolStripDef3.Dock = DockStyle.None;
             toolStripDef3.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripDef3.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripDef3.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripDef3.Items.AddRange(new ToolStripItem[] { Def_ImageMode, Def_NoImage, Def_BackColour, Def_AssignMedia });
             toolStripDef3.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripDef3.Location = new System.Drawing.Point(0, -1);
@@ -4331,7 +4331,7 @@ namespace Axicultus
             toolStripInd6.CanOverflow = false;
             toolStripInd6.Dock = DockStyle.None;
             toolStripInd6.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripInd6.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripInd6.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripInd6.Items.AddRange(new ToolStripItem[] { Ind_R2Bold, Ind_R2Italics, Ind_R2Underline, toolStripSeparator15, Ind_R2Align, Ind_R2Colour });
             toolStripInd6.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripInd6.Location = new System.Drawing.Point(0, -1);
@@ -4347,7 +4347,7 @@ namespace Axicultus
             toolStripDefTemplates.CanOverflow = false;
             toolStripDefTemplates.Dock = DockStyle.None;
             toolStripDefTemplates.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripDefTemplates.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripDefTemplates.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripDefTemplates.Items.AddRange(new ToolStripItem[] { Def_LoadTemplate, Def_SaveTemplate });
             toolStripDefTemplates.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripDefTemplates.Location = new System.Drawing.Point(0, -1);
@@ -4422,7 +4422,7 @@ namespace Axicultus
             toolStripDef7.CanOverflow = false;
             toolStripDef7.Dock = DockStyle.None;
             toolStripDef7.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripDef7.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripDef7.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripDef7.Items.AddRange(new ToolStripItem[] { Def_PanelFontBold, Def_PanelFontItalics, Def_PanelFontUnderline, Def_PanelFontShadow, Def_PanelFontOutline, Def_PanelFontList });
             toolStripDef7.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripDef7.Location = new System.Drawing.Point(0, -1);
@@ -4516,7 +4516,7 @@ namespace Axicultus
             toolStripDef5.CanOverflow = false;
             toolStripDef5.Dock = DockStyle.None;
             toolStripDef5.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripDef5.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripDef5.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripDef5.Items.AddRange(new ToolStripItem[] { Def_PanelAsR1, Def_PanelTextColour, toolStripSeparator14, Def_PanelTransparent, Def_PanelBackColour });
             toolStripDef5.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripDef5.Location = new System.Drawing.Point(0, -1);
@@ -4591,7 +4591,7 @@ namespace Axicultus
             toolStripDef6.CanOverflow = false;
             toolStripDef6.Dock = DockStyle.None;
             toolStripDef6.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripDef6.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripDef6.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripDef6.Items.AddRange(new ToolStripItem[] { Def_PanelShow, Def_PanelTitle, Def_PanelCopyright, Def_PanelSong, Def_PanelSlides, Def_PanelPrevNext });
             toolStripDef6.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripDef6.Location = new System.Drawing.Point(0, -1);
@@ -4707,7 +4707,7 @@ namespace Axicultus
             toolStripDef2.CanOverflow = false;
             toolStripDef2.Dock = DockStyle.None;
             toolStripDef2.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripDef2.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripDef2.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripDef2.Items.AddRange(new ToolStripItem[] { Def_HeadAlign, toolStripSeparator26, Def_R1Align, Def_R1Colour, toolStripSeparator8, Def_R2Align, Def_R2Colour });
             toolStripDef2.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripDef2.Location = new System.Drawing.Point(0, -1);
@@ -4889,7 +4889,7 @@ namespace Axicultus
             toolStripDef1.CanOverflow = false;
             toolStripDef1.Dock = DockStyle.None;
             toolStripDef1.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripDef1.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripDef1.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripDef1.Items.AddRange(new ToolStripItem[] { Def_Head, Def_Region, Def_VAlign, Def_Shadow, Def_Outline, Def_Interlace, Def_Notations, Def_ToZero });
             toolStripDef1.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripDef1.Location = new System.Drawing.Point(0, -1);
@@ -5151,7 +5151,7 @@ namespace Axicultus
             InfoScreentoolstrip2.CanOverflow = false;
             InfoScreentoolstrip2.Dock = DockStyle.None;
             InfoScreentoolstrip2.GripStyle = ToolStripGripStyle.Hidden;
-            InfoScreentoolstrip2.ImageScalingSize = new System.Drawing.Size(24, 24);
+            InfoScreentoolstrip2.ImageScalingSize = new System.Drawing.Size(20, 20);
             InfoScreentoolstrip2.Items.AddRange(new ToolStripItem[] { InfoScreen_New, InfoScreen_Edit, InfoScreen_Copy, InfoScreen_Move, InfoScreen_Delete });
             InfoScreentoolstrip2.LayoutStyle = ToolStripLayoutStyle.VerticalStackWithOverflow;
             InfoScreentoolstrip2.Location = new System.Drawing.Point(0, -1);
@@ -5247,7 +5247,7 @@ namespace Axicultus
             InfoScreentoolstrip1.CanOverflow = false;
             InfoScreentoolstrip1.Dock = DockStyle.None;
             InfoScreentoolstrip1.GripStyle = ToolStripGripStyle.Hidden;
-            InfoScreentoolstrip1.ImageScalingSize = new System.Drawing.Size(24, 24);
+            InfoScreentoolstrip1.ImageScalingSize = new System.Drawing.Size(20, 20);
             InfoScreentoolstrip1.Items.AddRange(new ToolStripItem[] { InfoScreen_OpenFolder, InfoScreen_Import });
             InfoScreentoolstrip1.Location = new System.Drawing.Point(0, -1);
             InfoScreentoolstrip1.Name = "InfoScreentoolstrip1";
@@ -5456,7 +5456,7 @@ namespace Axicultus
             toolStripFolders.CanOverflow = false;
             toolStripFolders.Dock = DockStyle.None;
             toolStripFolders.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripFolders.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripFolders.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripFolders.Items.AddRange(new ToolStripItem[] { Folders_WordCount });
             toolStripFolders.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripFolders.Location = new System.Drawing.Point(0, -1);
@@ -5526,7 +5526,7 @@ namespace Axicultus
             // 
             // CMenuSongs
             // 
-            CMenuSongs.ImageScalingSize = new System.Drawing.Size(24, 24);
+            CMenuSongs.ImageScalingSize = new System.Drawing.Size(16, 16);
             CMenuSongs.Items.AddRange(new ToolStripItem[] { CMenuSongs_SelectAll, CMenuSongs_UnselectAll, CMenuSongs_AddShow, toolStripSeparator38, CMenuSongs_Edit, CMenuSongs_Copy, toolStripSeparator10, CMenuSongs_Refresh });
             CMenuSongs.Name = "ContextMenuBibleText";
             CMenuSongs.Size = new System.Drawing.Size(163, 160);
@@ -5569,7 +5569,7 @@ namespace Axicultus
             toolStripPowerpoint2.CanOverflow = false;
             toolStripPowerpoint2.Dock = DockStyle.None;
             toolStripPowerpoint2.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripPowerpoint2.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripPowerpoint2.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripPowerpoint2.Items.AddRange(new ToolStripItem[] { Powerpoint_Edit, Powerpoint_Copy, Powerpoint_Move, Powerpoint_Delete });
             toolStripPowerpoint2.LayoutStyle = ToolStripLayoutStyle.VerticalStackWithOverflow;
             toolStripPowerpoint2.Location = new System.Drawing.Point(0, -1);
@@ -5710,7 +5710,7 @@ namespace Axicultus
             toolStripWorshipList2.CanOverflow = false;
             toolStripWorshipList2.Dock = DockStyle.None;
             toolStripWorshipList2.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripWorshipList2.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripWorshipList2.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripWorshipList2.Items.AddRange(new ToolStripItem[] { WL_Up, WL_Down, WL_Delete, toolStripSeparator6, WL_Word, WL_Notes });
             toolStripWorshipList2.LayoutStyle = ToolStripLayoutStyle.VerticalStackWithOverflow;
             toolStripWorshipList2.Location = new System.Drawing.Point(0, 0);
@@ -5804,7 +5804,7 @@ namespace Axicultus
             toolStripWorshipList1.CanOverflow = false;
             toolStripWorshipList1.Dock = DockStyle.None;
             toolStripWorshipList1.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripWorshipList1.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripWorshipList1.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripWorshipList1.Items.AddRange(new ToolStripItem[] { WL_Manage, WL_Add, WL_Open });
             toolStripWorshipList1.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripWorshipList1.Location = new System.Drawing.Point(0, -1);
@@ -5901,7 +5901,7 @@ namespace Axicultus
             // 
             // CMenuWorship
             // 
-            CMenuWorship.ImageScalingSize = new System.Drawing.Size(24, 24);
+            CMenuWorship.ImageScalingSize = new System.Drawing.Size(16, 16);
             CMenuWorship.Items.AddRange(new ToolStripItem[] { CMenuWorship_SelectAll, CMenuWorship_UnselectAll, CMenuWorship_Clear, toolStripSeparator39, CMenuWorship_Edit, CMenuWorship_Play, CMenuWorship_PlayOnOutput, toolStripSeparator37, CMenuWorship_AddUsages });
             CMenuWorship.Name = "ContextMenuBibleText";
             CMenuWorship.Size = new System.Drawing.Size(280, 184);
@@ -6007,7 +6007,7 @@ namespace Axicultus
             toolStripPraiseBook2.CanOverflow = false;
             toolStripPraiseBook2.Dock = DockStyle.None;
             toolStripPraiseBook2.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripPraiseBook2.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripPraiseBook2.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripPraiseBook2.Items.AddRange(new ToolStripItem[] { toolStripSeparator22, PB_Delete, toolStripSeparator7, PB_Word, PB_Html });
             toolStripPraiseBook2.LayoutStyle = ToolStripLayoutStyle.VerticalStackWithOverflow;
             toolStripPraiseBook2.Location = new System.Drawing.Point(0, 0);
@@ -6078,7 +6078,7 @@ namespace Axicultus
             toolStripPraiseBook1.CanOverflow = false;
             toolStripPraiseBook1.Dock = DockStyle.None;
             toolStripPraiseBook1.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripPraiseBook1.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripPraiseBook1.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripPraiseBook1.Items.AddRange(new ToolStripItem[] { PB_Manage, PB_Add, PB_WordCount });
             toolStripPraiseBook1.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripPraiseBook1.Location = new System.Drawing.Point(0, -1);
@@ -6173,7 +6173,7 @@ namespace Axicultus
             // 
             // CMenuPraiseB
             // 
-            CMenuPraiseB.ImageScalingSize = new System.Drawing.Size(24, 24);
+            CMenuPraiseB.ImageScalingSize = new System.Drawing.Size(16, 16);
             CMenuPraiseB.Items.AddRange(new ToolStripItem[] { CMenuPraiseB_SelectAll, CMenuPraiseB_UnselectAll, CMenuPraiseB_Clear, toolStripSeparator36, CMenuPraiseB_Edit });
             CMenuPraiseB.Name = "ContextMenuBibleText";
             CMenuPraiseB.Size = new System.Drawing.Size(216, 106);
@@ -6325,7 +6325,7 @@ namespace Axicultus
             toolStripIndTemplates.CanOverflow = false;
             toolStripIndTemplates.Dock = DockStyle.None;
             toolStripIndTemplates.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripIndTemplates.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripIndTemplates.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripIndTemplates.Items.AddRange(new ToolStripItem[] { Ind_LoadTemplate, Ind_SaveTemplate });
             toolStripIndTemplates.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripIndTemplates.Location = new System.Drawing.Point(0, -1);
@@ -6387,7 +6387,7 @@ namespace Axicultus
             toolStripInd7.CanOverflow = false;
             toolStripInd7.Dock = DockStyle.None;
             toolStripInd7.GripStyle = ToolStripGripStyle.Hidden;
-            toolStripInd7.ImageScalingSize = new System.Drawing.Size(24, 24);
+            toolStripInd7.ImageScalingSize = new System.Drawing.Size(20, 20);
             toolStripInd7.Items.AddRange(new ToolStripItem[] { Ind_Reg2FontsList });
             toolStripInd7.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
             toolStripInd7.Location = new System.Drawing.Point(0, -1);

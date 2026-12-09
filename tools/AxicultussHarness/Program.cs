@@ -143,6 +143,7 @@ internal static partial class Program
         UiLanguage.Apply(RegUtil.GetRegValue("settings", FrmMain.Reg_UiLanguage, UiLanguage.Korean));
         Application.SetHighDpiMode(HighDpiMode.SystemAware);
         Application.SetCompatibleTextRenderingDefault(false);
+        Axicultus.Program.ApplyUiFont(); // as Program.Main (a061): the forms scale from this font
         Application.EnableVisualStyles();
         // The app's own debug log (beside its assembly, this driver's folder): what this run adds to it is copied to the
         // end of the harness log.

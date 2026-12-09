@@ -170,7 +170,7 @@ private void InitializeComponent()
             // label1
             //
             label1.AutoSize = true;
-            label1.Font = new Font("Microsoft Sans Serif", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            label1.Font = new Font("Segoe UI", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
             label1.Location = new Point(19, 97);
             label1.Margin = new Padding(4, 0, 4, 0);
             label1.Name = "label1";
@@ -181,7 +181,7 @@ private void InitializeComponent()
             // label2
             //
             label2.AutoSize = true;
-            label2.Font = new Font("Microsoft Sans Serif", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            label2.Font = new Font("Segoe UI", 8.25F, FontStyle.Bold, GraphicsUnit.Point, 0);
             label2.Location = new Point(19, 371);
             label2.Margin = new Padding(4, 0, 4, 0);
             label2.Name = "label2";
@@ -269,7 +269,7 @@ private void InitializeComponent()
             //
             // CMenuUsageDetails
             //
-            CMenuUsageDetails.ImageScalingSize = new Size(20, 20);
+            CMenuUsageDetails.ImageScalingSize = new Size(16, 16);
             CMenuUsageDetails.Items.AddRange(new ToolStripItem[] { CMenuUsageDetails_SelectAll, CMenuUsageDetails_UnselectAll, toolStripSeparator1, CMenuUsageDetails_Clear, toolStripSeparator2, CMenuUsageDetails_Report });
             CMenuUsageDetails.Name = "ContextMenuBibleText";
             CMenuUsageDetails.Size = new Size(286, 112);
