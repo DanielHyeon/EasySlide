@@ -10,9 +10,10 @@ using Axicultus.Wpf.Shell;
 namespace Axicultus.Wpf;
 
 // a065 (a062 live view stage 1): the item settings panel and preview pane toggles, the unified search box and Ctrl+K.
+// a066: the 32 DIP rails, the live picture refitted on a collapse or an expand (the peek: MainWindow.LiveView.Peek.cs).
 public partial class MainWindow
 {
-    private const double PreviewRailWidth = 28;
+    private const double PreviewRailWidth = 32;
     private const double DefaultMinWidth = 780; // MainWindow.xaml MinWidth
     private GridLength _expandedPreviewWidth = new(50, GridUnitType.Star);
     private int _unifiedSearchRequest;
@@ -26,6 +27,7 @@ public partial class MainWindow
         Deactivated += (_, _) => UnifiedSearchPopup.IsOpen = false;
         ItemSettingsPanel.SizeChanged += (_, _) => FitMinWidthToItemSettingsPanel();
         FitMinWidthToItemSettingsPanel();
+        Peek_Loaded();
     }
 
     // The window is never narrower than the console's least widths plus the item settings panel (or its rail), so the
@@ -39,11 +41,69 @@ public partial class MainWindow
         MinWidth = Math.Max(DefaultMinWidth, Math.Ceiling(console + around));
     }
 
+    // The headers' icons: collapse when pinned, pin in the peek.
     private void ItemSettingsToggle_Click(object sender, RoutedEventArgs e)
-        => _viewModel.IsItemSettingsPanelShown = !_viewModel.IsItemSettingsPanelShown;
+    {
+        if (_viewModel.IsItemSettingsPeekOpen) _viewModel.PinPeek();
+        else _viewModel.ToggleItemSettingsPanel();
+    }
 
     private void PreviewToggle_Click(object sender, RoutedEventArgs e)
-        => _viewModel.IsPreviewPaneShown = !_viewModel.IsPreviewPaneShown;
+    {
+        if (_viewModel.IsPreviewPeekOpen) _viewModel.PinPeek();
+        else _viewModel.TogglePreviewPane();
+    }
+
+    // The rails' icon and title open the peek, or close it again.
+    private void PreviewRail_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.IsPreviewPeekOpen) _viewModel.ClosePeek();
+        else _viewModel.OpenPreviewPeek();
+    }
+
+    private void ItemSettingsRail_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.IsItemSettingsPeekOpen) _viewModel.ClosePeek();
+        else _viewModel.OpenItemSettingsPeek();
+    }
+
+    // The rail's Text, Set and Info buttons: the peek on that page (or moved there).
+    private void ItemSettingsRailTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is FrameworkElement { Tag: string tag } && Enum.TryParse<PreviewPanelMode>(tag, out var page))
+            _viewModel.OpenItemSettingsPeek(page);
+    }
+
+    // a066: a collapse or an expand gives the live picture the output column's new width (it was fitted at the start
+    // only): the picture as wide as the converter draws it (LegacySampleScreenSizeConverter: 90 % of its host and 15 DIP
+    // under it), the live lyrics list keeping at least 180 DIP. After the layout has taken the change.
+    private void RefitOutputPictureSoon()
+    {
+        if (!IsLoaded) return;
+        Dispatcher.BeginInvoke(RefitOutputPicture, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void RefitOutputPicture()
+    {
+        double total = OutputSplit.ActualHeight, width = ClassicOutputSampleScreenHost.ActualWidth;
+        if (total <= 0 || width <= 0) return;
+        double chrome = ClassicOutputSlidePane.ActualHeight - ClassicOutputSampleScreenHost.ActualHeight;
+        double lyrics = FittedOutputLyricsHeight(total, 4, chrome, width, _viewModel.SampleScreenHeight, 180);
+        double most = total - 4 - OutputBottomScreenRow.MinHeight;
+        if (most < OutputTopControlRow.MinHeight) return;
+        lyrics = Math.Clamp(lyrics, OutputTopControlRow.MinHeight, most);
+        OutputTopControlRow.Height = new GridLength(lyrics, GridUnitType.Star);
+        OutputBottomScreenRow.Height = new GridLength(total - 4 - lyrics, GridUnitType.Star);
+    }
+
+    /// <summary>The live lyrics list's height that leaves the live picture its full width: the picture (90 % of the
+    /// width, at the sample screen's aspect), 15 under it, the pane's other rows (chrome) and the splitter; not under least.</summary>
+    internal static double FittedOutputLyricsHeight(double height, double splitter, double chrome, double width, double sampleScreenHeight, double least)
+    {
+        double pictureWidth = Math.Floor(width * 18 / 20);
+        double picture = Math.Floor(pictureWidth * (sampleScreenHeight > 0 ? sampleScreenHeight : 720) / 960);
+        return Math.Max(least, height - splitter - chrome - (picture + 15));
+    }
 
     // The one place that collapses the preview column (a066 will swap the rail). The pane keeps its laid-out width
     // under the rail, clipped by the narrow column, so the next strip's thumbnail still draws the preview picture.
@@ -53,6 +113,7 @@ public partial class MainWindow
         if (shown)
         {
             if (previewRail.Visibility != Visibility.Visible) return;
+            RefitOutputPictureSoon();
             PreviewSplit.ClearValue(WidthProperty);
             PreviewSplit.ClearValue(HorizontalAlignmentProperty);
             PreviewSplit.IsEnabled = true;
@@ -72,6 +133,7 @@ public partial class MainWindow
         ClassicPreviewColumn.Width = new GridLength(PreviewRailWidth);
         splitter.Width = new GridLength(0);
         previewRail.Visibility = Visibility.Visible;
+        RefitOutputPictureSoon();
     }
 
     // Ctrl+K goes to the unified search unless a text entry has the keyboard: typing there keeps its own Ctrl+K.
@@ -145,20 +207,23 @@ public partial class MainWindow
         await OpenUnifiedSearchHitAsync(hit, Keyboard.Modifiers.HasFlag(ModifierKeys.Control)).ConfigureAwait(true);
     }
 
+    // a066: a whole Bible chapter goes to the preview only and the keyboard stays where it is: the worship order taking
+    // it would load its selected row over the chapter.
     private async Task OpenUnifiedSearchHitAsync(UnifiedSearchHit hit, bool send)
     {
-        CloseUnifiedSearch();
+        CloseUnifiedSearch(focusOrder: !hit.IsChapterOnly);
         await _viewModel.OpenUnifiedSearchHitAsync(hit, send).ConfigureAwait(true);
     }
 
-    // Esc and an opened hit both leave the box empty with the worship order in front, its list holding the keyboard.
-    private void CloseUnifiedSearch()
+    // Esc and an opened hit both leave the box empty with the worship order in front, its list holding the keyboard
+    // (not after a chapter).
+    private void CloseUnifiedSearch(bool focusOrder = true)
     {
         UnifiedSearchPopup.IsOpen = false;
         _unifiedSearchRequest++;
         Main_UnifiedSearch.Clear();
         UnifiedSearchResults.ItemsSource = null;
         ShowWorshipListTab();
-        WorshipListPanel?.FocusQueue();
+        if (focusOrder) WorshipListPanel?.FocusQueue();
     }
 }

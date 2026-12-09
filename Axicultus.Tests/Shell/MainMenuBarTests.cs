@@ -2525,6 +2525,10 @@ public class MainMenuBarTests
 
         // Windows dispatches Alt+F4 to the window independently of the command catalog.
         catalogDisplayTexts.Add("Alt+F4");
+        // a066: the window takes Ctrl+[ and Ctrl+] before any text box to collapse or pin the preview and the item settings
+        // panel (MainWindow.LiveView.Peek.cs TryHandlePeekKey, held by MainWindowCollapsedTests).
+        catalogDisplayTexts.Add("Ctrl+[");
+        catalogDisplayTexts.Add("Ctrl+]");
         var gestures = System.Text.RegularExpressions.Regex
             .Matches(Xaml, "InputGestureText=\"([^\"]+)\"")
             .Select(m => m.Groups[1].Value)

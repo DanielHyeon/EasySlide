@@ -1,7 +1,7 @@
 // The liveview phase (a065, a062 in the WinForms app): one click in the worship order picks and a double click sends;
 // a format change of the live row reaches the show on its page; the item settings panel and the preview collapse and
 // expand from their header, rail and View menu; the live badge; the next-item strip and Shift+F11; Ctrl+K and the
-// unified search. Results are [LIVEVIEW] PASS/FAIL lines; pictures go next to the log as liveview-*.png.
+// unified search. a066: the rails open a peek over the live area (Esc closes it, its pin pins it), Ctrl+[ and Ctrl+]. Results are [LIVEVIEW] PASS/FAIL lines; pictures go next to the log as liveview-*.png.
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -66,15 +66,16 @@ internal static partial class Program
         var panelToggle = Named<ButtonBase>("itemSettingsToggle");
         var previewRail = Named<FrameworkElement>("previewRail");
         var previewColumn = Named<ColumnDefinition>("ClassicPreviewColumn");
-        string toggleTip = UiText.Get("MainWindow", "ItemSettingsToggleTip");
+        string toggleTip = UiText.Get("MainWindow", "ItemSettingsToggleTip"), peekTip = UiText.Get("MainWindow", "ItemSettingsPeekTip");
         var panelTexts = Logical(Named<FrameworkElement>("ItemSettingsPanel")).OfType<TextBlock>().Select(t => t.Text).ToList();
         Check(_vm.IsItemSettingsPanelShown && panelBody.IsVisible && !panelRail.IsVisible && _vm.IsPreviewPaneShown && !previewRail.IsVisible
                 && Named<FrameworkElement>("IndradioButtonText").IsVisible && Named<FrameworkElement>("IndradioButtonFormat").IsVisible && Named<FrameworkElement>("IndradioButtonInfo").IsVisible
                 && !panelTexts.Any(t => t.Contains("검사기", StringComparison.Ordinal)) && Named<FrameworkElement>("nextStrip").IsVisible,
             $"default: the panel expanded ({panelBody.ActualWidth:0} DIP) with 텍스트·서식·정보 and no 검사기, the preview expanded ({previewColumn.ActualWidth:0} DIP), the next strip shown");
-        Check(new[] { panelToggle, panelRail }.All(b => Equals(b.ToolTip, toggleTip) && AutomationProperties.GetName(b) == toggleTip)
+        Check(Equals(panelToggle.ToolTip, toggleTip) && AutomationProperties.GetName(panelToggle) == toggleTip
+                && Equals(panelRail.ToolTip, peekTip) && AutomationProperties.GetName(panelRail) == peekTip
                 && Named<MenuItem>("Menu_ItemSettingsPanel").IsChecked && Named<MenuItem>("Menu_PreviewPane").IsChecked,
-            $"the panel's header and rail toggles say \"{toggleTip}\" (tooltip and name); both View menu items checked");
+            $"the panel's header toggle says \"{toggleTip}\", its rail \"{peekTip}\" (tooltip and name); both View menu items checked");
         SaveWindowPicture(_main, "liveview-default.png");
 
         // The least window width keeps the open panel and the live column in the window.
@@ -170,9 +171,35 @@ internal static partial class Program
                 && !Named<MenuItem>("Menu_ItemSettingsPanel").IsChecked,
             $"the header toggle collapses the panel to its rail ({panelRail.ActualWidth:0} DIP), saved, the menu unchecked");
         SaveWindowPicture(_main, "liveview-panel-collapsed.png");
+        // a066: the rail is 32 DIP; its icon opens the pages over the live area (the live picture does not move), Esc
+        // closes them, the rail's Format button opens them on that page, and the header's pin pins them.
+        var livePicture = Named<FrameworkElement>("ClassicOutputHolder");
+        Rect PictureBounds() => new(livePicture.TranslatePoint(new Point(0, 0), _main), livePicture.RenderSize);
+        var pictureBefore = PictureBounds();
         Press(panelRail);
         await Settle(1000);
-        Check(_vm.IsItemSettingsPanelShown && panelBody.IsVisible && settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown), "the rail expands it");
+        Check(_vm.IsItemSettingsPeekOpen && !_vm.IsItemSettingsPanelShown && panelBody.IsVisible && Named<FrameworkElement>("itemSettingsRail").ActualWidth is > 31 and < 33
+                && PictureBounds() == pictureBefore && !settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown),
+            $"the rail ({Named<FrameworkElement>("itemSettingsRail").ActualWidth:0} DIP) opens the pages over the live area; the live picture stays at {pictureBefore} ({PictureBounds()})");
+        SaveWindowPicture(_main, "liveview-panel-peek.png");
+        PressKey(list, Key.Escape);
+        await Settle(800);
+        Check(!_vm.IsItemSettingsPeekOpen && !panelBody.IsVisible && _vm.Session.Current.State != Axicultus.Wpf.Controls.LiveState.Off, "Esc closes the peek and keeps the show: " + State());
+        Press(Named<ButtonBase>("itemSettingsRailFormat"));
+        await Settle(800);
+        Check(_vm.IsItemSettingsPeekOpen && _vm.IsPreviewFormatMode, "the rail's 서식 button opens the peek on 서식");
+        Check(Equals(panelToggle.ToolTip, UiText.Get("MainWindow", "PeekPinTip")), $"in the peek the header's icon pins: \"{panelToggle.ToolTip}\"");
+        Press(panelToggle);
+        await Settle(1000);
+        Check(_vm.IsItemSettingsPanelShown && !_vm.IsItemSettingsPeekOpen && panelBody.IsVisible && settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown),
+            "the pin pins the panel open, saved");
+        _vm.ShowPreviewTextModeCommand.Execute(null);
+        _main.TryHandlePeekKey(Key.OemCloseBrackets, ModifierKeys.Control);
+        await Settle(800);
+        bool bracketCollapsed = !_vm.IsItemSettingsPanelShown;
+        _main.TryHandlePeekKey(Key.OemCloseBrackets, ModifierKeys.Control);
+        await Settle(800);
+        Check(bracketCollapsed && _vm.IsItemSettingsPanelShown, "Ctrl+] collapses and pins it");
         Named<MenuItem>("Menu_ItemSettingsPanel").IsChecked = false;
         await Settle(800);
         bool menuCollapsed = !panelBody.IsVisible;
@@ -193,9 +220,19 @@ internal static partial class Program
         Press(Named<ButtonBase>("previewRailbtnToOutput"));
         await Settle(3000);
         Check(Out(_vm.Queue[1]), "the rail's F8 copies the preview to the output: " + State());
+        // a066: the rail's icon opens the preview over the live area (the column stays 32 DIP), Esc closes it, Ctrl+[ pins it.
         Press(Named<ButtonBase>("previewExpand"));
         await Settle(1500);
-        Check(_vm.IsPreviewPaneShown && !previewRail.IsVisible && previewColumn.ActualWidth > 200, $"the rail's expand button brings it back ({previewColumn.ActualWidth:0} DIP)");
+        var previewSplit = Named<FrameworkElement>("PreviewSplit");
+        Check(_vm.IsPreviewPeekOpen && !_vm.IsPreviewPaneShown && previewColumn.ActualWidth < 40 && previewSplit.IsEnabled && previewSplit.ActualWidth > 120,
+            $"the rail's icon opens the preview ({previewSplit.ActualWidth:0} DIP) over the live area, the column still {previewColumn.ActualWidth:0} DIP");
+        SaveWindowPicture(_main, "liveview-preview-peek.png");
+        PressKey(list, Key.Escape);
+        await Settle(800);
+        Check(!_vm.IsPreviewPeekOpen && !previewSplit.IsEnabled, "Esc closes it");
+        _main.TryHandlePeekKey(Key.OemOpenBrackets, ModifierKeys.Control);
+        await Settle(1500);
+        Check(_vm.IsPreviewPaneShown && !previewRail.IsVisible && previewColumn.ActualWidth > 200, $"Ctrl+[ brings it back pinned ({previewColumn.ActualWidth:0} DIP)");
 
         // Ctrl+K: not from a text entry; from the worship order it goes to the search box. Enter picks, Esc closes.
         Ctx("liveview search");

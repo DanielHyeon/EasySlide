@@ -83,6 +83,7 @@ public partial class MainWindow : Window
         _shortcuts = shortcuts;
         _services = services;
         _viewModel = viewModel;
+        viewModel.IsSendRepeatGuarded = true; // a066: one send per press of F11, Shift+F11 and their buttons
         viewModel.Library.TitleFilterApplying += CaptureFilterSelection;
         viewModel.Library.TitleFilterApplied += RestoreFilterSelection;
         _wasShowRunning = viewModel.IsShowRunning;
@@ -579,6 +580,8 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainViewModel.OutputLyricsText) && _viewModel.OutputItem is { } output && LiveItemKindMatcher.IsExternalTextFileItem(output))
             RefreshSample(false);
         if (e.PropertyName == nameof(MainViewModel.IsPreviewPaneShown) && IsLoaded) ApplyPreviewShown(_viewModel.IsPreviewPaneShown);
+        if (e.PropertyName == nameof(MainViewModel.IsItemSettingsPanelShown)) RefitOutputPictureSoon(); // a066
+        ApplyPeek(e.PropertyName);
         if (e.PropertyName is nameof(MainViewModel.IsAutoRotating) or nameof(MainViewModel.AutoRotateIntervalSeconds))
         {
             SyncAutoRotateTimer();
@@ -625,6 +628,19 @@ public partial class MainWindow : Window
         // 섞여 백그라운드에서 위험 명령이 실행되는 사고 방지(code-review MINOR). 팔레트 키는 검색창이 처리.
         if (_viewModel.CommandPalette.IsOpen)
         {
+            return;
+        }
+
+        // a066: a held F11 / Shift+F11 sends once (each press sends and moves on); Esc closes a peek before it stops the
+        // media; Ctrl+[ and Ctrl+] collapse or pin the preview and the panel, also from a text box (MainWindow.LiveView.Peek.cs).
+        if (e.IsRepeat && e.Key == Key.F11)
+        {
+            e.Handled = true;
+            return;
+        }
+        if (TryHandlePeekKey(e.Key, Keyboard.Modifiers))
+        {
+            e.Handled = true;
             return;
         }
 
