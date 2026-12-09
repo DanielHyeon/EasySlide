@@ -19,6 +19,9 @@ internal sealed class LyricsSlidePanel : Panel
     private bool lines, placeholder, binding;
     private int selectedSlide;
     private Color selectedText, selectedBack;
+    // a066: a bar left of the selected slide (the live line), in a gutter the rows leave free.
+    private int gutter;
+    private Color marker;
 
     internal event MouseEventHandler SlideMouseUp;
     internal event KeyEventHandler SlideKeyUp;
@@ -126,7 +129,7 @@ internal sealed class LyricsSlidePanel : Panel
         SetScroll(scroll.Value);
         bool needsScroll = totalHeight > PageHeight;
         scroll.Visible = needsScroll;
-        return Math.Max(1, ClientSize.Width - (needsScroll ? scroll.Width : 0));
+        return Math.Max(1, ClientSize.Width - gutter - (needsScroll ? scroll.Width : 0));
     }
 
     private void BindVisible()
@@ -155,7 +158,7 @@ internal sealed class LyricsSlidePanel : Panel
                     var box = boxes[slot++];
                     bool changed = box.Tag is not int slide || slide != index + 1;
                     bool resized = box.Width != width;
-                    box.SetBounds(0, y, width, heights[index]);
+                    box.SetBounds(gutter, y, width, heights[index]);
                     if (changed)
                     {
                         box.Tag = index + 1;
@@ -190,6 +193,29 @@ internal sealed class LyricsSlidePanel : Panel
             ResumeLayout();
             binding = false;
         }
+        if (gutter > 0) Invalidate();
+    }
+
+    /// <summary>The bar's colour (Color.Empty: none) and the gutter's width in pixels (0: the rows take the whole width).</summary>
+    internal void SetMarker(Color colour, int width)
+    {
+        marker = colour;
+        if (width != gutter)
+        {
+            gutter = width;
+            BindVisible(); // the rows measured again at their new width
+        }
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        if (gutter <= 0 || marker.IsEmpty || placeholder) return;
+        using var brush = new SolidBrush(marker);
+        foreach (var box in boxes)
+            if (box.Tag is int slide && slide == selectedSlide)
+                e.Graphics.FillRectangle(brush, 0, box.Top, gutter, box.Height);
     }
 
     private void AddBox()
@@ -242,6 +268,7 @@ internal sealed class LyricsSlidePanel : Panel
             if (navigate && number == slide)
                 focusTarget = box;
         }
+        if (gutter > 0) Invalidate();
         focusTarget?.Focus();
     }
 

@@ -195,6 +195,8 @@ namespace Axicultus;
 	{
 		public static readonly Color PreviewAccent = Color.FromArgb(0x00, 0x5F, 0xB8);
 		public static readonly Color PreviewTint = Color.FromArgb(0xE5, 0xF1, 0xFB);
+		// A picked row or slide (a066): light blue under black text; the filled colours are the live line's only.
+		public static readonly Color SelectionTint = Color.FromArgb(0xCC, 0xE4, 0xF7);
 		public static readonly Color LiveAccent = Color.FromArgb(0xC4, 0x50, 0x0A);
 		public static readonly Color LiveTint = Color.FromArgb(0xFD, 0xED, 0xE3);
 		public static readonly Color NextSlide = Color.FromArgb(0x8A, 0x8A, 0x8A);

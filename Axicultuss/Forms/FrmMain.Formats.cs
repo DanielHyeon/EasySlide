@@ -760,6 +760,9 @@ public partial class FrmMain
     private void HighlightLyricsPanel(LyricsSlidePanel panel, SongSettings item, bool onEnter, bool scrollToTop)
     {
         GetLyricsSelectionColours(panel, out Color selectedText, out Color selectedBack);
+        // a066: the live line has a 4 DIP bar at its left (new look only, design D7).
+        if (panel == flowLayoutOutputLyrics)
+            panel.SetMarker(IsModernUiActive ? ModernUiPalette.LiveAccent : Color.Empty, IsModernUiActive ? LogicalToDeviceUnits(4) : 0);
         if (onEnter)
             Gf.Control_Enter(panel);
         else
