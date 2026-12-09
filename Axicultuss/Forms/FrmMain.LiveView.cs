@@ -15,16 +15,18 @@ namespace Axicultus;
 /// <summary>
 /// The live view of the main window (a062, stage 1): the item settings panel at the right edge (the preview's Text, Set
 /// and Info tabs, re-hosted), the collapsible preview column, the next-item strip under the live picture, the memo button
-/// in the worship-order header and the unified search (Ctrl+K).
+/// in the worship-order header and the unified search (Ctrl+K). a066: a collapsed panel leaves a rail with its state; the
+/// rail opens it over the live area (peek, FrmMain.LiveView.Peek.cs); Ctrl+[ and Ctrl+] pin the preview and the panel.
 /// </summary>
 public partial class FrmMain
 {
     private const string Reg_ItemSettingsShown = "ItemSettingsPanelShown", Reg_PreviewShown = "PreviewPaneShown";
-    private const string Expand = "«", Collapse = "»"; // « and », the panel's icons
+    private const string PointLeftGlyph = "«", PointRightGlyph = "»", PinGlyph = "•"; // when an icon cannot be drawn
 
-    private Panel _settingsPanel, _settingsHeader, _settingsTabs, _previewRail, _previewRailTitle, _nextStrip;
-    private Label _settingsItemName, _liveBadge, _nextTitle;
-    private Button _settingsToggle, _previewToggle, _nextSend, _previousSend;
+    private Panel _settingsPanel, _settingsHeader, _settingsTabs, _settingsRail, _settingsRailLive, _settingsRailTitle;
+    private Panel _previewRail, _previewRailTitle, _nextStrip, _nextText;
+    private Label _settingsItemName, _liveBadge, _nextHead, _nextTitle;
+    private Button _settingsToggle, _previewToggle, _nextSend, _previousSend, _railToOutput, _railToOutputMoveNext, _railToLive;
     private PictureBox _nextThumb;
     private ToolStripMenuItem Menu_ItemSettingsPanel, Menu_PreviewPane, Menu_SendPreviousItem;
     private ToolStripButton WL_ShowNotes;
@@ -33,22 +35,31 @@ public partial class FrmMain
     private int _previewKeptWidth;
     private string _liveViewKey, _nextKey;
     private int _nextThumbAge;
+    private bool _previewIsLive; // the preview item is the output's (the rail's live mark)
 
     internal bool ItemSettingsShown { get; private set; } = true;
     internal bool PreviewShown => !splitContainer2.Panel1Collapsed;
 
-    private int RailWidth => LogicalToDeviceUnits(28);
+    private int RailWidth => LogicalToDeviceUnits(32);
+    private int RailButtonSize => LogicalToDeviceUnits(28);
     private int SettingsWidth => Math.Max(LogicalToDeviceUnits(300), IndgroupBox1.Width + SystemInformation.VerticalScrollBarWidth + LogicalToDeviceUnits(16));
-    // The width the right edge takes from the preview and output columns (SizeMainColumns).
-    private int LiveViewSideWidth => (_settingsPanel?.Width ?? 0) + (_previewRail is { Visible: true } ? _previewRail.Width : 0);
+    // The width the right edge takes from the preview and output columns (SizeMainColumns): the pinned panel or its rail, and
+    // the collapsed preview's rail. An open peek takes none (it lies over the live area).
+    private int LiveViewSideWidth => (ItemSettingsShown ? _settingsPanel?.Width ?? 0 : _settingsRail?.Width ?? 0)
+        + (_previewRail is { Visible: true } ? _previewRail.Width : 0);
+
+    private Color LiveMarkColour => IsModernUiActive ? ModernUiPalette.LiveAccent : SystemColors.Highlight;
+    private Color LiveTextColour => IsModernUiActive ? ModernUiPalette.LiveAccentText : SystemColors.ControlText;
 
     // From InitFormControls, before the saved splitters are applied: they are those of the final layout.
     private void BuildLiveView()
     {
         BuildItemSettingsPanel();
+        BuildSettingsRail();
         BuildPreviewHeader();
         BuildPreviewRail();
         BuildNextStrip();
+        BuildPeek();
         MoveNotesButton();
         BuildUnifiedSearch();
         AddLiveViewMenu();
@@ -58,17 +69,65 @@ public partial class FrmMain
         Shown += (_, _) => Guard("restore the preview column", () => SetPreviewShown(RegUtil.GetRegValue("settings", Reg_PreviewShown, 1) != 0));
     }
 
-    private Button IconButton(string text, string tip, EventHandler click)
+    // A rail or header button that leaves the keyboard where it was (the live list keeps its arrow keys).
+    private sealed class RailButton : Button
     {
-        var button = new Button
+        public RailButton() => SetStyle(ControlStyles.Selectable, false);
+    }
+
+    private Button IconButton(string icon, string fallback, string tip, EventHandler click)
+    {
+        var button = new RailButton
         {
-            Text = text, AccessibleName = tip, TabStop = false, FlatStyle = FlatStyle.Flat, UseMnemonic = false,
-            Font = new Font("Segoe UI", 10f, FontStyle.Bold), Size = new Size(RailWidth, LogicalToDeviceUnits(26)),
+            AccessibleName = tip, TabStop = false, FlatStyle = FlatStyle.Flat, UseMnemonic = false,
+            Size = new Size(RailWidth, RailButtonSize), ImageAlign = ContentAlignment.MiddleCenter,
         };
         button.FlatAppearance.BorderSize = 0;
         button.Click += click;
         toolTip1.SetToolTip(button, tip);
+        SetIcon(button, icon, fallback);
+        // As RegionSlideNavigation: drawn again for a new DPI or system colours (high contrast).
+        button.DpiChangedAfterParent += (_, _) => SetIcon(button, ((string, string))button.Tag);
+        button.SystemColorsChanged += (_, _) => SetIcon(button, ((string, string))button.Tag);
         return button;
+    }
+
+    // A 16 DIP Fluent icon (design D18) in the system's text colour; its glyph when the icon cannot be drawn.
+    private static void SetIcon(Button button, (string Icon, string Fallback) icon) => SetIcon(button, icon.Icon, icon.Fallback);
+
+    private static void SetIcon(Button button, string icon, string fallback)
+    {
+        button.Tag = (icon, fallback);
+        button.Image = ModernIcons.Get(icon, ModernIconStyle.Regular, button.LogicalToDeviceUnits(16), SystemColors.ControlText);
+        button.Text = button.Image == null ? fallback : "";
+    }
+
+    private void SetTip(Control control, string key)
+    {
+        string tip = UiText.Get(nameof(FrmMain), key);
+        toolTip1.SetToolTip(control, tip);
+        control.AccessibleName = tip;
+    }
+
+    // A text turned 90 degrees, read from the top, its end an ellipsis when it does not fit (the rails' titles).
+    private void PaintRailText(Control area, Graphics g, string text, Color colour, Font font)
+    {
+        var bounds = area.ClientRectangle;
+        using var format = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap, LineAlignment = StringAlignment.Center };
+        g.TranslateTransform(bounds.Width, 0);
+        g.RotateTransform(90);
+        using var brush = new SolidBrush(colour);
+        g.DrawString(text, font, brush, new RectangleF(LogicalToDeviceUnits(6), 0, bounds.Height - LogicalToDeviceUnits(12), bounds.Width), format);
+        g.ResetTransform();
+    }
+
+    // A rail's title: a hand and a light back under the mouse (it opens the peek).
+    private void MakeClickable(Control area, Action click)
+    {
+        area.Cursor = Cursors.Hand;
+        area.MouseEnter += (_, _) => area.BackColor = SystemColors.ControlLight;
+        area.MouseLeave += (_, _) => area.BackColor = Color.Empty;
+        area.Click += (_, _) => Guard("open the collapsed panel", click);
     }
 
     // ---- the item settings panel ----
@@ -76,10 +135,11 @@ public partial class FrmMain
     private void BuildItemSettingsPanel()
     {
         int row = LogicalToDeviceUnits(30);
-        string tip = UiText.Get(nameof(FrmMain), "ItemSettingsToggleTip");
         _settingsPanel = new Panel { Name = "itemSettingsPanel", Dock = DockStyle.Right, Width = SettingsWidth, Padding = new Padding(1, 0, 0, 0) };
-        _settingsPanel.Paint += (_, e) => e.Graphics.DrawLine(SystemPens.ControlDark, 0, 0, 0, _settingsPanel.Height);
-        _settingsToggle = IconButton(Collapse, tip, (_, _) => Guard("collapse or expand the item settings", () => SetItemSettingsShown(!ItemSettingsShown)));
+        _settingsPanel.Paint += (_, e) => PaintPanelEdge(_settingsPanel, e.Graphics, _peek == PeekPane.Settings, left: true);
+        // Pinned: collapses the panel. In the peek: pins it.
+        _settingsToggle = IconButton("panel_right_contract", PointRightGlyph, UiText.Get(nameof(FrmMain), "ItemSettingsToggleTip"),
+            (_, _) => Guard("collapse or pin the item settings", () => SetItemSettingsShown(_peek == PeekPane.Settings)));
         _settingsToggle.Name = "itemSettingsToggle";
         _settingsToggle.Dock = DockStyle.Right;
         _settingsItemName = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(LogicalToDeviceUnits(6), 0, 0, 0) };
@@ -98,6 +158,66 @@ public partial class FrmMain
         FitPreviewToolRow();
     }
 
+    // A pinned panel: a line on its edge to the live area. A peek: a frame all round (it lies over the live area).
+    private static void PaintPanelEdge(Control panel, Graphics g, bool peek, bool left)
+    {
+        if (peek)
+            ControlPaint.DrawBorder(g, panel.ClientRectangle, SystemColors.ControlDarkDark, ButtonBorderStyle.Solid);
+        else
+        {
+            int x = left ? 0 : panel.Width - 1;
+            g.DrawLine(SystemPens.ControlDark, x, 0, x, panel.Height);
+        }
+    }
+
+    // The collapsed panel's rail (a066): the open icon, the Text, Set and Info tabs (each opens the peek on its tab), the
+    // live mark (a band on the left edge and the word, in a slot of its own so the title does not move) and the item title.
+    private void BuildSettingsRail()
+    {
+        int stripe = LogicalToDeviceUnits(4), gap = LogicalToDeviceUnits(4);
+        _settingsRail = new Panel { Name = "itemSettingsRail", Dock = DockStyle.Right, Width = RailWidth, Visible = false, Padding = new Padding(stripe, 0, 0, 0) };
+        _settingsRail.Paint += (_, e) =>
+        {
+            if (!_previewIsLive)
+            {
+                e.Graphics.DrawLine(SystemPens.ControlDark, 0, 0, 0, _settingsRail.Height);
+                return;
+            }
+            using var band = new SolidBrush(LiveMarkColour);
+            e.Graphics.FillRectangle(band, 0, 0, stripe, _settingsRail.Height);
+        };
+        var open = IconButton("panel_right_expand", PointLeftGlyph, UiText.Get(nameof(FrmMain), "ItemSettingsPeekTip"),
+            (_, _) => Guard("open the item settings", () => ToggleSettingsPeek(null)));
+        open.Name = "itemSettingsRailOpen";
+        open.Dock = DockStyle.Top;
+        var tabs = new FlowLayoutPanel
+        {
+            Name = "itemSettingsRailTabs", Dock = DockStyle.Top, FlowDirection = FlowDirection.TopDown, WrapContents = false,
+            Height = 3 * (RailButtonSize + gap), Padding = Padding.Empty,
+        };
+        foreach (var (tab, icon, name) in new[] { (IndradioButtonText, "slide_text", "Text"), (IndradioButtonFormat, "text_t", "Format"), (IndradioButtonInfo, "info", "Info") })
+        {
+            var button = IconButton(icon, tab.Text, tab.Text, (_, _) => Guard("open the item settings", () => ToggleSettingsPeek(tab)));
+            button.Name = "itemSettingsRail" + name;
+            button.Size = new Size(RailButtonSize, RailButtonSize);
+            button.Margin = new Padding(0, gap / 2, 0, gap / 2);
+            button.FlatAppearance.BorderSize = 1;
+            button.FlatAppearance.BorderColor = SystemColors.ControlDark;
+            tabs.Controls.Add(button);
+        }
+        _settingsRailLive = new Panel { Name = "itemSettingsRailLive", Dock = DockStyle.Top, Height = LogicalToDeviceUnits(52) };
+        _settingsRailLive.Paint += (_, e) =>
+        {
+            if (_previewIsLive) PaintRailText(_settingsRailLive, e.Graphics, UiText.Get(nameof(FrmMain), "RailLive"), LiveTextColour, _liveBadge.Font);
+        };
+        _settingsRailTitle = new Panel { Name = "itemSettingsRailTitle", Dock = DockStyle.Fill };
+        _settingsRailTitle.Paint += (_, e) => PaintRailText(_settingsRailTitle, e.Graphics, Gf.PreviewItem?.Title ?? "", ForeColor, Font);
+        MakeClickable(_settingsRailTitle, () => ToggleSettingsPeek(null));
+        toolTip1.SetToolTip(_settingsRailTitle, UiText.Get(nameof(FrmMain), "ItemSettingsPeekTip"));
+        _settingsRail.Controls.AddRange([_settingsRailTitle, _settingsRailLive, tabs, open]);
+        splitContainerMain.Panel2.Controls.Add(_settingsRail);
+    }
+
     // What is left under the preview picture: the verse buttons and the slide buttons.
     private void FitPreviewToolRow() =>
         panel3.Width = panel3.Controls.Cast<Control>().Where(c => c != IndcbPreviewNotes).Sum(c => c.Width);
@@ -107,31 +227,42 @@ public partial class FrmMain
     private void BuildPreviewHeader()
     {
         splitContainerPreview.Panel2.Controls.Add(panel9); // the last: docked first, at the top
-        _previewToggle = IconButton(Expand, UiText.Get(nameof(FrmMain), "PreviewToggleTip"), (_, _) => Guard("collapse the preview", () => SetPreviewShown(false)));
+        // Pinned: collapses the column. In the peek: pins it.
+        _previewToggle = IconButton("chevron_left", PointLeftGlyph, UiText.Get(nameof(FrmMain), "PreviewToggleTip"),
+            (_, _) => Guard("collapse or pin the preview", () => SetPreviewShown(_peek == PeekPane.Preview)));
         _previewToggle.Name = "previewToggle";
         _previewToggle.Dock = DockStyle.Left;
         _previewToggle.Height = panel9.Height;
         panel9.Controls.Add(_previewToggle);
         panel9.Controls.SetChildIndex(PreviewPanelDisplayName, 0); // the title fills what the buttons leave
+        // The title's column follows the title list itself (its row moved out of panelPreviewTop, whose Resize set it).
+        PreviewPanelDisplayName.Resize += (_, _) => FitPreviewTitleColumn();
+        FitPreviewTitleColumn();
         splitContainerPreview.Panel1Collapsed = true;
     }
 
+    private void FitPreviewTitleColumn()
+    {
+        if (PreviewPanelDisplayName.Columns.Count > 0)
+            PreviewPanelDisplayName.Columns[0].Width = Math.Max(0, PreviewPanelDisplayName.Width - 5); // as the output's title
+    }
+
+    // Pinned or collapsed (Ctrl+], the View menu, the header's icon, the peek's pin). Saved at close.
     internal void SetItemSettingsShown(bool shown)
     {
+        ClosePeek();
         ItemSettingsShown = shown;
         KeepingPreviewWidth(() =>
         {
-            _settingsPanel.SuspendLayout();
-            foreach (Control part in _settingsPanel.Controls)
-                if (part != _settingsHeader) part.Visible = shown;
-            _settingsItemName.Visible = shown;
-            _settingsToggle.Dock = shown ? DockStyle.Right : DockStyle.Fill;
-            _settingsToggle.Text = shown ? Collapse : Expand;
-            _settingsPanel.Width = shown ? SettingsWidth : RailWidth;
-            _settingsPanel.ResumeLayout(true);
+            splitContainerMain.Panel2.SuspendLayout();
+            _settingsPanel.Visible = shown;
+            _settingsRail.Visible = !shown;
+            splitContainerMain.Panel2.ResumeLayout(true);
         });
         if (Menu_ItemSettingsPanel != null) Menu_ItemSettingsPanel.Checked = shown;
-        if (Visible) SizeMainColumns(); // (at the start ApplyModernUi does it, after the saved splitters)
+        if (!Visible) return; // (at the start ApplyModernUi does it, after the saved splitters)
+        SizeMainColumns();
+        FitOutputPicture();
     }
 
     // The preview column keeps its width when the right edge changes (the output column takes the change).
@@ -150,45 +281,78 @@ public partial class FrmMain
         if (split.SplitterDistance != distance) split.SplitterDistance = distance;
     }
 
+    // a066: a collapse or an expand gives the live picture the output column's new width (it was fitted at the start only):
+    // the picture as ResizeSampleScreen fits it to the whole width, the live lyrics list keeping at least 180 DIP.
+    private void FitOutputPicture()
+    {
+        var split = splitContainerOutput;
+        if (split.Height <= 0 || panelOutputBottom.Width <= 0) return;
+        int chrome = split.Panel2.Height - panelOutputBottom.Height; // the live tool row, the status row and the next strip
+        int lyrics = FittedOutputLyricsHeight(split.Height, split.SplitterWidth, chrome, panelOutputBottom.Width, Gf.Monitors.Wide, LogicalToDeviceUnits(180));
+        int most = split.Height - split.SplitterWidth - split.Panel2MinSize;
+        if (most < split.Panel1MinSize) return;
+        lyrics = Math.Clamp(lyrics, split.Panel1MinSize, most);
+        if (split.SplitterDistance != lyrics) split.SplitterDistance = lyrics;
+    }
+
+    /// <summary>The live lyrics list's height that leaves the picture its full width: 90 % of the column (ResizeSampleScreen),
+    /// 15 px under it, the other rows of the column (chrome) and the splitter; not under least.</summary>
+    internal static int FittedOutputLyricsHeight(int height, int splitter, int chrome, int width, bool wide, int least) =>
+        Math.Max(least, height - splitter - chrome - (Axicultus.Core.SlideAspectRatio.HeightForWidth(width * 18 / 20, wide) + 15));
+
     // ---- the collapsible preview column ----
 
+    // The collapsed column's rail: the open icon and the title on top (they open the peek), the header's send buttons with
+    // the header's pictures at the foot, 8 DIP and a line apart (a click that misses a send button opens nothing).
     private void BuildPreviewRail()
     {
         _previewRail = new Panel { Name = "previewRail", Dock = DockStyle.Left, Width = RailWidth, Visible = false };
         _previewRail.Paint += (_, e) => e.Graphics.DrawLine(SystemPens.ControlDark, _previewRail.Width - 1, 0, _previewRail.Width - 1, _previewRail.Height);
-        var expand = IconButton(Collapse, UiText.Get(nameof(FrmMain), "PreviewToggleTip"), (_, _) => Guard("expand the preview", () => SetPreviewShown(true)));
-        expand.Name = "previewExpand";
-        expand.Dock = DockStyle.Top;
-        // The header's send buttons, same actions: F8 (to the output), F11 (to the output, next item), → (live).
-        Button Send(string text, Button header)
+        var open = IconButton("chevron_right", PointRightGlyph, UiText.Get(nameof(FrmMain), "PreviewPeekTip"), (_, _) => Guard("open the preview", TogglePreviewPeek));
+        open.Name = "previewExpand";
+        open.Dock = DockStyle.Top;
+        _previewRailTitle = new Panel { Name = "previewRailTitle", Dock = DockStyle.Fill };
+        _previewRailTitle.Paint += (_, e) => PaintRailText(_previewRailTitle, e.Graphics,
+            UiText.Get(nameof(FrmMain), "PreviewRailTitle") + " · " + (Gf.PreviewItem?.Title ?? ""), ForeColor, Font);
+        MakeClickable(_previewRailTitle, TogglePreviewPeek);
+        toolTip1.SetToolTip(_previewRailTitle, UiText.Get(nameof(FrmMain), "PreviewPeekTip"));
+        var gap = new Panel { Name = "previewRailGap", Dock = DockStyle.Bottom, Height = LogicalToDeviceUnits(8) };
+        gap.Paint += (_, e) => e.Graphics.DrawLine(SystemPens.ControlDark, LogicalToDeviceUnits(4), gap.Height / 2, gap.Width - LogicalToDeviceUnits(5), gap.Height / 2);
+        var sends = new FlowLayoutPanel
         {
-            var send = IconButton(text, toolTip1.GetToolTip(header) is { Length: > 0 } tip ? tip : header.Text, (_, _) => header.PerformClick());
-            send.Font = new Font("Segoe UI", 7.5f, FontStyle.Bold);
-            send.Dock = DockStyle.Bottom;
-            send.Height = LogicalToDeviceUnits(30);
-            send.Name = "previewRail" + header.Name;
+            Name = "previewRailSends", Dock = DockStyle.Bottom, FlowDirection = FlowDirection.TopDown, WrapContents = false,
+            Height = 3 * (RailButtonSize + LogicalToDeviceUnits(4)), Padding = Padding.Empty,
+        };
+        // The header's buttons, same actions and pictures (imageListSys, then the new look's list): F8 (to the output),
+        // F11 (to the output, next item), → (live). Their keys only in the tooltip (design D13, ShortcutTooltipTable).
+        Button Send(Button header)
+        {
+            var send = new RailButton
+            {
+                Name = "previewRail" + header.Name, TabStop = false, FlatStyle = FlatStyle.Flat, Text = "", Size = new Size(RailButtonSize, RailButtonSize),
+                ImageList = header.ImageList, ImageIndex = header.ImageIndex, ImageAlign = ContentAlignment.MiddleCenter,
+                Margin = new Padding(LogicalToDeviceUnits(1), LogicalToDeviceUnits(2), 0, LogicalToDeviceUnits(2)),
+                AccessibleName = toolTip1.GetToolTip(header) is { Length: > 0 } tip ? tip : header.Text,
+            };
+            send.FlatAppearance.BorderSize = 1;
+            send.FlatAppearance.BorderColor = SystemColors.ControlDark;
+            // The header's own Click: PerformClick does nothing while the header is hidden with its column (CanSelect).
+            send.Click += (_, _) => InvokeOnClick(header, EventArgs.Empty);
+            toolTip1.SetToolTip(send, send.AccessibleName);
             return send;
         }
-        _previewRailTitle = new Panel { Dock = DockStyle.Fill };
-        _previewRailTitle.Paint += PaintPreviewRailTitle;
-        // Bottom docks from the back: → lowest of the three... F8 nearest the title.
-        _previewRail.Controls.AddRange([_previewRailTitle, Send("F8", btnToOutput), Send("F11", btnToOutputMoveNext), Send("→", btnToLive), expand]);
+        _railToOutput = Send(btnToOutput);
+        _railToOutputMoveNext = Send(btnToOutputMoveNext);
+        _railToLive = Send(btnToLive);
+        sends.Controls.AddRange([_railToOutput, _railToOutputMoveNext, _railToLive]); // → the lowest
+        _previewRail.Controls.AddRange([_previewRailTitle, gap, sends, open]);
         splitContainerMain.Panel2.Controls.Add(_previewRail);
     }
 
-    private void PaintPreviewRailTitle(object sender, PaintEventArgs e)
-    {
-        var area = _previewRailTitle.ClientRectangle;
-        string title = UiText.Get(nameof(FrmMain), "PreviewRailTitle") + " · " + (Gf.PreviewItem?.Title ?? "");
-        using var format = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap, LineAlignment = StringAlignment.Center };
-        e.Graphics.TranslateTransform(area.Width, 0);
-        e.Graphics.RotateTransform(90);
-        using var brush = new SolidBrush(ForeColor);
-        e.Graphics.DrawString(title, Font, brush, new RectangleF(LogicalToDeviceUnits(6), 0, area.Height - LogicalToDeviceUnits(12), area.Width), format);
-    }
-
+    // Pinned or collapsed (Ctrl+[, the View menu, the header's icon, the peek's pin). Saved at close.
     internal void SetPreviewShown(bool shown)
     {
+        ClosePeek();
         if (shown == PreviewShown)
         {
             if (Menu_PreviewPane != null) Menu_PreviewPane.Checked = shown;
@@ -198,10 +362,12 @@ public partial class FrmMain
         splitContainerMain.Panel2.SuspendLayout();
         splitContainer2.Panel1Collapsed = !shown;
         _previewRail.Visible = !shown;
+        SizeNextStrip();
         splitContainerMain.Panel2.ResumeLayout(true);
         if (shown && _previewKeptWidth > 0) SetDistance(splitContainer2, _previewKeptWidth);
         Menu_PreviewPane.Checked = shown;
         SizeMainColumns();
+        FitOutputPicture();
     }
 
     // The preview's width the form saves at close: the one it had before it was collapsed.
@@ -217,46 +383,86 @@ public partial class FrmMain
 
     private void BuildNextStrip()
     {
-        int height = LogicalToDeviceUnits(56);
-        _nextStrip = new Panel { Name = "nextStrip", Dock = DockStyle.Bottom, Height = height, Padding = new Padding(LogicalToDeviceUnits(6), LogicalToDeviceUnits(4), LogicalToDeviceUnits(6), LogicalToDeviceUnits(4)) };
+        int pad = LogicalToDeviceUnits(4), side = LogicalToDeviceUnits(6);
+        _nextStrip = new Panel { Name = "nextStrip", Dock = DockStyle.Bottom, Padding = new Padding(side, pad, side, pad) };
         _nextStrip.Paint += (_, e) => e.Graphics.DrawLine(SystemPens.ControlDark, 0, 0, _nextStrip.Width, 0);
-        int thumbHeight = height - _nextStrip.Padding.Vertical;
-        _nextThumb = new PictureBox { Dock = DockStyle.Left, Width = thumbHeight * 16 / 9, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Black };
-        _nextTitle = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(LogicalToDeviceUnits(6), 0, 0, 0) };
-        _nextSend = new Button { Name = "nextSend", Dock = DockStyle.Right, AutoSize = true, Text = UiText.Get(nameof(FrmMain), "NextSendButton"), UseMnemonic = false };
+        _nextThumb = new PictureBox { Name = "nextThumb", Dock = DockStyle.Left, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Black };
+        // Two lines: "Next · 2/5" (or "Live now · 2/5" in the live colour) over the title.
+        _nextHead = new Label { Name = "nextHead", Dock = DockStyle.Top, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.BottomLeft, Padding = new Padding(side, 0, 0, 0) };
+        _nextTitle = new Label { Name = "nextTitle", Dock = DockStyle.Fill, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.TopLeft, Padding = new Padding(side, 0, 0, 0) };
+        _nextText = new Panel { Name = "nextText", Dock = DockStyle.Fill };
+        _nextText.Controls.AddRange([_nextTitle, _nextHead]);
+        _nextText.Resize += (_, _) => _nextHead.Height = _nextText.ClientSize.Height / 2;
+        _nextSend = StripButton("nextSend", UiText.Get(nameof(FrmMain), "NextSendButton"));
         _nextSend.Click += (_, _) => Guard("send the next item", () => Menu_PreviewGoLiveNext_Click(_nextSend, EventArgs.Empty));
-        _previousSend = new Button { Name = "previousSend", Dock = DockStyle.Left, AutoSize = true, Text = UiText.Get(nameof(FrmMain), "PreviousSendButton"), UseMnemonic = false };
+        _previousSend = StripButton("previousSend", UiText.Get(nameof(FrmMain), "PreviousSendButton"));
         _previousSend.Click += (_, _) => Guard("send the previous item", SendPreviousItem);
-        _nextStrip.Controls.AddRange([_nextTitle, _nextSend, _nextThumb, _previousSend]);
+        _nextStrip.Controls.AddRange([_nextText, StripHost(_nextSend, DockStyle.Right), _nextThumb, StripHost(_previousSend, DockStyle.Left)]);
+        SizeNextStrip();
         splitContainerOutput.Panel2.Controls.Add(_nextStrip);
         Disposed += (_, _) => _nextThumb.Image?.Dispose();
     }
 
-    // On the flasher's tick (600 ms): the panel's item and badge, the rail's title and the next strip follow the preview.
+    // The strip's buttons at the scale's button height (26 DIP), as wide as their text, in the middle of the strip (a066).
+    private Button StripButton(string name, string text)
+    {
+        int height = LogicalToDeviceUnits(26);
+        return new Button
+        {
+            Name = name, Text = text, UseMnemonic = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, height), MaximumSize = new Size(0, height),
+        };
+    }
+
+    private static Panel StripHost(Button button, DockStyle dock)
+    {
+        var host = new Panel { Name = button.Name + "Host", Dock = dock, Width = button.Width };
+        host.Controls.Add(button);
+        host.Resize += (_, _) => button.Top = (host.ClientSize.Height - button.Height) / 2;
+        button.SizeChanged += (_, _) => host.Width = button.Width;
+        return host;
+    }
+
+    // With the preview collapsed the strip's thumbnail is all that shows what F11 sends: the strip grows to 88 DIP (only when
+    // the preview is collapsed or expanded, never while the operator works), the thumbnail 16:9 of its height.
+    private void SizeNextStrip()
+    {
+        _nextStrip.Height = LogicalToDeviceUnits(PreviewShown ? 56 : 88);
+        _nextThumb.Width = (_nextStrip.Height - _nextStrip.Padding.Vertical) * 16 / 9;
+    }
+
+    // On the flasher's tick (600 ms): the panel's item and badge, the rails and the next strip follow the preview.
     private void RefreshLiveView()
     {
         if (MainFormClosing || _settingsPanel == null) return;
         SongSettings preview = Gf.PreviewItem, output = Gf.OutputItem;
         bool live = preview.ItemID != "" && IsOutputItem(preview, output);
-        string key = $"{live}|{preview.Title}|{preview.Type}{preview.ItemID}|{preview.CurItemNo}|{preview.CurSlide}|{preview.Format.FormatString}|{WorshipListItems.Items.Count}";
+        string key = $"{live}|{preview.Title}|{preview.Type}{preview.ItemID}|{preview.CurItemNo}|{preview.CurSlide}|{preview.Format.FormatString}|{WorshipListItems.Items.Count}|{IsModernUiActive}";
         // The picture may be drawn after the item changed (PowerPoint dumps): taken again every 5 ticks (3 s).
         if (++_nextThumbAge >= 5) _nextKey = null;
         if (key == _liveViewKey && _nextKey != null) return;
         _liveViewKey = key;
+        _previewIsLive = live;
         _settingsItemName.Text = preview.Title;
         _liveBadge.Text = UiText.Get(nameof(FrmMain), live ? "LiveBadgeOn" : "LiveBadgeOff");
         _liveBadge.BackColor = live ? (IsModernUiActive ? ModernUiPalette.LiveAccent : SystemColors.Highlight) : SystemColors.Control;
         _liveBadge.ForeColor = live ? (IsModernUiActive ? ModernUiPalette.OnAccent : SystemColors.HighlightText) : SystemColors.GrayText;
         _previewRailTitle.Invalidate();
-        RefreshNextStrip(preview);
+        _settingsRail.Invalidate(true);
+        RefreshNextStrip(preview, live);
     }
 
-    private void RefreshNextStrip(SongSettings preview)
+    private void RefreshNextStrip(SongSettings preview, bool live)
     {
         string position = preview.Source == ItemSource.WorshipList && preview.CurItemNo > 0 ? $" · {preview.CurItemNo}/{WorshipListItems.Items.Count}" : "";
-        _nextTitle.Text = UiText.Get(nameof(FrmMain), "NextLabel") + position + "\n" + preview.Title;
+        // The preview item already live: F11 sends it again, the strip says so in the live colour.
+        _nextHead.Text = UiText.Get(nameof(FrmMain), live ? "NowLiveLabel" : "NextLabel") + position;
+        _nextHead.ForeColor = live ? LiveTextColour : IsModernUiActive ? ModernUiPalette.TextSecondary : SystemColors.ControlText;
+        _nextHead.Font = live ? _liveBadge.Font : null;
+        _nextTitle.Text = preview.Title;
+        _nextSend.Text = UiText.Get(nameof(FrmMain), live ? "SendAgainButton" : "NextSendButton");
         _nextSend.Enabled = preview.ItemID != "";
-        // The thumbnail: the preview picture as it is drawn now (no new rendering).
+        // The thumbnail: the preview picture as it is drawn now (no new rendering; hidden with the column, it is still drawn).
         string key = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{PreviewScreen.Size}";
         if (key == _nextKey || PreviewScreen.Width < 2 || PreviewScreen.Height < 2 || !PreviewScreen.IsHandleCreated) return;
         _nextKey = key;
@@ -306,9 +512,17 @@ public partial class FrmMain
 
     private void AddLiveViewMenu()
     {
-        Menu_ItemSettingsPanel = new ToolStripMenuItem(UiText.Get(nameof(FrmMain), "ItemSettingsMenu")) { Name = "Menu_ItemSettingsPanel", Checked = true };
+        // Ctrl+[ and Ctrl+] (a066): taken before a focused text box, where Windows makes Ctrl+[ an Esc character and a rich
+        // text box sizes its font with them. They pin or collapse; the rails open the peek.
+        Menu_ItemSettingsPanel = new ToolStripMenuItem(UiText.Get(nameof(FrmMain), "ItemSettingsMenu"))
+        {
+            Name = "Menu_ItemSettingsPanel", Checked = true, ShortcutKeys = Keys.Control | Keys.OemCloseBrackets, ShortcutKeyDisplayString = "Ctrl+]",
+        };
         Menu_ItemSettingsPanel.Click += (_, _) => Guard("collapse or expand the item settings", () => SetItemSettingsShown(!ItemSettingsShown));
-        Menu_PreviewPane = new ToolStripMenuItem(UiText.Get(nameof(FrmMain), "PreviewMenu")) { Name = "Menu_PreviewPane", Checked = true };
+        Menu_PreviewPane = new ToolStripMenuItem(UiText.Get(nameof(FrmMain), "PreviewMenu"))
+        {
+            Name = "Menu_PreviewPane", Checked = true, ShortcutKeys = Keys.Control | Keys.OemOpenBrackets, ShortcutKeyDisplayString = "Ctrl+[",
+        };
         Menu_PreviewPane.Click += (_, _) => Guard("collapse or expand the preview", () => SetPreviewShown(!PreviewShown));
         int at = Menu_MainView.DropDownItems.IndexOf(Menu_StatusBar) + 1;
         Menu_MainView.DropDownItems.Insert(at, Menu_PreviewPane);
@@ -346,9 +560,15 @@ public partial class FrmMain
         _searchResults.MouseClick += (_, _) => Guard("open the search result", () => OpenSearchHit(ModifierKeys.HasFlag(Keys.Control)));
     }
 
-    /// <summary>Ctrl+K opens the search, unless the keyboard is in a text being typed (it keeps the key).</summary>
+    /// <summary>Ctrl+K opens the search, unless the keyboard is in a text being typed (it keeps the key). Esc closes an open
+    /// peek (a066; the media hook leaves it alone then: GlobalShortcutRouter.InPeek).</summary>
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        if (keyData == Keys.Escape && PeekOpen)
+        {
+            Guard("close the peek", () => ClosePeek());
+            return true;
+        }
         if (keyData == (Keys.Control | Keys.K) && Main_UnifiedSearch != null && !KeepsCtrlK())
         {
             OpenUnifiedSearch();

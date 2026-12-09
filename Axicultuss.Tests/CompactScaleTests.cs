@@ -67,6 +67,21 @@ public class CompactScaleTests
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
     }
 
+    // a066: fonts made in code (not in a designer file) with a family and a size written out are on the same scale:
+    // Segoe UI at 10, 11, 12 or 14 DIP (7.5, 8.25, 9, 10.5 pt). Lyrics fonts sized from the settings are not literal.
+    [Fact]
+    public void CodeFontsAreOnTheScale()
+    {
+        string[] sizes = ["7.5", "8.25", "9", "10.5"];
+        var wrong = Directory.EnumerateFiles(Path.Combine(RepoRoot(), "Axicultuss", "Forms"), "*.cs")
+            .Where(path => !path.EndsWith(".Designer.cs", StringComparison.Ordinal))
+            .SelectMany(path => Regex.Matches(File.ReadAllText(path), @"new (?:System\.Drawing\.)?Font\(""([^""]+)"",\s*([\d.]+)f?\b")
+                .Where(m => m.Groups[1].Value != "Segoe UI" || !sizes.Contains(m.Groups[2].Value))
+                .Select(m => $"{Path.GetFileName(path)}: {m.Value}"))
+            .ToList();
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+    }
+
     private static string RepoRoot()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)

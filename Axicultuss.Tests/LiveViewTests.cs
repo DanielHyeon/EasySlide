@@ -1,3 +1,5 @@
+using System;
+using System.Windows.Forms;
 using Xunit;
 using Axicultus.Module;
 
@@ -24,5 +26,57 @@ public class LiveViewTests
         Assert.True(FrmMain.IsOutputItem(Item(ItemSource.SongsList, 0, "D", "17"), Item(ItemSource.SongsList, 0, "D", "17")));
         // Nothing in the output.
         Assert.False(FrmMain.IsOutputItem(Item(ItemSource.WorshipList, 2, "", ""), Item(ItemSource.WorshipList, 2, "", "")));
+    }
+
+    // a066: on a collapse or an expand the live picture takes the column's width (16:9 of 90 % of it, as
+    // ResizeSampleScreen fits it, and 15 px under it); the live lyrics list keeps its least height.
+    [Theory]
+    [InlineData(1000, 5, 110, 400, true, 180, 1000 - 5 - 110 - (360 * 9 / 16 + 15))]
+    [InlineData(1000, 5, 110, 800, true, 180, 1000 - 5 - 110 - (720 * 9 / 16 + 15))]
+    [InlineData(1000, 5, 110, 800, false, 180, 1000 - 5 - 110 - (720 * 3 / 4 + 15))]
+    [InlineData(1000, 5, 110, 1600, true, 180, 180)] // the picture would leave the list less than its least
+    public void TheLivePictureFitsTheColumnWidth(int height, int splitter, int chrome, int width, bool wide, int least, int expected) =>
+        Assert.Equal(expected, FrmMain.FittedOutputLyricsHeight(height, splitter, chrome, width, wide, least));
+
+    // a066: a press outside an open peek closes it and is swallowed with its release and a double click that follows it,
+    // so the closing click picks or sends nothing. Inside the peek, or with no peek open, every click passes.
+    [Fact]
+    public void APressOutsideThePeekClosesItAndIsSwallowed()
+    {
+        bool open = true;
+        int closed = 0;
+        long now = 1000;
+        IntPtr inside = 1, outside = 2;
+        var filter = new PeekClickFilter(hwnd => open ? hwnd == outside : null, () => { closed++; open = false; }) { Clock = () => now };
+        bool Send(int msg, IntPtr hwnd)
+        {
+            var m = Message.Create(hwnd, msg, IntPtr.Zero, IntPtr.Zero);
+            return filter.PreFilterMessage(ref m);
+        }
+        const int Down = 0x201, Up = 0x202, Double = 0x203, RightDown = 0x204, RightUp = 0x205, TitleDown = 0xA1;
+
+        Assert.False(Send(Down, inside));
+        Assert.False(Send(Up, inside));
+        Assert.Equal(0, closed);
+        Assert.True(Send(Down, outside));
+        Assert.Equal(1, closed);
+        Assert.True(Send(Up, outside));
+        now += 100;
+        Assert.True(Send(Double, outside)); // the second press of a double click, the peek already closed
+        Assert.True(Send(Up, outside));
+        now += SystemInformation.DoubleClickTime;
+        Assert.False(Send(Double, outside)); // later: the list's own
+        Assert.False(Send(Up, outside));
+        Assert.False(Send(Down, outside));
+        Assert.False(Send(Up, outside));
+        Assert.Equal(1, closed);
+
+        open = true;
+        Assert.True(Send(RightDown, outside));
+        Assert.True(Send(RightUp, outside));
+        Assert.Equal(2, closed);
+        open = true;
+        Assert.False(Send(TitleDown, outside)); // the title bar: closed, the window can still be moved
+        Assert.Equal(3, closed);
     }
 }

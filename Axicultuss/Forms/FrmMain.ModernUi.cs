@@ -605,8 +605,9 @@ public partial class FrmMain
         }
         if (lyricsPanel == flowLayoutPreviewLyrics)
         {
-            textColour = ModernUiPalette.OnAccent;
-            backColour = ModernUiPalette.PreviewAccent;
+            // a066: a picked slide is light; the filled colour is the live line's only.
+            textColour = ModernUiPalette.TextPrimary;
+            backColour = ModernUiPalette.SelectionTint;
         }
         else if (lyricsPanel == flowLayoutOutputLyrics)
         {
@@ -652,6 +653,10 @@ public partial class FrmMain
         (btnToOutput, () => Gf.Shortcuts.GlobalF8 ? Keys.F8 : Keys.None), // global hook: CopyPreviewToOutput
         (btnToLive, NoShortcut),            // F7 hook also turns black off and does not start the show
         (btnToOutputMoveNext, NoShortcut),  // F11 also starts the show
+        // The collapsed preview's rail: the header's buttons, the same keys (a066).
+        (_railToOutput, () => Gf.Shortcuts.GlobalF8 ? Keys.F8 : Keys.None),
+        (_railToLive, NoShortcut),
+        (_railToOutputMoveNext, NoShortcut),
         // Preview tool row.
         (IndcbPreviewNotes, NoShortcut),
         (IndradioButtonFormat, NoShortcut),
@@ -1351,8 +1356,9 @@ internal sealed class WorshipListPainter : IDisposable
         Color textColor;
         if (selected)
         {
-            back = hasFocus ? SystemColors.Highlight : SystemColors.Control;
-            textColor = hasFocus ? SystemColors.HighlightText : SystemColors.ControlText;
+            // a066: light, not the filled system blue: the filled colour is the live line's only.
+            back = hasFocus ? ModernUiPalette.SelectionTint : SystemColors.Control;
+            textColor = hasFocus ? ModernUiPalette.TextPrimary : SystemColors.ControlText;
         }
         else
         {
