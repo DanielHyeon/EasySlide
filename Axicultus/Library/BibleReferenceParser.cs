@@ -17,6 +17,9 @@ public sealed record BibleReference(string BookToken, int StartChapter, int Star
 {
     /// <summary>시작과 끝이 같은 한 구절인지.</summary>
     public bool IsSingleVerse => StartChapter == EndChapter && StartVerse == EndVerse;
+
+    /// <summary>The end verse of a whole-chapter reference ("시 23", "시 23-24"): the last verse of the end chapter.</summary>
+    public const int ChapterEnd = int.MaxValue;
 }
 
 public static class BibleReferenceParser
@@ -26,6 +29,11 @@ public static class BibleReferenceParser
     //  - sc:sv : 시작 장:절,  (선택) "- [ec:]ev" : 끝.  끝 장(ec)이 없으면 시작 장과 같은 장으로 본다.
     private static readonly Regex Pattern = new(
         @"^\s*(?<book>.*?)\s*(?<sc>\d+)\s*[:.]\s*(?<sv>\d+)(?:\s*-\s*(?:(?<ec>\d+)\s*[:.]\s*)?(?<ev>\d+))?\s*$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    // Whole chapters, as FrmMain's BibleUserLookup takes them: "시 23" (verse 1 to the chapter's end), "시 23-24".
+    private static readonly Regex ChapterPattern = new(
+        @"^\s*(?<book>.*?)\s*(?<sc>\d+)(?:\s*-\s*(?<ec>\d+))?\s*$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <summary>
@@ -43,7 +51,7 @@ public static class BibleReferenceParser
         var match = Pattern.Match(input);
         if (!match.Success)
         {
-            return false;
+            return TryParseChapters(input, out reference);
         }
 
         var book = match.Groups["book"].Value.Trim();
@@ -128,6 +136,22 @@ public static class BibleReferenceParser
         }
 
         return startsWith ?? contains;
+    }
+
+    private static bool TryParseChapters(string input, out BibleReference reference)
+    {
+        reference = new BibleReference("", 0, 0, 0, 0);
+        var match = ChapterPattern.Match(input);
+        var book = match.Groups["book"].Value.Trim();
+        if (!match.Success || book.Length == 0 || !int.TryParse(match.Groups["sc"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var start)
+            || !int.TryParse(match.Groups["ec"].Success ? match.Groups["ec"].Value : match.Groups["sc"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var end)
+            || start < 1 || end < start)
+        {
+            return false;
+        }
+
+        reference = new BibleReference(book, start, 1, end, BibleReference.ChapterEnd);
+        return true;
     }
 
     private static int ToInt(string value)

@@ -135,13 +135,12 @@ public sealed partial class MainViewModel
             .ToList();
     }
 
-    // shortcut: a reference needs a verse ("Ps 23:1"); a whole chapter ("Ps 23") finds nothing, as the Bible tab's own
-    // lookup (BibleReferenceParser) takes chapter and verse. Upgrade when that lookup takes a chapter.
+    // A reference with verses ("Ps 23:1-6") or whole chapters ("Ps 23", "Ps 23-24"), as FrmMain takes it.
     private UnifiedSearchHit? FindBibleHit(string query)
     {
         if (Bible.Books.Count == 0) return null;
         var names = Enumerable.Range(1, 66).Select(number => Bible.Books.FirstOrDefault(book => book.Number == number)?.Name ?? "").ToList();
-        if (UnifiedSearch.ParseBibleReference(query, names) is not var (book, reference) || !reference.Contains(':') || names[book - 1].Length == 0)
+        if (UnifiedSearch.ParseBibleReference(query, names) is not var (book, reference) || names[book - 1].Length == 0)
             return null;
         return new UnifiedSearchHit(UnifiedSearchHitKind.Bible, $"{UiText.Get("MainWindow", "SearchGroupBible")} · {names[book - 1]} {reference}",
             Row: book, Reference: reference);

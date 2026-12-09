@@ -630,7 +630,9 @@ public sealed partial class BibleViewModel : ObservableObject
 
         // 시작·끝 절의 본문 위치를 찾아 그 사이 전체를 선택 범위로 만든다.
         var start = FindLocation(reference.StartChapter, reference.StartVerse);
-        var end = FindLocation(reference.EndChapter, reference.EndVerse);
+        var end = reference.EndVerse == BibleReference.ChapterEnd
+            ? _currentResult.Locations.LastOrDefault(location => location.Chapter == reference.EndChapter)
+            : FindLocation(reference.EndChapter, reference.EndVerse);
         if (start is null || end is null)
         {
             ValidationMessage = UiText.Format("BibleWindow", "VerseNotFound", reference.BookToken, reference.StartChapter, reference.StartVerse);
