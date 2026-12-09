@@ -2,7 +2,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:settings="clr-namespace:Axicultus.Wpf.Settings"
     xmlns:sys="clr-namespace:System;assembly=mscorlib" xmlns:loc="clr-namespace:Axicultus.Wpf.Localization"
     Title="{loc:Text OutputFormatWindow.Title}" Width="760" Height="530" ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
-    FontFamily="Segoe UI" FontSize="14" Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"
+    FontFamily="{DynamicResource Font.Primary}" FontSize="{DynamicResource Type.Body.FontSize}" Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"
     Foreground="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}">
     <!-- Same look as the Options window: classic controls inside titled groups, two columns per tab, button row at the bottom. -->
     <Window.Resources>

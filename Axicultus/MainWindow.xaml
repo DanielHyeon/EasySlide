@@ -314,7 +314,7 @@
             <Setter Property="Template"><Setter.Value>
                 <ControlTemplate TargetType="RepeatButton">
                     <Border Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}" BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" BorderThickness="1">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.FontSize="8"/>
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.FontSize="{DynamicResource Type.Badge.FontSize}"/>
                     </Border>
                 </ControlTemplate>
             </Setter.Value></Setter>
@@ -1685,7 +1685,7 @@
                                                     SnapsToDevicePixels="True">
                                                 <Grid>
                                                     <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.PowerPointSlide}"
-                                                                   FontSize="34"
+                                                                   FontSize="{DynamicResource Type.Display.FontSize}"
                                                                    HorizontalAlignment="Center"
                                                                    VerticalAlignment="Center"
                                                                    Foreground="{DynamicResource Brush.Text.Secondary}" />
@@ -2217,7 +2217,7 @@
                                     </StackPanel>
                                     <TextBox Grid.Row="1"
                                              Text="{Binding Search.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                             MinHeight="34"
+                                             MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                              Margin="0,0,0,8"
                                              ToolTip="{loc:Text MainWindow.SongSearchTip}"
                                              AutomationProperties.Name="검색어">
@@ -2311,7 +2311,7 @@
                                     </StackPanel>
                                     <TextBox Grid.Row="1"
                                              Text="{Binding Search.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                             MinHeight="34"
+                                             MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                              Margin="0,0,0,8"
                                              ToolTip="{loc:Text MainWindow.TitleLookupTip}"
                                              AutomationProperties.Name="제목 검색어">
@@ -2798,7 +2798,7 @@
                                 <!-- 내부 content-switch metadata; 헤더는 FrmMainContentSwitch 템플릿에서 숨겨진다. -->
                                 <TabItem.Header>
                                     <StackPanel Orientation="Horizontal">
-                                        <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.Preview}" FontSize="15" Margin="0,0,6,0" />
+                                        <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.Preview}" FontSize="{DynamicResource Spacing.Icon.Menu}" Margin="0,0,6,0" />
                                         <TextBlock Text="{loc:Text MainWindow.Preview}" />
                                     </StackPanel>
                                 </TabItem.Header>
@@ -3457,7 +3457,7 @@
                                 <!-- 내부 content-switch metadata; 헤더는 FrmMainContentSwitch 템플릿에서 숨겨진다. -->
                                 <TabItem.Header>
                                     <StackPanel Orientation="Horizontal">
-                                        <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.PowerPointSlide}" FontSize="15" Margin="0,0,6,0" />
+                                        <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.PowerPointSlide}" FontSize="{DynamicResource Spacing.Icon.Menu}" Margin="0,0,6,0" />
                                         <TextBlock Text="PowerPoint" />
                                     </StackPanel>
                                 </TabItem.Header>
@@ -3537,7 +3537,7 @@
                                 <!-- 내부 content-switch metadata; 헤더는 FrmMainContentSwitch 템플릿에서 숨겨진다. -->
                                 <TabItem.Header>
                                     <StackPanel Orientation="Horizontal">
-                                        <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaFile}" FontSize="15" Margin="0,0,6,0" />
+                                        <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaFile}" FontSize="{DynamicResource Spacing.Icon.Menu}" Margin="0,0,6,0" />
                                         <TextBlock Text="{loc:Text MainWindow.Media}" />
                                     </StackPanel>
                                 </TabItem.Header>
@@ -3618,7 +3618,7 @@
                                              음소거 아이콘은 상태 구동(MuteSymbol) — 음소거면 ×스피커, 아니면 소리나는 스피커로 현재 상태를 정직하게 표시. -->
                                         <ToggleButton IsChecked="{Binding Media.IsMuted, Mode=OneWay}"
                                                       Command="{Binding Media.ToggleMuteCommand}"
-                                                      MinHeight="36"
+                                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                                       Padding="10,0"
                                                       Margin="0,0,8,0"
                                                       ToolTip="{loc:Text MainWindow.MuteTip}"
@@ -3630,7 +3630,7 @@
                                         </ToggleButton>
                                         <ToggleButton IsChecked="{Binding Media.IsRepeatEnabled, Mode=OneWay}"
                                                       Command="{Binding Media.ToggleRepeatCommand}"
-                                                      MinHeight="36"
+                                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                                       Padding="10,0"
                                                       ToolTip="{loc:Text MainWindow.LoopTip}"
                                                       AutomationProperties.Name="반복 토글">
@@ -3955,12 +3955,12 @@
                             <Button x:Name="OutputCameraDeviceButton" Click="OutputDevice_Click"
                                     Style="{StaticResource FrmMainButton}" Padding="0" Margin="0" Width="26" Height="26"
                                     ToolTip="{loc:Text MainWindow.ChooseCameraTip}" AutomationProperties.Name="송출 카메라 선택">
-                                <ui:SymbolIcon Symbol="Video24" FontSize="16"/>
+                                <ui:SymbolIcon Symbol="Video24" FontSize="{DynamicResource Spacing.Icon.Menu}"/>
                             </Button>
                             <Button x:Name="OutputMicrophoneDeviceButton" Click="OutputDevice_Click"
                                     Style="{StaticResource FrmMainButton}" Padding="0" Margin="0" Width="26" Height="26"
                                     ToolTip="{loc:Text MainWindow.ChooseMicTip}" AutomationProperties.Name="송출 마이크와 목적지 선택">
-                                <ui:SymbolIcon Symbol="Mic24" FontSize="16"/>
+                                <ui:SymbolIcon Symbol="Mic24" FontSize="{DynamicResource Spacing.Icon.Menu}"/>
                             </Button>
                             <ToggleButton x:Name="cbOutputBlack"
                                           Tag="cbOutputBlack"
@@ -4614,7 +4614,7 @@
                               SelectedItem="{Binding SelectedOutputDisplay, Mode=TwoWay}"
                               DisplayMemberPath="Name"
                               AutomationProperties.Name="출력 모니터 선택"
-                              MinHeight="36"
+                              MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                               Margin="0,4,0,16" />
 
                     <!-- 스테이지(Preview) 모니터 선택 — 회중용 출력과 별개 모니터를 골라 리더 확인용으로 띄운다(gap §3.1). -->
@@ -4625,7 +4625,7 @@
                               SelectedItem="{Binding SelectedPreviewDisplay, Mode=TwoWay}"
                               DisplayMemberPath="Name"
                               AutomationProperties.Name="스테이지 모니터 선택"
-                              MinHeight="36"
+                              MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                               Margin="0,4,0,16" />
 
                     <TextBlock Text="{loc:Text MainWindow.Output}"
@@ -4671,7 +4671,7 @@
                                                 BorderThickness="1"
                                                 Margin="0,0,8,0">
                                             <TextBlock Text="{loc:Text MainWindow.AppearanceSample}"
-                                                       FontSize="12"
+                                                       FontSize="{DynamicResource Type.BodyLarge.FontSize}"
                                                        HorizontalAlignment="Center"
                                                        VerticalAlignment="Center"
                                                        Foreground="{Binding TextBrush}" />
@@ -5059,7 +5059,7 @@
                                 Margin="0,4,0,0">
                         <ToggleButton IsChecked="{Binding ActiveLyricsBold, Mode=OneWay}"
                                       Command="{Binding ToggleLyricsBoldCommand}"
-                                      MinHeight="36"
+                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                       MinWidth="48"
                                       Padding="8,0"
                                       Margin="0,0,6,0"
@@ -5069,7 +5069,7 @@
                                       AutomationProperties.Name="가사 굵게 토글" />
                         <ToggleButton IsChecked="{Binding ActiveLyricsItalic, Mode=OneWay}"
                                       Command="{Binding ToggleLyricsItalicCommand}"
-                                      MinHeight="36"
+                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                       MinWidth="48"
                                       Padding="8,0"
                                       Margin="0,0,6,0"
@@ -5079,7 +5079,7 @@
                                       AutomationProperties.Name="가사 기울임 토글" />
                         <ToggleButton IsChecked="{Binding ActiveLyricsUnderline, Mode=OneWay}"
                                       Command="{Binding ToggleLyricsUnderlineCommand}"
-                                      MinHeight="36"
+                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                       MinWidth="48"
                                       Padding="8,0"
                                       Margin="0,0,6,0"
@@ -5094,7 +5094,7 @@
                         </ToggleButton>
                         <ToggleButton IsChecked="{Binding ActiveLyricsShadow, Mode=OneWay}"
                                       Command="{Binding ToggleLyricsShadowCommand}"
-                                      MinHeight="36"
+                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                       Padding="10,0"
                                       Margin="0,0,6,0"
                                       Content="{loc:Text MainWindow.Shadow}"
@@ -5102,7 +5102,7 @@
                                       AutomationProperties.Name="가사 그림자 토글" />
                         <ToggleButton IsChecked="{Binding ActiveLyricsPositionIndicator, Mode=OneWay}"
                                       Command="{Binding ToggleLyricsPositionIndicatorCommand}"
-                                      MinHeight="36"
+                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                       Padding="10,0"
                                       Margin="0,0,6,0"
                                       Content="N/M"
@@ -5110,7 +5110,7 @@
                                       AutomationProperties.Name="위치 인디케이터 토글" />
                         <ToggleButton IsChecked="{Binding ActiveLyricsTitleHeading, Mode=OneWay}"
                                       Command="{Binding ToggleLyricsTitleHeadingCommand}"
-                                      MinHeight="36"
+                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                       Padding="10,0"
                                       Margin="0,0,6,0"
                                       Content="{loc:Text MainWindow.Title}"
@@ -5118,7 +5118,7 @@
                                       AutomationProperties.Name="제목 헤딩 토글" />
                         <ToggleButton IsChecked="{Binding ActiveLyricsOutline, Mode=OneWay}"
                                       Command="{Binding ToggleLyricsOutlineCommand}"
-                                      MinHeight="36"
+                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                       Padding="10,0"
                                       Content="{loc:Text MainWindow.Outline}"
                                       ToolTip="{loc:Text MainWindow.LyricsOutlineTip}"
@@ -5157,7 +5157,7 @@
                     <ToggleButton IsChecked="{Binding ActiveTitleHeadingFirstScreenOnly, Mode=OneWay}"
                                   Command="{Binding ToggleTitleHeadingFirstScreenOnlyCommand}"
                                   HorizontalAlignment="Left"
-                                  MinHeight="36"
+                                  MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                   Padding="10,0"
                                   Margin="0,6,0,0"
                                   Content="{loc:Text MainWindow.FirstVerseOnly}"
@@ -5167,7 +5167,7 @@
                     <ToggleButton IsChecked="{Binding ActiveTitleHeadingFollowBody, Mode=OneWay}"
                                   Command="{Binding ToggleTitleHeadingFollowBodyCommand}"
                                   HorizontalAlignment="Left"
-                                  MinHeight="36"
+                                  MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                   Padding="10,0"
                                   Margin="0,6,0,0"
                                   Content="{loc:Text MainWindow.FollowMainAlignment}"
@@ -5177,7 +5177,7 @@
                     <ToggleButton IsChecked="{Binding ActiveTitleHeadingFollowRegion2, Mode=OneWay}"
                                   Command="{Binding ToggleTitleHeadingFollowRegion2Command}"
                                   HorizontalAlignment="Left"
-                                  MinHeight="36"
+                                  MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                   Padding="10,0"
                                   Margin="0,6,0,0"
                                   Content="{loc:Text MainWindow.FollowRegion2Alignment}"
@@ -5233,7 +5233,7 @@
                     <Button Command="{Binding ResetOutputAppearanceCommand}"
                             Style="{StaticResource EsButton.Secondary}"
                             HorizontalAlignment="Left"
-                            MinHeight="32"
+                            MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                             Padding="12,0"
                             Margin="0,8,0,0"
                             Content="{loc:Text MainWindow.RestoreDefaults}"
@@ -5266,7 +5266,7 @@
                              DockPanel.Dock="Top"
                              Text="{Binding CommandPalette.Query, UpdateSourceTrigger=PropertyChanged}"
                              PreviewKeyDown="CommandPaletteSearchBox_PreviewKeyDown"
-                             FontSize="16"
+                             FontSize="{DynamicResource Type.BodyLarge.FontSize}"
                              Padding="8,6"
                              Margin="0,0,0,8"
                              AutomationProperties.Name="명령 검색" />
@@ -5320,7 +5320,7 @@
                                              단축키 없으면 빈 문자열이라 자동으로 안 보인다. 음성은 항목 AccessibleName 이 전달하므로 여기엔 자동화 이름 없음. -->
                                         <TextBlock Text="{Binding ShortcutHint}"
                                                    FontFamily="{DynamicResource Font.Primary}"
-                                                   FontSize="11"
+                                                   FontSize="{DynamicResource Type.Caption.FontSize}"
                                                    VerticalAlignment="Center"
                                                    Foreground="{DynamicResource Brush.Text.Tertiary}" />
                                         <!-- 위험 명령(라이브 중지·검은 화면·출력 닫기·화면 비우기·출력 숨김·Go Live)만 빨간 "위험" 배지.
@@ -5339,7 +5339,7 @@
                                                  테마 토큰(Inverse: 다크에서 검정)보다 흰색이 대비에 안전. -->
                                             <TextBlock Text="{loc:Text MainWindow.Danger}"
                                                        FontFamily="{DynamicResource Font.Primary}"
-                                                       FontSize="11"
+                                                       FontSize="{DynamicResource Type.Caption.FontSize}"
                                                        FontWeight="SemiBold"
                                                        Foreground="White" />
                                         </Border>

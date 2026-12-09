@@ -29,7 +29,7 @@
             <ComboBox ItemsSource="{Binding Versions}"
                       SelectedItem="{Binding SelectedVersion, Mode=TwoWay}"
                       DisplayMemberPath="Name"
-                      MinHeight="36"
+                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                       Margin="0,4,0,0"
                       AutomationProperties.Name="성경 버전" />
         </StackPanel>
@@ -41,7 +41,7 @@
             <ComboBox ItemsSource="{Binding Books}"
                       SelectedItem="{Binding SelectedBook, Mode=TwoWay}"
                       DisplayMemberPath="Name"
-                      MinHeight="36"
+                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                       Margin="0,4,0,0"
                       AutomationProperties.Name="성경 책" />
         </StackPanel>
@@ -51,7 +51,7 @@
                        Style="{StaticResource Type.Caption.Style}"
                        Foreground="{DynamicResource Brush.Text.Tertiary}" />
             <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                     MinHeight="36"
+                     MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                      Margin="0,4,0,0"
                      AutomationProperties.Name="성경 검색어" />
         </StackPanel>

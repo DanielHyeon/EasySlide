@@ -10,21 +10,25 @@
     <!-- 폰트 패밀리 (ADR-0003 / Q4 확정) -->
     <!-- Pretendard Variable v1.3.9 번들 (OFL 1.1) — 모든 PC 동일 한글 가독성. -->
     <!-- 폰트 URI 형식: pack://application:,,,/AssemblyName;component/Path/#FontFamilyName -->
-    <FontFamily x:Key="Font.Primary">pack://application:,,,/Axicultus;component/Assets/Fonts/#Pretendard Variable, Segoe UI Variable, Segoe UI, Malgun Gothic, sans-serif</FontFamily>
+    <!-- a061: Segoe UI as in Axicultuss (Korean from Malgun Gothic). The bundled Pretendard stays in the install, unused for now. -->
+    <FontFamily x:Key="Font.Primary">Segoe UI, Malgun Gothic, sans-serif</FontFamily>
+    <!-- The audience screen's own text (alert banner, status band) keeps the font it had before a061. -->
+    <FontFamily x:Key="Font.Output">pack://application:,,,/Axicultus;component/Assets/Fonts/#Pretendard Variable, Segoe UI Variable, Segoe UI, Malgun Gothic, sans-serif</FontFamily>
     <FontFamily x:Key="Font.Mono">Cascadia Code, Consolas, monospace</FontFamily>
 
-    <!-- 타입 스케일 (Standard 기본값) — ScaleFactor가 런타임에 곱해짐 -->
-    <sys:Double x:Key="Type.Display.FontSize">32</sys:Double>
-    <sys:Double x:Key="Type.Title1.FontSize">24</sys:Double>
-    <sys:Double x:Key="Type.Title2.FontSize">20</sys:Double>
-    <sys:Double x:Key="Type.Title3.FontSize">18</sys:Double>
-    <sys:Double x:Key="Type.BodyLarge.FontSize">16</sys:Double>
+    <!-- a061 compact scale (Standard): body 11, secondary 10, header 12, dialog title 14. ScaleFactor multiplies it at run time. -->
+    <sys:Double x:Key="Type.Display.FontSize">20</sys:Double>
+    <sys:Double x:Key="Type.Title1.FontSize">14</sys:Double>
+    <sys:Double x:Key="Type.Title2.FontSize">13</sys:Double>
+    <sys:Double x:Key="Type.Title3.FontSize">12</sys:Double>
+    <sys:Double x:Key="Type.BodyLarge.FontSize">12</sys:Double>
     <sys:Double x:Key="Type.Body.FontSize">11</sys:Double>
-    <sys:Double x:Key="Type.Caption.FontSize">11</sys:Double>
-    <sys:Double x:Key="Type.ButtonLarge.FontSize">16</sys:Double>
+    <sys:Double x:Key="Type.Caption.FontSize">10</sys:Double>
+    <sys:Double x:Key="Type.ButtonLarge.FontSize">12</sys:Double>
     <sys:Double x:Key="Type.Button.FontSize">11</sys:Double>
     <!-- Audience-screen captions (alert banner, monitor name) keep the caption's size from before a044's one-step-smaller body. -->
     <sys:Double x:Key="Type.Output.Caption.FontSize">12</sys:Double>
+    <sys:Double x:Key="Type.Output.Title3.FontSize">18</sys:Double>
     <!-- Small badges inside list rows (the worship list's LIVE): a step under the caption, scaled with the interface size. -->
     <sys:Double x:Key="Type.Badge.FontSize">10</sys:Double>
 

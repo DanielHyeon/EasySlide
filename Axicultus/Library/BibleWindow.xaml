@@ -24,7 +24,7 @@
         <DockPanel Margin="0,0,0,18">
             <ui:SymbolIcon DockPanel.Dock="Left"
                            Symbol="{x:Static theme:EsIcons.Bible}"
-                           FontSize="28"
+                           FontSize="{DynamicResource Spacing.Icon.Toolbar}"
                            Margin="0,2,10,0" />
             <StackPanel>
                 <TextBlock Text="{loc:Text BibleWindow.Title}"
@@ -55,7 +55,7 @@
                      TextWrapping="Wrap"
                      VerticalScrollBarVisibility="Visible"
                      HorizontalScrollBarVisibility="Disabled"
-                     FontSize="16"
+                     FontSize="{DynamicResource Type.BodyLarge.FontSize}"
                      Padding="{StaticResource Thickness.Md}"
                      AutomationProperties.Name="성경 본문" />
 
@@ -65,7 +65,7 @@
                            Foreground="{DynamicResource Brush.Text.Tertiary}" />
                 <ComboBox ItemsSource="{Binding MatchModes}"
                           SelectedItem="{Binding MatchMode, Mode=TwoWay}"
-                          MinHeight="36"
+                          MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                           Margin="0,4,0,12"
                           AutomationProperties.Name="성경 검색 방식">
                     <ComboBox.ItemTemplate>
@@ -100,7 +100,7 @@
                 <ComboBox ItemsSource="{Binding Versions}"
                           SelectedItem="{Binding PreviewRegion1Version, Mode=TwoWay}"
                           DisplayMemberPath="Name"
-                          MinHeight="36"
+                          MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                           Margin="0,4,0,8"
                           AutomationProperties.Name="Bible preview region 1" />
                 <CheckBox Content="{loc:Text BibleWindow.Region2}"
@@ -111,7 +111,7 @@
                           SelectedItem="{Binding PreviewRegion2Version, Mode=TwoWay}"
                           DisplayMemberPath="Name"
                           IsEnabled="{Binding UseRegion2Preview}"
-                          MinHeight="36"
+                          MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                           Margin="0,0,0,10"
                           AutomationProperties.Name="Bible preview region 2" />
                 <TextBlock Text="{Binding PreviewRegionSummary}"

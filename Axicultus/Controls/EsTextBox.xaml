@@ -78,9 +78,9 @@
                             SnapsToDevicePixels="True">
                         <Grid>
                             <ui:SymbolIcon Symbol="Search24"
-                                           FontSize="18"
-                                           Width="20" Height="20"
-                                           Margin="12,0,0,0"
+                                           FontSize="{DynamicResource Spacing.Icon.Menu}"
+                                           Width="16" Height="16"
+                                           Margin="8,0,0,0"
                                            HorizontalAlignment="Left"
                                            VerticalAlignment="Center"
                                            Foreground="{DynamicResource Brush.Text.Tertiary}" />

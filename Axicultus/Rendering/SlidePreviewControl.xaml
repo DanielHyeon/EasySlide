@@ -29,14 +29,14 @@
                            TextAlignment="Center"
                            TextWrapping="Wrap"
                            MaxWidth="520"
-                           FontSize="20"
+                           FontSize="{DynamicResource Type.Title2.FontSize}"
                            FontWeight="SemiBold"
                            Foreground="{DynamicResource Brush.Text.Primary}" />
                 <TextBlock x:Name="FallbackKindText"
                            Text="{Binding Kind, ElementName=Root, TargetNullValue=Item}"
                            HorizontalAlignment="Center"
                            Margin="0,8,0,0"
-                           FontSize="12"
+                           FontSize="{DynamicResource Type.Caption.FontSize}"
                            Foreground="{DynamicResource Brush.Text.Secondary}" />
             </StackPanel>
         </Grid>

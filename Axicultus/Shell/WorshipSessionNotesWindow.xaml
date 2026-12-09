@@ -30,7 +30,7 @@
                  TextWrapping="Wrap"
                  VerticalContentAlignment="Top"
                  VerticalScrollBarVisibility="Auto"
-                 FontSize="14"
+                 FontSize="{DynamicResource Type.BodyLarge.FontSize}"
                  BorderBrush="{DynamicResource Brush.Border.Default}"
                  BorderThickness="1"
                  AutomationProperties.Name="세션 메모 입력" />

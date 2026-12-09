@@ -5,7 +5,7 @@
         Title="{loc:Text AtemSettingsWindow.Title}" SizeToContent="WidthAndHeight" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource Brush.Surface.Page}" Foreground="{DynamicResource Brush.Text.Primary}"
-        FontFamily="{DynamicResource Font.Primary}" FontSize="{DynamicResource Type.BodyLarge.FontSize}">
+        FontFamily="{DynamicResource Font.Primary}" FontSize="{DynamicResource Type.Body.FontSize}">
     <!-- How the app reaches its ATEM (a052): not at all, USB or Ethernet with an address, and the connection's state as
          it is now. Not modal, as the caption settings window: the main window and the output column stay in use. -->
     <Window.Resources>
@@ -17,33 +17,33 @@
         <!-- (the type size of the window's text: a host's control styles may set their own, as the caption settings window's) -->
         <Style TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}">
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
-            <Setter Property="FontSize" Value="{DynamicResource Type.BodyLarge.FontSize}" />
+            <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />
             <Setter Property="Margin" Value="0,4,0,0" />
         </Style>
         <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="FontSize" Value="{DynamicResource Type.BodyLarge.FontSize}" />
+            <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />
         </Style>
         <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-            <Setter Property="FontSize" Value="{DynamicResource Type.BodyLarge.FontSize}" />
+            <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />
         </Style>
     </Window.Resources>
-    <StackPanel Width="440" Margin="20">
+    <StackPanel Width="400" Margin="12">
         <TextBlock Text="{loc:Text AtemSettingsWindow.Way}" FontWeight="SemiBold" Margin="0,0,0,4" />
         <RadioButton x:Name="NotUsedChoice" GroupName="Mode" Content="{loc:Text AtemSettingsWindow.NotUsed}" />
         <RadioButton x:Name="UsbChoice" GroupName="Mode" Content="{loc:Text AtemSettingsWindow.Usb}" />
         <TextBlock Style="{StaticResource Hint}" Text="{loc:Text AtemSettingsWindow.UsbHint}" />
         <RadioButton x:Name="NetworkChoice" GroupName="Mode" Content="{loc:Text AtemSettingsWindow.Network}" />
-        <DockPanel Margin="24,6,0,0" IsEnabled="{Binding IsChecked, ElementName=NetworkChoice}">
+        <DockPanel Margin="20,6,0,0" IsEnabled="{Binding IsChecked, ElementName=NetworkChoice}">
             <TextBlock x:Name="AddressLabel" Text="{loc:Text AtemSettingsWindow.Address}" VerticalAlignment="Center" Margin="0,0,8,0" />
-            <TextBox x:Name="AddressBox" MinHeight="28" VerticalContentAlignment="Center" InputMethod.IsInputMethodEnabled="False" AutomationProperties.LabeledBy="{Binding ElementName=AddressLabel}" />
+            <TextBox x:Name="AddressBox" MinHeight="26" VerticalContentAlignment="Center" InputMethod.IsInputMethodEnabled="False" AutomationProperties.LabeledBy="{Binding ElementName=AddressLabel}" />
         </DockPanel>
         <TextBlock Style="{StaticResource Hint}" Text="{loc:Text AtemSettingsWindow.AddressHint}" />
         <TextBlock Text="{loc:Text AtemSettingsWindow.Status}" FontWeight="SemiBold" Margin="0,12,0,4" />
         <TextBlock x:Name="StatusText" TextWrapping="Wrap" />
         <TextBlock x:Name="ErrorText" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="Collapsed" Foreground="{DynamicResource Brush.Live.Active}" />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-            <Button x:Name="OkButton" MinWidth="88" MinHeight="30" IsDefault="True" Click="Ok_Click" Content="{loc:Text AtemSettingsWindow.Ok}" />
-            <Button x:Name="CancelButton" MinWidth="88" MinHeight="30" Margin="8,0,0,0" IsCancel="True" Click="Cancel_Click" Content="{loc:Text AtemSettingsWindow.Cancel}" />
+            <Button x:Name="OkButton" MinWidth="80" MinHeight="28" IsDefault="True" Click="Ok_Click" Content="{loc:Text AtemSettingsWindow.Ok}" />
+            <Button x:Name="CancelButton" MinWidth="80" MinHeight="26" Margin="8,0,0,0" IsCancel="True" Click="Cancel_Click" Content="{loc:Text AtemSettingsWindow.Cancel}" />
         </StackPanel>
     </StackPanel>
 </Window>

@@ -41,7 +41,7 @@
                 <TextBox Text="{Binding RegistrationUser, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                          AutomationProperties.LabeledBy="{Binding ElementName=LblRegistrationUser}"
                          Margin="0,4,0,16"
-                         MinHeight="36" />
+                         MinHeight="{DynamicResource Spacing.ButtonHeight.Md}" />
 
                 <TextBlock Text="{loc:Text AboutWindow.Website}"
                            Style="{StaticResource Type.Caption.Style}"

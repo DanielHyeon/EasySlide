@@ -335,7 +335,7 @@
 
                     <TextBox Grid.Row="1"
                              Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                             MinHeight="36"
+                             MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                              Margin="0,0,0,12"
                              ToolTip="{loc:Text LibraryWindow.SearchTip}"
                              AutomationProperties.Name="라이브러리 검색" />
