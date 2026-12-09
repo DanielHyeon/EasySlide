@@ -84,6 +84,34 @@ public class SharedListFieldsTests
     }
 
     [Fact]
+    public void APraiseBookSaveKeepsUnusedFieldsAndNoLongerGrowsTheNotFoundSuffix()
+    {
+        MonitorPresentationTests.RunOnSta(() =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var path = Path.Combine(directory.FullName, "book.json");
+            using var list = new ListView();
+            try
+            {
+                var read = new ServiceListEntry("D7", "찬송", "Hymns", "12") { Extensions = new() { ["future"] = System.Text.Json.JsonDocument.Parse("1").RootElement } };
+                // As FrmMain.WriteItemtoPraiseBook builds the rows (SubItems: text, "", title, id, symbol, number).
+                list.Items.Add(new ListViewItem(["찬송", "", "찬송", "D7", "ㅊ", "12"]) { Tag = read });
+                const string lost = "■예배찬송 <Error - Item Not Found> <Error - Item Not Found>";
+                list.Items.Add(new ListViewItem([lost, "", lost, "D0", "■", "0"]));
+
+                Assert.True(gfFileHelpers.SaveIndexFile(path, list, UsageMode.PraiseBook, true, "", ""));
+                var saved = ServiceListDocument.ReadJson(File.ReadAllText(path)).Items;
+
+                Assert.Equal("Hymns", saved[0].Folder);
+                Assert.True(saved[0].Extensions!.ContainsKey("future"));
+                Assert.Equal("12", saved[0].FormatData);
+                Assert.Equal("■예배찬송", saved[1].Title);
+            }
+            finally { directory.Delete(true); }
+        });
+    }
+
+    [Fact]
     public void SaveIfUnchangedRefusesAFileChangedSinceItWasRead()
     {
         var directory = Directory.CreateTempSubdirectory();

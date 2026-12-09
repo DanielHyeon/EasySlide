@@ -634,7 +634,8 @@ public partial class FrmMain : Form
         }
     }
 
-    private void WriteItemtoPraiseBook(DbConnection connection, LegacyListReference reference, string DisplayName1, string FolderName, string storedNumber = null)
+    // source: the book entry the row was read from; its fields this app does not use are written back with the row.
+    private void WriteItemtoPraiseBook(DbConnection connection, LegacyListReference reference, string DisplayName1, string FolderName, string storedNumber = null, ServiceListEntry source = null)
     {
         string listItemId = reference.Id;
         if (listItemId != "")
@@ -685,6 +686,7 @@ public partial class FrmMain : Form
             listViewItem.SubItems.Add(listItemId);
             listViewItem.SubItems.Add(FirstCharSym);
             listViewItem.SubItems.Add(string.IsNullOrEmpty(storedNumber) ? songNumber : storedNumber);
+            listViewItem.Tag = source;
         }
     }
 
@@ -1285,7 +1287,7 @@ public partial class FrmMain : Form
     {
         Gf.Show.StartPresAt = 0;
         // Read before the file: a save made while the list loads then compares with what was loaded.
-        if (DataType == 0) RememberWorshipListStamp(InFileName);
+        if (DataType == 0) RememberListStamp(InFileName);
         string result = LoadIndexFile(DataType, InFileName, WorshipListItems, UsageMode.Worship, ref CurSessionNotes);
         WriteDebugLog($"LoadWorshipList() completed - Items loaded in ListView: {WorshipListItems.Items.Count}");
         PreviewNotes.Text = CurSessionNotes;
@@ -1295,6 +1297,7 @@ public partial class FrmMain : Form
     private void LoadPraiseBook(int DataType)
     {
         string inFileName = Gf.Paths.PraiseBookDir + Gf.OpenLists.PraiseBook + ".json";
+        if (DataType == 0) RememberListStamp(inFileName);
         LoadIndexFile(DataType, inFileName, PraiseBookItems, UsageMode.PraiseBook, ref CurPraiseBookNotes);
     }
 
@@ -1342,7 +1345,7 @@ public partial class FrmMain : Form
                 if (InMode == UsageMode.Worship)
                     WriteItemtoWorshipList(connection, reference, reference.ContentPath ?? entry.Title, entry.Folder, entry.FormatData, -1, entry);
                 else
-                    WriteItemtoPraiseBook(connection, reference, entry.Title, entry.Folder, entry.FormatData);
+                    WriteItemtoPraiseBook(connection, reference, entry.Title, entry.Folder, entry.FormatData, entry);
             }
             LoadIndexFilePostAction(InMode);
             return format;
@@ -1713,10 +1716,10 @@ public partial class FrmMain : Form
             try { if (System.IO.File.Exists(filePath)) fileSizeBefore = new System.IO.FileInfo(filePath).Length; } catch { }
             WriteDebugLog($"Saving to file: {filePath} (size before: {fileSizeBefore} bytes)");
 
-            if (!WorshipListUnchangedOnDisk(filePath)) return false;
+            if (!ListUnchangedOnDisk(filePath, () => Gf.Paths.WorshipDir + Gf.OpenLists.WorshipList + ".json", () => LoadWorshipList(0, filePath))) return false;
             bool saveResult = gfFileHelpers.SaveIndexFile(filePath, WorshipListItems, UsageMode.Worship, SaveAllItems: true, "", CurSessionNotes, out var savedStamp);
             // What was written, not the file read again: a save by Axicultus right after must still be noticed.
-            if (saveResult) _worshipListStamp = (filePath, savedStamp);
+            if (saveResult && savedStamp != null) _listStamps[filePath] = savedStamp;
 
             // Get file size AFTER save and count items in file
             WriteDebugLog($"Saved {WorshipListItems.Items.Count} list entries to {filePath}: {saveResult}");
@@ -1735,25 +1738,29 @@ public partial class FrmMain : Form
         }
     }
 
-    // The list file as this window last read or wrote it. Axicultus (WPF) writes the same files.
-    private (string Path, string Stamp) _worshipListStamp;
+    // The list and praise book files as this window last read or wrote them. Axicultus (WPF) writes the same files.
+    private readonly System.Collections.Generic.Dictionary<string, string> _listStamps = new(StringComparer.OrdinalIgnoreCase);
     private bool _askingAboutChangedList;
 
-    private void RememberWorshipListStamp(string path)
+    private void RememberListStamp(string path)
     {
-        try { _worshipListStamp = (path, ServiceListDocument.Stamp(path)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _worshipListStamp = default; }
+        string stamp = null;
+        try { stamp = ServiceListDocument.Stamp(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        if (stamp == null) _listStamps.Remove(path);
+        else _listStamps[path] = stamp;
     }
 
     // A list changed by another program since this window read it is not written over without the operator's word.
-    private bool WorshipListUnchangedOnDisk(string path)
+    // openPath: the file of the list open now; reload: opens the saved list again (the answer No).
+    private bool ListUnchangedOnDisk(string path, Func<string> openPath, Action reload)
     {
         if (_askingAboutChangedList) return false;
-        if (!string.Equals(_worshipListStamp.Path, path, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!_listStamps.TryGetValue(path, out var read)) return true;
         string now;
         try { now = ServiceListDocument.Stamp(path); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; } // the save reports it
-        if (now == null || now == _worshipListStamp.Stamp) return true;
+        if (now == null || now == read) return true;
         _askingAboutChangedList = true;
         var answer = DialogResult.No;
         try
@@ -1770,8 +1777,7 @@ public partial class FrmMain : Form
             {
                 try
                 {
-                    if (string.Equals(path, Gf.Paths.WorshipDir + Gf.OpenLists.WorshipList + ".json", StringComparison.OrdinalIgnoreCase))
-                        LoadWorshipList(0, path);
+                    if (string.Equals(path, openPath(), StringComparison.OrdinalIgnoreCase)) reload();
                 }
                 finally { _askingAboutChangedList = false; }
             });

@@ -130,7 +130,13 @@ public partial class FrmMain
                 Gf.DocumentSongs[i].IdString = DataUtil.Trim(PraiseBookItems.Items[i - 1].SubItems[3].Text);
                 Gf.DocumentSongs[i].NumberAndInfo = "";
             }
-            if (persist) gfFileHelpers.SaveIndexFile(Gf.Paths.PraiseBookDir + Gf.OpenLists.PraiseBook + ".json", PraiseBookItems, UsageMode.PraiseBook, SaveAllItems: true, "", CurPraiseBookNotes);
+            string path = Gf.Paths.PraiseBookDir + Gf.OpenLists.PraiseBook + ".json";
+            if (persist && ListUnchangedOnDisk(path, () => Gf.Paths.PraiseBookDir + Gf.OpenLists.PraiseBook + ".json", () => { LoadPraiseBook(0); PraiseBookIndexChanged(); })
+                && gfFileHelpers.SaveIndexFile(path, PraiseBookItems, UsageMode.PraiseBook, SaveAllItems: true, "", CurPraiseBookNotes, out var stamp)
+                && stamp != null)
+            {
+                _listStamps[path] = stamp;
+            }
         }
     }
 

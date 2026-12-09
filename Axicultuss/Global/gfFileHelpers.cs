@@ -183,16 +183,7 @@ static class gfFileHelpers
         switch (itemType)
         {
             case "D":
-                title = Gf.RemoveMusicSym(DataUtil.Trim(item.Text));
-                // (the list shows the suffix in the UI language; older lists saved the English one)
-                foreach (string suffix in new[] { UiText.Get("FrmMain", "ItemNotFoundSuffix"), ERROR_ITEM_NOT_FOUND })
-                {
-                    if (DataUtil.Right(title, suffix.Length) == suffix)
-                    {
-                        title = DataUtil.Left(title, title.Length - suffix.Length);
-                        break;
-                    }
-                }
+                title = WithoutNotFoundSuffix(Gf.RemoveMusicSym(DataUtil.Trim(item.Text)));
                 folder = item.SubItems[7].Text;
                 break;
             case "B":
@@ -209,10 +200,30 @@ static class gfFileHelpers
         formatData = DataUtil.Trim(item.SubItems[2].Text);
     }
 
+    // The title as the list file had it: a song not found when the list was read shows a suffix that is not saved.
+    // (the list shows it in the UI language; older lists saved the English one, and praise books saved it once per
+    // save, so every one at the end goes)
+    internal static string WithoutNotFoundSuffix(string title)
+    {
+        for (bool cut = true; cut;)
+        {
+            cut = false;
+            foreach (string suffix in new[] { UiText.Get("FrmMain", "ItemNotFoundSuffix"), ERROR_ITEM_NOT_FOUND })
+            {
+                if (title.Length > suffix.Length && DataUtil.Right(title, suffix.Length) == suffix)
+                {
+                    title = DataUtil.Left(title, title.Length - suffix.Length);
+                    cut = true;
+                }
+            }
+        }
+        return title;
+    }
+
     private static void ExtractPraiseBookItemData(ListViewItem item, out string itemID, out string title, out string folder, out string formatData)
     {
         itemID = DataUtil.Trim(item.SubItems[3].Text);
-        title = Gf.RemoveMusicSym(DataUtil.Trim(item.SubItems[2].Text));
+        title = WithoutNotFoundSuffix(Gf.RemoveMusicSym(DataUtil.Trim(item.SubItems[2].Text)));
         folder = "";
         formatData = item.SubItems[5].Text;
     }
@@ -237,7 +248,8 @@ static class gfFileHelpers
         read != null && read.ItemId == written.ItemId && (written.ItemId.StartsWith('D') || read.Title == written.Title)
             ? read with
             {
-                Title = written.Title, Folder = written.Folder, FormatData = written.FormatData,
+                // A praise book row has no folder of its own here: the name the file had stays.
+                Title = written.Title, Folder = written.Folder is { Length: > 0 } ? written.Folder : read.Folder, FormatData = written.FormatData,
                 DisabledFormatData = read.FormatData == written.FormatData ? read.DisabledFormatData : null,
             }
             : written;
