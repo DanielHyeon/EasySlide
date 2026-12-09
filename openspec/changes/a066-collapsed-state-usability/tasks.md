@@ -50,8 +50,8 @@
 
 ## 6. 확인
 - [x] 6.1 Debug와 Release로 빌드하고 Axicultuss.Tests(필요하면 Axicultus.Tests)를 돌린다. CompactScaleTests가 코드에서 정한 글꼴도 보게 한다.
-- [ ] 6.2 하니스 전체(기준 187 PASS)를 돌리고, 실데이터가 바뀌지 않았는지 확인한다.
-- [ ] 6.3 전후 사진 페이지 `artifacts/a066-gallery/index.html`을 만든다. 사진에는 접힘, 덮어 보기, 둘 다 접힘, 송출 중 표시가 들어가야 한다.
+- [x] 6.2 하니스 전체(기준 187 PASS)를 돌리고, 실데이터가 바뀌지 않았는지 확인한다.
+- [x] 6.3 전후 사진 페이지 `artifacts/a066-gallery/index.html`을 만든다. 사진에는 접힘, 덮어 보기, 둘 다 접힘, 송출 중 표시가 들어가야 한다.
 
 ## 7. 리뷰
 - [x] 7.1 code-review high를 돌리고 지적을 처리한다.
