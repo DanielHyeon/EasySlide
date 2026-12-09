@@ -167,7 +167,8 @@ internal static partial class Program
         Press(RailButton(settingsRail, "itemSettingsRailFormat"));
         await Settle(500);
         bool opened = form.PeekOpen && panel.Visible && panel.Dock == DockStyle.None && panel.Right == settingsRail.Left
-            && Field<RadioButton>(form, "IndradioButtonFormat")!.Checked && Icon(settingsToggle) == "pin" && router.InPeek();
+            && Field<RadioButton>(form, "IndradioButtonFormat")!.Checked && Icon(settingsToggle) == "pin"
+            && (router.InPeek() || Form.ActiveForm != form); // (the hook's guard holds while the main window is the active one)
         bool unmoved = OnScreen(holder) == pictureAt && OnScreen(lyrics) == lyricsAt;
         GalleryShot(form, "FrmMain-a066-peek-panel", "a066: item settings opened over the live area (peek) on the Format tab");
         Field<RadioButton>(form, "IndradioButtonText")!.PerformClick();

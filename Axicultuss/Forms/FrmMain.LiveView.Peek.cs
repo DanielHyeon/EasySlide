@@ -31,9 +31,11 @@ public partial class FrmMain
         var clicks = new PeekClickFilter(PeekOutside, () => Guard("close the peek", () => ClosePeek()));
         Application.AddMessageFilter(clicks);
         Disposed += (_, _) => Application.RemoveMessageFilter(clicks);
-        _globalShortcuts.InPeek = () => PeekOpen;
+        // Only while the main window has the keyboard: Esc pressed in another window (OBS, the media player) is not this
+        // window's, so it still stops the video.
+        _globalShortcuts.InPeek = () => PeekOpen && ActiveForm == this;
         // A new size of the area (window, splitters): the peek's bounds are no longer right.
-        splitContainerMain.Panel2.Resize += (_, _) => { if (PeekOpen) Guard("close the peek", () => ClosePeek(restoreFocus: false)); };
+        splitContainerMain.Panel2.Resize += (_, _) => { if (PeekOpen) Guard("close the peek", () => ClosePeek()); };
     }
 
     private void TogglePreviewPeek()
@@ -75,7 +77,7 @@ public partial class FrmMain
         {
             // At the width it had pinned, not wider than the room right of the rail.
             int room = area.ClientSize.Width - _previewRail.Right - (ItemSettingsShown ? _settingsPanel.Width : _settingsRail.Width);
-            int width = Math.Max(Math.Min(SavedPreviewWidth + 2, room), LogicalToDeviceUnits(120));
+            int width = Math.Min(Math.Max(SavedPreviewWidth + 2, LogicalToDeviceUnits(120)), room);
             _previewPeekHost.Bounds = new Rectangle(_previewRail.Right, 0, width, area.ClientSize.Height);
             _previewPeekHost.Controls.Add(splitContainerPreview);
             _previewPeekHost.Visible = true;

@@ -66,13 +66,7 @@ public partial class FrmMain
         TimerFlasher.Tick += (_, _) => Guard("refresh the live view", RefreshLiveView);
         SetItemSettingsShown(RegUtil.GetRegValue("settings", Reg_ItemSettingsShown, 1) != 0);
         // After the first layout (a maximized window gets its splitters only then, Form1_Resize).
-        Shown += (_, _) => Guard("restore the preview column", () => SetPreviewShown(RegUtil.GetRegValue("settings", Reg_PreviewShown, 1) != 0));
-    }
-
-    // A rail or header button that leaves the keyboard where it was (the live list keeps its arrow keys).
-    private sealed class RailButton : Button
-    {
-        public RailButton() => SetStyle(ControlStyles.Selectable, false);
+        Shown += (_, _) => Guard("restore the preview column", () => SetPreviewShown(RegUtil.GetRegValue("settings", Reg_PreviewShown, 1) != 0, refit: false));
     }
 
     private Button IconButton(string icon, string fallback, string tip, EventHandler click)
@@ -337,7 +331,10 @@ public partial class FrmMain
             send.FlatAppearance.BorderSize = 1;
             send.FlatAppearance.BorderColor = SystemColors.ControlDark;
             // The header's own Click: PerformClick does nothing while the header is hidden with its column (CanSelect).
-            send.Click += (_, _) => InvokeOnClick(header, EventArgs.Empty);
+            // Disabled with the header (ModeEnableItems: the praise-book mode sends nothing).
+            send.Enabled = header.Enabled;
+            header.EnabledChanged += (_, _) => send.Enabled = header.Enabled;
+            send.Click += (_, _) => { if (header.Enabled) InvokeOnClick(header, EventArgs.Empty); };
             toolTip1.SetToolTip(send, send.AccessibleName);
             return send;
         }
@@ -349,8 +346,9 @@ public partial class FrmMain
         splitContainerMain.Panel2.Controls.Add(_previewRail);
     }
 
-    // Pinned or collapsed (Ctrl+[, the View menu, the header's icon, the peek's pin). Saved at close.
-    internal void SetPreviewShown(bool shown)
+    // Pinned or collapsed (Ctrl+[, the View menu, the header's icon, the peek's pin). Saved at close. refit: false when the
+    // saved state is restored at the start (the saved split between the live list and the picture is kept).
+    internal void SetPreviewShown(bool shown, bool refit = true)
     {
         ClosePeek();
         if (shown == PreviewShown)
@@ -367,7 +365,7 @@ public partial class FrmMain
         if (shown && _previewKeptWidth > 0) SetDistance(splitContainer2, _previewKeptWidth);
         Menu_PreviewPane.Checked = shown;
         SizeMainColumns();
-        FitOutputPicture();
+        if (refit) FitOutputPicture();
     }
 
     // The preview's width the form saves at close: the one it had before it was collapsed.
@@ -564,7 +562,7 @@ public partial class FrmMain
     /// peek (a066; the media hook leaves it alone then: GlobalShortcutRouter.InPeek).</summary>
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        if (keyData == Keys.Escape && PeekOpen)
+        if (keyData == Keys.Escape && PeekOpen && !EscIsTheFocusedControls())
         {
             Guard("close the peek", () => ClosePeek());
             return true;
@@ -579,6 +577,10 @@ public partial class FrmMain
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetFocus();
+
+    // Esc that the focused control uses itself: the unified search (clears it), an open drop-down list (closes it).
+    private bool EscIsTheFocusedControls() =>
+        Control.FromChildHandle(GetFocus()) is var focused && (focused == Main_UnifiedSearch.TextBox || focused is ComboBox { DroppedDown: true });
 
     /// <summary>Whether Ctrl+K stays with the focused control: a text being typed (the search box itself excepted).</summary>
     internal bool KeepsCtrlK()

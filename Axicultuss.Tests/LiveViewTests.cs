@@ -78,5 +78,36 @@ public class LiveViewTests
         open = true;
         Assert.False(Send(TitleDown, outside)); // the title bar: closed, the window can still be moved
         Assert.Equal(3, closed);
+
+        // A swallowed press whose release went elsewhere: the next press and its release are the app's.
+        open = true;
+        now += 10_000;
+        Assert.True(Send(Down, outside));
+        open = false;
+        now += 10_000;
+        Assert.False(Send(Down, inside));
+        Assert.False(Send(Up, inside));
+        // Only the swallowed button's release is swallowed.
+        open = true;
+        Assert.True(Send(RightDown, outside));
+        Assert.False(Send(Up, inside));
+        Assert.True(Send(RightUp, inside));
+    }
+
+    // a066: the rails' and headers' buttons take no focus (the live list keeps its keys), and are still pressed by UI
+    // Automation or a screen reader (PerformClick does nothing on a control that cannot be selected).
+    [Fact]
+    public void ARailButtonTakesNoFocusAndIsInvokedByAccessibility()
+    {
+        MonitorPresentationTests.RunOnSta(() =>
+        {
+            using var button = new RailButton();
+            int clicks = 0;
+            button.Click += (_, _) => clicks++;
+            button.CreateControl();
+            Assert.False(button.CanSelect);
+            button.AccessibilityObject.DoDefaultAction();
+            Assert.Equal(1, clicks);
+        });
     }
 }

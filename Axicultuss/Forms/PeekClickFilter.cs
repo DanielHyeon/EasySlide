@@ -15,7 +15,7 @@ namespace Axicultus;
 internal sealed class PeekClickFilter(Func<IntPtr, bool?> outside, Action close) : IMessageFilter
 {
     private const int WM_NCLBUTTONDOWN = 0xA1, WM_NCRBUTTONDOWN = 0xA4;
-    private bool _swallowRelease;
+    private int _swallowRelease; // the release message of the swallowed press (0: none)
     private long _swallowDoubleUntil;
 
     internal Func<long> Clock { get; init; } = () => Environment.TickCount64;
@@ -25,17 +25,19 @@ internal sealed class PeekClickFilter(Func<IntPtr, bool?> outside, Action close)
         switch (m.Msg)
         {
             case 0x201 or 0x204 or 0x207: // left, right, middle press
-                return SwallowOutside(m.HWnd);
+                _swallowRelease = 0; // (a release that went to another window is not waited for)
+                return SwallowOutside(m.HWnd, m.Msg + 1);
             case 0x203 or 0x206 or 0x209: // the second press of a double click
                 if (Clock() < _swallowDoubleUntil)
                 {
-                    _swallowRelease = true;
+                    _swallowRelease = m.Msg - 1;
                     return true;
                 }
-                return SwallowOutside(m.HWnd);
+                _swallowRelease = 0;
+                return SwallowOutside(m.HWnd, m.Msg - 1);
             case 0x202 or 0x205 or 0x208: // release
-                if (!_swallowRelease) return false;
-                _swallowRelease = false;
+                if (m.Msg != _swallowRelease) return false;
+                _swallowRelease = 0;
                 return true;
             case WM_NCLBUTTONDOWN or WM_NCRBUTTONDOWN:
                 if (outside(m.HWnd) == true) close();
@@ -45,11 +47,11 @@ internal sealed class PeekClickFilter(Func<IntPtr, bool?> outside, Action close)
         }
     }
 
-    private bool SwallowOutside(IntPtr window)
+    private bool SwallowOutside(IntPtr window, int release)
     {
         if (outside(window) != true) return false;
         close();
-        _swallowRelease = true;
+        _swallowRelease = release;
         _swallowDoubleUntil = Clock() + SystemInformation.DoubleClickTime;
         return true;
     }
