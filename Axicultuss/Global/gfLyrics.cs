@@ -3385,8 +3385,9 @@ namespace Axicultus;
 			string InString = InItem.RotateString;
 			string InString2 = "";
 			string sequenceText = "";
-			// The rotate timings follow a '»' separator; also accept the mis-encoded "Â»" form.
-			string[] parts = InString.Replace("Â»", "»").Split('»');
+			// The rotate timings follow a '»' separator; also accept the mis-encoded "Â»" form and the '?' that songs
+			// converted from old EasiSlides data carry in its place (the string is otherwise digits and ';').
+			string[] parts = InString.Replace("Â»", "»").Replace('?', '»').Split('»');
 			if (parts.GetUpperBound(0) >= 0)
 			{
 				InString = parts[0];

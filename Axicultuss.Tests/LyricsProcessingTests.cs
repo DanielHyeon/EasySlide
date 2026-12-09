@@ -1054,6 +1054,23 @@ public class LyricsProcessingTests
     [InlineData("a\rb\r\n\n다\n", 3)]
     public void CountsOnlyLineFeeds(string value, int expected) => Assert.Equal(expected, DataUtil.CountLf(value));
 
+    [Theory]
+    [InlineData("»")]
+    [InlineData("Â»")]
+    [InlineData("?")]   // the separator of songs converted from old EasiSlides data
+    public void RotationTimingsFollowTheSeparatorInEveryStoredForm(string separator)
+    {
+        OnSta(() =>
+        {
+            var song = new SongSettings { RotateString = $"2;0;294;1;0;2;0;{separator}71;42;101;" };
+            Gf.GetRotationStyle(song);
+            Assert.Equal(2, song.RotateStyle);
+            Assert.Equal(294, song.RotateTotal);
+            Assert.Equal(new[] { 1, 0, 2, 0 }, song.RotateSequence.Select(c => (int)c));
+            Assert.Equal("42;71;101;", song.RotateTimings);
+        });
+    }
+
     private static void OnSta(Action check)
     {
         Exception failure = null;
