@@ -1388,4 +1388,254 @@ public partial class FrmMain : Form
         }
         UpdateDefaultNoImageButton();
     }
+
+    // Extract and SaveImage moved to FrmMain.Logic.cs
+    // Form1_Resize moved to FrmMain.Events.cs
+    // ApplySplitterValues moved to FrmMain.Layout.cs
+
+
+    // LiveShow_OnMessage moved to FrmMain.Events.cs
+    // InitFormControls moved to FrmMain.Layout.cs
+    // AlertWindow_OnMessage moved to FrmMain.Events.cs
+    // Panel Resize methods and Click handlers moved to FrmMain.Events.cs
+    // ResizeSampleScreen methods and Focus/SetArea methods moved to FrmMain.Layout.cs
+    // SaveFormStateToRegistry moved to FrmMain.Logic.cs
+
+    // Wired to SizeChanged, not Resize: TabControl raises Resize before it drops its cached
+    // DisplayRectangle, so the toolbars would be placed for the previous width.
+    private void tabControlSource_Resize(object sender, EventArgs e)
+    {
+        ResizetabControlSouceItems();
+    }
+
+    private void tabControlLists_Resize(object sender, EventArgs e)
+    {
+        ResizetabControlLists();
+    }
+
+    private void ConfigureSourceToolbars()
+    {
+        FitSourceToolbar(InfoScreentoolstrip2);
+        FitSourceToolbar(toolStripPowerpoint2);
+        FitSourceToolbar(toolStripFolders, SongFolder);
+        FitSourceToolbar(InfoScreentoolstrip1, InfoScreenFolder);
+        FitSourceToolbar(toolStripPowerpoint1, PowerpointFolder);
+        FitSourceToolbar(toolStripMedia1, MediaFolder);
+        FitSourceToolbar(toolStripImage1, ImagesFolder);
+        FitSourceToolbar(toolStripBible2, BibleUserLookup);
+        FitSourceToolbar(toolStripDefTemplates, DefApplyDefaultsBtn);
+    }
+
+    internal static void FitSourceToolbar(ToolStrip strip, Control headerField = null)
+    {
+        var host = strip.Parent;
+        bool vertical = headerField == null;
+        int slot = strip.LogicalToDeviceUnits(24);
+        int height = headerField?.Height ?? slot;
+        int icon = Math.Min(strip.LogicalToDeviceUnits(16), Math.Max(1, height - strip.LogicalToDeviceUnits(4)));
+        strip.SuspendLayout();
+        try
+        {
+            strip.AutoSize = false;
+            strip.Padding = Padding.Empty;
+            strip.Dock = DockStyle.Fill;
+            strip.LayoutStyle = vertical ? ToolStripLayoutStyle.VerticalStackWithOverflow : ToolStripLayoutStyle.HorizontalStackWithOverflow;
+            strip.ImageScalingSize = new Size(icon, icon);
+            int totalWidth = 0;
+            foreach (ToolStripItem item in strip.Items)
+            {
+                int width = slot + (item is ToolStripDropDownButton ? strip.LogicalToDeviceUnits(12) : 0);
+                item.AutoSize = false;
+                item.Padding = item.Margin = Padding.Empty;
+                item.Size = new Size(width, height);
+                item.ImageScaling = ToolStripItemImageScaling.SizeToFit;
+                totalWidth += width;
+            }
+            host.Size = vertical ? new Size(slot, height * strip.Items.Count) : new Size(totalWidth, height);
+            if (!vertical)
+                host.Top = headerField.Top;
+        }
+        finally
+        {
+            strip.ResumeLayout(true);
+        }
+    }
+
+    private void PlaceSourceToolbar(Control field, Panel toolbar)
+    {
+        int gap = LogicalToDeviceUnits(2);
+        int availableWidth = tabControlSource.DisplayRectangle.Width;
+        if (field.Parent.Dock == DockStyle.Top && field.Parent.Parent is TabPage page)
+            availableWidth -= page.Padding.Horizontal;
+        field.Width = Math.Max(0, availableWidth - field.Left - toolbar.Width - 2 * gap);
+        toolbar.Location = new Point(field.Right + gap, field.Top);
+    }
+
+    private void ResizetabControlSouceItems()
+    {
+        ResizeTabList(tabControlSource, SongsList, ToolBarMargin: false);
+        // The find box above the song list (new look only) takes its height from the list (design D26).
+        LayoutSongFind(listHeightIsBase: true);
+        InfoScreenList.Height = PowerpointList.Height = tabControlSource.Height - 58;
+        PlaceSourceToolbar(InfoScreenList, panelInfoScreen2);
+        PlaceSourceToolbar(PowerpointList, panelPowerpoint2);
+        ResizeTabList(tabControlSource, MediaList, ToolBarMargin: false);
+        SetSongListColWidth();
+        SetInfoScreenListColWidth();
+        SetMediaListColWidth();
+        SetPowerpointListColWidth();
+        PlaceSourceToolbar(SongFolder, panelFolders);
+        PlaceSourceToolbar(InfoScreenFolder, panelInfoScreen1);
+        PlaceSourceToolbar(MediaFolder, panelMedia1);
+        PlaceSourceToolbar(PowerpointFolder, panelExternalFiles1);
+        PlaceSourceToolbar(ImagesFolder, panelImage1);
+        if (tabControlSource.SelectedTab != null && tabControlSource.SelectedTab.Name == "tabImages")
+        {
+            LoadBackgroundThumbImages();
+        }
+        else
+        {
+            TabSourceImagesChanged = true;
+        }
+        if (IsSelectedTab(tabControlSource, "tabPowerpoint") && Gf.Lists.PowerpointListingStyle > 0)
+        {
+            LoadExternalPowerpointThumbImages(0);
+            TabSourceExternalFilesChanged = false;
+        }
+        if (IsSelectedTab(tabControlSource, "tabFiles"))
+        {
+            TabSourceExternalFilesChanged = true;
+        }
+        int lookupWidth = tabControlSource.Width * 7 / 12;
+        lookupWidth = ((lookupWidth < 60) ? 60 : lookupWidth);
+        BookLookup.Width = lookupWidth;
+        BibleUserLookup.Left = BookLookup.Left + BookLookup.Width + 2;
+        PlaceSourceToolbar(BibleUserLookup, panelBible2);
+        BibleText.Width = tabControlSource.Width - 15;
+        BibleText.Height = tabControlSource.Height - 80;
+        TabBibleVersions.Left = BibleText.Left;
+        TabBibleVersions.Top = BibleText.Top + BibleText.Height;
+        TabBibleVersions.Width = BibleText.Width;
+        int availableWidth = tabControlSource.DisplayRectangle.Width - SystemInformation.VerticalScrollBarWidth;
+        int contentWidth = Math.Max(DefgroupBox1.Width, DefApplyDefaultsBtn.Width + panelDefTemplate.Width);
+        int groupBoxLeft = Math.Max(0, (availableWidth - contentWidth) / 2) + DefPanel.AutoScrollPosition.X;
+        DefApplyDefaultsBtn.Left = groupBoxLeft;
+        panelDefTemplate.Left = DefApplyDefaultsBtn.Left + DefApplyDefaultsBtn.Width;
+        DefgroupBox1.Left = groupBoxLeft;
+        DefgroupBox2.Left = groupBoxLeft;
+        DefgroupBox3.Left = groupBoxLeft;
+    }
+
+    private void SetSongListColWidth()
+    {
+        if (SongsList.Columns.Count > 0)
+        {
+            SongsList.Columns[0].Width = ((SongsList.Width - SongsList.Columns[4].Width - 25 >= 0) ? (SongsList.Width - SongsList.Columns[4].Width - 25) : 0);
+        }
+    }
+
+    private void SetInfoScreenListColWidth()
+    {
+        if (InfoScreenList.Columns.Count > 0)
+        {
+            InfoScreenList.Columns[0].Width = ((InfoScreenList.Width - 25 >= 0) ? (InfoScreenList.Width - 25) : 0);
+        }
+    }
+
+    private void SetMediaListColWidth()
+    {
+        if (MediaList.Columns.Count > 0)
+        {
+            MediaList.Columns[0].Width = ((MediaList.Width - 25 >= 0) ? (MediaList.Width - 25) : 0);
+        }
+    }
+
+    private void SetPowerpointListColWidth()
+    {
+        if (PowerpointList.Columns.Count > 0)
+        {
+            PowerpointList.Columns[0].Width = ((PowerpointList.Width - 25 >= 0) ? (PowerpointList.Width - 25) : 0);
+        }
+    }
+
+    private void ResizetabControlLists()
+    {
+        ResizeTabList(tabControlLists, WorshipListItems, ToolBarMargin: true);
+        ResizeComboAndToolBar(tabControlLists, SessionList, panelWorshipList1);
+        RelocateRightToolBar(WorshipListItems, panelWorshipList2);
+        ResizeTabList(tabControlLists, PraiseBookItems, ToolBarMargin: true);
+        ResizeComboAndToolBar(tabControlLists, PraiseBook, panelPraiseBook1);
+        RelocateRightToolBar(PraiseBookItems, panelPraiseBook2);
+        SetWorshipPraiseListColWidth();
+    }
+
+    private static void ResizeTabList(TabControl InTabControl, ListView InList, bool ToolBarMargin)
+    {
+        InList.Height = InTabControl.Height - 58;
+        InList.Width = InTabControl.Width - (ToolBarMargin ? 42 : 15);
+        InList.Width = ((InList.Width < 60) ? 60 : InList.Width);
+    }
+
+    private static void ResizeComboAndToolBar(TabControl InTabControl, ComboBox InCombo)
+    {
+        Panel InToolBarPanel = new();
+        InToolBarPanel.Width = 0;
+        InToolBarPanel.Height = 1;
+        ResizeComboAndToolBar(InTabControl, InCombo, InToolBarPanel);
+    }
+
+    private static void ResizeComboAndToolBar(TabControl InTabControl, ComboBox InCombo, Panel InToolBarPanel)
+    {
+        InCombo.Width = InTabControl.Width - (InToolBarPanel.Width + 15);
+        InCombo.Width = ((InCombo.Width < 60) ? 60 : InCombo.Width);
+        InToolBarPanel.Left = InCombo.Left + InCombo.Width + 1;
+    }
+
+    private static void RelocateRightToolBar(ListView InListView, Panel InToolBarPanel)
+    {
+        InToolBarPanel.Left = InListView.Left + InListView.Width + 3;
+    }
+
+    private void PostitionBlackClearGapLabels()
+    {
+        if (Gf.Show.Black)
+        {
+            labelBlackScreen.Left = 0;
+        }
+        labelBlackScreen.Visible = (Gf.Show.Black ? true : false);
+        if (Gf.Show.Clear)
+        {
+            labelHideText.Left = (Gf.Show.Black ? labelBlackScreen.Width : 0);
+        }
+        labelHideText.Visible = (Gf.Show.Clear ? true : false);
+        if (Gf.OutputItem.Type == "G")
+        {
+            labelGapItem.Left = (Gf.Show.Black ? labelBlackScreen.Width : 0) + (Gf.Show.Clear ? labelHideText.Width : 0);
+        }
+        labelGapItem.Visible = ((Gf.OutputItem.Type == "G") ? true : false);
+        ResizeOutputBottomPanel();
+        RefreshLiveIndicators();
+    }
+
+    private void SetTabsVisibility()
+    {
+        SetOneTab(tabControlSource, tabPowerpoint, Gf.OperatorScreen.UsePowerpointTab, tabFiles.Name);
+        SetOneTab(tabControlSource, tabMedia, Gf.OperatorScreen.UseMediaTab, tabImages.Name);
+        panelOutputLM1.Visible = Gf.OperatorScreen.ShowLyricsMonitorAlertBox;
+        ResizePreviewBottomPanel();
+        ResizeOutputBottomPanel();
+    }
+
+    internal static void SetOneTab(TabControl tabs, TabPage page, bool visible, string insertAfterTabName)
+    {
+        if (!visible)
+        {
+            if (tabs.TabPages.Contains(page)) tabs.TabPages.Remove(page);
+            return;
+        }
+        if (tabs.TabPages.Contains(page)) return;
+
+        int anchor = tabs.TabPages.IndexOfKey(insertAfterTabName);
+        tabs.TabPages.Insert(anchor < 0 ? tabs.TabCount : anchor + 1, page);
+    }
 }
