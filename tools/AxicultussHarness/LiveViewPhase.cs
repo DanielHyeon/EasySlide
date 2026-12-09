@@ -138,6 +138,8 @@ internal static partial class Program
 
         // ---- 3: the item settings panel, the rails, the next strip, Shift+F11, Ctrl+K and the search (no show) ----
         await PanelChecks(form, list, Ok, Pick, Key, Row);
+        // ---- a066: the collapsed states, the peek, Ctrl+[ / Ctrl+], the live marks (no show) ----
+        await CollapsedChecks(form, list, Ok, Pick, Key, Row);
 
         // ---- the show part: a double click sends, the format reaches the show on its slide ----
         var output = DisplayInfo.ResolveLaunchDisplays();
@@ -213,6 +215,10 @@ internal static partial class Program
         }
     }
 
+    // A click as the button raises it (the rails' and headers' buttons take no focus, so PerformClick does nothing on them).
+    private static void Press(Control button) =>
+        typeof(Control).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(button, [EventArgs.Empty]);
+
     // A command key as the form gets it (menu shortcuts and Ctrl+K go through ProcessCmdKey). True when it was taken.
     private static bool Command(FrmMain form, Keys keys)
     {
@@ -231,7 +237,8 @@ internal static partial class Program
         var previewMenu = Field<ToolStripMenuItem>(form, "Menu_PreviewPane")!;
         var rail = Field<Panel>(form, "_previewRail")!;
         var badge = Field<Label>(form, "_liveBadge")!;
-        int railWidth = form.LogicalToDeviceUnits(28);
+        var settingsRail = Field<Panel>(form, "_settingsRail")!;
+        int railWidth = form.LogicalToDeviceUnits(32);
 
         // 3.1: the Text, Set and Info tabs and their pages in the panel; the preview keeps its header and picture.
         Step("liveview panel");
@@ -241,20 +248,21 @@ internal static partial class Program
                 && typeof(FrmMain).GetField("PreviewBtnItemUp", BindingFlags.Instance | BindingFlags.NonPublic) == null,
             $"the slide list, format and info and their tabs are in the item settings panel (outside: {string.Join(", ", outside)}), the preview header " +
             $"over its picture, no preview item buttons; panel width {panel.Width}");
-        GalleryShot(form, "FrmMain-a062-panel", "a062: item settings panel expanded");
+        GalleryShot(form, "FrmMain-a066-panel", "a066: item settings panel expanded (pinned)");
 
         // 3.3: collapsed to a rail and back, by its own icons and by the View menu; the preview keeps its width.
         Step("liveview panel collapse");
         int previewWidth = panes.SplitterDistance, panelWidth = panel.Width;
-        Field<Button>(form, "_settingsToggle")!.PerformClick();
+        Press(Field<Button>(form, "_settingsToggle")!);
         await Settle(500);
-        bool railOk = panel.Width == railWidth && !Field<Control>(form, "IndPanel")!.Visible && !form.ItemSettingsShown && !settingsMenu.Checked;
+        bool railOk = !panel.Visible && settingsRail.Visible && settingsRail.Width == railWidth && !Field<Control>(form, "IndPanel")!.Visible
+            && !form.ItemSettingsShown && !settingsMenu.Checked;
         Call(form, "SaveLiveViewState");
         int savedCollapsed = RegUtil.GetRegValue("settings", "ItemSettingsPanelShown", 1);
-        GalleryShot(form, "FrmMain-a062-panel-collapsed", "a062: item settings panel collapsed to its rail");
-        Field<Button>(form, "_settingsToggle")!.PerformClick();
+        GalleryShot(form, "FrmMain-a066-panel-collapsed", "a066: item settings panel collapsed to its rail");
+        Press(Field<Button>(form, "_settingsToggle")!);
         await Settle(500);
-        bool backOk = panel.Width == panelWidth && form.ItemSettingsShown && settingsMenu.Checked && panes.SplitterDistance == previewWidth;
+        bool backOk = panel.Visible && !settingsRail.Visible && panel.Width == panelWidth && form.ItemSettingsShown && settingsMenu.Checked && panes.SplitterDistance == previewWidth;
         settingsMenu.PerformClick();
         await Settle(300);
         bool menuOff = !form.ItemSettingsShown;
@@ -268,14 +276,14 @@ internal static partial class Program
 
         // 5.2: the preview collapses to its rail (expand, title, F8 · F11 · →) and comes back at its width.
         Step("liveview preview collapse");
-        Field<Button>(form, "_previewToggle")!.PerformClick();
+        Press(Field<Button>(form, "_previewToggle")!);
         await Settle(500);
         bool collapsed = panes.Panel1Collapsed && rail.Visible && !form.PreviewShown && !previewMenu.Checked
             && new[] { "previewRailbtnToOutput", "previewRailbtnToOutputMoveNext", "previewRailbtnToLive", "previewExpand" }.All(name => rail.Controls.ContainsKey(name));
         Call(form, "SaveLiveViewState");
         int savedPreview = RegUtil.GetRegValue("settings", "PreviewPaneShown", 1);
         int savedWidth = (int)typeof(FrmMain).GetProperty("SavedPreviewWidth", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!;
-        GalleryShot(form, "FrmMain-a062-preview-collapsed", "a062: preview collapsed to its rail");
+        GalleryShot(form, "FrmMain-a066-preview-collapsed", "a066: preview collapsed to its rail");
         previewMenu.PerformClick();
         await Settle(500);
         Call(form, "SaveLiveViewState");
@@ -291,7 +299,7 @@ internal static partial class Program
         await Settle(800);
         Call(form, "RefreshLiveView");
         string on = badge.Text;
-        GalleryShot(form, "FrmMain-a062-live-badge", "a062: the picked item is in the output (live badge)");
+        GalleryShot(form, "FrmMain-a066-live-badge", "a066: the picked item is in the output (live badge)");
         Pick(1);
         await Settle(SystemInformation.DoubleClickTime + 300);
         Call(form, "RefreshLiveView");
@@ -299,8 +307,9 @@ internal static partial class Program
             $"the badge: '{on}' on the output's row, '{badge.Text}' on another row");
         // 5.1: the strip shows the preview item (what F11 sends) with the preview picture.
         var nextTitle = Field<Label>(form, "_nextTitle")!;
-        Ok(nextTitle.Text.Contains(Gf.PreviewItem.Title) && nextTitle.Text.Contains($"2/{list.Items.Count}") && Field<PictureBox>(form, "_nextThumb")!.Image != null,
-            $"the next strip shows the preview item: '{nextTitle.Text.Replace('\n', ' ')}', thumbnail {Field<PictureBox>(form, "_nextThumb")!.Image?.Size}");
+        var nextHead = Field<Label>(form, "_nextHead")!;
+        Ok(nextTitle.Text.Contains(Gf.PreviewItem.Title) && nextHead.Text.Contains($"2/{list.Items.Count}") && Field<PictureBox>(form, "_nextThumb")!.Image != null,
+            $"the next strip shows the preview item: '{nextHead.Text}' '{nextTitle.Text}', thumbnail {Field<PictureBox>(form, "_nextThumb")!.Image?.Size}");
 
         // 5.1: Shift+F11 sends the item before the output's.
         Step("liveview previous item");
@@ -379,7 +388,7 @@ internal static partial class Program
         search.Text = title;
         await Settle(400);
         var texts = form.SearchResultTexts;
-        GalleryShot(form, "FrmMain-a062-search", "a062: unified search open");
+        GalleryShot(form, "FrmMain-a066-search", "a066: unified search open");
         int firstSong = texts.ToList().FindIndex(t => t.StartsWith("곡"));
         bool grouped = texts.Count > 0 && texts[0].StartsWith("예배 순서") && firstSong > 0 && form.SearchResultsShown;
         results.SelectedIndex = 0;
