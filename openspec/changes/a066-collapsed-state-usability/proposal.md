@@ -105,6 +105,10 @@ UI/UX 점검 4개를 돌렸다. 근거 문서는 `artifacts/a066-review/` 폴더
     - 저장소는 기존 RegUtil(settings.json)을 쓴다. FitTextFileParagraphs는 그대로다.
     - 실제 설정은 건드리지 않는다. 운영자가 새 빌드를 설치하면 그때 적용된다.
     - WPF Axicultus는 이미 켬이므로 바꾸지 않는다.
+15. **긴 한 줄이 슬라이드 밖으로 잘림 (버그, 14번으로 드러남)**
+    - 넘침 처리를 켜면 화면보다 긴 한 줄은 혼자 한 화면이 되고 글꼴을 줄인다. 그런데 줄이는 계산(ReduceFontToFit)은 GDI+의 줄바꿈으로 재고, 슬라이드는 LyricLineMeasurement의 줄바꿈으로 그린다. 이 줄바꿈이 한 줄 더 필요하면 글자가 아래 끝에서 잘리고, 가운데 맞춤이면 위(제목)도 잘렸다(교독문1번시편1편 첫 화면).
+    - 화면의 첫 줄(한 화면에 다 넣을 때는 페이지 전체)을 그릴 때와 같은 줄 수와 줄 높이(GetOneRegionHeight)로 다시 재고, 영역에 들어갈 때까지 글꼴을 한 단계씩 줄인다. 영역 1과 2 모두 같은 길(GetOneScreen)을 지난다. 나누는 코드는 새로 쓰지 않는다.
+    - 하니스가 순서의 모든 항목, 모든 슬라이드를 미리보기와 송출에서 그려 글자가 위아래 끝에 닿지 않는지 본다("가장 큰 글꼴" 켬과 끔 모두).
 
 ## Non-goals
 - 미리보기 열 삭제(2단계).
@@ -145,4 +149,5 @@ WinForms 구현(`FrmMain.LiveView.cs`, `FrmMain.LiveView.Peek.cs`, `PeekClickFil
 - **F11 반복 막기(12번)**: F11 / Shift+F11의 키 자동 반복(lParam bit 30)은 버린다. 송출과 다음 이동을 하는 모든 경로(F11 메뉴, Shift+F11, 줄의 두 단추, → 단추)는 가드를 지난다. 가드는 방향마다 하나(다음 / 이전)다. 송출이 끝나고 500 ms 안의 두 번째 누름은 버린다. 보낸 것이 없는 누름은 시간을 재지 않는다.
 - **송출 줄과 선택**: 라이브 가사 목록의 송출 줄 왼쪽에 4 DIP LiveAccent 막대를 둔다. 고른 줄은 SelectionTint #CCE4F7 바탕에 검은 글자다. 미리보기 목록과 예배 순서의 포커스 있는 선택이 해당된다. 고대비에서는 둘 다 쓰지 않는다(D7).
 - **장 전체 성경 검색(13번)**: 절이 없는 참조는 Enter와 Ctrl+Enter 모두 미리보기에만 넣는다. 미리보기는 예배 순서의 성경 항목과 같은 페이지 나누기를 쓴다. 절 참조는 지금처럼 순서에 넣고, Ctrl+Enter면 송출한다. 장을 넣은 뒤 포커스는 옮기지 않는다. 순서에 없는 미리보기를 F11로 보내면 고른 행이 미리보기로 돌아온다.
+- **긴 한 줄 잘림(15번)**: WPF의 SongPageLayout.Paginate는 GetOneScreen을 그대로 따라 한다(GDI+ MeasureString으로 줄이고 LyricLineMeasurement로 센다). 줄일 때는 글꼴 비율이 1보다 작아 LyricParagraphSurface가 ShrinkToFit으로 다시 줄이므로 이번 경우는 잘리지 않는다. 그러나 GDI+ 추정으로는 줄일 필요가 없는데(비율 1) WPF가 실제로 더 많은 줄로 감싸면 ShrinkToFit이 꺼져 있어 잘린다(PushClip). 넘침 처리로 나눈 페이지에는 ShrinkToFit을 늘 켜는 것을 권한다. 또 WinForms는 이제 첫 줄의 글꼴을 더 줄일 수 있으므로, 같은 화면에 다음 줄이 함께 들어가는 드문 경우에 나뉘는 결과가 WPF와 달라질 수 있다.
 - **새 UI 문자열**: PreviewPeekTip, ItemSettingsPeekTip, PeekPinTip, RailLive, NowLiveLabel, SendAgainButton, PreviewPairLabel("다음 (F11)"), OutputPairLabel("송출"), PairGripTip. 바뀐 문자열은 PreviewToggleTip, ItemSettingsToggleTip(Ctrl+[ / Ctrl+]).

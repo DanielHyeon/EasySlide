@@ -47,6 +47,7 @@
     - 미리보기에 그 장이 들어간다.
     - "시 119"는 여러 슬라이드로 나뉜다.
 - [x] 8.4 "텍스트 넘침 자동 처리"를 한 번만 켜는 이전 작업을 넣는다(표식 AutoTextOverflowDefaultOn). 단위 테스트를 둔다. 하니스로 격리 프로필에서 켜져 있는지 확인한다.
+- [x] 8.5 혼자 한 화면이 되는 긴 줄이 슬라이드 밖으로 잘리지 않게 한다(GetOneScreen). LyricsProcessingTests에 단위 테스트를 두고, 하니스로 모든 슬라이드의 글자가 위아래 끝에 닿지 않는지 본다.
 
 ## 6. 확인
 - [x] 6.1 Debug와 Release로 빌드하고 Axicultuss.Tests(필요하면 Axicultus.Tests)를 돌린다. CompactScaleTests가 코드에서 정한 글꼴도 보게 한다.
