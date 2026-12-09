@@ -23,6 +23,19 @@ public class MainWindowCollapsedTests
     private static string Code(string file) => File.ReadAllText(Path.Combine(Root(), "Axicultus", file), Encoding.UTF8);
 
     [Fact]
+    public void ItemSettingsPanel_SitsInTheConsolesLastColumn_BesideTheLiveColumn_NotOverIt()
+    {
+        // In the preview/live grid (three columns) Grid.Column 3 fell into the live column and the panel covered it.
+        var panel = Named("ItemSettingsPanel");
+        var console = Named("ClassicFrmMainConsole");
+        panel.Parent.Should().BeSameAs(console);
+        var columns = console.Elements().Single(e => e.Name.LocalName == "Grid.ColumnDefinitions").Elements().ToList();
+        ((string?)panel.Attribute("Grid.Column")).Should().Be((columns.Count - 1).ToString());
+        ((string?)columns[^1].Attribute("Width")).Should().Be("Auto");
+        Named("ItemSettingsPeekHost").Parent.Should().BeSameAs(Named("ClassicRightConsole"), "the peek opens over the live area");
+    }
+
+    [Fact]
     public void Collapsed_BothRailsAre32Dip_WithTheirFluentIcons()
     {
         ((string?)Named("previewRail").Attribute("Width")).Should().Be("32");

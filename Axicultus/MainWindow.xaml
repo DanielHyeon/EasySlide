@@ -3939,6 +3939,670 @@
             </Grid>
             </Grid>
 
+            <!-- a066: the collapsed panel's pages opened over the live area, left of its rail (the live view stays where it
+                 is). ItemSettingsBody is moved in here while it peeks (MainWindow.LiveView.Peek.cs). -->
+            <Border x:Name="ItemSettingsPeekHost"
+                    Grid.Column="2"
+                    HorizontalAlignment="Right"
+                    Panel.ZIndex="6"
+                    Visibility="Collapsed"
+                    Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"
+                    BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkDarkBrushKey}}"
+                    BorderThickness="1" />
+
+            <Border x:Name="ClassicInspectorFlyout"
+                    Grid.Column="2"
+                    Width="340"
+                    HorizontalAlignment="Right"
+                    Panel.ZIndex="5"
+                    Visibility="Collapsed"
+                    Background="{DynamicResource Brush.Surface.Card}"
+                    BorderBrush="{DynamicResource Brush.Border.Default}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource CornerRadius.Medium}"
+                    Padding="{StaticResource Thickness.Lg}">
+                <StackPanel>
+                    <TextBlock Text="{loc:Text MainWindow.OperationStatus}"
+                               Style="{StaticResource Type.Title3.Style}"
+                               Foreground="{DynamicResource Brush.Text.Primary}"
+                               Margin="0,0,0,16" />
+
+                    <TextBlock Text="{Binding OutputMonitorCaption}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}" />
+                    <ComboBox ItemsSource="{Binding OutputDisplays}"
+                              SelectedItem="{Binding SelectedOutputDisplay, Mode=TwoWay}"
+                              DisplayMemberPath="Name"
+                              AutomationProperties.Name="출력 모니터 선택"
+                              MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
+                              Margin="0,4,0,16" />
+
+                    <!-- 스테이지(Preview) 모니터 선택 — 회중용 출력과 별개 모니터를 골라 리더 확인용으로 띄운다(gap §3.1). -->
+                    <TextBlock Text="{loc:Text MainWindow.StageMonitor}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}" />
+                    <ComboBox ItemsSource="{Binding PreviewDisplays}"
+                              SelectedItem="{Binding SelectedPreviewDisplay, Mode=TwoWay}"
+                              DisplayMemberPath="Name"
+                              AutomationProperties.Name="스테이지 모니터 선택"
+                              MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
+                              Margin="0,4,0,16" />
+
+                    <TextBlock Text="{loc:Text MainWindow.Output}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}" />
+                    <TextBlock Text="{Binding LiveBar.State}"
+                               Style="{StaticResource Type.BodyLarge.Style}"
+                               Foreground="{DynamicResource Brush.Text.Primary}"
+                               Margin="0,2,0,16" />
+
+                    <TextBlock Text="{loc:Text MainWindow.Selection}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}" />
+                    <TextBlock Text="{Binding SelectedItem.Kind}"
+                               Style="{StaticResource Type.BodyLarge.Style}"
+                               Foreground="{DynamicResource Brush.Text.Primary}"
+                               Margin="0,0,0,16" />
+
+                    <!-- 인-셸 출력 모양 인스펙터(§7.5 P0) — 별도 Settings 모달 없이 글자색·배경을 즉시 적용,
+                         설정→출력 VM 경로로 라이브 반영. 세분 색 편집은 후속. -->
+                    <TextBlock Text="{loc:Text MainWindow.OutputAppearance}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}" />
+                    <ItemsControl ItemsSource="{Binding OutputAppearancePresets}"
+                                  Margin="0,4,0,4">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Command="{Binding DataContext.ApplyOutputAppearanceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}"
+                                        Style="{StaticResource EsButton.Secondary}"
+                                        HorizontalContentAlignment="Stretch"
+                                        Margin="0,0,0,4"
+                                        Padding="6"
+                                        ToolTip="{Binding Name}"
+                                        AutomationProperties.Name="{Binding Name}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <!-- 미리보기 스와치: 배경 위에 글자색 'Aa' -->
+                                        <Border Width="34"
+                                                Height="22"
+                                                CornerRadius="3"
+                                                Background="{Binding BackgroundBrush}"
+                                                BorderBrush="{DynamicResource Brush.Border.Default}"
+                                                BorderThickness="1"
+                                                Margin="0,0,8,0">
+                                            <TextBlock Text="{loc:Text MainWindow.AppearanceSample}"
+                                                       FontSize="{DynamicResource Type.BodyLarge.FontSize}"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"
+                                                       Foreground="{Binding TextBrush}" />
+                                        </Border>
+                                        <TextBlock Text="{Binding Name}"
+                                                   VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding ActiveAppearanceName, StringFormat={loc:Text MainWindow.CurrentAppearance}}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Secondary}" />
+
+                    <!-- 세분 색 직접 지정(§7.3-A) — 프리셋 너머 임의 hex 색. Enter 또는 적용 버튼으로 반영. -->
+                    <TextBlock Text="{loc:Text MainWindow.CustomColourHex}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Margin="0,12,0,0" />
+                    <Grid Margin="0,4,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{loc:Text MainWindow.TextShort}"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,6,0"
+                                   Style="{StaticResource Type.Caption.Style}"
+                                   Foreground="{DynamicResource Brush.Text.Secondary}" />
+                        <Border x:Name="TextColorSwatch"
+                                Grid.Column="1"
+                                Style="{StaticResource ClassicColorSwatch}"
+                                Width="Auto"
+                                MinWidth="76"
+                                Height="30"
+                                Background="{Binding ActiveTextColorHex, Converter={StaticResource ColorValueToBrush}}"
+                                ToolTip="{Binding ActiveTextColorHex}"
+                                AutomationProperties.Name="글자색 swatch" />
+                        <Button Grid.Column="2"
+                                Click="PickDefaultTextColor_Click"
+                                Style="{StaticResource EsButton.Secondary}"
+                                Margin="6,0,0,0"
+                                Content="..."
+                                AutomationProperties.Name="글자색 선택" />
+                    </Grid>
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{loc:Text MainWindow.Background}"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,6,0"
+                                   Style="{StaticResource Type.Caption.Style}"
+                                   Foreground="{DynamicResource Brush.Text.Secondary}" />
+                        <Border x:Name="BackgroundColorSwatch"
+                                Grid.Column="1"
+                                Style="{StaticResource ClassicColorSwatch}"
+                                Width="Auto"
+                                MinWidth="76"
+                                Height="30"
+                                Background="{Binding ActiveBackgroundColorHex, Converter={StaticResource ColorValueToBrush}}"
+                                ToolTip="{Binding ActiveBackgroundColorHex}"
+                                AutomationProperties.Name="배경색 swatch" />
+                        <Button Grid.Column="2"
+                                Click="PickDefaultBackgroundColor_Click"
+                                Style="{StaticResource EsButton.Secondary}"
+                                Margin="6,0,0,0"
+                                Content="..."
+                                AutomationProperties.Name="배경색 선택" />
+                    </Grid>
+
+                    <!-- 인-셸 가사 정렬(§7.3-A) — 모달 없이 좌/중/우 즉시 적용, 라이브 출력에 반영. -->
+                    <TextBlock Text="{loc:Text MainWindow.LyricsAlignment}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Margin="0,12,0,0" />
+                    <StackPanel Orientation="Horizontal"
+                                Margin="0,4,0,0">
+                        <Button Command="{Binding ApplyLyricsAlignmentCommand}"
+                                CommandParameter="{x:Static settings:LyricsTextAlignment.Left}"
+                                Style="{StaticResource EsButton.Secondary}"
+                                MinWidth="56"
+                                Margin="0,0,6,0"
+                                Content="{loc:Text MainWindow.Left}"
+                                AutomationProperties.Name="가사 왼쪽 정렬" />
+                        <Button Command="{Binding ApplyLyricsAlignmentCommand}"
+                                CommandParameter="{x:Static settings:LyricsTextAlignment.Center}"
+                                Style="{StaticResource EsButton.Secondary}"
+                                MinWidth="56"
+                                Margin="0,0,6,0"
+                                Content="{loc:Text MainWindow.Center}"
+                                AutomationProperties.Name="가사 가운데 정렬" />
+                        <Button Command="{Binding ApplyLyricsAlignmentCommand}"
+                                CommandParameter="{x:Static settings:LyricsTextAlignment.Right}"
+                                Style="{StaticResource EsButton.Secondary}"
+                                MinWidth="56"
+                                Content="{loc:Text MainWindow.Right}"
+                                AutomationProperties.Name="가사 오른쪽 정렬" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding ActiveLyricsAlignmentLabel, StringFormat={loc:Text MainWindow.CurrentAlignment}}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Secondary}"
+                               Margin="0,4,0,0" />
+
+                    <!-- 인-셸 가사 세로 정렬(§7.3-A) — 위/가운데/아래. -->
+                    <TextBlock Text="{loc:Text MainWindow.LyricsVerticalAlignment}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Margin="0,12,0,0" />
+                    <StackPanel Orientation="Horizontal"
+                                Margin="0,4,0,0">
+                        <Button Command="{Binding ApplyLyricsVerticalAlignmentCommand}"
+                                CommandParameter="{x:Static settings:LyricsVerticalAlignment.Top}"
+                                Style="{StaticResource EsButton.Secondary}"
+                                MinWidth="56"
+                                Margin="0,0,6,0"
+                                Content="{loc:Text MainWindow.Top}"
+                                AutomationProperties.Name="가사 위쪽 정렬" />
+                        <Button Command="{Binding ApplyLyricsVerticalAlignmentCommand}"
+                                CommandParameter="{x:Static settings:LyricsVerticalAlignment.Center}"
+                                Style="{StaticResource EsButton.Secondary}"
+                                MinWidth="56"
+                                Margin="0,0,6,0"
+                                Content="{loc:Text MainWindow.Middle}"
+                                AutomationProperties.Name="가사 세로 가운데 정렬" />
+                        <Button Command="{Binding ApplyLyricsVerticalAlignmentCommand}"
+                                CommandParameter="{x:Static settings:LyricsVerticalAlignment.Bottom}"
+                                Style="{StaticResource EsButton.Secondary}"
+                                MinWidth="56"
+                                Content="{loc:Text MainWindow.Bottom}"
+                                AutomationProperties.Name="가사 아래쪽 정렬" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding ActiveLyricsVerticalAlignmentLabel, StringFormat={loc:Text MainWindow.CurrentVertical}}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Secondary}"
+                               Margin="0,4,0,0" />
+
+                    <!-- 인-셸 가사 폰트 크기(§7.3-A) — 작게(-)/크게(+) 단계 조절. -->
+                    <TextBlock Text="{loc:Text MainWindow.LyricsSize}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Margin="0,12,0,0" />
+                    <StackPanel Orientation="Horizontal"
+                                Margin="0,4,0,0"
+                                VerticalAlignment="Center">
+                        <Button Command="{Binding DecreaseLyricsFontSizeCommand}"
+                                Style="{StaticResource EsButton.Secondary}"
+                                MinWidth="44"
+                                Margin="0,0,6,0"
+                                Content="A−"
+                                ToolTip="{loc:Text MainWindow.LyricsSmallerTip}"
+                                AutomationProperties.Name="가사 글자 작게" />
+                        <Button Command="{Binding IncreaseLyricsFontSizeCommand}"
+                                Style="{StaticResource EsButton.Secondary}"
+                                MinWidth="44"
+                                Margin="0,0,8,0"
+                                Content="A+"
+                                ToolTip="{loc:Text MainWindow.LyricsLargerTip}"
+                                AutomationProperties.Name="가사 글자 크게" />
+                        <!-- 직접 수치 입력(FrmMain NumericUpDown 대응) — 범위 밖 값은 자동 클램프, 입력 후 포커스 이동 시 적용. -->
+                        <TextBox Text="{Binding LyricsFontSizeInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
+                                 MinWidth="48"
+                                 VerticalAlignment="Center"
+                                 VerticalContentAlignment="Center"
+                                 TextAlignment="Right"
+                                 ToolTip="{loc:Text MainWindow.LyricsSizeTip}"
+                                 AutomationProperties.Name="가사 글자 크기 직접 입력" />
+                        <TextBlock Text="px"
+                                   VerticalAlignment="Center"
+                                   Margin="4,0,0,0"
+                                   Style="{StaticResource Type.Body.Style}"
+                                   Foreground="{DynamicResource Brush.Text.Secondary}" />
+                    </StackPanel>
+
+                    <!-- 출력 가사 전역 글꼴(FrmMain Def_FontName) — 편집 가능 콤보라 목록 밖 글꼴명도 직접 입력 가능. 비우면 테마 기본 글꼴. 곡별 글꼴(43)이 있으면 그 곡 우선. -->
+                    <TextBlock Text="{loc:Text MainWindow.OutputFont}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Margin="0,12,0,0" />
+                    <ComboBox IsEditable="True"
+                              ItemsSource="{Binding LyricsFontFamilyOptions}"
+                              Text="{Binding LyricsFontFamilyInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                              Margin="0,4,0,0"
+                              ToolTip="{loc:Text MainWindow.OutputFontTip}"
+                              AutomationProperties.Name="출력 가사 전역 글꼴" />
+
+                    <!-- 보조 영역(Region2) 폰트 크기(FrmMain Ind_Reg2SizeUpDown) — 이중 언어 곡의 번역 영역 크기. 0=본문과 동일. -->
+                    <TextBlock Text="{loc:Text MainWindow.Region2Size}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Margin="0,12,0,0" />
+                    <StackPanel Orientation="Horizontal"
+                                Margin="0,4,0,0"
+                                VerticalAlignment="Center">
+                        <TextBox Text="{Binding LyricsFontSize2Input, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
+                                 MinWidth="48"
+                                 VerticalAlignment="Center"
+                                 VerticalContentAlignment="Center"
+                                 TextAlignment="Right"
+                                 ToolTip="{loc:Text MainWindow.Region2SizeTip}"
+                                 AutomationProperties.Name="보조영역 글자 크기 직접 입력" />
+                        <TextBlock Text="px"
+                                   VerticalAlignment="Center"
+                                   Margin="4,0,0,0"
+                                   Style="{StaticResource Type.Body.Style}"
+                                   Foreground="{DynamicResource Brush.Text.Secondary}" />
+                    </StackPanel>
+
+                    <!-- 보조 영역(Region2) 전역 글꼴(FrmMain Ind_Reg2Font) — 비우면 본문 글꼴 추종. 곡별 글꼴(44)이 있으면 그 곡 우선. -->
+                    <TextBlock Text="{loc:Text MainWindow.Region2Font}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Margin="0,12,0,0" />
+                    <ComboBox IsEditable="True"
+                              ItemsSource="{Binding LyricsFontFamilyOptions}"
+                              Text="{Binding LyricsFontFamily2Input, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                              Margin="0,4,0,0"
+                              ToolTip="{loc:Text MainWindow.Region2FontTip}"
+                              AutomationProperties.Name="보조영역 전역 글꼴" />
+
+                    <!-- 보조 영역(Region2) 전역 글자색 — 본문과 동일(추종) 또는 별도 색. 곡별 색(30)이 있으면 그 곡 우선. -->
+                    <TextBlock Text="{loc:Text MainWindow.Region2Colour2}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Margin="0,12,0,0" />
+                    <ComboBox ItemsSource="{Binding LyricsTextColor2Presets}"
+                              SelectedValue="{Binding LyricsTextColor2Input, Mode=TwoWay}"
+                              SelectedValuePath="Value"
+                              ItemTemplate="{StaticResource ColorPresetItemTemplate}"
+                              Margin="0,4,0,0"
+                              ToolTip="{loc:Text MainWindow.Region2ColourTip}"
+                              AutomationProperties.Name="보조영역 전역 글자색" />
+
+                    <!-- 보조 영역(Region2) 전역 가로 정렬 — 본문과 동일(추종) 또는 별도 정렬. 곡별 정렬(32)이 있으면 그 곡 우선. -->
+                    <TextBlock Text="{loc:Text MainWindow.Region2Alignment}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Margin="0,12,0,0" />
+                    <ComboBox ItemsSource="{Binding LyricsRegion2AlignmentPresets}"
+                              SelectedValue="{Binding LyricsRegion2AlignmentInput, Mode=TwoWay}"
+                              SelectedValuePath="Value"
+                              DisplayMemberPath="Key"
+                              Margin="0,4,0,0"
+                              ToolTip="{loc:Text MainWindow.Region2AlignmentTip}"
+                              AutomationProperties.Name="보조영역 전역 정렬" />
+
+                    <!-- 보조 영역(Region2) 전역 굵게 — 본문과 동일(추종) 또는 별도(굵게/보통). 곡별 굵게가 있으면 그 곡 우선. -->
+                    <TextBlock Text="{loc:Text MainWindow.Region2Bold}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Margin="0,12,0,0" />
+                    <ComboBox ItemsSource="{Binding LyricsRegion2BoldPresets}"
+                              SelectedValue="{Binding LyricsRegion2BoldInput, Mode=TwoWay}"
+                              SelectedValuePath="Value"
+                              DisplayMemberPath="Key"
+                              Margin="0,4,0,0"
+                              ToolTip="{loc:Text MainWindow.Region2BoldTip}"
+                              AutomationProperties.Name="보조영역 전역 굵게" />
+
+                    <!-- 보조 영역(Region2) 전역 기울임 — 본문과 동일(추종) 또는 별도(기울임/곧게). 곡별 기울임이 있으면 그 곡 우선. -->
+                    <TextBlock Text="{loc:Text MainWindow.Region2Italic}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Margin="0,12,0,0" />
+                    <ComboBox ItemsSource="{Binding LyricsRegion2ItalicPresets}"
+                              SelectedValue="{Binding LyricsRegion2ItalicInput, Mode=TwoWay}"
+                              SelectedValuePath="Value"
+                              DisplayMemberPath="Key"
+                              Margin="0,4,0,0"
+                              ToolTip="{loc:Text MainWindow.Region2ItalicTip}"
+                              AutomationProperties.Name="보조영역 전역 기울임" />
+
+                    <!-- 보조 영역(Region2) 전역 밑줄 — 본문과 동일(추종) 또는 별도(밑줄/없음). 곡별 밑줄이 있으면 그 곡 우선. -->
+                    <TextBlock Text="{loc:Text MainWindow.Region2Underline}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Margin="0,12,0,0" />
+                    <ComboBox ItemsSource="{Binding LyricsRegion2UnderlinePresets}"
+                              SelectedValue="{Binding LyricsRegion2UnderlineInput, Mode=TwoWay}"
+                              SelectedValuePath="Value"
+                              DisplayMemberPath="Key"
+                              Margin="0,4,0,0"
+                              ToolTip="{loc:Text MainWindow.Region2UnderlineTip}"
+                              AutomationProperties.Name="보조영역 전역 밑줄" />
+
+                    <!-- 인-셸 가사 줄 간격(§7.3-A) — 폰트 대비 % 로 −/+ 조절. -->
+                    <TextBlock Text="{loc:Text MainWindow.LineSpacing}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Margin="0,12,0,0" />
+                    <StackPanel Orientation="Horizontal"
+                                Margin="0,4,0,0"
+                                VerticalAlignment="Center">
+                        <Button Command="{Binding DecreaseLyricsLineSpacingCommand}"
+                                Style="{StaticResource EsButton.Secondary}"
+                                MinWidth="44"
+                                Margin="0,0,6,0"
+                                Content="−"
+                                ToolTip="{loc:Text MainWindow.LineSpacingNarrowerTip}"
+                                AutomationProperties.Name="줄 간격 좁게" />
+                        <Button Command="{Binding IncreaseLyricsLineSpacingCommand}"
+                                Style="{StaticResource EsButton.Secondary}"
+                                MinWidth="44"
+                                Margin="0,0,8,0"
+                                Content="＋"
+                                ToolTip="{loc:Text MainWindow.LineSpacingWiderTip}"
+                                AutomationProperties.Name="줄 간격 넓게" />
+                        <!-- 직접 수치 입력(FrmMain NumericUpDown 대응) — 범위 밖 값은 자동 클램프, 입력 후 포커스 이동 시 적용. -->
+                        <TextBox Text="{Binding LyricsLineSpacingInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
+                                 MinWidth="48"
+                                 VerticalAlignment="Center"
+                                 VerticalContentAlignment="Center"
+                                 TextAlignment="Right"
+                                 ToolTip="{loc:Text MainWindow.LineSpacingTip}"
+                                 AutomationProperties.Name="가사 줄 간격 직접 입력" />
+                        <TextBlock Text="%"
+                                   VerticalAlignment="Center"
+                                   Margin="4,0,0,0"
+                                   Style="{StaticResource Type.Body.Style}"
+                                   Foreground="{DynamicResource Brush.Text.Secondary}" />
+                    </StackPanel>
+
+                    <!-- 본문 여백(FrmMain ShowLeftMargin/ShowRightMargin/ShowBottomMargin) — 본문을 가장자리에서 안쪽으로
+                         들여쓴다. 좌/우/아래 3종 직접 수치 입력(0~400px, 범위 밖은 클램프·비숫자는 빨간 테두리). -->
+                    <TextBlock Text="{loc:Text MainWindow.TextMargins}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Margin="0,12,0,0" />
+                    <Grid Margin="0,4,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="6" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <!-- 왼쪽 -->
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:Text MainWindow.Left}"
+                                   VerticalAlignment="Center" Margin="0,0,6,0"
+                                   Style="{StaticResource Type.Body.Style}"
+                                   Foreground="{DynamicResource Brush.Text.Secondary}" />
+                        <TextBox Grid.Row="0" Grid.Column="1"
+                                 Text="{Binding LyricsLeftMarginInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
+                                 MinWidth="48" TextAlignment="Right" VerticalContentAlignment="Center"
+                                 ToolTip="{loc:Text MainWindow.LeftMarginTip}"
+                                 AutomationProperties.Name="본문 왼쪽 여백 직접 입력" />
+                        <!-- 오른쪽 -->
+                        <TextBlock Grid.Row="0" Grid.Column="3" Text="{loc:Text MainWindow.Right}"
+                                   VerticalAlignment="Center" Margin="0,0,6,0"
+                                   Style="{StaticResource Type.Body.Style}"
+                                   Foreground="{DynamicResource Brush.Text.Secondary}" />
+                        <TextBox Grid.Row="0" Grid.Column="4"
+                                 Text="{Binding LyricsRightMarginInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
+                                 MinWidth="48" TextAlignment="Right" VerticalContentAlignment="Center"
+                                 ToolTip="{loc:Text MainWindow.RightMarginTip}"
+                                 AutomationProperties.Name="본문 오른쪽 여백 직접 입력" />
+                        <!-- 아래 -->
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{loc:Text MainWindow.Bottom}"
+                                   VerticalAlignment="Center" Margin="0,0,6,0"
+                                   Style="{StaticResource Type.Body.Style}"
+                                   Foreground="{DynamicResource Brush.Text.Secondary}" />
+                        <TextBox Grid.Row="2" Grid.Column="1"
+                                 Text="{Binding LyricsBottomMarginInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
+                                 MinWidth="48" TextAlignment="Right" VerticalContentAlignment="Center"
+                                 ToolTip="{loc:Text MainWindow.BottomMarginTip}"
+                                 AutomationProperties.Name="본문 아래 여백 직접 입력" />
+                    </Grid>
+
+                    <!-- 인-셸 가사 폰트 효과(§7.3-A) — 굵게/기울임/그림자 토글. 그림자는 어두운/영상 배경 가독성. -->
+                    <TextBlock Text="{loc:Text MainWindow.LyricsEffects}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Margin="0,12,0,0" />
+                    <StackPanel Orientation="Horizontal"
+                                Margin="0,4,0,0">
+                        <ToggleButton IsChecked="{Binding ActiveLyricsBold, Mode=OneWay}"
+                                      Command="{Binding ToggleLyricsBoldCommand}"
+                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
+                                      MinWidth="48"
+                                      Padding="8,0"
+                                      Margin="0,0,6,0"
+                                      FontWeight="Bold"
+                                      Content="{loc:Text MainWindow.BoldGlyph}"
+                                      ToolTip="{loc:Text MainWindow.LyricsBoldTip}"
+                                      AutomationProperties.Name="가사 굵게 토글" />
+                        <ToggleButton IsChecked="{Binding ActiveLyricsItalic, Mode=OneWay}"
+                                      Command="{Binding ToggleLyricsItalicCommand}"
+                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
+                                      MinWidth="48"
+                                      Padding="8,0"
+                                      Margin="0,0,6,0"
+                                      FontStyle="Italic"
+                                      Content="{loc:Text MainWindow.ItalicGlyph}"
+                                      ToolTip="{loc:Text MainWindow.LyricsItalicTip}"
+                                      AutomationProperties.Name="가사 기울임 토글" />
+                        <ToggleButton IsChecked="{Binding ActiveLyricsUnderline, Mode=OneWay}"
+                                      Command="{Binding ToggleLyricsUnderlineCommand}"
+                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
+                                      MinWidth="48"
+                                      Padding="8,0"
+                                      Margin="0,0,6,0"
+                                      Content="{loc:Text MainWindow.UnderlineGlyph}"
+                                      ToolTip="{loc:Text MainWindow.LyricsUnderlineTip}"
+                                      AutomationProperties.Name="가사 밑줄 토글">
+                            <ToggleButton.ContentTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" TextDecorations="Underline" />
+                                </DataTemplate>
+                            </ToggleButton.ContentTemplate>
+                        </ToggleButton>
+                        <ToggleButton IsChecked="{Binding ActiveLyricsShadow, Mode=OneWay}"
+                                      Command="{Binding ToggleLyricsShadowCommand}"
+                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
+                                      Padding="10,0"
+                                      Margin="0,0,6,0"
+                                      Content="{loc:Text MainWindow.Shadow}"
+                                      ToolTip="{loc:Text MainWindow.LyricsShadowTip}"
+                                      AutomationProperties.Name="가사 그림자 토글" />
+                        <ToggleButton IsChecked="{Binding ActiveLyricsPositionIndicator, Mode=OneWay}"
+                                      Command="{Binding ToggleLyricsPositionIndicatorCommand}"
+                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
+                                      Padding="10,0"
+                                      Margin="0,0,6,0"
+                                      Content="N/M"
+                                      ToolTip="{loc:Text MainWindow.PositionIndicatorTip}"
+                                      AutomationProperties.Name="위치 인디케이터 토글" />
+                        <ToggleButton IsChecked="{Binding ActiveLyricsTitleHeading, Mode=OneWay}"
+                                      Command="{Binding ToggleLyricsTitleHeadingCommand}"
+                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
+                                      Padding="10,0"
+                                      Margin="0,0,6,0"
+                                      Content="{loc:Text MainWindow.Title}"
+                                      ToolTip="{loc:Text MainWindow.TitleBannerTip}"
+                                      AutomationProperties.Name="제목 헤딩 토글" />
+                        <ToggleButton IsChecked="{Binding ActiveLyricsOutline, Mode=OneWay}"
+                                      Command="{Binding ToggleLyricsOutlineCommand}"
+                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
+                                      Padding="10,0"
+                                      Content="{loc:Text MainWindow.Outline}"
+                                      ToolTip="{loc:Text MainWindow.LyricsOutlineTip}"
+                                      AutomationProperties.Name="외곽선 효과 토글" />
+                    </StackPanel>
+
+                    <!-- 제목 헤딩 정렬(§7.3-A Heading Align) — 헤딩 표시 시 곡 제목을 좌/중/우로. -->
+                    <TextBlock Text="{loc:Text MainWindow.TitleAlignment}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Margin="0,12,0,0" />
+                    <StackPanel Orientation="Horizontal"
+                                Margin="0,4,0,0">
+                        <Button Command="{Binding ApplyTitleHeadingAlignmentCommand}"
+                                CommandParameter="{x:Static settings:LyricsTextAlignment.Left}"
+                                Style="{StaticResource EsButton.Secondary}"
+                                MinWidth="56"
+                                Margin="0,0,6,0"
+                                Content="{loc:Text MainWindow.Left}"
+                                AutomationProperties.Name="제목 왼쪽 정렬" />
+                        <Button Command="{Binding ApplyTitleHeadingAlignmentCommand}"
+                                CommandParameter="{x:Static settings:LyricsTextAlignment.Center}"
+                                Style="{StaticResource EsButton.Secondary}"
+                                MinWidth="56"
+                                Margin="0,0,6,0"
+                                Content="{loc:Text MainWindow.Center}"
+                                AutomationProperties.Name="제목 가운데 정렬" />
+                        <Button Command="{Binding ApplyTitleHeadingAlignmentCommand}"
+                                CommandParameter="{x:Static settings:LyricsTextAlignment.Right}"
+                                Style="{StaticResource EsButton.Secondary}"
+                                MinWidth="56"
+                                Content="{loc:Text MainWindow.Right}"
+                                AutomationProperties.Name="제목 오른쪽 정렬" />
+                    </StackPanel>
+                    <!-- 제목 헤딩을 곡 첫 절(첫 화면)에만 표시(§7.3-A Heading At First Screen Only). -->
+                    <ToggleButton IsChecked="{Binding ActiveTitleHeadingFirstScreenOnly, Mode=OneWay}"
+                                  Command="{Binding ToggleTitleHeadingFirstScreenOnlyCommand}"
+                                  HorizontalAlignment="Left"
+                                  MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
+                                  Padding="10,0"
+                                  Margin="0,6,0,0"
+                                  Content="{loc:Text MainWindow.FirstVerseOnly}"
+                                  ToolTip="{loc:Text MainWindow.FirstVerseOnlyTip}"
+                                  AutomationProperties.Name="제목 헤딩 첫 화면만 토글" />
+                    <!-- 헤딩이 본문(Region1) 정렬을 따름(FrmMain Def_HeadAlign AsR1) — on 이면 위 제목 정렬(좌/중/우) 무시. -->
+                    <ToggleButton IsChecked="{Binding ActiveTitleHeadingFollowBody, Mode=OneWay}"
+                                  Command="{Binding ToggleTitleHeadingFollowBodyCommand}"
+                                  HorizontalAlignment="Left"
+                                  MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
+                                  Padding="10,0"
+                                  Margin="0,6,0,0"
+                                  Content="{loc:Text MainWindow.FollowMainAlignment}"
+                                  ToolTip="{loc:Text MainWindow.FollowMainAlignmentTip}"
+                                  AutomationProperties.Name="제목 헤딩 본문 정렬 따름 토글" />
+                    <!-- 헤딩이 보조 영역(Region2) 정렬을 따름(FrmMain Def_HeadAlign AsR2) — 이중 언어 곡에서 번역 영역 정렬 추종. AsR1 보다 우선. -->
+                    <ToggleButton IsChecked="{Binding ActiveTitleHeadingFollowRegion2, Mode=OneWay}"
+                                  Command="{Binding ToggleTitleHeadingFollowRegion2Command}"
+                                  HorizontalAlignment="Left"
+                                  MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
+                                  Padding="10,0"
+                                  Margin="0,6,0,0"
+                                  Content="{loc:Text MainWindow.FollowRegion2Alignment}"
+                                  ToolTip="{loc:Text MainWindow.FollowRegion2AlignmentTip}"
+                                  AutomationProperties.Name="제목 헤딩 보조영역 정렬 따름 토글" />
+
+                    <!-- 출력 모양 설정 템플릿(§7.3-A) — 현재 모양을 이름으로 저장, 콤보에서 골라 적용/삭제. -->
+                    <TextBlock Text="{loc:Text MainWindow.AppearanceTemplates}"
+                               Style="{StaticResource Type.Caption.Style}"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Margin="0,12,0,0" />
+                    <Grid Margin="0,4,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Text="{Binding NewAppearanceTemplateName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 MinHeight="30"
+                                 ToolTip="{loc:Text MainWindow.NewTemplateName}"
+                                 AutomationProperties.Name="새 모양 템플릿 이름" />
+                        <Button Grid.Column="1"
+                                Command="{Binding SaveAppearanceTemplateCommand}"
+                                Style="{StaticResource EsButton.Secondary}"
+                                Margin="6,0,0,0"
+                                Content="{loc:Text MainWindow.Save}"
+                                AutomationProperties.Name="모양 템플릿 저장" />
+                    </Grid>
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox ItemsSource="{Binding AppearanceTemplateNames}"
+                                  SelectedItem="{Binding SelectedAppearanceTemplate, Mode=TwoWay}"
+                                  MinHeight="30"
+                                  ToolTip="{loc:Text MainWindow.SavedTemplates}"
+                                  AutomationProperties.Name="저장된 모양 템플릿" />
+                        <Button Grid.Column="1"
+                                Command="{Binding ApplyAppearanceTemplateCommand}"
+                                Style="{StaticResource EsButton.Secondary}"
+                                Margin="6,0,0,0"
+                                Content="{loc:Text MainWindow.Apply}"
+                                AutomationProperties.Name="모양 템플릿 적용" />
+                        <Button Grid.Column="2"
+                                Command="{Binding DeleteAppearanceTemplateCommand}"
+                                Style="{StaticResource EsButton.Secondary}"
+                                Margin="6,0,0,0"
+                                Content="{loc:Text MainWindow.Delete}"
+                                AutomationProperties.Name="모양 템플릿 삭제" />
+                    </Grid>
+                    <!-- 출력 모양 기본값 복원(FrmMain Default Layout) — 색·정렬·폰트·효과·여백·패널·그라데이션 등 전체를 기본값으로. -->
+                    <Button Command="{Binding ResetOutputAppearanceCommand}"
+                            Style="{StaticResource EsButton.Secondary}"
+                            HorizontalAlignment="Left"
+                            MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
+                            Padding="12,0"
+                            Margin="0,8,0,0"
+                            Content="{loc:Text MainWindow.RestoreDefaults}"
+                            ToolTip="{loc:Text MainWindow.RestoreDefaultsTip}"
+                            AutomationProperties.Name="출력 모양 기본값 복원" />
+                </StackPanel>
+            </Border>
+            </Grid>
+
             <!-- a065 (a062, a066): the item settings panel, at the right edge from the toolbar to the status bar: the preview
                  item's Text, Set and Info pages (the preview's, re-hosted), its name and whether it is live. Collapsed it is a
                  32 DIP rail (the peek's icon, the Text, Set and Info buttons, the live mark and the item's title); the rail
@@ -4968,670 +5632,6 @@
                     </DockPanel>
                 </Grid>
             </Border>
-
-            <!-- a066: the collapsed panel's pages opened over the live area, left of its rail (the live view stays where it
-                 is). ItemSettingsBody is moved in here while it peeks (MainWindow.LiveView.Peek.cs). -->
-            <Border x:Name="ItemSettingsPeekHost"
-                    Grid.Column="2"
-                    HorizontalAlignment="Right"
-                    Panel.ZIndex="6"
-                    Visibility="Collapsed"
-                    Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"
-                    BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkDarkBrushKey}}"
-                    BorderThickness="1" />
-
-            <Border x:Name="ClassicInspectorFlyout"
-                    Grid.Column="2"
-                    Width="340"
-                    HorizontalAlignment="Right"
-                    Panel.ZIndex="5"
-                    Visibility="Collapsed"
-                    Background="{DynamicResource Brush.Surface.Card}"
-                    BorderBrush="{DynamicResource Brush.Border.Default}"
-                    BorderThickness="1"
-                    CornerRadius="{StaticResource CornerRadius.Medium}"
-                    Padding="{StaticResource Thickness.Lg}">
-                <StackPanel>
-                    <TextBlock Text="{loc:Text MainWindow.OperationStatus}"
-                               Style="{StaticResource Type.Title3.Style}"
-                               Foreground="{DynamicResource Brush.Text.Primary}"
-                               Margin="0,0,0,16" />
-
-                    <TextBlock Text="{Binding OutputMonitorCaption}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}" />
-                    <ComboBox ItemsSource="{Binding OutputDisplays}"
-                              SelectedItem="{Binding SelectedOutputDisplay, Mode=TwoWay}"
-                              DisplayMemberPath="Name"
-                              AutomationProperties.Name="출력 모니터 선택"
-                              MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
-                              Margin="0,4,0,16" />
-
-                    <!-- 스테이지(Preview) 모니터 선택 — 회중용 출력과 별개 모니터를 골라 리더 확인용으로 띄운다(gap §3.1). -->
-                    <TextBlock Text="{loc:Text MainWindow.StageMonitor}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}" />
-                    <ComboBox ItemsSource="{Binding PreviewDisplays}"
-                              SelectedItem="{Binding SelectedPreviewDisplay, Mode=TwoWay}"
-                              DisplayMemberPath="Name"
-                              AutomationProperties.Name="스테이지 모니터 선택"
-                              MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
-                              Margin="0,4,0,16" />
-
-                    <TextBlock Text="{loc:Text MainWindow.Output}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}" />
-                    <TextBlock Text="{Binding LiveBar.State}"
-                               Style="{StaticResource Type.BodyLarge.Style}"
-                               Foreground="{DynamicResource Brush.Text.Primary}"
-                               Margin="0,2,0,16" />
-
-                    <TextBlock Text="{loc:Text MainWindow.Selection}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}" />
-                    <TextBlock Text="{Binding SelectedItem.Kind}"
-                               Style="{StaticResource Type.BodyLarge.Style}"
-                               Foreground="{DynamicResource Brush.Text.Primary}"
-                               Margin="0,0,0,16" />
-
-                    <!-- 인-셸 출력 모양 인스펙터(§7.5 P0) — 별도 Settings 모달 없이 글자색·배경을 즉시 적용,
-                         설정→출력 VM 경로로 라이브 반영. 세분 색 편집은 후속. -->
-                    <TextBlock Text="{loc:Text MainWindow.OutputAppearance}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}" />
-                    <ItemsControl ItemsSource="{Binding OutputAppearancePresets}"
-                                  Margin="0,4,0,4">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Command="{Binding DataContext.ApplyOutputAppearanceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                        CommandParameter="{Binding}"
-                                        Style="{StaticResource EsButton.Secondary}"
-                                        HorizontalContentAlignment="Stretch"
-                                        Margin="0,0,0,4"
-                                        Padding="6"
-                                        ToolTip="{Binding Name}"
-                                        AutomationProperties.Name="{Binding Name}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <!-- 미리보기 스와치: 배경 위에 글자색 'Aa' -->
-                                        <Border Width="34"
-                                                Height="22"
-                                                CornerRadius="3"
-                                                Background="{Binding BackgroundBrush}"
-                                                BorderBrush="{DynamicResource Brush.Border.Default}"
-                                                BorderThickness="1"
-                                                Margin="0,0,8,0">
-                                            <TextBlock Text="{loc:Text MainWindow.AppearanceSample}"
-                                                       FontSize="{DynamicResource Type.BodyLarge.FontSize}"
-                                                       HorizontalAlignment="Center"
-                                                       VerticalAlignment="Center"
-                                                       Foreground="{Binding TextBrush}" />
-                                        </Border>
-                                        <TextBlock Text="{Binding Name}"
-                                                   VerticalAlignment="Center"
-                                                   TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBlock Text="{Binding ActiveAppearanceName, StringFormat={loc:Text MainWindow.CurrentAppearance}}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Secondary}" />
-
-                    <!-- 세분 색 직접 지정(§7.3-A) — 프리셋 너머 임의 hex 색. Enter 또는 적용 버튼으로 반영. -->
-                    <TextBlock Text="{loc:Text MainWindow.CustomColourHex}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               Margin="0,12,0,0" />
-                    <Grid Margin="0,4,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="{loc:Text MainWindow.TextShort}"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,6,0"
-                                   Style="{StaticResource Type.Caption.Style}"
-                                   Foreground="{DynamicResource Brush.Text.Secondary}" />
-                        <Border x:Name="TextColorSwatch"
-                                Grid.Column="1"
-                                Style="{StaticResource ClassicColorSwatch}"
-                                Width="Auto"
-                                MinWidth="76"
-                                Height="30"
-                                Background="{Binding ActiveTextColorHex, Converter={StaticResource ColorValueToBrush}}"
-                                ToolTip="{Binding ActiveTextColorHex}"
-                                AutomationProperties.Name="글자색 swatch" />
-                        <Button Grid.Column="2"
-                                Click="PickDefaultTextColor_Click"
-                                Style="{StaticResource EsButton.Secondary}"
-                                Margin="6,0,0,0"
-                                Content="..."
-                                AutomationProperties.Name="글자색 선택" />
-                    </Grid>
-                    <Grid Margin="0,6,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="{loc:Text MainWindow.Background}"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,6,0"
-                                   Style="{StaticResource Type.Caption.Style}"
-                                   Foreground="{DynamicResource Brush.Text.Secondary}" />
-                        <Border x:Name="BackgroundColorSwatch"
-                                Grid.Column="1"
-                                Style="{StaticResource ClassicColorSwatch}"
-                                Width="Auto"
-                                MinWidth="76"
-                                Height="30"
-                                Background="{Binding ActiveBackgroundColorHex, Converter={StaticResource ColorValueToBrush}}"
-                                ToolTip="{Binding ActiveBackgroundColorHex}"
-                                AutomationProperties.Name="배경색 swatch" />
-                        <Button Grid.Column="2"
-                                Click="PickDefaultBackgroundColor_Click"
-                                Style="{StaticResource EsButton.Secondary}"
-                                Margin="6,0,0,0"
-                                Content="..."
-                                AutomationProperties.Name="배경색 선택" />
-                    </Grid>
-
-                    <!-- 인-셸 가사 정렬(§7.3-A) — 모달 없이 좌/중/우 즉시 적용, 라이브 출력에 반영. -->
-                    <TextBlock Text="{loc:Text MainWindow.LyricsAlignment}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               Margin="0,12,0,0" />
-                    <StackPanel Orientation="Horizontal"
-                                Margin="0,4,0,0">
-                        <Button Command="{Binding ApplyLyricsAlignmentCommand}"
-                                CommandParameter="{x:Static settings:LyricsTextAlignment.Left}"
-                                Style="{StaticResource EsButton.Secondary}"
-                                MinWidth="56"
-                                Margin="0,0,6,0"
-                                Content="{loc:Text MainWindow.Left}"
-                                AutomationProperties.Name="가사 왼쪽 정렬" />
-                        <Button Command="{Binding ApplyLyricsAlignmentCommand}"
-                                CommandParameter="{x:Static settings:LyricsTextAlignment.Center}"
-                                Style="{StaticResource EsButton.Secondary}"
-                                MinWidth="56"
-                                Margin="0,0,6,0"
-                                Content="{loc:Text MainWindow.Center}"
-                                AutomationProperties.Name="가사 가운데 정렬" />
-                        <Button Command="{Binding ApplyLyricsAlignmentCommand}"
-                                CommandParameter="{x:Static settings:LyricsTextAlignment.Right}"
-                                Style="{StaticResource EsButton.Secondary}"
-                                MinWidth="56"
-                                Content="{loc:Text MainWindow.Right}"
-                                AutomationProperties.Name="가사 오른쪽 정렬" />
-                    </StackPanel>
-                    <TextBlock Text="{Binding ActiveLyricsAlignmentLabel, StringFormat={loc:Text MainWindow.CurrentAlignment}}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Secondary}"
-                               Margin="0,4,0,0" />
-
-                    <!-- 인-셸 가사 세로 정렬(§7.3-A) — 위/가운데/아래. -->
-                    <TextBlock Text="{loc:Text MainWindow.LyricsVerticalAlignment}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               Margin="0,12,0,0" />
-                    <StackPanel Orientation="Horizontal"
-                                Margin="0,4,0,0">
-                        <Button Command="{Binding ApplyLyricsVerticalAlignmentCommand}"
-                                CommandParameter="{x:Static settings:LyricsVerticalAlignment.Top}"
-                                Style="{StaticResource EsButton.Secondary}"
-                                MinWidth="56"
-                                Margin="0,0,6,0"
-                                Content="{loc:Text MainWindow.Top}"
-                                AutomationProperties.Name="가사 위쪽 정렬" />
-                        <Button Command="{Binding ApplyLyricsVerticalAlignmentCommand}"
-                                CommandParameter="{x:Static settings:LyricsVerticalAlignment.Center}"
-                                Style="{StaticResource EsButton.Secondary}"
-                                MinWidth="56"
-                                Margin="0,0,6,0"
-                                Content="{loc:Text MainWindow.Middle}"
-                                AutomationProperties.Name="가사 세로 가운데 정렬" />
-                        <Button Command="{Binding ApplyLyricsVerticalAlignmentCommand}"
-                                CommandParameter="{x:Static settings:LyricsVerticalAlignment.Bottom}"
-                                Style="{StaticResource EsButton.Secondary}"
-                                MinWidth="56"
-                                Content="{loc:Text MainWindow.Bottom}"
-                                AutomationProperties.Name="가사 아래쪽 정렬" />
-                    </StackPanel>
-                    <TextBlock Text="{Binding ActiveLyricsVerticalAlignmentLabel, StringFormat={loc:Text MainWindow.CurrentVertical}}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Secondary}"
-                               Margin="0,4,0,0" />
-
-                    <!-- 인-셸 가사 폰트 크기(§7.3-A) — 작게(-)/크게(+) 단계 조절. -->
-                    <TextBlock Text="{loc:Text MainWindow.LyricsSize}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               Margin="0,12,0,0" />
-                    <StackPanel Orientation="Horizontal"
-                                Margin="0,4,0,0"
-                                VerticalAlignment="Center">
-                        <Button Command="{Binding DecreaseLyricsFontSizeCommand}"
-                                Style="{StaticResource EsButton.Secondary}"
-                                MinWidth="44"
-                                Margin="0,0,6,0"
-                                Content="A−"
-                                ToolTip="{loc:Text MainWindow.LyricsSmallerTip}"
-                                AutomationProperties.Name="가사 글자 작게" />
-                        <Button Command="{Binding IncreaseLyricsFontSizeCommand}"
-                                Style="{StaticResource EsButton.Secondary}"
-                                MinWidth="44"
-                                Margin="0,0,8,0"
-                                Content="A+"
-                                ToolTip="{loc:Text MainWindow.LyricsLargerTip}"
-                                AutomationProperties.Name="가사 글자 크게" />
-                        <!-- 직접 수치 입력(FrmMain NumericUpDown 대응) — 범위 밖 값은 자동 클램프, 입력 후 포커스 이동 시 적용. -->
-                        <TextBox Text="{Binding LyricsFontSizeInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
-                                 MinWidth="48"
-                                 VerticalAlignment="Center"
-                                 VerticalContentAlignment="Center"
-                                 TextAlignment="Right"
-                                 ToolTip="{loc:Text MainWindow.LyricsSizeTip}"
-                                 AutomationProperties.Name="가사 글자 크기 직접 입력" />
-                        <TextBlock Text="px"
-                                   VerticalAlignment="Center"
-                                   Margin="4,0,0,0"
-                                   Style="{StaticResource Type.Body.Style}"
-                                   Foreground="{DynamicResource Brush.Text.Secondary}" />
-                    </StackPanel>
-
-                    <!-- 출력 가사 전역 글꼴(FrmMain Def_FontName) — 편집 가능 콤보라 목록 밖 글꼴명도 직접 입력 가능. 비우면 테마 기본 글꼴. 곡별 글꼴(43)이 있으면 그 곡 우선. -->
-                    <TextBlock Text="{loc:Text MainWindow.OutputFont}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               Margin="0,12,0,0" />
-                    <ComboBox IsEditable="True"
-                              ItemsSource="{Binding LyricsFontFamilyOptions}"
-                              Text="{Binding LyricsFontFamilyInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                              Margin="0,4,0,0"
-                              ToolTip="{loc:Text MainWindow.OutputFontTip}"
-                              AutomationProperties.Name="출력 가사 전역 글꼴" />
-
-                    <!-- 보조 영역(Region2) 폰트 크기(FrmMain Ind_Reg2SizeUpDown) — 이중 언어 곡의 번역 영역 크기. 0=본문과 동일. -->
-                    <TextBlock Text="{loc:Text MainWindow.Region2Size}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               Margin="0,12,0,0" />
-                    <StackPanel Orientation="Horizontal"
-                                Margin="0,4,0,0"
-                                VerticalAlignment="Center">
-                        <TextBox Text="{Binding LyricsFontSize2Input, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
-                                 MinWidth="48"
-                                 VerticalAlignment="Center"
-                                 VerticalContentAlignment="Center"
-                                 TextAlignment="Right"
-                                 ToolTip="{loc:Text MainWindow.Region2SizeTip}"
-                                 AutomationProperties.Name="보조영역 글자 크기 직접 입력" />
-                        <TextBlock Text="px"
-                                   VerticalAlignment="Center"
-                                   Margin="4,0,0,0"
-                                   Style="{StaticResource Type.Body.Style}"
-                                   Foreground="{DynamicResource Brush.Text.Secondary}" />
-                    </StackPanel>
-
-                    <!-- 보조 영역(Region2) 전역 글꼴(FrmMain Ind_Reg2Font) — 비우면 본문 글꼴 추종. 곡별 글꼴(44)이 있으면 그 곡 우선. -->
-                    <TextBlock Text="{loc:Text MainWindow.Region2Font}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               Margin="0,12,0,0" />
-                    <ComboBox IsEditable="True"
-                              ItemsSource="{Binding LyricsFontFamilyOptions}"
-                              Text="{Binding LyricsFontFamily2Input, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                              Margin="0,4,0,0"
-                              ToolTip="{loc:Text MainWindow.Region2FontTip}"
-                              AutomationProperties.Name="보조영역 전역 글꼴" />
-
-                    <!-- 보조 영역(Region2) 전역 글자색 — 본문과 동일(추종) 또는 별도 색. 곡별 색(30)이 있으면 그 곡 우선. -->
-                    <TextBlock Text="{loc:Text MainWindow.Region2Colour2}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               Margin="0,12,0,0" />
-                    <ComboBox ItemsSource="{Binding LyricsTextColor2Presets}"
-                              SelectedValue="{Binding LyricsTextColor2Input, Mode=TwoWay}"
-                              SelectedValuePath="Value"
-                              ItemTemplate="{StaticResource ColorPresetItemTemplate}"
-                              Margin="0,4,0,0"
-                              ToolTip="{loc:Text MainWindow.Region2ColourTip}"
-                              AutomationProperties.Name="보조영역 전역 글자색" />
-
-                    <!-- 보조 영역(Region2) 전역 가로 정렬 — 본문과 동일(추종) 또는 별도 정렬. 곡별 정렬(32)이 있으면 그 곡 우선. -->
-                    <TextBlock Text="{loc:Text MainWindow.Region2Alignment}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               Margin="0,12,0,0" />
-                    <ComboBox ItemsSource="{Binding LyricsRegion2AlignmentPresets}"
-                              SelectedValue="{Binding LyricsRegion2AlignmentInput, Mode=TwoWay}"
-                              SelectedValuePath="Value"
-                              DisplayMemberPath="Key"
-                              Margin="0,4,0,0"
-                              ToolTip="{loc:Text MainWindow.Region2AlignmentTip}"
-                              AutomationProperties.Name="보조영역 전역 정렬" />
-
-                    <!-- 보조 영역(Region2) 전역 굵게 — 본문과 동일(추종) 또는 별도(굵게/보통). 곡별 굵게가 있으면 그 곡 우선. -->
-                    <TextBlock Text="{loc:Text MainWindow.Region2Bold}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               Margin="0,12,0,0" />
-                    <ComboBox ItemsSource="{Binding LyricsRegion2BoldPresets}"
-                              SelectedValue="{Binding LyricsRegion2BoldInput, Mode=TwoWay}"
-                              SelectedValuePath="Value"
-                              DisplayMemberPath="Key"
-                              Margin="0,4,0,0"
-                              ToolTip="{loc:Text MainWindow.Region2BoldTip}"
-                              AutomationProperties.Name="보조영역 전역 굵게" />
-
-                    <!-- 보조 영역(Region2) 전역 기울임 — 본문과 동일(추종) 또는 별도(기울임/곧게). 곡별 기울임이 있으면 그 곡 우선. -->
-                    <TextBlock Text="{loc:Text MainWindow.Region2Italic}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               Margin="0,12,0,0" />
-                    <ComboBox ItemsSource="{Binding LyricsRegion2ItalicPresets}"
-                              SelectedValue="{Binding LyricsRegion2ItalicInput, Mode=TwoWay}"
-                              SelectedValuePath="Value"
-                              DisplayMemberPath="Key"
-                              Margin="0,4,0,0"
-                              ToolTip="{loc:Text MainWindow.Region2ItalicTip}"
-                              AutomationProperties.Name="보조영역 전역 기울임" />
-
-                    <!-- 보조 영역(Region2) 전역 밑줄 — 본문과 동일(추종) 또는 별도(밑줄/없음). 곡별 밑줄이 있으면 그 곡 우선. -->
-                    <TextBlock Text="{loc:Text MainWindow.Region2Underline}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               Margin="0,12,0,0" />
-                    <ComboBox ItemsSource="{Binding LyricsRegion2UnderlinePresets}"
-                              SelectedValue="{Binding LyricsRegion2UnderlineInput, Mode=TwoWay}"
-                              SelectedValuePath="Value"
-                              DisplayMemberPath="Key"
-                              Margin="0,4,0,0"
-                              ToolTip="{loc:Text MainWindow.Region2UnderlineTip}"
-                              AutomationProperties.Name="보조영역 전역 밑줄" />
-
-                    <!-- 인-셸 가사 줄 간격(§7.3-A) — 폰트 대비 % 로 −/+ 조절. -->
-                    <TextBlock Text="{loc:Text MainWindow.LineSpacing}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               Margin="0,12,0,0" />
-                    <StackPanel Orientation="Horizontal"
-                                Margin="0,4,0,0"
-                                VerticalAlignment="Center">
-                        <Button Command="{Binding DecreaseLyricsLineSpacingCommand}"
-                                Style="{StaticResource EsButton.Secondary}"
-                                MinWidth="44"
-                                Margin="0,0,6,0"
-                                Content="−"
-                                ToolTip="{loc:Text MainWindow.LineSpacingNarrowerTip}"
-                                AutomationProperties.Name="줄 간격 좁게" />
-                        <Button Command="{Binding IncreaseLyricsLineSpacingCommand}"
-                                Style="{StaticResource EsButton.Secondary}"
-                                MinWidth="44"
-                                Margin="0,0,8,0"
-                                Content="＋"
-                                ToolTip="{loc:Text MainWindow.LineSpacingWiderTip}"
-                                AutomationProperties.Name="줄 간격 넓게" />
-                        <!-- 직접 수치 입력(FrmMain NumericUpDown 대응) — 범위 밖 값은 자동 클램프, 입력 후 포커스 이동 시 적용. -->
-                        <TextBox Text="{Binding LyricsLineSpacingInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
-                                 MinWidth="48"
-                                 VerticalAlignment="Center"
-                                 VerticalContentAlignment="Center"
-                                 TextAlignment="Right"
-                                 ToolTip="{loc:Text MainWindow.LineSpacingTip}"
-                                 AutomationProperties.Name="가사 줄 간격 직접 입력" />
-                        <TextBlock Text="%"
-                                   VerticalAlignment="Center"
-                                   Margin="4,0,0,0"
-                                   Style="{StaticResource Type.Body.Style}"
-                                   Foreground="{DynamicResource Brush.Text.Secondary}" />
-                    </StackPanel>
-
-                    <!-- 본문 여백(FrmMain ShowLeftMargin/ShowRightMargin/ShowBottomMargin) — 본문을 가장자리에서 안쪽으로
-                         들여쓴다. 좌/우/아래 3종 직접 수치 입력(0~400px, 범위 밖은 클램프·비숫자는 빨간 테두리). -->
-                    <TextBlock Text="{loc:Text MainWindow.TextMargins}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               Margin="0,12,0,0" />
-                    <Grid Margin="0,4,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="6" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <!-- 왼쪽 -->
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:Text MainWindow.Left}"
-                                   VerticalAlignment="Center" Margin="0,0,6,0"
-                                   Style="{StaticResource Type.Body.Style}"
-                                   Foreground="{DynamicResource Brush.Text.Secondary}" />
-                        <TextBox Grid.Row="0" Grid.Column="1"
-                                 Text="{Binding LyricsLeftMarginInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
-                                 MinWidth="48" TextAlignment="Right" VerticalContentAlignment="Center"
-                                 ToolTip="{loc:Text MainWindow.LeftMarginTip}"
-                                 AutomationProperties.Name="본문 왼쪽 여백 직접 입력" />
-                        <!-- 오른쪽 -->
-                        <TextBlock Grid.Row="0" Grid.Column="3" Text="{loc:Text MainWindow.Right}"
-                                   VerticalAlignment="Center" Margin="0,0,6,0"
-                                   Style="{StaticResource Type.Body.Style}"
-                                   Foreground="{DynamicResource Brush.Text.Secondary}" />
-                        <TextBox Grid.Row="0" Grid.Column="4"
-                                 Text="{Binding LyricsRightMarginInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
-                                 MinWidth="48" TextAlignment="Right" VerticalContentAlignment="Center"
-                                 ToolTip="{loc:Text MainWindow.RightMarginTip}"
-                                 AutomationProperties.Name="본문 오른쪽 여백 직접 입력" />
-                        <!-- 아래 -->
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{loc:Text MainWindow.Bottom}"
-                                   VerticalAlignment="Center" Margin="0,0,6,0"
-                                   Style="{StaticResource Type.Body.Style}"
-                                   Foreground="{DynamicResource Brush.Text.Secondary}" />
-                        <TextBox Grid.Row="2" Grid.Column="1"
-                                 Text="{Binding LyricsBottomMarginInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
-                                 MinWidth="48" TextAlignment="Right" VerticalContentAlignment="Center"
-                                 ToolTip="{loc:Text MainWindow.BottomMarginTip}"
-                                 AutomationProperties.Name="본문 아래 여백 직접 입력" />
-                    </Grid>
-
-                    <!-- 인-셸 가사 폰트 효과(§7.3-A) — 굵게/기울임/그림자 토글. 그림자는 어두운/영상 배경 가독성. -->
-                    <TextBlock Text="{loc:Text MainWindow.LyricsEffects}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               Margin="0,12,0,0" />
-                    <StackPanel Orientation="Horizontal"
-                                Margin="0,4,0,0">
-                        <ToggleButton IsChecked="{Binding ActiveLyricsBold, Mode=OneWay}"
-                                      Command="{Binding ToggleLyricsBoldCommand}"
-                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
-                                      MinWidth="48"
-                                      Padding="8,0"
-                                      Margin="0,0,6,0"
-                                      FontWeight="Bold"
-                                      Content="{loc:Text MainWindow.BoldGlyph}"
-                                      ToolTip="{loc:Text MainWindow.LyricsBoldTip}"
-                                      AutomationProperties.Name="가사 굵게 토글" />
-                        <ToggleButton IsChecked="{Binding ActiveLyricsItalic, Mode=OneWay}"
-                                      Command="{Binding ToggleLyricsItalicCommand}"
-                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
-                                      MinWidth="48"
-                                      Padding="8,0"
-                                      Margin="0,0,6,0"
-                                      FontStyle="Italic"
-                                      Content="{loc:Text MainWindow.ItalicGlyph}"
-                                      ToolTip="{loc:Text MainWindow.LyricsItalicTip}"
-                                      AutomationProperties.Name="가사 기울임 토글" />
-                        <ToggleButton IsChecked="{Binding ActiveLyricsUnderline, Mode=OneWay}"
-                                      Command="{Binding ToggleLyricsUnderlineCommand}"
-                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
-                                      MinWidth="48"
-                                      Padding="8,0"
-                                      Margin="0,0,6,0"
-                                      Content="{loc:Text MainWindow.UnderlineGlyph}"
-                                      ToolTip="{loc:Text MainWindow.LyricsUnderlineTip}"
-                                      AutomationProperties.Name="가사 밑줄 토글">
-                            <ToggleButton.ContentTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding}" TextDecorations="Underline" />
-                                </DataTemplate>
-                            </ToggleButton.ContentTemplate>
-                        </ToggleButton>
-                        <ToggleButton IsChecked="{Binding ActiveLyricsShadow, Mode=OneWay}"
-                                      Command="{Binding ToggleLyricsShadowCommand}"
-                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
-                                      Padding="10,0"
-                                      Margin="0,0,6,0"
-                                      Content="{loc:Text MainWindow.Shadow}"
-                                      ToolTip="{loc:Text MainWindow.LyricsShadowTip}"
-                                      AutomationProperties.Name="가사 그림자 토글" />
-                        <ToggleButton IsChecked="{Binding ActiveLyricsPositionIndicator, Mode=OneWay}"
-                                      Command="{Binding ToggleLyricsPositionIndicatorCommand}"
-                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
-                                      Padding="10,0"
-                                      Margin="0,0,6,0"
-                                      Content="N/M"
-                                      ToolTip="{loc:Text MainWindow.PositionIndicatorTip}"
-                                      AutomationProperties.Name="위치 인디케이터 토글" />
-                        <ToggleButton IsChecked="{Binding ActiveLyricsTitleHeading, Mode=OneWay}"
-                                      Command="{Binding ToggleLyricsTitleHeadingCommand}"
-                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
-                                      Padding="10,0"
-                                      Margin="0,0,6,0"
-                                      Content="{loc:Text MainWindow.Title}"
-                                      ToolTip="{loc:Text MainWindow.TitleBannerTip}"
-                                      AutomationProperties.Name="제목 헤딩 토글" />
-                        <ToggleButton IsChecked="{Binding ActiveLyricsOutline, Mode=OneWay}"
-                                      Command="{Binding ToggleLyricsOutlineCommand}"
-                                      MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
-                                      Padding="10,0"
-                                      Content="{loc:Text MainWindow.Outline}"
-                                      ToolTip="{loc:Text MainWindow.LyricsOutlineTip}"
-                                      AutomationProperties.Name="외곽선 효과 토글" />
-                    </StackPanel>
-
-                    <!-- 제목 헤딩 정렬(§7.3-A Heading Align) — 헤딩 표시 시 곡 제목을 좌/중/우로. -->
-                    <TextBlock Text="{loc:Text MainWindow.TitleAlignment}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               Margin="0,12,0,0" />
-                    <StackPanel Orientation="Horizontal"
-                                Margin="0,4,0,0">
-                        <Button Command="{Binding ApplyTitleHeadingAlignmentCommand}"
-                                CommandParameter="{x:Static settings:LyricsTextAlignment.Left}"
-                                Style="{StaticResource EsButton.Secondary}"
-                                MinWidth="56"
-                                Margin="0,0,6,0"
-                                Content="{loc:Text MainWindow.Left}"
-                                AutomationProperties.Name="제목 왼쪽 정렬" />
-                        <Button Command="{Binding ApplyTitleHeadingAlignmentCommand}"
-                                CommandParameter="{x:Static settings:LyricsTextAlignment.Center}"
-                                Style="{StaticResource EsButton.Secondary}"
-                                MinWidth="56"
-                                Margin="0,0,6,0"
-                                Content="{loc:Text MainWindow.Center}"
-                                AutomationProperties.Name="제목 가운데 정렬" />
-                        <Button Command="{Binding ApplyTitleHeadingAlignmentCommand}"
-                                CommandParameter="{x:Static settings:LyricsTextAlignment.Right}"
-                                Style="{StaticResource EsButton.Secondary}"
-                                MinWidth="56"
-                                Content="{loc:Text MainWindow.Right}"
-                                AutomationProperties.Name="제목 오른쪽 정렬" />
-                    </StackPanel>
-                    <!-- 제목 헤딩을 곡 첫 절(첫 화면)에만 표시(§7.3-A Heading At First Screen Only). -->
-                    <ToggleButton IsChecked="{Binding ActiveTitleHeadingFirstScreenOnly, Mode=OneWay}"
-                                  Command="{Binding ToggleTitleHeadingFirstScreenOnlyCommand}"
-                                  HorizontalAlignment="Left"
-                                  MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
-                                  Padding="10,0"
-                                  Margin="0,6,0,0"
-                                  Content="{loc:Text MainWindow.FirstVerseOnly}"
-                                  ToolTip="{loc:Text MainWindow.FirstVerseOnlyTip}"
-                                  AutomationProperties.Name="제목 헤딩 첫 화면만 토글" />
-                    <!-- 헤딩이 본문(Region1) 정렬을 따름(FrmMain Def_HeadAlign AsR1) — on 이면 위 제목 정렬(좌/중/우) 무시. -->
-                    <ToggleButton IsChecked="{Binding ActiveTitleHeadingFollowBody, Mode=OneWay}"
-                                  Command="{Binding ToggleTitleHeadingFollowBodyCommand}"
-                                  HorizontalAlignment="Left"
-                                  MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
-                                  Padding="10,0"
-                                  Margin="0,6,0,0"
-                                  Content="{loc:Text MainWindow.FollowMainAlignment}"
-                                  ToolTip="{loc:Text MainWindow.FollowMainAlignmentTip}"
-                                  AutomationProperties.Name="제목 헤딩 본문 정렬 따름 토글" />
-                    <!-- 헤딩이 보조 영역(Region2) 정렬을 따름(FrmMain Def_HeadAlign AsR2) — 이중 언어 곡에서 번역 영역 정렬 추종. AsR1 보다 우선. -->
-                    <ToggleButton IsChecked="{Binding ActiveTitleHeadingFollowRegion2, Mode=OneWay}"
-                                  Command="{Binding ToggleTitleHeadingFollowRegion2Command}"
-                                  HorizontalAlignment="Left"
-                                  MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
-                                  Padding="10,0"
-                                  Margin="0,6,0,0"
-                                  Content="{loc:Text MainWindow.FollowRegion2Alignment}"
-                                  ToolTip="{loc:Text MainWindow.FollowRegion2AlignmentTip}"
-                                  AutomationProperties.Name="제목 헤딩 보조영역 정렬 따름 토글" />
-
-                    <!-- 출력 모양 설정 템플릿(§7.3-A) — 현재 모양을 이름으로 저장, 콤보에서 골라 적용/삭제. -->
-                    <TextBlock Text="{loc:Text MainWindow.AppearanceTemplates}"
-                               Style="{StaticResource Type.Caption.Style}"
-                               Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               Margin="0,12,0,0" />
-                    <Grid Margin="0,4,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBox Text="{Binding NewAppearanceTemplateName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                 MinHeight="30"
-                                 ToolTip="{loc:Text MainWindow.NewTemplateName}"
-                                 AutomationProperties.Name="새 모양 템플릿 이름" />
-                        <Button Grid.Column="1"
-                                Command="{Binding SaveAppearanceTemplateCommand}"
-                                Style="{StaticResource EsButton.Secondary}"
-                                Margin="6,0,0,0"
-                                Content="{loc:Text MainWindow.Save}"
-                                AutomationProperties.Name="모양 템플릿 저장" />
-                    </Grid>
-                    <Grid Margin="0,6,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <ComboBox ItemsSource="{Binding AppearanceTemplateNames}"
-                                  SelectedItem="{Binding SelectedAppearanceTemplate, Mode=TwoWay}"
-                                  MinHeight="30"
-                                  ToolTip="{loc:Text MainWindow.SavedTemplates}"
-                                  AutomationProperties.Name="저장된 모양 템플릿" />
-                        <Button Grid.Column="1"
-                                Command="{Binding ApplyAppearanceTemplateCommand}"
-                                Style="{StaticResource EsButton.Secondary}"
-                                Margin="6,0,0,0"
-                                Content="{loc:Text MainWindow.Apply}"
-                                AutomationProperties.Name="모양 템플릿 적용" />
-                        <Button Grid.Column="2"
-                                Command="{Binding DeleteAppearanceTemplateCommand}"
-                                Style="{StaticResource EsButton.Secondary}"
-                                Margin="6,0,0,0"
-                                Content="{loc:Text MainWindow.Delete}"
-                                AutomationProperties.Name="모양 템플릿 삭제" />
-                    </Grid>
-                    <!-- 출력 모양 기본값 복원(FrmMain Default Layout) — 색·정렬·폰트·효과·여백·패널·그라데이션 등 전체를 기본값으로. -->
-                    <Button Command="{Binding ResetOutputAppearanceCommand}"
-                            Style="{StaticResource EsButton.Secondary}"
-                            HorizontalAlignment="Left"
-                            MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
-                            Padding="12,0"
-                            Margin="0,8,0,0"
-                            Content="{loc:Text MainWindow.RestoreDefaults}"
-                            ToolTip="{loc:Text MainWindow.RestoreDefaultsTip}"
-                            AutomationProperties.Name="출력 모양 기본값 복원" />
-                </StackPanel>
-            </Border>
-            </Grid>
         </Grid>
     </DockPanel>
 
