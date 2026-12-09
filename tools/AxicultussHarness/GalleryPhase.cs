@@ -42,6 +42,9 @@ internal static partial class Program
         // The main window at one size on the primary screen, then with the caption tab shown.
         Step("gallery:FrmMain");
         var work = Screen.PrimaryScreen!.WorkingArea;
+        // (put back at the end: the close check compares the splitters saved at close with those read at the start)
+        var startState = form.WindowState;
+        var startBounds = form.WindowState == FormWindowState.Normal ? form.Bounds : form.RestoreBounds;
         form.WindowState = FormWindowState.Normal;
         form.Bounds = new Rectangle(work.Left + 20, work.Top + 20, form.LogicalToDeviceUnits(GalleryMainSize.Width), form.LogicalToDeviceUnits(GalleryMainSize.Height));
         await Settle(2500);
@@ -132,6 +135,9 @@ internal static partial class Program
                 await Settle(300);
             }
         }
+        form.Bounds = startBounds;
+        form.WindowState = startState;
+        await Settle(1000);
         File.WriteAllText(Path.Combine(_galleryDir, "manifest.txt"), GalleryManifest.ToString(), new UTF8Encoding(false));
         int shots = Directory.GetFiles(_galleryDir, "*.png").Length;
         Log("GALLERY", $"{shots} picture(s), manifest {Path.Combine(_galleryDir, "manifest.txt")}");
