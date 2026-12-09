@@ -19,6 +19,7 @@ public partial class FrmMain
     private Panel _previewPeekHost;
     private Control _peekReturnFocus;
     private int _settingsPanelIndex;
+    private PeekClickFilter _peekClicks;
 
     internal bool PeekOpen => _peek != PeekPane.None;
 
@@ -28,9 +29,9 @@ public partial class FrmMain
         _previewPeekHost = new Panel { Name = "previewPeek", Visible = false, Padding = new Padding(1) };
         _previewPeekHost.Paint += (_, e) => PaintPanelEdge(_previewPeekHost, e.Graphics, peek: true, left: false);
         splitContainerMain.Panel2.Controls.Add(_previewPeekHost);
-        var clicks = new PeekClickFilter(PeekOutside, () => Guard("close the peek", () => ClosePeek()));
-        Application.AddMessageFilter(clicks);
-        Disposed += (_, _) => Application.RemoveMessageFilter(clicks);
+        _peekClicks = new PeekClickFilter(PeekOutside, () => Guard("close the peek", () => ClosePeek()));
+        Application.AddMessageFilter(_peekClicks);
+        Disposed += (_, _) => Application.RemoveMessageFilter(_peekClicks);
         // Only while the main window has the keyboard: Esc pressed in another window (OBS, the media player) is not this
         // window's, so it still stops the video.
         _globalShortcuts.InPeek = () => PeekOpen && ActiveForm == this;

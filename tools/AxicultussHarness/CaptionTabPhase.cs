@@ -243,11 +243,12 @@ internal static partial class Program
             // ---- F2 ----
             Stage("captiontab F2");
             string outputAtStart = Gf.OutputItem.Type + Gf.OutputItem.ItemID;
+            bool previewBefore = previewColumn.Visible; // (the copy's saved layout: the preview may be collapsed, a062)
             tabItem.PerformClick(); // (the menu item's handler: whether the key F2 reaches it from the WPF tab is a person's check)
             await Settle(1500);
-            Check(form.CaptionTabShown && tabHost.Visible && !outputColumn.Visible && previewColumn.Visible && console.IsVisible && console.ScreenMode.IsChecked == true
+            Check(form.CaptionTabShown && tabHost.Visible && !outputColumn.Visible && previewColumn.Visible == previewBefore && console.IsVisible && console.ScreenMode.IsChecked == true
                     && Gf.OutputItem.Type + Gf.OutputItem.ItemID == outputAtStart,
-                $"the F2 menu item's handler (Output › 카메라 하단 자막, called, not the key) shows the caption tab in the output column, the preview column still shown, " +
+                $"the F2 menu item's handler (Output › 카메라 하단 자막, called, not the key) shows the caption tab in the output column, the preview column as it was ({previewBefore}), " +
                 $"following the screen, and puts nothing in the output column (before '{outputAtStart}', now '{Gf.OutputItem.Type}{Gf.OutputItem.ItemID}'): " + State());
             Picture(form, "f2");
             Describe(console, tabHost, "f2");

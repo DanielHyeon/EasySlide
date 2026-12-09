@@ -2,12 +2,13 @@
 // the rails (the header's pictures, nothing clipped, the icons), the live picture refitted on a collapse, the preview title's
 // column, the strip's buttons, Ctrl+[ / Ctrl+] from a text box, the peek (opened over the live area without moving it,
 // closed by Esc and by a press outside that picks nothing, pinned and saved), the rail's live mark and the strip's
-// "live now", the thumbnail drawn while the preview is hidden, and the live line's bar. No OS input: the press outside is a
-// pair of messages posted to the app's own window.
+// "live now", the thumbnail drawn while the preview is hidden, and the live line's bar. No OS input: the press outside goes
+// straight to the peek's message filter, the grip gets its mouse events as the control raises them.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
@@ -20,15 +21,19 @@ namespace Harness;
 
 internal static partial class Program
 {
-    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
-
-    // A left press and release at a point of the control, as messages to its window (the app's message filters see them).
-    private static void PostClick(Control target, Point at)
+    // A mouse message to the control's window as the peek's filter gets it (the harness's own input filter drops every real
+    // or posted mouse message before the app's filters see it). True when the peek's filter swallows it.
+    private static bool PeekFilter(FrmMain form, Control target, int message)
     {
-        IntPtr where = (IntPtr)((at.Y << 16) | (at.X & 0xFFFF));
-        PostMessage(target.Handle, 0x201, 1, where);
-        PostMessage(target.Handle, 0x202, IntPtr.Zero, where);
+        var filter = Field<IMessageFilter>(form, "_peekClicks")!;
+        var m = Message.Create(target.Handle, message, message == 0x202 ? IntPtr.Zero : 1, (IntPtr)((target.Height / 2 << 16) | 12));
+        return filter.PreFilterMessage(ref m);
     }
+
+    // A mouse event as the control raises it.
+    private static void Mouse(Control target, string handler, int clicks, int x, int y) =>
+        typeof(Control).GetMethod(handler, BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(target, [new MouseEventArgs(MouseButtons.Left, clicks, x, y, 0)]);
 
     private static async Task CollapsedChecks(FrmMain form, ListView list, Action<bool, string> Ok, Action<int> Pick, Func<SongSettings, string> Key, Func<int, string> Row)
     {
@@ -154,17 +159,19 @@ internal static partial class Program
         async Task Drag(int by)
         {
             int x = grip.Width / 2, y = grip.Height / 2;
-            IntPtr At(int dy) => (IntPtr)(((y + dy) << 16) | (x & 0xFFFF));
-            PostMessage(grip.Handle, 0x201, 1, At(0));
-            PostMessage(grip.Handle, 0x200, 1, At(by / 2));
-            PostMessage(grip.Handle, 0x200, 1, At(by));
-            PostMessage(grip.Handle, 0x202, IntPtr.Zero, At(by));
+            Mouse(grip, "OnMouseDown", 1, x, y);
+            Mouse(grip, "OnMouseMove", 0, x, y + by / 2);
+            Mouse(grip, "OnMouseMove", 0, x, y + by);
+            Mouse(grip, "OnMouseUp", 1, x, y + by);
             await Settle(500);
         }
         async Task DoubleClick()
         {
-            IntPtr at = (IntPtr)(((grip.Height / 2) << 16) | (grip.Width / 2));
-            foreach (int message in new[] { 0x201, 0x202, 0x203, 0x202 }) PostMessage(grip.Handle, message, message == 0x202 ? IntPtr.Zero : 1, at);
+            int x = grip.Width / 2, y = grip.Height / 2;
+            Mouse(grip, "OnMouseDown", 1, x, y);
+            Mouse(grip, "OnMouseUp", 1, x, y);
+            Mouse(grip, "OnMouseDown", 2, x, y);
+            Mouse(grip, "OnMouseUp", 2, x, y);
             await Settle(500);
         }
         int dip30 = form.LogicalToDeviceUnits(30);
@@ -290,21 +297,15 @@ internal static partial class Program
         int target = box?.Tag is int number ? number : -1;
         if (box != null)
         {
-            PostClick(box, new Point(form.LogicalToDeviceUnits(12), box.Height / 2));
+            bool down = PeekFilter(form, box, 0x201), up = PeekFilter(form, box, 0x202);
             await Settle(click);
-            swallowed = !form.PeekOpen && Gf.OutputItem.CurSlide == slideBefore && Key(Gf.OutputItem) == outputBefore && Key(Gf.PreviewItem) == previewBefore;
-            // The same press with no peek open moves the output to that line: the press above was a real one.
-            var again = lyrics.Controls.OfType<RichTextBox>().FirstOrDefault(b => Equals(b.Tag, target));
-            if (again != null)
-            {
-                PostClick(again, new Point(form.LogicalToDeviceUnits(12), again.Height / 2));
-                await Settle(click);
-            }
-            real = Gf.OutputItem.CurSlide == target;
+            swallowed = down && up && !form.PeekOpen && Gf.OutputItem.CurSlide == slideBefore && Key(Gf.OutputItem) == outputBefore && Key(Gf.PreviewItem) == previewBefore;
+            // With no peek open the same press passes (it reaches the line, which moves the output).
+            real = !PeekFilter(form, box, 0x201) && !PeekFilter(form, box, 0x202);
         }
         Ok(reopened && swallowed && real,
             $"a press on line {target} of the live lyrics list while the peek is open closes it and changes nothing ({swallowed}: output {Key(Gf.OutputItem)} " +
-            $"slide {Gf.OutputItem.CurSlide}, was {outputBefore} slide {slideBefore}; preview {Key(Gf.PreviewItem)}); the same press with no peek moves the output ({real})");
+            $"slide {Gf.OutputItem.CurSlide}, was {outputBefore} slide {slideBefore}; preview {Key(Gf.PreviewItem)}); the same press with no peek open passes to the line ({real})");
 
         // ---- the preview peek, and both pins (saved) ----
         Step("liveview peek preview");
