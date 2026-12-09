@@ -31,9 +31,10 @@ public static class BibleReferenceParser
         @"^\s*(?<book>.*?)\s*(?<sc>\d+)\s*[:.]\s*(?<sv>\d+)(?:\s*-\s*(?:(?<ec>\d+)\s*[:.]\s*)?(?<ev>\d+))?\s*$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    // Whole chapters, as FrmMain's BibleUserLookup takes them: "시 23" (verse 1 to the chapter's end), "시 23-24".
+    // From a chapter's start, as FrmMain's BibleUserLookup takes it: "시 23" (verse 1 to the chapter's end), "시 23-24",
+    // "시 23-24:3" (to that verse of the end chapter).
     private static readonly Regex ChapterPattern = new(
-        @"^\s*(?<book>.*?)\s*(?<sc>\d+)(?:\s*-\s*(?<ec>\d+))?\s*$",
+        @"^\s*(?<book>.*?)\s*(?<sc>\d+)(?:\s*-\s*(?<ec>\d+)(?:\s*[:.]\s*(?<ev>\d+))?)?\s*$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <summary>
@@ -58,6 +59,11 @@ public static class BibleReferenceParser
         if (book.Length == 0)
         {
             return false; // 책 이름 없이 장:절만 있으면(예: "3:16") 거부 — 어느 책인지 알 수 없음.
+        }
+
+        if (book.EndsWith('-'))
+        {
+            return TryParseChapters(input, out reference); // "시 23-24:3": the "23-" is a chapter range, not part of the book
         }
 
         var startChapter = ToInt(match.Groups["sc"].Value);
@@ -150,7 +156,13 @@ public static class BibleReferenceParser
             return false;
         }
 
-        reference = new BibleReference(book, start, 1, end, BibleReference.ChapterEnd);
+        int endVerse = match.Groups["ev"].Success ? ToInt(match.Groups["ev"].Value) : BibleReference.ChapterEnd;
+        if (endVerse < 1)
+        {
+            return false;
+        }
+
+        reference = new BibleReference(book, start, 1, end, endVerse);
         return true;
     }
 

@@ -30,6 +30,7 @@ public class UnifiedSearchTests
     [InlineData("요일 1.9", 62, "1:9")]
     [InlineData("창 1:1-2:3", 1, "1:1-2:3")]
     [InlineData(" 시 23 ", 19, "23")]
+    [InlineData("시 23-24:3", 19, "23-24:3")] // from chapter 23 to 24:3, as BibleUserLookup reads it
     public void ABibleReferenceGivesItsBookAndTheLookupText(string text, int book, string reference)
     {
         Assert.Equal((book, reference), UnifiedSearch.ParseBibleReference(text, Books));

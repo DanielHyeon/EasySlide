@@ -44,6 +44,7 @@ public class BibleReferenceParserTests
     [InlineData("1 2:3", "1", 2, 3, 2, 3)]             // 책 토큰이 "1"(숫자) — ResolveBook 이 책 번호로 해석(의도된 동작).
     [InlineData("시 23", "시", 23, 1, 23, BibleReference.ChapterEnd)]       // a whole chapter, as FrmMain BibleUserLookup (a065).
     [InlineData("19 23 - 24", "19", 23, 1, 24, BibleReference.ChapterEnd)] // whole chapters, the book by its number.
+    [InlineData("시 23-24:3", "시", 23, 1, 24, 3)]   // from a chapter's start to a verse of the end chapter, as FrmMain.
     public void TryParse_VariousValidForms(string input, string book, int sc, int sv, int ec, int ev)
     {
         BibleReferenceParser.TryParse(input, out var reference).Should().BeTrue();
@@ -58,6 +59,7 @@ public class BibleReferenceParserTests
     [InlineData("23")]            // a chapter without a book.
     [InlineData("시 24-23")]      // the end chapter before the start.
     [InlineData("시 0")]
+    [InlineData("시 23-24:0")]
     [InlineData("abc")]
     [InlineData("3:16")]          // 책 이름 없음 — 어느 책인지 알 수 없어 거부.
     [InlineData("창 0:1")]        // 장은 1 이상.
