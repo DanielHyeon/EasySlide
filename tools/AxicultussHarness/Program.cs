@@ -140,6 +140,10 @@ internal static partial class Program
             Log("UNHANDLED-UI", e.Exception.ToString());
         };
         RegUtil.Profile.Initialize();
+        // The phases start from the default layout, the item settings panel and the preview shown, whatever the
+        // operator's copied settings keep (the copy is made from the real profile, which may have them collapsed).
+        foreach (string shown in new[] { "ItemSettingsPanelShown", "PreviewPaneShown" })
+            RegUtil.Settings.TryWriteValue("settings", shown, 1, Microsoft.Win32.RegistryValueKind.DWord);
         UiLanguage.Apply(RegUtil.GetRegValue("settings", FrmMain.Reg_UiLanguage, UiLanguage.Korean));
         Application.SetHighDpiMode(HighDpiMode.SystemAware);
         Application.SetCompatibleTextRenderingDefault(false);
