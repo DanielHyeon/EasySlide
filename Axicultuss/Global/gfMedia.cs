@@ -289,4 +289,124 @@ internal unsafe partial class Gf
 		{
 			return GetMediaFileNameFromDir(FolderPath, MusicExtension, MusicTitle1, ref DirPath, ref FileName);
 		}
+
+		public static string LookUpMediaString(DShowLib Player)
+		{
+        return LookUpMediaInteger(Player) switch
+        {
+            1 => "Audio Only",
+            2 => "Video",
+            _ => "No Media Playing",
+        };
+    }
+
+		public static string LookUpMediaString(DShowLib Player, int InCode, int WaitCount)
+		{
+			switch (InCode)
+			{
+				case -1:
+					return "Selected Source Not Playable";
+				case 0:
+					{
+						WaitCount /= 3;
+						string dots = "";
+						for (int i = 0; i < WaitCount; i++)
+						{
+							dots += ".";
+						}
+						return "Connecting to media..." + dots;
+					}
+				default:
+					return "No Media Playing";
+			}
+		}
+
+		public static int LookUpMediaInteger(DShowLib Player)
+		{
+			try
+			{
+				if (Player.newFilename != "")
+				{
+					if (Player.isVideo)
+					{
+						return 1;
+					}
+					return 2;
+				}
+				return 3;
+			}
+			catch
+			{
+				return 3;
+			}
+		}
+
+		public static string GetMediaLocation(SongSettings InItem)
+		{
+			return GetMediaLocation(InItem.Format.MediaOption, InItem.Title, InItem.Title2, InItem.UseDefaultFormat, InItem.Type, InItem.Format.MediaLocation, InItem.Format.MediaCaptureDeviceNumber);
+		}
+
+		public static string GetMediaLocation(int InMediaOption, string InTitle1, string InTitle2, bool InUseDefaultFormat, string InType, string InMediaLocation, int InMediaCaptureDeviceNumber)
+		{
+			InMediaOption = ((InUseDefaultFormat && InType != "M") ? ListFormat.MediaOption : InMediaOption);
+        return InMediaOption switch
+        {
+            1 => GetMediaFileName(InTitle1, InTitle2),
+            2 => (InUseDefaultFormat && InType != "M") ? ListFormat.MediaLocation : InMediaLocation,
+            3 => "<<Capture>>" + (InUseDefaultFormat ? ListFormat.MediaCaptureDeviceNumber.ToString() : InMediaCaptureDeviceNumber.ToString()),
+            _ => "",
+        };
+    }
+
+		public static MediaBackgroundStyle GetMediaBackgroundType(SongSettings InItem, bool UpdateVariables)
+		{
+			string mediaLocation = GetMediaLocation(InItem);
+			if (mediaLocation == "")
+			{
+				if (UpdateVariables)
+				{
+					Show.MediaLocation = "";
+				}
+				return MediaBackgroundStyle.None;
+			}
+			if (mediaLocation == Show.MediaLocation)
+			{
+				return MediaBackgroundStyle.SameAsPrevious;
+			}
+			MediaBackgroundStyle mediaType = GetMediaType(mediaLocation);
+			if (UpdateVariables)
+			{
+				Show.MediaLocation = mediaLocation;
+			}
+			return mediaType;
+		}
+
+		public static MediaBackgroundStyle GetMediaType(string InLocation)
+		{
+			if (DataUtil.Left(InLocation, "<<Capture>>".Length) == "<<Capture>>")
+			{
+				return MediaBackgroundStyle.Video;
+			}
+			string extension = "";
+			try
+			{
+				extension = Path.GetExtension(InLocation).ToLower();
+			}
+			catch
+			{
+				return MediaBackgroundStyle.Audio;
+			}
+			for (int i = 0; i < MediaFileExtensions.Count; i++)
+			{
+				if (MediaFileExtensions[i].Extension == extension)
+				{
+					if (MediaFileExtensions[i].TypeName == MediaBackgroundStyle.Video.ToString())
+					{
+						return MediaBackgroundStyle.Video;
+					}
+					return MediaBackgroundStyle.Audio;
+				}
+			}
+			return MediaBackgroundStyle.Audio;
+		}
 }
