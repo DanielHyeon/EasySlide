@@ -117,6 +117,7 @@ public partial class MainWindow : Window
         Loaded += MainWindow_Loaded;
         Loaded += StartObsControl;
         Loaded += StartAtem; // the ATEM camera buttons (MainWindow.Atem.cs)
+        Loaded += LiveView_Loaded; // the preview pane's saved collapsed state (MainWindow.LiveView.cs)
     }
 
     // 창 런처(§7.4) — 명령 팔레트(⌘K)가 분리 창을 열 수 있도록 레지스트리에 등록.
@@ -577,6 +578,7 @@ public partial class MainWindow : Window
             RefreshSample(true);
         if (e.PropertyName == nameof(MainViewModel.OutputLyricsText) && _viewModel.OutputItem is { } output && LiveItemKindMatcher.IsExternalTextFileItem(output))
             RefreshSample(false);
+        if (e.PropertyName == nameof(MainViewModel.IsPreviewPaneShown) && IsLoaded) ApplyPreviewShown(_viewModel.IsPreviewPaneShown);
         if (e.PropertyName is nameof(MainViewModel.IsAutoRotating) or nameof(MainViewModel.AutoRotateIntervalSeconds))
         {
             SyncAutoRotateTimer();
@@ -628,6 +630,12 @@ public partial class MainWindow : Window
 
         if (CaptionTabKey(e))
         {
+            return;
+        }
+
+        if (TryFocusUnifiedSearch(e.Key, Keyboard.Modifiers))
+        {
+            e.Handled = true;
             return;
         }
 

@@ -1991,7 +1991,6 @@ public class MainMenuBarTests
             "btnToLive",
             "btnToOutputMoveNext",
             "btnToOutput",
-            "IndcbPreviewNotes",
             "IndradioButtonText",
             "IndradioButtonFormat",
             "IndradioButtonInfo",
@@ -2007,8 +2006,6 @@ public class MainMenuBarTests
             "Ind_LeftUpDown",
             "Ind_RightUpDown",
             "Ind_BottomUpDown",
-            "PreviewBtnItemUp",
-            "PreviewBtnItemDown",
             "PreviewBtnSlideUp",
             "PreviewBtnSlideDown",
             "ClassicPreviewPositionLabel",
@@ -2054,9 +2051,9 @@ public class MainMenuBarTests
             "OutputBtnLMSend should send the live message");
         xaml.Should().Contain("Command=\"{Binding ClearLiveMessageCommand}\"",
             "OutputBtnLMClear should clear the live message");
-        xaml.Should().Contain("x:Name=\"IndcbPreviewNotes\"", "IndcbPreviewNotes should remain mapped to the FrmMain Preview notes button");
+        xaml.Should().NotContain("x:Name=\"IndcbPreviewNotes\"", "a062: the memo button moved to the worship order's header (WL_ShowNotes)");
         xaml.Should().Contain("Click=\"OpenSessionNotes_Click\"",
-            "IndcbPreviewNotes should open the same session notes editor as Tools and WL_Notes");
+            "the memo over the preview picture opens the same session notes editor as Tools and WL_Notes");
         xaml.Should().Contain("Command=\"{Binding ShowPreviewTextModeCommand}\"",
             "IndradioButtonText should switch the Preview top pane to the FrmMain text surface");
         xaml.Should().Contain("Command=\"{Binding ShowPreviewFormatModeCommand}\"",
@@ -2202,12 +2199,8 @@ public class MainMenuBarTests
             "Preview verse buttons should keep moving the selected Preview item");
         xaml.Should().Contain("x:Name=\"PreviewBtnVerse1\" Tag=\"1\" Command=\"{Binding JumpToLyricsSectionCommand}\" CommandParameter=\"1\" Style=\"{StaticResource ClassicVerseJumpButton}\"",
             "Preview verse buttons should hide when the selected Preview item does not expose that section");
-        xaml.Should().MatchRegex("x:Name=\"PreviewBtnItemUp\"\\s+Tag=\"PreviewBtnItemUp\"\\s+Command=\"\\{Binding PreviousPreviewItemCommand\\}\"",
-            "Preview item-up should move only the selected Preview item and not publish live Output");
-        xaml.Should().MatchRegex("x:Name=\"PreviewBtnItemDown\"\\s+Tag=\"PreviewBtnItemDown\"\\s+Command=\"\\{Binding NextPreviewItemCommand\\}\"",
-            "Preview item-down should move only the selected Preview item and not publish live Output");
-        xaml.Should().NotMatchRegex("x:Name=\"PreviewBtnItemDown\"\\s+Tag=\"PreviewBtnItemDown\"\\s+Command=\"\\{Binding NextItemCommand\\}\"",
-            "Preview item buttons must not use the global live-aware item command");
+        xaml.Should().NotContain("x:Name=\"PreviewBtnItemUp\"", "a062: the preview has no item buttons; one click in the worship order picks");
+        xaml.Should().NotContain("x:Name=\"PreviewBtnItemDown\"", "a062: the preview has no item buttons; one click in the worship order picks");
         xaml.Should().MatchRegex("x:Name=\"PreviewBtnSlideUp\"\\s+Tag=\"PreviewBtnSlideUp\"\\s+Command=\"\\{Binding PreviousSlideCommand\\}\"",
             "Preview slide-up should use the item-type-aware Preview slide/page command");
         xaml.Should().MatchRegex("x:Name=\"PreviewBtnSlideDown\"\\s+Tag=\"PreviewBtnSlideDown\"\\s+Command=\"\\{Binding NextSlideCommand\\}\"",
@@ -2273,12 +2266,11 @@ public class MainMenuBarTests
             SelfClosingControlBlock(xaml, name).Should().Contain("Style=\"{StaticResource ClassicVerseJumpWideButton}\"");
         }
 
-        foreach (var name in new[] { "PreviewBtnItemUp", "PreviewBtnItemDown", "PreviewBtnSlideUp", "PreviewBtnSlideDown", "OutputBtnItemUp", "OutputBtnItemDown", "OutputBtnSlideUp", "OutputBtnSlideDown" })
+        foreach (var name in new[] { "PreviewBtnSlideUp", "PreviewBtnSlideDown", "OutputBtnItemUp", "OutputBtnItemDown", "OutputBtnSlideUp", "OutputBtnSlideDown" })
         {
             SelfClosingControlBlock(xaml, name).Should().Contain("Style=\"{StaticResource ClassicOperatorStripButton}\"");
         }
 
-        SelfClosingControlBlock(xaml, "IndcbPreviewNotes").Should().Contain("Width=\"26\"");
         SelfClosingControlBlock(xaml, "IndradioButtonText").Should().Contain("MinWidth=\"34\"", "the FrmMain width is the minimum; a larger interface size widens the label (a044)");
         SelfClosingControlBlock(xaml, "IndradioButtonFormat").Should().Contain("MinWidth=\"29\"", "the FrmMain width is the minimum; a larger interface size widens the label (a044)");
         SelfClosingControlBlock(xaml, "IndradioButtonInfo").Should().Contain("MinWidth=\"33\"", "the FrmMain width is the minimum; a larger interface size widens the label (a044)");

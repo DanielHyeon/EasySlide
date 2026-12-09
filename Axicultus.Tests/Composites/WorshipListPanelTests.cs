@@ -92,7 +92,7 @@ public class WorshipListPanelTests
             "FrmMain panelWorshipList1 sits on the same top band as SessionList, not on a separate row");
         Attr(topToolStrip, "Orientation").Should().Be("Horizontal",
             "WL_Manage/WL_Add/WL_Open should remain a compact top strip");
-        Attr(topToolStrip, "Width").Should().Be("94", "FrmMain panelWorshipList1 is 94px wide");
+        Attr(topToolStrip, "Width").Should().Be("126", "FrmMain panelWorshipList1 is 94px wide, plus the 32px memo button a062 moved there (WL_ShowNotes)");
         Attr(topToolStrip, "Height").Should().Be("33", "FrmMain panelWorshipList1 is 33px tall");
         topToolStrip.Elements().Where(e => e.Name.LocalName == "Button").Select(e => Attr(e, "Name"))
             .Should().Equal(new[] { "WL_Manage", "WL_Add", "WL_Open" },

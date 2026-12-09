@@ -80,7 +80,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="1" />
-                    <ColumnDefinition Width="94" />
+                    <ColumnDefinition Width="126" />
                 </Grid.ColumnDefinitions>
                 <ComboBox Grid.Column="0"
                           x:Name="SessionCombo"
@@ -101,7 +101,7 @@
                 <StackPanel x:Name="ClassicWorshipListToolStrip1"
                             Grid.Column="2"
                             Orientation="Horizontal"
-                            Width="94"
+                            Width="126"
                             Height="33"
                             Margin="0,-1,0,0">
                 <Button x:Name="WL_Manage"
@@ -139,6 +139,19 @@
                         Margin="0">
                     <controls:FrmIcon Icon="folder_open" Width="18" Height="18" />
                 </Button>
+                <!-- a065: the worship order's memo, over the preview picture (it was the preview's notes button). -->
+                <ToggleButton x:Name="WL_ShowNotes"
+                              Tag="WL_ShowNotes"
+                              IsChecked="{Binding IsSessionNotesShown, Mode=TwoWay}"
+                              Style="{StaticResource FrmMainToggleButton}"
+                              Width="29"
+                              Height="33"
+                              Padding="0"
+                              ToolTip="{loc:Text MainWindow.SessionNotes}"
+                              AutomationProperties.Name="예배 순서 메모 보기"
+                              Margin="3,0,0,0">
+                    <controls:FrmIcon Icon="note" Width="18" Height="18" />
+                </ToggleButton>
             </StackPanel>
             </Grid>
 
