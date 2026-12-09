@@ -772,8 +772,6 @@ namespace Axicultus;
 
 		public static int TotalWorshipListItems = 0;
 
-		public static int TotalPraiseBookItems = 0;
-
 		public static readonly string[] HeaderData = new string[255];
 
 		public static readonly string RTFTab = "\\tab ";

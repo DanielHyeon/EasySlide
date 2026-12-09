@@ -320,7 +320,7 @@ namespace Axicultus;
 					Mess1.Visible = false;
 					ProgressBar1.Value = 0;
 					ProgressBar1.Invalidate();
-					Array.Resize(ref songFolderLog, Math.Max(1, Gf.TotalPraiseBookItems));
+					Array.Resize(ref songFolderLog, Math.Max(1, Gf.DocumentSongs.Count));
 					int formatOption = 0;
 					int chorusScreenCount = 0;
 					string songNumber = "";
@@ -337,9 +337,9 @@ namespace Axicultus;
 					streamWriter.Write(BuildRTFHeader());
 					if (GenType is DocGenType.Complete or DocGenType.TitlesRef)
 					{
-						for (int i = 0; i < Gf.TotalPraiseBookItems; i++)
+						for (int i = 0; i < Gf.DocumentSongs.Count; i++)
 						{
-							progressPercent = (i + 1) * 100 / Gf.TotalPraiseBookItems;
+							progressPercent = (i + 1) * 100 / Gf.DocumentSongs.Count;
 							ProgressBar1.Value = ((progressPercent > 100) ? 100 : progressPercent);
 							Invalidate();
 							CurrentSong = i + 1;
@@ -642,7 +642,7 @@ namespace Axicultus;
 						}
 						string inString = ((Gf.DocumentSongs[1].Title.Length < 4) ? (Gf.DocumentSongs[1].Title + " ") : Gf.DocumentSongs[1].Title) + paragraphs.IndexIndent + "\\tab " + ((DataUtil.ExtractOneInfo(ref Gf.DocumentSongs[1].NumberAndInfo, '>', RemoveExtract: false, MinusOneIfBlank: false) == "") ? "1" : DataUtil.ExtractOneInfo(ref Gf.DocumentSongs[1].NumberAndInfo, '>', RemoveExtract: false, MinusOneIfBlank: false));
 						streamWriter.Write(AddtoRTF(inString, 0, 3, 0, 0, 0));
-						for (int i = 2; i <= Gf.TotalPraiseBookItems; i++)
+						for (int i = 2; i <= Gf.DocumentSongs.Count; i++)
 						{
 							if (DataUtil.ExtractOneInfo(ref Gf.DocumentSongs[i].NumberAndInfo, '>', RemoveExtract: false, MinusOneIfBlank: false) == "" && Gf.DocumentSongs[i].IndexGroup != Gf.DocumentSongs[i - 1].IndexGroup)
 							{

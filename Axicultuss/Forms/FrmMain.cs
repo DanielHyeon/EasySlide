@@ -2884,6 +2884,7 @@ public partial class FrmMain : Form
             {
                 return false;
             }
+            Gf.DocumentSongs.Clear();
             for (int i = 0; i <= WorshipListItems.Items.Count - 1; i++)
             {
                 Gf.DocumentSongs[i + 1].IdString = Gf.WorshipSongs[i + 1].IdString;
@@ -2892,7 +2893,6 @@ public partial class FrmMain : Form
                 Gf.DocumentSongs[i + 1].IndexGroup = Gf.WorshipSongs[i + 1].Flag;
                 Gf.DocumentSongs[i + 1].NumberAndInfo = '>' + Gf.ExtractHeaderInfo(Gf.WorshipSongs[i + 1].FormatString, 71, '>');
             }
-            Gf.TotalPraiseBookItems = WorshipListItems.Items.Count;
             return true;
         }
         MessageBox.Show(UiText.Get(nameof(FrmMain), "WorshipListEmptyDocument"));
@@ -7114,6 +7114,7 @@ public partial class FrmMain : Form
 
     private int ValidatePraiseBookItems()
     {
+        Gf.DocumentSongs.Clear();
         for (int i = 0; i < PraiseBookItems.Items.Count; i++)
         {
             Gf.DocumentSongs[i + 1].IdString = PraiseBookItems.Items[i].SubItems[3].Text;
@@ -7121,7 +7122,6 @@ public partial class FrmMain : Form
             Gf.DocumentSongs[i + 1].Title = Gf.RemoveMusicSym(DataUtil.Trim(PraiseBookItems.Items[i].SubItems[2].Text));
             Gf.DocumentSongs[i + 1].IndexGroup = PraiseBookItems.Items[i].SubItems[4].Text;
             Gf.DocumentSongs[i + 1].NumberAndInfo = (Gf.Lists.UseSongNumbers ? PraiseBookItems.Items[i].SubItems[5].Text : "") + '>';
-            Gf.TotalPraiseBookItems = PraiseBookItems.Items.Count;
         }
         return -1;
     }
