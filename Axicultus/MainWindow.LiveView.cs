@@ -20,7 +20,8 @@ public partial class MainWindow
 
     private void LiveView_Loaded(object sender, RoutedEventArgs e)
     {
-        ApplyPreviewShown(_viewModel.IsPreviewPaneShown);
+        ApplyPreviewShown(_viewModel.IsPreviewPaneShown, refit: false);
+        ApplyPreviewPair(refit: false); // the saved split between the live list and the picture is kept at the start
         // A popup does not follow its window: the results close when the window moves, resizes or loses the keyboard.
         LocationChanged += (_, _) => UnifiedSearchPopup.IsOpen = false;
         SizeChanged += (_, _) => UnifiedSearchPopup.IsOpen = false;
@@ -107,13 +108,13 @@ public partial class MainWindow
 
     // The one place that collapses the preview column (a066 will swap the rail). The pane keeps its laid-out width
     // under the rail, clipped by the narrow column, so the next strip's thumbnail still draws the preview picture.
-    private void ApplyPreviewShown(bool shown)
+    private void ApplyPreviewShown(bool shown, bool refit = true)
     {
         var splitter = ClassicRightConsole.ColumnDefinitions[1];
         if (shown)
         {
             if (previewRail.Visibility != Visibility.Visible) return;
-            RefitOutputPictureSoon();
+            if (refit) RefitOutputPictureSoon();
             PreviewSplit.ClearValue(WidthProperty);
             PreviewSplit.ClearValue(HorizontalAlignmentProperty);
             PreviewSplit.IsEnabled = true;
@@ -133,7 +134,7 @@ public partial class MainWindow
         ClassicPreviewColumn.Width = new GridLength(PreviewRailWidth);
         splitter.Width = new GridLength(0);
         previewRail.Visibility = Visibility.Visible;
-        RefitOutputPictureSoon();
+        if (refit) RefitOutputPictureSoon();
     }
 
     // Ctrl+K goes to the unified search unless a text entry has the keyboard: typing there keeps its own Ctrl+K.

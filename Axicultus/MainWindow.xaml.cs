@@ -582,6 +582,7 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainViewModel.IsPreviewPaneShown) && IsLoaded) ApplyPreviewShown(_viewModel.IsPreviewPaneShown);
         if (e.PropertyName == nameof(MainViewModel.IsItemSettingsPanelShown)) RefitOutputPictureSoon(); // a066
         ApplyPeek(e.PropertyName);
+        if (e.PropertyName == nameof(MainViewModel.IsPreviewPairVisible) && IsLoaded) ApplyPreviewPair(refit: true); // a066
         if (e.PropertyName is nameof(MainViewModel.IsAutoRotating) or nameof(MainViewModel.AutoRotateIntervalSeconds))
         {
             SyncAutoRotateTimer();

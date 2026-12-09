@@ -115,6 +115,52 @@ public class MainWindowCollapsedTests
     public void Collapsed_AChapterHit_LeavesTheKeyboardWhereItIs()
         => Code("MainWindow.LiveView.cs").Should().Contain("CloseUnifiedSearch(focusOrder: !hit.IsChapterOnly)");
 
+    [Fact]
+    public void Collapsed_TheNextStrip_Is56Dip_ButtonsOf26_LiveNowInTheLiveColour_SendAgain()
+    {
+        var strip = Named("nextStrip");
+        ((string?)strip.Attribute("Padding")).Should().Be("6,4");
+        ((string?)strip.Attribute("BorderThickness")).Should().Be("0,1,0,0");
+        ((string?)strip.Elements().Single(e => e.Name.LocalName == "DockPanel").Attribute("Height")).Should().Be("47", "1 + 4 + 47 + 4 = 56 DIP");
+        ((string?)Named("nextThumb").Attribute("Width")).Should().Be("84", "16:9 of the strip's 47 DIP");
+        foreach (var button in new[] { "previousSend", "nextSend" })
+        {
+            ((string?)Named(button).Attribute("Height")).Should().Be("26");
+            ((string?)Named(button).Attribute("VerticalAlignment")).Should().Be("Center");
+        }
+        ((string?)Named("nextSend").Attribute("Content")).Should().Be("{Binding NextSendButtonText}");
+        Named("nextHeading").ToString().Should().Contain("IsPreviewItemInOutput").And.Contain("Brush.Live.Active").And.Contain("Bold");
+        Named("nextThumb").ToString().Should().Contain("IsPreviewPairVisible", "hidden with two lines");
+    }
+
+    [Fact]
+    public void Collapsed_TheTwoLines_ShowThePreviewPictureBesideTheLiveOne_AtItsSize()
+    {
+        var pair = Named("previewPair");
+        ((string?)pair.Attribute("Width")).Should().Contain("ElementName=ClassicOutputHolder");
+        ((string?)pair.Attribute("Height")).Should().Contain("ElementName=ClassicOutputHolder");
+        pair.ToString().Should().Contain("ClassicPreviewScene").And.Contain("IsPreviewPeekOpen", "the cell stays, empty, while the preview peeks");
+        ((string?)Named("previewPairLabel").Attribute("Text")).Should().Be("{Binding PreviewPairHeading}");
+        ((string?)Named("outputPairLabel").Attribute("Text")).Should().Be("{loc:Text MainWindow.OutputPairLabel}");
+        ((string?)Named("ClassicOutputSampleScreenHost").Attribute("Grid.Column")).Should().Be("1", "the live picture on the right");
+        var grip = Named("previewPairGrip");
+        ((string?)grip.Attribute("Height")).Should().Be("8");
+        ((string?)grip.Attribute("Cursor")).Should().Be("SizeNS");
+        ((string?)grip.Attribute("ToolTip")).Should().Be("{loc:Text MainWindow.PairGripTip}");
+        grip.ToString().Should().Contain("IsPreviewPaneShown", "only while the preview is collapsed");
+        Code("MainWindow.LiveView.Pair.cs").Should().Contain("e.ClickCount > 1", "a double click toggles");
+    }
+
+    [Theory]
+    [InlineData(false, 100, 89, null)]  // one line, 11 up: stays
+    [InlineData(false, 100, 88, true)]  // 12 up: two lines
+    [InlineData(false, 100, 140, null)] // down from one line: stays (two is the most, one the least)
+    [InlineData(true, 100, 111, null)]
+    [InlineData(true, 100, 112, false)] // 12 down: one line
+    [InlineData(true, 100, 40, null)]   // up from two lines: stays
+    public void Collapsed_TheGrip_SnapsAfter12Dip_BetweenOneLineAndTwo(bool open, double from, double y, bool? next)
+        => MainWindow.NextPairState(open, from, y).Should().Be(next);
+
     [Theory]
     // 600 wide: the picture 540 x 405 (4:3), 15 under it, 100 of rows and 4 of splitter: 800 - 524 = 276 for the lyrics.
     [InlineData(800, 100, 600, 720, 276)]

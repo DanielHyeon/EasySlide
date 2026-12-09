@@ -217,6 +217,22 @@ internal static partial class Program
                 && Named<TextBlock>("previewRailTitle").Text.Contains(_vm.PreviewPanelTitleText, StringComparison.Ordinal) && thumb.IsVisible,
             $"the preview collapses to its rail ({previewColumn.ActualWidth:0} DIP) titled \"{Named<TextBlock>("previewRailTitle").Text}\", saved; the strip's picture still shown");
         SaveWindowPicture(_main, "liveview-preview-collapsed.png");
+        // a066: one line by default; two lines (the grip's double click) put the preview picture beside the live one at its
+        // size, the strip's thumbnail hidden; saved; back to one line.
+        var pair = Named<FrameworkElement>("previewPair");
+        var grip = Named<FrameworkElement>("previewPairGrip");
+        Check(!_vm.IsPreviewPairShown && grip.IsVisible && !pair.IsVisible && thumb.IsVisible && grip.ActualHeight is > 7 and < 9,
+            $"one line: the grip ({grip.ActualHeight:0} DIP) over the strip, its picture shown");
+        Clicks(grip, 1, 2);
+        await Settle(1500);
+        var livePictureNow = Named<FrameworkElement>("ClassicOutputHolder");
+        Check(_vm.IsPreviewPairShown && pair.IsVisible && !thumb.IsVisible && settings.Get(AxicultusSettingKeys.MainPreviewPairShown)
+                && Math.Abs(pair.ActualWidth - livePictureNow.ActualWidth) < 1 && Named<TextBlock>("previewPairLabel").Text == _vm.PreviewPairHeading,
+            $"two lines: \"{Named<TextBlock>("previewPairLabel").Text}\" {pair.ActualWidth:0}x{pair.ActualHeight:0} beside the live picture {livePictureNow.ActualWidth:0}x{livePictureNow.ActualHeight:0}, saved");
+        SaveWindowPicture(_main, "liveview-preview-pair.png");
+        Clicks(grip, 1, 2);
+        await Settle(1500);
+        Check(!_vm.IsPreviewPairShown && !pair.IsVisible && thumb.IsVisible && !settings.Get(AxicultusSettingKeys.MainPreviewPairShown), "a double click again: one line");
         Press(Named<ButtonBase>("previewRailbtnToOutput"));
         await Settle(3000);
         Check(Out(_vm.Queue[1]), "the rail's F8 copies the preview to the output: " + State());

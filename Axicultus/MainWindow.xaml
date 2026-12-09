@@ -3492,7 +3492,9 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
@@ -3601,7 +3603,84 @@
                         <TextBlock Text="{Binding OutputScreenStatus}" FontSize="{DynamicResource Type.Caption.FontSize}" />
                     </Border>
 
-                    <Grid Grid.Row="2"
+                    <!-- a066: the collapsed preview's one line or two. Its grip (8 DIP) is over the next strip with one line and
+                         at the top of the two lines (row 2); dragged 12 DIP or double-clicked it switches (MainWindow.LiveView.Pair.cs). -->
+                    <Border x:Name="previewPairGrip"
+                            Height="8"
+                            Background="Transparent"
+                            Cursor="SizeNS"
+                            ToolTip="{loc:Text MainWindow.PairGripTip}"
+                            AutomationProperties.Name="{loc:Text MainWindow.PairGripTip}"
+                            MouseLeftButtonDown="PreviewPairGrip_MouseLeftButtonDown"
+                            MouseMove="PreviewPairGrip_MouseMove"
+                            MouseLeftButtonUp="PreviewPairGrip_MouseLeftButtonUp"
+                            LostMouseCapture="PreviewPairGrip_LostMouseCapture">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Grid.Row" Value="5" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsPreviewPairShown}" Value="True">
+                                        <Setter Property="Grid.Row" Value="2" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsPreviewPaneShown}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel Width="32" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                            <Rectangle Height="1" Fill="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" />
+                            <Rectangle Height="1" Margin="0,1,0,0" Fill="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- a066: with two lines, the preview picture ("Next (F11)", "Live now" when it is live) left of the live
+                         picture ("Live output"), at its size (PVW/PGM). The left column is 0 wide otherwise; while the
+                         preview peeks its cell stays, empty, so the live picture does not move. -->
+                    <Grid Grid.Row="3" x:Name="ClassicOutputPairArea">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="PreviewPairColumn" Width="0" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <TextBlock x:Name="previewPairLabel" Grid.Column="0" Margin="6,2" TextTrimming="CharacterEllipsis"
+                                   Text="{Binding PreviewPairHeading}"
+                                   Visibility="{Binding IsPreviewPairVisible, Converter={StaticResource BoolToVis}}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="White" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPreviewItemInOutput}" Value="True">
+                                            <Setter Property="FontWeight" Value="Bold" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock x:Name="outputPairLabel" Grid.Column="1" Margin="6,2" Foreground="White" TextTrimming="CharacterEllipsis"
+                                   Text="{loc:Text MainWindow.OutputPairLabel}"
+                                   Visibility="{Binding IsPreviewPairVisible, Converter={StaticResource BoolToVis}}" />
+                        <Rectangle x:Name="previewPair" Grid.Row="1" Grid.Column="0"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Width="{Binding ActualWidth, ElementName=ClassicOutputHolder}"
+                                   Height="{Binding ActualHeight, ElementName=ClassicOutputHolder}">
+                            <Rectangle.Fill>
+                                <VisualBrush Visual="{Binding ElementName=ClassicPreviewScene}" Stretch="Uniform" />
+                            </Rectangle.Fill>
+                            <Rectangle.Style>
+                                <Style TargetType="Rectangle">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPreviewPeekOpen}" Value="True">
+                                            <Setter Property="Visibility" Value="Hidden" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Rectangle.Style>
+                        </Rectangle>
+                    <Grid Grid.Row="1" Grid.Column="1"
                           x:Name="ClassicOutputSampleScreenHost">
                     <Viewbox x:Name="ClassicOutputHolder"
                              Tag="OutputHolder"
@@ -3704,8 +3783,9 @@
                         </Grid>
                     </Viewbox>
                     </Grid>
+                    </Grid>
 
-                    <Border Grid.Row="3"
+                    <Border Grid.Row="4"
                             x:Name="panelOutputLM1"
                             Tag="panelOutputLM1"
                             Visibility="{Binding IsOutputLiveMessagePanelVisible, Converter={StaticResource BoolToVis}}"
@@ -3776,30 +3856,35 @@
                     </Border>
 
                     <!-- a065 (a062): the next-item strip: the item F11 sends (the preview item), its picture, F11's button, and
-                         at the left Shift+F11, the item before the live one sent. -->
-                    <Border Grid.Row="4"
+                         at the left Shift+F11, the item before the live one sent. a066: 56 DIP, the picture 16:9 (hidden
+                         with two lines, which show the preview picture itself), the buttons 26 DIP in the middle; "Live now"
+                         in the live colour and "Send again (F11)" when the preview item is live. -->
+                    <Border Grid.Row="6"
                             x:Name="nextStrip"
                             Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"
                             BorderBrush="{DynamicResource Brush.Border.Default}"
                             BorderThickness="0,1,0,0"
                             Padding="6,4">
-                        <DockPanel Height="48">
+                        <DockPanel Height="47">
                             <Button x:Name="previousSend" DockPanel.Dock="Left"
                                     Command="{Binding PreviousOutputItemCommand}" Click="FocusOutputArea_Click"
-                                    Style="{StaticResource EsButton.Secondary}" MinHeight="28" Padding="8,0" Margin="0,0,6,0"
+                                    Style="{StaticResource EsButton.Secondary}" MinHeight="0" Height="26" VerticalAlignment="Center" Padding="8,0" Margin="0,0,6,0"
                                     Content="{loc:Text MainWindow.PreviousSendButton}"
                                     AutomationProperties.Name="{loc:Text MainWindow.PreviousSendButton}" />
                             <Button x:Name="nextSend" DockPanel.Dock="Right"
                                     Command="{Binding SendToOutputAndNextCommand}"
-                                    Style="{StaticResource EsButton.Secondary}" MinHeight="28" Padding="8,0" Margin="6,0,0,0"
-                                    Content="{loc:Text MainWindow.NextSendButton}"
-                                    AutomationProperties.Name="{loc:Text MainWindow.NextSendButton}" />
-                            <Border x:Name="nextThumb" DockPanel.Dock="Left" Width="86" Background="Black" Margin="0,0,6,0">
+                                    Style="{StaticResource EsButton.Secondary}" MinHeight="0" Height="26" VerticalAlignment="Center" Padding="8,0" Margin="6,0,0,0"
+                                    Content="{Binding NextSendButtonText}"
+                                    AutomationProperties.Name="{Binding NextSendButtonText}" />
+                            <Border x:Name="nextThumb" DockPanel.Dock="Left" Width="84" Background="Black" Margin="0,0,6,0">
                                 <Border.Style>
                                     <Style TargetType="Border">
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding PreviewPanelItem}" Value="{x:Null}">
                                                 <Setter Property="Visibility" Value="Hidden" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsPreviewPairVisible}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -3811,7 +3896,19 @@
                                 </Rectangle>
                             </Border>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock x:Name="nextHeading" Text="{Binding NextStripHeading}" Foreground="{DynamicResource Brush.Text.Secondary}" />
+                                <TextBlock x:Name="nextHeading" Text="{Binding NextStripHeading}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsPreviewItemInOutput}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Live.Active}" />
+                                                    <Setter Property="FontWeight" Value="Bold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                                 <TextBlock x:Name="nextTitle" Text="{Binding PreviewPanelTitleText}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.Text.Primary}" />
                             </StackPanel>
                         </DockPanel>
