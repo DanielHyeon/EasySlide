@@ -482,12 +482,6 @@ public partial class FrmMain
         _pvwPane = new Panel { Name = "previewPair", Dock = DockStyle.Left, Visible = false };
         _pvwPane.Controls.Add(_pvwLabel);
         area.Controls.AddRange([_pairGrip, _pvwPane, _pgmLabel]);
-        // Docked in reverse z-order: the rows and the strip, the grip (over the strip, or under the rows with two lines), the
-        // left half, the right half's label, the live picture.
-        int at = area.Controls.GetChildIndex(panelOutputBottom) + 1;
-        area.Controls.SetChildIndex(_pairGrip, at);
-        area.Controls.SetChildIndex(_pvwPane, at);
-        area.Controls.SetChildIndex(_pgmLabel, at);
         area.Resize += (_, _) => _pvwPane.Width = area.ClientSize.Width / 2;
         _previewBottomIndex = splitContainerPreview.Panel2.Controls.GetChildIndex(panelPreviewBottom);
         RestorePreviewPair();
@@ -526,6 +520,10 @@ public partial class FrmMain
         bool pair = PairShown;
         var area = splitContainerOutput.Panel2;
         area.SuspendLayout();
+        // Docked in reverse z-order: the rows and the strip, the grip (over the strip, or under the rows with two lines), the
+        // left half, the right half's label, the live picture. Each moved to the live picture's index in turn ends in that order.
+        int at = area.Controls.GetChildIndex(panelOutputBottom);
+        foreach (Control part in new Control[] { _pairGrip, _pvwPane, _pgmLabel, panelOutputBottom }) area.Controls.SetChildIndex(part, at);
         _pairGrip.Visible = !PreviewShown && _worshipMode;
         _pairGrip.Dock = pair ? DockStyle.Top : DockStyle.Bottom;
         _nextThumb.Visible = !pair;

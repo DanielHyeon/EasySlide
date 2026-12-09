@@ -315,7 +315,7 @@ internal static partial class Program
         Call(form, "SaveLiveViewState");
         int savedShown = RegUtil.GetRegValue("settings", "ItemSettingsPanelShown", 0);
         Ok(railOk && backOk && menuOff && form.ItemSettingsShown && panes.SplitterDistance == previewWidth && savedCollapsed == 0 && savedShown == 1,
-            $"the panel collapses to a {railWidth} px rail by its icon and comes back by the View menu ({railOk}, {backOk}) and by the View menu ({menuOff}, {form.ItemSettingsShown}); " +
+            $"the panel collapses to a {railWidth} px rail by its icon and comes back by the View menu ({railOk}, {backOk}), off and on again by the menu ({menuOff}, {form.ItemSettingsShown}); " +
             $"the preview width kept ({panes.SplitterDistance}, was {previewWidth}); saved state {savedCollapsed} then {savedShown}");
 
         // 5.2: the preview collapses to its rail (expand, title, F8 · F11 · →) and comes back at its width.
