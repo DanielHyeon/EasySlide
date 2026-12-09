@@ -9,7 +9,7 @@
 - [x] 0.1 a062가 WinForms에서 무엇을 바꿨는지 정리한다.
   - 볼 곳: `git log 09fa571e..2b428a5d`, `Axicultuss/Forms/FrmMain.LiveView.cs`, `Axicultuss/Global/UnifiedSearch.cs`, `tools/AxicultussHarness/LiveViewPhase.cs`.
   - WPF MainWindow에서 각각 대응하는 곳을 찾는다.
-- [ ] 0.2 WPF 하니스 gallery로 바꾸기 전 본창 사진을 찍는다.
+- [x] 0.2 WPF 하니스 gallery로 바꾸기 전 본창 사진을 찍는다. (a065 시작 전 main 상태의 gallery `a061-r8-gallery`를 그대로 썼다. 새로 찍지 않았다.)
 
 ## 1. 서식 즉시 반영
 
@@ -18,7 +18,7 @@
 
 ## 2. 고르기와 송출 분리
 
-- [ ] 2.1 하니스 검사: 한 번 누르면 송출이 바뀌지 않고, 두 번 누르면 바뀐다. 커밋한다. (검사는 liveview 단계에 썼다. 하니스 허가를 기다린다.)
+- [x] 2.1 하니스 검사: 한 번 누르면 송출이 바뀌지 않고, 두 번 누르면 바뀐다. 커밋한다. (liveview 단계, 2026-12-10 통과)
 
 ## 3. 항목 설정 패널
 
@@ -57,8 +57,8 @@
 ## 6. 확인
 
 - [x] 6.1 Axicultus와 Axicultuss를 Debug와 Release로 빌드한다. Axicultus.Tests와 Axicultuss.Tests가 통과해야 한다.
-- [ ] 6.2 WPF Run-All과 gallery, Axicultuss 하니스 전체(공유 코드를 옮겼으므로)가 통과해야 하고, 실데이터는 바뀌지 않아야 한다.
-- [ ] 6.3 전후 비교 페이지 `artifacts/a065-gallery/index.html`을 만든다. 운영자 승인은 매니저가 받는다.
+- [x] 6.2 WPF Run-All과 gallery, Axicultuss 하니스 전체(공유 코드를 옮겼으므로)가 통과해야 하고, 실데이터는 바뀌지 않아야 한다. (2026-12-10: Run-All f1~f8 통과, liveview 43 PASS, gallery 통과, Axicultuss 187 PASS(기준과 같음). 첫 실행에서 항목 설정 패널이 송출 열을 덮는 버그를 찾아 고쳤다. 실데이터는 바뀌지 않았다.)
+- [x] 6.3 전후 비교 페이지 `artifacts/a065-gallery/index.html`을 만든다. 운영자 승인은 매니저가 받는다. (PVW/PGM 두 줄 사진은 "바꿀 예정"으로 표시했다. 5b.6 뒤에 다시 찍는다.)
 
 ## 7. 리뷰
 
