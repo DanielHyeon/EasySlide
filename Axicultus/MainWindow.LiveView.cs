@@ -29,6 +29,13 @@ public partial class MainWindow
         ItemSettingsPanel.SizeChanged += (_, _) => FitMinWidthToItemSettingsPanel();
         FitMinWidthToItemSettingsPanel();
         Peek_Loaded();
+        // a066: the picked preview slide's light colour is not used in high contrast.
+        System.ComponentModel.PropertyChangedEventHandler contrast = (_, e) =>
+        {
+            if (e.PropertyName == nameof(SystemParameters.HighContrast)) Dispatcher.BeginInvoke(_viewModel.RefreshPickedColours);
+        };
+        SystemParameters.StaticPropertyChanged += contrast;
+        Closed += (_, _) => SystemParameters.StaticPropertyChanged -= contrast;
     }
 
     // The window is never narrower than the console's least widths plus the item settings panel (or its rail), so the

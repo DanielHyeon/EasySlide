@@ -9903,6 +9903,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public System.Windows.Media.Brush PreviewSelectionForeground => OperatorBrush.FromArgb(_settings.Current.Operator.PreviewSelectionTextArgb);
     public System.Windows.Media.Brush PreviewSelectionBackground => OperatorBrush.FromArgb(_settings.Current.Operator.PreviewSelectionBackgroundArgb);
 
+    // a066: with the default slide colours a picked preview slide is light (SelectionTint under black text): the filled
+    // colour is the live line's only. The operator's own colours, and high contrast, keep the slide colours.
+    internal static readonly System.Windows.Media.Brush SelectionTint = Frozen(System.Windows.Media.Color.FromRgb(0xCC, 0xE4, 0xF7));
+    internal Func<bool> IsHighContrast { get; set; } = () => System.Windows.SystemParameters.HighContrast;
+    private bool UsesSelectionTint => !IsHighContrast() && _settings.Current.Operator is { PreviewSelectionTextArgb: -65536, PreviewSelectionBackgroundArgb: -256 };
+    public System.Windows.Media.Brush PreviewPickedForeground => UsesSelectionTint ? System.Windows.Media.Brushes.Black : PreviewSelectionForeground;
+    public System.Windows.Media.Brush PreviewPickedBackground => UsesSelectionTint ? SelectionTint : PreviewSelectionBackground;
+
+    /// <summary>The picked slide's colours again (high contrast turned on or off).</summary>
+    internal void RefreshPickedColours()
+    {
+        OnPropertyChanged(nameof(PreviewPickedForeground));
+        OnPropertyChanged(nameof(PreviewPickedBackground));
+    }
+
+    private static System.Windows.Media.Brush Frozen(System.Windows.Media.Color colour)
+    {
+        var brush = new System.Windows.Media.SolidColorBrush(colour);
+        brush.Freeze();
+        return brush;
+    }
+
     private void OnSettingsChanged(object? sender, SettingsChangedEventArgs args)
     {
         if (_shortcutRegistry != null && args.ChangedKeys.Any(key => key == "shortcuts" || key.StartsWith("operator.Global", StringComparison.Ordinal)))
@@ -9916,6 +9938,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(PreviewFocusBrush));
             OnPropertyChanged(nameof(PreviewSelectionForeground));
             OnPropertyChanged(nameof(PreviewSelectionBackground));
+            RefreshPickedColours();
         }
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.PanelFontFamily.Id)) RefreshPanelFontSelection();
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.PanelHeightPercent.Id))

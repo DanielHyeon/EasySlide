@@ -3280,6 +3280,25 @@
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </Border.Style>
+                                                        <Grid>
+                                                        <!-- a066: a 4 DIP bar at the left of the live line (not in high contrast). -->
+                                                        <Rectangle x:Name="outputLiveLineBar" Width="4" Margin="-4,-3,0,-3" HorizontalAlignment="Left"
+                                                                   Fill="{DynamicResource Brush.Live.Active}" IsHitTestVisible="False">
+                                                            <Rectangle.Style>
+                                                                <Style TargetType="Rectangle">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                    <Style.Triggers>
+                                                                        <MultiDataTrigger>
+                                                                            <MultiDataTrigger.Conditions>
+                                                                                <Condition Binding="{Binding IsCurrent}" Value="True" />
+                                                                                <Condition Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="False" />
+                                                                            </MultiDataTrigger.Conditions>
+                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                        </MultiDataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Rectangle.Style>
+                                                        </Rectangle>
                                                         <StackPanel>
                                                             <TextBlock Text="{Binding SectionHeading}" FontSize="{Binding DataContext.PreviewFontDip, RelativeSource={RelativeSource AncestorType=ItemsControl}}" LineStackingStrategy="BlockLineHeight" LineHeight="{Binding DataContext.PreviewListLineHeight, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
                                                                 <TextBlock.Style>
@@ -3294,6 +3313,7 @@
                                                                    FontSize="{Binding DataContext.PreviewFontDip, RelativeSource={RelativeSource AncestorType=ItemsControl}}" LineStackingStrategy="BlockLineHeight" LineHeight="{Binding DataContext.PreviewListLineHeight, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                                         </StackPanel>
+                                                        </Grid>
                                                     </Border>
                                                 </Button>
                                             </DataTemplate>
@@ -4148,7 +4168,7 @@
                                                                         <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
                                                                         <Style.Triggers>
                                                                             <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                                                                                <Setter Property="Foreground" Value="{Binding DataContext.PreviewSelectionForeground, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                                                                <Setter Property="Foreground" Value="{Binding DataContext.PreviewPickedForeground, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
                                                                             </DataTrigger>
                                                                         </Style.Triggers>
                                                                     </Style>
@@ -4173,7 +4193,7 @@
                                                                                 <Setter Property="Background" Value="{Binding DataContext.PreviewFocusBrush, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
                                                                             </MultiDataTrigger>
                                                                                 <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                                                                                    <Setter Property="Background" Value="{Binding DataContext.PreviewSelectionBackground, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                                                                    <Setter Property="Background" Value="{Binding DataContext.PreviewPickedBackground, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
                                                                                 </DataTrigger>
                                                                             </Style.Triggers>
                                                                         </Style>

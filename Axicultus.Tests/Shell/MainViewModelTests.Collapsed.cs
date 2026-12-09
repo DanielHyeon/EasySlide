@@ -156,4 +156,29 @@ public partial class MainViewModelTests
         new UnifiedSearchHit(UnifiedSearchHitKind.Bible, "요 3:16", Row: 43, Reference: "3:16").IsChapterOnly.Should().BeFalse();
         new UnifiedSearchHit(UnifiedSearchHitKind.WorshipRow, "1. 곡", Row: 0).IsChapterOnly.Should().BeFalse();
     }
+
+    [Fact]
+    public void Collapsed_APickedPreviewSlide_IsLight_WithTheDefaultColours_NotInHighContrast_NorWithTheOperatorsOwn()
+    {
+        using var temp = TempSettingsFolder.Create();
+        var settings = temp.CreateSettings();
+        using var sut = CreateSut(settings: settings);
+        bool highContrast = false;
+        sut.IsHighContrast = () => highContrast;
+        static string Colour(System.Windows.Media.Brush brush) => ((System.Windows.Media.SolidColorBrush)brush).Color.ToString();
+
+        Colour(sut.PreviewPickedBackground).Should().Be("#FFCCE4F7", "SelectionTint: the filled colour is the live line's only");
+        Colour(sut.PreviewPickedForeground).Should().Be("#FF000000");
+
+        highContrast = true;
+        Colour(sut.PreviewPickedBackground).Should().Be(Colour(sut.PreviewSelectionBackground), "high contrast keeps the slide colours");
+        highContrast = false;
+
+        var raised = new System.Collections.Generic.List<string?>();
+        sut.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        settings.Set(new SettingKey<int>("operator.PreviewSelectionBackgroundArgb", -256), unchecked((int)0xFF336699));
+        raised.Should().Contain(nameof(MainViewModel.PreviewPickedBackground));
+        Colour(sut.PreviewPickedBackground).Should().Be("#FF336699", "the operator's own colours are kept");
+        Colour(sut.PreviewPickedForeground).Should().Be(Colour(sut.PreviewSelectionForeground));
+    }
 }

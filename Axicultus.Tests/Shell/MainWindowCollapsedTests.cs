@@ -151,6 +151,20 @@ public class MainWindowCollapsedTests
         Code("MainWindow.LiveView.Pair.cs").Should().Contain("e.ClickCount > 1", "a double click toggles");
     }
 
+    [Fact]
+    public void Collapsed_TheLiveLine_HasA4DipBar_AndPickedRowsAreLight_NotInHighContrast()
+    {
+        var bar = Named("outputLiveLineBar");
+        ((string?)bar.Attribute("Width")).Should().Be("4");
+        ((string?)bar.Attribute("Fill")).Should().Be("{DynamicResource Brush.Live.Active}");
+        bar.ToString().Should().Contain("IsCurrent").And.Contain("(SystemParameters.HighContrast)");
+        string preview = Named("flowLayoutPreviewLyrics").ToString();
+        preview.Should().Contain("PreviewPickedBackground").And.Contain("PreviewPickedForeground").And.NotContain("PreviewSelectionBackground");
+
+        var list = XDocument.Load(Path.Combine(Root(), "Axicultus", "Composites", "WorshipListPanel.xaml")).ToString();
+        list.Should().Contain("#CCE4F7").And.Contain("Selector.IsSelectionActive").And.Contain("(SystemParameters.HighContrast)");
+    }
+
     [Theory]
     [InlineData(false, 100, 89, null)]  // one line, 11 up: stays
     [InlineData(false, 100, 88, true)]  // 12 up: two lines
