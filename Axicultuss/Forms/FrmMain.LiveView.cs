@@ -40,7 +40,7 @@ public partial class FrmMain
     private int _previewBottomIndex;
     private bool _pairOpen; // the grip's "two lines": the preview picture beside the live one (saved; one line by default)
     private int? _gripFrom; // a drag on the grip: the screen Y since its last snap
-    private readonly SendRepeatGuard _sendGuard = new(() => Environment.TickCount64);
+    private readonly SendRepeatGuard _nextGuard = new(() => Environment.TickCount64), _previousGuard = new(() => Environment.TickCount64);
 
     internal bool ItemSettingsShown { get; private set; } = true;
     internal bool PreviewShown => !splitContainer2.Panel1Collapsed;
@@ -575,7 +575,11 @@ public partial class FrmMain
         _pvwLabel.ForeColor = _nextHead.ForeColor;
         _pvwLabel.Font = _nextHead.Font;
         _pgmLabel.ForeColor = IsModernUiActive ? ModernUiPalette.TextSecondary : SystemColors.ControlText;
-        if (PairShown) return; // no thumbnail: the pair shows the preview picture itself
+        if (PairShown)
+        {
+            _nextKey = "pair"; // no thumbnail: the pair shows the preview picture itself (and the tick need not refresh)
+            return;
+        }
         // The thumbnail: the preview picture as it is drawn now (no new rendering; hidden with the column, it is still drawn).
         string key = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{PreviewScreen.Size}";
         if (key == _nextKey || PreviewScreen.Width < 2 || PreviewScreen.Height < 2 || !PreviewScreen.IsHandleCreated) return;
@@ -590,12 +594,13 @@ public partial class FrmMain
     }
 
     /// <summary>Shift+F11: the worship-order item before the live one, sent (as the live tool row's previous item button).</summary>
-    internal void SendPreviousItem() => _sendGuard.Run(() =>
+    internal void SendPreviousItem() => _previousGuard.Run(() =>
     {
         // Nothing before the first row (the move would send row 1 again from its first slide).
-        if (Gf.OutputItem.CurItemNo <= 1 && Gf.OutputItem.Type != "G") return;
+        if (Gf.OutputItem.CurItemNo <= 1 && Gf.OutputItem.Type != "G") return false;
         ManualMoveToItem(Gf.OutputItem, KeyDirection.PrevOne);
         FocusOutputArea();
+        return true;
     });
 
     // ---- the memo button in the worship-order header ----
@@ -757,7 +762,7 @@ public partial class FrmMain
     }
 
     // Enter: the order row picked, or the song or verses added to the order after the selected row and picked.
-    // Ctrl+Enter: the same, then sent live (as → in the preview header). A whole Bible chapter ("시 23"): in the preview
+    // Ctrl+Enter: the same, then sent live (as → in the preview header). A whole Bible chapter ("Ps 23"): in the preview
     // only with either key, not added nor sent (the operator steps through its slides, then sends with F11).
     internal void OpenSearchHit(bool send)
     {
@@ -766,7 +771,8 @@ public partial class FrmMain
         Main_UnifiedSearch.Text = "";
         tabControlLists.SelectedTab = tabWorshipList;
         if (hit.Open() && send && !hit.PreviewOnly) PreviewItemToLive();
-        else WorshipListItems.Focus();
+        // Not for a chapter in the preview: Enter's key-up in the worship list would load its selected row over it.
+        else if (!hit.PreviewOnly) WorshipListItems.Focus();
     }
 
     private void RunUnifiedSearch()

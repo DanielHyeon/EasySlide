@@ -118,20 +118,37 @@ public class LiveViewTests
         long now = 1_000;
         var guard = new SendRepeatGuard(() => now);
         int sends = 0;
-        Assert.True(guard.Run(() => sends++));
+        bool Send() { sends++; return true; }
+        Assert.True(guard.Run(Send));
         now += 100;
-        Assert.False(guard.Run(() => sends++));
+        Assert.False(guard.Run(Send));
         now += SendRepeatGuard.Window;
-        Assert.True(guard.Run(() => now += 800)); // a slow send (a PowerPoint item): the window counts from its end
+        Assert.True(guard.Run(() => { now += 800; return true; })); // a slow send (a PowerPoint item): the window counts from its end
         now += 300;
-        Assert.False(guard.Run(() => sends++));
+        Assert.False(guard.Run(Send));
         now += 300;
-        Assert.True(guard.Run(() => sends++));
+        Assert.True(guard.Run(Send));
         Assert.Equal(2, sends);
+        // A press that sends nothing (Shift+F11 on the first row) opens no window.
+        now += 1_000;
+        Assert.False(guard.Run(() => false));
+        Assert.True(guard.Run(Send));
         // A send that throws still closes the window.
         now += 1_000;
         Assert.Throws<InvalidOperationException>(() => guard.Run(() => throw new InvalidOperationException()));
-        Assert.False(guard.Run(() => sends++));
+        Assert.False(guard.Run(Send));
+        Assert.Equal(3, sends);
+    }
+
+    // A press while a send runs (a message pumped by a slow PowerPoint send) is dropped too.
+    [Fact]
+    public void APressDuringASendIsDropped()
+    {
+        long now = 1_000;
+        var guard = new SendRepeatGuard(() => now);
+        bool inner = true;
+        Assert.True(guard.Run(() => { now += SendRepeatGuard.Window * 4; inner = guard.Run(() => true); return true; }));
+        Assert.False(inner);
     }
 
     [Theory]
