@@ -26,6 +26,7 @@ GetForegroundWindow
 GetKeyboardState
 GetKeyState
 GetObjectW
+GetQueueStatus
 GetTextColor
 GetWindow
 GetWindowLongPtrW

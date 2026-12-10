@@ -4,7 +4,8 @@
 // preview slide (highlighted), a double click does the same (nothing is sent). Checked: the rows and the grip (over the
 // slides, the strip under them), the count and the highlight against the preview, each thumbnail the picture the
 // preview draws for that slide, the thumbnails following the preview, how long a long chapter (Ps 119) takes to fill,
-// and F11 while they are still drawn. Results are [LIVEVIEW] PASS/FAIL lines.
+// and F11 while they are still drawn. a070: the targets (all in 1.5 s, those in view in 0.3 s, F11 waiting 50 ms at most
+// while they are drawn) and the next row drawn ahead (filled 0.1 s after F11). Results are [LIVEVIEW] PASS/FAIL lines.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -16,6 +17,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Axicultus.Wpf;
 using Axicultus.Wpf.Settings;
 using Axicultus.Wpf.Shell;
@@ -254,43 +256,99 @@ internal static partial class Program
         }
 
         // A long chapter: how long its slides take to fill; F11 while another chapter's slides are still drawn.
-        async Task<bool> Chapter(string query)
+        // settle false: not waiting for the application to be idle (the slides would all be drawn by then).
+        async Task<bool> Chapter(string query, bool settle = true)
         {
             var hit = (await _vm.FindUnifiedSearchHitsAsync(query)).FirstOrDefault(h => h.Kind == UnifiedSearchHitKind.Bible && h.IsChapterOnly);
             if (hit is null) return false;
             await _vm.OpenUnifiedSearchHitAsync(hit, send: false);
-            await Settle(500);
+            if (settle) await Settle(500);
+            else await Task.Delay(100);
             return _vm.PreviewPanelItem is { } preview && LiveItemKindMatcher.IsBible(preview.Kind);
         }
+        if (await Chapter("시 23") && await Filled())
+            Log("LIVEVIEW", $"NOTE timing: '시 23' ({_vm.PreviewLyricsPages.Count} slides) filled in {_main.NextSlidesFillTime?.TotalMilliseconds:0} ms: {_main.NextSlidesTimes.Describe(_main.NextSlidesFillTime)}");
         if (await Chapter("시 119"))
         {
             bool psalmFilled = await Filled();
             double fill = _main.NextSlidesFillTime?.TotalMilliseconds ?? -1, longest = _main.NextSlidesLongestDraw.TotalMilliseconds;
+            double visible = _main.NextSlidesTimes.Visible?.TotalMilliseconds ?? -1;
             int psalmSlides = _vm.PreviewLyricsPages.Count;
             bool psalmCounted = psalmFilled && Items().Count == psalmSlides && psalmSlides > 10 && Drawn();
             SaveWindowPicture(_main, "liveview-next-chapter.png");
-            Log("LIVEVIEW", $"NOTE timing: '시 119' ({psalmSlides} slides) filled in {fill:0} ms, the longest slide {longest:0} ms");
-            Check(psalmCounted && longest < 250,
-                $"'시 119' in the preview: {Items().Count} thumbnails for its {psalmSlides} slides, all drawn ({psalmCounted}) in {fill:0} ms; " +
-                $"one slide took at most {longest:0} ms (a key waits for one slide at most)");
+            Log("LIVEVIEW", $"NOTE timing: '시 119' ({psalmSlides} slides) filled in {fill:0} ms, the longest slide {longest:0} ms: {_main.NextSlidesTimes.Describe(_main.NextSlidesFillTime)}");
+            Check(psalmCounted && longest < 250 && fill is >= 0 and <= 1500 && visible is >= 0 and <= 300,
+                $"'시 119' in the preview: {Items().Count} thumbnails for its {psalmSlides} slides, all drawn ({psalmCounted}) in {fill:0} ms (1500 at most), " +
+                $"those in view in {visible:0} ms (300 at most); one slide took at most {longest:0} ms (a key waits for one slide at most)");
 
             // F11 during the drawing: sent at once (the drawing waits), the thumbnails then follow the preview.
             await Idle(SendRepeatGuard.Window + 200);
-            bool other78 = await Chapter("시 78");
+            bool other78 = await Chapter("시 78", settle: false);
+            // Its slides being drawn (not still loaded: the load and its layout are one piece of work before the drawing).
+            for (var wait = Stopwatch.StartNew(); wait.ElapsedMilliseconds < 3000 && !(_main.IsDrawingNextSlides && _main.NextSlidesTimes.Drawn > 0);)
+                await Task.Delay(5);
             bool drawing = _main.IsDrawingNextSlides && _main.NextSlidesFillTime == null;
-            var watch = Stopwatch.StartNew();
-            await _vm.SendToOutputAndNextCommand.ExecuteAsync(null);
-            long sendMs = watch.ElapsedMilliseconds;
+            // As a key comes: posted from another thread at some moment of the drawing; waited = until its handler starts.
+            var watch = new Stopwatch();
+            long waited = -1;
+            Task? send = null;
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(7);
+                watch.Start();
+                _main.Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+                {
+                    waited = watch.ElapsedMilliseconds;
+                    send = _vm.SendToOutputAndNextCommand.ExecuteAsync(null);
+                });
+            });
+            while (send is null) await Task.Delay(5);
+            await send;
+            long sendMs = watch.ElapsedMilliseconds - waited;
             await Settle(1500);
             bool live = _vm.Session.Current.State != Axicultus.Wpf.Controls.LiveState.Off && _vm.OutputItem != null;
             bool afterFilled = await Filled();
             bool followed = afterFilled && (_vm.PreviewLyricsPages.Count == 0 ? Items().Count == 1 : Items().Count == _vm.PreviewLyricsPages.Count);
-            Log("LIVEVIEW", $"NOTE timing: F11 during the drawing of '시 78' took {sendMs} ms");
-            Check(other78 && drawing && live && sendMs < 1500 && followed,
-                $"F11 while '시 78''s slides are drawn ({other78}, {drawing}) sends at once ({live}: '{_vm.OutputItem?.Title}', {sendMs} ms); the slides then " +
-                $"follow the preview ({followed}: {Item()})");
+            Log("LIVEVIEW", $"NOTE timing: F11 during the drawing of '시 78' waited {waited} ms and took {sendMs} ms");
+            Check(other78 && drawing && live && sendMs < 1500 && waited is >= 0 and <= 50 && followed,
+                $"F11 while '시 78''s slides are drawn ({other78}, {drawing}) waits {waited} ms (50 at most) and sends at once ({live}: '{_vm.OutputItem?.Title}', " +
+                $"{sendMs} ms); the slides then follow the preview ({followed}: {Item()})");
         }
         else Log("LIVEVIEW", "NOTE SKIPPED the chapter timing: no Bible in the copy");
+
+        // The next row drawn ahead: with a text row's slides all there, the next text row's are drawn into the cache; F11
+        // then brings them whole (from the cache).
+        Ctx("liveview next slides ahead");
+        bool Paged(LiveQueueItem r) => !LiveItemKindMatcher.IsPowerPoint(r.Kind) && !string.IsNullOrWhiteSpace(r.Lyrics);
+        int pair = Enumerable.Range(0, Math.Max(0, _vm.Queue.Count - 1)).FirstOrDefault(i => Paged(_vm.Queue[i]) && Paged(_vm.Queue[i + 1]), -1);
+        if (pair >= 0)
+        {
+            T? Private<T>(string name) => (T?)typeof(MainWindow).GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(_main);
+            await Idle(SendRepeatGuard.Window + 200);
+            _vm.SelectedItem = _vm.Queue[pair];
+            await Settle(600);
+            await Filled();
+            var aheadWatch = Stopwatch.StartNew();
+            while (!(Private<object>("_nextSlidesJob") is null && Private<string>("_aheadFor") is { } aheadFor && aheadFor.StartsWith(Private<string>("_nextSlidesKey") + "|"))
+                && aheadWatch.ElapsedMilliseconds < 20_000) await Idle(100);
+            bool ahead = aheadWatch.ElapsedMilliseconds < 20_000;
+            await Idle(SendRepeatGuard.Window + 200);
+            aheadWatch.Restart();
+            await _vm.SendToOutputAndNextCommand.ExecuteAsync(null);
+            long aheadSend = aheadWatch.ElapsedMilliseconds;
+            aheadWatch.Restart();
+            var nextRow = _vm.Queue[pair + 1];
+            bool Whole() => ReferenceEquals(_vm.PreviewPanelItem, nextRow) && _main.NextSlidesFillTime != null && Items().Count == _vm.PreviewLyricsPages.Count && Drawn();
+            while (!Whole() && aheadWatch.ElapsedMilliseconds < 2000) await _main.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+            long aheadShown = aheadWatch.ElapsedMilliseconds;
+            bool whole = Whole() && _main.NextSlidesTimes.FromCache;
+            Log("LIVEVIEW", $"NOTE timing: drawn ahead ({ahead}); F11 took {aheadSend} ms, the next row's {Items().Count} thumbnails there {aheadShown} ms after it: " +
+                _main.NextSlidesTimes.Describe(_main.NextSlidesFillTime));
+            Check(ahead && whole && aheadShown <= 100,
+                $"with row {pair + 1}'s slides all there, row {pair + 2}'s are drawn ahead ({ahead}); F11 brings them whole from the cache ({whole}: {Item()}), " +
+                $"{aheadShown} ms after it (100 at most; F11 itself {aheadSend} ms)");
+        }
+        else Log("LIVEVIEW", "NOTE SKIPPED the drawing ahead: no two text rows in a row in the list");
 
         _vm.NextSlideRows = 1;
         _vm.IsPreviewPaneShown = true;

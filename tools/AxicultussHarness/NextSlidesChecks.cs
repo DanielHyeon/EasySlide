@@ -3,7 +3,8 @@
 // saved. They behave as the preview column's thumbnails: a click picks the preview slide (highlighted), a double click does
 // the same (it sends nothing). Checked: the rows and the grip, the count and the highlight against the preview item, each
 // thumbnail the picture the preview draws for that slide, the thumbnails following the preview, the strip's buttons whole,
-// how long a long chapter (Ps 119) takes to fill, and F11 while they are still drawn.
+// how long a long chapter (Ps 119) takes to fill, and F11 while they are still drawn. a070: the targets (all in 1.5 s, those in
+// view in 0.3 s, F11 waiting 50 ms at most while they are drawn) and the next order item drawn ahead (filled 0.1 s after F11).
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -40,6 +41,49 @@ internal static partial class Program
                 count += 3;
             }
         return count == 0 ? 255 : (double)sum / count;
+    }
+
+    // a070: a slide picture at the output's size shrunk to a thumbnail's raster as the app did (HighQualityBicubic) and in a
+    // lighter mode, both saved (8x, nearest pixel) to the gallery to look at side by side; their difference and times logged.
+    private static void ShrinkComparison(Image picture, int width)
+    {
+        EnsureGalleryDir();
+        int height = Math.Max(1, width * picture.Height / picture.Width);
+        Bitmap Shrink(InterpolationMode mode, out double ms)
+        {
+            var small = new Bitmap(width, height, PixelFormat.Format24bppRgb);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            using (var g = Graphics.FromImage(small))
+            {
+                g.InterpolationMode = mode;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.DrawImage(picture, new Rectangle(0, 0, width, height));
+            }
+            ms = watch.Elapsed.TotalMilliseconds;
+            return small;
+        }
+        using var bicubic = Shrink(InterpolationMode.HighQualityBicubic, out double bicubicMs);
+        using var bilinear = Shrink(InterpolationMode.HighQualityBilinear, out double bilinearMs);
+        long sum = 0;
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                Color a = bicubic.GetPixel(x, y), b = bilinear.GetPixel(x, y);
+                sum += Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
+            }
+        foreach (var (shot, name) in new[] { (bicubic, "a070-shrink-bicubic"), (bilinear, "a070-shrink-bilinear") })
+        {
+            using var big = new Bitmap(width * 8, height * 8, PixelFormat.Format24bppRgb);
+            using (var g = Graphics.FromImage(big))
+            {
+                g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                g.PixelOffsetMode = PixelOffsetMode.Half;
+                g.DrawImage(shot, new Rectangle(0, 0, big.Width, big.Height));
+            }
+            big.Save(System.IO.Path.Combine(_galleryDir, name + ".png"), ImageFormat.Png);
+        }
+        Log("LIVEVIEW", $"NOTE shrink {picture.Width}x{picture.Height} -> {width}x{height}: HighQualityBicubic {bicubicMs:0.0} ms, HighQualityBilinear " +
+            $"{bilinearMs:0.0} ms, mean difference {(double)sum / (3L * width * height):0.00} per colour; pictures a070-shrink-*.png in {_galleryDir}");
     }
 
     private static async Task NextSlidesChecks(FrmMain form, ListView list, Action<bool, string> Ok, Action<int> Pick, Func<SongSettings, string> Key, Func<bool> Fitted)
@@ -189,42 +233,108 @@ internal static partial class Program
                 form.OpenSearchHit(send: false);
                 return await Until(() => Gf.PreviewItem is { Type: "B", Source: ItemSource.HolyBible } && NextKey() != keyBefore, 10_000);
             }
+            if (await Chapter("시 23") && await Filled())
+                Log("LIVEVIEW", $"NOTE timing: '시 23' ({Gf.PreviewItem.TotalSlides} slides) filled in {form.NextSlidesFillTime?.TotalMilliseconds:0} ms: {form.NextSlidesTimes.Describe(form.NextSlidesFillTime)}");
             bool psalm = await Chapter("시 119");
             bool psalmFilled = await Filled();
             double fill = form.NextSlidesFillTime?.TotalMilliseconds ?? -1, longest = form.NextSlidesLongestDraw.TotalMilliseconds;
+            double visible = form.NextSlidesTimes.Visible?.TotalMilliseconds ?? -1;
             int psalmSlides = Gf.PreviewItem.TotalSlides;
             bool psalmCounted = psalm && psalmFilled && Canvases().Length == psalmSlides && Drawn();
             await Settle(300);
             GalleryShot(form, "FrmMain-a066-rows-chapter", "a066: '시 119' in the preview: its slides in the row (scrolled sideways)");
-            Log("LIVEVIEW", $"NOTE timing: '시 119' ({psalmSlides} slides) filled in {fill:0} ms, the longest slide {longest:0} ms");
-            Ok(psalmCounted && longest < 250,
-                $"'시 119' in the preview: {Canvases().Length} thumbnails for its {psalmSlides} slides, all drawn ({psalmCounted}) in {fill:0} ms; one slide took at most " +
-                $"{longest:0} ms (a key waits for one slide at most)");
+            Log("LIVEVIEW", $"NOTE timing: '시 119' ({psalmSlides} slides) filled in {fill:0} ms, the longest slide {longest:0} ms: {form.NextSlidesTimes.Describe(form.NextSlidesFillTime)}");
+            Ok(psalmCounted && longest < 250 && fill is >= 0 and <= 1500 && visible is >= 0 and <= 300,
+                $"'시 119' in the preview: {Canvases().Length} thumbnails for its {psalmSlides} slides, all drawn ({psalmCounted}) in {fill:0} ms (1500 at most), " +
+                $"those in view in {visible:0} ms (300 at most); one slide took at most {longest:0} ms (a key waits for one slide at most)");
+            if (previewScreen.NewCombinedImage is Image slidePicture && Canvases().FirstOrDefault() is { } first) ShrinkComparison(slidePicture, 2 * first.Width);
 
             // F11 during the drawing: sent at once (the drawing waits), the thumbnails then follow the preview.
             await Settle(SendRepeatGuard.Window + 200);
             bool other78 = await Chapter("시 78");
-            await Settle(150);
             bool drawing = Field<object>(form, "_nextSlidesJob") != null && form.NextSlidesFillTime == null;
             int selected = Gf.GetSelectedIndex(list);
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            Call(form, "btnToOutputMoveNext_Click", form, EventArgs.Empty);
-            long sendMs = watch.ElapsedMilliseconds;
+            // As a key comes: posted from another thread at some moment of the drawing; waited = until its handler starts.
+            var watch = new System.Diagnostics.Stopwatch();
+            long waited = -1, sendMs = -1;
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(7);
+                watch.Start();
+                form.BeginInvoke(() =>
+                {
+                    waited = watch.ElapsedMilliseconds;
+                    Call(form, "btnToOutputMoveNext_Click", form, EventArgs.Empty);
+                    sendMs = watch.ElapsedMilliseconds - waited;
+                });
+            });
+            await Until(() => sendMs >= 0, 10_000);
             await Settle(click + 500);
             Call(form, "RefreshLiveView");
             bool sent = Gf.OutputItem is { Type: "B", Source: ItemSource.HolyBible };
             bool afterFilled = await Filled();
             bool followed = afterFilled && Canvases().Length == Gf.PreviewItem.TotalSlides && (selected < 0 || Gf.PreviewItem.CurItemNo == selected + 1);
-            Log("LIVEVIEW", $"NOTE timing: F11 during the drawing of '시 78' took {sendMs} ms");
-            Ok(other78 && drawing && sent && followed,
-                $"F11 while '시 78''s slides are drawn ({drawing}) sends it ({sent}: {Gf.OutputItem.Title}, {sendMs} ms); the slides then follow the preview " +
-                $"({followed}: {Item()})");
+            Log("LIVEVIEW", $"NOTE timing: F11 during the drawing of '시 78' waited {waited} ms and took {sendMs} ms");
+            Ok(other78 && drawing && sent && followed && waited is >= 0 and <= 50,
+                $"F11 while '시 78''s slides are drawn ({drawing}) waits {waited} ms (50 at most) and sends it ({sent}: {Gf.OutputItem.Title}, {sendMs} ms); " +
+                $"the slides then follow the preview ({followed}: {Item()})");
             Call(form, "CloseUnifiedSearch");
+
+            // The next order item drawn ahead: with row 1's slides all there, row 2's are drawn into the cache; F11 then brings
+            // them whole (from the cache, in view at once).
+            Step("liveview next slides ahead");
+            Pick(0);
+            await Settle(click);
+            Call(form, "RefreshLiveView");
+            await Filled();
+            string firstKey = NextKey();
+            bool ahead = await Until(() => Field<object>(form, "_nextSlidesJob") == null && Field<string>(form, "_aheadFor")?.StartsWith(firstKey + "|") == true, 20_000);
+            await Settle(SendRepeatGuard.Window + 200);
+            watch.Restart();
+            Call(form, "btnToOutputMoveNext_Click", form, EventArgs.Empty);
+            long aheadSend = watch.ElapsedMilliseconds;
+            watch.Restart();
+            var inView = Canvases().Where(c => c.Visible && slides.ClientRectangle.IntersectsWith(c.Bounds)).ToList();
+            foreach (var c in inView) c.Update(); // painted now, as the next paint would
+            long aheadShown = watch.ElapsedMilliseconds;
+            bool whole = Gf.PreviewItem.CurItemNo == 2 && form.NextSlidesFillTime != null && form.NextSlidesTimes.FromCache && Drawn() && inView.Count > 0 && inView.All(c => c.ImageDone);
+            Log("LIVEVIEW", $"NOTE timing: drawn ahead ({ahead}); F11 took {aheadSend} ms, the next item's {inView.Count} thumbnails in view shown {aheadShown} ms after it: " +
+                form.NextSlidesTimes.Describe(form.NextSlidesFillTime));
+            if (!whole) Log("LIVEVIEW", $"NOTE the row loaded as drawn ahead against the preview: {AheadDifference()}");
+            Ok(ahead && whole && aheadShown <= 100,
+                $"with row 1's slides all there, row 2's are drawn ahead ({ahead}); F11 brings them whole from the cache ({whole}: {Item()}), those in view shown " +
+                $"{aheadShown} ms after it (100 at most; F11 itself {aheadSend} ms)");
+            await Settle(500);
             Pick(0);
             form.CopyPreviewToOutput(); // the output on row 1 again, as the next steps expect
             await Settle(800);
         }
         else Log("LIVEVIEW", "NOTE SKIPPED the chapter timing: no Bible open in the copy");
+
+        // What makes the preview's key differ from that of its row loaded as the ahead drawing loads it.
+        string AheadDifference()
+        {
+            var preview = Gf.PreviewItem;
+            var rows = Field<ListView>(form, "WorshipListItems")!.Items;
+            var loaded = (SongSettings)typeof(FrmMain).GetMethod("LoadOrderItem", BindingFlags.NonPublic | BindingFlags.Static)!
+                .Invoke(null, [rows, preview.CurItemNo - 1])!;
+            static string Text(object value) => value is System.Collections.IEnumerable list and not string ? string.Join(",", list.Cast<object>()) : $"{value}";
+            var differs = new System.Collections.Generic.List<string>();
+            void Compare(string name, object a, object b) { if (Text(a) != Text(b)) differs.Add($"{name}: '{Text(a)}' / '{Text(b)}'"); }
+            Compare("key", FrmMain.NextSlidesKey(preview), FrmMain.NextSlidesKey(loaded));
+            Compare("Title", preview.Title, loaded.Title);
+            Compare("CompleteLyrics", preview.CompleteLyrics.Length, loaded.CompleteLyrics.Length);
+            Compare("UseDefaultFormat", preview.UseDefaultFormat, loaded.UseDefaultFormat);
+            Compare("FontSizeFactor", preview.FontSizeFactor, loaded.FontSizeFactor);
+            Compare("Lines", preview.LyricsAndNotationsList.Items.Count, loaded.LyricsAndNotationsList.Items.Count);
+            Compare("PrevTitle", preview.PrevTitle, loaded.PrevTitle);
+            Compare("NextTitle", preview.NextTitle, loaded.NextTitle);
+            Compare("Slide", preview.Slide.Cast<int>().Take((preview.TotalSlides + 1) * preview.Slide.GetLength(1)), loaded.Slide.Cast<int>().Take((loaded.TotalSlides + 1) * loaded.Slide.GetLength(1)));
+            foreach (var field in typeof(SongFormat).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                Compare("Format." + field.Name, field.GetValue(preview.Format), field.GetValue(loaded.Format));
+            loaded.LyricsAndNotationsList.Dispose();
+            return differs.Count == 0 ? "the same" : string.Join("; ", differs);
+        }
         form.SetNextSlideRows(1);
         Call(form, "SaveLiveViewState");
         form.SetPreviewShown(true);
