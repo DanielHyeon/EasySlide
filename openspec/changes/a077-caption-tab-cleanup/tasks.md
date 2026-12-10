@@ -13,6 +13,7 @@ Start from main after a076 is merged and archived. Both apps. Most of the captio
   - "다음" with sync off on a song moves the output page.
   - Space on the caption tab steps, and does not show or hide.
   - The overlap warning shows.
+  - 결과(단위 테스트): `Axicultus.Tests/Shell/CaptionCleanupTests.cs` 3개를 3f1ebc49(a077-base 워크트리)에서 실행 — 2026-12-11 04:55:01–04:55:53, **3/3 FAIL** (다음: PagesAsked 기대 [1] 실제 [] / Space: Assert.True 실패(자막이 숨겨짐) / 겹침 경고: Assert.NotNull 실패). a077 브랜치에서는 3/3 PASS.
 
 ## 2. Caption tab (Axicultus.Captions, both apps)
 

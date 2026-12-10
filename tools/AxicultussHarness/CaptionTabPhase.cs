@@ -284,8 +284,8 @@ internal static partial class Program
                 string.Join(", ", Splitters.Select((name, i) => $"{name} saved {_splittersBefore[i]}, now {splitsAtStart[i]}")));
 
             // ---- F2 ----
-            Stage("captiontab F2");
             await A077SlidesRowOn(form); // a077: off at first; on for the a076 checks below
+            Stage("captiontab F2");
             string outputAtStart = Gf.OutputItem.Type + Gf.OutputItem.ItemID;
             var nextStrip = Field<Panel>(form, "_nextStrip")!;
             var nextThumb = Field<PictureBox>(form, "_nextThumb")!;

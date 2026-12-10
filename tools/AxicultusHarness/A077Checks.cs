@@ -70,6 +70,15 @@ internal static partial class Program
                 && SlidesRowSaved() == false,
             $"View > '{item?.Header}' is off at first: no slides row, no grip, nothing drawn or drawn ahead: {SlidesRows()}");
         SaveWindowPicture(_main, "a077-slides-row-off.png");
+        if (((FrameworkElement)_main.FindName("ShowStatusMenu")).Parent is MenuItem view)
+        {
+            view.IsSubmenuOpen = true;
+            await Settle(500);
+            if (view.Template.FindName("PART_Popup", view) is System.Windows.Controls.Primitives.Popup { Child: FrameworkElement menu })
+                SaveElementPicture(menu, "a077-view-menu.png");
+            view.IsSubmenuOpen = false;
+            await Settle(300);
+        }
         if (item == null) return;
 
         var watch = Stopwatch.StartNew();
