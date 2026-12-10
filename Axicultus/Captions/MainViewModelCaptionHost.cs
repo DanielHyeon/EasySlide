@@ -214,6 +214,17 @@ internal sealed class MainViewModelCaptionHost : ICaptionHost, ICaptionQueueReco
     /// <summary>The main window's ATEM media pool destination (made with the key screen).</summary>
     public CaptionAtemPool? AtemPool { get; }
 
+    /// <summary>The main window's ATEM camera switch, once made (MainWindow.StartAtem may come after the tab).</summary>
+    public Axicultus.Atem.AtemCameraSwitch? Atem
+    {
+        get;
+        internal set
+        {
+            field = value;
+            Raise(CaptionHostChange.Atem);
+        }
+    }
+
     (JsonElement[] Items, int Selected) ICaptionQueueRecovery.Capture() =>
         ([.. Main.Queue.Select(ToRecovery)], Main.SelectedItem == null ? -1 : Main.Queue.IndexOf(Main.SelectedItem));
 

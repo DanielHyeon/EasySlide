@@ -1119,26 +1119,29 @@ public sealed partial class CaptionConsoleTests
         return args.Handled;
     }
 
+    // a077: Space outside the text boxes is Next (it never shows or hides: F6, the switch and Esc do); a space typed into
+    // the caption, or one of a Hangul syllable being put together, is the text's.
     [Fact]
-    public Task SpaceShowsAndHidesTheCaptionOutsideTheTextBoxes() => WithConsole((console, session, _) =>
+    public Task SpaceStepsOutsideTheTextBoxesAndEscHides() => FakeCaptionHost.WithConsole(async (console, session, host, _) =>
     {
         var editor = Assert.IsType<CaptionConsoleViewModel>(console.DataContext);
+        host.Show(Verses, ThreeVerses, 0);
+        await Pump(console, 300);
         Assert.False(Press(console.Draft, Key.Space)); // a space typed into the caption
-        Assert.False(session.Visible);
-        Assert.True(Press(console, Key.Space));
-        Assert.True(session.Visible);
-        Assert.True(Press(console, Key.Space));
-        Assert.False(session.Visible);
-        editor.IsComposing = true; // a Hangul syllable being put together
+        editor.IsComposing = true;
         Assert.False(Press(console, Key.Space));
         Assert.False(Press(console, Key.ImeProcessed));
-        Assert.False(session.Visible);
         editor.IsComposing = false;
+        Assert.Empty(host.PagesAsked);
         Assert.True(Press(console, Key.Space));
+        await Pump(console, 200);
+        Assert.Equal([1], host.PagesAsked); // a step
+        Assert.False(session.Visible); // the caption not shown
+        console.ToggleOnAir();
+        await Pump(console, 100);
         Assert.True(session.Visible);
         Assert.True(Press(console, Key.Escape));
         Assert.False(session.Visible);
-        return Task.CompletedTask;
     });
 
     [Fact]
@@ -1294,7 +1297,7 @@ public sealed partial class CaptionConsoleTests
             Assert.NotNull(console.Settings.FindName(name));
         }
         Assert.Empty(Descendants(console).OfType<PasswordBox>());
-        foreach (var name in new[] { "LinesBox", "ScoreSizeBox", "BoxCheck", "ToCamera", "ToObs", "ObsLabel", "SyncShow", "StepStrip" })
+        foreach (var name in new[] { "LinesBox", "ScoreSizeBox", "BoxCheck", "ToCamera", "ToObs", "StatusChips", "ScopeTrack", "StepStrip" })
             Assert.NotNull(console.FindName(name));
         Assert.NotNull(console.Strip.FindName("AirButton")); // on the tab strip
         Assert.False(console.Settings.IsVisible);

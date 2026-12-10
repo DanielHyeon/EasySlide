@@ -1,5 +1,6 @@
 # The caption text keys (Area.Key) as they were in the WPF app before a046 moved them to Axicultus.Captions: the
 # English and the Korean resources each had exactly these. CaptionLibraryTests checks the library still has them.
+# a077 took out the sync check box's four (SyncOff, SyncShort, SyncShow, SyncShowTip): the "자막만 넘김 | 화면도 넘김" bar replaced it.
 CaptionConsole.AirHidden
 CaptionConsole.AirStandby
 CaptionConsole.AirTip
@@ -132,10 +133,6 @@ CaptionConsole.StepRow
 CaptionConsole.StepSlide
 CaptionConsole.StepsDeck
 CaptionConsole.StepsPages
-CaptionConsole.SyncOff
-CaptionConsole.SyncShort
-CaptionConsole.SyncShow
-CaptionConsole.SyncShowTip
 CaptionConsole.Tab
 CaptionConsole.TabName
 CaptionConsole.Take

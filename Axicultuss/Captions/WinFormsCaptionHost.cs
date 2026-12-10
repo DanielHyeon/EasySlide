@@ -273,6 +273,17 @@ internal sealed class WinFormsCaptionHost : ICaptionHost, IDisposable
     /// <summary>The main form's ATEM media pool destination (FrmMain.StartCaptions makes it with the session).</summary>
     public CaptionAtemPool? AtemPool { get; internal set; }
 
+    /// <summary>The main form's ATEM camera switch, once made (FrmMain.StartAtem may come after the captions).</summary>
+    public Axicultus.Atem.AtemCameraSwitch? Atem
+    {
+        get;
+        internal set
+        {
+            field = value;
+            Raise(CaptionHostChange.Atem);
+        }
+    }
+
     public void WriteError(string action, Exception error)
     {
         try { _commands.WriteError(action, error); }

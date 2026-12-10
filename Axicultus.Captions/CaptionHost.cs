@@ -68,6 +68,8 @@ public enum CaptionHostChange
     PreviewPanel,
     /// <summary><see cref="ICaptionHost.Picked"/>.</summary>
     Picked,
+    /// <summary><see cref="ICaptionHost.Atem"/> was made (it may come after the tab).</summary>
+    Atem,
 }
 
 /// <summary>A song of the song database (the read lyrics are put right from it, <see cref="SongLyrics"/>).</summary>
@@ -235,6 +237,12 @@ public interface ICaptionHost
     /// tab then offers only the key screen). Read once, when the tab is made.
     /// </summary>
     CaptionAtemPool? AtemPool => null;
+
+    /// <summary>
+    /// The ATEM camera switch (a052), whose settings window holds the tab's "ATEM captions" card and whose status is the
+    /// tab's ATEM chip (a077); null while the host has none (<see cref="CaptionHostChange.Atem"/> when it comes).
+    /// </summary>
+    Axicultus.Atem.AtemCameraSwitch? Atem => null;
 
     /// <summary>Records a failure the operator is not shown at once (the host's error log).</summary>
     void WriteError(string action, Exception error);

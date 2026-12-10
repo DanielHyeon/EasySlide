@@ -78,7 +78,7 @@ public partial class CaptionConsole : UserControl
         PreviewCaption.Fit(new Size(1920, 1080));
         HeldCaption.Fit(new Size(1920, 1080));
         // before the window's own, or the camera bindings look at the editor first
-        CameraPreview.DataContext = CameraStatus.DataContext = Settings.CameraControls.DataContext = _camera;
+        CameraPreview.DataContext = Settings.CameraControls.DataContext = _camera;
         if (host.ToggleOutputCamera == null) Settings.ToggleCameraButton.Visibility = Visibility.Collapsed; // (no output camera to turn)
         WatchColumn();
         DataContext = _editor;
@@ -127,9 +127,14 @@ public partial class CaptionConsole : UserControl
         PreviewKeyDown += OnKey;
         _host.Changed += HostChanged;
         _captions.PropertyChanged += CaptionChanged;
+        MakeChips();
         WireKeyScreen();
+        WireAtem();
         UpdateHeld();
         ShowChosenColor();
+        ShowScope();
+        ShowOverlap();
+        ShowLook();
         Loaded += LoadRecovery;
         if (captions.Deck is { } deck) ShowDeck(deck, captions.CurrentSlide, captions.BoxKey is { Length: > 0 } key ? key : CaptionDeck.AllTextKey);
     }
@@ -169,6 +174,7 @@ public partial class CaptionConsole : UserControl
                 UpdateScore();
                 break;
             case CaptionHostChange.PreviewPanel: UpdateScore(); break;
+            case CaptionHostChange.Atem: WireAtem(); break;
         }
         TellSinging();
     }
@@ -222,6 +228,7 @@ public partial class CaptionConsole : UserControl
 
     private void CameraChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(CameraOwnership.Status)) ShowObsChip(); // (the camera preview's line in the OBS chip's details)
         if (e.PropertyName == nameof(CameraOwnership.ObsOwnsCamera))
         {
             _camera.Preview = null;
@@ -289,6 +296,9 @@ public partial class CaptionConsole : UserControl
             UpdateSteps(); // the next preview in the new look
             ShowChosenColor();
             ShowKeyScreen();
+            ShowScope();
+            ShowOverlap();
+            ShowLook();
         }
         if (e.PropertyName is nameof(CaptionSession.CurrentSlide) or nameof(CaptionSession.Following))
         {
@@ -316,7 +326,7 @@ public partial class CaptionConsole : UserControl
                 _recoverable = await reading;
             }
             if (_closed) return;
-            RecoverButton.IsEnabled = _recoverable != null;
+            RecoverButton.IsEnabled = RecoverNowButton.IsEnabled = _recoverable != null;
             ShowRecoveryHint();
             if (_recoverable != null) _revision = Math.Max(_revision, _recoverable.Revision);
         }
@@ -327,9 +337,9 @@ public partial class CaptionConsole : UserControl
         }
     }
 
-    // The hint of a recovery on offer: a line of its own (the status line is cleared as the tab follows the screen), until
-    // the operator has recovered.
-    private void ShowRecoveryHint() => RecoveryHint.Visibility = _recoverable != null && !_recovered ? Visibility.Visible : Visibility.Collapsed;
+    // The hint of a recovery on offer with its button: a line of its own (the status line is cleared as the tab follows the
+    // screen), until the operator has recovered.
+    private void ShowRecoveryHint() => RecoveryRow.Visibility = _recoverable != null && !_recovered ? Visibility.Visible : Visibility.Collapsed;
 
     private bool _recovered;
     private bool _savedOwn; // this tab has saved a recovery of its own
@@ -623,10 +633,12 @@ public partial class CaptionConsole : UserControl
         _rowShown = false;
         if (!ScoreOn || ScreenMode.IsChecked != true || !_captions.Following || _captions.Deck is not { } deck)
         {
-            ScoreRowLabel.Text = _captions.Following && _captions.Deck != null ? CaptionText.Format("CaptionConsole", "DeckSlide", _captions.CurrentSlide, _captions.Deck.Slides.Length)
-                : _captions.Mirroring ? (_host.OutputItem?.Title is { Length: > 0 } title ? title : CaptionText.Get("CaptionConsole", "ScreenText")) : "";
-            // the deck name only while it is followed; its line stays, so the list below does not move from item to item
-            DeckLabel.Visibility = _captions.Following ? Visibility.Visible : Visibility.Hidden;
+            // (a song's, passage's or text's page, "caption 3/7", is the steps' to say: UpdateSteps)
+            ScoreRowLabel.Text = _captions.Following && _captions.Deck != null ? CaptionText.Format("CaptionConsole", "DeckSlide", _captions.CurrentSlide, _captions.Deck.Slides.Length) : "";
+            ItemLabel.Text = _captions.Mirroring ? (_host.OutputItem?.Title is { Length: > 0 } title ? title : CaptionText.Get("CaptionConsole", "ScreenText")) : "\u00A0";
+            // the deck name while it is followed, else the item; the line stays, so nothing moves from item to item
+            DeckLabel.Visibility = _captions.Following ? Visibility.Visible : Visibility.Collapsed;
+            ItemLabel.Visibility = _captions.Following ? Visibility.Collapsed : Visibility.Visible;
             _captions.SetImage(null);
             return;
         }
@@ -685,6 +697,7 @@ public partial class CaptionConsole : UserControl
         _captions.SetImage(cropped, withText, rowLyrics);
         _rowShown = true;
         DeckLabel.Visibility = Visibility.Visible;
+        ItemLabel.Visibility = Visibility.Collapsed;
         ScoreRowLabel.Text = found ? CaptionText.Format("CaptionConsole", "ScoreRowFound", _captions.CurrentSlide, deck.Slides.Length, _scoreRow + 1, rows)
             : CaptionText.Format("CaptionConsole", _scoreRow == 0 ? "ScoreTopHalf" : "ScoreBottomHalf", _captions.CurrentSlide, deck.Slides.Length);
         Status.Text = ""; // the row is on the card above
@@ -1340,12 +1353,17 @@ public partial class CaptionConsole : UserControl
         if (!_obsFieldsRead && File.Exists(_obs.ProfilePath))
         {
             string notice = CaptionText.Get("CaptionConsole", "ObsUnreadConnectSaves");
-            ObsLabel.Text = ObsLabel.Text.Length > 0 ? ObsLabel.Text + " · " + notice : notice;
+            _obsNotice = notice;
+            ShowObsChip();
             Settings.SettingsStatus.Text = notice;
             return;
         }
         if (_obs.HasSavedPassword || _obs.AutoConnect || File.Exists(_obs.ProfilePath)) await ConnectAsync();
-        else ObsLabel.Text = CaptionText.Get("CaptionConsole", "ObsConnectInSettings");
+        else
+        {
+            _obsNotice = CaptionText.Get("CaptionConsole", "ObsConnectInSettings");
+            ShowObsChip();
+        }
     }
 
     private async Task StartServerAsync()
@@ -1504,39 +1522,72 @@ public partial class CaptionConsole : UserControl
         if (ScoreSizeBox.SelectedIndex >= 0) _captions.ScoreSize = ScoreSizeBox.SelectedIndex;
     }
 
+    // Next and Previous (Space, the arrows) always take a step (a077). A deck: its score rows, then its slides (with "screen
+    // too" the output screen turns and the caption follows it). A song, passage or text: the output column turns a page, as
+    // a picked step does, whatever the choice. A step that cannot be taken says why under the buttons, in red.
     private async void Step(int change)
     {
+        if (ScreenMode.IsChecked != true) return; // (typing: no steps)
         // A score goes row by row, then to the next slide's first row.
         int next = _scoreRow + change;
-        if (_captions.Following && _rowShown && next >= 0 && next < _scoreRows) { SetScoreRow(next); return; }
-        if (_captions.SyncShow)
+        if (_captions.Following && _rowShown && next >= 0 && next < _scoreRows) { SetScoreRow(next); ShowStepProblem(null); return; }
+        if (FollowingDeck)
         {
-            // Sync: the output screen turns (a slide, a page of a song or passage) and the caption follows it.
+            var deck = _captions.Deck!;
+            string end = change > 0 ? "StepLastSlide" : "StepFirstSlide";
+            if (!_captions.SyncShow)
+            {
+                int to = _captions.CurrentSlide + change;
+                if (to < 1 || to > deck.Slides.Length) { ShowStepProblem(end); return; }
+                _captions.MoveToSlide(to);
+                Changed();
+                ShowStepProblem(null);
+                return;
+            }
             int direction = change > 0 ? 1 : -1;
             // (a key's handler: a step the host cannot take, PowerPoint not answering, is told, never left to end the app)
             try
             {
-                if (!_host.CanStepOutput(direction)) { Status.Text = CaptionText.Get("CaptionConsole", change > 0 ? "NoNextSlide" : "NoPreviousSlide"); return; }
+                // (at the deck's end, or a show window that cannot turn now)
+                if (!_host.CanStepOutput(direction))
+                {
+                    ShowStepProblem((change > 0 ? _captions.CurrentSlide >= deck.Slides.Length : _captions.CurrentSlide <= 1) ? end : "StepNotTurned");
+                    return;
+                }
                 await _host.StepOutputAsync(direction);
+                if (!_closed) ShowStepProblem(null);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
                 _host.WriteError("step caption output", ex);
-                if (!_closed) Status.Text = CaptionText.Format("CaptionConsole", "StepFailed", ex.Message);
+                if (!_closed) ShowStepProblem("StepFailed", ex.Message);
             }
             return;
         }
-        if (!_captions.Following) { Status.Text = CaptionText.Get("CaptionConsole", "SyncOff"); return; }
-        _captions.MoveToSlide(_captions.CurrentSlide + change);
-        Changed();
+        var pages = _captions.Mirroring ? _host.OutputPages : [];
+        if (pages.Count == 0) { ShowStepProblem(_host.OutputItem == null ? "StepEmpty" : "StepNoSteps"); return; }
+        int at = pages.TakeWhile(page => !page.IsCurrent).Count(), target = (at < pages.Count ? at : change > 0 ? -1 : pages.Count) + change;
+        if (target < 0 || target >= pages.Count) { ShowStepProblem(change > 0 ? "StepLastPage" : "StepFirstPage"); return; }
+        _host.GoToOutputPage(pages[target].Index);
+        ShowStepProblem(null);
+        UpdateSteps(); // (a page the panel did not turn to: the strip shows the page it is on)
+    }
+
+    /// <summary>Why the last step could not be taken (empty when it was).</summary>
+    internal string StepProblemText => StepProblem.Text;
+
+    private void ShowStepProblem(string? key, params object[] args)
+    {
+        StepProblem.Text = key == null ? "" : args.Length > 0 ? CaptionText.Format("CaptionConsole", key, args) : CaptionText.Get("CaptionConsole", key);
+        StepProblem.Visibility = key == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private async void ConnectObs(object sender, RoutedEventArgs e) => await ConnectAsync();
 
     private async Task ConnectAsync()
     {
-        if (!int.TryParse(Port.Text, out int port) || port is < 1 or > 65535) { ObsLabel.Text = Told = CaptionText.Get("CaptionConsole", "CheckPort"); return; }
+        if (!int.TryParse(Port.Text, out int port) || port is < 1 or > 65535) { Told = CaptionText.Get("CaptionConsole", "CheckPort"); return; }
         try
         {
             await _obs.ConfigureAsync(Host.Text, port, Password.Password, AutoObs.IsChecked == true,
@@ -1546,7 +1597,8 @@ public partial class CaptionConsole : UserControl
             // obs.json holds these values now: the notice of settings not read is over (a050 design 28)
             string unread = CaptionText.Get("CaptionConsole", "ObsUnreadConnectSaves");
             if (Settings.SettingsStatus.Text == unread) Settings.SettingsStatus.Text = "";
-            ObsLabel.Text = ObsLabel.Text.Replace(" · " + unread, "").Replace(unread, "");
+            _obsNotice = null;
+            ShowObsChip();
             await StartServerAsync();
         }
         catch (Exception ex) { Told = ex.Message; }
@@ -1554,9 +1606,7 @@ public partial class CaptionConsole : UserControl
 
     private void ShowObsStatus(ObsStatus status)
     {
-        // (most messages already start with OBS: "OBS …", not "OBS OBS …")
-        string message = status.Message.StartsWith("OBS", StringComparison.Ordinal) ? status.Message : "OBS " + status.Message;
-        ObsLabel.Text = (status.Connected ? "● " : "") + message + (status.Scene.Length > 0 ? " · " + status.Scene : "");
+        ShowObsChip();
         if (Scenes.Items.Cast<string>().SequenceEqual(status.Scenes)) return;
         Scenes.ItemsSource = status.Scenes;
         Scenes.SelectedItem = status.Scene;
@@ -1611,6 +1661,12 @@ public partial class CaptionConsole : UserControl
         _captions.PropertyChanged -= CaptionChanged;
         if (_key != null) _key.Changed -= KeyScreenChanged; // (the host ends the key screen itself, with the captions)
         if (_pool != null) _pool.Changed -= KeyScreenChanged; // (and the media pool)
+        if (_atem != null)
+        {
+            _atem.StatusChanged -= ShowAtemChip;
+            _atem.SettingsOpening -= AddAtemCard;
+        }
+        if (AtemCard.Parent is ContentControl holder) holder.Content = null; // (an open ATEM settings window lets the card go)
         _live.Changed -= LiveChanged;
         if (!Settings.IsClosed) Settings.Close();
         // The last write runs on a pool thread. Finish before the process can exit.

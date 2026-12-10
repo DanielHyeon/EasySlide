@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using System.Windows;
 using Axicultus.Wpf.Captions;
 using Xunit;
 
@@ -236,7 +237,8 @@ public sealed partial class CaptionConsoleTests
         singing.Sing(0.5, 1);
         await Pump(console, 100);
         Assert.Empty(host.PagesAsked); // not sung far enough
-        Assert.EndsWith("50%", (string)console.AutoNext.Content);
+        Assert.EndsWith("50%", console.ListeningText.Text); // the "listening" band under the steps
+        Assert.Equal(Visibility.Visible, console.ListeningBand.Visibility);
         singing.Sing(0.8, 1);
         singing.Sing(0.9, 1); // (the same caption again: turned from once)
         await Pump(console, 300);
@@ -257,6 +259,7 @@ public sealed partial class CaptionConsoleTests
         console.AutoNext.IsChecked = false;
         Assert.True(singing.Disposed);
         Assert.Equal(CaptionText.Get("CaptionConsole", "AutoNextShort"), console.AutoNext.Content);
+        Assert.Equal(Visibility.Collapsed, console.ListeningBand.Visibility);
 
         // Turned on again: the new listener's first caption is followed.
         var again = new FakeSinging();
@@ -277,7 +280,10 @@ public sealed partial class CaptionConsoleTests
         console.AutoNext.IsChecked = true;
         await Pump(console, 200);
         Assert.False(console.AutoNext.IsChecked);
-        Assert.Equal(CaptionText.Format("CaptionConsole", "SingingFailed", "no recording device"), console.Status.Text);
+        // told on the record chip (one problem, one place), not in the status line
+        Assert.Equal((ChipState.Problem, CaptionText.Get("CaptionConsole", "ChipRecordFailed"), "no recording device"),
+            (console.RecordChip.State, console.RecordChip.Text, console.RecordChip.Detail));
+        Assert.Equal("", console.Status.Text);
 
         var singing = new FakeSinging();
         console.StartSinging = (_, _) => Task.FromResult<ISingingListener>(singing);
@@ -287,6 +293,6 @@ public sealed partial class CaptionConsoleTests
         await Pump(console, 200);
         Assert.False(console.AutoNext.IsChecked);
         Assert.True(singing.Disposed);
-        Assert.Equal(CaptionText.Format("CaptionConsole", "SingingFailed", "device removed"), console.Status.Text);
+        Assert.Equal((ChipState.Problem, "device removed"), (console.RecordChip.State, console.RecordChip.Detail));
     });
 }

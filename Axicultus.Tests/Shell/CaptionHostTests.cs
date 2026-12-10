@@ -176,13 +176,15 @@ public sealed partial class CaptionConsoleTests
         host.Show(Verses, ThreeVerses, 0);
         await Pump(console, 200);
         Assert.Equal(("첫째 절", false, ""), (session.ReadyText, session.Visible, session.PublicText));
-        Assert.Equal("세 절 찬양", console.ScoreRowLabel.Text); // the item's title on the card
+        // the place large, the item's title small under it (a077)
+        Assert.Equal((CaptionText.Format("CaptionConsole", "CaptionPosition", 1, 3), "세 절 찬양"), (console.ScoreRowLabel.Text, console.ItemLabel.Text));
         console.ToggleOnAir();
         await Pump(console, 100);
         Assert.Equal((true, "첫째 절"), (session.Visible, session.PublicText));
         host.GoToOutputPage(1); // the host's own turn of its output
         await Pump(console, 200);
         Assert.Equal("둘째 절", session.PublicText);
+        Assert.Equal(CaptionText.Format("CaptionConsole", "CaptionPosition", 2, 3), console.ScoreRowLabel.Text);
         host.Show(new("text:empty", "빈 글", CaptionItemKind.Text), [""], 0);
         await Pump(console, 200);
         Assert.Equal("", session.PublicText);
@@ -496,7 +498,7 @@ public sealed class CaptionDefaultLookTests(Xunit.Abstractions.ITestOutputHelper
         var look = CaptionTheme.Defaults(dark);
         string[] keys = [.. look.Keys.OfType<string>().Where(key => key.StartsWith("Brush.", StringComparison.Ordinal)
             || key.StartsWith("Font.", StringComparison.Ordinal) || key.StartsWith("Type.", StringComparison.Ordinal))];
-        Assert.Equal(24, keys.Length);
+        Assert.Equal(27, keys.Length);
         await CaptionConsoleTests.ClickAsync(console.SettingsButton);
         Assert.True(console.Settings.IsVisible);
         foreach (FrameworkElement part in new FrameworkElement[] { console, console.Strip, console.Settings })

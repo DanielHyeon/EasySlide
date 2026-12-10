@@ -60,7 +60,7 @@ public partial class FrmMain : ICaptionCommands
             // (the WPF dispatcher's exceptions are caught from Form1_Load on, before the ATEM row and these)
             _captionPicks = new WorshipListPicks(WorshipListItems, SystemInformation.DoubleClickTime);
             _globalShortcuts.TypingInCaptions = () => IsCaptionTextInput(SwInput.Keyboard.FocusedElement, _captionConsole, _captionConsole?.Settings);
-            _captionHost = new WinFormsCaptionHost(this);
+            _captionHost = new WinFormsCaptionHost(this) { Atem = _atem }; // (or once StartAtem has made it)
             string folder = _captionHost.StorageFolder;
             _captionSession = NewCaptionSession(_captionHost.Live, Path.Combine(folder, "caption-style.json"));
             // The camera caption on the congregation screen follows the state the host polls and the session's caption
@@ -220,6 +220,7 @@ public partial class FrmMain : ICaptionCommands
         }
         splitContainerOutput.Visible = !captions;
         SetNextSlidesTabStop(!captions);
+        if (_atem is { } atem) Guard("ATEM: show the row's status dot", () => atem.Row.StatusDotShown = !captions); // (a077: the ATEM chip says it)
         // a076: the next slides' rows changed under the caption tab: the live picture fitted to the column now shown.
         if (!captions) FitOutputPictureIfPending();
         // The output column back at another size (the window changed while it was hidden): its deck's thumbnails, which
@@ -305,7 +306,7 @@ public partial class FrmMain : ICaptionCommands
     };
 
     // Before the caption tab sees a key: one a global hook acts on is left to the hook (a step, a list's or a button's
-    // move, the on-air switch); in a text box it is the text's, as in every box of the app.
+    // move, Space as the tab's Next: a077); in a text box it is the text's, as in every box of the app.
     private void CaptionTabKey(object sender, SwInput.KeyEventArgs e)
     {
         if (e.OriginalSource is Sw.Controls.Primitives.TextBoxBase or Sw.Controls.PasswordBox) return;

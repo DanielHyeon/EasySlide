@@ -8,17 +8,17 @@
   <data name="AirHidden" xml:space="preserve"><value>자막 숨김 · 눌러서 내보내기 (F6)</value></data>
   <data name="AirVisible" xml:space="preserve"><value>자막 나가는 중 · 눌러서 숨김 (F6)</value></data>
   <data name="AirStandby" xml:space="preserve"><value>자막 대기 · 화면 꺼짐 (F6)</value></data>
-  <data name="AirTip" xml:space="preserve"><value>자막을 카메라·OBS에 내보내거나 숨깁니다. 본창 어디서나 F6, 자막 탭에서는 Space도 되고 Esc는 숨깁니다.</value></data>
+  <data name="AirTip" xml:space="preserve"><value>자막을 카메라·OBS에 내보내거나 숨깁니다. 본창 어디서나 F6이고, 자막 탭에서 Esc는 숨깁니다. 자막 탭의 Space는 "다음"입니다.</value></data>
   <data name="LiveTab" xml:space="preserve"><value>라이브</value></data>
   <data name="Tab" xml:space="preserve"><value>자막</value></data>
   <data name="TabName" xml:space="preserve"><value>카메라 자막 탭</value></data>
   <data name="Destinations" xml:space="preserve"><value>내보낼 곳</value></data>
-  <data name="ToCamera" xml:space="preserve"><value>카메라</value></data>
-  <data name="ToCameraTip" xml:space="preserve"><value>송출 화면의 카메라 하단 자막</value></data>
+  <data name="ToCamera" xml:space="preserve"><value>앞 스크린</value></data>
+  <data name="ToCameraTip" xml:space="preserve"><value>PC 송출 화면(앞 스크린) 아래쪽의 자막. 송출 화면의 웹캠 그림 위에도 나옵니다.</value></data>
   <data name="ToObsTip" xml:space="preserve"><value>OBS 브라우저 소스 (http://127.0.0.1:17948/)</value></data>
   <data name="ObsNotConnected" xml:space="preserve"><value>OBS 연결 전</value></data>
-  <data name="Settings" xml:space="preserve"><value>설정…</value></data>
-  <data name="SettingsTip" xml:space="preserve"><value>OBS 연결 · 카메라 · 씬 단축키 · 브라우저 소스 · 복구 · PPT 세부 조정</value></data>
+  <data name="Settings" xml:space="preserve"><value>자막 설정…</value></data>
+  <data name="SettingsTip" xml:space="preserve"><value>OBS 연결 · 카메라 · 씬 단축키 · 브라우저 소스 · 복구 · PPT 세부 조정 (ATEM은 ATEM 줄의 "ATEM 설정")</value></data>
   <data name="FollowScreen" xml:space="preserve"><value>화면 따라가기</value></data>
   <data name="FollowScreenTip" xml:space="preserve"><value>송출 화면(라이브가 아니어도 송출 칸)의 PPT · 찬양 · 성경 · 텍스트를 자막으로 따라갑니다. 송출 중이 아닐 때는 자막 탭에서 예배 순서 항목을 고르면 그 항목이 송출 칸에 올라옵니다.</value></data>
   <data name="DirectInput" xml:space="preserve"><value>직접 입력</value></data>
@@ -27,23 +27,20 @@
   <data name="Instant" xml:space="preserve"><value>입력하는 대로 보내기</value></data>
   <data name="InstantTip" xml:space="preserve"><value>한글은 글자가 완성될 때마다 보냅니다. Enter로 확정하면 입력 칸이 비워지고 자막은 다음 입력까지 유지됩니다.</value></data>
   <data name="ShowAuto" xml:space="preserve"><value>자동</value></data>
-  <data name="ShowAutoTip" xml:space="preserve"><value>슬라이드마다 악보 그림이 있으면 악보를, 없으면 자막을 보냅니다. (1)</value></data>
-  <data name="ShowText" xml:space="preserve"><value>자막</value></data>
+  <data name="ShowAutoTip" xml:space="preserve"><value>슬라이드마다 악보 그림이 있으면 악보를, 없으면 글자를 보냅니다. (1)</value></data>
+  <data name="ShowText" xml:space="preserve"><value>글자</value></data>
   <data name="ShowTextTip" xml:space="preserve"><value>글자만 보냅니다. (2)</value></data>
   <data name="ShowScore" xml:space="preserve"><value>악보</value></data>
   <data name="ShowScoreTip" xml:space="preserve"><value>PPT 악보를 줄(오선과 그 아래 가사)로 나누어 한 줄씩 보냅니다. (3)</value></data>
-  <data name="ShowScoreText" xml:space="preserve"><value>악보+자막</value></data>
+  <data name="ShowScoreText" xml:space="preserve"><value>악보+글자</value></data>
   <data name="ShowScoreTextTip" xml:space="preserve"><value>악보 한 줄 아래에 그 줄의 가사를 함께 보냅니다. (4)</value></data>
   <data name="Previous" xml:space="preserve"><value>이전</value></data>
   <data name="PreviousTip" xml:space="preserve"><value>이전 줄 / 이전 슬라이드 (← ↑)</value></data>
   <data name="Next" xml:space="preserve"><value>다음</value></data>
-  <data name="NextTip" xml:space="preserve"><value>다음 줄 / 다음 슬라이드 (→ ↓)</value></data>
-  <data name="SyncShow" xml:space="preserve"><value>이전·다음으로 송출 화면도 넘기기 (싱크)</value></data>
-  <data name="SyncShowTip" xml:space="preserve"><value>켜면 이전/다음이 송출 화면(PPT 슬라이드, 찬양·성경 페이지)을 넘기고 자막이 따라갑니다. 악보는 그 장의 줄을 다 보낸 뒤 다음 장으로 넘깁니다.</value></data>
-  <data name="SyncShort" xml:space="preserve"><value>싱크</value></data>
+  <data name="NextTip" xml:space="preserve"><value>다음 단계 (→ ↓ Space)</value></data>
   <data name="AutoNext" xml:space="preserve"><value>가사를 80% 부르면 다음 자막으로 자동 넘기기</value></data>
   <data name="AutoNextTip" xml:space="preserve"><value>켜면 PC의 기본 녹음 장치로 찬양 소리를 듣고, 지금 자막의 가사를 80% 부르면 다음 자막으로 넘깁니다(찬양·성경은 송출 화면의 페이지도 넘어갑니다). 처음 켤 때 인식 모델(약 230MB)을 한 번 내려받습니다. 잘못 넘어가면 끄고 직접 넘기세요.</value></data>
-  <data name="AutoNextShort" xml:space="preserve"><value>자동 넘김</value></data>
+  <data name="AutoNextShort" xml:space="preserve"><value>찬양 듣고 넘기기</value></data>
   <data name="SingingStarting" xml:space="preserve"><value>찬양 듣기를 준비하는 중…</value></data>
   <data name="SingingFetching" xml:space="preserve"><value>찬양 인식 모델을 내려받는 중… {0}%</value></data>
   <data name="SingingOn" xml:space="preserve"><value>찬양을 듣는 중 · 가사를 80% 부르면 다음 자막으로 넘깁니다</value></data>
@@ -119,7 +116,6 @@
   <data name="SendPickedFailed" xml:space="preserve"><value>고른 항목을 송출 칸에 올리지 못했습니다 · {0}</value></data>
   <data name="ObsUnreadConnectSaves" xml:space="preserve"><value>저장된 OBS 설정을 읽지 못했습니다. 연결을 누르면 지금 자막 설정 창의 값으로 저장됩니다.</value></data>
   <data name="NoPreviousSlide" xml:space="preserve"><value>송출 화면에 이전 장이 없습니다.</value></data>
-  <data name="SyncOff" xml:space="preserve"><value>송출 화면을 같이 넘기려면 싱크를 켜세요. 끄면 PPT 자막만 넘깁니다.</value></data>
   <data name="CheckPort" xml:space="preserve"><value>OBS 포트를 확인하세요.</value></data>
   <data name="SourceLocalOnly" xml:space="preserve"><value>자막 소스는 OBS가 이 PC에서 실행될 때만 넣을 수 있습니다 (주소 127.0.0.1).</value></data>
   <data name="ConnectFirst" xml:space="preserve"><value>먼저 OBS에 연결하세요.</value></data>
@@ -171,8 +167,8 @@
   <data name="Connecting" xml:space="preserve"><value>OBS 연결 중</value></data>
   <data name="QueueRecoverySaveFailed" xml:space="preserve"><value>예배 순서 복구본 저장 실패 · {0}</value></data>
   <data name="ToKey" xml:space="preserve"><value>키 화면</value></data>
-  <data name="ToKeyTip" xml:space="preserve"><value>자막 설정에서 고른 모니터에 키 색 바탕과 자막만 띄웁니다 (ATEM 키어용)</value></data>
-  <data name="ToKeyNoMonitorTip" xml:space="preserve"><value>먼저 자막 설정(⚙)에서 키 화면 모니터를 고르세요</value></data>
+  <data name="ToKeyTip" xml:space="preserve"><value>ATEM 설정에서 고른 모니터에 키 색 바탕과 자막만 띄웁니다 (ATEM 키어용)</value></data>
+  <data name="ToKeyNoMonitorTip" xml:space="preserve"><value>먼저 ATEM 설정(ATEM 줄의 ⚙)의 "ATEM 자막" 칸에서 키 화면 모니터를 고르세요</value></data>
   <data name="KeyMissing" xml:space="preserve"><value>키 화면: 모니터 {0}이(가) 연결되어 있지 않아 띄우지 않았습니다.</value></data>
   <data name="KeyOnMainWindow" xml:space="preserve"><value>키 화면: 본창이 모니터 {0}에 있어 띄우지 않았습니다.</value></data>
   <data name="KeyOnOutput" xml:space="preserve"><value>키 화면: 모니터 {0}은(는) 회중 송출 화면이라 띄우지 않았습니다.</value></data>
@@ -180,11 +176,59 @@
   <data name="KeyOnOtherOutput" xml:space="preserve"><value>키 화면: 모니터 {0}은(는) 앱의 다른 출력 화면(무대·가사 모니터)이라 띄우지 않았습니다.</value></data>
   <data name="KeyNotInPlace" xml:space="preserve"><value>키 화면: 창을 모니터 {0} 전체에 맞춰 둘 수 없어 닫았습니다.</value></data>
   <data name="ToPool" xml:space="preserve"><value>ATEM 미디어 풀</value></data>
-  <data name="ToPoolTip" xml:space="preserve"><value>자막을 그림으로 ATEM 미디어 풀에 올리고 키어로 방송 위에 얹습니다 (키어와 슬롯은 자막 설정 ⚙에서). USB든 네트워크든 ATEM Software Control(SDK)이 설치되어 있어야 합니다</value></data>
+  <data name="ToPoolTip" xml:space="preserve"><value>자막을 그림으로 ATEM 미디어 풀에 올리고 키어로 방송 위에 얹습니다 (키어와 슬롯은 ATEM 설정 ⚙의 "ATEM 자막" 칸에서). USB든 네트워크든 ATEM Software Control(SDK)이 설치되어 있어야 합니다</value></data>
   <data name="PoolNotConnected" xml:space="preserve"><value>ATEM 미디어 풀: ATEM이 연결되어 있지 않습니다.</value></data>
   <data name="PoolUsbOnly" xml:space="preserve"><value>ATEM 미디어 풀: 이 연결로는 미디어 풀을 쓸 수 없습니다.</value></data>
   <data name="PoolUploading" xml:space="preserve"><value>ATEM에 올리는 중</value></data>
   <data name="PoolFailed" xml:space="preserve"><value>ATEM 미디어 풀: {0}</value></data>
   <data name="PoolSdkMissing" xml:space="preserve"><value>ATEM 미디어 풀: ATEM Software Control(SDK) 설치 필요</value></data>
   <data name="PoolSdkIncompatible" xml:space="preserve"><value>ATEM 미디어 풀: 설치된 ATEM Software Control(SDK)이 이 앱과 맞지 않습니다. 업데이트하세요.</value></data>
+  <data name="SourceLabel" xml:space="preserve"><value>가져올 곳</value></data>
+  <data name="ShowLabel" xml:space="preserve"><value>보낼 모양</value></data>
+  <data name="StepsLabel" xml:space="preserve"><value>자막 단계 · 송출 중 항목</value></data>
+  <data name="NextCaption" xml:space="preserve"><value>자막 다음</value></data>
+  <data name="NextScreen" xml:space="preserve"><value>화면+자막 다음</value></data>
+  <data name="CaptionOnly" xml:space="preserve"><value>자막만 넘김</value></data>
+  <data name="CaptionOnlyTip" xml:space="preserve"><value>다음·이전은 자막만 넘기고 송출 화면(PPT 장)은 그대로 둡니다.</value></data>
+  <data name="ScreenToo" xml:space="preserve"><value>화면도 넘김</value></data>
+  <data name="ScreenTooTip" xml:space="preserve"><value>다음·이전이 송출 화면(PPT 장)도 넘기고 자막이 따라갑니다. 악보는 그 장의 줄을 다 보낸 뒤 다음 장으로 넘깁니다.</value></data>
+  <data name="ScopeName" xml:space="preserve"><value>넘기는 범위</value></data>
+  <data name="ScopeAlwaysScreen" xml:space="preserve"><value>찬양·성경·텍스트는 늘 화면도 넘깁니다</value></data>
+  <data name="Listening" xml:space="preserve"><value>듣는 중 · 찬양을 따라 넘깁니다 · {0}%</value></data>
+  <data name="StepLastPage" xml:space="preserve"><value>마지막 쪽입니다 · F11로 다음 항목</value></data>
+  <data name="StepFirstPage" xml:space="preserve"><value>첫 쪽입니다</value></data>
+  <data name="StepLastSlide" xml:space="preserve"><value>마지막 장입니다</value></data>
+  <data name="StepFirstSlide" xml:space="preserve"><value>첫 장입니다</value></data>
+  <data name="StepNoSteps" xml:space="preserve"><value>넘길 단계가 없습니다</value></data>
+  <data name="StepEmpty" xml:space="preserve"><value>송출 칸이 비었습니다 · 예배 순서에서 항목을 고르세요</value></data>
+  <data name="StepNotTurned" xml:space="preserve"><value>송출 화면이 그 쪽으로 넘어가지 않았습니다</value></data>
+  <data name="CaptionPosition" xml:space="preserve"><value>자막 {0}/{1}</value></data>
+  <data name="OverlapWarning" xml:space="preserve"><value>방송에 자막이 두 번 나갈 수 있습니다</value></data>
+  <data name="OverlapTip" xml:space="preserve"><value>앞 스크린(PC 송출 화면)이 ATEM에 들어가면 키로 얹은 자막과 겹쳐 방송에 자막이 두 번 나옵니다. 앞 스크린이나 키 화면(ATEM 미디어 풀) 중 하나를 끄세요.</value></data>
+  <data name="ChipsName" xml:space="preserve"><value>상태</value></data>
+  <data name="ChipObs" xml:space="preserve"><value>OBS</value></data>
+  <data name="ChipAtem" xml:space="preserve"><value>ATEM</value></data>
+  <data name="ChipRecord" xml:space="preserve"><value>녹음</value></data>
+  <data name="ChipObsProblem" xml:space="preserve"><value>OBS 재연결 대기</value></data>
+  <data name="ChipObsOff" xml:space="preserve"><value>OBS 연결 전</value></data>
+  <data name="ChipAtemConnecting" xml:space="preserve"><value>ATEM 연결 중…</value></data>
+  <data name="ChipAtemProblem" xml:space="preserve"><value>ATEM 응답 없음</value></data>
+  <data name="ChipKeyNoMonitor" xml:space="preserve"><value>키 화면 모니터 없음</value></data>
+  <data name="ChipKeyProblem" xml:space="preserve"><value>{0} 안 됨</value></data>
+  <data name="ChipRecordOn" xml:space="preserve"><value>녹음 · 듣는 중</value></data>
+  <data name="ChipRecordProblem" xml:space="preserve"><value>녹음 장치 없음</value></data>
+  <data name="ChipRecordFailed" xml:space="preserve"><value>녹음 시작 실패</value></data>
+  <data name="ChipNotUsed" xml:space="preserve"><value>쓰지 않습니다.</value></data>
+  <data name="ChipOk" xml:space="preserve"><value>정상입니다.</value></data>
+  <data name="ChipReconnect" xml:space="preserve"><value>다시 연결</value></data>
+  <data name="ChipCaptionSettings" xml:space="preserve"><value>자막 설정 열기</value></data>
+  <data name="ChipAtemSettings" xml:space="preserve"><value>ATEM 설정 열기</value></data>
+  <data name="ChipTip" xml:space="preserve"><value>눌러서 자세히 보기</value></data>
+  <data name="RecoverNow" xml:space="preserve"><value>복구…</value></data>
+  <data name="RecoverNowTip" xml:space="preserve"><value>자막 설정 창의 "예배 편집 복구"와 같습니다.</value></data>
+  <data name="LookFold" xml:space="preserve"><value>모양</value></data>
+  <data name="LookFoldTip" xml:space="preserve"><value>자막 줄 수 · 악보 크기 · 배경 상자 · 글자색 (눌러서 열고 닫기)</value></data>
+  <data name="WhiteName" xml:space="preserve"><value>흰색</value></data>
+  <data name="CustomColorName" xml:space="preserve"><value>직접 고른 색</value></data>
+  <data name="NoBox" xml:space="preserve"><value>배경 상자 없음</value></data>
 </root>

@@ -23,12 +23,12 @@ public sealed record CaptionTake(DateTimeOffset Time, string Text);
 /// preview (0: the column's width at 16:9). Key: the third destination, the ATEM one, by KeyMethod: the key screen (a053), on
 /// the monitor KeyMonitor (a Windows device name, null: none chosen; never on without one) in KeyColor (green or black), or the
 /// ATEM media pool (a068) through the keyer PoolKeyer (DSK 1 or USK 1) with the still slots PoolFirst-PoolLast (1-based),
-/// put on air by AUTO (PoolAuto) or CUT.
+/// put on air by AUTO (PoolAuto) or CUT. LookOpen: the caption tab's "look" fold is open (a077; closed by default).
 /// </summary>
 public sealed record CaptionStyle(string Color = CaptionStyle.DefaultColor, bool Box = true, bool Camera = true, bool Obs = true, bool Sync = false, int Lines = 3,
     int Score = 1, string Display = CaptionStyle.AutoDisplay, double Preview = 0, bool Key = false, string? KeyMonitor = null,
     string KeyColor = CaptionStyle.GreenKey, string KeyMethod = CaptionStyle.ScreenMethod, string PoolKeyer = CaptionStyle.DownstreamKeyer,
-    int PoolFirst = 11, int PoolLast = 20, bool PoolAuto = false)
+    int PoolFirst = 11, int PoolLast = 20, bool PoolAuto = false, bool LookOpen = false)
 {
     /// <summary>The ATEM destination's ways: the key screen (a053) and the media pool (a068).</summary>
     public const string ScreenMethod = "screen", PoolMethod = "pool";
@@ -50,10 +50,10 @@ public sealed record CaptionStyle(string Color = CaptionStyle.DefaultColor, bool
     /// </summary>
     public static CaptionStyle Parse(string? color, bool box, bool camera = true, bool obs = true, bool sync = false, int lines = 3, int score = 1,
         string? display = null, double preview = 0, bool key = false, string? keyMonitor = null, string? keyColor = null, string? keyMethod = null,
-        string? poolKeyer = null, int poolFirst = 11, int poolLast = 20, bool poolAuto = false) =>
+        string? poolKeyer = null, int poolFirst = 11, int poolLast = 20, bool poolAuto = false, bool lookOpen = false) =>
         new CaptionStyle(color != null && System.Text.RegularExpressions.Regex.IsMatch(color, "^#[0-9A-Fa-f]{6}$") ? color.ToUpperInvariant() : DefaultColor, box, camera, obs, sync,
             Math.Clamp(lines, 1, 3), Math.Clamp(score, 0, 2), ParseDisplay(display), double.IsFinite(preview) && preview > 0 ? preview : 0,
-            KeyMethod: keyMethod ?? ScreenMethod, PoolKeyer: poolKeyer ?? DownstreamKeyer, PoolFirst: poolFirst, PoolLast: poolLast, PoolAuto: poolAuto)
+            KeyMethod: keyMethod ?? ScreenMethod, PoolKeyer: poolKeyer ?? DownstreamKeyer, PoolFirst: poolFirst, PoolLast: poolLast, PoolAuto: poolAuto, LookOpen: lookOpen)
             .WithKey(key, keyMonitor, keyColor);
 
     public static string ParseDisplay(string? display) => display is "text" or "score" or "scoretext" ? display : AutoDisplay;
@@ -111,7 +111,7 @@ public sealed class CaptionSession : ObservableObject, IDisposable
             if (stylePath != null && File.Exists(stylePath) &&
                 SettingsJson.Read<CaptionStyle>(File.ReadAllText(stylePath)) is { } saved)
                 Style = CaptionStyle.Parse(saved.Color, saved.Box, saved.Camera, saved.Obs, saved.Sync, saved.Lines, saved.Score, saved.Display, saved.Preview,
-                    saved.Key, saved.KeyMonitor, saved.KeyColor, saved.KeyMethod, saved.PoolKeyer, saved.PoolFirst, saved.PoolLast, saved.PoolAuto);
+                    saved.Key, saved.KeyMonitor, saved.KeyColor, saved.KeyMethod, saved.PoolKeyer, saved.PoolFirst, saved.PoolLast, saved.PoolAuto, saved.LookOpen);
         }
         // (an item that cannot be read is its default; a file that cannot be read at all, or any other failure, starts
         // with the default look; the file stays as it is until the look changes)

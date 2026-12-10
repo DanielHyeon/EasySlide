@@ -573,7 +573,7 @@ public sealed class CaptionKeyScreenTests
         Assert.False(toKey.IsEnabled); // no monitor chosen
         Assert.True(ToolTipService.GetShowOnDisabled(toKey));
         Assert.Equal(CaptionText.Get("CaptionConsole", "ToKeyNoMonitorTip"), toKey.ToolTip);
-        Assert.Equal(Visibility.Collapsed, console.KeyStatus.Visibility);
+        Assert.NotEqual(ChipState.Problem, console.KeyChip.State);
         session.SetStyle(session.Style with { KeyMonitor = Spare.Name });
         await Idle();
         Assert.True(toKey.IsEnabled);
@@ -582,16 +582,16 @@ public sealed class CaptionKeyScreenTests
         Assert.True(session.KeyEnabled);
         await Idle();
         Assert.NotNull(key.Window);
-        Assert.Equal(Visibility.Collapsed, console.KeyStatus.Visibility);
+        Assert.NotEqual(ChipState.Problem, console.KeyChip.State);
         session.SetStyle(session.Style with { KeyMonitor = Operator.Name }); // the main window's monitor: the reason on the tab
         await Idle();
         Assert.Null(key.Window);
-        Assert.Equal(Visibility.Visible, console.KeyStatus.Visibility);
-        Assert.Equal(key.Problem, console.KeyStatus.Text);
-        Assert.Equal(CaptionText.Format("CaptionConsole", "KeyOnMainWindow", Label(Operator)), console.KeyStatus.Text);
+        Assert.Equal(ChipState.Problem, console.KeyChip.State); // (a077: the key chip)
+        Assert.Equal(key.Problem, console.KeyChip.Detail);
+        Assert.Equal(CaptionText.Format("CaptionConsole", "KeyOnMainWindow", Label(Operator)), console.KeyChip.Detail);
         toKey.IsChecked = false;
         await Idle();
-        Assert.Equal(Visibility.Collapsed, console.KeyStatus.Visibility);
+        Assert.NotEqual(ChipState.Problem, console.KeyChip.State);
     });
 
     [Fact]
@@ -600,8 +600,8 @@ public sealed class CaptionKeyScreenTests
         session.SetStyle(session.Style with { KeyMonitor = Spare.Name, Key = true });
         await Idle();
         Assert.Equal(Visibility.Collapsed, ToKey(console).Visibility);
-        Assert.Equal(Visibility.Collapsed, console.KeyStatus.Visibility);
-        Assert.Equal(Visibility.Collapsed, console.Settings.KeyScreenCard.Visibility);
+        Assert.Equal(Visibility.Collapsed, console.KeyChip.Visibility);
+        Assert.Equal(Visibility.Collapsed, console.AtemCard.KeyScreenCard.Visibility);
     });
 
     // Design 2.3: the monitors, "not used" first; the main window's monitor and the output screen cannot be chosen.
@@ -609,7 +609,7 @@ public sealed class CaptionKeyScreenTests
     public Task TheSettingsWindowChoosesTheMonitorAndTheColour() => WithKeyConsole(async (console, session, key) =>
     {
         await CaptionConsoleTests.ClickAsync(console.SettingsButton);
-        var list = console.Settings.KeyMonitors;
+        var list = console.AtemCard.KeyMonitors;
         var items = list.Items.Cast<ComboBoxItem>().ToList();
         Assert.Equal([null, Operator.Name, Audience.Name, Spare.Name], items.Select(item => item.Tag as string));
         Assert.Equal(CaptionText.Get("CaptionSettingsWindow", "KeyNone"), items[0].Content);
@@ -620,16 +620,16 @@ public sealed class CaptionKeyScreenTests
         Assert.Contains(CaptionText.Get("CaptionSettingsWindow", "KeyMainWindowMark"), (string)items[1].Content);
         Assert.Contains(CaptionText.Get("CaptionSettingsWindow", "KeyOutputMark"), (string)items[2].Content);
         Assert.DoesNotContain(CaptionText.Get("CaptionSettingsWindow", "KeyPrimary"), (string)items[3].Content);
-        Assert.True(console.Settings.KeyGreen.IsChecked);
+        Assert.True(console.AtemCard.KeyGreen.IsChecked);
         list.SelectedItem = items[3];
         Assert.Equal(Spare.Name, session.Style.KeyMonitor);
         Assert.False(session.KeyEnabled); // chosen, not yet on
-        console.Settings.KeyBlack.IsChecked = true;
+        console.AtemCard.KeyBlack.IsChecked = true;
         Assert.Equal(Black, session.Style.KeyColor);
         session.KeyEnabled = true;
         await Idle();
         Assert.Equal(Colors.Black, ((SolidColorBrush)key.Window!.Root.Background).Color);
-        console.Settings.KeyGreen.IsChecked = true;
+        console.AtemCard.KeyGreen.IsChecked = true;
         Assert.Equal(Green, session.Style.KeyColor);
         list.SelectedItem = list.Items[0]; // "not used": off
         Assert.Equal(((string?)null, false), (session.Style.KeyMonitor, session.KeyEnabled));
@@ -644,11 +644,11 @@ public sealed class CaptionKeyScreenTests
         await CaptionConsoleTests.ClickAsync(console.SettingsButton);
         await CaptionConsoleTests.ClickAsync(console.AirButton);
         Assert.True(session.Visible);
-        console.Settings.KeyMonitors.IsDropDownOpen = true;
-        Assert.False(CaptionConsoleTests.Press(console.Settings.KeyMonitors, System.Windows.Input.Key.Escape));
+        console.AtemCard.KeyMonitors.IsDropDownOpen = true;
+        Assert.False(CaptionConsoleTests.Press(console.AtemCard.KeyMonitors, System.Windows.Input.Key.Escape));
         Assert.True(session.Visible);
-        console.Settings.KeyMonitors.IsDropDownOpen = false;
-        Assert.True(CaptionConsoleTests.Press(console.Settings.KeyMonitors, System.Windows.Input.Key.Escape)); // closed: Esc hides
+        console.AtemCard.KeyMonitors.IsDropDownOpen = false;
+        Assert.True(CaptionConsoleTests.Press(console.AtemCard.KeyMonitors, System.Windows.Input.Key.Escape)); // closed: Esc hides
         Assert.False(session.Visible);
     });
 
@@ -658,7 +658,7 @@ public sealed class CaptionKeyScreenTests
     {
         session.SetStyle(session.Style with { KeyMonitor = @"\\.\DISPLAY7", Key = true });
         await CaptionConsoleTests.ClickAsync(console.SettingsButton);
-        var chosen = Assert.IsType<ComboBoxItem>(console.Settings.KeyMonitors.SelectedItem);
+        var chosen = Assert.IsType<ComboBoxItem>(console.AtemCard.KeyMonitors.SelectedItem);
         Assert.Equal(@"\\.\DISPLAY7", chosen.Tag);
         Assert.False(chosen.IsEnabled);
         Assert.Contains(CaptionText.Get("CaptionSettingsWindow", "KeyMissingMark"), (string)chosen.Content);
@@ -878,7 +878,7 @@ public sealed class CaptionKeyScreenTests
         await Idle();
         Assert.True(ToKey(console).IsChecked);
         await CaptionConsoleTests.ClickAsync(console.SettingsButton);
-        console.Settings.KeyMonitors.SelectedItem = console.Settings.KeyMonitors.Items[0];
+        console.AtemCard.KeyMonitors.SelectedItem = console.AtemCard.KeyMonitors.Items[0];
         await Idle();
         Assert.False(ToKey(console).IsChecked);
         Assert.False(ToKey(console).IsEnabled);
@@ -990,7 +990,7 @@ public sealed class CaptionKeyScreenTests
     {
         session.SetStyle(session.Style with { KeyMonitor = Spare.Name, Key = true });
         await CaptionConsoleTests.ClickAsync(console.SettingsButton);
-        var list = console.Settings.KeyMonitors;
+        var list = console.AtemCard.KeyMonitors;
         var wheel = new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, 120)
             { RoutedEvent = System.Windows.Input.Mouse.PreviewMouseWheelEvent };
         list.RaiseEvent(wheel);
@@ -1010,7 +1010,7 @@ public sealed class CaptionKeyScreenTests
     {
         session.SetStyle(session.Style with { KeyMonitor = Spare.Name, Key = true });
         await CaptionConsoleTests.ClickAsync(console.SettingsButton);
-        var list = console.Settings.KeyMonitors;
+        var list = console.AtemCard.KeyMonitors;
         list.SelectedItem = list.Items[0];
         Assert.False(session.KeyEnabled);
         list.SelectedItem = list.Items[3];
@@ -1026,7 +1026,7 @@ public sealed class CaptionKeyScreenTests
     public Task TheSettingsListMarksTheAppsOtherOutputs() => WithKeyConsole(async (console, _, _) =>
     {
         await CaptionConsoleTests.ClickAsync(console.SettingsButton);
-        var items = console.Settings.KeyMonitors.Items.Cast<ComboBoxItem>().ToList();
+        var items = console.AtemCard.KeyMonitors.Items.Cast<ComboBoxItem>().ToList();
         Assert.False(items[3].IsEnabled);
         Assert.Contains(CaptionText.Get("CaptionSettingsWindow", "KeyOtherOutputMark"), (string)items[3].Content);
     }, outputs: [new(Audience.Bounds), new(Spare.Bounds, Congregation: false)]);

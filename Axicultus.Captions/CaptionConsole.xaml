@@ -142,6 +142,63 @@
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
+        <!-- a077: the name before a choice ("take from", "show as", the destinations) and over the steps. -->
+        <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+        <!-- a077: a status chip (OBS, ATEM, key screen, recording): a dot and a short text, the details on a click. -->
+        <Style x:Key="Chip" TargetType="Button">
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Margin" Value="0,0,6,4" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="FontFamily" Value="{DynamicResource Font.Primary}" />
+            <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+            <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                CornerRadius="12" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent.Primary}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <!-- a077: the "look" fold's header: flat, the whole row. -->
+        <Style x:Key="Fold" TargetType="ToggleButton">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="FontFamily" Value="{DynamicResource Font.Primary}" />
+            <Setter Property="FontSize" Value="{DynamicResource Type.Button.FontSize}" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Face" Background="Transparent" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,1,0,0" Padding="2,4,2,0">
+                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Brush.Surface.Subtle}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- A caption colour: the button shows the colour in its Tag; the colour in use has the accent ring (set in code). -->
         <Style x:Key="Swatch" TargetType="Button">
             <Setter Property="Width" Value="28" />
@@ -195,13 +252,16 @@
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- The source (follow the screen or type) and the settings. -->
+            <!-- The source (follow the screen or type) and the caption settings. -->
             <DockPanel x:Name="TopBar">
                 <Button x:Name="SettingsButton" DockPanel.Dock="Right" Content="{loc:Text CaptionConsole.Settings}" Click="OpenSettings" VerticalAlignment="Center"
                         Margin="8,0,0,0" ToolTip="{loc:Text CaptionConsole.SettingsTip}" />
-                <Border Style="{StaticResource SegmentTrack}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <TextBlock x:Name="SourceLabel" Text="{loc:Text CaptionConsole.SourceLabel}" Style="{StaticResource FieldLabel}" />
+                <Border Style="{StaticResource SegmentTrack}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                        AutomationProperties.LabeledBy="{Binding ElementName=SourceLabel}">
                     <UniformGrid Columns="2">
                         <RadioButton x:Name="ScreenMode" Content="{loc:Text CaptionConsole.FollowScreen}" GroupName="Source" IsChecked="True" Checked="SourceChanged" Style="{StaticResource Segment}"
                                      ToolTip="{loc:Text CaptionConsole.FollowScreenTip}" />
@@ -213,7 +273,9 @@
             <!-- The source's own controls: following, the display and the steps; typing, the box and its send button. -->
             <Grid x:Name="SourceArea" Grid.Row="1" Margin="0,8,0,0">
                 <DockPanel x:Name="ScreenPanel">
-                    <Border x:Name="ModeTrack" DockPanel.Dock="Top" Style="{StaticResource SegmentTrack}">
+                    <DockPanel x:Name="ShowRow" DockPanel.Dock="Top">
+                    <TextBlock x:Name="ShowLabel" Text="{loc:Text CaptionConsole.ShowLabel}" Style="{StaticResource FieldLabel}" />
+                    <Border x:Name="ModeTrack" Style="{StaticResource SegmentTrack}" AutomationProperties.LabeledBy="{Binding ElementName=ShowLabel}">
                         <UniformGrid Columns="4">
                             <RadioButton x:Name="AutoShow" Content="{loc:Text CaptionConsole.ShowAuto}" Tag="auto" GroupName="Show" IsChecked="True" Checked="ScoreChanged" Style="{StaticResource Segment}"
                                          ToolTip="{loc:Text CaptionConsole.ShowAutoTip}" />
@@ -225,12 +287,15 @@
                                          ToolTip="{loc:Text CaptionConsole.ShowScoreTextTip}" />
                         </UniformGrid>
                     </Border>
+                    </DockPanel>
+                    <!-- a077: what the cards are (the item on air's caption steps; the item settings panel has its text too). -->
+                    <TextBlock x:Name="StepsLabel" DockPanel.Dock="Top" Margin="0,8,0,0" Text="{loc:Text CaptionConsole.StepsLabel}" Style="{StaticResource Quiet}" />
                     <!-- The followed deck step by step, in rows as the main window's preview shows slides: a picked step moves the
                          caption only (the output screen stays). Without a deck, the pages of the output panel's song, passage or
                          text: a picked page turns the panel and the caption follows. The height left (at least a row of steps;
                          more scroll), also while there is no step (a deck being read, a media item, an empty panel). A step shows
                          its number and its text, or the score row's picture; the whole text is in its tool tip. -->
-                    <Grid x:Name="StepArea" Margin="0,8,0,0">
+                    <Grid x:Name="StepArea" Margin="0,4,0,0">
                         <!-- (the cards at one step over the body: WPF UI's list would set 14 DIP, the caption theme none) -->
                         <ListBox x:Name="StepStrip" MinHeight="74" Foreground="{DynamicResource Brush.Text.Primary}" FontSize="{DynamicResource Type.BodyLarge.FontSize}"
                                  ItemsSource="{Binding Steps}" SelectedItem="{Binding CurrentStep, Mode=OneWay}" SelectionChanged="StepPicked"
@@ -347,26 +412,39 @@
                 </DockPanel>
             </Grid>
 
-            <!-- What the tab last did or why it could not: one line (its full text in the tool tip), so nothing moves. Below
-                 it, a recovery on offer: a line of its own, until the operator recovers it or the tab closes (a047 design 2d). -->
+            <!-- What the operator last did and its result: one line (its full text in the tool tip), so nothing moves; the
+                 connections say theirs on the status chips (a077). Below it, a recovery on offer with its button: a line of its
+                 own, until the operator recovers it or the tab closes (a047 design 2d). -->
             <StackPanel Grid.Row="2" Margin="0,6,0,0">
                 <TextBlock x:Name="Status" Style="{StaticResource Quiet}" TextTrimming="CharacterEllipsis"
                            ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.LiveSetting="Polite" />
-                <TextBlock x:Name="RecoveryHint" Style="{StaticResource Quiet}" TextTrimming="CharacterEllipsis" Visibility="Collapsed"
-                           Text="{loc:Text CaptionConsole.Recoverable}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
-                           AutomationProperties.LiveSetting="Polite" />
+                <DockPanel x:Name="RecoveryRow" Visibility="Collapsed" Margin="0,2,0,0">
+                    <Button x:Name="RecoverNowButton" DockPanel.Dock="Right" Content="{loc:Text CaptionConsole.RecoverNow}" Click="Recover" Margin="8,0,0,0"
+                            ToolTip="{loc:Text CaptionConsole.RecoverNowTip}" />
+                    <TextBlock x:Name="RecoveryHint" Style="{StaticResource Quiet}" TextTrimming="CharacterEllipsis"
+                               Text="{loc:Text CaptionConsole.Recoverable}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                               AutomationProperties.LiveSetting="Polite" />
+                </DockPanel>
             </StackPanel>
 
-            <!-- Following: the steps back and on, where the caption is (the item or deck, the slide and row), and sync. -->
-            <Grid x:Name="NavBar" Grid.Row="3" Margin="0,8,0,0" Visibility="{Binding IsChecked, ElementName=ScreenMode, Converter={StaticResource Shown}}">
+            <!-- Following: the steps back and on, where the caption is, what Next turns and the singing. Over it, while the
+                 singing is followed, a band says so; under it, in red, why a step could not be taken (a077). -->
+            <StackPanel x:Name="NavArea" Grid.Row="3" Margin="0,8,0,0" Visibility="{Binding IsChecked, ElementName=ScreenMode, Converter={StaticResource Shown}}">
+            <Border x:Name="ListeningBand" Visibility="Collapsed" Margin="0,0,0,6" Padding="8,3" CornerRadius="6" Background="{DynamicResource Brush.Accent.Primary}">
+                <TextBlock x:Name="ListeningText" Foreground="{DynamicResource Brush.Text.Inverse}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                           AutomationProperties.LiveSetting="Polite" />
+            </Border>
+            <Grid x:Name="NavBar">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Button x:Name="PreviousButton" Click="Previous" Style="{StaticResource Big}" MinWidth="84" AutomationProperties.Name="이전"
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Button x:Name="PreviousButton" Click="Previous" Style="{StaticResource Big}" MinWidth="84" AutomationProperties.Name="{loc:Text CaptionConsole.Previous}"
                         ToolTip="{loc:Text CaptionConsole.PreviousTip}">
                     <StackPanel Orientation="Horizontal">
                         <Path Data="M 5,0 L 0,5 L 5,10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -375,30 +453,80 @@
                         <TextBlock Text="{loc:Text CaptionConsole.Previous}" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <Button x:Name="NextButton" Grid.Column="1" Click="Next" Style="{StaticResource Main}" MinWidth="84" Margin="8,0,0,0" AutomationProperties.Name="다음"
-                        ToolTip="{loc:Text CaptionConsole.NextTip}">
+                <Button x:Name="NextButton" Grid.Column="1" Click="Next" Style="{StaticResource Main}" MinWidth="84" Margin="8,0,0,0"
+                        AutomationProperties.Name="{Binding Text, ElementName=NextText}" ToolTip="{loc:Text CaptionConsole.NextTip}">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="{loc:Text CaptionConsole.Next}" VerticalAlignment="Center" />
+                        <TextBlock x:Name="NextText" Text="{loc:Text CaptionConsole.NextScreen}" VerticalAlignment="Center" />
                         <Path Data="M 0,0 L 5,5 L 0,10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                               StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                               VerticalAlignment="Center" Margin="8,0,0,0" />
                     </StackPanel>
                 </Button>
-                <!-- The one place that says where the caption is. -->
+                <!-- The one place that says where the caption is: large ("caption 3/7", a deck's slide and row), the item or deck
+                     under it, small. -->
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="12,0,8,0">
-                    <TextBlock x:Name="ScoreRowLabel" FontWeight="SemiBold"
+                    <TextBlock x:Name="ScoreRowLabel" FontWeight="SemiBold" FontSize="{DynamicResource Type.Title3.FontSize}"
                                TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                     <!-- (a no-break space until a deck names itself: the line is there from the start) -->
                     <TextBlock x:Name="DeckLabel" Text="&#160;" Style="{StaticResource Quiet}" TextTrimming="CharacterEllipsis"
                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                    <!-- (in its place while no deck is followed: the output column's item) -->
+                    <TextBlock x:Name="ItemLabel" Text="&#160;" Style="{StaticResource Quiet}" TextTrimming="CharacterEllipsis" Visibility="Collapsed"
+                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                 </StackPanel>
-                <CheckBox x:Name="SyncShow" Grid.Column="3" Content="{loc:Text CaptionConsole.SyncShort}" IsChecked="{Binding Session.SyncShow, Mode=TwoWay}"
-                          AutomationProperties.Name="{loc:Text CaptionConsole.SyncShow}" ToolTip="{loc:Text CaptionConsole.SyncShowTip}" />
-                <!-- Following the singing (a056): on, the caption turns by itself; the part sung is shown beside the name. -->
-                <CheckBox x:Name="AutoNext" Grid.Column="4" Margin="12,0,0,0" Content="{loc:Text CaptionConsole.AutoNextShort}"
-                          Checked="AutoNextChanged" Unchecked="AutoNextChanged"
-                          AutomationProperties.Name="{loc:Text CaptionConsole.AutoNext}" ToolTip="{loc:Text CaptionConsole.AutoNextTip}" />
+                <!-- a077: what Next turns (the kept sync choice): greyed for a song, passage or text, which always turn the
+                     screen; then following the singing (a056), the part sung in the band above. -->
+                <WrapPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,6,0,0">
+                    <Border x:Name="ScopeTrack" Style="{StaticResource SegmentTrack}" Margin="0,0,12,0" ToolTipService.ShowOnDisabled="True"
+                            AutomationProperties.Name="{loc:Text CaptionConsole.ScopeName}">
+                        <UniformGrid Columns="2">
+                            <RadioButton x:Name="CaptionOnlyStep" Content="{loc:Text CaptionConsole.CaptionOnly}" GroupName="Scope" Checked="ScopeChanged"
+                                         Style="{StaticResource Segment}" MinHeight="24" ToolTip="{loc:Text CaptionConsole.CaptionOnlyTip}" />
+                            <RadioButton x:Name="ScreenStep" Content="{loc:Text CaptionConsole.ScreenToo}" GroupName="Scope" Checked="ScopeChanged"
+                                         Style="{StaticResource Segment}" MinHeight="24" ToolTip="{loc:Text CaptionConsole.ScreenTooTip}" />
+                        </UniformGrid>
+                    </Border>
+                    <CheckBox x:Name="AutoNext" Content="{loc:Text CaptionConsole.AutoNextShort}"
+                              Checked="AutoNextChanged" Unchecked="AutoNextChanged"
+                              AutomationProperties.Name="{loc:Text CaptionConsole.AutoNext}" ToolTip="{loc:Text CaptionConsole.AutoNextTip}" />
+                </WrapPanel>
             </Grid>
+            <TextBlock x:Name="StepProblem" Visibility="Collapsed" Margin="0,4,0,0" Foreground="{DynamicResource Brush.Status.Danger}" FontWeight="SemiBold"
+                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+            </StackPanel>
+
+            <!-- a077: where the caption goes (and the orange warning when it would go out twice), then the status chips, just
+                 over the camera preview. -->
+            <StackPanel x:Name="ChipsArea" Grid.Row="4" Margin="0,8,0,0">
+                <!-- (a wrap panel: in a narrow column a box goes under the others rather than out of view; the gaps are on the right, so a box
+                     that wraps starts at the left edge) -->
+                <WrapPanel x:Name="DestinationRow">
+                    <TextBlock x:Name="DestinationsLabel" Text="{loc:Text CaptionConsole.Destinations}" Style="{StaticResource FieldLabel}" />
+                    <CheckBox x:Name="ToCamera" Content="{loc:Text CaptionConsole.ToCamera}" IsChecked="{Binding Session.AudienceEnabled, Mode=TwoWay}" Margin="0,0,12,0"
+                              ToolTip="{loc:Text CaptionConsole.ToCameraTip}" />
+                    <CheckBox x:Name="ToObs" Content="OBS" IsChecked="{Binding Session.ObsEnabled, Mode=TwoWay}" Margin="0,0,12,0"
+                              ToolTip="{loc:Text CaptionConsole.ToObsTip}" />
+                    <!-- a053: the key screen for the ATEM keyer (its monitor is chosen in the ATEM settings window; the tip says so
+                         while none is). -->
+                    <CheckBox x:Name="ToKey" Content="{loc:Text CaptionConsole.ToKey}" IsChecked="{Binding Session.KeyEnabled, Mode=TwoWay}" Margin="0,0,12,0"
+                              ToolTipService.ShowOnDisabled="True" />
+                    <TextBlock x:Name="OverlapWarning" Visibility="Collapsed" Text="{loc:Text CaptionConsole.OverlapWarning}" VerticalAlignment="Center"
+                               Foreground="{DynamicResource Brush.Status.Warning}" FontWeight="SemiBold" ToolTip="{loc:Text CaptionConsole.OverlapTip}"
+                               AutomationProperties.LiveSetting="Polite" />
+                </WrapPanel>
+                <WrapPanel x:Name="StatusChips" Margin="0,6,0,0" AutomationProperties.Name="{loc:Text CaptionConsole.ChipsName}" />
+                <!-- A chip's details and its fixes (filled in code when a chip is clicked). -->
+                <Popup x:Name="ChipDetail" StaysOpen="False" Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade">
+                    <Border Background="{DynamicResource Brush.Surface.Card}" BorderBrush="{DynamicResource Brush.Border.Strong}" BorderThickness="1"
+                            CornerRadius="8" Padding="12,10" MaxWidth="380">
+                        <StackPanel>
+                            <TextBlock x:Name="ChipDetailTitle" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock x:Name="ChipDetailText" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Text.Secondary}" />
+                            <WrapPanel x:Name="ChipFixes" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                </Popup>
+            </StackPanel>
 
             </Grid>
 
@@ -472,60 +600,49 @@
                 </Viewbox>
             </Border>
 
-            <!-- The caption's look and where it goes, at hand during the service: groups that wrap whole (a label never
-                 parts from its control). -->
-            <WrapPanel x:Name="LookRow" Grid.Row="3" Margin="0,4,0,0">
-                <StackPanel Orientation="Horizontal" Margin="0,4,16,0">
-                    <TextBlock x:Name="LinesLabel" Text="{loc:Text CaptionConsole.Lines}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <ComboBox x:Name="LinesBox" Width="96" SelectionChanged="LinesChanged" AutomationProperties.LabeledBy="{Binding ElementName=LinesLabel}"
-                              ToolTip="{loc:Text CaptionConsole.LinesTip}">
-                        <ComboBoxItem Content="{loc:Text CaptionConsole.Lines1}" />
-                        <ComboBoxItem Content="{loc:Text CaptionConsole.Lines2}" />
-                        <ComboBoxItem Content="{loc:Text CaptionConsole.Lines3}" />
-                    </ComboBox>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,4,16,0">
-                    <TextBlock x:Name="ScoreSizeLabel" Text="{loc:Text CaptionConsole.ScoreSize}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <ComboBox x:Name="ScoreSizeBox" Width="120" SelectionChanged="ScoreSizeChanged" AutomationProperties.LabeledBy="{Binding ElementName=ScoreSizeLabel}"
-                              ToolTip="{loc:Text CaptionConsole.ScoreSizeTip}">
-                        <ComboBoxItem Content="{loc:Text CaptionConsole.Small}" />
-                        <ComboBoxItem Content="{loc:Text CaptionConsole.Medium}" />
-                        <ComboBoxItem Content="{loc:Text CaptionConsole.Large}" />
-                    </ComboBox>
-                </StackPanel>
-                <CheckBox x:Name="BoxCheck" Content="{loc:Text CaptionConsole.Box}" Click="BoxChanged" Margin="0,4,16,0" VerticalAlignment="Center"
-                          ToolTip="{loc:Text CaptionConsole.BoxTip}" />
-                <StackPanel x:Name="Swatches" Orientation="Horizontal" Margin="0,4,16,0">
-                    <TextBlock Text="{loc:Text CaptionConsole.TextColor}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <Button Tag="#FFFFFF" Style="{StaticResource Swatch}" Click="PickColor" ToolTip="{loc:Text CaptionConsole.White}" AutomationProperties.Name="흰색" />
-                    <Button Tag="#FFE14D" Style="{StaticResource Swatch}" Click="PickColor" ToolTip="{loc:Text CaptionConsole.Yellow}" AutomationProperties.Name="노랑" />
-                    <Button Tag="#7FD8FF" Style="{StaticResource Swatch}" Click="PickColor" ToolTip="{loc:Text CaptionConsole.SkyBlue}" AutomationProperties.Name="하늘" />
-                    <Button Tag="#9BF07A" Style="{StaticResource Swatch}" Click="PickColor" ToolTip="{loc:Text CaptionConsole.LightGreen}" AutomationProperties.Name="연두" />
-                    <Button Tag="#000000" Style="{StaticResource Swatch}" Click="PickColor" ToolTip="{loc:Text CaptionConsole.Black}" AutomationProperties.Name="검정" />
-                    <Button Content="{loc:Text CaptionConsole.CustomColor}" Click="PickCustomColor" Margin="4,0,0,0" />
-                </StackPanel>
-                <!-- (a wrap panel: in a narrow column a box goes under the others rather than out of view; the gaps are on the right, so a box
-                     that wraps starts at the left edge) -->
-                <WrapPanel x:Name="DestinationRow" Margin="0,4,0,0">
-                    <TextBlock x:Name="DestinationsLabel" Text="{loc:Text CaptionConsole.Destinations}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <CheckBox x:Name="ToCamera" Content="{loc:Text CaptionConsole.ToCamera}" IsChecked="{Binding Session.AudienceEnabled, Mode=TwoWay}" Margin="0,0,12,0"
-                              ToolTip="{loc:Text CaptionConsole.ToCameraTip}" />
-                    <CheckBox x:Name="ToObs" Content="OBS" IsChecked="{Binding Session.ObsEnabled, Mode=TwoWay}" Margin="0,0,12,0"
-                              ToolTip="{loc:Text CaptionConsole.ToObsTip}" />
-                    <!-- a053: the key screen for the ATEM keyer (its monitor is chosen in the settings window; the tip says so
-                         while none is). -->
-                    <CheckBox x:Name="ToKey" Content="{loc:Text CaptionConsole.ToKey}" IsChecked="{Binding Session.KeyEnabled, Mode=TwoWay}" Margin="0,0,16,0"
-                              ToolTipService.ShowOnDisabled="True" />
+            <!-- The caption's look, at hand during the service but folded away (a077): "look ▸" and the look in one line;
+                 open, groups that wrap whole (a label never parts from its control). Open or closed is kept with the look. -->
+            <StackPanel x:Name="LookArea" Grid.Row="3" Margin="0,4,0,0">
+                <ToggleButton x:Name="LookToggle" Style="{StaticResource Fold}" Click="LookToggled" ToolTip="{loc:Text CaptionConsole.LookFoldTip}"
+                              AutomationProperties.Name="{loc:Text CaptionConsole.LookFold}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="LookArrow" Text="▸" FontWeight="SemiBold" Margin="0,0,6,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{loc:Text CaptionConsole.LookFold}" FontWeight="SemiBold" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="LookSummary" Style="{StaticResource Quiet}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </ToggleButton>
+                <WrapPanel x:Name="LookRow" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Margin="0,4,16,0">
+                        <TextBlock x:Name="LinesLabel" Text="{loc:Text CaptionConsole.Lines}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <ComboBox x:Name="LinesBox" Width="96" SelectionChanged="LinesChanged" AutomationProperties.LabeledBy="{Binding ElementName=LinesLabel}"
+                                  ToolTip="{loc:Text CaptionConsole.LinesTip}">
+                            <ComboBoxItem Content="{loc:Text CaptionConsole.Lines1}" />
+                            <ComboBoxItem Content="{loc:Text CaptionConsole.Lines2}" />
+                            <ComboBoxItem Content="{loc:Text CaptionConsole.Lines3}" />
+                        </ComboBox>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,16,0">
+                        <TextBlock x:Name="ScoreSizeLabel" Text="{loc:Text CaptionConsole.ScoreSize}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <ComboBox x:Name="ScoreSizeBox" Width="120" SelectionChanged="ScoreSizeChanged" AutomationProperties.LabeledBy="{Binding ElementName=ScoreSizeLabel}"
+                                  ToolTip="{loc:Text CaptionConsole.ScoreSizeTip}">
+                            <ComboBoxItem Content="{loc:Text CaptionConsole.Small}" />
+                            <ComboBoxItem Content="{loc:Text CaptionConsole.Medium}" />
+                            <ComboBoxItem Content="{loc:Text CaptionConsole.Large}" />
+                        </ComboBox>
+                    </StackPanel>
+                    <CheckBox x:Name="BoxCheck" Content="{loc:Text CaptionConsole.Box}" Click="BoxChanged" Margin="0,4,16,0" VerticalAlignment="Center"
+                              ToolTip="{loc:Text CaptionConsole.BoxTip}" />
+                    <StackPanel x:Name="Swatches" Orientation="Horizontal" Margin="0,4,16,0">
+                        <TextBlock Text="{loc:Text CaptionConsole.TextColor}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <Button Tag="#FFFFFF" Style="{StaticResource Swatch}" Click="PickColor" ToolTip="{loc:Text CaptionConsole.White}" AutomationProperties.Name="{loc:Text CaptionConsole.WhiteName}" />
+                        <Button Tag="#FFE14D" Style="{StaticResource Swatch}" Click="PickColor" ToolTip="{loc:Text CaptionConsole.Yellow}" AutomationProperties.Name="{loc:Text CaptionConsole.Yellow}" />
+                        <Button Tag="#7FD8FF" Style="{StaticResource Swatch}" Click="PickColor" ToolTip="{loc:Text CaptionConsole.SkyBlue}" AutomationProperties.Name="{loc:Text CaptionConsole.SkyBlue}" />
+                        <Button Tag="#9BF07A" Style="{StaticResource Swatch}" Click="PickColor" ToolTip="{loc:Text CaptionConsole.LightGreen}" AutomationProperties.Name="{loc:Text CaptionConsole.LightGreen}" />
+                        <Button Tag="#000000" Style="{StaticResource Swatch}" Click="PickColor" ToolTip="{loc:Text CaptionConsole.Black}" AutomationProperties.Name="{loc:Text CaptionConsole.Black}" />
+                        <Button Content="{loc:Text CaptionConsole.CustomColor}" Click="PickCustomColor" Margin="4,0,0,0" />
+                    </StackPanel>
                 </WrapPanel>
-                <!-- What OBS and the camera are doing, beside where the caption goes (two lines at most, the whole in the tool tip). -->
-                <StackPanel VerticalAlignment="Center" Margin="0,4,0,0">
-                    <TextBlock x:Name="ObsLabel" Text="{loc:Text CaptionConsole.ObsNotConnected}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="44" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                    <TextBlock x:Name="CameraStatus" Text="{Binding Status}" Style="{StaticResource Quiet}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="44" />
-                    <!-- Why the key screen is not shown (its monitor missing, the main window or the output screen on it). -->
-                    <TextBlock x:Name="KeyStatus" Visibility="Collapsed" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="44"
-                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.LiveSetting="Polite" />
-                </StackPanel>
-            </WrapPanel>
+            </StackPanel>
         </Grid>
         </ScrollViewer>
     </Grid>
