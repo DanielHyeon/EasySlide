@@ -16,7 +16,7 @@ WPF 운영 콘솔(`Axicultus/`)을 **격리한 프로필과 데이터 사본**�
 
 `Run-OwnPowerPoint.ps1`은 PowerPoint가 이미 실행 중이면 실행하지 않는다. `ppt2` 단계는 PowerPoint 프로세스를 강제 종료하므로, 작업 중인 PowerPoint가 있으면 PowerPoint 단계를 돌리지 않는다.
 
-실행 전후로 `%APPDATA%\Axicultus`, `C:\Axicultus\Admin`, `C:\EasiSlides\Admin`의 파일 목록 해시를 비교해 출력한다. `REAL DATA CHANGED`가 나오면 원인을 찾기 전에는 다시 실행하지 않는다.
+실행 전후로 `%APPDATA%\Axicultus`, `C:\Axicultus`, `C:\Axicultuss`, `C:\EasiSlides\Admin`, `%LOCALAPPDATA%\Axicultus`, `%LOCALAPPDATA%\Axicultuss`의 파일 목록 해시를 비교해 출력한다. 앱의 오류 로그(`errors-<날짜>-<pid>.log`)는 실제 `%LOCALAPPDATA%\Axicultus\Logs`가 아니라 `logs\<Name>-errors\`에 쓴다(a072). `REAL DATA CHANGED`가 나오면 원인을 찾기 전에는 다시 실행하지 않는다.
 
 ## 사용법
 
