@@ -756,6 +756,64 @@ public class LyricsProcessingTests
         });
     }
 
+    // a071: shown chords leave room for a chord line on every line, so the song's slides are cut again when they are
+    // switched; the item stays on the slide holding the line it showed first.
+    [Fact]
+    public void ChordSwitch_CutsTheSlidesAgain_AndKeepsTheLineShownFirst()
+    {
+        OnSta(() =>
+        {
+            const int folder = Gf.MAXSONGSFOLDERS - 1;
+            string[] lines = [.. Enumerable.Range(1, 12).Select(i => $"{i} 주 품에 품으소서")];
+            var song = new SongSettings { Type = "D", FolderNo = folder, UseDefaultFormat = false,
+                CompleteLyrics = string.Join("\r\n", lines), Notations = "(0;G;0;C;4;)(5;D;0;)", OriginalNotations = "(0;G;0;C;4;)(5;D;0;)" };
+            using var rows = song.LyricsAndNotationsList;
+            using var font = new Font("Malgun Gothic", 40);
+            song.Lyrics[0] = new SongLyrics { Font = font, FS_Font = font, FS_Width = 1600, FS_Height = 330 };
+            double savedSpacing = Gf.Folders[folder].FontSpacingFactor[0];
+            bool previousOverflow = Gf.TextLayout.AutoTextOverflow;
+            int previousToggle = Gf.Show.NotationsToggled;
+            try
+            {
+                Gf.Folders[folder].FontSpacingFactor[0] = 1.0;
+                Gf.TextLayout.AutoTextOverflow = true;
+                Gf.Show.NotationsToggled = 0;
+                string FirstLine() => rows.Items[song.Slide[song.CurSlide, 1]].SubItems[2].Text;
+                bool Shows(string line)
+                {
+                    int row = Array.IndexOf(lines, line);
+                    return song.Slide[song.CurSlide, 1] <= row && row <= song.Slide[song.CurSlide, 2];
+                }
+                song.Format.ShowNotations = 0;
+                Gf.FormatDisplayLyrics(song, PrepareSlides: true, UseStoredSequence: false);
+                int plainSlides = song.TotalSlides;
+                song.CurSlide = 3;
+                string shown = FirstLine();
+
+                song.Format.ShowNotations = 1;
+                Gf.FormatKeepingShownLine(song);
+                Assert.True(song.TotalSlides > plainSlides, $"{song.TotalSlides} slides with chords, {plainSlides} without");
+                Assert.NotEqual("", rows.Items[0].SubItems[3].Text); // (the song has chords)
+                Assert.True(song.CurSlide > 3, $"slide {song.CurSlide}");
+                Assert.True(Shows(shown), $"slide {song.CurSlide} starts at {FirstLine()}, not at {shown}");
+
+                song.CurSlide = song.TotalSlides;
+                string last = FirstLine();
+                song.Format.ShowNotations = 0;
+                Gf.FormatKeepingShownLine(song);
+                Assert.Equal(plainSlides, song.TotalSlides);
+                Assert.Equal(plainSlides, song.CurSlide);
+                Assert.True(Shows(last));
+            }
+            finally
+            {
+                Gf.Folders[folder].FontSpacingFactor[0] = savedSpacing;
+                Gf.TextLayout.AutoTextOverflow = previousOverflow;
+                Gf.Show.NotationsToggled = previousToggle;
+            }
+        });
+    }
+
     // a066: with AutoTextOverflow on, one source line is one screen; a line that wraps into more display lines than fit at
     // the format's size must be drawn smaller until it fits (it ran off the top and bottom of the slide).
     [Theory]

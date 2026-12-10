@@ -506,7 +506,7 @@ public partial class FrmMain : Form
         else if (name == "Ind_Notations")
         {
             Gf.PreviewItem.Format.ShowNotations = (toolStripButton.Checked ? 1 : 0);
-            UpdateFormatData(StartAtFirstSlide: true);
+            UpdateFormatData(StartAtFirstSlide: false); // a071: the preview, the output and the show stay on their lines
         }
         else if (name == "Ind_CapoDown")
         {

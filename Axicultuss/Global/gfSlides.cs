@@ -297,6 +297,42 @@ namespace Axicultus;
 			return true;
 		}
 
+		// a071: shown chords take room on every line (GetOneScreen), so the slides are cut again when they are switched.
+		// Formats the item's slides again and stays on the slide holding the line the item showed first.
+		internal static void FormatKeepingShownLine(SongSettings item)
+		{
+			int[,] before = (int[,])item.Slide.Clone();
+			int totalBefore = item.TotalSlides;
+			FormatDisplayLyrics(item, PrepareSlides: true, UseStoredSequence: true);
+			// A PowerPoint or media item counts its own slides: its slide stays.
+			if (item.Type is "P" or "M")
+				return;
+			item.CurSlide = SlideAtSameLine(before, totalBefore, item.CurSlide, item.Slide, item.TotalSlides);
+		}
+
+		// The slide of the slides cut now that holds the first line of a slide cut before, at the same place in the song's
+		// sequence (a chorus sung again stays the one shown). Without such a line, the slide number within the new slides.
+		internal static int SlideAtSameLine(int[,] before, int totalBefore, int slide, int[,] after, int totalAfter)
+		{
+			int kept = Math.Clamp(slide, 1, Math.Max(1, totalAfter));
+			if (slide < 1 || slide > totalBefore)
+				return kept;
+			int column = before[slide, 1] >= 0 ? 1 : 3;
+			int line = before[slide, column];
+			if (line < 0)
+				return kept;
+			static bool Holds(int[,] slides, int slide, int column, int line) =>
+				slides[slide, column] >= 0 && slides[slide, column] <= line && line <= slides[slide, column + 1];
+			int repeats = 0;
+			for (int earlier = 1; earlier < slide; earlier++)
+				if (Holds(before, earlier, column, line))
+					repeats++;
+			for (int now = 1; now <= totalAfter; now++)
+				if (Holds(after, now, column, line) && repeats-- == 0)
+					return now;
+			return kept;
+		}
+
 		private static bool FitWholeLyricPage(SongSettings item) =>
 			item.Type != "B" && (!TextLayout.AutoTextOverflow || item.RotateStyle == 2 || (item.Type == "T" && TextLayout.FitTextFileParagraphs));
 

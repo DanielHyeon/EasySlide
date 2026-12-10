@@ -185,7 +185,7 @@ public partial class FrmMain
             {
                 Gf.PreviewItem.CurSlide = 1;
             }
-            RefreshSlidesFonts(Gf.PreviewItem, TransitionAction);
+            RefreshSlidesFonts(Gf.PreviewItem, TransitionAction, keepShownLine: !StartAtFirstSlide);
             ApplyLyricsRichTextBoxFont(0);
         }
         else
@@ -204,18 +204,17 @@ public partial class FrmMain
         {
             Gf.OutputItem.CurSlide = 1;
         }
+        else if (Gf.OutputItem.Type is not ("P" or "M"))
+        {
+            // a071: the slides can be cut otherwise (shown chords take room on every line): the output, and the show
+            // that loads the item on the output's slide, stay on the line shown.
+            SetItemFontSettings(Gf.OutputItem);
+            Gf.FormatKeepingShownLine(Gf.OutputItem);
+        }
         if (Gf.Show.Running)
         {
-            if (StartAtFirstSlide)
-            {
-                Gf.Show.LastItemTransition = TransitionAction;
-                RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);
-            }
-            else
-            {
-                Gf.Show.LastItemTransition = TransitionAction;
-                RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);
-            }
+            Gf.Show.LastItemTransition = TransitionAction;
+            RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);
         }
         RefreshSlidesFonts(Gf.OutputItem, TransitionAction);
         ApplyLyricsRichTextBoxFont(1);
@@ -226,10 +225,17 @@ public partial class FrmMain
         return RefreshSlidesFonts(InItem, ImageTransitionControl.TransitionAction.AsStored);
     }
 
-    private bool RefreshSlidesFonts(SongSettings InItem, ImageTransitionControl.TransitionAction TransitionAction)
+    private bool RefreshSlidesFonts(SongSettings InItem, ImageTransitionControl.TransitionAction TransitionAction, bool keepShownLine = false)
     {
         SetItemFontSettings(InItem);
-        Gf.FormatDisplayLyrics(InItem, PrepareSlides: true, UseStoredSequence: true);
+        if (keepShownLine)
+        {
+            Gf.FormatKeepingShownLine(InItem);
+        }
+        else
+        {
+            Gf.FormatDisplayLyrics(InItem, PrepareSlides: true, UseStoredSequence: true);
+        }
         return ShowSlide(InItem, TransitionAction);
     }
 
@@ -263,7 +269,7 @@ public partial class FrmMain
         else if (name == "Def_Notations")
         {
             Gf.ListFormat.ShowNotations = (toolStripButton.Checked ? 1 : 0);
-            ApplyDefaultData(StartAtFirstSlide: true);
+            ApplyDefaultData(StartAtFirstSlide: false); // a071: the preview, the output and the show stay on their lines
         }
         else if (name == "Def_ToZero")
         {
