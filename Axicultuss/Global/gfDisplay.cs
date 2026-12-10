@@ -364,7 +364,8 @@ internal unsafe partial class Gf
 			{
 				interlaceEnabled = !interlaceEnabled;
 			}
-			if (ShowLiveCam && InItem.AtLiveScreen)
+			// The black screen covers the live camera too (it was cleared to transparent, showing the camera).
+			if (ShowLiveCam && InItem.AtLiveScreen && !(InItem.OutputStyleScreen && Show.Black))
 			{
 				options.ClearAll = true;
 				liveCamOnShow = true;

@@ -1292,7 +1292,6 @@ public partial class FrmMain
             SetAutoRotateButtons();
             LiveBlack(Gf.Show.Black);
             LiveClear(Gf.Show.Clear);
-            //LiveCam(Gf.ShowLiveCam);
             if (SaveShowOptions)
             {
                 SaveWorshipList();
@@ -1594,12 +1593,12 @@ public partial class FrmMain
                 case LiveShowAction.Remote_ChineseChanged:
                     LiveShow.Remote_ChineseChanged();
                     break;
-                //case LiveShowAction.Remote_LiveCamStartStop:
-                //    LiveShow.Remote_LiveCamStartStop();
-                //    break;
-                //case LiveShowAction.Remote_LiveCamUpdate:
-                //    LiveShow.Remote_LiveCamUpdate();
-                //    break;
+                case LiveShowAction.Remote_LiveCamStartStop:
+                    // Off reloads the live item (its slide show runs again): the output side follows as for an item change.
+                    LiveShow.Remote_LiveCamStartStop();
+                    ReconcileOutputWithLivePowerPoint();
+                    liveLoadSerialSeen = Gf.PowerPointRuns.LiveLoadSerial;
+                    break;
                 case LiveShowAction.Remote_RefreshMediaWindow:
                     LiveShow.Remote_RefreshMediaWindow();
                     break;

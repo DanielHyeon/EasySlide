@@ -31,6 +31,8 @@ public static class MainCommandIds
     // a045: the camera captions tab of the output (live) column — F6 shows or hides the caption, F2 switches the tab.
     public const string CaptionToggle = "Caption.Toggle";
     public const string CaptionTab = "Caption.Tab";
+    // a069: the live camera on the output (Output menu), Ctrl+Shift+C as in Axicultuss.
+    public const string LiveCamera = "Live.Camera";
 
     // 창 런처(§7.4 — 명령 팔레트로 분리창을 흡수). 실행은 View(MainWindow)가 레지스트리에 등록.
     public const string WindowLibrary = "Window.Library";

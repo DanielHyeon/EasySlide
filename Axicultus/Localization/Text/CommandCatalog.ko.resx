@@ -92,4 +92,6 @@
   <data name="PreviewToOutputShortcut" xml:space="preserve"><value>미리보기→송출</value></data>
   <data name="LiveSendPrevious" xml:space="preserve"><value>이전 항목 송출</value></data>
   <data name="LiveSendPreviousDescription" xml:space="preserve"><value>예배 순서에서 라이브 항목 바로 앞 항목을 송출합니다. 첫 항목에서는 아무것도 하지 않습니다.</value></data>
+  <data name="LiveCamera" xml:space="preserve"><value>라이브 카메라 켜기/끄기</value></data>
+  <data name="LiveCameraDescription" xml:space="preserve"><value>송출 화면에 라이브 카메라를 보이거나, 지금 항목으로 돌아갑니다.</value></data>
 </root>

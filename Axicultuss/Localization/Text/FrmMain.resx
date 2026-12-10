@@ -438,4 +438,8 @@
 
 Yes: save this window's version over it (the other change is lost).
 No: open it as it is saved now (this window's last change is dropped).</value></data>
+  <data name="LiveCameraDevice" xml:space="preserve"><value>Live Camera Device</value></data>
+  <data name="LiveCameraTip" xml:space="preserve"><value>Live camera on/off (right-click: choose the camera)</value></data>
+  <data name="LiveCameraMissing" xml:space="preserve"><value>{0} (not connected)</value></data>
+  <data name="CaptureSlotBound" xml:space="preserve"><value>Capture {0} is now {1} (kept)</value></data>
 </root>

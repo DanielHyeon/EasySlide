@@ -276,7 +276,9 @@ namespace Axicultus;
 						break;
 					case 3:
 						DShowPlayer.newFilename = "<<Capture>>";
-						DShowPlayer.currentInputDevice = cbCaptureDevices.SelectedIndex + 1;
+						// The number's device by its path (a069), as the show plays it.
+						var device = CaptureDevices.ForSlot(cbCaptureDevices.SelectedIndex + 1);
+						(DShowPlayer.CaptureDevicePath, DShowPlayer.CaptureDeviceName) = (device.Path, device.Name);
 						break;
 					default:
 						DShowPlayer.newFilename = "";

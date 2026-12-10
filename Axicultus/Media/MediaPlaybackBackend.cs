@@ -154,8 +154,9 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     public void ApplySettings(MediaPlaybackSnapshot snapshot)
     {
         _directShow?.SetAudio(snapshot);
+        // A camera keeps its aspect on black (a069: a 4:3 webcam was stretched over a 16:9 output when not "widescreen").
         var stretch = snapshot.PlayerDisplay != null ? Stretch.UniformToFill
-            : snapshot.IsWidescreen ? Stretch.Uniform : Stretch.Fill;
+            : snapshot.IsWidescreen || snapshot.SourceKind == MediaSourceKind.CaptureDevice ? Stretch.Uniform : Stretch.Fill;
         _videoSurface?.Stretch = stretch;
         _element.Volume = snapshot.Volume / 100d;
         _element.Balance = snapshot.Balance / 100d;

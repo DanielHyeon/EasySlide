@@ -477,6 +477,8 @@ public static class AxicultusSettingKeys
     public static readonly SettingKey<double> MediaBalance = new("media.balance", 0.0);
     public static readonly SettingKey<bool> MediaMuted = new("media.muted", false);
     public static readonly SettingKey<int> LiveCameraNumber = new("media.liveCameraNumber", 1);
+    // a069: the live camera last chosen, by its DirectShow path ("" = by LiveCameraNumber). A missing camera is waited for, never replaced.
+    public static readonly SettingKey<string> LiveCameraPath = new("media.liveCameraPath", "");
     public static readonly SettingKey<int> PraiseBookCjkGroupStyle = new("data.praiseBookCjkGroupStyle", 0);
     public static readonly SettingKey<string> CurrentPraiseBookName = new("data.currentPraiseBookName", "");
     public static readonly SettingKey<string> CurrentWorshipListName = new("data.currentWorshipListName", "");
@@ -661,6 +663,7 @@ public static class AxicultusSettingKeys
         MediaBalance,
         MediaMuted,
         LiveCameraNumber,
+        LiveCameraPath,
         PraiseBookCjkGroupStyle,
         CurrentPraiseBookName,
         CurrentWorshipListName,
@@ -1003,6 +1006,8 @@ public sealed record MediaSettings
     public bool Muted { get; init; } = AxicultusSettingKeys.MediaMuted.DefaultValue;
 
     public int LiveCameraNumber { get; init; } = AxicultusSettingKeys.LiveCameraNumber.DefaultValue;
+
+    public string LiveCameraPath { get; init; } = AxicultusSettingKeys.LiveCameraPath.DefaultValue;
 }
 
 public sealed record DataSettings
@@ -2542,6 +2547,7 @@ public sealed class SettingsService : ISettingsService
             "media.balance" => snapshot.Media.Balance,
             "media.muted" => snapshot.Media.Muted,
             "media.liveCameraNumber" => snapshot.Media.LiveCameraNumber,
+            "media.liveCameraPath" => snapshot.Media.LiveCameraPath,
             "data.praiseBookCjkGroupStyle" => snapshot.Data.PraiseBookCjkGroupStyle,
             "data.currentPraiseBookName" => snapshot.Data.CurrentPraiseBookName,
             "data.currentWorshipListName" => snapshot.Data.CurrentWorshipListName,
@@ -3103,6 +3109,7 @@ public sealed class SettingsService : ISettingsService
             {
                 Media = snapshot.Media with { LiveCameraNumber = Cast<int>(keyId, value) },
             },
+            "media.liveCameraPath" => snapshot with { Media = snapshot.Media with { LiveCameraPath = Cast<string>(keyId, value) } },
             "data.praiseBookCjkGroupStyle" => snapshot with
             {
                 Data = snapshot.Data with { PraiseBookCjkGroupStyle = Cast<int>(keyId, value) },

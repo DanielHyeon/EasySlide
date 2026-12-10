@@ -438,4 +438,8 @@
 
 예: 이 창의 내용으로 덮어씁니다(다른 쪽 변경은 사라집니다).
 아니요: 지금 저장된 내용을 엽니다(이 창의 마지막 변경은 버립니다).</value></data>
+  <data name="LiveCameraDevice" xml:space="preserve"><value>라이브 카메라 장치</value></data>
+  <data name="LiveCameraTip" xml:space="preserve"><value>라이브 카메라 켜기/끄기 (오른쪽 클릭: 카메라 고르기)</value></data>
+  <data name="LiveCameraMissing" xml:space="preserve"><value>{0} (연결 안 됨)</value></data>
+  <data name="CaptureSlotBound" xml:space="preserve"><value>캡처 {0}번은 이제 {1} (기억함)</value></data>
 </root>

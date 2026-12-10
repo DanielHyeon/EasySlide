@@ -92,4 +92,6 @@
   <data name="PreviewToOutputShortcut" xml:space="preserve"><value>Preview → Output</value></data>
   <data name="LiveSendPrevious" xml:space="preserve"><value>Send the previous item</value></data>
   <data name="LiveSendPreviousDescription" xml:space="preserve"><value>Sends the worship-order item before the live one. Nothing happens on the first item.</value></data>
+  <data name="LiveCamera" xml:space="preserve"><value>Live camera on/off</value></data>
+  <data name="LiveCameraDescription" xml:space="preserve"><value>Shows the live camera on the output screen, or the current item again.</value></data>
 </root>

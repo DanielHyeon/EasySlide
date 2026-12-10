@@ -11,4 +11,5 @@
   <data name="UnsupportedFormat" xml:space="preserve"><value>The video format is not supported.</value></data>
   <data name="NoVideoSize" xml:space="preserve"><value>The video size cannot be read.</value></data>
   <data name="DirectShowError" xml:space="preserve"><value>DirectShow error {0}</value></data>
+  <data name="CameraDisconnected" xml:space="preserve"><value>Camera disconnected · it comes back when it is plugged in again</value></data>
 </root>

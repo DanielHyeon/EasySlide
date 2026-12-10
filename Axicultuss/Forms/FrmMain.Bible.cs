@@ -219,7 +219,7 @@ public partial class FrmMain
         {
             HB_SelectAll();
         }
-        else if (e.Control && e.KeyCode == Keys.C)
+        else if (IsCopyKey(e))
         {
             HB_CopyText();
         }

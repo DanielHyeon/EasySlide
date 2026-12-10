@@ -258,11 +258,12 @@ internal sealed class WinFormsCaptionHost : ICaptionHost, IDisposable
 
     public ICaptionSongSource? SongDatabase { get; } = new CaptionSongDatabase();
 
-    public CameraOwnership? Camera => null;
+    // The live camera (a069): one owner of the webcam, shared with the caption tab's OBS camera choice.
+    public CameraOwnership? Camera => CaptureDevices.Ownership;
 
-    public void StopLocalCamera() { } // (no live camera item in Axicultuss)
+    public void StopLocalCamera() => Guard("stop the live camera for OBS", () => { _commands.StopLiveCamera(); return 0; }, 0);
 
-    public Action? ToggleOutputCamera => null;
+    public Action? ToggleOutputCamera => () => Guard("turn the live camera on or off", () => { _commands.ToggleLiveCamera(); return 0; }, 0);
 
     public ICaptionQueueRecovery? Recovery => null;
 

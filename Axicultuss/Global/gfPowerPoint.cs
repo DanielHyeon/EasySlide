@@ -518,7 +518,8 @@ internal unsafe partial class Gf
 				? OutputScreen.Bounds
 				: MonitorLayout.FindDisplay(DisplayInfo.GetDisplays(), DisplayInfo.ActiveOutputMonitorName)?.Bounds ?? Rectangle.Empty;
 			InPPT.TargetBounds = target.Width > 0 && target.Height > 0 ? (target.Left, target.Top, target.Width, target.Height) : null;
-			InPPT.KeepSlideShowOnTop = OutputScreen.Dual;
+			// Not raised over the live camera (a069): a PowerPoint item run under it stays below the camera window.
+			InPPT.KeepSlideShowOnTop = OutputScreen.Dual && !ShowLiveCam;
 			if (OutputScreen.Dual)
 			{
 				SetSlideShowMonitorBounds(InPPT);

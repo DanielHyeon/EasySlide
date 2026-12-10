@@ -79,6 +79,26 @@ public sealed class LiveDeviceSwitchTests
         Assert.False(ownership.HasLocalCapture);
     });
 
+    [Fact]
+    public async Task AChosenCameraIsRememberedByItsPathForTheNextStart()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "Axicultus_CameraPath_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var settings = new Axicultus.Wpf.Settings.SettingsService(new(Path.Combine(root, "settings.json"), Path.Combine(root, "Backups")));
+            var backend = new TestBackend();
+            using var service = new MediaPlaybackService(backend, settings);
+            backend.Ready.SetResult();
+            await service.SwitchLiveCameraAsync(new InputDevice(@"\\?\usb#side", "Side", 2), "projector", CancellationToken.None);
+            Assert.Equal(@"\\?\usb#side", settings.Get(Axicultus.Wpf.Settings.AxicultusSettingKeys.LiveCameraPath));
+
+            service.Unload();
+            service.LoadLiveCamera(TimeSpan.Zero);
+            Assert.Equal(@"\\?\usb#side", backend.Loaded?.CameraDevicePath); // (a069: not the camera at its number, which may be another)
+        }
+        finally { try { Directory.Delete(root, recursive: true); } catch { } }
+    }
+
     private sealed class TestBackend : IMediaPlaybackBackend, ILiveCameraSwitchBackend
     {
         internal TaskCompletionSource Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

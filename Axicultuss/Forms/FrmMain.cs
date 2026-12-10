@@ -120,6 +120,7 @@ public partial class FrmMain : Form
         var endCatching = CatchCaptionExceptions(System.Windows.Threading.Dispatcher.CurrentDispatcher,
             error => WriteDebugLogThrottled("WPF (camera captions, ATEM)", error));
         Disposed += (_, _) => endCatching();
+        AddLiveCamera(); // the live camera's menu, button and status (FrmMain.LiveCamera.cs)
         StartAtemAfterFirstPaint(); // the ATEM camera buttons (FrmMain.Atem.cs), under the caption strip
         StartCaptions(); // the camera caption tab (FrmMain.Captions.cs)
 
@@ -340,6 +341,7 @@ public partial class FrmMain : Form
         var previousPptFolder = RegUtil.GetRegValue("options", "PowerPointSourceFolder", "");
         var previousMediaFolder = RegUtil.GetRegValue("options", "MediaSourceFolder", "");
         bool previousParagraphSetting = Gf.TextLayout.FitTextFileParagraphs;
+        var previousCamera = (Gf.MediaOutput.CamDevicePath, Gf.MediaOutput.CamMute, Gf.MediaOutput.CamVolume, Gf.MediaOutput.CamBalance);
         // A modal form is not disposed when it closes: the using disposes it.
         using FrmOptions frmOptions = new(Gf.GetFolderNumber(SongFolder.Text));
         if (frmOptions.ShowDialog() != DialogResult.OK)
@@ -398,10 +400,11 @@ public partial class FrmMain : Form
             LoadItem(Gf.PreviewItem, Gf.PreviewItem.Type + Gf.PreviewItem.ItemID, Gf.PreviewItem.Format.FormatString, Gf.PreviewItem.CurSlide);
             LoadItem(Gf.OutputItem, Gf.OutputItem.Type + Gf.OutputItem.ItemID, Gf.OutputItem.Format.FormatString, Gf.OutputItem.CurSlide);
         }
-        //if (Gf.Show.Running && Gf.ShowLiveCam)
-        //{
-        //    RemoteControlLiveShow(LiveShowAction.Remote_LiveCamUpdate);
-        //}
+        // A live camera on air plays the camera and settings chosen now (a069).
+        if (Gf.Show.Running && Gf.ShowLiveCam && previousCamera != (Gf.MediaOutput.CamDevicePath, Gf.MediaOutput.CamMute, Gf.MediaOutput.CamVolume, Gf.MediaOutput.CamBalance))
+        {
+            RemoteControlLiveShow(LiveShowAction.Remote_LiveCamStartStop);
+        }
         SetTabsVisibility();
         SetJumpToolTips();
         ShowStatusBarSummary();

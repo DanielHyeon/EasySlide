@@ -227,13 +227,19 @@ public partial class FrmMain
 
         foreach (CheckBox button in new[] { cbGoLive, cbOutputClear, cbOutputBlack })
         {
-            button.FlatStyle = FlatStyle.Flat;
-            button.BackColor = ModernUiPalette.LiveTint;
-            button.FlatAppearance.BorderColor = ModernUiPalette.LiveAccent;
-            button.FlatAppearance.CheckedBackColor = LiveToggleCheckedFill(button);
-            UpdateLiveToggleLook(button);
-            button.CheckedChanged += LiveToggle_CheckedChanged;
+            StyleLiveToggle(button);
         }
+    }
+
+    // Also the live camera button (FrmMain.LiveCamera.cs), made later.
+    private void StyleLiveToggle(CheckBox button)
+    {
+        button.FlatStyle = FlatStyle.Flat;
+        button.BackColor = ModernUiPalette.LiveTint;
+        button.FlatAppearance.BorderColor = ModernUiPalette.LiveAccent;
+        button.FlatAppearance.CheckedBackColor = LiveToggleCheckedFill(button);
+        UpdateLiveToggleLook(button);
+        button.CheckedChanged += LiveToggle_CheckedChanged;
     }
 
     private Color LiveToggleCheckedFill(CheckBox button)
@@ -406,6 +412,7 @@ public partial class FrmMain
         // never reach them.
         try
         {
+            SyncLiveCameraUi();
             RefreshLiveIndicatorsCore();
         }
         catch (Exception ex)

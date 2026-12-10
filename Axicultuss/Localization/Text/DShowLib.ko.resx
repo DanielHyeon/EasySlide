@@ -7,4 +7,11 @@
   <data name="Video" xml:space="preserve"><value>동영상</value></data>
   <data name="AudioOnly" xml:space="preserve"><value>오디오만</value></data>
   <data name="NoMediaPlaying" xml:space="preserve"><value>재생 중인 미디어 없음</value></data>
+  <data name="CameraConnected" xml:space="preserve"><value>카메라: {0}</value></data>
+  <data name="CameraLost" xml:space="preserve"><value>카메라 연결 끊김: {0}</value></data>
+  <data name="CameraNotConnected" xml:space="preserve"><value>카메라 연결 안 됨: {0}</value></data>
+  <data name="NoCamera" xml:space="preserve"><value>연결된 카메라 없음</value></data>
+  <data name="CameraFailed" xml:space="preserve"><value>카메라를 열 수 없음: {0}</value></data>
+  <data name="ObsOwnsCamera" xml:space="preserve"><value>OBS 카메라 모드: 앱은 카메라를 열지 않습니다</value></data>
+  <data name="CameraInUse" xml:space="preserve"><value>카메라를 앱의 다른 곳에서 쓰는 중</value></data>
 </root>

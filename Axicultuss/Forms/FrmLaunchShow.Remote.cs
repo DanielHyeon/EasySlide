@@ -158,7 +158,8 @@ namespace Axicultus;
 
 		public void Remote_RotateOnOffChanged()
 		{
-			TimerRotate.Start();
+			if (!Gf.ShowLiveCam)
+				TimerRotate.Start();
 		}
 
 		public void Remote_StopShow()

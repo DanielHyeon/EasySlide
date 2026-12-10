@@ -253,6 +253,8 @@ public static class LegacySettingsMap
         Automated("MediaBalance", AxicultusSettingKeys.MediaBalance.Id, SettingsSectionKind.Media, LegacySettingValueKind.Double, "WPF compatibility", "Current WPF normalized -1..1 media balance."),
         Automated("MediaMuted", AxicultusSettingKeys.MediaMuted.Id, SettingsSectionKind.Media, LegacySettingValueKind.Boolean, "WPF compatibility", "Current WPF setting import/export alias."),
         Automated("LiveCamNumber", AxicultusSettingKeys.LiveCameraNumber.Id, SettingsSectionKind.Media, LegacySettingValueKind.Integer, "FrmOptions.SaveVariables", "Legacy camera device index."),
+        new("Live camera device path", AxicultusSettingKeys.LiveCameraPath.Id, SettingsSectionKind.Media, LegacySettingValueKind.String,
+            LegacySettingMigrationStatus.WpfOnly, "Live camera button", "The live camera last chosen, by its DirectShow path (a069)."),
 
         Automated("PraiseBookCjkGroupStyle", AxicultusSettingKeys.PraiseBookCjkGroupStyle.Id, SettingsSectionKind.Data, LegacySettingValueKind.Integer, "WPF compatibility", "Current WPF inline PraiseBook alpha/word-count sort alias."),
         Automated("PB_CJKGroupStyle", AxicultusSettingKeys.PraiseBookCjkGroupStyle.Id, SettingsSectionKind.Data, LegacySettingValueKind.Integer, "FrmMain SetSortButtonPB", "Legacy PraiseBook sort: 0=alpha, 1=CJK word count."),

@@ -197,6 +197,24 @@ public class MediaPlaybackServiceTests
     }
 
     [Fact]
+    public void LiveCamera_ANumberChosenInTheSettingsForgetsTheRememberedPath()
+    {
+        using var fixture = TempSettingsFolder.Create();
+        var settings = fixture.CreateService();
+        settings.Set(AxicultusSettingKeys.LiveCameraPath, @"\\?\usb#cam").Succeeded.Should().BeTrue();
+        var backend = new FakeMediaPlaybackBackend();
+        var sut = new MediaPlaybackService(backend, settings);
+        sut.LoadLiveCamera(TimeSpan.Zero);
+        backend.LastLoaded!.CameraDevicePath.Should().Be(@"\\?\usb#cam");
+
+        settings.Set(AxicultusSettingKeys.LiveCameraNumber, 2).Succeeded.Should().BeTrue();
+
+        settings.Get(AxicultusSettingKeys.LiveCameraPath).Should().BeEmpty();
+        backend.LastLoaded!.Source.Should().Be("<<Capture>>2");
+        backend.LastLoaded.CameraDevicePath.Should().BeNull();
+    }
+
+    [Fact]
     public void PlayPauseStop_UpdatesStateAndResetsPositionOnStop()
     {
         var sut = new MediaPlaybackService();

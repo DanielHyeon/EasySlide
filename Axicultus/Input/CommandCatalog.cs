@@ -288,6 +288,12 @@ public sealed class CommandCatalog : ICommandCatalog
             "CaptionTab",
             isDangerous: false,
             new Shortcut(Key.F2, ModifierKeys.None, MainCommandIds.CaptionTab, IsGlobal: false, Text("CaptionTab"))),
+        Command(
+            MainCommandIds.LiveCamera,
+            Text("CategoryOutput"),
+            "LiveCamera",
+            isDangerous: false,
+            new Shortcut(Key.C, ModifierKeys.Control | ModifierKeys.Shift, MainCommandIds.LiveCamera, IsGlobal: false, Text("LiveCamera"))),
     };
 
     public CommandCatalog()

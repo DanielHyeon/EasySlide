@@ -786,7 +786,8 @@ namespace Axicultus;
 
         public static readonly ShowCopyList PowerpointList = new();
 
-		public static readonly bool ShowLiveCam = false;
+		// The live camera holds the output (a069): the show window stays transparent over it, whatever the item.
+		public static bool ShowLiveCam;
 
 		public static bool ShowDebugVideoMessages = false;
 

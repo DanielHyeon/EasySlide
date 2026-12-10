@@ -7,4 +7,11 @@
   <data name="Video" xml:space="preserve"><value>Video</value></data>
   <data name="AudioOnly" xml:space="preserve"><value>Audio Only</value></data>
   <data name="NoMediaPlaying" xml:space="preserve"><value>No Media Playing</value></data>
+  <data name="CameraConnected" xml:space="preserve"><value>Camera: {0}</value></data>
+  <data name="CameraLost" xml:space="preserve"><value>Camera disconnected: {0}</value></data>
+  <data name="CameraNotConnected" xml:space="preserve"><value>Camera not connected: {0}</value></data>
+  <data name="NoCamera" xml:space="preserve"><value>No camera connected</value></data>
+  <data name="CameraFailed" xml:space="preserve"><value>The camera cannot be opened: {0}</value></data>
+  <data name="ObsOwnsCamera" xml:space="preserve"><value>OBS camera mode: the app does not open the camera</value></data>
+  <data name="CameraInUse" xml:space="preserve"><value>The camera is in use elsewhere in the app</value></data>
 </root>

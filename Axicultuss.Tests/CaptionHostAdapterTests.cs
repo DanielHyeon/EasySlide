@@ -712,6 +712,9 @@ public class CaptionHostAdapterTests
         public void ShowOutputSlide(int slide) { if (Fails != null) throw Fails; Slides.Add(slide); }
         public void SendPickedToOutput() { Sends++; Send?.Invoke(); }
         public void WriteError(string action, Exception error) => Errors.Add(error);
+        public int CameraToggles, CameraStops;
+        public void ToggleLiveCamera() => CameraToggles++;
+        public void StopLiveCamera() => CameraStops++;
     }
 
     private static CaptionRow Row(string id, string title) => new(new object(), id, title);
@@ -773,6 +776,17 @@ public class CaptionHostAdapterTests
             Thread.Sleep(10);
         }
     }
+
+    [Fact]
+    public void TheCaptionTabTurnsTheLiveCameraAndSharesItsOwnership() => Sta(() =>
+    {
+        var commands = new FakeCommands();
+        using var host = new WinFormsCaptionHost(commands, new FakeApp().Read);
+        Assert.Same(CaptureDevices.Ownership, host.Camera); // (a069: OBS or the app's live camera, never both)
+        host.ToggleOutputCamera!();
+        host.StopLocalCamera();
+        Assert.Equal((1, 1), (commands.CameraToggles, commands.CameraStops));
+    });
 
     // The storage folder of a host made (and disposed) on an STA thread.
     private static string StorageFolderOfAHostMade()

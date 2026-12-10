@@ -334,6 +334,8 @@
                     </Style>
                 </MediaElement.Style>
             </MediaElement>
+            <!-- a069: black around the live camera kept in its aspect, and while it is lost (UpdateCameraPanel). -->
+            <Rectangle x:Name="OutputCameraBackdrop" Fill="Black" Visibility="Collapsed" IsHitTestVisible="False" />
             <Image x:Name="OutputCameraImage" Stretch="Uniform" IsHitTestVisible="False" RenderTransformOrigin="{Binding MediaOrigin}">
                 <Image.RenderTransform><ScaleTransform ScaleX="{Binding MediaScale}" ScaleY="{Binding MediaScale}" /></Image.RenderTransform>
             </Image>
