@@ -44,7 +44,7 @@
   <data name="Recovery" xml:space="preserve"><value>복구</value></data>
   <data name="RecoveryHint" xml:space="preserve"><value>앱이 갑자기 꺼졌을 때 이 예배의 초안·순서·자막 선택을 되돌립니다.</value></data>
   <data name="Recover" xml:space="preserve"><value>예배 편집 복구…</value></data>
-  <data name="KeyScreen" xml:space="preserve"><value>키 화면 (ATEM)</value></data>
+  <data name="KeyScreen" xml:space="preserve"><value>ATEM 자막</value></data>
   <data name="KeyScreenHint" xml:space="preserve"><value>이 모니터의 출력을 ATEM 입력에 꽂고, ATEM에서 그 입력을 소스로 키어를 켭니다. 그러면 ATEM이 무엇을 내보내든 그 위에 자막이 얹힙니다. 앱은 ATEM을 제어하지 않습니다.</value></data>
   <data name="KeyMonitor" xml:space="preserve"><value>모니터</value></data>
   <data name="KeyNone" xml:space="preserve"><value>쓰지 않음</value></data>
@@ -70,8 +70,9 @@
   <data name="PoolSlotsHint" xml:space="preserve"><value>앱은 이 범위의 스틸만 씁니다. 다른 스틸은 건드리지 않습니다.</value></data>
   <data name="PoolTransition" xml:space="preserve"><value>켜고 끄기</value></data>
   <data name="PoolCut" xml:space="preserve"><value>CUT (바로)</value></data>
-  <data name="PoolAuto" xml:space="preserve"><value>AUTO (부드럽게, DSK만)</value></data>
+  <data name="PoolAuto" xml:space="preserve"><value>AUTO (부드럽게)</value></data>
   <data name="PoolStatus" xml:space="preserve"><value>상태: {0}</value></data>
   <data name="PoolOff" xml:space="preserve"><value>쓰지 않음 (자막 탭에서 "ATEM 미디어 풀"을 켜면 씁니다)</value></data>
   <data name="PoolReady" xml:space="preserve"><value>준비됨</value></data>
+  <data name="PoolAutoUskTip" xml:space="preserve"><value>USK 1은 CUT으로만 켜고 끕니다. AUTO는 DSK 1에서 씁니다.</value></data>
 </root>

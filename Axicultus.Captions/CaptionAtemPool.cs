@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Axicultus.Atem;
 
 namespace Axicultus.Wpf.Captions;
@@ -114,24 +116,29 @@ public sealed class CaptionAtemPool : IDisposable
         return pages;
     }
 
-    private static AtemStill Still(string text, BitmapSource? image, CaptionStyle style) =>
-        new($"{text}\u0001{ImageKey(image)}\u0001{style.Color}|{style.Box}|{style.Lines}|{style.Score}",
-            (width, height) => CaptionStillPicture.Render(text, image, style, width, height));
-
-    // A score picture by its pixels (the same picture is the same still across runs), worked out once per picture.
-    private static readonly ConditionalWeakTable<BitmapSource, string> ImageKeys = [];
-
-    private static string ImageKey(BitmapSource? image)
+    // Nothing is drawn here (on the UI thread, while a page is being turned): the page is drawn on the picture thread when the
+    // output asks for it.
+    private static AtemStill Still(string text, BitmapSource? image, CaptionStyle style)
     {
-        if (image == null) return "";
-        return ImageKeys.GetValue(image, picture =>
-        {
-            var converted = new FormatConvertedBitmap(picture, PixelFormats.Pbgra32, null, 0);
-            var pixels = new byte[converted.PixelWidth * converted.PixelHeight * 4];
-            converted.CopyPixels(pixels, converted.PixelWidth * 4, 0);
-            return $"{converted.PixelWidth}x{converted.PixelHeight}:{Convert.ToHexString(SHA256.HashData(pixels))}";
-        });
+        var picture = image == null ? null : Picture(image);
+        return new($"{text}\u0001{picture?.Key}\u0001{style.Color}|{style.Box}|{style.Lines}|{style.Score}",
+            (width, height) => CaptionStillPicture.RenderAsync(text, picture?.Image, style, width, height));
     }
+
+    // A score picture by the object, frozen (to be drawn on another thread), worked out once per picture.
+    // shortcut: the same row cropped again is another object, so it goes up again; hash the pixels on the picture thread if
+    // the upload time of a score shows on air.
+    private sealed record SharedPicture(string Key, BitmapSource Image);
+    private static readonly ConditionalWeakTable<BitmapSource, SharedPicture> Pictures = [];
+    private static int _pictures;
+
+    private static SharedPicture Picture(BitmapSource image) => Pictures.GetValue(image, picture =>
+    {
+        // (the session's pictures are frozen already; a copy of one that is not)
+        var shared = picture.IsFrozen ? picture : new WriteableBitmap(picture);
+        if (!shared.IsFrozen) shared.Freeze();
+        return new($"picture {Interlocked.Increment(ref _pictures)}", shared);
+    });
 
     private void Tell()
     {
@@ -166,6 +173,28 @@ public sealed class CaptionAtemPool : IDisposable
 /// </summary>
 internal static class CaptionStillPicture
 {
+    // The thread the pictures are drawn on: one STA thread with its own dispatcher, made at the first picture, for the life of
+    // the process (a page takes 50-200 ms to fit and draw: never on the UI thread).
+    private static readonly Lazy<Dispatcher> PictureThread = new(() =>
+    {
+        var ready = new TaskCompletionSource<Dispatcher>();
+        var thread = new Thread(() =>
+        {
+            ready.SetResult(Dispatcher.CurrentDispatcher);
+            Dispatcher.Run();
+        }) { IsBackground = true, Name = "Caption still pictures" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return ready.Task.Result;
+    });
+
+    /// <summary>The picture thread's dispatcher (the tests look at it).</summary>
+    internal static Dispatcher PictureDispatcher => PictureThread.Value;
+
+    /// <summary>Draws the page on the picture thread; the image must be frozen.</summary>
+    internal static Task<byte[]> RenderAsync(string text, BitmapSource? image, CaptionStyle style, int width, int height) =>
+        PictureDispatcher.InvokeAsync(() => Render(text, image, style, width, height)).Task;
+
     internal static byte[] Render(string text, BitmapSource? image, CaptionStyle style, int width, int height)
     {
         var view = new CameraCaptionView

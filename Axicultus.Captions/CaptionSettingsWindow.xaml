@@ -217,6 +217,7 @@
                                     <RadioButton x:Name="PoolCut" GroupName="PoolTransition" Content="{loc:Text CaptionSettingsWindow.PoolCut}" Margin="0,0,16,6"
                                                  VerticalAlignment="Center" FontSize="{DynamicResource Type.Body.FontSize}" />
                                     <RadioButton x:Name="PoolAuto" GroupName="PoolTransition" Content="{loc:Text CaptionSettingsWindow.PoolAuto}" Margin="0,0,0,6"
+                                                 ToolTipService.ShowOnDisabled="True"
                                                  VerticalAlignment="Center" FontSize="{DynamicResource Type.Body.FontSize}" />
                                 </WrapPanel>
                                 <TextBlock x:Name="PoolStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />

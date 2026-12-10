@@ -288,7 +288,11 @@ public partial class CaptionConsole
             Settings.PoolPanel.Visibility = pool ? Visibility.Visible : Visibility.Collapsed;
             Settings.KeyScreenPanel.Visibility = pool ? Visibility.Collapsed : Visibility.Visible;
             (style.PoolKeyer == CaptionStyle.UpstreamKeyer ? Settings.PoolUsk : Settings.PoolDsk).IsChecked = true;
-            (style.PoolAuto ? Settings.PoolAuto : Settings.PoolCut).IsChecked = true;
+            // USK 1 by CUT only (its AUTO would be the whole transition's): shown as such; the choice is kept for DSK 1.
+            bool upstream = style.PoolKeyer == CaptionStyle.UpstreamKeyer;
+            Settings.PoolAuto.IsEnabled = !upstream;
+            Settings.PoolAuto.ToolTip = upstream ? CaptionText.Get("CaptionSettingsWindow", "PoolAutoUskTip") : null;
+            (style.PoolAuto && !upstream ? Settings.PoolAuto : Settings.PoolCut).IsChecked = true;
             Settings.PoolFirst.SelectedItem = style.PoolFirst;
             Settings.PoolLast.SelectedItem = style.PoolLast;
             Settings.PoolStatus.Text = CaptionText.Format("CaptionSettingsWindow", "PoolStatus", _pool.Status.State switch

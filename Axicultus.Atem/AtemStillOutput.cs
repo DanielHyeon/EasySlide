@@ -14,9 +14,10 @@ public sealed record AtemStillSettings(AtemKeyer Keyer = AtemKeyer.Downstream1, 
 
 /// <summary>
 /// A picture for media player 1: <paramref name="Content"/> says what it shows (the same content draws the same picture), and
-/// <paramref name="Render"/> draws it at a size as premultiplied BGRA rows, on the UI thread.
+/// <paramref name="Render"/> draws it at a size as premultiplied BGRA rows (started on the UI thread; the drawing itself belongs
+/// off it: a page may take 50-200 ms).
 /// </summary>
-public sealed record AtemStill(string Content, Func<int, int, byte[]> Render);
+public sealed record AtemStill(string Content, Func<int, int, Task<byte[]>> Render);
 
 public enum AtemStillState
 {
@@ -278,7 +279,7 @@ public sealed class AtemStillOutput : IDisposable
             {
                 if (_keyerOnAir != false && !await OnAir(pool, keyerNow, false, false, session)) return; // never another page in its place
                 SetStatus(new(AtemStillState.Uploading));
-                slot = await Upload(pool, still, name, slots, keep, session);
+                slot = await Upload(pool, still, name, slots, keep, session, Stale);
                 if (slot < 0 || Stale()) return;
             }
             if (_playerSlot != slot)
@@ -301,7 +302,7 @@ public sealed class AtemStillOutput : IDisposable
         foreach (var (still, name) in wanted.Skip(_current != null ? 1 : 0))
         {
             if (Slot(slots, name) >= 0) continue;
-            if (await Upload(pool, still, name, slots, keep, session) >= 0) _again = true;
+            if (await Upload(pool, still, name, slots, keep, session, Stale) >= 0) _again = true;
             return;
         }
     }
@@ -313,20 +314,24 @@ public sealed class AtemStillOutput : IDisposable
     /// Renders and uploads into a slot of the range that holds none of the pages wanted (an empty one first); the slot, or
     /// -1 when it failed (told).
     /// </summary>
-    private async Task<int> Upload(IAtemMediaPool pool, AtemStill still, string name, List<int> slots, HashSet<string> keep, int session)
+    private async Task<int> Upload(IAtemMediaPool pool, AtemStill still, string name, List<int> slots, HashSet<string> keep, int session, Func<bool> stale)
     {
         var free = slots.Where(slot => !keep.Contains(_names![slot] ?? "")).OrderBy(slot => _names![slot] == null ? 0 : 1).ToList();
         if (free.Count == 0) return -1; // (cannot be: no more pages are wanted than there are slots)
         int target = free[0];
         var size = _size!;
         byte[] pixels;
-        try { pixels = still.Render(size.Width, size.Height); }
+        var clock = Stopwatch.StartNew();
+        try { pixels = await still.Render(size.Width, size.Height); }
         catch (Exception e)
         {
+            if (stale()) return -1;
             Fail($"the page could not be drawn: {e.Message}");
             return -1;
         }
-        var clock = Stopwatch.StartNew();
+        if (stale()) return -1; // (something else asked meanwhile: looked at again)
+        long drawn = clock.ElapsedMilliseconds;
+        clock.Restart();
         _names![target] = null; // (what was there is being replaced)
         var error = await pool.UploadStillAsync(target, name, pixels, size.Width, size.Height);
         if (session != _session || _disposed) return -1;
@@ -337,7 +342,7 @@ public sealed class AtemStillOutput : IDisposable
         }
         LastUpload = clock.Elapsed;
         _names[target] = name;
-        _log($"media pool: still {target + 1} uploaded in {clock.ElapsedMilliseconds} ms ({size.Width}x{size.Height}, {name})", false);
+        _log($"media pool: still {target + 1} uploaded in {clock.ElapsedMilliseconds} ms ({size.Width}x{size.Height}, {name}, drawn in {drawn} ms)", false);
         return target;
     }
 

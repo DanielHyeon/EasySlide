@@ -44,7 +44,7 @@
   <data name="Recovery" xml:space="preserve"><value>Recovery</value></data>
   <data name="RecoveryHint" xml:space="preserve"><value>If the app closed suddenly, brings back this service's draft, order and caption choice.</value></data>
   <data name="Recover" xml:space="preserve"><value>Recover worship edits…</value></data>
-  <data name="KeyScreen" xml:space="preserve"><value>Key screen (ATEM)</value></data>
+  <data name="KeyScreen" xml:space="preserve"><value>ATEM captions</value></data>
   <data name="KeyScreenHint" xml:space="preserve"><value>Plug this monitor's output into an ATEM input and turn on a keyer with that input as its source: the caption then goes over whatever the ATEM sends. The app does not control the ATEM.</value></data>
   <data name="KeyMonitor" xml:space="preserve"><value>Monitor</value></data>
   <data name="KeyNone" xml:space="preserve"><value>Not used</value></data>
@@ -70,8 +70,9 @@
   <data name="PoolSlotsHint" xml:space="preserve"><value>The app writes only the stills in this range; the others stay as they are.</value></data>
   <data name="PoolTransition" xml:space="preserve"><value>On and off</value></data>
   <data name="PoolCut" xml:space="preserve"><value>CUT (at once)</value></data>
-  <data name="PoolAuto" xml:space="preserve"><value>AUTO (fade, DSK only)</value></data>
+  <data name="PoolAuto" xml:space="preserve"><value>AUTO (fade)</value></data>
   <data name="PoolStatus" xml:space="preserve"><value>Status: {0}</value></data>
   <data name="PoolOff" xml:space="preserve"><value>not in use (turn "ATEM media pool" on in the caption tab)</value></data>
   <data name="PoolReady" xml:space="preserve"><value>ready</value></data>
+  <data name="PoolAutoUskTip" xml:space="preserve"><value>USK 1 goes on and off air by CUT only; AUTO is for DSK 1.</value></data>
 </root>

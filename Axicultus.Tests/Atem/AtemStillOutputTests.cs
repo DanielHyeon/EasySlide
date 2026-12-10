@@ -132,7 +132,7 @@ public sealed class AtemStillOutputTests
         public void Dispose() { }
     }
 
-    private static AtemStill Page(int number) => new($"page {number}", (width, height) => new byte[width * height * 4]);
+    private static AtemStill Page(int number) => new($"page {number}", (width, height) => Task.FromResult(new byte[width * height * 4]));
 
     private static IReadOnlyList<AtemStill> Pages(params int[] numbers) => [.. numbers.Select(Page)];
 
@@ -457,10 +457,26 @@ public sealed class AtemStillOutputTests
             var name = output.Name(Page(1));
             Assert.StartsWith("AX ", name);
             Assert.Equal(15, name.Length);
-            Assert.Equal(name, output.Name(new AtemStill("page 1", (_, _) => [])));
+            Assert.Equal(name, output.Name(new AtemStill("page 1", (_, _) => Task.FromResult<byte[]>([]))));
             Assert.NotEqual(name, output.Name(Page(2)));
         });
     }
+
+    // The drawing is awaited (it runs off the UI thread): a page asked for no more by the time it is drawn is not uploaded.
+    [Fact]
+    public Task APageDrawnAfterAnotherWasAskedForIsNotUploaded() => With(async run =>
+    {
+        var drawing = new TaskCompletionSource<byte[]>();
+        run.Output.Show(true, new AtemStill("slow page", (_, _) => drawing.Task), [], onAir: true);
+        await run.Is(AtemStillState.Uploading);
+        run.Output.Show(true, Page(2), [], onAir: true);
+        drawing.SetResult(new byte[1920 * 1080 * 4]);
+        await run.Is(AtemStillState.Ready);
+        await run.Settled();
+
+        Assert.Equal(new[] { $"upload 11 {run.Slot(2)}" }, run.Atem.Uploads());
+        Assert.True(run.Atem.Keyers[AtemKeyer.Downstream1].OnAir);
+    });
 
     // A release cut short (the app ends while the keyer goes off air) leaves the keyer owed: the end puts it all back.
     [Fact]

@@ -81,6 +81,18 @@ public sealed class CaptionAtemPoolTests
         return Task.CompletedTask;
     });
 
+    [Fact]
+    public Task PagesAreDrawnOnThePictureThreadAsTheyWouldBeHere() => StaHelper.RunOnStaAsync(async () =>
+    {
+        var red = BitmapSource.Create(400, 100, 96, 96, PixelFormats.Bgra32, null,
+            Enumerable.Range(0, 400 * 100).SelectMany(_ => new byte[] { 0, 0, 255, 255 }).ToArray(), 400 * 4);
+        red.Freeze();
+        var pixels = await CaptionStillPicture.RenderAsync("주님의 크신 은혜", red, new CaptionStyle(), Width, Height);
+        Assert.NotSame(Dispatcher.CurrentDispatcher, CaptionStillPicture.PictureDispatcher);
+        Assert.False(CaptionStillPicture.PictureDispatcher.CheckAccess());
+        Assert.Equal(CaptionStillPicture.Render("주님의 크신 은혜", red, new CaptionStyle(), Width, Height), pixels);
+    });
+
     // ---- the destination ----
 
     private sealed class Rig : IDisposable
@@ -290,8 +302,13 @@ public sealed class CaptionAtemPoolTests
         Assert.True(settings.PoolCut.IsChecked);
         Assert.Equal((11, 20), ((int)settings.PoolFirst.SelectedItem, (int)settings.PoolLast.SelectedItem));
         Assert.Equal(CaptionText.Format("CaptionSettingsWindow", "PoolStatus", CaptionText.Get("CaptionSettingsWindow", "PoolOff")), settings.PoolStatus.Text);
-        settings.PoolUsk.IsChecked = true;
         settings.PoolAuto.IsChecked = true;
+        settings.PoolUsk.IsChecked = true; // USK 1 by CUT only: AUTO shown off and not to be chosen, kept for DSK 1
+        Assert.Equal((false, true, true), (settings.PoolAuto.IsEnabled, settings.PoolCut.IsChecked == true, session.Style.PoolAuto));
+        Assert.Equal(CaptionText.Get("CaptionSettingsWindow", "PoolAutoUskTip"), settings.PoolAuto.ToolTip);
+        settings.PoolDsk.IsChecked = true;
+        Assert.Equal((true, true), (settings.PoolAuto.IsEnabled, settings.PoolAuto.IsChecked == true));
+        settings.PoolUsk.IsChecked = true;
         settings.PoolFirst.SelectedItem = 15;
         Assert.Equal((CaptionStyle.UpstreamKeyer, true, 15, 20), (session.Style.PoolKeyer, session.Style.PoolAuto, session.Style.PoolFirst, session.Style.PoolLast));
         settings.PoolLast.SelectedItem = 12; // before the first: the first
