@@ -150,6 +150,14 @@ public partial class FrmMain : Form
                 Gf.SaveConfigSettings();
                 return;
         }
+        // a076: a fit left for the live tab (the next slides' rows changed under the caption tab) is saved as the live
+        // tab would show it: the column shown behind the tab for that fit.
+        if (_fitOutputWhenShown && !splitContainerOutput.Visible)
+        {
+            splitContainerOutput.Visible = true;
+            FitOutputPictureIfPending();
+            splitContainerOutput.Visible = false;
+        }
         RegUtil.SaveRegValue("settings", Splitter_FolderWidth, splitContainerMain.SplitterDistance);
         RegUtil.SaveRegValue("settings", Splitter_FolderHeight, splitContainer1.SplitterDistance);
         RegUtil.SaveRegValue("settings", Splitter_outputLyricsHeight, splitContainerOutput.SplitterDistance);
