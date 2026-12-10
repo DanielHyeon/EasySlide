@@ -45,7 +45,7 @@ public partial class FrmMain
     private bool _nextSlidesDeckKnown;
     private string _blankSlide;
     private int _nextSlidesSerial;
-    private string _aheadFor; // the preview item (its key) after which the next order item was drawn ahead
+    private string _aheadFor; // the preview item (its key) and the order row drawn ahead after it
     // WM_TIMER comes after input and painting, so a short interval draws on whenever the thread is free (a070).
     private readonly System.Windows.Forms.Timer _nextSlidesTimer = new() { Interval = 10 };
     private static readonly TimeSpan NextSlidesBudget = TimeSpan.FromMilliseconds(15); // a tick's drawing at most (and one slide more)
@@ -84,7 +84,8 @@ public partial class FrmMain
         public void Dispose()
         {
             Screen.Dispose();
-            Item.LyricsAndNotationsList.Dispose();
+            if (Ahead) DisposeOwned(Item); // (a copy shares the preview's fonts)
+            else Item.LyricsAndNotationsList.Dispose();
         }
     }
 
@@ -153,6 +154,7 @@ public partial class FrmMain
     private void StopNextSlides()
     {
         _nextSlidesTimer.Stop();
+        if (_nextSlidesJob is { Ahead: true }) _aheadFor = null; // stopped before it was done: started again (it goes on from the cache)
         if (!_drawingNextSlide) _nextSlidesJob?.Dispose(); // (else the drawing disposes it when it ends)
         _nextSlidesJob = null;
     }
@@ -236,7 +238,15 @@ public partial class FrmMain
         hash.Add(item.UseDefaultFormat);
         hash.Add(item.FontSizeFactor);
         hash.Add(item.LyricsAndNotationsList.Items.Count);
-        foreach (int value in item.Slide) hash.Add(value);
+        hash.Add(item.PrevTitle); // (the data panel may show the neighbouring rows' titles)
+        hash.Add(item.NextTitle);
+        // The item's own slide rows: the preview item is loaded again and again into the same array, whose rows past its
+        // last slide keep an earlier item's. Not columns 5 and 6: where each slide starts in the preview's text box and
+        // its length (set when the text is shown, not drawn). With them the key differed from the same item loaded on its
+        // own (a070).
+        for (int row = 0; row <= Math.Min(item.TotalSlides, item.Slide.GetLength(0) - 1); row++)
+            for (int column = 0; column < item.Slide.GetLength(1); column++)
+                if (column is not (5 or 6)) hash.Add(item.Slide[row, column]);
         AddFields(ref hash, item.Format);
         AddFields(ref hash, Gf.ListFormat);
         var show = Gf.Show;
@@ -486,22 +496,25 @@ public partial class FrmMain
     }
 
     // With the preview item's slides all there, the order row F11 brings to the preview next (MoveOnAfterSend: the row
-    // after a listed preview item, else the selected row) is drawn ahead into the cache, once per preview item. A song,
-    // a passage or a text file only: a PowerPoint item shows its own pictures, a Word file would start Word.
+    // after the selected one for a listed or empty preview, else the selected row) is drawn ahead into the cache, once per
+    // preview item and row. A song, a passage or a text file only: a PowerPoint item shows its own pictures, a Word file
+    // would start Word. Not started while input waits: the load (the item's text and its slides laid out) is one piece.
     private bool StartNextSlidesAhead()
     {
-        if (_aheadFor == _nextSlidesKey) return false;
-        _aheadFor = _nextSlidesKey;
         var preview = Gf.PreviewItem;
-        int row = preview.Source == ItemSource.WorshipList ? preview.CurItemNo : Gf.GetSelectedIndex(WorshipListItems);
-        if (row < 0 || row >= WorshipListItems.Items.Count || DataUtil.Left(WorshipListItems.Items[row].SubItems[1].Text, 1) is not ("D" or "B" or "T"))
-            return false;
-        var item = LoadOrderItem(WorshipListItems.Items[row], row + 1, WorshipListItems.Items.Count);
+        var rows = WorshipListItems.Items;
+        int row = Gf.GetSelectedIndex(WorshipListItems) + (preview.Source == ItemSource.WorshipList || preview.ItemID == "" ? 1 : 0);
+        string id = row >= 0 && row < rows.Count ? rows[row].SubItems[1].Text : "";
+        string aheadFor = $"{_nextSlidesKey}|{row}|{id}";
+        if (aheadFor == _aheadFor || IdleWork.InputWaiting()) return false;
+        _aheadFor = aheadFor;
+        if (DataUtil.Left(id, 1) is not ("D" or "B" or "T")) return false;
+        var item = LoadOrderItem(rows, row);
         string key = NextSlidesKey(item);
         var entry = key == "" || key == _nextSlidesKey ? null : CachedNextSlides(key, item.TotalSlides);
         if (entry == null || !entry.Paths.Contains(null))
         {
-            item.LyricsAndNotationsList.Dispose();
+            DisposeOwned(item);
             return false;
         }
         _nextSlidesJob = new NextSlidesJob(entry, item, new NextSlidesTimes(), ahead: true);
@@ -510,30 +523,49 @@ public partial class FrmMain
 
     // An order row's item as the preview loads it (WorshipListIndexChanged, LoadItem), into an item of its own. The load
     // writes the item's folder fonts into Folders[0], which the preview's and the output's format read: kept as they were.
-    private static SongSettings LoadOrderItem(ListViewItem row, int number, int total)
+    private static SongSettings LoadOrderItem(ListView.ListViewItemCollection rows, int index)
     {
+        var row = rows[index];
         string title = row.SubItems[0].Text, id = row.SubItems[1].Text, format = row.SubItems[2].Text;
         var item = new SongSettings();
         item.Initialise();
         item.Source = ItemSource.WorshipList;
         item.InMainItemText = title;
         item.InSubItemItem1Text = id;
-        item.CurItemNo = number;
+        item.CurItemNo = index + 1;
         item.ListEntryText = gfFileHelpers.EntryText(row);
-        item.TotalItems = total;
+        item.TotalItems = rows.Count;
         var kept = Gf.Folders[0];
         Gf.Folders[0] = kept.Clone();
         try
         {
             Gf.InitialiseIndividualData(item, GapMedia.None, DataUtil.Left(id, 1));
+            // The neighbouring titles as LoadItem gives a listed preview item (its data panel may show them).
+            item.PrevTitle = index > 0 ? Gf.RemoveMusicSym(rows[index - 1].SubItems[0].Text) : "";
+            item.NextTitle = index + 1 < rows.Count ? Gf.RemoveMusicSym(rows[index + 1].SubItems[0].Text) : "";
             Gf.LoadIndividualData(item, id, "", 1, ref title);
             Gf.LoadIndividualFormatData(item, format);
             SetItemFontSettings(item);
             Gf.FormatDisplayLyrics(item, PrepareSlides: true, UseStoredSequence: true);
             item.UseDefaultFormat = format == ""; // as AllowIndividualFormat sets the preview's
         }
+        catch
+        {
+            DisposeOwned(item);
+            throw;
+        }
         finally { Gf.Folders[0] = kept; }
         return item;
+    }
+
+    // An item loaded on its own (not a copy): its list and the fonts its format made (not those of the shared caches).
+    private static void DisposeOwned(SongSettings item)
+    {
+        item.LyricsAndNotationsList.Dispose();
+        foreach (var lyrics in item.Lyrics)
+            if (lyrics != null)
+                foreach (var font in new[] { lyrics.Font, lyrics.ChorusFont, lyrics.FS_Font, lyrics.FS_ChorusFont })
+                    if (font != null && !Gf.IsSharedFont(font)) font.Dispose();
     }
 
     // The first slide in view not drawn yet, or -1.
@@ -573,7 +605,8 @@ public partial class FrmMain
         job.BackgroundSet = true;
         times.Draw += Stopwatch.GetElapsedTime(started);
         if (!drawn || screen.NewCombinedImage is not Image picture || picture.Width < 1 || picture.Height < 1) return ("", null);
-        int width = Math.Min(picture.Width, 2 * _nextSlideSize.Width);
+        // (a job drawn ahead sizes for the output's shape: the preview's row may be a deck's of another shape)
+        int width = Math.Min(picture.Width, 2 * (job.Ahead ? NextSlideSize(OutputSlideSize()) : _nextSlideSize).Width);
         int height = Math.Max(1, (int)((long)width * picture.Height / picture.Width));
         string path = $"{Gf.SessionTempPath}~NextSlide{job.Entry.Serial}-{slide}.jpg";
         var small = new Bitmap(width, height, PixelFormat.Format24bppRgb);

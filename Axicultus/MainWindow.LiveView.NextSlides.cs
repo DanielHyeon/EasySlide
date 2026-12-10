@@ -52,7 +52,7 @@ public partial class MainWindow
     private DispatcherTimer? _nextSlidesTimer;
     private bool _nextSlidesRefreshQueued;
     private bool _nextSlidesContinued; // a drawing queued right after the last (the timer is the fallback)
-    private string? _aheadFor; // the preview item (its key) after which the next row was drawn ahead
+    private string? _aheadFor; // the preview item (its key) and the row drawn ahead after it
     private static readonly TimeSpan NextSlidesBudget = TimeSpan.FromMilliseconds(15); // a turn's drawing at most (and one slide more)
     private int _settingsRevision;
 
@@ -319,6 +319,7 @@ public partial class MainWindow
     private void StopNextSlides()
     {
         _nextSlidesTimer?.Stop();
+        if (_nextSlidesJob is { Ahead: true }) _aheadFor = null; // stopped before it was done: started again (it goes on from the cache)
         _nextSlidesJob?.Sample.Dispose();
         _nextSlidesJob = null;
     }
@@ -392,12 +393,14 @@ public partial class MainWindow
     }
 
     // With the preview item's slides all there, the row F11 brings next is drawn ahead into the cache, once per preview
-    // item: a paged text item only (a PowerPoint item shows its own thumbnails).
+    // item and row: a paged text item only (a PowerPoint item shows its own thumbnails).
     private bool StartNextSlidesAhead()
     {
-        if (_aheadFor == _nextSlidesKey) return false;
-        _aheadFor = _nextSlidesKey;
-        if (_viewModel.RowAfterSend() is not { } next || LiveItemKindMatcher.IsPowerPoint(next.Kind)) return false;
+        var next = _viewModel.RowAfterSend();
+        string aheadFor = $"{_nextSlidesKey}|{next?.Id}";
+        if (aheadFor == _aheadFor) return false;
+        _aheadFor = aheadFor;
+        if (next == null || LiveItemKindMatcher.IsPowerPoint(next.Kind)) return false;
         var pages = _viewModel.PreviewPagesOf(next);
         if (pages.Count == 0) return false;
         string key = NextSlidesKey(next, pages, _settingsRevision, _viewModel.AudiencePlacement.Width, _viewModel.AudiencePlacement.Height, _viewModel.SampleScreenHeight);

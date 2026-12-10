@@ -10,10 +10,10 @@ namespace Axicultus.Interop;
 public static class IdleWork
 {
     private const QUEUE_STATUS_FLAGS Waiting = QUEUE_STATUS_FLAGS.QS_KEY | QUEUE_STATUS_FLAGS.QS_MOUSEBUTTON
-        | QUEUE_STATUS_FLAGS.QS_HOTKEY | QUEUE_STATUS_FLAGS.QS_RAWINPUT | QUEUE_STATUS_FLAGS.QS_SENDMESSAGE;
+        | QUEUE_STATUS_FLAGS.QS_HOTKEY;
 
-    /// <summary>A key, a mouse button, a hot key, raw input or a message sent from another thread (a low-level hook's
-    /// call) waits in this thread's queue. Mouse moves do not count.</summary>
+    /// <summary>A key, a mouse button or a hot key waits in this thread's queue. Mouse moves, raw input and sent
+    /// messages do not count: the apps' low-level mouse hook turns every mouse move into a message sent to this thread.</summary>
     public static bool InputWaiting() => ((PInvoke.GetQueueStatus(Waiting) >> 16) & (uint)Waiting) != 0;
 
     /// <summary>Steps one after another while <paramref name="mayStart"/> allows the next: the first always (when
