@@ -266,13 +266,31 @@ public partial class FrmMain
         }
         var split = splitContainerOutput;
         if (split.Height <= 0 || panelOutputBottom.Width <= 0) return;
-        int chrome = split.Panel2.Height - panelOutputBottom.Height; // the live tool row and the status row (the next slides and strip are under the column)
-        int lyrics = FittedOutputLyricsHeight(split.Height, split.SplitterWidth, chrome, panelOutputBottom.Width, Gf.Monitors.Wide, LogicalToDeviceUnits(180));
-        int most = split.Height - split.SplitterWidth - split.Panel2MinSize;
-        if (most < split.Panel1MinSize) return;
-        lyrics = Math.Clamp(lyrics, split.Panel1MinSize, most);
-        if (split.SplitterDistance != lyrics) split.SplitterDistance = lyrics;
+        // (chrome: the live tool row and the status row; the next slides and strip are under the column)
+        if (FittedOutputLyrics(split.Panel2.Height - panelOutputBottom.Height, panelOutputBottom.Width) is int lyrics && split.SplitterDistance != lyrics)
+            split.SplitterDistance = lyrics;
     }
+
+    // The live lyrics list's fitted height at the column's size, given its other rows (chrome) and the picture row's width;
+    // null when the column is too short for it.
+    private int? FittedOutputLyrics(int chrome, int width)
+    {
+        var split = splitContainerOutput;
+        int lyrics = FittedOutputLyricsHeight(split.Height, split.SplitterWidth, chrome, width, Gf.Monitors.Wide, LogicalToDeviceUnits(180));
+        int most = split.Height - split.SplitterWidth - split.Panel2MinSize;
+        return most < split.Panel1MinSize ? null : Math.Clamp(lyrics, split.Panel1MinSize, most);
+    }
+
+    // The live column's other rows and its picture row's inset when the caption tab hid it (ShowCaptionColumn): fixed sizes
+    // that need no layout of the hidden column.
+    private (int Chrome, int Inset)? _outputRowsWhenHidden;
+
+    // The live lyrics height to save: a fit left for the live tab (a076) as the live tab will make it, computed from the
+    // hidden column's size and the rows it had when shown; nothing is shown for it.
+    private int OutputLyricsToSave() =>
+        _fitOutputWhenShown && !splitContainerOutput.Visible && splitContainerOutput.Height > 0 && _outputRowsWhenHidden is var (chrome, inset)
+            && FittedOutputLyrics(chrome, splitContainerOutput.Width - inset) is int lyrics
+            ? lyrics : splitContainerOutput.SplitterDistance;
 
     /// <summary>The live lyrics list's height that leaves the picture its full width: 90 % of the column (ResizeSampleScreen),
     /// 15 px under it, the other rows of the column (chrome) and the splitter; not under least.</summary>

@@ -367,7 +367,7 @@ internal static partial class Program
                             // closed now (the form state saved), the live tab's fit is what is saved
                             form.GetType().GetMethod("SaveFormStateToRegistry", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, null);
                             int savedFit = RegUtil.GetRegValue("settings", "outputLyricsHeightRatio", -1);
-                            bool savedHidden = !outputColumn.Visible && !Field<bool>(form, "_fitOutputWhenShown");
+                            bool savedHidden = !outputColumn.Visible && Field<bool>(form, "_fitOutputWhenShown"); // (nothing shown, the fit still left for the live tab)
                             outputColumn.SplitterDistance = lyricsBefore;
                             form.SetNextSlideRows(2);
                             await Settle(600);
@@ -394,7 +394,7 @@ internal static partial class Program
                             Check(pending && done && fitted && liveTabFit == deferredFit && savedFit == deferredFit && savedHidden && form.CaptionTabShown,
                                 $"a076: the rows changed under the caption tab leave the hidden column's fit pending ({pending}); the live tab clears it ({done}) " +
                                 $"and shows the picture fitted ({fitted}: {liveFit}), the fit the same row change on the live tab gives (lyrics {liveTabFit}) " +
-                                $"and the fit saved by a close under the caption tab ({savedFit}, the column hidden again: {savedHidden}); " +
+                                $"and the fit saved by a close under the caption tab ({savedFit}; nothing shown for it, the fit still left: {savedHidden}); " +
                                 $"the splitter put back to {lyricsBefore}; back under the caption tab: " + State());
                         }
                     }

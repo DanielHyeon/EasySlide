@@ -212,7 +212,12 @@ public partial class FrmMain : ICaptionCommands
         bool captions = CaptionTabShown, wasHidden = !splitContainerOutput.Visible;
         console.Visibility = captions ? Sw.Visibility.Visible : Sw.Visibility.Collapsed; // (its IsVisible: only shown it picks rows)
         _captionTabHost.Visible = captions;
-        if (captions && !wasHidden) _outputTopWhenHidden = panelOutputTop.Size;
+        if (captions && !wasHidden)
+        {
+            _outputTopWhenHidden = panelOutputTop.Size;
+            if (panelOutputBottom.Width > 0)
+                _outputRowsWhenHidden = (splitContainerOutput.Panel2.Height - panelOutputBottom.Height, splitContainerOutput.Width - panelOutputBottom.Width);
+        }
         splitContainerOutput.Visible = !captions;
         SetNextSlidesTabStop(!captions);
         // a076: the next slides' rows changed under the caption tab: the live picture fitted to the column now shown.
