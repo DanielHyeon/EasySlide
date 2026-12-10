@@ -235,7 +235,11 @@ public partial class CaptionConsole
         _captions.SyncShow = ScreenStep.IsChecked == true;
     }
 
-    private void LookToggled(object sender, RoutedEventArgs e) => _captions.SetStyle(_captions.Style with { LookOpen = LookToggle.IsChecked == true });
+    // (on its check, not its click: the toggle pattern of a screen reader opens it too)
+    private void LookToggled(object sender, RoutedEventArgs e)
+    {
+        if (IsInitialized) _captions.SetStyle(_captions.Style with { LookOpen = LookToggle.IsChecked == true });
+    }
 
     // Open or closed as kept, the look in one line on its header.
     private void ShowLook()

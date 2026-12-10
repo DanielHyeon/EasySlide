@@ -17,7 +17,7 @@ public sealed partial class CaptionConsoleTests
 {
     private static T? Named<T>(CaptionConsole console, string name) where T : class => console.FindName(name) as T;
 
-    // a077: "다음" steps a song whatever the scope: with "자막만 넘김" (sync off) the output panel turns as a step card does.
+    // a077: "Next" steps a song whatever the scope: with "caption only" (sync off) the output panel turns as a step card does.
     [Fact]
     public Task NextWithSyncOffTurnsTheSongsOutputPage() => FakeCaptionHost.WithConsole(async (console, session, host, _) =>
     {
@@ -31,7 +31,7 @@ public sealed partial class CaptionConsoleTests
         Assert.False(session.SyncShow); // the saved choice is not changed by it
     });
 
-    // a077: Space on the caption tab is "다음" (as on the live tab); it never shows or hides the caption (F6 and the switch do).
+    // a077: Space on the caption tab is "Next" (as on the live tab); it never shows or hides the caption (F6 and the switch do).
     [Fact]
     public Task SpaceOnTheCaptionTabStepsAndKeepsTheCaptionOnAir() => FakeCaptionHost.WithConsole(async (console, session, host, _) =>
     {
@@ -47,7 +47,7 @@ public sealed partial class CaptionConsoleTests
         Assert.Equal("둘째 절", session.PublicText);
     });
 
-    // a077: "앞 스크린" with the ATEM destination on shows the orange warning beside the destinations; it never blocks and goes
+    // a077: "front screen" with the ATEM destination on shows the orange warning beside the destinations; it never blocks and goes
     // as soon as one of them is off.
     [Fact]
     public Task TheFrontScreenWithTheAtemDestinationShowsTheOverlapWarning() => FakeCaptionHost.WithConsole(async (console, session, _, _) =>
@@ -64,6 +64,114 @@ public sealed partial class CaptionConsoleTests
         },
         keyScreen: session => new CaptionKeyScreen(session, () => null, () => [], null, () => [CaptionKeyScreenTests.Operator], _ => new NoWindow()),
         atemPool: session => new CaptionAtemPool(session));
+
+    private static void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+    // a077: a step that cannot be taken says why in red under the buttons and asks the host nothing; one taken clears it.
+    [Fact]
+    public Task AStepPastTheLastPageSaysWhyAndAsksNothing() => FakeCaptionHost.WithConsole(async (console, session, host, _) =>
+    {
+        host.Show(Verses, ThreeVerses, 2);
+        await Pump(console, 300);
+        Assert.Equal(CaptionText.Format("CaptionConsole", "CaptionPosition", 3, 3), console.ScoreRowLabel.Text);
+        Click(console.NextButton);
+        await Pump(console, 200);
+        Assert.Empty(host.PagesAsked);
+        Assert.Equal(CaptionText.Get("CaptionConsole", "StepLastPage"), console.StepProblemText);
+        Assert.True(console.StepProblem.IsVisible);
+        Click(console.PreviousButton);
+        await Pump(console, 300);
+        Assert.Equal([1], host.PagesAsked);
+        Assert.Equal("", console.StepProblemText);
+        Assert.False(console.StepProblem.IsVisible);
+    });
+
+    // a077: a deck with "caption only": Next moves the caption only (the host is not asked to turn the show); at the end, why.
+    [Fact]
+    public Task ADeckWithCaptionOnlyStepsTheCaptionAndSaysTheEnd() => FakeCaptionHost.WithConsole(async (console, session, host, directory) =>
+    {
+        var path = CaptionAllTextTests.WriteDeck(directory.FullName, [], CaptionAllTextTests.TextSlide("일장"), CaptionAllTextTests.TextSlide("이장"));
+        Assert.True(await console.PrepareDeckAsync(path, 1));
+        console.ScreenMode.IsChecked = true;
+        session.Follow(1, CaptionDeck.AllTextKey);
+        session.SyncShow = false;
+        int turned = 0;
+        host.Step = _ => { turned++; return Task.CompletedTask; };
+        await Pump(console, 200);
+        Click(console.NextButton);
+        await Pump(console, 200);
+        Assert.Equal((2, 0, ""), (session.CurrentSlide, turned, console.StepProblemText));
+        Click(console.NextButton);
+        await Pump(console, 200);
+        Assert.Equal((2, 0), (session.CurrentSlide, turned));
+        Assert.Equal(CaptionText.Get("CaptionConsole", "StepLastSlide"), console.StepProblemText);
+        session.SyncShow = true; // "screen too": the show turns, the caption follows it
+        Click(console.PreviousButton);
+        await Pump(console, 200);
+        Assert.Equal(1, turned);
+    });
+
+    // a077: the scope selector is the old sync check box (the same saved choice); greyed with the reason for a song, and
+    // Next's text says what it turns.
+    [Fact]
+    public Task TheScopeSelectorIsTheSyncChoiceAndIsGreyedForASong() => FakeCaptionHost.WithConsole(async (console, session, host, directory) =>
+    {
+        session.SyncShow = false;
+        host.Show(Verses, ThreeVerses, 0);
+        await Pump(console, 300);
+        Assert.False(console.ScopeTrack.IsEnabled);
+        Assert.Equal(CaptionText.Get("CaptionConsole", "ScopeAlwaysScreen"), console.ScopeTrack.ToolTip);
+        Assert.Equal(CaptionText.Get("CaptionConsole", "NextScreen"), console.NextText.Text); // a song's page always turns
+        Assert.True(console.CaptionOnlyStep.IsChecked); // (the kept choice, for the next deck)
+
+        var path = CaptionAllTextTests.WriteDeck(directory.FullName, [], CaptionAllTextTests.TextSlide("일장"), CaptionAllTextTests.TextSlide("이장"));
+        Assert.True(await console.PrepareDeckAsync(path, 1));
+        session.Follow(1, CaptionDeck.AllTextKey);
+        await Pump(console, 200);
+        Assert.True(console.ScopeTrack.IsEnabled);
+        Assert.Null(console.ScopeTrack.ToolTip);
+        Assert.Equal(CaptionText.Get("CaptionConsole", "NextCaption"), console.NextText.Text);
+        console.ScreenStep.IsChecked = true;
+        Assert.True(session.SyncShow);
+        Assert.True(session.Style.Sync); // the same saved value as the check box's
+        Assert.Equal(CaptionText.Get("CaptionConsole", "NextScreen"), console.NextText.Text);
+        session.SyncShow = false; // changed elsewhere: the selector follows
+        await Pump(console, 100);
+        Assert.True(console.CaptionOnlyStep.IsChecked);
+    });
+
+    // a077: the "look" fold is closed at first; opened, it is saved with the look, and its header sums the look up.
+    [Fact]
+    public Task TheLookFoldIsClosedAtFirstSavedAndSummed() => FakeCaptionHost.WithConsole(async (console, session, _, _) =>
+    {
+        Assert.False(session.Style.LookOpen);
+        Assert.Equal(Visibility.Collapsed, console.LookRow.Visibility);
+        Assert.Equal(string.Join(" · ", CaptionText.Get("CaptionConsole", $"Lines{session.CaptionLines}"),
+            CaptionText.Get("CaptionConsole", session.ScoreSize switch { 0 => "Small", 2 => "Large", _ => "Medium" })),
+            string.Join(" · ", console.LookSummary.Text.Split(" · ").Take(2)));
+        ((System.Windows.Automation.Provider.IToggleProvider)new System.Windows.Automation.Peers.ToggleButtonAutomationPeer(console.LookToggle)).Toggle();
+        await Pump(console, 100);
+        Assert.True(session.Style.LookOpen);
+        Assert.Equal(Visibility.Visible, console.LookRow.Visibility);
+        session.CaptionLines = 2;
+        await Pump(console, 100);
+        Assert.StartsWith(CaptionText.Get("CaptionConsole", "Lines2") + " · ", console.LookSummary.Text);
+    });
+
+    // a077: the chips: OBS grey before it is set up, with its fix; a chip's click shows its details and fixes.
+    [Fact]
+    public Task AChipClickShowsItsDetailsAndFixes() => FakeCaptionHost.WithConsole(async (console, _, _, _) =>
+    {
+        await Pump(console, 100);
+        Assert.NotEqual(ChipState.Ok, console.ObsChip.State); // (no OBS here)
+        Assert.Equal(ChipState.Unused, console.RecordChip.State);
+        Assert.Equal(Visibility.Collapsed, console.AtemChip.Visibility); // no ATEM switch in this host
+        Assert.Equal(Visibility.Collapsed, console.KeyChip.Visibility); // nor a key screen
+        console.OpenChip(console.ObsChip);
+        Assert.Equal(console.ObsChip.Text, console.ChipDetailTitle.Text);
+        Assert.Equal(console.ObsChip.Fixes.Select(fix => fix.Name), console.ChipFixes.Children.OfType<Button>().Select(button => (string)button.Content));
+        Assert.Contains(CaptionText.Get("CaptionConsole", "ChipCaptionSettings"), console.ObsChip.Fixes.Select(fix => fix.Name));
+    });
 
     private sealed class NoWindow : System.IDisposable
     {

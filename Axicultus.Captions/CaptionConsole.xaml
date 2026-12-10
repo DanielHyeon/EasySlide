@@ -603,7 +603,7 @@
             <!-- The caption's look, at hand during the service but folded away (a077): "look ▸" and the look in one line;
                  open, groups that wrap whole (a label never parts from its control). Open or closed is kept with the look. -->
             <StackPanel x:Name="LookArea" Grid.Row="3" Margin="0,4,0,0">
-                <ToggleButton x:Name="LookToggle" Style="{StaticResource Fold}" Click="LookToggled" ToolTip="{loc:Text CaptionConsole.LookFoldTip}"
+                <ToggleButton x:Name="LookToggle" Style="{StaticResource Fold}" Checked="LookToggled" Unchecked="LookToggled" ToolTip="{loc:Text CaptionConsole.LookFoldTip}"
                               AutomationProperties.Name="{loc:Text CaptionConsole.LookFold}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock x:Name="LookArrow" Text="▸" FontWeight="SemiBold" Margin="0,0,6,0" VerticalAlignment="Center" />

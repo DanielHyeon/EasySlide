@@ -625,6 +625,7 @@ public partial class CaptionConsole : UserControl
     {
         UpdateScoreCore();
         UpdateSteps();
+        ShowScope(); // (a deck followed or no longer: the scope's choice is the deck's only)
         TellSinging();
     }
 
