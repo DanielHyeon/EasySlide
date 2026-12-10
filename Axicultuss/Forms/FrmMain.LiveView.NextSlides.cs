@@ -31,6 +31,7 @@ namespace Axicultus;
 public partial class FrmMain
 {
     private const string Reg_NextSlideRows = "NextSlideRows";
+    private const string Reg_SlidesRowShown = "SlidesRowShown"; // a077: View > slides row, off by default
     private const int NextSlidesKept = 6; // items whose slide pictures are kept (the oldest deleted)
 
     private FlowLayoutPanel _nextSlides;
@@ -71,7 +72,13 @@ public partial class FrmMain
 
     internal int NextSlideRows => _nextSlideRows;
 
-    private bool NextSlidesShown => _worshipMode; // a073: always in the worship mode (no preview column)
+    private ToolStripMenuItem Menu_SlidesRow;
+    private bool _slidesRowOn;
+
+    // a073: in the worship mode (no preview column); a077: only while View > slides row is on (off: nothing drawn ahead)
+    private bool NextSlidesShown => _worshipMode && _slidesRowOn;
+
+    internal bool SlidesRowOn => _slidesRowOn;
 
     // An item's slide pictures: null not drawn yet, "" none (it could not be drawn).
     private sealed record NextSlidesEntry(string Key, int Serial, string[] Paths);
@@ -141,6 +148,10 @@ public partial class FrmMain
         area.Controls.AddRange([_nextSlidesGrip, _nextSlides]);
         KeepNextStripOrder();
         _nextSlideRows = RegUtil.GetRegValue("settings", Reg_NextSlideRows, 1) == 2 ? 2 : 1;
+        _slidesRowOn = RegUtil.GetRegValue("settings", Reg_SlidesRowShown, 0) == 1;
+        Menu_SlidesRow = new ToolStripMenuItem(MenuText.View_SlidesRow) { Name = "Menu_SlidesRow", Checked = _slidesRowOn };
+        Menu_SlidesRow.Click += (_, _) => Guard("show or hide the slides row", () => SetSlidesRowShown(!_slidesRowOn));
+        Menu_MainView.DropDownItems.Insert(Menu_MainView.DropDownItems.IndexOf(Menu_StatusBar) + 1, Menu_SlidesRow);
         _nextSlideSize = NextSlideSize(OutputSlideSize());
         _nextSlidesTimer.Tick += (_, _) => Guard("draw the next item's slides", DrawNextSlides);
         Disposed += (_, _) =>
@@ -167,6 +178,18 @@ public partial class FrmMain
         rows = Math.Clamp(rows, 1, 2);
         if (rows == _nextSlideRows) return;
         _nextSlideRows = rows;
+        PlaceNextSlides();
+        FitOutputPicture();
+    }
+
+    /// <summary>View > slides row (a077): the row and its grip shown or not (saved at close). Turned on, the preview item
+    /// is drawn first; the live lyrics list is fitted again, the worship list keeps its height.</summary>
+    internal void SetSlidesRowShown(bool on)
+    {
+        if (on == _slidesRowOn) return;
+        _slidesRowOn = on;
+        Menu_SlidesRow.Checked = on;
+        if (!_worshipMode) return; // (the praise-book mode has no row: it shows when the worship mode comes back)
         PlaceNextSlides();
         FitOutputPicture();
     }

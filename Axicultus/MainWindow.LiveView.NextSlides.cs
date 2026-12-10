@@ -110,6 +110,7 @@ public partial class MainWindow
     {
         if (property == nameof(MainViewModel.NextSlideRows) && IsLoaded) ApplyNextSlideRows(refit: true);
         if (property == nameof(MainViewModel.SampleScreenHeight) && IsLoaded) ApplyNextSlideRows(refit: false);
+        if (property == nameof(MainViewModel.IsNextSlidesShown) && IsLoaded) RefitOutputPictureSoon(); // (the picture takes the row's height)
         if (property is nameof(MainViewModel.PreviewPanelItem) or nameof(MainViewModel.LyricsPageIndex) or nameof(MainViewModel.IsNextSlidesShown)
             or nameof(MainViewModel.AudiencePlacement) or nameof(MainViewModel.SampleScreenHeight) or nameof(MainViewModel.PreviewAreaShowNotations))
             QueueNextSlidesRefresh();

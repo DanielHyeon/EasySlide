@@ -301,6 +301,7 @@ public partial class FrmMain
     {
         RegUtil.SaveRegValue("settings", Reg_ItemSettingsShown, ItemSettingsShown ? 1 : 0);
         RegUtil.SaveRegValue("settings", Reg_NextSlideRows, _nextSlideRows);
+        RegUtil.SaveRegValue("settings", Reg_SlidesRowShown, _slidesRowOn ? 1 : 0);
     }
 
     // ---- the next-item strip under the live picture ----
@@ -392,7 +393,8 @@ public partial class FrmMain
         if (key == _liveViewKey && _nextKey != null) return;
         _liveViewKey = key;
         _previewIsLive = live;
-        _settingsItemName.Text = preview.Title;
+        // a077: what the panel's text is of: the next item to send, or the one live now
+        _settingsItemName.Text = preview.ItemID == "" ? preview.Title : UiText.Format(nameof(FrmMain), live ? "SettingsHeadLive" : "SettingsHeadNext", preview.Title);
         _settingsEdit.Enabled = preview.ItemID != "";
         _liveBadge.Text = UiText.Get(nameof(FrmMain), live ? "LiveBadgeOn" : "LiveBadgeOff");
         _liveBadge.BackColor = live ? (IsModernUiActive ? ModernUiPalette.LiveAccent : SystemColors.Highlight) : SystemColors.Control;

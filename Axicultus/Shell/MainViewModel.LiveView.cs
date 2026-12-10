@@ -42,6 +42,14 @@ public sealed partial class MainViewModel
     [ObservableProperty] private bool _isItemSettingsPeekOpen;
     // a066: under the live picture, the next item's slides in one row (the default) or two.
     [ObservableProperty] private int _nextSlideRows = 1;
+    // a077: View > slides row (off at first, saved): off, no row, no grip, nothing drawn.
+    [ObservableProperty] private bool _isSlidesRowOn;
+
+    partial void OnIsSlidesRowOnChanged(bool value)
+    {
+        if (!_isApplyingOperationalSettings) _settings.Set(AxicultusSettingKeys.MainSlidesRowShown, value);
+        OnPropertyChanged(nameof(IsNextSlidesShown));
+    }
 
     partial void OnIsItemSettingsPanelShownChanged(bool value)
     {
@@ -69,7 +77,7 @@ public sealed partial class MainViewModel
     public bool IsPeekOpen => IsItemSettingsPeekOpen;
 
     /// <summary>The next item's slides under the live picture: always (a073, no preview column).</summary>
-    public bool IsNextSlidesShown => true;
+    public bool IsNextSlidesShown => IsSlidesRowOn;
 
     /// <summary>Opens the collapsed panel over the live view, on the given page when one is given (the rail's buttons).</summary>
     public void OpenItemSettingsPeek(PreviewPanelMode? page = null)
@@ -123,6 +131,7 @@ public sealed partial class MainViewModel
     {
         IsItemSettingsPanelShown = _settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown);
         NextSlideRows = _settings.Get(AxicultusSettingKeys.MainNextSlideRows);
+        IsSlidesRowOn = _settings.Get(AxicultusSettingKeys.MainSlidesRowShown);
     }
 
     /// <summary>
@@ -147,6 +156,11 @@ public sealed partial class MainViewModel
         }
     }
 
+    /// <summary>a077: the item settings panel's heading: "Send next (F11) · name", or "Live now · name" when the preview item
+    /// is live.</summary>
+    public string ItemSettingsHeading => PreviewItem is null ? string.Empty
+        : UiText.Format("MainWindow", IsPreviewItemInOutput ? "SettingsHeadLive" : "SettingsHeadNext", PreviewPanelTitleText);
+
     /// <summary>The strip's F11 button: "Send again (F11)" when the preview item is already live, else "Next send (F11)".</summary>
     public string NextSendButtonText => UiText.Get("MainWindow", IsPreviewItemInOutput ? "SendAgainButton" : "NextSendButton");
 
@@ -160,6 +174,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(CanEditPreviewItem));
         OnPropertyChanged(nameof(LiveBadgeText));
         OnPropertyChanged(nameof(NextStripHeading));
+        OnPropertyChanged(nameof(ItemSettingsHeading));
         OnPropertyChanged(nameof(NextSendButtonText));
     }
 

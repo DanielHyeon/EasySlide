@@ -492,6 +492,7 @@
                 </MenuItem>
                 <MenuItem Header="{loc:MenuText View_ShowNotations}" IsCheckable="True" IsChecked="{Binding PreviewAreaShowNotations, Mode=TwoWay}" />
                 <MenuItem Header="{loc:MenuText View_StatusBar}" x:Name="ShowStatusMenu" IsCheckable="True" IsChecked="True" />
+                <MenuItem Header="{loc:MenuText View_SlidesRow}" x:Name="Menu_SlidesRow" IsCheckable="True" IsChecked="{Binding IsSlidesRowOn, Mode=TwoWay}" />
                 <MenuItem Header="{loc:MenuText View_ItemSettingsPanel}" x:Name="Menu_ItemSettingsPanel" IsCheckable="True" IsChecked="{Binding IsItemSettingsPanelShown, Mode=TwoWay}" InputGestureText="Ctrl+]" />
                 <Separator />
                 <!-- Each language is named in itself; the choice shows after a restart. -->
@@ -4432,7 +4433,7 @@
                                 </Button.Style>
                                 <ui:SymbolIcon Symbol="Edit20" FontSize="{DynamicResource Spacing.Icon.Menu}" />
                             </Button>
-                            <TextBlock x:Name="itemSettingsItemName" Text="{Binding PreviewPanelTitleText}" Margin="8,0,4,0" VerticalAlignment="Center"
+                            <TextBlock x:Name="itemSettingsItemName" Text="{Binding ItemSettingsHeading}" Margin="8,0,4,0" VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Primary}" />
                         </DockPanel>
                         <Border x:Name="liveBadge" DockPanel.Dock="Top" Height="24">
