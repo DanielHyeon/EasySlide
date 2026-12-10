@@ -603,9 +603,14 @@ public partial class MainWindow : Window
         var snapshot = !preview && _viewModel.Session.Current.State != LiveState.Off
             ? _viewModel.Session.Current
             : SampleSnapshot(item);
+        // While live, a change raises several of the triggers for the same snapshot: the scene is rebuilt once.
+        if (!preview && ReferenceEquals(snapshot, _outputSampleSnapshot) && sample.Output == _viewModel.AudienceState) return;
         FitSample(sample);
         sample.ApplySession(snapshot);
+        if (!preview) _outputSampleSnapshot = snapshot;
     }
+
+    private LiveSessionSnapshot? _outputSampleSnapshot;
 
     // A page drawn as the preview draws it (also the next slides', MainWindow.LiveView.NextSlides.cs).
     private static LiveSessionSnapshot SampleSnapshot(LiveQueueItem? item)
