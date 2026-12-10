@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
@@ -78,13 +77,16 @@ public partial class FrmMain
         internal SongSettings Item { get; } = item;
         internal NextSlidesTimes Times { get; } = times;
         internal bool Ahead { get; } = ahead;
-        internal ImageTransitionControl Screen { get; } = new() { Size = new Size(Math.Max(1, Gf.OutputScreen.BufferWidth), Math.Max(1, Gf.OutputScreen.BufferHeight)) };
+        // (its layers are shrunk as they are: a074)
+        internal ImageTransitionControl Screen { get; } = new() { Size = new Size(Math.Max(1, Gf.OutputScreen.BufferWidth), Math.Max(1, Gf.OutputScreen.BufferHeight)), CombineOnGo = false };
+        internal NextSlideThumbnail Thumbnail { get; } = new();
         internal Stopwatch Clock { get; } = Stopwatch.StartNew();
         internal bool BackgroundSet { get; set; }
 
         public void Dispose()
         {
             Screen.Dispose();
+            Thumbnail.Dispose();
             if (Ahead) DisposeOwned(Item); // (a copy shares the preview's fonts)
             else Item.LyricsAndNotationsList.Dispose();
         }
@@ -639,38 +641,35 @@ public partial class FrmMain
         return -1;
     }
 
-    // The slide drawn as the preview draws it (ShowSlide: ShowDBSlide), at the output's size, from the copy; saved at twice
-    // the thumbnail's width (the canvas's raster), and at least 320 DIP for the big picture on a hover (a073 D6). "" (and
-    // no picture) when nothing was drawn.
+    // The slide drawn as the preview draws it (ShowSlide: ShowDBSlide), at the output's size, from the copy, its layers
+    // shrunk as the output combines them (NextSlideThumbnail, a074); saved at twice the thumbnail's width (the canvas's
+    // raster), and at least 320 DIP for the big picture on a hover (a073 D6). "" (and no picture) when nothing was drawn.
     private (string Path, Bitmap Picture) DrawSlidePicture(NextSlidesJob job, int slide)
     {
         var item = job.Item;
         var screen = job.Screen;
         var times = job.Times;
         long started = Stopwatch.GetTimestamp();
-        if (!job.BackgroundSet) Gf.SetDefaultBackScreen(ref screen);
+        if (!job.BackgroundSet)
+        {
+            Gf.SetDefaultBackScreen(ref screen);
+            times.Background += Stopwatch.GetElapsedTime(started);
+            started = Stopwatch.GetTimestamp();
+        }
         item.CurSlide = slide;
         item.FirstShowing = false; // no reference alert (it runs a timer on the screen)
         bool drawn = Gf.ShowDBSlide(item, ref screen, DoActiveIndicator: false, ImageTransitionControl.TransitionAction.None, RedoBackground: !job.BackgroundSet);
         job.BackgroundSet = true;
         times.Draw += Stopwatch.GetElapsedTime(started);
-        if (!drawn || screen.NewCombinedImage is not Image picture || picture.Width < 1 || picture.Height < 1) return ("", null);
+        if (!drawn || screen.NewBackgroundPicture is not Image background || background.Width < 1 || background.Height < 1
+            || screen.NewTextImage is not Bitmap text || screen.NewPanelImage is not Bitmap panel) return ("", null);
         // (a job drawn ahead sizes for the output's shape: the preview's row may be a deck's of another shape)
-        int width = Math.Min(picture.Width, Math.Max(LogicalToDeviceUnits(320), 2 * (job.Ahead ? NextSlideSize(OutputSlideSize()) : _nextSlideSize).Width));
-        int height = Math.Max(1, (int)((long)width * picture.Height / picture.Width));
+        int width = Math.Min(background.Width, Math.Max(LogicalToDeviceUnits(320), 2 * (job.Ahead ? NextSlideSize(OutputSlideSize()) : _nextSlideSize).Width));
+        int height = Math.Max(1, (int)((long)width * background.Height / background.Width));
         string path = $"{Gf.SessionTempPath}~NextSlide{job.Entry.Serial}-{slide}.jpg";
-        var small = new Bitmap(width, height, PixelFormat.Format24bppRgb);
+        var small = job.Thumbnail.Make(background, text, panel, new Size(width, height), NextSlideThumbnail.Ways, times);
         try
         {
-            started = Stopwatch.GetTimestamp();
-            using (var g = Graphics.FromImage(small))
-            {
-                // Bilinear, prefiltered: as sharp as bicubic at a tenth of the size, in about two thirds of the time (a070).
-                g.InterpolationMode = InterpolationMode.HighQualityBilinear;
-                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                g.DrawImage(picture, new Rectangle(0, 0, width, height));
-            }
-            times.Shrink += Stopwatch.GetElapsedTime(started);
             started = Stopwatch.GetTimestamp();
             small.Save(path, ImageFormat.Jpeg); // for the item's return (the cache); shown from memory now
             times.Save += Stopwatch.GetElapsedTime(started);

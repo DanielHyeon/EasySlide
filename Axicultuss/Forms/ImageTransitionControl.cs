@@ -742,9 +742,21 @@ internal partial class ImageTransitionControl : Control
 			return (Bitmap)AdoptImage(new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb));
 		}
 
+		/// <summary>
+		/// a074: false on a screen that is never shown and whose layers are read as they are (the next slides'
+		/// thumbnails, NextSlideThumbnail, which draws with TransitionAction.None only): Go then leaves them uncombined
+		/// and NewCombinedImage unset. Every screen that is shown keeps true.
+		/// </summary>
+		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+		internal bool CombineOnGo { get; init; } = true;
+
 		public void Go(TransitionAction TransitionAction, bool InFirstShowing, bool ClearAll, bool DoActiveIndicator, bool LiveCamOnShow)
 		{
 			ItemFirstShowing = InFirstShowing || DoActiveIndicator;
+			if (!CombineOnGo)
+			{
+				return;
+			}
 			Bitmap composed = GetCompositeBuffer(NewBackgroundPicture.Size);
 			try
 			{
