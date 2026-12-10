@@ -230,6 +230,12 @@ public interface ICaptionHost
     /// </summary>
     CaptionKeyScreen? KeyScreen { get; }
 
+    /// <summary>
+    /// The ATEM media pool destination (a068) the host made with the session, which it also ends; null when it has none (the
+    /// tab then offers only the key screen). Read once, when the tab is made.
+    /// </summary>
+    CaptionAtemPool? AtemPool => null;
+
     /// <summary>Records a failure the operator is not shown at once (the host's error log).</summary>
     void WriteError(string action, Exception error);
 }

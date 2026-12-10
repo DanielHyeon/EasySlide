@@ -42,6 +42,49 @@ public sealed class UsbAtemConnectionTests
             return true;
         }
 
+        // a068: the media pool calls, recorded with their thread; an upload ends when the test lets it (FinishUpload)
+        public Action<Action>? UploadPost;
+        public Action<string?>? UploadDone;
+
+        public AtemVideoSize? VideoSize()
+        {
+            Calls.Enqueue(("VideoSize", Thread.CurrentThread));
+            return new(1920, 1080);
+        }
+
+        public string?[]? StillNames()
+        {
+            Calls.Enqueue(("StillNames", Thread.CurrentThread));
+            return new string?[20];
+        }
+
+        public void Upload(int index, string name, byte[] pixels, int width, int height, Action<Action> post, Action<string?> done)
+        {
+            Calls.Enqueue(($"Upload {index} {name}", Thread.CurrentThread));
+            (UploadPost, UploadDone) = (post, done);
+        }
+
+        /// <summary>The SDK's answer, from one of its own threads: posted to the SDK thread as the real switcher does.</summary>
+        public void FinishUpload(string? error) => UploadPost!(() => UploadDone!(error));
+
+        public AtemPlayerSource? PlayerSource() => new AtemPlayerSource(AtemSdkValues.PlayerSourceStill, 0);
+
+        public bool SetPlayerSource(AtemPlayerSource source)
+        {
+            Calls.Enqueue(($"SetPlayerSource {source.Index}", Thread.CurrentThread));
+            return true;
+        }
+
+        public AtemKeyerState? Keyer(AtemKeyer keyer) => new(1, 2, false, false);
+
+        public bool ApplyKeyer(AtemKeyer keyer, AtemKeyerState state) => true;
+
+        public bool SetOnAir(AtemKeyer keyer, bool onAir, bool auto)
+        {
+            Calls.Enqueue(($"SetOnAir {keyer} {onAir} {auto}", Thread.CurrentThread));
+            return true;
+        }
+
         public void Dispose()
         {
             Calls.Enqueue(("Dispose", Thread.CurrentThread));
@@ -68,8 +111,11 @@ public sealed class UsbAtemConnectionTests
             return this;
         }
 
-        public UsbConnect Connect(Action programInputChanged, Action disconnected)
+        public volatile string? Address; // the last connect's
+
+        public UsbConnect Connect(string address, Action programInputChanged, Action disconnected)
         {
+            Address = address;
             Calls.Enqueue(("Connect", Thread.CurrentThread));
             Interlocked.Increment(ref _connects);
             ProgramInputChanged = programInputChanged;
@@ -85,9 +131,9 @@ public sealed class UsbAtemConnectionTests
         public readonly ConcurrentQueue<AtemStatus> Seen = new();
 
         /// <param name="thread">By default the test's own, so no test waits behind another's SDK call.</param>
-        public Watched(FakeSdk sdk, UsbAtemConnection.Timing timing, SdkThread? thread = null)
+        public Watched(FakeSdk sdk, UsbAtemConnection.Timing timing, SdkThread? thread = null, string address = "")
         {
-            Connection = new UsbAtemConnection(sdk, timing, thread ?? new SdkThread());
+            Connection = new UsbAtemConnection(sdk, timing, thread ?? new SdkThread(), address);
             Connection.StatusChanged += (_, status) => Seen.Enqueue(status);
         }
 
@@ -123,6 +169,35 @@ public sealed class UsbAtemConnectionTests
 
         await atem.Is(new AtemStatus(AtemState.Connected, AtemFailure.None, camera));
         await Eventually.True(() => atem.Seen.LastOrDefault() == atem.Status, "the latest status raised");
+    }
+
+    // a068: the SDK connection for a network ATEM's media pool goes to its address; USB gives none.
+    [Theory]
+    [InlineData("", "")]
+    [InlineData(" 192.168.10.240 ", "192.168.10.240")]
+    public async Task TheSdkIsAskedForTheAddress(string given, string asked)
+    {
+        var sdk = new FakeSdk().Then(new UsbConnect(new FakeSwitcher(1)));
+        using var atem = new Watched(sdk, Timing(), address: given);
+        atem.Connection.Start();
+        await atem.Is(AtemState.Connected);
+        Assert.Equal(asked, sdk.Address);
+    }
+
+    [Theory]
+    [InlineData("192.168.1")]
+    [InlineData("192.168.010.240")]
+    [InlineData("atem.local")]
+    public async Task AnAddressThatIsNotFourPlainPartsIsNeverAsked(string address)
+    {
+        var sdk = new FakeSdk().Then(new UsbConnect(new FakeSwitcher(1)));
+        using var atem = new Watched(sdk, Timing(), address: address);
+        atem.Connection.Start();
+        await atem.Is(new AtemStatus(AtemState.Failed, AtemFailure.InvalidAddress));
+        atem.Connection.Reconnect();
+        await Task.Delay(100);
+        Assert.Equal(0, sdk.Connects);
+        Assert.Equal(AtemFailure.InvalidAddress, atem.Status.Failure);
     }
 
     [Fact]
@@ -488,6 +563,68 @@ public sealed class UsbAtemConnectionTests
         Assert.Throws<ArgumentOutOfRangeException>(() => { _ = atem.SetProgramInputAsync(camera); });
     }
 
+    // ---- a068: the media pool calls ----
+
+    [Fact]
+    public async Task AnUploadWaitsForTheSdksAnswerWithoutHoldingTheSdkThread()
+    {
+        var switcher = new FakeSwitcher(1);
+        var sdk = new FakeSdk().Then(new UsbConnect(switcher));
+        using var atem = new Watched(sdk, Timing());
+        atem.Connection.Start();
+        await atem.Is(AtemState.Connected);
+
+        var upload = atem.Connection.UploadStillAsync(10, "AX 1", new byte[16], 2, 2);
+        await Eventually.True(() => switcher.UploadDone != null, "the upload started");
+        // (a cut while the switcher has not answered the upload is not held behind it)
+        Assert.True(await atem.Set(3));
+        Assert.True(await atem.Connection.SetPlayerSourceAsync(new(AtemSdkValues.PlayerSourceStill, 10)).Within());
+        Assert.False(upload.IsCompleted);
+
+        switcher.FinishUpload(null);
+
+        Assert.Null(await upload.Within());
+        var sdkThread = sdk.Calls.Single().Thread;
+        Assert.All(switcher.Calls, call => Assert.Same(sdkThread, call.Thread));
+        Assert.Equal(new[] { "ProgramInput", "Upload 10 AX 1", "SetProgramInput", "SetPlayerSource 10" }, switcher.Calls.Select(c => c.Call));
+    }
+
+    [Fact]
+    public async Task AnUploadTellsTheSwitchersReason()
+    {
+        var switcher = new FakeSwitcher(1);
+        using var atem = new Watched(new FakeSdk().Then(new UsbConnect(switcher)), Timing());
+        atem.Connection.Start();
+        await atem.Is(AtemState.Connected);
+
+        var upload = atem.Connection.UploadStillAsync(0, "AX 1", new byte[16], 2, 2);
+        await Eventually.True(() => switcher.UploadDone != null, "the upload started");
+        switcher.FinishUpload("the media pool lock timed out");
+
+        Assert.Equal("the media pool lock timed out", await upload.Within());
+    }
+
+    [Fact]
+    public async Task MediaPoolCallsFailAtOnceWhenNotConnectedAndWhenDisposedMeanwhile()
+    {
+        var switcher = new FakeSwitcher(1);
+        var atem = new Watched(new FakeSdk().Then(new UsbConnect(switcher)), Timing());
+        Assert.Equal("not connected", await atem.Connection.UploadStillAsync(0, "AX 1", new byte[16], 2, 2).Within());
+        Assert.Null(await atem.Connection.ReadStillNamesAsync().Within());
+        Assert.False(await atem.Connection.SetOnAirAsync(AtemKeyer.Downstream1, true, false).Within());
+
+        atem.Connection.Start();
+        await atem.Is(AtemState.Connected);
+        Assert.Equal(20, (await atem.Connection.ReadStillNamesAsync().Within())!.Length);
+        Assert.Equal(new AtemVideoSize(1920, 1080), await atem.Connection.ReadVideoSizeAsync().Within());
+        var upload = atem.Connection.UploadStillAsync(0, "AX 1", new byte[16], 2, 2);
+        await Eventually.True(() => switcher.UploadDone != null, "the upload started");
+
+        atem.Dispose();
+
+        Assert.Equal("not connected", await upload.Within());
+    }
+
     private static bool SdkRegistered()
     {
         using var key = Registry.ClassesRoot.OpenSubKey(@"CLSID\{ACB00FD2-ABE1-467F-A2D5-5D77001815D1}");
@@ -501,7 +638,7 @@ public sealed class UsbAtemConnectionTests
         // from ATEM Software Control, so it only runs where the SDK is missing, which is every development PC and CI.
         if (SdkRegistered()) return;
 
-        var direct = await Task.Factory.StartNew(() => BlackmagicSdk.Shared.Connect(() => { }, () => { }), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        var direct = await Task.Factory.StartNew(() => BlackmagicSdk.Shared.Connect("", () => { }, () => { }), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         Assert.Null(direct.Switcher);
         Assert.Equal(AtemFailure.SdkNotFound, direct.Failure);
         Assert.Contains("80040154", direct.Detail);

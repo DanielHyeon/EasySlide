@@ -768,6 +768,18 @@ internal static partial class Program
             await KeyScreenChecks(form, console, session);
             await KeyScreenOnASpareMonitor(form, console, session);
 
+            // a068: the ATEM media pool destination with no ATEM (USB, then a network address where nothing answers)
+            Stage("captiontab media pool");
+            try
+            {
+                await MediaPoolChecks.Run(new(Check, Note, Settle, PictureElement, Path.GetDirectoryName(_logPath)!, Path.GetFileNameWithoutExtension(_logPath) + "-"),
+                    console, session, form.AtemPool, Field<AtemCameraSwitch>(form, "_atem"));
+            }
+            finally
+            {
+                if (console.Settings.IsVisible) console.Settings.Close(); // (hidden)
+            }
+
             Stage("captiontab dispatcher");
             await DispatcherProbeCheck(form, console.Dispatcher);
         }

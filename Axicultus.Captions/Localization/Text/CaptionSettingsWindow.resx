@@ -44,7 +44,7 @@
   <data name="Recovery" xml:space="preserve"><value>Recovery</value></data>
   <data name="RecoveryHint" xml:space="preserve"><value>If the app closed suddenly, brings back this service's draft, order and caption choice.</value></data>
   <data name="Recover" xml:space="preserve"><value>Recover worship edits…</value></data>
-  <data name="KeyScreen" xml:space="preserve"><value>Key screen (ATEM)</value></data>
+  <data name="KeyScreen" xml:space="preserve"><value>ATEM captions</value></data>
   <data name="KeyScreenHint" xml:space="preserve"><value>Plug this monitor's output into an ATEM input and turn on a keyer with that input as its source: the caption then goes over whatever the ATEM sends. The app does not control the ATEM.</value></data>
   <data name="KeyMonitor" xml:space="preserve"><value>Monitor</value></data>
   <data name="KeyNone" xml:space="preserve"><value>Not used</value></data>
@@ -58,4 +58,21 @@
   <data name="KeyBlack" xml:space="preserve"><value>Black (luma key)</value></data>
   <data name="KeyDesktopHint" xml:space="preserve"><value>Whatever else shows on that monitor goes on air: set its desktop to the key colour, keep the taskbar on the main monitor and put no windows or icons there. While using the key screen, turn the destination "Camera" off, or the PC output shows the caption twice. Pick a key colour unlike the caption's text colour: black text on a black key, or light green on a green key, is keyed out with it.</value></data>
   <data name="KeyOtherOutputMark" xml:space="preserve"><value>(other output screen)</value></data>
+  <data name="KeyMethod" xml:space="preserve"><value>Method</value></data>
+  <data name="KeyMethodScreen" xml:space="preserve"><value>Key screen</value></data>
+  <data name="KeyMethodPool" xml:space="preserve"><value>ATEM media pool</value></data>
+  <data name="PoolHint" xml:space="preserve"><value>The caption goes to the ATEM's media pool as a clear picture, media player 1 shows the current page, and the chosen keyer (fill MP1, key MP1 Key, pre-multiplied) puts it over the program. USB or network, ATEM Software Control (its SDK) must be installed on this PC. Turning this off puts the keyer back as it was.</value></data>
+  <data name="PoolKeyer" xml:space="preserve"><value>Keyer</value></data>
+  <data name="PoolDsk" xml:space="preserve"><value>DSK 1</value></data>
+  <data name="PoolUsk" xml:space="preserve"><value>USK 1 (luma)</value></data>
+  <data name="PoolSlots" xml:space="preserve"><value>Stills</value></data>
+  <data name="PoolSlotsTo" xml:space="preserve"><value>to</value></data>
+  <data name="PoolSlotsHint" xml:space="preserve"><value>The app writes only the stills in this range; the others stay as they are.</value></data>
+  <data name="PoolTransition" xml:space="preserve"><value>On and off</value></data>
+  <data name="PoolCut" xml:space="preserve"><value>CUT (at once)</value></data>
+  <data name="PoolAuto" xml:space="preserve"><value>AUTO (fade)</value></data>
+  <data name="PoolStatus" xml:space="preserve"><value>Status: {0}</value></data>
+  <data name="PoolOff" xml:space="preserve"><value>not in use (turn "ATEM media pool" on in the caption tab)</value></data>
+  <data name="PoolReady" xml:space="preserve"><value>ready</value></data>
+  <data name="PoolAutoUskTip" xml:space="preserve"><value>USK 1 goes on and off air by CUT only; AUTO is for DSK 1.</value></data>
 </root>

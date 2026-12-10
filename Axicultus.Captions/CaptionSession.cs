@@ -20,13 +20,22 @@ public sealed record CaptionTake(DateTimeOffset Time, string Text);
 /// The caption console's kept choices: look and destinations (Camera is the output screen's camera caption, Obs
 /// the browser source), Sync: the console's next/previous also turn the output screen, Lines: the fixed
 /// height of the caption area (1 to 3 lines), and Preview: the height the operator gave the caption tab's camera
-/// preview (0: the column's width at 16:9). Key: the third destination, the key screen (a053), on the monitor KeyMonitor
-/// (a Windows device name, null: none chosen; never on without one) in KeyColor (green or black).
+/// preview (0: the column's width at 16:9). Key: the third destination, the ATEM one, by KeyMethod: the key screen (a053), on
+/// the monitor KeyMonitor (a Windows device name, null: none chosen; never on without one) in KeyColor (green or black), or the
+/// ATEM media pool (a068) through the keyer PoolKeyer (DSK 1 or USK 1) with the still slots PoolFirst-PoolLast (1-based),
+/// put on air by AUTO (PoolAuto) or CUT.
 /// </summary>
 public sealed record CaptionStyle(string Color = CaptionStyle.DefaultColor, bool Box = true, bool Camera = true, bool Obs = true, bool Sync = false, int Lines = 3,
     int Score = 1, string Display = CaptionStyle.AutoDisplay, double Preview = 0, bool Key = false, string? KeyMonitor = null,
-    string KeyColor = CaptionStyle.GreenKey)
+    string KeyColor = CaptionStyle.GreenKey, string KeyMethod = CaptionStyle.ScreenMethod, string PoolKeyer = CaptionStyle.DownstreamKeyer,
+    int PoolFirst = 11, int PoolLast = 20, bool PoolAuto = false)
 {
+    /// <summary>The ATEM destination's ways: the key screen (a053) and the media pool (a068).</summary>
+    public const string ScreenMethod = "screen", PoolMethod = "pool";
+    /// <summary>The media pool's keyers: downstream key 1 (the default) and upstream key 1 as a luma key.</summary>
+    public const string DownstreamKeyer = "dsk", UpstreamKeyer = "usk";
+    /// <summary>The still slots that may be chosen: an ATEM Mini Pro's 20.</summary>
+    public const int PoolSlots = 20;
     public const string DefaultColor = "#FFFFFF";
     /// <summary>The key screen's colours: green for a chroma key (the default), black for a luma key.</summary>
     public const string GreenKey = "#00FF00", BlackKey = "#000000";
@@ -36,24 +45,30 @@ public sealed record CaptionStyle(string Color = CaptionStyle.DefaultColor, bool
     public const string AutoDisplay = "auto";
     /// <summary>
     /// The kept choices put in range: a missing (null) or malformed color is the default color; a blank key monitor is none,
-    /// the key screen is off without one, and a key colour other than black is green.
+    /// the key screen is off without one, and a key colour other than black is green; a method other than the media pool is
+    /// the key screen, a keyer other than USK 1 is DSK 1, and the slots are within 1-20, the last not before the first.
     /// </summary>
     public static CaptionStyle Parse(string? color, bool box, bool camera = true, bool obs = true, bool sync = false, int lines = 3, int score = 1,
-        string? display = null, double preview = 0, bool key = false, string? keyMonitor = null, string? keyColor = null) =>
+        string? display = null, double preview = 0, bool key = false, string? keyMonitor = null, string? keyColor = null, string? keyMethod = null,
+        string? poolKeyer = null, int poolFirst = 11, int poolLast = 20, bool poolAuto = false) =>
         new CaptionStyle(color != null && System.Text.RegularExpressions.Regex.IsMatch(color, "^#[0-9A-Fa-f]{6}$") ? color.ToUpperInvariant() : DefaultColor, box, camera, obs, sync,
-            Math.Clamp(lines, 1, 3), Math.Clamp(score, 0, 2), ParseDisplay(display), double.IsFinite(preview) && preview > 0 ? preview : 0)
+            Math.Clamp(lines, 1, 3), Math.Clamp(score, 0, 2), ParseDisplay(display), double.IsFinite(preview) && preview > 0 ? preview : 0,
+            KeyMethod: keyMethod ?? ScreenMethod, PoolKeyer: poolKeyer ?? DownstreamKeyer, PoolFirst: poolFirst, PoolLast: poolLast, PoolAuto: poolAuto)
             .WithKey(key, keyMonitor, keyColor);
 
     public static string ParseDisplay(string? display) => display is "text" or "score" or "scoretext" ? display : AutoDisplay;
 
-    // The key screen's choices in range (Parse's rule, also for a style the console sets).
+    // The ATEM destination's choices in range (Parse's rule, also for a style the console sets).
     internal CaptionStyle WithKey(bool key, string? monitor, string? color)
     {
         monitor = string.IsNullOrWhiteSpace(monitor) ? null : monitor;
+        string method = KeyMethod == PoolMethod ? PoolMethod : ScreenMethod;
+        int first = Math.Clamp(PoolFirst, 1, PoolSlots);
         return this with
         {
-            KeyMonitor = monitor, Key = key && monitor != null,
+            KeyMonitor = monitor, KeyMethod = method, Key = key && (monitor != null || method == PoolMethod),
             KeyColor = string.Equals(color, BlackKey, StringComparison.Ordinal) ? BlackKey : GreenKey,
+            PoolKeyer = PoolKeyer == UpstreamKeyer ? UpstreamKeyer : DownstreamKeyer, PoolFirst = first, PoolLast = Math.Clamp(PoolLast, first, PoolSlots),
         };
     }
 
@@ -96,7 +111,7 @@ public sealed class CaptionSession : ObservableObject, IDisposable
             if (stylePath != null && File.Exists(stylePath) &&
                 SettingsJson.Read<CaptionStyle>(File.ReadAllText(stylePath)) is { } saved)
                 Style = CaptionStyle.Parse(saved.Color, saved.Box, saved.Camera, saved.Obs, saved.Sync, saved.Lines, saved.Score, saved.Display, saved.Preview,
-                    saved.Key, saved.KeyMonitor, saved.KeyColor);
+                    saved.Key, saved.KeyMonitor, saved.KeyColor, saved.KeyMethod, saved.PoolKeyer, saved.PoolFirst, saved.PoolLast, saved.PoolAuto);
         }
         // (an item that cannot be read is its default; a file that cannot be read at all, or any other failure, starts
         // with the default look; the file stays as it is until the look changes)
@@ -204,7 +219,7 @@ public sealed class CaptionSession : ObservableObject, IDisposable
         set { if (value != Style.Obs) SetStyle(Style with { Obs = value }); }
     }
 
-    /// <summary>Destination: the key screen (a053); it cannot be on without a monitor chosen.</summary>
+    /// <summary>Destination: the ATEM one, the key screen (a053; it cannot be on without a monitor chosen) or the media pool (a068).</summary>
     public bool KeyEnabled
     {
         get => Style.Key;

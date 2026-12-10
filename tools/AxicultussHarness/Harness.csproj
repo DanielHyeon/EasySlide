@@ -15,6 +15,9 @@
     <NoWarn>$(NoWarn);NU1701;NU1510;NU1902;CS8002</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\HarnessShared\MediaPoolChecks.cs" Link="MediaPoolChecks.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\Axicultuss\Axicultuss.csproj" />
   </ItemGroup>
   <!-- The reference copies the app's own host here: Axicultuss.exe with its runtimeconfig would start the real app with

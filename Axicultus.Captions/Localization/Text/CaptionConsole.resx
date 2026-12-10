@@ -179,4 +179,12 @@
   <data name="KeyFailed" xml:space="preserve"><value>Key screen could not be shown: {0}</value></data>
   <data name="KeyOnOtherOutput" xml:space="preserve"><value>Key screen: monitor {0} is another output screen of the app (stage or lyrics monitor), so it is not shown there.</value></data>
   <data name="KeyNotInPlace" xml:space="preserve"><value>Key screen: its window could not be kept over the whole of monitor {0}, so it was closed.</value></data>
+  <data name="ToPool" xml:space="preserve"><value>ATEM media pool</value></data>
+  <data name="ToPoolTip" xml:space="preserve"><value>Puts the caption as a picture in the ATEM's media pool and keys it over the program (keyer and slots in the caption settings, ⚙); needs ATEM Software Control (its SDK) installed, for USB or network</value></data>
+  <data name="PoolNotConnected" xml:space="preserve"><value>ATEM media pool: the ATEM is not connected.</value></data>
+  <data name="PoolUsbOnly" xml:space="preserve"><value>ATEM media pool: not available over this connection.</value></data>
+  <data name="PoolUploading" xml:space="preserve"><value>Uploading to the ATEM</value></data>
+  <data name="PoolFailed" xml:space="preserve"><value>ATEM media pool: {0}</value></data>
+  <data name="PoolSdkMissing" xml:space="preserve"><value>ATEM media pool: ATEM Software Control (SDK) must be installed</value></data>
+  <data name="PoolSdkIncompatible" xml:space="preserve"><value>ATEM media pool: the installed ATEM Software Control (SDK) does not match this app. Update it.</value></data>
 </root>

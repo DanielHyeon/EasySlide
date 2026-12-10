@@ -30,9 +30,15 @@
 // same IIDs), as published in https://github.com/tomblchr/atem-streamlia (App/Atem/BMDSwitcherAPI.idl, commit
 // f27b040). The notice above is that file's. Only the methods this app calls have real signatures; the others hold
 // their vtable slots in the IDL's order and are never called. BlackmagicSdkDeclarationTests pins the order.
+// The media pool, stills, frame, lock, media player, downstream key and key interfaces (a068) are transcribed from the same
+// file; the ATEM Switchers SDK 11.0 IDL (https://github.com/PixelStereo/AtemRemoteOSC, sdk/Blackmagic ATEM Switchers SDK
+// 11.0/Windows/include/BMDSwitcherAPI.idl) has each of them with the same IID and the same methods in the same order, and
+// the same pixel format, media player source, key type and media pool event values. No SDK is installed on the
+// development PC: neither file was checked against an installed type library.
 
 using System;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace Axicultus.Atem;
 
@@ -57,6 +63,11 @@ internal sealed class BlackmagicSdk : IUsbSdk
 
     internal BlackmagicSdk(DiscoveryFactory create) => _create = create;
 
+    /// <summary>How long an upload waits for the media pool's lock (another program may hold it), and then for its transfer.</summary>
+    internal TimeSpan LockLimit { get; init; } = TimeSpan.FromSeconds(10);
+
+    internal TimeSpan TransferLimit { get; init; } = TimeSpan.FromSeconds(60);
+
     /// <summary>The process's one, used on <see cref="SdkThread.Shared"/>.</summary>
     internal static BlackmagicSdk Shared { get; } = new(CreateDiscovery);
 
@@ -70,7 +81,7 @@ internal sealed class BlackmagicSdk : IUsbSdk
         _ => AtemFailure.Unexpected,
     };
 
-    public UsbConnect Connect(Action programInputChanged, Action disconnected)
+    public UsbConnect Connect(string address, Action programInputChanged, Action disconnected)
     {
         if (_discovery is null)
         {
@@ -85,7 +96,9 @@ internal sealed class BlackmagicSdk : IUsbSdk
             }
             finally { Marshal.Release(unknown); }
         }
-        int hr = _discovery.ConnectTo("", out var switcher, out int reason); // "" is USB only; an address would fall back to USB
+        // "" is USB only; an address is the network ATEM there (a068: the media pool of a network ATEM; atem-sweep notes the
+        // SDK falls back to USB when the address does not answer)
+        int hr = _discovery.ConnectTo(address, out var switcher, out int reason);
         if (hr < 0 || switcher == IntPtr.Zero)
         {
             if (switcher != IntPtr.Zero) Marshal.Release(switcher);
@@ -97,7 +110,7 @@ internal sealed class BlackmagicSdk : IUsbSdk
 
     private static int CreateDiscovery(out IntPtr unknown) => CoCreateInstance(DiscoveryClass, IntPtr.Zero, InprocOrLocalServer, Unknown, out unknown);
 
-    private static UsbConnect Open(IntPtr pointer, Action programInputChanged, Action disconnected)
+    private UsbConnect Open(IntPtr pointer, Action programInputChanged, Action disconnected)
     {
         var switcher = Query<IBMDSwitcher>(pointer, out int hr);
         if (switcher is null) return Failed(hr == NoInterface ? AtemFailure.SdkIncompatible : AtemFailure.Unexpected, hr);
@@ -123,7 +136,7 @@ internal sealed class BlackmagicSdk : IUsbSdk
                 if (block is null) return Failed(hr == NoInterface ? AtemFailure.SdkIncompatible : AtemFailure.Unexpected, hr);
             }
             finally { Marshal.ReleaseComObject(iterator); }
-            var callbacks = new Switcher(switcher, block, programInputChanged, disconnected);
+            var callbacks = new Switcher(switcher, block, programInputChanged, disconnected, this);
             // Without both callbacks the shown input would go stale and a drop would go unseen.
             hr = switcher.AddCallback(callbacks);
             if (hr < 0) return Failed(AtemFailure.SdkIncompatible, hr);
@@ -159,21 +172,212 @@ internal sealed class BlackmagicSdk : IUsbSdk
     [DllImport("ole32.dll")]
     private static extern int CoCreateInstance(in Guid clsid, IntPtr outer, int context, in Guid iid, out IntPtr instance);
 
-    /// <summary>The switcher and its first M/E block, with both callbacks added (by <see cref="Open"/>) until Dispose.</summary>
-    private sealed class Switcher(IBMDSwitcher switcher, IBMDSwitcherMixEffectBlock block, Action programInputChanged, Action disconnected)
-        : IUsbSwitcher, IBMDSwitcherCallback, IBMDSwitcherMixEffectBlockCallback
+    /// <summary>
+    /// The switcher and its first M/E block, with both callbacks added (by <see cref="Open"/>) until Dispose. The media pool,
+    /// media player 1 and the keyers (a068) are taken at their first use and let go with it.
+    /// </summary>
+    private sealed class Switcher(IBMDSwitcher switcher, IBMDSwitcherMixEffectBlock block, Action programInputChanged, Action disconnected, BlackmagicSdk sdk)
+        : IUsbSwitcher, IBMDSwitcherCallback, IBMDSwitcherMixEffectBlockCallback, IBMDSwitcherStillsCallback, IBMDSwitcherLockCallback
     {
+        private const int True = 1, False = 0;
+        private IBMDSwitcherStills? _stills; // with this as its callback while kept
+        private IBMDSwitcherMediaPlayer? _player;
+        private IBMDSwitcherDownstreamKey? _downstream;
+        private IBMDSwitcherKey? _upstream;
+        private Transfer? _transfer; // the one upload under way
+
+        /// <summary>An upload: its frame, and how it ends (on the SDK thread, through the connection's post).</summary>
+        private sealed class Transfer(int index, string name, IBMDSwitcherFrame frame, Action<Action> post, Action<string?> done)
+        {
+            public readonly int Index = index;
+            public readonly string Name = name;
+            public readonly IBMDSwitcherFrame Frame = frame;
+            public readonly Action<Action> Post = post;
+            public readonly Action<string?> Done = done;
+            public volatile bool Uploading;
+            public Timer? Limit;
+        }
+
         public long ProgramInput() => block.GetProgramInput(out long input) >= 0 ? input : 0;
 
         public bool SetProgramInput(long input) => block.SetProgramInput(input) >= 0;
 
-        /// <summary>Removes the callbacks before letting the objects go.</summary>
+        public AtemVideoSize? VideoSize() => switcher.GetVideoMode(out int mode) >= 0 ? AtemSdkValues.VideoSize(mode) : null;
+
+        public string?[]? StillNames()
+        {
+            if (Stills() is not { } stills || stills.GetCount(out uint count) < 0) return null;
+            var names = new string?[count];
+            for (uint index = 0; index < count; index++)
+            {
+                if (stills.IsValid(index, out int valid) < 0) return null;
+                if (valid == False) continue;
+                names[index] = stills.GetName(index, out var name) >= 0 ? name ?? "" : "";
+            }
+            return names;
+        }
+
+        // Frame, lock, upload, unlock: the SDK's lock and transfer answers come on its own threads and are posted back here.
+        public void Upload(int index, string name, byte[] pixels, int width, int height, Action<Action> post, Action<string?> done)
+        {
+            if (_transfer is not null)
+            {
+                done("another upload is under way");
+                return;
+            }
+            if (Stills() is not { } stills || switcher is not IBMDSwitcherMediaPool pool)
+            {
+                done("no media pool");
+                return;
+            }
+            int hr = pool.CreateFrame(AtemSdkValues.PixelFormat8BitArgb, (uint)width, (uint)height, out var framePointer);
+            if (hr < 0 || framePointer == IntPtr.Zero)
+            {
+                if (framePointer != IntPtr.Zero) Marshal.Release(framePointer);
+                done($"CreateFrame 0x{hr:X8}");
+                return;
+            }
+            var frame = Query<IBMDSwitcherFrame>(framePointer, out hr);
+            Marshal.Release(framePointer);
+            if (frame is null)
+            {
+                done($"frame 0x{hr:X8}");
+                return;
+            }
+            int rowBytes = frame.GetRowBytes();
+            if (frame.GetBytes(out var bytes) < 0 || bytes == IntPtr.Zero || rowBytes < width * 4 || pixels.Length < width * 4 * height)
+            {
+                Marshal.ReleaseComObject(frame);
+                done("the frame has no room for the picture");
+                return;
+            }
+            // 'argb' is a 32-bit ARGB word per pixel: B, G, R, A in memory on Windows, as WPF's Pbgra32.
+            for (int row = 0; row < height; row++) Marshal.Copy(pixels, row * width * 4, bytes + row * rowBytes, width * 4);
+            var transfer = _transfer = new Transfer(index, name, frame, post, done);
+            transfer.Limit = new Timer(_ =>
+            {
+                bool uploading = transfer.Uploading; // (a lock's limit that fires as the lock comes does not end the upload)
+                post(() => { if (transfer.Uploading == uploading) Finish(transfer, uploading ? "the upload timed out" : "the media pool lock timed out"); });
+            }, null, sdk.LockLimit, Timeout.InfiniteTimeSpan);
+            hr = stills.Lock(this);
+            if (hr < 0) Finish(transfer, $"Lock 0x{hr:X8}");
+        }
+
+        private void Locked()
+        {
+            if (_transfer is not { Uploading: false } transfer || _stills is not { } stills) return; // (ended, or a second answer)
+            int hr = stills.Upload((uint)transfer.Index, transfer.Name, transfer.Frame);
+            if (hr < 0)
+            {
+                Finish(transfer, $"Upload 0x{hr:X8}");
+                return;
+            }
+            transfer.Uploading = true; // (its answer is posted, so it runs after this)
+            transfer.Limit?.Change(sdk.TransferLimit, Timeout.InfiniteTimeSpan);
+        }
+
+        /// <summary>Ends the upload (null: done): the lock given back, and a transfer still under way cancelled when this side ends it.</summary>
+        private void Finish(Transfer transfer, string? error, bool cancel = true)
+        {
+            if (_transfer != transfer) return; // (ended already)
+            _transfer = null;
+            transfer.Limit?.Dispose();
+            try
+            {
+                if (_stills is { } stills)
+                {
+                    if (error is not null && cancel && transfer.Uploading) stills.CancelTransfer();
+                    stills.Unlock(this); // (also withdraws a lock still asked for)
+                }
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(transfer.Frame);
+                transfer.Done(error);
+            }
+        }
+
+        public AtemPlayerSource? PlayerSource() =>
+            Player() is { } player && player.GetSource(out int type, out uint index) >= 0 ? new AtemPlayerSource(type, index) : null;
+
+        public bool SetPlayerSource(AtemPlayerSource source) => Player() is { } player && player.SetSource(source.Type, source.Index) >= 0;
+
+        public AtemKeyerState? Keyer(AtemKeyer keyer)
+        {
+            if (keyer == AtemKeyer.Downstream1)
+                return Downstream() is { } key && key.GetInputFill(out long fill) >= 0 && key.GetInputCut(out long cut) >= 0
+                    && key.GetPreMultiplied(out int premultiplied) >= 0 && key.GetOnAir(out int onAir) >= 0
+                    ? new AtemKeyerState(fill, cut, premultiplied != False, onAir != False) : null;
+            return Upstream() is { } upstream && upstream is IBMDSwitcherKeyLumaParameters luma && upstream.GetType(out int type) >= 0
+                && upstream.GetInputFill(out long upFill) >= 0 && upstream.GetInputCut(out long upCut) >= 0
+                && luma.GetPreMultiplied(out int upPremultiplied) >= 0 && upstream.GetOnAir(out int upOnAir) >= 0
+                ? new AtemKeyerState(upFill, upCut, upPremultiplied != False, upOnAir != False, type) : null;
+        }
+
+        public bool ApplyKeyer(AtemKeyer keyer, AtemKeyerState state)
+        {
+            int premultiplied = state.PreMultiplied ? True : False;
+            if (keyer == AtemKeyer.Downstream1)
+                return Downstream() is { } key && key.SetInputFill(state.Fill) >= 0 && key.SetInputCut(state.Cut) >= 0 && key.SetPreMultiplied(premultiplied) >= 0;
+            return Upstream() is { } upstream && upstream is IBMDSwitcherKeyLumaParameters luma && upstream.SetType(state.Type) >= 0
+                && upstream.SetInputFill(state.Fill) >= 0 && upstream.SetInputCut(state.Cut) >= 0 && luma.SetPreMultiplied(premultiplied) >= 0;
+        }
+
+        // shortcut: the upstream key is always cut on and off (its fade is the M/E's next transition, which is the operator's).
+        public bool SetOnAir(AtemKeyer keyer, bool onAir, bool auto)
+        {
+            int on = onAir ? True : False;
+            if (keyer == AtemKeyer.Upstream1) return Upstream() is { } upstream && upstream.SetOnAir(on) >= 0;
+            if (Downstream() is not { } key) return false;
+            if (!auto) return key.SetOnAir(on) >= 0;
+            if (key.GetOnAir(out int now) < 0) return false;
+            return (now != False) == onAir || key.PerformAutoTransitionInDirection(on) >= 0;
+        }
+
+        private IBMDSwitcherStills? Stills()
+        {
+            if (_stills is not null) return _stills;
+            if (switcher is not IBMDSwitcherMediaPool pool || pool.GetStills(out var pointer) < 0 || pointer == IntPtr.Zero) return null;
+            var stills = Query<IBMDSwitcherStills>(pointer, out _);
+            Marshal.Release(pointer);
+            if (stills is null) return null;
+            if (stills.AddCallback(this) < 0) // (no transfer could be seen to end)
+            {
+                Marshal.ReleaseComObject(stills);
+                return null;
+            }
+            return _stills = stills;
+        }
+
+        private IBMDSwitcherMediaPlayer? Player() => _player ??= First<IBMDSwitcherMediaPlayerIterator, IBMDSwitcherMediaPlayer>(
+            iid => (switcher.CreateIterator(iid, out var pointer), pointer), (IBMDSwitcherMediaPlayerIterator iterator, out IntPtr item) => iterator.Next(out item));
+
+        private IBMDSwitcherDownstreamKey? Downstream() => _downstream ??= First<IBMDSwitcherDownstreamKeyIterator, IBMDSwitcherDownstreamKey>(
+            iid => (switcher.CreateIterator(iid, out var pointer), pointer), (IBMDSwitcherDownstreamKeyIterator iterator, out IntPtr item) => iterator.Next(out item));
+
+        private IBMDSwitcherKey? Upstream() => _upstream ??= First<IBMDSwitcherKeyIterator, IBMDSwitcherKey>(
+            iid => (block.CreateIterator(iid, out var pointer), pointer), (IBMDSwitcherKeyIterator iterator, out IntPtr item) => iterator.Next(out item));
+
+        /// <summary>Removes the callbacks before letting the objects go; an upload under way is cancelled and its lock given back.</summary>
         public void Dispose()
         {
-            block.RemoveCallback(this);
-            switcher.RemoveCallback(this);
-            Marshal.ReleaseComObject(block);
-            Marshal.ReleaseComObject(switcher);
+            try { if (_transfer is { } transfer) Finish(transfer, "the connection closed"); }
+            finally
+            {
+                if (_stills is { } stills)
+                {
+                    stills.RemoveCallback(this);
+                    Marshal.ReleaseComObject(stills);
+                }
+                if (_player is not null) Marshal.ReleaseComObject(_player);
+                if (_downstream is not null) Marshal.ReleaseComObject(_downstream);
+                if (_upstream is not null) Marshal.ReleaseComObject(_upstream);
+                (_stills, _player, _downstream, _upstream) = (null, null, null, null);
+                block.RemoveCallback(this);
+                switcher.RemoveCallback(this);
+                Marshal.ReleaseComObject(block);
+                Marshal.ReleaseComObject(switcher);
+            }
         }
 
         // On the SDK's own threads: queue the work, never call the SDK from here, never let an exception reach the SDK.
@@ -190,6 +394,48 @@ internal sealed class BlackmagicSdk : IUsbSdk
             catch (Exception) { }
             return 0;
         }
+
+        int IBMDSwitcherLockCallback.Obtained()
+        {
+            try { if (_transfer is { } transfer) transfer.Post(Locked); }
+            catch (Exception) { }
+            return 0;
+        }
+
+        int IBMDSwitcherStillsCallback.Notify(int eventType, IntPtr frame, int index)
+        {
+            try
+            {
+                if (_transfer is { } transfer && index == transfer.Index && eventType is AtemSdkValues.MediaPoolTransferCompleted
+                    or AtemSdkValues.MediaPoolTransferCancelled or AtemSdkValues.MediaPoolTransferFailed)
+                    transfer.Post(() => Finish(transfer, eventType == AtemSdkValues.MediaPoolTransferCompleted ? null : $"the transfer ended 0x{eventType:X8}", cancel: false));
+            }
+            catch (Exception) { }
+            return 0;
+        }
+    }
+
+    internal delegate int NextFn<TIterator>(TIterator iterator, out IntPtr item);
+
+    /// <summary>The first object of an iterator that <paramref name="create"/> makes for the iterator's IID, or null.</summary>
+    private static T? First<TIterator, T>(Func<Guid, (int Hr, IntPtr Pointer)> create, NextFn<TIterator> next) where TIterator : class where T : class
+    {
+        var (hr, pointer) = create(typeof(TIterator).GUID);
+        if (hr < 0 || pointer == IntPtr.Zero) return null;
+        var iterator = Query<TIterator>(pointer, out _);
+        Marshal.Release(pointer);
+        if (iterator is null) return null;
+        try
+        {
+            if (next(iterator, out var item) != 0 || item == IntPtr.Zero) // (S_FALSE: none)
+            {
+                if (item != IntPtr.Zero) Marshal.Release(item);
+                return null;
+            }
+            try { return Query<T>(item, out _); }
+            finally { Marshal.Release(item); }
+        }
+        finally { Marshal.ReleaseComObject(iterator); }
     }
 }
 
@@ -203,7 +449,7 @@ internal interface IBMDSwitcherDiscovery
 internal interface IBMDSwitcher
 {
     void GetProductName();
-    void GetVideoMode();
+    [PreserveSig] int GetVideoMode(out int videoMode); // BMDSwitcherVideoMode
     void SetVideoMode();
     void DoesSupportVideoMode();
     void DoesVideoModeChangeRequireReconfiguration();
@@ -284,4 +530,187 @@ internal interface IBMDSwitcherMixEffectBlock
 internal interface IBMDSwitcherMixEffectBlockCallback
 {
     [PreserveSig] int Notify(int eventType); // BMDSwitcherMixEffectBlockEventType
+}
+
+[ComImport, Guid("33D14916-8E2C-46CC-A63B-2C9213A572C1"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IBMDSwitcherMediaPool
+{
+    [PreserveSig] int GetStills(out IntPtr stills);
+    void GetClip();
+    void GetClipCount();
+    [PreserveSig] int CreateFrame(int pixelFormat, uint width, uint height, out IntPtr frame); // BMDSwitcherPixelFormat
+    void CreateAudio();
+    void GetFrameTotalForClips();
+    void GetClipMaxFrameCounts();
+    void SetClipMaxFrameCounts();
+    void Clear();
+    void DoesVideoModeChangeClearMediaPool();
+    void AddCallback();
+    void RemoveCallback();
+}
+
+[ComImport, Guid("235C654C-7389-4D3E-AB46-D0078D065940"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IBMDSwitcherStills
+{
+    [PreserveSig] int GetCount(out uint count);
+    [PreserveSig] int IsValid(uint index, out int valid);
+    [PreserveSig] int GetName(uint index, [MarshalAs(UnmanagedType.BStr)] out string name);
+    void SetName();
+    void GetHash();
+    void SetInvalid();
+    [PreserveSig] int Lock(IBMDSwitcherLockCallback lockCallback);
+    [PreserveSig] int Unlock(IBMDSwitcherLockCallback lockCallback);
+    [PreserveSig] int Upload(uint index, [MarshalAs(UnmanagedType.BStr)] string name, IBMDSwitcherFrame frame);
+    void Download();
+    [PreserveSig] int CancelTransfer();
+    void GetProgress();
+    [PreserveSig] int AddCallback(IBMDSwitcherStillsCallback callback);
+    [PreserveSig] int RemoveCallback(IBMDSwitcherStillsCallback callback);
+}
+
+[ComImport, Guid("7AF82DC6-9A43-4CD2-9712-585E6BA159BA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IBMDSwitcherStillsCallback
+{
+    [PreserveSig] int Notify(int eventType, IntPtr frame, int index); // BMDSwitcherMediaPoolEventType, IBMDSwitcherFrame* (not kept)
+}
+
+[ComImport, Guid("56663D7A-85A8-4DA0-9B13-2A52D3C7740C"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IBMDSwitcherLockCallback
+{
+    [PreserveSig] int Obtained();
+}
+
+[ComImport, Guid("35A1F6A6-D317-4F89-A565-0F0BD414CF77"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IBMDSwitcherFrame
+{
+    [PreserveSig] int GetWidth();
+    [PreserveSig] int GetHeight();
+    [PreserveSig] int GetRowBytes();
+    [PreserveSig] int GetPixelFormat();
+    [PreserveSig] int GetBytes(out IntPtr buffer);
+}
+
+[ComImport, Guid("E910816F-59CB-4224-A77F-06DE3D232275"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IBMDSwitcherMediaPlayerIterator
+{
+    [PreserveSig] int Next(out IntPtr mediaPlayer);
+}
+
+[ComImport, Guid("B5240E1F-CE0A-4C38-9FAB-D7FAC227205A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IBMDSwitcherMediaPlayer
+{
+    [PreserveSig] int GetSource(out int type, out uint index); // BMDSwitcherMediaPlayerSourceType
+    [PreserveSig] int SetSource(int type, uint index);
+    void GetPlaying();
+    void SetPlaying();
+    void GetLoop();
+    void SetLoop();
+    void GetAtBeginning();
+    void SetAtBeginning();
+    void GetClipFrame();
+    void SetClipFrame();
+    void AddCallback();
+    void RemoveCallback();
+}
+
+[ComImport, Guid("AF65039F-C4D0-4C85-8CB0-AE060EDDC0B9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IBMDSwitcherDownstreamKeyIterator
+{
+    [PreserveSig] int Next(out IntPtr downstreamKey);
+}
+
+[ComImport, Guid("F54F9E1D-5EEE-40D2-A77A-85197A7D344E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IBMDSwitcherDownstreamKey
+{
+    [PreserveSig] int GetInputCut(out long input); // BMDSwitcherInputId
+    [PreserveSig] int SetInputCut(long input);
+    [PreserveSig] int GetInputFill(out long input);
+    [PreserveSig] int SetInputFill(long input);
+    void GetCutInputAvailabilityMask();
+    void GetFillInputAvailabilityMask();
+    void GetTie();
+    void SetTie();
+    void GetRate();
+    void SetRate();
+    [PreserveSig] int GetOnAir(out int onAir); // BOOL
+    [PreserveSig] int SetOnAir(int onAir);
+    void PerformAutoTransition();
+    [PreserveSig] int PerformAutoTransitionInDirection(int towardsOnAir);
+    void IsTransitioning();
+    void IsAutoTransitioning();
+    void IsTransitionTowardsOnAir();
+    void GetFramesRemaining();
+    [PreserveSig] int GetPreMultiplied(out int preMultiplied);
+    [PreserveSig] int SetPreMultiplied(int preMultiplied);
+    void GetClip();
+    void SetClip();
+    void GetGain();
+    void SetGain();
+    void GetInverse();
+    void SetInverse();
+    void GetMasked();
+    void SetMasked();
+    void GetMaskTop();
+    void SetMaskTop();
+    void GetMaskBottom();
+    void SetMaskBottom();
+    void GetMaskLeft();
+    void SetMaskLeft();
+    void GetMaskRight();
+    void SetMaskRight();
+    void ResetMask();
+    void AddCallback();
+    void RemoveCallback();
+}
+
+[ComImport, Guid("63032A58-35FC-4AE3-86E3-49DFF879EA4A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IBMDSwitcherKeyIterator
+{
+    [PreserveSig] int Next(out IntPtr key);
+}
+
+[ComImport, Guid("4D5D7497-26E1-4AEF-9276-14532BD611FD"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IBMDSwitcherKey
+{
+    void DoesSupportAdvancedChroma();
+    [PreserveSig] int GetType(out int type); // BMDSwitcherKeyType
+    [PreserveSig] int SetType(int type);
+    [PreserveSig] int GetInputCut(out long input);
+    [PreserveSig] int SetInputCut(long input);
+    [PreserveSig] int GetInputFill(out long input);
+    [PreserveSig] int SetInputFill(long input);
+    void GetCutInputAvailabilityMask();
+    void GetFillInputAvailabilityMask();
+    [PreserveSig] int GetOnAir(out int onAir);
+    [PreserveSig] int SetOnAir(int onAir);
+    void CanBeDVEKey();
+    void GetMasked();
+    void SetMasked();
+    void GetMaskTop();
+    void SetMaskTop();
+    void GetMaskBottom();
+    void SetMaskBottom();
+    void GetMaskLeft();
+    void SetMaskLeft();
+    void GetMaskRight();
+    void SetMaskRight();
+    void ResetMask();
+    void GetTransitionSelectionMask();
+    void AddCallback();
+    void RemoveCallback();
+}
+
+[ComImport, Guid("EE88B575-6044-4372-B1D6-9733AF342DCA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IBMDSwitcherKeyLumaParameters
+{
+    [PreserveSig] int GetPreMultiplied(out int preMultiplied);
+    [PreserveSig] int SetPreMultiplied(int preMultiplied);
+    void GetClip();
+    void SetClip();
+    void GetGain();
+    void SetGain();
+    void GetInverse();
+    void SetInverse();
+    void AddCallback();
+    void RemoveCallback();
 }

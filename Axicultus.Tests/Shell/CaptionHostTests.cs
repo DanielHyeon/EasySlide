@@ -105,6 +105,7 @@ internal sealed class FakeCaptionHost : ICaptionHost
     public Action? ToggleOutputCamera => null;
     public ICaptionQueueRecovery? Recovery { get; set; } // (read by the tab when it is made: set it in WithConsole's setUp)
     public CaptionKeyScreen? KeyScreen { get; set; } // (read by the tab when it is made: WithConsole's keyScreen)
+    public CaptionAtemPool? AtemPool { get; set; } // (read by the tab when it is made: WithConsole's atemPool)
     public readonly List<string> Errors = [];
     public void WriteError(string action, Exception error) => Errors.Add(action);
 
@@ -112,10 +113,12 @@ internal sealed class FakeCaptionHost : ICaptionHost
 
     /// <summary>
     /// The caption tab of a fake host in a stand-in window (strip over it, the output column's size), no view model behind it.
-    /// keyScreen: the host's key screen, made for the session (ended with the tab); language: the UI language of the tab's thread.
+    /// keyScreen: the host's key screen, made for the session (ended with the tab); atemPool: its ATEM media pool destination,
+    /// likewise; language: the UI language of the tab's thread.
     /// </summary>
     internal static Task WithConsole(Func<CaptionConsole, CaptionSession, FakeCaptionHost, DirectoryInfo, Task> exercise, bool? dark = null, bool show = true,
-        Action<FakeCaptionHost>? setUp = null, Func<CaptionSession, CaptionKeyScreen>? keyScreen = null, string? language = null) =>
+        Action<FakeCaptionHost>? setUp = null, Func<CaptionSession, CaptionKeyScreen>? keyScreen = null, string? language = null,
+        Func<CaptionSession, CaptionAtemPool>? atemPool = null) =>
         StaHelper.RunOnStaAsync(async () =>
         {
             if (language != null) System.Threading.Thread.CurrentThread.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(language);
@@ -127,6 +130,8 @@ internal sealed class FakeCaptionHost : ICaptionHost
                 using var session = new CaptionSession(host.Live, null, Path.Combine(directory.FullName, "caption-style.json"));
                 using var key = keyScreen?.Invoke(session);
                 host.KeyScreen = key;
+                using var pool = atemPool?.Invoke(session);
+                host.AtemPool = pool;
                 using var server = new CaptionBroadcastServer(session, 0);
                 using var store = new CaptionRecoveryStore(Path.Combine(directory.FullName, "CaptionRecovery"));
                 using var obs = new ObsOperator(directory.FullName, Dispatcher.CurrentDispatcher);

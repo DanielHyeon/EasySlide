@@ -44,6 +44,31 @@ public partial class MainWindow
         }
     }
 
+    // a068: the captions' ATEM media pool destination, made with the key screen and ended with the main window; it uses the
+    // ATEM camera switch's media pool output once that is made (StartAtem), whichever comes first.
+    private Captions.CaptionAtemPool? _atemPool;
+
+    /// <summary>The ATEM media pool destination once the caption tab has opened (the harness reads it).</summary>
+    internal Captions.CaptionAtemPool? AtemPool => _atemPool;
+
+    private Captions.CaptionAtemPool? OpenAtemPool()
+    {
+        if (_atemPool != null) return _atemPool;
+        try
+        {
+            var pool = new Captions.CaptionAtemPool(_services.GetRequiredService<Captions.CaptionSession>(),
+                (action, error) => OperationalErrorLog.Default.Write("Captions: " + action, error)) { Output = Atem?.Stills };
+            _atemPool = pool;
+            Closed += (_, _) => pool.Dispose();
+            return pool;
+        }
+        catch (Exception ex)
+        {
+            OperationalErrorLog.Default.Write("Captions: make the ATEM media pool destination", ex);
+            return null;
+        }
+    }
+
     /// <summary>
     /// The key screen looks again when the window moves, resizes or changes state, and when the view model's outputs change
     /// (judged at once and again once the change has settled); disposing the result stops it.

@@ -1603,6 +1603,23 @@ internal static partial class Program
 
             // a053: the key screen (the tab now is the one made for the list after "another worship list": the same key screen)
             await KeyScreenChecks(Check, _main.CaptionTab!);
+
+            // a068: the ATEM media pool destination with no ATEM (USB, then a network address where nothing answers)
+            Ctx("captiontab media pool");
+            var poolTab = _main.CaptionTab!;
+            _main.ShowCaptionTab(true);
+            Keep.Add(poolTab.Settings); // (the watchdog closes other windows after a while)
+            try
+            {
+                await MediaPoolChecks.Run(new(Check, what => Log("CAPTIONTAB", "NOTE " + what), Idle,
+                    (element, name) => SaveElementPicture(element, "captiontab-" + name + ".png"), _logDirectory, "captiontab-"),
+                    poolTab, captions, _main.AtemPool, _main.Atem);
+            }
+            finally
+            {
+                if (poolTab.Settings.IsVisible) poolTab.Settings.Close(); // (hidden)
+                Keep.Remove(poolTab.Settings);
+            }
         }
         finally
         {

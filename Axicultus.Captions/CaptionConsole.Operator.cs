@@ -209,9 +209,11 @@ public partial class CaptionConsole
     private readonly Func<IReadOnlyList<CaptionScreen>> _screens; // read again each time the settings window opens
     private const double SettingsMinWidth = 680, SettingsMinHeight = 480;
 
-    // ---- the key screen (a053): its check box here, its monitor and colour in the settings window ----
+    // ---- the ATEM destination: its check box here; in the settings window its method, the key screen's (a053) monitor and
+    // colour, the media pool's (a068) keyer, stills and transition ----
 
     private CaptionKeyScreen? _key; // the host's (null: it has none, and none of it is shown)
+    private CaptionAtemPool? _pool; // the host's (null: it has none, and only the key screen is offered)
     private bool _showingKey; // the settings window's key controls are being set from the choices: no choice of the operator
 
     private void WireKeyScreen()
@@ -224,25 +226,82 @@ public partial class CaptionConsole
         }
         _key.Changed += KeyScreenChanged;
         Settings.KeyMonitors.SelectionChanged += KeyMonitorPicked;
-        Settings.KeyMonitors.PreviewMouseWheel += ScrollPastMonitors;
-        Settings.KeyGreen.Checked += (_, _) => PickKeyColor(CaptionStyle.GreenKey);
-        Settings.KeyBlack.Checked += (_, _) => PickKeyColor(CaptionStyle.BlackKey);
+        Settings.KeyMonitors.PreviewMouseWheel += ScrollPastList;
+        Settings.KeyGreen.Checked += (_, _) => PickKey(style => style with { KeyColor = CaptionStyle.GreenKey });
+        Settings.KeyBlack.Checked += (_, _) => PickKey(style => style with { KeyColor = CaptionStyle.BlackKey });
+        _pool = _host.AtemPool;
+        if (_pool == null)
+        {
+            Settings.KeyMethods.Visibility = Visibility.Collapsed;
+            // (a media pool kept from a run of a host that had one: this one only has the key screen, and no way to choose it)
+            if (_captions.Style.KeyMethod == CaptionStyle.PoolMethod) _captions.SetStyle(_captions.Style with { KeyMethod = CaptionStyle.ScreenMethod });
+        }
+        else
+        {
+            _pool.Changed += KeyScreenChanged;
+            Settings.KeyMethodScreen.Checked += (_, _) => PickKey(style => style with { KeyMethod = CaptionStyle.ScreenMethod });
+            Settings.KeyMethodPool.Checked += (_, _) => PickKey(style => style with { KeyMethod = CaptionStyle.PoolMethod });
+            Settings.PoolDsk.Checked += (_, _) => PickKey(style => style with { PoolKeyer = CaptionStyle.DownstreamKeyer });
+            Settings.PoolUsk.Checked += (_, _) => PickKey(style => style with { PoolKeyer = CaptionStyle.UpstreamKeyer });
+            Settings.PoolCut.Checked += (_, _) => PickKey(style => style with { PoolAuto = false });
+            Settings.PoolAuto.Checked += (_, _) => PickKey(style => style with { PoolAuto = true });
+            foreach (var slots in new[] { Settings.PoolFirst, Settings.PoolLast })
+            {
+                for (int slot = 1; slot <= CaptionStyle.PoolSlots; slot++) slots.Items.Add(slot);
+                slots.PreviewMouseWheel += ScrollPastList;
+            }
+            // (a first after the last moves the last with it)
+            Settings.PoolFirst.SelectionChanged += (_, _) =>
+            {
+                if (Settings.PoolFirst.SelectedItem is int first) PickKey(style => style with { PoolFirst = first, PoolLast = Math.Max(first, style.PoolLast) });
+            };
+            Settings.PoolLast.SelectionChanged += (_, _) =>
+            {
+                if (Settings.PoolLast.SelectedItem is int last) PickKey(style => style with { PoolLast = Math.Max(style.PoolFirst, last) });
+            };
+        }
         ShowKeyScreen();
     }
 
     private void KeyScreenChanged(object? sender, EventArgs e) => ShowKeyScreen();
 
-    // The check box (off and saying where to choose a monitor while none is), why the screen is not shown, and the colour.
+    // The check box (named for the method; for the key screen off and saying where to choose a monitor while none is), why
+    // the caption is not shown that way, and the settings window's choices.
     private void ShowKeyScreen()
     {
         if (_key == null) return;
-        bool chosen = _captions.Style.KeyMonitor != null;
+        var style = _captions.Style;
+        bool pool = _pool != null && style.KeyMethod == CaptionStyle.PoolMethod;
+        bool chosen = pool || style.KeyMonitor != null;
+        ToKey.Content = CaptionText.Get("CaptionConsole", pool ? "ToPool" : "ToKey");
         ToKey.IsEnabled = chosen;
-        ToKey.ToolTip = CaptionText.Get("CaptionConsole", chosen ? "ToKeyTip" : "ToKeyNoMonitorTip");
-        KeyStatus.Text = _key.Problem;
-        KeyStatus.Visibility = _key.Problem.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ToKey.ToolTip = CaptionText.Get("CaptionConsole", pool ? "ToPoolTip" : chosen ? "ToKeyTip" : "ToKeyNoMonitorTip");
+        string problem = pool ? _pool!.Problem : _key.Problem;
+        KeyStatus.Text = problem;
+        KeyStatus.Visibility = problem.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         _showingKey = true;
-        try { (_captions.Style.KeyColor == CaptionStyle.BlackKey ? Settings.KeyBlack : Settings.KeyGreen).IsChecked = true; }
+        try
+        {
+            (style.KeyColor == CaptionStyle.BlackKey ? Settings.KeyBlack : Settings.KeyGreen).IsChecked = true;
+            if (_pool == null) return;
+            (pool ? Settings.KeyMethodPool : Settings.KeyMethodScreen).IsChecked = true;
+            Settings.PoolPanel.Visibility = pool ? Visibility.Visible : Visibility.Collapsed;
+            Settings.KeyScreenPanel.Visibility = pool ? Visibility.Collapsed : Visibility.Visible;
+            (style.PoolKeyer == CaptionStyle.UpstreamKeyer ? Settings.PoolUsk : Settings.PoolDsk).IsChecked = true;
+            // USK 1 by CUT only (its AUTO would be the whole transition's): shown as such; the choice is kept for DSK 1.
+            bool upstream = style.PoolKeyer == CaptionStyle.UpstreamKeyer;
+            Settings.PoolAuto.IsEnabled = !upstream;
+            Settings.PoolAuto.ToolTip = upstream ? CaptionText.Get("CaptionSettingsWindow", "PoolAutoUskTip") : null;
+            (style.PoolAuto && !upstream ? Settings.PoolAuto : Settings.PoolCut).IsChecked = true;
+            Settings.PoolFirst.SelectedItem = style.PoolFirst;
+            Settings.PoolLast.SelectedItem = style.PoolLast;
+            Settings.PoolStatus.Text = CaptionText.Format("CaptionSettingsWindow", "PoolStatus", _pool.Status.State switch
+            {
+                Axicultus.Atem.AtemStillState.Off => CaptionText.Get("CaptionSettingsWindow", "PoolOff"),
+                Axicultus.Atem.AtemStillState.Ready => CaptionText.Get("CaptionSettingsWindow", "PoolReady"),
+                _ => _pool.Problem,
+            });
+        }
         finally { _showingKey = false; }
     }
 
@@ -292,13 +351,13 @@ public partial class CaptionConsole
         _captions.SetStyle(_captions.Style with { KeyMonitor = monitor, Key = on });
     }
 
-    // The wheel over the closed monitor list scrolls the settings window, never picks another monitor (a closed list that
-    // has the keyboard turns its choice with the wheel).
-    private void ScrollPastMonitors(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    // The wheel over a closed list (the monitors, the stills) scrolls the settings window, never picks another item (a closed
+    // list that has the keyboard turns its choice with the wheel).
+    private void ScrollPastList(object sender, System.Windows.Input.MouseWheelEventArgs e)
     {
-        if (Settings.KeyMonitors.IsDropDownOpen) return;
+        if (sender is not ComboBox list || list.IsDropDownOpen) return;
         e.Handled = true;
-        for (DependencyObject? at = Settings.KeyMonitors; at != null; at = VisualTreeHelper.GetParent(at))
+        for (DependencyObject? at = list; at != null; at = VisualTreeHelper.GetParent(at))
             if (at is ScrollViewer scroll)
             {
                 scroll.ScrollToVerticalOffset(scroll.VerticalOffset - e.Delta / 120d * WheelStep(SystemParameters.WheelScrollLines, scroll.ViewportHeight));
@@ -306,9 +365,12 @@ public partial class CaptionConsole
             }
     }
 
-    private void PickKeyColor(string color)
+    // (shown again after: a choice the style puts back in range, as it was, changes nothing the console would hear of)
+    private void PickKey(Func<CaptionStyle, CaptionStyle> choice)
     {
-        if (!_showingKey) _captions.SetStyle(_captions.Style with { KeyColor = color });
+        if (_showingKey) return;
+        _captions.SetStyle(choice(_captions.Style));
+        ShowKeyScreen();
     }
 
     // ---- keys ----
@@ -354,7 +416,7 @@ public partial class CaptionConsole
     private void OnSettingsKey(object sender, KeyEventArgs e)
     {
         if (_obs.TrySceneShortcut(e)) { e.Handled = true; return; }
-        if (e.Key != Key.Escape || e.IsRepeat || DropDownOpen(Settings.Scenes, Settings.Slides, Settings.Boxes, Settings.KeyMonitors)) return;
+        if (e.Key != Key.Escape || e.IsRepeat || DropDownOpen(Settings.Scenes, Settings.Slides, Settings.Boxes, Settings.KeyMonitors, Settings.PoolFirst, Settings.PoolLast)) return;
         _editor.HideCommand.Execute(null);
         e.Handled = true;
     }

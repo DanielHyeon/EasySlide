@@ -339,6 +339,8 @@ public partial class FrmMain : ICaptionCommands
         _cameraCaption = null;
         Guard("close the key screen", () => _keyScreen?.Dispose());
         _keyScreen = null;
+        Guard("leave the ATEM media pool", () => _atemPool?.Dispose());
+        _atemPool = null;
         Guard("end the caption tab", () => _captionConsole?.EndSession());
         Guard("stop following the output for the captions", () => _captionHost?.Dispose());
         var (server, obs) = (_captionServer, _captionObs);
@@ -429,7 +431,15 @@ public partial class FrmMain : ICaptionCommands
                 MediaMonitor(Axicultus.Util.DisplayInfo.GetDisplays(), Gf.ListFormat.MediaOutputMonitorName, Axicultus.Util.DisplayInfo.Output, Gf.Monitors.Wide), LiveShow?.LiveMediaArea),
             (action, error) => WriteDebugLogThrottled("captions: " + action, error), line => WriteDebugLog("captions: " + line));
         FollowPolls(host, _keyScreen);
+        // a068: the ATEM media pool destination, through the camera switch's output once it is made (StartAtem)
+        _atemPool = new CaptionAtemPool(session, (action, error) => WriteDebugLogThrottled("captions: " + action, error)) { Output = _atem?.Stills };
+        host.AtemPool = _atemPool;
     }
+
+    private CaptionAtemPool? _atemPool;
+
+    /// <summary>The ATEM media pool destination while the captions run (the harness looks at it).</summary>
+    internal CaptionAtemPool? AtemPool => _atemPool;
 
     internal static void FollowPolls(WinFormsCaptionHost host, CaptionKeyScreen key)
     {
