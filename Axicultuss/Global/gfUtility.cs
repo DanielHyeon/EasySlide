@@ -1111,7 +1111,8 @@ namespace Axicultus;
 
 		private static void ReplaceFont(ref Font target, Font replacement)
 		{
-			if (target != null && !ReferenceEquals(target, replacement))
+			// A font of the font caches (ReduceFontToFit and IncreaseFontToLargest return them) is shared: not disposed here.
+			if (target != null && !ReferenceEquals(target, replacement) && !IsSharedFont(target))
 			{
 				target.Dispose();
 			}
