@@ -96,9 +96,10 @@ public partial class OutputWindow : Window, IOutputSurface
 
     private void UpdateCameraPanel()
     {
-        bool hide = _playback?.Current is { SourceKind: MediaSourceKind.CaptureDevice, State: MediaPlaybackState.Playing }
-            && _viewModel?.Options.CameraHidePanel == true;
+        bool camera = _playback?.Current is { SourceKind: MediaSourceKind.CaptureDevice, State: MediaPlaybackState.Playing };
+        bool hide = camera && _viewModel?.Options.CameraHidePanel == true;
         CameraPanelHost.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+        OutputCameraBackdrop.Visibility = camera ? Visibility.Visible : Visibility.Collapsed;
     }
 
     [ThreadStatic]

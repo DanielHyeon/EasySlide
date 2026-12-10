@@ -11,4 +11,5 @@
   <data name="UnsupportedFormat" xml:space="preserve"><value>지원되지 않는 영상 형식입니다.</value></data>
   <data name="NoVideoSize" xml:space="preserve"><value>영상 크기를 읽을 수 없습니다.</value></data>
   <data name="DirectShowError" xml:space="preserve"><value>DirectShow 오류 {0}</value></data>
+  <data name="CameraDisconnected" xml:space="preserve"><value>카메라 연결 끊김 · 다시 꽂으면 이어집니다</value></data>
 </root>

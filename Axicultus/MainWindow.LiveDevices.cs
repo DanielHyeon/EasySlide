@@ -192,6 +192,18 @@ public partial class MainWindow
         parent.Items.Add(item);
     }
 
+    // a069: the output camera's state (connected, disconnected and waiting, OBS camera mode) in the main window's status line.
+    private void WatchCameraStatus()
+    {
+        var ownership = _services.GetRequiredService<CameraOwnership>();
+        ownership.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(CameraOwnership.Status) && !_liveDevicesClosed
+                && _services.GetRequiredService<MediaPlaybackService>().Current.SourceKind == MediaSourceKind.CaptureDevice)
+                _viewModel.StatusText = ownership.Status;
+        };
+    }
+
     private void StopLocalLiveDevices()
     {
         _cameraChange?.Cancel();

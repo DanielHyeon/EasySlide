@@ -41,6 +41,7 @@ public sealed record MediaPlaybackRequest(
     ItemMediaOptions? ItemOptions = null)
 {
     internal OutputDisplay? PlayerDisplay { get; init; }
+    internal string? CameraDevicePath { get; init; }
 }
 
 public sealed record MediaPlaybackSnapshot(
@@ -154,7 +155,7 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
             effectiveRequest.IsRepeatEnabled,
             effectiveRequest.IsWidescreen,
             effectiveRequest.OutputDisplayId,
-            ErrorMessage: null) { PlayerDisplay = request.PlayerDisplay };
+            ErrorMessage: null) { PlayerDisplay = request.PlayerDisplay, CameraDevicePath = request.CameraDevicePath };
 
         TryUpdate(snapshot, () => _backend.Load(snapshot));
     }
@@ -208,7 +209,7 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
             duration,
             "Live Camera",
             IsWidescreen: isWidescreen,
-            OutputDisplayId: outputDisplayId));
+            OutputDisplayId: outputDisplayId) { CameraDevicePath = GetConfiguredLiveCameraPath() });
 
     internal async Task SwitchLiveCameraAsync(InputDevice device, string displayId, CancellationToken ct)
     {
@@ -231,6 +232,9 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
             pending.Token.ThrowIfCancellationRequested();
             _loadedItemOptions = null;
             Update(next);
+            // a069: the camera turned on next time is this one, by its path, also after other cameras were plugged in.
+            if (!string.Equals(GetConfiguredLiveCameraPath(), device.Id, StringComparison.OrdinalIgnoreCase))
+                _settings?.Set(AxicultusSettingKeys.LiveCameraPath, device.Id);
         }
         finally { _pendingCamera = null; }
     }
@@ -379,6 +383,10 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
 
     private void OnSettingsChanged(object? sender, SettingsChangedEventArgs args)
     {
+        // A number chosen in the settings is that camera: the one remembered by path is forgotten (a069).
+        if (ContainsLiveCameraSetting(args.ChangedKeys) && GetConfiguredLiveCameraPath() != null)
+            _settings?.Set(AxicultusSettingKeys.LiveCameraPath, "");
+
         if (!HasLoadedMedia || _settings is null)
         {
             return;
@@ -441,6 +449,9 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
 
     private int GetConfiguredLiveCameraNumber()
         => _settings?.Get(AxicultusSettingKeys.LiveCameraNumber) ?? AxicultusSettingKeys.LiveCameraNumber.DefaultValue;
+
+    private string? GetConfiguredLiveCameraPath()
+        => _settings?.Get(AxicultusSettingKeys.LiveCameraPath) is { Length: > 0 } path ? path : null;
 
     public static string CreateLiveCameraSource(int cameraNumber)
         => $"{LiveCameraSourcePrefix}{cameraNumber}";

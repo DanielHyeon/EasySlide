@@ -101,6 +101,7 @@ public partial class MainWindow : Window
         _autoRotateTimer = new DispatcherTimer();
         _autoRotateTimer.Tick += (_, _) => _viewModel.AdvanceAutoRotation();
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        WatchCameraStatus();
         // The worship list is saved after each edit (FrmMain saves after every change): once per UI action, after
         // its input and rendering, so a drag of many rows is one write.
         _viewModel.WorshipListSaveScheduler = save => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, save);
@@ -141,6 +142,7 @@ public partial class MainWindow : Window
         Bind(MainCommandIds.ImportLegacyWorshipList, ImportLegacyWorshipList_Click);
         _shortcuts.Bind(MainCommandIds.CaptionToggle, () => _captionConsole?.ToggleOnAir(), () => _captionConsole != null);
         _shortcuts.Bind(MainCommandIds.CaptionTab, () => ShowCaptionTab(_captionConsole?.Strip.CaptionTab.IsChecked != true));
+        _shortcuts.Bind(MainCommandIds.LiveCamera, () => _viewModel.ToggleOutputCameraCommand.Execute(null));
     }
 
     private readonly DispatcherTimer _displayRefresh = new() { Interval = TimeSpan.FromMilliseconds(250) };

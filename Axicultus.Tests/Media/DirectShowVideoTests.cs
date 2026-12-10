@@ -34,6 +34,15 @@ public class DirectShowVideoTests
         });
 
     [Fact]
+    public void ALiveCameraKeepsItsAspectEvenWhenNotWidescreen() => StaHelper.RunOnSta(() =>
+    {
+        var image = new Image();
+        var backend = new WpfMediaElementPlaybackBackend(new MediaElement(), image);
+        backend.ApplySettings(MediaPlaybackSnapshot.Empty with { SourceKind = MediaSourceKind.CaptureDevice, IsWidescreen = false });
+        Assert.Equal(System.Windows.Media.Stretch.Uniform, image.Stretch); // (a069: black bars, not a stretched 4:3 webcam)
+    });
+
+    [Fact]
     public void LocalFileFallbackPresentsVideoFramesAndEndsOnTheGraphClock() => StaHelper.RunOnSta(() =>
     {
         var element = new MediaElement { LoadedBehavior = MediaState.Manual };

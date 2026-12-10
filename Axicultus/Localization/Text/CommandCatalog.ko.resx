@@ -90,4 +90,6 @@
   <data name="HelpShortcut" xml:space="preserve"><value>도움말</value></data>
   <data name="PreviewToOutputClearBlackShortcut" xml:space="preserve"><value>미리보기→송출 + 검은 화면 해제</value></data>
   <data name="PreviewToOutputShortcut" xml:space="preserve"><value>미리보기→송출</value></data>
+  <data name="LiveCamera" xml:space="preserve"><value>라이브 카메라 켜기/끄기</value></data>
+  <data name="LiveCameraDescription" xml:space="preserve"><value>송출 화면에 라이브 카메라를 보이거나, 지금 항목으로 돌아갑니다.</value></data>
 </root>

@@ -552,7 +552,7 @@
                         <MenuItem.Icon><controls:FrmIcon Icon="closed_caption_off" Width="16" Height="16" /></MenuItem.Icon>
                     </MenuItem>
                     <MenuItem Header="{loc:MenuText Output_RestoreOutput}" Command="{Binding RestoreOutputCommand}" />
-                    <MenuItem Header="{loc:MenuText Output_ToggleLiveCamera}" Command="{Binding ToggleOutputCameraCommand}" />
+                    <MenuItem Header="{loc:MenuText Output_ToggleLiveCamera}" Command="{Binding ToggleOutputCameraCommand}" InputGestureText="Ctrl+Shift+C" />
                     <MenuItem Header="{loc:MenuText Output_OpenStageMonitor}" Command="{Binding OpenStageMonitorCommand}">
                         <MenuItem.Icon><controls:FrmIcon Icon="tab_desktop_multiple" Width="16" Height="16" /></MenuItem.Icon>
                     </MenuItem>

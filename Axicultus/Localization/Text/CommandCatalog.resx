@@ -90,4 +90,6 @@
   <data name="HelpShortcut" xml:space="preserve"><value>Help</value></data>
   <data name="PreviewToOutputClearBlackShortcut" xml:space="preserve"><value>Preview → Output + clear black</value></data>
   <data name="PreviewToOutputShortcut" xml:space="preserve"><value>Preview → Output</value></data>
+  <data name="LiveCamera" xml:space="preserve"><value>Live camera on/off</value></data>
+  <data name="LiveCameraDescription" xml:space="preserve"><value>Shows the live camera on the output screen, or the current item again.</value></data>
 </root>
