@@ -61,7 +61,7 @@
   <data name="KeyMethod" xml:space="preserve"><value>Method</value></data>
   <data name="KeyMethodScreen" xml:space="preserve"><value>Key screen</value></data>
   <data name="KeyMethodPool" xml:space="preserve"><value>ATEM media pool</value></data>
-  <data name="PoolHint" xml:space="preserve"><value>The caption goes to the ATEM's media pool as a clear picture, media player 1 shows the current page, and the chosen keyer (fill MP1, key MP1 Key, pre-multiplied) puts it over the program. Only with the ATEM connected by USB. Turning this off puts the keyer back as it was.</value></data>
+  <data name="PoolHint" xml:space="preserve"><value>The caption goes to the ATEM's media pool as a clear picture, media player 1 shows the current page, and the chosen keyer (fill MP1, key MP1 Key, pre-multiplied) puts it over the program. USB or network, ATEM Software Control (its SDK) must be installed on this PC. Turning this off puts the keyer back as it was.</value></data>
   <data name="PoolKeyer" xml:space="preserve"><value>Keyer</value></data>
   <data name="PoolDsk" xml:space="preserve"><value>DSK 1</value></data>
   <data name="PoolUsk" xml:space="preserve"><value>USK 1 (luma)</value></data>

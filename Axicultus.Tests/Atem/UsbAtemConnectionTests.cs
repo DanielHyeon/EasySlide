@@ -111,8 +111,11 @@ public sealed class UsbAtemConnectionTests
             return this;
         }
 
-        public UsbConnect Connect(Action programInputChanged, Action disconnected)
+        public volatile string? Address; // the last connect's
+
+        public UsbConnect Connect(string address, Action programInputChanged, Action disconnected)
         {
+            Address = address;
             Calls.Enqueue(("Connect", Thread.CurrentThread));
             Interlocked.Increment(ref _connects);
             ProgramInputChanged = programInputChanged;
@@ -128,9 +131,9 @@ public sealed class UsbAtemConnectionTests
         public readonly ConcurrentQueue<AtemStatus> Seen = new();
 
         /// <param name="thread">By default the test's own, so no test waits behind another's SDK call.</param>
-        public Watched(FakeSdk sdk, UsbAtemConnection.Timing timing, SdkThread? thread = null)
+        public Watched(FakeSdk sdk, UsbAtemConnection.Timing timing, SdkThread? thread = null, string address = "")
         {
-            Connection = new UsbAtemConnection(sdk, timing, thread ?? new SdkThread());
+            Connection = new UsbAtemConnection(sdk, timing, thread ?? new SdkThread(), address);
             Connection.StatusChanged += (_, status) => Seen.Enqueue(status);
         }
 
@@ -166,6 +169,35 @@ public sealed class UsbAtemConnectionTests
 
         await atem.Is(new AtemStatus(AtemState.Connected, AtemFailure.None, camera));
         await Eventually.True(() => atem.Seen.LastOrDefault() == atem.Status, "the latest status raised");
+    }
+
+    // a068: the SDK connection for a network ATEM's media pool goes to its address; USB gives none.
+    [Theory]
+    [InlineData("", "")]
+    [InlineData(" 192.168.10.240 ", "192.168.10.240")]
+    public async Task TheSdkIsAskedForTheAddress(string given, string asked)
+    {
+        var sdk = new FakeSdk().Then(new UsbConnect(new FakeSwitcher(1)));
+        using var atem = new Watched(sdk, Timing(), address: given);
+        atem.Connection.Start();
+        await atem.Is(AtemState.Connected);
+        Assert.Equal(asked, sdk.Address);
+    }
+
+    [Theory]
+    [InlineData("192.168.1")]
+    [InlineData("192.168.010.240")]
+    [InlineData("atem.local")]
+    public async Task AnAddressThatIsNotFourPlainPartsIsNeverAsked(string address)
+    {
+        var sdk = new FakeSdk().Then(new UsbConnect(new FakeSwitcher(1)));
+        using var atem = new Watched(sdk, Timing(), address: address);
+        atem.Connection.Start();
+        await atem.Is(new AtemStatus(AtemState.Failed, AtemFailure.InvalidAddress));
+        atem.Connection.Reconnect();
+        await Task.Delay(100);
+        Assert.Equal(0, sdk.Connects);
+        Assert.Equal(AtemFailure.InvalidAddress, atem.Status.Failure);
     }
 
     [Fact]
@@ -606,7 +638,7 @@ public sealed class UsbAtemConnectionTests
         // from ATEM Software Control, so it only runs where the SDK is missing, which is every development PC and CI.
         if (SdkRegistered()) return;
 
-        var direct = await Task.Factory.StartNew(() => BlackmagicSdk.Shared.Connect(() => { }, () => { }), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        var direct = await Task.Factory.StartNew(() => BlackmagicSdk.Shared.Connect("", () => { }, () => { }), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         Assert.Null(direct.Switcher);
         Assert.Equal(AtemFailure.SdkNotFound, direct.Failure);
         Assert.Contains("80040154", direct.Detail);

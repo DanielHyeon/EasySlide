@@ -81,7 +81,7 @@ internal sealed class BlackmagicSdk : IUsbSdk
         _ => AtemFailure.Unexpected,
     };
 
-    public UsbConnect Connect(Action programInputChanged, Action disconnected)
+    public UsbConnect Connect(string address, Action programInputChanged, Action disconnected)
     {
         if (_discovery is null)
         {
@@ -96,7 +96,9 @@ internal sealed class BlackmagicSdk : IUsbSdk
             }
             finally { Marshal.Release(unknown); }
         }
-        int hr = _discovery.ConnectTo("", out var switcher, out int reason); // "" is USB only; an address would fall back to USB
+        // "" is USB only; an address is the network ATEM there (a068: the media pool of a network ATEM; atem-sweep notes the
+        // SDK falls back to USB when the address does not answer)
+        int hr = _discovery.ConnectTo(address, out var switcher, out int reason);
         if (hr < 0 || switcher == IntPtr.Zero)
         {
             if (switcher != IntPtr.Zero) Marshal.Release(switcher);

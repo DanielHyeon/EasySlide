@@ -27,8 +27,14 @@ public enum AtemStillState
     /// <summary>No switcher is connected (Detail: the connection's state).</summary>
     NotConnected,
 
-    /// <summary>The connection is the network one: the media pool goes only through the USB SDK.</summary>
+    /// <summary>The connection has no media pool and no SDK connection could be had for it (not in the apps: the tests').</summary>
     UsbOnly,
+
+    /// <summary>The SDK of ATEM Software Control is not installed (or not its 64-bit part): no media pool, USB or network.</summary>
+    SdkMissing,
+
+    /// <summary>The installed SDK does not give the interfaces this app was written against.</summary>
+    SdkIncompatible,
 
     /// <summary>The page to show is being uploaded; nothing else is on air meanwhile.</summary>
     Uploading,
@@ -48,7 +54,9 @@ public sealed record AtemStillStatus(AtemStillState State, string? Detail = null
 /// shows the current page, and the chosen keyer is set to fill media player 1, key media player 1 key, pre-multiplied, and
 /// goes on and off air as asked. Before it is set its settings, and media player 1's source, are kept and put back when the
 /// destination goes off, the connection changes or the app ends. After a reconnect (or a power loss) everything is read
-/// and set again; a dropped USB connection is taken back by itself while the destination is on.
+/// and set again; a dropped USB connection is taken back by itself while the destination is on. A network ATEM's camera
+/// connection (UDP) has no media pool: the destination opens its own SDK connection to the same address while it is on, and
+/// keeps it until the camera switch's connection changes.
 /// Made and used on the UI thread; nothing here blocks it (but <see cref="Dispose"/>, up to a second) or throws at the host.
 /// </summary>
 public sealed class AtemStillOutput : IDisposable
@@ -58,7 +66,10 @@ public sealed class AtemStillOutput : IDisposable
     private readonly Action<string, bool> _log;
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly DispatcherTimer _retry;
-    private IAtemConnection? _connection;
+    private IAtemConnection? _given;      // the camera switch's
+    private Func<IAtemConnection>? _open; // makes an SDK connection for a camera connection without a media pool
+    private IAtemConnection? _connection; // the one with the media pool: the given one, or one made by _open (owned)
+    private bool _owned;
     private IAtemMediaPool? _pool;
     private bool _connected, _disposed, _pumping, _again, _reconnectAsked;
     private int _session; // a (re)connection, another connection or a release: work begun before it is dropped
@@ -137,20 +148,36 @@ public sealed class AtemStillOutput : IDisposable
         Pump();
     }
 
-    /// <summary>The camera switch's connection (null: none). The old one's keyer is put back first.</summary>
-    internal void Use(IAtemConnection? connection)
+    /// <summary>
+    /// The camera switch's connection (null: none), and for one without a media pool how to make an SDK connection that has one
+    /// (opened when the destination is first on). The old one's keyer is put back first, and an SDK connection made for it
+    /// closed.
+    /// </summary>
+    internal void Use(IAtemConnection? connection, Func<IAtemConnection>? openPool = null)
     {
-        if (ReferenceEquals(connection, _connection)) return;
-        if (_connection is { } old)
-        {
-            old.StatusChanged -= Changed;
-            ReleaseNow();
-        }
-        _connection = connection;
-        _pool = connection as IAtemMediaPool;
-        Reset(connection?.Status.State == AtemState.Connected);
-        if (connection != null) connection.StatusChanged += Changed;
+        if (ReferenceEquals(connection, _given)) return;
+        Leave();
+        (_given, _open) = (connection, connection is IAtemMediaPool ? null : openPool);
+        if (connection is IAtemMediaPool) Attach(connection, owned: false);
+        else Reset(false);
         Pump();
+    }
+
+    private void Attach(IAtemConnection connection, bool owned)
+    {
+        (_connection, _owned, _pool) = (connection, owned, connection as IAtemMediaPool);
+        Reset(connection.Status.State == AtemState.Connected);
+        connection.StatusChanged += Changed;
+    }
+
+    // The keyer put back on the connection with the media pool, which is let go (closed if made here).
+    private void Leave()
+    {
+        if (_connection is not { } old) return;
+        old.StatusChanged -= Changed;
+        ReleaseNow();
+        if (_owned) Guard("close the media pool's connection", old.Dispose);
+        (_connection, _owned, _pool) = (null, false, null);
     }
 
     private void Changed(object? sender, AtemStatus status)
@@ -231,6 +258,19 @@ public sealed class AtemStillOutput : IDisposable
     {
         int session = _session, asked = _asked;
         bool Stale() => session != _session || asked != _asked || _disposed;
+        if (_active && _connection == null && _open is { } open)
+        {
+            IAtemConnection? made = null;
+            Guard("open the media pool's connection", () => made = open());
+            if (made != null)
+            {
+                Attach(made, owned: true);
+                _log("media pool: an SDK connection opened for it", false);
+                Guard("start the media pool's connection", made.Start);
+                _again = true; // (looked at again: connected already, or its status tells when it is)
+                return;
+            }
+        }
         ShowStatus();
         if (_pool is not { } pool || !_connected) return;
         foreach (var keyer in _owed.Where(keyer => !_active || keyer != _settings.Keyer).ToList())
@@ -489,9 +529,14 @@ public sealed class AtemStillOutput : IDisposable
     private void ShowStatus()
     {
         if (!_active) SetStatus(new(AtemStillState.Off));
-        else if (_connection == null) SetStatus(new(AtemStillState.NotConnected));
+        else if (_connection == null) SetStatus(new(_given != null && _open == null ? AtemStillState.UsbOnly : AtemStillState.NotConnected));
         else if (_pool == null) SetStatus(new(AtemStillState.UsbOnly));
-        else if (!_connected) SetStatus(new(AtemStillState.NotConnected, $"{_connection.Status.State} {_connection.Status.Failure}"));
+        else if (!_connected) SetStatus(_connection.Status.Failure switch
+        {
+            AtemFailure.SdkNotFound => new(AtemStillState.SdkMissing),
+            AtemFailure.SdkIncompatible => new(AtemStillState.SdkIncompatible),
+            var failure => new(AtemStillState.NotConnected, $"{_connection.Status.State} {failure}"),
+        });
         else if (_failure != null) SetStatus(new(AtemStillState.Failed, _failure));
     }
 
@@ -513,11 +558,9 @@ public sealed class AtemStillOutput : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
-        ReleaseNow();
+        Leave();
         _disposed = true;
         _retry.Stop();
-        if (_connection is { } connection) connection.StatusChanged -= Changed;
-        _connection = null;
-        _pool = null;
+        (_given, _open) = (null, null);
     }
 }

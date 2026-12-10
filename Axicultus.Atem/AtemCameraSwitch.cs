@@ -73,7 +73,10 @@ public sealed class AtemCameraSwitch : IDisposable
             Connection = _connect(_settings);
             if (Connection != null) Connection.StatusChanged += Changed;
             Show(Connection?.Status);
-            Guard("follow the connection with the media pool", () => Stills.Use(Connection));
+            // (a network ATEM's media pool through an SDK connection to the same address, made when the destination is on)
+            var settings = _settings;
+            Guard("follow the connection with the media pool", () => Stills.Use(Connection,
+                settings.Mode == AtemMode.Network ? () => new UsbAtemConnection(settings.Address) : null));
             Connection?.Start();
         }
         catch (Exception e)

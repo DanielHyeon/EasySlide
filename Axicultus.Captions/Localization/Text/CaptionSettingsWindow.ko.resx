@@ -61,7 +61,7 @@
   <data name="KeyMethod" xml:space="preserve"><value>방식</value></data>
   <data name="KeyMethodScreen" xml:space="preserve"><value>키 화면</value></data>
   <data name="KeyMethodPool" xml:space="preserve"><value>ATEM 미디어 풀</value></data>
-  <data name="PoolHint" xml:space="preserve"><value>자막을 투명 그림으로 ATEM 미디어 풀에 올리고, 미디어 플레이어 1을 지금 페이지로 바꾼 뒤 고른 키어(채움 MP1, 키 MP1 Key, Pre-Multiplied)로 방송 위에 얹습니다. ATEM이 USB로 연결되어 있을 때만 됩니다. 이 방식을 끄면 키어를 원래대로 돌려놓습니다.</value></data>
+  <data name="PoolHint" xml:space="preserve"><value>자막을 투명 그림으로 ATEM 미디어 풀에 올리고, 미디어 플레이어 1을 지금 페이지로 바꾼 뒤 고른 키어(채움 MP1, 키 MP1 Key, Pre-Multiplied)로 방송 위에 얹습니다. USB든 네트워크든 ATEM Software Control(SDK)이 이 PC에 설치되어 있어야 합니다. 이 방식을 끄면 키어를 원래대로 돌려놓습니다.</value></data>
   <data name="PoolKeyer" xml:space="preserve"><value>키어</value></data>
   <data name="PoolDsk" xml:space="preserve"><value>DSK 1</value></data>
   <data name="PoolUsk" xml:space="preserve"><value>USK 1 (루마)</value></data>

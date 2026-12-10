@@ -180,9 +180,11 @@
   <data name="KeyOnOtherOutput" xml:space="preserve"><value>키 화면: 모니터 {0}은(는) 앱의 다른 출력 화면(무대·가사 모니터)이라 띄우지 않았습니다.</value></data>
   <data name="KeyNotInPlace" xml:space="preserve"><value>키 화면: 창을 모니터 {0} 전체에 맞춰 둘 수 없어 닫았습니다.</value></data>
   <data name="ToPool" xml:space="preserve"><value>ATEM 미디어 풀</value></data>
-  <data name="ToPoolTip" xml:space="preserve"><value>자막을 그림으로 ATEM 미디어 풀에 올리고 키어로 방송 위에 얹습니다 (키어와 슬롯은 자막 설정 ⚙에서). ATEM이 USB로 연결되어 있어야 합니다</value></data>
+  <data name="ToPoolTip" xml:space="preserve"><value>자막을 그림으로 ATEM 미디어 풀에 올리고 키어로 방송 위에 얹습니다 (키어와 슬롯은 자막 설정 ⚙에서). USB든 네트워크든 ATEM Software Control(SDK)이 설치되어 있어야 합니다</value></data>
   <data name="PoolNotConnected" xml:space="preserve"><value>ATEM 미디어 풀: ATEM이 연결되어 있지 않습니다.</value></data>
-  <data name="PoolUsbOnly" xml:space="preserve"><value>ATEM 미디어 풀: ATEM을 USB로 연결해야 쓸 수 있습니다.</value></data>
+  <data name="PoolUsbOnly" xml:space="preserve"><value>ATEM 미디어 풀: 이 연결로는 미디어 풀을 쓸 수 없습니다.</value></data>
   <data name="PoolUploading" xml:space="preserve"><value>ATEM에 올리는 중</value></data>
   <data name="PoolFailed" xml:space="preserve"><value>ATEM 미디어 풀: {0}</value></data>
+  <data name="PoolSdkMissing" xml:space="preserve"><value>ATEM 미디어 풀: ATEM Software Control(SDK) 설치 필요</value></data>
+  <data name="PoolSdkIncompatible" xml:space="preserve"><value>ATEM 미디어 풀: 설치된 ATEM Software Control(SDK)이 이 앱과 맞지 않습니다. 업데이트하세요.</value></data>
 </root>

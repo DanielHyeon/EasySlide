@@ -41,10 +41,13 @@ public sealed class AtemStillOutputTests
         public AtemStatus Status => _status;
         public event EventHandler<AtemStatus>? StatusChanged;
 
-        public void Start() { }
+        public int Starts;
+        public volatile bool Disposed;
+
+        public void Start() => Interlocked.Increment(ref Starts);
         public void Reconnect() => Interlocked.Increment(ref Reconnects);
         public Task<bool> SetProgramInputAsync(int camera) => Task.FromResult(true);
-        public void Dispose() { }
+        public void Dispose() => Disposed = true;
 
         public void Report(AtemStatus status)
         {
@@ -476,6 +479,70 @@ public sealed class AtemStillOutputTests
 
         Assert.Equal(new[] { $"upload 11 {run.Slot(2)}" }, run.Atem.Uploads());
         Assert.True(run.Atem.Keyers[AtemKeyer.Downstream1].OnAir);
+    });
+
+    // ---- a network ATEM: the camera buttons' UDP connection, and an SDK connection to the same address for the media pool ----
+
+    [Fact]
+    public Task ANetworkAtemsMediaPoolGoesThroughAnSdkConnectionOpenedWhenTheDestinationIsOn() => StaHelper.RunOnStaAsync(async () =>
+    {
+        var sdk = new FakePool();
+        int opened = 0;
+        var output = new AtemStillOutput((_, _) => { });
+        output.Use(new FakeNetwork(), () =>
+        {
+            opened++;
+            return sdk;
+        });
+        await Task.Delay(200);
+        Assert.Equal(0, opened); // (not while the destination is off)
+
+        output.Show(true, Page(1), [], onAir: true);
+        await Until(() => output.Status.State == AtemStillState.Ready && sdk.Keyers[AtemKeyer.Downstream1].OnAir, "on air through the SDK");
+        Assert.Equal((1, 1), (opened, sdk.Starts));
+        Assert.Single(sdk.Uploads());
+
+        output.Show(false, null, [], onAir: false);
+        await Until(() => sdk.Keyers[AtemKeyer.Downstream1] == OperatorsDownstream, "put back");
+        output.Show(true, Page(1), [], onAir: false);
+        await Until(() => output.Status.State == AtemStillState.Ready, "on again");
+        Assert.Equal(1, opened); // (kept open)
+
+        output.Use(null); // the camera switch's connection changed: the keyer put back and the SDK connection closed
+        Assert.True(sdk.Disposed);
+        Assert.Equal(OperatorsDownstream, sdk.Keyers[AtemKeyer.Downstream1]);
+        output.Dispose();
+    });
+
+    [Theory]
+    [InlineData(AtemFailure.SdkNotFound, AtemStillState.SdkMissing)]
+    [InlineData(AtemFailure.SdkIncompatible, AtemStillState.SdkIncompatible)]
+    [InlineData(AtemFailure.UsbNoResponse, AtemStillState.NotConnected)]
+    public Task WithoutTheSdkTheStatusSaysSo(AtemFailure failure, AtemStillState state) => StaHelper.RunOnStaAsync(async () =>
+    {
+        var sdk = new FakePool();
+        sdk.Report(new AtemStatus(AtemState.Failed, failure));
+        using var output = new AtemStillOutput((_, _) => { });
+        output.Use(new FakeNetwork(), () => sdk);
+        output.Show(true, Page(1), [], onAir: true);
+        await Until(() => output.Status.State == state, $"{state} (now {output.Status})");
+        Assert.Empty(sdk.Calls());
+    });
+
+    [Fact]
+    public Task AnSdkConnectionToANetworkAtemThatDropsIsTakenBackAndSetUpAgain() => StaHelper.RunOnStaAsync(async () =>
+    {
+        var sdk = new FakePool();
+        using var output = new AtemStillOutput((_, _) => { }) { RetryAfter = TimeSpan.FromMilliseconds(100) };
+        output.Use(new FakeNetwork(), () => sdk);
+        output.Show(true, Page(1), [], onAir: true);
+        await Until(() => output.Status.State == AtemStillState.Ready && sdk.Keyers[AtemKeyer.Downstream1].OnAir, "on air");
+
+        sdk.Report(new AtemStatus(AtemState.Failed, AtemFailure.UsbConnectionLost));
+        await Until(() => sdk.Reconnects == 1, "reconnected by itself");
+        sdk.PowerCycle();
+        sdk.Report(new AtemStatus(AtemState.Connected));
+        await Until(() => output.Status.State == AtemStillState.Ready && sdk.Keyers[AtemKeyer.Downstream1].OnAir && sdk.Names[10] != null, "set up again");
     });
 
     // A release cut short (the app ends while the keyer goes off air) leaves the keyer owed: the end puts it all back.

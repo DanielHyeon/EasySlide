@@ -21,7 +21,7 @@ public sealed class BlackmagicSdkTests
     private static (UsbConnect Result, Calls Calls) Connect(NativeSwitcher native, BlackmagicSdk? sdk = null)
     {
         var calls = new Calls();
-        var result = (sdk ?? native.Sdk()).Connect(() => Interlocked.Increment(ref calls.ProgramInputChanged), () => Interlocked.Increment(ref calls.Disconnected));
+        var result = (sdk ?? native.Sdk()).Connect("", () => Interlocked.Increment(ref calls.ProgramInputChanged), () => Interlocked.Increment(ref calls.Disconnected));
         return (result, calls);
     }
 

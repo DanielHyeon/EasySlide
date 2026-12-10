@@ -10,10 +10,10 @@ namespace Axicultus.Atem;
 internal interface IUsbSdk
 {
     /// <summary>
-    /// Connects over USB, blocking for as long as the SDK takes. Called on the SDK thread. The two callbacks may come
-    /// on any thread until the switcher is disposed.
+    /// Connects over USB ("" address), or to the IPv4 address over the network, blocking for as long as the SDK takes. Called
+    /// on the SDK thread. The two callbacks may come on any thread until the switcher is disposed.
     /// </summary>
-    UsbConnect Connect(Action programInputChanged, Action disconnected);
+    UsbConnect Connect(string address, Action programInputChanged, Action disconnected);
 }
 
 /// <summary>A connected switcher. All calls on the SDK thread.</summary>
@@ -94,6 +94,11 @@ internal sealed class SdkThread
 /// too long are retried, every 30 s. While a connect that took too long is still inside the SDK, nothing else is
 /// queued: the status stays "timed out" and the next attempt starts, with its own time limit, once that call returns.
 /// </summary>
+/// <remarks>
+/// a068: given an address, the same connection reaches a network ATEM through the SDK, for the media pool of a network ATEM
+/// (the camera buttons keep their own UDP connection, <see cref="NetworkAtemConnection"/>). Its failures keep their USB
+/// names: "no switcher answered" is retried every 30 s, a dropped connection is not taken back by itself.
+/// </remarks>
 internal sealed class UsbAtemConnection : AtemConnectionBase, IAtemMediaPool
 {
     internal sealed record Timing(TimeSpan ConnectLimit, TimeSpan Retry, TimeSpan DisposeWait)
@@ -105,6 +110,9 @@ internal sealed class UsbAtemConnection : AtemConnectionBase, IAtemMediaPool
     private readonly IUsbSdk _sdk;
     private readonly Timing _timing;
     private readonly SdkThread? _givenThread;
+    private readonly string _address; // "" for USB
+
+    private bool InvalidAddress => _address.Length > 0 && NetworkAtemConnection.Dotted(_address) is null;
     private readonly HashSet<Action> _calls = []; // each ends a call still queued or under way as failed
     private SdkThread? _thread;
     private int _attempt; // a connect that finds another number when it returns was abandoned
@@ -116,14 +124,16 @@ internal sealed class UsbAtemConnection : AtemConnectionBase, IAtemMediaPool
     private IUsbSwitcher? _switcher;
     private int _switcherAttempt;
 
-    public UsbAtemConnection() : this(BlackmagicSdk.Shared, Timing.Default) { }
+    /// <param name="address">"" for USB, else the IPv4 address of a network ATEM (four plain decimal parts).</param>
+    public UsbAtemConnection(string address = "") : this(BlackmagicSdk.Shared, Timing.Default, address: address) { }
 
     /// <param name="thread">The tests' own; by default the process's <see cref="SdkThread.Shared"/>, taken at <see cref="Start"/>.</param>
-    internal UsbAtemConnection(IUsbSdk sdk, Timing timing, SdkThread? thread = null)
+    internal UsbAtemConnection(IUsbSdk sdk, Timing timing, SdkThread? thread = null, string address = "")
     {
         _sdk = sdk;
         _timing = timing;
         _givenThread = thread;
+        _address = address.Trim();
     }
 
     public override void Start()
@@ -132,7 +142,9 @@ internal sealed class UsbAtemConnection : AtemConnectionBase, IAtemMediaPool
         {
             if (_thread is not null || Disposed) return;
             _thread = _givenThread ?? SdkThread.Shared;
-            BeginConnect();
+            // (as the network connection: an address that is not four plain parts is refused, never sent)
+            if (InvalidAddress) SetStatus(new(AtemState.Failed, AtemFailure.InvalidAddress));
+            else BeginConnect();
         }
         Publish();
     }
@@ -143,7 +155,7 @@ internal sealed class UsbAtemConnection : AtemConnectionBase, IAtemMediaPool
         lock (_gate)
         {
             start = _thread is null;
-            if (!start && !Disposed)
+            if (!start && !Disposed && !InvalidAddress)
             {
                 if (!_pending) Post(ReleaseSwitcher);
                 BeginConnect();
@@ -335,7 +347,7 @@ internal sealed class UsbAtemConnection : AtemConnectionBase, IAtemMediaPool
             return;
         }
         UsbConnect result;
-        try { result = _sdk.Connect(() => Post(() => ReadProgram(attempt)), () => Post(() => Dropped(attempt))); }
+        try { result = _sdk.Connect(_address, () => Post(() => ReadProgram(attempt)), () => Post(() => Dropped(attempt))); }
         catch (Exception e) { result = new(null, AtemFailure.Unexpected, e.ToString()); }
         bool current;
         lock (_gate)
