@@ -7,7 +7,8 @@
   - 결과: Axicultuss `gallery,liveview`(a073-before-ss) 종료 코드 0, PASS 44, FAIL 없음. WPF `gallery,liveview`(a073-before-wpf) 종료 코드 0, PASS 49, FAIL 없음, 실제 데이터 그대로. Axicultuss 실행의 실제 데이터 비교 줄은 남기지 못했다(완료 실행에서 다시 확인한다). 그림은 `artifacts\a073-gallery\before\`(ss, wpf)에 복사해 두었다.
 
 ## 1. 옮기기 (열을 지우기 전에, 두 앱)
-- [ ] 1.1 D1: 출력 메뉴 세 항목, 다음 항목 줄의 ▾ 메뉴, 앱 안 F8.
+- [x] 1.1 D1: 출력 메뉴 세 항목, 다음 항목 줄의 ▾ 메뉴, 앱 안 F8.
+  - 결과: 두 앱 모두 출력 메뉴의 "이전 항목 송출" 아래에 세 항목(Menu_CopyToOutput F8, Menu_CopyToOutputMoveNext, Menu_CopyToOutputStartShow)이 있다. 다음 송출 단추 오른쪽의 ▾(nextSendWays)가 같은 세 항목을 연다. 각 항목은 예전 미리보기 단추의 처리기와 명령을 그대로 쓴다. Axicultuss: F8은 전역 F8 옵션이 꺼져 있을 때 `ProcessCmdKey`가 처리한다(켜져 있으면 훅이 하므로 두 번 보내지 않는다). WPF: F8은 원래 앱 안에서도 동작했다. 출력 › 컨트롤 하위 메뉴의 F8 항목은 위로 옮겨 하나만 남겼다.
 - [ ] 1.2 D2: 예배 순서 열 아래 메모 띠. 메모 단추가 더는 미리보기를 펼치지 않는다.
 - [ ] 1.3 D3: 자막 탭 아래에 다음 항목 줄.
 - [ ] 1.4 D4: 패널 머리글 편집 단추(두 번 누르기 편집과 같은 일, 성경 구절 고치기 포함).

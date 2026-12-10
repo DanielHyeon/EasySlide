@@ -30,6 +30,7 @@ public partial class FrmMain
     private Button _settingsToggle, _previewToggle, _nextSend, _previousSend, _railToOutput, _railToOutputMoveNext, _railToLive;
     private PictureBox _nextThumb;
     private ToolStripMenuItem Menu_ItemSettingsPanel, Menu_PreviewPane, Menu_SendPreviousItem;
+    private Button _nextSendWays;
     private ToolStripButton WL_ShowNotes;
     private ToolStripTextBox Main_UnifiedSearch;
     private ListBox _searchResults;
@@ -401,7 +402,15 @@ public partial class FrmMain
         _nextSend.Click += (_, _) => Guard("send the next item", () => Menu_PreviewGoLiveNext_Click(_nextSend, EventArgs.Empty));
         _previousSend = StripButton("previousSend", UiText.Get(nameof(FrmMain), "PreviousSendButton"));
         _previousSend.Click += (_, _) => Guard("send the previous item", SendPreviousItem);
-        _nextStrip.Controls.AddRange([_nextText, StripHost(_nextSend, DockStyle.Right), _nextThumb, StripHost(_previousSend, DockStyle.Left)]);
+        // The other ways to send (a073 D1): the Output menu's three items, under the F11 button.
+        _nextSendWays = StripButton("nextSendWays", "\u25BE");
+        SetTip(_nextSendWays, "SendWaysTip");
+        var ways = new ContextMenuStrip { Name = "nextSendWaysMenu" };
+        ways.Items.AddRange(SendWayItems());
+        _nextSendWays.Click += (_, _) => ways.Show(_nextSendWays, new Point(0, _nextSendWays.Height));
+        Disposed += (_, _) => ways.Dispose();
+        // (docked right in reverse: the ways button ends up right of F11)
+        _nextStrip.Controls.AddRange([_nextText, StripHost(_nextSend, DockStyle.Right), StripHost(_nextSendWays, DockStyle.Right), _nextThumb, StripHost(_previousSend, DockStyle.Left)]);
         SizeNextStrip();
         splitContainerOutput.Panel2.Controls.Add(_nextStrip);
         Disposed += (_, _) => _nextThumb.Image?.Dispose();
@@ -541,6 +550,26 @@ public partial class FrmMain
         Menu_SendPreviousItem = new ToolStripMenuItem(MenuText.Output_SendPreviousItem) { Name = "Menu_SendPreviousItem", ShortcutKeys = Keys.Shift | Keys.F11 };
         Menu_SendPreviousItem.Click += (_, _) => Guard("send the previous item", SendPreviousItem);
         Menu_MainOutput.DropDownItems.Insert(Menu_MainOutput.DropDownItems.IndexOf(Menu_GoLiveWithPreview) + 1, Menu_SendPreviousItem);
+        int after = Menu_MainOutput.DropDownItems.IndexOf(Menu_SendPreviousItem) + 1;
+        foreach (var item in SendWayItems()) Menu_MainOutput.DropDownItems.Insert(after++, item);
+    }
+
+    // The three ways to send the preview item (a073 D1: the preview column's buttons, now in the Output menu and under the
+    // strip's ▾). Each follows its old button: same handler, enabled with it (worship mode).
+    private ToolStripMenuItem[] SendWayItems() =>
+    [
+        SendWayItem("Menu_CopyToOutput", MenuText.Output_CopyToOutput, btnToOutput, btnToOutput_Click, "F8"),
+        SendWayItem("Menu_CopyToOutputMoveNext", MenuText.Output_CopyToOutputMoveNext, btnToOutputMoveNext, btnToOutputMoveNext_Click),
+        SendWayItem("Menu_CopyToOutputStartShow", MenuText.Output_CopyToOutputStartShow, btnToLive, btnToLive_Click),
+    ];
+
+    private ToolStripMenuItem SendWayItem(string name, string text, Button button, EventHandler click, string keys = null)
+    {
+        // F8 only shown: the key is ProcessCmdKey's (or the global hook's), a menu shortcut would send twice with the hook.
+        var item = new ToolStripMenuItem(text) { Name = name, ShortcutKeyDisplayString = keys, Enabled = button.Enabled };
+        button.EnabledChanged += (_, _) => item.Enabled = button.Enabled;
+        item.Click += (s, e) => Guard("send the preview item", () => click(s, e));
+        return item;
     }
 
     // ---- the unified search (Ctrl+K) ----
@@ -584,6 +613,12 @@ public partial class FrmMain
         if (keyData == (Keys.Control | Keys.K) && Main_UnifiedSearch != null && !KeepsCtrlK())
         {
             OpenUnifiedSearch();
+            return true;
+        }
+        // F8 copies the preview to the output in the app as well (a073 D1); with the global F8 option the hook does it.
+        if (keyData == Keys.F8 && !Gf.Shortcuts.GlobalF8 && btnToOutput.Enabled)
+        {
+            Guard("copy the preview to the output", () => btnToOutput_Click(this, EventArgs.Empty));
             return true;
         }
         // A held F11 / Shift+F11 sends once: the key's repeats are dropped (each press sends and moves on).

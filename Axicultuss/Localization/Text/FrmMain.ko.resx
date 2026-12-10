@@ -429,6 +429,7 @@
   <data name="NextLabel" xml:space="preserve"><value>다음</value></data>
   <data name="NextSendButton" xml:space="preserve"><value>다음 송출 (F11)</value></data>
   <data name="PreviousSendButton" xml:space="preserve"><value>◂ 이전 송출 (Shift+F11)</value></data>
+  <data name="SendWaysTip" xml:space="preserve"><value>다른 송출 방식</value></data>
   <data name="UnifiedSearchPlaceholder" xml:space="preserve"><value>통합 검색 — 곡 · 성경 · 예배 순서 (Ctrl+K)</value></data>
   <data name="SearchGroupOrder" xml:space="preserve"><value>예배 순서</value></data>
   <data name="SearchGroupSong" xml:space="preserve"><value>곡</value></data>

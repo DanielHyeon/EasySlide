@@ -510,6 +510,10 @@
                           InputGestureText="F12" />
                 <MenuItem Header="{loc:MenuText Output_GoLiveMoveNext}" Command="{Binding SendToOutputAndNextCommand}" InputGestureText="F11" />
                 <MenuItem Header="{loc:MenuText Output_SendPreviousItem}" x:Name="Menu_SendPreviousItem" Command="{Binding PreviousOutputItemCommand}" Click="FocusOutputArea_Click" InputGestureText="Shift+F11" />
+                <!-- a073 D1: the three ways to send the preview item (the preview column's buttons); the same under nextSendWays. -->
+                <MenuItem Header="{loc:MenuText Output_CopyToOutput}" x:Name="Menu_CopyToOutput" Command="{Binding CopyPreviewToOutputCommand}" InputGestureText="F8" />
+                <MenuItem Header="{loc:MenuText Output_CopyToOutputMoveNext}" x:Name="Menu_CopyToOutputMoveNext" Command="{Binding CopyPreviewToOutputAndNextCommand}" Click="FocusOutputArea_Click" />
+                <MenuItem Header="{loc:MenuText Output_CopyToOutputStartShow}" x:Name="Menu_CopyToOutputStartShow" Command="{Binding PreviewToLiveCommand}" />
                 <MenuItem Header="{loc:MenuText Output_RefreshOutput}" Command="{Binding RefreshOutputCommand}" InputGestureText="Ctrl+F5" />
                 <Separator />
                 <MenuItem Header="{loc:MenuText Output_BlackScreen}"
@@ -535,11 +539,6 @@
                     <MenuItem Header="{loc:MenuText Output_PreviewToOutputClearBlack}"
                               Command="{Binding CopyPreviewToOutputAndClearBlackCommand}"
                               InputGestureText="F7">
-                        <MenuItem.Icon><controls:FrmIcon Icon="arrow_enter" Width="16" Height="16" /></MenuItem.Icon>
-                    </MenuItem>
-                    <MenuItem Header="{loc:MenuText Output_PreviewToOutput}"
-                              Command="{Binding CopyPreviewToOutputShortcutCommand}"
-                              InputGestureText="F8">
                         <MenuItem.Icon><controls:FrmIcon Icon="arrow_enter" Width="16" Height="16" /></MenuItem.Icon>
                     </MenuItem>
                     <MenuItem Header="{loc:MenuText Output_StopLive}" Command="{Binding StopLiveCommand}">
@@ -3879,6 +3878,20 @@
                                     Style="{StaticResource EsButton.Secondary}" MinHeight="0" Height="26" VerticalAlignment="Center" Padding="8,0" Margin="0,0,6,0"
                                     Content="{loc:Text MainWindow.PreviousSendButton}"
                                     AutomationProperties.Name="{loc:Text MainWindow.PreviousSendButton}" />
+                            <!-- a073 D1: the other ways to send, as in the Output menu. -->
+                            <Button x:Name="nextSendWays" DockPanel.Dock="Right" Click="NextSendWays_Click"
+                                    Style="{StaticResource EsButton.Secondary}" MinHeight="0" Height="26" VerticalAlignment="Center" Padding="6,0" Margin="2,0,0,0"
+                                    Content="&#x25BE;"
+                                    ToolTip="{loc:Text MainWindow.SendWaysTip}"
+                                    AutomationProperties.Name="{loc:Text MainWindow.SendWaysTip}">
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="{loc:MenuText Output_CopyToOutput}" Command="{Binding CopyPreviewToOutputCommand}" InputGestureText="F8" />
+                                        <MenuItem Header="{loc:MenuText Output_CopyToOutputMoveNext}" Command="{Binding CopyPreviewToOutputAndNextCommand}" Click="FocusOutputArea_Click" />
+                                        <MenuItem Header="{loc:MenuText Output_CopyToOutputStartShow}" Command="{Binding PreviewToLiveCommand}" />
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
                             <Button x:Name="nextSend" DockPanel.Dock="Right"
                                     Command="{Binding SendToOutputAndNextCommand}"
                                     Style="{StaticResource EsButton.Secondary}" MinHeight="0" Height="26" VerticalAlignment="Center" Padding="8,0" Margin="6,0,0,0"

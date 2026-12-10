@@ -49,6 +49,15 @@ public partial class MainWindow
         MinWidth = Math.Max(DefaultMinWidth, Math.Ceiling(console + around));
     }
 
+    // a073 D1: the strip's other ways to send, under its button.
+    private void NextSendWays_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        button.ContextMenu.PlacementTarget = button;
+        button.ContextMenu.Placement = PlacementMode.Bottom;
+        button.ContextMenu.IsOpen = true;
+    }
+
     // The headers' icons: collapse when pinned, pin in the peek.
     private void ItemSettingsToggle_Click(object sender, RoutedEventArgs e)
     {

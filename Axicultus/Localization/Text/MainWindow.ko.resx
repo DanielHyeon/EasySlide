@@ -457,6 +457,7 @@
   <data name="NextLabel" xml:space="preserve"><value>다음</value></data>
   <data name="NextSendButton" xml:space="preserve"><value>다음 송출 (F11)</value></data>
   <data name="PreviousSendButton" xml:space="preserve"><value>◂ 이전 송출 (Shift+F11)</value></data>
+  <data name="SendWaysTip" xml:space="preserve"><value>다른 송출 방식</value></data>
   <data name="PreviewPeekTip" xml:space="preserve"><value>미리보기 덮어 보기 (고정: Ctrl+[)</value></data>
   <data name="ItemSettingsPeekTip" xml:space="preserve"><value>항목 설정 덮어 보기 (고정: Ctrl+])</value></data>
   <data name="PeekPinTip" xml:space="preserve"><value>고정해서 펼치기</value></data>
