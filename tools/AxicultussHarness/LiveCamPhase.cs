@@ -200,10 +200,15 @@ internal static partial class Program
                 videoWindow.GetWindowPosition(out int left, out int top, out int width, out int height);
                 basicVideo.GetVideoSize(out int videoWidth, out int videoHeight);
                 basicVideo.GetPreferredAspectRatio(out int aspectX, out int aspectY);
+                // (measured: the position comes in screen pixels here; taken back to the player's own)
+                var origin = dshow.PointToScreen(Point.Empty);
+                if (left >= origin.X && origin.X > 0) (left, top) = (left - origin.X, top - origin.Y);
                 picture = new Rectangle(left, top, width, height);
                 double aspect = aspectX > 0 && aspectY > 0 ? (double)aspectX / aspectY : (double)videoWidth / Math.Max(1, videoHeight);
                 double shown = (double)width / Math.Max(1, height);
-                CamCheck(Math.Abs(shown - aspect) < 0.01 && (width == dshow.Width || height == dshow.Height) && left == (dshow.Width - width) / 2,
+                // (2 px: the player's area is one line short of its height, an old rule of SetDefaultSize)
+                CamCheck(Math.Abs(shown - aspect) < 0.01 && (Math.Abs(width - dshow.Width) <= 2 || Math.Abs(height - dshow.Height) <= 2)
+                        && Math.Abs(left - (dshow.Width - width) / 2) <= 1,
                     $"the picture keeps its aspect: video {videoWidth}x{videoHeight} (preferred {aspectX}:{aspectY}), shown {picture} in the player's {dshow.Size}, centred across");
             }
             using var camShot = ScreenShot(area, "livecam-on");
@@ -211,6 +216,8 @@ internal static partial class Program
             {
                 CamCheck(NearDiffer(itemShot, camShot, whole) > whole.Width * whole.Height / 10,
                     $"the screen is not the item any more ({NearDiffer(itemShot, camShot, whole)} pixels differ from it); a person checks the picture -livecam-on for no lyrics");
+                // A blank camera picture (the OBS Virtual Camera with OBS not running) makes "no lyrics" checkable: one colour.
+                if (OneColour(camShot)) CamCheck(true, "the camera's picture is blank and the screen one colour over it: no lyrics are drawn");
                 if (picture.Width > 0 && picture.Width < area.Width - 4)
                 {
                     var bar = new Rectangle(0, 0, picture.Left - 1, area.Height);
@@ -246,9 +253,14 @@ internal static partial class Program
                 await Settle(600);
                 using var captionOffShot = ScreenShot(area, "livecam-caption-off");
                 int offDiffer = captionShot == null || captionOffShot == null ? -1 : NearDiffer(captionShot, captionOffShot, boxRect);
-                CamCheck(onDiffer > boxPixels / 5 && offDiffer > boxPixels / 5,
-                    $"task 1.2: the caption box {boxRect} is visible over the camera's picture ({onDiffer} of {boxPixels} pixels differ from the camera alone; " +
-                    $"{offDiffer} differ once the caption is off again)");
+                // The caption's change is in its box and the picture's own change (noise, motion) is not: the box differs by 5% or
+                // more of its pixels, and by at least four times the share that differs outside it.
+                int wholePixels = whole.Width * whole.Height;
+                double outside = captionShot == null ? 1 : (double)Math.Max(0, NearDiffer(camShot, captionShot, whole) - onDiffer) / Math.Max(1, wholePixels - boxPixels);
+                double inside = (double)onDiffer / boxPixels, back = (double)offDiffer / boxPixels;
+                CamCheck(inside >= 0.05 && back >= 0.05 && inside > 4 * outside,
+                    $"task 1.2: the caption box {boxRect} is visible over the camera's picture ({onDiffer} of {boxPixels} pixels of the box differ from the camera alone, " +
+                    $"{inside:P1} against {outside:P2} outside it; {offDiffer} differ once the caption is off again)");
             }
             else if (CaptionShown())
             {
@@ -273,7 +285,9 @@ internal static partial class Program
             CamCheck(Gf.ShowLiveCam && Player() is { } same && same.Handle == handle && same.Visible && CaptureDevices.Ownership.HasLocalCapture && !CaptureDevices.Lost,
                 $"a page turn and {(ids.Length > 1 ? "the next row" : "no next row (one row)")} sent: the same camera window plays on: " + State());
             using (var changedShot = ScreenShot(area, "livecam-item-change"))
-                if (awake && changedShot != null && camShot != null)
+                if (awake && changedShot != null && camShot != null && OneColour(camShot))
+                    CamCheck(NearDiffer(camShot, changedShot, whole) == 0, $"after the item change the screen is still the blank camera, no lyrics ({NearDiffer(camShot, changedShot, whole)} pixels differ)");
+                else if (awake && changedShot != null && camShot != null)
                     CamNote($"after the item change {NearDiffer(camShot, changedShot, whole)} of {whole.Width * whole.Height} pixels differ from the camera before it " +
                         "(the picture moves; a person checks -livecam-item-change for no lyrics)");
 
@@ -325,8 +339,8 @@ internal static partial class Program
             await Settle(1000);
             goLive.Invoke(form, [false]);
             await Settle(1000);
-            CamCheck(!Gf.Show.Running && !Gf.ShowLiveCam && !CaptureDevices.Ownership.HasLocalCapture && !MenuChecked() && !ButtonChecked(),
-                "the show stopped with the camera on: the camera is off and let go, the menu and the button unchecked: " + State());
+            CamCheck(!Gf.Show.Running && !Gf.ShowLiveCam && !CaptureDevices.Ownership.HasLocalCapture && !MenuChecked() && !ButtonChecked() && CaptureDevices.StatusText.Length == 0,
+                "the show stopped with the camera on: the camera is off and let go, its status cleared, the menu and the button unchecked: " + State());
         }
         catch (Exception ex) { HarnessError("the livecam phase", ex); }
         finally

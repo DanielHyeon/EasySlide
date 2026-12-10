@@ -459,6 +459,7 @@ namespace Axicultus;
 			CloseLiveMediaWindow();
 			Gf.Show.ResetToggles();
 			Gf.ShowLiveCam = false;
+			CaptureDevices.Report("", lost: false); // (the camera went with the show: its status too)
 			Gf.Alert.StopLive();
 			Gf.Show.Running = false;
 			TimerRotate.Stop();
