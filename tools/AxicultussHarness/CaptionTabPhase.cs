@@ -887,6 +887,7 @@ internal static partial class Program
                 Check(renewed && Gf.OpenLists.WorshipList == other && tab!.IsVisible && form.CaptionTabShown && stripHost.Child == tab.Strip && !session.Visible,
                     $"another worship list ({other}): a new caption tab, on the caption tab still, the caption hidden: " + State());
                 Note("the order of events: " + string.Join(", ", events));
+                Check(await Until(StripPicture, 5000), $"another worship list: the strip's small picture is the preview item's, not its black back: {Rows()}");
                 Picture(form, "another-list");
                 if (tab != null) { console = tab; Watch(tab); _openedConsole = tab; }
                 events.Clear();
@@ -913,6 +914,7 @@ internal static partial class Program
             Check(form.Width == form.MinimumSize.Width && tabHost.Width >= least - 1 && stripHost.Width == tabHost.Width && tabHost.Height > 0,
                 $"at the least width {form.Size} (least {form.MinimumSize}) the caption tab is {tabHost.Width}x{tabHost.Height} (least {least}), the strip " +
                 $"{stripHost.Width}x{stripHost.Height}, the preview column {previewColumn.Width}: " + State());
+            Check(await Until(StripPicture, 5000), $"at the least width the strip's small picture is the preview item's, not its black back: {Rows()}");
             Picture(form, "least-width");
             Describe(console, tabHost, "least-width");
             Check(console.Body.ComputedHorizontalScrollBarVisibility != Sw.Visibility.Visible && console.Body.ScrollableWidth < 1,

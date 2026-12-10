@@ -424,11 +424,8 @@ public partial class FrmMain
         string key = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{NextSlidesKey(preview)}";
         if (key == _nextKey) return;
         Bitmap thumb = NextStripPicture(preview, _nextThumb.Width, out bool pending);
-        if (!pending)
-        {
-            _nextKey = key;
-            _nextThumbAge = 0;
-        }
+        _nextKey = pending ? null : key; // (null: taken again on the next tick; the last item's key would end the tries, the back left black)
+        if (!pending) _nextThumbAge = 0;
         var old = _nextThumb.Image;
         _nextThumb.Image = thumb;
         old?.Dispose();
