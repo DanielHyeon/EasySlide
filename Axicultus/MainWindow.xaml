@@ -3357,6 +3357,13 @@
                                                               DataContext="{Binding OutputSample, RelativeSource={RelativeSource AncestorType=Window}}"
                                                               Width="{Binding SceneWidth}" Height="{Binding SceneHeight}" />
                                     </Viewbox>
+                                    <!-- The live state for the operator, laid over the picture (not part of the output's picture). -->
+                                    <TextBlock Text="{Binding LiveBar.StateLabel}"
+                                               Margin="0,0,20,18"
+                                               HorizontalAlignment="Right"
+                                               VerticalAlignment="Bottom"
+                                               Style="{StaticResource Type.Caption.Style}"
+                                               Foreground="{Binding OutputSample.SceneForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
                                     </Grid>
                                 </Grid>
                             </Border>

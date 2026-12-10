@@ -98,6 +98,8 @@ internal static partial class Program
         var otherThumb = thumbs.FirstOrDefault(t => t.PageIndex != page)?.Image as BitmapSource;
         var outputRoot = (FrameworkElement)output.Content;
         var live = (FrameworkElement)_main.FindName("ClassicOutputBack");
+        // The live picture's LIVE/STANDBY label lies over the scene for the operator: the scene itself is compared.
+        var liveScene = _main.FindName("ClassicOutputScene") as FrameworkElement ?? live;
         var preview = (FrameworkElement)_main.FindName("ClassicPreviewBack");
         string what = $"{name}: '{row.Title}' page {page + 1}/{_vm.LyricsPageCount} (output region 2 {outputModel.SecondaryParagraph != null}, " +
             $"chord lines {outputModel.PrimaryParagraph?.NotationLines.Length ?? 0}, outline {outputModel.BodyHasOutline}, shadow {outputModel.BodyHasShadow})";
@@ -132,7 +134,7 @@ internal static partial class Program
         // The live and preview pictures at 640 wide (at a thumbnail's size a missing heading or chord row is a few pixels),
         // the thumbnail at its own size, the hover picture at its own.
         var big = Shrink(outputRoot, wide, high);
-        double toLive = PictureDifference(big, Shrink(live, wide, high));
+        double toLive = PictureDifference(big, Shrink(liveScene, wide, high));
         double toPreview = PictureDifference(big, Shrink(preview, wide, high));
         var small = Shrink(outputRoot, thumb.PixelWidth, thumb.PixelHeight);
         double toThumb = PictureDifference(small, thumb);
