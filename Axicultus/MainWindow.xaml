@@ -3609,7 +3609,7 @@
                             AutomationProperties.Name="{loc:Text MainWindow.PreviousSendButton}" />
                     <!-- a073 D1: the other ways to send, as in the Output menu. -->
                     <Button x:Name="nextSendWays" DockPanel.Dock="Right" Click="NextSendWays_Click"
-                            Style="{StaticResource EsButton.Secondary}" MinHeight="0" Height="26" VerticalAlignment="Center" Padding="6,0" Margin="2,0,0,0"
+                            Style="{StaticResource EsButton.Secondary}" MinHeight="0" MinWidth="0" Height="26" VerticalAlignment="Center" Padding="6,0" Margin="2,0,0,0"
                             Content="&#x25BE;"
                             ToolTip="{loc:Text MainWindow.SendWaysTip}"
                             AutomationProperties.Name="{loc:Text MainWindow.SendWaysTip}">
