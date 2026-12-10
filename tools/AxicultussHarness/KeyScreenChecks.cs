@@ -32,7 +32,7 @@ internal static partial class Program
             {
                 var area = new Sw.Rect(0, 0, element.ActualWidth, element.ActualHeight);
                 context.DrawRectangle(Sw.Media.Brushes.White, null, area);
-                context.DrawRectangle(new Sw.Media.VisualBrush(element), null, area);
+                context.DrawRectangle(new Sw.Media.VisualBrush(element) { Stretch = Sw.Media.Stretch.None, AlignmentX = Sw.Media.AlignmentX.Left, AlignmentY = Sw.Media.AlignmentY.Top }, null, area);
             }
             var bitmap = new Sw.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(element.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(element.ActualHeight * dpi.DpiScaleY),
                 dpi.PixelsPerInchX, dpi.PixelsPerInchY, Sw.Media.PixelFormats.Pbgra32);

@@ -111,6 +111,7 @@ public partial class CaptionConsole
     {
         var status = _obs.Status;
         string message = status.Message.StartsWith("OBS", StringComparison.Ordinal) ? status.Message : "OBS " + status.Message;
+        if (_obsNotice?.StartsWith(message, StringComparison.Ordinal) == true) message = ""; // (the notice says it with what to do)
         string detail = string.Join(Environment.NewLine, new[] { message + (status.Scene.Length > 0 ? " · " + status.Scene : ""), _obsNotice, _camera.Status }
             .Where(line => !string.IsNullOrWhiteSpace(line)));
         string obs = CaptionText.Get("CaptionConsole", "ChipObs");

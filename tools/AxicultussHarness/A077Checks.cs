@@ -64,7 +64,12 @@ internal static partial class Program
             $"turned on, the row shows the preview item's slides, drawn first ({filled}, {form.NextSlidesFillTime?.TotalMilliseconds:0} ms), saved " +
             $"({RegUtil.GetRegValue("settings", "SlidesRowShown", -1)}), the worship list's height kept: {Rows()}");
         GalleryShot(form, "FrmMain-a077-slides-row-on", "a077: the slides row turned on from the View menu");
+        PutLiveListBack(form);
     }
+
+    // Turning the row on or off fits the live picture, as its row change does (a066): the live list's height is put back to
+    // the start's, as after the a076 row changes (the close check compares the splitters saved with those read).
+    private static void PutLiveListBack(FrmMain form) => Field<SplitContainer>(form, "splitContainerOutput")!.SplitterDistance = _splittersBefore[2];
 
     // "a077kept", a run of its own: the app started with the row saved as on (every run starts from a fresh copy, so the
     // value is written before the main form is made; that a close saves it is checked in A077SlidesRowOn).
@@ -137,6 +142,7 @@ internal static partial class Program
             tab.PerformClick(); // (the live tab again)
             await Settle(800);
         }
+        PutLiveListBack(form);
     }
 
     // The item settings panel's header: what its text is of (the next item to send, or the one live now).
