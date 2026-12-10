@@ -3605,7 +3605,8 @@
                         </Border.Style>
                         <Rectangle>
                             <Rectangle.Fill>
-                                <VisualBrush Visual="{Binding ElementName=ClassicPreviewScene}" Stretch="Uniform" />
+                                <!-- (its Viewbox is the scene's own size: MainWindow.LiveView.NextSlides.cs) -->
+                                <VisualBrush x:Name="nextThumbPicture" Visual="{Binding ElementName=ClassicPreviewScene}" Stretch="Uniform" ViewboxUnits="Absolute" Viewbox="0,0,960,540" />
                             </Rectangle.Fill>
                         </Rectangle>
                     </Border>

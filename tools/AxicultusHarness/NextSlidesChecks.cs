@@ -39,7 +39,13 @@ internal static partial class Program
         bool content = false;
         string pixels = "not drawn";
         if (thumb.IsVisible && thumb.ActualWidth >= 1 && thumb.ActualHeight >= 1)
-            content = HasContent(AsWindowShowsIt(thumb), out pixels);
+        {
+            // a077: and it is the scene whole, at the strip's size (it was a few pixels of it in a black box: content, yes)
+            var shown = AsWindowShowsIt(thumb);
+            double off = PictureDifference(Shrink((FrameworkElement)scene, shown.PixelWidth, shown.PixelHeight), shown);
+            content = HasContent(shown, out pixels) && off <= 15;
+            pixels += $", {off:0.0} off the scene";
+        }
         how = $"picture shown {thumb.IsVisible}, the preview's scene {preview}, content {content} ({pixels})";
         return thumb.IsVisible && preview && content;
     }
