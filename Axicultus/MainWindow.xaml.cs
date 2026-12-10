@@ -3993,7 +3993,7 @@ public partial class MainWindow : Window
 
         // 현재 예배 세션 이름이 없으면(아직 저장/불러오기 전) "일반" 키로 떨어진다(VM 이 처리).
         var notesViewModel = new Axicultus.Wpf.Shell.WorshipSessionNotesViewModel(
-            viewModel.SessionNotes,
+            viewModel.SessionNotesEditor,
             viewModel.CurrentWorshipListName) { NotesText = viewModel.CurrentSessionNotes };
 
         var window = new Axicultus.Wpf.Shell.WorshipSessionNotesWindow(notesViewModel) { Owner = this };

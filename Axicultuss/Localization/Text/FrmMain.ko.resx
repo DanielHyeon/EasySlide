@@ -433,4 +433,9 @@
   <data name="SearchGroupOrder" xml:space="preserve"><value>예배 순서</value></data>
   <data name="SearchGroupSong" xml:space="preserve"><value>곡</value></data>
   <data name="SearchGroupBible" xml:space="preserve"><value>성경</value></data>
+  <data name="ListChangedElsewhereTitle" xml:space="preserve"><value>목록이 바뀜</value></data>
+  <data name="ListChangedElsewhere" xml:space="preserve"><value>'{0}'(예배 순서 또는 찬양집)이(가) 여기서 연 뒤 다른 프로그램(Axicultus)에서 바뀌었습니다.
+
+예: 이 창의 내용으로 덮어씁니다(다른 쪽 변경은 사라집니다).
+아니요: 지금 저장된 내용을 엽니다(이 창의 마지막 변경은 버립니다).</value></data>
 </root>

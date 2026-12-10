@@ -331,6 +331,8 @@ internal static partial class Program
                 case "rows": await Rows(); break;
                 case "showend": await ShowEnd(); break;
                 case "gallery": await Gallery(); break;
+                case "shareda": await SharedListPhase(false); break;
+                case "sharedb": await SharedListPhase(true); break;
                 default: Log("WARN", "unknown phase " + phase); break;
             }
             Summary("after-" + phase);
@@ -882,7 +884,7 @@ internal static partial class Program
         {
             Interlocked.Exchange(ref _lastProgress, Environment.TickCount64);
             return string.Join("; ", Directory.GetFiles(isoRoot, list + "*.json", SearchOption.AllDirectories).Select(f =>
-                $"{f.Substring(isoRoot.Length)} rows={Regex.Matches(File.ReadAllText(f), "\"wl:").Count}"));
+                $"{f.Substring(isoRoot.Length)} rows={Regex.Matches(File.ReadAllText(f), "\"itemId\"").Count}")); // a067: the shared list format
         }
         LiveQueueItem Row(int n) => new("wl:" + n, "Row " + n, LiveItemKinds.Song) { Lyrics = "[1]\nrow " + n + " one\n[2]\nrow " + n + " two\n[3]\nrow " + n + " three" };
 

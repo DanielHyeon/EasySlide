@@ -143,10 +143,32 @@ public sealed partial class PraiseBookIndexViewModel : ObservableObject
             return;
         }
 
-        await _store.SaveAsync(name, _currentEntries.ToArray()).ConfigureAwait(true);
+        var entries = _currentEntries.ToArray();
+        try
+        {
+            try
+            {
+                await _store.SaveAsync(name, entries).ConfigureAwait(true);
+                StatusText = UiText.Format("PraiseBookIndexWindow", "Saved", name, entries.Length);
+            }
+            catch (Axicultus.Module.ServiceListChangedException)
+            {
+                // Axicultuss changed the book after it was opened here: this one goes beside it, neither is lost.
+                var names = _store.ListNames().ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var copy = Axicultus.Wpf.Shell.WorshipListStore.FreeCopyName(name.Trim(), names.Contains);
+                await _store.SaveAsync(copy, entries).ConfigureAwait(true);
+                StatusText = UiText.Format("PraiseBookIndexWindow", "SavedAsCopy", name, copy);
+                name = copy;
+            }
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            StatusText = UiText.Format("PraiseBookIndexWindow", "Failed", name, ex.Message);
+            return;
+        }
+
         RefreshSavedBooks();
         CurrentBookName = name;
-        StatusText = UiText.Format("PraiseBookIndexWindow", "Saved", name, _currentEntries.Count);
     }
 
     // 저장된 찬양집을 불러와 현재 목록·색인을 교체.
@@ -157,7 +179,14 @@ public sealed partial class PraiseBookIndexViewModel : ObservableObject
             return;
         }
 
-        var entries = await _store.LoadAsync(name).ConfigureAwait(true);
+        IReadOnlyList<PraiseBookIndexEntry> entries;
+        try { entries = await _store.LoadAsync(name).ConfigureAwait(true); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            StatusText = UiText.Format("PraiseBookIndexWindow", "Failed", name, ex.Message);
+            return;
+        }
+
         _currentEntries = [.. entries];
         CurrentBookName = name;
         RebuildIndex();
@@ -172,7 +201,13 @@ public sealed partial class PraiseBookIndexViewModel : ObservableObject
             return;
         }
 
-        _store.Delete(name);
+        try { _store.Delete(name); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            StatusText = UiText.Format("PraiseBookIndexWindow", "Failed", name, ex.Message);
+            return;
+        }
+
         if (string.Equals(CurrentBookName, name, StringComparison.OrdinalIgnoreCase))
         {
             CurrentBookName = string.Empty;

@@ -634,7 +634,8 @@ public partial class FrmMain : Form
         }
     }
 
-    private void WriteItemtoPraiseBook(DbConnection connection, LegacyListReference reference, string DisplayName1, string FolderName, string storedNumber = null)
+    // source: the book entry the row was read from; its fields this app does not use are written back with the row.
+    private void WriteItemtoPraiseBook(DbConnection connection, LegacyListReference reference, string DisplayName1, string FolderName, string storedNumber = null, ServiceListEntry source = null)
     {
         string listItemId = reference.Id;
         if (listItemId != "")
@@ -685,6 +686,7 @@ public partial class FrmMain : Form
             listViewItem.SubItems.Add(listItemId);
             listViewItem.SubItems.Add(FirstCharSym);
             listViewItem.SubItems.Add(string.IsNullOrEmpty(storedNumber) ? songNumber : storedNumber);
+            listViewItem.Tag = source;
         }
     }
 
@@ -1284,6 +1286,8 @@ public partial class FrmMain : Form
     private string LoadWorshipList(int DataType, string InFileName)
     {
         Gf.Show.StartPresAt = 0;
+        // Read before the file: a save made while the list loads then compares with what was loaded.
+        if (DataType == 0) RememberListStamp(InFileName);
         string result = LoadIndexFile(DataType, InFileName, WorshipListItems, UsageMode.Worship, ref CurSessionNotes);
         WriteDebugLog($"LoadWorshipList() completed - Items loaded in ListView: {WorshipListItems.Items.Count}");
         PreviewNotes.Text = CurSessionNotes;
@@ -1293,6 +1297,7 @@ public partial class FrmMain : Form
     private void LoadPraiseBook(int DataType)
     {
         string inFileName = Gf.Paths.PraiseBookDir + Gf.OpenLists.PraiseBook + ".json";
+        if (DataType == 0) RememberListStamp(inFileName);
         LoadIndexFile(DataType, inFileName, PraiseBookItems, UsageMode.PraiseBook, ref CurPraiseBookNotes);
     }
 
@@ -1338,9 +1343,9 @@ public partial class FrmMain : Form
             {
                 var reference = LegacyListReference.Parse(entry.ItemId, entry.Title);
                 if (InMode == UsageMode.Worship)
-                    WriteItemtoWorshipList(connection, reference, reference.ContentPath ?? entry.Title, entry.Folder, entry.FormatData, -1);
+                    WriteItemtoWorshipList(connection, reference, reference.ContentPath ?? entry.Title, entry.Folder, entry.FormatData, -1, entry);
                 else
-                    WriteItemtoPraiseBook(connection, reference, entry.Title, entry.Folder, entry.FormatData);
+                    WriteItemtoPraiseBook(connection, reference, entry.Title, entry.Folder, entry.FormatData, entry);
             }
             LoadIndexFilePostAction(InMode);
             return format;
@@ -1475,7 +1480,7 @@ public partial class FrmMain : Form
             foreach (var entry in document.Items)
             {
                 var reference = LegacyListReference.Parse(entry.ItemId, entry.Title);
-                WriteItemtoWorshipList(connection, reference, reference.ContentPath ?? entry.Title, entry.Folder, entry.FormatData, AddToLocation++);
+                WriteItemtoWorshipList(connection, reference, reference.ContentPath ?? entry.Title, entry.Folder, entry.FormatData, AddToLocation++, entry);
             }
             return true;
         }
@@ -1486,7 +1491,8 @@ public partial class FrmMain : Form
         }
     }
 
-    private void WriteItemtoWorshipList(DbConnection connection, LegacyListReference reference, string DisplayName1, string FolderName, string FormatString, int AddToLocation)
+    // source: the list entry the row was read from; its fields this app does not use are written back with the row.
+    private void WriteItemtoWorshipList(DbConnection connection, LegacyListReference reference, string DisplayName1, string FolderName, string FormatString, int AddToLocation, ServiceListEntry source = null)
     {
         string listItemId = reference.Id;
         if (listItemId == "")
@@ -1589,6 +1595,7 @@ public partial class FrmMain : Form
             listViewItem.SubItems.Add(licenceAdmin2);
             listViewItem.SubItems.Add("");
             listViewItem.SubItems.Add(FolderName);
+            listViewItem.Tag = source;
         }
     }
 
@@ -1640,6 +1647,7 @@ public partial class FrmMain : Form
             Gf.PreviewItem.InMainItemText = InTitle;
             Gf.PreviewItem.InSubItemItem1Text = itemId;
             Gf.PreviewItem.CurItemNo = selectedIndex + 1;
+            Gf.PreviewItem.ListEntryText = gfFileHelpers.EntryText(WorshipListItems.Items[selectedIndex]);
             Gf.PreviewItem.TotalItems = WorshipListItems.Items.Count;
 
             string filePrefix = Gf.SetPowerpointPreviewPrefix(Gf.PreviewItem, useTitlePrefix: true);
@@ -1698,6 +1706,7 @@ public partial class FrmMain : Form
                 Gf.WorshipSongs[i].IdString = DataUtil.Trim(WorshipListItems.Items[i - 1].SubItems[1].Text);
                 Gf.WorshipSongs[i].Type = DataUtil.Left(Gf.WorshipSongs[i].IdString, 1);
                 Gf.WorshipSongs[i].FormatString = DataUtil.Trim(WorshipListItems.Items[i - 1].SubItems[2].Text);
+                Gf.WorshipSongs[i].Text = gfFileHelpers.EntryText(WorshipListItems.Items[i - 1]);
             }
             Gf.TotalWorshipListItems = WorshipListItems.Items.Count;
 
@@ -1708,7 +1717,10 @@ public partial class FrmMain : Form
             try { if (System.IO.File.Exists(filePath)) fileSizeBefore = new System.IO.FileInfo(filePath).Length; } catch { }
             WriteDebugLog($"Saving to file: {filePath} (size before: {fileSizeBefore} bytes)");
 
-            bool saveResult = gfFileHelpers.SaveIndexFile(filePath, WorshipListItems, UsageMode.Worship, SaveAllItems: true, "", CurSessionNotes);
+            if (!ListUnchangedOnDisk(filePath, () => Gf.Paths.WorshipDir + Gf.OpenLists.WorshipList + ".json", () => LoadWorshipList(0, filePath))) return false;
+            bool saveResult = gfFileHelpers.SaveIndexFile(filePath, WorshipListItems, UsageMode.Worship, SaveAllItems: true, "", CurSessionNotes, out var savedStamp);
+            // What was written, not the file read again: a save by Axicultus right after must still be noticed.
+            if (saveResult && savedStamp != null) _listStamps[filePath] = savedStamp;
 
             // Get file size AFTER save and count items in file
             WriteDebugLog($"Saved {WorshipListItems.Items.Count} list entries to {filePath}: {saveResult}");
@@ -1725,6 +1737,53 @@ public partial class FrmMain : Form
             WriteDebugLog("WARNING: SaveWorshipList() skipped - UpdatingFormatFields is true");
             return false;
         }
+    }
+
+    // The list and praise book files as this window last read or wrote them. Axicultus (WPF) writes the same files.
+    private readonly System.Collections.Generic.Dictionary<string, string> _listStamps = new(StringComparer.OrdinalIgnoreCase);
+    private bool _askingAboutChangedList;
+
+    private void RememberListStamp(string path)
+    {
+        string stamp = null;
+        try { stamp = ServiceListDocument.Stamp(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        if (stamp == null) _listStamps.Remove(path);
+        else _listStamps[path] = stamp;
+    }
+
+    // A list changed by another program since this window read it is not written over without the operator's word.
+    // openPath: the file of the list open now; reload: opens the saved list again (the answer No).
+    private bool ListUnchangedOnDisk(string path, Func<string> openPath, Action reload)
+    {
+        if (_askingAboutChangedList) return false;
+        if (!_listStamps.TryGetValue(path, out var read)) return true;
+        string now;
+        try { now = ServiceListDocument.Stamp(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; } // the save reports it
+        if (now == null || now == read) return true;
+        _askingAboutChangedList = true;
+        var answer = DialogResult.No;
+        try
+        {
+            answer = MessageBox.Show(this, UiText.Format(nameof(FrmMain), "ListChangedElsewhere", Path.GetFileNameWithoutExtension(path)),
+                UiText.Get(nameof(FrmMain), "ListChangedElsewhereTitle"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+        }
+        finally
+        {
+            if (answer == DialogResult.Yes) _askingAboutChangedList = false;
+            // The caller goes on with the rows on screen (it selects the row it added...); the saved list replaces
+            // them after it, unless another list has been opened meanwhile. Saves wait until then.
+            else BeginInvoke(() =>
+            {
+                try
+                {
+                    if (string.Equals(path, openPath(), StringComparison.OrdinalIgnoreCase)) reload();
+                }
+                finally { _askingAboutChangedList = false; }
+            });
+        }
+        return answer == DialogResult.Yes;
     }
 
     private const long MaxLogFileSize = 512 * 1024; // 512KB
@@ -2786,6 +2845,7 @@ public partial class FrmMain : Form
         Gf.OutputItem.InSubItemItem1Text = Gf.PreviewItem.InSubItemItem1Text;
         Gf.OutputItem.Source = Gf.PreviewItem.Source;
         Gf.OutputItem.CurItemNo = Gf.PreviewItem.CurItemNo;
+        Gf.OutputItem.ListEntryText = Gf.PreviewItem.ListEntryText;
         Gf.Show.StartPresAt = ((Gf.OutputItem.CurItemNo > 0) ? Gf.OutputItem.CurItemNo : Gf.Show.StartPresAt);
         Gf.OutputItem.OutputStyleScreen = true;
         if (Gf.Show.Running)
@@ -2796,6 +2856,7 @@ public partial class FrmMain : Form
                 Gf.WorshipSongs[0].IdString = Gf.OutputItem.InSubItemItem1Text;
                 Gf.WorshipSongs[0].Type = DataUtil.Left(Gf.WorshipSongs[0].IdString, 1);
                 Gf.WorshipSongs[0].FormatString = Gf.PreviewItem.Format.FormatString;
+                Gf.WorshipSongs[0].Text = null;
                 Gf.Show.AdHocItemPresent = true;
             }
             if (Gf.PreviewItem.Type == "P" && Gf.PreviewItem.Source != ItemSource.WorshipList)

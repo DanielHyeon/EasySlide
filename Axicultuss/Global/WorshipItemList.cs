@@ -11,6 +11,7 @@ public sealed class WorshipItem
     public string Title = "";      // column 2
     public string Flag = "";       // column 3: always " "; copied to DocumentItem.IndexGroup (" " = no index number)
     public string FormatString = ""; // column 4
+    public string Text;            // a067: "text" of the row's own list entry (typed in Axicultus), or null
 }
 
 /// <summary>Items of the loaded worship list. Index is the item number, starting at 1, as before.</summary>

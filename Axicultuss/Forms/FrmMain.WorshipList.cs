@@ -130,7 +130,13 @@ public partial class FrmMain
                 Gf.DocumentSongs[i].IdString = DataUtil.Trim(PraiseBookItems.Items[i - 1].SubItems[3].Text);
                 Gf.DocumentSongs[i].NumberAndInfo = "";
             }
-            if (persist) gfFileHelpers.SaveIndexFile(Gf.Paths.PraiseBookDir + Gf.OpenLists.PraiseBook + ".json", PraiseBookItems, UsageMode.PraiseBook, SaveAllItems: true, "", CurPraiseBookNotes);
+            string path = Gf.Paths.PraiseBookDir + Gf.OpenLists.PraiseBook + ".json";
+            if (persist && ListUnchangedOnDisk(path, () => Gf.Paths.PraiseBookDir + Gf.OpenLists.PraiseBook + ".json", () => { LoadPraiseBook(0); PraiseBookIndexChanged(); })
+                && gfFileHelpers.SaveIndexFile(path, PraiseBookItems, UsageMode.PraiseBook, SaveAllItems: true, "", CurPraiseBookNotes, out var stamp)
+                && stamp != null)
+            {
+                _listStamps[path] = stamp;
+            }
         }
     }
 
@@ -1025,6 +1031,7 @@ public partial class FrmMain
                 Gf.DocumentSongs[i + 1].Title = Gf.RemoveMusicSym(DataUtil.Trim(Gf.WorshipSongs[i + 1].Title));
                 Gf.DocumentSongs[i + 1].IndexGroup = Gf.WorshipSongs[i + 1].Flag;
                 Gf.DocumentSongs[i + 1].NumberAndInfo = '>' + Gf.ExtractHeaderInfo(Gf.WorshipSongs[i + 1].FormatString, 71, '>');
+                Gf.DocumentSongs[i + 1].Text = Gf.WorshipSongs[i + 1].Text;
             }
             return true;
         }
@@ -1693,6 +1700,7 @@ public partial class FrmMain
                 inString = WorshipListItems.Items[i].SubItems[2].Text;
                 songIndex = i + 1;
             }
+            Gf.WorshipSongs[songIndex].Text = songIndex == 0 ? null : gfFileHelpers.EntryText(WorshipListItems.Items[i]);
             typeSymbol = DataUtil.Left(idString, 1);
             string idValue = DataUtil.Right(idString, idString.Length - 1);
             if (typeSymbol == "D")

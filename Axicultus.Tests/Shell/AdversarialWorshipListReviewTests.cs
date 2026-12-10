@@ -181,12 +181,13 @@ public partial class MainViewModelTests
         vm.Session.Current.State.Should().Be(LiveState.Active, "the show must not end because a file is damaged");
     }
 
+    // The titles of each saved list (the shared file names a typed row by its title; its id is new each time it opens).
     private static async Task<string[]> ReviewSavedListsAsync(WorshipListStore store)
     {
         var lists = new System.Collections.Generic.List<string>();
         foreach (var name in store.ListNames())
         {
-            lists.Add(string.Join(",", (await store.LoadAsync(name)).Select(item => item.Id)));
+            lists.Add(string.Join(",", (await store.LoadAsync(name)).Select(item => item.Title)));
         }
 
         return [.. lists];
@@ -207,7 +208,7 @@ public partial class MainViewModelTests
         vm.RestoreWorshipLists(["주일"]).Should().Be(1);
         await vm.LoadWorshipListAsync("주일");
 
-        (await ReviewSavedListsAsync(store)).Should().Contain("a,b", "the restored list must not be overwritten by the pending save");
+        (await ReviewSavedListsAsync(store)).Should().Contain("A,B", "the restored list must not be overwritten by the pending save");
     }
 
     [Fact]
@@ -223,7 +224,7 @@ public partial class MainViewModelTests
         vm.RenameWorshipList("수요", "가져온 순서");
         (await vm.SavePendingWorshipListChangesAsync()).Should().BeTrue("the app closes");
 
-        (await ReviewSavedListsAsync(store)).Should().Contain("c,d");
+        (await ReviewSavedListsAsync(store)).Should().Contain("C,D");
     }
 
     [Fact]
@@ -325,7 +326,7 @@ public partial class MainViewModelTests
         vm.Invoking(shell => shell.LoadQueue(Broken())).Should().Throw<IOException>();
         (await vm.SavePendingWorshipListChangesAsync()).Should().BeTrue("the app closes");
 
-        (await new WorshipListStore(path).LoadAsync("주일")).Select(item => item.Id).Should().Equal("a", "b");
+        (await new WorshipListStore(path).LoadAsync("주일")).Select(item => item.Title).Should().Equal("A", "B");
     }
 
     private sealed class GatedLoadWorshipListStore(IWorshipListStore inner) : IWorshipListStore
@@ -440,7 +441,7 @@ public partial class MainViewModelTests
         vm.AddTextItem("새 광고").Should().NotBeNull();
         (await vm.SavePendingWorshipListChangesAsync()).Should().BeTrue("the app closes");
 
-        (await ReviewSavedListsAsync(store)).Should().Contain("a,b");
+        (await ReviewSavedListsAsync(store)).Should().Contain("A,B");
     }
 
     [Fact]
@@ -461,15 +462,15 @@ public partial class MainViewModelTests
     public async Task RenamingAList_CarriesItsSessionNotes()
     {
         using var folder = TempSettingsFolder.Create();
-        var notes = new WorshipSessionNotesService(Path.Combine(folder.Root, "Notes"));
-        var store = new InMemoryWorshipListStore();
-        await store.SaveAsync("주일", [new("a", "A")]);
-        notes.SetNotes("주일", "찬양 후 광고").Should().BeTrue();
-        using var vm = CreateSut(seedSampleQueue: false, settings: folder.CreateSettings(), worshipLists: store, sessionNotes: notes);
+        // The notes are in the list file (a067), so they move with it.
+        var store = new WorshipListStore(Path.Combine(folder.Root, "Lists"));
+        await store.SaveSessionAsync("주일", [new("a", "A")], null, "찬양 후 광고");
+        using var vm = CreateSut(seedSampleQueue: false, settings: folder.CreateSettings(), worshipLists: store);
 
         vm.RenameWorshipList("주일", "주일 1부").Should().BeTrue();
 
-        notes.GetNotes("주일 1부").Should().Be("찬양 후 광고");
+        await vm.LoadWorshipListAsync("주일 1부");
+        vm.CurrentSessionNotes.Should().Be("찬양 후 광고");
     }
 
     [Fact]

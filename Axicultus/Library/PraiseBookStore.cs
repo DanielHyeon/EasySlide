@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Axicultus.Module;
 using Axicultus.Wpf.Localization;
 using Axicultus.Wpf.Settings;
 using Axicultus.Wpf.Shell;
@@ -32,16 +35,25 @@ public interface IPraiseBookStore
 }
 
 /// <summary>
-/// 찬양집을 JSON 파일로 영속화하는 기본 스토어 — `%AppData%/Axicultus/PraiseBooks/{name}.json`.
+/// Praise books in the folder Axicultuss uses, in its format: &lt;working folder&gt;\Admin\PraiseBooks\Json\{name}.json
+/// (<see cref="ServiceListDocument"/>: a song is "D" + its id, its displayed number is the entry's format data). The .esp
+/// files there are imported once by <see cref="ServiceListDocument.WorkingDirectory"/> and never written. Without settings
+/// (tests) <paramref name="directory"/> is that folder itself; with settings it is the folder older builds kept their own
+/// books in (%AppData%\Axicultus\PraiseBooks), moved into the shared folder once as the worship lists are
+/// (<see cref="WorshipListMigration"/>: a name already there gets " (WPF)", the originals go to Migrated\).
+/// A book changed on disk since it was read here is not written over (<see cref="ServiceListChangedException"/>).
 /// 경로 안전(무효 문자·예약명·경로 탈출 차단)은 WorshipListStore 와 공유하는 StoreFileNaming 에 위임한다.
-/// 디렉터리는 생성자 주입 가능(테스트는 임시 폴더 사용).
 /// </summary>
-public sealed class PraiseBookStore(string directory, ISettingsService? settings) : IPraiseBookStore
+public sealed class PraiseBookStore(string directory, ISettingsService? settings, Func<string?>? systemId = null) : IPraiseBookStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
-
     private readonly string _directory = directory ?? throw new ArgumentNullException(nameof(directory));
     private readonly ISettingsService? _settings = settings;
+    private readonly Func<string?> _systemId = systemId ?? WorshipListStore.AxicultussSystemId;
+
+    // The bytes of each book file as this app last read or wrote it (FullPath -> stamp).
+    private readonly Dictionary<string, string> _stamps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _sharedLock = new();
+    private (string WorkingFolder, string Directory)? _shared;
 
     public PraiseBookStore()
         : this(DefaultDirectory())
@@ -61,162 +73,136 @@ public sealed class PraiseBookStore(string directory, ISettingsService? settings
     private static string DefaultDirectory() => Path.Combine(ProductStorage.WpfProfileDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)),
         "PraiseBooks");
 
-    public async Task SaveAsync(string name, IReadOnlyList<PraiseBookIndexEntry> entries, CancellationToken cancellationToken = default)
+    /// <summary>The folder the books are in (created when missing). Throws IOException when the working folder cannot be reached.</summary>
+    public string ListDirectory()
+    {
+        if (_settings is null)
+        {
+            Directory.CreateDirectory(_directory);
+            return _directory;
+        }
+
+        var workingFolder = _settings.Current.General.WorkingFolder;
+        if (string.IsNullOrWhiteSpace(workingFolder)) throw new IOException(UiText.Get("PraiseBookStore", "NoWorkingFolder"));
+        // Once per working folder, as Axicultuss sets Gf.Paths.PraiseBookDir at start.
+        lock (_sharedLock)
+        {
+            if (_shared is { } known && string.Equals(known.WorkingFolder, workingFolder, StringComparison.OrdinalIgnoreCase)
+                && Directory.Exists(known.Directory)) return known.Directory;
+            var shared = ServiceListDocument.WorkingDirectory(Path.Combine(workingFolder, "Admin", "PraiseBooks"), ".esp");
+            WorshipListMigration.MoveAll(_directory, shared, ConvertOwnBook);
+            _shared = (workingFolder, shared);
+            return shared;
+        }
+    }
+
+    public Task SaveAsync(string name, IReadOnlyList<PraiseBookIndexEntry> entries, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(entries);
-        var path = ResolvePath(name);
-        Directory.CreateDirectory(_directory);
+        var rows = entries.ToArray();
+        // The file work (a working folder on a NAS too) stays off the UI thread.
+        return Task.Run(() =>
+        {
+            var path = ResolvePath(name);
+            try
+            {
+                var existing = File.Exists(path) ? ServiceListDocument.ReadJson(File.ReadAllText(path)) : null;
+                // What this app does not keep (the header, the notes, folder names, newer fields) stays as the file has it.
+                var document = new ServiceListDocument(ServiceListDocument.CurrentVersion, existing?.SystemId ?? _systemId(),
+                    existing?.FormatData, existing?.Notes ?? "", [.. rows.Select(row => ToEntry(row, existing))]);
+                lock (_stamps)
+                {
+                    _stamps[path] = _stamps.TryGetValue(path, out var read)
+                        ? document.SaveIfUnchanged(path, read)
+                        : document.Save(path); // never opened here: an explicit save under this name
+                }
+            }
+            catch (Exception ex) when (ex is InvalidDataException or JsonException)
+            {
+                // A damaged or newer file is left for recovery, not written over.
+                throw new IOException(UiText.Format("PraiseBookStore", "FormatUnreadable", name), ex);
+            }
+        }, cancellationToken);
+    }
 
-        var dtos = entries.Select(e => new PraiseBookEntryDto(e.Title, e.Number, e.SongId)).ToArray();
-        var json = JsonSerializer.Serialize(dtos, JsonOptions);
-
-        // 원자적 쓰기 — temp 에 완전히 쓴 뒤 교체(저장 중 중단돼도 기존 찬양집 보존).
-        var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
-        await File.WriteAllTextAsync(tempPath, json, cancellationToken).ConfigureAwait(false);
-        File.Move(tempPath, path, overwrite: true);
+    // FrmMain writes a book entry as ItemID "D" + song id, Title1 the title, FormatData the number it shows.
+    private static ServiceListEntry ToEntry(PraiseBookIndexEntry row, ServiceListDocument? existing)
+    {
+        var itemId = "D" + row.SongId.ToString(CultureInfo.InvariantCulture);
+        var number = row.Number.ToString(CultureInfo.InvariantCulture);
+        var kept = existing?.Items.FirstOrDefault(e => e.ItemId == itemId && (row.SongId != 0 || e.Title == row.Title));
+        return kept is null ? new ServiceListEntry(itemId, row.Title, "", number) : kept with { Title = row.Title, FormatData = number };
     }
 
     public async Task<IReadOnlyList<PraiseBookIndexEntry>> LoadAsync(string name, CancellationToken cancellationToken = default)
     {
         var path = ResolvePath(name);
-        if (File.Exists(path))
+        byte[] bytes;
+        try { bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false); }
+        catch (FileNotFoundException) { return Array.Empty<PraiseBookIndexEntry>(); }
+        catch (DirectoryNotFoundException) { return Array.Empty<PraiseBookIndexEntry>(); }
+        lock (_stamps) _stamps[path] = ServiceListDocument.Stamp(bytes);
+        using var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        var text = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            var json = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
-            PraiseBookEntryDto[]? dtos;
-            try
-            {
-                dtos = JsonSerializer.Deserialize<PraiseBookEntryDto[]>(json, JsonOptions);
-            }
-            catch (JsonException)
-            {
-                // 손상/비-JSON 파일은 빈 목록으로 우아하게 처리(호출자 크래시 방지).
-                return Array.Empty<PraiseBookIndexEntry>();
-            }
-
-            dtos ??= [];
-            return dtos.Select(d => new PraiseBookIndexEntry(d.Title, d.Number, d.SongId)).ToList();
+            return ParseBook(text);
         }
-
-        var legacyPath = ResolveLegacyPath(name);
-        if (legacyPath is null || !File.Exists(legacyPath))
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or System.Xml.XmlException)
         {
+            // A damaged file opens empty (a save will not write over it).
             return Array.Empty<PraiseBookIndexEntry>();
         }
-
-        var xml = await File.ReadAllTextAsync(legacyPath, cancellationToken).ConfigureAwait(false);
-        return ParseLegacyEsp(xml);
     }
 
     public IReadOnlyList<string> ListNames()
     {
-        var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (!Directory.Exists(_directory))
-        {
-            foreach (var name in EnumerateLegacyNames())
-            {
-                names.Add(name);
-            }
-
-            return names.ToArray();
-        }
-
-        foreach (var name in Directory.GetFiles(_directory, "*.json")
-            .Select(Path.GetFileNameWithoutExtension)
-            .Where(n => !string.IsNullOrEmpty(n))
-            .Select(n => n!))
-        {
-            names.Add(name);
-        }
-
-        foreach (var name in EnumerateLegacyNames())
-        {
-            names.Add(name);
-        }
-
-        return names.ToArray();
+        string directory;
+        // A working folder on a dropped USB/NAS drive must not take the window down with it.
+        try { directory = ListDirectory(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+        return [.. Directory.GetFiles(directory, "*.json").Select(f => Path.GetFileNameWithoutExtension(f)).Order(StringComparer.OrdinalIgnoreCase)];
     }
 
     public void Delete(string name)
     {
         var path = ResolvePath(name);
-        if (File.Exists(path))
-        {
-            File.Delete(path);
-        }
+        if (File.Exists(path)) File.Delete(path);
+        lock (_stamps) _stamps.Remove(path);
+    }
 
-        var legacyPath = ResolveLegacyPath(name);
-        if (legacyPath is not null && File.Exists(legacyPath))
+    public void Rename(string oldName, string newName)
+    {
+        string from = ResolvePath(oldName), to = ResolvePath(newName);
+        StoreFileNaming.RenameList(from, to, null, null);
+        lock (_stamps)
         {
-            File.Delete(legacyPath);
+            if (!string.Equals(from, to, StringComparison.OrdinalIgnoreCase) && _stamps.Remove(from, out var stamp)) _stamps[to] = stamp;
         }
     }
 
-    public void Rename(string oldName, string newName) =>
-        StoreFileNaming.RenameList(ResolvePath(oldName), ResolvePath(newName), ResolveLegacyPath(oldName), ResolveLegacyPath(newName));
+    private string ResolvePath(string name) => StoreFileNaming.ResolveJsonPath(ListDirectory(), name, UiText.Get("PraiseBookStore", "Kind"));
 
-    private string ResolvePath(string name) => StoreFileNaming.ResolveJsonPath(_directory, name, UiText.Get("PraiseBookStore", "Kind"));
-
-    private IEnumerable<string> EnumerateLegacyNames()
+    // The shared format, an .esp text or XML (EswWorshipListParser reads all of them).
+    private static IReadOnlyList<PraiseBookIndexEntry> ParseBook(string? text)
     {
-        var legacyDirectory = LegacyDirectory();
-        if (legacyDirectory is null || !Directory.Exists(legacyDirectory))
-        {
-            return Array.Empty<string>();
-        }
-
-        return Directory.GetFiles(legacyDirectory, "*.json")
-            .Select(Path.GetFileNameWithoutExtension)
-            .Where(n => !string.IsNullOrEmpty(n))
-            .Select(n => n!);
-    }
-
-    private string? ResolveLegacyPath(string name)
-    {
-        var legacyDirectory = LegacyDirectory();
-        if (legacyDirectory is null || string.IsNullOrWhiteSpace(name))
-        {
-            return null;
-        }
-
-        var trimmed = name.Trim();
-        if (trimmed.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
-            || trimmed.Contains("..", StringComparison.Ordinal)
-            || trimmed.EndsWith('.'))
-        {
-            throw new ArgumentException(UiText.Format("PraiseBookStore", "InvalidName", name), nameof(name));
-        }
-
-        var full = Path.GetFullPath(Path.Combine(legacyDirectory, trimmed + ".json"));
-        var root = Path.GetFullPath(legacyDirectory);
-        var rootPrefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
-        if (!full.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ArgumentException(UiText.Format("PraiseBookStore", "NameOutsidePath", name), nameof(name));
-        }
-
-        return full;
-    }
-
-    private string? LegacyDirectory()
-    {
-        var workingFolder = _settings?.Current.General.WorkingFolder;
-        if (string.IsNullOrWhiteSpace(workingFolder))
-        {
-            return null;
-        }
-
-        return Axicultus.Module.ServiceListDocument.WorkingDirectory(Path.Combine(workingFolder, "Admin", "PraiseBooks"), ".esp");
-    }
-
-    private static IReadOnlyList<PraiseBookIndexEntry> ParseLegacyEsp(string? xml)
-    {
-        return EswWorshipListParser.ReadItems<PraiseBookIndexEntry>(xml, static (reference, title, _, format) =>
+        return EswWorshipListParser.ReadItems<PraiseBookIndexEntry>(text, static (reference, title, _, format) =>
         {
             title = title.Trim();
             if (title.Length == 0) return null;
             // The WinForms ESP writer puts the displayed song number in FormatData (subitem 5).
-            int.TryParse(format, System.Globalization.CultureInfo.InvariantCulture, out var songNumber);
+            int.TryParse(format, CultureInfo.InvariantCulture, out var songNumber);
             return new PraiseBookIndexEntry(title, songNumber, reference.SongId ?? 0);
         }, out _, out _);
+    }
+
+    // A book an older build kept in the profile folder: an array of { Title, Number, SongId }.
+    private ServiceListDocument ConvertOwnBook(byte[] bytes, string name)
+    {
+        using var json = JsonDocument.Parse(bytes);
+        if (WorshipListMigration.SharedFormat(json.RootElement) is { } shared) return shared;
+        var rows = json.RootElement.Deserialize<PraiseBookEntryDto[]>() ?? [];
+        return new ServiceListDocument(ServiceListDocument.CurrentVersion, _systemId(), null, "",
+            [.. rows.Select(d => ToEntry(new PraiseBookIndexEntry(d.Title, d.Number, d.SongId), null))]);
     }
 }

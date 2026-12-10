@@ -33,7 +33,9 @@ public partial class MainViewModelTests
         var store = new WorshipListStore(Path.Combine(temp.Root, "lists"));
         var selection = new BibleSelection("0;kr.db;;1;1;1;1;1;", "창세기 1:1");
         await store.SaveAsync("Sunday", [new LiveQueueItem("bible:" + selection.IdString, selection.Title, LiveItemKinds.Bible) { Lyrics = "태초에 하나님이" }]);
-        using var shell = CreateSut(settings: settings, worshipLists: store, seedSampleQueue: false);
+        // A list names the passage; its text comes from the Bible each time the list opens (FrmMain).
+        var bible = new BibleViewModel(settings, new Axicultus.Wpf.Tests.Library.BibleViewModelTests.FakeBibleRepository { ExpandedBody = "태초에 하나님이" });
+        using var shell = CreateSut(settings: settings, worshipLists: store, seedSampleQueue: false, bible: bible);
         shell.Bible.Versions.Add(new BibleVersion(0, "개역개정", "", "", "kr.db", "", 3, 100, false));
         shell.Library.Folders.Add(new SongFolderSummary(3, "말씀", true, 0,
             SlideLayout: new SongPageLayout(50, "Malgun Gothic", 8, 3, 3, 4, 1, 100, 0)));
@@ -1425,8 +1427,8 @@ public partial class MainViewModelTests
         vm.HasPendingWorshipListSave.Should().BeFalse();
 
         var reloaded = await new WorshipListStore(path).LoadAsync("주일");
-        reloaded.Select(item => item.Id).Should().Equal("first", "song:12");
-        reloaded[1].Lyrics.Should().Be("가사");
+        reloaded.Select(item => item.Title).Should().Equal("첫 항목", "찬양");
+        reloaded[1].Id.Should().Be("song:12", "the song's lyrics come from the database when the list opens");
     }
 
     [Fact]
@@ -2491,12 +2493,14 @@ public partial class MainViewModelTests
         sut.CurrentSessionNotes.Should().Be("turn page\nthen sing");
         await sut.SaveWorshipListAsync("Copy");
         sut.CurrentSessionNotes.Should().Be("turn page\nthen sing");
-        notes.SetNotes("Order", "edited");
-        await sut.OpenLegacySessionAsync("Order", xml);
+        // A named list keeps its notes in its file (FrmMain's list header), not in the profile's note files.
+        await sut.LoadWorshipListAsync("Order");
+        sut.SessionNotesEditor.SetNotes("Order", "edited").Should().BeTrue();
+        (await sut.SavePendingWorshipListChangesAsync()).Should().BeTrue();
+        await sut.LoadWorshipListAsync("Copy");
+        await sut.LoadWorshipListAsync("Order");
         sut.CurrentSessionNotes.Should().Be("edited");
-        notes.SetNotes("Order", "");
-        await sut.OpenLegacySessionAsync("Order", xml);
-        sut.CurrentSessionNotes.Should().BeEmpty();
+        sut.SessionNotesEditor.SetNotes("Order", "").Should().BeTrue();
         await sut.SaveWorshipListAsync("Copy");
         await sut.LoadWorshipListAsync("Copy");
         sut.CurrentSessionNotes.Should().BeEmpty();
@@ -2505,6 +2509,7 @@ public partial class MainViewModelTests
         sut.CurrentSessionNotes.Should().Be("turn page\nthen sing");
         sut.WorshipListHasUnsavedChanges.Should().BeTrue();
         notes.GetNotes("Copy").Should().BeEmpty();
+        notes.GetNotes("Order").Should().BeEmpty();
     }
 
     [Fact]
@@ -2688,8 +2693,8 @@ public partial class MainViewModelTests
         }
         await vm.LoadSelectedWorshipListCommand.ExecuteAsync(null);
         vm.CurrentWorshipListName.Should().Be("B");
-        vm.Queue.Select(i => i.Id).Should().Equal("other");
-        (await store.LoadAsync("A")).Select(i => i.Id).Should().Equal("second");
+        vm.Queue.Select(i => i.Title).Should().Equal("Other");
+        (await store.LoadAsync("A")).Select(i => i.Title).Should().Equal("Second");
     }
 
     [Fact]
@@ -2939,7 +2944,7 @@ public partial class MainViewModelTests
         vm.HasPendingWorshipListSave.Should().BeTrue("a reorder must reach the file when the list is closed or switched");
         await vm.LoadWorshipListAsync("수요");
 
-        (await new WorshipListStore(path).LoadAsync("주일")).Select(item => item.Id).Should().Equal("b", "a");
+        (await new WorshipListStore(path).LoadAsync("주일")).Select(item => item.Title).Should().Equal("B", "A");
     }
 
     [Fact]

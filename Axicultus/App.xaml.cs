@@ -105,7 +105,9 @@ public partial class App : Application
         services.AddSingleton<IMediaPlaybackService>(sp => sp.GetRequiredService<MediaPlaybackService>());
         services.AddSingleton<ILiveSafetyPrompt, WpfLiveSafetyPrompt>();
         services.AddSingleton<ICommandTelemetry, InMemoryCommandTelemetry>();
-        services.AddSingleton<IWorshipListStore>(sp => new WorshipListStore(Path.Combine(profileDirectory, "WorshipLists"), sp.GetRequiredService<ISettingsService>()));
+        // The lists are the shared files in the working folder; the profile folder's own lists of older builds move there once.
+        services.AddSingleton<IWorshipListStore>(sp => new WorshipListStore(Path.Combine(profileDirectory, "WorshipLists"),
+            sp.GetRequiredService<ISettingsService>(), Path.Combine(profileDirectory, "SessionNotes")));
         services.AddSingleton(_ => new WorshipSessionNotesService(Path.Combine(profileDirectory, "SessionNotes")));
         services.AddSingleton(_ => new RecentItemEdits(Path.Combine(profileDirectory, "recent-item-edits.json")));
         services.AddSingleton<IPraiseBookIndexService, PraiseBookIndexService>();

@@ -584,7 +584,7 @@ namespace Axicultus;
 				InItem.Type = "T";
 				InItem.Title = GetDisplayNameOnly(ref InFileName, UpdateByRef: false);
 				InItem.Type = "T";
-				InItem.CompleteLyrics = gfFileHelpers.LoadTextFile(InFileName);
+				InItem.CompleteLyrics = gfFileHelpers.TypedText(InItem, InFileName) ?? gfFileHelpers.LoadTextFile(InFileName);
 				InItem.Format.FormatString = InFormatString;
 				InItem.Capo = -1;
 				InItem.CurSlide = StartingSlide;
@@ -602,7 +602,7 @@ namespace Axicultus;
 				InItem.Type = "W";
 				InItem.Title = GetDisplayNameOnly(ref InFileName, UpdateByRef: false);
 				InItem.Type = "W";
-				InItem.CompleteLyrics = GetOfficeDocContents(InFileName);
+				InItem.CompleteLyrics = gfFileHelpers.TypedText(InItem, InFileName) ?? GetOfficeDocContents(InFileName);
 				InItem.Format.FormatString = InFormatString;
 				InItem.Capo = -1;
 				InItem.CurSlide = StartingSlide;
@@ -1111,7 +1111,8 @@ namespace Axicultus;
 
 		private static void ReplaceFont(ref Font target, Font replacement)
 		{
-			if (target != null && !ReferenceEquals(target, replacement))
+			// A font of the font caches (ReduceFontToFit and IncreaseFontToLargest return them) is shared: not disposed here.
+			if (target != null && !ReferenceEquals(target, replacement) && !IsSharedFont(target))
 			{
 				target.Dispose();
 			}

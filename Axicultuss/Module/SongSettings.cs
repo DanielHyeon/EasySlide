@@ -40,6 +40,10 @@ public class SongSettings : SongSettingsBase
 
     public SongLyrics[] Lyrics = new SongLyrics[4];
 
+    // a067: the "text" of the worship list entry this item was read from (a row typed in Axicultus, WPF, with no
+    // file behind it). Set together with Source = WorshipList and used only while Source is WorshipList.
+    public string ListEntryText;
+
     public void Initialise()
     {
         SetListViewColumns(LyricsAndNotationsList, 6);

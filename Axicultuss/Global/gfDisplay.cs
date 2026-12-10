@@ -1049,6 +1049,19 @@ internal unsafe partial class Gf
 			Alignment = StringAlignment.Far
 		};
 
+		// Fonts handed out by the font caches: every caller shares them, so none may dispose one (a disposed cached font made
+		// each later measure with it throw "Parameter is not valid", caught and measured as empty).
+		private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Font, object> SharedFonts = new();
+
+		private static Font Shared(Font font)
+		{
+			SharedFonts.AddOrUpdate(font, SharedFonts);
+			return font;
+		}
+
+		/// <summary>True for a font one of the font caches handed out (shared: never disposed by a caller).</summary>
+		internal static bool IsSharedFont(Font font) => font != null && SharedFonts.TryGetValue(font, out _);
+
 		private static class RenderingCache
 		{
 			private const int GlobalFontCacheSize = 128;
@@ -1084,7 +1097,7 @@ internal unsafe partial class Gf
 					size = 1f;
 				}
 				FontKey key = new(name, (int)size, style);
-				return Fonts.GetOrAdd(key, _ => new Font(name, size, style));
+				return Fonts.GetOrAdd(key, _ => Shared(new Font(name, size, style)));
 			}
 
 			public static Pen GetPen(Color color, float width)
@@ -1243,7 +1256,7 @@ internal unsafe partial class Gf
 				size = 1;
 			}
 			FontKey key = new(name, size, style);
-			return DisplayPanelFontCache.GetOrAdd(key, _ => new Font(name, size, style));
+			return DisplayPanelFontCache.GetOrAdd(key, _ => Shared(new Font(name, size, style)));
 		}
 
 		private static int MeasureStringWidthCached(Graphics g, string text, Font font, int maxWidth, float scale)

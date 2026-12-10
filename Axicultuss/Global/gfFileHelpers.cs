@@ -183,16 +183,7 @@ static class gfFileHelpers
         switch (itemType)
         {
             case "D":
-                title = Gf.RemoveMusicSym(DataUtil.Trim(item.Text));
-                // (the list shows the suffix in the UI language; older lists saved the English one)
-                foreach (string suffix in new[] { UiText.Get("FrmMain", "ItemNotFoundSuffix"), ERROR_ITEM_NOT_FOUND })
-                {
-                    if (DataUtil.Right(title, suffix.Length) == suffix)
-                    {
-                        title = DataUtil.Left(title, title.Length - suffix.Length);
-                        break;
-                    }
-                }
+                title = WithoutNotFoundSuffix(Gf.RemoveMusicSym(DataUtil.Trim(item.Text)));
                 folder = item.SubItems[7].Text;
                 break;
             case "B":
@@ -209,16 +200,61 @@ static class gfFileHelpers
         formatData = DataUtil.Trim(item.SubItems[2].Text);
     }
 
+    // The title as the list file had it: a song not found when the list was read shows a suffix that is not saved.
+    // (the list shows it in the UI language; older lists saved the English one, and praise books saved it once per
+    // save, so every one at the end goes)
+    internal static string WithoutNotFoundSuffix(string title)
+    {
+        for (bool cut = true; cut;)
+        {
+            cut = false;
+            foreach (string suffix in new[] { UiText.Get("FrmMain", "ItemNotFoundSuffix"), ERROR_ITEM_NOT_FOUND })
+            {
+                if (title.Length > suffix.Length && DataUtil.Right(title, suffix.Length) == suffix)
+                {
+                    title = DataUtil.Left(title, title.Length - suffix.Length);
+                    cut = true;
+                }
+            }
+        }
+        return title;
+    }
+
     private static void ExtractPraiseBookItemData(ListViewItem item, out string itemID, out string title, out string folder, out string formatData)
     {
         itemID = DataUtil.Trim(item.SubItems[3].Text);
-        title = Gf.RemoveMusicSym(DataUtil.Trim(item.SubItems[2].Text));
+        title = WithoutNotFoundSuffix(Gf.RemoveMusicSym(DataUtil.Trim(item.SubItems[2].Text)));
         folder = "";
         formatData = item.SubItems[5].Text;
     }
 
+    /// <summary>The "text" of the list entry a worship list row was read from (typed in Axicultus, WPF); null when none.</summary>
+    internal static string EntryText(ListViewItem row) => (row?.Tag as ServiceListEntry)?.Text?.Replace("\r\n", "\n");
+
+    /// <summary>The typed text of a text or Word row of the worship list whose file does not exist; null otherwise.</summary>
+    internal static string TypedText(SongSettings item, string fileName)
+        => item.Source == ItemSource.WorshipList && item.ListEntryText != null && !File.Exists(fileName) ? item.ListEntryText : null;
+
+    // A row read from a list keeps the fields this app does not use (Axicultus's, or a newer version's) while it is
+    // the same row: same ItemID and, for a file row ("P1", "T1"...), the same path. A format set here replaces the
+    // switched-off one Axicultus keeps.
+    internal static ServiceListEntry KeepUnusedFields(ServiceListEntry read, ServiceListEntry written) =>
+        read != null && read.ItemId == written.ItemId && (written.ItemId.StartsWith('D') || read.Title == written.Title)
+            ? read with
+            {
+                // A praise book row has no folder of its own here: the name the file had stays.
+                Title = written.Title, Folder = written.Folder is { Length: > 0 } ? written.Folder : read.Folder, FormatData = written.FormatData,
+                DisabledFormatData = read.FormatData == written.FormatData ? read.DisabledFormatData : null,
+            }
+            : written;
+
     public static bool SaveIndexFile(string InFileName, ListView InList, UsageMode InMode, bool SaveAllItems, string InFormatString, string InNotes)
+        => SaveIndexFile(InFileName, InList, InMode, SaveAllItems, InFormatString, InNotes, out _);
+
+    /// <param name="stamp">The stamp of the list file written (ServiceListDocument.Stamp); null for an XML file.</param>
+    public static bool SaveIndexFile(string InFileName, ListView InList, UsageMode InMode, bool SaveAllItems, string InFormatString, string InNotes, out string stamp)
     {
+        stamp = null;
         XmlTextWriter xtw = null;
         try
         {
@@ -234,10 +270,10 @@ static class gfFileHelpers
                             ExtractWorshipItemData(item, out id, out title, out folder, out format);
                         else
                             ExtractPraiseBookItemData(item, out id, out title, out folder, out format);
-                        entries.Add(new(id, title, folder, format));
+                        entries.Add(KeepUnusedFields(item.Tag as ServiceListEntry, new(id, title, folder, format)));
                     }
                 }
-                new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.Registration.SystemId, Gf.GetListFormat(InFormatString), InNotes, entries).Save(InFileName);
+                stamp = new ServiceListDocument(ServiceListDocument.CurrentVersion, Gf.Registration.SystemId, Gf.GetListFormat(InFormatString), InNotes, entries).Save(InFileName);
                 return true;
             }
             xtw = new XmlTextWriter(InFileName, Encoding.UTF8);

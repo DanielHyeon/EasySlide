@@ -36,4 +36,6 @@
   <data name="EntryAdded" xml:space="preserve"><value>찬양집 항목 추가: {0}</value></data>
   <data name="EntriesRemoved" xml:space="preserve"><value>찬양집 항목 삭제: {0}곡</value></data>
   <data name="Cleared" xml:space="preserve"><value>찬양집 목록을 비웠습니다.</value></data>
+  <data name="SavedAsCopy" xml:space="preserve"><value>'{0}'이(가) 여기서 연 뒤 Axicultuss에서 바뀌어 덮어쓰지 않았습니다. 이 찬양집은 '{1}'(으)로 저장했습니다.</value></data>
+  <data name="Failed" xml:space="preserve"><value>찬양집 '{0}': {1}</value></data>
 </root>

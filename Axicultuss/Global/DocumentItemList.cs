@@ -11,6 +11,7 @@ public sealed class DocumentItem
     public string Title = "";         // column 2
     public string IndexGroup = "";    // column 3
     public string NumberAndInfo = ""; // column 4: "<song number>><info>"; passed by ref to ExtractOneInfo
+    public string Text;               // a067: "text" of the worship list row's own entry (typed in Axicultus), or null
 }
 
 public sealed class DocumentItemList
