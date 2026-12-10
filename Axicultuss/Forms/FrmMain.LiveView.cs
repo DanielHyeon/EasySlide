@@ -251,7 +251,7 @@ public partial class FrmMain
     {
         var split = splitContainerOutput;
         if (split.Height <= 0 || panelOutputBottom.Width <= 0) return;
-        int chrome = split.Panel2.Height - panelOutputBottom.Height; // the live tool row, the status row and the next strip
+        int chrome = split.Panel2.Height - panelOutputBottom.Height; // the live tool row and the status row (the next slides and strip are under the column)
         int lyrics = FittedOutputLyricsHeight(split.Height, split.SplitterWidth, chrome, panelOutputBottom.Width, Gf.Monitors.Wide, LogicalToDeviceUnits(180));
         int most = split.Height - split.SplitterWidth - split.Panel2MinSize;
         if (most < split.Panel1MinSize) return;
@@ -308,11 +308,14 @@ public partial class FrmMain
         Disposed += (_, _) => _nextThumb.Image?.Dispose();
     }
 
-    // Docked before the output column and the caption tab that fill the column (docked from the back).
+    // Docked before the output column and the caption tab that fill the column (docked from the back): the strip at the
+    // bottom, the next item's slides over it, their grip over them (a076). Set again each time the slides show: a hidden
+    // control's window is made when it first shows, and WinForms then takes the windows' order as the controls' order.
     private void KeepNextStripOrder()
     {
         var column = splitContainer2.Panel2;
-        if (_nextStrip?.Parent == column) column.Controls.SetChildIndex(_nextStrip, column.Controls.Count - 1);
+        foreach (Control part in new Control[] { _nextSlidesGrip, _nextSlides, _nextStrip })
+            if (part?.Parent == column) column.Controls.SetChildIndex(part, column.Controls.Count - 1);
     }
 
     // The strip's buttons at the scale's button height (26 DIP), as wide as their text, in the middle of the strip (a066).
@@ -380,7 +383,7 @@ public partial class FrmMain
             + (slide == "" ? UiText.Get(nameof(FrmMain), "PanelSelected") : UiText.Format(nameof(FrmMain), "PanelSelectedAt", slide)));
         _nextSend.Text = UiText.Get(nameof(FrmMain), live ? "SendAgainButton" : "NextSendButton");
         _nextSend.Enabled = preview.ItemID != "";
-        if (NextSlidesShown && !CaptionTabShown)
+        if (NextSlidesShown)
         {
             _nextKey = "slides"; // no thumbnail: the slides under the live picture show the preview item (the tick need not refresh it)
             return;

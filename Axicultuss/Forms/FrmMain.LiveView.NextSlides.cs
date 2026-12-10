@@ -18,8 +18,9 @@ using OfficeLib;
 namespace Axicultus;
 
 /// <summary>
-/// The next item's slides under the live picture while the preview column is collapsed (a066, operator 2026-12-10): the
-/// preview item's slides as thumbnails in one row (the default) or two. The grip over them: dragged up, two rows; down,
+/// The next item's slides under the live picture while the preview column is collapsed (a066, operator 2026-12-10; a076:
+/// under the whole output column, over the next strip, so under the caption tab too): the preview item's slides as
+/// thumbnails in one row (the default) or two. The grip over them: dragged up, two rows; down,
 /// one; a double click toggles (saved). They behave as the preview column's thumbnails (the same handlers): a click picks
 /// the preview slide (highlighted), a double click does what it does there. A text item's slides are drawn from a copy of
 /// the preview item into a screen of their own, a few at a time between the operator's input (those in view first, never
@@ -100,7 +101,7 @@ public partial class FrmMain
 
     private void BuildNextSlides()
     {
-        var area = splitContainerOutput.Panel2;
+        var area = splitContainer2.Panel2; // a076: under the whole output column, over the next strip, so they show under the caption tab too
         _nextSlidesGrip = new Panel
         {
             Name = "nextSlidesGrip", Dock = DockStyle.Bottom, Height = LogicalToDeviceUnits(8), Cursor = Cursors.SizeNS, Visible = false,
@@ -138,7 +139,7 @@ public partial class FrmMain
             AccessibleName = UiText.Get(nameof(FrmMain), "NextSlidesName"),
         };
         area.Controls.AddRange([_nextSlidesGrip, _nextSlides]);
-        KeepNextSlidesOrder();
+        KeepNextStripOrder();
         _nextSlideRows = RegUtil.GetRegValue("settings", Reg_NextSlideRows, 1) == 2 ? 2 : 1;
         _nextSlideSize = NextSlideSize(OutputSlideSize());
         _nextSlidesTimer.Tick += (_, _) => Guard("draw the next item's slides", DrawNextSlides);
@@ -149,15 +150,6 @@ public partial class FrmMain
             DropUnsavedNextSlides();
         };
         PlaceNextSlides();
-    }
-
-    // Docked in reverse z-order: the slides at the bottom (the next strip is under the whole column, a073), the grip over them. Set again each time
-    // they show: a hidden control's window is made when it first shows, and WinForms then takes the windows' order
-    // as the controls' order, which put the grip under the slides.
-    private void KeepNextSlidesOrder()
-    {
-        var area = splitContainerOutput.Panel2;
-        foreach (Control part in new Control[] { _nextSlidesGrip, _nextSlides }) area.Controls.SetChildIndex(part, area.Controls.Count - 1);
     }
 
     /// <summary>At close, before the session folder is deleted: no more drawing, the drawing screen and copy released.</summary>
@@ -179,15 +171,16 @@ public partial class FrmMain
         FitOutputPicture();
     }
 
-    // Shown with the preview column collapsed (not in the praise-book mode): the strip's thumbnail is then hidden.
+    // Shown in the worship mode (not in the praise-book mode), under the live tab and the caption tab alike (a076): the
+    // strip's thumbnail only while they are hidden.
     private void PlaceNextSlides()
     {
         bool shown = NextSlidesShown;
-        var area = splitContainerOutput.Panel2;
+        var area = splitContainer2.Panel2;
         area.SuspendLayout();
         _nextSlidesGrip.Visible = _nextSlides.Visible = shown;
-        KeepNextSlidesOrder();
-        _nextThumb.Visible = !shown || CaptionTabShown; // (under the caption tab the slides are hidden with the output column)
+        KeepNextStripOrder();
+        _nextThumb.Visible = !shown;
         if (_nextSlides.WrapContents != _nextSlideRows > 1)
         {
             // Scrolled, the panel lays out in its whole scrolled area (one row's width, or the rows' height): wrapped in
