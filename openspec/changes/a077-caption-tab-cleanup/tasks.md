@@ -87,3 +87,16 @@ Start from main after a076 is merged and archived. Both apps. Most of the captio
 ## 6. Results
 
 - [ ] 6.1 Write the results in Korean below: every run with its time, PASS/FAIL counts and real-data lines, the gallery path, and the commit list.
+
+### 6.2 main(3f1ebc49)에서의 실행 — 새 확인이 빨간지
+
+| 실행 | 시각 (2026-12-11) | 결과 | 실제 데이터 |
+|---|---|---|---|
+| 1 Axicultuss `a077-base-ss1` (captiontab,liveview,gallery) | 05:51:17–05:58:12 | 새 확인 20개 FAIL(의도한 대로), 옛 확인 FAIL 0 | 비교한 항목 모두 `unchanged` |
+| 2 Axicultus(WPF) `a077-base-wpf1` (captiontab,liveview,gallery) | 05:59:50–06:05:09 | **불완전.** 새 확인 4개 FAIL(줄·헤더). 자막 탭 공용 확인은 돌지 않음(세 쪽 이상인 항목을 앞 8개에서 못 찾아 단계가 일찍 끝남, 하네스 수정 실수). 옛 확인 2개 FAIL(그림 `chords`, `region2`: 자막 탭이 열린 채 liveview가 시작된 탓으로 보임, 다시 돌려 확인) | 실행기가 비교한 항목 `unchanged`. `%APPDATA%\Axicultuss`, `C:\EasiSlides` 전체, `D:\예배자료`, 레지스트리는 그때 실행기가 비교하지 않았고, 실행 뒤 따로 잰 해시가 실행 1 끝의 값과 같음 |
+| 2 다시 Axicultus(WPF) `a077-base-wpf2` (captiontab,liveview,gallery) | 06:12:28–06:18:22 | 새 확인 21개 FAIL(의도한 대로. 공용 16, 줄·헤더 5: "줄 끄기"는 두 단계에서 한 번씩), 옛 확인 FAIL 0. `chords`, `region2`도 PASS: 앞 실행의 두 FAIL은 자막 탭이 열린 채 liveview가 시작된 탓이 맞음 | 넓힌 목록(8개 폴더, 레지스트리 3개) 모두 `unchanged` |
+
+실행 1의 새 확인 20개 구분(실행 2 다시의 21개도 같은 확인이다):
+
+- **동작이 달랐던 것 (7)**: 자막만 넘김일 때 찬양에서 "다음"이 쪽을 넘기지 않음(위험 1) / Space가 자막을 숨김(위험 2) / 마지막 쪽에서 "이전"도 넘기지 않음 / 썸네일 줄이 처음부터 보임 / 자막 설정 창에 "ATEM 자막" 카드가 있음 / ATEM 버튼 이름이 "카메라 1~4", 톱니가 "ATEM 연결 설정" / ATEM 설정 창에 카드가 없음
+- **컨트롤이나 글이 없던 것 (13)**: 위치와 항목 이름 / 빨간 까닭 줄 / 넘기는 범위 막대 / 막대가 저장값을 따름 / 이름표와 "복구…" / 상태 칩 / "모양" 접기 / 겹침 경고 켜짐(위험 3) / 겹침 경고 꺼짐 / ATEM 상태 점 / 보기 메뉴의 썸네일 줄 항목 / 항목 설정 헤더 "지금 송출 중" / 헤더 "다음 송출(F11)"
