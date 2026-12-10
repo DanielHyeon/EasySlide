@@ -24,6 +24,8 @@
 
 ### 바뀐 것
 - Axicultuss: 축소판 줄과 손잡이를 `splitContainer2.Panel2`(송출 열 전체)로 옮겼다. 도킹 순서는 뒤에서부터 손잡이, 축소판 줄, 다음 항목 줄이다(`KeepNextStripOrder`). 자막 탭에서도 보이고, `_nextThumb`는 늘 보인다(운영자 결정 2026-12-10). `RefreshNextStrip`은 자막 탭에서도 축소판 줄을 채우고, 작은 그림은 늘 미리보기 그림을 그린다(자막 탭에서도 숨은 송출 그림이 아니라 미리보기 항목의 그림).
+- Axicultuss 작은 그림의 검은 칸(버그, a073부터): 작은 그림을 `PreviewScreen.DrawToBitmap`으로 찍었는데, a073부터 `PreviewScreen`은 접힌 미리보기 열 안에 있어 창 핸들이 만들어지지 않는다. 그래서 `RefreshNextStrip`이 늘 그리기 전에 돌아갔고, 작은 그림 칸은 자기 배경색(검정)만 보였다. 배포된 bd4db12a도 자막 탭과 찬양집 모드에서 이 검은 칸을 보인다(축소판 줄이 보일 때는 작은 그림이 숨어 있어 가려졌다). a076-ss9에서 늘 보이게 하자 드러났다. 고침(1b8dc9f2): 작은 그림은 축소판 줄이 그린 미리보기 장의 그림(메모리나 파일)이고, PowerPoint 항목은 내보낸 그림, 축소판 줄이 없을 때(찬양집 모드)는 같은 방식(`DrawSlidePicture`)으로 한 번 그린다. 아직 안 그려졌으면 그림 없이 두고 다음 틱(600 ms)에 다시 본다. 3초마다 다시 찍기는 PowerPoint 항목만 한다.
+- 하네스 검사(39db92c7): 작은 그림은 가장 흔한 색에서 벗어난 화소가 0.5 % 이상이어야 한다(한 색 그림은 실패). 실행마다 먼저 검정 단색과 채움 단색이 실패하는지 본다. Axicultuss는 열쇠가 미리보기 항목과 장에 맞는지도 본다.
 - Axicultuss 자막 탭에서 축소판을 누르면: 축소판도, 미리보기 가사 칸도 키보드를 가져가지 않는다(`KeyboardActionHandler`, `LyricsSlidePanel.Highlight(takeFocus)`). Tab 키로도 축소판에 가지 않는다(TabStop). 설정 패널의 PPT 축소판은 전처럼 키보드를 가져간다.
 - Axicultuss 송출 그림 맞추기: 자막 탭에 가려진 열은 맞추지 않고 남겨 두었다가(`_fitOutputWhenShown`) 라이브 탭이 보일 때 한 번 맞춘다. 자막이 끝날 때(`StopCaptions`)에도 남은 맞추기를 한다. 자막 탭에서 닫으면 저장할 값을 계산한다. 아무것도 보이지 않고(`OutputLyricsToSave`), 숨길 때 기록한 열 안의 다른 줄 높이와 여백을 쓴다.
 - WPF: `OutputColumnHost`가 6줄이 되었다(자막 줄, ATEM, 내용, 손잡이, 축소판 줄, 다음 항목 줄). 작은 그림의 OutputSplit 숨김 트리거와 IsNextSlidesShown 숨김 트리거를 뺐다(작은 그림은 늘 보이고, 미리보기 항목이 없을 때만 Hidden). 자막 탭에서는 축소판이 포커스를 받지 않는다(`Focusable`가 OutputSplit.IsVisible에 묶임). 숨은 동안의 다시 맞추기는 남겨 두었다가 라이브 탭에서 한다(`_refitOutputWhenShown`). 라이브 탭에서 축소판 줄 빈 곳을 누르면 전처럼 라이브 칸에 키보드가 간다.
@@ -44,16 +46,23 @@
 - a076-ss4 22:26~22:33, a076-ss5 22:35~22:42, a076-ss6 22:49~22:56: 각 1 FAIL (746 -> 745). ss5의 기록("이 단계에서 745, 남은 맞추기 없음")으로 첫 설명이 틀렸음을 확인했다.
 - a076-wpf3 22:43~22:49: 97 / 1. liveview search의 Esc 키보드 검사가 실패했다(keyboard 비어 있음). 그때 운영자가 VS Code에 입력 중이어서 창이 앞에서 밀린 것으로 본다. WPF 앱 코드는 wpf2와 같다. 더 강한 다시 맞추기 검사는 통과했다(399.2 -> 180, 라이브 탭과 같음).
 - a076-ss7 22:58~23:04: 149 / 2. 단계 기록으로 원인 단계를 찾았다(위).
-- a076-ss8 23:10~23:16: 151 PASS / 0 FAIL, exit 0 (최종). 닫기 검사: "outputLyricsHeightRatio 746 -> 745 (live list: SplitContainer's layout rounding at 983 px)". 실제 데이터 그대로.
+- a076-ss8 23:10~23:16: 151 PASS / 0 FAIL, exit 0 (작은 그림을 늘 보이기 전 최종). 닫기 검사: "outputLyricsHeightRatio 746 -> 745 (live list: SplitContainer's layout rounding at 983 px)". 실제 데이터 그대로.
+- 작은 그림을 늘 보이게 한 뒤(운영자 결정 2026-12-10):
+  - a076-ss9 23:49~23:55 (8c68a8e1): exit 1, 7 FAIL. 5개는 작은 그림이 검은 칸(그림 없음, key '')이라서 실패: 위의 a073부터 있던 버그. 2개는 atem settings의 키보드/앞 창 검사(앞 창이 Chrome): 운영자의 Chrome·VS Code 사용 때문으로 보며, ss10에서는 다시 나지 않았다.
+  - a076-ss10 00:04~00:10 (1b8dc9f2, 39db92c7): 152 PASS / 0 FAIL, exit 0 (Axicultuss 최종). 작은 그림 내용 있음(212x119, 가장 흔한 색 62~68 %). 단색 자체 검사 PASS. 닫기: 746 -> 745(983 px에서의 SplitContainer 반올림, ss8과 같음).
+  - a076-wpf4 00:11~00:16: 94 PASS / 5 FAIL, exit 0. 5개 모두 작은 그림 검사: 화면에는 그림이 제대로 보였지만(captiontab-a076-slides.png), 검사가 테두리를 VisualBrush로 다시 그리면서 안쪽 VisualBrush가 검게 나왔다. 검사를 창 전체를 그려 잘라 보는 방식으로 고쳤다(b960e028). 끝날 때 "POWERPNT before=0 after=1": 실행이 띄운 PowerPoint가 아직 떠 있었다. 실행 뒤 최대 30초 기다리고, 남으면 FAIL과 exit 14, 절대 끄지 않게 했다(f79a113c).
+  - a076-wpf5 00:18~00:24 (b960e028, f79a113c): 99 PASS / 0 FAIL, exit 0. 작은 그림 내용 있음. "the run's PowerPoint exited 2 s after the harness", POWERPNT before=0 after=0.
+  - WPF 버그(d46ed7a2, a065부터): 다음 줄 제목의 툴팁 MultiBinding이 StringFormat을 ToolTip(Object)에 바로 써서 늘 비어 있었다(Binding Error 28, wpf5에서 369번). ToolTip 안 TextBlock에서 글자를 만들게 고쳤다. XAML 테스트와 하네스 검사(툴팁 글자에 종류와 n/m, 63952d59)를 넣었다.
+  - a076-wpf6 00:30~00:36 (d46ed7a2, 63952d59): 100 PASS / 0 FAIL, exit 0 (WPF 최종). 툴팁: "Song · Selected 1/2". nextTitle Binding Error 0번. PowerPoint는 하네스 2초 뒤 끝남, POWERPNT before=0 after=0.
 - 실제 데이터 줄은 모든 실행에서 unchanged였다(C:\Axicultuss, C:\Axicultus, C:\EasiSlides, D:\예배자료, %APPDATA%, %LOCALAPPDATA%, HKCU Axicultuss/Axicultus/EasiSlides).
 
 ### 테스트
-- Axicultuss.Tests 791 통과 / 2 건너뜀. Axicultus.Tests 4507 통과 / 22 건너뜀. Debug, Release 빌드 오류 0.
+- Axicultuss.Tests 791 통과 / 2 건너뜀. Axicultus.Tests 4507 통과 / 22 건너뜀. Debug, Release 빌드 오류 0 (d46ed7a2에서 다시 확인).
 - 새 단위 테스트: `LyricsSlidePanelTests.NavigateTakesTheKeyboardOnlyWhenAsked`. WPF XAML 테스트 두 개(`MainWindowCollapsedTests`, `LiveViewStage2Tests` D3)를 새 배치에 맞게 고쳤다.
 - 하네스 검사: 두 앱 captiontab "next slides" 단계. 배치, 다 그려짐, 작은 그림이 보이고 미리보기 항목의 그림이며 비어 있지 않음, 1줄·2줄에서 버튼과 작은 그림이 잘리지 않음, 누르기는 미리보기만 바꾸고 키보드·송출·자막·단계는 그대로, 1/2줄, 남겨 둔 맞추기와 닫을 때 저장되는 값을 본다.
 
 ### 그림
-- `artifacts\a076-gallery\index.html`: 두 앱, 라이브 탭과 자막 탭, 전(bd4db12a)과 후.
+- `artifacts\a076-gallery\index.html`: 두 앱, 라이브 탭과 자막 탭, 전(bd4db12a)과 후(Axicultuss a076-ss10, WPF a076-wpf6).
 
 ### 운영자/관리자 판단
 - 창이 낮을 때 자막 탭에서 축소판 2줄을 쓰면 자막 탭이 그만큼 줄어든다(단계 목록은 스크롤).
