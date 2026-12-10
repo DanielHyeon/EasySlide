@@ -4908,7 +4908,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         (List<string> Bodies, List<string> Labels, List<double> FontScales)> _songPages = [];
 
     // FontScales: the part of the font size each page is drawn with; below 1 where the font was reduced for a first line too high for a screen.
-    private (List<string> Bodies, List<string> Labels, List<double> FontScales)? GetSongPages(LiveQueueItem item)
+    // showChords: the global chord switch to cut with instead of the setting (the pages before it changed).
+    private (List<string> Bodies, List<string> Labels, List<double> FontScales)? GetSongPages(LiveQueueItem item, bool? showChords = null)
     {
         // gfLyrics.FitWholeLyricPage exempts type "B": a Bible passage flows over as many slides as it needs
         // whatever the Auto Text Overflow switch says, so it also gets a layout when its version gave none.
@@ -4924,13 +4925,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         bool regions = LyricsDisplayFormatter.HasRegion2(bible ? LyricsDisplayFormatter.GuardLiteralNotation(lyrics) : lyrics);
         string? format = item.UseIndividualFormatting ? item.FormatData : null;
         int panel = _settings.Get(AxicultusSettingKeys.PanelHeightPercent);
+        var display = ItemDisplayFormat.Read(format);
+        // gfSlides.GetOneScreen: with the chords shown every line keeps room for a chord line (NotationFontFactor),
+        // by the same switch the output draws them by (ResolveLiveProjection).
+        double notationFactor = display?.Flag(4) ?? showChords ?? _settings.Get(AxicultusSettingKeys.LyricsMonitorShowNotations)
+            ? _settings.Current.Operator.NotationPercent / 100d : 0;
         // The key holds what the measurement reads. Fields is left out: a two-version Bible layout gets a new
         // dictionary on every call (ResolveBibleLayout), which would make every key a new one. Of the fields, the
         // top of region 2 and the font a verse with region 2 only is cut with are read.
         var key = (lyrics, item.Sequence, layout with { Fields = null },
-            string.Join('|', layout.Field("Vpos1"), layout.Field("Size1"), layout.Field("FontName1"), layout.Field("BIU1")), format, SampleScreenHeight, panel);
+            string.Join('|', layout.Field("Vpos1"), layout.Field("Size1"), layout.Field("FontName1"), layout.Field("BIU1"), notationFactor), format, SampleScreenHeight, panel);
         if (_songPages.TryGetValue(key, out var pages)) return pages;
-        var display = ItemDisplayFormat.Read(format);
         List<double> fontScales = [];
         int? region2Top = regions ? display?.Top2 ?? layout.Integer("Vpos1") ?? 50 : null;
         if (regions && bible)
@@ -4942,12 +4947,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     LyricsDisplayFormatter.UnguardLiteralNotation(verse.Region1), LyricsDisplayFormatter.UnguardLiteralNotation(verse.Region2)))
                 .ToArray();
             var bodies = layout.PaginateRegions(verses, SongFormatData.Parse(format), SampleScreenHeight, panel, display?.Top1,
-                region2Top!.Value, fontScales);
+                region2Top!.Value, fontScales, notationFactor);
             pages = (bodies, bodies.ConvertAll(_ => ""), fontScales);
         }
         else
         {
-            var (bodies, labels) = layout.Paginate(lyrics, item.Sequence, SongFormatData.Parse(format), SampleScreenHeight, panel, display?.Top1, fontScales, region2Top);
+            var (bodies, labels) = layout.Paginate(lyrics, item.Sequence, SongFormatData.Parse(format), SampleScreenHeight, panel, display?.Top1, fontScales, region2Top, notationFactor);
             pages = (bodies, labels, fontScales);
         }
         if (_songPages.Count >= 4) _songPages.Clear();
@@ -9998,7 +10003,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.LyricsMonitorShowNotations.Id))
         {
-            RepublishLiveSongForBodyChange();
+            // Shown chords take room on every line: the pages are cut again (GetSongPages), and the preview and
+            // the output keep the line they showed first.
+            bool chordsShownBefore = !_settings.Get(AxicultusSettingKeys.LyricsMonitorShowNotations);
+            if (PreviewItem is { } preview)
+            {
+                int page = LyricsPageIndex;
+                RefreshLyricsPages(preview);
+                LyricsPageIndex = Math.Clamp(PageAtSameLine(preview, page, chordsShownBefore), 0, Math.Max(0, LyricsPageCount - 1));
+            }
+            RepublishLiveSongForBodyChange(chordsShownBefore);
+            RebuildOutputLyricsPages();
         }
 
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.ShowLyricsMonitorAlertBox.Id))
@@ -10013,7 +10028,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // 본문 재계산이 필요한 설정/편집이 바뀌었을 때, 현재 라이브 큐 항목을 현재 절 그대로 다시 송출한다.
     // 라이브가 아니거나, 라이브 항목이 큐에 없으면(공지 센티넬·고아) 아무것도 하지 않는다(안전).
-    private void RepublishLiveSongForBodyChange()
+    private void RepublishLiveSongForBodyChange(bool? chordsShownBefore = null)
     {
         if (_session.Current.State != LiveState.Active)
         {
@@ -10031,8 +10046,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // 실제 라이브 절(CurrentLyricsPageIndex)을 쓴다 — 송출 후 선택이 다음 항목으로 자동 이동(AdvanceSelectionAfterPublish)
         // 했을 수 있어, VM 값을 쓰면 엉뚱한 절(보통 0절)로 튀어 라이브 화면이 어긋난다.
         var livePageIndex = _session.Current.CurrentLyricsPageIndex;
+        if (chordsShownBefore is { } before) livePageIndex = PageAtSameLine(live, livePageIndex, before);
         var projection = ResolveLiveProjection(live with { LyricsPageIndex = livePageIndex });
         _session.GoLive(projection, monitorName);
+    }
+
+    // The page of the pages cut now that starts at or holds the first line of a page cut with the chords shown or
+    // hidden as before. Pages hold whole lines of the same text in the same order, so lines are counted.
+    private int PageAtSameLine(LiveQueueItem item, int page, bool chordsShownBefore)
+    {
+        if (GetSongPages(item, chordsShownBefore) is not { } before || GetSongPages(item) is not { Bodies.Count: > 0 } after
+            || page <= 0 || page >= before.Bodies.Count) return page;
+        static int Lines(string body) => Data.SongPageLayout.SplitRegions(body).Region1.Split('\n').Length;
+        int line = before.Bodies.Take(page).Sum(Lines);
+        for (int index = 0, start = 0; index < after.Bodies.Count; start += Lines(after.Bodies[index++]))
+            if (start + Lines(after.Bodies[index]) > line) return index;
+        return after.Bodies.Count - 1;
     }
 
     // ChangedKeys 에 특정 키 Id 가 들어 있는지(대소문자 무시). ContainsOperationalSetting 과 동일 규칙.

@@ -184,6 +184,21 @@ public class LyricRowHeightTests
     }
 
     [Fact]
+    public void Paginate_WithTheChordsShown_EveryLineKeepsRoomForAChordLine()
+    {
+        // gfSlides.GetOneScreen: the room is FS_Height / (LineSpacing + 0.05 + NotationFontFactor) with the chords shown,
+        // whether the lines have chords or not (a Bible passage too). 30 short lines, one verse.
+        string lyrics = "[1]\n" + string.Join("\n", Enumerable.Range(1, 30).Select(i => $"{i} 짧은 줄"));
+        var layout = Folder("Malgun Gothic", 40, 1);
+        var plain = layout.Paginate(lyrics, null, null, 540, 6).Bodies;
+        var withChords = layout.Paginate(lyrics, null, null, 540, 6, notationFactor: 0.75).Bodies;
+        withChords.Count.Should().BeGreaterThan(plain.Count);
+        // A page holds the lines its room has at 1.80 of a line each instead of 1.05.
+        double expected = plain[0].Split('\n').Length * 1.05 / 1.80;
+        withChords[0].Split('\n').Length.Should().BeInRange((int)expected - 1, (int)expected + 1);
+    }
+
+    [Fact]
     public void DefaultLayout_StepsRowsByTheGlobalSpacing()
     {
         StaHelper.RunOnSta(() =>

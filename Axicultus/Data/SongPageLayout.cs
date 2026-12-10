@@ -48,10 +48,11 @@ public sealed record SongPageLayout(int FontPoints, string FontName, int TopPerc
     /// takes as many of its lines as region 1 has on it (BuildSlidesReg2), which here are the same verses.
     /// </summary>
     /// <param name="fontScales">Receives, for each page, the part of the font size it is drawn with: below 1 when the font was reduced for a first verse too high for a screen.</param>
+    /// <param name="notationFactor">The part of a line a shown chord line takes (NotationFontFactor), 0 with the chords hidden.</param>
     internal List<string> PaginateRegions(IReadOnlyList<LyricsRegionPage> verses, SongFormatData? format,
-        double height, int panelPercent, int? itemTop, int region2Top, List<double>? fontScales = null)
+        double height, int panelPercent, int? itemTop, int region2Top, List<double>? fontScales = null, double notationFactor = 0)
     {
-        using var measure = new Measure(this, format, height, panelPercent, itemTop, region2Top);
+        using var measure = new Measure(this, format, height, panelPercent, itemTop, region2Top, notationFactor: notationFactor);
         List<string> pages = [];
         int first = 0;
         double used = 0;
@@ -111,7 +112,7 @@ public sealed record SongPageLayout(int FontPoints, string FontName, int TopPerc
         private readonly double _lineHeight;
         private Font? _reduced;
 
-        internal Measure(SongPageLayout layout, SongFormatData? format, double height, int panelPercent, int? itemTop, int? region2Top, bool second = false)
+        internal Measure(SongPageLayout layout, SongFormatData? format, double height, int panelPercent, int? itemTop, int? region2Top, bool second = false, double notationFactor = 0)
         {
             _graphics = Graphics.FromImage(_bitmap);
             var fontName = string.IsNullOrWhiteSpace(format?.FontName1) ? layout.FontName : format.FontName1;
@@ -135,8 +136,9 @@ public sealed record SongPageLayout(int FontPoints, string FontName, int TopPerc
             // region 2 has the body below its top, and no heading above it.
             double top = second ? top2 : height * Math.Clamp(itemTop ?? layout.TopPercent, 0, 100) / 100d + reservedHeading;
             double bottom = !second && region2Top != null ? top2 : bodyHeight;
-            // The line spacing of region 1 for both regions, as gfLyrics.GetOneScreen (FontSpacingFactor[0]).
-            AvailableHeight = (bottom - top) / (Math.Clamp(layout.LineSpacing, 0.5, 2) + 0.05);
+            // The line spacing of region 1 for both regions, as gfLyrics.GetOneScreen (FontSpacingFactor[0]), and with
+            // the chords shown the room of a chord line too (+ NotationFontFactor), whether the text has chords or not.
+            AvailableHeight = (bottom - top) / (Math.Clamp(layout.LineSpacing, 0.5, 2) + 0.05 + Math.Max(0, notationFactor));
             _lineHeight = _graphics.MeasureString("A", _font, new SizeF(_textWidth, 32000)).Height;
         }
 
@@ -204,8 +206,9 @@ public sealed record SongPageLayout(int FontPoints, string FontName, int TopPerc
     /// screens a verse has left over after its region 1 are kept whole.
     /// </summary>
     /// <param name="fontScales">Receives, for each page, the part of the font size it is drawn with: below 1 when the font was reduced for a first line too high for a screen.</param>
+    /// <param name="notationFactor">The part of a line a shown chord line takes (NotationFontFactor), 0 with the chords hidden.</param>
     internal (List<string> Bodies, List<string> Labels) Paginate(string lyrics, string? sequence,
-        SongFormatData? format, double height, int panelPercent, int? itemTop = null, List<double>? fontScales = null, int? region2Top = null)
+        SongFormatData? format, double height, int panelPercent, int? itemTop = null, List<double>? fontScales = null, int? region2Top = null, double notationFactor = 0)
     {
         var guarded = LyricsDisplayFormatter.GuardLiteralNotation(lyrics);
         // OnlyRegion2: the screen belongs to a verse that has no region 1.
@@ -224,8 +227,8 @@ public sealed record SongPageLayout(int FontPoints, string FontName, int TopPerc
                 }
             }
         }
-        using var measure1 = new Measure(this, format, height, panelPercent, itemTop, region2Top);
-        using var measure2 = screens.Exists(screen => screen.OnlyRegion2) ? new Measure(this, format, height, panelPercent, itemTop, region2Top, second: true) : null;
+        using var measure1 = new Measure(this, format, height, panelPercent, itemTop, region2Top, notationFactor: notationFactor);
+        using var measure2 = screens.Exists(screen => screen.OnlyRegion2) ? new Measure(this, format, height, panelPercent, itemTop, region2Top, second: true, notationFactor) : null;
         List<string> pages = [], pageLabels = [];
         foreach (var (label, screen, onlyRegion2) in screens)
         {
