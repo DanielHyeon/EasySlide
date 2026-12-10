@@ -103,10 +103,10 @@ internal static partial class Program
 
     private static int Run(string settings, string[] phases)
     {
-        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery")).ToArray();
+        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "livecam")).ToArray();
         if (phases.Length == 0 || unknown.Length > 0)
         {
-            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery)");
+            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, livecam)");
             return 5;
         }
         _phases = phases;
@@ -227,6 +227,7 @@ internal static partial class Program
                 if (_phases.Contains("editwindows")) await EditWindowsPhase(form);
                 if (_phases.Contains("showkeys")) await ShowKeysPhase(form);
                 if (_phases.Contains("liveview")) await LiveViewPhase(form);
+                if (_phases.Contains("livecam")) await LiveCamPhase(form);
                 if (_phases.Contains("gallery")) await GalleryPhase(form);
             }
             catch (Exception ex) { HarnessError("the run on the shown form", ex); }
