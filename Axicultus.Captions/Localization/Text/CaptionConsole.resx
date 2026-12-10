@@ -19,7 +19,7 @@
   <data name="ObsNotConnected" xml:space="preserve"><value>OBS not connected</value></data>
   <data name="Settings" xml:space="preserve"><value>Caption settings…</value></data>
   <data name="SettingsTip" xml:space="preserve"><value>OBS connection · camera · scene keys · browser source · recovery · PPT fine-tuning (ATEM: "ATEM settings" on the ATEM row)</value></data>
-  <data name="FollowScreen" xml:space="preserve"><value>Follow the screen</value></data>
+  <data name="FollowScreen" xml:space="preserve"><value>Follow screen</value></data>
   <data name="FollowScreenTip" xml:space="preserve"><value>Follows the PPT, song, Bible passage or text on the output screen (the output panel when not live) as the caption. While the show is not on the screen, an item picked in the worship list on the caption tab goes to the output panel.</value></data>
   <data name="DirectInput" xml:space="preserve"><value>Type it</value></data>
   <data name="Take" xml:space="preserve"><value>Send caption (Enter)</value></data>

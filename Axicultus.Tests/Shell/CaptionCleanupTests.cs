@@ -305,11 +305,13 @@ public sealed partial class CaptionConsoleTests
     // a077 review: the label before the four displays takes their room at the output column's least width (339 DIP in
     // Axicultuss): each choice still shows its whole text, in both languages.
     [Theory]
-    [InlineData("ko-KR")]
-    [InlineData("en-US")]
-    public Task TheDisplaysShowTheirWholeTextAtTheLeastWidth(string language) => FakeCaptionHost.WithConsole(async (console, _, _, _) =>
+    [InlineData("ko-KR", 339)]
+    [InlineData("en-US", 339)]
+    [InlineData("ko-KR", 300)] // the tab's own least width, in the WPF app
+    [InlineData("en-US", 300)]
+    public Task TheDisplaysShowTheirWholeTextAtTheLeastWidth(string language, double width) => FakeCaptionHost.WithConsole(async (console, _, _, _) =>
     {
-        SizeAsWindow(console, 339 + 16, 600);
+        SizeAsWindow(console, width + 16, 600);
         await Pump(console, 300);
         foreach (var choice in new[] { console.AutoShow, console.TextOnly, console.ScoreOnly, console.ScoreAndText, console.ScreenMode, console.DirectMode })
         {
