@@ -131,6 +131,8 @@ public class MainWindowCollapsedTests
         ((string?)Named("nextSend").Attribute("Content")).Should().Be("{Binding NextSendButtonText}");
         Named("nextHeading").ToString().Should().Contain("IsPreviewItemInOutput").And.Contain("Brush.Live.Active").And.Contain("Bold");
         Named("nextThumb").ToString().Should().NotContain("IsNextSlidesShown", "a076: shown also while the slides show (operator 2026-12-10)");
+        // The title's tooltip formats its text in a TextBlock (a StringFormat on ToolTip, an Object, failed: Binding Error 28).
+        Named("nextTitle").Descendants().Single(e => e.Name.LocalName == "MultiBinding").Parent!.Name.LocalName.Should().Be("TextBlock.Text");
     }
 
     [Fact]

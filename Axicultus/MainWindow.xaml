@@ -3627,11 +3627,18 @@
                     <TextBlock x:Name="nextPosition" DockPanel.Dock="Right" Margin="6,0,0,0" Text="{Binding PreviewNavigationPositionLabel}"
                                Foreground="{DynamicResource Brush.Text.Secondary}" />
                     <TextBlock x:Name="nextTitle" Text="{Binding PreviewPanelTitleText}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.Text.Primary}">
+                        <!-- (a StringFormat applies only to a string target: on ToolTip itself, an Object, the tooltip stayed empty) -->
                         <TextBlock.ToolTip>
-                            <MultiBinding StringFormat="{}{0} · {1}">
-                                <Binding Path="PreviewPanelSourceText" />
-                                <Binding Path="PreviewPanelStatusText" />
-                            </MultiBinding>
+                            <ToolTip>
+                                <TextBlock>
+                                    <TextBlock.Text>
+                                        <MultiBinding StringFormat="{}{0} · {1}">
+                                            <Binding Path="PreviewPanelSourceText" />
+                                            <Binding Path="PreviewPanelStatusText" />
+                                        </MultiBinding>
+                                    </TextBlock.Text>
+                                </TextBlock>
+                            </ToolTip>
                         </TextBlock.ToolTip>
                     </TextBlock>
                 </DockPanel>
