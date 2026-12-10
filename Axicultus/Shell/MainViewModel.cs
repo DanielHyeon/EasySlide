@@ -7399,6 +7399,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return SelectedItem;
     }
 
+    /// <summary>The row F11 brings to the preview after sending it (SendToOutputAndNextAsync), for its next slides drawn
+    /// ahead (a070); null when the preview stays or there is no row after it.</summary>
+    internal LiveQueueItem? RowAfterSend()
+    {
+        if (PreviewItem is not { } item) return null;
+        if (IsNonOrderPreview) return SelectedItem;
+        if (ReferenceEquals(item, SelectedItem) && IsPowerPointItem(item)) return null;
+        var index = IndexOfReference(item);
+        if (index < 0 && SelectedItem is not null) index = IndexOfReference(SelectedItem);
+        return index >= 0 && index < Queue.Count - 1 ? Queue[index + 1] : null;
+    }
+
+    /// <summary>The page cards the preview would show for <paramref name="item"/> (RebuildPreviewLyricsPages), at its
+    /// first page (a070: the next slides drawn ahead).</summary>
+    internal IReadOnlyList<OperatorLyricsPageCard> PreviewPagesOf(LiveQueueItem item) => BuildLyricsPageCards(item, 0, preview: true);
+
     private bool CanGoLive()
         => PreviewItem is not null && !HasPowerPointLimitViolation;
 

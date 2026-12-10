@@ -13,6 +13,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Axicultus.Core;
+using Axicultus.Interop;
 using Axicultus.Wpf.Rendering;
 using Axicultus.Wpf.Shell;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -33,9 +34,10 @@ public sealed partial class NextSlideThumb(int pageIndex) : ObservableObject
 // The grip over them: 12 DIP up two rows, down one; a double click toggles; saved (NextSlideRows). A click picks the
 // preview slide (highlighted), a double click does what it does in the preview column: nothing is sent.
 // A text item's slides are drawn as the preview draws them (its page projection, a sample screen of their own) from the
-// item as it was when its slides were asked for, one per tick at background priority (those in view first, never while
-// a send runs), kept for the last few items and drawn again when the text, format or paging changes. A PowerPoint item
-// shows the slide pictures its preview exported; any other item its preview picture.
+// item as it was when its slides were asked for, a few at a time at background priority between the operator's input
+// (those in view first, never while a send runs; a070), kept for the last few items and drawn again when the text, format
+// or paging changes. With nothing left to draw, the row F11 brings next is drawn ahead (a070). A PowerPoint item shows the
+// slide pictures its preview exported; any other item its preview picture.
 public partial class MainWindow
 {
     internal const double NextSlidesGripSnap = 12;
@@ -49,6 +51,9 @@ public partial class MainWindow
     private NextSlidesJob? _nextSlidesJob;
     private DispatcherTimer? _nextSlidesTimer;
     private bool _nextSlidesRefreshQueued;
+    private bool _nextSlidesContinued; // a drawing queued right after the last (the timer is the fallback)
+    private string? _aheadFor; // the preview item (its key) after which the next row was drawn ahead
+    private static readonly TimeSpan NextSlidesBudget = TimeSpan.FromMilliseconds(15); // a turn's drawing at most (and one slide more)
     private int _settingsRevision;
 
     /// <summary>How long the last item's slides took to draw (the harness reports it): null while they are drawn, zero
@@ -63,9 +68,13 @@ public partial class MainWindow
 
     internal bool IsDrawingNextSlides => _nextSlidesJob != null;
 
-    // The drawing of an item's slides: the item as asked for, its pages, and a sample screen of its own.
-    private sealed class NextSlidesJob(LiveQueueItem item, int[] pages, ImageSource?[] pictures, OutputWindowViewModel sample, FrameworkElement scene)
+    // The drawing of an item's slides: the item as asked for, its pages, and a sample screen of its own. Ahead: the next
+    // row, drawn into the cache only (no thumbnails, no times).
+    private sealed class NextSlidesJob(LiveQueueItem item, int[] pages, ImageSource?[] pictures, OutputWindowViewModel sample, FrameworkElement scene,
+        NextSlidesTimes times, bool ahead = false)
     {
+        internal NextSlidesTimes Times { get; } = times;
+        internal bool Ahead { get; } = ahead;
         internal LiveQueueItem Item { get; } = item;
         internal int[] Pages { get; } = pages;
         internal ImageSource?[] Pictures { get; } = pictures;
@@ -205,9 +214,15 @@ public partial class MainWindow
         var item = _viewModel.PreviewPanelItem;
         if (item is { Kind: LiveItemKinds.PowerPoint })
         {
-            StopNextSlides();
-            _nextSlidesKey = null;
-            NextSlidesFillTime = TimeSpan.Zero;
+            // (a text item's key differs: its slides are loaded when it comes; the next row drawn ahead goes on meanwhile)
+            if (_nextSlidesKey != $"P|{item.Id}")
+            {
+                StopNextSlides();
+                _nextSlidesKey = $"P|{item.Id}";
+                NextSlidesFillTime = TimeSpan.Zero;
+                NextSlidesTimes = new() { Visible = TimeSpan.Zero };
+            }
+            StartNextSlidesTimer();
             if (!ReferenceEquals(nextSlides.ItemsSource, _viewModel.PowerPoint.Thumbnails)) nextSlides.ItemsSource = _viewModel.PowerPoint.Thumbnails;
             ScrollToNextSlide(_viewModel.PowerPoint.Thumbnails.FirstOrDefault(slide => slide.IsCurrent));
             return;
@@ -216,7 +231,7 @@ public partial class MainWindow
         var pages = _viewModel.PreviewLyricsPages;
         string key = NextSlidesKey(item, pages, _settingsRevision, _viewModel.AudiencePlacement.Width, _viewModel.AudiencePlacement.Height, _viewModel.SampleScreenHeight);
         if (key != _nextSlidesKey) LoadNextSlides(item!, pages, key);
-        else _nextSlidesTimer?.Start(); // (stopped while hidden)
+        StartNextSlidesTimer(); // (stopped while hidden; with nothing to draw, the next row is drawn ahead)
         int current = pages.FirstOrDefault(page => page.IsCurrent)?.PageIndex ?? 0;
         NextSlideThumb? selected = null;
         foreach (var thumb in _nextSlideThumbs)
@@ -266,8 +281,19 @@ public partial class MainWindow
         NextSlidesFillTime = null;
         NextSlidesTimes.Visible = null;
         NextSlidesLongestDraw = TimeSpan.Zero;
+        _nextSlidesJob = NewNextSlidesJob(item, pages, pictures, NextSlidesTimes);
+    }
+
+    private NextSlidesJob NewNextSlidesJob(LiveQueueItem item, IReadOnlyList<OperatorLyricsPageCard> pages, ImageSource?[] pictures, NextSlidesTimes times, bool ahead = false)
+    {
         var sample = new OutputWindowViewModel(_outputRenderer, _settings);
-        _nextSlidesJob = new NextSlidesJob(item, [.. pages.Select(page => page.PageIndex)], pictures, sample, NextSlideScene(sample));
+        return new NextSlidesJob(item, [.. pages.Select(page => page.PageIndex)], pictures, sample, NextSlideScene(sample), times, ahead);
+    }
+
+    // The timer is the fallback (after a send, after input): while there is work and the thread is free, each turn queues
+    // the next at background priority, after input and rendering.
+    private void StartNextSlidesTimer()
+    {
         _nextSlidesTimer ??= NewNextSlidesTimer();
         _nextSlidesTimer.Start();
     }
@@ -275,7 +301,7 @@ public partial class MainWindow
     private DispatcherTimer NewNextSlidesTimer()
     {
         var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(30) };
-        timer.Tick += (_, _) => DrawNextSlide();
+        timer.Tick += (_, _) => DrawNextSlides();
         return timer;
     }
 
@@ -302,24 +328,49 @@ public partial class MainWindow
         if (slide != null && nextSlides.ItemContainerGenerator.ContainerFromItem(slide) is FrameworkElement container) container.BringIntoView();
     }
 
-    // One slide per tick: one in view first, then from the picked slide on, then from the first. Not while a send runs:
-    // F11 waits for one slide at most.
-    private void DrawNextSlide()
+    // Slides drawn for up to NextSlidesBudget a turn, the next one not started while input waits: one in view first, then
+    // from the picked slide on, then from the first. Not while a send runs: F11 waits for one slide at most. With the
+    // item's slides all drawn, the next row is drawn ahead.
+    private void DrawNextSlides()
     {
-        var job = _nextSlidesJob;
-        if (job == null || !_viewModel.IsNextSlidesShown)
+        if (!_viewModel.IsNextSlidesShown)
         {
             _nextSlidesTimer?.Stop();
             return;
         }
         if (_viewModel.IsSendRunning) return;
-        int index = NextSlideToDraw(job.Pictures);
+        if (_nextSlidesJob is not { } job)
+        {
+            if (!StartNextSlidesAhead()) _nextSlidesTimer?.Stop();
+            return; // drawn from the next turn
+        }
+        IdleWork.Run(() => job == _nextSlidesJob && _viewModel.IsNextSlidesShown && !_viewModel.IsSendRunning, () => DrawNextSlide(job),
+            NextSlidesBudget, IdleWork.InputWaiting);
+        if (_nextSlidesJob != null && !_nextSlidesContinued && !IdleWork.InputWaiting())
+        {
+            _nextSlidesContinued = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                _nextSlidesContinued = false;
+                DrawNextSlides();
+            });
+        }
+    }
+
+    // One slide of the job, shown at once. False when the job is done.
+    private bool DrawNextSlide(NextSlidesJob job)
+    {
+        int index = job.Ahead ? Array.IndexOf(job.Pictures, null) : NextSlideToDraw(job.Pictures);
         if (index < 0)
         {
-            NextSlidesFillTime = job.Clock.Elapsed;
-            Debug.WriteLine($"Next slides: {job.Pictures.Length} drawn in {job.Clock.ElapsedMilliseconds} ms");
-            StopNextSlides();
-            return;
+            if (!job.Ahead)
+            {
+                NextSlidesFillTime = job.Clock.Elapsed;
+                Debug.WriteLine($"Next slides: {job.Pictures.Length} drawn in {job.Clock.ElapsedMilliseconds} ms ({job.Times.Describe(NextSlidesFillTime)})");
+            }
+            job.Sample.Dispose();
+            _nextSlidesJob = null;
+            return false;
         }
         long started = Stopwatch.GetTimestamp();
         try { job.Pictures[index] = DrawSlidePicture(job, job.Pages[index]); }
@@ -328,14 +379,33 @@ public partial class MainWindow
             job.Pictures[index] = new DrawingImage(); // not drawn again: an empty frame
             Debug.WriteLine($"Next slide {index + 1} not drawn: {error.Message}");
         }
+        if (job.Ahead) return true;
         var took = Stopwatch.GetElapsedTime(started);
         if (took > NextSlidesLongestDraw) NextSlidesLongestDraw = took;
-        var times = NextSlidesTimes;
+        var times = job.Times;
         long shown = Stopwatch.GetTimestamp();
         if (index < _nextSlideThumbs.Count && _nextSlideThumbs[index].PageIndex == job.Pages[index]) _nextSlideThumbs[index].Image = job.Pictures[index];
         times.Show += Stopwatch.GetElapsedTime(shown);
         times.Drawn++;
         if (times.Visible == null && NextSlideInView(job.Pictures) < 0) times.Visible = job.Clock.Elapsed;
+        return true;
+    }
+
+    // With the preview item's slides all there, the row F11 brings next is drawn ahead into the cache, once per preview
+    // item: a paged text item only (a PowerPoint item shows its own thumbnails).
+    private bool StartNextSlidesAhead()
+    {
+        if (_aheadFor == _nextSlidesKey) return false;
+        _aheadFor = _nextSlidesKey;
+        if (_viewModel.RowAfterSend() is not { } next || LiveItemKindMatcher.IsPowerPoint(next.Kind)) return false;
+        var pages = _viewModel.PreviewPagesOf(next);
+        if (pages.Count == 0) return false;
+        string key = NextSlidesKey(next, pages, _settingsRevision, _viewModel.AudiencePlacement.Width, _viewModel.AudiencePlacement.Height, _viewModel.SampleScreenHeight);
+        if (key == _nextSlidesKey) return false;
+        var pictures = CachedNextSlides(key, pages.Count);
+        if (!pictures.Contains(null)) return false;
+        _nextSlidesJob = NewNextSlidesJob(next, pages, pictures, new NextSlidesTimes(), ahead: true);
+        return true;
     }
 
     // The first slide in view not drawn yet, or -1.
@@ -376,7 +446,7 @@ public partial class MainWindow
         scene.Measure(new Size(960, sceneHeight));
         scene.Arrange(new Rect(0, 0, 960, sceneHeight));
         scene.UpdateLayout();
-        NextSlidesTimes.Draw += Stopwatch.GetElapsedTime(started);
+        job.Times.Draw += Stopwatch.GetElapsedTime(started);
         started = Stopwatch.GetTimestamp();
         var dpi = VisualTreeHelper.GetDpi(this);
         int height = Math.Max(1, (int)Math.Round((NextSlideHeight - 6) * dpi.DpiScaleY));
@@ -385,7 +455,7 @@ public partial class MainWindow
         var bitmap = new RenderTargetBitmap(width, height, 96.0 * width / 960, 96.0 * height / sceneHeight, PixelFormats.Pbgra32);
         bitmap.Render(scene);
         bitmap.Freeze();
-        NextSlidesTimes.Shrink += Stopwatch.GetElapsedTime(started);
+        job.Times.Shrink += Stopwatch.GetElapsedTime(started);
         return bitmap;
     }
 
