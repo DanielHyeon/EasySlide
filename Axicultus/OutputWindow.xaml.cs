@@ -67,8 +67,15 @@ public partial class OutputWindow : Window, IOutputSurface
     {
         InitializeComponent();
         Loaded += (_, _) => UpdateScreenPower();
-        ContentArea.SizeChanged += (_, e) => CameraCaption.Fit(e.NewSize);
     }
+
+    // The parts of the shared scene (a075) the window animates and plays media in.
+    private System.Windows.Controls.Grid ContentArea => Scene.ContentArea;
+    private System.Windows.Controls.Image PreviousLayer => Scene.PreviousLayer;
+    private System.Windows.Controls.MediaElement OutputMediaElement => Scene.OutputMediaElement;
+    private System.Windows.Controls.Image OutputCameraImage => Scene.OutputCameraImage;
+    private System.Windows.Shapes.Rectangle OutputCameraBackdrop => Scene.OutputCameraBackdrop;
+    private System.Windows.Controls.Grid CameraPanelHost => Scene.CameraPanelHost;
 
     /// <summary>
     /// 출력 창의 MediaElement 를 실제 미디어 백엔드로 감싸 생명주기 브리지에 부착한다
