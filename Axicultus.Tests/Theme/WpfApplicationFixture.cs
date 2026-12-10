@@ -33,6 +33,9 @@ public sealed class WpfApplicationFixture : IDisposable
     }
 }
 
+// WPF reading one XAML resource on two threads at once can fail inside System.IO.Packaging (NullReferenceException in
+// PackagePart.IsStreamClosed): test classes that load the caption tab's XAML (CaptionConsole, CaptionTabStrip,
+// CameraCaptionView) on their own STA threads are in this collection so that they run one at a time (a071).
 [Xunit.CollectionDefinition("WPF Application")]
 public class WpfApplicationCollection : Xunit.ICollectionFixture<WpfApplicationFixture>
 {

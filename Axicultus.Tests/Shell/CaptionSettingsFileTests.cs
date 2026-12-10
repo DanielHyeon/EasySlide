@@ -20,6 +20,7 @@ namespace Axicultus.Wpf.Tests.Shell;
 /// (a file that cannot be read at all as the default settings), and the recovery of the worship order keeps a song's
 /// chords and capo.
 /// </summary>
+[Collection("WPF Application")] // loads caption XAML the caption tab tests load too (see WpfApplicationCollection)
 public sealed class CaptionSettingsFileTests
 {
     [Theory]

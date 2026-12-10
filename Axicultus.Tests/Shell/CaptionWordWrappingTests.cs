@@ -8,6 +8,7 @@ namespace Axicultus.Wpf.Tests.Shell;
 
 // A caption (a Bible passage, a text, lyrics) breaks its lines between words, not inside a Korean word: on the camera
 // screen and the console's previews as on the output screen's lyrics, and on the OBS page.
+[Collection("WPF Application")] // loads caption XAML the caption tab tests load too (see WpfApplicationCollection)
 public sealed class CaptionWordWrappingTests
 {
     [Fact]

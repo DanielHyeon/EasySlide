@@ -23,6 +23,7 @@ namespace Axicultus.Wpf.Tests.Shell;
 /// caption on air on it (for an ATEM keyer). The monitors are given (far off every real screen: a window shown on one is
 /// never seen, and this PC's own monitors play no part), and so are the main window's place and the output area.
 /// </summary>
+[Collection("WPF Application")] // loads caption XAML the caption tab tests load too (see WpfApplicationCollection)
 public sealed class CaptionKeyScreenTests
 {
     private const string Green = "#00FF00", Black = "#000000";
