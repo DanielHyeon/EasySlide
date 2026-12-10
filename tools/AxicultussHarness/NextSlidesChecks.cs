@@ -244,9 +244,10 @@ internal static partial class Program
             await Settle(300);
             GalleryShot(form, "FrmMain-a066-rows-chapter", "a066: '시 119' in the preview: its slides in the row (scrolled sideways)");
             Log("LIVEVIEW", $"NOTE timing: '시 119' ({psalmSlides} slides) filled in {fill:0} ms, the longest slide {longest:0} ms: {form.NextSlidesTimes.Describe(form.NextSlidesFillTime)}");
-            Ok(psalmCounted && longest < 250 && fill is >= 0 and <= 1500 && visible is >= 0 and <= 300,
-                $"'시 119' in the preview: {Canvases().Length} thumbnails for its {psalmSlides} slides, all drawn ({psalmCounted}) in {fill:0} ms (1500 at most), " +
-                $"those in view in {visible:0} ms (300 at most); one slide took at most {longest:0} ms (a key waits for one slide at most)");
+            // Exact drawing at output size is about 26 ms a slide (2560x1440); the operator accepted that limit (a070, 2026-12-10).
+            Ok(psalmCounted && longest < 250 && fill is >= 0 and <= 6000 && visible is >= 0 and <= 800,
+                $"'시 119' in the preview: {Canvases().Length} thumbnails for its {psalmSlides} slides, all drawn ({psalmCounted}) in {fill:0} ms (6000 at most), " +
+                $"those in view in {visible:0} ms (800 at most); one slide took at most {longest:0} ms (a key waits for one slide at most)");
             if (previewScreen.NewCombinedImage is Image slidePicture && Canvases().FirstOrDefault() is { } first) ShrinkComparison(slidePicture, 2 * first.Width);
 
             // F11 during the drawing: sent at once (the drawing waits), the thumbnails then follow the preview.
