@@ -33,5 +33,5 @@
 
 ## 4. 검사
 - [x] 4.1 두 앱 테스트, Debug·Release 빌드. (5·6 뒤 Axicultus.Tests 전체 실행은 하니스가 비었을 때 매니저 확인 뒤)
-- [ ] 4.2 하니스(격리 사본): WPF에서 고친 목록을 Axicultuss 하니스가 같은 내용으로 연다. 반대 방향도. 이전이 격리 사본에서 한 번만 일어난다. (확인 항목 준비됨, 하니스 실행은 매니저 신호 대기)
+- [x] 4.2 하니스(격리 사본, 2026-12-10): 두 앱을 같은 복사 작업 폴더(AxicultussHarness\iso\work, WPF 쪽은 접합점)에 두고 WinForms shareda → WPF shareda → WinForms sharedb → WPF sharedb. 이전 한 번(같은 이름은 `01.주일예배 (WPF)`, 원본 Migrated\, 영수증 1), 재시작 뒤 두 번째 이전 없음, 양방향 순서·메모·같은 제목 공지 둘의 각자 글·꺼 둔 서식·찬양책 제목과 번호, WPF의 바깥 변경 뒤 저장은 `(WPF)` 사본. 모두 PASS, 실제 데이터 그대로. (Axicultuss의 덮어쓰기 질문은 모달이라 하니스 밖, 단위 테스트로 확인)
 - [x] 4.3 리뷰(gstack → /code-review high), 고친 뒤 보고한다.

@@ -330,6 +330,8 @@ internal static partial class Program
                 case "rows": await Rows(); break;
                 case "showend": await ShowEnd(); break;
                 case "gallery": await Gallery(); break;
+                case "shareda": await SharedListPhase(false); break;
+                case "sharedb": await SharedListPhase(true); break;
                 default: Log("WARN", "unknown phase " + phase); break;
             }
             Summary("after-" + phase);
