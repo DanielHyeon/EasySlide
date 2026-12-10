@@ -49,22 +49,36 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public void Collapsed_ThePreviewPictureBesideTheLiveOne_IsSaved_AndShownOnlyWhileThePreviewIsCollapsed()
+    public void Collapsed_TheNextSlides_ShowWhileThePreviewIsCollapsed_InOneRowOrTwo_Saved()
     {
         using var temp = TempSettingsFolder.Create();
         var settings = temp.CreateSettings();
         using (var first = CreateSut(settings: settings))
         {
-            first.IsPreviewPairShown.Should().BeFalse("one line by default");
-            first.IsPreviewPairShown = true;
-            first.IsPreviewPairVisible.Should().BeFalse("the preview column is open");
+            first.NextSlideRows.Should().Be(1, "one row by default");
+            first.IsNextSlidesShown.Should().BeFalse("the preview column is open");
             first.IsPreviewPaneShown = false;
-            first.IsPreviewPairVisible.Should().BeTrue();
+            first.IsNextSlidesShown.Should().BeTrue();
+            first.NextSlideRows = 3;
+            first.NextSlideRows.Should().Be(2, "two rows at most");
         }
 
         using var again = CreateSut(settings: settings);
-        again.IsPreviewPairShown.Should().BeTrue();
-        again.IsPreviewPairVisible.Should().BeTrue();
+        again.NextSlideRows.Should().Be(2);
+        again.IsNextSlidesShown.Should().BeTrue();
+        settings.Set(AxicultusSettingKeys.MainNextSlideRows, 0);
+        using var low = CreateSut(settings: settings);
+        low.NextSlideRows.Should().Be(1, "one row at least");
+    }
+
+    [Fact]
+    public async Task Collapsed_TheGuardSaysWhileASendRuns()
+    {
+        var guard = new SendRepeatGuard(() => 0);
+        bool during = false;
+        await guard.RunAsync(() => { during = guard.Running; return Task.FromResult(true); });
+        during.Should().BeTrue();
+        guard.Running.Should().BeFalse();
     }
 
     [Fact]
@@ -74,13 +88,11 @@ public partial class MainViewModelTests
         sut.SelectedItem = sut.Queue[1];
         sut.NextStripHeading.Should().Be(UiText.Get("MainWindow", "NextLabel") + $" · 2/{sut.Queue.Count}");
         sut.NextSendButtonText.Should().Be(UiText.Get("MainWindow", "NextSendButton"));
-        sut.PreviewPairHeading.Should().Be(UiText.Get("MainWindow", "PreviewPairLabel"));
 
         await sut.PreviewToLiveCommand.ExecuteAsync(null);
 
         sut.NextStripHeading.Should().Be(UiText.Get("MainWindow", "NowLiveLabel") + $" · 2/{sut.Queue.Count}");
         sut.NextSendButtonText.Should().Be(UiText.Get("MainWindow", "SendAgainButton"));
-        sut.PreviewPairHeading.Should().Be(UiText.Get("MainWindow", "NowLiveLabel"));
     }
 
     [Fact]

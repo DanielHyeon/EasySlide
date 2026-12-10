@@ -21,7 +21,7 @@ public partial class MainWindow
     private void LiveView_Loaded(object sender, RoutedEventArgs e)
     {
         ApplyPreviewShown(_viewModel.IsPreviewPaneShown, refit: false);
-        ApplyPreviewPair(refit: false); // the saved split between the live list and the picture is kept at the start
+        NextSlides_Loaded(); // the saved split between the live list and the picture is kept at the start
         // A popup does not follow its window: the results close when the window moves, resizes or loses the keyboard.
         LocationChanged += (_, _) => UnifiedSearchPopup.IsOpen = false;
         SizeChanged += (_, _) => UnifiedSearchPopup.IsOpen = false;

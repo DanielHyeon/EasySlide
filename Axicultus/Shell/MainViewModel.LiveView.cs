@@ -42,8 +42,8 @@ public sealed partial class MainViewModel
     // a066: a collapsed panel or preview opens over the live view (peek) from its rail, without moving the live view.
     [ObservableProperty] private bool _isItemSettingsPeekOpen;
     [ObservableProperty] private bool _isPreviewPeekOpen;
-    // a066: under the collapsed preview, one line (the next strip) or two (the preview picture beside the live one).
-    [ObservableProperty] private bool _isPreviewPairShown;
+    // a066: under the collapsed preview, the next item's slides in one row (the default) or two.
+    [ObservableProperty] private int _nextSlideRows = 1;
 
     partial void OnIsItemSettingsPanelShownChanged(bool value)
     {
@@ -56,7 +56,7 @@ public sealed partial class MainViewModel
     {
         if (!_isApplyingOperationalSettings) _settings.Set(AxicultusSettingKeys.MainPreviewPaneShown, value);
         IsPreviewPeekOpen = false;
-        OnPropertyChanged(nameof(IsPreviewPairVisible));
+        OnPropertyChanged(nameof(IsNextSlidesShown));
     }
 
     partial void OnIsItemSettingsPeekOpenChanged(bool value)
@@ -72,10 +72,11 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(IsPeekOpen));
     }
 
-    partial void OnIsPreviewPairShownChanged(bool value)
+    // One row or two, no more (the grip, MainWindow.LiveView.NextSlides.cs).
+    partial void OnNextSlideRowsChanged(int value)
     {
-        if (!_isApplyingOperationalSettings) _settings.Set(AxicultusSettingKeys.MainPreviewPairShown, value);
-        OnPropertyChanged(nameof(IsPreviewPairVisible));
+        if (value is < 1 or > 2) NextSlideRows = Math.Clamp(value, 1, 2);
+        else if (!_isApplyingOperationalSettings) _settings.Set(AxicultusSettingKeys.MainNextSlideRows, value);
     }
 
     /// <summary>The panel's pages are on screen: pinned open, or opened over the live view.</summary>
@@ -83,8 +84,8 @@ public sealed partial class MainViewModel
 
     public bool IsPeekOpen => IsItemSettingsPeekOpen || IsPreviewPeekOpen;
 
-    /// <summary>The preview picture beside the live one: two lines chosen and the preview column collapsed.</summary>
-    public bool IsPreviewPairVisible => IsPreviewPairShown && !IsPreviewPaneShown;
+    /// <summary>The next item's slides under the live picture: with the preview column collapsed.</summary>
+    public bool IsNextSlidesShown => !IsPreviewPaneShown;
 
     /// <summary>Opens the collapsed panel over the live view, on the given page when one is given (the rail's buttons).</summary>
     public void OpenItemSettingsPeek(PreviewPanelMode? page = null)
@@ -133,6 +134,9 @@ public sealed partial class MainViewModel
     internal Func<long> SendGuardClock { get; set; } = () => Environment.TickCount64;
     private SendRepeatGuard? _nextSendGuard, _previousSendGuard;
 
+    /// <summary>An F11 or Shift+F11 send is running (the next slides' drawing waits).</summary>
+    internal bool IsSendRunning => _nextSendGuard?.Running == true || _previousSendGuard?.Running == true;
+
     private async Task GuardedSendAsync(bool next, Func<Task> send)
     {
         if (!IsSendRepeatGuarded)
@@ -159,7 +163,7 @@ public sealed partial class MainViewModel
     {
         IsItemSettingsPanelShown = _settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown);
         IsPreviewPaneShown = _settings.Get(AxicultusSettingKeys.MainPreviewPaneShown);
-        IsPreviewPairShown = _settings.Get(AxicultusSettingKeys.MainPreviewPairShown);
+        NextSlideRows = _settings.Get(AxicultusSettingKeys.MainNextSlideRows);
     }
 
     /// <summary>
@@ -187,16 +191,12 @@ public sealed partial class MainViewModel
     /// <summary>The strip's F11 button: "Send again (F11)" when the preview item is already live, else "Next send (F11)".</summary>
     public string NextSendButtonText => UiText.Get("MainWindow", IsPreviewItemInOutput ? "SendAgainButton" : "NextSendButton");
 
-    /// <summary>The label over the preview picture beside the live one: "Next (F11)", or "Live now".</summary>
-    public string PreviewPairHeading => UiText.Get("MainWindow", IsPreviewItemInOutput ? "NowLiveLabel" : "PreviewPairLabel");
-
     private void NotifyLiveViewProperties()
     {
         OnPropertyChanged(nameof(IsPreviewItemInOutput));
         OnPropertyChanged(nameof(LiveBadgeText));
         OnPropertyChanged(nameof(NextStripHeading));
         OnPropertyChanged(nameof(NextSendButtonText));
-        OnPropertyChanged(nameof(PreviewPairHeading));
     }
 
     /// <summary>The songs are read again at the next search (the search box opened anew).</summary>

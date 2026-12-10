@@ -463,9 +463,8 @@
   <data name="RailLive" xml:space="preserve"><value>라이브</value></data>
   <data name="NowLiveLabel" xml:space="preserve"><value>지금 송출 중</value></data>
   <data name="SendAgainButton" xml:space="preserve"><value>다시 송출 (F11)</value></data>
-  <data name="PreviewPairLabel" xml:space="preserve"><value>다음 (F11)</value></data>
-  <data name="OutputPairLabel" xml:space="preserve"><value>송출</value></data>
-  <data name="PairGripTip" xml:space="preserve"><value>끌어 올리면 송출 그림 옆에 미리보기 그림, 끌어 내리면 숨김(두 번 눌러도 전환)</value></data>
+  <data name="NextSlidesGripTip" xml:space="preserve"><value>끌어 올리면 슬라이드 두 줄, 끌어 내리면 한 줄(두 번 눌러도 전환)</value></data>
+  <data name="NextSlidesName" xml:space="preserve"><value>다음 항목의 슬라이드</value></data>
   <data name="UnifiedSearchPlaceholder" xml:space="preserve"><value>통합 검색 — 곡 · 성경 · 예배 순서 (Ctrl+K)</value></data>
   <data name="SearchGroupOrder" xml:space="preserve"><value>예배 순서</value></data>
   <data name="SearchGroupSong" xml:space="preserve"><value>곡</value></data>

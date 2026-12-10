@@ -68,6 +68,7 @@ public partial class MainWindow : Window
     private bool _waitingForWorshipListSave;
     private bool _discardWorshipListChangesOnClose;
 
+    private readonly IOutputRenderer _outputRenderer; // a066: the next slides draw with a sample of their own
     public OutputWindowViewModel PreviewSample { get; }
     public OutputWindowViewModel OutputSample { get; }
 
@@ -76,6 +77,7 @@ public partial class MainWindow : Window
         var renderer = services.GetRequiredService<IOutputRenderer>();
         _recentEdits = services.GetRequiredService<RecentItemEdits>();
         _settings = services.GetService<ISettingsService>();
+        _outputRenderer = renderer;
         PreviewSample = new OutputWindowViewModel(renderer, _settings);
         OutputSample = new OutputWindowViewModel(renderer, _settings);
         InitializeComponent();
@@ -582,7 +584,7 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainViewModel.IsPreviewPaneShown) && IsLoaded) ApplyPreviewShown(_viewModel.IsPreviewPaneShown);
         if (e.PropertyName == nameof(MainViewModel.IsItemSettingsPanelShown)) RefitOutputPictureSoon(); // a066
         ApplyPeek(e.PropertyName);
-        if (e.PropertyName == nameof(MainViewModel.IsPreviewPairVisible) && IsLoaded) ApplyPreviewPair(refit: true); // a066
+        NextSlides_PropertyChanged(e.PropertyName); // a066
         if (e.PropertyName is nameof(MainViewModel.IsAutoRotating) or nameof(MainViewModel.AutoRotateIntervalSeconds))
         {
             SyncAutoRotateTimer();
@@ -597,14 +599,24 @@ public partial class MainWindow : Window
             item = preview ? _viewModel.ProjectPreviewLyricsPage(item, _viewModel.LyricsPageIndex) : _viewModel.ProjectLyricsPage(item, item.LyricsPageIndex);
         var snapshot = !preview && _viewModel.Session.Current.State != LiveState.Off
             ? _viewModel.Session.Current
-            : item is null ? LiveSessionSnapshot.Off with { State = LiveState.Active }
+            : SampleSnapshot(item);
+        FitSample(sample);
+        sample.ApplySession(snapshot);
+    }
+
+    // A page drawn as the preview draws it (also the next slides', MainWindow.LiveView.NextSlides.cs).
+    private static LiveSessionSnapshot SampleSnapshot(LiveQueueItem? item)
+        => item is null ? LiveSessionSnapshot.Off with { State = LiveState.Active }
             : LiveSessionService.CreateSnapshot(LiveSessionSnapshot.Off,
                 item.UseIndividualFormatting ? item : item with { FormatData = null }, string.Empty, LiveState.Active, false, false);
+
+    // The sample screen: 960 wide at the output's shape, its background at the output's pixel size.
+    private void FitSample(OutputWindowViewModel sample)
+    {
         var placement = _viewModel.AudiencePlacement;
         var outputPixels = new Size(Math.Max(1, placement.Width), Math.Max(1, placement.Height));
         if (sample.BackgroundPixelSize != outputPixels || sample.Scene.Viewport.Width != 960 || sample.Scene.Viewport.Height != _viewModel.SampleScreenHeight || !sample.IsOutputOpen)
             sample.ApplyOutput(new OutputWindowState(true, null, new OutputWindowPlacement(0, 0, 960, _viewModel.SampleScreenHeight, true)), outputPixels);
-        sample.ApplySession(snapshot);
     }
 
     private void SyncAutoRotateTimer()

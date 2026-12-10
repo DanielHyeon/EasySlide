@@ -15,6 +15,9 @@ internal sealed class SendRepeatGuard(Func<long> clock)
     private long? _last;
     private bool _running;
 
+    /// <summary>A send is running (work that must not run inside one waits).</summary>
+    internal bool Running => _running;
+
     /// <summary>
     /// Runs the send unless it is dropped. send returns whether it sent something (one that throws counts as one).
     /// False when dropped or when nothing was sent.

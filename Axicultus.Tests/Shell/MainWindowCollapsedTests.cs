@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Xml.Linq;
+using Axicultus.Wpf.Shell;
 using FluentAssertions;
 using Xunit;
 
@@ -143,25 +144,52 @@ public class MainWindowCollapsedTests
         }
         ((string?)Named("nextSend").Attribute("Content")).Should().Be("{Binding NextSendButtonText}");
         Named("nextHeading").ToString().Should().Contain("IsPreviewItemInOutput").And.Contain("Brush.Live.Active").And.Contain("Bold");
-        Named("nextThumb").ToString().Should().Contain("IsPreviewPairVisible", "hidden with two lines");
+        Named("nextThumb").ToString().Should().Contain("IsNextSlidesShown", "hidden while the slides show");
     }
 
     [Fact]
-    public void Collapsed_TheTwoLines_ShowThePreviewPictureBesideTheLiveOne_AtItsSize()
+    public void Collapsed_TheNextSlides_LieUnderTheLivePicture_TheGripOverThem_TheStripUnder()
     {
-        var pair = Named("previewPair");
-        ((string?)pair.Attribute("Width")).Should().Contain("ElementName=ClassicOutputHolder");
-        ((string?)pair.Attribute("Height")).Should().Contain("ElementName=ClassicOutputHolder");
-        pair.ToString().Should().Contain("ClassicPreviewScene").And.Contain("IsPreviewPeekOpen", "the cell stays, empty, while the preview peeks");
-        ((string?)Named("previewPairLabel").Attribute("Text")).Should().Be("{Binding PreviewPairHeading}");
-        ((string?)Named("outputPairLabel").Attribute("Text")).Should().Be("{loc:Text MainWindow.OutputPairLabel}");
-        ((string?)Named("ClassicOutputSampleScreenHost").Attribute("Grid.Column")).Should().Be("1", "the live picture on the right");
-        var grip = Named("previewPairGrip");
+        // From the top: the live picture, the live message, the grip, the slides, the next strip (the bug a066 hit:
+        // the grip under the slides).
+        int Row(string name) => int.Parse((string)Named(name).Attribute("Grid.Row")!);
+        Row("ClassicOutputSampleScreenHost").Should().BeLessThan(Row("panelOutputLM1"));
+        Row("panelOutputLM1").Should().BeLessThan(Row("nextSlidesGrip"));
+        Row("nextSlidesGrip").Should().Be(Row("nextSlidesScroll") - 1, "the grip right over the slides");
+        Row("nextSlidesScroll").Should().Be(Row("nextStrip") - 1, "the strip right under them");
+        var rows = Named("ClassicOutputSlidePane").Descendants().First(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().ToList();
+        ((string?)rows[Row("ClassicOutputSampleScreenHost")].Attribute("Height")).Should().Be("*", "the picture takes the rest");
+        var grip = Named("nextSlidesGrip");
         ((string?)grip.Attribute("Height")).Should().Be("8");
         ((string?)grip.Attribute("Cursor")).Should().Be("SizeNS");
-        ((string?)grip.Attribute("ToolTip")).Should().Be("{loc:Text MainWindow.PairGripTip}");
-        grip.ToString().Should().Contain("IsPreviewPaneShown", "only while the preview is collapsed");
-        Code("MainWindow.LiveView.Pair.cs").Should().Contain("e.ClickCount > 1", "a double click toggles");
+        ((string?)grip.Attribute("ToolTip")).Should().Be("{loc:Text MainWindow.NextSlidesGripTip}");
+        foreach (var part in new[] { grip, Named("nextSlidesScroll") })
+            ((string?)part.Attribute("Visibility")).Should().Contain("IsNextSlidesShown", "only while the preview is collapsed");
+        string thumbnail = Named("nextSlides").ToString();
+        thumbnail.Should().Contain("NextSlide_Click").And.Contain("NextSlide_DoubleClick").And.Contain("IsCurrent").And.Contain("#005FB8");
+        string code = Code("MainWindow.LiveView.NextSlides.cs");
+        code.Should().Contain("e.ClickCount > 1", "a double click toggles");
+        code.Should().Contain("_viewModel.IsSendRunning", "no drawing while a send runs");
+        code.Should().Contain("DispatcherPriority.Background");
+        foreach (var gone in new[] { "previewPair", "previewPairGrip", "previewPairLabel", "outputPairLabel", "PreviewPairColumn" })
+            Document.Value.Descendants().Should().NotContain(e => (string?)e.Attribute(X + "Name") == gone);
+    }
+
+    [Fact]
+    public void Collapsed_TheNextSlides_AreDrawnAgain_WhenTheTextOrFormatChanges_NotTheSlide()
+    {
+        var item = new LiveQueueItem("song:1", "곡", LiveItemKinds.Song) { Lyrics = "[1]\none\n[2]\ntwo" };
+        OperatorLyricsPageCard[] pages = [new(0, "1", "1/2", "one", true), new(1, "2", "2/2", "two", false)];
+        string key = MainWindow.NextSlidesKey(item, pages, 0, 1920, 1080, 540);
+        key.Should().NotBeEmpty();
+        MainWindow.NextSlidesKey(item, [pages[0] with { IsCurrent = false }, pages[1] with { IsCurrent = true }], 0, 1920, 1080, 540)
+            .Should().Be(key, "another slide picked");
+        MainWindow.NextSlidesKey(item with { FormatData = "1>40>" }, pages, 0, 1920, 1080, 540).Should().NotBe(key, "the item's format");
+        MainWindow.NextSlidesKey(item, [pages[0], pages[1] with { BodyText = "three" }], 0, 1920, 1080, 540).Should().NotBe(key, "the text or paging");
+        MainWindow.NextSlidesKey(item, pages, 1, 1920, 1080, 540).Should().NotBe(key, "a setting");
+        MainWindow.NextSlidesKey(item, pages, 0, 1280, 1024, 768).Should().NotBe(key, "the output's size");
+        MainWindow.NextSlidesKey(null, pages, 0, 1920, 1080, 540).Should().BeEmpty();
+        MainWindow.NextSlideWidth(540).Should().Be(102, "54 DIP high at 16:9 and the frame");
     }
 
     [Fact]
@@ -179,14 +207,14 @@ public class MainWindowCollapsedTests
     }
 
     [Theory]
-    [InlineData(false, 100, 89, null)]  // one line, 11 up: stays
-    [InlineData(false, 100, 88, true)]  // 12 up: two lines
-    [InlineData(false, 100, 140, null)] // down from one line: stays (two is the most, one the least)
-    [InlineData(true, 100, 111, null)]
-    [InlineData(true, 100, 112, false)] // 12 down: one line
-    [InlineData(true, 100, 40, null)]   // up from two lines: stays
-    public void Collapsed_TheGrip_SnapsAfter12Dip_BetweenOneLineAndTwo(bool open, double from, double y, bool? next)
-        => MainWindow.NextPairState(open, from, y).Should().Be(next);
+    [InlineData(1, 100, 89, null)]  // one row, 11 up: stays
+    [InlineData(1, 100, 88, 2)]     // 12 up: two rows
+    [InlineData(1, 100, 140, null)] // down from one row: stays (two is the most, one the least)
+    [InlineData(2, 100, 111, null)]
+    [InlineData(2, 100, 112, 1)]    // 12 down: one row
+    [InlineData(2, 100, 40, null)]  // up from two rows: stays, no third
+    public void Collapsed_TheGrip_SnapsAfter12Dip_BetweenOneRowAndTwo(int rows, double from, double y, int? next)
+        => MainWindow.NextRowsAfterDrag(rows, from, y).Should().Be(next);
 
     [Theory]
     // 600 wide: the picture 540 x 405 (4:3), 15 under it, 100 of rows and 4 of splitter: 800 - 524 = 276 for the lyrics.
