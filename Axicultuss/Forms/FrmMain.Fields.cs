@@ -117,10 +117,6 @@ public partial class FrmMain : Form
 
     private string Splitter_FolderHeight = "FolderHeightRatio";
 
-    private string Splitter_OutputWidth = "OutputWidthRatio";
-
-    private string Splitter_PreviewLyricsHeight = "PreviewLyricsHeightRatio";
-
     private string Splitter_outputLyricsHeight = "outputLyricsHeightRatio";
 
     private string DragListView = "";

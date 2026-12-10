@@ -26,7 +26,8 @@
   - 결과: WPF `LiveViewStage2Tests`(D1~D7 구조), `MainWindowCollapsedTests`·`WinFormsMenuParityTests`·`MainViewModelTests.LiveView` 고침. Axicultuss `VerseMarksTests`(코드·머리글·위치), `LiveViewTests.TheNextStripShowsThePreviewSlidesPosition`. Axicultuss의 메뉴·띠·단추 동작은 하네스(3.4)가 확인한다.
 
 ## 2. 열 지우기
-- [ ] 2.1 Axicultuss: 열, 머리글, 막대, 덮어 보기, 보기 메뉴와 Ctrl+[, 폭 저장을 지운다. `PreviewScreen`은 화면 밖에 둔다. 축소판 줄은 예배 모드에서 늘 보인다.
+- [x] 2.1 Axicultuss: 열, 머리글, 막대, 덮어 보기, 보기 메뉴와 Ctrl+[, 폭 저장을 지운다. `PreviewScreen`은 화면 밖에 둔다. 축소판 줄은 예배 모드에서 늘 보인다.
+  - 결과: `splitContainer2.Panel1`을 늘 접는다(`HidePreviewColumn`). 미리보기 컨트롤(`PreviewScreen`, 송출 단추, 절 단추)은 접힌 패널 안에 상태를 지닌 채 남는다. 막대(`_previewRail`), 머리글 토글, 덮어 보기, 보기 메뉴 `Menu_PreviewPane`, `PreviewPaneShown`·`OutputWidthRatio`·`PreviewLyricsHeightRatio` 읽기와 저장을 지웠다. Ctrl+[는 삼키고 아무 일도 하지 않는다. 축소판 줄은 예배 모드에서 늘 보인다(`NextSlidesShown => _worshipMode`). 상태 줄의 미리보기 몫은 키보드 표시를 뺀 나머지의 절반으로 바꿨다.
 - [ ] 2.2 WPF: 같은 일. `ClassicPreviewScene`은 화면 밖에 둔다(축소판의 VisualBrush와 스타일 조회가 계속 동작하는지 확인).
 - [ ] 2.3 설정: 위 키를 더 읽지 않는다(지우지 않는다). 예전 설정 파일로 시작해도 문제없는지 테스트한다.
 - [ ] 2.4 쓰지 않게 된 resx 문구와 메뉴 문구를 지운다. 두 언어 검사(UiTextCoverageTests)를 통과한다.

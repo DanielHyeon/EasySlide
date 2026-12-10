@@ -65,7 +65,7 @@ public partial class FrmMain
 
     internal int NextSlideRows => _nextSlideRows;
 
-    private bool NextSlidesShown => !PreviewShown && _worshipMode;
+    private bool NextSlidesShown => _worshipMode; // a073: always in the worship mode (no preview column)
 
     // An item's slide pictures: null not drawn yet, "" none (it could not be drawn).
     private sealed record NextSlidesEntry(string Key, int Serial, string[] Paths);
