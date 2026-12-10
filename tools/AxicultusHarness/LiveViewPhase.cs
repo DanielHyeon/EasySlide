@@ -143,7 +143,7 @@ internal static partial class Program
         // The rail title is three runs: TextBlock.Text stays empty for inline content.
         string RailTitle() => string.Concat(Named<TextBlock>("previewRailTitle").Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text));
         string Strip() => $"picture {thumb.Visibility} visible={thumb.IsVisible} strip visible={Named<FrameworkElement>("nextStrip").IsVisible} "
-            + $"live column visible={Named<FrameworkElement>("ClassicOutputSlidePane").IsVisible} item=\"{_vm.PreviewPanelItem?.Title}\" pair={_vm.IsPreviewPairShown}/{_vm.IsPreviewPairVisible}";
+            + $"live column visible={Named<FrameworkElement>("ClassicOutputSlidePane").IsVisible} item=\"{_vm.PreviewPanelItem?.Title}\" next slides={Named<FrameworkElement>("nextSlidesScroll").IsVisible}";
         Check(nextTitle.Text == _vm.PreviewPanelTitleText && thumb.IsVisible && thumb.ActualWidth > 10,
             $"the strip shows the picked row \"{nextTitle.Text}\" with its picture ({thumb.ActualWidth:0}x{thumb.ActualHeight:0} DIP), heading \"{Named<TextBlock>("nextHeading").Text}\"");
         SaveWindowPicture(_main, "liveview-next.png");
@@ -212,35 +212,25 @@ internal static partial class Program
         await Settle(800);
         Check(menuCollapsed && panelBody.IsVisible, "the View menu item collapses and expands it");
 
-        // The preview: collapsed to its rail (title, F8 · F11 · →), the next strip's picture still drawn; the state saved.
+        // The preview: collapsed to its rail (title, F8 · F11 · →); its slides under the live picture, the strip's picture hidden; saved.
         Ctx("liveview preview");
         _vm.SelectedItem = _vm.Queue[1];
         await Settle(1500);
         Press(Named<ButtonBase>("previewToggle"));
         await Settle(1500);
         Check(!_vm.IsPreviewPaneShown && previewRail.IsVisible && previewColumn.ActualWidth < 40 && !settings.Get(AxicultusSettingKeys.MainPreviewPaneShown)
-                && RailTitle().Contains(_vm.PreviewPanelTitleText, StringComparison.Ordinal) && thumb.IsVisible,
-            $"the preview collapses to its rail ({previewColumn.ActualWidth:0} DIP) titled \"{RailTitle()}\", saved; the strip's picture still shown ({Strip()})");
+                && RailTitle().Contains(_vm.PreviewPanelTitleText, StringComparison.Ordinal) && !thumb.IsVisible && Named<FrameworkElement>("nextSlidesScroll").IsVisible,
+            $"the preview collapses to its rail ({previewColumn.ActualWidth:0} DIP) titled \"{RailTitle()}\", saved; its slides under the live picture, the strip's picture hidden ({Strip()})");
         SaveWindowPicture(_main, "liveview-preview-collapsed.png");
-        // a066: one line by default; two lines (the grip's double click) put the preview picture beside the live one at its
-        // size, the strip's thumbnail hidden; saved; back to one line.
-        var pair = Named<FrameworkElement>("previewPair");
-        var grip = Named<FrameworkElement>("previewPairGrip");
-        // One line keeps the pair (sized to the live picture) in a zero-width column: still IsVisible, so it is drawn only
-        // when its column has a width.
-        bool PairDrawn() => pair.IsVisible && Named<ColumnDefinition>("PreviewPairColumn").ActualWidth > 1;
-        Check(!_vm.IsPreviewPairShown && grip.IsVisible && !PairDrawn() && thumb.IsVisible && grip.ActualHeight is > 7 and < 9,
-            $"one line: the grip ({grip.ActualHeight:0} DIP) over the strip, its picture shown ({Strip()})");
-        Clicks(grip, 1, 2);
+        // a066: the next item's slides under the live picture (NextSlidesChecks); they end with the preview shown, so it is
+        // collapsed again on the second row for the rail's checks.
+        await NextSlidesChecks(Check, State);
+        Ctx("liveview preview");
+        _vm.SelectedItem = _vm.Queue[1];
         await Settle(1500);
-        var livePictureNow = Named<FrameworkElement>("ClassicOutputHolder");
-        Check(_vm.IsPreviewPairShown && PairDrawn() && !thumb.IsVisible && settings.Get(AxicultusSettingKeys.MainPreviewPairShown)
-                && Math.Abs(pair.ActualWidth - livePictureNow.ActualWidth) < 1 && Named<TextBlock>("previewPairLabel").Text == _vm.PreviewPairHeading,
-            $"two lines: \"{Named<TextBlock>("previewPairLabel").Text}\" {pair.ActualWidth:0}x{pair.ActualHeight:0} beside the live picture {livePictureNow.ActualWidth:0}x{livePictureNow.ActualHeight:0}, saved");
-        SaveWindowPicture(_main, "liveview-preview-pair.png");
-        Clicks(grip, 1, 2);
+        Press(Named<ButtonBase>("previewToggle"));
         await Settle(1500);
-        Check(!_vm.IsPreviewPairShown && !PairDrawn() && thumb.IsVisible && !settings.Get(AxicultusSettingKeys.MainPreviewPairShown), $"a double click again: one line ({Strip()})");
+        Check(!_vm.IsPreviewPaneShown, "collapsed again after the slides' checks");
         Press(Named<ButtonBase>("previewRailbtnToOutput"));
         await Settle(3000);
         Check(Out(_vm.Queue[1]), "the rail's F8 copies the preview to the output: " + State());
