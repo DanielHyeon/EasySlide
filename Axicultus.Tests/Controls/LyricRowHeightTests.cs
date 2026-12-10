@@ -30,7 +30,7 @@ public class LyricRowHeightTests
 
     private static double OutputPoints(int points, int width) => (int)(points * width / 960d);
 
-    private static SongPageLayout Folder(string font, int points, double lineSpacing, int region2Top = 40) =>
+    internal static SongPageLayout Folder(string font, int points, double lineSpacing, int region2Top = 40) =>
         new(points, font, 0, 5, 5, 0, lineSpacing, 100, 0)
         {
             Fields = new Dictionary<string, string>
