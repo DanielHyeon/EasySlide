@@ -60,7 +60,7 @@ public class ScreenshotRegressionTests
                 var image = BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgra32, null, colors, 8);
                 viewModel.ApplySession(new LiveSessionSnapshot(LiveState.Active, "Slide", "", false,
                     CurrentItemPreviewSource: image, CurrentItemPreviewPixelWidth: 2, CurrentItemPreviewPixelHeight: 2));
-                var area = (Grid)window.FindName("ContentArea");
+                var area = (Grid)((FrameworkElement)window.Content).FindName("ContentArea");
                 ((Grid)area.Parent).Children.Remove(area);
                 var host = new Border { Child = area, DataContext = viewModel };
                 host.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.DataBind);

@@ -2722,32 +2722,12 @@
                             MouseDown="ClassicKeyboardSurface_MouseDown">
                         <Grid ClipToBounds="True">
                             <Rectangle Fill="{Binding PreviewSample.BackgroundImageBrush, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="{Binding PreviewSample.BackgroundImageVisibility, RelativeSource={RelativeSource AncestorType=Window}}" />
-                            <ContentControl Style="{StaticResource LyricBodyHost}"
-                                            DataContext="{Binding PreviewSample, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            Margin="{Binding PreviewSample.BodyContentMargin, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            VerticalAlignment="{Binding BodyVerticalAlignment}">
-                                <TextBlock x:Name="ClassicPreviewLargeLyricsText"
-                                           DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
-                                           Tag="PreviewScreenLyrics"
-                                           Text="{Binding PreviewLyricsText, Converter={StaticResource LyricWordWrapping}}"
-                                           Visibility="{Binding HasPreviewLyricsText, Converter={StaticResource BoolToVis}}"
-                                           TextAlignment="{Binding PreviewSample.BodyTextAlignment, RelativeSource={RelativeSource AncestorType=Window}}"
-                                           TextWrapping="Wrap"
-                                           TextTrimming="CharacterEllipsis"
-                                           FontSize="{Binding PreviewSample.BodyFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
-                                           FontFamily="{Binding PreviewSample.BodyFontFamily, RelativeSource={RelativeSource AncestorType=Window}}"
-                                           FontWeight="{Binding PreviewSample.BodyFontWeight, RelativeSource={RelativeSource AncestorType=Window}}"
-                                           Foreground="{Binding PreviewSample.SceneForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
-                                           AutomationProperties.Name="Preview 큰 화면 본문" />
-                            </ContentControl>
-                            <TextBlock Text="{Binding PreviewNavigationPositionLabel}"
-                                       Visibility="{Binding PreviewSample.Scene.ShowLyricsPositionIndicator, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
-                                       Margin="20,0,0,18"
-                                       HorizontalAlignment="Left"
-                                       VerticalAlignment="Bottom"
-                                       Style="{StaticResource Type.Caption.Style}"
-                                       Foreground="{Binding PreviewSample.SceneForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
-                                       AutomationProperties.Name="Preview 큰 화면 위치" />
+                            <!-- a075: the output's own picture, laid out at the output's size and drawn smaller (Controls/OutputScene.xaml). -->
+                            <Viewbox Stretch="Fill" Visibility="{Binding HasPreviewLyricsText, Converter={StaticResource BoolToVis}}">
+                                <controls:OutputScene x:Name="ClassicPreviewOutputScene"
+                                                      DataContext="{Binding PreviewSample, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                      Width="{Binding SceneWidth}" Height="{Binding SceneHeight}" />
+                            </Viewbox>
                         </Grid>
                     </Border>
                     <rendering:SlidePreviewControl x:Name="ClassicPreviewLargeSlide"
@@ -3371,38 +3351,12 @@
                                                 </Style.Triggers>
                                             </Style>
                                         </Grid.Style>
-                                    <ContentControl Style="{StaticResource LyricBodyHost}"
-                                                    DataContext="{Binding OutputSample, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    Margin="{Binding OutputSample.BodyContentMargin, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    VerticalAlignment="{Binding BodyVerticalAlignment}">
-                                        <TextBlock x:Name="ClassicOutputLargeLyricsText"
-                                                   DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                   Tag="OutputScreenLyrics"
-                                                   Text="{Binding OutputLyricsText, Converter={StaticResource LyricWordWrapping}}"
-                                                   Visibility="{Binding HasOutputLyricsText, Converter={StaticResource BoolToVis}}"
-                                                   TextAlignment="{Binding OutputSample.BodyTextAlignment, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                   TextWrapping="Wrap"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   FontSize="{Binding OutputSample.BodyFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                   FontFamily="{Binding OutputSample.BodyFontFamily, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                   FontWeight="{Binding OutputSample.BodyFontWeight, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                   Foreground="{Binding OutputSample.SceneForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                   AutomationProperties.Name="Output 큰 화면 본문" />
-                                    </ContentControl>
-                                    <TextBlock Text="{Binding OutputNavigationPositionLabel}"
-                                               Visibility="{Binding OutputSample.Scene.ShowLyricsPositionIndicator, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
-                                               Margin="20,0,0,18"
-                                               HorizontalAlignment="Left"
-                                               VerticalAlignment="Bottom"
-                                               Style="{StaticResource Type.Caption.Style}"
-                                               Foreground="{Binding OutputSample.SceneForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
-                                               AutomationProperties.Name="Output 큰 화면 위치" />
-                                    <TextBlock Text="{Binding LiveBar.StateLabel}"
-                                               Margin="0,0,20,18"
-                                               HorizontalAlignment="Right"
-                                               VerticalAlignment="Bottom"
-                                               Style="{StaticResource Type.Caption.Style}"
-                                               Foreground="{Binding OutputSample.SceneForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                    <!-- a075: the output's own picture (Controls/OutputScene.xaml) at the output's size, drawn smaller. -->
+                                    <Viewbox Stretch="Fill" Visibility="{Binding HasOutputLyricsText, Converter={StaticResource BoolToVis}}">
+                                        <controls:OutputScene x:Name="ClassicOutputScene"
+                                                              DataContext="{Binding OutputSample, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                              Width="{Binding SceneWidth}" Height="{Binding SceneHeight}" />
+                                    </Viewbox>
                                     </Grid>
                                 </Grid>
                             </Border>

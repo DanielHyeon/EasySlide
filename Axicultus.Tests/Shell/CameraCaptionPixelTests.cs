@@ -76,7 +76,7 @@ public sealed class CameraCaptionPixelTests
         var window = new OutputWindow();
         try
         {
-            ((FrameworkElement)window.FindName("CameraCaption")).DataContext = session;
+            ((FrameworkElement)((FrameworkElement)window.Content).FindName("CameraCaption")).DataContext = session;
             var root = (Grid)window.Content;
             window.Content = null; // drawn on its own, never shown
             root.DataContext = scene;

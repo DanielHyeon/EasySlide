@@ -329,6 +329,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     internal OutputWindowPlacement AudiencePlacement => _output.Current.IsOpen ? _output.Current.Placement
         : new WindowPlacementService(_settings, _display).CreateOutputPlacement(SelectedOutputDisplay ?? OutputDisplay.PrimaryFallback, false);
 
+    /// <summary>The audience output as it is, or as it would open (a075: the main window draws its pictures at its size).</summary>
+    internal OutputWindowState AudienceState => _output.Current.IsOpen ? _output.Current
+        : new(true, SelectedOutputDisplay ?? OutputDisplay.PrimaryFallback, AudiencePlacement);
+
     /// <summary>
     /// Where the app shows an output or is set to (device pixels; the captions' key screen keeps off them): the audience
     /// output's window, the place the chosen output display puts it, and the stage monitor's window. (The media and the

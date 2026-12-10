@@ -204,7 +204,7 @@ public class TextFileProjectionTests
             Grid canvas = new() { DataContext = view };
             try
             {
-                var area = (Grid)window.FindName("ContentArea");
+                var area = (Grid)((FrameworkElement)window.Content).FindName("ContentArea");
                 var body = area.Children.OfType<ContentControl>().Single();
                 area.Children.Remove(body);
                 canvas.Children.Add(body);

@@ -6,11 +6,9 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 using Axicultus.Core;
 using Axicultus.Interop;
@@ -469,54 +467,33 @@ public partial class MainWindow
         return -1;
     }
 
-    // The page drawn as the preview draws it (RefreshSample), at the thumbnail's pixel size.
+    // The page drawn as the preview draws it (RefreshSample): the output's scene laid out at the output's size (a075), drawn
+    // at the thumbnail's pixel size.
     private ImageSource DrawSlidePicture(NextSlidesJob job, int page, double shownHeight = NextSlideHeight - 6)
     {
         long started = Stopwatch.GetTimestamp();
         FitSample(job.Sample);
         job.Sample.ApplySession(SampleSnapshot(_viewModel.ProjectPreviewLyricsPage(job.Item, page)));
-        double sceneHeight = Math.Max(1, _viewModel.SampleScreenHeight);
+        double sceneWidth = job.Sample.SceneWidth, sceneHeight = job.Sample.SceneHeight;
         var scene = job.Scene;
+        scene.Width = sceneWidth;
         scene.Height = sceneHeight;
-        scene.Measure(new Size(960, sceneHeight));
-        scene.Arrange(new Rect(0, 0, 960, sceneHeight));
+        scene.Measure(new Size(sceneWidth, sceneHeight));
+        scene.Arrange(new Rect(0, 0, sceneWidth, sceneHeight));
         scene.UpdateLayout();
         job.Times.Draw += Stopwatch.GetElapsedTime(started);
         started = Stopwatch.GetTimestamp();
         var dpi = VisualTreeHelper.GetDpi(this);
         int height = Math.Max(1, (int)Math.Round(shownHeight * dpi.DpiScaleY));
-        int width = Math.Max(1, (int)Math.Round(height * 960 / sceneHeight));
-        // Drawn at a lower resolution: the 960-wide scene comes out at the thumbnail's pixels.
-        var bitmap = new RenderTargetBitmap(width, height, 96.0 * width / 960, 96.0 * height / sceneHeight, PixelFormats.Pbgra32);
+        int width = Math.Max(1, (int)Math.Round(height * 960 / Math.Max(1, _viewModel.SampleScreenHeight)));
+        // Drawn at a lower resolution: the scene comes out at the thumbnail's pixels.
+        var bitmap = new RenderTargetBitmap(width, height, 96.0 * width / sceneWidth, 96.0 * height / sceneHeight, PixelFormats.Pbgra32);
         bitmap.Render(scene);
         bitmap.Freeze();
         job.Times.Shrink += Stopwatch.GetElapsedTime(started);
         return bitmap;
     }
 
-    // The preview's scene (ClassicPreviewScene) for a sample of its own: the background, its picture and the text.
-    private FrameworkElement NextSlideScene(OutputWindowViewModel sample)
-    {
-        static Binding Bind(string path) => new(path);
-        var picture = new Rectangle();
-        picture.SetBinding(Shape.FillProperty, Bind(nameof(OutputWindowViewModel.BackgroundImageBrush)));
-        picture.SetBinding(VisibilityProperty, Bind(nameof(OutputWindowViewModel.BackgroundImageVisibility)));
-        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis };
-        text.SetBinding(TextBlock.TextProperty, Bind(nameof(OutputWindowViewModel.BodyText)));
-        text.SetBinding(TextBlock.TextAlignmentProperty, Bind(nameof(OutputWindowViewModel.BodyTextAlignment)));
-        text.SetBinding(TextBlock.FontSizeProperty, Bind(nameof(OutputWindowViewModel.BodyFontSize)));
-        text.SetBinding(TextBlock.FontFamilyProperty, Bind(nameof(OutputWindowViewModel.BodyFontFamily)));
-        text.SetBinding(TextBlock.FontWeightProperty, Bind(nameof(OutputWindowViewModel.BodyFontWeight)));
-        text.SetBinding(TextBlock.ForegroundProperty, Bind(nameof(OutputWindowViewModel.SceneForegroundBrush)));
-        // The style is merged on the window's root grid, not on the window: looked up from the preview scene inside it.
-        var body = new ContentControl { Style = (Style)ClassicPreviewScene.FindResource("LyricBodyHost"), Content = text };
-        body.SetBinding(MarginProperty, Bind(nameof(OutputWindowViewModel.BodyContentMargin)));
-        body.SetBinding(VerticalAlignmentProperty, Bind(nameof(OutputWindowViewModel.BodyVerticalAlignment)));
-        var inside = new Grid { ClipToBounds = true };
-        inside.Children.Add(picture);
-        inside.Children.Add(body);
-        var scene = new Border { Width = 960, Child = inside, DataContext = sample };
-        scene.SetBinding(Border.BackgroundProperty, Bind(nameof(OutputWindowViewModel.SceneBackgroundBrush)));
-        return scene;
-    }
+    // The output's scene (a075), the same control the output window shows, for a sample of its own.
+    private static FrameworkElement NextSlideScene(OutputWindowViewModel sample) => new Controls.OutputScene { DataContext = sample };
 }

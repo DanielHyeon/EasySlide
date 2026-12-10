@@ -1255,7 +1255,7 @@ internal static partial class Program
             console.ScoreSizeBox.SelectedIndex = size;
             await Settle(600);
             var screen = _app.Windows.Cast<Window>().First(w => w.GetType().Name == "OutputWindow" && w.IsVisible);
-            var picture = ((Axicultus.Wpf.Captions.CameraCaptionView)screen.FindName("CameraCaption")).LowerThirdImage;
+            var picture = ((Axicultus.Wpf.Captions.CameraCaptionView)((FrameworkElement)screen.Content).FindName("CameraCaption")).LowerThirdImage;
             Log("PPT", $"score only, size {size}: image={picture.ActualWidth:0}x{picture.ActualHeight:0}/{screen.ActualHeight:0} max={picture.MaxHeight:0} obs={captions.Published.ScoreHeight} text=\"{captions.PublicText}\"");
             SaveWindowPicture(screen, $"score-only-size-{size}.png");
         }
@@ -1273,7 +1273,7 @@ internal static partial class Program
             console.ScoreSizeBox.SelectedIndex = size;
             await Settle(600);
             var screen = _app.Windows.Cast<Window>().First(w => w.GetType().Name == "OutputWindow" && w.IsVisible);
-            var picture = ((Axicultus.Wpf.Captions.CameraCaptionView)screen.FindName("CameraCaption")).LowerThirdImage;
+            var picture = ((Axicultus.Wpf.Captions.CameraCaptionView)((FrameworkElement)screen.Content).FindName("CameraCaption")).LowerThirdImage;
             Log("PPT", $"score size {size}: image={picture.ActualHeight:0}/{screen.ActualHeight:0} obs={captions.Published.ScoreHeight}");
             SaveWindowPicture(screen, $"score-size-{size}.png");
         }
@@ -1329,7 +1329,7 @@ internal static partial class Program
         Log("PPT", "direct mode: " + Aired() + $" color={captions.Published.Color}");
         // A 4-line creed page must fit the same fixed caption area (smaller font) as a one-line caption.
         var output = _app.Windows.Cast<Window>().First(w => w.GetType().Name == "OutputWindow" && w.IsVisible);
-        var camera = (Axicultus.Wpf.Captions.CameraCaptionView)output.FindName("CameraCaption");
+        var camera = (Axicultus.Wpf.Captions.CameraCaptionView)((FrameworkElement)output.Content).FindName("CameraCaption");
         FrameworkElement area = camera.LowerThirdArea;
         var line = camera.LowerThirdText;
         Log("PPT", $"caption area one line: {area.ActualHeight:0} font={line.FontSize:0.#}");
