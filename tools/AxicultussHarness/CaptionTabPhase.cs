@@ -569,6 +569,7 @@ internal static partial class Program
             Check(await Until(() => Gf.OutputItem.CurSlide == 2 && session.PublicText == host.OutputPages[1].Text, 3000), "the tab's previous: one page back, the caption follows: " + State());
             Click(console.NextButton);
             Check(await Until(() => Gf.OutputItem.CurSlide == 3 && session.PublicText == host.OutputPages[2].Text, 3000), "the tab's next: one page on, the caption follows: " + State());
+            await Settle(400); // (the preview draws the step)
             Picture(form, "steps");
             Describe(console, tabHost, "steps");
             await A077CaptionTab(form, console, session);
@@ -881,6 +882,9 @@ internal static partial class Program
             {
                 events.Clear();
                 sessions.SelectedItem = other;
+                // (the live view's tick that came due while the list was read, before the first slide is drawn: by chance in
+                // some runs, the strip then stayed black; here in every run)
+                Call(form, "RefreshLiveView");
                 bool renewed = await Until(() => form.CaptionTab is { } tab && tab != console && tab.IsLoaded, 15_000);
                 await Settle(1000);
                 var tab = form.CaptionTab;

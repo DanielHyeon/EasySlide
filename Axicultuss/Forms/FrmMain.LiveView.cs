@@ -387,12 +387,12 @@ public partial class FrmMain
         SongSettings preview = Gf.PreviewItem, output = Gf.OutputItem;
         RefreshNextSlides(); // (its own key: text and format, not the slide)
         bool live = preview.ItemID != "" && IsOutputItem(preview, output);
-        string key = $"{live}|{preview.Title}|{preview.Type}{preview.ItemID}|{preview.CurItemNo}|{preview.CurSlide}|{preview.Format.FormatString}|{WorshipListItems.Items.Count}|{IsModernUiActive}";
+        string key = $"{live}|{preview.Title}|{preview.Type}{preview.ItemID}|{preview.CurItemNo}|{preview.CurSlide}/{preview.TotalSlides}|{preview.Format.FormatString}|{WorshipListItems.Items.Count}|{IsModernUiActive}";
         // A PowerPoint item's pictures may be exported again after it loaded: taken again every 5 ticks (3 s).
         if (++_nextThumbAge >= 5 && preview.Type == "P") _nextKey = null;
         if (key == _liveViewKey)
         {
-            if (_nextKey == null) RefreshStripPicture(preview); // (only the picture is tried again, not the panel and the texts)
+            RefreshStripPicture(preview); // (only the picture: its own key has the words and the list's format too)
             return;
         }
         _liveViewKey = key;
