@@ -771,9 +771,13 @@ internal partial class ImageTransitionControl : Control
 		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
 		internal bool CombineOnGo { get; init; } = true;
 
+		/// <summary>a074: the last Go was for the live camera (its picture the key colour), read where Go does not combine.</summary>
+		internal bool LiveCamOnShowAtGo { get; private set; }
+
 		public void Go(TransitionAction TransitionAction, bool InFirstShowing, bool ClearAll, bool DoActiveIndicator, bool LiveCamOnShow)
 		{
 			ItemFirstShowing = InFirstShowing || DoActiveIndicator;
+			LiveCamOnShowAtGo = LiveCamOnShow;
 			if (!CombineOnGo)
 			{
 				return;

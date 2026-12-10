@@ -243,7 +243,10 @@ internal static partial class Program
             if (await Chapter("시 23") && await Filled())
                 Log("LIVEVIEW", $"NOTE timing: '시 23' ({Gf.PreviewItem.TotalSlides} slides) filled in {form.NextSlidesFillTime?.TotalMilliseconds:0} ms: {form.NextSlidesTimes.Describe(form.NextSlidesFillTime)}");
             bool psalm = await Chapter("시 119");
-            bool psalmFilled = await Filled();
+            // a074: at the fill's end every thumbnail shows its picture (from memory), before the pictures are saved.
+            bool psalmFilled = await Until(() => form.NextSlidesFillTime != null, 180_000);
+            int notShown = Canvases().Count(c => !c.ImageDone), toSave = Field<System.Collections.IList>(form, "_unsavedNextSlides")!.Count;
+            psalmFilled = psalmFilled && await Filled();
             double fill = form.NextSlidesFillTime?.TotalMilliseconds ?? -1, longest = form.NextSlidesLongestDraw.TotalMilliseconds;
             double visible = form.NextSlidesTimes.Visible?.TotalMilliseconds ?? -1;
             int psalmSlides = Gf.PreviewItem.TotalSlides;
@@ -252,8 +255,9 @@ internal static partial class Program
             GalleryShot(form, "FrmMain-a066-rows-chapter", "a066: '시 119' in the preview: its slides in the row (scrolled sideways)");
             Log("LIVEVIEW", $"NOTE timing: '시 119' ({psalmSlides} slides) filled in {fill:0} ms, the longest slide {longest:0} ms: {form.NextSlidesTimes.Describe(form.NextSlidesFillTime)}");
             // a074: 2.5 s and 0.4 s at 2560x1440 (a070 had 6 s and 0.8 s, exact drawing at output size).
-            Ok(psalmCounted && longest < 250 && fill is >= 0 and <= 2500 && visible is >= 0 and <= 400,
+            Ok(psalmCounted && notShown == 0 && longest < 250 && fill is >= 0 and <= 2500 && visible is >= 0 and <= 400,
                 $"'시 119' in the preview: {Canvases().Length} thumbnails for its {psalmSlides} slides, all drawn ({psalmCounted}) in {fill:0} ms (2500 at most), " +
+                $"all shown at the fill's end (not shown: {notShown}; pictures then still to save: {toSave}), " +
                 $"those in view in {visible:0} ms (400 at most), ways {NextSlideThumbnail.Ways}; one slide took at most {longest:0} ms (a key waits for one slide at most)");
             // a074: most of these thumbnails were made after the load, between the drawing: each as one made with the item.
             var misplaced = Canvases().Select((c, i) => (c, i)).Where(p => p.c.Tag as string != p.i.ToString() || p.c.SlideNumber != p.i + 1

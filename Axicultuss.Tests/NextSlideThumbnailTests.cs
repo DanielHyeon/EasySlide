@@ -179,4 +179,33 @@ public class NextSlideThumbnailTests
     [InlineData(176, 0, 0, 0, 1, 3)] // not laid out yet: a few (the rest made before the slides out of view)
     public void MadeFirstCoversTheView(int count, int selected, int viewWidth, int thumbWidth, int rows, int made) =>
         Assert.Equal(made, FrmMain.NextSlidesMadeFirst(count, selected, viewWidth, thumbWidth, rows));
+
+    // The strip's pictures are saved after its fill: a thumbnail shows the picture given before its file is there.
+    [Fact]
+    public void AThumbnailShowsItsPictureBeforeItsFileIsSaved()
+    {
+        string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"axicultus-next-slide-{Guid.NewGuid():N}.jpg");
+        MonitorPresentationTests.RunOnSta(() =>
+        {
+            using var canvas = new ImageCanvas { PowerPoint = true };
+            using var tip = new System.Windows.Forms.ToolTip();
+            using var picture = Background();
+            canvas.BuildImageThumbnail(0, 120, 68, path, 1, Color.Black, tip, false);
+            canvas.ShowPicture(picture);
+            Assert.True(canvas.ImageDone);
+            Assert.False(System.IO.File.Exists(path));
+        });
+    }
+
+    // A screen that does not combine on Go still tells whether Go was for the live camera (its thumbnail the key colour).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AScreenThatDoesNotCombineKeepsTheLiveCamera(bool liveCam)
+    {
+        using var screen = new ImageTransitionControl { CombineOnGo = false };
+        screen.Go(ImageTransitionControl.TransitionAction.None, false, false, false, liveCam);
+        Assert.Equal(liveCam, screen.LiveCamOnShowAtGo);
+        Assert.Null(screen.NewCombinedImage);
+    }
 }

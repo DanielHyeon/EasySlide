@@ -307,7 +307,6 @@ public partial class FrmMain
         else
         {
             var entry = CachedNextSlides(key, count);
-            SaveUnsavedNextSlides(slide => slide.Entry == entry); // (its thumbnails read them)
             paths = entry.Paths;
             _nextSlideSize = NextSlideSize(OutputSlideSize());
             NextSlidesTimes.FromCache = !paths.Contains(null);
@@ -336,7 +335,7 @@ public partial class FrmMain
         }
         for (int i = 0; i < _nextSlides.Controls.Count; i++)
         {
-            ShowNextSlide(i, paths[i], selected);
+            ShowNextSlide(i, paths[i], selected, UnsavedPicture(i));
             ((ImageCanvas)_nextSlides.Controls[i]).VerseMark = _nextSlideMarks[i];
         }
         while (_nextSlides.Controls.Count < made) AddNextSlide(selected);
@@ -431,7 +430,7 @@ public partial class FrmMain
         canvas.MouseDown += (_, _) => HideNextSlideZoom();
         ApplyModernThumbStyle(canvas, flowLayoutPreviewPowerPoint);
         _nextSlides.Controls.Add(canvas);
-        ShowNextSlide(index, _nextSlidePaths[index], selected);
+        ShowNextSlide(index, _nextSlidePaths[index], selected, UnsavedPicture(index));
         canvas.VerseMark = _nextSlideMarks[index];
     }
 
@@ -601,7 +600,8 @@ public partial class FrmMain
             if (!job.Ahead && took > NextSlidesLongestDraw) NextSlidesLongestDraw = took;
         }
         if (job.Ahead) picture?.Dispose();
-        else if (picture != null) _unsavedNextSlides.Add(new UnsavedSlide(job.Entry, index, picture, job.Times)); // (saved after the fill)
+        else if (picture != null && _nextSlidesCache.Contains(job.Entry)) _unsavedNextSlides.Add(new UnsavedSlide(job.Entry, index, picture, job.Times)); // (saved after the fill)
+        else picture?.Dispose(); // (its item left the cache while it drew: its files are deleted)
         if (job != _nextSlidesJob)
         {
             job.Dispose(); // replaced (or stopped) while it drew: released now
@@ -738,6 +738,13 @@ public partial class FrmMain
         int width = Math.Min(background.Width, Math.Max(LogicalToDeviceUnits(320), 2 * (job.Ahead ? NextSlideSize(OutputSlideSize()) : _nextSlideSize).Width));
         int height = Math.Max(1, (int)((long)width * background.Height / background.Width));
         string path = $"{Gf.SessionTempPath}~NextSlide{job.Entry.Serial}-{slide}.jpg";
+        if (screen.LiveCamOnShowAtGo)
+        {
+            // The output shows the camera through the key colour (Go clears its picture to it): so does the thumbnail.
+            var key = new Bitmap(width, height, PixelFormat.Format24bppRgb);
+            using (var g = Graphics.FromImage(key)) g.Clear(Gf.TransparentColour);
+            return (path, key);
+        }
         // (saved at path for the item's return, the cache: by the caller; shown from memory now)
         return (path, job.Thumbnail.Make(background, text, panel, new Size(width, height), NextSlideThumbnail.Ways, times, screen.KnownInk));
     }
@@ -759,6 +766,9 @@ public partial class FrmMain
         SaveUnsaved(slide);
         return _unsavedNextSlides.Count > 0;
     }
+
+    // The preview item's slide picture not saved yet (shown from memory), or null.
+    private Bitmap UnsavedPicture(int index) => _unsavedNextSlides.Find(slide => slide.Entry.Paths == _nextSlidePaths && slide.Index == index)?.Picture;
 
     // Those a thumbnail is about to read, saved now.
     private void SaveUnsavedNextSlides(Func<UnsavedSlide, bool> needed)
