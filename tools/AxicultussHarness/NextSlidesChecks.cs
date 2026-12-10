@@ -5,6 +5,7 @@
 // thumbnail the picture the preview draws for that slide, the thumbnails following the preview, the strip's buttons whole,
 // how long a long chapter (Ps 119) takes to fill, and F11 while they are still drawn. a070: the targets (all in 1.5 s, those in
 // view in 0.3 s, F11 waiting 50 ms at most while they are drawn) and the next order item drawn ahead (filled 0.1 s after F11).
+// a074: Axicultuss's targets 2.5 s and 0.4 s, the ways of drawing a thumbnail measured, the output unchanged (ThumbCostChecks.cs).
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -164,16 +165,17 @@ internal static partial class Program
         double same = previewScreen.NewCombinedImage is Image shown ? PictureDifference(canvas.FileName, shown) : 255;
         double other = previewScreen.NewCombinedImage is Image shownToo ? PictureDifference(Canvases()[target - 2].FileName, shownToo) : 0;
         bool accurate = same <= 6 && other >= 2 * same && other > 1;
+        long? previewDiffer = previewScreen.NewCombinedImage is Image shownRef ? OutputAgainstReference($"preview-{Gf.PreviewItem.Type}{Gf.PreviewItem.ItemID}-{target}", shownRef) : -1;
         // A double click: as in the preview column, the slide picked, nothing sent.
         int doubled = target - 1;
         canvas = Canvases()[doubled - 1];
         typeof(Control).GetMethod("OnDoubleClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(canvas, [EventArgs.Empty]);
         await Settle(click);
         bool doubleClicked = Gf.PreviewItem.CurSlide == doubled && OneSelected(doubled) && Key(Gf.OutputItem) == outputBefore;
-        Ok(clicked && accurate && doubleClicked,
+        Ok(clicked && accurate && doubleClicked && previewDiffer is null or 0,
             $"a click on thumbnail {target} picks preview slide {target} and highlights it, nothing sent ({clicked}: preview slide {Gf.PreviewItem.CurSlide}, " +
             $"output {Key(Gf.OutputItem)}); the thumbnail is the preview's picture of that slide (difference {same:0.0}, another slide's {other:0.0}; {accurate}); " +
-            $"a double click on {doubled} does as in the preview column: picked, not sent ({doubleClicked})");
+            $"a double click on {doubled} does as in the preview column: picked, not sent ({doubleClicked}); the preview's picture against its a074 reference: {Same(previewDiffer)}");
 
         // The grip: two rows dragged up, no third, one again dragged down; a double click toggles; saved.
         int pictureOne = holder.Width;
@@ -245,11 +247,12 @@ internal static partial class Program
             await Settle(300);
             GalleryShot(form, "FrmMain-a066-rows-chapter", "a066: '시 119' in the preview: its slides in the row (scrolled sideways)");
             Log("LIVEVIEW", $"NOTE timing: '시 119' ({psalmSlides} slides) filled in {fill:0} ms, the longest slide {longest:0} ms: {form.NextSlidesTimes.Describe(form.NextSlidesFillTime)}");
-            // Exact drawing at output size is about 26 ms a slide (2560x1440); the operator accepted that limit (a070, 2026-12-10).
-            Ok(psalmCounted && longest < 250 && fill is >= 0 and <= 6000 && visible is >= 0 and <= 800,
-                $"'시 119' in the preview: {Canvases().Length} thumbnails for its {psalmSlides} slides, all drawn ({psalmCounted}) in {fill:0} ms (6000 at most), " +
-                $"those in view in {visible:0} ms (800 at most); one slide took at most {longest:0} ms (a key waits for one slide at most)");
+            // a074: 2.5 s and 0.4 s at 2560x1440 (a070 had 6 s and 0.8 s, exact drawing at output size).
+            Ok(psalmCounted && longest < 250 && fill is >= 0 and <= 2500 && visible is >= 0 and <= 400,
+                $"'시 119' in the preview: {Canvases().Length} thumbnails for its {psalmSlides} slides, all drawn ({psalmCounted}) in {fill:0} ms (2500 at most), " +
+                $"those in view in {visible:0} ms (400 at most), ways {NextSlideThumbnail.Ways}; one slide took at most {longest:0} ms (a key waits for one slide at most)");
             if (previewScreen.NewCombinedImage is Image slidePicture && Canvases().FirstOrDefault() is { } first) ShrinkComparison(slidePicture, 2 * first.Width);
+            await ThumbWaysMatrix(form);
 
             // F11 during the drawing: sent at once (the drawing waits), the thumbnails then follow the preview.
             await Settle(SendRepeatGuard.Window + 200);
@@ -337,6 +340,7 @@ internal static partial class Program
             loaded.LyricsAndNotationsList.Dispose();
             return differs.Count == 0 ? "the same" : string.Join("; ", differs);
         }
+        await ThumbPictureChecks(form, Ok, Pick, click);
         form.SetNextSlideRows(1);
         Call(form, "SaveLiveViewState");
         await Settle(500);
