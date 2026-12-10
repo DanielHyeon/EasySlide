@@ -284,6 +284,9 @@ internal static partial class Program
             // F11 during the drawing: sent at once (the drawing waits), the thumbnails then follow the preview.
             await Idle(SendRepeatGuard.Window + 200);
             bool other78 = await Chapter("시 78", settle: false);
+            // Its slides being drawn (not still loaded: the load and its layout are one piece of work before the drawing).
+            for (var wait = Stopwatch.StartNew(); wait.ElapsedMilliseconds < 3000 && !(_main.IsDrawingNextSlides && _main.NextSlidesTimes.Drawn > 0);)
+                await Task.Delay(5);
             bool drawing = _main.IsDrawingNextSlides && _main.NextSlidesFillTime == null;
             // As a key comes: posted from another thread at some moment of the drawing; waited = until its handler starts.
             var watch = new Stopwatch();
@@ -326,7 +329,7 @@ internal static partial class Program
             await Settle(600);
             await Filled();
             var aheadWatch = Stopwatch.StartNew();
-            while (!(Private<object>("_nextSlidesJob") is null && Private<string>("_aheadFor") is { } aheadFor && aheadFor == Private<string>("_nextSlidesKey"))
+            while (!(Private<object>("_nextSlidesJob") is null && Private<string>("_aheadFor") is { } aheadFor && aheadFor.StartsWith(Private<string>("_nextSlidesKey") + "|"))
                 && aheadWatch.ElapsedMilliseconds < 20_000) await Idle(100);
             bool ahead = aheadWatch.ElapsedMilliseconds < 20_000;
             await Idle(SendRepeatGuard.Window + 200);

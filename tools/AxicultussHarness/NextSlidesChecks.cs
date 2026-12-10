@@ -288,7 +288,7 @@ internal static partial class Program
             Call(form, "RefreshLiveView");
             await Filled();
             string firstKey = NextKey();
-            bool ahead = await Until(() => Field<object>(form, "_nextSlidesJob") == null && Field<string>(form, "_aheadFor") == firstKey, 20_000);
+            bool ahead = await Until(() => Field<object>(form, "_nextSlidesJob") == null && Field<string>(form, "_aheadFor")?.StartsWith(firstKey + "|") == true, 20_000);
             await Settle(SendRepeatGuard.Window + 200);
             watch.Restart();
             Call(form, "btnToOutputMoveNext_Click", form, EventArgs.Empty);
@@ -300,6 +300,7 @@ internal static partial class Program
             bool whole = Gf.PreviewItem.CurItemNo == 2 && form.NextSlidesFillTime != null && form.NextSlidesTimes.FromCache && Drawn() && inView.Count > 0 && inView.All(c => c.ImageDone);
             Log("LIVEVIEW", $"NOTE timing: drawn ahead ({ahead}); F11 took {aheadSend} ms, the next item's {inView.Count} thumbnails in view shown {aheadShown} ms after it: " +
                 form.NextSlidesTimes.Describe(form.NextSlidesFillTime));
+            if (!whole) Log("LIVEVIEW", $"NOTE the row loaded as drawn ahead against the preview: {AheadDifference()}");
             Ok(ahead && whole && aheadShown <= 100,
                 $"with row 1's slides all there, row 2's are drawn ahead ({ahead}); F11 brings them whole from the cache ({whole}: {Item()}), those in view shown " +
                 $"{aheadShown} ms after it (100 at most; F11 itself {aheadSend} ms)");
@@ -309,6 +310,31 @@ internal static partial class Program
             await Settle(800);
         }
         else Log("LIVEVIEW", "NOTE SKIPPED the chapter timing: no Bible open in the copy");
+
+        // What makes the preview's key differ from that of its row loaded as the ahead drawing loads it.
+        string AheadDifference()
+        {
+            var preview = Gf.PreviewItem;
+            var rows = Field<ListView>(form, "WorshipListItems")!.Items;
+            var loaded = (SongSettings)typeof(FrmMain).GetMethod("LoadOrderItem", BindingFlags.NonPublic | BindingFlags.Static)!
+                .Invoke(null, [rows, preview.CurItemNo - 1])!;
+            static string Text(object value) => value is System.Collections.IEnumerable list and not string ? string.Join(",", list.Cast<object>()) : $"{value}";
+            var differs = new System.Collections.Generic.List<string>();
+            void Compare(string name, object a, object b) { if (Text(a) != Text(b)) differs.Add($"{name}: '{Text(a)}' / '{Text(b)}'"); }
+            Compare("key", FrmMain.NextSlidesKey(preview), FrmMain.NextSlidesKey(loaded));
+            Compare("Title", preview.Title, loaded.Title);
+            Compare("CompleteLyrics", preview.CompleteLyrics.Length, loaded.CompleteLyrics.Length);
+            Compare("UseDefaultFormat", preview.UseDefaultFormat, loaded.UseDefaultFormat);
+            Compare("FontSizeFactor", preview.FontSizeFactor, loaded.FontSizeFactor);
+            Compare("Lines", preview.LyricsAndNotationsList.Items.Count, loaded.LyricsAndNotationsList.Items.Count);
+            Compare("PrevTitle", preview.PrevTitle, loaded.PrevTitle);
+            Compare("NextTitle", preview.NextTitle, loaded.NextTitle);
+            Compare("Slide", preview.Slide.Cast<int>().Take((preview.TotalSlides + 1) * preview.Slide.GetLength(1)), loaded.Slide.Cast<int>().Take((loaded.TotalSlides + 1) * loaded.Slide.GetLength(1)));
+            foreach (var field in typeof(SongFormat).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                Compare("Format." + field.Name, field.GetValue(preview.Format), field.GetValue(loaded.Format));
+            loaded.LyricsAndNotationsList.Dispose();
+            return differs.Count == 0 ? "the same" : string.Join("; ", differs);
+        }
         form.SetNextSlideRows(1);
         Call(form, "SaveLiveViewState");
         form.SetPreviewShown(true);
