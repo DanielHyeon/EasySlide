@@ -76,7 +76,7 @@ public partial class FrmMain
         {
             SongsList_SelectAll();
         }
-        else if (e.Control && e.KeyCode == Keys.C)
+        else if (IsCopyKey(e))
         {
             Copy_Song();
         }

@@ -39,6 +39,7 @@
 - 웹캠 마이크 소리. 예배 소리는 믹서로 간다.
 - 카메라 여러 대를 화면에 동시에 띄우기, 화면 속 화면.
 - 항목 서식의 캡처(기존 1–5번)를 없애기. 그대로 두되 장치 경로를 쓰도록 바꾼다.
+- Axicultuss의 옵션 "카메라 위에 송출 창 겹치지 않기"(NoCamPanelOverlay)는 이제 아무 일도 하지 않는다: 송출 창을 줄이면 카메라 위의 자막과 검은 화면이 가려지기 때문이다.
 
 ## 영향과 시험
 - Axicultuss: `FrmLaunchShow*`, `FrmLaunchMediaPlayer`, `DShowLib`, `gfMedia`, `gfConstants`(ShowLiveCam), 메뉴와 단축키, `WinFormsCaptionHost`, 상태 줄, 옵션.

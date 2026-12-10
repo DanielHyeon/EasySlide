@@ -57,6 +57,9 @@ public partial class FrmMain
         Disposed += (_, _) => CaptureDevices.StatusChanged -= StatusChanged;
     }
 
+    // The lists' copy key is Ctrl+C alone: Ctrl+Shift+C is the live camera (its KeyUp still reaches the list).
+    internal static bool IsCopyKey(KeyEventArgs e) => e.Modifiers == Keys.Control && e.KeyCode == Keys.C;
+
     internal void ToggleLiveCamera() => SetLiveCamera(!Gf.ShowLiveCam);
 
     /// <summary>

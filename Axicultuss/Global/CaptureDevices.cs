@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Axicultus.Localization;
 using Axicultus.Wpf.Media;
 using DirectShowLib;
 
@@ -32,6 +33,13 @@ internal static class CaptureDevices
 
 	/// <summary>Raised on the UI thread when <see cref="StatusText"/> changes.</summary>
 	internal static event Action? StatusChanged;
+
+	// The last capture number bound to a device on first use, shown in the status bar for a while after (a069).
+	private static string _boundNotice = "";
+	private static long _boundAt = long.MinValue / 2;
+
+	/// <summary>"Capture n is now camera X", for 10 s after a number was bound on first use; "" otherwise.</summary>
+	internal static string BoundNotice => Environment.TickCount64 - _boundAt < 10_000 ? _boundNotice : "";
 
 	internal static void Report(string text, bool lost)
 	{
@@ -81,7 +89,12 @@ internal static class CaptureDevices
 		var bound = Gf.MediaOutput.CaptureSlotPaths;
 		if (SlotDevices(List(), bound)[slot - 1] is { } device)
 		{
-			if (string.IsNullOrEmpty(bound[slot - 1])) Gf.MediaOutput.SaveCaptureSlot(slot, device.Path);
+			if (string.IsNullOrEmpty(bound[slot - 1]))
+			{
+				Gf.MediaOutput.SaveCaptureSlot(slot, device.Path);
+				(_boundNotice, _boundAt) = (UiText.Format("FrmMain", "CaptureSlotBound", slot, device.Name), Environment.TickCount64);
+				StatusChanged?.Invoke();
+			}
 			return device;
 		}
 		return new CaptureDevice(slot.ToString(), bound[slot - 1] ?? "");

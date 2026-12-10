@@ -94,4 +94,13 @@ public class CaptureDevicesTests
             CaptureDevices.Report("", lost: false);
         }
     }
+
+    [Fact]
+    public void TheListsCopyOnCtrlCAloneSoCtrlShiftCIsOnlyTheLiveCamera()
+    {
+        Assert.True(FrmMain.IsCopyKey(new System.Windows.Forms.KeyEventArgs(System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.C)));
+        Assert.False(FrmMain.IsCopyKey(new System.Windows.Forms.KeyEventArgs(System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.Shift | System.Windows.Forms.Keys.C)));
+        Assert.False(FrmMain.IsCopyKey(new System.Windows.Forms.KeyEventArgs(System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.Alt | System.Windows.Forms.Keys.C)));
+        Assert.False(FrmMain.IsCopyKey(new System.Windows.Forms.KeyEventArgs(System.Windows.Forms.Keys.C)));
+    }
 }

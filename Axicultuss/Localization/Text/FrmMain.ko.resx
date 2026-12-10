@@ -431,4 +431,5 @@
   <data name="LiveCameraDevice" xml:space="preserve"><value>라이브 카메라 장치</value></data>
   <data name="LiveCameraTip" xml:space="preserve"><value>라이브 카메라 켜기/끄기 (오른쪽 클릭: 카메라 고르기)</value></data>
   <data name="LiveCameraMissing" xml:space="preserve"><value>{0} (연결 안 됨)</value></data>
+  <data name="CaptureSlotBound" xml:space="preserve"><value>캡처 {0}번은 이제 {1} (기억함)</value></data>
 </root>

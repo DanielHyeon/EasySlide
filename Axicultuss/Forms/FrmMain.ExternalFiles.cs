@@ -499,7 +499,7 @@ public partial class FrmMain
         {
             ListViewSelectItems(InfoScreenList, SelectAll: true);
         }
-        else if (e.Control && e.KeyCode == Keys.C)
+        else if (IsCopyKey(e))
         {
             EF_Copy_Clicked();
         }
@@ -1026,7 +1026,7 @@ public partial class FrmMain
         {
             ListViewSelectItems(PowerpointList, SelectAll: true);
         }
-        else if (e.Control && e.KeyCode == Keys.C)
+        else if (IsCopyKey(e))
         {
             PP_Copy_Clicked();
         }

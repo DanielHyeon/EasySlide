@@ -233,7 +233,7 @@ public partial class FrmMain
             return;
         }
 
-        if (e.Control && e.KeyCode == Keys.C && copyAction != null)
+        if (IsCopyKey(e) && copyAction != null)
         {
             copyAction?.Invoke();
             return;
