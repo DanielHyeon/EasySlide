@@ -1397,9 +1397,8 @@ internal static partial class Program
             at.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.PreviewKeyUpEvent });
         }
         var liveColumn = (FrameworkElement)_main.FindName("OutputSplit"); // hidden while the caption tab is shown
-        var previewColumn = (FrameworkElement)_main.FindName("PreviewSplit"); // always in view
         Axicultus.Wpf.Captions.CaptionConsole? console = null;
-        string State() => $"captionTab={console?.IsVisible} liveTab={liveColumn.IsVisible} preview={previewColumn.IsVisible} visible={captions.Visible} live={_vm.Session.Current.State} " +
+        string State() => $"captionTab={console?.IsVisible} liveTab={liveColumn.IsVisible} visible={captions.Visible} live={_vm.Session.Current.State} " +
             $"output=\"{_vm.OutputItem?.Title}\" outputText=\"{Trim((_vm.OutputLyricsText ?? "").Replace("\n", "/"), 30)}\" " +
             $"caption=\"{Trim(captions.ReadyText.Replace("\n", "/"), 30)}\" onAir=\"{Trim(captions.PublicText.Replace("\n", "/"), 30)}\" " +
             $"keyboard={(Keyboard.FocusedElement as FrameworkElement)?.Name}:{Keyboard.FocusedElement?.GetType().Name}";
@@ -1410,8 +1409,17 @@ internal static partial class Program
             _main.ShowCaptionTab(true); // Output › Camera captions
             await Settle(1500);
             console = _main.CaptionTab!;
-            Check(console.IsVisible && console.Strip.IsVisible && !liveColumn.IsVisible && previewColumn.IsVisible && console.ScreenMode.IsChecked == true && !captions.Visible,
-                "opened: the caption tab in the output column (the preview column still shown), following the screen, hidden " + State());
+            Check(console.IsVisible && console.Strip.IsVisible && !liveColumn.IsVisible && console.ScreenMode.IsChecked == true && !captions.Visible,
+                "opened: the caption tab in the output column, following the screen, hidden " + State());
+            {
+                // a073 D3: the next strip stays under the caption tab with its picture (the slides hide with the live tab).
+                var nextStrip = (FrameworkElement)_main.FindName("nextStrip");
+                var nextThumb = (FrameworkElement)_main.FindName("nextThumb");
+                var host = (FrameworkElement)_main.FindName("CaptionHost");
+                double stripTop = nextStrip.TranslatePoint(new Point(0, 0), host).Y;
+                Check(nextStrip.IsVisible && nextThumb.IsVisible && stripTop >= host.ActualHeight - 1,
+                    $"a073: the next strip is under the caption tab ({nextStrip.IsVisible}, {stripTop:0} DIP below the tab's top, tab {host.ActualHeight:0} DIP) with its picture ({nextThumb.IsVisible})");
+            }
             SaveWindowPicture(_main, "captiontab-open.png");
 
             // a052: the ATEM camera buttons, not used in the copy (no atem.json): the row under the strip, its four cameras
@@ -1519,7 +1527,7 @@ internal static partial class Program
             SaveWindowPicture(_main, "captiontab-live.png");
             shortcuts.TryHandle(Key.F2, ModifierKeys.None);
             await Settle(1000);
-            Check(console.IsVisible && !liveColumn.IsVisible && previewColumn.IsVisible, "F2 shows the caption tab again: " + State());
+            Check(console.IsVisible && !liveColumn.IsVisible, "F2 shows the caption tab again: " + State());
             SaveWindowPicture(_main, "captiontab-back.png");
 
             // Another worship list (its name only, put back at once): a new caption tab on the same tab, hidden.

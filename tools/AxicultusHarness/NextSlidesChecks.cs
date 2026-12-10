@@ -1,4 +1,4 @@
-// a066 (a065 mirror of the WinForms NextSlidesChecks): with the preview column collapsed the next item's slides are
+// a066 (a065 mirror of the WinForms NextSlidesChecks; a073: always, no preview column): the next item's slides are
 // thumbnails under the live picture, one row by default, two when the grip is dragged up (no more), one again dragged
 // down; a double click on the grip toggles; saved. They behave as the preview column's thumbnails: a click picks the
 // preview slide (highlighted), a double click does the same (nothing is sent). Checked: the rows and the grip (over the
@@ -165,7 +165,6 @@ internal static partial class Program
             if (_vm.PreviewLyricsPages.Count >= 3) { row = candidate; break; }
         }
         if (row is null) { Check(false, "next slides: no text row of three slides or more in the list"); return; }
-        _vm.IsPreviewPaneShown = false;
         await Settle(800);
         bool filled = await Filled();
         int count = _vm.PreviewLyricsPages.Count;
@@ -186,20 +185,16 @@ internal static partial class Program
         await Settle(1000);
         var sent = (_vm.OutputItem?.Id, _vm.Session.Current.State, _vm.Session.Current.CurrentLyricsPageIndex);
         bool clicked = Current() == Items()[target - 1].PageIndex && OneHighlighted() && sent == outputBefore;
-        // The preview is drawn only while shown: shown for the picture, collapsed again (the thumbnails are kept, not redrawn).
+        // The preview's picture, laid out off-screen (a073), drawn as the thumbnails are not redrawn.
         double same = 255, other = 0;
         if (Items()[target - 1].Image is BitmapSource picked && Items()[target - 2].Image is BitmapSource before)
         {
-            _vm.IsPreviewPaneShown = true;
-            await Settle(1000);
             var preview = PreviewPicture(picked);
             SavePicture(picked, "liveview-next-thumbnail.png");
             SavePicture(preview, "liveview-next-thumbnail-preview.png");
             Log("LIVEVIEW", $"NOTE thumbnail {picked.PixelWidth}x{picked.PixelHeight} px at {picked.DpiX:0.#} dpi; preview slide {scene.ActualWidth:0}x{scene.ActualHeight:0} DIP");
             same = PictureDifference(picked, preview);
             other = PictureDifference(before, preview);
-            _vm.IsPreviewPaneShown = false;
-            await Settle(1000);
         }
         bool kept = _main.NextSlidesFillTime != null && Drawn();
         bool accurate = same <= 6 && other >= 2 * same && other > 1;
@@ -351,7 +346,6 @@ internal static partial class Program
         else Log("LIVEVIEW", "NOTE SKIPPED the drawing ahead: no two text rows in a row in the list");
 
         _vm.NextSlideRows = 1;
-        _vm.IsPreviewPaneShown = true;
         await Settle(800);
     }
 }
