@@ -32,7 +32,8 @@
   - 결과: `PreviewSplit`(머리글, 송출 단추, 슬라이드·절 단추, 큰 화면 틀), 막대 `previewRail`, 덮어 보기 틀, 열 사이 막대, 보기 메뉴 `Menu_PreviewPane`을 지웠다. `ClassicRightConsole`의 앞 두 열은 폭 0이고, `ClassicPreviewScene`만 0×0 `Canvas`(`PreviewSceneHost`, 누르기 안 받음)에 960 DIP로 배치된다. 다음 항목 줄의 VisualBrush와 `LyricBodyHost` 스타일 조회는 그대로다(하네스 `liveview next slides`가 축소판과 미리보기 그림을 비교한다). VM의 `IsPreviewPaneShown`, `IsPreviewPeekOpen`, `TogglePreviewPane`, `OpenPreviewPeek`를 지우고 `IsNextSlidesShown`은 늘 참이다. Ctrl+[는 받아서 아무 일도 하지 않는다. 미리보기 영역 포커스는 `ClassicPreviewInfo`, 없으면 PowerPoint 축소판(`ClassicPreviewPowerPointSurface`)으로 간다.
 - [x] 2.3 설정: 위 키를 더 읽지 않는다(지우지 않는다). 예전 설정 파일로 시작해도 문제없는지 테스트한다.
   - 결과: WPF `general.mainPreviewPaneShown`은 키와 기본값, 예전 설정 이전(`LegacySettingsMap`)이 남고 읽거나 쓰지 않는다. 테스트 `LiveView_ThePanelStateIsSaved_AnOldPreviewStateIsKeptButNotRead`(접힌 미리보기가 저장된 설정 파일로 시작해도 다음 슬라이드가 보이고 값은 그대로). Axicultuss는 `PreviewPaneShown`·`OutputWidthRatio`·`PreviewLyricsHeightRatio`를 읽지도 쓰지도 않는다. 하네스가 복사본에 예전 접힘 값(0)을 넣고 시작하며, 닫은 뒤 세 값이 그대로인지 본다(`CaptionTabPhase.AfterClose`).
-- [ ] 2.4 쓰지 않게 된 resx 문구와 메뉴 문구를 지운다. 두 언어 검사(UiTextCoverageTests)를 통과한다.
+- [x] 2.4 쓰지 않게 된 resx 문구와 메뉴 문구를 지운다. 두 언어 검사(UiTextCoverageTests)를 통과한다.
+  - 결과: 두 언어에서 지웠다. MenuText `Output_PreviewToOutput`, `View_PreviewPane`; MainWindow `EditSessionNotes`, `PreviewToggleTip`, `PreviewPeekTip`, `PreviewRailTitle`, `CopyToOutputTip`, `CopyToOutputNextTip`, `GoLiveSelectedTip`; FrmMain `PreviewToggleTip`, `PreviewPeekTip`, `PreviewRailTitle`. UiText 검사 통과.
 
 ## 3. 하네스와 테스트 고치기
 - [ ] 3.1 Axicultuss 하네스: `Program.cs`의 `PreviewPaneShown` 강제 설정, `LiveViewPhase`(panel, preview collapse), `LiveViewCollapsedChecks`(rails, ctrl+brackets, peek preview, `SetPreviewShown`), `NextSlidesChecks`, `SlideFitChecks`, `CaptionTabPhase`(F2가 미리보기 상태를 지키는 검사), `SharedListPhase`(`PreviewNotes`). 직접 부르던 `btnToOutputMoveNext_Click`는 새 명령으로 바꾼다.

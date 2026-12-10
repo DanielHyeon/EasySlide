@@ -41,7 +41,6 @@
   <data name="View_ShowNotations" xml:space="preserve"><value>미리보기에 표기 보이기</value></data>
   <data name="View_StatusBar" xml:space="preserve"><value>상태 표시줄</value></data>
   <data name="View_ItemSettingsPanel" xml:space="preserve"><value>항목 설정 패널</value></data>
-  <data name="View_PreviewPane" xml:space="preserve"><value>미리보기</value></data>
   <data name="View_Language" xml:space="preserve"><value>언어 / Language</value></data>
   <data name="Output_StartShow" xml:space="preserve"><value>송출 시작 - 라이브</value></data>
   <data name="Output_GoLiveMoveNext" xml:space="preserve"><value>미리보기 송출 후 다음 항목으로</value></data>
@@ -57,7 +56,6 @@
   <data name="Output_CaptionToggle" xml:space="preserve"><value>카메라 자막 켜기/끄기</value></data>
   <data name="Output_Controls" xml:space="preserve"><value>송출 조작</value></data>
   <data name="Output_PreviewToOutputClearBlack" xml:space="preserve"><value>미리보기를 송출 화면으로 보내고 검은 화면 해제</value></data>
-  <data name="Output_PreviewToOutput" xml:space="preserve"><value>미리보기를 송출 화면으로 보내기</value></data>
   <data name="Output_StopLive" xml:space="preserve"><value>라이브 중지</value></data>
   <data name="Output_FirstItem" xml:space="preserve"><value>처음 항목</value></data>
   <data name="Output_NextSlide" xml:space="preserve"><value>다음 슬라이드/절</value></data>

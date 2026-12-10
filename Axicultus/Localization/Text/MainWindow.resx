@@ -151,9 +151,6 @@
   <data name="GenerateRtf" xml:space="preserve"><value>Generate RTF Document</value></data>
   <data name="GenerateHtml" xml:space="preserve"><value>Generate HTML Document</value></data>
   <data name="ClearPraiseBookList" xml:space="preserve"><value>Clear PraiseBook List</value></data>
-  <data name="GoLiveSelectedTip" xml:space="preserve"><value>Send the selected item live</value></data>
-  <data name="CopyToOutputNextTip" xml:space="preserve"><value>Copy to Output, then move Preview to the next item</value></data>
-  <data name="CopyToOutputTip" xml:space="preserve"><value>Copy the selected item to Output</value></data>
   <data name="UseIndividualSettings" xml:space="preserve"><value>Use Individual Settings</value></data>
   <data name="IndividualSettingsTip" xml:space="preserve"><value>Changes apply to the preview at once. Items of a named worship list are saved automatically.</value></data>
   <data name="LanguageDisplaySettings" xml:space="preserve"><value>Primary/secondary language display…</value></data>
@@ -219,7 +216,6 @@
   <data name="NextItem" xml:space="preserve"><value>Next item</value></data>
   <data name="PreviousSlide" xml:space="preserve"><value>Previous slide</value></data>
   <data name="NextSlide" xml:space="preserve"><value>Next slide</value></data>
-  <data name="EditSessionNotes" xml:space="preserve"><value>Edit session notes</value></data>
   <data name="ChooseCameraTip" xml:space="preserve"><value>Choose the output camera</value></data>
   <data name="ChooseMicTip" xml:space="preserve"><value>Choose the output microphone and destination</value></data>
   <data name="BlackScreen" xml:space="preserve"><value>Black screen</value></data>
@@ -450,8 +446,6 @@
   <data name="OnlineHelpFailed" xml:space="preserve"><value>The online help could not be opened.</value></data>
   <data name="RemoteDesktopWarning" xml:space="preserve"><value>This PC is being used through Remote Desktop (RDP).&#10;&#10;While it is connected, the output screens are not shown on this PC's real monitors. Depending on the Remote Desktop sound setting, OBS can also lose the mixer's sound.&#10;&#10;Closing the Remote Desktop window leaves it this way. To end, open an administrator command prompt, read this session's ID from "{0}" and run "{1}".</value></data>
   <data name="ItemSettingsToggleTip" xml:space="preserve"><value>Collapse or expand the item settings (Ctrl+])</value></data>
-  <data name="PreviewToggleTip" xml:space="preserve"><value>Collapse or expand the preview (Ctrl+[)</value></data>
-  <data name="PreviewRailTitle" xml:space="preserve"><value>Preview</value></data>
   <data name="LiveBadgeOn" xml:space="preserve"><value>● Changes go live at once</value></data>
   <data name="LiveBadgeOff" xml:space="preserve"><value>Selected item · not in the output</value></data>
   <data name="NextLabel" xml:space="preserve"><value>Next</value></data>
@@ -459,7 +453,6 @@
   <data name="PreviousSendButton" xml:space="preserve"><value>◂ Send previous (Shift+F11)</value></data>
   <data name="SendWaysTip" xml:space="preserve"><value>Other ways to send</value></data>
   <data name="EditItemTip" xml:space="preserve"><value>Edit this item</value></data>
-  <data name="PreviewPeekTip" xml:space="preserve"><value>Open the preview over the live view (pin it: Ctrl+[)</value></data>
   <data name="ItemSettingsPeekTip" xml:space="preserve"><value>Open the item settings over the live view (pin them: Ctrl+])</value></data>
   <data name="PeekPinTip" xml:space="preserve"><value>Pin open</value></data>
   <data name="RailLive" xml:space="preserve"><value>Live</value></data>

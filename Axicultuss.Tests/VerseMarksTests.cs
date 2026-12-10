@@ -32,7 +32,7 @@ public class VerseMarksTests
     [InlineData(null, "")]
     [InlineData("01", "")]
     [InlineData("x2", "")]
-    public void AHeadingHasTheSameMarkAsItsCode(string? heading, string mark) => Assert.Equal(mark, VerseMarks.ForHeading(heading));
+    public void AHeadingHasTheSameMarkAsItsCode(string heading, string mark) => Assert.Equal(mark, VerseMarks.ForHeading(heading));
 
     [Fact]
     public void ASongsThumbnailsAreMarkedAtEachSectionsFirstSlide()
