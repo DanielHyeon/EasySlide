@@ -173,6 +173,20 @@ internal static partial class Program
         bool stripPictureOk = StripPictureShown(out string stripPicture);
         Check(nextTitle.Text == _vm.PreviewPanelTitleText && stripPictureOk && Named<FrameworkElement>("nextSlidesScroll").IsVisible,
             $"the strip shows the picked row \"{nextTitle.Text}\", its slides above it, its picture too (a076: {stripPicture}; {Strip()}), heading \"{Named<TextBlock>("nextHeading").Text}\"");
+        // The title's tooltip: the kind and the preview status with the slide's n/m (a073 D7), as the tooltip shows it (it was
+        // empty from a065 to a076: a StringFormat on ToolTip itself, Binding Error 28).
+        string expected = $"{_vm.PreviewPanelSourceText} · {_vm.PreviewPanelStatusText}", position = _vm.PreviewNavigationPositionLabel ?? "";
+        string tipText = "(no ToolTip)";
+        if (nextTitle.ToolTip is ToolTip tip)
+        {
+            tip.PlacementTarget = nextTitle;
+            tip.IsOpen = true;
+            await Settle(400);
+            tipText = (tip.Content as TextBlock)?.Text ?? $"(content {tip.Content?.GetType().Name})";
+            tip.IsOpen = false;
+        }
+        Check(tipText == expected && tipText.Contains(_vm.PreviewPanelSourceText) && _vm.PreviewPanelSourceText.Length > 0 && (position.Length == 0 || tipText.Contains(position)),
+            $"the strip title's tooltip shows the kind and the status with n/m: \"{tipText}\" (expected \"{expected}\", n/m \"{position}\")");
         SaveWindowPicture(_main, "liveview-next.png");
         Press(Named<ButtonBase>("nextSend"));
         await Settle(3000);
