@@ -28,6 +28,7 @@
 ## 4. 확인
 - [ ] 4.1 하네스(WPF) smoke, liveview, captiontab, gallery 전체 통과. 실제 데이터는 그대로.
 - [ ] 4.2 Debug와 Release 빌드, Axicultus.Tests와 Axicultuss.Tests 전체 통과.
-- [ ] 4.3 /code-review high를 하고 고친다.
+- [x] 4.3 /code-review high를 하고 고친다.
+  - 결과: 7건(중요 2, 사소 5). 고친 것: (1) 축소판 캐시 열쇠가 송출 화면의 배율을 빼먹어, 같은 해상도에 배율만 다른 화면으로 옮기면 옛 줄바꿈의 축소판이 남았다. 열쇠를 장면 크기(DIP, `OutputWindowViewModel.SceneSize`)로 바꾸고 테스트에 배율 경우를 더했다. (2) 축소판 작업과 큰 그림마다 장면의 `MediaElement`가 네이티브 플레이어를 만들었다. 플레이어를 공유하지 않는 리소스(`x:Shared="False"`)로 옮기고 송출 창이 처음 물을 때만 만든다(`OutputScene.OutputMediaElement`). (3) 장면 모양과 틀 모양이 조금 다를 때 글자가 늘어나지 않게 `Viewbox`를 `Uniform`으로, 축소판 폭을 장면 모양으로. (4) 라이브 중 한 번의 변화로 송출 견본을 두세 번 다시 만들던 것: 같은 스냅숏·같은 송출이면 건너뛴다. (5) 단위 테스트가 축소판 경로를 실제로 타지 않던 것: `NextSlideScene`, `LayOutScene`, `DrawScene`을 그대로 부른다. (6) 하네스: 한 쪽짜리 곡에서 거짓 실패. 고치지 않은 것: 본창 송출 그림의 LIVE/STANDBY 글이 없어졌다(송출 창 그림에 없는 덧그림이라 뺐다. 상태 줄에는 그대로 있다). 운영자 판단 사항으로 올린다.
 
 ## 결과
