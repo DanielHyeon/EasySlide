@@ -139,12 +139,13 @@ internal static partial class Program
 
     // a076: SplitContainer's own layout (FixedPanel None) puts a splitter set at d back at floor(H / (H / d)) in doubles,
     // one pixel less at some heights (746 at the column's 983 px; main's 1099 px gives 746). It does not ratchet: the next
-    // layout gives the same value. Which of the two the live list matched, or null.
-    private static int _liveColumnHeight;
+    // layout gives the same value. Which of them the live list matched, or null. a077: the column is taller with the slides
+    // row off, so each height it was laid out at counts.
+    private static readonly HashSet<int> LiveColumnHeights = [];
     private static string? SameLiveList(int start, int now) =>
         now == start ? "the start's value"
-        : _liveColumnHeight > 0 && now == (int)Math.Floor(_liveColumnHeight / ((double)_liveColumnHeight / start)) ? $"SplitContainer's layout rounding at {_liveColumnHeight} px"
-        : null;
+        : LiveColumnHeights.Where(height => height > 0 && now == (int)Math.Floor(height / ((double)height / start)))
+            .Select(height => $"SplitContainer's layout rounding at {height} px").FirstOrDefault();
 
     // a076: a picture with content: at least 0.5 % of its pixels away from its most common colour (channels in steps of 16,
     // for JPEG noise). The strip's black back, a solid fill and an empty picture fail (StripPictureCheckFailsUniform).
@@ -279,7 +280,7 @@ internal static partial class Program
             }
             int[] splitsAtStart = [.. SplitContainers(form).Select(s => s.SplitterDistance)];
             Lyrics("start");
-            _liveColumnHeight = outputColumn.Height;
+            LiveColumnHeights.Add(outputColumn.Height);
             Check(splitsAtStart.SequenceEqual(_splittersBefore), "the splitters at the start, with the strip in, are the saved ones: " +
                 string.Join(", ", Splitters.Select((name, i) => $"{name} saved {_splittersBefore[i]}, now {splitsAtStart[i]}")));
 

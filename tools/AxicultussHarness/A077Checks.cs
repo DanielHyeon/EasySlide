@@ -69,7 +69,36 @@ internal static partial class Program
 
     // Turning the row on or off fits the live picture, as its row change does (a066): the live list's height is put back to
     // the start's, as after the a076 row changes (the close check compares the splitters saved with those read).
-    private static void PutLiveListBack(FrmMain form) => Field<SplitContainer>(form, "splitContainerOutput")!.SplitterDistance = _splittersBefore[2];
+    private static void PutLiveListBack(FrmMain form)
+    {
+        var split = Field<SplitContainer>(form, "splitContainerOutput")!;
+        LiveColumnHeights.Add(split.Height);
+        split.SplitterDistance = _splittersBefore[2];
+    }
+
+    private static int _a077RowBefore = -1; // the saved slides row value before the main form was made (-1 none)
+
+    // "a077upgrade", a run of its own with nothing done: the first start after the update. The copy's settings are those of
+    // the version before (a live list height set by hand, no slides row value): the row is off, and neither the start nor the
+    // close changes that height (turning the row on or off fits the picture, starting must not).
+    private static void A077Upgrade(FrmMain form)
+    {
+        Stage("a077 first start after the update");
+        var split = Field<SplitContainer>(form, "splitContainerOutput")!;
+        LiveColumnHeights.Add(split.Height);
+        A077(_a077RowBefore == -1 && _splittersBefore[2] > 0 && !form.SlidesRowOn && !Field<FlowLayoutPanel>(form, "_nextSlides")!.Visible
+                && !Field<bool>(form, "_fitOutputWhenShown") && SameLiveList(_splittersBefore[2], split.SplitterDistance) != null,
+            $"started on settings without a slides row value ({_a077RowBefore}): the row off ({form.SlidesRowOn}), the live list {split.SplitterDistance} px of {split.Height} as saved by hand " +
+            $"({_splittersBefore[2]}: {SameLiveList(_splittersBefore[2], split.SplitterDistance) ?? "another height"})");
+    }
+
+    private static void A077AfterUpgrade()
+    {
+        int[] after = [.. Splitters.Select(name => RegUtil.GetRegValue("settings", name, -1))];
+        A077(after[..2].SequenceEqual(_splittersBefore[..2]) && SameLiveList(_splittersBefore[2], after[2]) is not null && RegUtil.GetRegValue("settings", "SlidesRowShown", -1) == 0,
+            $"closed with nothing done, the splitters are saved as they were: {string.Join(", ", Splitters.Select((name, i) => $"{name} {_splittersBefore[i]} -> {after[i]}"))} " +
+            $"({SameLiveList(_splittersBefore[2], after[2]) ?? "another height"}); the slides row saved as off");
+    }
 
     // "a077kept", a run of its own: the app started with the row saved as on (every run starts from a fresh copy, so the
     // value is written before the main form is made; that a close saves it is checked in A077SlidesRowOn).
@@ -81,6 +110,10 @@ internal static partial class Program
         var grip = Field<Panel>(form, "_nextSlidesGrip")!;
         A077(SlidesRowMenu(form) is { Checked: true } && slides.Visible && grip.Visible,
             $"started with the slides row saved as on: menu {SlidesRowMenu(form)?.Checked}, row {slides.Visible}, grip {grip.Visible}");
+        var split = Field<SplitContainer>(form, "splitContainerOutput")!;
+        LiveColumnHeights.Add(split.Height);
+        A077(SameLiveList(_splittersBefore[2], split.SplitterDistance) != null,
+            $"and the live list as saved, not fitted by the start: {split.SplitterDistance} px of {split.Height} (saved {_splittersBefore[2]}: {SameLiveList(_splittersBefore[2], split.SplitterDistance) ?? "another height"})");
         GalleryShot(form, "FrmMain-a077-after-restart", "a077: started with the slides row saved as on");
 
         // The captions stopped while their tab is shown (as when another worship list's tab cannot be made): the ATEM row's
