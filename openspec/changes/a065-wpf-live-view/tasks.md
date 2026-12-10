@@ -53,6 +53,7 @@
 - [x] 5b.4 라이브 가사 목록의 송출 줄에 4 DIP 막대, 미리보기 목록과 예배 순서 포커스 선택은 SelectionTint #CCE4F7에 검은 글자(기본 슬라이드 색일 때만), 고대비에서는 둘 다 쓰지 않는다. 테스트와 커밋.
 - [x] 5b.5 긴 한 줄 잘림(a066 15): 측정으로 나눈 페이지는 WPF가 줄을 더 감싸면 작게 그린다(ShrinkToFit, 잘리지 않음). Paginate에 gfSlides.ShrinkToDrawnHeight와 같은 단계를 넣었다. 하니스 liveview에 "슬라이드 글이 잘리지 않음" 검사(가장 큰 글꼴 켬/끔). 테스트와 커밋.
 - [x] 5b.6 접힌 미리보기의 1~2줄을 a066 최종판(슬라이드 축소판, 누르면 고르기, 두 번 누르면 미리보기에서와 같음)으로 바꾼다. PVW/PGM 두 줄과 설정(general.mainPreviewPairShown)·문구·하니스 검사를 지웠다. 라이브 그림 아래 손잡이(8 DIP, 위로 12 DIP 끌면 두 줄, 아래로 한 줄, 두 번 누르면 전환)와 그 아래 슬라이드 축소판(기본 한 줄 가로 스크롤, 최대 두 줄, general.mainNextSlideRows = 레지스트리 NextSlideRows). 누르면 미리보기 슬라이드를 고르고 강조, 두 번 눌러도 고르기만(송출 없음). 항목 사본으로 미리보기와 같은 표면을 Dispatcher Background에서 한 장씩, 보이는 것 먼저, 송출 중에는 쉰다. 항목·글·서식·페이지 나눔이 바뀌면 다시 그리고 최근 6개 항목은 캐시. PowerPoint는 내보낸 슬라이드 그림. 단위 테스트(행 순서: 그림 < 손잡이 < 슬라이드 < 다음 항목 줄, 스냅, 키, 저장)와 하니스 NextSlidesChecks(한 줄·두 줄, 개수, 강조, 누르면 고르기만, 미리보기 그림과 비교, 시 119 채우는 시간, 그리는 중 F11)를 만들었다. 하니스 liveview 47/47 통과(시 119 100장 4.3초, 한 장 최대 28 ms, 그리는 중 F11 33 ms). 재실행에서 찾은 버그: 축소판 장면이 LyricBodyHost를 창에서 찾아(실제로는 루트 그리드에 병합) 그리지 못했다 — 미리보기 장면에서 찾도록 고치고, 창 코드가 찾는 리소스가 그 요소의 범위에 있는지 보는 테스트를 넣었다.
+- [x] 5b.7 시 119 장 수 비교(WPF 100장, Axicultuss 176장): 두 하니스에 paging 단계를 넣어 실제 입력을 기록했다. 원인은 설정이다. WPF 프로필은 general.BibleSequentialLimit·BibleAdHocLimit가 100이라 1~100절만 열었고(Axicultuss는 BibleMaxSelectVerses 500, BibleMaxAdhocVersesSelection 200), 두 앱 모두 한 절에 한 장으로 나눈다. 나누는 방식의 차이 하나를 찾아 고쳤다: 코드를 보일 때 gfSlides.GetOneScreen처럼 모든 줄에 코드 줄 자리(NotationPercent)를 둔다. 코드 표시를 바꾸면 미리보기와 송출이 페이지를 다시 나누고 보던 첫 줄에 머문다. 테스트와 커밋.
 
 ## 6. 확인
 
