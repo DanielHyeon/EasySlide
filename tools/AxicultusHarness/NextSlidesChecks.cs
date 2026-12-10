@@ -28,23 +28,54 @@ namespace Harness;
 internal static partial class Program
 {
     // a076 (operator 2026-12-10): the strip's picture always shows, also with the slides and under the caption tab: the
-    // preview's scene through its brush (not the live picture), drawn (not one colour); hidden only with no preview item.
+    // preview's scene through its brush (not the live picture), with content (not one colour: the Axicultuss strip showed
+    // its black back in a076-ss9); hidden only with no preview item.
     private static bool StripPictureShown(out string how)
     {
         var thumb = (FrameworkElement)_main.FindName("nextThumb");
         var scene = _main.FindName("ClassicPreviewScene");
         bool preview = thumb is Border { Child: System.Windows.Shapes.Rectangle { Fill: VisualBrush brush } } && ReferenceEquals(brush.Visual, scene);
         if (_vm.PreviewPanelItem == null) { how = $"no preview item, picture {thumb.Visibility}"; return thumb.Visibility == Visibility.Hidden; }
-        int colours = 0;
-        if (thumb.IsVisible && thumb.ActualWidth > 0)
+        bool content = false;
+        string pixels = "not drawn";
+        if (thumb.IsVisible && thumb.ActualWidth >= 1 && thumb.ActualHeight >= 1)
+            content = HasContent(Shrink(thumb, (int)thumb.ActualWidth, (int)thumb.ActualHeight), out pixels);
+        how = $"picture shown {thumb.IsVisible}, the preview's scene {preview}, content {content} ({pixels})";
+        return thumb.IsVisible && preview && content;
+    }
+
+    // A picture with content: at least 0.5 % of its pixels away from its most common colour (channels in steps of 16). A
+    // solid black (the strip's back) and a solid fill fail (StripPictureCheckFailsUniform).
+    private static bool HasContent(BitmapSource source, out string how)
+    {
+        var picture = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+        var bytes = new byte[picture.PixelWidth * picture.PixelHeight * 4];
+        picture.CopyPixels(bytes, picture.PixelWidth * 4, 0);
+        var counts = new Dictionary<int, int>();
+        for (int i = 0; i < bytes.Length; i += 4)
         {
-            var picture = new FormatConvertedBitmap(Shrink(thumb, (int)thumb.ActualWidth, (int)thumb.ActualHeight), PixelFormats.Bgra32, null, 0);
-            var bytes = new byte[picture.PixelWidth * picture.PixelHeight * 4];
-            picture.CopyPixels(bytes, picture.PixelWidth * 4, 0);
-            colours = Enumerable.Range(0, bytes.Length / 4).Select(i => BitConverter.ToInt32(bytes, i * 4)).Distinct().Take(50).Count();
+            int q = (bytes[i + 2] >> 4) << 8 | (bytes[i + 1] >> 4) << 4 | bytes[i] >> 4;
+            counts[q] = counts.GetValueOrDefault(q) + 1;
         }
-        how = $"picture shown {thumb.IsVisible}, the preview's scene {preview}, {colours} colours";
-        return thumb.IsVisible && preview && colours > 1;
+        int total = bytes.Length / 4;
+        var top = counts.Count == 0 ? default : counts.MaxBy(p => p.Value);
+        double other = total == 0 ? 0 : 1 - (double)top.Value / total;
+        how = $"{picture.PixelWidth}x{picture.PixelHeight}, most common #{top.Key:x3} on {100 * (1 - other):0.0} %";
+        return other >= 0.005;
+    }
+
+    // The check itself: a solid black and a solid fill must fail it.
+    private static bool StripPictureCheckFailsUniform(out string how)
+    {
+        BitmapSource Solid(Color colour)
+        {
+            var pixels = new byte[84 * 47 * 4];
+            for (int i = 0; i < pixels.Length; i += 4) (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = (colour.B, colour.G, colour.R, 255);
+            return BitmapSource.Create(84, 47, 96, 96, PixelFormats.Bgra32, null, pixels, 84 * 4);
+        }
+        bool black = HasContent(Solid(Colors.Black), out string blackHow), fill = HasContent(Solid(Color.FromRgb(31, 78, 121)), out string fillHow);
+        how = $"black: {blackHow}; fill: {fillHow}";
+        return !black && !fill;
     }
 
     // The mean difference per colour (0-255) between two pictures of the same pixel size (255 when they differ in size).

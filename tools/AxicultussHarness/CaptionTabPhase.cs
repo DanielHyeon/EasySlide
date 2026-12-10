@@ -146,10 +146,36 @@ internal static partial class Program
         : _liveColumnHeight > 0 && now == (int)Math.Floor(_liveColumnHeight / ((double)_liveColumnHeight / start)) ? $"SplitContainer's layout rounding at {_liveColumnHeight} px"
         : null;
 
-    // A picture that is not one colour (sampled on a 9 x 9 grid).
-    private static bool NotBlank(Bitmap picture) =>
-        Enumerable.Range(1, 9).SelectMany(x => Enumerable.Range(1, 9).Select(y => picture.GetPixel(x * (picture.Width - 1) / 10, y * (picture.Height - 1) / 10).ToArgb()))
-            .Distinct().Count() > 1;
+    // a076: a picture with content: at least 0.5 % of its pixels away from its most common colour (channels in steps of 16,
+    // for JPEG noise). The strip's black back, a solid fill and an empty picture fail (StripPictureCheckFailsUniform).
+    internal static bool HasContent(Bitmap picture, out string how)
+    {
+        var counts = new Dictionary<int, int>();
+        for (int y = 0; y < picture.Height; y++)
+            for (int x = 0; x < picture.Width; x++)
+            {
+                Color c = picture.GetPixel(x, y);
+                int q = (c.R >> 4) << 8 | (c.G >> 4) << 4 | c.B >> 4;
+                counts[q] = counts.GetValueOrDefault(q) + 1;
+            }
+        int total = picture.Width * picture.Height;
+        var top = counts.Count == 0 ? default : counts.MaxBy(p => p.Value);
+        double other = total == 0 ? 0 : 1 - (double)top.Value / total;
+        how = $"{picture.Width}x{picture.Height}, most common #{top.Key:x3} on {100 * (1 - other):0.0} %";
+        return other >= 0.005;
+    }
+
+    // The check itself first: a solid black (the strip's back) and a solid fill must fail it.
+    private static void StripPictureCheckFailsUniform()
+    {
+        using var black = new Bitmap(220, 124);
+        using var fill = new Bitmap(220, 124);
+        using (var g = Graphics.FromImage(black)) g.Clear(Color.Black);
+        using (var g = Graphics.FromImage(fill)) g.Clear(Color.FromArgb(31, 78, 121));
+        bool blackFails = !HasContent(black, out string blackHow), fillFails = !HasContent(fill, out string fillHow);
+        Check(blackFails && fillFails,
+            $"a076: the strip picture check fails a solid black ({blackHow}) and a solid fill ({fillHow})");
+    }
 
     private static void Stage(string name)
     {
@@ -270,11 +296,15 @@ internal static partial class Program
                 && nextGrip.Visible && nextGrip.Parent == outputPanel && nextGrip.Bottom == nextSlides.Top;
             string Rows() => $"grip {nextGrip.Visible} {nextGrip.Top}-{nextGrip.Bottom}, slides {nextSlides.Visible} {nextSlides.Top}-{nextSlides.Bottom}, " +
                 $"strip {nextStrip.Visible} {nextStrip.Top}-{nextStrip.Bottom} of {outputPanel.ClientSize.Height}, tab ends {tabHost.Bottom}, strip picture {nextThumb.Visible} " +
-                $"({(nextThumb.Image == null ? "none" : "drawn")}, key '{Field<string>(form, "_nextKey")}', preview {Gf.PreviewItem.Type}{Gf.PreviewItem.ItemID})";
-            // a076 (operator 2026-12-10): the strip's picture always shows, on both tabs and with the slides: the preview item's
-            // picture (taken from the preview, not the hidden live picture), not blank; none while the preview is empty.
+                $"({(nextThumb.Image is Bitmap shown ? (HasContent(shown, out string how) ? "content " : "NO content ") + how : "none")}, key '{Field<string>(form, "_nextKey")}', " +
+                $"preview {Gf.PreviewItem.Type}{Gf.PreviewItem.ItemID} slide {Gf.PreviewItem.CurSlide})";
+            // a076 (operator 2026-12-10): the strip's picture always shows, on both tabs and with the slides: the preview slide's
+            // picture (as the slides row draws it, not the hidden live picture), with content (not one colour: ss9 showed the
+            // strip's black back); none while the preview is empty.
             bool StripPicture() => nextThumb.Visible && (Gf.PreviewItem.ItemID == ""
-                || nextThumb.Image is Bitmap picture && NotBlank(picture) && Field<string>(form, "_nextKey")?.StartsWith(Gf.PreviewItem.Type + Gf.PreviewItem.ItemID + "|") == true);
+                || nextThumb.Image is Bitmap picture && HasContent(picture, out _)
+                    && Field<string>(form, "_nextKey")?.StartsWith($"{Gf.PreviewItem.Type}{Gf.PreviewItem.ItemID}|{Gf.PreviewItem.CurSlide}|") == true);
+            StripPictureCheckFailsUniform();
             // The strip whole: its buttons and picture in it, the buttons as wide as their text.
             var nextSendButton = Field<Button>(form, "_nextSend")!;
             var previousSendButton = Field<Button>(form, "_previousSend")!;
@@ -286,6 +316,7 @@ internal static partial class Program
             Lyrics("F2 clicked");
             await Settle(1500);
             Lyrics("F2 settled");
+            await Until(StripPicture, 5000); // (taken on the 600 ms tick once the slide is drawn)
             Check(form.CaptionTabShown && tabHost.Visible && !outputColumn.Visible && !previewColumn.Visible && console.IsVisible && console.ScreenMode.IsChecked == true
                     && Gf.OutputItem.Type + Gf.OutputItem.ItemID == outputAtStart,
                 $"the F2 menu item's handler (Output › 카메라 하단 자막, called, not the key) shows the caption tab in the output column, no preview column (a073), " +
@@ -305,6 +336,7 @@ internal static partial class Program
             Lyrics("live again");
             await Settle(800);
             Lyrics("live settled");
+            await Until(StripPicture, 5000);
             Check(!form.CaptionTabShown && !tabHost.Visible && outputColumn.Visible && !console.IsVisible && SlidesOverStrip() && outputColumn.Bottom <= nextGrip.Top && StripPicture(),
                 $"the F2 menu item's handler again shows the live tab, the slides in the same place, the next strip with its picture ({Rows()}): " + State());
             tabItem.PerformClick();
@@ -360,7 +392,7 @@ internal static partial class Program
                         bool drawn = filled && count >= 2 && Canvases().Length == count
                             && Canvases().All(c => c.Visible && c.FileName.Contains("~NextSlide") && !c.FileName.Contains("Blank"));
                         GalleryShot(form, "FrmMain-a076-captiontab", "a076: the caption tab with the preview item's slides over the next strip, as on the live tab");
-                        bool songPicture = Gf.PreviewItem.ItemID != "" && StripPicture();
+                        bool songPicture = Gf.PreviewItem.ItemID != "" && await Until(StripPicture, 5000);
                         Check(form.CaptionTabShown && SlidesOverStrip() && tabHost.Bottom <= nextGrip.Top && songPicture && drawn,
                             $"a076: under the caption tab the preview song's {Canvases().Length} thumbnails for its {count} slides are all drawn ({filled}, " +
                             $"{form.NextSlidesFillTime?.TotalMilliseconds:0} ms) over the next strip, the strip's picture the song's ({songPicture}): " + Rows());
@@ -394,6 +426,7 @@ internal static partial class Program
                             bool leftBefore = Field<bool>(form, "_fitOutputWhenShown");
                             form.SetNextSlideRows(2);
                             await Settle(600);
+                            await Until(StripPicture, 3000);
                             bool two = form.NextSlideRows == 2 && nextSlides.WrapContents && tabHost.Height < tabHeight && SlidesOverStrip() && tabHost.Bottom <= nextGrip.Top
                                 && outputColumn.Bounds == tabHost.Bounds && StripPicture();
                             string clippedTwo = StripClipped();
@@ -401,6 +434,7 @@ internal static partial class Program
                             string twoRows = Rows();
                             form.SetNextSlideRows(1);
                             await Settle(600);
+                            await Until(StripPicture, 3000);
                             bool one = form.NextSlideRows == 1 && !nextSlides.WrapContents && tabHost.Height == tabHeight && SlidesOverStrip() && outputColumn.Bounds == tabHost.Bounds
                                 && StripPicture();
                             string clippedOne = StripClipped();

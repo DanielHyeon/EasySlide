@@ -1391,6 +1391,7 @@ internal static partial class Program
         bool drawn = slidesRow != null && _main.NextSlidesFillTime != null && count >= 3 && Items().Count == count
             && Items().All(t => t.Image is System.Windows.Media.Imaging.BitmapSource);
         SaveWindowPicture(_main, "captiontab-a076-slides.png");
+        Check(StripPictureCheckFailsUniform(out string uniformHow), $"a076: the strip picture check fails a solid black and a solid fill ({uniformHow})");
         bool stripPicture = StripPictureShown(out string stripPictureHow);
         Check(console.IsVisible && Stacked() && stripPicture && drawn,
             $"a076: under the caption tab the grip and the slides lie over the next strip, the strip's picture the preview's ({stripPictureHow}; {Rows()}); {Items().Count} thumbnails for " +

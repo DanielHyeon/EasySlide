@@ -336,8 +336,12 @@ internal static partial class Program
         var nextTitle = Field<Label>(form, "_nextTitle")!;
         var nextHead = Field<Label>(form, "_nextHead")!;
         var nextThumb = Field<PictureBox>(form, "_nextThumb")!;
-        Ok(nextTitle.Text.Contains(Gf.PreviewItem.Title) && nextHead.Text.Contains($"2/{list.Items.Count}") && nextThumb.Visible && nextThumb.Image != null,
-            $"the next strip shows the preview item: '{nextHead.Text}' '{nextTitle.Text}', its thumbnail on the live tab too (a076: shown {nextThumb.Visible}, drawn {nextThumb.Image != null})");
+        // (its picture with content: ss9 showed the strip's black back; taken on the 600 ms tick once the slide is drawn)
+        bool content = await Until(() => nextThumb.Image is Bitmap drawn && HasContent(drawn, out _), 5000);
+        string how = "none";
+        if (nextThumb.Image is Bitmap shown) HasContent(shown, out how);
+        Ok(nextTitle.Text.Contains(Gf.PreviewItem.Title) && nextHead.Text.Contains($"2/{list.Items.Count}") && nextThumb.Visible && content,
+            $"the next strip shows the preview item: '{nextHead.Text}' '{nextTitle.Text}', its thumbnail on the live tab too (a076: shown {nextThumb.Visible}, with content {content}: {how})");
 
         // 5.1: Shift+F11 sends the item before the output's.
         // a066: pressed twice at once, or held (its repeats), it sends one item.
