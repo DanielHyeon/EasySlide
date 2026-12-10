@@ -66,12 +66,14 @@ public class LiveViewStage2Tests
     }
 
     [Fact]
-    public void D3_TheNextStrip_IsUnderTheWholeOutputColumn_ItsPictureShownUnderTheCaptionTab()
+    public void D3_TheNextStrip_IsUnderTheWholeOutputColumn_WithTheNextSlidesOverIt()
     {
         var host = Named(Window.Value, "OutputColumnHost");
         host.Elements().Should().Contain(Named(Window.Value, "nextStrip"));
         Named(Window.Value, "nextStrip").ElementsAfterSelf().Should().BeEmpty("the last part of the column");
-        Named(Window.Value, "nextThumb").ToString().Should().Contain("ElementName=OutputSplit");
+        // a076: the slides and their grip over the strip under both tabs; the strip's picture is not shown for the caption tab.
+        host.Elements().Should().Contain(Named(Window.Value, "nextSlidesScroll")).And.Contain(Named(Window.Value, "nextSlidesGrip"));
+        Named(Window.Value, "nextThumb").ToString().Should().NotContain("ElementName=OutputSplit");
     }
 
     [Fact]

@@ -843,6 +843,7 @@ public partial class MainWindow : Window
             || ClassicOutputVisualSurface.IsKeyboardFocusWithin
             || ClassicOutputMediaSurface.IsKeyboardFocusWithin
             || ClassicOutputSlidePane.IsKeyboardFocusWithin
+            || nextSlidesScroll.IsKeyboardFocusWithin // (in the pane until a076 moved it under the whole column)
             || ClassicOutputHolder.IsKeyboardFocusWithin
             || ClassicOutputBack.IsKeyboardFocusWithin
             || ClassicOutputLargeSlideImage.IsKeyboardFocusWithin;
