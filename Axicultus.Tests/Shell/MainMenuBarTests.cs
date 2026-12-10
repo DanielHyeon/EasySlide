@@ -560,11 +560,11 @@ public class MainMenuBarTests
         preview.Should().Contain("Width=\"960\"", "Preview screen should keep a 4:3 design surface");
         preview.Should().Contain("Height=\"{Binding SampleScreenHeight}\"", "Preview screen should follow the monitor aspect");
         preview.Should().Contain("x:Name=\"ClassicPreviewBack\"", "Preview background should stay inside the fixed frame like FrmMain PreviewBack");
-        preview.Should().Contain("x:Name=\"ClassicPreviewLargeLyricsText\"", "non-PPT Preview lyrics should render in the lower preview frame");
-        preview.Should().Contain("Text=\"{Binding PreviewLyricsText, Converter={StaticResource LyricWordWrapping}}\"", "the lower Preview frame should follow the selected Preview page text");
-        preview.Should().Contain("PreviewSample.Scene.ShowLyricsPositionIndicator", "the slide number follows the projection setting");
-        preview.Should().Contain("Text=\"{Binding PreviewNavigationPositionLabel}\"",
-            "the lower Preview frame should show the selected Preview page/slide position");
+        preview.Should().Contain("<controls:OutputScene x:Name=\"ClassicPreviewOutputScene\"", "a075: non-PPT Preview lyrics are the output's own scene");
+        preview.Should().Contain("DataContext=\"{Binding PreviewSample, RelativeSource={RelativeSource AncestorType=Window}}\"",
+            "the lower Preview frame follows the selected Preview page (its sample; the slide number is the scene's own)");
+        preview.Should().Contain("Width=\"{Binding SceneWidth}\" Height=\"{Binding SceneHeight}\"",
+            "the scene is laid out at the output's size, so its lines break as the output's do");
         preview.Should().Contain("Visibility=\"{Binding HasPreviewLyricsText, Converter={StaticResource BoolToVis}}\"",
             "the lower Preview lyrics layer should only appear for selected text items");
         preview.Should().Contain("Visibility=\"{Binding HasPreviewVisualSource, Converter={StaticResource BoolToVis}}\"",
@@ -580,7 +580,8 @@ public class MainMenuBarTests
         preview.Should().Contain("SlideNumber=\"{Binding PreviewVisualSlideNumber}\"",
             "the large Preview frame should follow the current Preview PPT slide");
 
-        var output = SectionBetween(xaml, "x:Name=\"ClassicOutputHolder\"", "</Viewbox>");
+        // (the holder's own end: the output scene sits in a Viewbox of its own)
+        var output = SectionBetween(xaml, "x:Name=\"ClassicOutputHolder\"", "\n                    </Viewbox>");
         output.Should().Contain("Tag=\"OutputHolder\"", "Output lower pane should keep the FrmMain OutputHolder role");
         output.Should().Contain("Stretch=\"Uniform\"", "Output screen should scale as one slide frame instead of stretching to pane shape");
         xaml.Should().Contain("x:Name=\"ClassicOutputSampleScreenHost\"",
@@ -592,10 +593,11 @@ public class MainMenuBarTests
         output.Should().Contain("Width=\"960\"", "Output screen should keep a 4:3 design surface");
         output.Should().Contain("Height=\"{Binding SampleScreenHeight}\"", "Output screen should follow the monitor aspect");
         output.Should().Contain("x:Name=\"ClassicOutputBack\"", "the output background stays inside the fixed frame");
-        output.Should().Contain("x:Name=\"ClassicOutputLargeLyricsText\"", "non-PPT Output lyrics should render in the lower live preview frame");
-        output.Should().Contain("Text=\"{Binding OutputLyricsText, Converter={StaticResource LyricWordWrapping}}\"", "the lower Output frame should follow OutputItem/live lyrics, not selected Preview lyrics");
-        output.Should().Contain("Text=\"{Binding OutputNavigationPositionLabel}\"",
-            "the lower Output frame should show prepared/live Output page or slide position");
+        output.Should().Contain("<controls:OutputScene x:Name=\"ClassicOutputScene\"", "a075: non-PPT Output lyrics are the output's own scene");
+        output.Should().Contain("DataContext=\"{Binding OutputSample, RelativeSource={RelativeSource AncestorType=Window}}\"",
+            "the lower Output frame follows OutputItem/live lyrics, not selected Preview lyrics");
+        output.Should().Contain("Width=\"{Binding SceneWidth}\" Height=\"{Binding SceneHeight}\"",
+            "the scene is laid out at the output's size, so its lines break as the output's do");
         output.Should().Contain("Visibility=\"{Binding HasOutputLyricsText, Converter={StaticResource BoolToVis}}\"",
             "the lower Output lyrics layer should only appear for prepared/live text items");
         output.Should().Contain("x:Name=\"ClassicOutputLargeSlideImage\"", "the visual overlay stays inside the fixed frame");
@@ -624,21 +626,20 @@ public class MainMenuBarTests
         var xaml = Xaml;
 
         var preview = SectionBetween(xaml, "x:Name=\"ClassicPreviewScene\"", "</Canvas>");
-        var output = SectionBetween(xaml, "x:Name=\"ClassicOutputHolder\"", "</Viewbox>");
+        // (the holder's own end: the output scene sits in a Viewbox of its own)
+        var output = SectionBetween(xaml, "x:Name=\"ClassicOutputHolder\"", "\n                    </Viewbox>");
 
         preview.Should().NotContain("Text=\"{Binding SelectedItem.Title}\"",
             "FrmMain's lower Preview sample screen shows the song/Bible body, not a separate item-title overlay");
         preview.Should().NotContain("AutomationProperties.Name=\"Preview 슬라이드 현재 항목\"");
-        preview.Should().Contain("x:Name=\"ClassicPreviewLargeLyricsText\"");
-        preview.Should().Contain("PreviewSample.BodyContentMargin",
-            "without the WPF title overlay, lyrics should start near the top of the 4:3 frame like FrmMain");
+        preview.Should().Contain("x:Name=\"ClassicPreviewOutputScene\"",
+            "without the WPF title overlay, lyrics are placed as the output places them");
 
         output.Should().NotContain("Text=\"{Binding OutputItem.Title}\"",
             "FrmMain's lower Output sample screen follows the live/prepared body instead of drawing a title overlay");
         output.Should().NotContain("AutomationProperties.Name=\"Output 슬라이드 현재 항목\"");
-        output.Should().Contain("x:Name=\"ClassicOutputLargeLyricsText\"");
-        output.Should().Contain("OutputSample.BodyContentMargin",
-            "Output lyrics should use the same title-free 4:3 frame geometry as Preview");
+        output.Should().Contain("x:Name=\"ClassicOutputScene\"",
+            "Output lyrics use the same title-free scene as Preview");
     }
 
     [Fact]

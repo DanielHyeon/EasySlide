@@ -170,15 +170,16 @@ public class MainWindowCollapsedTests
     {
         var item = new LiveQueueItem("song:1", "곡", LiveItemKinds.Song) { Lyrics = "[1]\none\n[2]\ntwo" };
         OperatorLyricsPageCard[] pages = [new(0, "1", "1/2", "one", true), new(1, "2", "2/2", "two", false)];
-        string key = MainWindow.NextSlidesKey(item, pages, 0, 1920, 1080, 540);
+        string key = MainWindow.NextSlidesKey(item, pages, 0, new System.Windows.Size(1920, 1080), 540);
         key.Should().NotBeEmpty();
-        MainWindow.NextSlidesKey(item, [pages[0] with { IsCurrent = false }, pages[1] with { IsCurrent = true }], 0, 1920, 1080, 540)
+        MainWindow.NextSlidesKey(item, [pages[0] with { IsCurrent = false }, pages[1] with { IsCurrent = true }], 0, new System.Windows.Size(1920, 1080), 540)
             .Should().Be(key, "another slide picked");
-        MainWindow.NextSlidesKey(item with { FormatData = "1>40>" }, pages, 0, 1920, 1080, 540).Should().NotBe(key, "the item's format");
-        MainWindow.NextSlidesKey(item, [pages[0], pages[1] with { BodyText = "three" }], 0, 1920, 1080, 540).Should().NotBe(key, "the text or paging");
-        MainWindow.NextSlidesKey(item, pages, 1, 1920, 1080, 540).Should().NotBe(key, "a setting");
-        MainWindow.NextSlidesKey(item, pages, 0, 1280, 1024, 768).Should().NotBe(key, "the output's size");
-        MainWindow.NextSlidesKey(null, pages, 0, 1920, 1080, 540).Should().BeEmpty();
+        MainWindow.NextSlidesKey(item with { FormatData = "1>40>" }, pages, 0, new System.Windows.Size(1920, 1080), 540).Should().NotBe(key, "the item's format");
+        MainWindow.NextSlidesKey(item, [pages[0], pages[1] with { BodyText = "three" }], 0, new System.Windows.Size(1920, 1080), 540).Should().NotBe(key, "the text or paging");
+        MainWindow.NextSlidesKey(item, pages, 1, new System.Windows.Size(1920, 1080), 540).Should().NotBe(key, "a setting");
+        MainWindow.NextSlidesKey(item, pages, 0, new System.Windows.Size(1280, 1024), 768).Should().NotBe(key, "the output's size");
+        MainWindow.NextSlidesKey(item, pages, 0, new System.Windows.Size(1536, 864), 540).Should().NotBe(key, "the output display's scaling (a075)");
+        MainWindow.NextSlidesKey(null, pages, 0, new System.Windows.Size(1920, 1080), 540).Should().BeEmpty();
         MainWindow.NextSlideWidth(540).Should().Be(102, "54 DIP high at 16:9 and the frame");
     }
 
@@ -224,7 +225,9 @@ public class MainWindowCollapsedTests
         var lookups = Directory.GetFiles(Path.Combine(Root(), "Axicultus"), "MainWindow*.cs")
             .SelectMany(file => Regex.Matches(File.ReadAllText(file), @"(?:(\w+)\.)?(?:Try)?FindResource\(""([^""]+)""\)").Select(m => (From: m.Groups[1].Value, Key: m.Groups[2].Value)))
             .ToList();
-        lookups.Should().Contain(l => l.Key == "LyricBodyHost");
+        // a075: the scene is the output's own control, which merges LyricBodyHost itself; no lookup on the window is left for it.
+        lookups.Should().NotContain(l => l.Key == "LyricBodyHost");
+        ResourceKeys(XDocument.Load(Path.Combine(Root(), "Axicultus", "Controls", "OutputScene.xaml")).Root!).Should().Contain("LyricBodyHost");
         foreach (var (from, key) in lookups)
         {
             var element = from is "" or "this" ? Document.Value.Root! : Named(from);

@@ -433,7 +433,7 @@ public sealed class MainWindowTextSizeTests
         {
             new ThemeService().ApplyInterfaceSize(InterfaceSize.Standard);
         }
-        var output = Load("OutputWindow.xaml");
+        var output = Load("Controls/OutputScene.xaml"); // the output window's scene (a075)
         foreach (var binding in new[] { "{Binding LyricsAlertText}", "{Binding OutputMonitorName}" })
             Attr(output.Descendants().Single(e => e.Name.LocalName == "TextBlock" && Attr(e, "Text") == binding), "FontSize")
                 .Should().Be("{DynamicResource Type.Output.Caption.FontSize}", binding);

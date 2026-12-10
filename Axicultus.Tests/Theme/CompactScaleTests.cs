@@ -97,7 +97,7 @@ public class CompactScaleTests
     // Operator output screens keep the operator's sizes; developer windows are not the app's.
     private static readonly string[] OutputScreens =
     [
-        "Axicultus/OutputWindow.xaml", "Axicultus/PreviewWindow.xaml", "Axicultus.Captions/CameraCaptionView.xaml",
+        "Axicultus/OutputWindow.xaml", "Axicultus/Controls/OutputScene.xaml", "Axicultus/PreviewWindow.xaml", "Axicultus.Captions/CameraCaptionView.xaml",
     ];
 
     // Sizes that stand for something other than the operator's text: the interface size choices show their own size, the

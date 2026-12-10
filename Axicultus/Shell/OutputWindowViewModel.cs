@@ -1016,7 +1016,23 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
     {
         BackgroundPixelSize = backgroundPixelSize ?? new Size(Math.Max(1, state.Placement.Width), Math.Max(1, state.Placement.Height));
         _output = state;
+        OnPropertyChanged(nameof(SceneWidth));
+        OnPropertyChanged(nameof(SceneHeight));
         RefreshDisplayText();
+    }
+
+    internal OutputWindowState Output => _output;
+
+    // a075: the output window's size in DIP (its placement's pixels at its display's scale). The main window's pictures
+    // and the next slides' thumbnails lay the scene out at this size, so their lines break as the output's do.
+    // shortcut: a windowed output's frame is not taken off; upgrade if a windowed output must match too.
+    public double SceneWidth => SceneSize(_output).Width;
+    public double SceneHeight => SceneSize(_output).Height;
+
+    internal static Size SceneSize(OutputWindowState output)
+    {
+        double scale = output.Display is { DpiScale: > 0 } display ? display.DpiScale : 1;
+        return new(Math.Max(1, output.Placement.Width / scale), Math.Max(1, output.Placement.Height / scale));
     }
 
     // 이번 송출이 "다른 항목으로의 전환"인지(곡→곡) "같은 항목 안 절·슬라이드 이동"인지 판별해

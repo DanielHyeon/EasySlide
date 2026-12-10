@@ -64,8 +64,10 @@ internal static partial class Program
                         double room = Math.Min(surface.ActualHeight - bottom, scene.ActualHeight - sceneBottom);
                         if (room < margin) { margin = room; tightest = $"{where}: {room:0.0} DIP"; }
                     }
-                    // The plain text block (no paragraph): the text it would need at its width against what it has.
-                    if (_main.FindName("ClassicPreviewLargeLyricsText") is TextBlock { IsVisible: true } block
+                    // The plain text block (no paragraph): the text it would need at its width against what it has. (a075: the
+                    // output's own scene, its region 1 body.)
+                    if (VisualDescendants(scene).OfType<TextBlock>().FirstOrDefault(t => t.IsVisible
+                            && System.Windows.Data.BindingOperations.GetBindingExpression(t, TextBlock.TextProperty)?.ParentBinding.Path.Path == "BodyText") is { } block
                         && !VisualDescendants(scene).OfType<LyricParagraphSurface>().Any(s => s.IsVisible && s.Paragraph != null))
                     {
                         var copy = new TextBlock

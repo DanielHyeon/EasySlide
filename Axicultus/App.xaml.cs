@@ -155,7 +155,7 @@ public partial class App : Application
         {
             // 출력 창 생성 시 MediaElement 를 미디어 브리지에 부착(실제 미디어 백엔드 트랙 2단계).
             var window = sp.GetRequiredService<OutputWindow>();
-            window.CameraCaption.DataContext = sp.GetRequiredService<Captions.CaptionSession>();
+            window.Scene.CameraCaption.DataContext = sp.GetRequiredService<Captions.CaptionSession>();
             window.AttachMedia(sp.GetRequiredService<AttachableMediaPlaybackBackend>(), sp.GetRequiredService<MediaPlaybackService>(), sp.GetRequiredService<CameraOwnership>());
             return window;
         });

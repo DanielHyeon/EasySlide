@@ -4,6 +4,7 @@
 // rail opens a peek over the live area (Esc closes it, its pin pins it), Ctrl+]. a073: no preview column
 // (LiveViewStage2Checks). Results are [LIVEVIEW] PASS/FAIL lines; pictures go next to the log as liveview-*.png.
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -24,7 +25,34 @@ namespace Harness;
 
 internal static partial class Program
 {
+    // a075 (operator report): the right panel's Text view showed PowerPoint during a run. Watched over the whole phase: a
+    // song or Bible passage in the preview with the panel on its PowerPoint tab, once the change has settled.
     private static async Task LiveViewPhase()
+    {
+        var wrongTab = new List<string>();
+        void WatchTab(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is not (nameof(MainViewModel.SelectedContentTabIndex) or nameof(MainViewModel.PreviewPanelItem))) return;
+            _main.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+            {
+                var item = _vm.PreviewPanelItem;
+                if (_vm.SelectedContentTabIndex != 1 || item is null || !(LiveItemKindMatcher.IsSong(item.Kind) || LiveItemKindMatcher.IsBible(item.Kind))) return;
+                string seen = $"<{_ctx}> '{item.Title}' ({item.Kind})";
+                if (wrongTab.Contains(seen)) return;
+                wrongTab.Add(seen);
+                Log("LIVEVIEW", $"NOTE the right panel is on its PowerPoint tab with {seen} in the preview");
+                if (wrongTab.Count == 1) SaveWindowPicture(_main, "liveview-wrong-tab.png");
+            });
+        }
+        _vm.PropertyChanged += WatchTab;
+        try { await LiveViewPhaseChecks(); }
+        finally { _vm.PropertyChanged -= WatchTab; }
+        await Settle(300);
+        Ctx("liveview right panel");
+        Log("LIVEVIEW", $"{(wrongTab.Count == 0 ? "PASS" : "FAIL")} the right panel never showed its PowerPoint tab for a song or Bible passage in the preview [{string.Join("; ", wrongTab)}]");
+    }
+
+    private static async Task LiveViewPhaseChecks()
     {
         Ctx("liveview");
         if (_vm.Queue.Count < 3) { Log("LIVEVIEW", $"FAIL the worship list has {_vm.Queue.Count} items; the phase needs three"); return; }
@@ -257,6 +285,9 @@ internal static partial class Program
         Check(box.Text.Length == 0 && !Named<Popup>("UnifiedSearchPopup").IsOpen && _vm.Session.Current.State == stillLive && list.IsKeyboardFocusWithin,
             "Esc closes the search, keeps the show and gives the worship order the keyboard: " + State());
 
+        // a075: the main window's pictures and the thumbnails against the output window (it replaces the worship list;
+        // the paging below opens a saved one).
+        await PictureMatchChecks(Check);
         await Exec("StopLiveCommand", null, 1500);
 
         // Paging on the real list (a065 paging fix): the lists are JSON since 2026-11-21 and their text rows are Notice

@@ -104,6 +104,7 @@ public partial class MainWindow : Window
         _autoRotateTimer = new DispatcherTimer();
         _autoRotateTimer.Tick += (_, _) => _viewModel.AdvanceAutoRotation();
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.Session.SessionChanged += OnSessionChangedForSample; // a075: the live picture follows the show
         WatchCameraStatus();
         // The worship list is saved after each edit (FrmMain saves after every change): once per UI action, after
         // its input and rendering, so a drag of many rows is one write.
@@ -579,10 +580,9 @@ public partial class MainWindow : Window
             _services.GetService<Captions.CaptionSession>()?.BeginPlan(_viewModel.CurrentWorshipListName);
         if (e.PropertyName is nameof(MainViewModel.PreviewPanelItem) or nameof(MainViewModel.AudiencePlacement) or nameof(MainViewModel.SampleScreenHeight)) RefreshSample(true);
         if (e.PropertyName is nameof(MainViewModel.OutputPanelItem) or nameof(MainViewModel.OutputScreenStatus) or nameof(MainViewModel.AudiencePlacement) or nameof(MainViewModel.SampleScreenHeight)) RefreshSample(false);
-        if (e.PropertyName == nameof(MainViewModel.PreviewLyricsText) && _viewModel.PreviewPanelItem is { } preview && (LiveItemKindMatcher.IsExternalTextFileItem(preview) || LiveItemKindMatcher.IsSong(preview.Kind)))
-            RefreshSample(true);
-        if (e.PropertyName == nameof(MainViewModel.OutputLyricsText) && _viewModel.OutputItem is { } output && LiveItemKindMatcher.IsExternalTextFileItem(output))
-            RefreshSample(false);
+        // a075: the pictures draw the sample's own text, so a new page is a new sample.
+        if (e.PropertyName == nameof(MainViewModel.PreviewLyricsText)) RefreshSample(true);
+        if (e.PropertyName == nameof(MainViewModel.OutputLyricsText)) RefreshSample(false);
         if (e.PropertyName == nameof(MainViewModel.IsItemSettingsPanelShown)) RefitOutputPictureSoon(); // a066
         ApplyPeek(e.PropertyName);
         NextSlides_PropertyChanged(e.PropertyName); // a066
@@ -591,6 +591,8 @@ public partial class MainWindow : Window
             SyncAutoRotateTimer();
         }
     }
+
+    private void OnSessionChangedForSample(object? sender, LiveSessionChangedEventArgs e) => RefreshSample(false);
 
     private void RefreshSample(bool preview)
     {
@@ -601,9 +603,14 @@ public partial class MainWindow : Window
         var snapshot = !preview && _viewModel.Session.Current.State != LiveState.Off
             ? _viewModel.Session.Current
             : SampleSnapshot(item);
+        // While live, a change raises several of the triggers for the same snapshot: the scene is rebuilt once.
+        if (!preview && ReferenceEquals(snapshot, _outputSampleSnapshot) && sample.Output == _viewModel.AudienceState) return;
         FitSample(sample);
         sample.ApplySession(snapshot);
+        if (!preview) _outputSampleSnapshot = snapshot;
     }
+
+    private LiveSessionSnapshot? _outputSampleSnapshot;
 
     // A page drawn as the preview draws it (also the next slides', MainWindow.LiveView.NextSlides.cs).
     private static LiveSessionSnapshot SampleSnapshot(LiveQueueItem? item)
@@ -611,13 +618,11 @@ public partial class MainWindow : Window
             : LiveSessionService.CreateSnapshot(LiveSessionSnapshot.Off,
                 item.UseIndividualFormatting ? item : item with { FormatData = null }, string.Empty, LiveState.Active, false, false);
 
-    // The sample screen: 960 wide at the output's shape, its background at the output's pixel size.
+    // The sample screen is the output as it is or would open (a075): laid out at its size, drawn smaller.
     private void FitSample(OutputWindowViewModel sample)
     {
-        var placement = _viewModel.AudiencePlacement;
-        var outputPixels = new Size(Math.Max(1, placement.Width), Math.Max(1, placement.Height));
-        if (sample.BackgroundPixelSize != outputPixels || sample.Scene.Viewport.Width != 960 || sample.Scene.Viewport.Height != _viewModel.SampleScreenHeight || !sample.IsOutputOpen)
-            sample.ApplyOutput(new OutputWindowState(true, null, new OutputWindowPlacement(0, 0, 960, _viewModel.SampleScreenHeight, true)), outputPixels);
+        var output = _viewModel.AudienceState;
+        if (sample.Output != output) sample.ApplyOutput(output);
     }
 
     private void SyncAutoRotateTimer()
@@ -5268,6 +5273,7 @@ public partial class MainWindow : Window
         PreviewSample.Dispose();
         OutputSample.Dispose();
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.Session.SessionChanged -= OnSessionChangedForSample;
 
         if (DataContext is IDisposable disposable)
         {
