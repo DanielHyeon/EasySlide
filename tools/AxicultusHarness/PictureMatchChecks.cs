@@ -4,6 +4,7 @@
 // size (mean difference 6 at most, as Axicultuss). Pictures for a person go to logs\<Name>-a075\ (the output at its own
 // pixels, to compare two runs). Then Ps 119's thumbnails are timed with these effects on. Results are [LIVEVIEW] lines.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -33,12 +34,14 @@ internal static partial class Program
             AxicultusSettingKeys.LyricsMonitorShowTitleOnPanel, AxicultusSettingKeys.LyricsMonitorShowItemNumber };
         var before = keys.Select(settings.Get).ToArray();
         bool firstOnlyBefore = settings.Get(AxicultusSettingKeys.LyricsMonitorTitleHeadingFirstScreenOnly);
+        var regionsBefore = settings.Get(AxicultusSettingKeys.LyricsMonitorRegionDisplay); // (no region 2 showed with the copy's setting)
         string folder = Path.Combine(_logDirectory, Path.GetFileNameWithoutExtension(((FileStream)_log.BaseStream).Name) + "-a075");
         Directory.CreateDirectory(folder);
         try
         {
             foreach (var key in keys) settings.Set(key, true);
             settings.Set(AxicultusSettingKeys.LyricsMonitorTitleHeadingFirstScreenOnly, false);
+            settings.Set(AxicultusSettingKeys.LyricsMonitorRegionDisplay, LyricsRegionDisplay.Both);
             // The copy's one song with both chords and a second region is in a folder that hides region 2: a song of each.
             await ComparePictures(Check, folder, "chords", detail => detail.Notations.Length > 0,
                 model => model.PrimaryParagraph?.NotationLines.Length > 0);
@@ -62,6 +65,7 @@ internal static partial class Program
         {
             for (int i = 0; i < keys.Length; i++) settings.Set(keys[i], before[i]);
             settings.Set(AxicultusSettingKeys.LyricsMonitorTitleHeadingFirstScreenOnly, firstOnlyBefore);
+            settings.Set(AxicultusSettingKeys.LyricsMonitorRegionDisplay, regionsBefore);
             await Settle(500);
         }
     }
@@ -134,10 +138,43 @@ internal static partial class Program
         double toThumb = PictureDifference(small, thumb);
         double toOther = otherThumb is null ? -1 : PictureDifference(small, otherThumb);
         double toZoom = zoomed is null ? -1 : PictureDifference(Shrink(outputRoot, zoomed.PixelWidth, zoomed.PixelHeight), zoomed);
+        // A mean over a mostly plain background hides a missing heading (the old pictures were 5.9 off): the parts the output
+        // shows must show in the live and preview pictures, and the thumbnails are drawn with the output's own scene.
+        var outputParts = PictureParts(outputRoot);
+        string Missing(FrameworkElement picture) { var parts = PictureParts(picture); return string.Join(", ", outputParts.Where(p => !parts.Contains(p))); }
+        string liveMissing = Missing(live), previewMissing = Missing(preview);
+        var sceneOf = typeof(MainWindow).GetMethod("NextSlideScene", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        using var probe = new OutputWindowViewModel();
+        var thumbScene = sceneOf.Invoke(sceneOf.IsStatic ? null : _main, [probe])?.GetType();
+        Check(liveMissing.Length == 0 && previewMissing.Length == 0 && thumbScene == outputRoot.GetType(),
+            $"{what}: the output shows [{string.Join(", ", outputParts)}]; the live picture lacks [{liveMissing}], the preview picture lacks " +
+            $"[{previewMissing}]; the thumbnails are drawn with {thumbScene?.Name}, the output window with {outputRoot.GetType().Name}");
         Check(shown(outputModel) && toLive <= 6 && toPreview <= 6 && toThumb <= 6 && toOther > toThumb && zoomed != null && toZoom <= 6,
             $"{what}: the output window's picture against the live picture {toLive:0.0} and the preview picture {toPreview:0.0} at {wide}x{high} px, " +
             $"the thumbnail {toThumb:0.0} at {thumb.PixelWidth}x{thumb.PixelHeight} px, the hover picture {toZoom:0.0} at " +
             $"{zoomed?.PixelWidth}x{zoomed?.PixelHeight} px (6 at most; another page's thumbnail {toOther:0.0})");
+    }
+
+    // The parts of a slide's picture that are shown in an element's tree: chord rows, region 2, the headings, the panel's
+    // texts, the outline.
+    private static HashSet<string> PictureParts(FrameworkElement root)
+    {
+        string[] named = ["TitleHeadingVisibility", "VerseHeadingVisibility", "TitleOnPanelVisibility", "ItemNumberVisibility",
+            "CopyrightVisibility", "PositionIndicatorVisibility", "ReferenceAlertVisibility", "PlainOutlineVisibility", "InterlaceVisibility"];
+        var parts = new HashSet<string>();
+        foreach (var element in VisualDescendants(root).OfType<FrameworkElement>().Where(e => e.IsVisible && e.RenderSize.Height > 0))
+        {
+            if (System.Windows.Data.BindingOperations.GetBindingExpression(element, UIElement.VisibilityProperty)?.ParentBinding.Path.Path is { } path && named.Contains(path))
+                parts.Add(path.Replace("Visibility", ""));
+            if (element is Axicultus.Wpf.Controls.LyricParagraphSurface { Paragraph: { } paragraph } surface)
+            {
+                if (paragraph.NotationLines.Length > 0) parts.Add("chords");
+                if (System.Windows.Data.BindingOperations.GetBindingExpression(surface, Axicultus.Wpf.Controls.LyricParagraphSurface.ParagraphProperty)?.ParentBinding.Path.Path == "SecondaryParagraph")
+                    parts.Add("region 2");
+                if (paragraph.Outline) parts.Add("outline");
+            }
+        }
+        return parts;
     }
 
     // The first library song the store marks (wanted) that the preview then shows (shown) on one of its first pages,
