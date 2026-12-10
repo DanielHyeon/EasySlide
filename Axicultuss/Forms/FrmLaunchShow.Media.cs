@@ -103,7 +103,9 @@ namespace Axicultus;
 			if (Gf.LiveItem.Type == "G")
 				LoadItem(Gf.LiveItem, "G1", "", 0, ref title, ImageTransitionControl.TransitionAction.None, ReLoadIfCaptureDevice: false);
 			else
-				LoadWorshipListItemToLive(Gf.LiveItem.CurItemNo, Gf.LiveItem.CurSlide, ImageTransitionControl.TransitionAction.None);
+				// (as Remote_SongChanged: in a dual show the main form's output item is the one to show; LiveItem may be stale)
+				LoadWorshipListItemToLive(Gf.OutputScreen.Dual ? Gf.OutputItem.CurItemNo : Gf.LiveItem.CurItemNo,
+					Gf.OutputScreen.Dual ? Gf.OutputItem.CurSlide : Gf.LiveItem.CurSlide, ImageTransitionControl.TransitionAction.None);
 		}
 
 		private static MonitorPlacement ResolveLiveMedia(string itemMonitor) =>

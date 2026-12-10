@@ -74,4 +74,24 @@ public class CaptureDevicesTests
         // 16:9 on a 4:3 output: letterboxed, centred down.
         Assert.Equal(new Rectangle(0, 120, 1280, 720), DShowLib.FitVideo(new Rectangle(0, 0, 1280, 960), 1280, 720, 0, 0, forceWide: false, VAlign.Centre));
     }
+
+    [Fact]
+    public void TheCaptionTabsCameraStatusFollowsTheSameTextAgainAfterTheCameraWasLetGo()
+    {
+        var owner = new object();
+        try
+        {
+            CaptureDevices.Report("Camera: test", lost: false);
+            Assert.True(CaptureDevices.Ownership.TryAcquire(owner));
+            CaptureDevices.Ownership.Release(owner); // (the status goes back to idle)
+            Assert.NotEqual("Camera: test", CaptureDevices.Ownership.Status);
+            CaptureDevices.Report("Camera: test", lost: false);
+            Assert.Equal("Camera: test", CaptureDevices.Ownership.Status);
+        }
+        finally
+        {
+            CaptureDevices.Ownership.Release(owner);
+            CaptureDevices.Report("", lost: false);
+        }
+    }
 }

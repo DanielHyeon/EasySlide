@@ -35,9 +35,10 @@ internal static class CaptureDevices
 
 	internal static void Report(string text, bool lost)
 	{
+		// (the caption tab's status first: the camera's release sets it back to idle while this text may be unchanged)
+		if (text.Length > 0 && !Ownership.ObsOwnsCamera) Ownership.Status = text;
 		if (StatusText == text && Lost == lost) return;
 		(StatusText, Lost) = (text, lost);
-		if (text.Length > 0 && !Ownership.ObsOwnsCamera) Ownership.Status = text;
 		StatusChanged?.Invoke();
 	}
 

@@ -313,6 +313,8 @@ internal static partial class Program
             CamCheck(!CaptureDevices.Ownership.HasLocalCapture && Gf.ShowLiveCam && CaptureDevices.StatusText.Contains("OBS") && StatusBar().Contains(CaptureDevices.StatusText),
                 "the live camera turned on while OBS owns the camera: the camera is not opened and the status bar says why: " + State());
             CaptureDevices.Ownership.ObsOwnsCamera = false;
+            CamCheck(await Until(() => CaptureDevices.Ownership.HasLocalCapture && !CaptureDevices.Lost, 6000),
+                "OBS camera mode off again: the waiting live camera opens by itself: " + State());
             form.SetLiveCamera(false);
             await Settle(1000);
 

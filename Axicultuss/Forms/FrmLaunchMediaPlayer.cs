@@ -357,7 +357,8 @@ namespace Axicultus;
 				return 0;
 			}
 			SetLiveCamera(false);
-			if (DataUtil.Left(mediaLocation, "<<Capture>>".Length) == "<<Capture>>")
+			bool capture = DataUtil.Left(mediaLocation, "<<Capture>>".Length) == "<<Capture>>";
+			if (capture)
 			{
 				// The item's capture number means the device bound to it (a069), found by its path.
 				var device = CaptureDevices.ForSlot(DataUtil.StringToInt(DataUtil.Mid(mediaLocation, "<<Capture>>".Length)));
@@ -380,7 +381,9 @@ namespace Axicultus;
 				}
 				return result;
 			}
-			return 0;
+			// A capture not playing yet (missing, in use) shows black and is tried again (DShowLib): its picture appears when it
+			// connects, so the window must not be hidden (a069).
+			return capture && !string.IsNullOrEmpty(DShowPlayer.CaptureDevicePath) ? 2 : 0;
 		}
 
 		// The live camera (a069): the device chosen by name, by its path; the whole output, its aspect kept on black. A device

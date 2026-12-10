@@ -139,7 +139,7 @@ internal sealed class DirectShowVideo : IDisposable
         {
             var device = (_devicePath == null ? devices.ElementAtOrDefault(deviceNumber - 1)
                 : devices.FirstOrDefault(d => string.Equals(d.DevicePath, _devicePath, StringComparison.OrdinalIgnoreCase)));
-            _cameraGone = device == null;
+            _cameraGone = device == null && _devicePath != null; // (a number that never matched a device is not "unplugged")
             if (device == null) throw new MediaPlaybackException(UiText.Format("DirectShowVideo", "CameraNotFound", deviceNumber));
             _devicePath = device.DevicePath;
             _graph = (IFilterGraph2)new FilterGraph();

@@ -770,21 +770,6 @@ namespace Axicultus;
 				ReportCapture(UiText.Get(nameof(DShowLib), "NoCamera"), lost: true); // (no path to wait for: the operator picks a camera)
 				return;
 			}
-			if (!ownsCamera)
-			{
-				if (CaptureDevices.Ownership.ObsOwnsCamera)
-				{
-					ReportCapture(UiText.Get(nameof(DShowLib), "ObsOwnsCamera"), lost: false);
-					return;
-				}
-				if (!CaptureDevices.Ownership.TryAcquire(this))
-				{
-					ReportCapture(UiText.Get(nameof(DShowLib), "CameraInUse"), lost: false);
-					return;
-				}
-				ownsCamera = true;
-				CaptureDevices.Ownership.ReleaseLocalCamera += YieldCamera;
-			}
 			IBaseFilter baseFilter = null;
 			try
 			{
@@ -797,6 +782,24 @@ namespace Axicultus;
 					return;
 				}
 				CaptureDeviceName = name = found;
+				// (the camera is owned only once it is there: a missing one keeps nobody else from a camera)
+				if (!ownsCamera)
+				{
+					if (CaptureDevices.Ownership.ObsOwnsCamera)
+					{
+						ReportCapture(UiText.Get(nameof(DShowLib), "ObsOwnsCamera"), lost: false);
+						WaitForCaptureDevice(); // (opens once the camera is free)
+						return;
+					}
+					if (!CaptureDevices.Ownership.TryAcquire(this))
+					{
+						ReportCapture(UiText.Get(nameof(DShowLib), "CameraInUse"), lost: false);
+						WaitForCaptureDevice(); // (opens once the camera is free)
+						return;
+					}
+					ownsCamera = true;
+					CaptureDevices.Ownership.ReleaseLocalCamera += YieldCamera;
+				}
 				OpenInterfaces();
 				int hr = mediaEventEx.SetNotifyWindow(base.Handle, WM_GRAPHNOTIFY, IntPtr.Zero);
 				DsError.ThrowExceptionForHR(hr);
@@ -829,6 +832,7 @@ namespace Axicultus;
 				CloseInterfaces();
 				isVideo = false;
 				ReportCapture(UiText.Format(nameof(DShowLib), "CameraFailed", name), lost: true);
+				EndCapture(); // (let go while it cannot be opened)
 				// (slower: a device another program holds fails every time, and each try builds a graph on the UI thread)
 				WaitForCaptureDevice(5000);
 			}
@@ -859,9 +863,20 @@ namespace Axicultus;
 				{
 					reconnectTimer.Stop();
 					if (IsDisposed || !IsCaptureSource(curFilename) || graphBuilder != null) return;
-					// (a cheap look at the device list first: a graph is built only once the path is there again)
-					if (CaptureDevices.Find(CaptureDevices.List(), CaptureDevicePath) == null) reconnectTimer.Start();
-					else CaptureVideo();
+					try
+					{
+						// (cheap looks first, the camera free and its path there again: a graph is built only then)
+						var ownership = CaptureDevices.Ownership;
+						if (!ownsCamera && (ownership.ObsOwnsCamera || ownership.HasLocalCapture)) reconnectTimer.Start();
+						else if (CaptureDevices.Find(CaptureDevices.List(), CaptureDevicePath) == null) reconnectTimer.Start();
+						else CaptureVideo();
+					}
+					catch (Exception ex)
+					{
+						// (the device list can fail while devices come and go: the next tick tries again)
+						DebugMessage("Capture retry: " + ex.Message);
+						reconnectTimer.Start();
+					}
 				};
 				Disposed += (_, _) => reconnectTimer.Dispose();
 			}
@@ -884,8 +899,14 @@ namespace Axicultus;
 		{
 			// (the caption tab may have turned the live camera off first: this player is closed already)
 			if (!ownsCamera || IsDisposed) return;
-			CloseClip();
+			// The graph goes and the camera is let go, but the clip stays: it opens again once OBS gives the camera back.
+			try { mediaControl?.Stop(); }
+			catch (Exception ex) { DebugMessage("YieldCamera: " + ex.Message); }
+			CloseInterfaces();
+			isVideo = false;
+			EndCapture();
 			ReportCapture(UiText.Get(nameof(DShowLib), "ObsOwnsCamera"), lost: false);
+			WaitForCaptureDevice();
 		}
 
 		private void ReportCapture(string text, bool lost)

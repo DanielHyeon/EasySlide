@@ -65,6 +65,7 @@ public partial class FrmMain
     /// </summary>
     internal void SetLiveCamera(bool on)
     {
+        on &= Gf.WMP_Present; // (no DirectShow, no camera window: the cleared show window would show the desktop)
         if (on != Gf.ShowLiveCam)
         {
             Gf.ShowLiveCam = on;

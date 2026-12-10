@@ -16,6 +16,7 @@ public partial class FrmOptions : Form
 {
     // The live camera's choices (a069): the connected cameras by name, and the chosen one when it is not connected.
     private CaptureDevice[] cameraChoices = [];
+    private int cameraPresentCount;
 
     private void LoadCameraChoices()
     {
@@ -28,6 +29,7 @@ public partial class FrmOptions : Form
             catch (Exception ex) { FrmMain.WriteDebugLog("List the cameras: " + ex.Message); }
         }
         bool chosenMissing = chosen.Length > 0 && CaptureDevices.Find(present, chosen) == null;
+        cameraPresentCount = present.Length;
         cameraChoices = chosenMissing ? [.. present, new CaptureDevice(Gf.MediaOutput.CamDeviceName, chosen)] : present;
         foreach (var device in present)
             cbCaptureDevices.Items.Add(device.Name);
@@ -365,7 +367,9 @@ public partial class FrmOptions : Form
         Gf.Shortcuts.JumpToA = toolStripJumpA.SelectedIndex + 1;
         Gf.Shortcuts.JumpToB = toolStripJumpB.SelectedIndex + 1;
         Gf.Shortcuts.JumpToC = toolStripJumpC.SelectedIndex + 1;
-        Gf.MediaOutput.CamNumber = cbCaptureDevices.SelectedIndex + 1;
+        // (the old number only for a connected camera: the list is no longer five numbered places)
+        if (cbCaptureDevices.SelectedIndex >= 0 && cbCaptureDevices.SelectedIndex < cameraPresentCount)
+            Gf.MediaOutput.CamNumber = cbCaptureDevices.SelectedIndex + 1;
         if (cbCaptureDevices.SelectedIndex >= 0 && cbCaptureDevices.SelectedIndex < cameraChoices.Length)
         {
             // The live camera by its path (a069): the device chosen, not the number's place in the list.
