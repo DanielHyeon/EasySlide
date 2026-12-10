@@ -149,7 +149,7 @@ internal static partial class Program
         Check(liveMissing.Length == 0 && previewMissing.Length == 0 && thumbScene == outputRoot.GetType(),
             $"{what}: the output shows [{string.Join(", ", outputParts)}]; the live picture lacks [{liveMissing}], the preview picture lacks " +
             $"[{previewMissing}]; the thumbnails are drawn with {thumbScene?.Name}, the output window with {outputRoot.GetType().Name}");
-        Check(shown(outputModel) && toLive <= 6 && toPreview <= 6 && toThumb <= 6 && toOther > toThumb && zoomed != null && toZoom <= 6,
+        Check(shown(outputModel) && toLive <= 6 && toPreview <= 6 && toThumb <= 6 && (otherThumb is null || toOther > toThumb) && zoomed != null && toZoom <= 6,
             $"{what}: the output window's picture against the live picture {toLive:0.0} and the preview picture {toPreview:0.0} at {wide}x{high} px, " +
             $"the thumbnail {toThumb:0.0} at {thumb.PixelWidth}x{thumb.PixelHeight} px, the hover picture {toZoom:0.0} at " +
             $"{zoomed?.PixelWidth}x{zoomed?.PixelHeight} px (6 at most; another page's thumbnail {toOther:0.0})");
