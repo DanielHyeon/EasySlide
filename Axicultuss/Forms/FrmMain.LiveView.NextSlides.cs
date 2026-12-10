@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
@@ -44,6 +43,12 @@ public partial class FrmMain
     private NextSlidesJob _nextSlidesJob;
     private bool _drawingNextSlide;
     private bool _nextSlidesDeckKnown;
+    private string[] _nextSlidePaths = []; // the preview item's slide pictures (null: not drawn yet), for thumbnails made later
+    private string[] _nextSlideMarks = [];
+    // a074: the pictures of the preview item's slides, saved for the cache once the strip is filled (in the order drawn).
+    private sealed record UnsavedSlide(NextSlidesEntry Entry, int Index, Bitmap Picture, NextSlidesTimes Times);
+    private readonly List<UnsavedSlide> _unsavedNextSlides = [];
+    private const int NextSlidesMadeAtOnce = 8; // thumbnails made in one step (about 1 ms each, mostly the window)
     private string _blankSlide;
     private int _nextSlidesSerial;
     private string _aheadFor; // the preview item (its key) and the order row drawn ahead after it
@@ -78,13 +83,16 @@ public partial class FrmMain
         internal SongSettings Item { get; } = item;
         internal NextSlidesTimes Times { get; } = times;
         internal bool Ahead { get; } = ahead;
-        internal ImageTransitionControl Screen { get; } = new() { Size = new Size(Math.Max(1, Gf.OutputScreen.BufferWidth), Math.Max(1, Gf.OutputScreen.BufferHeight)) };
+        // (its layers are shrunk as they are: a074)
+        internal ImageTransitionControl Screen { get; } = new() { Size = new Size(Math.Max(1, Gf.OutputScreen.BufferWidth), Math.Max(1, Gf.OutputScreen.BufferHeight)), CombineOnGo = false, KnownInk = [] };
+        internal NextSlideThumbnail Thumbnail { get; } = new();
         internal Stopwatch Clock { get; } = Stopwatch.StartNew();
         internal bool BackgroundSet { get; set; }
 
         public void Dispose()
         {
             Screen.Dispose();
+            Thumbnail.Dispose();
             if (Ahead) DisposeOwned(Item); // (a copy shares the preview's fonts)
             else Item.LyricsAndNotationsList.Dispose();
         }
@@ -138,6 +146,7 @@ public partial class FrmMain
         {
             StopNextSlides();
             _nextSlidesTimer.Dispose();
+            DropUnsavedNextSlides();
         };
         PlaceNextSlides();
     }
@@ -179,7 +188,14 @@ public partial class FrmMain
         _nextSlidesGrip.Visible = _nextSlides.Visible = shown;
         KeepNextSlidesOrder();
         _nextThumb.Visible = !shown || CaptionTabShown; // (under the caption tab the slides are hidden with the output column)
-        _nextSlides.WrapContents = _nextSlideRows > 1; // two rows: the second continues the first; one: scrolled sideways
+        if (_nextSlides.WrapContents != _nextSlideRows > 1)
+        {
+            // Scrolled, the panel lays out in its whole scrolled area (one row's width, or the rows' height): wrapped in
+            // it, a long item stayed in one row (a074). Without scrolling for the change, it lays out in its own size.
+            _nextSlides.AutoScroll = false;
+            _nextSlides.WrapContents = _nextSlideRows > 1; // two rows: the second continues the first; one: scrolled sideways
+            _nextSlides.AutoScroll = true;
+        }
         _nextSlides.Height = NextSlidesHeight();
         area.ResumeLayout(true);
         _nextKey = null; // the strip's thumbnail taken again when it shows
@@ -302,13 +318,27 @@ public partial class FrmMain
                 _nextSlidesJob = new NextSlidesJob(entry, preview.CopyForDrawing(), NextSlidesTimes);
             }
         }
-        _nextSlides.SuspendLayout();
-        SetNextSlideCount(count);
+        _nextSlidePaths = paths;
+        _nextSlideMarks = NextSlideMarks(preview.Type, preview.Slide, count);
         _nextSlidesSelected = 0;
         int selected = Math.Clamp(preview.CurSlide, 1, Math.Max(1, count));
-        for (int i = 0; i < count; i++) ShowNextSlide(i, paths[i], selected);
-        string[] marks = NextSlideMarks(preview.Type, preview.Slide, count);
-        for (int i = 0; i < count; i++) ((ImageCanvas)_nextSlides.Controls[i]).VerseMark = marks[i];
+        // With slides to draw, only the thumbnails in view are made now (those there kept): the rest are made between the
+        // drawing (MakeNextSlides). Making 170 at once held the first slide back 160 ms (a074).
+        int made = _nextSlidesJob == null ? count : Math.Max(Math.Min(_nextSlides.Controls.Count, count),
+            NextSlidesMadeFirst(count, selected, _nextSlides.ClientSize.Width, _nextSlideSize.Width + 2 * LogicalToDeviceUnits(2), _nextSlideRows));
+        _nextSlides.SuspendLayout();
+        while (_nextSlides.Controls.Count > made)
+        {
+            var removed = _nextSlides.Controls[^1];
+            toolTip1.SetToolTip(removed, null);
+            removed.Dispose();
+        }
+        for (int i = 0; i < _nextSlides.Controls.Count; i++)
+        {
+            ShowNextSlide(i, paths[i], selected, UnsavedPicture(i));
+            ((ImageCanvas)_nextSlides.Controls[i]).VerseMark = _nextSlideMarks[i];
+        }
+        while (_nextSlides.Controls.Count < made) AddNextSlide(selected);
         _nextSlides.ResumeLayout(true);
         int height = NextSlidesHeight();
         if (_nextSlides.Height != height)
@@ -317,6 +347,7 @@ public partial class FrmMain
             FitOutputPicture();
         }
         SelectNextSlide(preview.CurSlide);
+        if (_nextSlidesJob != null) NextSlidesTimes.Loaded = _nextSlidesJob.Clock.Elapsed;
         _nextSlidesTimer.Start(); // (with nothing to draw, the next order item is drawn ahead)
     }
 
@@ -339,6 +370,12 @@ public partial class FrmMain
         _nextSlidesCache.Add(found);
         while (_nextSlidesCache.Count > NextSlidesKept)
         {
+            var oldest = _nextSlidesCache[0];
+            foreach (var slide in _unsavedNextSlides.Where(slide => slide.Entry == oldest).ToList())
+            {
+                _unsavedNextSlides.Remove(slide);
+                slide.Picture.Dispose();
+            }
             foreach (string path in _nextSlidesCache[0].Paths.Where(path => !string.IsNullOrEmpty(path))) DeleteQuietly(path);
             _nextSlidesCache.RemoveAt(0);
         }
@@ -351,32 +388,50 @@ public partial class FrmMain
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Debug.WriteLine($"Could not delete {path}: {ex.Message}"); }
     }
 
-    // As the preview column's thumbnails (FormatPowerPointThumbContainers): its name, handlers and colours.
-    private void SetNextSlideCount(int count)
+    /// <summary>a074: how many thumbnails are made when an item loads: those in view (each row's and a part of one more
+    /// at each side), from the first up to the selected one's row and the rows after it.</summary>
+    internal static int NextSlidesMadeFirst(int count, int selected, int viewWidth, int thumbWidth, int rows) =>
+        Math.Min(count, Math.Max(1, selected) + rows * (Math.Max(0, viewWidth) / Math.Max(1, thumbWidth) + 2));
+
+    private bool NextSlidesMissing => _nextSlides.Controls.Count < _nextSlidePaths.Length;
+
+    // The last thumbnail made is in view: the next one may be too.
+    private bool NextSlidesViewShort() =>
+        NextSlidesMissing && _nextSlides.Controls.Count > 0 && _nextSlides.Controls[^1].Bounds.IntersectsWith(_nextSlides.ClientRectangle);
+
+    // A few more thumbnails, laid out once (a step of the drawing: a key waits for one step at most).
+    private bool MakeNextSlides(int upTo = 0)
     {
-        while (_nextSlides.Controls.Count > count)
+        upTo = Math.Min(_nextSlidePaths.Length, Math.Max(upTo, _nextSlides.Controls.Count + NextSlidesMadeAtOnce));
+        _nextSlides.SuspendLayout();
+        try
         {
-            var removed = _nextSlides.Controls[^1];
-            toolTip1.SetToolTip(removed, null);
-            removed.Dispose();
+            while (_nextSlides.Controls.Count < upTo) AddNextSlide(Math.Max(1, _nextSlidesSelected));
         }
-        while (_nextSlides.Controls.Count < count)
+        finally { _nextSlides.ResumeLayout(true); }
+        return true;
+    }
+
+    // As the preview column's thumbnails (FormatPowerPointThumbContainers): its name, handlers and colours; its picture
+    // (drawn or not yet) and verse mark.
+    private void AddNextSlide(int selected)
+    {
+        int index = _nextSlides.Controls.Count;
+        var canvas = new ImageCanvas
         {
-            int index = _nextSlides.Controls.Count;
-            var canvas = new ImageCanvas
-            {
-                Name = "PP_Preview", Tag = index.ToString(), SlideNumber = index + 1, PowerPoint = true,
-                Margin = new Padding(LogicalToDeviceUnits(2)),
-            };
-            canvas.MouseUp += PowerPointImage_MouseUp;
-            canvas.DoubleClick += PowerPointImage_DoubleClick;
-            canvas.KeyUp += PowerPointImage_KeyUp;
-            canvas.MouseHover += (_, _) => Guard("show the slide big", () => ShowNextSlideZoom(canvas));
-            canvas.MouseLeave += (_, _) => HideNextSlideZoom();
-            canvas.MouseDown += (_, _) => HideNextSlideZoom();
-            ApplyModernThumbStyle(canvas, flowLayoutPreviewPowerPoint);
-            _nextSlides.Controls.Add(canvas);
-        }
+            Name = "PP_Preview", Tag = index.ToString(), SlideNumber = index + 1, PowerPoint = true,
+            Margin = new Padding(LogicalToDeviceUnits(2)),
+        };
+        canvas.MouseUp += PowerPointImage_MouseUp;
+        canvas.DoubleClick += PowerPointImage_DoubleClick;
+        canvas.KeyUp += PowerPointImage_KeyUp;
+        canvas.MouseHover += (_, _) => Guard("show the slide big", () => ShowNextSlideZoom(canvas));
+        canvas.MouseLeave += (_, _) => HideNextSlideZoom();
+        canvas.MouseDown += (_, _) => HideNextSlideZoom();
+        ApplyModernThumbStyle(canvas, flowLayoutPreviewPowerPoint);
+        _nextSlides.Controls.Add(canvas);
+        ShowNextSlide(index, _nextSlidePaths[index], selected, UnsavedPicture(index));
+        canvas.VerseMark = _nextSlideMarks[index];
     }
 
     // a073 D6: the hovered thumbnail's picture 320 DIP wide over it (under it when there is no room above), until the
@@ -384,6 +439,7 @@ public partial class FrmMain
     private void ShowNextSlideZoom(ImageCanvas canvas)
     {
         string path = canvas.FileName;
+        SaveUnsavedNextSlides(slide => slide.Entry.Paths[slide.Index] == path);
         // (a slide not drawn yet shows the black placeholder: no big picture of it)
         if (string.IsNullOrEmpty(path) || path == _blankSlide || !File.Exists(path) || !canvas.IsHandleCreated) return;
         Bitmap picture;
@@ -456,7 +512,8 @@ public partial class FrmMain
     /// <summary>The preview slide highlighted (and scrolled into view). Also from MoveToSlide, at once.</summary>
     private void SelectNextSlide(int slide)
     {
-        if (_nextSlides == null || _nextSlides.Controls.Count == 0) return;
+        if (_nextSlides == null || _nextSlidePaths.Length == 0) return;
+        if (slide > _nextSlides.Controls.Count && slide <= _nextSlidePaths.Length) MakeNextSlides(slide); // (not made yet)
         slide = Math.Clamp(slide, 1, _nextSlides.Controls.Count);
         if (slide == _nextSlidesSelected) return;
         if (_nextSlidesSelected >= 1 && _nextSlidesSelected <= _nextSlides.Controls.Count) ((ImageCanvas)_nextSlides.Controls[_nextSlidesSelected - 1]).UpdateSlideSelection(slide);
@@ -482,13 +539,22 @@ public partial class FrmMain
             return;
         }
         if (!MayDrawNextSlide()) return;
-        if (_nextSlidesJob == null)
+        if (_nextSlidesJob == null && !NextSlidesMissing)
         {
-            if (!StartNextSlidesAhead()) _nextSlidesTimer.Stop();
+            // The strip filled: its pictures saved for the cache, then the next order item drawn ahead.
+            if (_unsavedNextSlides.Count > 0) IdleWork.Run(MayDrawNextSlide, SaveUnsavedNextSlide, NextSlidesBudget, IdleWork.InputWaiting);
+            else if (!StartNextSlidesAhead()) _nextSlidesTimer.Stop();
             return; // drawn from the next tick
         }
+        IdleWork.Run(MayDrawNextSlide, NextSlidesStep, NextSlidesBudget, IdleWork.InputWaiting);
+    }
+
+    // The slides in view drawn first, then the thumbnails not made yet, then the other slides.
+    private bool NextSlidesStep()
+    {
         var job = _nextSlidesJob;
-        IdleWork.Run(() => job == _nextSlidesJob && MayDrawNextSlide(), () => DrawNextSlide(job), NextSlidesBudget, IdleWork.InputWaiting);
+        if (NextSlidesMissing && (job is null or { Ahead: true } || NextSlidesViewShort() || NextSlideInView(job.Entry.Paths) < 0)) return MakeNextSlides();
+        return job != null && DrawNextSlide(job);
     }
 
     private bool MayDrawNextSlide() => NextSlidesShown && !MainFormClosing && !_drawingNextSlide && !_nextGuard.Running && !_previousGuard.Running;
@@ -510,11 +576,18 @@ public partial class FrmMain
             return false;
         }
         _drawingNextSlide = true;
+        job.Times.FirstSlide ??= job.Clock.Elapsed;
         long started = Stopwatch.GetTimestamp();
         Bitmap picture = null;
-        try { (paths[index], picture) = DrawSlidePicture(job, index + 1); }
+        try
+        {
+            (paths[index], picture) = DrawSlidePicture(job, index + 1);
+            if (picture != null && job.Ahead) SaveSlidePicture(paths[index], picture, job.Times); // (no fill to keep short)
+        }
         catch (Exception error)
         {
+            picture?.Dispose();
+            picture = null;
             // Not drawn again; unless the job was replaced meanwhile (a message pumped during the drawing): then its
             // screen was the one that failed, and the slide is drawn when the item comes back.
             paths[index] = job == _nextSlidesJob ? "" : null;
@@ -526,21 +599,21 @@ public partial class FrmMain
             var took = Stopwatch.GetElapsedTime(started);
             if (!job.Ahead && took > NextSlidesLongestDraw) NextSlidesLongestDraw = took;
         }
-        using (picture)
+        if (job.Ahead) picture?.Dispose();
+        else if (picture != null && _nextSlidesCache.Contains(job.Entry)) _unsavedNextSlides.Add(new UnsavedSlide(job.Entry, index, picture, job.Times)); // (saved after the fill)
+        else picture?.Dispose(); // (its item left the cache while it drew: its files are deleted)
+        if (job != _nextSlidesJob)
         {
-            if (job != _nextSlidesJob)
-            {
-                job.Dispose(); // replaced (or stopped) while it drew: released now
-                return false;
-            }
-            if (job.Ahead) return true;
-            var times = job.Times;
-            long shown = Stopwatch.GetTimestamp();
-            if (index < _nextSlides.Controls.Count) ShowNextSlide(index, paths[index], Math.Max(1, _nextSlidesSelected), picture);
-            times.Show += Stopwatch.GetElapsedTime(shown);
-            times.Drawn++;
-            if (times.Visible == null && NextSlideInView(paths) < 0) times.Visible = job.Clock.Elapsed;
+            job.Dispose(); // replaced (or stopped) while it drew: released now
+            return false;
         }
+        if (job.Ahead) return true;
+        var times = job.Times;
+        long shown = Stopwatch.GetTimestamp();
+        if (index < _nextSlides.Controls.Count) ShowNextSlide(index, paths[index], Math.Max(1, _nextSlidesSelected), picture);
+        times.Show += Stopwatch.GetElapsedTime(shown);
+        times.Drawn++;
+        if (times.Visible == null && NextSlideInView(paths) < 0 && !NextSlidesViewShort()) times.Visible = job.Clock.Elapsed;
         return true;
     }
 
@@ -639,47 +712,90 @@ public partial class FrmMain
         return -1;
     }
 
-    // The slide drawn as the preview draws it (ShowSlide: ShowDBSlide), at the output's size, from the copy; saved at twice
-    // the thumbnail's width (the canvas's raster), and at least 320 DIP for the big picture on a hover (a073 D6). "" (and
-    // no picture) when nothing was drawn.
+    // The slide drawn as the preview draws it (ShowSlide: ShowDBSlide), at the output's size, from the copy, its layers
+    // shrunk as the output combines them (NextSlideThumbnail, a074); saved at twice the thumbnail's width (the canvas's
+    // raster), and at least 320 DIP for the big picture on a hover (a073 D6). "" (and no picture) when nothing was drawn.
     private (string Path, Bitmap Picture) DrawSlidePicture(NextSlidesJob job, int slide)
     {
         var item = job.Item;
         var screen = job.Screen;
         var times = job.Times;
         long started = Stopwatch.GetTimestamp();
-        if (!job.BackgroundSet) Gf.SetDefaultBackScreen(ref screen);
+        if (!job.BackgroundSet)
+        {
+            Gf.SetDefaultBackScreen(ref screen);
+            times.Background += Stopwatch.GetElapsedTime(started);
+            started = Stopwatch.GetTimestamp();
+        }
         item.CurSlide = slide;
         item.FirstShowing = false; // no reference alert (it runs a timer on the screen)
         bool drawn = Gf.ShowDBSlide(item, ref screen, DoActiveIndicator: false, ImageTransitionControl.TransitionAction.None, RedoBackground: !job.BackgroundSet);
         job.BackgroundSet = true;
         times.Draw += Stopwatch.GetElapsedTime(started);
-        if (!drawn || screen.NewCombinedImage is not Image picture || picture.Width < 1 || picture.Height < 1) return ("", null);
+        if (!drawn || screen.NewBackgroundPicture is not Image background || background.Width < 1 || background.Height < 1
+            || screen.NewTextImage is not Bitmap text || screen.NewPanelImage is not Bitmap panel) return ("", null);
         // (a job drawn ahead sizes for the output's shape: the preview's row may be a deck's of another shape)
-        int width = Math.Min(picture.Width, Math.Max(LogicalToDeviceUnits(320), 2 * (job.Ahead ? NextSlideSize(OutputSlideSize()) : _nextSlideSize).Width));
-        int height = Math.Max(1, (int)((long)width * picture.Height / picture.Width));
+        int width = Math.Min(background.Width, Math.Max(LogicalToDeviceUnits(320), 2 * (job.Ahead ? NextSlideSize(OutputSlideSize()) : _nextSlideSize).Width));
+        int height = Math.Max(1, (int)((long)width * background.Height / background.Width));
         string path = $"{Gf.SessionTempPath}~NextSlide{job.Entry.Serial}-{slide}.jpg";
-        var small = new Bitmap(width, height, PixelFormat.Format24bppRgb);
-        try
+        if (screen.LiveCamOnShowAtGo)
         {
-            started = Stopwatch.GetTimestamp();
-            using (var g = Graphics.FromImage(small))
-            {
-                // Bilinear, prefiltered: as sharp as bicubic at a tenth of the size, in about two thirds of the time (a070).
-                g.InterpolationMode = InterpolationMode.HighQualityBilinear;
-                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                g.DrawImage(picture, new Rectangle(0, 0, width, height));
-            }
-            times.Shrink += Stopwatch.GetElapsedTime(started);
-            started = Stopwatch.GetTimestamp();
-            small.Save(path, ImageFormat.Jpeg); // for the item's return (the cache); shown from memory now
-            times.Save += Stopwatch.GetElapsedTime(started);
+            // The output shows the camera through the key colour (Go clears its picture to it): so does the thumbnail.
+            var key = new Bitmap(width, height, PixelFormat.Format24bppRgb);
+            using (var g = Graphics.FromImage(key)) g.Clear(Gf.TransparentColour);
+            return (path, key);
         }
-        catch
+        // (saved at path for the item's return, the cache: by the caller; shown from memory now)
+        return (path, job.Thumbnail.Make(background, text, panel, new Size(width, height), NextSlideThumbnail.Ways, times, screen.KnownInk));
+    }
+
+    private static void SaveSlidePicture(string path, Bitmap picture, NextSlidesTimes times, bool afterFill = false)
+    {
+        long started = Stopwatch.GetTimestamp();
+        picture.Save(path, ImageFormat.Jpeg);
+        if (afterFill) times.SavedAfter += Stopwatch.GetElapsedTime(started);
+        else times.Save += Stopwatch.GetElapsedTime(started);
+    }
+
+    // One picture saved (the oldest drawn); false when none is left.
+    private bool SaveUnsavedNextSlide()
+    {
+        if (_unsavedNextSlides.Count == 0) return false;
+        var slide = _unsavedNextSlides[0];
+        _unsavedNextSlides.RemoveAt(0);
+        SaveUnsaved(slide);
+        return _unsavedNextSlides.Count > 0;
+    }
+
+    // The preview item's slide picture not saved yet (shown from memory), or null.
+    private Bitmap UnsavedPicture(int index) => _unsavedNextSlides.Find(slide => slide.Entry.Paths == _nextSlidePaths && slide.Index == index)?.Picture;
+
+    // Those a thumbnail is about to read, saved now.
+    private void SaveUnsavedNextSlides(Func<UnsavedSlide, bool> needed)
+    {
+        foreach (var slide in _unsavedNextSlides.Where(needed).ToList())
         {
-            small.Dispose();
-            throw;
+            _unsavedNextSlides.Remove(slide);
+            SaveUnsaved(slide);
         }
-        return (path, small);
+    }
+
+    // Not saved: the slide is drawn again when its item comes back.
+    private void SaveUnsaved(UnsavedSlide slide)
+    {
+        try { SaveSlidePicture(slide.Entry.Paths[slide.Index], slide.Picture, slide.Times, afterFill: true); }
+        catch (Exception error)
+        {
+            slide.Entry.Paths[slide.Index] = null;
+            WriteDebugLogThrottled("save a next slide", error);
+        }
+        finally { slide.Picture.Dispose(); }
+    }
+
+    /// <summary>At close (the session folder is deleted next): the pictures not saved yet released.</summary>
+    private void DropUnsavedNextSlides()
+    {
+        foreach (var slide in _unsavedNextSlides) slide.Picture.Dispose();
+        _unsavedNextSlides.Clear();
     }
 }

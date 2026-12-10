@@ -32,7 +32,7 @@ internal static partial class Program
         var strip = Field<Panel>(form, "_nextStrip")!;
         int click = SystemInformation.DoubleClickTime + 300;
         ImageCanvas[] Canvases() => [.. slides.Controls.OfType<ImageCanvas>()];
-        async Task<bool> Filled() => await Until(() => form.NextSlidesFillTime != null, 60_000);
+        async Task<bool> Filled() => await NextSlidesFilled(form, 60_000);
         static void Raise(Control target, string handler) =>
             typeof(Control).GetMethod(handler, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(target, [EventArgs.Empty]);
         form.SetItemSettingsShown(true);

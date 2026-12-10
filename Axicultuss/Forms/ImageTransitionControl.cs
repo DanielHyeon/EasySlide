@@ -670,21 +670,30 @@ internal partial class ImageTransitionControl : Control
 		/// <summary>Cleared text draw buffer of this screen that is not shown now (UI thread only).</summary>
 		internal Graphics GetTextDrawGraphics(int width, int height, out Image image)
 		{
-			return GetHiddenDrawBuffer(_textDrawBuffers, _textDrawGraphics, _newTextImage, width, height, out image);
+			return GetHiddenDrawBuffer(_textDrawBuffers, _textDrawGraphics, _newTextImage, width, height, KnownInk, out image);
 		}
 
 		/// <summary>Cleared panel draw buffer of this screen that is not shown now (UI thread only).</summary>
 		internal Graphics GetPanelDrawGraphics(int width, int height, out Image image)
 		{
-			return GetHiddenDrawBuffer(_panelDrawBuffers, _panelDrawGraphics, _newPanelImage, width, height, out image);
+			return GetHiddenDrawBuffer(_panelDrawBuffers, _panelDrawGraphics, _newPanelImage, width, height, KnownInk, out image);
 		}
 
-		private static Graphics GetHiddenDrawBuffer(Bitmap[] buffers, Graphics[] graphics, Image shownImage, int width, int height, out Image image)
+		/// <summary>
+		/// a074: on the next slides' screen only (null elsewhere): where each draw buffer has ink, found after its draw
+		/// (NextSlideThumbnail). A buffer found there is cleared there only when it is drawn into again (the same
+		/// cleared buffer); any other is cleared whole.
+		/// </summary>
+		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+		internal Dictionary<Image, Rectangle> KnownInk { get; init; }
+
+		private static Graphics GetHiddenDrawBuffer(Bitmap[] buffers, Graphics[] graphics, Image shownImage, int width, int height, Dictionary<Image, Rectangle> knownInk, out Image image)
 		{
 			int index = ReferenceEquals(shownImage, buffers[0]) ? 1 : 0;
 			if (buffers[index] == null || buffers[index].Width != width || buffers[index].Height != height)
 			{
 				// Not shown, so no paint can reach it: safe to replace.
+				if (buffers[index] != null) knownInk?.Remove(buffers[index]);
 				graphics[index]?.Dispose();
 				buffers[index]?.Dispose();
 				graphics[index] = null;
@@ -703,7 +712,19 @@ internal partial class ImageTransitionControl : Control
 			g.CompositingMode = CompositingMode.SourceOver;
 			g.CompositingQuality = CompositingQuality.Default;
 			g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-			g.Clear(Color.Transparent);
+			if (knownInk != null && knownInk.Remove(buffers[index], out Rectangle ink))
+			{
+				if (!ink.IsEmpty)
+				{
+					g.SetClip(ink);
+					g.Clear(Color.Transparent);
+					g.ResetClip();
+				}
+			}
+			else
+			{
+				g.Clear(Color.Transparent);
+			}
 			image = buffers[index];
 			return g;
 		}
@@ -742,9 +763,25 @@ internal partial class ImageTransitionControl : Control
 			return (Bitmap)AdoptImage(new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb));
 		}
 
+		/// <summary>
+		/// a074: false on a screen that is never shown and whose layers are read as they are (the next slides'
+		/// thumbnails, NextSlideThumbnail, which draws with TransitionAction.None only): Go then leaves them uncombined
+		/// and NewCombinedImage unset. Every screen that is shown keeps true.
+		/// </summary>
+		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+		internal bool CombineOnGo { get; init; } = true;
+
+		/// <summary>a074: the last Go was for the live camera (its picture the key colour), read where Go does not combine.</summary>
+		internal bool LiveCamOnShowAtGo { get; private set; }
+
 		public void Go(TransitionAction TransitionAction, bool InFirstShowing, bool ClearAll, bool DoActiveIndicator, bool LiveCamOnShow)
 		{
 			ItemFirstShowing = InFirstShowing || DoActiveIndicator;
+			LiveCamOnShowAtGo = LiveCamOnShow;
+			if (!CombineOnGo)
+			{
+				return;
+			}
 			Bitmap composed = GetCompositeBuffer(NewBackgroundPicture.Size);
 			try
 			{

@@ -716,7 +716,7 @@ namespace Axicultus;
 			Math.Min((int)Math.Ceiling(width / FONT_SIZE_RATIO / 2), (Math.Min(width, height) - 1) / 2);
 
 		private bool MatchesCachedVersion(FileInfo file) =>
-			_cachedFileName == FileName && _cachedFileTime == file.LastWriteTimeUtc && _cachedFileLength == file.Length;
+			file.Exists && _cachedFileName == FileName && _cachedFileTime == file.LastWriteTimeUtc && _cachedFileLength == file.Length;
 
 		// The WPF slide number: 12 px bold text on a #F6E600 badge at least 18 px wide (a 16 px line), the same
 		// size on screen whatever the thumbnail size. Sizes are device-independent pixels.
@@ -913,13 +913,14 @@ namespace Axicultus;
 			_sourceSize = sourceSize;
 			_contentBounds = bounds;
 			_cachedFileName = FileName;
-			_cachedFileTime = file.LastWriteTimeUtc;
-			_cachedFileLength = file.Length;
+			// (not saved yet: the file, once there, counts as changed and is read back on the next rebuild)
+			_cachedFileTime = file.Exists ? file.LastWriteTimeUtc : default;
+			_cachedFileLength = file.Exists ? file.Length : -1;
 			return true;
 		}
 
-		/// <summary>The picture just saved at FileName (BuildImageThumbnail) shown now, without reading the file back on
-		/// the next paint (a070: the next slides).</summary>
+		/// <summary>The picture at FileName (BuildImageThumbnail) shown now, without reading the file back on the next
+		/// paint (a070: the next slides); the file may be saved later (a074).</summary>
 		internal void ShowPicture(Image picture)
 		{
 			if (!IsImageReady) CalculateImage(picture);
@@ -962,7 +963,8 @@ namespace Axicultus;
 				// PowerPoint Interop's Slide.Export returns before the JPG is guaranteed to be visible
 				// (AV scanners, file system flush): a missing file is retried by the timer (RememberFailure)
 				// instead of sleeping in paint.
-				if (string.IsNullOrEmpty(FileName) || !File.Exists(FileName))
+				// (a picture given is shown before its file is saved: the next slides save theirs after the fill, a074)
+				if (string.IsNullOrEmpty(FileName) || (picture == null && !File.Exists(FileName)))
 				{
 					Console.WriteLine($"Image file not found: {FileName}");
 					IsImageReady = false;

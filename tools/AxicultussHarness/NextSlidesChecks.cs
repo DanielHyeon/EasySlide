@@ -5,10 +5,12 @@
 // thumbnail the picture the preview draws for that slide, the thumbnails following the preview, the strip's buttons whole,
 // how long a long chapter (Ps 119) takes to fill, and F11 while they are still drawn. a070: the targets (all in 1.5 s, those in
 // view in 0.3 s, F11 waiting 50 ms at most while they are drawn) and the next order item drawn ahead (filled 0.1 s after F11).
+// a074: Axicultuss's targets 2.5 s and 0.4 s, the ways of drawing a thumbnail measured, the output unchanged (ThumbCostChecks.cs).
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -107,7 +109,7 @@ internal static partial class Program
         bool Drawn() => Canvases().All(c => c.Visible && c.FileName.Contains("~NextSlide") && !c.FileName.Contains("Blank"));
         string NextKey() => Field<string>(form, "_nextSlidesKey") ?? "";
         string Item() => $"{Gf.PreviewItem.Type}{Gf.PreviewItem.ItemID} '{Gf.PreviewItem.Title}' slide {Gf.PreviewItem.CurSlide}/{Gf.PreviewItem.TotalSlides}";
-        async Task<bool> Filled() => await Until(() => form.NextSlidesFillTime != null, 180_000);
+        async Task<bool> Filled() => await NextSlidesFilled(form, 180_000);
         async Task Drag(int by)
         {
             int x = grip.Width / 2, y = grip.Height / 2;
@@ -164,16 +166,17 @@ internal static partial class Program
         double same = previewScreen.NewCombinedImage is Image shown ? PictureDifference(canvas.FileName, shown) : 255;
         double other = previewScreen.NewCombinedImage is Image shownToo ? PictureDifference(Canvases()[target - 2].FileName, shownToo) : 0;
         bool accurate = same <= 6 && other >= 2 * same && other > 1;
+        long? previewDiffer = previewScreen.NewCombinedImage is Image shownRef ? OutputAgainstReference($"preview-{Gf.PreviewItem.Type}{Gf.PreviewItem.ItemID}-{target}", shownRef) : -1;
         // A double click: as in the preview column, the slide picked, nothing sent.
         int doubled = target - 1;
         canvas = Canvases()[doubled - 1];
         typeof(Control).GetMethod("OnDoubleClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(canvas, [EventArgs.Empty]);
         await Settle(click);
         bool doubleClicked = Gf.PreviewItem.CurSlide == doubled && OneSelected(doubled) && Key(Gf.OutputItem) == outputBefore;
-        Ok(clicked && accurate && doubleClicked,
+        Ok(clicked && accurate && doubleClicked && previewDiffer is null or 0,
             $"a click on thumbnail {target} picks preview slide {target} and highlights it, nothing sent ({clicked}: preview slide {Gf.PreviewItem.CurSlide}, " +
             $"output {Key(Gf.OutputItem)}); the thumbnail is the preview's picture of that slide (difference {same:0.0}, another slide's {other:0.0}; {accurate}); " +
-            $"a double click on {doubled} does as in the preview column: picked, not sent ({doubleClicked})");
+            $"a double click on {doubled} does as in the preview column: picked, not sent ({doubleClicked}); the preview's picture against its a074 reference: {Same(previewDiffer)}");
 
         // The grip: two rows dragged up, no third, one again dragged down; a double click toggles; saved.
         int pictureOne = holder.Width;
@@ -213,8 +216,11 @@ internal static partial class Program
         Call(form, "RefreshLiveView");
         await Filled();
         await Settle(300);
+        // a074: its pictures were saved after its fill; picked again, it comes whole from the cache.
+        bool fromCache = form.NextSlidesTimes.FromCache && Drawn() && Canvases().All(c => File.Exists(c.FileName) && c.ImageDone);
         GalleryShot(form, "FrmMain-a066-rows-live", "a066: the preview item is the live one: '지금 송출 중' in the strip, its slides in the row");
-        Ok(follows, $"another item picked: its {Canvases().Length} slides ({Item()}), drawn and highlighted ({follows}: key {keyBefore} -> {NextKey()})");
+        Ok(follows && fromCache, $"another item picked: its {Canvases().Length} slides ({Item()}), drawn and highlighted ({follows}: key {keyBefore} -> {NextKey()}); " +
+            $"the first item picked again comes whole from the cache, its saved pictures ({fromCache})");
 
         // A long chapter: how long its slides take to fill; F11 while another chapter's slides are still drawn.
         if (Field<ComboBox>(form, "BookLookup")!.Items.Count >= 66)
@@ -237,7 +243,10 @@ internal static partial class Program
             if (await Chapter("시 23") && await Filled())
                 Log("LIVEVIEW", $"NOTE timing: '시 23' ({Gf.PreviewItem.TotalSlides} slides) filled in {form.NextSlidesFillTime?.TotalMilliseconds:0} ms: {form.NextSlidesTimes.Describe(form.NextSlidesFillTime)}");
             bool psalm = await Chapter("시 119");
-            bool psalmFilled = await Filled();
+            // a074: at the fill's end every thumbnail shows its picture (from memory), before the pictures are saved.
+            bool psalmFilled = await Until(() => form.NextSlidesFillTime != null, 180_000);
+            int notShown = Canvases().Count(c => !c.ImageDone), toSave = Field<System.Collections.IList>(form, "_unsavedNextSlides")!.Count;
+            psalmFilled = psalmFilled && await Filled();
             double fill = form.NextSlidesFillTime?.TotalMilliseconds ?? -1, longest = form.NextSlidesLongestDraw.TotalMilliseconds;
             double visible = form.NextSlidesTimes.Visible?.TotalMilliseconds ?? -1;
             int psalmSlides = Gf.PreviewItem.TotalSlides;
@@ -245,11 +254,55 @@ internal static partial class Program
             await Settle(300);
             GalleryShot(form, "FrmMain-a066-rows-chapter", "a066: '시 119' in the preview: its slides in the row (scrolled sideways)");
             Log("LIVEVIEW", $"NOTE timing: '시 119' ({psalmSlides} slides) filled in {fill:0} ms, the longest slide {longest:0} ms: {form.NextSlidesTimes.Describe(form.NextSlidesFillTime)}");
-            // Exact drawing at output size is about 26 ms a slide (2560x1440); the operator accepted that limit (a070, 2026-12-10).
-            Ok(psalmCounted && longest < 250 && fill is >= 0 and <= 6000 && visible is >= 0 and <= 800,
-                $"'시 119' in the preview: {Canvases().Length} thumbnails for its {psalmSlides} slides, all drawn ({psalmCounted}) in {fill:0} ms (6000 at most), " +
-                $"those in view in {visible:0} ms (800 at most); one slide took at most {longest:0} ms (a key waits for one slide at most)");
+            // a074: 2.5 s and 0.4 s at 2560x1440 (a070 had 6 s and 0.8 s, exact drawing at output size).
+            Ok(psalmCounted && notShown == 0 && longest < 250 && fill is >= 0 and <= 2500 && visible is >= 0 and <= 400,
+                $"'시 119' in the preview: {Canvases().Length} thumbnails for its {psalmSlides} slides, all drawn ({psalmCounted}) in {fill:0} ms (2500 at most), " +
+                $"all shown at the fill's end (not shown: {notShown}; pictures then still to save: {toSave}), " +
+                $"those in view in {visible:0} ms (400 at most), ways {NextSlideThumbnail.Ways}; one slide took at most {longest:0} ms (a key waits for one slide at most)");
+            // a074: most of these thumbnails were made after the load, between the drawing: each as one made with the item.
+            var misplaced = Canvases().Select((c, i) => (c, i)).Where(p => p.c.Tag as string != p.i.ToString() || p.c.SlideNumber != p.i + 1
+                || p.c.PowerPointSlideNumbering != p.i + 1 || !p.c.FileName.EndsWith($"-{p.i + 1}.jpg")).Select(p => p.i + 1).ToList();
+            var marks = FrmMain.NextSlideMarks(Gf.PreviewItem.Type, Gf.PreviewItem.Slide, psalmSlides);
+            var wrongMarks = Canvases().Select((c, i) => (c, i)).Where(p => p.i >= marks.Length || p.c.VerseMark != marks[p.i]).Select(p => p.i + 1).ToList();
+            // In order in one row; wrapped in order in two.
+            bool InOrder() => Canvases().Zip(Canvases().Skip(1)).All(p => p.Second.Top > p.First.Top || (p.Second.Top == p.First.Top && p.Second.Left > p.First.Left));
+            bool oneRowOrder = InOrder() && Canvases().Select(c => c.Top).Distinct().Count() == 1;
+            int slideBefore = Gf.PreviewItem.CurSlide, late = Math.Max(1, psalmSlides - 5);
+            var lateCanvas = Canvases().ElementAtOrDefault(late - 1);
+            bool lateClicked = false, lateHover = false, lateLeft = false, twoOrder = false, lateInView = false;
+            int twoRowsInView = 0;
+            bool oneAgain = false;
+            if (psalmCounted && lateCanvas != null)
+            {
+                Mouse(lateCanvas, "OnMouseUp", 1, lateCanvas.Width / 2, lateCanvas.Height / 2);
+                await Settle(click);
+                lateClicked = Gf.PreviewItem.CurSlide == late && OneSelected(late);
+                typeof(Control).GetMethod("OnMouseHover", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(lateCanvas, [EventArgs.Empty]);
+                var zoom = Field<PictureBox>(form, "_nextSlideZoom");
+                lateHover = zoom is { Visible: true, Image: not null };
+                typeof(Control).GetMethod("OnMouseLeave", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(lateCanvas, [EventArgs.Empty]);
+                lateLeft = zoom is { Visible: false };
+                form.SetNextSlideRows(2);
+                await Settle(500);
+                // (the two rows themselves are checked with the grip above; scrolled to the end, a part of a third may show)
+                twoOrder = InOrder() && Canvases().Select(c => c.Top).Distinct().Count() > 2;
+                twoRowsInView = RowsInView();
+                lateInView = slides.ClientRectangle.IntersectsWith(lateCanvas.Bounds);
+                form.SetNextSlideRows(1);
+                await Settle(500);
+                oneAgain = InOrder() && Canvases().Select(c => c.Top).Distinct().Count() == 1 && RowsInView() == 1 && slides.ClientRectangle.IntersectsWith(lateCanvas.Bounds);
+                var back = Canvases()[Math.Clamp(slideBefore, 1, psalmSlides) - 1];
+                Mouse(back, "OnMouseUp", 1, back.Width / 2, back.Height / 2);
+                await Settle(click);
+            }
+            bool saved = Canvases().All(c => File.Exists(c.FileName));
+            Ok(psalmCounted && saved && misplaced.Count == 0 && wrongMarks.Count == 0 && oneRowOrder && lateClicked && lateHover && lateLeft && twoOrder && lateInView && oneAgain,
+                $"a074: each of the {Canvases().Length} thumbnails, most made between the drawing, has its own slide's number, tag and picture, saved after the fill ({saved}) " +
+                $"(wrong: {string.Join(", ", misplaced.Take(10))}) and verse mark (wrong: {string.Join(", ", wrongMarks.Take(10))}); in order in one row ({oneRowOrder}) " +
+                $"and two ({twoOrder}, rows in view {twoRowsInView}, thumbnail {late} in view: {lateInView}), one again ({oneAgain}); thumbnail {late}: a click picks it ({lateClicked}), a hover shows it big ({lateHover}), " +
+                $"leaving hides it ({lateLeft}); laid out at {form.NextSlidesTimes.Loaded?.TotalMilliseconds:0} ms, first slide at {form.NextSlidesTimes.FirstSlide?.TotalMilliseconds:0} ms");
             if (previewScreen.NewCombinedImage is Image slidePicture && Canvases().FirstOrDefault() is { } first) ShrinkComparison(slidePicture, 2 * first.Width);
+            await ThumbWaysMatrix(form);
 
             // F11 during the drawing: sent at once (the drawing waits), the thumbnails then follow the preview.
             await Settle(SendRepeatGuard.Window + 200);
@@ -337,6 +390,7 @@ internal static partial class Program
             loaded.LyricsAndNotationsList.Dispose();
             return differs.Count == 0 ? "the same" : string.Join("; ", differs);
         }
+        await ThumbPictureChecks(form, Ok, Pick, click);
         form.SetNextSlideRows(1);
         Call(form, "SaveLiveViewState");
         await Settle(500);
