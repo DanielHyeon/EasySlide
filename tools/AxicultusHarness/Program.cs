@@ -175,6 +175,8 @@ internal static partial class Program
         ["gallery"] = Gallery,
         ["shareda"] = () => SharedListPhase(false),
         ["sharedb"] = () => SharedListPhase(true),
+        ["a077set"] = A077Set,
+        ["a077kept"] = A077Kept, // (the next run, with -KeepState)
     };
 
     [STAThread]
@@ -1604,14 +1606,15 @@ internal static partial class Program
 
             Ctx("captiontab live item");
             LiveQueueItem? onAir = null;
-            foreach (var item in _vm.Queue.Take(8))
+            // (the text row found above first: the first eight may have none of three pages)
+            foreach (var item in new[] { slidesRow }.Concat(_vm.Queue.Take(8)).OfType<LiveQueueItem>())
             {
                 _vm.SelectedItem = item;
                 await Settle(1000);
                 await Exec("WorshipListDoubleClickCommand", null, 3000); // live, as the main list's double-click sends it
                 if (_vm.OutputLyricsPages.Count >= 3) { onAir = item; break; } // (a077's steps need three pages)
             }
-            if (onAir == null) { Check(false, "no item of three text pages or more in the first eight"); return; }
+            if (onAir == null) { Check(false, "no item of three text pages or more"); return; }
             Log("CAPTIONTAB", $"live [{onAir.Kind}] {onAir.Title}: " + State());
 
             Ctx("captiontab F6");
@@ -1768,6 +1771,7 @@ internal static partial class Program
         finally
         {
             Ctx("captiontab stop");
+            _main.ShowCaptionTab(false); // the later phases start on the live tab (the liveview pictures are of it)
             if (captions.Visible) captions.SetVisible(false);
             await Exec("StopLiveCommand", null, 2500);
             await Exec("CloseOutputCommand", null, 2500);

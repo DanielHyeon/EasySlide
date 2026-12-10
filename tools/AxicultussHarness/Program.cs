@@ -103,10 +103,10 @@ internal static partial class Program
 
     private static int Run(string settings, string[] phases)
     {
-        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch")).ToArray();
+        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch" or "a077kept")).ToArray();
         if (phases.Length == 0 || unknown.Length > 0)
         {
-            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch)");
+            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch, a077kept)");
             return 5;
         }
         _phases = phases;
@@ -180,6 +180,7 @@ internal static partial class Program
         // The splitters as the copy keeps them: the start and the close must leave them as they were (a047 design 2g.2).
         _splittersBefore = Splitters.Select(name => RegUtil.GetRegValue("settings", name, -1)).ToArray();
         _unreadBefore = Unread.Select(name => RegUtil.GetRegValue("settings", name, -1)).ToArray();
+        if (_phases.Contains("a077kept")) RegUtil.SaveRegValue("settings", "SlidesRowShown", 1); // (as a close with the row on saves it)
         var form = new FrmMain();
         if (form.IsDisposed || Field<bool>(form, "InitFormLoad"))
         {
@@ -226,6 +227,7 @@ internal static partial class Program
                 Step("smoke:report");
                 Log("SMOKE", $"idle {shown.ElapsedMilliseconds} ms; start-up PowerPoint attaches done={attached}");
                 Report(form);
+                if (_phases.Contains("a077kept")) await A077Kept(form);
                 if (_phases.Contains("listformat")) ListFormatPhase();
                 if (_phases.Contains("turncost")) await TurnCostPhase(form);
                 if (_phases.Contains("captiontab")) await CaptionTabPhase(form);

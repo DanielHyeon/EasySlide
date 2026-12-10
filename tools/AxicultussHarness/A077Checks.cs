@@ -66,6 +66,19 @@ internal static partial class Program
         GalleryShot(form, "FrmMain-a077-slides-row-on", "a077: the slides row turned on from the View menu");
     }
 
+    // "a077kept", a run of its own: the app started with the row saved as on (every run starts from a fresh copy, so the
+    // value is written before the main form is made; that a close saves it is checked in A077SlidesRowOn).
+    private static async Task A077Kept(FrmMain form)
+    {
+        Stage("a077 kept after the restart");
+        await Settle(1500);
+        var slides = Field<FlowLayoutPanel>(form, "_nextSlides")!;
+        var grip = Field<Panel>(form, "_nextSlidesGrip")!;
+        A077(SlidesRowMenu(form) is { Checked: true } && slides.Visible && grip.Visible,
+            $"started with the slides row saved as on: menu {SlidesRowMenu(form)?.Checked}, row {slides.Visible}, grip {grip.Visible}");
+        GalleryShot(form, "FrmMain-a077-after-restart", "a077: started with the slides row saved as on");
+    }
+
     // The slides row turned off again (the default, as the run leaves it): no row, the live picture fitted again, the worship
     // list's height kept, the strip's picture still shown; and the caption tab with it off.
     private static async Task A077SlidesRowOff(FrmMain form)

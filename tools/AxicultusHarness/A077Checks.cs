@@ -12,6 +12,7 @@ using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using Axicultus.Wpf;
 using Axicultus.Wpf.Localization;
 using Axicultus.Wpf.Settings;
@@ -130,6 +131,43 @@ internal static partial class Program
             _main.ShowCaptionTab(captionTab);
             await Settle(800);
         }
+    }
+
+    // The slides row and the caption tab's look fold kept over a restart: "a077set" turns both on and leaves them, the next
+    // run with -KeepState starts with "a077kept", which finds them on and turns them off.
+    private static async Task A077Set()
+    {
+        Ctx("a077 set before the restart");
+        var item = _main.FindName("Menu_SlidesRow") as MenuItem;
+        var fold = _main.CaptionTab?.FindName("LookToggle") as ToggleButton;
+        A077(item is { IsChecked: false } && fold is { IsChecked: false }, $"the slides row and the look fold are off in a fresh copy: {SlidesRows()}, fold {fold?.IsChecked}");
+        if (item == null || fold == null) return;
+        ToggleMenu(item);
+        _main.ShowCaptionTab(true);
+        await Settle(800);
+        ((IToggleProvider)new ToggleButtonAutomationPeer(fold)).Toggle();
+        await Settle(1500);
+        A077(item.IsChecked && fold.IsChecked == true, $"both turned on for the restart: {SlidesRows()}, fold {fold.IsChecked}");
+        _main.ShowCaptionTab(false);
+        await Settle(500);
+    }
+
+    private static async Task A077Kept()
+    {
+        Ctx("a077 kept after the restart");
+        var item = _main.FindName("Menu_SlidesRow") as MenuItem;
+        var row = (FrameworkElement)_main.FindName("nextSlidesScroll");
+        _main.ShowCaptionTab(true);
+        await Settle(1500);
+        var fold = _main.CaptionTab?.FindName("LookToggle") as ToggleButton;
+        bool rows = _main.CaptionTab?.LookRow.IsVisible == true;
+        A077(item is { IsChecked: true } && row.IsVisible, $"after a restart the slides row is shown, as chosen: {SlidesRows()}");
+        A077(fold is { IsChecked: true } && rows, $"after a restart the look fold is open, as chosen: fold {fold?.IsChecked}, its rows shown {rows}");
+        SaveWindowPicture(_main, "a077-after-restart.png");
+        if (fold is { IsChecked: true }) ((IToggleProvider)new ToggleButtonAutomationPeer(fold)).Toggle();
+        if (item is { IsChecked: true }) ToggleMenu(item);
+        _main.ShowCaptionTab(false);
+        await Settle(800);
     }
 
     // The item settings panel's header: what its text is of (the next item to send, or the one live now).
