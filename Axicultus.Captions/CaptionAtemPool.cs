@@ -173,46 +173,63 @@ public sealed class CaptionAtemPool : IDisposable
 /// </summary>
 internal static class CaptionStillPicture
 {
-    // The thread the pictures are drawn on: one STA thread with its own dispatcher, made at the first picture, for the life of
-    // the process (a page takes 50-200 ms to fit and draw: never on the UI thread).
-    private static readonly Lazy<Dispatcher> PictureThread = new(() =>
+    // The thread the pictures are drawn on: one STA thread with its own dispatcher and one view, made at the first picture, for
+    // the life of the process (a page takes 10-80 ms to fit and draw: never on the UI thread). The view is made once, while the
+    // thread that asked for the first picture waits: WPF reading one XAML resource on two threads at once can fail inside
+    // System.IO.Packaging (a NullReferenceException in PackagePart), and the UI thread makes the same view for its previews.
+    private static readonly Lazy<Painter> PictureThread = new(() =>
     {
-        var ready = new TaskCompletionSource<Dispatcher>();
+        var ready = new TaskCompletionSource<Painter>();
         var thread = new Thread(() =>
         {
-            ready.SetResult(Dispatcher.CurrentDispatcher);
+            try { ready.SetResult(new Painter()); }
+            catch (Exception error)
+            {
+                ready.SetException(error);
+                return;
+            }
             Dispatcher.Run();
         }) { IsBackground = true, Name = "Caption still pictures" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        return ready.Task.Result;
+        return ready.Task.GetAwaiter().GetResult();
     });
 
     /// <summary>The picture thread's dispatcher (the tests look at it).</summary>
-    internal static Dispatcher PictureDispatcher => PictureThread.Value;
+    internal static Dispatcher PictureDispatcher => PictureThread.Value.Dispatcher;
 
     /// <summary>Draws the page on the picture thread; the image must be frozen.</summary>
-    internal static Task<byte[]> RenderAsync(string text, BitmapSource? image, CaptionStyle style, int width, int height) =>
-        PictureDispatcher.InvokeAsync(() => Render(text, image, style, width, height)).Task;
-
-    internal static byte[] Render(string text, BitmapSource? image, CaptionStyle style, int width, int height)
+    internal static Task<byte[]> RenderAsync(string text, BitmapSource? image, CaptionStyle style, int width, int height)
     {
-        var view = new CameraCaptionView
+        var painter = PictureThread.Value;
+        return painter.Dispatcher.InvokeAsync(() => painter.Render(text, image, style, width, height)).Task;
+    }
+
+    /// <summary>The picture thread's view, used for each page in turn (only on that thread).</summary>
+    private sealed class Painter
+    {
+        private readonly CameraCaptionView _view = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom };
+        private readonly Grid _root = new();
+
+        public Painter() => _root.Children.Add(_view);
+
+        public Dispatcher Dispatcher { get; } = Dispatcher.CurrentDispatcher;
+
+        public byte[] Render(string text, BitmapSource? image, CaptionStyle style, int width, int height)
         {
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
-            DataContext = new Frame(text, image, style),
-        };
-        var root = new Grid { Width = width, Height = height, Children = { view } };
-        var size = new Size(width, height);
-        root.Measure(size);
-        root.Arrange(new Rect(size));
-        view.Fit(size); // (in WPF units: drawn at 96 DPI, one unit is one pixel)
-        root.UpdateLayout();
-        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(root);
-        var pixels = new byte[width * height * 4];
-        bitmap.CopyPixels(pixels, width * 4, 0);
-        return pixels;
+            _view.DataContext = new Frame(text, image, style);
+            (_root.Width, _root.Height) = (width, height);
+            var size = new Size(width, height);
+            _root.Measure(size);
+            _root.Arrange(new Rect(size));
+            _view.Fit(size); // (in WPF units: drawn at 96 DPI, one unit is one pixel)
+            _root.UpdateLayout();
+            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(_root);
+            var pixels = new byte[width * height * 4];
+            bitmap.CopyPixels(pixels, width * 4, 0);
+            return pixels;
+        }
     }
 
     /// <summary>What the view binds to, as the session gives it, for one page.</summary>

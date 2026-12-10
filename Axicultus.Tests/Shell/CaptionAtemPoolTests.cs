@@ -30,9 +30,9 @@ public sealed class CaptionAtemPoolTests
     // ---- the picture ----
 
     [Fact]
-    public Task ThePictureIsTheCaptionOnAClearBackgroundInsideTheSafeArea() => StaHelper.RunOnStaAsync(() =>
+    public Task ThePictureIsTheCaptionOnAClearBackgroundInsideTheSafeArea() => StaHelper.RunOnStaAsync(async () =>
     {
-        var pixels = CaptionStillPicture.Render("주님의 크신 은혜", null, new CaptionStyle(), Width, Height);
+        var pixels = await CaptionStillPicture.RenderAsync("주님의 크신 은혜", null, new CaptionStyle(), Width, Height);
         Assert.Equal(Width * Height * 4, pixels.Length);
         int drawn = 0, opaque = 0;
         for (int y = 0; y < Height; y++)
@@ -53,32 +53,29 @@ public sealed class CaptionAtemPoolTests
         Assert.True(opaque > drawn * .98, $"{opaque} of {drawn} opaque"); // the box opaque (as on the key screen; its round corners soft)
         Assert.Equal(0, Alpha(pixels, 0, 0));
         Assert.Equal(0, Alpha(pixels, Width / 2, Height - 1));
-        return Task.CompletedTask;
     });
 
     [Fact]
-    public Task WithoutTheBoxTheTextAloneIsDrawnWithSoftEdges() => StaHelper.RunOnStaAsync(() =>
+    public Task WithoutTheBoxTheTextAloneIsDrawnWithSoftEdges() => StaHelper.RunOnStaAsync(async () =>
     {
-        var pixels = CaptionStillPicture.Render("주님의 크신 은혜", null, new CaptionStyle(Box: false), Width, Height);
+        var pixels = await CaptionStillPicture.RenderAsync("주님의 크신 은혜", null, new CaptionStyle(Box: false), Width, Height);
         var alphas = Enumerable.Range(0, Width * Height).Select(i => pixels[i * 4 + 3]).ToArray();
         Assert.Contains(alphas, a => a == 255);
         Assert.Contains(alphas, a => a is > 0 and < 255); // (the key's edge: premultiplied, part clear)
         Assert.True(alphas.Count(a => a > 0) < Width * Height / 50); // the letters only, no box
         int white = Enumerable.Range(0, Width * Height).First(i => alphas[i] == 255) * 4;
         Assert.Equal((255, 255, 255), (pixels[white], pixels[white + 1], pixels[white + 2]));
-        return Task.CompletedTask;
     });
 
     [Fact]
-    public Task AScoreIsDrawnAboveTheText() => StaHelper.RunOnStaAsync(() =>
+    public Task AScoreIsDrawnAboveTheText() => StaHelper.RunOnStaAsync(async () =>
     {
         var red = BitmapSource.Create(400, 100, 96, 96, PixelFormats.Bgra32, null,
             Enumerable.Range(0, 400 * 100).SelectMany(_ => new byte[] { 0, 0, 255, 255 }).ToArray(), 400 * 4);
         red.Freeze();
-        var pixels = CaptionStillPicture.Render("", red, new CaptionStyle(), Width, Height);
+        var pixels = await CaptionStillPicture.RenderAsync("", red, new CaptionStyle(), Width, Height);
         int reds = Enumerable.Range(0, Width * Height).Count(i => pixels[i * 4 + 2] == 255 && pixels[i * 4 + 1] == 0 && pixels[i * 4 + 3] == 255);
         Assert.True(reds > 400 * 100, $"{reds} red pixels"); // (scaled up to the score row's height)
-        return Task.CompletedTask;
     });
 
     [Fact]
@@ -90,7 +87,9 @@ public sealed class CaptionAtemPoolTests
         var pixels = await CaptionStillPicture.RenderAsync("주님의 크신 은혜", red, new CaptionStyle(), Width, Height);
         Assert.NotSame(Dispatcher.CurrentDispatcher, CaptionStillPicture.PictureDispatcher);
         Assert.False(CaptionStillPicture.PictureDispatcher.CheckAccess());
-        Assert.Equal(CaptionStillPicture.Render("주님의 크신 은혜", red, new CaptionStyle(), Width, Height), pixels);
+        // the view used again draws each page as a new one would: the same page after another is the same picture
+        await CaptionStillPicture.RenderAsync("다른 페이지, 더 긴 다른 자막의 줄", null, new CaptionStyle(Box: false, Lines: 2), 1280, 720);
+        Assert.Equal(pixels, await CaptionStillPicture.RenderAsync("주님의 크신 은혜", red, new CaptionStyle(), Width, Height));
     });
 
     // ---- the destination ----
