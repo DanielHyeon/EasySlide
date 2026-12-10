@@ -94,7 +94,7 @@ internal static class A077CaptionChecks
             Check(scope is { IsEnabled: false } && Equals(scope.ToolTip, CaptionText.Get("CaptionConsole", "ScopeAlwaysScreen"))
                     && Find<RadioButton>(console, "ScreenStep") is { IsChecked: true } && !session.SyncShow && Text(console, "NextText") == CaptionText.Get("CaptionConsole", "NextScreen")
                     && console.FindName("SyncShow") == null,
-                $"the scope selector replaces the sync check box: greyed for a text item ({scope?.IsEnabled}, tip '{scope?.ToolTip}') on "screen too", as Next does there, the saved choice kept ({session.SyncShow}), Next '{Text(console, "NextText")}'");
+                $"the scope selector replaces the sync check box: greyed for a text item ({scope?.IsEnabled}, tip '{scope?.ToolTip}') on \"screen too\", as Next does there, the saved choice kept ({session.SyncShow}), Next '{Text(console, "NextText")}'");
             session.SyncShow = true;
             await h.Settle(300);
             bool followsChoice = Find<RadioButton>(console, "ScreenStep") is { IsChecked: true };
