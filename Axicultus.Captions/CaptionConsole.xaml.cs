@@ -392,8 +392,11 @@ public partial class CaptionConsole : UserControl
     private async void Recover(object sender, RoutedEventArgs e)
     {
         if (_editor.IsRestoring || _recoverable is not { } saved) return;
-        if (MessageBox.Show(Settings, CaptionText.Get("CaptionConsole", "RecoverConfirm"), CaptionText.Get("CaptionConsole", "RecoverTitle"),
-            MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        string ask = CaptionText.Get("CaptionConsole", "RecoverConfirm"), title = CaptionText.Get("CaptionConsole", "RecoverTitle");
+        // (asked from the tab, the settings window is hidden: owned by it, the question would leave the main window free)
+        var answer = Settings.IsVisible ? MessageBox.Show(Settings, ask, title, MessageBoxButton.YesNo, MessageBoxImage.Question)
+            : MessageBox.Show(ask, title, MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes) return;
         // (a button's handler: whatever the restore runs into is told, never left to end the app)
         try { await RestoreAsync(saved); }
         catch (Exception ex)
@@ -1526,7 +1529,8 @@ public partial class CaptionConsole : UserControl
     // Next and Previous (Space, the arrows) always take a step (a077). A deck: its score rows, then its slides (with "screen
     // too" the output screen turns and the caption follows it). A song, passage or text: the output column turns a page, as
     // a picked step does, whatever the choice. A step that cannot be taken says why under the buttons, in red.
-    private async void Step(int change)
+    // asked: by the operator (following the singing, the end of the item is no problem to tell).
+    private async void Step(int change, bool asked = true)
     {
         if (ScreenMode.IsChecked != true) return; // (typing: no steps)
         // A score goes row by row, then to the next slide's first row.
@@ -1539,7 +1543,7 @@ public partial class CaptionConsole : UserControl
             if (!_captions.SyncShow)
             {
                 int to = _captions.CurrentSlide + change;
-                if (to < 1 || to > deck.Slides.Length) { ShowStepProblem(end); return; }
+                if (to < 1 || to > deck.Slides.Length) { if (asked) ShowStepProblem(end); return; }
                 _captions.MoveToSlide(to);
                 Changed();
                 ShowStepProblem(null);
@@ -1552,7 +1556,8 @@ public partial class CaptionConsole : UserControl
                 // (at the deck's end, or a show window that cannot turn now)
                 if (!_host.CanStepOutput(direction))
                 {
-                    ShowStepProblem((change > 0 ? _captions.CurrentSlide >= deck.Slides.Length : _captions.CurrentSlide <= 1) ? end : "StepNotTurned");
+                    bool atEnd = change > 0 ? _captions.CurrentSlide >= deck.Slides.Length : _captions.CurrentSlide <= 1;
+                    if (asked || !atEnd) ShowStepProblem(atEnd ? end : "StepNotTurned");
                     return;
                 }
                 await _host.StepOutputAsync(direction);
@@ -1570,18 +1575,38 @@ public partial class CaptionConsole : UserControl
         if (pages.Count == 0) { ShowStepProblem(_host.OutputItem == null ? "StepEmpty" : "StepNoSteps"); return; }
         int at = pages.TakeWhile(page => !page.IsCurrent).Count(), target = (at < pages.Count ? at : change > 0 ? -1 : pages.Count) + change;
         if (target < 0 || target >= pages.Count) { ShowStepProblem(change > 0 ? "StepLastPage" : "StepFirstPage"); return; }
-        _host.GoToOutputPage(pages[target].Index);
-        ShowStepProblem(null);
+        int index = pages[target].Index;
+        try { _host.GoToOutputPage(index); }
+        catch (Exception ex) // (as for a deck: told, never left to end the app)
+        {
+            _host.WriteError("step caption output", ex);
+            ShowStepProblem("StepFailed", ex.Message);
+            return;
+        }
         UpdateSteps(); // (a page the panel did not turn to: the strip shows the page it is on)
+        ShowStepProblem(_host.OutputPages.Any(page => page.IsCurrent && page.Index == index) ? null : "StepNotTurned");
     }
 
-    /// <summary>Why the last step could not be taken (empty when it was).</summary>
+    /// <summary>Why the last step could not be taken (empty when it was, or the caption is elsewhere since).</summary>
     internal string StepProblemText => StepProblem.Text;
+
+    private (string? Item, string? Deck, int Place, int Row) _stepProblemAt;
+
+    private (string? Item, string? Deck, int Place, int Row) StepPlace() => FollowingDeck
+        ? (_host.OutputItem?.Id, _captions.Deck!.Path, _captions.CurrentSlide, _scoreRow)
+        : (_host.OutputItem?.Id, null, _host.OutputPages.TakeWhile(page => !page.IsCurrent).Count(), 0);
+
+    // Another item, page or slide: the reason was of the place left.
+    private void DropStepProblemOfElsewhere()
+    {
+        if (StepProblem.Text.Length > 0 && StepPlace() != _stepProblemAt) ShowStepProblem(null);
+    }
 
     private void ShowStepProblem(string? key, params object[] args)
     {
         StepProblem.Text = key == null ? "" : args.Length > 0 ? CaptionText.Format("CaptionConsole", key, args) : CaptionText.Get("CaptionConsole", key);
         StepProblem.Visibility = key == null ? Visibility.Collapsed : Visibility.Visible;
+        if (key != null) _stepProblemAt = StepPlace();
     }
 
     private async void ConnectObs(object sender, RoutedEventArgs e) => await ConnectAsync();

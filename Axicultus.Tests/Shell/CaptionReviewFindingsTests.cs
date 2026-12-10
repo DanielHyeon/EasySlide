@@ -308,7 +308,7 @@ public sealed partial class CaptionConsoleTests
             await Task.Yield();
             throw cancelled ? new OperationCanceledException() : new TimeoutException("PowerPoint did not answer");
         };
-        typeof(CaptionConsole).GetMethod("Step", Private)!.Invoke(console, [1]);
+        typeof(CaptionConsole).GetMethod("Step", Private)!.Invoke(console, [1, true]);
         await Pump(console, 300);
         Assert.Empty(unhandled);
         if (cancelled)
@@ -335,7 +335,7 @@ public sealed partial class CaptionConsoleTests
         var unhandled = Unhandled(console);
         await FollowDeckWithScreenToo(console, session, directory);
         host.Throws = new InvalidOperationException("no output");
-        typeof(CaptionConsole).GetMethod("Step", Private)!.Invoke(console, [1]);
+        typeof(CaptionConsole).GetMethod("Step", Private)!.Invoke(console, [1, true]);
         await Pump(console, 200);
         Assert.Empty(unhandled);
         Assert.Equal(CaptionText.Format("CaptionConsole", "StepFailed", "no output"), console.StepProblemText);

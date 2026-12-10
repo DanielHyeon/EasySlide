@@ -212,6 +212,7 @@
   <data name="ChipObsProblem" xml:space="preserve"><value>OBS 재연결 대기</value></data>
   <data name="ChipObsOff" xml:space="preserve"><value>OBS 연결 전</value></data>
   <data name="ChipAtemConnecting" xml:space="preserve"><value>ATEM 연결 중…</value></data>
+  <data name="ChipObsConnecting" xml:space="preserve"><value>OBS 연결 중…</value></data>
   <data name="ChipAtemProblem" xml:space="preserve"><value>ATEM 응답 없음</value></data>
   <data name="ChipKeyNoMonitor" xml:space="preserve"><value>키 화면 모니터 없음</value></data>
   <data name="ChipKeyProblem" xml:space="preserve"><value>{0} 안 됨</value></data>

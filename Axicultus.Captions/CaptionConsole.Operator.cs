@@ -390,7 +390,12 @@ public partial class CaptionConsole
         // A button, check box, radio, step, list or the preview's splitter the operator chose with Tab keeps its own Space and arrows.
         bool chosen = e.OriginalSource is ButtonBase or ListBoxItem or ListBox or GridSplitter;
         bool plain = !typing && !_editor.IsComposing && e.Key != Key.ImeProcessed && Keyboard.Modifiers == ModifierKeys.None;
-        if (e.Key == Key.Escape && !_editor.IsComposing && !e.IsRepeat && !DropDownOpen(LinesBox, ScoreSizeBox))
+        if (e.Key == Key.Escape && ChipDetail.IsOpen) // (the first Esc closes the chip's details only)
+        {
+            ChipDetail.IsOpen = false;
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && !_editor.IsComposing && !e.IsRepeat && !DropDownOpen(LinesBox, ScoreSizeBox))
         {
             _editor.HideCommand.Execute(null);
             e.Handled = true;
@@ -527,6 +532,7 @@ public partial class CaptionConsole
     private void UpdateSteps()
     {
         if (!IsVisible) return; // (not seen: built when shown)
+        DropStepProblemOfElsewhere();
         bool following = ScreenMode.IsChecked == true && _captions.Following && _captions.Deck != null;
         CaptionPage[] pages = ScreenMode.IsChecked == true && !following && _captions.Mirroring ? [.. _host.OutputPages] : [];
         _pageSteps = pages.Length > 0;

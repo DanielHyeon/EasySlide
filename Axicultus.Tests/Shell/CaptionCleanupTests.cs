@@ -163,7 +163,7 @@ public sealed partial class CaptionConsoleTests
     public Task AChipClickShowsItsDetailsAndFixes() => FakeCaptionHost.WithConsole(async (console, _, _, _) =>
     {
         await Pump(console, 100);
-        Assert.NotEqual(ChipState.Ok, console.ObsChip.State); // (no OBS here)
+        Assert.Equal(ChipState.Unused, console.ObsChip.State); // OBS never set up here: not a problem
         Assert.Equal(ChipState.Unused, console.RecordChip.State);
         Assert.Equal(Visibility.Collapsed, console.AtemChip.Visibility); // no ATEM switch in this host
         Assert.Equal(Visibility.Collapsed, console.KeyChip.Visibility); // nor a key screen
@@ -171,6 +171,87 @@ public sealed partial class CaptionConsoleTests
         Assert.Equal(console.ObsChip.Text, console.ChipDetailTitle.Text);
         Assert.Equal(console.ObsChip.Fixes.Select(fix => fix.Name), console.ChipFixes.Children.OfType<Button>().Select(button => (string)button.Content));
         Assert.Contains(CaptionText.Get("CaptionConsole", "ChipCaptionSettings"), console.ObsChip.Fixes.Select(fix => fix.Name));
+    });
+
+    // a077 review: a page the host does not turn to, or cannot (its exception), is told; never silent, never the app's end.
+    [Fact]
+    public Task APageTheOutputDoesNotTurnToIsTold() => FakeCaptionHost.WithConsole(async (console, session, host, _) =>
+    {
+        host.Show(Verses, ThreeVerses, 0);
+        await Pump(console, 300);
+        host.PageStays = true;
+        Click(console.NextButton);
+        await Pump(console, 200);
+        Assert.Equal([1], host.PagesAsked);
+        Assert.Equal(CaptionText.Get("CaptionConsole", "StepNotTurned"), console.StepProblemText);
+        host.PageThrows = new System.InvalidOperationException("no page");
+        Click(console.NextButton);
+        await Pump(console, 200);
+        Assert.Equal(CaptionText.Format("CaptionConsole", "StepFailed", "no page"), console.StepProblemText);
+        (host.PageStays, host.PageThrows) = (false, null);
+        Click(console.NextButton);
+        await Pump(console, 200);
+        Assert.Equal("", console.StepProblemText);
+    });
+
+    // a077 review: the reason is of the place it was told at: the next item sent, or a page turned elsewhere, clears it.
+    [Fact]
+    public Task TheReasonGoesWithThePlaceItWasOf() => FakeCaptionHost.WithConsole(async (console, session, host, _) =>
+    {
+        host.Show(Verses, ThreeVerses, 2);
+        await Pump(console, 300);
+        Click(console.NextButton);
+        await Pump(console, 200);
+        Assert.NotEqual("", console.StepProblemText);
+        host.Show(Verses with { Id = "song:next" }, ThreeVerses, 0); // F11
+        await Pump(console, 300);
+        Assert.Equal("", console.StepProblemText);
+        Click(console.PreviousButton);
+        await Pump(console, 200);
+        Assert.Equal(CaptionText.Get("CaptionConsole", "StepFirstPage"), console.StepProblemText);
+        host.Show(Verses with { Id = "song:next" }, ThreeVerses, 1); // turned from the main window
+        await Pump(console, 300);
+        Assert.Equal("", console.StepProblemText);
+    });
+
+    // a077 review: Esc closes an open chip's details first; the caption stays on air.
+    [Fact]
+    public Task EscClosesTheChipDetailsBeforeItHides() => FakeCaptionHost.WithConsole(async (console, session, host, _) =>
+    {
+        host.Show(Verses, ThreeVerses, 0);
+        console.ToggleOnAir();
+        await Pump(console, 200);
+        console.OpenChip(console.ObsChip);
+        Assert.True(console.ChipDetail.IsOpen);
+        Assert.True(Press(console, Key.Escape));
+        Assert.Equal((false, true), (console.ChipDetail.IsOpen, session.Visible));
+        Assert.True(Press(console, Key.Escape));
+        Assert.False(session.Visible);
+    });
+
+    // a077 review: the listener's step past a deck's last slide is the song's normal end, not a problem; the button's is told.
+    [Fact]
+    public Task TheSingingsEndOfTheDeckIsNoProblem() => FakeCaptionHost.WithConsole(async (console, session, host, directory) =>
+    {
+        var path = CaptionAllTextTests.WriteDeck(directory.FullName, [], CaptionAllTextTests.TextSlide("일장"), CaptionAllTextTests.TextSlide("이장"));
+        Assert.True(await console.PrepareDeckAsync(path, 1));
+        console.ScreenMode.IsChecked = true;
+        session.Follow(1, CaptionDeck.AllTextKey);
+        session.SyncShow = false;
+        var singing = new FakeSinging();
+        console.StartSinging = (_, _) => Task.FromResult<ISingingListener>(singing);
+        await Pump(console, 200);
+        console.AutoNext.IsChecked = true;
+        await Pump(console, 200);
+        singing.Sing(1, singing.Told.Count);
+        await Pump(console, 300);
+        Assert.Equal(2, session.CurrentSlide);
+        singing.Sing(1, singing.Told.Count);
+        await Pump(console, 300);
+        Assert.Equal((2, ""), (session.CurrentSlide, console.StepProblemText));
+        Click(console.NextButton);
+        await Pump(console, 200);
+        Assert.Equal(CaptionText.Get("CaptionConsole", "StepLastSlide"), console.StepProblemText);
     });
 
     private sealed class NoWindow : System.IDisposable

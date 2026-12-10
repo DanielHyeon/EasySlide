@@ -105,8 +105,8 @@ public partial class CaptionConsole
     private (string, Action) FixCaptionSettings => (CaptionText.Get("CaptionConsole", "ChipCaptionSettings"), () => OpenSettings(this, new RoutedEventArgs()));
     private (string, Action) FixAtemSettings => _atem is { } atem ? (CaptionText.Get("CaptionConsole", "ChipAtemSettings"), (Action)atem.OpenSettings) : FixCaptionSettings;
 
-    // OBS: its connection (none tried: grey; connected: green; tried and not connected, or its settings not read: red); the
-    // camera preview's line in its details.
+    // OBS: its connection (not set up or on its way: grey; connected: green; tried and not connected, or its settings not
+    // read: red); the camera preview's line in its details.
     private void ShowObsChip()
     {
         var status = _obs.Status;
@@ -115,8 +115,9 @@ public partial class CaptionConsole
             .Where(line => !string.IsNullOrWhiteSpace(line)));
         string obs = CaptionText.Get("CaptionConsole", "ChipObs");
         if (status.Connected) ObsChip.Show(ChipState.Ok, obs, detail, FixCaptionSettings);
+        else if (status.Connecting) ObsChip.Show(ChipState.Unused, CaptionText.Get("CaptionConsole", "ChipObsConnecting"), detail, FixCaptionSettings);
         else if (_obs.Connection != null) ObsChip.Show(ChipState.Problem, CaptionText.Get("CaptionConsole", "ChipObsProblem"), detail, FixReconnectObs, FixCaptionSettings);
-        else if (_obsNotice != null) ObsChip.Show(ChipState.Problem, CaptionText.Get("CaptionConsole", "ChipObsOff"), detail, FixCaptionSettings);
+        else if (_obsNotice == CaptionText.Get("CaptionConsole", "ObsUnreadConnectSaves")) ObsChip.Show(ChipState.Problem, CaptionText.Get("CaptionConsole", "ChipObsOff"), detail, FixCaptionSettings);
         else ObsChip.Show(ChipState.Unused, CaptionText.Get("CaptionConsole", "ChipObsOff"), detail, FixCaptionSettings);
     }
 
@@ -196,6 +197,7 @@ public partial class CaptionConsole
         }
         if (_key != null && atem == null) Settings.AtemSection.Content = AtemCard;
         else if (ReferenceEquals(Settings.AtemSection.Content, AtemCard)) Settings.AtemSection.Content = null;
+        if (atem?.SettingsWindow is AtemSettingsWindow { IsVisible: true } open && !ReferenceEquals(open.Section, AtemCard)) AddAtemCard(open); // (opened with the last tab's card)
         ShowAtemChip();
     }
 

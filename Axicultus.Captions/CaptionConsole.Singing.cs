@@ -131,7 +131,7 @@ public partial class CaptionConsole
         _turned = true;
         // A deck: as the next button (its rows, then its slides; with sync the output screen turns). A song, passage or
         // text: the output panel turns to its next page, as a picked step does, and the caption follows.
-        if (_captions.Following) { Step(1); return; }
+        if (_captions.Following) { Step(1, asked: false); return; }
         var pages = _host.OutputPages;
         int at = pages.TakeWhile(page => !page.IsCurrent).Count();
         if (_captions.Mirroring && at + 1 < pages.Count) _host.GoToOutputPage(pages[at + 1].Index);

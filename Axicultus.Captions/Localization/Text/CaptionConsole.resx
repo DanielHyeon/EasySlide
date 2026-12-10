@@ -212,6 +212,7 @@
   <data name="ChipObsProblem" xml:space="preserve"><value>OBS waiting to reconnect</value></data>
   <data name="ChipObsOff" xml:space="preserve"><value>OBS not connected</value></data>
   <data name="ChipAtemConnecting" xml:space="preserve"><value>ATEM connecting…</value></data>
+  <data name="ChipObsConnecting" xml:space="preserve"><value>OBS connecting…</value></data>
   <data name="ChipAtemProblem" xml:space="preserve"><value>ATEM not answering</value></data>
   <data name="ChipKeyNoMonitor" xml:space="preserve"><value>No key screen monitor</value></data>
   <data name="ChipKeyProblem" xml:space="preserve"><value>{0} not working</value></data>

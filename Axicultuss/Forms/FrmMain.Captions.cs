@@ -335,6 +335,7 @@ public partial class FrmMain : ICaptionCommands
         }));
         FitOutputPictureIfPending(); // (a fit left while the tab hid the column)
         SetNextSlidesTabStop(true);
+        if (_atem is { } atem) Guard("ATEM: show the row's status dot", () => atem.Row.StatusDotShown = true); // (no tab, no chip)
         if (_leastWidthsBefore is var (form, main, panes))
             Guard("give back the least widths", () => (MinimumSize, splitContainerMain.Panel2MinSize, splitContainer2.Panel2MinSize) = (form, main, panes));
         _leastWidthsBefore = null;

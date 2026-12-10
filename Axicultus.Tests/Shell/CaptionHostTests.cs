@@ -74,10 +74,14 @@ internal sealed class FakeCaptionHost : ICaptionHost
     public bool CanStepOutput(int direction) => Throws is { } error ? throw error : Step != null;
     public Task StepOutputAsync(int direction) => Step?.Invoke(direction) ?? Task.CompletedTask;
 
+    public bool PageStays; // the output column does not turn (its show has another item)
+    public Exception? PageThrows; // thrown by GoToOutputPage
+
     public void GoToOutputPage(int index)
     {
         PagesAsked.Add(index);
-        ShowPage(index);
+        if (PageThrows is { } error) throw error;
+        if (!PageStays) ShowPage(index);
     }
 
     public CaptionItem? Picked { get; set; }
