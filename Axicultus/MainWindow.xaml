@@ -3595,9 +3595,7 @@
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsNextSlidesShown}" Value="True">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
+                                    <!-- a076: shown also while the next item's slides show (operator 2026-12-10), on both tabs. -->
                                     <DataTrigger Binding="{Binding PreviewPanelItem}" Value="{x:Null}">
                                         <Setter Property="Visibility" Value="Hidden" />
                                     </DataTrigger>

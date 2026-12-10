@@ -372,7 +372,7 @@ public partial class FrmMain
         return host;
     }
 
-    // 56 DIP, the thumbnail 16:9 of its height (hidden while the next item's slides show).
+    // 56 DIP, the thumbnail 16:9 of its height (shown also while the next item's slides show: a076, operator 2026-12-10).
     private void SizeNextStrip()
     {
         _nextStrip.Height = LogicalToDeviceUnits(56);
@@ -416,12 +416,8 @@ public partial class FrmMain
             + (slide == "" ? UiText.Get(nameof(FrmMain), "PanelSelected") : UiText.Format(nameof(FrmMain), "PanelSelectedAt", slide)));
         _nextSend.Text = UiText.Get(nameof(FrmMain), live ? "SendAgainButton" : "NextSendButton");
         _nextSend.Enabled = preview.ItemID != "";
-        if (NextSlidesShown)
-        {
-            _nextKey = "slides"; // no thumbnail: the slides under the live picture show the preview item (the tick need not refresh it)
-            return;
-        }
-        // The thumbnail: the preview picture as it is drawn now (no new rendering; hidden with the column, it is still drawn).
+        // The thumbnail: the preview picture as it is drawn now (no new rendering; hidden with the column, it is still drawn);
+        // under the caption tab too, the preview's picture (not the hidden live picture).
         string key = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{PreviewScreen.Size}";
         if (key == _nextKey || PreviewScreen.Width < 2 || PreviewScreen.Height < 2 || !PreviewScreen.IsHandleCreated) return;
         _nextKey = key;

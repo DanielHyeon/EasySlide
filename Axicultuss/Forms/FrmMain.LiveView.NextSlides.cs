@@ -171,8 +171,8 @@ public partial class FrmMain
         FitOutputPicture();
     }
 
-    // Shown in the worship mode (not in the praise-book mode), under the live tab and the caption tab alike (a076): the
-    // strip's thumbnail only while they are hidden.
+    // Shown in the worship mode (not in the praise-book mode), under the live tab and the caption tab alike (a076); the
+    // strip's thumbnail shows in every mode (operator 2026-12-10).
     private void PlaceNextSlides()
     {
         bool shown = NextSlidesShown;
@@ -180,7 +180,6 @@ public partial class FrmMain
         area.SuspendLayout();
         _nextSlidesGrip.Visible = _nextSlides.Visible = shown;
         KeepNextStripOrder();
-        _nextThumb.Visible = !shown;
         if (_nextSlides.WrapContents != _nextSlideRows > 1)
         {
             // Scrolled, the panel lays out in its whole scrolled area (one row's width, or the rows' height): wrapped in
@@ -191,7 +190,7 @@ public partial class FrmMain
         }
         _nextSlides.Height = NextSlidesHeight();
         area.ResumeLayout(true);
-        _nextKey = null; // the strip's thumbnail taken again when it shows
+        _nextKey = null; // the strip's thumbnail taken again
         if (shown)
         {
             RefreshNextSlides();

@@ -130,7 +130,7 @@ public class MainWindowCollapsedTests
         }
         ((string?)Named("nextSend").Attribute("Content")).Should().Be("{Binding NextSendButtonText}");
         Named("nextHeading").ToString().Should().Contain("IsPreviewItemInOutput").And.Contain("Brush.Live.Active").And.Contain("Bold");
-        Named("nextThumb").ToString().Should().Contain("IsNextSlidesShown", "hidden while the slides show");
+        Named("nextThumb").ToString().Should().NotContain("IsNextSlidesShown", "a076: shown also while the slides show (operator 2026-12-10)");
     }
 
     [Fact]
@@ -151,8 +151,8 @@ public class MainWindowCollapsedTests
         Row("nextSlidesScroll").Should().Be(Row("nextSlidesGrip") + 1, "the grip right over the slides");
         Row("nextStrip").Should().Be(Row("nextSlidesScroll") + 1);
         Row("nextStrip").Should().Be(column.Descendants().First(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().Count() - 1);
-        // a076: the strip's picture only while the slides are hidden (no longer because of the caption tab).
-        Named("nextThumb").ToString().Should().NotContain("OutputSplit");
+        // a076: the strip's picture always (the preview's scene), on either tab.
+        Named("nextThumb").ToString().Should().NotContain("OutputSplit").And.Contain("ElementName=ClassicPreviewScene");
         var grip = Named("nextSlidesGrip");
         ((string?)grip.Attribute("Height")).Should().Be("8");
         ((string?)grip.Attribute("Cursor")).Should().Be("SizeNS");

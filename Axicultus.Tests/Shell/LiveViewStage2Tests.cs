@@ -71,9 +71,9 @@ public class LiveViewStage2Tests
         var host = Named(Window.Value, "OutputColumnHost");
         host.Elements().Should().Contain(Named(Window.Value, "nextStrip"));
         Named(Window.Value, "nextStrip").ElementsAfterSelf().Should().BeEmpty("the last part of the column");
-        // a076: the slides and their grip over the strip under both tabs; the strip's picture is not shown for the caption tab.
+        // a076: the slides and their grip over the strip under both tabs; the strip's picture shown on both, whatever the slides do.
         host.Elements().Should().Contain(Named(Window.Value, "nextSlidesScroll")).And.Contain(Named(Window.Value, "nextSlidesGrip"));
-        Named(Window.Value, "nextThumb").ToString().Should().NotContain("ElementName=OutputSplit");
+        Named(Window.Value, "nextThumb").ToString().Should().NotContain("ElementName=OutputSplit").And.NotContain("IsNextSlidesShown");
     }
 
     [Fact]
