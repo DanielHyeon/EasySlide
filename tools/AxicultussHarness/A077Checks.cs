@@ -162,6 +162,7 @@ internal static partial class Program
         A077(!item.Checked && !slides.Visible && !grip.Visible && !timer.Enabled && list.Height == listHeight && picture && fitted,
             $"turned off: no row, no grip, nothing drawn ({timer.Enabled}), the worship list {list.Height} px (was {listHeight}), the live picture fitted ({fitted}: " +
             $"{holder.Width} of {outputBottom.Width}, lyrics {outputColumn.SplitterDistance}), the strip's picture shown with content ({picture})");
+        A077NoPicture(form);
         GalleryShot(form, "FrmMain-a077-slides-row-off-again", "a077: the slides row turned off again, the strip's picture shown");
         if (form.CaptionTab is { } console)
         {
@@ -176,6 +177,34 @@ internal static partial class Program
             await Settle(800);
         }
         PutLiveListBack(form);
+    }
+
+    // A deck whose picture never comes (missing, broken: a slide that was never exported): the strip shows its own
+    // background, not a black box, and the try of each tick is cheap: no PowerPoint started, no line logged.
+    private static void A077NoPicture(FrmMain form)
+    {
+        var thumb = Field<PictureBox>(form, "_nextThumb")!;
+        var strip = Field<Panel>(form, "_nextStrip")!;
+        var refresh = typeof(FrmMain).GetMethod("RefreshStripPicture", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        if (refresh == null) { A077(false, "the strip has no picture refresh of its own"); return; }
+        var missing = new Axicultus.Module.SongSettings { Type = "P", ItemID = @"P" + Path.Combine(Path.GetTempPath(), "a077-missing.pptx"), Title = "a077 missing", TotalSlides = 9999, CurSlide = 9999 };
+        int powerPoints = System.Diagnostics.Process.GetProcessesByName("POWERPNT").Length;
+        long logAt = AppLogLength();
+        const int tries = 100;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < tries; i++) refresh.Invoke(form, [missing]);
+        double each = clock.Elapsed.TotalMilliseconds / tries;
+        bool none = thumb.Image == null && Field<string>(form, "_nextKey") == null && thumb.BackColor.ToArgb() == strip.BackColor.ToArgb();
+        thumb.Update();
+        using var shown = new Bitmap(thumb.Width, thumb.Height);
+        thumb.DrawToBitmap(shown, thumb.ClientRectangle);
+        Color middle = shown.GetPixel(shown.Width / 2, shown.Height / 2);
+        string logged = AppLogSince(logAt);
+        int after = System.Diagnostics.Process.GetProcessesByName("POWERPNT").Length;
+        refresh.Invoke(form, [Gf.PreviewItem]); // (the preview item's own again)
+        A077(none && middle.ToArgb() == strip.BackColor.ToArgb() && each < 5 && logged.Length == 0 && after == powerPoints,
+            $"a deck without a picture leaves the strip's background (pixel {middle}, strip {strip.BackColor}), tried again on each tick: {each:0.00} ms a try, " +
+            $"{logged.Length} character(s) logged, PowerPoint {powerPoints} -> {after}; the preview item's picture back: {thumb.Image != null}");
     }
 
     // The item settings panel's header: what its text is of (the next item to send, or the one live now).

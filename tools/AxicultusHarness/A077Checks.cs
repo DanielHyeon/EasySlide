@@ -121,6 +121,20 @@ internal static partial class Program
                 && Math.Abs(list.ActualHeight - listHeight) < 0.5 && picture && SlidesRowSaved() == false,
             $"turned off: no row, no grip, nothing drawn ahead, the worship list's height kept (was {listHeight:0.#}), the strip's picture shown ({how}): {SlidesRows()}");
         SaveWindowPicture(_main, "a077-slides-row-off-again.png");
+        // Another output monitor's shape: the small picture follows the sample screen's height (its Viewbox is set in code).
+        var settings = _sp.GetRequiredService<ISettingsService>();
+        bool wide = settings.Get(AxicultusSettingKeys.IsMonitorWide);
+        double heightBefore = _vm.SampleScreenHeight;
+        settings.Set(AxicultusSettingKeys.IsMonitorWide, !wide);
+        await Settle(1500);
+        bool other = StripPictureShown(out string otherHow);
+        double otherHeight = _vm.SampleScreenHeight;
+        SaveElementPicture((FrameworkElement)_main.FindName("nextStrip"), "a077-strip-other-shape.png");
+        settings.Set(AxicultusSettingKeys.IsMonitorWide, wide);
+        await Settle(1500);
+        bool again = StripPictureShown(out string againHow);
+        A077(otherHeight != heightBefore && other && again && _vm.SampleScreenHeight == heightBefore,
+            $"the sample screen {heightBefore} -> {otherHeight} high: the strip's picture is the scene whole ({otherHow}), and back ({againHow})");
         if (_main.CaptionTab != null)
         {
             _main.ShowCaptionTab(true);

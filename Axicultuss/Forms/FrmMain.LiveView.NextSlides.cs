@@ -813,7 +813,10 @@ public partial class FrmMain
                 pending = true;
                 return null;
             }
-            return UnsavedPicture(index) is Bitmap drawn ? Shrunk(drawn, width) : ReadStripPicture(_nextSlidePaths[index], width);
+            if (UnsavedPicture(index) is Bitmap drawn) return Shrunk(drawn, width);
+            var saved = ReadStripPicture(_nextSlidePaths[index], width);
+            pending = saved == null && _nextSlidePaths[index] is not "" && _nextSlidePaths[index] != _blankSlide; // (being written)
+            return saved;
         }
         if (_drawingNextSlide || _nextGuard.Running || _previousGuard.Running)
         {
@@ -850,7 +853,7 @@ public partial class FrmMain
         }
         catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException)
         {
-            return null; // (being written: read on a later tick when the key changes)
+            return null; // (being written: read on a later tick)
         }
     }
 

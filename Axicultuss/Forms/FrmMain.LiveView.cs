@@ -311,7 +311,7 @@ public partial class FrmMain
         int pad = LogicalToDeviceUnits(4), side = LogicalToDeviceUnits(6);
         _nextStrip = new Panel { Name = "nextStrip", Dock = DockStyle.Bottom, Padding = new Padding(side, pad, side, pad) };
         _nextStrip.Paint += (_, e) => e.Graphics.DrawLine(SystemPens.ControlDark, 0, 0, _nextStrip.Width, 0);
-        _nextThumb = new PictureBox { Name = "nextThumb", Dock = DockStyle.Left, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Black };
+        _nextThumb = new PictureBox { Name = "nextThumb", Dock = DockStyle.Left, SizeMode = PictureBoxSizeMode.Zoom }; // (no picture yet, or none: the strip's own background)
         // Two lines: "Next · 2/5" (or "Live now · 2/5" in the live colour) over the title.
         _nextHead = new Label { Name = "nextHead", Dock = DockStyle.Top, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.BottomLeft, Padding = new Padding(side, 0, 0, 0) };
         _nextTitle = new Label { Name = "nextTitle", Dock = DockStyle.Fill, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.TopLeft, Padding = new Padding(side, 0, 0, 0) };
@@ -390,7 +390,11 @@ public partial class FrmMain
         string key = $"{live}|{preview.Title}|{preview.Type}{preview.ItemID}|{preview.CurItemNo}|{preview.CurSlide}|{preview.Format.FormatString}|{WorshipListItems.Items.Count}|{IsModernUiActive}";
         // A PowerPoint item's pictures may be exported again after it loaded: taken again every 5 ticks (3 s).
         if (++_nextThumbAge >= 5 && preview.Type == "P") _nextKey = null;
-        if (key == _liveViewKey && _nextKey != null) return;
+        if (key == _liveViewKey)
+        {
+            if (_nextKey == null) RefreshStripPicture(preview); // (only the picture is tried again, not the panel and the texts)
+            return;
+        }
         _liveViewKey = key;
         _previewIsLive = live;
         // a077: what the panel's text is of: the next item to send, or the one live now
@@ -418,13 +422,19 @@ public partial class FrmMain
             + (slide == "" ? UiText.Get(nameof(FrmMain), "PanelSelected") : UiText.Format(nameof(FrmMain), "PanelSelectedAt", slide)));
         _nextSend.Text = UiText.Get(nameof(FrmMain), live ? "SendAgainButton" : "NextSendButton");
         _nextSend.Enabled = preview.ItemID != "";
+        RefreshStripPicture(preview);
+    }
+
+    // On every tick while there is none yet (a deck never exported: for ever): a look for its file, nothing started or logged.
+    private void RefreshStripPicture(SongSettings preview)
+    {
         // The thumbnail: the preview slide's picture as the next slides draw it (NextStripPicture), under the caption tab
         // too (not the hidden live picture). Not PreviewScreen: in the collapsed preview column (a073) it has no window, so
-        // nothing was taken and the strip showed its black back (a076). Not drawn yet: no picture, tried on the next tick.
+        // nothing was taken and the strip showed its back (a076). Not drawn yet: no picture, tried on the next tick.
         string key = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{NextSlidesKey(preview)}";
         if (key == _nextKey) return;
         Bitmap thumb = NextStripPicture(preview, _nextThumb.Width, out bool pending);
-        _nextKey = pending ? null : key; // (null: taken again on the next tick; the last item's key would end the tries, the back left black)
+        _nextKey = pending ? null : key; // (null: taken again on the next tick; the last item's key would end the tries, the strip left without)
         if (!pending) _nextThumbAge = 0;
         var old = _nextThumb.Image;
         _nextThumb.Image = thumb;

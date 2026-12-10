@@ -3592,7 +3592,7 @@
                             Style="{StaticResource EsButton.Secondary}" MinHeight="0" Height="26" VerticalAlignment="Center" Padding="8,0" Margin="6,0,0,0"
                             Content="{Binding NextSendButtonText}"
                             AutomationProperties.Name="{Binding NextSendButtonText}" />
-                    <Border x:Name="nextThumb" DockPanel.Dock="Left" Width="84" Background="Black" Margin="0,0,6,0">
+                    <Border x:Name="nextThumb" DockPanel.Dock="Left" Width="84" Margin="0,0,6,0">
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Style.Triggers>
@@ -3603,7 +3603,8 @@
                                 </Style.Triggers>
                             </Style>
                         </Border.Style>
-                        <Rectangle>
+                        <!-- a077: no picture yet, or none (a missing deck): the strip's own background, not a black box. -->
+                        <Rectangle Visibility="{Binding HasNextPicture, Converter={StaticResource BoolToVis}}">
                             <Rectangle.Fill>
                                 <!-- (its Viewbox is the scene's own size: MainWindow.LiveView.NextSlides.cs) -->
                                 <VisualBrush x:Name="nextThumbPicture" Visual="{Binding ElementName=ClassicPreviewScene}" Stretch="Uniform" ViewboxUnits="Absolute" Viewbox="0,0,960,540" />

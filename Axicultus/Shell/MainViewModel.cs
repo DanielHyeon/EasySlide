@@ -1035,6 +1035,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public bool HasPreviewVisualSource => PreviewVisualSource is not null;
 
+    /// <summary>a077: the preview's scene holds the item's picture for the strip: not for a deck or a video without one
+    /// (missing, broken or not exported yet), whose scene is a black box.</summary>
+    public bool HasNextPicture => HasPreviewVisualSource
+        || PreviewItem is { } item && !IsPowerPointItem(item) && !LiveItemKindMatcher.IsMedia(item.Kind);
+
     public ImageSource? OutputVisualSource
     {
         get
@@ -4629,6 +4634,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(PreviewVisualTitle));
         OnPropertyChanged(nameof(PreviewVisualKind));
         OnPropertyChanged(nameof(HasPreviewVisualSource));
+        OnPropertyChanged(nameof(HasNextPicture));
 
 
         NotifyCommandStates();
@@ -5612,6 +5618,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(PreviewVisualTitle));
         OnPropertyChanged(nameof(PreviewVisualKind));
         OnPropertyChanged(nameof(HasPreviewVisualSource));
+        OnPropertyChanged(nameof(HasNextPicture));
     }
 
     private int _itemContentGeneration;
@@ -6959,6 +6966,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             OnPropertyChanged(nameof(PreviewVisualSource));
             OnPropertyChanged(nameof(HasPreviewVisualSource));
+            OnPropertyChanged(nameof(HasNextPicture));
         }
 
         if (e.PropertyName is nameof(PowerPoint.State)

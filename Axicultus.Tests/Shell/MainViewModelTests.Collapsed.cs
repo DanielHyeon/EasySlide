@@ -38,6 +38,23 @@ public partial class MainViewModelTests
         settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown).Should().BeTrue("pinned is saved");
     }
 
+    // a077: a deck or a video without a picture (missing, broken, not exported yet) leaves the strip's own background; its
+    // scene is a black box. Text draws its own scene.
+    [Fact]
+    public void Collapsed_TheStripsPicture_IsNotShownForAnItemThatHasNone()
+    {
+        using var sut = CreateSut();
+        var told = new System.Collections.Generic.List<string?>();
+        sut.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+        sut.SelectedItem = new LiveQueueItem("ppt:missing", "missing", LiveItemKinds.PowerPoint) { ContentPath = @"C:\a077-missing\missing.pptx" };
+        sut.HasNextPicture.Should().BeFalse();
+        sut.SelectedItem = new LiveQueueItem("song:1", "song", LiveItemKinds.Song) { Lyrics = "[1]\nline" };
+        sut.HasNextPicture.Should().BeTrue();
+        sut.SelectedItem = new LiveQueueItem("media:1", "video", LiveItemKinds.Media);
+        sut.HasNextPicture.Should().BeFalse();
+        told.Should().Contain(nameof(sut.HasNextPicture));
+    }
+
     [Fact]
     public void Collapsed_TheNextSlides_ShowWithTheSlidesRowOn_InOneRowOrTwo_Saved()
     {

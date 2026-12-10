@@ -41,7 +41,10 @@ internal static partial class Program
         if (thumb.IsVisible && thumb.ActualWidth >= 1 && thumb.ActualHeight >= 1)
         {
             // a077: and it is the scene whole, at the strip's size (it was a few pixels of it in a black box: content, yes)
-            var shown = AsWindowShowsIt(thumb);
+            BitmapSource shown = AsWindowShowsIt(thumb);
+            // (4:3: narrower than the box, in its middle)
+            int wide = Math.Min(shown.PixelWidth, (int)Math.Round(shown.PixelHeight * 960 / _vm.SampleScreenHeight));
+            shown = new CroppedBitmap(shown, new Int32Rect((shown.PixelWidth - wide) / 2, 0, wide, shown.PixelHeight));
             double off = PictureDifference(Shrink((FrameworkElement)scene, shown.PixelWidth, shown.PixelHeight), shown);
             content = HasContent(shown, out pixels) && off <= 15;
             pixels += $", {off:0.0} off the scene";
