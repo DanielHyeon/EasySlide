@@ -177,25 +177,20 @@ public partial class FrmMain
     {
         bool shown = NextSlidesShown;
         var area = splitContainer2.Panel2;
-        // a076: the slides' rows under the column resize it: its live list keeps its height, as when they were in the column
-        // (a fit, where one is asked for, comes after).
-        KeepingOutputSplit(() =>
+        area.SuspendLayout();
+        _nextSlidesGrip.Visible = _nextSlides.Visible = shown;
+        KeepNextStripOrder();
+        _nextThumb.Visible = !shown;
+        if (_nextSlides.WrapContents != _nextSlideRows > 1)
         {
-            area.SuspendLayout();
-            _nextSlidesGrip.Visible = _nextSlides.Visible = shown;
-            KeepNextStripOrder();
-            _nextThumb.Visible = !shown;
-            if (_nextSlides.WrapContents != _nextSlideRows > 1)
-            {
-                // Scrolled, the panel lays out in its whole scrolled area (one row's width, or the rows' height): wrapped in
-                // it, a long item stayed in one row (a074). Without scrolling for the change, it lays out in its own size.
-                _nextSlides.AutoScroll = false;
-                _nextSlides.WrapContents = _nextSlideRows > 1; // two rows: the second continues the first; one: scrolled sideways
-                _nextSlides.AutoScroll = true;
-            }
-            _nextSlides.Height = NextSlidesHeight();
-            area.ResumeLayout(true);
-        });
+            // Scrolled, the panel lays out in its whole scrolled area (one row's width, or the rows' height): wrapped in
+            // it, a long item stayed in one row (a074). Without scrolling for the change, it lays out in its own size.
+            _nextSlides.AutoScroll = false;
+            _nextSlides.WrapContents = _nextSlideRows > 1; // two rows: the second continues the first; one: scrolled sideways
+            _nextSlides.AutoScroll = true;
+        }
+        _nextSlides.Height = NextSlidesHeight();
+        area.ResumeLayout(true);
         _nextKey = null; // the strip's thumbnail taken again when it shows
         if (shown)
         {
@@ -341,7 +336,7 @@ public partial class FrmMain
         int height = NextSlidesHeight();
         if (_nextSlides.Height != height)
         {
-            KeepingOutputSplit(() => _nextSlides.Height = height); // (a076: as in PlaceNextSlides)
+            _nextSlides.Height = height;
             FitOutputPicture();
         }
         SelectNextSlide(preview.CurSlide);
