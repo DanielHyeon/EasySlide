@@ -138,6 +138,45 @@ internal static partial class Program
         Log("STEP", "");
     }
 
+    // Every phase by its name. A name that is not here refuses the run (exit 5): "smoke" was asked of this harness in the
+    // a076 runs, and only a WARN line said that it never ran.
+    private static readonly Dictionary<string, Func<Task>> PhaseRuns = new()
+    {
+        ["tabs"] = Tabs,
+        ["windows"] = Windows,
+        ["queue"] = QueueWalk,
+        ["live"] = () => Live(false),
+        ["liveppt"] = () => Live(true),
+        ["menudump"] = () => { MenuDump(); return Task.CompletedTask; },
+        ["menu"] = MenuInvoke,
+        ["commands"] = Commands,
+        ["shortcuts"] = Shortcuts,
+        ["empty"] = EmptyQueue,
+        ["bodyoffset"] = BodyOffset,
+        ["splitter"] = Splitter,
+        ["editorscan"] = EditorScan,
+        ["live2"] = Live2,
+        ["gap"] = Gap,
+        ["trash"] = Trash,
+        ["ppt2"] = () => Ppt2(false),
+        ["ppt2hang"] = () => Ppt2(true),
+        ["ppt3"] = Ppt3,
+        ["pptown"] = PptOwn,
+        ["pptcaption"] = PptCaption,
+        ["captiontab"] = CaptionTabPhase,
+        ["liveview"] = LiveViewPhase,
+        ["paging"] = PagingPhase,
+        ["ppttext"] = PptText,
+        ["chords"] = Chords,
+        ["wlist"] = WList,
+        ["bible2"] = Bible2,
+        ["rows"] = Rows,
+        ["showend"] = ShowEnd,
+        ["gallery"] = Gallery,
+        ["shareda"] = () => SharedListPhase(false),
+        ["sharedb"] = () => SharedListPhase(true),
+    };
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -158,6 +197,13 @@ internal static partial class Program
             return 2;
         }
         _work = Path.GetFullPath(work);
+
+        var unknown = phases.Where(phase => !PhaseRuns.ContainsKey(phase)).ToList();
+        if (unknown.Count > 0)
+        {
+            Log("ABORT", $"FAIL unknown phase(s): {string.Join(", ", unknown)} (known: {string.Join(", ", PhaseRuns.Keys)})");
+            return 5;
+        }
 
         AppDomain.CurrentDomain.FirstChanceException += (_, e) => OnFirstChance(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log("UNHANDLED-DOMAIN", e.ExceptionObject.ToString() ?? "");
@@ -302,43 +348,7 @@ internal static partial class Program
 
         foreach (var phase in phases)
         {
-            switch (phase)
-            {
-                case "tabs": await Tabs(); break;
-                case "windows": await Windows(); break;
-                case "queue": await QueueWalk(); break;
-                case "live": await Live(false); break;
-                case "liveppt": await Live(true); break;
-                case "menudump": MenuDump(); break;
-                case "menu": await MenuInvoke(); break;
-                case "commands": await Commands(); break;
-                case "shortcuts": await Shortcuts(); break;
-                case "empty": await EmptyQueue(); break;
-                case "bodyoffset": await BodyOffset(); break;
-                case "splitter": await Splitter(); break;
-                case "editorscan": await EditorScan(); break;
-                case "live2": await Live2(); break;
-                case "gap": await Gap(); break;
-                case "trash": await Trash(); break;
-                case "ppt2": await Ppt2(false); break;
-                case "ppt2hang": await Ppt2(true); break;
-                case "ppt3": await Ppt3(); break;
-                case "pptown": await PptOwn(); break;
-                case "pptcaption": await PptCaption(); break;
-                case "captiontab": await CaptionTabPhase(); break;
-                case "liveview": await LiveViewPhase(); break;
-                case "paging": await PagingPhase(); break;
-                case "ppttext": await PptText(); break;
-                case "chords": await Chords(); break;
-                case "wlist": await WList(); break;
-                case "bible2": await Bible2(); break;
-                case "rows": await Rows(); break;
-                case "showend": await ShowEnd(); break;
-                case "gallery": await Gallery(); break;
-                case "shareda": await SharedListPhase(false); break;
-                case "sharedb": await SharedListPhase(true); break;
-                default: Log("WARN", "unknown phase " + phase); break;
-            }
+            await PhaseRuns[phase]();
             Summary("after-" + phase);
         }
 

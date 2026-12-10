@@ -58,4 +58,6 @@ elseif ($pptWait.Elapsed.TotalSeconds -ge 1) { "the run's PowerPoint exited $([i
 $pptAfter = @(Get-Process POWERPNT -ErrorAction SilentlyContinue).Count
 "POWERPNT before=$pptBefore after=$pptAfter"
 if ($pptOwn.Count -gt 0) { exit 14 }
+# The driver's own code, after the comparisons: 2 not an isolated copy, 3 hang, 5 unknown phase.
+if ($p.ExitCode -ne 0) { "FAIL: the driver ended with $($p.ExitCode)"; exit $p.ExitCode }
 $global:LASTEXITCODE = 0

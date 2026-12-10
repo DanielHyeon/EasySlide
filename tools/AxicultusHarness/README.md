@@ -13,6 +13,7 @@ WPF 운영 콘솔(`Axicultus/`)을 **격리한 프로필과 데이터 사본**�
 - Axicultus, Axicultuss, Easislides가 이미 실행 중이다.
 - 격리 사본이 없다(`.axicultus-isolated` 표식 파일 기준).
 - 하네스 빌드가 실패했다.
+- 단계 이름이 없는 이름이다(드라이버가 `[ABORT] FAIL unknown phase(s)` 줄을 남기고 앱을 띄우지 않으며, 종료 코드 5. a077). 드라이버의 다른 실패(2 격리 사본 아님, 3 멈춤)도 그 코드로 끝난다.
 
 `Run-OwnPowerPoint.ps1`은 PowerPoint가 이미 실행 중이면 실행하지 않는다. `ppt2` 단계는 PowerPoint 프로세스를 강제 종료하므로, 작업 중인 PowerPoint가 있으면 PowerPoint 단계를 돌리지 않는다.
 
