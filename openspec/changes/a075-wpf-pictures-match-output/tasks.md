@@ -26,8 +26,10 @@
   - 결과: `artifacts\a075-gallery\index.html`(두 곡 × 송출 창, 본창 송출 그림, 미리보기 그림, 축소판 ×4, 큰 그림 = 10쌍, 빠진 그림 없음). 전은 `a075-base4`, 후는 `a075-new1`.
 
 ## 4. 확인
-- [ ] 4.1 하네스(WPF) smoke, liveview, captiontab, gallery 전체 통과. 실제 데이터는 그대로.
-- [ ] 4.2 Debug와 Release 빌드, Axicultus.Tests와 Axicultuss.Tests 전체 통과.
+- [x] 4.1 하네스(WPF) smoke, liveview, captiontab, gallery 전체 통과. 실제 데이터는 그대로.
+  - 결과: `a075-final`(20:53:52~20:59:46, LIVE 글 되살린 뒤) PASS 95, FAIL 0. 두 곡 모두 빠진 부분 없음, 송출 창과의 차이 본창 송출·미리보기·축소판·큰 그림 모두 0.0(다른 쪽 축소판 2.6, 9.3). 시 119 채움 750 ms, 보임 174 ms, 효과를 켜면 1135 ms, 185 ms. 오른쪽 패널 감시 PASS(곡·성경 미리보기 중 PowerPoint 탭 안 보임). 실제 데이터: Axicultus(Roaming, Local), C:\Axicultus, C:\Axicultuss, C:\EasiSlides\Admin 모두 unchanged, Local\Axicultuss는 원래 없음. 하네스가 띄운 격리 PowerPoint는 끝난 뒤 남지 않았다.
+- [x] 4.2 Debug와 Release 빌드, Axicultus.Tests와 Axicultuss.Tests 전체 통과.
+  - 결과: `Axicultus.sln` Debug, Release 오류 0. 필터 없이 Axicultus.Tests 4507 통과, 22 건너뜀, 실패 0. Axicultuss.Tests 772 통과, 2 건너뜀, 실패 0(LIVE 글 되살린 뒤, 21:01~21:05). 그 전 한 번의 전체 실행에서 `BlackmagicSdkTests.ATransferThatHangsIsCancelledAndOneTheSwitcherFailedIsNot`가 부하 중 한 번 실패했으나 단독과 다시 돌린 전체에서는 통과했다(시간에 기대는 불안정한 테스트, 이 변경과 무관).
 - [x] 4.3 /code-review high를 하고 고친다.
   - 결과: 7건(중요 2, 사소 5). 고친 것: (1) 축소판 캐시 열쇠가 송출 화면의 배율을 빼먹어, 같은 해상도에 배율만 다른 화면으로 옮기면 옛 줄바꿈의 축소판이 남았다. 열쇠를 장면 크기(DIP, `OutputWindowViewModel.SceneSize`)로 바꾸고 테스트에 배율 경우를 더했다. (2) 축소판 작업과 큰 그림마다 장면의 `MediaElement`가 네이티브 플레이어를 만들었다. 플레이어를 공유하지 않는 리소스(`x:Shared="False"`)로 옮기고 송출 창이 처음 물을 때만 만든다(`OutputScene.OutputMediaElement`). (3) 장면 모양과 틀 모양이 조금 다를 때 글자가 늘어나지 않게 `Viewbox`를 `Uniform`으로, 축소판 폭을 장면 모양으로. (4) 라이브 중 한 번의 변화로 송출 견본을 두세 번 다시 만들던 것: 같은 스냅숏·같은 송출이면 건너뛴다. (5) 단위 테스트가 축소판 경로를 실제로 타지 않던 것: `NextSlideScene`, `LayOutScene`, `DrawScene`을 그대로 부른다. (6) 하네스: 한 쪽짜리 곡에서 거짓 실패. 리뷰가 짚은 본창 송출 그림의 LIVE/STANDBY 글 없어짐은 관리자 지시로 장면 위 덧그림으로 되살렸다(하네스는 송출 그림을 장면으로 비교).
 
