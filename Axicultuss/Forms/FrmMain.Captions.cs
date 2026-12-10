@@ -139,6 +139,7 @@ public partial class FrmMain : ICaptionCommands
             column.Controls.Add(_captionStripHost);
             // docked from the back: the strip first, then the column or the tab under it
             column.Controls.SetChildIndex(_captionStripHost, column.Controls.Count - 1);
+            KeepNextStripOrder(); // the next strip under both (a073 D3)
         }
         finally { column.ResumeLayout(true); }
         _ = _captionTabHost.Handle;
@@ -213,6 +214,7 @@ public partial class FrmMain : ICaptionCommands
         _captionTabHost.Visible = captions;
         if (captions && !wasHidden) _outputTopWhenHidden = panelOutputTop.Size;
         splitContainerOutput.Visible = !captions;
+        if (_nextSlides != null) PlaceNextSlides(); // the strip's thumbnail under the caption tab, the slides' place under the live picture (a073 D3)
         // The output column back at another size (the window changed while it was hidden): its deck's thumbnails, which
         // its own Resize handler skips while hidden, are laid out again for that size.
         if (!captions && wasHidden && panelOutputTop.Size != _outputTopWhenHidden && flowLayoutOutputPowerPoint.Visible)

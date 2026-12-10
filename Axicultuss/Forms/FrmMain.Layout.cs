@@ -115,7 +115,6 @@ public partial class FrmMain : Form
         PreviewScreen.Dock = DockStyle.Fill;
         OutputScreen.Parent = OutputHolder;
         OutputScreen.Dock = DockStyle.Fill;
-        panelPreviewSessionNotes2.Dock = DockStyle.Fill;
         PreviewNotes.Dock = DockStyle.Fill;
         panelPreviewSessionNotes2.Visible = false;
         flowLayoutExternalPowerPoint.Dock = DockStyle.Fill;
@@ -231,6 +230,7 @@ public partial class FrmMain : Form
     private void SetNotesPreview(bool NotesChecked)
     {
         panelPreviewSessionNotes2.Visible = NotesChecked;
+        ResizetabControlLists(); // the notes strip takes its room from the worship order (a073 D2)
     }
 
     private void FocusPreviewArea()
@@ -1496,6 +1496,7 @@ public partial class FrmMain : Form
     private void ResizetabControlLists()
     {
         ResizeTabList(tabControlLists, WorshipListItems, ToolBarMargin: true);
+        PlaceSessionNotes();
         ResizeComboAndToolBar(tabControlLists, SessionList, panelWorshipList1);
         RelocateRightToolBar(WorshipListItems, panelWorshipList2);
         ResizeTabList(tabControlLists, PraiseBookItems, ToolBarMargin: true);

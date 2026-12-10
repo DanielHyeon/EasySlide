@@ -141,13 +141,13 @@ public partial class FrmMain
         PlaceNextSlides();
     }
 
-    // Docked in reverse z-order: the strip at the bottom, the slides over it, the grip over them. Set again each time
+    // Docked in reverse z-order: the slides at the bottom (the next strip is under the whole column, a073), the grip over them. Set again each time
     // they show: a hidden control's window is made when it first shows, and WinForms then takes the windows' order
     // as the controls' order, which put the grip under the slides.
     private void KeepNextSlidesOrder()
     {
         var area = splitContainerOutput.Panel2;
-        foreach (Control part in new Control[] { _nextSlidesGrip, _nextSlides, _nextStrip }) area.Controls.SetChildIndex(part, area.Controls.Count - 1);
+        foreach (Control part in new Control[] { _nextSlidesGrip, _nextSlides }) area.Controls.SetChildIndex(part, area.Controls.Count - 1);
     }
 
     /// <summary>At close, before the session folder is deleted: no more drawing, the drawing screen and copy released.</summary>
@@ -177,7 +177,7 @@ public partial class FrmMain
         area.SuspendLayout();
         _nextSlidesGrip.Visible = _nextSlides.Visible = shown;
         KeepNextSlidesOrder();
-        _nextThumb.Visible = !shown;
+        _nextThumb.Visible = !shown || CaptionTabShown; // (under the caption tab the slides are hidden with the output column)
         _nextSlides.WrapContents = _nextSlideRows > 1; // two rows: the second continues the first; one: scrolled sideways
         _nextSlides.Height = NextSlidesHeight();
         area.ResumeLayout(true);

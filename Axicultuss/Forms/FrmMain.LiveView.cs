@@ -27,7 +27,7 @@ public partial class FrmMain
     private Panel _settingsPanel, _settingsHeader, _settingsTabs, _settingsRail, _settingsRailLive, _settingsRailTitle;
     private Panel _previewRail, _previewRailTitle, _nextStrip, _nextText;
     private Label _settingsItemName, _liveBadge, _nextHead, _nextTitle;
-    private Button _settingsToggle, _previewToggle, _nextSend, _previousSend, _railToOutput, _railToOutputMoveNext, _railToLive;
+    private Button _settingsToggle, _settingsEdit, _previewToggle, _nextSend, _previousSend, _railToOutput, _railToOutputMoveNext, _railToLive;
     private PictureBox _nextThumb;
     private ToolStripMenuItem Menu_ItemSettingsPanel, Menu_PreviewPane, Menu_SendPreviousItem;
     private Button _nextSendWays;
@@ -141,9 +141,14 @@ public partial class FrmMain
             (_, _) => Guard("collapse or pin the item settings", () => SetItemSettingsShown(_peek == PeekPane.Settings)));
         _settingsToggle.Name = "itemSettingsToggle";
         _settingsToggle.Dock = DockStyle.Right;
+        // a073 D4: edits the preview item, as a double-click on the preview picture did (a Bible passage chosen again).
+        _settingsEdit = IconButton("edit", "\u270E", UiText.Get(nameof(FrmMain), "EditItemTip"),
+            (_, _) => Guard("edit the preview item", () => PreviewScreen_DoubleClick(_settingsEdit, EventArgs.Empty)));
+        _settingsEdit.Name = "itemSettingsEdit";
+        _settingsEdit.Dock = DockStyle.Right;
         _settingsItemName = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(LogicalToDeviceUnits(6), 0, 0, 0) };
         _settingsHeader = new Panel { Dock = DockStyle.Top, Height = row };
-        _settingsHeader.Controls.AddRange([_settingsItemName, _settingsToggle]);
+        _settingsHeader.Controls.AddRange([_settingsItemName, _settingsEdit, _settingsToggle]);
         _liveBadge = new Label { Name = "liveBadge", Dock = DockStyle.Top, Height = LogicalToDeviceUnits(24), UseMnemonic = false, TextAlign = ContentAlignment.MiddleCenter };
         _liveBadge.Font = new Font(_liveBadge.Font, FontStyle.Bold);
 
@@ -412,8 +417,17 @@ public partial class FrmMain
         // (docked right in reverse: the ways button ends up right of F11)
         _nextStrip.Controls.AddRange([_nextText, StripHost(_nextSend, DockStyle.Right), StripHost(_nextSendWays, DockStyle.Right), _nextThumb, StripHost(_previousSend, DockStyle.Left)]);
         SizeNextStrip();
-        splitContainerOutput.Panel2.Controls.Add(_nextStrip);
+        // a073 D3: under the whole output column, so it shows under the caption tab (F2) as well.
+        splitContainer2.Panel2.Controls.Add(_nextStrip);
+        KeepNextStripOrder();
         Disposed += (_, _) => _nextThumb.Image?.Dispose();
+    }
+
+    // Docked before the output column and the caption tab that fill the column (docked from the back).
+    private void KeepNextStripOrder()
+    {
+        var column = splitContainer2.Panel2;
+        if (_nextStrip?.Parent == column) column.Controls.SetChildIndex(_nextStrip, column.Controls.Count - 1);
     }
 
     // The strip's buttons at the scale's button height (26 DIP), as wide as their text, in the middle of the strip (a066).
@@ -458,6 +472,7 @@ public partial class FrmMain
         _liveViewKey = key;
         _previewIsLive = live;
         _settingsItemName.Text = preview.Title;
+        _settingsEdit.Enabled = preview.ItemID != "";
         _liveBadge.Text = UiText.Get(nameof(FrmMain), live ? "LiveBadgeOn" : "LiveBadgeOff");
         _liveBadge.BackColor = live ? (IsModernUiActive ? ModernUiPalette.LiveAccent : SystemColors.Highlight) : SystemColors.Control;
         _liveBadge.ForeColor = live ? (IsModernUiActive ? ModernUiPalette.OnAccent : SystemColors.HighlightText) : SystemColors.GrayText;
@@ -476,7 +491,7 @@ public partial class FrmMain
         _nextTitle.Text = preview.Title;
         _nextSend.Text = UiText.Get(nameof(FrmMain), live ? "SendAgainButton" : "NextSendButton");
         _nextSend.Enabled = preview.ItemID != "";
-        if (NextSlidesShown)
+        if (NextSlidesShown && !CaptionTabShown)
         {
             _nextKey = "slides"; // no thumbnail: the slides under the live picture show the preview item (the tick need not refresh it)
             return;
@@ -519,13 +534,24 @@ public partial class FrmMain
             if (IndcbPreviewNotes.Checked == WL_ShowNotes.Checked) return;
             IndcbPreviewNotes.Checked = WL_ShowNotes.Checked; // the state the notes code reads
             SetNotesPreview(WL_ShowNotes.Checked);
-            if (WL_ShowNotes.Checked && !PreviewShown) SetPreviewShown(true); // the notes show over the preview picture
         };
+        // a073 D2: the notes show as a strip under the worship order (they were over the preview picture).
+        panelPreviewSessionNotes2.Parent = tabWorshipList;
+        panelPreviewSessionNotes2.BorderStyle = BorderStyle.FixedSingle;
         IndcbPreviewNotes.CheckedChanged += (_, _) => WL_ShowNotes.Checked = IndcbPreviewNotes.Checked;
         IndcbPreviewNotes.Visible = false;
         toolStripWorshipList1.Items.Add(WL_ShowNotes);
         toolStripWorshipList1.Width += WL_ShowNotes.Width;
         panelWorshipList1.Width += WL_ShowNotes.Width;
+    }
+
+    // Under the worship order, its width, while the memo button is on (IndcbPreviewNotes: Visible is false on a hidden tab).
+    private void PlaceSessionNotes()
+    {
+        if (panelPreviewSessionNotes2.Parent != tabWorshipList || !IndcbPreviewNotes.Checked) return;
+        int gap = LogicalToDeviceUnits(4), height = Math.Min(LogicalToDeviceUnits(80), WorshipListItems.Height / 2);
+        WorshipListItems.Height -= height + gap;
+        panelPreviewSessionNotes2.SetBounds(WorshipListItems.Left, WorshipListItems.Bottom + gap, WorshipListItems.Width, height);
     }
 
     // ---- the View menu ----

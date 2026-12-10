@@ -139,7 +139,7 @@
                         Margin="0">
                     <controls:FrmIcon Icon="folder_open" Width="18" Height="18" />
                 </Button>
-                <!-- a065: the worship order's memo, over the preview picture (it was the preview's notes button). -->
+                <!-- a065: the worship order's memo (it was the preview's notes button); a073 D2: shown under the order. -->
                 <ToggleButton x:Name="WL_ShowNotes"
                               Tag="WL_ShowNotes"
                               IsChecked="{Binding IsSessionNotesShown, Mode=TwoWay}"
@@ -251,6 +251,18 @@
                 </Button>
                 </StackPanel>
             </ScrollViewer>
+
+            <!-- a073 D2: the session notes under the worship order, while the memo button is on (WL_Notes edits them). -->
+            <TextBox x:Name="SessionNotesStrip"
+                     DockPanel.Dock="Bottom"
+                     Height="80"
+                     Margin="0,4,0,0"
+                     Text="{Binding CurrentSessionNotes, Mode=OneWay}"
+                     IsReadOnly="True"
+                     TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto"
+                     Visibility="{Binding IsSessionNotesShown, Converter={StaticResource BoolToVis}}"
+                     AutomationProperties.Name="{loc:Text MainWindow.SessionNotes}" />
 
             <!--
                 예배 순서 검증 경고 — 문제(깨진 PPT·미디어 파일)가 있을 때만 보인다(HasWorshipListProblems).

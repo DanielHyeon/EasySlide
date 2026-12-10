@@ -9,9 +9,13 @@
 ## 1. 옮기기 (열을 지우기 전에, 두 앱)
 - [x] 1.1 D1: 출력 메뉴 세 항목, 다음 항목 줄의 ▾ 메뉴, 앱 안 F8.
   - 결과: 두 앱 모두 출력 메뉴의 "이전 항목 송출" 아래에 세 항목(Menu_CopyToOutput F8, Menu_CopyToOutputMoveNext, Menu_CopyToOutputStartShow)이 있다. 다음 송출 단추 오른쪽의 ▾(nextSendWays)가 같은 세 항목을 연다. 각 항목은 예전 미리보기 단추의 처리기와 명령을 그대로 쓴다. Axicultuss: F8은 전역 F8 옵션이 꺼져 있을 때 `ProcessCmdKey`가 처리한다(켜져 있으면 훅이 하므로 두 번 보내지 않는다). WPF: F8은 원래 앱 안에서도 동작했다. 출력 › 컨트롤 하위 메뉴의 F8 항목은 위로 옮겨 하나만 남겼다.
-- [ ] 1.2 D2: 예배 순서 열 아래 메모 띠. 메모 단추가 더는 미리보기를 펼치지 않는다.
-- [ ] 1.3 D3: 자막 탭 아래에 다음 항목 줄.
-- [ ] 1.4 D4: 패널 머리글 편집 단추(두 번 누르기 편집과 같은 일, 성경 구절 고치기 포함).
+- [x] 1.2 D2: 예배 순서 열 아래 메모 띠. 메모 단추가 더는 미리보기를 펼치지 않는다.
+  - 결과: Axicultuss는 `panelPreviewSessionNotes2`(PreviewNotes)를 예배 순서 탭으로 옮겨 목록 아래 80 DIP 띠로 둔다(`PlaceSessionNotes`, 목록 높이에서 뺀다). WPF는 `WorshipListPanel`에 `SessionNotesStrip`(읽기 전용, 80 DIP)을 두고 미리보기 안의 메모를 지웠다. 편집은 그대로 WL_Notes 단추. 메모 단추가 미리보기를 펼치던 코드(두 앱)를 지웠다.
+- [x] 1.3 D3: 자막 탭 아래에 다음 항목 줄.
+  - 결과: 다음 항목 줄을 송출 분할 안에서 송출 열 전체의 맨 아래로 옮겼다(Axicultuss `splitContainer2.Panel2`, WPF `OutputColumnHost` 마지막 행). 자막 탭이 열려 있으면 줄의 작은 그림이 보인다(축소판 줄은 송출 열과 함께 숨는다).
+- [x] 1.4 D4: 패널 머리글 편집 단추(두 번 누르기 편집과 같은 일, 성경 구절 고치기 포함).
+  - 결과: Axicultuss `itemSettingsEdit`는 `PreviewScreen_DoubleClick`을 그대로 부른다(성경 구절 다시 고르기 포함). WPF `itemSettingsEdit`는 미리보기 항목이 고른 예배 순서 행이면 예배 순서의 편집(`OpenSelectedWorshipItemEditorAsync`)을 연다. 아니면(라이브러리·성경 탭에서 온 미리보기) 상태 줄에 안내한다. WPF의 성경 항목 편집은 본문 편집 창이고 구절을 다시 고르지 않는다(운영자 확인 필요).
+  - 버그: Axicultuss `PreviewScreen_DoubleClick`가 예배 순서 성경 항목에서 고른 행이 없으면 `Items[-1]`로 예외가 났다. 고른 행이 없으면 돌려 쓰지 않게 고쳤다.
 - [ ] 1.5 D5: 축소판의 절 표시.
 - [ ] 1.6 D6: 축소판 위 큰 그림.
 - [ ] 1.7 D7: 다음 항목 줄 제목의 n/m과 툴팁.

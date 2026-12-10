@@ -82,6 +82,7 @@ public partial class FrmMain
                 else if (Gf.PreviewItem.Source == ItemSource.WorshipList)
                 {
                     int selectedIndex = Gf.GetSelectedIndex(WorshipListItems);
+                    if (selectedIndex < 0) return; // no row selected (the edit button works without one): nothing to write back
                     WorshipListItems.Items[selectedIndex].SubItems[0].Text = Gf.PreviewItem.Title;
                     WorshipListItems.Items[selectedIndex].SubItems[1].Text = editedIdString;
                     WorshipListIndexChanged();

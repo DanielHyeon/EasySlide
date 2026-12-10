@@ -153,12 +153,6 @@ public sealed partial class MainViewModel
         }).ConfigureAwait(true);
     }
 
-    // The notes are shown over the preview picture: the column opens with them.
-    partial void OnIsSessionNotesShownChanged(bool value)
-    {
-        if (value) IsPreviewPaneShown = true;
-    }
-
     private void ApplyLiveViewSettings()
     {
         IsItemSettingsPanelShown = _settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown);

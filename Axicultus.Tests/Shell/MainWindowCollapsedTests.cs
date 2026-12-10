@@ -152,14 +152,18 @@ public class MainWindowCollapsedTests
     [Fact]
     public void Collapsed_TheNextSlides_LieUnderTheLivePicture_TheGripOverThem_TheStripUnder()
     {
-        // From the top: the live picture, the live message, the grip, the slides, the next strip (the bug a066 hit:
+        // From the top: the live picture, the live message, the grip, the slides, then the next strip (the bug a066 hit:
         // the grip under the slides).
         int Row(string name) => int.Parse((string)Named(name).Attribute("Grid.Row")!);
         Row("ClassicOutputSampleScreenHost").Should().BeLessThan(Row("panelOutputLM1"));
         Row("panelOutputLM1").Should().BeLessThan(Row("nextSlidesGrip"));
         Row("nextSlidesGrip").Should().Be(Row("nextSlidesScroll") - 1, "the grip right over the slides");
-        Row("nextSlidesScroll").Should().Be(Row("nextStrip") - 1, "the strip right under them");
         var rows = Named("ClassicOutputSlidePane").Descendants().First(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().ToList();
+        Row("nextSlidesScroll").Should().Be(rows.Count - 1, "the slides at the column's foot");
+        // a073 D3: the strip under the whole output column (the caption tab's too), in its last row.
+        Named("OutputColumnHost").Elements().Should().Contain(Named("nextStrip"));
+        Row("nextStrip").Should().Be(Named("OutputColumnHost").Descendants().First(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().Count() - 1);
+        Named("nextThumb").ToString().Should().Contain("ElementName=OutputSplit", "the picture shows under the caption tab");
         ((string?)rows[Row("ClassicOutputSampleScreenHost")].Attribute("Height")).Should().Be("*", "the picture takes the rest");
         var grip = Named("nextSlidesGrip");
         ((string?)grip.Attribute("Height")).Should().Be("8");

@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using Axicultus.Wpf.Localization;
 using Axicultus.Wpf.Shell;
 
 namespace Axicultus.Wpf;
@@ -56,6 +57,18 @@ public partial class MainWindow
         button.ContextMenu.PlacementTarget = button;
         button.ContextMenu.Placement = PlacementMode.Bottom;
         button.ContextMenu.IsOpen = true;
+    }
+
+    // a073 D4: the preview item in its editor. Only an order row is edited here (a song, a passage or a notice, as the
+    // worship order's edit button); a preview from the library or the Bible tab is not an item of the list.
+    private async void ItemSettingsEdit_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.PreviewPanelItem is null || !ReferenceEquals(_viewModel.PreviewPanelItem, _viewModel.SelectedItem))
+        {
+            _viewModel.StatusText = UiText.Get("MainWindow", "SelectWorshipItemToEdit");
+            return;
+        }
+        await OpenSelectedWorshipItemEditorAsync(_viewModel).ConfigureAwait(true);
     }
 
     // The headers' icons: collapse when pinned, pin in the peek.

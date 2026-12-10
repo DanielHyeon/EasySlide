@@ -108,7 +108,7 @@ public partial class MainViewModelTests
         again.IsItemSettingsPanelShown.Should().BeFalse();
         again.IsPreviewPaneShown.Should().BeFalse();
         again.IsSessionNotesShown = true;
-        again.IsPreviewPaneShown.Should().BeTrue("the memo shows over the preview picture");
+        again.IsPreviewPaneShown.Should().BeFalse("a073 D2: the memo shows under the worship order, not over the preview");
     }
 
     [Fact]
