@@ -25,14 +25,20 @@ internal static partial class Program
     {
         Ctx("liveview pictures");
         var settings = _sp.GetRequiredService<ISettingsService>();
+        // What the output draws beyond the bare text: outline, shadow, chords, the title and verse headings, the panel's title
+        // and item number (a075: the main window's pictures lacked them).
         var keys = new[] { AxicultusSettingKeys.LyricsMonitorOutline, AxicultusSettingKeys.LyricsMonitorShadow,
-            AxicultusSettingKeys.LyricsMonitorShowNotations, AxicultusSettingKeys.PreviewAreaShowNotations };
+            AxicultusSettingKeys.LyricsMonitorShowNotations, AxicultusSettingKeys.PreviewAreaShowNotations,
+            AxicultusSettingKeys.LyricsMonitorShowTitleHeading, AxicultusSettingKeys.LyricsMonitorShowVerseHeading,
+            AxicultusSettingKeys.LyricsMonitorShowTitleOnPanel, AxicultusSettingKeys.LyricsMonitorShowItemNumber };
         var before = keys.Select(settings.Get).ToArray();
+        bool firstOnlyBefore = settings.Get(AxicultusSettingKeys.LyricsMonitorTitleHeadingFirstScreenOnly);
         string folder = Path.Combine(_logDirectory, Path.GetFileNameWithoutExtension(((FileStream)_log.BaseStream).Name) + "-a075");
         Directory.CreateDirectory(folder);
         try
         {
             foreach (var key in keys) settings.Set(key, true);
+            settings.Set(AxicultusSettingKeys.LyricsMonitorTitleHeadingFirstScreenOnly, false);
             // The copy's one song with both chords and a second region is in a folder that hides region 2: a song of each.
             await ComparePictures(Check, folder, "chords", detail => detail.Notations.Length > 0,
                 model => model.PrimaryParagraph?.NotationLines.Length > 0);
@@ -48,13 +54,14 @@ internal static partial class Program
             await Settle(500);
             var fill = Stopwatch.StartNew();
             while (_main.NextSlidesFillTime == null && fill.ElapsedMilliseconds < 180_000) await Idle(100);
-            Log("LIVEVIEW", $"NOTE timing: '시 119' ({_vm.PreviewLyricsPages.Count} slides) with outline, shadow and chords on: filled in " +
+            Log("LIVEVIEW", $"NOTE timing: '시 119' ({_vm.PreviewLyricsPages.Count} slides) with outline, shadow, chords and headings on: filled in " +
                 $"{_main.NextSlidesFillTime?.TotalMilliseconds:0} ms, in view {_main.NextSlidesTimes.Visible?.TotalMilliseconds:0} ms, the longest slide " +
                 $"{_main.NextSlidesLongestDraw.TotalMilliseconds:0} ms: {_main.NextSlidesTimes.Describe(_main.NextSlidesFillTime)}");
         }
         finally
         {
             for (int i = 0; i < keys.Length; i++) settings.Set(keys[i], before[i]);
+            settings.Set(AxicultusSettingKeys.LyricsMonitorTitleHeadingFirstScreenOnly, firstOnlyBefore);
             await Settle(500);
         }
     }
@@ -102,6 +109,7 @@ internal static partial class Program
         SavePng(new TransformedBitmap(thumb, new ScaleTransform(4, 4)), Path.Combine(folder, name + "-thumbnail-x4.png"));
         SavePng(Shrink(outputRoot, thumb.PixelWidth, thumb.PixelHeight), Path.Combine(folder, name + "-output-thumbnail-size-x4.png"), 4);
         // The big picture of a thumbnail's tooltip (a073 D6).
+        BitmapSource? zoomed = null;
         slides.UpdateLayout();
         if (slides.ItemContainerGenerator.ContainerFromIndex(thumbs.FindIndex(t => t.PageIndex == page)) is FrameworkElement container
             && VisualDescendants(container).OfType<Button>().FirstOrDefault() is { } button)
@@ -110,18 +118,26 @@ internal static partial class Program
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, [true], null)!;
             typeof(MainWindow).GetMethod("NextSlide_ToolTipOpening", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(_main, [button, opening]);
             if (button.ToolTip is ToolTip { Content: Panel { Children: [Image { Source: BitmapSource zoom }, ..] } })
+            {
                 SavePng(zoom, Path.Combine(folder, name + "-zoom.png"));
+                zoomed = zoom;
+            }
         }
         Log("PICTURE", $"a075 {name} pictures in {folder}");
 
+        // The live and preview pictures at 640 wide (at a thumbnail's size a missing heading or chord row is a few pixels),
+        // the thumbnail at its own size, the hover picture at its own.
+        var big = Shrink(outputRoot, wide, high);
+        double toLive = PictureDifference(big, Shrink(live, wide, high));
+        double toPreview = PictureDifference(big, Shrink(preview, wide, high));
         var small = Shrink(outputRoot, thumb.PixelWidth, thumb.PixelHeight);
-        double toLive = PictureDifference(small, Shrink(live, thumb.PixelWidth, thumb.PixelHeight));
-        double toPreview = PictureDifference(small, Shrink(preview, thumb.PixelWidth, thumb.PixelHeight));
         double toThumb = PictureDifference(small, thumb);
         double toOther = otherThumb is null ? -1 : PictureDifference(small, otherThumb);
-        Check(shown(outputModel) && toLive <= 6 && toPreview <= 6 && toThumb <= 6 && toOther > toThumb,
-            $"{what}: the output window's picture at the thumbnail's {thumb.PixelWidth}x{thumb.PixelHeight} px against the live picture {toLive:0.0}, " +
-            $"the preview picture {toPreview:0.0}, the thumbnail {toThumb:0.0} (6 at most; another page's thumbnail {toOther:0.0})");
+        double toZoom = zoomed is null ? -1 : PictureDifference(Shrink(outputRoot, zoomed.PixelWidth, zoomed.PixelHeight), zoomed);
+        Check(shown(outputModel) && toLive <= 6 && toPreview <= 6 && toThumb <= 6 && toOther > toThumb && zoomed != null && toZoom <= 6,
+            $"{what}: the output window's picture against the live picture {toLive:0.0} and the preview picture {toPreview:0.0} at {wide}x{high} px, " +
+            $"the thumbnail {toThumb:0.0} at {thumb.PixelWidth}x{thumb.PixelHeight} px, the hover picture {toZoom:0.0} at " +
+            $"{zoomed?.PixelWidth}x{zoomed?.PixelHeight} px (6 at most; another page's thumbnail {toOther:0.0})");
     }
 
     // The first library song the store marks (wanted) that the preview then shows (shown) on one of its first pages,
@@ -155,6 +171,7 @@ internal static partial class Program
                 if (shown()) return _vm.Queue[0];
                 Log("LIVEVIEW", $"NOTE pictures: song {song.SongId} '{detail.Title}' (folder {detail.FolderNo}) is not shown so in the preview");
                 if (++tried >= 20) return null;
+                break; // a folder's layout decides it (region 2 hidden): the next folder
             }
         return null;
     }
