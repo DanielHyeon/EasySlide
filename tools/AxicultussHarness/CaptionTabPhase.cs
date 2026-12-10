@@ -137,6 +137,15 @@ internal static partial class Program
 
     private static CaptionConsole? _openedConsole; // the last tab seen (AfterClose checks it ended)
 
+    // a076: SplitContainer's own layout (FixedPanel None) puts a splitter set at d back at floor(H / (H / d)) in doubles,
+    // one pixel less at some heights (746 at the column's 983 px; main's 1099 px gives 746). It does not ratchet: the next
+    // layout gives the same value. Which of the two the live list matched, or null.
+    private static int _liveColumnHeight;
+    private static string? SameLiveList(int start, int now) =>
+        now == start ? "the start's value"
+        : _liveColumnHeight > 0 && now == (int)Math.Floor(_liveColumnHeight / ((double)_liveColumnHeight / start)) ? $"SplitContainer's layout rounding at {_liveColumnHeight} px"
+        : null;
+
     private static void Stage(string name)
     {
         Step(name);
@@ -148,6 +157,7 @@ internal static partial class Program
         Stage("captiontab");
         var list = Field<ListView>(form, "WorshipListItems")!;
         var outputColumn = Field<SplitContainer>(form, "splitContainerOutput")!;
+        void Lyrics(string at) => Note($"a076 live list {outputColumn.SplitterDistance} of {outputColumn.Height} (shown {outputColumn.Visible}) at {at}"); // (where the splitter moves)
         var previewColumn = Field<SplitContainer>(form, "splitContainerPreview")!;
         var outputPanel = Field<SplitContainer>(form, "splitContainer2")!.Panel2;
         var sessions = Field<ComboBox>(form, "SessionList")!;
@@ -237,6 +247,8 @@ internal static partial class Program
                 }
             }
             int[] splitsAtStart = [.. SplitContainers(form).Select(s => s.SplitterDistance)];
+            Lyrics("start");
+            _liveColumnHeight = outputColumn.Height;
             Check(splitsAtStart.SequenceEqual(_splittersBefore), "the splitters at the start, with the strip in, are the saved ones: " +
                 string.Join(", ", Splitters.Select((name, i) => $"{name} saved {_splittersBefore[i]}, now {splitsAtStart[i]}")));
 
@@ -254,7 +266,9 @@ internal static partial class Program
             string Rows() => $"grip {nextGrip.Visible} {nextGrip.Top}-{nextGrip.Bottom}, slides {nextSlides.Visible} {nextSlides.Top}-{nextSlides.Bottom}, " +
                 $"strip {nextStrip.Visible} {nextStrip.Top}-{nextStrip.Bottom} of {outputPanel.ClientSize.Height}, tab ends {tabHost.Bottom}, strip picture {nextThumb.Visible}";
             tabItem.PerformClick(); // (the menu item's handler: whether the key F2 reaches it from the WPF tab is a person's check)
+            Lyrics("F2 clicked");
             await Settle(1500);
+            Lyrics("F2 settled");
             Check(form.CaptionTabShown && tabHost.Visible && !outputColumn.Visible && !previewColumn.Visible && console.IsVisible && console.ScreenMode.IsChecked == true
                     && Gf.OutputItem.Type + Gf.OutputItem.ItemID == outputAtStart,
                 $"the F2 menu item's handler (Output › 카메라 하단 자막, called, not the key) shows the caption tab in the output column, no preview column (a073), " +
@@ -271,11 +285,15 @@ internal static partial class Program
             Check(serverUp && !server.Address.Contains(":17948"), $"the caption server, started when the tab is seen, is on its own port: {server.Address}");
             Check(obs.Connection == null, $"OBS is not connected (no obs.json in the copy): {console.ObsLabel.Text}");
             tabItem.PerformClick();
+            Lyrics("live again");
             await Settle(800);
+            Lyrics("live settled");
             Check(!form.CaptionTabShown && !tabHost.Visible && outputColumn.Visible && !console.IsVisible && SlidesOverStrip() && outputColumn.Bottom <= nextGrip.Top && !nextThumb.Visible,
                 $"the F2 menu item's handler again shows the live tab, the slides in the same place, the next strip without its picture ({Rows()}): " + State());
             tabItem.PerformClick();
+            Lyrics("caption again");
             await Settle(800);
+            Lyrics("caption settled");
             Check(form.CaptionTabShown && tabHost.Visible && !outputColumn.Visible, "and once more the caption tab: " + State());
 
             // ---- showing the tab never reloads the preview: a row picked on the live tab, then a song opened in the
@@ -290,17 +308,21 @@ internal static partial class Program
                 {
                     tabItem.PerformClick(); // the live tab
                     await Settle(800);
+                    Lyrics("preview kept: live tab");
                     Pick(row);
                     await Settle(SystemInformation.DoubleClickTime + 600);
+                    Lyrics("row picked");
                     bool pickedInPreview = Gf.PreviewItem.Type + Gf.PreviewItem.ItemID == RowId(row);
                     songs.SelectedItems.Clear();
                     songs.Items[0].Selected = true;
                     Call(form, "SongsListIndexChanged"); // the songs list's click (SongsList_MouseUp, left)
                     await Settle(800);
+                    Lyrics("song opened");
                     string song = Gf.PreviewItem.Type + Gf.PreviewItem.ItemID, output = Gf.OutputItem.Type + Gf.OutputItem.ItemID;
                     long logAt = AppLogLength();
                     tabItem.PerformClick(); // the caption tab, with the picked row not in the preview
                     await Settle(2000);
+                    Lyrics("caption tab with the song");
                     string logged = AppLogSince(logAt);
                     Check(pickedInPreview && Gf.PreviewItem.Source == Axicultus.Module.ItemSource.SongsList && Gf.PreviewItem.Type + Gf.PreviewItem.ItemID == song
                             && Gf.OutputItem.Type + Gf.OutputItem.ItemID == output && host.Picked?.Id == RowId(row) && !host.CanSendPicked
@@ -315,6 +337,7 @@ internal static partial class Program
                     {
                         ImageCanvas[] Canvases() => [.. nextSlides.Controls.OfType<ImageCanvas>()];
                         bool filled = await NextSlidesFilled(form, 60_000);
+                        Lyrics("slides filled");
                         await Settle(300);
                         int count = Gf.PreviewItem.TotalSlides;
                         bool drawn = filled && count >= 2 && Canvases().Length == count
@@ -394,11 +417,11 @@ internal static partial class Program
                             tabItem.PerformClick(); // the caption tab again
                             await Settle(600);
                             outputColumn.SplitterDistance = lyricsBefore;
-                            Check(pending && done && fitted && liveTabFit == deferredFit && savedFit == deferredFit && savedHidden && lyricsNow == lyricsBefore && form.CaptionTabShown,
+                            Check(pending && done && fitted && liveTabFit == deferredFit && savedFit == deferredFit && savedHidden && SameLiveList(lyricsBefore, lyricsNow) != null && form.CaptionTabShown,
                                 $"a076: the rows changed under the caption tab leave the hidden column's fit pending ({pending}); the live tab clears it ({done}) " +
                                 $"and shows the picture fitted ({fitted}: {liveFit}), the fit the same row change on the live tab gives (lyrics {liveTabFit}) " +
                                 $"and the fit saved by a close under the caption tab ({savedFit}; nothing shown for it, the fit still left: {savedHidden}); " +
-                                $"the splitter put back to the start's {lyricsBefore} (at this stage {lyricsNow}, a fit already left: {leftBefore}); back under the caption tab: " + State());
+                                $"the splitter put back to the start's {lyricsBefore} (at this stage {lyricsNow}: {SameLiveList(lyricsBefore, lyricsNow) ?? "neither the start's value nor the layout's rounding"}, a fit already left: {leftBefore}); back under the caption tab: " + State());
                         }
                     }
                     // the operator's next pick goes as before: the app's own click loads it into the preview, the tab sends it
@@ -964,8 +987,10 @@ internal static partial class Program
             "the closing work ran every step with none failing (the app's log: " +
             string.Join(" | ", closing.Split('\n').Where(line => line.Contains("Closing") || line.Contains("FORM CLOSED")).Select(line => Trim(line.Trim(), 90)).Take(6)) + ")");
         int[] after = [.. Splitters.Select(name => RegUtil.GetRegValue("settings", name, -1))];
-        Check(after.SequenceEqual(_splittersBefore),
-            $"the splitters saved at close are those read at the start: {string.Join(", ", Splitters.Select((name, i) => $"{name} {_splittersBefore[i]} -> {after[i]}"))}");
+        string? liveList = SameLiveList(_splittersBefore[2], after[2]); // (a076: or SplitContainer's layout rounding)
+        Check(after[..2].SequenceEqual(_splittersBefore[..2]) && liveList != null,
+            $"the splitters saved at close are those read at the start: {string.Join(", ", Splitters.Select((name, i) => $"{name} {_splittersBefore[i]} -> {after[i]}"))} " +
+            $"(live list: {liveList ?? "neither the start's value nor the layout's rounding"})");
         int[] unread = [.. Unread.Select(name => RegUtil.GetRegValue("settings", name, -1))];
         Check(unread.SequenceEqual(_unreadBefore) && _unreadBefore[^1] == 0,
             $"a073: the preview column's old settings are kept as they were, not read, written or deleted: {string.Join(", ", Unread.Select((name, i) => $"{name} {_unreadBefore[i]} -> {unread[i]}"))}");
