@@ -3487,6 +3487,7 @@
             </Border>
             <ScrollViewer Grid.Row="4"
                           x:Name="nextSlidesScroll"
+                          MouseDown="NextSlidesScroll_MouseDown"
                           Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"
                           Padding="4,1,4,0"
                           Focusable="False"

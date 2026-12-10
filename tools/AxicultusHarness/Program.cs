@@ -1429,6 +1429,30 @@ internal static partial class Program
         bool one = Stacked() && Math.Abs(host.ActualHeight - tab) < 1 && scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Auto;
         Check(two && one && Kept() == before,
             $"a076: under the caption tab the slides go to two rows, the tab {tab:0} DIP -> shorter ({two}: {twoRows}), and back to one ({one}: tab {host.ActualHeight:0} DIP), nothing else changed");
+
+        // a076: the refit those rows asked for behind the caption tab is done when the live tab shows: the same fit the same
+        // row change on the live tab gives. The live list's rows are put back after.
+        var pendingField = typeof(MainWindow).GetField("_refitOutputWhenShown", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var top = (RowDefinition)_main.FindName("OutputTopControlRow");
+        var bottom = (RowDefinition)_main.FindName("OutputBottomScreenRow");
+        var (topBefore, bottomBefore) = (top.Height, bottom.Height);
+        bool pending = (bool)pendingField.GetValue(_main)!;
+        _main.ShowCaptionTab(false);
+        await Settle(700);
+        bool done = !(bool)pendingField.GetValue(_main)!;
+        double deferredFit = top.ActualHeight;
+        (top.Height, bottom.Height) = (topBefore, bottomBefore);
+        _vm.NextSlideRows = 2;
+        await Settle(700);
+        _vm.NextSlideRows = 1;
+        await Settle(700);
+        double liveTabFit = top.ActualHeight;
+        (top.Height, bottom.Height) = (topBefore, bottomBefore);
+        _main.ShowCaptionTab(true);
+        await Settle(700);
+        Check(pending && done && Math.Abs(liveTabFit - deferredFit) < 1 && console.IsVisible,
+            $"a076: the rows changed under the caption tab leave the live picture's refit pending ({pending}); the live tab does it ({done}): " +
+            $"the live list {deferredFit:0.#} DIP, as the same row change on the live tab gives ({liveTabFit:0.#} DIP); back under the caption tab ({console.IsVisible})");
     }
 
     private static async Task CaptionTabPhase()

@@ -97,8 +97,24 @@ public partial class MainWindow
         Dispatcher.BeginInvoke(RefitOutputPicture, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
+    // a076: a refit asked for while the caption tab hid the output column (the next slides' rows changed there), done
+    // when the column shows again.
+    private bool _refitOutputWhenShown;
+
+    private void RefitOutputPictureIfPending()
+    {
+        if (!_refitOutputWhenShown) return;
+        _refitOutputWhenShown = false;
+        RefitOutputPictureSoon();
+    }
+
     private void RefitOutputPicture()
     {
+        if (!OutputSplit.IsVisible)
+        {
+            _refitOutputWhenShown = true;
+            return;
+        }
         double total = OutputSplit.ActualHeight, width = ClassicOutputSampleScreenHost.ActualWidth;
         if (total <= 0 || width <= 0) return;
         double chrome = ClassicOutputSlidePane.ActualHeight - ClassicOutputSampleScreenHost.ActualHeight;
