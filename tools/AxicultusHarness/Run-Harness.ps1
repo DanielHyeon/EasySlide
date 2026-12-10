@@ -30,7 +30,8 @@ function Get-TreeHash($root) {
 # (%LOCALAPPDATA%\Axicultus: the app's error log and models; the driver points the log at logs\<Name>-errors, a072)
 $real = @("$env:APPDATA\Axicultus", 'C:\Axicultus', 'C:\Axicultuss', 'C:\EasiSlides\Admin', "$env:LOCALAPPDATA\Axicultus", "$env:LOCALAPPDATA\Axicultuss")
 $before = $real | ForEach-Object { Get-TreeHash $_ }
-$pptBefore = @(Get-Process POWERPNT -ErrorAction SilentlyContinue).Count
+$pptBeforeIds = @(Get-Process POWERPNT -ErrorAction SilentlyContinue | ForEach-Object Id)
+$pptBefore = $pptBeforeIds.Count
 
 if (-not $KeepState) { robocopy "$Root\iso.pristine" "$Root\iso" /MIR /NFL /NDL /NJH /NJS /NP | Out-Null }
 $log = "$Root\logs\$Name.log"
@@ -44,6 +45,17 @@ $after = $real | ForEach-Object { Get-TreeHash $_ }
 for ($i = 0; $i -lt $real.Count; $i++) { if ($before[$i] -ne $after[$i]) { "REAL DATA CHANGED: $($real[$i]) $($before[$i]) -> $($after[$i])" } else { "unchanged: $($real[$i]) $($after[$i])" } }
 $left = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(Axicultus|Axicultus\.Tests)$' })
 if ($left) { "LEFTOVER PROCESSES: " + (($left | ForEach-Object { "$($_.ProcessName)#$($_.Id)" }) -join ', ') }
+# The PowerPoint the run started (not there before it) must be gone before the run ends: waited for up to 30 s, never
+# killed (a PowerPoint that was there before is not the harness's either).
+$pptWait = [Diagnostics.Stopwatch]::StartNew()
+do {
+    $pptOwn = @(Get-Process POWERPNT -ErrorAction SilentlyContinue | Where-Object { $pptBeforeIds -notcontains $_.Id })
+    if ($pptOwn.Count -eq 0) { break }
+    Start-Sleep -Milliseconds 500
+} while ($pptWait.Elapsed.TotalSeconds -lt 30)
+if ($pptOwn.Count -gt 0) { "FAIL: the run's PowerPoint still running after 30 s: " + (($pptOwn | ForEach-Object { "POWERPNT#$($_.Id)" }) -join ', ') }
+elseif ($pptWait.Elapsed.TotalSeconds -ge 1) { "the run's PowerPoint exited $([int]$pptWait.Elapsed.TotalSeconds) s after the harness" }
 $pptAfter = @(Get-Process POWERPNT -ErrorAction SilentlyContinue).Count
 "POWERPNT before=$pptBefore after=$pptAfter"
+if ($pptOwn.Count -gt 0) { exit 14 }
 $global:LASTEXITCODE = 0
