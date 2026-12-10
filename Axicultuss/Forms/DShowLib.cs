@@ -758,7 +758,7 @@ namespace Axicultus;
 
 		/// <summary>
 		/// Plays the capture device <see cref="CaptureDevicePath"/> (a069): that device or none, never another. A device that is
-		/// missing, lost or cannot be opened is tried again every 1.5 s on the same path until the clip is closed; the camera
+		/// missing, lost or cannot be opened is tried again on the same path (every 1.5 s; 5 s after it failed to open) until the clip is closed; the camera
 		/// ownership keeps it from opening while OBS owns the camera or another player of the app holds it.
 		/// </summary>
 		public void CaptureVideo()
@@ -767,8 +767,7 @@ namespace Axicultus;
 			string name = CaptureDeviceName.Length > 0 ? CaptureDeviceName : "?";
 			if (string.IsNullOrEmpty(CaptureDevicePath))
 			{
-				ReportCapture(UiText.Get(nameof(DShowLib), "NoCamera"), lost: true);
-				WaitForCaptureDevice();
+				ReportCapture(UiText.Get(nameof(DShowLib), "NoCamera"), lost: true); // (no path to wait for: the operator picks a camera)
 				return;
 			}
 			if (!ownsCamera)
@@ -830,7 +829,8 @@ namespace Axicultus;
 				CloseInterfaces();
 				isVideo = false;
 				ReportCapture(UiText.Format(nameof(DShowLib), "CameraFailed", name), lost: true);
-				WaitForCaptureDevice();
+				// (slower: a device another program holds fails every time, and each try builds a graph on the UI thread)
+				WaitForCaptureDevice(5000);
 			}
 			finally
 			{
@@ -850,11 +850,11 @@ namespace Axicultus;
 			WaitForCaptureDevice();
 		}
 
-		private void WaitForCaptureDevice()
+		private void WaitForCaptureDevice(int interval = 1500)
 		{
 			if (reconnectTimer == null)
 			{
-				reconnectTimer = new System.Windows.Forms.Timer { Interval = 1500 };
+				reconnectTimer = new System.Windows.Forms.Timer();
 				reconnectTimer.Tick += (_, _) =>
 				{
 					reconnectTimer.Stop();
@@ -865,6 +865,7 @@ namespace Axicultus;
 				};
 				Disposed += (_, _) => reconnectTimer.Dispose();
 			}
+			reconnectTimer.Interval = interval;
 			reconnectTimer.Start();
 		}
 

@@ -560,7 +560,7 @@ namespace Axicultus;
 					// -1 is "the end of the show was reached": the last slide, as the main form shows it.
 					InItem.CurSlide = Math.Max(1, InItem.TotalSlides);
 				}
-				if (Gf.OutputScreen.Dual && Gf.MediaOutput.NoPowerpointPanelOverlay && !Gf.ShowLiveCam)
+				if (Gf.OutputScreen.Dual && Gf.MediaOutput.NoPowerpointPanelOverlay && InItem.Type == "P" && !Gf.ShowLiveCam)
 				{
 					SetShowWindow(max: false);
 				}
