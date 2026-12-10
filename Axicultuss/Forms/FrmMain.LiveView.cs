@@ -224,6 +224,8 @@ public partial class FrmMain
     private void HidePreviewColumn()
     {
         splitContainer2.Panel1Collapsed = true;
+        // Not docked: the hidden column's own split would size it (its picture area is a few pixels high there).
+        panelPreviewBottom.Dock = DockStyle.None;
         panelPreviewBottom.Size = new Size(LogicalToDeviceUnits(320), LogicalToDeviceUnits(200));
         ResizePreviewBottomPanel();
     }
@@ -540,7 +542,7 @@ public partial class FrmMain
         // F8 copies the preview to the output in the app as well (a073 D1); with the global F8 option the hook does it.
         if (keyData == Keys.F8 && !Gf.Shortcuts.GlobalF8 && btnToOutput.Enabled)
         {
-            Guard("copy the preview to the output", () => btnToOutput_Click(this, EventArgs.Empty));
+            if (!SendRepeatGuard.IsAutoRepeat(msg)) Guard("copy the preview to the output", () => btnToOutput_Click(this, EventArgs.Empty)); // one copy per press
             return true;
         }
         // A held F11 / Shift+F11 sends once: the key's repeats are dropped (each press sends and moves on).

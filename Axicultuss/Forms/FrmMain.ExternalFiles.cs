@@ -55,6 +55,15 @@ public partial class FrmMain
         PreviewScreen.DoubleClick += PreviewScreen_DoubleClick;
     }
 
+    /// <summary>The worship-order row the preview item came from, if it still holds it (its id): the row it was loaded from
+    /// (CurItemNo), else the selected row; -1 when neither does.</summary>
+    internal static int PreviewOrderRow(IReadOnlyList<string> rowIds, int curItemNo, int selected, string id)
+    {
+        foreach (int row in new[] { curItemNo - 1, selected })
+            if (row >= 0 && row < rowIds.Count && rowIds[row] == id) return row;
+        return -1;
+    }
+
     private void PreviewScreen_DoubleClick(object sender, EventArgs e)
     {
         if (Gf.PreviewItem.Type == "D")
@@ -81,10 +90,17 @@ public partial class FrmMain
                 }
                 else if (Gf.PreviewItem.Source == ItemSource.WorshipList)
                 {
-                    int selectedIndex = Gf.GetSelectedIndex(WorshipListItems);
-                    if (selectedIndex < 0) return; // no row selected (the edit button works without one): nothing to write back
-                    WorshipListItems.Items[selectedIndex].SubItems[0].Text = Gf.PreviewItem.Title;
-                    WorshipListItems.Items[selectedIndex].SubItems[1].Text = editedIdString;
+                    // The passage's own row (the edit button works whatever row is selected, a073 D4), selected for the reload.
+                    var rows = WorshipListItems.Items;
+                    int row = PreviewOrderRow([.. rows.Cast<ListViewItem>().Select(r => r.SubItems[1].Text)], Gf.PreviewItem.CurItemNo, Gf.GetSelectedIndex(WorshipListItems), inIDString);
+                    if (row < 0) return; // the row is gone (moved or removed meanwhile): nothing to write back
+                    rows[row].SubItems[0].Text = Gf.PreviewItem.Title;
+                    rows[row].SubItems[1].Text = editedIdString;
+                    if (!rows[row].Selected)
+                    {
+                        WorshipListItems.SelectedItems.Clear();
+                        rows[row].Selected = true;
+                    }
                     WorshipListIndexChanged();
                 }
             }

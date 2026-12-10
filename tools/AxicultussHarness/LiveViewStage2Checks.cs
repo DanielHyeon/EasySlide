@@ -48,10 +48,14 @@ internal static partial class Program
         bool noColumn = panes.Panel1Collapsed && panes.Panel2.Width == panes.Width && !Field<Control>(form, "PreviewScreen")!.Visible;
         bool wide = holder.Width >= bottom.Width * 18 / 20 - 2 || outputSplit.SplitterDistance <= Math.Max(outputSplit.Panel1MinSize, form.LogicalToDeviceUnits(180)) + 1;
         bool slidesShown = slides.Visible && filled && Canvases().Length == Gf.PreviewItem.TotalSlides;
+        // The hidden preview picture keeps a size of its own (the strip's thumbnail under the caption tab is taken from it).
+        var previewScreen = Field<Control>(form, "PreviewScreen")!;
+        bool previewSized = previewScreen.Width >= form.LogicalToDeviceUnits(240) && previewScreen.Height >= form.LogicalToDeviceUnits(120);
         GalleryShot(form, "FrmMain-a073-live", "a073: no preview column: the output column the whole width, the next slides under the live picture, the item settings panel pinned");
-        Ok(noColumn && wide && slidesShown,
+        Ok(noColumn && wide && slidesShown && previewSized,
             $"no preview column ({noColumn}: output column {panes.Panel2.Width} of {panes.Width} px); the live picture fills it ({wide}: {holder.Width} of {bottom.Width} px); " +
-            $"the next slides are shown ({slidesShown}: {Canvases().Length} for {Gf.PreviewItem.TotalSlides})");
+            $"the next slides are shown ({slidesShown}: {Canvases().Length} for {Gf.PreviewItem.TotalSlides}); the hidden preview picture " +
+            $"{previewScreen.Size}, at least 240x120 DIP ({previewSized})");
 
         // ---- 1.1 D1: the three send ways in the Output menu after Shift+F11, the same under ▾; they send ----
         Step("liveview stage2 send ways");

@@ -150,9 +150,14 @@ public sealed partial class MainViewModel
     /// <summary>The strip's F11 button: "Send again (F11)" when the preview item is already live, else "Next send (F11)".</summary>
     public string NextSendButtonText => UiText.Get("MainWindow", IsPreviewItemInOutput ? "SendAgainButton" : "NextSendButton");
 
+    /// <summary>a073 D4: the item settings header's edit button edits the selected order row only (as the worship order's
+    /// edit button); a preview from the library, a search or the Bible tab is no row of the list.</summary>
+    public bool CanEditPreviewItem => _sourcePreviewItem is null && SelectedItem is not null;
+
     private void NotifyLiveViewProperties()
     {
         OnPropertyChanged(nameof(IsPreviewItemInOutput));
+        OnPropertyChanged(nameof(CanEditPreviewItem));
         OnPropertyChanged(nameof(LiveBadgeText));
         OnPropertyChanged(nameof(NextStripHeading));
         OnPropertyChanged(nameof(NextSendButtonText));

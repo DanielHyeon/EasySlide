@@ -188,7 +188,11 @@ public partial class FrmMain
             RefreshNextSlides();
             ScrollToNextSlide();
         }
-        else _nextSlidesTimer.Stop();
+        else
+        {
+            _nextSlidesTimer.Stop();
+            HideNextSlideZoom();
+        }
     }
 
     private int NextSlidesHeight()
@@ -268,6 +272,7 @@ public partial class FrmMain
 
     private void LoadNextSlides(SongSettings preview, string key)
     {
+        HideNextSlideZoom(); // another item: its canvases are reused or disposed without a MouseLeave
         StopNextSlides(); // (what it drew stays in the cache)
         _nextSlidesKey = key;
         NextSlidesFillTime = TimeSpan.Zero; // nothing to draw (drawn before, or a PowerPoint item's own pictures)
@@ -379,7 +384,8 @@ public partial class FrmMain
     private void ShowNextSlideZoom(ImageCanvas canvas)
     {
         string path = canvas.FileName;
-        if (string.IsNullOrEmpty(path) || !File.Exists(path) || !canvas.IsHandleCreated) return;
+        // (a slide not drawn yet shows the black placeholder: no big picture of it)
+        if (string.IsNullOrEmpty(path) || path == _blankSlide || !File.Exists(path) || !canvas.IsHandleCreated) return;
         Bitmap picture;
         using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         using (var read = Image.FromStream(stream)) picture = new Bitmap(read); // (no file lock: the cache deletes it)

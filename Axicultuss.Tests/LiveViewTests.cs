@@ -240,4 +240,15 @@ public class LiveViewTests
     [InlineData(0, 5, "")] // no slide picked yet
     public void TheNextStripShowsThePreviewSlidesPosition(int current, int total, string shown)
         => Assert.Equal(shown, FrmMain.NextSlidePosition(current, total)); // a073 D7
+
+    // a073 D4 (review): a passage edited from the item settings' edit button goes back to the row the preview came from,
+    // whatever row is selected (or none), and to no row when it is gone.
+    [Theory]
+    [InlineData(2, -1, 1)] // no row selected: the preview's own row
+    [InlineData(2, 0, 1)] // another row selected: still the preview's own row, not the selected one
+    [InlineData(3, 1, 1)] // its row number stale (a row moved above it), the selected row holds it
+    [InlineData(3, 0, -1)] // neither holds it: nothing written
+    [InlineData(0, -1, -1)]
+    public void AnEditedPassageGoesBackToThePreviewsOwnRow(int curItemNo, int selected, int row)
+        => Assert.Equal(row, FrmMain.PreviewOrderRow(["D1", "B1:1:1", "T x"], curItemNo, selected, "B1:1:1"));
 }

@@ -83,3 +83,4 @@
 - **하네스:** 두 앱의 `LiveViewPhase`, `LiveViewCollapsedChecks`, `NextSlidesChecks`, `SlideFitChecks`, `CaptionTabPhase`, `SharedListPhase`, `Program.cs`
 - **테스트:** `MainWindowCollapsedTests`, `MainViewModelTests.Collapsed`, `MainViewModelTests.LiveView`, `MainMenuBarTests`, `WinFormsMenuParityTests`
 - **스펙:** live-view
+- **알려진 차이(운영자 승인, 2026-12-10):** 절 표시(D5)는 Axicultuss가 순서의 각 절 첫 슬라이드에 붙이고, WPF는 페이지의 절 머리글이 바뀌는 곳에만 붙인다. 그래서 WPF에서는 바로 되풀이되는 후렴(순서 "1 C C"의 두 번째 C)과 머리글 없는 곡의 1절에 표시가 없다. 고치려면 WPF의 쪽 나누기 모델을 바꿔야 해서 a073에서는 하지 않는다.
