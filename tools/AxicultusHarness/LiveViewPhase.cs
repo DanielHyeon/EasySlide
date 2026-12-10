@@ -257,6 +257,9 @@ internal static partial class Program
         Check(box.Text.Length == 0 && !Named<Popup>("UnifiedSearchPopup").IsOpen && _vm.Session.Current.State == stillLive && list.IsKeyboardFocusWithin,
             "Esc closes the search, keeps the show and gives the worship order the keyboard: " + State());
 
+        // a075: the main window's pictures and the thumbnails against the output window (it replaces the worship list;
+        // the paging below opens a saved one).
+        await PictureMatchChecks(Check);
         await Exec("StopLiveCommand", null, 1500);
 
         // Paging on the real list (a065 paging fix): the lists are JSON since 2026-11-21 and their text rows are Notice
