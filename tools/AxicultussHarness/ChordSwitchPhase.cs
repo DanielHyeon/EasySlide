@@ -1,8 +1,8 @@
 // The chordswitch phase (a071): chords switched while a song is live cut its slides again (shown chords take room on
-// every line); the show, the output and the preview stay on the line they showed first. A song with chords is sent
-// live on its third page from a worship list made in the copy; the show's own switch (key N) and the chord button of
-// the format panel are each switched there and back. Dual-monitor output only; the show is stopped in a finally on
-// every path. No OS input.
+// every line); the show, the output and the preview stay on the line they showed first. A song with chords whose page
+// count differs with chords shown and hidden is sent live on its third page from a worship list made in the copy; the
+// show's own switch (key N) and the chord button of the format panel are each switched there and back, and each switch
+// must change the page count. Dual-monitor output only; the show is stopped in a finally on every path. No OS input.
 using System;
 using System.Linq;
 using System.Reflection;
@@ -31,27 +31,40 @@ internal static partial class Program
             return;
         }
         var list = Field<ListView>(form, "WorshipListItems")!;
-        // Songs with chords from folders in use (a song of an unused folder is "not found" at show start: a modal dialog).
-        using var withChords = Axicultus.SQLite.DbController.GetDataTable(Gf.Paths.MainDbConnection,
-            "select songid, title_1, folderno from SONG where folderno > 0 and msc is not null and msc <> '' order by songid");
-        var candidates = withChords?.Rows.Cast<System.Data.DataRow>()
-            .Where(r => DataUtil.ObjToInt(r["folderno"]) is int folder && folder < Gf.Folders.Length && Gf.Folders[folder].Use > 0)
-            .Take(12).Select(r => new ServiceListEntry("D" + r["songid"], r["title_1"].ToString()!, "", "")).ToList() ?? [];
-        if (candidates.Count == 0) { Ok(false, "the copy has a song with chords in a folder in use"); return; }
-        if (!await OpenOwnList(form, "99.chordswitch-pick", candidates)) { Ok(false, "the list of songs with chords is open"); return; }
-        // The song with the most pages, so the third page is not the last.
-        int best = -1, bestPages = 0;
-        for (int row = 0; row < list.Items.Count; row++)
+        // Songs from folders in use (a song of an unused folder is "not found" at show start: a modal dialog), those with
+        // chords first. The room for chords is kept on every line, chords or not, so a song without them is the fallback.
+        using var songTable = Axicultus.SQLite.DbController.GetDataTable(Gf.Paths.MainDbConnection,
+            "select songid, title_1, folderno, (msc is not null and msc <> '') as chords from SONG where folderno > 0 order by chords desc, songid");
+        var songRows = songTable?.Rows.Cast<System.Data.DataRow>()
+            .Where(r => DataUtil.ObjToInt(r["folderno"]) is int folder && folder < Gf.Folders.Length && Gf.Folders[folder].Use > 0).Take(120).ToList() ?? [];
+        var candidates = songRows.Select(r => new ServiceListEntry("D" + r["songid"], r["title_1"].ToString()!, "", "")).ToList();
+        if (candidates.Count == 0) { Ok(false, "the copy has a song in a folder in use"); return; }
+        if (!await OpenOwnList(form, "99.chordswitch-pick", candidates)) { Ok(false, "the list of songs to measure is open"); return; }
+        // The first song with four pages or more whose page count differs with the chords shown and hidden: its slides
+        // cut in the preview both ways (the show's switch flipped for the second cut, and back).
+        int best = -1, bestPages = 0, bestOther = 0;
+        var counts = new System.Collections.Generic.List<string>();
+        for (int row = 0; row < list.Items.Count && best < 0; row++)
         {
             list.SelectedItems.Clear();
             list.Items[row].Selected = true;
             Call(form, "WorshipListIndexChanged");
-            await Settle(400);
-            if (Gf.PreviewItem.TotalSlides > bestPages) (best, bestPages) = (row, Gf.PreviewItem.TotalSlides);
+            await Settle(300);
+            var item = Gf.PreviewItem;
+            int pages = item.TotalSlides;
+            Gf.Show.NotationsToggled = 1;
+            try { Gf.FormatDisplayLyrics(item, PrepareSlides: true, UseStoredSequence: true); }
+            finally { Gf.Show.NotationsToggled = 0; }
+            int other = item.TotalSlides;
+            Gf.FormatDisplayLyrics(item, PrepareSlides: true, UseStoredSequence: true);
+            counts.Add($"{pages}/{other}");
+            if (pages != other && Math.Min(pages, other) >= 4) (best, bestPages, bestOther) = (row, pages, other);
         }
-        Log("CHORDSWITCH", $"NOTE {candidates.Count} song(s) with chords; most pages: '{(best < 0 ? "" : candidates[best].Title)}' with {bestPages}; " +
+        Log("CHORDSWITCH", $"NOTE {counts.Count} of {candidates.Count} song(s) measured, {songRows.Count(r => DataUtil.ObjToInt(r["chords"]) > 0)} with chords " +
+            $"(pages as listed / switched): {string.Join(" ", counts)}; picked '{(best < 0 ? "" : candidates[best].Title)}' " +
+            $"({(best >= 0 && DataUtil.ObjToInt(songRows[best]["chords"]) > 0 ? "with chords" : "without chords")}) {bestPages} -> {bestOther}; " +
             $"text overflow {Gf.TextLayout.AutoTextOverflow}, notation factor {Gf.TextLayout.NotationFontFactor}, list shows chords {Gf.ListFormat.ShowNotations}");
-        if (bestPages < 4) { Ok(false, $"a song with chords of four pages or more (most: {bestPages})"); return; }
+        if (best < 0) { Ok(false, "a song of four pages or more whose page count differs with the chords shown and hidden"); return; }
         const string name = "99.chordswitch";
         if (!await OpenOwnList(form, name, [candidates[best]])) { Ok(false, $"the list '{name}' is open"); return; }
         list.SelectedItems.Clear();
@@ -95,6 +108,7 @@ internal static partial class Program
                 int pages = Gf.LiveItem.TotalSlides;
                 toggle.Invoke(show, null);
                 await Settle(800);
+                Ok(Gf.LiveItem.TotalSlides != pages, $"show key, chords {way}: the show's pages are cut again ({pages} -> {Gf.LiveItem.TotalSlides})");
                 Ok(Holds(Gf.LiveItem, row, column) && (way == "switched" || Gf.LiveItem.CurSlide == 3),
                     $"show key, chords {way}: the show stays on '{line}' ({pages} -> {Where("live", Gf.LiveItem)}, toggled {Gf.Show.NotationsToggled})");
             }
@@ -107,11 +121,13 @@ internal static partial class Program
             foreach (string way in new[] { "switched", "switched back" })
             {
                 Step($"chordswitch {buttonName} {way}");
-                int pages = Gf.OutputItem.TotalSlides;
+                int pages = Gf.OutputItem.TotalSlides, livePages = Gf.LiveItem.TotalSlides, previewPages = Gf.PreviewItem.TotalSlides;
                 button.Checked = !button.Checked; // (CheckOnClick: the click checks it before MouseUp)
                 handler.Invoke(form, [button, new MouseEventArgs(MouseButtons.Left, 1, 1, 1, 0)]);
                 await Settle(1500);
                 bool back = way == "switched back";
+                Ok(Gf.OutputItem.TotalSlides != pages && Gf.LiveItem.TotalSlides != livePages && Gf.PreviewItem.TotalSlides != previewPages,
+                    $"{buttonName}, chords {way}: the pages are cut again (output {pages} -> {Gf.OutputItem.TotalSlides}, show {livePages} -> {Gf.LiveItem.TotalSlides}, preview {previewPages} -> {Gf.PreviewItem.TotalSlides})");
                 Ok(Holds(Gf.OutputItem, row, column) && (!back || Gf.OutputItem.CurSlide == 3),
                     $"{buttonName}, chords {way}: the output stays on '{line}' ({pages} -> {Where("output", Gf.OutputItem)})");
                 Ok(Holds(Gf.LiveItem, row, column) && Gf.LiveItem.CurSlide == Gf.OutputItem.CurSlide && Gf.LiveItem.TotalSlides == Gf.OutputItem.TotalSlides,
