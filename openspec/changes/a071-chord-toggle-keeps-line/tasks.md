@@ -14,7 +14,9 @@
   - 두 코드 단추는 `StartAtFirstSlide: false`로 바꾸고, 그 길(서식 변경 중 첫 장으로 가지 않는 것)에서 미리보기(`UpdateFormatData`, `RefreshDefaultPreview`)와 송출 칸(`ApplyPreviewChangesToLive`, `RefreshDefaultOutput`)이 각자 처음 보이던 줄을 지킨다. 송출 화면은 송출 칸의 장으로 다시 읽으므로(`Remote_SongChanged`), `RefreshDefaultOutput`은 쇼에 알리기 전에 송출 칸의 장을 다시 나눈다.
   - 같은 길을 쓰는 다른 서식 변경(글꼴 크기 등)도 장 번호 대신 줄을 지킨다. 장 나눔이 그대로면 결과는 전과 같다.
   - 고친 것: `RefreshDefaultOutput`의 같은 두 가지(if/else 두 쪽이 똑같음)를 하나로 합쳤다. 미리보기는 전에는 장 수가 줄어도 장 번호를 맞추지 않았다(`UpdateFormatData`, `RefreshDefaultPreview`). 이제 새 장 수 안으로 맞는다.
-- [ ] 4 하네스(Axicultuss): 코드가 있는 곡을 3장째 송출 중에 코드 표시를 켜고 끈다. 송출 화면에 같은 첫 줄이 남아 있는지 확인한다. 실제 데이터는 그대로여야 한다.
+- [x] 4 하네스(Axicultuss): 코드가 있는 곡을 3장째 송출 중에 코드 표시를 켜고 끈다. 송출 화면에 같은 첫 줄이 남아 있는지 확인한다. 실제 데이터는 그대로여야 한다.
   - 단계 `chordswitch`(`tools\AxicultussHarness\ChordSwitchPhase.cs`)를 더했다.
+  - 실행(2026-12-10, `-Phases chordswitch -Name a071-chordswitch`): 종료 코드 0, 확인 11개 모두 PASS. 곡 `우리주의성령이`(코드 있음, 32장)를 3장째 송출 중에 N 키 토글과 `Def_Notations`를 각각 켜고 끔: 송출 화면·송출 칸은 3장 "우리 주의 성령이 내게 임하여"에, 미리보기는 2장 "주를 찬양합니다"에 머묾(전 코드면 1장으로 감). 실제 데이터 비교 모두 `unchanged`. `LEFTOVER POWERPNT`(실행이 띄운 숨은 PowerPoint)가 한 번 보였으나 곧 스스로 끝남. `[FIRSTCHANCE]` 1줄은 쇼를 끌 때 NetOffice `TryLoadAssembly`의 NullReferenceException(이 변경과 무관, 이전부터 있음).
+  - 한계: 이 사본의 설정(글 넘침 켬)에서 이 곡은 한 장에 한 줄이라 코드를 켜도 장 수가 32 그대로였다. 장 수가 바뀌는 다시 나누기는 단위 테스트(`ChordSwitch_CutsTheSlidesAgain_AndKeepsTheLineShownFirst`)가 확인한다.
 - [x] 5 Debug와 Release 빌드, 두 테스트 프로젝트 전체를 통과한다.
   - 결과: `Axicultus.sln` Debug·Release 빌드 오류 0. Axicultuss.Tests 739 통과, 2 건너뜀(Debug, Release 같음). Axicultus.Tests 4493 통과, 22 건너뜀(Debug, Release 같음). 하네스 드라이버(`Harness.csproj`)도 빌드된다.
