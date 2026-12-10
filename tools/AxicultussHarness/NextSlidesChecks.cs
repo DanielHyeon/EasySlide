@@ -1,4 +1,4 @@
-// a066 (operator 2026-12-10): with the preview column collapsed the next item's slides are thumbnails under the live picture,
+// a066 (operator 2026-12-10; a073: always, no preview column): the next item's slides are thumbnails under the live picture,
 // one row by default, two when the grip is dragged up (no more), one again dragged down; a double click on the grip toggles;
 // saved. They behave as the preview column's thumbnails: a click picks the preview slide (highlighted), a double click does
 // the same (it sends nothing). Checked: the rows and the grip, the count and the highlight against the preview item, each
@@ -101,6 +101,8 @@ internal static partial class Program
         ImageCanvas[] Canvases() => [.. slides.Controls.OfType<ImageCanvas>()];
         int Selected() => Array.FindIndex(Canvases(), c => c.IsDrawnSelected) + 1;
         bool OneSelected(int slide) => Canvases().Count(c => c.IsDrawnSelected) == 1 && Selected() == slide;
+        // a073: the strip under the whole output column, the slides at the foot of the live area just over it (other parents).
+        bool SlidesOverStrip() => Math.Abs(OnScreen(slides).Bottom - OnScreen(strip).Top) <= 2;
         int RowsInView() => Canvases().Where(c => c.Visible && slides.ClientRectangle.IntersectsWith(c.Bounds)).Select(c => c.Top).Distinct().Count();
         bool Drawn() => Canvases().All(c => c.Visible && c.FileName.Contains("~NextSlide") && !c.FileName.Contains("Blank"));
         string NextKey() => Field<string>(form, "_nextSlidesKey") ?? "";
@@ -133,7 +135,6 @@ internal static partial class Program
 
         Step("liveview next slides");
         form.SetNextSlideRows(1);
-        form.SetPreviewShown(false);
         await Settle(500);
         Pick(1);
         await Settle(click);
@@ -142,10 +143,10 @@ internal static partial class Program
         await Settle(300);
         int count = Gf.PreviewItem.TotalSlides;
         bool oneRow = form.NextSlideRows == 1 && grip.Visible && slides.Visible && !thumb.Visible && !slides.WrapContents && grip.Bottom == slides.Top
-            && slides.Bottom == strip.Top && RowsInView() == 1 && Fitted();
+            && SlidesOverStrip() && RowsInView() == 1 && Fitted();
         bool counted = filled && Canvases().Length == count && count >= 2 && OneSelected(Gf.PreviewItem.CurSlide) && Drawn();
         string clippedOne = Clipped();
-        GalleryShot(form, "FrmMain-a066-one-row", "a066: preview collapsed, the next item's slides in one row under the live picture (the default), the grip over them");
+        GalleryShot(form, "FrmMain-a066-one-row", "a066 (a073: always): the next item's slides in one row under the live picture (the default), the grip over them");
         Log("LIVEVIEW", "NOTE the output column's rows, docked from the last: " + string.Join("; ", grip.Parent!.Controls.Cast<Control>()
             .Select((c, i) => $"{i} {c.Name} {c.Dock} {(c.Visible ? "" : "hidden ")}{c.Bounds}")));
         Ok(oneRow && counted && clippedOne.Length == 0,
@@ -178,7 +179,7 @@ internal static partial class Program
         int pictureOne = holder.Width;
         await Drag(-dip30);
         int perRow = Math.Max(1, slides.ClientSize.Width / (canvas.Width + canvas.Margin.Horizontal));
-        bool twoRows = form.NextSlideRows == 2 && slides.WrapContents && grip.Bottom == slides.Top && slides.Bottom == strip.Top
+        bool twoRows = form.NextSlideRows == 2 && slides.WrapContents && grip.Bottom == slides.Top && SlidesOverStrip()
             && RowsInView() == (count > perRow ? 2 : 1) && Fitted();
         string clippedTwo = Clipped();
         GalleryShot(form, "FrmMain-a066-two-rows", "a066: the grip dragged up: the next item's slides in two rows, the second continuing the first");
@@ -265,7 +266,7 @@ internal static partial class Program
                 form.BeginInvoke(() =>
                 {
                     waited = watch.ElapsedMilliseconds;
-                    Call(form, "btnToOutputMoveNext_Click", form, EventArgs.Empty);
+                    SendWay(form, "Menu_CopyToOutputMoveNext");
                     sendMs = watch.ElapsedMilliseconds - waited;
                 });
             });
@@ -292,7 +293,7 @@ internal static partial class Program
             bool ahead = await Until(() => Field<object>(form, "_nextSlidesJob") == null && Field<string>(form, "_aheadFor")?.StartsWith(firstKey + "|") == true, 20_000);
             await Settle(SendRepeatGuard.Window + 200);
             watch.Restart();
-            Call(form, "btnToOutputMoveNext_Click", form, EventArgs.Empty);
+            SendWay(form, "Menu_CopyToOutputMoveNext");
             long aheadSend = watch.ElapsedMilliseconds;
             watch.Restart();
             var inView = Canvases().Where(c => c.Visible && slides.ClientRectangle.IntersectsWith(c.Bounds)).ToList();
@@ -338,7 +339,6 @@ internal static partial class Program
         }
         form.SetNextSlideRows(1);
         Call(form, "SaveLiveViewState");
-        form.SetPreviewShown(true);
         await Settle(500);
     }
 }

@@ -34,6 +34,7 @@ public partial class FrmMain
     private PictureBox _nextThumb;
     private ToolStripMenuItem Menu_ItemSettingsPanel, Menu_SendPreviousItem;
     private Button _nextSendWays;
+    private ContextMenuStrip _sendWaysMenu;
     private ToolStripButton WL_ShowNotes;
     private ToolStripTextBox Main_UnifiedSearch;
     private ListBox _searchResults;
@@ -292,10 +293,10 @@ public partial class FrmMain
         // The other ways to send (a073 D1): the Output menu's three items, under the F11 button.
         _nextSendWays = StripButton("nextSendWays", "\u25BE");
         SetTip(_nextSendWays, "SendWaysTip");
-        var ways = new ContextMenuStrip { Name = "nextSendWaysMenu" };
-        ways.Items.AddRange(SendWayItems());
-        _nextSendWays.Click += (_, _) => ways.Show(_nextSendWays, new Point(0, _nextSendWays.Height));
-        Disposed += (_, _) => ways.Dispose();
+        _sendWaysMenu = new ContextMenuStrip { Name = "nextSendWaysMenu" };
+        _sendWaysMenu.Items.AddRange(SendWayItems());
+        _nextSendWays.Click += (_, _) => _sendWaysMenu.Show(_nextSendWays, new Point(0, _nextSendWays.Height));
+        Disposed += (_, _) => _sendWaysMenu.Dispose();
         // (docked right in reverse: the ways button ends up right of F11)
         _nextStrip.Controls.AddRange([_nextText, StripHost(_nextSend, DockStyle.Right), StripHost(_nextSendWays, DockStyle.Right), _nextThumb, StripHost(_previousSend, DockStyle.Left)]);
         SizeNextStrip();

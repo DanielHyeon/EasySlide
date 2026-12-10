@@ -243,13 +243,18 @@ internal static partial class Program
             // ---- F2 ----
             Stage("captiontab F2");
             string outputAtStart = Gf.OutputItem.Type + Gf.OutputItem.ItemID;
-            bool previewBefore = previewColumn.Visible; // (the copy's saved layout: the preview may be collapsed, a062)
+            var nextStrip = Field<Panel>(form, "_nextStrip")!;
+            var nextThumb = Field<PictureBox>(form, "_nextThumb")!;
             tabItem.PerformClick(); // (the menu item's handler: whether the key F2 reaches it from the WPF tab is a person's check)
             await Settle(1500);
-            Check(form.CaptionTabShown && tabHost.Visible && !outputColumn.Visible && previewColumn.Visible == previewBefore && console.IsVisible && console.ScreenMode.IsChecked == true
+            Check(form.CaptionTabShown && tabHost.Visible && !outputColumn.Visible && !previewColumn.Visible && console.IsVisible && console.ScreenMode.IsChecked == true
                     && Gf.OutputItem.Type + Gf.OutputItem.ItemID == outputAtStart,
-                $"the F2 menu item's handler (Output › 카메라 하단 자막, called, not the key) shows the caption tab in the output column, the preview column as it was ({previewBefore}), " +
+                $"the F2 menu item's handler (Output › 카메라 하단 자막, called, not the key) shows the caption tab in the output column, no preview column (a073), " +
                 $"following the screen, and puts nothing in the output column (before '{outputAtStart}', now '{Gf.OutputItem.Type}{Gf.OutputItem.ItemID}'): " + State());
+            // a073 D3: the next strip stays under the caption tab, at the foot of the output column, with its picture.
+            Check(nextStrip.Visible && nextStrip.Parent == outputPanel && nextStrip.Bottom == outputPanel.ClientSize.Height && tabHost.Bottom <= nextStrip.Top && nextThumb.Visible,
+                $"a073: the next strip is under the caption tab ({nextStrip.Visible}, strip {nextStrip.Top}-{nextStrip.Bottom} of {outputPanel.ClientSize.Height}, tab ends {tabHost.Bottom}) " +
+                $"with its picture ({nextThumb.Visible})");
             Picture(form, "f2");
             Describe(console, tabHost, "f2");
             Check(Sw.PresentationSource.FromVisual(console) is Sw.Interop.HwndSource tabWindow && Native.IsWindowVisible(tabWindow.Handle),
@@ -259,7 +264,8 @@ internal static partial class Program
             Check(obs.Connection == null, $"OBS is not connected (no obs.json in the copy): {console.ObsLabel.Text}");
             tabItem.PerformClick();
             await Settle(800);
-            Check(!form.CaptionTabShown && !tabHost.Visible && outputColumn.Visible && !console.IsVisible, "the F2 menu item's handler again shows the live tab: " + State());
+            Check(!form.CaptionTabShown && !tabHost.Visible && outputColumn.Visible && !console.IsVisible && nextStrip.Visible && !nextThumb.Visible,
+                $"the F2 menu item's handler again shows the live tab, the next strip without its picture (the slides show; {nextThumb.Visible}): " + State());
             tabItem.PerformClick();
             await Settle(800);
             Check(form.CaptionTabShown && tabHost.Visible && !outputColumn.Visible, "and once more the caption tab: " + State());
@@ -780,6 +786,27 @@ internal static partial class Program
                 if (console.Settings.IsVisible) console.Settings.Close(); // (hidden)
             }
 
+            // ---- the operator back on the live tab (F2): a pick loads the preview only. The tab sends a pick only while it
+            // is shown (a047); the phase ends on the live tab, the state the later phases start from ----
+            Stage("captiontab live tab pick");
+            {
+                if (form.CaptionTabShown) tabItem.PerformClick(); // the live tab
+                await Settle(800);
+                int row = Enumerable.Range(0, list.Items.Count).FirstOrDefault(i => RowId(i) is { Length: > 0 } id && id[0] is 'T' or 'D' && !InOutput(i), -1);
+                if (row < 0) Note("no text row outside the output column: the live tab's pick is not checked");
+                else
+                {
+                    string output = Gf.OutputItem.Type + Gf.OutputItem.ItemID;
+                    int current = Gf.OutputItem.CurItemNo;
+                    list.Focus();
+                    Pick(row);
+                    await Settle(SystemInformation.DoubleClickTime + 1500);
+                    Check(!form.CaptionTabShown && Gf.PreviewItem.Type + Gf.PreviewItem.ItemID == RowId(row)
+                            && Gf.OutputItem.Type + Gf.OutputItem.ItemID == output && Gf.OutputItem.CurItemNo == current,
+                        $"after the caption tab, back on the live tab: a pick of row {row + 1} loads the preview only, nothing is sent: " + State());
+                }
+            }
+
             Stage("captiontab dispatcher");
             await DispatcherProbeCheck(form, console.Dispatcher);
         }
@@ -795,7 +822,7 @@ internal static partial class Program
 
     // FrmMain's splitters in the order of Program.Splitters.
     private static SplitContainer[] SplitContainers(FrmMain form) =>
-        [.. new[] { "splitContainerMain", "splitContainer2", "splitContainer1", "splitContainerPreview", "splitContainerOutput" }.Select(name => Field<SplitContainer>(form, name)!)];
+        [.. new[] { "splitContainerMain", "splitContainer1", "splitContainerOutput" }.Select(name => Field<SplitContainer>(form, name)!)];
 
     // A WPF dispatcher exception (the caption tab's thread): the app logs it and keeps running (a047 design 2g.1).
     private static async Task DispatcherProbeCheck(FrmMain form, Sw.Threading.Dispatcher dispatcher)
@@ -837,6 +864,9 @@ internal static partial class Program
         int[] after = [.. Splitters.Select(name => RegUtil.GetRegValue("settings", name, -1))];
         Check(after.SequenceEqual(_splittersBefore),
             $"the splitters saved at close are those read at the start: {string.Join(", ", Splitters.Select((name, i) => $"{name} {_splittersBefore[i]} -> {after[i]}"))}");
+        int[] unread = [.. Unread.Select(name => RegUtil.GetRegValue("settings", name, -1))];
+        Check(unread.SequenceEqual(_unreadBefore) && _unreadBefore[^1] == 0,
+            $"a073: the preview column's old settings are kept as they were, not read, written or deleted: {string.Join(", ", Unread.Select((name, i) => $"{name} {_unreadBefore[i]} -> {unread[i]}"))}");
         Log("CAPTIONTAB", $"summary: {_failed} FAIL line(s)");
     }
 }
