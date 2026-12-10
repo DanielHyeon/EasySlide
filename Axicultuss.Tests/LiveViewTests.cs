@@ -1,3 +1,5 @@
+using System;
+using System.Windows.Forms;
 using Xunit;
 using Axicultus.Module;
 
@@ -24,5 +26,209 @@ public class LiveViewTests
         Assert.True(FrmMain.IsOutputItem(Item(ItemSource.SongsList, 0, "D", "17"), Item(ItemSource.SongsList, 0, "D", "17")));
         // Nothing in the output.
         Assert.False(FrmMain.IsOutputItem(Item(ItemSource.WorshipList, 2, "", ""), Item(ItemSource.WorshipList, 2, "", "")));
+    }
+
+    // a066: on a collapse or an expand the live picture takes the column's width (16:9 of 90 % of it, as
+    // ResizeSampleScreen fits it, and 15 px under it); the live lyrics list keeps its least height.
+    [Theory]
+    [InlineData(1000, 5, 110, 400, true, 180, 1000 - 5 - 110 - (360 * 9 / 16 + 15))]
+    [InlineData(1000, 5, 110, 800, true, 180, 1000 - 5 - 110 - (720 * 9 / 16 + 15))]
+    [InlineData(1000, 5, 110, 800, false, 180, 1000 - 5 - 110 - (720 * 3 / 4 + 15))]
+    [InlineData(1000, 5, 110, 1600, true, 180, 180)] // the picture would leave the list less than its least
+    public void TheLivePictureFitsTheColumnWidth(int height, int splitter, int chrome, int width, bool wide, int least, int expected) =>
+        Assert.Equal(expected, FrmMain.FittedOutputLyricsHeight(height, splitter, chrome, width, wide, least));
+
+    // a066: a press outside an open peek closes it and is swallowed with its release and a double click that follows it,
+    // so the closing click picks or sends nothing. Inside the peek, or with no peek open, every click passes.
+    [Fact]
+    public void APressOutsideThePeekClosesItAndIsSwallowed()
+    {
+        bool open = true;
+        int closed = 0;
+        long now = 1000;
+        IntPtr inside = 1, outside = 2;
+        var filter = new PeekClickFilter(hwnd => open ? hwnd == outside : null, () => { closed++; open = false; }) { Clock = () => now };
+        bool Send(int msg, IntPtr hwnd)
+        {
+            var m = Message.Create(hwnd, msg, IntPtr.Zero, IntPtr.Zero);
+            return filter.PreFilterMessage(ref m);
+        }
+        const int Down = 0x201, Up = 0x202, Double = 0x203, RightDown = 0x204, RightUp = 0x205, TitleDown = 0xA1;
+
+        Assert.False(Send(Down, inside));
+        Assert.False(Send(Up, inside));
+        Assert.Equal(0, closed);
+        Assert.True(Send(Down, outside));
+        Assert.Equal(1, closed);
+        Assert.True(Send(Up, outside));
+        now += 100;
+        Assert.True(Send(Double, outside)); // the second press of a double click, the peek already closed
+        Assert.True(Send(Up, outside));
+        now += SystemInformation.DoubleClickTime;
+        Assert.False(Send(Double, outside)); // later: the list's own
+        Assert.False(Send(Up, outside));
+        Assert.False(Send(Down, outside));
+        Assert.False(Send(Up, outside));
+        Assert.Equal(1, closed);
+
+        open = true;
+        Assert.True(Send(RightDown, outside));
+        Assert.True(Send(RightUp, outside));
+        Assert.Equal(2, closed);
+        open = true;
+        Assert.False(Send(TitleDown, outside)); // the title bar: closed, the window can still be moved
+        Assert.Equal(3, closed);
+
+        // A swallowed press whose release went elsewhere: the next press and its release are the app's.
+        open = true;
+        now += 10_000;
+        Assert.True(Send(Down, outside));
+        open = false;
+        now += 10_000;
+        Assert.False(Send(Down, inside));
+        Assert.False(Send(Up, inside));
+        // Only the swallowed button's release is swallowed.
+        open = true;
+        Assert.True(Send(RightDown, outside));
+        Assert.False(Send(Up, inside));
+        Assert.True(Send(RightUp, inside));
+    }
+
+    // a066: the rails' and headers' buttons take no focus (the live list keeps its keys), and are still pressed by UI
+    // Automation or a screen reader (PerformClick does nothing on a control that cannot be selected).
+    [Fact]
+    public void ARailButtonTakesNoFocusAndIsInvokedByAccessibility()
+    {
+        MonitorPresentationTests.RunOnSta(() =>
+        {
+            using var button = new RailButton();
+            int clicks = 0;
+            button.Click += (_, _) => clicks++;
+            button.CreateControl();
+            Assert.False(button.CanSelect);
+            button.AccessibilityObject.DoDefaultAction();
+            Assert.Equal(1, clicks);
+        });
+    }
+
+    // a066: F11 / Shift+F11 send and move on: a double press or a held key sends one item, a press after the window sends.
+    [Fact]
+    public void ASecondSendWithinHalfASecondOfTheLastIsDropped()
+    {
+        long now = 1_000;
+        var guard = new SendRepeatGuard(() => now);
+        int sends = 0;
+        bool Send() { sends++; return true; }
+        Assert.True(guard.Run(Send));
+        now += 100;
+        Assert.False(guard.Run(Send));
+        now += SendRepeatGuard.Window;
+        Assert.True(guard.Run(() => { now += 800; return true; })); // a slow send (a PowerPoint item): the window counts from its end
+        now += 300;
+        Assert.False(guard.Run(Send));
+        now += 300;
+        Assert.True(guard.Run(Send));
+        Assert.Equal(2, sends);
+        // A press that sends nothing (Shift+F11 on the first row) opens no window.
+        now += 1_000;
+        Assert.False(guard.Run(() => false));
+        Assert.True(guard.Run(Send));
+        // A send that throws still closes the window.
+        now += 1_000;
+        Assert.Throws<InvalidOperationException>(() => guard.Run(() => throw new InvalidOperationException()));
+        Assert.False(guard.Run(Send));
+        Assert.Equal(3, sends);
+    }
+
+    // A press while a send runs (a message pumped by a slow PowerPoint send) is dropped too.
+    [Fact]
+    public void APressDuringASendIsDropped()
+    {
+        long now = 1_000;
+        var guard = new SendRepeatGuard(() => now);
+        bool inner = true;
+        Assert.True(guard.Run(() => { now += SendRepeatGuard.Window * 4; inner = guard.Run(() => true); return true; }));
+        Assert.False(inner);
+    }
+
+    [Theory]
+    [InlineData(0x100, 0L, false)]
+    [InlineData(0x100, 1L << 30, true)]          // WM_KEYDOWN of a held key
+    [InlineData(0x104, (1L << 30) | 1, true)]    // WM_SYSKEYDOWN of a held key
+    [InlineData(0x101, (1L << 30) | (1L << 31), false)] // a key-up has bit 30 set always
+    public void AHeldKeysRepeatIsKnown(int msg, long lParam, bool repeat) =>
+        Assert.Equal(repeat, SendRepeatGuard.IsAutoRepeat(Message.Create(IntPtr.Zero, msg, IntPtr.Zero, (IntPtr)lParam)));
+
+    // a066: the next item's slides are drawn from a copy: drawing it changes nothing of the preview item.
+    [Fact]
+    public void ACopyForDrawingSharesNothingThatDrawingChanges()
+    {
+        var item = new SongSettings();
+        using var rows = item.LyricsAndNotationsList;
+        item.Initialise();
+        item.Type = "D";
+        item.ItemID = "17";
+        item.TotalSlides = 1;
+        item.Slide = new int[2, 8];
+        item.Slide[1, 1] = 3;
+        item.Format.ShowFontSize[0] = 40;
+        item.Lyrics[0].FS_Top = 12;
+        rows.Items.Add(new ListViewItem(["0", "1", "line", "", "1>40>"]));
+
+        var copy = item.CopyForDrawing();
+        using var copyRows = copy.LyricsAndNotationsList;
+        copy.CurSlide = 1;
+        copy.FirstShowing = false;
+        copy.Slide[1, 1] = 9;
+        copy.Format.ShowFontSize[0] = 20;
+        copy.Format.ShowLyrics = 7;
+        copy.Lyrics[0].FS_Top = 99;
+        copy.Lyrics[2].Text = "heading";
+        copy.LyricsAndNotationsList.Items[0].SubItems[4].Text = "2>20>4";
+
+        Assert.Equal(3, item.Slide[1, 1]);
+        Assert.Equal(40, item.Format.ShowFontSize[0]);
+        Assert.NotEqual(7, item.Format.ShowLyrics);
+        Assert.Equal(12, item.Lyrics[0].FS_Top);
+        Assert.Equal("", item.Lyrics[2].Text);
+        Assert.Equal("1>40>", rows.Items[0].SubItems[4].Text);
+        Assert.True(item.FirstShowing);
+        Assert.Equal("line", copy.LyricsAndNotationsList.Items[0].SubItems[2].Text);
+        Assert.Equal(rows.Columns.Count, copy.LyricsAndNotationsList.Columns.Count);
+    }
+
+    // a066: the slides are drawn again when the item's text or format changes, not when another slide is picked.
+    [Fact]
+    public void TheNextSlidesFollowTheTextAndFormatNotTheSlide()
+    {
+        var item = new SongSettings();
+        using var rows = item.LyricsAndNotationsList;
+        item.Initialise();
+        item.Type = "D";
+        item.ItemID = "17";
+        item.TotalSlides = 3;
+        item.CompleteLyrics = "one";
+        string key = FrmMain.NextSlidesKey(item);
+
+        item.CurSlide = 3;
+        Assert.Equal(key, FrmMain.NextSlidesKey(item));
+        item.Format.ShowFontSize[0] += 4;
+        string sized = FrmMain.NextSlidesKey(item);
+        Assert.NotEqual(key, sized);
+        item.CompleteLyrics = "two";
+        Assert.NotEqual(sized, FrmMain.NextSlidesKey(item));
+        // Nothing to show: no item, or no slides.
+        item.TotalSlides = 0;
+        Assert.Equal("", FrmMain.NextSlidesKey(item));
+    }
+
+    [Fact]
+    public void TheGuardSaysWhileASendRuns()
+    {
+        var guard = new SendRepeatGuard(() => 0);
+        bool during = false;
+        guard.Run(() => { during = guard.Running; return true; });
+        Assert.True(during);
+        Assert.False(guard.Running);
     }
 }

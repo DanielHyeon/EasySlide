@@ -78,4 +78,41 @@ public class SongSettings : SongSettingsBase
         Lyrics[2].Initialise();
         Lyrics[3].Initialise();
     }
+
+    /// <summary>
+    /// A copy to draw slides from without touching this item (a066: the next item's slides): its own arrays, format,
+    /// lyrics regions and lyrics list (the rows cloned; drawing writes its line breaks there). Fonts are shared (the
+    /// rendering cache's). The caller disposes the copy's list.
+    /// </summary>
+    internal SongSettings CopyForDrawing()
+    {
+        var copy = (SongSettings)MemberwiseClone();
+        CopyArrays(copy);
+        copy.Format = CloneWithArrays(Format);
+        copy.Lyrics = Array.ConvertAll(Lyrics, lyrics => lyrics == null ? null : CloneWithArrays(lyrics));
+        copy.LyricsAndNotationsList = new ListView();
+        foreach (ColumnHeader column in LyricsAndNotationsList.Columns) copy.LyricsAndNotationsList.Columns.Add((ColumnHeader)column.Clone());
+        var rows = new ListViewItem[LyricsAndNotationsList.Items.Count];
+        for (int i = 0; i < rows.Length; i++) rows[i] = (ListViewItem)LyricsAndNotationsList.Items[i].Clone();
+        copy.LyricsAndNotationsList.Items.AddRange(rows);
+        return copy;
+    }
+
+    private static readonly System.Reflection.MethodInfo ShallowCopy =
+        typeof(object).GetMethod(nameof(MemberwiseClone), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+    // A field-by-field copy whose arrays are copies too (the types copied hold values, strings and arrays of them).
+    internal static T CloneWithArrays<T>(T source) where T : class
+    {
+        var copy = (T)ShallowCopy.Invoke(source, null);
+        CopyArrays(copy);
+        return copy;
+    }
+
+    private static void CopyArrays(object copy)
+    {
+        for (var type = copy.GetType(); type != null; type = type.BaseType)
+            foreach (var field in type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly))
+                if (field.GetValue(copy) is Array array) field.SetValue(copy, array.Clone());
+    }
 }

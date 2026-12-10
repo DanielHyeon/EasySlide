@@ -34,6 +34,12 @@ internal sealed class GlobalShortcutRouter(
     /// </summary>
     internal Func<bool> InAtemSettings { get; set; } = () => false;
 
+    /// <summary>
+    /// Whether a collapsed panel of the main window is open over the live area (a066 peek, FrmMain.LiveView.Peek.cs): Esc
+    /// closes it then, so the media hook does not also stop the video with it. The other keys act as always.
+    /// </summary>
+    internal Func<bool> InPeek { get; set; } = () => false;
+
     private bool Typing => TypingInCaptions() || InAtemSettings(); // (the keys are another window's or a text's)
 
     internal void OnArrowKey(object sender, KeyEventArgs e)
@@ -45,7 +51,7 @@ internal sealed class GlobalShortcutRouter(
 
     internal void OnMediaKey(Keys key)
     {
-        if (key is Keys.Escape or Keys.Space or Keys.Enter or Keys.S or Keys.M && !Typing)
+        if (key is Keys.Escape or Keys.Space or Keys.Enter or Keys.S or Keys.M && !Typing && !(key == Keys.Escape && InPeek()))
             postMedia(key);
     }
 }

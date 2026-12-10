@@ -79,4 +79,18 @@ public class UnifiedSearchTests
         Assert.False(UnifiedSearch.RowMatches("설교", "교회 광고"));
         Assert.False(UnifiedSearch.RowMatches("", "교회 광고"));
     }
+
+    // a066: a whole chapter goes to the preview only (Enter and Ctrl+Enter); verses are added to the order as before.
+    [Theory]
+    [InlineData("시 23", true)]
+    [InlineData("시편 119", true)]
+    [InlineData("창 1-2", true)]
+    [InlineData("요 3:16", false)]
+    [InlineData("요 3:16-18", false)]
+    [InlineData("마 23-24:3", false)]
+    public void AWholeChapterIsKnownFromItsReference(string query, bool chapter)
+    {
+        var books = Enumerable.Range(1, 66).Select(i => i == 19 ? "시편" : $"책{i}").ToList();
+        Assert.True(UnifiedSearch.ParseBibleReference(query, books) is var (_, reference) && UnifiedSearch.IsChapterOnly(reference) == chapter);
+    }
 }

@@ -21,7 +21,7 @@ public enum UnifiedSearchHitKind
 public sealed record UnifiedSearchHit(UnifiedSearchHitKind Kind, string Text, int Row = -1, int SongId = 0, string Reference = "", LiveQueueItem? Item = null)
 {
     /// <summary>Whole chapters ("시 23"): shown in the preview only, and the keyboard stays where it is (a066).</summary>
-    public bool IsChapterOnly => Kind == UnifiedSearchHitKind.Bible && !Reference.Contains(':');
+    public bool IsChapterOnly => Kind == UnifiedSearchHitKind.Bible && UnifiedSearch.IsChapterOnly(Reference);
 
     public override string ToString() => Text;
 }

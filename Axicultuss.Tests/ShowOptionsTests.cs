@@ -28,6 +28,23 @@ public class ShowOptionsTests
         Assert.Equal("", pick.Apply("Ps 23:1"));
     }
 
+    // a066: the option saved off is turned on once (the marker written); after the marker an off stays off.
+    [Fact]
+    public void AutoTextOverflowIsTurnedOnOncePerProfile()
+    {
+        var store = new System.Collections.Generic.Dictionary<string, int> { ["AutoTextOverflow"] = 0 };
+        int Read(string name, int fallback) => store.TryGetValue(name, out int value) ? value : fallback;
+        void Save(string name, int value) => store[name] = value;
+
+        Assert.True(TextLayoutOptions.AutoTextOverflowAfterMigration(Read, Save));
+        Assert.Equal(1, store["AutoTextOverflow"]);
+        Assert.Equal(1, store[TextLayoutOptions.AutoTextOverflowDefaultOnMarker]);
+
+        store["AutoTextOverflow"] = 0; // the operator turns it off again
+        Assert.False(TextLayoutOptions.AutoTextOverflowAfterMigration(Read, Save));
+        Assert.Equal(0, store["AutoTextOverflow"]);
+    }
+
     [Fact]
     public void TheChordSizePercentComesBackAsSet()
     {

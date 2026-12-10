@@ -21,6 +21,28 @@ public class ModernIconSourceTests
         Assert.Equal(sourceIndex, row.ImageIndex);
     }
 
+    // a066: the collapse and expand buttons of the preview and the item settings panel, and the peek's pin.
+    [Theory]
+    [InlineData("chevron_left")]
+    [InlineData("chevron_right")]
+    [InlineData("panel_right_contract")]
+    [InlineData("panel_right_expand")]
+    [InlineData("pin")]
+    public void TheLiveViewToggleIconsRenderAt16And20(string name)
+    {
+        foreach (int size in new[] { 16, 20 })
+        {
+            using var icon = ModernIcons.Render(name, ModernIconStyle.Regular, size, Color.Black);
+            Assert.NotNull(icon);
+            Assert.Equal(size, icon.Width);
+            int inked = 0;
+            for (int x = 0; x < size; x++)
+                for (int y = 0; y < size; y++)
+                    if (icon.GetPixel(x, y).A > 0) inked++;
+            Assert.InRange(inked, size, size * size / 2);
+        }
+    }
+
     [Fact]
     public void SingleAndMultiplePathBibleIconsRenderAllLayers()
     {

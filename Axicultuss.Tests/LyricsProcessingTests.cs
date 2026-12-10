@@ -756,6 +756,52 @@ public class LyricsProcessingTests
         });
     }
 
+    // a066: with AutoTextOverflow on, one source line is one screen; a line that wraps into more display lines than fit at
+    // the format's size must be drawn smaller until it fits (it ran off the top and bottom of the slide).
+    [Theory]
+    [InlineData(120, 884, 316, 1.05)]
+    [InlineData(96, 1688, 790, 1.2)]
+    [InlineData(150, 884, 316, 1.0)]
+    public void AWrappedLongLineFitsItsSlideWithOverflowOn(int fontSize, int width, int height, double spacing)
+    {
+        OnSta(() =>
+        {
+            const string longLine = "복 있는 사람은 악인들의 꾀를 따르지 아니하며 죄인의 길에 서지 아니하며 오만한 자들의 자리에 앉지 아니하고";
+            const int folder = Gf.MAXSONGSFOLDERS - 1;
+            var song = new SongSettings { Type = "D", FolderNo = folder,
+                CompleteLyrics = longLine + "\r\n오직 여호와의 율법을 즐거워하여\r\n" + longLine + " " + longLine };
+            using var rows = song.LyricsAndNotationsList;
+            using var font = new Font("Malgun Gothic", fontSize);
+            song.Lyrics[0] = new SongLyrics { Font = font, FS_Font = font, FS_Width = width, FS_Height = height };
+            double savedSpacing = Gf.Folders[folder].FontSpacingFactor[0];
+            bool previousOverflow = Gf.TextLayout.AutoTextOverflow;
+            try
+            {
+                Gf.Folders[folder].FontSpacingFactor[0] = spacing;
+                Gf.TextLayout.AutoTextOverflow = true;
+                Gf.FormatDisplayLyrics(song, PrepareSlides: true, UseStoredSequence: false);
+                Assert.True(song.TotalSlides >= 3);
+                using var g = rows.CreateGraphics();
+                for (int slide = 1; slide <= song.TotalSlides; slide++)
+                {
+                    // As GetOneRegionHeight draws it: the first line's stored size, its "A" height times the spacing, per
+                    // display line.
+                    int first = song.Slide[slide, 1], last = song.Slide[slide, 2];
+                    float size = float.Parse(rows.Items[first].SubItems[4].Text.Split('>')[1]);
+                    using var drawn = new Font(font.Name, (int)size, font.Style);
+                    int lineHeight = (int)(g.MeasureString("A", drawn, new SizeF(width, 32000f)).Height * spacing);
+                    int lines = Enumerable.Range(first, last - first + 1).Sum(i => int.Parse(rows.Items[i].SubItems[4].Text.Split('>')[0]));
+                    Assert.True(lines * lineHeight <= height, $"slide {slide}: {lines} line(s) of {lineHeight} px at {size} pt in {height} px");
+                }
+            }
+            finally
+            {
+                Gf.Folders[folder].FontSpacingFactor[0] = savedSpacing;
+                Gf.TextLayout.AutoTextOverflow = previousOverflow;
+            }
+        });
+    }
+
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(true, false, false)]
