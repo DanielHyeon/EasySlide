@@ -7,7 +7,8 @@
         Background="{DynamicResource Brush.Surface.Page}" Foreground="{DynamicResource Brush.Text.Primary}"
         FontFamily="{DynamicResource Font.Primary}" FontSize="{DynamicResource Type.Body.FontSize}">
     <!-- How the app reaches its ATEM (a052): not at all, USB or Ethernet with an address, and the connection's state as
-         it is now. Not modal, as the caption settings window: the main window and the output column stay in use. -->
+         it is now; then (a077) what the app's captions put through the ATEM, a section the captions add (Extra). Not modal,
+         as the caption settings window: the main window and the output column stay in use. -->
     <Window.Resources>
         <Style x:Key="Hint" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
@@ -27,7 +28,8 @@
             <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />
         </Style>
     </Window.Resources>
-    <StackPanel Width="400" Margin="12">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+    <StackPanel Width="420" Margin="12">
         <TextBlock Text="{loc:Text AtemSettingsWindow.Way}" FontWeight="SemiBold" Margin="0,0,0,4" />
         <RadioButton x:Name="NotUsedChoice" GroupName="Mode" Content="{loc:Text AtemSettingsWindow.NotUsed}" />
         <RadioButton x:Name="UsbChoice" GroupName="Mode" Content="{loc:Text AtemSettingsWindow.Usb}" />
@@ -41,9 +43,11 @@
         <TextBlock Text="{loc:Text AtemSettingsWindow.Status}" FontWeight="SemiBold" Margin="0,12,0,4" />
         <TextBlock x:Name="StatusText" TextWrapping="Wrap" />
         <TextBlock x:Name="ErrorText" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="Collapsed" Foreground="{DynamicResource Brush.Live.Active}" />
+        <ContentControl x:Name="Extra" Margin="0,16,0,0" Focusable="False" IsTabStop="False" />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
             <Button x:Name="OkButton" MinWidth="80" MinHeight="28" IsDefault="True" Click="Ok_Click" Content="{loc:Text AtemSettingsWindow.Ok}" />
             <Button x:Name="CancelButton" MinWidth="80" MinHeight="28" Margin="8,0,0,0" IsCancel="True" Click="Cancel_Click" Content="{loc:Text AtemSettingsWindow.Cancel}" />
         </StackPanel>
     </StackPanel>
+    </ScrollViewer>
 </Window>

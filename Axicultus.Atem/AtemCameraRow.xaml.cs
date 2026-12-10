@@ -4,16 +4,18 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Shapes;
 
 namespace Axicultus.Atem;
 
 /// <summary>
 /// The ATEM camera buttons (a052): made by <see cref="AtemCameraSwitch"/>, which shows the connection's status on it and
-/// acts on its buttons; the host only places it.
+/// acts on its buttons; the host only places it, and (a077) hides its status dot while the caption tab, whose ATEM chip
+/// says the same, is shown.
 /// </summary>
 public partial class AtemCameraRow : UserControl
 {
-    /// <summary>The status's least room (DIP) beside cameras that show their names; in less they show only their numbers.</summary>
+    /// <summary>The least room (DIP) left beside cameras that show their names; in less they show only their numbers.</summary>
     internal const double StatusRoom = 40;
 
     private readonly Button[] _cameras;
@@ -40,8 +42,8 @@ public partial class AtemCameraRow : UserControl
 
     private static string CameraName(int camera) => AtemText.Format(nameof(AtemCameraRow), "Camera", camera);
 
-    // The names when the row holds them, "reconnect" and the status's first words (in this language and type size), else
-    // the numbers. Never the status: "reconnect" counts whether it is shown or not, so the cameras do not move with it.
+    // The names when the row holds them and "reconnect" (in this language and type size), else the numbers: "reconnect"
+    // counts whether it is shown or not, so the cameras do not move with it.
     // The accessible names and tool tips stay whole.
     private void ShowCaptions()
     {
@@ -50,7 +52,7 @@ public partial class AtemCameraRow : UserControl
         ReconnectButton.Visibility = Visibility.Visible; // (measured as when shown)
         var any = new Size(double.PositiveInfinity, double.PositiveInfinity);
         double names = Bar.Margin.Left + Bar.Margin.Right + StatusRoom;
-        foreach (var part in new FrameworkElement[] { CameraButtons, ReconnectButton, SettingsButton })
+        foreach (var part in new FrameworkElement[] { CameraButtons, ReconnectButton, SettingsButton, StatusDot })
         {
             part.Measure(any);
             names += part.DesiredSize.Width;
@@ -65,8 +67,10 @@ public partial class AtemCameraRow : UserControl
     {
         bool connected = status?.State == AtemState.Connected;
         string text = Describe(status);
-        StatusText.Text = text;
-        StatusText.ToolTip = text;
+        bool problem = status is { State: AtemState.Failed or AtemState.NotConnected };
+        StatusDot.SetResourceReference(Shape.FillProperty, connected ? "Brush.Status.Success" : problem ? "Brush.Status.Danger" : "Brush.Text.Tertiary");
+        StatusDot.ToolTip = problem ? AtemText.Get(nameof(AtemCameraRow), "Problem") + Environment.NewLine + text : text;
+        AutomationProperties.SetName(StatusDot, (string)StatusDot.ToolTip);
         for (int i = 0; i < _cameras.Length; i++)
         {
             var camera = _cameras[i];
@@ -80,8 +84,17 @@ public partial class AtemCameraRow : UserControl
         ReconnectButton.Visibility = status is { State: AtemState.Failed, Failure: not AtemFailure.InvalidAddress } ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    /// <summary>What the status line says (and the settings window).</summary>
-    internal static string Describe(AtemStatus? status) => status switch
+    /// <summary>
+    /// The status dot at the row's end (a077): shown on the live tab, hidden while the caption tab (its ATEM chip) is.
+    /// </summary>
+    public bool StatusDotShown
+    {
+        get => StatusDot.Visibility == Visibility.Visible;
+        set => StatusDot.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>What the status says (the dot's tool tip, the settings window and the caption tab's ATEM chip).</summary>
+    public static string Describe(AtemStatus? status) => status switch
     {
         null => AtemText.Get(nameof(AtemCameraRow), "NotUsed"),
         { State: AtemState.Connected } => AtemText.Get(nameof(AtemCameraRow), "Connected"),

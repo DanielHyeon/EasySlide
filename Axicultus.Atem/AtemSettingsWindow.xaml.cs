@@ -15,7 +15,15 @@ public partial class AtemSettingsWindow : Window
         _save = save;
         (settings.Mode switch { AtemMode.Usb => UsbChoice, AtemMode.Network => NetworkChoice, _ => NotUsedChoice }).IsChecked = true;
         AddressBox.Text = settings.Address;
+        MaxHeight = SystemParameters.WorkArea.Height; // (with a section added it may be taller than a small screen: it scrolls)
+        Closed += (_, _) => Extra.Content = null; // (the section is the captions' own: the next window takes it)
     }
+
+    /// <summary>A section of another library under the connection (a077: the captions' "ATEM captions" card).</summary>
+    public void AddSection(UIElement section) => Extra.Content = section;
+
+    /// <summary>The section added, if any.</summary>
+    public UIElement? Section => Extra.Content as UIElement;
 
     // The row's words, but for "not used" without its hint to the settings button (this is the window it opened).
     internal void ShowStatus(AtemStatus? status) =>

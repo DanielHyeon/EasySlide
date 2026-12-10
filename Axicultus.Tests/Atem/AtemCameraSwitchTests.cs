@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -208,8 +208,8 @@ public sealed class AtemCameraSwitchTests : IDisposable
         Assert.Null(run.Atem.Connection);
         Assert.All(Cameras(run.Row), camera => Assert.False(camera.IsEnabled));
         Assert.True(run.Row.SettingsButton.IsEnabled);
-        Assert.Equal(text, run.Row.StatusText.Text);
-        Assert.Equal(text, Tip(run.Row.StatusText));
+        Assert.Equal(text, AtemCameraRow.Describe(run.Atem.Status));
+        Assert.Equal(text, Tip(run.Row.StatusDot)); // (a077: the dot's tip at the row's end)
         Assert.Equal(Visibility.Collapsed, run.Row.ReconnectButton.Visibility);
         Assert.Contains(text, Tip(run.Row.Camera(1)));
         Assert.True(run.Log.IsEmpty, string.Join("\n", run.Log)); // (a run without ATEM writes nothing)
@@ -236,12 +236,12 @@ public sealed class AtemCameraSwitchTests : IDisposable
     {
         await Report(run.Connection, new(AtemState.Connected, AtemFailure.None, 2));
         await Report(run.Connection, new(state, failure, 0, "HRESULT 0x80040154"));
-        string text = run.Row.StatusText.Text;
+        string text = AtemCameraRow.Describe(run.Atem.Status);
         Assert.False(string.IsNullOrWhiteSpace(text));
         Assert.DoesNotContain("[", text); // (a missing text shows as [area.key])
         Assert.DoesNotContain("0x80040154", text); // (the detail is the log's)
         Assert.Equal(language == UiLanguage.Korean, HasHangul(text));
-        Assert.Equal(text, Tip(run.Row.StatusText));
+        Assert.EndsWith(text, Tip(run.Row.StatusDot));
         Assert.All(Cameras(run.Row), camera =>
         {
             Assert.False(camera.IsEnabled);
@@ -303,7 +303,7 @@ public sealed class AtemCameraSwitchTests : IDisposable
         Assert.Equal([false, true, false, false], Cameras(run.Row).Select(Pressed));
         Assert.Equal("송출 중", AutomationProperties.GetItemStatus(run.Row.Camera(2)));
         Assert.Equal("", AutomationProperties.GetItemStatus(run.Row.Camera(1)));
-        Assert.Equal("ATEM에 연결됨", run.Row.StatusText.Text);
+        Assert.Equal("ATEM에 연결됨", Tip(run.Row.StatusDot));
         Assert.Equal(Visibility.Collapsed, run.Row.ReconnectButton.Visibility);
         // changed on the switcher itself
         await Report(run.Connection, new(AtemState.Connected, AtemFailure.None, 4));
@@ -428,8 +428,8 @@ public sealed class AtemCameraSwitchTests : IDisposable
     // ---- width ----
 
     [Theory]
-    [InlineData(UiLanguage.Korean, "카메라")]
-    [InlineData(UiLanguage.English, "Camera")]
+    [InlineData(UiLanguage.Korean, "ATEM")] // (a077: "ATEM 1" to "ATEM 4" in both languages)
+    [InlineData(UiLanguage.English, "ATEM")]
     public Task ANarrowRowShowsOnlyTheNumbersAndKeepsTheNames(string language, string camera) => WithSwitch(async run =>
     {
         // connected, and failed with "reconnect" taking room too
@@ -451,17 +451,13 @@ public sealed class AtemCameraSwitchTests : IDisposable
                     Assert.Equal($"{camera} {n}", new ButtonAutomationPeer(button).GetName());
                     Assert.StartsWith($"{camera} {n}", Tip(button));
                 }
-                // The buttons are never cut while the status can give way; it is cut short with an ellipsis.
+                // The buttons and the status dot (a077) are never cut.
                 foreach (var button in Cameras(run.Row).Append(run.Row.SettingsButton).Append(run.Row.ReconnectButton))
                     Assert.True(Bounds(button, run.Row).Right <= width + 0.5, $"at {width} DIP: {AutomationProperties.GetName(button)} ends at {Bounds(button, run.Row).Right:0.#}");
+                Assert.True(Bounds(run.Row.StatusDot, run.Row).Right <= width + 0.5, $"at {width} DIP the status dot ends at {Bounds(run.Row.StatusDot, run.Row).Right:0.#}");
                 Assert.InRange(run.Row.ActualHeight, 32, 36);
             }
         }
-        Lay(run.Row, 240);
-        var full = new TextBlock { Text = run.Row.StatusText.Text, FontFamily = run.Row.StatusText.FontFamily, FontSize = run.Row.StatusText.FontSize };
-        full.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        Assert.Equal(TextTrimming.CharacterEllipsis, run.Row.StatusText.TextTrimming);
-        Assert.True(run.Row.StatusText.ActualWidth < full.DesiredSize.Width, $"the status {run.Row.StatusText.ActualWidth:0} of {full.DesiredSize.Width:0} DIP");
     }, Usb, language);
 
     // The cameras and the settings button are where the width puts them whatever the status (a click meant for "reconnect"
@@ -487,7 +483,8 @@ public sealed class AtemCameraSwitchTests : IDisposable
                 row.Show(status);
                 Lay(row, width);
                 row.UpdateLayout();
-                var bounds = fixedParts.Select(part => Bounds(part, row)).ToArray();
+                // (to a thousandth of a DIP: the star column's sum leaves noise of 1e-14 as the status changes)
+                var bounds = fixedParts.Select(part => Bounds(part, row)).Select(b => new Rect(Math.Round(b.X, 3), Math.Round(b.Y, 3), Math.Round(b.Width, 3), Math.Round(b.Height, 3))).ToArray();
                 first ??= bounds;
                 Assert.True(first.SequenceEqual(bounds), $"{language} {width} DIP, {status}: " +
                     string.Join(", ", fixedParts.Select((part, i) => $"{part.Content} {first[i].Left:0.#}-{first[i].Right:0.#} now {bounds[i].Left:0.#}-{bounds[i].Right:0.#}")));
@@ -636,7 +633,7 @@ public sealed class AtemCameraSwitchTests : IDisposable
         Assert.Single(run.Made);
         Assert.Null(run.Atem.Connection);
         Assert.Equal(AtemMode.NotUsed, AtemSettings.Read(_folder).Mode);
-        Assert.Equal("ATEM을 쓰지 않음 · ⚙에서 켜기", run.Row.StatusText.Text);
+        Assert.Equal("ATEM을 쓰지 않음 · ⚙에서 켜기", Tip(run.Row.StatusDot));
         Assert.All(Cameras(run.Row), camera => Assert.False(camera.IsEnabled || Pressed(camera)));
     }, Usb);
 
@@ -735,7 +732,7 @@ public sealed class AtemCameraSwitchTests : IDisposable
         Assert.Equal(1, run.Connection.Disposals);
         Assert.Null(run.Atem.Connection);
         Assert.All(Cameras(run.Row), camera => Assert.False(camera.IsEnabled || Pressed(camera)));
-        Assert.Equal(AtemCameraRow.Describe(new(AtemState.Failed, AtemFailure.Unexpected)), run.Row.StatusText.Text);
+        Assert.EndsWith(AtemCameraRow.Describe(new(AtemState.Failed, AtemFailure.Unexpected)), Tip(run.Row.StatusDot));
         Assert.Contains(run.Failures, line => line.Contains("no connection made"));
         // "reconnect" with no connection tries to make one again
         int tried = run.Failures.Count(line => line.Contains("no connection made"));

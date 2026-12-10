@@ -6,8 +6,9 @@
              Foreground="{DynamicResource Brush.Text.Primary}"
              FontFamily="{DynamicResource Font.Primary}" FontSize="{DynamicResource Type.Body.FontSize}"
              AutomationProperties.Name="{loc:Text AtemCameraRow.Name}">
-    <!-- The ATEM camera buttons under the caption strip (a052): the connection's state, "reconnect" when it applies, the
-         four cameras (the one on program pressed, as the switcher reports it) and the settings button. The resource keys
+    <!-- The ATEM camera buttons under the caption strip (a052): "reconnect" when it applies, the four cameras (the one on
+         program pressed, as the switcher reports it), the settings button and (a077, the live tab only: the caption tab's
+         ATEM chip says it there) a status dot whose tool tip has the connection's state. The resource keys
          are the caption strip's: the WPF app's theme gives them, Axicultuss the caption library's default look. None of
          the buttons takes the keyboard (a cut goes to air at once): a click leaves it where it was (the hosts add nothing). -->
     <UserControl.Resources>
@@ -63,19 +64,18 @@
     </UserControl.Resources>
 
     <Border Background="{DynamicResource Brush.Surface.Subtle}" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,0,0,1">
-        <!-- The cameras and the settings button sit where the width puts them, whatever the status: "reconnect" and the
-             status share what is left (clipped to it, the status cut short first), so a click meant for one of them never
-             lands on a camera that moved there. -->
+        <!-- The cameras and the settings button sit where the width puts them, whatever the status: "reconnect" has what is
+             left (clipped to it), so a click meant for it never lands on a camera that moved there. -->
         <Grid x:Name="Bar" Margin="6,3,3,2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <DockPanel x:Name="StatusArea" ClipToBounds="True" LastChildFill="True">
+            <DockPanel x:Name="StatusArea" ClipToBounds="True" LastChildFill="False">
                 <Button x:Name="ReconnectButton" DockPanel.Dock="Right" Style="{StaticResource RowButton}" Visibility="Collapsed" Click="Reconnect_Click"
                         Content="{loc:Text AtemCameraRow.Reconnect}" />
-                <TextBlock x:Name="StatusText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.Text.Secondary}" />
             </DockPanel>
             <StackPanel x:Name="CameraButtons" Grid.Column="1" Orientation="Horizontal" Margin="3,0,0,0">
                 <Button x:Name="Camera1" Style="{StaticResource Camera}" Click="Camera_Click" />
@@ -86,6 +86,9 @@
             <Button x:Name="SettingsButton" Grid.Column="2" Style="{StaticResource RowButton}" Margin="6,0,0,0" Padding="0" Click="Settings_Click"
                     Content="⚙" FontFamily="Segoe UI Symbol" FontSize="{DynamicResource Spacing.Icon.Menu}"
                     ToolTip="{loc:Text AtemCameraRow.Settings}" AutomationProperties.Name="{loc:Text AtemCameraRow.Settings}" />
+            <!-- (green: connected, red: not, grey: not used or connecting; the words in the tool tip, never the colour alone) -->
+            <Ellipse x:Name="StatusDot" Grid.Column="3" Width="10" Height="10" Margin="8,0,3,0" VerticalAlignment="Center"
+                     Fill="{DynamicResource Brush.Text.Tertiary}" ToolTipService.InitialShowDelay="200" />
         </Grid>
     </Border>
 </UserControl>

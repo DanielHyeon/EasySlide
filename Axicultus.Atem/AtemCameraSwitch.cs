@@ -36,11 +36,7 @@ public sealed class AtemCameraSwitch : IDisposable
         Stills = new AtemStillOutput(log);
         Row = new AtemCameraRow();
         Row.CameraPressed += camera => _ = Cut(camera);
-        Row.ReconnectPressed += () => Guard("reconnect", () =>
-        {
-            if (Connection is { } connection) connection.Reconnect();
-            else if (!_disposed) Connect(); // (none could be made: try again)
-        });
+        Row.ReconnectPressed += Reconnect;
         Row.SettingsPressed += () => Guard("open the settings", OpenSettings);
         Guard("prepare the row", () => _prepare?.Invoke(Row));
         Guard("read the settings", () => _settings = AtemSettings.Read(folder));
@@ -57,6 +53,24 @@ public sealed class AtemCameraSwitch : IDisposable
     public Window? SettingsWindow => _window;
 
     internal IAtemConnection? Connection { get; private set; }
+
+    /// <summary>The connection's status as last shown (null: ATEM not used, or no connection could be made).</summary>
+    public AtemStatus? Status { get; private set; }
+
+    /// <summary>The status changed (a077: the caption tab's ATEM chip). Raised on the UI thread.</summary>
+    public event Action? StatusChanged;
+
+    /// <summary>
+    /// Raised when the settings window is made, before it is shown (a077: the captions add their "ATEM captions" section).
+    /// </summary>
+    public event Action<AtemSettingsWindow>? SettingsOpening;
+
+    /// <summary>Tries the connection again ("reconnect" on the row, the caption tab's ATEM chip).</summary>
+    public void Reconnect() => Guard("reconnect", () =>
+    {
+        if (Connection is { } connection) connection.Reconnect();
+        else if (!_disposed) Connect(); // (none could be made: try again)
+    });
 
     /// <summary>How the settings window is shown (the tests show it without taking the activation).</summary>
     internal Action<Window> ShowSettings { get; set; } = window =>
@@ -105,8 +119,10 @@ public sealed class AtemCameraSwitch : IDisposable
         if (status is { } now && (now.State, now.Failure) != (_logged?.State, _logged?.Failure))
             _log($"{now.State} {now.Failure} {now.Detail}".TrimEnd(), now.State == AtemState.Failed);
         _logged = status;
+        Status = status;
         Row.Show(status);
         _window?.ShowStatus(status);
+        if (StatusChanged is { } changed) Guard("tell the status", changed);
     }
 
     private async Task Cut(int camera)
@@ -118,7 +134,8 @@ public sealed class AtemCameraSwitch : IDisposable
         catch (Exception e) { _log($"cut to camera {camera}: {e}", true); }
     }
 
-    internal void OpenSettings()
+    /// <summary>Opens the settings window (the row's ⚙, the caption tab's chip and tips), or brings the open one forward.</summary>
+    public void OpenSettings()
     {
         if (_disposed) return;
         if (_window is { } open)
@@ -127,6 +144,7 @@ public sealed class AtemCameraSwitch : IDisposable
             return;
         }
         var window = new AtemSettingsWindow(_settings, Save);
+        Guard("add the settings window's sections", () => SettingsOpening?.Invoke(window));
         Guard("prepare the settings window", () => _prepare?.Invoke(window));
         if (Window.GetWindow(Row) is { } main) window.Owner = main;
         else if (PresentationSource.FromVisual(Row) is HwndSource source) new WindowInteropHelper(window).Owner = GetAncestor(source.Handle, RootWindow); // (an ElementHost's form)
