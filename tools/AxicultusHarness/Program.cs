@@ -1359,6 +1359,78 @@ internal static partial class Program
     // caption tab Space is the caption's and Esc hides it while the show stays live; on the live tab Space turns the
     // output and the hidden caption tab follows it. Then (a041) a row's double-click in the main list sends that row and
     // its empty space nothing, and the library's double-click adds a song. Each check logs [CAPTIONTAB] PASS or FAIL.
+    // a076: under the caption tab as on the live tab: the grip and the preview item's slides over the next strip, all drawn,
+    // the strip's picture hidden. A thumbnail pressed as the mouse does picks the preview page only: nothing sent, the
+    // caption, its step and the keyboard kept (the thumbnail takes no keyboard there). One row and two.
+    private static async Task CaptionTabNextSlides(Axicultus.Wpf.Captions.CaptionConsole console, Axicultus.Wpf.Captions.CaptionSession captions,
+        LiveQueueItem? slidesRow, Action<bool, string> Check)
+    {
+        Ctx("captiontab next slides");
+        T Named<T>(string name) where T : class => (T)_main.FindName(name);
+        var host = Named<FrameworkElement>("CaptionHost");
+        var grip = Named<FrameworkElement>("nextSlidesGrip");
+        var scroll = Named<ScrollViewer>("nextSlidesScroll");
+        var slides = Named<ItemsControl>("nextSlides");
+        var strip = Named<FrameworkElement>("nextStrip");
+        var thumb = Named<FrameworkElement>("nextThumb");
+        Rect OnWindow(FrameworkElement e) => e.TransformToAncestor(_main).TransformBounds(new Rect(e.RenderSize));
+        bool Stacked()
+        {
+            if (!(host.IsVisible && grip.IsVisible && scroll.IsVisible && strip.IsVisible)) return false;
+            Rect h = OnWindow(host), g = OnWindow(grip), s = OnWindow(scroll), n = OnWindow(strip);
+            return Math.Abs(h.Bottom - g.Top) < 1 && Math.Abs(g.Bottom - s.Top) < 1 && Math.Abs(s.Bottom - n.Top) < 1;
+        }
+        string Rows() => $"tab {OnWindow(host)}, grip {(grip.IsVisible ? OnWindow(grip) : "hidden")}, slides {(scroll.IsVisible ? OnWindow(scroll) : "hidden")}, " +
+            $"strip {OnWindow(strip)}, strip picture {thumb.IsVisible}";
+        List<NextSlideThumb> Items() => [.. slides.Items.OfType<NextSlideThumb>()];
+        int Current() => _vm.PreviewLyricsPages.FirstOrDefault(p => p.IsCurrent)?.PageIndex ?? -1;
+        var watch = Stopwatch.StartNew();
+        while (_main.NextSlidesFillTime == null && watch.ElapsedMilliseconds < 60_000) await Idle(100);
+        await Settle(300);
+        int count = _vm.PreviewLyricsPages.Count;
+        bool drawn = slidesRow != null && _main.NextSlidesFillTime != null && count >= 3 && Items().Count == count
+            && Items().All(t => t.Image is System.Windows.Media.Imaging.BitmapSource);
+        SaveWindowPicture(_main, "captiontab-a076-slides.png");
+        Check(console.IsVisible && Stacked() && !thumb.IsVisible && drawn,
+            $"a076: under the caption tab the grip and the slides lie over the next strip, no strip picture ({Rows()}); {Items().Count} thumbnails for " +
+            $"'{_vm.PreviewPanelItem?.Title}' ({count} pages), all drawn ({_main.NextSlidesFillTime?.TotalMilliseconds:0} ms)");
+        if (!drawn) return;
+
+        console.ReleaseFocus(); // the keyboard in the caption tab, as F2 leaves it
+        await Settle(300);
+        string Kept() => $"{_vm.OutputItem?.Id}|{_vm.Session.Current.State}|{_vm.Session.Current.CurrentLyricsPageIndex}|{captions.Visible}|{captions.ReadyText}|" +
+            $"{captions.PublicText}|{console.StepStrip.SelectedIndex}|{console.IsKeyboardFocusWithin}|{(Keyboard.FocusedElement as FrameworkElement)?.Name}:{Keyboard.FocusedElement?.GetHashCode()}";
+        string before = Kept();
+        int target = Current() == 2 ? 0 : 2;
+        slides.UpdateLayout();
+        var button = VisualDescendants(slides.ItemContainerGenerator.ContainerFromIndex(target)).OfType<Button>().First();
+        // As the mouse presses it: the press (a button takes the keyboard there when it can), the release, then its click.
+        var press = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent };
+        button.RaiseEvent(press);
+        button.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Mouse.MouseUpEvent });
+        if (button.IsMouseCaptured) button.ReleaseMouseCapture();
+        bool keyboardTaken = button.IsKeyboardFocusWithin;
+        button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        await Settle(600);
+        bool picked = Current() == target && Items()[target].IsCurrent && Items().Count(t => t.IsCurrent) == 1;
+        string after = Kept();
+        Check(picked && after == before && !keyboardTaken && !button.Focusable,
+            $"a076: under the caption tab a press on thumbnail {target + 1} picks preview page {target + 1} ({picked}: now {Current() + 1}), takes no keyboard " +
+            $"(focusable {button.Focusable}, taken {keyboardTaken}) and changes nothing else (before '{Trim(before, 140)}', after '{Trim(after, 140)}')");
+
+        double tab = host.ActualHeight;
+        _vm.NextSlideRows = 2;
+        await Settle(700);
+        bool two = Stacked() && host.ActualHeight < tab - 1 && scroll.VerticalScrollBarVisibility == ScrollBarVisibility.Auto;
+        string twoRows = Rows();
+        SaveWindowPicture(_main, "captiontab-a076-two-rows.png");
+        _vm.NextSlideRows = 1;
+        await Settle(700);
+        bool one = Stacked() && Math.Abs(host.ActualHeight - tab) < 1 && scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Auto;
+        Check(two && one && Kept() == before,
+            $"a076: under the caption tab the slides go to two rows, the tab {tab:0} DIP -> shorter ({two}: {twoRows}), and back to one ({one}: tab {host.ActualHeight:0} DIP), nothing else changed");
+    }
+
     private static async Task CaptionTabPhase()
     {
         Ctx("captiontab");
@@ -1406,21 +1478,24 @@ internal static partial class Program
         {
             await Exec("OpenOutputCommand", null, 2000);
             _main.Activate();
+            // a076: a text row of three pages or more in the preview, picked on the live tab (nothing sent), for the next
+            // item's slides under the caption tab.
+            LiveQueueItem? slidesRow = null;
+            _main.ShowCaptionTab(false);
+            await Settle(500);
+            foreach (var candidate in _vm.Queue.Where(r => !LiveItemKindMatcher.IsPowerPoint(r.Kind) && !string.IsNullOrWhiteSpace(r.Lyrics)))
+            {
+                _vm.SelectedItem = candidate;
+                await Settle(600);
+                if (_vm.PreviewLyricsPages.Count >= 3) { slidesRow = candidate; break; }
+            }
             _main.ShowCaptionTab(true); // Output › Camera captions
             await Settle(1500);
             console = _main.CaptionTab!;
             Check(console.IsVisible && console.Strip.IsVisible && !liveColumn.IsVisible && console.ScreenMode.IsChecked == true && !captions.Visible,
                 "opened: the caption tab in the output column, following the screen, hidden " + State());
-            {
-                // a073 D3: the next strip stays under the caption tab with its picture (the slides hide with the live tab).
-                var nextStrip = (FrameworkElement)_main.FindName("nextStrip");
-                var nextThumb = (FrameworkElement)_main.FindName("nextThumb");
-                var host = (FrameworkElement)_main.FindName("CaptionHost");
-                double stripTop = nextStrip.TranslatePoint(new Point(0, 0), host).Y;
-                Check(nextStrip.IsVisible && nextThumb.IsVisible && stripTop >= host.ActualHeight - 1,
-                    $"a073: the next strip is under the caption tab ({nextStrip.IsVisible}, {stripTop:0} DIP below the tab's top, tab {host.ActualHeight:0} DIP) with its picture ({nextThumb.IsVisible})");
-            }
             SaveWindowPicture(_main, "captiontab-open.png");
+            await CaptionTabNextSlides(console, captions, slidesRow, Check);
 
             // a052: the ATEM camera buttons, not used in the copy (no atem.json): the row under the strip, its four cameras
             // off, only its settings button on. Nothing here presses one or opens the settings window.

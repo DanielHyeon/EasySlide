@@ -245,16 +245,24 @@ internal static partial class Program
             string outputAtStart = Gf.OutputItem.Type + Gf.OutputItem.ItemID;
             var nextStrip = Field<Panel>(form, "_nextStrip")!;
             var nextThumb = Field<PictureBox>(form, "_nextThumb")!;
+            var nextSlides = Field<FlowLayoutPanel>(form, "_nextSlides")!;
+            var nextGrip = Field<Panel>(form, "_nextSlidesGrip")!;
+            // a076: under the whole output column from the bottom: the next strip, the next item's slides, their grip.
+            bool SlidesOverStrip() => nextStrip.Visible && nextStrip.Parent == outputPanel && nextStrip.Bottom == outputPanel.ClientSize.Height
+                && nextSlides.Visible && nextSlides.Parent == outputPanel && nextSlides.Bottom == nextStrip.Top
+                && nextGrip.Visible && nextGrip.Parent == outputPanel && nextGrip.Bottom == nextSlides.Top;
+            string Rows() => $"grip {nextGrip.Visible} {nextGrip.Top}-{nextGrip.Bottom}, slides {nextSlides.Visible} {nextSlides.Top}-{nextSlides.Bottom}, " +
+                $"strip {nextStrip.Visible} {nextStrip.Top}-{nextStrip.Bottom} of {outputPanel.ClientSize.Height}, tab ends {tabHost.Bottom}, strip picture {nextThumb.Visible}";
             tabItem.PerformClick(); // (the menu item's handler: whether the key F2 reaches it from the WPF tab is a person's check)
             await Settle(1500);
             Check(form.CaptionTabShown && tabHost.Visible && !outputColumn.Visible && !previewColumn.Visible && console.IsVisible && console.ScreenMode.IsChecked == true
                     && Gf.OutputItem.Type + Gf.OutputItem.ItemID == outputAtStart,
                 $"the F2 menu item's handler (Output › 카메라 하단 자막, called, not the key) shows the caption tab in the output column, no preview column (a073), " +
                 $"following the screen, and puts nothing in the output column (before '{outputAtStart}', now '{Gf.OutputItem.Type}{Gf.OutputItem.ItemID}'): " + State());
-            // a073 D3: the next strip stays under the caption tab, at the foot of the output column, with its picture.
-            Check(nextStrip.Visible && nextStrip.Parent == outputPanel && nextStrip.Bottom == outputPanel.ClientSize.Height && tabHost.Bottom <= nextStrip.Top && nextThumb.Visible,
-                $"a073: the next strip is under the caption tab ({nextStrip.Visible}, strip {nextStrip.Top}-{nextStrip.Bottom} of {outputPanel.ClientSize.Height}, tab ends {tabHost.Bottom}) " +
-                $"with its picture ({nextThumb.Visible})");
+            // a076 (a073 D3): under the caption tab as on the live tab: the next item's slides and their grip over the next
+            // strip at the foot of the output column; the strip's picture hidden (the slides show the preview item).
+            Check(SlidesOverStrip() && tabHost.Bottom <= nextGrip.Top && !nextThumb.Visible,
+                "a076: the next item's slides and their grip lie under the caption tab, over the next strip, no strip picture: " + Rows());
             Picture(form, "f2");
             Describe(console, tabHost, "f2");
             Check(Sw.PresentationSource.FromVisual(console) is Sw.Interop.HwndSource tabWindow && Native.IsWindowVisible(tabWindow.Handle),
@@ -264,8 +272,8 @@ internal static partial class Program
             Check(obs.Connection == null, $"OBS is not connected (no obs.json in the copy): {console.ObsLabel.Text}");
             tabItem.PerformClick();
             await Settle(800);
-            Check(!form.CaptionTabShown && !tabHost.Visible && outputColumn.Visible && !console.IsVisible && nextStrip.Visible && !nextThumb.Visible,
-                $"the F2 menu item's handler again shows the live tab, the next strip without its picture (the slides show; {nextThumb.Visible}): " + State());
+            Check(!form.CaptionTabShown && !tabHost.Visible && outputColumn.Visible && !console.IsVisible && SlidesOverStrip() && outputColumn.Bottom <= nextGrip.Top && !nextThumb.Visible,
+                $"the F2 menu item's handler again shows the live tab, the slides in the same place, the next strip without its picture ({Rows()}): " + State());
             tabItem.PerformClick();
             await Settle(800);
             Check(form.CaptionTabShown && tabHost.Visible && !outputColumn.Visible, "and once more the caption tab: " + State());
@@ -299,6 +307,60 @@ internal static partial class Program
                             && !console.Status.Text.Contains(failedText) && !logged.Contains("send picked row"),
                         $"row {row + 1} picked on the live tab (in the preview then: {pickedInPreview}), a song opened in the preview ('{Trim(song, 30)}'), the caption tab " +
                         $"shown: the preview keeps the song, the row is not sent and no error is told or logged (log: '{Trim(logged, 80)}'): " + State());
+
+                    // a076: the song's slides under the caption tab as on the live tab, all drawn; a click on a thumbnail picks
+                    // the preview slide only (nothing sent; the caption tab's keyboard, pick, step and caption kept, a047's
+                    // row-pick send not run); a double click too; one row and two.
+                    Stage("captiontab next slides");
+                    {
+                        ImageCanvas[] Canvases() => [.. nextSlides.Controls.OfType<ImageCanvas>()];
+                        bool filled = await NextSlidesFilled(form, 60_000);
+                        await Settle(300);
+                        int count = Gf.PreviewItem.TotalSlides;
+                        bool drawn = filled && count >= 2 && Canvases().Length == count
+                            && Canvases().All(c => c.Visible && c.FileName.Contains("~NextSlide") && !c.FileName.Contains("Blank"));
+                        GalleryShot(form, "FrmMain-a076-captiontab", "a076: the caption tab with the preview item's slides over the next strip, as on the live tab");
+                        Check(form.CaptionTabShown && SlidesOverStrip() && tabHost.Bottom <= nextGrip.Top && !nextThumb.Visible && drawn,
+                            $"a076: under the caption tab the preview song's {Canvases().Length} thumbnails for its {count} slides are all drawn ({filled}, " +
+                            $"{form.NextSlidesFillTime?.TotalMilliseconds:0} ms) over the next strip: " + Rows());
+                        if (drawn)
+                        {
+                            var tabSteps = (CaptionConsoleViewModel)console.DataContext;
+                            string Kept() => $"{Gf.OutputItem.CurItemNo}:{Gf.OutputItem.Type}{Gf.OutputItem.ItemID}:{Gf.OutputItem.CurSlide}|{Gf.Show.Running}|{session.Visible}|" +
+                                $"{session.ReadyText}|{session.PublicText}|{host.Picked?.Id}|{tabSteps.CurrentStep?.Text}|{tabHost.ContainsFocus}|{SwInput.Keyboard.FocusedElement?.GetHashCode()}";
+                            string before = Kept();
+                            long slidesLogAt = AppLogLength();
+                            int target = Gf.PreviewItem.CurSlide == Math.Min(3, count) ? 1 : Math.Min(3, count);
+                            var canvas = Canvases()[target - 1];
+                            Mouse(canvas, "OnMouseUp", 1, canvas.Width / 2, canvas.Height / 2);
+                            await Settle(SystemInformation.DoubleClickTime + 300);
+                            bool picked = Gf.PreviewItem.CurSlide == target && Canvases().Count(c => c.IsDrawnSelected) == 1 && canvas.IsDrawnSelected;
+                            string after = Kept();
+                            int doubled = target == 1 ? 2 : target - 1;
+                            var otherCanvas = Canvases()[doubled - 1];
+                            typeof(Control).GetMethod("OnDoubleClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(otherCanvas, [EventArgs.Empty]);
+                            await Settle(SystemInformation.DoubleClickTime + 300);
+                            bool doublePicked = Gf.PreviewItem.CurSlide == doubled && otherCanvas.IsDrawnSelected;
+                            string slidesLogged = AppLogSince(slidesLogAt);
+                            Check(picked && doublePicked && after == before && Kept() == before && !canvas.Focused && !otherCanvas.Focused && !slidesLogged.Contains("send picked row"),
+                                $"a076: under the caption tab a click on thumbnail {target} picks preview slide {target} ({picked}), a double click on {doubled} picks it ({doublePicked}); " +
+                                $"nothing else changes (before '{Trim(before, 120)}', after '{Trim(Kept(), 120)}'): the output, the caption, the pick, the step and the keyboard " +
+                                $"(thumbnail focused: {canvas.Focused || otherCanvas.Focused}); no row-pick send logged ('{Trim(slidesLogged, 80)}'): " + State());
+                            int tabHeight = tabHost.Height;
+                            form.SetNextSlideRows(2);
+                            await Settle(600);
+                            bool two = form.NextSlideRows == 2 && nextSlides.WrapContents && tabHost.Height < tabHeight && SlidesOverStrip() && tabHost.Bottom <= nextGrip.Top
+                                && outputColumn.Bounds == tabHost.Bounds;
+                            GalleryShot(form, "FrmMain-a076-captiontab-two-rows", "a076: the caption tab with the next item's slides in two rows");
+                            string twoRows = Rows();
+                            form.SetNextSlideRows(1);
+                            await Settle(600);
+                            bool one = form.NextSlideRows == 1 && !nextSlides.WrapContents && tabHost.Height == tabHeight && SlidesOverStrip() && outputColumn.Bounds == tabHost.Bounds;
+                            Check(two && one && Kept() == before,
+                                $"a076: under the caption tab the slides go to two rows (the tab {tabHeight} -> shorter: {two}; {twoRows}) and back to one ({one}: tab {tabHost.Height}), " +
+                                $"the hidden output column keeping the tab's bounds, nothing else changed: " + State());
+                        }
+                    }
                     // the operator's next pick goes as before: the app's own click loads it into the preview, the tab sends it
                     int next = Enumerable.Range(0, list.Items.Count).FirstOrDefault(i => i != row && RowId(i) is { Length: > 0 } id && id[0] is 'T' or 'D' && !InOutput(i), -1);
                     list.Focus();
