@@ -34,6 +34,9 @@ public sealed class AtemStillOutputTests
         public readonly SemaphoreSlim Released = new(0);
         public int Reconnects;
         public volatile byte[]? LastPixels; // the last picture uploaded
+        public volatile AtemVideoSize Size = new(1920, 1080);
+        public volatile bool ApplyFails; // a keyer is not set
+        public TaskCompletionSource? HoldNextOnAir; // the next on-air call waits for it
 
         public AtemStatus Status => _status;
         public event EventHandler<AtemStatus>? StatusChanged;
@@ -57,7 +60,7 @@ public sealed class AtemStillOutputTests
 
         private bool Up => _status.State == AtemState.Connected;
 
-        public Task<AtemVideoSize?> ReadVideoSizeAsync() => Answer<AtemVideoSize?>(null, () => Up ? new(1920, 1080) : null);
+        public Task<AtemVideoSize?> ReadVideoSizeAsync() => Answer<AtemVideoSize?>(null, () => Up ? Size : null);
         public Task<string?[]?> ReadStillNamesAsync() => Answer(null, () => Up ? (string?[]?)Names.ToArray() : null);
         public Task<AtemPlayerSource?> ReadPlayerSourceAsync() => Answer<AtemPlayerSource?>(null, () => Up ? Player : null);
         public Task<AtemKeyerState?> ReadKeyerAsync(AtemKeyer keyer) => Answer(null, () => Up ? Keyers[keyer] : null);
@@ -70,11 +73,18 @@ public sealed class AtemStillOutputTests
 
         public Task<bool> ApplyKeyerAsync(AtemKeyer keyer, AtemKeyerState state) => Answer($"{keyer} fill {state.Fill} key {state.Cut} premultiplied {state.PreMultiplied} type {state.Type:X}", () =>
         {
+            if (ApplyFails) return false;
             Keyers[keyer] = state with { OnAir = Keyers[keyer].OnAir };
             return Up;
         });
 
-        public Task<bool> SetOnAirAsync(AtemKeyer keyer, bool onAir, bool auto) => Answer($"{keyer} {(onAir ? "on" : "off")} air{(auto ? " auto" : "")}", () =>
+        public async Task<bool> SetOnAirAsync(AtemKeyer keyer, bool onAir, bool auto)
+        {
+            if (Interlocked.Exchange(ref HoldNextOnAir, null) is { } hold) await hold.Task;
+            return await SetOnAir(keyer, onAir, auto);
+        }
+
+        private Task<bool> SetOnAir(AtemKeyer keyer, bool onAir, bool auto) => Answer($"{keyer} {(onAir ? "on" : "off")} air{(auto ? " auto" : "")}", () =>
         {
             Keyers[keyer] = Keyers[keyer] with { OnAir = onAir };
             return Up;
@@ -85,6 +95,7 @@ public sealed class AtemStillOutputTests
             Log.Enqueue($"upload {index + 1} {name}");
             Assert.Equal(width * height * 4, pixels.Length);
             LastPixels = pixels;
+            if ((width, height) != (Size.Width, Size.Height)) return "the frame is not the video mode's size";
             if (HoldUploads) await Released.WaitAsync();
             await Task.Yield();
             if (!Up) return "not connected";
@@ -450,4 +461,83 @@ public sealed class AtemStillOutputTests
             Assert.NotEqual(name, output.Name(Page(2)));
         });
     }
+
+    // A release cut short (the app ends while the keyer goes off air) leaves the keyer owed: the end puts it all back.
+    [Fact]
+    public Task AReleaseCutShortIsFinishedWhenTheAppEnds() => With(async run =>
+    {
+        run.Output.Show(true, Page(1), [], onAir: true);
+        await Until(() => run.Output.Status.State == AtemStillState.Ready && run.Atem.Keyers[AtemKeyer.Downstream1].OnAir, "on air");
+        var hold = new TaskCompletionSource();
+        run.Atem.HoldNextOnAir = hold;
+
+        run.Output.Show(false, null, [], onAir: false);
+        await Until(() => run.Atem.HoldNextOnAir == null, "the release began");
+        run.Output.Dispose();
+        hold.SetResult();
+
+        Assert.Equal(OperatorsDownstream, run.Atem.Keyers[AtemKeyer.Downstream1]);
+        Assert.Equal(new AtemPlayerSource(AtemSdkValues.PlayerSourceStill, 2), run.Atem.Player);
+    });
+
+    // A set-up that fails part way (taken off air, not set) is tried again; the original stays the first reading.
+    [Fact]
+    public Task ASetUpThatFailedPartWayKeepsTheOriginal() => With(async run =>
+    {
+        run.Atem.Keyers[AtemKeyer.Downstream1] = OperatorsDownstream with { OnAir = true };
+        run.Atem.ApplyFails = true;
+
+        run.Output.Show(true, Page(1), [], onAir: false);
+        await run.Is(AtemStillState.Failed);
+        Assert.False(run.Atem.Keyers[AtemKeyer.Downstream1].OnAir);
+        await Until(() => run.Atem.Calls().Count(call => call.StartsWith("Downstream1 fill", StringComparison.Ordinal)) >= 2, "tried again");
+        run.Atem.ApplyFails = false;
+        await run.Is(AtemStillState.Ready);
+
+        run.Output.Show(false, null, [], onAir: false);
+        await run.Settled();
+        Assert.Equal(OperatorsDownstream with { OnAir = true }, run.Atem.Keyers[AtemKeyer.Downstream1]);
+    });
+
+    // Turned off while the set-up keeps failing, what it changed is put back all the same.
+    [Fact]
+    public Task TurnedOffAfterAFailedSetUpTheKeyerIsPutBack() => With(async run =>
+    {
+        run.Atem.Keyers[AtemKeyer.Downstream1] = OperatorsDownstream with { OnAir = true };
+        run.Atem.ApplyFails = true;
+        run.Output.Show(true, Page(1), [], onAir: false);
+        await run.Is(AtemStillState.Failed);
+
+        run.Atem.ApplyFails = false;
+        run.Output.Show(false, null, [], onAir: false);
+        await run.Settled();
+        Assert.Equal(OperatorsDownstream with { OnAir = true }, run.Atem.Keyers[AtemKeyer.Downstream1]);
+    });
+
+    [Fact]
+    public Task AVideoModeChangedWhileConnectedIsReadAgain() => With(async run =>
+    {
+        run.Output.Show(true, Page(1), [], onAir: false);
+        await run.Is(AtemStillState.Ready);
+        run.Atem.Size = new(1280, 720);
+
+        run.Output.Show(true, Page(2), [], onAir: false);
+        await run.Settled();
+
+        Assert.Equal(AtemStillState.Ready, run.Output.Status.State);
+        Assert.Equal(1280 * 720 * 4, run.Atem.LastPixels!.Length);
+        Assert.Empty(run.Failures);
+    });
+
+    [Fact]
+    public Task AFailureThatKeepsComingBackIsLoggedOnce() => With(async run =>
+    {
+        run.Output.Settings = new AtemStillSettings(First: 21, Last: 22); // (the fake has 20 stills)
+        run.Output.Show(true, Page(1), [], onAir: false);
+        await run.Is(AtemStillState.Failed);
+        await Task.Delay(600); // (tried again every 100 ms)
+
+        Assert.Single(run.Failures);
+        Assert.Equal(AtemStillState.Failed, run.Output.Status.State);
+    });
 }

@@ -317,4 +317,20 @@ public sealed class CaptionAtemPoolTests
         Assert.True(wheel.Handled);
         Assert.Equal(11, session.Style.PoolFirst);
     });
+
+    // A media pool kept from a host that had one, in a host that has only the key screen: the key screen again (else nothing
+    // would choose it back).
+    [Fact]
+    public Task AHostWithoutTheMediaPoolTakesTheKeyScreen() => FakeCaptionHost.WithConsole(async (console, session, _, _) =>
+        {
+            Assert.Equal(CaptionStyle.ScreenMethod, session.Style.KeyMethod);
+            Assert.Equal(Visibility.Collapsed, console.Settings.KeyMethods.Visibility);
+            Assert.Equal(CaptionText.Get("CaptionConsole", "ToKey"), console.ToKey.Content);
+            await Task.CompletedTask;
+        },
+        keyScreen: session =>
+        {
+            session.SetStyle(session.Style with { KeyMethod = CaptionStyle.PoolMethod });
+            return new CaptionKeyScreen(session, () => null, () => [], null, () => [CaptionKeyScreenTests.Operator], _ => new Nothing());
+        });
 }

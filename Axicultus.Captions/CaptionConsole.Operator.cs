@@ -230,7 +230,12 @@ public partial class CaptionConsole
         Settings.KeyGreen.Checked += (_, _) => PickKey(style => style with { KeyColor = CaptionStyle.GreenKey });
         Settings.KeyBlack.Checked += (_, _) => PickKey(style => style with { KeyColor = CaptionStyle.BlackKey });
         _pool = _host.AtemPool;
-        if (_pool == null) Settings.KeyMethods.Visibility = Visibility.Collapsed;
+        if (_pool == null)
+        {
+            Settings.KeyMethods.Visibility = Visibility.Collapsed;
+            // (a media pool kept from a run of a host that had one: this one only has the key screen, and no way to choose it)
+            if (_captions.Style.KeyMethod == CaptionStyle.PoolMethod) _captions.SetStyle(_captions.Style with { KeyMethod = CaptionStyle.ScreenMethod });
+        }
         else
         {
             _pool.Changed += KeyScreenChanged;

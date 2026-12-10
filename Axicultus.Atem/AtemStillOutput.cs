@@ -76,6 +76,7 @@ public sealed class AtemStillOutput : IDisposable
     private bool? _keyerOnAir;
     private AtemKeyer? _taken; // the keyer set up on this connection
     private string? _failure;
+    private string? _failureLogged; // (a failure that keeps coming back is logged once, until something works)
 
     // what was there before: put back on release (kept across connections until then)
     private readonly HashSet<AtemKeyer> _owed = []; // keyers set by this destination and not put back yet
@@ -232,25 +233,20 @@ public sealed class AtemStillOutput : IDisposable
         ShowStatus();
         if (_pool is not { } pool || !_connected) return;
         foreach (var keyer in _owed.Where(keyer => !_active || keyer != _settings.Keyer).ToList())
-        {
-            await Release(pool, keyer, session);
-            if (session != _session || _disposed) return;
-        }
+            if (!await Release(pool, keyer, session)) return;
         if (!_active) return;
         if (_failure != null) return; // (until the retry or the next change)
         var keyerNow = _settings.Keyer;
-        if (_size == null)
+        // The video mode and the stills each time: the operator may change the mode, or clear or replace a still.
+        var size = await pool.ReadVideoSizeAsync();
+        if (Stale()) return;
+        if (size == null)
         {
-            var size = await pool.ReadVideoSizeAsync();
-            if (Stale()) return;
-            if (size == null)
-            {
-                Fail("the video mode could not be read");
-                return;
-            }
-            _size = size;
+            Fail("the video mode could not be read");
+            return;
         }
-        var names = await pool.ReadStillNamesAsync(); // (each time: someone may have cleared or replaced a still)
+        _size = size;
+        var names = await pool.ReadStillNamesAsync();
         if (Stale()) return;
         if (names == null)
         {
@@ -300,6 +296,7 @@ public sealed class AtemStillOutput : IDisposable
         }
         else if (_keyerOnAir != false && !await OnAir(pool, keyerNow, false, _settings.Auto, session)) return;
         SetStatus(new(AtemStillState.Ready));
+        _failureLogged = null;
         // The next pages, one at a time: the current one may change meanwhile.
         foreach (var (still, name) in wanted.Skip(_current != null ? 1 : 0))
         {
@@ -357,12 +354,14 @@ public sealed class AtemStillOutput : IDisposable
         }
         var ours = new AtemKeyerState(AtemSdkValues.MediaPlayer1Fill, AtemSdkValues.MediaPlayer1Key, true, false,
             keyer == AtemKeyer.Upstream1 ? AtemSdkValues.KeyTypeLuma : 0);
-        if (state with { OnAir = false } != ours) _originals[keyer] = state;
+        // The first reading is the original until it is put back: a try after a part-done one reads what this changed.
+        if (state with { OnAir = false } != ours) _originals.TryAdd(keyer, state);
         var player = await pool.ReadPlayerSourceAsync();
         if (session != _session || _disposed) return false;
         if (player is { } source && !(source.Type == AtemSdkValues.PlayerSourceStill && slots.Contains((int)source.Index)
             && _names![source.Index]?.StartsWith(NamePrefix, StringComparison.Ordinal) == true))
             _originalPlayer ??= source;
+        _owed.Add(keyer); // (before anything is changed: put back even if the set-up fails part way)
         _keyerOnAir = state.OnAir;
         if (state.OnAir && !await OnAir(pool, keyer, false, false, session)) return false;
         bool set = await pool.ApplyKeyerAsync(keyer, ours);
@@ -373,7 +372,6 @@ public sealed class AtemStillOutput : IDisposable
             return false;
         }
         _taken = keyer;
-        _owed.Add(keyer);
         _log($"media pool: {keyer} set (it was fill {state.Fill}, key {state.Cut}, premultiplied {state.PreMultiplied}, on air {state.OnAir})", false);
         return true;
     }
@@ -392,35 +390,50 @@ public sealed class AtemStillOutput : IDisposable
         return true;
     }
 
-    /// <summary>Off air, then the keyer and media player 1 as they were.</summary>
-    private async Task Release(IAtemMediaPool pool, AtemKeyer keyer, int session)
+    /// <summary>
+    /// Off air, then the keyer and media player 1 as they were; false when it was not all done (the keyer stays owed: put back
+    /// at the end, or on the next connection, or tried again shortly when a call failed).
+    /// </summary>
+    private async Task<bool> Release(IAtemMediaPool pool, AtemKeyer keyer, int session)
     {
-        var steps = ReleaseSteps(pool, keyer);
         if (_taken == keyer) (_taken, _keyerOnAir, _playerSlot) = (null, null, -1);
-        foreach (var step in steps)
+        foreach (var step in ReleaseSteps(pool, keyer))
         {
-            if (!await step() && session == _session) _log($"media pool: {keyer} was not all put back", true);
-            if (session != _session || _disposed) return;
+            bool done = await step();
+            if (session != _session || _disposed) return false;
+            if (!done)
+            {
+                _log($"media pool: {keyer} was not all put back; trying again", true);
+                _retry.Stop();
+                _retry.Interval = RetryAfter;
+                _retry.Start();
+                return false;
+            }
         }
+        Released(keyer);
         _log($"media pool: {keyer} put back", false);
+        return true;
     }
 
-    // Each step starts its call when invoked; the keyer is no longer owed, and its original forgotten, once its steps are made.
+    // Each step starts its call when invoked.
     private List<Func<Task<bool>>> ReleaseSteps(IAtemMediaPool pool, AtemKeyer keyer)
     {
-        _owed.Remove(keyer);
         var steps = new List<Func<Task<bool>>> { () => pool.SetOnAirAsync(keyer, false, false) };
-        if (_originals.Remove(keyer, out var original))
+        if (_originals.TryGetValue(keyer, out var original))
         {
             steps.Add(() => pool.ApplyKeyerAsync(keyer, original));
             if (original.OnAir) steps.Add(() => pool.SetOnAirAsync(keyer, true, false));
         }
-        if (_originalPlayer is { } player)
-        {
-            _originalPlayer = null;
-            steps.Add(() => pool.SetPlayerSourceAsync(player));
-        }
+        if (_originalPlayer is { } player) steps.Add(() => pool.SetPlayerSourceAsync(player));
         return steps;
+    }
+
+    // Put back: no longer owed, and what was there forgotten (the next set-up reads it again).
+    private void Released(AtemKeyer keyer)
+    {
+        _owed.Remove(keyer);
+        _originals.Remove(keyer);
+        _originalPlayer = null;
     }
 
     /// <summary>
@@ -437,8 +450,13 @@ public sealed class AtemStillOutput : IDisposable
         try
         {
             var calls = steps.Select(step => step()).ToArray();
-            if (!Task.WaitAll(calls, ReleaseWait) || calls.Any(call => !call.Result)) _log($"media pool: {string.Join(", ", keyers)} not all put back", true);
-            else _log($"media pool: {string.Join(", ", keyers)} put back", false);
+            if (!Task.WaitAll(calls, ReleaseWait) || calls.Any(call => !call.Result))
+                _log($"media pool: {string.Join(", ", keyers)} not all put back (kept for the next connection)", true);
+            else
+            {
+                keyers.ForEach(Released);
+                _log($"media pool: {string.Join(", ", keyers)} put back", false);
+            }
         }
         catch (Exception e) { _log($"media pool: put {string.Join(", ", keyers)} back: {e}", true); }
     }
@@ -453,7 +471,8 @@ public sealed class AtemStillOutput : IDisposable
 
     private void Fail(string detail)
     {
-        if (_failure != detail) _log($"media pool: {detail}", true);
+        if (_failureLogged != detail) _log($"media pool: {detail}", true);
+        _failureLogged = detail;
         _failure = detail;
         SetStatus(new(AtemStillState.Failed, detail));
         _retry.Stop();
