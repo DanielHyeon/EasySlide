@@ -838,15 +838,17 @@ namespace Axicultus;
 			}
 		}
 
-		private bool PrepareThumbnail(FileInfo file)
+		// The raster from the file, or from the picture just saved there (a070: not decoded back from the file).
+		private bool PrepareThumbnail(FileInfo file, Image picture = null)
 		{
 			bool cached = _thumbnailContent != null && MatchesCachedVersion(file);
 			if (cached && TryGetThumbnailSize(_sourceSize, out Size cachedSize)
 				&& _thumbnailContent.Size == cachedSize && _contentBounds == ContentBounds(cachedSize, _sourceSize))
 				return true;
 
-			using var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-			using var source = DecodeThumbnail(stream);
+			using var stream = picture == null ? new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete) : null;
+			using var decoded = picture == null ? DecodeThumbnail(stream) : null;
+			Image source = picture ?? decoded;
 			Size sourceSize = source.Size;
 			if (!TryGetThumbnailSize(sourceSize, out Size size))
 				return false;
@@ -877,7 +879,14 @@ namespace Axicultus;
 			return true;
 		}
 
-    public bool CalculateImage()
+		/// <summary>The picture just saved at FileName (BuildImageThumbnail) shown now, without reading the file back on
+		/// the next paint (a070: the next slides).</summary>
+		internal void ShowPicture(Image picture)
+		{
+			if (!IsImageReady) CalculateImage(picture);
+		}
+
+    public bool CalculateImage(Image picture = null)
 		{
 			try
 			{
@@ -922,7 +931,7 @@ namespace Axicultus;
 					return false;
 				}
 
-				if (!PrepareThumbnail(new FileInfo(FileName)))
+				if (!PrepareThumbnail(new FileInfo(FileName), picture))
 					return false;
 				DrawThumbnail();
 				IsImageReady = true;
