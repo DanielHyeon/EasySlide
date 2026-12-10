@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Axicultus.Wpf.Tests.Shell;
 
-// a066 mirrored in a065: the collapsed panel and preview (peek, pin, Ctrl+[ / Ctrl+]), the next strip's "live now",
+// a066 mirrored in a065: the collapsed panel (peek, pin, Ctrl+]; a073: no preview column), the next strip's "live now",
 // the preview picture beside the live one, one send per F11 press, and F11 after a preview that is no order row.
 public partial class MainViewModelTests
 {
@@ -29,36 +29,24 @@ public partial class MainViewModelTests
         sut.IsPreviewFormatMode.Should().BeTrue("the rail's 서식 button opens that page");
         settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown).Should().BeFalse("a peek is not saved");
 
-        sut.OpenPreviewPeek();
-        sut.IsPreviewPeekOpen.Should().BeFalse("the preview is pinned open");
-        sut.TogglePreviewPane(); // Ctrl+[
-        sut.IsItemSettingsPeekOpen.Should().BeFalse("Ctrl+[ closes an open peek");
-        sut.OpenItemSettingsPeek();
-        sut.OpenPreviewPeek();
-        sut.IsPreviewPeekOpen.Should().BeTrue();
-        sut.IsItemSettingsPeekOpen.Should().BeFalse("one peek at a time");
-
-        sut.PinPeek();
-        sut.IsPreviewPaneShown.Should().BeTrue();
-        sut.IsPeekOpen.Should().BeFalse();
-        settings.Get(AxicultusSettingKeys.MainPreviewPaneShown).Should().BeTrue("pinned is saved");
-
-        sut.OpenItemSettingsPeek(PreviewPanelMode.Text);
         sut.ClosePeek();
         sut.IsItemSettingsBodyShown.Should().BeFalse();
+        sut.OpenItemSettingsPeek(PreviewPanelMode.Text);
+        sut.PinPeek();
+        sut.IsItemSettingsPanelShown.Should().BeTrue();
+        sut.IsPeekOpen.Should().BeFalse();
+        settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown).Should().BeTrue("pinned is saved");
     }
 
     [Fact]
-    public void Collapsed_TheNextSlides_ShowWhileThePreviewIsCollapsed_InOneRowOrTwo_Saved()
+    public void Collapsed_TheNextSlides_AlwaysShow_InOneRowOrTwo_Saved()
     {
         using var temp = TempSettingsFolder.Create();
         var settings = temp.CreateSettings();
         using (var first = CreateSut(settings: settings))
         {
             first.NextSlideRows.Should().Be(1, "one row by default");
-            first.IsNextSlidesShown.Should().BeFalse("the preview column is open");
-            first.IsPreviewPaneShown = false;
-            first.IsNextSlidesShown.Should().BeTrue();
+            first.IsNextSlidesShown.Should().BeTrue("a073: no preview column");
             first.NextSlideRows = 3;
             first.NextSlideRows.Should().Be(2, "two rows at most");
         }

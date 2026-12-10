@@ -92,23 +92,24 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public void LiveView_ThePanelAndPreviewStatesAreSaved()
+    public void LiveView_ThePanelStateIsSaved_AnOldPreviewStateIsKeptButNotRead()
     {
         using var temp = TempSettingsFolder.Create();
+        // a073: a settings file from before, the preview column collapsed (a066), is read by a new start.
+        temp.CreateSettings().Set(AxicultusSettingKeys.MainPreviewPaneShown, false);
         var settings = temp.CreateSettings();
+        settings.Get(AxicultusSettingKeys.MainPreviewPaneShown).Should().BeFalse("the old file holds it");
         using (var first = CreateSut(settings: settings))
         {
             first.IsItemSettingsPanelShown.Should().BeTrue("expanded by default");
-            first.IsPreviewPaneShown.Should().BeTrue();
+            first.IsNextSlidesShown.Should().BeTrue("a073: no preview column, the next slides always show");
             first.IsItemSettingsPanelShown = false;
-            first.IsPreviewPaneShown = false;
         }
 
         using var again = CreateSut(settings: settings);
         again.IsItemSettingsPanelShown.Should().BeFalse();
-        again.IsPreviewPaneShown.Should().BeFalse();
-        again.IsSessionNotesShown = true;
-        again.IsPreviewPaneShown.Should().BeFalse("a073 D2: the memo shows under the worship order, not over the preview");
+        again.IsNextSlidesShown.Should().BeTrue();
+        settings.Get(AxicultusSettingKeys.MainPreviewPaneShown).Should().BeFalse("not read, and not deleted");
     }
 
     [Fact]

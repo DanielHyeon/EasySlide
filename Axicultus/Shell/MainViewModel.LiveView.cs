@@ -27,22 +27,20 @@ public sealed record UnifiedSearchHit(UnifiedSearchHitKind Kind, string Text, in
 }
 
 /// <summary>
-/// The live view of the main window (a065; a062 in the WinForms app): the item settings panel and the preview column
-/// (collapsible, the state saved), the panel's live badge, the next-item strip and the unified search (Ctrl+K).
+/// The live view of the main window (a065; a062 in the WinForms app): the item settings panel (collapsible, the state
+/// saved), the panel's live badge, the next-item strip and the unified search (Ctrl+K). a073: no preview column.
 /// </summary>
 public sealed partial class MainViewModel
 {
     [ObservableProperty] private bool _isItemSettingsPanelShown = true;
-    [ObservableProperty] private bool _isPreviewPaneShown = true;
-    // The worship-order memo over the preview picture (the button in the worship-order header).
+    // The worship-order memo under the worship order (the button in the worship-order header).
     [ObservableProperty] private bool _isSessionNotesShown;
 
     private Task<IReadOnlyList<Data.SongSummary>>? _unifiedSearchSongs; // read once per opening of the box, off the UI thread
 
-    // a066: a collapsed panel or preview opens over the live view (peek) from its rail, without moving the live view.
+    // a066: the collapsed panel opens over the live view (peek) from its rail, without moving the live view.
     [ObservableProperty] private bool _isItemSettingsPeekOpen;
-    [ObservableProperty] private bool _isPreviewPeekOpen;
-    // a066: under the collapsed preview, the next item's slides in one row (the default) or two.
+    // a066: under the live picture, the next item's slides in one row (the default) or two.
     [ObservableProperty] private int _nextSlideRows = 1;
 
     partial void OnIsItemSettingsPanelShownChanged(bool value)
@@ -52,23 +50,9 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(IsItemSettingsBodyShown));
     }
 
-    partial void OnIsPreviewPaneShownChanged(bool value)
-    {
-        if (!_isApplyingOperationalSettings) _settings.Set(AxicultusSettingKeys.MainPreviewPaneShown, value);
-        IsPreviewPeekOpen = false;
-        OnPropertyChanged(nameof(IsNextSlidesShown));
-    }
-
     partial void OnIsItemSettingsPeekOpenChanged(bool value)
     {
-        if (value) IsPreviewPeekOpen = false; // one peek at a time
         OnPropertyChanged(nameof(IsItemSettingsBodyShown));
-        OnPropertyChanged(nameof(IsPeekOpen));
-    }
-
-    partial void OnIsPreviewPeekOpenChanged(bool value)
-    {
-        if (value) IsItemSettingsPeekOpen = false;
         OnPropertyChanged(nameof(IsPeekOpen));
     }
 
@@ -82,10 +66,10 @@ public sealed partial class MainViewModel
     /// <summary>The panel's pages are on screen: pinned open, or opened over the live view.</summary>
     public bool IsItemSettingsBodyShown => IsItemSettingsPanelShown || IsItemSettingsPeekOpen;
 
-    public bool IsPeekOpen => IsItemSettingsPeekOpen || IsPreviewPeekOpen;
+    public bool IsPeekOpen => IsItemSettingsPeekOpen;
 
-    /// <summary>The next item's slides under the live picture: with the preview column collapsed.</summary>
-    public bool IsNextSlidesShown => !IsPreviewPaneShown;
+    /// <summary>The next item's slides under the live picture: always (a073, no preview column).</summary>
+    public bool IsNextSlidesShown => true;
 
     /// <summary>Opens the collapsed panel over the live view, on the given page when one is given (the rail's buttons).</summary>
     public void OpenItemSettingsPeek(PreviewPanelMode? page = null)
@@ -94,23 +78,13 @@ public sealed partial class MainViewModel
         if (!IsItemSettingsPanelShown) IsItemSettingsPeekOpen = true;
     }
 
-    public void OpenPreviewPeek()
-    {
-        if (!IsPreviewPaneShown) IsPreviewPeekOpen = true;
-    }
-
-    /// <summary>The peek's pin: the panel or preview stays open in its place (pinned, the state saved).</summary>
+    /// <summary>The peek's pin: the panel stays open in its place (pinned, the state saved).</summary>
     public void PinPeek()
     {
         if (IsItemSettingsPeekOpen) IsItemSettingsPanelShown = true;
-        if (IsPreviewPeekOpen) IsPreviewPaneShown = true;
     }
 
-    public void ClosePeek()
-    {
-        IsItemSettingsPeekOpen = false;
-        IsPreviewPeekOpen = false;
-    }
+    public void ClosePeek() => IsItemSettingsPeekOpen = false;
 
     /// <summary>Ctrl+] and the View menu: the panel pinned open or collapsed. An open peek closes.</summary>
     public void ToggleItemSettingsPanel()
@@ -118,14 +92,6 @@ public sealed partial class MainViewModel
         bool shown = IsItemSettingsPanelShown;
         ClosePeek();
         IsItemSettingsPanelShown = !shown;
-    }
-
-    /// <summary>Ctrl+[ and the View menu: the preview pinned open or collapsed. An open peek closes.</summary>
-    public void TogglePreviewPane()
-    {
-        bool shown = IsPreviewPaneShown;
-        ClosePeek();
-        IsPreviewPaneShown = !shown;
     }
 
     // a066: one send per press of F11, Shift+F11 and their buttons (SendRepeatGuard). The window turns it on; tests
@@ -156,7 +122,6 @@ public sealed partial class MainViewModel
     private void ApplyLiveViewSettings()
     {
         IsItemSettingsPanelShown = _settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown);
-        IsPreviewPaneShown = _settings.Get(AxicultusSettingKeys.MainPreviewPaneShown);
         NextSlideRows = _settings.Get(AxicultusSettingKeys.MainNextSlideRows);
     }
 

@@ -493,7 +493,6 @@
                 <MenuItem Header="{loc:MenuText View_ShowNotations}" IsCheckable="True" IsChecked="{Binding PreviewAreaShowNotations, Mode=TwoWay}" />
                 <MenuItem Header="{loc:MenuText View_StatusBar}" x:Name="ShowStatusMenu" IsCheckable="True" IsChecked="True" />
                 <MenuItem Header="{loc:MenuText View_ItemSettingsPanel}" x:Name="Menu_ItemSettingsPanel" IsCheckable="True" IsChecked="{Binding IsItemSettingsPanelShown, Mode=TwoWay}" InputGestureText="Ctrl+]" />
-                <MenuItem Header="{loc:MenuText View_PreviewPane}" x:Name="Menu_PreviewPane" IsCheckable="True" IsChecked="{Binding IsPreviewPaneShown, Mode=TwoWay}" InputGestureText="Ctrl+[" />
                 <Separator />
                 <!-- Each language is named in itself; the choice shows after a restart. -->
                 <MenuItem Header="{loc:MenuText View_Language}" SubmenuOpened="LanguageMenu_Opened">
@@ -2696,365 +2695,75 @@
                           Background="{DynamicResource Brush.Border.Default}"
                           AutomationProperties.Name="splitContainerMain 소스/Preview-Output 너비 조절" />
 
-            <!-- splitContainerMain.Panel2 -> splitContainer2:
-                 Preview 컬럼과 Output 컬럼을 좌우로 나누고, 각 컬럼은 상단 제어/하단 화면으로 다시 나뉜다. -->
+            <!-- splitContainerMain.Panel2 -> splitContainer2: the output column. a073: the preview column is gone; its
+                 picture (ClassicPreviewScene) is laid out off-screen in column 0, as the next strip's thumbnail draws it
+                 (VisualBrush) and its styles are looked up from it. -->
             <Grid x:Name="ClassicRightConsole"
                   Tag="splitContainer2"
                   Grid.Column="2">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="ClassicPreviewColumn"
-                                      Width="50*"
-                                      MinWidth="220" />
-                    <ColumnDefinition Width="4" />
+                    <ColumnDefinition Width="0" />
+                    <ColumnDefinition Width="0" />
                     <ColumnDefinition x:Name="ClassicOutputColumn"
-                                      Width="50*"
+                                      Width="*"
                                       MinWidth="240" />
                 </Grid.ColumnDefinitions>
-                            <GridSplitter Grid.Column="1"
-                          Width="4"
-                          HorizontalAlignment="Stretch"
-                          ResizeDirection="Columns"
-                          ResizeBehavior="PreviousAndNext"
-                          Background="{DynamicResource Brush.Border.Default}"
-                          AutomationProperties.Name="splitContainer2 Preview/Output 너비 조절" />
-
-
-
-            <Grid x:Name="PreviewSplit" Grid.Column="0">
-                <Grid.RowDefinitions>
-                    <!-- 50: FrmMain splitContainerPreview.Panel1MinSize. -->
-                    <!-- a065: the header only (the pages went to the item settings panel), so no splitter under it. -->
-                    <RowDefinition x:Name="ClassicTopControlRow"
-                                   Height="Auto" />
-                    <RowDefinition Height="0" />
-                    <!-- 25: FrmMain splitContainerPreview.Panel2MinSize (the default), so the screen shrinks as far as there. -->
-                    <RowDefinition x:Name="ClassicBottomScreenRow"
-                                   Height="*"
-                                   MinHeight="25" />
-                </Grid.RowDefinitions>
-            <Border x:Name="ClassicPreviewPane"
-                    Tag="splitContainerPreview.Panel1"
-                    Grid.Row="0"
-                    Background="White"
-                    BorderBrush="{DynamicResource Brush.Border.Default}"
-                    BorderThickness="0"
-                    Padding="0">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <Border x:Name="PreviewHeaderFrame" BorderBrush="#D1D1D1" BorderThickness="1" Background="#E5F1FB" SnapsToDevicePixels="True">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Button x:Name="previewToggle"
-                                Click="PreviewToggle_Click"
-                                Style="{StaticResource ClassicOperatorStripButton}"
-                                Width="28" Height="26" BorderThickness="0" Background="Transparent"
-                                ToolTip="{loc:Text MainWindow.PreviewToggleTip}"
-                                AutomationProperties.Name="{loc:Text MainWindow.PreviewToggleTip}">
-                            <ui:SymbolIcon Symbol="ChevronLeft20" FontSize="{DynamicResource Spacing.Icon.Menu}" />
-                        </Button>
-                        <ListView x:Name="ClassicPreviewPanelDisplayName" Grid.Column="1"
-                                  Tag="PreviewPanelDisplayName"
-                                  Style="{StaticResource ClassicPanelDisplayList}"
-                                  SelectedIndex="0"
-                                  AutomationProperties.Name="Preview 선택 항목">
-                            <ListViewItem Style="{StaticResource ClassicPanelDisplayListItem}"
-                                          IsSelected="True">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.ToolTip>
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding PreviewPanelSourceText}" />
-                                            <TextBlock Text="{Binding PreviewPanelStatusText}" />
-                                        </StackPanel>
-                                    </Grid.ToolTip>
-                                    <controls:FrmIcon Icon="{Binding DataContext.PreviewPanelItem, RelativeSource={RelativeSource AncestorType=ListView}, Converter={StaticResource KindToFrmIcon}}" Width="16" Height="16" Margin="0,0,4,0" />
-                                    <TextBlock Grid.Column="1" Text="{Binding DataContext.PreviewPanelTitleText, RelativeSource={RelativeSource AncestorType=ListView}}"
-                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                </Grid>
-                            </ListViewItem>
-                        </ListView>
-                        <WrapPanel Grid.Column="2"
-                                   x:Name="ClassicPreviewTopStrip"
-                                   Orientation="Horizontal"
-                                   HorizontalAlignment="Right">
-                            <Button x:Name="btnToLive"
-                                    Tag="btnToLive"
-                                    Command="{Binding PreviewToLiveCommand}"
-                                    Style="{StaticResource FrmMainButton}"
-                                    Padding="0"
-                                    Margin="0"
-                                    ToolTip="{loc:Text MainWindow.GoLiveSelectedTip}"
-                                    AutomationProperties.Name="Preview Go Live" Height="26" Width="44">
-                                <controls:FrmIcon Icon="live" Width="16" Height="16" />
-                            </Button>
-                            <Button x:Name="btnToOutputMoveNext"
-                                    Tag="btnToOutputMoveNext"
-                                    Command="{Binding CopyPreviewToOutputAndNextCommand}"
-                                    Click="FocusOutputArea_Click"
-                                    Style="{StaticResource FrmMainButton}"
-                                    Padding="0"
-                                    Margin="0"
-                                    ToolTip="{loc:Text MainWindow.CopyToOutputNextTip}"
-                                    AutomationProperties.Name="Preview Output 복사 후 다음" Height="26" Width="32">
-                                <controls:FrmIcon Icon="next" Width="16" Height="16" />
-                            </Button>
-                            <Button x:Name="btnToOutput"
-                                    Tag="btnToOutput"
-                                    Command="{Binding CopyPreviewToOutputCommand}"
-                                    Style="{StaticResource FrmMainButton}"
-                                    Padding="0"
-                                    Margin="0"
-                                    ToolTip="{loc:Text MainWindow.CopyToOutputTip}"
-                                    AutomationProperties.Name="Preview Output 복사" Height="26" Width="32">
-                                <controls:FrmIcon Icon="arrow_enter" Width="16" Height="16" />
-                            </Button>
-                        </WrapPanel>
-                    </Grid>
+            <Canvas x:Name="PreviewSceneHost" Grid.Column="0" ClipToBounds="True" IsHitTestVisible="False" Focusable="False">
+                <Grid x:Name="ClassicPreviewScene" Width="960" Height="{Binding SampleScreenHeight}">
+                    <Border Background="#141414" IsHitTestVisible="False">
+                        <Border.RenderTransform><TranslateTransform X="16" Y="16" /></Border.RenderTransform>
                     </Border>
-
-                </Grid>
-            </Border>
-
-            <Border x:Name="ClassicPreviewSlidePane"
-                    Tag="splitContainerPreview.Panel2"
-                    Grid.Row="2"
-                    Background="#808080"
-                    BorderBrush="{DynamicResource Brush.Border.Default}"
-                    BorderThickness="1"
-                    Focusable="True"
-                    MouseDown="ClassicKeyboardSurface_MouseDown"
-                    Padding="0">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <Border x:Name="ClassicPreviewBottomStripHost"
-                            Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"
-                            BorderBrush="{DynamicResource Brush.Border.Default}"
-                            BorderThickness="0,0,0,1"
-                            Margin="0,0,0,3"
-                            Padding="1,1">
-                        <WrapPanel x:Name="ClassicPreviewBottomStrip"
-                                   Orientation="Horizontal"
-                                   ButtonBase.Click="FocusPreviewArea_Click">
-                            <Button x:Name="PreviewBtnSlideUp"
-                                    Tag="PreviewBtnSlideUp"
-                                    Command="{Binding PreviousSlideCommand}"
-                                    Style="{StaticResource ClassicOperatorStripButton}"
-                                    ToolTip="{loc:Text MainWindow.PreviousSlide}"
-                                    AutomationProperties.Name="Preview 이전 슬라이드">
-                                <controls:FrmIcon Icon="chevron_up" Width="16" Height="16" />
-                            </Button>
-                            <Button x:Name="PreviewBtnSlideDown"
-                                    Tag="PreviewBtnSlideDown"
-                                    Command="{Binding NextSlideCommand}"
-                                    Style="{StaticResource ClassicOperatorStripButton}"
-                                    ToolTip="{loc:Text MainWindow.NextSlide}"
-                                    AutomationProperties.Name="Preview 다음 슬라이드">
-                                <controls:FrmIcon Icon="chevron_down" Width="16" Height="16" />
-                            </Button>
-                            <TextBlock x:Name="ClassicPreviewPositionLabel"
-                                       Text="{Binding PreviewNavigationPositionLabel}"
-                                       Margin="0,0,8,0"
-                                       VerticalAlignment="Center"
-                                       TextAlignment="Center"
+                    <Border x:Name="ClassicPreviewBack"
+                            Tag="PreviewBack"
+                            Background="{Binding PreviewSample.SceneBackgroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                            BorderBrush="#182539"
+                            BorderThickness="0"
+                            Focusable="True"
+                            MouseDown="ClassicKeyboardSurface_MouseDown">
+                        <Grid ClipToBounds="True">
+                            <Rectangle Fill="{Binding PreviewSample.BackgroundImageBrush, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="{Binding PreviewSample.BackgroundImageVisibility, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            <ContentControl Style="{StaticResource LyricBodyHost}"
+                                            DataContext="{Binding PreviewSample, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            Margin="{Binding PreviewSample.BodyContentMargin, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            VerticalAlignment="{Binding BodyVerticalAlignment}">
+                                <TextBlock x:Name="ClassicPreviewLargeLyricsText"
+                                           DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
+                                           Tag="PreviewScreenLyrics"
+                                           Text="{Binding PreviewLyricsText, Converter={StaticResource LyricWordWrapping}}"
+                                           Visibility="{Binding HasPreviewLyricsText, Converter={StaticResource BoolToVis}}"
+                                           TextAlignment="{Binding PreviewSample.BodyTextAlignment, RelativeSource={RelativeSource AncestorType=Window}}"
+                                           TextWrapping="Wrap"
+                                           TextTrimming="CharacterEllipsis"
+                                           FontSize="{Binding PreviewSample.BodyFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                           FontFamily="{Binding PreviewSample.BodyFontFamily, RelativeSource={RelativeSource AncestorType=Window}}"
+                                           FontWeight="{Binding PreviewSample.BodyFontWeight, RelativeSource={RelativeSource AncestorType=Window}}"
+                                           Foreground="{Binding PreviewSample.SceneForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                                           AutomationProperties.Name="Preview 큰 화면 본문" />
+                            </ContentControl>
+                            <TextBlock Text="{Binding PreviewNavigationPositionLabel}"
+                                       Visibility="{Binding PreviewSample.Scene.ShowLyricsPositionIndicator, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
+                                       Margin="20,0,0,18"
+                                       HorizontalAlignment="Left"
+                                       VerticalAlignment="Bottom"
                                        Style="{StaticResource Type.Caption.Style}"
-                                       Foreground="{DynamicResource Brush.Text.Secondary}"
-                                       AutomationProperties.Name="Preview 현재 위치" />
-                            <WrapPanel x:Name="flowLayoutPanel1"
-                                       Tag="flowLayoutPanel1">
-                                <Button x:Name="PreviewBtnVerse1" Tag="1" Command="{Binding JumpToLyricsSectionCommand}" CommandParameter="1" Style="{StaticResource ClassicVerseJumpButton}" Content="1" AutomationProperties.Name="Preview 1절" />
-                                <Button x:Name="PreviewBtnVerse2" Tag="2" Command="{Binding JumpToLyricsSectionCommand}" CommandParameter="2" Style="{StaticResource ClassicVerseJumpButton}" Content="2" AutomationProperties.Name="Preview 2절" />
-                                <Button x:Name="PreviewBtnVerse3" Tag="3" Command="{Binding JumpToLyricsSectionCommand}" CommandParameter="3" Style="{StaticResource ClassicVerseJumpButton}" Content="3" AutomationProperties.Name="Preview 3절" />
-                                <Button x:Name="PreviewBtnVerse4" Tag="4" Command="{Binding JumpToLyricsSectionCommand}" CommandParameter="4" Style="{StaticResource ClassicVerseJumpButton}" Content="4" AutomationProperties.Name="Preview 4절" />
-                                <Button x:Name="PreviewBtnVerse5" Tag="5" Command="{Binding JumpToLyricsSectionCommand}" CommandParameter="5" Style="{StaticResource ClassicVerseJumpButton}" Content="5" AutomationProperties.Name="Preview 5절" />
-                                <Button x:Name="PreviewBtnVerse6" Tag="6" Command="{Binding JumpToLyricsSectionCommand}" CommandParameter="6" Style="{StaticResource ClassicVerseJumpButton}" Content="6" AutomationProperties.Name="Preview 6절" />
-                                <Button x:Name="PreviewBtnVerse7" Tag="7" Command="{Binding JumpToLyricsSectionCommand}" CommandParameter="7" Style="{StaticResource ClassicVerseJumpButton}" Content="7" AutomationProperties.Name="Preview 7절" />
-                                <Button x:Name="PreviewBtnVerse8" Tag="8" Command="{Binding JumpToLyricsSectionCommand}" CommandParameter="8" Style="{StaticResource ClassicVerseJumpButton}" Content="8" AutomationProperties.Name="Preview 8절" />
-                                <Button x:Name="PreviewBtnVerse9" Tag="9" Command="{Binding JumpToLyricsSectionCommand}" CommandParameter="9" Style="{StaticResource ClassicVerseJumpButton}" Content="9" AutomationProperties.Name="Preview 9절" />
-                                <Button x:Name="PreviewBtnVersePreChorus" Tag="111" Command="{Binding JumpToLyricsSectionCommand}" CommandParameter="p" Style="{StaticResource ClassicVerseJumpButton}" Content="p" AutomationProperties.Name="Preview pre-chorus" />
-                                <Button x:Name="PreviewBtnVersePreChorus2" Tag="112" Command="{Binding JumpToLyricsSectionCommand}" CommandParameter="q" Style="{StaticResource ClassicVerseJumpButton}" Content="q" AutomationProperties.Name="Preview pre-chorus 2" />
-                                <Button x:Name="PreviewBtnVerseChorus" Tag="0" Command="{Binding JumpToLyricsSectionCommand}" CommandParameter="c" Style="{StaticResource ClassicVerseJumpButton}" Content="c" AutomationProperties.Name="Preview chorus" />
-                                <Button x:Name="PreviewBtnVerseChorus2" Tag="102" Command="{Binding JumpToLyricsSectionCommand}" CommandParameter="t" Style="{StaticResource ClassicVerseJumpButton}" Content="t" AutomationProperties.Name="Preview chorus 2" />
-                                <Button x:Name="PreviewBtnVerseBridge" Tag="100" Command="{Binding JumpToLyricsSectionCommand}" CommandParameter="b" Style="{StaticResource ClassicVerseJumpButton}" Content="b" AutomationProperties.Name="Preview bridge" />
-                                <Button x:Name="PreviewBtnVerseBridge2" Tag="103" Command="{Binding JumpToLyricsSectionCommand}" CommandParameter="w" Style="{StaticResource ClassicVerseJumpWideButton}" Content="w" AutomationProperties.Name="Preview bridge 2" />
-                                <Button x:Name="PreviewBtnVerseEnding" Tag="101" Command="{Binding JumpToLyricsSectionCommand}" CommandParameter="e" Style="{StaticResource ClassicVerseJumpButton}" Content="e" AutomationProperties.Name="Preview ending" />
-                            </WrapPanel>
-                        </WrapPanel>
-                    </Border>
-
-                    <Grid Grid.Row="1"
-                          x:Name="ClassicPreviewSampleScreenHost">
-                    <Viewbox x:Name="ClassicPreviewHolder"
-                             Tag="PreviewHolder"
-                             HorizontalAlignment="Center"
-                             VerticalAlignment="Center"
-                             Stretch="Uniform"
-                             Focusable="True"
-                             MouseDown="ClassicKeyboardSurface_MouseDown"
-                             AutomationProperties.Name="Preview 화면 프레임">
-                        <Viewbox.Width>
-                            <MultiBinding Converter="{StaticResource LegacySampleScreenSize}">
-                                <Binding ElementName="ClassicPreviewSampleScreenHost" Path="ActualWidth" />
-                                <Binding ElementName="ClassicPreviewSampleScreenHost" Path="ActualHeight" />
-                                <Binding Path="SampleScreenHeight" />
-                            </MultiBinding>
-                        </Viewbox.Width>
-                        <Viewbox.Height>
-                            <MultiBinding Converter="{StaticResource LegacySampleScreenSize}" ConverterParameter="Height">
-                                <Binding ElementName="ClassicPreviewSampleScreenHost" Path="ActualWidth" />
-                                <Binding ElementName="ClassicPreviewSampleScreenHost" Path="ActualHeight" />
-                                <Binding Path="SampleScreenHeight" />
-                            </MultiBinding>
-                        </Viewbox.Height>
-                        <Grid x:Name="ClassicPreviewScene" Width="960" Height="{Binding SampleScreenHeight}">
-                            <Border Background="#141414" IsHitTestVisible="False">
-                                <Border.RenderTransform><TranslateTransform X="16" Y="16" /></Border.RenderTransform>
-                            </Border>
-                            <Border x:Name="ClassicPreviewBack"
-                                    Tag="PreviewBack"
-                                    Background="{Binding PreviewSample.SceneBackgroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
-                                    BorderBrush="#182539"
-                                    BorderThickness="0"
-                                    Focusable="True"
-                                    MouseDown="ClassicKeyboardSurface_MouseDown">
-                                <Grid ClipToBounds="True">
-                                    <Rectangle Fill="{Binding PreviewSample.BackgroundImageBrush, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="{Binding PreviewSample.BackgroundImageVisibility, RelativeSource={RelativeSource AncestorType=Window}}" />
-                                    <ContentControl Style="{StaticResource LyricBodyHost}"
-                                                    DataContext="{Binding PreviewSample, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    Margin="{Binding PreviewSample.BodyContentMargin, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    VerticalAlignment="{Binding BodyVerticalAlignment}">
-                                        <TextBlock x:Name="ClassicPreviewLargeLyricsText"
-                                                   DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                   Tag="PreviewScreenLyrics"
-                                                   Text="{Binding PreviewLyricsText, Converter={StaticResource LyricWordWrapping}}"
-                                                   Visibility="{Binding HasPreviewLyricsText, Converter={StaticResource BoolToVis}}"
-                                                   TextAlignment="{Binding PreviewSample.BodyTextAlignment, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                   TextWrapping="Wrap"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   FontSize="{Binding PreviewSample.BodyFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                   FontFamily="{Binding PreviewSample.BodyFontFamily, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                   FontWeight="{Binding PreviewSample.BodyFontWeight, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                   Foreground="{Binding PreviewSample.SceneForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                   AutomationProperties.Name="Preview 큰 화면 본문" />
-                                    </ContentControl>
-                                    <TextBlock Text="{Binding PreviewNavigationPositionLabel}"
-                                               Visibility="{Binding PreviewSample.Scene.ShowLyricsPositionIndicator, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
-                                               Margin="20,0,0,18"
-                                               HorizontalAlignment="Left"
-                                               VerticalAlignment="Bottom"
-                                               Style="{StaticResource Type.Caption.Style}"
-                                               Foreground="{Binding PreviewSample.SceneForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
-                                               AutomationProperties.Name="Preview 큰 화면 위치" />
-                                </Grid>
-                            </Border>
-                            <rendering:SlidePreviewControl x:Name="ClassicPreviewLargeSlide"
-                                                           Title="{Binding PreviewVisualTitle}"
-                                                           Kind="{Binding PreviewVisualKind}"
-                                                           Source="{Binding PreviewVisualSource}"
-                                                           FillMode="{Binding PreviewVisualFillMode}"
-                                                           SlideNumber="{Binding PreviewVisualSlideNumber}"
-                                                           ShowSlideNumber="True"
-                                                           IsSelected="True"
-                                                           Visibility="{Binding HasPreviewVisualSource, Converter={StaticResource BoolToVis}}" Background="#141414" />
+                                       Foreground="{Binding PreviewSample.SceneForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                                       AutomationProperties.Name="Preview 큰 화면 위치" />
                         </Grid>
-                    </Viewbox>
-                    </Grid>
+                    </Border>
+                    <rendering:SlidePreviewControl x:Name="ClassicPreviewLargeSlide"
+                                                   Title="{Binding PreviewVisualTitle}"
+                                                   Kind="{Binding PreviewVisualKind}"
+                                                   Source="{Binding PreviewVisualSource}"
+                                                   FillMode="{Binding PreviewVisualFillMode}"
+                                                   SlideNumber="{Binding PreviewVisualSlideNumber}"
+                                                   ShowSlideNumber="True"
+                                                   IsSelected="True"
+                                                   Visibility="{Binding HasPreviewVisualSource, Converter={StaticResource BoolToVis}}" Background="#141414" />
                 </Grid>
-            </Border>
+            </Canvas>
 
-            </Grid>
 
-            <!-- a065 (a062, a066): the collapsed preview column's rail, 32 DIP: the peek's icon and the item's title on top
-                 (they open the preview over the live area), the header's send buttons with the header's pictures at the
-                 foot (F8, F11, the lowest), 8 DIP and a line apart. It lies over the column, which stays laid out so that
-                 the next strip's thumbnail and the pair still draw the preview picture. -->
-            <Border x:Name="previewRail"
-                    Grid.Column="0"
-                    Panel.ZIndex="5"
-                    Visibility="Collapsed"
-                    Width="32"
-                    HorizontalAlignment="Left"
-                    Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"
-                    BorderBrush="{DynamicResource Brush.Border.Default}"
-                    BorderThickness="0,0,1,0">
-                <DockPanel>
-                    <Button x:Name="previewExpand" DockPanel.Dock="Top"
-                            Click="PreviewRail_Click" Focusable="False"
-                            Style="{StaticResource ClassicOperatorStripButton}"
-                            Width="28" Height="28" BorderThickness="0" Background="Transparent"
-                            ToolTip="{loc:Text MainWindow.PreviewPeekTip}"
-                            AutomationProperties.Name="{loc:Text MainWindow.PreviewPeekTip}">
-                        <ui:SymbolIcon Symbol="ChevronRight20" FontSize="{DynamicResource Spacing.Icon.Menu}" />
-                    </Button>
-                    <StackPanel x:Name="previewRailSends" DockPanel.Dock="Bottom" Margin="0,0,0,2">
-                        <Rectangle x:Name="previewRailGap" Height="1" Margin="4,4,5,3" Fill="{DynamicResource Brush.Border.Default}" />
-                        <Button x:Name="previewRailbtnToOutput"
-                                Command="{Binding CopyPreviewToOutputCommand}" Focusable="False"
-                                Style="{StaticResource ClassicOperatorStripButton}" Width="28" Height="28" Margin="0,2"
-                                BorderThickness="1" BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"
-                                ToolTip="{loc:Text MainWindow.CopyToOutputTip}" AutomationProperties.Name="{loc:Text MainWindow.CopyToOutputTip}">
-                            <controls:FrmIcon Icon="arrow_enter" Width="16" Height="16" />
-                        </Button>
-                        <Button x:Name="previewRailbtnToOutputMoveNext"
-                                Command="{Binding CopyPreviewToOutputAndNextCommand}" Click="FocusOutputArea_Click" Focusable="False"
-                                Style="{StaticResource ClassicOperatorStripButton}" Width="28" Height="28" Margin="0,2"
-                                BorderThickness="1" BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"
-                                ToolTip="{loc:Text MainWindow.CopyToOutputNextTip}" AutomationProperties.Name="{loc:Text MainWindow.CopyToOutputNextTip}">
-                            <controls:FrmIcon Icon="next" Width="16" Height="16" />
-                        </Button>
-                        <Button x:Name="previewRailbtnToLive"
-                                Command="{Binding PreviewToLiveCommand}" Focusable="False"
-                                Style="{StaticResource ClassicOperatorStripButton}" Width="28" Height="28" Margin="0,2"
-                                BorderThickness="1" BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"
-                                ToolTip="{loc:Text MainWindow.GoLiveSelectedTip}" AutomationProperties.Name="{loc:Text MainWindow.GoLiveSelectedTip}">
-                            <controls:FrmIcon Icon="live" Width="16" Height="16" />
-                        </Button>
-                    </StackPanel>
-                    <Button x:Name="previewRailTitleButton"
-                            Click="PreviewRail_Click" Focusable="False"
-                            Style="{StaticResource ClassicOperatorStripButton}"
-                            Width="28" Height="NaN" BorderThickness="0" Background="Transparent"
-                            VerticalContentAlignment="Top"
-                            ToolTip="{loc:Text MainWindow.PreviewPeekTip}"
-                            AutomationProperties.Name="{loc:Text MainWindow.PreviewPeekTip}">
-                        <TextBlock x:Name="previewRailTitle" Margin="0,6" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                   Foreground="{DynamicResource Brush.Text.Secondary}">
-                            <TextBlock.LayoutTransform><RotateTransform Angle="90" /></TextBlock.LayoutTransform>
-                            <Run Text="{loc:Text MainWindow.PreviewRailTitle}" /><Run Text=" · " /><Run Text="{Binding PreviewPanelTitleText, Mode=OneWay}" />
-                        </TextBlock>
-                    </Button>
-                </DockPanel>
-            </Border>
-
-            <!-- a066: the frame of the collapsed preview opened over the live area (the column's content, PreviewSplit, is
-                 laid over the live column next to the rail while it peeks: MainWindow.LiveView.Peek.cs). -->
-            <Border x:Name="previewPeekFrame"
-                    Grid.Column="0"
-                    Grid.ColumnSpan="3"
-                    HorizontalAlignment="Left"
-                    Panel.ZIndex="6"
-                    IsHitTestVisible="False"
-                    Visibility="Collapsed"
-                    BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkDarkBrushKey}}"
-                    BorderThickness="1" />
-
-            <!-- a045: the camera captions are a tab of the output (live) column, as the caption follows the output screen
-                 (the preview column stays in view). The tab strip (live / captions, and the caption's on-air switch) and
+            <!-- a045: the camera captions are a tab of the output (live) column, as the caption follows the output screen. The tab strip (live / captions, and the caption's on-air switch) and
                  the caption tab are put here when the window has loaded, the live tab shown. The tabs only show and hide
                  (a hidden caption keeps following the output screen). a052: the ATEM camera buttons are the row under the
                  strip, over both tabs (MainWindow.Atem.cs). -->
