@@ -27,7 +27,8 @@ function Get-TreeHash($root) {
     $bytes = [Text.Encoding]::UTF8.GetBytes($sb.ToString())
     ([BitConverter]::ToString([Security.Cryptography.SHA256]::HashData($bytes))).Replace('-', '').Substring(0, 16) + " ($($files.Count) files)"
 }
-$real = @("$env:APPDATA\Axicultus", 'C:\Axicultus\Admin', 'C:\EasiSlides\Admin')
+# (%LOCALAPPDATA%\Axicultus: the app's error log and models; the driver points the log at logs\<Name>-errors, a072)
+$real = @("$env:APPDATA\Axicultus", 'C:\Axicultus', 'C:\Axicultuss', 'C:\EasiSlides\Admin', "$env:LOCALAPPDATA\Axicultus", "$env:LOCALAPPDATA\Axicultuss")
 $before = $real | ForEach-Object { Get-TreeHash $_ }
 $pptBefore = @(Get-Process POWERPNT -ErrorAction SilentlyContinue).Count
 

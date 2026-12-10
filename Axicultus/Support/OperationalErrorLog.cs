@@ -9,7 +9,8 @@ namespace Axicultus.Wpf.Support;
 
 internal sealed class OperationalErrorLog(string directory)
 {
-    internal static OperationalErrorLog Default { get; } = new(Path.Combine(
+    // Settable so the harness driver can keep its runs' logs out of the real folder (a072).
+    internal static OperationalErrorLog Default { get; set; } = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Axicultus", "Logs"));
 
     private readonly Lock _gate = new();

@@ -23,6 +23,7 @@ using Axicultus.Wpf;
 using Axicultus.Wpf.Input;
 using Axicultus.Wpf.Settings;
 using Axicultus.Wpf.Shell;
+using Axicultus.Wpf.Support;
 using Axicultus.Wpf.Theme;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -146,6 +147,8 @@ internal static partial class Program
         if (args.Length > 4) _dialogPolicy = args[4];
         _log = new StreamWriter(logPath, false, new UTF8Encoding(false));
         _logDirectory = Path.GetDirectoryName(Path.GetFullPath(logPath))!;
+        // The app's error log goes beside this run's log, not to the real %LOCALAPPDATA%\Axicultus\Logs (a072).
+        OperationalErrorLog.Default = new(Path.Combine(_logDirectory, Path.GetFileNameWithoutExtension(logPath) + "-errors"));
 
         // Only a copy made by New-IsolatedCopy.ps1 carries the marker; the real profile never does.
         if (profile.Contains(@"\AppData\Roaming\", StringComparison.OrdinalIgnoreCase) || !File.Exists(Path.Combine(profile, IsolatedMarker)))

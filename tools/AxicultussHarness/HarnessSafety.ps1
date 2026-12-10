@@ -23,8 +23,9 @@ function Get-RealProfile { Get-NormalPath (Join-Path (Get-KnownFolder 'Applicati
 
 # The folders that hold the church's real data or the real apps on this PC. Never a write target.
 function Get-ProtectedFolders([string[]]$Extra = @()) {
-    $roaming = Get-KnownFolder 'ApplicationData'
-    @("$roaming\Axicultuss", "$roaming\Axicultus", 'C:\Axicultuss', 'C:\Axicultus', 'C:\EasiSlides', 'D:\예배자료', 'D:\OneDrive - 산소망교회') + $Extra |
+    $roaming = Get-KnownFolder 'ApplicationData'; $local = Get-KnownFolder 'LocalApplicationData'
+    # (%LOCALAPPDATA%\Axicultus: the WPF app's error log and the singing, Kiwi and engine models, a072)
+    @("$roaming\Axicultuss", "$roaming\Axicultus", "$local\Axicultuss", "$local\Axicultus", 'C:\Axicultuss', 'C:\Axicultus', 'C:\EasiSlides', 'D:\예배자료', 'D:\OneDrive - 산소망교회') + $Extra |
         Where-Object { $_ } | ForEach-Object { Get-NormalPath $_ } | Select-Object -Unique
 }
 

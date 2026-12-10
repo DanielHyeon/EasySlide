@@ -42,7 +42,7 @@ WinForms 앱 Axicultuss(`Axicultuss/`)를 **격리한 설정과 데이터 사본
 - **내용(content)**: 폴더와 파일 목록, 크기, 수정 시각, 속성, 그리고 파일마다 SHA-256. 대상: `%APPDATA%\Axicultuss`, `%APPDATA%\Axicultus`, 실제 데이터 루트의 `Admin`(설정 템플릿, DB, 예배 순서. 이 PC에서 약 74MB).
 - **목록(metadata)**: 폴더와 파일 목록, 크기, 수정 시각, 속성. 대상:
   - 실제 데이터 루트의 데이터 폴더 각각과 실제 데이터 루트 전체(실행 파일 옆의 파일 포함)
-  - 있는 보호 폴더 전부: `C:\Axicultuss`, `C:\Axicultus`, `C:\EasiSlides`, `D:\예배자료`(이 PC에서 21GB, 3242개), `D:\OneDrive - 산소망교회`(이 PC에는 없음)
+  - 있는 보호 폴더 전부: `%LOCALAPPDATA%\Axicultuss`, `%LOCALAPPDATA%\Axicultus`(WPF 앱의 오류 로그, 싱잉·Kiwi·엔진 모델, a072), `C:\Axicultuss`, `C:\Axicultus`, `C:\EasiSlides`, `D:\예배자료`(이 PC에서 21GB, 3242개), `D:\OneDrive - 산소망교회`(이 PC에는 없음)
   - 사본이 가리키는 사본 밖의 실제 폴더 전부. 사본의 설정, JSON 파일(예배 순서, 찬양집), `*.esw`·`*.est`·`*.esp`·`*.esi`·`*.xml`·`*.txt`·`*.ini`에 있는 경로를 실행할 때마다 모아 맨 위 폴더(드라이브 + 첫 폴더, 사용자 프로필 아래면 그 아래 첫 폴더, 네트워크 경로면 `\\서버\공유`)로 줄인다. 웹 주소(`http://…`)는 경로로 보지 않고, `file:///C:/…`는 `C:\…`로 읽는다. 이 PC에서는 `D:\예배자료`, `D:\OneDrive - 산소망교회`, `C:\EasiSlides`, `C:\Users\Admin\Desktop`, `X:\...pptx`, `\\Mac\Home`이 나온다.
   - 맨 위 폴더가 하네스 자신(저장소, 드라이버의 `bin`에서 앱의 `Axicultus_Debug.log`가 실행마다 자란다)을 품으면 그 폴더 전체는 비교하지 않고, 대신 그 경로가 든 폴더를 비교한다. 그 폴더도 저장소와 겹치면 `not checked (it holds the harness's own files …)`로 보여 준다.
   - 비교하지 않고 `not checked (…)`로 보여 주는 것: 시스템이 관리하는 폴더(Windows, Program Files, ProgramData, 임시 폴더, `AppData\Local\Microsoft`, `AppData\Local\Temp`, `AppData\Local\Packages`, `AppData\Roaming\Microsoft`. 저절로 바뀌고 교회 데이터가 없다)와 네트워크 경로·네트워크 드라이브(닿지 않는 서버가 실행을 멈추게 할 수 있다. 이 PC의 `\\Mac\Home`). 네트워크 경로의 파일은 비교하지 않는다는 뜻이다.
@@ -60,7 +60,7 @@ WinForms 앱 Axicultuss(`Axicultuss/`)를 **격리한 설정과 데이터 사본
 
 ### 실제 폴더가 쓰기 대상이 되지 않게 하는 방법
 
-모든 쓰기는 `HarnessSafety.ps1`의 `Assert-HarnessTarget`을 거친다. 대상이 하네스 폴더(`%LOCALAPPDATA%\AxicultussHarness`, 앱처럼 `GetFolderPath`로 찾는다) 아래가 아니거나, 대상이나 그 위의 어느 폴더가 연결 지점(junction, symlink)이거나, 보호 폴더(`%APPDATA%\Axicultuss`, `%APPDATA%\Axicultus`, `C:\Axicultuss`, `C:\Axicultus`, `C:\EasiSlides`, `D:\예배자료`, `D:\OneDrive - 산소망교회`, 설정이 가리키는 실제 데이터 루트)와 겹치면 멈춘다. 실제 경로는 복사의 원본으로만 쓴다. 격리 사본은 비어 있는 새 폴더에 복사하므로 `/MIR`·`/PURGE`가 없다. 설정은 경로를 바꾼 글만 새 파일로 쓴다(실제 루트를 가리키는 원본 그대로의 사본은 하네스 폴더에 한 번도 생기지 않는다). 지우는 것은 검사를 거친 하네스 폴더뿐이고, 그 안에 연결 지점이 하나라도 있으면 지우지 않으며, 지우기 전에 그 안의 읽기 전용 속성만 푼다. 복사는 `/XJ`로 연결 지점을 따라가지 않는다.
+모든 쓰기는 `HarnessSafety.ps1`의 `Assert-HarnessTarget`을 거친다. 대상이 하네스 폴더(`%LOCALAPPDATA%\AxicultussHarness`, 앱처럼 `GetFolderPath`로 찾는다) 아래가 아니거나, 대상이나 그 위의 어느 폴더가 연결 지점(junction, symlink)이거나, 보호 폴더(`%APPDATA%\Axicultuss`, `%APPDATA%\Axicultus`, `%LOCALAPPDATA%\Axicultuss`, `%LOCALAPPDATA%\Axicultus`, `C:\Axicultuss`, `C:\Axicultus`, `C:\EasiSlides`, `D:\예배자료`, `D:\OneDrive - 산소망교회`, 설정이 가리키는 실제 데이터 루트)와 겹치면 멈춘다. 실제 경로는 복사의 원본으로만 쓴다. 격리 사본은 비어 있는 새 폴더에 복사하므로 `/MIR`·`/PURGE`가 없다. 설정은 경로를 바꾼 글만 새 파일로 쓴다(실제 루트를 가리키는 원본 그대로의 사본은 하네스 폴더에 한 번도 생기지 않는다). 지우는 것은 검사를 거친 하네스 폴더뿐이고, 그 안에 연결 지점이 하나라도 있으면 지우지 않으며, 지우기 전에 그 안의 읽기 전용 속성만 푼다. 복사는 `/XJ`로 연결 지점을 따라가지 않는다.
 
 빌드할 때마다 `Harness.csproj`가 출력 폴더에서 참조 때문에 따라온 앱의 `Axicultuss.exe`, `Axicultuss.runtimeconfig.json`, `Axicultuss.runtimeconfig.dev.json`을 지운다. 그 파일들로는 앱이 실제 설정으로 뜨기 때문이다. 출력 폴더의 실행 파일은 드라이버(`Axicultuss.Tests.exe`)뿐이다.
 
