@@ -221,11 +221,12 @@ public partial class CaptionConsole
 
     private bool FollowingDeck => ScreenMode.IsChecked == true && _captions.Following && _captions.Deck != null;
 
-    // The kept choice on the bar; for a song, passage or text (no deck followed) greyed, as they always turn the screen.
+    // The kept choice on the bar; for a song, passage or text (no deck followed) "screen too", greyed, as Next always turns
+    // the screen there: the kept choice stays as it is and comes back with the next deck.
     private void ShowScope()
     {
         bool deck = FollowingDeck;
-        (_captions.SyncShow ? ScreenStep : CaptionOnlyStep).IsChecked = true;
+        (deck && !_captions.SyncShow ? CaptionOnlyStep : ScreenStep).IsChecked = true;
         ScopeTrack.IsEnabled = deck;
         ScopeTrack.Opacity = deck ? 1 : 0.5;
         ScopeTrack.ToolTip = deck ? null : CaptionText.Get("CaptionConsole", "ScopeAlwaysScreen");
@@ -234,7 +235,7 @@ public partial class CaptionConsole
 
     private void ScopeChanged(object sender, RoutedEventArgs e)
     {
-        if (!IsInitialized || NextText == null) return; // (during InitializeComponent)
+        if (!IsInitialized || NextText == null || !FollowingDeck) return; // (during InitializeComponent; greyed: shown, not chosen)
         _captions.SyncShow = ScreenStep.IsChecked == true;
     }
 

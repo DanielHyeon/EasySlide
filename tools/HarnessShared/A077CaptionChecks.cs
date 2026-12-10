@@ -92,15 +92,16 @@ internal static class A077CaptionChecks
             // The scope selector instead of the sync check box: greyed for a text item, with the reason; Next says what it turns.
             var scope = Find<FrameworkElement>(console, "ScopeTrack");
             Check(scope is { IsEnabled: false } && Equals(scope.ToolTip, CaptionText.Get("CaptionConsole", "ScopeAlwaysScreen"))
-                    && Find<RadioButton>(console, "CaptionOnlyStep") is { IsChecked: true } && Text(console, "NextText") == CaptionText.Get("CaptionConsole", "NextScreen")
+                    && Find<RadioButton>(console, "ScreenStep") is { IsChecked: true } && !session.SyncShow && Text(console, "NextText") == CaptionText.Get("CaptionConsole", "NextScreen")
                     && console.FindName("SyncShow") == null,
-                $"the scope selector replaces the sync check box: greyed for a text item ({scope?.IsEnabled}, tip '{scope?.ToolTip}'), the kept choice shown, Next '{Text(console, "NextText")}'");
+                $"the scope selector replaces the sync check box: greyed for a text item ({scope?.IsEnabled}, tip '{scope?.ToolTip}') on "screen too", as Next does there, the saved choice kept ({session.SyncShow}), Next '{Text(console, "NextText")}'");
             session.SyncShow = true;
             await h.Settle(300);
             bool followsChoice = Find<RadioButton>(console, "ScreenStep") is { IsChecked: true };
             session.SyncShow = false;
             await h.Settle(300);
-            Check(followsChoice && Find<RadioButton>(console, "CaptionOnlyStep") is { IsChecked: true }, "the selector shows the saved choice (the sync key) as it changes");
+            Check(followsChoice && Find<RadioButton>(console, "ScreenStep") is { IsChecked: true } && !session.SyncShow,
+                "greyed, the selector stays on \"screen too\" whatever the saved choice (the sync key) is, and does not write it");
 
             // The names: the labels before the choices and over the steps; "follow the singing"; "recover".
             string[] labels = ["SourceLabel", "ShowLabel", "StepsLabel"];

@@ -122,13 +122,16 @@ public sealed partial class CaptionConsoleTests
         Assert.False(console.ScopeTrack.IsEnabled);
         Assert.Equal(CaptionText.Get("CaptionConsole", "ScopeAlwaysScreen"), console.ScopeTrack.ToolTip);
         Assert.Equal(CaptionText.Get("CaptionConsole", "NextScreen"), console.NextText.Text); // a song's page always turns
-        Assert.True(console.CaptionOnlyStep.IsChecked); // (the kept choice, for the next deck)
+        Assert.True(console.ScreenStep.IsChecked); // greyed, what Next does there
+        Assert.False(session.SyncShow); // the kept choice, for the next deck
 
         var path = CaptionAllTextTests.WriteDeck(directory.FullName, [], CaptionAllTextTests.TextSlide("일장"), CaptionAllTextTests.TextSlide("이장"));
         Assert.True(await console.PrepareDeckAsync(path, 1));
         session.Follow(1, CaptionDeck.AllTextKey);
         await Pump(console, 200);
         Assert.True(console.ScopeTrack.IsEnabled);
+        Assert.True(console.CaptionOnlyStep.IsChecked); // the operator's own choice again
+        Assert.False(session.SyncShow);
         Assert.Null(console.ScopeTrack.ToolTip);
         Assert.Equal(CaptionText.Get("CaptionConsole", "NextCaption"), console.NextText.Text);
         console.ScreenStep.IsChecked = true;
@@ -138,6 +141,16 @@ public sealed partial class CaptionConsoleTests
         session.SyncShow = false; // changed elsewhere: the selector follows
         await Pump(console, 100);
         Assert.True(console.CaptionOnlyStep.IsChecked);
+
+        // And back to a song: greyed on "screen too", the kept choice untouched, in the session and in its file.
+        var told = new System.Collections.Generic.List<bool>();
+        session.PropertyChanged += (_, _) => told.Add(session.SyncShow);
+        host.Show(Verses, ThreeVerses, 1);
+        await Pump(console, 300);
+        Assert.False(console.ScopeTrack.IsEnabled);
+        Assert.Equal((true, false), (console.ScreenStep.IsChecked, console.CaptionOnlyStep.IsChecked));
+        Assert.False(session.SyncShow);
+        Assert.DoesNotContain(true, told);
     });
 
     // a077: the "look" fold is closed at first; opened, it is saved with the look, and its header sums the look up.
