@@ -22,7 +22,7 @@ public sealed class AtemStillOutputTests
     private static readonly AtemKeyerState OurUpstream = new(3010, 3011, true, false, AtemSdkValues.KeyTypeLuma);
 
     /// <summary>A USB connection with a switcher's media pool, keyers and media player 1; every call answered on a pool thread.</summary>
-    private sealed class FakePool : IAtemConnection, IAtemMediaPool
+    internal sealed class FakePool : IAtemConnection, IAtemMediaPool
     {
         private volatile AtemStatus _status = new(AtemState.Connected);
         public readonly ConcurrentQueue<string> Log = new();
@@ -33,6 +33,7 @@ public sealed class AtemStillOutputTests
         public volatile string? UploadFails;
         public readonly SemaphoreSlim Released = new(0);
         public int Reconnects;
+        public volatile byte[]? LastPixels; // the last picture uploaded
 
         public AtemStatus Status => _status;
         public event EventHandler<AtemStatus>? StatusChanged;
@@ -83,6 +84,7 @@ public sealed class AtemStillOutputTests
         {
             Log.Enqueue($"upload {index + 1} {name}");
             Assert.Equal(width * height * 4, pixels.Length);
+            LastPixels = pixels;
             if (HoldUploads) await Released.WaitAsync();
             await Task.Yield();
             if (!Up) return "not connected";
@@ -160,7 +162,7 @@ public sealed class AtemStillOutputTests
         finally { output.Dispose(); }
     });
 
-    private static async Task Until(Func<bool> done, string what)
+    internal static async Task Until(Func<bool> done, string what)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         while (!done())

@@ -35,6 +35,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Axicultus.Core\Axicultus.Core.csproj" />
     <ProjectReference Include="..\Axicultus.Win32\Axicultus.Win32.csproj" />
+    <!-- the ATEM media pool destination (a068): the camera switch's still output -->
+    <ProjectReference Include="..\Axicultus.Atem\Axicultus.Atem.csproj" />
     <!-- the same EasiDS token checks the code had in the WPF app -->
     <ProjectReference Include="..\Axicultus.Analyzers\Axicultus.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>

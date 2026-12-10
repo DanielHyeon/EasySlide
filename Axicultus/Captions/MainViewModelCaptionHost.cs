@@ -27,10 +27,11 @@ internal sealed class MainViewModelCaptionHost : ICaptionHost, ICaptionQueueReco
     private (LiveQueueItem Source, CaptionItem View)? _picked;
 
     public MainViewModelCaptionHost(MainViewModel main, CameraOwnership? camera, IPowerPointRenderService? render, OperationalErrorLog? errors = null,
-        CaptionKeyScreen? keyScreen = null)
+        CaptionKeyScreen? keyScreen = null, CaptionAtemPool? atemPool = null)
     {
         Main = main;
         KeyScreen = keyScreen;
+        AtemPool = atemPool;
         Camera = camera;
         _render = render;
         _errors = errors ?? OperationalErrorLog.Default;
@@ -209,6 +210,9 @@ internal sealed class MainViewModelCaptionHost : ICaptionHost, ICaptionQueueReco
 
     /// <summary>The main window's key screen (made once with the session, it outlives the tabs of the worship lists).</summary>
     public CaptionKeyScreen? KeyScreen { get; }
+
+    /// <summary>The main window's ATEM media pool destination (made with the key screen).</summary>
+    public CaptionAtemPool? AtemPool { get; }
 
     (JsonElement[] Items, int Selected) ICaptionQueueRecovery.Capture() =>
         ([.. Main.Queue.Select(ToRecovery)], Main.SelectedItem == null ? -1 : Main.Queue.IndexOf(Main.SelectedItem));

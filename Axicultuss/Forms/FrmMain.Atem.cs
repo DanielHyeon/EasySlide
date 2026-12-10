@@ -47,6 +47,7 @@ public partial class FrmMain
             });
             var atem = _atem;
             Disposed += (_, _) => Guard("ATEM: close the connection", atem.Dispose);
+            if (_atemPool != null) _atemPool.Output = atem.Stills; // (the captions started first)
             // (a click on the row leaves the keyboard where it was: its buttons take no focus)
             // While the settings window is the active window its keys are its own (Down on a choice, Esc), not the hooks'.
             _globalShortcuts.InAtemSettings = () => atem.SettingsWindow is { IsActive: true };
@@ -68,6 +69,7 @@ public partial class FrmMain
         {
             WriteDebugLogThrottled("ATEM: start", error);
             _globalShortcuts.InAtemSettings = () => false;
+            if (_atemPool != null) Guard("ATEM: leave the media pool", () => _atemPool.Output = null);
             Guard("ATEM: close the connection", () => _atem?.Dispose());
             if (_atemHost is { } host)
                 Guard("ATEM: remove the row", () => KeepingOutputSplit(() =>

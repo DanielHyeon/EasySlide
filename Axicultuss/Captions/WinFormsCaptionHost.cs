@@ -269,6 +269,9 @@ internal sealed class WinFormsCaptionHost : ICaptionHost, IDisposable
     /// <summary>The main form's key screen (FrmMain.StartCaptions makes it with the session).</summary>
     public CaptionKeyScreen? KeyScreen { get; internal set; }
 
+    /// <summary>The main form's ATEM media pool destination (FrmMain.StartCaptions makes it with the session).</summary>
+    public CaptionAtemPool? AtemPool { get; internal set; }
+
     public void WriteError(string action, Exception error)
     {
         try { _commands.WriteError(action, error); }

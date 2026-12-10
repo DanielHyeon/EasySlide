@@ -1610,6 +1610,7 @@ public partial class CaptionConsole : UserControl
         _host.Changed -= HostChanged;
         _captions.PropertyChanged -= CaptionChanged;
         if (_key != null) _key.Changed -= KeyScreenChanged; // (the host ends the key screen itself, with the captions)
+        if (_pool != null) _pool.Changed -= KeyScreenChanged; // (and the media pool)
         _live.Changed -= LiveChanged;
         if (!Settings.IsClosed) Settings.Close();
         // The last write runs on a pool thread. Finish before the process can exit.

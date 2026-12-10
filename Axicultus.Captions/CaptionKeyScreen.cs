@@ -179,11 +179,12 @@ public sealed class CaptionKeyScreen : IDisposable
     private string Judge()
     {
         var style = _session.Style;
-        if (style is not { Key: true, KeyMonitor: { } name } || _waitingForDisplays)
+        // (the ATEM destination done by the media pool, a068: no key screen)
+        if (style is not { Key: true, KeyMonitor: { } name, KeyMethod: CaptionStyle.ScreenMethod } || _waitingForDisplays)
         {
             Close();
             Succeeded();
-            string line = $"key screen: {(style is { Key: true, KeyMonitor: not null } ? "waiting for the displays to be read" : "off")}; {Chosen(style)}";
+            string line = $"key screen: {(style is { Key: true, KeyMonitor: not null, KeyMethod: CaptionStyle.ScreenMethod } ? "waiting for the displays to be read" : "off")}; {Chosen(style)}";
             Note("decision", line, line);
             return "";
         }
@@ -294,7 +295,7 @@ public sealed class CaptionKeyScreen : IDisposable
         main is { IsEmpty: false } window && screens.Where(screen => OnMainWindow(screen, screens, window)).Select(screen => screen.Name).ToList() is { Count: > 0 } on
             ? string.Join(", ", on) : "none";
 
-    private static string Chosen(CaptionStyle style) => $"chosen {style.KeyMonitor ?? "none"} {(style.Key ? "on" : "off")} {style.KeyColor}";
+    private static string Chosen(CaptionStyle style) => $"chosen {style.KeyMonitor ?? "none"} {(style.Key ? "on" : "off")} {style.KeyColor}{(style.KeyMethod == CaptionStyle.PoolMethod ? " (media pool)" : "")}";
 
     private static string Area(Rect? area) => area is { IsEmpty: false } at ? FormattableString.Invariant($"{at.X},{at.Y},{at.Width},{at.Height}") : "none";
 

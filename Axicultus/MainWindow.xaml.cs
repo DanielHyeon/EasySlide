@@ -4036,7 +4036,7 @@ public partial class MainWindow : Window
     private Captions.CaptionConsole OpenCaptions(bool captionTab)
     {
         var host = new Captions.MainViewModelCaptionHost(_viewModel, _services.GetRequiredService<Media.CameraOwnership>(),
-            _services.GetService<Rendering.IPowerPointRenderService>(), keyScreen: OpenKeyScreen());
+            _services.GetService<Rendering.IPowerPointRenderService>(), keyScreen: OpenKeyScreen(), atemPool: OpenAtemPool());
         var console = new Captions.CaptionConsole(host, _services.GetRequiredService<Captions.CaptionSession>(),
             _services.GetRequiredService<Captions.CaptionBroadcastServer>(), _services.GetRequiredService<Captions.CaptionRecoveryStore>(),
             _services.GetRequiredService<Captions.ObsOperator>());

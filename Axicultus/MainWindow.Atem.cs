@@ -31,6 +31,7 @@ public partial class MainWindow
             });
             Atem = atem;
             Closed += (_, _) => atem.Dispose();
+            if (_atemPool != null) _atemPool.Output = atem.Stills; // (the caption tab opened first)
             AtemHost.Content = atem.Row; // (a click on it leaves the keyboard where it was: its buttons take no focus)
         }
         catch (Exception ex) { OperationalErrorLog.Default.Write("ATEM", ex); }
