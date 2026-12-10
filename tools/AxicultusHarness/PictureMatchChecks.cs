@@ -33,73 +33,20 @@ internal static partial class Program
         try
         {
             foreach (var key in keys) settings.Set(key, true);
-            await Exec("StopLiveCommand", null, 800);
-            var row = await SongWithChordsAndRegion2();
-            if (row is null) { Check(false, "pictures: no song with chords and a second region shown in the copy's library"); return; }
-            await Exec("OpenOutputCommand", null, 1500);
-            await Exec("GoLiveCommand", null, 2500);
-            var output = _app.Windows.OfType<OutputWindow>().FirstOrDefault(w => w.IsVisible);
-            var outputModel = output?.DataContext as OutputWindowViewModel;
-            if (output is null || outputModel is null) { Check(false, "pictures: no output window"); return; }
-            // A page of both regions, its chords shown.
-            for (int step = 0; step < 4 && !(outputModel.SecondaryParagraph != null && outputModel.PrimaryParagraph?.NotationLines.Length > 0); step++)
-                await Exec("NextOutputSlideCommand", null, 900);
-            int page = _vm.Session.Current.CurrentLyricsPageIndex;
-            _vm.SelectedItem = _vm.Queue[0];
-            await Settle(800);
-            if (_vm.GoToPreviewLyricsPageCommand.CanExecute(page)) _vm.GoToPreviewLyricsPageCommand.Execute(page);
-            var fill = Stopwatch.StartNew();
-            while (_main.NextSlidesFillTime == null && fill.ElapsedMilliseconds < 60_000) await Idle(100);
-            await Settle(1500); // the output's fade
-            var thumbs = ((ItemsControl)_main.FindName("nextSlides")).Items.OfType<NextSlideThumb>().ToList();
-            var thumb = thumbs.FirstOrDefault(t => t.PageIndex == page)?.Image as BitmapSource;
-            var otherThumb = thumbs.FirstOrDefault(t => t.PageIndex != page)?.Image as BitmapSource;
-            var outputRoot = (FrameworkElement)output.Content;
-            var live = (FrameworkElement)_main.FindName("ClassicOutputBack");
-            var preview = (FrameworkElement)_main.FindName("ClassicPreviewBack");
-            string what = $"'{row.Title}' page {page + 1}/{_vm.LyricsPageCount}, output region 2 {outputModel.SecondaryParagraph != null}, " +
-                $"chord lines {outputModel.PrimaryParagraph?.NotationLines.Length ?? 0}, outline {outputModel.BodyHasOutline}, shadow {outputModel.BodyHasShadow}";
-            if (thumb is null) { Check(false, $"pictures: no thumbnail for {what}"); return; }
-
-            // The output at its own pixels (two runs compared like with like), the pictures side by side at 640 wide.
-            var dpi = VisualTreeHelper.GetDpi(output);
-            SavePng(Shrink(outputRoot, (int)Math.Round(outputRoot.ActualWidth * dpi.DpiScaleX), (int)Math.Round(outputRoot.ActualHeight * dpi.DpiScaleY)), Path.Combine(folder, "output-full.png"));
-            int wide = 640, high = (int)Math.Round(640 * outputRoot.ActualHeight / outputRoot.ActualWidth);
-            SavePng(Shrink(outputRoot, wide, high), Path.Combine(folder, "output.png"));
-            SavePng(Shrink(live, wide, high), Path.Combine(folder, "live.png"));
-            SavePng(Shrink(preview, wide, high), Path.Combine(folder, "preview.png"));
-            SavePng(new TransformedBitmap(thumb, new ScaleTransform(4, 4)), Path.Combine(folder, "thumbnail-x4.png"));
-            SavePng(Shrink(outputRoot, thumb.PixelWidth, thumb.PixelHeight), Path.Combine(folder, "output-thumbnail-size-x4.png"), 4);
-            // The big picture of a thumbnail's tooltip (a073 D6).
-            var slides = (ItemsControl)_main.FindName("nextSlides");
-            slides.UpdateLayout();
-            if (slides.ItemContainerGenerator.ContainerFromIndex(thumbs.FindIndex(t => t.PageIndex == page)) is FrameworkElement container
-                && VisualDescendants(container).OfType<Button>().FirstOrDefault() is { } button)
-            {
-                var opening = (System.Windows.Controls.ToolTipEventArgs)Activator.CreateInstance(typeof(System.Windows.Controls.ToolTipEventArgs),
-                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, [true], null)!;
-                typeof(MainWindow).GetMethod("NextSlide_ToolTipOpening", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(_main, [button, opening]);
-                if (button.ToolTip is ToolTip { Content: Panel { Children: [Image { Source: BitmapSource zoom }, ..] } })
-                    SavePng(zoom, Path.Combine(folder, "zoom.png"));
-            }
-            Log("PICTURE", $"a075 pictures in {folder}");
-
-            var small = Shrink(outputRoot, thumb.PixelWidth, thumb.PixelHeight);
-            double toLive = PictureDifference(small, Shrink(live, thumb.PixelWidth, thumb.PixelHeight));
-            double toPreview = PictureDifference(small, Shrink(preview, thumb.PixelWidth, thumb.PixelHeight));
-            double toThumb = PictureDifference(small, thumb);
-            double toOther = otherThumb is null ? -1 : PictureDifference(small, otherThumb);
-            Check(toLive <= 6 && toPreview <= 6 && toThumb <= 6 && toOther > toThumb,
-                $"{what}: the output window's picture at the thumbnail's {thumb.PixelWidth}x{thumb.PixelHeight} px against the live picture {toLive:0.0}, " +
-                $"the preview picture {toPreview:0.0}, the thumbnail {toThumb:0.0} (6 at most; another page's thumbnail {toOther:0.0})");
+            // The copy's one song with both chords and a second region is in a folder that hides region 2: a song of each.
+            await ComparePictures(Check, folder, "chords", detail => detail.Notations.Length > 0,
+                model => model.PrimaryParagraph?.NotationLines.Length > 0);
+            await ComparePictures(Check, folder, "region2", detail => detail.Lyrics.Contains("[region 2]"),
+                model => model.SecondaryParagraph != null);
 
             // Ps 119 with these effects on (the liveview timing is that of the copy's settings).
+            Ctx("liveview pictures");
             await Exec("StopLiveCommand", null, 800);
             var hit = (await _vm.FindUnifiedSearchHitsAsync("시 119")).FirstOrDefault(h => h.Kind == UnifiedSearchHitKind.Bible && h.IsChapterOnly);
             if (hit is null) { Log("LIVEVIEW", "NOTE SKIPPED Ps 119 with effects: no Bible in the copy"); return; }
             await _vm.OpenUnifiedSearchHitAsync(hit, send: false);
             await Settle(500);
-            fill.Restart();
+            var fill = Stopwatch.StartNew();
             while (_main.NextSlidesFillTime == null && fill.ElapsedMilliseconds < 180_000) await Idle(100);
             Log("LIVEVIEW", $"NOTE timing: '시 119' ({_vm.PreviewLyricsPages.Count} slides) with outline, shadow and chords on: filled in " +
                 $"{_main.NextSlidesFillTime?.TotalMilliseconds:0} ms, in view {_main.NextSlidesTimes.Visible?.TotalMilliseconds:0} ms, the longest slide " +
@@ -112,9 +59,74 @@ internal static partial class Program
         }
     }
 
-    // The first library song with stored chords and a [region 2] that the preview shows with both regions and chords,
+    // A library song the store marks (wanted) whose page shows it (shown), alone in the worship list and live; the output
+    // window's picture against the live and preview pictures of the same page and its thumbnail.
+    private static async Task ComparePictures(Action<bool, string> Check, string folder, string name,
+        Func<Axicultus.Wpf.Data.SongDetail, bool> wanted, Func<OutputWindowViewModel, bool> shown)
+    {
+        Ctx("liveview pictures " + name);
+        await Exec("StopLiveCommand", null, 800);
+        var row = await LibrarySong(wanted, () => shown(_main.PreviewSample));
+        if (row is null) { Check(false, $"pictures ({name}): no such song shown in the copy's library"); return; }
+        await Exec("OpenOutputCommand", null, 1500);
+        await Exec("GoLiveCommand", null, 2500);
+        var output = _app.Windows.OfType<OutputWindow>().FirstOrDefault(w => w.IsVisible);
+        if (output?.DataContext is not OutputWindowViewModel outputModel) { Check(false, $"pictures ({name}): no output window"); return; }
+        for (int step = 0; step < 6 && !shown(outputModel); step++)
+            await Exec("NextOutputSlideCommand", null, 900);
+        int page = _vm.Session.Current.CurrentLyricsPageIndex;
+        _vm.SelectedItem = _vm.Queue[0];
+        await Settle(800);
+        if (_vm.GoToPreviewLyricsPageCommand.CanExecute(page)) _vm.GoToPreviewLyricsPageCommand.Execute(page);
+        var fill = Stopwatch.StartNew();
+        while (_main.NextSlidesFillTime == null && fill.ElapsedMilliseconds < 60_000) await Idle(100);
+        await Settle(1500); // the output's fade
+        var slides = (ItemsControl)_main.FindName("nextSlides");
+        var thumbs = slides.Items.OfType<NextSlideThumb>().ToList();
+        var thumb = thumbs.FirstOrDefault(t => t.PageIndex == page)?.Image as BitmapSource;
+        var otherThumb = thumbs.FirstOrDefault(t => t.PageIndex != page)?.Image as BitmapSource;
+        var outputRoot = (FrameworkElement)output.Content;
+        var live = (FrameworkElement)_main.FindName("ClassicOutputBack");
+        var preview = (FrameworkElement)_main.FindName("ClassicPreviewBack");
+        string what = $"{name}: '{row.Title}' page {page + 1}/{_vm.LyricsPageCount} (output region 2 {outputModel.SecondaryParagraph != null}, " +
+            $"chord lines {outputModel.PrimaryParagraph?.NotationLines.Length ?? 0}, outline {outputModel.BodyHasOutline}, shadow {outputModel.BodyHasShadow})";
+        if (thumb is null) { Check(false, $"pictures: no thumbnail for {what}"); return; }
+
+        // The output at its own pixels (two runs compared like with like), the pictures side by side at 640 wide.
+        var dpi = VisualTreeHelper.GetDpi(output);
+        SavePng(Shrink(outputRoot, (int)Math.Round(outputRoot.ActualWidth * dpi.DpiScaleX), (int)Math.Round(outputRoot.ActualHeight * dpi.DpiScaleY)), Path.Combine(folder, name + "-output-full.png"));
+        int wide = 640, high = (int)Math.Round(640 * outputRoot.ActualHeight / outputRoot.ActualWidth);
+        SavePng(Shrink(outputRoot, wide, high), Path.Combine(folder, name + "-output.png"));
+        SavePng(Shrink(live, wide, high), Path.Combine(folder, name + "-live.png"));
+        SavePng(Shrink(preview, wide, high), Path.Combine(folder, name + "-preview.png"));
+        SavePng(new TransformedBitmap(thumb, new ScaleTransform(4, 4)), Path.Combine(folder, name + "-thumbnail-x4.png"));
+        SavePng(Shrink(outputRoot, thumb.PixelWidth, thumb.PixelHeight), Path.Combine(folder, name + "-output-thumbnail-size-x4.png"), 4);
+        // The big picture of a thumbnail's tooltip (a073 D6).
+        slides.UpdateLayout();
+        if (slides.ItemContainerGenerator.ContainerFromIndex(thumbs.FindIndex(t => t.PageIndex == page)) is FrameworkElement container
+            && VisualDescendants(container).OfType<Button>().FirstOrDefault() is { } button)
+        {
+            var opening = (ToolTipEventArgs)Activator.CreateInstance(typeof(ToolTipEventArgs),
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, [true], null)!;
+            typeof(MainWindow).GetMethod("NextSlide_ToolTipOpening", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(_main, [button, opening]);
+            if (button.ToolTip is ToolTip { Content: Panel { Children: [Image { Source: BitmapSource zoom }, ..] } })
+                SavePng(zoom, Path.Combine(folder, name + "-zoom.png"));
+        }
+        Log("PICTURE", $"a075 {name} pictures in {folder}");
+
+        var small = Shrink(outputRoot, thumb.PixelWidth, thumb.PixelHeight);
+        double toLive = PictureDifference(small, Shrink(live, thumb.PixelWidth, thumb.PixelHeight));
+        double toPreview = PictureDifference(small, Shrink(preview, thumb.PixelWidth, thumb.PixelHeight));
+        double toThumb = PictureDifference(small, thumb);
+        double toOther = otherThumb is null ? -1 : PictureDifference(small, otherThumb);
+        Check(shown(outputModel) && toLive <= 6 && toPreview <= 6 && toThumb <= 6 && toOther > toThumb,
+            $"{what}: the output window's picture at the thumbnail's {thumb.PixelWidth}x{thumb.PixelHeight} px against the live picture {toLive:0.0}, " +
+            $"the preview picture {toPreview:0.0}, the thumbnail {toThumb:0.0} (6 at most; another page's thumbnail {toOther:0.0})");
+    }
+
+    // The first library song the store marks (wanted) that the preview then shows (shown) on one of its first pages,
     // alone in the worship list and picked.
-    private static async Task<LiveQueueItem?> SongWithChordsAndRegion2()
+    private static async Task<LiveQueueItem?> LibrarySong(Func<Axicultus.Wpf.Data.SongDetail, bool> wanted, Func<bool> shown)
     {
         var db = _vm.Library.DatabasePath;
         var repo = _sp.GetRequiredService<Axicultus.Wpf.Data.IAdminDatabaseRepository>();
@@ -125,7 +137,7 @@ internal static partial class Program
             {
                 System.Threading.Interlocked.Exchange(ref _lastProgress, Environment.TickCount64);
                 var detail = await details.GetSongDetailAsync(db, song.SongId);
-                if (detail is null || detail.Notations.Length == 0 || !detail.Lyrics.Contains("[region 2]")) continue;
+                if (detail is null || !wanted(detail)) continue;
                 var item = new LiveQueueItem("song:" + song.SongId, detail.Title, LiveItemKinds.Song)
                 {
                     Lyrics = detail.Lyrics, Notations = detail.Notations, SourceFolderNo = detail.FolderNo, Capo = detail.Capo,
@@ -135,9 +147,14 @@ internal static partial class Program
                 await Settle(500);
                 _vm.SelectedItem = _vm.Queue[0];
                 await Settle(800);
-                var sample = _main.PreviewSample;
-                if (sample.SecondaryParagraph != null && sample.PrimaryParagraph?.NotationLines.Length > 0) return _vm.Queue[0];
-                if (++tried >= 40) return null;
+                for (int page = 1; page < Math.Min(4, _vm.PreviewLyricsPages.Count) && !shown(); page++)
+                {
+                    _vm.GoToPreviewLyricsPageCommand.Execute(page);
+                    await Settle(300);
+                }
+                if (shown()) return _vm.Queue[0];
+                Log("LIVEVIEW", $"NOTE pictures: song {song.SongId} '{detail.Title}' (folder {detail.FolderNo}) is not shown so in the preview");
+                if (++tried >= 20) return null;
             }
         return null;
     }
