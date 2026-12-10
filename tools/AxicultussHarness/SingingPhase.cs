@@ -110,7 +110,7 @@ internal static partial class Program
                     turns.Add(place.Trim());
                     Log("SINGING", $"TURN {place} to page {page}/{pages}: '{Trim(host.OutputText)}'");
                 }
-                string now = console.AutoNext.Content?.ToString() ?? "";
+                string now = console.ListeningText.Text; // (a077: the "listening" band's progress)
                 if (now != shown)
                 {
                     Log("SINGING", $"     {place} page {page}/{pages} '{shown = now}' microphone peak {peak:0.000} heard '{Heard()}'");
