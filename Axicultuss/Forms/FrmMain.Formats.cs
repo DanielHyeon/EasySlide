@@ -163,6 +163,9 @@ public partial class FrmMain
 
     private void ApplyDefaultData(bool StartAtFirstSlide, ImageTransitionControl.TransitionAction TransitionAction)
     {
+        // a071: NoIndividualFormat cuts the preview's slides again already: the preview keeps the line of the slides before.
+        int[,] previewSlides = (int[,])Gf.PreviewItem.Slide.Clone();
+        int previewTotal = Gf.PreviewItem.TotalSlides;
         if (Ind_checkBox.Checked)
         {
             ApplyIndividualFormat(Gf.PreviewItem);
@@ -170,6 +173,10 @@ public partial class FrmMain
         else
         {
             NoIndividualFormat();
+        }
+        if (!StartAtFirstSlide)
+        {
+            Gf.KeepShownLine(Gf.PreviewItem, previewSlides, previewTotal);
         }
         SaveWorshipList();
         RefreshDefaultPreview(StartAtFirstSlide, TransitionAction);

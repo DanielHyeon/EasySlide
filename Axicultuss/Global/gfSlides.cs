@@ -304,6 +304,12 @@ namespace Axicultus;
 			int[,] before = (int[,])item.Slide.Clone();
 			int totalBefore = item.TotalSlides;
 			FormatDisplayLyrics(item, PrepareSlides: true, UseStoredSequence: true);
+			KeepShownLine(item, before, totalBefore);
+		}
+
+		// After the item's slides were cut again: the slide holding the line it showed first on the slides cut before.
+		internal static void KeepShownLine(SongSettings item, int[,] before, int totalBefore)
+		{
 			// A PowerPoint or media item counts its own slides: its slide stays.
 			if (item.Type is "P" or "M")
 				return;
