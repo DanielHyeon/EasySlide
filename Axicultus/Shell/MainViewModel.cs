@@ -1177,6 +1177,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             // A replacing load clears first and then adds; it checks once at its end.
             if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Remove) EndShowIfQueueEmpty();
             OnPropertyChanged(nameof(CanAddWorshipListSongsToUsages));
+            OnPropertyChanged(nameof(NextStripHeading));
             // 큐가 비거나 차면 "전체 비우기" 가능 여부가 바뀌므로 명령 활성 상태를 갱신(생성 도중엔 명령이 아직 null 일 수 있어 가드).
             ClearWorshipListCommand?.NotifyCanExecuteChanged();
             // 큐 내용이 바뀌면 미저장 변경으로 표시 — 불러오기(LoadQueue)·저장·시작은 끝에서 false 로 되돌려 깨끗한 상태로 만든다.
@@ -1206,7 +1207,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OpenStageMonitorCommand = new RelayCommand(OpenStageMonitor);
         CloseStageMonitorCommand = new RelayCommand(CloseStageMonitor, () => IsStageMonitorOpen || _stageWaitingForDisplay);
         CopyPreviewToOutputCommand = new RelayCommand(CopyPreviewToOutput, CanCopyPreviewToOutput);
-        CopyPreviewToOutputAndNextCommand = new RelayCommand(CopyPreviewToOutputAndNext, CanCopyPreviewToOutput);
+        CopyPreviewToOutputAndNextCommand = new RelayCommand(() => _ = GuardedSendAsync(next: true, () => { CopyPreviewToOutputAndNext(); return Task.CompletedTask; }), CanCopyPreviewToOutput);
         CopyPreviewToOutputShortcutCommand = new RelayCommand(CopyPreviewToOutputShortcut, CanCopyPreviewToOutput);
         CopyPreviewToOutputAndClearBlackCommand = new RelayCommand(CopyPreviewToOutputAndClearBlack, CanCopyPreviewToOutput);
         ShowPreviewTextModeCommand = new RelayCommand(() => ShowPreviewPanelMode(PreviewPanelMode.Text));
@@ -1214,9 +1215,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ShowPreviewInfoModeCommand = new RelayCommand(() => ShowPreviewPanelMode(PreviewPanelMode.Info));
         WorshipListDoubleClickCommand = new AsyncRelayCommand(WorshipListDoubleClickAsync, CanWorshipListDoubleClick);
         SendWorshipSelectionToOutputCommand = new AsyncRelayCommand(() => SendWorshipSelectionAsync(goLive: false), CanWorshipListDoubleClick);
-        PreviewToLiveCommand = new AsyncRelayCommand(PreviewToLiveAsync, CanPreviewToLive);
+        PreviewToLiveCommand = new AsyncRelayCommand(() => GuardedSendAsync(next: true, PreviewToLiveAsync), CanPreviewToLive);
         GoLiveCommand = new AsyncRelayCommand(GoLiveAsync, CanGoLive);
-        SendToOutputAndNextCommand = new AsyncRelayCommand(SendToOutputAndNextAsync, CanGoLive);
+        SendToOutputAndNextCommand = new AsyncRelayCommand(() => GuardedSendAsync(next: true, SendToOutputAndNextAsync), CanGoLive);
         StopLiveCommand = new AsyncRelayCommand(StopLiveAsync, () => _session.Current.State != LiveState.Off);
         NextItemCommand = new RelayCommand(NextItem, CanMoveNext);
         PreviousItemCommand = new RelayCommand(PreviousItem, CanMovePrevious);
@@ -1230,7 +1231,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         LiveNextShortcutCommand = new AsyncRelayCommand(() => ExecuteLiveNavigationShortcutAsync(+1));
         LivePreviousShortcutCommand = new AsyncRelayCommand(() => ExecuteLiveNavigationShortcutAsync(-1));
         NextOutputItemCommand = new AsyncRelayCommand(() => MoveOutputItemAsync(+1), CanMoveOutputNext);
-        PreviousOutputItemCommand = new AsyncRelayCommand(() => MoveOutputItemAsync(-1), CanMoveOutputPrevious);
+        PreviousOutputItemCommand = new AsyncRelayCommand(() => GuardedSendAsync(next: false, () => MoveOutputItemAsync(-1)), CanMoveOutputPrevious);
         FirstOutputItemCommand = new AsyncRelayCommand(
             () => MoveOutputItemToIndexAsync(0, MainCommandIds.LiveFirst),
             CanUseOutputItemNavigation);
@@ -2660,9 +2661,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             await AddSongByIdAsync(result.SongId, result.Title, previewOnly: true);
     }
 
-    private async Task AddSongByIdAsync(int songId, string fallbackTitle, bool previewOnly = false)
+    private async Task AddSongByIdAsync(int songId, string fallbackTitle, bool previewOnly = false, string? databasePath = null)
     {
-        var databasePath = Search.DatabasePath;
+        databasePath ??= Search.DatabasePath;
         if (string.IsNullOrWhiteSpace(databasePath))
         {
             StatusText = UiText.Get("MainViewModel", "SearchDatabasePathNotSet");
@@ -3363,7 +3364,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 // file is read again in case that list is the one being opened.
                 revision = _queueRevision;
                 (items, format) = await _worshipLists.LoadSessionAsync(name.Trim()).ConfigureAwait(true);
-                items = await RefreshSongsFromDatabaseAsync(items).ConfigureAwait(true);
+                items = RefreshTextFromFiles(await RefreshSongsFromDatabaseAsync(items).ConfigureAwait(true));
                 if (!await SavePendingWorshipListChangesAsync()) return;
             }
             while (revision != _queueRevision);
@@ -3377,6 +3378,64 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             StatusText = UiText.Format("MainViewModel", "ListLoadFailed", ex.Message);
         }
     }
+
+    /// <summary>Reads a Word row's text (FrmMain GetOfficeDocContents). Set by tests; Word itself is never started at list load.</summary>
+    internal IDocumentTextExtractor DocumentTextExtractor { get; set; } = new OfficeDocumentTextExtractor();
+
+    private readonly Dictionary<string, Task<string>> _wordTexts = new(StringComparer.OrdinalIgnoreCase);
+
+    // A Word row of a worship list holds only its title until it is previewed or sent: then its document is read
+    // once, off the UI thread, and the row takes the text (and pages like any text row). Returns the row as it is now.
+    private async Task<LiveQueueItem?> LoadWordTextAsync(LiveQueueItem? item)
+    {
+        if (item is null || !string.Equals(ResolveLegacyTypeCode(item), "W", StringComparison.OrdinalIgnoreCase)
+            || item.ContentPath is not { Length: > 0 } path
+            || Path.GetExtension(path).ToLowerInvariant() is not (".doc" or ".docx")
+            || !(string.IsNullOrWhiteSpace(item.Lyrics) || item.Lyrics == item.Title || item.Lyrics.Trim() == path.Trim())
+            || !File.Exists(path)) return item;
+        bool first = !_wordTexts.TryGetValue(path, out var read);
+        if (first)
+        {
+            StatusText = UiText.Get("MainWindow", "ReadingWordDocument");
+            var extractor = DocumentTextExtractor;
+            _wordTexts[path] = read = Task.Run(() =>
+            {
+                try { return extractor.ExtractText(path) ?? ""; }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { return ""; }
+            });
+        }
+        string text = await read!.ConfigureAwait(true);
+        int index = Queue.IndexOf(item);
+        // Another caller waiting on the same read has already put the text in the row.
+        if (index < 0) return Queue.FirstOrDefault(row => row.Id == item.Id) ?? item;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            if (first) StatusText = UiText.Get("MainViewModel", "WordReadFailed");
+            return item;
+        }
+        var loaded = item with { Lyrics = text };
+        bool selected = ReferenceEquals(SelectedItem, item);
+        // Reading the document is not an edit of the list: nothing is marked to be saved.
+        bool unsaved = WorshipListHasUnsavedChanges, replacing = _replacingQueue;
+        _replacingQueue = true;
+        try { Queue[index] = loaded; }
+        finally { _replacingQueue = replacing; WorshipListHasUnsavedChanges = unsaved; }
+        if (selected) SelectedItem = loaded;
+        StatusText = string.Empty;
+        return loaded;
+    }
+
+    // A text or info-screen row reads its file each time the list opens, as FrmMain does (LoadTextFile,
+    // LoadInfoFile); the saved copy stays when the file is gone or unreadable.
+    private static IReadOnlyList<LiveQueueItem> RefreshTextFromFiles(IReadOnlyList<LiveQueueItem> items)
+        => [.. items.Select(item => LiveItemKindMatcher.IsNotice(item.Kind) && ReadNoticeFileText(item.ContentPath) is { } text && text != item.Lyrics
+            ? item with { Lyrics = text }
+            : item)];
+
+    // The text of a .txt file or of a legacy .esi info screen; null for any other file or when it cannot be read.
+    private static string? ReadNoticeFileText(string? path)
+        => string.IsNullOrWhiteSpace(path) ? null
+            : TryReadTextFile(path) ?? (InfoScreenStore.ReadLegacyFile(path)?.Text is { } text && !string.IsNullOrWhiteSpace(text) ? text : null);
 
     // A saved list carries a copy of every song, but FrmMain reads the song from the database each time it
     // loads a list, so a lyric corrected in the library must reach lists saved before the correction. The
@@ -3484,7 +3543,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
 
             var items = await _worshipLists.LoadAsync(name.Trim()).ConfigureAwait(true);
-            items = await RefreshSongsFromDatabaseAsync(items).ConfigureAwait(true);
+            items = RefreshTextFromFiles(await RefreshSongsFromDatabaseAsync(items).ConfigureAwait(true));
             var wasEmpty = Queue.Count == 0;
             foreach (var item in items)
             {
@@ -3655,10 +3714,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     FormatData = esw.FormatData,
                 };
 
-            default: // T(텍스트)·I(InfoScreen)·W(Word)·미상 → 텍스트(공지) 항목으로 제목 표시(정확한 내용 재구성은 후속).
+            default: // T(텍스트)·I(InfoScreen)·W(Word)·미상 → 텍스트(공지) 항목.
                 var contentPath = esw.Reference.ContentPath ?? esw.Id;
+                // An info screen's text and format come from its .esi file, as FrmMain loads it (gfFileHelpers.LoadInfoFile);
+                // the row's own format wins when it has one. A Word row still shows its title: its text needs Office.
+                var infoScreen = esw.Reference.Kind == LegacyListItemKind.InfoScreen ? InfoScreenStore.ReadLegacyFile(contentPath) : null;
                 return new LiveQueueItem($"esw:{esw.TypeCode}:{contentPath}", DisplayTitleForPath(title, contentPath), LiveItemKinds.Notice)
-                { ContentPath = contentPath, Lyrics = TryReadTextFile(contentPath) ?? title, FormatData = esw.FormatData };
+                {
+                    ContentPath = contentPath,
+                    Lyrics = ReadNoticeFileText(contentPath) ?? title,
+                    FormatData = string.IsNullOrWhiteSpace(esw.FormatData) ? infoScreen?.LegacyFormatData ?? esw.FormatData : esw.FormatData,
+                };
         }
     }
 
@@ -3793,7 +3859,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         => !string.IsNullOrWhiteSpace(value)
             && (Path.IsPathRooted(value) || !string.IsNullOrWhiteSpace(Path.GetExtension(value)));
 
+    // FrmMain's LoadTextFile: a vertical tab (a line break pasted from Word) is a new line, as is CR LF.
     private static string? TryReadTextFile(string path)
+        => ReadTextFileAsIs(path)?.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\v', '\n');
+
+    private static string? ReadTextFileAsIs(string path)
     {
         if (string.IsNullOrWhiteSpace(path)
             || !File.Exists(path)
@@ -4177,6 +4247,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // F11 = 송출 후 다음 항목. 형제 명령 LiveGo 와 같은 방식으로 바인딩 —
         // 둘 다 CanGoLive 조건·내부 안전 확인을 SendToOutputAndNextAsync 안에서 처리하므로 여기서 따로 게이트하지 않는다.
         registry.Bind(MainCommandIds.LiveGoAndNext, () => _ = SendToOutputAndNextCommand.ExecuteAsync(null));
+        // Shift+F11 = the previous item sent (the live tool row's ⇈): nothing before the first row.
+        registry.Bind(MainCommandIds.LiveSendPrevious, () => { if (PreviousOutputItemCommand.CanExecute(null)) _ = PreviousOutputItemCommand.ExecuteAsync(null); });
         registry.IsPowerPointOutputWindow = _powerPointSlideShow.OwnsOutputWindow;
         bool MediaOwnsKeys() => Media.HasFilePlayback && CanRouteMediaShortcut && (_output.Current.IsOpen || Media.IsOutputPlayerVisible);
         registry.ResolveOutputMediaKey = key =>
@@ -4552,6 +4624,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(PreviewPanelItem));
         OnPropertyChanged(nameof(PreviewPanelSourceText));
         OnPropertyChanged(nameof(PreviewPanelStatusText));
+        NotifyLiveViewProperties();
     }
 
     private void NotifyOutputPanelDisplayProperties()
@@ -4560,6 +4633,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(OutputPanelItem));
         OnPropertyChanged(nameof(OutputPanelSourceText));
         OnPropertyChanged(nameof(OutputPanelStatusText));
+        NotifyLiveViewProperties();
     }
 
     private void NotifyOutputMediaProperties()
@@ -4782,13 +4856,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RebuildOutputLyricsPages();
     }
 
-    private (string? Lyrics, string? Sequence, TextFileLayout? Layout, IReadOnlyList<string> Pages)? _textFilePages;
+    private (string? Lyrics, string? Sequence, TextFileLayout? Layout, bool TextFile, IReadOnlyList<string> Pages)? _textFilePages;
 
     private IReadOnlyList<string> GetTextFilePages(LiveQueueItem item)
     {
         var options = _settings.Current.LiveOutput;
         TextFileLayout? layout = null;
-        if (options.AutoTextOverflow && !options.FitTextFileParagraphs)
+        // Fit Text File Paragraphs keeps a text file's paragraphs whole (gfSlides.FitWholeLyricPage: type T only).
+        bool textFile = IsExternalTextFileItem(item);
+        if (options.AutoTextOverflow && !(textFile && options.FitTextFileParagraphs))
         {
             var display = SelectedOutputDisplay ?? OutputDisplay.PrimaryFallback;
             var placement = AudiencePlacement;
@@ -4798,12 +4874,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             string? raw = item.UseIndividualFormatting ? item.FormatData : null;
             var format = SongFormatData.Parse(raw);
             var itemDisplay = ItemDisplayFormat.Read(raw);
-            var folder = ResolveTextFileLayout(item);
-            double size = TextFileLayout.FontAtWidth(LiveSessionService.LegacyPointToPixel(format?.FontSize1 ?? folder?.FontPoints) ?? options.LyricsMonitorFontSize, width);
-            double left = TextFileLayout.MarginAt(width, format?.BodyLeftMargin ?? folder?.LeftPercent, options.LyricsMonitorBodyLeftMargin);
-            double right = TextFileLayout.MarginAt(width, format?.BodyRightMargin ?? folder?.RightPercent, options.LyricsMonitorBodyRightMargin);
-            double bottom = TextFileLayout.MarginAt(height, format?.BodyBottomMargin ?? folder?.BottomPercent, options.LyricsMonitorBodyBottomMargin)
-                + TextFileLayout.BottomInset(height);
+            // An info-screen or Word row is drawn by its own layout when it has one, else at the output's font and margins
+            // in pixels (OutputRenderer), so it is measured that way.
+            var folder = textFile ? ResolveTextFileLayout(item) : item.SongLayout;
+            bool scaled = textFile || folder is not null;
+            double fontPx = LiveSessionService.LegacyPointToPixel(format?.FontSize1 ?? folder?.FontPoints) ?? options.LyricsMonitorFontSize;
+            double size = scaled ? TextFileLayout.FontAtWidth(fontPx, width) : fontPx;
+            double Margin(double dimension, int? own, int? percent, int fallback) =>
+                scaled ? TextFileLayout.MarginAt(dimension, own ?? percent, fallback) : own ?? fallback;
+            double left = Margin(width, format?.BodyLeftMargin, folder?.LeftPercent, options.LyricsMonitorBodyLeftMargin);
+            double right = Margin(width, format?.BodyRightMargin, folder?.RightPercent, options.LyricsMonitorBodyRightMargin);
+            double bottom = Margin(height, format?.BodyBottomMargin, folder?.BottomPercent, options.LyricsMonitorBodyBottomMargin)
+                + (textFile ? TextFileLayout.BottomInset(height) : 0);
             if (options.LyricsMonitorShowDisplayPanel && itemDisplay?.Flag(64) != true)
                 bottom += height * options.PanelHeightPercent / 100;
             double top = TextFileLayout.TopInset(height, itemDisplay?.Top1 ?? folder?.TopPercent);
@@ -4812,10 +4894,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             double advance = folder is null ? size * lineSpacing : TextFileLayout.LineAdvance(family, size, lineSpacing);
             layout = new(width - left - right, height - top - bottom, family, size, advance);
         }
-        if (_textFilePages is { } cached && cached.Lyrics == item.Lyrics && cached.Sequence == item.Sequence && cached.Layout == layout)
+        if (_textFilePages is { } cached && cached.Lyrics == item.Lyrics && cached.Sequence == item.Sequence && cached.Layout == layout && cached.TextFile == textFile)
             return cached.Pages;
-        var pages = TextFilePagination.Create(item.Lyrics, item.Sequence, layout);
-        _textFilePages = (item.Lyrics, item.Sequence, layout, pages);
+        // An info screen is free text: its » is a character, not a chord marker.
+        var pages = textFile ? TextFilePagination.Create(item.Lyrics, item.Sequence, layout)
+            : [.. TextFilePagination.Create(LyricsDisplayFormatter.GuardLiteralNotation(item.Lyrics), item.Sequence, layout)
+                .Select(LyricsDisplayFormatter.UnguardLiteralNotation)];
+        _textFilePages = (item.Lyrics, item.Sequence, layout, textFile, pages);
         return pages;
     }
 
@@ -4823,7 +4908,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         (List<string> Bodies, List<string> Labels, List<double> FontScales)> _songPages = [];
 
     // FontScales: the part of the font size each page is drawn with; below 1 where the font was reduced for a first line too high for a screen.
-    private (List<string> Bodies, List<string> Labels, List<double> FontScales)? GetSongPages(LiveQueueItem item)
+    // showChords: the global chord switch to cut with instead of the setting (the pages before it changed).
+    private (List<string> Bodies, List<string> Labels, List<double> FontScales)? GetSongPages(LiveQueueItem item, bool? showChords = null)
     {
         // gfLyrics.FitWholeLyricPage exempts type "B": a Bible passage flows over as many slides as it needs
         // whatever the Auto Text Overflow switch says, so it also gets a layout when its version gave none.
@@ -4831,7 +4917,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // The page count and the cards use the layout the projected page uses (ProjectLyricsPage): the version's
         // layout as it is now, not the one the row was given when it was added.
         if (bible) item = RestoreBibleLayout(item);
-        if ((CurrentSongLayout(item) ?? (bible ? DefaultBibleLayout() : null)) is not { } layout || item.LyricsWithChords is not { Length: > 0 } lyrics ||
+        if ((bible ? CurrentSongLayout(item) ?? DefaultBibleLayout() : SongLayoutOf(item)) is not { } layout || item.LyricsWithChords is not { Length: > 0 } lyrics ||
             (!bible && !_settings.Get(AxicultusSettingKeys.AutoTextOverflow))) return null;
         // With a second region (a two-language song, a passage in two Bible versions) region 1 decides the screens
         // and region 2 follows (gfLyrics.BuildSlides, BuildSlidesReg2).
@@ -4839,13 +4925,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         bool regions = LyricsDisplayFormatter.HasRegion2(bible ? LyricsDisplayFormatter.GuardLiteralNotation(lyrics) : lyrics);
         string? format = item.UseIndividualFormatting ? item.FormatData : null;
         int panel = _settings.Get(AxicultusSettingKeys.PanelHeightPercent);
+        var display = ItemDisplayFormat.Read(format);
+        // gfSlides.GetOneScreen: with the chords shown every line keeps room for a chord line (NotationFontFactor),
+        // by the same switch the output draws them by (ResolveLiveProjection).
+        double notationFactor = display?.Flag(4) ?? showChords ?? _settings.Get(AxicultusSettingKeys.LyricsMonitorShowNotations)
+            ? _settings.Current.Operator.NotationPercent / 100d : 0;
         // The key holds what the measurement reads. Fields is left out: a two-version Bible layout gets a new
         // dictionary on every call (ResolveBibleLayout), which would make every key a new one. Of the fields, the
         // top of region 2 and the font a verse with region 2 only is cut with are read.
         var key = (lyrics, item.Sequence, layout with { Fields = null },
-            string.Join('|', layout.Field("Vpos1"), layout.Field("Size1"), layout.Field("FontName1"), layout.Field("BIU1")), format, SampleScreenHeight, panel);
+            string.Join('|', layout.Field("Vpos1"), layout.Field("Size1"), layout.Field("FontName1"), layout.Field("BIU1"), notationFactor), format, SampleScreenHeight, panel);
         if (_songPages.TryGetValue(key, out var pages)) return pages;
-        var display = ItemDisplayFormat.Read(format);
         List<double> fontScales = [];
         int? region2Top = regions ? display?.Top2 ?? layout.Integer("Vpos1") ?? 50 : null;
         if (regions && bible)
@@ -4857,12 +4947,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     LyricsDisplayFormatter.UnguardLiteralNotation(verse.Region1), LyricsDisplayFormatter.UnguardLiteralNotation(verse.Region2)))
                 .ToArray();
             var bodies = layout.PaginateRegions(verses, SongFormatData.Parse(format), SampleScreenHeight, panel, display?.Top1,
-                region2Top!.Value, fontScales);
+                region2Top!.Value, fontScales, notationFactor);
             pages = (bodies, bodies.ConvertAll(_ => ""), fontScales);
         }
         else
         {
-            var (bodies, labels) = layout.Paginate(lyrics, item.Sequence, SongFormatData.Parse(format), SampleScreenHeight, panel, display?.Top1, fontScales, region2Top);
+            var (bodies, labels) = layout.Paginate(lyrics, item.Sequence, SongFormatData.Parse(format), SampleScreenHeight, panel, display?.Top1, fontScales, region2Top, notationFactor);
             pages = (bodies, labels, fontScales);
         }
         if (_songPages.Count >= 4) _songPages.Clear();
@@ -4878,7 +4968,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return (0, Array.Empty<string>());
         }
 
-        if (IsExternalTextFileItem(item!))
+        if (IsPagedText(item!))
             return (GetTextFilePages(item!).Count, Array.Empty<string>());
         if (GetSongPages(item!) is { } songPages) return (songPages.Bodies.Count, songPages.Labels);
 
@@ -4915,8 +5005,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         => item is not null
             && (LiveItemKindMatcher.IsSong(item.Kind)
                 || LiveItemKindMatcher.IsBible(item.Kind)
-                || IsExternalTextFileItem(item))
+                || IsPagedText(item))
             && !string.IsNullOrEmpty(item.Lyrics);
+
+    // Text that flows over screens as a text file's does: text files, and the info-screen (I) and Word (W) rows, which
+    // FrmMain pages as it pages any lyrics (gfSlides.BuildSlides, GetOneScreen); a blank line ends a screen.
+    // The notice sent at once from the info-screen window (PublishNotice) stays one screen, as before.
+    private static bool IsPagedText(LiveQueueItem item)
+        => IsExternalTextFileItem(item)
+            || LiveItemKindMatcher.IsNotice(InferLegacyKind(item)) && item.Id != LiveItemKinds.NoticeLiveId;
 
     // 페이지 라벨에서 중복을 제거(첫 등장 순서)해 점프 버튼 목록을 만든다.
     private void RebuildAvailableSectionLabels()
@@ -5457,6 +5554,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // 안전 불변식을 호출 메서드 안에서 봉인.
         try
         {
+            if (await LoadWordTextAsync(item).ConfigureAwait(true) is { } loaded && !ReferenceEquals(loaded, item)) return;
             var generation = ++_itemContentGeneration;
             if (item is { Kind: LiveItemKinds.PowerPoint, ContentPath: { Length: > 0 } pptPath })
             {
@@ -6720,7 +6818,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // Prepare the displayed content once. The card list and the live surface use the same index and fallback rules.
     private Func<int, string> PrepareLyricsPageText(LiveQueueItem item, bool preview = false)
     {
-        if (IsExternalTextFileItem(item))
+        if (IsPagedText(item))
         {
             var pages = GetTextFilePages(item);
             return index => TextOrTitle(PageAt(pages, index), item.Title);
@@ -6737,13 +6835,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 ? index => PageAt(songPages.Bodies, index) is { } page && Data.SongPageLayout.SplitRegions(page) is var (region1, region2)
                     ? TextOrTitle(JoinOutputBodyText(region1, region2), item.Title)
                     : item.Title
-                : index =>
-                {
-                    var (region1, region2) = Data.SongPageLayout.SplitRegions(PageAt(songPages.Bodies, index) ?? "");
-                    int transpose = ResolveChordTranspose(item, itemDisplay);
-                    return JoinOutputBodyText(LyricsDisplayFormatter.FormatSongSlide(region1, showChords, transpose),
-                        LyricsDisplayFormatter.FormatSongSlide(region2, showChords, transpose));
-                };
+                : PrepareSongPages(songPages.Bodies, item, itemDisplay, showChords);
         }
         string lyrics = bible
             ? LyricsDisplayFormatter.GuardLiteralNotation(LyricsDisplayFormatter.NormalizeText(item.Lyrics ?? string.Empty))
@@ -6763,6 +6855,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         var verses = LyricsDisplayFormatter.ToVersePages(lyrics, item.Sequence);
         return index => DisplayText(PageAt(verses, index));
+    }
+
+    // A page repeated by the sequence (a chorus sung twice) is formatted once and its text shared.
+    private Func<int, string> PrepareSongPages(IReadOnlyList<string> bodies, LiveQueueItem item, ItemDisplayFormat? itemDisplay, bool showChords)
+    {
+        var formatted = new Dictionary<(string Page, int Transpose), string>();
+        return index =>
+        {
+            string page = PageAt(bodies, index) ?? "";
+            int transpose = ResolveChordTranspose(item, itemDisplay);
+            if (formatted.TryGetValue((page, transpose), out var text)) return text;
+            var (region1, region2) = Data.SongPageLayout.SplitRegions(page);
+            text = JoinOutputBodyText(LyricsDisplayFormatter.FormatSongSlide(region1, showChords, transpose),
+                LyricsDisplayFormatter.FormatSongSlide(region2, showChords, transpose));
+            formatted[(page, transpose)] = text;
+            return text;
+        };
     }
 
     private static T? PageAt<T>(IReadOnlyList<T> pages, int index) where T : class
@@ -6976,6 +7085,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void CopyPreviewToOutputAndNext()
     {
+        bool fromSource = IsNonOrderPreview;
         var item = PrepareOutputFromPreview();
         if (item is null)
         {
@@ -6991,7 +7101,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RefreshHiddenOutputPayload(item, MainCommandIds.LivePreviewToOutput);
         }
 
-        var next = MovePreviewSelectionToNext(item);
+        var next = fromSource ? BringSelectedRowBackToPreview() : MovePreviewSelectionToNext(item);
         StatusText = next is null
             ? UiText.Format("MainViewModel", "OutputReady", item.Title)
             : UiText.Format("MainViewModel", "OutputReadyNextPreview", item.Title, next.Title);
@@ -7036,10 +7146,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         NotifyCommandStates();
     }
 
-    private Task PreviewToLiveAsync()
+    private async Task PreviewToLiveAsync()
     {
+        bool fromSource = IsNonOrderPreview;
         var item = PrepareOutputFromPreview();
-        return PreviewToLiveAsync(item);
+        await PreviewToLiveAsync(item).ConfigureAwait(true);
+        if (fromSource && item is not null) BringSelectedRowBackToPreview();
+    }
+
+    // A preview that is no worship-order row (a chapter from the unified search, a Bible lookup, a library song).
+    private bool IsNonOrderPreview => _sourcePreviewItem is { } source && IndexOfReference(source) < 0;
+
+    // a066: once such a preview is sent, the selected row comes back to the preview, not the row after it: moving on
+    // would skip the row the operator had picked. Returns the selected row.
+    private LiveQueueItem? BringSelectedRowBackToPreview()
+    {
+        _ = ShowWorshipSelectionPreviewAsync();
+        return SelectedItem;
     }
 
     private Task PreviewToLiveAsync(LiveQueueItem? item)
@@ -7378,8 +7501,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         // 자동 advance 를 끈 채 송출한 뒤(중복 이동 방지), 설정과 무관하게 명시적으로 다음 항목으로 이동.
         var published = item;
+        bool fromSource = IsNonOrderPreview;
         await PublishSelectedItemAsync(autoAdvance: false).ConfigureAwait(true);
-        if (ReferenceEquals(published, SelectedItem))
+        if (fromSource)
+        {
+            BringSelectedRowBackToPreview();
+        }
+        else if (ReferenceEquals(published, SelectedItem))
         {
             AdvanceSelectionToNext(published);
         }
@@ -7998,6 +8126,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task PublishOutputItemAsync(LiveQueueItem item, string commandId, int lyricsPageIndex = 0)
     {
         if (RefuseWhileShowCloses() || RefuseDisabledOutput()) return;
+        item = await LoadWordTextAsync(item).ConfigureAwait(true) ?? item;
         var display = EnsureLiveOutputDisplay();
         var prepared = PrepareOutputFromSource(item);
         OutputItem = prepared;
@@ -9517,11 +9646,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     internal LiveQueueItem ProjectLyricsPage(LiveQueueItem item, int pageIndex)
     {
         item = RestoreBibleLayout(item);
-        if (IsExternalTextFileItem(item))
+        if (IsPagedText(item))
         {
             var pages = GetTextFilePages(item);
             int index = Math.Clamp(pageIndex, 0, Math.Max(0, pages.Count - 1));
-            return item with { SongLayout = ResolveTextFileLayout(item), LyricsPageIndex = index, ProjectedTextPage = PageAt(pages, index) ?? item.Title };
+            return item with
+            {
+                SongLayout = IsExternalTextFileItem(item) ? ResolveTextFileLayout(item) : item.SongLayout,
+                LyricsPageIndex = index, ProjectedTextPage = PageAt(pages, index) ?? item.Title,
+            };
         }
         if (GetSongPages(item) is { Bodies.Count: > 0 } songPages)
         {
@@ -9530,6 +9663,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 LyricsPageIndex = index, ProjectedTextPage = songPages.Bodies[index], ProjectedSectionLabel = songPages.Labels[index],
                 ProjectedFontScale = songPages.FontScales[index],
+                IsMeasuredPage = true,
+                // A song row without a layout was paged by the fallback layout (SongLayoutOf), so the page is drawn by it.
+                SongLayout = item.SongLayout ?? SongLayoutOf(item),
             };
         }
         return item with { LyricsPageIndex = pageIndex };
@@ -9592,6 +9728,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private Data.SongPageLayout? CurrentSongLayout(LiveQueueItem item) =>
         item.SourceFolderNo is int folder ? Library.Folders.FirstOrDefault(f => f.FolderNo == folder)?.SlideLayout ?? item.SongLayout : item.SongLayout;
+
+    // A song row always has a layout to flow by, as every FrmMain song has a folder: a row without one (a list saved
+    // before rows kept their layout) takes the first song folder's, else the output's own font.
+    private Data.SongPageLayout? SongLayoutOf(LiveQueueItem item) => CurrentSongLayout(item)
+        ?? (LiveItemKindMatcher.IsSong(item.Kind) ? Library.Folders.FirstOrDefault(f => f.FolderNo == 1)?.SlideLayout ?? DefaultBibleLayout() : null);
 
     internal void RefreshLibraryFormatting()
     {
@@ -9768,6 +9909,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public System.Windows.Media.Brush PreviewSelectionForeground => OperatorBrush.FromArgb(_settings.Current.Operator.PreviewSelectionTextArgb);
     public System.Windows.Media.Brush PreviewSelectionBackground => OperatorBrush.FromArgb(_settings.Current.Operator.PreviewSelectionBackgroundArgb);
 
+    // a066: with the default slide colours a picked preview slide is light (SelectionTint under black text): the filled
+    // colour is the live line's only. The operator's own colours, and high contrast, keep the slide colours.
+    internal static readonly System.Windows.Media.Brush SelectionTint = Frozen(System.Windows.Media.Color.FromRgb(0xCC, 0xE4, 0xF7));
+    internal Func<bool> IsHighContrast { get; set; } = () => System.Windows.SystemParameters.HighContrast;
+    private bool UsesSelectionTint => !IsHighContrast() && _settings.Current.Operator is { PreviewSelectionTextArgb: -65536, PreviewSelectionBackgroundArgb: -256 };
+    public System.Windows.Media.Brush PreviewPickedForeground => UsesSelectionTint ? System.Windows.Media.Brushes.Black : PreviewSelectionForeground;
+    public System.Windows.Media.Brush PreviewPickedBackground => UsesSelectionTint ? SelectionTint : PreviewSelectionBackground;
+
+    /// <summary>The picked slide's colours again (high contrast turned on or off).</summary>
+    internal void RefreshPickedColours()
+    {
+        OnPropertyChanged(nameof(PreviewPickedForeground));
+        OnPropertyChanged(nameof(PreviewPickedBackground));
+    }
+
+    private static System.Windows.Media.Brush Frozen(System.Windows.Media.Color colour)
+    {
+        var brush = new System.Windows.Media.SolidColorBrush(colour);
+        brush.Freeze();
+        return brush;
+    }
+
     private void OnSettingsChanged(object? sender, SettingsChangedEventArgs args)
     {
         if (_shortcutRegistry != null && args.ChangedKeys.Any(key => key == "shortcuts" || key.StartsWith("operator.Global", StringComparison.Ordinal)))
@@ -9781,6 +9944,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(PreviewFocusBrush));
             OnPropertyChanged(nameof(PreviewSelectionForeground));
             OnPropertyChanged(nameof(PreviewSelectionBackground));
+            RefreshPickedColours();
         }
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.PanelFontFamily.Id)) RefreshPanelFontSelection();
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.PanelHeightPercent.Id))
@@ -9839,7 +10003,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.LyricsMonitorShowNotations.Id))
         {
-            RepublishLiveSongForBodyChange();
+            // Shown chords take room on every line: the pages are cut again (GetSongPages), and the preview and
+            // the output keep the line they showed first.
+            bool chordsShownBefore = !_settings.Get(AxicultusSettingKeys.LyricsMonitorShowNotations);
+            if (PreviewItem is { } preview)
+            {
+                int page = LyricsPageIndex;
+                RefreshLyricsPages(preview);
+                LyricsPageIndex = Math.Clamp(PageAtSameLine(preview, page, chordsShownBefore), 0, Math.Max(0, LyricsPageCount - 1));
+            }
+            RepublishLiveSongForBodyChange(chordsShownBefore);
+            RebuildOutputLyricsPages();
         }
 
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.ShowLyricsMonitorAlertBox.Id))
@@ -9854,7 +10028,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // 본문 재계산이 필요한 설정/편집이 바뀌었을 때, 현재 라이브 큐 항목을 현재 절 그대로 다시 송출한다.
     // 라이브가 아니거나, 라이브 항목이 큐에 없으면(공지 센티넬·고아) 아무것도 하지 않는다(안전).
-    private void RepublishLiveSongForBodyChange()
+    private void RepublishLiveSongForBodyChange(bool? chordsShownBefore = null)
     {
         if (_session.Current.State != LiveState.Active)
         {
@@ -9872,8 +10046,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // 실제 라이브 절(CurrentLyricsPageIndex)을 쓴다 — 송출 후 선택이 다음 항목으로 자동 이동(AdvanceSelectionAfterPublish)
         // 했을 수 있어, VM 값을 쓰면 엉뚱한 절(보통 0절)로 튀어 라이브 화면이 어긋난다.
         var livePageIndex = _session.Current.CurrentLyricsPageIndex;
+        if (chordsShownBefore is { } before) livePageIndex = PageAtSameLine(live, livePageIndex, before);
         var projection = ResolveLiveProjection(live with { LyricsPageIndex = livePageIndex });
         _session.GoLive(projection, monitorName);
+    }
+
+    // The page of the pages cut now that starts at or holds the first line of a page cut with the chords shown or
+    // hidden as before. Pages hold whole lines of the same text in the same order, so lines are counted.
+    private int PageAtSameLine(LiveQueueItem item, int page, bool chordsShownBefore)
+    {
+        if (GetSongPages(item, chordsShownBefore) is not { } before || GetSongPages(item) is not { Bodies.Count: > 0 } after
+            || page <= 0 || page >= before.Bodies.Count) return page;
+        static int Lines(string body) => Data.SongPageLayout.SplitRegions(body).Region1.Split('\n').Length;
+        int line = before.Bodies.Take(page).Sum(Lines);
+        for (int index = 0, start = 0; index < after.Bodies.Count; start += Lines(after.Bodies[index++]))
+            if (start + Lines(after.Bodies[index]) > line) return index;
+        return after.Bodies.Count - 1;
     }
 
     // ChangedKeys 에 특정 키 Id 가 들어 있는지(대소문자 무시). ContainsOperationalSetting 과 동일 규칙.
@@ -11673,6 +11861,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             IsInspectorExpanded = _settings.Get(AxicultusSettingKeys.MainInspectorExpanded);
+            ApplyLiveViewSettings();
         }
         finally
         {

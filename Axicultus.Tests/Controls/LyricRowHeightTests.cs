@@ -137,6 +137,67 @@ public class LyricRowHeightTests
         });
     }
 
+    // a066 (gfSlides.ShrinkToDrawnHeight): a page cut by measurement at the full font (GDI+ found room) that WPF's
+    // wrapping needs more lines for is drawn smaller, never clipped at the top or bottom of its room.
+    [Theory]
+    [InlineData("Malgun Gothic", 1920, 1080)]
+    [InlineData("Arial", 2048, 1152)]
+    public void MeasuredPage_TallerInWpfThanItsRoom_IsDrawnSmaller_NotClipped(string font, int width, int height)
+    {
+        StaHelper.RunOnSta(() =>
+        {
+            string page = string.Join(" ", Enumerable.Repeat("하나님이 세상을 이처럼 사랑하사 독생자를 주셨으니", 6));
+            var song = new LiveQueueItem("song:1", "t", LiveItemKinds.Song)
+            {
+                Lyrics = "[1]\n" + page, ProjectedTextPage = page, ProjectedFontScale = 1, SongLayout = Folder(font, 60, 1),
+            };
+            static double Needs(LyricParagraphStyle style)
+            {
+                var surface = new LyricParagraphSurface { Paragraph = style with { Height = double.PositiveInfinity, ShrinkToFit = false } };
+                surface.Measure(new Size(style.Width, double.PositiveInfinity));
+                return surface.DesiredSize.Height;
+            }
+
+            var before = Show(song, width, height).PrimaryParagraph!;
+            Needs(before).Should().BeGreaterThan(before.Height, "the case: the page needs more room than it has at its size");
+            before.ShrinkToFit.Should().BeFalse("a page that was not cut by measurement keeps its size (the case before a066)");
+
+            var measured = Show(song with { IsMeasuredPage = true }, width, height).PrimaryParagraph!;
+            measured.ShrinkToFit.Should().BeTrue();
+            var rows = Rows(measured);
+            rows.Should().NotBeEmpty();
+            (rows[^1].Top + rows[^1].Height).Should().BeLessThanOrEqualTo(measured.Height + .5, "every line inside its room: none cut at the bottom");
+            rows.Length.Should().BeGreaterThan(1);
+        });
+    }
+
+    [Fact]
+    public void Paginate_ALineThatWrapsTallerThanTheScreen_GetsAFontItsDrawnLinesFit()
+    {
+        // One source line far taller than a screen: its screen of its own is cut with a reduced font (scale below 1).
+        string line = string.Join(" ", Enumerable.Repeat("주의 친절한 팔에 안기세 우리 맘이 평안하리니", 30));
+        var scales = new List<double>();
+        var pages = Folder("Malgun Gothic", 60, 1).Paginate("[1]\n" + line + "\n짧은 줄", null, null, 540, 0, null, scales).Bodies;
+        pages.Should().HaveCount(2, "the long line alone, then the short one");
+        scales[0].Should().BeLessThan(1);
+        scales[1].Should().Be(1);
+    }
+
+    [Fact]
+    public void Paginate_WithTheChordsShown_EveryLineKeepsRoomForAChordLine()
+    {
+        // gfSlides.GetOneScreen: the room is FS_Height / (LineSpacing + 0.05 + NotationFontFactor) with the chords shown,
+        // whether the lines have chords or not (a Bible passage too). 30 short lines, one verse.
+        string lyrics = "[1]\n" + string.Join("\n", Enumerable.Range(1, 30).Select(i => $"{i} 짧은 줄"));
+        var layout = Folder("Malgun Gothic", 40, 1);
+        var plain = layout.Paginate(lyrics, null, null, 540, 6).Bodies;
+        var withChords = layout.Paginate(lyrics, null, null, 540, 6, notationFactor: 0.75).Bodies;
+        withChords.Count.Should().BeGreaterThan(plain.Count);
+        // A page holds the lines its room has at 1.80 of a line each instead of 1.05.
+        double expected = plain[0].Split('\n').Length * 1.05 / 1.80;
+        withChords[0].Split('\n').Length.Should().BeInRange((int)expected - 1, (int)expected + 1);
+    }
+
     [Fact]
     public void DefaultLayout_StepsRowsByTheGlobalSpacing()
     {

@@ -580,9 +580,18 @@ public partial class MainViewModelTests
         sut.Session.Current.CurrentItemBodyText.Should().Be("refrain");
         sut.Session.Current.CurrentItemBodyText2.Should().Be("후렴");
 
-        // The chord switch does not change the pages.
+        // Shown chords keep room for a chord line on every line (gfSlides.GetOneScreen): the pages are cut again,
+        // and the output stays on the line it showed first.
+        var withChords = layout.Paginate(song.Lyrics, null, null, sut.SampleScreenHeight, settings.Get(AxicultusSettingKeys.PanelHeightPercent),
+            null, null, 50, settings.Current.Operator.NotationPercent / 100d);
+        withChords.Bodies.Should().HaveCountGreaterThan(expected.Bodies.Count, "the review song has to be cut differently for this check");
         settings.Set(AxicultusSettingKeys.LyricsMonitorShowNotations, true).Succeeded.Should().BeTrue();
-        sut.LyricsPageCount.Should().Be(expected.Bodies.Count);
+        sut.LyricsPageCount.Should().Be(withChords.Bodies.Count);
+        sut.OutputLyricsPages.Should().HaveCount(withChords.Bodies.Count);
+        sut.Session.Current.CurrentLyricsPageIndex.Should().Be(withChords.Labels.IndexOf("chorus"));
+        sut.Session.Current.CurrentItemBodyText.Should().Be("refrain");
+        settings.Set(AxicultusSettingKeys.LyricsMonitorShowNotations, false).Succeeded.Should().BeTrue();
+        sut.Session.Current.CurrentLyricsPageIndex.Should().Be(last);
         sut.Session.Current.CurrentItemBodyText.Should().Be("refrain");
     }
 }

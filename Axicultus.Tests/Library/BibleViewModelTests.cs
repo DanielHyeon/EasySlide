@@ -705,6 +705,37 @@ public class BibleViewModelTests
     }
 
     [Fact]
+    public async Task JumpToReference_AWholeChapter_SelectsItsFirstToLastVerse()
+    {
+        // a065: "Genesis 1" takes the whole chapter, as FrmMain BibleUserLookup does (the unified search's "시 23").
+        using var fixture = TempBibleSettings.Create();
+        fixture.Settings.Set(AxicultusSettingKeys.WorkingFolder, fixture.WorkingFolder);
+        var repository = new FakeBibleRepository
+        {
+            Versions = [fixture.Kjv],
+            Books = [new BibleBook(1, "Genesis")],
+            LoadedBook = new BiblePassageResult(
+                "1:1 In the beginning\n1:2 And the earth\n2:1 Thus",
+                [
+                    new BibleVerseLocation(0, 1, 1, 1, Start: 0, Length: 20),
+                    new BibleVerseLocation(0, 1, 1, 2, Start: 21, Length: 16),
+                    new BibleVerseLocation(0, 1, 2, 1, Start: 38, Length: 8),
+                ],
+                IsSequential: true,
+                WasLimited: false),
+            Selection = new BibleSelection("0;kjv.db;;1;1;1;1;2;", "Genesis 1 (KJV)"),
+        };
+        var sut = new BibleViewModel(fixture.Settings, repository);
+        await sut.LoadAsync();
+        sut.TypedReference = "Genesis 1";
+
+        sut.JumpToReference().IdString.Should().NotBeEmpty();
+
+        repository.LastBuildStart.Should().Be(0, "from 1:1");
+        repository.LastBuildLength.Should().Be(35, "to the end of 1:2, the chapter's last verse; 2:1 is not taken");
+    }
+
+    [Fact]
     public async Task JumpToReference_InvalidFormat_SetsValidationAndReturnsEmpty()
     {
         using var fixture = TempBibleSettings.Create();
@@ -917,7 +948,7 @@ public class BibleViewModelTests
         sut.GetAddableVersions().Select(a => a.FileName).Should().BeEquivalentTo("niv.db", "hidden.db");
     }
 
-    private sealed class FakeBibleRepository : IBibleRepository
+    internal sealed class FakeBibleRepository : IBibleRepository // (also the main view model's tests)
     {
         public IReadOnlyList<BibleVersion> Versions { get; init; } = [];
 
@@ -1131,7 +1162,7 @@ public class BibleViewModelTests
         }
     }
 
-    private sealed class TempBibleSettings : IDisposable
+    internal sealed class TempBibleSettings : IDisposable
     {
         private TempBibleSettings(string root)
         {

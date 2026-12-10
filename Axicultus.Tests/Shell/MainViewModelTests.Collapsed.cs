@@ -1,0 +1,196 @@
+using System.Linq;
+using System.Threading.Tasks;
+using Axicultus.Wpf.Localization;
+using Axicultus.Wpf.Settings;
+using Axicultus.Wpf.Shell;
+using FluentAssertions;
+using Xunit;
+
+namespace Axicultus.Wpf.Tests.Shell;
+
+// a066 mirrored in a065: the collapsed panel and preview (peek, pin, Ctrl+[ / Ctrl+]), the next strip's "live now",
+// the preview picture beside the live one, one send per F11 press, and F11 after a preview that is no order row.
+public partial class MainViewModelTests
+{
+    [Fact]
+    public void Collapsed_TheRailOpensThePanelOverTheLiveView_OnItsPage_AndThePinKeepsItOpen()
+    {
+        using var temp = TempSettingsFolder.Create();
+        var settings = temp.CreateSettings();
+        using var sut = CreateSut(settings: settings);
+        sut.OpenItemSettingsPeek();
+        sut.IsItemSettingsPeekOpen.Should().BeFalse("a pinned panel has no peek");
+
+        sut.ToggleItemSettingsPanel(); // Ctrl+]
+        sut.IsItemSettingsPanelShown.Should().BeFalse();
+        sut.OpenItemSettingsPeek(PreviewPanelMode.Format);
+        sut.IsItemSettingsPeekOpen.Should().BeTrue();
+        sut.IsItemSettingsBodyShown.Should().BeTrue();
+        sut.IsPreviewFormatMode.Should().BeTrue("the rail's 서식 button opens that page");
+        settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown).Should().BeFalse("a peek is not saved");
+
+        sut.OpenPreviewPeek();
+        sut.IsPreviewPeekOpen.Should().BeFalse("the preview is pinned open");
+        sut.TogglePreviewPane(); // Ctrl+[
+        sut.IsItemSettingsPeekOpen.Should().BeFalse("Ctrl+[ closes an open peek");
+        sut.OpenItemSettingsPeek();
+        sut.OpenPreviewPeek();
+        sut.IsPreviewPeekOpen.Should().BeTrue();
+        sut.IsItemSettingsPeekOpen.Should().BeFalse("one peek at a time");
+
+        sut.PinPeek();
+        sut.IsPreviewPaneShown.Should().BeTrue();
+        sut.IsPeekOpen.Should().BeFalse();
+        settings.Get(AxicultusSettingKeys.MainPreviewPaneShown).Should().BeTrue("pinned is saved");
+
+        sut.OpenItemSettingsPeek(PreviewPanelMode.Text);
+        sut.ClosePeek();
+        sut.IsItemSettingsBodyShown.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Collapsed_TheNextSlides_ShowWhileThePreviewIsCollapsed_InOneRowOrTwo_Saved()
+    {
+        using var temp = TempSettingsFolder.Create();
+        var settings = temp.CreateSettings();
+        using (var first = CreateSut(settings: settings))
+        {
+            first.NextSlideRows.Should().Be(1, "one row by default");
+            first.IsNextSlidesShown.Should().BeFalse("the preview column is open");
+            first.IsPreviewPaneShown = false;
+            first.IsNextSlidesShown.Should().BeTrue();
+            first.NextSlideRows = 3;
+            first.NextSlideRows.Should().Be(2, "two rows at most");
+        }
+
+        using var again = CreateSut(settings: settings);
+        again.NextSlideRows.Should().Be(2);
+        again.IsNextSlidesShown.Should().BeTrue();
+        settings.Set(AxicultusSettingKeys.MainNextSlideRows, 0);
+        using var low = CreateSut(settings: settings);
+        low.NextSlideRows.Should().Be(1, "one row at least");
+    }
+
+    [Fact]
+    public async Task Collapsed_TheGuardSaysWhileASendRuns()
+    {
+        var guard = new SendRepeatGuard(() => 0);
+        bool during = false;
+        await guard.RunAsync(() => { during = guard.Running; return Task.FromResult(true); });
+        during.Should().BeTrue();
+        guard.Running.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Collapsed_TheNextStripSaysLiveNow_AndSendAgain_WhenThePreviewItemIsLive()
+    {
+        var sut = CreateSut();
+        sut.SelectedItem = sut.Queue[1];
+        sut.NextStripHeading.Should().Be(UiText.Get("MainWindow", "NextLabel") + $" · 2/{sut.Queue.Count}");
+        sut.NextSendButtonText.Should().Be(UiText.Get("MainWindow", "NextSendButton"));
+
+        await sut.PreviewToLiveCommand.ExecuteAsync(null);
+
+        sut.NextStripHeading.Should().Be(UiText.Get("MainWindow", "NowLiveLabel") + $" · 2/{sut.Queue.Count}");
+        sut.NextSendButtonText.Should().Be(UiText.Get("MainWindow", "SendAgainButton"));
+    }
+
+    [Fact]
+    public async Task Collapsed_OneSendPerPress_PerDirection_TimedFromASendThatSentSomething()
+    {
+        var sut = CreateSut(seedSampleQueue: false);
+        var rows = Enumerable.Range(1, 5).Select(i => new LiveQueueItem($"song:{i}", $"곡 {i}", LiveItemKinds.Song) { Lyrics = "[1]\n가사" }).ToList();
+        sut.LoadQueue(rows);
+        sut.OpenOutputCommand.Execute(null);
+        long now = 0;
+        sut.SendGuardClock = () => now;
+        sut.IsSendRepeatGuarded = true;
+        sut.SelectedItem = rows[0];
+
+        await sut.SendToOutputAndNextCommand.ExecuteAsync(null); // F11
+        sut.OutputItem!.Id.Should().Be("song:1");
+        sut.SelectedItem.Should().BeSameAs(rows[1]);
+        now = 300;
+        await sut.SendToOutputAndNextCommand.ExecuteAsync(null); // a second press 300 ms later
+        sut.OutputItem!.Id.Should().Be("song:1", "a second press within 500 ms is dropped");
+        sut.CopyPreviewToOutputAndNextCommand.Execute(null); // the F11 button of the preview: the same direction
+        sut.OutputItem!.Id.Should().Be("song:1");
+
+        await sut.PreviousOutputItemCommand.ExecuteAsync(null); // Shift+F11 right after: the other direction
+        sut.OutputItem!.Id.Should().Be("song:1", "there is nothing before the first item");
+        sut.SelectedItem = rows[2];
+        await sut.PreviewToLiveCommand.ExecuteAsync(null); // → still inside the window
+        sut.OutputItem!.Id.Should().Be("song:1");
+
+        now = 900;
+        await sut.PreviewToLiveCommand.ExecuteAsync(null);
+        sut.OutputItem!.Id.Should().Be("song:3");
+        now = 950;
+        await sut.PreviousOutputItemCommand.ExecuteAsync(null);
+        sut.OutputItem!.Id.Should().Be("song:2", "the previous press sent nothing, so it opened no window");
+    }
+
+    [Fact]
+    public async Task Collapsed_F11OnAPreviewThatIsNoOrderRow_SendsIt_AndBringsTheSelectedRowBack()
+    {
+        var sut = CreateSut(seedSampleQueue: false);
+        var rows = Enumerable.Range(1, 4).Select(i => new LiveQueueItem($"song:{i}", $"곡 {i}", LiveItemKinds.Song) { Lyrics = "[1]\n가사" }).ToList();
+        sut.LoadQueue(rows);
+        sut.OpenOutputCommand.Execute(null);
+        sut.SelectedItem = rows[2];
+
+        sut.PreviewInfoScreenSource(new InfoScreenSelection("광고", "광고 글", new NoticeOptions()));
+        await sut.SendToOutputAndNextCommand.ExecuteAsync(null); // F11
+        sut.OutputItem!.Title.Should().Be("광고");
+        sut.SelectedItem.Should().BeSameAs(rows[2], "the picked row is not skipped");
+        sut.PreviewPanelItem.Should().BeSameAs(rows[2]);
+
+        sut.PreviewInfoScreenSource(new InfoScreenSelection("광고 2", "광고 글 2", new NoticeOptions()));
+        await sut.PreviewToLiveCommand.ExecuteAsync(null); // →
+        sut.OutputItem!.Title.Should().Be("광고 2");
+        sut.PreviewPanelItem.Should().BeSameAs(rows[2]);
+
+        sut.PreviewInfoScreenSource(new InfoScreenSelection("광고 3", "광고 글 3", new NoticeOptions()));
+        sut.CopyPreviewToOutputAndNextCommand.Execute(null); // the preview's F11 button
+        sut.OutputItem!.Title.Should().Be("광고 3");
+        sut.SelectedItem.Should().BeSameAs(rows[2]);
+        sut.PreviewPanelItem.Should().BeSameAs(rows[2]);
+
+        await sut.SendToOutputAndNextCommand.ExecuteAsync(null); // an order row moves on as before
+        sut.SelectedItem.Should().BeSameAs(rows[3]);
+    }
+
+    [Fact]
+    public void Collapsed_AChapterHitKeepsTheKeyboard_AVerseHitDoesNot()
+    {
+        new UnifiedSearchHit(UnifiedSearchHitKind.Bible, "시 23", Row: 19, Reference: "23").IsChapterOnly.Should().BeTrue();
+        new UnifiedSearchHit(UnifiedSearchHitKind.Bible, "시 23-24", Row: 19, Reference: "23-24").IsChapterOnly.Should().BeTrue();
+        new UnifiedSearchHit(UnifiedSearchHitKind.Bible, "요 3:16", Row: 43, Reference: "3:16").IsChapterOnly.Should().BeFalse();
+        new UnifiedSearchHit(UnifiedSearchHitKind.WorshipRow, "1. 곡", Row: 0).IsChapterOnly.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Collapsed_APickedPreviewSlide_IsLight_WithTheDefaultColours_NotInHighContrast_NorWithTheOperatorsOwn()
+    {
+        using var temp = TempSettingsFolder.Create();
+        var settings = temp.CreateSettings();
+        using var sut = CreateSut(settings: settings);
+        bool highContrast = false;
+        sut.IsHighContrast = () => highContrast;
+        static string Colour(System.Windows.Media.Brush brush) => ((System.Windows.Media.SolidColorBrush)brush).Color.ToString();
+
+        Colour(sut.PreviewPickedBackground).Should().Be("#FFCCE4F7", "SelectionTint: the filled colour is the live line's only");
+        Colour(sut.PreviewPickedForeground).Should().Be("#FF000000");
+
+        highContrast = true;
+        Colour(sut.PreviewPickedBackground).Should().Be(Colour(sut.PreviewSelectionBackground), "high contrast keeps the slide colours");
+        highContrast = false;
+
+        var raised = new System.Collections.Generic.List<string?>();
+        sut.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        settings.Set(new SettingKey<int>("operator.PreviewSelectionBackgroundArgb", -256), unchecked((int)0xFF336699));
+        raised.Should().Contain(nameof(MainViewModel.PreviewPickedBackground));
+        Colour(sut.PreviewPickedBackground).Should().Be("#FF336699", "the operator's own colours are kept");
+        Colour(sut.PreviewPickedForeground).Should().Be(Colour(sut.PreviewSelectionForeground));
+    }
+}

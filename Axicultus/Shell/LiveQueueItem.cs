@@ -62,6 +62,14 @@ public sealed record LiveQueueItem(string Id, string Title, string Kind = LiveIt
     public double ProjectedFontScale { get; init; } = 1;
 
     /// <summary>
+    /// The projected page was cut into screens by measurement (SongPageLayout: Auto Text Overflow, Bible pages). The
+    /// cut is measured with GDI+, the page drawn with WPF's wrapping, which can need a line more: such a page is drawn
+    /// smaller when it is too high, never clipped (a066).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsMeasuredPage { get; init; }
+
+    /// <summary>
     /// 곡 절 순서(Sequence) — 절을 [라벨] 마커로 1회 정의하고 "1 C 2 C" 식으로 순서·반복을 지정(레거시 절 순서 모델).
     /// 토큰은 쉼표·공백으로 구분하므로 라벨은 공백 없는 한 단어여야 한다(예: [Verse 1] 은 단일 토큰으로 못 부름 → [V1] 처럼).
     /// 비었거나 라벨과 안 맞으면 가사를 선형으로 페이지네이션(기존 동작). 절 페이지 계산·라이브 투영에 쓰인다.

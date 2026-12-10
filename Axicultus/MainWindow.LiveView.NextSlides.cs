@@ -1,0 +1,393 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using Axicultus.Wpf.Rendering;
+using Axicultus.Wpf.Shell;
+using CommunityToolkit.Mvvm.ComponentModel;
+
+namespace Axicultus.Wpf;
+
+/// <summary>A text item's slide in the next slides' rows (a PowerPoint item's rows show its own slide thumbnails).</summary>
+public sealed partial class NextSlideThumb(int pageIndex) : ObservableObject
+{
+    public int PageIndex { get; } = pageIndex;
+    public int SlideNumber => PageIndex + 1;
+    [ObservableProperty] private ImageSource? _image;
+    [ObservableProperty] private bool _isCurrent;
+}
+
+// a066 (a065 mirror, FrmMain.LiveView.NextSlides.cs): with the preview column collapsed, the preview item's slides as
+// thumbnails under the live picture, one row (the default, scrolled sideways) or two (the second continues the first).
+// The grip over them: 12 DIP up two rows, down one; a double click toggles; saved (NextSlideRows). A click picks the
+// preview slide (highlighted), a double click does what it does in the preview column: nothing is sent.
+// A text item's slides are drawn as the preview draws them (its page projection, a sample screen of their own) from the
+// item as it was when its slides were asked for, one per tick at background priority (those in view first, never while
+// a send runs), kept for the last few items and drawn again when the text, format or paging changes. A PowerPoint item
+// shows the slide pictures its preview exported; any other item its preview picture.
+public partial class MainWindow
+{
+    internal const double NextSlidesGripSnap = 12;
+    internal const double NextSlideHeight = 60; // the thumbnail with its frame, as a066
+    private const int NextSlidesKept = 6; // items whose slide pictures are kept
+
+    private double? _nextGripFrom;
+    private readonly ObservableCollection<NextSlideThumb> _nextSlideThumbs = [];
+    private readonly List<(string Key, ImageSource?[] Pictures)> _nextSlidesCache = []; // the newest last
+    private string? _nextSlidesKey;
+    private NextSlidesJob? _nextSlidesJob;
+    private DispatcherTimer? _nextSlidesTimer;
+    private bool _nextSlidesRefreshQueued;
+    private int _settingsRevision;
+
+    /// <summary>How long the last item's slides took to draw (the harness reports it): null while they are drawn, zero
+    /// when there was nothing to draw.</summary>
+    internal TimeSpan? NextSlidesFillTime { get; private set; } = TimeSpan.Zero;
+
+    /// <summary>The longest one slide of the last item took to draw (a key pressed meanwhile waits for it at most).</summary>
+    internal TimeSpan NextSlidesLongestDraw { get; private set; }
+
+    internal bool IsDrawingNextSlides => _nextSlidesJob != null;
+
+    // The drawing of an item's slides: the item as asked for, its pages, and a sample screen of its own.
+    private sealed class NextSlidesJob(LiveQueueItem item, int[] pages, ImageSource?[] pictures, OutputWindowViewModel sample, FrameworkElement scene)
+    {
+        internal LiveQueueItem Item { get; } = item;
+        internal int[] Pages { get; } = pages;
+        internal ImageSource?[] Pictures { get; } = pictures;
+        internal OutputWindowViewModel Sample { get; } = sample;
+        internal FrameworkElement Scene { get; } = scene;
+        internal Stopwatch Clock { get; } = Stopwatch.StartNew();
+    }
+
+    private void NextSlides_Loaded()
+    {
+        nextSlides.ItemsSource = _nextSlideThumbs;
+        ApplyNextSlideRows(refit: false);
+        _viewModel.PreviewLyricsPages.CollectionChanged += (_, _) => QueueNextSlidesRefresh();
+        _viewModel.PowerPoint.Thumbnails.CollectionChanged += (_, _) => QueueNextSlidesRefresh();
+        if (_settings != null) _settings.SettingsChanged += NextSlides_SettingsChanged;
+        Closed += (_, _) =>
+        {
+            if (_settings != null) _settings.SettingsChanged -= NextSlides_SettingsChanged;
+            StopNextSlides();
+        };
+        QueueNextSlidesRefresh();
+    }
+
+    // Any setting may change how a slide is drawn (the list's format, the toggles): drawn again, except for the window's own state.
+    private void NextSlides_SettingsChanged(object? sender, Settings.SettingsChangedEventArgs e)
+    {
+        if (e.ChangedKeys.All(key => key.StartsWith("general.main", StringComparison.Ordinal))) return;
+        _settingsRevision++;
+        Dispatcher.BeginInvoke(QueueNextSlidesRefresh);
+    }
+
+    private void NextSlides_PropertyChanged(string? property)
+    {
+        if (property == nameof(MainViewModel.NextSlideRows) && IsLoaded) ApplyNextSlideRows(refit: true);
+        if (property == nameof(MainViewModel.SampleScreenHeight) && IsLoaded) ApplyNextSlideRows(refit: false);
+        if (property is nameof(MainViewModel.PreviewPanelItem) or nameof(MainViewModel.LyricsPageIndex) or nameof(MainViewModel.IsNextSlidesShown)
+            or nameof(MainViewModel.AudiencePlacement) or nameof(MainViewModel.SampleScreenHeight) or nameof(MainViewModel.PreviewAreaShowNotations))
+            QueueNextSlidesRefresh();
+    }
+
+    private void QueueNextSlidesRefresh()
+    {
+        if (_nextSlidesRefreshQueued || !IsLoaded) return;
+        _nextSlidesRefreshQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            _nextSlidesRefreshQueued = false;
+            RefreshNextSlides();
+        });
+    }
+
+    // One row or two: the scroll direction, the height, the thumbnail's width at the output's shape.
+    private void ApplyNextSlideRows(bool refit)
+    {
+        bool two = _viewModel.NextSlideRows > 1;
+        nextSlidesScroll.HorizontalScrollBarVisibility = two ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+        nextSlidesScroll.VerticalScrollBarVisibility = two ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        const double row = NextSlideHeight + 4; // the thumbnail and its margins
+        nextSlidesScroll.Height = nextSlidesScroll.Padding.Top + (two ? 2 * row : row + SystemParameters.HorizontalScrollBarHeight);
+        nextSlides.Tag = NextSlideWidth(_viewModel.SampleScreenHeight);
+        if (refit) RefitOutputPictureSoon();
+    }
+
+    /// <summary>The thumbnail's width with its 3 DIP frame: the picture inside at the sample screen's shape.</summary>
+    internal static double NextSlideWidth(double sampleScreenHeight)
+        => Math.Round((NextSlideHeight - 6) * 960 / (sampleScreenHeight > 0 ? sampleScreenHeight : 540)) + 6;
+
+    private void NextSlidesGrip_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true; // not the output pane's keyboard surface
+        _nextGripFrom = null;
+        if (e.ClickCount > 1)
+        {
+            _viewModel.NextSlideRows = 3 - _viewModel.NextSlideRows;
+            return;
+        }
+        if (nextSlidesGrip.CaptureMouse()) _nextGripFrom = e.GetPosition(this).Y;
+    }
+
+    // The snap is on the move; the release decides nothing (a drag may go on past a snap).
+    private void NextSlidesGrip_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_nextGripFrom is not double from) return;
+        double y = e.GetPosition(this).Y;
+        if (NextRowsAfterDrag(_viewModel.NextSlideRows, from, y) is not int rows) return;
+        _nextGripFrom = y;
+        _viewModel.NextSlideRows = rows;
+    }
+
+    /// <summary>The grip dragged from <paramref name="from"/> to <paramref name="y"/>: two rows after 12 DIP up, one
+    /// after 12 DIP down; null while it stays.</summary>
+    internal static int? NextRowsAfterDrag(int rows, double from, double y)
+        => rows > 1 ? (y >= from + NextSlidesGripSnap ? 1 : null) : (y <= from - NextSlidesGripSnap ? 2 : null);
+
+    private void NextSlidesGrip_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        _nextGripFrom = null;
+        nextSlidesGrip.ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    private void NextSlidesGrip_LostMouseCapture(object sender, MouseEventArgs e) => _nextGripFrom = null;
+
+    private void NextSlide_Click(object sender, RoutedEventArgs e) => PickNextSlide(sender, twice: false);
+
+    private void NextSlide_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        PickNextSlide(sender, twice: true);
+        e.Handled = true;
+    }
+
+    // As the preview column's thumbnails: a text page is picked (twice too); a PowerPoint slide is picked, and a double
+    // click shows it again in the preview. Neither sends.
+    private void PickNextSlide(object sender, bool twice)
+    {
+        switch ((sender as FrameworkElement)?.DataContext)
+        {
+            case NextSlideThumb page when _viewModel.GoToPreviewLyricsPageCommand.CanExecute(page.PageIndex):
+                _viewModel.GoToPreviewLyricsPageCommand.Execute(page.PageIndex);
+                break;
+            case PowerPointSlideThumbnail slide:
+                var command = twice ? _viewModel.ReplayPreviewPowerPointSlideCommand : _viewModel.GoToSlideCommand;
+                if (command.CanExecute(slide.SlideNumber)) command.Execute(slide.SlideNumber);
+                break;
+        }
+    }
+
+    /// <summary>The thumbnails follow the preview item: its slides again when its text, format or paging changed, else
+    /// the highlight.</summary>
+    private void RefreshNextSlides()
+    {
+        if (!_viewModel.IsNextSlidesShown)
+        {
+            _nextSlidesTimer?.Stop();
+            return;
+        }
+        var item = _viewModel.PreviewPanelItem;
+        if (item is { Kind: LiveItemKinds.PowerPoint })
+        {
+            StopNextSlides();
+            _nextSlidesKey = null;
+            NextSlidesFillTime = TimeSpan.Zero;
+            if (!ReferenceEquals(nextSlides.ItemsSource, _viewModel.PowerPoint.Thumbnails)) nextSlides.ItemsSource = _viewModel.PowerPoint.Thumbnails;
+            ScrollToNextSlide(_viewModel.PowerPoint.Thumbnails.FirstOrDefault(slide => slide.IsCurrent));
+            return;
+        }
+        if (!ReferenceEquals(nextSlides.ItemsSource, _nextSlideThumbs)) nextSlides.ItemsSource = _nextSlideThumbs;
+        var pages = _viewModel.PreviewLyricsPages;
+        string key = NextSlidesKey(item, pages, _settingsRevision, _viewModel.AudiencePlacement.Width, _viewModel.AudiencePlacement.Height, _viewModel.SampleScreenHeight);
+        if (key != _nextSlidesKey) LoadNextSlides(item!, pages, key);
+        else _nextSlidesTimer?.Start(); // (stopped while hidden)
+        int current = pages.FirstOrDefault(page => page.IsCurrent)?.PageIndex ?? 0;
+        NextSlideThumb? selected = null;
+        foreach (var thumb in _nextSlideThumbs)
+        {
+            thumb.IsCurrent = thumb.PageIndex == current;
+            if (thumb.IsCurrent) selected = thumb;
+        }
+        ScrollToNextSlide(selected);
+    }
+
+    /// <summary>What a text item's slides are drawn from: the item (its text and format), its pages, the settings and the
+    /// output's size. Not the page shown. Empty when there is nothing to show.</summary>
+    internal static string NextSlidesKey(LiveQueueItem? item, IReadOnlyList<OperatorLyricsPageCard> pages, int settingsRevision, double width, double height, double sampleHeight)
+    {
+        if (item is null) return "";
+        var hash = new HashCode();
+        hash.Add(item); // by reference: an edit (text, format) replaces the row; picking a page does not
+        foreach (var page in pages)
+        {
+            hash.Add(page.PageIndex);
+            hash.Add(page.BodyText);
+            hash.Add(page.SectionHeading);
+        }
+        hash.Add((settingsRevision, width, height, sampleHeight));
+        return $"{item.Id}|{pages.Count}|{hash.ToHashCode():x8}";
+    }
+
+    private void LoadNextSlides(LiveQueueItem item, IReadOnlyList<OperatorLyricsPageCard> pages, string key)
+    {
+        StopNextSlides(); // (what it drew stays in the cache)
+        _nextSlidesKey = key;
+        NextSlidesFillTime = TimeSpan.Zero;
+        _nextSlideThumbs.Clear();
+        if (pages.Count == 0)
+        {
+            // Not paged (a picture, a video): its preview picture, as it is drawn.
+            var scene = ClassicPreviewScene;
+            var picture = new DrawingImage(new GeometryDrawing(new VisualBrush(scene), null, new RectangleGeometry(new Rect(0, 0, 960, Math.Max(1, _viewModel.SampleScreenHeight)))));
+            _nextSlideThumbs.Add(new NextSlideThumb(0) { Image = picture });
+            return;
+        }
+        var pictures = CachedNextSlides(key, pages.Count);
+        for (int i = 0; i < pages.Count; i++) _nextSlideThumbs.Add(new NextSlideThumb(pages[i].PageIndex) { Image = pictures[i] });
+        if (!pictures.Contains(null)) return;
+        NextSlidesFillTime = null;
+        NextSlidesLongestDraw = TimeSpan.Zero;
+        var sample = new OutputWindowViewModel(_outputRenderer, _settings);
+        _nextSlidesJob = new NextSlidesJob(item, [.. pages.Select(page => page.PageIndex)], pictures, sample, NextSlideScene(sample));
+        _nextSlidesTimer ??= NewNextSlidesTimer();
+        _nextSlidesTimer.Start();
+    }
+
+    private DispatcherTimer NewNextSlidesTimer()
+    {
+        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(30) };
+        timer.Tick += (_, _) => DrawNextSlide();
+        return timer;
+    }
+
+    // An item's pictures drawn before (moved to the newest), or a new empty list (the oldest item's dropped).
+    private ImageSource?[] CachedNextSlides(string key, int count)
+    {
+        int at = _nextSlidesCache.FindIndex(entry => entry.Key == key);
+        var found = at >= 0 ? _nextSlidesCache[at] : (key, new ImageSource?[count]);
+        if (at >= 0) _nextSlidesCache.RemoveAt(at);
+        _nextSlidesCache.Add(found);
+        while (_nextSlidesCache.Count > NextSlidesKept) _nextSlidesCache.RemoveAt(0);
+        return found.Item2;
+    }
+
+    private void StopNextSlides()
+    {
+        _nextSlidesTimer?.Stop();
+        _nextSlidesJob?.Sample.Dispose();
+        _nextSlidesJob = null;
+    }
+
+    private void ScrollToNextSlide(object? slide)
+    {
+        if (slide != null && nextSlides.ItemContainerGenerator.ContainerFromItem(slide) is FrameworkElement container) container.BringIntoView();
+    }
+
+    // One slide per tick: one in view first, then from the picked slide on, then from the first. Not while a send runs:
+    // F11 waits for one slide at most.
+    private void DrawNextSlide()
+    {
+        var job = _nextSlidesJob;
+        if (job == null || !_viewModel.IsNextSlidesShown)
+        {
+            _nextSlidesTimer?.Stop();
+            return;
+        }
+        if (_viewModel.IsSendRunning) return;
+        int index = NextSlideToDraw(job.Pictures);
+        if (index < 0)
+        {
+            NextSlidesFillTime = job.Clock.Elapsed;
+            Debug.WriteLine($"Next slides: {job.Pictures.Length} drawn in {job.Clock.ElapsedMilliseconds} ms");
+            StopNextSlides();
+            return;
+        }
+        long started = Stopwatch.GetTimestamp();
+        try { job.Pictures[index] = DrawSlidePicture(job, job.Pages[index]); }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException or OutOfMemoryException)
+        {
+            job.Pictures[index] = new DrawingImage(); // not drawn again: an empty frame
+            Debug.WriteLine($"Next slide {index + 1} not drawn: {error.Message}");
+        }
+        var took = Stopwatch.GetElapsedTime(started);
+        if (took > NextSlidesLongestDraw) NextSlidesLongestDraw = took;
+        if (index < _nextSlideThumbs.Count && _nextSlideThumbs[index].PageIndex == job.Pages[index]) _nextSlideThumbs[index].Image = job.Pictures[index];
+    }
+
+    private int NextSlideToDraw(ImageSource?[] pictures)
+    {
+        var view = new Rect(0, 0, nextSlidesScroll.ViewportWidth, nextSlidesScroll.ViewportHeight);
+        for (int i = 0; i < pictures.Length; i++)
+        {
+            if (pictures[i] != null || nextSlides.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement container || !container.IsVisible) continue;
+            var bounds = container.TransformToAncestor(nextSlidesScroll).TransformBounds(new Rect(container.RenderSize));
+            if (bounds.IntersectsWith(view)) return i;
+        }
+        int from = Math.Max(0, _nextSlideThumbs.ToList().FindIndex(thumb => thumb.IsCurrent));
+        for (int n = 0; n < pictures.Length; n++)
+        {
+            int i = (from + n) % pictures.Length;
+            if (pictures[i] == null) return i;
+        }
+        return -1;
+    }
+
+    // The page drawn as the preview draws it (RefreshSample), at the thumbnail's pixel size.
+    private ImageSource DrawSlidePicture(NextSlidesJob job, int page)
+    {
+        FitSample(job.Sample);
+        job.Sample.ApplySession(SampleSnapshot(_viewModel.ProjectPreviewLyricsPage(job.Item, page)));
+        double sceneHeight = Math.Max(1, _viewModel.SampleScreenHeight);
+        var scene = job.Scene;
+        scene.Height = sceneHeight;
+        scene.Measure(new Size(960, sceneHeight));
+        scene.Arrange(new Rect(0, 0, 960, sceneHeight));
+        scene.UpdateLayout();
+        var dpi = VisualTreeHelper.GetDpi(this);
+        int height = Math.Max(1, (int)Math.Round((NextSlideHeight - 6) * dpi.DpiScaleY));
+        int width = Math.Max(1, (int)Math.Round(height * 960 / sceneHeight));
+        // Drawn at a lower resolution: the 960-wide scene comes out at the thumbnail's pixels.
+        var bitmap = new RenderTargetBitmap(width, height, 96.0 * width / 960, 96.0 * height / sceneHeight, PixelFormats.Pbgra32);
+        bitmap.Render(scene);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    // The preview's scene (ClassicPreviewScene) for a sample of its own: the background, its picture and the text.
+    private FrameworkElement NextSlideScene(OutputWindowViewModel sample)
+    {
+        static Binding Bind(string path) => new(path);
+        var picture = new Rectangle();
+        picture.SetBinding(Shape.FillProperty, Bind(nameof(OutputWindowViewModel.BackgroundImageBrush)));
+        picture.SetBinding(VisibilityProperty, Bind(nameof(OutputWindowViewModel.BackgroundImageVisibility)));
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis };
+        text.SetBinding(TextBlock.TextProperty, Bind(nameof(OutputWindowViewModel.BodyText)));
+        text.SetBinding(TextBlock.TextAlignmentProperty, Bind(nameof(OutputWindowViewModel.BodyTextAlignment)));
+        text.SetBinding(TextBlock.FontSizeProperty, Bind(nameof(OutputWindowViewModel.BodyFontSize)));
+        text.SetBinding(TextBlock.FontFamilyProperty, Bind(nameof(OutputWindowViewModel.BodyFontFamily)));
+        text.SetBinding(TextBlock.FontWeightProperty, Bind(nameof(OutputWindowViewModel.BodyFontWeight)));
+        text.SetBinding(TextBlock.ForegroundProperty, Bind(nameof(OutputWindowViewModel.SceneForegroundBrush)));
+        // The style is merged on the window's root grid, not on the window: looked up from the preview scene inside it.
+        var body = new ContentControl { Style = (Style)ClassicPreviewScene.FindResource("LyricBodyHost"), Content = text };
+        body.SetBinding(MarginProperty, Bind(nameof(OutputWindowViewModel.BodyContentMargin)));
+        body.SetBinding(VerticalAlignmentProperty, Bind(nameof(OutputWindowViewModel.BodyVerticalAlignment)));
+        var inside = new Grid { ClipToBounds = true };
+        inside.Children.Add(picture);
+        inside.Children.Add(body);
+        var scene = new Border { Width = 960, Child = inside, DataContext = sample };
+        scene.SetBinding(Border.BackgroundProperty, Bind(nameof(OutputWindowViewModel.SceneBackgroundBrush)));
+        return scene;
+    }
+}

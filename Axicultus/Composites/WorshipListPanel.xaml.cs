@@ -349,6 +349,8 @@ public partial class WorshipListPanel : UserControl
             vm.ArchiveAndClearCurrentWorshipList();
     }
 
+    internal void FocusQueue() => QueueList.Focus();
+
     private void CMenuWorship_SelectAll_Click(object sender, RoutedEventArgs e)
     {
         QueueList.SelectAll();

@@ -68,6 +68,7 @@ public partial class MainWindow : Window
     private bool _waitingForWorshipListSave;
     private bool _discardWorshipListChangesOnClose;
 
+    private readonly IOutputRenderer _outputRenderer; // a066: the next slides draw with a sample of their own
     public OutputWindowViewModel PreviewSample { get; }
     public OutputWindowViewModel OutputSample { get; }
 
@@ -76,6 +77,7 @@ public partial class MainWindow : Window
         var renderer = services.GetRequiredService<IOutputRenderer>();
         _recentEdits = services.GetRequiredService<RecentItemEdits>();
         _settings = services.GetService<ISettingsService>();
+        _outputRenderer = renderer;
         PreviewSample = new OutputWindowViewModel(renderer, _settings);
         OutputSample = new OutputWindowViewModel(renderer, _settings);
         InitializeComponent();
@@ -83,6 +85,7 @@ public partial class MainWindow : Window
         _shortcuts = shortcuts;
         _services = services;
         _viewModel = viewModel;
+        viewModel.IsSendRepeatGuarded = true; // a066: one send per press of F11, Shift+F11 and their buttons
         viewModel.Library.TitleFilterApplying += CaptureFilterSelection;
         viewModel.Library.TitleFilterApplied += RestoreFilterSelection;
         _wasShowRunning = viewModel.IsShowRunning;
@@ -117,6 +120,7 @@ public partial class MainWindow : Window
         Loaded += MainWindow_Loaded;
         Loaded += StartObsControl;
         Loaded += StartAtem; // the ATEM camera buttons (MainWindow.Atem.cs)
+        Loaded += LiveView_Loaded; // the preview pane's saved collapsed state (MainWindow.LiveView.cs)
     }
 
     // 창 런처(§7.4) — 명령 팔레트(⌘K)가 분리 창을 열 수 있도록 레지스트리에 등록.
@@ -577,6 +581,10 @@ public partial class MainWindow : Window
             RefreshSample(true);
         if (e.PropertyName == nameof(MainViewModel.OutputLyricsText) && _viewModel.OutputItem is { } output && LiveItemKindMatcher.IsExternalTextFileItem(output))
             RefreshSample(false);
+        if (e.PropertyName == nameof(MainViewModel.IsPreviewPaneShown) && IsLoaded) ApplyPreviewShown(_viewModel.IsPreviewPaneShown);
+        if (e.PropertyName == nameof(MainViewModel.IsItemSettingsPanelShown)) RefitOutputPictureSoon(); // a066
+        ApplyPeek(e.PropertyName);
+        NextSlides_PropertyChanged(e.PropertyName); // a066
         if (e.PropertyName is nameof(MainViewModel.IsAutoRotating) or nameof(MainViewModel.AutoRotateIntervalSeconds))
         {
             SyncAutoRotateTimer();
@@ -591,14 +599,24 @@ public partial class MainWindow : Window
             item = preview ? _viewModel.ProjectPreviewLyricsPage(item, _viewModel.LyricsPageIndex) : _viewModel.ProjectLyricsPage(item, item.LyricsPageIndex);
         var snapshot = !preview && _viewModel.Session.Current.State != LiveState.Off
             ? _viewModel.Session.Current
-            : item is null ? LiveSessionSnapshot.Off with { State = LiveState.Active }
+            : SampleSnapshot(item);
+        FitSample(sample);
+        sample.ApplySession(snapshot);
+    }
+
+    // A page drawn as the preview draws it (also the next slides', MainWindow.LiveView.NextSlides.cs).
+    private static LiveSessionSnapshot SampleSnapshot(LiveQueueItem? item)
+        => item is null ? LiveSessionSnapshot.Off with { State = LiveState.Active }
             : LiveSessionService.CreateSnapshot(LiveSessionSnapshot.Off,
                 item.UseIndividualFormatting ? item : item with { FormatData = null }, string.Empty, LiveState.Active, false, false);
+
+    // The sample screen: 960 wide at the output's shape, its background at the output's pixel size.
+    private void FitSample(OutputWindowViewModel sample)
+    {
         var placement = _viewModel.AudiencePlacement;
         var outputPixels = new Size(Math.Max(1, placement.Width), Math.Max(1, placement.Height));
         if (sample.BackgroundPixelSize != outputPixels || sample.Scene.Viewport.Width != 960 || sample.Scene.Viewport.Height != _viewModel.SampleScreenHeight || !sample.IsOutputOpen)
             sample.ApplyOutput(new OutputWindowState(true, null, new OutputWindowPlacement(0, 0, 960, _viewModel.SampleScreenHeight, true)), outputPixels);
-        sample.ApplySession(snapshot);
     }
 
     private void SyncAutoRotateTimer()
@@ -626,7 +644,31 @@ public partial class MainWindow : Window
             return;
         }
 
+        // a066: a held F11 / Shift+F11 sends once (each press sends and moves on); Esc closes a peek before it stops the
+        // media; Ctrl+[ and Ctrl+] collapse or pin the preview and the panel, also from a text box (MainWindow.LiveView.Peek.cs).
+        if (e.IsRepeat && e.Key == Key.F11)
+        {
+            e.Handled = true;
+            return;
+        }
+        if (TryHandlePeekKey(e.Key, Keyboard.Modifiers))
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (CaptionTabKey(e))
+        {
+            return;
+        }
+
+        if (TryFocusUnifiedSearch(e.Key, Keyboard.Modifiers))
+        {
+            e.Handled = true;
+            return;
+        }
+        // The unified search box's own keys (MainWindow.LiveView.cs): its Esc closes the search, it does not end the show.
+        if (Main_UnifiedSearch.IsKeyboardFocusWithin && e.Key is Key.Escape or Key.Enter or Key.Up or Key.Down)
         {
             return;
         }
@@ -732,6 +774,7 @@ public partial class MainWindow : Window
     {
         ModifierKeys.None => key is Key.F1 or Key.F3 or Key.F5 or Key.F9 or Key.F11 or Key.F12,
         ModifierKeys.Control => key == Key.F,
+        ModifierKeys.Shift => key == Key.F11, // send the previous item (a065)
         _ => false,
     };
 

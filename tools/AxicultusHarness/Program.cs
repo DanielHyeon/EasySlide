@@ -322,6 +322,8 @@ internal static partial class Program
                 case "pptown": await PptOwn(); break;
                 case "pptcaption": await PptCaption(); break;
                 case "captiontab": await CaptionTabPhase(); break;
+                case "liveview": await LiveViewPhase(); break;
+                case "paging": await PagingPhase(); break;
                 case "ppttext": await PptText(); break;
                 case "chords": await Chords(); break;
                 case "wlist": await WList(); break;

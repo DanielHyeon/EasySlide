@@ -45,6 +45,26 @@ public partial class MainViewModelTests
     }
 
     [Fact]
+    public void ChordsShown_LeaveRoomForAChordLineOnEveryLine_AndThePagesAreCutAgainWhenSwitched()
+    {
+        // gfSlides.GetOneScreen adds NotationFontFactor to the line spacing while the chords are shown, chords or not.
+        using var folder = TempSettingsFolder.Create();
+        var settings = folder.CreateSettings();
+        settings.Set(AxicultusSettingKeys.AutoTextOverflow, true);
+        var sut = CreateSut(settings: settings, seedSampleQueue: false);
+        sut.Library.Folders.Add(new SongFolderSummary(1, "Folder 1", false, 0, SlideLayout: new SongPageLayout(40, "Malgun Gothic", 5, 4, 4, 0, 1, 100, 0)));
+        string lyrics = "[1]\n" + string.Join("\n", Enumerable.Range(1, 24).Select(i => $"{i} 주의 친절한 팔에"));
+        sut.AddSong(new SongSummary(1, "긴 노래", "", 1, 0, "", "", lyrics));
+        int plain = sut.PreviewLyricsPages.Count;
+
+        settings.Set(AxicultusSettingKeys.LyricsMonitorShowNotations, true);
+
+        sut.PreviewLyricsPages.Count.Should().BeGreaterThan(plain, "each line keeps 0.75 of a line for its chords");
+        settings.Set(AxicultusSettingKeys.LyricsMonitorShowNotations, false);
+        sut.PreviewLyricsPages.Count.Should().Be(plain);
+    }
+
+    [Fact]
     public async Task SongWithStoredChords_OnOverflowPages_KeepsTheChordsOfEachLine()
     {
         using var folder = TempSettingsFolder.Create();

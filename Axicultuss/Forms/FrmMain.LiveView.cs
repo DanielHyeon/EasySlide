@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Axicultus.Localization;
+using Axicultus.Core;
 using Axicultus.Module;
 using Axicultus.SQLite;
 using Axicultus.Util;
@@ -524,12 +525,12 @@ public partial class FrmMain
     {
         // Ctrl+[ and Ctrl+] (a066): taken before a focused text box, where Windows makes Ctrl+[ an Esc character and a rich
         // text box sizes its font with them. They pin or collapse; the rails open the peek.
-        Menu_ItemSettingsPanel = new ToolStripMenuItem(UiText.Get(nameof(FrmMain), "ItemSettingsMenu"))
+        Menu_ItemSettingsPanel = new ToolStripMenuItem(MenuText.View_ItemSettingsPanel)
         {
             Name = "Menu_ItemSettingsPanel", Checked = true, ShortcutKeys = Keys.Control | Keys.OemCloseBrackets, ShortcutKeyDisplayString = "Ctrl+]",
         };
         Menu_ItemSettingsPanel.Click += (_, _) => Guard("collapse or expand the item settings", () => SetItemSettingsShown(!ItemSettingsShown));
-        Menu_PreviewPane = new ToolStripMenuItem(UiText.Get(nameof(FrmMain), "PreviewMenu"))
+        Menu_PreviewPane = new ToolStripMenuItem(MenuText.View_PreviewPane)
         {
             Name = "Menu_PreviewPane", Checked = true, ShortcutKeys = Keys.Control | Keys.OemOpenBrackets, ShortcutKeyDisplayString = "Ctrl+[",
         };
@@ -537,7 +538,7 @@ public partial class FrmMain
         int at = Menu_MainView.DropDownItems.IndexOf(Menu_StatusBar) + 1;
         Menu_MainView.DropDownItems.Insert(at, Menu_PreviewPane);
         Menu_MainView.DropDownItems.Insert(at, Menu_ItemSettingsPanel);
-        Menu_SendPreviousItem = new ToolStripMenuItem(UiText.Get(nameof(FrmMain), "SendPreviousItemMenu")) { Name = "Menu_SendPreviousItem", ShortcutKeys = Keys.Shift | Keys.F11 };
+        Menu_SendPreviousItem = new ToolStripMenuItem(MenuText.Output_SendPreviousItem) { Name = "Menu_SendPreviousItem", ShortcutKeys = Keys.Shift | Keys.F11 };
         Menu_SendPreviousItem.Click += (_, _) => Guard("send the previous item", SendPreviousItem);
         Menu_MainOutput.DropDownItems.Insert(Menu_MainOutput.DropDownItems.IndexOf(Menu_GoLiveWithPreview) + 1, Menu_SendPreviousItem);
     }

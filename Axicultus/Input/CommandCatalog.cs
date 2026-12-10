@@ -77,6 +77,12 @@ public sealed class CommandCatalog : ICommandCatalog
             // FrmMain 파리티: F11 = Go Live and Move Next.
             new Shortcut(Key.F11, ModifierKeys.None, MainCommandIds.LiveGoAndNext, IsGlobal: false, Text("LiveGoAndNext"))),
         Command(
+            MainCommandIds.LiveSendPrevious,
+            Text("CategoryLive"),
+            "LiveSendPrevious",
+            isDangerous: true,
+            new Shortcut(Key.F11, ModifierKeys.Shift, MainCommandIds.LiveSendPrevious, IsGlobal: false, Text("LiveSendPrevious"))),
+        Command(
             MainCommandIds.LivePreviewToOutputClearBlack,
             Text("CategoryLive"),
             "LivePreviewToOutputClearBlack",

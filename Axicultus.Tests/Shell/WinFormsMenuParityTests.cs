@@ -109,7 +109,9 @@ public class WinFormsMenuParityTests
         var expected = Regex.Match(Designer, @"Menu_Main" + group + @"\.DropDownItems\.AddRange\(([^;]+)\);");
         var slots = Regex.Matches(expected.Groups[1].Value, @"\b(Menu_\w+|toolStripSeparator\w+)");
         var icons = File.ReadAllText(Path.Combine(Root, "Axicultuss", "Forms", "FrmMain.ModernUi.FormatIcons.cs"));
-        var actual = menu.Elements().Take(slots.Count).ToList();
+        // FrmMain adds the a062 live view items at run time (FrmMain.LiveView.cs), so the Designer does not list them.
+        string[] addedAtRunTime = ["Menu_ItemSettingsPanel", "Menu_PreviewPane", "Menu_SendPreviousItem"];
+        var actual = menu.Elements().Where(e => !addedAtRunTime.Contains((string?)e.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")))).Take(slots.Count).ToList();
         Assert.Equal(slots.Count, actual.Count);
         for (int i = 0; i < slots.Count; i++)
         {
