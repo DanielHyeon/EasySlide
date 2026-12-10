@@ -3,7 +3,8 @@
 운영자가 D1~D9를 권장안대로 정했다(2026-12-10). main에 합치는 것은 D9에 따라 운영자가 따로 정한다.
 
 ## 0. 준비
-- [ ] 0.1 하네스 `gallery`로 지금 화면(두 앱, 열 펼침/접힘, 자막 탭)을 찍어 둔다(비교용).
+- [x] 0.1 하네스 `gallery`로 지금 화면(두 앱, 열 펼침/접힘, 자막 탭)을 찍어 둔다(비교용).
+  - 결과: Axicultuss `gallery,liveview`(a073-before-ss) 종료 코드 0, PASS 44, FAIL 없음. WPF `gallery,liveview`(a073-before-wpf) 종료 코드 0, PASS 49, FAIL 없음, 실제 데이터 그대로. Axicultuss 실행의 실제 데이터 비교 줄은 남기지 못했다(완료 실행에서 다시 확인한다). 그림은 `artifacts\a073-gallery\before\`(ss, wpf)에 복사해 두었다.
 
 ## 1. 옮기기 (열을 지우기 전에, 두 앱)
 - [ ] 1.1 D1: 출력 메뉴 세 항목, 다음 항목 줄의 ▾ 메뉴, 앱 안 F8.
