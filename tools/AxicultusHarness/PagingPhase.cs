@@ -36,16 +36,18 @@ internal static partial class Program
             string? format = item.UseIndividualFormatting ? item.FormatData : null;
             int panel = settings.Get(AxicultusSettingKeys.PanelHeightPercent);
             int? top = ItemDisplayFormat.Read(format)?.Top1;
+            double notationFactor = ItemDisplayFormat.Read(format)?.Flag(4) ?? settings.Get(AxicultusSettingKeys.LyricsMonitorShowNotations)
+                ? settings.Current.Operator.NotationPercent / 100d : 0;
             var measureType = typeof(SongPageLayout).GetNestedType("Measure", Any)!;
             using var measure = (IDisposable)Activator.CreateInstance(measureType, Any, null,
-                [layout, SongFormatData.Parse(format), _vm.SampleScreenHeight, panel, top, null, false], null)!;
+                [layout, SongFormatData.Parse(format), _vm.SampleScreenHeight, panel, top, null, false, notationFactor], null)!;
             T Get<T>(string name) => (T)(measureType.GetField(name, Any)?.GetValue(measure) ?? measureType.GetProperty(name, Any)!.GetValue(measure)!);
             var font = Get<System.Drawing.Font>("_font");
             double lineHeight = Get<double>("_lineHeight"), available = Get<double>("AvailableHeight");
             double Lines(string line) => (double)measureType.GetMethod("Required", Any)!.Invoke(measure, [line])! / lineHeight;
 
             Log("PAGING", $"NOTE '{query}' -> '{item.Title}': {_vm.PreviewLyricsPages.Count} pages; screen 960x{_vm.SampleScreenHeight}; layout {layout with { Fields = null }}; " +
-                $"item format {(format is null ? "none (list/folder)" : format)}; panel {panel}%; top {top?.ToString() ?? "layout"}; shows notations {item.ShowNotations}");
+                $"item format {(format is null ? "none (list/folder)" : format)}; panel {panel}%; top {top?.ToString() ?? "layout"}; notation factor {notationFactor}");
             Log("PAGING", $"NOTE measured with: font '{font.Name}' {font.Size:0.##}pt, text width {Get<float>("_textWidth"):0}, line height {lineHeight:0.#}, " +
                 $"available {available:0.#} ({available / lineHeight:0.##} lines), line spacing {layout.LineSpacing} (+0.05)");
             foreach (var page in _vm.PreviewLyricsPages.Take(4))
