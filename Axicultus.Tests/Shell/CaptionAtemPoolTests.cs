@@ -202,7 +202,7 @@ public sealed class CaptionAtemPoolTests
         await Until(() => rig.Atem.Keyers[AtemKeyer.Downstream1] == OperatorsDownstream, "the operator's keyer back");
         rig.Session.Publish("둘");
         await Task.Delay(200);
-        Assert.Equal(1, rig.Atem.Uploads().Length);
+        Assert.Single(rig.Atem.Uploads());
     });
 
     // ---- the kept choices ----

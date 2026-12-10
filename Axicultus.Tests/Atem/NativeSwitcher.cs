@@ -230,7 +230,7 @@ internal sealed class NativeMediaPool
     public uint PlayerIndex;
     public long DownstreamFill = 1, DownstreamCut = 2, KeyFill = 3, KeyCut = 4;
     public int DownstreamPremultiplied, DownstreamOnAir, KeyType = 0x6368726D, KeyOnAir, LumaPremultiplied; // ('chrm')
-    public IntPtr LockCallback, StillsCallback, UploadedFrame;
+    public IntPtr LockCallback, StillsCallback;
     public byte[]? Uploaded; // the uploaded frame's bytes, rows as the frame holds them
     public int RowBytes;
 
