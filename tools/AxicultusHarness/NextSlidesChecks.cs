@@ -27,6 +27,75 @@ namespace Harness;
 
 internal static partial class Program
 {
+    // a076 (operator 2026-12-10): the strip's picture always shows, also with the slides and under the caption tab: the
+    // preview's scene through its brush (not the live picture), with content (not one colour: the Axicultuss strip showed
+    // its black back in a076-ss9); hidden only with no preview item.
+    private static bool StripPictureShown(out string how)
+    {
+        var thumb = (FrameworkElement)_main.FindName("nextThumb");
+        var scene = _main.FindName("ClassicPreviewScene");
+        bool preview = thumb is Border { Child: System.Windows.Shapes.Rectangle { Fill: VisualBrush brush } } && ReferenceEquals(brush.Visual, scene);
+        if (_vm.PreviewPanelItem == null) { how = $"no preview item, picture {thumb.Visibility}"; return thumb.Visibility == Visibility.Hidden; }
+        bool content = false;
+        string pixels = "not drawn";
+        if (thumb.IsVisible && thumb.ActualWidth >= 1 && thumb.ActualHeight >= 1)
+            content = HasContent(AsWindowShowsIt(thumb), out pixels);
+        how = $"picture shown {thumb.IsVisible}, the preview's scene {preview}, content {content} ({pixels})";
+        return thumb.IsVisible && preview && content;
+    }
+
+    // An element's pixels as the window draws it: the window's content rendered whole and cut to the element. (Shrink, a
+    // VisualBrush of the element, drew the strip's own VisualBrush of the off-screen scene black: a076-wpf4.)
+    private static BitmapSource AsWindowShowsIt(FrameworkElement element)
+    {
+        var root = (FrameworkElement)_main.Content;
+        var dpi = VisualTreeHelper.GetDpi(_main);
+        Vector shift = VisualTreeHelper.GetOffset(root);
+        var whole = new RenderTargetBitmap((int)Math.Ceiling((root.ActualWidth + shift.X) * dpi.DpiScaleX), (int)Math.Ceiling((root.ActualHeight + shift.Y) * dpi.DpiScaleY),
+            dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        whole.Render(root);
+        // (the render keeps the root's own offset in its parent: its margin)
+        Rect at = element.TransformToAncestor(root).TransformBounds(new Rect(element.RenderSize));
+        at.Offset(shift);
+        int x = Math.Clamp((int)(at.X * dpi.DpiScaleX), 0, whole.PixelWidth - 1), y = Math.Clamp((int)(at.Y * dpi.DpiScaleY), 0, whole.PixelHeight - 1);
+        int width = Math.Clamp((int)(at.Width * dpi.DpiScaleX), 1, whole.PixelWidth - x), height = Math.Clamp((int)(at.Height * dpi.DpiScaleY), 1, whole.PixelHeight - y);
+        return new CroppedBitmap(whole, new Int32Rect(x, y, width, height));
+    }
+
+    // A picture with content: at least 0.5 % of its pixels away from its most common colour (channels in steps of 16). A
+    // solid black (the strip's back) and a solid fill fail (StripPictureCheckFailsUniform).
+    private static bool HasContent(BitmapSource source, out string how)
+    {
+        var picture = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+        var bytes = new byte[picture.PixelWidth * picture.PixelHeight * 4];
+        picture.CopyPixels(bytes, picture.PixelWidth * 4, 0);
+        var counts = new Dictionary<int, int>();
+        for (int i = 0; i < bytes.Length; i += 4)
+        {
+            int q = (bytes[i + 2] >> 4) << 8 | (bytes[i + 1] >> 4) << 4 | bytes[i] >> 4;
+            counts[q] = counts.GetValueOrDefault(q) + 1;
+        }
+        int total = bytes.Length / 4;
+        var top = counts.Count == 0 ? default : counts.MaxBy(p => p.Value);
+        double other = total == 0 ? 0 : 1 - (double)top.Value / total;
+        how = $"{picture.PixelWidth}x{picture.PixelHeight}, most common #{top.Key:x3} on {100 * (1 - other):0.0} %";
+        return other >= 0.005;
+    }
+
+    // The check itself: a solid black and a solid fill must fail it.
+    private static bool StripPictureCheckFailsUniform(out string how)
+    {
+        BitmapSource Solid(Color colour)
+        {
+            var pixels = new byte[84 * 47 * 4];
+            for (int i = 0; i < pixels.Length; i += 4) (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = (colour.B, colour.G, colour.R, 255);
+            return BitmapSource.Create(84, 47, 96, 96, PixelFormats.Bgra32, null, pixels, 84 * 4);
+        }
+        bool black = HasContent(Solid(Colors.Black), out string blackHow), fill = HasContent(Solid(Color.FromRgb(31, 78, 121)), out string fillHow);
+        how = $"black: {blackHow}; fill: {fillHow}";
+        return !black && !fill;
+    }
+
     // The mean difference per colour (0-255) between two pictures of the same pixel size (255 when they differ in size).
     private static double PictureDifference(BitmapSource a, BitmapSource b)
     {
@@ -130,8 +199,8 @@ internal static partial class Program
             Rect g = OnWindow(grip), s = OnWindow(scroll), n = OnWindow(strip);
             return Math.Abs(g.Bottom - s.Top) < 1 && Math.Abs(s.Bottom - n.Top) < 1;
         }
-        // The strip's buttons whole, inside the strip.
-        string Clipped() => string.Join("; ", new[] { "previousSend", "nextSend" }.Select(Named<FrameworkElement>)
+        // The strip's buttons whole, inside the strip, with its picture (a076: always shown) in it too.
+        string Clipped() => string.Join("; ", new[] { "previousSend", "nextSend", "nextThumb" }.Select(Named<FrameworkElement>)
             .Where(b => !b.IsVisible || !OnWindow(strip).Contains(OnWindow(b)) || b.ActualWidth + b.Margin.Left + b.Margin.Right < b.DesiredSize.Width - 0.5)
             .Select(b => $"{b.Name} {OnWindow(b)} in {OnWindow(strip)}"));
         async Task<bool> Filled(int timeout = 180_000)
@@ -168,13 +237,14 @@ internal static partial class Program
         await Settle(800);
         bool filled = await Filled();
         int count = _vm.PreviewLyricsPages.Count;
-        bool oneRow = _vm.NextSlideRows == 1 && grip.IsVisible && scroll.IsVisible && !thumb.IsVisible && grip.ActualHeight is > 7 and < 9
+        bool stripPictureOk = StripPictureShown(out string stripPicture);
+        bool oneRow = _vm.NextSlideRows == 1 && grip.IsVisible && scroll.IsVisible && stripPictureOk && grip.ActualHeight is > 7 and < 9
             && scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Auto && RowsInView() == 1 && Stacked();
         bool counted = filled && Items().Count == count && OneHighlighted() && Drawn();
         string clippedOne = Clipped();
         SaveWindowPicture(_main, "liveview-next-one-row.png");
         Check(oneRow && counted && clippedOne.Length == 0,
-            $"one row by default under the live picture, the grip over it and the strip under it, no strip thumbnail ({oneRow}: rows in view {RowsInView()}, " +
+            $"one row by default under the live picture, the grip over it and the strip under it with its picture ({stripPicture}) ({oneRow}: rows in view {RowsInView()}, " +
             $"grip {OnWindow(grip)}, slides {OnWindow(scroll)}, strip {OnWindow(strip)}); {Items().Count} thumbnails for {Item()}, drawn ({filled}, " +
             $"{_main.NextSlidesFillTime?.TotalMilliseconds:0} ms), page {Current() + 1} highlighted ({counted}); the strip's buttons whole ({clippedOne})");
 

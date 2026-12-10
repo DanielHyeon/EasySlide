@@ -137,6 +137,46 @@ internal static partial class Program
 
     private static CaptionConsole? _openedConsole; // the last tab seen (AfterClose checks it ended)
 
+    // a076: SplitContainer's own layout (FixedPanel None) puts a splitter set at d back at floor(H / (H / d)) in doubles,
+    // one pixel less at some heights (746 at the column's 983 px; main's 1099 px gives 746). It does not ratchet: the next
+    // layout gives the same value. Which of the two the live list matched, or null.
+    private static int _liveColumnHeight;
+    private static string? SameLiveList(int start, int now) =>
+        now == start ? "the start's value"
+        : _liveColumnHeight > 0 && now == (int)Math.Floor(_liveColumnHeight / ((double)_liveColumnHeight / start)) ? $"SplitContainer's layout rounding at {_liveColumnHeight} px"
+        : null;
+
+    // a076: a picture with content: at least 0.5 % of its pixels away from its most common colour (channels in steps of 16,
+    // for JPEG noise). The strip's black back, a solid fill and an empty picture fail (StripPictureCheckFailsUniform).
+    internal static bool HasContent(Bitmap picture, out string how)
+    {
+        var counts = new Dictionary<int, int>();
+        for (int y = 0; y < picture.Height; y++)
+            for (int x = 0; x < picture.Width; x++)
+            {
+                Color c = picture.GetPixel(x, y);
+                int q = (c.R >> 4) << 8 | (c.G >> 4) << 4 | c.B >> 4;
+                counts[q] = counts.GetValueOrDefault(q) + 1;
+            }
+        int total = picture.Width * picture.Height;
+        var top = counts.Count == 0 ? default : counts.MaxBy(p => p.Value);
+        double other = total == 0 ? 0 : 1 - (double)top.Value / total;
+        how = $"{picture.Width}x{picture.Height}, most common #{top.Key:x3} on {100 * (1 - other):0.0} %";
+        return other >= 0.005;
+    }
+
+    // The check itself first: a solid black (the strip's back) and a solid fill must fail it.
+    private static void StripPictureCheckFailsUniform()
+    {
+        using var black = new Bitmap(220, 124);
+        using var fill = new Bitmap(220, 124);
+        using (var g = Graphics.FromImage(black)) g.Clear(Color.Black);
+        using (var g = Graphics.FromImage(fill)) g.Clear(Color.FromArgb(31, 78, 121));
+        bool blackFails = !HasContent(black, out string blackHow), fillFails = !HasContent(fill, out string fillHow);
+        Check(blackFails && fillFails,
+            $"a076: the strip picture check fails a solid black ({blackHow}) and a solid fill ({fillHow})");
+    }
+
     private static void Stage(string name)
     {
         Step(name);
@@ -148,6 +188,7 @@ internal static partial class Program
         Stage("captiontab");
         var list = Field<ListView>(form, "WorshipListItems")!;
         var outputColumn = Field<SplitContainer>(form, "splitContainerOutput")!;
+        void Lyrics(string at) => Note($"a076 live list {outputColumn.SplitterDistance} of {outputColumn.Height} (shown {outputColumn.Visible}) at {at}"); // (where the splitter moves)
         var previewColumn = Field<SplitContainer>(form, "splitContainerPreview")!;
         var outputPanel = Field<SplitContainer>(form, "splitContainer2")!.Panel2;
         var sessions = Field<ComboBox>(form, "SessionList")!;
@@ -237,6 +278,8 @@ internal static partial class Program
                 }
             }
             int[] splitsAtStart = [.. SplitContainers(form).Select(s => s.SplitterDistance)];
+            Lyrics("start");
+            _liveColumnHeight = outputColumn.Height;
             Check(splitsAtStart.SequenceEqual(_splittersBefore), "the splitters at the start, with the strip in, are the saved ones: " +
                 string.Join(", ", Splitters.Select((name, i) => $"{name} saved {_splittersBefore[i]}, now {splitsAtStart[i]}")));
 
@@ -245,16 +288,43 @@ internal static partial class Program
             string outputAtStart = Gf.OutputItem.Type + Gf.OutputItem.ItemID;
             var nextStrip = Field<Panel>(form, "_nextStrip")!;
             var nextThumb = Field<PictureBox>(form, "_nextThumb")!;
+            var nextSlides = Field<FlowLayoutPanel>(form, "_nextSlides")!;
+            var nextGrip = Field<Panel>(form, "_nextSlidesGrip")!;
+            // a076: under the whole output column from the bottom: the next strip, the next item's slides, their grip.
+            bool SlidesOverStrip() => nextStrip.Visible && nextStrip.Parent == outputPanel && nextStrip.Bottom == outputPanel.ClientSize.Height
+                && nextSlides.Visible && nextSlides.Parent == outputPanel && nextSlides.Bottom == nextStrip.Top
+                && nextGrip.Visible && nextGrip.Parent == outputPanel && nextGrip.Bottom == nextSlides.Top;
+            string Rows() => $"grip {nextGrip.Visible} {nextGrip.Top}-{nextGrip.Bottom}, slides {nextSlides.Visible} {nextSlides.Top}-{nextSlides.Bottom}, " +
+                $"strip {nextStrip.Visible} {nextStrip.Top}-{nextStrip.Bottom} of {outputPanel.ClientSize.Height}, tab ends {tabHost.Bottom}, strip picture {nextThumb.Visible} " +
+                $"({(nextThumb.Image is Bitmap shown ? (HasContent(shown, out string how) ? "content " : "NO content ") + how : "none")}, key '{Field<string>(form, "_nextKey")}', " +
+                $"preview {Gf.PreviewItem.Type}{Gf.PreviewItem.ItemID} slide {Gf.PreviewItem.CurSlide})";
+            // a076 (operator 2026-12-10): the strip's picture always shows, on both tabs and with the slides: the preview slide's
+            // picture (as the slides row draws it, not the hidden live picture), with content (not one colour: ss9 showed the
+            // strip's black back); none while the preview is empty.
+            bool StripPicture() => nextThumb.Visible && (Gf.PreviewItem.ItemID == ""
+                || nextThumb.Image is Bitmap picture && HasContent(picture, out _)
+                    && Field<string>(form, "_nextKey")?.StartsWith($"{Gf.PreviewItem.Type}{Gf.PreviewItem.ItemID}|{Gf.PreviewItem.CurSlide}|") == true);
+            StripPictureCheckFailsUniform();
+            // The strip whole: its buttons and picture in it, the buttons as wide as their text.
+            var nextSendButton = Field<Button>(form, "_nextSend")!;
+            var previousSendButton = Field<Button>(form, "_previousSend")!;
+            Rectangle OnScreenOf(Control c) => c.RectangleToScreen(c.ClientRectangle);
+            string StripClipped() => string.Join("; ", new Control[] { nextSendButton, previousSendButton, nextThumb }
+                .Where(c => !c.Visible || !OnScreenOf(nextStrip).Contains(OnScreenOf(c)) || c is Button b && b.Width < TextRenderer.MeasureText(b.Text, b.Font).Width)
+                .Select(c => $"{c.Name} {OnScreenOf(c)} in strip {OnScreenOf(nextStrip)}"));
             tabItem.PerformClick(); // (the menu item's handler: whether the key F2 reaches it from the WPF tab is a person's check)
+            Lyrics("F2 clicked");
             await Settle(1500);
+            Lyrics("F2 settled");
+            await Until(StripPicture, 5000); // (taken on the 600 ms tick once the slide is drawn)
             Check(form.CaptionTabShown && tabHost.Visible && !outputColumn.Visible && !previewColumn.Visible && console.IsVisible && console.ScreenMode.IsChecked == true
                     && Gf.OutputItem.Type + Gf.OutputItem.ItemID == outputAtStart,
                 $"the F2 menu item's handler (Output › 카메라 하단 자막, called, not the key) shows the caption tab in the output column, no preview column (a073), " +
                 $"following the screen, and puts nothing in the output column (before '{outputAtStart}', now '{Gf.OutputItem.Type}{Gf.OutputItem.ItemID}'): " + State());
-            // a073 D3: the next strip stays under the caption tab, at the foot of the output column, with its picture.
-            Check(nextStrip.Visible && nextStrip.Parent == outputPanel && nextStrip.Bottom == outputPanel.ClientSize.Height && tabHost.Bottom <= nextStrip.Top && nextThumb.Visible,
-                $"a073: the next strip is under the caption tab ({nextStrip.Visible}, strip {nextStrip.Top}-{nextStrip.Bottom} of {outputPanel.ClientSize.Height}, tab ends {tabHost.Bottom}) " +
-                $"with its picture ({nextThumb.Visible})");
+            // a076 (a073 D3): under the caption tab as on the live tab: the next item's slides and their grip over the next
+            // strip at the foot of the output column; the strip's picture shown (the operator's choice).
+            Check(SlidesOverStrip() && tabHost.Bottom <= nextGrip.Top && StripPicture(),
+                "a076: the next item's slides and their grip lie under the caption tab, over the next strip, with the strip's picture of the preview item: " + Rows());
             Picture(form, "f2");
             Describe(console, tabHost, "f2");
             Check(Sw.PresentationSource.FromVisual(console) is Sw.Interop.HwndSource tabWindow && Native.IsWindowVisible(tabWindow.Handle),
@@ -263,11 +333,16 @@ internal static partial class Program
             Check(serverUp && !server.Address.Contains(":17948"), $"the caption server, started when the tab is seen, is on its own port: {server.Address}");
             Check(obs.Connection == null, $"OBS is not connected (no obs.json in the copy): {console.ObsLabel.Text}");
             tabItem.PerformClick();
+            Lyrics("live again");
             await Settle(800);
-            Check(!form.CaptionTabShown && !tabHost.Visible && outputColumn.Visible && !console.IsVisible && nextStrip.Visible && !nextThumb.Visible,
-                $"the F2 menu item's handler again shows the live tab, the next strip without its picture (the slides show; {nextThumb.Visible}): " + State());
+            Lyrics("live settled");
+            await Until(StripPicture, 5000);
+            Check(!form.CaptionTabShown && !tabHost.Visible && outputColumn.Visible && !console.IsVisible && SlidesOverStrip() && outputColumn.Bottom <= nextGrip.Top && StripPicture(),
+                $"the F2 menu item's handler again shows the live tab, the slides in the same place, the next strip with its picture ({Rows()}): " + State());
             tabItem.PerformClick();
+            Lyrics("caption again");
             await Settle(800);
+            Lyrics("caption settled");
             Check(form.CaptionTabShown && tabHost.Visible && !outputColumn.Visible, "and once more the caption tab: " + State());
 
             // ---- showing the tab never reloads the preview: a row picked on the live tab, then a song opened in the
@@ -282,23 +357,129 @@ internal static partial class Program
                 {
                     tabItem.PerformClick(); // the live tab
                     await Settle(800);
+                    Lyrics("preview kept: live tab");
                     Pick(row);
                     await Settle(SystemInformation.DoubleClickTime + 600);
+                    Lyrics("row picked");
                     bool pickedInPreview = Gf.PreviewItem.Type + Gf.PreviewItem.ItemID == RowId(row);
                     songs.SelectedItems.Clear();
                     songs.Items[0].Selected = true;
                     Call(form, "SongsListIndexChanged"); // the songs list's click (SongsList_MouseUp, left)
                     await Settle(800);
+                    Lyrics("song opened");
                     string song = Gf.PreviewItem.Type + Gf.PreviewItem.ItemID, output = Gf.OutputItem.Type + Gf.OutputItem.ItemID;
                     long logAt = AppLogLength();
                     tabItem.PerformClick(); // the caption tab, with the picked row not in the preview
                     await Settle(2000);
+                    Lyrics("caption tab with the song");
                     string logged = AppLogSince(logAt);
                     Check(pickedInPreview && Gf.PreviewItem.Source == Axicultus.Module.ItemSource.SongsList && Gf.PreviewItem.Type + Gf.PreviewItem.ItemID == song
                             && Gf.OutputItem.Type + Gf.OutputItem.ItemID == output && host.Picked?.Id == RowId(row) && !host.CanSendPicked
                             && !console.Status.Text.Contains(failedText) && !logged.Contains("send picked row"),
                         $"row {row + 1} picked on the live tab (in the preview then: {pickedInPreview}), a song opened in the preview ('{Trim(song, 30)}'), the caption tab " +
                         $"shown: the preview keeps the song, the row is not sent and no error is told or logged (log: '{Trim(logged, 80)}'): " + State());
+
+                    // a076: the song's slides under the caption tab as on the live tab, all drawn; a click on a thumbnail picks
+                    // the preview slide only (nothing sent; the caption tab's keyboard, pick, step and caption kept, a047's
+                    // row-pick send not run); a double click too; one row and two.
+                    Stage("captiontab next slides");
+                    {
+                        ImageCanvas[] Canvases() => [.. nextSlides.Controls.OfType<ImageCanvas>()];
+                        bool filled = await NextSlidesFilled(form, 60_000);
+                        Lyrics("slides filled");
+                        await Settle(300);
+                        int count = Gf.PreviewItem.TotalSlides;
+                        bool drawn = filled && count >= 2 && Canvases().Length == count
+                            && Canvases().All(c => c.Visible && c.FileName.Contains("~NextSlide") && !c.FileName.Contains("Blank"));
+                        GalleryShot(form, "FrmMain-a076-captiontab", "a076: the caption tab with the preview item's slides over the next strip, as on the live tab");
+                        bool songPicture = Gf.PreviewItem.ItemID != "" && await Until(StripPicture, 5000);
+                        Check(form.CaptionTabShown && SlidesOverStrip() && tabHost.Bottom <= nextGrip.Top && songPicture && drawn,
+                            $"a076: under the caption tab the preview song's {Canvases().Length} thumbnails for its {count} slides are all drawn ({filled}, " +
+                            $"{form.NextSlidesFillTime?.TotalMilliseconds:0} ms) over the next strip, the strip's picture the song's ({songPicture}): " + Rows());
+                        if (drawn)
+                        {
+                            var tabSteps = (CaptionConsoleViewModel)console.DataContext;
+                            string Kept() => $"{Gf.OutputItem.CurItemNo}:{Gf.OutputItem.Type}{Gf.OutputItem.ItemID}:{Gf.OutputItem.CurSlide}|{Gf.Show.Running}|{session.Visible}|" +
+                                $"{session.ReadyText}|{session.PublicText}|{host.Picked?.Id}|{tabSteps.CurrentStep?.Text}|{tabHost.ContainsFocus}|{SwInput.Keyboard.FocusedElement?.GetHashCode()}";
+                            string before = Kept();
+                            long slidesLogAt = AppLogLength();
+                            int target = Gf.PreviewItem.CurSlide == Math.Min(3, count) ? 1 : Math.Min(3, count);
+                            var canvas = Canvases()[target - 1];
+                            Mouse(canvas, "OnMouseUp", 1, canvas.Width / 2, canvas.Height / 2);
+                            await Settle(SystemInformation.DoubleClickTime + 300);
+                            bool picked = Gf.PreviewItem.CurSlide == target && Canvases().Count(c => c.IsDrawnSelected) == 1 && canvas.IsDrawnSelected;
+                            string after = Kept();
+                            int doubled = target == 1 ? 2 : target - 1;
+                            var otherCanvas = Canvases()[doubled - 1];
+                            typeof(Control).GetMethod("OnDoubleClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(otherCanvas, [EventArgs.Empty]);
+                            await Settle(SystemInformation.DoubleClickTime + 300);
+                            bool doublePicked = Gf.PreviewItem.CurSlide == doubled && otherCanvas.IsDrawnSelected;
+                            string slidesLogged = AppLogSince(slidesLogAt);
+                            Check(picked && doublePicked && after == before && Kept() == before && !canvas.Focused && !otherCanvas.Focused && !slidesLogged.Contains("send picked row"),
+                                $"a076: under the caption tab a click on thumbnail {target} picks preview slide {target} ({picked}), a double click on {doubled} picks it ({doublePicked}); " +
+                                $"nothing else changes (before '{Trim(before, 120)}', after '{Trim(Kept(), 120)}'): the output, the caption, the pick, the step and the keyboard " +
+                                $"(thumbnail focused: {canvas.Focused || otherCanvas.Focused}); no row-pick send logged ('{Trim(slidesLogged, 80)}'): " + State());
+                            int tabHeight = tabHost.Height;
+                            // (put back below to the start's value: the close check compares the splitters with the start. The slides'
+                            // rows changing before this stage must have left the live list as it was: KeepingOutputSplit)
+                            int lyricsBefore = _splittersBefore[2], lyricsNow = outputColumn.SplitterDistance;
+                            bool leftBefore = Field<bool>(form, "_fitOutputWhenShown");
+                            form.SetNextSlideRows(2);
+                            await Settle(600);
+                            await Until(StripPicture, 3000);
+                            bool two = form.NextSlideRows == 2 && nextSlides.WrapContents && tabHost.Height < tabHeight && SlidesOverStrip() && tabHost.Bottom <= nextGrip.Top
+                                && outputColumn.Bounds == tabHost.Bounds && StripPicture();
+                            string clippedTwo = StripClipped();
+                            GalleryShot(form, "FrmMain-a076-captiontab-two-rows", "a076: the caption tab with the next item's slides in two rows");
+                            string twoRows = Rows();
+                            form.SetNextSlideRows(1);
+                            await Settle(600);
+                            await Until(StripPicture, 3000);
+                            bool one = form.NextSlideRows == 1 && !nextSlides.WrapContents && tabHost.Height == tabHeight && SlidesOverStrip() && outputColumn.Bounds == tabHost.Bounds
+                                && StripPicture();
+                            string clippedOne = StripClipped();
+                            Check(two && one && Kept() == before && clippedTwo.Length == 0 && clippedOne.Length == 0,
+                                $"a076: under the caption tab the slides go to two rows (the tab {tabHeight} -> shorter: {two}; {twoRows}) and back to one ({one}: tab {tabHost.Height}), " +
+                                $"the strip whole with its picture at both (two '{clippedTwo}', one '{clippedOne}'), " +
+                                $"the hidden output column keeping the tab's bounds, nothing else changed: " + State());
+                            // a076: the fit asked for behind the caption tab waits for the live tab, which then gets one fit.
+                            var holder = Field<Control>(form, "OutputHolder")!;
+                            var outputBottom = Field<Control>(form, "panelOutputBottom")!;
+                            bool pending = Field<bool>(form, "_fitOutputWhenShown");
+                            // closed now (the form state saved), the live tab's fit is what is saved
+                            form.GetType().GetMethod("SaveFormStateToRegistry", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, null);
+                            int savedFit = RegUtil.GetRegValue("settings", "outputLyricsHeightRatio", -1);
+                            bool savedHidden = !outputColumn.Visible && Field<bool>(form, "_fitOutputWhenShown"); // (nothing shown, the fit still left for the live tab)
+                            outputColumn.SplitterDistance = lyricsBefore;
+                            form.SetNextSlideRows(2);
+                            await Settle(600);
+                            form.SetNextSlideRows(1);
+                            await Settle(600);
+                            pending &= Field<bool>(form, "_fitOutputWhenShown");
+                            tabItem.PerformClick(); // the live tab
+                            await Settle(600);
+                            bool done = !Field<bool>(form, "_fitOutputWhenShown");
+                            bool fitted = holder.Width >= outputBottom.Width * 18 / 20 - 2
+                                || outputColumn.SplitterDistance <= Math.Max(outputColumn.Panel1MinSize, form.LogicalToDeviceUnits(180)) + 1;
+                            int deferredFit = outputColumn.SplitterDistance;
+                            string liveFit = $"picture {holder.Width} of {outputBottom.Width}, lyrics {deferredFit}";
+                            // the same row change made on the live tab (as before a076): the same fit, so the same saved splitter
+                            outputColumn.SplitterDistance = lyricsBefore;
+                            form.SetNextSlideRows(2);
+                            await Settle(600);
+                            form.SetNextSlideRows(1);
+                            await Settle(600);
+                            int liveTabFit = outputColumn.SplitterDistance;
+                            tabItem.PerformClick(); // the caption tab again
+                            await Settle(600);
+                            outputColumn.SplitterDistance = lyricsBefore;
+                            Check(pending && done && fitted && liveTabFit == deferredFit && savedFit == deferredFit && savedHidden && SameLiveList(lyricsBefore, lyricsNow) != null && form.CaptionTabShown,
+                                $"a076: the rows changed under the caption tab leave the hidden column's fit pending ({pending}); the live tab clears it ({done}) " +
+                                $"and shows the picture fitted ({fitted}: {liveFit}), the fit the same row change on the live tab gives (lyrics {liveTabFit}) " +
+                                $"and the fit saved by a close under the caption tab ({savedFit}; nothing shown for it, the fit still left: {savedHidden}); " +
+                                $"the splitter put back to the start's {lyricsBefore} (at this stage {lyricsNow}: {SameLiveList(lyricsBefore, lyricsNow) ?? "neither the start's value nor the layout's rounding"}, a fit already left: {leftBefore}); back under the caption tab: " + State());
+                        }
+                    }
                     // the operator's next pick goes as before: the app's own click loads it into the preview, the tab sends it
                     int next = Enumerable.Range(0, list.Items.Count).FirstOrDefault(i => i != row && RowId(i) is { Length: > 0 } id && id[0] is 'T' or 'D' && !InOutput(i), -1);
                     list.Focus();
@@ -862,8 +1043,10 @@ internal static partial class Program
             "the closing work ran every step with none failing (the app's log: " +
             string.Join(" | ", closing.Split('\n').Where(line => line.Contains("Closing") || line.Contains("FORM CLOSED")).Select(line => Trim(line.Trim(), 90)).Take(6)) + ")");
         int[] after = [.. Splitters.Select(name => RegUtil.GetRegValue("settings", name, -1))];
-        Check(after.SequenceEqual(_splittersBefore),
-            $"the splitters saved at close are those read at the start: {string.Join(", ", Splitters.Select((name, i) => $"{name} {_splittersBefore[i]} -> {after[i]}"))}");
+        string? liveList = SameLiveList(_splittersBefore[2], after[2]); // (a076: or SplitContainer's layout rounding)
+        Check(after[..2].SequenceEqual(_splittersBefore[..2]) && liveList != null,
+            $"the splitters saved at close are those read at the start: {string.Join(", ", Splitters.Select((name, i) => $"{name} {_splittersBefore[i]} -> {after[i]}"))} " +
+            $"(live list: {liveList ?? "neither the start's value nor the layout's rounding"})");
         int[] unread = [.. Unread.Select(name => RegUtil.GetRegValue("settings", name, -1))];
         Check(unread.SequenceEqual(_unreadBefore) && _unreadBefore[^1] == 0,
             $"a073: the preview column's old settings are kept as they were, not read, written or deleted: {string.Join(", ", Unread.Select((name, i) => $"{name} {_unreadBefore[i]} -> {unread[i]}"))}");

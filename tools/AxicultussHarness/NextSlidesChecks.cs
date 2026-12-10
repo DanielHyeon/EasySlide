@@ -128,10 +128,11 @@ internal static partial class Program
             Mouse(grip, "OnMouseUp", 2, x, y);
             await Settle(500);
         }
-        // The strip's buttons whole, in the strip, and the strip inside the column.
+        // The strip's buttons whole, in the strip, its thumbnail in it too (a076: always shown), and the strip inside the column.
         string Clipped() => string.Join("; ", new[] { nextSend, previousSend }
             .Where(b => !b.Visible || !OnScreen(strip).Contains(OnScreen(b)) || b.Width < TextRenderer.MeasureText(b.Text, b.Font).Width || b.Parent!.Width < b.Width)
             .Select(b => $"{b.Name} {OnScreen(b)} in strip {OnScreen(strip)}")
+            .Append(thumb.Visible && OnScreen(strip).Contains(OnScreen(thumb)) ? "" : $"thumbnail shown {thumb.Visible} {OnScreen(thumb)} in strip {OnScreen(strip)}")
             .Append(OnScreen(strip.Parent!).Contains(OnScreen(strip)) && strip.Height == form.LogicalToDeviceUnits(56) ? "" : $"strip {OnScreen(strip)} in {OnScreen(strip.Parent!)}")
             .Where(s => s.Length > 0));
 
@@ -144,7 +145,7 @@ internal static partial class Program
         bool filled = await Filled();
         await Settle(300);
         int count = Gf.PreviewItem.TotalSlides;
-        bool oneRow = form.NextSlideRows == 1 && grip.Visible && slides.Visible && !thumb.Visible && !slides.WrapContents && grip.Bottom == slides.Top
+        bool oneRow = form.NextSlideRows == 1 && grip.Visible && slides.Visible && thumb.Visible && !slides.WrapContents && grip.Bottom == slides.Top
             && SlidesOverStrip() && RowsInView() == 1 && Fitted();
         bool counted = filled && Canvases().Length == count && count >= 2 && OneSelected(Gf.PreviewItem.CurSlide) && Drawn();
         string clippedOne = Clipped();
@@ -152,7 +153,7 @@ internal static partial class Program
         Log("LIVEVIEW", "NOTE the output column's rows, docked from the last: " + string.Join("; ", grip.Parent!.Controls.Cast<Control>()
             .Select((c, i) => $"{i} {c.Name} {c.Dock} {(c.Visible ? "" : "hidden ")}{c.Bounds}")));
         Ok(oneRow && counted && clippedOne.Length == 0,
-            $"one row by default under the live picture, the grip over it, the strip under it, no strip thumbnail ({oneRow}: rows in view {RowsInView()}, " +
+            $"one row by default under the live picture, the grip over it, the strip under it with its thumbnail ({oneRow}: rows in view {RowsInView()}, " +
             $"grip {grip.Bounds}, slides {slides.Bounds}, strip {strip.Bounds}); {Canvases().Length} thumbnails for {Item()}, drawn ({filled}, " +
             $"{form.NextSlidesFillTime?.TotalMilliseconds:0} ms), slide {Selected()} highlighted ({counted}); the strip's buttons whole ({clippedOne})");
 

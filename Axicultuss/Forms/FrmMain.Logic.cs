@@ -152,7 +152,7 @@ public partial class FrmMain : Form
         }
         RegUtil.SaveRegValue("settings", Splitter_FolderWidth, splitContainerMain.SplitterDistance);
         RegUtil.SaveRegValue("settings", Splitter_FolderHeight, splitContainer1.SplitterDistance);
-        RegUtil.SaveRegValue("settings", Splitter_outputLyricsHeight, splitContainerOutput.SplitterDistance);
+        RegUtil.SaveRegValue("settings", Splitter_outputLyricsHeight, OutputLyricsToSave()); // (a076: a fit left for the live tab saved as made)
         Gf.SaveConfigSettings();
     }
 

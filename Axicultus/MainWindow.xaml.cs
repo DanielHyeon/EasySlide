@@ -843,6 +843,7 @@ public partial class MainWindow : Window
             || ClassicOutputVisualSurface.IsKeyboardFocusWithin
             || ClassicOutputMediaSurface.IsKeyboardFocusWithin
             || ClassicOutputSlidePane.IsKeyboardFocusWithin
+            || nextSlidesScroll.IsKeyboardFocusWithin // (in the pane until a076 moved it under the whole column)
             || ClassicOutputHolder.IsKeyboardFocusWithin
             || ClassicOutputBack.IsKeyboardFocusWithin
             || ClassicOutputLargeSlideImage.IsKeyboardFocusWithin;
@@ -1265,6 +1266,13 @@ public partial class MainWindow : Window
         {
             element.Focus();
         }
+    }
+
+    // a076: the next slides' row, under the whole output column since a076: a press on its empty space puts the keyboard
+    // in the live pane as when the row was in it (not under the caption tab, which keeps the keyboard).
+    private void NextSlidesScroll_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (OutputSplit.IsVisible) ClassicKeyboardSurface_MouseDown(ClassicOutputSlidePane, e);
     }
 
     private void FlowLayoutPreviewLyrics_MouseDown(object sender, MouseButtonEventArgs e)
@@ -4107,6 +4115,7 @@ public partial class MainWindow : Window
         bool captions = _captionConsole?.Strip.CaptionTab.IsChecked == true;
         CaptionHost.Visibility = captions ? Visibility.Visible : Visibility.Collapsed;
         OutputSplit.Visibility = captions ? Visibility.Collapsed : Visibility.Visible;
+        if (!captions) RefitOutputPictureIfPending();
         if (focus) Dispatcher.InvokeAsync(FocusOutputColumn, DispatcherPriority.Input);
     }
 
@@ -4133,6 +4142,7 @@ public partial class MainWindow : Window
         {
             CaptionStripHost.Visibility = CaptionHost.Visibility = Visibility.Collapsed;
             OutputSplit.Visibility = Visibility.Visible;
+            RefitOutputPictureIfPending();
         }
     }
 

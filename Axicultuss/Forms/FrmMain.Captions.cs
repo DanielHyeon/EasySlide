@@ -139,7 +139,7 @@ public partial class FrmMain : ICaptionCommands
             column.Controls.Add(_captionStripHost);
             // docked from the back: the strip first, then the column or the tab under it
             column.Controls.SetChildIndex(_captionStripHost, column.Controls.Count - 1);
-            KeepNextStripOrder(); // the next strip under both (a073 D3)
+            KeepNextStripOrder(); // the next strip and the next slides under both (a073 D3, a076)
         }
         finally { column.ResumeLayout(true); }
         _ = _captionTabHost.Handle;
@@ -212,9 +212,16 @@ public partial class FrmMain : ICaptionCommands
         bool captions = CaptionTabShown, wasHidden = !splitContainerOutput.Visible;
         console.Visibility = captions ? Sw.Visibility.Visible : Sw.Visibility.Collapsed; // (its IsVisible: only shown it picks rows)
         _captionTabHost.Visible = captions;
-        if (captions && !wasHidden) _outputTopWhenHidden = panelOutputTop.Size;
+        if (captions && !wasHidden)
+        {
+            _outputTopWhenHidden = panelOutputTop.Size;
+            if (panelOutputBottom.Width > 0)
+                _outputRowsWhenHidden = (splitContainerOutput.Panel2.Height - panelOutputBottom.Height, splitContainerOutput.Width - panelOutputBottom.Width);
+        }
         splitContainerOutput.Visible = !captions;
-        if (_nextSlides != null) PlaceNextSlides(); // the strip's thumbnail under the caption tab, the slides' place under the live picture (a073 D3)
+        SetNextSlidesTabStop(!captions);
+        // a076: the next slides' rows changed under the caption tab: the live picture fitted to the column now shown.
+        if (!captions) FitOutputPictureIfPending();
         // The output column back at another size (the window changed while it was hidden): its deck's thumbnails, which
         // its own Resize handler skips while hidden, are laid out again for that size.
         if (!captions && wasHidden && panelOutputTop.Size != _outputTopWhenHidden && flowLayoutOutputPowerPoint.Visible)
@@ -325,6 +332,8 @@ public partial class FrmMain : ICaptionCommands
             _captionStripHost = _captionTabHost = null;
             splitContainerOutput.Visible = true;
         }));
+        FitOutputPictureIfPending(); // (a fit left while the tab hid the column)
+        SetNextSlidesTabStop(true);
         if (_leastWidthsBefore is var (form, main, panes))
             Guard("give back the least widths", () => (MinimumSize, splitContainerMain.Panel2MinSize, splitContainer2.Panel2MinSize) = (form, main, panes));
         _leastWidthsBefore = null;

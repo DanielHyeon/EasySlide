@@ -18,8 +18,9 @@ using OfficeLib;
 namespace Axicultus;
 
 /// <summary>
-/// The next item's slides under the live picture while the preview column is collapsed (a066, operator 2026-12-10): the
-/// preview item's slides as thumbnails in one row (the default) or two. The grip over them: dragged up, two rows; down,
+/// The next item's slides under the live picture while the preview column is collapsed (a066, operator 2026-12-10; a076:
+/// under the whole output column, over the next strip, so under the caption tab too): the preview item's slides as
+/// thumbnails in one row (the default) or two. The grip over them: dragged up, two rows; down,
 /// one; a double click toggles (saved). They behave as the preview column's thumbnails (the same handlers): a click picks
 /// the preview slide (highlighted), a double click does what it does there. A text item's slides are drawn from a copy of
 /// the preview item into a screen of their own, a few at a time between the operator's input (those in view first, never
@@ -100,7 +101,7 @@ public partial class FrmMain
 
     private void BuildNextSlides()
     {
-        var area = splitContainerOutput.Panel2;
+        var area = splitContainer2.Panel2; // a076: under the whole output column, over the next strip, so they show under the caption tab too
         _nextSlidesGrip = new Panel
         {
             Name = "nextSlidesGrip", Dock = DockStyle.Bottom, Height = LogicalToDeviceUnits(8), Cursor = Cursors.SizeNS, Visible = false,
@@ -138,7 +139,7 @@ public partial class FrmMain
             AccessibleName = UiText.Get(nameof(FrmMain), "NextSlidesName"),
         };
         area.Controls.AddRange([_nextSlidesGrip, _nextSlides]);
-        KeepNextSlidesOrder();
+        KeepNextStripOrder();
         _nextSlideRows = RegUtil.GetRegValue("settings", Reg_NextSlideRows, 1) == 2 ? 2 : 1;
         _nextSlideSize = NextSlideSize(OutputSlideSize());
         _nextSlidesTimer.Tick += (_, _) => Guard("draw the next item's slides", DrawNextSlides);
@@ -149,15 +150,6 @@ public partial class FrmMain
             DropUnsavedNextSlides();
         };
         PlaceNextSlides();
-    }
-
-    // Docked in reverse z-order: the slides at the bottom (the next strip is under the whole column, a073), the grip over them. Set again each time
-    // they show: a hidden control's window is made when it first shows, and WinForms then takes the windows' order
-    // as the controls' order, which put the grip under the slides.
-    private void KeepNextSlidesOrder()
-    {
-        var area = splitContainerOutput.Panel2;
-        foreach (Control part in new Control[] { _nextSlidesGrip, _nextSlides }) area.Controls.SetChildIndex(part, area.Controls.Count - 1);
     }
 
     /// <summary>At close, before the session folder is deleted: no more drawing, the drawing screen and copy released.</summary>
@@ -179,15 +171,15 @@ public partial class FrmMain
         FitOutputPicture();
     }
 
-    // Shown with the preview column collapsed (not in the praise-book mode): the strip's thumbnail is then hidden.
+    // Shown in the worship mode (not in the praise-book mode), under the live tab and the caption tab alike (a076); the
+    // strip's thumbnail shows in every mode (operator 2026-12-10).
     private void PlaceNextSlides()
     {
         bool shown = NextSlidesShown;
-        var area = splitContainerOutput.Panel2;
+        var area = splitContainer2.Panel2;
         area.SuspendLayout();
         _nextSlidesGrip.Visible = _nextSlides.Visible = shown;
-        KeepNextSlidesOrder();
-        _nextThumb.Visible = !shown || CaptionTabShown; // (under the caption tab the slides are hidden with the output column)
+        KeepNextStripOrder();
         if (_nextSlides.WrapContents != _nextSlideRows > 1)
         {
             // Scrolled, the panel lays out in its whole scrolled area (one row's width, or the rows' height): wrapped in
@@ -198,7 +190,7 @@ public partial class FrmMain
         }
         _nextSlides.Height = NextSlidesHeight();
         area.ResumeLayout(true);
-        _nextKey = null; // the strip's thumbnail taken again when it shows
+        _nextKey = null; // the strip's thumbnail taken again
         if (shown)
         {
             RefreshNextSlides();
@@ -414,13 +406,22 @@ public partial class FrmMain
 
     // As the preview column's thumbnails (FormatPowerPointThumbContainers): its name, handlers and colours; its picture
     // (drawn or not yet) and verse mark.
+    internal bool IsNextSlideThumbnail(Control control) => _nextSlides != null && control.Parent == _nextSlides;
+
+    // a076: under the caption tab the Tab key does not reach the next slides (the tab keeps the keyboard).
+    private void SetNextSlidesTabStop(bool tabStop)
+    {
+        if (_nextSlides == null) return;
+        foreach (Control canvas in _nextSlides.Controls) canvas.TabStop = tabStop;
+    }
+
     private void AddNextSlide(int selected)
     {
         int index = _nextSlides.Controls.Count;
         var canvas = new ImageCanvas
         {
             Name = "PP_Preview", Tag = index.ToString(), SlideNumber = index + 1, PowerPoint = true,
-            Margin = new Padding(LogicalToDeviceUnits(2)),
+            Margin = new Padding(LogicalToDeviceUnits(2)), TabStop = !CaptionTabShown, // (a076: no keyboard under the caption tab)
         };
         canvas.MouseUp += PowerPointImage_MouseUp;
         canvas.DoubleClick += PowerPointImage_DoubleClick;
@@ -765,6 +766,75 @@ public partial class FrmMain
         _unsavedNextSlides.RemoveAt(0);
         SaveUnsaved(slide);
         return _unsavedNextSlides.Count > 0;
+    }
+
+    /// <summary>a076: the next strip's picture, the preview slide as the next slides show it (a copy, at most twice the strip's
+    /// width): drawn there (in memory or its file), a PowerPoint item's exported picture, or, with no slides row (the songbook),
+    /// drawn here once as the slides row draws it. Pending (null) while it is not drawn yet; null for no item.</summary>
+    private Bitmap NextStripPicture(SongSettings preview, int stripWidth, out bool pending)
+    {
+        pending = false;
+        if (preview.ItemID == "" || preview.Type == "" || preview.TotalSlides < 1) return null;
+        int index = Math.Clamp(preview.CurSlide, 1, preview.TotalSlides) - 1, width = Math.Max(2, 2 * stripWidth);
+        if (preview.Type == "P")
+        {
+            var exported = ReadStripPicture(SlideImageManifest.ImagePath(Gf.PreviewSlideImages.FullPath, index + 1), width);
+            pending = exported == null; // (exported while the item loads)
+            return exported;
+        }
+        if (NextSlidesShown)
+        {
+            // (RefreshNextSlides runs first on the tick: the row shows the preview item unless it is loaded on the next one)
+            if (_nextSlidesKey != NextSlidesKey(preview) || index >= _nextSlidePaths.Length || _nextSlidePaths[index] == null)
+            {
+                pending = true;
+                return null;
+            }
+            return UnsavedPicture(index) is Bitmap drawn ? Shrunk(drawn, width) : ReadStripPicture(_nextSlidePaths[index], width);
+        }
+        if (_drawingNextSlide || _nextGuard.Running || _previousGuard.Running)
+        {
+            pending = true;
+            return null;
+        }
+        using var job = new NextSlidesJob(new NextSlidesEntry("", 0, []), preview.CopyForDrawing(), new NextSlidesTimes());
+        _drawingNextSlide = true;
+        try
+        {
+            using Bitmap picture = DrawSlidePicture(job, index + 1).Picture;
+            return picture == null ? null : Shrunk(picture, width);
+        }
+        catch (Exception error)
+        {
+            WriteDebugLogThrottled("draw the next strip's picture", error);
+            return null;
+        }
+        finally
+        {
+            _drawingNextSlide = false;
+        }
+    }
+
+    // A slide picture's file read without a lock (the cache deletes it) and shrunk; null for none, the blank or a bad file.
+    private Bitmap ReadStripPicture(string path, int width)
+    {
+        if (string.IsNullOrEmpty(path) || path == _blankSlide || !File.Exists(path)) return null;
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var read = Image.FromStream(stream);
+            return Shrunk(read, width);
+        }
+        catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            return null; // (being written: read on a later tick when the key changes)
+        }
+    }
+
+    private static Bitmap Shrunk(Image picture, int width)
+    {
+        width = Math.Min(width, picture.Width);
+        return new Bitmap(picture, width, Math.Max(1, (int)((long)width * picture.Height / Math.Max(1, picture.Width))));
     }
 
     // The preview item's slide picture not saved yet (shown from memory), or null.

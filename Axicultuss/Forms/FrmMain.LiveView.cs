@@ -41,6 +41,7 @@ public partial class FrmMain
     private string _liveViewKey, _nextKey;
     private int _nextThumbAge;
     private bool _previewIsLive; // the preview item is the output's (the rail's live mark)
+    private bool _fitOutputWhenShown; // FitOutputPicture asked for while the caption tab hid the output column (a076)
     private bool _worshipMode = true; // ModeEnableItems: the praise-book mode has no preview picture
     private readonly SendRepeatGuard _nextGuard = new(() => Environment.TickCount64), _previousGuard = new(() => Environment.TickCount64);
 
@@ -247,17 +248,49 @@ public partial class FrmMain
 
     // a066: a collapse or an expand gives the live picture the output column's new width (it was fitted at the start only):
     // the picture as ResizeSampleScreen fits it to the whole width, the live lyrics list keeping at least 180 DIP.
+    // The fit FitOutputPicture left for the output column once the caption tab no longer hides it (a076).
+    private void FitOutputPictureIfPending()
+    {
+        if (!_fitOutputWhenShown) return;
+        _fitOutputWhenShown = false;
+        FitOutputPicture();
+    }
+
     private void FitOutputPicture()
     {
+        // a076: the column hidden behind the caption tab (the next slides' rows changed there) is fitted when it shows again.
+        if (CaptionTabShown && !splitContainerOutput.Visible)
+        {
+            _fitOutputWhenShown = true;
+            return;
+        }
         var split = splitContainerOutput;
         if (split.Height <= 0 || panelOutputBottom.Width <= 0) return;
-        int chrome = split.Panel2.Height - panelOutputBottom.Height; // the live tool row, the status row and the next strip
-        int lyrics = FittedOutputLyricsHeight(split.Height, split.SplitterWidth, chrome, panelOutputBottom.Width, Gf.Monitors.Wide, LogicalToDeviceUnits(180));
-        int most = split.Height - split.SplitterWidth - split.Panel2MinSize;
-        if (most < split.Panel1MinSize) return;
-        lyrics = Math.Clamp(lyrics, split.Panel1MinSize, most);
-        if (split.SplitterDistance != lyrics) split.SplitterDistance = lyrics;
+        // (chrome: the live tool row and the status row; the next slides and strip are under the column)
+        if (FittedOutputLyrics(split.Panel2.Height - panelOutputBottom.Height, panelOutputBottom.Width) is int lyrics && split.SplitterDistance != lyrics)
+            split.SplitterDistance = lyrics;
     }
+
+    // The live lyrics list's fitted height at the column's size, given its other rows (chrome) and the picture row's width;
+    // null when the column is too short for it.
+    private int? FittedOutputLyrics(int chrome, int width)
+    {
+        var split = splitContainerOutput;
+        int lyrics = FittedOutputLyricsHeight(split.Height, split.SplitterWidth, chrome, width, Gf.Monitors.Wide, LogicalToDeviceUnits(180));
+        int most = split.Height - split.SplitterWidth - split.Panel2MinSize;
+        return most < split.Panel1MinSize ? null : Math.Clamp(lyrics, split.Panel1MinSize, most);
+    }
+
+    // The live column's other rows and its picture row's inset when the caption tab hid it (ShowCaptionColumn): fixed sizes
+    // that need no layout of the hidden column.
+    private (int Chrome, int Inset)? _outputRowsWhenHidden;
+
+    // The live lyrics height to save: a fit left for the live tab (a076) as the live tab will make it, computed from the
+    // hidden column's size and the rows it had when shown; nothing is shown for it.
+    private int OutputLyricsToSave() =>
+        _fitOutputWhenShown && !splitContainerOutput.Visible && splitContainerOutput.Height > 0 && _outputRowsWhenHidden is var (chrome, inset)
+            && FittedOutputLyrics(chrome, splitContainerOutput.Width - inset) is int lyrics
+            ? lyrics : splitContainerOutput.SplitterDistance;
 
     /// <summary>The live lyrics list's height that leaves the picture its full width: 90 % of the column (ResizeSampleScreen),
     /// 15 px under it, the other rows of the column (chrome) and the splitter; not under least.</summary>
@@ -308,11 +341,14 @@ public partial class FrmMain
         Disposed += (_, _) => _nextThumb.Image?.Dispose();
     }
 
-    // Docked before the output column and the caption tab that fill the column (docked from the back).
+    // Docked before the output column and the caption tab that fill the column (docked from the back): the strip at the
+    // bottom, the next item's slides over it, their grip over them (a076). Set again each time the slides show: a hidden
+    // control's window is made when it first shows, and WinForms then takes the windows' order as the controls' order.
     private void KeepNextStripOrder()
     {
         var column = splitContainer2.Panel2;
-        if (_nextStrip?.Parent == column) column.Controls.SetChildIndex(_nextStrip, column.Controls.Count - 1);
+        foreach (Control part in new Control[] { _nextSlidesGrip, _nextSlides, _nextStrip })
+            if (part?.Parent == column) column.Controls.SetChildIndex(part, column.Controls.Count - 1);
     }
 
     // The strip's buttons at the scale's button height (26 DIP), as wide as their text, in the middle of the strip (a066).
@@ -336,7 +372,7 @@ public partial class FrmMain
         return host;
     }
 
-    // 56 DIP, the thumbnail 16:9 of its height (hidden while the next item's slides show).
+    // 56 DIP, the thumbnail 16:9 of its height (shown also while the next item's slides show: a076, operator 2026-12-10).
     private void SizeNextStrip()
     {
         _nextStrip.Height = LogicalToDeviceUnits(56);
@@ -351,8 +387,8 @@ public partial class FrmMain
         RefreshNextSlides(); // (its own key: text and format, not the slide)
         bool live = preview.ItemID != "" && IsOutputItem(preview, output);
         string key = $"{live}|{preview.Title}|{preview.Type}{preview.ItemID}|{preview.CurItemNo}|{preview.CurSlide}|{preview.Format.FormatString}|{WorshipListItems.Items.Count}|{IsModernUiActive}";
-        // The picture may be drawn after the item changed (PowerPoint dumps): taken again every 5 ticks (3 s).
-        if (++_nextThumbAge >= 5) _nextKey = null;
+        // A PowerPoint item's pictures may be exported again after it loaded: taken again every 5 ticks (3 s).
+        if (++_nextThumbAge >= 5 && preview.Type == "P") _nextKey = null;
         if (key == _liveViewKey && _nextKey != null) return;
         _liveViewKey = key;
         _previewIsLive = live;
@@ -380,21 +416,19 @@ public partial class FrmMain
             + (slide == "" ? UiText.Get(nameof(FrmMain), "PanelSelected") : UiText.Format(nameof(FrmMain), "PanelSelectedAt", slide)));
         _nextSend.Text = UiText.Get(nameof(FrmMain), live ? "SendAgainButton" : "NextSendButton");
         _nextSend.Enabled = preview.ItemID != "";
-        if (NextSlidesShown && !CaptionTabShown)
+        // The thumbnail: the preview slide's picture as the next slides draw it (NextStripPicture), under the caption tab
+        // too (not the hidden live picture). Not PreviewScreen: in the collapsed preview column (a073) it has no window, so
+        // nothing was taken and the strip showed its black back (a076). Not drawn yet: no picture, tried on the next tick.
+        string key = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{NextSlidesKey(preview)}";
+        if (key == _nextKey) return;
+        Bitmap thumb = NextStripPicture(preview, _nextThumb.Width, out bool pending);
+        if (!pending)
         {
-            _nextKey = "slides"; // no thumbnail: the slides under the live picture show the preview item (the tick need not refresh it)
-            return;
+            _nextKey = key;
+            _nextThumbAge = 0;
         }
-        // The thumbnail: the preview picture as it is drawn now (no new rendering; hidden with the column, it is still drawn).
-        string key = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{PreviewScreen.Size}";
-        if (key == _nextKey || PreviewScreen.Width < 2 || PreviewScreen.Height < 2 || !PreviewScreen.IsHandleCreated) return;
-        _nextKey = key;
-        _nextThumbAge = 0;
-        var thumb = new Bitmap(PreviewScreen.Width, PreviewScreen.Height);
-        PreviewScreen.DrawToBitmap(thumb, new Rectangle(Point.Empty, thumb.Size));
         var old = _nextThumb.Image;
-        _nextThumb.Image = preview.ItemID == "" ? null : thumb;
-        if (_nextThumb.Image == null) thumb.Dispose();
+        _nextThumb.Image = thumb;
         old?.Dispose();
     }
 

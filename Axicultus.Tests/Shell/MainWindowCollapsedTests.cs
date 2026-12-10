@@ -130,25 +130,31 @@ public class MainWindowCollapsedTests
         }
         ((string?)Named("nextSend").Attribute("Content")).Should().Be("{Binding NextSendButtonText}");
         Named("nextHeading").ToString().Should().Contain("IsPreviewItemInOutput").And.Contain("Brush.Live.Active").And.Contain("Bold");
-        Named("nextThumb").ToString().Should().Contain("IsNextSlidesShown", "hidden while the slides show");
+        Named("nextThumb").ToString().Should().NotContain("IsNextSlidesShown", "a076: shown also while the slides show (operator 2026-12-10)");
+        // The title's tooltip formats its text in a TextBlock (a StringFormat on ToolTip, an Object, failed: Binding Error 28).
+        Named("nextTitle").Descendants().Single(e => e.Name.LocalName == "MultiBinding").Parent!.Name.LocalName.Should().Be("TextBlock.Text");
     }
 
     [Fact]
     public void Collapsed_TheNextSlides_LieUnderTheLivePicture_TheGripOverThem_TheStripUnder()
     {
-        // From the top: the live picture, the live message, the grip, the slides, then the next strip (the bug a066 hit:
-        // the grip under the slides).
+        // In the live pane from the top: the live picture, then the live message at its foot.
         int Row(string name) => int.Parse((string)Named(name).Attribute("Grid.Row")!);
         Row("ClassicOutputSampleScreenHost").Should().BeLessThan(Row("panelOutputLM1"));
-        Row("panelOutputLM1").Should().BeLessThan(Row("nextSlidesGrip"));
-        Row("nextSlidesGrip").Should().Be(Row("nextSlidesScroll") - 1, "the grip right over the slides");
         var rows = Named("ClassicOutputSlidePane").Descendants().First(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().ToList();
-        Row("nextSlidesScroll").Should().Be(rows.Count - 1, "the slides at the column's foot");
-        // a073 D3: the strip under the whole output column (the caption tab's too), in its last row.
-        Named("OutputColumnHost").Elements().Should().Contain(Named("nextStrip"));
-        Row("nextStrip").Should().Be(Named("OutputColumnHost").Descendants().First(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().Count() - 1);
-        Named("nextThumb").ToString().Should().Contain("ElementName=OutputSplit", "the picture shows under the caption tab");
+        Row("panelOutputLM1").Should().Be(rows.Count - 1, "the live message at the pane's foot");
         ((string?)rows[Row("ClassicOutputSampleScreenHost")].Attribute("Height")).Should().Be("*", "the picture takes the rest");
+        // a076: under the whole output column (the live tab and the caption tab alike), from the top: the tabs, the grip,
+        // the slides, then the next strip in the last row (the bug a066 hit: the grip under the slides).
+        var column = Named("OutputColumnHost");
+        foreach (var part in new[] { "nextSlidesGrip", "nextSlidesScroll", "nextStrip" }) column.Elements().Should().Contain(Named(part));
+        Row("OutputSplit").Should().Be(Row("CaptionHost"), "the live tab and the caption tab in the same row");
+        Row("nextSlidesGrip").Should().Be(Row("OutputSplit") + 1);
+        Row("nextSlidesScroll").Should().Be(Row("nextSlidesGrip") + 1, "the grip right over the slides");
+        Row("nextStrip").Should().Be(Row("nextSlidesScroll") + 1);
+        Row("nextStrip").Should().Be(column.Descendants().First(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().Count() - 1);
+        // a076: the strip's picture always (the preview's scene), on either tab.
+        Named("nextThumb").ToString().Should().NotContain("OutputSplit").And.Contain("ElementName=ClassicPreviewScene");
         var grip = Named("nextSlidesGrip");
         ((string?)grip.Attribute("Height")).Should().Be("8");
         ((string?)grip.Attribute("Cursor")).Should().Be("SizeNS");
@@ -157,6 +163,9 @@ public class MainWindowCollapsedTests
             ((string?)part.Attribute("Visibility")).Should().Contain("IsNextSlidesShown", "shown with the next slides (always since a073)");
         string thumbnail = Named("nextSlides").ToString();
         thumbnail.Should().Contain("NextSlide_Click").And.Contain("NextSlide_DoubleClick").And.Contain("IsCurrent").And.Contain("#005FB8");
+        // a076: under the caption tab (the live tab hidden) a thumbnail takes no keyboard: it stays in the caption tab.
+        thumbnail.Should().Contain("Focusable=\"{Binding IsVisible, ElementName=OutputSplit}\"");
+        Code("MainWindow.xaml.cs").Should().Contain("nextSlidesScroll.IsKeyboardFocusWithin", "on the live tab a picked thumbnail keeps the live pane's keys");
         string code = Code("MainWindow.LiveView.NextSlides.cs");
         code.Should().Contain("e.ClickCount > 1", "a double click toggles");
         code.Should().Contain("_viewModel.IsSendRunning", "no drawing while a send runs");

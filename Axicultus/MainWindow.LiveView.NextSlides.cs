@@ -30,6 +30,7 @@ public sealed partial class NextSlideThumb(int pageIndex) : ObservableObject
 
 // a066 (a065 mirror, FrmMain.LiveView.NextSlides.cs): with the preview column collapsed, the preview item's slides as
 // thumbnails under the live picture, one row (the default, scrolled sideways) or two (the second continues the first).
+// a076: under the whole output column, over the next strip, so under the caption tab too (a thumbnail there takes no keyboard).
 // The grip over them: 12 DIP up two rows, down one; a double click toggles; saved (NextSlideRows). A click picks the
 // preview slide (highlighted), a double click does what it does in the preview column: nothing is sent.
 // A text item's slides are drawn as the preview draws them (its page projection, a sample screen of their own) from the
