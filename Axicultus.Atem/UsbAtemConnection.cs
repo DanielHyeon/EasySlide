@@ -23,6 +23,30 @@ internal interface IUsbSwitcher : IDisposable
     long ProgramInput();
 
     bool SetProgramInput(long input);
+
+    // a068: the media pool, media player 1 and the keyers (null or false: could not)
+
+    AtemVideoSize? VideoSize();
+
+    /// <summary>Each still's name, null where the slot is empty.</summary>
+    string?[]? StillNames();
+
+    /// <summary>
+    /// Starts uploading premultiplied BGRA rows into the 0-based still slot. The SDK's answers are handed to
+    /// <paramref name="post"/> to run on the SDK thread; <paramref name="done"/> is called there once, with null when it was
+    /// uploaded, else why not.
+    /// </summary>
+    void Upload(int index, string name, byte[] pixels, int width, int height, Action<Action> post, Action<string?> done);
+
+    AtemPlayerSource? PlayerSource();
+
+    bool SetPlayerSource(AtemPlayerSource source);
+
+    AtemKeyerState? Keyer(AtemKeyer keyer);
+
+    bool ApplyKeyer(AtemKeyer keyer, AtemKeyerState state);
+
+    bool SetOnAir(AtemKeyer keyer, bool onAir, bool auto);
 }
 
 /// <summary>A switcher, or why there is none.</summary>
@@ -70,7 +94,7 @@ internal sealed class SdkThread
 /// too long are retried, every 30 s. While a connect that took too long is still inside the SDK, nothing else is
 /// queued: the status stays "timed out" and the next attempt starts, with its own time limit, once that call returns.
 /// </summary>
-internal sealed class UsbAtemConnection : AtemConnectionBase
+internal sealed class UsbAtemConnection : AtemConnectionBase, IAtemMediaPool
 {
     internal sealed record Timing(TimeSpan ConnectLimit, TimeSpan Retry, TimeSpan DisposeWait)
     {
@@ -81,7 +105,7 @@ internal sealed class UsbAtemConnection : AtemConnectionBase
     private readonly IUsbSdk _sdk;
     private readonly Timing _timing;
     private readonly SdkThread? _givenThread;
-    private readonly HashSet<TaskCompletionSource<bool>> _pendingSets = [];
+    private readonly HashSet<Action> _calls = []; // each ends a call still queued or under way as failed
     private SdkThread? _thread;
     private int _attempt; // a connect that finds another number when it returns was abandoned
     private bool _pending; // a connect of ours is queued or inside the SDK
@@ -133,19 +157,79 @@ internal sealed class UsbAtemConnection : AtemConnectionBase
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(camera, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(camera, 4);
+        return Call(switcher => switcher.SetProgramInput(camera), false);
+    }
+
+    public Task<AtemVideoSize?> ReadVideoSizeAsync() => Call(switcher => switcher.VideoSize(), null);
+
+    public Task<string?[]?> ReadStillNamesAsync() => Call(switcher => switcher.StillNames(), null);
+
+    public Task<AtemPlayerSource?> ReadPlayerSourceAsync() => Call(switcher => switcher.PlayerSource(), null);
+
+    public Task<bool> SetPlayerSourceAsync(AtemPlayerSource source) => Call(switcher => switcher.SetPlayerSource(source), false);
+
+    public Task<AtemKeyerState?> ReadKeyerAsync(AtemKeyer keyer) => Call(switcher => switcher.Keyer(keyer), null);
+
+    public Task<bool> ApplyKeyerAsync(AtemKeyer keyer, AtemKeyerState state) => Call(switcher => switcher.ApplyKeyer(keyer, state), false);
+
+    public Task<bool> SetOnAirAsync(AtemKeyer keyer, bool onAir, bool auto) => Call(switcher => switcher.SetOnAir(keyer, onAir, auto), false);
+
+    /// <summary>Waits on the SDK thread only for the frame to be filled: the lock and the transfer are answered by callbacks.</summary>
+    public Task<string?> UploadStillAsync(int index, string name, byte[] pixels, int width, int height)
+    {
+        const string NotConnected = "not connected";
         lock (_gate)
         {
-            if (Disposed || Status.State != AtemState.Connected) return Task.FromResult(false);
-            var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _pendingSets.Add(result);
+            if (Disposed || Status.State != AtemState.Connected) return Task.FromResult<string?>(NotConnected);
+            var result = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Action fail = () => result.TrySetResult(NotConnected);
+            _calls.Add(fail);
+            int attempt = _attempt;
+            void Done(string? error)
+            {
+                lock (_gate) _calls.Remove(fail);
+                result.TrySetResult(error);
+            }
+            Post(() =>
+            {
+                bool started = false;
+                try
+                {
+                    if (Disposed || _switcher is not { } switcher || _switcherAttempt != attempt) return;
+                    started = true;
+                    switcher.Upload(index, name, pixels, width, height, Post, Done);
+                }
+                catch (Exception e)
+                {
+                    Done(e.Message);
+                    throw; // (reported as the connection's failure, as any SDK exception)
+                }
+                finally { if (!started) Done(NotConnected); }
+            });
+            return result.Task;
+        }
+    }
+
+    /// <summary>
+    /// Runs the work on the SDK thread with this connection's switcher, if it is still the one connected when the work
+    /// starts; <paramref name="failed"/> when it is not connected, or it is disposed before the work ends.
+    /// </summary>
+    private Task<T> Call<T>(Func<IUsbSwitcher, T> work, T failed)
+    {
+        lock (_gate)
+        {
+            if (Disposed || Status.State != AtemState.Connected) return Task.FromResult(failed);
+            var result = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Action fail = () => result.TrySetResult(failed);
+            _calls.Add(fail);
             int attempt = _attempt;
             Post(() =>
             {
-                bool done = false;
-                try { done = !Disposed && _switcher is { } switcher && _switcherAttempt == attempt && switcher.SetProgramInput(camera); }
+                T done = failed;
+                try { if (!Disposed && _switcher is { } switcher && _switcherAttempt == attempt) done = work(switcher); }
                 finally
                 {
-                    lock (_gate) _pendingSets.Remove(result);
+                    lock (_gate) _calls.Remove(fail);
                     result.TrySetResult(done);
                 }
             });
@@ -168,8 +252,8 @@ internal sealed class UsbAtemConnection : AtemConnectionBase
             _attempt++;
             _limit?.Dispose();
             _retry?.Dispose();
-            foreach (var pending in _pendingSets) pending.TrySetResult(false);
-            _pendingSets.Clear();
+            foreach (var fail in _calls) fail();
+            _calls.Clear();
             thread = _thread;
             thread?.Post(() =>
             {

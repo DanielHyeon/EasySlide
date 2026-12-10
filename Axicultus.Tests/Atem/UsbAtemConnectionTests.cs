@@ -42,6 +42,49 @@ public sealed class UsbAtemConnectionTests
             return true;
         }
 
+        // a068: the media pool calls, recorded with their thread; an upload ends when the test lets it (FinishUpload)
+        public Action<Action>? UploadPost;
+        public Action<string?>? UploadDone;
+
+        public AtemVideoSize? VideoSize()
+        {
+            Calls.Enqueue(("VideoSize", Thread.CurrentThread));
+            return new(1920, 1080);
+        }
+
+        public string?[]? StillNames()
+        {
+            Calls.Enqueue(("StillNames", Thread.CurrentThread));
+            return new string?[20];
+        }
+
+        public void Upload(int index, string name, byte[] pixels, int width, int height, Action<Action> post, Action<string?> done)
+        {
+            Calls.Enqueue(($"Upload {index} {name}", Thread.CurrentThread));
+            (UploadPost, UploadDone) = (post, done);
+        }
+
+        /// <summary>The SDK's answer, from one of its own threads: posted to the SDK thread as the real switcher does.</summary>
+        public void FinishUpload(string? error) => UploadPost!(() => UploadDone!(error));
+
+        public AtemPlayerSource? PlayerSource() => new AtemPlayerSource(AtemSdkValues.PlayerSourceStill, 0);
+
+        public bool SetPlayerSource(AtemPlayerSource source)
+        {
+            Calls.Enqueue(($"SetPlayerSource {source.Index}", Thread.CurrentThread));
+            return true;
+        }
+
+        public AtemKeyerState? Keyer(AtemKeyer keyer) => new(1, 2, false, false);
+
+        public bool ApplyKeyer(AtemKeyer keyer, AtemKeyerState state) => true;
+
+        public bool SetOnAir(AtemKeyer keyer, bool onAir, bool auto)
+        {
+            Calls.Enqueue(($"SetOnAir {keyer} {onAir} {auto}", Thread.CurrentThread));
+            return true;
+        }
+
         public void Dispose()
         {
             Calls.Enqueue(("Dispose", Thread.CurrentThread));
@@ -486,6 +529,68 @@ public sealed class UsbAtemConnectionTests
     {
         using var atem = new UsbAtemConnection(new FakeSdk(), Timing());
         Assert.Throws<ArgumentOutOfRangeException>(() => { _ = atem.SetProgramInputAsync(camera); });
+    }
+
+    // ---- a068: the media pool calls ----
+
+    [Fact]
+    public async Task AnUploadWaitsForTheSdksAnswerWithoutHoldingTheSdkThread()
+    {
+        var switcher = new FakeSwitcher(1);
+        var sdk = new FakeSdk().Then(new UsbConnect(switcher));
+        using var atem = new Watched(sdk, Timing());
+        atem.Connection.Start();
+        await atem.Is(AtemState.Connected);
+
+        var upload = atem.Connection.UploadStillAsync(10, "AX 1", new byte[16], 2, 2);
+        await Eventually.True(() => switcher.UploadDone != null, "the upload started");
+        // (a cut while the switcher has not answered the upload is not held behind it)
+        Assert.True(await atem.Set(3));
+        Assert.True(await atem.Connection.SetPlayerSourceAsync(new(AtemSdkValues.PlayerSourceStill, 10)).Within());
+        Assert.False(upload.IsCompleted);
+
+        switcher.FinishUpload(null);
+
+        Assert.Null(await upload.Within());
+        var sdkThread = sdk.Calls.Single().Thread;
+        Assert.All(switcher.Calls, call => Assert.Same(sdkThread, call.Thread));
+        Assert.Equal(new[] { "ProgramInput", "Upload 10 AX 1", "SetProgramInput", "SetPlayerSource 10" }, switcher.Calls.Select(c => c.Call));
+    }
+
+    [Fact]
+    public async Task AnUploadTellsTheSwitchersReason()
+    {
+        var switcher = new FakeSwitcher(1);
+        using var atem = new Watched(new FakeSdk().Then(new UsbConnect(switcher)), Timing());
+        atem.Connection.Start();
+        await atem.Is(AtemState.Connected);
+
+        var upload = atem.Connection.UploadStillAsync(0, "AX 1", new byte[16], 2, 2);
+        await Eventually.True(() => switcher.UploadDone != null, "the upload started");
+        switcher.FinishUpload("the media pool lock timed out");
+
+        Assert.Equal("the media pool lock timed out", await upload.Within());
+    }
+
+    [Fact]
+    public async Task MediaPoolCallsFailAtOnceWhenNotConnectedAndWhenDisposedMeanwhile()
+    {
+        var switcher = new FakeSwitcher(1);
+        var atem = new Watched(new FakeSdk().Then(new UsbConnect(switcher)), Timing());
+        Assert.Equal("not connected", await atem.Connection.UploadStillAsync(0, "AX 1", new byte[16], 2, 2).Within());
+        Assert.Null(await atem.Connection.ReadStillNamesAsync().Within());
+        Assert.False(await atem.Connection.SetOnAirAsync(AtemKeyer.Downstream1, true, false).Within());
+
+        atem.Connection.Start();
+        await atem.Is(AtemState.Connected);
+        Assert.Equal(20, (await atem.Connection.ReadStillNamesAsync().Within())!.Length);
+        Assert.Equal(new AtemVideoSize(1920, 1080), await atem.Connection.ReadVideoSizeAsync().Within());
+        var upload = atem.Connection.UploadStillAsync(0, "AX 1", new byte[16], 2, 2);
+        await Eventually.True(() => switcher.UploadDone != null, "the upload started");
+
+        atem.Dispose();
+
+        Assert.Equal("not connected", await upload.Within());
     }
 
     private static bool SdkRegistered()
