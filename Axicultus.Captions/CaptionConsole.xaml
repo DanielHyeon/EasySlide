@@ -43,12 +43,13 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Padding" Value="8,0" />
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="2"
-                                CornerRadius="6" Padding="8,0">
+                                CornerRadius="6" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                     </ControlTemplate>
@@ -262,11 +263,12 @@
                 <TextBlock x:Name="SourceLabel" Text="{loc:Text CaptionConsole.SourceLabel}" Style="{StaticResource FieldLabel}" />
                 <Border Style="{StaticResource SegmentTrack}" HorizontalAlignment="Left" VerticalAlignment="Center"
                         AutomationProperties.LabeledBy="{Binding ElementName=SourceLabel}">
-                    <UniformGrid Columns="2">
-                        <RadioButton x:Name="ScreenMode" Content="{loc:Text CaptionConsole.FollowScreen}" GroupName="Source" IsChecked="True" Checked="SourceChanged" Style="{StaticResource Segment}"
+                    <!-- (each as wide as its text: whole at the least width) -->
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="ScreenMode" Padding="5,0" Content="{loc:Text CaptionConsole.FollowScreen}" GroupName="Source" IsChecked="True" Checked="SourceChanged" Style="{StaticResource Segment}"
                                      ToolTip="{loc:Text CaptionConsole.FollowScreenTip}" />
-                        <RadioButton x:Name="DirectMode" Content="{loc:Text CaptionConsole.DirectInput}" GroupName="Source" Checked="SourceChanged" Style="{StaticResource Segment}" />
-                    </UniformGrid>
+                        <RadioButton x:Name="DirectMode" Padding="5,0" Content="{loc:Text CaptionConsole.DirectInput}" GroupName="Source" Checked="SourceChanged" Style="{StaticResource Segment}" />
+                    </StackPanel>
                 </Border>
             </DockPanel>
 
@@ -276,16 +278,23 @@
                     <DockPanel x:Name="ShowRow" DockPanel.Dock="Top">
                     <TextBlock x:Name="ShowLabel" Text="{loc:Text CaptionConsole.ShowLabel}" Style="{StaticResource FieldLabel}" />
                     <Border x:Name="ModeTrack" Style="{StaticResource SegmentTrack}" AutomationProperties.LabeledBy="{Binding ElementName=ShowLabel}">
-                        <UniformGrid Columns="4">
+                        <!-- (the last is the longest: whole at the least width) -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition />
+                                <ColumnDefinition />
+                                <ColumnDefinition />
+                                <ColumnDefinition Width="1.5*" />
+                            </Grid.ColumnDefinitions>
                             <RadioButton x:Name="AutoShow" Content="{loc:Text CaptionConsole.ShowAuto}" Tag="auto" GroupName="Show" IsChecked="True" Checked="ScoreChanged" Style="{StaticResource Segment}"
                                          ToolTip="{loc:Text CaptionConsole.ShowAutoTip}" />
-                            <RadioButton x:Name="TextOnly" Content="{loc:Text CaptionConsole.ShowText}" Tag="text" GroupName="Show" Checked="ScoreChanged" Style="{StaticResource Segment}"
+                            <RadioButton x:Name="TextOnly" Grid.Column="1" Content="{loc:Text CaptionConsole.ShowText}" Tag="text" GroupName="Show" Checked="ScoreChanged" Style="{StaticResource Segment}"
                                          ToolTip="{loc:Text CaptionConsole.ShowTextTip}" />
-                            <RadioButton x:Name="ScoreOnly" Content="{loc:Text CaptionConsole.ShowScore}" Tag="score" GroupName="Show" Checked="ScoreChanged" Style="{StaticResource Segment}"
+                            <RadioButton x:Name="ScoreOnly" Grid.Column="2" Content="{loc:Text CaptionConsole.ShowScore}" Tag="score" GroupName="Show" Checked="ScoreChanged" Style="{StaticResource Segment}"
                                          ToolTip="{loc:Text CaptionConsole.ShowScoreTip}" />
-                            <RadioButton x:Name="ScoreAndText" Content="{loc:Text CaptionConsole.ShowScoreText}" Tag="scoretext" GroupName="Show" Checked="ScoreChanged" Style="{StaticResource Segment}"
+                            <RadioButton x:Name="ScoreAndText" Grid.Column="3" Content="{loc:Text CaptionConsole.ShowScoreText}" Tag="scoretext" GroupName="Show" Checked="ScoreChanged" Style="{StaticResource Segment}"
                                          ToolTip="{loc:Text CaptionConsole.ShowScoreTextTip}" />
-                        </UniformGrid>
+                        </Grid>
                     </Border>
                     </DockPanel>
                     <!-- a077: what the cards are (the item on air's caption steps; the item settings panel has its text too). -->

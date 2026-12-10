@@ -302,6 +302,38 @@ public sealed partial class CaptionConsoleTests
         },
         keyScreen: session => new CaptionKeyScreen(session, () => null, () => [], null, () => [CaptionKeyScreenTests.Operator], _ => new NoWindow()));
 
+    // a077 review: the label before the four displays takes their room at the output column's least width (339 DIP in
+    // Axicultuss): each choice still shows its whole text, in both languages.
+    [Theory]
+    [InlineData("ko-KR")]
+    [InlineData("en-US")]
+    public Task TheDisplaysShowTheirWholeTextAtTheLeastWidth(string language) => FakeCaptionHost.WithConsole(async (console, _, _, _) =>
+    {
+        SizeAsWindow(console, 339 + 16, 600);
+        await Pump(console, 300);
+        foreach (var choice in new[] { console.AutoShow, console.TextOnly, console.ScoreOnly, console.ScoreAndText, console.ScreenMode, console.DirectMode })
+        {
+            var text = new TextBlock { Text = (string)choice.Content, FontFamily = choice.FontFamily, FontSize = choice.FontSize, FontWeight = choice.FontWeight };
+            text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var presenter = VisualChild<ContentPresenter>(choice)!;
+            double room = choice.ActualWidth - 2 * (((Border)System.Windows.Media.VisualTreeHelper.GetParent(presenter)).Padding.Left + 2);
+            Assert.True(room >= text.DesiredSize.Width - 0.5, $"'{text.Text}' needs {text.DesiredSize.Width:0.#} of {room:0.#} DIP");
+        }
+        double settings = console.SettingsButton.TranslatePoint(new Point(0, 0), console).X;
+        double source = console.DirectMode.TranslatePoint(new Point(console.DirectMode.ActualWidth, 0), console).X;
+        Assert.True(source <= settings - 8, $"the source's choices end at {source:0.#}, the settings button starts at {settings:0.#}");
+    }, language: language);
+
+    private static T? VisualChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            if ((child as T ?? VisualChild<T>(child)) is { } found) return found;
+        }
+        return null;
+    }
+
     private sealed class NoWindow : System.IDisposable
     {
         public void Dispose() { }
