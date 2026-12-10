@@ -39,9 +39,27 @@ internal static partial class Program
         bool content = false;
         string pixels = "not drawn";
         if (thumb.IsVisible && thumb.ActualWidth >= 1 && thumb.ActualHeight >= 1)
-            content = HasContent(Shrink(thumb, (int)thumb.ActualWidth, (int)thumb.ActualHeight), out pixels);
+            content = HasContent(AsWindowShowsIt(thumb), out pixels);
         how = $"picture shown {thumb.IsVisible}, the preview's scene {preview}, content {content} ({pixels})";
         return thumb.IsVisible && preview && content;
+    }
+
+    // An element's pixels as the window draws it: the window's content rendered whole and cut to the element. (Shrink, a
+    // VisualBrush of the element, drew the strip's own VisualBrush of the off-screen scene black: a076-wpf4.)
+    private static BitmapSource AsWindowShowsIt(FrameworkElement element)
+    {
+        var root = (FrameworkElement)_main.Content;
+        var dpi = VisualTreeHelper.GetDpi(_main);
+        Vector shift = VisualTreeHelper.GetOffset(root);
+        var whole = new RenderTargetBitmap((int)Math.Ceiling((root.ActualWidth + shift.X) * dpi.DpiScaleX), (int)Math.Ceiling((root.ActualHeight + shift.Y) * dpi.DpiScaleY),
+            dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        whole.Render(root);
+        // (the render keeps the root's own offset in its parent: its margin)
+        Rect at = element.TransformToAncestor(root).TransformBounds(new Rect(element.RenderSize));
+        at.Offset(shift);
+        int x = Math.Clamp((int)(at.X * dpi.DpiScaleX), 0, whole.PixelWidth - 1), y = Math.Clamp((int)(at.Y * dpi.DpiScaleY), 0, whole.PixelHeight - 1);
+        int width = Math.Clamp((int)(at.Width * dpi.DpiScaleX), 1, whole.PixelWidth - x), height = Math.Clamp((int)(at.Height * dpi.DpiScaleY), 1, whole.PixelHeight - y);
+        return new CroppedBitmap(whole, new Int32Rect(x, y, width, height));
     }
 
     // A picture with content: at least 0.5 % of its pixels away from its most common colour (channels in steps of 16). A
