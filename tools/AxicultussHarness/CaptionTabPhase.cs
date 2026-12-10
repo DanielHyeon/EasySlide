@@ -347,7 +347,10 @@ internal static partial class Program
                                 $"nothing else changes (before '{Trim(before, 120)}', after '{Trim(Kept(), 120)}'): the output, the caption, the pick, the step and the keyboard " +
                                 $"(thumbnail focused: {canvas.Focused || otherCanvas.Focused}); no row-pick send logged ('{Trim(slidesLogged, 80)}'): " + State());
                             int tabHeight = tabHost.Height;
-                            int lyricsBefore = outputColumn.SplitterDistance; // (put back below: the close check compares the splitters with the start)
+                            // (put back below to the start's value: the close check compares the splitters with the start; the slides'
+                            // rows changing under the caption tab before this stage left a fit for the live tab, as on the live tab)
+                            int lyricsBefore = _splittersBefore[2], lyricsNow = outputColumn.SplitterDistance;
+                            bool leftBefore = Field<bool>(form, "_fitOutputWhenShown");
                             form.SetNextSlideRows(2);
                             await Settle(600);
                             bool two = form.NextSlideRows == 2 && nextSlides.WrapContents && tabHost.Height < tabHeight && SlidesOverStrip() && tabHost.Bottom <= nextGrip.Top
@@ -395,7 +398,7 @@ internal static partial class Program
                                 $"a076: the rows changed under the caption tab leave the hidden column's fit pending ({pending}); the live tab clears it ({done}) " +
                                 $"and shows the picture fitted ({fitted}: {liveFit}), the fit the same row change on the live tab gives (lyrics {liveTabFit}) " +
                                 $"and the fit saved by a close under the caption tab ({savedFit}; nothing shown for it, the fit still left: {savedHidden}); " +
-                                $"the splitter put back to {lyricsBefore}; back under the caption tab: " + State());
+                                $"the splitter put back to the start's {lyricsBefore} (at this stage {lyricsNow}, a fit already left: {leftBefore}); back under the caption tab: " + State());
                         }
                     }
                     // the operator's next pick goes as before: the app's own click loads it into the preview, the tab sends it

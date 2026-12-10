@@ -1437,11 +1437,17 @@ internal static partial class Program
         var bottom = (RowDefinition)_main.FindName("OutputBottomScreenRow");
         var (topBefore, bottomBefore) = (top.Height, bottom.Height);
         bool pending = (bool)pendingField.GetValue(_main)!;
+        // The live list set off its fit first (60 % of the column; at this window size the fit is at its 180 DIP floor):
+        // the list back at the fit shows a refit ran.
+        void SetOffFit() => (top.Height, bottom.Height) = (new GridLength(3, GridUnitType.Star), new GridLength(2, GridUnitType.Star));
+        SetOffFit();
         _main.ShowCaptionTab(false);
         await Settle(700);
         bool done = !(bool)pendingField.GetValue(_main)!;
         double deferredFit = top.ActualHeight;
-        (top.Height, bottom.Height) = (topBefore, bottomBefore);
+        SetOffFit();
+        await Settle(300);
+        double offFit = top.ActualHeight;
         _vm.NextSlideRows = 2;
         await Settle(700);
         _vm.NextSlideRows = 1;
@@ -1450,9 +1456,10 @@ internal static partial class Program
         (top.Height, bottom.Height) = (topBefore, bottomBefore);
         _main.ShowCaptionTab(true);
         await Settle(700);
-        Check(pending && done && Math.Abs(liveTabFit - deferredFit) < 1 && console.IsVisible,
+        Check(pending && done && Math.Abs(liveTabFit - deferredFit) < 1 && offFit - deferredFit > 20 && console.IsVisible,
             $"a076: the rows changed under the caption tab leave the live picture's refit pending ({pending}); the live tab does it ({done}): " +
-            $"the live list {deferredFit:0.#} DIP, as the same row change on the live tab gives ({liveTabFit:0.#} DIP); back under the caption tab ({console.IsVisible})");
+            $"the live list set off its fit ({offFit:0.#} DIP) comes back to {deferredFit:0.#} DIP, as the same row change on the live tab gives ({liveTabFit:0.#} DIP); " +
+            $"back under the caption tab ({console.IsVisible})");
     }
 
     private static async Task CaptionTabPhase()
