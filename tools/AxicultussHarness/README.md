@@ -84,7 +84,7 @@ pwsh -NoProfile -File tools\AxicultussHarness\Run-Harness.ps1 -Phases smoke -Nam
 
 로그에서 먼저 볼 것: `[ABORT]`, `[MODAL]`, `[HARNESS-ERROR]`, `[UNHANDLED-UI]`, `[UNHANDLED-DOMAIN]`, `[UNOBSERVED-TASK]`, `[HANG]`, `[INPUT-DROPPED]`, `[FIRSTCHANCE]`. `[GUARD]` 줄은 드라이버가 확인한 경로, `[SMOKE]` 줄은 본창이 보여 준 것(제목, 예배 순서 이름과 항목 수, 모니터, 데이터 루트), `[APPLOG]` 줄은 앱 자신의 `Axicultus_Debug.log`에 이번 실행이 더한 줄이다. `[CONSOLE]`·`[TRACE]`는 앱 자신의 진단 출력이다.
 
-실행 뒤 `LEFTOVER POWERPNT #<pid> started <시각>`이 나오면 이번 실행이 띄운 숨은 PowerPoint가 남은 것이다(실행 전에 PowerPoint가 없었으므로). 하네스는 끝내지 않는다. 확인한 뒤 작업 관리자로 끝낸다.
+실행 뒤 `LEFTOVER POWERPNT #<pid> started <시각>`이 나오면 이번 실행이 띄운 숨은 PowerPoint가 남은 것이다(실행 전에 PowerPoint가 없었으므로). 실행기는 드라이버가 끝난 뒤 30초까지 저절로 끝나기를 기다리고 걸린 시간을 적는다. 그래도 남으면 이 줄과 종료 코드 17이다(앱이 PowerPoint를 남기면 안 된다). 하네스는 끝내지 않는다. 확인한 뒤 작업 관리자로 끝낸다.
 
 ## 종료 코드
 
