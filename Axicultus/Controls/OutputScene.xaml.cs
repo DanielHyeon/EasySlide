@@ -15,4 +15,10 @@ public partial class OutputScene : Grid
         CameraCaption.DataContext = null;
         ContentArea.SizeChanged += (_, e) => CameraCaption.Fit(e.NewSize);
     }
+
+    private MediaElement? _media;
+
+    /// <summary>The output window's media player, made when first asked for: a MediaElement holds a native player, and the
+    /// main window's pictures and every thumbnail job draw a scene of their own.</summary>
+    internal MediaElement OutputMediaElement => _media ??= (MediaElement)(MediaHost.Child = (MediaElement)FindResource("OutputMedia"));
 }

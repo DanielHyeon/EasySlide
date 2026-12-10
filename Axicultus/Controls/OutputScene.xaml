@@ -22,6 +22,24 @@
                 <ResourceDictionary.MergedDictionaries>
                     <ResourceDictionary Source="/Axicultus;component/Controls/LyricBodyHost.xaml" />
                 </ResourceDictionary.MergedDictionaries>
+                <!-- The output window's media player (MediaHost); each lookup makes a new one. -->
+                <MediaElement x:Key="OutputMedia" x:Shared="False" RenderTransformOrigin="{Binding MediaOrigin}"
+                              LoadedBehavior="Manual"
+                              UnloadedBehavior="Manual"
+                              Stretch="Uniform"
+                              IsHitTestVisible="False">
+                    <MediaElement.RenderTransform><ScaleTransform ScaleX="{Binding MediaScale}" ScaleY="{Binding MediaScale}" /></MediaElement.RenderTransform>
+                    <MediaElement.Style>
+                        <Style TargetType="MediaElement">
+                            <Setter Property="Visibility" Value="Visible" />
+                            <Style.Triggers>
+                                <Trigger Property="Source" Value="{x:Null}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </MediaElement.Style>
+                </MediaElement>
                 <Style x:Key="PanelOutlinedTextStyle" TargetType="{x:Type controls:OutlinedTextBlock}">
                     <Setter Property="FontFamily" Value="{Binding PanelFontFamily}" />
                     <Setter Property="Fill" Value="{Binding PanelForegroundBrush}" />
@@ -304,24 +322,9 @@
             </StackPanel>
             </ContentControl>
 
-            <!-- Media (video, audio), played by WpfMediaElementPlaybackBackend; shown only with a source. -->
-            <MediaElement x:Name="OutputMediaElement" RenderTransformOrigin="{Binding MediaOrigin}"
-                          LoadedBehavior="Manual"
-                          UnloadedBehavior="Manual"
-                          Stretch="Uniform"
-                          IsHitTestVisible="False">
-                <MediaElement.RenderTransform><ScaleTransform ScaleX="{Binding MediaScale}" ScaleY="{Binding MediaScale}" /></MediaElement.RenderTransform>
-                <MediaElement.Style>
-                    <Style TargetType="MediaElement">
-                        <Setter Property="Visibility" Value="Visible" />
-                        <Style.Triggers>
-                            <Trigger Property="Source" Value="{x:Null}">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                            </Trigger>
-                        </Style.Triggers>
-                    </Style>
-                </MediaElement.Style>
-            </MediaElement>
+            <!-- Media (video, audio), played by WpfMediaElementPlaybackBackend; shown only with a source. The player is made
+                 for the output window only (OutputScene.OutputMediaElement): a picture of the scene holds none. -->
+            <Border x:Name="MediaHost" IsHitTestVisible="False" />
             <!-- a069: black around the live camera kept in its aspect, and while it is lost (UpdateCameraPanel). -->
             <Rectangle x:Name="OutputCameraBackdrop" Fill="Black" Visibility="Collapsed" IsHitTestVisible="False" />
             <Image x:Name="OutputCameraImage" Stretch="Uniform" IsHitTestVisible="False" RenderTransformOrigin="{Binding MediaOrigin}">
