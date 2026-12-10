@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Axicultus.Wpf.Shell;
 using FluentAssertions;
@@ -225,6 +227,39 @@ public class MainWindowCollapsedTests
     [InlineData(800, 100, 1200, 720, 180)]
     public void Collapsed_TheLivePicture_IsRefittedToTheColumnsWidth(double height, double chrome, double width, double sample, double lyrics)
         => MainWindow.FittedOutputLyricsHeight(height, 4, chrome, width, sample, 180).Should().Be(lyrics);
+
+    [Fact]
+    public void EveryResourceTheWindowsCodeLooksUp_IsInScopeOfTheElementItIsLookedUpFrom()
+    {
+        // The next slides' scene looked LyricBodyHost up on the window, but it is merged on the root grid: every refresh threw.
+        var appKeys = ResourceKeys(XDocument.Load(Path.Combine(Root(), "Axicultus", "App.xaml")).Root!);
+        var lookups = Directory.GetFiles(Path.Combine(Root(), "Axicultus"), "MainWindow*.cs")
+            .SelectMany(file => Regex.Matches(File.ReadAllText(file), @"(?:(\w+)\.)?(?:Try)?FindResource\(""([^""]+)""\)").Select(m => (From: m.Groups[1].Value, Key: m.Groups[2].Value)))
+            .ToList();
+        lookups.Should().Contain(l => l.Key == "LyricBodyHost");
+        foreach (var (from, key) in lookups)
+        {
+            var element = from is "" or "this" ? Document.Value.Root! : Named(from);
+            var keys = element.AncestorsAndSelf().SelectMany(e => e.Elements().Where(r => r.Name.LocalName.EndsWith(".Resources", StringComparison.Ordinal)))
+                .SelectMany(ResourceKeys).Concat(appKeys);
+            keys.Should().Contain(key, $"{(from is "" ? "the window" : from)} looks \"{key}\" up");
+        }
+    }
+
+    // The keys a resources element defines, with those of the dictionaries it merges from this project's files.
+    private static IEnumerable<string> ResourceKeys(XElement resources)
+    {
+        foreach (var element in resources.Descendants())
+        {
+            if ((string?)element.Attribute(X + "Key") is { } key) yield return key;
+            if (element.Name.LocalName == "ResourceDictionary" && (string?)element.Attribute("Source") is { } source)
+            {
+                string file = Path.Combine(Root(), "Axicultus", source.Split("component/")[^1].TrimStart('/'));
+                if (File.Exists(file))
+                    foreach (var merged in ResourceKeys(XDocument.Load(file).Root!)) yield return merged;
+            }
+        }
+    }
 
     private static string Root()
     {

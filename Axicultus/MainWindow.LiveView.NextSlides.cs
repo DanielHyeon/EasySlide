@@ -379,7 +379,8 @@ public partial class MainWindow
         text.SetBinding(TextBlock.FontFamilyProperty, Bind(nameof(OutputWindowViewModel.BodyFontFamily)));
         text.SetBinding(TextBlock.FontWeightProperty, Bind(nameof(OutputWindowViewModel.BodyFontWeight)));
         text.SetBinding(TextBlock.ForegroundProperty, Bind(nameof(OutputWindowViewModel.SceneForegroundBrush)));
-        var body = new ContentControl { Style = (Style)FindResource("LyricBodyHost"), Content = text };
+        // The style is merged on the window's root grid, not on the window: looked up from the preview scene inside it.
+        var body = new ContentControl { Style = (Style)ClassicPreviewScene.FindResource("LyricBodyHost"), Content = text };
         body.SetBinding(MarginProperty, Bind(nameof(OutputWindowViewModel.BodyContentMargin)));
         body.SetBinding(VerticalAlignmentProperty, Bind(nameof(OutputWindowViewModel.BodyVerticalAlignment)));
         var inside = new Grid { ClipToBounds = true };
