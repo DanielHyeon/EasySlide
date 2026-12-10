@@ -780,8 +780,9 @@ public partial class FrmMain
             Gf.Control_Enter(panel);
         else
             Gf.Control_Leave(panel);
+        // a076: under the caption tab a slide move (a next-slide thumbnail's click) leaves the keyboard in the tab.
         panel.Highlight(onEnter && item.GapItemOnDisplay ? 0 : item.CurSlide,
-            selectedText, selectedBack, navigate: onEnter, alignTop: scrollToTop);
+            selectedText, selectedBack, navigate: onEnter, alignTop: scrollToTop, takeFocus: !CaptionTabShown || panel.ContainsFocus);
     }
 
     private void HighlightPreviewRichTextBox(bool OnEnter, bool ScrollToTop)

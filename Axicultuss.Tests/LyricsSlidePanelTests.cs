@@ -124,6 +124,32 @@ public class LyricsSlidePanelTests
         });
     }
 
+    // a076: a slide move under the caption tab (takeFocus: false) leaves the keyboard where it is; otherwise the slide takes it.
+    [Fact]
+    public void NavigateTakesTheKeyboardOnlyWhenAsked()
+    {
+        MonitorPresentationTests.RunOnSta(() =>
+        {
+            using var host = new Form
+            {
+                StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(-21000, -21000, 400, 300),
+                FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false,
+            };
+            var panel = Pane("flowLayoutPreviewLyrics");
+            var other = new TextBox { Top = 220 };
+            host.Controls.AddRange([panel, other]);
+            host.Show();
+            panel.SetSlides(["첫 장", "둘째", "끝"], false);
+            other.Focus();
+            Assert.True(other.Focused);
+            panel.Highlight(2, Color.White, Color.Blue, navigate: true, takeFocus: false);
+            Assert.True(other.Focused, "the slide took the keyboard");
+            Assert.Equal(Color.Blue, VisibleSlide(panel, 2).BackColor);
+            panel.Highlight(3, Color.White, Color.Blue, navigate: true);
+            Assert.True(VisibleSlide(panel, 3).Focused, "the slide did not take the keyboard");
+        });
+    }
+
     private static LyricsSlidePanel Pane(string name)
     {
         var panel = new LyricsSlidePanel { Name = name, Size = new Size(320, 200) };

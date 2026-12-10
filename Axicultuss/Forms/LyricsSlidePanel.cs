@@ -241,7 +241,7 @@ internal sealed class LyricsSlidePanel : Panel
         if (box.BackColor != background) box.BackColor = background;
     }
 
-    internal void Highlight(int slide, Color foreground, Color background, bool navigate = false, bool alignTop = false)
+    internal void Highlight(int slide, Color foreground, Color background, bool navigate = false, bool alignTop = false, bool takeFocus = true)
     {
         selectedSlide = slide;
         selectedText = foreground;
@@ -265,7 +265,7 @@ internal sealed class LyricsSlidePanel : Panel
             if (box.Tag is not int number)
                 continue;
             ColourBox(box, number);
-            if (navigate && number == slide)
+            if (navigate && takeFocus && number == slide)
                 focusTarget = box;
         }
         if (gutter > 0) Invalidate();
