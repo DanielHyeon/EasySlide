@@ -2723,7 +2723,7 @@
                         <Grid ClipToBounds="True">
                             <Rectangle Fill="{Binding PreviewSample.BackgroundImageBrush, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="{Binding PreviewSample.BackgroundImageVisibility, RelativeSource={RelativeSource AncestorType=Window}}" />
                             <!-- a075: the output's own picture, laid out at the output's size and drawn smaller (Controls/OutputScene.xaml). -->
-                            <Viewbox Stretch="Fill" Visibility="{Binding HasPreviewLyricsText, Converter={StaticResource BoolToVis}}">
+                            <Viewbox Stretch="Uniform" Visibility="{Binding HasPreviewLyricsText, Converter={StaticResource BoolToVis}}">
                                 <controls:OutputScene x:Name="ClassicPreviewOutputScene"
                                                       DataContext="{Binding PreviewSample, RelativeSource={RelativeSource AncestorType=Window}}"
                                                       Width="{Binding SceneWidth}" Height="{Binding SceneHeight}" />
@@ -3352,7 +3352,7 @@
                                             </Style>
                                         </Grid.Style>
                                     <!-- a075: the output's own picture (Controls/OutputScene.xaml) at the output's size, drawn smaller. -->
-                                    <Viewbox Stretch="Fill" Visibility="{Binding HasOutputLyricsText, Converter={StaticResource BoolToVis}}">
+                                    <Viewbox Stretch="Uniform" Visibility="{Binding HasOutputLyricsText, Converter={StaticResource BoolToVis}}">
                                         <controls:OutputScene x:Name="ClassicOutputScene"
                                                               DataContext="{Binding OutputSample, RelativeSource={RelativeSource AncestorType=Window}}"
                                                               Width="{Binding SceneWidth}" Height="{Binding SceneHeight}" />

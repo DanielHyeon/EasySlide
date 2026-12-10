@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using Axicultus.Wpf.Controls;
 using Axicultus.Wpf.Shell;
 using FluentAssertions;
@@ -85,11 +84,12 @@ public sealed class OutputSceneSizeTests
             if (paragraphs) output.Rows[0].Length.Should().BeGreaterThan(2, "the long line wraps, its chords over it");
             else output.Plain.Height.Should().BeGreaterThan(view.BodyFontSize * 1.5, "the long line wraps");
 
-            // In the main window: a Viewbox the size of a pane; for a thumbnail: drawn into a 121x68 px picture.
-            var inPane = Body(LaidOut(view, new Viewbox { Stretch = Stretch.Fill, Width = 320, Height = 180 }));
-            var thumbnailScene = LaidOut(view);
-            var picture = new RenderTargetBitmap(121, 68, 96.0 * 121 / view.SceneWidth, 96.0 * 68 / view.SceneHeight, PixelFormats.Pbgra32);
-            picture.Render(thumbnailScene);
+            // In the main window: a Viewbox the size of a pane; for a thumbnail: the main window's own drawing of it, 68 px high.
+            var inPane = Body(LaidOut(view, new Viewbox { Stretch = Stretch.Uniform, Width = 320, Height = 180 }));
+            var thumbnailScene = MainWindow.NextSlideScene(view);
+            MainWindow.LayOutScene(thumbnailScene, view);
+            var picture = MainWindow.DrawScene(thumbnailScene, view, 68);
+            picture.PixelWidth.Should().Be((int)System.Math.Round(68 * view.SceneWidth / view.SceneHeight), "the thumbnail has the output's shape");
             var inThumbnail = Body(thumbnailScene);
 
             foreach (var (small, where) in new[] { (inPane, "in the pane"), (inThumbnail, "in the thumbnail") })
@@ -99,8 +99,8 @@ public sealed class OutputSceneSizeTests
                     small.Rows[i].Should().Equal(output.Rows[i], $"{item.Kind} {where}: the same rows at the same places");
                 small.Plain.Should().Be(output.Plain, $"{item.Kind} {where}: the plain body wraps at the same width");
             }
-            var pixels = new byte[121 * 68 * 4];
-            picture.CopyPixels(pixels, 121 * 4, 0);
+            var pixels = new byte[picture.PixelWidth * 68 * 4];
+            picture.CopyPixels(pixels, picture.PixelWidth * 4, 0);
             pixels.Should().Contain(b => b != 0, "the scene is drawn into the thumbnail's pixels");
         }
     });

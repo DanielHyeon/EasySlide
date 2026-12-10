@@ -258,7 +258,7 @@ public partial class MainWindow
         }
         if (!ReferenceEquals(nextSlides.ItemsSource, _nextSlideThumbs)) nextSlides.ItemsSource = _nextSlideThumbs;
         var pages = _viewModel.PreviewLyricsPages;
-        string key = NextSlidesKey(item, pages, _settingsRevision, _viewModel.AudiencePlacement.Width, _viewModel.AudiencePlacement.Height, _viewModel.SampleScreenHeight);
+        string key = NextSlidesKey(item, pages, _settingsRevision, OutputWindowViewModel.SceneSize(_viewModel.AudienceState), _viewModel.SampleScreenHeight);
         if (key != _nextSlidesKey) LoadNextSlides(item!, pages, key);
         StartNextSlidesTimer(); // (stopped while hidden; with nothing to draw, the next row is drawn ahead)
         int current = pages.FirstOrDefault(page => page.IsCurrent)?.PageIndex ?? 0;
@@ -272,8 +272,9 @@ public partial class MainWindow
     }
 
     /// <summary>What a text item's slides are drawn from: the item (its text and format), its pages, the settings and the
-    /// output's size. Not the page shown. Empty when there is nothing to show.</summary>
-    internal static string NextSlidesKey(LiveQueueItem? item, IReadOnlyList<OperatorLyricsPageCard> pages, int settingsRevision, double width, double height, double sampleHeight)
+    /// output's size in DIP (a075: the scene is laid out at it, so a display's scaling counts). Not the page shown. Empty
+    /// when there is nothing to show.</summary>
+    internal static string NextSlidesKey(LiveQueueItem? item, IReadOnlyList<OperatorLyricsPageCard> pages, int settingsRevision, Size scene, double sampleHeight)
     {
         if (item is null) return "";
         var hash = new HashCode();
@@ -284,7 +285,7 @@ public partial class MainWindow
             hash.Add(page.BodyText);
             hash.Add(page.SectionHeading);
         }
-        hash.Add((settingsRevision, width, height, sampleHeight));
+        hash.Add((settingsRevision, scene.Width, scene.Height, sampleHeight));
         return $"{item.Id}|{pages.Count}|{hash.ToHashCode():x8}";
     }
 
@@ -433,7 +434,7 @@ public partial class MainWindow
         if (next == null || LiveItemKindMatcher.IsPowerPoint(next.Kind)) return false;
         var pages = _viewModel.PreviewPagesOf(next);
         if (pages.Count == 0) return false;
-        string key = NextSlidesKey(next, pages, _settingsRevision, _viewModel.AudiencePlacement.Width, _viewModel.AudiencePlacement.Height, _viewModel.SampleScreenHeight);
+        string key = NextSlidesKey(next, pages, _settingsRevision, OutputWindowViewModel.SceneSize(_viewModel.AudienceState), _viewModel.SampleScreenHeight);
         if (key == _nextSlidesKey) return false;
         var pictures = CachedNextSlides(key, pages.Count);
         if (!pictures.Contains(null)) return false;
@@ -474,26 +475,36 @@ public partial class MainWindow
         long started = Stopwatch.GetTimestamp();
         FitSample(job.Sample);
         job.Sample.ApplySession(SampleSnapshot(_viewModel.ProjectPreviewLyricsPage(job.Item, page)));
-        double sceneWidth = job.Sample.SceneWidth, sceneHeight = job.Sample.SceneHeight;
-        var scene = job.Scene;
-        scene.Width = sceneWidth;
-        scene.Height = sceneHeight;
-        scene.Measure(new Size(sceneWidth, sceneHeight));
-        scene.Arrange(new Rect(0, 0, sceneWidth, sceneHeight));
-        scene.UpdateLayout();
+        LayOutScene(job.Scene, job.Sample);
         job.Times.Draw += Stopwatch.GetElapsedTime(started);
         started = Stopwatch.GetTimestamp();
-        var dpi = VisualTreeHelper.GetDpi(this);
-        int height = Math.Max(1, (int)Math.Round(shownHeight * dpi.DpiScaleY));
-        int width = Math.Max(1, (int)Math.Round(height * 960 / Math.Max(1, _viewModel.SampleScreenHeight)));
-        // Drawn at a lower resolution: the scene comes out at the thumbnail's pixels.
+        var picture = DrawScene(job.Scene, job.Sample, Math.Max(1, (int)Math.Round(shownHeight * VisualTreeHelper.GetDpi(this).DpiScaleY)));
+        job.Times.Shrink += Stopwatch.GetElapsedTime(started);
+        return picture;
+    }
+
+    // The scene laid out at the output window's size in DIP (a075), so its lines break where the output's do.
+    internal static void LayOutScene(FrameworkElement scene, OutputWindowViewModel sample)
+    {
+        double width = sample.SceneWidth, height = sample.SceneHeight;
+        scene.Width = width;
+        scene.Height = height;
+        scene.Measure(new Size(width, height));
+        scene.Arrange(new Rect(0, 0, width, height));
+        scene.UpdateLayout();
+    }
+
+    // The laid-out scene drawn at a lower resolution: a picture (height) pixels high, at the output's shape.
+    internal static BitmapSource DrawScene(FrameworkElement scene, OutputWindowViewModel sample, int height)
+    {
+        double sceneWidth = sample.SceneWidth, sceneHeight = sample.SceneHeight;
+        int width = Math.Max(1, (int)Math.Round(height * sceneWidth / sceneHeight));
         var bitmap = new RenderTargetBitmap(width, height, 96.0 * width / sceneWidth, 96.0 * height / sceneHeight, PixelFormats.Pbgra32);
         bitmap.Render(scene);
         bitmap.Freeze();
-        job.Times.Shrink += Stopwatch.GetElapsedTime(started);
         return bitmap;
     }
 
     // The output's scene (a075), the same control the output window shows, for a sample of its own.
-    private static FrameworkElement NextSlideScene(OutputWindowViewModel sample) => new Controls.OutputScene { DataContext = sample };
+    internal static FrameworkElement NextSlideScene(OutputWindowViewModel sample) => new Controls.OutputScene { DataContext = sample };
 }
