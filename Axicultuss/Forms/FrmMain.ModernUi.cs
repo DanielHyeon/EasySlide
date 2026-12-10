@@ -605,8 +605,9 @@ public partial class FrmMain
         }
         if (lyricsPanel == flowLayoutPreviewLyrics)
         {
-            textColour = ModernUiPalette.OnAccent;
-            backColour = ModernUiPalette.PreviewAccent;
+            // a066: a picked slide is light; the filled colour is the live line's only.
+            textColour = ModernUiPalette.TextPrimary;
+            backColour = ModernUiPalette.SelectionTint;
         }
         else if (lyricsPanel == flowLayoutOutputLyrics)
         {
@@ -652,6 +653,10 @@ public partial class FrmMain
         (btnToOutput, () => Gf.Shortcuts.GlobalF8 ? Keys.F8 : Keys.None), // global hook: CopyPreviewToOutput
         (btnToLive, NoShortcut),            // F7 hook also turns black off and does not start the show
         (btnToOutputMoveNext, NoShortcut),  // F11 also starts the show
+        // The collapsed preview's rail: the header's buttons, the same keys (a066).
+        (_railToOutput, () => Gf.Shortcuts.GlobalF8 ? Keys.F8 : Keys.None),
+        (_railToLive, NoShortcut),
+        (_railToOutputMoveNext, NoShortcut),
         // Preview tool row.
         (IndcbPreviewNotes, NoShortcut),
         (IndradioButtonFormat, NoShortcut),
@@ -1351,8 +1356,9 @@ internal sealed class WorshipListPainter : IDisposable
         Color textColor;
         if (selected)
         {
-            back = hasFocus ? SystemColors.Highlight : SystemColors.Control;
-            textColor = hasFocus ? SystemColors.HighlightText : SystemColors.ControlText;
+            // a066: light, not the filled system blue: the filled colour is the live line's only.
+            back = hasFocus ? ModernUiPalette.SelectionTint : SystemColors.Control;
+            textColor = hasFocus ? ModernUiPalette.TextPrimary : SystemColors.ControlText;
         }
         else
         {
@@ -1397,12 +1403,9 @@ internal sealed class WorshipListPainter : IDisposable
                 Fill(hdc, new Rectangle(bounds.X, bounds.Y, barWidth, bounds.Height), onOutput ? ModernUiPalette.LiveAccent : ModernUiPalette.PreviewAccent);
             }
 
-            // Icons of rows shown as selected are blended with the highlight colour as the list does it
-            // (50 % with focus, 25 % without) - except with the new 32-bit list: its icon area is the list's
-            // back colour, not the selection colour (a selected row is coloured from the label on), and a
-            // blend would tint the badge colours (design D25).
-            bool modernList = list.SmallImageList?.ColorDepth == ColorDepth.Depth32Bit;
-            DrawIcon(hdc, item, !selected || modernList ? ILD_NORMAL : hasFocus ? ILD_BLEND50 : ILD_BLEND25);
+            // Icons are not blended with the highlight colour: a selected row is light (a066), not the system
+            // highlight the list's own drawing blends with, and a blend would tint the badge colours (design D25).
+            DrawIcon(hdc, item, ILD_NORMAL);
 
             IntPtr regular = RegularFontHandle();
             int titleRight = bounds.Right;
@@ -1584,7 +1587,7 @@ internal sealed class WorshipListPainter : IDisposable
         return width;
     }
 
-    private const int ILD_NORMAL = 0x0, ILD_BLEND25 = 0x2, ILD_BLEND50 = 0x4;
+    private const int ILD_NORMAL = 0x0;
     private const int CLR_NONE = unchecked((int)0xFFFFFFFF), CLR_DEFAULT = unchecked((int)0xFF000000);
 
     // The item's own icon from the list's image list, at the place the list puts it.

@@ -125,14 +125,24 @@ public partial class FrmMain
 
 
 
-    private void btnToOutputMoveNext_Click(object sender, EventArgs e)
+    // Sends and moves on: one item per press (SendRepeatGuard).
+    private void btnToOutputMoveNext_Click(object sender, EventArgs e) => _nextGuard.Run(() =>
     {
         if (Gf.PreviewItem.ItemID != "")
         {
             CopyPreviewToOutput();
         }
-        ManualMoveToItem(Gf.PreviewItem, KeyDirection.NextOne);
+        MoveOnAfterSend();
         FocusOutputArea();
+        return true;
+    });
+
+    // The next order row into the preview; for a passage or song not in the order (the Bible tab, a chapter from the search)
+    // the selected row comes back instead: the row after it would skip what the operator had queued.
+    private void MoveOnAfterSend()
+    {
+        if (Gf.PreviewItem.Source == ItemSource.WorshipList || Gf.PreviewItem.ItemID == "") ManualMoveToItem(Gf.PreviewItem, KeyDirection.NextOne);
+        else if (WorshipListItems.SelectedItems.Count > 0) WorshipListIndexChanged();
     }
 
     private void UpdateOutputCurItemNo()
@@ -625,6 +635,7 @@ public partial class FrmMain
         {
             MoveToSlidePreviewItem(InItem, InDirection);
             DisplayPreviewPowerPointThumbnails(Gf.PreviewItem.CurSlide);
+            SelectNextSlide(Gf.PreviewItem.CurSlide); // the slides under the live picture (a066)
         }
     }
 
@@ -1067,16 +1078,18 @@ public partial class FrmMain
         PreviewItemToLive();
     }
 
-    private void Menu_PreviewGoLiveNext_Click(object sender, EventArgs e)
+    // Sends and moves on: one item per press (SendRepeatGuard).
+    private void Menu_PreviewGoLiveNext_Click(object sender, EventArgs e) => _nextGuard.Run(() =>
     {
         if (Gf.PreviewItem.ItemID != "")
         {
             CopyPreviewToOutput();
         }
-        ManualMoveToItem(Gf.PreviewItem, KeyDirection.NextOne);
+        MoveOnAfterSend();
         FocusOutputArea();
         GoLive(InStatus: true);
-    }
+        return true;
+    });
 
     private void PreviewItemToLive()
     {

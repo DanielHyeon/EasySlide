@@ -105,7 +105,6 @@ public partial class FrmMain : Form
 
     private void panelPreviewTop_Resize(object sender, EventArgs e)
     {
-        PreviewPanelDisplayName.Columns[0].Width = PreviewPanelDisplayName.Width - 5;
         int groupLeft = panelPreviewTop.Width - IndgroupBox1.Width;
         groupLeft = ((groupLeft > 0) ? (groupLeft / 2) : 0);
         IndgroupBox1.Left = groupLeft;
@@ -377,6 +376,7 @@ public partial class FrmMain : Form
             //daniel
             //???? ??????????????
             Closing("shut PowerPoint down", () => Gf.ShutdownPowerpoint(MainPPT));
+            Closing("stop drawing the next item's slides", StopNextSlides); // (they are saved in the temporary folder)
             Closing("release the session's temporary folder", Gf.ReleaseSessionTempDirectory);
 
             WriteDebugLog(failed ? "=== FORM CLOSED (a closing step failed: logged above) ===" : "=== FORM CLOSED SUCCESSFULLY ===");

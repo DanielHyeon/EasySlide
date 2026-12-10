@@ -1994,6 +1994,7 @@ public partial class FrmMain : Form
         }
         DisplayItemInfo(InItem, PreviewInfo);
         ShowStatusBarSummary();
+        RefreshNextSlides(); // the slides under the live picture follow at once (a066)
     }
 
     private void DisplayItemInfo(SongSettings InItem, RichTextBox InTextBox)

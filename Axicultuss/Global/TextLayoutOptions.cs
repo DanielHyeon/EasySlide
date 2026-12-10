@@ -37,7 +37,8 @@ internal sealed class TextLayoutOptions
 	/// <summary>Reads the saved values; one missing or out of range gets its default.</summary>
 	public void Load()
 	{
-		AutoTextOverflow = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "AutoTextOverflow", 1)) > 0;
+		AutoTextOverflow = AutoTextOverflowAfterMigration(
+			(name, fallback) => RegUtil.GetRegValue("options", name, fallback), (name, value) => RegUtil.SaveRegValue("options", name, value));
 		FitTextFileParagraphs = RegUtil.GetRegValue("options", RegUtil.Reg_FitTextFileParagraphs, 1) > 0;
 		UseLargestFontSize = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "UseLargestFontSize", 0)) > 0;
 		LineBetweenRegions = DataUtil.ObjToInt(RegUtil.GetRegValue("options", "LineBetweenRegions", 1)) > 0;
@@ -54,6 +55,21 @@ internal sealed class TextLayoutOptions
 		{
 			OutlineFontSizeThreshold = 55;
 		}
+	}
+
+	internal const string AutoTextOverflowDefaultOnMarker = "AutoTextOverflowDefaultOn";
+
+	/// <summary>
+	/// a066 (operator, 2026-12-10): long text goes on to more slides by default. A profile that saved the option off (as
+	/// this one's defaults once did) gets it on once, with a marker written; from then on the operator's choice stands.
+	/// </summary>
+	internal static bool AutoTextOverflowAfterMigration(Func<string, int, int> read, Action<string, int> save)
+	{
+		if (read(AutoTextOverflowDefaultOnMarker, 0) > 0)
+			return read("AutoTextOverflow", 1) > 0;
+		save("AutoTextOverflow", 1);
+		save(AutoTextOverflowDefaultOnMarker, 1);
+		return true;
 	}
 
 	public void Save()

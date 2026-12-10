@@ -82,6 +82,30 @@ public class LyricsSlidePanelTests
         });
     }
 
+    // a066: the live line of the live lyrics list has a bar at its left, in a gutter the rows leave free (the bar never
+    // covers text); without a marker the rows take the whole width.
+    [Fact]
+    public void TheMarkedSlideHasABarInTheGutter()
+    {
+        MonitorPresentationTests.RunOnSta(() =>
+        {
+            using var panel = Pane("flowLayoutOutputLyrics");
+            panel.SetSlides(["첫 장", "둘째", "끝"], false);
+            Assert.Equal(0, VisibleSlide(panel, 2).Left);
+            panel.SetMarker(Color.Orange, 4);
+            panel.Highlight(2, Color.Black, Color.White);
+            var live = VisibleSlide(panel, 2);
+            Assert.Equal((4, panel.ClientSize.Width - 4), (live.Left, live.Width));
+            using var picture = new Bitmap(panel.Width, panel.Height);
+            panel.DrawToBitmap(picture, new Rectangle(Point.Empty, picture.Size));
+            Assert.Equal(Color.Orange.ToArgb(), picture.GetPixel(1, live.Top + live.Height / 2).ToArgb());
+            var other = VisibleSlide(panel, 1);
+            Assert.NotEqual(Color.Orange.ToArgb(), picture.GetPixel(1, other.Top + other.Height / 2).ToArgb());
+            panel.SetMarker(Color.Empty, 0);
+            Assert.Equal(0, VisibleSlide(panel, 2).Left);
+        });
+    }
+
     [Fact]
     public void SlideTextRetainsBothLanguageRegionsAndSelectionOffsets()
     {

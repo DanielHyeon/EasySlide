@@ -1,0 +1,233 @@
+// a066 (operator 2026-12-10): with the preview column collapsed the next item's slides are thumbnails under the live picture,
+// one row by default, two when the grip is dragged up (no more), one again dragged down; a double click on the grip toggles;
+// saved. They behave as the preview column's thumbnails: a click picks the preview slide (highlighted), a double click does
+// the same (it sends nothing). Checked: the rows and the grip, the count and the highlight against the preview item, each
+// thumbnail the picture the preview draws for that slide, the thumbnails following the preview, the strip's buttons whole,
+// how long a long chapter (Ps 119) takes to fill, and F11 while they are still drawn.
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Axicultus;
+using Axicultus.Module;
+using Axicultus.Util;
+
+namespace Harness;
+
+internal static partial class Program
+{
+    // The mean difference per colour (0-255) between a saved thumbnail and a picture scaled to its size.
+    private static double PictureDifference(string path, Image picture)
+    {
+        using var stored = new Bitmap(path);
+        using var scaled = new Bitmap(stored.Width, stored.Height, PixelFormat.Format24bppRgb);
+        using (var g = Graphics.FromImage(scaled))
+        {
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.DrawImage(picture, new Rectangle(0, 0, scaled.Width, scaled.Height));
+        }
+        long sum = 0, count = 0;
+        for (int y = 0; y < stored.Height; y += 2)
+            for (int x = 0; x < stored.Width; x += 2)
+            {
+                Color a = stored.GetPixel(x, y), b = scaled.GetPixel(x, y);
+                sum += Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
+                count += 3;
+            }
+        return count == 0 ? 255 : (double)sum / count;
+    }
+
+    private static async Task NextSlidesChecks(FrmMain form, ListView list, Action<bool, string> Ok, Action<int> Pick, Func<SongSettings, string> Key, Func<bool> Fitted)
+    {
+        var slides = Field<FlowLayoutPanel>(form, "_nextSlides")!;
+        var grip = Field<Panel>(form, "_nextSlidesGrip")!;
+        var strip = Field<Panel>(form, "_nextStrip")!;
+        var thumb = Field<PictureBox>(form, "_nextThumb")!;
+        var nextSend = Field<Button>(form, "_nextSend")!;
+        var previousSend = Field<Button>(form, "_previousSend")!;
+        var holder = Field<Control>(form, "OutputHolder")!;
+        var previewScreen = Field<ImageTransitionControl>(form, "PreviewScreen")!;
+        int click = SystemInformation.DoubleClickTime + 300, dip30 = form.LogicalToDeviceUnits(30);
+        Rectangle OnScreen(Control c) => c.RectangleToScreen(c.ClientRectangle);
+        ImageCanvas[] Canvases() => [.. slides.Controls.OfType<ImageCanvas>()];
+        int Selected() => Array.FindIndex(Canvases(), c => c.IsDrawnSelected) + 1;
+        bool OneSelected(int slide) => Canvases().Count(c => c.IsDrawnSelected) == 1 && Selected() == slide;
+        int RowsInView() => Canvases().Where(c => c.Visible && slides.ClientRectangle.IntersectsWith(c.Bounds)).Select(c => c.Top).Distinct().Count();
+        bool Drawn() => Canvases().All(c => c.Visible && c.FileName.Contains("~NextSlide") && !c.FileName.Contains("Blank"));
+        string NextKey() => Field<string>(form, "_nextSlidesKey") ?? "";
+        string Item() => $"{Gf.PreviewItem.Type}{Gf.PreviewItem.ItemID} '{Gf.PreviewItem.Title}' slide {Gf.PreviewItem.CurSlide}/{Gf.PreviewItem.TotalSlides}";
+        async Task<bool> Filled() => await Until(() => form.NextSlidesFillTime != null, 180_000);
+        async Task Drag(int by)
+        {
+            int x = grip.Width / 2, y = grip.Height / 2;
+            Mouse(grip, "OnMouseDown", 1, x, y);
+            Mouse(grip, "OnMouseMove", 0, x, y + by / 2);
+            Mouse(grip, "OnMouseMove", 0, x, y + by);
+            Mouse(grip, "OnMouseUp", 1, x, y + by);
+            await Settle(500);
+        }
+        async Task DoubleClickGrip()
+        {
+            int x = grip.Width / 2, y = grip.Height / 2;
+            Mouse(grip, "OnMouseDown", 1, x, y);
+            Mouse(grip, "OnMouseUp", 1, x, y);
+            Mouse(grip, "OnMouseDown", 2, x, y);
+            Mouse(grip, "OnMouseUp", 2, x, y);
+            await Settle(500);
+        }
+        // The strip's buttons whole, in the strip, and the strip inside the column.
+        string Clipped() => string.Join("; ", new[] { nextSend, previousSend }
+            .Where(b => !b.Visible || !OnScreen(strip).Contains(OnScreen(b)) || b.Width < TextRenderer.MeasureText(b.Text, b.Font).Width || b.Parent!.Width < b.Width)
+            .Select(b => $"{b.Name} {OnScreen(b)} in strip {OnScreen(strip)}")
+            .Append(OnScreen(strip.Parent!).Contains(OnScreen(strip)) && strip.Height == form.LogicalToDeviceUnits(56) ? "" : $"strip {OnScreen(strip)} in {OnScreen(strip.Parent!)}")
+            .Where(s => s.Length > 0));
+
+        Step("liveview next slides");
+        form.SetNextSlideRows(1);
+        form.SetPreviewShown(false);
+        await Settle(500);
+        Pick(1);
+        await Settle(click);
+        Call(form, "RefreshLiveView");
+        bool filled = await Filled();
+        await Settle(300);
+        int count = Gf.PreviewItem.TotalSlides;
+        bool oneRow = form.NextSlideRows == 1 && grip.Visible && slides.Visible && !thumb.Visible && !slides.WrapContents && grip.Bottom == slides.Top
+            && slides.Bottom == strip.Top && RowsInView() == 1 && Fitted();
+        bool counted = filled && Canvases().Length == count && count >= 2 && OneSelected(Gf.PreviewItem.CurSlide) && Drawn();
+        string clippedOne = Clipped();
+        GalleryShot(form, "FrmMain-a066-one-row", "a066: preview collapsed, the next item's slides in one row under the live picture (the default), the grip over them");
+        Log("LIVEVIEW", "NOTE the output column's rows, docked from the last: " + string.Join("; ", grip.Parent!.Controls.Cast<Control>()
+            .Select((c, i) => $"{i} {c.Name} {c.Dock} {(c.Visible ? "" : "hidden ")}{c.Bounds}")));
+        Ok(oneRow && counted && clippedOne.Length == 0,
+            $"one row by default under the live picture, the grip over it, the strip under it, no strip thumbnail ({oneRow}: rows in view {RowsInView()}, " +
+            $"grip {grip.Bounds}, slides {slides.Bounds}, strip {strip.Bounds}); {Canvases().Length} thumbnails for {Item()}, drawn ({filled}, " +
+            $"{form.NextSlidesFillTime?.TotalMilliseconds:0} ms), slide {Selected()} highlighted ({counted}); the strip's buttons whole ({clippedOne})");
+
+        // A click picks the preview slide; each thumbnail is the picture the preview draws for its slide.
+        string outputBefore = Key(Gf.OutputItem);
+        int target = Math.Min(3, count);
+        var canvas = Canvases()[target - 1];
+        Mouse(canvas, "OnMouseUp", 1, canvas.Width / 2, canvas.Height / 2);
+        await Settle(click);
+        bool clicked = Gf.PreviewItem.CurSlide == target && OneSelected(target) && Key(Gf.OutputItem) == outputBefore;
+        double same = previewScreen.NewCombinedImage is Image shown ? PictureDifference(canvas.FileName, shown) : 255;
+        double other = previewScreen.NewCombinedImage is Image shownToo ? PictureDifference(Canvases()[target - 2].FileName, shownToo) : 0;
+        bool accurate = same <= 6 && other >= 2 * same && other > 1;
+        // A double click: as in the preview column, the slide picked, nothing sent.
+        int doubled = target - 1;
+        canvas = Canvases()[doubled - 1];
+        typeof(Control).GetMethod("OnDoubleClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(canvas, [EventArgs.Empty]);
+        await Settle(click);
+        bool doubleClicked = Gf.PreviewItem.CurSlide == doubled && OneSelected(doubled) && Key(Gf.OutputItem) == outputBefore;
+        Ok(clicked && accurate && doubleClicked,
+            $"a click on thumbnail {target} picks preview slide {target} and highlights it, nothing sent ({clicked}: preview slide {Gf.PreviewItem.CurSlide}, " +
+            $"output {Key(Gf.OutputItem)}); the thumbnail is the preview's picture of that slide (difference {same:0.0}, another slide's {other:0.0}; {accurate}); " +
+            $"a double click on {doubled} does as in the preview column: picked, not sent ({doubleClicked})");
+
+        // The grip: two rows dragged up, no third, one again dragged down; a double click toggles; saved.
+        int pictureOne = holder.Width;
+        await Drag(-dip30);
+        int perRow = Math.Max(1, slides.ClientSize.Width / (canvas.Width + canvas.Margin.Horizontal));
+        bool twoRows = form.NextSlideRows == 2 && slides.WrapContents && grip.Bottom == slides.Top && slides.Bottom == strip.Top
+            && RowsInView() == (count > perRow ? 2 : 1) && Fitted();
+        string clippedTwo = Clipped();
+        GalleryShot(form, "FrmMain-a066-two-rows", "a066: the grip dragged up: the next item's slides in two rows, the second continuing the first");
+        int twoHeight = slides.Height;
+        await Drag(-dip30 * 2);
+        bool maximum = form.NextSlideRows == 2 && slides.Height == twoHeight;
+        await Drag(dip30);
+        bool snappedBack = form.NextSlideRows == 1 && !slides.WrapContents && RowsInView() == 1 && Math.Abs(holder.Width - pictureOne) <= 2;
+        await DoubleClickGrip();
+        bool doubleTwo = form.NextSlideRows == 2;
+        Call(form, "SaveLiveViewState");
+        bool savedTwo = RegUtil.GetRegValue("settings", "NextSlideRows", 0) == 2;
+        await DoubleClickGrip();
+        bool doubleOne = form.NextSlideRows == 1;
+        Call(form, "SaveLiveViewState");
+        bool savedOne = RegUtil.GetRegValue("settings", "NextSlideRows", 0) == 1;
+        Ok(twoRows && maximum && snappedBack && doubleTwo && doubleOne && savedTwo && savedOne && clippedTwo.Length == 0,
+            $"dragged up, two rows ({twoRows}: rows in view {RowsInView()}, {perRow} a row, {slides.Height} px); no third ({maximum}); dragged down, one again " +
+            $"({snappedBack}); a double click two ({doubleTwo}), again one ({doubleOne}); saved ({savedTwo}, {savedOne}); the strip's buttons whole ({clippedTwo})");
+
+        // The thumbnails follow the preview item.
+        string keyBefore = NextKey();
+        Pick(2);
+        await Settle(click);
+        Call(form, "RefreshLiveView");
+        bool refilled = await Filled();
+        await Settle(300);
+        bool follows = refilled && NextKey() != keyBefore && Canvases().Length == Gf.PreviewItem.TotalSlides && OneSelected(Gf.PreviewItem.CurSlide) && Drawn();
+        Pick(0); // the output's row: "지금 송출 중" in the strip over its slides
+        await Settle(click);
+        Call(form, "RefreshLiveView");
+        await Filled();
+        await Settle(300);
+        GalleryShot(form, "FrmMain-a066-rows-live", "a066: the preview item is the live one: '지금 송출 중' in the strip, its slides in the row");
+        Ok(follows, $"another item picked: its {Canvases().Length} slides ({Item()}), drawn and highlighted ({follows}: key {keyBefore} -> {NextKey()})");
+
+        // A long chapter: how long its slides take to fill; F11 while another chapter's slides are still drawn.
+        if (Field<ComboBox>(form, "BookLookup")!.Items.Count >= 66)
+        {
+            Step("liveview next slides chapter");
+            var search = Field<ToolStripTextBox>(form, "Main_UnifiedSearch")!;
+            var results = Field<ListBox>(form, "_searchResults")!;
+            async Task<bool> Chapter(string query)
+            {
+                form.OpenUnifiedSearch();
+                search.Text = query;
+                await Settle(400);
+                string hit = form.SearchResultTexts.FirstOrDefault(t => t.StartsWith("성경")) ?? "";
+                if (hit.Length == 0) return false;
+                results.SelectedIndex = form.SearchResultTexts.ToList().IndexOf(hit);
+                string keyBefore = NextKey();
+                form.OpenSearchHit(send: false);
+                return await Until(() => Gf.PreviewItem is { Type: "B", Source: ItemSource.HolyBible } && NextKey() != keyBefore, 10_000);
+            }
+            bool psalm = await Chapter("시 119");
+            bool psalmFilled = await Filled();
+            double fill = form.NextSlidesFillTime?.TotalMilliseconds ?? -1, longest = form.NextSlidesLongestDraw.TotalMilliseconds;
+            int psalmSlides = Gf.PreviewItem.TotalSlides;
+            bool psalmCounted = psalm && psalmFilled && Canvases().Length == psalmSlides && Drawn();
+            await Settle(300);
+            GalleryShot(form, "FrmMain-a066-rows-chapter", "a066: '시 119' in the preview: its slides in the row (scrolled sideways)");
+            Log("LIVEVIEW", $"NOTE timing: '시 119' ({psalmSlides} slides) filled in {fill:0} ms, the longest slide {longest:0} ms");
+            Ok(psalmCounted && longest < 250,
+                $"'시 119' in the preview: {Canvases().Length} thumbnails for its {psalmSlides} slides, all drawn ({psalmCounted}) in {fill:0} ms; one slide took at most " +
+                $"{longest:0} ms (a key waits for one slide at most)");
+
+            // F11 during the drawing: sent at once (the drawing waits), the thumbnails then follow the preview.
+            await Settle(SendRepeatGuard.Window + 200);
+            bool other78 = await Chapter("시 78");
+            await Settle(150);
+            bool drawing = Field<object>(form, "_nextSlidesJob") != null && form.NextSlidesFillTime == null;
+            int selected = Gf.GetSelectedIndex(list);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Call(form, "btnToOutputMoveNext_Click", form, EventArgs.Empty);
+            long sendMs = watch.ElapsedMilliseconds;
+            await Settle(click + 500);
+            Call(form, "RefreshLiveView");
+            bool sent = Gf.OutputItem is { Type: "B", Source: ItemSource.HolyBible };
+            bool afterFilled = await Filled();
+            bool followed = afterFilled && Canvases().Length == Gf.PreviewItem.TotalSlides && (selected < 0 || Gf.PreviewItem.CurItemNo == selected + 1);
+            Log("LIVEVIEW", $"NOTE timing: F11 during the drawing of '시 78' took {sendMs} ms");
+            Ok(other78 && drawing && sent && followed,
+                $"F11 while '시 78''s slides are drawn ({drawing}) sends it ({sent}: {Gf.OutputItem.Title}, {sendMs} ms); the slides then follow the preview " +
+                $"({followed}: {Item()})");
+            Call(form, "CloseUnifiedSearch");
+            Pick(0);
+            form.CopyPreviewToOutput(); // the output on row 1 again, as the next steps expect
+            await Settle(800);
+        }
+        else Log("LIVEVIEW", "NOTE SKIPPED the chapter timing: no Bible open in the copy");
+        form.SetNextSlideRows(1);
+        Call(form, "SaveLiveViewState");
+        form.SetPreviewShown(true);
+        await Settle(500);
+    }
+}

@@ -17,7 +17,29 @@ namespace Harness;
 
 internal static partial class Program
 {
+    // The checks start from both panels pinned; the copy's own state (the operator's: maybe collapsed) and the live list's
+    // split are put back at the end (the smoke phase compares the splitters saved at close with those read at the start).
     private static async Task LiveViewPhase(FrmMain form)
+    {
+        var outputSplit = Field<SplitContainer>(form, "splitContainerOutput")!;
+        bool previewAtStart = form.PreviewShown, panelAtStart = form.ItemSettingsShown;
+        int splitAtStart = outputSplit.SplitterDistance;
+        form.SetPreviewShown(true, refit: false);
+        form.SetItemSettingsShown(true);
+        outputSplit.SplitterDistance = splitAtStart;
+        await Settle(500);
+        try { await LiveViewChecks(form); }
+        finally
+        {
+            form.SetPreviewShown(previewAtStart, refit: false);
+            form.SetItemSettingsShown(panelAtStart);
+            outputSplit.SplitterDistance = splitAtStart;
+            Call(form, "SaveLiveViewState");
+            Log("LIVEVIEW", $"NOTE the copy's layout put back: preview {previewAtStart}, item settings {panelAtStart}, live list {outputSplit.SplitterDistance} px (was {splitAtStart})");
+        }
+    }
+
+    private static async Task LiveViewChecks(FrmMain form)
     {
         Stage("liveview");
         void Ok(bool pass, string what)
@@ -25,6 +47,13 @@ internal static partial class Program
             if (!pass) _failed++;
             Log("LIVEVIEW", (pass ? "PASS " : "FAIL ") + what);
         }
+        // a066: long text goes on to more slides by default: the copy's profile (saved off by the operator's defaults) has it on
+        // once, with the marker written.
+        Step("liveview text overflow default");
+        Ok(Gf.TextLayout.AutoTextOverflow && RegUtil.GetRegValue("options", "AutoTextOverflow", 0) == 1
+                && RegUtil.GetRegValue("options", TextLayoutOptions.AutoTextOverflowDefaultOnMarker, 0) == 1,
+            $"'텍스트 넘침 자동 처리' is on in the isolated profile ({Gf.TextLayout.AutoTextOverflow}; saved {RegUtil.GetRegValue("options", "AutoTextOverflow", -1)}, " +
+            $"marker {RegUtil.GetRegValue("options", TextLayoutOptions.AutoTextOverflowDefaultOnMarker, -1)})");
         var songs = Field<ListView>(form, "SongsList")!;
         var list = Field<ListView>(form, "WorshipListItems")!;
         if (!await ShowSongFolder(form, 3)) { Ok(false, "a songs folder with three songs or more"); return; }
@@ -138,6 +167,10 @@ internal static partial class Program
 
         // ---- 3: the item settings panel, the rails, the next strip, Shift+F11, Ctrl+K and the search (no show) ----
         await PanelChecks(form, list, Ok, Pick, Key, Row);
+        // ---- a066: the collapsed states, the peek, Ctrl+[ / Ctrl+], the live marks (no show) ----
+        await CollapsedChecks(form, list, Ok, Pick, Key, Row);
+        // ---- a066: no slide text runs off the slide (AutoTextOverflow on) ----
+        await SlideFitChecks(form, list, Ok, Pick);
 
         // ---- the show part: a double click sends, the format reaches the show on its slide ----
         var output = DisplayInfo.ResolveLaunchDisplays();
@@ -189,6 +222,19 @@ internal static partial class Program
             Command(form, Keys.Shift | Keys.F11);
             await Settle(1000);
             Ok(Key(Gf.OutputItem) == Row(0) && Live() == Row(0), $"Shift+F11 on the first row sends nothing: output {Key(Gf.OutputItem)}, live {Live()}");
+            // a066: F11 pressed twice at once and held sends one item; the next press after the window sends the next.
+            Step("liveview show f11 once");
+            Command(form, Keys.F11);
+            Command(form, Keys.F11);
+            Command(form, Keys.F11, repeat: true);
+            Field<Button>(form, "_nextSend")!.PerformClick();
+            await Settle(1500);
+            string onceOut = Key(Gf.OutputItem), onceLive = Live(), oncePreview = Key(Gf.PreviewItem);
+            Command(form, Keys.F11);
+            await Settle(1500);
+            Ok(onceOut == Row(1) && onceLive == Row(1) && oncePreview == Row(2) && Key(Gf.OutputItem) == Row(2) && Live() == Row(2),
+                $"F11 twice at once, held, and the strip's button with it send one item: output {onceOut}, live {onceLive}, preview {oncePreview} " +
+                $"(row 2 sent, row 3 previewed); a press after that sends the next: output {Key(Gf.OutputItem)}, live {Live()}");
             // 4.2: Ctrl+Enter on a search result: picked, then sent live.
             Step("liveview show search send");
             var search = Field<ToolStripTextBox>(form, "Main_UnifiedSearch")!;
@@ -213,10 +259,15 @@ internal static partial class Program
         }
     }
 
+    // A click as the button raises it (the rails' and headers' buttons take no focus, so PerformClick does nothing on them).
+    private static void Press(Control button) =>
+        typeof(Control).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(button, [EventArgs.Empty]);
+
     // A command key as the form gets it (menu shortcuts and Ctrl+K go through ProcessCmdKey). True when it was taken.
-    private static bool Command(FrmMain form, Keys keys)
+    // repeat: the key-down Windows repeats while the key is held (lParam bit 30).
+    private static bool Command(FrmMain form, Keys keys, bool repeat = false)
     {
-        var message = Message.Create(form.Handle, 0x100, (IntPtr)(int)(keys & Keys.KeyCode), IntPtr.Zero);
+        var message = Message.Create(form.Handle, 0x100, (IntPtr)(int)(keys & Keys.KeyCode), repeat ? (IntPtr)(1 << 30) : IntPtr.Zero);
         object[] args = [message, keys];
         return (bool)typeof(FrmMain).GetMethod("ProcessCmdKey", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, args)!;
     }
@@ -231,7 +282,8 @@ internal static partial class Program
         var previewMenu = Field<ToolStripMenuItem>(form, "Menu_PreviewPane")!;
         var rail = Field<Panel>(form, "_previewRail")!;
         var badge = Field<Label>(form, "_liveBadge")!;
-        int railWidth = form.LogicalToDeviceUnits(28);
+        var settingsRail = Field<Panel>(form, "_settingsRail")!;
+        int railWidth = form.LogicalToDeviceUnits(32);
 
         // 3.1: the Text, Set and Info tabs and their pages in the panel; the preview keeps its header and picture.
         Step("liveview panel");
@@ -241,20 +293,22 @@ internal static partial class Program
                 && typeof(FrmMain).GetField("PreviewBtnItemUp", BindingFlags.Instance | BindingFlags.NonPublic) == null,
             $"the slide list, format and info and their tabs are in the item settings panel (outside: {string.Join(", ", outside)}), the preview header " +
             $"over its picture, no preview item buttons; panel width {panel.Width}");
-        GalleryShot(form, "FrmMain-a062-panel", "a062: item settings panel expanded");
+        GalleryShot(form, "FrmMain-a066-panel", "a066: item settings panel expanded (pinned)");
 
-        // 3.3: collapsed to a rail and back, by its own icons and by the View menu; the preview keeps its width.
+        // 3.3: collapsed to a rail by its own icon (a066: the icon collapses; the rail's icon opens the peek, its pin pins), back
+        // by the View menu, and off and on again by the menu; the preview keeps its width.
         Step("liveview panel collapse");
         int previewWidth = panes.SplitterDistance, panelWidth = panel.Width;
-        Field<Button>(form, "_settingsToggle")!.PerformClick();
+        Press(Field<Button>(form, "_settingsToggle")!);
         await Settle(500);
-        bool railOk = panel.Width == railWidth && !Field<Control>(form, "IndPanel")!.Visible && !form.ItemSettingsShown && !settingsMenu.Checked;
+        bool railOk = !panel.Visible && settingsRail.Visible && settingsRail.Width == railWidth && !Field<Control>(form, "IndPanel")!.Visible
+            && !form.ItemSettingsShown && !settingsMenu.Checked;
         Call(form, "SaveLiveViewState");
         int savedCollapsed = RegUtil.GetRegValue("settings", "ItemSettingsPanelShown", 1);
-        GalleryShot(form, "FrmMain-a062-panel-collapsed", "a062: item settings panel collapsed to its rail");
-        Field<Button>(form, "_settingsToggle")!.PerformClick();
+        GalleryShot(form, "FrmMain-a066-panel-collapsed", "a066: item settings panel collapsed to its rail");
+        settingsMenu.PerformClick();
         await Settle(500);
-        bool backOk = panel.Width == panelWidth && form.ItemSettingsShown && settingsMenu.Checked && panes.SplitterDistance == previewWidth;
+        bool backOk = panel.Visible && !settingsRail.Visible && panel.Width == panelWidth && form.ItemSettingsShown && settingsMenu.Checked && panes.SplitterDistance == previewWidth;
         settingsMenu.PerformClick();
         await Settle(300);
         bool menuOff = !form.ItemSettingsShown;
@@ -263,19 +317,19 @@ internal static partial class Program
         Call(form, "SaveLiveViewState");
         int savedShown = RegUtil.GetRegValue("settings", "ItemSettingsPanelShown", 0);
         Ok(railOk && backOk && menuOff && form.ItemSettingsShown && panes.SplitterDistance == previewWidth && savedCollapsed == 0 && savedShown == 1,
-            $"the panel collapses to a {railWidth} px rail and back by its icon ({railOk}, {backOk}) and by the View menu ({menuOff}, {form.ItemSettingsShown}); " +
+            $"the panel collapses to a {railWidth} px rail by its icon and comes back by the View menu ({railOk}, {backOk}), off and on again by the menu ({menuOff}, {form.ItemSettingsShown}); " +
             $"the preview width kept ({panes.SplitterDistance}, was {previewWidth}); saved state {savedCollapsed} then {savedShown}");
 
         // 5.2: the preview collapses to its rail (expand, title, F8 · F11 · →) and comes back at its width.
         Step("liveview preview collapse");
-        Field<Button>(form, "_previewToggle")!.PerformClick();
+        Press(Field<Button>(form, "_previewToggle")!);
         await Settle(500);
         bool collapsed = panes.Panel1Collapsed && rail.Visible && !form.PreviewShown && !previewMenu.Checked
-            && new[] { "previewRailbtnToOutput", "previewRailbtnToOutputMoveNext", "previewRailbtnToLive", "previewExpand" }.All(name => rail.Controls.ContainsKey(name));
+            && new[] { "previewRailbtnToOutput", "previewRailbtnToOutputMoveNext", "previewRailbtnToLive", "previewExpand" }.All(name => rail.Controls.Find(name, true).Length == 1);
         Call(form, "SaveLiveViewState");
         int savedPreview = RegUtil.GetRegValue("settings", "PreviewPaneShown", 1);
         int savedWidth = (int)typeof(FrmMain).GetProperty("SavedPreviewWidth", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!;
-        GalleryShot(form, "FrmMain-a062-preview-collapsed", "a062: preview collapsed to its rail");
+        GalleryShot(form, "FrmMain-a066-preview-collapsed", "a066: preview collapsed to its rail");
         previewMenu.PerformClick();
         await Settle(500);
         Call(form, "SaveLiveViewState");
@@ -291,7 +345,7 @@ internal static partial class Program
         await Settle(800);
         Call(form, "RefreshLiveView");
         string on = badge.Text;
-        GalleryShot(form, "FrmMain-a062-live-badge", "a062: the picked item is in the output (live badge)");
+        GalleryShot(form, "FrmMain-a066-live-badge", "a066: the picked item is in the output (live badge)");
         Pick(1);
         await Settle(SystemInformation.DoubleClickTime + 300);
         Call(form, "RefreshLiveView");
@@ -299,22 +353,33 @@ internal static partial class Program
             $"the badge: '{on}' on the output's row, '{badge.Text}' on another row");
         // 5.1: the strip shows the preview item (what F11 sends) with the preview picture.
         var nextTitle = Field<Label>(form, "_nextTitle")!;
-        Ok(nextTitle.Text.Contains(Gf.PreviewItem.Title) && nextTitle.Text.Contains($"2/{list.Items.Count}") && Field<PictureBox>(form, "_nextThumb")!.Image != null,
-            $"the next strip shows the preview item: '{nextTitle.Text.Replace('\n', ' ')}', thumbnail {Field<PictureBox>(form, "_nextThumb")!.Image?.Size}");
+        var nextHead = Field<Label>(form, "_nextHead")!;
+        Ok(nextTitle.Text.Contains(Gf.PreviewItem.Title) && nextHead.Text.Contains($"2/{list.Items.Count}") && Field<PictureBox>(form, "_nextThumb")!.Image != null,
+            $"the next strip shows the preview item: '{nextHead.Text}' '{nextTitle.Text}', thumbnail {Field<PictureBox>(form, "_nextThumb")!.Image?.Size}");
 
         // 5.1: Shift+F11 sends the item before the output's.
+        // a066: pressed twice at once, or held (its repeats), it sends one item.
         Step("liveview previous item");
-        Pick(1);
+        Pick(2);
         form.CopyPreviewToOutput();
         await Settle(800);
         string from = Key(Gf.OutputItem);
         bool taken = Command(form, Keys.Shift | Keys.F11);
+        Command(form, Keys.Shift | Keys.F11);
+        Command(form, Keys.Shift | Keys.F11, repeat: true);
+        await Settle(1000);
+        string once = Key(Gf.OutputItem);
+        Command(form, Keys.Shift | Keys.F11, repeat: true);
+        await Settle(600);
+        bool heldNothing = Key(Gf.OutputItem) == once;
+        Command(form, Keys.Shift | Keys.F11);
         await Settle(1000);
         string after = Key(Gf.OutputItem);
         Command(form, Keys.Shift | Keys.F11);
         await Settle(1000);
-        Ok(taken && from == Row(1) && after == Row(0) && Key(Gf.OutputItem) == Row(0),
-            $"Shift+F11 sends the previous item ({from} -> {after}) and nothing before the first ({Key(Gf.OutputItem)})");
+        Ok(taken && from == Row(2) && once == Row(1) && heldNothing && after == Row(0) && Key(Gf.OutputItem) == Row(0),
+            $"Shift+F11 sends the previous item: pressed twice at once and held it sends one ({from} -> {once}), a held key's repeat later nothing ({heldNothing}), " +
+            $"a new press the next ({after}), nothing before the first ({Key(Gf.OutputItem)})");
 
         // 4.2: Ctrl+K opens the search, but not from a text being typed (the caption's direct input, a number box).
         Step("liveview ctrl+k");
@@ -379,7 +444,7 @@ internal static partial class Program
         search.Text = title;
         await Settle(400);
         var texts = form.SearchResultTexts;
-        GalleryShot(form, "FrmMain-a062-search", "a062: unified search open");
+        GalleryShot(form, "FrmMain-a066-search", "a066: unified search open");
         int firstSong = texts.ToList().FindIndex(t => t.StartsWith("곡"));
         bool grouped = texts.Count > 0 && texts[0].StartsWith("예배 순서") && firstSong > 0 && form.SearchResultsShown;
         results.SelectedIndex = 0;
@@ -409,6 +474,42 @@ internal static partial class Program
             await Settle(1500);
             Ok(bible.Contains("3:16") && list.Items.Count == rows + 2 && list.Items[rows + 1].SubItems[1].Text.StartsWith('B') && Gf.PreviewItem.Type == "B",
                 $"'요 3:16' finds '{bible}' and Enter adds the verse after the selected row (rows {list.Items.Count}, preview type {Gf.PreviewItem.Type} {Gf.PreviewItem.Title})");
+            // a066: a whole chapter goes to the preview only, with Enter and with Ctrl+Enter: nothing added, nothing sent; it is
+            // paged as an order's Bible item ("Ps 119", 176 verses: more than one slide). Enter's key-up goes to the control that
+            // has the focus after it: it must not load the selected order row over the chapter.
+            async Task<(string Hit, bool Kept, int Slides, string Title)> Chapter(string query, bool send)
+            {
+                int rowsBefore = list.Items.Count;
+                string outputBefore = Key(Gf.OutputItem);
+                search.Focus();
+                search.Text = query;
+                await Settle(400);
+                string hit = form.SearchResultTexts.FirstOrDefault(t => t.StartsWith("성경")) ?? "";
+                results.SelectedIndex = form.SearchResultTexts.ToList().IndexOf(hit);
+                form.OpenSearchHit(send);
+                await Settle(1500);
+                Control? focused = form.ActiveControl;
+                while (focused is ContainerControl { ActiveControl: { } inner }) focused = inner;
+                if (focused != null) typeof(Control).GetMethod("OnKeyUp", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(focused, [new KeyEventArgs(Keys.Enter)]);
+                await Settle(SystemInformation.DoubleClickTime + 300);
+                bool kept = list.Items.Count == rowsBefore && Key(Gf.OutputItem) == outputBefore && Gf.PreviewItem is { Type: "B", Source: ItemSource.HolyBible };
+                return (hit, kept, Gf.PreviewItem.TotalSlides, $"{Gf.PreviewItem.Title}, key-up in {focused?.Name ?? "nothing"}");
+            }
+            var psalm23 = await Chapter("시 23", send: false);
+            GalleryShot(form, "FrmMain-a066-chapter-preview", "a066: '시 23' from the search: in the preview only, paged, not in the order");
+            var psalm119 = await Chapter("시 119", send: true);
+            Ok(psalm23.Hit.EndsWith(" 23") && psalm23.Kept && psalm119.Hit.EndsWith(" 119") && psalm119.Kept && psalm119.Slides > 1,
+                $"Enter on '{psalm23.Hit}' puts the chapter in the preview only ({psalm23.Kept}: '{psalm23.Title}', {psalm23.Slides} slide(s)); Ctrl+Enter on " +
+                $"'{psalm119.Hit}' too, nothing added nor sent ({psalm119.Kept}), paged: {psalm119.Slides} slides");
+            // F11 on it sends the chapter and brings the selected order row back to the preview (the row after it would skip it).
+            int selected = Gf.GetSelectedIndex(list), rowsNow = list.Items.Count;
+            await Settle(SendRepeatGuard.Window + 200);
+            Call(form, "btnToOutputMoveNext_Click", form, EventArgs.Empty);
+            await Settle(SystemInformation.DoubleClickTime + 1200);
+            bool sentChapter = Gf.OutputItem is { Type: "B", Source: ItemSource.HolyBible }, rowBack = selected >= 0 && Key(Gf.PreviewItem) == Row(selected);
+            Ok(sentChapter && rowBack && list.Items.Count == rowsNow,
+                $"F11 on the chapter sends it ({sentChapter}: {Gf.OutputItem.Title}) and the selected row {selected + 1} comes back to the preview " +
+                $"({rowBack}: {Key(Gf.PreviewItem)}), rows {list.Items.Count}");
         }
         else Log("LIVEVIEW", "NOTE SKIPPED the Bible search: no Bible open in the copy");
         Call(form, "CloseUnifiedSearch");

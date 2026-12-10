@@ -413,11 +413,19 @@
   <data name="ImportMediaTitle" xml:space="preserve"><value>Import A Media File into folder: {0}</value></data>
   <data name="JumpFolderTip" xml:space="preserve"><value>{0} Folder</value></data>
   <data name="RemoteDesktopWarning" xml:space="preserve"><value>This PC is being used through Remote Desktop (RDP).&#10;&#10;While it is connected, the output screens are not shown on this PC's real monitors. Depending on the Remote Desktop sound setting, OBS can also lose the mixer's sound.&#10;&#10;Closing the Remote Desktop window leaves it this way. To end, open an administrator command prompt, read this session's ID from "{0}" and run "{1}".</value></data>
-  <data name="ItemSettingsToggleTip" xml:space="preserve"><value>Collapse or expand the item settings</value></data>
+  <data name="ItemSettingsToggleTip" xml:space="preserve"><value>Collapse or expand the item settings (Ctrl+])</value></data>
   <data name="ItemSettingsMenu" xml:space="preserve"><value>Item settings panel</value></data>
   <data name="PreviewMenu" xml:space="preserve"><value>Preview</value></data>
-  <data name="PreviewToggleTip" xml:space="preserve"><value>Collapse or expand the preview</value></data>
+  <data name="PreviewToggleTip" xml:space="preserve"><value>Collapse or expand the preview (Ctrl+[)</value></data>
   <data name="PreviewRailTitle" xml:space="preserve"><value>Preview</value></data>
+  <data name="PreviewPeekTip" xml:space="preserve"><value>Open the preview over the live view (pin it: Ctrl+[)</value></data>
+  <data name="ItemSettingsPeekTip" xml:space="preserve"><value>Open the item settings over the live view (pin them: Ctrl+])</value></data>
+  <data name="PeekPinTip" xml:space="preserve"><value>Pin open</value></data>
+  <data name="RailLive" xml:space="preserve"><value>Live</value></data>
+  <data name="NowLiveLabel" xml:space="preserve"><value>Live now</value></data>
+  <data name="SendAgainButton" xml:space="preserve"><value>Send again (F11)</value></data>
+  <data name="NextSlidesGripTip" xml:space="preserve"><value>Drag up for two rows of slides, down for one (or double-click)</value></data>
+  <data name="NextSlidesName" xml:space="preserve"><value>The next item's slides</value></data>
   <data name="LiveBadgeOn" xml:space="preserve"><value>● Changes go live at once</value></data>
   <data name="LiveBadgeOff" xml:space="preserve"><value>Selected item · not in the output</value></data>
   <data name="NextLabel" xml:space="preserve"><value>Next</value></data>

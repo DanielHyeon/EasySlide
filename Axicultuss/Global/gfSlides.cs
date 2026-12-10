@@ -864,6 +864,8 @@ namespace Axicultus;
 				if (i == startline)
 				{
 					ReduceFontToFit(g, LyricsLists.Items[i].SubItems[2].Text, ref MainFont, InLyricsFormat.FS_Width, availableHeight, MultiLine: true);
+					ShrinkToDrawnHeight(LyricsLists, g, ref MainFont, startline, FitAllIntoOneScreen ? endline : startline, layoutArea, lineSpacingFactor,
+						Region2Present ? InLyricsFormat.FS_Height_R2Bound : InLyricsFormat.FS_Height);
 				}
 				usedHeight += GetLinesRequiredAndAddBreakPlusFont(LyricsLists, MainFont, g, i, layoutArea.Width) * lineHeight;
 				if (!FitAllIntoOneScreen && usedHeight > availableHeight)
@@ -874,6 +876,27 @@ namespace Axicultus;
 			}
 			endline = EndLoc;
 			return 1;
+		}
+
+		// ReduceFontToFit measures with GDI+'s own wrapping, but the slide is drawn with the breaks of LyricLineMeasurement,
+		// which can need a display line more: one long line (a screen of its own with AutoTextOverflow) then ran off the top
+		// and bottom of the slide. Shrink until the screen's display lines, at the height GetOneRegionHeight draws them,
+		// fit the region.
+		private static void ShrinkToDrawnHeight(ListView LyricsLists, Graphics g, ref Font MainFont, int first, int last, SizeF layoutArea, double lineSpacingFactor, int regionHeight)
+		{
+			while (MainFont.Size > MinFontSize)
+			{
+				int displayLines = 0;
+				for (int i = first; i <= last; i++)
+				{
+					displayLines += GetLinesRequiredAndAddBreakPlusFont(LyricsLists, MainFont, g, i, layoutArea.Width);
+				}
+				if (displayLines * (int)((double)g.MeasureString("A", MainFont, layoutArea).Height * lineSpacingFactor) <= regionHeight)
+				{
+					return;
+				}
+				MainFont = RenderingCache.GetFont(MainFont.Name, MainFont.Size - FontSizeStep, MainFont.Style);
+			}
 		}
 
 		public static string ActionWordWrapSpacesAtStart(ref string InString)

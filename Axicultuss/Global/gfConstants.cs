@@ -741,6 +741,9 @@ namespace Axicultus;
 		private static readonly Lazy<SessionTempDirectory> sessionTemp = new(() => new SessionTempDirectory());
 		private static string AxicultusTempDir => sessionTemp.Value.PathWithSeparator;
 
+		/// <summary>The session folder (deleted at exit), with its separator.</summary>
+		internal static string SessionTempPath => AxicultusTempDir;
+
 		internal static void ReleaseSessionTempDirectory()
 		{
 			if (sessionTemp.IsValueCreated)
