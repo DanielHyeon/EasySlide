@@ -33,6 +33,7 @@ public sealed class AtemCameraSwitch : IDisposable
     internal AtemCameraSwitch(string folder, Action<string, bool> log, Action<FrameworkElement>? prepare, Func<AtemSettings, IAtemConnection?> connect)
     {
         (_folder, _log, _prepare, _connect) = (folder, log, prepare, connect);
+        Stills = new AtemStillOutput(log);
         Row = new AtemCameraRow();
         Row.CameraPressed += camera => _ = Cut(camera);
         Row.ReconnectPressed += () => Guard("reconnect", () =>
@@ -48,6 +49,9 @@ public sealed class AtemCameraSwitch : IDisposable
 
     /// <summary>The camera row, for the host to place.</summary>
     public AtemCameraRow Row { get; }
+
+    /// <summary>The captions' media pool destination (a068), on this switch's connection whichever it is.</summary>
+    public AtemStillOutput Stills { get; }
 
     /// <summary>The settings window while it is open.</summary>
     public Window? SettingsWindow => _window;
@@ -69,6 +73,7 @@ public sealed class AtemCameraSwitch : IDisposable
             Connection = _connect(_settings);
             if (Connection != null) Connection.StatusChanged += Changed;
             Show(Connection?.Status);
+            Guard("follow the connection with the media pool", () => Stills.Use(Connection));
             Connection?.Start();
         }
         catch (Exception e)
@@ -151,6 +156,7 @@ public sealed class AtemCameraSwitch : IDisposable
     private void Disconnect()
     {
         if (Connection is not { } old) return;
+        Guard("put the media pool's keyer back", () => Stills.Use(null)); // (on the old connection, before it goes)
         Connection = null;
         _logged = null;
         old.StatusChanged -= Changed;
@@ -161,6 +167,7 @@ public sealed class AtemCameraSwitch : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        Guard("end the media pool", Stills.Dispose);
         Disconnect();
         Guard("close the settings window", () => _window?.Close());
         _window = null;
