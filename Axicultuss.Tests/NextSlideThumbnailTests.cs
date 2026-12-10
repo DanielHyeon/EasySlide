@@ -120,6 +120,7 @@ public class NextSlideThumbnailTests
     [InlineData((int)NextSlideWays.BackgroundOnce, 0.5)]
     [InlineData((int)(NextSlideWays.BackgroundOnce | NextSlideWays.InkOnly), 0.5)]
     [InlineData((int)NextSlideWays.All, 0.5)]
+    [InlineData((int)NextSlideWays.Kept, 0.5)]
     public void EachWayGivesTheSameThumbnail(int way, double most)
     {
         var ways = (NextSlideWays)way; // (the enum is internal)
@@ -139,5 +140,31 @@ public class NextSlideThumbnailTests
             Assert.Equal(0.0, MeanDifference(actual, again));
             Assert.Equal(1, times.Backgrounds);
         }
+    }
+
+    // ClearInkOnly: a layer buffer drawn into again is cleared where it had ink (told by Make), and so is all clear again.
+    [Fact]
+    public void ABufferToldItsInkIsClearedThereAndWhole()
+    {
+        using var screen = new ImageTransitionControl { CombineOnGo = false, KnownInk = [] };
+        using var background = Background();
+        using var thumbnail = new NextSlideThumbnail();
+        var g = screen.GetTextDrawGraphics(Width, Height, out Image drawn);
+        g.FillRectangle(Brushes.White, 200, 300, 400, 80);
+        screen.GetPanelDrawGraphics(Width, Height, out Image panel).FillRectangle(Brushes.Black, 0, 650, Width, 70);
+        using (thumbnail.Make(background, (Bitmap)drawn, (Bitmap)panel, Small, NextSlideWays.Kept, new NextSlidesTimes(), screen.KnownInk)) { }
+        Assert.Equal(new Rectangle(200, 300, 400, 80), screen.KnownInk[drawn]);
+
+        screen.GetTextDrawGraphics(Width, Height, out Image again); // (none shown: the same buffer)
+        screen.GetPanelDrawGraphics(Width, Height, out Image panelAgain);
+        Assert.Same(drawn, again);
+        Assert.Equal(Rectangle.Empty, NextSlideThumbnail.InkBounds((Bitmap)again));
+        Assert.Equal(Rectangle.Empty, NextSlideThumbnail.InkBounds((Bitmap)panelAgain));
+        Assert.Empty(screen.KnownInk); // (each used once)
+
+        // Not told (another way, or a draw that failed): cleared whole.
+        screen.GetTextDrawGraphics(Width, Height, out _).FillRectangle(Brushes.White, 10, 10, 50, 50);
+        screen.GetTextDrawGraphics(Width, Height, out Image whole);
+        Assert.Equal(Rectangle.Empty, NextSlideThumbnail.InkBounds((Bitmap)whole));
     }
 }

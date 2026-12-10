@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -19,7 +20,12 @@ internal enum NextSlideWays
     InkOnly = 2,
     /// <summary>The small pictures premultiplied, as the layers are.</summary>
     Premultiplied = 4,
-    All = BackgroundOnce | InkOnly | Premultiplied,
+    /// <summary>With InkOnly: a layer buffer cleared, when drawn into again, only where it had ink
+    /// (ImageTransitionControl.KnownInk).</summary>
+    ClearInkOnly = 8,
+    All = BackgroundOnce | InkOnly | Premultiplied | ClearInkOnly,
+    /// <summary>What the thumbnails use (a074's measurements: Premultiplied made them slower to show).</summary>
+    Kept = BackgroundOnce | InkOnly | ClearInkOnly,
 }
 
 /// <summary>An item's slide thumbnails from its drawing screen's layers (a074): the background, text and panel layers that
@@ -29,15 +35,16 @@ internal enum NextSlideWays
 internal sealed class NextSlideThumbnail : IDisposable
 {
     /// <summary>What is skipped (the harness switches it to measure each way alone).</summary>
-    internal static NextSlideWays Ways { get; set; } = NextSlideWays.None;
+    internal static NextSlideWays Ways { get; set; } = NextSlideWays.Kept;
 
     private Bitmap _composite; // full size, for the ways that combine before shrinking
     private Bitmap _background; // the background shrunk
     private (Image Of, Size Size, PixelFormat Format) _backgroundKey;
     private Image _lastBackground; // only compared (how many backgrounds an item had)
 
-    /// <summary>The slide's thumbnail of <paramref name="size"/>; the caller owns it.</summary>
-    internal Bitmap Make(Image background, Bitmap text, Bitmap panel, Size size, NextSlideWays ways, NextSlidesTimes times)
+    /// <summary>The slide's thumbnail of <paramref name="size"/>; the caller owns it. <paramref name="knownInk"/>: the
+    /// screen's (ClearInkOnly), told where the layers have ink.</summary>
+    internal Bitmap Make(Image background, Bitmap text, Bitmap panel, Size size, NextSlideWays ways, NextSlidesTimes times, Dictionary<Image, Rectangle> knownInk = null)
     {
         if (!ReferenceEquals(background, _lastBackground))
         {
@@ -55,6 +62,11 @@ internal sealed class NextSlideThumbnail : IDisposable
             times.Ink += Stopwatch.GetElapsedTime(started);
             times.InkPixels += (long)textInk.Width * textInk.Height + (long)panelInk.Width * panelInk.Height;
             times.Pixels += (long)full.Width * full.Height;
+            if (knownInk != null && ways.HasFlag(NextSlideWays.ClearInkOnly))
+            {
+                knownInk[text] = textInk;
+                knownInk[panel] = panelInk;
+            }
         }
         Bitmap small;
         if (ways.HasFlag(NextSlideWays.BackgroundOnce))

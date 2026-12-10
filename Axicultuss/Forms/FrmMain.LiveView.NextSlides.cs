@@ -78,7 +78,7 @@ public partial class FrmMain
         internal NextSlidesTimes Times { get; } = times;
         internal bool Ahead { get; } = ahead;
         // (its layers are shrunk as they are: a074)
-        internal ImageTransitionControl Screen { get; } = new() { Size = new Size(Math.Max(1, Gf.OutputScreen.BufferWidth), Math.Max(1, Gf.OutputScreen.BufferHeight)), CombineOnGo = false };
+        internal ImageTransitionControl Screen { get; } = new() { Size = new Size(Math.Max(1, Gf.OutputScreen.BufferWidth), Math.Max(1, Gf.OutputScreen.BufferHeight)), CombineOnGo = false, KnownInk = [] };
         internal NextSlideThumbnail Thumbnail { get; } = new();
         internal Stopwatch Clock { get; } = Stopwatch.StartNew();
         internal bool BackgroundSet { get; set; }
@@ -667,7 +667,7 @@ public partial class FrmMain
         int width = Math.Min(background.Width, Math.Max(LogicalToDeviceUnits(320), 2 * (job.Ahead ? NextSlideSize(OutputSlideSize()) : _nextSlideSize).Width));
         int height = Math.Max(1, (int)((long)width * background.Height / background.Width));
         string path = $"{Gf.SessionTempPath}~NextSlide{job.Entry.Serial}-{slide}.jpg";
-        var small = job.Thumbnail.Make(background, text, panel, new Size(width, height), NextSlideThumbnail.Ways, times);
+        var small = job.Thumbnail.Make(background, text, panel, new Size(width, height), NextSlideThumbnail.Ways, times, screen.KnownInk);
         try
         {
             started = Stopwatch.GetTimestamp();

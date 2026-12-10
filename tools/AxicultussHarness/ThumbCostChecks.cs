@@ -122,7 +122,7 @@ internal static partial class Program
         try
         {
             NextSlideWays[] all = [NextSlideWays.None, NextSlideWays.None, NextSlideWays.BackgroundOnce, NextSlideWays.InkOnly, NextSlideWays.Premultiplied,
-                NextSlideWays.BackgroundOnce | NextSlideWays.InkOnly, NextSlideWays.All];
+                NextSlideWays.BackgroundOnce | NextSlideWays.InkOnly, NextSlideWays.InkOnly | NextSlideWays.ClearInkOnly, NextSlideWays.All, NextSlideWays.Kept];
             foreach (var ways in all)
             {
                 await Settle(500);
