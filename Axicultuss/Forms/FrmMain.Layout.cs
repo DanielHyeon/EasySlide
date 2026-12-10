@@ -1113,7 +1113,14 @@ public partial class FrmMain : Form
         {
             HB_CurSelectedFormat = Gf.PreviewItem.Format.FormatString;
         }
-        ShowSong(Gf.PreviewItem, (!StartAtFirstSlide) ? Gf.PreviewItem.CurSlide : 0, TransitionAction);
+        if (StartAtFirstSlide)
+        {
+            ShowSong(Gf.PreviewItem, 0, TransitionAction);
+        }
+        else
+        {
+            RefreshSlidesFonts(Gf.PreviewItem, TransitionAction, keepShownLine: true); // a071: the slides can be cut otherwise
+        }
         FormatLyricsContainers(Gf.PreviewItem);
         ApplyPreviewChangesToLive();
     }
@@ -1141,8 +1148,9 @@ public partial class FrmMain : Form
         Gf.LoadIndividualFormatData(Gf.OutputItem, Gf.PreviewItem.Format.FormatString);
         Gf.SetShowBackground(Gf.OutputItem, ref OutputScreen);
         SetItemFontSettings(Gf.OutputItem);
-        Gf.FormatDisplayLyrics(Gf.OutputItem, PrepareSlides: true, UseStoredSequence: true);
-        Gf.KeepSlideInRange(Gf.OutputItem); // (another font size can give a text another number of pages)
+        // Another font size, or the chords shown or hidden, can give a text other pages: the output stays on its line (a071).
+        Gf.FormatKeepingShownLine(Gf.OutputItem);
+        Gf.KeepSlideInRange(Gf.OutputItem);
         ShowSlide(Gf.OutputItem, ImageTransitionControl.TransitionAction.None);
         FormatLyricsContainers(Gf.OutputItem);
         if (!Gf.Show.Running)

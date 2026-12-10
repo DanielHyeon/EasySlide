@@ -610,12 +610,6 @@ namespace Axicultus;
 			return slideShown;
 		}
 
-		private void ShowSong(SongSettings InItem, int StartingSlide, ImageTransitionControl.TransitionAction TransitionAction)
-		{
-			InItem.CurSlide = StartingSlide;
-			RefreshSlidesFonts(InItem, TransitionAction);
-		}
-
 		private bool RefreshSlidesFonts(SongSettings InItem, ImageTransitionControl.TransitionAction TransitionAction)
 		{
 			Gf.FormatText(InItem, Gf.ListFormat.PanelBackColour, Gf.ListFormat.PanelBackColourTransparent, Gf.ListFormat.PanelTextColour, Gf.ListFormat.PanelTextColourAsRegion1, InItem.UseDefaultFormat);

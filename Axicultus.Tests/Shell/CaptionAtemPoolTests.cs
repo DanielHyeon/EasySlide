@@ -18,6 +18,7 @@ namespace Axicultus.Wpf.Tests.Shell;
 /// premultiplied, at the ATEM's size), what the session hands the media pool output (the page, the deck's neighbours, on air
 /// with the caption), the kept choices, and the caption tab and settings window. The ATEM is AtemStillOutputTests' fake.
 /// </summary>
+[Collection("WPF Application")] // loads caption XAML the caption tab tests load too (see WpfApplicationCollection)
 public sealed class CaptionAtemPoolTests
 {
     private const int Width = 1920, Height = 1080;

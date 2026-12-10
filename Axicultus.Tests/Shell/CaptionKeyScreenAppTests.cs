@@ -18,6 +18,7 @@ namespace Axicultus.Wpf.Tests.Shell;
 /// a053 review: what the WPF app gives the key screen (where it shows outputs, when it looks again). The displays are made
 /// up and far off every real screen.
 /// </summary>
+[Collection("WPF Application")] // loads caption XAML the caption tab tests load too (see WpfApplicationCollection)
 public sealed class CaptionKeyScreenAppTests
 {
     private static readonly OutputDisplay Audience = new(@"\\.\DISPLAY2", "audience", -29360, -30000, 640, 360, 1);

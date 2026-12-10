@@ -300,7 +300,8 @@ namespace Axicultus;
 		private void ToggleShowNotations()
 		{
 			Gf.Show.NotationsToggled = ((Gf.Show.NotationsToggled <= 0) ? 1 : 0);
-			ShowSong(Gf.LiveItem, 1, ImageTransitionControl.TransitionAction.None);
+			Gf.FormatKeepingShownLine(Gf.LiveItem); // a071: the slides are cut again; the show stays on its line
+			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
 		}
 
 		private void ToggleInterlace()
