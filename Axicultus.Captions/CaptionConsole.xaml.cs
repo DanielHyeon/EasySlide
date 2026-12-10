@@ -389,14 +389,19 @@ public partial class CaptionConsole : UserControl
         }
     }
 
+    /// <summary>Asks whether to recover, over the window given (null: the window in use). A test answers in its place.</summary>
+    internal Func<Window?, bool> AskRecover = owner =>
+    {
+        string ask = CaptionText.Get("CaptionConsole", "RecoverConfirm"), title = CaptionText.Get("CaptionConsole", "RecoverTitle");
+        return MessageBoxResult.Yes == (owner == null ? MessageBox.Show(ask, title, MessageBoxButton.YesNo, MessageBoxImage.Question)
+            : MessageBox.Show(owner, ask, title, MessageBoxButton.YesNo, MessageBoxImage.Question));
+    };
+
     private async void Recover(object sender, RoutedEventArgs e)
     {
         if (_editor.IsRestoring || _recoverable is not { } saved) return;
-        string ask = CaptionText.Get("CaptionConsole", "RecoverConfirm"), title = CaptionText.Get("CaptionConsole", "RecoverTitle");
         // (asked from the tab, the settings window is hidden: owned by it, the question would leave the main window free)
-        var answer = Settings.IsVisible ? MessageBox.Show(Settings, ask, title, MessageBoxButton.YesNo, MessageBoxImage.Question)
-            : MessageBox.Show(ask, title, MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (answer != MessageBoxResult.Yes) return;
+        if (!AskRecover(Settings.IsVisible ? Settings : null)) return;
         // (a button's handler: whatever the restore runs into is told, never left to end the app)
         try { await RestoreAsync(saved); }
         catch (Exception ex)

@@ -69,6 +69,7 @@ internal sealed class FakeCaptionHost : ICaptionHost
         Raise(CaptionHostChange.OutputPages);
     }
 
+    public Axicultus.Atem.AtemCameraSwitch? Atem { get; set; }
     public Func<int, Task>? Step; // the host's own step of its output (null: it cannot step)
     public Exception? Throws; // thrown by CanStepOutput and SendPicked (a host that fails there)
     public bool CanStepOutput(int direction) => Throws is { } error ? throw error : Step != null;

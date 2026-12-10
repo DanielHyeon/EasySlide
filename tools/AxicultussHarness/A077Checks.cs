@@ -77,6 +77,18 @@ internal static partial class Program
         A077(SlidesRowMenu(form) is { Checked: true } && slides.Visible && grip.Visible,
             $"started with the slides row saved as on: menu {SlidesRowMenu(form)?.Checked}, row {slides.Visible}, grip {grip.Visible}");
         GalleryShot(form, "FrmMain-a077-after-restart", "a077: started with the slides row saved as on");
+
+        // The captions stopped while their tab is shown (as when another worship list's tab cannot be made): the ATEM row's
+        // dot, hidden for the tab's chip, comes back with the live column. Last: the captions are gone for this run.
+        Stage("a077 captions stopped");
+        var row = Field<Axicultus.Atem.AtemCameraSwitch>(form, "_atem")?.Row;
+        Field<ToolStripItem[]>(form, "_captionMenu")![1].PerformClick();
+        await Settle(1000);
+        bool hidden = form.CaptionTabShown && row is { StatusDotShown: false };
+        Call(form, "StopCaptions");
+        await Settle(800);
+        A077(hidden && row is { StatusDotShown: true } && Field<SplitContainer>(form, "splitContainerOutput")!.Visible && form.CaptionTab == null,
+            $"the captions stopped under their tab: the live column is back with the ATEM dot (hidden before {hidden}, shown now {row?.StatusDotShown}, tab {form.CaptionTab != null})");
     }
 
     // The slides row turned off again (the default, as the run leaves it): no row, the live picture fitted again, the worship

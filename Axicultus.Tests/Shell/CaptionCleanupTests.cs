@@ -254,6 +254,54 @@ public sealed partial class CaptionConsoleTests
         Assert.Equal(CaptionText.Get("CaptionConsole", "StepLastSlide"), console.StepProblemText);
     });
 
+    // a077 review: "recover" on the tab asks over the window in use, never over the hidden settings window (it would leave the
+    // main window free behind the question); from the open settings window, over that one.
+    [Fact]
+    public Task TheRecoverQuestionIsNotOwnedByTheHiddenSettingsWindow() => FakeCaptionHost.WithConsole(async (console, _, host, _) =>
+    {
+        await Pump(console, 200);
+        typeof(CaptionConsole).GetField("_recoverable", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(console, new CaptionRecovery(1, 1, host.PlanName, "draft", null, 1, "", [], [], [], -1));
+        var owners = new System.Collections.Generic.List<Window?>();
+        console.AskRecover = owner => { owners.Add(owner); return false; };
+        console.Settings.ShowActivated = false;
+        console.Settings.Show();
+        Click(console.RecoverNowButton);
+        console.Settings.Close(); // (hidden: it goes with the tab)
+        Assert.False(console.Settings.IsVisible);
+        Click(console.RecoverNowButton);
+        Assert.Equal([console.Settings, null], owners);
+    });
+
+    // a077 review: another worship list makes a new tab: an ATEM settings window left open holds the new tab's card.
+    [Fact]
+    public Task AnOpenAtemWindowGetsTheNewTabsCard() => FakeCaptionHost.WithConsole(async (console, session, host, directory) =>
+        {
+            using var atem = new Axicultus.Atem.AtemCameraSwitch(directory.FullName, (_, _) => { }, null, _ => null)
+                { ShowSettings = window => { window.ShowActivated = false; window.Show(); } };
+            host.Atem = atem;
+            host.Raise(CaptionHostChange.Atem);
+            atem.OpenSettings();
+            var window = Assert.IsType<Axicultus.Atem.AtemSettingsWindow>(atem.SettingsWindow);
+            Assert.Same(console.AtemCard, window.Section);
+            console.EndSession(planChanged: true);
+            using var server = new CaptionBroadcastServer(session, 0);
+            using var store = new CaptionRecoveryStore(System.IO.Path.Combine(directory.FullName, "second"));
+            using var obs = new ObsOperator(directory.FullName, console.Dispatcher);
+            var next = new CaptionConsole(host, session, server, store, obs, () => []);
+            try
+            {
+                await Pump(next, 100);
+                Assert.Same(next.AtemCard, window.Section);
+            }
+            finally
+            {
+                next.EndSession();
+                window.Close();
+            }
+        },
+        keyScreen: session => new CaptionKeyScreen(session, () => null, () => [], null, () => [CaptionKeyScreenTests.Operator], _ => new NoWindow()));
+
     private sealed class NoWindow : System.IDisposable
     {
         public void Dispose() { }
