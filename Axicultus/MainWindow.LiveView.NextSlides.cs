@@ -12,6 +12,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using Axicultus.Core;
 using Axicultus.Wpf.Rendering;
 using Axicultus.Wpf.Shell;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -56,6 +57,9 @@ public partial class MainWindow
 
     /// <summary>The longest one slide of the last item took to draw (a key pressed meanwhile waits for it at most).</summary>
     internal TimeSpan NextSlidesLongestDraw { get; private set; }
+
+    /// <summary>The last item's fill in detail (a070, the harness reports it).</summary>
+    internal NextSlidesTimes NextSlidesTimes { get; private set; } = new() { Visible = TimeSpan.Zero };
 
     internal bool IsDrawingNextSlides => _nextSlidesJob != null;
 
@@ -245,6 +249,7 @@ public partial class MainWindow
         StopNextSlides(); // (what it drew stays in the cache)
         _nextSlidesKey = key;
         NextSlidesFillTime = TimeSpan.Zero;
+        NextSlidesTimes = new() { Visible = TimeSpan.Zero };
         _nextSlideThumbs.Clear();
         if (pages.Count == 0)
         {
@@ -256,8 +261,10 @@ public partial class MainWindow
         }
         var pictures = CachedNextSlides(key, pages.Count);
         for (int i = 0; i < pages.Count; i++) _nextSlideThumbs.Add(new NextSlideThumb(pages[i].PageIndex) { Image = pictures[i] });
+        NextSlidesTimes.FromCache = !pictures.Contains(null);
         if (!pictures.Contains(null)) return;
         NextSlidesFillTime = null;
+        NextSlidesTimes.Visible = null;
         NextSlidesLongestDraw = TimeSpan.Zero;
         var sample = new OutputWindowViewModel(_outputRenderer, _settings);
         _nextSlidesJob = new NextSlidesJob(item, [.. pages.Select(page => page.PageIndex)], pictures, sample, NextSlideScene(sample));
@@ -323,10 +330,16 @@ public partial class MainWindow
         }
         var took = Stopwatch.GetElapsedTime(started);
         if (took > NextSlidesLongestDraw) NextSlidesLongestDraw = took;
+        var times = NextSlidesTimes;
+        long shown = Stopwatch.GetTimestamp();
         if (index < _nextSlideThumbs.Count && _nextSlideThumbs[index].PageIndex == job.Pages[index]) _nextSlideThumbs[index].Image = job.Pictures[index];
+        times.Show += Stopwatch.GetElapsedTime(shown);
+        times.Drawn++;
+        if (times.Visible == null && NextSlideInView(job.Pictures) < 0) times.Visible = job.Clock.Elapsed;
     }
 
-    private int NextSlideToDraw(ImageSource?[] pictures)
+    // The first slide in view not drawn yet, or -1.
+    private int NextSlideInView(ImageSource?[] pictures)
     {
         var view = new Rect(0, 0, nextSlidesScroll.ViewportWidth, nextSlidesScroll.ViewportHeight);
         for (int i = 0; i < pictures.Length; i++)
@@ -335,6 +348,13 @@ public partial class MainWindow
             var bounds = container.TransformToAncestor(nextSlidesScroll).TransformBounds(new Rect(container.RenderSize));
             if (bounds.IntersectsWith(view)) return i;
         }
+        return -1;
+    }
+
+    private int NextSlideToDraw(ImageSource?[] pictures)
+    {
+        int inView = NextSlideInView(pictures);
+        if (inView >= 0) return inView;
         int from = Math.Max(0, _nextSlideThumbs.ToList().FindIndex(thumb => thumb.IsCurrent));
         for (int n = 0; n < pictures.Length; n++)
         {
@@ -347,6 +367,7 @@ public partial class MainWindow
     // The page drawn as the preview draws it (RefreshSample), at the thumbnail's pixel size.
     private ImageSource DrawSlidePicture(NextSlidesJob job, int page)
     {
+        long started = Stopwatch.GetTimestamp();
         FitSample(job.Sample);
         job.Sample.ApplySession(SampleSnapshot(_viewModel.ProjectPreviewLyricsPage(job.Item, page)));
         double sceneHeight = Math.Max(1, _viewModel.SampleScreenHeight);
@@ -355,6 +376,8 @@ public partial class MainWindow
         scene.Measure(new Size(960, sceneHeight));
         scene.Arrange(new Rect(0, 0, 960, sceneHeight));
         scene.UpdateLayout();
+        NextSlidesTimes.Draw += Stopwatch.GetElapsedTime(started);
+        started = Stopwatch.GetTimestamp();
         var dpi = VisualTreeHelper.GetDpi(this);
         int height = Math.Max(1, (int)Math.Round((NextSlideHeight - 6) * dpi.DpiScaleY));
         int width = Math.Max(1, (int)Math.Round(height * 960 / sceneHeight));
@@ -362,6 +385,7 @@ public partial class MainWindow
         var bitmap = new RenderTargetBitmap(width, height, 96.0 * width / 960, 96.0 * height / sceneHeight, PixelFormats.Pbgra32);
         bitmap.Render(scene);
         bitmap.Freeze();
+        NextSlidesTimes.Shrink += Stopwatch.GetElapsedTime(started);
         return bitmap;
     }
 

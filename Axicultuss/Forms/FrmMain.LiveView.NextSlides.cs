@@ -8,6 +8,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Windows.Forms;
+using Axicultus.Core;
 using Axicultus.Localization;
 using Axicultus.Module;
 using Axicultus.Util;
@@ -50,6 +51,9 @@ public partial class FrmMain
     /// <summary>The longest one slide of the last item took to draw (a key pressed meanwhile waits for it at most; the
     /// harness reports it).</summary>
     internal TimeSpan NextSlidesLongestDraw { get; private set; }
+
+    /// <summary>The last item's fill in detail (a070, the harness reports it).</summary>
+    internal NextSlidesTimes NextSlidesTimes { get; private set; } = new() { Visible = TimeSpan.Zero };
 
     internal int NextSlideRows => _nextSlideRows;
 
@@ -246,6 +250,7 @@ public partial class FrmMain
         StopNextSlides(); // (what it drew stays in the cache)
         _nextSlidesKey = key;
         NextSlidesFillTime = TimeSpan.Zero; // nothing to draw (drawn before, or a PowerPoint item's own pictures)
+        NextSlidesTimes = new() { Visible = TimeSpan.Zero };
         int count = key == "" ? 0 : preview.TotalSlides;
         string[] paths;
         if (count == 0) paths = [];
@@ -262,9 +267,11 @@ public partial class FrmMain
             var entry = CachedNextSlides(key, count);
             paths = entry.Paths;
             _nextSlideSize = NextSlideSize(OutputSlideSize());
+            NextSlidesTimes.FromCache = !paths.Contains(null);
             if (paths.Contains(null))
             {
                 NextSlidesFillTime = null;
+                NextSlidesTimes.Visible = null;
                 NextSlidesLongestDraw = TimeSpan.Zero;
                 _nextSlidesJob = new NextSlidesJob(entry, preview.CopyForDrawing());
             }
@@ -433,14 +440,30 @@ public partial class FrmMain
             if (took > NextSlidesLongestDraw) NextSlidesLongestDraw = took;
         }
         if (job != _nextSlidesJob) job.Dispose(); // replaced (or stopped) while it drew: released now
-        else if (index < _nextSlides.Controls.Count) ShowNextSlide(index, paths[index], Math.Max(1, _nextSlidesSelected));
+        else
+        {
+            var times = NextSlidesTimes;
+            long shown = Stopwatch.GetTimestamp();
+            if (index < _nextSlides.Controls.Count) ShowNextSlide(index, paths[index], Math.Max(1, _nextSlidesSelected));
+            times.Show += Stopwatch.GetElapsedTime(shown);
+            times.Drawn++;
+            if (times.Visible == null && NextSlideInView(paths) < 0) times.Visible = job.Clock.Elapsed;
+        }
     }
 
-    private int NextSlideToDraw(string[] paths)
+    // The first slide in view not drawn yet, or -1.
+    private int NextSlideInView(string[] paths)
     {
         var view = _nextSlides.ClientRectangle;
         for (int i = 0; i < paths.Length && i < _nextSlides.Controls.Count; i++)
             if (paths[i] == null && _nextSlides.Controls[i].Bounds.IntersectsWith(view)) return i;
+        return -1;
+    }
+
+    private int NextSlideToDraw(string[] paths)
+    {
+        int inView = NextSlideInView(paths);
+        if (inView >= 0) return inView;
         int from = Math.Clamp(_nextSlidesSelected - 1, 0, Math.Max(0, paths.Length - 1));
         for (int n = 0; n < paths.Length; n++)
         {
@@ -456,24 +479,31 @@ public partial class FrmMain
     {
         var item = job.Item;
         var screen = job.Screen;
+        var times = NextSlidesTimes;
+        long started = Stopwatch.GetTimestamp();
         if (!job.BackgroundSet) Gf.SetDefaultBackScreen(ref screen);
         item.CurSlide = slide;
         item.FirstShowing = false; // no reference alert (it runs a timer on the screen)
         bool drawn = Gf.ShowDBSlide(item, ref screen, DoActiveIndicator: false, ImageTransitionControl.TransitionAction.None, RedoBackground: !job.BackgroundSet);
         job.BackgroundSet = true;
+        times.Draw += Stopwatch.GetElapsedTime(started);
         if (!drawn || screen.NewCombinedImage is not Image picture || picture.Width < 1 || picture.Height < 1) return "";
         int width = Math.Min(picture.Width, 2 * _nextSlideSize.Width);
         int height = Math.Max(1, (int)((long)width * picture.Height / picture.Width));
         string path = $"{Gf.SessionTempPath}~NextSlide{job.Entry.Serial}-{slide}.jpg";
         using (var small = new Bitmap(width, height, PixelFormat.Format24bppRgb))
         {
+            started = Stopwatch.GetTimestamp();
             using (var g = Graphics.FromImage(small))
             {
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 g.DrawImage(picture, new Rectangle(0, 0, width, height));
             }
+            times.Shrink += Stopwatch.GetElapsedTime(started);
+            started = Stopwatch.GetTimestamp();
             small.Save(path, ImageFormat.Jpeg);
+            times.Save += Stopwatch.GetElapsedTime(started);
         }
         return path;
     }

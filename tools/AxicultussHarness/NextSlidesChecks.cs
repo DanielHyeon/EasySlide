@@ -189,6 +189,8 @@ internal static partial class Program
                 form.OpenSearchHit(send: false);
                 return await Until(() => Gf.PreviewItem is { Type: "B", Source: ItemSource.HolyBible } && NextKey() != keyBefore, 10_000);
             }
+            if (await Chapter("시 23") && await Filled())
+                Log("LIVEVIEW", $"NOTE timing: '시 23' ({Gf.PreviewItem.TotalSlides} slides) filled in {form.NextSlidesFillTime?.TotalMilliseconds:0} ms: {form.NextSlidesTimes.Describe(form.NextSlidesFillTime)}");
             bool psalm = await Chapter("시 119");
             bool psalmFilled = await Filled();
             double fill = form.NextSlidesFillTime?.TotalMilliseconds ?? -1, longest = form.NextSlidesLongestDraw.TotalMilliseconds;
@@ -196,7 +198,7 @@ internal static partial class Program
             bool psalmCounted = psalm && psalmFilled && Canvases().Length == psalmSlides && Drawn();
             await Settle(300);
             GalleryShot(form, "FrmMain-a066-rows-chapter", "a066: '시 119' in the preview: its slides in the row (scrolled sideways)");
-            Log("LIVEVIEW", $"NOTE timing: '시 119' ({psalmSlides} slides) filled in {fill:0} ms, the longest slide {longest:0} ms");
+            Log("LIVEVIEW", $"NOTE timing: '시 119' ({psalmSlides} slides) filled in {fill:0} ms, the longest slide {longest:0} ms: {form.NextSlidesTimes.Describe(form.NextSlidesFillTime)}");
             Ok(psalmCounted && longest < 250,
                 $"'시 119' in the preview: {Canvases().Length} thumbnails for its {psalmSlides} slides, all drawn ({psalmCounted}) in {fill:0} ms; one slide took at most " +
                 $"{longest:0} ms (a key waits for one slide at most)");

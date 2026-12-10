@@ -262,6 +262,8 @@ internal static partial class Program
             await Settle(500);
             return _vm.PreviewPanelItem is { } preview && LiveItemKindMatcher.IsBible(preview.Kind);
         }
+        if (await Chapter("시 23") && await Filled())
+            Log("LIVEVIEW", $"NOTE timing: '시 23' ({_vm.PreviewLyricsPages.Count} slides) filled in {_main.NextSlidesFillTime?.TotalMilliseconds:0} ms: {_main.NextSlidesTimes.Describe(_main.NextSlidesFillTime)}");
         if (await Chapter("시 119"))
         {
             bool psalmFilled = await Filled();
@@ -269,7 +271,7 @@ internal static partial class Program
             int psalmSlides = _vm.PreviewLyricsPages.Count;
             bool psalmCounted = psalmFilled && Items().Count == psalmSlides && psalmSlides > 10 && Drawn();
             SaveWindowPicture(_main, "liveview-next-chapter.png");
-            Log("LIVEVIEW", $"NOTE timing: '시 119' ({psalmSlides} slides) filled in {fill:0} ms, the longest slide {longest:0} ms");
+            Log("LIVEVIEW", $"NOTE timing: '시 119' ({psalmSlides} slides) filled in {fill:0} ms, the longest slide {longest:0} ms: {_main.NextSlidesTimes.Describe(_main.NextSlidesFillTime)}");
             Check(psalmCounted && longest < 250,
                 $"'시 119' in the preview: {Items().Count} thumbnails for its {psalmSlides} slides, all drawn ({psalmCounted}) in {fill:0} ms; " +
                 $"one slide took at most {longest:0} ms (a key waits for one slide at most)");
