@@ -359,6 +359,21 @@ internal static partial class Program
                             Check(two && one && Kept() == before,
                                 $"a076: under the caption tab the slides go to two rows (the tab {tabHeight} -> shorter: {two}; {twoRows}) and back to one ({one}: tab {tabHost.Height}), " +
                                 $"the hidden output column keeping the tab's bounds, nothing else changed: " + State());
+                            // a076: the fit asked for behind the caption tab waits for the live tab, which then gets one fit.
+                            var holder = Field<Control>(form, "OutputHolder")!;
+                            var outputBottom = Field<Control>(form, "panelOutputBottom")!;
+                            bool pending = Field<bool>(form, "_fitOutputWhenShown");
+                            tabItem.PerformClick(); // the live tab
+                            await Settle(600);
+                            bool done = !Field<bool>(form, "_fitOutputWhenShown");
+                            bool fitted = holder.Width >= outputBottom.Width * 18 / 20 - 2
+                                || outputColumn.SplitterDistance <= Math.Max(outputColumn.Panel1MinSize, form.LogicalToDeviceUnits(180)) + 1;
+                            string liveFit = $"picture {holder.Width} of {outputBottom.Width}, lyrics {outputColumn.SplitterDistance}";
+                            tabItem.PerformClick(); // the caption tab again
+                            await Settle(600);
+                            Check(pending && done && fitted && form.CaptionTabShown,
+                                $"a076: the rows changed under the caption tab leave the hidden column's fit pending ({pending}); the live tab clears it ({done}) " +
+                                $"and shows the picture fitted ({fitted}: {liveFit}); back under the caption tab: " + State());
                         }
                     }
                     // the operator's next pick goes as before: the app's own click loads it into the preview, the tab sends it

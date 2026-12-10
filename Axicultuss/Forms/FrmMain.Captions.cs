@@ -214,8 +214,12 @@ public partial class FrmMain : ICaptionCommands
         _captionTabHost.Visible = captions;
         if (captions && !wasHidden) _outputTopWhenHidden = panelOutputTop.Size;
         splitContainerOutput.Visible = !captions;
-        // a076: the next slides' rows may have changed under the caption tab, while the hidden column was not laid out.
-        if (!captions && wasHidden) FitOutputPicture();
+        // a076: the next slides' rows changed under the caption tab: the live picture fitted to the column now shown.
+        if (!captions && _fitOutputWhenShown)
+        {
+            _fitOutputWhenShown = false;
+            FitOutputPicture();
+        }
         // The output column back at another size (the window changed while it was hidden): its deck's thumbnails, which
         // its own Resize handler skips while hidden, are laid out again for that size.
         if (!captions && wasHidden && panelOutputTop.Size != _outputTopWhenHidden && flowLayoutOutputPowerPoint.Visible)

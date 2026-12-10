@@ -41,6 +41,7 @@ public partial class FrmMain
     private string _liveViewKey, _nextKey;
     private int _nextThumbAge;
     private bool _previewIsLive; // the preview item is the output's (the rail's live mark)
+    private bool _fitOutputWhenShown; // FitOutputPicture asked for while the caption tab hid the output column (a076)
     private bool _worshipMode = true; // ModeEnableItems: the praise-book mode has no preview picture
     private readonly SendRepeatGuard _nextGuard = new(() => Environment.TickCount64), _previousGuard = new(() => Environment.TickCount64);
 
@@ -249,6 +250,12 @@ public partial class FrmMain
     // the picture as ResizeSampleScreen fits it to the whole width, the live lyrics list keeping at least 180 DIP.
     private void FitOutputPicture()
     {
+        // a076: the column hidden behind the caption tab (the next slides' rows changed there) is fitted when it shows again.
+        if (CaptionTabShown)
+        {
+            _fitOutputWhenShown = true;
+            return;
+        }
         var split = splitContainerOutput;
         if (split.Height <= 0 || panelOutputBottom.Width <= 0) return;
         int chrome = split.Panel2.Height - panelOutputBottom.Height; // the live tool row and the status row (the next slides and strip are under the column)
