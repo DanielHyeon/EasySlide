@@ -27,6 +27,26 @@ namespace Harness;
 
 internal static partial class Program
 {
+    // a076 (operator 2026-12-10): the strip's picture always shows, also with the slides and under the caption tab: the
+    // preview's scene through its brush (not the live picture), drawn (not one colour); hidden only with no preview item.
+    private static bool StripPictureShown(out string how)
+    {
+        var thumb = (FrameworkElement)_main.FindName("nextThumb");
+        var scene = _main.FindName("ClassicPreviewScene");
+        bool preview = thumb is Border { Child: System.Windows.Shapes.Rectangle { Fill: VisualBrush brush } } && ReferenceEquals(brush.Visual, scene);
+        if (_vm.PreviewPanelItem == null) { how = $"no preview item, picture {thumb.Visibility}"; return thumb.Visibility == Visibility.Hidden; }
+        int colours = 0;
+        if (thumb.IsVisible && thumb.ActualWidth > 0)
+        {
+            var picture = new FormatConvertedBitmap(Shrink(thumb, (int)thumb.ActualWidth, (int)thumb.ActualHeight), PixelFormats.Bgra32, null, 0);
+            var bytes = new byte[picture.PixelWidth * picture.PixelHeight * 4];
+            picture.CopyPixels(bytes, picture.PixelWidth * 4, 0);
+            colours = Enumerable.Range(0, bytes.Length / 4).Select(i => BitConverter.ToInt32(bytes, i * 4)).Distinct().Take(50).Count();
+        }
+        how = $"picture shown {thumb.IsVisible}, the preview's scene {preview}, {colours} colours";
+        return thumb.IsVisible && preview && colours > 1;
+    }
+
     // The mean difference per colour (0-255) between two pictures of the same pixel size (255 when they differ in size).
     private static double PictureDifference(BitmapSource a, BitmapSource b)
     {
@@ -130,8 +150,8 @@ internal static partial class Program
             Rect g = OnWindow(grip), s = OnWindow(scroll), n = OnWindow(strip);
             return Math.Abs(g.Bottom - s.Top) < 1 && Math.Abs(s.Bottom - n.Top) < 1;
         }
-        // The strip's buttons whole, inside the strip.
-        string Clipped() => string.Join("; ", new[] { "previousSend", "nextSend" }.Select(Named<FrameworkElement>)
+        // The strip's buttons whole, inside the strip, with its picture (a076: always shown) in it too.
+        string Clipped() => string.Join("; ", new[] { "previousSend", "nextSend", "nextThumb" }.Select(Named<FrameworkElement>)
             .Where(b => !b.IsVisible || !OnWindow(strip).Contains(OnWindow(b)) || b.ActualWidth + b.Margin.Left + b.Margin.Right < b.DesiredSize.Width - 0.5)
             .Select(b => $"{b.Name} {OnWindow(b)} in {OnWindow(strip)}"));
         async Task<bool> Filled(int timeout = 180_000)
@@ -168,13 +188,14 @@ internal static partial class Program
         await Settle(800);
         bool filled = await Filled();
         int count = _vm.PreviewLyricsPages.Count;
-        bool oneRow = _vm.NextSlideRows == 1 && grip.IsVisible && scroll.IsVisible && !thumb.IsVisible && grip.ActualHeight is > 7 and < 9
+        bool stripPictureOk = StripPictureShown(out string stripPicture);
+        bool oneRow = _vm.NextSlideRows == 1 && grip.IsVisible && scroll.IsVisible && stripPictureOk && grip.ActualHeight is > 7 and < 9
             && scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Auto && RowsInView() == 1 && Stacked();
         bool counted = filled && Items().Count == count && OneHighlighted() && Drawn();
         string clippedOne = Clipped();
         SaveWindowPicture(_main, "liveview-next-one-row.png");
         Check(oneRow && counted && clippedOne.Length == 0,
-            $"one row by default under the live picture, the grip over it and the strip under it, no strip thumbnail ({oneRow}: rows in view {RowsInView()}, " +
+            $"one row by default under the live picture, the grip over it and the strip under it with its picture ({stripPicture}) ({oneRow}: rows in view {RowsInView()}, " +
             $"grip {OnWindow(grip)}, slides {OnWindow(scroll)}, strip {OnWindow(strip)}); {Items().Count} thumbnails for {Item()}, drawn ({filled}, " +
             $"{_main.NextSlidesFillTime?.TotalMilliseconds:0} ms), page {Current() + 1} highlighted ({counted}); the strip's buttons whole ({clippedOne})");
 

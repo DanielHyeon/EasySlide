@@ -331,13 +331,13 @@ internal static partial class Program
         Call(form, "RefreshLiveView");
         Ok(on.Contains("라이브에 바로 반영") && badge.Text.Contains("송출 중 아님") && Key(Gf.OutputItem) == Row(0),
             $"the badge: '{on}' on the output's row, '{badge.Text}' on another row");
-        // 5.1: the strip shows the preview item (what F11 sends). a073: its pictures are the slides under the live picture,
-        // always shown on the live tab, so the strip has no thumbnail there.
+        // 5.1: the strip shows the preview item (what F11 sends), with its thumbnail also while the slides show (a076,
+        // operator 2026-12-10).
         var nextTitle = Field<Label>(form, "_nextTitle")!;
         var nextHead = Field<Label>(form, "_nextHead")!;
         var nextThumb = Field<PictureBox>(form, "_nextThumb")!;
-        Ok(nextTitle.Text.Contains(Gf.PreviewItem.Title) && nextHead.Text.Contains($"2/{list.Items.Count}") && !nextThumb.Visible,
-            $"the next strip shows the preview item: '{nextHead.Text}' '{nextTitle.Text}', no thumbnail on the live tab (shown {nextThumb.Visible})");
+        Ok(nextTitle.Text.Contains(Gf.PreviewItem.Title) && nextHead.Text.Contains($"2/{list.Items.Count}") && nextThumb.Visible && nextThumb.Image != null,
+            $"the next strip shows the preview item: '{nextHead.Text}' '{nextTitle.Text}', its thumbnail on the live tab too (a076: shown {nextThumb.Visible}, drawn {nextThumb.Image != null})");
 
         // 5.1: Shift+F11 sends the item before the output's.
         // a066: pressed twice at once, or held (its repeats), it sends one item.

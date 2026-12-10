@@ -170,8 +170,9 @@ internal static partial class Program
         var thumb = Named<FrameworkElement>("nextThumb");
         string Strip() => $"picture {thumb.Visibility} visible={thumb.IsVisible} strip visible={Named<FrameworkElement>("nextStrip").IsVisible} "
             + $"live column visible={Named<FrameworkElement>("ClassicOutputSlidePane").IsVisible} item=\"{_vm.PreviewPanelItem?.Title}\" next slides={Named<FrameworkElement>("nextSlidesScroll").IsVisible}";
-        Check(nextTitle.Text == _vm.PreviewPanelTitleText && !thumb.IsVisible && Named<FrameworkElement>("nextSlidesScroll").IsVisible,
-            $"the strip shows the picked row \"{nextTitle.Text}\", its slides above it, no picture ({Strip()}), heading \"{Named<TextBlock>("nextHeading").Text}\"");
+        bool stripPictureOk = StripPictureShown(out string stripPicture);
+        Check(nextTitle.Text == _vm.PreviewPanelTitleText && stripPictureOk && Named<FrameworkElement>("nextSlidesScroll").IsVisible,
+            $"the strip shows the picked row \"{nextTitle.Text}\", its slides above it, its picture too (a076: {stripPicture}; {Strip()}), heading \"{Named<TextBlock>("nextHeading").Text}\"");
         SaveWindowPicture(_main, "liveview-next.png");
         Press(Named<ButtonBase>("nextSend"));
         await Settle(3000);

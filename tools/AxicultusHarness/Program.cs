@@ -1391,8 +1391,9 @@ internal static partial class Program
         bool drawn = slidesRow != null && _main.NextSlidesFillTime != null && count >= 3 && Items().Count == count
             && Items().All(t => t.Image is System.Windows.Media.Imaging.BitmapSource);
         SaveWindowPicture(_main, "captiontab-a076-slides.png");
-        Check(console.IsVisible && Stacked() && !thumb.IsVisible && drawn,
-            $"a076: under the caption tab the grip and the slides lie over the next strip, no strip picture ({Rows()}); {Items().Count} thumbnails for " +
+        bool stripPicture = StripPictureShown(out string stripPictureHow);
+        Check(console.IsVisible && Stacked() && stripPicture && drawn,
+            $"a076: under the caption tab the grip and the slides lie over the next strip, the strip's picture the preview's ({stripPictureHow}; {Rows()}); {Items().Count} thumbnails for " +
             $"'{_vm.PreviewPanelItem?.Title}' ({count} pages), all drawn ({_main.NextSlidesFillTime?.TotalMilliseconds:0} ms)");
         if (!drawn) return;
 
@@ -1419,16 +1420,23 @@ internal static partial class Program
             $"(focusable {button.Focusable}, taken {keyboardTaken}) and changes nothing else (before '{Trim(before, 140)}', after '{Trim(after, 140)}')");
 
         double tab = host.ActualHeight;
+        // The strip whole with its picture: the buttons and the picture inside it, none narrower than it wants.
+        string StripClipped() => string.Join("; ", new[] { "previousSend", "nextSend", "nextThumb" }.Select(Named<FrameworkElement>)
+            .Where(b => !b.IsVisible || !OnWindow(strip).Contains(OnWindow(b)) || b.ActualWidth + b.Margin.Left + b.Margin.Right < b.DesiredSize.Width - 0.5)
+            .Select(b => $"{b.Name} {OnWindow(b)} in {OnWindow(strip)}")
+            .Append(StripPictureShown(out string how) ? "" : "strip picture: " + how).Where(text => text.Length > 0));
         _vm.NextSlideRows = 2;
         await Settle(700);
         bool two = Stacked() && host.ActualHeight < tab - 1 && scroll.VerticalScrollBarVisibility == ScrollBarVisibility.Auto;
-        string twoRows = Rows();
+        string twoRows = Rows(), clippedTwo = StripClipped();
         SaveWindowPicture(_main, "captiontab-a076-two-rows.png");
         _vm.NextSlideRows = 1;
         await Settle(700);
         bool one = Stacked() && Math.Abs(host.ActualHeight - tab) < 1 && scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Auto;
-        Check(two && one && Kept() == before,
-            $"a076: under the caption tab the slides go to two rows, the tab {tab:0} DIP -> shorter ({two}: {twoRows}), and back to one ({one}: tab {host.ActualHeight:0} DIP), nothing else changed");
+        string clippedOne = StripClipped();
+        Check(two && one && Kept() == before && clippedTwo.Length == 0 && clippedOne.Length == 0,
+            $"a076: under the caption tab the slides go to two rows, the tab {tab:0} DIP -> shorter ({two}: {twoRows}), and back to one ({one}: tab {host.ActualHeight:0} DIP), " +
+            $"the strip whole with its picture at both (two '{clippedTwo}', one '{clippedOne}'), nothing else changed");
 
         // a076: the refit those rows asked for behind the caption tab is done when the live tab shows: the same fit the same
         // row change on the live tab gives. The live list's rows are put back after.

@@ -54,8 +54,9 @@ internal static partial class Program
         var sceneHost = Named<FrameworkElement>("PreviewSceneHost");
         var scene = Named<FrameworkElement>("ClassicPreviewScene");
         var gone = new[] { "PreviewSplit", "previewRail", "previewToggle", "previewPeekFrame", "ClassicPreviewColumn", "Menu_PreviewPane" }.Where(n => _main.FindName(n) != null).ToList();
+        bool stripPictureOk = StripPictureShown(out string stripPicture);
         bool column = gone.Count == 0 && outputHost.ActualWidth >= console.ActualWidth - 1 && sceneHost.ActualWidth == 0 && scene.ActualWidth == 960
-            && Named<FrameworkElement>("nextSlidesScroll").IsVisible && !Named<FrameworkElement>("nextThumb").IsVisible;
+            && Named<FrameworkElement>("nextSlidesScroll").IsVisible && stripPictureOk;
         bool panelBefore = _vm.IsItemSettingsPanelShown, savedBefore = settings.Get(AxicultusSettingKeys.MainPreviewPaneShown);
         bool taken = _main.TryHandlePeekKey(Key.OemOpenBrackets, ModifierKeys.Control);
         await Settle(500);
@@ -63,7 +64,7 @@ internal static partial class Program
         SaveWindowPicture(_main, "liveview-a073.png");
         Check(column && nothing,
             $"no preview column (left: {string.Join(", ", gone)}); the live column {outputHost.ActualWidth:0} of {console.ActualWidth:0} DIP; the preview picture " +
-            $"{scene.ActualWidth:0}x{scene.ActualHeight:0} DIP in a {sceneHost.ActualWidth:0} DIP host; the next slides shown, no strip picture ({column}); " +
+            $"{scene.ActualWidth:0}x{scene.ActualHeight:0} DIP in a {sceneHost.ActualWidth:0} DIP host; the next slides shown, the strip picture too (a076: {stripPicture}) ({column}); " +
             $"Ctrl+[ taken and nothing changed ({nothing})");
 
         // ---- D1: the Output menu's three send ways, the same under ▾, and F8 ----
