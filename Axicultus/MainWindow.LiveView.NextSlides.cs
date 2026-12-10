@@ -27,6 +27,7 @@ public sealed partial class NextSlideThumb(int pageIndex) : ObservableObject
     public int SlideNumber => PageIndex + 1;
     [ObservableProperty] private ImageSource? _image;
     [ObservableProperty] private bool _isCurrent;
+    public string VerseMark { get; init; } = ""; // a073 D5 (VerseMarks)
 }
 
 // a066 (a065 mirror, FrmMain.LiveView.NextSlides.cs): with the preview column collapsed, the preview item's slides as
@@ -180,6 +181,36 @@ public partial class MainWindow
 
     private void NextSlide_Click(object sender, RoutedEventArgs e) => PickNextSlide(sender, twice: false);
 
+    // a073 D6: the slide 320 DIP wide in the thumbnail's tooltip. A text page is drawn again at that size (the row's
+    // pictures are drawn at the thumbnail's pixels); a deck's slide and an item's own picture are shown as they are.
+    internal const double NextSlideZoomWidth = 320;
+
+    private void NextSlide_ToolTipOpening(object sender, ToolTipEventArgs e)
+    {
+        if (sender is not FrameworkElement { ToolTip: ToolTip { Content: Panel { Children: [Image zoom, ..] } } } button) return;
+        var pages = _viewModel.PreviewLyricsPages;
+        zoom.Source = button.DataContext switch
+        {
+            NextSlideThumb page when pages.Count > 0 && _viewModel.PreviewPanelItem is { } item && pages.Any(p => p.PageIndex == page.PageIndex)
+                => DrawZoomedSlide(item, pages, page.PageIndex),
+            NextSlideThumb picture => picture.Image,
+            PowerPointSlideThumbnail slide => slide.Image,
+            _ => null,
+        };
+    }
+
+    private ImageSource? DrawZoomedSlide(LiveQueueItem item, IReadOnlyList<OperatorLyricsPageCard> pages, int page)
+    {
+        var job = NewNextSlidesJob(item, pages, new ImageSource?[pages.Count], new NextSlidesTimes());
+        try { return DrawSlidePicture(job, page, NextSlideZoomWidth * Math.Max(1, _viewModel.SampleScreenHeight) / 960); }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException or OutOfMemoryException)
+        {
+            Debug.WriteLine($"Slide {page + 1} not drawn big: {error.Message}");
+            return null;
+        }
+        finally { job.Sample.Dispose(); }
+    }
+
     private void NextSlide_DoubleClick(object sender, MouseButtonEventArgs e)
     {
         PickNextSlide(sender, twice: true);
@@ -275,7 +306,8 @@ public partial class MainWindow
             return;
         }
         var pictures = CachedNextSlides(key, pages.Count);
-        for (int i = 0; i < pages.Count; i++) _nextSlideThumbs.Add(new NextSlideThumb(pages[i].PageIndex) { Image = pictures[i] });
+        for (int i = 0; i < pages.Count; i++)
+            _nextSlideThumbs.Add(new NextSlideThumb(pages[i].PageIndex) { Image = pictures[i], VerseMark = VerseMarks.ForHeading(pages[i].SectionHeading) });
         NextSlidesTimes.FromCache = !pictures.Contains(null);
         if (!pictures.Contains(null)) return;
         NextSlidesFillTime = null;
@@ -438,7 +470,7 @@ public partial class MainWindow
     }
 
     // The page drawn as the preview draws it (RefreshSample), at the thumbnail's pixel size.
-    private ImageSource DrawSlidePicture(NextSlidesJob job, int page)
+    private ImageSource DrawSlidePicture(NextSlidesJob job, int page, double shownHeight = NextSlideHeight - 6)
     {
         long started = Stopwatch.GetTimestamp();
         FitSample(job.Sample);
@@ -452,7 +484,7 @@ public partial class MainWindow
         job.Times.Draw += Stopwatch.GetElapsedTime(started);
         started = Stopwatch.GetTimestamp();
         var dpi = VisualTreeHelper.GetDpi(this);
-        int height = Math.Max(1, (int)Math.Round((NextSlideHeight - 6) * dpi.DpiScaleY));
+        int height = Math.Max(1, (int)Math.Round(shownHeight * dpi.DpiScaleY));
         int width = Math.Max(1, (int)Math.Round(height * 960 / sceneHeight));
         // Drawn at a lower resolution: the 960-wide scene comes out at the thumbnail's pixels.
         var bitmap = new RenderTargetBitmap(width, height, 96.0 * width / 960, 96.0 * height / sceneHeight, PixelFormats.Pbgra32);

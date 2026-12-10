@@ -26,7 +26,7 @@ public partial class FrmMain
 
     private Panel _settingsPanel, _settingsHeader, _settingsTabs, _settingsRail, _settingsRailLive, _settingsRailTitle;
     private Panel _previewRail, _previewRailTitle, _nextStrip, _nextText;
-    private Label _settingsItemName, _liveBadge, _nextHead, _nextTitle;
+    private Label _settingsItemName, _liveBadge, _nextHead, _nextTitle, _nextPosition;
     private Button _settingsToggle, _settingsEdit, _previewToggle, _nextSend, _previousSend, _railToOutput, _railToOutputMoveNext, _railToLive;
     private PictureBox _nextThumb;
     private ToolStripMenuItem Menu_ItemSettingsPanel, Menu_PreviewPane, Menu_SendPreviousItem;
@@ -400,8 +400,12 @@ public partial class FrmMain
         // Two lines: "Next · 2/5" (or "Live now · 2/5" in the live colour) over the title.
         _nextHead = new Label { Name = "nextHead", Dock = DockStyle.Top, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.BottomLeft, Padding = new Padding(side, 0, 0, 0) };
         _nextTitle = new Label { Name = "nextTitle", Dock = DockStyle.Fill, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.TopLeft, Padding = new Padding(side, 0, 0, 0) };
+        // a073 D7: the preview slide's position right of the title (the kind and status in the title's tooltip).
+        _nextPosition = new Label { Name = "nextPosition", Dock = DockStyle.Right, AutoSize = true, UseMnemonic = false, Padding = new Padding(side, 0, 0, 0) };
+        var titleRow = new Panel { Name = "nextTitleRow", Dock = DockStyle.Fill };
+        titleRow.Controls.AddRange([_nextTitle, _nextPosition]);
         _nextText = new Panel { Name = "nextText", Dock = DockStyle.Fill };
-        _nextText.Controls.AddRange([_nextTitle, _nextHead]);
+        _nextText.Controls.AddRange([titleRow, _nextHead]);
         _nextText.Resize += (_, _) => _nextHead.Height = _nextText.ClientSize.Height / 2;
         _nextSend = StripButton("nextSend", UiText.Get(nameof(FrmMain), "NextSendButton"));
         _nextSend.Click += (_, _) => Guard("send the next item", () => Menu_PreviewGoLiveNext_Click(_nextSend, EventArgs.Empty));
@@ -489,6 +493,11 @@ public partial class FrmMain
         _nextHead.ForeColor = live ? LiveTextColour : IsModernUiActive ? ModernUiPalette.TextSecondary : SystemColors.ControlText;
         _nextHead.Font = live ? _liveBadge.Font : null;
         _nextTitle.Text = preview.Title;
+        string slide = NextSlidePosition(preview.CurSlide, preview.TotalSlides);
+        _nextPosition.Text = slide;
+        _nextPosition.ForeColor = IsModernUiActive ? ModernUiPalette.TextSecondary : SystemColors.GrayText;
+        toolTip1.SetToolTip(_nextTitle, preview.ItemID == "" ? null : $"{NextKindText(preview.Type)} · "
+            + (slide == "" ? UiText.Get(nameof(FrmMain), "PanelSelected") : UiText.Format(nameof(FrmMain), "PanelSelectedAt", slide)));
         _nextSend.Text = UiText.Get(nameof(FrmMain), live ? "SendAgainButton" : "NextSendButton");
         _nextSend.Enabled = preview.ItemID != "";
         if (NextSlidesShown && !CaptionTabShown)
@@ -508,6 +517,20 @@ public partial class FrmMain
         if (_nextThumb.Image == null) thumb.Dispose();
         old?.Dispose();
     }
+
+    /// <summary>a073 D7: "n/m" for an item of more than one slide (as the WPF app's PreviewNavigationPositionLabel), else "".</summary>
+    internal static string NextSlidePosition(int current, int total) => total > 1 && current >= 1 ? $"{Math.Min(current, total)}/{total}" : "";
+
+    // The item's kind as the WPF app names it (MainViewModel.BuildPanelSourceText).
+    private static string NextKindText(string type) => type switch
+    {
+        "D" => UiText.Get(nameof(FrmMain), "KindSong"),
+        "B" => UiText.Get(nameof(FrmMain), "KindBible"),
+        "P" => "PowerPoint", // same in every language
+        "M" => UiText.Get(nameof(FrmMain), "KindMedia"),
+        "I" => UiText.Get(nameof(FrmMain), "KindNotice"),
+        _ => UiText.Get(nameof(FrmMain), "KindItem"),
+    };
 
     /// <summary>Shift+F11: the worship-order item before the live one, sent (as the live tool row's previous item button).</summary>
     internal void SendPreviousItem() => _previousGuard.Run(() =>

@@ -16,10 +16,14 @@
 - [x] 1.4 D4: 패널 머리글 편집 단추(두 번 누르기 편집과 같은 일, 성경 구절 고치기 포함).
   - 결과: Axicultuss `itemSettingsEdit`는 `PreviewScreen_DoubleClick`을 그대로 부른다(성경 구절 다시 고르기 포함). WPF `itemSettingsEdit`는 미리보기 항목이 고른 예배 순서 행이면 예배 순서의 편집(`OpenSelectedWorshipItemEditorAsync`)을 연다. 아니면(라이브러리·성경 탭에서 온 미리보기) 상태 줄에 안내한다. WPF의 성경 항목 편집은 본문 편집 창이고 구절을 다시 고르지 않는다(운영자 확인 필요).
   - 버그: Axicultuss `PreviewScreen_DoubleClick`가 예배 순서 성경 항목에서 고른 행이 없으면 `Items[-1]`로 예외가 났다. 고른 행이 없으면 돌려 쓰지 않게 고쳤다.
-- [ ] 1.5 D5: 축소판의 절 표시.
-- [ ] 1.6 D6: 축소판 위 큰 그림.
-- [ ] 1.7 D7: 다음 항목 줄 제목의 n/m과 툴팁.
-- [ ] 1.8 단위 테스트(메뉴 항목과 명령, 메모 띠 표시, 편집 단추가 고른 항목을 여는지, 절 표시 위치).
+- [x] 1.5 D5: 축소판의 절 표시.
+  - 결과: 공용 `Axicultus.Core.VerseMarks`(절 코드와 머리글 → 1~99, C, B, E, T, W, P, Q). Axicultuss는 곡·성경 항목의 각 절 첫 슬라이드(`Slide[n,0]`, 나머지는 -1)에 `ImageCanvas.VerseMark`로 왼쪽 위 파란 표시를 그린다(`NextSlideMarks`). WPF는 페이지의 `SectionHeading`(이미 절의 첫 페이지에만 있다)으로 `nextSlideVerseMark`를 보인다. 누르면 그 슬라이드를 고르는 동작과 텍스트 목록의 키는 그대로다.
+- [x] 1.6 D6: 축소판 위 큰 그림.
+  - 결과: Axicultuss는 축소판에 마우스를 올리면(MouseHover) 그 그림을 320 DIP 폭으로 위에 띄우고 벗어나거나 누르면 닫는다(`nextSlideZoom`). 텍스트 슬라이드 그림은 이제 적어도 320 DIP 폭으로 저장한다. WPF는 축소판 툴팁이 열릴 때 텍스트 페이지를 320 DIP로 다시 그려 보여 준다(PowerPoint 슬라이드와 그 밖의 항목은 가진 그림 그대로).
+- [x] 1.7 D7: 다음 항목 줄 제목의 n/m과 툴팁.
+  - 결과: 제목 오른쪽에 미리보기 슬라이드 위치(두 장 이상일 때 "n/m"). 제목 툴팁은 "종류 · 선택 n/m"(WPF는 `PreviewPanelSourceText · PreviewPanelStatusText`, Axicultuss는 같은 문구를 FrmMain resx에 두었다).
+- [x] 1.8 단위 테스트(메뉴 항목과 명령, 메모 띠 표시, 편집 단추가 고른 항목을 여는지, 절 표시 위치).
+  - 결과: WPF `LiveViewStage2Tests`(D1~D7 구조), `MainWindowCollapsedTests`·`WinFormsMenuParityTests`·`MainViewModelTests.LiveView` 고침. Axicultuss `VerseMarksTests`(코드·머리글·위치), `LiveViewTests.TheNextStripShowsThePreviewSlidesPosition`. Axicultuss의 메뉴·띠·단추 동작은 하네스(3.4)가 확인한다.
 
 ## 2. 열 지우기
 - [ ] 2.1 Axicultuss: 열, 머리글, 막대, 덮어 보기, 보기 메뉴와 Ctrl+[, 폭 저장을 지운다. `PreviewScreen`은 화면 밖에 둔다. 축소판 줄은 예배 모드에서 늘 보인다.

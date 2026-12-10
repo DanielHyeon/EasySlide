@@ -3829,8 +3829,17 @@
                                     <!-- As the preview column's thumbnails: the frame marks the preview slide, the number at the top right. -->
                                     <Button Margin="2" Padding="0" Background="Transparent" BorderThickness="0" Cursor="Hand"
                                             Click="NextSlide_Click" MouseDoubleClick="NextSlide_DoubleClick"
-                                            ToolTip="{Binding SlideNumber, StringFormat={loc:Text MainWindow.SlideNumber}}"
+                                            ToolTipOpening="NextSlide_ToolTipOpening"
                                             AutomationProperties.Name="{Binding SlideNumber, StringFormat={loc:Text MainWindow.SlideNumber}}">
+                                        <!-- a073 D6: the slide big (320 DIP) over the thumbnail, its picture set as the tooltip opens. -->
+                                        <Button.ToolTip>
+                                            <ToolTip Padding="2">
+                                                <StackPanel>
+                                                    <Image x:Name="nextSlideZoom" Width="320" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                    <TextBlock Text="{Binding SlideNumber, StringFormat={loc:Text MainWindow.SlideNumber}}" Margin="2,2,2,0" />
+                                                </StackPanel>
+                                            </ToolTip>
+                                        </Button.ToolTip>
                                         <Border Width="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Height="60"
                                                 BorderThickness="3" Background="Black" SnapsToDevicePixels="True" UseLayoutRounding="True">
                                             <Border.Style>
@@ -3847,6 +3856,19 @@
                                                 <Image Source="{Binding Image}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
                                                 <TextBlock Text="{Binding SlideNumber}" HorizontalAlignment="Right" VerticalAlignment="Top" MinWidth="18"
                                                            TextAlignment="Center" FontWeight="Bold" Foreground="Black" Background="#FFF6E600" />
+                                                <!-- a073 D5: the section's mark on its first slide (1, C, B...); none on a deck's slides. -->
+                                                <TextBlock x:Name="nextSlideVerseMark" Text="{Binding VerseMark, FallbackValue=''}" HorizontalAlignment="Left" VerticalAlignment="Top" MinWidth="18"
+                                                           Padding="2,0" TextAlignment="Center" FontWeight="Bold" Foreground="White" Background="#005FB8">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Style.Triggers>
+                                                                <Trigger Property="Text" Value="">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </Trigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
                                             </Grid>
                                         </Border>
                                     </Button>
@@ -3932,7 +3954,19 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <TextBlock x:Name="nextTitle" Text="{Binding PreviewPanelTitleText}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.Text.Primary}" />
+                        <!-- a073 D7: the preview slide's position next to the title; the source and status in its tooltip. -->
+                <DockPanel>
+                    <TextBlock x:Name="nextPosition" DockPanel.Dock="Right" Margin="6,0,0,0" Text="{Binding PreviewNavigationPositionLabel}"
+                               Foreground="{DynamicResource Brush.Text.Secondary}" />
+                    <TextBlock x:Name="nextTitle" Text="{Binding PreviewPanelTitleText}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.Text.Primary}">
+                        <TextBlock.ToolTip>
+                            <MultiBinding StringFormat="{}{0} · {1}">
+                                <Binding Path="PreviewPanelSourceText" />
+                                <Binding Path="PreviewPanelStatusText" />
+                            </MultiBinding>
+                        </TextBlock.ToolTip>
+                    </TextBlock>
+                </DockPanel>
                     </StackPanel>
                 </DockPanel>
             </Border>

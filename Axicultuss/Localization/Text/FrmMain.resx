@@ -431,6 +431,13 @@
   <data name="PreviousSendButton" xml:space="preserve"><value>◂ Send previous (Shift+F11)</value></data>
   <data name="SendWaysTip" xml:space="preserve"><value>Other ways to send</value></data>
   <data name="EditItemTip" xml:space="preserve"><value>Edit this item</value></data>
+  <data name="KindSong" xml:space="preserve"><value>Song</value></data>
+  <data name="KindBible" xml:space="preserve"><value>Bible</value></data>
+  <data name="KindMedia" xml:space="preserve"><value>Media</value></data>
+  <data name="KindNotice" xml:space="preserve"><value>Notice</value></data>
+  <data name="KindItem" xml:space="preserve"><value>Item</value></data>
+  <data name="PanelSelected" xml:space="preserve"><value>Selected</value></data>
+  <data name="PanelSelectedAt" xml:space="preserve"><value>Selected {0}</value></data>
   <data name="UnifiedSearchPlaceholder" xml:space="preserve"><value>Search — songs · Bible · worship order (Ctrl+K)</value></data>
   <data name="SearchGroupOrder" xml:space="preserve"><value>Worship order</value></data>
   <data name="SearchGroupSong" xml:space="preserve"><value>Song</value></data>

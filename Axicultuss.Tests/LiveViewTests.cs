@@ -231,4 +231,13 @@ public class LiveViewTests
         Assert.True(during);
         Assert.False(guard.Running);
     }
+
+    [Theory]
+    [InlineData(3, 8, "3/8")]
+    [InlineData(1, 2, "1/2")]
+    [InlineData(9, 8, "8/8")] // (a stale slide past the end shows the last)
+    [InlineData(1, 1, "")] // one slide: no position, as the WPF app
+    [InlineData(0, 5, "")] // no slide picked yet
+    public void TheNextStripShowsThePreviewSlidesPosition(int current, int total, string shown)
+        => Assert.Equal(shown, FrmMain.NextSlidePosition(current, total)); // a073 D7
 }
