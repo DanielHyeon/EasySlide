@@ -336,8 +336,6 @@ public class MainMenuBarTests
             "ClassicFrmMainConsole",
             "ClassicSourcePane",
             "ClassicRightConsole",
-            "ClassicPreviewPane",
-            "ClassicPreviewSlidePane",
             "ClassicOutputPane",
             "ClassicOutputSlidePane",
         })
@@ -345,10 +343,12 @@ public class MainMenuBarTests
             xaml.Should().Contain($"x:Name=\"{pane}\"", $"{pane} keeps the FrmMain source/preview/output geometry discoverable");
         }
 
+        xaml.Should().NotContain("x:Name=\"ClassicPreviewPane\"", "a073: no preview column");
+        xaml.Should().NotContain("x:Name=\"ClassicPreviewSlidePane\"", "a073: no preview column");
         xaml.Should().Contain("Tag=\"splitContainerMain\"", "the outer WPF console should explicitly map to FrmMain splitContainerMain");
         xaml.Should().Contain("Tag=\"splitContainer2\"", "the right Preview/Output console should explicitly map to FrmMain splitContainer2");
         xaml.Should().Contain("Grid.Column=\"2\"", "Output should occupy the right-side column inside splitContainer2, not the old inspector slot");
-        xaml.Should().Contain("Grid.Row=\"2\"", "Preview and Output should both have lower slide surfaces like FrmMain");
+        xaml.Should().Contain("Grid.Row=\"2\"", "Output keeps its lower slide surface like FrmMain");
     }
 
     [Fact]
@@ -364,12 +364,8 @@ public class MainMenuBarTests
         xaml.Should().Contain("Tag=\"splitContainer1\"", "left source/list pane should keep the FrmMain splitContainer1 role");
         xaml.Should().Contain("Tag=\"tabControlSource\"", "upper-left source tabs should keep the FrmMain tabControlSource role");
         xaml.Should().Contain("Tag=\"tabControlLists\"", "lower-left list tabs should keep the FrmMain tabControlLists role");
-        xaml.Should().Contain("Tag=\"splitContainerPreview.Panel1\"", "Preview top pane should map to splitContainerPreview.Panel1");
-        xaml.Should().Contain("Tag=\"splitContainerPreview.Panel2\"", "Preview lower pane should map to splitContainerPreview.Panel2");
-        xaml.Should().Contain("x:Name=\"ClassicPreviewColumn\"", "Preview column should be distinct from Output");
-        xaml.Should().Contain("x:Name=\"ClassicOutputColumn\"", "Output column should be distinct from Preview");
-        xaml.Should().Contain("x:Name=\"ClassicTopControlRow\"", "top text/thumbnail/control row should mirror FrmMain splitContainerPreview/Output Panel1");
-        xaml.Should().Contain("x:Name=\"ClassicBottomScreenRow\"", "bottom screen row should mirror FrmMain splitContainerPreview/Output Panel2");
+        xaml.Should().Contain("x:Name=\"ClassicOutputColumn\"", "Output column should be explicit");
+        xaml.Should().NotContain("x:Name=\"ClassicPreviewColumn\"", "a073: no preview column");
     }
 
     [Fact]
@@ -559,15 +555,8 @@ public class MainMenuBarTests
     {
         var xaml = Xaml;
 
-        var preview = SectionBetween(xaml, "x:Name=\"ClassicPreviewHolder\"", "</Viewbox>");
-        preview.Should().Contain("Tag=\"PreviewHolder\"", "Preview lower pane should keep the FrmMain PreviewHolder role");
-        preview.Should().Contain("Stretch=\"Uniform\"", "Preview screen should scale as one slide frame instead of stretching to pane shape");
-        xaml.Should().Contain("x:Name=\"ClassicPreviewSampleScreenHost\"",
-            "Preview screen sizing should be based on the actual lower pane like FrmMain panelPreviewBottom");
-        preview.Should().Contain("Converter=\"{StaticResource LegacySampleScreenSize}\"",
-            "Preview screen should use FrmMain ResizeSampleScreen width/height calculations");
-        preview.Should().Contain("ConverterParameter=\"Height\"",
-            "Preview screen height should use the FrmMain 4:3 sample-screen formula");
+        // a073: the preview picture is laid out off-screen (the next strip draws it).
+        var preview = SectionBetween(xaml, "x:Name=\"ClassicPreviewScene\"", "</Canvas>");
         preview.Should().Contain("Width=\"960\"", "Preview screen should keep a 4:3 design surface");
         preview.Should().Contain("Height=\"{Binding SampleScreenHeight}\"", "Preview screen should follow the monitor aspect");
         preview.Should().Contain("x:Name=\"ClassicPreviewBack\"", "Preview background should stay inside the fixed frame like FrmMain PreviewBack");
@@ -634,7 +623,7 @@ public class MainMenuBarTests
     {
         var xaml = Xaml;
 
-        var preview = SectionBetween(xaml, "x:Name=\"ClassicPreviewHolder\"", "</Viewbox>");
+        var preview = SectionBetween(xaml, "x:Name=\"ClassicPreviewScene\"", "</Canvas>");
         var output = SectionBetween(xaml, "x:Name=\"ClassicOutputHolder\"", "</Viewbox>");
 
         preview.Should().NotContain("Text=\"{Binding SelectedItem.Title}\"",
@@ -844,8 +833,6 @@ public class MainMenuBarTests
         foreach (var name in new[]
         {
             "ClassicPreviewInfo",
-            "ClassicPreviewSlidePane",
-            "ClassicPreviewHolder",
             "ClassicOutputInfo",
             "flowLayoutOutputLyrics",
             "ClassicOutputVisualSurface",
@@ -977,9 +964,6 @@ public class MainMenuBarTests
         var xaml = Xaml;
         var code = CodeBehind;
 
-        var previewBottomStrip = SectionBetween(xaml, "x:Name=\"ClassicPreviewBottomStrip\"", "x:Name=\"ClassicPreviewPositionLabel\"");
-        previewBottomStrip.Should().Contain("ButtonBase.Click=\"FocusPreviewArea_Click\"",
-            "FrmMain PreviewBtnUpDown_Click/PreviewBtnVerse_Click calls FocusPreviewArea after local Preview buttons");
         var previewMediaTransportControls = SectionBetween(xaml, "<StackPanel Grid.Row=\"2\"", "<StackPanel Grid.Row=\"3\">");
         previewMediaTransportControls.Should().Contain("ButtonBase.Click=\"FocusPreviewArea_Click\"",
             "FrmMain Preview media transport controls should leave keyboard navigation on Preview");
@@ -988,9 +972,9 @@ public class MainMenuBarTests
         outputBottomStrip.Should().Contain("ButtonBase.Click=\"FocusOutputArea_Click\"",
             "FrmMain OutputBtnUpDown_Click/OutputBtnVerse_Click/OutputBtnMedia_Click calls FocusOutputArea after local Output buttons");
 
-        var copyAndNext = SectionBetween(xaml, "x:Name=\"btnToOutputMoveNext\"", "x:Name=\"btnToOutput\"");
+        var copyAndNext = SectionBetween(xaml, "x:Name=\"Menu_CopyToOutputMoveNext\"", "/>");
         copyAndNext.Should().Contain("Click=\"FocusOutputArea_Click\"",
-            "FrmMain btnToOutputMoveNext_Click copies Preview, advances Preview, then focuses OutputInfo");
+            "FrmMain btnToOutputMoveNext_Click (a073: the Output menu item) copies Preview, advances Preview, then focuses OutputInfo");
 
         var inlineMedia = SectionBetween(xaml, "x:Name=\"OutputBtnMediaInline\"", "x:Name=\"ClassicOutputSlidePane\"");
         inlineMedia.Should().Contain("Click=\"FocusOutputArea_Click\"",
@@ -1001,8 +985,8 @@ public class MainMenuBarTests
         code.Should().Contain("private void FocusPreviewArea()");
         code.Should().Contain("TryFocusClassicSurface(ClassicPreviewInfo)",
             "WPF Preview focus should target the PreviewInfo keyboard surface like FrmMain FocusPreviewArea");
-        code.Should().Contain("TryFocusClassicSurface(ClassicPreviewSlidePane)",
-            "PowerPoint/media preview modes need a visible lower Preview fallback when PreviewInfo is hidden");
+        code.Should().Contain("TryFocusClassicSurface(ClassicPreviewPowerPointSurface)",
+            "a073: with no lower Preview pane, the PowerPoint preview mode's thumbnails take the keyboard when PreviewInfo is hidden");
         code.Should().Contain("private void FocusOutputArea()");
         code.Should().Contain("TryFocusClassicSurface(ClassicOutputInfo)",
             "WPF Output focus should target the OutputInfo keyboard surface like FrmMain FocusOutputArea");
@@ -1793,8 +1777,6 @@ public class MainMenuBarTests
 
         foreach (var strip in new[]
         {
-            "ClassicPreviewTopStrip",
-            "ClassicPreviewBottomStrip",
             "ClassicOutputTopStrip",
             "ClassicOutputBottomStrip",
         })
@@ -1802,15 +1784,9 @@ public class MainMenuBarTests
             xaml.Should().Contain($"x:Name=\"{strip}\"", $"{strip} should stay attached to the local Preview/Output pane");
         }
 
-        xaml.Should().Contain("{Binding CopyPreviewToOutputCommand}", "FrmMain btnToOutput should copy Preview into Output without starting live");
+        xaml.Should().Contain("{Binding CopyPreviewToOutputShortcutCommand}", "FrmMain btnToOutput (a073: the Output menu, F8) should copy Preview into Output without starting live");
         xaml.Should().Contain("{Binding CopyPreviewToOutputAndNextCommand}", "FrmMain btnToOutputMoveNext should copy Output and advance Preview without starting live");
         xaml.Should().Contain("{Binding PreviewToLiveCommand}", "FrmMain btnToLive should use PreviewItem->OutputItem live semantics, separate from the fixed operator GoLive command");
-        xaml.Should().MatchRegex(@"(?s)<Button\s+x:Name=""btnToLive""[^>]*>\s*<controls:FrmIcon",
-            "FrmMain Preview top command strip uses compact icon buttons rather than text-only toolbar labels");
-        xaml.Should().MatchRegex(@"(?s)<Button\s+x:Name=""btnToOutputMoveNext""[^>]*>\s*<controls:FrmIcon",
-            "FrmMain Preview copy-and-next command should remain a compact icon button");
-        xaml.Should().MatchRegex(@"(?s)<Button\s+x:Name=""btnToOutput""[^>]*>\s*<controls:FrmIcon",
-            "FrmMain Preview copy-to-Output command should remain a compact icon button");
         OperatorBarXaml.Should().Contain("{Binding SendToOutputAndNextCommand}", "fixed operator bar keeps F11 live send-and-next");
         xaml.Should().Contain("Text=\"{Binding DataContext.OutputPanelTitleText, RelativeSource={RelativeSource AncestorType=ListView}}\"",
             "Output title should follow the prepared/live Output navigation item, not the selected Preview item");
@@ -1820,7 +1796,6 @@ public class MainMenuBarTests
         xaml.Should().Contain("IsChecked=\"{Binding IsOutputClearActive, Mode=OneWay}\"", "Clear toggle should reflect the current live clear state");
         xaml.Should().Contain("{Binding ToggleOutputLiveCommand}", "Output strip exposes FrmMain-style checked GoLive toggle");
         xaml.Should().Contain("IsChecked=\"{Binding IsShowRunning, Mode=OneWay}\"", "GoLive toggle should reflect the current live active state");
-        xaml.Should().Contain("x:Name=\"ClassicPreviewPositionLabel\"", "Preview strip should expose the current Preview page/slide position");
         xaml.Should().Contain("Text=\"{Binding PreviewNavigationPositionLabel}\"", "Preview position should follow Preview navigation only");
         xaml.Should().Contain("x:Name=\"ClassicOutputPositionLabel\"", "Output strip should expose the current Output page/slide position");
         xaml.Should().Contain("Text=\"{Binding OutputNavigationPositionLabel}\"", "Output position should follow prepared/live Output navigation only");
@@ -1833,7 +1808,6 @@ public class MainMenuBarTests
 
         foreach (var pane in new[]
         {
-            "ClassicPreviewPane",
             "ClassicOutputPane",
         })
         {
@@ -1846,7 +1820,6 @@ public class MainMenuBarTests
 
         foreach (var pane in new[]
         {
-            "ClassicPreviewSlidePane",
             "ClassicOutputSlidePane",
         })
         {
@@ -1865,7 +1838,6 @@ public class MainMenuBarTests
 
         foreach (var pair in new[]
         {
-            ("ClassicPreviewBottomStripHost", "ClassicPreviewBottomStrip"),
             ("ClassicOutputBottomStripHost", "ClassicOutputBottomStrip"),
         })
         {
@@ -1886,10 +1858,8 @@ public class MainMenuBarTests
 
         foreach (var role in new[]
         {
-            "PreviewPanelDisplayName",
             "PreviewInfo",
             "flowLayoutPreviewPowerPoint",
-            "PreviewHolder",
             "OutputPanelDisplayName",
             "OutputInfo",
             "flowLayoutOutputPowerPoint",
@@ -1962,12 +1932,8 @@ public class MainMenuBarTests
             "both panel display-name controls should use the legacy list-row visual treatment");
         xaml.Should().Contain("SelectedIndex=\"0\"",
             "the single display-name row should stay selected like the legacy ListView item");
-        xaml.Should().Contain("Text=\"{Binding DataContext.PreviewPanelTitleText, RelativeSource={RelativeSource AncestorType=ListView}}\"",
-            "Preview title row should bind to the effective Preview item, including source-preview items that are not yet in Worship List");
-        xaml.Should().Contain("Text=\"{Binding PreviewPanelSourceText}\"",
-            "Preview title row should expose a source/type tooltip");
-        xaml.Should().Contain("Text=\"{Binding PreviewPanelStatusText}\"",
-            "Preview title row should expose a FrmMain-style status/position cell");
+        xaml.Should().Contain("x:Name=\"nextTitle\" Text=\"{Binding PreviewPanelTitleText}\"",
+            "a073: the preview's title row is the next strip's title (its tooltip: LiveViewStage2Tests)");
         xaml.Should().Contain("Text=\"{Binding DataContext.OutputPanelTitleText, RelativeSource={RelativeSource AncestorType=ListView}}\"",
             "Output title row should bind to the effective prepared/live Output item through the same navigation source as the source/status cells");
         xaml.Should().Contain("Text=\"{Binding OutputPanelSourceText}\"",
@@ -1989,9 +1955,6 @@ public class MainMenuBarTests
 
         foreach (var name in new[]
         {
-            "btnToLive",
-            "btnToOutputMoveNext",
-            "btnToOutput",
             "IndradioButtonText",
             "IndradioButtonFormat",
             "IndradioButtonInfo",
@@ -2007,13 +1970,6 @@ public class MainMenuBarTests
             "Ind_LeftUpDown",
             "Ind_RightUpDown",
             "Ind_BottomUpDown",
-            "PreviewBtnSlideUp",
-            "PreviewBtnSlideDown",
-            "ClassicPreviewPositionLabel",
-            "flowLayoutPanel1",
-            "PreviewBtnVerse1",
-            "PreviewBtnVerseChorus",
-            "PreviewBtnVerseEnding",
             "cbOutputBlack",
             "cbOutputClear",
             "cbGoLive",
@@ -2196,18 +2152,8 @@ public class MainMenuBarTests
             "FrmMain section buttons should have a dedicated style that can hide unavailable sections");
         xaml.Should().Contain("<Setter Property=\"Visibility\" Value=\"Collapsed\" />",
             "Unavailable section buttons should collapse like FrmMain Visible=false verse buttons");
-        xaml.Should().Contain("x:Name=\"PreviewBtnVerse1\" Tag=\"1\" Command=\"{Binding JumpToLyricsSectionCommand}\"",
-            "Preview verse buttons should keep moving the selected Preview item");
-        xaml.Should().Contain("x:Name=\"PreviewBtnVerse1\" Tag=\"1\" Command=\"{Binding JumpToLyricsSectionCommand}\" CommandParameter=\"1\" Style=\"{StaticResource ClassicVerseJumpButton}\"",
-            "Preview verse buttons should hide when the selected Preview item does not expose that section");
         xaml.Should().NotContain("x:Name=\"PreviewBtnItemUp\"", "a062: the preview has no item buttons; one click in the worship order picks");
         xaml.Should().NotContain("x:Name=\"PreviewBtnItemDown\"", "a062: the preview has no item buttons; one click in the worship order picks");
-        xaml.Should().MatchRegex("x:Name=\"PreviewBtnSlideUp\"\\s+Tag=\"PreviewBtnSlideUp\"\\s+Command=\"\\{Binding PreviousSlideCommand\\}\"",
-            "Preview slide-up should use the item-type-aware Preview slide/page command");
-        xaml.Should().MatchRegex("x:Name=\"PreviewBtnSlideDown\"\\s+Tag=\"PreviewBtnSlideDown\"\\s+Command=\"\\{Binding NextSlideCommand\\}\"",
-            "Preview slide-down should use the item-type-aware Preview slide/page command");
-        xaml.Should().NotMatchRegex("x:Name=\"PreviewBtnSlideDown\"\\s+Tag=\"PreviewBtnSlideDown\"\\s+Command=\"\\{Binding NextLyricsPageCommand\\}\"",
-            "Preview slide buttons must not bypass PPT slide navigation");
         xaml.Should().Contain("x:Name=\"OutputBtnVerse1\" Tag=\"1\" Command=\"{Binding JumpToOutputLyricsSectionCommand}\"",
             "Output verse buttons should move the live Output item independently from Preview");
         xaml.Should().Contain("x:Name=\"OutputBtnVerse1\" Tag=\"1\" Command=\"{Binding JumpToOutputLyricsSectionCommand}\" CommandParameter=\"1\" Style=\"{StaticResource ClassicVerseJumpButton}\"",
@@ -2246,10 +2192,6 @@ public class MainMenuBarTests
 
         foreach (var name in new[]
         {
-            "PreviewBtnVerse1", "PreviewBtnVerse2", "PreviewBtnVerse3", "PreviewBtnVerse4", "PreviewBtnVerse5",
-            "PreviewBtnVerse6", "PreviewBtnVerse7", "PreviewBtnVerse8", "PreviewBtnVerse9",
-            "PreviewBtnVersePreChorus", "PreviewBtnVersePreChorus2", "PreviewBtnVerseChorus",
-            "PreviewBtnVerseChorus2", "PreviewBtnVerseBridge", "PreviewBtnVerseEnding",
             "OutputBtnVerse1", "OutputBtnVerse2", "OutputBtnVerse3", "OutputBtnVerse4", "OutputBtnVerse5",
             "OutputBtnVerse6", "OutputBtnVerse7", "OutputBtnVerse8", "OutputBtnVerse9",
             "OutputBtnVersePreChorus", "OutputBtnVersePreChorus2", "OutputBtnVerseChorus",
@@ -2262,12 +2204,12 @@ public class MainMenuBarTests
             block.Should().NotContain("MinHeight=\"28\"");
         }
 
-        foreach (var name in new[] { "PreviewBtnVerseBridge2", "OutputBtnVerseBridge2" })
+        foreach (var name in new[] { "OutputBtnVerseBridge2" })
         {
             SelfClosingControlBlock(xaml, name).Should().Contain("Style=\"{StaticResource ClassicVerseJumpWideButton}\"");
         }
 
-        foreach (var name in new[] { "PreviewBtnSlideUp", "PreviewBtnSlideDown", "OutputBtnItemUp", "OutputBtnItemDown", "OutputBtnSlideUp", "OutputBtnSlideDown" })
+        foreach (var name in new[] { "OutputBtnItemUp", "OutputBtnItemDown", "OutputBtnSlideUp", "OutputBtnSlideDown" })
         {
             SelfClosingControlBlock(xaml, name).Should().Contain("Style=\"{StaticResource ClassicOperatorStripButton}\"");
         }

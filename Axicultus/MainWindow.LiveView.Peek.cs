@@ -11,19 +11,18 @@ using Wpf.Ui.Controls;
 
 namespace Axicultus.Wpf;
 
-// a066 peek (a065 mirror): a collapsed preview or item settings panel opened from its rail over the live area, the live
+// a066 peek (a065 mirror): the collapsed item settings panel opened from its rail over the live area, the live
 // lyrics list and the live picture left where they are. It closes on Esc (before the media's Esc), on a press outside it
 // (swallowed, with its release and the second press of a double click, so the closing click picks or sends nothing; on
 // the title bar it only closes), on its rail again, and on its pin, which pins it open (saved). The keyboard goes back
-// where it was. Ctrl+[, Ctrl+] and the View menu pin and collapse; they close a peek first. The state is the view
-// model's (IsPreviewPeekOpen, IsItemSettingsPeekOpen); this file lays it out.
+// where it was. Ctrl+] and the View menu pin and collapse; they close a peek first (a073: no preview column, Ctrl+[ does
+// nothing). The state is the view model's (IsItemSettingsPeekOpen); this file lays it out.
 public partial class MainWindow
 {
     private const int WM_NCLBUTTONDOWN = 0xA1, WM_NCRBUTTONDOWN = 0xA4;
     private IInputElement? _peekReturnFocus;
     private bool _swallowMouseUp;
     private long _swallowDoubleUntil;
-    private double _collapsedPreviewWidth = double.NaN;
 
     [DllImport("user32.dll")]
     private static extern uint GetDoubleClickTime();
@@ -44,9 +43,8 @@ public partial class MainWindow
     private void ApplyPeek(string? property)
     {
         if (!IsLoaded) return;
-        if (property == nameof(Shell.MainViewModel.IsItemSettingsPeekOpen)) ApplyItemSettingsPeek(_viewModel.IsItemSettingsPeekOpen);
-        else if (property == nameof(Shell.MainViewModel.IsPreviewPeekOpen)) ApplyPreviewPeek(_viewModel.IsPreviewPeekOpen);
-        else return;
+        if (property != nameof(Shell.MainViewModel.IsItemSettingsPeekOpen)) return;
+        ApplyItemSettingsPeek(_viewModel.IsItemSettingsPeekOpen);
         SetPeekToggleIcons();
     }
 
@@ -68,56 +66,19 @@ public partial class MainWindow
         RestorePeekFocus();
     }
 
-    // The preview column's content (laid out under the rail while collapsed) over the live column right of the rail, at
-    // the width it had pinned, not wider than the room there.
-    private void ApplyPreviewPeek(bool open)
-    {
-        if (open == (Grid.GetColumnSpan(PreviewSplit) > 1)) return;
-        if (open)
-        {
-            RememberPeekFocus();
-            _collapsedPreviewWidth = PreviewSplit.Width;
-            double room = Math.Max(120, ClassicRightConsole.ActualWidth - PreviewRailWidth);
-            double width = Math.Min(double.IsNaN(_collapsedPreviewWidth) ? 480 : Math.Max(120, _collapsedPreviewWidth), room);
-            var margin = new Thickness(PreviewRailWidth, 0, 0, 0);
-            PreviewSplit.Width = width;
-            PreviewSplit.Margin = margin;
-            Grid.SetColumnSpan(PreviewSplit, 3);
-            Panel.SetZIndex(PreviewSplit, 5);
-            PreviewSplit.Background = SystemColors.ControlBrush;
-            PreviewSplit.IsEnabled = true;
-            previewPeekFrame.Margin = margin;
-            previewPeekFrame.Width = width;
-            previewPeekFrame.Visibility = Visibility.Visible;
-            return;
-        }
-        previewPeekFrame.Visibility = Visibility.Collapsed;
-        Grid.SetColumnSpan(PreviewSplit, 1);
-        PreviewSplit.ClearValue(Panel.ZIndexProperty);
-        PreviewSplit.ClearValue(MarginProperty);
-        PreviewSplit.ClearValue(Panel.BackgroundProperty);
-        if (!double.IsNaN(_collapsedPreviewWidth)) PreviewSplit.Width = _collapsedPreviewWidth;
-        PreviewSplit.IsEnabled = false; // under the rail again (an expand that follows enables it)
-        RestorePeekFocus();
-    }
-
-    // The first peek's keyboard (a peek that takes another's place keeps it).
     private void RememberPeekFocus() => _peekReturnFocus ??= Keyboard.FocusedElement;
 
     private void RestorePeekFocus()
     {
-        if (_viewModel.IsPeekOpen) return; // the other peek took its place
         var returnTo = _peekReturnFocus;
         _peekReturnFocus = null;
         if (returnTo is UIElement { IsVisible: true, IsEnabled: true } element) element.Focus();
     }
 
-    // The headers' icons: collapse when pinned, a pin in the peek.
+    // The header's icon: collapse when pinned, a pin in the peek.
     private void SetPeekToggleIcons()
     {
-        bool preview = _viewModel.IsPreviewPeekOpen, settings = _viewModel.IsItemSettingsPeekOpen;
-        ((SymbolIcon)previewToggle.Content).Symbol = preview ? SymbolRegular.Pin20 : SymbolRegular.ChevronLeft20;
-        SetTip(previewToggle, preview ? "PeekPinTip" : "PreviewToggleTip");
+        bool settings = _viewModel.IsItemSettingsPeekOpen;
         ((SymbolIcon)itemSettingsToggle.Content).Symbol = settings ? SymbolRegular.Pin20 : SymbolRegular.PanelRightContract20;
         SetTip(itemSettingsToggle, settings ? "PeekPinTip" : "ItemSettingsToggleTip");
 
@@ -130,13 +91,12 @@ public partial class MainWindow
     }
 
     /// <summary>Esc closes an open peek (before the media's Esc), unless the focused control uses it (the unified search,
-    /// an open drop-down list); Ctrl+[ and Ctrl+] collapse or pin the preview and the panel, also from a text box.</summary>
+    /// an open drop-down list); Ctrl+] collapses or pins the panel, also from a text box. Ctrl+[ is taken and does nothing.</summary>
     internal bool TryHandlePeekKey(Key key, ModifierKeys modifiers)
     {
         if (modifiers == ModifierKeys.Control && key is Key.OemOpenBrackets or Key.OemCloseBrackets)
         {
-            if (key == Key.OemOpenBrackets) _viewModel.TogglePreviewPane();
-            else _viewModel.ToggleItemSettingsPanel();
+            if (key == Key.OemCloseBrackets) _viewModel.ToggleItemSettingsPanel();
             return true;
         }
         if (key != Key.Escape || modifiers != ModifierKeys.None || !_viewModel.IsPeekOpen) return false;
@@ -175,9 +135,7 @@ public partial class MainWindow
         if (!_viewModel.IsPeekOpen) return null;
         while (source is not null and not Visual) source = LogicalTreeHelper.GetParent(source); // a Run: its text block
         if (source is not Visual visual || PresentationSource.FromVisual(visual)?.RootVisual != this) return null;
-        bool settings = _viewModel.IsItemSettingsPeekOpen;
-        FrameworkElement surface = settings ? ItemSettingsPeekHost : PreviewSplit, rail = settings ? itemSettingsRail : previewRail;
-        return !Within(surface) && !Within(rail);
+        return !Within(ItemSettingsPeekHost) && !Within(itemSettingsRail);
 
         bool Within(FrameworkElement root) => ReferenceEquals(root, visual) || root.IsAncestorOf(visual);
     }

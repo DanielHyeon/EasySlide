@@ -583,7 +583,6 @@ public partial class MainWindow : Window
             RefreshSample(true);
         if (e.PropertyName == nameof(MainViewModel.OutputLyricsText) && _viewModel.OutputItem is { } output && LiveItemKindMatcher.IsExternalTextFileItem(output))
             RefreshSample(false);
-        if (e.PropertyName == nameof(MainViewModel.IsPreviewPaneShown) && IsLoaded) ApplyPreviewShown(_viewModel.IsPreviewPaneShown);
         if (e.PropertyName == nameof(MainViewModel.IsItemSettingsPanelShown)) RefitOutputPictureSoon(); // a066
         ApplyPeek(e.PropertyName);
         NextSlides_PropertyChanged(e.PropertyName); // a066
@@ -831,9 +830,7 @@ public partial class MainWindow : Window
     } : key;
 
     private bool IsPreviewLyricsKeyboardFocusWithin()
-        => ClassicPreviewInfo.IsKeyboardFocusWithin
-            || ClassicPreviewSlidePane.IsKeyboardFocusWithin
-            || ClassicPreviewHolder.IsKeyboardFocusWithin;
+        => ClassicPreviewInfo.IsKeyboardFocusWithin;
 
     private bool IsOutputLyricsKeyboardFocusWithin()
         => ClassicOutputInfo.IsKeyboardFocusWithin
@@ -1299,7 +1296,7 @@ public partial class MainWindow : Window
     {
         if (!TryFocusClassicSurface(ClassicPreviewInfo))
         {
-            TryFocusClassicSurface(ClassicPreviewSlidePane);
+            TryFocusClassicSurface(ClassicPreviewPowerPointSurface);
         }
     }
 

@@ -52,24 +52,12 @@ public partial class FrmMain : Form
             splitterDistance = 230;
         }
         splitContainerMain.SplitterDistance = splitterDistance;
-        splitterDistance = RegUtil.GetRegValue("settings", Splitter_OutputWidth, 250);
-        if (splitterDistance is < 25 or > 1500)
-        {
-            splitterDistance = 250;
-        }
-        splitContainer2.SplitterDistance = splitterDistance;
         splitterDistance = RegUtil.GetRegValue("settings", Splitter_FolderHeight, 250);
         if (splitterDistance is < 25 or > 1500)
         {
             splitterDistance = 250;
         }
         splitContainer1.SplitterDistance = splitterDistance;
-        splitterDistance = RegUtil.GetRegValue("settings", Splitter_PreviewLyricsHeight, 250);
-        if (splitterDistance is < 25 or > 1500)
-        {
-            splitterDistance = 250;
-        }
-        splitContainerPreview.SplitterDistance = splitterDistance;
         splitterDistance = RegUtil.GetRegValue("settings", Splitter_outputLyricsHeight, 250);
         if (splitterDistance is < 25 or > 1500)
         {
@@ -115,7 +103,6 @@ public partial class FrmMain : Form
         PreviewScreen.Dock = DockStyle.Fill;
         OutputScreen.Parent = OutputHolder;
         OutputScreen.Dock = DockStyle.Fill;
-        panelPreviewSessionNotes2.Dock = DockStyle.Fill;
         PreviewNotes.Dock = DockStyle.Fill;
         panelPreviewSessionNotes2.Visible = false;
         flowLayoutExternalPowerPoint.Dock = DockStyle.Fill;
@@ -231,6 +218,7 @@ public partial class FrmMain : Form
     private void SetNotesPreview(bool NotesChecked)
     {
         panelPreviewSessionNotes2.Visible = NotesChecked;
+        ResizetabControlLists(); // the notes strip takes its room from the worship order (a073 D2)
     }
 
     private void FocusPreviewArea()
@@ -793,8 +781,9 @@ public partial class FrmMain : Form
             }
         }
         int summaryWidth = splitContainerMain.Panel1.Width + 1;
-        int previewWidth = splitContainer2.Panel1.Width + 2;
         int keyboardWidth = (Gf.Shortcuts.KeyboardOption == 1) ? 40 : 0;
+        // a073: no preview column; the preview pane shares the output column's width with the output pane.
+        int previewWidth = Math.Max(0, (room - summaryWidth - keyboardWidth) / 2);
         int noticeWidth = 0;
         // Available, not Visible: Visible reads false while the strip has no room to place the label.
         if (errorNoticeLabel != null && errorNoticeLabel.Available)
@@ -1496,6 +1485,7 @@ public partial class FrmMain : Form
     private void ResizetabControlLists()
     {
         ResizeTabList(tabControlLists, WorshipListItems, ToolBarMargin: true);
+        PlaceSessionNotes();
         ResizeComboAndToolBar(tabControlLists, SessionList, panelWorshipList1);
         RelocateRightToolBar(WorshipListItems, panelWorshipList2);
         ResizeTabList(tabControlLists, PraiseBookItems, ToolBarMargin: true);

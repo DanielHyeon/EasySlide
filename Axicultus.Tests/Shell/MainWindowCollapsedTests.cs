@@ -39,40 +39,25 @@ public class MainWindowCollapsedTests
     }
 
     [Fact]
-    public void Collapsed_BothRailsAre32Dip_WithTheirFluentIcons()
+    public void Collapsed_ThePanelRailIs32Dip_WithItsFluentIcons_AndThereIsNoPreviewColumn()
     {
-        ((string?)Named("previewRail").Attribute("Width")).Should().Be("32");
         ((string?)Named("itemSettingsRail").Attribute("Width")).Should().Be("32");
-        Code("MainWindow.LiveView.cs").Should().Contain("PreviewRailWidth = 32;", "the collapsed column is as wide as its rail");
 
         string Symbol(string button) => (string)Named(button).Descendants().Single(e => e.Name.LocalName == "SymbolIcon").Attribute("Symbol")!;
-        Symbol("previewExpand").Should().Be("ChevronRight20");
-        Symbol("previewToggle").Should().Be("ChevronLeft20");
         Symbol("itemSettingsExpand").Should().Be("PanelRightExpand20");
         Symbol("itemSettingsToggle").Should().Be("PanelRightContract20");
-        Code("MainWindow.LiveView.Peek.cs").Should().Contain("SymbolRegular.Pin20", "the headers' icons pin a peek");
-    }
+        Code("MainWindow.LiveView.Peek.cs").Should().Contain("SymbolRegular.Pin20", "the header's icon pins a peek");
 
-    [Fact]
-    public void Collapsed_ThePreviewRail_SendsWithTheHeadersPictures_KeysInTheTooltipOnly()
-    {
-        foreach (var (button, icon, command) in new[]
-                 {
-                     ("previewRailbtnToOutput", "arrow_enter", "CopyPreviewToOutputCommand"),
-                     ("previewRailbtnToOutputMoveNext", "next", "CopyPreviewToOutputAndNextCommand"),
-                     ("previewRailbtnToLive", "live", "PreviewToLiveCommand"),
-                 })
-        {
-            var element = Named(button);
-            element.Attribute("Content").Should().BeNull($"{button} shows the header's picture, its key only in the tooltip");
-            ((string?)element.Descendants().Single(e => e.Name.LocalName == "FrmIcon").Attribute("Icon")).Should().Be(icon);
-            ((string?)element.Attribute("Command")).Should().Contain(command);
-            ((string?)element.Attribute("ToolTip")).Should().StartWith("{loc:Text MainWindow.");
-        }
-        var sends = Named("previewRailSends").Elements().Select(e => (string?)e.Attribute(X + "Name")).ToList();
-        sends.Should().Equal("previewRailGap", "previewRailbtnToOutput", "previewRailbtnToOutputMoveNext", "previewRailbtnToLive");
-        ((string?)Named("previewExpand").Attribute("Click")).Should().Be("PreviewRail_Click", "the rail's icon opens the peek");
-        ((string?)Named("previewRailTitleButton").Attribute("Click")).Should().Be("PreviewRail_Click", "so does its title");
+        // a073: no preview column, rail, peek or splitter; the preview picture is laid out off-screen for the next strip.
+        var names = Document.Value.Descendants().Select(e => (string?)e.Attribute(X + "Name")).ToHashSet();
+        names.Should().NotContain(["PreviewSplit", "previewRail", "previewToggle", "previewPeekFrame", "ClassicPreviewColumn", "Menu_PreviewPane"]);
+        var host = Named("PreviewSceneHost");
+        host.Parent.Should().BeSameAs(Named("ClassicRightConsole"));
+        ((string?)host.Attribute("IsHitTestVisible")).Should().Be("False");
+        Named("ClassicPreviewScene").Parent.Should().BeSameAs(host);
+        var columns = Named("ClassicRightConsole").Elements().Single(e => e.Name.LocalName == "Grid.ColumnDefinitions").Elements().ToList();
+        columns.Take(2).Select(c => (string?)c.Attribute("Width")).Should().Equal("0", "0");
+        Named("ClassicRightConsole").Elements().Any(e => e.Name.LocalName == "GridSplitter").Should().BeFalse();
     }
 
     [Fact]
@@ -98,9 +83,7 @@ public class MainWindowCollapsedTests
         var host = Named("ItemSettingsPeekHost");
         ((string?)host.Attribute("Grid.Column")).Should().Be("2", "over the live area, left of the rail");
         ((string?)host.Attribute("HorizontalAlignment")).Should().Be("Right");
-        ((string?)Named("previewPeekFrame").Attribute("IsHitTestVisible")).Should().Be("False");
         string peek = Code("MainWindow.LiveView.Peek.cs");
-        peek.Should().Contain("Grid.SetColumnSpan(PreviewSplit, 3)", "the preview's content laid over the live column, its own column unchanged");
         peek.Should().Contain("ItemSettingsPeekHost.Child = ItemSettingsBody");
         peek.Should().Contain("GetDoubleClickTime()", "the closing press's double click is swallowed too");
         peek.Should().Contain("WM_NCLBUTTONDOWN", "a press on the title bar closes it and still moves the window");
@@ -109,9 +92,10 @@ public class MainWindowCollapsedTests
     [Fact]
     public void Collapsed_CtrlBrackets_CollapseOrPin_FromATextBoxToo_AndTheMenuSaysSo()
     {
-        ((string?)Named("Menu_PreviewPane").Attribute("InputGestureText")).Should().Be("Ctrl+[");
         ((string?)Named("Menu_ItemSettingsPanel").Attribute("InputGestureText")).Should().Be("Ctrl+]");
-        Code("MainWindow.LiveView.Peek.cs").Should().Contain("key is Key.OemOpenBrackets or Key.OemCloseBrackets", "the menu's hints are keys the window takes");
+        string peek = Code("MainWindow.LiveView.Peek.cs");
+        peek.Should().Contain("key is Key.OemOpenBrackets or Key.OemCloseBrackets", "the menu's hint is a key the window takes; Ctrl+[ is taken too");
+        peek.Should().Contain("if (key == Key.OemCloseBrackets) _viewModel.ToggleItemSettingsPanel();", "a073: Ctrl+[ does nothing");
         string window = Code("MainWindow.xaml.cs");
         int peekKeys = window.IndexOf("TryHandlePeekKey(e.Key, Keyboard.Modifiers)", StringComparison.Ordinal);
         peekKeys.Should().BePositive();
@@ -152,21 +136,25 @@ public class MainWindowCollapsedTests
     [Fact]
     public void Collapsed_TheNextSlides_LieUnderTheLivePicture_TheGripOverThem_TheStripUnder()
     {
-        // From the top: the live picture, the live message, the grip, the slides, the next strip (the bug a066 hit:
+        // From the top: the live picture, the live message, the grip, the slides, then the next strip (the bug a066 hit:
         // the grip under the slides).
         int Row(string name) => int.Parse((string)Named(name).Attribute("Grid.Row")!);
         Row("ClassicOutputSampleScreenHost").Should().BeLessThan(Row("panelOutputLM1"));
         Row("panelOutputLM1").Should().BeLessThan(Row("nextSlidesGrip"));
         Row("nextSlidesGrip").Should().Be(Row("nextSlidesScroll") - 1, "the grip right over the slides");
-        Row("nextSlidesScroll").Should().Be(Row("nextStrip") - 1, "the strip right under them");
         var rows = Named("ClassicOutputSlidePane").Descendants().First(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().ToList();
+        Row("nextSlidesScroll").Should().Be(rows.Count - 1, "the slides at the column's foot");
+        // a073 D3: the strip under the whole output column (the caption tab's too), in its last row.
+        Named("OutputColumnHost").Elements().Should().Contain(Named("nextStrip"));
+        Row("nextStrip").Should().Be(Named("OutputColumnHost").Descendants().First(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().Count() - 1);
+        Named("nextThumb").ToString().Should().Contain("ElementName=OutputSplit", "the picture shows under the caption tab");
         ((string?)rows[Row("ClassicOutputSampleScreenHost")].Attribute("Height")).Should().Be("*", "the picture takes the rest");
         var grip = Named("nextSlidesGrip");
         ((string?)grip.Attribute("Height")).Should().Be("8");
         ((string?)grip.Attribute("Cursor")).Should().Be("SizeNS");
         ((string?)grip.Attribute("ToolTip")).Should().Be("{loc:Text MainWindow.NextSlidesGripTip}");
         foreach (var part in new[] { grip, Named("nextSlidesScroll") })
-            ((string?)part.Attribute("Visibility")).Should().Contain("IsNextSlidesShown", "only while the preview is collapsed");
+            ((string?)part.Attribute("Visibility")).Should().Contain("IsNextSlidesShown", "shown with the next slides (always since a073)");
         string thumbnail = Named("nextSlides").ToString();
         thumbnail.Should().Contain("NextSlide_Click").And.Contain("NextSlide_DoubleClick").And.Contain("IsCurrent").And.Contain("#005FB8");
         string code = Code("MainWindow.LiveView.NextSlides.cs");

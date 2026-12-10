@@ -15,25 +15,29 @@ namespace Axicultus;
 
 /// <summary>
 /// The live view of the main window (a062, stage 1): the item settings panel at the right edge (the preview's Text, Set
-/// and Info tabs, re-hosted), the collapsible preview column, the next-item strip under the live picture, the memo button
-/// in the worship-order header and the unified search (Ctrl+K). a066: a collapsed panel leaves a rail with its state; the
-/// rail opens it over the live area (peek, FrmMain.LiveView.Peek.cs); Ctrl+[ and Ctrl+] pin the preview and the panel.
+/// and Info tabs, re-hosted), the next-item strip under the output column, the memo button in the worship-order header and
+/// the unified search (Ctrl+K). a066: a collapsed panel leaves a rail with its state; the rail opens it over the live area
+/// (peek, FrmMain.LiveView.Peek.cs); Ctrl+] pins the panel. a073 (stage 2): no preview column. Its Designer controls stay,
+/// hidden in the collapsed splitContainer2.Panel1: the preview item is still drawn on PreviewScreen (the strip's picture),
+/// its buttons and verse buttons hold the handlers and the state the menus, the strip and the keys use.
 /// </summary>
 public partial class FrmMain
 {
-    private const string Reg_ItemSettingsShown = "ItemSettingsPanelShown", Reg_PreviewShown = "PreviewPaneShown";
+    // (PreviewPaneShown, the stage 1 column's state, is no longer read; its value is left as it was.)
+    private const string Reg_ItemSettingsShown = "ItemSettingsPanelShown";
     private const string PointLeftGlyph = "«", PointRightGlyph = "»", PinGlyph = "•"; // when an icon cannot be drawn
 
     private Panel _settingsPanel, _settingsHeader, _settingsTabs, _settingsRail, _settingsRailLive, _settingsRailTitle;
-    private Panel _previewRail, _previewRailTitle, _nextStrip, _nextText;
-    private Label _settingsItemName, _liveBadge, _nextHead, _nextTitle;
-    private Button _settingsToggle, _previewToggle, _nextSend, _previousSend, _railToOutput, _railToOutputMoveNext, _railToLive;
+    private Panel _nextStrip, _nextText;
+    private Label _settingsItemName, _liveBadge, _nextHead, _nextTitle, _nextPosition;
+    private Button _settingsToggle, _settingsEdit, _nextSend, _previousSend;
     private PictureBox _nextThumb;
-    private ToolStripMenuItem Menu_ItemSettingsPanel, Menu_PreviewPane, Menu_SendPreviousItem;
+    private ToolStripMenuItem Menu_ItemSettingsPanel, Menu_SendPreviousItem;
+    private Button _nextSendWays;
+    private ContextMenuStrip _sendWaysMenu;
     private ToolStripButton WL_ShowNotes;
     private ToolStripTextBox Main_UnifiedSearch;
     private ListBox _searchResults;
-    private int _previewKeptWidth;
     private string _liveViewKey, _nextKey;
     private int _nextThumbAge;
     private bool _previewIsLive; // the preview item is the output's (the rail's live mark)
@@ -41,15 +45,13 @@ public partial class FrmMain
     private readonly SendRepeatGuard _nextGuard = new(() => Environment.TickCount64), _previousGuard = new(() => Environment.TickCount64);
 
     internal bool ItemSettingsShown { get; private set; } = true;
-    internal bool PreviewShown => !splitContainer2.Panel1Collapsed;
 
     private int RailWidth => LogicalToDeviceUnits(32);
     private int RailButtonSize => LogicalToDeviceUnits(28);
     private int SettingsWidth => Math.Max(LogicalToDeviceUnits(300), IndgroupBox1.Width + SystemInformation.VerticalScrollBarWidth + LogicalToDeviceUnits(16));
-    // The width the right edge takes from the preview and output columns (SizeMainColumns): the pinned panel or its rail, and
-    // the collapsed preview's rail. An open peek takes none (it lies over the live area).
-    private int LiveViewSideWidth => (ItemSettingsShown ? _settingsPanel?.Width ?? 0 : _settingsRail?.Width ?? 0)
-        + (_previewRail is { Visible: true } ? _previewRail.Width : 0);
+    // The width the right edge takes from the output column (SizeMainColumns): the pinned panel or its rail. An open peek
+    // takes none (it lies over the live area).
+    private int LiveViewSideWidth => ItemSettingsShown ? _settingsPanel?.Width ?? 0 : _settingsRail?.Width ?? 0;
 
     private Color LiveMarkColour => IsModernUiActive ? ModernUiPalette.LiveAccent : SystemColors.Highlight;
     private Color LiveTextColour => IsModernUiActive ? ModernUiPalette.LiveAccentText : SystemColors.ControlText;
@@ -59,8 +61,7 @@ public partial class FrmMain
     {
         BuildItemSettingsPanel();
         BuildSettingsRail();
-        BuildPreviewHeader();
-        BuildPreviewRail();
+        HidePreviewColumn();
         BuildNextStrip();
         BuildNextSlides();
         BuildPeek();
@@ -69,8 +70,6 @@ public partial class FrmMain
         AddLiveViewMenu();
         TimerFlasher.Tick += (_, _) => Guard("refresh the live view", RefreshLiveView);
         SetItemSettingsShown(RegUtil.GetRegValue("settings", Reg_ItemSettingsShown, 1) != 0);
-        // After the first layout (a maximized window gets its splitters only then, Form1_Resize).
-        Shown += (_, _) => Guard("restore the preview column", () => SetPreviewShown(RegUtil.GetRegValue("settings", Reg_PreviewShown, 1) != 0, refit: false));
     }
 
     private Button IconButton(string icon, string fallback, string tip, EventHandler click)
@@ -140,9 +139,14 @@ public partial class FrmMain
             (_, _) => Guard("collapse or pin the item settings", () => SetItemSettingsShown(_peek == PeekPane.Settings)));
         _settingsToggle.Name = "itemSettingsToggle";
         _settingsToggle.Dock = DockStyle.Right;
+        // a073 D4: edits the preview item, as a double-click on the preview picture did (a Bible passage chosen again).
+        _settingsEdit = IconButton("edit", "\u270E", UiText.Get(nameof(FrmMain), "EditItemTip"),
+            (_, _) => Guard("edit the preview item", () => PreviewScreen_DoubleClick(_settingsEdit, EventArgs.Empty)));
+        _settingsEdit.Name = "itemSettingsEdit";
+        _settingsEdit.Dock = DockStyle.Right;
         _settingsItemName = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(LogicalToDeviceUnits(6), 0, 0, 0) };
         _settingsHeader = new Panel { Dock = DockStyle.Top, Height = row };
-        _settingsHeader.Controls.AddRange([_settingsItemName, _settingsToggle]);
+        _settingsHeader.Controls.AddRange([_settingsItemName, _settingsEdit, _settingsToggle]);
         _liveBadge = new Label { Name = "liveBadge", Dock = DockStyle.Top, Height = LogicalToDeviceUnits(24), UseMnemonic = false, TextAlign = ContentAlignment.MiddleCenter };
         _liveBadge.Font = new Font(_liveBadge.Font, FontStyle.Bold);
 
@@ -153,7 +157,6 @@ public partial class FrmMain
         panelPreviewTop.Dock = DockStyle.Fill;
         _settingsPanel.Controls.AddRange([panelPreviewTop, _settingsTabs, _liveBadge, _settingsHeader]);
         splitContainerMain.Panel2.Controls.Add(_settingsPanel);
-        FitPreviewToolRow();
     }
 
     // A pinned panel: a line on its edge to the live area. A peek: a frame all round (it lies over the live area).
@@ -216,33 +219,15 @@ public partial class FrmMain
         splitContainerMain.Panel2.Controls.Add(_settingsRail);
     }
 
-    // What is left under the preview picture: the verse buttons and the slide buttons.
-    private void FitPreviewToolRow() =>
-        panel3.Width = panel3.Controls.Cast<Control>().Where(c => c != IndcbPreviewNotes).Sum(c => c.Width);
-
-    // The preview column without its top area: the header above the picture, with the column's collapse button at its
-    // left end (the column's least width counts it: HeaderMinimumWidth).
-    private void BuildPreviewHeader()
+    // a073: the preview column collapsed for good (the output column takes its width). The picture keeps a size of its own
+    // in the hidden column: the next strip's picture is taken from it (RefreshNextStrip) and a hidden control is not laid out.
+    private void HidePreviewColumn()
     {
-        splitContainerPreview.Panel2.Controls.Add(panel9); // the last: docked first, at the top
-        // Pinned: collapses the column. In the peek: pins it.
-        _previewToggle = IconButton("chevron_left", PointLeftGlyph, UiText.Get(nameof(FrmMain), "PreviewToggleTip"),
-            (_, _) => Guard("collapse or pin the preview", () => SetPreviewShown(_peek == PeekPane.Preview)));
-        _previewToggle.Name = "previewToggle";
-        _previewToggle.Dock = DockStyle.Left;
-        _previewToggle.Height = panel9.Height;
-        panel9.Controls.Add(_previewToggle);
-        panel9.Controls.SetChildIndex(PreviewPanelDisplayName, 0); // the title fills what the buttons leave
-        // The title's column follows the title list itself (its row moved out of panelPreviewTop, whose Resize set it).
-        PreviewPanelDisplayName.Resize += (_, _) => FitPreviewTitleColumn();
-        FitPreviewTitleColumn();
-        splitContainerPreview.Panel1Collapsed = true;
-    }
-
-    private void FitPreviewTitleColumn()
-    {
-        if (PreviewPanelDisplayName.Columns.Count > 0)
-            PreviewPanelDisplayName.Columns[0].Width = Math.Max(0, PreviewPanelDisplayName.Width - 5); // as the output's title
+        splitContainer2.Panel1Collapsed = true;
+        // Not docked: the hidden column's own split would size it (its picture area is a few pixels high there).
+        panelPreviewBottom.Dock = DockStyle.None;
+        panelPreviewBottom.Size = new Size(LogicalToDeviceUnits(320), LogicalToDeviceUnits(200));
+        ResizePreviewBottomPanel();
     }
 
     // Pinned or collapsed (Ctrl+], the View menu, the header's icon, the peek's pin). Saved at close.
@@ -250,33 +235,14 @@ public partial class FrmMain
     {
         ClosePeek();
         ItemSettingsShown = shown;
-        KeepingPreviewWidth(() =>
-        {
-            splitContainerMain.Panel2.SuspendLayout();
-            _settingsPanel.Visible = shown;
-            _settingsRail.Visible = !shown;
-            splitContainerMain.Panel2.ResumeLayout(true);
-        });
+        splitContainerMain.Panel2.SuspendLayout();
+        _settingsPanel.Visible = shown;
+        _settingsRail.Visible = !shown;
+        splitContainerMain.Panel2.ResumeLayout(true);
         if (Menu_ItemSettingsPanel != null) Menu_ItemSettingsPanel.Checked = shown;
         if (!Visible) return; // (at the start ApplyModernUi does it, after the saved splitters)
         SizeMainColumns();
         FitOutputPicture();
-    }
-
-    // The preview column keeps its width when the right edge changes (the output column takes the change).
-    private void KeepingPreviewWidth(Action change)
-    {
-        int kept = splitContainer2.SplitterDistance;
-        change();
-        if (!splitContainer2.Panel1Collapsed) SetDistance(splitContainer2, kept);
-    }
-
-    private static void SetDistance(SplitContainer split, int distance)
-    {
-        int most = split.Width - split.SplitterWidth - split.Panel2MinSize;
-        if (most < split.Panel1MinSize) return; // too narrow for now: the split keeps its own
-        distance = Math.Clamp(distance, split.Panel1MinSize, most);
-        if (split.SplitterDistance != distance) split.SplitterDistance = distance;
     }
 
     // a066: a collapse or an expand gives the live picture the output column's new width (it was fitted at the start only):
@@ -298,88 +264,9 @@ public partial class FrmMain
     internal static int FittedOutputLyricsHeight(int height, int splitter, int chrome, int width, bool wide, int least) =>
         Math.Max(least, height - splitter - chrome - (Axicultus.Core.SlideAspectRatio.HeightForWidth(width * 18 / 20, wide) + 15));
 
-    // ---- the collapsible preview column ----
-
-    // The collapsed column's rail: the open icon and the title on top (they open the peek), the header's send buttons with
-    // the header's pictures at the foot, 8 DIP and a line apart (a click that misses a send button opens nothing).
-    private void BuildPreviewRail()
-    {
-        _previewRail = new Panel { Name = "previewRail", Dock = DockStyle.Left, Width = RailWidth, Visible = false };
-        _previewRail.Paint += (_, e) => e.Graphics.DrawLine(SystemPens.ControlDark, _previewRail.Width - 1, 0, _previewRail.Width - 1, _previewRail.Height);
-        var open = IconButton("chevron_right", PointRightGlyph, UiText.Get(nameof(FrmMain), "PreviewPeekTip"), (_, _) => Guard("open the preview", TogglePreviewPeek));
-        open.Name = "previewExpand";
-        open.Dock = DockStyle.Top;
-        _previewRailTitle = new Panel { Name = "previewRailTitle", Dock = DockStyle.Fill };
-        _previewRailTitle.Paint += (_, e) => PaintRailText(_previewRailTitle, e.Graphics,
-            UiText.Get(nameof(FrmMain), "PreviewRailTitle") + " · " + (Gf.PreviewItem?.Title ?? ""), ForeColor, Font);
-        MakeClickable(_previewRailTitle, TogglePreviewPeek);
-        toolTip1.SetToolTip(_previewRailTitle, UiText.Get(nameof(FrmMain), "PreviewPeekTip"));
-        var gap = new Panel { Name = "previewRailGap", Dock = DockStyle.Bottom, Height = LogicalToDeviceUnits(8) };
-        gap.Paint += (_, e) => e.Graphics.DrawLine(SystemPens.ControlDark, LogicalToDeviceUnits(4), gap.Height / 2, gap.Width - LogicalToDeviceUnits(5), gap.Height / 2);
-        var sends = new FlowLayoutPanel
-        {
-            Name = "previewRailSends", Dock = DockStyle.Bottom, FlowDirection = FlowDirection.TopDown, WrapContents = false,
-            Height = 3 * (RailButtonSize + LogicalToDeviceUnits(4)), Padding = Padding.Empty,
-        };
-        // The header's buttons, same actions and pictures (imageListSys, then the new look's list): F8 (to the output),
-        // F11 (to the output, next item), → (live). Their keys only in the tooltip (design D13, ShortcutTooltipTable).
-        Button Send(Button header)
-        {
-            var send = new RailButton
-            {
-                Name = "previewRail" + header.Name, TabStop = false, FlatStyle = FlatStyle.Flat, Text = "", Size = new Size(RailButtonSize, RailButtonSize),
-                ImageList = header.ImageList, ImageIndex = header.ImageIndex, ImageAlign = ContentAlignment.MiddleCenter,
-                Margin = new Padding(LogicalToDeviceUnits(1), LogicalToDeviceUnits(2), 0, LogicalToDeviceUnits(2)),
-                AccessibleName = toolTip1.GetToolTip(header) is { Length: > 0 } tip ? tip : header.Text,
-            };
-            send.FlatAppearance.BorderSize = 1;
-            send.FlatAppearance.BorderColor = SystemColors.ControlDark;
-            // The header's own Click: PerformClick does nothing while the header is hidden with its column (CanSelect).
-            // Disabled with the header (ModeEnableItems: the praise-book mode sends nothing).
-            send.Enabled = header.Enabled;
-            header.EnabledChanged += (_, _) => send.Enabled = header.Enabled;
-            send.Click += (_, _) => { if (header.Enabled) InvokeOnClick(header, EventArgs.Empty); };
-            toolTip1.SetToolTip(send, send.AccessibleName);
-            return send;
-        }
-        _railToOutput = Send(btnToOutput);
-        _railToOutputMoveNext = Send(btnToOutputMoveNext);
-        _railToLive = Send(btnToLive);
-        sends.Controls.AddRange([_railToOutput, _railToOutputMoveNext, _railToLive]); // → the lowest
-        _previewRail.Controls.AddRange([_previewRailTitle, gap, sends, open]);
-        splitContainerMain.Panel2.Controls.Add(_previewRail);
-    }
-
-    // Pinned or collapsed (Ctrl+[, the View menu, the header's icon, the peek's pin). Saved at close. refit: false when the
-    // saved state is restored at the start (the saved split between the live list and the picture is kept).
-    internal void SetPreviewShown(bool shown, bool refit = true)
-    {
-        ClosePeek();
-        if (shown == PreviewShown)
-        {
-            if (Menu_PreviewPane != null) Menu_PreviewPane.Checked = shown;
-            return;
-        }
-        if (!shown) _previewKeptWidth = splitContainer2.SplitterDistance;
-        splitContainerMain.Panel2.SuspendLayout();
-        splitContainer2.Panel1Collapsed = !shown;
-        _previewRail.Visible = !shown;
-        SizeNextStrip();
-        PlaceNextSlides();
-        splitContainerMain.Panel2.ResumeLayout(true);
-        if (shown && _previewKeptWidth > 0) SetDistance(splitContainer2, _previewKeptWidth);
-        Menu_PreviewPane.Checked = shown;
-        SizeMainColumns();
-        if (refit) FitOutputPicture();
-    }
-
-    // The preview's width the form saves at close: the one it had before it was collapsed.
-    private int SavedPreviewWidth => PreviewShown || _previewKeptWidth <= 0 ? splitContainer2.SplitterDistance : _previewKeptWidth;
-
     private void SaveLiveViewState()
     {
         RegUtil.SaveRegValue("settings", Reg_ItemSettingsShown, ItemSettingsShown ? 1 : 0);
-        RegUtil.SaveRegValue("settings", Reg_PreviewShown, PreviewShown ? 1 : 0);
         RegUtil.SaveRegValue("settings", Reg_NextSlideRows, _nextSlideRows);
     }
 
@@ -394,17 +281,38 @@ public partial class FrmMain
         // Two lines: "Next · 2/5" (or "Live now · 2/5" in the live colour) over the title.
         _nextHead = new Label { Name = "nextHead", Dock = DockStyle.Top, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.BottomLeft, Padding = new Padding(side, 0, 0, 0) };
         _nextTitle = new Label { Name = "nextTitle", Dock = DockStyle.Fill, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.TopLeft, Padding = new Padding(side, 0, 0, 0) };
+        // a073 D7: the preview slide's position right of the title (the kind and status in the title's tooltip).
+        _nextPosition = new Label { Name = "nextPosition", Dock = DockStyle.Right, AutoSize = true, UseMnemonic = false, Padding = new Padding(side, 0, 0, 0) };
+        var titleRow = new Panel { Name = "nextTitleRow", Dock = DockStyle.Fill };
+        titleRow.Controls.AddRange([_nextTitle, _nextPosition]);
         _nextText = new Panel { Name = "nextText", Dock = DockStyle.Fill };
-        _nextText.Controls.AddRange([_nextTitle, _nextHead]);
+        _nextText.Controls.AddRange([titleRow, _nextHead]);
         _nextText.Resize += (_, _) => _nextHead.Height = _nextText.ClientSize.Height / 2;
         _nextSend = StripButton("nextSend", UiText.Get(nameof(FrmMain), "NextSendButton"));
         _nextSend.Click += (_, _) => Guard("send the next item", () => Menu_PreviewGoLiveNext_Click(_nextSend, EventArgs.Empty));
         _previousSend = StripButton("previousSend", UiText.Get(nameof(FrmMain), "PreviousSendButton"));
         _previousSend.Click += (_, _) => Guard("send the previous item", SendPreviousItem);
-        _nextStrip.Controls.AddRange([_nextText, StripHost(_nextSend, DockStyle.Right), _nextThumb, StripHost(_previousSend, DockStyle.Left)]);
+        // The other ways to send (a073 D1): the Output menu's three items, under the F11 button.
+        _nextSendWays = StripButton("nextSendWays", "\u25BE");
+        SetTip(_nextSendWays, "SendWaysTip");
+        _sendWaysMenu = new ContextMenuStrip { Name = "nextSendWaysMenu" };
+        _sendWaysMenu.Items.AddRange(SendWayItems());
+        _nextSendWays.Click += (_, _) => _sendWaysMenu.Show(_nextSendWays, new Point(0, _nextSendWays.Height));
+        Disposed += (_, _) => _sendWaysMenu.Dispose();
+        // (docked right in reverse: the ways button ends up right of F11)
+        _nextStrip.Controls.AddRange([_nextText, StripHost(_nextSend, DockStyle.Right), StripHost(_nextSendWays, DockStyle.Right), _nextThumb, StripHost(_previousSend, DockStyle.Left)]);
         SizeNextStrip();
-        splitContainerOutput.Panel2.Controls.Add(_nextStrip);
+        // a073 D3: under the whole output column, so it shows under the caption tab (F2) as well.
+        splitContainer2.Panel2.Controls.Add(_nextStrip);
+        KeepNextStripOrder();
         Disposed += (_, _) => _nextThumb.Image?.Dispose();
+    }
+
+    // Docked before the output column and the caption tab that fill the column (docked from the back).
+    private void KeepNextStripOrder()
+    {
+        var column = splitContainer2.Panel2;
+        if (_nextStrip?.Parent == column) column.Controls.SetChildIndex(_nextStrip, column.Controls.Count - 1);
     }
 
     // The strip's buttons at the scale's button height (26 DIP), as wide as their text, in the middle of the strip (a066).
@@ -449,10 +357,10 @@ public partial class FrmMain
         _liveViewKey = key;
         _previewIsLive = live;
         _settingsItemName.Text = preview.Title;
+        _settingsEdit.Enabled = preview.ItemID != "";
         _liveBadge.Text = UiText.Get(nameof(FrmMain), live ? "LiveBadgeOn" : "LiveBadgeOff");
         _liveBadge.BackColor = live ? (IsModernUiActive ? ModernUiPalette.LiveAccent : SystemColors.Highlight) : SystemColors.Control;
         _liveBadge.ForeColor = live ? (IsModernUiActive ? ModernUiPalette.OnAccent : SystemColors.HighlightText) : SystemColors.GrayText;
-        _previewRailTitle.Invalidate();
         _settingsRail.Invalidate(true);
         RefreshNextStrip(preview, live);
     }
@@ -465,9 +373,14 @@ public partial class FrmMain
         _nextHead.ForeColor = live ? LiveTextColour : IsModernUiActive ? ModernUiPalette.TextSecondary : SystemColors.ControlText;
         _nextHead.Font = live ? _liveBadge.Font : null;
         _nextTitle.Text = preview.Title;
+        string slide = NextSlidePosition(preview.CurSlide, preview.TotalSlides);
+        _nextPosition.Text = slide;
+        _nextPosition.ForeColor = IsModernUiActive ? ModernUiPalette.TextSecondary : SystemColors.GrayText;
+        toolTip1.SetToolTip(_nextTitle, preview.ItemID == "" ? null : $"{NextKindText(preview.Type)} · "
+            + (slide == "" ? UiText.Get(nameof(FrmMain), "PanelSelected") : UiText.Format(nameof(FrmMain), "PanelSelectedAt", slide)));
         _nextSend.Text = UiText.Get(nameof(FrmMain), live ? "SendAgainButton" : "NextSendButton");
         _nextSend.Enabled = preview.ItemID != "";
-        if (NextSlidesShown)
+        if (NextSlidesShown && !CaptionTabShown)
         {
             _nextKey = "slides"; // no thumbnail: the slides under the live picture show the preview item (the tick need not refresh it)
             return;
@@ -484,6 +397,20 @@ public partial class FrmMain
         if (_nextThumb.Image == null) thumb.Dispose();
         old?.Dispose();
     }
+
+    /// <summary>a073 D7: "n/m" for an item of more than one slide (as the WPF app's PreviewNavigationPositionLabel), else "".</summary>
+    internal static string NextSlidePosition(int current, int total) => total > 1 && current >= 1 ? $"{Math.Min(current, total)}/{total}" : "";
+
+    // The item's kind as the WPF app names it (MainViewModel.BuildPanelSourceText).
+    private static string NextKindText(string type) => type switch
+    {
+        "D" => UiText.Get(nameof(FrmMain), "KindSong"),
+        "B" => UiText.Get(nameof(FrmMain), "KindBible"),
+        "P" => "PowerPoint", // same in every language
+        "M" => UiText.Get(nameof(FrmMain), "KindMedia"),
+        "I" => UiText.Get(nameof(FrmMain), "KindNotice"),
+        _ => UiText.Get(nameof(FrmMain), "KindItem"),
+    };
 
     /// <summary>Shift+F11: the worship-order item before the live one, sent (as the live tool row's previous item button).</summary>
     internal void SendPreviousItem() => _previousGuard.Run(() =>
@@ -510,8 +437,10 @@ public partial class FrmMain
             if (IndcbPreviewNotes.Checked == WL_ShowNotes.Checked) return;
             IndcbPreviewNotes.Checked = WL_ShowNotes.Checked; // the state the notes code reads
             SetNotesPreview(WL_ShowNotes.Checked);
-            if (WL_ShowNotes.Checked && !PreviewShown) SetPreviewShown(true); // the notes show over the preview picture
         };
+        // a073 D2: the notes show as a strip under the worship order (they were over the preview picture).
+        panelPreviewSessionNotes2.Parent = tabWorshipList;
+        panelPreviewSessionNotes2.BorderStyle = BorderStyle.FixedSingle;
         IndcbPreviewNotes.CheckedChanged += (_, _) => WL_ShowNotes.Checked = IndcbPreviewNotes.Checked;
         IndcbPreviewNotes.Visible = false;
         toolStripWorshipList1.Items.Add(WL_ShowNotes);
@@ -519,28 +448,50 @@ public partial class FrmMain
         panelWorshipList1.Width += WL_ShowNotes.Width;
     }
 
+    // Under the worship order, its width, while the memo button is on (IndcbPreviewNotes: Visible is false on a hidden tab).
+    private void PlaceSessionNotes()
+    {
+        if (panelPreviewSessionNotes2.Parent != tabWorshipList || !IndcbPreviewNotes.Checked) return;
+        int gap = LogicalToDeviceUnits(4), height = Math.Min(LogicalToDeviceUnits(80), WorshipListItems.Height / 2);
+        WorshipListItems.Height -= height + gap;
+        panelPreviewSessionNotes2.SetBounds(WorshipListItems.Left, WorshipListItems.Bottom + gap, WorshipListItems.Width, height);
+    }
+
     // ---- the View menu ----
 
     private void AddLiveViewMenu()
     {
-        // Ctrl+[ and Ctrl+] (a066): taken before a focused text box, where Windows makes Ctrl+[ an Esc character and a rich
-        // text box sizes its font with them. They pin or collapse; the rails open the peek.
+        // Ctrl+] (a066): taken before a focused text box, where a rich text box sizes its font with it. It pins or collapses;
+        // the rail opens the peek. (Ctrl+[, the preview column's, does nothing now: ProcessCmdKey.)
         Menu_ItemSettingsPanel = new ToolStripMenuItem(MenuText.View_ItemSettingsPanel)
         {
             Name = "Menu_ItemSettingsPanel", Checked = true, ShortcutKeys = Keys.Control | Keys.OemCloseBrackets, ShortcutKeyDisplayString = "Ctrl+]",
         };
         Menu_ItemSettingsPanel.Click += (_, _) => Guard("collapse or expand the item settings", () => SetItemSettingsShown(!ItemSettingsShown));
-        Menu_PreviewPane = new ToolStripMenuItem(MenuText.View_PreviewPane)
-        {
-            Name = "Menu_PreviewPane", Checked = true, ShortcutKeys = Keys.Control | Keys.OemOpenBrackets, ShortcutKeyDisplayString = "Ctrl+[",
-        };
-        Menu_PreviewPane.Click += (_, _) => Guard("collapse or expand the preview", () => SetPreviewShown(!PreviewShown));
-        int at = Menu_MainView.DropDownItems.IndexOf(Menu_StatusBar) + 1;
-        Menu_MainView.DropDownItems.Insert(at, Menu_PreviewPane);
-        Menu_MainView.DropDownItems.Insert(at, Menu_ItemSettingsPanel);
+        Menu_MainView.DropDownItems.Insert(Menu_MainView.DropDownItems.IndexOf(Menu_StatusBar) + 1, Menu_ItemSettingsPanel);
         Menu_SendPreviousItem = new ToolStripMenuItem(MenuText.Output_SendPreviousItem) { Name = "Menu_SendPreviousItem", ShortcutKeys = Keys.Shift | Keys.F11 };
         Menu_SendPreviousItem.Click += (_, _) => Guard("send the previous item", SendPreviousItem);
         Menu_MainOutput.DropDownItems.Insert(Menu_MainOutput.DropDownItems.IndexOf(Menu_GoLiveWithPreview) + 1, Menu_SendPreviousItem);
+        int after = Menu_MainOutput.DropDownItems.IndexOf(Menu_SendPreviousItem) + 1;
+        foreach (var item in SendWayItems()) Menu_MainOutput.DropDownItems.Insert(after++, item);
+    }
+
+    // The three ways to send the preview item (a073 D1: the preview column's buttons, now in the Output menu and under the
+    // strip's ▾). Each follows its old button: same handler, enabled with it (worship mode).
+    private ToolStripMenuItem[] SendWayItems() =>
+    [
+        SendWayItem("Menu_CopyToOutput", MenuText.Output_CopyToOutput, btnToOutput, btnToOutput_Click, "F8"),
+        SendWayItem("Menu_CopyToOutputMoveNext", MenuText.Output_CopyToOutputMoveNext, btnToOutputMoveNext, btnToOutputMoveNext_Click),
+        SendWayItem("Menu_CopyToOutputStartShow", MenuText.Output_CopyToOutputStartShow, btnToLive, btnToLive_Click),
+    ];
+
+    private ToolStripMenuItem SendWayItem(string name, string text, Button button, EventHandler click, string keys = null)
+    {
+        // F8 only shown: the key is ProcessCmdKey's (or the global hook's), a menu shortcut would send twice with the hook.
+        var item = new ToolStripMenuItem(text) { Name = name, ShortcutKeyDisplayString = keys, Enabled = button.Enabled };
+        button.EnabledChanged += (_, _) => item.Enabled = button.Enabled;
+        item.Click += (s, e) => Guard("send the preview item", () => click(s, e));
+        return item;
     }
 
     // ---- the unified search (Ctrl+K) ----
@@ -584,6 +535,14 @@ public partial class FrmMain
         if (keyData == (Keys.Control | Keys.K) && Main_UnifiedSearch != null && !KeepsCtrlK())
         {
             OpenUnifiedSearch();
+            return true;
+        }
+        // a073: Ctrl+[ collapsed the preview column; taken still, so a text box does not make it an Esc character.
+        if (keyData == (Keys.Control | Keys.OemOpenBrackets)) return true;
+        // F8 copies the preview to the output in the app as well (a073 D1); with the global F8 option the hook does it.
+        if (keyData == Keys.F8 && !Gf.Shortcuts.GlobalF8 && btnToOutput.Enabled)
+        {
+            if (!SendRepeatGuard.IsAutoRepeat(msg)) Guard("copy the preview to the output", () => btnToOutput_Click(this, EventArgs.Empty)); // one copy per press
             return true;
         }
         // A held F11 / Shift+F11 sends once: the key's repeats are dropped (each press sends and moves on).

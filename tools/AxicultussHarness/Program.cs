@@ -140,10 +140,12 @@ internal static partial class Program
             Log("UNHANDLED-UI", e.Exception.ToString());
         };
         RegUtil.Profile.Initialize();
-        // The phases start from the default layout, the item settings panel and the preview shown, whatever the
-        // operator's copied settings keep (the copy is made from the real profile, which may have them collapsed).
-        foreach (string shown in new[] { "ItemSettingsPanelShown", "PreviewPaneShown" })
-            RegUtil.Settings.TryWriteValue("settings", shown, 1, Microsoft.Win32.RegistryValueKind.DWord);
+        // The phases start from the default layout, the item settings panel shown, whatever the operator's copied
+        // settings keep (the copy is made from the real profile, which may have it collapsed). a073: the app no longer
+        // reads the preview column's state; the copy keeps an old collapsed one, which the start must not mind and the
+        // close must not delete (CaptionTabPhase.AfterClose).
+        RegUtil.Settings.TryWriteValue("settings", "ItemSettingsPanelShown", 1, Microsoft.Win32.RegistryValueKind.DWord);
+        RegUtil.Settings.TryWriteValue("settings", "PreviewPaneShown", 0, Microsoft.Win32.RegistryValueKind.DWord);
         UiLanguage.Apply(RegUtil.GetRegValue("settings", FrmMain.Reg_UiLanguage, UiLanguage.Korean));
         Application.SetHighDpiMode(HighDpiMode.SystemAware);
         Application.SetCompatibleTextRenderingDefault(false);
@@ -177,6 +179,7 @@ internal static partial class Program
         };
         // The splitters as the copy keeps them: the start and the close must leave them as they were (a047 design 2g.2).
         _splittersBefore = Splitters.Select(name => RegUtil.GetRegValue("settings", name, -1)).ToArray();
+        _unreadBefore = Unread.Select(name => RegUtil.GetRegValue("settings", name, -1)).ToArray();
         var form = new FrmMain();
         if (form.IsDisposed || Field<bool>(form, "InitFormLoad"))
         {
@@ -259,9 +262,12 @@ internal static partial class Program
     private static string[] _phases = [];
     private const string DispatcherProbe = "harness probe: an exception thrown on the WPF dispatcher";
     private static int _probeCaught;
-    // FrmMain's Splitter_* settings: source width, preview/output width, folder height, preview lyrics, output lyrics heights
-    private static readonly string[] Splitters = ["FolderWidthRatio", "OutputWidthRatio", "FolderHeightRatio", "PreviewLyricsHeightRatio", "outputLyricsHeightRatio"];
+    // FrmMain's Splitter_* settings: source width, folder height, output lyrics height
+    private static readonly string[] Splitters = ["FolderWidthRatio", "FolderHeightRatio", "outputLyricsHeightRatio"];
     private static int[] _splittersBefore = [];
+    // a073: the preview column's settings, no longer read or written (and not deleted)
+    private static readonly string[] Unread = ["OutputWidthRatio", "PreviewLyricsHeightRatio", "PreviewPaneShown"];
+    private static int[] _unreadBefore = [];
     private static int _failed; // FAIL lines of a phase
 
     /// <summary>

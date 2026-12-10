@@ -17,25 +17,24 @@ namespace Harness;
 
 internal static partial class Program
 {
-    // The checks start from both panels pinned; the copy's own state (the operator's: maybe collapsed) and the live list's
-    // split are put back at the end (the smoke phase compares the splitters saved at close with those read at the start).
+    // The checks start from the item settings panel pinned; the copy's own state (the operator's: maybe collapsed) and the
+    // live list's split are put back at the end (the smoke phase compares the splitters saved at close with those read at
+    // the start). a073: there is no preview column.
     private static async Task LiveViewPhase(FrmMain form)
     {
         var outputSplit = Field<SplitContainer>(form, "splitContainerOutput")!;
-        bool previewAtStart = form.PreviewShown, panelAtStart = form.ItemSettingsShown;
+        bool panelAtStart = form.ItemSettingsShown;
         int splitAtStart = outputSplit.SplitterDistance;
-        form.SetPreviewShown(true, refit: false);
         form.SetItemSettingsShown(true);
         outputSplit.SplitterDistance = splitAtStart;
         await Settle(500);
         try { await LiveViewChecks(form); }
         finally
         {
-            form.SetPreviewShown(previewAtStart, refit: false);
             form.SetItemSettingsShown(panelAtStart);
             outputSplit.SplitterDistance = splitAtStart;
             Call(form, "SaveLiveViewState");
-            Log("LIVEVIEW", $"NOTE the copy's layout put back: preview {previewAtStart}, item settings {panelAtStart}, live list {outputSplit.SplitterDistance} px (was {splitAtStart})");
+            Log("LIVEVIEW", $"NOTE the copy's layout put back: item settings {panelAtStart}, live list {outputSplit.SplitterDistance} px (was {splitAtStart})");
         }
     }
 
@@ -169,6 +168,8 @@ internal static partial class Program
         await PanelChecks(form, list, Ok, Pick, Key, Row);
         // ---- a066: the collapsed states, the peek, Ctrl+[ / Ctrl+], the live marks (no show) ----
         await CollapsedChecks(form, list, Ok, Pick, Key, Row);
+        // ---- a073: what the preview column held, now elsewhere (no show) ----
+        await Stage2Checks(form, list, Ok, Pick, Key, Row);
         // ---- a066: no slide text runs off the slide (AutoTextOverflow on) ----
         await SlideFitChecks(form, list, Ok, Pick);
 
@@ -277,28 +278,25 @@ internal static partial class Program
         bool Inside(Control control, Control root) { for (var c = control; c != null; c = c.Parent) if (c == root) return true; return false; }
         var panel = Field<Panel>(form, "_settingsPanel")!;
         var panes = Field<SplitContainer>(form, "splitContainer2")!;
-        var previewSplit = Field<SplitContainer>(form, "splitContainerPreview")!;
         var settingsMenu = Field<ToolStripMenuItem>(form, "Menu_ItemSettingsPanel")!;
-        var previewMenu = Field<ToolStripMenuItem>(form, "Menu_PreviewPane")!;
-        var rail = Field<Panel>(form, "_previewRail")!;
         var badge = Field<Label>(form, "_liveBadge")!;
         var settingsRail = Field<Panel>(form, "_settingsRail")!;
         int railWidth = form.LogicalToDeviceUnits(32);
 
-        // 3.1: the Text, Set and Info tabs and their pages in the panel; the preview keeps its header and picture.
+        // 3.1: the Text, Set and Info tabs and their pages in the panel (a073: the preview column's rest stays hidden).
         Step("liveview panel");
         string[] moved = ["IndradioButtonText", "IndradioButtonFormat", "IndradioButtonInfo", "flowLayoutPreviewLyrics", "IndPanel", "PreviewInfo"];
         var outside = moved.Where(name => !Inside(Field<Control>(form, name)!, panel)).ToList();
-        Ok(outside.Count == 0 && Field<Panel>(form, "panel9")!.Parent == previewSplit.Panel2 && previewSplit.Panel1Collapsed && panel.Width > railWidth
+        Ok(outside.Count == 0 && panes.Panel1Collapsed && panel.Width > railWidth
                 && typeof(FrmMain).GetField("PreviewBtnItemUp", BindingFlags.Instance | BindingFlags.NonPublic) == null,
-            $"the slide list, format and info and their tabs are in the item settings panel (outside: {string.Join(", ", outside)}), the preview header " +
-            $"over its picture, no preview item buttons; panel width {panel.Width}");
+            $"the slide list, format and info and their tabs are in the item settings panel (outside: {string.Join(", ", outside)}), the preview " +
+            $"column collapsed for good, no preview item buttons; panel width {panel.Width}");
         GalleryShot(form, "FrmMain-a066-panel", "a066: item settings panel expanded (pinned)");
 
         // 3.3: collapsed to a rail by its own icon (a066: the icon collapses; the rail's icon opens the peek, its pin pins), back
-        // by the View menu, and off and on again by the menu; the preview keeps its width.
+        // by the View menu, and off and on again by the menu.
         Step("liveview panel collapse");
-        int previewWidth = panes.SplitterDistance, panelWidth = panel.Width;
+        int panelWidth = panel.Width;
         Press(Field<Button>(form, "_settingsToggle")!);
         await Settle(500);
         bool railOk = !panel.Visible && settingsRail.Visible && settingsRail.Width == railWidth && !Field<Control>(form, "IndPanel")!.Visible
@@ -308,7 +306,7 @@ internal static partial class Program
         GalleryShot(form, "FrmMain-a066-panel-collapsed", "a066: item settings panel collapsed to its rail");
         settingsMenu.PerformClick();
         await Settle(500);
-        bool backOk = panel.Visible && !settingsRail.Visible && panel.Width == panelWidth && form.ItemSettingsShown && settingsMenu.Checked && panes.SplitterDistance == previewWidth;
+        bool backOk = panel.Visible && !settingsRail.Visible && panel.Width == panelWidth && form.ItemSettingsShown && settingsMenu.Checked;
         settingsMenu.PerformClick();
         await Settle(300);
         bool menuOff = !form.ItemSettingsShown;
@@ -316,27 +314,9 @@ internal static partial class Program
         await Settle(300);
         Call(form, "SaveLiveViewState");
         int savedShown = RegUtil.GetRegValue("settings", "ItemSettingsPanelShown", 0);
-        Ok(railOk && backOk && menuOff && form.ItemSettingsShown && panes.SplitterDistance == previewWidth && savedCollapsed == 0 && savedShown == 1,
+        Ok(railOk && backOk && menuOff && form.ItemSettingsShown && savedCollapsed == 0 && savedShown == 1,
             $"the panel collapses to a {railWidth} px rail by its icon and comes back by the View menu ({railOk}, {backOk}), off and on again by the menu ({menuOff}, {form.ItemSettingsShown}); " +
-            $"the preview width kept ({panes.SplitterDistance}, was {previewWidth}); saved state {savedCollapsed} then {savedShown}");
-
-        // 5.2: the preview collapses to its rail (expand, title, F8 · F11 · →) and comes back at its width.
-        Step("liveview preview collapse");
-        Press(Field<Button>(form, "_previewToggle")!);
-        await Settle(500);
-        bool collapsed = panes.Panel1Collapsed && rail.Visible && !form.PreviewShown && !previewMenu.Checked
-            && new[] { "previewRailbtnToOutput", "previewRailbtnToOutputMoveNext", "previewRailbtnToLive", "previewExpand" }.All(name => rail.Controls.Find(name, true).Length == 1);
-        Call(form, "SaveLiveViewState");
-        int savedPreview = RegUtil.GetRegValue("settings", "PreviewPaneShown", 1);
-        int savedWidth = (int)typeof(FrmMain).GetProperty("SavedPreviewWidth", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!;
-        GalleryShot(form, "FrmMain-a066-preview-collapsed", "a066: preview collapsed to its rail");
-        previewMenu.PerformClick();
-        await Settle(500);
-        Call(form, "SaveLiveViewState");
-        Ok(collapsed && savedPreview == 0 && savedWidth == previewWidth && form.PreviewShown && !rail.Visible && previewMenu.Checked && panes.SplitterDistance == previewWidth
-                && RegUtil.GetRegValue("settings", "PreviewPaneShown", 0) == 1,
-            $"the preview collapses to its rail with the send buttons ({collapsed}), saved collapsed ({savedPreview}) with its width ({savedWidth}), " +
-            $"and the View menu brings it back at {panes.SplitterDistance} (was {previewWidth})");
+            $"saved state {savedCollapsed} then {savedShown}");
 
         // 3.2: the badge follows whether the picked item is the output's.
         Step("liveview badge");
@@ -351,11 +331,13 @@ internal static partial class Program
         Call(form, "RefreshLiveView");
         Ok(on.Contains("라이브에 바로 반영") && badge.Text.Contains("송출 중 아님") && Key(Gf.OutputItem) == Row(0),
             $"the badge: '{on}' on the output's row, '{badge.Text}' on another row");
-        // 5.1: the strip shows the preview item (what F11 sends) with the preview picture.
+        // 5.1: the strip shows the preview item (what F11 sends). a073: its pictures are the slides under the live picture,
+        // always shown on the live tab, so the strip has no thumbnail there.
         var nextTitle = Field<Label>(form, "_nextTitle")!;
         var nextHead = Field<Label>(form, "_nextHead")!;
-        Ok(nextTitle.Text.Contains(Gf.PreviewItem.Title) && nextHead.Text.Contains($"2/{list.Items.Count}") && Field<PictureBox>(form, "_nextThumb")!.Image != null,
-            $"the next strip shows the preview item: '{nextHead.Text}' '{nextTitle.Text}', thumbnail {Field<PictureBox>(form, "_nextThumb")!.Image?.Size}");
+        var nextThumb = Field<PictureBox>(form, "_nextThumb")!;
+        Ok(nextTitle.Text.Contains(Gf.PreviewItem.Title) && nextHead.Text.Contains($"2/{list.Items.Count}") && !nextThumb.Visible,
+            $"the next strip shows the preview item: '{nextHead.Text}' '{nextTitle.Text}', no thumbnail on the live tab (shown {nextThumb.Visible})");
 
         // 5.1: Shift+F11 sends the item before the output's.
         // a066: pressed twice at once, or held (its repeats), it sends one item.
@@ -504,7 +486,7 @@ internal static partial class Program
             // F11 on it sends the chapter and brings the selected order row back to the preview (the row after it would skip it).
             int selected = Gf.GetSelectedIndex(list), rowsNow = list.Items.Count;
             await Settle(SendRepeatGuard.Window + 200);
-            Call(form, "btnToOutputMoveNext_Click", form, EventArgs.Empty);
+            SendWay(form, "Menu_CopyToOutputMoveNext");
             await Settle(SystemInformation.DoubleClickTime + 1200);
             bool sentChapter = Gf.OutputItem is { Type: "B", Source: ItemSource.HolyBible }, rowBack = selected >= 0 && Key(Gf.PreviewItem) == Row(selected);
             Ok(sentChapter && rowBack && list.Items.Count == rowsNow,

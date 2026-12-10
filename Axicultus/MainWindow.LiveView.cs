@@ -5,22 +5,20 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using Axicultus.Wpf.Localization;
 using Axicultus.Wpf.Shell;
 
 namespace Axicultus.Wpf;
 
-// a065 (a062 live view stage 1): the item settings panel and preview pane toggles, the unified search box and Ctrl+K.
+// a065 (a062 live view stage 1): the item settings panel toggle, the unified search box and Ctrl+K (a073: no preview column).
 // a066: the 32 DIP rails, the live picture refitted on a collapse or an expand (the peek: MainWindow.LiveView.Peek.cs).
 public partial class MainWindow
 {
-    private const double PreviewRailWidth = 32;
     private const double DefaultMinWidth = 780; // MainWindow.xaml MinWidth
-    private GridLength _expandedPreviewWidth = new(50, GridUnitType.Star);
     private int _unifiedSearchRequest;
 
     private void LiveView_Loaded(object sender, RoutedEventArgs e)
     {
-        ApplyPreviewShown(_viewModel.IsPreviewPaneShown, refit: false);
         NextSlides_Loaded(); // the saved split between the live list and the picture is kept at the start
         // A popup does not follow its window: the results close when the window moves, resizes or loses the keyboard.
         LocationChanged += (_, _) => UnifiedSearchPopup.IsOpen = false;
@@ -49,24 +47,32 @@ public partial class MainWindow
         MinWidth = Math.Max(DefaultMinWidth, Math.Ceiling(console + around));
     }
 
+    // a073 D1: the strip's other ways to send, under its button.
+    private void NextSendWays_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        button.ContextMenu.PlacementTarget = button;
+        button.ContextMenu.Placement = PlacementMode.Bottom;
+        button.ContextMenu.IsOpen = true;
+    }
+
+    // a073 D4: the preview item in its editor. Only an order row is edited here (a song, a passage or a notice, as the
+    // worship order's edit button); a preview from the library or the Bible tab is not an item of the list.
+    private async void ItemSettingsEdit_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.PreviewPanelItem is null || !ReferenceEquals(_viewModel.PreviewPanelItem, _viewModel.SelectedItem))
+        {
+            _viewModel.StatusText = UiText.Get("MainWindow", "SelectWorshipItemToEdit");
+            return;
+        }
+        await OpenSelectedWorshipItemEditorAsync(_viewModel).ConfigureAwait(true);
+    }
+
     // The headers' icons: collapse when pinned, pin in the peek.
     private void ItemSettingsToggle_Click(object sender, RoutedEventArgs e)
     {
         if (_viewModel.IsItemSettingsPeekOpen) _viewModel.PinPeek();
         else _viewModel.ToggleItemSettingsPanel();
-    }
-
-    private void PreviewToggle_Click(object sender, RoutedEventArgs e)
-    {
-        if (_viewModel.IsPreviewPeekOpen) _viewModel.PinPeek();
-        else _viewModel.TogglePreviewPane();
-    }
-
-    // The rails' icon and title open the peek, or close it again.
-    private void PreviewRail_Click(object sender, RoutedEventArgs e)
-    {
-        if (_viewModel.IsPreviewPeekOpen) _viewModel.ClosePeek();
-        else _viewModel.OpenPreviewPeek();
     }
 
     private void ItemSettingsRail_Click(object sender, RoutedEventArgs e)
@@ -111,37 +117,6 @@ public partial class MainWindow
         double pictureWidth = Math.Floor(width * 18 / 20);
         double picture = Math.Floor(pictureWidth * (sampleScreenHeight > 0 ? sampleScreenHeight : 720) / 960);
         return Math.Max(least, height - splitter - chrome - (picture + 15));
-    }
-
-    // The one place that collapses the preview column (a066 will swap the rail). The pane keeps its laid-out width
-    // under the rail, clipped by the narrow column, so the next strip's thumbnail still draws the preview picture.
-    private void ApplyPreviewShown(bool shown, bool refit = true)
-    {
-        var splitter = ClassicRightConsole.ColumnDefinitions[1];
-        if (shown)
-        {
-            if (previewRail.Visibility != Visibility.Visible) return;
-            if (refit) RefitOutputPictureSoon();
-            PreviewSplit.ClearValue(WidthProperty);
-            PreviewSplit.ClearValue(HorizontalAlignmentProperty);
-            PreviewSplit.IsEnabled = true;
-            ClassicPreviewColumn.MinWidth = 220;
-            ClassicPreviewColumn.Width = _expandedPreviewWidth;
-            splitter.Width = new GridLength(4);
-            previewRail.Visibility = Visibility.Collapsed;
-            return;
-        }
-        if (previewRail.Visibility == Visibility.Visible) return;
-        _expandedPreviewWidth = ClassicPreviewColumn.Width;
-        // Before the first layout there is no width yet; 480 still gives the thumbnail a readable picture.
-        PreviewSplit.Width = PreviewSplit.ActualWidth > PreviewRailWidth ? PreviewSplit.ActualWidth : 480;
-        PreviewSplit.HorizontalAlignment = HorizontalAlignment.Left;
-        PreviewSplit.IsEnabled = false; // under the rail: nothing in it takes the keyboard or a click
-        ClassicPreviewColumn.MinWidth = PreviewRailWidth;
-        ClassicPreviewColumn.Width = new GridLength(PreviewRailWidth);
-        splitter.Width = new GridLength(0);
-        previewRail.Visibility = Visibility.Visible;
-        if (refit) RefitOutputPictureSoon();
     }
 
     // Ctrl+K goes to the unified search unless a text entry has the keyboard: typing there keeps its own Ctrl+K.

@@ -136,16 +136,16 @@ public partial class FrmMain
     {
         // The source (left) pane keeps the designer minimum: the operator may drag it as narrow as before.
         // Forcing it to the Default tab's content width stopped the splitter far from the edge.
-        ApplyHeaderMinimumWidths(this, splitContainerMain, splitContainer2, panel9, panel10,
+        ApplyHeaderMinimumWidths(this, splitContainerMain, splitContainer2, preview: null, panel10,
             SizeFromClientSize(Size.Empty).Width, sourceWidth: 0, outputWidth: CaptionColumnMinimumWidth, sideWidth: LiveViewSideWidth);
     }
 
     // outputWidth: the output column's least width besides its header's (the caption tab's). sideWidth: the item settings
-    // panel and the collapsed preview's rail beside the panes (a062).
+    // panel or its rail beside the panes (a062). preview: null with no preview column (a073).
     private static void ApplyHeaderMinimumWidths(Form form, SplitContainer main, SplitContainer panes,
         Panel preview, Panel output, int windowFrameWidth, int sourceWidth, int outputWidth, int sideWidth)
     {
-        int previewWidth = HeaderMinimumWidth(preview);
+        int previewWidth = preview == null ? 0 : HeaderMinimumWidth(preview);
         outputWidth = Math.Max(outputWidth, HeaderMinimumWidth(output));
         int panesWidth = previewWidth + panes.SplitterWidth + outputWidth;
         sourceWidth = Math.Max(sourceWidth, main.Panel1MinSize);
@@ -656,19 +656,8 @@ public partial class FrmMain
         (cbOutputBlack, EffectiveBlackScreenKey),
         (cbOutputClear, () => Menu_ClearScreen.ShortcutKeys),
         (cbGoLive, () => Menu_StartShow.ShortcutKeys),
-        // Preview header.
-        (btnToOutput, () => Gf.Shortcuts.GlobalF8 ? Keys.F8 : Keys.None), // global hook: CopyPreviewToOutput
-        (btnToLive, NoShortcut),            // F7 hook also turns black off and does not start the show
-        (btnToOutputMoveNext, NoShortcut),  // F11 also starts the show
-        // The collapsed preview's rail: the header's buttons, the same keys (a066).
-        (_railToOutput, () => Gf.Shortcuts.GlobalF8 ? Keys.F8 : Keys.None),
-        (_railToLive, NoShortcut),
-        (_railToOutputMoveNext, NoShortcut),
-        // Preview tool row.
-        (IndcbPreviewNotes, NoShortcut),
+        // The item settings panel's tabs (a073: the preview column's header and tool row are gone; F8 is in the Output menu).
         (IndradioButtonFormat, NoShortcut),
-        (PreviewBtnSlideUp, NoShortcut),    // Up only with the preview panel focused
-        (PreviewBtnSlideDown, NoShortcut),
         // Live tool row.
         (OutputBtnJumpToNonRotate, NoShortcut), // J only with the live panel focused
         (OutputBtnMedia, NoShortcut),           // M only with the live panel focused

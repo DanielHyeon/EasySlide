@@ -73,6 +73,22 @@ namespace Axicultus;
 		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
 		public int SlideNumber { get; set; }
 
+		// a073 D5: the section's mark (1, C, B...) over the picture's top-left corner, drawn on screen (not in the raster).
+		private string _verseMark = "";
+
+		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+		public string VerseMark
+		{
+			get => _verseMark;
+			set
+			{
+				value ??= "";
+				if (value == _verseMark) return;
+				_verseMark = value;
+				Invalidate();
+			}
+		}
+
 		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
 		public bool IsImageReady { get; set; }
 
@@ -333,6 +349,7 @@ namespace Axicultus;
 			}
 
 			DrawImage(e);
+			DrawVerseMark(e.Graphics);
 			if (DrawGallerySelection && IsDrawnSelected)
 				ControlPaint.DrawBorder(e.Graphics, ClientRectangle, SystemColors.Highlight, ButtonBorderStyle.Solid);
 		}
@@ -741,6 +758,28 @@ namespace Axicultus;
 			graphics.FillRectangle(fill, badge);
 			graphics.DrawString(text, font, Brushes.Black, badge, format);
 		}
+
+		// The slide number's badge at the same on-screen size, in the accent colour with white text, at the other corner.
+		private void DrawVerseMark(Graphics graphics)
+		{
+			if (_verseMark.Length == 0)
+				return;
+			float scale = DeviceDpi / 96f;
+			using var format = new StringFormat(StringFormat.GenericTypographic)
+			{
+				Alignment = StringAlignment.Center,
+				LineAlignment = StringAlignment.Center,
+				FormatFlags = StringFormatFlags.NoWrap
+			};
+			using var font = new Font(BadgeFontName, BadgeFontDip * scale, FontStyle.Bold, GraphicsUnit.Pixel);
+			float width = Math.Max(BadgeMinWidthDip * scale, graphics.MeasureString(_verseMark, font, PointF.Empty, format).Width + 4 * scale);
+			var badge = new RectangleF(2 * scale, 2 * scale, width, BadgeHeightDip * scale);
+			using var fill = new SolidBrush(VerseMarkColor);
+			graphics.FillRectangle(fill, badge);
+			graphics.DrawString(_verseMark, font, Brushes.White, badge, format);
+		}
+
+		private static readonly Color VerseMarkColor = Color.FromArgb(0x00, 0x5F, 0xB8);
 
 		private Rectangle ContentBounds(Size size, Size source)
 		{

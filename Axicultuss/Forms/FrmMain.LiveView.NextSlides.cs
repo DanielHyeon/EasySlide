@@ -35,6 +35,7 @@ public partial class FrmMain
 
     private FlowLayoutPanel _nextSlides;
     private Panel _nextSlidesGrip;
+    private PictureBox _nextSlideZoom; // a073 D6: the slide under the mouse, big
     private int _nextSlideRows = 1;
     private int? _gripFrom; // a drag on the grip: the screen Y since its last snap
     private string _nextSlidesKey; // the item (text and format) the thumbnails show
@@ -64,7 +65,7 @@ public partial class FrmMain
 
     internal int NextSlideRows => _nextSlideRows;
 
-    private bool NextSlidesShown => !PreviewShown && _worshipMode;
+    private bool NextSlidesShown => _worshipMode; // a073: always in the worship mode (no preview column)
 
     // An item's slide pictures: null not drawn yet, "" none (it could not be drawn).
     private sealed record NextSlidesEntry(string Key, int Serial, string[] Paths);
@@ -141,13 +142,13 @@ public partial class FrmMain
         PlaceNextSlides();
     }
 
-    // Docked in reverse z-order: the strip at the bottom, the slides over it, the grip over them. Set again each time
+    // Docked in reverse z-order: the slides at the bottom (the next strip is under the whole column, a073), the grip over them. Set again each time
     // they show: a hidden control's window is made when it first shows, and WinForms then takes the windows' order
     // as the controls' order, which put the grip under the slides.
     private void KeepNextSlidesOrder()
     {
         var area = splitContainerOutput.Panel2;
-        foreach (Control part in new Control[] { _nextSlidesGrip, _nextSlides, _nextStrip }) area.Controls.SetChildIndex(part, area.Controls.Count - 1);
+        foreach (Control part in new Control[] { _nextSlidesGrip, _nextSlides }) area.Controls.SetChildIndex(part, area.Controls.Count - 1);
     }
 
     /// <summary>At close, before the session folder is deleted: no more drawing, the drawing screen and copy released.</summary>
@@ -177,7 +178,7 @@ public partial class FrmMain
         area.SuspendLayout();
         _nextSlidesGrip.Visible = _nextSlides.Visible = shown;
         KeepNextSlidesOrder();
-        _nextThumb.Visible = !shown;
+        _nextThumb.Visible = !shown || CaptionTabShown; // (under the caption tab the slides are hidden with the output column)
         _nextSlides.WrapContents = _nextSlideRows > 1; // two rows: the second continues the first; one: scrolled sideways
         _nextSlides.Height = NextSlidesHeight();
         area.ResumeLayout(true);
@@ -187,7 +188,11 @@ public partial class FrmMain
             RefreshNextSlides();
             ScrollToNextSlide();
         }
-        else _nextSlidesTimer.Stop();
+        else
+        {
+            _nextSlidesTimer.Stop();
+            HideNextSlideZoom();
+        }
     }
 
     private int NextSlidesHeight()
@@ -267,6 +272,7 @@ public partial class FrmMain
 
     private void LoadNextSlides(SongSettings preview, string key)
     {
+        HideNextSlideZoom(); // another item: its canvases are reused or disposed without a MouseLeave
         StopNextSlides(); // (what it drew stays in the cache)
         _nextSlidesKey = key;
         NextSlidesFillTime = TimeSpan.Zero; // nothing to draw (drawn before, or a PowerPoint item's own pictures)
@@ -301,6 +307,8 @@ public partial class FrmMain
         _nextSlidesSelected = 0;
         int selected = Math.Clamp(preview.CurSlide, 1, Math.Max(1, count));
         for (int i = 0; i < count; i++) ShowNextSlide(i, paths[i], selected);
+        string[] marks = NextSlideMarks(preview.Type, preview.Slide, count);
+        for (int i = 0; i < count; i++) ((ImageCanvas)_nextSlides.Controls[i]).VerseMark = marks[i];
         _nextSlides.ResumeLayout(true);
         int height = NextSlidesHeight();
         if (_nextSlides.Height != height)
@@ -311,6 +319,11 @@ public partial class FrmMain
         SelectNextSlide(preview.CurSlide);
         _nextSlidesTimer.Start(); // (with nothing to draw, the next order item is drawn ahead)
     }
+
+    /// <summary>a073 D5: each thumbnail's verse mark (VerseMarks): a song's or a passage's section on its first slide (BuildSlides
+    /// gives the section's other slides -1). None for the other kinds, whose slide rows may keep an earlier item's codes.</summary>
+    internal static string[] NextSlideMarks(string type, int[,] slide, int count) =>
+        [.. Enumerable.Range(1, count).Select(n => type is "D" or "B" && n < slide.GetLength(0) ? VerseMarks.ForCode(slide[n, 0]) : "")];
 
     // The item's pictures drawn before (moved to the newest), or a new empty list (the oldest item's pictures deleted).
     private NextSlidesEntry CachedNextSlides(string key, int count)
@@ -358,9 +371,45 @@ public partial class FrmMain
             canvas.MouseUp += PowerPointImage_MouseUp;
             canvas.DoubleClick += PowerPointImage_DoubleClick;
             canvas.KeyUp += PowerPointImage_KeyUp;
+            canvas.MouseHover += (_, _) => Guard("show the slide big", () => ShowNextSlideZoom(canvas));
+            canvas.MouseLeave += (_, _) => HideNextSlideZoom();
+            canvas.MouseDown += (_, _) => HideNextSlideZoom();
             ApplyModernThumbStyle(canvas, flowLayoutPreviewPowerPoint);
             _nextSlides.Controls.Add(canvas);
         }
+    }
+
+    // a073 D6: the hovered thumbnail's picture 320 DIP wide over it (under it when there is no room above), until the
+    // mouse leaves or clicks. Read from its file: a text slide's is saved at least that wide (DrawSlidePicture).
+    private void ShowNextSlideZoom(ImageCanvas canvas)
+    {
+        string path = canvas.FileName;
+        // (a slide not drawn yet shows the black placeholder: no big picture of it)
+        if (string.IsNullOrEmpty(path) || path == _blankSlide || !File.Exists(path) || !canvas.IsHandleCreated) return;
+        Bitmap picture;
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var read = Image.FromStream(stream)) picture = new Bitmap(read); // (no file lock: the cache deletes it)
+        _nextSlideZoom ??= new PictureBox { Name = "nextSlideZoom", SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Black, BorderStyle = BorderStyle.FixedSingle, Visible = false };
+        if (_nextSlideZoom.Parent != this) Controls.Add(_nextSlideZoom);
+        var old = _nextSlideZoom.Image;
+        _nextSlideZoom.Image = picture;
+        old?.Dispose();
+        int width = Math.Min(LogicalToDeviceUnits(320), ClientSize.Width), height = Math.Max(1, width * picture.Height / Math.Max(1, picture.Width));
+        int gap = LogicalToDeviceUnits(4);
+        var at = PointToClient(canvas.PointToScreen(Point.Empty));
+        int x = Math.Clamp(at.X + (canvas.Width - width) / 2, 0, Math.Max(0, ClientSize.Width - width));
+        int y = at.Y - height - gap >= 0 ? at.Y - height - gap : at.Y + canvas.Height + gap;
+        _nextSlideZoom.SetBounds(x, y, width, height);
+        _nextSlideZoom.Visible = true;
+        _nextSlideZoom.BringToFront();
+    }
+
+    private void HideNextSlideZoom()
+    {
+        if (_nextSlideZoom is not { Visible: true } zoom) return;
+        zoom.Visible = false;
+        zoom.Image?.Dispose();
+        zoom.Image = null;
     }
 
     // A slide not drawn yet keeps its place, black with its number. The selection first: a canvas whose picture stays
@@ -591,7 +640,8 @@ public partial class FrmMain
     }
 
     // The slide drawn as the preview draws it (ShowSlide: ShowDBSlide), at the output's size, from the copy; saved at twice
-    // the thumbnail's width (the canvas's raster). "" (and no picture) when nothing was drawn.
+    // the thumbnail's width (the canvas's raster), and at least 320 DIP for the big picture on a hover (a073 D6). "" (and
+    // no picture) when nothing was drawn.
     private (string Path, Bitmap Picture) DrawSlidePicture(NextSlidesJob job, int slide)
     {
         var item = job.Item;
@@ -606,7 +656,7 @@ public partial class FrmMain
         times.Draw += Stopwatch.GetElapsedTime(started);
         if (!drawn || screen.NewCombinedImage is not Image picture || picture.Width < 1 || picture.Height < 1) return ("", null);
         // (a job drawn ahead sizes for the output's shape: the preview's row may be a deck's of another shape)
-        int width = Math.Min(picture.Width, 2 * (job.Ahead ? NextSlideSize(OutputSlideSize()) : _nextSlideSize).Width);
+        int width = Math.Min(picture.Width, Math.Max(LogicalToDeviceUnits(320), 2 * (job.Ahead ? NextSlideSize(OutputSlideSize()) : _nextSlideSize).Width));
         int height = Math.Max(1, (int)((long)width * picture.Height / picture.Width));
         string path = $"{Gf.SessionTempPath}~NextSlide{job.Entry.Serial}-{slide}.jpg";
         var small = new Bitmap(width, height, PixelFormat.Format24bppRgb);
