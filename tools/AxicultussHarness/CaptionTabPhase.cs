@@ -347,8 +347,8 @@ internal static partial class Program
                                 $"nothing else changes (before '{Trim(before, 120)}', after '{Trim(Kept(), 120)}'): the output, the caption, the pick, the step and the keyboard " +
                                 $"(thumbnail focused: {canvas.Focused || otherCanvas.Focused}); no row-pick send logged ('{Trim(slidesLogged, 80)}'): " + State());
                             int tabHeight = tabHost.Height;
-                            // (put back below to the start's value: the close check compares the splitters with the start; the slides'
-                            // rows changing under the caption tab before this stage left a fit for the live tab, as on the live tab)
+                            // (put back below to the start's value: the close check compares the splitters with the start. The slides'
+                            // rows changing before this stage must have left the live list as it was: KeepingOutputSplit)
                             int lyricsBefore = _splittersBefore[2], lyricsNow = outputColumn.SplitterDistance;
                             bool leftBefore = Field<bool>(form, "_fitOutputWhenShown");
                             form.SetNextSlideRows(2);
@@ -394,7 +394,7 @@ internal static partial class Program
                             tabItem.PerformClick(); // the caption tab again
                             await Settle(600);
                             outputColumn.SplitterDistance = lyricsBefore;
-                            Check(pending && done && fitted && liveTabFit == deferredFit && savedFit == deferredFit && savedHidden && form.CaptionTabShown,
+                            Check(pending && done && fitted && liveTabFit == deferredFit && savedFit == deferredFit && savedHidden && lyricsNow == lyricsBefore && form.CaptionTabShown,
                                 $"a076: the rows changed under the caption tab leave the hidden column's fit pending ({pending}); the live tab clears it ({done}) " +
                                 $"and shows the picture fitted ({fitted}: {liveFit}), the fit the same row change on the live tab gives (lyrics {liveTabFit}) " +
                                 $"and the fit saved by a close under the caption tab ({savedFit}; nothing shown for it, the fit still left: {savedHidden}); " +
