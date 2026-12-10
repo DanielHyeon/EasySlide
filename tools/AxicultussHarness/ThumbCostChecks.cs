@@ -21,6 +21,10 @@ namespace Harness;
 
 internal static partial class Program
 {
+    // a074: the strip's pictures are saved for the cache after its fill: the fill waited for, then those saves.
+    private static async Task<bool> NextSlidesFilled(FrmMain form, int milliseconds) =>
+        await Until(() => form.NextSlidesFillTime != null, milliseconds) && await Until(() => Field<IList>(form, "_unsavedNextSlides")!.Count == 0, 30_000);
+
     private static string ReferenceDir => Path.Combine(Path.GetDirectoryName(_logPath)!, "a074-reference");
 
     // The next slides drawn again from nothing with these ways (the cache emptied; its files stay in the run's temp folder).
@@ -30,7 +34,7 @@ internal static partial class Program
         Field<IList>(form, "_nextSlidesCache")!.Clear();
         typeof(FrmMain).GetField("_nextSlidesKey", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(form, null);
         Call(form, "RefreshNextSlides");
-        if (!await Until(() => form.NextSlidesFillTime != null, 60_000)) return null;
+        if (!await NextSlidesFilled(form, 60_000)) return null;
         return [.. Field<FlowLayoutPanel>(form, "_nextSlides")!.Controls.OfType<ImageCanvas>().Select(c => c.FileName)];
     }
 
@@ -152,7 +156,7 @@ internal static partial class Program
         Pick(1);
         await Settle(click);
         Call(form, "RefreshLiveView");
-        await Until(() => form.NextSlidesFillTime != null, 60_000);
+        await NextSlidesFilled(form, 60_000);
         var output = Field<ImageTransitionControl>(form, "OutputScreen")!;
         var preview = Field<ImageTransitionControl>(form, "PreviewScreen")!;
         var results = new List<string>();

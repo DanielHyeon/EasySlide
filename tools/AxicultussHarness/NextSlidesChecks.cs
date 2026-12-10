@@ -10,6 +10,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -108,7 +109,7 @@ internal static partial class Program
         bool Drawn() => Canvases().All(c => c.Visible && c.FileName.Contains("~NextSlide") && !c.FileName.Contains("Blank"));
         string NextKey() => Field<string>(form, "_nextSlidesKey") ?? "";
         string Item() => $"{Gf.PreviewItem.Type}{Gf.PreviewItem.ItemID} '{Gf.PreviewItem.Title}' slide {Gf.PreviewItem.CurSlide}/{Gf.PreviewItem.TotalSlides}";
-        async Task<bool> Filled() => await Until(() => form.NextSlidesFillTime != null, 180_000);
+        async Task<bool> Filled() => await NextSlidesFilled(form, 180_000);
         async Task Drag(int by)
         {
             int x = grip.Width / 2, y = grip.Height / 2;
@@ -215,8 +216,11 @@ internal static partial class Program
         Call(form, "RefreshLiveView");
         await Filled();
         await Settle(300);
+        // a074: its pictures were saved after its fill; picked again, it comes whole from the cache.
+        bool fromCache = form.NextSlidesTimes.FromCache && Drawn() && Canvases().All(c => File.Exists(c.FileName) && c.ImageDone);
         GalleryShot(form, "FrmMain-a066-rows-live", "a066: the preview item is the live one: '지금 송출 중' in the strip, its slides in the row");
-        Ok(follows, $"another item picked: its {Canvases().Length} slides ({Item()}), drawn and highlighted ({follows}: key {keyBefore} -> {NextKey()})");
+        Ok(follows && fromCache, $"another item picked: its {Canvases().Length} slides ({Item()}), drawn and highlighted ({follows}: key {keyBefore} -> {NextKey()}); " +
+            $"the first item picked again comes whole from the cache, its saved pictures ({fromCache})");
 
         // A long chapter: how long its slides take to fill; F11 while another chapter's slides are still drawn.
         if (Field<ComboBox>(form, "BookLookup")!.Items.Count >= 66)
@@ -262,6 +266,7 @@ internal static partial class Program
             int slideBefore = Gf.PreviewItem.CurSlide, late = Math.Max(1, psalmSlides - 5);
             var lateCanvas = Canvases().ElementAtOrDefault(late - 1);
             bool lateClicked = false, lateHover = false, lateLeft = false, twoOrder = false, lateInView = false;
+            int twoRowsInView = 0;
             if (psalmCounted && lateCanvas != null)
             {
                 Mouse(lateCanvas, "OnMouseUp", 1, lateCanvas.Width / 2, lateCanvas.Height / 2);
@@ -274,7 +279,9 @@ internal static partial class Program
                 lateLeft = zoom is { Visible: false };
                 form.SetNextSlideRows(2);
                 await Settle(500);
-                twoOrder = InOrder() && Canvases().Select(c => c.Top).Distinct().Count() > 2 && RowsInView() == 2;
+                // (the two rows themselves are checked with the grip above; scrolled to the end, a part of a third may show)
+                twoOrder = InOrder() && Canvases().Select(c => c.Top).Distinct().Count() > 2;
+                twoRowsInView = RowsInView();
                 lateInView = slides.ClientRectangle.IntersectsWith(lateCanvas.Bounds);
                 form.SetNextSlideRows(1);
                 await Settle(500);
@@ -282,10 +289,11 @@ internal static partial class Program
                 Mouse(back, "OnMouseUp", 1, back.Width / 2, back.Height / 2);
                 await Settle(click);
             }
-            Ok(psalmCounted && misplaced.Count == 0 && wrongMarks.Count == 0 && oneRowOrder && lateClicked && lateHover && lateLeft && twoOrder && lateInView,
-                $"a074: each of the {Canvases().Length} thumbnails, most made between the drawing, has its own slide's number, tag and picture " +
+            bool saved = Canvases().All(c => File.Exists(c.FileName));
+            Ok(psalmCounted && saved && misplaced.Count == 0 && wrongMarks.Count == 0 && oneRowOrder && lateClicked && lateHover && lateLeft && twoOrder && lateInView,
+                $"a074: each of the {Canvases().Length} thumbnails, most made between the drawing, has its own slide's number, tag and picture, saved after the fill ({saved}) " +
                 $"(wrong: {string.Join(", ", misplaced.Take(10))}) and verse mark (wrong: {string.Join(", ", wrongMarks.Take(10))}); in order in one row ({oneRowOrder}) " +
-                $"and two ({twoOrder}, thumbnail {late} in view: {lateInView}); thumbnail {late}: a click picks it ({lateClicked}), a hover shows it big ({lateHover}), " +
+                $"and two ({twoOrder}, rows in view {twoRowsInView}, thumbnail {late} in view: {lateInView}); thumbnail {late}: a click picks it ({lateClicked}), a hover shows it big ({lateHover}), " +
                 $"leaving hides it ({lateLeft}); laid out at {form.NextSlidesTimes.Loaded?.TotalMilliseconds:0} ms, first slide at {form.NextSlidesTimes.FirstSlide?.TotalMilliseconds:0} ms");
             if (previewScreen.NewCombinedImage is Image slidePicture && Canvases().FirstOrDefault() is { } first) ShrinkComparison(slidePicture, 2 * first.Width);
             await ThumbWaysMatrix(form);

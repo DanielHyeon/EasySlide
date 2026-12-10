@@ -26,6 +26,8 @@ public sealed class NextSlidesTimes
     /// to draw, from the fill's start; null where an app does not measure it.</summary>
     public TimeSpan? Loaded { get; set; }
     public TimeSpan? FirstSlide { get; set; }
+    /// <summary>a074 (Axicultuss): the pictures saved for the cache after the fill (not part of it).</summary>
+    public TimeSpan SavedAfter { get; set; }
 
     public string Describe(TimeSpan? fill)
     {
@@ -34,7 +36,7 @@ public sealed class NextSlidesTimes
         string split = Background + Ink + Compose == TimeSpan.Zero && Pixels == 0 ? "" :
             $"background {Ms(Background)} ({Backgrounds} different), ink {Ms(Ink)} ({(Pixels == 0 ? 0 : 100.0 * InkPixels / Pixels):0}% of the picture), compose {Ms(Compose)}, ";
         string start = Loaded is null && FirstSlide is null ? "" : $"laid out at {Ms(Loaded)} ms, first slide at {Ms(FirstSlide)} ms, ";
-        return $"{Drawn} drawn, {start}visible {Ms(Visible)} ms, draw {Ms(Draw)}, {split}shrink {Ms(Shrink)}, save {Ms(Save)}, show {Ms(Show)}, " +
+        return $"{Drawn} drawn, {start}visible {Ms(Visible)} ms, draw {Ms(Draw)}, {split}shrink {Ms(Shrink)}, save {Ms(Save)}{(SavedAfter > TimeSpan.Zero ? $" (and {Ms(SavedAfter)} after the fill)" : "")}, show {Ms(Show)}, " +
             $"wait {Ms(fill - busy)} ms{(FromCache ? ", from the cache" : "")}";
     }
 }

@@ -45,6 +45,9 @@ public partial class FrmMain
     private bool _nextSlidesDeckKnown;
     private string[] _nextSlidePaths = []; // the preview item's slide pictures (null: not drawn yet), for thumbnails made later
     private string[] _nextSlideMarks = [];
+    // a074: the pictures of the preview item's slides, saved for the cache once the strip is filled (in the order drawn).
+    private sealed record UnsavedSlide(NextSlidesEntry Entry, int Index, Bitmap Picture, NextSlidesTimes Times);
+    private readonly List<UnsavedSlide> _unsavedNextSlides = [];
     private const int NextSlidesMadeAtOnce = 8; // thumbnails made in one step (about 1 ms each, mostly the window)
     private string _blankSlide;
     private int _nextSlidesSerial;
@@ -143,6 +146,7 @@ public partial class FrmMain
         {
             StopNextSlides();
             _nextSlidesTimer.Dispose();
+            DropUnsavedNextSlides();
         };
         PlaceNextSlides();
     }
@@ -296,6 +300,7 @@ public partial class FrmMain
         else
         {
             var entry = CachedNextSlides(key, count);
+            SaveUnsavedNextSlides(slide => slide.Entry == entry); // (its thumbnails read them)
             paths = entry.Paths;
             _nextSlideSize = NextSlideSize(OutputSlideSize());
             NextSlidesTimes.FromCache = !paths.Contains(null);
@@ -359,6 +364,12 @@ public partial class FrmMain
         _nextSlidesCache.Add(found);
         while (_nextSlidesCache.Count > NextSlidesKept)
         {
+            var oldest = _nextSlidesCache[0];
+            foreach (var slide in _unsavedNextSlides.Where(slide => slide.Entry == oldest).ToList())
+            {
+                _unsavedNextSlides.Remove(slide);
+                slide.Picture.Dispose();
+            }
             foreach (string path in _nextSlidesCache[0].Paths.Where(path => !string.IsNullOrEmpty(path))) DeleteQuietly(path);
             _nextSlidesCache.RemoveAt(0);
         }
@@ -422,6 +433,7 @@ public partial class FrmMain
     private void ShowNextSlideZoom(ImageCanvas canvas)
     {
         string path = canvas.FileName;
+        SaveUnsavedNextSlides(slide => slide.Entry.Paths[slide.Index] == path);
         // (a slide not drawn yet shows the black placeholder: no big picture of it)
         if (string.IsNullOrEmpty(path) || path == _blankSlide || !File.Exists(path) || !canvas.IsHandleCreated) return;
         Bitmap picture;
@@ -523,7 +535,9 @@ public partial class FrmMain
         if (!MayDrawNextSlide()) return;
         if (_nextSlidesJob == null && !NextSlidesMissing)
         {
-            if (!StartNextSlidesAhead()) _nextSlidesTimer.Stop();
+            // The strip filled: its pictures saved for the cache, then the next order item drawn ahead.
+            if (_unsavedNextSlides.Count > 0) IdleWork.Run(MayDrawNextSlide, SaveUnsavedNextSlide, NextSlidesBudget, IdleWork.InputWaiting);
+            else if (!StartNextSlidesAhead()) _nextSlidesTimer.Stop();
             return; // drawn from the next tick
         }
         IdleWork.Run(MayDrawNextSlide, NextSlidesStep, NextSlidesBudget, IdleWork.InputWaiting);
@@ -559,9 +573,15 @@ public partial class FrmMain
         job.Times.FirstSlide ??= job.Clock.Elapsed;
         long started = Stopwatch.GetTimestamp();
         Bitmap picture = null;
-        try { (paths[index], picture) = DrawSlidePicture(job, index + 1); }
+        try
+        {
+            (paths[index], picture) = DrawSlidePicture(job, index + 1);
+            if (picture != null && job.Ahead) SaveSlidePicture(paths[index], picture, job.Times); // (no fill to keep short)
+        }
         catch (Exception error)
         {
+            picture?.Dispose();
+            picture = null;
             // Not drawn again; unless the job was replaced meanwhile (a message pumped during the drawing): then its
             // screen was the one that failed, and the slide is drawn when the item comes back.
             paths[index] = job == _nextSlidesJob ? "" : null;
@@ -573,21 +593,20 @@ public partial class FrmMain
             var took = Stopwatch.GetElapsedTime(started);
             if (!job.Ahead && took > NextSlidesLongestDraw) NextSlidesLongestDraw = took;
         }
-        using (picture)
+        if (job.Ahead) picture?.Dispose();
+        else if (picture != null) _unsavedNextSlides.Add(new UnsavedSlide(job.Entry, index, picture, job.Times)); // (saved after the fill)
+        if (job != _nextSlidesJob)
         {
-            if (job != _nextSlidesJob)
-            {
-                job.Dispose(); // replaced (or stopped) while it drew: released now
-                return false;
-            }
-            if (job.Ahead) return true;
-            var times = job.Times;
-            long shown = Stopwatch.GetTimestamp();
-            if (index < _nextSlides.Controls.Count) ShowNextSlide(index, paths[index], Math.Max(1, _nextSlidesSelected), picture);
-            times.Show += Stopwatch.GetElapsedTime(shown);
-            times.Drawn++;
-            if (times.Visible == null && NextSlideInView(paths) < 0 && !NextSlidesViewShort()) times.Visible = job.Clock.Elapsed;
+            job.Dispose(); // replaced (or stopped) while it drew: released now
+            return false;
         }
+        if (job.Ahead) return true;
+        var times = job.Times;
+        long shown = Stopwatch.GetTimestamp();
+        if (index < _nextSlides.Controls.Count) ShowNextSlide(index, paths[index], Math.Max(1, _nextSlidesSelected), picture);
+        times.Show += Stopwatch.GetElapsedTime(shown);
+        times.Drawn++;
+        if (times.Visible == null && NextSlideInView(paths) < 0 && !NextSlidesViewShort()) times.Visible = job.Clock.Elapsed;
         return true;
     }
 
@@ -712,18 +731,54 @@ public partial class FrmMain
         int width = Math.Min(background.Width, Math.Max(LogicalToDeviceUnits(320), 2 * (job.Ahead ? NextSlideSize(OutputSlideSize()) : _nextSlideSize).Width));
         int height = Math.Max(1, (int)((long)width * background.Height / background.Width));
         string path = $"{Gf.SessionTempPath}~NextSlide{job.Entry.Serial}-{slide}.jpg";
-        var small = job.Thumbnail.Make(background, text, panel, new Size(width, height), NextSlideThumbnail.Ways, times, screen.KnownInk);
-        try
+        // (saved at path for the item's return, the cache: by the caller; shown from memory now)
+        return (path, job.Thumbnail.Make(background, text, panel, new Size(width, height), NextSlideThumbnail.Ways, times, screen.KnownInk));
+    }
+
+    private static void SaveSlidePicture(string path, Bitmap picture, NextSlidesTimes times, bool afterFill = false)
+    {
+        long started = Stopwatch.GetTimestamp();
+        picture.Save(path, ImageFormat.Jpeg);
+        if (afterFill) times.SavedAfter += Stopwatch.GetElapsedTime(started);
+        else times.Save += Stopwatch.GetElapsedTime(started);
+    }
+
+    // One picture saved (the oldest drawn); false when none is left.
+    private bool SaveUnsavedNextSlide()
+    {
+        if (_unsavedNextSlides.Count == 0) return false;
+        var slide = _unsavedNextSlides[0];
+        _unsavedNextSlides.RemoveAt(0);
+        SaveUnsaved(slide);
+        return _unsavedNextSlides.Count > 0;
+    }
+
+    // Those a thumbnail is about to read, saved now.
+    private void SaveUnsavedNextSlides(Func<UnsavedSlide, bool> needed)
+    {
+        foreach (var slide in _unsavedNextSlides.Where(needed).ToList())
         {
-            started = Stopwatch.GetTimestamp();
-            small.Save(path, ImageFormat.Jpeg); // for the item's return (the cache); shown from memory now
-            times.Save += Stopwatch.GetElapsedTime(started);
+            _unsavedNextSlides.Remove(slide);
+            SaveUnsaved(slide);
         }
-        catch
+    }
+
+    // Not saved: the slide is drawn again when its item comes back.
+    private void SaveUnsaved(UnsavedSlide slide)
+    {
+        try { SaveSlidePicture(slide.Entry.Paths[slide.Index], slide.Picture, slide.Times, afterFill: true); }
+        catch (Exception error)
         {
-            small.Dispose();
-            throw;
+            slide.Entry.Paths[slide.Index] = null;
+            WriteDebugLogThrottled("save a next slide", error);
         }
-        return (path, small);
+        finally { slide.Picture.Dispose(); }
+    }
+
+    /// <summary>At close (the session folder is deleted next): the pictures not saved yet released.</summary>
+    private void DropUnsavedNextSlides()
+    {
+        foreach (var slide in _unsavedNextSlides) slide.Picture.Dispose();
+        _unsavedNextSlides.Clear();
     }
 }
