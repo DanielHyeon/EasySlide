@@ -363,17 +363,28 @@ internal static partial class Program
                             var holder = Field<Control>(form, "OutputHolder")!;
                             var outputBottom = Field<Control>(form, "panelOutputBottom")!;
                             bool pending = Field<bool>(form, "_fitOutputWhenShown");
+                            int lyricsBefore = outputColumn.SplitterDistance; // (put back below: the close check compares the splitters with the start)
                             tabItem.PerformClick(); // the live tab
                             await Settle(600);
                             bool done = !Field<bool>(form, "_fitOutputWhenShown");
                             bool fitted = holder.Width >= outputBottom.Width * 18 / 20 - 2
                                 || outputColumn.SplitterDistance <= Math.Max(outputColumn.Panel1MinSize, form.LogicalToDeviceUnits(180)) + 1;
-                            string liveFit = $"picture {holder.Width} of {outputBottom.Width}, lyrics {outputColumn.SplitterDistance}";
+                            int deferredFit = outputColumn.SplitterDistance;
+                            string liveFit = $"picture {holder.Width} of {outputBottom.Width}, lyrics {deferredFit}";
+                            // the same row change made on the live tab (as before a076): the same fit, so the same saved splitter
+                            outputColumn.SplitterDistance = lyricsBefore;
+                            form.SetNextSlideRows(2);
+                            await Settle(600);
+                            form.SetNextSlideRows(1);
+                            await Settle(600);
+                            int liveTabFit = outputColumn.SplitterDistance;
                             tabItem.PerformClick(); // the caption tab again
                             await Settle(600);
-                            Check(pending && done && fitted && form.CaptionTabShown,
+                            outputColumn.SplitterDistance = lyricsBefore;
+                            Check(pending && done && fitted && liveTabFit == deferredFit && form.CaptionTabShown,
                                 $"a076: the rows changed under the caption tab leave the hidden column's fit pending ({pending}); the live tab clears it ({done}) " +
-                                $"and shows the picture fitted ({fitted}: {liveFit}); back under the caption tab: " + State());
+                                $"and shows the picture fitted ({fitted}: {liveFit}), the fit the same row change on the live tab gives (lyrics {liveTabFit}); " +
+                                $"the splitter put back to {lyricsBefore}; back under the caption tab: " + State());
                         }
                     }
                     // the operator's next pick goes as before: the app's own click loads it into the preview, the tab sends it

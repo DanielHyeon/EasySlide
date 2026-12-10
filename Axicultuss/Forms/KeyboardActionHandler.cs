@@ -22,8 +22,8 @@ public class KeyboardActionHandler(FrmMain form)
         if (e.Button != MouseButtons.Left)
             return;
 
-        // a076: under the caption tab (only the next item's slides show) the keyboard stays where the tab has it.
-        if (!_form.CaptionTabShown) control.Focus();
+        // a076: a next slide's thumbnail under the caption tab leaves the keyboard where the tab has it.
+        if (!(_form.CaptionTabShown && _form.IsNextSlideThumbnail(control))) control.Focus();
 
         int slideNumber = DataUtil.ObjToInt(control.Tag) + 1;
         Debug.WriteLine($"PowerPointImage_Click name={control.Name} slide={slideNumber} focus={_form.ActiveControl?.Name}");

@@ -248,10 +248,18 @@ public partial class FrmMain
 
     // a066: a collapse or an expand gives the live picture the output column's new width (it was fitted at the start only):
     // the picture as ResizeSampleScreen fits it to the whole width, the live lyrics list keeping at least 180 DIP.
+    // The fit FitOutputPicture left for the output column once the caption tab no longer hides it (a076).
+    private void FitOutputPictureIfPending()
+    {
+        if (!_fitOutputWhenShown) return;
+        _fitOutputWhenShown = false;
+        FitOutputPicture();
+    }
+
     private void FitOutputPicture()
     {
         // a076: the column hidden behind the caption tab (the next slides' rows changed there) is fitted when it shows again.
-        if (CaptionTabShown)
+        if (CaptionTabShown && !splitContainerOutput.Visible)
         {
             _fitOutputWhenShown = true;
             return;

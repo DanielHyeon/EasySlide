@@ -407,13 +407,22 @@ public partial class FrmMain
 
     // As the preview column's thumbnails (FormatPowerPointThumbContainers): its name, handlers and colours; its picture
     // (drawn or not yet) and verse mark.
+    internal bool IsNextSlideThumbnail(Control control) => _nextSlides != null && control.Parent == _nextSlides;
+
+    // a076: under the caption tab the Tab key does not reach the next slides (the tab keeps the keyboard).
+    private void SetNextSlidesTabStop(bool tabStop)
+    {
+        if (_nextSlides == null) return;
+        foreach (Control canvas in _nextSlides.Controls) canvas.TabStop = tabStop;
+    }
+
     private void AddNextSlide(int selected)
     {
         int index = _nextSlides.Controls.Count;
         var canvas = new ImageCanvas
         {
             Name = "PP_Preview", Tag = index.ToString(), SlideNumber = index + 1, PowerPoint = true,
-            Margin = new Padding(LogicalToDeviceUnits(2)),
+            Margin = new Padding(LogicalToDeviceUnits(2)), TabStop = !CaptionTabShown, // (a076: no keyboard under the caption tab)
         };
         canvas.MouseUp += PowerPointImage_MouseUp;
         canvas.DoubleClick += PowerPointImage_DoubleClick;

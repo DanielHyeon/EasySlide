@@ -214,12 +214,9 @@ public partial class FrmMain : ICaptionCommands
         _captionTabHost.Visible = captions;
         if (captions && !wasHidden) _outputTopWhenHidden = panelOutputTop.Size;
         splitContainerOutput.Visible = !captions;
+        SetNextSlidesTabStop(!captions);
         // a076: the next slides' rows changed under the caption tab: the live picture fitted to the column now shown.
-        if (!captions && _fitOutputWhenShown)
-        {
-            _fitOutputWhenShown = false;
-            FitOutputPicture();
-        }
+        if (!captions) FitOutputPictureIfPending();
         // The output column back at another size (the window changed while it was hidden): its deck's thumbnails, which
         // its own Resize handler skips while hidden, are laid out again for that size.
         if (!captions && wasHidden && panelOutputTop.Size != _outputTopWhenHidden && flowLayoutOutputPowerPoint.Visible)
@@ -330,6 +327,8 @@ public partial class FrmMain : ICaptionCommands
             _captionStripHost = _captionTabHost = null;
             splitContainerOutput.Visible = true;
         }));
+        FitOutputPictureIfPending(); // (a fit left while the tab hid the column)
+        SetNextSlidesTabStop(true);
         if (_leastWidthsBefore is var (form, main, panes))
             Guard("give back the least widths", () => (MinimumSize, splitContainerMain.Panel2MinSize, splitContainer2.Panel2MinSize) = (form, main, panes));
         _leastWidthsBefore = null;
