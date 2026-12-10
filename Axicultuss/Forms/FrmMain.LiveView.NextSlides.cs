@@ -768,6 +768,75 @@ public partial class FrmMain
         return _unsavedNextSlides.Count > 0;
     }
 
+    /// <summary>a076: the next strip's picture, the preview slide as the next slides show it (a copy, at most twice the strip's
+    /// width): drawn there (in memory or its file), a PowerPoint item's exported picture, or, with no slides row (the songbook),
+    /// drawn here once as the slides row draws it. Pending (null) while it is not drawn yet; null for no item.</summary>
+    private Bitmap NextStripPicture(SongSettings preview, int stripWidth, out bool pending)
+    {
+        pending = false;
+        if (preview.ItemID == "" || preview.Type == "" || preview.TotalSlides < 1) return null;
+        int index = Math.Clamp(preview.CurSlide, 1, preview.TotalSlides) - 1, width = Math.Max(2, 2 * stripWidth);
+        if (preview.Type == "P")
+        {
+            var exported = ReadStripPicture(SlideImageManifest.ImagePath(Gf.PreviewSlideImages.FullPath, index + 1), width);
+            pending = exported == null; // (exported while the item loads)
+            return exported;
+        }
+        if (NextSlidesShown)
+        {
+            // (RefreshNextSlides runs first on the tick: the row shows the preview item unless it is loaded on the next one)
+            if (_nextSlidesKey != NextSlidesKey(preview) || index >= _nextSlidePaths.Length || _nextSlidePaths[index] == null)
+            {
+                pending = true;
+                return null;
+            }
+            return UnsavedPicture(index) is Bitmap drawn ? Shrunk(drawn, width) : ReadStripPicture(_nextSlidePaths[index], width);
+        }
+        if (_drawingNextSlide || _nextGuard.Running || _previousGuard.Running)
+        {
+            pending = true;
+            return null;
+        }
+        using var job = new NextSlidesJob(new NextSlidesEntry("", 0, []), preview.CopyForDrawing(), new NextSlidesTimes());
+        _drawingNextSlide = true;
+        try
+        {
+            using Bitmap picture = DrawSlidePicture(job, index + 1).Picture;
+            return picture == null ? null : Shrunk(picture, width);
+        }
+        catch (Exception error)
+        {
+            WriteDebugLogThrottled("draw the next strip's picture", error);
+            return null;
+        }
+        finally
+        {
+            _drawingNextSlide = false;
+        }
+    }
+
+    // A slide picture's file read without a lock (the cache deletes it) and shrunk; null for none, the blank or a bad file.
+    private Bitmap ReadStripPicture(string path, int width)
+    {
+        if (string.IsNullOrEmpty(path) || path == _blankSlide || !File.Exists(path)) return null;
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var read = Image.FromStream(stream);
+            return Shrunk(read, width);
+        }
+        catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            return null; // (being written: read on a later tick when the key changes)
+        }
+    }
+
+    private static Bitmap Shrunk(Image picture, int width)
+    {
+        width = Math.Min(width, picture.Width);
+        return new Bitmap(picture, width, Math.Max(1, (int)((long)width * picture.Height / Math.Max(1, picture.Width))));
+    }
+
     // The preview item's slide picture not saved yet (shown from memory), or null.
     private Bitmap UnsavedPicture(int index) => _unsavedNextSlides.Find(slide => slide.Entry.Paths == _nextSlidePaths && slide.Index == index)?.Picture;
 

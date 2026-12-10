@@ -387,8 +387,8 @@ public partial class FrmMain
         RefreshNextSlides(); // (its own key: text and format, not the slide)
         bool live = preview.ItemID != "" && IsOutputItem(preview, output);
         string key = $"{live}|{preview.Title}|{preview.Type}{preview.ItemID}|{preview.CurItemNo}|{preview.CurSlide}|{preview.Format.FormatString}|{WorshipListItems.Items.Count}|{IsModernUiActive}";
-        // The picture may be drawn after the item changed (PowerPoint dumps): taken again every 5 ticks (3 s).
-        if (++_nextThumbAge >= 5) _nextKey = null;
+        // A PowerPoint item's pictures may be exported again after it loaded: taken again every 5 ticks (3 s).
+        if (++_nextThumbAge >= 5 && preview.Type == "P") _nextKey = null;
         if (key == _liveViewKey && _nextKey != null) return;
         _liveViewKey = key;
         _previewIsLive = live;
@@ -416,17 +416,19 @@ public partial class FrmMain
             + (slide == "" ? UiText.Get(nameof(FrmMain), "PanelSelected") : UiText.Format(nameof(FrmMain), "PanelSelectedAt", slide)));
         _nextSend.Text = UiText.Get(nameof(FrmMain), live ? "SendAgainButton" : "NextSendButton");
         _nextSend.Enabled = preview.ItemID != "";
-        // The thumbnail: the preview picture as it is drawn now (no new rendering; hidden with the column, it is still drawn);
-        // under the caption tab too, the preview's picture (not the hidden live picture).
-        string key = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{PreviewScreen.Size}";
-        if (key == _nextKey || PreviewScreen.Width < 2 || PreviewScreen.Height < 2 || !PreviewScreen.IsHandleCreated) return;
-        _nextKey = key;
-        _nextThumbAge = 0;
-        var thumb = new Bitmap(PreviewScreen.Width, PreviewScreen.Height);
-        PreviewScreen.DrawToBitmap(thumb, new Rectangle(Point.Empty, thumb.Size));
+        // The thumbnail: the preview slide's picture as the next slides draw it (NextStripPicture), under the caption tab
+        // too (not the hidden live picture). Not PreviewScreen: in the collapsed preview column (a073) it has no window, so
+        // nothing was taken and the strip showed its black back (a076). Not drawn yet: no picture, tried on the next tick.
+        string key = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{NextSlidesKey(preview)}";
+        if (key == _nextKey) return;
+        Bitmap thumb = NextStripPicture(preview, _nextThumb.Width, out bool pending);
+        if (!pending)
+        {
+            _nextKey = key;
+            _nextThumbAge = 0;
+        }
         var old = _nextThumb.Image;
-        _nextThumb.Image = preview.ItemID == "" ? null : thumb;
-        if (_nextThumb.Image == null) thumb.Dispose();
+        _nextThumb.Image = thumb;
         old?.Dispose();
     }
 
