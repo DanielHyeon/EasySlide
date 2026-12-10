@@ -286,7 +286,7 @@ public sealed partial class CaptionConsoleTests
         Assert.True(console.ScreenPanel.IsVisible && console.StepStrip.IsVisible && console.NavBar.IsVisible && !console.DirectPanel.IsVisible);
         Assert.True(session.Mirroring);
         Assert.False(session.Visible); // hidden until put on air, as before
-        var tabs = (System.Windows.Controls.Primitives.UniformGrid)console.ScreenMode.Parent;
+        var tabs = (System.Windows.Controls.Panel)console.ScreenMode.Parent;
         Assert.Same(console.ScreenMode, tabs.Children[0]);
     }, asOpened: true);
 
