@@ -299,20 +299,28 @@ internal static partial class Program
                 if (awake && backShot != null && itemShot != null)
                     CamCheck(Compare(itemShot, backShot).Differ == 0, $"row 1 sent again shows as before the camera: {Compare(itemShot, backShot).Differ} pixel(s) differ");
 
-            // ---- OBS takes the camera: the app lets it go ----
+            // ---- OBS takes the camera: the live camera goes off (the caption tab's rule, as in Axicultus); it cannot start while OBS has it ----
             Step("livecam obs");
             form.SetLiveCamera(true);
             await Until(() => CaptureDevices.Ownership.HasLocalCapture, 8000);
             await Settle(1000);
             CaptureDevices.Ownership.ObsOwnsCamera = true;
-            await Settle(1000);
-            CamCheck(!CaptureDevices.Ownership.HasLocalCapture && Gf.ShowLiveCam && StatusBar().Contains(CaptureDevices.StatusText) && CaptureDevices.StatusText.Contains("OBS"),
-                "OBS camera mode on while the camera plays: the app lets the camera go at once and says so: " + State());
+            await Settle(1500);
+            CamCheck(!CaptureDevices.Ownership.HasLocalCapture && !Gf.ShowLiveCam && !PlayerShown() && !MenuChecked() && !ButtonChecked(),
+                "OBS camera mode turned on while the camera plays: the live camera goes off and lets the camera go: " + State());
+            form.SetLiveCamera(true);
+            await Settle(1500);
+            CamCheck(!CaptureDevices.Ownership.HasLocalCapture && Gf.ShowLiveCam && CaptureDevices.StatusText.Contains("OBS") && StatusBar().Contains(CaptureDevices.StatusText),
+                "the live camera turned on while OBS owns the camera: the camera is not opened and the status bar says why: " + State());
             CaptureDevices.Ownership.ObsOwnsCamera = false;
-            await Settle(500);
+            form.SetLiveCamera(false);
+            await Settle(1000);
 
             // ---- the show ends with the camera on: it goes with it ----
             Step("livecam show end");
+            form.SetLiveCamera(true);
+            await Until(() => CaptureDevices.Ownership.HasLocalCapture, 8000);
+            await Settle(1000);
             goLive.Invoke(form, [false]);
             await Settle(1000);
             CamCheck(!Gf.Show.Running && !Gf.ShowLiveCam && !CaptureDevices.Ownership.HasLocalCapture && !MenuChecked() && !ButtonChecked(),

@@ -882,6 +882,8 @@ namespace Axicultus;
 		// OBS took the camera (the caption tab's settings): this player lets it go at once.
 		private void YieldCamera()
 		{
+			// (the caption tab may have turned the live camera off first: this player is closed already)
+			if (!ownsCamera || IsDisposed) return;
 			CloseClip();
 			ReportCapture(UiText.Get(nameof(DShowLib), "ObsOwnsCamera"), lost: false);
 		}
