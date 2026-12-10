@@ -251,6 +251,42 @@ internal static partial class Program
             Ok(psalmCounted && longest < 250 && fill is >= 0 and <= 2500 && visible is >= 0 and <= 400,
                 $"'시 119' in the preview: {Canvases().Length} thumbnails for its {psalmSlides} slides, all drawn ({psalmCounted}) in {fill:0} ms (2500 at most), " +
                 $"those in view in {visible:0} ms (400 at most), ways {NextSlideThumbnail.Ways}; one slide took at most {longest:0} ms (a key waits for one slide at most)");
+            // a074: most of these thumbnails were made after the load, between the drawing: each as one made with the item.
+            var misplaced = Canvases().Select((c, i) => (c, i)).Where(p => p.c.Tag as string != p.i.ToString() || p.c.SlideNumber != p.i + 1
+                || p.c.PowerPointSlideNumbering != p.i + 1 || !p.c.FileName.EndsWith($"-{p.i + 1}.jpg")).Select(p => p.i + 1).ToList();
+            var marks = FrmMain.NextSlideMarks(Gf.PreviewItem.Type, Gf.PreviewItem.Slide, psalmSlides);
+            var wrongMarks = Canvases().Select((c, i) => (c, i)).Where(p => p.i >= marks.Length || p.c.VerseMark != marks[p.i]).Select(p => p.i + 1).ToList();
+            // In order in one row; wrapped in order in two.
+            bool InOrder() => Canvases().Zip(Canvases().Skip(1)).All(p => p.Second.Top > p.First.Top || (p.Second.Top == p.First.Top && p.Second.Left > p.First.Left));
+            bool oneRowOrder = InOrder() && Canvases().Select(c => c.Top).Distinct().Count() == 1;
+            int slideBefore = Gf.PreviewItem.CurSlide, late = Math.Max(1, psalmSlides - 5);
+            var lateCanvas = Canvases().ElementAtOrDefault(late - 1);
+            bool lateClicked = false, lateHover = false, lateLeft = false, twoOrder = false, lateInView = false;
+            if (psalmCounted && lateCanvas != null)
+            {
+                Mouse(lateCanvas, "OnMouseUp", 1, lateCanvas.Width / 2, lateCanvas.Height / 2);
+                await Settle(click);
+                lateClicked = Gf.PreviewItem.CurSlide == late && OneSelected(late);
+                typeof(Control).GetMethod("OnMouseHover", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(lateCanvas, [EventArgs.Empty]);
+                var zoom = Field<PictureBox>(form, "_nextSlideZoom");
+                lateHover = zoom is { Visible: true, Image: not null };
+                typeof(Control).GetMethod("OnMouseLeave", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(lateCanvas, [EventArgs.Empty]);
+                lateLeft = zoom is { Visible: false };
+                form.SetNextSlideRows(2);
+                await Settle(500);
+                twoOrder = InOrder() && Canvases().Select(c => c.Top).Distinct().Count() > 2 && RowsInView() == 2;
+                lateInView = slides.ClientRectangle.IntersectsWith(lateCanvas.Bounds);
+                form.SetNextSlideRows(1);
+                await Settle(500);
+                var back = Canvases()[Math.Clamp(slideBefore, 1, psalmSlides) - 1];
+                Mouse(back, "OnMouseUp", 1, back.Width / 2, back.Height / 2);
+                await Settle(click);
+            }
+            Ok(psalmCounted && misplaced.Count == 0 && wrongMarks.Count == 0 && oneRowOrder && lateClicked && lateHover && lateLeft && twoOrder && lateInView,
+                $"a074: each of the {Canvases().Length} thumbnails, most made between the drawing, has its own slide's number, tag and picture " +
+                $"(wrong: {string.Join(", ", misplaced.Take(10))}) and verse mark (wrong: {string.Join(", ", wrongMarks.Take(10))}); in order in one row ({oneRowOrder}) " +
+                $"and two ({twoOrder}, thumbnail {late} in view: {lateInView}); thumbnail {late}: a click picks it ({lateClicked}), a hover shows it big ({lateHover}), " +
+                $"leaving hides it ({lateLeft}); laid out at {form.NextSlidesTimes.Loaded?.TotalMilliseconds:0} ms, first slide at {form.NextSlidesTimes.FirstSlide?.TotalMilliseconds:0} ms");
             if (previewScreen.NewCombinedImage is Image slidePicture && Canvases().FirstOrDefault() is { } first) ShrinkComparison(slidePicture, 2 * first.Width);
             await ThumbWaysMatrix(form);
 

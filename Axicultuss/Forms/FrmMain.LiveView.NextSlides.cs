@@ -43,6 +43,9 @@ public partial class FrmMain
     private NextSlidesJob _nextSlidesJob;
     private bool _drawingNextSlide;
     private bool _nextSlidesDeckKnown;
+    private string[] _nextSlidePaths = []; // the preview item's slide pictures (null: not drawn yet), for thumbnails made later
+    private string[] _nextSlideMarks = [];
+    private const int NextSlidesMadeAtOnce = 8; // thumbnails made in one step (about 1 ms each, mostly the window)
     private string _blankSlide;
     private int _nextSlidesSerial;
     private string _aheadFor; // the preview item (its key) and the order row drawn ahead after it
@@ -304,13 +307,27 @@ public partial class FrmMain
                 _nextSlidesJob = new NextSlidesJob(entry, preview.CopyForDrawing(), NextSlidesTimes);
             }
         }
-        _nextSlides.SuspendLayout();
-        SetNextSlideCount(count);
+        _nextSlidePaths = paths;
+        _nextSlideMarks = NextSlideMarks(preview.Type, preview.Slide, count);
         _nextSlidesSelected = 0;
         int selected = Math.Clamp(preview.CurSlide, 1, Math.Max(1, count));
-        for (int i = 0; i < count; i++) ShowNextSlide(i, paths[i], selected);
-        string[] marks = NextSlideMarks(preview.Type, preview.Slide, count);
-        for (int i = 0; i < count; i++) ((ImageCanvas)_nextSlides.Controls[i]).VerseMark = marks[i];
+        // With slides to draw, only the thumbnails in view are made now (those there kept): the rest are made between the
+        // drawing (MakeNextSlides). Making 170 at once held the first slide back 160 ms (a074).
+        int made = _nextSlidesJob == null ? count : Math.Max(Math.Min(_nextSlides.Controls.Count, count),
+            NextSlidesMadeFirst(count, selected, _nextSlides.ClientSize.Width, _nextSlideSize.Width + 2 * LogicalToDeviceUnits(2), _nextSlideRows));
+        _nextSlides.SuspendLayout();
+        while (_nextSlides.Controls.Count > made)
+        {
+            var removed = _nextSlides.Controls[^1];
+            toolTip1.SetToolTip(removed, null);
+            removed.Dispose();
+        }
+        for (int i = 0; i < _nextSlides.Controls.Count; i++)
+        {
+            ShowNextSlide(i, paths[i], selected);
+            ((ImageCanvas)_nextSlides.Controls[i]).VerseMark = _nextSlideMarks[i];
+        }
+        while (_nextSlides.Controls.Count < made) AddNextSlide(selected);
         _nextSlides.ResumeLayout(true);
         int height = NextSlidesHeight();
         if (_nextSlides.Height != height)
@@ -319,6 +336,7 @@ public partial class FrmMain
             FitOutputPicture();
         }
         SelectNextSlide(preview.CurSlide);
+        if (_nextSlidesJob != null) NextSlidesTimes.Loaded = _nextSlidesJob.Clock.Elapsed;
         _nextSlidesTimer.Start(); // (with nothing to draw, the next order item is drawn ahead)
     }
 
@@ -353,32 +371,50 @@ public partial class FrmMain
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Debug.WriteLine($"Could not delete {path}: {ex.Message}"); }
     }
 
-    // As the preview column's thumbnails (FormatPowerPointThumbContainers): its name, handlers and colours.
-    private void SetNextSlideCount(int count)
+    /// <summary>a074: how many thumbnails are made when an item loads: those in view (each row's and a part of one more
+    /// at each side), from the first up to the selected one's row and the rows after it.</summary>
+    internal static int NextSlidesMadeFirst(int count, int selected, int viewWidth, int thumbWidth, int rows) =>
+        Math.Min(count, Math.Max(1, selected) + rows * (Math.Max(0, viewWidth) / Math.Max(1, thumbWidth) + 2));
+
+    private bool NextSlidesMissing => _nextSlides.Controls.Count < _nextSlidePaths.Length;
+
+    // The last thumbnail made is in view: the next one may be too.
+    private bool NextSlidesViewShort() =>
+        NextSlidesMissing && _nextSlides.Controls.Count > 0 && _nextSlides.Controls[^1].Bounds.IntersectsWith(_nextSlides.ClientRectangle);
+
+    // A few more thumbnails, laid out once (a step of the drawing: a key waits for one step at most).
+    private bool MakeNextSlides(int upTo = 0)
     {
-        while (_nextSlides.Controls.Count > count)
+        upTo = Math.Min(_nextSlidePaths.Length, Math.Max(upTo, _nextSlides.Controls.Count + NextSlidesMadeAtOnce));
+        _nextSlides.SuspendLayout();
+        try
         {
-            var removed = _nextSlides.Controls[^1];
-            toolTip1.SetToolTip(removed, null);
-            removed.Dispose();
+            while (_nextSlides.Controls.Count < upTo) AddNextSlide(Math.Max(1, _nextSlidesSelected));
         }
-        while (_nextSlides.Controls.Count < count)
+        finally { _nextSlides.ResumeLayout(true); }
+        return true;
+    }
+
+    // As the preview column's thumbnails (FormatPowerPointThumbContainers): its name, handlers and colours; its picture
+    // (drawn or not yet) and verse mark.
+    private void AddNextSlide(int selected)
+    {
+        int index = _nextSlides.Controls.Count;
+        var canvas = new ImageCanvas
         {
-            int index = _nextSlides.Controls.Count;
-            var canvas = new ImageCanvas
-            {
-                Name = "PP_Preview", Tag = index.ToString(), SlideNumber = index + 1, PowerPoint = true,
-                Margin = new Padding(LogicalToDeviceUnits(2)),
-            };
-            canvas.MouseUp += PowerPointImage_MouseUp;
-            canvas.DoubleClick += PowerPointImage_DoubleClick;
-            canvas.KeyUp += PowerPointImage_KeyUp;
-            canvas.MouseHover += (_, _) => Guard("show the slide big", () => ShowNextSlideZoom(canvas));
-            canvas.MouseLeave += (_, _) => HideNextSlideZoom();
-            canvas.MouseDown += (_, _) => HideNextSlideZoom();
-            ApplyModernThumbStyle(canvas, flowLayoutPreviewPowerPoint);
-            _nextSlides.Controls.Add(canvas);
-        }
+            Name = "PP_Preview", Tag = index.ToString(), SlideNumber = index + 1, PowerPoint = true,
+            Margin = new Padding(LogicalToDeviceUnits(2)),
+        };
+        canvas.MouseUp += PowerPointImage_MouseUp;
+        canvas.DoubleClick += PowerPointImage_DoubleClick;
+        canvas.KeyUp += PowerPointImage_KeyUp;
+        canvas.MouseHover += (_, _) => Guard("show the slide big", () => ShowNextSlideZoom(canvas));
+        canvas.MouseLeave += (_, _) => HideNextSlideZoom();
+        canvas.MouseDown += (_, _) => HideNextSlideZoom();
+        ApplyModernThumbStyle(canvas, flowLayoutPreviewPowerPoint);
+        _nextSlides.Controls.Add(canvas);
+        ShowNextSlide(index, _nextSlidePaths[index], selected);
+        canvas.VerseMark = _nextSlideMarks[index];
     }
 
     // a073 D6: the hovered thumbnail's picture 320 DIP wide over it (under it when there is no room above), until the
@@ -458,7 +494,8 @@ public partial class FrmMain
     /// <summary>The preview slide highlighted (and scrolled into view). Also from MoveToSlide, at once.</summary>
     private void SelectNextSlide(int slide)
     {
-        if (_nextSlides == null || _nextSlides.Controls.Count == 0) return;
+        if (_nextSlides == null || _nextSlidePaths.Length == 0) return;
+        if (slide > _nextSlides.Controls.Count && slide <= _nextSlidePaths.Length) MakeNextSlides(slide); // (not made yet)
         slide = Math.Clamp(slide, 1, _nextSlides.Controls.Count);
         if (slide == _nextSlidesSelected) return;
         if (_nextSlidesSelected >= 1 && _nextSlidesSelected <= _nextSlides.Controls.Count) ((ImageCanvas)_nextSlides.Controls[_nextSlidesSelected - 1]).UpdateSlideSelection(slide);
@@ -484,13 +521,20 @@ public partial class FrmMain
             return;
         }
         if (!MayDrawNextSlide()) return;
-        if (_nextSlidesJob == null)
+        if (_nextSlidesJob == null && !NextSlidesMissing)
         {
             if (!StartNextSlidesAhead()) _nextSlidesTimer.Stop();
             return; // drawn from the next tick
         }
+        IdleWork.Run(MayDrawNextSlide, NextSlidesStep, NextSlidesBudget, IdleWork.InputWaiting);
+    }
+
+    // The slides in view drawn first, then the thumbnails not made yet, then the other slides.
+    private bool NextSlidesStep()
+    {
         var job = _nextSlidesJob;
-        IdleWork.Run(() => job == _nextSlidesJob && MayDrawNextSlide(), () => DrawNextSlide(job), NextSlidesBudget, IdleWork.InputWaiting);
+        if (NextSlidesMissing && (job is null or { Ahead: true } || NextSlidesViewShort() || NextSlideInView(job.Entry.Paths) < 0)) return MakeNextSlides();
+        return job != null && DrawNextSlide(job);
     }
 
     private bool MayDrawNextSlide() => NextSlidesShown && !MainFormClosing && !_drawingNextSlide && !_nextGuard.Running && !_previousGuard.Running;
@@ -512,6 +556,7 @@ public partial class FrmMain
             return false;
         }
         _drawingNextSlide = true;
+        job.Times.FirstSlide ??= job.Clock.Elapsed;
         long started = Stopwatch.GetTimestamp();
         Bitmap picture = null;
         try { (paths[index], picture) = DrawSlidePicture(job, index + 1); }
@@ -541,7 +586,7 @@ public partial class FrmMain
             if (index < _nextSlides.Controls.Count) ShowNextSlide(index, paths[index], Math.Max(1, _nextSlidesSelected), picture);
             times.Show += Stopwatch.GetElapsedTime(shown);
             times.Drawn++;
-            if (times.Visible == null && NextSlideInView(paths) < 0) times.Visible = job.Clock.Elapsed;
+            if (times.Visible == null && NextSlideInView(paths) < 0 && !NextSlidesViewShort()) times.Visible = job.Clock.Elapsed;
         }
         return true;
     }

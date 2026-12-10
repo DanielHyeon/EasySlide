@@ -167,4 +167,16 @@ public class NextSlideThumbnailTests
         screen.GetTextDrawGraphics(Width, Height, out Image whole);
         Assert.Equal(Rectangle.Empty, NextSlideThumbnail.InkBounds((Bitmap)whole));
     }
+
+    // Only the thumbnails in view are made when an item loads (the rest between the drawing): those up to the selected
+    // one and the rows after it, each row's that fit and a part of one more at each side.
+    [Theory]
+    [InlineData(176, 1, 1000, 100, 1, 13)] // 10 fit, 2 parts
+    [InlineData(176, 1, 1000, 100, 2, 25)]
+    [InlineData(176, 150, 1000, 100, 1, 162)] // scrolled to the selected one
+    [InlineData(176, 170, 1000, 100, 1, 176)] // (never more than the item's)
+    [InlineData(6, 1, 1000, 100, 2, 6)]
+    [InlineData(176, 0, 0, 0, 1, 3)] // not laid out yet: a few (the rest made before the slides out of view)
+    public void MadeFirstCoversTheView(int count, int selected, int viewWidth, int thumbWidth, int rows, int made) =>
+        Assert.Equal(made, FrmMain.NextSlidesMadeFirst(count, selected, viewWidth, thumbWidth, rows));
 }

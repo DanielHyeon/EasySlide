@@ -22,6 +22,10 @@ public sealed class NextSlidesTimes
     public int Backgrounds { get; set; }
     public long InkPixels { get; set; }
     public long Pixels { get; set; }
+    /// <summary>a074 (Axicultuss): when the item's thumbnails were laid out (placeholders) and when its first slide began
+    /// to draw, from the fill's start; null where an app does not measure it.</summary>
+    public TimeSpan? Loaded { get; set; }
+    public TimeSpan? FirstSlide { get; set; }
 
     public string Describe(TimeSpan? fill)
     {
@@ -29,7 +33,8 @@ public sealed class NextSlidesTimes
         TimeSpan busy = Draw + Shrink + Save + Show + Background + Ink + Compose;
         string split = Background + Ink + Compose == TimeSpan.Zero && Pixels == 0 ? "" :
             $"background {Ms(Background)} ({Backgrounds} different), ink {Ms(Ink)} ({(Pixels == 0 ? 0 : 100.0 * InkPixels / Pixels):0}% of the picture), compose {Ms(Compose)}, ";
-        return $"{Drawn} drawn, visible {Ms(Visible)} ms, draw {Ms(Draw)}, {split}shrink {Ms(Shrink)}, save {Ms(Save)}, show {Ms(Show)}, " +
+        string start = Loaded is null && FirstSlide is null ? "" : $"laid out at {Ms(Loaded)} ms, first slide at {Ms(FirstSlide)} ms, ";
+        return $"{Drawn} drawn, {start}visible {Ms(Visible)} ms, draw {Ms(Draw)}, {split}shrink {Ms(Shrink)}, save {Ms(Save)}, show {Ms(Show)}, " +
             $"wait {Ms(fill - busy)} ms{(FromCache ? ", from the cache" : "")}";
     }
 }
