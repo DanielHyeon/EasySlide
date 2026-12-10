@@ -188,7 +188,14 @@ public partial class FrmMain
         _nextSlidesGrip.Visible = _nextSlides.Visible = shown;
         KeepNextSlidesOrder();
         _nextThumb.Visible = !shown || CaptionTabShown; // (under the caption tab the slides are hidden with the output column)
-        _nextSlides.WrapContents = _nextSlideRows > 1; // two rows: the second continues the first; one: scrolled sideways
+        if (_nextSlides.WrapContents != _nextSlideRows > 1)
+        {
+            // Scrolled, the panel lays out in its whole scrolled area (one row's width, or the rows' height): wrapped in
+            // it, a long item stayed in one row (a074). Without scrolling for the change, it lays out in its own size.
+            _nextSlides.AutoScroll = false;
+            _nextSlides.WrapContents = _nextSlideRows > 1; // two rows: the second continues the first; one: scrolled sideways
+            _nextSlides.AutoScroll = true;
+        }
         _nextSlides.Height = NextSlidesHeight();
         area.ResumeLayout(true);
         _nextKey = null; // the strip's thumbnail taken again when it shows

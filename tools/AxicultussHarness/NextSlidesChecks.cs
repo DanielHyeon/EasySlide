@@ -267,6 +267,7 @@ internal static partial class Program
             var lateCanvas = Canvases().ElementAtOrDefault(late - 1);
             bool lateClicked = false, lateHover = false, lateLeft = false, twoOrder = false, lateInView = false;
             int twoRowsInView = 0;
+            bool oneAgain = false;
             if (psalmCounted && lateCanvas != null)
             {
                 Mouse(lateCanvas, "OnMouseUp", 1, lateCanvas.Width / 2, lateCanvas.Height / 2);
@@ -285,15 +286,16 @@ internal static partial class Program
                 lateInView = slides.ClientRectangle.IntersectsWith(lateCanvas.Bounds);
                 form.SetNextSlideRows(1);
                 await Settle(500);
+                oneAgain = InOrder() && Canvases().Select(c => c.Top).Distinct().Count() == 1 && RowsInView() == 1 && slides.ClientRectangle.IntersectsWith(lateCanvas.Bounds);
                 var back = Canvases()[Math.Clamp(slideBefore, 1, psalmSlides) - 1];
                 Mouse(back, "OnMouseUp", 1, back.Width / 2, back.Height / 2);
                 await Settle(click);
             }
             bool saved = Canvases().All(c => File.Exists(c.FileName));
-            Ok(psalmCounted && saved && misplaced.Count == 0 && wrongMarks.Count == 0 && oneRowOrder && lateClicked && lateHover && lateLeft && twoOrder && lateInView,
+            Ok(psalmCounted && saved && misplaced.Count == 0 && wrongMarks.Count == 0 && oneRowOrder && lateClicked && lateHover && lateLeft && twoOrder && lateInView && oneAgain,
                 $"a074: each of the {Canvases().Length} thumbnails, most made between the drawing, has its own slide's number, tag and picture, saved after the fill ({saved}) " +
                 $"(wrong: {string.Join(", ", misplaced.Take(10))}) and verse mark (wrong: {string.Join(", ", wrongMarks.Take(10))}); in order in one row ({oneRowOrder}) " +
-                $"and two ({twoOrder}, rows in view {twoRowsInView}, thumbnail {late} in view: {lateInView}); thumbnail {late}: a click picks it ({lateClicked}), a hover shows it big ({lateHover}), " +
+                $"and two ({twoOrder}, rows in view {twoRowsInView}, thumbnail {late} in view: {lateInView}), one again ({oneAgain}); thumbnail {late}: a click picks it ({lateClicked}), a hover shows it big ({lateHover}), " +
                 $"leaving hides it ({lateLeft}); laid out at {form.NextSlidesTimes.Loaded?.TotalMilliseconds:0} ms, first slide at {form.NextSlidesTimes.FirstSlide?.TotalMilliseconds:0} ms");
             if (previewScreen.NewCombinedImage is Image slidePicture && Canvases().FirstOrDefault() is { } first) ShrinkComparison(slidePicture, 2 * first.Width);
             await ThumbWaysMatrix(form);
