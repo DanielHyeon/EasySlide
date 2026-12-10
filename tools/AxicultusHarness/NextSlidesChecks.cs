@@ -47,6 +47,17 @@ internal static partial class Program
         return count == 0 ? 255 : (double)sum / count;
     }
 
+    // A picture next to the log at 8 times its size (nearest pixel), to look at a thumbnail beside the preview.
+    private static void SavePicture(BitmapSource picture, string name)
+    {
+        var big = new TransformedBitmap(picture, new ScaleTransform(8, 8));
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(big));
+        using var file = System.IO.File.Create(System.IO.Path.Combine(_logDirectory, name));
+        encoder.Save(file);
+        Log("PICTURE", System.IO.Path.Combine(_logDirectory, name));
+    }
+
     private static async Task NextSlidesChecks(Action<bool, string> Check, Func<string> State)
     {
         Ctx("liveview next slides");
@@ -57,7 +68,8 @@ internal static partial class Program
         var slides = Named<ItemsControl>("nextSlides");
         var strip = Named<FrameworkElement>("nextStrip");
         var thumb = Named<FrameworkElement>("nextThumb");
-        var scene = Named<FrameworkElement>("ClassicPreviewScene");
+        // The preview's slide itself: ClassicPreviewScene also holds a drop shadow 16 DIP to the right and below.
+        var scene = Named<FrameworkElement>("ClassicPreviewBack");
         var clickCount = typeof(MouseButtonEventArgs).GetProperty(nameof(MouseButtonEventArgs.ClickCount))!.GetSetMethod(true)!;
         void Raise(UIElement at, RoutedEvent kind, int clicks = 1)
         {
@@ -103,6 +115,8 @@ internal static partial class Program
         bool OneHighlighted() => Items().Count(t => t.IsCurrent) == 1 && Items().Single(t => t.IsCurrent).PageIndex == Current();
         bool Drawn() => Items().Count > 0 && Items().All(t => t.Image is BitmapSource);
         Rect OnWindow(FrameworkElement e) => e.TransformToAncestor(_main).TransformBounds(new Rect(e.RenderSize));
+        string Rows() => $"viewport {scroll.ViewportWidth:0}x{scroll.ViewportHeight:0} at {scroll.VerticalOffset:0}, tops " + string.Join(",",
+            Thumbs().Select(t => Math.Round(t.TransformToAncestor(scroll).TransformBounds(new Rect(t.RenderSize)).Top)).Distinct());
         int RowsInView()
         {
             var view = new Rect(0, 0, scroll.ViewportWidth, scroll.ViewportHeight);
@@ -116,7 +130,7 @@ internal static partial class Program
         }
         // The strip's buttons whole, inside the strip.
         string Clipped() => string.Join("; ", new[] { "previousSend", "nextSend" }.Select(Named<FrameworkElement>)
-            .Where(b => !b.IsVisible || !OnWindow(strip).Contains(OnWindow(b)) || b.ActualWidth < b.DesiredSize.Width - 0.5)
+            .Where(b => !b.IsVisible || !OnWindow(strip).Contains(OnWindow(b)) || b.ActualWidth + b.Margin.Left + b.Margin.Right < b.DesiredSize.Width - 0.5)
             .Select(b => $"{b.Name} {OnWindow(b)} in {OnWindow(strip)}"));
         async Task<bool> Filled(int timeout = 180_000)
         {
@@ -132,7 +146,8 @@ internal static partial class Program
         {
             var visual = new DrawingVisual();
             using (var context = visual.RenderOpen())
-                context.DrawRectangle(new VisualBrush(scene) { Stretch = Stretch.Fill }, null, new Rect(0, 0, like.PixelWidth, like.PixelHeight));
+                context.DrawRectangle(new VisualBrush(scene) { Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.Absolute,
+                    Viewbox = new Rect(scene.RenderSize) }, null, new Rect(0, 0, like.PixelWidth, like.PixelHeight));
             var bitmap = new RenderTargetBitmap(like.PixelWidth, like.PixelHeight, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(visual);
             return bitmap;
@@ -176,6 +191,9 @@ internal static partial class Program
             _vm.IsPreviewPaneShown = true;
             await Settle(1000);
             var preview = PreviewPicture(picked);
+            SavePicture(picked, "liveview-next-thumbnail.png");
+            SavePicture(preview, "liveview-next-thumbnail-preview.png");
+            Log("LIVEVIEW", $"NOTE thumbnail {picked.PixelWidth}x{picked.PixelHeight} px at {picked.DpiX:0.#} dpi; preview slide {scene.ActualWidth:0}x{scene.ActualHeight:0} DIP");
             same = PictureDifference(picked, preview);
             other = PictureDifference(before, preview);
             _vm.IsPreviewPaneShown = false;
@@ -203,9 +221,11 @@ internal static partial class Program
         double pictureOne = picture.ActualWidth;
         await Drag(-30);
         int perRow = Math.Max(1, (int)(scroll.ViewportWidth / (MainWindow.NextSlideWidth(_vm.SampleScreenHeight) + 4)));
-        bool twoRows = _vm.NextSlideRows == 2 && scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled && Stacked()
-            && RowsInView() == (count > perRow ? 2 : 1);
-        string clippedTwo = Clipped();
+        int inViewTwo = RowsInView();
+        bool stackedTwo = Stacked();
+        bool twoRows = _vm.NextSlideRows == 2 && scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled && stackedTwo
+            && inViewTwo == (count > perRow ? 2 : 1);
+        string clippedTwo = Clipped(), rowsTwo = Rows();
         SaveWindowPicture(_main, "liveview-next-two-rows.png");
         double twoHeight = scroll.ActualHeight;
         await Drag(-60);
@@ -218,7 +238,7 @@ internal static partial class Program
         await DoubleClickGrip();
         bool doubleOne = _vm.NextSlideRows == 1 && settings.Get(AxicultusSettingKeys.MainNextSlideRows) == 1;
         Check(twoRows && maximum && snappedBack && doubleTwo && doubleOne && clippedTwo.Length == 0,
-            $"dragged up, two rows ({twoRows}: rows in view {RowsInView()}, {perRow} a row, {twoHeight:0} DIP); no third ({maximum}); dragged down, one again, " +
+            $"dragged up, two rows ({twoRows}: rows in view {inViewTwo}, {perRow} a row, {twoHeight:0} DIP, {rowsTwo}, stacked {stackedTwo}: grip {OnWindow(grip)}, slides {OnWindow(scroll)}, strip {OnWindow(strip)}); no third ({maximum}); dragged down, one again, " +
             $"the live picture as wide as before ({snappedBack}: {picture.ActualWidth:0} DIP, was {pictureOne:0}); a double click two, saved ({doubleTwo}), " +
             $"again one, saved ({doubleOne}); the strip's buttons whole ({clippedTwo})");
 
