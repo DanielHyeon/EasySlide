@@ -120,6 +120,7 @@ public partial class FrmMain : Form
         var endCatching = CatchCaptionExceptions(System.Windows.Threading.Dispatcher.CurrentDispatcher,
             error => WriteDebugLogThrottled("WPF (camera captions, ATEM)", error));
         Disposed += (_, _) => endCatching();
+        AddLiveCamera(); // the live camera's menu, button and status (FrmMain.LiveCamera.cs)
         StartAtemAfterFirstPaint(); // the ATEM camera buttons (FrmMain.Atem.cs), under the caption strip
         StartCaptions(); // the camera caption tab (FrmMain.Captions.cs)
 

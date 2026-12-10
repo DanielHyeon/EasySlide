@@ -428,4 +428,7 @@
   <data name="SearchGroupOrder" xml:space="preserve"><value>Worship order</value></data>
   <data name="SearchGroupSong" xml:space="preserve"><value>Song</value></data>
   <data name="SearchGroupBible" xml:space="preserve"><value>Bible</value></data>
+  <data name="LiveCameraDevice" xml:space="preserve"><value>Live Camera Device</value></data>
+  <data name="LiveCameraTip" xml:space="preserve"><value>Live camera on/off (right-click: choose the camera)</value></data>
+  <data name="LiveCameraMissing" xml:space="preserve"><value>{0} (not connected)</value></data>
 </root>

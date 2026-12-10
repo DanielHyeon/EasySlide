@@ -532,4 +532,8 @@ public partial class FrmMain : ICaptionCommands
     }
 
     void ICaptionCommands.WriteError(string action, Exception error) => WriteDebugLogThrottled("captions: " + action, error);
+
+    void ICaptionCommands.ToggleLiveCamera() => ToggleLiveCamera();
+
+    void ICaptionCommands.StopLiveCamera() => SetLiveCamera(false);
 }

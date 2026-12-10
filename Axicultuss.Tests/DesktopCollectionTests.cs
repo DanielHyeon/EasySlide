@@ -70,17 +70,6 @@ public class DesktopCollectionTests
         finally { File.Delete(file); }
     }
 
-    [Fact]
-    public void CapturePreferenceWorksBeyondAThousandFormatsAndKeepsFourThreeTie()
-    {
-        int width = 0, height = 0;
-        foreach (var size in Enumerable.Repeat((640, 480), 1100).Append((1440, 1080)).Append((1920, 1080)))
-            if (DShowLib.PreferCaptureFormat(size.Item1, size.Item2, width, height))
-                (width, height) = size;
-        Assert.Equal((1440, 1080), (width, height));
-        Assert.False(DShowLib.PreferCaptureFormat(0, 2000, width, height));
-    }
-
     [Theory]
     [InlineData(0, false)]
     [InlineData(1, false)]

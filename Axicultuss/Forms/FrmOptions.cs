@@ -14,6 +14,30 @@ namespace Axicultus;
 
 public partial class FrmOptions : Form
 {
+    // The live camera's choices (a069): the connected cameras by name, and the chosen one when it is not connected.
+    private CaptureDevice[] cameraChoices = [];
+
+    private void LoadCameraChoices()
+    {
+        cbCaptureDevices.Items.Clear();
+        string chosen = Gf.MediaOutput.CamDevicePath;
+        CaptureDevice[] present = [];
+        if (Gf.WMP_Present)
+        {
+            try { present = CaptureDevices.List(); }
+            catch (Exception ex) { FrmMain.WriteDebugLog("List the cameras: " + ex.Message); }
+        }
+        bool chosenMissing = chosen.Length > 0 && CaptureDevices.Find(present, chosen) == null;
+        cameraChoices = chosenMissing ? [.. present, new CaptureDevice(Gf.MediaOutput.CamDeviceName, chosen)] : present;
+        foreach (var device in present)
+            cbCaptureDevices.Items.Add(device.Name);
+        if (chosenMissing)
+            cbCaptureDevices.Items.Add(UiText.Format(nameof(FrmMain), "LiveCameraMissing", Gf.MediaOutput.CamDeviceName));
+        cbCaptureDevices.SelectedIndex = chosen.Length > 0
+            ? Array.FindIndex(cameraChoices, d => string.Equals(d.Path, chosen, StringComparison.OrdinalIgnoreCase))
+            : (Gf.MediaOutput.CamNumber >= 1 && Gf.MediaOutput.CamNumber <= present.Length ? Gf.MediaOutput.CamNumber - 1 : -1);
+    }
+
     private static int Options_SelectedTabIndex = 0;
 
     private const int SampleSplitterTop = 6;
@@ -342,6 +366,13 @@ public partial class FrmOptions : Form
         Gf.Shortcuts.JumpToB = toolStripJumpB.SelectedIndex + 1;
         Gf.Shortcuts.JumpToC = toolStripJumpC.SelectedIndex + 1;
         Gf.MediaOutput.CamNumber = cbCaptureDevices.SelectedIndex + 1;
+        if (cbCaptureDevices.SelectedIndex >= 0 && cbCaptureDevices.SelectedIndex < cameraChoices.Length)
+        {
+            // The live camera by its path (a069): the device chosen, not the number's place in the list.
+            var camera = cameraChoices[cbCaptureDevices.SelectedIndex];
+            if (!string.Equals(camera.Path, Gf.MediaOutput.CamDevicePath, StringComparison.OrdinalIgnoreCase))
+                Gf.MediaOutput.SaveCameraDevice(camera.Path, camera.Name);
+        }
         Gf.MediaOutput.CamVolume = TrackBarVolume.Value;
         Gf.MediaOutput.CamBalance = TrackBarBalance.Value;
         Gf.MediaOutput.CamMute = cbMute.Checked;
@@ -1335,18 +1366,7 @@ public partial class FrmOptions : Form
         PreviewFontUpDown.Value = ((Gf.OperatorScreen.PreviewFontSize >= 8) ? Gf.OperatorScreen.PreviewFontSize : 8);
         tbMusicLocation.Text = Gf.Paths.MediaDir;
         tbMusicLocation.BackColor = tbGapLogoLocation.BackColor;
-        Gf.LoadBlankCaptureDevices(cbCaptureDevices);
-        if (Gf.WMP_Present)
-        {
-            try
-            {
-                DShowLib.ListCaptureDevices(cbCaptureDevices);
-            }
-            catch
-            {
-            }
-        }
-        cbCaptureDevices.SelectedIndex = Gf.MediaOutput.CamNumber - 1;
+        LoadCameraChoices();
         TrackBarVolume.Value = (((Gf.MediaOutput.CamVolume >= 0) & (Gf.MediaOutput.CamVolume <= 100)) ? Gf.MediaOutput.CamVolume : 30);
         TrackBarBalance.Value = (((Gf.MediaOutput.CamBalance >= -100) & (Gf.MediaOutput.CamBalance <= 100)) ? Gf.MediaOutput.CamBalance : 0);
         cbMute.Checked = Gf.MediaOutput.CamMute;

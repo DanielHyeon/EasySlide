@@ -13,8 +13,15 @@ internal sealed class MediaOutputOptions
 	public int VideoSize = 100;
 	public int VideoVAlign = 1;
 
-	// The live camera: the capture device (1-5) and how it plays.
+	// The live camera: the capture device (1-5, the options' old choice) and how it plays.
 	public int CamNumber = 1;
+
+	// The live camera's device as chosen by name (a069): its path, and its name for when it is not connected. "" until chosen.
+	public string CamDevicePath = "";
+	public string CamDeviceName = "";
+
+	// The device path each item-format capture number (1-5) is bound to (a069); "" while unbound.
+	public readonly string[] CaptureSlotPaths = new string[CaptureDevices.Slots];
 	public int CamVolume = 50;
 	public int CamBalance;
 	public bool CamMute;
@@ -58,6 +65,26 @@ internal sealed class MediaOutputOptions
 		CamWidescreen = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LiveCamWidescreen", 0)) > 0;
 		CamMute = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LiveCamMute", 0)) > 0;
 		NoCamPanelOverlay = DataUtil.ObjToInt(RegUtil.GetRegValue("monitors", "LiveCamNoPanelOverlay", 0)) > 0;
+		CamDevicePath = RegUtil.GetRegValue("monitors", "LiveCamDevicePath", "");
+		CamDeviceName = RegUtil.GetRegValue("monitors", "LiveCamDeviceName", "");
+		for (int i = 0; i < CaptureSlotPaths.Length; i++)
+			CaptureSlotPaths[i] = RegUtil.GetRegValue("monitors", "CaptureDevicePath" + (i + 1), "");
+	}
+
+	/// <summary>Saves the live camera's device at once (chosen from the camera button, not the options window).</summary>
+	public void SaveCameraDevice(string path, string name)
+	{
+		(CamDevicePath, CamDeviceName) = (path, name);
+		RegUtil.SaveRegValue("monitors", "LiveCamDevicePath", path);
+		RegUtil.SaveRegValue("monitors", "LiveCamDeviceName", name);
+	}
+
+	/// <summary>Binds an item-format capture number (1-5) to a device path and saves it at once.</summary>
+	public void SaveCaptureSlot(int slot, string path)
+	{
+		if (slot < 1 || slot > CaptureSlotPaths.Length || CaptureSlotPaths[slot - 1] == path) return;
+		CaptureSlotPaths[slot - 1] = path;
+		RegUtil.SaveRegValue("monitors", "CaptureDevicePath" + slot, path);
 	}
 
 	public void Save()

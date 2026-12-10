@@ -754,7 +754,8 @@ public partial class FrmMain : Form
     {
         if (Gf.Show.Running)
         {
-            string mediaTimings = RemoteControlLiveShow(LiveShowAction.Remote_GetMediaTimings);
+            // (the live camera's state in the media timings' place: connected, not connected, in use)
+            string mediaTimings = Gf.ShowLiveCam ? CaptureDevices.StatusText : RemoteControlLiveShow(LiveShowAction.Remote_GetMediaTimings);
             if (mediaTimings != "")
             {
                 statusStripMain.Items[2].Text = StatusBarOutputPaneMess + " - " + mediaTimings;

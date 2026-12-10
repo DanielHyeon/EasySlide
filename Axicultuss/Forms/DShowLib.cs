@@ -1,6 +1,7 @@
 #define DEBUG
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -47,11 +48,20 @@ namespace Axicultus;
 
 		public string curFilename = string.Empty;
 
-		public int currentInputDevice = 1;
+		/// <summary>The capture device a "&lt;&lt;Capture&gt;&gt;" clip plays, by path (a069): never another one. Null or "" when none is known.</summary>
+		internal string CaptureDevicePath;
 
-//		private string currentInputDeviceType = "Video";
+		/// <summary>The capture device's name for the status (the path's own name while it is connected).</summary>
+		internal string CaptureDeviceName = "";
 
-//		private Guid currentInputDeviceGuid;
+		/// <summary>Told of the capture's state on the UI thread: the status text and whether the device is lost (a069).</summary>
+		internal Action<string, bool> CaptureReport;
+
+		// Tries the capture device again while it is missing or lost (a069: unplugged and plugged back on the same path).
+		private System.Windows.Forms.Timer reconnectTimer;
+
+		// Whether this player holds the camera ownership (a069: OBS or the app, one local owner).
+		private bool ownsCamera;
 
 		public bool isVideo = false;
 
@@ -96,7 +106,8 @@ namespace Axicultus;
 
 		public DShowLib()
 		{
-			BackColor = Gf.TransparentColour;
+			// Black around a video kept in its aspect (a069: a 4:3 webcam on a 16:9 screen gets black bars).
+			BackColor = Color.Black;
 			Cursor = HiddenCursor;
 			base.MouseDown += DShowLib_MouseDown;
 			base.MouseUp += DShowLib_MouseUp;
@@ -229,6 +240,7 @@ namespace Axicultus;
 			SetPlayState(PlayState.Stopped);
 			isVideo = false;
 			CloseInterfaces();
+			EndCapture();
 			SetPlayState(PlayState.Init);
 			Media_Width = 0;
 			Media_Height = 0;
@@ -250,103 +262,38 @@ namespace Axicultus;
 
 		public int InitVideoWindow()
 		{
-			int hr = 0;
-			bool hasNativeWidescreenAspect = false;
-			int pWidth;
-			int pHeight;
-			int aspectWidth;
-			int aspectHeight;
-			int plAspectX;
-			int plAspectY;
-			if (DataUtil.Left(newFilename, "<<Capture>>".Length) == "<<Capture>>")
+			bool capture = IsCaptureSource(newFilename);
+			if (videoWindow == null || basicVideo2 == null)
 			{
-				if (videoWindow == null)
-				{
-					DebugMessage("videoWindow Quit: Null");
-					return 0;
-				}
-				hr = basicVideo2.GetVideoSize(out pWidth, out pHeight);
-				DebugMessage("InitVideoWindow Invideo " + pWidth + " " + pHeight);
-				if (hr == -2147220971)
-				{
-					DebugMessage("InitVideoWindow Quit: GetVideoSize Error");
-					return 0;
-				}
-				aspectWidth = Default_Width;
-				aspectHeight = Default_Heigth;
-				hr = basicVideo2.GetPreferredAspectRatio(out plAspectX, out plAspectY);
-				DebugMessage("InitVideoWindow aspect " + pWidth + " " + pHeight);
-				if (hr == -2147220971)
-				{
-					DebugMessage("InitVideoWindow Quit: GetPreferredAspectRatio Error");
-					return 0;
-				}
+				DebugMessage("InitVideoWindow Quit: no video window");
+				return 0;
 			}
-			else
+			int hr = basicVideo2.GetVideoSize(out int pWidth, out int pHeight);
+			DebugMessage("InitVideoWindow Invideo " + pWidth + " " + pHeight);
+			if (hr == -2147220971)
 			{
-				if (basicVideo2 == null)
-				{
-					DebugMessage("basicVideo2 Quit: Null");
-					return 0;
-				}
-				hr = basicVideo2.GetVideoSize(out pWidth, out pHeight);
-				DebugMessage("InitVideoWindow Invideo " + pWidth + " " + pHeight);
-				if (hr == -2147220971)
-				{
-					DebugMessage("InitVideoWindow Quit: GetVideoSize Error");
-					return 0;
-				}
-				aspectWidth = pWidth;
-				aspectHeight = pHeight;
-				hr = basicVideo2.GetPreferredAspectRatio(out plAspectX, out plAspectY);
-				DebugMessage("InitVideoWindow aspect " + pWidth + " " + pHeight);
-				if (hr == -2147220971)
-				{
-					DebugMessage("InitVideoWindow Quit: GetPreferredAspectRatio Error");
-					return 0;
-				}
+				DebugMessage("InitVideoWindow Quit: GetVideoSize Error");
+				return 0;
+			}
+			hr = basicVideo2.GetPreferredAspectRatio(out int plAspectX, out int plAspectY);
+			if (hr == -2147220971)
+			{
+				DebugMessage("InitVideoWindow Quit: GetPreferredAspectRatio Error");
+				return 0;
 			}
 			if (pWidth <= 0 || pHeight <= 0)
 			{
 				DebugMessage("Cannot continue with video because of invalid video size");
 				return -1;
 			}
-			if (plAspectX == 16 && plAspectY == 9)
-			{
-				hasNativeWidescreenAspect = true;
-				aspectWidth = aspectHeight * plAspectX / plAspectY;
-			}
-			if (isWidescreen && !hasNativeWidescreenAspect)
-			{
-				aspectWidth = aspectHeight * 16 / 9;
-			}
-			else if (plAspectX > 0 && plAspectY > 0)
-			{
-				aspectWidth = aspectHeight * plAspectX / plAspectY;
-			}
-			DebugMessage("Adjusted Media Size: " + aspectWidth + " " + aspectHeight);
-			double videoAspectRatio = (double)aspectWidth / (double)aspectHeight;
-			double outputAspectRatio = (double)Default_Width / (double)Default_Heigth;
-			int left;
-			int windowWidth;
-			int windowHeight;
-			int top;
-			if (outputAspectRatio < videoAspectRatio)
-			{
-				left = Default_Left;
-				windowWidth = Default_Width;
-				windowHeight = (int)((double)windowWidth / videoAspectRatio);
-				pHeight = (int)((double)pWidth / videoAspectRatio);
-				top = ((Default_Align == VAlign.Top) ? Default_Top : ((Default_Align != VAlign.Centre) ? (Default_Top + (Default_Heigth - windowHeight)) : (Default_Top + (Default_Heigth - windowHeight) / 2)));
-			}
+			// A capture keeps its own aspect (a069): it was sized from the player's area before, so a 4:3 webcam was stretched.
+			var window = FitVideo(new Rectangle(Default_Left, Default_Top, Default_Width, Default_Heigth), pWidth, pHeight,
+				plAspectX, plAspectY, isWidescreen && !capture, Default_Align);
+			double videoAspectRatio = (double)window.Width / Math.Max(1, window.Height);
+			if (window.Width == Default_Width)
+				pHeight = (int)(pWidth / videoAspectRatio);
 			else
-			{
-				top = Default_Top;
-				windowHeight = Default_Heigth;
-				windowWidth = (int)((double)windowHeight * videoAspectRatio);
-				pWidth = (int)((double)pHeight * videoAspectRatio);
-				left = Default_Left + (Default_Width - windowWidth) / 2;
-			}
+				pWidth = (int)(pHeight * videoAspectRatio);
 			Media_Width = pWidth;
 			Media_Height = pHeight;
 			DebugMessage("Final Media Size: " + Media_Width + " " + Media_Height);
@@ -354,10 +301,30 @@ namespace Axicultus;
 			// used to follow here; it let queued input (e.g. the media hot keys) re-enter
 			// OpenClip/CloseClip while the graph was still being built.
 			Dock = DockStyle.Fill;
-			hr = videoWindow.SetWindowPosition(left, top, windowWidth, windowHeight);
+			hr = videoWindow.SetWindowPosition(window.Left, window.Top, window.Width, window.Height);
 			OABool hideCursor = OABool.True;
 			videoWindow.HideCursor(hideCursor);
 			return hr;
+		}
+
+		/// <summary>
+		/// The video window in the player's area: the video's aspect (its size, or the aspect it prefers; 16:9 when forced and the
+		/// clip is not 16:9 already), as large as fits, centred across and placed down by the alignment. Never stretched.
+		/// </summary>
+		internal static Rectangle FitVideo(Rectangle area, int videoWidth, int videoHeight, int aspectX, int aspectY, bool forceWide, VAlign align)
+		{
+			double aspect = aspectX == 16 && aspectY == 9 ? 16d / 9
+				: forceWide ? 16d / 9
+				: aspectX > 0 && aspectY > 0 ? (double)aspectX / aspectY
+				: (double)videoWidth / videoHeight;
+			if ((double)area.Width / area.Height < aspect)
+			{
+				int height = (int)(area.Width / aspect);
+				int top = align == VAlign.Top ? area.Top : align == VAlign.Centre ? area.Top + (area.Height - height) / 2 : area.Top + area.Height - height;
+				return new Rectangle(area.Left, top, area.Width, height);
+			}
+			int width = (int)(area.Height * aspect);
+			return new Rectangle(area.Left + (area.Width - width) / 2, area.Top, width, area.Height);
 		}
 
 		public string GetVideoSize()
@@ -786,28 +753,61 @@ namespace Axicultus;
 				StopClip();
 			}
 			CloseInterfaces();
+			EndCapture();
 		}
 
+		/// <summary>
+		/// Plays the capture device <see cref="CaptureDevicePath"/> (a069): that device or none, never another. A device that is
+		/// missing, lost or cannot be opened is tried again every 1.5 s on the same path until the clip is closed; the camera
+		/// ownership keeps it from opening while OBS owns the camera or another player of the app holds it.
+		/// </summary>
 		public void CaptureVideo()
 		{
-			int hr = 0;
+			reconnectTimer?.Stop();
+			string name = CaptureDeviceName.Length > 0 ? CaptureDeviceName : "?";
+			if (string.IsNullOrEmpty(CaptureDevicePath))
+			{
+				ReportCapture(UiText.Get(nameof(DShowLib), "NoCamera"), lost: true);
+				WaitForCaptureDevice();
+				return;
+			}
+			if (!ownsCamera)
+			{
+				if (CaptureDevices.Ownership.ObsOwnsCamera)
+				{
+					ReportCapture(UiText.Get(nameof(DShowLib), "ObsOwnsCamera"), lost: false);
+					return;
+				}
+				if (!CaptureDevices.Ownership.TryAcquire(this))
+				{
+					ReportCapture(UiText.Get(nameof(DShowLib), "CameraInUse"), lost: false);
+					return;
+				}
+				ownsCamera = true;
+				CaptureDevices.Ownership.ReleaseLocalCamera += YieldCamera;
+			}
 			IBaseFilter baseFilter = null;
 			try
 			{
+				string found = null;
+				baseFilter = FindCaptureDevice(CaptureDevicePath, ref found);
+				if (baseFilter == null)
+				{
+					ReportCapture(UiText.Format(nameof(DShowLib), "CameraNotConnected", name), lost: true);
+					WaitForCaptureDevice();
+					return;
+				}
+				CaptureDeviceName = name = found;
 				OpenInterfaces();
-				hr = mediaEventEx.SetNotifyWindow(base.Handle, 32769, IntPtr.Zero);
+				int hr = mediaEventEx.SetNotifyWindow(base.Handle, WM_GRAPHNOTIFY, IntPtr.Zero);
 				DsError.ThrowExceptionForHR(hr);
 				hr = captureGraphBuilder.SetFiltergraph(graphBuilder);
 				DsError.ThrowExceptionForHR(hr);
-				baseFilter = FindCaptureDevice(currentInputDevice);
 				hr = graphBuilder.AddFilter(baseFilter, "Video Capture");
 				DsError.ThrowExceptionForHR(hr);
 				bool configResult = SetConfigParms(captureGraphBuilder, baseFilter);
 				hr = GetVideoStream(baseFilter, configResult);
 				DsError.ThrowExceptionForHR(hr);
-				DebugMessage("GetVideoStream hr=" + hr);
-				Marshal.ReleaseComObject(baseFilter);
-				//GC.Collect();
 				hr = videoWindow.put_Owner(base.Handle);
 				DsError.ThrowExceptionForHR(hr);
 				hr = videoWindow.put_WindowStyle(WindowStyle.Child | WindowStyle.ClipSiblings | WindowStyle.ClipChildren);
@@ -821,50 +821,105 @@ namespace Axicultus;
 				DsError.ThrowExceptionForHR(hr);
 				isVideo = true;
 				SetPlayState(PlayState.Running);
+				ReportCapture(UiText.Format(nameof(DShowLib), "CameraConnected", name), lost: false);
 			}
-			catch
+			catch (Exception ex)
 			{
+				// (a half-built graph was left open before; it is closed and the same device tried again)
+				DebugMessage("CaptureVideo: " + ex.Message);
+				CloseInterfaces();
+				isVideo = false;
+				ReportCapture(UiText.Format(nameof(DShowLib), "CameraFailed", name), lost: true);
+				WaitForCaptureDevice();
 			}
-		}
-
-    public static IBaseFilter FindCaptureDevice(int InDeviceNumber)
-		{
-			using DsDevice captureDevice = GetCaptureDevice(InDeviceNumber);
-			if (captureDevice == null || captureDevice.Mon == null)
+			finally
 			{
-				throw new InvalidOperationException("No video capture device is available.");
+				if (baseFilter != null) Marshal.ReleaseComObject(baseFilter);
 			}
-			Guid riidResult = typeof(IBaseFilter).GUID;
-			// Bind the device's own moniker. The previous code bound an element of a
-			// freshly allocated, empty IMoniker array, which was always null, so every
-			// live camera start failed with a NullReferenceException.
-			captureDevice.Mon.BindToObject(null, null, ref riidResult, out object ppvResult);
-			return (IBaseFilter)ppvResult;
 		}
 
-		public static DsDevice GetCaptureDevice(int InDeviceNumber)
+		// The capture graph tells that its device is gone (EC_DEVICE_LOST, removed) or that it failed: the graph is closed and the
+		// same path tried again until it is back (a069). Posted from the graph's notification, not run inside it.
+		private void CaptureLost()
 		{
-			var devices = DsDevice.GetDevicesOfCat(FilterCategory.VideoInputDevice);
-			if (devices.Length == 0) return null;
-			int selected = Math.Clamp(InDeviceNumber, 1, Math.Min(devices.Length, 5)) - 1;
-			for (int i = 0; i < devices.Length; i++)
-				if (i != selected) devices[i].Dispose();
-			return devices[selected];
+			if (!IsCaptureSource(curFilename) || graphBuilder == null) return;
+			CloseInterfaces();
+			isVideo = false;
+			Media_Width = Media_Height = 0;
+			ReportCapture(UiText.Format(nameof(DShowLib), "CameraLost", CaptureDeviceName.Length > 0 ? CaptureDeviceName : "?"), lost: true);
+			WaitForCaptureDevice();
 		}
 
-		public static void ListCaptureDevices(ToolStripComboBox InComboBox)
+		private void WaitForCaptureDevice()
+		{
+			if (reconnectTimer == null)
+			{
+				reconnectTimer = new System.Windows.Forms.Timer { Interval = 1500 };
+				reconnectTimer.Tick += (_, _) =>
+				{
+					reconnectTimer.Stop();
+					if (IsDisposed || !IsCaptureSource(curFilename) || graphBuilder != null) return;
+					// (a cheap look at the device list first: a graph is built only once the path is there again)
+					if (CaptureDevices.Find(CaptureDevices.List(), CaptureDevicePath) == null) reconnectTimer.Start();
+					else CaptureVideo();
+				};
+				Disposed += (_, _) => reconnectTimer.Dispose();
+			}
+			reconnectTimer.Start();
+		}
+
+		// A capture this player stops playing: the retries stop and the camera is free for OBS or another player.
+		private void EndCapture()
+		{
+			reconnectTimer?.Stop();
+			if (!ownsCamera) return;
+			ownsCamera = false;
+			CaptureDevices.Ownership.ReleaseLocalCamera -= YieldCamera;
+			CaptureDevices.Ownership.Release(this);
+		}
+
+		// OBS took the camera (the caption tab's settings): this player lets it go at once.
+		private void YieldCamera()
+		{
+			CloseClip();
+			ReportCapture(UiText.Get(nameof(DShowLib), "ObsOwnsCamera"), lost: false);
+		}
+
+		private void ReportCapture(string text, bool lost)
+		{
+			try { CaptureReport?.Invoke(text, lost); }
+			catch (Exception ex) { DebugMessage("CaptureReport: " + ex.Message); }
+		}
+
+		/// <summary>The capture filter of the connected device with this path, or null when it is not connected; its name in <paramref name="name"/>.</summary>
+		public static IBaseFilter FindCaptureDevice(string path, ref string name)
 		{
 			var devices = DsDevice.GetDevicesOfCat(FilterCategory.VideoInputDevice);
 			try
 			{
-				InComboBox.Items.Clear();
-				for (int i = 0; i < 5; i++)
-					InComboBox.Items.Add($"{i + 1}. {(i < devices.Length ? devices[i].Name : "")}");
+				foreach (var device in devices)
+				{
+					if (device.Mon == null || !string.Equals(device.DevicePath, path, StringComparison.OrdinalIgnoreCase)) continue;
+					Guid riidResult = typeof(IBaseFilter).GUID;
+					device.Mon.BindToObject(null, null, ref riidResult, out object ppvResult);
+					name = device.Name ?? "";
+					return (IBaseFilter)ppvResult;
+				}
+				return null;
 			}
 			finally
 			{
 				foreach (var device in devices) device.Dispose();
 			}
+		}
+
+		/// <summary>The item-format capture numbers 1-5 with the device each means now (CaptureDevices.SlotDevices).</summary>
+		public static void ListCaptureDevices(ToolStripComboBox InComboBox)
+		{
+			var slots = CaptureDevices.SlotDevices(CaptureDevices.List(), Gf.MediaOutput.CaptureSlotPaths);
+			InComboBox.Items.Clear();
+			for (int i = 0; i < slots.Length; i++)
+				InComboBox.Items.Add($"{i + 1}. {slots[i]?.Name ?? ""}");
 		}
 
 		private int GetVideoStream(IBaseFilter sourceFilter, bool ConfigResult)
@@ -898,47 +953,51 @@ namespace Axicultus;
 
 		public void HandleGraphEvent_CaptureDevice()
 		{
-			int hr = 0;
-			if (mediaEventEx != null)
+			if (mediaEventEx == null)
 			{
-				EventCode lEventCode;
-				IntPtr lParam;
-            IntPtr lParam2;
-				while (mediaEventEx.GetEvent(out lEventCode, out lParam, out lParam2, 0) == 0)
-				{
-					hr = mediaEventEx.FreeEventParams(lEventCode, lParam, lParam2);
-					DsError.ThrowExceptionForHR(hr);
-				}
+				return;
 			}
+			bool lost = false;
+			while (mediaEventEx.GetEvent(out EventCode lEventCode, out IntPtr lParam, out IntPtr lParam2, 0) == 0)
+			{
+				// EC_DEVICE_LOST's second parameter is 0 when the device went, 1 when it came back.
+				if ((lEventCode == EventCode.DeviceLost && lParam2 == IntPtr.Zero) || lEventCode == EventCode.ErrorAbort) lost = true;
+				// (never thrown here: an exception in a window procedure ends the app)
+				mediaEventEx.FreeEventParams(lEventCode, lParam, lParam2);
+			}
+			if (lost) BeginInvoke((MethodInvoker)CaptureLost);
 		}
 
-		internal static bool PreferCaptureFormat(int width, int height, int bestWidth, int bestHeight)
-			=> width > 0 && height > 0 && (height > bestHeight ||
-				(height == bestHeight && (long)width * 3 == (long)height * 4 && (long)bestWidth * 3 != (long)bestHeight * 4));
-
+		// Preview pin first; a webcam with a Capture pin only gets its format there (a069: the Preview pin alone was looked at).
 		private static bool SetConfigParms(ICaptureGraphBuilder2 capGraph, IBaseFilter capFilter)
 		{
-			int hr = capGraph.FindInterface(PinCategory.Preview, MediaType.Video, capFilter, typeof(IAMStreamConfig).GUID, out object instance);
-			try
+			foreach (var category in new[] { PinCategory.Preview, PinCategory.Capture })
 			{
-				return hr >= 0 && instance is IAMStreamConfig config && ApplyCaptureFormat(config);
+				int hr = capGraph.FindInterface(category, MediaType.Video, capFilter, typeof(IAMStreamConfig).GUID, out object instance);
+				try
+				{
+					if (hr >= 0 && instance is IAMStreamConfig config) return ApplyCaptureFormat(config);
+				}
+				finally
+				{
+					if (instance != null && Marshal.IsComObject(instance)) Marshal.ReleaseComObject(instance);
+				}
 			}
-			finally
-			{
-				if (instance != null && Marshal.IsComObject(instance)) Marshal.ReleaseComObject(instance);
-			}
+			return false;
 		}
 
+		/// <summary>Sets the format CaptureDevices.PickFormat chooses, at 30 frames a second where the format allows it.</summary>
 		internal static bool ApplyCaptureFormat(IAMStreamConfig config)
 		{
 			IntPtr caps = IntPtr.Zero;
-			AMMediaType best = null;
+			var types = new List<AMMediaType>();
 			try
 			{
 				if (config.GetNumberOfCapabilities(out int count, out int size) != 0 || count <= 0 || size <= 0)
 					return false;
 				caps = Marshal.AllocCoTaskMem(size);
-				int bestWidth = 0, bestHeight = 0;
+				bool rangesKnown = size >= Marshal.SizeOf<VideoStreamConfigCaps>();
+				var formats = new List<CaptureFormat>();
 				for (int i = 0; i < count; i++)
 				{
 					AMMediaType candidate = null;
@@ -952,23 +1011,31 @@ namespace Axicultus;
 							header = Marshal.PtrToStructure<VideoInfoHeader2>(candidate.formatPtr).BmiHeader;
 						else continue;
 						if (header.Height == int.MinValue) continue;
-						int height = Math.Abs(header.Height);
-						if (!PreferCaptureFormat(header.Width, height, bestWidth, bestHeight)) continue;
-						DsUtils.FreeAMMediaType(best);
-						best = candidate;
+						var range = rangesKnown ? Marshal.PtrToStructure<VideoStreamConfigCaps>(caps) : null;
+						formats.Add(new CaptureFormat(header.Width, Math.Abs(header.Height), range?.MinFrameInterval ?? 0, range?.MaxFrameInterval ?? 0));
+						types.Add(candidate);
 						candidate = null;
-						bestWidth = header.Width;
-						bestHeight = height;
 					}
 					finally { DsUtils.FreeAMMediaType(candidate); }
 				}
-				return best != null && config.SetFormat(best) == 0;
+				int best = CaptureDevices.PickFormat(formats);
+				if (best < 0) return false;
+				SetFrameInterval(types[best], CaptureDevices.FrameInterval(formats[best]));
+				return config.SetFormat(types[best]) == 0;
 			}
 			finally
 			{
-				DsUtils.FreeAMMediaType(best);
+				foreach (var type in types) DsUtils.FreeAMMediaType(type);
 				Marshal.FreeCoTaskMem(caps);
 			}
+		}
+
+		// The frame interval in the format's header (VIDEOINFOHEADER and VIDEOINFOHEADER2 both have AvgTimePerFrame); 0 leaves it.
+		private static void SetFrameInterval(AMMediaType type, long interval)
+		{
+			if (interval <= 0 || type.formatPtr == IntPtr.Zero) return;
+			var header = type.formatType == FormatType.VideoInfo ? typeof(VideoInfoHeader) : typeof(VideoInfoHeader2);
+			Marshal.WriteInt64(type.formatPtr, Marshal.OffsetOf(header, nameof(VideoInfoHeader.AvgTimePerFrame)).ToInt32(), interval);
 		}
 
 		public static void DebugMessage(string Message)

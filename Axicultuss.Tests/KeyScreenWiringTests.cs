@@ -147,5 +147,7 @@ public sealed class KeyScreenWiringTests
         public void ShowOutputSlide(int slide) { }
         public void SendPickedToOutput() { }
         public void WriteError(string action, Exception error) { }
+        public void ToggleLiveCamera() { }
+        public void StopLiveCamera() { }
     }
 }

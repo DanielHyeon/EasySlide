@@ -166,10 +166,10 @@ namespace Axicultus;
 				Remote_ParentalAlertRequested();
 			}
 			FirstItemBeingProcessed = false;
-			//if (Gf.ShowLiveCam)
-			//{
-			//	Remote_LiveCamStartStop();
-			//}
+			if (Gf.ShowLiveCam)
+			{
+				Remote_LiveCamStartStop();
+			}
 			if (Gf.OutputScreen.Dual)
 			{
 				base.TopMost = true;
@@ -458,6 +458,7 @@ namespace Axicultus;
 		{
 			CloseLiveMediaWindow();
 			Gf.Show.ResetToggles();
+			Gf.ShowLiveCam = false;
 			Gf.Alert.StopLive();
 			Gf.Show.Running = false;
 			TimerRotate.Stop();
@@ -559,7 +560,7 @@ namespace Axicultus;
 					// -1 is "the end of the show was reached": the last slide, as the main form shows it.
 					InItem.CurSlide = Math.Max(1, InItem.TotalSlides);
 				}
-				if ((Gf.OutputScreen.Dual && Gf.MediaOutput.NoPowerpointPanelOverlay && InItem.Type == "P")/* || (Gf.OutputScreen.Dual && Gf.MediaOutput.NoCamPanelOverlay && Gf.ShowLiveCam)*/)
+				if (Gf.OutputScreen.Dual && Gf.MediaOutput.NoPowerpointPanelOverlay && !Gf.ShowLiveCam)
 				{
 					SetShowWindow(max: false);
 				}
@@ -590,7 +591,8 @@ namespace Axicultus;
 			if (TransitionAction == ImageTransitionControl.TransitionAction.AsStored)
 			{
 			}
-			if ((Gf.OutputScreen.Dual && Gf.MediaOutput.NoMediaPanelOverlay && InItem.Type == "M" && MediaOnAudience) || (Gf.OutputScreen.Dual && Gf.MediaOutput.NoCamPanelOverlay && Gf.ShowLiveCam))
+			// (the live camera keeps this window over it: its camera captions and the black screen are drawn there, a069)
+			if (Gf.OutputScreen.Dual && Gf.MediaOutput.NoMediaPanelOverlay && InItem.Type == "M" && MediaOnAudience && !Gf.ShowLiveCam)
 			{
 				SetShowWindow(max: false);
 			}
@@ -878,7 +880,7 @@ namespace Axicultus;
 				TransitionAction = ImageTransitionControl.TransitionAction.AsStored;
 			}
 			Gf.LoadIndividualFormatData(InItem, InFormatString);
-			if (Gf.ShowLiveCam & !FirstItemBeingProcessed)
+			if (Gf.ShowLiveCam)
 			{
 				if (Gf.GetMediaLocation(InItem) != Gf.Show.MediaLocation || Gf.Show.MediaLocation == "")
 				{

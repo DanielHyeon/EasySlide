@@ -58,46 +58,53 @@ namespace Axicultus;
 			Gf.LiveItem.Format.MediaTransparent = false;
 		}
 
-		//public void Remote_LiveCamStartStop()
-		//{
-		//	if (Gf.ShowLiveCam)
-		//	{
-		//		CurMediaDoRotate = Gf.Show.MediaDoRotate;
-		//		TimerRotate.Stop();
-		//		RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_LoadLiveCam);
-		//		ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
-		//		ItemMediaChangedSinceLiveCam = false;
-		//		Gf.MinimizePowerPointWindows(ref Gf.LivePP);
-		//		return;
-		//	}
-		//	if (Gf.LiveItem.Type == "P")
-		//	{
-		//		Gf.RunPowerpointSong(ref Gf.LiveItem, ref Gf.LivePP, Gf.LiveItem.CurSlide);
-		//	}
-		//	if (ItemMediaChangedSinceLiveCam)
-		//	{
-		//		Remote_SongChanged(ReLoadIfCaptureDevice: true);
-		//		return;
-		//	}
-		//	Gf.Show.MediaStartTime = DateTime.Now.Subtract(Gf.Show.MediaPlayedTime);
-		//	TimerRotate.Start();
-		//	RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_ResumeItem);
-		//	Gf.Show.MediaDoRotate = CurMediaDoRotate;
-		//	if (Gf.Show.MediaDoRotate)
-		//	{
-		//		RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_GetMediaTimings);
-		//		Gf.Show.MediaStartTime = DateTime.Now.Subtract(new TimeSpan(0, 0, intLiveMediaPosition));
-		//	}
-		//	ShowSlide(ref Gf.LiveItem, ImageTransitionControl.TransitionAction.None, DoActiveIndicator: false, RedoBackground: true);
-		//}
+		/// <summary>
+		/// The live camera (a069), after Gf.ShowLiveCam changed. On: the camera fills the output under this window, which is
+		/// cleared to transparent (no lyrics) and stays so across item changes; item media and rotation wait. A missing camera
+		/// leaves the output black and is reported (CaptureDevices.Report). Off: the camera closes and the live item is shown
+		/// again at its slide, with its media and slide show.
+		/// </summary>
+		internal void Remote_LiveCamStartStop()
+		{
+			CloseLiveMediaWindow();
+			if (!Gf.ShowLiveCam)
+			{
+				ReloadLiveItem();
+				return;
+			}
+			Stop_TimerRotate();
+			if (Gf.PowerPointRuns.LiveRun != Gf.LivePowerPointRun.None)
+			{
+				// As LoadItem under the camera: the live item's slide show is not this window's to move or paint for now.
+				Gf.PowerPointRuns.LiveRun = Gf.LivePowerPointRun.None;
+				Gf.LivePP.ForgetRun();
+			}
+			if (Gf.WMP_Present)
+			{
+				liveMediaWindow = new FrmLaunchMediaPlayer();
+				liveMediaWindow.OnMessage += MediaPlayerWindow_OnMessage;
+				liveMediaPlacement = new MonitorPlacement(DisplayInfo.Output.DeviceName, Gf.OutputScreen.Bounds, Enabled: true);
+				liveMediaWindow.ApplyOutputMonitor(liveMediaPlacement);
+				liveMediaWindow.PreparePlayer();
+				liveMediaWindow.ReportCaptureTo(CaptureDevices.Report);
+				liveMediaWindow.TopMost = true;
+				liveMediaWindow.Show();
+				liveMediaWindow.Remote_LoadLiveCam();
+				if (Visible)
+					BringToFront();
+			}
+			ShowSlide(Gf.LiveItem, ImageTransitionControl.TransitionAction.None);
+			Gf.MinimizePowerPointWindows(Gf.LivePP);
+		}
 
-		//public void Remote_LiveCamUpdate()
-		//{
-		//	if (Gf.ShowLiveCam)
-		//	{
-		//		RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_UpdateLiveCam);
-		//	}
-		//}
+		private void ReloadLiveItem()
+		{
+			string title = "";
+			if (Gf.LiveItem.Type == "G")
+				LoadItem(Gf.LiveItem, "G1", "", 0, ref title, ImageTransitionControl.TransitionAction.None, ReLoadIfCaptureDevice: false);
+			else
+				LoadWorshipListItemToLive(Gf.LiveItem.CurItemNo, Gf.LiveItem.CurSlide, ImageTransitionControl.TransitionAction.None);
+		}
 
 		private static MonitorPlacement ResolveLiveMedia(string itemMonitor) =>
 			MonitorLayout.ResolveMedia(DisplayInfo.GetDisplays(), itemMonitor, Gf.ListFormat.MediaOutputMonitorName,
@@ -105,7 +112,7 @@ namespace Axicultus;
 
 		internal void RefreshLiveMediaMonitor()
 		{
-			if (liveMediaWindow == null || liveMediaWindow.IsDisposed)
+			if (Gf.ShowLiveCam || liveMediaWindow == null || liveMediaWindow.IsDisposed)
 				return;
 			var placement = ResolveLiveMedia(Gf.LiveItem.Format.MediaOutputMonitorName);
 			if (placement == liveMediaPlacement)
@@ -249,6 +256,9 @@ namespace Axicultus;
 		private MediaBackgroundStyle RemoteControlMediaPlayerWindow(MediaPlayerWindowAction action)
 		{
 			if (!Gf.WMP_Present)
+				return MediaBackgroundStyle.None;
+			// The live camera holds the media window (a069): item media waits until it goes off.
+			if (Gf.ShowLiveCam && action != MediaPlayerWindowAction.Remote_StopShow)
 				return MediaBackgroundStyle.None;
 			try
 			{

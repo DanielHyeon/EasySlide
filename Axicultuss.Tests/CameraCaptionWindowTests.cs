@@ -311,6 +311,8 @@ public sealed class CameraCaptionWindowTests
         public void SendPickedToOutput() { }
         public int Errors;
         public void WriteError(string action, Exception error) => Errors++;
+        public void ToggleLiveCamera() { }
+        public void StopLiveCamera() { }
     }
 
     private static int ZIndex(IntPtr window)

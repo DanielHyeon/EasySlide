@@ -22,6 +22,9 @@ namespace Axicultus;
 
 		private DShowLib DShowPlayer = new();
 
+		// Whether the player shows the live camera (a069): the whole output, centred, whatever the media video size.
+		private bool liveCamera;
+
 		public event Message OnMessage;
 
 		public FrmLaunchMediaPlayer()
@@ -71,13 +74,18 @@ namespace Axicultus;
 
 		private void ApplyPlayerBounds(int screenWidth, int screenHeight)
 		{
-			int playerWidth = screenWidth * Gf.MediaOutput.VideoSize / 100;
-			int playerHeight = screenHeight * Gf.MediaOutput.VideoSize / 100;
+			int size = liveCamera ? 100 : Gf.MediaOutput.VideoSize;
+			int align = liveCamera ? 1 : Gf.MediaOutput.VideoVAlign;
+			int playerWidth = screenWidth * size / 100;
+			int playerHeight = screenHeight * size / 100;
 			int playerLeft = (screenWidth - playerWidth) / 2 - 1;
 			playerLeft = ((playerLeft >= 0) ? playerLeft : 0);
-			int playerTop = (Gf.MediaOutput.VideoVAlign == 1) ? ((screenHeight - playerHeight) / 2) : ((Gf.MediaOutput.VideoVAlign == 2) ? (screenHeight - playerHeight) : 0);
-			DShowPlayer.SetDefaultSize(playerLeft, playerTop, playerWidth, playerHeight, (VAlign)Gf.MediaOutput.VideoVAlign);
+			int playerTop = (align == 1) ? ((screenHeight - playerHeight) / 2) : ((align == 2) ? (screenHeight - playerHeight) : 0);
+			DShowPlayer.SetDefaultSize(playerLeft, playerTop, playerWidth, playerHeight, (VAlign)align);
 		}
+
+		/// <summary>Where the capture's state goes (the main window's status bar and the caption tab); the live show's player sets it.</summary>
+		internal void ReportCaptureTo(Action<string, bool> report) => DShowPlayer.CaptureReport = report;
 
 		private void DShowPlayer_ForeColorChanged(object sender, EventArgs e)
 		{
@@ -241,15 +249,6 @@ namespace Axicultus;
 			return 0;
 		}
 
-		public int Remote_UpdateLiveCam()
-		{
-			if (Gf.WMP_Present)
-			{
-				return UpdateLiveCam();
-			}
-			return 0;
-		}
-
 		public void Remote_ClearScreen()
 		{
 			if (Gf.WMP_Present)
@@ -352,20 +351,21 @@ namespace Axicultus;
 		private int LoadMedia(bool ResumeFromPreviousPosition, bool FirstLoad)
 		{
 			string mediaLocation = standalonePath ?? Gf.GetMediaLocation(Gf.LiveItem);
-			int currentInputDevice = 1;
 			if (mediaLocation == "")
 			{
 				DShowPlayer.CloseClip();
 				return 0;
 			}
+			SetLiveCamera(false);
 			if (DataUtil.Left(mediaLocation, "<<Capture>>".Length) == "<<Capture>>")
 			{
-				currentInputDevice = DataUtil.StringToInt(DataUtil.Mid(mediaLocation, "<<Capture>>".Length));
+				// The item's capture number means the device bound to it (a069), found by its path.
+				var device = CaptureDevices.ForSlot(DataUtil.StringToInt(DataUtil.Mid(mediaLocation, "<<Capture>>".Length)));
+				(DShowPlayer.CaptureDevicePath, DShowPlayer.CaptureDeviceName) = (device.Path, device.Name);
 			}
 			DShowPlayer.SetMute(standalonePath == null && Gf.LiveItem.Format.MediaMute > 0);
 			DShowPlayer.SetWideScreen(standalonePath == null && Gf.LiveItem.Format.MediaWidescreen > 0, ResizeWindow: false);
 			DShowPlayer.newFilename = mediaLocation;
-			DShowPlayer.currentInputDevice = currentInputDevice;
 			PreviousItemLocation = mediaLocation;
 			ItemFirstPlay = true;
 			DShowPlayer.ResumeFromPreviousPosition = ResumeFromPreviousPosition;
@@ -383,12 +383,17 @@ namespace Axicultus;
 			return 0;
 		}
 
+		// The live camera (a069): the device chosen by name, by its path; the whole output, its aspect kept on black. A device
+		// that is missing or goes is reported and tried again on the same path (DShowLib); the window stays up, black.
 		private int LoadLiveCam()
 		{
+			SetLiveCamera(true);
+			var device = CaptureDevices.ForLiveCamera();
 			DShowPlayer.SetMute(Gf.MediaOutput.CamMute);
-			DShowPlayer.SetWideScreen(Gf.MediaOutput.CamWidescreen, ResizeWindow: false);
+			DShowPlayer.SetWideScreen(false, ResizeWindow: false);
+			DShowPlayer.CaptureDevicePath = device.Path;
+			DShowPlayer.CaptureDeviceName = device.Name;
 			DShowPlayer.newFilename = "<<Capture>>" + Gf.MediaOutput.CamNumber;
-			DShowPlayer.currentInputDevice = Gf.MediaOutput.CamNumber;
 			PreviousItemLocation = DShowPlayer.newFilename;
 			ItemFirstPlay = true;
 			DShowPlayer.ResumeFromPreviousPosition = false;
@@ -401,25 +406,11 @@ namespace Axicultus;
 			return 0;
 		}
 
-		private int UpdateLiveCam()
+		private void SetLiveCamera(bool on)
 		{
-			DShowPlayer.SetMute(Gf.MediaOutput.CamMute);
-			DShowPlayer.SetWideScreen(Gf.MediaOutput.CamWidescreen, ResizeWindow: true);
-			if (PreviousItemLocation != "<<Capture>>" + Gf.MediaOutput.CamNumber)
-			{
-				DShowPlayer.newFilename = "<<Capture>>" + Gf.MediaOutput.CamNumber;
-				DShowPlayer.currentInputDevice = Gf.MediaOutput.CamNumber;
-				PreviousItemLocation = DShowPlayer.newFilename;
-				ItemFirstPlay = true;
-				DShowPlayer.ResumeFromPreviousPosition = false;
-				DShowPlayer.OpenClip();
-				DShowPlayer.SetVolume(Gf.MediaOutput.CamVolume);
-			}
-			if (DShowPlayer.currentState == PlayState.Running)
-			{
-				return (!DShowPlayer.isVideo) ? 1 : 2;
-			}
-			return 0;
+			if (liveCamera == on) return;
+			liveCamera = on;
+			ApplyPlayerBounds(ClientSize.Width, ClientSize.Height);
 		}
 
 		public bool Remote_GetMediaTimings(ref string Duration, ref string Position, ref int intDuration, ref int intPosition)

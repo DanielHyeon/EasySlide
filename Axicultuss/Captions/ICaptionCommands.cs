@@ -55,4 +55,10 @@ internal interface ICaptionCommands
 
     /// <summary>Writes a failure to the app's log (FrmMain.WriteDebugLogThrottled).</summary>
     void WriteError(string action, Exception error);
+
+    /// <summary>Turns the live camera on or off, as the Output menu does (FrmMain.ToggleLiveCamera, a069).</summary>
+    void ToggleLiveCamera();
+
+    /// <summary>OBS takes the camera: the live camera goes off (FrmMain.SetLiveCamera(false), a069).</summary>
+    void StopLiveCamera();
 }
