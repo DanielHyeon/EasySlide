@@ -161,6 +161,33 @@ public class MainWindowCollapsedTests
         window.Should().Contain("viewModel.IsSendRepeatGuarded = true;");
     }
 
+    // a079 2.7: one strip, at the panel's foot while the panel is open (its picture large over the row), else as written in the
+    // window: under the live column. The row starts at the rail's width there, so the send buttons keep their place on the screen.
+    [Fact]
+    public void TheNextStrip_MovesIntoTheOpenPanel_ItsRowStartingAtTheRailsWidth()
+    {
+        Named("nextRow").Parent.Should().BeSameAs(Named("nextStripBody"));
+        Named("nextStripBody").Parent.Should().BeSameAs(Named("nextStrip"));
+        var rows = Named("ItemSettingsPanelHost").Elements().First().Elements().Select(e => (string?)e.Attribute("Height")).ToList();
+        rows.Should().Equal("*", "Auto");
+        string code = Code("MainWindow.LiveView.cs");
+        double rail = double.Parse((string)Named("itemSettingsRail").Attribute("Width")!) + double.Parse(((string)Named("ItemSettingsPanel").Attribute("BorderThickness")!).Split(',')[2]);
+        code.Should().Contain($"RailWidth = {rail};").And.Contain($"ItemSettingsOpenWidth = {(string)Named("ItemSettingsBody").Attribute("Width")!};");
+        code.IndexOf("PlaceNextStrip();", StringComparison.Ordinal).Should().BeLessThan(code.IndexOf("NextSlides_Loaded();", StringComparison.Ordinal), "before the first fit");
+        string changed = Code("MainWindow.xaml.cs");
+        changed.IndexOf("PlaceNextStrip();", StringComparison.Ordinal).Should().BeInRange(0, changed.IndexOf("RefitOutputPictureSoon(); // a066", StringComparison.Ordinal), "the fit sees the live column without the strip");
+        // Both send buttons hand the keyboard to the live list.
+        foreach (string button in new[] { "previousSend", "nextSend" }) ((string?)Named(button).Attribute("Click")).Should().Be("FocusOutputArea_Click");
+    }
+
+    [Theory]
+    [InlineData(900, 184)] // the panel's width at 16:9
+    [InlineData(480, 160)] // a third of a low panel
+    [InlineData(400, 80)] // what the other rows and the list's three rows leave
+    [InlineData(330, 0)] // next to nothing: no picture
+    public void ThePanelsPicture_GivesWayToTheList(double panel, double height)
+        => MainWindow.NextPictureHeight(328, 960 / 540d, panel, 144).Should().Be(height);
+
     [Fact]
     public void Collapsed_AChapterHit_LeavesTheKeyboardWhereItIs()
         => Code("MainWindow.LiveView.cs").Should().Contain("CloseUnifiedSearch(focusOrder: !hit.IsChapterOnly)");
@@ -171,7 +198,7 @@ public class MainWindowCollapsedTests
         var strip = Named("nextStrip");
         ((string?)strip.Attribute("Padding")).Should().Be("6,4");
         ((string?)strip.Attribute("BorderThickness")).Should().Be("0,1,0,0");
-        ((string?)strip.Elements().Single(e => e.Name.LocalName == "DockPanel").Attribute("Height")).Should().Be("47", "1 + 4 + 47 + 4 = 56 DIP");
+        ((string?)Named("nextRow").Attribute("Height")).Should().Be("47", "1 + 4 + 47 + 4 = 56 DIP");
         ((string?)Named("nextThumb").Attribute("Width")).Should().Be("84", "16:9 of the strip's 47 DIP");
         foreach (var button in new[] { "previousSend", "nextSend" })
         {
@@ -180,7 +207,7 @@ public class MainWindowCollapsedTests
         }
         // a079: previous, next, its other ways, the picture and the words from the left; the two that send are icons of one
         // size (what they do in the tooltip and the name), wider apart than any other two; next has the accent's border.
-        var parts = strip.Elements().Single(e => e.Name.LocalName == "DockPanel").Elements().ToList();
+        var parts = Named("nextRow").Elements().ToList();
         parts.Take(4).Should().Equal(Named("previousSend"), Named("nextSend"), Named("nextSendWays"), Named("nextThumb"));
         parts.Take(4).Should().OnlyContain(e => (string?)e.Attribute("DockPanel.Dock") == "Left");
         foreach (var button in new[] { "previousSend", "nextSend" })

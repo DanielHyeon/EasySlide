@@ -19,6 +19,8 @@ public partial class MainWindow
 
     private void LiveView_Loaded(object sender, RoutedEventArgs e)
     {
+        PlaceNextStrip();
+        ItemSettingsPanelHost.SizeChanged += (_, _) => SizeNextPicture();
         NextSlides_Loaded(); // the saved split between the live list and the picture is kept at the start
         LivePicture_Loaded();
         // A popup does not follow its window: the results close when the window moves, resizes or loses the keyboard.
@@ -59,6 +61,56 @@ public partial class MainWindow
         => before > ItemSettingsOpenWidth && after > ItemSettingsOpenWidth ? share * before / (before - ItemSettingsOpenWidth) * (after - ItemSettingsOpenWidth) : 0;
 
     private const double ItemSettingsOpenWidth = 340; // MainWindow.xaml: ItemSettingsBody's width
+    private const double RailWidth = 33; // MainWindow.xaml: itemSettingsRail and the panel's right border
+
+    // a079: one strip in two places. The item settings panel open: at its foot, a large picture over the row. Folded: the row
+    // alone under the live column, with a small picture. The row begins at the rail's width in the open panel, so the send
+    // buttons stay where they are when the panel folds: a press there must not send another item.
+    private void PlaceNextStrip()
+    {
+        bool open = _viewModel.IsItemSettingsPanelShown;
+        if (open == (nextStrip.Parent == ItemSettingsPanelHost)) return;
+        var keyboard = nextStrip.IsKeyboardFocusWithin ? Keyboard.FocusedElement : null;
+        ((Panel)nextStrip.Parent).Children.Remove(nextStrip);
+        ((Panel)nextThumb.Parent).Children.Remove(nextThumb);
+        nextRow.Margin = new Thickness(open ? RailWidth : 0, 0, 0, 0);
+        if (open)
+        {
+            nextStripBody.Children.Add(nextThumb);
+            Grid.SetRow(nextStrip, 1);
+            nextStrip.Width = ItemSettingsOpenWidth; // (the panel is as wide as its content: not as a long title)
+            ItemSettingsPanelHost.Children.Add(nextStrip);
+            SizeNextPicture();
+        }
+        else
+        {
+            (nextThumb.Width, nextThumb.Height, nextThumb.Margin) = (84, double.NaN, new Thickness(0, 0, 6, 0));
+            nextRow.Children.Insert(3, nextThumb); // (after the buttons, before the words)
+            Grid.SetRow(nextStrip, 5);
+            nextStrip.Width = double.NaN;
+            OutputColumnHost.Children.Add(nextStrip);
+        }
+        keyboard?.Focus();
+    }
+
+    // The picture in the open panel: the panel's width, the output's shape, smaller in a low window.
+    private void SizeNextPicture()
+    {
+        if (nextStrip.Parent != ItemSettingsPanelHost || ItemSettingsPanelHost.ActualHeight <= 0) return;
+        double head = ItemSettingsBody.Children.OfType<FrameworkElement>().SkipLast(1).Sum(part => part.ActualHeight);
+        double ratio = 960 / SceneArea.Height;
+        double height = NextPictureHeight(ItemSettingsOpenWidth - 12, ratio, ItemSettingsPanelHost.ActualHeight, Math.Max(84, head) + 60);
+        (nextThumb.Width, nextThumb.Height, nextThumb.Margin) = (height * ratio, height, new Thickness(0, 0, 0, height > 0 ? 4 : 0));
+    }
+
+    /// <summary>The height of the picture in the open panel: its width's at the output's shape, at most a third of the panel
+    /// and what its other rows and the list's three rows (a deck's, 58 DIP each) leave; 0 when that is next to nothing.</summary>
+    internal static double NextPictureHeight(double width, double ratio, double panel, double rows)
+    {
+        double height = Math.Floor(Math.Min(width / ratio, Math.Min(panel / 3, panel - rows - 176)));
+        return height < 24 ? 0 : height;
+    }
+
     private const double LiveColumnMinWidth = 500, ConsoleSplitterWidth = 4; // MainWindow.xaml: ClassicRightColumn MinWidth, the splitter's column
 
     // The live column keeps its least width beside the item settings panel (or its rail), and the window is never narrower

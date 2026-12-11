@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using Axicultus.Interop;
 using Axicultus.Localization;
 using Axicultus.Core;
 using Axicultus.Module;
@@ -15,7 +16,7 @@ namespace Axicultus;
 
 /// <summary>
 /// The live view of the main window (a062, stage 1): the item settings panel between the worship list and the live column
-/// (a079; the preview's Text, Set and Info tabs, re-hosted), the next-item strip under the output column, the memo button in the worship-order header and
+/// (a079; the preview's Text, Set and Info tabs, re-hosted), the next-item strip at its foot (under the output column while it is folded), the memo button in the worship-order header and
 /// the unified search (Ctrl+K). a066: a collapsed panel leaves a rail with its state; the rail opens it over the live area
 /// (peek, FrmMain.LiveView.Peek.cs); Ctrl+] pins the panel. a073 (stage 2): no preview column. Its Designer controls stay,
 /// hidden in the collapsed splitContainer2.Panel1: the preview item is still drawn on PreviewScreen (the strip's picture),
@@ -28,7 +29,7 @@ public partial class FrmMain
     private const string PointLeftGlyph = "«", PointRightGlyph = "»", PinGlyph = "•"; // when an icon cannot be drawn
 
     private Panel _settingsPanel, _settingsHeader, _settingsTabs, _settingsRail, _settingsRailLive, _settingsRailTitle;
-    private Panel _nextStrip, _nextText;
+    private Panel _nextStrip, _nextRow, _nextText;
     private Label _settingsItemName, _liveBadge, _nextHead, _nextTitle, _nextPosition;
     private Button _settingsToggle, _settingsEdit, _nextSend, _previousSend;
     private PictureBox _nextThumb;
@@ -42,6 +43,10 @@ public partial class FrmMain
     private string _stripTriesOf; // the strip picture (its key) that could not be drawn, and how often (a078)
     private int _stripTries;
     private int _nextThumbAge;
+    private string _stripShown; // the slide (its key) whose picture the strip shows, null for none (a079)
+    private DateTime _stripFileTime; // a PowerPoint item: the exported picture's file as it was read
+    private readonly System.Windows.Forms.Timer _stripSoon = new(); // the strip right after another preview slide (a079)
+    private int _stripSoonLeft;
     private bool _previewIsLive; // the preview item is the output's (the rail's live mark)
     private bool _fitOutputWhenShown; // FitOutputPicture asked for while the caption tab hid the output column (a076) or the picture was hidden (a079)
     private bool _worshipMode = true; // ModeEnableItems: the praise-book mode has no preview picture
@@ -243,6 +248,7 @@ public partial class FrmMain
         splitContainerMain.Panel2.SuspendLayout();
         _settingsPanel.Visible = shown;
         _settingsRail.Visible = !shown;
+        PlaceNextStrip();
         splitContainerMain.Panel2.ResumeLayout(true);
         if (Menu_ItemSettingsPanel != null) Menu_ItemSettingsPanel.Checked = shown;
         if (!Visible) return; // (at the start ApplyModernUi does it, after the saved splitters)
@@ -311,12 +317,13 @@ public partial class FrmMain
         RegUtil.SaveRegValue("settings", Reg_LivePictureShown, LivePictureShown ? 1 : 0);
     }
 
-    // ---- the next-item strip under the live picture ----
+    // ---- the next-item strip: at the foot of the open item settings panel, else under the live column (a079) ----
 
     private void BuildNextStrip()
     {
         int pad = LogicalToDeviceUnits(4), side = LogicalToDeviceUnits(6);
-        _nextStrip = new Panel { Name = "nextStrip", Dock = DockStyle.Bottom, Padding = new Padding(side, pad, side, pad) };
+        _nextStrip = new Panel { Name = "nextStrip", Dock = DockStyle.Bottom, TabIndex = 1000 }; // (the last in either column)
+        _nextRow = new Panel { Name = "nextRow", Dock = DockStyle.Bottom };
         _nextStrip.Paint += (_, e) => e.Graphics.DrawLine(SystemPens.ControlDark, 0, 0, _nextStrip.Width, 0);
         _nextThumb = new PictureBox { Name = "nextThumb", Dock = DockStyle.Left, SizeMode = PictureBoxSizeMode.Zoom }; // (no picture yet, or none: the strip's own background)
         // Two lines: "Next · 2/5" (or "Live now · 2/5" in the live colour) over the title.
@@ -345,12 +352,59 @@ public partial class FrmMain
         Disposed += (_, _) => _sendWaysMenu.Dispose();
         // a079, from the left (docked in reverse): previous, next and its other ways, the picture, the words. Wider between
         // the two that send than anywhere else: a near miss must not send the wrong item.
-        _nextStrip.Controls.AddRange([_nextText, _nextThumb, StripHost(_nextSendWays, side + pad), StripHost(_nextSend, LogicalToDeviceUnits(2)), StripHost(_previousSend, LogicalToDeviceUnits(20))]);
-        SizeNextStrip();
+        _nextRow.Controls.AddRange([_nextText, _nextThumb, StripHost(_nextSendWays, side + pad), StripHost(_nextSend, LogicalToDeviceUnits(2)), StripHost(_previousSend, LogicalToDeviceUnits(20))]);
+        _nextStrip.Resize += (_, _) => _nextStrip.Invalidate(); // (the line on its edge)
+        _nextStrip.Controls.Add(_nextRow);
         // a073 D3: under the whole output column, so it shows under the caption tab (F2) as well.
         splitContainer2.Panel2.Controls.Add(_nextStrip);
         KeepNextStripOrder();
-        Disposed += (_, _) => _nextThumb.Image?.Dispose();
+        SizeNextStrip();
+        _settingsPanel.Resize += (_, _) => SizeNextStrip();
+        _stripSoon.Tick += (_, _) =>
+        {
+            if (IdleWork.InputWaiting()) return; // (WM_TIMER: after the keys and clicks that wait)
+            _stripSoon.Stop();
+            Guard("refresh the next strip", RefreshLiveView);
+            if (_nextKey != null || MainFormClosing || --_stripSoonLeft <= 0) return; // (then the flasher's tick)
+            _stripSoon.Interval = 50; // not drawn yet (the slides row or PowerPoint draws it)
+            _stripSoon.Start();
+        };
+        Disposed += (_, _) =>
+        {
+            _stripSoon.Dispose();
+            _nextThumb.Image?.Dispose();
+        };
+    }
+
+    // a079: another preview slide or item: the strip follows as soon as the thread is free, not at the flasher's next tick.
+    private void RefreshStripSoon()
+    {
+        if (_nextStrip == null || MainFormClosing) return;
+        _stripSoonLeft = 40;
+        _stripSoon.Stop();
+        _stripSoon.Interval = 1;
+        _stripSoon.Start();
+    }
+
+    // a079: one strip in two places. The item settings panel open: at its foot, a large picture over the row. Folded: the row
+    // alone under the live column, with a small picture. The row begins at the rail's width in the open panel, so the send
+    // buttons stay where they are when the panel folds: a press there must not send another item.
+    private void PlaceNextStrip()
+    {
+        bool open = ItemSettingsShown;
+        Control home = open ? _settingsPanel : splitContainer2.Panel2;
+        if (_nextStrip.Parent != home)
+        {
+            Control keyboard = _nextStrip.ContainsFocus ? Control.FromChildHandle(GetFocus()) : null;
+            home.Controls.Add(_nextStrip);
+            home.Controls.SetChildIndex(_nextStrip, home.Controls.Count - 1); // (docked first: at the edge)
+            (open ? _nextStrip : _nextRow).Controls.Add(_nextThumb);
+            _nextThumb.Dock = open ? DockStyle.None : DockStyle.Left;
+            if (!open) _nextRow.Controls.SetChildIndex(_nextThumb, 1); // (after the buttons, before the words)
+            KeepNextStripOrder();
+            keyboard?.Focus();
+        }
+        SizeNextStrip();
     }
 
     // Docked before the output column and the caption tab that fill the column (docked from the back): the strip at the
@@ -424,11 +478,37 @@ public partial class FrmMain
         _nextPosition.Location = new Point(width, 0);
     }
 
-    // 56 DIP, the thumbnail 16:9 of its height (shown also while the next item's slides show: a076, operator 2026-12-10).
+    // The row 56 DIP, its thumbnail 16:9 of its height (shown also while the next item's slides show: a076, operator
+    // 2026-12-10). In the open panel the picture over it: the panel's width, the output's shape, smaller in a low window.
     private void SizeNextStrip()
     {
-        _nextStrip.Height = LogicalToDeviceUnits(56);
-        _nextThumb.Width = (_nextStrip.Height - _nextStrip.Padding.Vertical) * 16 / 9;
+        int row = LogicalToDeviceUnits(56), pad = LogicalToDeviceUnits(4), side = LogicalToDeviceUnits(6);
+        bool open = _nextStrip.Parent == _settingsPanel;
+        _nextRow.Height = row;
+        _nextRow.Padding = new Padding(side + (open ? RailWidth : 0), pad, side, pad);
+        if (!open)
+        {
+            _nextStrip.Height = row;
+            _nextThumb.Width = (row - 2 * pad) * 16 / 9;
+            return;
+        }
+        var slide = OutputSlideSize();
+        int room = _settingsPanel.ClientSize.Width - _settingsPanel.Padding.Horizontal - 2 * side;
+        int height = NextPictureHeight(room, slide, _settingsPanel.Height, _settingsHeader.Height + _liveBadge.Height + _settingsTabs.Height + row + 2 * pad, LogicalToDeviceUnits(LeastPanelList));
+        int width = height * slide.Width / slide.Height;
+        _nextThumb.Bounds = new Rectangle(side + (room - width) / 2, pad, width, height);
+        _nextThumb.Visible = height > 0;
+        _nextStrip.Height = row + (height > 0 ? height + pad : 0);
+    }
+
+    private const int LeastPanelList = 176; // DIP: three rows of a deck's slides (58 each), or six lines of text
+
+    /// <summary>a079: the height of the picture in the open panel: its width's at the output's shape, at most a third of the
+    /// panel and what its other rows and the list's least height leave; 0 (no picture) when that is next to nothing.</summary>
+    internal static int NextPictureHeight(int width, Size slide, int panel, int rows, int leastList)
+    {
+        int height = Math.Min(width * slide.Height / Math.Max(1, slide.Width), Math.Min(panel / 3, panel - rows - leastList));
+        return height < 24 ? 0 : height;
     }
 
     // On the flasher's tick (600 ms): the panel's item and badge, the rails and the next strip follow the preview.
@@ -440,7 +520,7 @@ public partial class FrmMain
         bool live = preview.ItemID != "" && IsOutputItem(preview, output);
         string key = $"{live}|{preview.Title}|{preview.Type}{preview.ItemID}|{preview.CurItemNo}|{preview.CurSlide}/{preview.TotalSlides}|{preview.Format.FormatString}|{WorshipListItems.Items.Count}|{IsModernUiActive}";
         // A PowerPoint item's pictures may be exported again after it loaded: taken again every 5 ticks (3 s).
-        if (++_nextThumbAge >= 5 && preview.Type == "P") _nextKey = null;
+        if (++_nextThumbAge >= 5 && preview.Type == "P" && StripFileTime(preview) != _stripFileTime) _nextKey = null;
         if (key == _liveViewKey)
         {
             RefreshStripPicture(preview); // (only the picture: its own key has the words and the list's format too)
@@ -483,11 +563,15 @@ public partial class FrmMain
         // The thumbnail: the preview slide's picture as the next slides draw it (NextStripPicture), under the caption tab
         // too (not the hidden live picture). Not PreviewScreen: in the collapsed preview column (a073) it has no window, so
         // nothing was taken and the strip showed its back (a076). Not drawn yet: no picture, tried on the next tick.
-        string key = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{NextSlidesKey(preview)}";
+        // a079: drawn at the picture's own pixels, in either place.
+        SizeNextStrip(); // (another output shape or scaling)
+        string slide = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{NextSlidesKey(preview)}", key = $"{slide}|{_nextThumb.ClientSize}";
         if (key == _nextKey) return;
-        if (key != _stripTriesOf) (_stripTriesOf, _stripTries) = (key, 0);
-        Bitmap thumb = NextStripPicture(preview, _nextThumb.Width, out bool pending);
+        if (slide != _stripTriesOf) (_stripTriesOf, _stripTries) = (slide, 0);
+        Bitmap thumb = NextStripPicture(preview, _nextThumb.ClientSize, out bool pending);
         _nextKey = pending ? null : key; // (null: taken again on the next tick; the last item's key would end the tries, the strip left without)
+        if (pending && slide == _stripShown) return; // (the same slide at its size before, until it is drawn)
+        _stripShown = thumb == null ? null : slide;
         if (!pending) _nextThumbAge = _stripTries = 0; // (drawn, or given up: a later failure has all its tries)
         var old = _nextThumb.Image;
         _nextThumb.Image = thumb;

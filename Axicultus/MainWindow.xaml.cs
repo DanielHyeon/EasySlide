@@ -583,7 +583,11 @@ public partial class MainWindow : Window
         // a075: the pictures draw the sample's own text, so a new page is a new sample.
         if (e.PropertyName == nameof(MainViewModel.PreviewLyricsText)) RefreshSample(true);
         if (e.PropertyName == nameof(MainViewModel.OutputLyricsText)) RefreshSample(false);
-        if (e.PropertyName == nameof(MainViewModel.IsItemSettingsPanelShown)) RefitOutputPictureSoon(); // a066
+        if (e.PropertyName == nameof(MainViewModel.IsItemSettingsPanelShown) && IsLoaded)
+        {
+            PlaceNextStrip(); // a079: before the refit, the live column takes or gives the strip's height
+            RefitOutputPictureSoon(); // a066
+        }
         ApplyPeek(e.PropertyName);
         NextSlides_PropertyChanged(e.PropertyName); // a066
         if (e.PropertyName == nameof(MainViewModel.IsLivePictureShown)) ApplyLivePicture(); // a079

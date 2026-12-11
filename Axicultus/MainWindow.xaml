@@ -2756,6 +2756,11 @@
                     BorderBrush="{DynamicResource Brush.Border.Default}"
                     Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}">
                 <Grid x:Name="ItemSettingsPanelHost">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <!-- a079: the next strip while the panel is open. -->
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
                     <DockPanel x:Name="itemSettingsRail" Width="32">
                         <DockPanel.Style>
                             <Style TargetType="DockPanel">
@@ -4632,7 +4637,10 @@
                     BorderBrush="{DynamicResource Brush.Border.Default}"
                     BorderThickness="0,1,0,0"
                     Padding="6,4">
-                <DockPanel Height="47">
+                <!-- a079: with the item settings panel open, the strip stands at the panel's foot, its picture large over this row
+                     (PlaceNextStrip, MainWindow.LiveView.cs); as written here while the panel is folded. -->
+                <DockPanel x:Name="nextStripBody">
+                <DockPanel x:Name="nextRow" DockPanel.Dock="Bottom" Height="47">
                     <Button x:Name="previousSend" DockPanel.Dock="Left"
                             Command="{Binding PreviousOutputItemCommand}" Click="FocusOutputArea_Click"
                             Style="{StaticResource EsButton.Secondary}" MinHeight="0" MinWidth="0" Width="44" Height="26" VerticalAlignment="Center" Padding="0" Margin="0,0,20,0"
@@ -4643,7 +4651,7 @@
                     <!-- a079: next beside previous, one size whatever it says, with the accent's border; wider apart than the other
                          buttons: a near miss must not send the wrong item. -->
                     <Button x:Name="nextSend" DockPanel.Dock="Left"
-                            Command="{Binding SendToOutputAndNextCommand}"
+                            Command="{Binding SendToOutputAndNextCommand}" Click="FocusOutputArea_Click"
                             Style="{StaticResource EsButton.Secondary}" MinHeight="0" MinWidth="0" Width="44" Height="26" VerticalAlignment="Center" Padding="0"
                             BorderBrush="{DynamicResource Brush.Accent.Primary}" BorderThickness="2"
                             ToolTip="{Binding NextSendButtonText}"
@@ -4720,6 +4728,7 @@
                     </TextBlock>
                 </DockPanel>
                     </StackPanel>
+                </DockPanel>
                 </DockPanel>
             </Border>
             </Grid>

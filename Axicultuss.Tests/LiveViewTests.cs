@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.Windows.Forms;
 using Xunit;
 using Axicultus.Module;
@@ -256,6 +257,29 @@ public class LiveViewTests
     [InlineData(0, 5, "")] // no slide picked yet
     public void TheNextStripShowsThePreviewSlidesPosition(int current, int total, string shown)
         => Assert.Equal(shown, FrmMain.NextSlidePosition(current, total)); // a073 D7
+
+    // a079 2.7: the picture at the open panel's foot.
+    [Theory]
+    [InlineData(1111, 202)] // the panel's width at the output's shape
+    [InlineData(603, 201)] // a third of a low panel
+    [InlineData(480, 80)] // what the other rows and the list's three rows leave
+    [InlineData(410, 0)] // next to nothing: no picture
+    public void ThePanelsPictureGivesWayToTheList(int panel, int height)
+        => Assert.Equal(height, FrmMain.NextPictureHeight(360, new Size(1920, 1080), panel, 180, 220));
+
+    [Theory]
+    [InlineData(1920, 1080, 359, 202)]
+    [InlineData(960, 720, 269, 202)] // a 4:3 deck in the 16:9 box: whole
+    [InlineData(200, 100, 200, 100)] // never larger than it is
+    public void TheStripsPictureFitsItsBoxPixelForPixel(int width, int height, int shownWidth, int shownHeight)
+    {
+        using var picture = new Bitmap(width, height);
+        using (var g = Graphics.FromImage(picture)) g.Clear(Color.White);
+        using var shown = FrmMain.Shrunk(picture, new Size(360, 202));
+        Assert.Equal(new Size(shownWidth, shownHeight), shown.Size);
+        foreach (var corner in new[] { new Point(0, 0), new Point(shown.Width - 1, shown.Height - 1) })
+            Assert.Equal(Color.White.ToArgb(), shown.GetPixel(corner.X, corner.Y).ToArgb()); // no dark or light edge
+    }
 
     // a073 D4 (review): a passage edited from the item settings' edit button goes back to the row the preview came from,
     // whatever row is selected (or none), and to no row when it is gone.

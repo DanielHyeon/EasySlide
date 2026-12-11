@@ -917,6 +917,7 @@ public partial class FrmMain
         else
         {
             HighlightPreviewRichTextBox(OnEnter: true, ScrollToTop);
+            RefreshStripSoon(); // (its picture and n/m: a079)
         }
         return ShowSlide(InItem, ImageTransitionControl.TransitionAction.AsStored);
     }
