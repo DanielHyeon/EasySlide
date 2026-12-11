@@ -224,6 +224,8 @@ public static class AxicultusSettingKeys
     public static readonly SettingKey<int> MainNextSlideRows = new("general.mainNextSlideRows", 1);
     // a077: View > slides row, off at first.
     public static readonly SettingKey<bool> MainSlidesRowShown = new("general.mainSlidesRowShown", false);
+    // a079: the live tab's big picture, shown at first.
+    public static readonly SettingKey<bool> MainLivePictureShown = new("general.mainLivePictureShown", true);
     // 좌측 브라우저/예배순서 패널의 높이 비율(위 브라우저 패널 %, 레거시 splitter 위치 저장). 0=저장된 적 없음 → XAML 기본(반반).
     public static readonly SettingKey<int> BibleSequentialLimit = new("general.bibleSequentialLimit", 500);
     public static readonly SettingKey<int> BibleAdHocLimit = new("general.bibleAdHocLimit", 200);
@@ -506,6 +508,7 @@ public static class AxicultusSettingKeys
         MainPreviewPaneShown,
         MainNextSlideRows,
         MainSlidesRowShown,
+        MainLivePictureShown,
         BibleSequentialLimit,
         BibleAdHocLimit,
         MessageAlertFlash,
@@ -728,6 +731,8 @@ public sealed record GeneralSettings
     public int MainNextSlideRows { get; init; } = AxicultusSettingKeys.MainNextSlideRows.DefaultValue;
 
     public bool MainSlidesRowShown { get; init; } = AxicultusSettingKeys.MainSlidesRowShown.DefaultValue;
+
+    public bool MainLivePictureShown { get; init; } = AxicultusSettingKeys.MainLivePictureShown.DefaultValue;
 
     public int BibleSequentialLimit { get; init; } = AxicultusSettingKeys.BibleSequentialLimit.DefaultValue;
     public int BibleAdHocLimit { get; init; } = AxicultusSettingKeys.BibleAdHocLimit.DefaultValue;
@@ -2399,6 +2404,7 @@ public sealed class SettingsService : ISettingsService
             "general.mainPreviewPaneShown" => snapshot.General.MainPreviewPaneShown,
             "general.mainNextSlideRows" => snapshot.General.MainNextSlideRows,
             "general.mainSlidesRowShown" => snapshot.General.MainSlidesRowShown,
+            "general.mainLivePictureShown" => snapshot.General.MainLivePictureShown,
             "general.bibleSequentialLimit" => snapshot.General.BibleSequentialLimit,
             "general.bibleAdHocLimit" => snapshot.General.BibleAdHocLimit,
             "general.messageAlertFlash" => snapshot.General.MessageAlertFlash,
@@ -2647,6 +2653,7 @@ public sealed class SettingsService : ISettingsService
             "general.mainPreviewPaneShown" => snapshot with { General = snapshot.General with { MainPreviewPaneShown = Cast<bool>(keyId, value) } },
             "general.mainNextSlideRows" => snapshot with { General = snapshot.General with { MainNextSlideRows = Cast<int>(keyId, value) } },
             "general.mainSlidesRowShown" => snapshot with { General = snapshot.General with { MainSlidesRowShown = Cast<bool>(keyId, value) } },
+            "general.mainLivePictureShown" => snapshot with { General = snapshot.General with { MainLivePictureShown = Cast<bool>(keyId, value) } },
             "general.bibleSequentialLimit" => snapshot with { General = snapshot.General with { BibleSequentialLimit = Cast<int>(keyId, value) } },
             "general.bibleAdHocLimit" => snapshot with { General = snapshot.General with { BibleAdHocLimit = Cast<int>(keyId, value) } },
             "general.messageAlertFlash" => snapshot with { General = snapshot.General with { MessageAlertFlash = Cast<bool>(keyId, value) } },

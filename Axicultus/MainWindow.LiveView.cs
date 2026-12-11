@@ -19,13 +19,25 @@ public partial class MainWindow
 
     private void LiveView_Loaded(object sender, RoutedEventArgs e)
     {
+        PlaceNextStrip();
+        ItemSettingsPanelHost.SizeChanged += (_, _) => SizeNextPicture();
         NextSlides_Loaded(); // the saved split between the live list and the picture is kept at the start
+        LivePicture_Loaded();
         // A popup does not follow its window: the results close when the window moves, resizes or loses the keyboard.
         LocationChanged += (_, _) => UnifiedSearchPopup.IsOpen = false;
         SizeChanged += (_, _) => UnifiedSearchPopup.IsOpen = false;
         Deactivated += (_, _) => UnifiedSearchPopup.IsOpen = false;
         ItemSettingsPanel.SizeChanged += (_, _) => FitMinWidthToItemSettingsPanel();
         FitMinWidthToItemSettingsPanel();
+        double panelAtStart = ItemSettingsPanel.ActualWidth;
+        SetSourceColumnWidth(.25 * (ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth - panelAtStart));
+        // (the window made larger or smaller: the same share of what the panel leaves, wherever the splitter was dragged)
+        ClassicFrmMainConsole.SizeChanged += (_, e) =>
+        {
+            if (!e.WidthChanged) return;
+            double source = ClassicSourceColumn.Width.Value, right = ClassicRightColumn.Width.Value;
+            SetSourceColumnWidth(SourceWidthAfterResize(source / (source + right), e.PreviousSize.Width - ConsoleSplitterWidth, e.NewSize.Width - ConsoleSplitterWidth, panelAtStart));
+        };
         Peek_Loaded();
         // a066: the picked preview slide's light colour is not used in high contrast.
         System.ComponentModel.PropertyChangedEventHandler contrast = (_, e) =>
@@ -36,13 +48,81 @@ public partial class MainWindow
         Closed += (_, _) => SystemParameters.StaticPropertyChanged -= contrast;
     }
 
-    // The window is never narrower than the console's least widths plus the item settings panel (or its rail), so the
-    // open panel does not push the live column off the window (as FrmMain widens its MinimumSize).
+    // a079: the worship order's column starts a quarter of what the item settings panel (beside the live column since then)
+    // leaves, as when the panel stood at the window's right end: the panel takes its width from the live side alone.
+    private void SetSourceColumnWidth(double source)
+    {
+        double both = ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth;
+        if (source <= 0 || source >= both) return;
+        (ClassicSourceColumn.Width, ClassicRightColumn.Width) = (new GridLength(source, GridUnitType.Star), new GridLength(both - source, GridUnitType.Star));
+    }
+
+    // panel: the panel's (or its rail's) width at the start, whatever it is now: the same window width gives the same column
+    // however the panel stood on the way, and the one the app would start with.
+    internal static double SourceWidthAfterResize(double share, double before, double after, double panel)
+        => before > panel && after > panel ? share * before / (before - panel) * (after - panel) : 0;
+
+    private const double ItemSettingsOpenWidth = 340; // MainWindow.xaml: ItemSettingsBody's width
+    private const double RailWidth = 33; // MainWindow.xaml: itemSettingsRail and the panel's right border
+
+    // a079: one strip in two places. The item settings panel open: at its foot, a large picture over the row. Folded: the row
+    // alone under the live column, with a small picture. The row begins at the rail's width in the open panel, so the send
+    // buttons stay where they are when the panel folds: a press there must not send another item.
+    private void PlaceNextStrip()
+    {
+        bool open = _viewModel.IsItemSettingsPanelShown;
+        if (open == (nextStrip.Parent == ItemSettingsPanelHost)) return;
+        var keyboard = nextStrip.IsKeyboardFocusWithin ? Keyboard.FocusedElement : null;
+        ((Panel)nextStrip.Parent).Children.Remove(nextStrip);
+        ((Panel)nextThumb.Parent).Children.Remove(nextThumb);
+        nextRow.Margin = new Thickness(open ? RailWidth : 0, 0, 0, 0);
+        if (open)
+        {
+            nextStripBody.Children.Add(nextThumb);
+            Grid.SetRow(nextStrip, 1);
+            nextStrip.Width = ItemSettingsOpenWidth; // (the panel is as wide as its content: not as a long title)
+            ItemSettingsPanelHost.Children.Add(nextStrip);
+            SizeNextPicture();
+        }
+        else
+        {
+            (nextThumb.Width, nextThumb.Height, nextThumb.Margin) = (84, double.NaN, new Thickness(0, 0, 6, 0));
+            nextRow.Children.Insert(3, nextThumb); // (after the buttons, before the words)
+            Grid.SetRow(nextStrip, 5);
+            nextStrip.Width = double.NaN;
+            OutputColumnHost.Children.Add(nextStrip);
+        }
+        keyboard?.Focus();
+    }
+
+    // The picture in the open panel: the panel's width, the output's shape, smaller in a low window.
+    private void SizeNextPicture()
+    {
+        if (nextStrip.Parent != ItemSettingsPanelHost || ItemSettingsPanelHost.ActualHeight <= 0) return;
+        double head = ItemSettingsBody.Children.OfType<FrameworkElement>().SkipLast(1).Sum(part => part.ActualHeight);
+        double ratio = 960 / SceneArea.Height;
+        double height = NextPictureHeight(ItemSettingsOpenWidth - 12, ratio, ItemSettingsPanelHost.ActualHeight, Math.Max(84, head) + 60);
+        (nextThumb.Width, nextThumb.Height, nextThumb.Margin) = (height * ratio, height, new Thickness(0, 0, 0, height > 0 ? 4 : 0));
+    }
+
+    /// <summary>The height of the picture in the open panel: its width's at the output's shape, at most a third of the panel
+    /// and what its other rows and the list's three rows (a deck's, 58 DIP each) leave; 0 when that is next to nothing.</summary>
+    internal static double NextPictureHeight(double width, double ratio, double panel, double rows)
+    {
+        double height = Math.Floor(Math.Min(width / ratio, Math.Min(panel / 3, panel - rows - 176)));
+        return height < 24 ? 0 : height;
+    }
+
+    private const double LiveColumnMinWidth = 500, ConsoleSplitterWidth = 4; // MainWindow.xaml: ClassicRightColumn MinWidth, the splitter's column
+
+    // The live column keeps its least width beside the item settings panel (or its rail), and the window is never narrower
+    // than the console's least widths, so the open panel does not push the live column off the window (as FrmMain widens its
+    // MinimumSize).
     private void FitMinWidthToItemSettingsPanel()
     {
         if (ClassicFrmMainConsole.ActualWidth <= 0) return;
-        double console = ClassicFrmMainConsole.ColumnDefinitions.Take(3).Sum(column => column.Width.IsAbsolute ? column.Width.Value : column.MinWidth)
-            + ItemSettingsPanel.ActualWidth;
+        ClassicRightColumn.MinWidth = LiveColumnMinWidth + ItemSettingsPanel.ActualWidth;
+        double console = ClassicFrmMainConsole.ColumnDefinitions.Sum(column => column.Width.IsAbsolute ? column.Width.Value : column.MinWidth);
         double around = ActualWidth - ClassicFrmMainConsole.ActualWidth; // the window frame
         MinWidth = Math.Max(DefaultMinWidth, Math.Ceiling(console + around));
     }
@@ -75,6 +155,10 @@ public partial class MainWindow
         else _viewModel.ToggleItemSettingsPanel();
     }
 
+    // The rail's icon, where the header's was: the panel again (a079; it opened the peek before).
+    private void ItemSettingsExpand_Click(object sender, RoutedEventArgs e) => _viewModel.IsItemSettingsPanelShown = true;
+
+    // The rail's title: the peek.
     private void ItemSettingsRail_Click(object sender, RoutedEventArgs e)
     {
         if (_viewModel.IsItemSettingsPeekOpen) _viewModel.ClosePeek();
@@ -97,8 +181,8 @@ public partial class MainWindow
         Dispatcher.BeginInvoke(RefitOutputPicture, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
-    // a076: a refit asked for while the caption tab hid the output column (the next slides' rows changed there), done
-    // when the column shows again.
+    // a076: a refit asked for while the caption tab hid the output column (the next slides' rows changed there), or while
+    // the picture was hidden (a079), done when it shows again.
     private bool _refitOutputWhenShown;
 
     private void RefitOutputPictureIfPending()
@@ -110,7 +194,7 @@ public partial class MainWindow
 
     private void RefitOutputPicture()
     {
-        if (!OutputSplit.IsVisible)
+        if (!OutputSplit.IsVisible || !_viewModel.IsLivePictureShown)
         {
             _refitOutputWhenShown = true;
             return;

@@ -26,16 +26,59 @@ public class MainWindowCollapsedTests
     private static string Code(string file) => File.ReadAllText(Path.Combine(Root(), "Axicultus", file), Encoding.UTF8);
 
     [Fact]
-    public void ItemSettingsPanel_SitsInTheConsolesLastColumn_BesideTheLiveColumn_NotOverIt()
+    public void ItemSettingsPanel_SitsBetweenTheWorshipOrderAndTheLiveColumn_InTheLiveSidesGrid()
     {
-        // In the preview/live grid (three columns) Grid.Column 3 fell into the live column and the panel covered it.
+        // a079: worship order | splitter | panel, live. In the live side's grid: the splitter and a fold take from the live
+        // column only.
         var panel = Named("ItemSettingsPanel");
-        var console = Named("ClassicFrmMainConsole");
+        var console = Named("ClassicRightConsole");
         panel.Parent.Should().BeSameAs(console);
         var columns = console.Elements().Single(e => e.Name.LocalName == "Grid.ColumnDefinitions").Elements().ToList();
-        ((string?)panel.Attribute("Grid.Column")).Should().Be((columns.Count - 1).ToString());
-        ((string?)columns[^1].Attribute("Width")).Should().Be("Auto");
-        Named("ItemSettingsPeekHost").Parent.Should().BeSameAs(Named("ClassicRightConsole"), "the peek opens over the live area");
+        int at = int.Parse((string)panel.Attribute("Grid.Column")!);
+        ((string?)columns[at].Attribute("Width")).Should().Be("Auto");
+        int.Parse((string)Named("OutputColumnHost").Attribute("Grid.Column")!).Should().Be(at + 1);
+        Named("ClassicFrmMainConsole").Elements().Single(e => e.Name.LocalName == "Grid.ColumnDefinitions").Elements().Should().HaveCount(3, "no column at the right end");
+        // Tab follows the document: the panel before the live column.
+        panel.ElementsAfterSelf().Should().Contain(Named("OutputColumnHost"));
+        Named("ItemSettingsPeekHost").Parent.Should().BeSameAs(console, "the peek opens over the live area");
+    }
+
+    // a079: the same window width gives the same worship order column, through any other width.
+    [Theory]
+    [InlineData(1582, 766, .1959, 341)]
+    [InlineData(1582, 870, .5, 341)]
+    [InlineData(1276, 1916, .25, 33)]
+    public void TheWorshipOrdersColumn_IsBackAfterAnotherWindowWidth(double before, double between, double share, double panel)
+    {
+        double source = MainWindow.SourceWidthAfterResize(share, before, between, panel);
+        source.Should().BeInRange(1, between - 1);
+        MainWindow.SourceWidthAfterResize(source / between, between, before, panel).Should().BeApproximately(share * before, .01);
+        MainWindow.SourceWidthAfterResize(share, 300, between, 341).Should().Be(0, "no width from a window narrower than the panel: the column is left as it is");
+    }
+
+    // ... and it is the one the app starts with at that window width: started small and maximized, or started maximized.
+    [Theory]
+    [InlineData(33)] // folded
+    [InlineData(341)]
+    public void TheWorshipOrdersColumn_IsTheStartsOwn_AtAnyWindowWidth(double panel)
+    {
+        double start = .25 * (1004 - panel);
+        MainWindow.SourceWidthAfterResize(start / 1004, 1004, 1900, panel).Should().BeApproximately(.25 * (1900 - panel), .01);
+    }
+
+    // a079: the icon that folds the panel and the one that brings it back stand at the same place: right of the rail's band.
+    [Fact]
+    public void TheFoldAndTheUnfoldIcon_StandAtTheSamePlace()
+    {
+        var fold = Named("itemSettingsToggle");
+        var unfold = Named("itemSettingsExpand");
+        ((string?)fold.Attribute("DockPanel.Dock"), (string?)fold.Attribute("VerticalAlignment"), (string?)fold.Attribute("Margin")).Should().Be(("Left", "Top", "4,0,0,0"));
+        fold.ElementsBeforeSelf().Should().BeEmpty("first in the header");
+        ((string?)Named("itemSettingsRailBand").Attribute("Width"), (string?)unfold.Attribute("DockPanel.Dock")).Should().Be(("4", "Top"));
+        foreach (string size in new[] { "Width", "Height" })
+            ((string?)fold.Attribute(size)).Should().Be("28").And.Be((string?)unfold.Attribute(size));
+        ((string?)unfold.Attribute("Click")).Should().Be("ItemSettingsExpand_Click");
+        ((string?)unfold.Attribute("ToolTip")).Should().Be("{loc:Text MainWindow.ItemSettingsExpandTip}");
     }
 
     [Fact]
@@ -44,8 +87,8 @@ public class MainWindowCollapsedTests
         ((string?)Named("itemSettingsRail").Attribute("Width")).Should().Be("32");
 
         string Symbol(string button) => (string)Named(button).Descendants().Single(e => e.Name.LocalName == "SymbolIcon").Attribute("Symbol")!;
-        Symbol("itemSettingsExpand").Should().Be("PanelRightExpand20");
-        Symbol("itemSettingsToggle").Should().Be("PanelRightContract20");
+        Symbol("itemSettingsExpand").Should().Be("PanelLeftExpand20");
+        Symbol("itemSettingsToggle").Should().Be("PanelLeftContract20");
         Code("MainWindow.LiveView.Peek.cs").Should().Contain("SymbolRegular.Pin20", "the header's icon pins a peek");
 
         // a073: no preview column, rail, peek or splitter; the preview picture is laid out off-screen for the next strip.
@@ -56,7 +99,7 @@ public class MainWindowCollapsedTests
         ((string?)host.Attribute("IsHitTestVisible")).Should().Be("False");
         Named("ClassicPreviewScene").Parent.Should().BeSameAs(host);
         var columns = Named("ClassicRightConsole").Elements().Single(e => e.Name.LocalName == "Grid.ColumnDefinitions").Elements().ToList();
-        columns.Take(2).Select(c => (string?)c.Attribute("Width")).Should().Equal("0", "0");
+        columns.Take(2).Select(c => (string?)c.Attribute("Width")).Should().Equal("0", "Auto"); // (a079: the item settings panel)
         Named("ClassicRightConsole").Elements().Any(e => e.Name.LocalName == "GridSplitter").Should().BeFalse();
     }
 
@@ -76,15 +119,32 @@ public class MainWindowCollapsedTests
         rail.Descendants().Any(e => (string?)e.Attribute(X + "Name") == "itemSettingsRailTitle").Should().BeTrue();
     }
 
+    // a079: "미리보기" (Preview), as the worship order marks the item, not "텍스트": the tab shows a deck's slides too. One resource for the tab and the rail's button.
+    [Fact]
+    public void TheFirstTab_IsCalledPreview_FromOneResource()
+    {
+        const string word = "{loc:Text MainWindow.ItemPreviewTab}";
+        var tab = Named("IndradioButtonText");
+        ((string?)tab.Attribute("Content"), (string?)tab.Attribute("ToolTip"), (string?)tab.Attribute("AutomationProperties.Name")).Should().Be((word, word, word));
+        var rail = Named("itemSettingsRailText");
+        ((string?)rail.Attribute("ToolTip"), (string?)rail.Attribute("AutomationProperties.Name")).Should().Be((word, word));
+        Word("MainWindow.ko.resx").Should().Be("미리보기");
+        Word("MainWindow.resx").Should().Be("Preview");
+
+        static string Word(string file) => XDocument.Load(Path.Combine(Root(), "Axicultus", "Localization", "Text", file)).Descendants("data")
+            .Single(e => (string?)e.Attribute("name") == "ItemPreviewTab").Element("value")!.Value;
+    }
+
     [Fact]
     public void Collapsed_ThePeek_LiesOverTheLiveArea_AndThePagesShowPinnedOrPeeking()
     {
         ((string?)Named("ItemSettingsBody").Attribute("Visibility")).Should().Contain("IsItemSettingsBodyShown");
         var host = Named("ItemSettingsPeekHost");
-        ((string?)host.Attribute("Grid.Column")).Should().Be("2", "over the live area, left of the rail");
-        ((string?)host.Attribute("HorizontalAlignment")).Should().Be("Right");
+        ((string?)host.Attribute("Grid.Column")).Should().Be("2", "over the live area, right of the rail");
+        ((string?)host.Attribute("HorizontalAlignment")).Should().Be("Left");
         string peek = Code("MainWindow.LiveView.Peek.cs");
         peek.Should().Contain("ItemSettingsPeekHost.Child = ItemSettingsBody");
+        peek.Should().Contain("nextStrip.TranslatePoint(").And.Contain("!Within(nextStrip)", "a079: the strip stays free, and its buttons send");
         peek.Should().Contain("GetDoubleClickTime()", "the closing press's double click is swallowed too");
         peek.Should().Contain("WM_NCLBUTTONDOWN", "a press on the title bar closes it and still moves the window");
     }
@@ -111,6 +171,65 @@ public class MainWindowCollapsedTests
         window.Should().Contain("viewModel.IsSendRepeatGuarded = true;");
     }
 
+    // a079 2.7: one strip, at the panel's foot while the panel is open (its picture large over the row), else as written in the
+    // window: under the live column. The row starts at the rail's width there, so the send buttons keep their place on the screen.
+    [Fact]
+    public void TheNextStrip_MovesIntoTheOpenPanel_ItsRowStartingAtTheRailsWidth()
+    {
+        Named("nextRow").Parent.Should().BeSameAs(Named("nextStripBody"));
+        Named("nextStripBody").Parent.Should().BeSameAs(Named("nextStrip"));
+        var rows = Named("ItemSettingsPanelHost").Elements().First().Elements().Select(e => (string?)e.Attribute("Height")).ToList();
+        rows.Should().Equal("*", "Auto");
+        string code = Code("MainWindow.LiveView.cs");
+        double rail = double.Parse((string)Named("itemSettingsRail").Attribute("Width")!) + double.Parse(((string)Named("ItemSettingsPanel").Attribute("BorderThickness")!).Split(',')[2]);
+        code.Should().Contain($"RailWidth = {rail};").And.Contain($"ItemSettingsOpenWidth = {(string)Named("ItemSettingsBody").Attribute("Width")!};");
+        code.IndexOf("PlaceNextStrip();", StringComparison.Ordinal).Should().BeLessThan(code.IndexOf("NextSlides_Loaded();", StringComparison.Ordinal), "before the first fit");
+        string changed = Code("MainWindow.xaml.cs");
+        changed.IndexOf("PlaceNextStrip();", StringComparison.Ordinal).Should().BeInRange(0, changed.IndexOf("RefitOutputPictureSoon(); // a066", StringComparison.Ordinal), "the fit sees the live column without the strip");
+        // The picture is what goes out: a deck's slide without the operator's number and frame.
+        ((string?)Named("ClassicPreviewLargeSlide").Attribute("ShowSlideNumber"), (string?)Named("ClassicPreviewLargeSlide").Attribute("IsSelected")).Should().Be(("False", "False"));
+        // Both send buttons hand the keyboard to the live list.
+        foreach (string button in new[] { "previousSend", "nextSend" }) ((string?)Named(button).Attribute("Click")).Should().Be("FocusOutputArea_Click");
+    }
+
+    [Theory]
+    [InlineData(900, 184)] // the panel's width at 16:9
+    [InlineData(480, 160)] // a third of a low panel
+    [InlineData(400, 80)] // what the other rows and the list's three rows leave
+    [InlineData(330, 0)] // next to nothing: no picture
+    public void ThePanelsPicture_GivesWayToTheList(double panel, double height)
+        => MainWindow.NextPictureHeight(328, 960 / 540d, panel, 144).Should().Be(height);
+
+    // a079: the strip, the panel's head and its rail are bars in the system's light control colour with the dark theme too: their
+    // text in the dark theme's white was all but invisible. Every text on them at least 4.5:1, with either theme.
+    [Fact]
+    public void TheTextOnTheStripAndThePanelsHead_IsReadable_WithEitherTheme()
+    {
+        foreach (string bar in new[] { "nextStrip", "itemSettingsItemName", "itemSettingsRail", "OutputHeaderFrame" })
+            Named(bar).ToString().Should().NotContain("Foreground=\"{DynamicResource Brush.Text.", bar).And.NotContain("Property=\"Foreground\" Value=\"{DynamicResource Brush.Text.", bar)
+                .And.NotContain("Foreground=\"{DynamicResource Brush.Live.Active}", bar);
+        Named("liveBadge").ToString().Should().Contain("Brush.Bar.Secondary").And.NotContain("Brush.Text.");
+        foreach (string theme in new[] { "Light", "Dark" })
+        {
+            var colours = XDocument.Load(Path.Combine(Root(), "Axicultus", "Theme", "Tokens", $"Colors.{theme}.xaml")).Descendants().Where(e => e.Name.LocalName == "Color")
+                .ToDictionary(e => (string)e.Attribute(X + "Key")!, e => e.Value.Trim());
+            Contrast(colours["Color.Bar.Secondary"], "#F0F0F0").Should().BeGreaterThanOrEqualTo(4.5, theme);
+            Contrast(colours["Color.Live.OnBar"], "#F0F0F0").Should().BeGreaterThanOrEqualTo(4.5, theme);
+            Contrast(colours["Color.Live.OnActive"], colours["Color.Live.Active"]).Should().BeGreaterThanOrEqualTo(4.5, theme);
+        }
+
+        static double Contrast(string a, string b)
+        {
+            double[] light = [.. new[] { Luminance(a), Luminance(b) }.Order()];
+            return (light[1] + .05) / (light[0] + .05);
+        }
+        static double Luminance(string colour)
+        {
+            double Part(int at) => Convert.ToInt32(colour.Substring(at, 2), 16) / 255.0 is var c && c <= .03928 ? c / 12.92 : Math.Pow((c + .055) / 1.055, 2.4);
+            return .2126 * Part(1) + .7152 * Part(3) + .0722 * Part(5);
+        }
+    }
+
     [Fact]
     public void Collapsed_AChapterHit_LeavesTheKeyboardWhereItIs()
         => Code("MainWindow.LiveView.cs").Should().Contain("CloseUnifiedSearch(focusOrder: !hit.IsChapterOnly)");
@@ -121,15 +240,31 @@ public class MainWindowCollapsedTests
         var strip = Named("nextStrip");
         ((string?)strip.Attribute("Padding")).Should().Be("6,4");
         ((string?)strip.Attribute("BorderThickness")).Should().Be("0,1,0,0");
-        ((string?)strip.Elements().Single(e => e.Name.LocalName == "DockPanel").Attribute("Height")).Should().Be("47", "1 + 4 + 47 + 4 = 56 DIP");
+        ((string?)Named("nextRow").Attribute("Height")).Should().Be("47", "1 + 4 + 47 + 4 = 56 DIP");
         ((string?)Named("nextThumb").Attribute("Width")).Should().Be("84", "16:9 of the strip's 47 DIP");
         foreach (var button in new[] { "previousSend", "nextSend" })
         {
             ((string?)Named(button).Attribute("Height")).Should().Be("26");
             ((string?)Named(button).Attribute("VerticalAlignment")).Should().Be("Center");
         }
-        ((string?)Named("nextSend").Attribute("Content")).Should().Be("{Binding NextSendButtonText}");
-        Named("nextHeading").ToString().Should().Contain("IsPreviewItemInOutput").And.Contain("Brush.Live.Active").And.Contain("Bold");
+        // a079: previous, next, its other ways, the picture and the words from the left; the two that send are icons of one
+        // size (what they do in the tooltip and the name), wider apart than any other two; next has the accent's border.
+        var parts = Named("nextRow").Elements().ToList();
+        parts.Take(4).Should().Equal(Named("previousSend"), Named("nextSend"), Named("nextSendWays"), Named("nextThumb"));
+        parts.Take(4).Should().OnlyContain(e => (string?)e.Attribute("DockPanel.Dock") == "Left");
+        foreach (var button in new[] { "previousSend", "nextSend" })
+        {
+            ((string?)Named(button).Attribute("Width")).Should().Be("44");
+            ((string?)Named(button).Attribute("ToolTip")).Should().NotBeNullOrEmpty().And.Be((string?)Named(button).Attribute("AutomationProperties.Name"));
+            Named(button).Attribute("Content").Should().BeNull("an icon, no words");
+        }
+        ((string?)Named("nextSend").Attribute("ToolTip")).Should().Be("{Binding NextSendButtonText}");
+        Named("nextSend").Elements().Single().Attribute("Icon")!.Value.Should().Be("{Binding NextSendButtonIcon}");
+        Named("previousSend").Elements().Single().Attribute("Icon")!.Value.Should().Be("previous");
+        Named("nextSend").Attribute("BorderBrush")!.Value.Should().Contain("Brush.Accent.Primary");
+        int Right(string name) => int.Parse(((string?)Named(name).Attribute("Margin") ?? "0,0,0,0").Split(',')[2]);
+        Right("previousSend").Should().Be(20).And.BeGreaterThan(Right("nextSend")).And.BeGreaterThan(Right("nextSendWays"));
+        Named("nextHeading").ToString().Should().Contain("IsPreviewItemInOutput").And.Contain("Brush.Live.OnBar").And.Contain("Bold");
         Named("nextThumb").ToString().Should().NotContain("IsNextSlidesShown", "a076: shown also while the slides show (operator 2026-12-10)");
         // The title's tooltip formats its text in a TextBlock (a StringFormat on ToolTip, an Object, failed: Binding Error 28).
         Named("nextTitle").Descendants().Single(e => e.Name.LocalName == "MultiBinding").Parent!.Name.LocalName.Should().Be("TextBlock.Text");
@@ -172,6 +307,21 @@ public class MainWindowCollapsedTests
         code.Should().Contain("DispatcherPriority.Background");
         foreach (var gone in new[] { "previewPair", "previewPairGrip", "previewPairLabel", "outputPairLabel", "PreviewPairColumn" })
             Document.Value.Descendants().Should().NotContain(e => (string?)e.Attribute(X + "Name") == gone);
+    }
+
+    // a079: the button in the live title's band, between the title (which gives way) and the band's icons, without the
+    // keyboard; the band is over the list, so hiding the picture does not move it. The splitter's row goes with the splitter.
+    [Fact]
+    public void Collapsed_TheLivePictureButton_IsInTheTitleBand_AndTakesNoKeyboard()
+    {
+        var button = Named("livePictureButton");
+        button.Parent.Should().BeSameAs(Named("ClassicOutputPanelDisplayName").Parent).And.BeSameAs(Named("ClassicOutputTopStrip").Parent);
+        button.Ancestors().Should().Contain(Named("OutputHeaderFrame")).And.Contain(Named("ClassicOutputPane")).And.NotContain(Named("ClassicOutputSlidePane"));
+        ((string?)button.Attribute("Grid.Column"), (string?)Named("ClassicOutputTopStrip").Attribute("Grid.Column")).Should().Be(("1", "2"));
+        ((string?)button.Attribute("Focusable")).Should().Be("False");
+        Named("OutputSplitter").Attribute("Grid.Row")!.Value.Should().Be("1");
+        var rows = Named("OutputSplit").Elements().First(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().ToList();
+        ((string?)rows[1].Attribute("Height")).Should().Be("Auto");
     }
 
     [Fact]

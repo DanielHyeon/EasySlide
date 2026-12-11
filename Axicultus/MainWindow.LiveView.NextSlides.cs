@@ -144,6 +144,7 @@ public partial class MainWindow
         // The strip's small picture: the scene alone. Without it the brush takes in whatever the scene's parts draw past its
         // edges (cut off there, not for the brush), and the picture was a few pixels in a black box.
         nextThumbPicture.Viewbox = SceneArea;
+        SizeNextPicture();
         if (refit) RefitOutputPictureSoon();
     }
 

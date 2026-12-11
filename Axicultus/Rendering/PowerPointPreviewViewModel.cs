@@ -93,6 +93,9 @@ public sealed partial class PowerPointPreviewViewModel(IPowerPointRenderService 
     [ObservableProperty] private int _slideNumber;
     [ObservableProperty] private int _slideCount;
 
+    /// <summary>a079: the slide last asked for: the one being drawn while the state is Rendering, else the one shown.</summary>
+    [ObservableProperty] private int _askedSlide;
+
     /// <summary>덱 전체 슬라이드 썸네일 스트립(클릭으로 해당 슬라이드 이동). 덱이 바뀔 때 백그라운드로 채워진다.</summary>
     public ObservableCollection<PowerPointSlideThumbnail> Thumbnails { get; } = [];
 
@@ -166,6 +169,7 @@ public sealed partial class PowerPointPreviewViewModel(IPowerPointRenderService 
         {
             ClearOutdatedStrip(filePath);
             _renderingPath = filePath;
+            AskedSlide = slideNumber;
             State = PowerPointPreviewState.Rendering;
             StatusText = UiText.Get("PowerPointPreviewViewModel", "Rendering");
         }
@@ -204,7 +208,7 @@ public sealed partial class PowerPointPreviewViewModel(IPowerPointRenderService 
                 ClearOutdatedStrip(filePath);
             }
             PreviewImage = image;
-            SlideNumber = slide.SlideNumber;
+            AskedSlide = SlideNumber = slide.SlideNumber;
             SlideCount = slide.SlideCount;
             LoadedContentPath = filePath; // 성공 렌더의 신원 기록(출력 송출 시 항목 일치 확인)
             LoadedSourceVersion = sourceVersion;
@@ -368,7 +372,20 @@ public sealed partial class PowerPointPreviewViewModel(IPowerPointRenderService 
     }
 
     // 현재 슬라이드가 바뀌면 썸네일 스트립의 강조(IsCurrent)를 갱신한다.
-    partial void OnSlideNumberChanged(int value) => UpdateThumbnailSelection(value);
+    partial void OnSlideNumberChanged(int value)
+    {
+        AskedSlide = value;
+        UpdateThumbnailSelection(value);
+    }
+
+    /// <summary>a079: the slide of this deck being drawn, not shown yet (the one shown asked for again too); null for none.</summary>
+    internal int? SlideBeingDrawn(string? path) => State == PowerPointPreviewState.Rendering && AskedSlide > 0
+        && string.Equals(_renderingPath, path, StringComparison.OrdinalIgnoreCase) ? AskedSlide : null;
+
+    /// <summary>a079: the slide shown at once from the deck's thumbnails, when they are of the file as it is now.</summary>
+    internal bool TryShowThumbnail(string path, int slide) =>
+        _stripKey is { } key && key == StripKey.TryCreate(path, key.Count, key.Width, key.Height)
+            && UseThumbnail(path, slide, key.Count, OfficeLib.SlideImageManifest.ReadSource(path));
 
     private void UpdateThumbnailSelection(int value)
     {
@@ -435,6 +452,7 @@ public sealed partial class PowerPointPreviewViewModel(IPowerPointRenderService 
         _previewGeneration++;
         if (State != PowerPointPreviewState.Rendering) return;
         if (PreviewImage is null || !string.Equals(LoadedContentPath, _renderingPath, StringComparison.OrdinalIgnoreCase)) { Clear(); return; }
+        AskedSlide = SlideNumber;
         State = PowerPointPreviewState.Ready;
         StatusText = UiText.Format("PowerPointPreviewViewModel", "SlideOf", SlideNumber, SlideCount);
     }

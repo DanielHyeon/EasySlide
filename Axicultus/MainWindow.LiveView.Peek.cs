@@ -14,7 +14,7 @@ namespace Axicultus.Wpf;
 // a066 peek (a065 mirror): the collapsed item settings panel opened from its rail over the live area, the live
 // lyrics list and the live picture left where they are. It closes on Esc (before the media's Esc), on a press outside it
 // (swallowed, with its release and the second press of a double click, so the closing click picks or sends nothing; on
-// the title bar it only closes), on its rail again, and on its pin, which pins it open (saved). The keyboard goes back
+// the title bar it only closes), on its rail's title again, and on its pin, which pins it open (saved). The keyboard goes back
 // where it was. Ctrl+] and the View menu pin and collapse; they close a peek first (a073: no preview column, Ctrl+[ does
 // nothing). The state is the view model's (IsItemSettingsPeekOpen); this file lays it out.
 public partial class MainWindow
@@ -48,7 +48,7 @@ public partial class MainWindow
         SetPeekToggleIcons();
     }
 
-    // The panel's pages out of the panel (collapsed to its rail) into the frame over the live area, left of the rail.
+    // The panel's pages out of the panel (collapsed to its rail) into the frame over the live area, right of the rail.
     private void ApplyItemSettingsPeek(bool open)
     {
         if (open == (ItemSettingsBody.Parent == ItemSettingsPeekHost)) return;
@@ -57,13 +57,19 @@ public partial class MainWindow
             RememberPeekFocus();
             ItemSettingsPanelHost.Children.Remove(ItemSettingsBody);
             ItemSettingsPeekHost.Child = ItemSettingsBody;
+            // (a079: the next strip stays free)
+            ItemSettingsPeekHost.Margin = new Thickness(0, 0, 0, ClassicRightConsole.ActualHeight - nextStrip.TranslatePoint(default, ClassicRightConsole).Y);
             ItemSettingsPeekHost.Visibility = Visibility.Visible;
             return;
         }
+        // a079: unless a send from the strip gave the keyboard to the live list meanwhile. The window's own focus, so also while a
+        // menu has the keyboard or the window is not the active one.
+        bool keyboardIn = FocusManager.GetFocusedElement(this) is not Visual focused || !focused.IsDescendantOf(this) || ItemSettingsPeekHost.IsAncestorOf(focused);
         ItemSettingsPeekHost.Child = null;
         ItemSettingsPeekHost.Visibility = Visibility.Collapsed;
         ItemSettingsPanelHost.Children.Add(ItemSettingsBody);
-        RestorePeekFocus();
+        if (keyboardIn) RestorePeekFocus();
+        else _peekReturnFocus = null;
     }
 
     private void RememberPeekFocus() => _peekReturnFocus ??= Keyboard.FocusedElement;
@@ -79,7 +85,7 @@ public partial class MainWindow
     private void SetPeekToggleIcons()
     {
         bool settings = _viewModel.IsItemSettingsPeekOpen;
-        ((SymbolIcon)itemSettingsToggle.Content).Symbol = settings ? SymbolRegular.Pin20 : SymbolRegular.PanelRightContract20;
+        ((SymbolIcon)itemSettingsToggle.Content).Symbol = settings ? SymbolRegular.Pin20 : SymbolRegular.PanelLeftContract20;
         SetTip(itemSettingsToggle, settings ? "PeekPinTip" : "ItemSettingsToggleTip");
 
         static void SetTip(FrameworkElement element, string key)
@@ -128,14 +134,14 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    /// <summary>For a press: outside the open peek and its rail (true), inside (false), or no peek open or not in this
-    /// window (a drop-down list, another window: null).</summary>
+    /// <summary>For a press: outside the open peek and its rail (true), inside (false; a079: the next strip too, its buttons
+    /// send with the peek open as F11 does), or no peek open or not in this window (a drop-down list, another window: null).</summary>
     internal bool? PeekOutside(DependencyObject? source)
     {
         if (!_viewModel.IsPeekOpen) return null;
         while (source is not null and not Visual) source = LogicalTreeHelper.GetParent(source); // a Run: its text block
         if (source is not Visual visual || PresentationSource.FromVisual(visual)?.RootVisual != this) return null;
-        return !Within(ItemSettingsPeekHost) && !Within(itemSettingsRail);
+        return !Within(ItemSettingsPeekHost) && !Within(itemSettingsRail) && !Within(nextStrip);
 
         bool Within(FrameworkElement root) => ReferenceEquals(root, visual) || root.IsAncestorOf(visual);
     }

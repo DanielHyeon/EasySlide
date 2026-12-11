@@ -55,7 +55,7 @@ internal static partial class Program
         var scene = Named<FrameworkElement>("ClassicPreviewScene");
         var gone = new[] { "PreviewSplit", "previewRail", "previewToggle", "previewPeekFrame", "ClassicPreviewColumn", "Menu_PreviewPane" }.Where(n => _main.FindName(n) != null).ToList();
         bool stripPictureOk = StripPictureShown(out string stripPicture);
-        bool column = gone.Count == 0 && outputHost.ActualWidth >= console.ActualWidth - 1 && sceneHost.ActualWidth == 0 && scene.ActualWidth == 960
+        bool column = gone.Count == 0 && outputHost.ActualWidth >= console.ActualWidth - Named<FrameworkElement>("ItemSettingsPanel").ActualWidth - 1 && sceneHost.ActualWidth == 0 && scene.ActualWidth == 960
             && Named<FrameworkElement>("nextSlidesScroll").IsVisible && stripPictureOk;
         bool panelBefore = _vm.IsItemSettingsPanelShown, savedBefore = settings.Get(AxicultusSettingKeys.MainPreviewPaneShown);
         bool taken = _main.TryHandlePeekKey(Key.OemOpenBrackets, ModifierKeys.Control);

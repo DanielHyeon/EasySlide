@@ -7,7 +7,7 @@
   <data name="Ind_HeadFirstScreen.Text" xml:space="preserve"><value>Heading At First Screen Only</value></data>
   <data name="IndradioButtonInfo.Text" xml:space="preserve"><value>Info</value></data>
   <data name="IndradioButtonFormat.Text" xml:space="preserve"><value>Set</value></data>
-  <data name="IndradioButtonText.Text" xml:space="preserve"><value>Text</value></data>
+  <data name="IndradioButtonText.Text" xml:space="preserve"><value>Preview</value></data>
   <data name="Ind_HeadAllTitles.Text" xml:space="preserve"><value>Show All Headings</value></data>
   <data name="Ind_Region.ToolTipText" xml:space="preserve"><value>Show Region Text</value></data>
   <data name="Ind_ShowRegion1.Text" xml:space="preserve"><value>Region 1 Only</value></data>
@@ -414,6 +414,9 @@
   <data name="JumpFolderTip" xml:space="preserve"><value>{0} Folder</value></data>
   <data name="RemoteDesktopWarning" xml:space="preserve"><value>This PC is being used through Remote Desktop (RDP).&#10;&#10;While it is connected, the output screens are not shown on this PC's real monitors. Depending on the Remote Desktop sound setting, OBS can also lose the mixer's sound.&#10;&#10;Closing the Remote Desktop window leaves it this way. To end, open an administrator command prompt, read this session's ID from "{0}" and run "{1}".</value></data>
   <data name="ItemSettingsToggleTip" xml:space="preserve"><value>Collapse or expand the item settings (Ctrl+])</value></data>
+  <data name="LivePictureHide" xml:space="preserve"><value>Hide live picture</value></data>
+  <data name="LivePictureShow" xml:space="preserve"><value>Show live picture</value></data>
+  <data name="ItemSettingsExpandTip" xml:space="preserve"><value>Expand the item settings panel</value></data>
   <data name="ItemSettingsPeekTip" xml:space="preserve"><value>Open the item settings over the live view (pin them: Ctrl+])</value></data>
   <data name="PeekPinTip" xml:space="preserve"><value>Pin open</value></data>
   <data name="RailLive" xml:space="preserve"><value>Live</value></data>
@@ -427,7 +430,7 @@
   <data name="NextSendButton" xml:space="preserve"><value>Send next (F11)</value></data>
   <data name="SettingsHeadNext" xml:space="preserve"><value>Send next (F11) · {0}</value></data>
   <data name="SettingsHeadLive" xml:space="preserve"><value>Live now · {0}</value></data>
-  <data name="PreviousSendButton" xml:space="preserve"><value>◂ Send previous (Shift+F11)</value></data>
+  <data name="PreviousSendButton" xml:space="preserve"><value>Send previous (Shift+F11)</value></data>
   <data name="SendWaysTip" xml:space="preserve"><value>Other ways to send</value></data>
   <data name="EditItemTip" xml:space="preserve"><value>Edit this item</value></data>
   <data name="KindSong" xml:space="preserve"><value>Song</value></data>

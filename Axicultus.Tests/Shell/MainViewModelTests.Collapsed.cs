@@ -1,5 +1,6 @@
-using System.Linq;
+﻿using System.Linq;
 using System.Threading.Tasks;
+using Axicultus.Wpf.Controls;
 using Axicultus.Wpf.Localization;
 using Axicultus.Wpf.Rendering;
 using Axicultus.Wpf.Settings;
@@ -104,6 +105,26 @@ public partial class MainViewModelTests
         public void ClearCache() { }
     }
 
+    // a079: the live tab's big picture is shown at first (a file of before has no value), hidden it stays so at the next start.
+    [Fact]
+    public void Collapsed_TheLivePicture_IsShownAtFirst_AndStaysHiddenOnceHidden()
+    {
+        using var temp = TempSettingsFolder.Create();
+        var settings = temp.CreateSettings();
+        using (var first = CreateSut(settings: settings))
+        {
+            first.IsLivePictureShown.Should().BeTrue();
+            first.IsLivePictureShown = false;
+        }
+        settings.Get(AxicultusSettingKeys.MainLivePictureShown).Should().BeFalse();
+        using (var again = CreateSut(settings: settings))
+        {
+            again.IsLivePictureShown.Should().BeFalse();
+            again.IsLivePictureShown = true;
+        }
+        settings.Get(AxicultusSettingKeys.MainLivePictureShown).Should().BeTrue();
+    }
+
     [Fact]
     public void Collapsed_TheNextSlides_ShowWithTheSlidesRowOn_InOneRowOrTwo_Saved()
     {
@@ -146,6 +167,7 @@ public partial class MainViewModelTests
         sut.SelectedItem = sut.Queue[1];
         sut.NextStripHeading.Should().Be(UiText.Get("MainWindow", "NextLabel") + $" · 2/{sut.Queue.Count}");
         sut.NextSendButtonText.Should().Be(UiText.Get("MainWindow", "NextSendButton"));
+        sut.NextSendButtonIcon.Should().Be("next");
         // a077: the item settings panel says what its text is of
         sut.ItemSettingsHeading.Should().Be(UiText.Format("MainWindow", "SettingsHeadNext", sut.Queue[1].Title));
 
@@ -153,6 +175,7 @@ public partial class MainViewModelTests
 
         sut.NextStripHeading.Should().Be(UiText.Get("MainWindow", "NowLiveLabel") + $" · 2/{sut.Queue.Count}");
         sut.NextSendButtonText.Should().Be(UiText.Get("MainWindow", "SendAgainButton"));
+        sut.NextSendButtonIcon.Should().Be("arrow_repeat_all");
         sut.ItemSettingsHeading.Should().Be(UiText.Format("MainWindow", "SettingsHeadLive", sut.Queue[1].Title));
     }
 
@@ -219,6 +242,225 @@ public partial class MainViewModelTests
 
         await sut.SendToOutputAndNextCommand.ExecuteAsync(null); // an order row moves on as before
         sut.SelectedItem.Should().BeSameAs(rows[3]);
+    }
+
+    // a079: the large picture over "next" shows the preview's highlighted slide, so every way to send starts there
+    // (but a double click on an order row, below): for a song
+    // of the library (its row is copied with the folder's layout), a song without one, and a preview that is no order row.
+    [Theory]
+    [InlineData("F8", "library song")]
+    [InlineData("F11", "library song")]
+    [InlineData("F11 button of the preview", "library song")]
+    [InlineData("send and start", "library song")]
+    [InlineData("F8", "song")]
+    [InlineData("F11", "song")]
+    [InlineData("F8", "no order row")]
+    [InlineData("F11", "no order row")]
+    [InlineData("F11 button of the preview", "no order row")]
+    [InlineData("send and start", "no order row")]
+    public async Task Collapsed_WhatIsSent_StartsAtTheSlideThePictureShows(string way, string what)
+    {
+        foreach (bool black in new[] { false, true })
+        {
+            var sut = CreateSut(seedSampleQueue: false);
+            var first = new LiveQueueItem("song:0", "먼저", LiveItemKinds.Song) { Lyrics = "[1]\n먼저" };
+            var song = new LiveQueueItem("song:1", "곡", LiveItemKinds.Song)
+            {
+                Lyrics = "[1]\n첫째 절\n[2]\n둘째 절\n[3]\n셋째 절", SourceFolderNo = what == "library song" ? 1 : null,
+            };
+            sut.LoadQueue([first, song]);
+            sut.OpenOutputCommand.Execute(null);
+            sut.SelectedItem = first;
+            await sut.GoLiveCommand.ExecuteAsync(null);
+            sut.SelectedItem = song;
+            if (what == "no order row") sut.PreviewInfoScreenSource(new InfoScreenSelection("광고", "[1]\n첫째 절\n[2]\n둘째 절\n[3]\n셋째 절", new NoticeOptions()));
+            sut.LyricsPageCount.Should().Be(3);
+            sut.GoToPreviewLyricsPageCommand.Execute(2);
+            if (black) await sut.ToggleOutputBlackCommand.ExecuteAsync(null);
+            sut.Session.Current.State.Should().Be(black ? LiveState.Hidden : LiveState.Active);
+            string shown = sut.PreviewLyricsText;
+
+            switch (way)
+            {
+                case "F8": sut.CopyPreviewToOutputShortcutCommand.Execute(null); break;
+                case "F11": await sut.SendToOutputAndNextCommand.ExecuteAsync(null); break;
+                case "F11 button of the preview": sut.CopyPreviewToOutputAndNextCommand.Execute(null); break;
+                case "send and start": await sut.PreviewToLiveCommand.ExecuteAsync(null); break;
+            }
+
+            sut.Session.Current.CurrentLyricsPageIndex.Should().Be(2, $"{way}, a {what}, black {black}");
+            shown.Should().Contain("셋째 절");
+            sut.OutputLyricsText.Should().Be(shown);
+        }
+    }
+
+    // a079: a double click on an order row starts the item: at its first slide, whatever slide was picked in the preview, which
+    // goes there with it (as Axicultuss, whose preview is loaded again on the row's click).
+    [Theory]
+    [InlineData(LiveItemKinds.Song, true)]
+    [InlineData(LiveItemKinds.Song, false)]
+    [InlineData(LiveItemKinds.Bible, false)]
+    [InlineData(LiveItemKinds.Notice, false)]
+    public async Task Collapsed_ADoubleClickOnTheRow_StartsTheItem_AndThePreviewGoesWithIt(string kind, bool library)
+    {
+        var sut = CreateSut(seedSampleQueue: false);
+        var item = new LiveQueueItem("item:1", "항목", kind)
+        {
+            Lyrics = "[1]\n첫째 절\n[2]\n둘째 절\n[3]\n셋째 절", SourceFolderNo = library ? 1 : null,
+        };
+        sut.LoadQueue([item]);
+        sut.OpenOutputCommand.Execute(null);
+        sut.SelectedItem = item;
+        sut.LyricsPageCount.Should().Be(3);
+        sut.GoToPreviewLyricsPageCommand.Execute(2);
+
+        await sut.WorshipListDoubleClickCommand.ExecuteAsync(null);
+
+        sut.Session.Current.State.Should().Be(LiveState.Active);
+        sut.Session.Current.CurrentLyricsPageIndex.Should().Be(0);
+        sut.LyricsPageIndex.Should().Be(0);
+        sut.PreviewLyricsText.Should().Contain("첫째 절").And.Be(sut.OutputLyricsText);
+    }
+
+    [Fact]
+    public async Task Collapsed_ADoubleClickOnADecksRow_StartsAtItsFirstSlide_AndThePreviewGoesWithIt()
+    {
+        var sut = CreateSut(seedSampleQueue: false, powerPoint: new PowerPointPreviewViewModel(new SuccessPowerPointRenderService(), _ => Frozen()),
+            outputPowerPoint: new PowerPointPreviewViewModel(new SuccessPowerPointRenderService(), _ => Frozen()));
+        sut.LoadQueue([new LiveQueueItem("ppt:1", "덱", LiveItemKinds.PowerPoint) { ContentPath = "deck.pptx" }]);
+        sut.OpenOutputCommand.Execute(null);
+        sut.SelectedItem = sut.Queue[0];
+        await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready);
+        await sut.GoToSlideCommand.ExecuteAsync(3);
+        sut.PowerPoint.SlideNumber.Should().Be(3);
+
+        await sut.WorshipListDoubleClickCommand.ExecuteAsync(null);
+
+        (sut.PowerPoint.SlideNumber, sut.OutputPowerPoint.SlideNumber).Should().Be((1, 1));
+        sut.Session.Current.PptSlideNumber.Should().Be(1);
+    }
+
+    // a079: with the output off, F8 and the other ways put the slide shown in the output panel, where the show then starts.
+    [Theory]
+    [InlineData("F8")]
+    [InlineData("F11 button of the preview")]
+    public async Task Collapsed_WithTheOutputOff_TheOutputPanelTakesTheSlideShown(string way)
+    {
+        var sut = CreateSut(seedSampleQueue: false);
+        var song = new LiveQueueItem("song:1", "곡", LiveItemKinds.Song) { Lyrics = "[1]\n첫째 절\n[2]\n둘째 절\n[3]\n셋째 절", SourceFolderNo = 1 };
+        sut.LoadQueue([song, new LiveQueueItem("song:2", "다음", LiveItemKinds.Song) { Lyrics = "[1]\n다음" }]);
+        sut.SelectedItem = song;
+        sut.GoToPreviewLyricsPageCommand.Execute(2);
+
+        if (way == "F8") sut.CopyPreviewToOutputShortcutCommand.Execute(null);
+        else sut.CopyPreviewToOutputAndNextCommand.Execute(null);
+
+        sut.OutputLyricsText.Should().Contain("셋째 절");
+        sut.OutputLyricsPages.Single(page => page.IsCurrent).PageIndex.Should().Be(2);
+        if (way == "F8") sut.IsPreviewItemInOutput.Should().BeTrue("the output is still this row's");
+        sut.OpenOutputCommand.Execute(null);
+        await sut.ToggleOutputLiveCommand.ExecuteAsync(null); // the show starts with what the panel has
+        sut.Session.Current.State.Should().Be(LiveState.Active);
+        sut.Session.Current.CurrentLyricsPageIndex.Should().Be(2);
+    }
+
+    // a079: a deck's slide picked and sent before it is drawn: n/m is its own at once, the picture its thumbnail's (or none, not
+    // the slide's before), and it goes out at that slide.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Collapsed_ADecksSlideSentBeforeItIsDrawn_GoesOutAsPicked(bool thumbnails)
+    {
+        var render = new HeldDeckRender();
+        var sut = CreateSut(seedSampleQueue: false, powerPoint: new PowerPointPreviewViewModel(render, _ => Frozen()),
+            outputPowerPoint: new PowerPointPreviewViewModel(new SuccessPowerPointRenderService(), _ => Frozen()));
+        sut.LoadQueue([new LiveQueueItem("ppt:1", "덱", LiveItemKinds.PowerPoint) { ContentPath = "deck.pptx" }]);
+        sut.OpenOutputCommand.Execute(null);
+        sut.SelectedItem = sut.Queue[0];
+        await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready && sut.PowerPoint.Thumbnails.Count == 3);
+        if (!thumbnails) sut.PowerPoint.Thumbnails.Clear(); // (not read yet)
+        var first = sut.PreviewVisualSource;
+        var held = render.Held = new();
+
+        var going = sut.GoToSlideCommand.ExecuteAsync(3);
+
+        sut.PreviewNavigationPositionLabel.Should().Be("3/3");
+        if (thumbnails) sut.PreviewVisualSource.Should().BeSameAs(sut.PowerPoint.Thumbnails[2].Image);
+        else sut.PreviewVisualSource.Should().BeNull("not the slide before");
+        first.Should().NotBeNull();
+        sut.CopyPreviewToOutputShortcutCommand.Execute(null); // F8
+        await sut.PreviewToLiveCommand.ExecuteAsync(null);
+        sut.Session.Current.PptSlideNumber.Should().Be(3);
+
+        render.Held = null;
+        held.SetResult();
+        await going;
+        await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready);
+        (sut.PowerPoint.SlideNumber, sut.PreviewNavigationPositionLabel).Should().Be((3, "3/3"));
+        sut.PreviewVisualSource.Should().NotBeNull();
+    }
+
+    // a079: F8 on a deck's slide still being drawn, the output off: the output panel draws it itself, as picked.
+    [Fact]
+    public async Task Collapsed_WithTheOutputOff_ADecksSlideNotDrawnYet_IsDrawnInTheOutputPanel()
+    {
+        var render = new HeldDeckRender();
+        var sut = CreateSut(seedSampleQueue: false, powerPoint: new PowerPointPreviewViewModel(render, _ => Frozen()),
+            outputPowerPoint: new PowerPointPreviewViewModel(new SuccessPowerPointRenderService(), _ => Frozen()));
+        sut.LoadQueue([new LiveQueueItem("ppt:1", "덱", LiveItemKinds.PowerPoint) { ContentPath = "deck.pptx" }]);
+        await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready && sut.PowerPoint.Thumbnails.Count == 3);
+        sut.PowerPoint.Thumbnails.Clear(); // (not read yet)
+        var held = render.Held = new();
+        var going = sut.GoToSlideCommand.ExecuteAsync(3);
+
+        sut.CopyPreviewToOutputShortcutCommand.Execute(null);
+
+        await Until(() => sut.OutputPowerPoint.State == PowerPointPreviewState.Ready);
+        (sut.OutputPowerPoint.SlideNumber, sut.OutputNavigationPositionLabel).Should().Be((3, "3/3"));
+        render.Held = null;
+        held.SetResult();
+        await going;
+    }
+
+    // a079: F11 that opens the output itself (the show off before) starts a deck at the slide picked, and the preview keeps it.
+    [Fact]
+    public async Task Collapsed_AFirstSendThatOpensTheOutput_StartsTheDeckAtThePickedSlide()
+    {
+        var render = new HeldDeckRender();
+        var sut = CreateSut(seedSampleQueue: false, powerPoint: new PowerPointPreviewViewModel(render, _ => Frozen()),
+            outputPowerPoint: new PowerPointPreviewViewModel(new SuccessPowerPointRenderService(), _ => Frozen()));
+        sut.LoadQueue([new LiveQueueItem("ppt:1", "덱", LiveItemKinds.PowerPoint) { ContentPath = "deck.pptx" }]);
+        await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready && sut.PowerPoint.Thumbnails.Count == 3);
+        await sut.GoToSlideCommand.ExecuteAsync(3);
+        var held = render.Held = new(); // (the output's opening draws the preview again)
+
+        await sut.SendToOutputAndNextCommand.ExecuteAsync(null); // F11
+
+        sut.Session.Current.PptSlideNumber.Should().Be(3);
+        render.Held = null;
+        held.SetResult();
+        await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready);
+        sut.PowerPoint.SlideNumber.Should().Be(3);
+    }
+
+    // a079 (operator 2026-12-11): the preview stays on the slide picked in it, whatever the live one does, for the same item too.
+    [Fact]
+    public async Task Collapsed_TurningTheLiveSlide_LeavesThePreviewsSlide()
+    {
+        var sut = CreateSut(seedSampleQueue: false);
+        var song = new LiveQueueItem("song:1", "곡", LiveItemKinds.Song) { Lyrics = string.Join("\n", Enumerable.Range(1, 5).Select(n => $"[{n}]\n{n}절")) };
+        sut.LoadQueue([song]);
+        sut.OpenOutputCommand.Execute(null);
+        sut.SelectedItem = song;
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.GoToPreviewLyricsPageCommand.Execute(3);
+        sut.IsPreviewItemInOutput.Should().BeTrue();
+
+        await sut.NextOutputSlideCommand.ExecuteAsync(null); // Space
+
+        sut.Session.Current.CurrentLyricsPageIndex.Should().Be(1);
+        (sut.LyricsPageIndex, sut.PreviewNavigationPositionLabel).Should().Be((3, "4/5"));
+        sut.PreviewLyricsText.Should().Contain("4절");
     }
 
     [Fact]

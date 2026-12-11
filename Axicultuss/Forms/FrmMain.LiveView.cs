@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using Axicultus.Interop;
 using Axicultus.Localization;
 using Axicultus.Core;
 using Axicultus.Module;
@@ -14,8 +15,8 @@ using Axicultus.Util;
 namespace Axicultus;
 
 /// <summary>
-/// The live view of the main window (a062, stage 1): the item settings panel at the right edge (the preview's Text, Set
-/// and Info tabs, re-hosted), the next-item strip under the output column, the memo button in the worship-order header and
+/// The live view of the main window (a062, stage 1): the item settings panel between the worship list and the live column
+/// (a079; the preview's Text, Set and Info tabs, re-hosted), the next-item strip at its foot (under the output column while it is folded), the memo button in the worship-order header and
 /// the unified search (Ctrl+K). a066: a collapsed panel leaves a rail with its state; the rail opens it over the live area
 /// (peek, FrmMain.LiveView.Peek.cs); Ctrl+] pins the panel. a073 (stage 2): no preview column. Its Designer controls stay,
 /// hidden in the collapsed splitContainer2.Panel1: the preview item is still drawn on PreviewScreen (the strip's picture),
@@ -28,7 +29,7 @@ public partial class FrmMain
     private const string PointLeftGlyph = "«", PointRightGlyph = "»", PinGlyph = "•"; // when an icon cannot be drawn
 
     private Panel _settingsPanel, _settingsHeader, _settingsTabs, _settingsRail, _settingsRailLive, _settingsRailTitle;
-    private Panel _nextStrip, _nextText;
+    private Panel _nextStrip, _nextRow, _nextText;
     private Label _settingsItemName, _liveBadge, _nextHead, _nextTitle, _nextPosition;
     private Button _settingsToggle, _settingsEdit, _nextSend, _previousSend;
     private PictureBox _nextThumb;
@@ -42,8 +43,13 @@ public partial class FrmMain
     private string _stripTriesOf; // the strip picture (its key) that could not be drawn, and how often (a078)
     private int _stripTries;
     private int _nextThumbAge;
+    private bool _stripSoft; // the large picture is the slides row's small one enlarged: drawn on its own once the row is filled (a079)
+    private string _stripShown; // the slide (its key) whose picture the strip shows, null for none (a079)
+    private DateTime _stripFileTime; // a PowerPoint item: the exported picture's file as it was read
+    private readonly System.Windows.Forms.Timer _stripSoon = new(); // the strip right after another preview slide (a079)
+    private int _stripSoonLeft;
     private bool _previewIsLive; // the preview item is the output's (the rail's live mark)
-    private bool _fitOutputWhenShown; // FitOutputPicture asked for while the caption tab hid the output column (a076)
+    private bool _fitOutputWhenShown; // FitOutputPicture asked for while the caption tab hid the output column (a076) or the picture was hidden (a079)
     private bool _worshipMode = true; // ModeEnableItems: the praise-book mode has no preview picture
     private readonly SendRepeatGuard _nextGuard = new(() => Environment.TickCount64), _previousGuard = new(() => Environment.TickCount64);
 
@@ -51,8 +57,9 @@ public partial class FrmMain
 
     private int RailWidth => LogicalToDeviceUnits(32);
     private int RailButtonSize => LogicalToDeviceUnits(28);
+    private int RailButtonWidth => RailWidth - LogicalToDeviceUnits(RailStripe) - 1; // (between the band and the line at the right)
     private int SettingsWidth => Math.Max(LogicalToDeviceUnits(300), IndgroupBox1.Width + SystemInformation.VerticalScrollBarWidth + LogicalToDeviceUnits(16));
-    // The width the right edge takes from the output column (SizeMainColumns): the pinned panel or its rail. An open peek
+    // The width taken left of the output column (SizeMainColumns): the pinned panel or its rail. An open peek
     // takes none (it lies over the live area).
     private int LiveViewSideWidth => ItemSettingsShown ? _settingsPanel?.Width ?? 0 : _settingsRail?.Width ?? 0;
 
@@ -71,6 +78,7 @@ public partial class FrmMain
         MoveNotesButton();
         BuildUnifiedSearch();
         AddLiveViewMenu();
+        BuildLivePictureButton();
         TimerFlasher.Tick += (_, _) => Guard("refresh the live view", RefreshLiveView);
         SetItemSettingsShown(RegUtil.GetRegValue("settings", Reg_ItemSettingsShown, 1) != 0);
     }
@@ -95,10 +103,10 @@ public partial class FrmMain
     // A 16 DIP Fluent icon (design D18) in the system's text colour; its glyph when the icon cannot be drawn.
     private static void SetIcon(Button button, (string Icon, string Fallback) icon) => SetIcon(button, icon.Icon, icon.Fallback);
 
-    private static void SetIcon(Button button, string icon, string fallback)
+    private static void SetIcon(Button button, string icon, string fallback, int dip = 16)
     {
         button.Tag = (icon, fallback);
-        button.Image = ModernIcons.Get(icon, ModernIconStyle.Regular, button.LogicalToDeviceUnits(16), SystemColors.ControlText);
+        button.Image = ModernIcons.Get(icon, ModernIconStyle.Regular, button.LogicalToDeviceUnits(dip), SystemColors.ControlText);
         button.Text = button.Image == null ? fallback : "";
     }
 
@@ -135,20 +143,21 @@ public partial class FrmMain
     private void BuildItemSettingsPanel()
     {
         int row = LogicalToDeviceUnits(30);
-        _settingsPanel = new Panel { Name = "itemSettingsPanel", Dock = DockStyle.Right, Width = SettingsWidth, Padding = new Padding(1, 0, 0, 0) };
-        _settingsPanel.Paint += (_, e) => PaintPanelEdge(_settingsPanel, e.Graphics, _peek == PeekPane.Settings, left: true);
-        // Pinned: collapses the panel. In the peek: pins it.
-        _settingsToggle = IconButton("panel_right_contract", PointRightGlyph, UiText.Get(nameof(FrmMain), "ItemSettingsToggleTip"),
+        _settingsPanel = new Panel { Name = "itemSettingsPanel", Dock = DockStyle.Left, Width = SettingsWidth, Padding = new Padding(0, 0, 1, 0) };
+        _settingsPanel.Paint += (_, e) => PaintPanelEdge(_settingsPanel, e.Graphics, _peek == PeekPane.Settings);
+        // Pinned: collapses the panel. In the peek: pins it. At the left end (a079), where the rail's own icon stands when it is
+        // collapsed: a second click without moving the mouse brings the panel back.
+        _settingsToggle = IconButton("panel_left_contract", PointLeftGlyph, UiText.Get(nameof(FrmMain), "ItemSettingsToggleTip"),
             (_, _) => Guard("collapse or pin the item settings", () => SetItemSettingsShown(_peek == PeekPane.Settings)));
         _settingsToggle.Name = "itemSettingsToggle";
-        _settingsToggle.Dock = DockStyle.Right;
+        _settingsToggle.Bounds = new Rectangle(LogicalToDeviceUnits(RailStripe), 0, RailButtonWidth, RailButtonSize);
         // a073 D4: edits the preview item, as a double-click on the preview picture did (a Bible passage chosen again).
         _settingsEdit = IconButton("edit", "\u270E", UiText.Get(nameof(FrmMain), "EditItemTip"),
             (_, _) => Guard("edit the preview item", () => PreviewScreen_DoubleClick(_settingsEdit, EventArgs.Empty)));
         _settingsEdit.Name = "itemSettingsEdit";
         _settingsEdit.Dock = DockStyle.Right;
         _settingsItemName = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(LogicalToDeviceUnits(6), 0, 0, 0) };
-        _settingsHeader = new Panel { Dock = DockStyle.Top, Height = row };
+        _settingsHeader = new Panel { Dock = DockStyle.Top, Height = row, Padding = new Padding(_settingsToggle.Right, 0, 0, 0) };
         _settingsHeader.Controls.AddRange([_settingsItemName, _settingsEdit, _settingsToggle]);
         _liveBadge = new Label { Name = "liveBadge", Dock = DockStyle.Top, Height = LogicalToDeviceUnits(24), UseMnemonic = false, TextAlign = ContentAlignment.MiddleCenter };
         _liveBadge.Font = new Font(_liveBadge.Font, FontStyle.Bold);
@@ -160,38 +169,37 @@ public partial class FrmMain
         panelPreviewTop.Dock = DockStyle.Fill;
         _settingsPanel.Controls.AddRange([panelPreviewTop, _settingsTabs, _liveBadge, _settingsHeader]);
         splitContainerMain.Panel2.Controls.Add(_settingsPanel);
+        // (Tab goes as the columns stand: the worship list, this panel, the live column)
+        (_settingsPanel.TabIndex, splitContainer2.TabIndex) = (0, 1);
     }
 
     // A pinned panel: a line on its edge to the live area. A peek: a frame all round (it lies over the live area).
-    private static void PaintPanelEdge(Control panel, Graphics g, bool peek, bool left)
+    private static void PaintPanelEdge(Control panel, Graphics g, bool peek)
     {
         if (peek)
             ControlPaint.DrawBorder(g, panel.ClientRectangle, SystemColors.ControlDarkDark, ButtonBorderStyle.Solid);
         else
-        {
-            int x = left ? 0 : panel.Width - 1;
-            g.DrawLine(SystemPens.ControlDark, x, 0, x, panel.Height);
-        }
+            g.DrawLine(SystemPens.ControlDark, panel.Width - 1, 0, panel.Width - 1, panel.Height);
     }
 
-    // The collapsed panel's rail (a066): the open icon, the Text, Set and Info tabs (each opens the peek on its tab), the
-    // live mark (a band on the left edge and the word, in a slot of its own so the title does not move) and the item title.
+    private const int RailStripe = 4; // DIP: the live band at the rail's left edge
+
+    // The collapsed panel's rail (a066), between the worship list and the live column (a079): the icon that brings the panel
+    // back, the Text, Set and Info tabs (each opens the peek on its tab), the live mark (a band on the left edge and the word,
+    // in a slot of its own so the title does not move) and the item title (the peek too).
     private void BuildSettingsRail()
     {
-        int stripe = LogicalToDeviceUnits(4), gap = LogicalToDeviceUnits(4);
-        _settingsRail = new Panel { Name = "itemSettingsRail", Dock = DockStyle.Right, Width = RailWidth, Visible = false, Padding = new Padding(stripe, 0, 0, 0) };
+        int stripe = LogicalToDeviceUnits(RailStripe), gap = LogicalToDeviceUnits(4);
+        _settingsRail = new Panel { Name = "itemSettingsRail", Dock = DockStyle.Left, Width = RailWidth, Visible = false, Padding = new Padding(stripe, 0, 1, 0) };
         _settingsRail.Paint += (_, e) =>
         {
-            if (!_previewIsLive)
-            {
-                e.Graphics.DrawLine(SystemPens.ControlDark, 0, 0, 0, _settingsRail.Height);
-                return;
-            }
+            e.Graphics.DrawLine(SystemPens.ControlDark, _settingsRail.Width - 1, 0, _settingsRail.Width - 1, _settingsRail.Height); // (as the open panel's)
+            if (!_previewIsLive) return;
             using var band = new SolidBrush(LiveMarkColour);
             e.Graphics.FillRectangle(band, 0, 0, stripe, _settingsRail.Height);
         };
-        var open = IconButton("panel_right_expand", PointLeftGlyph, UiText.Get(nameof(FrmMain), "ItemSettingsPeekTip"),
-            (_, _) => Guard("open the item settings", () => ToggleSettingsPeek(null)));
+        var open = IconButton("panel_left_expand", PointRightGlyph, UiText.Get(nameof(FrmMain), "ItemSettingsExpandTip"),
+            (_, _) => Guard("expand the item settings", () => SetItemSettingsShown(true)));
         open.Name = "itemSettingsRailOpen";
         open.Dock = DockStyle.Top;
         var tabs = new FlowLayoutPanel
@@ -203,7 +211,7 @@ public partial class FrmMain
         {
             var button = IconButton(icon, tab.Text, tab.Text, (_, _) => Guard("open the item settings", () => ToggleSettingsPeek(tab)));
             button.Name = "itemSettingsRail" + name;
-            button.Size = new Size(RailButtonSize, RailButtonSize);
+            button.Size = new Size(RailButtonWidth, RailButtonSize);
             button.Margin = new Padding(0, gap / 2, 0, gap / 2);
             button.FlatAppearance.BorderSize = 1;
             button.FlatAppearance.BorderColor = SystemColors.ControlDark;
@@ -239,8 +247,10 @@ public partial class FrmMain
         ClosePeek();
         ItemSettingsShown = shown;
         splitContainerMain.Panel2.SuspendLayout();
-        _settingsPanel.Visible = shown;
+        if (shown) _settingsPanel.Visible = true;
         _settingsRail.Visible = !shown;
+        PlaceNextStrip(); // (while both places are visible: a hidden panel gives the keyboard away)
+        _settingsPanel.Visible = shown;
         splitContainerMain.Panel2.ResumeLayout(true);
         if (Menu_ItemSettingsPanel != null) Menu_ItemSettingsPanel.Checked = shown;
         if (!Visible) return; // (at the start ApplyModernUi does it, after the saved splitters)
@@ -260,8 +270,9 @@ public partial class FrmMain
 
     private void FitOutputPicture()
     {
-        // a076: the column hidden behind the caption tab (the next slides' rows changed there) is fitted when it shows again.
-        if (CaptionTabShown && !splitContainerOutput.Visible)
+        // a076: the column hidden behind the caption tab (the next slides' rows changed there) is fitted when it shows again;
+        // a079: so is the hidden picture.
+        if (CaptionTabShown && !splitContainerOutput.Visible || !LivePictureShown)
         {
             _fitOutputWhenShown = true;
             return;
@@ -283,16 +294,17 @@ public partial class FrmMain
         return most < split.Panel1MinSize ? null : Math.Clamp(lyrics, split.Panel1MinSize, most);
     }
 
-    // The live column's other rows and its picture row's inset when the caption tab hid it (ShowCaptionColumn): fixed sizes
-    // that need no layout of the hidden column.
+    // The live column's other rows and its picture row's inset when the caption tab hid it (ShowCaptionColumn) or the picture
+    // was hidden (ShowLivePicture): fixed sizes that need no layout of the hidden column.
     private (int Chrome, int Inset)? _outputRowsWhenHidden;
 
-    // The live lyrics height to save: a fit left for the live tab (a076) as the live tab will make it, computed from the
-    // hidden column's size and the rows it had when shown; nothing is shown for it.
-    private int OutputLyricsToSave() =>
-        _fitOutputWhenShown && !splitContainerOutput.Visible && splitContainerOutput.Height > 0 && _outputRowsWhenHidden is var (chrome, inset)
+    // The live lyrics height to save: a fit left for the live tab (a076) or the hidden picture (a079) as it will be made,
+    // computed from the hidden column's size and the rows it had when shown; nothing is shown for it. Else the height with the
+    // picture shown, also while it is hidden.
+    private int OutputLyricsToSave() => Math.Clamp(
+        _fitOutputWhenShown && (!splitContainerOutput.Visible || !LivePictureShown) && splitContainerOutput.Height > 0 && _outputRowsWhenHidden is var (chrome, inset)
             && FittedOutputLyrics(chrome, splitContainerOutput.Width - inset) is int lyrics
-            ? lyrics : splitContainerOutput.SplitterDistance;
+            ? lyrics : LyricsHeightShown(), LeastLyricsHeight, MostLyricsHeight);
 
     /// <summary>The live lyrics list's height that leaves the picture its full width: 90 % of the column (ResizeSampleScreen),
     /// 15 px under it, the other rows of the column (chrome) and the splitter; not under least.</summary>
@@ -304,29 +316,34 @@ public partial class FrmMain
         RegUtil.SaveRegValue("settings", Reg_ItemSettingsShown, ItemSettingsShown ? 1 : 0);
         RegUtil.SaveRegValue("settings", Reg_NextSlideRows, _nextSlideRows);
         RegUtil.SaveRegValue("settings", Reg_SlidesRowShown, _slidesRowOn ? 1 : 0);
+        RegUtil.SaveRegValue("settings", Reg_LivePictureShown, LivePictureShown ? 1 : 0);
     }
 
-    // ---- the next-item strip under the live picture ----
+    // ---- the next-item strip: at the foot of the open item settings panel, else under the live column (a079) ----
 
     private void BuildNextStrip()
     {
         int pad = LogicalToDeviceUnits(4), side = LogicalToDeviceUnits(6);
-        _nextStrip = new Panel { Name = "nextStrip", Dock = DockStyle.Bottom, Padding = new Padding(side, pad, side, pad) };
+        _nextStrip = new Panel { Name = "nextStrip", Dock = DockStyle.Bottom, TabIndex = 1000 }; // (the last in either column)
+        _nextRow = new Panel { Name = "nextRow", Dock = DockStyle.Bottom };
         _nextStrip.Paint += (_, e) => e.Graphics.DrawLine(SystemPens.ControlDark, 0, 0, _nextStrip.Width, 0);
         _nextThumb = new PictureBox { Name = "nextThumb", Dock = DockStyle.Left, SizeMode = PictureBoxSizeMode.Zoom }; // (no picture yet, or none: the strip's own background)
         // Two lines: "Next · 2/5" (or "Live now · 2/5" in the live colour) over the title.
         _nextHead = new Label { Name = "nextHead", Dock = DockStyle.Top, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.BottomLeft, Padding = new Padding(side, 0, 0, 0) };
-        _nextTitle = new Label { Name = "nextTitle", Dock = DockStyle.Fill, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.TopLeft, Padding = new Padding(side, 0, 0, 0) };
-        // a073 D7: the preview slide's position right of the title (the kind and status in the title's tooltip).
-        _nextPosition = new Label { Name = "nextPosition", Dock = DockStyle.Right, AutoSize = true, UseMnemonic = false, Padding = new Padding(side, 0, 0, 0) };
+        _nextTitle = new Label { Name = "nextTitle", AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.TopLeft, Padding = new Padding(side, 0, 0, 0) };
+        // a073 D7: the preview slide's position right after the title (the kind and status in the title's tooltip).
+        _nextPosition = new Label { Name = "nextPosition", AutoSize = true, UseMnemonic = false, Padding = new Padding(side, 0, 0, 0) };
         var titleRow = new Panel { Name = "nextTitleRow", Dock = DockStyle.Fill };
         titleRow.Controls.AddRange([_nextTitle, _nextPosition]);
+        titleRow.Resize += (_, _) => PlaceNextTitle();
         _nextText = new Panel { Name = "nextText", Dock = DockStyle.Fill };
         _nextText.Controls.AddRange([titleRow, _nextHead]);
         _nextText.Resize += (_, _) => _nextHead.Height = _nextText.ClientSize.Height / 2;
-        _nextSend = StripButton("nextSend", UiText.Get(nameof(FrmMain), "NextSendButton"));
+        _nextSend = SendButton("nextSend", "NextSendButton", "next", "▸");
+        _nextSend.FlatAppearance.BorderSize = LogicalToDeviceUnits(2);
+        _nextSend.FlatAppearance.BorderColor = IsModernUiActive ? ModernUiPalette.PreviewAccent : SystemColors.Highlight;
         _nextSend.Click += (_, _) => Guard("send the next item", () => Menu_PreviewGoLiveNext_Click(_nextSend, EventArgs.Empty));
-        _previousSend = StripButton("previousSend", UiText.Get(nameof(FrmMain), "PreviousSendButton"));
+        _previousSend = SendButton("previousSend", "PreviousSendButton", "previous", "◂");
         _previousSend.Click += (_, _) => Guard("send the previous item", SendPreviousItem);
         // The other ways to send (a073 D1): the Output menu's three items, under the F11 button.
         _nextSendWays = StripButton("nextSendWays", "\u25BE");
@@ -335,13 +352,62 @@ public partial class FrmMain
         _sendWaysMenu.Items.AddRange(SendWayItems());
         _nextSendWays.Click += (_, _) => _sendWaysMenu.Show(_nextSendWays, new Point(0, _nextSendWays.Height));
         Disposed += (_, _) => _sendWaysMenu.Dispose();
-        // (docked right in reverse: the ways button ends up right of F11)
-        _nextStrip.Controls.AddRange([_nextText, StripHost(_nextSend, DockStyle.Right), StripHost(_nextSendWays, DockStyle.Right), _nextThumb, StripHost(_previousSend, DockStyle.Left)]);
-        SizeNextStrip();
+        // a079, from the left (docked in reverse): previous, next and its other ways, the picture, the words. Wider between
+        // the two that send than anywhere else: a near miss must not send the wrong item.
+        _nextRow.Controls.AddRange([_nextText, _nextThumb, StripHost(_nextSendWays, side + pad), StripHost(_nextSend, LogicalToDeviceUnits(2)), StripHost(_previousSend, LogicalToDeviceUnits(20))]);
+        _nextStrip.Resize += (_, _) => _nextStrip.Invalidate(); // (the line on its edge)
+        _nextStrip.Controls.Add(_nextRow);
         // a073 D3: under the whole output column, so it shows under the caption tab (F2) as well.
         splitContainer2.Panel2.Controls.Add(_nextStrip);
         KeepNextStripOrder();
-        Disposed += (_, _) => _nextThumb.Image?.Dispose();
+        SizeNextStrip();
+        _settingsPanel.Resize += (_, _) => SizeNextStrip();
+        _stripSoon.Tick += (_, _) =>
+        {
+            if (IdleWork.InputWaiting()) return; // (WM_TIMER: after the keys and clicks that wait)
+            _stripSoon.Stop();
+            Guard("refresh the next strip", RefreshLiveView);
+            // Then the flasher's tick, at once for a drawing that failed: its tries are for what passes in a second or two.
+            if (_nextKey != null || _stripTries > 0 || MainFormClosing || --_stripSoonLeft <= 0) return;
+            _stripSoon.Interval = 50; // not drawn yet (the slides row or PowerPoint draws it)
+            _stripSoon.Start();
+        };
+        Disposed += (_, _) =>
+        {
+            _stripSoon.Dispose();
+            _nextThumb.Image?.Dispose();
+        };
+    }
+
+    // a079: another preview slide or item: the strip follows as soon as the thread is free, not at the flasher's next tick.
+    private void RefreshStripSoon()
+    {
+        if (_nextStrip == null || MainFormClosing) return;
+        _stripSoonLeft = 40;
+        _stripSoon.Stop();
+        _stripSoon.Interval = 1;
+        _stripSoon.Start();
+    }
+
+    // a079: one strip in two places. The item settings panel open: at its foot, a large picture over the row. Folded: the row
+    // alone under the live column, with a small picture. The row begins at the rail's width in the open panel, so the send
+    // buttons stay where they are when the panel folds: a press there must not send another item.
+    private void PlaceNextStrip()
+    {
+        bool open = ItemSettingsShown;
+        Control home = open ? _settingsPanel : splitContainer2.Panel2;
+        if (_nextStrip.Parent != home)
+        {
+            Control keyboard = _nextStrip.ContainsFocus ? Control.FromChildHandle(GetFocus()) : null;
+            home.Controls.Add(_nextStrip);
+            home.Controls.SetChildIndex(_nextStrip, home.Controls.Count - 1); // (docked first: at the edge)
+            (open ? _nextStrip : _nextRow).Controls.Add(_nextThumb);
+            _nextThumb.Dock = open ? DockStyle.None : DockStyle.Left;
+            if (!open) _nextRow.Controls.SetChildIndex(_nextThumb, 1); // (after the buttons, before the words)
+            KeepNextStripOrder();
+            keyboard?.Focus();
+        }
+        SizeNextStrip();
     }
 
     // Docked before the output column and the caption tab that fill the column (docked from the back): the strip at the
@@ -365,21 +431,88 @@ public partial class FrmMain
         };
     }
 
-    private static Panel StripHost(Button button, DockStyle dock)
+    // a079: the strip's send buttons, one size whatever they say: an icon, the words and the key in its tooltip and name.
+    private Button SendButton(string name, string tip, string icon, string fallback)
     {
-        var host = new Panel { Name = button.Name + "Host", Dock = dock };
+        var button = new Button
+        {
+            Name = name, FlatStyle = FlatStyle.Flat, UseMnemonic = false, Size = new Size(LogicalToDeviceUnits(44), LogicalToDeviceUnits(26)),
+            BackColor = SystemColors.Window,
+        };
+        button.FlatAppearance.BorderColor = IsModernUiActive ? ModernUiPalette.NextSlide : SystemColors.ControlDark;
+        button.FlatAppearance.MouseOverBackColor = button.FlatAppearance.MouseDownBackColor = SystemColors.ControlLight;
+        SetSendButton(button, tip, icon, fallback);
+        button.DpiChangedAfterParent += (_, _) => Redraw();
+        button.SystemColorsChanged += (_, _) => Redraw();
+        return button;
+
+        void Redraw()
+        {
+            var (kept, text) = ((string, string))button.Tag;
+            SetIcon(button, kept, text, SendIconSize);
+        }
+    }
+
+    private const int SendIconSize = 18;
+
+    private void SetSendButton(Button button, string tip, string icon, string fallback)
+    {
+        SetIcon(button, icon, fallback, SendIconSize);
+        SetTip(button, tip);
+    }
+
+    // A strip button in the middle of the strip's height, with the gap to what comes after it.
+    private static Panel StripHost(Button button, int gap)
+    {
+        var host = new Panel { Name = button.Name + "Host", Dock = DockStyle.Left };
         host.Controls.Add(button);
-        host.Width = button.Width; // (sized by AutoSize once it has a parent: the host was 0 wide and hid it)
+        host.Width = button.Width + gap; // (sized by AutoSize once it has a parent: the host was 0 wide and hid it)
         host.Resize += (_, _) => button.Top = (host.ClientSize.Height - button.Height) / 2;
-        button.SizeChanged += (_, _) => host.Width = button.Width;
+        button.SizeChanged += (_, _) => host.Width = button.Width + gap;
         return host;
     }
 
-    // 56 DIP, the thumbnail 16:9 of its height (shown also while the next item's slides show: a076, operator 2026-12-10).
+    // The slide's position right after the title; with too little room the title gives way (an ellipsis).
+    private void PlaceNextTitle()
+    {
+        var row = _nextTitle.Parent.ClientSize;
+        int width = Math.Clamp(_nextTitle.GetPreferredSize(Size.Empty).Width + LogicalToDeviceUnits(2), 0, Math.Max(0, row.Width - _nextPosition.Width));
+        _nextTitle.Bounds = new Rectangle(0, 0, width, row.Height);
+        _nextPosition.Location = new Point(width, 0);
+    }
+
+    // The row 56 DIP, its thumbnail 16:9 of its height (shown also while the next item's slides show: a076, operator
+    // 2026-12-10). In the open panel the picture over it: the panel's width, the output's shape, smaller in a low window.
     private void SizeNextStrip()
     {
-        _nextStrip.Height = LogicalToDeviceUnits(56);
-        _nextThumb.Width = (_nextStrip.Height - _nextStrip.Padding.Vertical) * 16 / 9;
+        int row = LogicalToDeviceUnits(56), pad = LogicalToDeviceUnits(4), side = LogicalToDeviceUnits(6);
+        bool open = _nextStrip.Parent == _settingsPanel;
+        _nextRow.Height = row;
+        _nextRow.Padding = new Padding(side + (open ? RailWidth : 0), pad, side, pad);
+        if (!open)
+        {
+            _nextStrip.Height = row;
+            _nextThumb.Width = (row - 2 * pad) * 16 / 9;
+            _nextThumb.Visible = true; // (hidden in a panel too low for it)
+            return;
+        }
+        var slide = OutputSlideSize();
+        int room = _settingsPanel.ClientSize.Width - _settingsPanel.Padding.Horizontal - 2 * side;
+        int height = NextPictureHeight(room, slide, _settingsPanel.Height, _settingsHeader.Height + _liveBadge.Height + _settingsTabs.Height + row + 2 * pad, LogicalToDeviceUnits(LeastPanelList));
+        int width = height * slide.Width / slide.Height;
+        _nextThumb.Bounds = new Rectangle(side + (room - width) / 2, pad, width, height);
+        _nextThumb.Visible = height > 0;
+        _nextStrip.Height = row + (height > 0 ? height + pad : 0);
+    }
+
+    private const int LeastPanelList = 176; // DIP: three rows of a deck's slides (58 each), or six lines of text
+
+    /// <summary>a079: the height of the picture in the open panel: its width's at the output's shape, at most a third of the
+    /// panel and what its other rows and the list's least height leave; 0 (no picture) when that is next to nothing.</summary>
+    internal static int NextPictureHeight(int width, Size slide, int panel, int rows, int leastList)
+    {
+        int height = Math.Min(width * slide.Height / Math.Max(1, slide.Width), Math.Min(panel / 3, panel - rows - leastList));
+        return height < 24 ? 0 : height;
     }
 
     // On the flasher's tick (600 ms): the panel's item and badge, the rails and the next strip follow the preview.
@@ -391,7 +524,7 @@ public partial class FrmMain
         bool live = preview.ItemID != "" && IsOutputItem(preview, output);
         string key = $"{live}|{preview.Title}|{preview.Type}{preview.ItemID}|{preview.CurItemNo}|{preview.CurSlide}/{preview.TotalSlides}|{preview.Format.FormatString}|{WorshipListItems.Items.Count}|{IsModernUiActive}";
         // A PowerPoint item's pictures may be exported again after it loaded: taken again every 5 ticks (3 s).
-        if (++_nextThumbAge >= 5 && preview.Type == "P") _nextKey = null;
+        if (++_nextThumbAge >= 5 && preview.Type == "P" && StripFileTime(preview) != _stripFileTime) _nextKey = null;
         if (key == _liveViewKey)
         {
             RefreshStripPicture(preview); // (only the picture: its own key has the words and the list's format too)
@@ -420,9 +553,10 @@ public partial class FrmMain
         string slide = NextSlidePosition(preview.CurSlide, preview.TotalSlides);
         _nextPosition.Text = slide;
         _nextPosition.ForeColor = IsModernUiActive ? ModernUiPalette.TextSecondary : SystemColors.GrayText;
-        toolTip1.SetToolTip(_nextTitle, preview.ItemID == "" ? null : $"{NextKindText(preview.Type)} · "
+        PlaceNextTitle();
+        toolTip1.SetToolTip(_nextTitle, preview.ItemID == "" ? null : $"{_nextTitle.Text}{Environment.NewLine}{NextKindText(preview.Type)} · "
             + (slide == "" ? UiText.Get(nameof(FrmMain), "PanelSelected") : UiText.Format(nameof(FrmMain), "PanelSelectedAt", slide)));
-        _nextSend.Text = UiText.Get(nameof(FrmMain), live ? "SendAgainButton" : "NextSendButton");
+        SetSendButton(_nextSend, live ? "SendAgainButton" : "NextSendButton", live ? "arrow_repeat_all" : "next", live ? "↻" : "▸");
         _nextSend.Enabled = preview.ItemID != "";
         RefreshStripPicture(preview);
     }
@@ -433,11 +567,15 @@ public partial class FrmMain
         // The thumbnail: the preview slide's picture as the next slides draw it (NextStripPicture), under the caption tab
         // too (not the hidden live picture). Not PreviewScreen: in the collapsed preview column (a073) it has no window, so
         // nothing was taken and the strip showed its back (a076). Not drawn yet: no picture, tried on the next tick.
-        string key = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{NextSlidesKey(preview)}";
-        if (key == _nextKey) return;
-        if (key != _stripTriesOf) (_stripTriesOf, _stripTries) = (key, 0);
-        Bitmap thumb = NextStripPicture(preview, _nextThumb.Width, out bool pending);
+        // a079: drawn at the picture's own pixels, in either place.
+        SizeNextStrip(); // (another output shape or scaling)
+        string slide = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{NextSlidesKey(preview)}", key = $"{slide}|{_nextThumb.ClientSize}";
+        if (key == _nextKey && !(_stripSoft && _nextSlidesJob is not { Ahead: false })) return;
+        if (slide != _stripTriesOf) (_stripTriesOf, _stripTries) = (slide, 0);
+        Bitmap thumb = NextStripPicture(preview, _nextThumb.ClientSize, out bool pending);
         _nextKey = pending ? null : key; // (null: taken again on the next tick; the last item's key would end the tries, the strip left without)
+        if (pending && slide == _stripShown) return; // (the same slide at its size before, until it is drawn)
+        _stripShown = thumb == null ? null : slide;
         if (!pending) _nextThumbAge = _stripTries = 0; // (drawn, or given up: a later failure has all its tries)
         var old = _nextThumb.Image;
         _nextThumb.Image = thumb;

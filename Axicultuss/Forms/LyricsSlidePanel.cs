@@ -272,6 +272,9 @@ internal sealed class LyricsSlidePanel : Panel
         focusTarget?.Focus();
     }
 
+    /// <summary>The selected slide in view again (the panel's height changed).</summary>
+    internal void ShowSelected(bool takeFocus) => Highlight(selectedSlide, selectedText, selectedBack, navigate: true, takeFocus: takeFocus);
+
     private void ScrollWheel(MouseEventArgs e)
     {
         SetScroll(scroll.Value - e.Delta / 3);

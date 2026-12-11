@@ -205,8 +205,8 @@ internal static partial class Program
         }
         bool Stacked()
         {
-            Rect g = OnWindow(grip), s = OnWindow(scroll), n = OnWindow(strip);
-            return Math.Abs(g.Bottom - s.Top) < 1 && Math.Abs(s.Bottom - n.Top) < 1;
+            Rect g = OnWindow(grip), s = OnWindow(scroll);
+            return Math.Abs(g.Bottom - s.Top) < 1 && Math.Abs(s.Bottom - SlidesFoot()) < 1;
         }
         // The strip's buttons whole, inside the strip, with its picture (a076: always shown) in it too.
         string Clipped() => string.Join("; ", new[] { "previousSend", "nextSend", "nextThumb" }.Select(Named<FrameworkElement>)

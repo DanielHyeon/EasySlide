@@ -50,6 +50,9 @@ internal static partial class Program
             await A077SlidesRowOn(); // (off by default since a077)
             await LiveViewPhaseChecks();
             await A078Pictures();
+            await A079Columns();
+            await A079LivePicture();
+            await A079Picks();
             await A077SlidesRowOff();
         }
         finally { _vm.PropertyChanged -= WatchTab; }
@@ -100,26 +103,27 @@ internal static partial class Program
         var panelBody = Named<FrameworkElement>("ItemSettingsBody");
         var panelRail = Named<ButtonBase>("itemSettingsExpand");
         var panelToggle = Named<ButtonBase>("itemSettingsToggle");
-        string toggleTip = UiText.Get("MainWindow", "ItemSettingsToggleTip"), peekTip = UiText.Get("MainWindow", "ItemSettingsPeekTip");
+        string toggleTip = UiText.Get("MainWindow", "ItemSettingsToggleTip"), expandTip = UiText.Get("MainWindow", "ItemSettingsExpandTip");
         var panelTexts = Logical(Named<FrameworkElement>("ItemSettingsPanel")).OfType<TextBlock>().Select(t => t.Text).ToList();
         Check(_vm.IsItemSettingsPanelShown && panelBody.IsVisible && !panelRail.IsVisible && _main.FindName("PreviewSplit") is null
                 && Named<FrameworkElement>("IndradioButtonText").IsVisible && Named<FrameworkElement>("IndradioButtonFormat").IsVisible && Named<FrameworkElement>("IndradioButtonInfo").IsVisible
                 && !panelTexts.Any(t => t.Contains("검사기", StringComparison.Ordinal)) && Named<FrameworkElement>("nextStrip").IsVisible
                 && Named<FrameworkElement>("nextSlidesScroll").IsVisible,
-            $"default: the panel expanded ({panelBody.ActualWidth:0} DIP) with 텍스트·서식·정보 and no 검사기, no preview column, the next slides and strip shown");
+            $"default: the panel expanded ({panelBody.ActualWidth:0} DIP) with 미리보기·서식·정보 and no 검사기, no preview column, the next slides and strip shown");
         Check(Equals(panelToggle.ToolTip, toggleTip) && AutomationProperties.GetName(panelToggle) == toggleTip
-                && Equals(panelRail.ToolTip, peekTip) && AutomationProperties.GetName(panelRail) == peekTip
+                && Equals(panelRail.ToolTip, expandTip) && AutomationProperties.GetName(panelRail) == expandTip
                 && Named<MenuItem>("Menu_ItemSettingsPanel").IsChecked && _main.FindName("Menu_PreviewPane") is null,
-            $"the panel's header toggle says \"{toggleTip}\", its rail \"{peekTip}\" (tooltip and name); its View menu item checked, none for a preview");
+            $"the panel's header toggle says \"{toggleTip}\", its rail \"{expandTip}\" (tooltip and name); its View menu item checked, none for a preview");
         SaveWindowPicture(_main, "liveview-default.png");
 
         // The least window width keeps the open panel and the live column in the window.
         _main.Width = 700; // below any least width: the window takes its MinWidth
         await Settle(1500);
         var outputHost = Named<FrameworkElement>("OutputColumnHost");
-        double outputRight = outputHost.TranslatePoint(new Point(outputHost.ActualWidth, 0), panelBody).X;
-        Check(_main.ActualWidth > 780 && outputHost.ActualWidth >= 200 && outputRight <= 1 && panelBody.IsVisible,
-            $"at the least width ({_main.ActualWidth:0} DIP, MinWidth {_main.MinWidth:0}) the live column ({outputHost.ActualWidth:0} DIP) ends before the panel");
+        // (a079: the panel stands left of the live column)
+        double outputLeft = At(outputHost).Left - At(panelBody).Right, outputRight = At("ClassicFrmMainConsole").Right - At(outputHost).Right;
+        Check(_main.ActualWidth > 780 && outputHost.ActualWidth >= 200 && outputLeft >= -1 && outputRight >= -1 && panelBody.IsVisible,
+            $"at the least width ({_main.ActualWidth:0} DIP, MinWidth {_main.MinWidth:0}) the live column ({outputHost.ActualWidth:0} DIP) begins after the panel ({outputLeft:0.#}) and ends in the window ({outputRight:0.#})");
         SaveWindowPicture(_main, "liveview-narrowest.png");
         _main.Width = 1600;
         await Settle(1000);
@@ -183,7 +187,7 @@ internal static partial class Program
             $"the strip shows the picked row \"{nextTitle.Text}\", its slides above it, its picture too (a076: {stripPicture}; {Strip()}), heading \"{Named<TextBlock>("nextHeading").Text}\"");
         // The title's tooltip: the kind and the preview status with the slide's n/m (a073 D7), as the tooltip shows it (it was
         // empty from a065 to a076: a StringFormat on ToolTip itself, Binding Error 28).
-        string expected = $"{_vm.PreviewPanelSourceText} · {_vm.PreviewPanelStatusText}", position = _vm.PreviewNavigationPositionLabel ?? "";
+        string expected = $"{_vm.PreviewPanelTitleText}\n{_vm.PreviewPanelSourceText} · {_vm.PreviewPanelStatusText}", position = _vm.PreviewNavigationPositionLabel ?? "";
         string tipText = "(no ToolTip)";
         if (nextTitle.ToolTip is ToolTip tip)
         {
@@ -230,7 +234,7 @@ internal static partial class Program
         var livePicture = Named<FrameworkElement>("ClassicOutputHolder");
         Rect PictureBounds() => new(livePicture.TranslatePoint(new Point(0, 0), _main), livePicture.RenderSize);
         var pictureBefore = PictureBounds();
-        Press(panelRail);
+        Press(Named<ButtonBase>("itemSettingsRailTitle")); // (a079: the rail's icon brings the panel back, its title floats the pages)
         await Settle(1000);
         Check(_vm.IsItemSettingsPeekOpen && !_vm.IsItemSettingsPanelShown && panelBody.IsVisible && Named<FrameworkElement>("itemSettingsRail").ActualWidth is > 31 and < 33
                 && PictureBounds() == pictureBefore && !settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown),

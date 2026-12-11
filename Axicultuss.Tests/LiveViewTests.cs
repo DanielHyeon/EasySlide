@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.Windows.Forms;
 using Xunit;
 using Axicultus.Module;
@@ -37,6 +38,16 @@ public class LiveViewTests
     [InlineData(1000, 5, 110, 1600, true, 180, 180)] // the picture would leave the list less than its least
     public void TheLivePictureFitsTheColumnWidth(int height, int splitter, int chrome, int width, bool wide, int least, int expected) =>
         Assert.Equal(expected, FrmMain.FittedOutputLyricsHeight(height, splitter, chrome, width, wide, least));
+
+    // a079: the live list's height kept while the picture is hidden comes back as it was, in step with the column's height
+    // when the window changed meanwhile (as the splitter moves with the picture shown).
+    [Theory]
+    [InlineData(427, 900, 900, 427)]
+    [InlineData(427, 900, 450, 214)]
+    [InlineData(301, 0, 800, 301)] // (no column height known yet)
+    [InlineData(301, 900, 0, 301)] // (closed minimized)
+    public void TheLiveListsHeightComesBackWithThePicture(int lyrics, int columnThen, int column, int expected) =>
+        Assert.Equal(expected, FrmMain.LyricsHeightAt(lyrics, columnThen, column));
 
     // a066: a press outside an open peek closes it and is swallowed with its release and a double click that follows it,
     // so the closing click picks or sends nothing. Inside the peek, or with no peek open, every click passes.
@@ -246,6 +257,29 @@ public class LiveViewTests
     [InlineData(0, 5, "")] // no slide picked yet
     public void TheNextStripShowsThePreviewSlidesPosition(int current, int total, string shown)
         => Assert.Equal(shown, FrmMain.NextSlidePosition(current, total)); // a073 D7
+
+    // a079 2.7: the picture at the open panel's foot.
+    [Theory]
+    [InlineData(1111, 202)] // the panel's width at the output's shape
+    [InlineData(603, 201)] // a third of a low panel
+    [InlineData(480, 80)] // what the other rows and the list's three rows leave
+    [InlineData(410, 0)] // next to nothing: no picture
+    public void ThePanelsPictureGivesWayToTheList(int panel, int height)
+        => Assert.Equal(height, FrmMain.NextPictureHeight(360, new Size(1920, 1080), panel, 180, 220));
+
+    [Theory]
+    [InlineData(1920, 1080, 359, 202)]
+    [InlineData(960, 720, 269, 202)] // a 4:3 deck in the 16:9 box: whole
+    [InlineData(200, 100, 200, 100)] // never larger than it is
+    public void TheStripsPictureFitsItsBoxPixelForPixel(int width, int height, int shownWidth, int shownHeight)
+    {
+        using var picture = new Bitmap(width, height);
+        using (var g = Graphics.FromImage(picture)) g.Clear(Color.White);
+        using var shown = FrmMain.Shrunk(picture, new Size(360, 202));
+        Assert.Equal(new Size(shownWidth, shownHeight), shown.Size);
+        foreach (var corner in new[] { new Point(0, 0), new Point(shown.Width - 1, shown.Height - 1) })
+            Assert.Equal(Color.White.ToArgb(), shown.GetPixel(corner.X, corner.Y).ToArgb()); // no dark or light edge
+    }
 
     // a073 D4 (review): a passage edited from the item settings' edit button goes back to the row the preview came from,
     // whatever row is selected (or none), and to no row when it is gone.

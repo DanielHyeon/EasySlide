@@ -102,17 +102,18 @@ internal static partial class Program
             $"the rail is 32 DIP ({settingsRail.Width} px); nothing clipped ({string.Join("; ", clipped)})");
 
         int buttonHeight = form.LogicalToDeviceUnits(26);
-        int stripMiddle = OnScreen(strip).Top + strip.Height / 2;
+        var row = Field<Panel>(form, "_nextRow")!;
+        int stripMiddle = OnScreen(row).Top + row.Height / 2;
         var offCentre = new[] { nextSend, previousSend }.Where(b => b.Height != buttonHeight || Math.Abs(OnScreen(b).Top + b.Height / 2 - stripMiddle) > 1
                 || b.Parent!.Width < b.Width || b.Width < TextRenderer.MeasureText(b.Text, b.Font).Width || !OnScreen(strip).Contains(OnScreen(b)))
             .Select(b => $"{b.Name} {b.Size} at {OnScreen(b)} in a {b.Parent!.Width} px host (strip {OnScreen(strip)}, middle {stripMiddle})").ToList();
-        bool stripCollapsed = strip.Height == form.LogicalToDeviceUnits(56) && thumb.Visible && OnScreen(strip).Contains(OnScreen(thumb)); // a076: with the slides too
-        bool icons = Icon(settingsToggle) == "panel_right_contract" && Icon(RailButton(settingsRail, "itemSettingsRailOpen")) == "panel_right_expand"
+        bool stripCollapsed = StripInPlace(form) && strip.Height == form.LogicalToDeviceUnits(56) && thumb.Visible && OnScreen(strip).Contains(OnScreen(thumb)); // a076: with the slides too
+        bool icons = Icon(settingsToggle) == "panel_left_contract" && Icon(RailButton(settingsRail, "itemSettingsRailOpen")) == "panel_left_expand"
             && new[] { settingsToggle, RailButton(settingsRail, "itemSettingsRailOpen") }.All(b => b.Image != null && b.Text.Length == 0);
         await Layout(true);
-        bool stripPinned = strip.Height == form.LogicalToDeviceUnits(56) && thumb.Visible && OnScreen(strip).Contains(OnScreen(thumb));
+        bool stripPinned = StripInPlace(form) && row.Height == form.LogicalToDeviceUnits(56) && thumb.Visible && OnScreen(strip).Contains(OnScreen(thumb));
         Ok(offCentre.Count == 0 && stripCollapsed && stripPinned && icons,
-            $"the strip's buttons are 26 DIP, whole and shown, in its middle ({string.Join("; ", offCentre)}); the strip is 56 DIP with its thumbnail (a076), " +
+            $"the strip's buttons are 26 DIP, whole and shown, in its row's middle ({string.Join("; ", offCentre)}); the row is 56 DIP, its picture in the strip (a076; a079: at the open panel's foot), " +
             $"the slides showing, with the panel collapsed ({stripCollapsed}) and pinned ({stripPinned}); the toggles are Fluent icons ({icons})");
 
         // ---- the next item's slides under the live picture (NextSlidesChecks.cs) ----
@@ -152,7 +153,7 @@ internal static partial class Program
         bool listFocused = list.Focused;
         Press(RailButton(settingsRail, "itemSettingsRailFormat"));
         await Settle(500);
-        bool opened = form.PeekOpen && panel.Visible && panel.Dock == DockStyle.None && panel.Right == settingsRail.Left
+        bool opened = form.PeekOpen && panel.Visible && panel.Dock == DockStyle.None && panel.Left == settingsRail.Right // (a079: right of its rail)
             && Field<RadioButton>(form, "IndradioButtonFormat")!.Checked && Icon(settingsToggle) == "pin"
             && (router.InPeek() || Form.ActiveForm != form); // (the hook's guard holds while the main window is the active one)
         bool unmoved = OnScreen(holder) == pictureAt && OnScreen(lyrics) == lyricsAt;
@@ -173,7 +174,7 @@ internal static partial class Program
             form.MoveToSlide(Gf.OutputItem, KeyDirection.FirstOne);
             await Settle(300);
         }
-        Press(RailButton(settingsRail, "itemSettingsRailOpen"));
+        Press(Field<Panel>(form, "_settingsRailTitle")!); // (a079: the rail's icon brings the panel back, its title floats it)
         await Settle(400);
         bool reopened = form.PeekOpen;
         int slideBefore = Gf.OutputItem.CurSlide;
@@ -196,16 +197,16 @@ internal static partial class Program
         // ---- the panel's pin (saved) ----
         Step("liveview peek pin");
         await Layout(false);
-        Press(RailButton(settingsRail, "itemSettingsRailOpen"));
+        Press(Field<Panel>(form, "_settingsRailTitle")!);
         await Settle(400);
         Press(settingsToggle);
         await Settle(500);
         Call(form, "SaveLiveViewState");
         var area = panel.Parent!;
-        bool panelPinned = form.ItemSettingsShown && !form.PeekOpen && panel.Visible && panel.Dock == DockStyle.Right && panel.Right == area.ClientSize.Width
-            && panes.Right <= panel.Left && RegUtil.GetRegValue("settings", "ItemSettingsPanelShown", 0) == 1;
+        bool panelPinned = form.ItemSettingsShown && !form.PeekOpen && panel.Visible && panel.Dock == DockStyle.Left && panel.Left == 0
+            && panes.Left >= panel.Right && RegUtil.GetRegValue("settings", "ItemSettingsPanelShown", 0) == 1;
         GalleryShot(form, "FrmMain-a066-pinned", "a066: the panel pinned again from its peek");
-        Ok(panelPinned, $"the panel's pin docks it at the right edge again, saved ({panelPinned}: panel {panel.Left}-{panel.Right} of {area.ClientSize.Width}, panes end {panes.Right})");
+        Ok(panelPinned, $"the panel's pin docks it left of the live column again, saved ({panelPinned}: panel {panel.Left}-{panel.Right} of {area.ClientSize.Width}, the live column from {panes.Left})");
 
         // ---- 3.1, 4.1, 4.2: the live mark on the rail and "live now" in the strip ----
         Step("liveview live now");
@@ -215,18 +216,18 @@ internal static partial class Program
         Call(form, "RefreshLiveView");
         bool railLive = Field<bool>(form, "_previewIsLive");
         A077Header(form, true);
-        bool liveNow = nextHead.Text.StartsWith("지금 송출 중") && nextSend.Text == "다시 송출 (F11)" && railLive;
+        bool liveNow = nextHead.Text.StartsWith("지금 송출 중") && nextSend.AccessibleName == "다시 송출 (F11)" && railLive;
         GalleryShot(form, "FrmMain-a066-live-collapsed", "a066: the preview item is live: band and word on the rail, 'live now' in the strip (panel collapsed, one row)");
         string slidesLive = Field<string>(form, "_nextSlidesKey") ?? "";
         Pick(2);
         await Settle(click + 500);
         Call(form, "RefreshLiveView");
         string slidesNext = Field<string>(form, "_nextSlidesKey") ?? "";
-        bool next = nextHead.Text.StartsWith("다음") && nextSend.Text == "다음 송출 (F11)" && !Field<bool>(form, "_previewIsLive");
+        bool next = nextHead.Text.StartsWith("다음") && nextSend.AccessibleName == "다음 송출 (F11)" && !Field<bool>(form, "_previewIsLive");
         A077Header(form, false);
         GalleryShot(form, "FrmMain-a066-next-collapsed", "a066: another item picked: 'next' in the strip, no live mark (panel collapsed, one row)");
         Ok(liveNow && next && slidesLive.Length > 0 && slidesNext.Length > 0 && slidesNext != slidesLive,
-            $"the live item: '{(liveNow ? "지금 송출 중" : nextHead.Text)}', the rail marked ({railLive}); another item: '{nextHead.Text}' '{nextSend.Text}' ({next}); " +
+            $"the live item: '{(liveNow ? "지금 송출 중" : nextHead.Text)}', the rail marked ({railLive}); another item: '{nextHead.Text}' '{nextSend.AccessibleName}' ({next}); " +
             $"the slides under the live picture follow the preview ({slidesLive} -> {slidesNext})");
 
         // ---- 5.1: the live line's bar, the picked line light ----

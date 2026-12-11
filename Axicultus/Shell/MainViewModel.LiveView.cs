@@ -45,6 +45,14 @@ public sealed partial class MainViewModel
     // a077: View > slides row (off at first, saved): off, no row, no grip, nothing drawn.
     [ObservableProperty] private bool _isSlidesRowOn;
 
+    // a079: the live tab's big picture (shown at first, saved), hidden and shown by the button over it.
+    [ObservableProperty] private bool _isLivePictureShown = true;
+
+    partial void OnIsLivePictureShownChanged(bool value)
+    {
+        if (!_isApplyingOperationalSettings) _settings.Set(AxicultusSettingKeys.MainLivePictureShown, value);
+    }
+
     partial void OnIsSlidesRowOnChanged(bool value)
     {
         if (!_isApplyingOperationalSettings) _settings.Set(AxicultusSettingKeys.MainSlidesRowShown, value);
@@ -132,6 +140,7 @@ public sealed partial class MainViewModel
         IsItemSettingsPanelShown = _settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown);
         NextSlideRows = _settings.Get(AxicultusSettingKeys.MainNextSlideRows);
         IsSlidesRowOn = _settings.Get(AxicultusSettingKeys.MainSlidesRowShown);
+        IsLivePictureShown = _settings.Get(AxicultusSettingKeys.MainLivePictureShown);
     }
 
     /// <summary>
@@ -164,6 +173,9 @@ public sealed partial class MainViewModel
     /// <summary>The strip's F11 button: "Send again (F11)" when the preview item is already live, else "Next send (F11)".</summary>
     public string NextSendButtonText => UiText.Get("MainWindow", IsPreviewItemInOutput ? "SendAgainButton" : "NextSendButton");
 
+    /// <summary>a079: its icon (ModernIcons): the live item sent again looks different from the next one.</summary>
+    public string NextSendButtonIcon => IsPreviewItemInOutput ? "arrow_repeat_all" : "next";
+
     /// <summary>a073 D4: the item settings header's edit button edits the selected order row only (as the worship order's
     /// edit button); a preview from the library, a search or the Bible tab is no row of the list.</summary>
     public bool CanEditPreviewItem => _sourcePreviewItem is null && SelectedItem is not null;
@@ -176,6 +188,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(NextStripHeading));
         OnPropertyChanged(nameof(ItemSettingsHeading));
         OnPropertyChanged(nameof(NextSendButtonText));
+        OnPropertyChanged(nameof(NextSendButtonIcon));
     }
 
     /// <summary>The songs are read again at the next search (the search box opened anew).</summary>

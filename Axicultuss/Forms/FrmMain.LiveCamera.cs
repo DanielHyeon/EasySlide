@@ -49,7 +49,8 @@ public partial class FrmMain
         button.Click += (_, _) => Guard("turn the live camera on or off", ToggleLiveCamera);
         toolTip1.SetToolTip(button, UiText.Get(nameof(FrmMain), "LiveCameraTip"));
         panel10.Controls.Add(button);
-        panel10.Controls.SetChildIndex(button, 0); // (docked last: left of the black screen button)
+        panel10.Controls.SetChildIndex(button, 0); // (docked last of the icons: left of the black screen button)
+        PlaceLivePictureButton();
         if (IsModernUiActive) StyleLiveToggle(button);
 
         void StatusChanged() { if (!IsDisposed) SetStatusBarMediaTimings(); }

@@ -25,9 +25,13 @@ public class ModernIconSourceTests
     [Theory]
     [InlineData("chevron_left")]
     [InlineData("chevron_right")]
-    [InlineData("panel_right_contract")]
-    [InlineData("panel_right_expand")]
+    [InlineData("panel_left_contract")]
+    [InlineData("panel_left_expand")]
     [InlineData("pin")]
+    [InlineData("previous")] // a079: the next strip's send buttons
+    [InlineData("next")]
+    [InlineData("arrow_repeat_all")]
+    [InlineData("image")] // and the live picture's
     public void TheLiveViewToggleIconsRenderAt16And20(string name)
     {
         foreach (int size in new[] { 16, 20 })

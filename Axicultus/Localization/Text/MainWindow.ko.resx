@@ -207,7 +207,7 @@
   <data name="Loop" xml:space="preserve"><value>반복</value></data>
   <data name="MediaFolder" xml:space="preserve"><value>미디어 폴더</value></data>
   <data name="SessionNotes" xml:space="preserve"><value>세션 노트</value></data>
-  <data name="ViewTextTip" xml:space="preserve"><value>텍스트 보기</value></data>
+  <data name="ItemPreviewTab" xml:space="preserve"><value>미리보기</value></data>
   <data name="Set" xml:space="preserve"><value>서식</value></data>
   <data name="FormatSettingsTip" xml:space="preserve"><value>서식 설정</value></data>
   <data name="Info" xml:space="preserve"><value>정보</value></data>
@@ -452,14 +452,17 @@
   <data name="NextSendButton" xml:space="preserve"><value>다음 송출 (F11)</value></data>
   <data name="SettingsHeadNext" xml:space="preserve"><value>다음 송출(F11) · {0}</value></data>
   <data name="SettingsHeadLive" xml:space="preserve"><value>지금 송출 중 · {0}</value></data>
-  <data name="PreviousSendButton" xml:space="preserve"><value>◂ 이전 송출 (Shift+F11)</value></data>
+  <data name="PreviousSendButton" xml:space="preserve"><value>이전 송출 (Shift+F11)</value></data>
   <data name="SendWaysTip" xml:space="preserve"><value>다른 송출 방식</value></data>
   <data name="EditItemTip" xml:space="preserve"><value>이 항목 편집</value></data>
+  <data name="ItemSettingsExpandTip" xml:space="preserve"><value>항목 설정 패널 펼치기</value></data>
   <data name="ItemSettingsPeekTip" xml:space="preserve"><value>항목 설정 덮어 보기 (고정: Ctrl+])</value></data>
   <data name="PeekPinTip" xml:space="preserve"><value>고정해서 펼치기</value></data>
   <data name="RailLive" xml:space="preserve"><value>라이브</value></data>
   <data name="NowLiveLabel" xml:space="preserve"><value>지금 송출 중</value></data>
   <data name="SendAgainButton" xml:space="preserve"><value>다시 송출 (F11)</value></data>
+  <data name="LivePictureHide" xml:space="preserve"><value>송출 그림 숨기기</value></data>
+  <data name="LivePictureShow" xml:space="preserve"><value>송출 그림 펼치기</value></data>
   <data name="NextSlidesGripTip" xml:space="preserve"><value>끌어 올리면 슬라이드 두 줄, 끌어 내리면 한 줄(두 번 눌러도 전환)</value></data>
   <data name="NextSlidesName" xml:space="preserve"><value>다음 항목의 슬라이드</value></data>
   <data name="UnifiedSearchPlaceholder" xml:space="preserve"><value>통합 검색 — 곡 · 성경 · 예배 순서 (Ctrl+K)</value></data>

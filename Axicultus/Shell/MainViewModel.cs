@@ -1019,7 +1019,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public ImageSource? PreviewVisualSource
         => PreviewItem is not null && IsPowerPointItem(PreviewItem)
-            ? PreviewDeckRead ? PowerPoint.PreviewImage : null
+            ? PreviewDeckRead && (PowerPoint.SlideBeingDrawn(PreviewItem.ContentPath) ?? PowerPoint.SlideNumber) == PowerPoint.SlideNumber ? PowerPoint.PreviewImage : null
             : PreviewItem?.PreviewSource;
 
     public Rendering.ImageFillMode PreviewVisualFillMode
@@ -5627,7 +5627,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private int _itemContentGeneration;
 
-    public async Task ApplySelectedItemContentAsync(LiveQueueItem? item)
+    // deckSlide: the slide a deck is shown at (its row's own, or the first, when null).
+    public async Task ApplySelectedItemContentAsync(LiveQueueItem? item, int? deckSlide = null)
     {
         // fire-and-forget(OnSelectedItemChanged)로 호출되므로 예외가 새면 unobserved 가 된다.
         // 안전 불변식을 호출 메서드 안에서 봉인.
@@ -5637,9 +5638,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var generation = ++_itemContentGeneration;
             if (item is { Kind: LiveItemKinds.PowerPoint, ContentPath: { Length: > 0 } pptPath })
             {
-                var slide = item.SlideNumber <= 0 ? 1 : item.SlideNumber;
+                var slide = deckSlide ?? (item.SlideNumber <= 0 ? 1 : item.SlideNumber);
                 var (renderWidth, renderHeight) = ResolvePptRenderSize();
-                await PowerPoint.LoadAsync(pptPath, slide, renderWidth, renderHeight).ConfigureAwait(true);
+                if (await PowerPoint.LoadAsync(pptPath, slide, renderWidth, renderHeight).ConfigureAwait(true) == Rendering.PowerPointLoadResult.Failed && deckSlide is > 1)
+                    await PowerPoint.LoadAsync(pptPath, 1, renderWidth, renderHeight).ConfigureAwait(true); // (saved with fewer slides meanwhile)
                 // A slow deck render must not unload the media of an item selected in the meantime.
                 if (generation != _itemContentGeneration) return;
 
@@ -6246,7 +6248,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // 렌더하고 그 외는 PowerPoint.Clear 하므로, 별칭 항목까지 재실행하면 미리보기가 비워짐).
         if (_output.Current.IsOpen && SelectedItem is { Kind: LiveItemKinds.PowerPoint })
         {
-            _ = ApplySelectedItemContentAsync(SelectedItem);
+            // (a079: at the slide picked in the preview: a send that opens the output went out at the first one)
+            int? picked = PowerPoint.SlideBeingDrawn(SelectedItem.ContentPath)
+                ?? (PowerPoint.SlideNumber > 0 && string.Equals(PowerPoint.LoadedContentPath, SelectedItem.ContentPath, StringComparison.OrdinalIgnoreCase) ? PowerPoint.SlideNumber : null);
+            _ = ApplySelectedItemContentAsync(SelectedItem, picked);
         }
     }
 
@@ -6305,8 +6310,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        await ShowPreviewDeckSlideAsync(path, target).ConfigureAwait(true);
+    }
+
+    // a079: at once from the deck's thumbnails when they hold it (the strip's large picture and n/m follow the pick, and a send
+    // right after it goes out at that slide), then drawn at the preview's size over it; else shown once it is drawn.
+    private async Task ShowPreviewDeckSlideAsync(string path, int target)
+    {
         var (width, height) = ResolvePptRenderSize();
-        await PowerPoint.LoadAsync(path, target, width, height).ConfigureAwait(true);
+        var shown = PowerPoint.TryShowThumbnail(path, target) ? PowerPoint.LoadedSourceVersion : null;
+        await PowerPoint.LoadAsync(path, target, width, height, expectedVersion: shown).ConfigureAwait(true);
         EnsurePowerPointThumbnails(PowerPoint, path);
 
         NotifyCommandStates();
@@ -6966,7 +6979,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // PPT 미리보기 VM 의 상태/슬라이드 변화에 슬라이드 이동 커맨드 활성 상태를 동기화.
     private void OnPowerPointPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(PowerPoint.PreviewImage) or nameof(PowerPoint.State)) // (its deck is known once it is Ready)
+        if (e.PropertyName is nameof(PowerPoint.PreviewImage) or nameof(PowerPoint.State) or nameof(PowerPoint.AskedSlide)) // (its deck is known once it is Ready)
         {
             OnPropertyChanged(nameof(PreviewVisualSource));
             OnPropertyChanged(nameof(HasPreviewVisualSource));
@@ -6974,6 +6987,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         if (e.PropertyName is nameof(PowerPoint.State)
+            or nameof(PowerPoint.AskedSlide)
             or nameof(PowerPoint.SlideNumber)
             or nameof(PowerPoint.SlideCount)
             or nameof(PowerPoint.PreviewImage))
@@ -7159,6 +7173,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         RefreshHiddenOutputPayload(item, MainCommandIds.LivePreviewToOutput);
+        _ = DrawOutputDeckAsync(item);
         StatusText = UiText.Format("MainViewModel", "OutputReady", item.Title);
         NotifyCommandStates();
     }
@@ -7179,6 +7194,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         else
         {
             RefreshHiddenOutputPayload(item, MainCommandIds.LivePreviewToOutput);
+            _ = DrawOutputDeckAsync(item);
         }
 
         var next = fromSource ? BringSelectedRowBackToPreview() : MovePreviewSelectionToNext(item);
@@ -7222,6 +7238,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         RefreshHiddenOutputPayload(item, commandId);
+        _ = DrawOutputDeckAsync(item);
         StatusText = UiText.Format("MainViewModel", "OutputReady", item.Title);
         NotifyCommandStates();
     }
@@ -7229,7 +7246,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task PreviewToLiveAsync()
     {
         bool fromSource = IsNonOrderPreview;
-        var item = PrepareOutputFromPreview();
+        var item = PrepareOutputFromPreview(starts: true);
         await PreviewToLiveAsync(item).ConfigureAwait(true);
         if (fromSource && item is not null) BringSelectedRowBackToPreview();
     }
@@ -7301,40 +7318,56 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var prepared = PrepareOutputFromItem(item);
+        // a079: a double click on the row starts the item, at its first slide, whatever slide was picked in the preview; the
+        // preview goes there with it, so its picture is what goes out (FrmMain loads the preview again on the row's click).
+        if (goLive && ReferenceEquals(SelectedItem, item)) // (another row may have been picked meanwhile: its preview is left)
+        {
+            LyricsPageIndex = 0;
+            if (IsPowerPointItem(item) && item.ContentPath is { Length: > 0 } file
+                && (PowerPoint.State == Rendering.PowerPointPreviewState.Rendering || PreviewDeckRead) && PowerPoint.AskedSlide != 1)
+            {
+                // Waited for only a moment, for its picture in the output: the deck goes out at slide 1, drawn by then or not.
+                var drawn = ShowPreviewDeckSlideAsync(file, 1);
+                if (PowerPoint.State != Rendering.PowerPointPreviewState.Ready) await Task.WhenAny(drawn, Task.Delay(2000)).ConfigureAwait(true);
+            }
+        }
+
+        var prepared = PrepareOutputFromItem(item, goLive);
         if (goLive || _session.Current.State is LiveState.Active or LiveState.Hidden)
         {
             await PreviewToLiveAsync(prepared).ConfigureAwait(true);
             return;
         }
 
-        // A deck sent before its preview was drawn (a double-click): the panel draws it itself.
-        if (IsPowerPointItem(prepared) && prepared.ContentPath is { Length: > 0 } deck
-            && OutputPowerPoint.State != Rendering.PowerPointPreviewState.Ready)
-        {
-            var (width, height) = ResolvePptRenderSize();
-            await OutputPowerPoint.LoadAsync(deck, Math.Max(1, prepared.SlideNumber), width, height).ConfigureAwait(true);
-            if (!ReferenceEquals(OutputItem, prepared)) return; // another item was sent meanwhile
-            EnsurePowerPointThumbnails(OutputPowerPoint, deck);
-        }
+        if (!await DrawOutputDeckAsync(prepared).ConfigureAwait(true)) return;
 
         StatusText = UiText.Format("MainViewModel", "OutputReady", prepared.Title);
         NotifyCommandStates();
+    }
+
+    // A deck sent before its preview was drawn (a double-click, F8 right after a pick), the output off: the panel draws it
+    // itself. False when another item was sent meanwhile.
+    private async Task<bool> DrawOutputDeckAsync(LiveQueueItem prepared)
+    {
+        if (_session.Current.State != LiveState.Off || !IsPowerPointItem(prepared) || prepared.ContentPath is not { Length: > 0 } deck
+            || OutputPowerPoint.State == Rendering.PowerPointPreviewState.Ready) return true;
+        var (width, height) = ResolvePptRenderSize();
+        await OutputPowerPoint.LoadAsync(deck, Math.Max(1, prepared.SlideNumber), width, height).ConfigureAwait(true);
+        if (!ReferenceEquals(OutputItem, prepared)) return false;
+        EnsurePowerPointThumbnails(OutputPowerPoint, deck);
+        return true;
     }
 
     private bool CanPreviewToLive()
         => CanCopyPreviewToOutput();
 
     private void PublishOutputItemAtPreviewPage(LiveQueueItem item, string commandId)
-        => PublishOutputItem(item, commandId, GetPreviewLyricsPageIndex(item));
-
-    private int GetPreviewLyricsPageIndex(LiveQueueItem item)
-        => ReferenceEquals(item, SelectedItem)
-            ? LyricsPageIndex
-            : item.LyricsPageIndex;
+        => PublishOutputItem(item, commandId, LyricsPageIndex);
 
     // page: the page an item move opens (FrmMain.MoveToOutputItem opens the item on the page it names, whatever
-    // the output shows); null for a copy of the preview, which brings the preview's page.
+    // the output shows); null for a copy of the preview, which brings the preview's page (a079: for every item. Asked
+    // whether the copy was the selected row itself, a library song, copied with its folder's layout, and a preview that is
+    // no order row opened on their first page).
     private bool RefreshHiddenOutputPayload(LiveQueueItem item, string commandId, int? page = null)
     {
         if (_session.Current.State != LiveState.Hidden)
@@ -7344,9 +7377,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         var monitorName = _output.Current.Display?.Name ?? OutputDisplay.PrimaryFallback.Name;
         var prepared = PrepareOutputFromSource(item);
-        var lyricsPageIndex = page ?? (ReferenceEquals(item, SelectedItem)
-            ? LyricsPageIndex
-            : prepared.LyricsPageIndex);
+        var lyricsPageIndex = page ?? LyricsPageIndex;
         var projection = prepared with { LyricsPageIndex = lyricsPageIndex };
         if (IsPowerPointItem(prepared) && OutputPowerPoint.SlideNumber > 0)
         {
@@ -7378,7 +7409,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    private LiveQueueItem? PrepareOutputFromPreview()
+    // starts: the show starts with it (it takes the page itself); else, with the output off, the output panel shows it.
+    private LiveQueueItem? PrepareOutputFromPreview(bool starts = false)
     {
         if (PreviewItem is not { } item)
         {
@@ -7387,15 +7419,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return null;
         }
 
-        return PrepareOutputFromItem(item);
+        return PrepareOutputFromItem(item, starts);
     }
 
-    private LiveQueueItem PrepareOutputFromItem(LiveQueueItem item)
+    private LiveQueueItem PrepareOutputFromItem(LiveQueueItem item, bool starts)
     {
-        var prepared = PrepareOutputFromSource(item);
+        var prepared = AtPreviewSlide(PrepareOutputFromSource(item), starts);
         OutputItem = prepared;
         PrepareOutputPowerPointForPublish(prepared);
         return prepared;
+    }
+
+    // a079: the preview's item as it goes out, at the slide picked in it, where what follows does not take it from the preview
+    // itself: a deck's slide still being drawn, and with the output off, where the output panel shows the item's own page.
+    private LiveQueueItem AtPreviewSlide(LiveQueueItem item, bool starts)
+    {
+        if (IsPowerPointItem(item)) return PowerPoint.SlideBeingDrawn(item.ContentPath) is { } slide ? item with { SlideNumber = slide } : item;
+        return !starts && _session.Current.State == LiveState.Off && IsLyricsPaginated(item) && item.LyricsPageIndex != LyricsPageIndex ? item with { LyricsPageIndex = LyricsPageIndex } : item;
     }
 
     private LiveQueueItem? MovePreviewSelectionToNext(LiveQueueItem copiedItem)
@@ -8754,13 +8794,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (RefuseWhileShowCloses() || RefuseDisabledOutput()) return;
         var display = EnsureLiveOutputDisplay();
         var prepared = PrepareOutputFromSource(item);
+        prepared = AtPreviewSlide(prepared, starts: true);
         OutputItem = prepared;
         SetLiveItemId(prepared.Id); // Output 전용 이동/상태 표시가 참조할 live 항목 기록.
         PrepareOutputPowerPointForPublish(prepared);
         // 새 곡을 송출하면 조옮김을 원조(0)로 초기화 — 각 곡이 작성된 키에서 시작하도록(절·슬라이드 이동은 유지).
         LiveTransposeSemitones = 0;
         // 가사 항목이면 현재 절 인덱스를 투영에 얹는다(절 단위 페이지네이션 — PR B).
-        var projection = prepared with { LyricsPageIndex = GetPreviewLyricsPageIndex(item) };
+        var projection = prepared with { LyricsPageIndex = LyricsPageIndex };
         if (!await PublishLiveProjectionAsync(projection, display).ConfigureAwait(true))
         {
             return;
@@ -9938,7 +9979,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             var ppt = powerPoint ?? PowerPoint;
             var count = ppt.SlideCount;
-            var current = ppt.SlideNumber;
+            var current = ppt.SlideBeingDrawn(item.ContentPath) ?? ppt.SlideNumber; // (n/m follows the pick at once: a079)
             return count > 1 && current >= 1 ? $"{current}/{count}" : string.Empty;
         }
 

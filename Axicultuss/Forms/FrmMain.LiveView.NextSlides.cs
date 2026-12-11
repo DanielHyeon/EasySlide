@@ -761,7 +761,7 @@ public partial class FrmMain
     // The slide drawn as the preview draws it (ShowSlide: ShowDBSlide), at the output's size, from the copy, its layers
     // shrunk as the output combines them (NextSlideThumbnail, a074); saved at twice the thumbnail's width (the canvas's
     // raster), and at least 320 DIP for the big picture on a hover (a073 D6). "" (and no picture) when nothing was drawn.
-    private (string Path, Bitmap Picture) DrawSlidePicture(NextSlidesJob job, int slide)
+    private (string Path, Bitmap Picture) DrawSlidePicture(NextSlidesJob job, int slide, int exactWidth = 0)
     {
         var item = job.Item;
         var screen = job.Screen;
@@ -781,7 +781,7 @@ public partial class FrmMain
         if (!drawn || screen.NewBackgroundPicture is not Image background || background.Width < 1 || background.Height < 1
             || screen.NewTextImage is not Bitmap text || screen.NewPanelImage is not Bitmap panel) return ("", null);
         // (a job drawn ahead sizes for the output's shape: the preview's row may be a deck's of another shape)
-        int width = Math.Min(background.Width, Math.Max(LogicalToDeviceUnits(320), 2 * (job.Ahead ? NextSlideSize(OutputSlideSize()) : _nextSlideSize).Width));
+        int width = Math.Min(background.Width, exactWidth > 0 ? exactWidth : Math.Max(LogicalToDeviceUnits(320), 2 * (job.Ahead ? NextSlideSize(OutputSlideSize()) : _nextSlideSize).Width));
         int height = Math.Max(1, (int)((long)width * background.Height / background.Width));
         string path = $"{Gf.SessionTempPath}~NextSlide{job.Entry.Serial}-{slide}.jpg";
         if (screen.LiveCamOnShowAtGo)
@@ -813,18 +813,20 @@ public partial class FrmMain
         return _unsavedNextSlides.Count > 0;
     }
 
-    /// <summary>a076: the next strip's picture, the preview slide as the next slides show it (a copy, at most twice the strip's
-    /// width): drawn there (in memory or its file), a PowerPoint item's exported picture, or, with no slides row (the songbook),
+    /// <summary>a076: the next strip's picture, the preview slide as the next slides show it (a copy at the size it is shown
+    /// at): drawn there (in memory or its file), a PowerPoint item's exported picture, or, with no slides row (the songbook),
     /// or when the row could not draw it, drawn here as the slides row draws it (tried NextSlideTries times). Pending (null)
     /// while it is not drawn yet; null for no item or one without slides.</summary>
-    private Bitmap NextStripPicture(SongSettings preview, int stripWidth, out bool pending)
+    private Bitmap NextStripPicture(SongSettings preview, Size box, out bool pending)
     {
-        pending = false;
-        if (NextSlidesKey(preview) == "") return null;
-        int index = Math.Clamp(preview.CurSlide, 1, preview.TotalSlides) - 1, width = Math.Max(2, 2 * stripWidth);
+        pending = _stripSoft = false;
+        if (NextSlidesKey(preview) == "" || box.Width < 1 || box.Height < 1) return null;
+        int index = Math.Clamp(preview.CurSlide, 1, preview.TotalSlides) - 1;
+        Bitmap fromRow = null;
         if (preview.Type == "P")
         {
-            var exported = ReadStripPicture(SlideImageManifest.ImagePath(Gf.PreviewSlideImages.FullPath, index + 1), width);
+            _stripFileTime = StripFileTime(preview);
+            var exported = ReadStripPicture(SlideImageManifest.ImagePath(Gf.PreviewSlideImages.FullPath, index + 1), box);
             pending = exported == null; // (exported while the item loads)
             return exported;
         }
@@ -836,46 +838,63 @@ public partial class FrmMain
                 pending = true;
                 return null;
             }
-            if (UnsavedPicture(index) is Bitmap drawn) return Shrunk(drawn, width);
-            if (_nextSlidePaths[index] != "")
+            bool filling = _nextSlidesJob is { Ahead: false };
+            if (UnsavedPicture(index) is Bitmap drawn) fromRow = Shrunk(drawn, box);
+            else if (_nextSlidePaths[index] != "")
             {
-                var saved = ReadStripPicture(_nextSlidePaths[index], width);
-                pending = saved == null; // (being written)
-                return saved;
+                fromRow = ReadStripPicture(_nextSlidePaths[index], box);
+                if (fromRow == null) // (being written)
+                {
+                    pending = true;
+                    return null;
+                }
             }
-            if (_nextSlidesJob is { Ahead: false }) // (the row tries it again itself)
+            else if (filling) // (the row tries it again itself)
             {
                 pending = true;
                 return null;
             }
+            // The row's is sharp enough for the small picture; the large one is drawn on its own when the row has its slides.
+            bool large = box.Width > LogicalToDeviceUnits(160);
+            if (fromRow != null && (!large || filling))
+            {
+                _stripSoft = large;
+                return fromRow;
+            }
         }
-        if (_drawingNextSlide || _nextGuard.Running || _previousGuard.Running)
+        if (_drawingNextSlide || _nextGuard.Running || _previousGuard.Running || IdleWork.InputWaiting())
         {
-            pending = true;
-            return null;
+            _stripSoft = fromRow != null;
+            pending = fromRow == null;
+            return fromRow;
         }
         _drawingNextSlide = true;
         try
         {
             using var job = new NextSlidesJob(new NextSlidesEntry("", 0, []), preview.CopyForDrawing(), new NextSlidesTimes());
-            using Bitmap picture = DrawSlidePicture(job, index + 1).Picture;
-            if (picture != null) return Shrunk(picture, width);
+            using Bitmap picture = DrawSlidePicture(job, index + 1, 2 * box.Width).Picture; // (its layers are shrunk bilinear: sharper in two steps)
+            if (picture != null)
+            {
+                fromRow?.Dispose();
+                return Shrunk(picture, box);
+            }
         }
         catch (Exception error) { WriteDebugLogThrottled("draw the next strip's picture", error); }
         finally { _drawingNextSlide = false; }
+        if (fromRow != null) return fromRow;
         pending = ++_stripTries < NextSlideTries; // (then the strip's background, until RefreshStripPicture's key changes)
         return null;
     }
 
     // A slide picture's file read without a lock (the cache deletes it) and shrunk; null for none, the blank or a bad file.
-    private Bitmap ReadStripPicture(string path, int width)
+    private Bitmap ReadStripPicture(string path, Size box)
     {
         if (string.IsNullOrEmpty(path) || path == _blankSlide || !File.Exists(path)) return null;
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var read = Image.FromStream(stream);
-            return Shrunk(read, width);
+            return Shrunk(read, box);
         }
         catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException)
         {
@@ -883,10 +902,23 @@ public partial class FrmMain
         }
     }
 
-    private static Bitmap Shrunk(Image picture, int width)
+    // When the preview slide's exported picture was written (a deck may be exported again after it loaded).
+    private static DateTime StripFileTime(SongSettings preview) =>
+        File.GetLastWriteTimeUtc(SlideImageManifest.ImagePath(Gf.PreviewSlideImages.FullPath, Math.Clamp(preview.CurSlide, 1, Math.Max(1, preview.TotalSlides))));
+
+    // A copy that fits the box, never larger than the picture (a079: shown pixel for pixel, so shrunk well).
+    internal static Bitmap Shrunk(Image picture, Size box)
     {
-        width = Math.Min(width, picture.Width);
-        return new Bitmap(picture, width, Math.Max(1, (int)((long)width * picture.Height / Math.Max(1, picture.Width))));
+        double scale = Math.Min(1, Math.Min((double)box.Width / picture.Width, (double)box.Height / picture.Height));
+        int width = Math.Max(1, (int)Math.Round(picture.Width * scale)), height = Math.Max(1, (int)Math.Round(picture.Height * scale));
+        var small = new Bitmap(width, height, PixelFormat.Format24bppRgb);
+        using var g = Graphics.FromImage(small);
+        using var edges = new ImageAttributes();
+        edges.SetWrapMode(System.Drawing.Drawing2D.WrapMode.TileFlipXY); // (no light line at the edges)
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+        g.DrawImage(picture, new Rectangle(0, 0, width, height), 0, 0, picture.Width, picture.Height, GraphicsUnit.Pixel, edges);
+        return small;
     }
 
     // The preview item's slide picture not saved yet (shown from memory), or null.

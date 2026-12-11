@@ -177,6 +177,8 @@ internal static partial class Program
         ["sharedb"] = () => SharedListPhase(true),
         ["a077set"] = A077Set,
         ["a077kept"] = A077Kept, // (the next run, with -KeepState)
+        ["a079set"] = A079Set,
+        ["a079kept"] = A079Kept, // (the next run, with -KeepState)
     };
 
     [STAThread]
@@ -1391,7 +1393,7 @@ internal static partial class Program
         {
             if (!(host.IsVisible && grip.IsVisible && scroll.IsVisible && strip.IsVisible)) return false;
             Rect h = OnWindow(host), g = OnWindow(grip), s = OnWindow(scroll), n = OnWindow(strip);
-            return Math.Abs(h.Bottom - g.Top) < 1 && Math.Abs(g.Bottom - s.Top) < 1 && Math.Abs(s.Bottom - n.Top) < 1;
+            return Math.Abs(h.Bottom - g.Top) < 1 && Math.Abs(g.Bottom - s.Top) < 1 && Math.Abs(s.Bottom - SlidesFoot()) < 1 && n.Height > 50;
         }
         string Rows() => $"tab {OnWindow(host)}, grip {(grip.IsVisible ? OnWindow(grip) : "hidden")}, slides {(scroll.IsVisible ? OnWindow(scroll) : "hidden")}, " +
             $"strip {OnWindow(strip)}, strip picture {thumb.IsVisible}";
