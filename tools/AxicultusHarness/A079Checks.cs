@@ -593,6 +593,7 @@ internal static partial class Program
                 A079TextOnBars(name);
                 _vm.IsItemSettingsPanelShown = false;
                 await Idle(600);
+                if (colours == ColorTheme.Light) GalleryCrop("nextStrip", "crop-strip-folded", "a079: the next strip under the live column, the panel folded, twice its size");
                 A079TextOnBars(name + ", the panel folded");
                 GalleryShot(_main, "MainWindow-a079-folded-" + name, "a079: the main window, the panel folded, " + name);
                 _vm.IsItemSettingsPanelShown = true;
