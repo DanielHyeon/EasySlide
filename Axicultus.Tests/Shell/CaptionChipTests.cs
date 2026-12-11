@@ -101,7 +101,7 @@ public sealed partial class CaptionConsoleTests
             sdk.Report(new(AtemState.Connected));
             await until(() => sdk.HoldNextOnAir == null, "setting up");
             await Pump(console, 100);
-            Assert.Equal((ChipState.Unused, Chip("PoolWaits")), (console.KeyChip.State, console.KeyChip.Detail));
+            Assert.Equal((ChipState.Unused, Chip("PoolSettingUp")), (console.KeyChip.State, console.KeyChip.Detail));
             hold.SetResult();
             await until(() => console.KeyChip.State == ChipState.Ok, "set up: green");
         });

@@ -221,7 +221,7 @@ public class LiveViewTests
         item.Type = "M";
         Assert.Equal("", FrmMain.NextSlidesKey(item));
         item.UseDefaultFormat = false; // (but a media item with a background picture of its own shows it)
-        item.Format.BackgroundPicture = typeof(FrmMain).Assembly.Location;
+        item.Format.BackgroundPicture = @"C:\a078\cover.jpg";
         Assert.NotEqual("", FrmMain.NextSlidesKey(item));
         item.Type = "D";
         item.TotalSlides = 0;

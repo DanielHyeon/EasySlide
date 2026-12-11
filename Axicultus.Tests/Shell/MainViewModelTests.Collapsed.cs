@@ -53,6 +53,12 @@ public partial class MainViewModelTests
         sut.HasNextPicture.Should().BeTrue();
         sut.SelectedItem = new LiveQueueItem("media:1", "video", LiveItemKinds.Media);
         sut.HasNextPicture.Should().BeFalse();
+        // (a078) but one with a background picture of its own shows that, while its own format is on.
+        var own = new LiveQueueItem("media:2", "music", LiveItemKinds.Media) { FormatData = Axicultus.Wpf.Library.SongFormatData.WithBackgroundPath(null, @"C:\a078\cover.jpg") };
+        sut.SelectedItem = own;
+        sut.HasNextPicture.Should().BeTrue();
+        sut.SelectedItem = own with { UseIndividualFormatting = false };
+        sut.HasNextPicture.Should().BeFalse();
         told.Should().Contain(nameof(sut.HasNextPicture));
     }
 

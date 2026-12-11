@@ -556,7 +556,7 @@ public sealed class AtemStillOutputTests
     public Task AnSdkConnectionDroppedWhileOffIsTakenBackWhenTheDestinationIsOnAgain() => StaHelper.RunOnStaAsync(async () =>
     {
         var sdk = new FakePool();
-        using var output = new AtemStillOutput((_, _) => { }) { RetryAfter = TimeSpan.FromMilliseconds(100) };
+        using var output = new AtemStillOutput((_, _) => { }) { RetryAfter = TimeSpan.FromSeconds(30) }; // (not waited for: the drop is an old one)
         output.Use(new FakeNetwork(), () => sdk);
         output.Show(true, Page(1), [], onAir: false);
         await Until(() => output.Status.State == AtemStillState.Ready, "up");
@@ -569,6 +569,21 @@ public sealed class AtemStillOutputTests
         await Until(() => sdk.Reconnects == 1, "taken back");
         await Task.Delay(300);
         Assert.Equal(1, sdk.Reconnects);
+    });
+
+    // a078: the keyer left for another is not put back: nothing can go out meanwhile, and the status says so until it can.
+    [Fact]
+    public Task AKeyerThatIsNotPutBackIsToldUntilItIs() => With(async run =>
+    {
+        run.Output.RetryAfter = TimeSpan.FromMilliseconds(100);
+        run.Output.Show(true, Page(1), [], onAir: false);
+        await run.Is(AtemStillState.Ready);
+        run.Atem.ApplyFails = true;
+        run.Output.Settings = new AtemStillSettings(AtemKeyer.Upstream1);
+        await run.Is(AtemStillState.Failed);
+        run.Atem.ApplyFails = false;
+        await run.Is(AtemStillState.Ready);
+        Assert.Equal(OperatorsDownstream, run.Atem.Keyers[AtemKeyer.Downstream1]);
     });
 
     // A release cut short (the app ends while the keyer goes off air) leaves the keyer owed: the end puts it all back.

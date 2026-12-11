@@ -144,7 +144,7 @@ public partial class CaptionConsole
         ShowKeyChip(); // (the media pool's "not connected" is the ATEM chip's)
     }
 
-    // The key screen or the media pool, named as its check box: off grey; showing (or uploading) green; else red, with why.
+    // The key screen or the media pool, named as its check box: off grey, as while it is set up; showing (or uploading) green; else red, with why.
     private void ShowKeyChip()
     {
         KeyChip.Visibility = _key == null ? Visibility.Collapsed : Visibility.Visible;
@@ -156,6 +156,7 @@ public partial class CaptionConsole
         if (!style.Key) KeyChip.Show(ChipState.Unused, name, CaptionText.Get("CaptionConsole", "ChipNotUsed"), FixAtemSettings);
         else if (problem.Length == 0 || pool && _pool!.Status.State == AtemStillState.Uploading)
             KeyChip.Show(ChipState.Ok, name, problem.Length > 0 ? problem : CaptionText.Get("CaptionConsole", "ChipOk"), FixAtemSettings);
+        else if (pool && _pool!.Status.State == AtemStillState.SettingUp) KeyChip.Show(ChipState.Unused, name, problem, FixAtemSettings);
         else if (pool && _atem != null) ShowPoolProblem(name, problem, _atem.Status);
         else
         {

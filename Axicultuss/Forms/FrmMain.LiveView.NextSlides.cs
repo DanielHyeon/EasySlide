@@ -272,7 +272,7 @@ public partial class FrmMain
     internal static string NextSlidesKey(SongSettings item)
     {
         if (item.ItemID == "" || item.Type == "" || item.TotalSlides < 1) return "";
-        if (item.Type == "M" && (item.UseDefaultFormat || !File.Exists(item.Format.BackgroundPicture))) return "";
+        if (item.Type == "M" && (item.UseDefaultFormat || string.IsNullOrEmpty(item.Format.BackgroundPicture))) return "";
         if (item.Type == "P") return $"P|{item.ItemID}|{item.Path}|{item.TotalSlides}|{Gf.PreviewSlideImages.FullPath}";
         var hash = new HashCode();
         hash.Add(item.Title);
@@ -902,13 +902,13 @@ public partial class FrmMain
         }
     }
 
-    // Not saved: the slide is drawn again when its item comes back.
+    // Not saved: the slide is drawn again when its item comes back; meanwhile the strip draws its own picture of it.
     private void SaveUnsaved(UnsavedSlide slide)
     {
         try { SaveSlidePicture(slide.Entry.Paths[slide.Index], slide.Picture, slide.Times, afterFill: true); }
         catch (Exception error)
         {
-            slide.Entry.Paths[slide.Index] = null;
+            slide.Entry.Paths[slide.Index] = "";
             WriteDebugLogThrottled("save a next slide", error);
         }
         finally { slide.Picture.Dispose(); }

@@ -1041,7 +1041,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>a077: the preview's scene holds the item's picture for the strip: not for a deck or a video without one
     /// (missing, broken or not exported yet), whose scene is a black box.</summary>
     public bool HasNextPicture => HasPreviewVisualSource
-        || PreviewItem is { } item && !IsPowerPointItem(item) && !LiveItemKindMatcher.IsMedia(item.Kind);
+        || PreviewItem is { } item && !IsPowerPointItem(item) && (!LiveItemKindMatcher.IsMedia(item.Kind)
+            || item.UseIndividualFormatting && SongFormatData.Parse(item.FormatData) is { BackgroundImagePath.Length: > 0 }); // (a078: its own background)
 
     public ImageSource? OutputVisualSource
     {
