@@ -246,9 +246,10 @@ public partial class FrmMain
         ClosePeek();
         ItemSettingsShown = shown;
         splitContainerMain.Panel2.SuspendLayout();
-        _settingsPanel.Visible = shown;
+        if (shown) _settingsPanel.Visible = true;
         _settingsRail.Visible = !shown;
-        PlaceNextStrip();
+        PlaceNextStrip(); // (while both places are visible: a hidden panel gives the keyboard away)
+        _settingsPanel.Visible = shown;
         splitContainerMain.Panel2.ResumeLayout(true);
         if (Menu_ItemSettingsPanel != null) Menu_ItemSettingsPanel.Checked = shown;
         if (!Visible) return; // (at the start ApplyModernUi does it, after the saved splitters)
@@ -365,7 +366,8 @@ public partial class FrmMain
             if (IdleWork.InputWaiting()) return; // (WM_TIMER: after the keys and clicks that wait)
             _stripSoon.Stop();
             Guard("refresh the next strip", RefreshLiveView);
-            if (_nextKey != null || MainFormClosing || --_stripSoonLeft <= 0) return; // (then the flasher's tick)
+            // Then the flasher's tick, at once for a drawing that failed: its tries are for what passes in a second or two.
+            if (_nextKey != null || _stripTries > 0 || MainFormClosing || --_stripSoonLeft <= 0) return;
             _stripSoon.Interval = 50; // not drawn yet (the slides row or PowerPoint draws it)
             _stripSoon.Start();
         };
@@ -490,6 +492,7 @@ public partial class FrmMain
         {
             _nextStrip.Height = row;
             _nextThumb.Width = (row - 2 * pad) * 16 / 9;
+            _nextThumb.Visible = true; // (hidden in a panel too low for it)
             return;
         }
         var slide = OutputSlideSize();

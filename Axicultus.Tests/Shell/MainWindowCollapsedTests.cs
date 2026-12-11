@@ -45,15 +45,25 @@ public class MainWindowCollapsedTests
 
     // a079: the same window width gives the same worship order column, through any other width.
     [Theory]
-    [InlineData(1582, 766, .1959)]
-    [InlineData(1582, 870, .5)]
-    [InlineData(1276, 1916, .25)]
-    public void TheWorshipOrdersColumn_IsBackAfterAnotherWindowWidth(double before, double between, double share)
+    [InlineData(1582, 766, .1959, 341)]
+    [InlineData(1582, 870, .5, 341)]
+    [InlineData(1276, 1916, .25, 33)]
+    public void TheWorshipOrdersColumn_IsBackAfterAnotherWindowWidth(double before, double between, double share, double panel)
     {
-        double source = MainWindow.SourceWidthAfterResize(share, before, between);
+        double source = MainWindow.SourceWidthAfterResize(share, before, between, panel);
         source.Should().BeInRange(1, between - 1);
-        MainWindow.SourceWidthAfterResize(source / between, between, before).Should().BeApproximately(share * before, .01);
-        MainWindow.SourceWidthAfterResize(share, 300, between).Should().Be(0, "no width from a window narrower than the panel: the column is left as it is");
+        MainWindow.SourceWidthAfterResize(source / between, between, before, panel).Should().BeApproximately(share * before, .01);
+        MainWindow.SourceWidthAfterResize(share, 300, between, 341).Should().Be(0, "no width from a window narrower than the panel: the column is left as it is");
+    }
+
+    // ... and it is the one the app starts with at that window width: started small and maximized, or started maximized.
+    [Theory]
+    [InlineData(33)] // folded
+    [InlineData(341)]
+    public void TheWorshipOrdersColumn_IsTheStartsOwn_AtAnyWindowWidth(double panel)
+    {
+        double start = .25 * (1004 - panel);
+        MainWindow.SourceWidthAfterResize(start / 1004, 1004, 1900, panel).Should().BeApproximately(.25 * (1900 - panel), .01);
     }
 
     // a079: the icon that folds the panel and the one that brings it back stand at the same place: right of the rail's band.

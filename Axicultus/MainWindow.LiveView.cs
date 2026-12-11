@@ -29,13 +29,14 @@ public partial class MainWindow
         Deactivated += (_, _) => UnifiedSearchPopup.IsOpen = false;
         ItemSettingsPanel.SizeChanged += (_, _) => FitMinWidthToItemSettingsPanel();
         FitMinWidthToItemSettingsPanel();
-        SetSourceColumnWidth(.25 * (ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth - ItemSettingsPanel.ActualWidth));
+        double panelAtStart = ItemSettingsPanel.ActualWidth;
+        SetSourceColumnWidth(.25 * (ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth - panelAtStart));
         // (the window made larger or smaller: the same share of what the panel leaves, wherever the splitter was dragged)
         ClassicFrmMainConsole.SizeChanged += (_, e) =>
         {
             if (!e.WidthChanged) return;
             double source = ClassicSourceColumn.Width.Value, right = ClassicRightColumn.Width.Value;
-            SetSourceColumnWidth(SourceWidthAfterResize(source / (source + right), e.PreviousSize.Width - ConsoleSplitterWidth, e.NewSize.Width - ConsoleSplitterWidth));
+            SetSourceColumnWidth(SourceWidthAfterResize(source / (source + right), e.PreviousSize.Width - ConsoleSplitterWidth, e.NewSize.Width - ConsoleSplitterWidth, panelAtStart));
         };
         Peek_Loaded();
         // a066: the picked preview slide's light colour is not used in high contrast.
@@ -56,9 +57,10 @@ public partial class MainWindow
         (ClassicSourceColumn.Width, ClassicRightColumn.Width) = (new GridLength(source, GridUnitType.Star), new GridLength(both - source, GridUnitType.Star));
     }
 
-    // The open panel's width, folded or not: the same window width gives the same column however the panel stood on the way.
-    internal static double SourceWidthAfterResize(double share, double before, double after)
-        => before > ItemSettingsOpenWidth && after > ItemSettingsOpenWidth ? share * before / (before - ItemSettingsOpenWidth) * (after - ItemSettingsOpenWidth) : 0;
+    // panel: the panel's (or its rail's) width at the start, whatever it is now: the same window width gives the same column
+    // however the panel stood on the way, and the one the app would start with.
+    internal static double SourceWidthAfterResize(double share, double before, double after, double panel)
+        => before > panel && after > panel ? share * before / (before - panel) * (after - panel) : 0;
 
     private const double ItemSettingsOpenWidth = 340; // MainWindow.xaml: ItemSettingsBody's width
     private const double RailWidth = 33; // MainWindow.xaml: itemSettingsRail and the panel's right border

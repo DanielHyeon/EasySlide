@@ -71,6 +71,7 @@ public partial class FrmMain
     {
         if (!PeekOpen) return;
         _peek = PeekPane.None;
+        restoreFocus &= _settingsPanel.ContainsFocus; // (a079: a send from the strip meanwhile gave the keyboard to the live list)
         var area = splitContainerMain.Panel2;
         area.SuspendLayout();
         _settingsPanel.Visible = ItemSettingsShown;

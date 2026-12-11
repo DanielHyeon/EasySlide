@@ -62,10 +62,12 @@ public partial class MainWindow
             ItemSettingsPeekHost.Visibility = Visibility.Visible;
             return;
         }
+        bool keyboardIn = ItemSettingsPeekHost.IsKeyboardFocusWithin; // (a079: a send from the strip meanwhile gave it to the live list)
         ItemSettingsPeekHost.Child = null;
         ItemSettingsPeekHost.Visibility = Visibility.Collapsed;
         ItemSettingsPanelHost.Children.Add(ItemSettingsBody);
-        RestorePeekFocus();
+        if (keyboardIn) RestorePeekFocus();
+        else _peekReturnFocus = null;
     }
 
     private void RememberPeekFocus() => _peekReturnFocus ??= Keyboard.FocusedElement;
