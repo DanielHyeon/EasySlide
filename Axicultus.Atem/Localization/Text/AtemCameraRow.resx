@@ -5,9 +5,9 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="Name" xml:space="preserve"><value>ATEM camera switch</value></data>
-  <data name="Camera" xml:space="preserve"><value>Camera {0}</value></data>
+  <data name="Camera" xml:space="preserve"><value>ATEM {0}</value></data>
   <data name="OnProgram" xml:space="preserve"><value>On program</value></data>
-  <data name="Settings" xml:space="preserve"><value>ATEM connection settings</value></data>
+  <data name="Settings" xml:space="preserve"><value>ATEM settings</value></data>
   <data name="Reconnect" xml:space="preserve"><value>Reconnect</value></data>
   <data name="NotUsed" xml:space="preserve"><value>ATEM not used · turn it on with ⚙</value></data>
   <data name="NotConnected" xml:space="preserve"><value>Not connected to the ATEM</value></data>
@@ -27,4 +27,5 @@
   <data name="FailureUsbConnectTimedOut" xml:space="preserve"><value>The USB connection did not finish in time. Check the USB cable and the ATEM's power, then reconnect. If it still fails, restart the app</value></data>
   <data name="FailureUsbConnectionLost" xml:space="preserve"><value>The USB connection was lost. Another program may have taken control</value></data>
   <data name="FailureUnexpected" xml:space="preserve"><value>Could not connect to the ATEM. Try reconnecting</value></data>
+  <data name="Problem" xml:space="preserve"><value>ATEM not answering</value></data>
 </root>

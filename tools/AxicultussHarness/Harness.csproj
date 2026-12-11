@@ -16,6 +16,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\HarnessShared\MediaPoolChecks.cs" Link="MediaPoolChecks.cs" />
+    <Compile Include="..\HarnessShared\A077CaptionChecks.cs" Link="A077CaptionChecks.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Axicultuss\Axicultuss.csproj" />

@@ -6,7 +6,7 @@
 # Exit codes: the driver's own (0 pass, 1 unhandled exceptions or harness errors logged, 2 driver isolation check refused, 3 hang,
 # 4 main form did not start, 5 unknown phase, 6 a modal dialog appeared), or: 10 fewer than two screens, 11 an app is
 # running, 15 PowerPoint is running, 12 no isolated copy, 13 driver build failed or the app's own host is in the
-# driver's folder, 14 mirror failed, 16 a real folder or system folder that must exist is missing, 20 a path check
+# driver's folder, 14 mirror failed, 16 a real folder or system folder that must exist is missing, 17 the app left a PowerPoint running, 20 a path check
 # refused, 30 REAL DATA CHANGED, 31 a real folder could not be read, 32 NOT VERIFIED (the comparison itself failed),
 # 40 the driver timed out and was killed, 41 script error.
 param(
@@ -140,6 +140,7 @@ catch {
     Write-Host "SCRIPT ERROR during the run: $_"
 }
 finally {
+    $ended = [Diagnostics.Stopwatch]::StartNew()
     [void][HarnessPower.Native]::SetThreadExecutionState($esContinuous)
     if ($p -and -not $p.HasExited) { Write-Host "DRIVER STILL RUNNING #$($p.Id) (the script was interrupted; it was not killed)" }
     $state = 'not verified'
@@ -151,11 +152,18 @@ finally {
     catch { Write-Host "NOT VERIFIED: the comparison failed: $_" }
     $left = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match $appProcesses })
     if ($left) { Write-Host ('LEFTOVER PROCESSES: ' + (($left | ForEach-Object { "$($_.ProcessName)#$($_.Id)" }) -join ', ')) }
-    # No PowerPoint ran at the launch (checked right before it): any PowerPoint now is new since then. Reported, not killed.
-    foreach ($pp in @(Get-Process POWERPNT -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $pptAtLaunch })) {
+    # No PowerPoint ran at the launch (checked right before it): any PowerPoint now is new since then. It must go by itself
+    # within 30 s of the driver's end (as the WPF runner waits): how long it took is told, never killed.
+    function Get-NewPowerPoint { @(Get-Process POWERPNT -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $pptAtLaunch }) }
+    $pptLeft = Get-NewPowerPoint
+    $pptWaited = $pptLeft.Count -gt 0
+    while ($pptLeft.Count -gt 0 -and $ended.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 250; $pptLeft = Get-NewPowerPoint }
+    foreach ($pp in $pptLeft) {
         $started = try { $pp.StartTime.ToString('HH:mm:ss') } catch { 'unknown' }
-        Write-Host "LEFTOVER POWERPNT #$($pp.Id) started $started"
+        Write-Host "LEFTOVER POWERPNT #$($pp.Id) started $started, still running 30 s after the driver"
     }
+    if ($pptWaited -and $pptLeft.Count -eq 0) { Write-Host ("the run's PowerPoint was gone {0:0.0} s after the driver" -f $ended.Elapsed.TotalSeconds) }
+    elseif (-not $pptWaited) { Write-Host ("no PowerPoint left when looked at, {0:0.0} s after the driver" -f $ended.Elapsed.TotalSeconds) }
     if (Test-Path -LiteralPath $log) {
         foreach ($kind in 'ABORT', 'MODAL', 'HARNESS-ERROR', 'UNHANDLED-UI', 'UNHANDLED-DOMAIN', 'UNOBSERVED-TASK', 'HANG', 'INPUT-DROPPED', 'FIRSTCHANCE') {
             $n = @(Select-String -LiteralPath $log -Pattern "\[$kind\]").Count
@@ -166,5 +174,6 @@ finally {
     if ($state -eq 'unreadable') { Write-Host 'a real folder could not be read: this run is not checked'; exit 31 }
     if ($state -ne 'ok') { Write-Host 'NOT VERIFIED: this run is not checked'; exit 32 }
     if ($scriptError) { exit 41 }
+    if ($code -in 0, 1 -and $pptLeft.Count -gt 0) { Write-Host 'FAIL: the app left a PowerPoint running'; exit 17 }
     exit $code
 }

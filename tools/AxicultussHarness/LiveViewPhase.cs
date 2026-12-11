@@ -28,7 +28,12 @@ internal static partial class Program
         form.SetItemSettingsShown(true);
         outputSplit.SplitterDistance = splitAtStart;
         await Settle(500);
-        try { await LiveViewChecks(form); }
+        try
+        {
+            await A077SlidesRowOn(form); // a077: off at first; on for the a066 and a076 checks
+            await LiveViewChecks(form);
+            await A077SlidesRowOff(form);
+        }
         finally
         {
             form.SetItemSettingsShown(panelAtStart);

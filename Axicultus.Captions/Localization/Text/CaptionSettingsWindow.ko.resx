@@ -56,7 +56,7 @@
   <data name="KeyColor" xml:space="preserve"><value>키 색</value></data>
   <data name="KeyGreen" xml:space="preserve"><value>초록 (크로마 키)</value></data>
   <data name="KeyBlack" xml:space="preserve"><value>검정 (루마 키)</value></data>
-  <data name="KeyDesktopHint" xml:space="preserve"><value>그 모니터에 보이는 것은 무엇이든 방송에 얹힙니다: 바탕 화면을 키 색 단색으로, 작업 표시줄은 주 모니터에만 두고, 그 모니터에 창과 아이콘을 두지 마세요. 키 화면을 쓰는 동안에는 내보낼 곳 "카메라"를 끄세요. 끄지 않으면 PC 송출 화면에 자막이 두 번 나옵니다. 키 색은 자막의 글자 색과 다르게 고르세요: 검정 키에 검은 글자, 초록 키에 연두 글자는 키와 함께 빠집니다.</value></data>
+  <data name="KeyDesktopHint" xml:space="preserve"><value>그 모니터에 보이는 것은 무엇이든 방송에 얹힙니다: 바탕 화면을 키 색 단색으로, 작업 표시줄은 주 모니터에만 두고, 그 모니터에 창과 아이콘을 두지 마세요. 키 화면을 쓰는 동안에는 내보낼 곳 "앞 스크린"을 끄세요. 끄지 않으면 PC 송출 화면에 자막이 두 번 나옵니다. 키 색은 자막의 글자 색과 다르게 고르세요: 검정 키에 검은 글자, 초록 키에 연두 글자는 키와 함께 빠집니다.</value></data>
   <data name="KeyOtherOutputMark" xml:space="preserve"><value>(다른 출력 화면)</value></data>
   <data name="KeyMethod" xml:space="preserve"><value>방식</value></data>
   <data name="KeyMethodScreen" xml:space="preserve"><value>키 화면</value></data>
@@ -75,4 +75,5 @@
   <data name="PoolOff" xml:space="preserve"><value>쓰지 않음 (자막 탭에서 "ATEM 미디어 풀"을 켜면 씁니다)</value></data>
   <data name="PoolReady" xml:space="preserve"><value>준비됨</value></data>
   <data name="PoolAutoUskTip" xml:space="preserve"><value>USK 1은 CUT으로만 켜고 끕니다. AUTO는 DSK 1에서 씁니다.</value></data>
+  <data name="KeyCardApplies" xml:space="preserve"><value>이 칸은 고르는 즉시 적용됩니다. 아래 확인·취소는 연결 방법과 주소에만 쓰입니다.</value></data>
 </root>

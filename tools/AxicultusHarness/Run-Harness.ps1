@@ -7,6 +7,7 @@ param(
     [switch]$KeepState,
     [string]$Root = "$env:LOCALAPPDATA\AxicultusHarness")
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\RunExit.ps1"
 Add-Type -AssemblyName System.Windows.Forms
 $screens = [System.Windows.Forms.Screen]::AllScreens
 if ($screens.Count -lt 2) { "GUARD: only $($screens.Count) screen(s) present; not launching"; exit 10 }
@@ -21,15 +22,22 @@ if ($LASTEXITCODE -ne 0) { 'BUILD FAILED; not launching'; exit 13 }
 function Get-TreeHash($root) {
     # A folder that is gone must not read as an unchanged empty one.
     if (-not (Test-Path $root)) { return 'MISSING' }
-    $files = Get-ChildItem $root -Recurse -File -ErrorAction SilentlyContinue | Sort-Object FullName
+    $files = Get-ChildItem $root -Recurse -File -Force -ErrorAction SilentlyContinue | Sort-Object FullName
     $sb = [Text.StringBuilder]::new()
     foreach ($f in $files) { [void]$sb.Append($f.FullName).Append('|').Append($f.Length).Append('|').Append($f.LastWriteTimeUtc.Ticks).Append("`n") }
     $bytes = [Text.Encoding]::UTF8.GetBytes($sb.ToString())
     ([BitConverter]::ToString([Security.Cryptography.SHA256]::HashData($bytes))).Replace('-', '').Substring(0, 16) + " ($($files.Count) files)"
 }
 # (%LOCALAPPDATA%\Axicultus: the app's error log and models; the driver points the log at logs\<Name>-errors, a072)
-$real = @("$env:APPDATA\Axicultus", 'C:\Axicultus', 'C:\Axicultuss', 'C:\EasiSlides\Admin', "$env:LOCALAPPDATA\Axicultus", "$env:LOCALAPPDATA\Axicultuss")
-$before = $real | ForEach-Object { Get-TreeHash $_ }
+$real = @("$env:APPDATA\Axicultus", "$env:APPDATA\Axicultuss", 'C:\Axicultus', 'C:\Axicultuss', 'C:\EasiSlides', 'D:\예배자료', "$env:LOCALAPPDATA\Axicultus", "$env:LOCALAPPDATA\Axicultuss",
+    'HKCU\Software\Axicultuss', 'HKCU\Software\Axicultus', 'HKCU\Software\EasiSlides')
+function Get-RegHash($key) {
+    $values = reg query $key /s 2>$null
+    if ($LASTEXITCODE -ne 0) { return 'MISSING' }
+    ([BitConverter]::ToString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($values -join "`n")))).Replace('-', '').Substring(0, 16)
+}
+function Get-RealHash($item) { if ($item -like 'HKCU\*') { Get-RegHash $item } else { Get-TreeHash $item } }
+$before = $real | ForEach-Object { Get-RealHash $_ }
 $pptBeforeIds = @(Get-Process POWERPNT -ErrorAction SilentlyContinue | ForEach-Object Id)
 $pptBefore = $pptBeforeIds.Count
 
@@ -41,8 +49,9 @@ $p = Start-Process -FilePath $exe -ArgumentList "`"$Root\iso\profile`"", "`"$Roo
 if (-not $p.WaitForExit(900000)) { "TIMEOUT: killing harness"; $p.Kill() }
 "exit=$($p.ExitCode) log=$log"
 
-$after = $real | ForEach-Object { Get-TreeHash $_ }
-for ($i = 0; $i -lt $real.Count; $i++) { if ($before[$i] -ne $after[$i]) { "REAL DATA CHANGED: $($real[$i]) $($before[$i]) -> $($after[$i])" } else { "unchanged: $($real[$i]) $($after[$i])" } }
+$dataChanged = $false
+$after = $real | ForEach-Object { Get-RealHash $_ }
+for ($i = 0; $i -lt $real.Count; $i++) { if ($before[$i] -ne $after[$i]) { $dataChanged = $true; "REAL DATA CHANGED: $($real[$i]) $($before[$i]) -> $($after[$i])" } else { "unchanged: $($real[$i]) $($after[$i])" } }
 $left = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(Axicultus|Axicultus\.Tests)$' })
 if ($left) { "LEFTOVER PROCESSES: " + (($left | ForEach-Object { "$($_.ProcessName)#$($_.Id)" }) -join ', ') }
 # The PowerPoint the run started (not there before it) must be gone before the run ends: waited for up to 30 s, never
@@ -57,5 +66,8 @@ if ($pptOwn.Count -gt 0) { "FAIL: the run's PowerPoint still running after 30 s:
 elseif ($pptWait.Elapsed.TotalSeconds -ge 1) { "the run's PowerPoint exited $([int]$pptWait.Elapsed.TotalSeconds) s after the harness" }
 $pptAfter = @(Get-Process POWERPNT -ErrorAction SilentlyContinue).Count
 "POWERPNT before=$pptBefore after=$pptAfter"
-if ($pptOwn.Count -gt 0) { exit 14 }
+$fails = if (Test-Path $log) { @(Select-String -LiteralPath $log -CaseSensitive -Pattern $FailLine) } else { @('no log') }
+$exit = Get-RunExit -DataChanged $dataChanged -DriverExit $p.ExitCode -OwnPowerPoint ($pptOwn.Count -gt 0) -Fails $fails.Count
+"result: exit $exit ($($fails.Count) FAIL line(s), real data changed: $dataChanged, driver exit $($p.ExitCode))"
+if ($exit -ne 0) { exit $exit }
 $global:LASTEXITCODE = 0

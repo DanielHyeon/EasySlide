@@ -103,6 +103,7 @@ internal static partial class Program
     private static MainViewModel _vm = null!;
     private static IServiceProvider _sp = null!;
     private static readonly HashSet<Window> Keep = new();
+    private static void Hold(Window window, bool on) { if (on) Keep.Add(window); else Keep.Remove(window); }
     private static readonly Dictionary<object, long> FirstSeen = new();
     private static int _holdMs = 1300;
     private static string _dialogPolicy = "cancel";
@@ -137,6 +138,47 @@ internal static partial class Program
         Log("STEP", "");
     }
 
+    // Every phase by its name. A name that is not here refuses the run (exit 5): "smoke" was asked of this harness in the
+    // a076 runs, and only a WARN line said that it never ran.
+    private static readonly Dictionary<string, Func<Task>> PhaseRuns = new()
+    {
+        ["tabs"] = Tabs,
+        ["windows"] = Windows,
+        ["queue"] = QueueWalk,
+        ["live"] = () => Live(false),
+        ["liveppt"] = () => Live(true),
+        ["menudump"] = () => { MenuDump(); return Task.CompletedTask; },
+        ["menu"] = MenuInvoke,
+        ["commands"] = Commands,
+        ["shortcuts"] = Shortcuts,
+        ["empty"] = EmptyQueue,
+        ["bodyoffset"] = BodyOffset,
+        ["splitter"] = Splitter,
+        ["editorscan"] = EditorScan,
+        ["live2"] = Live2,
+        ["gap"] = Gap,
+        ["trash"] = Trash,
+        ["ppt2"] = () => Ppt2(false),
+        ["ppt2hang"] = () => Ppt2(true),
+        ["ppt3"] = Ppt3,
+        ["pptown"] = PptOwn,
+        ["pptcaption"] = PptCaption,
+        ["captiontab"] = CaptionTabPhase,
+        ["liveview"] = LiveViewPhase,
+        ["paging"] = PagingPhase,
+        ["ppttext"] = PptText,
+        ["chords"] = Chords,
+        ["wlist"] = WList,
+        ["bible2"] = Bible2,
+        ["rows"] = Rows,
+        ["showend"] = ShowEnd,
+        ["gallery"] = Gallery,
+        ["shareda"] = () => SharedListPhase(false),
+        ["sharedb"] = () => SharedListPhase(true),
+        ["a077set"] = A077Set,
+        ["a077kept"] = A077Kept, // (the next run, with -KeepState)
+    };
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -157,6 +199,13 @@ internal static partial class Program
             return 2;
         }
         _work = Path.GetFullPath(work);
+
+        var unknown = phases.Where(phase => !PhaseRuns.ContainsKey(phase)).ToList();
+        if (unknown.Count > 0)
+        {
+            Log("ABORT", $"FAIL unknown phase(s): {string.Join(", ", unknown)} (known: {string.Join(", ", PhaseRuns.Keys)})");
+            return 5;
+        }
 
         AppDomain.CurrentDomain.FirstChanceException += (_, e) => OnFirstChance(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log("UNHANDLED-DOMAIN", e.ExceptionObject.ToString() ?? "");
@@ -301,43 +350,7 @@ internal static partial class Program
 
         foreach (var phase in phases)
         {
-            switch (phase)
-            {
-                case "tabs": await Tabs(); break;
-                case "windows": await Windows(); break;
-                case "queue": await QueueWalk(); break;
-                case "live": await Live(false); break;
-                case "liveppt": await Live(true); break;
-                case "menudump": MenuDump(); break;
-                case "menu": await MenuInvoke(); break;
-                case "commands": await Commands(); break;
-                case "shortcuts": await Shortcuts(); break;
-                case "empty": await EmptyQueue(); break;
-                case "bodyoffset": await BodyOffset(); break;
-                case "splitter": await Splitter(); break;
-                case "editorscan": await EditorScan(); break;
-                case "live2": await Live2(); break;
-                case "gap": await Gap(); break;
-                case "trash": await Trash(); break;
-                case "ppt2": await Ppt2(false); break;
-                case "ppt2hang": await Ppt2(true); break;
-                case "ppt3": await Ppt3(); break;
-                case "pptown": await PptOwn(); break;
-                case "pptcaption": await PptCaption(); break;
-                case "captiontab": await CaptionTabPhase(); break;
-                case "liveview": await LiveViewPhase(); break;
-                case "paging": await PagingPhase(); break;
-                case "ppttext": await PptText(); break;
-                case "chords": await Chords(); break;
-                case "wlist": await WList(); break;
-                case "bible2": await Bible2(); break;
-                case "rows": await Rows(); break;
-                case "showend": await ShowEnd(); break;
-                case "gallery": await Gallery(); break;
-                case "shareda": await SharedListPhase(false); break;
-                case "sharedb": await SharedListPhase(true); break;
-                default: Log("WARN", "unknown phase " + phase); break;
-            }
+            await PhaseRuns[phase]();
             Summary("after-" + phase);
         }
 
@@ -1199,7 +1212,7 @@ internal static partial class Program
             Log("PPT", $"  slide {n} read: \"{captions.TextFor(n, Axicultus.Wpf.Captions.CaptionSession.RecognizedKey).Replace("\n", " / ")}\"");
 
         // Sync: the console's next turns the output screen and the caption follows it.
-        console.SyncShow.IsChecked = true;
+        console.ScreenStep.IsChecked = true; // (a077: "screen too")
         Log("PPT", $"sync, before: output={_vm.OutputPowerPoint.SlideNumber} " + Aired());
         Call("Next", null, null);
         await Settle(4000);
@@ -1216,7 +1229,7 @@ internal static partial class Program
         await Settle(4000);
         Log("PPT", $"sync, score, previous (expect previous slide): output={_vm.OutputPowerPoint.SlideNumber} rows=\"{console.ScoreRowLabel.Text}\" " + Aired());
         console.TextOnly.IsChecked = true;
-        console.SyncShow.IsChecked = false;
+        console.CaptionOnlyStep.IsChecked = true;
         console.ScoreOnly.IsChecked = true;
         await Settle(2000);
         Log("PPT", "score only, top: " + Aired() + $" rows=\"{console.ScoreRowLabel.Text}\"");
@@ -1535,6 +1548,7 @@ internal static partial class Program
             Check(console.IsVisible && console.Strip.IsVisible && !liveColumn.IsVisible && console.ScreenMode.IsChecked == true && !captions.Visible,
                 "opened: the caption tab in the output column, following the screen, hidden " + State());
             SaveWindowPicture(_main, "captiontab-open.png");
+            await A077SlidesRowOn(); // (off by default since a077)
             await CaptionTabNextSlides(console, captions, slidesRow, Check);
 
             // a052: the ATEM camera buttons, not used in the copy (no atem.json): the row under the strip, its four cameras
@@ -1549,7 +1563,7 @@ internal static partial class Program
                 Check(row is { IsVisible: true } && under && Enumerable.Range(1, 4).All(n => !row.Camera(n).IsEnabled) && row.SettingsButton.IsEnabled
                         && !File.Exists(Path.Combine(folder, Axicultus.Atem.AtemSettings.FileName)),
                     $"the ATEM camera row is under the caption strip (strip bottom {stripBottom:0.#}, row {row?.ActualWidth:0.#}x{row?.ActualHeight:0.#} DIP), " +
-                    $"cameras '{string.Join("|", Enumerable.Range(1, 4).Select(n => row?.Camera(n).Content))}' all off, settings on, no atem.json in the copy: '{row?.StatusText.Text}'");
+                    $"cameras '{string.Join("|", Enumerable.Range(1, 4).Select(n => row?.Camera(n).Content))}' all off, settings on, no atem.json in the copy: '{row?.StatusDot.ToolTip}'");
                 SaveWindowPicture(_main, "captiontab-atem.png");
             }
 
@@ -1592,14 +1606,15 @@ internal static partial class Program
 
             Ctx("captiontab live item");
             LiveQueueItem? onAir = null;
-            foreach (var item in _vm.Queue.Take(8))
+            // (the text row found above first: the first eight may have none of three pages)
+            foreach (var item in new[] { slidesRow }.Concat(_vm.Queue.Take(8)).OfType<LiveQueueItem>())
             {
                 _vm.SelectedItem = item;
                 await Settle(1000);
                 await Exec("WorshipListDoubleClickCommand", null, 3000); // live, as the main list's double-click sends it
-                if (_vm.OutputLyricsPages.Count >= 2) { onAir = item; break; }
+                if (_vm.OutputLyricsPages.Count >= 3) { onAir = item; break; } // (a077's steps need three pages)
             }
-            if (onAir == null) { Check(false, "no item of two text pages or more in the first eight"); return; }
+            if (onAir == null) { Check(false, "no item of three text pages or more"); return; }
             Log("CAPTIONTAB", $"live [{onAir.Kind}] {onAir.Title}: " + State());
 
             Ctx("captiontab F6");
@@ -1608,15 +1623,20 @@ internal static partial class Program
             string page = (_vm.OutputLyricsText ?? "").Trim();
             Check(captions.Visible && page.Length > 0 && captions.PublicText == page, "F6 shows the caption, the output screen's text: " + State());
 
+            // a077: the steps always move, the scope selector, the chips, the look fold, the ATEM row and window
+            Ctx("captiontab a077");
+            await A077CaptionChecks.Run(new(Check, what => Log("CAPTIONTAB", "NOTE " + what), Idle,
+                (element, name) => SaveElementPicture(element, "captiontab-" + name + ".png"),
+                async live => { _main.ShowCaptionTab(!live); await Settle(800); }, Hold),
+                console, captions, _main.Atem, _main.AtemPool);
+            console.HostApp.GoToOutputPage(console.HostApp.OutputPages[0].Index); // (the steps left it elsewhere)
+            await Settle(800);
+            page = (_vm.OutputLyricsText ?? "").Trim();
+
             Ctx("captiontab keys in the tab");
             console.ReleaseFocus();
             await Settle(500);
-            Press(Key.Space);
-            await Settle(600);
-            bool spaceHid = !captions.Visible && (_vm.OutputLyricsText ?? "").Trim() == page;
-            Press(Key.Space);
-            await Settle(600);
-            Check(spaceHid && captions.Visible && (_vm.OutputLyricsText ?? "").Trim() == page, "Space in the caption tab hides and shows the caption, the output stays: " + State());
+            // (Space is Next since a077: A077CaptionChecks, with a text item of three pages or more)
             Press(Key.Escape);
             await Settle(800);
             Check(!captions.Visible && _vm.Session.Current.State != Axicultus.Wpf.Controls.LiveState.Off, "Esc in the caption tab hides the caption; the show stays live: " + State());
@@ -1738,7 +1758,7 @@ internal static partial class Program
             try
             {
                 await MediaPoolChecks.Run(new(Check, what => Log("CAPTIONTAB", "NOTE " + what), Idle,
-                    (element, name) => SaveElementPicture(element, "captiontab-" + name + ".png"), _logDirectory, "captiontab-"),
+                    (element, name) => SaveElementPicture(element, "captiontab-" + name + ".png"), _logDirectory, "captiontab-", Hold),
                     poolTab, captions, _main.AtemPool, _main.Atem);
             }
             finally
@@ -1746,10 +1766,12 @@ internal static partial class Program
                 if (poolTab.Settings.IsVisible) poolTab.Settings.Close(); // (hidden)
                 Keep.Remove(poolTab.Settings);
             }
+            await A077SlidesRowOff();
         }
         finally
         {
             Ctx("captiontab stop");
+            _main.ShowCaptionTab(false); // the later phases start on the live tab (the liveview pictures are of it)
             if (captions.Visible) captions.SetVisible(false);
             await Exec("StopLiveCommand", null, 2500);
             await Exec("CloseOutputCommand", null, 2500);

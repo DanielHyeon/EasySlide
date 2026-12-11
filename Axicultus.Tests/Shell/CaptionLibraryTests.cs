@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -76,6 +76,7 @@ public sealed class CaptionLibraryTests
         "Brush.Border.Default", "Brush.Border.Strong", "Brush.Border.Focus",
         "Brush.Accent.Primary", "Brush.Accent.PrimaryHover", "Brush.Accent.PrimaryPressed",
         "Brush.Live.Active", "Brush.Live.Standby", "Brush.Live.Hidden", "Brush.Live.OnActive", "Brush.Live.OnStandby", "Brush.Live.OnHidden",
+        "Brush.Status.Success", "Brush.Status.Warning", "Brush.Status.Danger", // (a077: the status chips, the step reason, the overlap warning)
         "Font.Primary", "Type.Body.FontSize", "Type.BodyLarge.FontSize", "Type.Button.FontSize", "Type.Title3.FontSize",
         "Spacing.Icon.Menu", "Thickness.Input.Default", "Thickness.ScrollGutter",
     ];

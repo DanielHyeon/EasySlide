@@ -35,7 +35,7 @@ public sealed partial class CaptionConsoleTests
             Assert.StartsWith(Lead("SettingsReadFailed"), obs.Status.Message);
             Assert.False(await Until(console, () => obs.Connection != null, 1500));
             Assert.Equal(profile, File.ReadAllText(path)); // not written over with the window's defaults
-            Assert.Contains(Lead("SettingsReadFailed"), console.ObsLabel.Text);
+            Assert.Contains(Lead("SettingsReadFailed"), console.ObsChip.Detail);
             // a050 design 13: the tab says what Connect will do
             Assert.Equal(CaptionText.Get("CaptionConsole", "ObsUnreadConnectSaves"), console.Settings.SettingsStatus.Text);
 
@@ -52,7 +52,7 @@ public sealed partial class CaptionConsoleTests
             Assert.Equal("typed-password", Decrypt(saved.RootElement.GetProperty("Secret").GetString()!));
             // a050 design 28: connected, the notice is gone from the settings window and the OBS line
             Assert.NotEqual(CaptionText.Get("CaptionConsole", "ObsUnreadConnectSaves"), console.Settings.SettingsStatus.Text);
-            Assert.DoesNotContain(CaptionText.Get("CaptionConsole", "ObsUnreadConnectSaves"), console.ObsLabel.Text);
+            Assert.DoesNotContain(CaptionText.Get("CaptionConsole", "ObsUnreadConnectSaves"), console.ObsChip.Detail);
         }, lockWhileStarting: locked);
 
     private const string SavedProfile = """{"Host":"192.0.2.10","AutoConnect":false,"Secret":"@","Scenes":["설교","","",""]}""";
@@ -83,8 +83,8 @@ public sealed partial class CaptionConsoleTests
         async (console, obs, path, profile) =>
         {
             Assert.False(await Until(console, () => obs.Connection != null, 1000));
-            Assert.Equal(Visibility.Visible, console.RecoveryHint.Visibility);
-            Assert.Contains(CaptionText.Get("CaptionConsole", "ObsUnreadConnectSaves"), console.ObsLabel.Text);
+            Assert.Equal(Visibility.Visible, console.RecoveryRow.Visibility);
+            Assert.Contains(CaptionText.Get("CaptionConsole", "ObsUnreadConnectSaves"), console.ObsChip.Detail);
             Assert.Equal(CaptionText.Get("CaptionConsole", "ObsUnreadConnectSaves"), console.Settings.SettingsStatus.Text);
         }, recoverable: true);
 
@@ -157,7 +157,7 @@ public sealed partial class CaptionConsoleTests
         Assert.False(console.Settings.RecoverButton.IsEnabled);
         await SaveOwnDraft(console, store, host, "이번 실행 초안");
         await show();
-        Assert.Equal(Visibility.Collapsed, console.RecoveryHint.Visibility);
+        Assert.Equal(Visibility.Collapsed, console.RecoveryRow.Visibility);
         Assert.False(console.Settings.RecoverButton.IsEnabled);
     });
 
@@ -168,9 +168,9 @@ public sealed partial class CaptionConsoleTests
     {
         Assert.True(await Until(console, () => console.Settings.RecoverButton.IsEnabled)); // read when made
         await SaveOwnDraft(console, store, host, "이번 실행 초안");
-        console.RecoveryHint.Visibility = Visibility.Collapsed;
+        console.RecoveryRow.Visibility = Visibility.Collapsed;
         await show();
-        Assert.Equal(Visibility.Visible, console.RecoveryHint.Visibility);
+        Assert.Equal(Visibility.Visible, console.RecoveryRow.Visibility);
         Assert.True(console.Settings.RecoverButton.IsEnabled);
         var kept = (CaptionRecovery)typeof(CaptionConsole).GetField("_recoverable", Private)!.GetValue(console)!; // what Recover restores
         Assert.Equal("앞선 실행 초안", kept.Draft);
@@ -192,9 +192,9 @@ public sealed partial class CaptionConsoleTests
             held.Set();
             Assert.True(await Until(console, () => DraftSaved(store, host, "이번 실행 초안")));
             await Pump(console, 100);
-            console.RecoveryHint.Visibility = Visibility.Collapsed;
+            console.RecoveryRow.Visibility = Visibility.Collapsed;
             await show();
-            Assert.Equal(Visibility.Visible, console.RecoveryHint.Visibility);
+            Assert.Equal(Visibility.Visible, console.RecoveryRow.Visibility);
             Assert.True(console.Settings.RecoverButton.IsEnabled);
             Assert.Equal("앞선 실행 초안", ((CaptionRecovery)typeof(CaptionConsole).GetField("_recoverable", Private)!.GetValue(console)!).Draft);
         }, isItem: item =>
@@ -229,7 +229,7 @@ public sealed partial class CaptionConsoleTests
         await store.SaveAsync(new CaptionRecovery(1, 1, host.PlanName, "다른 저장", null, 1, "", [], [], []));
         await show();
         Assert.True(await Until(console, () => console.Settings.RecoverButton.IsEnabled));
-        Assert.Equal((2, Visibility.Visible), (loaded, console.RecoveryHint.Visibility));
+        Assert.Equal((2, Visibility.Visible), (loaded, console.RecoveryRow.Visibility));
     });
 
     private enum ObsStart { BeforeTheTab, AfterTheTab, Never }
@@ -282,31 +282,41 @@ public sealed partial class CaptionConsoleTests
             finally { directory.Delete(true); }
         });
 
+    // A followed deck with "screen too" (the steps turn the show): the steps of a050 designs 3 and 12.
+    private static async Task FollowDeckWithScreenToo(CaptionConsole console, CaptionSession session, DirectoryInfo directory)
+    {
+        var path = CaptionAllTextTests.WriteDeck(directory.FullName, [], CaptionAllTextTests.TextSlide("일장"), CaptionAllTextTests.TextSlide("이장"));
+        Assert.True(await console.PrepareDeckAsync(path, 1));
+        console.ScreenMode.IsChecked = true;
+        session.Follow(1, CaptionDeck.AllTextKey);
+        session.SyncShow = true;
+        await Pump(console, 100);
+    }
+
     // a050 design 3 (the spec's scenario of PowerPoint not answering): the host's step of the output fails; the tab says
-    // so on its status line and logs it, nothing reaches the dispatcher. A cancelled step ends quietly.
+    // so under the step buttons (a077) and logs it, nothing reaches the dispatcher. A cancelled step ends quietly.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public Task AStepTheHostFailsIsToldAndLoggedAndEndsNothing(bool cancelled) => FakeCaptionHost.WithConsole(async (console, session, host, _) =>
+    public Task AStepTheHostFailsIsToldAndLoggedAndEndsNothing(bool cancelled) => FakeCaptionHost.WithConsole(async (console, session, host, directory) =>
     {
         var unhandled = new List<Exception>();
         console.Dispatcher.UnhandledException += (_, e) => { unhandled.Add(e.Exception); e.Handled = true; };
+        await FollowDeckWithScreenToo(console, session, directory);
         host.Step = async _ =>
         {
             await Task.Yield();
             throw cancelled ? new OperationCanceledException() : new TimeoutException("PowerPoint did not answer");
         };
-        session.SyncShow = true;
-        console.Status.Text = "";
-        typeof(CaptionConsole).GetMethod("Step", Private)!.Invoke(console, [1]);
+        typeof(CaptionConsole).GetMethod("Step", Private)!.Invoke(console, [1, true]);
         await Pump(console, 300);
         Assert.Empty(unhandled);
         if (cancelled)
         {
-            Assert.Equal(("", 0), (console.Status.Text, host.Errors.Count));
+            Assert.Equal(("", 0), (console.StepProblemText, host.Errors.Count));
             return;
         }
-        Assert.Equal(CaptionText.Format("CaptionConsole", "StepFailed", "PowerPoint did not answer"), console.Status.Text);
+        Assert.Equal(CaptionText.Format("CaptionConsole", "StepFailed", "PowerPoint did not answer"), console.StepProblemText);
         Assert.Equal(["step caption output"], host.Errors);
     });
 
@@ -320,15 +330,15 @@ public sealed partial class CaptionConsoleTests
 
     // a050 design 12: the host fails when asked whether it can step.
     [Fact]
-    public Task AHostThatFailsToSayWhetherItCanStepIsToldAndLogged() => FakeCaptionHost.WithConsole(async (console, session, host, _) =>
+    public Task AHostThatFailsToSayWhetherItCanStepIsToldAndLogged() => FakeCaptionHost.WithConsole(async (console, session, host, directory) =>
     {
         var unhandled = Unhandled(console);
+        await FollowDeckWithScreenToo(console, session, directory);
         host.Throws = new InvalidOperationException("no output");
-        session.SyncShow = true;
-        typeof(CaptionConsole).GetMethod("Step", Private)!.Invoke(console, [1]);
+        typeof(CaptionConsole).GetMethod("Step", Private)!.Invoke(console, [1, true]);
         await Pump(console, 200);
         Assert.Empty(unhandled);
-        Assert.Equal(CaptionText.Format("CaptionConsole", "StepFailed", "no output"), console.Status.Text);
+        Assert.Equal(CaptionText.Format("CaptionConsole", "StepFailed", "no output"), console.StepProblemText);
         Assert.Equal(["step caption output"], host.Errors);
     });
 

@@ -56,7 +56,7 @@
   <data name="KeyColor" xml:space="preserve"><value>Key colour</value></data>
   <data name="KeyGreen" xml:space="preserve"><value>Green (chroma key)</value></data>
   <data name="KeyBlack" xml:space="preserve"><value>Black (luma key)</value></data>
-  <data name="KeyDesktopHint" xml:space="preserve"><value>Whatever else shows on that monitor goes on air: set its desktop to the key colour, keep the taskbar on the main monitor and put no windows or icons there. While using the key screen, turn the destination "Camera" off, or the PC output shows the caption twice. Pick a key colour unlike the caption's text colour: black text on a black key, or light green on a green key, is keyed out with it.</value></data>
+  <data name="KeyDesktopHint" xml:space="preserve"><value>Whatever else shows on that monitor goes on air: set its desktop to the key colour, keep the taskbar on the main monitor and put no windows or icons there. While using the key screen, turn the destination "Front screen" off, or the PC output shows the caption twice. Pick a key colour unlike the caption's text colour: black text on a black key, or light green on a green key, is keyed out with it.</value></data>
   <data name="KeyOtherOutputMark" xml:space="preserve"><value>(other output screen)</value></data>
   <data name="KeyMethod" xml:space="preserve"><value>Method</value></data>
   <data name="KeyMethodScreen" xml:space="preserve"><value>Key screen</value></data>
@@ -75,4 +75,5 @@
   <data name="PoolOff" xml:space="preserve"><value>not in use (turn "ATEM media pool" on in the caption tab)</value></data>
   <data name="PoolReady" xml:space="preserve"><value>ready</value></data>
   <data name="PoolAutoUskTip" xml:space="preserve"><value>USK 1 goes on and off air by CUT only; AUTO is for DSK 1.</value></data>
+  <data name="KeyCardApplies" xml:space="preserve"><value>This part applies at once; OK and Cancel below are for the connection only.</value></data>
 </root>

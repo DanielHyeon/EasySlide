@@ -280,18 +280,20 @@ public sealed class CaptionAtemPoolTests
         session.Publish("하나", show: false);
         console.ToKey.IsChecked = true;
         Assert.True(session.KeyEnabled);
-        await Until(() => console.KeyStatus.Text == CaptionText.Get("CaptionConsole", "PoolUploading"), "uploading told");
-        Assert.Equal(Visibility.Visible, console.KeyStatus.Visibility);
+        await Until(() => console.KeyChip.Detail == CaptionText.Get("CaptionConsole", "PoolUploading"), "uploading told");
+        Assert.Equal(ChipState.Ok, console.KeyChip.State); // (a077: on its chip; uploading is no problem)
         atem.HoldUploads = false;
         atem.Released.Release();
-        await Until(() => console.KeyStatus.Visibility == Visibility.Collapsed, "told no more");
+        await Until(() => console.KeyChip.Detail == CaptionText.Get("CaptionConsole", "ChipOk"), "told no more");
     });
 
     [Fact]
     public Task TheSettingsWindowChoosesTheMethodKeyerStillsAndTransition() => WithPoolConsole(async (console, session, _) =>
     {
         await CaptionConsoleTests.ClickAsync(console.SettingsButton);
-        var settings = console.Settings;
+        // (a077: the card is the ATEM settings window's; a host without an ATEM switch keeps it in this window)
+        Assert.Same(console.AtemCard, console.Settings.AtemSection.Content);
+        var settings = console.AtemCard;
         Assert.Equal(Visibility.Visible, settings.KeyMethods.Visibility);
         Assert.True(settings.KeyMethodScreen.IsChecked);
         Assert.Equal(Visibility.Collapsed, settings.PoolPanel.Visibility);
@@ -330,7 +332,7 @@ public sealed class CaptionAtemPoolTests
         await CaptionConsoleTests.ClickAsync(console.SettingsButton);
         var wheel = new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, -120)
             { RoutedEvent = System.Windows.Input.Mouse.PreviewMouseWheelEvent };
-        console.Settings.PoolFirst.RaiseEvent(wheel);
+        console.AtemCard.PoolFirst.RaiseEvent(wheel);
         Assert.True(wheel.Handled);
         Assert.Equal(11, session.Style.PoolFirst);
     });
@@ -341,7 +343,7 @@ public sealed class CaptionAtemPoolTests
     public Task AHostWithoutTheMediaPoolTakesTheKeyScreen() => FakeCaptionHost.WithConsole(async (console, session, _, _) =>
         {
             Assert.Equal(CaptionStyle.ScreenMethod, session.Style.KeyMethod);
-            Assert.Equal(Visibility.Collapsed, console.Settings.KeyMethods.Visibility);
+            Assert.Equal(Visibility.Collapsed, console.AtemCard.KeyMethods.Visibility);
             Assert.Equal(CaptionText.Get("CaptionConsole", "ToKey"), console.ToKey.Content);
             await Task.CompletedTask;
         },

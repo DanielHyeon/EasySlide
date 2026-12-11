@@ -38,22 +38,43 @@ public partial class MainViewModelTests
         settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown).Should().BeTrue("pinned is saved");
     }
 
+    // a077: a deck or a video without a picture (missing, broken, not exported yet) leaves the strip's own background; its
+    // scene is a black box. Text draws its own scene.
     [Fact]
-    public void Collapsed_TheNextSlides_AlwaysShow_InOneRowOrTwo_Saved()
+    public void Collapsed_TheStripsPicture_IsNotShownForAnItemThatHasNone()
+    {
+        using var sut = CreateSut();
+        var told = new System.Collections.Generic.List<string?>();
+        sut.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+        sut.SelectedItem = new LiveQueueItem("ppt:missing", "missing", LiveItemKinds.PowerPoint) { ContentPath = @"C:\a077-missing\missing.pptx" };
+        sut.HasNextPicture.Should().BeFalse();
+        sut.SelectedItem = new LiveQueueItem("song:1", "song", LiveItemKinds.Song) { Lyrics = "[1]\nline" };
+        sut.HasNextPicture.Should().BeTrue();
+        sut.SelectedItem = new LiveQueueItem("media:1", "video", LiveItemKinds.Media);
+        sut.HasNextPicture.Should().BeFalse();
+        told.Should().Contain(nameof(sut.HasNextPicture));
+    }
+
+    [Fact]
+    public void Collapsed_TheNextSlides_ShowWithTheSlidesRowOn_InOneRowOrTwo_Saved()
     {
         using var temp = TempSettingsFolder.Create();
         var settings = temp.CreateSettings();
         using (var first = CreateSut(settings: settings))
         {
             first.NextSlideRows.Should().Be(1, "one row by default");
-            first.IsNextSlidesShown.Should().BeTrue("a073: no preview column");
+            first.IsSlidesRowOn.Should().BeFalse("a077: View > slides row is off at first");
+            first.IsNextSlidesShown.Should().BeFalse();
+            first.IsSlidesRowOn = true;
+            first.IsNextSlidesShown.Should().BeTrue();
             first.NextSlideRows = 3;
             first.NextSlideRows.Should().Be(2, "two rows at most");
         }
+        settings.Get(AxicultusSettingKeys.MainSlidesRowShown).Should().BeTrue();
 
         using var again = CreateSut(settings: settings);
         again.NextSlideRows.Should().Be(2);
-        again.IsNextSlidesShown.Should().BeTrue();
+        again.IsNextSlidesShown.Should().BeTrue("the slides row stays on");
         settings.Set(AxicultusSettingKeys.MainNextSlideRows, 0);
         using var low = CreateSut(settings: settings);
         low.NextSlideRows.Should().Be(1, "one row at least");
@@ -76,11 +97,14 @@ public partial class MainViewModelTests
         sut.SelectedItem = sut.Queue[1];
         sut.NextStripHeading.Should().Be(UiText.Get("MainWindow", "NextLabel") + $" · 2/{sut.Queue.Count}");
         sut.NextSendButtonText.Should().Be(UiText.Get("MainWindow", "NextSendButton"));
+        // a077: the item settings panel says what its text is of
+        sut.ItemSettingsHeading.Should().Be(UiText.Format("MainWindow", "SettingsHeadNext", sut.Queue[1].Title));
 
         await sut.PreviewToLiveCommand.ExecuteAsync(null);
 
         sut.NextStripHeading.Should().Be(UiText.Get("MainWindow", "NowLiveLabel") + $" · 2/{sut.Queue.Count}");
         sut.NextSendButtonText.Should().Be(UiText.Get("MainWindow", "SendAgainButton"));
+        sut.ItemSettingsHeading.Should().Be(UiText.Format("MainWindow", "SettingsHeadLive", sut.Queue[1].Title));
     }
 
     [Fact]

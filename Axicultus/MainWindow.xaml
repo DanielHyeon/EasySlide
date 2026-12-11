@@ -492,6 +492,7 @@
                 </MenuItem>
                 <MenuItem Header="{loc:MenuText View_ShowNotations}" IsCheckable="True" IsChecked="{Binding PreviewAreaShowNotations, Mode=TwoWay}" />
                 <MenuItem Header="{loc:MenuText View_StatusBar}" x:Name="ShowStatusMenu" IsCheckable="True" IsChecked="True" />
+                <MenuItem Header="{loc:MenuText View_SlidesRow}" x:Name="Menu_SlidesRow" IsCheckable="True" IsChecked="{Binding IsSlidesRowOn, Mode=TwoWay}" />
                 <MenuItem Header="{loc:MenuText View_ItemSettingsPanel}" x:Name="Menu_ItemSettingsPanel" IsCheckable="True" IsChecked="{Binding IsItemSettingsPanelShown, Mode=TwoWay}" InputGestureText="Ctrl+]" />
                 <Separator />
                 <!-- Each language is named in itself; the choice shows after a restart. -->
@@ -3591,7 +3592,7 @@
                             Style="{StaticResource EsButton.Secondary}" MinHeight="0" Height="26" VerticalAlignment="Center" Padding="8,0" Margin="6,0,0,0"
                             Content="{Binding NextSendButtonText}"
                             AutomationProperties.Name="{Binding NextSendButtonText}" />
-                    <Border x:Name="nextThumb" DockPanel.Dock="Left" Width="84" Background="Black" Margin="0,0,6,0">
+                    <Border x:Name="nextThumb" DockPanel.Dock="Left" Width="84" Margin="0,0,6,0">
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Style.Triggers>
@@ -3602,9 +3603,11 @@
                                 </Style.Triggers>
                             </Style>
                         </Border.Style>
-                        <Rectangle>
+                        <!-- a077: no picture yet, or none (a missing deck): the strip's own background, not a black box. -->
+                        <Rectangle Visibility="{Binding HasNextPicture, Converter={StaticResource BoolToVis}}">
                             <Rectangle.Fill>
-                                <VisualBrush Visual="{Binding ElementName=ClassicPreviewScene}" Stretch="Uniform" />
+                                <!-- (its Viewbox is the scene's own size: MainWindow.LiveView.NextSlides.cs) -->
+                                <VisualBrush x:Name="nextThumbPicture" Visual="{Binding ElementName=ClassicPreviewScene}" Stretch="Uniform" ViewboxUnits="Absolute" Viewbox="0,0,960,540" />
                             </Rectangle.Fill>
                         </Rectangle>
                     </Border>
@@ -4432,7 +4435,7 @@
                                 </Button.Style>
                                 <ui:SymbolIcon Symbol="Edit20" FontSize="{DynamicResource Spacing.Icon.Menu}" />
                             </Button>
-                            <TextBlock x:Name="itemSettingsItemName" Text="{Binding PreviewPanelTitleText}" Margin="8,0,4,0" VerticalAlignment="Center"
+                            <TextBlock x:Name="itemSettingsItemName" Text="{Binding ItemSettingsHeading}" Margin="8,0,4,0" VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Primary}" />
                         </DockPanel>
                         <Border x:Name="liveBadge" DockPanel.Dock="Top" Height="24">

@@ -210,7 +210,7 @@ internal static partial class Program
             GalleryManifest.AppendLine("-\tAtemSettingsWindow\t\tthe main window has no ATEM camera row");
             return;
         }
-        typeof(AtemCameraSwitch).GetMethod("OpenSettings", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(atem, null);
+        atem.OpenSettings();
         if (!await Until(() => atem.SettingsWindow is { IsVisible: true }, 5000))
         {
             Log("GALLERY", "SKIP AtemSettingsWindow: it did not open within 5 s");

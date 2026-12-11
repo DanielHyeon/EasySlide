@@ -425,6 +425,8 @@
   <data name="LiveBadgeOff" xml:space="preserve"><value>고른 항목 · 송출 중 아님</value></data>
   <data name="NextLabel" xml:space="preserve"><value>다음</value></data>
   <data name="NextSendButton" xml:space="preserve"><value>다음 송출 (F11)</value></data>
+  <data name="SettingsHeadNext" xml:space="preserve"><value>다음 송출(F11) · {0}</value></data>
+  <data name="SettingsHeadLive" xml:space="preserve"><value>지금 송출 중 · {0}</value></data>
   <data name="PreviousSendButton" xml:space="preserve"><value>◂ 이전 송출 (Shift+F11)</value></data>
   <data name="SendWaysTip" xml:space="preserve"><value>다른 송출 방식</value></data>
   <data name="EditItemTip" xml:space="preserve"><value>이 항목 편집</value></data>

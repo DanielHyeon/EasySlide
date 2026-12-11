@@ -7,7 +7,8 @@
         Background="{DynamicResource Brush.Surface.Page}" Foreground="{DynamicResource Brush.Text.Primary}"
         FontFamily="{DynamicResource Font.Primary}" FontSize="{DynamicResource Type.Body.FontSize}">
     <!-- Connections, devices and fine-tuning: set up before the service, out of the operator's way during it.
-         The caption console owns this window and runs every button here (it keeps the state). -->
+         The caption console owns this window and runs every button here (it keeps the state). The ATEM captions card
+         (the key screen, the media pool) is in the ATEM settings window (a077: CaptionAtemCard). -->
     <Window.Resources>
         <Style x:Key="Section" TargetType="TextBlock">
             <Setter Property="FontSize" Value="{DynamicResource Type.Title3.FontSize}" />
@@ -184,61 +185,8 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- a053: the key screen's monitor and colour; a068: or the ATEM media pool, its keyer, stills and transition (the
-                         destination itself is turned on in the caption tab). -->
-                    <Border x:Name="KeyScreenCard" Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="{loc:Text CaptionSettingsWindow.KeyScreen}" Style="{StaticResource Section}" />
-                            <WrapPanel x:Name="KeyMethods" Margin="0,0,0,8">
-                                <TextBlock Text="{loc:Text CaptionSettingsWindow.KeyMethod}" Style="{StaticResource Label}" Margin="0,0,12,0" />
-                                <RadioButton x:Name="KeyMethodScreen" GroupName="KeyMethod" Content="{loc:Text CaptionSettingsWindow.KeyMethodScreen}" Margin="0,0,16,0"
-                                             VerticalAlignment="Center" FontSize="{DynamicResource Type.Body.FontSize}" />
-                                <RadioButton x:Name="KeyMethodPool" GroupName="KeyMethod" Content="{loc:Text CaptionSettingsWindow.KeyMethodPool}"
-                                             VerticalAlignment="Center" FontSize="{DynamicResource Type.Body.FontSize}" />
-                            </WrapPanel>
-                            <StackPanel x:Name="PoolPanel" Visibility="Collapsed">
-                                <TextBlock Text="{loc:Text CaptionSettingsWindow.PoolHint}" Style="{StaticResource Hint}" Margin="0,0,0,8" />
-                                <WrapPanel>
-                                    <TextBlock Text="{loc:Text CaptionSettingsWindow.PoolKeyer}" Style="{StaticResource Label}" Margin="0,0,12,6" />
-                                    <RadioButton x:Name="PoolDsk" GroupName="PoolKeyer" Content="{loc:Text CaptionSettingsWindow.PoolDsk}" Margin="0,0,16,6"
-                                                 VerticalAlignment="Center" FontSize="{DynamicResource Type.Body.FontSize}" />
-                                    <RadioButton x:Name="PoolUsk" GroupName="PoolKeyer" Content="{loc:Text CaptionSettingsWindow.PoolUsk}" Margin="0,0,0,6"
-                                                 VerticalAlignment="Center" FontSize="{DynamicResource Type.Body.FontSize}" />
-                                </WrapPanel>
-                                <WrapPanel>
-                                    <TextBlock x:Name="PoolSlotsLabel" Text="{loc:Text CaptionSettingsWindow.PoolSlots}" Style="{StaticResource Label}" Margin="0,0,12,6" />
-                                    <ComboBox x:Name="PoolFirst" Width="64" Margin="0,0,8,6" AutomationProperties.LabeledBy="{Binding ElementName=PoolSlotsLabel}" />
-                                    <TextBlock x:Name="PoolSlotsToLabel" Text="{loc:Text CaptionSettingsWindow.PoolSlotsTo}" Style="{StaticResource Label}" Margin="0,0,8,6" />
-                                    <ComboBox x:Name="PoolLast" Width="64" Margin="0,0,0,6" AutomationProperties.LabeledBy="{Binding ElementName=PoolSlotsToLabel}" />
-                                </WrapPanel>
-                                <TextBlock Text="{loc:Text CaptionSettingsWindow.PoolSlotsHint}" Style="{StaticResource Hint}" Margin="0,0,0,8" />
-                                <WrapPanel>
-                                    <TextBlock Text="{loc:Text CaptionSettingsWindow.PoolTransition}" Style="{StaticResource Label}" Margin="0,0,12,6" />
-                                    <RadioButton x:Name="PoolCut" GroupName="PoolTransition" Content="{loc:Text CaptionSettingsWindow.PoolCut}" Margin="0,0,16,6"
-                                                 VerticalAlignment="Center" FontSize="{DynamicResource Type.Body.FontSize}" />
-                                    <RadioButton x:Name="PoolAuto" GroupName="PoolTransition" Content="{loc:Text CaptionSettingsWindow.PoolAuto}" Margin="0,0,0,6"
-                                                 ToolTipService.ShowOnDisabled="True"
-                                                 VerticalAlignment="Center" FontSize="{DynamicResource Type.Body.FontSize}" />
-                                </WrapPanel>
-                                <TextBlock x:Name="PoolStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-                            </StackPanel>
-                            <StackPanel x:Name="KeyScreenPanel">
-                                <TextBlock Text="{loc:Text CaptionSettingsWindow.KeyScreenHint}" Style="{StaticResource Hint}" Margin="0,0,0,8" />
-                                <DockPanel Margin="0,0,0,8">
-                                    <TextBlock x:Name="KeyMonitorLabel" Text="{loc:Text CaptionSettingsWindow.KeyMonitor}" Style="{StaticResource Label}" />
-                                    <ComboBox x:Name="KeyMonitors" AutomationProperties.LabeledBy="{Binding ElementName=KeyMonitorLabel}" />
-                                </DockPanel>
-                                <WrapPanel>
-                                    <TextBlock Text="{loc:Text CaptionSettingsWindow.KeyColor}" Style="{StaticResource Label}" Margin="0,0,12,6" />
-                                    <RadioButton x:Name="KeyGreen" GroupName="KeyColor" Content="{loc:Text CaptionSettingsWindow.KeyGreen}" Margin="0,0,16,6"
-                                                 VerticalAlignment="Center" FontSize="{DynamicResource Type.Body.FontSize}" />
-                                    <RadioButton x:Name="KeyBlack" GroupName="KeyColor" Content="{loc:Text CaptionSettingsWindow.KeyBlack}" Margin="0,0,0,6"
-                                                 VerticalAlignment="Center" FontSize="{DynamicResource Type.Body.FontSize}" />
-                                </WrapPanel>
-                                <TextBlock Text="{loc:Text CaptionSettingsWindow.KeyDesktopHint}" Style="{StaticResource Hint}" Margin="0,4,0,0" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
+                    <!-- The ATEM captions card only while the app has no ATEM settings window (its ATEM row could not be made). -->
+                    <ContentControl x:Name="AtemSection" Focusable="False" IsTabStop="False" />
 
                     <Border Style="{StaticResource Card}">
                         <StackPanel>

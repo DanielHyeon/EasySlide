@@ -81,6 +81,26 @@ public sealed class CaptionSettingsFileTests
         finally { directory.Delete(true); }
     }
 
+    // a077: the "look" fold's state is kept with the look (closed when the file has none).
+    [Fact]
+    public void TheLookFoldIsKeptWithTheLook()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(directory.FullName, "caption-style.json");
+            File.WriteAllText(path, """{"Color":"#FFE14D","Box":true,"Lines":2,"Sync":true}""");
+            using (var session = new CaptionSession(new LiveSessionService().ForCaptions(), null, path))
+            {
+                Assert.False(session.Style.LookOpen);
+                session.SetStyle(session.Style with { LookOpen = true });
+            }
+            using var again = new CaptionSession(new LiveSessionService().ForCaptions(), null, path);
+            Assert.Equal((true, true, 2), (again.Style.LookOpen, again.SyncShow, again.CaptionLines));
+        }
+        finally { directory.Delete(true); }
+    }
+
     [Fact]
     public void AStyleWithoutAColorIsTheDefaultColor()
     {

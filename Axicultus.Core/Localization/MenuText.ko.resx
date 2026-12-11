@@ -40,6 +40,7 @@
   <data name="View_Refresh" xml:space="preserve"><value>새로 고침</value></data>
   <data name="View_ShowNotations" xml:space="preserve"><value>미리보기에 표기 보이기</value></data>
   <data name="View_StatusBar" xml:space="preserve"><value>상태 표시줄</value></data>
+  <data name="View_SlidesRow" xml:space="preserve"><value>썸네일 줄</value></data>
   <data name="View_ItemSettingsPanel" xml:space="preserve"><value>항목 설정 패널</value></data>
   <data name="View_Language" xml:space="preserve"><value>언어 / Language</value></data>
   <data name="Output_StartShow" xml:space="preserve"><value>송출 시작 - 라이브</value></data>

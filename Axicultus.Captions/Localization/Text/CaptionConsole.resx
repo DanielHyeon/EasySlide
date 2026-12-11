@@ -8,18 +8,18 @@
   <data name="AirHidden" xml:space="preserve"><value>Caption hidden · press to show (F6)</value></data>
   <data name="AirVisible" xml:space="preserve"><value>Caption on air · press to hide (F6)</value></data>
   <data name="AirStandby" xml:space="preserve"><value>Caption waiting · screen off (F6)</value></data>
-  <data name="AirTip" xml:space="preserve"><value>Shows the caption on the camera and OBS or hides it: F6 anywhere in the main window; in the captions tab also Space, and Esc hides it.</value></data>
+  <data name="AirTip" xml:space="preserve"><value>Shows the caption on the camera and OBS or hides it: F6 anywhere in the main window; in the captions tab Esc hides it. Space in the captions tab is Next.</value></data>
   <data name="LiveTab" xml:space="preserve"><value>Live</value></data>
   <data name="Tab" xml:space="preserve"><value>Captions</value></data>
   <data name="TabName" xml:space="preserve"><value>Camera captions tab</value></data>
   <data name="Destinations" xml:space="preserve"><value>Send to</value></data>
-  <data name="ToCamera" xml:space="preserve"><value>Camera</value></data>
-  <data name="ToCameraTip" xml:space="preserve"><value>The camera lower-third caption on the output screen</value></data>
+  <data name="ToCamera" xml:space="preserve"><value>Front screen</value></data>
+  <data name="ToCameraTip" xml:space="preserve"><value>The caption at the foot of the PC output screen (the front screen), also over its webcam picture</value></data>
   <data name="ToObsTip" xml:space="preserve"><value>OBS browser source (http://127.0.0.1:17948/)</value></data>
   <data name="ObsNotConnected" xml:space="preserve"><value>OBS not connected</value></data>
-  <data name="Settings" xml:space="preserve"><value>Settings…</value></data>
-  <data name="SettingsTip" xml:space="preserve"><value>OBS connection · camera · scene shortcuts · browser source · recovery · PPT fine-tuning</value></data>
-  <data name="FollowScreen" xml:space="preserve"><value>Follow the screen</value></data>
+  <data name="Settings" xml:space="preserve"><value>Caption settings…</value></data>
+  <data name="SettingsTip" xml:space="preserve"><value>OBS connection · camera · scene keys · browser source · recovery · PPT fine-tuning (ATEM: "ATEM settings" on the ATEM row)</value></data>
+  <data name="FollowScreen" xml:space="preserve"><value>Follow screen</value></data>
   <data name="FollowScreenTip" xml:space="preserve"><value>Follows the PPT, song, Bible passage or text on the output screen (the output panel when not live) as the caption. While the show is not on the screen, an item picked in the worship list on the caption tab goes to the output panel.</value></data>
   <data name="DirectInput" xml:space="preserve"><value>Type it</value></data>
   <data name="Take" xml:space="preserve"><value>Send caption (Enter)</value></data>
@@ -27,23 +27,20 @@
   <data name="Instant" xml:space="preserve"><value>Send as you type</value></data>
   <data name="InstantTip" xml:space="preserve"><value>Korean is sent each time a syllable is complete. Enter confirms it: the box empties and the caption stays until the next one.</value></data>
   <data name="ShowAuto" xml:space="preserve"><value>Auto</value></data>
-  <data name="ShowAutoTip" xml:space="preserve"><value>Sends the score where a slide has a score picture, else the caption. (1)</value></data>
-  <data name="ShowText" xml:space="preserve"><value>Caption</value></data>
+  <data name="ShowAutoTip" xml:space="preserve"><value>Sends the score where a slide has a score picture, else the text. (1)</value></data>
+  <data name="ShowText" xml:space="preserve"><value>Text</value></data>
   <data name="ShowTextTip" xml:space="preserve"><value>Sends the text only. (2)</value></data>
   <data name="ShowScore" xml:space="preserve"><value>Score</value></data>
   <data name="ShowScoreTip" xml:space="preserve"><value>Splits the PPT score into rows (a staff and the lyrics under it) and sends one row at a time. (3)</value></data>
-  <data name="ShowScoreText" xml:space="preserve"><value>Score+caption</value></data>
+  <data name="ShowScoreText" xml:space="preserve"><value>Score+text</value></data>
   <data name="ShowScoreTextTip" xml:space="preserve"><value>Sends a score row with its lyrics under it. (4)</value></data>
   <data name="Previous" xml:space="preserve"><value>Previous</value></data>
   <data name="PreviousTip" xml:space="preserve"><value>Previous row / previous slide (← ↑)</value></data>
   <data name="Next" xml:space="preserve"><value>Next</value></data>
-  <data name="NextTip" xml:space="preserve"><value>Next row / next slide (→ ↓)</value></data>
-  <data name="SyncShow" xml:space="preserve"><value>Previous/Next turn the output screen too (sync)</value></data>
-  <data name="SyncShowTip" xml:space="preserve"><value>When on, Previous/Next turn the output screen (PPT slides, song and Bible pages) and the caption follows. A score sends all rows of a slide before turning to the next slide.</value></data>
-  <data name="SyncShort" xml:space="preserve"><value>Sync</value></data>
+  <data name="NextTip" xml:space="preserve"><value>Next step (→ ↓ Space)</value></data>
   <data name="AutoNext" xml:space="preserve"><value>Turn to the next caption when 80% of the lyrics were sung</value></data>
   <data name="AutoNextTip" xml:space="preserve"><value>When on, the PC's default recording device listens to the singing and the caption turns to the next one when 80% of its lyrics were sung (for songs and Bible passages the output screen's page turns too). The recognition model (about 230 MB) is downloaded once, the first time. If it turns wrongly, turn it off and step by hand.</value></data>
-  <data name="AutoNextShort" xml:space="preserve"><value>Auto next</value></data>
+  <data name="AutoNextShort" xml:space="preserve"><value>Follow the singing</value></data>
   <data name="SingingStarting" xml:space="preserve"><value>Getting ready to listen to the singing…</value></data>
   <data name="SingingFetching" xml:space="preserve"><value>Downloading the recognition model… {0}%</value></data>
   <data name="SingingOn" xml:space="preserve"><value>Listening to the singing · the caption turns when 80% of its lyrics were sung</value></data>
@@ -119,7 +116,6 @@
   <data name="SendPickedFailed" xml:space="preserve"><value>Could not put the picked item in the output panel · {0}</value></data>
   <data name="ObsUnreadConnectSaves" xml:space="preserve"><value>The saved OBS settings were not read. Connect saves the values now in the caption settings window over them.</value></data>
   <data name="NoPreviousSlide" xml:space="preserve"><value>The output screen has no previous slide.</value></data>
-  <data name="SyncOff" xml:space="preserve"><value>Turn on sync to turn the output screen as well. With it off, only the PPT caption turns.</value></data>
   <data name="CheckPort" xml:space="preserve"><value>Check the OBS port.</value></data>
   <data name="SourceLocalOnly" xml:space="preserve"><value>The caption source can only be added when OBS runs on this PC (address 127.0.0.1).</value></data>
   <data name="ConnectFirst" xml:space="preserve"><value>Connect to OBS first.</value></data>
@@ -171,8 +167,8 @@
   <data name="Connecting" xml:space="preserve"><value>connecting</value></data>
   <data name="QueueRecoverySaveFailed" xml:space="preserve"><value>Could not save the worship list recovery copy · {0}</value></data>
   <data name="ToKey" xml:space="preserve"><value>Key screen</value></data>
-  <data name="ToKeyTip" xml:space="preserve"><value>The caption alone on the key colour, on the monitor chosen in the caption settings (for the ATEM keyer)</value></data>
-  <data name="ToKeyNoMonitorTip" xml:space="preserve"><value>Choose the key screen's monitor in the caption settings (⚙) first</value></data>
+  <data name="ToKeyTip" xml:space="preserve"><value>The caption alone on the key colour, on the monitor chosen in the ATEM settings (for the ATEM keyer)</value></data>
+  <data name="ToKeyNoMonitorTip" xml:space="preserve"><value>Choose the key screen's monitor first, in the ATEM settings (⚙ on the ATEM row), "ATEM captions"</value></data>
   <data name="KeyMissing" xml:space="preserve"><value>Key screen: monitor {0} is not connected, so it is not shown.</value></data>
   <data name="KeyOnMainWindow" xml:space="preserve"><value>Key screen: the main window is on monitor {0}, so it is not shown there.</value></data>
   <data name="KeyOnOutput" xml:space="preserve"><value>Key screen: monitor {0} is the congregation output screen, so it is not shown there.</value></data>
@@ -180,11 +176,60 @@
   <data name="KeyOnOtherOutput" xml:space="preserve"><value>Key screen: monitor {0} is another output screen of the app (stage or lyrics monitor), so it is not shown there.</value></data>
   <data name="KeyNotInPlace" xml:space="preserve"><value>Key screen: its window could not be kept over the whole of monitor {0}, so it was closed.</value></data>
   <data name="ToPool" xml:space="preserve"><value>ATEM media pool</value></data>
-  <data name="ToPoolTip" xml:space="preserve"><value>Puts the caption as a picture in the ATEM's media pool and keys it over the program (keyer and slots in the caption settings, ⚙); needs ATEM Software Control (its SDK) installed, for USB or network</value></data>
+  <data name="ToPoolTip" xml:space="preserve"><value>Puts the caption as a picture in the ATEM's media pool and keys it over the program (keyer and slots in the ATEM settings, ⚙, "ATEM captions"); needs ATEM Software Control (its SDK) installed, for USB or network</value></data>
   <data name="PoolNotConnected" xml:space="preserve"><value>ATEM media pool: the ATEM is not connected.</value></data>
   <data name="PoolUsbOnly" xml:space="preserve"><value>ATEM media pool: not available over this connection.</value></data>
   <data name="PoolUploading" xml:space="preserve"><value>Uploading to the ATEM</value></data>
   <data name="PoolFailed" xml:space="preserve"><value>ATEM media pool: {0}</value></data>
   <data name="PoolSdkMissing" xml:space="preserve"><value>ATEM media pool: ATEM Software Control (SDK) must be installed</value></data>
   <data name="PoolSdkIncompatible" xml:space="preserve"><value>ATEM media pool: the installed ATEM Software Control (SDK) does not match this app. Update it.</value></data>
+  <data name="SourceLabel" xml:space="preserve"><value>Source</value></data>
+  <data name="ShowLabel" xml:space="preserve"><value>Send as</value></data>
+  <data name="StepsLabel" xml:space="preserve"><value>Caption steps · item on air</value></data>
+  <data name="NextCaption" xml:space="preserve"><value>Caption next</value></data>
+  <data name="NextScreen" xml:space="preserve"><value>Screen + caption next</value></data>
+  <data name="CaptionOnly" xml:space="preserve"><value>Caption only</value></data>
+  <data name="CaptionOnlyTip" xml:space="preserve"><value>Next and previous turn the caption only; the output screen (the PPT slide) stays.</value></data>
+  <data name="ScreenToo" xml:space="preserve"><value>Screen too</value></data>
+  <data name="ScreenTooTip" xml:space="preserve"><value>Next and previous turn the output screen (the PPT slide) too and the caption follows; a score sends the slide's rows first.</value></data>
+  <data name="ScopeName" xml:space="preserve"><value>What next turns</value></data>
+  <data name="ScopeAlwaysScreen" xml:space="preserve"><value>Songs, Bible and text always turn the screen too</value></data>
+  <data name="Listening" xml:space="preserve"><value>Listening · turning with the singing · {0}%</value></data>
+  <data name="StepLastPage" xml:space="preserve"><value>The last page · F11 for the next item</value></data>
+  <data name="StepFirstPage" xml:space="preserve"><value>The first page</value></data>
+  <data name="StepLastSlide" xml:space="preserve"><value>The last slide</value></data>
+  <data name="StepFirstSlide" xml:space="preserve"><value>The first slide</value></data>
+  <data name="StepNoSteps" xml:space="preserve"><value>No steps to turn</value></data>
+  <data name="StepEmpty" xml:space="preserve"><value>The output column is empty · pick an item in the worship list</value></data>
+  <data name="StepNotTurned" xml:space="preserve"><value>The output did not turn to that page</value></data>
+  <data name="CaptionPosition" xml:space="preserve"><value>Caption {0}/{1}</value></data>
+  <data name="OverlapWarning" xml:space="preserve"><value>The caption may go out twice</value></data>
+  <data name="OverlapTip" xml:space="preserve"><value>When the front screen (the PC output) goes into the ATEM, its caption and the keyed caption both go out. Turn the front screen or the key screen (ATEM media pool) off.</value></data>
+  <data name="ChipsName" xml:space="preserve"><value>Status</value></data>
+  <data name="ChipObs" xml:space="preserve"><value>OBS</value></data>
+  <data name="ChipAtem" xml:space="preserve"><value>ATEM</value></data>
+  <data name="ChipRecord" xml:space="preserve"><value>Recording</value></data>
+  <data name="ChipObsProblem" xml:space="preserve"><value>OBS waiting to reconnect</value></data>
+  <data name="ChipObsOff" xml:space="preserve"><value>OBS not connected</value></data>
+  <data name="ChipAtemConnecting" xml:space="preserve"><value>ATEM connecting…</value></data>
+  <data name="ChipObsConnecting" xml:space="preserve"><value>OBS connecting…</value></data>
+  <data name="ChipAtemProblem" xml:space="preserve"><value>ATEM not answering</value></data>
+  <data name="ChipKeyNoMonitor" xml:space="preserve"><value>No key screen monitor</value></data>
+  <data name="ChipKeyProblem" xml:space="preserve"><value>{0} not working</value></data>
+  <data name="ChipRecordOn" xml:space="preserve"><value>Recording · listening</value></data>
+  <data name="ChipRecordProblem" xml:space="preserve"><value>No recording device</value></data>
+  <data name="ChipRecordFailed" xml:space="preserve"><value>Recording did not start</value></data>
+  <data name="ChipNotUsed" xml:space="preserve"><value>Not used.</value></data>
+  <data name="ChipOk" xml:space="preserve"><value>Working.</value></data>
+  <data name="ChipReconnect" xml:space="preserve"><value>Reconnect</value></data>
+  <data name="ChipCaptionSettings" xml:space="preserve"><value>Open caption settings</value></data>
+  <data name="ChipAtemSettings" xml:space="preserve"><value>Open ATEM settings</value></data>
+  <data name="ChipTip" xml:space="preserve"><value>Click for details</value></data>
+  <data name="RecoverNow" xml:space="preserve"><value>Recover…</value></data>
+  <data name="RecoverNowTip" xml:space="preserve"><value>The same as "Recover" in the caption settings.</value></data>
+  <data name="LookFold" xml:space="preserve"><value>Look</value></data>
+  <data name="LookFoldTip" xml:space="preserve"><value>Caption lines · score size · box · text colour (click to open or close)</value></data>
+  <data name="WhiteName" xml:space="preserve"><value>White</value></data>
+  <data name="CustomColorName" xml:space="preserve"><value>Custom colour</value></data>
+  <data name="NoBox" xml:space="preserve"><value>No box</value></data>
 </root>

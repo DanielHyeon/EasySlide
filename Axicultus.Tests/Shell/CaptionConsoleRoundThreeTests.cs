@@ -137,15 +137,14 @@ public sealed partial class CaptionConsoleTests
         await Idle(console);
         session.Follow(1, CaptionDeck.AllTextKey);
         session.SyncShow = true;
-        console.Status.Text = "";
         var held = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(console), 0, Key.Down)
             { RoutedEvent = Keyboard.PreviewKeyDownEvent };
         typeof(KeyEventArgs).GetMethod("SetRepeat", Private)!.Invoke(held, [true]);
         console.RaiseEvent(held);
         Assert.True(held.Handled);
-        Assert.Equal("", console.Status.Text); // no turn asked for (there is no output screen to turn here)
+        Assert.Equal("", console.StepProblemText); // no turn asked for (there is no output screen to turn here)
         Assert.True(Press(console, Key.Down)); // a single press asks for the turn
-        Assert.Contains("송출 화면", console.Status.Text);
+        Assert.Contains("송출 화면", console.StepProblemText); // (a077: in red under the buttons)
         session.SyncShow = false;
     });
 
@@ -254,12 +253,13 @@ public sealed partial class CaptionConsoleTests
     {
         console.ScreenMode.IsChecked = true;
         await Idle(console);
-        console.SyncShow.Focus();
-        Assert.False(Press(console.SyncShow, Key.Space)); // not the on-air switch
+        bool obs = session.ObsEnabled;
+        console.ToObs.Focus();
+        Assert.False(Press(console.ToObs, Key.Space)); // not Next
         foreach (var routed in new[] { Keyboard.KeyDownEvent, Keyboard.KeyUpEvent })
-            console.SyncShow.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(console.SyncShow), 0, Key.Space) { RoutedEvent = routed });
-        Assert.Equal((true, false), (session.SyncShow, session.Visible)); // the check box's own Space
-        session.SyncShow = false;
+            console.ToObs.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(console.ToObs), 0, Key.Space) { RoutedEvent = routed });
+        Assert.Equal((!obs, false), (session.ObsEnabled, session.Visible)); // the check box's own Space
+        session.ObsEnabled = obs;
         Assert.False(Press(console.TextOnly, Key.Right)); // a radio's arrows
     });
 
@@ -279,7 +279,7 @@ public sealed partial class CaptionConsoleTests
     });
 
     [Fact]
-    public Task AMouseClickLeavesSpaceToTheOnAirSwitch() => WithConsole(async (console, session, _) =>
+    public Task AMouseClickLeavesSpaceToTheSteps() => WithConsole(async (console, session, _) =>
     {
         void Click(UIElement target) => target.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseUpEvent });
         console.ScreenMode.IsChecked = true;
@@ -288,9 +288,11 @@ public sealed partial class CaptionConsoleTests
         Click(console.NextButton);
         await Idle(console);
         Assert.Same(console.Surface, Focused(console)); // following: the console itself
-        Assert.True(Press(console.Surface, Key.Space));
-        Assert.True(session.Visible);
+        Assert.True(Press(console.Surface, Key.Space)); // Next (a077), not the button's click again
+        Assert.False(session.Visible); // nor the on-air switch
         console.DirectMode.IsChecked = true;
+        session.SetStyle(session.Style with { LookOpen = true }); // (the look's fold opened)
+        await Idle(console);
         console.BoxCheck.Focus();
         Click(console.BoxCheck);
         await Idle(console);
@@ -375,6 +377,7 @@ public sealed partial class CaptionConsoleTests
         Assert.True(await console.PrepareDeckAsync(path, 1));
         console.ScreenMode.IsChecked = true;
         session.Follow(1, CaptionDeck.AllTextKey);
+        session.SetStyle(session.Style with { LookOpen = true }); // (the look's fold opened)
         await Idle(console);
         Focus(console, console.LinesBox);
         console.LinesBox.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownEvent });
@@ -385,8 +388,6 @@ public sealed partial class CaptionConsoleTests
         Assert.Same(console.Surface, Focused(console));
         Assert.True(Press(console.Surface, Key.Down)); // the next step, not another line count on air
         Assert.Equal((2, 2), (session.CurrentSlide, session.CaptionLines));
-        Assert.True(Press(console.Surface, Key.Space));
-        Assert.True(session.Visible);
         // Opened with the keyboard, the list keeps the keyboard.
         Focus(console, console.LinesBox);
         Assert.False(Press(console.LinesBox, Key.F4));
@@ -401,9 +402,10 @@ public sealed partial class CaptionConsoleTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public Task AClickThatOpensALookListLeavesItTheKeyboard(bool scoreSize) => WithConsole(async (console, _, _) =>
+    public Task AClickThatOpensALookListLeavesItTheKeyboard(bool scoreSize) => WithConsole(async (console, session, _) =>
     {
         console.ScreenMode.IsChecked = true;
+        session.SetStyle(session.Style with { LookOpen = true }); // (the look's fold opened)
         await Idle(console);
         var list = scoreSize ? console.ScoreSizeBox : console.LinesBox;
         var button = Visuals(list).OfType<System.Windows.Controls.Primitives.ToggleButton>().First();
@@ -440,19 +442,20 @@ public sealed partial class CaptionConsoleTests
     });
 
     [Fact]
-    public Task ANarrowColumnShowsAllOfTheObsStatus() => WithConsole(async (console, _, _) =>
+    public Task ANarrowColumnShowsTheStatusChipsWhole() => WithConsole(async (console, _, _) =>
     {
         // The app's body size at the senior interface size, whether or not another test made an Application.
         console.Resources["Type.Body.FontSize"] = 11d * 1.4;
-        console.ObsLabel.Text = "OBS 연결 전 · 설정에서 연결하세요";
         SizeAsWindow(console, 420, 900); // a 1180-wide main window's output column
         await Idle(console);
         await Idle(console);
-        Assert.True(console.ObsLabel.ActualWidth >= 120, $"OBS status {console.ObsLabel.ActualWidth} wide");
-        var text = new FormattedText(console.ObsLabel.Text, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new Typeface(console.ObsLabel.FontFamily, console.ObsLabel.FontStyle, console.ObsLabel.FontWeight, console.ObsLabel.FontStretch),
-            console.ObsLabel.FontSize, Brushes.Black, 1) { MaxTextWidth = console.ObsLabel.ActualWidth };
-        Assert.True(text.Height <= console.ObsLabel.ActualHeight + 0.5, $"the status shows whole: {text.Height} in {console.ObsLabel.ActualHeight}"); // (wrapped if need be)
+        var chips = console.StatusChips.Children.OfType<FrameworkElement>().Where(chip => chip.IsVisible).ToList();
+        Assert.NotEmpty(chips);
+        foreach (var chip in chips) // (a077: they wrap rather than run out of the column)
+        {
+            double right = chip.TranslatePoint(new Point(chip.ActualWidth, 0), console.StatusChips).X;
+            Assert.True(right <= console.StatusChips.ActualWidth + 0.5, $"a chip ends at {right:0} of {console.StatusChips.ActualWidth:0}");
+        }
         Assert.True(console.DestinationsLabel.IsVisible);
     });
 }

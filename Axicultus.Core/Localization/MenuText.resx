@@ -44,6 +44,7 @@
   <data name="View_Refresh" xml:space="preserve"><value>Refresh</value></data>
   <data name="View_ShowNotations" xml:space="preserve"><value>Show Notations in Preview</value></data>
   <data name="View_StatusBar" xml:space="preserve"><value>Status Bar</value></data>
+  <data name="View_SlidesRow" xml:space="preserve"><value>Slides row</value></data>
   <data name="View_ItemSettingsPanel" xml:space="preserve"><value>Item settings panel</value></data>
   <data name="View_Language" xml:space="preserve"><value>Language / 언어</value></data>
   <data name="Output_StartShow" xml:space="preserve"><value>Start Show - Go LIVE</value></data>

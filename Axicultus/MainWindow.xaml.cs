@@ -4092,6 +4092,8 @@ public partial class MainWindow : Window
     {
         var host = new Captions.MainViewModelCaptionHost(_viewModel, _services.GetRequiredService<Media.CameraOwnership>(),
             _services.GetService<Rendering.IPowerPointRenderService>(), keyScreen: OpenKeyScreen(), atemPool: OpenAtemPool());
+        host.Atem = Atem; // (or once StartAtem has made it)
+        _captionHostApp = host;
         var console = new Captions.CaptionConsole(host, _services.GetRequiredService<Captions.CaptionSession>(),
             _services.GetRequiredService<Captions.CaptionBroadcastServer>(), _services.GetRequiredService<Captions.CaptionRecoveryStore>(),
             _services.GetRequiredService<Captions.ObsOperator>());
@@ -4113,6 +4115,7 @@ public partial class MainWindow : Window
     private void ShowOutputColumnTab(bool focus = true)
     {
         bool captions = _captionConsole?.Strip.CaptionTab.IsChecked == true;
+        if (Atem is { } atem) atem.Row.StatusDotShown = !captions; // (a077: the caption tab's ATEM chip says it there)
         CaptionHost.Visibility = captions ? Visibility.Visible : Visibility.Collapsed;
         OutputSplit.Visibility = captions ? Visibility.Collapsed : Visibility.Visible;
         if (!captions) RefitOutputPictureIfPending();

@@ -110,6 +110,7 @@ public partial class MainWindow
     {
         if (property == nameof(MainViewModel.NextSlideRows) && IsLoaded) ApplyNextSlideRows(refit: true);
         if (property == nameof(MainViewModel.SampleScreenHeight) && IsLoaded) ApplyNextSlideRows(refit: false);
+        if (property == nameof(MainViewModel.IsNextSlidesShown) && IsLoaded) RefitOutputPictureSoon(); // (the picture takes the row's height)
         if (property is nameof(MainViewModel.PreviewPanelItem) or nameof(MainViewModel.LyricsPageIndex) or nameof(MainViewModel.IsNextSlidesShown)
             or nameof(MainViewModel.AudiencePlacement) or nameof(MainViewModel.SampleScreenHeight) or nameof(MainViewModel.PreviewAreaShowNotations))
             QueueNextSlidesRefresh();
@@ -135,8 +136,13 @@ public partial class MainWindow
         const double row = NextSlideHeight + 4; // the thumbnail and its margins
         nextSlidesScroll.Height = nextSlidesScroll.Padding.Top + (two ? 2 * row : row + SystemParameters.HorizontalScrollBarHeight);
         nextSlides.Tag = NextSlideWidth(_viewModel.SampleScreenHeight);
+        // The strip's small picture: the scene alone. Without it the brush takes in whatever the scene's parts draw past its
+        // edges (cut off there, not for the brush), and the picture was a few pixels in a black box.
+        nextThumbPicture.Viewbox = SceneArea;
         if (refit) RefitOutputPictureSoon();
     }
+
+    private Rect SceneArea => new(0, 0, 960, Math.Max(1, _viewModel.SampleScreenHeight));
 
     /// <summary>The thumbnail's width with its 3 DIP frame: the picture inside at the sample screen's shape.</summary>
     internal static double NextSlideWidth(double sampleScreenHeight)
@@ -301,7 +307,7 @@ public partial class MainWindow
         {
             // Not paged (a picture, a video): its preview picture, as it is drawn.
             var scene = ClassicPreviewScene;
-            var picture = new DrawingImage(new GeometryDrawing(new VisualBrush(scene), null, new RectangleGeometry(new Rect(0, 0, 960, Math.Max(1, _viewModel.SampleScreenHeight)))));
+            var picture = new DrawingImage(new GeometryDrawing(new VisualBrush(scene) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = SceneArea }, null, new RectangleGeometry(SceneArea)));
             _nextSlideThumbs.Add(new NextSlideThumb(0) { Image = picture });
             return;
         }

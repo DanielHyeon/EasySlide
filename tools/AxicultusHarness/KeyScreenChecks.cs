@@ -33,7 +33,8 @@ internal static partial class Program
         {
             var area = new Rect(0, 0, element.ActualWidth, element.ActualHeight);
             context.DrawRectangle(System.Windows.Media.Brushes.White, null, area);
-            context.DrawRectangle(new System.Windows.Media.VisualBrush(element), null, area);
+            context.DrawRectangle(new System.Windows.Media.VisualBrush(element)
+                { Stretch = System.Windows.Media.Stretch.None, AlignmentX = System.Windows.Media.AlignmentX.Left, AlignmentY = System.Windows.Media.AlignmentY.Top }, null, area);
         }
         var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(element.ActualWidth * dpi.DpiScaleX),
             (int)Math.Ceiling(element.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
@@ -52,7 +53,7 @@ internal static partial class Program
         var session = _sp.GetRequiredService<CaptionSession>();
         var key = _main.KeyScreen;
         check(key != null && key.Window == null && ReferenceEquals(console.HostApp.KeyScreen, key) && session.Style is { Key: false, KeyMonitor: null }
-                && console.ToKey.IsVisible && !console.ToKey.IsEnabled && console.KeyStatus.Visibility == Visibility.Collapsed,
+                && console.ToKey.IsVisible && !console.ToKey.IsEnabled && console.KeyChip.State == ChipState.Unused,
             $"the key screen is offered and off in the copy (no monitor chosen): window {(key?.Window == null ? "none" : "SHOWN")}, " +
             $"style key={session.Style.Key} monitor={session.Style.KeyMonitor ?? "none"}, check box enabled={console.ToKey.IsEnabled} tip='{console.ToKey.ToolTip}'");
         if (key == null) return;
@@ -62,24 +63,40 @@ internal static partial class Program
         check(edges.All(edge => edge.Right <= console.Column.ActualWidth + 0.5),
             $"the destination row's boxes are in the column ({console.Column.ActualWidth:0.#} DIP): {string.Join(", ", edges.Select(edge => $"{edge.Name} ends at {edge.Right:0.#}"))}");
 
-        // The settings window's section, opened from the tab's button and hidden again (nothing chosen).
-        Keep.Add(console.Settings); // (the watchdog closes other windows after a while)
+        // The "ATEM captions" card's section (a077: in the ATEM settings window; in the caption settings window without an ATEM
+        // switch), opened and closed again (nothing chosen).
+        Window? settings = null;
         try
         {
-            ((IInvokeProvider)new ButtonAutomationPeer(console.SettingsButton)).Invoke();
-            for (int i = 0; i < 50 && !console.Settings.IsVisible; i++) await Idle(100);
+            if (_main.Atem is { } atem)
+            {
+                atem.OpenSettings();
+                for (int i = 0; i < 50 && atem.SettingsWindow is not { IsVisible: true }; i++) await Idle(100);
+                settings = atem.SettingsWindow;
+            }
+            else
+            {
+                ((IInvokeProvider)new ButtonAutomationPeer(console.SettingsButton)).Invoke();
+                for (int i = 0; i < 50 && !console.Settings.IsVisible; i++) await Idle(100);
+                settings = console.Settings;
+            }
+            if (settings != null) Keep.Add(settings); // (the watchdog closes other windows after a while)
             await Idle(500);
-            var items = console.Settings.KeyMonitors.Items.Cast<ComboBoxItem>().ToList();
-            check(console.Settings.IsVisible && items.Count >= 2 && items[0].Tag == null && ReferenceEquals(console.Settings.KeyMonitors.SelectedItem, items[0])
-                    && console.Settings.KeyGreen.IsChecked == true,
-                $"the settings window's key screen section lists 'not used' (chosen) and the monitors: {string.Join(" | ", items.Select(item => $"{item.Content}{(item.IsEnabled ? "" : " [cannot be chosen]")}"))}; green");
-            SaveWindowPicture(console.Settings, "captiontab-key-settings.png");
-            SaveElementPicture(console.Settings.KeyScreenCard, "captiontab-key-settings-section.png");
+            var card = console.AtemCard;
+            var items = card.KeyMonitors.Items.Cast<ComboBoxItem>().ToList();
+            check(settings is { IsVisible: true } && items.Count >= 2 && items[0].Tag == null && ReferenceEquals(card.KeyMonitors.SelectedItem, items[0])
+                    && card.KeyGreen.IsChecked == true,
+                $"the settings window's key screen section ({settings?.Title}) lists 'not used' (chosen) and the monitors: {string.Join(" | ", items.Select(item => $"{item.Content}{(item.IsEnabled ? "" : " [cannot be chosen]")}"))}; green");
+            if (settings != null) SaveWindowPicture(settings, "captiontab-key-settings.png");
+            SaveElementPicture(card.KeyScreenCard, "captiontab-key-settings-section.png");
         }
         finally
         {
-            console.Settings.Close(); // (hidden)
-            Keep.Remove(console.Settings);
+            if (settings != null)
+            {
+                Keep.Remove(settings);
+                settings.Close(); // (the caption settings window: hidden; the ATEM one: closed without OK)
+            }
         }
         _main.Activate();
         await Settle(700);

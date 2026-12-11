@@ -15,6 +15,9 @@ namespace Axicultus.Wpf.Captions;
 public sealed record ObsStatus(string Message, string Scene, string[] Scenes)
 {
     public bool Connected { get; init; }
+
+    /// <summary>On its way: the first try has not answered yet.</summary>
+    public bool Connecting { get; init; }
 }
 
 /// <summary>One receive loop per identified OBS connection. Commands are never replayed on reconnect.</summary>

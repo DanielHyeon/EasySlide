@@ -140,7 +140,7 @@ public sealed class ObsOperator(string directory, Dispatcher ui) : IDisposable
         Connection = null;
         if (previous != null) await previous.DisposeAsync();
         if (_disposed || generation != _generation) return;
-        Report(new(CaptionText.Get("CaptionConsole", "Connecting"), "", []));
+        Report(new(CaptionText.Get("CaptionConsole", "Connecting"), "", []) { Connecting = true });
         Connection = new(host, port, password, new UiProgress(_ui, s =>
         {
             if (!_disposed && generation == _generation) Report(s);

@@ -6,9 +6,10 @@ using System.Windows;
 
 namespace Axicultus.Wpf.Captions;
 
-// Following the singing (a056): with the "auto" check box on, the tab listens to the recording device and, when 80% of
-// the caption's lyrics were sung, turns to the next caption as the operator would. Off when the tab is made (never kept):
-// a service starts with the operator turning the captions.
+// Following the singing (a056): with "follow the singing" on, the tab listens to the recording device and, when 80% of the
+// caption's lyrics were sung, turns to the next caption as the operator would; a band over the steps says so with the part
+// sung, and the recording chip says whether it listens (a077). Off when the tab is made (never kept): a service starts with
+// the operator turning the captions.
 public partial class CaptionConsole
 {
     /// <summary>The part of a caption's lyrics sung at which the next caption comes.</summary>
@@ -34,6 +35,8 @@ public partial class CaptionConsole
     {
         StopSinging();
         if (AutoNext.IsChecked != true || _closed) return;
+        _recordProblem = null;
+        ShowRecordChip();
         var start = _singingStart = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         try
         {
@@ -48,6 +51,8 @@ public partial class CaptionConsole
             listener.Progress += (sung, caption) => Dispatcher.BeginInvoke(() => Sung(listener, sung, caption));
             listener.Failed += error => Dispatcher.BeginInvoke(() => { if (ReferenceEquals(listener, _singing)) SingingFailed(error); });
             Status.Text = CaptionText.Get("CaptionConsole", "SingingOn");
+            ShowSung(0);
+            ShowRecordChip();
             TellSinging();
         }
         catch (OperationCanceledException) { }
@@ -58,10 +63,12 @@ public partial class CaptionConsole
     private void SingingFailed(Exception error)
     {
         _host.WriteError("follow the singing", error);
-        AutoNext.IsChecked = false; // (stops what was started)
         // (Windows' sound devices answer with COM errors: none to record from, or the one there cannot be opened)
-        string why = error is System.Runtime.InteropServices.COMException ? CaptionText.Get("CaptionConsole", "NoRecordingDevice") : error.Message;
-        if (!_closed) Status.Text = CaptionText.Format("CaptionConsole", "SingingFailed", why);
+        _recordProblem = error is System.Runtime.InteropServices.COMException ? CaptionText.Get("CaptionConsole", "NoRecordingDevice") : error.Message;
+        AutoNext.IsChecked = false; // (stops what was started)
+        if (_closed) return;
+        Status.Text = ""; // (the why is the recording chip's)
+        ShowRecordChip();
     }
 
     private void StopSinging()
@@ -72,7 +79,8 @@ public partial class CaptionConsole
         _singing?.Dispose();
         _singing = null;
         (_sung, _sungCaption) = (default, 0); // (the next listener counts its captions from the first)
-        AutoNext.Content = CaptionText.Get("CaptionConsole", "AutoNextShort");
+        ListeningBand.Visibility = Visibility.Collapsed;
+        if (!_closed) ShowRecordChip();
     }
 
     // The caption on air now and the one after it, told to the listener when either is another (or the step is: two
@@ -108,8 +116,11 @@ public partial class CaptionConsole
         return ((_host.OutputItem?.Id, at), _captions.ReadyText, at + 1 < pages.Count ? pages[at + 1].Text : "");
     }
 
-    private void ShowSung(double sung) =>
-        AutoNext.Content = $"{CaptionText.Get("CaptionConsole", "AutoNextShort")} {(int)(sung * 100)}%";
+    private void ShowSung(double sung)
+    {
+        ListeningText.Text = CaptionText.Format("CaptionConsole", "Listening", (int)(sung * 100));
+        ListeningBand.Visibility = Visibility.Visible;
+    }
 
     // caption: which of the captions told to the listener the progress is of (one of a caption left is not this one's).
     private void Sung(ISingingListener from, double sung, int caption)
@@ -120,7 +131,7 @@ public partial class CaptionConsole
         _turned = true;
         // A deck: as the next button (its rows, then its slides; with sync the output screen turns). A song, passage or
         // text: the output panel turns to its next page, as a picked step does, and the caption follows.
-        if (_captions.Following) { Step(1); return; }
+        if (_captions.Following) { Step(1, asked: false); return; }
         var pages = _host.OutputPages;
         int at = pages.TakeWhile(page => !page.IsCurrent).Count();
         if (_captions.Mirroring && at + 1 < pages.Count) _host.GoToOutputPage(pages[at + 1].Index);

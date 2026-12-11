@@ -14,6 +14,9 @@ public partial class MainWindow
     /// <summary>The ATEM camera buttons once the window has loaded (the harness reads them).</summary>
     internal AtemCameraSwitch? Atem { get; private set; }
 
+    // The caption tab's host (the last tab's: another worship list makes a new one), told of the switch once it is made.
+    private Captions.MainViewModelCaptionHost? _captionHostApp;
+
     private void StartAtem(object sender, RoutedEventArgs e)
     {
         Loaded -= StartAtem;
@@ -32,6 +35,8 @@ public partial class MainWindow
             Atem = atem;
             Closed += (_, _) => atem.Dispose();
             if (_atemPool != null) _atemPool.Output = atem.Stills; // (the caption tab opened first)
+            if (_captionHostApp != null) _captionHostApp.Atem = atem; // (its "ATEM captions" card and ATEM chip)
+            atem.Row.StatusDotShown = _captionConsole?.Strip.CaptionTab.IsChecked != true;
             AtemHost.Content = atem.Row; // (a click on it leaves the keyboard where it was: its buttons take no focus)
         }
         catch (Exception ex) { OperationalErrorLog.Default.Write("ATEM", ex); }

@@ -301,6 +301,7 @@ public partial class FrmMain
     {
         RegUtil.SaveRegValue("settings", Reg_ItemSettingsShown, ItemSettingsShown ? 1 : 0);
         RegUtil.SaveRegValue("settings", Reg_NextSlideRows, _nextSlideRows);
+        RegUtil.SaveRegValue("settings", Reg_SlidesRowShown, _slidesRowOn ? 1 : 0);
     }
 
     // ---- the next-item strip under the live picture ----
@@ -310,7 +311,7 @@ public partial class FrmMain
         int pad = LogicalToDeviceUnits(4), side = LogicalToDeviceUnits(6);
         _nextStrip = new Panel { Name = "nextStrip", Dock = DockStyle.Bottom, Padding = new Padding(side, pad, side, pad) };
         _nextStrip.Paint += (_, e) => e.Graphics.DrawLine(SystemPens.ControlDark, 0, 0, _nextStrip.Width, 0);
-        _nextThumb = new PictureBox { Name = "nextThumb", Dock = DockStyle.Left, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Black };
+        _nextThumb = new PictureBox { Name = "nextThumb", Dock = DockStyle.Left, SizeMode = PictureBoxSizeMode.Zoom }; // (no picture yet, or none: the strip's own background)
         // Two lines: "Next · 2/5" (or "Live now · 2/5" in the live colour) over the title.
         _nextHead = new Label { Name = "nextHead", Dock = DockStyle.Top, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.BottomLeft, Padding = new Padding(side, 0, 0, 0) };
         _nextTitle = new Label { Name = "nextTitle", Dock = DockStyle.Fill, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.TopLeft, Padding = new Padding(side, 0, 0, 0) };
@@ -386,13 +387,18 @@ public partial class FrmMain
         SongSettings preview = Gf.PreviewItem, output = Gf.OutputItem;
         RefreshNextSlides(); // (its own key: text and format, not the slide)
         bool live = preview.ItemID != "" && IsOutputItem(preview, output);
-        string key = $"{live}|{preview.Title}|{preview.Type}{preview.ItemID}|{preview.CurItemNo}|{preview.CurSlide}|{preview.Format.FormatString}|{WorshipListItems.Items.Count}|{IsModernUiActive}";
+        string key = $"{live}|{preview.Title}|{preview.Type}{preview.ItemID}|{preview.CurItemNo}|{preview.CurSlide}/{preview.TotalSlides}|{preview.Format.FormatString}|{WorshipListItems.Items.Count}|{IsModernUiActive}";
         // A PowerPoint item's pictures may be exported again after it loaded: taken again every 5 ticks (3 s).
         if (++_nextThumbAge >= 5 && preview.Type == "P") _nextKey = null;
-        if (key == _liveViewKey && _nextKey != null) return;
+        if (key == _liveViewKey)
+        {
+            RefreshStripPicture(preview); // (only the picture: its own key has the words and the list's format too)
+            return;
+        }
         _liveViewKey = key;
         _previewIsLive = live;
-        _settingsItemName.Text = preview.Title;
+        // a077: what the panel's text is of: the next item to send, or the one live now
+        _settingsItemName.Text = preview.ItemID == "" ? preview.Title : UiText.Format(nameof(FrmMain), live ? "SettingsHeadLive" : "SettingsHeadNext", preview.Title);
         _settingsEdit.Enabled = preview.ItemID != "";
         _liveBadge.Text = UiText.Get(nameof(FrmMain), live ? "LiveBadgeOn" : "LiveBadgeOff");
         _liveBadge.BackColor = live ? (IsModernUiActive ? ModernUiPalette.LiveAccent : SystemColors.Highlight) : SystemColors.Control;
@@ -416,17 +422,20 @@ public partial class FrmMain
             + (slide == "" ? UiText.Get(nameof(FrmMain), "PanelSelected") : UiText.Format(nameof(FrmMain), "PanelSelectedAt", slide)));
         _nextSend.Text = UiText.Get(nameof(FrmMain), live ? "SendAgainButton" : "NextSendButton");
         _nextSend.Enabled = preview.ItemID != "";
+        RefreshStripPicture(preview);
+    }
+
+    // On every tick while there is none yet (a deck never exported: for ever): a look for its file, nothing started or logged.
+    private void RefreshStripPicture(SongSettings preview)
+    {
         // The thumbnail: the preview slide's picture as the next slides draw it (NextStripPicture), under the caption tab
         // too (not the hidden live picture). Not PreviewScreen: in the collapsed preview column (a073) it has no window, so
-        // nothing was taken and the strip showed its black back (a076). Not drawn yet: no picture, tried on the next tick.
+        // nothing was taken and the strip showed its back (a076). Not drawn yet: no picture, tried on the next tick.
         string key = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{NextSlidesKey(preview)}";
         if (key == _nextKey) return;
         Bitmap thumb = NextStripPicture(preview, _nextThumb.Width, out bool pending);
-        if (!pending)
-        {
-            _nextKey = key;
-            _nextThumbAge = 0;
-        }
+        _nextKey = pending ? null : key; // (null: taken again on the next tick; the last item's key would end the tries, the strip left without)
+        if (!pending) _nextThumbAge = 0;
         var old = _nextThumb.Image;
         _nextThumb.Image = thumb;
         old?.Dispose();

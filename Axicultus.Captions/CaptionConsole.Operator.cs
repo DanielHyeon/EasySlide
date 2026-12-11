@@ -180,7 +180,7 @@ public partial class CaptionConsole
         if (Window.GetWindow(this) is { } window) Settings.Owner ??= window;
         else if (HostWindow() is var top and not 0) new System.Windows.Interop.WindowInteropHelper(Settings).Owner = top; // (no WPF window: an ElementHost's form)
         PlaceSettings();
-        FillKeyMonitors(); // (the monitors as they are now)
+        if (Settings.AtemSection.Content != null) FillKeyMonitors(); // (the monitors as they are now; else in the ATEM settings window)
         Settings.Show();
         Settings.Activate();
     }
@@ -221,43 +221,44 @@ public partial class CaptionConsole
         _key = _host.KeyScreen;
         if (_key == null)
         {
-            ToKey.Visibility = Settings.KeyScreenCard.Visibility = Visibility.Collapsed;
+            ToKey.Visibility = AtemCard.KeyScreenCard.Visibility = Visibility.Collapsed;
+            ShowKeyChip();
             return;
         }
         _key.Changed += KeyScreenChanged;
-        Settings.KeyMonitors.SelectionChanged += KeyMonitorPicked;
-        Settings.KeyMonitors.PreviewMouseWheel += ScrollPastList;
-        Settings.KeyGreen.Checked += (_, _) => PickKey(style => style with { KeyColor = CaptionStyle.GreenKey });
-        Settings.KeyBlack.Checked += (_, _) => PickKey(style => style with { KeyColor = CaptionStyle.BlackKey });
+        AtemCard.KeyMonitors.SelectionChanged += KeyMonitorPicked;
+        AtemCard.KeyMonitors.PreviewMouseWheel += ScrollPastList;
+        AtemCard.KeyGreen.Checked += (_, _) => PickKey(style => style with { KeyColor = CaptionStyle.GreenKey });
+        AtemCard.KeyBlack.Checked += (_, _) => PickKey(style => style with { KeyColor = CaptionStyle.BlackKey });
         _pool = _host.AtemPool;
         if (_pool == null)
         {
-            Settings.KeyMethods.Visibility = Visibility.Collapsed;
+            AtemCard.KeyMethods.Visibility = Visibility.Collapsed;
             // (a media pool kept from a run of a host that had one: this one only has the key screen, and no way to choose it)
             if (_captions.Style.KeyMethod == CaptionStyle.PoolMethod) _captions.SetStyle(_captions.Style with { KeyMethod = CaptionStyle.ScreenMethod });
         }
         else
         {
             _pool.Changed += KeyScreenChanged;
-            Settings.KeyMethodScreen.Checked += (_, _) => PickKey(style => style with { KeyMethod = CaptionStyle.ScreenMethod });
-            Settings.KeyMethodPool.Checked += (_, _) => PickKey(style => style with { KeyMethod = CaptionStyle.PoolMethod });
-            Settings.PoolDsk.Checked += (_, _) => PickKey(style => style with { PoolKeyer = CaptionStyle.DownstreamKeyer });
-            Settings.PoolUsk.Checked += (_, _) => PickKey(style => style with { PoolKeyer = CaptionStyle.UpstreamKeyer });
-            Settings.PoolCut.Checked += (_, _) => PickKey(style => style with { PoolAuto = false });
-            Settings.PoolAuto.Checked += (_, _) => PickKey(style => style with { PoolAuto = true });
-            foreach (var slots in new[] { Settings.PoolFirst, Settings.PoolLast })
+            AtemCard.KeyMethodScreen.Checked += (_, _) => PickKey(style => style with { KeyMethod = CaptionStyle.ScreenMethod });
+            AtemCard.KeyMethodPool.Checked += (_, _) => PickKey(style => style with { KeyMethod = CaptionStyle.PoolMethod });
+            AtemCard.PoolDsk.Checked += (_, _) => PickKey(style => style with { PoolKeyer = CaptionStyle.DownstreamKeyer });
+            AtemCard.PoolUsk.Checked += (_, _) => PickKey(style => style with { PoolKeyer = CaptionStyle.UpstreamKeyer });
+            AtemCard.PoolCut.Checked += (_, _) => PickKey(style => style with { PoolAuto = false });
+            AtemCard.PoolAuto.Checked += (_, _) => PickKey(style => style with { PoolAuto = true });
+            foreach (var slots in new[] { AtemCard.PoolFirst, AtemCard.PoolLast })
             {
                 for (int slot = 1; slot <= CaptionStyle.PoolSlots; slot++) slots.Items.Add(slot);
                 slots.PreviewMouseWheel += ScrollPastList;
             }
             // (a first after the last moves the last with it)
-            Settings.PoolFirst.SelectionChanged += (_, _) =>
+            AtemCard.PoolFirst.SelectionChanged += (_, _) =>
             {
-                if (Settings.PoolFirst.SelectedItem is int first) PickKey(style => style with { PoolFirst = first, PoolLast = Math.Max(first, style.PoolLast) });
+                if (AtemCard.PoolFirst.SelectedItem is int first) PickKey(style => style with { PoolFirst = first, PoolLast = Math.Max(first, style.PoolLast) });
             };
-            Settings.PoolLast.SelectionChanged += (_, _) =>
+            AtemCard.PoolLast.SelectionChanged += (_, _) =>
             {
-                if (Settings.PoolLast.SelectedItem is int last) PickKey(style => style with { PoolLast = Math.Max(style.PoolFirst, last) });
+                if (AtemCard.PoolLast.SelectedItem is int last) PickKey(style => style with { PoolLast = Math.Max(style.PoolFirst, last) });
             };
         }
         ShowKeyScreen();
@@ -276,26 +277,24 @@ public partial class CaptionConsole
         ToKey.Content = CaptionText.Get("CaptionConsole", pool ? "ToPool" : "ToKey");
         ToKey.IsEnabled = chosen;
         ToKey.ToolTip = CaptionText.Get("CaptionConsole", pool ? "ToPoolTip" : chosen ? "ToKeyTip" : "ToKeyNoMonitorTip");
-        string problem = pool ? _pool!.Problem : _key.Problem;
-        KeyStatus.Text = problem;
-        KeyStatus.Visibility = problem.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ShowKeyChip();
         _showingKey = true;
         try
         {
-            (style.KeyColor == CaptionStyle.BlackKey ? Settings.KeyBlack : Settings.KeyGreen).IsChecked = true;
+            (style.KeyColor == CaptionStyle.BlackKey ? AtemCard.KeyBlack : AtemCard.KeyGreen).IsChecked = true;
             if (_pool == null) return;
-            (pool ? Settings.KeyMethodPool : Settings.KeyMethodScreen).IsChecked = true;
-            Settings.PoolPanel.Visibility = pool ? Visibility.Visible : Visibility.Collapsed;
-            Settings.KeyScreenPanel.Visibility = pool ? Visibility.Collapsed : Visibility.Visible;
-            (style.PoolKeyer == CaptionStyle.UpstreamKeyer ? Settings.PoolUsk : Settings.PoolDsk).IsChecked = true;
+            (pool ? AtemCard.KeyMethodPool : AtemCard.KeyMethodScreen).IsChecked = true;
+            AtemCard.PoolPanel.Visibility = pool ? Visibility.Visible : Visibility.Collapsed;
+            AtemCard.KeyScreenPanel.Visibility = pool ? Visibility.Collapsed : Visibility.Visible;
+            (style.PoolKeyer == CaptionStyle.UpstreamKeyer ? AtemCard.PoolUsk : AtemCard.PoolDsk).IsChecked = true;
             // USK 1 by CUT only (its AUTO would be the whole transition's): shown as such; the choice is kept for DSK 1.
             bool upstream = style.PoolKeyer == CaptionStyle.UpstreamKeyer;
-            Settings.PoolAuto.IsEnabled = !upstream;
-            Settings.PoolAuto.ToolTip = upstream ? CaptionText.Get("CaptionSettingsWindow", "PoolAutoUskTip") : null;
-            (style.PoolAuto && !upstream ? Settings.PoolAuto : Settings.PoolCut).IsChecked = true;
-            Settings.PoolFirst.SelectedItem = style.PoolFirst;
-            Settings.PoolLast.SelectedItem = style.PoolLast;
-            Settings.PoolStatus.Text = CaptionText.Format("CaptionSettingsWindow", "PoolStatus", _pool.Status.State switch
+            AtemCard.PoolAuto.IsEnabled = !upstream;
+            AtemCard.PoolAuto.ToolTip = upstream ? CaptionText.Get("CaptionSettingsWindow", "PoolAutoUskTip") : null;
+            (style.PoolAuto && !upstream ? AtemCard.PoolAuto : AtemCard.PoolCut).IsChecked = true;
+            AtemCard.PoolFirst.SelectedItem = style.PoolFirst;
+            AtemCard.PoolLast.SelectedItem = style.PoolLast;
+            AtemCard.PoolStatus.Text = CaptionText.Format("CaptionSettingsWindow", "PoolStatus", _pool.Status.State switch
             {
                 Axicultus.Atem.AtemStillState.Off => CaptionText.Get("CaptionSettingsWindow", "PoolOff"),
                 Axicultus.Atem.AtemStillState.Ready => CaptionText.Get("CaptionSettingsWindow", "PoolReady"),
@@ -329,9 +328,9 @@ public partial class CaptionConsole
         _showingKey = true;
         try
         {
-            Settings.KeyMonitors.Items.Clear();
-            foreach (var item in items) Settings.KeyMonitors.Items.Add(item);
-            Settings.KeyMonitors.SelectedItem = items.FirstOrDefault(item => string.Equals(item.Tag as string, chosen, StringComparison.OrdinalIgnoreCase)) ?? items[0];
+            AtemCard.KeyMonitors.Items.Clear();
+            foreach (var item in items) AtemCard.KeyMonitors.Items.Add(item);
+            AtemCard.KeyMonitors.SelectedItem = items.FirstOrDefault(item => string.Equals(item.Tag as string, chosen, StringComparison.OrdinalIgnoreCase)) ?? items[0];
         }
         finally { _showingKey = false; }
     }
@@ -343,7 +342,7 @@ public partial class CaptionConsole
     // A monitor picked (the destination stays as it was; "not used" turns it off).
     private void KeyMonitorPicked(object sender, SelectionChangedEventArgs e)
     {
-        if (_showingKey || Settings.KeyMonitors.SelectedItem is not ComboBoxItem item) return;
+        if (_showingKey || AtemCard.KeyMonitors.SelectedItem is not ComboBoxItem item) return;
         var monitor = item.Tag as string;
         if (monitor == null) _keyOnBeforeNotUsed |= _captions.Style.Key;
         bool on = monitor != null && (_captions.Style.Key || _keyOnBeforeNotUsed);
@@ -380,9 +379,10 @@ public partial class CaptionConsole
         [Key.D1] = 0, [Key.NumPad1] = 0, [Key.D2] = 1, [Key.NumPad2] = 1, [Key.D3] = 2, [Key.NumPad3] = 2, [Key.D4] = 3, [Key.NumPad4] = 3,
     };
 
-    // Space on air / hidden, 1-4 the display (auto, text, score, score and text; only while following the screen, where
-    // those buttons are), Esc hides, the arrows step. Space and the digits are the text's own in a text box or while a
-    // syllable is being put together; the arrows in a text box too. With sync on, a held arrow does not race the screen.
+    // Space is Next (a077: F6 and the switch alone show and hide; typing, Space is the text's), 1-4 the display (auto, text,
+    // score, score and text; only while following the screen, where those buttons are), Esc hides, the arrows step. Space
+    // and the digits are the text's own in a text box or while a syllable is being put together; the arrows in a text box
+    // too. A held key does not race the output screen when a step turns it.
     private void OnKey(object sender, KeyEventArgs e)
     {
         if (_obs.TrySceneShortcut(e)) { e.Handled = true; return; }
@@ -390,14 +390,19 @@ public partial class CaptionConsole
         // A button, check box, radio, step, list or the preview's splitter the operator chose with Tab keeps its own Space and arrows.
         bool chosen = e.OriginalSource is ButtonBase or ListBoxItem or ListBox or GridSplitter;
         bool plain = !typing && !_editor.IsComposing && e.Key != Key.ImeProcessed && Keyboard.Modifiers == ModifierKeys.None;
-        if (e.Key == Key.Escape && !_editor.IsComposing && !e.IsRepeat && !DropDownOpen(LinesBox, ScoreSizeBox))
+        if (e.Key == Key.Escape && ChipDetail.IsOpen) // (the first Esc closes the chip's details only)
+        {
+            ChipDetail.IsOpen = false;
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape && !_editor.IsComposing && !e.IsRepeat && !DropDownOpen(LinesBox, ScoreSizeBox))
         {
             _editor.HideCommand.Execute(null);
             e.Handled = true;
         }
         else if (e.Key == Key.Space && plain && !chosen)
         {
-            if (!e.IsRepeat) _editor.ToggleVisibleCommand.Execute(null);
+            if (!e.IsRepeat && ScreenPanel.IsVisible) Step(1);
             e.Handled = true;
         }
         else if (plain && ScreenMode.IsChecked == true && DisplayKeys.TryGetValue(e.Key, out int display))
@@ -407,7 +412,7 @@ public partial class CaptionConsole
         }
         else if (e.Key is Key.Up or Key.Down or Key.Left or Key.Right && ScreenPanel.IsVisible && !typing && !chosen)
         {
-            if (!(e.IsRepeat && _captions.SyncShow)) Step(e.Key is Key.Down or Key.Right ? 1 : -1);
+            if (!(e.IsRepeat && StepsTurnOutput)) Step(e.Key is Key.Down or Key.Right ? 1 : -1);
             e.Handled = true;
         }
     }
@@ -416,7 +421,7 @@ public partial class CaptionConsole
     private void OnSettingsKey(object sender, KeyEventArgs e)
     {
         if (_obs.TrySceneShortcut(e)) { e.Handled = true; return; }
-        if (e.Key != Key.Escape || e.IsRepeat || DropDownOpen(Settings.Scenes, Settings.Slides, Settings.Boxes, Settings.KeyMonitors, Settings.PoolFirst, Settings.PoolLast)) return;
+        if (e.Key != Key.Escape || e.IsRepeat || DropDownOpen(Settings.Scenes, Settings.Slides, Settings.Boxes, AtemCard.KeyMonitors, AtemCard.PoolFirst, AtemCard.PoolLast)) return;
         _editor.HideCommand.Execute(null);
         e.Handled = true;
     }
@@ -437,7 +442,7 @@ public partial class CaptionConsole
             + 1; // (1: layout rounding)
         double source = DirectMode.IsChecked == true
             ? Draft.MinHeight + TakeButton.ActualHeight + TakeButton.Margin.Top + InstantRow.ActualHeight + InstantRow.Margin.Top
-            : ModeTrack.ActualHeight + StepArea.Margin.Top + StepStrip.MinHeight;
+            : ShowRow.ActualHeight + StepsLabel.ActualHeight + StepsLabel.Margin.Top + StepArea.Margin.Top + StepStrip.MinHeight;
         static double Fixed(Grid grid) => grid.RowDefinitions.Where(row => !row.Height.IsStar).Sum(row => row.ActualHeight);
         double upper = Fixed(Upper) + SourceArea.Margin.Top + source;
         UpperRow.MinHeight = upper; // the splitter over the camera preview stops there
@@ -475,7 +480,7 @@ public partial class CaptionConsole
 
     private void WatchColumn()
     {
-        foreach (var part in new FrameworkElement[] { TopBar, ModeTrack, TakeButton, InstantRow, Status, RecoveryHint, NavBar, Stage, LookRow, Body })
+        foreach (var part in new FrameworkElement[] { TopBar, ShowRow, StepsLabel, TakeButton, InstantRow, Status, RecoveryRow, NavArea, ChipsArea, Stage, LookArea, Body })
             part.SizeChanged += (_, _) => RefitColumn();
         EventHandler refit = (_, _) => RefitColumn();
         var fonts = new[] { Control.FontSizeProperty, Control.FontFamilyProperty }
@@ -527,9 +532,13 @@ public partial class CaptionConsole
     private void UpdateSteps()
     {
         if (!IsVisible) return; // (not seen: built when shown)
+        DropStepProblemOfElsewhere();
         bool following = ScreenMode.IsChecked == true && _captions.Following && _captions.Deck != null;
         CaptionPage[] pages = ScreenMode.IsChecked == true && !following && _captions.Mirroring ? [.. _host.OutputPages] : [];
         _pageSteps = pages.Length > 0;
+        int at = Array.FindIndex(pages, page => page.IsCurrent);
+        // a song's, passage's or text's place, large over its name (a deck's slide is UpdateScoreCore's to say)
+        if (!following) ScoreRowLabel.Text = at >= 0 ? CaptionText.Format("CaptionConsole", "CaptionPosition", at + 1, pages.Length) : "";
         AutomationProperties.SetName(StepStrip, CaptionText.Get("CaptionConsole", _pageSteps ? "StepsPages" : "StepsDeck"));
         _showingSteps = true;
         try
@@ -539,7 +548,6 @@ public partial class CaptionConsole
             if (!steps.SequenceEqual(_editor.Steps)) _editor.Steps = steps;
             steps = _editor.Steps; // the strip's own steps (equal ones are kept): the marks below are found by reference
             int row = _rowShown ? _scoreRow : 0;
-            int at = Array.FindIndex(pages, page => page.IsCurrent);
             _editor.CurrentStep = _pageSteps ? (at >= 0 ? steps[at] : null)
                 : steps.FirstOrDefault(s => s.Slide == _captions.CurrentSlide && s.Row == row)
                     ?? steps.FirstOrDefault(s => s.Slide == _captions.CurrentSlide);

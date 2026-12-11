@@ -45,7 +45,12 @@ internal static partial class Program
             });
         }
         _vm.PropertyChanged += WatchTab;
-        try { await LiveViewPhaseChecks(); }
+        try
+        {
+            await A077SlidesRowOn(); // (off by default since a077)
+            await LiveViewPhaseChecks();
+            await A077SlidesRowOff();
+        }
         finally { _vm.PropertyChanged -= WatchTab; }
         await Settle(300);
         Ctx("liveview right panel");
@@ -159,10 +164,12 @@ internal static partial class Program
         var badge = (TextBlock)Named<Border>("liveBadge").Child;
         Check(_vm.IsPreviewItemInOutput && badge.Text == UiText.Get("MainWindow", "LiveBadgeOn"), $"the live row picked: the badge says \"{badge.Text}\"");
         SaveWindowPicture(_main, "liveview-badge.png");
+        A077Header(true);
         _vm.SelectedItem = other;
         await Settle(1500);
         Check(!_vm.IsPreviewItemInOutput && badge.Text == UiText.Get("MainWindow", "LiveBadgeOff") && Out(song),
             $"another row picked: the badge says \"{badge.Text}\", the live row still out: " + State());
+        A077Header(false);
 
         // The next strip: the picked row's title and picture, its send button sends it; Shift+F11 the one before the live row.
         Ctx("liveview next strip");

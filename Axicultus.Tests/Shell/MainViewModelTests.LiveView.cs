@@ -118,13 +118,13 @@ public partial class MainViewModelTests
         using (var first = CreateSut(settings: settings))
         {
             first.IsItemSettingsPanelShown.Should().BeTrue("expanded by default");
-            first.IsNextSlidesShown.Should().BeTrue("a073: no preview column, the next slides always show");
+            first.IsNextSlidesShown.Should().BeFalse("a077: the slides row is off until the View menu turns it on");
             first.IsItemSettingsPanelShown = false;
         }
 
         using var again = CreateSut(settings: settings);
         again.IsItemSettingsPanelShown.Should().BeFalse();
-        again.IsNextSlidesShown.Should().BeTrue();
+        again.IsNextSlidesShown.Should().BeFalse();
         settings.Get(AxicultusSettingKeys.MainPreviewPaneShown).Should().BeFalse("not read, and not deleted");
     }
 

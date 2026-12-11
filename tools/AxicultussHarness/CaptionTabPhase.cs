@@ -139,12 +139,13 @@ internal static partial class Program
 
     // a076: SplitContainer's own layout (FixedPanel None) puts a splitter set at d back at floor(H / (H / d)) in doubles,
     // one pixel less at some heights (746 at the column's 983 px; main's 1099 px gives 746). It does not ratchet: the next
-    // layout gives the same value. Which of the two the live list matched, or null.
-    private static int _liveColumnHeight;
+    // layout gives the same value. Which of them the live list matched, or null. a077: the column is taller with the slides
+    // row off, so each height it was laid out at counts.
+    private static readonly HashSet<int> LiveColumnHeights = [];
     private static string? SameLiveList(int start, int now) =>
         now == start ? "the start's value"
-        : _liveColumnHeight > 0 && now == (int)Math.Floor(_liveColumnHeight / ((double)_liveColumnHeight / start)) ? $"SplitContainer's layout rounding at {_liveColumnHeight} px"
-        : null;
+        : LiveColumnHeights.Where(height => height > 0 && now == (int)Math.Floor(height / ((double)height / start)))
+            .Select(height => $"SplitContainer's layout rounding at {height} px").FirstOrDefault();
 
     // a076: a picture with content: at least 0.5 % of its pixels away from its most common colour (channels in steps of 16,
     // for JPEG noise). The strip's black back, a solid fill and an empty picture fail (StripPictureCheckFailsUniform).
@@ -270,7 +271,7 @@ internal static partial class Program
                         && !File.Exists(Path.Combine(CaptionStorage.Folder(), AtemSettings.FileName)),
                     $"the ATEM camera row is right under the strip (strip {stripHost.Top}-{stripHost.Bottom}, row {atemHost?.Top}-{atemHost?.Bottom} px, " +
                     $"{row?.ActualWidth:0.#}x{row?.ActualHeight:0.#} DIP; output column from {outputColumn.Top}), cameras '{string.Join("|", cameras.Select(c => c?.Content))}' " +
-                    $"all off, settings on, no atem.json in the copy: '{(row == null ? "" : Field<Sw.Controls.TextBlock>(row, "StatusText")?.Text)}'");
+                    $"all off, settings on, no atem.json in the copy: '{(row == null ? "" : Field<Sw.Shapes.Ellipse>(row, "StatusDot")?.ToolTip)}'");
                 Picture(form, "atem");
                 if (row != null)
                 {
@@ -279,11 +280,12 @@ internal static partial class Program
             }
             int[] splitsAtStart = [.. SplitContainers(form).Select(s => s.SplitterDistance)];
             Lyrics("start");
-            _liveColumnHeight = outputColumn.Height;
+            LiveColumnHeights.Add(outputColumn.Height);
             Check(splitsAtStart.SequenceEqual(_splittersBefore), "the splitters at the start, with the strip in, are the saved ones: " +
                 string.Join(", ", Splitters.Select((name, i) => $"{name} saved {_splittersBefore[i]}, now {splitsAtStart[i]}")));
 
             // ---- F2 ----
+            await A077SlidesRowOn(form); // a077: off at first; on for the a076 checks below
             Stage("captiontab F2");
             string outputAtStart = Gf.OutputItem.Type + Gf.OutputItem.ItemID;
             var nextStrip = Field<Panel>(form, "_nextStrip")!;
@@ -331,7 +333,7 @@ internal static partial class Program
                 "the caption tab's own window is shown with it (else the tab is blank on the screen)");
             bool serverUp = await Until(() => server.Address != CaptionBroadcastServer.Url, 5000);
             Check(serverUp && !server.Address.Contains(":17948"), $"the caption server, started when the tab is seen, is on its own port: {server.Address}");
-            Check(obs.Connection == null, $"OBS is not connected (no obs.json in the copy): {console.ObsLabel.Text}");
+            Check(obs.Connection == null, $"OBS is not connected (no obs.json in the copy): {console.ObsChip.Text} ({console.ObsChip.Detail.ReplaceLineEndings(" / ")})");
             tabItem.PerformClick();
             Lyrics("live again");
             await Settle(800);
@@ -562,16 +564,15 @@ internal static partial class Program
             console.StepStrip.SelectedItem = editor.Steps[2]; // a step picked (a click on it)
             bool turned = await Until(() => Gf.OutputItem.CurSlide == 3 && session.PublicText == host.OutputPages[2].Text, 3000);
             Check(turned && editor.CurrentStep == editor.Steps[2], "a picked step turns the output column to that page and the caption follows: " + State());
+            // a077: a text item's page turns whatever the scope ("caption only", the default, here)
             Click(console.PreviousButton);
-            await Settle(800);
-            Check(Gf.OutputItem.CurSlide == 3, "sync off (the tab's default): the tab's previous does not turn the output column: " + State());
-            session.SyncShow = true; // the tab's "sync" check box: its steps turn the output column
-            Click(console.PreviousButton);
-            Check(await Until(() => Gf.OutputItem.CurSlide == 2 && session.PublicText == host.OutputPages[1].Text, 3000), "sync on: the tab's previous: one page back, the caption follows: " + State());
+            Check(await Until(() => Gf.OutputItem.CurSlide == 2 && session.PublicText == host.OutputPages[1].Text, 3000), "the tab's previous: one page back, the caption follows: " + State());
             Click(console.NextButton);
-            Check(await Until(() => Gf.OutputItem.CurSlide == 3 && session.PublicText == host.OutputPages[2].Text, 3000), "sync on: the tab's next: one page on, the caption follows: " + State());
+            Check(await Until(() => Gf.OutputItem.CurSlide == 3 && session.PublicText == host.OutputPages[2].Text, 3000), "the tab's next: one page on, the caption follows: " + State());
+            await Settle(400); // (the preview draws the step)
             Picture(form, "steps");
             Describe(console, tabHost, "steps");
+            await A077CaptionTab(form, console, session);
 
             // ---- one step per key press ----
             Stage("captiontab keys");
@@ -591,14 +592,8 @@ internal static partial class Program
                 Press(console.Surface, SwInput.Key.Up);
                 bool once = await Until(() => Gf.OutputItem.CurSlide == before - 1, 3000);
                 await Settle(500);
-                Check(once && Gf.OutputItem.CurSlide == before - 1, $"with the hook off (sync on) the tab's arrow steps once (slide {before} -> {Gf.OutputItem.CurSlide}): " + State());
-                session.SyncShow = false;
-                Press(console.Surface, SwInput.Key.Space);
-                await Settle(400);
-                bool hid = !session.Visible;
-                Press(console.Surface, SwInput.Key.Space);
-                await Settle(400);
-                Check(hid && session.Visible, "Space in the tab hides and shows the caption: " + State());
+                Check(once && Gf.OutputItem.CurSlide == before - 1, $"with the hook off the tab's arrow steps once (slide {before} -> {Gf.OutputItem.CurSlide}): " + State());
+                // (Space is Next since a077: A077CaptionChecks)
 
                 // 2g.3: with the keyboard in the tab's text box the arrow and media hooks leave the key to the typing; outside, they act
                 var router = Field<GlobalShortcutRouter>(form, "_globalShortcuts")!;
@@ -887,12 +882,16 @@ internal static partial class Program
             {
                 events.Clear();
                 sessions.SelectedItem = other;
+                // (the live view's tick that came due while the list was read, before the first slide is drawn: by chance in
+                // some runs, the strip then stayed black; here in every run)
+                Call(form, "RefreshLiveView");
                 bool renewed = await Until(() => form.CaptionTab is { } tab && tab != console && tab.IsLoaded, 15_000);
                 await Settle(1000);
                 var tab = form.CaptionTab;
                 Check(renewed && Gf.OpenLists.WorshipList == other && tab!.IsVisible && form.CaptionTabShown && stripHost.Child == tab.Strip && !session.Visible,
                     $"another worship list ({other}): a new caption tab, on the caption tab still, the caption hidden: " + State());
                 Note("the order of events: " + string.Join(", ", events));
+                Check(await Until(StripPicture, 5000), $"another worship list: the strip's small picture is the preview item's, not its black back: {Rows()}");
                 Picture(form, "another-list");
                 if (tab != null) { console = tab; Watch(tab); _openedConsole = tab; }
                 events.Clear();
@@ -919,6 +918,7 @@ internal static partial class Program
             Check(form.Width == form.MinimumSize.Width && tabHost.Width >= least - 1 && stripHost.Width == tabHost.Width && tabHost.Height > 0,
                 $"at the least width {form.Size} (least {form.MinimumSize}) the caption tab is {tabHost.Width}x{tabHost.Height} (least {least}), the strip " +
                 $"{stripHost.Width}x{stripHost.Height}, the preview column {previewColumn.Width}: " + State());
+            Check(await Until(StripPicture, 5000), $"at the least width the strip's small picture is the preview item's, not its black back: {Rows()}");
             Picture(form, "least-width");
             Describe(console, tabHost, "least-width");
             Check(console.Body.ComputedHorizontalScrollBarVisibility != Sw.Visibility.Visible && console.Body.ScrollableWidth < 1,
@@ -969,6 +969,8 @@ internal static partial class Program
 
             // ---- the operator back on the live tab (F2): a pick loads the preview only. The tab sends a pick only while it
             // is shown (a047); the phase ends on the live tab, the state the later phases start from ----
+            if (!_phases.Contains("liveview")) await A077SlidesRowOff(form); // (else at the liveview phase's end)
+
             Stage("captiontab live tab pick");
             {
                 if (form.CaptionTabShown) tabItem.PerformClick(); // the live tab

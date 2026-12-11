@@ -22,6 +22,10 @@
     <SolidColorBrush x:Key="Brush.Live.OnActive" Color="#FFFFFF" />
     <SolidColorBrush x:Key="Brush.Live.OnStandby" Color="#0F172A" />
     <SolidColorBrush x:Key="Brush.Live.OnHidden" Color="#FFFFFF" />
+    <!-- a077: the caption tab's status chips, its step reason and its overlap warning (the app theme's Brush.Status.*) -->
+    <SolidColorBrush x:Key="Brush.Status.Success" Color="#16A34A" />
+    <SolidColorBrush x:Key="Brush.Status.Warning" Color="#D97706" />
+    <SolidColorBrush x:Key="Brush.Status.Danger" Color="#DC2626" />
     <!-- the app's Font.Primary without its bundled font, which is a resource of the app's own assembly -->
     <FontFamily x:Key="Font.Primary">Segoe UI, Malgun Gothic, sans-serif</FontFamily>
     <sys:Double x:Key="Type.Title3.FontSize">12</sys:Double>
