@@ -776,6 +776,10 @@ internal partial class ImageTransitionControl : Control
 
 		public void Go(TransitionAction TransitionAction, bool InFirstShowing, bool ClearAll, bool DoActiveIndicator, bool LiveCamOnShow)
 		{
+			if (!InFirstShowing && !DoActiveIndicator)
+			{
+				StartDueReference(); // (the slide turned before this screen painted the reference: it goes on, as where it was painted)
+			}
 			ItemFirstShowing = InFirstShowing || DoActiveIndicator;
 			_referenceDueAt = Timestamp();
 			LiveCamOnShowAtGo = LiveCamOnShow;

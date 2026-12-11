@@ -103,6 +103,17 @@ public class ReferenceAlertTimeTests
         Assert.False(rig.Screen.RefStatus());
     });
 
+    // A slide turned while the picture is hidden: the alert goes on on the front screen, so it runs here too.
+    [Fact]
+    public void ASlideTurnedWhileItIsNotPaintedLeavesItRunning() => On(rig =>
+    {
+        rig.Press();
+        rig.Screen.Go(ImageTransitionControl.TransitionAction.None, false, false, false, false);
+        Assert.True(rig.Screen.RefStatus(), "the next press hides it");
+        Thread.Sleep(Seconds * 1000 + 400);
+        Assert.False(rig.Screen.RefStatus());
+    });
+
     // With a transition it is due at the transition's end, as painted.
     [Fact]
     public void AfterATransitionItIsDueAtTheTransitionsEnd() => On(rig =>

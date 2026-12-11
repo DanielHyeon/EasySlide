@@ -702,10 +702,16 @@ namespace Axicultus;
 
 		public bool RefStatus()
 		{
+			StartDueReference();
+			return _reference.Running;
+		}
+
+		// A reference that keeps its time, due and not painted since: started, from when it was due.
+		private void StartDueReference()
+		{
 			if (ReferenceKeepsTime && ItemFirstShowing && Timestamp() >= _referenceDueAt)
 			{
-				RefGo(); // (due, not painted since)
+				RefGo();
 			}
-			return _reference.Running;
 		}
 	}
