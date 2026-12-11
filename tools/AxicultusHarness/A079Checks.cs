@@ -310,7 +310,7 @@ internal static partial class Program
                 if (name == "again") await Exec("CopyPreviewToOutputShortcutCommand", null, 900);
                 var next = Part<Button>("nextSend");
                 string icon = (next.Content as Axicultus.Wpf.Controls.FrmIcon)?.Icon ?? "(words)", tip = next.ToolTip as string ?? "";
-                if (name == "again") (againTip, againIcon) = (tip, icon); else if (index == 0) (nextTip, nextIcon) = (tip, icon); // (the song may be the live item still)
+                if (name == "again") (againTip, againIcon) = (tip, icon); else if (index == 1) (nextTip, nextIcon) = (tip, icon); // (under the caption tab a picked song or picture goes to the output while the show is off, for its steps: "again")
                 places.Add((At("previousSend"), At("nextSend")));
                 foreach (string part in new[] { "previousSend", "nextSend", "nextSendWays" })
                     if (!strip.Contains(At(part))) faults.Add($"{name}: {part} {At(part)} not whole in {strip}");

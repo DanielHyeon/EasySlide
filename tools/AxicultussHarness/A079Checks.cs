@@ -33,6 +33,21 @@ internal static partial class Program
 
     private static bool PictureHidden(FrmMain form) => !Field<Control>(form, "panelOutputBottom")!.Visible;
 
+    // How many parts side by side, with at least 2 px between them, a button's drawing has.
+    private static int InkRuns(Button button)
+    {
+        using var bitmap = new Bitmap(button.Width, button.Height);
+        button.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
+        int runs = 0, blank = 2;
+        for (int x = 0; x < bitmap.Width; x++)
+        {
+            bool ink = Enumerable.Range(0, bitmap.Height).Any(y => Math.Abs(bitmap.GetPixel(x, y).GetBrightness() - button.BackColor.GetBrightness()) > .25);
+            if (ink && blank >= 2) runs++;
+            blank = ink ? 0 : blank + 1;
+        }
+        return runs;
+    }
+
     // The live column as it should be: the button in the title band between the title and the icons, the rows whole under the
     // list and (shown) over the picture, nothing left between or under them.
     private static string LiveColumnFault(FrmMain form)
@@ -53,6 +68,7 @@ internal static partial class Program
         Must(button.Visible && OnScreen(band).Contains(OnScreen(button)) && OnScreen(button).Right == icons && title.Bounds.Right == button.Left && title.Width > form.LogicalToDeviceUnits(30)
                 && title.Columns[0].Width < title.Width, $"the button {OnScreen(button)} between the title (to {OnScreen(title).Right}, its column {title.Columns[0].Width} of {title.Width}) and the icons (from {icons})");
         Must(button.Image != null && button.Text == (hidden ? "▸" : "▾") && Field<ToolTip>(form, "toolTip1")!.GetToolTip(button) == word, $"the button shows {button.Image?.Size} '{button.Text}', tip '{Field<ToolTip>(form, "toolTip1")!.GetToolTip(button)}'");
+        Must(InkRuns(button) == 2, $"the icon and the arrow are drawn in {InkRuns(button)} part(s), not two apart");
         Must(button.AccessibleName == word, $"the button's name is '{button.AccessibleName}'");
         Must(rows.Visible && status.Visible && OnScreen(rows).Top >= OnScreen(list).Bottom && OnScreen(status).Top == OnScreen(rows).Bottom,
             $"the rows {OnScreen(rows)} and {OnScreen(status)} under the list {OnScreen(list)}");
