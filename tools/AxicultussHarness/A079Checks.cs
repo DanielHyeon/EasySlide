@@ -247,6 +247,8 @@ internal static partial class Program
                     {
                         ("a click in the list", slide =>
                         {
+                            // (the list has a box for each line in view only: scrolled to it, as the operator would)
+                            if (type != 'P' && !lyrics.Controls.OfType<RichTextBox>().Any(box => Equals(box.Tag, slide))) Call(lyrics, "SetScroll", (int)Call(lyrics, "TopOf", slide - 1)!);
                             Control at = type == 'P' ? deck.SlideAt(slide - 1) : lyrics.Controls.OfType<RichTextBox>().First(box => Equals(box.Tag, slide));
                             Mouse(at, "OnMouseUp", 1, 3, 3);
                         }),

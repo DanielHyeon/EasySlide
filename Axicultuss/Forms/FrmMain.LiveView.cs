@@ -43,6 +43,7 @@ public partial class FrmMain
     private string _stripTriesOf; // the strip picture (its key) that could not be drawn, and how often (a078)
     private int _stripTries;
     private int _nextThumbAge;
+    private bool _stripSoft; // the large picture is the slides row's small one enlarged: drawn on its own once the row is filled (a079)
     private string _stripShown; // the slide (its key) whose picture the strip shows, null for none (a079)
     private DateTime _stripFileTime; // a PowerPoint item: the exported picture's file as it was read
     private readonly System.Windows.Forms.Timer _stripSoon = new(); // the strip right after another preview slide (a079)
@@ -569,7 +570,7 @@ public partial class FrmMain
         // a079: drawn at the picture's own pixels, in either place.
         SizeNextStrip(); // (another output shape or scaling)
         string slide = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{NextSlidesKey(preview)}", key = $"{slide}|{_nextThumb.ClientSize}";
-        if (key == _nextKey) return;
+        if (key == _nextKey && !(_stripSoft && _nextSlidesJob is not { Ahead: false })) return;
         if (slide != _stripTriesOf) (_stripTriesOf, _stripTries) = (slide, 0);
         Bitmap thumb = NextStripPicture(preview, _nextThumb.ClientSize, out bool pending);
         _nextKey = pending ? null : key; // (null: taken again on the next tick; the last item's key would end the tries, the strip left without)

@@ -819,9 +819,10 @@ public partial class FrmMain
     /// while it is not drawn yet; null for no item or one without slides.</summary>
     private Bitmap NextStripPicture(SongSettings preview, Size box, out bool pending)
     {
-        pending = false;
+        pending = _stripSoft = false;
         if (NextSlidesKey(preview) == "" || box.Width < 1 || box.Height < 1) return null;
         int index = Math.Clamp(preview.CurSlide, 1, preview.TotalSlides) - 1;
+        Bitmap fromRow = null;
         if (preview.Type == "P")
         {
             _stripFileTime = StripFileTime(preview);
@@ -837,33 +838,50 @@ public partial class FrmMain
                 pending = true;
                 return null;
             }
-            if (UnsavedPicture(index) is Bitmap drawn) return Shrunk(drawn, box);
-            if (_nextSlidePaths[index] != "")
+            bool filling = _nextSlidesJob is { Ahead: false };
+            if (UnsavedPicture(index) is Bitmap drawn) fromRow = Shrunk(drawn, box);
+            else if (_nextSlidePaths[index] != "")
             {
-                var saved = ReadStripPicture(_nextSlidePaths[index], box);
-                pending = saved == null; // (being written)
-                return saved;
+                fromRow = ReadStripPicture(_nextSlidePaths[index], box);
+                if (fromRow == null) // (being written)
+                {
+                    pending = true;
+                    return null;
+                }
             }
-            if (_nextSlidesJob is { Ahead: false }) // (the row tries it again itself)
+            else if (filling) // (the row tries it again itself)
             {
                 pending = true;
                 return null;
             }
+            // The row's is sharp enough for the small picture; the large one is drawn on its own when the row has its slides.
+            bool large = box.Width > LogicalToDeviceUnits(160);
+            if (fromRow != null && (!large || filling))
+            {
+                _stripSoft = large;
+                return fromRow;
+            }
         }
         if (_drawingNextSlide || _nextGuard.Running || _previousGuard.Running || IdleWork.InputWaiting())
         {
-            pending = true;
-            return null;
+            _stripSoft = fromRow != null;
+            pending = fromRow == null;
+            return fromRow;
         }
         _drawingNextSlide = true;
         try
         {
             using var job = new NextSlidesJob(new NextSlidesEntry("", 0, []), preview.CopyForDrawing(), new NextSlidesTimes());
             using Bitmap picture = DrawSlidePicture(job, index + 1, 2 * box.Width).Picture; // (its layers are shrunk bilinear: sharper in two steps)
-            if (picture != null) return Shrunk(picture, box);
+            if (picture != null)
+            {
+                fromRow?.Dispose();
+                return Shrunk(picture, box);
+            }
         }
         catch (Exception error) { WriteDebugLogThrottled("draw the next strip's picture", error); }
         finally { _drawingNextSlide = false; }
+        if (fromRow != null) return fromRow;
         pending = ++_stripTries < NextSlideTries; // (then the strip's background, until RefreshStripPicture's key changes)
         return null;
     }
