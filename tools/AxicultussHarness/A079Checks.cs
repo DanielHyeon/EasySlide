@@ -441,13 +441,16 @@ internal static partial class Program
             async Task AlertRounds(string where)
             {
                 if (front.RefStatus()) { form.QueryShowActive(); await Settle(500); }
-                bool on = await PressAlert(), off = !await PressAlert(), again = await PressAlert();
+                bool on = await PressAlert();
+                form.MoveToSlide(Gf.OutputItem, Gf.OutputItem.CurSlide > 1 ? KeyDirection.PrevOne : KeyDirection.NextOne); // (a slide turned meanwhile)
+                await Settle(400);
+                bool off = !await PressAlert(), again = await PressAlert();
                 await Settle(3500);
                 bool over = !front.RefStatus(), next = await PressAlert();
                 form.QueryShowActive();
                 await Settle(500);
                 A079(on && off && again && over && next && !front.RefStatus(),
-                    $"{where}, the reference alert: a press shows it ({on}), one hides it ({off}), one shows it ({again}), its time runs out ({over}), the next press shows it ({next}), one hides it ({!front.RefStatus()})");
+                    $"{where}, the reference alert: a press shows it ({on}), one after a slide was turned hides it ({off}), one shows it ({again}), its time runs out ({over}), the next press shows it ({next}), one hides it ({!front.RefStatus()})");
             }
             await AlertRounds("the picture shown");
             Press(button);

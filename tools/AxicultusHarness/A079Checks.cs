@@ -156,6 +156,16 @@ internal static partial class Program
             A079(againFault == "" && again && Math.Abs(top.ActualHeight - list) < 1 && At("livePictureButton") == place && !(bool)waits.GetValue(_main)!,
                 $"a press shows it again at the height before: the list {top.ActualHeight:0} (was {list:0}), the button where it was ({At("livePictureButton")}), {againHow}; {InPlace(againFault)}");
 
+            // The list scrolled by hand stays there while nothing turns (a black screen makes its cards again).
+            var lines = Part<ScrollViewer>("ClassicOutputLyricsScrollViewer");
+            lines.ScrollToTop();
+            await Settle(300);
+            await Exec("ToggleOutputBlackCommand", null, 600);
+            await Exec("ToggleOutputBlackCommand", null, 600);
+            double offset = lines.VerticalOffset;
+            await Exec("PreviousOutputSlideCommand", null, 1500);
+            A079(offset == 0 && LiveLineShown(out againHow), $"scrolled to its top by hand, the list stays there through a black screen ({offset:0}) and follows the next turn: {againHow}");
+
             // The slides row off and on while hidden: the refit waits for the picture, then is the one the row asks for.
             Push("livePictureButton");
             await Settle(300);
