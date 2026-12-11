@@ -300,6 +300,13 @@ internal static partial class Program
                 A079(none && then && sent == 3 && asSent < 6 && Gf.OutputItem.CurSlide == 2 && Gf.PreviewItem.CurSlide == count && Shows(count) && Hash(thumb.Image!) == picture,
                     $"{kind}: slide 3 not drawn yet leaves the background beside '3/{count}' ({none}), then its picture ({then}); sent, the output starts at slide {sent}, its picture {asSent:0.0} off the panel's; " +
                     $"slide {count} picked and the live one turned to {Gf.OutputItem.CurSlide}: the preview on {Gf.PreviewItem.CurSlide}, '{position.Text}', its picture the same ({Hash(thumb.Image!) == picture})");
+                // A double click on the order row: its first click loads the preview again at slide 1, which is what the double click sends.
+                var rowAt = order.Items[row].Bounds;
+                Mouse(order, "OnMouseUp", 1, rowAt.X + 4, rowAt.Y + 2);
+                bool first = await Soon(() => Shows(1), 3000);
+                form.CopyPreviewToOutput();
+                await Settle(500);
+                A079(first && Gf.OutputItem.CurSlide == 1, $"{kind}: a click on its order row (a double click's first) takes the preview and its picture to slide 1 ({first}); sent, the output starts at slide {Gf.OutputItem.CurSlide}");
             }
         }
         finally

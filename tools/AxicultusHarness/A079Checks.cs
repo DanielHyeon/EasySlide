@@ -417,6 +417,15 @@ internal static partial class Program
                 await Exec("PreviousOutputSlideCommand", null, 1200);
                 int live = deck ? _vm.OutputPowerPoint.SlideNumber : _vm.OutputLyricsPages.ToList().FindIndex(page => page.IsCurrent) + 1;
                 A079(sent == 3 && live == 2 && Shows(count), $"{kind}: F8 on slide 3 puts slide {sent} in the output; slide {count} picked and the live one turned to {live}: the preview on {Current()}, '{position.Text}', its picture that slide's ({Shows(count)})");
+
+                // A double click on the row starts the item at its first slide, and the preview goes there with it.
+                Go(3);
+                await Until(() => Shows(3), 3000);
+                await Exec("WorshipListDoubleClickCommand", null, 2500);
+                int started = deck ? _vm.Session.Current.PptSlideNumber : _vm.Session.Current.CurrentLyricsPageIndex + 1;
+                bool first = await Until(() => Shows(1), 3000);
+                A079(_vm.IsShowRunning && started == 1 && first, $"{kind}: slide 3 picked, then a double click on its row: live ({_vm.IsShowRunning}) at slide {started}, the preview on {Current()}, '{position.Text}', its picture that slide's ({first})");
+                await Exec("StopLiveCommand", null, 1500);
             }
         }
         finally
