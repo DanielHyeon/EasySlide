@@ -58,7 +58,7 @@ public partial class FrmMain
         _settingsPanelIndex = area.Controls.GetChildIndex(_settingsPanel);
         _settingsPanel.Dock = DockStyle.None;
         _settingsPanel.Padding = new Padding(1);
-        _settingsPanel.Bounds = new Rectangle(_settingsRail.Right, 0, _settingsPanel.Width, area.ClientSize.Height);
+        _settingsPanel.Bounds = new Rectangle(_settingsRail.Right, 0, _settingsPanel.Width, area.PointToClient(_nextStrip.PointToScreen(Point.Empty)).Y); // (a079: the next strip stays free)
         _settingsPanel.Visible = true;
         _settingsPanel.BringToFront();
         _peek = pane;
@@ -93,14 +93,14 @@ public partial class FrmMain
         _settingsPanel.Invalidate();
     }
 
-    // For the window a press went to: outside the open peek and its rail (true), inside (false), or not the main window's
-    // or no peek open (null).
+    // For the window a press went to: outside the open peek and its rail (true), inside (false; a079: the next strip too, its
+    // buttons send with the peek open as F11 does), or not the main window's or no peek open (null).
     private bool? PeekOutside(IntPtr window)
     {
         if (!PeekOpen) return null;
         Control target = Control.FromChildHandle(window);
         if (target == null || target.FindForm() != this) return null;
-        return !Within(target, _settingsPanel) && !Within(target, _settingsRail);
+        return !Within(target, _settingsPanel) && !Within(target, _settingsRail) && !Within(target, _nextStrip);
     }
 
     private static bool Within(Control control, Control root)

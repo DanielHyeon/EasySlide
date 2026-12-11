@@ -43,6 +43,19 @@ public class MainWindowCollapsedTests
         Named("ItemSettingsPeekHost").Parent.Should().BeSameAs(console, "the peek opens over the live area");
     }
 
+    // a079: the same window width gives the same worship order column, through any other width.
+    [Theory]
+    [InlineData(1582, 766, .1959)]
+    [InlineData(1582, 870, .5)]
+    [InlineData(1276, 1916, .25)]
+    public void TheWorshipOrdersColumn_IsBackAfterAnotherWindowWidth(double before, double between, double share)
+    {
+        double source = MainWindow.SourceWidthAfterResize(share, before, between);
+        source.Should().BeInRange(1, between - 1);
+        MainWindow.SourceWidthAfterResize(source / between, between, before).Should().BeApproximately(share * before, .01);
+        MainWindow.SourceWidthAfterResize(share, 300, between).Should().Be(0, "no width from a window narrower than the panel: the column is left as it is");
+    }
+
     // a079: the icon that folds the panel and the one that brings it back stand at the same place: right of the rail's band.
     [Fact]
     public void TheFoldAndTheUnfoldIcon_StandAtTheSamePlace()
@@ -105,6 +118,7 @@ public class MainWindowCollapsedTests
         ((string?)host.Attribute("HorizontalAlignment")).Should().Be("Left");
         string peek = Code("MainWindow.LiveView.Peek.cs");
         peek.Should().Contain("ItemSettingsPeekHost.Child = ItemSettingsBody");
+        peek.Should().Contain("nextStrip.TranslatePoint(").And.Contain("!Within(nextStrip)", "a079: the strip stays free, and its buttons send");
         peek.Should().Contain("GetDoubleClickTime()", "the closing press's double click is swallowed too");
         peek.Should().Contain("WM_NCLBUTTONDOWN", "a press on the title bar closes it and still moves the window");
     }

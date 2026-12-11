@@ -27,13 +27,13 @@ public partial class MainWindow
         Deactivated += (_, _) => UnifiedSearchPopup.IsOpen = false;
         ItemSettingsPanel.SizeChanged += (_, _) => FitMinWidthToItemSettingsPanel();
         FitMinWidthToItemSettingsPanel();
-        KeepSourceColumnWidth(.25);
+        SetSourceColumnWidth(.25 * (ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth - ItemSettingsPanel.ActualWidth));
         // (the window made larger or smaller: the same share of what the panel leaves, wherever the splitter was dragged)
         ClassicFrmMainConsole.SizeChanged += (_, e) =>
         {
-            double panel = ItemSettingsPanel.ActualWidth, left = e.PreviousSize.Width - ConsoleSplitterWidth;
-            if (e.WidthChanged && left > panel && ClassicSourceColumn.Width.Value is var source && ClassicRightColumn.Width.Value is var right)
-                KeepSourceColumnWidth(source / (source + right) * left / (left - panel));
+            if (!e.WidthChanged) return;
+            double source = ClassicSourceColumn.Width.Value, right = ClassicRightColumn.Width.Value;
+            SetSourceColumnWidth(SourceWidthAfterResize(source / (source + right), e.PreviousSize.Width - ConsoleSplitterWidth, e.NewSize.Width - ConsoleSplitterWidth));
         };
         Peek_Loaded();
         // a066: the picked preview slide's light colour is not used in high contrast.
@@ -47,13 +47,18 @@ public partial class MainWindow
 
     // a079: the worship order's column starts a quarter of what the item settings panel (beside the live column since then)
     // leaves, as when the panel stood at the window's right end: the panel takes its width from the live side alone.
-    private void KeepSourceColumnWidth(double share)
+    private void SetSourceColumnWidth(double source)
     {
-        double both = ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth, source = share * (both - ItemSettingsPanel.ActualWidth);
+        double both = ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth;
         if (source <= 0 || source >= both) return;
         (ClassicSourceColumn.Width, ClassicRightColumn.Width) = (new GridLength(source, GridUnitType.Star), new GridLength(both - source, GridUnitType.Star));
     }
 
+    // The open panel's width, folded or not: the same window width gives the same column however the panel stood on the way.
+    internal static double SourceWidthAfterResize(double share, double before, double after)
+        => before > ItemSettingsOpenWidth && after > ItemSettingsOpenWidth ? share * before / (before - ItemSettingsOpenWidth) * (after - ItemSettingsOpenWidth) : 0;
+
+    private const double ItemSettingsOpenWidth = 340; // MainWindow.xaml: ItemSettingsBody's width
     private const double LiveColumnMinWidth = 500, ConsoleSplitterWidth = 4; // MainWindow.xaml: ClassicRightColumn MinWidth, the splitter's column
 
     // The live column keeps its least width beside the item settings panel (or its rail), and the window is never narrower

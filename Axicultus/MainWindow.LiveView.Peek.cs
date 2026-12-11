@@ -57,6 +57,8 @@ public partial class MainWindow
             RememberPeekFocus();
             ItemSettingsPanelHost.Children.Remove(ItemSettingsBody);
             ItemSettingsPeekHost.Child = ItemSettingsBody;
+            // (a079: the next strip stays free)
+            ItemSettingsPeekHost.Margin = new Thickness(0, 0, 0, ClassicRightConsole.ActualHeight - nextStrip.TranslatePoint(default, ClassicRightConsole).Y);
             ItemSettingsPeekHost.Visibility = Visibility.Visible;
             return;
         }
@@ -128,14 +130,14 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    /// <summary>For a press: outside the open peek and its rail (true), inside (false), or no peek open or not in this
-    /// window (a drop-down list, another window: null).</summary>
+    /// <summary>For a press: outside the open peek and its rail (true), inside (false; a079: the next strip too, its buttons
+    /// send with the peek open as F11 does), or no peek open or not in this window (a drop-down list, another window: null).</summary>
     internal bool? PeekOutside(DependencyObject? source)
     {
         if (!_viewModel.IsPeekOpen) return null;
         while (source is not null and not Visual) source = LogicalTreeHelper.GetParent(source); // a Run: its text block
         if (source is not Visual visual || PresentationSource.FromVisual(visual)?.RootVisual != this) return null;
-        return !Within(ItemSettingsPeekHost) && !Within(itemSettingsRail);
+        return !Within(ItemSettingsPeekHost) && !Within(itemSettingsRail) && !Within(nextStrip);
 
         bool Within(FrameworkElement root) => ReferenceEquals(root, visual) || root.IsAncestorOf(visual);
     }
