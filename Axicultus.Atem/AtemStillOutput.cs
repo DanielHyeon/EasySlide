@@ -46,7 +46,8 @@ public enum AtemStillState
     Failed,
 }
 
-public sealed record AtemStillStatus(AtemStillState State, string? Detail = null);
+/// <param name="Failure">NotConnected: why the connection with the media pool failed, kept while it is tried again; null before its first answer.</param>
+public sealed record AtemStillStatus(AtemStillState State, string? Detail = null, AtemFailure? Failure = null);
 
 /// <summary>
 /// The media pool destination's rules (a068), for one app: the pages go as stills into the slot range, the current page first
@@ -72,6 +73,7 @@ public sealed class AtemStillOutput : IDisposable
     private bool _owned;
     private IAtemMediaPool? _pool;
     private bool _connected, _disposed, _pumping, _again, _reconnectAsked;
+    private AtemFailure? _connectFailure; // the last failure of this connection, until it connects (a078)
     private int _session; // a (re)connection, another connection or a release: work begun before it is dropped
     private int _asked;   // a change of what is asked: a step that waited does not act on what was asked before
 
@@ -166,6 +168,7 @@ public sealed class AtemStillOutput : IDisposable
     private void Attach(IAtemConnection connection, bool owned)
     {
         (_connection, _owned, _pool) = (connection, owned, connection as IAtemMediaPool);
+        _connectFailure = null;
         Reset(connection.Status.State == AtemState.Connected);
         connection.StatusChanged += Changed;
     }
@@ -218,6 +221,7 @@ public sealed class AtemStillOutput : IDisposable
     {
         _session++;
         _connected = connected;
+        if (connected) _connectFailure = null;
         (_size, _names, _playerSlot, _keyerOnAir, _taken, _failure) = (null, null, -1, null, null, null);
     }
 
@@ -531,12 +535,17 @@ public sealed class AtemStillOutput : IDisposable
         if (!_active) SetStatus(new(AtemStillState.Off));
         else if (_connection == null) SetStatus(new(_given != null && _open == null ? AtemStillState.UsbOnly : AtemStillState.NotConnected));
         else if (_pool == null) SetStatus(new(AtemStillState.UsbOnly));
-        else if (!_connected) SetStatus(_connection.Status.Failure switch
+        else if (!_connected)
         {
-            AtemFailure.SdkNotFound => new(AtemStillState.SdkMissing),
-            AtemFailure.SdkIncompatible => new(AtemStillState.SdkIncompatible),
-            var failure => new(AtemStillState.NotConnected, $"{_connection.Status.State} {failure}"),
-        });
+            var now = _connection.Status;
+            if (now.State == AtemState.Failed) _connectFailure = now.Failure;
+            SetStatus(_connectFailure switch
+            {
+                AtemFailure.SdkNotFound => new(AtemStillState.SdkMissing),
+                AtemFailure.SdkIncompatible => new(AtemStillState.SdkIncompatible),
+                var failure => new(AtemStillState.NotConnected, $"{now.State} {now.Failure}", failure),
+            });
+        }
         else if (_failure != null) SetStatus(new(AtemStillState.Failed, _failure));
     }
 

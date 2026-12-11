@@ -178,6 +178,11 @@
   <data name="ToPool" xml:space="preserve"><value>ATEM media pool</value></data>
   <data name="ToPoolTip" xml:space="preserve"><value>Puts the caption as a picture in the ATEM's media pool and keys it over the program (keyer and slots in the ATEM settings, ⚙, "ATEM captions"); needs ATEM Software Control (its SDK) installed, for USB or network</value></data>
   <data name="PoolNotConnected" xml:space="preserve"><value>ATEM media pool: the ATEM is not connected.</value></data>
+  <data name="PoolWaits" xml:space="preserve"><value>ATEM media pool: waiting for the ATEM connection.</value></data>
+  <data name="PoolConnectRetrying" xml:space="preserve"><value>ATEM media pool: the media pool's connection failed. Trying again.</value></data>
+  <data name="PoolConnectFailed" xml:space="preserve"><value>ATEM media pool: the media pool's connection failed. Open the ATEM settings and press [OK] to connect again.</value></data>
+  <data name="PoolNoAtem" xml:space="preserve"><value>The ATEM media pool is on, but the ATEM is set to "Not used", so the caption does not go out. Choose how to connect in the ATEM settings.</value></data>
+  <data name="ChipPoolSetUp" xml:space="preserve"><value>{0} · set up the ATEM</value></data>
   <data name="PoolUsbOnly" xml:space="preserve"><value>ATEM media pool: not available over this connection.</value></data>
   <data name="PoolUploading" xml:space="preserve"><value>Uploading to the ATEM</value></data>
   <data name="PoolFailed" xml:space="preserve"><value>ATEM media pool: {0}</value></data>
