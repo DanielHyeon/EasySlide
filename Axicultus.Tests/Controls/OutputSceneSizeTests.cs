@@ -104,4 +104,33 @@ public sealed class OutputSceneSizeTests
             pixels.Should().Contain(b => b != 0, "the scene is drawn into the thumbnail's pixels");
         }
     });
+
+    // a078: the next slides' row draws an item's slides in one scene, one after the other: each is drawn whole, whatever the
+    // slide before it (a short slide's height was kept around a longer one, and its last lines were cut).
+    [Theory]
+    [InlineData(LiveItemKinds.Song)]
+    [InlineData(LiveItemKinds.Notice)]
+    public void ASlideDrawnAfterAnother_IsTheSameAsDrawnAlone(string kind) => StaHelper.RunOnSta(() =>
+    {
+        using var view = Show(Slide(kind, "신앙 고백\n(사도신경)"), 2560, 1440, 1.25);
+        var shared = MainWindow.NextSlideScene(view);
+        byte[] Drawn(FrameworkElement scene)
+        {
+            MainWindow.LayOutScene(scene, view);
+            var picture = MainWindow.DrawScene(scene, view, 68);
+            var pixels = new byte[picture.PixelWidth * picture.PixelHeight * 4];
+            picture.CopyPixels(pixels, picture.PixelWidth * 4, 0);
+            return pixels;
+        }
+        var session = new LiveSessionService();
+        foreach (var text in new[] { "신앙 고백\n(사도신경)", "나는 전능하신\n아버지 하나님,\n천지의 창조주를\n믿습니다.", "하나\n둘\n셋", "하나", "가\n나\n다\n라" })
+        {
+            session.GoLive(Slide(kind, text), "projector");
+            view.ApplySession(session.Current);
+            Drawn(shared).SequenceEqual(Drawn(MainWindow.NextSlideScene(view))).Should().BeTrue($"'{text}' after another slide shows all its lines");
+        }
+    });
+
+    private static LiveQueueItem Slide(string kind, string text) =>
+        new(kind + ":1", "t", kind) { Lyrics = text, ProjectedTextPage = text, SongLayout = LyricRowHeightTests.Folder("Malgun Gothic", 60, 1.0) };
 }
