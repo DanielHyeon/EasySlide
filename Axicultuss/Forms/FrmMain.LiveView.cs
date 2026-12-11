@@ -438,7 +438,7 @@ public partial class FrmMain
         if (key != _stripTriesOf) (_stripTriesOf, _stripTries) = (key, 0);
         Bitmap thumb = NextStripPicture(preview, _nextThumb.Width, out bool pending);
         _nextKey = pending ? null : key; // (null: taken again on the next tick; the last item's key would end the tries, the strip left without)
-        if (!pending) _nextThumbAge = 0;
+        if (!pending) _nextThumbAge = _stripTries = 0; // (drawn, or given up: a later failure has all its tries)
         var old = _nextThumb.Image;
         _nextThumb.Image = thumb;
         old?.Dispose();
