@@ -7326,15 +7326,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         => CanCopyPreviewToOutput();
 
     private void PublishOutputItemAtPreviewPage(LiveQueueItem item, string commandId)
-        => PublishOutputItem(item, commandId, GetPreviewLyricsPageIndex(item));
-
-    private int GetPreviewLyricsPageIndex(LiveQueueItem item)
-        => ReferenceEquals(item, SelectedItem)
-            ? LyricsPageIndex
-            : item.LyricsPageIndex;
+        => PublishOutputItem(item, commandId, LyricsPageIndex);
 
     // page: the page an item move opens (FrmMain.MoveToOutputItem opens the item on the page it names, whatever
-    // the output shows); null for a copy of the preview, which brings the preview's page.
+    // the output shows); null for a copy of the preview, which brings the preview's page (a079: for every item. Asked
+    // whether the copy was the selected row itself, a library song, copied with its folder's layout, and a preview that is
+    // no order row opened on their first page).
     private bool RefreshHiddenOutputPayload(LiveQueueItem item, string commandId, int? page = null)
     {
         if (_session.Current.State != LiveState.Hidden)
@@ -7344,9 +7341,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         var monitorName = _output.Current.Display?.Name ?? OutputDisplay.PrimaryFallback.Name;
         var prepared = PrepareOutputFromSource(item);
-        var lyricsPageIndex = page ?? (ReferenceEquals(item, SelectedItem)
-            ? LyricsPageIndex
-            : prepared.LyricsPageIndex);
+        var lyricsPageIndex = page ?? LyricsPageIndex;
         var projection = prepared with { LyricsPageIndex = lyricsPageIndex };
         if (IsPowerPointItem(prepared) && OutputPowerPoint.SlideNumber > 0)
         {
@@ -8760,7 +8755,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // 새 곡을 송출하면 조옮김을 원조(0)로 초기화 — 각 곡이 작성된 키에서 시작하도록(절·슬라이드 이동은 유지).
         LiveTransposeSemitones = 0;
         // 가사 항목이면 현재 절 인덱스를 투영에 얹는다(절 단위 페이지네이션 — PR B).
-        var projection = prepared with { LyricsPageIndex = GetPreviewLyricsPageIndex(item) };
+        var projection = prepared with { LyricsPageIndex = LyricsPageIndex };
         if (!await PublishLiveProjectionAsync(projection, display).ConfigureAwait(true))
         {
             return;

@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Threading.Tasks;
+using Axicultus.Wpf.Controls;
 using Axicultus.Wpf.Localization;
 using Axicultus.Wpf.Rendering;
 using Axicultus.Wpf.Settings;
@@ -241,6 +242,78 @@ public partial class MainViewModelTests
 
         await sut.SendToOutputAndNextCommand.ExecuteAsync(null); // an order row moves on as before
         sut.SelectedItem.Should().BeSameAs(rows[3]);
+    }
+
+    // a079: the large picture over "next" shows the preview's highlighted slide, so every way to send starts there: for a song
+    // of the library (its row is copied with the folder's layout), a song without one, and a preview that is no order row.
+    [Theory]
+    [InlineData("F8", "library song")]
+    [InlineData("F11", "library song")]
+    [InlineData("F11 button of the preview", "library song")]
+    [InlineData("send and start", "library song")]
+    [InlineData("double click", "library song")]
+    [InlineData("F8", "song")]
+    [InlineData("F11", "song")]
+    [InlineData("double click", "song")]
+    [InlineData("F8", "no order row")]
+    [InlineData("F11", "no order row")]
+    [InlineData("F11 button of the preview", "no order row")]
+    [InlineData("send and start", "no order row")]
+    public async Task Collapsed_WhatIsSent_StartsAtTheSlideThePictureShows(string way, string what)
+    {
+        foreach (bool black in new[] { false, true })
+        {
+            var sut = CreateSut(seedSampleQueue: false);
+            var first = new LiveQueueItem("song:0", "먼저", LiveItemKinds.Song) { Lyrics = "[1]\n먼저" };
+            var song = new LiveQueueItem("song:1", "곡", LiveItemKinds.Song)
+            {
+                Lyrics = "[1]\n첫째 절\n[2]\n둘째 절\n[3]\n셋째 절", SourceFolderNo = what == "library song" ? 1 : null,
+            };
+            sut.LoadQueue([first, song]);
+            sut.OpenOutputCommand.Execute(null);
+            sut.SelectedItem = first;
+            await sut.GoLiveCommand.ExecuteAsync(null);
+            sut.SelectedItem = song;
+            if (what == "no order row") sut.PreviewInfoScreenSource(new InfoScreenSelection("광고", "[1]\n첫째 절\n[2]\n둘째 절\n[3]\n셋째 절", new NoticeOptions()));
+            sut.LyricsPageCount.Should().Be(3);
+            sut.GoToPreviewLyricsPageCommand.Execute(2);
+            if (black) await sut.ToggleOutputBlackCommand.ExecuteAsync(null);
+            sut.Session.Current.State.Should().Be(black ? LiveState.Hidden : LiveState.Active);
+            string shown = sut.PreviewLyricsText;
+
+            switch (way)
+            {
+                case "F8": sut.CopyPreviewToOutputShortcutCommand.Execute(null); break;
+                case "F11": await sut.SendToOutputAndNextCommand.ExecuteAsync(null); break;
+                case "F11 button of the preview": sut.CopyPreviewToOutputAndNextCommand.Execute(null); break;
+                case "send and start": await sut.PreviewToLiveCommand.ExecuteAsync(null); break;
+                case "double click": await sut.WorshipListDoubleClickCommand.ExecuteAsync(null); break;
+            }
+
+            sut.Session.Current.CurrentLyricsPageIndex.Should().Be(2, $"{way}, a {what}, black {black}");
+            shown.Should().Contain("셋째 절");
+            sut.OutputLyricsText.Should().Be(shown);
+        }
+    }
+
+    // a079 (operator 2026-12-11): the preview stays on the slide picked in it, whatever the live one does, for the same item too.
+    [Fact]
+    public async Task Collapsed_TurningTheLiveSlide_LeavesThePreviewsSlide()
+    {
+        var sut = CreateSut(seedSampleQueue: false);
+        var song = new LiveQueueItem("song:1", "곡", LiveItemKinds.Song) { Lyrics = string.Join("\n", Enumerable.Range(1, 5).Select(n => $"[{n}]\n{n}절")) };
+        sut.LoadQueue([song]);
+        sut.OpenOutputCommand.Execute(null);
+        sut.SelectedItem = song;
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.GoToPreviewLyricsPageCommand.Execute(3);
+        sut.IsPreviewItemInOutput.Should().BeTrue();
+
+        await sut.NextOutputSlideCommand.ExecuteAsync(null); // Space
+
+        sut.Session.Current.CurrentLyricsPageIndex.Should().Be(1);
+        (sut.LyricsPageIndex, sut.PreviewNavigationPositionLabel).Should().Be((3, "4/5"));
+        sut.PreviewLyricsText.Should().Contain("4절");
     }
 
     [Fact]
