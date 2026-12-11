@@ -1019,7 +1019,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public ImageSource? PreviewVisualSource
         => PreviewItem is not null && IsPowerPointItem(PreviewItem)
-            ? PreviewDeckRead ? PowerPoint.PreviewImage : null
+            ? PreviewDeckRead && (PowerPoint.SlideBeingDrawn(PreviewItem.ContentPath) ?? PowerPoint.SlideNumber) == PowerPoint.SlideNumber ? PowerPoint.PreviewImage : null
             : PreviewItem?.PreviewSource;
 
     public Rendering.ImageFillMode PreviewVisualFillMode
@@ -5627,7 +5627,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private int _itemContentGeneration;
 
-    public async Task ApplySelectedItemContentAsync(LiveQueueItem? item)
+    // deckSlide: the slide a deck is shown at (its row's own, or the first, when null).
+    public async Task ApplySelectedItemContentAsync(LiveQueueItem? item, int? deckSlide = null)
     {
         // fire-and-forget(OnSelectedItemChanged)로 호출되므로 예외가 새면 unobserved 가 된다.
         // 안전 불변식을 호출 메서드 안에서 봉인.
@@ -5637,7 +5638,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var generation = ++_itemContentGeneration;
             if (item is { Kind: LiveItemKinds.PowerPoint, ContentPath: { Length: > 0 } pptPath })
             {
-                var slide = item.SlideNumber <= 0 ? 1 : item.SlideNumber;
+                var slide = deckSlide ?? (item.SlideNumber <= 0 ? 1 : item.SlideNumber);
                 var (renderWidth, renderHeight) = ResolvePptRenderSize();
                 await PowerPoint.LoadAsync(pptPath, slide, renderWidth, renderHeight).ConfigureAwait(true);
                 // A slow deck render must not unload the media of an item selected in the meantime.
@@ -6246,7 +6247,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // 렌더하고 그 외는 PowerPoint.Clear 하므로, 별칭 항목까지 재실행하면 미리보기가 비워짐).
         if (_output.Current.IsOpen && SelectedItem is { Kind: LiveItemKinds.PowerPoint })
         {
-            _ = ApplySelectedItemContentAsync(SelectedItem);
+            // (a079: at the slide picked in the preview: a send that opens the output went out at the first one)
+            int? picked = PowerPoint.SlideBeingDrawn(SelectedItem.ContentPath)
+                ?? (PowerPoint.SlideNumber > 0 && string.Equals(PowerPoint.LoadedContentPath, SelectedItem.ContentPath, StringComparison.OrdinalIgnoreCase) ? PowerPoint.SlideNumber : null);
+            _ = ApplySelectedItemContentAsync(SelectedItem, picked);
         }
     }
 
@@ -6305,8 +6309,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        await ShowPreviewDeckSlideAsync(path, target).ConfigureAwait(true);
+    }
+
+    // a079: at once from the deck's thumbnails when they hold it (the strip's large picture and n/m follow the pick, and a send
+    // right after it goes out at that slide), then drawn at the preview's size over it; else shown once it is drawn.
+    private async Task ShowPreviewDeckSlideAsync(string path, int target)
+    {
         var (width, height) = ResolvePptRenderSize();
-        await PowerPoint.LoadAsync(path, target, width, height).ConfigureAwait(true);
+        var shown = PowerPoint.TryShowThumbnail(path, target) ? PowerPoint.LoadedSourceVersion : null;
+        await PowerPoint.LoadAsync(path, target, width, height, expectedVersion: shown).ConfigureAwait(true);
         EnsurePowerPointThumbnails(PowerPoint, path);
 
         NotifyCommandStates();
@@ -6974,6 +6986,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         if (e.PropertyName is nameof(PowerPoint.State)
+            or nameof(PowerPoint.AskedSlide)
             or nameof(PowerPoint.SlideNumber)
             or nameof(PowerPoint.SlideCount)
             or nameof(PowerPoint.PreviewImage))
@@ -7229,7 +7242,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task PreviewToLiveAsync()
     {
         bool fromSource = IsNonOrderPreview;
-        var item = PrepareOutputFromPreview();
+        var item = PrepareOutputFromPreview(starts: true);
         await PreviewToLiveAsync(item).ConfigureAwait(true);
         if (fromSource && item is not null) BringSelectedRowBackToPreview();
     }
@@ -7306,11 +7319,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (goLive)
         {
             LyricsPageIndex = 0;
-            await GoToSlideAsync(1).ConfigureAwait(true);
-            if (!ReferenceEquals(SelectedItem, item)) return; // another row was picked meanwhile
+            // (not waited for: the deck goes out at slide 1 whether its preview is drawn or not)
+            if (IsPowerPointItem(item) && item.ContentPath is { Length: > 0 } file
+                && (PowerPoint.State == Rendering.PowerPointPreviewState.Rendering || PreviewDeckRead) && PowerPoint.AskedSlide != 1)
+                _ = ShowPreviewDeckSlideAsync(file, 1);
         }
 
-        var prepared = PrepareOutputFromItem(item);
+        var prepared = PrepareOutputFromItem(item, goLive);
         if (goLive || _session.Current.State is LiveState.Active or LiveState.Hidden)
         {
             await PreviewToLiveAsync(prepared).ConfigureAwait(true);
@@ -7382,7 +7397,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    private LiveQueueItem? PrepareOutputFromPreview()
+    // starts: the show starts with it (it takes the page itself); else, with the output off, the output panel shows it.
+    private LiveQueueItem? PrepareOutputFromPreview(bool starts = false)
     {
         if (PreviewItem is not { } item)
         {
@@ -7391,15 +7407,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return null;
         }
 
-        return PrepareOutputFromItem(item);
+        return PrepareOutputFromItem(item, starts);
     }
 
-    private LiveQueueItem PrepareOutputFromItem(LiveQueueItem item)
+    private LiveQueueItem PrepareOutputFromItem(LiveQueueItem item, bool starts)
     {
-        var prepared = PrepareOutputFromSource(item);
+        var prepared = AtPreviewSlide(PrepareOutputFromSource(item), starts);
         OutputItem = prepared;
         PrepareOutputPowerPointForPublish(prepared);
         return prepared;
+    }
+
+    // a079: the preview's item as it goes out, at the slide picked in it, where what follows does not take it from the preview
+    // itself: a deck's slide still being drawn, and with the output off, where the output panel shows the item's own page.
+    private LiveQueueItem AtPreviewSlide(LiveQueueItem item, bool starts)
+    {
+        if (IsPowerPointItem(item)) return PowerPoint.SlideBeingDrawn(item.ContentPath) is { } slide ? item with { SlideNumber = slide } : item;
+        return !starts && _session.Current.State == LiveState.Off && IsLyricsPaginated(item) && item.LyricsPageIndex != LyricsPageIndex ? item with { LyricsPageIndex = LyricsPageIndex } : item;
     }
 
     private LiveQueueItem? MovePreviewSelectionToNext(LiveQueueItem copiedItem)
@@ -8758,6 +8782,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (RefuseWhileShowCloses() || RefuseDisabledOutput()) return;
         var display = EnsureLiveOutputDisplay();
         var prepared = PrepareOutputFromSource(item);
+        prepared = AtPreviewSlide(prepared, starts: true);
         OutputItem = prepared;
         SetLiveItemId(prepared.Id); // Output 전용 이동/상태 표시가 참조할 live 항목 기록.
         PrepareOutputPowerPointForPublish(prepared);
@@ -9942,7 +9967,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             var ppt = powerPoint ?? PowerPoint;
             var count = ppt.SlideCount;
-            var current = ppt.SlideNumber;
+            var current = ppt.SlideBeingDrawn(item.ContentPath) ?? ppt.SlideNumber; // (n/m follows the pick at once: a079)
             return count > 1 && current >= 1 ? $"{current}/{count}" : string.Empty;
         }
 

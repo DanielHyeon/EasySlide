@@ -340,6 +340,87 @@ public partial class MainViewModelTests
         sut.Session.Current.PptSlideNumber.Should().Be(1);
     }
 
+    // a079: with the output off, F8 and the other ways put the slide shown in the output panel, where the show then starts.
+    [Theory]
+    [InlineData("F8")]
+    [InlineData("F11 button of the preview")]
+    public async Task Collapsed_WithTheOutputOff_TheOutputPanelTakesTheSlideShown(string way)
+    {
+        var sut = CreateSut(seedSampleQueue: false);
+        var song = new LiveQueueItem("song:1", "곡", LiveItemKinds.Song) { Lyrics = "[1]\n첫째 절\n[2]\n둘째 절\n[3]\n셋째 절", SourceFolderNo = 1 };
+        sut.LoadQueue([song, new LiveQueueItem("song:2", "다음", LiveItemKinds.Song) { Lyrics = "[1]\n다음" }]);
+        sut.SelectedItem = song;
+        sut.GoToPreviewLyricsPageCommand.Execute(2);
+
+        if (way == "F8") sut.CopyPreviewToOutputShortcutCommand.Execute(null);
+        else sut.CopyPreviewToOutputAndNextCommand.Execute(null);
+
+        sut.OutputLyricsText.Should().Contain("셋째 절");
+        sut.OutputLyricsPages.Single(page => page.IsCurrent).PageIndex.Should().Be(2);
+        if (way == "F8") sut.IsPreviewItemInOutput.Should().BeTrue("the output is still this row's");
+        sut.OpenOutputCommand.Execute(null);
+        await sut.ToggleOutputLiveCommand.ExecuteAsync(null); // the show starts with what the panel has
+        sut.Session.Current.State.Should().Be(LiveState.Active);
+        sut.Session.Current.CurrentLyricsPageIndex.Should().Be(2);
+    }
+
+    // a079: a deck's slide picked and sent before it is drawn: n/m is its own at once, the picture its thumbnail's (or none, not
+    // the slide's before), and it goes out at that slide.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Collapsed_ADecksSlideSentBeforeItIsDrawn_GoesOutAsPicked(bool thumbnails)
+    {
+        var render = new HeldDeckRender();
+        var sut = CreateSut(seedSampleQueue: false, powerPoint: new PowerPointPreviewViewModel(render, _ => Frozen()),
+            outputPowerPoint: new PowerPointPreviewViewModel(new SuccessPowerPointRenderService(), _ => Frozen()));
+        sut.LoadQueue([new LiveQueueItem("ppt:1", "덱", LiveItemKinds.PowerPoint) { ContentPath = "deck.pptx" }]);
+        sut.OpenOutputCommand.Execute(null);
+        sut.SelectedItem = sut.Queue[0];
+        await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready && sut.PowerPoint.Thumbnails.Count == 3);
+        if (!thumbnails) sut.PowerPoint.Thumbnails.Clear(); // (not read yet)
+        var first = sut.PreviewVisualSource;
+        var held = render.Held = new();
+
+        var going = sut.GoToSlideCommand.ExecuteAsync(3);
+
+        sut.PreviewNavigationPositionLabel.Should().Be("3/3");
+        if (thumbnails) sut.PreviewVisualSource.Should().BeSameAs(sut.PowerPoint.Thumbnails[2].Image);
+        else sut.PreviewVisualSource.Should().BeNull("not the slide before");
+        first.Should().NotBeNull();
+        sut.CopyPreviewToOutputShortcutCommand.Execute(null); // F8
+        await sut.PreviewToLiveCommand.ExecuteAsync(null);
+        sut.Session.Current.PptSlideNumber.Should().Be(3);
+
+        render.Held = null;
+        held.SetResult();
+        await going;
+        await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready);
+        (sut.PowerPoint.SlideNumber, sut.PreviewNavigationPositionLabel).Should().Be((3, "3/3"));
+        sut.PreviewVisualSource.Should().NotBeNull();
+    }
+
+    // a079: F11 that opens the output itself (the show off before) starts a deck at the slide picked, and the preview keeps it.
+    [Fact]
+    public async Task Collapsed_AFirstSendThatOpensTheOutput_StartsTheDeckAtThePickedSlide()
+    {
+        var render = new HeldDeckRender();
+        var sut = CreateSut(seedSampleQueue: false, powerPoint: new PowerPointPreviewViewModel(render, _ => Frozen()),
+            outputPowerPoint: new PowerPointPreviewViewModel(new SuccessPowerPointRenderService(), _ => Frozen()));
+        sut.LoadQueue([new LiveQueueItem("ppt:1", "덱", LiveItemKinds.PowerPoint) { ContentPath = "deck.pptx" }]);
+        await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready && sut.PowerPoint.Thumbnails.Count == 3);
+        await sut.GoToSlideCommand.ExecuteAsync(3);
+        var held = render.Held = new(); // (the output's opening draws the preview again)
+
+        await sut.SendToOutputAndNextCommand.ExecuteAsync(null); // F11
+
+        sut.Session.Current.PptSlideNumber.Should().Be(3);
+        render.Held = null;
+        held.SetResult();
+        await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready);
+        sut.PowerPoint.SlideNumber.Should().Be(3);
+    }
+
     // a079 (operator 2026-12-11): the preview stays on the slide picked in it, whatever the live one does, for the same item too.
     [Fact]
     public async Task Collapsed_TurningTheLiveSlide_LeavesThePreviewsSlide()
