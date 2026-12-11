@@ -1,4 +1,5 @@
 using System;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Windows;
@@ -7,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using Axicultus.Wpf.Localization;
 using Axicultus.Wpf.Rendering;
+using Axicultus.Wpf.Shell;
 
 namespace Axicultus.Wpf;
 
@@ -16,8 +18,10 @@ namespace Axicultus.Wpf;
 public partial class MainWindow
 {
     private (GridLength Top, GridLength Bottom)? _livePictureRows; // the split to come back to, while the picture is hidden
-    private bool _liveLineQueued;
-    private (string? Item, int At) _liveLineShown; // the line last put in view: the list is left as the operator scrolled it until it turns
+    // One live list, one preview list: whether a look is queued, and the line last put in view (the list is left as the operator
+    // scrolled it until it turns).
+    private sealed class LineInView { public bool Queued; public (string? Item, int At) Shown; }
+    private readonly LineInView _liveLine = new(), _previewLine = new();
 
     private void LivePicture_Loaded()
     {
@@ -26,6 +30,13 @@ public partial class MainWindow
         _viewModel.OutputPowerPoint.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(PowerPointPreviewViewModel.SlideNumber)) QueueLiveLineInView();
+        };
+        // (the preview's highlighted line too: the slides row, the keys and the strip's large picture may be at one out of view)
+        _viewModel.PreviewLyricsPages.CollectionChanged += (_, _) => QueuePreviewLineInView();
+        _viewModel.PowerPoint.Thumbnails.CollectionChanged += (_, _) => QueuePreviewLineInView();
+        _viewModel.PowerPoint.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PowerPointPreviewViewModel.SlideNumber)) QueuePreviewLineInView();
         };
         ApplyLivePicture();
     }
@@ -49,7 +60,7 @@ public partial class MainWindow
             }
             ClassicOutputSampleScreenHost.Visibility = OutputSplitter.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
             if (shown) RefitOutputPictureIfPending();
-            _liveLineShown = default;
+            _liveLine.Shown = default;
             QueueLiveLineInView();
         }
         string name = UiText.Get("MainWindow", shown ? "LivePictureHide" : "LivePictureShow"); // (what a press does)
@@ -60,21 +71,28 @@ public partial class MainWindow
 
     // The line or slide on the output in view in the live list: after a turn and after the list's height changed (the cards are
     // made again for a black screen or a format too: nothing turned, nothing scrolled).
-    private void QueueLiveLineInView()
+    private void QueueLiveLineInView() => QueueLineInView(_liveLine, () => _viewModel.IsOutputPowerPointContext, _viewModel.OutputPowerPoint, _viewModel.OutputLyricsPages,
+        ClassicOutputThumbnailGrid, flowLayoutOutputLyrics, () => _viewModel.OutputItem?.Id);
+
+    private void QueuePreviewLineInView() => QueueLineInView(_previewLine, () => _viewModel.PreviewPanelItem?.Kind == LiveItemKinds.PowerPoint, _viewModel.PowerPoint, _viewModel.PreviewLyricsPages,
+        ClassicPreviewPowerPointThumbnailGrid, flowLayoutPreviewLyrics, () => _viewModel.PreviewPanelItem?.Id);
+
+    private void QueueLineInView(LineInView line, Func<bool> isDeck, PowerPointPreviewViewModel deck, ObservableCollection<OperatorLyricsPageCard> pages,
+        ItemsControl slides, ItemsControl lyrics, Func<string?> item)
     {
-        if (_liveLineQueued) return;
-        _liveLineQueued = true;
+        if (line.Queued) return;
+        line.Queued = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
-            _liveLineQueued = false;
-            var slide = _viewModel.IsOutputPowerPointContext ? _viewModel.OutputPowerPoint.Thumbnails.FirstOrDefault(slide => slide.IsCurrent) : null;
-            var page = _viewModel.IsOutputPowerPointContext ? null : _viewModel.OutputLyricsPages.FirstOrDefault(page => page.IsCurrent);
-            var line = (_viewModel.OutputItem?.Id, slide?.SlideNumber ?? page?.PageIndex ?? -1);
+            line.Queued = false;
+            var slide = isDeck() ? deck.Thumbnails.FirstOrDefault(slide => slide.IsCurrent) : null;
+            var page = isDeck() ? null : pages.FirstOrDefault(page => page.IsCurrent);
+            var at = (item(), slide?.SlideNumber ?? page?.PageIndex ?? -1);
             object? current = (object?)slide ?? page;
-            if (current == null || line == _liveLineShown) return;
-            if ((slide != null ? ClassicOutputThumbnailGrid : flowLayoutOutputLyrics).ItemContainerGenerator.ContainerFromItem(current) is not FrameworkElement container) return;
+            if (current == null || at == line.Shown) return;
+            if ((slide != null ? slides : lyrics).ItemContainerGenerator.ContainerFromItem(current) is not FrameworkElement container) return;
             container.BringIntoView();
-            _liveLineShown = line;
+            line.Shown = at;
         });
     }
 }

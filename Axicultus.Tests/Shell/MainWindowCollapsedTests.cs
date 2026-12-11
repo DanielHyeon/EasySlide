@@ -186,6 +186,8 @@ public class MainWindowCollapsedTests
         code.IndexOf("PlaceNextStrip();", StringComparison.Ordinal).Should().BeLessThan(code.IndexOf("NextSlides_Loaded();", StringComparison.Ordinal), "before the first fit");
         string changed = Code("MainWindow.xaml.cs");
         changed.IndexOf("PlaceNextStrip();", StringComparison.Ordinal).Should().BeInRange(0, changed.IndexOf("RefitOutputPictureSoon(); // a066", StringComparison.Ordinal), "the fit sees the live column without the strip");
+        // The picture is what goes out: a deck's slide without the operator's number and frame.
+        ((string?)Named("ClassicPreviewLargeSlide").Attribute("ShowSlideNumber"), (string?)Named("ClassicPreviewLargeSlide").Attribute("IsSelected")).Should().Be(("False", "False"));
         // Both send buttons hand the keyboard to the live list.
         foreach (string button in new[] { "previousSend", "nextSend" }) ((string?)Named(button).Attribute("Click")).Should().Be("FocusOutputArea_Click");
     }

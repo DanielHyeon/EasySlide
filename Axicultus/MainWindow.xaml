@@ -2736,8 +2736,8 @@
                                                    Source="{Binding PreviewVisualSource}"
                                                    FillMode="{Binding PreviewVisualFillMode}"
                                                    SlideNumber="{Binding PreviewVisualSlideNumber}"
-                                                   ShowSlideNumber="True"
-                                                   IsSelected="True"
+                                                   ShowSlideNumber="False"
+                                                   IsSelected="False"
                                                    Visibility="{Binding HasPreviewVisualSource, Converter={StaticResource BoolToVis}}" Background="#141414" />
                 </Grid>
             </Canvas>

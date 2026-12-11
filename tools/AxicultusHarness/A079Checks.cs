@@ -400,9 +400,10 @@ internal static partial class Program
                         pick(slide);
                         bool shown = await Until(() => Shows(slide), 3000);
                         slowest = Math.Max(slowest, watch.ElapsedMilliseconds);
-                        right &= shown;
+                        bool inView = PreviewLineShown(deck, out string where);
+                        right &= shown && inView;
                         int near = Nearest(out double off);
-                        said.Add($"{slide}: picture of {near} ({off:0.0} off) '{position.Text}' in {watch.ElapsedMilliseconds} ms");
+                        said.Add($"{slide}: picture of {near} ({off:0.0} off) '{position.Text}' in {watch.ElapsedMilliseconds} ms, {where}");
                     }
                     A079(right && slowest < 1000, $"{kind}, slide 1, 3 and the last picked by {way}: {string.Join("; ", said)}");
                 }
@@ -438,6 +439,16 @@ internal static partial class Program
             await Settle(1000);
         }
 
+        static bool PreviewLineShown(bool deck, out string how)
+        {
+            var list = Part<ItemsControl>(deck ? "ClassicPreviewPowerPointThumbnailGrid" : "flowLayoutPreviewLyrics");
+            var scroll = Part<ScrollViewer>(deck ? "ClassicPreviewPowerPointSurface" : "ClassicPreviewInfo");
+            object? current = deck ? _vm.PowerPoint.Thumbnails.FirstOrDefault(slide => slide.IsCurrent) : _vm.PreviewLyricsPages.FirstOrDefault(page => page.IsCurrent);
+            if (current == null || list.ItemContainerGenerator.ContainerFromItem(current) is not FrameworkElement line) { how = "no highlighted line"; return false; }
+            var at = line.TransformToAncestor(scroll).TransformBounds(new Rect(line.RenderSize));
+            how = $"highlighted at {at.Top:0}-{at.Bottom:0} of {scroll.ViewportHeight:0}";
+            return at.Top >= -1 && (at.Bottom <= scroll.ViewportHeight + 1 || at.Height > scroll.ViewportHeight);
+        }
         static bool StripPictureDrawn(FrameworkElement thumb) => thumb.IsVisible && ((Border)thumb).Child is FrameworkElement { IsVisible: true } && thumb.ActualWidth > 1;
         static BitmapSource Small(BitmapSource picture)
         {
