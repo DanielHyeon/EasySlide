@@ -174,7 +174,7 @@ public sealed partial class MainViewModel
     public string NextSendButtonText => UiText.Get("MainWindow", IsPreviewItemInOutput ? "SendAgainButton" : "NextSendButton");
 
     /// <summary>a079: its icon (ModernIcons): the live item sent again looks different from the next one.</summary>
-    public string NextSendButtonIcon => IsPreviewItemInOutput ? "arrow_repeat_1" : "next";
+    public string NextSendButtonIcon => IsPreviewItemInOutput ? "arrow_repeat_all" : "next";
 
     /// <summary>a073 D4: the item settings header's edit button edits the selected order row only (as the worship order's
     /// edit button); a preview from the library, a search or the Bible tab is no row of the list.</summary>

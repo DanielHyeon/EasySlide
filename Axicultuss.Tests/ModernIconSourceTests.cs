@@ -30,7 +30,7 @@ public class ModernIconSourceTests
     [InlineData("pin")]
     [InlineData("previous")] // a079: the next strip's send buttons
     [InlineData("next")]
-    [InlineData("arrow_repeat_1")]
+    [InlineData("arrow_repeat_all")]
     [InlineData("image")] // and the live picture's
     public void TheLiveViewToggleIconsRenderAt16And20(string name)
     {

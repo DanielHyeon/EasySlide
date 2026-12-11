@@ -174,7 +174,7 @@ public partial class MainViewModelTests
 
         sut.NextStripHeading.Should().Be(UiText.Get("MainWindow", "NowLiveLabel") + $" · 2/{sut.Queue.Count}");
         sut.NextSendButtonText.Should().Be(UiText.Get("MainWindow", "SendAgainButton"));
-        sut.NextSendButtonIcon.Should().Be("arrow_repeat_1");
+        sut.NextSendButtonIcon.Should().Be("arrow_repeat_all");
         sut.ItemSettingsHeading.Should().Be(UiText.Format("MainWindow", "SettingsHeadLive", sut.Queue[1].Title));
     }
 

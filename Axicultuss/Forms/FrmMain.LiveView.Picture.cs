@@ -30,7 +30,7 @@ public partial class FrmMain
         _livePictureButton = new RailButton
         {
             Name = "livePictureButton", Dock = DockStyle.Right, Width = cbOutputBlack.Width, TabStop = false, UseMnemonic = false, FlatStyle = FlatStyle.Flat,
-            TextImageRelation = TextImageRelation.ImageBeforeText,
+            TextImageRelation = TextImageRelation.Overlay, ImageAlign = ContentAlignment.MiddleLeft, TextAlign = ContentAlignment.MiddleRight, // (the arrow clear of the icon)
         };
         _livePictureButton.FlatAppearance.BorderSize = 0; // (as the band's icons)
         _livePictureButton.Click += (_, _) => Guard("hide or show the live picture", () => ShowLivePicture(!LivePictureShown));
@@ -61,6 +61,7 @@ public partial class FrmMain
         bool modern = IsModernUiActive; // (the band's tint and the icon's colour change together: high contrast)
         _livePictureButton.BackColor = modern ? ModernUiPalette.LiveTint : SystemColors.Control;
         _livePictureButton.FlatAppearance.MouseOverBackColor = _livePictureButton.FlatAppearance.MouseDownBackColor = modern ? ModernUiPalette.SurfaceAlt : SystemColors.ControlLight;
+        _livePictureButton.Padding = new Padding(LogicalToDeviceUnits(3), 0, LogicalToDeviceUnits(1), 0);
         _livePictureButton.Image = ModernIcons.Get("image", ModernIconStyle.Regular, LogicalToDeviceUnits(16), SystemColors.ControlText);
         _livePictureButton.Text = LivePictureShown ? "▾" : "▸";
         SetTip(_livePictureButton, LivePictureShown ? "LivePictureHide" : "LivePictureShow");

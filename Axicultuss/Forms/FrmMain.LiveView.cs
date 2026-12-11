@@ -472,7 +472,7 @@ public partial class FrmMain
         PlaceNextTitle();
         toolTip1.SetToolTip(_nextTitle, preview.ItemID == "" ? null : $"{_nextTitle.Text}{Environment.NewLine}{NextKindText(preview.Type)} · "
             + (slide == "" ? UiText.Get(nameof(FrmMain), "PanelSelected") : UiText.Format(nameof(FrmMain), "PanelSelectedAt", slide)));
-        SetSendButton(_nextSend, live ? "SendAgainButton" : "NextSendButton", live ? "arrow_repeat_1" : "next", live ? "↻" : "▸");
+        SetSendButton(_nextSend, live ? "SendAgainButton" : "NextSendButton", live ? "arrow_repeat_all" : "next", live ? "↻" : "▸");
         _nextSend.Enabled = preview.ItemID != "";
         RefreshStripPicture(preview);
     }
