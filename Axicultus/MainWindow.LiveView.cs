@@ -27,6 +27,7 @@ public partial class MainWindow
         Deactivated += (_, _) => UnifiedSearchPopup.IsOpen = false;
         ItemSettingsPanel.SizeChanged += (_, _) => FitMinWidthToItemSettingsPanel();
         FitMinWidthToItemSettingsPanel();
+        KeepSourceColumnWidth();
         Peek_Loaded();
         // a066: the picked preview slide's light colour is not used in high contrast.
         System.ComponentModel.PropertyChangedEventHandler contrast = (_, e) =>
@@ -37,13 +38,26 @@ public partial class MainWindow
         Closed += (_, _) => SystemParameters.StaticPropertyChanged -= contrast;
     }
 
-    // The window is never narrower than the console's least widths plus the item settings panel (or its rail), so the
-    // open panel does not push the live column off the window (as FrmMain widens its MinimumSize).
+    // a079: the worship order's column starts a quarter of what the item settings panel (beside the live column since then)
+    // leaves, as when the panel stood at the window's right end: the panel takes its width from the live side alone.
+    private void KeepSourceColumnWidth()
+    {
+        double both = ClassicSourceColumn.ActualWidth + ClassicRightColumn.ActualWidth;
+        if (both <= 0) return;
+        double source = .25 * (both - ItemSettingsPanel.ActualWidth);
+        (ClassicSourceColumn.Width, ClassicRightColumn.Width) = (new GridLength(source, GridUnitType.Star), new GridLength(both - source, GridUnitType.Star));
+    }
+
+    private const double LiveColumnMinWidth = 500; // MainWindow.xaml ClassicRightColumn MinWidth
+
+    // The live column keeps its least width beside the item settings panel (or its rail), and the window is never narrower
+    // than the console's least widths, so the open panel does not push the live column off the window (as FrmMain widens its
+    // MinimumSize).
     private void FitMinWidthToItemSettingsPanel()
     {
         if (ClassicFrmMainConsole.ActualWidth <= 0) return;
-        double console = ClassicFrmMainConsole.ColumnDefinitions.Take(3).Sum(column => column.Width.IsAbsolute ? column.Width.Value : column.MinWidth)
-            + ItemSettingsPanel.ActualWidth;
+        ClassicRightColumn.MinWidth = LiveColumnMinWidth + ItemSettingsPanel.ActualWidth;
+        double console = ClassicFrmMainConsole.ColumnDefinitions.Sum(column => column.Width.IsAbsolute ? column.Width.Value : column.MinWidth);
         double around = ActualWidth - ClassicFrmMainConsole.ActualWidth; // the window frame
         MinWidth = Math.Max(DefaultMinWidth, Math.Ceiling(console + around));
     }
@@ -76,6 +90,10 @@ public partial class MainWindow
         else _viewModel.ToggleItemSettingsPanel();
     }
 
+    // The rail's icon, where the header's was: the panel again (a079; it opened the peek before).
+    private void ItemSettingsExpand_Click(object sender, RoutedEventArgs e) => _viewModel.IsItemSettingsPanelShown = true;
+
+    // The rail's title: the peek.
     private void ItemSettingsRail_Click(object sender, RoutedEventArgs e)
     {
         if (_viewModel.IsItemSettingsPeekOpen) _viewModel.ClosePeek();

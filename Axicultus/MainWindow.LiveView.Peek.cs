@@ -14,7 +14,7 @@ namespace Axicultus.Wpf;
 // a066 peek (a065 mirror): the collapsed item settings panel opened from its rail over the live area, the live
 // lyrics list and the live picture left where they are. It closes on Esc (before the media's Esc), on a press outside it
 // (swallowed, with its release and the second press of a double click, so the closing click picks or sends nothing; on
-// the title bar it only closes), on its rail again, and on its pin, which pins it open (saved). The keyboard goes back
+// the title bar it only closes), on its rail's title again, and on its pin, which pins it open (saved). The keyboard goes back
 // where it was. Ctrl+] and the View menu pin and collapse; they close a peek first (a073: no preview column, Ctrl+[ does
 // nothing). The state is the view model's (IsItemSettingsPeekOpen); this file lays it out.
 public partial class MainWindow
@@ -48,7 +48,7 @@ public partial class MainWindow
         SetPeekToggleIcons();
     }
 
-    // The panel's pages out of the panel (collapsed to its rail) into the frame over the live area, left of the rail.
+    // The panel's pages out of the panel (collapsed to its rail) into the frame over the live area, right of the rail.
     private void ApplyItemSettingsPeek(bool open)
     {
         if (open == (ItemSettingsBody.Parent == ItemSettingsPeekHost)) return;
@@ -79,7 +79,7 @@ public partial class MainWindow
     private void SetPeekToggleIcons()
     {
         bool settings = _viewModel.IsItemSettingsPeekOpen;
-        ((SymbolIcon)itemSettingsToggle.Content).Symbol = settings ? SymbolRegular.Pin20 : SymbolRegular.PanelRightContract20;
+        ((SymbolIcon)itemSettingsToggle.Content).Symbol = settings ? SymbolRegular.Pin20 : SymbolRegular.PanelLeftContract20;
         SetTip(itemSettingsToggle, settings ? "PeekPinTip" : "ItemSettingsToggleTip");
 
         static void SetTip(FrameworkElement element, string key)

@@ -26,16 +26,36 @@ public class MainWindowCollapsedTests
     private static string Code(string file) => File.ReadAllText(Path.Combine(Root(), "Axicultus", file), Encoding.UTF8);
 
     [Fact]
-    public void ItemSettingsPanel_SitsInTheConsolesLastColumn_BesideTheLiveColumn_NotOverIt()
+    public void ItemSettingsPanel_SitsBetweenTheWorshipOrderAndTheLiveColumn_InTheLiveSidesGrid()
     {
-        // In the preview/live grid (three columns) Grid.Column 3 fell into the live column and the panel covered it.
+        // a079: worship order | splitter | panel, live. In the live side's grid: the splitter and a fold take from the live
+        // column only.
         var panel = Named("ItemSettingsPanel");
-        var console = Named("ClassicFrmMainConsole");
+        var console = Named("ClassicRightConsole");
         panel.Parent.Should().BeSameAs(console);
         var columns = console.Elements().Single(e => e.Name.LocalName == "Grid.ColumnDefinitions").Elements().ToList();
-        ((string?)panel.Attribute("Grid.Column")).Should().Be((columns.Count - 1).ToString());
-        ((string?)columns[^1].Attribute("Width")).Should().Be("Auto");
-        Named("ItemSettingsPeekHost").Parent.Should().BeSameAs(Named("ClassicRightConsole"), "the peek opens over the live area");
+        int at = int.Parse((string)panel.Attribute("Grid.Column")!);
+        ((string?)columns[at].Attribute("Width")).Should().Be("Auto");
+        int.Parse((string)Named("OutputColumnHost").Attribute("Grid.Column")!).Should().Be(at + 1);
+        Named("ClassicFrmMainConsole").Elements().Single(e => e.Name.LocalName == "Grid.ColumnDefinitions").Elements().Should().HaveCount(3, "no column at the right end");
+        // Tab follows the document: the panel before the live column.
+        panel.ElementsAfterSelf().Should().Contain(Named("OutputColumnHost"));
+        Named("ItemSettingsPeekHost").Parent.Should().BeSameAs(console, "the peek opens over the live area");
+    }
+
+    // a079: the icon that folds the panel and the one that brings it back stand at the same place: right of the rail's band.
+    [Fact]
+    public void TheFoldAndTheUnfoldIcon_StandAtTheSamePlace()
+    {
+        var fold = Named("itemSettingsToggle");
+        var unfold = Named("itemSettingsExpand");
+        ((string?)fold.Attribute("DockPanel.Dock"), (string?)fold.Attribute("VerticalAlignment"), (string?)fold.Attribute("Margin")).Should().Be(("Left", "Top", "4,0,0,0"));
+        fold.ElementsBeforeSelf().Should().BeEmpty("first in the header");
+        ((string?)Named("itemSettingsRailBand").Attribute("Width"), (string?)unfold.Attribute("DockPanel.Dock")).Should().Be(("4", "Top"));
+        foreach (string size in new[] { "Width", "Height" })
+            ((string?)fold.Attribute(size)).Should().Be("28").And.Be((string?)unfold.Attribute(size));
+        ((string?)unfold.Attribute("Click")).Should().Be("ItemSettingsExpand_Click");
+        ((string?)unfold.Attribute("ToolTip")).Should().Be("{loc:Text MainWindow.ItemSettingsExpandTip}");
     }
 
     [Fact]
@@ -44,8 +64,8 @@ public class MainWindowCollapsedTests
         ((string?)Named("itemSettingsRail").Attribute("Width")).Should().Be("32");
 
         string Symbol(string button) => (string)Named(button).Descendants().Single(e => e.Name.LocalName == "SymbolIcon").Attribute("Symbol")!;
-        Symbol("itemSettingsExpand").Should().Be("PanelRightExpand20");
-        Symbol("itemSettingsToggle").Should().Be("PanelRightContract20");
+        Symbol("itemSettingsExpand").Should().Be("PanelLeftExpand20");
+        Symbol("itemSettingsToggle").Should().Be("PanelLeftContract20");
         Code("MainWindow.LiveView.Peek.cs").Should().Contain("SymbolRegular.Pin20", "the header's icon pins a peek");
 
         // a073: no preview column, rail, peek or splitter; the preview picture is laid out off-screen for the next strip.
@@ -56,7 +76,7 @@ public class MainWindowCollapsedTests
         ((string?)host.Attribute("IsHitTestVisible")).Should().Be("False");
         Named("ClassicPreviewScene").Parent.Should().BeSameAs(host);
         var columns = Named("ClassicRightConsole").Elements().Single(e => e.Name.LocalName == "Grid.ColumnDefinitions").Elements().ToList();
-        columns.Take(2).Select(c => (string?)c.Attribute("Width")).Should().Equal("0", "0");
+        columns.Take(2).Select(c => (string?)c.Attribute("Width")).Should().Equal("0", "Auto"); // (a079: the item settings panel)
         Named("ClassicRightConsole").Elements().Any(e => e.Name.LocalName == "GridSplitter").Should().BeFalse();
     }
 
@@ -81,8 +101,8 @@ public class MainWindowCollapsedTests
     {
         ((string?)Named("ItemSettingsBody").Attribute("Visibility")).Should().Contain("IsItemSettingsBodyShown");
         var host = Named("ItemSettingsPeekHost");
-        ((string?)host.Attribute("Grid.Column")).Should().Be("2", "over the live area, left of the rail");
-        ((string?)host.Attribute("HorizontalAlignment")).Should().Be("Right");
+        ((string?)host.Attribute("Grid.Column")).Should().Be("2", "over the live area, right of the rail");
+        ((string?)host.Attribute("HorizontalAlignment")).Should().Be("Left");
         string peek = Code("MainWindow.LiveView.Peek.cs");
         peek.Should().Contain("ItemSettingsPeekHost.Child = ItemSettingsBody");
         peek.Should().Contain("GetDoubleClickTime()", "the closing press's double click is swallowed too");
