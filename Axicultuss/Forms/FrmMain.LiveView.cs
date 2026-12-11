@@ -43,7 +43,7 @@ public partial class FrmMain
     private int _stripTries;
     private int _nextThumbAge;
     private bool _previewIsLive; // the preview item is the output's (the rail's live mark)
-    private bool _fitOutputWhenShown; // FitOutputPicture asked for while the caption tab hid the output column (a076)
+    private bool _fitOutputWhenShown; // FitOutputPicture asked for while the caption tab hid the output column (a076) or the picture was hidden (a079)
     private bool _worshipMode = true; // ModeEnableItems: the praise-book mode has no preview picture
     private readonly SendRepeatGuard _nextGuard = new(() => Environment.TickCount64), _previousGuard = new(() => Environment.TickCount64);
 
@@ -71,6 +71,7 @@ public partial class FrmMain
         MoveNotesButton();
         BuildUnifiedSearch();
         AddLiveViewMenu();
+        BuildLivePictureButton();
         TimerFlasher.Tick += (_, _) => Guard("refresh the live view", RefreshLiveView);
         SetItemSettingsShown(RegUtil.GetRegValue("settings", Reg_ItemSettingsShown, 1) != 0);
     }
@@ -260,8 +261,9 @@ public partial class FrmMain
 
     private void FitOutputPicture()
     {
-        // a076: the column hidden behind the caption tab (the next slides' rows changed there) is fitted when it shows again.
-        if (CaptionTabShown && !splitContainerOutput.Visible)
+        // a076: the column hidden behind the caption tab (the next slides' rows changed there) is fitted when it shows again;
+        // a079: so is the hidden picture.
+        if (CaptionTabShown && !splitContainerOutput.Visible || !LivePictureShown)
         {
             _fitOutputWhenShown = true;
             return;
@@ -283,16 +285,17 @@ public partial class FrmMain
         return most < split.Panel1MinSize ? null : Math.Clamp(lyrics, split.Panel1MinSize, most);
     }
 
-    // The live column's other rows and its picture row's inset when the caption tab hid it (ShowCaptionColumn): fixed sizes
-    // that need no layout of the hidden column.
+    // The live column's other rows and its picture row's inset when the caption tab hid it (ShowCaptionColumn) or the picture
+    // was hidden (ShowLivePicture): fixed sizes that need no layout of the hidden column.
     private (int Chrome, int Inset)? _outputRowsWhenHidden;
 
-    // The live lyrics height to save: a fit left for the live tab (a076) as the live tab will make it, computed from the
-    // hidden column's size and the rows it had when shown; nothing is shown for it.
-    private int OutputLyricsToSave() =>
-        _fitOutputWhenShown && !splitContainerOutput.Visible && splitContainerOutput.Height > 0 && _outputRowsWhenHidden is var (chrome, inset)
+    // The live lyrics height to save: a fit left for the live tab (a076) or the hidden picture (a079) as it will be made,
+    // computed from the hidden column's size and the rows it had when shown; nothing is shown for it. Else the height with the
+    // picture shown, also while it is hidden.
+    private int OutputLyricsToSave() => Math.Clamp(
+        _fitOutputWhenShown && (!splitContainerOutput.Visible || !LivePictureShown) && splitContainerOutput.Height > 0 && _outputRowsWhenHidden is var (chrome, inset)
             && FittedOutputLyrics(chrome, splitContainerOutput.Width - inset) is int lyrics
-            ? lyrics : splitContainerOutput.SplitterDistance;
+            ? lyrics : LyricsHeightShown(), LeastLyricsHeight, MostLyricsHeight);
 
     /// <summary>The live lyrics list's height that leaves the picture its full width: 90 % of the column (ResizeSampleScreen),
     /// 15 px under it, the other rows of the column (chrome) and the splitter; not under least.</summary>
@@ -304,6 +307,7 @@ public partial class FrmMain
         RegUtil.SaveRegValue("settings", Reg_ItemSettingsShown, ItemSettingsShown ? 1 : 0);
         RegUtil.SaveRegValue("settings", Reg_NextSlideRows, _nextSlideRows);
         RegUtil.SaveRegValue("settings", Reg_SlidesRowShown, _slidesRowOn ? 1 : 0);
+        RegUtil.SaveRegValue("settings", Reg_LivePictureShown, LivePictureShown ? 1 : 0);
     }
 
     // ---- the next-item strip under the live picture ----

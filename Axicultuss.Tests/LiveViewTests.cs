@@ -38,6 +38,16 @@ public class LiveViewTests
     public void TheLivePictureFitsTheColumnWidth(int height, int splitter, int chrome, int width, bool wide, int least, int expected) =>
         Assert.Equal(expected, FrmMain.FittedOutputLyricsHeight(height, splitter, chrome, width, wide, least));
 
+    // a079: the live list's height kept while the picture is hidden comes back as it was, in step with the column's height
+    // when the window changed meanwhile (as the splitter moves with the picture shown).
+    [Theory]
+    [InlineData(427, 900, 900, 427)]
+    [InlineData(427, 900, 450, 214)]
+    [InlineData(301, 0, 800, 301)] // (no column height known yet)
+    [InlineData(301, 900, 0, 301)] // (closed minimized)
+    public void TheLiveListsHeightComesBackWithThePicture(int lyrics, int columnThen, int column, int expected) =>
+        Assert.Equal(expected, FrmMain.LyricsHeightAt(lyrics, columnThen, column));
+
     // a066: a press outside an open peek closes it and is swallowed with its release and a double click that follows it,
     // so the closing click picks or sends nothing. Inside the peek, or with no peek open, every click passes.
     [Fact]

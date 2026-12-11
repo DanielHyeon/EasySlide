@@ -124,6 +124,25 @@ public class LyricsSlidePanelTests
         });
     }
 
+    // a079: the live picture shown again makes the list lower: the live line is put back in view.
+    [Fact]
+    public void TheSelectedSlideIsPutBackInViewAfterTheHeightChanged()
+    {
+        MonitorPresentationTests.RunOnSta(() =>
+        {
+            using var panel = Pane("flowLayoutOutputLyrics");
+            panel.Height = 600;
+            panel.SetSlides([.. Enumerable.Range(1, 60).Select(number => $"가사 {number}")], true);
+            panel.Highlight(40, Color.White, Color.Red, navigate: true); // (the last one in view)
+            panel.Height = 150;
+            Assert.DoesNotContain(panel.Controls.OfType<RichTextBox>(), box => Equals(box.Tag, 40));
+            panel.ShowSelected(takeFocus: false);
+            var live = VisibleSlide(panel, 40);
+            Assert.Equal(Color.Red, live.BackColor);
+            Assert.True(live.Top >= 0 && live.Bottom <= panel.ClientSize.Height);
+        });
+    }
+
     // a076: a slide move under the caption tab (takeFocus: false) leaves the keyboard where it is; otherwise the slide takes it.
     [Fact]
     public void NavigateTakesTheKeyboardOnlyWhenAsked()

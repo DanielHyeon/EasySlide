@@ -323,6 +323,7 @@ public partial class FrmMain
     [
         IndcbPreviewNotes, PreviewBtnSlideUp, PreviewBtnSlideDown,
         OutputBtnJumpToNonRotate, OutputBtnMedia, OutputBtnRefAlert, OutputBtnItemUp, OutputBtnItemDown, OutputBtnSlideUp, OutputBtnSlideDown,
+        _livePictureButton,
     ];
 
     /// <summary>

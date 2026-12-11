@@ -59,7 +59,7 @@ public partial class FrmMain : Form
         }
         splitContainer1.SplitterDistance = splitterDistance;
         splitterDistance = RegUtil.GetRegValue("settings", Splitter_outputLyricsHeight, 250);
-        if (splitterDistance is < 25 or > 1500)
+        if (splitterDistance is < LeastLyricsHeight or > MostLyricsHeight)
         {
             splitterDistance = 250;
         }

@@ -167,8 +167,13 @@ public partial class FrmMain : ICaptionCommands
     // operator's distance (saved at close) would shrink at every start (a047 design 2g.2). Given back after the change.
     private void KeepingOutputSplit(Action change)
     {
-        int kept = splitContainerOutput.SplitterDistance;
+        int kept = splitContainerOutput.SplitterDistance, height = splitContainerOutput.Height;
         change();
+        if (!LivePictureShown) // (a079: the collapsed container keeps its distance: now for this height)
+        {
+            _lyricsHiddenAt += splitContainerOutput.Height - height;
+            return;
+        }
         Guard("keep the output column's splitter", () =>
         {
             int most = splitContainerOutput.Height - splitContainerOutput.SplitterWidth - splitContainerOutput.Panel2MinSize;
@@ -215,8 +220,7 @@ public partial class FrmMain : ICaptionCommands
         if (captions && !wasHidden)
         {
             _outputTopWhenHidden = panelOutputTop.Size;
-            if (panelOutputBottom.Width > 0)
-                _outputRowsWhenHidden = (splitContainerOutput.Panel2.Height - panelOutputBottom.Height, splitContainerOutput.Width - panelOutputBottom.Width);
+            KeepOutputRows();
         }
         splitContainerOutput.Visible = !captions;
         SetNextSlidesTabStop(!captions);
