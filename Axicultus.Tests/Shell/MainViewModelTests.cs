@@ -9742,7 +9742,8 @@ public partial class MainViewModelTests
     [Fact]
     public async Task WorshipListDoubleClickCommand_NonMedia_UsesPreviewItemToLiveFlowWithoutAutoAdvance()
     {
-        // 일반 Worship row 더블클릭은 FrmMain PreviewItemToLive: Preview -> Output 복사 후 live 시작/갱신.
+        // 일반 Worship row 더블클릭은 FrmMain PreviewItemToLive: Preview -> Output 복사 후 live 시작/갱신. (a079: the item from its
+        // first page, whatever page was picked: FrmMain loads the preview again on the row's click)
         using var settingsFolder = TempSettingsFolder.Create();
         var settings = settingsFolder.CreateSettings();
         settings.Set(AxicultusSettingKeys.AdvanceNextItem, true).Succeeded.Should().BeTrue();
@@ -9767,8 +9768,8 @@ public partial class MainViewModelTests
         sut.OutputItem.Should().BeSameAs(first);
         sut.LiveItemId.Should().Be(first.Id);
         sut.Session.Current.State.Should().Be(LiveState.Active);
-        sut.Session.Current.CurrentLyricsPageIndex.Should().Be(1);
-        sut.Session.Current.CurrentItemBodyText.Should().Be("후렴");
+        (sut.Session.Current.CurrentLyricsPageIndex, sut.LyricsPageIndex).Should().Be((0, 0));
+        sut.Session.Current.CurrentItemBodyText.Should().Be("입례");
     }
 
     [Fact]

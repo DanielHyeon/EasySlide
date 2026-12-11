@@ -244,17 +244,16 @@ public partial class MainViewModelTests
         sut.SelectedItem.Should().BeSameAs(rows[3]);
     }
 
-    // a079: the large picture over "next" shows the preview's highlighted slide, so every way to send starts there: for a song
+    // a079: the large picture over "next" shows the preview's highlighted slide, so every way to send starts there
+    // (but a double click on an order row, below): for a song
     // of the library (its row is copied with the folder's layout), a song without one, and a preview that is no order row.
     [Theory]
     [InlineData("F8", "library song")]
     [InlineData("F11", "library song")]
     [InlineData("F11 button of the preview", "library song")]
     [InlineData("send and start", "library song")]
-    [InlineData("double click", "library song")]
     [InlineData("F8", "song")]
     [InlineData("F11", "song")]
-    [InlineData("double click", "song")]
     [InlineData("F8", "no order row")]
     [InlineData("F11", "no order row")]
     [InlineData("F11 button of the preview", "no order row")]
@@ -287,13 +286,58 @@ public partial class MainViewModelTests
                 case "F11": await sut.SendToOutputAndNextCommand.ExecuteAsync(null); break;
                 case "F11 button of the preview": sut.CopyPreviewToOutputAndNextCommand.Execute(null); break;
                 case "send and start": await sut.PreviewToLiveCommand.ExecuteAsync(null); break;
-                case "double click": await sut.WorshipListDoubleClickCommand.ExecuteAsync(null); break;
             }
 
             sut.Session.Current.CurrentLyricsPageIndex.Should().Be(2, $"{way}, a {what}, black {black}");
             shown.Should().Contain("셋째 절");
             sut.OutputLyricsText.Should().Be(shown);
         }
+    }
+
+    // a079: a double click on an order row starts the item: at its first slide, whatever slide was picked in the preview, which
+    // goes there with it (as Axicultuss, whose preview is loaded again on the row's click).
+    [Theory]
+    [InlineData(LiveItemKinds.Song, true)]
+    [InlineData(LiveItemKinds.Song, false)]
+    [InlineData(LiveItemKinds.Bible, false)]
+    [InlineData(LiveItemKinds.Notice, false)]
+    public async Task Collapsed_ADoubleClickOnTheRow_StartsTheItem_AndThePreviewGoesWithIt(string kind, bool library)
+    {
+        var sut = CreateSut(seedSampleQueue: false);
+        var item = new LiveQueueItem("item:1", "항목", kind)
+        {
+            Lyrics = "[1]\n첫째 절\n[2]\n둘째 절\n[3]\n셋째 절", SourceFolderNo = library ? 1 : null,
+        };
+        sut.LoadQueue([item]);
+        sut.OpenOutputCommand.Execute(null);
+        sut.SelectedItem = item;
+        sut.LyricsPageCount.Should().Be(3);
+        sut.GoToPreviewLyricsPageCommand.Execute(2);
+
+        await sut.WorshipListDoubleClickCommand.ExecuteAsync(null);
+
+        sut.Session.Current.State.Should().Be(LiveState.Active);
+        sut.Session.Current.CurrentLyricsPageIndex.Should().Be(0);
+        sut.LyricsPageIndex.Should().Be(0);
+        sut.PreviewLyricsText.Should().Contain("첫째 절").And.Be(sut.OutputLyricsText);
+    }
+
+    [Fact]
+    public async Task Collapsed_ADoubleClickOnADecksRow_StartsAtItsFirstSlide_AndThePreviewGoesWithIt()
+    {
+        var sut = CreateSut(seedSampleQueue: false, powerPoint: new PowerPointPreviewViewModel(new SuccessPowerPointRenderService(), _ => Frozen()),
+            outputPowerPoint: new PowerPointPreviewViewModel(new SuccessPowerPointRenderService(), _ => Frozen()));
+        sut.LoadQueue([new LiveQueueItem("ppt:1", "덱", LiveItemKinds.PowerPoint) { ContentPath = "deck.pptx" }]);
+        sut.OpenOutputCommand.Execute(null);
+        sut.SelectedItem = sut.Queue[0];
+        await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready);
+        await sut.GoToSlideCommand.ExecuteAsync(3);
+        sut.PowerPoint.SlideNumber.Should().Be(3);
+
+        await sut.WorshipListDoubleClickCommand.ExecuteAsync(null);
+
+        (sut.PowerPoint.SlideNumber, sut.OutputPowerPoint.SlideNumber).Should().Be((1, 1));
+        sut.Session.Current.PptSlideNumber.Should().Be(1);
     }
 
     // a079 (operator 2026-12-11): the preview stays on the slide picked in it, whatever the live one does, for the same item too.

@@ -7301,6 +7301,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        // a079: a double click on the row starts the item, at its first slide, whatever slide was picked in the preview; the
+        // preview goes there with it, so its picture is what goes out (FrmMain loads the preview again on the row's click).
+        if (goLive)
+        {
+            LyricsPageIndex = 0;
+            await GoToSlideAsync(1).ConfigureAwait(true);
+            if (!ReferenceEquals(SelectedItem, item)) return; // another row was picked meanwhile
+        }
+
         var prepared = PrepareOutputFromItem(item);
         if (goLive || _session.Current.State is LiveState.Active or LiveState.Hidden)
         {
