@@ -43,6 +43,8 @@ public partial class MainWindow
     internal const double NextSlidesGripSnap = 12;
     internal const double NextSlideHeight = 60; // the thumbnail with its frame, as a066
     private const int NextSlidesKept = 6; // items whose slide pictures are kept
+    private const int NextSlideTries = 3; // times a slide that cannot be drawn is tried (a078), and again when its item comes back
+    private static readonly DrawingImage NotDrawn = new(); // its empty frame
 
     private double? _nextGripFrom;
     private readonly ObservableCollection<NextSlideThumb> _nextSlideThumbs = [];
@@ -81,6 +83,7 @@ public partial class MainWindow
         internal OutputWindowViewModel Sample { get; } = sample;
         internal FrameworkElement Scene { get; } = scene;
         internal Stopwatch Clock { get; } = Stopwatch.StartNew();
+        internal int Tries { get; set; } = 1;
     }
 
     private void NextSlides_Loaded()
@@ -305,7 +308,8 @@ public partial class MainWindow
         _nextSlideThumbs.Clear();
         if (pages.Count == 0)
         {
-            // Not paged (a picture, a video): its preview picture, as it is drawn.
+            // Not paged (a picture, a video): its preview picture, as it is drawn; no thumbnail for one without (a078).
+            if (!_viewModel.HasNextPicture) return;
             var scene = ClassicPreviewScene;
             var picture = new DrawingImage(new GeometryDrawing(new VisualBrush(scene) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = SceneArea }, null, new RectangleGeometry(SceneArea)));
             _nextSlideThumbs.Add(new NextSlideThumb(0) { Image = picture });
@@ -351,7 +355,17 @@ public partial class MainWindow
         if (at >= 0) _nextSlidesCache.RemoveAt(at);
         _nextSlidesCache.Add(found);
         while (_nextSlidesCache.Count > NextSlidesKept) _nextSlidesCache.RemoveAt(0);
+        DrawAgain(found.Item2);
         return found.Item2;
+    }
+
+    // The slides that could not be drawn are to be drawn again; false when there are none.
+    private static bool DrawAgain(ImageSource?[] pictures)
+    {
+        bool any = false;
+        for (int i = 0; i < pictures.Length; i++)
+            if (ReferenceEquals(pictures[i], NotDrawn)) (pictures[i], any) = (null, true);
+        return any;
     }
 
     private void StopNextSlides()
@@ -402,6 +416,11 @@ public partial class MainWindow
         int index = job.Ahead ? Array.IndexOf(job.Pictures, null) : NextSlideToDraw(job.Pictures);
         if (index < 0)
         {
+            if (job.Tries < NextSlideTries && DrawAgain(job.Pictures)) // (after the others)
+            {
+                job.Tries++;
+                return true;
+            }
             if (!job.Ahead)
             {
                 NextSlidesFillTime = job.Clock.Elapsed;
@@ -415,7 +434,7 @@ public partial class MainWindow
         try { job.Pictures[index] = DrawSlidePicture(job, job.Pages[index]); }
         catch (Exception error) when (error is InvalidOperationException or ArgumentException or OutOfMemoryException)
         {
-            job.Pictures[index] = new DrawingImage(); // not drawn again: an empty frame
+            job.Pictures[index] = NotDrawn;
             Debug.WriteLine($"Next slide {index + 1} not drawn: {error.Message}");
         }
         if (job.Ahead) return true;
