@@ -223,7 +223,7 @@ public sealed class BlackmagicSdkTests
     public void ALockNeverObtainedEndsTheUploadWithoutUploading()
     {
         var native = new NativeSwitcher();
-        var switcher = Connect(native, native.Sdk(limit: TimeSpan.FromMilliseconds(50))).Result.Switcher!;
+        var switcher = Connect(native, native.Sdk(lockLimit: TimeSpan.FromMilliseconds(50))).Result.Switcher!;
         var posted = new Posted();
 
         switcher.Upload(10, "AX 1", Picture, 2, 2, posted.Post, posted.Finished);
@@ -240,8 +240,9 @@ public sealed class BlackmagicSdkTests
     [Fact]
     public void ATransferThatHangsIsCancelledAndOneTheSwitcherFailedIsNot()
     {
+        // Only the limit waited for is short (a078): on a busy machine the other ran out before the test's next call.
         var native = new NativeSwitcher();
-        var switcher = Connect(native, native.Sdk(limit: TimeSpan.FromMilliseconds(50))).Result.Switcher!;
+        var switcher = Connect(native, native.Sdk(transferLimit: TimeSpan.FromMilliseconds(50))).Result.Switcher!;
         var posted = new Posted();
 
         switcher.Upload(10, "AX 1", Picture, 2, 2, posted.Post, posted.Finished);
@@ -252,6 +253,13 @@ public sealed class BlackmagicSdkTests
         Assert.Equal(new[] { "CreateFrame 2x2", "Lock", "Upload 10 AX 1", "CancelTransfer", "Unlock" }, native.Media.Log);
 
         native.Media.Log.Clear();
+        switcher.Upload(11, "AX 2", Picture, 2, 2, posted.Post, posted.Finished); // another starts after it
+        Assert.Equal(new[] { "CreateFrame 2x2", "Lock" }, native.Media.Log);
+        switcher.Dispose();
+        Assert.Equal(NothingOfTheMediaHeld, native.MediaHeld);
+
+        native = new NativeSwitcher();
+        switcher = Connect(native).Result.Switcher!;
         var slow = new Posted();
         switcher.Upload(11, "AX 2", Picture, 2, 2, slow.Post, slow.Finished);
         FromAnotherThread(native.Media.Obtain);

@@ -64,6 +64,7 @@ public sealed class CaptionAtemPool : IDisposable
         { State: AtemStillState.UsbOnly } => CaptionText.Get("CaptionConsole", "PoolUsbOnly"),
         { State: AtemStillState.SdkMissing } => CaptionText.Get("CaptionConsole", "PoolSdkMissing"),
         { State: AtemStillState.SdkIncompatible } => CaptionText.Get("CaptionConsole", "PoolSdkIncompatible"),
+        { State: AtemStillState.SettingUp } => CaptionText.Get("CaptionConsole", "PoolSettingUp"),
         { State: AtemStillState.Uploading } => CaptionText.Get("CaptionConsole", "PoolUploading"),
         { State: AtemStillState.Failed, Detail: var detail } => CaptionText.Format("CaptionConsole", "PoolFailed", detail),
         _ => "",

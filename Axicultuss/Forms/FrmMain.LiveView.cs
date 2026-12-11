@@ -39,6 +39,8 @@ public partial class FrmMain
     private ToolStripTextBox Main_UnifiedSearch;
     private ListBox _searchResults;
     private string _liveViewKey, _nextKey;
+    private string _stripTriesOf; // the strip picture (its key) that could not be drawn, and how often (a078)
+    private int _stripTries;
     private int _nextThumbAge;
     private bool _previewIsLive; // the preview item is the output's (the rail's live mark)
     private bool _fitOutputWhenShown; // FitOutputPicture asked for while the caption tab hid the output column (a076)
@@ -433,9 +435,10 @@ public partial class FrmMain
         // nothing was taken and the strip showed its back (a076). Not drawn yet: no picture, tried on the next tick.
         string key = $"{preview.Type}{preview.ItemID}|{preview.CurSlide}|{preview.Format.FormatString}|{NextSlidesKey(preview)}";
         if (key == _nextKey) return;
+        if (key != _stripTriesOf) (_stripTriesOf, _stripTries) = (key, 0);
         Bitmap thumb = NextStripPicture(preview, _nextThumb.Width, out bool pending);
         _nextKey = pending ? null : key; // (null: taken again on the next tick; the last item's key would end the tries, the strip left without)
-        if (!pending) _nextThumbAge = 0;
+        if (!pending) _nextThumbAge = _stripTries = 0; // (drawn, or given up: a later failure has all its tries)
         var old = _nextThumb.Image;
         _nextThumb.Image = thumb;
         old?.Dispose();

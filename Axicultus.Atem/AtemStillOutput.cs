@@ -36,6 +36,9 @@ public enum AtemStillState
     /// <summary>The installed SDK does not give the interfaces this app was written against.</summary>
     SdkIncompatible,
 
+    /// <summary>Connected: the switcher is being read and the keyer set (a078).</summary>
+    SettingUp,
+
     /// <summary>The page to show is being uploaded; nothing else is on air meanwhile.</summary>
     Uploading,
 
@@ -46,7 +49,8 @@ public enum AtemStillState
     Failed,
 }
 
-public sealed record AtemStillStatus(AtemStillState State, string? Detail = null);
+/// <param name="Failure">NotConnected: why the connection with the media pool failed, kept while it is tried again; null before its first answer.</param>
+public sealed record AtemStillStatus(AtemStillState State, string? Detail = null, AtemFailure? Failure = null);
 
 /// <summary>
 /// The media pool destination's rules (a068), for one app: the pages go as stills into the slot range, the current page first
@@ -72,6 +76,7 @@ public sealed class AtemStillOutput : IDisposable
     private bool _owned;
     private IAtemMediaPool? _pool;
     private bool _connected, _disposed, _pumping, _again, _reconnectAsked;
+    private AtemFailure? _connectFailure; // the last failure of this connection, until it connects (a078)
     private int _session; // a (re)connection, another connection or a release: work begun before it is dropped
     private int _asked;   // a change of what is asked: a step that waited does not act on what was asked before
 
@@ -123,6 +128,9 @@ public sealed class AtemStillOutput : IDisposable
     /// <summary>How long after a failure it tries again, and after a USB drop it reconnects (the tests' is shorter).</summary>
     internal TimeSpan RetryAfter { get; set; } = TimeSpan.FromSeconds(5);
 
+    /// <summary>Steps are being taken for what is asked (the tests wait for their end).</summary>
+    internal bool Working => _pumping;
+
     /// <summary>How long a page took to go up, the last time (for the log and the harness).</summary>
     internal TimeSpan? LastUpload { get; private set; }
 
@@ -166,6 +174,7 @@ public sealed class AtemStillOutput : IDisposable
     private void Attach(IAtemConnection connection, bool owned)
     {
         (_connection, _owned, _pool) = (connection, owned, connection as IAtemMediaPool);
+        _connectFailure = null;
         Reset(connection.Status.State == AtemState.Connected);
         connection.StatusChanged += Changed;
     }
@@ -189,19 +198,7 @@ public sealed class AtemStillOutput : IDisposable
                 if (_disposed || !ReferenceEquals(sender, _connection)) return;
                 bool connected = status.State == AtemState.Connected;
                 if (connected) _reconnectAsked = false;
-                else if (_active && status.Failure == AtemFailure.UsbConnectionLost && !_reconnectAsked)
-                {
-                    // shortcut: a drop is taken back after 5 s while the destination is on (a power loss); if it was ATEM Software
-                    // Control taking the USB connection, this takes it back once.
-                    _reconnectAsked = true;
-                    var connection = _connection;
-                    var timer = new DispatcherTimer(RetryAfter, DispatcherPriority.Background, (s, _) =>
-                    {
-                        ((DispatcherTimer)s!).Stop();
-                        if (!_disposed && _active && ReferenceEquals(connection, _connection) && !_connected) Guard("reconnect", () => connection?.Reconnect());
-                    }, _dispatcher);
-                    timer.Start();
-                }
+                else if (_active) TakeBack(RetryAfter);
                 if (connected != _connected)
                 {
                     _log(connected ? "media pool: connected, setting up again" : "media pool: not connected", false);
@@ -213,11 +210,28 @@ public sealed class AtemStillOutput : IDisposable
         catch (Exception e) { _log($"media pool: follow the connection: {e}", true); }
     }
 
+    // shortcut: a drop (a power loss) is taken back once until it connects again: 5 s after it while the destination is on;
+    // if it was ATEM Software Control taking the USB connection, this takes it back once.
+    private void TakeBack(TimeSpan wait)
+    {
+        if (_reconnectAsked || _connection is not { Status.Failure: AtemFailure.UsbConnectionLost } connection) return;
+        _reconnectAsked = true;
+        var timer = new DispatcherTimer(wait, DispatcherPriority.Background, (s, _) =>
+        {
+            ((DispatcherTimer)s!).Stop();
+            if (_disposed || !ReferenceEquals(connection, _connection) || _connected) return;
+            if (_active) Guard("reconnect", connection.Reconnect);
+            else _reconnectAsked = false; // (turned off meanwhile: asked again when it is on)
+        }, _dispatcher);
+        timer.Start();
+    }
+
     // A new switcher state: nothing of it is known; what was kept from before stays.
     private void Reset(bool connected)
     {
         _session++;
         _connected = connected;
+        if (connected) _connectFailure = null;
         (_size, _names, _playerSlot, _keyerOnAir, _taken, _failure) = (null, null, -1, null, null, null);
     }
 
@@ -272,6 +286,7 @@ public sealed class AtemStillOutput : IDisposable
             }
         }
         ShowStatus();
+        if (_active && _owned && !_connected) TakeBack(TimeSpan.Zero); // (dropped while the destination was off: nobody else takes it back)
         if (_pool is not { } pool || !_connected) return;
         foreach (var keyer in _owed.Where(keyer => !_active || keyer != _settings.Keyer).ToList())
             if (!await Release(pool, keyer, session)) return;
@@ -449,6 +464,7 @@ public sealed class AtemStillOutput : IDisposable
             if (!done)
             {
                 _log($"media pool: {keyer} was not all put back; trying again", true);
+                if (_active) SetStatus(new(AtemStillState.Failed, $"{keyer} was not put back")); // (nothing goes out meanwhile)
                 _retry.Stop();
                 _retry.Interval = RetryAfter;
                 _retry.Start();
@@ -531,13 +547,19 @@ public sealed class AtemStillOutput : IDisposable
         if (!_active) SetStatus(new(AtemStillState.Off));
         else if (_connection == null) SetStatus(new(_given != null && _open == null ? AtemStillState.UsbOnly : AtemStillState.NotConnected));
         else if (_pool == null) SetStatus(new(AtemStillState.UsbOnly));
-        else if (!_connected) SetStatus(_connection.Status.Failure switch
+        else if (!_connected)
         {
-            AtemFailure.SdkNotFound => new(AtemStillState.SdkMissing),
-            AtemFailure.SdkIncompatible => new(AtemStillState.SdkIncompatible),
-            var failure => new(AtemStillState.NotConnected, $"{_connection.Status.State} {failure}"),
-        });
+            var now = _connection.Status;
+            if (now.State == AtemState.Failed) _connectFailure = now.Failure;
+            SetStatus(_connectFailure switch
+            {
+                AtemFailure.SdkNotFound => new(AtemStillState.SdkMissing),
+                AtemFailure.SdkIncompatible => new(AtemStillState.SdkIncompatible),
+                var failure => new(AtemStillState.NotConnected, $"{now.State} {now.Failure}", failure),
+            });
+        }
         else if (_failure != null) SetStatus(new(AtemStillState.Failed, _failure));
+        else if (Status.State is AtemStillState.Off or AtemStillState.NotConnected or AtemStillState.SdkMissing or AtemStillState.SdkIncompatible) SetStatus(new(AtemStillState.SettingUp));
     }
 
     private void SetStatus(AtemStillStatus status)

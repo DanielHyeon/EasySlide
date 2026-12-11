@@ -294,12 +294,6 @@ public partial class CaptionConsole
             (style.PoolAuto && !upstream ? AtemCard.PoolAuto : AtemCard.PoolCut).IsChecked = true;
             AtemCard.PoolFirst.SelectedItem = style.PoolFirst;
             AtemCard.PoolLast.SelectedItem = style.PoolLast;
-            AtemCard.PoolStatus.Text = CaptionText.Format("CaptionSettingsWindow", "PoolStatus", _pool.Status.State switch
-            {
-                Axicultus.Atem.AtemStillState.Off => CaptionText.Get("CaptionSettingsWindow", "PoolOff"),
-                Axicultus.Atem.AtemStillState.Ready => CaptionText.Get("CaptionSettingsWindow", "PoolReady"),
-                _ => _pool.Problem,
-            });
         }
         finally { _showingKey = false; }
     }

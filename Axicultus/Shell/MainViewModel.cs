@@ -992,7 +992,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool HasPreviewLyricsText => !string.IsNullOrWhiteSpace(PreviewLyricsText);
 
     public string PreviewNavigationPositionLabel
-        => PreviewItem is null
+        => PreviewItem is null || IsPowerPointItem(PreviewItem) && !PreviewDeckRead
             ? string.Empty
             : ComputePositionLabel(
                 PreviewItem with { LyricsPageIndex = LyricsPageIndex },
@@ -1014,9 +1014,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    // a078: while another deck is read PowerPoint still holds the last one's slide and count: not this item's.
+    private bool PreviewDeckRead => string.Equals(PowerPoint.LoadedContentPath, PreviewItem?.ContentPath, StringComparison.OrdinalIgnoreCase);
+
     public ImageSource? PreviewVisualSource
         => PreviewItem is not null && IsPowerPointItem(PreviewItem)
-            ? PowerPoint.PreviewImage
+            ? PreviewDeckRead ? PowerPoint.PreviewImage : null
             : PreviewItem?.PreviewSource;
 
     public Rendering.ImageFillMode PreviewVisualFillMode
@@ -1038,7 +1041,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>a077: the preview's scene holds the item's picture for the strip: not for a deck or a video without one
     /// (missing, broken or not exported yet), whose scene is a black box.</summary>
     public bool HasNextPicture => HasPreviewVisualSource
-        || PreviewItem is { } item && !IsPowerPointItem(item) && !LiveItemKindMatcher.IsMedia(item.Kind);
+        || PreviewItem is { } item && !IsPowerPointItem(item) && (!LiveItemKindMatcher.IsMedia(item.Kind)
+            || item.UseIndividualFormatting && SongFormatData.Parse(item.FormatData) is { BackgroundImagePath.Length: > 0 }); // (a078: its own background)
 
     public ImageSource? OutputVisualSource
     {
@@ -6962,7 +6966,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // PPT 미리보기 VM 의 상태/슬라이드 변화에 슬라이드 이동 커맨드 활성 상태를 동기화.
     private void OnPowerPointPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(PowerPoint.PreviewImage))
+        if (e.PropertyName is nameof(PowerPoint.PreviewImage) or nameof(PowerPoint.State)) // (its deck is known once it is Ready)
         {
             OnPropertyChanged(nameof(PreviewVisualSource));
             OnPropertyChanged(nameof(HasPreviewVisualSource));

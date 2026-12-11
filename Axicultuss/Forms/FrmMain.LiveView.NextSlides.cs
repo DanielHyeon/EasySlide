@@ -33,6 +33,8 @@ public partial class FrmMain
     private const string Reg_NextSlideRows = "NextSlideRows";
     private const string Reg_SlidesRowShown = "SlidesRowShown"; // a077: View > slides row, off by default
     private const int NextSlidesKept = 6; // items whose slide pictures are kept (the oldest deleted)
+    private const int NextSlideTries = 3; // times a slide that cannot be drawn is tried (a078), and again when its item (the strip: or slide) changes
+    private const int NextSlideRetryAfter = 400; // ms before the row's next try (what failed may pass)
 
     private FlowLayoutPanel _nextSlides;
     private Panel _nextSlidesGrip;
@@ -96,6 +98,8 @@ public partial class FrmMain
         internal NextSlideThumbnail Thumbnail { get; } = new();
         internal Stopwatch Clock { get; } = Stopwatch.StartNew();
         internal bool BackgroundSet { get; set; }
+        internal int Tries { get; set; } = 1;
+        internal long NotBefore { get; set; } // (Environment.TickCount64)
 
         public void Dispose()
         {
@@ -263,10 +267,12 @@ public partial class FrmMain
     }
 
     // What the slides are drawn from: the item, its text, its paging and its format (the list's too), the toggles laid
-    // over it and the output's size. Not the slide shown.
+    // over it and the output's size. Not the slide shown. "" for an item without slides to show, a video too (a078: its one
+    // slide is the empty background) unless it has a background picture of its own.
     internal static string NextSlidesKey(SongSettings item)
     {
         if (item.ItemID == "" || item.Type == "" || item.TotalSlides < 1) return "";
+        if (item.Type == "M" && (item.UseDefaultFormat || string.IsNullOrEmpty(item.Format.BackgroundPicture))) return "";
         if (item.Type == "P") return $"P|{item.ItemID}|{item.Path}|{item.TotalSlides}|{Gf.PreviewSlideImages.FullPath}";
         var hash = new HashCode();
         hash.Add(item.Title);
@@ -380,6 +386,7 @@ public partial class FrmMain
         {
             found = _nextSlidesCache[at];
             _nextSlidesCache.RemoveAt(at);
+            DrawAgain(found.Paths);
         }
         else found = new NextSlidesEntry(key, ++_nextSlidesSerial, new string[count]);
         _nextSlidesCache.Add(found);
@@ -395,6 +402,15 @@ public partial class FrmMain
             _nextSlidesCache.RemoveAt(0);
         }
         return found;
+    }
+
+    // The slides that could not be drawn ("") are to be drawn again; false when there are none.
+    private static bool DrawAgain(string[] paths)
+    {
+        bool any = false;
+        for (int i = 0; i < paths.Length; i++)
+            if (paths[i] == "") (paths[i], any) = (null, true);
+        return any;
     }
 
     private static void DeleteQuietly(string path)
@@ -562,7 +578,7 @@ public partial class FrmMain
             _nextSlidesTimer.Stop();
             return;
         }
-        if (!MayDrawNextSlide()) return;
+        if (!MayDrawNextSlide() || _nextSlidesJob?.NotBefore > Environment.TickCount64) return;
         if (_nextSlidesJob == null && !NextSlidesMissing)
         {
             // The strip filled: its pictures saved for the cache, then the next order item drawn ahead.
@@ -583,13 +599,19 @@ public partial class FrmMain
 
     private bool MayDrawNextSlide() => NextSlidesShown && !MainFormClosing && !_drawingNextSlide && !_nextGuard.Running && !_previousGuard.Running;
 
-    // One slide of the job, shown at once. False when the job is done (or was replaced while it drew).
+    // One slide of the job, shown at once. False when the job is done (or was replaced while it drew), or waits to try again.
     private bool DrawNextSlide(NextSlidesJob job)
     {
         string[] paths = job.Entry.Paths;
         int index = job.Ahead ? Array.IndexOf(paths, null) : NextSlideToDraw(paths);
         if (index < 0)
         {
+            if (job.Tries < NextSlideTries && DrawAgain(paths)) // (after the others)
+            {
+                job.Tries++;
+                job.NotBefore = Environment.TickCount64 + NextSlideRetryAfter;
+                return false;
+            }
             if (!job.Ahead)
             {
                 NextSlidesFillTime = job.Clock.Elapsed;
@@ -612,8 +634,8 @@ public partial class FrmMain
         {
             picture?.Dispose();
             picture = null;
-            // Not drawn again; unless the job was replaced meanwhile (a message pumped during the drawing): then its
-            // screen was the one that failed, and the slide is drawn when the item comes back.
+            // Drawn again after the others (DrawAgain); unless the job was replaced meanwhile (a message pumped during the
+            // drawing): then its screen was the one that failed, and the slide is drawn when the item comes back.
             paths[index] = job == _nextSlidesJob ? "" : null;
             WriteDebugLogThrottled("draw a next slide", error);
         }
@@ -754,7 +776,7 @@ public partial class FrmMain
         item.CurSlide = slide;
         item.FirstShowing = false; // no reference alert (it runs a timer on the screen)
         bool drawn = Gf.ShowDBSlide(item, ref screen, DoActiveIndicator: false, ImageTransitionControl.TransitionAction.None, RedoBackground: !job.BackgroundSet);
-        job.BackgroundSet = true;
+        job.BackgroundSet = screen.NewBackgroundPicture is Image; // (one that could not be made is made again)
         times.Draw += Stopwatch.GetElapsedTime(started);
         if (!drawn || screen.NewBackgroundPicture is not Image background || background.Width < 1 || background.Height < 1
             || screen.NewTextImage is not Bitmap text || screen.NewPanelImage is not Bitmap panel) return ("", null);
@@ -793,11 +815,12 @@ public partial class FrmMain
 
     /// <summary>a076: the next strip's picture, the preview slide as the next slides show it (a copy, at most twice the strip's
     /// width): drawn there (in memory or its file), a PowerPoint item's exported picture, or, with no slides row (the songbook),
-    /// drawn here once as the slides row draws it. Pending (null) while it is not drawn yet; null for no item.</summary>
+    /// or when the row could not draw it, drawn here as the slides row draws it (tried NextSlideTries times). Pending (null)
+    /// while it is not drawn yet; null for no item or one without slides.</summary>
     private Bitmap NextStripPicture(SongSettings preview, int stripWidth, out bool pending)
     {
         pending = false;
-        if (preview.ItemID == "" || preview.Type == "" || preview.TotalSlides < 1) return null;
+        if (NextSlidesKey(preview) == "") return null;
         int index = Math.Clamp(preview.CurSlide, 1, preview.TotalSlides) - 1, width = Math.Max(2, 2 * stripWidth);
         if (preview.Type == "P")
         {
@@ -814,31 +837,34 @@ public partial class FrmMain
                 return null;
             }
             if (UnsavedPicture(index) is Bitmap drawn) return Shrunk(drawn, width);
-            var saved = ReadStripPicture(_nextSlidePaths[index], width);
-            pending = saved == null && _nextSlidePaths[index] is not "" && _nextSlidePaths[index] != _blankSlide; // (being written)
-            return saved;
+            if (_nextSlidePaths[index] != "")
+            {
+                var saved = ReadStripPicture(_nextSlidePaths[index], width);
+                pending = saved == null; // (being written)
+                return saved;
+            }
+            if (_nextSlidesJob is { Ahead: false }) // (the row tries it again itself)
+            {
+                pending = true;
+                return null;
+            }
         }
         if (_drawingNextSlide || _nextGuard.Running || _previousGuard.Running)
         {
             pending = true;
             return null;
         }
-        using var job = new NextSlidesJob(new NextSlidesEntry("", 0, []), preview.CopyForDrawing(), new NextSlidesTimes());
         _drawingNextSlide = true;
         try
         {
+            using var job = new NextSlidesJob(new NextSlidesEntry("", 0, []), preview.CopyForDrawing(), new NextSlidesTimes());
             using Bitmap picture = DrawSlidePicture(job, index + 1).Picture;
-            return picture == null ? null : Shrunk(picture, width);
+            if (picture != null) return Shrunk(picture, width);
         }
-        catch (Exception error)
-        {
-            WriteDebugLogThrottled("draw the next strip's picture", error);
-            return null;
-        }
-        finally
-        {
-            _drawingNextSlide = false;
-        }
+        catch (Exception error) { WriteDebugLogThrottled("draw the next strip's picture", error); }
+        finally { _drawingNextSlide = false; }
+        pending = ++_stripTries < NextSlideTries; // (then the strip's background, until RefreshStripPicture's key changes)
+        return null;
     }
 
     // A slide picture's file read without a lock (the cache deletes it) and shrunk; null for none, the blank or a bad file.
@@ -876,13 +902,13 @@ public partial class FrmMain
         }
     }
 
-    // Not saved: the slide is drawn again when its item comes back.
+    // Not saved: the slide is drawn again when its item comes back; meanwhile the strip draws its own picture of it.
     private void SaveUnsaved(UnsavedSlide slide)
     {
         try { SaveSlidePicture(slide.Entry.Paths[slide.Index], slide.Picture, slide.Times, afterFill: true); }
         catch (Exception error)
         {
-            slide.Entry.Paths[slide.Index] = null;
+            slide.Entry.Paths[slide.Index] = "";
             WriteDebugLogThrottled("save a next slide", error);
         }
         finally { slide.Picture.Dispose(); }

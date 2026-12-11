@@ -144,7 +144,7 @@ public partial class CaptionConsole
         ShowKeyChip(); // (the media pool's "not connected" is the ATEM chip's)
     }
 
-    // The key screen or the media pool, named as its check box: off grey; showing (or uploading) green; else red, with why.
+    // The key screen or the media pool, named as its check box: off grey, as while it is set up; showing (or uploading) green; else red, with why.
     private void ShowKeyChip()
     {
         KeyChip.Visibility = _key == null ? Visibility.Collapsed : Visibility.Visible;
@@ -156,14 +156,43 @@ public partial class CaptionConsole
         if (!style.Key) KeyChip.Show(ChipState.Unused, name, CaptionText.Get("CaptionConsole", "ChipNotUsed"), FixAtemSettings);
         else if (problem.Length == 0 || pool && _pool!.Status.State == AtemStillState.Uploading)
             KeyChip.Show(ChipState.Ok, name, problem.Length > 0 ? problem : CaptionText.Get("CaptionConsole", "ChipOk"), FixAtemSettings);
-        // (one problem on one chip: an ATEM not connected is the ATEM chip's)
-        else if (pool && _pool!.Status.State == AtemStillState.NotConnected && _atem != null) KeyChip.Show(ChipState.Unused, name, problem, FixAtemSettings);
+        else if (pool && _pool!.Status.State == AtemStillState.SettingUp) KeyChip.Show(ChipState.Unused, name, problem, FixAtemSettings);
+        else if (pool && _atem != null) ShowPoolProblem(name, problem, _atem.Status);
         else
         {
             bool missing = !pool && style.KeyMonitor is { } monitor
                 && problem == CaptionText.Format("CaptionConsole", "KeyMissing", CaptionKeyScreen.Label(monitor));
             KeyChip.Show(ChipState.Problem, missing ? CaptionText.Get("CaptionConsole", "ChipKeyNoMonitor") : CaptionText.Format("CaptionConsole", "ChipKeyProblem", name),
                 problem, FixAtemSettings);
+        }
+        // The card in the ATEM settings window says the same.
+        if (pool) AtemCard.PoolStatus.Text = CaptionText.Format("CaptionSettingsWindow", "PoolStatus", _pool!.Status.State switch
+        {
+            AtemStillState.Off => CaptionText.Get("CaptionSettingsWindow", "PoolOff"),
+            AtemStillState.Ready => CaptionText.Get("CaptionSettingsWindow", "PoolReady"),
+            _ => KeyChip.Detail,
+        });
+    }
+
+    // One problem on one chip (a078): the ATEM not answering is the ATEM chip's, the pool's is grey and waits for it (with
+    // what else the pool needs under that). Red on the pool's chip is what the ATEM chip does not show: no ATEM set up, the
+    // pool's own connection failed (through its retries), the SDK missing, an upload not taken.
+    private void ShowPoolProblem(string name, string problem, AtemStatus? atem)
+    {
+        var status = _pool!.Status;
+        bool notConnected = status.State == AtemStillState.NotConnected;
+        if (atem == null)
+            KeyChip.Show(ChipState.Problem, CaptionText.Format("CaptionConsole", "ChipPoolSetUp", name), CaptionText.Get("CaptionConsole", "PoolNoAtem"), FixAtemSettings);
+        else if (atem.State != AtemState.Connected || notConnected && status.Failure == null)
+        {
+            string waits = CaptionText.Get("CaptionConsole", "PoolWaits");
+            KeyChip.Show(ChipState.Unused, name, notConnected ? waits : waits + Environment.NewLine + problem, FixAtemSettings);
+        }
+        else
+        {
+            // (UsbAtemConnection tries again by itself after these, AtemStillOutput after a drop)
+            if (notConnected) problem = CaptionText.Get("CaptionConsole", status.Failure is AtemFailure.UsbNoResponse or AtemFailure.UsbConnectTimedOut or AtemFailure.UsbConnectionLost ? "PoolConnectRetrying" : "PoolConnectFailed");
+            KeyChip.Show(ChipState.Problem, CaptionText.Format("CaptionConsole", "ChipKeyProblem", name), problem, FixAtemSettings);
         }
     }
 

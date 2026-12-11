@@ -217,7 +217,13 @@ public class LiveViewTests
         Assert.NotEqual(key, sized);
         item.CompleteLyrics = "two";
         Assert.NotEqual(sized, FrmMain.NextSlidesKey(item));
-        // Nothing to show: no item, or no slides.
+        // Nothing to show: a video (its one slide is the empty background), no item, or no slides.
+        item.Type = "M";
+        Assert.Equal("", FrmMain.NextSlidesKey(item));
+        item.UseDefaultFormat = false; // (but a media item with a background picture of its own shows it)
+        item.Format.BackgroundPicture = @"C:\a078\cover.jpg";
+        Assert.NotEqual("", FrmMain.NextSlidesKey(item));
+        item.Type = "D";
         item.TotalSlides = 0;
         Assert.Equal("", FrmMain.NextSlidesKey(item));
     }

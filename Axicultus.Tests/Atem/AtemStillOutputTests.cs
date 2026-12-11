@@ -125,14 +125,20 @@ public sealed class AtemStillOutputTests
     }
 
     /// <summary>The network connection: no media pool.</summary>
-    private sealed class FakeNetwork : IAtemConnection
+    internal sealed class FakeNetwork : IAtemConnection
     {
-        public AtemStatus Status { get; } = new(AtemState.Connected);
-        public event EventHandler<AtemStatus>? StatusChanged { add { } remove { } }
+        public AtemStatus Status { get; private set; } = new(AtemState.Connected);
+        public event EventHandler<AtemStatus>? StatusChanged;
         public void Start() { }
         public void Reconnect() { }
         public Task<bool> SetProgramInputAsync(int camera) => Task.FromResult(true);
         public void Dispose() { }
+
+        public void Report(AtemStatus status)
+        {
+            Status = status;
+            StatusChanged?.Invoke(this, status);
+        }
     }
 
     private static AtemStill Page(int number) => new($"page {number}", (width, height) => Task.FromResult(new byte[width * height * 4]));
@@ -143,17 +149,8 @@ public sealed class AtemStillOutputTests
     {
         public Task Is(AtemStillState state) => Until(() => Output.Status.State == state, $"{state} (now {Output.Status})");
 
-        /// <summary>Waits until nothing is left to do: the status settled and no call for a while.</summary>
-        public async Task Settled()
-        {
-            int seen = -1;
-            while (true)
-            {
-                await Task.Delay(60);
-                if (Atem.Log.Count == seen && Output.Status.State != AtemStillState.Uploading) return;
-                seen = Atem.Log.Count;
-            }
-        }
+        /// <summary>Waits until nothing is left to do (a078: not until it is quiet for a while, which a busy machine is in between).</summary>
+        public Task Settled() => Until(() => !Output.Working, $"settled (now {Output.Status})");
 
         public string Slot(int page) => Output.Name(Page(page));
 
@@ -543,6 +540,41 @@ public sealed class AtemStillOutputTests
         sdk.PowerCycle();
         sdk.Report(new AtemStatus(AtemState.Connected));
         await Until(() => output.Status.State == AtemStillState.Ready && sdk.Keyers[AtemKeyer.Downstream1].OnAir && sdk.Names[10] != null, "set up again");
+    });
+
+    // a078: dropped while the destination was off, the pool's own connection has nobody else to take it back.
+    [Fact]
+    public Task AnSdkConnectionDroppedWhileOffIsTakenBackWhenTheDestinationIsOnAgain() => StaHelper.RunOnStaAsync(async () =>
+    {
+        var sdk = new FakePool();
+        using var output = new AtemStillOutput((_, _) => { }) { RetryAfter = TimeSpan.FromSeconds(30) }; // (not waited for: the drop is an old one)
+        output.Use(new FakeNetwork(), () => sdk);
+        output.Show(true, Page(1), [], onAir: false);
+        await Until(() => output.Status.State == AtemStillState.Ready, "up");
+        output.Show(false, null, [], onAir: false);
+        await Until(() => output.Status.State == AtemStillState.Off, "off");
+        sdk.Report(new AtemStatus(AtemState.Failed, AtemFailure.UsbConnectionLost));
+        await Task.Delay(300);
+        Assert.Equal(0, sdk.Reconnects); // (not while it is off)
+        output.Show(true, Page(1), [], onAir: false);
+        await Until(() => sdk.Reconnects == 1, "taken back");
+        await Task.Delay(300);
+        Assert.Equal(1, sdk.Reconnects);
+    });
+
+    // a078: the keyer left for another is not put back: nothing can go out meanwhile, and the status says so until it can.
+    [Fact]
+    public Task AKeyerThatIsNotPutBackIsToldUntilItIs() => With(async run =>
+    {
+        run.Output.RetryAfter = TimeSpan.FromMilliseconds(100);
+        run.Output.Show(true, Page(1), [], onAir: false);
+        await run.Is(AtemStillState.Ready);
+        run.Atem.ApplyFails = true;
+        run.Output.Settings = new AtemStillSettings(AtemKeyer.Upstream1);
+        await run.Is(AtemStillState.Failed);
+        run.Atem.ApplyFails = false;
+        await run.Is(AtemStillState.Ready);
+        Assert.Equal(OperatorsDownstream, run.Atem.Keyers[AtemKeyer.Downstream1]);
     });
 
     // A release cut short (the app ends while the keyer goes off air) leaves the keyer owed: the end puts it all back.

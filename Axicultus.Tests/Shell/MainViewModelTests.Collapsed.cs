@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Threading.Tasks;
 using Axicultus.Wpf.Localization;
+using Axicultus.Wpf.Rendering;
 using Axicultus.Wpf.Settings;
 using Axicultus.Wpf.Shell;
 using FluentAssertions;
@@ -52,7 +53,55 @@ public partial class MainViewModelTests
         sut.HasNextPicture.Should().BeTrue();
         sut.SelectedItem = new LiveQueueItem("media:1", "video", LiveItemKinds.Media);
         sut.HasNextPicture.Should().BeFalse();
+        // (a078) but one with a background picture of its own shows that, while its own format is on.
+        var own = new LiveQueueItem("media:2", "music", LiveItemKinds.Media) { FormatData = Axicultus.Wpf.Library.SongFormatData.WithBackgroundPath(null, @"C:\a078\cover.jpg") };
+        sut.SelectedItem = own;
+        sut.HasNextPicture.Should().BeTrue();
+        sut.SelectedItem = own with { UseIndividualFormatting = false };
+        sut.HasNextPicture.Should().BeFalse();
         told.Should().Contain(nameof(sut.HasNextPicture));
+    }
+
+    // a078: while another deck is being read its title is there already; the last deck's slide must not stand beside it.
+    [Fact]
+    public async Task Collapsed_TheStripsPicture_IsNeverTheLastDecksWhileAnotherIsRead()
+    {
+        var render = new HeldDeckRender();
+        using var sut = CreateSut(powerPoint: new PowerPointPreviewViewModel(render, _ => Frozen()));
+        sut.SelectedItem = new LiveQueueItem("ppt:a", "Deck A", LiveItemKinds.PowerPoint) { ContentPath = "deckA.pptx" };
+        sut.HasNextPicture.Should().BeTrue();
+        var slideOfA = sut.PreviewVisualSource;
+        sut.PreviewNavigationPositionLabel.Should().Be("1/3");
+
+        render.Held = new();
+        bool? shown = null; // what the window's binding reads when it is told
+        sut.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(sut.HasNextPicture)) shown = sut.HasNextPicture; };
+        sut.SelectedItem = new LiveQueueItem("ppt:b", "Deck B", LiveItemKinds.PowerPoint) { ContentPath = "deckB.pptx" };
+        sut.PreviewPanelTitleText.Should().Contain("Deck B");
+        shown.Should().BeFalse("deck B has no picture yet, and deck A's is not its");
+        sut.PreviewVisualSource.Should().BeNull();
+        sut.PreviewNavigationPositionLabel.Should().BeEmpty("nor deck A's slide count");
+
+        var held = render.Held;
+        render.Held = null;
+        held.SetResult();
+        await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready);
+        shown.Should().BeTrue("deck B's own slide is ready");
+        sut.PreviewVisualSource.Should().NotBeNull().And.NotBeSameAs(slideOfA);
+        sut.PreviewNavigationPositionLabel.Should().Be("1/3");
+    }
+
+    private sealed class HeldDeckRender : IPowerPointRenderService
+    {
+        public TaskCompletionSource? Held { get; set; }
+
+        public async Task<PowerPointRenderResult> RenderSlideAsync(PowerPointRenderRequest request, System.Threading.CancellationToken cancellationToken = default)
+        {
+            if (Held is { } held) await held.Task;
+            return SuccessResult(request);
+        }
+
+        public void ClearCache() { }
     }
 
     [Fact]
