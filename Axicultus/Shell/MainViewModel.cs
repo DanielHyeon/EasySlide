@@ -1014,9 +1014,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    // (a078: while another deck is read PowerPoint still holds the last one's slide: not this item's picture)
     public ImageSource? PreviewVisualSource
         => PreviewItem is not null && IsPowerPointItem(PreviewItem)
-            ? PowerPoint.PreviewImage
+            ? string.Equals(PowerPoint.LoadedContentPath, PreviewItem.ContentPath, StringComparison.OrdinalIgnoreCase) ? PowerPoint.PreviewImage : null
             : PreviewItem?.PreviewSource;
 
     public Rendering.ImageFillMode PreviewVisualFillMode
@@ -6962,7 +6963,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // PPT 미리보기 VM 의 상태/슬라이드 변화에 슬라이드 이동 커맨드 활성 상태를 동기화.
     private void OnPowerPointPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(PowerPoint.PreviewImage))
+        if (e.PropertyName is nameof(PowerPoint.PreviewImage) or nameof(PowerPoint.State)) // (its deck is known once it is Ready)
         {
             OnPropertyChanged(nameof(PreviewVisualSource));
             OnPropertyChanged(nameof(HasPreviewVisualSource));
