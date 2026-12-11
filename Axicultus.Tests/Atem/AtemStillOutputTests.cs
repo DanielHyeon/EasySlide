@@ -125,14 +125,20 @@ public sealed class AtemStillOutputTests
     }
 
     /// <summary>The network connection: no media pool.</summary>
-    private sealed class FakeNetwork : IAtemConnection
+    internal sealed class FakeNetwork : IAtemConnection
     {
-        public AtemStatus Status { get; } = new(AtemState.Connected);
-        public event EventHandler<AtemStatus>? StatusChanged { add { } remove { } }
+        public AtemStatus Status { get; private set; } = new(AtemState.Connected);
+        public event EventHandler<AtemStatus>? StatusChanged;
         public void Start() { }
         public void Reconnect() { }
         public Task<bool> SetProgramInputAsync(int camera) => Task.FromResult(true);
         public void Dispose() { }
+
+        public void Report(AtemStatus status)
+        {
+            Status = status;
+            StatusChanged?.Invoke(this, status);
+        }
     }
 
     private static AtemStill Page(int number) => new($"page {number}", (width, height) => Task.FromResult(new byte[width * height * 4]));
