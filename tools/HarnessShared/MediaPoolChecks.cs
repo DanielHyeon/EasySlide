@@ -39,9 +39,10 @@ internal static class MediaPoolChecks
 
         // 1: the ATEM settings window's card, under its connection settings
         await OpenSettings(h, atem);
-        // a077: the key destination's status is its chip's; an ATEM not connected is the ATEM chip's problem, not both's
-        bool Told() => pool.Problem.Length > 0 && console.KeyChip.IsVisible && console.KeyChip.Detail == pool.Problem
-            && console.KeyChip.State == (pool.Status.State == AtemStillState.NotConnected ? ChipState.Unused : ChipState.Problem);
+        // a078: one problem on one chip: with the ATEM not connected only its chip is red, the pool's waits for it and says
+        // under that what else it needs (the SDK)
+        bool Told() => pool.Problem.Length > 0 && console.KeyChip.IsVisible && console.KeyChip.State == ChipState.Unused
+            && console.KeyChip.Detail == CaptionText.Get("CaptionConsole", "PoolWaits") + (pool.Status.State == AtemStillState.NotConnected ? "" : Environment.NewLine + pool.Problem);
         string Chips() => $"ATEM chip {console.AtemChip.State} '{console.AtemChip.Text}' ({console.AtemChip.Detail.ReplaceLineEndings(" / ")}), key chip {console.KeyChip.State} '{console.KeyChip.Text}' ({console.KeyChip.Detail.ReplaceLineEndings(" / ")})";
         string title = (card.KeyScreenCard.Child as Panel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text ?? "";
         h.Check(atem.SettingsWindow is { IsVisible: true } window && Window.GetWindow(card) == window && !console.Settings.AtemSection.HasContent,
@@ -93,6 +94,14 @@ internal static class MediaPoolChecks
         h.Check(!real, $"the ATEM settings folder is the copy's: {folder}");
         if (real) return;
 
+        // a078: the pool on with the ATEM "not used": red on the pool's chip alone, with the ATEM settings as its fix
+        await Use(h, atem, new AtemSettings());
+        await h.Settle(500);
+        h.Check(console.AtemChip.State == ChipState.Unused && console.KeyChip.State == ChipState.Problem && console.KeyChip.Detail == CaptionText.Get("CaptionConsole", "PoolNoAtem")
+                && console.KeyChip.Fixes.Any(fix => fix.Name == CaptionText.Get("CaptionConsole", "ChipAtemSettings")),
+            $"the pool on with no ATEM set up: {Chips()}");
+        h.Picture(console.ChipsArea, "a078-chips-no-atem-set-up");
+
         // 3: USB, no ATEM on this PC
         await Use(h, atem, new AtemSettings(AtemMode.Usb));
         var (usb, usbWorst) = await Watch(h, () => pool.Status.State is AtemStillState.NotConnected or AtemStillState.SdkMissing or AtemStillState.SdkIncompatible
@@ -105,10 +114,14 @@ internal static class MediaPoolChecks
         await Use(h, atem, new AtemSettings(AtemMode.Network, NoOneThere));
         var (net, netWorst) = await Watch(h, () => false, 12000); // (the SDK's connect has 10 s)
         bool told = pool.Status.State is AtemStillState.NotConnected or AtemStillState.SdkMissing or AtemStillState.SdkIncompatible
-            && Told() && console.AtemChip.IsVisible;
+            && Told() && console.AtemChip is { IsVisible: true, State: ChipState.Problem };
         h.Check(told && netWorst < 250,
             $"4 network {NoOneThere}: {Chips()} ({pool.Status}; camera connection {ConnectionStatus(atem)}); the UI thread's longest wait {netWorst:0} ms");
         h.Picture(console.ChipsArea, "mediapool-network-row");
+        console.OpenChip(console.KeyChip);
+        await h.Settle(500);
+        if (console.ChipDetail is { IsOpen: true, Child: FrameworkElement open }) h.Picture(open, "a078-pool-chip-detail");
+        console.ChipDetail.IsOpen = false;
 
         // 5: on and off air (what F6 and the switch call) with no ATEM
         var clock = Stopwatch.StartNew();

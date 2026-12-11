@@ -32,6 +32,7 @@ internal static partial class Program
         {
             await A077SlidesRowOn(form); // a077: off at first; on for the a066 and a076 checks
             await LiveViewChecks(form);
+            await A078FailedDrawings(form);
             await A077SlidesRowOff(form);
         }
         finally

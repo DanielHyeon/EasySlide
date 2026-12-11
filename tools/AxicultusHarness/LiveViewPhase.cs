@@ -49,6 +49,7 @@ internal static partial class Program
         {
             await A077SlidesRowOn(); // (off by default since a077)
             await LiveViewPhaseChecks();
+            await A078Pictures();
             await A077SlidesRowOff();
         }
         finally { _vm.PropertyChanged -= WatchTab; }
