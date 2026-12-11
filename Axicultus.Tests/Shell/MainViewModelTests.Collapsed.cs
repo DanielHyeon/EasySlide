@@ -166,6 +166,7 @@ public partial class MainViewModelTests
         sut.SelectedItem = sut.Queue[1];
         sut.NextStripHeading.Should().Be(UiText.Get("MainWindow", "NextLabel") + $" · 2/{sut.Queue.Count}");
         sut.NextSendButtonText.Should().Be(UiText.Get("MainWindow", "NextSendButton"));
+        sut.NextSendButtonIcon.Should().Be("next");
         // a077: the item settings panel says what its text is of
         sut.ItemSettingsHeading.Should().Be(UiText.Format("MainWindow", "SettingsHeadNext", sut.Queue[1].Title));
 
@@ -173,6 +174,7 @@ public partial class MainViewModelTests
 
         sut.NextStripHeading.Should().Be(UiText.Get("MainWindow", "NowLiveLabel") + $" · 2/{sut.Queue.Count}");
         sut.NextSendButtonText.Should().Be(UiText.Get("MainWindow", "SendAgainButton"));
+        sut.NextSendButtonIcon.Should().Be("arrow_repeat_1");
         sut.ItemSettingsHeading.Should().Be(UiText.Format("MainWindow", "SettingsHeadLive", sut.Queue[1].Title));
     }
 

@@ -28,6 +28,10 @@ public class ModernIconSourceTests
     [InlineData("panel_right_contract")]
     [InlineData("panel_right_expand")]
     [InlineData("pin")]
+    [InlineData("previous")] // a079: the next strip's send buttons
+    [InlineData("next")]
+    [InlineData("arrow_repeat_1")]
+    [InlineData("image")] // and the live picture's
     public void TheLiveViewToggleIconsRenderAt16And20(string name)
     {
         foreach (int size in new[] { 16, 20 })

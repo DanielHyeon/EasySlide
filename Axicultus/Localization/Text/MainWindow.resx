@@ -452,7 +452,7 @@
   <data name="NextSendButton" xml:space="preserve"><value>Send next (F11)</value></data>
   <data name="SettingsHeadNext" xml:space="preserve"><value>Send next (F11) · {0}</value></data>
   <data name="SettingsHeadLive" xml:space="preserve"><value>Live now · {0}</value></data>
-  <data name="PreviousSendButton" xml:space="preserve"><value>◂ Send previous (Shift+F11)</value></data>
+  <data name="PreviousSendButton" xml:space="preserve"><value>Send previous (Shift+F11)</value></data>
   <data name="SendWaysTip" xml:space="preserve"><value>Other ways to send</value></data>
   <data name="EditItemTip" xml:space="preserve"><value>Edit this item</value></data>
   <data name="ItemSettingsPeekTip" xml:space="preserve"><value>Open the item settings over the live view (pin them: Ctrl+])</value></data>

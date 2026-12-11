@@ -128,7 +128,23 @@ public class MainWindowCollapsedTests
             ((string?)Named(button).Attribute("Height")).Should().Be("26");
             ((string?)Named(button).Attribute("VerticalAlignment")).Should().Be("Center");
         }
-        ((string?)Named("nextSend").Attribute("Content")).Should().Be("{Binding NextSendButtonText}");
+        // a079: previous, next, its other ways, the picture and the words from the left; the two that send are icons of one
+        // size (what they do in the tooltip and the name), wider apart than any other two; next has the accent's border.
+        var parts = strip.Elements().Single(e => e.Name.LocalName == "DockPanel").Elements().ToList();
+        parts.Take(4).Should().Equal(Named("previousSend"), Named("nextSend"), Named("nextSendWays"), Named("nextThumb"));
+        parts.Take(4).Should().OnlyContain(e => (string?)e.Attribute("DockPanel.Dock") == "Left");
+        foreach (var button in new[] { "previousSend", "nextSend" })
+        {
+            ((string?)Named(button).Attribute("Width")).Should().Be("44");
+            ((string?)Named(button).Attribute("ToolTip")).Should().NotBeNullOrEmpty().And.Be((string?)Named(button).Attribute("AutomationProperties.Name"));
+            Named(button).Attribute("Content").Should().BeNull("an icon, no words");
+        }
+        ((string?)Named("nextSend").Attribute("ToolTip")).Should().Be("{Binding NextSendButtonText}");
+        Named("nextSend").Elements().Single().Attribute("Icon")!.Value.Should().Be("{Binding NextSendButtonIcon}");
+        Named("previousSend").Elements().Single().Attribute("Icon")!.Value.Should().Be("previous");
+        Named("nextSend").Attribute("BorderBrush")!.Value.Should().Contain("Brush.Accent.Primary");
+        int Right(string name) => int.Parse(((string?)Named(name).Attribute("Margin") ?? "0,0,0,0").Split(',')[2]);
+        Right("previousSend").Should().Be(20).And.BeGreaterThan(Right("nextSend")).And.BeGreaterThan(Right("nextSendWays"));
         Named("nextHeading").ToString().Should().Contain("IsPreviewItemInOutput").And.Contain("Brush.Live.Active").And.Contain("Bold");
         Named("nextThumb").ToString().Should().NotContain("IsNextSlidesShown", "a076: shown also while the slides show (operator 2026-12-10)");
         // The title's tooltip formats its text in a TextBlock (a StringFormat on ToolTip, an Object, failed: Binding Error 28).

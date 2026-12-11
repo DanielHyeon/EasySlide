@@ -96,10 +96,10 @@ public partial class FrmMain
     // A 16 DIP Fluent icon (design D18) in the system's text colour; its glyph when the icon cannot be drawn.
     private static void SetIcon(Button button, (string Icon, string Fallback) icon) => SetIcon(button, icon.Icon, icon.Fallback);
 
-    private static void SetIcon(Button button, string icon, string fallback)
+    private static void SetIcon(Button button, string icon, string fallback, int dip = 16)
     {
         button.Tag = (icon, fallback);
-        button.Image = ModernIcons.Get(icon, ModernIconStyle.Regular, button.LogicalToDeviceUnits(16), SystemColors.ControlText);
+        button.Image = ModernIcons.Get(icon, ModernIconStyle.Regular, button.LogicalToDeviceUnits(dip), SystemColors.ControlText);
         button.Text = button.Image == null ? fallback : "";
     }
 
@@ -320,17 +320,20 @@ public partial class FrmMain
         _nextThumb = new PictureBox { Name = "nextThumb", Dock = DockStyle.Left, SizeMode = PictureBoxSizeMode.Zoom }; // (no picture yet, or none: the strip's own background)
         // Two lines: "Next · 2/5" (or "Live now · 2/5" in the live colour) over the title.
         _nextHead = new Label { Name = "nextHead", Dock = DockStyle.Top, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.BottomLeft, Padding = new Padding(side, 0, 0, 0) };
-        _nextTitle = new Label { Name = "nextTitle", Dock = DockStyle.Fill, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.TopLeft, Padding = new Padding(side, 0, 0, 0) };
-        // a073 D7: the preview slide's position right of the title (the kind and status in the title's tooltip).
-        _nextPosition = new Label { Name = "nextPosition", Dock = DockStyle.Right, AutoSize = true, UseMnemonic = false, Padding = new Padding(side, 0, 0, 0) };
+        _nextTitle = new Label { Name = "nextTitle", AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.TopLeft, Padding = new Padding(side, 0, 0, 0) };
+        // a073 D7: the preview slide's position right after the title (the kind and status in the title's tooltip).
+        _nextPosition = new Label { Name = "nextPosition", AutoSize = true, UseMnemonic = false, Padding = new Padding(side, 0, 0, 0) };
         var titleRow = new Panel { Name = "nextTitleRow", Dock = DockStyle.Fill };
         titleRow.Controls.AddRange([_nextTitle, _nextPosition]);
+        titleRow.Resize += (_, _) => PlaceNextTitle();
         _nextText = new Panel { Name = "nextText", Dock = DockStyle.Fill };
         _nextText.Controls.AddRange([titleRow, _nextHead]);
         _nextText.Resize += (_, _) => _nextHead.Height = _nextText.ClientSize.Height / 2;
-        _nextSend = StripButton("nextSend", UiText.Get(nameof(FrmMain), "NextSendButton"));
+        _nextSend = SendButton("nextSend", "NextSendButton", "next", "▸");
+        _nextSend.FlatAppearance.BorderSize = LogicalToDeviceUnits(2);
+        _nextSend.FlatAppearance.BorderColor = IsModernUiActive ? ModernUiPalette.PreviewAccent : SystemColors.Highlight;
         _nextSend.Click += (_, _) => Guard("send the next item", () => Menu_PreviewGoLiveNext_Click(_nextSend, EventArgs.Empty));
-        _previousSend = StripButton("previousSend", UiText.Get(nameof(FrmMain), "PreviousSendButton"));
+        _previousSend = SendButton("previousSend", "PreviousSendButton", "previous", "◂");
         _previousSend.Click += (_, _) => Guard("send the previous item", SendPreviousItem);
         // The other ways to send (a073 D1): the Output menu's three items, under the F11 button.
         _nextSendWays = StripButton("nextSendWays", "\u25BE");
@@ -339,8 +342,9 @@ public partial class FrmMain
         _sendWaysMenu.Items.AddRange(SendWayItems());
         _nextSendWays.Click += (_, _) => _sendWaysMenu.Show(_nextSendWays, new Point(0, _nextSendWays.Height));
         Disposed += (_, _) => _sendWaysMenu.Dispose();
-        // (docked right in reverse: the ways button ends up right of F11)
-        _nextStrip.Controls.AddRange([_nextText, StripHost(_nextSend, DockStyle.Right), StripHost(_nextSendWays, DockStyle.Right), _nextThumb, StripHost(_previousSend, DockStyle.Left)]);
+        // a079, from the left (docked in reverse): previous, next and its other ways, the picture, the words. Wider between
+        // the two that send than anywhere else: a near miss must not send the wrong item.
+        _nextStrip.Controls.AddRange([_nextText, _nextThumb, StripHost(_nextSendWays, side + pad), StripHost(_nextSend, LogicalToDeviceUnits(2)), StripHost(_previousSend, LogicalToDeviceUnits(20))]);
         SizeNextStrip();
         // a073 D3: under the whole output column, so it shows under the caption tab (F2) as well.
         splitContainer2.Panel2.Controls.Add(_nextStrip);
@@ -369,14 +373,54 @@ public partial class FrmMain
         };
     }
 
-    private static Panel StripHost(Button button, DockStyle dock)
+    // a079: the strip's send buttons, one size whatever they say: an icon, the words and the key in its tooltip and name.
+    private Button SendButton(string name, string tip, string icon, string fallback)
     {
-        var host = new Panel { Name = button.Name + "Host", Dock = dock };
+        var button = new Button
+        {
+            Name = name, FlatStyle = FlatStyle.Flat, UseMnemonic = false, Size = new Size(LogicalToDeviceUnits(44), LogicalToDeviceUnits(26)),
+            BackColor = SystemColors.Window,
+        };
+        button.FlatAppearance.BorderColor = IsModernUiActive ? ModernUiPalette.NextSlide : SystemColors.ControlDark;
+        button.FlatAppearance.MouseOverBackColor = button.FlatAppearance.MouseDownBackColor = SystemColors.ControlLight;
+        SetSendButton(button, tip, icon, fallback);
+        button.DpiChangedAfterParent += (_, _) => Redraw();
+        button.SystemColorsChanged += (_, _) => Redraw();
+        return button;
+
+        void Redraw()
+        {
+            var (kept, text) = ((string, string))button.Tag;
+            SetIcon(button, kept, text, SendIconSize);
+        }
+    }
+
+    private const int SendIconSize = 18;
+
+    private void SetSendButton(Button button, string tip, string icon, string fallback)
+    {
+        SetIcon(button, icon, fallback, SendIconSize);
+        SetTip(button, tip);
+    }
+
+    // A strip button in the middle of the strip's height, with the gap to what comes after it.
+    private static Panel StripHost(Button button, int gap)
+    {
+        var host = new Panel { Name = button.Name + "Host", Dock = DockStyle.Left };
         host.Controls.Add(button);
-        host.Width = button.Width; // (sized by AutoSize once it has a parent: the host was 0 wide and hid it)
+        host.Width = button.Width + gap; // (sized by AutoSize once it has a parent: the host was 0 wide and hid it)
         host.Resize += (_, _) => button.Top = (host.ClientSize.Height - button.Height) / 2;
-        button.SizeChanged += (_, _) => host.Width = button.Width;
+        button.SizeChanged += (_, _) => host.Width = button.Width + gap;
         return host;
+    }
+
+    // The slide's position right after the title; with too little room the title gives way (an ellipsis).
+    private void PlaceNextTitle()
+    {
+        var row = _nextTitle.Parent.ClientSize;
+        int width = Math.Clamp(_nextTitle.GetPreferredSize(Size.Empty).Width + LogicalToDeviceUnits(2), 0, Math.Max(0, row.Width - _nextPosition.Width));
+        _nextTitle.Bounds = new Rectangle(0, 0, width, row.Height);
+        _nextPosition.Location = new Point(width, 0);
     }
 
     // 56 DIP, the thumbnail 16:9 of its height (shown also while the next item's slides show: a076, operator 2026-12-10).
@@ -424,9 +468,10 @@ public partial class FrmMain
         string slide = NextSlidePosition(preview.CurSlide, preview.TotalSlides);
         _nextPosition.Text = slide;
         _nextPosition.ForeColor = IsModernUiActive ? ModernUiPalette.TextSecondary : SystemColors.GrayText;
-        toolTip1.SetToolTip(_nextTitle, preview.ItemID == "" ? null : $"{NextKindText(preview.Type)} · "
+        PlaceNextTitle();
+        toolTip1.SetToolTip(_nextTitle, preview.ItemID == "" ? null : $"{_nextTitle.Text}{Environment.NewLine}{NextKindText(preview.Type)} · "
             + (slide == "" ? UiText.Get(nameof(FrmMain), "PanelSelected") : UiText.Format(nameof(FrmMain), "PanelSelectedAt", slide)));
-        _nextSend.Text = UiText.Get(nameof(FrmMain), live ? "SendAgainButton" : "NextSendButton");
+        SetSendButton(_nextSend, live ? "SendAgainButton" : "NextSendButton", live ? "arrow_repeat_1" : "next", live ? "↻" : "▸");
         _nextSend.Enabled = preview.ItemID != "";
         RefreshStripPicture(preview);
     }
