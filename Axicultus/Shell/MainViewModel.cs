@@ -992,7 +992,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool HasPreviewLyricsText => !string.IsNullOrWhiteSpace(PreviewLyricsText);
 
     public string PreviewNavigationPositionLabel
-        => PreviewItem is null
+        => PreviewItem is null || IsPowerPointItem(PreviewItem) && !PreviewDeckRead
             ? string.Empty
             : ComputePositionLabel(
                 PreviewItem with { LyricsPageIndex = LyricsPageIndex },
@@ -1014,10 +1014,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    // (a078: while another deck is read PowerPoint still holds the last one's slide: not this item's picture)
+    // a078: while another deck is read PowerPoint still holds the last one's slide and count: not this item's.
+    private bool PreviewDeckRead => string.Equals(PowerPoint.LoadedContentPath, PreviewItem?.ContentPath, StringComparison.OrdinalIgnoreCase);
+
     public ImageSource? PreviewVisualSource
         => PreviewItem is not null && IsPowerPointItem(PreviewItem)
-            ? string.Equals(PowerPoint.LoadedContentPath, PreviewItem.ContentPath, StringComparison.OrdinalIgnoreCase) ? PowerPoint.PreviewImage : null
+            ? PreviewDeckRead ? PowerPoint.PreviewImage : null
             : PreviewItem?.PreviewSource;
 
     public Rendering.ImageFillMode PreviewVisualFillMode

@@ -132,7 +132,7 @@ internal static partial class Program
         await Exec("StopLiveCommand", null, 1500);
     }
 
-    private const double A078RowLimit = 25;
+    private const double A078RowLimit = 4; // (a078-base-wpf1: a whole slide 0.0, a cut one 16 or more)
 
     // Each picture the window draws from picking deck B until its slide is there.
     private static async Task A078DeckBeingRead()
@@ -157,7 +157,8 @@ internal static partial class Program
         SaveElementPicture((FrameworkElement)_main.FindName("nextStrip"), "a078-deck-a.png");
         var thumbsOfA = _vm.PowerPoint.Thumbnails.ToList();
 
-        int frames = 0, wrong = 0, wrongThumbs = 0;
+        int frames = 0, wrong = 0, wrongThumbs = 0, wrongCount = 0;
+        var position = (TextBlock)_main.FindName("nextPosition");
         var watched = Stopwatch.StartNew();
         _vm.SelectedItem = b;
         while (!Read(b) && watched.ElapsedMilliseconds < 90_000)
@@ -166,6 +167,7 @@ internal static partial class Program
             if (Read(b)) break;
             frames++;
             if (picture.IsVisible) wrong++;
+            if (position.Text.Length > 0) wrongCount++;
             if (((ItemsControl)_main.FindName("nextSlides")).Items.OfType<object>().Any(item => thumbsOfA.Contains(item))) wrongThumbs++;
             if (frames == 1) SaveElementPicture((FrameworkElement)_main.FindName("nextStrip"), "a078-deck-b-being-read.png");
             await Task.Delay(15);
@@ -175,9 +177,9 @@ internal static partial class Program
         await Settle(800);
         bool shownB = picture.IsVisible && StripPictureShown(out _);
         SaveElementPicture((FrameworkElement)_main.FindName("nextStrip"), "a078-deck-b-read.png");
-        A078(first && shownA && frames > 0 && wrong == 0 && wrongThumbs == 0 && titled && shownB,
+        A078(first && shownA && frames > 0 && wrong == 0 && wrongThumbs == 0 && wrongCount == 0 && titled && shownB,
             $"'{a.Title}' shown ({shownA}), then '{b.Title}' picked: read in {took} ms, {frames} frame(s) seen meanwhile, {wrong} with a picture in the strip beside its title, " +
-            $"{wrongThumbs} with the last deck's thumbnails; its own picture then shown by itself ({shownB})");
+            $"{wrongThumbs} with the last deck's thumbnails, {wrongCount} with its slide count; its own picture then shown by itself ({shownB})");
     }
 
     // A slide marked as not drawn (as the drawing's failure marks it): while the others are drawn, and in the cache.

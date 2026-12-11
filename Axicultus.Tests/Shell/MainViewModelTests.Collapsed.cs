@@ -65,6 +65,7 @@ public partial class MainViewModelTests
         sut.SelectedItem = new LiveQueueItem("ppt:a", "Deck A", LiveItemKinds.PowerPoint) { ContentPath = "deckA.pptx" };
         sut.HasNextPicture.Should().BeTrue();
         var slideOfA = sut.PreviewVisualSource;
+        sut.PreviewNavigationPositionLabel.Should().Be("1/3");
 
         render.Held = new();
         bool? shown = null; // what the window's binding reads when it is told
@@ -73,6 +74,7 @@ public partial class MainViewModelTests
         sut.PreviewPanelTitleText.Should().Contain("Deck B");
         shown.Should().BeFalse("deck B has no picture yet, and deck A's is not its");
         sut.PreviewVisualSource.Should().BeNull();
+        sut.PreviewNavigationPositionLabel.Should().BeEmpty("nor deck A's slide count");
 
         var held = render.Held;
         render.Held = null;
@@ -80,6 +82,7 @@ public partial class MainViewModelTests
         await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready);
         shown.Should().BeTrue("deck B's own slide is ready");
         sut.PreviewVisualSource.Should().NotBeNull().And.NotBeSameAs(slideOfA);
+        sut.PreviewNavigationPositionLabel.Should().Be("1/3");
     }
 
     private sealed class HeldDeckRender : IPowerPointRenderService
