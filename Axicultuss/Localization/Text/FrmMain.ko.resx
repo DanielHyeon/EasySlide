@@ -7,7 +7,7 @@
   <data name="Ind_HeadFirstScreen.Text" xml:space="preserve"><value>첫 화면에만 머리글</value></data>
   <data name="IndradioButtonInfo.Text" xml:space="preserve"><value>정보</value></data>
   <data name="IndradioButtonFormat.Text" xml:space="preserve"><value>서식</value></data>
-  <data name="IndradioButtonText.Text" xml:space="preserve"><value>텍스트</value></data>
+  <data name="IndradioButtonText.Text" xml:space="preserve"><value>미리보기</value></data>
   <data name="Ind_HeadAllTitles.Text" xml:space="preserve"><value>모든 머리글 표시</value></data>
   <data name="Ind_Region.ToolTipText" xml:space="preserve"><value>영역 텍스트 표시</value></data>
   <data name="Ind_ShowRegion1.Text" xml:space="preserve"><value>영역 1만</value></data>

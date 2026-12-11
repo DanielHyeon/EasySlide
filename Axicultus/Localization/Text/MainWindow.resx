@@ -207,7 +207,7 @@
   <data name="Loop" xml:space="preserve"><value>Loop</value></data>
   <data name="MediaFolder" xml:space="preserve"><value>Media folder</value></data>
   <data name="SessionNotes" xml:space="preserve"><value>Session notes</value></data>
-  <data name="ViewTextTip" xml:space="preserve"><value>View text</value></data>
+  <data name="ItemPreviewTab" xml:space="preserve"><value>Preview</value></data>
   <data name="Set" xml:space="preserve"><value>Set</value></data>
   <data name="FormatSettingsTip" xml:space="preserve"><value>Format settings</value></data>
   <data name="Info" xml:space="preserve"><value>Info</value></data>

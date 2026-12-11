@@ -109,6 +109,22 @@ public class MainWindowCollapsedTests
         rail.Descendants().Any(e => (string?)e.Attribute(X + "Name") == "itemSettingsRailTitle").Should().BeTrue();
     }
 
+    // a079: "미리보기" (Preview), as the worship order marks the item, not "텍스트": the tab shows a deck's slides too. One resource for the tab and the rail's button.
+    [Fact]
+    public void TheFirstTab_IsCalledPreview_FromOneResource()
+    {
+        const string word = "{loc:Text MainWindow.ItemPreviewTab}";
+        var tab = Named("IndradioButtonText");
+        ((string?)tab.Attribute("Content"), (string?)tab.Attribute("ToolTip"), (string?)tab.Attribute("AutomationProperties.Name")).Should().Be((word, word, word));
+        var rail = Named("itemSettingsRailText");
+        ((string?)rail.Attribute("ToolTip"), (string?)rail.Attribute("AutomationProperties.Name")).Should().Be((word, word));
+        Word("MainWindow.ko.resx").Should().Be("미리보기");
+        Word("MainWindow.resx").Should().Be("Preview");
+
+        static string Word(string file) => XDocument.Load(Path.Combine(Root(), "Axicultus", "Localization", "Text", file)).Descendants("data")
+            .Single(e => (string?)e.Attribute("name") == "ItemPreviewTab").Element("value")!.Value;
+    }
+
     [Fact]
     public void Collapsed_ThePeek_LiesOverTheLiveArea_AndThePagesShowPinnedOrPeeking()
     {

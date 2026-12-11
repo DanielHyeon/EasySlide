@@ -2791,7 +2791,7 @@
                             <Button x:Name="itemSettingsRailText" Tag="Text" Focusable="False"
                                     Style="{StaticResource ClassicOperatorStripButton}" Width="28" Height="28" Margin="0,2"
                                     BorderThickness="1" BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}"
-                                    ToolTip="{loc:Text MainWindow.Text}" AutomationProperties.Name="{loc:Text MainWindow.Text}">
+                                    ToolTip="{loc:Text MainWindow.ItemPreviewTab}" AutomationProperties.Name="{loc:Text MainWindow.ItemPreviewTab}">
                                 <controls:FrmIcon Icon="slide_text" Width="16" Height="16" />
                             </Button>
                             <Button x:Name="itemSettingsRailFormat" Tag="Format" Focusable="False"
@@ -2894,9 +2894,9 @@
                                           IsChecked="{Binding IsPreviewTextMode, Mode=OneWay}"
                                           Style="{StaticResource ClassicOperatorStripTextToggleButton}"
                                           MinWidth="34"
-                                          Content="{loc:Text MainWindow.Text}"
-                                          ToolTip="{loc:Text MainWindow.ViewTextTip}"
-                                          AutomationProperties.Name="Preview Text 모드" />
+                                          Content="{loc:Text MainWindow.ItemPreviewTab}"
+                                          ToolTip="{loc:Text MainWindow.ItemPreviewTab}"
+                                          AutomationProperties.Name="{loc:Text MainWindow.ItemPreviewTab}" />
                             <ToggleButton x:Name="IndradioButtonFormat"
                                           Tag="IndradioButtonFormat"
                                           Command="{Binding ShowPreviewFormatModeCommand}"

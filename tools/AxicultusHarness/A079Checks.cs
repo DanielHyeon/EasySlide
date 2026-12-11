@@ -259,6 +259,10 @@ internal static partial class Program
                 && At("ClassicSourcePane") == order && At("itemSettingsToggle") == fold,
             $"worship order {order}{(squeezed ? " (squeezed)" : "")} | item settings {panel} | live {live}; folded: worship order {foldedOrder}, rail {rail}, live {foldedLive}; the fold icon at {fold}, the unfold icon at {unfold}; " +
             $"pressed again all as before ({At("ItemSettingsPanel")}, {At("OutputColumnHost")}, worship order {At("ClassicSourcePane")}), not floating ({!_vm.IsPeekOpen})");
+        string word = UiText.Get("MainWindow", "ItemPreviewTab");
+        var tabs = new[] { "IndradioButtonText", "IndradioButtonFormat", "IndradioButtonInfo" }.Select(name => Part<ToggleButton>(name)).ToArray();
+        A079(Equals(tabs[0].Content, word) && Equals(Part<Button>("itemSettingsRailText").ToolTip, word) && tabs.All(tab => At("ItemSettingsPanel").Contains(At(tab)) && tab.ActualWidth >= tab.DesiredSize.Width - tab.Margin.Left - tab.Margin.Right - .5),
+            $"the first tab and the rail's button say '{word}'; the tabs: {string.Join("; ", tabs.Select(tab => $"'{tab.Content}' {At(tab)}"))}");
         Push("itemSettingsToggle");
         await Settle(500);
         foldedLive = At("OutputColumnHost");

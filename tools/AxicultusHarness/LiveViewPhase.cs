@@ -108,7 +108,7 @@ internal static partial class Program
                 && Named<FrameworkElement>("IndradioButtonText").IsVisible && Named<FrameworkElement>("IndradioButtonFormat").IsVisible && Named<FrameworkElement>("IndradioButtonInfo").IsVisible
                 && !panelTexts.Any(t => t.Contains("검사기", StringComparison.Ordinal)) && Named<FrameworkElement>("nextStrip").IsVisible
                 && Named<FrameworkElement>("nextSlidesScroll").IsVisible,
-            $"default: the panel expanded ({panelBody.ActualWidth:0} DIP) with 텍스트·서식·정보 and no 검사기, no preview column, the next slides and strip shown");
+            $"default: the panel expanded ({panelBody.ActualWidth:0} DIP) with 미리보기·서식·정보 and no 검사기, no preview column, the next slides and strip shown");
         Check(Equals(panelToggle.ToolTip, toggleTip) && AutomationProperties.GetName(panelToggle) == toggleTip
                 && Equals(panelRail.ToolTip, expandTip) && AutomationProperties.GetName(panelRail) == expandTip
                 && Named<MenuItem>("Menu_ItemSettingsPanel").IsChecked && _main.FindName("Menu_PreviewPane") is null,

@@ -269,6 +269,21 @@ internal static partial class Program
         A079(openOk && foldedOk && foldAt == unfoldAt && form.ItemSettingsShown && !form.PeekOpen && panel.Width == width && OnScreen(fold) == foldAt && OnScreen(live) == liveAt && main.Panel1.Width == listColumn,
             $"worship list | item settings | live: {open}; folded: {folded}; the fold icon at {foldAt}, the unfold icon at {unfoldAt}; pressed again the panel is back, " +
             $"{panel.Width} px (was {width}), not floating ({!form.PeekOpen}), the live column {OnScreen(live)}; the worship list's column {main.Panel1.Width} (was {listColumn})");
+        // The first tab's word, and its row whole with the word of either language.
+        var tabs = new[] { "IndradioButtonText", "IndradioButtonFormat", "IndradioButtonInfo" }.Select(name => Field<RadioButton>(form, name)!).ToArray();
+        string word = tabs[0].Text, railTip = Field<ToolTip>(form, "toolTip1")!.GetToolTip(rail.Controls.Find("itemSettingsRailText", true).Single()) ?? "";
+        var rows = new List<string>();
+        bool tabsWhole = true;
+        foreach (string text in new[] { "Preview", word })
+        {
+            tabs[0].Text = text;
+            await Settle(200);
+            tabsWhole &= tabs.All(tab => OnScreen(panel).Contains(OnScreen(tab)) && tab.Width >= TextRenderer.MeasureText(tab.Text, tab.Font).Width)
+                && OnScreen(tabs[0]).Right <= OnScreen(tabs[1]).Left && OnScreen(tabs[1]).Right <= OnScreen(tabs[2]).Left;
+            rows.Add(string.Join(" ", tabs.Select(tab => $"'{tab.Text}' {tab.Bounds}")));
+            GalleryCrop(form, Field<Panel>(form, "_settingsTabs")!, "crop-tabs-" + (text == word ? "ko" : "en"), "a079: the item settings' tabs twice their size");
+        }
+        A079(word == "미리보기" && railTip == word && tabsWhole, $"the first tab says '{word}', the rail's button '{railTip}'; the row in {OnScreen(panel).Width} px: {string.Join("; ", rows)}");
         Press(fold);
         await Settle(400);
         liveAt = OnScreen(live);
