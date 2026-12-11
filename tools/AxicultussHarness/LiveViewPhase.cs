@@ -34,6 +34,8 @@ internal static partial class Program
             await LiveViewChecks(form);
             await A079Columns(form);
             await A079LivePicture(form);
+            await A079SameAsOutput(form);
+            await A079Picks(form);
             await A078FailedDrawings(form);
             await A077SlidesRowOff(form);
         }

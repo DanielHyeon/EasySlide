@@ -59,6 +59,7 @@ internal static partial class Program
         await GalleryCaptions(form);
         await A079Kinds(form);
         await A079Windows(form);
+        await A079SameAsOutput(form);
         await A079Picks(form); // (the copy's own list: every kind)
 
         var bible = Gf.BibleVersions.Count > 0 ? Gf.BibleVersions[0] : null;

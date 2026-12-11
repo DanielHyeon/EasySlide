@@ -115,6 +115,64 @@ internal static partial class Program
         return Hash(bitmap);
     }
 
+    // The large picture against the output of the same slide, sent, shrunk to the same size: the same picture, the text as far
+    // from the left edge. The first rows of each kind, their first and last slide; both saved side by side.
+    private static async Task A079SameAsOutput(FrmMain form)
+    {
+        Stage("a079 same as the output");
+        var order = Field<ListView>(form, "WorshipListItems")!;
+        var thumb = Field<PictureBox>(form, "_nextThumb")!;
+        var output = Field<ImageTransitionControl>(form, "OutputScreen")!;
+        form.SetItemSettingsShown(true);
+        EnsureGalleryDir();
+        // How far in the text starts, in % of the width: the first column with ink away from the middle colour.
+        static double Margin(Bitmap picture)
+        {
+            Color ground = picture.GetPixel(picture.Width / 2, picture.Height - picture.Height / 12);
+            for (int x = 1; x < picture.Width - 1; x++)
+                for (int y = 1; y < picture.Height - 1; y++)
+                {
+                    Color at = picture.GetPixel(x, y);
+                    if (Math.Abs(at.R - ground.R) + Math.Abs(at.G - ground.G) + Math.Abs(at.B - ground.B) > 200) return 100.0 * x / picture.Width;
+                }
+            return -1;
+        }
+        var rows = order.Items.Cast<ListViewItem>().Where(item => item.SubItems.Count > 1 && item.SubItems[1].Text is { Length: > 1 } id && id[0] is 'D' or 'B' or 'T')
+            .GroupBy(item => item.SubItems[1].Text[0]).SelectMany(kind => kind.Take(3)).ToList();
+        foreach (var item in rows)
+        {
+            string id = item.SubItems[1].Text;
+            order.SelectedItems.Clear();
+            item.Selected = item.Focused = true;
+            Mouse(order, "OnMouseUp", 1, item.Bounds.X + 4, item.Bounds.Y + 2);
+            if (!await Until(() => Gf.PreviewItem.Type + Gf.PreviewItem.ItemID == id && Gf.PreviewItem.TotalSlides > 0, 5000)) { A079(false, $"'{item.Text}' did not load"); continue; }
+            foreach (int slide in new[] { 1, Gf.PreviewItem.TotalSlides }.Distinct())
+            {
+                Gf.PreviewItem.CurSlide = slide;
+                form.MoveToSlide(Gf.PreviewItem, KeyDirection.Refresh);
+                form.CopyPreviewToOutput();
+                await Settle(1500);
+                if (thumb.Image is not Bitmap large || output.NewCombinedImage is not Image sent) { A079(false, $"'{item.Text}' slide {slide}: no picture"); continue; }
+                using var shrunk = FrmMain.Shrunk(sent, large.Size);
+                long sum = 0;
+                for (int y = 0; y < large.Height; y++)
+                    for (int x = 0; x < large.Width && x < shrunk.Width; x++)
+                    {
+                        Color a = large.GetPixel(x, y), b = shrunk.GetPixel(x, Math.Min(y, shrunk.Height - 1));
+                        sum += Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
+                    }
+                double off = (double)sum / (3L * large.Width * large.Height), left = Margin(large), outputLeft = Margin(shrunk);
+                using (var both = new Bitmap(2 * large.Width + 10, large.Height))
+                {
+                    using (var g = Graphics.FromImage(both)) { g.Clear(Color.White); g.DrawImageUnscaled(large, 0, 0); g.DrawImageUnscaled(shrunk, large.Width + 10, 0); }
+                    both.Save(Path.Combine(_galleryDir, $"a079-same-{id[0]}{rows.IndexOf(item)}-{slide}.png"), System.Drawing.Imaging.ImageFormat.Png);
+                }
+                A079(Gf.OutputItem.CurSlide == slide && off < 4 && Math.Abs(left - outputLeft) < .6,
+                    $"'{item.Text}' ({id[0]}) slide {slide}: the large picture {large.Size} and the output of the same slide at that size {off:0.00} apart; the text starts {left:0.0} % in, the output's {outputLeft:0.0} %");
+            }
+        }
+    }
+
     // 2.7: the strip's picture and n/m are those of the preview's slide at once, however it was picked (a click in the list, the
     // keys, the slides row, a verse button), for each kind of item, with the slides row on and off; a slide not drawn yet
     // leaves the strip's background; turning the live slide of the same item leaves both; a send starts at that slide.
@@ -142,6 +200,13 @@ internal static partial class Program
             return Array.IndexOf(differences, off) + 1;
         }
         bool Shows(int slide) => Gf.PreviewItem.CurSlide == slide && position.Text == $"{slide}/{Gf.PreviewItem.TotalSlides}" && thumb.Image != null && Nearest(out double off) == slide && off < 12;
+        // (finer than Until's 250 ms: the flasher's tick is 600)
+        async Task<bool> Soon(Func<bool> done, int milliseconds)
+        {
+            var watch = Stopwatch.StartNew();
+            while (!done() && watch.ElapsedMilliseconds < milliseconds) await Task.Delay(10);
+            return done();
+        }
         void Go(int slide)
         {
             Gf.PreviewItem.CurSlide = slide;
@@ -160,8 +225,8 @@ internal static partial class Program
                     order.SelectedItems.Clear();
                     order.Items[i].Selected = order.Items[i].Focused = true;
                     Mouse(order, "OnMouseUp", 1, order.Items[i].Bounds.X + 4, order.Items[i].Bounds.Y + 2);
-                    await Until(() => Gf.PreviewItem.TotalSlides > 0, type == 'P' ? 60_000 : 2000);
-                    if (Gf.PreviewItem.TotalSlides >= 3) row = i;
+                    bool loaded = await Until(() => Gf.PreviewItem.Type + Gf.PreviewItem.ItemID == id && Gf.PreviewItem.TotalSlides > 0, type == 'P' ? 60_000 : 3000);
+                    if (loaded && Gf.PreviewItem.TotalSlides >= 3) row = i;
                 }
                 if (row < 0) { Log("A079", $"NOTE no {kind} of three slides or more in the copy's worship list"); continue; }
                 bool filled = await NextSlidesFilled(form, 120_000);
@@ -201,7 +266,7 @@ internal static partial class Program
                             await Until(() => Shows(Gf.PreviewItem.CurSlide), 3000);
                             var watch = Stopwatch.StartNew();
                             pick(slide);
-                            bool shown = await Until(() => Shows(slide), 3000);
+                            bool shown = await Soon(() => Shows(slide), 3000);
                             slowest = Math.Max(slowest, watch.ElapsedMilliseconds);
                             right &= shown;
                             int near = Nearest(out double off);
@@ -225,14 +290,15 @@ internal static partial class Program
                 form.CopyPreviewToOutput();
                 await Settle(500);
                 int sent = Gf.OutputItem.CurSlide;
+                double asSent = Field<ImageTransitionControl>(form, "OutputScreen")!.NewCombinedImage is Image output ? PictureDifference(pictures[2], output) : 255; // (what goes out looks like the picture)
                 Go(count);
                 await Until(() => Shows(count), 3000);
                 string picture = Hash(thumb.Image!);
                 form.MoveToSlide(Gf.OutputItem, KeyDirection.FirstOne);
                 form.MoveToSlide(Gf.OutputItem, KeyDirection.NextOne);
                 await Settle(1500);
-                A079(none && then && sent == 3 && Gf.OutputItem.CurSlide == 2 && Gf.PreviewItem.CurSlide == count && Shows(count) && Hash(thumb.Image!) == picture,
-                    $"{kind}: slide 3 not drawn yet leaves the background beside '3/{count}' ({none}), then its picture ({then}); sent, the output starts at slide {sent}; " +
+                A079(none && then && sent == 3 && asSent < 6 && Gf.OutputItem.CurSlide == 2 && Gf.PreviewItem.CurSlide == count && Shows(count) && Hash(thumb.Image!) == picture,
+                    $"{kind}: slide 3 not drawn yet leaves the background beside '3/{count}' ({none}), then its picture ({then}); sent, the output starts at slide {sent}, its picture {asSent:0.0} off the panel's; " +
                     $"slide {count} picked and the live one turned to {Gf.OutputItem.CurSlide}: the preview on {Gf.PreviewItem.CurSlide}, '{position.Text}', its picture the same ({Hash(thumb.Image!) == picture})");
             }
         }

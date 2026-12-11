@@ -492,6 +492,34 @@ internal static partial class Program
             $"apart {gap:0} DIP (next to ▾ {w.Left - n.Right:0}, to the picture {t.Left - w.Right:0}); '{previousTip}', '{nextTip}' {nextIcon}, '{againTip}' {againIcon}; {string.Join("; ", faults)}");
     }
 
+    // Each text on the strip, the panel's head and rail and the live title's band against what it stands on, as drawn: 4.5:1.
+    private static void A079TextOnBars(string theme)
+    {
+        var said = new List<string>();
+        bool readable = true;
+        foreach (var text in new[] { "nextStrip", "itemSettingsItemName", "liveBadge", "itemSettingsRail", "OutputHeaderFrame" }
+            .SelectMany(name => _main.FindName(name) is FrameworkElement part ? VisualDescendants(part).Prepend(part).OfType<TextBlock>() : [])
+            .Where(text => text.IsVisible && text.Text.Trim().Length > 0 && text.IsEnabled))
+        {
+            if (text.Foreground is not SolidColorBrush ink) continue;
+            Color? under = null;
+            for (DependencyObject? at = text; at != null && under == null; at = VisualTreeHelper.GetParent(at))
+                under = (at switch { Border b => b.Background, Panel p => p.Background, Control c => c.Background, _ => null }) is SolidColorBrush { Color.A: 255 } fill ? fill.Color : null;
+            if (under is not { } ground) continue;
+            double[] light = [.. new[] { Light(ink.Color), Light(ground) }.Order()];
+            double ratio = (light[1] + .05) / (light[0] + .05);
+            readable &= ratio >= 4.5;
+            said.Add($"'{(text.Text.Length > 14 ? text.Text[..14] : text.Text)}' {ink.Color} on {ground} {ratio:0.0}");
+        }
+        A079(readable && said.Count >= 4, $"{theme}: the text on the strip, the panel's head and rail and the live band at least 4.5:1: {string.Join("; ", said)}");
+
+        static double Light(Color colour)
+        {
+            static double Part(byte value) => value / 255.0 is var c && c <= .03928 ? c / 12.92 : Math.Pow((c + .055) / 1.055, 2.4);
+            return .2126 * Part(colour.R) + .7152 * Part(colour.G) + .0722 * Part(colour.B);
+        }
+    }
+
     // A part of the window twice its size, for the icons.
     private static void GalleryCrop(string part, string name, string note)
     {
@@ -562,6 +590,13 @@ internal static partial class Program
                 theme.ApplyTheme(colours);
                 await Idle(1200);
                 string name = colours.ToString().ToLowerInvariant();
+                A079TextOnBars(name);
+                _vm.IsItemSettingsPanelShown = false;
+                await Idle(600);
+                A079TextOnBars(name + ", the panel folded");
+                GalleryShot(_main, "MainWindow-a079-folded-" + name, "a079: the main window, the panel folded, " + name);
+                _vm.IsItemSettingsPanelShown = true;
+                await Idle(600);
                 GalleryShot(_main, "MainWindow-a079-" + name, "a079: the main window, " + name);
                 GalleryCrop("nextStrip", "crop-strip-" + name, "a079: the next strip twice its size, " + name);
                 GalleryCrop("OutputHeaderFrame", "crop-band-" + name, "a079: the live title's band twice its size, " + name);
