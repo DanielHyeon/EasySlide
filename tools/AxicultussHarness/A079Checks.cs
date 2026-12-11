@@ -231,7 +231,6 @@ internal static partial class Program
         var live = Field<SplitContainer>(form, "splitContainer2")!;
         var panel = Field<Panel>(form, "_settingsPanel")!;
         var rail = Field<Panel>(form, "_settingsRail")!;
-        var order = Field<ListView>(form, "WorshipListItems")!;
         var fold = Field<Button>(form, "_settingsToggle")!;
         var unfold = (Button)rail.Controls.Find("itemSettingsRailOpen", true).Single();
         if (form.CaptionTabShown) form.ShowCaptionTab(false);
@@ -239,8 +238,8 @@ internal static partial class Program
         await Settle(500);
         int width = panel.Width, listColumn = main.Panel1.Width;
         Rectangle foldAt = OnScreen(fold), liveAt = OnScreen(live);
-        string Places() => $"worship list to {OnScreen(order).Right}, panel {OnScreen(panel.Visible ? panel : rail)}, live {OnScreen(live)}, window to {OnScreen(form).Right}";
-        bool OrderIs(Control middle) => OnScreen(order).Right <= OnScreen(middle).Left && OnScreen(middle).Right <= OnScreen(live).Left && OnScreen(middle).Left == OnScreen(main.Panel2).Left
+        string Places() => $"worship list's column to {OnScreen(main.Panel1).Right}, panel {OnScreen(panel.Visible ? panel : rail)}, live {OnScreen(live)}, window to {OnScreen(form).Right}";
+        bool OrderIs(Control middle) => OnScreen(main.Panel1).Right <= OnScreen(middle).Left && OnScreen(middle).Right <= OnScreen(live).Left && OnScreen(middle).Left == OnScreen(main.Panel2).Left
             && OnScreen(live).Right == OnScreen(main.Panel2).Right && OnScreen(middle).Height == OnScreen(main.Panel2).Height;
         string open = Places();
         bool openOk = OrderIs(panel);
@@ -282,11 +281,12 @@ internal static partial class Program
         var refresh = typeof(FrmMain).GetMethod("RefreshNextStrip", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var tips = Field<ToolTip>(form, "toolTip1")!;
         string longTitle = string.Concat(Enumerable.Repeat("아주 긴 예배 항목의 제목 ", 30));
-        // (a deck whose picture never comes: the strip without a picture)
-        SongSettings Item(string name) => new() { Type = "P", ItemID = "P" + Path.Combine(Path.GetTempPath(), "a079-missing.pptx"), Title = name, TotalSlides = 12, CurSlide = 3 };
+        // (a deck whose picture never comes, at a slide no other deck left a picture of: the strip without a picture)
+        SongSettings Item(string name) => new() { Type = "P", ItemID = "P" + Path.Combine(Path.GetTempPath(), "a079-missing.pptx"), Title = name, TotalSlides = 99, CurSlide = 99 };
         var seen = new List<string>();
         var places = new HashSet<(Rectangle, Rectangle)>();
         var faults = new List<string>();
+        bool withoutPicture = false;
         string nextTip = "", againTip = "";
         (int, int) nextIcon = default, againIcon = default;
         (int, int) Ink(Button button) { if (button.Image == null) return default; using var icon = new Bitmap(button.Image); return (icon.Width, Hash(icon).GetHashCode()); }
@@ -299,6 +299,7 @@ internal static partial class Program
             if (!OnScreen(strip).Contains(OnScreen(previous)) || !OnScreen(strip).Contains(OnScreen(next)) || !OnScreen(strip).Contains(OnScreen(ways))) faults.Add(name + ": a button not whole in the strip");
             if (OnScreen(position).Right > OnScreen(strip).Right || position.Left != title.Right) faults.Add($"{name}: the position {OnScreen(position)} after the title {OnScreen(title)}");
             if (tips.GetToolTip(title) is not { } tip || !tip.Contains(item.Title)) faults.Add(name + ": the title's tooltip has not the whole title");
+            withoutPicture |= thumb.Image == null;
             seen.Add($"{name} (picture {thumb.Image != null}): {OnScreen(previous)} {OnScreen(next)}");
             if (name == "long") GalleryShot(form, "FrmMain-a079-strip-long-" + where, "a079: the strip with a long title and no picture, " + where);
         }
@@ -307,7 +308,7 @@ internal static partial class Program
         await Settle(300);
         int gap = OnScreen(next).Left - OnScreen(previous).Right, waysGap = OnScreen(ways).Left - OnScreen(next).Right, thumbGap = OnScreen(thumb).Left - OnScreen(ways).Right;
         bool order = OnScreen(previous).Right < OnScreen(next).Left && OnScreen(next).Right <= OnScreen(ways).Left && OnScreen(ways).Right <= OnScreen(thumb).Left;
-        A079(places.Count == 1 && faults.Count == 0 && order && gap is > 0 and < 40 && gap > waysGap && gap > thumbGap && previous.Size == next.Size && next.Width >= 40
+        A079(places.Count == 1 && faults.Count == 0 && withoutPicture && order && gap is > 0 and < 40 && gap > waysGap && gap > thumbGap && previous.Size == next.Size && next.Width >= 40
                 && previous.Text == "" && next.Text == "" && nextTip == "다음 송출 (F11)" && againTip == "다시 송출 (F11)" && nextIcon != againIcon && previous.AccessibleName == "이전 송출 (Shift+F11)"
                 && tips.GetToolTip(previous) == previous.AccessibleName && tips.GetToolTip(next) == next.AccessibleName,
             $"{where}, the strip: previous, next and its other ways, the picture from the left, the two icons of {next.Size} at one place: {string.Join("; ", seen)}; " +
@@ -504,9 +505,10 @@ internal static partial class Program
             form.CopyPreviewToOutput();
             await Until(() => Gf.OutputItem.ItemID == Gf.PreviewItem.ItemID, 60_000);
             await Settle(2500);
-            Press(button);
+            if (!PictureHidden(form)) Press(button);
             form.MoveToSlide(Gf.OutputItem, KeyDirection.LastOne);
             await Settle(1500);
+            bool hidden = PictureHidden(form);
             bool whole = LiveLineInView(form, out string how);
             string fault = LiveColumnFault(form);
             GalleryShot(form, "FrmMain-a079-hidden-" + name, $"a079: the live picture hidden, {kind} in the output");
@@ -515,7 +517,7 @@ internal static partial class Program
             bool shown = LiveLineInView(form, out string shownHow);
             string shownFault = LiveColumnFault(form);
             GalleryShot(form, "FrmMain-a079-shown-" + name, $"a079: the live picture shown again, {kind} in the output");
-            A079(whole && shown && fault == "" && shownFault == "", $"{kind}: hidden, the live line marked and in view ({how}){(fault == "" ? "" : "; " + fault)}; shown again ({shownHow}){(shownFault == "" ? "" : "; " + shownFault)}");
+            A079(hidden && !PictureHidden(form) && whole && shown && fault == "" && shownFault == "", $"{kind}: hidden, the live line marked and in view ({how}){(fault == "" ? "" : "; " + fault)}; shown again ({shownHow}){(shownFault == "" ? "" : "; " + shownFault)}");
         }
         try
         {
