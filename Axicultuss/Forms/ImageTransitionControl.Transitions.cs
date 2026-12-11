@@ -225,17 +225,13 @@ internal partial class ImageTransitionControl
 				if (ItemFirstShowing)
 				{
 					RefGo();
-					ItemFirstShowing = false;
 				}
 				// The transition is over: give back the work-space bitmap (picture size, ~8 MB at 1080p, ~33 MB at
 				// 4K) until the next one needs it. Its Graphics belonged to an earlier frame and is already disposed.
 				_workSpace?.Dispose();
 				_workSpace = null;
-				if (_alert.Running || _reference.Running)
-				{
-					_alert.EndIfComplete();
-					_reference.EndIfComplete();
-				}
+				_alert.EndIfComplete();
+				_reference.EndIfComplete();
 				ReLoadNewImage(e);
 				AddAlertTextToImage(e);
 				AddRefTextToImage(e);

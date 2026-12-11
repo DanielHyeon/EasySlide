@@ -777,6 +777,7 @@ internal partial class ImageTransitionControl : Control
 		public void Go(TransitionAction TransitionAction, bool InFirstShowing, bool ClearAll, bool DoActiveIndicator, bool LiveCamOnShow)
 		{
 			ItemFirstShowing = InFirstShowing || DoActiveIndicator;
+			_referenceDueAt = Timestamp();
 			LiveCamOnShowAtGo = LiveCamOnShow;
 			if (!CombineOnGo)
 			{
@@ -838,6 +839,10 @@ internal partial class ImageTransitionControl : Control
 				_activeTransitionType = (TransitionAction == TransitionAction.AsFade) ? TransitionTypes.Fade : _transitionType;
 				_currentPercentage = 0f;
 				_startTimestamp = Timestamp();
+				if (_activeTransitionType != TransitionTypes.None)
+				{
+					_referenceDueAt = _startTimestamp + (long)(_transitionTime.TotalSeconds * System.Diagnostics.Stopwatch.Frequency);
+				}
 			}
 			// Created stopped and started only once its callback can see it (tickState.Timer), so even a first
 			// Tick that comes at once can stop it at 100 %.

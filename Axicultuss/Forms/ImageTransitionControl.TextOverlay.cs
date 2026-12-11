@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Drawing;
 using System.Threading;
 using System.Windows.Forms;
@@ -123,7 +124,8 @@ namespace Axicultus;
 				_charPerSecond = _initialCharPerSecond;
 			}
 
-			public bool Running => _running;
+			// (the time is counted by Tick, painted or not: over, the box no longer runs though no paint has ended it yet)
+			public bool Running => _running && _overallPercentage < 100f;
 
 			public float OverallPercentage => _overallPercentage;
 
@@ -367,8 +369,8 @@ namespace Axicultus;
 				messageDuration = (float)text.Length / _charPerSecond;
 			}
 
-			/// <summary>Shows the box from the start and starts its timer. UI thread only.</summary>
-			public void Start()
+			/// <summary>Shows the box as it is at this time when it started at <paramref name="from"/> and starts its timer. UI thread only.</summary>
+			public void Start(long from)
 			{
 				// Dispose previous timer to prevent multiple timers running
 				_timer?.Dispose();
@@ -376,15 +378,15 @@ namespace Axicultus;
 				lock (_tickLock)
 				{
 					handle.Generation = ++_generation;
-					_overallPercentage = 0f;
-					_messagePercentage = 0f;
+					_overallPercentage = Progress(_transitionTime, from);
+					_messagePercentage = Progress(_messageTransitionTime, from);
 					// From the first pass: no gap or flashing left over from an earlier showing (RefGo restarts
 					// the same reference at each first showing without building it again).
 					_gapRunning = false;
 					_flashCount = 0;
 					_running = true;
-					_startTimestamp = Timestamp();
-					_messageStartTimestamp = Timestamp();
+					_startTimestamp = from;
+					_messageStartTimestamp = from;
 				}
 				// Created stopped and started only once its callback can see it (handle.Timer).
 				_timer = new System.Threading.Timer(Tick, handle, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
@@ -406,16 +408,8 @@ namespace Axicultus;
 					{
 						Expire();
 					}
-					_overallPercentage = Convert.ToSingle(100.0 / _transitionTime.TotalSeconds * SecondsSince(_startTimestamp));
-					if (_overallPercentage > 100f)
-					{
-						_overallPercentage = 100f;
-					}
-					_messagePercentage = Convert.ToSingle(100.0 / _messageTransitionTime.TotalSeconds * SecondsSince(_messageStartTimestamp));
-					if (_messagePercentage > 100f)
-					{
-						_messagePercentage = 100f;
-					}
+					_overallPercentage = Progress(_transitionTime, _startTimestamp);
+					_messagePercentage = Progress(_messageTransitionTime, _messageStartTimestamp);
 					complete = _overallPercentage >= 100f;
 				}
 				if (complete)
@@ -426,6 +420,9 @@ namespace Axicultus;
 				}
 				_owner.InvalidateFromTimer();
 			}
+
+			private static float Progress(TimeSpan duration, long from) =>
+				Math.Min(100f, Convert.ToSingle(100.0 / duration.TotalSeconds * SecondsSince(from)));
 
 			/// <summary>Makes the next Tick find the box's time over (StopAlert).</summary>
 			public void Expire()
@@ -604,7 +601,7 @@ namespace Axicultus;
 				try
 				{
 					_alert.Build(InItem, InString, InDuration, InFont, InUseScroll, InUseFlash, InTransparent, InUseShadow, InUseOutline, InTextColour, InBackColour, InAlignment, InVerticalAlignment);
-					_alert.Start();
+					_alert.Start(Timestamp());
 					Invalidate();
 				}
 				catch (Exception ex)
@@ -666,11 +663,23 @@ namespace Axicultus;
 			}
 		}
 
+		/// <summary>
+		/// a079: the reference runs from when it was due (the slide shown, or its transition over), painted or not: the main
+		/// window's live picture, which the caption tab and its hide button hide, and whose reference decides whether the
+		/// operator's button shows the alert or hides it. Elsewhere (the show window) it starts at the paint, its box whole.
+		/// </summary>
+		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+		internal bool ReferenceKeepsTime { get; init; }
+
+		// When the reference of the last Go is due.
+		private long _referenceDueAt;
+
 		private void RefGo()
 		{
+			ItemFirstShowing = false;
 			if (RefDisplayString != "")
 			{
-				_reference.Start();
+				_reference.Start(ReferenceKeepsTime ? _referenceDueAt : Timestamp());
 			}
 		}
 
@@ -693,6 +702,10 @@ namespace Axicultus;
 
 		public bool RefStatus()
 		{
+			if (ReferenceKeepsTime && ItemFirstShowing && Timestamp() >= _referenceDueAt)
+			{
+				RefGo(); // (due, not painted since)
+			}
 			return _reference.Running;
 		}
 	}
