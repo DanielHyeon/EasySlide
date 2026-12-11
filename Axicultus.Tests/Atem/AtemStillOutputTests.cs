@@ -551,6 +551,26 @@ public sealed class AtemStillOutputTests
         await Until(() => output.Status.State == AtemStillState.Ready && sdk.Keyers[AtemKeyer.Downstream1].OnAir && sdk.Names[10] != null, "set up again");
     });
 
+    // a078: dropped while the destination was off, the pool's own connection has nobody else to take it back.
+    [Fact]
+    public Task AnSdkConnectionDroppedWhileOffIsTakenBackWhenTheDestinationIsOnAgain() => StaHelper.RunOnStaAsync(async () =>
+    {
+        var sdk = new FakePool();
+        using var output = new AtemStillOutput((_, _) => { }) { RetryAfter = TimeSpan.FromMilliseconds(100) };
+        output.Use(new FakeNetwork(), () => sdk);
+        output.Show(true, Page(1), [], onAir: false);
+        await Until(() => output.Status.State == AtemStillState.Ready, "up");
+        output.Show(false, null, [], onAir: false);
+        await Until(() => output.Status.State == AtemStillState.Off, "off");
+        sdk.Report(new AtemStatus(AtemState.Failed, AtemFailure.UsbConnectionLost));
+        await Task.Delay(300);
+        Assert.Equal(0, sdk.Reconnects); // (not while it is off)
+        output.Show(true, Page(1), [], onAir: false);
+        await Until(() => sdk.Reconnects == 1, "taken back");
+        await Task.Delay(300);
+        Assert.Equal(1, sdk.Reconnects);
+    });
+
     // A release cut short (the app ends while the keyer goes off air) leaves the keyer owed: the end puts it all back.
     [Fact]
     public Task AReleaseCutShortIsFinishedWhenTheAppEnds() => With(async run =>

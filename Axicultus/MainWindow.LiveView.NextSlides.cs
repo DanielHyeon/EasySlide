@@ -44,6 +44,7 @@ public partial class MainWindow
     internal const double NextSlideHeight = 60; // the thumbnail with its frame, as a066
     private const int NextSlidesKept = 6; // items whose slide pictures are kept
     private const int NextSlideTries = 3; // times a slide that cannot be drawn is tried (a078), and again when its item comes back
+    private const int NextSlideRetryAfter = 400; // ms before the next try (what failed may pass)
     private static readonly DrawingImage NotDrawn = new(); // its empty frame
 
     private double? _nextGripFrom;
@@ -84,6 +85,7 @@ public partial class MainWindow
         internal FrameworkElement Scene { get; } = scene;
         internal Stopwatch Clock { get; } = Stopwatch.StartNew();
         internal int Tries { get; set; } = 1;
+        internal long NotBefore { get; set; } // (Environment.TickCount64)
     }
 
     private void NextSlides_Loaded()
@@ -397,6 +399,7 @@ public partial class MainWindow
             if (!StartNextSlidesAhead()) _nextSlidesTimer?.Stop();
             return; // drawn from the next turn
         }
+        if (job.NotBefore > Environment.TickCount64) return; // (the timer comes back)
         IdleWork.Run(() => job == _nextSlidesJob && _viewModel.IsNextSlidesShown && !_viewModel.IsSendRunning, () => DrawNextSlide(job),
             NextSlidesBudget, IdleWork.InputWaiting);
         if (_nextSlidesJob != null && !_nextSlidesContinued && !IdleWork.InputWaiting())
@@ -410,7 +413,7 @@ public partial class MainWindow
         }
     }
 
-    // One slide of the job, shown at once. False when the job is done.
+    // One slide of the job, shown at once. False when the job is done, or waits to try again.
     private bool DrawNextSlide(NextSlidesJob job)
     {
         int index = job.Ahead ? Array.IndexOf(job.Pictures, null) : NextSlideToDraw(job.Pictures);
@@ -419,7 +422,8 @@ public partial class MainWindow
             if (job.Tries < NextSlideTries && DrawAgain(job.Pictures)) // (after the others)
             {
                 job.Tries++;
-                return true;
+                job.NotBefore = Environment.TickCount64 + NextSlideRetryAfter;
+                return false;
             }
             if (!job.Ahead)
             {

@@ -220,6 +220,9 @@ public class LiveViewTests
         // Nothing to show: a video (its one slide is the empty background), no item, or no slides.
         item.Type = "M";
         Assert.Equal("", FrmMain.NextSlidesKey(item));
+        item.UseDefaultFormat = false; // (but a media item with a background picture of its own shows it)
+        item.Format.BackgroundPicture = typeof(FrmMain).Assembly.Location;
+        Assert.NotEqual("", FrmMain.NextSlidesKey(item));
         item.Type = "D";
         item.TotalSlides = 0;
         Assert.Equal("", FrmMain.NextSlidesKey(item));

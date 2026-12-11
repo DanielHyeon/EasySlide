@@ -34,6 +34,7 @@ public partial class FrmMain
     private const string Reg_SlidesRowShown = "SlidesRowShown"; // a077: View > slides row, off by default
     private const int NextSlidesKept = 6; // items whose slide pictures are kept (the oldest deleted)
     private const int NextSlideTries = 3; // times a slide that cannot be drawn is tried (a078), and again when its item (the strip: or slide) changes
+    private const int NextSlideRetryAfter = 400; // ms before the row's next try (what failed may pass)
 
     private FlowLayoutPanel _nextSlides;
     private Panel _nextSlidesGrip;
@@ -98,6 +99,7 @@ public partial class FrmMain
         internal Stopwatch Clock { get; } = Stopwatch.StartNew();
         internal bool BackgroundSet { get; set; }
         internal int Tries { get; set; } = 1;
+        internal long NotBefore { get; set; } // (Environment.TickCount64)
 
         public void Dispose()
         {
@@ -266,10 +268,11 @@ public partial class FrmMain
 
     // What the slides are drawn from: the item, its text, its paging and its format (the list's too), the toggles laid
     // over it and the output's size. Not the slide shown. "" for an item without slides to show, a video too (a078: its one
-    // slide is the empty background).
+    // slide is the empty background) unless it has a background picture of its own.
     internal static string NextSlidesKey(SongSettings item)
     {
-        if (item.ItemID == "" || item.Type is "" or "M" || item.TotalSlides < 1) return "";
+        if (item.ItemID == "" || item.Type == "" || item.TotalSlides < 1) return "";
+        if (item.Type == "M" && (item.UseDefaultFormat || !File.Exists(item.Format.BackgroundPicture))) return "";
         if (item.Type == "P") return $"P|{item.ItemID}|{item.Path}|{item.TotalSlides}|{Gf.PreviewSlideImages.FullPath}";
         var hash = new HashCode();
         hash.Add(item.Title);
@@ -575,7 +578,7 @@ public partial class FrmMain
             _nextSlidesTimer.Stop();
             return;
         }
-        if (!MayDrawNextSlide()) return;
+        if (!MayDrawNextSlide() || _nextSlidesJob?.NotBefore > Environment.TickCount64) return;
         if (_nextSlidesJob == null && !NextSlidesMissing)
         {
             // The strip filled: its pictures saved for the cache, then the next order item drawn ahead.
@@ -596,7 +599,7 @@ public partial class FrmMain
 
     private bool MayDrawNextSlide() => NextSlidesShown && !MainFormClosing && !_drawingNextSlide && !_nextGuard.Running && !_previousGuard.Running;
 
-    // One slide of the job, shown at once. False when the job is done (or was replaced while it drew).
+    // One slide of the job, shown at once. False when the job is done (or was replaced while it drew), or waits to try again.
     private bool DrawNextSlide(NextSlidesJob job)
     {
         string[] paths = job.Entry.Paths;
@@ -606,7 +609,8 @@ public partial class FrmMain
             if (job.Tries < NextSlideTries && DrawAgain(paths)) // (after the others)
             {
                 job.Tries++;
-                return true;
+                job.NotBefore = Environment.TickCount64 + NextSlideRetryAfter;
+                return false;
             }
             if (!job.Ahead)
             {
@@ -772,7 +776,7 @@ public partial class FrmMain
         item.CurSlide = slide;
         item.FirstShowing = false; // no reference alert (it runs a timer on the screen)
         bool drawn = Gf.ShowDBSlide(item, ref screen, DoActiveIndicator: false, ImageTransitionControl.TransitionAction.None, RedoBackground: !job.BackgroundSet);
-        job.BackgroundSet = true;
+        job.BackgroundSet = screen.NewBackgroundPicture is Image; // (one that could not be made is made again)
         times.Draw += Stopwatch.GetElapsedTime(started);
         if (!drawn || screen.NewBackgroundPicture is not Image background || background.Width < 1 || background.Height < 1
             || screen.NewTextImage is not Bitmap text || screen.NewPanelImage is not Bitmap panel) return ("", null);
@@ -838,6 +842,11 @@ public partial class FrmMain
                 var saved = ReadStripPicture(_nextSlidePaths[index], width);
                 pending = saved == null; // (being written)
                 return saved;
+            }
+            if (_nextSlidesJob is { Ahead: false }) // (the row tries it again itself)
+            {
+                pending = true;
+                return null;
             }
         }
         if (_drawingNextSlide || _nextGuard.Running || _previousGuard.Running)

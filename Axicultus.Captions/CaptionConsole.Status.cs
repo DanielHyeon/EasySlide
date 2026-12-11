@@ -164,6 +164,13 @@ public partial class CaptionConsole
             KeyChip.Show(ChipState.Problem, missing ? CaptionText.Get("CaptionConsole", "ChipKeyNoMonitor") : CaptionText.Format("CaptionConsole", "ChipKeyProblem", name),
                 problem, FixAtemSettings);
         }
+        // The card in the ATEM settings window says the same.
+        if (pool) AtemCard.PoolStatus.Text = CaptionText.Format("CaptionSettingsWindow", "PoolStatus", _pool!.Status.State switch
+        {
+            AtemStillState.Off => CaptionText.Get("CaptionSettingsWindow", "PoolOff"),
+            AtemStillState.Ready => CaptionText.Get("CaptionSettingsWindow", "PoolReady"),
+            _ => KeyChip.Detail,
+        });
     }
 
     // One problem on one chip (a078): the ATEM not answering is the ATEM chip's, the pool's is grey and waits for it (with

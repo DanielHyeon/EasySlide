@@ -84,6 +84,8 @@ public sealed partial class CaptionConsoleTests
             sdk.Report(new(AtemState.Failed, AtemFailure.UsbNoResponse));
             await until(() => console.KeyChip.State == ChipState.Problem && console.KeyChip.Detail == Chip("PoolConnectRetrying"), "failed: red");
             Assert.Equal((ChipState.Ok, Chip("ChipKeyProblem", Chip("ToPool"))), (console.AtemChip.State, console.KeyChip.Text));
+            // (the card in the ATEM settings window, the chip's fix, says the same)
+            Assert.Equal(CaptionText.Format("CaptionSettingsWindow", "PoolStatus", Chip("PoolConnectRetrying")), console.AtemCard.PoolStatus.Text);
             sdk.Report(new(AtemState.Connecting)); // the retry, 30 s later
             for (int i = 0; i < 10; i++)
             {
@@ -93,8 +95,15 @@ public sealed partial class CaptionConsoleTests
             Assert.All(states, state => Assert.Equal(ChipState.Problem, state));
             sdk.Report(new(AtemState.Failed, AtemFailure.IncompatibleFirmware)); // (not tried again by itself)
             await until(() => console.KeyChip.State == ChipState.Problem && console.KeyChip.Detail == Chip("PoolConnectFailed"), "failed for good: red");
+            // Connected, and being set up (held at the keyer): no longer red.
+            var hold = sdk.HoldNextOnAir = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            sdk.Keyers[AtemKeyer.Downstream1] = sdk.Keyers[AtemKeyer.Downstream1] with { OnAir = true };
             sdk.Report(new(AtemState.Connected));
-            await until(() => console.KeyChip.State == ChipState.Ok, "connected: green");
+            await until(() => sdk.HoldNextOnAir == null, "setting up");
+            await Pump(console, 100);
+            Assert.Equal((ChipState.Unused, Chip("PoolWaits")), (console.KeyChip.State, console.KeyChip.Detail));
+            hold.SetResult();
+            await until(() => console.KeyChip.State == ChipState.Ok, "set up: green");
         });
     }
 
