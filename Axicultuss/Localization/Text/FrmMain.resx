@@ -416,6 +416,7 @@
   <data name="ItemSettingsToggleTip" xml:space="preserve"><value>Collapse or expand the item settings (Ctrl+])</value></data>
   <data name="LivePictureHide" xml:space="preserve"><value>Hide live picture</value></data>
   <data name="LivePictureShow" xml:space="preserve"><value>Show live picture</value></data>
+  <data name="ItemSettingsExpandTip" xml:space="preserve"><value>Expand the item settings panel</value></data>
   <data name="ItemSettingsPeekTip" xml:space="preserve"><value>Open the item settings over the live view (pin them: Ctrl+])</value></data>
   <data name="PeekPinTip" xml:space="preserve"><value>Pin open</value></data>
   <data name="RailLive" xml:space="preserve"><value>Live</value></data>

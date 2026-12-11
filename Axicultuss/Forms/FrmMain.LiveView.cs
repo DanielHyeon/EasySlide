@@ -136,20 +136,21 @@ public partial class FrmMain
     private void BuildItemSettingsPanel()
     {
         int row = LogicalToDeviceUnits(30);
-        _settingsPanel = new Panel { Name = "itemSettingsPanel", Dock = DockStyle.Right, Width = SettingsWidth, Padding = new Padding(1, 0, 0, 0) };
-        _settingsPanel.Paint += (_, e) => PaintPanelEdge(_settingsPanel, e.Graphics, _peek == PeekPane.Settings, left: true);
-        // Pinned: collapses the panel. In the peek: pins it.
-        _settingsToggle = IconButton("panel_right_contract", PointRightGlyph, UiText.Get(nameof(FrmMain), "ItemSettingsToggleTip"),
+        _settingsPanel = new Panel { Name = "itemSettingsPanel", Dock = DockStyle.Left, Width = SettingsWidth, Padding = new Padding(0, 0, 1, 0) };
+        _settingsPanel.Paint += (_, e) => PaintPanelEdge(_settingsPanel, e.Graphics, _peek == PeekPane.Settings);
+        // Pinned: collapses the panel. In the peek: pins it. At the left end (a079), where the rail's own icon stands when it is
+        // collapsed: a second click without moving the mouse brings the panel back.
+        _settingsToggle = IconButton("panel_left_contract", PointLeftGlyph, UiText.Get(nameof(FrmMain), "ItemSettingsToggleTip"),
             (_, _) => Guard("collapse or pin the item settings", () => SetItemSettingsShown(_peek == PeekPane.Settings)));
         _settingsToggle.Name = "itemSettingsToggle";
-        _settingsToggle.Dock = DockStyle.Right;
+        _settingsToggle.Bounds = new Rectangle(LogicalToDeviceUnits(RailStripe), 0, RailWidth - LogicalToDeviceUnits(RailStripe), RailButtonSize);
         // a073 D4: edits the preview item, as a double-click on the preview picture did (a Bible passage chosen again).
         _settingsEdit = IconButton("edit", "\u270E", UiText.Get(nameof(FrmMain), "EditItemTip"),
             (_, _) => Guard("edit the preview item", () => PreviewScreen_DoubleClick(_settingsEdit, EventArgs.Empty)));
         _settingsEdit.Name = "itemSettingsEdit";
         _settingsEdit.Dock = DockStyle.Right;
         _settingsItemName = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(LogicalToDeviceUnits(6), 0, 0, 0) };
-        _settingsHeader = new Panel { Dock = DockStyle.Top, Height = row };
+        _settingsHeader = new Panel { Dock = DockStyle.Top, Height = row, Padding = new Padding(_settingsToggle.Right, 0, 0, 0) };
         _settingsHeader.Controls.AddRange([_settingsItemName, _settingsEdit, _settingsToggle]);
         _liveBadge = new Label { Name = "liveBadge", Dock = DockStyle.Top, Height = LogicalToDeviceUnits(24), UseMnemonic = false, TextAlign = ContentAlignment.MiddleCenter };
         _liveBadge.Font = new Font(_liveBadge.Font, FontStyle.Bold);
@@ -161,26 +162,28 @@ public partial class FrmMain
         panelPreviewTop.Dock = DockStyle.Fill;
         _settingsPanel.Controls.AddRange([panelPreviewTop, _settingsTabs, _liveBadge, _settingsHeader]);
         splitContainerMain.Panel2.Controls.Add(_settingsPanel);
+        // (Tab goes as the columns stand: the worship list, this panel, the live column)
+        (_settingsPanel.TabIndex, splitContainer2.TabIndex) = (0, 1);
     }
 
     // A pinned panel: a line on its edge to the live area. A peek: a frame all round (it lies over the live area).
-    private static void PaintPanelEdge(Control panel, Graphics g, bool peek, bool left)
+    private static void PaintPanelEdge(Control panel, Graphics g, bool peek)
     {
         if (peek)
             ControlPaint.DrawBorder(g, panel.ClientRectangle, SystemColors.ControlDarkDark, ButtonBorderStyle.Solid);
         else
-        {
-            int x = left ? 0 : panel.Width - 1;
-            g.DrawLine(SystemPens.ControlDark, x, 0, x, panel.Height);
-        }
+            g.DrawLine(SystemPens.ControlDark, panel.Width - 1, 0, panel.Width - 1, panel.Height);
     }
 
-    // The collapsed panel's rail (a066): the open icon, the Text, Set and Info tabs (each opens the peek on its tab), the
-    // live mark (a band on the left edge and the word, in a slot of its own so the title does not move) and the item title.
+    private const int RailStripe = 4; // DIP: the live band at the rail's left edge
+
+    // The collapsed panel's rail (a066), between the worship list and the live column (a079): the icon that brings the panel
+    // back, the Text, Set and Info tabs (each opens the peek on its tab), the live mark (a band on the left edge and the word,
+    // in a slot of its own so the title does not move) and the item title (the peek too).
     private void BuildSettingsRail()
     {
-        int stripe = LogicalToDeviceUnits(4), gap = LogicalToDeviceUnits(4);
-        _settingsRail = new Panel { Name = "itemSettingsRail", Dock = DockStyle.Right, Width = RailWidth, Visible = false, Padding = new Padding(stripe, 0, 0, 0) };
+        int stripe = LogicalToDeviceUnits(RailStripe), gap = LogicalToDeviceUnits(4);
+        _settingsRail = new Panel { Name = "itemSettingsRail", Dock = DockStyle.Left, Width = RailWidth, Visible = false, Padding = new Padding(stripe, 0, 0, 0) };
         _settingsRail.Paint += (_, e) =>
         {
             if (!_previewIsLive)
@@ -191,8 +194,8 @@ public partial class FrmMain
             using var band = new SolidBrush(LiveMarkColour);
             e.Graphics.FillRectangle(band, 0, 0, stripe, _settingsRail.Height);
         };
-        var open = IconButton("panel_right_expand", PointLeftGlyph, UiText.Get(nameof(FrmMain), "ItemSettingsPeekTip"),
-            (_, _) => Guard("open the item settings", () => ToggleSettingsPeek(null)));
+        var open = IconButton("panel_left_expand", PointRightGlyph, UiText.Get(nameof(FrmMain), "ItemSettingsExpandTip"),
+            (_, _) => Guard("expand the item settings", () => SetItemSettingsShown(true)));
         open.Name = "itemSettingsRailOpen";
         open.Dock = DockStyle.Top;
         var tabs = new FlowLayoutPanel
