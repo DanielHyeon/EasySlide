@@ -2766,13 +2766,14 @@
                     <RowDefinition x:Name="OutputTopControlRow"
                                    Height="*"
                                    MinHeight="50" />
-                    <RowDefinition Height="4" />
+                    <RowDefinition Height="Auto" />
                     <!-- 25: FrmMain splitContainerOutput.Panel2MinSize (the default), as the preview's. -->
                     <RowDefinition x:Name="OutputBottomScreenRow"
                                    Height="*"
                                    MinHeight="25" />
                 </Grid.RowDefinitions>
-            <GridSplitter Grid.Row="1"
+            <GridSplitter x:Name="OutputSplitter"
+                          Grid.Row="1"
                           Height="4"
                           HorizontalAlignment="Stretch"
                           ResizeDirection="Rows"
@@ -3207,6 +3208,25 @@
                             BorderThickness="0,0,0,1"
                             Margin="0,0,0,3"
                             Padding="1,1">
+                        <DockPanel>
+                        <!-- a079: the big picture hidden and shown, always at the row's right end (its words: MainWindow.LiveView.Picture.cs;
+                             both laid out, so it is as wide hidden as shown). It takes no keyboard. -->
+                        <Button x:Name="livePictureButton"
+                                DockPanel.Dock="Right"
+                                VerticalAlignment="Top"
+                                Focusable="False"
+                                Click="LivePicture_Click"
+                                Style="{StaticResource ClassicOperatorStripButton}"
+                                Width="Auto"
+                                MinWidth="24">
+                            <Grid>
+                                <Grid x:Name="livePictureWords" Margin="8,0">
+                                    <TextBlock x:Name="livePictureHideWords" Style="{StaticResource Type.Caption.Style}" Foreground="{DynamicResource Brush.Text.Primary}" />
+                                    <TextBlock x:Name="livePictureShowWords" Style="{StaticResource Type.Caption.Style}" Foreground="{DynamicResource Brush.Text.Primary}" />
+                                </Grid>
+                                <TextBlock x:Name="livePictureMark" HorizontalAlignment="Center" Style="{StaticResource Type.Caption.Style}" Foreground="{DynamicResource Brush.Text.Primary}" />
+                            </Grid>
+                        </Button>
                         <WrapPanel x:Name="ClassicOutputBottomStrip"
                                    Orientation="Horizontal"
                                    ButtonBase.Click="FocusOutputArea_Click">
@@ -3299,6 +3319,7 @@
                                 <Button x:Name="OutputBtnVerseEnding" Tag="101" Command="{Binding JumpToOutputLyricsSectionCommand}" CommandParameter="e" Style="{StaticResource ClassicVerseJumpButton}" Content="e" AutomationProperties.Name="Output ending" />
                             </WrapPanel>
                         </WrapPanel>
+                        </DockPanel>
                     </Border>
 
                     <Border Grid.Row="1" Background="White" Margin="0,0,0,2" Padding="5,2">

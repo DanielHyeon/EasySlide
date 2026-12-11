@@ -45,6 +45,14 @@ public sealed partial class MainViewModel
     // a077: View > slides row (off at first, saved): off, no row, no grip, nothing drawn.
     [ObservableProperty] private bool _isSlidesRowOn;
 
+    // a079: the live tab's big picture (shown at first, saved), hidden and shown by the button over it.
+    [ObservableProperty] private bool _isLivePictureShown = true;
+
+    partial void OnIsLivePictureShownChanged(bool value)
+    {
+        if (!_isApplyingOperationalSettings) _settings.Set(AxicultusSettingKeys.MainLivePictureShown, value);
+    }
+
     partial void OnIsSlidesRowOnChanged(bool value)
     {
         if (!_isApplyingOperationalSettings) _settings.Set(AxicultusSettingKeys.MainSlidesRowShown, value);
@@ -132,6 +140,7 @@ public sealed partial class MainViewModel
         IsItemSettingsPanelShown = _settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown);
         NextSlideRows = _settings.Get(AxicultusSettingKeys.MainNextSlideRows);
         IsSlidesRowOn = _settings.Get(AxicultusSettingKeys.MainSlidesRowShown);
+        IsLivePictureShown = _settings.Get(AxicultusSettingKeys.MainLivePictureShown);
     }
 
     /// <summary>

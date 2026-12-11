@@ -174,6 +174,21 @@ public class MainWindowCollapsedTests
             Document.Value.Descendants().Should().NotContain(e => (string?)e.Attribute(X + "Name") == gone);
     }
 
+    // a079: the button at the right end of the row over the live picture, beside the tool buttons (never in their wrapping
+    // row, whose click moves the keyboard) and without the keyboard; the splitter's row goes with the splitter.
+    [Fact]
+    public void Collapsed_TheLivePictureButton_HasTheRowsRightEnd_AndTakesNoKeyboard()
+    {
+        var button = Named("livePictureButton");
+        ((string?)button.Attribute("DockPanel.Dock")).Should().Be("Right");
+        ((string?)button.Attribute("Focusable")).Should().Be("False");
+        button.ElementsAfterSelf().Should().Equal([Named("ClassicOutputBottomStrip")], "docked first, the tool buttons take the rest");
+        button.Parent!.Parent.Should().BeSameAs(Named("ClassicOutputBottomStripHost"));
+        Named("OutputSplitter").Attribute("Grid.Row")!.Value.Should().Be("1");
+        var rows = Named("OutputSplit").Elements().First(e => e.Name.LocalName == "Grid.RowDefinitions").Elements().ToList();
+        ((string?)rows[1].Attribute("Height")).Should().Be("Auto");
+    }
+
     [Fact]
     public void Collapsed_TheNextSlides_AreDrawnAgain_WhenTheTextOrFormatChanges_NotTheSlide()
     {

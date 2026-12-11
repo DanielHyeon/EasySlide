@@ -20,6 +20,7 @@ public partial class MainWindow
     private void LiveView_Loaded(object sender, RoutedEventArgs e)
     {
         NextSlides_Loaded(); // the saved split between the live list and the picture is kept at the start
+        LivePicture_Loaded();
         // A popup does not follow its window: the results close when the window moves, resizes or loses the keyboard.
         LocationChanged += (_, _) => UnifiedSearchPopup.IsOpen = false;
         SizeChanged += (_, _) => UnifiedSearchPopup.IsOpen = false;
@@ -97,8 +98,8 @@ public partial class MainWindow
         Dispatcher.BeginInvoke(RefitOutputPicture, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
-    // a076: a refit asked for while the caption tab hid the output column (the next slides' rows changed there), done
-    // when the column shows again.
+    // a076: a refit asked for while the caption tab hid the output column (the next slides' rows changed there), or while
+    // the picture was hidden (a079), done when it shows again.
     private bool _refitOutputWhenShown;
 
     private void RefitOutputPictureIfPending()
@@ -110,7 +111,7 @@ public partial class MainWindow
 
     private void RefitOutputPicture()
     {
-        if (!OutputSplit.IsVisible)
+        if (!OutputSplit.IsVisible || !_viewModel.IsLivePictureShown)
         {
             _refitOutputWhenShown = true;
             return;

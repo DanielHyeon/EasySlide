@@ -586,6 +586,7 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainViewModel.IsItemSettingsPanelShown)) RefitOutputPictureSoon(); // a066
         ApplyPeek(e.PropertyName);
         NextSlides_PropertyChanged(e.PropertyName); // a066
+        if (e.PropertyName == nameof(MainViewModel.IsLivePictureShown)) ApplyLivePicture(); // a079
         if (e.PropertyName is nameof(MainViewModel.IsAutoRotating) or nameof(MainViewModel.AutoRotateIntervalSeconds))
         {
             SyncAutoRotateTimer();

@@ -104,6 +104,26 @@ public partial class MainViewModelTests
         public void ClearCache() { }
     }
 
+    // a079: the live tab's big picture is shown at first (a file of before has no value), hidden it stays so at the next start.
+    [Fact]
+    public void Collapsed_TheLivePicture_IsShownAtFirst_AndStaysHiddenOnceHidden()
+    {
+        using var temp = TempSettingsFolder.Create();
+        var settings = temp.CreateSettings();
+        using (var first = CreateSut(settings: settings))
+        {
+            first.IsLivePictureShown.Should().BeTrue();
+            first.IsLivePictureShown = false;
+        }
+        settings.Get(AxicultusSettingKeys.MainLivePictureShown).Should().BeFalse();
+        using (var again = CreateSut(settings: settings))
+        {
+            again.IsLivePictureShown.Should().BeFalse();
+            again.IsLivePictureShown = true;
+        }
+        settings.Get(AxicultusSettingKeys.MainLivePictureShown).Should().BeTrue();
+    }
+
     [Fact]
     public void Collapsed_TheNextSlides_ShowWithTheSlidesRowOn_InOneRowOrTwo_Saved()
     {
