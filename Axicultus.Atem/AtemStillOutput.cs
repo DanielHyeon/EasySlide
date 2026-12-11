@@ -128,6 +128,9 @@ public sealed class AtemStillOutput : IDisposable
     /// <summary>How long after a failure it tries again, and after a USB drop it reconnects (the tests' is shorter).</summary>
     internal TimeSpan RetryAfter { get; set; } = TimeSpan.FromSeconds(5);
 
+    /// <summary>Steps are being taken for what is asked (the tests wait for their end).</summary>
+    internal bool Working => _pumping;
+
     /// <summary>How long a page took to go up, the last time (for the log and the harness).</summary>
     internal TimeSpan? LastUpload { get; private set; }
 

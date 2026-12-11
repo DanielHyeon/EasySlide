@@ -149,17 +149,8 @@ public sealed class AtemStillOutputTests
     {
         public Task Is(AtemStillState state) => Until(() => Output.Status.State == state, $"{state} (now {Output.Status})");
 
-        /// <summary>Waits until nothing is left to do: the status settled and no call for a while.</summary>
-        public async Task Settled()
-        {
-            int seen = -1;
-            while (true)
-            {
-                await Task.Delay(60);
-                if (Atem.Log.Count == seen && Output.Status.State != AtemStillState.Uploading) return;
-                seen = Atem.Log.Count;
-            }
-        }
+        /// <summary>Waits until nothing is left to do (a078: not until it is quiet for a while, which a busy machine is in between).</summary>
+        public Task Settled() => Until(() => !Output.Working, $"settled (now {Output.Status})");
 
         public string Slot(int page) => Output.Name(Page(page));
 
