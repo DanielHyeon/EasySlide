@@ -127,7 +127,9 @@ internal static partial class Program
             ((IInvokeProvider)new ButtonAutomationPeer(settings.CancelButton)).Invoke();
             await Idle(600);
             Keep.Remove(settings);
-            check(atem.SettingsWindow == null && !settings.IsVisible && !File.Exists(Path.Combine(folder, AtemSettings.FileName)) && queue.IsKeyboardFocusWithin,
+            check(atem.SettingsWindow == null && !settings.IsVisible && !File.Exists(Path.Combine(folder, AtemSettings.FileName))
+                    // (with another program in the foreground WPF has no keyboard at all: then the window's own focus)
+                    && (queue.IsKeyboardFocusWithin || !_main.IsActive && FocusManager.GetFocusedElement(_main) is DependencyObject kept && queue.IsAncestorOf(kept)),
                 $"Cancel closes the ATEM settings window ({look}), nothing is saved (no atem.json in the copy) and the keyboard is back on the worship list ({Keyboard_()}; foreground before Cancel {foreground}, after {Foreground()}, main window active {_main.IsActive})");
         }
         if (theme.CurrentTheme != original) theme.ApplyTheme(original);

@@ -115,6 +115,19 @@ internal static partial class Program
         return Hash(bitmap);
     }
 
+    // The mean difference per colour (0-255) of two pictures of about one size.
+    private static double Apart(Bitmap one, Bitmap other)
+    {
+        long sum = 0;
+        for (int y = 0; y < one.Height; y++)
+            for (int x = 0; x < one.Width && x < other.Width; x++)
+            {
+                Color a = one.GetPixel(x, y), b = other.GetPixel(x, Math.Min(y, other.Height - 1));
+                sum += Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
+            }
+        return (double)sum / (3L * one.Width * one.Height);
+    }
+
     // The large picture against the output of the same slide, sent, shrunk to the same size: the same picture, the text as far
     // from the left edge. The first rows of each kind, their first and last slide; both saved side by side.
     private static async Task A079SameAsOutput(FrmMain form)
@@ -130,7 +143,7 @@ internal static partial class Program
         {
             Color ground = picture.GetPixel(picture.Width / 2, picture.Height - picture.Height / 12);
             for (int x = 1; x < picture.Width - 1; x++)
-                for (int y = 1; y < picture.Height - 1; y++)
+                for (int y = 1; y < picture.Height * 9 / 10; y++) // (not the licence line at the foot: shown on the first showing only)
                 {
                     Color at = picture.GetPixel(x, y);
                     if (Math.Abs(at.R - ground.R) + Math.Abs(at.G - ground.G) + Math.Abs(at.B - ground.B) > 200) return 100.0 * x / picture.Width;
@@ -154,14 +167,7 @@ internal static partial class Program
                 await Settle(1500);
                 if (thumb.Image is not Bitmap large || output.NewCombinedImage is not Image sent) { A079(false, $"'{item.Text}' slide {slide}: no picture"); continue; }
                 using var shrunk = FrmMain.Shrunk(sent, large.Size);
-                long sum = 0;
-                for (int y = 0; y < large.Height; y++)
-                    for (int x = 0; x < large.Width && x < shrunk.Width; x++)
-                    {
-                        Color a = large.GetPixel(x, y), b = shrunk.GetPixel(x, Math.Min(y, shrunk.Height - 1));
-                        sum += Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
-                    }
-                double off = (double)sum / (3L * large.Width * large.Height), left = Margin(large), outputLeft = Margin(shrunk);
+                double off = Apart(large, shrunk), left = Margin(large), outputLeft = Margin(shrunk);
                 using (var both = new Bitmap(2 * large.Width + 10, large.Height))
                 {
                     using (var g = Graphics.FromImage(both)) { g.Clear(Color.White); g.DrawImageUnscaled(large, 0, 0); g.DrawImageUnscaled(shrunk, large.Width + 10, 0); }
@@ -262,17 +268,21 @@ internal static partial class Program
                         foreach (int slide in new[] { 1, 3, count })
                         {
                             if (way == "its verse button" && (Gf.PreviewItem.Slide[slide, 0] is not > 0 || Enumerable.Range(1, slide - 1).Any(n => Gf.PreviewItem.Slide[n, 0] == Gf.PreviewItem.Slide[slide, 0]))) continue; // (no mark of its own)
-                            Go(slide == 2 || count == 2 ? 1 : 2);
+                            Go(slide == 1 ? 2 : slide - 1); // (beside it: in view in the list)
                             await Until(() => Shows(Gf.PreviewItem.CurSlide), 3000);
+                            await Settle(100);
+                            Image was = thumb.Image!;
                             var watch = Stopwatch.StartNew();
                             pick(slide);
-                            bool shown = await Soon(() => Shows(slide), 3000);
+                            await Soon(() => thumb.Image is { } now && now != was && position.Text.StartsWith($"{slide}/"), 3000);
+                            watch.Stop();
                             slowest = Math.Max(slowest, watch.ElapsedMilliseconds);
+                            bool shown = Shows(slide);
                             right &= shown;
                             int near = Nearest(out double off);
                             said.Add($"{slide}: picture of {near} ({off:0.0} off) '{position.Text}' in {watch.ElapsedMilliseconds} ms");
                         }
-                        A079(right && slowest < 450, $"{kind}, the slides row {(rowOn ? "on" : "off")}, slide 1, 3 and the last picked by {way}: {string.Join("; ", said)} (filled {filled})");
+                        A079(right && slowest < 300, $"{kind}, the slides row {(rowOn ? "on" : "off")}, slide 1, 3 and the last picked by {way}: {string.Join("; ", said)} (filled {filled})");
                     }
                 }
                 if (type == 'P') continue;
@@ -290,14 +300,19 @@ internal static partial class Program
                 form.CopyPreviewToOutput();
                 await Settle(500);
                 int sent = Gf.OutputItem.CurSlide;
-                double asSent = Field<ImageTransitionControl>(form, "OutputScreen")!.NewCombinedImage is Image output ? PictureDifference(pictures[2], output) : 255; // (what goes out looks like the picture)
+                double asSent = 255; // (what goes out looks like the picture)
+                if (Field<ImageTransitionControl>(form, "OutputScreen")!.NewCombinedImage is Image output && thumb.Image is Bitmap large)
+                {
+                    using var shrunk = FrmMain.Shrunk(output, large.Size);
+                    asSent = Apart(large, shrunk);
+                }
                 Go(count);
                 await Until(() => Shows(count), 3000);
                 string picture = Hash(thumb.Image!);
                 form.MoveToSlide(Gf.OutputItem, KeyDirection.FirstOne);
                 form.MoveToSlide(Gf.OutputItem, KeyDirection.NextOne);
                 await Settle(1500);
-                A079(none && then && sent == 3 && asSent < 6 && Gf.OutputItem.CurSlide == 2 && Gf.PreviewItem.CurSlide == count && Shows(count) && Hash(thumb.Image!) == picture,
+                A079(none && then && sent == 3 && asSent < 4 && Gf.OutputItem.CurSlide == 2 && Gf.PreviewItem.CurSlide == count && Shows(count) && Hash(thumb.Image!) == picture,
                     $"{kind}: slide 3 not drawn yet leaves the background beside '3/{count}' ({none}), then its picture ({then}); sent, the output starts at slide {sent}, its picture {asSent:0.0} off the panel's; " +
                     $"slide {count} picked and the live one turned to {Gf.OutputItem.CurSlide}: the preview on {Gf.PreviewItem.CurSlide}, '{position.Text}', its picture the same ({Hash(thumb.Image!) == picture})");
                 // A double click on the order row: its first click loads the preview again at slide 1, which is what the double click sends.

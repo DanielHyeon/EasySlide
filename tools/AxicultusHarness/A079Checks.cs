@@ -129,7 +129,7 @@ internal static partial class Program
             var focused = Keyboard.FocusedElement;
             var watch = Stopwatch.StartNew();
             Push("livePictureButton");
-            await _main.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded); // (the automation peer posts the click; the layout after it)
+            await _main.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background); // (the automation peer posts the click; the layout after it)
             long took = watch.ElapsedMilliseconds;
             string hiddenFault = LiveColumnFault();
             A079(hiddenFault == "" && Math.Abs(top.ActualHeight - (list + 4 + picture)) < 1.5 && At("livePictureButton") == place,
@@ -385,13 +385,14 @@ internal static partial class Program
                     Go(slide == count ? count - 1 : 1);
                     for (int n = slide == count ? count - 1 : 1; n < slide; n++) _vm.NextLyricsPageCommand.Execute(null);
                 }));
-                if (kind == "a song") ways.Add(("a jump to its section", slide => _vm.JumpToLyricsSectionCommand.Execute(slide.ToString())));
+                // (each of the song's five verses is two pages: 1, 3 and 9 are the first of verses 1, 2 and 5)
+                if (kind == "a song") ways.Add(("a jump to its section", slide => _vm.JumpToLyricsSectionCommand.Execute(((slide + 1) / 2).ToString())));
                 foreach (var (way, pick) in ways)
                 {
                     var said = new List<string>();
                     bool right = true;
                     long slowest = 0;
-                    foreach (int slide in new[] { 1, 3, count })
+                    foreach (int slide in new[] { 1, 3, way.StartsWith("a jump") ? count - 1 : count })
                     {
                         Go(2);
                         await Until(() => Shows(2), 3000);

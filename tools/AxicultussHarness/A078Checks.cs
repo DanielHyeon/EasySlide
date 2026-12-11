@@ -71,6 +71,7 @@ internal static partial class Program
         bool before = await Until(Picture, 5000);
         int failed = Failures(strip);
         SetField(form, "_nextKey", null);
+        SetField(form, "_stripShown", null); // (a079: the same slide's picture is kept while it is drawn again; here none is to keep)
         Undrawable(RefreshStrip);
         bool empty = thumb.Image == null;
         int once = Failures(strip) - failed;
@@ -84,6 +85,7 @@ internal static partial class Program
         failed = Failures(strip);
         long logAt = AppLogLength();
         SetField(form, "_nextKey", null);
+        SetField(form, "_stripShown", null);
         Undrawable(() => { for (int tick = 0; tick < 20; tick++) RefreshStrip(); });
         int tries = Failures(strip) - failed;
         bool background = thumb.Image == null;

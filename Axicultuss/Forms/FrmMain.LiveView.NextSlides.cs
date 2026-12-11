@@ -859,7 +859,7 @@ public partial class FrmMain
         try
         {
             using var job = new NextSlidesJob(new NextSlidesEntry("", 0, []), preview.CopyForDrawing(), new NextSlidesTimes());
-            using Bitmap picture = DrawSlidePicture(job, index + 1, box.Width).Picture;
+            using Bitmap picture = DrawSlidePicture(job, index + 1, 2 * box.Width).Picture; // (its layers are shrunk bilinear: sharper in two steps)
             if (picture != null) return Shrunk(picture, box);
         }
         catch (Exception error) { WriteDebugLogThrottled("draw the next strip's picture", error); }
