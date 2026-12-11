@@ -163,15 +163,15 @@ internal sealed class NativeSwitcher
     }
 
     /// <summary>The SDK as the app makes it, with CoCreateInstance standing in.</summary>
-    public BlackmagicSdk Sdk(int creation = 0, TimeSpan? limit = null) => new((out IntPtr unknown) =>
+    public BlackmagicSdk Sdk(int creation = 0, TimeSpan? lockLimit = null, TimeSpan? transferLimit = null) => new((out IntPtr unknown) =>
     {
         Creations++;
         unknown = creation < 0 ? IntPtr.Zero : Discovery.HandOut();
         return creation;
     })
     {
-        LockLimit = limit ?? TimeSpan.FromSeconds(10),
-        TransferLimit = limit ?? TimeSpan.FromSeconds(60),
+        LockLimit = lockLimit ?? TimeSpan.FromSeconds(10),
+        TransferLimit = transferLimit ?? TimeSpan.FromSeconds(60),
     };
 
     public int NotifySwitcher(int eventType) => Slot3<SwitcherNotify>(SwitcherCallback)(SwitcherCallback, eventType, 0);
