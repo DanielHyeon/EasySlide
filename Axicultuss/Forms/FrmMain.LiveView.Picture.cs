@@ -7,9 +7,10 @@ using Axicultus.Util;
 namespace Axicultus;
 
 /// <summary>
-/// a079: the live tab's big picture hidden and shown by one button, at the right end of the button row over it. Hidden, the
-/// picture's half of splitContainerOutput is collapsed (its splitter too) and the button and status rows stand under the live
-/// list, which takes the height. The picture goes on being drawn unseen; nothing that goes out is taken from it.
+/// a079: the live tab's big picture hidden and shown by one button in the live item's title band, over the list: it stays
+/// under the mouse whatever the picture does. Hidden, the picture's half of splitContainerOutput is collapsed (its splitter
+/// too) and the button and status rows stand under the live list, which takes the height. The picture goes on being drawn
+/// unseen; nothing that goes out is taken from it.
 /// </summary>
 public partial class FrmMain
 {
@@ -26,36 +27,45 @@ public partial class FrmMain
     private void BuildLivePictureButton()
     {
         // (takes no keyboard: it stays where it was)
-        _livePictureButton = new RailButton { Name = "livePictureButton", Dock = DockStyle.Right, TabStop = false, UseMnemonic = false, FlatStyle = FlatStyle.Flat };
+        _livePictureButton = new RailButton
+        {
+            Name = "livePictureButton", Dock = DockStyle.Right, Width = cbOutputBlack.Width, TabStop = false, UseMnemonic = false, FlatStyle = FlatStyle.Flat,
+            TextImageRelation = TextImageRelation.ImageBeforeText,
+        };
+        _livePictureButton.FlatAppearance.BorderSize = 0; // (as the band's icons)
+        if (IsModernUiActive)
+        {
+            _livePictureButton.BackColor = ModernUiPalette.LiveTint;
+            _livePictureButton.FlatAppearance.MouseOverBackColor = _livePictureButton.FlatAppearance.MouseDownBackColor = ModernUiPalette.SurfaceAlt;
+        }
         _livePictureButton.Click += (_, _) => Guard("hide or show the live picture", () => ShowLivePicture(!LivePictureShown));
-        panel2.Controls.Add(_livePictureButton); // (docked first: the right end is always its own)
-        flowLayoutPanel2.Dock = DockStyle.Fill;  // (the verse buttons end where it begins)
-        panel2.Layout += (_, _) => FitLivePictureButton();
-        flowLayoutPanel2.Layout += (_, _) => FitLivePictureButton();
+        _livePictureButton.DpiChangedAfterParent += (_, _) => DrawLivePictureButton();
+        _livePictureButton.SystemColorsChanged += (_, _) => DrawLivePictureButton();
+        panel10.Controls.Add(_livePictureButton);
+        PlaceLivePictureButton();
+        OutputPanelDisplayName.Resize += (_, _) => OutputPanelDisplayName.Columns[0].Width = OutputPanelDisplayName.Width - 5; // (the title ends in an ellipsis where the list does)
         Shown += (_, _) => // (hidden at the start: the saved height is for the column as it starts)
         {
             _lyricsHiddenAt = splitContainerOutput.Height;
             KeepOutputRows();
         };
         if (RegUtil.GetRegValue("settings", Reg_LivePictureShown, 1) == 0) ShowLivePicture(false);
-        FitLivePictureButton();
+        DrawLivePictureButton();
     }
 
-    // What a press does and a fold's mark; beside verse buttons that leave no room for the words, the mark alone (they are
-    // its tooltip). As wide hidden as shown.
-    private void FitLivePictureButton()
+    // Left of the band's icons (docked after them), the title after it in what is left.
+    private void PlaceLivePictureButton()
     {
-        string hide = UiText.Get(nameof(FrmMain), "LivePictureHide"), show = UiText.Get(nameof(FrmMain), "LivePictureShow");
-        string text = LivePictureShown ? hide : show, mark = LivePictureShown ? "▾" : "▸";
-        int pad = LogicalToDeviceUnits(16);
-        int Wide(string words) => TextRenderer.MeasureText(words, _livePictureButton.Font).Width + pad;
-        int whole = Math.Max(Wide(hide + " ▾"), Wide(show + " ▸"));
-        bool fits = panel2.ClientSize.Width >= panel6.Width + flowLayoutPanel2.GetPreferredSize(Size.Empty).Width + whole;
-        _livePictureButton.Text = fits ? text + " " + mark : mark;
-        _livePictureButton.Width = fits ? whole : LogicalToDeviceUnits(31);
-        if (_livePictureButton.AccessibleName == text) return;
-        _livePictureButton.AccessibleName = text;
-        toolTip1.SetToolTip(_livePictureButton, text);
+        panel10.Controls.SetChildIndex(_livePictureButton, 0);
+        panel10.Controls.SetChildIndex(OutputPanelDisplayName, 0);
+    }
+
+    // A picture and a fold's mark (open, closed); what a press does is its tooltip and name.
+    private void DrawLivePictureButton()
+    {
+        _livePictureButton.Image = ModernIcons.Get("image", ModernIconStyle.Regular, LogicalToDeviceUnits(16), SystemColors.ControlText);
+        _livePictureButton.Text = LivePictureShown ? "▾" : "▸";
+        SetTip(_livePictureButton, LivePictureShown ? "LivePictureHide" : "LivePictureShow");
     }
 
     /// <summary>The big live picture shown or hidden, at once (saved at close). The front screen and the keyboard are not touched.</summary>
@@ -84,7 +94,7 @@ public partial class FrmMain
             }
         }
         finally { split.ResumeLayout(true); }
-        FitLivePictureButton();
+        DrawLivePictureButton();
         if (shown) FitOutputPictureIfPending(); // (a fit asked for while it was hidden)
         // the live line or slide in view in the list's new height
         flowLayoutOutputLyrics.ShowSelected(takeFocus: keyboardInList);
