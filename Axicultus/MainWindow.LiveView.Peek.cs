@@ -62,7 +62,9 @@ public partial class MainWindow
             ItemSettingsPeekHost.Visibility = Visibility.Visible;
             return;
         }
-        bool keyboardIn = ItemSettingsPeekHost.IsKeyboardFocusWithin; // (a079: a send from the strip meanwhile gave it to the live list)
+        // a079: unless a send from the strip gave the keyboard to the live list meanwhile. The window's own focus, so also while a
+        // menu has the keyboard or the window is not the active one.
+        bool keyboardIn = FocusManager.GetFocusedElement(this) is not Visual focused || !focused.IsDescendantOf(this) || ItemSettingsPeekHost.IsAncestorOf(focused);
         ItemSettingsPeekHost.Child = null;
         ItemSettingsPeekHost.Visibility = Visibility.Collapsed;
         ItemSettingsPanelHost.Children.Add(ItemSettingsBody);

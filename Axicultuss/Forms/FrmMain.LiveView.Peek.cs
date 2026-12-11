@@ -71,7 +71,11 @@ public partial class FrmMain
     {
         if (!PeekOpen) return;
         _peek = PeekPane.None;
-        restoreFocus &= _settingsPanel.ContainsFocus; // (a079: a send from the strip meanwhile gave the keyboard to the live list)
+        // a079: unless a send from the strip gave the keyboard to the live list meanwhile. The form's own active control, so also
+        // while a menu has the keyboard or the form is not the active one.
+        Control active = ActiveControl;
+        while (active is ContainerControl { ActiveControl: { } inner }) active = inner;
+        restoreFocus &= active == null || Within(active, _settingsPanel);
         var area = splitContainerMain.Panel2;
         area.SuspendLayout();
         _settingsPanel.Visible = ItemSettingsShown;

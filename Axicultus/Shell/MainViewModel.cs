@@ -5640,7 +5640,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 var slide = deckSlide ?? (item.SlideNumber <= 0 ? 1 : item.SlideNumber);
                 var (renderWidth, renderHeight) = ResolvePptRenderSize();
-                await PowerPoint.LoadAsync(pptPath, slide, renderWidth, renderHeight).ConfigureAwait(true);
+                if (await PowerPoint.LoadAsync(pptPath, slide, renderWidth, renderHeight).ConfigureAwait(true) == Rendering.PowerPointLoadResult.Failed && deckSlide is > 1)
+                    await PowerPoint.LoadAsync(pptPath, 1, renderWidth, renderHeight).ConfigureAwait(true); // (saved with fewer slides meanwhile)
                 // A slow deck render must not unload the media of an item selected in the meantime.
                 if (generation != _itemContentGeneration) return;
 
@@ -6978,7 +6979,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // PPT 미리보기 VM 의 상태/슬라이드 변화에 슬라이드 이동 커맨드 활성 상태를 동기화.
     private void OnPowerPointPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(PowerPoint.PreviewImage) or nameof(PowerPoint.State)) // (its deck is known once it is Ready)
+        if (e.PropertyName is nameof(PowerPoint.PreviewImage) or nameof(PowerPoint.State) or nameof(PowerPoint.AskedSlide)) // (its deck is known once it is Ready)
         {
             OnPropertyChanged(nameof(PreviewVisualSource));
             OnPropertyChanged(nameof(HasPreviewVisualSource));
@@ -7172,6 +7173,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         RefreshHiddenOutputPayload(item, MainCommandIds.LivePreviewToOutput);
+        _ = DrawOutputDeckAsync(item);
         StatusText = UiText.Format("MainViewModel", "OutputReady", item.Title);
         NotifyCommandStates();
     }
@@ -7192,6 +7194,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         else
         {
             RefreshHiddenOutputPayload(item, MainCommandIds.LivePreviewToOutput);
+            _ = DrawOutputDeckAsync(item);
         }
 
         var next = fromSource ? BringSelectedRowBackToPreview() : MovePreviewSelectionToNext(item);
@@ -7235,6 +7238,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         RefreshHiddenOutputPayload(item, commandId);
+        _ = DrawOutputDeckAsync(item);
         StatusText = UiText.Format("MainViewModel", "OutputReady", item.Title);
         NotifyCommandStates();
     }
@@ -7316,13 +7320,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         // a079: a double click on the row starts the item, at its first slide, whatever slide was picked in the preview; the
         // preview goes there with it, so its picture is what goes out (FrmMain loads the preview again on the row's click).
-        if (goLive)
+        if (goLive && ReferenceEquals(SelectedItem, item)) // (another row may have been picked meanwhile: its preview is left)
         {
             LyricsPageIndex = 0;
-            // (not waited for: the deck goes out at slide 1 whether its preview is drawn or not)
             if (IsPowerPointItem(item) && item.ContentPath is { Length: > 0 } file
                 && (PowerPoint.State == Rendering.PowerPointPreviewState.Rendering || PreviewDeckRead) && PowerPoint.AskedSlide != 1)
-                _ = ShowPreviewDeckSlideAsync(file, 1);
+            {
+                // Waited for only a moment, for its picture in the output: the deck goes out at slide 1, drawn by then or not.
+                var drawn = ShowPreviewDeckSlideAsync(file, 1);
+                if (PowerPoint.State != Rendering.PowerPointPreviewState.Ready) await Task.WhenAny(drawn, Task.Delay(2000)).ConfigureAwait(true);
+            }
         }
 
         var prepared = PrepareOutputFromItem(item, goLive);
@@ -7332,18 +7339,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        // A deck sent before its preview was drawn (a double-click): the panel draws it itself.
-        if (IsPowerPointItem(prepared) && prepared.ContentPath is { Length: > 0 } deck
-            && OutputPowerPoint.State != Rendering.PowerPointPreviewState.Ready)
-        {
-            var (width, height) = ResolvePptRenderSize();
-            await OutputPowerPoint.LoadAsync(deck, Math.Max(1, prepared.SlideNumber), width, height).ConfigureAwait(true);
-            if (!ReferenceEquals(OutputItem, prepared)) return; // another item was sent meanwhile
-            EnsurePowerPointThumbnails(OutputPowerPoint, deck);
-        }
+        if (!await DrawOutputDeckAsync(prepared).ConfigureAwait(true)) return;
 
         StatusText = UiText.Format("MainViewModel", "OutputReady", prepared.Title);
         NotifyCommandStates();
+    }
+
+    // A deck sent before its preview was drawn (a double-click, F8 right after a pick), the output off: the panel draws it
+    // itself. False when another item was sent meanwhile.
+    private async Task<bool> DrawOutputDeckAsync(LiveQueueItem prepared)
+    {
+        if (_session.Current.State != LiveState.Off || !IsPowerPointItem(prepared) || prepared.ContentPath is not { Length: > 0 } deck
+            || OutputPowerPoint.State == Rendering.PowerPointPreviewState.Ready) return true;
+        var (width, height) = ResolvePptRenderSize();
+        await OutputPowerPoint.LoadAsync(deck, Math.Max(1, prepared.SlideNumber), width, height).ConfigureAwait(true);
+        if (!ReferenceEquals(OutputItem, prepared)) return false;
+        EnsurePowerPointThumbnails(OutputPowerPoint, deck);
+        return true;
     }
 
     private bool CanPreviewToLive()

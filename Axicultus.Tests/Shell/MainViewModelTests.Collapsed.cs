@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using System.Threading.Tasks;
 using Axicultus.Wpf.Controls;
 using Axicultus.Wpf.Localization;
@@ -398,6 +398,28 @@ public partial class MainViewModelTests
         await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready);
         (sut.PowerPoint.SlideNumber, sut.PreviewNavigationPositionLabel).Should().Be((3, "3/3"));
         sut.PreviewVisualSource.Should().NotBeNull();
+    }
+
+    // a079: F8 on a deck's slide still being drawn, the output off: the output panel draws it itself, as picked.
+    [Fact]
+    public async Task Collapsed_WithTheOutputOff_ADecksSlideNotDrawnYet_IsDrawnInTheOutputPanel()
+    {
+        var render = new HeldDeckRender();
+        var sut = CreateSut(seedSampleQueue: false, powerPoint: new PowerPointPreviewViewModel(render, _ => Frozen()),
+            outputPowerPoint: new PowerPointPreviewViewModel(new SuccessPowerPointRenderService(), _ => Frozen()));
+        sut.LoadQueue([new LiveQueueItem("ppt:1", "덱", LiveItemKinds.PowerPoint) { ContentPath = "deck.pptx" }]);
+        await Until(() => sut.PowerPoint.State == PowerPointPreviewState.Ready && sut.PowerPoint.Thumbnails.Count == 3);
+        sut.PowerPoint.Thumbnails.Clear(); // (not read yet)
+        var held = render.Held = new();
+        var going = sut.GoToSlideCommand.ExecuteAsync(3);
+
+        sut.CopyPreviewToOutputShortcutCommand.Execute(null);
+
+        await Until(() => sut.OutputPowerPoint.State == PowerPointPreviewState.Ready);
+        (sut.OutputPowerPoint.SlideNumber, sut.OutputNavigationPositionLabel).Should().Be((3, "3/3"));
+        render.Held = null;
+        held.SetResult();
+        await going;
     }
 
     // a079: F11 that opens the output itself (the show off before) starts a deck at the slide picked, and the preview keeps it.
