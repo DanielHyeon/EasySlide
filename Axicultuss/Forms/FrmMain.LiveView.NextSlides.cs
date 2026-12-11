@@ -265,10 +265,11 @@ public partial class FrmMain
     }
 
     // What the slides are drawn from: the item, its text, its paging and its format (the list's too), the toggles laid
-    // over it and the output's size. Not the slide shown.
+    // over it and the output's size. Not the slide shown. "" for an item without slides to show, a video too (a078: its one
+    // slide is the empty background).
     internal static string NextSlidesKey(SongSettings item)
     {
-        if (item.ItemID == "" || item.Type == "" || item.TotalSlides < 1) return "";
+        if (item.ItemID == "" || item.Type is "" or "M" || item.TotalSlides < 1) return "";
         if (item.Type == "P") return $"P|{item.ItemID}|{item.Path}|{item.TotalSlides}|{Gf.PreviewSlideImages.FullPath}";
         var hash = new HashCode();
         hash.Add(item.Title);
@@ -811,11 +812,11 @@ public partial class FrmMain
     /// <summary>a076: the next strip's picture, the preview slide as the next slides show it (a copy, at most twice the strip's
     /// width): drawn there (in memory or its file), a PowerPoint item's exported picture, or, with no slides row (the songbook),
     /// or when the row could not draw it, drawn here as the slides row draws it (tried NextSlideTries times). Pending (null)
-    /// while it is not drawn yet; null for no item.</summary>
+    /// while it is not drawn yet; null for no item or one without slides.</summary>
     private Bitmap NextStripPicture(SongSettings preview, int stripWidth, out bool pending)
     {
         pending = false;
-        if (preview.ItemID == "" || preview.Type == "" || preview.TotalSlides < 1) return null;
+        if (NextSlidesKey(preview) == "") return null;
         int index = Math.Clamp(preview.CurSlide, 1, preview.TotalSlides) - 1, width = Math.Max(2, 2 * stripWidth);
         if (preview.Type == "P")
         {

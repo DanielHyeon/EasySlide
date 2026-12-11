@@ -108,6 +108,7 @@ internal static partial class Program
         {
             Field<IList>(form, "_nextSlidesCache")!.Clear();
             SetField(form, "_nextSlidesKey", null);
+            SetField(form, "_nextKey", null); // (the strip's picture from before is not kept)
             Call(form, "RefreshNextSlides"); // (the job copies the item now; it is drawn on the ticks that follow)
         });
         await NextSlidesFilled(form, 60_000);
@@ -129,7 +130,7 @@ internal static partial class Program
             $"the slides row on, its {count} slides not to be drawn: {rounds} tries (three each), {none} left without a picture; the strip drew its own ({stripDrawn}); " +
             $"the item picked again: {still} slide(s) without a picture ({Item()})");
 
-        // A video: what the row and the strip show (a person looks; the app draws its slide as the output shows it).
+        // A video has no picture: no thumbnail of its empty background, and the strip's own background.
         string video = Path.Combine(Path.GetTempPath(), "a078 no picture.mp4");
         object?[] load = [Gf.PreviewItem, "M" + video, "", 1, "a078 no picture", false];
         var loadItem = typeof(FrmMain).GetMethods(BindingFlags.Instance | BindingFlags.NonPublic).First(m => m.Name == "LoadItem" && m.GetParameters().Length == load.Length);
@@ -138,7 +139,8 @@ internal static partial class Program
         await NextSlidesFilled(form, 60_000);
         var tile = slides.Controls.OfType<ImageCanvas>().FirstOrDefault();
         string shownAs = tile == null ? "no thumbnail" : File.Exists(tile.FileName) ? Describe(tile.FileName) : "no file";
-        Log("A078", $"NOTE a video without a picture: {slides.Controls.Count} thumbnail(s), {shownAs}; the strip's picture {(thumb.Image is Bitmap small ? (HasContent(small, out string how) ? "content " : "one colour ") + how : "none")}");
+        A078(slides.Controls.Count == 0 && thumb.Image == null,
+            $"a video without a picture: {slides.Controls.Count} thumbnail(s) (0), {shownAs}; the strip's picture {(thumb.Image is Bitmap small ? (HasContent(small, out string how) ? "content " : "one colour ") + how : "none")} (none)");
         GalleryShot(form, "FrmMain-a078-video", "a078: a video in the preview with the slides row on");
         Pick(1);
         await Settle(1000);
