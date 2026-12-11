@@ -496,6 +496,9 @@ public partial class MainWindow
         double width = sample.SceneWidth, height = sample.SceneHeight;
         scene.Width = width;
         scene.Height = height;
+        // First what changed since the last slide, with its parents (a078): the Arrange below would measure it without telling
+        // them its new size, and they kept the last slide's height and cut a longer slide's last lines.
+        scene.UpdateLayout();
         scene.Measure(new Size(width, height));
         scene.Arrange(new Rect(0, 0, width, height));
         scene.UpdateLayout();
