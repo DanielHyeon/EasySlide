@@ -52,6 +52,7 @@ internal static partial class Program
             await A078Pictures();
             await A079Columns();
             await A079LivePicture();
+            await A079Picks();
             await A077SlidesRowOff();
         }
         finally { _vm.PropertyChanged -= WatchTab; }

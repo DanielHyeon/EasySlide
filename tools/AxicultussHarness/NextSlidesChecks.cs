@@ -104,7 +104,8 @@ internal static partial class Program
         int Selected() => Array.FindIndex(Canvases(), c => c.IsDrawnSelected) + 1;
         bool OneSelected(int slide) => Canvases().Count(c => c.IsDrawnSelected) == 1 && Selected() == slide;
         // a073: the strip under the whole output column, the slides at the foot of the live area just over it (other parents).
-        bool SlidesOverStrip() => Math.Abs(OnScreen(slides).Bottom - OnScreen(strip).Top) <= 2;
+        // a079: with the panel open the strip is at the panel's foot, the slides at the column's.
+        bool SlidesOverStrip() => StripInPlace(form) && Math.Abs(OnScreen(slides).Bottom - (strip.Parent == slides.Parent ? OnScreen(strip).Top : OnScreen(slides.Parent!).Bottom)) <= 2;
         int RowsInView() => Canvases().Where(c => c.Visible && slides.ClientRectangle.IntersectsWith(c.Bounds)).Select(c => c.Top).Distinct().Count();
         bool Drawn() => Canvases().All(c => c.Visible && c.FileName.Contains("~NextSlide") && !c.FileName.Contains("Blank"));
         string NextKey() => Field<string>(form, "_nextSlidesKey") ?? "";
@@ -133,7 +134,7 @@ internal static partial class Program
             .Where(b => !b.Visible || !OnScreen(strip).Contains(OnScreen(b)) || b.Width < TextRenderer.MeasureText(b.Text, b.Font).Width || b.Parent!.Width < b.Width)
             .Select(b => $"{b.Name} {OnScreen(b)} in strip {OnScreen(strip)}")
             .Append(thumb.Visible && OnScreen(strip).Contains(OnScreen(thumb)) ? "" : $"thumbnail shown {thumb.Visible} {OnScreen(thumb)} in strip {OnScreen(strip)}")
-            .Append(OnScreen(strip.Parent!).Contains(OnScreen(strip)) && strip.Height == form.LogicalToDeviceUnits(56) ? "" : $"strip {OnScreen(strip)} in {OnScreen(strip.Parent!)}")
+            .Append(OnScreen(strip.Parent!).Contains(OnScreen(strip)) && Field<Panel>(form, "_nextRow")!.Height == form.LogicalToDeviceUnits(56) ? "" : $"strip {OnScreen(strip)} in {OnScreen(strip.Parent!)}")
             .Where(s => s.Length > 0));
 
         Step("liveview next slides");

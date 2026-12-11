@@ -48,6 +48,18 @@ internal static partial class Program
         return runs;
     }
 
+    // a079 2.7: the strip at the foot of the open item settings panel, its picture over the row; else the row alone at the
+    // foot of the live column.
+    private static bool StripInPlace(FrmMain form)
+    {
+        if (Field<Panel>(form, "_nextRow") is not { } row) return false; // (the code before)
+        var strip = Field<Panel>(form, "_nextStrip")!;
+        var thumb = Field<PictureBox>(form, "_nextThumb")!;
+        Control home = form.ItemSettingsShown ? Field<Panel>(form, "_settingsPanel")! : Field<SplitContainer>(form, "splitContainer2")!.Panel2;
+        return strip.Visible && strip.Parent == home && OnScreen(strip).Bottom == OnScreen(home).Bottom && OnScreen(row).Bottom == OnScreen(strip).Bottom
+            && OnScreen(strip).Contains(OnScreen(thumb)) && (form.ItemSettingsShown ? OnScreen(thumb).Bottom <= OnScreen(row).Top : thumb.Parent == row);
+    }
+
     // The live column as it should be: the button in the title band between the title and the icons, the rows whole under the
     // list and (shown) over the picture, nothing left between or under them.
     private static string LiveColumnFault(FrmMain form)
@@ -101,6 +113,136 @@ internal static partial class Program
         using var bitmap = new Bitmap(Math.Max(1, screen.Width), Math.Max(1, screen.Height));
         screen.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
         return Hash(bitmap);
+    }
+
+    // 2.7: the strip's picture and n/m are those of the preview's slide at once, however it was picked (a click in the list, the
+    // keys, the slides row, a verse button), for each kind of item, with the slides row on and off; a slide not drawn yet
+    // leaves the strip's background; turning the live slide of the same item leaves both; a send starts at that slide.
+    private static async Task A079Picks(FrmMain form)
+    {
+        Stage("a079 picks");
+        if (Field<Panel>(form, "_nextRow") == null) { A079(false, "no strip of a079"); return; }
+        var order = Field<ListView>(form, "WorshipListItems")!;
+        var thumb = Field<PictureBox>(form, "_nextThumb")!;
+        var position = Field<Label>(form, "_nextPosition")!;
+        var slides = Field<FlowLayoutPanel>(form, "_nextSlides")!;
+        var lyrics = Field<LyricsSlidePanel>(form, "flowLayoutPreviewLyrics")!;
+        var deck = Field<PowerPointThumbnailPanel>(form, "flowLayoutPreviewPowerPoint")!;
+        bool rowAtStart = form.SlidesRowOn, pinned = form.ItemSettingsShown;
+        form.SetItemSettingsShown(true);
+        if (form.CaptionTabShown) form.ShowCaptionTab(false);
+        string[] pictures = [];
+        // The slide whose picture (the slides row's own) is nearest to the strip's.
+        int Nearest(out double off)
+        {
+            off = 255;
+            if (thumb.Image == null) return 0;
+            double[] differences = [.. pictures.Select(path => PictureDifference(path, thumb.Image))];
+            off = differences.Min();
+            return Array.IndexOf(differences, off) + 1;
+        }
+        bool Shows(int slide) => Gf.PreviewItem.CurSlide == slide && position.Text == $"{slide}/{Gf.PreviewItem.TotalSlides}" && thumb.Image != null && Nearest(out double off) == slide && off < 12;
+        void Go(int slide)
+        {
+            Gf.PreviewItem.CurSlide = slide;
+            form.MoveToSlide(Gf.PreviewItem, KeyDirection.Refresh);
+        }
+        try
+        {
+            foreach (var (kind, type) in new[] { ("a song", 'D'), ("a Bible passage", 'B'), ("a text", 'T'), ("a PowerPoint deck", 'P') })
+            {
+                form.SetSlidesRowShown(true);
+                int row = -1;
+                for (int i = 0; i < order.Items.Count && row < 0; i++)
+                {
+                    string id = order.Items[i].SubItems.Count > 1 ? order.Items[i].SubItems[1].Text : "";
+                    if (id.Length == 0 || id[0] != type || type == 'P' && !(id.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase) && File.Exists(id[1..]))) continue;
+                    order.SelectedItems.Clear();
+                    order.Items[i].Selected = order.Items[i].Focused = true;
+                    Mouse(order, "OnMouseUp", 1, order.Items[i].Bounds.X + 4, order.Items[i].Bounds.Y + 2);
+                    await Until(() => Gf.PreviewItem.TotalSlides > 0, type == 'P' ? 60_000 : 2000);
+                    if (Gf.PreviewItem.TotalSlides >= 3) row = i;
+                }
+                if (row < 0) { Log("A079", $"NOTE no {kind} of three slides or more in the copy's worship list"); continue; }
+                bool filled = await NextSlidesFilled(form, 120_000);
+                int count = Gf.PreviewItem.TotalSlides;
+                await Until(() => slides.Controls.Count == count && slides.Controls.OfType<ImageCanvas>().All(canvas => File.Exists(canvas.FileName) && !canvas.FileName.Contains("Blank")), 60_000);
+                pictures = [.. slides.Controls.OfType<ImageCanvas>().Select(canvas => canvas.FileName)];
+                foreach (bool rowOn in new[] { true, false })
+                {
+                    form.SetSlidesRowShown(rowOn);
+                    await Settle(500);
+                    var ways = new List<(string Way, Action<int> Pick)>
+                    {
+                        ("a click in the list", slide =>
+                        {
+                            Control at = type == 'P' ? deck.SlideAt(slide - 1) : lyrics.Controls.OfType<RichTextBox>().First(box => Equals(box.Tag, slide));
+                            Mouse(at, "OnMouseUp", 1, 3, 3);
+                        }),
+                        ("the keys", slide =>
+                        {
+                            if (slide == count) { form.MoveToSlide(Gf.PreviewItem, KeyDirection.LastOne); return; }
+                            form.MoveToSlide(Gf.PreviewItem, KeyDirection.FirstOne);
+                            for (int n = 1; n < slide; n++) form.MoveToSlide(Gf.PreviewItem, KeyDirection.NextOne);
+                        }),
+                    };
+                    if (rowOn) ways.Add(("the slides row", slide => Mouse(slides.Controls[slide - 1], "OnMouseUp", 1, 3, 3)));
+                    if (type == 'D') ways.Add(("its verse button", slide =>
+                        typeof(FrmMain).GetMethod("PreviewBtnVerse_Click", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, [new Button { Tag = Gf.PreviewItem.Slide[slide, 0] }, EventArgs.Empty])));
+                    foreach (var (way, pick) in ways)
+                    {
+                        var said = new List<string>();
+                        bool right = true;
+                        long slowest = 0;
+                        foreach (int slide in new[] { 1, 3, count })
+                        {
+                            if (way == "its verse button" && (Gf.PreviewItem.Slide[slide, 0] is not > 0 || Enumerable.Range(1, slide - 1).Any(n => Gf.PreviewItem.Slide[n, 0] == Gf.PreviewItem.Slide[slide, 0]))) continue; // (no mark of its own)
+                            Go(slide == 2 || count == 2 ? 1 : 2);
+                            await Until(() => Shows(Gf.PreviewItem.CurSlide), 3000);
+                            var watch = Stopwatch.StartNew();
+                            pick(slide);
+                            bool shown = await Until(() => Shows(slide), 3000);
+                            slowest = Math.Max(slowest, watch.ElapsedMilliseconds);
+                            right &= shown;
+                            int near = Nearest(out double off);
+                            said.Add($"{slide}: picture of {near} ({off:0.0} off) '{position.Text}' in {watch.ElapsedMilliseconds} ms");
+                        }
+                        A079(right && slowest < 450, $"{kind}, the slides row {(rowOn ? "on" : "off")}, slide 1, 3 and the last picked by {way}: {string.Join("; ", said)} (filled {filled})");
+                    }
+                }
+                if (type == 'P') continue;
+
+                // A slide that cannot be drawn yet: the background with its n/m, not the slide before; then its picture.
+                Go(1);
+                await Until(() => Shows(1), 3000);
+                SetField(form, "_drawingNextSlide", true);
+                Go(3);
+                await Settle(200);
+                bool none = thumb.Image == null && position.Text == $"3/{count}";
+                SetField(form, "_drawingNextSlide", false);
+                bool then = await Until(() => Shows(3), 2500);
+                // The same item live, its slide turned: the preview stays. A send starts at the slide shown.
+                form.CopyPreviewToOutput();
+                await Settle(500);
+                int sent = Gf.OutputItem.CurSlide;
+                Go(count);
+                await Until(() => Shows(count), 3000);
+                string picture = Hash(thumb.Image!);
+                form.MoveToSlide(Gf.OutputItem, KeyDirection.FirstOne);
+                form.MoveToSlide(Gf.OutputItem, KeyDirection.NextOne);
+                await Settle(1500);
+                A079(none && then && sent == 3 && Gf.OutputItem.CurSlide == 2 && Gf.PreviewItem.CurSlide == count && Shows(count) && Hash(thumb.Image!) == picture,
+                    $"{kind}: slide 3 not drawn yet leaves the background beside '3/{count}' ({none}), then its picture ({then}); sent, the output starts at slide {sent}; " +
+                    $"slide {count} picked and the live one turned to {Gf.OutputItem.CurSlide}: the preview on {Gf.PreviewItem.CurSlide}, '{position.Text}', its picture the same ({Hash(thumb.Image!) == picture})");
+            }
+        }
+        finally
+        {
+            SetField(form, "_drawingNextSlide", false);
+            form.SetSlidesRowShown(rowAtStart);
+            form.SetItemSettingsShown(pinned);
+            await Settle(500);
+        }
     }
 
     // Run in the liveview phase's own list of three songs, with the slides row on.
@@ -254,6 +396,16 @@ internal static partial class Program
         await Settle(500);
         int width = panel.Width, listColumn = main.Panel1.Width;
         Rectangle foldAt = OnScreen(fold), liveAt = OnScreen(live);
+        // 2.7: the strip with the panel; the send buttons at one place open and folded; the picture's size and the list's.
+        var thumb = Field<PictureBox>(form, "_nextThumb")!;
+        (Rectangle, Rectangle, Rectangle) Sends() => (OnScreen(Field<Button>(form, "_previousSend")!), OnScreen(Field<Button>(form, "_nextSend")!), OnScreen(Field<Button>(form, "_nextSendWays")!));
+        var sendsOpen = Sends();
+        bool stripOpen = StripInPlace(form);
+        await Until(() => thumb.Image != null, 3000);
+        Rectangle large = OnScreen(thumb);
+        Size drawn = thumb.Image?.Size ?? Size.Empty;
+        int listHeight = Field<Control>(form, "panelPreviewTop")!.Height;
+        bool largeOk = large.Width > panel.Width * 3 / 4 && large.Height <= panel.Height / 3 && (drawn.Width == large.Width || drawn.Height == large.Height) && listHeight >= form.LogicalToDeviceUnits(170);
         string Places() => $"worship list's column to {OnScreen(main.Panel1).Right}, panel {OnScreen(panel.Visible ? panel : rail)}, live {OnScreen(live)}, window to {OnScreen(form).Right}";
         bool OrderIs(Control middle) => OnScreen(main.Panel1).Right <= OnScreen(middle).Left && OnScreen(middle).Right <= OnScreen(live).Left && OnScreen(middle).Left == OnScreen(main.Panel2).Left
             && OnScreen(live).Right == OnScreen(main.Panel2).Right && OnScreen(middle).Height == OnScreen(main.Panel2).Height;
@@ -264,11 +416,16 @@ internal static partial class Program
         string folded = Places();
         Rectangle unfoldAt = OnScreen(unfold);
         bool foldedOk = !form.ItemSettingsShown && OrderIs(rail) && main.Panel1.Width == listColumn;
+        var sendsFolded = Sends();
+        bool stripFolded = StripInPlace(form);
         Press(unfold); // (the same place, the mouse not moved)
         await Settle(500);
         A079(openOk && foldedOk && foldAt == unfoldAt && form.ItemSettingsShown && !form.PeekOpen && panel.Width == width && OnScreen(fold) == foldAt && OnScreen(live) == liveAt && main.Panel1.Width == listColumn,
             $"worship list | item settings | live: {open}; folded: {folded}; the fold icon at {foldAt}, the unfold icon at {unfoldAt}; pressed again the panel is back, " +
             $"{panel.Width} px (was {width}), not floating ({!form.PeekOpen}), the live column {OnScreen(live)}; the worship list's column {main.Panel1.Width} (was {listColumn})");
+        A079(stripOpen && stripFolded && StripInPlace(form) && sendsOpen == sendsFolded && Sends() == sendsOpen && largeOk,
+            $"the next strip at the open panel's foot ({stripOpen}) and under the live column folded ({stripFolded}); previous, next and its other ways at one place: open {sendsOpen}, folded {sendsFolded}, open again {Sends()}; " +
+            $"the large picture {large.Size} of the panel's {panel.Size}, drawn at {drawn} ({largeOk}), the list over it {listHeight} px");
         // The first tab's word, and its row whole with the word of either language.
         var tabs = new[] { "IndradioButtonText", "IndradioButtonFormat", "IndradioButtonInfo" }.Select(name => Field<RadioButton>(form, name)!).ToArray();
         string word = tabs[0].Text, railTip = Field<ToolTip>(form, "toolTip1")!.GetToolTip(rail.Controls.Find("itemSettingsRailText", true).Single()) ?? "";
@@ -339,8 +496,10 @@ internal static partial class Program
         SetField(form, "_liveViewKey", null);
         Call(form, "RefreshLiveView");
         await Settle(300);
-        int gap = OnScreen(next).Left - OnScreen(previous).Right, waysGap = OnScreen(ways).Left - OnScreen(next).Right, thumbGap = OnScreen(thumb).Left - OnScreen(ways).Right;
-        bool order = OnScreen(previous).Right < OnScreen(next).Left && OnScreen(next).Right <= OnScreen(ways).Left && OnScreen(ways).Right <= OnScreen(thumb).Left;
+        // (the picture after the buttons, or over them at the open panel's foot: then the words come next)
+        Control after = form.ItemSettingsShown && Field<Panel>(form, "_nextRow") != null ? Field<Control>(form, "_nextText")! : thumb;
+        int gap = OnScreen(next).Left - OnScreen(previous).Right, waysGap = OnScreen(ways).Left - OnScreen(next).Right, thumbGap = OnScreen(after).Left - OnScreen(ways).Right;
+        bool order = OnScreen(previous).Right < OnScreen(next).Left && OnScreen(next).Right <= OnScreen(ways).Left && OnScreen(ways).Right <= OnScreen(after).Left;
         A079(places.Count == 1 && faults.Count == 0 && withoutPicture && order && gap is > 0 and < 40 && gap > waysGap && gap > thumbGap && previous.Size == next.Size && next.Width >= 40
                 && previous.Text == "" && next.Text == "" && nextTip == "다음 송출 (F11)" && againTip == "다시 송출 (F11)" && nextIcon != againIcon && previous.AccessibleName == "이전 송출 (Shift+F11)"
                 && tips.GetToolTip(previous) == previous.AccessibleName && tips.GetToolTip(next) == next.AccessibleName,

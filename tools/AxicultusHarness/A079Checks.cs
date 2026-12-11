@@ -129,7 +129,7 @@ internal static partial class Program
             var focused = Keyboard.FocusedElement;
             var watch = Stopwatch.StartNew();
             Push("livePictureButton");
-            _main.UpdateLayout();
+            await _main.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded); // (the automation peer posts the click; the layout after it)
             long took = watch.ElapsedMilliseconds;
             string hiddenFault = LiveColumnFault();
             A079(hiddenFault == "" && Math.Abs(top.ActualHeight - (list + 4 + picture)) < 1.5 && At("livePictureButton") == place,
@@ -246,8 +246,16 @@ internal static partial class Program
         await Settle(600);
         Rect order = At("ClassicSourcePane"), panel = At("ItemSettingsPanel"), live = At("OutputColumnHost"), fold = At("itemSettingsToggle");
         bool openOk = order.Right <= panel.Left + .5 && Math.Abs(panel.Right - live.Left) < 1 && Math.Abs(live.Right - At("ClassicFrmMainConsole").Right) < 1;
+        // 2.7: the strip with the panel; the send buttons at one place open and folded; the picture's size and the list's.
+        (Rect, Rect, Rect) Sends() => (At("previousSend"), At("nextSend"), At("nextSendWays"));
+        var sendsOpen = Sends();
+        bool stripOpen = StripInPlace();
+        Rect large = At("nextThumb"), list = At("ItemSettingsPages");
+        bool largeOk = large.Width > panel.Width * 3 / 4 && large.Height <= panel.Height / 3 + 1 && Math.Abs(large.Width / large.Height - 960 / _vm.SampleScreenHeight) < .02 && list.Height >= 170;
         Push("itemSettingsToggle");
         await Settle(600);
+        var sendsFolded = Sends();
+        bool stripFolded = StripInPlace();
         Rect rail = At("ItemSettingsPanel"), foldedLive = At("OutputColumnHost"), unfold = At("itemSettingsExpand");
         // (a window too narrow for the three columns squeezes the worship order's; folding gives it its room back, so the icons part)
         bool squeezed = order.Width < 30;
@@ -259,6 +267,9 @@ internal static partial class Program
                 && At("ClassicSourcePane") == order && At("itemSettingsToggle") == fold,
             $"worship order {order}{(squeezed ? " (squeezed)" : "")} | item settings {panel} | live {live}; folded: worship order {foldedOrder}, rail {rail}, live {foldedLive}; the fold icon at {fold}, the unfold icon at {unfold}; " +
             $"pressed again all as before ({At("ItemSettingsPanel")}, {At("OutputColumnHost")}, worship order {At("ClassicSourcePane")}), not floating ({!_vm.IsPeekOpen})");
+        A079(stripOpen && stripFolded && StripInPlace() && (squeezed || sendsOpen == sendsFolded) && Sends() == sendsOpen && largeOk,
+            $"the next strip at the open panel's foot ({stripOpen}) and under the live column folded ({stripFolded}); previous, next and its other ways at one place: open {sendsOpen}, folded {sendsFolded}, open again {Sends()}; " +
+            $"the large picture {large.Size} of the panel's {panel.Size} ({largeOk}), the list over it {list.Height:0} DIP");
         string word = UiText.Get("MainWindow", "ItemPreviewTab");
         var tabs = new[] { "IndradioButtonText", "IndradioButtonFormat", "IndradioButtonInfo" }.Select(name => Part<ToggleButton>(name)).ToArray();
         A079(Equals(tabs[0].Content, word) && Equals(Part<Button>("itemSettingsRailText").ToolTip, word) && tabs.All(tab => At("ItemSettingsPanel").Contains(At(tab)) && tab.ActualWidth >= tab.DesiredSize.Width - tab.Margin.Left - tab.Margin.Right - .5),
@@ -287,6 +298,146 @@ internal static partial class Program
     {
         double both = At("ClassicSourcePane").Width + At("ClassicRightConsole").Width, expected = .25 * (both - At("ItemSettingsPanel").Width);
         A079(Math.Abs(At("ClassicSourcePane").Width - expected) < 1.5, $"the worship order's column starts {At("ClassicSourcePane").Width:0} DIP wide, as with the panel at the right end ({expected:0})");
+    }
+
+    // 2.7: the strip at the foot of the open item settings panel, its picture over the row; else the row alone at the live column's.
+    private static bool StripInPlace()
+    {
+        if (_main.FindName("nextRow") is not FrameworkElement row) return false; // (the code before)
+        bool open = _vm.IsItemSettingsPanelShown;
+        Rect strip = At("nextStrip"), home = At(open ? "ItemSettingsPanelHost" : "OutputColumnHost"), thumb = At("nextThumb");
+        return Part<FrameworkElement>("nextStrip").IsVisible && Math.Abs(strip.Bottom - home.Bottom) < 1 && Math.Abs(strip.Left - home.Left) < 1 && strip.Right <= home.Right + .5
+            && strip.Contains(thumb) && (open ? thumb.Bottom <= At(row).Top + .5 : thumb.Left > At("nextSendWays").Right);
+    }
+
+    // The foot of the live column's last row, the slides': over the strip, or the column's own.
+    private static double SlidesFoot() => _vm.IsItemSettingsPanelShown ? At("OutputColumnHost").Bottom : At("nextStrip").Top;
+
+    // 2.7: the strip's picture and n/m are those of the preview's slide at once, however it was picked (a click in the list, the
+    // keys, the slides row, a jump to a section), for each kind of item; turning the live slide of the same item leaves both; F8
+    // sends that slide.
+    private static async Task A079Picks()
+    {
+        Ctx("a079 picks");
+        if (_main.FindName("nextRow") is null) { A079(false, "no strip of a079"); return; }
+        var queue = _vm.Queue.ToList();
+        bool pinned = _vm.IsItemSettingsPanelShown, rowOn = _vm.IsSlidesRowOn;
+        _main.ShowCaptionTab(false);
+        _vm.IsItemSettingsPanelShown = true;
+        _vm.IsSlidesRowOn = true;
+        var thumb = Part<FrameworkElement>("nextThumb");
+        var position = Part<TextBlock>("nextPosition");
+        var slides = Part<ItemsControl>("nextSlides");
+        try
+        {
+            string words = string.Join("\n", Enumerable.Range(1, 5).Select(n => $"[{n}]\n{n}절 첫째 줄의 가사\n{n}절 둘째 줄"));
+            (string Kind, LiveQueueItem? Item)[] kinds =
+            [
+                ("a song", new LiveQueueItem("song:a079p", "a079 다섯 절 찬양", LiveItemKinds.Song) { Lyrics = words, SourceFolderNo = 1 }),
+                ("a Bible passage", queue.FirstOrDefault(i => LiveItemKindMatcher.IsBible(i.Kind))),
+                ("a text", queue.FirstOrDefault(i => i.Title.Contains("사도신경")) ?? queue.FirstOrDefault(i => i.Kind == LiveItemKinds.Notice)),
+                ("a PowerPoint deck", queue.FirstOrDefault(i => LiveItemKindMatcher.IsPowerPoint(i.Kind) && File.Exists(i.ContentPath))),
+            ];
+            foreach (var (kind, item) in kinds)
+            {
+                if (item == null) { Log("A079", $"NOTE no {kind} in the copy's worship list"); continue; }
+                _vm.LoadQueue([item, new LiveQueueItem("song:a079q", "다음 곡", LiveItemKinds.Song) { Lyrics = "[1]\n다음 곡" }]);
+                _vm.SelectedItem = _vm.Queue[0];
+                bool deck = LiveItemKindMatcher.IsPowerPoint(item.Kind);
+                var reading = Stopwatch.StartNew();
+                while (deck && (_vm.PowerPoint.State != Axicultus.Wpf.Rendering.PowerPointPreviewState.Ready || _vm.PowerPoint.Thumbnails.Any(t => t.Image == null)) && reading.ElapsedMilliseconds < 90_000) await Idle(200);
+                await Settle(800);
+                if (!deck) await SlidesFilled();
+                int count = deck ? _vm.PowerPoint.Thumbnails.Count : _vm.PreviewLyricsPages.Count;
+                if (count < 3) { Log("A079", $"NOTE {kind} '{item.Title}' has {count} slide(s)"); continue; }
+                BitmapSource[] pictures = [.. (deck ? _vm.PowerPoint.Thumbnails.Select(t => t.Image) : SlideThumbs().Select(t => t.Image)).OfType<BitmapSource>().Select(Small)];
+                int Nearest(out double off)
+                {
+                    off = 255;
+                    if (!StripPictureDrawn(thumb)) return 0;
+                    var shown = Small(AsWindowShowsIt(thumb));
+                    double[] differences = [.. pictures.Select(picture => PictureDifference(picture, shown))];
+                    off = differences.Min();
+                    return Array.IndexOf(differences, off) + 1;
+                }
+                int Current() => deck ? _vm.PowerPoint.SlideNumber : _vm.LyricsPageIndex + 1;
+                bool Shows(int slide) => Current() == slide && position.Text.Contains($"{slide}/{count}") && Nearest(out double off) == slide && off < 14;
+                async Task<bool> Until(Func<bool> done, int ms)
+                {
+                    var watch = Stopwatch.StartNew();
+                    while (!done() && watch.ElapsedMilliseconds < ms) await Idle(15);
+                    return done();
+                }
+                void Go(int slide) { if (deck) _vm.GoToSlideCommand.Execute(slide); else _vm.GoToPreviewLyricsPageCommand.Execute(slide - 1); }
+                void Click(ItemsControl list, int slide)
+                {
+                    list.UpdateLayout();
+                    var button = VisualDescendants(list.ItemContainerGenerator.ContainerFromIndex(slide - 1)).OfType<Button>().First();
+                    ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+                }
+                var ways = new List<(string Way, Action<int> Pick)>
+                {
+                    ("a click in the list", slide => Click(Part<ItemsControl>(deck ? "ClassicPreviewPowerPointThumbnailGrid" : "flowLayoutPreviewLyrics"), slide)),
+                    ("the slides row", slide => Click(slides, slide)),
+                };
+                if (!deck) ways.Add(("the keys", slide =>
+                {
+                    Go(slide == count ? count - 1 : 1);
+                    for (int n = slide == count ? count - 1 : 1; n < slide; n++) _vm.NextLyricsPageCommand.Execute(null);
+                }));
+                if (kind == "a song") ways.Add(("a jump to its section", slide => _vm.JumpToLyricsSectionCommand.Execute(slide.ToString())));
+                foreach (var (way, pick) in ways)
+                {
+                    var said = new List<string>();
+                    bool right = true;
+                    long slowest = 0;
+                    foreach (int slide in new[] { 1, 3, count })
+                    {
+                        Go(2);
+                        await Until(() => Shows(2), 3000);
+                        var watch = Stopwatch.StartNew();
+                        pick(slide);
+                        bool shown = await Until(() => Shows(slide), 3000);
+                        slowest = Math.Max(slowest, watch.ElapsedMilliseconds);
+                        right &= shown;
+                        int near = Nearest(out double off);
+                        said.Add($"{slide}: picture of {near} ({off:0.0} off) '{position.Text}' in {watch.ElapsedMilliseconds} ms");
+                    }
+                    A079(right && slowest < 1000, $"{kind}, slide 1, 3 and the last picked by {way}: {string.Join("; ", said)}");
+                }
+                SaveWindowPicture(_main, $"a079-picked-{kind.Split(' ')[^1]}.png");
+
+                // The same item live, its slide turned: the preview stays. F8 sends the slide shown.
+                Go(3);
+                await Until(() => Shows(3), 3000);
+                await Exec("CopyPreviewToOutputShortcutCommand", null, 1500);
+                int sent = deck ? _vm.OutputPowerPoint.SlideNumber : _vm.OutputLyricsPages.ToList().FindIndex(page => page.IsCurrent) + 1;
+                Go(count);
+                await Until(() => Shows(count), 3000);
+                await Exec("PreviousOutputSlideCommand", null, 1200);
+                int live = deck ? _vm.OutputPowerPoint.SlideNumber : _vm.OutputLyricsPages.ToList().FindIndex(page => page.IsCurrent) + 1;
+                A079(sent == 3 && live == 2 && Shows(count), $"{kind}: F8 on slide 3 puts slide {sent} in the output; slide {count} picked and the live one turned to {live}: the preview on {Current()}, '{position.Text}', its picture that slide's ({Shows(count)})");
+            }
+        }
+        finally
+        {
+            _vm.IsSlidesRowOn = rowOn;
+            _vm.IsItemSettingsPanelShown = pinned;
+            _vm.LoadQueue(queue);
+            _vm.SelectedItem = _vm.Queue[0];
+            await Settle(1000);
+        }
+
+        static bool StripPictureDrawn(FrameworkElement thumb) => thumb.IsVisible && ((Border)thumb).Child is FrameworkElement { IsVisible: true } && thumb.ActualWidth > 1;
+        static BitmapSource Small(BitmapSource picture)
+        {
+            var visual = new DrawingVisual();
+            using (var context = visual.RenderOpen()) context.DrawImage(picture, new Rect(0, 0, 96, 54));
+            RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.Fant);
+            var small = new RenderTargetBitmap(96, 54, 96, 96, PixelFormats.Pbgra32);
+            small.Render(visual);
+            return small;
+        }
     }
 
     private static async Task A079Strip(string where)
@@ -330,7 +481,8 @@ internal static partial class Program
             _vm.SelectedItem = selected != null && _vm.Queue.Contains(selected) ? selected : _vm.Queue[0];
             await Settle(500);
         }
-        Rect p = At("previousSend"), n = At("nextSend"), w = At("nextSendWays"), t = At("nextThumb");
+        // (the picture after the buttons, or over them at the open panel's foot: then the words come next)
+        Rect p = At("previousSend"), n = At("nextSend"), w = At("nextSendWays"), t = At(_vm.IsItemSettingsPanelShown && _main.FindName("nextRow") != null ? "nextHeading" : "nextThumb");
         double gap = n.Left - p.Right;
         string previousTip = Part<Button>("previousSend").ToolTip as string ?? "";
         A079(places.Count == 1 && faults.Count == 0 && p.Left < n.Left && n.Right <= w.Left && w.Right <= t.Left && gap is > 0 and < 40 && gap > w.Left - n.Right && gap > t.Left - w.Right

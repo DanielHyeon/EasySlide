@@ -293,8 +293,8 @@ internal static partial class Program
             var nextSlides = Field<FlowLayoutPanel>(form, "_nextSlides")!;
             var nextGrip = Field<Panel>(form, "_nextSlidesGrip")!;
             // a076: under the whole output column from the bottom: the next strip, the next item's slides, their grip.
-            bool SlidesOverStrip() => nextStrip.Visible && nextStrip.Parent == outputPanel && nextStrip.Bottom == outputPanel.ClientSize.Height
-                && nextSlides.Visible && nextSlides.Parent == outputPanel && nextSlides.Bottom == nextStrip.Top
+            bool SlidesOverStrip() => StripInPlace(form)
+                && nextSlides.Visible && nextSlides.Parent == outputPanel && nextSlides.Bottom == (nextStrip.Parent == outputPanel ? nextStrip.Top : outputPanel.ClientSize.Height)
                 && nextGrip.Visible && nextGrip.Parent == outputPanel && nextGrip.Bottom == nextSlides.Top;
             string Rows() => $"grip {nextGrip.Visible} {nextGrip.Top}-{nextGrip.Bottom}, slides {nextSlides.Visible} {nextSlides.Top}-{nextSlides.Bottom}, " +
                 $"strip {nextStrip.Visible} {nextStrip.Top}-{nextStrip.Bottom} of {outputPanel.ClientSize.Height}, tab ends {tabHost.Bottom}, strip picture {nextThumb.Visible} " +

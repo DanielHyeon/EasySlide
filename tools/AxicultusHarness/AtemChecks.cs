@@ -23,6 +23,19 @@ namespace Harness;
 internal static partial class Program
 {
     [StructLayout(LayoutKind.Sequential)] private struct NativePoint { public int X, Y; }
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+
+    // Which program has the foreground: when it is another one, WPF has no focused element (as a077 found in Axicultuss).
+    private static string Foreground()
+    {
+        IntPtr window = GetForegroundWindow();
+        if (window == new WindowInteropHelper(_main).Handle) return "the main window";
+        GetWindowThreadProcessId(window, out uint id);
+        if (id == Environment.ProcessId) return "a window of the app";
+        try { return $"another program: {System.Diagnostics.Process.GetProcessById((int)id).ProcessName}"; }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException) { return $"window {window}, no process"; }
+    }
+
     [DllImport("user32.dll")] private static extern bool ScreenToClient(IntPtr window, ref NativePoint point);
     [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 
@@ -110,11 +123,12 @@ internal static partial class Program
             await Idle(300);
             check(settings.AddressBox.Text.Contains("192", StringComparison.Ordinal) && Output() == output,
                 $"digits typed in the address box ('{settings.AddressBox.Text}', keyboard {Keyboard_()}) leave the live output as it was ({output} -> {Output()})");
+            string foreground = Foreground();
             ((IInvokeProvider)new ButtonAutomationPeer(settings.CancelButton)).Invoke();
             await Idle(600);
             Keep.Remove(settings);
             check(atem.SettingsWindow == null && !settings.IsVisible && !File.Exists(Path.Combine(folder, AtemSettings.FileName)) && queue.IsKeyboardFocusWithin,
-                $"Cancel closes the ATEM settings window ({look}), nothing is saved (no atem.json in the copy) and the keyboard is back on the worship list ({Keyboard_()})");
+                $"Cancel closes the ATEM settings window ({look}), nothing is saved (no atem.json in the copy) and the keyboard is back on the worship list ({Keyboard_()}; foreground before Cancel {foreground}, after {Foreground()}, main window active {_main.IsActive})");
         }
         if (theme.CurrentTheme != original) theme.ApplyTheme(original);
         await Settle(500, 3000);
