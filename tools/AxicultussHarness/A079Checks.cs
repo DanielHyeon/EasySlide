@@ -260,9 +260,11 @@ internal static partial class Program
         await Settle(400);
         bool over = form.PeekOpen && OnScreen(panel).Left == OnScreen(rail).Right && OnScreen(panel).Width == width && OnScreen(live) == liveAt;
         string peek = OnScreen(panel).ToString();
+        Control strip = Field<Panel>(form, "_nextStrip")!;
+        bool free = OnScreen(panel).Bottom == OnScreen(strip).Top && new[] { "_nextSend", "_previousSend", "_nextSendWays" }.All(name => !PeekFilter(form, Field<Button>(form, name)!, 0x201)) && form.PeekOpen;
         Command(form, Keys.Escape);
         await Settle(400);
-        A079(over && !form.PeekOpen && !form.ItemSettingsShown, $"the rail's title floats the panel right of the rail ({OnScreen(rail)}) at {peek}, the live column not moved ({liveAt}); Esc closes it ({!form.PeekOpen})");
+        A079(over && free && !form.PeekOpen && !form.ItemSettingsShown, $"the rail's title floats the panel right of the rail ({OnScreen(rail)}) at {peek}, the live column not moved ({liveAt}), down to the strip at {OnScreen(strip).Top}, whose buttons take a press ({free}); Esc closes it ({!form.PeekOpen})");
         form.SetItemSettingsShown(pinned);
         await Settle(500);
     }

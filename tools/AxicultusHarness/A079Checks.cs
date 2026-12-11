@@ -249,12 +249,15 @@ internal static partial class Program
         Push("itemSettingsToggle");
         await Settle(600);
         Rect rail = At("ItemSettingsPanel"), foldedLive = At("OutputColumnHost"), unfold = At("itemSettingsExpand");
-        bool foldedOk = !_vm.IsItemSettingsPanelShown && At("ClassicSourcePane") == order && rail.Left == panel.Left && Math.Abs(rail.Right - foldedLive.Left) < 1;
+        // (a window too narrow for the three columns squeezes the worship order's; folding gives it its room back, so the icons part)
+        bool squeezed = order.Width < 30;
+        Rect foldedOrder = At("ClassicSourcePane");
+        bool foldedOk = !_vm.IsItemSettingsPanelShown && Math.Abs(rail.Right - foldedLive.Left) < 1 && (squeezed ? foldedOrder.Width > 90 : foldedOrder == order && rail.Left == panel.Left && fold == unfold);
         Push("itemSettingsExpand"); // (the same place, the mouse not moved)
         await Settle(600);
-        A079(openOk && foldedOk && fold == unfold && _vm.IsItemSettingsPanelShown && !_vm.IsPeekOpen && At("ItemSettingsPanel") == panel && At("OutputColumnHost") == live
+        A079(openOk && foldedOk && _vm.IsItemSettingsPanelShown && !_vm.IsPeekOpen && At("ItemSettingsPanel") == panel && At("OutputColumnHost") == live
                 && At("ClassicSourcePane") == order && At("itemSettingsToggle") == fold,
-            $"worship order {order} | item settings {panel} | live {live}; folded: rail {rail}, live {foldedLive}; the fold icon at {fold}, the unfold icon at {unfold}; " +
+            $"worship order {order}{(squeezed ? " (squeezed)" : "")} | item settings {panel} | live {live}; folded: worship order {foldedOrder}, rail {rail}, live {foldedLive}; the fold icon at {fold}, the unfold icon at {unfold}; " +
             $"pressed again all as before ({At("ItemSettingsPanel")}, {At("OutputColumnHost")}, worship order {At("ClassicSourcePane")}), not floating ({!_vm.IsPeekOpen})");
         Push("itemSettingsToggle");
         await Settle(500);
@@ -264,10 +267,13 @@ internal static partial class Program
         bool open = _vm.IsItemSettingsPeekOpen;
         Rect peek = open ? At("ItemSettingsPeekHost") : default, under = At("OutputColumnHost");
         bool over = open && Math.Abs(peek.Left - At("ItemSettingsPanel").Right) < 1 && under == foldedLive;
+        Rect strip = At("nextStrip");
+        bool free = open && Math.Abs(peek.Bottom - strip.Top) < 1 && strip.Height > 40 && _main.PeekOutside(Part<Button>("nextSend")) == false && _main.PeekOutside(Part<Button>("previousSend")) == false
+            && _main.PeekOutside(Part<FrameworkElement>("OutputHeaderFrame")) == true;
         SaveWindowPicture(_main, "a079-peek.png");
         _main.TryHandlePeekKey(Key.Escape, ModifierKeys.None);
         await Settle(400);
-        A079(over && !_vm.IsPeekOpen && !_vm.IsItemSettingsPanelShown, $"the rail's title floats the pages right of the rail at {peek}, the live column not moved ({under}); Esc closes them ({!_vm.IsPeekOpen})");
+        A079(over && free && !_vm.IsPeekOpen && !_vm.IsItemSettingsPanelShown, $"the rail's title floats the pages right of the rail at {peek}, the live column not moved ({under}), down to the strip at {strip.Top}, whose buttons take a press ({free}); Esc closes them ({!_vm.IsPeekOpen})");
         _vm.IsItemSettingsPanelShown = pinned;
         await Settle(600);
     }
@@ -304,7 +310,7 @@ internal static partial class Program
                 if (name == "again") await Exec("CopyPreviewToOutputShortcutCommand", null, 900);
                 var next = Part<Button>("nextSend");
                 string icon = (next.Content as Axicultus.Wpf.Controls.FrmIcon)?.Icon ?? "(words)", tip = next.ToolTip as string ?? "";
-                if (name == "again") (againTip, againIcon) = (tip, icon); else (nextTip, nextIcon) = (tip, icon);
+                if (name == "again") (againTip, againIcon) = (tip, icon); else if (index == 0) (nextTip, nextIcon) = (tip, icon); // (the song may be the live item still)
                 places.Add((At("previousSend"), At("nextSend")));
                 foreach (string part in new[] { "previousSend", "nextSend", "nextSendWays" })
                     if (!strip.Contains(At(part))) faults.Add($"{name}: {part} {At(part)} not whole in {strip}");
@@ -334,8 +340,25 @@ internal static partial class Program
     private static void GalleryCrop(string part, string name, string note)
     {
         var element = Part<FrameworkElement>(part);
-        var dpi = VisualTreeHelper.GetDpi(element);
-        SavePng(Shrink(element, (int)Math.Round(element.ActualWidth * dpi.DpiScaleX), (int)Math.Round(element.ActualHeight * dpi.DpiScaleY)), Path.Combine(_galleryDir, name + ".png"), 2);
+        IntPtr handle = new System.Windows.Interop.WindowInteropHelper(_main).Handle;
+        GetWindowRect(handle, out var window);
+        using var whole = new System.Drawing.Bitmap(window.Right - window.Left, window.Bottom - window.Top);
+        using (var graphics = System.Drawing.Graphics.FromImage(whole))
+        {
+            IntPtr dc = graphics.GetHdc();
+            try { PrintWindow(handle, dc, 2); }
+            finally { graphics.ReleaseHdc(dc); }
+        }
+        Point from = element.PointToScreen(new Point(0, 0)), to = element.PointToScreen(new Point(element.ActualWidth, element.ActualHeight));
+        var at = System.Drawing.Rectangle.FromLTRB((int)from.X - window.Left, (int)from.Y - window.Top, (int)to.X - window.Left, (int)to.Y - window.Top);
+        using var twice = new System.Drawing.Bitmap(at.Width * 2, at.Height * 2);
+        using (var graphics = System.Drawing.Graphics.FromImage(twice))
+        {
+            graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+            graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+            graphics.DrawImage(whole, new System.Drawing.Rectangle(0, 0, twice.Width, twice.Height), at, System.Drawing.GraphicsUnit.Pixel);
+        }
+        twice.Save(Path.Combine(_galleryDir, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
         GalleryManifest.AppendLine($"{name}.png\t{name}\t\t{note}");
     }
 
@@ -347,7 +370,7 @@ internal static partial class Program
         var theme = _sp.GetRequiredService<IThemeService>();
         var startTheme = theme.CurrentTheme;
         bool pinned = _vm.IsItemSettingsPanelShown;
-        double width = _main.Width;
+        double width = _main.Width, order = 0;
         try
         {
             foreach (bool least in new[] { false, true })
@@ -357,6 +380,7 @@ internal static partial class Program
                     await Idle(400);
                     _main.Width = least ? 300 : width; // (the window takes its least)
                     await Idle(800);
+                    if (panel == "open" && !least) order = At("ClassicSourcePane").Width;
                     foreach (bool captions in new[] { false, true })
                     {
                         _main.ShowCaptionTab(captions);
@@ -376,6 +400,7 @@ internal static partial class Program
             _main.Width = width;
             _vm.IsItemSettingsPanelShown = true;
             await Idle(800);
+            A079(Math.Abs(At("ClassicSourcePane").Width - order) < 1, $"the window narrow (the panel folded, opened there) and wide again: the worship order's column {At("ClassicSourcePane").Width} DIP, as before ({order})");
             foreach (var colours in new[] { ColorTheme.Light, ColorTheme.Dark })
             {
                 theme.ApplyTheme(colours);
