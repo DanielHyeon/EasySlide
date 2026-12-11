@@ -188,6 +188,36 @@ public class MainWindowCollapsedTests
     public void ThePanelsPicture_GivesWayToTheList(double panel, double height)
         => MainWindow.NextPictureHeight(328, 960 / 540d, panel, 144).Should().Be(height);
 
+    // a079: the strip, the panel's head and its rail are bars in the system's light control colour with the dark theme too: their
+    // text in the dark theme's white was all but invisible. Every text on them at least 4.5:1, with either theme.
+    [Fact]
+    public void TheTextOnTheStripAndThePanelsHead_IsReadable_WithEitherTheme()
+    {
+        foreach (string bar in new[] { "nextStrip", "itemSettingsItemName", "itemSettingsRail", "OutputHeaderFrame" })
+            Named(bar).ToString().Should().NotContain("Foreground=\"{DynamicResource Brush.Text.", bar).And.NotContain("Property=\"Foreground\" Value=\"{DynamicResource Brush.Text.", bar)
+                .And.NotContain("Foreground=\"{DynamicResource Brush.Live.Active}", bar);
+        Named("liveBadge").ToString().Should().Contain("Brush.Bar.Secondary").And.NotContain("Brush.Text.");
+        foreach (string theme in new[] { "Light", "Dark" })
+        {
+            var colours = XDocument.Load(Path.Combine(Root(), "Axicultus", "Theme", "Tokens", $"Colors.{theme}.xaml")).Descendants().Where(e => e.Name.LocalName == "Color")
+                .ToDictionary(e => (string)e.Attribute(X + "Key")!, e => e.Value.Trim());
+            Contrast(colours["Color.Bar.Secondary"], "#F0F0F0").Should().BeGreaterThanOrEqualTo(4.5, theme);
+            Contrast(colours["Color.Live.OnBar"], "#F0F0F0").Should().BeGreaterThanOrEqualTo(4.5, theme);
+            Contrast(colours["Color.Live.OnActive"], colours["Color.Live.Active"]).Should().BeGreaterThanOrEqualTo(4.5, theme);
+        }
+
+        static double Contrast(string a, string b)
+        {
+            double[] light = [.. new[] { Luminance(a), Luminance(b) }.Order()];
+            return (light[1] + .05) / (light[0] + .05);
+        }
+        static double Luminance(string colour)
+        {
+            double Part(int at) => Convert.ToInt32(colour.Substring(at, 2), 16) / 255.0 is var c && c <= .03928 ? c / 12.92 : Math.Pow((c + .055) / 1.055, 2.4);
+            return .2126 * Part(1) + .7152 * Part(3) + .0722 * Part(5);
+        }
+    }
+
     [Fact]
     public void Collapsed_AChapterHit_LeavesTheKeyboardWhereItIs()
         => Code("MainWindow.LiveView.cs").Should().Contain("CloseUnifiedSearch(focusOrder: !hit.IsChapterOnly)");
@@ -222,7 +252,7 @@ public class MainWindowCollapsedTests
         Named("nextSend").Attribute("BorderBrush")!.Value.Should().Contain("Brush.Accent.Primary");
         int Right(string name) => int.Parse(((string?)Named(name).Attribute("Margin") ?? "0,0,0,0").Split(',')[2]);
         Right("previousSend").Should().Be(20).And.BeGreaterThan(Right("nextSend")).And.BeGreaterThan(Right("nextSendWays"));
-        Named("nextHeading").ToString().Should().Contain("IsPreviewItemInOutput").And.Contain("Brush.Live.Active").And.Contain("Bold");
+        Named("nextHeading").ToString().Should().Contain("IsPreviewItemInOutput").And.Contain("Brush.Live.OnBar").And.Contain("Bold");
         Named("nextThumb").ToString().Should().NotContain("IsNextSlidesShown", "a076: shown also while the slides show (operator 2026-12-10)");
         // The title's tooltip formats its text in a TextBlock (a StringFormat on ToolTip, an Object, failed: Binding Error 28).
         Named("nextTitle").Descendants().Single(e => e.Name.LocalName == "MultiBinding").Parent!.Name.LocalName.Should().Be("TextBlock.Text");

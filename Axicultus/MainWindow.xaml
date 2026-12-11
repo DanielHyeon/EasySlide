@@ -2824,7 +2824,7 @@
                                 </Style>
                             </Border.Style>
                             <TextBlock Text="{loc:Text MainWindow.RailLive}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       FontWeight="SemiBold" Foreground="{DynamicResource Brush.Live.Active}">
+                                       FontWeight="SemiBold" Foreground="{DynamicResource Brush.Live.OnBar}">
                                 <TextBlock.LayoutTransform><RotateTransform Angle="90" /></TextBlock.LayoutTransform>
                             </TextBlock>
                         </Border>
@@ -2836,7 +2836,7 @@
                                 ToolTip="{loc:Text MainWindow.ItemSettingsPeekTip}"
                                 AutomationProperties.Name="{loc:Text MainWindow.ItemSettingsPeekTip}">
                             <TextBlock Text="{Binding PreviewPanelTitleText}" Margin="0,6" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                       Foreground="{DynamicResource Brush.Text.Primary}">
+                                       Foreground="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}">
                                 <TextBlock.LayoutTransform><RotateTransform Angle="90" /></TextBlock.LayoutTransform>
                             </TextBlock>
                         </Button>
@@ -2874,13 +2874,13 @@
                                 <ui:SymbolIcon Symbol="Edit20" FontSize="{DynamicResource Spacing.Icon.Menu}" />
                             </Button>
                             <TextBlock x:Name="itemSettingsItemName" Text="{Binding ItemSettingsHeading}" Margin="8,0,4,0" VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Primary}" />
+                                       TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Foreground="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}" />
                         </DockPanel>
                         <Border x:Name="liveBadge" DockPanel.Dock="Top" Height="24">
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Setter Property="Background" Value="Transparent" />
-                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Text.Tertiary}" />
+                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Bar.Secondary}" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsPreviewItemInOutput}" Value="True">
                                             <Setter Property="Background" Value="{DynamicResource Brush.Live.Active}" />
@@ -4346,7 +4346,7 @@
                                        VerticalAlignment="Center"
                                        TextAlignment="Center"
                                        Style="{StaticResource Type.Caption.Style}"
-                                       Foreground="{DynamicResource Brush.Text.Secondary}"
+                                       Foreground="{DynamicResource Brush.Bar.Secondary}"
                                        AutomationProperties.Name="Output 현재 위치" />
                             <WrapPanel x:Name="flowLayoutPanel2"
                                        Tag="flowLayoutPanel2"
@@ -4695,10 +4695,10 @@
                         <TextBlock x:Name="nextHeading" Text="{Binding NextStripHeading}">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Bar.Secondary}" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsPreviewItemInOutput}" Value="True">
-                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Live.Active}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Live.OnBar}" />
                                             <Setter Property="FontWeight" Value="Bold" />
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -4708,8 +4708,8 @@
                         <!-- a073 D7: the preview slide's position next to the title; the source and status in its tooltip. -->
                 <DockPanel HorizontalAlignment="Left">
                     <TextBlock x:Name="nextPosition" DockPanel.Dock="Right" Margin="6,0,0,0" Text="{Binding PreviewNavigationPositionLabel}"
-                               Foreground="{DynamicResource Brush.Text.Secondary}" />
-                    <TextBlock x:Name="nextTitle" Text="{Binding PreviewPanelTitleText}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.Text.Primary}">
+                               Foreground="{DynamicResource Brush.Bar.Secondary}" />
+                    <TextBlock x:Name="nextTitle" Text="{Binding PreviewPanelTitleText}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}">
                         <!-- (a StringFormat applies only to a string target: on ToolTip itself, an Object, the tooltip stayed empty) -->
                         <TextBlock.ToolTip>
                             <ToolTip>
