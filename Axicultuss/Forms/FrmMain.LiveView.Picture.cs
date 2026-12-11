@@ -33,11 +33,6 @@ public partial class FrmMain
             TextImageRelation = TextImageRelation.ImageBeforeText,
         };
         _livePictureButton.FlatAppearance.BorderSize = 0; // (as the band's icons)
-        if (IsModernUiActive)
-        {
-            _livePictureButton.BackColor = ModernUiPalette.LiveTint;
-            _livePictureButton.FlatAppearance.MouseOverBackColor = _livePictureButton.FlatAppearance.MouseDownBackColor = ModernUiPalette.SurfaceAlt;
-        }
         _livePictureButton.Click += (_, _) => Guard("hide or show the live picture", () => ShowLivePicture(!LivePictureShown));
         _livePictureButton.DpiChangedAfterParent += (_, _) => DrawLivePictureButton();
         _livePictureButton.SystemColorsChanged += (_, _) => DrawLivePictureButton();
@@ -63,6 +58,9 @@ public partial class FrmMain
     // A picture and a fold's mark (open, closed); what a press does is its tooltip and name.
     private void DrawLivePictureButton()
     {
+        bool modern = IsModernUiActive; // (the band's tint and the icon's colour change together: high contrast)
+        _livePictureButton.BackColor = modern ? ModernUiPalette.LiveTint : SystemColors.Control;
+        _livePictureButton.FlatAppearance.MouseOverBackColor = _livePictureButton.FlatAppearance.MouseDownBackColor = modern ? ModernUiPalette.SurfaceAlt : SystemColors.ControlLight;
         _livePictureButton.Image = ModernIcons.Get("image", ModernIconStyle.Regular, LogicalToDeviceUnits(16), SystemColors.ControlText);
         _livePictureButton.Text = LivePictureShown ? "▾" : "▸";
         SetTip(_livePictureButton, LivePictureShown ? "LivePictureHide" : "LivePictureShow");
@@ -74,6 +72,7 @@ public partial class FrmMain
         if (shown == LivePictureShown) return;
         var split = splitContainerOutput;
         bool keyboardInList = flowLayoutOutputLyrics.ContainsFocus;
+        Control inRows = Control.FromChildHandle(GetFocus()) is { } focused && (Within(focused, panel2) || Within(focused, panel8)) ? focused : null;
         int lyrics = LyricsHeightShown();
         split.SuspendLayout();
         try
@@ -94,6 +93,7 @@ public partial class FrmMain
             }
         }
         finally { split.ResumeLayout(true); }
+        inRows?.Focus(); // (a moved row loses the keyboard)
         DrawLivePictureButton();
         if (shown) FitOutputPictureIfPending(); // (a fit asked for while it was hidden)
         // the live line or slide in view in the list's new height

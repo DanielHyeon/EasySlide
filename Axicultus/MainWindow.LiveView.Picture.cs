@@ -17,6 +17,7 @@ public partial class MainWindow
 {
     private (GridLength Top, GridLength Bottom)? _livePictureRows; // the split to come back to, while the picture is hidden
     private bool _liveLineQueued;
+    private (string? Item, int At) _liveLineShown; // the line last put in view: the list is left as the operator scrolled it until it turns
 
     private void LivePicture_Loaded()
     {
@@ -48,6 +49,7 @@ public partial class MainWindow
             }
             ClassicOutputSampleScreenHost.Visibility = OutputSplitter.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
             if (shown) RefitOutputPictureIfPending();
+            _liveLineShown = default;
             QueueLiveLineInView();
         }
         string name = UiText.Get("MainWindow", shown ? "LivePictureHide" : "LivePictureShow"); // (what a press does)
@@ -56,7 +58,8 @@ public partial class MainWindow
         AutomationProperties.SetName(livePictureButton, name);
     }
 
-    // The line or slide on the output in view in the live list: after a turn and after the list's height changed.
+    // The line or slide on the output in view in the live list: after a turn and after the list's height changed (the cards are
+    // made again for a black screen or a format too: nothing turned, nothing scrolled).
     private void QueueLiveLineInView()
     {
         if (_liveLineQueued) return;
@@ -64,10 +67,14 @@ public partial class MainWindow
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             _liveLineQueued = false;
-            var (list, current) = _viewModel.IsOutputPowerPointContext
-                ? (ClassicOutputThumbnailGrid, (object?)_viewModel.OutputPowerPoint.Thumbnails.FirstOrDefault(slide => slide.IsCurrent))
-                : (flowLayoutOutputLyrics, _viewModel.OutputLyricsPages.FirstOrDefault(page => page.IsCurrent));
-            if (current != null && list.ItemContainerGenerator.ContainerFromItem(current) is FrameworkElement container) container.BringIntoView();
+            var slide = _viewModel.IsOutputPowerPointContext ? _viewModel.OutputPowerPoint.Thumbnails.FirstOrDefault(slide => slide.IsCurrent) : null;
+            var page = _viewModel.IsOutputPowerPointContext ? null : _viewModel.OutputLyricsPages.FirstOrDefault(page => page.IsCurrent);
+            var line = (_viewModel.OutputItem?.Id, slide?.SlideNumber ?? page?.PageIndex ?? -1);
+            object? current = (object?)slide ?? page;
+            if (current == null || line == _liveLineShown) return;
+            if ((slide != null ? ClassicOutputThumbnailGrid : flowLayoutOutputLyrics).ItemContainerGenerator.ContainerFromItem(current) is not FrameworkElement container) return;
+            container.BringIntoView();
+            _liveLineShown = line;
         });
     }
 }

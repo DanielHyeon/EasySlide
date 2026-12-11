@@ -14,8 +14,8 @@ using Axicultus.Util;
 namespace Axicultus;
 
 /// <summary>
-/// The live view of the main window (a062, stage 1): the item settings panel at the right edge (the preview's Text, Set
-/// and Info tabs, re-hosted), the next-item strip under the output column, the memo button in the worship-order header and
+/// The live view of the main window (a062, stage 1): the item settings panel between the worship list and the live column
+/// (a079; the preview's Text, Set and Info tabs, re-hosted), the next-item strip under the output column, the memo button in the worship-order header and
 /// the unified search (Ctrl+K). a066: a collapsed panel leaves a rail with its state; the rail opens it over the live area
 /// (peek, FrmMain.LiveView.Peek.cs); Ctrl+] pins the panel. a073 (stage 2): no preview column. Its Designer controls stay,
 /// hidden in the collapsed splitContainer2.Panel1: the preview item is still drawn on PreviewScreen (the strip's picture),
@@ -51,8 +51,9 @@ public partial class FrmMain
 
     private int RailWidth => LogicalToDeviceUnits(32);
     private int RailButtonSize => LogicalToDeviceUnits(28);
+    private int RailButtonWidth => RailWidth - LogicalToDeviceUnits(RailStripe) - 1; // (between the band and the line at the right)
     private int SettingsWidth => Math.Max(LogicalToDeviceUnits(300), IndgroupBox1.Width + SystemInformation.VerticalScrollBarWidth + LogicalToDeviceUnits(16));
-    // The width the right edge takes from the output column (SizeMainColumns): the pinned panel or its rail. An open peek
+    // The width taken left of the output column (SizeMainColumns): the pinned panel or its rail. An open peek
     // takes none (it lies over the live area).
     private int LiveViewSideWidth => ItemSettingsShown ? _settingsPanel?.Width ?? 0 : _settingsRail?.Width ?? 0;
 
@@ -143,7 +144,7 @@ public partial class FrmMain
         _settingsToggle = IconButton("panel_left_contract", PointLeftGlyph, UiText.Get(nameof(FrmMain), "ItemSettingsToggleTip"),
             (_, _) => Guard("collapse or pin the item settings", () => SetItemSettingsShown(_peek == PeekPane.Settings)));
         _settingsToggle.Name = "itemSettingsToggle";
-        _settingsToggle.Bounds = new Rectangle(LogicalToDeviceUnits(RailStripe), 0, RailWidth - LogicalToDeviceUnits(RailStripe), RailButtonSize);
+        _settingsToggle.Bounds = new Rectangle(LogicalToDeviceUnits(RailStripe), 0, RailButtonWidth, RailButtonSize);
         // a073 D4: edits the preview item, as a double-click on the preview picture did (a Bible passage chosen again).
         _settingsEdit = IconButton("edit", "\u270E", UiText.Get(nameof(FrmMain), "EditItemTip"),
             (_, _) => Guard("edit the preview item", () => PreviewScreen_DoubleClick(_settingsEdit, EventArgs.Empty)));
@@ -183,14 +184,11 @@ public partial class FrmMain
     private void BuildSettingsRail()
     {
         int stripe = LogicalToDeviceUnits(RailStripe), gap = LogicalToDeviceUnits(4);
-        _settingsRail = new Panel { Name = "itemSettingsRail", Dock = DockStyle.Left, Width = RailWidth, Visible = false, Padding = new Padding(stripe, 0, 0, 0) };
+        _settingsRail = new Panel { Name = "itemSettingsRail", Dock = DockStyle.Left, Width = RailWidth, Visible = false, Padding = new Padding(stripe, 0, 1, 0) };
         _settingsRail.Paint += (_, e) =>
         {
-            if (!_previewIsLive)
-            {
-                e.Graphics.DrawLine(SystemPens.ControlDark, 0, 0, 0, _settingsRail.Height);
-                return;
-            }
+            e.Graphics.DrawLine(SystemPens.ControlDark, _settingsRail.Width - 1, 0, _settingsRail.Width - 1, _settingsRail.Height); // (as the open panel's)
+            if (!_previewIsLive) return;
             using var band = new SolidBrush(LiveMarkColour);
             e.Graphics.FillRectangle(band, 0, 0, stripe, _settingsRail.Height);
         };
@@ -207,7 +205,7 @@ public partial class FrmMain
         {
             var button = IconButton(icon, tab.Text, tab.Text, (_, _) => Guard("open the item settings", () => ToggleSettingsPeek(tab)));
             button.Name = "itemSettingsRail" + name;
-            button.Size = new Size(RailButtonSize, RailButtonSize);
+            button.Size = new Size(RailButtonWidth, RailButtonSize);
             button.Margin = new Padding(0, gap / 2, 0, gap / 2);
             button.FlatAppearance.BorderSize = 1;
             button.FlatAppearance.BorderColor = SystemColors.ControlDark;
