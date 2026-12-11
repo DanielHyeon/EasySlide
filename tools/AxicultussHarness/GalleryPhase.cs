@@ -57,6 +57,8 @@ internal static partial class Program
         await Settle(2500);
         GalleryShot(form, "FrmMain", "main window, fixed size");
         await GalleryCaptions(form);
+        await A079Kinds(form);
+        await A079Windows(form);
 
         var bible = Gf.BibleVersions.Count > 0 ? Gf.BibleVersions[0] : null;
         string bibleVersion = bible?.Name ?? "", bibleFile = bible?.FileName ?? "";

@@ -51,6 +51,7 @@ internal static partial class Program
         _main.Height = 1000;
         await Idle(2500);
         await GalleryWindow(_main, "MainWindow", "main window, fixed size");
+        await A079Windows();
         _main.ShowCaptionTab(true);
         await Idle(1500);
         GalleryShot(_main, "MainWindow-captiontab", "main window, caption tab shown");

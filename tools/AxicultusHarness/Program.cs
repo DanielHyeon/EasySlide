@@ -177,6 +177,8 @@ internal static partial class Program
         ["sharedb"] = () => SharedListPhase(true),
         ["a077set"] = A077Set,
         ["a077kept"] = A077Kept, // (the next run, with -KeepState)
+        ["a079set"] = A079Set,
+        ["a079kept"] = A079Kept, // (the next run, with -KeepState)
     };
 
     [STAThread]

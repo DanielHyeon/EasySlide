@@ -1,0 +1,421 @@
+// a079 in the WPF app: the live tab's big picture hidden and shown by its button in the live title's band (at once, the
+// button where it was, the list taking the height, the live line in view, the output window the same, the height back, the
+// refit that waits, the caption tab, a restart); the item settings panel between the worship order and the live column, its
+// two icons at one place; the strip's send buttons side by side. New parts are found by name, so the checks run on the code
+// before a079 too and fail there. Results are [A079] PASS/FAIL lines.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Axicultus.Wpf;
+using Axicultus.Wpf.Localization;
+using Axicultus.Wpf.Settings;
+using Axicultus.Wpf.Shell;
+using Axicultus.Wpf.Theme;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Harness;
+
+internal static partial class Program
+{
+    private static void A079(bool pass, string what) => Log("A079", (pass ? "PASS " : "FAIL ") + what);
+
+    // (by name: the code before a079 has neither)
+    private static readonly PropertyInfo? LivePictureProperty = typeof(MainViewModel).GetProperty("IsLivePictureShown");
+    private static bool LivePictureShown => LivePictureProperty?.GetValue(_vm) as bool? ?? true;
+
+    private static bool LivePictureSaved() => _sp.GetRequiredService<ISettingsService>().Get((SettingKey<bool>)typeof(AxicultusSettingKeys).GetField("MainLivePictureShown")!.GetValue(null)!);
+
+    private static T Part<T>(string name) where T : class => (T)_main.FindName(name);
+
+    private static Rect At(string name) => At(Part<FrameworkElement>(name));
+
+    // Where an element stands in the window, to a tenth of a DIP.
+    private static Rect At(FrameworkElement element)
+    {
+        var at = element.TransformToAncestor(_main).TransformBounds(new Rect(element.RenderSize));
+        return new(Math.Round(at.X, 1), Math.Round(at.Y, 1), Math.Round(at.Width, 1), Math.Round(at.Height, 1));
+    }
+
+    private static void Push(string name) => ((IInvokeProvider)new ButtonAutomationPeer(Part<Button>(name)).GetPattern(PatternInterface.Invoke)).Invoke();
+
+    private static bool LiveLineShown(out string how)
+    {
+        bool deck = _vm.IsOutputPowerPointContext;
+        var list = Part<ItemsControl>(deck ? "ClassicOutputThumbnailGrid" : "flowLayoutOutputLyrics");
+        var scroll = Part<ScrollViewer>(deck ? "ClassicOutputPowerPointSurface" : "ClassicOutputLyricsScrollViewer");
+        object? current = deck ? _vm.OutputPowerPoint.Thumbnails.FirstOrDefault(slide => slide.IsCurrent) : _vm.OutputLyricsPages.FirstOrDefault(page => page.IsCurrent);
+        if (current == null || list.ItemContainerGenerator.ContainerFromItem(current) is not FrameworkElement line)
+        {
+            how = $"no live line ({(deck ? _vm.OutputPowerPoint.Thumbnails.Count : _vm.OutputLyricsPages.Count)} in the list)";
+            return false;
+        }
+        var at = line.TransformToAncestor(scroll).TransformBounds(new Rect(line.RenderSize));
+        how = $"{(deck ? "slide" : "line")} {list.ItemContainerGenerator.IndexFromContainer(line) + 1} of {list.Items.Count} at {at.Top:0}-{at.Bottom:0} of {scroll.ViewportHeight:0}";
+        return at.Top >= -1 && (at.Bottom <= scroll.ViewportHeight + 1 || at.Height > scroll.ViewportHeight);
+    }
+
+    // The live column with the picture hidden or shown: the button in the band between the title and the icons, the rows under
+    // the list, nothing left of the picture or its splitter.
+    private static string LiveColumnFault()
+    {
+        bool hidden = !LivePictureShown;
+        Rect band = At("OutputHeaderFrame"), button = At("livePictureButton"), title = At("ClassicOutputPanelDisplayName"), icons = At("ClassicOutputTopStrip");
+        Rect list = At("ClassicOutputPane"), rows = At("ClassicOutputSlidePane"), split = At("OutputSplit");
+        var faults = new List<string>();
+        void Must(bool ok, string fault) { if (!ok) faults.Add(fault); }
+        string word = UiText.Get("MainWindow", hidden ? "LivePictureShow" : "LivePictureHide");
+        var control = Part<Button>("livePictureButton");
+        Must(band.Contains(button) && title.Right <= button.Left + .2 && button.Right <= icons.Left + .2 && title.Width > 30, $"the button {button} between the title {title} and the icons {icons} in {band}");
+        Must(Equals(control.ToolTip, word) && AutomationProperties.GetName(control) == word && Part<TextBlock>("livePictureMark").Text == (hidden ? "▸" : "▾"), $"the button says '{control.ToolTip}' {Part<TextBlock>("livePictureMark").Text}");
+        Must(Part<FrameworkElement>("ClassicOutputHolder").IsVisible != hidden && Part<FrameworkElement>("OutputSplitter").IsVisible != hidden, "the picture and its splitter");
+        Must(Part<FrameworkElement>("ClassicOutputBottomStrip").IsVisible, "the button row under the list");
+        Must(Math.Abs(rows.Bottom - split.Bottom) < 1 && Math.Abs(rows.Top - list.Bottom - (hidden ? 0 : 4)) < 1, $"the rows {rows} under the list {list}, to the foot of {split}");
+        return string.Join("; ", faults);
+    }
+
+    private static string InPlace(string fault) => fault == "" ? "all in place" : fault;
+
+    private static string OutputPicture(OutputWindow output)
+    {
+        var picture = Shrink((FrameworkElement)output.Content, 960, 540);
+        var pixels = new byte[960 * 540 * 4];
+        picture.CopyPixels(pixels, 960 * 4, 0);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pixels))[..12];
+    }
+
+    private static async Task A079LivePicture()
+    {
+        Ctx("a079 live picture");
+        if (_main.FindName("livePictureButton") is not Button) { A079(false, "no button to hide the live picture"); return; }
+        var queue = _vm.Queue.ToList();
+        var top = Part<RowDefinition>("OutputTopControlRow");
+        var bottom = Part<RowDefinition>("OutputBottomScreenRow");
+        var waits = typeof(MainWindow).GetField("_refitOutputWhenShown", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var (topBefore, bottomBefore) = (top.Height, bottom.Height);
+        _main.ShowCaptionTab(false);
+        try
+        {
+            string words = string.Join("\n", Enumerable.Range(1, 12).Select(n => $"[{n}]\n{n}절 첫째 줄의 가사\n{n}절 둘째 줄의 가사"));
+            _vm.LoadQueue([new LiveQueueItem("song:a079", "a079 열두 절 찬양", LiveItemKinds.Song) { Lyrics = words }, queue.First(i => !LiveItemKindMatcher.IsPowerPoint(i.Kind))]);
+            _vm.SelectedItem = _vm.Queue[0];
+            await Settle(800);
+            await Exec("OpenOutputCommand", null, 1500);
+            await Exec("GoLiveCommand", null, 2500);
+            var output = _app.Windows.OfType<OutputWindow>().FirstOrDefault(w => w.IsVisible);
+            if (output == null) { A079(false, "no output window"); return; }
+            (top.Height, bottom.Height) = (new GridLength(2, GridUnitType.Star), new GridLength(5, GridUnitType.Star)); // (as set by hand)
+            _vm.GoToOutputLyricsPageCommand.Execute(9);
+            await Settle(2500);
+            bool turned = LiveLineShown(out string turnedHow);
+            string shownFault = LiveColumnFault(), before = OutputPicture(output);
+            Rect place = At("livePictureButton");
+            double list = top.ActualHeight, picture = Part<FrameworkElement>("ClassicOutputSampleScreenHost").ActualHeight;
+            A079(shownFault == "" && turned, $"the picture shown, its button in the live title's band; page 10 turned to: {turnedHow}; {InPlace(shownFault)}");
+            SaveWindowPicture(_main, "a079-shown.png");
+            Part<FrameworkElement>("ClassicOutputInfo").Focus();
+            var focused = Keyboard.FocusedElement;
+            var watch = Stopwatch.StartNew();
+            Push("livePictureButton");
+            _main.UpdateLayout();
+            long took = watch.ElapsedMilliseconds;
+            string hiddenFault = LiveColumnFault();
+            A079(hiddenFault == "" && Math.Abs(top.ActualHeight - (list + 4 + picture)) < 1.5 && At("livePictureButton") == place,
+                $"one press hides it in {took} ms: the list {list:0} -> {top.ActualHeight:0} DIP (the picture had {picture:0}, the splitter 4), the button where it was ({place} -> {At("livePictureButton")}); {InPlace(hiddenFault)}");
+            await Settle(600);
+            bool line = LiveLineShown(out string lineHow);
+            string after = OutputPicture(output);
+            A079(line && before == after && ReferenceEquals(focused, Keyboard.FocusedElement) && !LivePictureSaved(),
+                $"hidden: {lineHow}; the output window the same ({before}, {after}); the keyboard where it was ({(Keyboard.FocusedElement as FrameworkElement)?.Name}); saved hidden");
+            SaveWindowPicture(_main, "a079-hidden.png");
+            await Exec("NextOutputSlideCommand", null, 2500);
+            bool next = LiveLineShown(out string nextHow);
+            string nextPicture = OutputPicture(output);
+            _vm.GoToOutputLyricsPageCommand.Execute(0);
+            await Settle(2500);
+            bool first = LiveLineShown(out string firstHow);
+            _vm.GoToOutputLyricsPageCommand.Execute(10);
+            await Settle(2500);
+            Push("livePictureButton");
+            await Settle(600);
+            string againFault = LiveColumnFault();
+            bool again = LiveLineShown(out string againHow);
+            A079(next && first && nextPicture != before && nextPicture == OutputPicture(output), $"hidden, the next page goes out as it does shown ({before} -> {nextPicture}, shown {OutputPicture(output)}); the live line follows: {nextHow}; {firstHow}");
+            A079(againFault == "" && again && Math.Abs(top.ActualHeight - list) < 1 && At("livePictureButton") == place && !(bool)waits.GetValue(_main)!,
+                $"a press shows it again at the height before: the list {top.ActualHeight:0} (was {list:0}), the button where it was ({At("livePictureButton")}), {againHow}; {InPlace(againFault)}");
+
+            // The slides row off and on while hidden: the refit waits for the picture, then is the one the row asks for.
+            Push("livePictureButton");
+            await Settle(300);
+            bool rowOn = _vm.IsSlidesRowOn;
+            _vm.IsSlidesRowOn = !rowOn;
+            await Settle(600);
+            _vm.IsSlidesRowOn = rowOn;
+            await Settle(600);
+            bool waiting = (bool)waits.GetValue(_main)!, stillHidden = !Part<FrameworkElement>("ClassicOutputHolder").IsVisible;
+            string rowFault = LiveColumnFault();
+            SaveWindowPicture(_main, "a079-hidden-slides-row.png");
+            Push("livePictureButton");
+            await Settle(800);
+            double fitted = top.ActualHeight;
+            typeof(MainWindow).GetMethod("RefitOutputPicture", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(_main, null);
+            await Settle(400);
+            A079(waiting && stillHidden && rowFault == "" && Math.Abs(fitted - top.ActualHeight) < 1,
+                $"the slides row off and on while hidden: the refit waits ({waiting}), then is made once: the list {fitted:0} (the refit itself {top.ActualHeight:0}, before {list:0}); {InPlace(rowFault)}");
+
+            // The caption tab over it and back.
+            Push("livePictureButton");
+            _main.ShowCaptionTab(true);
+            await Settle(800);
+            bool strip = StripPictureShown(out string stripHow);
+            SaveWindowPicture(_main, "a079-hidden-captiontab.png");
+            _main.ShowCaptionTab(false);
+            await Settle(800);
+            string backFault = LiveColumnFault();
+            A079(strip && backFault == "" && !LivePictureShown, $"the caption tab over it and back: the strip's picture there ({stripHow}), still hidden; {InPlace(backFault)}");
+            await Exec("StopLiveCommand", null, 1500);
+
+            // The other kinds in the output column (no show): a passage, a deck, a video.
+            (string Kind, LiveQueueItem? Item)[] kinds =
+            [
+                ("a Bible passage", queue.FirstOrDefault(i => LiveItemKindMatcher.IsBible(i.Kind))),
+                ("a PowerPoint deck", queue.FirstOrDefault(i => LiveItemKindMatcher.IsPowerPoint(i.Kind) && File.Exists(i.ContentPath))),
+                ("a video", new LiveQueueItem("media:a079", "a079 동영상", LiveItemKinds.Media)),
+            ];
+            foreach (var (kind, item) in kinds)
+            {
+                if (item == null) { Log("A079", $"NOTE no {kind} in the copy's worship list"); continue; }
+                string name = kind.Split(' ')[^1];
+                _vm.LoadQueue([item]);
+                _vm.SelectedItem = _vm.Queue[0];
+                var reading = Stopwatch.StartNew();
+                while (name == "deck" && _vm.PowerPoint.State != Axicultus.Wpf.Rendering.PowerPointPreviewState.Ready && reading.ElapsedMilliseconds < 90_000) await Idle(200);
+                await Settle(1200);
+                await Exec("CopyPreviewToOutputShortcutCommand", null, 1500);
+                while (name == "deck" && _vm.OutputPowerPoint.Thumbnails.Count == 0 && reading.ElapsedMilliseconds < 120_000) await Idle(200);
+                await Settle(1500);
+                for (int i = 0; i < 12 && await Exec("NextOutputSlideCommand", null, 300); i++) { }
+                await Settle(800);
+                bool seen = LiveLineShown(out string how);
+                string fault = LiveColumnFault();
+                SaveWindowPicture(_main, $"a079-hidden-{name}.png");
+                A079(fault == "" && (seen || name == "video"), $"{kind} in the output, the picture hidden: the live line marked and in view: {how}; {InPlace(fault)}");
+            }
+        }
+        finally
+        {
+            LivePictureProperty?.SetValue(_vm, true);
+            await Exec("StopLiveCommand", null, 1500);
+            (top.Height, bottom.Height) = (topBefore, bottomBefore);
+            _vm.LoadQueue(queue);
+            _vm.SelectedItem = _vm.Queue[0];
+            await Settle(1000);
+        }
+    }
+
+    // Worship order | item settings | live, by their places in the window; the fold and the unfold icon at one place, the
+    // worship order's column and the panel's width kept; the peek over the live column, which does not move.
+    private static async Task A079Columns()
+    {
+        Ctx("a079 columns");
+        if (_main.CaptionTab != null) _main.ShowCaptionTab(false);
+        bool pinned = _vm.IsItemSettingsPanelShown;
+        _vm.IsItemSettingsPanelShown = true;
+        await Settle(600);
+        Rect order = At("ClassicSourcePane"), panel = At("ItemSettingsPanel"), live = At("OutputColumnHost"), fold = At("itemSettingsToggle");
+        bool openOk = order.Right <= panel.Left + .5 && Math.Abs(panel.Right - live.Left) < 1 && Math.Abs(live.Right - At("ClassicFrmMainConsole").Right) < 1;
+        Push("itemSettingsToggle");
+        await Settle(600);
+        Rect rail = At("ItemSettingsPanel"), foldedLive = At("OutputColumnHost"), unfold = At("itemSettingsExpand");
+        bool foldedOk = !_vm.IsItemSettingsPanelShown && At("ClassicSourcePane") == order && rail.Left == panel.Left && Math.Abs(rail.Right - foldedLive.Left) < 1;
+        Push("itemSettingsExpand"); // (the same place, the mouse not moved)
+        await Settle(600);
+        A079(openOk && foldedOk && fold == unfold && _vm.IsItemSettingsPanelShown && !_vm.IsPeekOpen && At("ItemSettingsPanel") == panel && At("OutputColumnHost") == live
+                && At("ClassicSourcePane") == order && At("itemSettingsToggle") == fold,
+            $"worship order {order} | item settings {panel} | live {live}; folded: rail {rail}, live {foldedLive}; the fold icon at {fold}, the unfold icon at {unfold}; " +
+            $"pressed again all as before ({At("ItemSettingsPanel")}, {At("OutputColumnHost")}, worship order {At("ClassicSourcePane")}), not floating ({!_vm.IsPeekOpen})");
+        Push("itemSettingsToggle");
+        await Settle(500);
+        foldedLive = At("OutputColumnHost");
+        Push("itemSettingsRailTitle");
+        await Settle(500);
+        bool open = _vm.IsItemSettingsPeekOpen;
+        Rect peek = open ? At("ItemSettingsPeekHost") : default, under = At("OutputColumnHost");
+        bool over = open && Math.Abs(peek.Left - At("ItemSettingsPanel").Right) < 1 && under == foldedLive;
+        SaveWindowPicture(_main, "a079-peek.png");
+        _main.TryHandlePeekKey(Key.Escape, ModifierKeys.None);
+        await Settle(400);
+        A079(over && !_vm.IsPeekOpen && !_vm.IsItemSettingsPanelShown, $"the rail's title floats the pages right of the rail at {peek}, the live column not moved ({under}); Esc closes them ({!_vm.IsPeekOpen})");
+        _vm.IsItemSettingsPanelShown = pinned;
+        await Settle(600);
+    }
+
+    // The worship order's column at the start: a quarter of what the panel leaves, as before the panel moved.
+    private static void A079StartWidth()
+    {
+        double both = At("ClassicSourcePane").Width + At("ClassicRightConsole").Width, expected = .25 * (both - At("ItemSettingsPanel").Width);
+        A079(Math.Abs(At("ClassicSourcePane").Width - expected) < 1.5, $"the worship order's column starts {At("ClassicSourcePane").Width:0} DIP wide, as with the panel at the right end ({expected:0})");
+    }
+
+    private static async Task A079Strip(string where)
+    {
+        var queue = _vm.Queue.ToList();
+        var selected = _vm.SelectedItem;
+        string longTitle = string.Concat(Enumerable.Repeat("아주 긴 예배 항목의 제목 ", 30));
+        var drawn = new WriteableBitmap(160, 90, 96, 96, PixelFormats.Bgra32, null);
+        drawn.Freeze();
+        var places = new HashSet<(Rect, Rect)>();
+        var seen = new List<string>();
+        var faults = new List<string>();
+        string nextTip = "", againTip = "", nextIcon = "", againIcon = "";
+        try
+        {
+            _vm.LoadQueue([
+                new LiveQueueItem("image:a079s", "짧음", "Image") { PreviewSource = drawn }, new LiveQueueItem("media:a079l", longTitle, LiveItemKinds.Media),
+                new LiveQueueItem("song:a079a", longTitle, LiveItemKinds.Song) { Lyrics = "[1]\n한 절" }]);
+            await Settle(500);
+            Rect strip = At("nextStrip");
+            foreach (var (name, index) in new[] { ("short, a picture", 0), ("long, no picture", 1), ("long, a song", 2), ("again", 2) })
+            {
+                _vm.SelectedItem = _vm.Queue[index];
+                await Settle(700);
+                if (name == "again") await Exec("CopyPreviewToOutputShortcutCommand", null, 900);
+                var next = Part<Button>("nextSend");
+                string icon = (next.Content as Axicultus.Wpf.Controls.FrmIcon)?.Icon ?? "(words)", tip = next.ToolTip as string ?? "";
+                if (name == "again") (againTip, againIcon) = (tip, icon); else (nextTip, nextIcon) = (tip, icon);
+                places.Add((At("previousSend"), At("nextSend")));
+                foreach (string part in new[] { "previousSend", "nextSend", "nextSendWays" })
+                    if (!strip.Contains(At(part))) faults.Add($"{name}: {part} {At(part)} not whole in {strip}");
+                Rect position = At("nextPosition"), title = At("nextTitle");
+                if (position.Right > strip.Right + .5 || Part<TextBlock>("nextPosition").Text.Length > 0 && Math.Abs(position.Left - title.Right - 6) > 1) faults.Add($"{name}: the position {position} after the title {title}");
+                seen.Add($"{name}: {At("previousSend")} {At("nextSend")}");
+                if (index == 1) SaveWindowPicture(_main, $"a079-strip-long-{where}.png");
+            }
+        }
+        finally
+        {
+            _vm.LoadQueue(queue);
+            _vm.SelectedItem = selected != null && _vm.Queue.Contains(selected) ? selected : _vm.Queue[0];
+            await Settle(500);
+        }
+        Rect p = At("previousSend"), n = At("nextSend"), w = At("nextSendWays"), t = At("nextThumb");
+        double gap = n.Left - p.Right;
+        string previousTip = Part<Button>("previousSend").ToolTip as string ?? "";
+        A079(places.Count == 1 && faults.Count == 0 && p.Left < n.Left && n.Right <= w.Left && w.Right <= t.Left && gap is > 0 and < 40 && gap > w.Left - n.Right && gap > t.Left - w.Right
+                && p.Size == n.Size && n.Width >= 40 && nextTip == UiText.Get("MainWindow", "NextSendButton") && againTip == UiText.Get("MainWindow", "SendAgainButton") && nextIcon != againIcon
+                && previousTip == UiText.Get("MainWindow", "PreviousSendButton") && !previousTip.Contains('◂'),
+            $"{where}, the strip: previous, next and its other ways, the picture from the left, two icons of {n.Size} at one place: {string.Join("; ", seen)}; " +
+            $"apart {gap:0} DIP (next to ▾ {w.Left - n.Right:0}, to the picture {t.Left - w.Right:0}); '{previousTip}', '{nextTip}' {nextIcon}, '{againTip}' {againIcon}; {string.Join("; ", faults)}");
+    }
+
+    // A part of the window twice its size, for the icons.
+    private static void GalleryCrop(string part, string name, string note)
+    {
+        var element = Part<FrameworkElement>(part);
+        var dpi = VisualTreeHelper.GetDpi(element);
+        SavePng(Shrink(element, (int)Math.Round(element.ActualWidth * dpi.DpiScaleX), (int)Math.Round(element.ActualHeight * dpi.DpiScaleY)), Path.Combine(_galleryDir, name + ".png"), 2);
+        GalleryManifest.AppendLine($"{name}.png\t{name}\t\t{note}");
+    }
+
+    // In the gallery phase: the whole main window on both tabs with the panel open, folded and floating, at the gallery's and
+    // the least width; the strip and the band twice their size, in the light and the dark theme.
+    private static async Task A079Windows()
+    {
+        Ctx("a079 windows");
+        var theme = _sp.GetRequiredService<IThemeService>();
+        var startTheme = theme.CurrentTheme;
+        bool pinned = _vm.IsItemSettingsPanelShown;
+        double width = _main.Width;
+        try
+        {
+            foreach (bool least in new[] { false, true })
+                foreach (string panel in new[] { "open", "folded", "floating" })
+                {
+                    _vm.IsItemSettingsPanelShown = panel == "open";
+                    await Idle(400);
+                    _main.Width = least ? 300 : width; // (the window takes its least)
+                    await Idle(800);
+                    foreach (bool captions in new[] { false, true })
+                    {
+                        _main.ShowCaptionTab(captions);
+                        await Idle(800);
+                        if (panel == "floating") Push("itemSettingsRailTitle");
+                        await Idle(500);
+                        string where = $"{(captions ? "captions" : "live")}-{panel}{(least ? "-least" : "")}";
+                        GalleryShot(_main, "MainWindow-a079-" + where, $"a079: the {(captions ? "caption" : "live")} tab, the item settings {panel}, {(least ? "the least width" : "the gallery's width")} ({_main.ActualWidth:0} DIP)");
+                        if (panel == "floating") _main.TryHandlePeekKey(Key.Escape, ModifierKeys.None);
+                        else await A079Strip(where);
+                        Rect live = At("OutputColumnHost"), root = At("ClassicFrmMainConsole");
+                        A079(live.Right <= root.Right + 1 && live.Width >= 339 && At("nextStrip").Right <= root.Right + 1, $"{where}: the live column {live} inside the window ({root.Right:0})");
+                    }
+                    _main.ShowCaptionTab(false);
+                }
+            await A079Columns(); // (at the least width)
+            _main.Width = width;
+            _vm.IsItemSettingsPanelShown = true;
+            await Idle(800);
+            foreach (var colours in new[] { ColorTheme.Light, ColorTheme.Dark })
+            {
+                theme.ApplyTheme(colours);
+                await Idle(1200);
+                string name = colours.ToString().ToLowerInvariant();
+                GalleryShot(_main, "MainWindow-a079-" + name, "a079: the main window, " + name);
+                GalleryCrop("nextStrip", "crop-strip-" + name, "a079: the next strip twice its size, " + name);
+                GalleryCrop("OutputHeaderFrame", "crop-band-" + name, "a079: the live title's band twice its size, " + name);
+            }
+        }
+        finally
+        {
+            theme.ApplyTheme(startTheme);
+            _main.ShowCaptionTab(false);
+            _main.Width = width;
+            _vm.IsItemSettingsPanelShown = pinned;
+            await Idle(800);
+        }
+    }
+
+    // Hidden over a restart: "a079set" hides the picture and folds the panel and leaves them; the next run with -KeepState
+    // starts with "a079kept", which finds them so and puts them back.
+    private static async Task A079Set()
+    {
+        Ctx("a079 set before the restart");
+        A079StartWidth();
+        bool shown = LivePictureShown;
+        Push("livePictureButton");
+        _vm.IsItemSettingsPanelShown = false;
+        await Settle(800);
+        string fault = LiveColumnFault();
+        A079(shown && !LivePictureShown && fault == "", $"shown in a fresh copy ({shown}), hidden for the restart; {InPlace(fault)}");
+    }
+
+    private static async Task A079Kept()
+    {
+        Ctx("a079 kept after the restart");
+        A079StartWidth();
+        string fault = LiveColumnFault();
+        SaveWindowPicture(_main, "a079-after-restart.png");
+        A079(!LivePictureShown && !_vm.IsItemSettingsPanelShown && Part<FrameworkElement>("itemSettingsRail").IsVisible && fault == "",
+            $"after a restart the picture is hidden and the panel folded, as left; {InPlace(fault)}");
+        Push("livePictureButton");
+        await Settle(800);
+        var top = Part<RowDefinition>("OutputTopControlRow");
+        var bottom = Part<RowDefinition>("OutputBottomScreenRow");
+        string shownFault = LiveColumnFault();
+        SaveWindowPicture(_main, "a079-after-restart-shown.png");
+        A079(shownFault == "" && Math.Abs(top.ActualHeight - bottom.ActualHeight) < 1, $"shown, the split is the one the app starts with (halves: {top.ActualHeight:0}, {bottom.ActualHeight:0}); {InPlace(shownFault)}");
+        _vm.IsItemSettingsPanelShown = true;
+        await Settle(500);
+    }
+}

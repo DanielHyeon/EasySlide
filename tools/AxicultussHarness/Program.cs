@@ -103,10 +103,10 @@ internal static partial class Program
 
     private static int Run(string settings, string[] phases)
     {
-        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch" or "a077kept" or "a077upgrade")).ToArray();
+        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch" or "a077kept" or "a077upgrade" or "a079kept")).ToArray();
         if (phases.Length == 0 || unknown.Length > 0)
         {
-            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch, a077kept, a077upgrade)");
+            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch, a077kept, a077upgrade, a079kept)");
             return 5;
         }
         _phases = phases;
@@ -181,6 +181,7 @@ internal static partial class Program
         _splittersBefore = Splitters.Select(name => RegUtil.GetRegValue("settings", name, -1)).ToArray();
         _unreadBefore = Unread.Select(name => RegUtil.GetRegValue("settings", name, -1)).ToArray();
         if (_phases.Contains("a077kept")) RegUtil.SaveRegValue("settings", "SlidesRowShown", 1); // (as a close with the row on saves it)
+        if (_phases.Contains("a079kept")) RegUtil.SaveRegValue("settings", "LivePictureShown", 0); // (as a close with the picture hidden saves it)
         _a077RowBefore = RegUtil.GetRegValue("settings", "SlidesRowShown", -1);
         var form = new FrmMain();
         if (form.IsDisposed || Field<bool>(form, "InitFormLoad"))
@@ -230,6 +231,7 @@ internal static partial class Program
                 Report(form);
                 if (_phases.Contains("a077upgrade")) A077Upgrade(form);
                 if (_phases.Contains("a077kept")) await A077Kept(form);
+                if (_phases.Contains("a079kept")) await A079Kept(form);
                 if (_phases.Contains("listformat")) ListFormatPhase();
                 if (_phases.Contains("turncost")) await TurnCostPhase(form);
                 if (_phases.Contains("captiontab")) await CaptionTabPhase(form);
@@ -259,6 +261,7 @@ internal static partial class Program
         Step("smoke:closed");
         Log("SMOKE", $"form disposed={form.IsDisposed} unhandled UI exceptions and harness errors={_unhandled}");
         if (_phases.Contains("a077upgrade")) A077AfterUpgrade();
+        if (_phases.Contains("a079kept")) A079AfterClose();
         if (_phases.Contains("captiontab")) AfterClose(form);
         if (_phases.Contains("captionshow")) AfterShowClose(form);
         return _unhandled > 0 || _failed > 0 ? 1 : 0;

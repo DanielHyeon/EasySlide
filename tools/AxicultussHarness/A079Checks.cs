@@ -1,0 +1,587 @@
+// a079: the live tab's big picture hidden and shown by its button: at once, the list taking the height, the rows over the
+// picture kept, the keyboard and the front screen untouched, the height back, the fit that waits, the caption tab, the saved
+// height; the reference alert (its button and Z) with the picture hidden and under the caption tab; the item settings panel
+// between the worship list and the live column, its two icons at one place; the strip's send buttons side by side. New parts
+// are found by name, so the checks run on the code before a079 too and fail there.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Axicultus;
+using Axicultus.Localization;
+using Axicultus.Module;
+using Axicultus.Util;
+
+namespace Harness;
+
+internal static partial class Program
+{
+    private static void A079(bool pass, string what)
+    {
+        if (!pass) _failed++;
+        Log("A079", (pass ? "PASS " : "FAIL ") + what);
+    }
+
+    private static Button? LivePictureButton(FrmMain form) => Field<Button>(form, "_livePictureButton");
+
+    private static Rectangle OnScreen(Control control) => control.RectangleToScreen(control.ClientRectangle);
+
+    private static bool PictureHidden(FrmMain form) => !Field<Control>(form, "panelOutputBottom")!.Visible;
+
+    // The live column as it should be: the button in the title band between the title and the icons, the rows whole under the
+    // list and (shown) over the picture, nothing left between or under them.
+    private static string LiveColumnFault(FrmMain form)
+    {
+        var split = Field<SplitContainer>(form, "splitContainerOutput")!;
+        var rows = Field<Control>(form, "panel2")!;
+        var status = Field<Control>(form, "panel8")!;
+        var list = Field<Control>(form, "panelOutputTop")!;
+        var picture = Field<Control>(form, "panelOutputBottom")!;
+        var button = LivePictureButton(form)!;
+        bool hidden = PictureHidden(form);
+        string word = UiText.Get(nameof(FrmMain), hidden ? "LivePictureShow" : "LivePictureHide");
+        var band = Field<Control>(form, "panel10")!;
+        var title = Field<ListView>(form, "OutputPanelDisplayName")!;
+        int icons = band.Controls.Cast<Control>().Where(control => control != button && control != title && control.Visible).Min(control => OnScreen(control).Left);
+        var faults = new List<string>();
+        void Must(bool ok, string fault) { if (!ok) faults.Add(fault); }
+        Must(button.Visible && OnScreen(band).Contains(OnScreen(button)) && OnScreen(button).Right == icons && title.Bounds.Right == button.Left && title.Width > form.LogicalToDeviceUnits(30)
+                && title.Columns[0].Width < title.Width, $"the button {OnScreen(button)} between the title (to {OnScreen(title).Right}, its column {title.Columns[0].Width} of {title.Width}) and the icons (from {icons})");
+        Must(button.Image != null && button.Text == (hidden ? "▸" : "▾") && Field<ToolTip>(form, "toolTip1")!.GetToolTip(button) == word, $"the button shows {button.Image?.Size} '{button.Text}', tip '{Field<ToolTip>(form, "toolTip1")!.GetToolTip(button)}'");
+        Must(button.AccessibleName == word, $"the button's name is '{button.AccessibleName}'");
+        Must(rows.Visible && status.Visible && OnScreen(rows).Top >= OnScreen(list).Bottom && OnScreen(status).Top == OnScreen(rows).Bottom,
+            $"the rows {OnScreen(rows)} and {OnScreen(status)} under the list {OnScreen(list)}");
+        if (hidden) Must(split.Panel2Collapsed && OnScreen(status).Bottom == OnScreen(split).Bottom && OnScreen(rows).Top == OnScreen(list).Bottom, $"hidden: the status row {OnScreen(status)} at the foot of {OnScreen(split)}");
+        else Must(picture.Visible && OnScreen(picture).Top == OnScreen(status).Bottom && OnScreen(picture).Bottom == OnScreen(split).Bottom, $"shown: the picture {OnScreen(picture)} under the rows, to the foot of {OnScreen(split)}");
+        return string.Join("; ", faults);
+    }
+
+    // The live line (or deck slide) is marked in the live list and whole in view.
+    private static bool LiveLineInView(FrmMain form, out string how)
+    {
+        int slide = Gf.OutputItem.CurSlide;
+        var deck = Field<PowerPointThumbnailPanel>(form, "flowLayoutOutputPowerPoint")!;
+        if (deck.Visible)
+        {
+            bool there = deck.SelectedSlide == slide && slide >= 1 && slide <= deck.Controls.Count;
+            var tile = there ? deck.SlideAt(slide - 1) : null;
+            how = $"slide {slide} of {deck.Controls.Count}, marked {deck.SelectedSlide}, at {tile?.Bounds} of {deck.ClientSize}";
+            return tile != null && tile.Top >= 0 && (tile.Bottom <= deck.ClientSize.Height || tile.Height > deck.ClientSize.Height);
+        }
+        var list = Field<LyricsSlidePanel>(form, "flowLayoutOutputLyrics")!;
+        var line = list.Controls.OfType<RichTextBox>().FirstOrDefault(box => Equals(box.Tag, slide));
+        how = $"line {slide} of {Gf.OutputItem.TotalSlides} ({Gf.OutputItem.Type}), back {line?.BackColor} on {list.BackColor}, at {line?.Bounds} of {list.ClientSize}";
+        return line != null && line.BackColor.ToArgb() != list.BackColor.ToArgb() && line.Top >= 0
+            && (line.Bottom <= list.ClientSize.Height || line.Height > list.ClientSize.Height);
+    }
+
+    private static string FrontPicture(Control screen)
+    {
+        using var bitmap = new Bitmap(Math.Max(1, screen.Width), Math.Max(1, screen.Height));
+        screen.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
+        return Hash(bitmap);
+    }
+
+    // Run in the liveview phase's own list of three songs, with the slides row on.
+    private static async Task A079LivePicture(FrmMain form)
+    {
+        Stage("a079 live picture");
+        if (LivePictureButton(form) is not { } button) { A079(false, "no button to hide the live picture"); return; }
+        var split = Field<SplitContainer>(form, "splitContainerOutput")!;
+        var rows = Field<Control>(form, "panel2")!;
+        var list = Field<LyricsSlidePanel>(form, "flowLayoutOutputLyrics")!;
+        var order = Field<ListView>(form, "WorshipListItems")!;
+        var output = Field<ImageTransitionControl>(form, "OutputScreen")!;
+        int start = split.SplitterDistance;
+        if (form.CaptionTabShown) form.ShowCaptionTab(false);
+        order.SelectedItems.Clear();
+        order.Items[0].Selected = order.Items[0].Focused = true;
+        Mouse(order, "OnMouseUp", 1, order.Items[0].Bounds.X + 4, order.Items[0].Bounds.Y + 2);
+        form.CopyPreviewToOutput();
+        await Settle(800);
+        form.MoveToSlide(Gf.OutputItem, KeyDirection.LastOne);
+        await Settle(800);
+        try
+        {
+            // At once; the height to the list; the button in its place; the keyboard where it was (the live list, the order).
+            string shownFault = LiveColumnFault(form);
+            var place = OnScreen(button);
+            int listHeight = list.Height, picture = Field<Control>(form, "panelOutputBottom")!.Height;
+            A079(shownFault == "" && !PictureHidden(form), $"the picture shown, '{button.Text}' in the live title's band: {(shownFault == "" ? "all in place" : shownFault)}");
+            GalleryShot(form, "FrmMain-a079-shown", "a079: the live picture shown");
+            list.Controls.OfType<RichTextBox>().First(box => Equals(box.Tag, Gf.OutputItem.CurSlide)).Focus();
+            await Settle(200);
+            bool inList = list.ContainsFocus;
+            var watch = Stopwatch.StartNew();
+            Press(button);
+            long took = watch.ElapsedMilliseconds;
+            string hiddenFault = LiveColumnFault(form);
+            int lines = split.SplitterDistance;
+            A079(PictureHidden(form) && hiddenFault == "" && list.Height == listHeight + picture + split.SplitterWidth && OnScreen(button) == place,
+                $"one press hides it in {took} ms: the list {listHeight} -> {list.Height} px (the picture was {picture}, the splitter {split.SplitterWidth}), the button where it was, {place} -> {OnScreen(button)}; {(hiddenFault == "" ? "all in place" : hiddenFault)}");
+            A079(inList && list.ContainsFocus && LiveLineInView(form, out string how), $"the keyboard stays in the live list ({inList}, {list.ContainsFocus}), the live line in view: {(LiveLineInView(form, out how), how)}");
+            GalleryShot(form, "FrmMain-a079-hidden", "a079: the live picture hidden, a song in the output");
+            form.MoveToSlide(Gf.OutputItem, KeyDirection.FirstOne);
+            await Settle(400);
+            bool first = LiveLineInView(form, out string firstHow);
+            form.MoveToSlide(Gf.OutputItem, KeyDirection.NextOne);
+            await Settle(400);
+            A079(first && Gf.OutputItem.CurSlide == 2 && LiveLineInView(form, out how), $"hidden, the slides turn and the live line follows: {firstHow}; then {(LiveLineInView(form, out how), how)}");
+            order.Focus();
+            await Settle(200);
+            Press(button);
+            string againFault = LiveColumnFault(form);
+            A079(!PictureHidden(form) && againFault == "" && OnScreen(button) == place && split.SplitterDistance == lines && order.Focused && output.Visible && LiveLineInView(form, out how),
+                $"a press shows it again at the height before: the list {split.SplitterDistance} (was {lines}), the button where it was ({OnScreen(button)}), the keyboard in the worship list ({order.Focused}), {(againFault == "" ? "all in place" : againFault)}");
+
+            // A height set by hand: back after hiding, and the one saved by a close while hidden.
+            split.SplitterDistance = lines - form.LogicalToDeviceUnits(90);
+            int byHand = split.SplitterDistance;
+            Press(button);
+            await Settle(300);
+            int saved = (int)typeof(FrmMain).GetMethod("OutputLyricsToSave", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, null)!;
+            Call(form, "SaveLiveViewState");
+            int savedState = RegUtil.GetRegValue("settings", "LivePictureShown", -1);
+            Press(button);
+            await Settle(300);
+            Call(form, "SaveLiveViewState");
+            A079(saved == byHand && split.SplitterDistance == byHand && savedState == 0 && RegUtil.GetRegValue("settings", "LivePictureShown", -1) == 1,
+                $"the list at {byHand} by hand: a close while hidden saves {saved}, shown again {split.SplitterDistance}; the state saved {savedState} hidden, {RegUtil.GetRegValue("settings", "LivePictureShown", -1)} shown");
+            for (int i = 0; i < 10; i++) Press(button);
+            A079(split.SplitterDistance == byHand && !PictureHidden(form), $"ten presses on: still {split.SplitterDistance} (no drift)");
+
+            // The window made lower while hidden: the height goes with the column's, as the splitter's does.
+            Press(button);
+            var bounds = form.Bounds;
+            var state = form.WindowState;
+            int column = split.Height;
+            form.WindowState = FormWindowState.Normal;
+            form.Bounds = new Rectangle(bounds.X, bounds.Y, bounds.Width, bounds.Height - form.LogicalToDeviceUnits(150));
+            await Settle(600);
+            string lowFault = LiveColumnFault(form);
+            int lowColumn = split.Height;
+            Press(button);
+            int low = split.SplitterDistance;
+            form.Bounds = bounds;
+            form.WindowState = state;
+            await Settle(600);
+            A079(lowFault == "" && lowColumn < column && Math.Abs(low - (double)byHand * lowColumn / column) <= 1,
+                $"the window lower while hidden (the column {column} -> {lowColumn}): the list comes back at {low}, in step with it; {(lowFault == "" ? "all in place" : lowFault)}");
+
+            // The slides row and its rows changed while hidden: the list takes the rest, the fit waits for the picture.
+            split.SplitterDistance = byHand;
+            Press(button);
+            bool rowOn = form.SlidesRowOn;
+            form.SetSlidesRowShown(!rowOn);
+            await Settle(600);
+            form.SetSlidesRowShown(rowOn);
+            await Settle(600);
+            bool waits = Field<bool>(form, "_fitOutputWhenShown"), stillHidden = PictureHidden(form);
+            string rowFault = LiveColumnFault(form);
+            int toSave = (int)typeof(FrmMain).GetMethod("OutputLyricsToSave", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(form, null)!;
+            GalleryShot(form, "FrmMain-a079-hidden-slides-row", "a079: the live picture hidden with the slides row on");
+            Press(button);
+            await Settle(300);
+            int fitted = split.SplitterDistance;
+            Call(form, "FitOutputPicture");
+            A079(waits && stillHidden && rowFault == "" && fitted == split.SplitterDistance && toSave == fitted && !Field<bool>(form, "_fitOutputWhenShown"),
+                $"the slides row off and on while hidden: the picture stays hidden and its fit waits ({waits}); shown, it is fitted once: {fitted} (the fit itself {split.SplitterDistance}, a close would save {toSave}); {(rowFault == "" ? "all in place" : rowFault)}");
+
+            // The caption tab over it and back: still hidden, in place; the strip's picture is there.
+            split.SplitterDistance = byHand;
+            Press(button);
+            if (form.CaptionTab != null)
+            {
+                form.ShowCaptionTab(true);
+                await Settle(800);
+                var thumb = Field<PictureBox>(form, "_nextThumb")!;
+                bool strip = thumb.Visible && thumb.Image is Bitmap small && HasContent(small, out _);
+                GalleryShot(form, "FrmMain-a079-hidden-captiontab", "a079: the caption tab with the live picture hidden");
+                form.ShowCaptionTab(false);
+                await Settle(800);
+                string backFault = LiveColumnFault(form);
+                A079(strip && PictureHidden(form) && backFault == "" && split.SplitterDistance == byHand,
+                    $"the caption tab over it and back: the strip's picture there ({strip}), still hidden, the list's height kept ({split.SplitterDistance}); {(backFault == "" ? "all in place" : backFault)}");
+            }
+            Press(button);
+
+            await A079Show(form, button, output);
+        }
+        finally
+        {
+            if (PictureHidden(form)) Press(button);
+            split.SplitterDistance = start;
+            await Settle(300);
+        }
+    }
+
+    // The columns by their places on the screen: worship list, item settings panel (or its rail), live column; the fold and
+    // the unfold icon at one place, the panel back at its width, the worship list's column and the live column's left edge as
+    // they should be; the peek over the live column, which does not move. Sets the panel as it was.
+    private static async Task A079Columns(FrmMain form)
+    {
+        Stage("a079 columns");
+        bool pinned = form.ItemSettingsShown;
+        var main = Field<SplitContainer>(form, "splitContainerMain")!;
+        var live = Field<SplitContainer>(form, "splitContainer2")!;
+        var panel = Field<Panel>(form, "_settingsPanel")!;
+        var rail = Field<Panel>(form, "_settingsRail")!;
+        var order = Field<ListView>(form, "WorshipListItems")!;
+        var fold = Field<Button>(form, "_settingsToggle")!;
+        var unfold = (Button)rail.Controls.Find("itemSettingsRailOpen", true).Single();
+        if (form.CaptionTabShown) form.ShowCaptionTab(false);
+        form.SetItemSettingsShown(true);
+        await Settle(500);
+        int width = panel.Width, listColumn = main.Panel1.Width;
+        Rectangle foldAt = OnScreen(fold), liveAt = OnScreen(live);
+        string Places() => $"worship list to {OnScreen(order).Right}, panel {OnScreen(panel.Visible ? panel : rail)}, live {OnScreen(live)}, window to {OnScreen(form).Right}";
+        bool OrderIs(Control middle) => OnScreen(order).Right <= OnScreen(middle).Left && OnScreen(middle).Right <= OnScreen(live).Left && OnScreen(middle).Left == OnScreen(main.Panel2).Left
+            && OnScreen(live).Right == OnScreen(main.Panel2).Right && OnScreen(middle).Height == OnScreen(main.Panel2).Height;
+        string open = Places();
+        bool openOk = OrderIs(panel);
+        Press(fold);
+        await Settle(500);
+        string folded = Places();
+        Rectangle unfoldAt = OnScreen(unfold);
+        bool foldedOk = !form.ItemSettingsShown && OrderIs(rail) && main.Panel1.Width == listColumn;
+        Press(unfold); // (the same place, the mouse not moved)
+        await Settle(500);
+        A079(openOk && foldedOk && foldAt == unfoldAt && form.ItemSettingsShown && !form.PeekOpen && panel.Width == width && OnScreen(fold) == foldAt && OnScreen(live) == liveAt && main.Panel1.Width == listColumn,
+            $"worship list | item settings | live: {open}; folded: {folded}; the fold icon at {foldAt}, the unfold icon at {unfoldAt}; pressed again the panel is back, " +
+            $"{panel.Width} px (was {width}), not floating ({!form.PeekOpen}), the live column {OnScreen(live)}; the worship list's column {main.Panel1.Width} (was {listColumn})");
+        Press(fold);
+        await Settle(400);
+        liveAt = OnScreen(live);
+        Press(Field<Panel>(form, "_settingsRailTitle")!);
+        await Settle(400);
+        bool over = form.PeekOpen && OnScreen(panel).Left == OnScreen(rail).Right && OnScreen(panel).Width == width && OnScreen(live) == liveAt;
+        string peek = OnScreen(panel).ToString();
+        Command(form, Keys.Escape);
+        await Settle(400);
+        A079(over && !form.PeekOpen && !form.ItemSettingsShown, $"the rail's title floats the panel right of the rail ({OnScreen(rail)}) at {peek}, the live column not moved ({liveAt}); Esc closes it ({!form.PeekOpen})");
+        form.SetItemSettingsShown(pinned);
+        await Settle(500);
+    }
+
+    // The strip's two send buttons: side by side at its left, at the same places whatever the title, the picture or F11's
+    // meaning (next, again); the gap between them small, and wider than any other.
+    private static async Task A079Strip(FrmMain form, string where)
+    {
+        var strip = Field<Panel>(form, "_nextStrip")!;
+        var previous = Field<Button>(form, "_previousSend")!;
+        var next = Field<Button>(form, "_nextSend")!;
+        var ways = Field<Button>(form, "_nextSendWays")!;
+        var thumb = Field<PictureBox>(form, "_nextThumb")!;
+        var title = Field<Label>(form, "_nextTitle")!;
+        var position = Field<Label>(form, "_nextPosition")!;
+        var refresh = typeof(FrmMain).GetMethod("RefreshNextStrip", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var tips = Field<ToolTip>(form, "toolTip1")!;
+        string longTitle = string.Concat(Enumerable.Repeat("아주 긴 예배 항목의 제목 ", 30));
+        // (a deck whose picture never comes: the strip without a picture)
+        SongSettings Item(string name) => new() { Type = "P", ItemID = "P" + Path.Combine(Path.GetTempPath(), "a079-missing.pptx"), Title = name, TotalSlides = 12, CurSlide = 3 };
+        var seen = new List<string>();
+        var places = new HashSet<(Rectangle, Rectangle)>();
+        var faults = new List<string>();
+        string nextTip = "", againTip = "";
+        (int, int) nextIcon = default, againIcon = default;
+        (int, int) Ink(Button button) { if (button.Image == null) return default; using var icon = new Bitmap(button.Image); return (icon.Width, Hash(icon).GetHashCode()); }
+        foreach (var (name, item, live) in new[] { ("as it is", Gf.PreviewItem, false), ("short", Item("짧음"), false), ("long", Item(longTitle), false), ("long, live", Item(longTitle), true) })
+        {
+            refresh.Invoke(form, [item, live]);
+            await Settle(100);
+            places.Add((OnScreen(previous), OnScreen(next)));
+            if (live) (againTip, againIcon) = (next.AccessibleName, Ink(next)); else (nextTip, nextIcon) = (next.AccessibleName, Ink(next));
+            if (!OnScreen(strip).Contains(OnScreen(previous)) || !OnScreen(strip).Contains(OnScreen(next)) || !OnScreen(strip).Contains(OnScreen(ways))) faults.Add(name + ": a button not whole in the strip");
+            if (OnScreen(position).Right > OnScreen(strip).Right || position.Left != title.Right) faults.Add($"{name}: the position {OnScreen(position)} after the title {OnScreen(title)}");
+            if (tips.GetToolTip(title) is not { } tip || !tip.Contains(item.Title)) faults.Add(name + ": the title's tooltip has not the whole title");
+            seen.Add($"{name} (picture {thumb.Image != null}): {OnScreen(previous)} {OnScreen(next)}");
+            if (name == "long") GalleryShot(form, "FrmMain-a079-strip-long-" + where, "a079: the strip with a long title and no picture, " + where);
+        }
+        SetField(form, "_liveViewKey", null);
+        Call(form, "RefreshLiveView");
+        await Settle(300);
+        int gap = OnScreen(next).Left - OnScreen(previous).Right, waysGap = OnScreen(ways).Left - OnScreen(next).Right, thumbGap = OnScreen(thumb).Left - OnScreen(ways).Right;
+        bool order = OnScreen(previous).Right < OnScreen(next).Left && OnScreen(next).Right <= OnScreen(ways).Left && OnScreen(ways).Right <= OnScreen(thumb).Left;
+        A079(places.Count == 1 && faults.Count == 0 && order && gap is > 0 and < 40 && gap > waysGap && gap > thumbGap && previous.Size == next.Size && next.Width >= 40
+                && previous.Text == "" && next.Text == "" && nextTip == "다음 송출 (F11)" && againTip == "다시 송출 (F11)" && nextIcon != againIcon && previous.AccessibleName == "이전 송출 (Shift+F11)"
+                && tips.GetToolTip(previous) == previous.AccessibleName && tips.GetToolTip(next) == next.AccessibleName,
+            $"{where}, the strip: previous, next and its other ways, the picture from the left, the two icons of {next.Size} at one place: {string.Join("; ", seen)}; " +
+            $"apart {gap} px (next to ▾ {waysGap}, to the picture {thumbGap}); '{previous.AccessibleName}', '{nextTip}', '{againTip}' with another icon ({nextIcon != againIcon}); {string.Join("; ", faults)}");
+    }
+
+    // A part of the main form twice its size, for the icons.
+    private static void GalleryCrop(FrmMain form, Control part, string name, string note)
+    {
+        try
+        {
+            EnsureGalleryDir();
+            Axicultus.Interop.DesktopWindows.GetWindowRect(form.Handle, out var bounds);
+            using var whole = new Bitmap(bounds.Width, bounds.Height);
+            using (var graphics = Graphics.FromImage(whole))
+            {
+                IntPtr dc = graphics.GetHdc();
+                try { PrintWindow(form.Handle, dc, 2); }
+                finally { graphics.ReleaseHdc(dc); }
+            }
+            var at = OnScreen(part);
+            at.Offset(-bounds.X, -bounds.Y);
+            at.Intersect(new Rectangle(0, 0, whole.Width, whole.Height));
+            using var twice = new Bitmap(at.Width * 2, at.Height * 2);
+            using (var graphics = Graphics.FromImage(twice))
+            {
+                graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+                graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                graphics.DrawImage(whole, new Rectangle(Point.Empty, twice.Size), at, GraphicsUnit.Pixel);
+            }
+            twice.Save(Path.Combine(_galleryDir, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+            GalleryManifest.AppendLine($"{name}.png\t{name}\t{twice.Width}x{twice.Height}\t{note}");
+        }
+        catch (Exception ex) { HarnessError("the gallery crop " + name, ex); }
+    }
+
+    // The whole main window on both tabs with the panel open, folded and floating, at the gallery's and the least width.
+    private static async Task A079Windows(FrmMain form)
+    {
+        Stage("a079 windows");
+        bool pinned = form.ItemSettingsShown;
+        var bounds = form.Bounds;
+        try
+        {
+            foreach (bool least in new[] { false, true })
+            {
+                foreach (string panel in new[] { "open", "folded", "floating" })
+                {
+                    form.SetItemSettingsShown(panel == "open");
+                    await Settle(300);
+                    form.Width = least ? 1 : bounds.Width; // (1: the form takes its least)
+                    await Settle(700);
+                    foreach (bool captions in form.CaptionTab == null ? new[] { false } : [false, true])
+                    {
+                        form.ShowCaptionTab(captions);
+                        await Settle(700);
+                        if (panel == "floating") Press(Field<Panel>(form, "_settingsRailTitle")!);
+                        await Settle(500);
+                        string where = $"{(captions ? "captions" : "live")}-{panel}{(least ? "-least" : "")}";
+                        GalleryShot(form, "FrmMain-a079-window-" + where, $"a079: the {(captions ? "caption" : "live")} tab, the item settings {panel}, {(least ? "the least width" : "the gallery's width")} ({form.Width} px)");
+                        if (panel == "floating") Command(form, Keys.Escape);
+                        if (panel != "floating") await A079Strip(form, where);
+                        if (panel == "open")
+                        {
+                            GalleryCrop(form, Field<Panel>(form, "_nextStrip")!, "crop-strip-" + where, "a079: the next strip twice its size");
+                            if (!captions) GalleryCrop(form, Field<Control>(form, "panel10")!, "crop-band-" + where, "a079: the live title's band twice its size");
+                        }
+                    }
+                    form.ShowCaptionTab(false);
+                }
+                await A079Columns(form);
+            }
+        }
+        finally
+        {
+            form.ShowCaptionTab(false);
+            form.Bounds = bounds;
+            form.SetItemSettingsShown(pinned);
+            await Settle(500);
+        }
+    }
+
+    // With the show on: the front screen the same hidden as shown, the slides turning, and the reference alert.
+    private static async Task A079Show(FrmMain form, Button button, ImageTransitionControl output)
+    {
+        var display = DisplayInfo.ResolveLaunchDisplays();
+        if (!display.Enabled || !display.IsDual) { Log("A079", $"NOTE SKIPPED the show part: no dual-monitor output in the copy ({display})"); return; }
+        var goLive = typeof(FrmMain).GetMethod("GoLive", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(bool)])!;
+        int duration = Gf.ReferenceAlert.Duration;
+        try
+        {
+            Step("a079 go live");
+            goLive.Invoke(form, [true]);
+            if (!await Until(() => Gf.Show.Running && Field<FrmLaunchShow>(form, "LiveShow") is { Visible: true }, 10_000)) { A079(false, "the show started within 10 s"); return; }
+            await Settle(2000);
+            var show = Field<FrmLaunchShow>(form, "LiveShow")!;
+            var front = Field<ImageTransitionControl>(show, "LiveScreen")!;
+            form.MoveToSlide(Gf.OutputItem, KeyDirection.FirstOne);
+            form.MoveToSlide(Gf.OutputItem, KeyDirection.NextOne);
+            await Settle(2500);
+            string before = FrontPicture(front);
+            using var screenBefore = ScreenShot(show.Bounds, "a079-front-shown");
+            Press(button);
+            string at = FrontPicture(front);
+            await Settle(800);
+            using var screenAfter = ScreenShot(show.Bounds, "a079-front-hidden");
+            string screens = screenBefore == null || screenAfter == null ? "not captured" : OneColour(screenBefore) ? "NOT CHECKED: one colour (the display asleep?)" : $"{Compare(screenBefore, screenAfter).Differ} pixel(s) differ";
+            A079(before == at && before == FrontPicture(front) && (screens.StartsWith('0') || screens.StartsWith("NOT")) && Gf.LiveItem.CurSlide == 2,
+                $"hidden on air: the front screen's picture unchanged ({before}, {at}); on the screen {screens}; slide {Gf.LiveItem.CurSlide}");
+            GalleryShot(form, "FrmMain-a079-hidden-on-air", "a079: the live picture hidden while the song is on air");
+            form.MoveToSlide(Gf.OutputItem, KeyDirection.NextOne);
+            await Settle(2500);
+            string hiddenNext = FrontPicture(front);
+            int hiddenSlide = Gf.LiveItem.CurSlide;
+            Press(button);
+            form.MoveToSlide(Gf.OutputItem, KeyDirection.PrevOne);
+            await Settle(2500);
+            form.MoveToSlide(Gf.OutputItem, KeyDirection.NextOne);
+            await Settle(2500);
+            A079(hiddenSlide == 3 && hiddenNext != before && hiddenNext == FrontPicture(front),
+                $"the next slide goes out hidden as shown: slide {hiddenSlide}, the front screen {before} -> {hiddenNext}, shown {FrontPicture(front)}");
+
+            // The reference alert: what the button and Z do is what the front screen has.
+            Gf.ReferenceAlert.Duration = 3;
+            async Task<bool> PressAlert()
+            {
+                form.QueryShowActive();
+                await Settle(700);
+                return front.RefStatus();
+            }
+            async Task AlertRounds(string where)
+            {
+                if (front.RefStatus()) { form.QueryShowActive(); await Settle(500); }
+                bool on = await PressAlert(), off = !await PressAlert(), again = await PressAlert();
+                await Settle(3500);
+                bool over = !front.RefStatus(), next = await PressAlert();
+                form.QueryShowActive();
+                await Settle(500);
+                A079(on && off && again && over && next && !front.RefStatus(),
+                    $"{where}, the reference alert: a press shows it ({on}), one hides it ({off}), one shows it ({again}), its time runs out ({over}), the next press shows it ({next}), one hides it ({!front.RefStatus()})");
+            }
+            await AlertRounds("the picture shown");
+            Press(button);
+            await AlertRounds("the picture hidden");
+            Press(button);
+            if (form.CaptionTab != null)
+            {
+                // The bug of before a079: it runs, the caption tab opens over the picture, its time runs out.
+                bool on = await PressAlert();
+                form.ShowCaptionTab(true);
+                await Settle(4000);
+                bool over = !front.RefStatus(), next = await PressAlert();
+                A079(on && over && next, $"it runs ({on}), the caption tab opens, its time runs out ({over}): the next press shows it ({next})");
+                await AlertRounds("under the caption tab");
+                form.ShowCaptionTab(false);
+                await Settle(500);
+            }
+        }
+        catch (Exception ex) { HarnessError("the a079 show part", ex); }
+        finally
+        {
+            Gf.ReferenceAlert.Duration = duration;
+            Step("a079 stop");
+            if (Gf.Show.Running)
+            {
+                goLive.Invoke(form, [false]);
+                await Until(() => !Gf.Show.Running, 10_000);
+                await Settle(1000);
+            }
+            A079(!Gf.Show.Running, "the show is stopped");
+        }
+    }
+
+    // In the gallery phase (its window size and the copy's own list): hidden with a passage or text, a PowerPoint deck and a
+    // video in the output column, and at the window's least width. No show.
+    private static async Task A079Kinds(FrmMain form)
+    {
+        Stage("a079 kinds");
+        if (LivePictureButton(form) is not { } button) return;
+        var split = Field<SplitContainer>(form, "splitContainerOutput")!;
+        var order = Field<ListView>(form, "WorshipListItems")!;
+        int start = split.SplitterDistance;
+        async Task Show(string kind, string name, Func<string, bool> row)
+        {
+            int index = order.Items.Cast<ListViewItem>().ToList().FindIndex(item => item.SubItems.Count > 1 && row(item.SubItems[1].Text));
+            if (index < 0) { Log("A079", $"NOTE no {kind} in the copy's worship list"); return; }
+            order.SelectedItems.Clear();
+            order.Items[index].Selected = order.Items[index].Focused = true;
+            Mouse(order, "OnMouseUp", 1, order.Items[index].Bounds.X + 4, order.Items[index].Bounds.Y + 2);
+            await Settle(1500);
+            form.CopyPreviewToOutput();
+            await Until(() => Gf.OutputItem.ItemID == Gf.PreviewItem.ItemID, 60_000);
+            await Settle(2500);
+            Press(button);
+            form.MoveToSlide(Gf.OutputItem, KeyDirection.LastOne);
+            await Settle(1500);
+            bool whole = LiveLineInView(form, out string how);
+            string fault = LiveColumnFault(form);
+            GalleryShot(form, "FrmMain-a079-hidden-" + name, $"a079: the live picture hidden, {kind} in the output");
+            Press(button);
+            await Settle(500);
+            bool shown = LiveLineInView(form, out string shownHow);
+            string shownFault = LiveColumnFault(form);
+            GalleryShot(form, "FrmMain-a079-shown-" + name, $"a079: the live picture shown again, {kind} in the output");
+            A079(whole && shown && fault == "" && shownFault == "", $"{kind}: hidden, the live line marked and in view ({how}){(fault == "" ? "" : "; " + fault)}; shown again ({shownHow}){(shownFault == "" ? "" : "; " + shownFault)}");
+        }
+        try
+        {
+            await Show("a Bible passage", "bible", id => id.StartsWith('B'));
+            await Show("a text", "text", id => id.StartsWith('T'));
+            await Show("a PowerPoint deck", "ppt", id => id.StartsWith('P') && id.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase) && File.Exists(id[1..]));
+
+            // A video in the output column (no file: nothing plays; the show is off).
+            string video = Path.Combine(Path.GetTempPath(), "a079 video.mp4");
+            object?[] load = [Gf.PreviewItem, "M" + video, "", 1, "a079 video", false];
+            typeof(FrmMain).GetMethods(BindingFlags.Instance | BindingFlags.NonPublic).First(m => m.Name == "LoadItem" && m.GetParameters().Length == load.Length).Invoke(form, load);
+            await Settle(1000);
+            form.CopyPreviewToOutput();
+            await Settle(1500);
+            Press(button);
+            await Settle(500);
+            string fault = LiveColumnFault(form);
+            A079(fault == "" && PictureHidden(form) && Gf.OutputItem.Type == "M", $"a video in the output ('{Gf.OutputItem.Title}'): hidden, {(fault == "" ? "all in place" : fault)}; {(LiveLineInView(form, out string how), how)}");
+            GalleryShot(form, "FrmMain-a079-hidden-video", "a079: the live picture hidden, a video in the output");
+
+            // The least width, hidden and shown, a song with its verse buttons in the output.
+            await Show("a song", "song", id => id.StartsWith('D'));
+            var bounds = form.Bounds;
+            if (!PictureHidden(form)) Press(button);
+            form.Width = form.MinimumSize.Width;
+            await Settle(800);
+            string narrow = LiveColumnFault(form), says = button.Text;
+            GalleryShot(form, "FrmMain-a079-narrow-hidden", "a079: the least window width, the live picture hidden");
+            Press(button);
+            await Settle(500);
+            string narrowShown = LiveColumnFault(form);
+            GalleryShot(form, "FrmMain-a079-narrow-shown", "a079: the least window width, the live picture shown");
+            A079(narrow == "" && narrowShown == "", $"at the least width ({form.Width} px) the button says '{says}' and covers nothing: {narrow}{narrowShown}");
+            form.Bounds = bounds;
+            await Settle(500);
+        }
+        finally
+        {
+            if (PictureHidden(form)) Press(button);
+            split.SplitterDistance = start;
+            await Settle(300);
+        }
+    }
+
+    // "a079kept", a run of its own: the app started with the picture saved as hidden (every run starts from a fresh copy, so the
+    // value is written before the main form is made; that a close saves it is checked in A079LivePicture and after this close).
+    private static async Task A079Kept(FrmMain form)
+    {
+        Stage("a079 kept after the restart");
+        await Settle(1500);
+        var split = Field<SplitContainer>(form, "splitContainerOutput")!;
+        if (LivePictureButton(form) is not { } button) { A079(false, "no button to hide the live picture"); return; }
+        string fault = LiveColumnFault(form);
+        GalleryShot(form, "FrmMain-a079-after-restart", "a079: started with the live picture hidden");
+        A079(PictureHidden(form) && fault == "" && button.AccessibleName == UiText.Get(nameof(FrmMain), "LivePictureShow"), $"started hidden, '{button.Text}': {(fault == "" ? "all in place" : fault)}");
+        Press(button);
+        await Settle(800);
+        string shownFault = LiveColumnFault(form);
+        LiveColumnHeights.Add(split.Height);
+        GalleryShot(form, "FrmMain-a079-after-restart-shown", "a079: started hidden, then shown");
+        A079(!PictureHidden(form) && shownFault == "" && SameLiveList(_splittersBefore[2], split.SplitterDistance) != null,
+            $"shown, the list is at the height saved before: {split.SplitterDistance} px of {split.Height} (saved {_splittersBefore[2]}: {SameLiveList(_splittersBefore[2], split.SplitterDistance) ?? "another height"}); {(shownFault == "" ? "all in place" : shownFault)}");
+        Press(button); // (closed hidden)
+        await Settle(500);
+    }
+
+    private static void A079AfterClose()
+    {
+        int lyrics = RegUtil.GetRegValue("settings", Splitters[2], -1), state = RegUtil.GetRegValue("settings", "LivePictureShown", -1);
+        A079(state == 0 && SameLiveList(_splittersBefore[2], lyrics) != null, $"closed hidden: saved hidden ({state}) with the list's height of the picture shown, {_splittersBefore[2]} -> {lyrics} ({SameLiveList(_splittersBefore[2], lyrics) ?? "another height"})");
+    }
+}
