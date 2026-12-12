@@ -107,10 +107,10 @@ internal static partial class Program
         Ok(clipped.Count == 0 && settingsRail.Width == form.LogicalToDeviceUnits(32),
             $"the rail is 32 DIP ({settingsRail.Width} px); nothing clipped ({string.Join("; ", clipped)})");
 
-        int buttonHeight = form.LogicalToDeviceUnits(26);
+        int buttonHeight = form.LogicalToDeviceUnits(24); // a081: four small icons
         var row = Field<Panel>(form, "_nextRow")!;
         int stripMiddle = OnScreen(row).Top + row.Height / 2;
-        var offCentre = new[] { nextSend, previousSend }.Where(b => b.Height != buttonHeight || Math.Abs(OnScreen(b).Top + b.Height / 2 - stripMiddle) > 1
+        var offCentre = new[] { nextSend, previousSend, Field<Button>(form, "_copySend")!, Field<Button>(form, "_showSend")! }.Where(b => b.Height != buttonHeight || Math.Abs(OnScreen(b).Top + b.Height / 2 - stripMiddle) > 1
                 || b.Parent!.Width < b.Width || b.Width < TextRenderer.MeasureText(b.Text, b.Font).Width || !OnScreen(strip).Contains(OnScreen(b)))
             .Select(b => $"{b.Name} {b.Size} at {OnScreen(b)} in a {b.Parent!.Width} px host (strip {OnScreen(strip)}, middle {stripMiddle})").ToList();
         bool stripCollapsed = StripInPlace(form) && strip.Height == form.LogicalToDeviceUnits(56) && thumb.Visible && OnScreen(strip).Contains(OnScreen(thumb)); // a076: with the slides too
@@ -119,7 +119,7 @@ internal static partial class Program
         await Layout(true);
         bool stripPinned = StripInPlace(form) && row.Height == form.LogicalToDeviceUnits(56) && thumb.Visible && OnScreen(strip).Contains(OnScreen(thumb));
         Ok(offCentre.Count == 0 && stripCollapsed && stripPinned && icons,
-            $"the strip's buttons are 26 DIP, whole and shown, in its row's middle ({string.Join("; ", offCentre)}); the row is 56 DIP, its picture in the strip (a076; a079: at the open panel's foot), " +
+            $"the strip's four buttons are 24 DIP, whole and shown, in its row's middle ({string.Join("; ", offCentre)}); the row is 56 DIP, its picture in the strip (a076; a079: at the open panel's foot), " +
             $"the slides showing, with the panel collapsed ({stripCollapsed}) and pinned ({stripPinned}); the toggles are Fluent icons ({icons})");
 
         // ---- the next item's slides under the live picture (NextSlidesChecks.cs) ----

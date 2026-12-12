@@ -242,19 +242,21 @@ public class MainWindowCollapsedTests
         ((string?)strip.Attribute("BorderThickness")).Should().Be("0,1,0,0");
         ((string?)Named("nextRow").Attribute("Height")).Should().Be("47", "1 + 4 + 47 + 4 = 56 DIP");
         ((string?)Named("nextThumb").Attribute("Width")).Should().Be("84", "16:9 of the strip's 47 DIP");
-        foreach (var button in new[] { "previousSend", "nextSend" })
+        string[] sends = ["previousSend", "nextSend", "copySend", "showSend"];
+        foreach (var button in sends)
         {
-            ((string?)Named(button).Attribute("Height")).Should().Be("26");
+            ((string?)Named(button).Attribute("Height")).Should().Be("24");
             ((string?)Named(button).Attribute("VerticalAlignment")).Should().Be("Center");
         }
-        // a079: previous, next, its other ways, the picture and the words from the left; the two that send are icons of one
-        // size (what they do in the tooltip and the name), wider apart than any other two; next has the accent's border.
+        // a079/a081: previous, next, copy, start the show, the picture and the words from the left; the four that send are
+        // icons of one size (what they do in the tooltip and the name); previous and next wider apart than any other two;
+        // next has the accent's border.
         var parts = Named("nextRow").Elements().ToList();
-        parts.Take(4).Should().Equal(Named("previousSend"), Named("nextSend"), Named("nextSendWays"), Named("nextThumb"));
-        parts.Take(4).Should().OnlyContain(e => (string?)e.Attribute("DockPanel.Dock") == "Left");
-        foreach (var button in new[] { "previousSend", "nextSend" })
+        parts.Take(5).Should().Equal(Named("previousSend"), Named("nextSend"), Named("copySend"), Named("showSend"), Named("nextThumb"));
+        parts.Take(5).Should().OnlyContain(e => (string?)e.Attribute("DockPanel.Dock") == "Left");
+        foreach (var button in sends)
         {
-            ((string?)Named(button).Attribute("Width")).Should().Be("44");
+            ((string?)Named(button).Attribute("Width")).Should().Be("30");
             ((string?)Named(button).Attribute("ToolTip")).Should().NotBeNullOrEmpty().And.Be((string?)Named(button).Attribute("AutomationProperties.Name"));
             Named(button).Attribute("Content").Should().BeNull("an icon, no words");
         }
@@ -263,7 +265,7 @@ public class MainWindowCollapsedTests
         Named("previousSend").Elements().Single().Attribute("Icon")!.Value.Should().Be("previous");
         Named("nextSend").Attribute("BorderBrush")!.Value.Should().Contain("Brush.Accent.Primary");
         int Right(string name) => int.Parse(((string?)Named(name).Attribute("Margin") ?? "0,0,0,0").Split(',')[2]);
-        Right("previousSend").Should().Be(20).And.BeGreaterThan(Right("nextSend")).And.BeGreaterThan(Right("nextSendWays"));
+        Right("previousSend").Should().Be(12).And.BeGreaterThan(Right("nextSend")).And.BeGreaterThan(Right("copySend")).And.BeGreaterThan(Right("showSend"));
         Named("nextHeading").ToString().Should().Contain("IsPreviewItemInOutput").And.Contain("Brush.Live.OnBar").And.Contain("Bold");
         Named("nextThumb").ToString().Should().NotContain("IsNextSlidesShown", "a076: shown also while the slides show (operator 2026-12-10)");
         // The title's tooltip formats its text in a TextBlock (a StringFormat on ToolTip, an Object, failed: Binding Error 28).

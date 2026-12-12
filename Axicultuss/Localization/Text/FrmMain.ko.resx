@@ -431,7 +431,8 @@
   <data name="SettingsHeadNext" xml:space="preserve"><value>다음 송출(F11) · {0}</value></data>
   <data name="SettingsHeadLive" xml:space="preserve"><value>지금 송출 중 · {0}</value></data>
   <data name="PreviousSendButton" xml:space="preserve"><value>이전 송출 (Shift+F11)</value></data>
-  <data name="SendWaysTip" xml:space="preserve"><value>다른 송출 방식</value></data>
+  <data name="CopyToOutputButton" xml:space="preserve"><value>출력으로 복사 (F8)</value></data>
+  <data name="StartShowButton" xml:space="preserve"><value>출력으로 복사하고 쇼 시작</value></data>
   <data name="EditItemTip" xml:space="preserve"><value>이 항목 편집</value></data>
   <data name="KindSong" xml:space="preserve"><value>곡</value></data>
   <data name="KindBible" xml:space="preserve"><value>성경</value></data>

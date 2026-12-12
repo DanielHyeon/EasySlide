@@ -247,7 +247,7 @@ internal static partial class Program
         Rect order = At("ClassicSourcePane"), panel = At("ItemSettingsPanel"), live = At("OutputColumnHost"), fold = At("itemSettingsToggle");
         bool openOk = order.Right <= panel.Left + .5 && Math.Abs(panel.Right - live.Left) < 1 && Math.Abs(live.Right - At("ClassicFrmMainConsole").Right) < 1;
         // 2.7: the strip with the panel; the send buttons at one place open and folded; the picture's size and the list's.
-        (Rect, Rect, Rect) Sends() => (At("previousSend"), At("nextSend"), At("nextSendWays"));
+        (Rect, Rect, Rect) Sends() => (At("previousSend"), At("nextSend"), At("showSend"));
         var sendsOpen = Sends();
         bool stripOpen = StripInPlace();
         Rect large = At("nextThumb"), list = At("ItemSettingsPages");
@@ -307,7 +307,7 @@ internal static partial class Program
         bool open = _vm.IsItemSettingsPanelShown;
         Rect strip = At("nextStrip"), home = At(open ? "ItemSettingsPanelHost" : "OutputColumnHost"), thumb = At("nextThumb");
         return Part<FrameworkElement>("nextStrip").IsVisible && Math.Abs(strip.Bottom - home.Bottom) < 1 && Math.Abs(strip.Left - home.Left) < 1 && strip.Right <= home.Right + .5
-            && strip.Contains(thumb) && (open ? thumb.Bottom <= At(row).Top + .5 : thumb.Left > At("nextSendWays").Right);
+            && strip.Contains(thumb) && (open ? thumb.Bottom <= At(row).Top + .5 : thumb.Left > At("showSend").Right);
     }
 
     // The foot of the live column's last row, the slides': over the strip, or the column's own.
@@ -488,7 +488,7 @@ internal static partial class Program
                 string icon = (next.Content as Axicultus.Wpf.Controls.FrmIcon)?.Icon ?? "(words)", tip = next.ToolTip as string ?? "";
                 if (name == "again") (againTip, againIcon) = (tip, icon); else if (index == 1) (nextTip, nextIcon) = (tip, icon); // (under the caption tab a picked song or picture goes to the output while the show is off, for its steps: "again")
                 places.Add((At("previousSend"), At("nextSend")));
-                foreach (string part in new[] { "previousSend", "nextSend", "nextSendWays" })
+                foreach (string part in new[] { "previousSend", "nextSend", "copySend", "showSend" })
                     if (!strip.Contains(At(part))) faults.Add($"{name}: {part} {At(part)} not whole in {strip}");
                 Rect position = At("nextPosition"), title = At("nextTitle");
                 if (position.Right > strip.Right + .5 || Part<TextBlock>("nextPosition").Text.Length > 0 && Math.Abs(position.Left - title.Right - 6) > 1) faults.Add($"{name}: the position {position} after the title {title}");
@@ -503,14 +503,14 @@ internal static partial class Program
             await Settle(500);
         }
         // (the picture after the buttons, or over them at the open panel's foot: then the words come next)
-        Rect p = At("previousSend"), n = At("nextSend"), w = At("nextSendWays"), t = At(_vm.IsItemSettingsPanelShown && _main.FindName("nextRow") != null ? "nextHeading" : "nextThumb");
+        Rect p = At("previousSend"), n = At("nextSend"), c = At("copySend"), w = At("showSend"), t = At(_vm.IsItemSettingsPanelShown && _main.FindName("nextRow") != null ? "nextHeading" : "nextThumb");
         double gap = n.Left - p.Right;
         string previousTip = Part<Button>("previousSend").ToolTip as string ?? "";
-        A079(places.Count == 1 && faults.Count == 0 && p.Left < n.Left && n.Right <= w.Left && w.Right <= t.Left && gap is > 0 and < 40 && gap > w.Left - n.Right && gap > t.Left - w.Right
-                && p.Size == n.Size && n.Width >= 40 && nextTip == UiText.Get("MainWindow", "NextSendButton") && againTip == UiText.Get("MainWindow", "SendAgainButton") && nextIcon != againIcon
+        A079(places.Count == 1 && faults.Count == 0 && p.Left < n.Left && n.Right <= c.Left && c.Right <= w.Left && w.Right <= t.Left && gap is > 0 and < 40 && gap > c.Left - n.Right && gap > w.Left - c.Right && gap > t.Left - w.Right
+                && p.Size == n.Size && n.Size == c.Size && c.Size == w.Size && n.Width >= 28 && nextTip == UiText.Get("MainWindow", "NextSendButton") && againTip == UiText.Get("MainWindow", "SendAgainButton") && nextIcon != againIcon
                 && previousTip == UiText.Get("MainWindow", "PreviousSendButton") && !previousTip.Contains('◂'),
-            $"{where}, the strip: previous, next and its other ways, the picture from the left, two icons of {n.Size} at one place: {string.Join("; ", seen)}; " +
-            $"apart {gap:0} DIP (next to ▾ {w.Left - n.Right:0}, to the picture {t.Left - w.Right:0}); '{previousTip}', '{nextTip}' {nextIcon}, '{againTip}' {againIcon}; {string.Join("; ", faults)}");
+            $"{where}, the strip: previous, next, copy, start the show, the picture from the left, four icons of {n.Size} at one place: {string.Join("; ", seen)}; " +
+            $"apart {gap:0} DIP (next to copy {c.Left - n.Right:0}, copy to start {w.Left - c.Right:0}, to the picture {t.Left - w.Right:0}); '{previousTip}', '{nextTip}' {nextIcon}, '{againTip}' {againIcon}; {string.Join("; ", faults)}");
     }
 
     // Each text on the strip, the panel's head and rail and the live title's band against what it stands on, as drawn: 4.5:1.

@@ -34,8 +34,7 @@ public partial class FrmMain
     private Button _settingsToggle, _settingsEdit, _nextSend, _previousSend;
     private PictureBox _nextThumb;
     private ToolStripMenuItem Menu_ItemSettingsPanel, Menu_SendPreviousItem;
-    private Button _nextSendWays;
-    private ContextMenuStrip _sendWaysMenu;
+    private Button _copySend, _showSend;
     private ToolStripButton WL_ShowNotes;
     private ToolStripTextBox Main_UnifiedSearch;
     private ListBox _searchResults;
@@ -382,16 +381,20 @@ public partial class FrmMain
         _nextSend.Click += (_, _) => Guard("send the next item", () => btnToOutputMoveNext_Click(_nextSend, EventArgs.Empty));
         _previousSend = SendButton("previousSend", "PreviousSendButton", "previous", "◂");
         _previousSend.Click += (_, _) => Guard("send the previous item", SendPreviousItem);
-        // The other ways to send (a073 D1): the Output menu's three items, under the send button.
-        _nextSendWays = StripButton("nextSendWays", "\u25BE");
-        SetTip(_nextSendWays, "SendWaysTip");
-        _sendWaysMenu = new ContextMenuStrip { Name = "nextSendWaysMenu" };
-        _sendWaysMenu.Items.AddRange(SendWayItems());
-        _nextSendWays.Click += (_, _) => _sendWaysMenu.Show(_nextSendWays, new Point(0, _nextSendWays.Height));
-        Disposed += (_, _) => _sendWaysMenu.Dispose();
-        // a079, from the left (docked in reverse): previous, next and its other ways, the picture, the words. Wider between
-        // the two that send than anywhere else: a near miss must not send the wrong item.
-        _nextRow.Controls.AddRange([_nextText, _nextThumb, StripHost(_nextSendWays, side + pad), StripHost(_nextSend, LogicalToDeviceUnits(2)), StripHost(_previousSend, LogicalToDeviceUnits(20))]);
+        // a081: the other two ways to send as icons beside them, always shown (they were under a \u25BE; operator 2026-12-12).
+        _copySend = SendButton("copySend", "CopyToOutputButton", "arrow_enter", "\u2192");
+        _copySend.Click += (_, _) => Guard("copy the preview item to the output", () => btnToOutput_Click(_copySend, EventArgs.Empty));
+        _showSend = SendButton("showSend", "StartShowButton", "live", "\u25B6");
+        _showSend.Click += (_, _) => Guard("copy the preview item and start the show", () => btnToLive_Click(_showSend, EventArgs.Empty));
+        foreach (var (strip, old) in new[] { (_copySend, btnToOutput), (_showSend, btnToLive) })
+        {
+            strip.Enabled = old.Enabled; // (as the Output menu's items: the old buttons know worship mode)
+            old.EnabledChanged += (_, _) => strip.Enabled = old.Enabled;
+        }
+        // a079, from the left (docked in reverse): previous, next, copy, start the show, the picture, the words. Wider between
+        // previous and next than anywhere else: a near miss must not send the wrong item.
+        int gap = LogicalToDeviceUnits(4);
+        _nextRow.Controls.AddRange([_nextText, _nextThumb, StripHost(_showSend, LogicalToDeviceUnits(8)), StripHost(_copySend, gap), StripHost(_nextSend, gap), StripHost(_previousSend, LogicalToDeviceUnits(12))]);
         _nextStrip.Resize += (_, _) => _nextStrip.Invalidate(); // (the line on its edge)
         _nextStrip.Controls.Add(_nextRow);
         // a073 D3: under the whole output column, so it shows under the caption tab (F2) as well.
@@ -457,23 +460,12 @@ public partial class FrmMain
             if (part?.Parent == column) column.Controls.SetChildIndex(part, column.Controls.Count - 1);
     }
 
-    // The strip's buttons at the scale's button height (26 DIP), as wide as their text, in the middle of the strip (a066).
-    private Button StripButton(string name, string text)
-    {
-        int height = LogicalToDeviceUnits(26);
-        return new Button
-        {
-            Name = name, Text = text, UseMnemonic = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(0, height), MaximumSize = new Size(0, height),
-        };
-    }
-
     // a079: the strip's send buttons, one size whatever they say: an icon, the words and the key in its tooltip and name.
     private Button SendButton(string name, string tip, string icon, string fallback)
     {
         var button = new Button
         {
-            Name = name, FlatStyle = FlatStyle.Flat, UseMnemonic = false, Size = new Size(LogicalToDeviceUnits(44), LogicalToDeviceUnits(26)),
+            Name = name, FlatStyle = FlatStyle.Flat, UseMnemonic = false, Size = new Size(LogicalToDeviceUnits(30), LogicalToDeviceUnits(24)),
             BackColor = SystemColors.Window,
         };
         button.FlatAppearance.BorderColor = IsModernUiActive ? ModernUiPalette.NextSlide : SystemColors.ControlDark;
@@ -490,7 +482,7 @@ public partial class FrmMain
         }
     }
 
-    private const int SendIconSize = 18;
+    private const int SendIconSize = 16;
 
     private void SetSendButton(Button button, string tip, string icon, string fallback)
     {
@@ -697,8 +689,8 @@ public partial class FrmMain
         foreach (var item in SendWayItems()) Menu_MainOutput.DropDownItems.Insert(after++, item);
     }
 
-    // The three ways to send the preview item (a073 D1: the preview column's buttons, now in the Output menu and under the
-    // strip's ▾). Each follows its old button: same handler, enabled with it (worship mode).
+    // The three ways to send the preview item (a073 D1: the preview column's buttons, now in the Output menu; a081: and the
+    // strip's icons). Each follows its old button: same handler, enabled with it (worship mode).
     private ToolStripMenuItem[] SendWayItems() =>
     [
         SendWayItem("Menu_CopyToOutput", MenuText.Output_CopyToOutput, btnToOutput, btnToOutput_Click, "F8"),

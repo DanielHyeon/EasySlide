@@ -87,7 +87,7 @@ public partial class MainWindow
         else
         {
             (nextThumb.Width, nextThumb.Height, nextThumb.Margin) = (84, double.NaN, new Thickness(0, 0, 6, 0));
-            nextRow.Children.Insert(3, nextThumb); // (after the buttons, before the words)
+            nextRow.Children.Insert(nextRow.Children.IndexOf(showSend) + 1, nextThumb); // (after the buttons, before the words)
             Grid.SetRow(nextStrip, 5);
             nextStrip.Width = double.NaN;
             OutputColumnHost.Children.Add(nextStrip);
@@ -125,15 +125,6 @@ public partial class MainWindow
         double console = ClassicFrmMainConsole.ColumnDefinitions.Sum(column => column.Width.IsAbsolute ? column.Width.Value : column.MinWidth);
         double around = ActualWidth - ClassicFrmMainConsole.ActualWidth; // the window frame
         MinWidth = Math.Max(DefaultMinWidth, Math.Ceiling(console + around));
-    }
-
-    // a073 D1: the strip's other ways to send, under its button.
-    private void NextSendWays_Click(object sender, RoutedEventArgs e)
-    {
-        var button = (Button)sender;
-        button.ContextMenu.PlacementTarget = button;
-        button.ContextMenu.Placement = PlacementMode.Bottom;
-        button.ContextMenu.IsOpen = true;
     }
 
     // a073 D4: the preview item in its editor. Only an order row is edited here (a song, a passage or a notice, as the
