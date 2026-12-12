@@ -71,7 +71,8 @@ public partial class FrmMain
 
     /// <summary>
     /// Turns the live camera on or off. On starts the show when it is not running (the camera is shown in it); off brings the
-    /// live item back. The show's end turns it off (FrmLaunchShow.FormClosingCleanup).
+    /// live item back, or ends the show the camera started when nothing else was sent meanwhile (a083). The show's end turns
+    /// it off (FrmLaunchShow.FormClosingCleanup).
     /// </summary>
     internal void SetLiveCamera(bool on)
     {
@@ -79,12 +80,17 @@ public partial class FrmMain
         if (on != Gf.ShowLiveCam)
         {
             Gf.ShowLiveCam = on;
-            if (Gf.Show.Running)
+            var cameraShow = _cameraShowItem == OutputItemKey();
+            _cameraShowItem = null;
+            if (Gf.Show.Running && !on && cameraShow)
+                GoLive(InStatus: false);
+            else if (Gf.Show.Running)
                 RemoteControlLiveShow(LiveShowAction.Remote_LiveCamStartStop);
             else if (on)
             {
                 GoLive(InStatus: true); // (a modal show returns when it has ended, the camera off with it)
                 if (!Gf.Show.Running) Gf.ShowLiveCam = false;
+                else _cameraShowItem = OutputItemKey();
             }
         }
         if (!Gf.ShowLiveCam) CaptureDevices.Report("", lost: false);
@@ -92,6 +98,10 @@ public partial class FrmMain
         SetStatusBarMediaTimings();
         FocusOutputArea();
     }
+
+    // The show the camera started, by what it showed then (a083): turning the camera off ends it while that is still on.
+    private string? _cameraShowItem;
+    private static string OutputItemKey() => Gf.OutputItem.Type + Gf.OutputItem.ItemID + "|" + Gf.OutputItem.CurSlide;
 
     // The menu's and the button's checked state follow Gf.ShowLiveCam (also after the show ended).
     private void SyncLiveCameraUi()

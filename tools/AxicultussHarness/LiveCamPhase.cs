@@ -237,12 +237,12 @@ internal static partial class Program
 
             // ---- the camera caption over the camera ----
             Step("livecam caption");
-            session.AudienceEnabled = true;
+            session.AudienceEnabled = false; // a083: the destination "camera" off, Axicultuss's default: over the live camera it shows anyway
             onAirItem.PerformClick();
             bool captionUp = await Until(CaptionShown, 2000);
             await Settle(800);
             var window = form.CameraCaption;
-            CamCheck(captionUp && window != null && session.PublicText.Length > 0, "the caption is on air with \"카메라\" over the camera: " + State());
+            CamCheck(captionUp && window != null && session.PublicText.Length > 0, "a083: the caption is on air over the camera with \"카메라\" off: " + State());
             if (window != null && camShot != null && awake)
             {
                 int zCaption = ZIndex(window.Handle);
@@ -350,6 +350,33 @@ internal static partial class Program
             await Settle(1000);
             CamCheck(!Gf.Show.Running && !Gf.ShowLiveCam && !CaptureDevices.Ownership.HasLocalCapture && !MenuChecked() && !ButtonChecked() && CaptureDevices.StatusText.Length == 0,
                 "the show stopped with the camera on: the camera is off and let go, its status cleared, the menu and the button unchecked: " + State());
+
+            // ---- a083: the show the camera started ends when it is turned off; one an item was sent in stays ----
+            Step("livecam camera show");
+            form.SetLiveCamera(true);
+            await Until(() => Gf.Show.Running && CaptureDevices.Ownership.HasLocalCapture, 10_000);
+            await Settle(1000);
+            CamCheck(Gf.Show.Running && Gf.ShowLiveCam, "a083: the camera turned on with no show starts one: " + State());
+            form.SetLiveCamera(false);
+            await Settle(1500);
+            CamCheck(!Gf.Show.Running && !Gf.ShowLiveCam && Field<CheckBox>(form, "cbGoLive")?.Checked == false, "a083: turning it off ends the show it started: " + State());
+            form.SetLiveCamera(true);
+            await Until(() => Gf.Show.Running && CaptureDevices.Ownership.HasLocalCapture, 10_000);
+            await Settle(1000);
+            if (ids.Length > 1)
+            {
+                list.SelectedItems.Clear();
+                list.Items[Gf.OutputItem.CurItemNo == 2 ? 0 : 1].Selected = true; // (another row than the one on)
+                form.GetType().GetMethod("WorshipListIndexChanged", BindingFlags.Instance | BindingFlags.NonPublic, Type.EmptyTypes)!.Invoke(form, null);
+                form.CopyPreviewToOutput();
+                await Settle(1500);
+                form.SetLiveCamera(false);
+                await Settle(1500);
+                CamCheck(Gf.Show.Running && !Gf.ShowLiveCam, "a083: another row sent meanwhile: turning the camera off keeps the show: " + State());
+            }
+            else CamNote("a083: one row only: the camera off after another item was sent is NOT CHECKED");
+            goLive.Invoke(form, [false]);
+            await Settle(1000);
         }
         catch (Exception ex) { HarnessError("the livecam phase", ex); }
         finally

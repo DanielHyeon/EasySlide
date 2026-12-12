@@ -37,6 +37,18 @@ internal static partial class Program
             _main.ShowCaptionTab(true);
             await Settle(1500);
             var strip = _main.CaptionTab!.Strip;
+            bool OutputShown() => _app.Windows.OfType<Axicultus.Wpf.OutputWindow>().Any(w => w.IsVisible);
+
+            // a083: the output window the camera opened closes with it (nothing went live meanwhile).
+            if (_vm.CloseOutputCommand.CanExecute(null)) await _vm.CloseOutputCommand.ExecuteAsync(null);
+            await Settle(1000);
+            Click(live);
+            await Settle(4000);
+            Check(_vm.IsOutputCameraOn && OutputShown(), "a083: the camera opens the closed output window " + State());
+            Click(live);
+            await Settle(2000);
+            Check(!_vm.IsOutputCameraOn && !OutputShown(), "a083: and turning it off closes that window " + State());
+
             Check(live.IsVisible && strip.IsAncestorOf(live) && live.IsChecked == false && !_vm.IsOutputCameraOn,
                 "a082: on the caption tab the live header's buttons are on the strip's line, the camera's off " + State());
             Click(live);
@@ -60,6 +72,7 @@ internal static partial class Program
             Click(live);
             await Settle(2000);
             Check(!_vm.IsOutputCameraOn && live.IsChecked == false, "a082: and off, not lit " + State());
+            Check(OutputShown(), "a083: a song went live over the camera: its output window stays " + State());
 
             // On the live tab: the same buttons, on the same line.
             _main.ShowCaptionTab(false);
