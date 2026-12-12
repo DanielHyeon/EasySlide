@@ -586,9 +586,11 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainViewModel.IsItemSettingsPanelShown) && IsLoaded)
         {
             double picture = ClassicOutputHolder.ActualHeight; // (the size before the fold)
+            bool open = _viewModel.IsItemSettingsPanelShown;
+            if (!open) KeepRowsBeforeFold(); // a080
             PlaceNextStrip(); // a079: before the refit, the live column takes or gives the strip's height
-            if (_viewModel.IsItemSettingsPanelShown) RefitOutputPictureSoon(); // a066
-            else KeepOutputPictureSoon(picture); // a080
+            if (open && !RestoreRowsBeforeFold()) RefitOutputPictureSoon(); // a066
+            else if (!open) KeepOutputPictureSoon(picture); // a080
         }
         ApplyPeek(e.PropertyName);
         NextSlides_PropertyChanged(e.PropertyName); // a066

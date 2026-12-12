@@ -246,6 +246,7 @@ public partial class FrmMain
     {
         ClosePeek();
         int picture = OutputHolder.Height; // (the size before a fold)
+        if (!shown && ItemSettingsShown && Visible) _lyricsBeforeFold = PictureInView() ? (splitContainerOutput.SplitterDistance, splitContainerOutput.Height) : null; // a080
         ItemSettingsShown = shown;
         splitContainerMain.Panel2.SuspendLayout();
         if (shown) _settingsPanel.Visible = true;
@@ -256,8 +257,27 @@ public partial class FrmMain
         if (Menu_ItemSettingsPanel != null) Menu_ItemSettingsPanel.Checked = shown;
         if (!Visible) return; // (at the start ApplyModernUi does it, after the saved splitters)
         SizeMainColumns();
-        if (shown) FitOutputPicture();
-        else KeepOutputPicture(picture); // a080
+        if (shown && !RestoreLyricsBeforeFold()) FitOutputPicture();
+        else if (!shown) KeepOutputPicture(picture); // a080
+    }
+
+    private bool PictureInView() => !(CaptionTabShown && !splitContainerOutput.Visible) && LivePictureShown;
+
+    // a080: the live list's height before a fold (and the column's height then), given back when the panel opens again
+    // (operator 2026-12-12: a refit there did not bring back the size before the fold). None when the picture was hidden or
+    // the caption tab hid the column: the open panel refits then.
+    private (int Lyrics, int Column)? _lyricsBeforeFold;
+
+    private bool RestoreLyricsBeforeFold()
+    {
+        var before = _lyricsBeforeFold;
+        _lyricsBeforeFold = null;
+        var split = splitContainerOutput;
+        if (before is not var (lyrics, column) || !PictureInView() || split.Height <= 0) return false;
+        int most = split.Height - split.SplitterWidth - split.Panel2MinSize;
+        if (most < split.Panel1MinSize) return false;
+        split.SplitterDistance = Math.Clamp(LyricsHeightAt(lyrics, column, split.Height), split.Panel1MinSize, most);
+        return true;
     }
 
     // a080: a fold keeps the live picture's size (it grew into the wider column before, operator 2026-12-12): the picture's
@@ -266,7 +286,7 @@ public partial class FrmMain
     private void KeepOutputPicture(int picture)
     {
         var split = splitContainerOutput;
-        if (CaptionTabShown && !split.Visible || !LivePictureShown || picture <= 0 || split.Height <= 0) return;
+        if (!PictureInView() || picture <= 0 || split.Height <= 0) return;
         int chrome = split.Panel2.Height - panelOutputBottom.Height;
         int most = split.Height - split.SplitterWidth - split.Panel2MinSize;
         if (most < split.Panel1MinSize) return;

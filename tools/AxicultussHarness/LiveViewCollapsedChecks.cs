@@ -86,6 +86,12 @@ internal static partial class Program
         Ok(Math.Abs(pictureCollapsed.Width - picturePinned.Width) <= 2 && Math.Abs(pictureCollapsed.Height - picturePinned.Height) <= 2,
             $"a080: a collapse keeps the live picture's size: {picturePinned} pinned, {pictureCollapsed} with the panel collapsed " +
             $"(list {listPinned} -> {outputSplit.SplitterDistance} px)");
+        await Layout(true);
+        Size pictureReopened = holder.Size;
+        int listReopened = outputSplit.SplitterDistance;
+        await Layout(false); // (the checks below start collapsed)
+        Ok(Math.Abs(pictureReopened.Width - picturePinned.Width) <= 2 && Math.Abs(pictureReopened.Height - picturePinned.Height) <= 2 && Math.Abs(listReopened - listPinned) <= 2,
+            $"a080: opened again the panel gives back the size before the fold: picture {pictureReopened} (was {picturePinned}), list {listReopened} (was {listPinned}) px");
 
         var clipped = new List<string>();
         foreach (var button in Descendants(settingsRail).OfType<Button>())
