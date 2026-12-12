@@ -111,6 +111,8 @@ public partial class FrmMain
         (16, "desktop", ModernIconStyle.Filled, ModernUiPalette.LiveAccent),           // black screen on / flash
         (17, "closed_caption_off", ModernIconStyle.Regular, ModernUiPalette.TextPrimary), // hide text
         (18, "closed_caption_off", ModernIconStyle.Filled, ModernUiPalette.LiveAccent),   // hide text on / flash
+        (30, "video", ModernIconStyle.Regular, ModernUiPalette.TextPrimary),           // live camera (as Axicultus' Video24)
+        (31, "video", ModernIconStyle.Filled, ModernUiPalette.LiveAccent),             // live camera on
         (38, "live", ModernIconStyle.Regular, ModernUiPalette.TextPrimary),            // show / copy and start show
         (39, "next", ModernIconStyle.Regular, ModernUiPalette.TextPrimary),            // copy and preview next
         (40, "arrow_enter", ModernIconStyle.Regular, ModernUiPalette.TextPrimary),     // copy to output

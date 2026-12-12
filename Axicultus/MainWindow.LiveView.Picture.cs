@@ -67,7 +67,7 @@ public partial class MainWindow
         livePictureMark.Text = shown ? "▾" : "▸";
         livePictureButton.ToolTip = name;
         AutomationProperties.SetName(livePictureButton, name);
-        livePictureStripText.Text = (shown ? "▾ " : "▸ ") + UiText.Get("MainWindow", shown ? "LivePictureFold" : "LivePictureUnfold"); // a080
+        livePictureStripIcon.Icon = shown ? "panel_bottom_contract" : "panel_bottom_expand"; // a080: what a press does
         livePictureStripButton.ToolTip = name;
         AutomationProperties.SetName(livePictureStripButton, name);
     }

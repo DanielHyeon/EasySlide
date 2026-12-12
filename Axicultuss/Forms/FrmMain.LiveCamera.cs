@@ -51,6 +51,12 @@ public partial class FrmMain
         panel10.Controls.Add(button);
         panel10.Controls.SetChildIndex(button, 0); // (docked last of the icons: left of the black screen button)
         PlaceLivePictureButton();
+        if (modernImageListApplied)
+        {
+            // (made after the switch to the new list: join it, so the gate's switch back covers it too)
+            modernImageListUsers.Add(button);
+            SetImageList(button, modernImageList);
+        }
         if (IsModernUiActive) StyleLiveToggle(button);
 
         void StatusChanged() { if (!IsDisposed) SetStatusBarMediaTimings(); }

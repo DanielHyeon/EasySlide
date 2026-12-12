@@ -463,8 +463,6 @@
   <data name="SendAgainButton" xml:space="preserve"><value>Send again: copy to output and move next</value></data>
   <data name="LivePictureHide" xml:space="preserve"><value>Hide live picture</value></data>
   <data name="LivePictureShow" xml:space="preserve"><value>Show live picture</value></data>
-  <data name="LivePictureFold" xml:space="preserve"><value>Fold picture</value></data>
-  <data name="LivePictureUnfold" xml:space="preserve"><value>Unfold picture</value></data>
   <data name="NextSlidesGripTip" xml:space="preserve"><value>Drag up for two rows of slides, down for one (or double-click)</value></data>
   <data name="NextSlidesName" xml:space="preserve"><value>The next item's slides</value></data>
   <data name="UnifiedSearchPlaceholder" xml:space="preserve"><value>Search — songs · Bible · worship order (Ctrl+K)</value></data>

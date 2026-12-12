@@ -4284,13 +4284,9 @@
                                 DockPanel.Dock="Right"
                                 Focusable="False"
                                 Click="LivePicture_Click"
-                                Style="{StaticResource ClassicOperatorStripButton}"
-                                Width="Auto"
-                                Padding="4,0">
-                            <StackPanel Orientation="Horizontal">
-                                <controls:FrmIcon Icon="image" Width="16" Height="16" />
-                                <TextBlock x:Name="livePictureStripText" Margin="4,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
+                                Style="{StaticResource ClassicOperatorStripButton}">
+                            <!-- (the area at the bottom folded or opened: MainWindow.LiveView.Picture.cs sets which) -->
+                            <controls:FrmIcon x:Name="livePictureStripIcon" Width="16" Height="16" />
                         </Button>
                         <WrapPanel x:Name="ClassicOutputBottomStrip"
                                    Orientation="Horizontal"

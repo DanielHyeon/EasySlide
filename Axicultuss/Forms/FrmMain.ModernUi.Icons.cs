@@ -78,6 +78,7 @@ public partial class FrmMain
         (WL_Delete, "delete"),
         (WL_Word, "document_text"),
         (WL_Notes, "note_edit"),
+        (WL_ShowNotes, "note"), // (made by MoveNotesButton with the old memo picture)
         // Bible (own drawing, design D19)
         (Bibles_Go, "bible"),
         // pictures, PowerPoint, media, info screens

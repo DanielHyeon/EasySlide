@@ -230,9 +230,9 @@ internal static partial class Program
         Check(Math.Abs(pictureFolded.Width - pictureOpen.Width) <= 2 && Math.Abs(pictureFolded.Height - pictureOpen.Height) <= 2,
             $"a080: the fold keeps the live picture's size: {pictureFolded} (was {pictureOpen})");
         var stripFold = Named<Button>("livePictureStripButton");
-        var stripText = Named<TextBlock>("livePictureStripText");
-        Check(stripFold.IsVisible && stripText.Text == "▾ " + UiText.Get("MainWindow", "LivePictureFold") && stripText.ActualWidth > 20 && stripFold.ActualWidth >= stripText.ActualWidth + 16,
-            $"a080: the fold button in the row over the picture shows its words: \"{stripText.Text}\" {stripText.ActualWidth:0} in {stripFold.ActualWidth:0} DIP");
+        var stripIcon = Named<Axicultus.Wpf.Controls.FrmIcon>("livePictureStripIcon");
+        Check(stripFold.IsVisible && stripIcon.Icon == "panel_bottom_contract" && stripIcon.ActualWidth >= 15 && Equals(stripFold.ToolTip, UiText.Get("MainWindow", "LivePictureHide")),
+            $"a080: the fold button in the row over the picture is the fold icon '{stripIcon.Icon}' ({stripIcon.ActualWidth:0} DIP), tip '{stripFold.ToolTip}'");
         Check(!_vm.IsItemSettingsPanelShown && !panelBody.IsVisible && panelRail.IsVisible && !settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown)
                 && !Named<MenuItem>("Menu_ItemSettingsPanel").IsChecked,
             $"the header toggle collapses the panel to its rail ({panelRail.ActualWidth:0} DIP), saved, the menu unchecked");
