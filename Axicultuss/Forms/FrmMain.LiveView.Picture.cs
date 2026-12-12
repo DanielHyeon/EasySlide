@@ -77,8 +77,8 @@ public partial class FrmMain
         _livePictureButton.Text = LivePictureShown ? "▾" : "▸";
         SetTip(_livePictureButton, LivePictureShown ? "LivePictureHide" : "LivePictureShow");
         if (_livePictureStripButton == null) return;
-        _livePictureStripButton.Image = ModernIcons.Get("image", ModernIconStyle.Regular, LogicalToDeviceUnits(16), SystemColors.ControlText);
-        _livePictureStripButton.Text = (LivePictureShown ? "▾ " : "▸ ") + UiText.Get(nameof(FrmMain), LivePictureShown ? "LivePictureFold" : "LivePictureUnfold");
+        // a080: an icon alone, what a press does: the area at the bottom folded or opened
+        _livePictureStripButton.Image = ModernIcons.Get(LivePictureShown ? "panel_bottom_contract" : "panel_bottom_expand", ModernIconStyle.Regular, LogicalToDeviceUnits(16), SystemColors.ControlText);
         _livePictureStripButton.FlatAppearance.MouseOverBackColor = _livePictureStripButton.FlatAppearance.MouseDownBackColor = _livePictureButton.FlatAppearance.MouseOverBackColor;
         SetTip(_livePictureStripButton, LivePictureShown ? "LivePictureHide" : "LivePictureShow");
     }

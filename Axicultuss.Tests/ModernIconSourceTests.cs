@@ -32,6 +32,8 @@ public class ModernIconSourceTests
     [InlineData("next")]
     [InlineData("arrow_repeat_all")]
     [InlineData("image")] // and the live picture's
+    [InlineData("panel_bottom_contract")] // a080: the fold button over the live picture
+    [InlineData("panel_bottom_expand")]
     public void TheLiveViewToggleIconsRenderAt16And20(string name)
     {
         foreach (int size in new[] { 16, 20 })

@@ -416,8 +416,6 @@
   <data name="ItemSettingsToggleTip" xml:space="preserve"><value>항목 설정 접기/펴기 (Ctrl+])</value></data>
   <data name="LivePictureHide" xml:space="preserve"><value>송출 그림 숨기기</value></data>
   <data name="LivePictureShow" xml:space="preserve"><value>송출 그림 펼치기</value></data>
-  <data name="LivePictureFold" xml:space="preserve"><value>그림 접기</value></data>
-  <data name="LivePictureUnfold" xml:space="preserve"><value>그림 펼치기</value></data>
   <data name="ItemSettingsExpandTip" xml:space="preserve"><value>항목 설정 패널 펼치기</value></data>
   <data name="ItemSettingsPeekTip" xml:space="preserve"><value>항목 설정 덮어 보기 (고정: Ctrl+])</value></data>
   <data name="PeekPinTip" xml:space="preserve"><value>고정해서 펼치기</value></data>
