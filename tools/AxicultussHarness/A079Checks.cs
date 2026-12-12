@@ -488,7 +488,7 @@ internal static partial class Program
         Rectangle foldAt = OnScreen(fold), liveAt = OnScreen(live);
         // 2.7: the strip with the panel; the send buttons at one place open and folded; the picture's size and the list's.
         var thumb = Field<PictureBox>(form, "_nextThumb")!;
-        (Rectangle, Rectangle, Rectangle) Sends() => (OnScreen(Field<Button>(form, "_previousSend")!), OnScreen(Field<Button>(form, "_nextSend")!), OnScreen(Field<Button>(form, "_nextSendWays")!));
+        (Rectangle, Rectangle, Rectangle) Sends() => (OnScreen(Field<Button>(form, "_previousSend")!), OnScreen(Field<Button>(form, "_nextSend")!), OnScreen(Field<Button>(form, "_showSend")!));
         var sendsOpen = Sends();
         bool stripOpen = StripInPlace(form);
         await Until(() => thumb.Image != null, 3000);
@@ -539,7 +539,7 @@ internal static partial class Program
         bool over = form.PeekOpen && OnScreen(panel).Left == OnScreen(rail).Right && OnScreen(panel).Width == width && OnScreen(live) == liveAt;
         string peek = OnScreen(panel).ToString();
         Control strip = Field<Panel>(form, "_nextStrip")!;
-        bool free = OnScreen(panel).Bottom == OnScreen(strip).Top && new[] { "_nextSend", "_previousSend", "_nextSendWays" }.All(name => !PeekFilter(form, Field<Button>(form, name)!, 0x201)) && form.PeekOpen;
+        bool free = OnScreen(panel).Bottom == OnScreen(strip).Top && new[] { "_nextSend", "_previousSend", "_showSend" }.All(name => !PeekFilter(form, Field<Button>(form, name)!, 0x201)) && form.PeekOpen;
         Command(form, Keys.Escape);
         await Settle(400);
         A079(over && free && !form.PeekOpen && !form.ItemSettingsShown, $"the rail's title floats the panel right of the rail ({OnScreen(rail)}) at {peek}, the live column not moved ({liveAt}), down to the strip at {OnScreen(strip).Top}, whose buttons take a press ({free}); Esc closes it ({!form.PeekOpen})");
@@ -554,7 +554,8 @@ internal static partial class Program
         var strip = Field<Panel>(form, "_nextStrip")!;
         var previous = Field<Button>(form, "_previousSend")!;
         var next = Field<Button>(form, "_nextSend")!;
-        var ways = Field<Button>(form, "_nextSendWays")!;
+        var ways = Field<Button>(form, "_showSend")!; // a081: the row's last icon (copy, then start the show, after next)
+        var copy = Field<Button>(form, "_copySend")!;
         var thumb = Field<PictureBox>(form, "_nextThumb")!;
         var title = Field<Label>(form, "_nextTitle")!;
         var position = Field<Label>(form, "_nextPosition")!;
@@ -588,13 +589,13 @@ internal static partial class Program
         await Settle(300);
         // (the picture after the buttons, or over them at the open panel's foot: then the words come next)
         Control after = form.ItemSettingsShown && Field<Panel>(form, "_nextRow") != null ? Field<Control>(form, "_nextText")! : thumb;
-        int gap = OnScreen(next).Left - OnScreen(previous).Right, waysGap = OnScreen(ways).Left - OnScreen(next).Right, thumbGap = OnScreen(after).Left - OnScreen(ways).Right;
-        bool order = OnScreen(previous).Right < OnScreen(next).Left && OnScreen(next).Right <= OnScreen(ways).Left && OnScreen(ways).Right <= OnScreen(after).Left;
-        A079(places.Count == 1 && faults.Count == 0 && withoutPicture && order && gap is > 0 and < 40 && gap > waysGap && gap > thumbGap && previous.Size == next.Size && next.Width >= 40
+        int gap = OnScreen(next).Left - OnScreen(previous).Right, waysGap = Math.Max(OnScreen(copy).Left - OnScreen(next).Right, OnScreen(ways).Left - OnScreen(copy).Right), thumbGap = OnScreen(after).Left - OnScreen(ways).Right;
+        bool order = OnScreen(previous).Right < OnScreen(next).Left && OnScreen(next).Right <= OnScreen(copy).Left && OnScreen(copy).Right <= OnScreen(ways).Left && OnScreen(ways).Right <= OnScreen(after).Left;
+        A079(places.Count == 1 && faults.Count == 0 && withoutPicture && order && gap is > 0 and < 40 && gap > waysGap && gap > thumbGap && previous.Size == next.Size && next.Size == copy.Size && copy.Size == ways.Size && next.Width >= 28
                 && previous.Text == "" && next.Text == "" && nextTip == "다음 송출: 출력으로 복사하고 다음으로" && againTip == "다시 송출: 출력으로 복사하고 다음으로" && nextIcon != againIcon && previous.AccessibleName == "이전 송출 (Shift+F11)"
                 && tips.GetToolTip(previous) == previous.AccessibleName && tips.GetToolTip(next) == next.AccessibleName,
-            $"{where}, the strip: previous, next and its other ways, the picture from the left, the two icons of {next.Size} at one place: {string.Join("; ", seen)}; " +
-            $"apart {gap} px (next to ▾ {waysGap}, to the picture {thumbGap}); '{previous.AccessibleName}', '{nextTip}', '{againTip}' with another icon ({nextIcon != againIcon}); {string.Join("; ", faults)}");
+            $"{where}, the strip: previous, next, copy, start the show, the picture from the left, the four icons of {next.Size} at one place: {string.Join("; ", seen)}; " +
+            $"apart {gap} px (the others at most {waysGap}, to the picture {thumbGap}); '{previous.AccessibleName}', '{nextTip}', '{againTip}' with another icon ({nextIcon != againIcon}); {string.Join("; ", faults)}");
     }
 
     // A part of the main form twice its size, for the icons.

@@ -510,7 +510,7 @@
                           InputGestureText="F12" />
                 <MenuItem Header="{loc:MenuText Output_GoLiveMoveNext}" Command="{Binding SendToOutputAndNextCommand}" InputGestureText="F11" />
                 <MenuItem Header="{loc:MenuText Output_SendPreviousItem}" x:Name="Menu_SendPreviousItem" Command="{Binding PreviousOutputItemCommand}" Click="FocusOutputArea_Click" InputGestureText="Shift+F11" />
-                <!-- a073 D1: the three ways to send the preview item (the preview column's buttons); the same under nextSendWays. -->
+                <!-- a073 D1: the three ways to send the preview item (the preview column's buttons); a081: also the next strip's icons. -->
                 <MenuItem Header="{loc:MenuText Output_CopyToOutput}" x:Name="Menu_CopyToOutput" Command="{Binding CopyPreviewToOutputShortcutCommand}" InputGestureText="F8" />
                 <MenuItem Header="{loc:MenuText Output_CopyToOutputMoveNext}" x:Name="Menu_CopyToOutputMoveNext" Command="{Binding CopyPreviewToOutputAndNextCommand}" Click="FocusOutputArea_Click" />
                 <MenuItem Header="{loc:MenuText Output_CopyToOutputStartShow}" x:Name="Menu_CopyToOutputStartShow" Command="{Binding PreviewToLiveCommand}" />
@@ -4655,34 +4655,35 @@
                 <DockPanel x:Name="nextRow" DockPanel.Dock="Bottom" Height="47">
                     <Button x:Name="previousSend" DockPanel.Dock="Left"
                             Command="{Binding PreviousOutputItemCommand}" Click="FocusOutputArea_Click"
-                            Style="{StaticResource EsButton.Secondary}" MinHeight="0" MinWidth="0" Width="44" Height="26" VerticalAlignment="Center" Padding="0" Margin="0,0,20,0"
+                            Style="{StaticResource EsButton.Secondary}" MinHeight="0" MinWidth="0" Width="30" Height="24" VerticalAlignment="Center" Padding="0" Margin="0,0,12,0"
                             ToolTip="{loc:Text MainWindow.PreviousSendButton}"
                             AutomationProperties.Name="{loc:Text MainWindow.PreviousSendButton}">
-                        <controls:FrmIcon Icon="previous" Width="18" Height="18" />
+                        <controls:FrmIcon Icon="previous" Width="16" Height="16" />
                     </Button>
                     <!-- a079: next beside previous, one size whatever it says, with the accent's border; wider apart than the other
                          buttons: a near miss must not send the wrong item. -->
                     <Button x:Name="nextSend" DockPanel.Dock="Left"
                             Command="{Binding CopyPreviewToOutputAndNextCommand}" Click="FocusOutputArea_Click"
-                            Style="{StaticResource EsButton.Secondary}" MinHeight="0" MinWidth="0" Width="44" Height="26" VerticalAlignment="Center" Padding="0"
+                            Style="{StaticResource EsButton.Secondary}" MinHeight="0" MinWidth="0" Width="30" Height="24" VerticalAlignment="Center" Padding="0" Margin="0,0,4,0"
                             BorderBrush="{DynamicResource Brush.Accent.Primary}" BorderThickness="2"
                             ToolTip="{Binding NextSendButtonText}"
                             AutomationProperties.Name="{Binding NextSendButtonText}">
-                        <controls:FrmIcon Icon="{Binding NextSendButtonIcon}" Width="18" Height="18" />
+                        <controls:FrmIcon Icon="{Binding NextSendButtonIcon}" Width="16" Height="16" />
                     </Button>
-                    <!-- a073 D1: the other ways to send, as in the Output menu. -->
-                    <Button x:Name="nextSendWays" DockPanel.Dock="Left" Click="NextSendWays_Click"
-                            Style="{StaticResource EsButton.Secondary}" MinHeight="0" MinWidth="0" Height="26" VerticalAlignment="Center" Padding="6,0" Margin="2,0,10,0"
-                            Content="&#x25BE;"
-                            ToolTip="{loc:Text MainWindow.SendWaysTip}"
-                            AutomationProperties.Name="{loc:Text MainWindow.SendWaysTip}">
-                        <Button.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem Header="{loc:MenuText Output_CopyToOutput}" Command="{Binding CopyPreviewToOutputShortcutCommand}" InputGestureText="F8" />
-                                <MenuItem Header="{loc:MenuText Output_CopyToOutputMoveNext}" Command="{Binding CopyPreviewToOutputAndNextCommand}" Click="FocusOutputArea_Click" />
-                                <MenuItem Header="{loc:MenuText Output_CopyToOutputStartShow}" Command="{Binding PreviewToLiveCommand}" />
-                            </ContextMenu>
-                        </Button.ContextMenu>
+                    <!-- a081: the Output menu's other two ways to send as icons, always shown (they were under a ▾; operator 2026-12-12). -->
+                    <Button x:Name="copySend" DockPanel.Dock="Left"
+                            Command="{Binding CopyPreviewToOutputShortcutCommand}"
+                            Style="{StaticResource EsButton.Secondary}" MinHeight="0" MinWidth="0" Width="30" Height="24" VerticalAlignment="Center" Padding="0" Margin="0,0,4,0"
+                            ToolTip="{loc:Text MainWindow.CopyToOutputButton}"
+                            AutomationProperties.Name="{loc:Text MainWindow.CopyToOutputButton}">
+                        <controls:FrmIcon Icon="arrow_enter" Width="16" Height="16" />
+                    </Button>
+                    <Button x:Name="showSend" DockPanel.Dock="Left"
+                            Command="{Binding PreviewToLiveCommand}"
+                            Style="{StaticResource EsButton.Secondary}" MinHeight="0" MinWidth="0" Width="30" Height="24" VerticalAlignment="Center" Padding="0" Margin="0,0,8,0"
+                            ToolTip="{loc:Text MainWindow.StartShowButton}"
+                            AutomationProperties.Name="{loc:Text MainWindow.StartShowButton}">
+                        <controls:FrmIcon Icon="live" Width="16" Height="16" />
                     </Button>
                     <Border x:Name="nextThumb" DockPanel.Dock="Left" Width="84" Margin="0,0,6,0">
                         <Border.Style>

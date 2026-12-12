@@ -57,26 +57,27 @@ internal static partial class Program
             $"the next slides are shown ({slidesShown}: {Canvases().Length} for {Gf.PreviewItem.TotalSlides}); the hidden preview picture " +
             $"{previewScreen.Size}, at least 240x120 DIP ({previewSized})");
 
-        // ---- 1.1 D1: the three send ways in the Output menu after Shift+F11, the same under ▾; they send ----
+        // ---- 1.1 D1: the three send ways in the Output menu after Shift+F11, the strip's icons (a081); they send ----
         Step("liveview stage2 send ways");
         var output = Field<ToolStripMenuItem>(form, "Menu_MainOutput")!.DropDownItems;
         int after = output.IndexOf(output.Find("Menu_SendPreviousItem", false).Single());
         var inMenu = Enumerable.Range(after + 1, 3).Select(i => output[i].Name).ToArray();
-        var under = Field<ContextMenuStrip>(form, "_sendWaysMenu")!.Items.Cast<ToolStripItem>().Select(i => i.Name).ToArray();
-        bool listed = inMenu.SequenceEqual(SendWays) && under.SequenceEqual(SendWays) && SendWays.All(n => output.Find(n, false).Single().Enabled)
+        var icons = new[] { "_copySend", "_nextSend", "_showSend" }.Select(n => Field<Button>(form, n)!).ToArray();
+        var under = icons.Select(b => $"{b.Name} {b.Enabled}").ToArray();
+        bool listed = inMenu.SequenceEqual(SendWays) && icons.All(b => b.Enabled) && SendWays.All(n => output.Find(n, false).Single().Enabled)
             && ((ToolStripMenuItem)output.Find("Menu_CopyToOutput", false).Single()).ShortcutKeyDisplayString == "F8";
         Pick(0);
         form.CopyPreviewToOutput();
         await Settle(800);
         Pick(1);
         await Settle(click);
-        SendWay(form, "Menu_CopyToOutput");
+        icons[0].PerformClick(); // a081: the strip's copy icon
         await Settle(800);
         bool copied = Key(Gf.OutputItem) == Row(1) && Key(Gf.PreviewItem) == Row(1) && !Gf.Show.Running;
         Pick(1);
         await Settle(click);
         await Settle(SendRepeatGuard.Window + 200);
-        Field<ContextMenuStrip>(form, "_sendWaysMenu")!.Items.Find("Menu_CopyToOutputMoveNext", false).Single().PerformClick();
+        icons[1].PerformClick();
         await Settle(click);
         bool movedOn = Key(Gf.OutputItem) == Row(1) && Key(Gf.PreviewItem) == Row(2) && !Gf.Show.Running;
         string f8 = "skipped: F8 is global (the hook's)";
@@ -89,8 +90,8 @@ internal static partial class Program
             f8 = taken && Key(Gf.OutputItem) == Row(0) && !Gf.Show.Running ? "ok" : $"FAILED (taken {taken}, output {Key(Gf.OutputItem)})";
         }
         Ok(listed && copied && movedOn && !f8.StartsWith("FAILED"),
-            $"the Output menu has [{string.Join(", ", inMenu)}] after Shift+F11 and ▾ [{string.Join(", ", under)}], enabled, F8 shown ({listed}); " +
-            $"copy to output sends row 2 and keeps it in the preview ({copied}), ▾ copy and move on sends it and picks row 3 ({movedOn}: output {Key(Gf.OutputItem)}, " +
+            $"the Output menu has [{string.Join(", ", inMenu)}] after Shift+F11 and the strip's icons [{string.Join(", ", under)}], enabled, F8 shown ({listed}); " +
+            $"the copy icon sends row 2 and keeps it in the preview ({copied}), the next icon sends it and picks row 3 ({movedOn}: output {Key(Gf.OutputItem)}, " +
             $"preview {Key(Gf.PreviewItem)}), the show not started; F8 in the app: {f8}");
 
         // ---- 1.2 D2: the session notes under the worship order ----

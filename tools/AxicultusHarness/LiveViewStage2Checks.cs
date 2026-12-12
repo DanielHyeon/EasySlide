@@ -67,7 +67,7 @@ internal static partial class Program
             $"{scene.ActualWidth:0}x{scene.ActualHeight:0} DIP in a {sceneHost.ActualWidth:0} DIP host; the next slides shown, the strip picture too (a076: {stripPicture}) ({column}); " +
             $"Ctrl+[ taken and nothing changed ({nothing})");
 
-        // ---- D1: the Output menu's three send ways, the same under ▾, and F8 ----
+        // ---- D1: the Output menu's three send ways, the strip's icons (a081), and F8 ----
         Ctx("liveview stage2 send ways");
         var menu = new[] { "Menu_CopyToOutput", "Menu_CopyToOutputMoveNext", "Menu_CopyToOutputStartShow" }.Select(Named<MenuItem>).ToArray();
         var outputMenu = (ItemsControl)menu[0].Parent;
@@ -81,13 +81,10 @@ internal static partial class Program
         string afterCopy = State();
         _vm.SelectedItem = _vm.Queue[0];
         await Settle(1000);
-        var ways = Named<Button>("nextSendWays");
-        Invoke(ways);
-        await Settle(800);
-        bool opened = ways.ContextMenu.IsOpen;
-        Invoke((MenuItem)ways.ContextMenu.Items[1]);
+        // a081: copy and move on is the strip's next icon; copy and start the show have icons of their own.
+        bool opened = new[] { "copySend", "showSend" }.All(n => Named<Button>(n).IsVisible && Named<Button>(n).IsEnabled);
+        Invoke(Named<Button>("nextSend"));
         await Settle(2000);
-        ways.ContextMenu.IsOpen = false;
         bool movedOn = OutputIs(_vm.Queue[0]) && ReferenceEquals(_vm.SelectedItem, _vm.Queue[1]);
         string afterMove = State();
         _vm.SelectedItem = _vm.Queue[2];
@@ -102,7 +99,7 @@ internal static partial class Program
         bool started = OutputIs(_vm.Queue[1]) && _vm.Session.Current.State != Axicultus.Wpf.Controls.LiveState.Off;
         Check(listed && copied && opened && movedOn && f8 && started,
             $"the three ways follow Shift+F11 in the Output menu, F8 shown ({listed}); copy to output sends row 2 and keeps it picked ({copied}: {afterCopy}); " +
-            $"▾ opens ({opened}) and its copy and move on sends row 1 and picks row 2 ({movedOn}: {afterMove}); F8 sends row 3 ({f8}); " +
+            $"the copy and start-the-show icons shown and enabled ({opened}); the next icon sends row 1 and picks row 2 ({movedOn}: {afterMove}); F8 sends row 3 ({f8}); " +
             $"copy and start the show sends row 2 live ({started}): " + State());
 
         // ---- D2: the session notes under the worship order ----

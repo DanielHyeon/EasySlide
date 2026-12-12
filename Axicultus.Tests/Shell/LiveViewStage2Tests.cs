@@ -28,7 +28,7 @@ public class LiveViewStage2Tests
     private static string Attr(XElement element, string name) => (string?)element.Attribute(name) ?? "";
 
     [Fact]
-    public void D1_TheThreeSendWays_AreInTheOutputMenu_AndUnderTheStripsButton()
+    public void D1_TheThreeSendWays_AreInTheOutputMenu_AndAreTheStripsIcons()
     {
         (string Header, string Command)[] ways =
         [
@@ -40,18 +40,17 @@ public class LiveViewStage2Tests
         var items = output.Elements().Where(e => e.Name.LocalName == "MenuItem").ToList();
         int after = items.FindIndex(e => (string?)e.Attribute(X + "Name") == "Menu_SendPreviousItem");
         after.Should().BeGreaterThanOrEqualTo(0);
-        var under = Named(Window.Value, "nextSendWays").Descendants().Where(e => e.Name.LocalName == "MenuItem").ToList();
-        under.Should().HaveCount(3);
+        // a081: the strip shows the three as icons, always (they were under a ▾).
+        string[] icons = ["copySend", "nextSend", "showSend"];
         for (int i = 0; i < ways.Length; i++)
         {
             Attr(items[after + 1 + i], "Header").Should().Be(ways[i].Header, "right after Shift+F11");
             Attr(items[after + 1 + i], "Command").Should().Be(ways[i].Command);
-            Attr(under[i], "Header").Should().Be(ways[i].Header);
-            Attr(under[i], "Command").Should().Be(ways[i].Command);
+            Attr(Named(Window.Value, icons[i]), "Command").Should().Be(ways[i].Command);
         }
         Attr(items[after + 1], "InputGestureText").Should().Be("F8");
         Attr(items[after + 2], "Click").Should().Be("FocusOutputArea_Click", "as the old button: the keyboard to the live area");
-        Code("MainWindow.LiveView.cs").Should().Contain("private void NextSendWays_Click");
+        Window.Value.ToString().Should().NotContain("nextSendWays");
     }
 
     [Fact]
