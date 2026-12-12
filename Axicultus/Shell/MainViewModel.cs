@@ -5938,15 +5938,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>a082: the live camera is on the output (the camera switches are lit; Ctrl+Shift+C turns it off).</summary>
     public bool IsOutputCameraOn => Media.MediaType == "Live Camera" && Media.State != MediaPlaybackState.Failed;
 
+    private bool _cameraOpenedOutput;
+    private LiveQueueItem? _cameraOutputItem;
+
     [RelayCommand]
     private void ToggleOutputCamera()
     {
         if (IsOutputCameraOn)
         {
             Media.Unload();
+            // a083: the output window the camera itself opened goes with it, unless something was sent to it meanwhile.
+            if (_cameraOpenedOutput && _output.Current.IsOpen && _session.Current.State == LiveState.Off && ReferenceEquals(OutputItem, _cameraOutputItem))
+                _ = CloseOutputAsync();
+            _cameraOpenedOutput = false;
+            _cameraOutputItem = null;
             return;
         }
         if (RefuseDisabledOutput()) return;
+        _cameraOpenedOutput = !_output.Current.IsOpen;
+        _cameraOutputItem = OutputItem;
         var display = EnsureLiveOutputDisplay();
         Media.LoadLiveCamera(display.Id);
         if (Media.PlayPauseCommand.CanExecute(null)) Media.PlayPauseCommand.Execute(null);

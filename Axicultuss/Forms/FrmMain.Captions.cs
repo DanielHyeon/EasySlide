@@ -68,7 +68,7 @@ public partial class FrmMain : ICaptionCommands
             _captionHost.Polled += FollowShowWithCameraCaption;
             _captionSession.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(CaptionSession.HasAudienceText)) FollowShowWithCameraCaption();
+                if (e.PropertyName is nameof(CaptionSession.HasAudienceText) or nameof(CaptionSession.HasText)) FollowShowWithCameraCaption();
             };
             // The main form's own show end (GoLive(false): the button, F12, the show window telling it stopped) unchecks the
             // Go Live box first, before its clean-up: the caption goes at that moment (design 2i.3).
@@ -410,7 +410,10 @@ public partial class FrmMain : ICaptionCommands
             }
             bool shown = show is { IsDisposed: false, IsHandleCreated: true, Visible: true };
             var area = shown ? CameraCaptionRules.Area(show!.Bounds, Gf.OutputScreen.Bounds) : default;
-            if (!CameraCaptionRules.Shows(Gf.Show.Running, shown, Gf.Show.Black, session.HasAudienceText, area))
+            // a083: over the live camera the caption goes out with the destination "camera" off too (its default here): the
+            // congregation sees the camera, not the full text that is the reason for that default.
+            bool cameraText = session.HasAudienceText || Gf.ShowLiveCam && session.HasText;
+            if (!CameraCaptionRules.Shows(Gf.Show.Running, shown, Gf.Show.Black, cameraText, area))
             {
                 _cameraCaption?.Conceal();
                 return;
