@@ -76,16 +76,16 @@ internal static partial class Program
 
         // ---- 1.1-1.4, 1.6: the rail, the refitted picture, the icons, the strip's buttons ----
         Step("liveview rails");
-        int picturePinned = holder.Width;
-        bool floorPinned = holder.Width < bottom.Width * 18 / 20 - 2; // (fitted at the pin above) the list at its least height
+        Size picturePinned = holder.Size;
+        int listPinned = outputSplit.SplitterDistance;
         await Layout(false);
-        int pictureCollapsed = holder.Width;
-        bool fittedCollapsed = Fitted();
+        Size pictureCollapsed = holder.Size;
         Call(form, "RefreshLiveView");
         GalleryShot(form, "FrmMain-a073-panel-collapsed", "a073: item settings collapsed to its rail, no preview column");
-        Ok((pictureCollapsed > picturePinned || floorPinned) && fittedCollapsed,
-            $"a collapse refits the live picture: {picturePinned} px pinned, {pictureCollapsed} with the panel collapsed " +
-            $"(fitted {fittedCollapsed}; list least-height bound before {floorPinned}; list {outputSplit.SplitterDistance} px)");
+        // a080 (it was refitted to the wider column before): the picture keeps its size, the live list takes the height.
+        Ok(Math.Abs(pictureCollapsed.Width - picturePinned.Width) <= 2 && Math.Abs(pictureCollapsed.Height - picturePinned.Height) <= 2,
+            $"a080: a collapse keeps the live picture's size: {picturePinned} pinned, {pictureCollapsed} with the panel collapsed " +
+            $"(list {listPinned} -> {outputSplit.SplitterDistance} px)");
 
         var clipped = new List<string>();
         foreach (var button in Descendants(settingsRail).OfType<Button>())

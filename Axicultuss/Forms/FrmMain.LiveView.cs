@@ -245,6 +245,7 @@ public partial class FrmMain
     internal void SetItemSettingsShown(bool shown)
     {
         ClosePeek();
+        int picture = OutputHolder.Height; // (the size before a fold)
         ItemSettingsShown = shown;
         splitContainerMain.Panel2.SuspendLayout();
         if (shown) _settingsPanel.Visible = true;
@@ -255,7 +256,22 @@ public partial class FrmMain
         if (Menu_ItemSettingsPanel != null) Menu_ItemSettingsPanel.Checked = shown;
         if (!Visible) return; // (at the start ApplyModernUi does it, after the saved splitters)
         SizeMainColumns();
-        FitOutputPicture();
+        if (shown) FitOutputPicture();
+        else KeepOutputPicture(picture); // a080
+    }
+
+    // a080: a fold keeps the live picture's size (it grew into the wider column before, operator 2026-12-12): the picture's
+    // half gets just its height (ResizeSampleScreen fits it to the smaller of 90 % of the width and the height less 15), the
+    // live list takes the rest.
+    private void KeepOutputPicture(int picture)
+    {
+        var split = splitContainerOutput;
+        if (CaptionTabShown && !split.Visible || !LivePictureShown || picture <= 0 || split.Height <= 0) return;
+        int chrome = split.Panel2.Height - panelOutputBottom.Height;
+        int most = split.Height - split.SplitterWidth - split.Panel2MinSize;
+        if (most < split.Panel1MinSize) return;
+        int lyrics = Math.Clamp(split.Height - split.SplitterWidth - (chrome + picture + 15), split.Panel1MinSize, most);
+        if (split.SplitterDistance != lyrics) split.SplitterDistance = lyrics;
     }
 
     // a066: a collapse or an expand gives the live picture the output column's new width (it was fitted at the start only):
