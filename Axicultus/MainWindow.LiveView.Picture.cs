@@ -67,6 +67,9 @@ public partial class MainWindow
         livePictureMark.Text = shown ? "▾" : "▸";
         livePictureButton.ToolTip = name;
         AutomationProperties.SetName(livePictureButton, name);
+        livePictureStripText.Text = (shown ? "▾ " : "▸ ") + UiText.Get("MainWindow", shown ? "LivePictureFold" : "LivePictureUnfold"); // a080
+        livePictureStripButton.ToolTip = name;
+        AutomationProperties.SetName(livePictureStripButton, name);
     }
 
     // The line or slide on the output in view in the live list: after a turn and after the list's height changed (the cards are

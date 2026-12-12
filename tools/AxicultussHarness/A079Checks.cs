@@ -591,7 +591,7 @@ internal static partial class Program
         int gap = OnScreen(next).Left - OnScreen(previous).Right, waysGap = OnScreen(ways).Left - OnScreen(next).Right, thumbGap = OnScreen(after).Left - OnScreen(ways).Right;
         bool order = OnScreen(previous).Right < OnScreen(next).Left && OnScreen(next).Right <= OnScreen(ways).Left && OnScreen(ways).Right <= OnScreen(after).Left;
         A079(places.Count == 1 && faults.Count == 0 && withoutPicture && order && gap is > 0 and < 40 && gap > waysGap && gap > thumbGap && previous.Size == next.Size && next.Width >= 40
-                && previous.Text == "" && next.Text == "" && nextTip == "다음 송출 (F11)" && againTip == "다시 송출 (F11)" && nextIcon != againIcon && previous.AccessibleName == "이전 송출 (Shift+F11)"
+                && previous.Text == "" && next.Text == "" && nextTip == "다음 송출: 출력으로 복사하고 다음으로" && againTip == "다시 송출: 출력으로 복사하고 다음으로" && nextIcon != againIcon && previous.AccessibleName == "이전 송출 (Shift+F11)"
                 && tips.GetToolTip(previous) == previous.AccessibleName && tips.GetToolTip(next) == next.AccessibleName,
             $"{where}, the strip: previous, next and its other ways, the picture from the left, the two icons of {next.Size} at one place: {string.Join("; ", seen)}; " +
             $"apart {gap} px (next to ▾ {waysGap}, to the picture {thumbGap}); '{previous.AccessibleName}', '{nextTip}', '{againTip}' with another icon ({nextIcon != againIcon}); {string.Join("; ", faults)}");

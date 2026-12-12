@@ -221,7 +221,7 @@ internal static partial class Program
             await Settle(1000);
             Ok(Gf.LiveItem.UseDefaultFormat && Gf.LiveItem.CurSlide == liveSlide, $"the show's item back on the list's format, slide {Gf.LiveItem.CurSlide}");
 
-            // 5.1: the next strip's send button is F11: the preview item sent live, the preview on the next row.
+            // 5.1 (a080): the next strip's send button copies to the output and moves on: the preview item sent (the show runs), the preview on the next row.
             Step("liveview show next strip");
             Pick(0);
             await Settle(SystemInformation.DoubleClickTime + 300);

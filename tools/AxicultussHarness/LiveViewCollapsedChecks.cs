@@ -216,14 +216,14 @@ internal static partial class Program
         Call(form, "RefreshLiveView");
         bool railLive = Field<bool>(form, "_previewIsLive");
         A077Header(form, true);
-        bool liveNow = nextHead.Text.StartsWith("지금 송출 중") && nextSend.AccessibleName == "다시 송출 (F11)" && railLive;
+        bool liveNow = nextHead.Text.StartsWith("지금 송출 중") && nextSend.AccessibleName == "다시 송출: 출력으로 복사하고 다음으로" && railLive;
         GalleryShot(form, "FrmMain-a066-live-collapsed", "a066: the preview item is live: band and word on the rail, 'live now' in the strip (panel collapsed, one row)");
         string slidesLive = Field<string>(form, "_nextSlidesKey") ?? "";
         Pick(2);
         await Settle(click + 500);
         Call(form, "RefreshLiveView");
         string slidesNext = Field<string>(form, "_nextSlidesKey") ?? "";
-        bool next = nextHead.Text.StartsWith("다음") && nextSend.AccessibleName == "다음 송출 (F11)" && !Field<bool>(form, "_previewIsLive");
+        bool next = nextHead.Text.StartsWith("다음") && nextSend.AccessibleName == "다음 송출: 출력으로 복사하고 다음으로" && !Field<bool>(form, "_previewIsLive");
         A077Header(form, false);
         GalleryShot(form, "FrmMain-a066-next-collapsed", "a066: another item picked: 'next' in the strip, no live mark (panel collapsed, one row)");
         Ok(liveNow && next && slidesLive.Length > 0 && slidesNext.Length > 0 && slidesNext != slidesLive,
