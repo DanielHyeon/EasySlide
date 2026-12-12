@@ -349,6 +349,7 @@ public partial class FrmMain : Form
                 }
             }
             Closing("log the worship list", () => WriteDebugLog($"Closing with {WorshipListItems.Items.Count} items in {Gf.Paths.WorshipDir + Gf.OpenLists.WorshipList + ".json"}"));
+            Closing("close the live camera window", CloseCameraWindow);
 
             if (atSessionEnd)
             {

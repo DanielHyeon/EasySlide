@@ -409,16 +409,18 @@ public partial class FrmMain : ICaptionCommands
                 show.HandleDestroyed += (_, _) => ConcealCameraCaption();
             }
             bool shown = show is { IsDisposed: false, IsHandleCreated: true, Visible: true };
-            var area = shown ? CameraCaptionRules.Area(show!.Bounds, Gf.OutputScreen.Bounds) : default;
+            // a084: with no show running, over the live camera's own window.
+            Form? owner = Gf.Show.Running ? (shown ? show : null) : CameraWindow is { IsHandleCreated: true, Visible: true } camera ? camera : null;
+            var area = owner != null ? CameraCaptionRules.Area(owner.Bounds, Gf.OutputScreen.Bounds) : default;
             // a083: over the live camera the caption goes out with the destination "camera" off too (its default here): the
             // congregation sees the camera, not the full text that is the reason for that default.
             bool cameraText = session.HasAudienceText || Gf.ShowLiveCam && session.HasText;
-            if (!CameraCaptionRules.Shows(Gf.Show.Running, shown, Gf.Show.Black, cameraText, area))
+            if (!CameraCaptionRules.Shows(owner != null, owner != null, Gf.Show.Running && Gf.Show.Black, cameraText, area))
             {
                 _cameraCaption?.Conceal();
                 return;
             }
-            if (_cameraCaption is { } made && made.OwnerHandle != show!.Handle) // another show window: one owned by it
+            if (_cameraCaption is { } made && made.OwnerHandle != owner!.Handle) // another owner window: one owned by it
             {
                 _cameraCaption = null;
                 Guard("close the camera caption of an earlier show window", made.Close);
@@ -426,7 +428,7 @@ public partial class FrmMain : ICaptionCommands
             if (_cameraCaption == null)
             {
                 // (a cloak that failed: not shown, written while it repeats (throttled), tried again at the next poll; not latched)
-                var window = new CameraCaptionWindow(session, show!.Handle, error => WriteDebugLogThrottled("cloak the camera caption", error));
+                var window = new CameraCaptionWindow(session, owner!.Handle, error => WriteDebugLogThrottled("cloak the camera caption", error));
                 window.Closed += (_, _) => { if (_cameraCaption == window) _cameraCaption = null; }; // (also when its show window goes)
                 _cameraCaption = window;
             }

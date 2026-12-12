@@ -1118,11 +1118,19 @@ public partial class FrmMain
             if (!Gf.Show.Running)
             {
                 Menu_StartShow.Checked = InStatus;
+                // a084: the show takes the live camera over from its own window (it starts with Gf.ShowLiveCam on).
+                bool cameraWindow = CameraWindow != null;
+                CloseCameraWindow();
                 Start_Presentation();
                 // A modal show returns only when it ends; the main form may have been closed meanwhile.
                 if (MainFormClosing)
                 {
                     return;
+                }
+                if (cameraWindow && !Gf.Show.Running && Gf.ShowLiveCam && !OpenCameraWindow()) // (the show did not start)
+                {
+                    Gf.ShowLiveCam = false;
+                    SyncLiveCameraUi();
                 }
             }
         }

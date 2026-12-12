@@ -401,9 +401,9 @@ public partial class FrmMain : Form
             LoadItem(Gf.OutputItem, Gf.OutputItem.Type + Gf.OutputItem.ItemID, Gf.OutputItem.Format.FormatString, Gf.OutputItem.CurSlide);
         }
         // A live camera on air plays the camera and settings chosen now (a069).
-        if (Gf.Show.Running && Gf.ShowLiveCam && previousCamera != (Gf.MediaOutput.CamDevicePath, Gf.MediaOutput.CamMute, Gf.MediaOutput.CamVolume, Gf.MediaOutput.CamBalance))
+        if (previousCamera != (Gf.MediaOutput.CamDevicePath, Gf.MediaOutput.CamMute, Gf.MediaOutput.CamVolume, Gf.MediaOutput.CamBalance))
         {
-            RemoteControlLiveShow(LiveShowAction.Remote_LiveCamStartStop);
+            ReloadLiveCamera();
         }
         SetTabsVisibility();
         SetJumpToolTips();

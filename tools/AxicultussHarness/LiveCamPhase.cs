@@ -351,30 +351,41 @@ internal static partial class Program
             CamCheck(!Gf.Show.Running && !Gf.ShowLiveCam && !CaptureDevices.Ownership.HasLocalCapture && !MenuChecked() && !ButtonChecked() && CaptureDevices.StatusText.Length == 0,
                 "the show stopped with the camera on: the camera is off and let go, its status cleared, the menu and the button unchecked: " + State());
 
-            // ---- a083: the show the camera started ends when it is turned off; one an item was sent in stays ----
-            Step("livecam camera show");
+            // ---- a084: with no show the camera plays in its own window on the output monitor, Live off ----
+            Step("livecam own window");
+            bool LiveOff() => Field<CheckBox>(form, "cbGoLive")?.Checked == false;
+            bool OwnWindow() => form.CameraWindow is { Visible: true } own && own.Bounds == Gf.OutputScreen.Bounds;
             form.SetLiveCamera(true);
-            await Until(() => Gf.Show.Running && CaptureDevices.Ownership.HasLocalCapture, 10_000);
-            await Settle(1000);
-            CamCheck(Gf.Show.Running && Gf.ShowLiveCam, "a083: the camera turned on with no show starts one: " + State());
+            await Until(() => CaptureDevices.Ownership.HasLocalCapture, 8000);
+            await Settle(1500);
+            CamCheck(!Gf.Show.Running && LiveOff() && Gf.ShowLiveCam && OwnWindow() && ButtonChecked() && StripLit(),
+                $"a084: the camera turned on with no show: its own window over the output monitor {Gf.OutputScreen.Bounds}, the show not started, Live off: " + State());
+            using (ScreenShot(Gf.OutputScreen.Bounds, "livecam-own-window")) { }
+            onAirItem.PerformClick();
+            await Until(CaptionShown, 2000);
+            await Settle(800);
+            CamCheck(CaptionShown() && form.CameraCaption?.OwnerHandle == form.CameraWindow?.Handle && session.PublicText.Length > 0,
+                "a084: the caption on air goes over the camera's own window: " + State());
+            using (ScreenShot(Gf.OutputScreen.Bounds, "livecam-own-window-caption")) { }
+            onAirItem.PerformClick();
+            await Until(() => !CaptionShown(), 1000);
             form.SetLiveCamera(false);
             await Settle(1500);
-            CamCheck(!Gf.Show.Running && !Gf.ShowLiveCam && Field<CheckBox>(form, "cbGoLive")?.Checked == false, "a083: turning it off ends the show it started: " + State());
+            CamCheck(!Gf.ShowLiveCam && form.CameraWindow == null && !Gf.Show.Running && !CaptureDevices.Ownership.HasLocalCapture && !ButtonChecked(),
+                "a084: and off: its window closed, the camera let go, still no show: " + State());
+
+            // A show started while it is on takes it over (the show window's player); its end turns the camera off.
             form.SetLiveCamera(true);
-            await Until(() => Gf.Show.Running && CaptureDevices.Ownership.HasLocalCapture, 10_000);
+            await Until(() => CaptureDevices.Ownership.HasLocalCapture, 8000);
             await Settle(1000);
-            if (ids.Length > 1)
-            {
-                list.SelectedItems.Clear();
-                list.Items[Gf.OutputItem.CurItemNo == 2 ? 0 : 1].Selected = true; // (another row than the one on)
-                form.GetType().GetMethod("WorshipListIndexChanged", BindingFlags.Instance | BindingFlags.NonPublic, Type.EmptyTypes)!.Invoke(form, null);
-                form.CopyPreviewToOutput();
-                await Settle(1500);
-                form.SetLiveCamera(false);
-                await Settle(1500);
-                CamCheck(Gf.Show.Running && !Gf.ShowLiveCam, "a083: another row sent meanwhile: turning the camera off keeps the show: " + State());
-            }
-            else CamNote("a083: one row only: the camera off after another item was sent is NOT CHECKED");
+            goLive.Invoke(form, [true]);
+            await Until(() => Gf.Show.Running && PlayerShown(), 10_000);
+            await Settle(1500);
+            CamCheck(Gf.Show.Running && Gf.ShowLiveCam && PlayerShown() && form.CameraWindow == null && CaptureDevices.Ownership.HasLocalCapture,
+                "a084: Live started with the camera on: the show plays it, its own window closed: " + State());
+            form.SetLiveCamera(false);
+            await Settle(1500);
+            CamCheck(Gf.Show.Running && !Gf.ShowLiveCam && !PlayerShown(), "a084: the camera off in the show: the show goes on with the live item: " + State());
             goLive.Invoke(form, [false]);
             await Settle(1000);
         }
