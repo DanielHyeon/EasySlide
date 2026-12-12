@@ -35,6 +35,30 @@ internal static partial class Program
         A086(whole && tall && (shared || !oneRow), $"{where}: the source tabs {(shared ? "share the strip" : oneRow ? "in one row, NOT sharing it" : "in rows")} ({At(strip).Width} DIP): {string.Join(", ", tabs.Select((tab, i) => $"'{(tab.Header as TextBlock)?.Text}' {at[i].Width}x{at[i].Height}"))}");
     }
 
+    // The Set page's text boxes in the open panel show their whole line (a fixed 26 DIP cut the image path's foot).
+    private static async Task A086SetPage()
+    {
+        _vm.PreviewPanelMode = Axicultus.Wpf.Shell.PreviewPanelMode.Format;
+        await Settle(800);
+        SaveWindowPicture(_main, "a086-set-page.png");
+        var boxes = Descendants(Part<FrameworkElement>("ItemSettingsPanel")).OfType<TextBox>().Where(box => box.IsVisible).ToArray();
+        var cut = boxes.Where(box => box.Template.FindName("PART_ContentHost", box) is ScrollViewer host && host.ExtentHeight > host.ViewportHeight + .5)
+            .Select(box => $"'{System.Windows.Automation.AutomationProperties.GetName(box)}{box.Name}' {box.ActualHeight:0.#} DIP").ToArray();
+        A086(boxes.Length > 0 && cut.Length == 0, $"the Set page's {boxes.Length} text boxes show their whole line{(cut.Length > 0 ? ": cut " + string.Join(", ", cut) : "")}");
+        _vm.PreviewPanelMode = Axicultus.Wpf.Shell.PreviewPanelMode.Text;
+        await Settle(400);
+    }
+
+    private static System.Collections.Generic.IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var deeper in Descendants(child)) yield return deeper;
+        }
+    }
+
     private static async Task A086Phase()
     {
         Ctx("a086 panel in a smaller window");
@@ -45,7 +69,7 @@ internal static partial class Program
         try
         {
             _main.WindowState = WindowState.Normal;
-            foreach (double size in new[] { 1400.0, 1150, 1000, 900 })
+            foreach (double size in new[] { 1400.0, 1150, 1000, 900, 800 })
             {
                 _vm.IsItemSettingsPanelShown = false;
                 await Settle(500);
@@ -59,13 +83,13 @@ internal static partial class Program
                 await Settle(800);
                 Rect opened = At("ClassicSourcePane");
                 SaveWindowPicture(_main, $"a086-open-{size:0}.png");
-                // (a window too narrow for the live column's least beside the panel: the worship order gives only the rest)
-                double live = At("OutputColumnHost").Width;
-                bool kept = Math.Abs(opened.Width - order.Width) < 1 || Math.Abs(live - 340) < 1 && opened.Width < order.Width;
+                // (a window too narrow for the live column's least beside the panel grows by the rest)
+                bool kept = Math.Abs(opened.Width - order.Width) < 1;
                 A086(kept && _vm.IsItemSettingsPanelShown,
                     $"{size:0} DIP: unfolded, the worship order {opened.Width} DIP as folded ({order.Width}); the window {windowWidth:0} -> {_main.ActualWidth:0}, the live column {At("OutputColumnHost").Width}");
                 string fault = Sends();
                 A086(fault == "", $"{size:0} DIP open: the send buttons on the window {fault}");
+                if (size == 800) await A086SetPage();
                 Push("livePictureButton");
                 await Settle(800);
                 fault = Sends();
@@ -113,5 +137,35 @@ internal static partial class Program
             if (LivePictureShown != picture) Push("livePictureButton");
             await Settle(600);
         }
+    }
+
+    // a086b: the window as the profile left it (its place and size, over both screens maybe): fold and unfold, the worship order's
+    // column and its worship list measured each time; the Set page in the open panel.
+    private static async Task A086Kept()
+    {
+        Ctx("a086 the profile's window");
+        if (_main.CaptionTab != null) _main.ShowCaptionTab(false);
+        string Where() => $"window {_main.Left:0},{_main.Top:0} {_main.ActualWidth:0}x{_main.ActualHeight:0} dpi {System.Windows.Media.VisualTreeHelper.GetDpi(_main).PixelsPerDip:0.##}, " +
+            $"source {At("ClassicSourcePane")}, right col {Part<ColumnDefinition>("ClassicRightColumn").ActualWidth:0.#} (min {Part<ColumnDefinition>("ClassicRightColumn").MinWidth:0.#}), live {At("OutputColumnHost").Width}, panel shown {_vm.IsItemSettingsPanelShown}";
+        Log("A086", "start: " + Where());
+        SaveWindowPicture(_main, "a086b-start.png");
+        foreach (int round in new[] { 1, 2 })
+        {
+            if (_vm.IsItemSettingsPanelShown) { Push("itemSettingsToggle"); await Settle(800); }
+            Rect folded = At("ClassicSourcePane");
+            Log("A086", $"round {round} folded: " + Where());
+            SaveWindowPicture(_main, $"a086b-folded-{round}.png");
+            Push("itemSettingsExpand");
+            await Settle(800);
+            Rect open = At("ClassicSourcePane");
+            Log("A086", $"round {round} unfolded: " + Where());
+            SaveWindowPicture(_main, $"a086b-open-{round}.png");
+            A086(Math.Abs(open.Width - folded.Width) < 1, $"round {round}: the worship order {open.Width} DIP unfolded, {folded.Width} folded");
+        }
+        _vm.PreviewPanelMode = Axicultus.Wpf.Shell.PreviewPanelMode.Format;
+        await Settle(800);
+        SaveWindowPicture(_main, "a086b-format.png");
+        _vm.PreviewPanelMode = Axicultus.Wpf.Shell.PreviewPanelMode.Text;
+        await Settle(400);
     }
 }

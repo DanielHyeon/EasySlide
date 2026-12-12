@@ -3185,7 +3185,7 @@
                                                             <StackPanel IsEnabled="{Binding CanEditSelectedItemColor}">
                                                                 <StackPanel.Resources><ResourceDictionary Source="Controls/OptionsLayout.xaml" /></StackPanel.Resources>
                                                                 <WrapPanel Margin="0,2">
-                                                                    <TextBlock Text="{loc:Text MainWindow.PrimaryLanguage}" Width="62" VerticalAlignment="Center" />
+                                                                    <TextBlock Text="{loc:Text MainWindow.PrimaryLanguage}" MinWidth="62" Margin="0,0,4,0" VerticalAlignment="Center" />
                                                                     <TextBlock Text="{loc:Text MainWindow.SizePt}" VerticalAlignment="Center" />
                                                                     <controls:OptionNumberBox Width="60" Minimum="6" Maximum="100" Margin="4,0,8,0" Text="{Binding PrimaryFontPoints, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" AutomationProperties.Name="주 언어 글자 크기" />
                                                                     <TextBlock Text="{loc:Text MainWindow.TopPercent}" VerticalAlignment="Center" />
@@ -3193,7 +3193,7 @@
                                                                     <Button Content="{loc:Text MainWindow.ResetSize}" Command="{Binding SetSelectedItemFontSizeCommand}" Style="{StaticResource EsButton.Secondary}" ToolTip="{loc:Text MainWindow.ResetPrimarySizeTip}" Margin="4,0" />
                                                                 </WrapPanel>
                                                                 <WrapPanel Margin="0,2">
-                                                                    <TextBlock Text="{loc:Text MainWindow.SecondaryLanguage}" Width="62" VerticalAlignment="Center" />
+                                                                    <TextBlock Text="{loc:Text MainWindow.SecondaryLanguage}" MinWidth="62" Margin="0,0,4,0" VerticalAlignment="Center" />
                                                                     <TextBlock Text="{loc:Text MainWindow.SizePt}" VerticalAlignment="Center" />
                                                                     <controls:OptionNumberBox Width="60" Minimum="6" Maximum="100" Margin="4,0,8,0" Text="{Binding SecondaryFontPoints, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" AutomationProperties.Name="보조 언어 글자 크기" />
                                                                     <TextBlock Text="{loc:Text MainWindow.TopPercent}" VerticalAlignment="Center" />
@@ -3279,7 +3279,7 @@
                                                                          Tag="Ind_LeftUpDown"
                                                                          Text="{Binding SelectedItemLeftMarginInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
                                                                          MinWidth="44"
-                                                                         Height="26"
+                                                                         MinHeight="26"
                                                                          TextAlignment="Right"
                                                                          VerticalContentAlignment="Center"
                                                                          AutomationProperties.Name="선택 항목 왼쪽 여백" />
@@ -3296,7 +3296,7 @@
                                                                          Tag="Ind_RightUpDown"
                                                                          Text="{Binding SelectedItemRightMarginInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
                                                                          MinWidth="44"
-                                                                         Height="26"
+                                                                         MinHeight="26"
                                                                          TextAlignment="Right"
                                                                          VerticalContentAlignment="Center"
                                                                          AutomationProperties.Name="선택 항목 오른쪽 여백" />
@@ -3313,7 +3313,7 @@
                                                                          Tag="Ind_BottomUpDown"
                                                                          Text="{Binding SelectedItemBottomMarginInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}"
                                                                          MinWidth="44"
-                                                                         Height="26"
+                                                                         MinHeight="26"
                                                                          TextAlignment="Right"
                                                                          VerticalContentAlignment="Center"
                                                                          AutomationProperties.Name="선택 항목 아래 여백" />
@@ -3395,7 +3395,8 @@
                                                                          Text="{Binding SelectedItemBackgroundImagePath, Mode=OneWay}"
                                                                          IsReadOnly="True"
                                                                          MinWidth="120"
-                                                                         Height="26"
+                                                                         MinHeight="26"
+                                                                         VerticalContentAlignment="Center"
                                                                          Margin="0,0,4,0"
                                                                          ToolTip="{Binding SelectedItemBackgroundImagePath}"
                                                                          AutomationProperties.Name="선택 항목 배경 이미지 경로" />
@@ -3488,7 +3489,7 @@
                                                                          Text="{Binding SelectedItemMediaPath, Mode=OneWay}"
                                                                          IsReadOnly="True"
                                                                          MinWidth="120"
-                                                                         Height="26"
+                                                                         MinHeight="26"
                                                                          Margin="0,0,4,0"
                                                                          ToolTip="{Binding SelectedItemMediaPath}"
                                                                          AutomationProperties.Name="Ind assigned media path" />
