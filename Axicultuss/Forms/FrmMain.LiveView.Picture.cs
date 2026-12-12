@@ -17,6 +17,7 @@ public partial class FrmMain
     private const string Reg_LivePictureShown = "LivePictureShown";
     private const int LeastLyricsHeight = 25, MostLyricsHeight = 1500; // (ApplySplitterValues reads a saved height within these)
     private Button _livePictureButton;
+    private Button _livePictureStripButton; // a080: the same in the button row right over the picture (stays when it is hidden)
 
     // The column's height the live list's height (SplitterDistance, kept by the collapsed container) was set at.
     private int _lyricsHiddenAt;
@@ -38,6 +39,15 @@ public partial class FrmMain
         _livePictureButton.SystemColorsChanged += (_, _) => DrawLivePictureButton();
         panel10.Controls.Add(_livePictureButton);
         PlaceLivePictureButton();
+        _livePictureStripButton = new RailButton
+        {
+            Name = "livePictureStripButton", Dock = DockStyle.Right, TabStop = false, UseMnemonic = false, FlatStyle = FlatStyle.Flat,
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, TextImageRelation = TextImageRelation.ImageBeforeText,
+        };
+        _livePictureStripButton.FlatAppearance.BorderSize = 0;
+        _livePictureStripButton.Click += (_, _) => Guard("hide or show the live picture", () => ShowLivePicture(!LivePictureShown));
+        _livePictureStripButton.DpiChangedAfterParent += (_, _) => DrawLivePictureButton();
+        panel2.Controls.Add(_livePictureStripButton); // (last: docked first, at the right edge)
         OutputPanelDisplayName.Resize += (_, _) => OutputPanelDisplayName.Columns[0].Width = OutputPanelDisplayName.Width - 5; // (the title ends in an ellipsis where the list does)
         Shown += (_, _) => // (hidden at the start: the saved height is for the column as it starts)
         {
@@ -66,6 +76,11 @@ public partial class FrmMain
         _livePictureButton.Image = ModernIcons.Get("image", ModernIconStyle.Regular, LogicalToDeviceUnits(16), SystemColors.ControlText);
         _livePictureButton.Text = LivePictureShown ? "▾" : "▸";
         SetTip(_livePictureButton, LivePictureShown ? "LivePictureHide" : "LivePictureShow");
+        if (_livePictureStripButton == null) return;
+        _livePictureStripButton.Image = ModernIcons.Get("image", ModernIconStyle.Regular, LogicalToDeviceUnits(16), SystemColors.ControlText);
+        _livePictureStripButton.Text = (LivePictureShown ? "▾ " : "▸ ") + UiText.Get(nameof(FrmMain), LivePictureShown ? "LivePictureFold" : "LivePictureUnfold");
+        _livePictureStripButton.FlatAppearance.MouseOverBackColor = _livePictureStripButton.FlatAppearance.MouseDownBackColor = _livePictureButton.FlatAppearance.MouseOverBackColor;
+        SetTip(_livePictureStripButton, LivePictureShown ? "LivePictureHide" : "LivePictureShow");
     }
 
     /// <summary>The big live picture shown or hidden, at once (saved at close). The front screen and the keyboard are not touched.</summary>

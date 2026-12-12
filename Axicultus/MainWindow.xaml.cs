@@ -585,8 +585,10 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainViewModel.OutputLyricsText)) RefreshSample(false);
         if (e.PropertyName == nameof(MainViewModel.IsItemSettingsPanelShown) && IsLoaded)
         {
+            double picture = ClassicOutputHolder.ActualHeight; // (the size before the fold)
             PlaceNextStrip(); // a079: before the refit, the live column takes or gives the strip's height
-            RefitOutputPictureSoon(); // a066
+            if (_viewModel.IsItemSettingsPanelShown) RefitOutputPictureSoon(); // a066
+            else KeepOutputPictureSoon(picture); // a080
         }
         ApplyPeek(e.PropertyName);
         NextSlides_PropertyChanged(e.PropertyName); // a066

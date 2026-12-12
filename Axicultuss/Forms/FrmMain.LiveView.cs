@@ -342,10 +342,11 @@ public partial class FrmMain
         _nextSend = SendButton("nextSend", "NextSendButton", "next", "▸");
         _nextSend.FlatAppearance.BorderSize = LogicalToDeviceUnits(2);
         _nextSend.FlatAppearance.BorderColor = IsModernUiActive ? ModernUiPalette.PreviewAccent : SystemColors.Highlight;
-        _nextSend.Click += (_, _) => Guard("send the next item", () => Menu_PreviewGoLiveNext_Click(_nextSend, EventArgs.Empty));
+        // a080: Copy to Output and move next, the show not started (operator 2026-12-12; Go Live, Move Next stays on F11).
+        _nextSend.Click += (_, _) => Guard("send the next item", () => btnToOutputMoveNext_Click(_nextSend, EventArgs.Empty));
         _previousSend = SendButton("previousSend", "PreviousSendButton", "previous", "◂");
         _previousSend.Click += (_, _) => Guard("send the previous item", SendPreviousItem);
-        // The other ways to send (a073 D1): the Output menu's three items, under the F11 button.
+        // The other ways to send (a073 D1): the Output menu's three items, under the send button.
         _nextSendWays = StripButton("nextSendWays", "\u25BE");
         SetTip(_nextSendWays, "SendWaysTip");
         _sendWaysMenu = new ContextMenuStrip { Name = "nextSendWaysMenu" };
@@ -545,7 +546,7 @@ public partial class FrmMain
     private void RefreshNextStrip(SongSettings preview, bool live)
     {
         string position = preview.Source == ItemSource.WorshipList && preview.CurItemNo > 0 ? $" · {preview.CurItemNo}/{WorshipListItems.Items.Count}" : "";
-        // The preview item already live: F11 sends it again, the strip says so in the live colour.
+        // The preview item already live: the send button sends it again, the strip says so in the live colour.
         _nextHead.Text = UiText.Get(nameof(FrmMain), live ? "NowLiveLabel" : "NextLabel") + position;
         _nextHead.ForeColor = live ? LiveTextColour : IsModernUiActive ? ModernUiPalette.TextSecondary : SystemColors.ControlText;
         _nextHead.Font = live ? _liveBadge.Font : null;

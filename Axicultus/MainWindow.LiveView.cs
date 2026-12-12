@@ -181,6 +181,22 @@ public partial class MainWindow
         Dispatcher.BeginInvoke(RefitOutputPicture, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
+    // a080: a fold keeps the live picture's size (it grew into the wider column before, operator 2026-12-12): its rows get
+    // just the picture's height, the live list takes the rest. After the layout has taken the fold and the strip.
+    private void KeepOutputPictureSoon(double picture)
+    {
+        if (!IsLoaded || picture <= 0 || !OutputSplit.IsVisible || !_viewModel.IsLivePictureShown) return;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+        {
+            double total = OutputSplit.ActualHeight, most = total - 4 - OutputTopControlRow.MinHeight;
+            double chrome = ClassicOutputSlidePane.ActualHeight - ClassicOutputSampleScreenHost.ActualHeight;
+            if (most < OutputBottomScreenRow.MinHeight) return;
+            double bottom = Math.Clamp(chrome + picture + 15, OutputBottomScreenRow.MinHeight, most); // (15: the converter's slack under it)
+            OutputTopControlRow.Height = new GridLength(total - 4 - bottom, GridUnitType.Star);
+            OutputBottomScreenRow.Height = new GridLength(bottom, GridUnitType.Star);
+        });
+    }
+
     // a076: a refit asked for while the caption tab hid the output column (the next slides' rows changed there), or while
     // the picture was hidden (a079), done when it shows again.
     private bool _refitOutputWhenShown;

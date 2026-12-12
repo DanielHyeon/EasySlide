@@ -449,7 +449,7 @@
   <data name="LiveBadgeOn" xml:space="preserve"><value>● 라이브에 바로 반영</value></data>
   <data name="LiveBadgeOff" xml:space="preserve"><value>고른 항목 · 송출 중 아님</value></data>
   <data name="NextLabel" xml:space="preserve"><value>다음</value></data>
-  <data name="NextSendButton" xml:space="preserve"><value>다음 송출 (F11)</value></data>
+  <data name="NextSendButton" xml:space="preserve"><value>다음 송출: 출력으로 복사하고 다음으로</value></data>
   <data name="SettingsHeadNext" xml:space="preserve"><value>다음 송출(F11) · {0}</value></data>
   <data name="SettingsHeadLive" xml:space="preserve"><value>지금 송출 중 · {0}</value></data>
   <data name="PreviousSendButton" xml:space="preserve"><value>이전 송출 (Shift+F11)</value></data>
@@ -460,9 +460,11 @@
   <data name="PeekPinTip" xml:space="preserve"><value>고정해서 펼치기</value></data>
   <data name="RailLive" xml:space="preserve"><value>라이브</value></data>
   <data name="NowLiveLabel" xml:space="preserve"><value>지금 송출 중</value></data>
-  <data name="SendAgainButton" xml:space="preserve"><value>다시 송출 (F11)</value></data>
+  <data name="SendAgainButton" xml:space="preserve"><value>다시 송출: 출력으로 복사하고 다음으로</value></data>
   <data name="LivePictureHide" xml:space="preserve"><value>송출 그림 숨기기</value></data>
   <data name="LivePictureShow" xml:space="preserve"><value>송출 그림 펼치기</value></data>
+  <data name="LivePictureFold" xml:space="preserve"><value>그림 접기</value></data>
+  <data name="LivePictureUnfold" xml:space="preserve"><value>그림 펼치기</value></data>
   <data name="NextSlidesGripTip" xml:space="preserve"><value>끌어 올리면 슬라이드 두 줄, 끌어 내리면 한 줄(두 번 눌러도 전환)</value></data>
   <data name="NextSlidesName" xml:space="preserve"><value>다음 항목의 슬라이드</value></data>
   <data name="UnifiedSearchPlaceholder" xml:space="preserve"><value>통합 검색 — 곡 · 성경 · 예배 순서 (Ctrl+K)</value></data>

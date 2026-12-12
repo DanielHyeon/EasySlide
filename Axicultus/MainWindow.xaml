@@ -4277,6 +4277,21 @@
                             BorderThickness="0,0,0,1"
                             Margin="0,0,0,3"
                             Padding="1,1">
+                        <DockPanel>
+                        <!-- a080: the big picture hidden and shown from the row right over it too (the band's button was not found,
+                             operator 2026-12-12). The row stays when the picture is hidden. It takes no keyboard. -->
+                        <Button x:Name="livePictureStripButton"
+                                DockPanel.Dock="Right"
+                                Focusable="False"
+                                Click="LivePicture_Click"
+                                Style="{StaticResource ClassicOperatorStripButton}"
+                                Width="Auto"
+                                Padding="4,0">
+                            <StackPanel Orientation="Horizontal">
+                                <controls:FrmIcon Icon="image" Width="16" Height="16" />
+                                <TextBlock x:Name="livePictureStripText" Margin="4,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                         <WrapPanel x:Name="ClassicOutputBottomStrip"
                                    Orientation="Horizontal"
                                    ButtonBase.Click="FocusOutputArea_Click">
@@ -4369,6 +4384,7 @@
                                 <Button x:Name="OutputBtnVerseEnding" Tag="101" Command="{Binding JumpToOutputLyricsSectionCommand}" CommandParameter="e" Style="{StaticResource ClassicVerseJumpButton}" Content="e" AutomationProperties.Name="Output ending" />
                             </WrapPanel>
                         </WrapPanel>
+                        </DockPanel>
                     </Border>
 
                     <Border Grid.Row="1" Background="White" Margin="0,0,0,2" Padding="5,2">
@@ -4651,7 +4667,7 @@
                     <!-- a079: next beside previous, one size whatever it says, with the accent's border; wider apart than the other
                          buttons: a near miss must not send the wrong item. -->
                     <Button x:Name="nextSend" DockPanel.Dock="Left"
-                            Command="{Binding SendToOutputAndNextCommand}" Click="FocusOutputArea_Click"
+                            Command="{Binding CopyPreviewToOutputAndNextCommand}" Click="FocusOutputArea_Click"
                             Style="{StaticResource EsButton.Secondary}" MinHeight="0" MinWidth="0" Width="44" Height="26" VerticalAlignment="Center" Padding="0"
                             BorderBrush="{DynamicResource Brush.Accent.Primary}" BorderThickness="2"
                             ToolTip="{Binding NextSendButtonText}"

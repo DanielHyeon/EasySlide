@@ -223,8 +223,16 @@ internal static partial class Program
         // The panel: the header collapses it to the rail, the rail and the View menu expand it; the state is saved.
         Ctx("liveview panel");
         var settings = _sp.GetRequiredService<ISettingsService>();
+        Size pictureOpen = Named<FrameworkElement>("ClassicOutputHolder").RenderSize;
         Press(panelToggle);
         await Settle(1000);
+        Size pictureFolded = Named<FrameworkElement>("ClassicOutputHolder").RenderSize;
+        Check(Math.Abs(pictureFolded.Width - pictureOpen.Width) <= 2 && Math.Abs(pictureFolded.Height - pictureOpen.Height) <= 2,
+            $"a080: the fold keeps the live picture's size: {pictureFolded} (was {pictureOpen})");
+        var stripFold = Named<Button>("livePictureStripButton");
+        var stripText = Named<TextBlock>("livePictureStripText");
+        Check(stripFold.IsVisible && stripText.Text == "▾ " + UiText.Get("MainWindow", "LivePictureFold") && stripText.ActualWidth > 20 && stripFold.ActualWidth >= stripText.ActualWidth + 16,
+            $"a080: the fold button in the row over the picture shows its words: \"{stripText.Text}\" {stripText.ActualWidth:0} in {stripFold.ActualWidth:0} DIP");
         Check(!_vm.IsItemSettingsPanelShown && !panelBody.IsVisible && panelRail.IsVisible && !settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown)
                 && !Named<MenuItem>("Menu_ItemSettingsPanel").IsChecked,
             $"the header toggle collapses the panel to its rail ({panelRail.ActualWidth:0} DIP), saved, the menu unchecked");
