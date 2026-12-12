@@ -2,6 +2,7 @@
 using System;
 using System.Windows.Forms;
 using Axicultus.Localization;
+using Axicultus.Util;
 
 namespace Axicultus;
 
@@ -70,9 +71,11 @@ public partial class FrmMain
     internal void ToggleLiveCamera() => SetLiveCamera(!Gf.ShowLiveCam);
 
     /// <summary>
-    /// Turns the live camera on or off. On starts the show when it is not running (the camera is shown in it); off brings the
-    /// live item back, or ends the show the camera started when nothing else was sent meanwhile (a083). The show's end turns
-    /// it off (FrmLaunchShow.FormClosingCleanup).
+    /// Turns the live camera on or off. With no show running it plays in its own window on the output monitor (a084, as
+    /// Axicultus's output window): the show is not started and Live stays off; off closes that window. A running show shows
+    /// it instead (off brings the live item back), and a show started while it is on takes it over; the show's end turns it
+    /// off (FrmLaunchShow.FormClosingCleanup). A single-monitor show is modal and covers the screen: there the camera still
+    /// starts the show, and goes with it.
     /// </summary>
     internal void SetLiveCamera(bool on)
     {
@@ -80,17 +83,14 @@ public partial class FrmMain
         if (on != Gf.ShowLiveCam)
         {
             Gf.ShowLiveCam = on;
-            var cameraShow = _cameraShowItem == OutputItemKey();
-            _cameraShowItem = null;
-            if (Gf.Show.Running && !on && cameraShow)
-                GoLive(InStatus: false);
-            else if (Gf.Show.Running)
+            if (Gf.Show.Running)
                 RemoteControlLiveShow(LiveShowAction.Remote_LiveCamStartStop);
-            else if (on)
+            else if (!on)
+                CloseCameraWindow();
+            else if (!OpenCameraWindow())
             {
                 GoLive(InStatus: true); // (a modal show returns when it has ended, the camera off with it)
                 if (!Gf.Show.Running) Gf.ShowLiveCam = false;
-                else _cameraShowItem = OutputItemKey();
             }
         }
         if (!Gf.ShowLiveCam) CaptureDevices.Report("", lost: false);
@@ -99,9 +99,49 @@ public partial class FrmMain
         FocusOutputArea();
     }
 
-    // The show the camera started, by what it showed then (a083): turning the camera off ends it while that is still on.
-    private string? _cameraShowItem;
-    private static string OutputItemKey() => Gf.OutputItem.Type + Gf.OutputItem.ItemID + "|" + Gf.OutputItem.CurSlide;
+    private FrmLaunchMediaPlayer? _cameraWindow;
+
+    /// <summary>The live camera's own window on the output monitor while no show runs (a084; the harness looks at it).</summary>
+    internal FrmLaunchMediaPlayer? CameraWindow => _cameraWindow is { IsDisposed: false } window ? window : null;
+
+    // The camera in its own window over the whole output monitor, as the show's player shows it (FrmLaunchShow.
+    // Remote_LiveCamStartStop). False when there is no second monitor to put it on (the output is off or the main one).
+    private bool OpenCameraWindow()
+    {
+        DisplayInfo.SizeLaunchDisplay();
+        if (!DisplayInfo.Output.Enabled || !Gf.OutputScreen.Dual) return false;
+        CloseCameraWindow();
+        var window = new FrmLaunchMediaPlayer();
+        _cameraWindow = window;
+        window.ApplyOutputMonitor(new MonitorPlacement(DisplayInfo.Output.DeviceName, Gf.OutputScreen.Bounds, Enabled: true));
+        window.PreparePlayer();
+        window.ReportCaptureTo(CaptureDevices.Report);
+        window.TopMost = true;
+        window.Show();
+        window.Remote_LoadLiveCam();
+        return true;
+    }
+
+    private void CloseCameraWindow()
+    {
+        var window = _cameraWindow;
+        _cameraWindow = null;
+        if (window == null || window.IsDisposed) return;
+        try
+        {
+            window.Remote_StopItem();
+            window.Close();
+        }
+        finally { window.Dispose(); }
+    }
+
+    // The camera chosen or set anew while it is on: played at once, in the show or in its own window.
+    private void ReloadLiveCamera()
+    {
+        if (!Gf.ShowLiveCam) return;
+        if (Gf.Show.Running) RemoteControlLiveShow(LiveShowAction.Remote_LiveCamStartStop);
+        else if (CameraWindow != null) OpenCameraWindow();
+    }
 
     // The menu's and the button's checked state follow Gf.ShowLiveCam (also after the show ended).
     private void SyncLiveCameraUi()
@@ -137,7 +177,7 @@ public partial class FrmMain
             item.Click += (_, _) => Guard("choose the live camera", () =>
             {
                 Gf.MediaOutput.SaveCameraDevice(path, text);
-                if (Gf.ShowLiveCam && Gf.Show.Running) RemoteControlLiveShow(LiveShowAction.Remote_LiveCamStartStop);
+                ReloadLiveCamera();
             });
         return item;
     }
