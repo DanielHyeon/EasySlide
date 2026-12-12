@@ -105,6 +105,13 @@ internal static partial class Program
         string StatusBar() => status.Items[2].Text ?? "";
         bool MenuChecked() => Field<ToolStripMenuItem>(form, "_liveCameraMenu")?.Checked == true;
         bool ButtonChecked() => Field<CheckBox>(form, "_liveCameraButton")?.Checked == true;
+        // a082: the live header's camera button on the caption strip's line (a stand-in; the header's own hidden meanwhile):
+        // pressed as a click does it, lit while the camera is on
+        Sw.Controls.Primitives.ToggleButton? StripCamera() => Field<CaptionConsole>(form, "_captionConsole")?.Strip is { } strip
+            ? Sw.LogicalTreeHelper.FindLogicalNode(strip, "cbOutputCam") as Sw.Controls.Primitives.ToggleButton : null;
+        bool StripLit() => StripCamera() is { IsChecked: true, Tag: true }; // (lit, its icon the one for on)
+        void PressStripCamera() =>
+            typeof(Sw.Controls.Primitives.ButtonBase).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(StripCamera(), null);
         string State() => $"show={Gf.Show.Running} black={Gf.Show.Black} cam={Gf.ShowLiveCam} menu={MenuChecked()} button={ButtonChecked()} " +
             $"player={(Player() is { } p ? (p.Visible ? $"shown at {Rect(p.Handle)}" : "hidden") : "none")} status='{CaptureDevices.StatusText}' lost={CaptureDevices.Lost} " +
             $"owned={CaptureDevices.Ownership.HasLocalCapture} live='{Trim(Gf.LiveItem.Title, 30)}' [{Gf.LiveItem.Type}] {Gf.LiveItem.CurSlide}/{Gf.LiveItem.TotalSlides} " +
@@ -177,13 +184,15 @@ internal static partial class Program
             Step("livecam on");
             Gf.MediaOutput.SaveCameraDevice(device.Path, device.Name);
             var started = Stopwatch.StartNew();
-            form.SetLiveCamera(true);
+            bool stripShown = StripCamera() is { IsVisible: true } && !StripLit() && Field<CheckBox>(form, "_liveCameraButton") is { Visible: false };
+            PressStripCamera(); // a082: the caption strip's camera switch
             bool playing = await Until(() => CaptureDevices.Ownership.HasLocalCapture && CaptureDevices.StatusText.Contains(device.Name) && !CaptureDevices.Lost, 8000);
             CamNote($"camera on: {started.ElapsedMilliseconds} ms");
             await Settle(2000);
             var player = Player();
-            CamCheck(playing && player != null && Gf.ShowLiveCam && MenuChecked() && ButtonChecked() && StatusBar().Contains(device.Name),
-                "the live camera turned on: the camera opened by its path, the status bar names it, the menu and the button checked: " + State());
+            CamCheck(playing && player != null && Gf.ShowLiveCam && MenuChecked() && ButtonChecked() && stripShown && StripLit() && StatusBar().Contains(device.Name),
+                $"the live camera turned on by its button on the caption strip's line (a082; shown and off before, the header's hidden: {stripShown}): the camera opened by its path, the status bar names it, the menu, the button and the switch checked: " + State());
+            GalleryShot(form, "FrmMain-a082-strip", "a082: the live header's output buttons on the caption strip's line, the camera on");
             if (player == null) return;
             int zShow = ZIndex(show.Handle), zPlayer = ZIndex(player.Handle);
             CamCheck(Rect(player.Handle) == area && player.TopMost && zShow >= 0 && zShow < zPlayer,
@@ -303,10 +312,10 @@ internal static partial class Program
 
             // ---- off: the item comes back ----
             Step("livecam off");
-            form.SetLiveCamera(false);
+            PressStripCamera(); // a082
             await Settle(1500);
-            CamCheck(!Gf.ShowLiveCam && !PlayerShown() && !CaptureDevices.Ownership.HasLocalCapture && CaptureDevices.StatusText.Length == 0 && !MenuChecked() && !ButtonChecked(),
-                "off: the camera closed and was let go, the status cleared, the menu and the button unchecked: " + State());
+            CamCheck(!Gf.ShowLiveCam && !PlayerShown() && !CaptureDevices.Ownership.HasLocalCapture && CaptureDevices.StatusText.Length == 0 && !MenuChecked() && !ButtonChecked() && !StripLit(),
+                "off by its button on the caption strip's line: the camera closed and was let go, the status cleared, the menu, the button and the switch unchecked: " + State());
             SendRowOne();
             await Settle(1500);
             using (var backShot = ScreenShot(area, "livecam-off"))

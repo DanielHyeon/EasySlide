@@ -3896,11 +3896,13 @@
                                    x:Name="ClassicOutputTopStrip"
                                    Orientation="Horizontal"
                                    HorizontalAlignment="Right">
-                            <Button x:Name="OutputCameraDeviceButton" Click="OutputDevice_Click"
-                                    Style="{StaticResource FrmMainButton}" Padding="0" Margin="0" Width="26" Height="26"
-                                    ToolTip="{loc:Text MainWindow.ChooseCameraTip}" AutomationProperties.Name="송출 카메라 선택">
+                            <!-- a082: a click turns the live camera on or off (lit while on), a right click chooses the camera -->
+                            <ToggleButton x:Name="OutputCameraDeviceButton" Command="{Binding ToggleOutputCameraCommand}"
+                                          IsChecked="{Binding IsOutputCameraOn, Mode=OneWay}" MouseRightButtonUp="OutputCameraChoice_Click"
+                                          Style="{StaticResource FrmMainScreenToggle}" Padding="0" Margin="0" Width="26" Height="26"
+                                          ToolTip="{loc:Text MainWindow.CameraToggleTip}" AutomationProperties.Name="송출 카메라 켜기/끄기">
                                 <ui:SymbolIcon Symbol="Video24" FontSize="{DynamicResource Spacing.Icon.Menu}"/>
-                            </Button>
+                            </ToggleButton>
                             <Button x:Name="OutputMicrophoneDeviceButton" Click="OutputDevice_Click"
                                     Style="{StaticResource FrmMainButton}" Padding="0" Margin="0" Width="26" Height="26"
                                     ToolTip="{loc:Text MainWindow.ChooseMicTip}" AutomationProperties.Name="송출 마이크와 목적지 선택">

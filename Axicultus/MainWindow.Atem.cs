@@ -46,6 +46,19 @@ public partial class MainWindow
     // The caption strip that holds the ATEM row, if one does.
     private Captions.CaptionTabStrip? _atemStrip;
 
+    // a082: the live header's output buttons (camera, microphone, black screen, clear, show) on the caption strip's line while
+    // there is one, on both tabs; back in the header without one. Their bindings stay on the main view model.
+    private (System.Windows.Controls.Panel Home, int At)? _outputButtonsHome;
+    private void PlaceOutputButtons()
+    {
+        var row = ClassicOutputTopStrip;
+        if (row.Parent is System.Windows.Controls.Panel home) { _outputButtonsHome ??= (home, home.Children.IndexOf(row)); home.Children.Remove(row); }
+        else if (row.Parent is System.Windows.Controls.ContentControl slot) slot.Content = null;
+        row.DataContext = _viewModel;
+        if (_captionConsole?.Strip is { } strip) strip.Output = row;
+        else if (_outputButtonsHome is { } at) at.Home.Children.Insert(Math.Min(at.At, at.Home.Children.Count), row);
+    }
+
     // a081: the ATEM row on the caption strip's line (the live and caption tabs') while there is a strip, else in its own
     // row (AtemHost). Called when the row is made and when a strip comes or goes.
     private void PlaceAtemRow()

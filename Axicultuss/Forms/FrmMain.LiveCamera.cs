@@ -8,7 +8,7 @@ namespace Axicultus;
 /// <summary>
 /// The live camera (a069): a USB webcam on the output screen, with the camera captions over it and no lyrics, until it is
 /// turned off. Turned on and off from the Output menu (Ctrl+Shift+C, as in Axicultus), the camera button of the output
-/// header and the caption tab; the button's right-click menu and the Output menu choose the camera by name.
+/// header (a082: on the caption strip's line while there is one); the button's right-click menu and the Output menu choose the camera by name.
 /// </summary>
 public partial class FrmMain
 {
@@ -102,6 +102,7 @@ public partial class FrmMain
             _liveCameraButton.Checked = Gf.ShowLiveCam;
             _liveCameraButton.ImageIndex = Gf.ShowLiveCam ? 31 : 30;
         }
+        SyncStripOutputButtons(); // a082: their stand-ins on the caption strip
     }
 
     // The connected cameras by name, the chosen one checked; a chosen one that is not connected is listed too (it is the one
