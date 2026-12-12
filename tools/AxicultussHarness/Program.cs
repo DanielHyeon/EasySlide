@@ -103,7 +103,7 @@ internal static partial class Program
 
     private static int Run(string settings, string[] phases)
     {
-        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch" or "a077kept" or "a077upgrade" or "a079kept")).ToArray();
+        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch" or "a077kept" or "a077upgrade" or "a079kept" or "a086")).ToArray();
         if (phases.Length == 0 || unknown.Length > 0)
         {
             Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch, a077kept, a077upgrade, a079kept)");
@@ -242,6 +242,7 @@ internal static partial class Program
                 if (_phases.Contains("liveview")) await LiveViewPhase(form);
                 if (_phases.Contains("paging")) await PagingPhase(form);
                 if (_phases.Contains("livecam")) await LiveCamPhase(form);
+                if (_phases.Contains("a086")) await A086Phase(form);
                 if (_phases.Contains("chordswitch")) await ChordSwitchPhase(form);
                 if (_phases.Contains("gallery")) await GalleryPhase(form);
                 if (_phases.Contains("shareda")) await SharedListPhase(form, false);

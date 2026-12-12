@@ -32,11 +32,14 @@ public partial class MainWindow
         double panelAtStart = ItemSettingsPanel.ActualWidth;
         SetSourceColumnWidth(.25 * (ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth - panelAtStart));
         // (the window made larger or smaller: the same share of what the panel leaves, wherever the splitter was dragged)
-        ClassicFrmMainConsole.SizeChanged += (_, e) =>
+        // a086: the window's width, not the console's: the console's moves by a rounded pixel with the columns' stars, and a new
+        // share for that moved it back, without end (the window hung unfolding the panel at 1150 DIP).
+        SizeChanged += (_, e) =>
         {
-            if (!e.WidthChanged) return;
+            if (!e.WidthChanged || e.PreviousSize.Width <= 0) return;
+            double frame = e.NewSize.Width - ClassicFrmMainConsole.ActualWidth + ConsoleSplitterWidth;
             double source = ClassicSourceColumn.Width.Value, right = ClassicRightColumn.Width.Value;
-            SetSourceColumnWidth(SourceWidthAfterResize(source / (source + right), e.PreviousSize.Width - ConsoleSplitterWidth, e.NewSize.Width - ConsoleSplitterWidth, panelAtStart));
+            SetSourceColumnWidth(SourceWidthAfterResize(source / (source + right), e.PreviousSize.Width - frame, e.NewSize.Width - frame, panelAtStart));
         };
         Peek_Loaded();
         // a066: the picked preview slide's light colour is not used in high contrast.
@@ -114,14 +117,17 @@ public partial class MainWindow
     }
 
     private const double LiveColumnMinWidth = 500, ConsoleSplitterWidth = 4; // MainWindow.xaml: ClassicRightColumn MinWidth, the splitter's column
+    private const double OpenLiveColumnMinWidth = 340; // a086: beside the open panel (FrmMain: the caption column's 336)
 
     // The live column keeps its least width beside the item settings panel (or its rail), and the window is never narrower
     // than the console's least widths, so the open panel does not push the live column off the window (as FrmMain widens its
-    // MinimumSize).
+    // MinimumSize). a086: the open panel takes its width from the live column down to OpenLiveColumnMinWidth before the
+    // worship order's column gives any (operator 2026-12-13: unfolding in a smaller window narrowed the worship order).
     private void FitMinWidthToItemSettingsPanel()
     {
         if (ClassicFrmMainConsole.ActualWidth <= 0) return;
-        ClassicRightColumn.MinWidth = LiveColumnMinWidth + ItemSettingsPanel.ActualWidth;
+        double panel = ItemSettingsPanel.ActualWidth;
+        ClassicRightColumn.MinWidth = Math.Max(LiveColumnMinWidth + Math.Min(panel, RailWidth), OpenLiveColumnMinWidth + panel);
         double console = ClassicFrmMainConsole.ColumnDefinitions.Sum(column => column.Width.IsAbsolute ? column.Width.Value : column.MinWidth);
         double around = ActualWidth - ClassicFrmMainConsole.ActualWidth; // the window frame
         MinWidth = Math.Max(DefaultMinWidth, Math.Ceiling(console + around));
@@ -156,11 +162,12 @@ public partial class MainWindow
         else _viewModel.OpenItemSettingsPeek();
     }
 
-    // The rail's Text, Set and Info buttons: the peek on that page (or moved there).
+    // The rail's Text, Set and Info buttons: the peek on that page (or moved there); a086: the same button again closes it.
     private void ItemSettingsRailTab_Click(object sender, RoutedEventArgs e)
     {
-        if (e.OriginalSource is FrameworkElement { Tag: string tag } && Enum.TryParse<PreviewPanelMode>(tag, out var page))
-            _viewModel.OpenItemSettingsPeek(page);
+        if (e.OriginalSource is not FrameworkElement { Tag: string tag } || !Enum.TryParse<PreviewPanelMode>(tag, out var page)) return;
+        if (_viewModel.IsItemSettingsPeekOpen && _viewModel.PreviewPanelMode == page) _viewModel.ClosePeek();
+        else _viewModel.OpenItemSettingsPeek(page);
     }
 
     // a066: a collapse or an expand gives the live picture the output column's new width (it was fitted at the start

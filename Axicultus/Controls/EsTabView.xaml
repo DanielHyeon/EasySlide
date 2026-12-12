@@ -161,7 +161,14 @@
 
     <!-- The main window's six source tabs: one row when they fit, rows when the pane is narrow (a044), so every source
          stays one click away without scrolling. -->
+    <!-- a086: the source tabs taller, and as wide as FrmMain's: the strip's width shared (MainWindow.FitSourceTabs); the sides as before, so they share one row as often (a044). -->
+    <Style x:Key="EsTabView.FrmMainSourceTabItem" TargetType="TabItem" BasedOn="{StaticResource EsTabView.FrmMainBottomItem}">
+        <Setter Property="Padding" Value="2,4" />
+        <Setter Property="MinHeight" Value="28" />
+    </Style>
+
     <Style x:Key="EsTabView.FrmMainSourceTabs" TargetType="TabControl" BasedOn="{StaticResource EsTabView.FrmMainBottom}">
+        <Setter Property="ItemContainerStyle" Value="{StaticResource EsTabView.FrmMainSourceTabItem}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabControl">

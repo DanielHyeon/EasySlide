@@ -180,6 +180,7 @@ internal static partial class Program
         ["a077kept"] = A077Kept, // (the next run, with -KeepState)
         ["a079set"] = A079Set,
         ["a079kept"] = A079Kept, // (the next run, with -KeepState)
+        ["a086"] = A086Phase,
     };
 
     [STAThread]
