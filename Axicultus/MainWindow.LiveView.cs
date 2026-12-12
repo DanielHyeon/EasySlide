@@ -27,7 +27,11 @@ public partial class MainWindow
         LocationChanged += (_, _) => UnifiedSearchPopup.IsOpen = false;
         SizeChanged += (_, _) => UnifiedSearchPopup.IsOpen = false;
         Deactivated += (_, _) => UnifiedSearchPopup.IsOpen = false;
-        ItemSettingsPanel.SizeChanged += (_, _) => FitMinWidthToItemSettingsPanel();
+        ItemSettingsPanel.SizeChanged += (_, e) =>
+        {
+            if (e.NewSize.Width > e.PreviousSize.Width) GrowForOpenPanel();
+            FitMinWidthToItemSettingsPanel();
+        };
         FitMinWidthToItemSettingsPanel();
         double panelAtStart = ItemSettingsPanel.ActualWidth;
         SetSourceColumnWidth(.25 * (ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth - panelAtStart));
@@ -37,6 +41,12 @@ public partial class MainWindow
         SizeChanged += (_, e) =>
         {
             if (!e.WidthChanged || e.PreviousSize.Width <= 0) return;
+            if (_keepSourceWidth is double keep)
+            {
+                _keepSourceWidth = null;
+                SetSourceColumnWidth(keep);
+                return;
+            }
             double frame = e.NewSize.Width - ClassicFrmMainConsole.ActualWidth + ConsoleSplitterWidth;
             double source = ClassicSourceColumn.Width.Value, right = ClassicRightColumn.Width.Value;
             SetSourceColumnWidth(SourceWidthAfterResize(source / (source + right), e.PreviousSize.Width - frame, e.NewSize.Width - frame, panelAtStart));
@@ -118,6 +128,28 @@ public partial class MainWindow
 
     private const double LiveColumnMinWidth = 500, ConsoleSplitterWidth = 4; // MainWindow.xaml: ClassicRightColumn MinWidth, the splitter's column
     private const double OpenLiveColumnMinWidth = 340; // a086: beside the open panel (FrmMain: the caption column's 336)
+
+    private double? _keepSourceWidth; // a086: the worship order's width over the window's growth for the open panel
+
+    // a086: the panel opened where the live column cannot give all its width (operator 2026-12-13: a smaller window still
+    // narrowed the worship order by about a button's width): the window grows by the rest, within its screen's working area,
+    // and the worship order keeps its width. Before the live column's least is raised (FitMinWidthToItemSettingsPanel), while
+    // the worship order still has its width. Maximized, or no room on the screen: the worship order gives what is missing.
+    private void GrowForOpenPanel()
+    {
+        if (WindowState != WindowState.Normal || ClassicFrmMainConsole.ActualWidth <= 0) return;
+        double source = ClassicSourceColumn.ActualWidth;
+        double shortfall = OpenLiveColumnMinWidth + ItemSettingsPanel.ActualWidth - (ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth - source);
+        if (shortfall < 1) return;
+        double dip = System.Windows.Media.VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var area = System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle).WorkingArea;
+        double left = area.Left / dip, right = area.Right / dip;
+        double width = Math.Min(ActualWidth + Math.Ceiling(shortfall), right - left);
+        if (width <= ActualWidth) return;
+        _keepSourceWidth = source;
+        if (Left + width > right) Left = Math.Max(left, right - width);
+        Width = width;
+    }
 
     // The live column keeps its least width beside the item settings panel (or its rail), and the window is never narrower
     // than the console's least widths, so the open panel does not push the live column off the window (as FrmMain widens its
