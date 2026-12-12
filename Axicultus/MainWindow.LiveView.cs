@@ -181,6 +181,23 @@ public partial class MainWindow
         Dispatcher.BeginInvoke(RefitOutputPicture, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
+    // a080: the live list and picture rows as they were before a fold, given back when the panel opens again (operator
+    // 2026-12-12: a refit there did not bring back the size before the fold). Star rows: a window resized meanwhile keeps
+    // their share. None when the picture was hidden or the caption tab hid the column: the open panel refits then.
+    private (GridLength Top, GridLength Bottom)? _rowsBeforeFold;
+
+    private void KeepRowsBeforeFold() => _rowsBeforeFold = OutputSplit.IsVisible && _viewModel.IsLivePictureShown
+        ? (OutputTopControlRow.Height, OutputBottomScreenRow.Height) : null;
+
+    private bool RestoreRowsBeforeFold()
+    {
+        var rows = _rowsBeforeFold;
+        _rowsBeforeFold = null;
+        if (rows is not var (top, bottom) || !OutputSplit.IsVisible || !_viewModel.IsLivePictureShown) return false;
+        (OutputTopControlRow.Height, OutputBottomScreenRow.Height) = (top, bottom);
+        return true;
+    }
+
     // a080: a fold keeps the live picture's size (it grew into the wider column before, operator 2026-12-12): its rows get
     // just the picture's height, the live list takes the rest. After the layout has taken the fold and the strip.
     private void KeepOutputPictureSoon(double picture)

@@ -259,6 +259,9 @@ internal static partial class Program
         await Settle(1000);
         Check(_vm.IsItemSettingsPanelShown && !_vm.IsItemSettingsPeekOpen && panelBody.IsVisible && settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown),
             "the pin pins the panel open, saved");
+        Size pictureReopened = Named<FrameworkElement>("ClassicOutputHolder").RenderSize;
+        Check(Math.Abs(pictureReopened.Width - pictureOpen.Width) <= 2 && Math.Abs(pictureReopened.Height - pictureOpen.Height) <= 2,
+            $"a080: opened again the panel gives back the picture's size before the fold: {pictureReopened} (was {pictureOpen})");
         _vm.ShowPreviewTextModeCommand.Execute(null);
         _main.TryHandlePeekKey(Key.OemCloseBrackets, ModifierKeys.Control);
         await Settle(800);
