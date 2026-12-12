@@ -11,6 +11,14 @@
          ATEM chip says it there) a status dot whose tool tip has the connection's state. The resource keys
          are the caption strip's: the WPF app's theme gives them, Axicultuss the caption library's default look. None of
          the buttons takes the keyboard (a cut goes to air at once): a click leaves it where it was (the hosts add nothing). -->
+    <!-- (the bottom line by the style: a host that sets it off and clears it again gets it back; a081: the caption strip) -->
+    <UserControl.Style>
+        <Style TargetType="UserControl">
+            <Setter Property="Background" Value="{DynamicResource Brush.Surface.Subtle}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+        </Style>
+    </UserControl.Style>
     <UserControl.Resources>
         <Style x:Key="RowButton" TargetType="Button">
             <Setter Property="Focusable" Value="False" />
@@ -63,7 +71,6 @@
         </Style>
     </UserControl.Resources>
 
-    <Border Background="{DynamicResource Brush.Surface.Subtle}" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,0,0,1">
         <!-- The cameras and the settings button sit where the width puts them, whatever the status: "reconnect" has what is
              left (clipped to it), so a click meant for it never lands on a camera that moved there. -->
         <Grid x:Name="Bar" Margin="6,3,3,2">
@@ -90,5 +97,4 @@
             <Ellipse x:Name="StatusDot" Grid.Column="3" Width="10" Height="10" Margin="8,0,3,0" VerticalAlignment="Center"
                      Fill="{DynamicResource Brush.Text.Tertiary}" ToolTipService.InitialShowDelay="200" />
         </Grid>
-    </Border>
 </UserControl>

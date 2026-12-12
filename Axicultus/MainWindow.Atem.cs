@@ -8,7 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Axicultus.Wpf;
 
-// a052: the ATEM camera buttons, the row of the output column under the caption strip (AtemHost), with the app's theme.
+// a052: the ATEM camera buttons, with the app's theme: on the caption strip's line (a081), or in the output column's own
+// row (AtemHost) while there is no strip.
 public partial class MainWindow
 {
     /// <summary>The ATEM camera buttons once the window has loaded (the harness reads them).</summary>
@@ -37,8 +38,24 @@ public partial class MainWindow
             if (_atemPool != null) _atemPool.Output = atem.Stills; // (the caption tab opened first)
             if (_captionHostApp != null) _captionHostApp.Atem = atem; // (its "ATEM captions" card and ATEM chip)
             atem.Row.StatusDotShown = _captionConsole?.Strip.CaptionTab.IsChecked != true;
-            AtemHost.Content = atem.Row; // (a click on it leaves the keyboard where it was: its buttons take no focus)
+            PlaceAtemRow(); // (a click on it leaves the keyboard where it was: its buttons take no focus)
         }
         catch (Exception ex) { OperationalErrorLog.Default.Write("ATEM", ex); }
+    }
+
+    // The caption strip that holds the ATEM row, if one does.
+    private Captions.CaptionTabStrip? _atemStrip;
+
+    // a081: the ATEM row on the caption strip's line (the live and caption tabs') while there is a strip, else in its own
+    // row (AtemHost). Called when the row is made and when a strip comes or goes.
+    private void PlaceAtemRow()
+    {
+        if (Atem is not { } atem) return;
+        var strip = _captionConsole?.Strip;
+        if (_atemStrip != null && _atemStrip != strip) _atemStrip.Atem = null;
+        AtemHost.Content = null;
+        if (strip != null) strip.Atem = atem.Row;
+        else AtemHost.Content = atem.Row;
+        _atemStrip = strip;
     }
 }

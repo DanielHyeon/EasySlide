@@ -259,17 +259,21 @@ internal static partial class Program
             Check(shortcuts.All(pair => Field<ToolStripMenuItem>(form, pair.Key)!.ShortcutKeys == pair.Value),
                 "the existing menu keys are as before: " + string.Join(", ", shortcuts.Select(pair => $"{pair.Key}={Field<ToolStripMenuItem>(form, pair.Key)!.ShortcutKeys}")));
             Picture(form, "start");
-            // a052: the ATEM camera buttons, not used in the copy (no atem.json): the row docked right under the strip, over the
-            // output column, its four cameras off, only its settings button on. Nothing here presses one or opens the settings.
+            // a052: the ATEM camera buttons, not used in the copy (no atem.json): a081: the row on the strip's line right of the
+            // tabs (its own host 0 high), the output column right under the strip, its four cameras off, only its settings button on. Nothing here presses one or opens the settings.
             {
                 var atemHost = Field<ElementHost>(form, "_atemHost");
                 var row = Field<AtemCameraSwitch>(form, "_atem")?.Row;
                 Sw.Controls.Button? Part(string name) => row == null ? null : Field<Sw.Controls.Button>(row, name);
                 var cameras = Enumerable.Range(1, 4).Select(n => Part("Camera" + n)).ToList();
-                Check(atemHost is { Visible: true, Height: > 0 } && atemHost.Parent == outputPanel && atemHost.Top == stripHost.Bottom && outputColumn.Top == atemHost.Bottom
+                var strip = Field<CaptionConsole>(form, "_captionConsole")!.Strip;
+                Sw.Point rowAt = row?.TranslatePoint(new Sw.Point(0, 0), strip) ?? default, tabAt = strip.CaptionTab.TranslatePoint(new Sw.Point(0, 0), strip);
+                bool onLine = row != null && ReferenceEquals(strip.Atem, row) && rowAt.X >= tabAt.X + strip.CaptionTab.ActualWidth
+                    && rowAt.Y < tabAt.Y + strip.CaptionTab.ActualHeight && rowAt.Y + row.ActualHeight <= strip.ActualHeight + .5;
+                Check(onLine && atemHost is { Height: 0 } && outputColumn.Top == stripHost.Bottom
                         && cameras.All(camera => camera is { IsEnabled: false }) && Part("SettingsButton") is { IsEnabled: true }
                         && !File.Exists(Path.Combine(CaptionStorage.Folder(), AtemSettings.FileName)),
-                    $"the ATEM camera row is right under the strip (strip {stripHost.Top}-{stripHost.Bottom}, row {atemHost?.Top}-{atemHost?.Bottom} px, " +
+                    $"the ATEM camera row is on the strip's line right of the tabs ({onLine}: strip {stripHost.Top}-{stripHost.Bottom} px, tabs to {tabAt.X + strip.CaptionTab.ActualWidth:0.#}, row at {rowAt.X:0.#},{rowAt.Y:0.#} DIP; its own host {atemHost?.Height} px high; " +
                     $"{row?.ActualWidth:0.#}x{row?.ActualHeight:0.#} DIP; output column from {outputColumn.Top}), cameras '{string.Join("|", cameras.Select(c => c?.Content))}' " +
                     $"all off, settings on, no atem.json in the copy: '{(row == null ? "" : Field<Sw.Shapes.Ellipse>(row, "StatusDot")?.ToolTip)}'");
                 Picture(form, "atem");

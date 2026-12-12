@@ -40,6 +40,17 @@ public partial class AtemCameraRow : UserControl
 
     internal Button Camera(int camera) => _cameras[camera - 1];
 
+    // The width that shows the cameras' names, "reconnect"'s room kept (ShowCaptions).
+    private double _names;
+
+    // a081: in a column sized to the row (the caption strip's line) it asks for the width that shows the names, "reconnect"'s
+    // room kept, shown or not; where it is given a width (its own row) it takes what it is given, as before.
+    protected override Size MeasureOverride(Size constraint)
+    {
+        var size = base.MeasureOverride(constraint);
+        return new Size(Math.Max(size.Width, Math.Min(_names, constraint.Width)), size.Height);
+    }
+
     private static string CameraName(int camera) => AtemText.Format(nameof(AtemCameraRow), "Camera", camera);
 
     // The names when the row holds them and "reconnect" (in this language and type size), else the numbers: "reconnect"
@@ -58,7 +69,14 @@ public partial class AtemCameraRow : UserControl
             names += part.DesiredSize.Width;
         }
         ReconnectButton.Visibility = shown;
-        if (ActualWidth > 0 && ActualWidth < names)
+        // Only ever more: measured here while the cameras' words change, it can come out less for a moment, and a width that
+        // followed it would size the row again and again (a081: in the caption strip's line, sized to it).
+        if (names > _names + .5)
+        {
+            _names = names;
+            InvalidateMeasure();
+        }
+        if (ActualWidth > 0 && ActualWidth < names - 1) // (1: a width rounded to the screen's pixels)
             for (int i = 0; i < _cameras.Length; i++) _cameras[i].Content = (i + 1).ToString(CultureInfo.InvariantCulture);
     }
 
