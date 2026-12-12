@@ -123,6 +123,85 @@ foreach ($f in $kiwiModel) { Copy-Item -LiteralPath $f.FullName -Destination $ki
 [IO.File]::WriteAllText((Join-Path $kiwiDir 'ready'), $kiwiVersion)
 Write-Host "models: Kiwi $kiwiVersion, $(@(Get-ChildItem -LiteralPath $kiwiDir -File).Count) files ($([math]::Round((Get-ChildItem -LiteralPath $kiwiDir -File | Measure-Object Length -Sum).Sum / 1MB)) MB), archives SHA-256 as pinned in KiwiModel.cs"
 
+# ---- For a new PC (a085): basedata\<App>\<data folder>, Sys\ in the payloads and baseprofile\<App>\ (the settings).
+# Taken from this PC's installed apps and profiles; Install.ps1 puts each only where it is missing, so a PC with its own
+# data, Sys or settings keeps them. The apps must be closed: their databases and settings are being copied.
+$open = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -in 'Axicultuss', 'Axicultus', 'Easislides' })
+if ($open) { throw "close $(($open.ProcessName | Sort-Object -Unique) -join ', ') first: the base data and settings are copied from them" }
+$installed = [ordered]@{ 'Axicultuss' = 'C:\Axicultuss'; 'Axicultus' = 'C:\Axicultus' }
+foreach ($app in $installed.Keys) {
+    $from = $installed[$app]
+    $db = @('AxicultusDb.db', 'EasiSlidesDb.db' | Where-Object { Test-Path -LiteralPath (Join-Path $from "Admin\Database\$_") })
+    if (-not $db) { throw "no songs database in $from\Admin\Database: the base data would not open" }
+    foreach ($folder in $dataFolders | Where-Object { Test-Path -LiteralPath (Join-Path $from $_) -PathType Container }) {
+        # (the database's own backups and logs are this PC's history, not base data)
+        robocopy (Join-Path $from $folder) (Join-Path $pkg "basedata\$app\$folder") /E /XF *.log /XD (Join-Path $from 'Admin\Database\Backups') /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($LASTEXITCODE -ge 8) { throw "copy of $from\$folder failed (robocopy $LASTEXITCODE)" }
+    }
+}
+# Sys: the original database, the export template, the help file and the media extension lists the apps look for beside
+# their exe (gfDatabase, FrmExport, the help menu). Only EasiSlides' own install has them; a file the build already put
+# in Sys (the WPF app's extension lists) stays the build's.
+$sys = 'C:\EasiSlides\Sys'
+foreach ($need in 'Defdb.dat', 'EasiSlidesDb.db', 'EsBiblesList.db', 'EsUsage.db') {
+    if (-not (Test-Path -LiteralPath (Join-Path $sys $need))) { throw "$sys\$need is missing: the Sys folder for a new PC" }
+}
+foreach ($app in $apps.Keys) {
+    $to = Join-Path $pkg "payload\$app\Sys"
+    [void][IO.Directory]::CreateDirectory($to)
+    foreach ($f in Get-ChildItem -LiteralPath $sys -File | Where-Object { $_.Name -notlike '~*' -and $_.Extension -ne '.log' }) {
+        if (-not (Test-Path -LiteralPath (Join-Path $to $f.Name))) { Copy-Item -LiteralPath $f.FullName -Destination $to }
+    }
+}
+# Settings: paths into the install folders become {{AXICULTUSS}} / {{AXICULTUS}} (Install.ps1 writes the target there);
+# other paths (D:\예배자료, OneDrive) are left out so the app's default applies where they do not exist. Left out too:
+# what is this PC's own (the install ID, the OBS password, window places, recent lists, caches, recovery, backups).
+function ConvertTo-SeedPath([string]$value, [string]$easiSlidesToken) {
+    foreach ($p in @(@('C:\Axicultuss', '{{AXICULTUSS}}'), @('C:\Axicultus', '{{AXICULTUS}}'), @('C:\EasiSlides', $easiSlidesToken))) {
+        if ($value.Equals($p[0], [StringComparison]::OrdinalIgnoreCase) -or $value.StartsWith($p[0] + '\', [StringComparison]::OrdinalIgnoreCase)) {
+            return $p[1] + $value.Substring($p[0].Length)
+        }
+    }
+    $null
+}
+function Convert-SeedNode([Text.Json.Nodes.JsonObject]$node, [string]$token) {
+    foreach ($key in @(foreach ($pair in $node.GetEnumerator()) { $pair.Key })) {
+        $child = $node[$key]
+        # (Axicultuss's settings hold each value as { "kind": ..., "value": ... })
+        $leaf = $child  # (not from an if expression: its output would enumerate a JsonObject)
+        if ($child -is [Text.Json.Nodes.JsonObject] -and $child.ContainsKey('kind') -and $child.ContainsKey('value')) { $leaf = $child['value'] }
+        # (a string value's ToString() is the string itself)
+        if ($leaf -is [Text.Json.Nodes.JsonValue] -and $leaf.GetValueKind() -eq 'String' -and $leaf.ToString() -match '^[A-Za-z]:\\') {
+            $seed = ConvertTo-SeedPath $leaf.ToString() $token
+            if ($null -eq $seed) { [void]$node.Remove($key) }
+            elseif ([object]::ReferenceEquals($leaf, $child)) { $node[$key] = [Text.Json.Nodes.JsonValue]::Create($seed) }
+            else { $child['value'] = [Text.Json.Nodes.JsonValue]::Create($seed) }
+        } elseif ($child -is [Text.Json.Nodes.JsonObject] -and [object]::ReferenceEquals($leaf, $child)) { Convert-SeedNode $child $token }
+    }
+}
+$jsonOut = [Text.Json.JsonSerializerOptions]::new()
+$jsonOut.WriteIndented = $true
+$jsonOut.Encoder = [Text.Encodings.Web.JavaScriptEncoder]::UnsafeRelaxedJsonEscaping
+$roaming = [Environment]::GetFolderPath('ApplicationData')
+$seedFiles = @{ 'Axicultuss' = 'settings.json', 'caption-style.json', 'atem.json'; 'Axicultus' = 'settings.json', 'caption-style.json', 'atem.json', 'obs.json', '.profile-imported-v2' }
+foreach ($app in $apps.Keys) {
+    $from = Join-Path $roaming $app
+    $to = Join-Path $pkg "baseprofile\$app"
+    if (-not (Test-Path -LiteralPath (Join-Path $from 'settings.json'))) { throw "no settings file at $from\settings.json: the settings for a new PC" }
+    [void][IO.Directory]::CreateDirectory($to)
+    foreach ($seedName in $seedFiles[$app] | Where-Object { Test-Path -LiteralPath (Join-Path $from $_) }) {
+        $node = [Text.Json.Nodes.JsonNode]::Parse([IO.File]::ReadAllText((Join-Path $from $seedName)))
+        if ($node -is [Text.Json.Nodes.JsonObject]) { Convert-SeedNode $node "{{$($app.ToUpperInvariant())}}" }
+        if ($seedName -eq 'settings.json' -and $node['config'] -is [Text.Json.Nodes.JsonObject]) { [void]$node['config'].Remove('ID') } # (Axicultuss makes its own)
+        if ($seedName -eq 'obs.json' -and $node.ContainsKey('Secret')) { $node['Secret'] = [Text.Json.Nodes.JsonValue]::Create('') }
+        $text = $node.ToJsonString($jsonOut)
+        $left = [regex]::Match($text, '[A-Za-z]:\\\\(Axicultuss?|EasiSlides)\b', 'IgnoreCase')
+        if ($left.Success) { throw "$seedName of $app still names $($left.Value) after the paths were made the install folders'" }
+        [IO.File]::WriteAllText((Join-Path $to $seedName), $text, [Text.UTF8Encoding]::new($false))
+    }
+}
+Write-Host "base data: $(@(Get-ChildItem -LiteralPath (Join-Path $pkg 'basedata') -Recurse -File).Count) files ($([math]::Round((Get-ChildItem -LiteralPath (Join-Path $pkg 'basedata') -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)) MB); settings: $(@(Get-ChildItem -LiteralPath (Join-Path $pkg 'baseprofile') -Recurse -File -Force).Count) files"
+
 $lines = [Collections.Generic.List[string]]::new()
 $lines.Add('# Axicultus setup package manifest: kind<TAB>...; file<TAB>sha256<TAB>size<TAB>relative path')
 $lines.Add("info`tcommit`t$commit")
