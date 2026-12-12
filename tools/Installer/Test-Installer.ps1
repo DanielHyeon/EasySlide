@@ -417,6 +417,43 @@ $r = Invoke-Install $c $flat @('-Yes') -moreEnv $noStubs
 Check ($r.Code -eq 0 -and $r.Log -match '설치 파일을 푸는 중' -and (Test-PayloadInstalled $pkg 'Axicultuss' (Join-Path $c 'Axicultuss'))) "package.zip path: expanded and installed (exit $($r.Code))"
 Check (-not @(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Directory -Filter 'work-*').Count -and (Test-Path (Join-Path $c 'LocalAppData\AxicultusSetup\keep-me\note.txt'))) 'work folders: this run''s and a leaked one removed, other folders kept'
 
+# ---- 20. A new PC (a085): the base data fills the missing data folders (an empty one too), the base settings go in
+# with the install folders written into them. A PC with settings keeps them; an update fills only a missing folder.
+$seedPkg = Join-Path $base '패키지 기본'
+New-FakePackage $seedPkg 'v2' @{
+    'basedata\Axicultuss\Admin\Database\AxicultusDb.db' = 'songs db'
+    'basedata\Axicultuss\HolyBibles\개역개정.ebx' = 'bible'
+    'basedata\Axicultus\Admin\Database\EasiSlidesDb.db' = 'wpf songs db'
+    'baseprofile\Axicultuss\settings.json' = '{"config":{"root_directory":{"kind":"String","value":"{{AXICULTUSS}}\\"},"media_dir":{"kind":"String","value":"{{AXICULTUSS}}\\Media\\"}}}'
+    'baseprofile\Axicultuss\caption-style.json' = '{"Camera":true}'
+    'baseprofile\Axicultus\settings.json' = '{"General":{"WorkingFolder":"{{AXICULTUS}}"}}'
+}
+[void][IO.Directory]::CreateDirectory((Join-Path $seedPkg 'basedata\Axicultuss\Media'))
+$c = New-Case '20 새 PC'; New-FakeDotnet $c
+$r = Invoke-Install $c $seedPkg @('-Yes') -moreEnv $noStubs
+Check ($r.Code -eq 0) "new PC: exit 0 (got $($r.Code))"
+$ok = $true
+foreach ($rel in 'Axicultuss\Admin\Database\AxicultusDb.db', 'Axicultuss\HolyBibles\개역개정.ebx', 'Axicultus\Admin\Database\EasiSlidesDb.db') {
+    $t = Join-Path $c $rel; $s = Join-Path $seedPkg ('basedata\' + $rel)
+    if (-not (Test-Path -LiteralPath $t) -or (Hash $t) -ne (Hash $s)) { $ok = $false }
+}
+Check ($ok -and (Test-Path -LiteralPath (Join-Path $c 'Axicultuss\Media') -PathType Container) -and $r.Log -match '기본 데이터 넣음') 'new PC: base data in both apps'' folders, hashes equal, the empty Media folder too'
+$ss = Join-Path $c 'Roaming\Axicultuss\settings.json'; $ws2 = Join-Path $c 'Roaming\Axicultus\settings.json'
+$sj = if (Test-Path -LiteralPath $ss) { Get-Content -LiteralPath $ss -Raw | ConvertFrom-Json } else { $null }
+$wj = if (Test-Path -LiteralPath $ws2) { Get-Content -LiteralPath $ws2 -Raw | ConvertFrom-Json } else { $null }
+Check ($sj.config.root_directory.value -eq (Join-Path $c 'Axicultuss\') -and $sj.config.media_dir.value -eq (Join-Path $c 'Axicultuss\Media\') -and $wj.General.WorkingFolder -eq (Join-Path $c 'Axicultus') -and (Test-Path (Join-Path $c 'Roaming\Axicultuss\caption-style.json')) -and $r.Log -match '\[완료\] 기본 설정') "new PC: base settings in, the install folders written into them (root '$($sj.config.root_directory.value)')"
+
+$c = New-Case '20b 설정 있음'; New-FakeDotnet $c
+Write-Bytes (Join-Path $c 'Roaming\Axicultus\settings.json') '{"General":{"WorkingFolder":"D:\\Own"}}'
+$r = Invoke-Install $c $seedPkg @('-Yes') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and -not (Test-Path (Join-Path $c 'Roaming\Axicultuss')) -and (Get-Content -LiteralPath (Join-Path $c 'Roaming\Axicultus\settings.json') -Raw) -match 'Own' -and $r.Log -match '이 PC의 설정이 있어 그대로') "a PC with settings: none put in for either app, its own kept (exit $($r.Code))"
+
+$c = New-Case '20c 업데이트 빈 폴더'; New-FakeDotnet $c
+Copy-Item -LiteralPath (Join-Path $pkg 'payload\Axicultuss') -Destination (Join-Path $c 'Axicultuss') -Recurse
+Write-Bytes (Join-Path $c 'Axicultuss\Admin\Database\AxicultusDb.db') 'this PC''s own songs'
+$r = Invoke-Install $c $seedPkg @('-Yes', '-Apps', 'Axicultuss') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and (Get-Content -LiteralPath (Join-Path $c 'Axicultuss\Admin\Database\AxicultusDb.db') -Raw) -eq 'this PC''s own songs' -and (Test-Path (Join-Path $c 'Axicultuss\HolyBibles\개역개정.ebx')) -and $r.Log -match '데이터 폴더 그대로임') "update: a missing data folder filled, the PC's own Admin untouched, data check passes (exit $($r.Code))"
+
 # ---- 11. The real Setup exe, end to end.# A real runtime installer must never run from this test: the real-exe part needs both runtimes already on this PC.
 $realShared = Join-Path $env:ProgramW6432 'dotnet\shared'
 $runtimesHere = @('Microsoft.NETCore.App', 'Microsoft.WindowsDesktop.App', 'Microsoft.AspNetCore.App' | Where-Object { @(Get-ChildItem -LiteralPath (Join-Path $realShared $_) -Directory -ErrorAction SilentlyContinue | Where-Object Name -match '^11\.\d+\.\d+$').Count }).Count -eq 3

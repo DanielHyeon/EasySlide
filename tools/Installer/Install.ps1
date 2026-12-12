@@ -11,6 +11,10 @@ param(
     [string]$DotnetRoot = '',
     [string]$ShortcutDir = '',
     [string]$RequireUnder = '',
+    # Where the apps keep their settings (%APPDATA%) and the registry keys an earlier install left; a test run (with
+    # -RequireUnder) uses <RequireUnder>\Roaming and no registry unless given.
+    [string]$ProfileRoot = '',
+    [string]$RegistryRoot = 'HKCU:\Software',
     [string[]]$ExtraBlockingProcess = @(),
     [int]$TestFreeSpaceMB = -1
 )
@@ -127,10 +131,14 @@ function Invoke-Install {
         $DotnetRoot = Join-Path $pf 'dotnet'
     }
     if (-not $ShortcutDir) { $ShortcutDir = [Environment]::GetFolderPath('Desktop') }
+    if (-not $ProfileRoot) {
+        if ($RequireUnder) { $ProfileRoot = Join-Path $RequireUnder 'Roaming'; if (-not $PSBoundParameters.ContainsKey('RegistryRoot')) { $RegistryRoot = '' } }
+        else { $ProfileRoot = [Environment]::GetFolderPath('ApplicationData') }
+    }
 
     if ($RequireUnder) {
         # Guard for tests: every place this run may write must lie under the given folder.
-        $check = @($setupDir, $ShortcutDir, $modelsRoot) + @($Apps | ForEach-Object { $targets[$_]; (Join-Path $env:LOCALAPPDATA "${_}DeployBackup") })
+        $check = @($setupDir, $ShortcutDir, $modelsRoot) + @($Apps | ForEach-Object { $targets[$_]; (Join-Path $env:LOCALAPPDATA "${_}DeployBackup"); (Join-Path $ProfileRoot $_) })
         foreach ($p in $check) { if (-not (Test-Under $p $RequireUnder)) { throw "RequireUnder: '$p' is not under '$RequireUnder'; nothing was done" } }
     }
 
@@ -222,6 +230,28 @@ function Invoke-Install {
         Add-Need $need $modelsRoot $modelBytes
     } elseif ($modelFiles.Count) { Say "  인식 모델 (찬양 '자동' 넘김, 악보 가사 띄어쓰기): 이미 있음 - 건너뜀  ($modelsRoot)" }
     $todo = @($Apps | Where-Object { $plan[$_] -ne 'refuse' })
+    # a085: the base data (basedata\<App>\<folder>) goes only into a data folder that is missing; the base settings
+    # (baseprofile\<App>\) only on a PC where neither app nor EasiSlides has left settings (files or registry), so a
+    # PC's own settings and an app's own import of them always win.
+    $seedDirs = @{}
+    foreach ($app in $todo) {
+        # (the package's folders, not its files: an empty data folder such as Media is base data too)
+        $baseDir = Join-Path $pkg "basedata\$app"
+        $have = @(if (Test-Path -LiteralPath $baseDir) { Get-ChildItem -LiteralPath $baseDir | Where-Object { $_.PSIsContainer -and $dataFolders -contains $_.Name } | ForEach-Object Name })
+        $seedDirs[$app] = @($have | Where-Object { -not (Test-Path -LiteralPath (Join-Path $targets[$app] $_)) })
+        if ($seedDirs[$app].Count) {
+            $bytes = [long](@($files | Where-Object { $p = $_[3].Split('\'); $p.Count -gt 3 -and $p[0] -eq 'basedata' -and $p[1] -eq $app -and $seedDirs[$app] -contains $p[2] } | ForEach-Object { [long]$_[2] }) | Measure-Object -Sum).Sum
+            Say "  $app 기본 데이터: 없는 폴더만 채웁니다 ($($seedDirs[$app] -join ', '); 약 $([math]::Ceiling($bytes / 1MB)) MB)"
+            Add-Need $need $targets[$app] $bytes
+        } elseif ($have.Count) { Say "  $app 기본 데이터: 데이터 폴더가 모두 있어 그대로 둡니다" }
+    }
+    $seedProfile = $false
+    if (@($files | Where-Object { $_[3].StartsWith('baseprofile\', [StringComparison]::OrdinalIgnoreCase) }).Count -and $todo.Count) {
+        $earlier = @('Axicultuss', 'Axicultus' | Where-Object { Test-Path -LiteralPath (Join-Path (Join-Path $ProfileRoot $_) 'settings.json') })
+        if ($RegistryRoot) { $earlier += @('Axicultuss', 'Axicultus', 'EasiSlides' | Where-Object { Test-Path -LiteralPath (Join-Path $RegistryRoot $_) } | ForEach-Object { "레지스트리 $_" }) }
+        $seedProfile = -not $earlier.Count
+        if ($seedProfile) { Say "  기본 설정: 이 PC에 설정이 없어 넣습니다 ($ProfileRoot)" } else { Say "  기본 설정: 이 PC의 설정이 있어 그대로 둡니다 ($($earlier -join ', '))" }
+    }
     Say '  설치하는 동안 이 창을 닫지 마세요.'
     Assert-FreeSpace $need
 
@@ -291,7 +321,7 @@ function Invoke-Install {
             if ($clash.Count) { throw "패키지에 데이터 폴더 이름이 있습니다: $($clash -join ', ')" }
             $keepSys = ($srcDirs -contains 'Sys') -and (Test-Path -LiteralPath (Join-Path $dst 'Sys'))
             $copyDirs = @($srcDirs | Where-Object { -not ($keepSys -and $_ -eq 'Sys') })
-            $watch = @($dataFolders); if ($keepSys) { $watch += 'Sys' }
+            $watch = @($dataFolders | Where-Object { $seedDirs[$app] -notcontains $_ }); if ($keepSys) { $watch += 'Sys' }
 
             $before = $null
             if ($plan[$app] -eq 'update') {
@@ -348,6 +378,21 @@ function Invoke-Install {
                 if ($dataOk) { [void]$res.Lines.Add("데이터 폴더 그대로임 ($after)") } else { [void]$res.Lines.Add("데이터 폴더가 바뀌었습니다! ($before -> $after)") }
             }
             if ($diff -or -not $dataOk) { throw '설치 후 확인에서 차이가 발견되었습니다' }
+
+            if ($seedDirs[$app].Count) {
+                Step '기본 데이터 복사 중'
+                foreach ($d in $seedDirs[$app]) { Invoke-Robocopy @((Join-Path $pkg "basedata\$app\$d"), (Join-Path $dst $d), '/E') "기본 데이터($d)" }
+                $sn = 0; $sbad = 0
+                foreach ($key in $hashMap.Keys) {
+                    $p = $key.Split('\')
+                    if ($p.Count -le 3 -or $p[0] -ne 'basedata' -or $p[1] -ne $app -or $seedDirs[$app] -notcontains $p[2]) { continue }
+                    $sn++
+                    $t = Join-Path $dst ($p[2..($p.Count - 1)] -join '\')
+                    if (-not (Test-Path -LiteralPath $t -PathType Leaf) -or (Get-FileSha256 $t) -ne $hashMap[$key]) { $sbad++; Say "  다름: $t" 'Red' }
+                }
+                if ($sbad) { throw "기본 데이터 확인에서 다른 파일 $sbad 개" }
+                [void]$res.Lines.Add("기본 데이터 넣음 ($($seedDirs[$app] -join ', '); 파일 $sn 개, SHA-256 확인)")
+            }
             $changing = $false
 
             $exeItem = Get-Item -LiteralPath (Join-Path $dst "$app.exe")
@@ -373,7 +418,8 @@ function Invoke-Install {
                         [void]$res.Lines.Add("바로가기 만듦: $lnk")
                     } catch { [void]$res.Lines.Add("바로가기를 만들지 못했습니다 ($($_.Exception.Message)). $($exeItem.FullName) 을 직접 실행하세요") }
                 }
-                if ($app -eq 'Axicultuss') { [void]$res.Lines.Add("주의: 찬양/성경 데이터는 들어 있지 않습니다. 쓰던 PC의 C:\Axicultuss 에서 데이터 폴더($($dataFolders -join ', '))를 $dst 로 복사하세요. Admin\Database 가 없으면 프로그램이 데이터베이스를 열 수 없습니다") }
+                if ($app -eq 'Axicultuss' -and -not @($files | Where-Object { $_[3].StartsWith('basedata\', [StringComparison]::OrdinalIgnoreCase) }).Count) { [void]$res.Lines.Add("주의: 찬양/성경 데이터는 들어 있지 않습니다. 쓰던 PC의 C:\Axicultuss 에서 데이터 폴더($($dataFolders -join ', '))를 $dst 로 복사하세요. Admin\Database 가 없으면 프로그램이 데이터베이스를 열 수 없습니다") }
+                if ($seedDirs[$app].Count) { [void]$res.Lines.Add("기본 데이터는 설치 파일을 만든 때의 것입니다. 쓰던 PC의 최신 찬양/예배 순서가 필요하면 그 PC의 $dst 데이터 폴더를 복사해 덮어쓰세요") }
                 [void]$res.Lines.Add("되돌리기: $dst 폴더와 바로가기를 지우면 됩니다")
             }
         } catch {
@@ -406,6 +452,30 @@ function Invoke-Install {
                 }
             }
         }
+    }
+
+    # ---- Base settings (a085): each file only where none is; the install folders' place written into it.
+    $profileLines = New-Object Collections.ArrayList
+    $profileError = $null
+    if ($seedProfile) {
+        $tokens = @{ '{{AXICULTUSS}}' = $targets['Axicultuss']; '{{AXICULTUS}}' = $targets['Axicultus'] }
+        try {
+            foreach ($app in @($results | Where-Object { $_.Status -eq '새로 설치됨' -or $_.Status -eq '업데이트 완료' } | ForEach-Object { $_.App })) {
+                $dir = Join-Path $ProfileRoot $app
+                $n = 0
+                foreach ($m in @($files | Where-Object { $_[3].StartsWith("baseprofile\$app\", [StringComparison]::OrdinalIgnoreCase) })) {
+                    $t = Join-Path $dir $m[3].Substring("baseprofile\$app\".Length)
+                    if (Test-Path -LiteralPath $t) { continue }
+                    $text = [IO.File]::ReadAllText((Join-Path $pkg $m[3]), [Text.Encoding]::UTF8)
+                    # (JSON text: a path's backslashes are written doubled)
+                    foreach ($k in $tokens.Keys) { $text = $text.Replace($k, $tokens[$k].TrimEnd('\').Replace('\', '\\')) }
+                    [void][IO.Directory]::CreateDirectory((Split-Path -Parent $t))
+                    [IO.File]::WriteAllText($t, $text, (New-Object Text.UTF8Encoding($false)))
+                    $n++
+                }
+                if ($n) { [void]$profileLines.Add("$app : 설정 파일 $n 개 ($dir)") }
+            }
+        } catch { $profileError = "$($_.Exception.Message)" }
     }
 
     # ---- Models: each file arrives whole and checked beside the user's other app data, or not at all.
@@ -445,8 +515,10 @@ function Invoke-Install {
     }
     elseif ($modelDone) { Say "[완료] 인식 모델: 파일 $modelDone 개 복사  ($modelsRoot)" 'Green' }
     elseif ($modelFiles.Count) { Say '[확인] 인식 모델은 이미 있었습니다' }
+    if ($profileError) { Say "[실패] 기본 설정: $profileError" 'Red'; Say '    프로그램은 설정 없이도 시작하며, 처음 실행할 때 기본값으로 설정을 만듭니다.' }
+    elseif ($profileLines.Count) { Say '[완료] 기본 설정 넣음 (OBS 비밀번호와 PC마다 다른 경로는 빼고 넣었습니다. 처음 실행한 뒤 확인해 주세요)' 'Green'; foreach ($l in $profileLines) { Say "    $l" } }
     $okCount = @($results | Where-Object { $_.Status -eq '업데이트 완료' -or $_.Status -eq '새로 설치됨' }).Count
-    if ($okCount -eq $Apps.Count -and -not $runtimeError -and -not $modelError) { $script:exitCode = 0; Say '모두 성공했습니다.' 'Green' } else { Say '성공하지 못한 항목이 있습니다. 위 내용을 확인해 주세요.' 'Red' }
+    if ($okCount -eq $Apps.Count -and -not $runtimeError -and -not $modelError -and -not $profileError) { $script:exitCode = 0; Say '모두 성공했습니다.' 'Green' } else { Say '성공하지 못한 항목이 있습니다. 위 내용을 확인해 주세요.' 'Red' }
 }
 
 try { Invoke-Install } catch {
