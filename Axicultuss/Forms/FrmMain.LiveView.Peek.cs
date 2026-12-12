@@ -35,10 +35,10 @@ public partial class FrmMain
         splitContainerMain.Panel2.Resize += (_, _) => { if (PeekOpen) Guard("close the peek", () => ClosePeek()); };
     }
 
-    // The rail's title toggles the peek; a tab button opens it on its tab (or moves it there).
+    // The rail's title toggles the peek; a tab button opens it on its tab (or moves it there), and a086: closes it on its own tab.
     private void ToggleSettingsPeek(RadioButton tab)
     {
-        if (_peek == PeekPane.Settings && tab == null)
+        if (_peek == PeekPane.Settings && (tab == null || tab.Checked))
         {
             ClosePeek();
             return;

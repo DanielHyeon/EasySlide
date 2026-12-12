@@ -123,6 +123,7 @@ public partial class MainWindow : Window
         Loaded += StartObsControl;
         Loaded += StartAtem; // the ATEM camera buttons (MainWindow.Atem.cs)
         Loaded += LiveView_Loaded; // the preview pane's saved collapsed state (MainWindow.LiveView.cs)
+        Loaded += (_, _) => WatchSourceTabs();
     }
 
     // 창 런처(§7.4) — 명령 팔레트(⌘K)가 분리 창을 열 수 있도록 레지스트리에 등록.
@@ -1362,6 +1363,25 @@ public partial class MainWindow : Window
     private static bool IsTextInputFocused()
         => Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase
             or System.Windows.Controls.ComboBox { IsEditable: true };
+
+    // a086: the six source tabs share the strip's width, as FrmMain's (FitSourceTabs; operator 2026-12-13: too narrow to hit).
+    // A strip too narrow for the longest name: each tab its name's width again, in rows (a044).
+    private void WatchSourceTabs()
+    {
+        LeftBrowserTabs.SizeChanged += (_, _) => FitSourceTabs();
+        foreach (var tab in LeftBrowserTabs.Items.OfType<TabItem>())
+            if (tab.Header is FrameworkElement header) header.SizeChanged += (_, _) => FitSourceTabs(); // (another language)
+        FitSourceTabs();
+    }
+
+    private void FitSourceTabs()
+    {
+        var tabs = LeftBrowserTabs.Items.OfType<TabItem>().Where(tab => tab.Visibility == Visibility.Visible).ToArray();
+        if (tabs.Length == 0 || LeftBrowserTabs.ActualWidth <= 0) return;
+        double share = Math.Floor((LeftBrowserTabs.ActualWidth - 2) / tabs.Length); // (the strip's side borders)
+        double longest = tabs.Max(tab => (tab.Header as FrameworkElement)?.DesiredSize.Width ?? 0) + tabs[0].Padding.Left + tabs[0].Padding.Right + 2;
+        foreach (var tab in tabs) tab.Width = share >= longest ? share : double.NaN;
+    }
 
     // 라이브러리 탭을 처음 선택할 때 한 번 자동 로드(시작 비용 회피 — 시작 시점엔 DB 를 읽지 않음).
     private async void LeftBrowserTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
