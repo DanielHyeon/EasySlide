@@ -207,6 +207,7 @@ public partial class FrmMain : ICaptionCommands
         _captionTabHost!.Child = tab;
         _captionConsole = console;
         PlaceAtemRow(); // a081: on the strip's line
+        Guard("the output buttons on the caption strip", PlaceOutputButtons); // a082: so are the live header's buttons
         ShowCaptionColumn(focus: false);
     }
 
@@ -271,6 +272,7 @@ public partial class FrmMain : ICaptionCommands
         if (_captionTabHost != null) _captionTabHost.Child = null;
         _captionConsole = null;
         Guard("ATEM: the row back in its own place", PlaceAtemRow); // (a new strip takes it again)
+        Guard("the output buttons back in the live header", PlaceOutputButtons);
         if (!planChanged || _captionsEnded) return;
         BeginInvoke(() =>
         {
@@ -346,6 +348,7 @@ public partial class FrmMain : ICaptionCommands
             splitContainerOutput.Visible = true;
         }));
         Guard("ATEM: the row back in its own place", PlaceAtemRow);
+        Guard("the output buttons back in the live header", PlaceOutputButtons);
         FitOutputPictureIfPending(); // (a fit left while the tab hid the column)
         SetNextSlidesTabStop(true);
         if (_atem is { } atem) Guard("ATEM: show the row's status dot", () => atem.Row.StatusDotShown = true); // (no tab, no chip)

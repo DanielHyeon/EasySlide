@@ -20,9 +20,16 @@ public partial class MainWindow
     private CancellationTokenSource? _cameraChange, _micChange;
     private bool _liveDevicesClosed, _wasShowRunning;
 
+    // a082: the camera button's right click (its click turns the camera on or off).
+    private void OutputCameraChoice_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        OutputDevice_Click(sender, e);
+    }
+
     private async void OutputDevice_Click(object sender, RoutedEventArgs e)
     {
-        var button = (Button)sender;
+        var button = (ButtonBase)sender;
         bool camera = button == OutputCameraDeviceButton;
         _liveDeviceMenu?.IsOpen = false;
         var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom };
@@ -93,7 +100,7 @@ public partial class MainWindow
         catch (Exception ex) { menu.Items.Clear(); menu.Items.Add(Hint(ex.Message)); }
     }
 
-    private async Task PopulateObsInputsAsync(ItemsControl menu, Button button, bool camera, CancellationToken ct)
+    private async Task PopulateObsInputsAsync(ItemsControl menu, ButtonBase button, bool camera, CancellationToken ct)
     {
         var connection = _services.GetRequiredService<ObsOperator>().Connection;
         if (connection?.IsIdentified != true)
@@ -129,7 +136,7 @@ public partial class MainWindow
         if (inputs.Length == 0) menu.Items.Add(Hint(UiText.Get("MainWindow", camera ? "AddObsVideoSource" : "AddObsAudioSource")));
     }
 
-    private async Task PopulateSpeakersAsync(MenuItem venue, Button button, CancellationToken ct)
+    private async Task PopulateSpeakersAsync(MenuItem venue, ButtonBase button, CancellationToken ct)
     {
         var (Speakers, Mics) = await Task.Run(() => (Speakers: DeviceCheckBackend.Speakers(), Mics: _liveDeviceCatalog.Microphones()), ct);
         ct.ThrowIfCancellationRequested();
@@ -165,7 +172,7 @@ public partial class MainWindow
         };
     }
 
-    private void AddChoice(ItemsControl parent, string name, bool selected, Button button, Func<CancellationToken, Task<string>> apply)
+    private void AddChoice(ItemsControl parent, string name, bool selected, ButtonBase button, Func<CancellationToken, Task<string>> apply)
     {
         var item = new MenuItem { Header = name, IsChecked = selected };
         item.Click += async (_, _) =>

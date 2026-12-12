@@ -78,7 +78,9 @@ internal static partial class Program
         void Must(bool ok, string fault) { if (!ok) faults.Add(fault); }
         string word = UiText.Get("MainWindow", hidden ? "LivePictureShow" : "LivePictureHide");
         var control = Part<Button>("livePictureButton");
-        Must(band.Contains(button) && title.Right <= button.Left + .2 && button.Right <= icons.Left + .2 && title.Width > 30, $"the button {button} between the title {title} and the icons {icons} in {band}");
+        // (a082: the icons on the caption strip's line while there is one: the button at the band's end then)
+        double end = band.Contains(icons) ? icons.Left : band.Right;
+        Must(band.Contains(button) && title.Right <= button.Left + .2 && button.Right <= end + .2 && title.Width > 30, $"the button {button} between the title {title} and the icons {icons} in {band}");
         Must(Equals(control.ToolTip, word) && AutomationProperties.GetName(control) == word && Part<TextBlock>("livePictureMark").Text == (hidden ? "▸" : "▾"), $"the button says '{control.ToolTip}' {Part<TextBlock>("livePictureMark").Text}");
         Must(Part<FrameworkElement>("ClassicOutputHolder").IsVisible != hidden && Part<FrameworkElement>("OutputSplitter").IsVisible != hidden, "the picture and its splitter");
         Must(Part<FrameworkElement>("ClassicOutputBottomStrip").IsVisible, "the button row under the list");

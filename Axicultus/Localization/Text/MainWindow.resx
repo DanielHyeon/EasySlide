@@ -216,7 +216,7 @@
   <data name="NextItem" xml:space="preserve"><value>Next item</value></data>
   <data name="PreviousSlide" xml:space="preserve"><value>Previous slide</value></data>
   <data name="NextSlide" xml:space="preserve"><value>Next slide</value></data>
-  <data name="ChooseCameraTip" xml:space="preserve"><value>Choose the output camera</value></data>
+  <data name="CameraToggleTip" xml:space="preserve"><value>Turns the webcam on or off on the output screen (Ctrl+Shift+C); right-click to choose the camera</value></data>
   <data name="ChooseMicTip" xml:space="preserve"><value>Choose the output microphone and destination</value></data>
   <data name="BlackScreen" xml:space="preserve"><value>Black screen</value></data>
   <data name="ClearScreen" xml:space="preserve"><value>Clear screen</value></data>

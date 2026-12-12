@@ -4119,6 +4119,7 @@ public partial class MainWindow : Window
         CaptionStripHost.Visibility = Visibility.Visible;
         _captionConsole = console;
         PlaceAtemRow(); // a081: on the strip's line
+        PlaceOutputButtons(); // a082: so are the live header's output buttons
         ShowOutputColumnTab(focus: false);
         return console;
     }
@@ -4147,6 +4148,7 @@ public partial class MainWindow : Window
         CaptionHost.Content = CaptionStripHost.Content = null;
         _captionConsole = null;
         PlaceAtemRow(); // a081: back in its own row (a new strip takes it again)
+        PlaceOutputButtons(); // a082: back in the live header
         if (planChanged) Dispatcher.InvokeAsync(() =>
         {
             if (_captionConsole != null || !IsLoaded) return;

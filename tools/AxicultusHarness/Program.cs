@@ -164,6 +164,7 @@ internal static partial class Program
         ["pptown"] = PptOwn,
         ["pptcaption"] = PptCaption,
         ["captiontab"] = CaptionTabPhase,
+        ["livecam"] = LiveCamPhase,
         ["liveview"] = LiveViewPhase,
         ["paging"] = PagingPhase,
         ["ppttext"] = PptText,

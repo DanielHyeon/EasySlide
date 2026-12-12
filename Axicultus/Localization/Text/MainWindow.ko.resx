@@ -216,7 +216,7 @@
   <data name="NextItem" xml:space="preserve"><value>다음 항목</value></data>
   <data name="PreviousSlide" xml:space="preserve"><value>이전 슬라이드</value></data>
   <data name="NextSlide" xml:space="preserve"><value>다음 슬라이드</value></data>
-  <data name="ChooseCameraTip" xml:space="preserve"><value>송출 카메라 선택</value></data>
+  <data name="CameraToggleTip" xml:space="preserve"><value>송출 화면의 웹캠 켜기/끄기 (Ctrl+Shift+C) · 오른쪽 클릭: 카메라 선택</value></data>
   <data name="ChooseMicTip" xml:space="preserve"><value>송출 마이크와 목적지 선택</value></data>
   <data name="BlackScreen" xml:space="preserve"><value>검은 화면</value></data>
   <data name="ClearScreen" xml:space="preserve"><value>화면 비우기</value></data>

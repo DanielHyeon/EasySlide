@@ -5935,10 +5935,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return $"{region1}{Environment.NewLine}{Environment.NewLine}{region2}";
     }
 
+    /// <summary>a082: the live camera is on the output (the camera switches are lit; Ctrl+Shift+C turns it off).</summary>
+    public bool IsOutputCameraOn => Media.MediaType == "Live Camera" && Media.State != MediaPlaybackState.Failed;
+
     [RelayCommand]
     private void ToggleOutputCamera()
     {
-        if (Media.MediaType == "Live Camera" && Media.State != MediaPlaybackState.Failed)
+        if (IsOutputCameraOn)
         {
             Media.Unload();
             return;
@@ -7023,6 +7026,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void OnMediaPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(Media.MediaType) or nameof(Media.State)) OnPropertyChanged(nameof(IsOutputCameraOn));
         if (e.PropertyName == nameof(Media.State)) CloseOutputCommand.NotifyCanExecuteChanged();
         // Media that plays is not replaced by a list selection (ApplySelectedItemContentAsync). Once it is stopped
         // outside a show, the transport belongs to the selected row again; in a show it stays with the live item.
