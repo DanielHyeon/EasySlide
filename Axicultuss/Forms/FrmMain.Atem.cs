@@ -10,8 +10,8 @@ using Sw = System.Windows;
 namespace Axicultus;
 
 /// <summary>
-/// The ATEM camera buttons (a052): the shared Axicultus.Atem row (WPF, in an ElementHost) docked over the output column,
-/// under the caption strip, there whether or not the captions started. The row and its connection never take the main
+/// The ATEM camera buttons (a052): the shared Axicultus.Atem row (WPF) on the caption strip's line (a081), or while there is
+/// no strip in an ElementHost docked over the output column, there whether or not the captions started. The row and its connection never take the main
 /// form down: the switch logs its own failures under "ATEM", and its start here is guarded.
 /// </summary>
 public partial class FrmMain
@@ -53,18 +53,15 @@ public partial class FrmMain
             // (a click on the row leaves the keyboard where it was: its buttons take no focus)
             // While the settings window is the active window its keys are its own (Down on a choice, Esc), not the hooks'.
             _globalShortcuts.InAtemSettings = () => atem.SettingsWindow is { IsActive: true };
-            var row = _atemHost = new ElementHost { Name = "atemHost", Dock = DockStyle.Top, Height = 0, TabStop = false, Child = atem.Row };
+            var row = _atemHost = new ElementHost { Name = "atemHost", Dock = DockStyle.Top, Height = 0, TabStop = false };
             KeepingOutputSplit(() =>
             {
                 column.Controls.Add(row);
                 KeepUnderStrip(column, row);
                 // (the caption strip comes later, once OBS's settings are read)
                 column.ControlAdded += (_, _) => Guard("ATEM: keep the row under the caption strip", () => KeepUnderStrip(column, row));
-                // the height at once from its WPF content, as the strip's (FitStripHost)
-                atem.Row.Measure(new Sw.Size(double.PositiveInfinity, double.PositiveInfinity));
-                row.Height = (int)Math.Ceiling(atem.Row.DesiredSize.Height * DeviceDpi / 96.0);
-                column.PerformLayout();
             });
+            PlaceAtemRow();
             WriteDebugLog($"ATEM: the camera row was made in {watch.ElapsedMilliseconds} ms"); // (the start-up's cost of WPF's first load)
         }
         catch (Exception error) // nothing of it is left half made
@@ -82,6 +79,37 @@ public partial class FrmMain
                 }));
             (_atem, _atemHost) = (null, null);
         }
+    }
+
+    // The caption strip that holds the ATEM row, if one does.
+    private CaptionTabStrip? _atemStrip;
+
+    // a081: the ATEM row on the caption strip's line (the live and caption tabs') while there is a strip, else in its own row
+    // (atemHost, 0 high while the strip has it). Called when the row is made and when a strip comes or goes.
+    private void PlaceAtemRow()
+    {
+        if (_atem is not { } atem || _atemHost is not { } host) return;
+        var strip = _captionStripHost != null ? _captionConsole?.Strip : null; // (StopCaptions: the strip went with its host)
+        KeepingOutputSplit(() =>
+        {
+            if (_atemStrip != null && _atemStrip != strip) _atemStrip.Atem = null;
+            host.Child = null;
+            if (strip != null)
+            {
+                strip.Atem = atem.Row;
+                host.Height = 0;
+                if (_captionStripHost != null) FitStripHost();
+            }
+            else
+            {
+                host.Child = atem.Row;
+                // the height at once from its WPF content, as the strip's (FitStripHost)
+                atem.Row.Measure(new Sw.Size(double.PositiveInfinity, double.PositiveInfinity));
+                host.Height = (int)Math.Ceiling(atem.Row.DesiredSize.Height * DeviceDpi / 96.0);
+            }
+            _atemStrip = strip;
+            splitContainer2.Panel2.PerformLayout();
+        });
     }
 
     // Docked from the back: the caption strip (when there is one) first, then this row, then what fills the column.

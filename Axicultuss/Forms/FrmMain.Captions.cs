@@ -192,14 +192,21 @@ public partial class FrmMain : ICaptionCommands
         console.Strip.CaptionTab.IsChecked = captionTab;
         console.Strip.LiveTab.Checked += (_, _) => ShowCaptionColumn();
         console.Strip.CaptionTab.Checked += (_, _) => ShowCaptionColumn();
-        // A click on the strip leaves the keyboard with the tab shown (as the WPF app does).
+        // A click on the strip leaves the keyboard with the tab shown (as the WPF app does); not the ATEM row's (a081): a
+        // click on a camera leaves the keyboard where it was.
         console.Strip.AddHandler(Sw.Controls.Primitives.ButtonBase.ClickEvent,
-            new Sw.RoutedEventHandler((_, _) => BeginInvoke(FocusCaptionColumn)));
+            new Sw.RoutedEventHandler((_, e) => { if (!console.Strip.InAtem(e.OriginalSource)) BeginInvoke(FocusCaptionColumn); }));
+        // a081: the ATEM row on its line or under the tabs: the strip's host as high as the strip.
+        console.Strip.LinesChanged += () => Guard("fit the caption strip", () =>
+        {
+            if (_captionConsole == console && _captionStripHost != null) KeepingOutputSplit(FitStripHost);
+        });
         var tab = new Sw.Controls.Border { Child = console };
         tab.PreviewKeyDown += CaptionTabKey;
         _captionStripHost!.Child = console.Strip;
         _captionTabHost!.Child = tab;
         _captionConsole = console;
+        PlaceAtemRow(); // a081: on the strip's line
         ShowCaptionColumn(focus: false);
     }
 
@@ -263,6 +270,7 @@ public partial class FrmMain : ICaptionCommands
         if (_captionStripHost != null) _captionStripHost.Child = null;
         if (_captionTabHost != null) _captionTabHost.Child = null;
         _captionConsole = null;
+        Guard("ATEM: the row back in its own place", PlaceAtemRow); // (a new strip takes it again)
         if (!planChanged || _captionsEnded) return;
         BeginInvoke(() =>
         {
@@ -337,6 +345,7 @@ public partial class FrmMain : ICaptionCommands
             _captionStripHost = _captionTabHost = null;
             splitContainerOutput.Visible = true;
         }));
+        Guard("ATEM: the row back in its own place", PlaceAtemRow);
         FitOutputPictureIfPending(); // (a fit left while the tab hid the column)
         SetNextSlidesTabStop(true);
         if (_atem is { } atem) Guard("ATEM: show the row's status dot", () => atem.Row.StatusDotShown = true); // (no tab, no chip)

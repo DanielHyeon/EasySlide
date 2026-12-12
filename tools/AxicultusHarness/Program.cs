@@ -1553,18 +1553,22 @@ internal static partial class Program
             await A077SlidesRowOn(); // (off by default since a077)
             await CaptionTabNextSlides(console, captions, slidesRow, Check);
 
-            // a052: the ATEM camera buttons, not used in the copy (no atem.json): the row under the strip, its four cameras
+            // a052: the ATEM camera buttons, not used in the copy (no atem.json): a081: the row on the strip's line, right of the
+            // tabs, its four cameras
             // off, only its settings button on. Nothing here presses one or opens the settings window.
             Ctx("captiontab atem");
             {
                 var row = _main.Atem?.Row;
-                var column = (FrameworkElement)_main.FindName("OutputColumnHost");
-                double stripBottom = console.Strip.TranslatePoint(new Point(0, 0), column).Y + console.Strip.ActualHeight;
-                bool under = row != null && Math.Abs(row.TranslatePoint(new Point(0, 0), column).Y - stripBottom) < 1;
+                var strip = console.Strip;
+                Point rowAt = row?.TranslatePoint(new Point(0, 0), strip) ?? default, tabAt = strip.CaptionTab.TranslatePoint(new Point(0, 0), strip);
+                double stripBottom = strip.ActualHeight;
+                bool under = row != null && ReferenceEquals(strip.Atem, row) && rowAt.X >= tabAt.X + strip.CaptionTab.ActualWidth
+                    && rowAt.Y < tabAt.Y + strip.CaptionTab.ActualHeight && rowAt.Y + row.ActualHeight <= stripBottom + .5
+                    && _main.FindName("AtemHost") is ContentControl { Content: null };
                 string folder = Path.GetDirectoryName(Path.GetFullPath(_sp.GetRequiredService<SettingsServiceOptions>().SettingsFilePath))!;
                 Check(row is { IsVisible: true } && under && Enumerable.Range(1, 4).All(n => !row.Camera(n).IsEnabled) && row.SettingsButton.IsEnabled
                         && !File.Exists(Path.Combine(folder, Axicultus.Atem.AtemSettings.FileName)),
-                    $"the ATEM camera row is under the caption strip (strip bottom {stripBottom:0.#}, row {row?.ActualWidth:0.#}x{row?.ActualHeight:0.#} DIP), " +
+                    $"the ATEM camera row is on the caption strip's line right of the tabs (strip {strip.ActualWidth:0.#}x{stripBottom:0.#}, tabs to {tabAt.X + strip.CaptionTab.ActualWidth:0.#}, row at {rowAt.X:0.#},{rowAt.Y:0.#} {row?.ActualWidth:0.#}x{row?.ActualHeight:0.#} DIP), " +
                     $"cameras '{string.Join("|", Enumerable.Range(1, 4).Select(n => row?.Camera(n).Content))}' all off, settings on, no atem.json in the copy: '{row?.StatusDot.ToolTip}'");
                 SaveWindowPicture(_main, "captiontab-atem.png");
             }

@@ -4111,12 +4111,14 @@ public partial class MainWindow : Window
         console.Strip.LiveTab.Checked += (_, _) => ShowOutputColumnTab();
         console.Strip.CaptionTab.Checked += (_, _) => ShowOutputColumnTab();
         // A click on the strip leaves the keyboard with the tab shown (a tab or the switch keeping it would take Space).
+        // (not the ATEM row's: a click on a camera leaves the keyboard where it was)
         console.Strip.AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent,
-            new RoutedEventHandler((_, _) => Dispatcher.InvokeAsync(FocusOutputColumn, DispatcherPriority.Input)));
+            new RoutedEventHandler((_, e) => { if (!console.Strip.InAtem(e.OriginalSource)) Dispatcher.InvokeAsync(FocusOutputColumn, DispatcherPriority.Input); }));
         CaptionStripHost.Content = console.Strip;
         CaptionHost.Content = console;
         CaptionStripHost.Visibility = Visibility.Visible;
         _captionConsole = console;
+        PlaceAtemRow(); // a081: on the strip's line
         ShowOutputColumnTab(focus: false);
         return console;
     }
@@ -4144,6 +4146,7 @@ public partial class MainWindow : Window
         bool keyboard = _captionConsole?.IsKeyboardFocusWithin == true; // (else Space would go to the main window's next)
         CaptionHost.Content = CaptionStripHost.Content = null;
         _captionConsole = null;
+        PlaceAtemRow(); // a081: back in its own row (a new strip takes it again)
         if (planChanged) Dispatcher.InvokeAsync(() =>
         {
             if (_captionConsole != null || !IsLoaded) return;
