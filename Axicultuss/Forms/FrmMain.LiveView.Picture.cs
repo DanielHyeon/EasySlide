@@ -90,7 +90,7 @@ public partial class FrmMain
         var split = splitContainerOutput;
         bool keyboardInList = flowLayoutOutputLyrics.ContainsFocus;
         Control inRows = Control.FromChildHandle(GetFocus()) is { } focused && (Within(focused, panel2) || Within(focused, panel8)) ? focused : null;
-        int lyrics = LyricsHeightShown();
+        int lyrics = LyricsHeightShown(), set = -1;
         split.SuspendLayout();
         try
         {
@@ -99,7 +99,7 @@ public partial class FrmMain
                 split.Panel2Collapsed = false;
                 PlaceLiveRows(split.Panel2, DockStyle.Top, panel8, panel2);
                 int most = split.Height - split.SplitterWidth - split.Panel2MinSize;
-                if (most >= split.Panel1MinSize) split.SplitterDistance = Math.Clamp(lyrics, split.Panel1MinSize, most);
+                if (most >= split.Panel1MinSize) split.SplitterDistance = set = Math.Clamp(lyrics, split.Panel1MinSize, most);
             }
             else
             {
@@ -110,6 +110,8 @@ public partial class FrmMain
             }
         }
         finally { split.ResumeLayout(true); }
+        // The layout scales the distance by the container's own ratio, floored: 113 of 1096 came back 112, one less a press.
+        if (set >= 0 && split.SplitterDistance != set) split.SplitterDistance = set;
         inRows?.Focus(); // (a moved row loses the keyboard)
         DrawLivePictureButton();
         if (shown) FitOutputPictureIfPending(); // (a fit asked for while it was hidden)
