@@ -14,7 +14,7 @@ namespace Axicultus.Wpf.Captions;
 
 /// <summary>Image is a JPEG data URL of a score half shown instead of the text.</summary>
 public sealed record PublishedCaption(long Revision, string Text, string Color = CaptionStyle.DefaultColor, bool Box = true, string? Image = null, int Lines = 3,
-    double ScoreHeight = .27);
+    double ScoreHeight = .22);
 public sealed record CaptionTake(DateTimeOffset Time, string Text);
 /// <summary>
 /// The caption console's kept choices: look and destinations (Camera is the output screen's camera caption, Obs
@@ -73,7 +73,7 @@ public sealed record CaptionStyle(string Color = CaptionStyle.DefaultColor, bool
     }
 
     /// <summary>Most of the screen height a score row may take: small, medium, large.</summary>
-    public static double ScoreHeight(int score) => score switch { 0 => .18, 2 => .42, _ => .27 };
+    public static double ScoreHeight(int score) => score switch { 0 => .18, 2 => .42, _ => .22 };
 }
 
 /// <summary>All mutations run on the operator Dispatcher. Remote observers receive only published text.</summary>

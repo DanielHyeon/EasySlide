@@ -172,9 +172,9 @@ internal static class ScoreLayout
     }
 
     /// <summary>
-    /// The deck's row size from its slides' rows (each slide's <see cref="Measure"/>): on each side the 90th percentile
-    /// of the reach when there are 10 rows or more, else the median, so one row's title or high notes do not make every
-    /// row taller.
+    /// The deck's row size from its slides' rows (each slide's <see cref="Measure"/>): on each side the median of the
+    /// reach (the upper one of two), so the rows that reach farther (a title, high notes, a second verse) do not put
+    /// white on every row; those rows come out taller than the rest.
     /// </summary>
     internal static RowExtent Target(IEnumerable<RowExtent[]> slides)
     {
@@ -182,8 +182,7 @@ internal static class ScoreLayout
         static double Typical(double[] values)
         {
             Array.Sort(values);
-            int n = values.Length;
-            return n == 0 ? 0 : n >= 10 ? values[(int)Math.Ceiling(0.9 * n) - 1] : (values[(n - 1) / 2] + values[n / 2]) / 2;
+            return values.Length == 0 ? 0 : values[values.Length / 2];
         }
         return new(Typical([.. rows.Select(r => r.Up)]), Typical([.. rows.Select(r => r.Down)]));
     }

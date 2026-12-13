@@ -1087,7 +1087,7 @@ public sealed partial class CaptionConsoleTests
                 Assert.Equal(3, session.CaptionLines);
                 session.CaptionLines = 2;
                 Assert.Equal(2, sent[^1].Lines); // the OBS page sizes its area from it
-                Assert.Equal(.27, sent[^1].ScoreHeight); // the medium score size by default
+                Assert.Equal(.22, sent[^1].ScoreHeight); // the medium score size by default
                 session.ScoreSize = 0;
                 Assert.Equal(.18, sent[^1].ScoreHeight);
             }
