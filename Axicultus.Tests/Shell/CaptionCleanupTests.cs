@@ -159,16 +159,21 @@ public sealed partial class CaptionConsoleTests
     {
         Assert.False(session.Style.LookOpen);
         Assert.Equal(Visibility.Collapsed, console.LookRow.Visibility);
-        Assert.Equal(string.Join(" · ", CaptionText.Get("CaptionConsole", $"Lines{session.CaptionLines}"),
-            CaptionText.Get("CaptionConsole", session.ScoreSize switch { 0 => "Small", 2 => "Large", _ => "Medium" })),
-            string.Join(" · ", console.LookSummary.Text.Split(" · ").Take(2)));
+        // a087: the fold holds the source and the destinations too: the line starts with the source, then the look
+        Assert.StartsWith($"{(console.ScreenMode.IsChecked == true ? console.ScreenMode : console.DirectMode).Content} · ", console.LookSummary.Text);
+        Assert.Contains(" · " + string.Join(" · ", CaptionText.Get("CaptionConsole", $"Lines{session.CaptionLines}"),
+            CaptionText.Get("CaptionConsole", session.ScoreSize switch { 0 => "Small", 2 => "Large", _ => "Medium" })) + " · ", console.LookSummary.Text);
+        Assert.False(console.SettingsButton.IsVisible || console.ToObs.IsVisible); // (closed: not in the way during the service)
         ((System.Windows.Automation.Provider.IToggleProvider)new System.Windows.Automation.Peers.ToggleButtonAutomationPeer(console.LookToggle)).Toggle();
         await Pump(console, 100);
         Assert.True(session.Style.LookOpen);
         Assert.Equal(Visibility.Visible, console.LookRow.Visibility);
         session.CaptionLines = 2;
         await Pump(console, 100);
-        Assert.StartsWith(CaptionText.Get("CaptionConsole", "Lines2") + " · ", console.LookSummary.Text);
+        Assert.Contains(" · " + CaptionText.Get("CaptionConsole", "Lines2") + " · ", console.LookSummary.Text);
+        Assert.True(console.SettingsButton.IsVisible && console.ToObs.IsVisible);
+        console.DirectMode.IsChecked = true; // the source is on the line
+        Assert.StartsWith($"{console.DirectMode.Content} · ", console.LookSummary.Text);
     });
 
     // a077: the chips: OBS grey before it is set up, with its fix; a chip's click shows its details and fixes.
@@ -322,8 +327,9 @@ public sealed partial class CaptionConsoleTests
     [InlineData("en-US", 339)]
     [InlineData("ko-KR", 300)] // the tab's own least width, in the WPF app
     [InlineData("en-US", 300)]
-    public Task TheDisplaysShowTheirWholeTextAtTheLeastWidth(string language, double width) => FakeCaptionHost.WithConsole(async (console, _, _, _) =>
+    public Task TheDisplaysShowTheirWholeTextAtTheLeastWidth(string language, double width) => FakeCaptionHost.WithConsole(async (console, session, _, _) =>
     {
+        session.SetStyle(session.Style with { LookOpen = true }); // (a087: they are in the settings fold)
         SizeAsWindow(console, width + 16, 600);
         await Pump(console, 300);
         foreach (var choice in new[] { console.AutoShow, console.TextOnly, console.ScoreOnly, console.ScoreAndText, console.ScreenMode, console.DirectMode })

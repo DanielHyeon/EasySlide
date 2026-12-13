@@ -64,6 +64,12 @@
     <SolidColorBrush x:Key="Brush.Bar.Secondary" Color="{StaticResource Color.Bar.Secondary}" />
     <SolidColorBrush x:Key="Brush.Live.OnBar" Color="{StaticResource Color.Live.OnBar}" />
 
+    <!-- a087: the worship list's "live" badge, soft (see the other file): its text on it 10:1. -->
+    <Color x:Key="Color.Live.Soft">#450A0A</Color>
+    <Color x:Key="Color.Live.OnSoft">#FECACA</Color>
+    <SolidColorBrush x:Key="Brush.Live.Soft" Color="{StaticResource Color.Live.Soft}" />
+    <SolidColorBrush x:Key="Brush.Live.OnSoft" Color="{StaticResource Color.Live.OnSoft}" />
+
     <!-- Status — 다크 변형 -->
     <Color x:Key="Color.Status.Success">#22C55E</Color>
     <Color x:Key="Color.Status.Warning">#F59E0B</Color>

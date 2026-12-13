@@ -436,7 +436,7 @@ public partial class CaptionConsole
             + 1; // (1: layout rounding)
         double source = DirectMode.IsChecked == true
             ? Draft.MinHeight + TakeButton.ActualHeight + TakeButton.Margin.Top + InstantRow.ActualHeight + InstantRow.Margin.Top
-            : ShowRow.ActualHeight + StepsLabel.ActualHeight + StepsLabel.Margin.Top + StepArea.Margin.Top + StepStrip.MinHeight;
+            : StepsLabel.ActualHeight + StepsLabel.Margin.Top + StepArea.Margin.Top + StepStrip.MinHeight;
         static double Fixed(Grid grid) => grid.RowDefinitions.Where(row => !row.Height.IsStar).Sum(row => row.ActualHeight);
         double upper = Fixed(Upper) + SourceArea.Margin.Top + source;
         UpperRow.MinHeight = upper; // the splitter over the camera preview stops there
@@ -474,7 +474,7 @@ public partial class CaptionConsole
 
     private void WatchColumn()
     {
-        foreach (var part in new FrameworkElement[] { TopBar, ShowRow, StepsLabel, TakeButton, InstantRow, Status, RecoveryRow, NavArea, ChipsArea, Stage, LookArea, Body })
+        foreach (var part in new FrameworkElement[] { StepsLabel, TakeButton, InstantRow, Status, RecoveryRow, NavArea, ChipsArea, Stage, LookArea, Body })
             part.SizeChanged += (_, _) => RefitColumn();
         EventHandler refit = (_, _) => RefitColumn();
         var fonts = new[] { Control.FontSizeProperty, Control.FontFamilyProperty }

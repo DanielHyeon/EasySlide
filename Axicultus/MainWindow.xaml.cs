@@ -1378,7 +1378,7 @@ public partial class MainWindow : Window
     {
         var tabs = LeftBrowserTabs.Items.OfType<TabItem>().Where(tab => tab.Visibility == Visibility.Visible).ToArray();
         if (tabs.Length == 0 || LeftBrowserTabs.ActualWidth <= 0) return;
-        double share = Math.Floor((LeftBrowserTabs.ActualWidth - 2) / tabs.Length); // (the strip's side borders)
+        double share = Math.Floor((LeftBrowserTabs.ActualWidth - 6) / tabs.Length); // (the track's side borders and padding)
         double longest = tabs.Max(tab => (tab.Header as FrameworkElement)?.DesiredSize.Width ?? 0) + tabs[0].Padding.Left + tabs[0].Padding.Right + 2;
         foreach (var tab in tabs) tab.Width = share >= longest ? share : double.NaN;
     }

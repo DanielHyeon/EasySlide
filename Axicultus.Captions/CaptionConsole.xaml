@@ -189,7 +189,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
                         <Border x:Name="Face" Background="Transparent" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,1,0,0" Padding="2,4,2,0">
-                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            <ContentPresenter VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -256,49 +256,13 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- The source (follow the screen or type) and the caption settings. -->
-            <DockPanel x:Name="TopBar">
-                <Button x:Name="SettingsButton" DockPanel.Dock="Right" Content="{loc:Text CaptionConsole.Settings}" Click="OpenSettings" VerticalAlignment="Center"
-                        Margin="8,0,0,0" ToolTip="{loc:Text CaptionConsole.SettingsTip}" />
-                <TextBlock x:Name="SourceLabel" Text="{loc:Text CaptionConsole.SourceLabel}" Style="{StaticResource FieldLabel}" />
-                <Border Style="{StaticResource SegmentTrack}" HorizontalAlignment="Left" VerticalAlignment="Center"
-                        AutomationProperties.LabeledBy="{Binding ElementName=SourceLabel}">
-                    <!-- (each as wide as its text: whole at the least width) -->
-                    <StackPanel Orientation="Horizontal">
-                        <RadioButton x:Name="ScreenMode" Padding="5,0" Content="{loc:Text CaptionConsole.FollowScreen}" GroupName="Source" IsChecked="True" Checked="SourceChanged" Style="{StaticResource Segment}"
-                                     ToolTip="{loc:Text CaptionConsole.FollowScreenTip}" />
-                        <RadioButton x:Name="DirectMode" Padding="5,0" Content="{loc:Text CaptionConsole.DirectInput}" GroupName="Source" Checked="SourceChanged" Style="{StaticResource Segment}" />
-                    </StackPanel>
-                </Border>
-            </DockPanel>
-
-            <!-- The source's own controls: following, the display and the steps; typing, the box and its send button. -->
-            <Grid x:Name="SourceArea" Grid.Row="1" Margin="0,8,0,0">
+            <!-- (a087: the source, the display, what Next turns and the destinations are chosen before the service: they are in
+                 the settings fold at the column's foot. Here, what is used during it: the steps, back and on, the preview.) -->
+            <!-- The source's own controls: following, the steps; typing, the box and its send button. -->
+            <Grid x:Name="SourceArea" Grid.Row="1">
                 <DockPanel x:Name="ScreenPanel">
-                    <DockPanel x:Name="ShowRow" DockPanel.Dock="Top">
-                    <TextBlock x:Name="ShowLabel" Text="{loc:Text CaptionConsole.ShowLabel}" Style="{StaticResource FieldLabel}" />
-                    <Border x:Name="ModeTrack" Style="{StaticResource SegmentTrack}" AutomationProperties.LabeledBy="{Binding ElementName=ShowLabel}">
-                        <!-- (the last is the longest: whole at the least width) -->
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition />
-                                <ColumnDefinition />
-                                <ColumnDefinition />
-                                <ColumnDefinition Width="1.5*" />
-                            </Grid.ColumnDefinitions>
-                            <RadioButton x:Name="AutoShow" Content="{loc:Text CaptionConsole.ShowAuto}" Tag="auto" GroupName="Show" IsChecked="True" Checked="ScoreChanged" Style="{StaticResource Segment}"
-                                         ToolTip="{loc:Text CaptionConsole.ShowAutoTip}" />
-                            <RadioButton x:Name="TextOnly" Grid.Column="1" Content="{loc:Text CaptionConsole.ShowText}" Tag="text" GroupName="Show" Checked="ScoreChanged" Style="{StaticResource Segment}"
-                                         ToolTip="{loc:Text CaptionConsole.ShowTextTip}" />
-                            <RadioButton x:Name="ScoreOnly" Grid.Column="2" Content="{loc:Text CaptionConsole.ShowScore}" Tag="score" GroupName="Show" Checked="ScoreChanged" Style="{StaticResource Segment}"
-                                         ToolTip="{loc:Text CaptionConsole.ShowScoreTip}" />
-                            <RadioButton x:Name="ScoreAndText" Grid.Column="3" Content="{loc:Text CaptionConsole.ShowScoreText}" Tag="scoretext" GroupName="Show" Checked="ScoreChanged" Style="{StaticResource Segment}"
-                                         ToolTip="{loc:Text CaptionConsole.ShowScoreTextTip}" />
-                        </Grid>
-                    </Border>
-                    </DockPanel>
                     <!-- a077: what the cards are (the item on air's caption steps; the item settings panel has its text too). -->
-                    <TextBlock x:Name="StepsLabel" DockPanel.Dock="Top" Margin="0,8,0,0" Text="{loc:Text CaptionConsole.StepsLabel}" Style="{StaticResource Quiet}" />
+                    <TextBlock x:Name="StepsLabel" DockPanel.Dock="Top" Text="{loc:Text CaptionConsole.StepsLabel}" Style="{StaticResource Quiet}" />
                     <!-- The followed deck step by step, in rows as the main window's preview shows slides: a picked step moves the
                          caption only (the output screen stays). Without a deck, the pages of the output panel's song, passage or
                          text: a picked page turns the panel and the caption follows. The height left (at least a row of steps;
@@ -483,46 +447,18 @@
                     <TextBlock x:Name="ItemLabel" Text="&#160;" Style="{StaticResource Quiet}" TextTrimming="CharacterEllipsis" Visibility="Collapsed"
                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                 </StackPanel>
-                <!-- a077: what Next turns (the kept sync choice): greyed for a song, passage or text, which always turn the
-                     screen; then following the singing (a056), the part sung in the band above. -->
-                <WrapPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,6,0,0">
-                    <Border x:Name="ScopeTrack" Style="{StaticResource SegmentTrack}" Margin="0,0,12,0" ToolTipService.ShowOnDisabled="True"
-                            AutomationProperties.Name="{loc:Text CaptionConsole.ScopeName}">
-                        <UniformGrid Columns="2">
-                            <RadioButton x:Name="CaptionOnlyStep" Content="{loc:Text CaptionConsole.CaptionOnly}" GroupName="Scope" Checked="ScopeChanged"
-                                         Style="{StaticResource Segment}" MinHeight="24" ToolTip="{loc:Text CaptionConsole.CaptionOnlyTip}" />
-                            <RadioButton x:Name="ScreenStep" Content="{loc:Text CaptionConsole.ScreenToo}" GroupName="Scope" Checked="ScopeChanged"
-                                         Style="{StaticResource Segment}" MinHeight="24" ToolTip="{loc:Text CaptionConsole.ScreenTooTip}" />
-                        </UniformGrid>
-                    </Border>
-                    <CheckBox x:Name="AutoNext" Content="{loc:Text CaptionConsole.AutoNextShort}"
-                              Checked="AutoNextChanged" Unchecked="AutoNextChanged"
-                              AutomationProperties.Name="{loc:Text CaptionConsole.AutoNext}" ToolTip="{loc:Text CaptionConsole.AutoNextTip}" />
-                </WrapPanel>
             </Grid>
             <TextBlock x:Name="StepProblem" Visibility="Collapsed" Margin="0,4,0,0" Foreground="{DynamicResource Brush.Status.Danger}" FontWeight="SemiBold"
                        TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
             </StackPanel>
 
-            <!-- a077: where the caption goes (and the orange warning when it would go out twice), then the status chips, just
-                 over the camera preview. -->
-            <StackPanel x:Name="ChipsArea" Grid.Row="4" Margin="0,8,0,0">
-                <!-- (a wrap panel: in a narrow column a box goes under the others rather than out of view; the gaps are on the right, so a box
-                     that wraps starts at the left edge) -->
-                <WrapPanel x:Name="DestinationRow">
-                    <TextBlock x:Name="DestinationsLabel" Text="{loc:Text CaptionConsole.Destinations}" Style="{StaticResource FieldLabel}" />
-                    <CheckBox x:Name="ToCamera" Content="{loc:Text CaptionConsole.ToCamera}" IsChecked="{Binding Session.AudienceEnabled, Mode=TwoWay}" Margin="0,0,12,0"
-                              ToolTip="{loc:Text CaptionConsole.ToCameraTip}" />
-                    <CheckBox x:Name="ToObs" Content="OBS" IsChecked="{Binding Session.ObsEnabled, Mode=TwoWay}" Margin="0,0,12,0"
-                              ToolTip="{loc:Text CaptionConsole.ToObsTip}" />
-                    <!-- a053: the key screen for the ATEM keyer (its monitor is chosen in the ATEM settings window; the tip says so
-                         while none is). -->
-                    <CheckBox x:Name="ToKey" Content="{loc:Text CaptionConsole.ToKey}" IsChecked="{Binding Session.KeyEnabled, Mode=TwoWay}" Margin="0,0,12,0"
-                              ToolTipService.ShowOnDisabled="True" />
-                    <TextBlock x:Name="OverlapWarning" Visibility="Collapsed" Text="{loc:Text CaptionConsole.OverlapWarning}" VerticalAlignment="Center"
-                               Foreground="{DynamicResource Brush.Status.Warning}" FontWeight="SemiBold" ToolTip="{loc:Text CaptionConsole.OverlapTip}"
-                               AutomationProperties.LiveSetting="Polite" />
-                </WrapPanel>
+            <!-- a077: the status chips, just over the camera preview (a087: only those that say something: a connection that
+                 works or one that does not; one not used has no chip). -->
+            <StackPanel x:Name="ChipsArea" Grid.Row="4">
+                <!-- The orange warning when the caption would go out twice (a087: here, seen with the fold closed too). -->
+                <TextBlock x:Name="OverlapWarning" Visibility="Collapsed" Margin="0,6,0,0" Text="{loc:Text CaptionConsole.OverlapWarning}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource Brush.Status.Warning}" FontWeight="SemiBold" ToolTip="{loc:Text CaptionConsole.OverlapTip}"
+                           AutomationProperties.LiveSetting="Polite" />
                 <WrapPanel x:Name="StatusChips" Margin="0,6,0,0" AutomationProperties.Name="{loc:Text CaptionConsole.ChipsName}" />
                 <!-- A chip's details and its fixes (filled in code when a chip is clicked). -->
                 <Popup x:Name="ChipDetail" StaysOpen="False" Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade">
@@ -609,18 +545,91 @@
                 </Viewbox>
             </Border>
 
-            <!-- The caption's look, at hand during the service but folded away (a077): "look ▸" and the look in one line;
-                 open, groups that wrap whole (a label never parts from its control). Open or closed is kept with the look. -->
+            <!-- The caption's settings, at hand during the service but folded away (a077: the look; a087: also the source, the
+                 display, what Next turns and the destinations): "settings ▸" and what is chosen in one line; open, a row for
+                 each, then the look in groups that wrap whole (a label never parts from its control). Open or closed is kept
+                 with the look. -->
             <StackPanel x:Name="LookArea" Grid.Row="3" Margin="0,4,0,0">
                 <ToggleButton x:Name="LookToggle" Style="{StaticResource Fold}" Checked="LookToggled" Unchecked="LookToggled" ToolTip="{loc:Text CaptionConsole.LookFoldTip}"
                               AutomationProperties.Name="{loc:Text CaptionConsole.LookFold}">
-                    <StackPanel Orientation="Horizontal">
+                    <!-- (a087: the line says more now: in a narrow column it wraps rather than running out of view) -->
+                    <DockPanel>
                         <TextBlock x:Name="LookArrow" Text="▸" FontWeight="SemiBold" Margin="0,0,6,0" VerticalAlignment="Center" />
                         <TextBlock Text="{loc:Text CaptionConsole.LookFold}" FontWeight="SemiBold" Margin="0,0,8,0" VerticalAlignment="Center" />
-                        <TextBlock x:Name="LookSummary" Style="{StaticResource Quiet}" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
+                        <TextBlock x:Name="LookSummary" Style="{StaticResource Quiet}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </DockPanel>
                 </ToggleButton>
-                <WrapPanel x:Name="LookRow" Visibility="Collapsed">
+                <StackPanel x:Name="LookRow" Visibility="Collapsed">
+                <!-- The source (follow the screen or type) and the caption settings window. -->
+                <DockPanel x:Name="TopBar" Margin="0,6,0,0">
+                    <Button x:Name="SettingsButton" DockPanel.Dock="Right" Content="{loc:Text CaptionConsole.Settings}" Click="OpenSettings" VerticalAlignment="Center"
+                            Margin="8,0,0,0" ToolTip="{loc:Text CaptionConsole.SettingsTip}" />
+                    <TextBlock x:Name="SourceLabel" Text="{loc:Text CaptionConsole.SourceLabel}" Style="{StaticResource FieldLabel}" />
+                    <Border Style="{StaticResource SegmentTrack}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                            AutomationProperties.LabeledBy="{Binding ElementName=SourceLabel}">
+                        <!-- (each as wide as its text: whole at the least width) -->
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="ScreenMode" Padding="5,0" Content="{loc:Text CaptionConsole.FollowScreen}" GroupName="Source" IsChecked="True" Checked="SourceChanged" Style="{StaticResource Segment}"
+                                         ToolTip="{loc:Text CaptionConsole.FollowScreenTip}" />
+                            <RadioButton x:Name="DirectMode" Padding="5,0" Content="{loc:Text CaptionConsole.DirectInput}" GroupName="Source" Checked="SourceChanged" Style="{StaticResource Segment}" />
+                        </StackPanel>
+                    </Border>
+                </DockPanel>
+                <!-- Following the screen: what a followed deck sends. -->
+                <DockPanel x:Name="ShowRow" Margin="0,6,0,0" Visibility="{Binding IsChecked, ElementName=ScreenMode, Converter={StaticResource Shown}}">
+                    <TextBlock x:Name="ShowLabel" Text="{loc:Text CaptionConsole.ShowLabel}" Style="{StaticResource FieldLabel}" />
+                    <Border x:Name="ModeTrack" Style="{StaticResource SegmentTrack}" AutomationProperties.LabeledBy="{Binding ElementName=ShowLabel}">
+                        <!-- (the last is the longest: whole at the least width) -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition />
+                                <ColumnDefinition />
+                                <ColumnDefinition />
+                                <ColumnDefinition Width="1.5*" />
+                            </Grid.ColumnDefinitions>
+                            <RadioButton x:Name="AutoShow" Content="{loc:Text CaptionConsole.ShowAuto}" Tag="auto" GroupName="Show" IsChecked="True" Checked="ScoreChanged" Style="{StaticResource Segment}"
+                                         ToolTip="{loc:Text CaptionConsole.ShowAutoTip}" />
+                            <RadioButton x:Name="TextOnly" Grid.Column="1" Content="{loc:Text CaptionConsole.ShowText}" Tag="text" GroupName="Show" Checked="ScoreChanged" Style="{StaticResource Segment}"
+                                         ToolTip="{loc:Text CaptionConsole.ShowTextTip}" />
+                            <RadioButton x:Name="ScoreOnly" Grid.Column="2" Content="{loc:Text CaptionConsole.ShowScore}" Tag="score" GroupName="Show" Checked="ScoreChanged" Style="{StaticResource Segment}"
+                                         ToolTip="{loc:Text CaptionConsole.ShowScoreTip}" />
+                            <RadioButton x:Name="ScoreAndText" Grid.Column="3" Content="{loc:Text CaptionConsole.ShowScoreText}" Tag="scoretext" GroupName="Show" Checked="ScoreChanged" Style="{StaticResource Segment}"
+                                         ToolTip="{loc:Text CaptionConsole.ShowScoreTextTip}" />
+                        </Grid>
+                    </Border>
+                </DockPanel>
+                <!-- a077: what Next turns (the kept sync choice): greyed for a song, passage or text, which always turn the
+                     screen; then following the singing (a056), the part sung in the band over the steps' buttons. -->
+                <WrapPanel x:Name="ScopeRow" Margin="0,6,0,0" Visibility="{Binding IsChecked, ElementName=ScreenMode, Converter={StaticResource Shown}}">
+                    <TextBlock x:Name="ScopeLabel" Text="{loc:Text CaptionConsole.ScopeName}" Style="{StaticResource FieldLabel}" />
+                    <Border x:Name="ScopeTrack" Style="{StaticResource SegmentTrack}" Margin="0,0,12,0" ToolTipService.ShowOnDisabled="True"
+                            AutomationProperties.Name="{loc:Text CaptionConsole.ScopeName}">
+                        <UniformGrid Columns="2">
+                            <RadioButton x:Name="CaptionOnlyStep" Content="{loc:Text CaptionConsole.CaptionOnly}" GroupName="Scope" Checked="ScopeChanged"
+                                         Style="{StaticResource Segment}" MinHeight="24" ToolTip="{loc:Text CaptionConsole.CaptionOnlyTip}" />
+                            <RadioButton x:Name="ScreenStep" Content="{loc:Text CaptionConsole.ScreenToo}" GroupName="Scope" Checked="ScopeChanged"
+                                         Style="{StaticResource Segment}" MinHeight="24" ToolTip="{loc:Text CaptionConsole.ScreenTooTip}" />
+                        </UniformGrid>
+                    </Border>
+                    <CheckBox x:Name="AutoNext" Content="{loc:Text CaptionConsole.AutoNextShort}" VerticalAlignment="Center"
+                              Checked="AutoNextChanged" Unchecked="AutoNextChanged"
+                              AutomationProperties.Name="{loc:Text CaptionConsole.AutoNext}" ToolTip="{loc:Text CaptionConsole.AutoNextTip}" />
+                </WrapPanel>
+                <!-- a077: where the caption goes.
+                     (a wrap panel: in a narrow column a box goes under the others rather than out of view; the gaps are on the right, so a box
+                     that wraps starts at the left edge) -->
+                <WrapPanel x:Name="DestinationRow" Margin="0,6,0,0">
+                    <TextBlock x:Name="DestinationsLabel" Text="{loc:Text CaptionConsole.Destinations}" Style="{StaticResource FieldLabel}" />
+                    <CheckBox x:Name="ToCamera" Content="{loc:Text CaptionConsole.ToCamera}" IsChecked="{Binding Session.AudienceEnabled, Mode=TwoWay}" Margin="0,0,12,0"
+                              ToolTip="{loc:Text CaptionConsole.ToCameraTip}" />
+                    <CheckBox x:Name="ToObs" Content="OBS" IsChecked="{Binding Session.ObsEnabled, Mode=TwoWay}" Margin="0,0,12,0"
+                              ToolTip="{loc:Text CaptionConsole.ToObsTip}" />
+                    <!-- a053: the key screen for the ATEM keyer (its monitor is chosen in the ATEM settings window; the tip says so
+                         while none is). -->
+                    <CheckBox x:Name="ToKey" Content="{loc:Text CaptionConsole.ToKey}" IsChecked="{Binding Session.KeyEnabled, Mode=TwoWay}" Margin="0,0,12,0"
+                              ToolTipService.ShowOnDisabled="True" />
+                </WrapPanel>
+                <WrapPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,4,16,0">
                         <TextBlock x:Name="LinesLabel" Text="{loc:Text CaptionConsole.Lines}" VerticalAlignment="Center" Margin="0,0,8,0" />
                         <ComboBox x:Name="LinesBox" Width="96" SelectionChanged="LinesChanged" AutomationProperties.LabeledBy="{Binding ElementName=LinesLabel}"
@@ -651,6 +660,7 @@
                         <Button Content="{loc:Text CaptionConsole.CustomColor}" Click="PickCustomColor" Margin="4,0,0,0" />
                     </StackPanel>
                 </WrapPanel>
+                </StackPanel>
             </StackPanel>
         </Grid>
         </ScrollViewer>

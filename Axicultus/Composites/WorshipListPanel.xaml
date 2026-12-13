@@ -407,7 +407,7 @@
                                 <controls:FrmIcon DockPanel.Dock="Left" Icon="{Binding Converter={StaticResource KindToFrmIcon}}" Width="16" Height="16" Margin="4,0,8,0" />
                                 <!-- LIVE badge: shown only on the live row (one row even when the same song is listed twice). -->
                                 <Border DockPanel.Dock="Right"
-                                        Background="{DynamicResource Brush.Live.Active}"
+                                        Background="{DynamicResource Brush.Live.Soft}"
                                         CornerRadius="3"
                                         Padding="5,1"
                                         Margin="8,0,0,0"
@@ -419,7 +419,7 @@
                                         </MultiBinding>
                                     </Border.Visibility>
                                     <TextBlock Text="{loc:Text WorshipListPanel.Live}"
-                                               Foreground="White"
+                                               Foreground="{DynamicResource Brush.Live.OnSoft}"
                                                FontSize="{DynamicResource Type.Badge.FontSize}"
                                                FontWeight="Bold"
                                                AutomationProperties.Name="송출 중" />

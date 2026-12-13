@@ -1373,14 +1373,15 @@ public sealed partial class CaptionConsoleTests
         Assert.Equal(Visibility.Visible, console.HeldCaption.Visibility);
     });
 
-    // The main window at its least (780×540): a low output column. The tab scrolls; nothing is cut, the steps keep a row.
+    // A low output column (a087: with the settings folded away the tab fits the least main window's 420; lower still): the tab
+    // scrolls; nothing is cut, the steps keep a row.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public Task InALowColumnTheTabScrollsAndKeepsARowOfSteps(bool typing) => WithConsole(async (console, _, _) =>
     {
         if (!typing) console.ScreenMode.IsChecked = true;
-        SizeAsWindow(console, 320, 420);
+        SizeAsWindow(console, 320, 260);
         await console.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         await console.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); // (the column's least height, then its layout)
         Assert.True(console.Body.ScrollableHeight > 0, "scrolled, not cut");

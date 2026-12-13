@@ -233,9 +233,10 @@
   <data name="ChipTip" xml:space="preserve"><value>눌러서 자세히 보기</value></data>
   <data name="RecoverNow" xml:space="preserve"><value>복구…</value></data>
   <data name="RecoverNowTip" xml:space="preserve"><value>자막 설정 창의 "예배 편집 복구"와 같습니다.</value></data>
-  <data name="LookFold" xml:space="preserve"><value>모양</value></data>
-  <data name="LookFoldTip" xml:space="preserve"><value>자막 줄 수 · 악보 크기 · 배경 상자 · 글자색 (눌러서 열고 닫기)</value></data>
+  <data name="LookFold" xml:space="preserve"><value>설정</value></data>
+  <data name="LookFoldTip" xml:space="preserve"><value>가져올 곳 · 보낼 모양 · 넘기는 범위 · 내보낼 곳 · 모양 (눌러서 열고 닫기)</value></data>
   <data name="WhiteName" xml:space="preserve"><value>흰색</value></data>
   <data name="CustomColorName" xml:space="preserve"><value>직접 고른 색</value></data>
   <data name="NoBox" xml:space="preserve"><value>배경 상자 없음</value></data>
+  <data name="NoDestination" xml:space="preserve"><value>내보낼 곳 없음</value></data>
 </root>

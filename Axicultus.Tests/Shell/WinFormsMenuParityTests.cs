@@ -67,11 +67,17 @@ public class WinFormsMenuParityTests
     {
         var expectedGroup = Regex.Match(Designer, @"Menu_Main" + group + @"\.DropDownItems\.AddRange\(([^;]+)\);");
         Assert.Contains(legacy, Regex.Matches(expectedGroup.Groups[1].Value, @"\bMenu_\w+").Select(match => match.Value));
-        var menu = MainMenu.Elements().Single(item => (string?)item.Attribute("Header") == Group(group));
-        Assert.Contains(menu.Elements(), item => item.Name.LocalName == "MenuItem"
+        // a087: the WPF app has no View menu: FrmMain's View items are at the foot of Tools and under the tool bar's "more" button.
+        var items = group == "View" ? MainMenu.Elements().Single(item => (string?)item.Attribute("Header") == Group("Tools")).Elements().Concat(More.Elements())
+            : MainMenu.Elements().Single(item => (string?)item.Attribute("Header") == Group(group)).Elements();
+        Assert.Contains(items, item => item.Name.LocalName == "MenuItem"
             && item.Attributes().Any(a => a.Name.LocalName == attribute && a.Value == target)
             && (tag == null || (string?)item.Attribute("Tag") == tag));
     }
+
+    // The tool bar's "more" button: a menu of one item, which holds the rest.
+    private static XElement More => MainMenu.Document!.Descendants().Single(e => e.Name.LocalName == "Menu" && e.Attributes().Any(a => a.Name.LocalName == "Name" && a.Value == "Main_More"))
+        .Elements().Single(e => e.Name.LocalName == "MenuItem");
 
     [Fact]
     public void EveryWinFormsMenuActionIsInTheComparison()
@@ -98,8 +104,7 @@ public class WinFormsMenuParityTests
     [Theory]
     [InlineData("File")]
     [InlineData("Edit")]
-    [InlineData("View")]
-    [InlineData("Output")]
+    [InlineData("Output")] // (a087: no View menu in the WPF app)
     [InlineData("Tools")]
     [InlineData("Help")]
     public void NativeMenuOrderLabelsAndIconsMatch(string group)

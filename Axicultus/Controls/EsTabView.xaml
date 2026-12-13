@@ -77,8 +77,9 @@
         <Setter Property="FontFamily" Value="{DynamicResource {x:Static SystemFonts.MessageFontFamilyKey}}" />
         <Setter Property="FontSize" Value="{DynamicResource Type.Body.FontSize}" />
         <Setter Property="FontWeight" Value="Normal" />
-        <!-- The tab chrome below is the classic light system colour in both themes, so its text is the system control text. -->
-        <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}" />
+        <!-- a087: a segment on the strip's track, in the theme's colours: the selected one is a card-coloured chip. The weight
+             stays the same when selected, so a tab's width does not change with the choice. -->
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
         <!-- a044: narrow enough that the six source tabs share one row at the default and 1024-wide windows. -->
         <Setter Property="Padding" Value="2,3" />
@@ -88,9 +89,10 @@
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
                     <Border x:Name="Chrome"
-                            Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"
-                            BorderBrush="#FFB8B8B8"
-                            BorderThickness="1,0,1,1"
+                            Background="Transparent"
+                            BorderBrush="Transparent"
+                            BorderThickness="1"
+                            CornerRadius="4"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter ContentSource="Header"
                                           HorizontalAlignment="Center"
@@ -99,15 +101,16 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="#FFF8F8F8" />
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="White" />
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="#FF707070" />
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
                             <Setter Property="Panel.ZIndex" Value="1" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Tertiary}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -139,9 +142,12 @@
                                               SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
                         </Border>
                         <Border Grid.Row="1"
-                                Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"
+                                Background="{DynamicResource Brush.Surface.Subtle}"
                                 BorderBrush="{DynamicResource Brush.Border.Default}"
-                                BorderThickness="1,0,1,1">
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="2"
+                                Margin="0,2,0,0">
                             <!-- One row that scrolls sideways when the tabs do not fit (as WinForms kept one row with scroll arrows).
                                  Style x:Null keeps WPF's own scroll viewer, which puts the bar in a row below the tabs; the app's
                                  scroll viewer draws it over them and hid the labels (a044). -->
@@ -188,9 +194,12 @@
                                               SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
                         </Border>
                         <Border Grid.Row="1"
-                                Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"
+                                Background="{DynamicResource Brush.Surface.Subtle}"
                                 BorderBrush="{DynamicResource Brush.Border.Default}"
-                                BorderThickness="1,0,1,1">
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="2"
+                                Margin="0,2,0,0">
                             <TabPanel IsItemsHost="True"
                                       Background="Transparent" />
                         </Border>

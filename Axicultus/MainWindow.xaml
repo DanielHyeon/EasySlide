@@ -176,15 +176,37 @@
             <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}" />
             <Setter Property="Margin" Value="0" />
         </Style>
-        <!-- Labelled strip toggles (Text/Set/Info): the strip toggle's fixed 24x27 would clip a larger interface size's
-             label, so these keep a minimum size and grow with the text (a044). -->
-        <Style x:Key="ClassicOperatorStripTextToggleButton"
-               TargetType="ToggleButton"
-               BasedOn="{StaticResource ClassicOperatorStripToggleButton}">
-            <Setter Property="Width" Value="NaN" />
-            <Setter Property="Height" Value="NaN" />
-            <Setter Property="MinHeight" Value="27" />
-            <Setter Property="Padding" Value="3,0" />
+        <!-- a087: the item panel's Preview / Set / Info: segments on a track, as the tab strips (EsTabView.FrmMainBottomItem).
+             A minimum size, not a fixed one: they grow with a larger interface size's label (a044). -->
+        <Style x:Key="FrmMainSegmentToggle" TargetType="ToggleButton">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource EsButton.FocusVisual}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border SnapsToDevicePixels="True" Background="{TemplateBinding Background}" CornerRadius="4"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+                </Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="ClassicTopToolStripButton"
                TargetType="Button"
@@ -195,11 +217,29 @@
             <Setter Property="Margin" Value="0,0,2,0" />
             <Setter Property="FontSize" Value="{DynamicResource Type.Button.FontSize}" />
         </Style>
+        <!-- a087: delete alone reads red: the bars' own red (the tool bar keeps the system's light face in either theme, where
+             the theme's danger red is too pale to read); greyed while it is off, as the others. -->
+        <Style x:Key="ClassicTopToolStripDangerButton"
+               TargetType="Button"
+               BasedOn="{StaticResource ClassicTopToolStripButton}">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Live.OnBar}" />
+        </Style>
+        <!-- a087: a line between the tool bar's groups. -->
+        <Style x:Key="ClassicTopToolStripSeparator" TargetType="Rectangle">
+            <Setter Property="Width" Value="1" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="Margin" Value="0,0,7,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Fill" Value="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" />
+        </Style>
+        <!-- (a087: the jump folders read as chips: a face and a border of their own) -->
         <Style x:Key="ClassicTopToolStripTextButton"
                TargetType="Button"
                BasedOn="{StaticResource ClassicTopToolStripButton}">
             <Setter Property="MinWidth" Value="34" />
-            <Setter Property="Padding" Value="5,0" />
+            <Setter Property="Padding" Value="7,0" />
+            <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding}" Value="{x:Null}">
                     <Setter Property="Visibility" Value="Collapsed" />
@@ -479,29 +519,8 @@
                 </MenuItem>
             </MenuItem>
 
-            <MenuItem Header="{loc:MenuText Menu_View}" Style="{x:Null}" Template="{StaticResource FrmMainMenuHeader}" MinHeight="24">
-                <MenuItem Header="{loc:MenuText View_AppFolder}" Click="OpenAxicultusFolder_Click">
-                    <MenuItem.Icon><controls:FrmIcon Icon="folder_open" Width="16" Height="16" /></MenuItem.Icon>
-                </MenuItem>
-                <MenuItem Header="{loc:MenuText View_Options}" Click="OpenSettings_Click">
-                    <MenuItem.Icon><controls:FrmIcon Icon="settings" Width="16" Height="16" /></MenuItem.Icon>
-                </MenuItem>
-                <Separator />
-                <MenuItem Header="{loc:MenuText View_Refresh}" Click="Main_Refresh_Click">
-                    <MenuItem.Icon><controls:FrmIcon Icon="arrow_clockwise" Width="16" Height="16" /></MenuItem.Icon>
-                </MenuItem>
-                <MenuItem Header="{loc:MenuText View_ShowNotations}" IsCheckable="True" IsChecked="{Binding PreviewAreaShowNotations, Mode=TwoWay}" />
-                <MenuItem Header="{loc:MenuText View_StatusBar}" x:Name="ShowStatusMenu" IsCheckable="True" IsChecked="True" />
-                <MenuItem Header="{loc:MenuText View_SlidesRow}" x:Name="Menu_SlidesRow" IsCheckable="True" IsChecked="{Binding IsSlidesRowOn, Mode=TwoWay}" />
-                <MenuItem Header="{loc:MenuText View_ItemSettingsPanel}" x:Name="Menu_ItemSettingsPanel" IsCheckable="True" IsChecked="{Binding IsItemSettingsPanelShown, Mode=TwoWay}" InputGestureText="Ctrl+]" />
-                <Separator />
-                <!-- Each language is named in itself; the choice shows after a restart. -->
-                <MenuItem Header="{loc:MenuText View_Language}" SubmenuOpened="LanguageMenu_Opened">
-                    <MenuItem x:Name="LanguageKorean" Header="한국어" Tag="ko-KR" Click="Language_Click" />
-                    <MenuItem x:Name="LanguageEnglish" Header="English" Tag="en-US" Click="Language_Click" />
-                </MenuItem>
-            </MenuItem>
-
+            <!-- a087: no View menu (five menus): its app folder and options are at the foot of Tools, the rest in the tool bar's
+                 "more" button (Main_More). -->
             <MenuItem Header="{loc:MenuText Menu_Output}" Style="{x:Null}" Template="{StaticResource FrmMainMenuHeader}" MinHeight="24">
                 <MenuItem Header="{loc:MenuText Output_StartShow}"
                           Command="{Binding ToggleOutputLiveCommand}"
@@ -607,6 +626,14 @@
                               ToolTip="{loc:MenuText Tools_CheckWorshipList_Tip}">
                         <MenuItem.Icon><controls:FrmIcon Icon="checkbox_checked" Filled="True" Width="16" Height="16" /></MenuItem.Icon>
                     </MenuItem>
+                </MenuItem>
+                <!-- a087: from the View menu -->
+                <Separator />
+                <MenuItem Header="{loc:MenuText View_AppFolder}" Click="OpenAxicultusFolder_Click">
+                    <MenuItem.Icon><controls:FrmIcon Icon="folder_open" Width="16" Height="16" /></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="{loc:MenuText View_Options}" Click="OpenSettings_Click">
+                    <MenuItem.Icon><controls:FrmIcon Icon="settings" Width="16" Height="16" /></MenuItem.Icon>
                 </MenuItem>
             </MenuItem>
 
@@ -784,7 +811,7 @@
                     <Button x:Name="Main_Delete"
                             Tag="Main_Delete"
                             Click="Main_SourceEdit_Click"
-                            Style="{StaticResource ClassicTopToolStripButton}"
+                            Style="{StaticResource ClassicTopToolStripDangerButton}"
                             Margin="0,0,8,0"
                             ToolTip="{loc:Text MainWindow.Delete}"
                             AutomationProperties.Name="Main_Delete Delete">
@@ -793,29 +820,52 @@
                             <TextBlock controls:FrmMainToolBar.IsCaption="True" VerticalAlignment="Center" Margin="3,0,0,0" Text="{loc:Text MainWindow.Delete}" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="Main_Media"
-                            Tag="Main_Media"
-                            Click="Main_Media_Click"
-                            Style="{StaticResource ClassicTopToolStripButton}"
-                            ToolTip="{loc:Text MainWindow.PlayMedia}"
-                            AutomationProperties.Name="Main_Media Play Media">
-                        <StackPanel Orientation="Horizontal">
-                            <controls:FrmIcon Icon="filmstrip_play" Width="20" Height="20" />
-                            <TextBlock controls:FrmMainToolBar.IsCaption="True" VerticalAlignment="Center" Margin="3,0,0,0" Text="{loc:Text MainWindow.Media}" />
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="Main_Refresh"
-                            Tag="Main_Refresh"
-                            Click="Main_Refresh_Click"
-                            Style="{StaticResource ClassicTopToolStripButton}"
-                            Margin="0,0,8,0"
-                            ToolTip="{loc:Text MainWindow.Refresh}"
-                            AutomationProperties.Name="Main_Refresh Refresh">
-                        <StackPanel Orientation="Horizontal">
-                            <controls:FrmIcon Icon="arrow_clockwise" Width="20" Height="20" />
-                            <TextBlock controls:FrmMainToolBar.IsCaption="True" VerticalAlignment="Center" Margin="3,0,0,0" Text="{loc:Text MainWindow.Refresh}" />
-                        </StackPanel>
-                    </Button>
+                    <Rectangle Style="{StaticResource ClassicTopToolStripSeparator}" />
+                    <!-- a087: the less used, under one "more" button: play media and refresh (they were buttons here), then what the
+                         View menu held: what the preview and the window show, the language. -->
+                    <Menu x:Name="Main_More"
+                          Tag="Main_More"
+                          Background="Transparent"
+                          FontSize="{DynamicResource Type.Body.FontSize}"
+                          Padding="0"
+                          VerticalAlignment="Center"
+                          Margin="0,0,8,0"
+                          ToolTip="{loc:Text MainWindow.MoreTip}"
+                          AutomationProperties.Name="Main_More More">
+                        <Menu.Resources>
+                            <!-- (as the main menu's: a header with an access key reads at the item's size) -->
+                            <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                <Setter Property="HeaderTemplate">
+                                    <Setter.Value>
+                                        <DataTemplate>
+                                            <AccessText Text="{Binding}" Style="{x:Null}" />
+                                        </DataTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </Menu.Resources>
+                        <!-- (the main menu's header look: the tool bar keeps the system's light face in either theme) -->
+                        <MenuItem Header="•••" Style="{x:Null}" Template="{StaticResource FrmMainMenuHeader}" MinHeight="24"
+                                  AutomationProperties.Name="{loc:Text MainWindow.More}">
+                            <MenuItem x:Name="Main_Media" Tag="Main_Media" Header="{loc:Text MainWindow.PlayMedia}" Click="Main_Media_Click">
+                                <MenuItem.Icon><controls:FrmIcon Icon="filmstrip_play" Width="16" Height="16" /></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="Main_Refresh" Tag="Main_Refresh" Header="{loc:MenuText View_Refresh}" Click="Main_Refresh_Click">
+                                <MenuItem.Icon><controls:FrmIcon Icon="arrow_clockwise" Width="16" Height="16" /></MenuItem.Icon>
+                            </MenuItem>
+                            <Separator />
+                            <MenuItem Header="{loc:MenuText View_ShowNotations}" IsCheckable="True" IsChecked="{Binding PreviewAreaShowNotations, Mode=TwoWay}" />
+                            <MenuItem Header="{loc:MenuText View_StatusBar}" x:Name="ShowStatusMenu" IsCheckable="True" IsChecked="True" />
+                            <MenuItem Header="{loc:MenuText View_SlidesRow}" x:Name="Menu_SlidesRow" IsCheckable="True" IsChecked="{Binding IsSlidesRowOn, Mode=TwoWay}" />
+                            <MenuItem Header="{loc:MenuText View_ItemSettingsPanel}" x:Name="Menu_ItemSettingsPanel" IsCheckable="True" IsChecked="{Binding IsItemSettingsPanelShown, Mode=TwoWay}" InputGestureText="Ctrl+]" />
+                            <Separator />
+                            <!-- Each language is named in itself; the choice shows after a restart. -->
+                            <MenuItem Header="{loc:MenuText View_Language}" SubmenuOpened="LanguageMenu_Opened">
+                                <MenuItem x:Name="LanguageKorean" Header="한국어" Tag="ko-KR" Click="Language_Click" />
+                                <MenuItem x:Name="LanguageEnglish" Header="English" Tag="en-US" Click="Language_Click" />
+                            </MenuItem>
+                        </MenuItem>
+                    </Menu>
                     <Button x:Name="Main_Options"
                             Tag="Main_Options"
                             Click="OpenSettings_Click"
@@ -828,6 +878,7 @@
                             <TextBlock controls:FrmMainToolBar.IsCaption="True" VerticalAlignment="Center" Margin="3,0,0,0" Text="{loc:Text MainWindow.Options}" />
                         </StackPanel>
                     </Button>
+                    <Rectangle Style="{StaticResource ClassicTopToolStripSeparator}" />
                     <ToggleButton x:Name="Main_NoRotate"
                                   Tag="Main_NoRotate"
                                   IsChecked="{Binding IsNoRotateChecked, Mode=OneWay}"
@@ -886,6 +937,7 @@
                             </Style>
                         </ComboBox.ItemContainerStyle>
                     </ComboBox>
+                    <Rectangle Style="{StaticResource ClassicTopToolStripSeparator}" />
                     <Button x:Name="Main_Alerts"
                             Tag="Main_Alerts"
                             Click="Main_Alerts_Click"
@@ -903,6 +955,7 @@
                             AutomationProperties.Name="Main_Chinese Trad/Simp Chinese">
                         <Image Source="/Axicultus;component/Assets/FrmMain/Main_Chinese.png" Width="16" Height="16" />
                     </Button>
+                    <Rectangle Style="{StaticResource ClassicTopToolStripSeparator}" />
                     <Grid x:Name="UnifiedSearchBox" Width="240" Margin="0,0,4,0" VerticalAlignment="Center">
                         <TextBox x:Name="Main_UnifiedSearch"
                                  MinHeight="24" Padding="5,1" VerticalContentAlignment="Center"
@@ -2891,13 +2944,15 @@
                             </Border.Style>
                             <TextBlock Text="{Binding LiveBadgeText}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" />
                         </Border>
-                        <StackPanel x:Name="ItemSettingsTabs" DockPanel.Dock="Top" Orientation="Horizontal" Margin="2,0,2,2"
+                        <Border DockPanel.Dock="Top" HorizontalAlignment="Left" Margin="2,2,2,3" Padding="2" CornerRadius="6" BorderThickness="1"
+                                Background="{DynamicResource Brush.Surface.Subtle}" BorderBrush="{DynamicResource Brush.Border.Default}">
+                        <StackPanel x:Name="ItemSettingsTabs" Orientation="Horizontal"
                                     ButtonBase.Click="FocusPreviewArea_Click">
                             <ToggleButton x:Name="IndradioButtonText"
                                           Tag="IndradioButtonText"
                                           Command="{Binding ShowPreviewTextModeCommand}"
                                           IsChecked="{Binding IsPreviewTextMode, Mode=OneWay}"
-                                          Style="{StaticResource ClassicOperatorStripTextToggleButton}"
+                                          Style="{StaticResource FrmMainSegmentToggle}"
                                           MinWidth="34"
                                           Content="{loc:Text MainWindow.ItemPreviewTab}"
                                           ToolTip="{loc:Text MainWindow.ItemPreviewTab}"
@@ -2906,7 +2961,7 @@
                                           Tag="IndradioButtonFormat"
                                           Command="{Binding ShowPreviewFormatModeCommand}"
                                           IsChecked="{Binding IsPreviewFormatMode, Mode=OneWay}"
-                                          Style="{StaticResource ClassicOperatorStripTextToggleButton}"
+                                          Style="{StaticResource FrmMainSegmentToggle}"
                                           MinWidth="29"
                                           Content="{loc:Text MainWindow.Set}"
                                           ToolTip="{loc:Text MainWindow.FormatSettingsTip}"
@@ -2915,12 +2970,13 @@
                                           Tag="IndradioButtonInfo"
                                           Command="{Binding ShowPreviewInfoModeCommand}"
                                           IsChecked="{Binding IsPreviewInfoMode, Mode=OneWay}"
-                                          Style="{StaticResource ClassicOperatorStripTextToggleButton}"
+                                          Style="{StaticResource FrmMainSegmentToggle}"
                                           MinWidth="33"
                                           Content="{loc:Text MainWindow.Info}"
                                           ToolTip="{loc:Text MainWindow.ItemInfoTip}"
                                           AutomationProperties.Name="Preview Info 모드" />
                         </StackPanel>
+                        </Border>
                         <Border x:Name="ItemSettingsPages"
                                 Background="White"
                                 BorderBrush="{DynamicResource Brush.Border.Default}"
@@ -4664,10 +4720,10 @@
                         <controls:FrmIcon Icon="previous" Width="16" Height="16" />
                     </Button>
                     <!-- a079: next beside previous, one size whatever it says, with the accent's border; wider apart than the other
-                         buttons: a near miss must not send the wrong item. -->
+                         buttons: a near miss must not send the wrong item. a087: filled with the accent, the one filled button here. -->
                     <Button x:Name="nextSend" DockPanel.Dock="Left"
                             Command="{Binding CopyPreviewToOutputAndNextCommand}" Click="FocusOutputArea_Click"
-                            Style="{StaticResource EsButton.Secondary}" MinHeight="0" MinWidth="0" Width="30" Height="24" VerticalAlignment="Center" Padding="0" Margin="0,0,4,0"
+                            Style="{StaticResource EsButton.Primary}" MinHeight="0" MinWidth="0" Width="30" Height="24" VerticalAlignment="Center" Padding="0" Margin="0,0,4,0"
                             BorderBrush="{DynamicResource Brush.Accent.Primary}" BorderThickness="2"
                             ToolTip="{Binding NextSendButtonText}"
                             AutomationProperties.Name="{Binding NextSendButtonText}">

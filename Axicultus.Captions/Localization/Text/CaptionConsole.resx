@@ -233,9 +233,10 @@
   <data name="ChipTip" xml:space="preserve"><value>Click for details</value></data>
   <data name="RecoverNow" xml:space="preserve"><value>Recover…</value></data>
   <data name="RecoverNowTip" xml:space="preserve"><value>The same as "Recover" in the caption settings.</value></data>
-  <data name="LookFold" xml:space="preserve"><value>Look</value></data>
-  <data name="LookFoldTip" xml:space="preserve"><value>Caption lines · score size · box · text colour (click to open or close)</value></data>
+  <data name="LookFold" xml:space="preserve"><value>Settings</value></data>
+  <data name="LookFoldTip" xml:space="preserve"><value>Source · display · what Next turns · destinations · look (click to open or close)</value></data>
   <data name="WhiteName" xml:space="preserve"><value>White</value></data>
   <data name="CustomColorName" xml:space="preserve"><value>Custom colour</value></data>
   <data name="NoBox" xml:space="preserve"><value>No box</value></data>
+  <data name="NoDestination" xml:space="preserve"><value>No destination</value></data>
 </root>

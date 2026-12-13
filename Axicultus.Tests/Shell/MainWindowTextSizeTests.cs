@@ -25,7 +25,7 @@ namespace Axicultus.Wpf.Tests.Shell;
 // a044: the main window's text follows the interface size (Standard 11, Small 10 DIP), and a narrow window neither draws
 // a scroll bar over the bottom tabs nor cuts worship-list titles or the status bar mid-character.
 [Collection("WPF Application")]
-public sealed class MainWindowTextSizeTests
+public sealed partial class MainWindowTextSizeTests
 {
     private const string BodyToken = "{DynamicResource Type.Body.FontSize}";
     private static readonly string[] BottomTabs = ["Folders", "InfoScr", "PowerP", "Bibles", "Images", "Default"];
@@ -558,16 +558,27 @@ public sealed class MainWindowTextSizeTests
         return true;
     }
 
-    // The bottom tabs' chrome is the classic light system colour in both themes; their labels stay dark on it in dark theme.
-    [Fact]
-    public void BottomTabLabelsStayReadableInTheDarkTheme() => StaHelper.RunOnSta(() =>
+    // a087: the bottom tabs are segments on a track in the theme's colours; a label reads on the track in either theme (4.5:1).
+    [Theory]
+    [InlineData(ColorTheme.Light)]
+    [InlineData(ColorTheme.Dark)]
+    public void BottomTabLabelsStayReadableOnTheTrack(ColorTheme theme) => StaHelper.RunOnSta(() =>
     {
         try
         {
-            new ThemeService().ApplyTheme(ColorTheme.Dark);
+            new ThemeService().ApplyTheme(theme);
             EnsureStyles();
             var tab = new TabItem { Style = (Style)Application.Current.Resources["EsTabView.FrmMainBottomItem"], Header = "Folders" };
-            ((SolidColorBrush)tab.Foreground).Color.Should().Be(SystemColors.ControlTextColor);
+            static double Luminance(Color c)
+            {
+                static double Channel(byte v) { double s = v / 255.0; return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); }
+                return 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
+            }
+            static double Contrast(double a, double b) => (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+            static double Token(string key) => Luminance(((SolidColorBrush)Application.Current.Resources[key]).Color);
+            Contrast(Luminance(((SolidColorBrush)tab.Foreground).Color), Token("Brush.Surface.Subtle")).Should().BeGreaterThanOrEqualTo(4.5, $"{theme}");
+            // and the worship list's soft "live" badge: its word on its face
+            Contrast(Token("Brush.Live.OnSoft"), Token("Brush.Live.Soft")).Should().BeGreaterThanOrEqualTo(4.5, $"{theme}: the live badge");
         }
         finally
         {
