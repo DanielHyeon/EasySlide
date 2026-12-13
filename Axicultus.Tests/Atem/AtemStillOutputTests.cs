@@ -209,6 +209,50 @@ public sealed class AtemStillOutputTests
         Assert.Empty(run.Failures);
     });
 
+    // A run that was killed left its page keyed on air; the next run (the destination off) takes it off air and nothing else.
+    [Theory]
+    [InlineData(AtemKeyer.Downstream1)]
+    [InlineData(AtemKeyer.Upstream1)]
+    public Task APageLeftOnAirByAnEarlierRunIsTakenOffAirWhileTheDestinationIsOff(AtemKeyer keyer)
+    {
+        var atem = new FakePool { Player = new(AtemSdkValues.PlayerSourceStill, 10) };
+        atem.Names[10] = "AX 0123456789AB";
+        atem.Keyers[keyer] = (keyer == AtemKeyer.Upstream1 ? OurUpstream : OurDownstream) with { OnAir = true };
+        return With(async run =>
+        {
+            await Until(() => !run.Atem.Keyers[keyer].OnAir, "the leftover off air");
+            await run.Settled();
+            Assert.Equal(new[] { $"{keyer} off air" }, run.Atem.Calls());
+            Assert.Contains(run.Log, line => line.Contains("left by an earlier run", StringComparison.Ordinal));
+            Assert.Empty(run.Failures);
+            Assert.Equal(AtemStillState.Off, run.Output.Status.State);
+
+            run.Atem.Keyers[keyer] = run.Atem.Keyers[keyer] with { OnAir = true }; // the operator's doing, later: not looked at again
+            run.Output.Settings = new AtemStillSettings(Auto: true);
+            await run.Settled();
+            Assert.Single(run.Atem.Calls());
+        }, atem);
+    }
+
+    // What the operator has on air is never taken off: another still in media player 1, or a keyer filled by something else.
+    [Theory]
+    [InlineData("Logo 3", 3010, 3011)]
+    [InlineData("AX 0123456789AB", 1, 2)]
+    public Task WhatTheOperatorHasOnAirIsLeftAloneWhileTheDestinationIsOff(string still, long fill, long key)
+    {
+        var atem = new FakePool { Player = new(AtemSdkValues.PlayerSourceStill, 10) };
+        atem.Names[10] = still;
+        atem.Keyers[AtemKeyer.Downstream1] = new(fill, key, true, true);
+        return With(async run =>
+        {
+            await run.Settled();
+            await Task.Delay(100);
+            await run.Settled();
+            Assert.Empty(run.Atem.Calls());
+            Assert.True(run.Atem.Keyers[AtemKeyer.Downstream1].OnAir);
+        }, atem);
+    }
+
     [Fact]
     public Task AnUploadedPageIsShownWithoutAnotherUpload() => With(async run =>
     {
