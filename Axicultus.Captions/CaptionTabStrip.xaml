@@ -17,29 +17,29 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <!-- A tab: the one shown joins the column below it (the page's face, the accent on top). -->
+        <!-- A tab (a087): a segment on the tabs' track; the one shown is a card-coloured chip, as the main window's other tab strips. -->
         <Style x:Key="Tab" TargetType="RadioButton">
-            <Setter Property="MinHeight" Value="28" />
-            <Setter Property="Padding" Value="14,0" />
-            <Setter Property="Margin" Value="0,0,2,-1" />
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Margin" Value="0" />
             <Setter Property="FontFamily" Value="{DynamicResource Font.Primary}" />
             <Setter Property="FontSize" Value="{DynamicResource Type.Button.FontSize}" />
             <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Border x:Name="Face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1,2,1,1" CornerRadius="4,4,0,0" Padding="{TemplateBinding Padding}">
+                                BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}">
                             <ContentPresenter VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Brush.Accent.Primary}" />
-                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Brush.Surface.Page}" />
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}" />
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource Brush.Surface.Card}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -186,15 +186,18 @@
             <ContentControl x:Name="OutputSlot" Grid.Column="2" Focusable="False" IsTabStop="False" VerticalAlignment="Center" Margin="3,0" />
             <!-- a081: the host's ATEM camera row at the line's end (operator 2026-12-12); under the tabs when the line is too short. -->
             <ContentControl x:Name="AtemSlot" Grid.Column="3" Focusable="False" IsTabStop="False" VerticalAlignment="Center" />
-            <StackPanel x:Name="Tabs" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="3,4,0,0">
-                <RadioButton x:Name="LiveTab" Style="{StaticResource Tab}" Focusable="False" Content="{loc:Text CaptionConsole.LiveTab}" IsChecked="True" />
-                <RadioButton x:Name="CaptionTab" Style="{StaticResource Tab}" Focusable="False" AutomationProperties.Name="{loc:Text CaptionConsole.TabName}">
-                    <StackPanel Orientation="Horizontal">
-                        <Ellipse Style="{StaticResource AirDot}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <TextBlock Text="{loc:Text CaptionConsole.Tab}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </RadioButton>
-            </StackPanel>
+            <Border x:Name="Tabs" VerticalAlignment="Center" Margin="3,3,0,3" Padding="2" CornerRadius="6" BorderThickness="1"
+                    Background="{DynamicResource Brush.Surface.Page}" BorderBrush="{DynamicResource Brush.Border.Default}">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="LiveTab" Style="{StaticResource Tab}" Focusable="False" Content="{loc:Text CaptionConsole.LiveTab}" IsChecked="True" />
+                    <RadioButton x:Name="CaptionTab" Style="{StaticResource Tab}" Focusable="False" AutomationProperties.Name="{loc:Text CaptionConsole.TabName}">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Style="{StaticResource AirDot}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Text="{loc:Text CaptionConsole.Tab}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
+                </StackPanel>
+            </Border>
         </Grid>
     </Border>
 </UserControl>

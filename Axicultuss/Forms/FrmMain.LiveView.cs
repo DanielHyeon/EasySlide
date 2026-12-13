@@ -77,6 +77,7 @@ public partial class FrmMain
         MoveNotesButton();
         BuildUnifiedSearch();
         AddLiveViewMenu();
+        BuildMainLook(); // (after all that adds to the View menu: a087 moves its items)
         BuildLivePictureButton();
         TimerFlasher.Tick += (_, _) => Guard("refresh the live view", RefreshLiveView);
         SetItemSettingsShown(RegUtil.GetRegValue("settings", Reg_ItemSettingsShown, 1) != 0);
@@ -105,7 +106,9 @@ public partial class FrmMain
     private static void SetIcon(Button button, string icon, string fallback, int dip = 16)
     {
         button.Tag = (icon, fallback);
-        button.Image = ModernIcons.Get(icon, ModernIconStyle.Regular, button.LogicalToDeviceUnits(dip), SystemColors.ControlText);
+        // (white on the filled next-send button, a087: StyleNextSend)
+        bool filled = button.BackColor.ToArgb() == ModernUiPalette.PreviewAccent.ToArgb();
+        button.Image = ModernIcons.Get(icon, ModernIconStyle.Regular, button.LogicalToDeviceUnits(dip), filled ? ModernUiPalette.OnAccent : SystemColors.ControlText);
         button.Text = button.Image == null ? fallback : "";
     }
 

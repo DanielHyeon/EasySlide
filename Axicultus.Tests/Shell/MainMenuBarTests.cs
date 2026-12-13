@@ -98,15 +98,20 @@ public class MainMenuBarTests
     }
 
     [Fact]
-    public void MainWindow_HasMenuBarWithSixTopLevelMenus()
+    public void MainWindow_HasMenuBarWithFiveTopLevelMenus()
     {
         var xaml = Xaml;
         xaml.Should().Contain("<Menu", "FrmMain menu bar should be ported as a WPF Menu");
-        foreach (var header in new[] { "File", "Edit", "View", "Output", "Tools", "Help" })
+        foreach (var header in new[] { "File", "Edit", "Output", "Tools", "Help" })
         {
             // the text FrmMain shows too (FrmMain.MenuText.cs), in the UI language
             xaml.Should().Contain($"Header=\"{{loc:MenuText Menu_{header}}}\"", $"{header} should match the FrmMain top-level menu label");
         }
+        // a087: FrmMain's View menu is not a menu here: its items are at the foot of Tools and under the tool bar's "more" button
+        // (WinFormsMenuParityTests finds each of them there).
+        var menu = XDocument.Parse(xaml).Descendants().Single(e => e.Name.LocalName == "Menu" && (string?)e.Attribute("AutomationProperties.Name") == "주 메뉴");
+        menu.Elements().Where(e => e.Name.LocalName == "MenuItem").Select(e => (string?)e.Attribute("Header")).Should().Equal(
+            new[] { "File", "Edit", "Output", "Tools", "Help" }.Select(header => $"{{loc:MenuText Menu_{header}}}"));
     }
 
     // Every text of the main menu comes from the shared resources (no Korean and English mixed in one language); only

@@ -145,7 +145,8 @@ public partial class FrmMain
                     // it (find box, list rows): two thirds of the toolbar slot, 16 px at 100 % scaling.
                     size = Math.Max(8, size * 2 / 3);
                 }
-                Bitmap bitmap = ModernIcons.Get(icon, ModernIconStyle.Regular, size, colour);
+                // (a087: the main tool bar's delete in red, with its word: RefreshMainLookForGate)
+                Bitmap bitmap = ModernIcons.Get(icon, ModernIconStyle.Regular, size, item == Main_Delete ? ModernUiPalette.Danger : colour);
                 if (bitmap == null)
                 {
                     continue; // logged once by ModernIcons; the item keeps its old picture (D18)

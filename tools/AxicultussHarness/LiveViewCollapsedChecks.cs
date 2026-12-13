@@ -143,7 +143,7 @@ internal static partial class Program
         Command(form, Keys.Control | Keys.OemCloseBrackets);
         await Settle(500);
         bool shown = (tips.GetToolTip(settingsToggle) ?? "").Contains("Ctrl+]") && settingsMenu.ShortcutKeyDisplayString == "Ctrl+]"
-            && Field<ToolStripMenuItem>(form, "Menu_MainView")!.DropDownItems.Find("Menu_PreviewPane", true).Length == 0;
+            && Field<ToolStripDropDownButton>(form, "Main_More")!.DropDownItems.Find("Menu_PreviewPane", true).Length == 0; // (a087: the View menu's items)
         Ok(inText && tookOpen && nothing && tookPanel && panelOff && form.ItemSettingsShown && search.Text.Length == 0 && shown,
             $"from the search box ({inText}) Ctrl+[ is taken ({tookOpen}) and changes nothing ({nothing}); Ctrl+] collapses the item settings ({tookPanel}, {panelOff}) " +
             $"and brings it back ({form.ItemSettingsShown}), nothing typed ('{search.Text}'); Ctrl+] in the menu and tooltip, no preview item in the View menu ({shown})");

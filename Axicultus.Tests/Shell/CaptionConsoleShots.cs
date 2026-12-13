@@ -74,6 +74,9 @@ public sealed partial class CaptionConsoleTests
             session.Follow(2, CaptionDeck.AllTextKey);
             await Draw(Window.GetWindow(console), "3-follow-text", [.. ShotSizes, Maximized]); // a049: the step on air and the next in one row
             await Dark("3-follow-text"); // a049: the steps' numbers in either theme
+            session.SetStyle(session.Style with { LookOpen = true }); // a087: the settings fold open (the source, the display, the destinations, the look)
+            await Draw(Window.GetWindow(console), "3-follow-text-settings-open", [.. ShotSizes, Maximized]);
+            session.SetStyle(session.Style with { LookOpen = false });
 
             var score = CaptionAllTextTests.WriteDeck(directory.CreateSubdirectory("score").FullName, [CaptionScorePictureTests.ScorePng()],
                 CaptionAllTextTests.TextSlide("찬양 · 주 하나님 지으신 모든 세계"), CaptionAllTextTests.ScoreSlide(0), CaptionAllTextTests.ScoreSlide(0));

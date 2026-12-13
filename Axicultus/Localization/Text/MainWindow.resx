@@ -12,6 +12,8 @@
   <data name="PlayMedia" xml:space="preserve"><value>Play Media</value></data>
   <data name="Media" xml:space="preserve"><value>Media</value></data>
   <data name="Refresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="More" xml:space="preserve"><value>More</value></data>
+  <data name="MoreTip" xml:space="preserve"><value>More: play media, refresh, view choices, language</value></data>
   <data name="Options" xml:space="preserve"><value>Options</value></data>
   <data name="StopAutoRotate" xml:space="preserve"><value>Stop Auto Rotate</value></data>
   <data name="RotateStyle" xml:space="preserve"><value>Rotate Style</value></data>

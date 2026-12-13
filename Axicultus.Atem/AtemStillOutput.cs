@@ -76,6 +76,7 @@ public sealed class AtemStillOutput : IDisposable
     private bool _owned;
     private IAtemMediaPool? _pool;
     private bool _connected, _disposed, _pumping, _again, _reconnectAsked;
+    private bool _swept; // this connection was looked at for a page left on air by an earlier run
     private AtemFailure? _connectFailure; // the last failure of this connection, until it connects (a078)
     private int _session; // a (re)connection, another connection or a release: work begun before it is dropped
     private int _asked;   // a change of what is asked: a step that waited does not act on what was asked before
@@ -174,6 +175,7 @@ public sealed class AtemStillOutput : IDisposable
     private void Attach(IAtemConnection connection, bool owned)
     {
         (_connection, _owned, _pool) = (connection, owned, connection as IAtemMediaPool);
+        _swept = false;
         _connectFailure = null;
         Reset(connection.Status.State == AtemState.Connected);
         connection.StatusChanged += Changed;
@@ -290,7 +292,11 @@ public sealed class AtemStillOutput : IDisposable
         if (_pool is not { } pool || !_connected) return;
         foreach (var keyer in _owed.Where(keyer => !_active || keyer != _settings.Keyer).ToList())
             if (!await Release(pool, keyer, session)) return;
-        if (!_active) return;
+        if (!_active)
+        {
+            if (!_swept) await Sweep(pool, Stale);
+            return;
+        }
         if (_failure != null) return; // (until the retry or the next change)
         var keyerNow = _settings.Keyer;
         // The video mode and the stills each time: the operator may change the mode, or clear or replace a still.
@@ -360,6 +366,34 @@ public sealed class AtemStillOutput : IDisposable
             if (await Upload(pool, still, name, slots, keep, session, Stale) >= 0) _again = true;
             return;
         }
+    }
+
+    // A page of this app's left on air by a run that did not end well (killed, a power cut to the PC), found while the
+    // destination is off: the switcher keeps keying it over the camera, under whatever the captions show elsewhere. Taken
+    // off air, once per connection; only a keyer filled by media player 1 while that shows one of this app's stills. With
+    // the destination on, Take does it.
+    // shortcut: a network ATEM is not looked at while the destination is off (no SDK connection is opened for it: turning
+    // the destination on and off clears it); open one at the start if a leftover is seen there.
+    private async Task Sweep(IAtemMediaPool pool, Func<bool> stale)
+    {
+        var names = await pool.ReadStillNamesAsync();
+        if (stale()) return;
+        var player = await pool.ReadPlayerSourceAsync();
+        if (stale() || names == null || player is not { } source) return; // (not read: looked at again at the next change)
+        if (source.Type == AtemSdkValues.PlayerSourceStill && source.Index < names.Length
+            && names[source.Index]?.StartsWith(NamePrefix, StringComparison.Ordinal) == true)
+            foreach (var keyer in new[] { AtemKeyer.Downstream1, AtemKeyer.Upstream1 })
+            {
+                var state = await pool.ReadKeyerAsync(keyer);
+                if (stale() || state == null) return;
+                if (state is not { OnAir: true, Fill: AtemSdkValues.MediaPlayer1Fill, Cut: AtemSdkValues.MediaPlayer1Key }) continue;
+                bool done = await pool.SetOnAirAsync(keyer, false, false);
+                if (stale()) return;
+                _log(done ? $"media pool: {keyer} was on air with a page left by an earlier run: taken off air"
+                    : $"media pool: {keyer} is on air with a page left by an earlier run and did not go off air", !done);
+                if (!done) return;
+            }
+        _swept = true;
     }
 
     // The slot in the range holding the picture with this name, or -1.

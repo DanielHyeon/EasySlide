@@ -1327,12 +1327,15 @@ public sealed class CaptionScorePictureTests
     });
 
     [Fact]
-    public void ADeckOfFewerThanTenRowsTakesTheMedianReach()
+    public void ADeckTakesTheMedianReach()
     {
         var few = ScoreLayout.Target([[new(1, 4), new(1, 4), new(3.5, 9)], [new(1, 4), new(1.5, 6)]]);
         Assert.Equal(new RowExtent(1, 4), few);
-        var many = ScoreLayout.Target([[.. Enumerable.Range(1, 10).Select(n => new RowExtent(n, 10 - n))]]);
-        Assert.Equal(new RowExtent(9, 8), many); // the 90th percentile
+        // Twenty rows, three of them with chords high above the staff: those three do not put white on the others.
+        var many = ScoreLayout.Target([[.. Enumerable.Range(0, 20).Select(n => new RowExtent(n < 3 ? 4.5 : 2.4, 6))]]);
+        Assert.Equal(new RowExtent(2.4, 6), many);
+        // Rows of two kinds, as many of each: the taller, so all are one height.
+        Assert.Equal(new RowExtent(1.9, 6), ScoreLayout.Target([[new(1.9, 6), new(0.9, 6)], [new(1.9, 6), new(0.9, 6)]]));
     }
 
     [Fact]

@@ -674,7 +674,7 @@ public sealed class CaptionKeyScreenTests
     [InlineData(UiLanguage.English, 120d)]
     public Task TheDestinationsStayInTheLeastColumn(string language, double boxLeast) => WithKeyConsole(async (console, session, _) =>
     {
-        session.SetStyle(session.Style with { KeyMonitor = Spare.Name });
+        session.SetStyle(session.Style with { KeyMonitor = Spare.Name, LookOpen = true }); // (a087: the row is in the settings fold)
         var boxes = new[] { console.ToCamera, console.ToObs, ToKey(console) };
         foreach (var box in boxes) box.MinWidth = boxLeast;
         CaptionConsoleTests.SizeAsWindow(console, 320, 900); // the column at its least

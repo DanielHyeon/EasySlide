@@ -16,7 +16,7 @@ public class MainWindowCopyTests
             Encoding.UTF8);
 
         xaml.Should().Contain("Title=\"Axicultus\"");
-        foreach (var group in new[] { "File", "Edit", "View", "Output", "Tools", "Help" })
+        foreach (var group in new[] { "File", "Edit", "Output", "Tools", "Help" }) // (a087: no View menu)
             xaml.Should().Contain($"Header=\"{{loc:MenuText Menu_{group}}}\""); // in the UI language (MenuTextTests)
         xaml.Should().NotContain("Axicultus v3.0 - WPF 운영 셸");
         xaml.Should().Contain("출력 열기");

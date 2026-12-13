@@ -112,6 +112,7 @@ public partial class FrmMain
         (Menu_AxicultusFolder, "folder_open", ModernIconStyle.Regular), // *_OpenFolder
         (Menu_Options, "settings", ModernIconStyle.Regular),          // Main_Options
         (Menu_Refresh, "arrow_clockwise", ModernIconStyle.Regular),   // Main_Refresh
+        (Menu_PlayMedia, "filmstrip_play", ModernIconStyle.Regular),  // Main_Media (a087: under the tool bar's "more")
         (Menu_BlackScreen, "desktop", ModernIconStyle.Filled),        // cbOutputBlack (imageListSys 15)
         (Menu_ClearScreen, "closed_caption_off", ModernIconStyle.Regular), // cbOutputClear (imageListSys 17)
         (Menu_Contents, "question_circle", ModernIconStyle.Regular),

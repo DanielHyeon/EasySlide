@@ -544,8 +544,9 @@ public partial class CaptionConsole : UserControl
                 _readingDeck = path;
                 try { if (!await PrepareDeckAsync(path, slide)) return; }
                 finally { _readingDeck = null; }
-                // the slide the screen shows now: its panel may have drawn the deck (or turned) while it was read
-                FollowLoadedDeck(screen() is var (now, shown) && SamePath(now, path) ? shown : slide);
+                // The screen moved on while the deck was read (a text, another deck): that is followed, never this deck's score.
+                if (screen() is not var (now, shown) || !SamePath(now, path)) { await SyncScreenAsync(); return; }
+                FollowLoadedDeck(shown); // the slide the screen shows now: its panel may have drawn the deck (or turned) while it was read
                 return;
             }
             if (!_captions.Following) FollowLoadedDeck(slide); // the slide the screen shows now, not the one last viewed
@@ -596,6 +597,7 @@ public partial class CaptionConsole : UserControl
         ScreenPanel.Visibility = screen ? Visibility.Visible : Visibility.Collapsed;
         RefitColumn();
         if (!IsLoaded) return;
+        ShowLook(); // (the source is on the fold's line)
         if (screen)
         {
             _captions.Mirror(true);

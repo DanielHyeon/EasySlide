@@ -66,6 +66,7 @@ public partial class FrmMain
         if (IsModernUiActive)
             ApplySurface();
         ConfigureSourceToolbars();
+        RefreshMainLookForGate(); // (a087: the delete button, the jump chips, the tabs, the next-send button)
         if (!IsModernUiActive)
         {
             SizeMainColumns();
@@ -371,7 +372,7 @@ public partial class FrmMain
             {
                 // High contrast switched on or off while the app runs.
                 // Each part on its own: one failure must not leave the others in the other look.
-                foreach (Action refresh in new Action[] { RefreshSurfaceForGate, RefreshShortcutTooltips, RefreshToolbarIconsForGate, RefreshModernImageListForGate, UpdateQuickFindWidth, RefreshSongListForGate })
+                foreach (Action refresh in new Action[] { RefreshSurfaceForGate, RefreshShortcutTooltips, RefreshToolbarIconsForGate, RefreshModernImageListForGate, RefreshMainLookForGate, UpdateQuickFindWidth, RefreshSongListForGate })
                 {
                     try
                     {

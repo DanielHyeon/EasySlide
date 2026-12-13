@@ -526,6 +526,6 @@ public sealed class CaptionDefaultLookTests(Xunit.Abstractions.ITestOutputHelper
         await CaptionConsoleTests.ClickAsync(console.AirButton);
         await console.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         Assert.Equal("주님은 나의 목자", session.PublicText);
-        Assert.True(console.SettingsButton.ActualHeight > 0 && console.Draft.ActualWidth == 0 && console.StepStrip.ActualHeight > 0);
+        Assert.True(console.LookToggle.ActualHeight > 0 && console.Draft.ActualWidth == 0 && console.StepStrip.ActualHeight > 0);
     }, dark);
 }

@@ -428,7 +428,7 @@ public sealed partial class CaptionConsoleTests
         Assert.False(KeyboardNavigation.GetIsTabStop(console.Surface));
         console.Surface.Focus(); // where a mouse click leaves the keyboard
         Assert.True(console.Surface.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)));
-        Assert.Same(console.SettingsButton, Keyboard.FocusedElement); // the tab's first control (the strip is the main window's)
+        Assert.True(console.StepStrip.IsKeyboardFocusWithin); // the tab's first control: the steps (a087: the settings are in the fold at its foot)
         var first = Keyboard.FocusedElement;
         var seen = new List<object>();
         for (int n = 0; n < 80 && Keyboard.FocusedElement is UIElement at; n++)
@@ -442,11 +442,15 @@ public sealed partial class CaptionConsoleTests
     });
 
     [Fact]
-    public Task ANarrowColumnShowsTheStatusChipsWhole() => WithConsole(async (console, _, _) =>
+    public Task ANarrowColumnShowsTheStatusChipsWhole() => WithConsole(async (console, session, _) =>
     {
         // The app's body size at the senior interface size, whether or not another test made an Application.
         console.Resources["Type.Body.FontSize"] = 11d * 1.4;
         SizeAsWindow(console, 420, 900); // a 1180-wide main window's output column
+        await Idle(console);
+        Assert.DoesNotContain(console.StatusChips.Children.OfType<StatusChip>(), chip => chip.IsVisible); // a087: none in use here: no chip
+        foreach (var chip in console.StatusChips.Children.OfType<StatusChip>()) chip.Show(ChipState.Problem, chip.Text, ""); // all four at once
+        session.SetStyle(session.Style with { LookOpen = true }); // (the destinations are in the settings fold)
         await Idle(console);
         await Idle(console);
         var chips = console.StatusChips.Children.OfType<FrameworkElement>().Where(chip => chip.IsVisible).ToList();

@@ -32,6 +32,7 @@ internal sealed class StatusChip : Button
     public void Show(ChipState state, string text, string detail, params (string Name, Action Fix)[] fixes)
     {
         (State, Detail, Fixes) = (state, detail, fixes);
+        Visibility = state == ChipState.Unused ? Visibility.Collapsed : Visibility.Visible; // a087: one not used says nothing: no chip
         _text.Text = text;
         _dot.SetResourceReference(Shape.FillProperty, state switch
         {
@@ -283,9 +284,15 @@ public partial class CaptionConsole
         LookArrow.Text = style.LookOpen ? "▾" : "▸";
         string color = Swatches.Children.OfType<Button>().FirstOrDefault(swatch => swatch.Tag is string tag && string.Equals(tag, style.Color, StringComparison.OrdinalIgnoreCase))
             is { } chosen ? AutomationProperties.GetName(chosen) : CaptionText.Get("CaptionConsole", "CustomColorName");
-        LookSummary.Text = string.Join(" · ", CaptionText.Get("CaptionConsole", $"Lines{_captions.CaptionLines}"),
+        // a087: first what the fold also holds now: the source, (following) what a deck sends and what Next turns, where it goes.
+        bool screen = ScreenMode.IsChecked == true;
+        var to = new[] { (style.Camera, ToCamera), (style.Obs, ToObs), (style.Key, ToKey) }.Where(d => d.Item1).Select(d => $"{d.Item2.Content}").ToArray();
+        string[] settings = [$"{(screen ? ScreenMode : DirectMode).Content}",
+            .. screen ? new[] { $"{DisplayRadio().Content}", $"{(style.Sync ? ScreenStep : CaptionOnlyStep).Content}" } : [],
+            to.Length > 0 ? string.Join(", ", to) : CaptionText.Get("CaptionConsole", "NoDestination")];
+        LookSummary.Text = string.Join(" · ", [.. settings, CaptionText.Get("CaptionConsole", $"Lines{_captions.CaptionLines}"),
             CaptionText.Get("CaptionConsole", _captions.ScoreSize switch { 0 => "Small", 2 => "Large", _ => "Medium" }), color,
-            CaptionText.Get("CaptionConsole", style.Box ? "Box" : "NoBox"));
+            CaptionText.Get("CaptionConsole", style.Box ? "Box" : "NoBox")]);
         AutomationProperties.SetHelpText(LookToggle, LookSummary.Text);
     }
 }

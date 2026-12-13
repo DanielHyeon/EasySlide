@@ -12,6 +12,8 @@
   <data name="PlayMedia" xml:space="preserve"><value>미디어 재생</value></data>
   <data name="Media" xml:space="preserve"><value>미디어</value></data>
   <data name="Refresh" xml:space="preserve"><value>새로 고침</value></data>
+  <data name="More" xml:space="preserve"><value>더 보기</value></data>
+  <data name="MoreTip" xml:space="preserve"><value>더 보기: 미디어 재생, 새로 고침, 보기 설정, 언어</value></data>
   <data name="Options" xml:space="preserve"><value>옵션</value></data>
   <data name="StopAutoRotate" xml:space="preserve"><value>자동 회전 중지</value></data>
   <data name="RotateStyle" xml:space="preserve"><value>회전 방식</value></data>

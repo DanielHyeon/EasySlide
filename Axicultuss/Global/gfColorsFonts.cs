@@ -214,4 +214,6 @@ namespace Axicultus;
 		public static readonly Color Border = Color.FromArgb(0xD1, 0xD1, 0xD1);
 		public static readonly Color Hover = Color.FromArgb(0xE9, 0xE9, 0xE9);
 		public static readonly Color Pressed = Color.FromArgb(0xDD, 0xDD, 0xDD);
+		// a087: the tool bar's delete button, icon and word (as the WPF app's Brush.Live.OnBar); 5.2:1 on SurfaceAlt.
+		public static readonly Color Danger = Color.FromArgb(0xC8, 0x1E, 0x1E);
 	}
