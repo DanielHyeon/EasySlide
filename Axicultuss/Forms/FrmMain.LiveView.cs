@@ -444,6 +444,18 @@ public partial class FrmMain
             Control keyboard = _nextStrip.ContainsFocus ? Control.FromChildHandle(GetFocus()) : null;
             home.Controls.Add(_nextStrip);
             home.Controls.SetChildIndex(_nextStrip, home.Controls.Count - 1); // (docked first: at the edge)
+            // a088: Copy to Output and Start the show stand at the right end of the open panel's tab row (operator 2026-12-13);
+            // folded, in the row after next (docked from the back: the last added stands at the edge).
+            foreach (Control host in new[] { _copySend.Parent, _showSend.Parent })
+            {
+                (open ? _settingsTabs : _nextRow).Controls.Add(host);
+                host.Dock = open ? DockStyle.Right : DockStyle.Left;
+            }
+            if (!open)
+            {
+                _nextRow.Controls.SetChildIndex(_showSend.Parent, 1);
+                _nextRow.Controls.SetChildIndex(_copySend.Parent, 2);
+            }
             (open ? _nextStrip : _nextRow).Controls.Add(_nextThumb);
             _nextThumb.Dock = open ? DockStyle.None : DockStyle.Left;
             if (!open) _nextRow.Controls.SetChildIndex(_nextThumb, 1); // (after the buttons, before the words)

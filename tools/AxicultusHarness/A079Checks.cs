@@ -249,8 +249,12 @@ internal static partial class Program
         Rect order = At("ClassicSourcePane"), panel = At("ItemSettingsPanel"), live = At("OutputColumnHost"), fold = At("itemSettingsToggle");
         bool openOk = order.Right <= panel.Left + .5 && Math.Abs(panel.Right - live.Left) < 1 && Math.Abs(live.Right - At("ClassicFrmMainConsole").Right) < 1;
         // 2.7: the strip with the panel; the send buttons at one place open and folded; the picture's size and the list's.
-        (Rect, Rect, Rect) Sends() => (At("previousSend"), At("nextSend"), At("showSend"));
+        // a088: copy and start the show stand on the open panel's tab row, right of the tabs; folded, in the strip's row.
+        (Rect, Rect) Sends() => (At("previousSend"), At("nextSend"));
+        bool WaysOnTabs() => new[] { "copySend", "showSend" }.All(name => At("ItemSettingsBody").Contains(At(name)) && At(name).Left >= At("ItemSettingsTabs").Right
+            && Math.Abs(At(name).Top + At(name).Height / 2 - (At("ItemSettingsTabs").Top + At("ItemSettingsTabs").Height / 2)) < 4) && At("copySend").Right <= At("showSend").Left;
         var sendsOpen = Sends();
+        bool waysOpen = WaysOnTabs();
         bool stripOpen = StripInPlace();
         Rect large = At("nextThumb"), list = At("ItemSettingsPages");
         bool largeOk = large.Width > panel.Width * 3 / 4 && large.Height <= panel.Height / 3 + 1 && Math.Abs(large.Width / large.Height - 960 / _vm.SampleScreenHeight) < .02 && list.Height >= 170;
@@ -258,6 +262,7 @@ internal static partial class Program
         await Settle(600);
         var sendsFolded = Sends();
         bool stripFolded = StripInPlace();
+        bool waysFolded = At("nextStrip").Contains(At("copySend")) && At("nextStrip").Contains(At("showSend")) && At("nextSend").Right <= At("copySend").Left && At("copySend").Right <= At("showSend").Left;
         Rect rail = At("ItemSettingsPanel"), foldedLive = At("OutputColumnHost"), unfold = At("itemSettingsExpand");
         // (a window too narrow for the three columns squeezes the worship order's; folding gives it its room back, so the icons part)
         bool squeezed = order.Width < 30;
@@ -269,8 +274,9 @@ internal static partial class Program
                 && At("ClassicSourcePane") == order && At("itemSettingsToggle") == fold,
             $"worship order {order}{(squeezed ? " (squeezed)" : "")} | item settings {panel} | live {live}; folded: worship order {foldedOrder}, rail {rail}, live {foldedLive}; the fold icon at {fold}, the unfold icon at {unfold}; " +
             $"pressed again all as before ({At("ItemSettingsPanel")}, {At("OutputColumnHost")}, worship order {At("ClassicSourcePane")}), not floating ({!_vm.IsPeekOpen})");
-        A079(stripOpen && stripFolded && StripInPlace() && (squeezed || sendsOpen == sendsFolded) && Sends() == sendsOpen && largeOk,
-            $"the next strip at the open panel's foot ({stripOpen}) and under the live column folded ({stripFolded}); previous, next and its other ways at one place: open {sendsOpen}, folded {sendsFolded}, open again {Sends()}; " +
+        A079(stripOpen && stripFolded && StripInPlace() && (squeezed || sendsOpen == sendsFolded) && Sends() == sendsOpen && largeOk && waysOpen && waysFolded && WaysOnTabs(),
+            $"the next strip at the open panel's foot ({stripOpen}) and under the live column folded ({stripFolded}); previous and next at one place: open {sendsOpen}, folded {sendsFolded}, open again {Sends()}; " +
+            $"copy and start the show on the open panel's tab row ({waysOpen}, again {WaysOnTabs()}: {At("copySend")} {At("showSend")} after the tabs {At("ItemSettingsTabs")}) and in the row folded ({waysFolded}); " +
             $"the large picture {large.Size} of the panel's {panel.Size} ({largeOk}), the list over it {list.Height:0} DIP");
         string word = UiText.Get("MainWindow", "ItemPreviewTab");
         var tabs = new[] { "IndradioButtonText", "IndradioButtonFormat", "IndradioButtonInfo" }.Select(name => Part<ToggleButton>(name)).ToArray();
@@ -502,7 +508,10 @@ internal static partial class Program
                 if (name == "again") (againTip, againIcon) = (tip, icon); else if (index == 1) (nextTip, nextIcon) = (tip, icon); // (under the caption tab a picked song or picture goes to the output while the show is off, for its steps: "again")
                 places.Add((At("previousSend"), At("nextSend")));
                 foreach (string part in new[] { "previousSend", "nextSend", "copySend", "showSend" })
-                    if (!strip.Contains(At(part))) faults.Add($"{name}: {part} {At(part)} not whole in {strip}");
+                {
+                    Rect home = _vm.IsItemSettingsPanelShown && part is "copySend" or "showSend" ? At("ItemSettingsBody") : strip; // a088: on the open panel's tab row
+                    if (!home.Contains(At(part))) faults.Add($"{name}: {part} {At(part)} not whole in {home}");
+                }
                 Rect position = At("nextPosition"), title = At("nextTitle");
                 if (position.Right > strip.Right + .5 || Part<TextBlock>("nextPosition").Text.Length > 0 && Math.Abs(position.Left - title.Right - 6) > 1) faults.Add($"{name}: the position {position} after the title {title}");
                 seen.Add($"{name}: {At("previousSend")} {At("nextSend")}");
@@ -519,10 +528,14 @@ internal static partial class Program
         Rect p = At("previousSend"), n = At("nextSend"), c = At("copySend"), w = At("showSend"), t = At(_vm.IsItemSettingsPanelShown && _main.FindName("nextRow") != null ? "nextHeading" : "nextThumb");
         double gap = n.Left - p.Right;
         string previousTip = Part<Button>("previousSend").ToolTip as string ?? "";
-        A079(places.Count == 1 && faults.Count == 0 && p.Left < n.Left && n.Right <= c.Left && c.Right <= w.Left && w.Right <= t.Left && gap is > 0 and < 40 && gap > c.Left - n.Right && gap > w.Left - c.Right && gap > t.Left - w.Right
+        // a088: with the panel open the row is previous, next and the words; copy and start the show stand right of the tabs.
+        bool onTabs = _vm.IsItemSettingsPanelShown;
+        bool inOrder = onTabs ? n.Right <= t.Left && gap > t.Left - n.Right && At("ItemSettingsTabs").Right <= c.Left && c.Right <= w.Left
+            : n.Right <= c.Left && c.Right <= w.Left && w.Right <= t.Left && gap > c.Left - n.Right && gap > w.Left - c.Right && gap > t.Left - w.Right;
+        A079(places.Count == 1 && faults.Count == 0 && p.Left < n.Left && inOrder && gap is > 0 and < 40
                 && p.Size == n.Size && n.Size == c.Size && c.Size == w.Size && n.Width >= 28 && nextTip == UiText.Get("MainWindow", "NextSendButton") && againTip == UiText.Get("MainWindow", "SendAgainButton") && nextIcon != againIcon
                 && previousTip == UiText.Get("MainWindow", "PreviousSendButton") && !previousTip.Contains('◂'),
-            $"{where}, the strip: previous, next, copy, start the show, the picture from the left, four icons of {n.Size} at one place: {string.Join("; ", seen)}; " +
+            $"{where}, the strip: previous, next, {(onTabs ? "the words (copy and start the show on the tab row)" : "copy, start the show, the picture")} from the left, four icons of {n.Size} at one place: {string.Join("; ", seen)}; " +
             $"apart {gap:0} DIP (next to copy {c.Left - n.Right:0}, copy to start {w.Left - c.Right:0}, to the picture {t.Left - w.Right:0}); '{previousTip}', '{nextTip}' {nextIcon}, '{againTip}' {againIcon}; {string.Join("; ", faults)}");
     }
 
