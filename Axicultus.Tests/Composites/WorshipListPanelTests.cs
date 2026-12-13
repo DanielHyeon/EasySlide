@@ -354,7 +354,7 @@ public class WorshipListPanelTests
         var window = LoadXaml("Axicultus/MainWindow.xaml");
 
         var switcher = window.Descendants().Single(
-            e => e.Name.LocalName == "TabControl" && Attr(e, "SelectedIndex").Contains("SelectedContentTabIndex"));
+            e => e.Name.LocalName == "TabControl" && Attr(e, "SelectedIndex").Contains("ShownContentTabIndex"));
         Attr(switcher, "Style").Should().Be("{StaticResource EsTabView.FrmMainContentSwitch}",
             "FrmMain right Preview top pane switches content without showing operator-facing tabs");
 

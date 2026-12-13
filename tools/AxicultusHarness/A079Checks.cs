@@ -352,6 +352,17 @@ internal static partial class Program
                 if (!deck) await SlidesFilled();
                 int count = deck ? _vm.PowerPoint.Thumbnails.Count : _vm.PreviewLyricsPages.Count;
                 if (count < 3) { Log("A079", $"NOTE {kind} '{item.Title}' has {count} slide(s)"); continue; }
+                // The Set and Info pages show for every kind of item (a deck's own tab stood over them; operator 2026-12-13).
+                var pages = new List<string>();
+                foreach (string tab in new[] { "Format", "Info", "Text" })
+                {
+                    typeof(ButtonBase).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Part<ToggleButton>("IndradioButton" + tab), null);
+                    await Settle(300);
+                    pages.Add(Part<FrameworkElement>("IndPanel").IsVisible ? "Set"
+                        : Part<FrameworkElement>(deck ? "ClassicPreviewPowerPointSurface" : "flowLayoutPreviewLyrics").IsVisible ? "Preview"
+                        : Part<FrameworkElement>("ClassicPreviewInfo").IsVisible ? "Info" : "none");
+                }
+                A079(pages.SequenceEqual(["Set", "Info", "Preview"]), $"{kind}: the Set, Info and Preview tabs show {string.Join(", ", pages)}");
                 BitmapSource[] pictures = [.. (deck ? _vm.PowerPoint.Thumbnails.Select(t => t.Image) : SlideThumbs().Select(t => t.Image)).OfType<BitmapSource>().Select(Small)];
                 int Nearest(out double off)
                 {

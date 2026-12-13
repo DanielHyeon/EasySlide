@@ -239,6 +239,16 @@ internal static partial class Program
                 int count = Gf.PreviewItem.TotalSlides;
                 await Until(() => slides.Controls.Count == count && slides.Controls.OfType<ImageCanvas>().All(canvas => File.Exists(canvas.FileName) && !canvas.FileName.Contains("Blank")), 60_000);
                 pictures = [.. slides.Controls.OfType<ImageCanvas>().Select(canvas => canvas.FileName)];
+                // The Set and Info pages show for every kind of item (a deck's thumbnails stood over them; operator 2026-12-13).
+                var top = Field<Control>(form, "panelPreviewTop")!;
+                var pages = new List<string>();
+                foreach (string tab in new[] { "Format", "Info", "Text" })
+                {
+                    Field<RadioButton>(form, "IndradioButton" + tab)!.PerformClick();
+                    await Settle(200);
+                    pages.Add(top.GetChildAtPoint(new Point(top.Width / 2, top.Height / 2), GetChildAtPointSkip.Invisible)?.Name ?? "none");
+                }
+                A079(pages.SequenceEqual(["IndPanel", "PreviewInfo", (type == 'P' ? (Control)deck : lyrics).Name]), $"{kind}: the Set, Info and Preview tabs show {string.Join(", ", pages)}");
                 foreach (bool rowOn in new[] { true, false })
                 {
                     form.SetSlidesRowShown(rowOn);
