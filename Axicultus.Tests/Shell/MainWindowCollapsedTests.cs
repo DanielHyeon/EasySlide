@@ -190,6 +190,12 @@ public class MainWindowCollapsedTests
         ((string?)Named("ClassicPreviewLargeSlide").Attribute("ShowSlideNumber"), (string?)Named("ClassicPreviewLargeSlide").Attribute("IsSelected")).Should().Be(("False", "False"));
         // Both send buttons hand the keyboard to the live list.
         foreach (string button in new[] { "previousSend", "nextSend" }) ((string?)Named(button).Attribute("Click")).Should().Be("FocusOutputArea_Click");
+        // a088: Copy to Output and Start the show stand beside the tabs' track while the panel is open, and in the row as written
+        // while it is folded.
+        var sends = Named("itemSettingsSends");
+        ((string?)sends.Attribute("DockPanel.Dock")).Should().Be("Right");
+        sends.Parent!.Elements().Should().Contain(e => e.Elements().Any(tabs => (string?)tabs.Attribute(X + "Name") == "ItemSettingsTabs"));
+        code.Should().Contain("if (open) itemSettingsSends.Children.Add(send);").And.Contain("else nextRow.Children.Insert(");
     }
 
     [Theory]

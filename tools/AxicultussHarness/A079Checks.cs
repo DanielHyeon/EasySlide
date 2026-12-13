@@ -239,6 +239,16 @@ internal static partial class Program
                 int count = Gf.PreviewItem.TotalSlides;
                 await Until(() => slides.Controls.Count == count && slides.Controls.OfType<ImageCanvas>().All(canvas => File.Exists(canvas.FileName) && !canvas.FileName.Contains("Blank")), 60_000);
                 pictures = [.. slides.Controls.OfType<ImageCanvas>().Select(canvas => canvas.FileName)];
+                // The Set and Info pages show for every kind of item (a deck's thumbnails stood over them; operator 2026-12-13).
+                var top = Field<Control>(form, "panelPreviewTop")!;
+                var pages = new List<string>();
+                foreach (string tab in new[] { "Format", "Info", "Text" })
+                {
+                    Field<RadioButton>(form, "IndradioButton" + tab)!.PerformClick();
+                    await Settle(200);
+                    pages.Add(top.GetChildAtPoint(new Point(top.Width / 2, top.Height / 2), GetChildAtPointSkip.Invisible)?.Name ?? "none");
+                }
+                A079(pages.SequenceEqual(["IndPanel", "PreviewInfo", (type == 'P' ? (Control)deck : lyrics).Name]), $"{kind}: the Set, Info and Preview tabs show {string.Join(", ", pages)}");
                 foreach (bool rowOn in new[] { true, false })
                 {
                     form.SetSlidesRowShown(rowOn);
@@ -488,8 +498,14 @@ internal static partial class Program
         Rectangle foldAt = OnScreen(fold), liveAt = OnScreen(live);
         // 2.7: the strip with the panel; the send buttons at one place open and folded; the picture's size and the list's.
         var thumb = Field<PictureBox>(form, "_nextThumb")!;
-        (Rectangle, Rectangle, Rectangle) Sends() => (OnScreen(Field<Button>(form, "_previousSend")!), OnScreen(Field<Button>(form, "_nextSend")!), OnScreen(Field<Button>(form, "_showSend")!));
+        // a088: copy and start the show stand on the open panel's tab row, right of the tabs; folded, in the strip's row.
+        (Rectangle, Rectangle) Sends() => (OnScreen(Field<Button>(form, "_previousSend")!), OnScreen(Field<Button>(form, "_nextSend")!));
+        Rectangle CopyAt() => OnScreen(Field<Button>(form, "_copySend")!);
+        Rectangle ShowAt() => OnScreen(Field<Button>(form, "_showSend")!);
+        bool WaysOnTabs() => OnScreen(Field<Panel>(form, "_settingsTabs")!) is var row && row.Contains(CopyAt()) && row.Contains(ShowAt())
+            && OnScreen(Field<RadioButton>(form, "IndradioButtonInfo")!).Right <= CopyAt().Left && CopyAt().Right <= ShowAt().Left;
         var sendsOpen = Sends();
+        bool waysOpen = WaysOnTabs();
         bool stripOpen = StripInPlace(form);
         await Until(() => thumb.Image != null, 3000);
         Rectangle large = OnScreen(thumb);
@@ -508,13 +524,15 @@ internal static partial class Program
         bool foldedOk = !form.ItemSettingsShown && OrderIs(rail) && main.Panel1.Width == listColumn;
         var sendsFolded = Sends();
         bool stripFolded = StripInPlace(form);
+        bool waysFolded = OnScreen(Field<Panel>(form, "_nextRow")!) is var nextRow && nextRow.Contains(CopyAt()) && nextRow.Contains(ShowAt()) && sendsFolded.Item2.Right <= CopyAt().Left && CopyAt().Right <= ShowAt().Left;
         Press(unfold); // (the same place, the mouse not moved)
         await Settle(500);
         A079(openOk && foldedOk && foldAt == unfoldAt && form.ItemSettingsShown && !form.PeekOpen && panel.Width == width && OnScreen(fold) == foldAt && OnScreen(live) == liveAt && main.Panel1.Width == listColumn,
             $"worship list | item settings | live: {open}; folded: {folded}; the fold icon at {foldAt}, the unfold icon at {unfoldAt}; pressed again the panel is back, " +
             $"{panel.Width} px (was {width}), not floating ({!form.PeekOpen}), the live column {OnScreen(live)}; the worship list's column {main.Panel1.Width} (was {listColumn})");
-        A079(stripOpen && stripFolded && StripInPlace(form) && sendsOpen == sendsFolded && Sends() == sendsOpen && largeOk,
-            $"the next strip at the open panel's foot ({stripOpen}) and under the live column folded ({stripFolded}); previous, next and its other ways at one place: open {sendsOpen}, folded {sendsFolded}, open again {Sends()}; " +
+        A079(stripOpen && stripFolded && StripInPlace(form) && sendsOpen == sendsFolded && Sends() == sendsOpen && largeOk && waysOpen && waysFolded && WaysOnTabs(),
+            $"the next strip at the open panel's foot ({stripOpen}) and under the live column folded ({stripFolded}); previous and next at one place: open {sendsOpen}, folded {sendsFolded}, open again {Sends()}; " +
+            $"copy and start the show on the open panel's tab row ({waysOpen}, again {WaysOnTabs()}: {CopyAt()} {ShowAt()}) and in the row folded ({waysFolded}); " +
             $"the large picture {large.Size} of the panel's {panel.Size}, drawn at {drawn} ({largeOk}), the list over it {listHeight} px");
         // The first tab's word, and its row whole with the word of either language.
         var tabs = new[] { "IndradioButtonText", "IndradioButtonFormat", "IndradioButtonInfo" }.Select(name => Field<RadioButton>(form, name)!).ToArray();
@@ -577,7 +595,9 @@ internal static partial class Program
             await Settle(100);
             places.Add((OnScreen(previous), OnScreen(next)));
             if (live) (againTip, againIcon) = (next.AccessibleName, Ink(next)); else (nextTip, nextIcon) = (next.AccessibleName, Ink(next));
-            if (!OnScreen(strip).Contains(OnScreen(previous)) || !OnScreen(strip).Contains(OnScreen(next)) || !OnScreen(strip).Contains(OnScreen(ways))) faults.Add(name + ": a button not whole in the strip");
+            // a088: copy and start the show on the open panel's tab row
+            var waysHome = OnScreen(form.ItemSettingsShown ? Field<Panel>(form, "_settingsTabs")! : strip);
+            if (!OnScreen(strip).Contains(OnScreen(previous)) || !OnScreen(strip).Contains(OnScreen(next)) || !waysHome.Contains(OnScreen(ways)) || !waysHome.Contains(OnScreen(copy))) faults.Add(name + ": a button not whole in its place");
             if (OnScreen(position).Right > OnScreen(strip).Right || position.Left != title.Right) faults.Add($"{name}: the position {OnScreen(position)} after the title {OnScreen(title)}");
             if (tips.GetToolTip(title) is not { } tip || !tip.Contains(item.Title)) faults.Add(name + ": the title's tooltip has not the whole title");
             withoutPicture |= thumb.Image == null;
@@ -589,12 +609,17 @@ internal static partial class Program
         await Settle(300);
         // (the picture after the buttons, or over them at the open panel's foot: then the words come next)
         Control after = form.ItemSettingsShown && Field<Panel>(form, "_nextRow") != null ? Field<Control>(form, "_nextText")! : thumb;
-        int gap = OnScreen(next).Left - OnScreen(previous).Right, waysGap = Math.Max(OnScreen(copy).Left - OnScreen(next).Right, OnScreen(ways).Left - OnScreen(copy).Right), thumbGap = OnScreen(after).Left - OnScreen(ways).Right;
-        bool order = OnScreen(previous).Right < OnScreen(next).Left && OnScreen(next).Right <= OnScreen(copy).Left && OnScreen(copy).Right <= OnScreen(ways).Left && OnScreen(ways).Right <= OnScreen(after).Left;
+        // a088: with the panel open the row is previous, next and the words; copy and start the show stand right of the tabs.
+        bool onTabs = form.ItemSettingsShown;
+        int gap = OnScreen(next).Left - OnScreen(previous).Right, waysGap = onTabs ? 0 : Math.Max(OnScreen(copy).Left - OnScreen(next).Right, OnScreen(ways).Left - OnScreen(copy).Right),
+            thumbGap = OnScreen(after).Left - OnScreen(onTabs ? next : ways).Right;
+        bool order = OnScreen(previous).Right < OnScreen(next).Left && OnScreen(copy).Right <= OnScreen(ways).Left && (onTabs
+            ? OnScreen(next).Right <= OnScreen(after).Left && OnScreen(Field<RadioButton>(form, "IndradioButtonInfo")!).Right <= OnScreen(copy).Left
+            : OnScreen(next).Right <= OnScreen(copy).Left && OnScreen(ways).Right <= OnScreen(after).Left);
         A079(places.Count == 1 && faults.Count == 0 && withoutPicture && order && gap is > 0 and < 40 && gap > waysGap && gap > thumbGap && previous.Size == next.Size && next.Size == copy.Size && copy.Size == ways.Size && next.Width >= 28
                 && previous.Text == "" && next.Text == "" && nextTip == "다음 송출: 출력으로 복사하고 다음으로" && againTip == "다시 송출: 출력으로 복사하고 다음으로" && nextIcon != againIcon && previous.AccessibleName == "이전 송출 (Shift+F11)"
                 && tips.GetToolTip(previous) == previous.AccessibleName && tips.GetToolTip(next) == next.AccessibleName,
-            $"{where}, the strip: previous, next, copy, start the show, the picture from the left, the four icons of {next.Size} at one place: {string.Join("; ", seen)}; " +
+            $"{where}, the strip: previous, next, {(onTabs ? "the words (copy and start the show on the tab row)" : "copy, start the show, the picture")} from the left, the four icons of {next.Size} at one place: {string.Join("; ", seen)}; " +
             $"apart {gap} px (the others at most {waysGap}, to the picture {thumbGap}); '{previous.AccessibleName}', '{nextTip}', '{againTip}' with another icon ({nextIcon != againIcon}); {string.Join("; ", faults)}");
     }
 

@@ -81,6 +81,7 @@ public partial class MainWindow
     // a079: one strip in two places. The item settings panel open: at its foot, a large picture over the row. Folded: the row
     // alone under the live column, with a small picture. The row begins at the rail's width in the open panel, so the send
     // buttons stay where they are when the panel folds: a press there must not send another item.
+    // a088: Copy to Output and Start the show stand on the open panel's tab row (operator 2026-12-13); folded, in the row.
     private void PlaceNextStrip()
     {
         bool open = _viewModel.IsItemSettingsPanelShown;
@@ -88,6 +89,12 @@ public partial class MainWindow
         var keyboard = nextStrip.IsKeyboardFocusWithin ? Keyboard.FocusedElement : null;
         ((Panel)nextStrip.Parent).Children.Remove(nextStrip);
         ((Panel)nextThumb.Parent).Children.Remove(nextThumb);
+        foreach (var send in new[] { copySend, showSend })
+        {
+            ((Panel)send.Parent).Children.Remove(send);
+            if (open) itemSettingsSends.Children.Add(send);
+            else nextRow.Children.Insert(nextRow.Children.IndexOf(send == copySend ? nextSend : copySend) + 1, send); // (after next, as written)
+        }
         nextRow.Margin = new Thickness(open ? RailWidth : 0, 0, 0, 0);
         if (open)
         {

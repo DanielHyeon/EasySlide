@@ -173,11 +173,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // 중앙 미리보기 탭 인덱스(0=Preview, 1=PowerPoint, 2=Media) — 선택 항목 종류에 맞춰 자동 전환(FrmMain식 멀티페인).
     // 운영자가 항목을 고르면 알맞은 미리보기가 바로 보여 수동 탭 전환을 없앤다(§7.4 단일 콘솔).
-    [ObservableProperty] private int _selectedContentTabIndex;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShownContentTabIndex))]
+    private int _selectedContentTabIndex;
+
+    // The tab the panel shows: the Set and Info pages stand in the first one, so a PowerPoint or media item shows
+    // them too (its own tab stood over them; operator 2026-12-13).
+    public int ShownContentTabIndex
+    {
+        get => IsPreviewTextMode ? SelectedContentTabIndex : 0;
+        set { if (IsPreviewTextMode) SelectedContentTabIndex = value; }
+    }
 
     // FrmMain Preview 하단 Text/Set/Info 버튼 상태. WinForms 는 RadioButton(Appearance=Button)으로
     // flowLayoutPreviewLyrics / IndPanel / PreviewInfo 중 하나만 보이게 한다.
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShownContentTabIndex))]
     [NotifyPropertyChangedFor(nameof(IsPreviewTextMode))]
     [NotifyPropertyChangedFor(nameof(IsPreviewFormatMode))]
     [NotifyPropertyChangedFor(nameof(IsPreviewInfoMode))]

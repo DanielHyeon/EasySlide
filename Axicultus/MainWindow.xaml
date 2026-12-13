@@ -2944,7 +2944,10 @@
                             </Border.Style>
                             <TextBlock Text="{Binding LiveBadgeText}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" />
                         </Border>
-                        <Border DockPanel.Dock="Top" HorizontalAlignment="Left" Margin="2,2,2,3" Padding="2" CornerRadius="6" BorderThickness="1"
+                        <DockPanel DockPanel.Dock="Top">
+                        <!-- a088: Copy to Output and Start the show stand here while the panel is open (PlaceNextStrip; operator 2026-12-13). -->
+                        <StackPanel x:Name="itemSettingsSends" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" />
+                        <Border HorizontalAlignment="Left" Margin="2,2,2,3" Padding="2" CornerRadius="6" BorderThickness="1"
                                 Background="{DynamicResource Brush.Surface.Subtle}" BorderBrush="{DynamicResource Brush.Border.Default}">
                         <StackPanel x:Name="ItemSettingsTabs" Orientation="Horizontal"
                                     ButtonBase.Click="FocusPreviewArea_Click">
@@ -2977,6 +2980,7 @@
                                           AutomationProperties.Name="Preview Info 모드" />
                         </StackPanel>
                         </Border>
+                        </DockPanel>
                         <Border x:Name="ItemSettingsPages"
                                 Background="White"
                                 BorderBrush="{DynamicResource Brush.Border.Default}"
@@ -2985,7 +2989,7 @@
                             <TabControl BorderThickness="0"
                                         Background="Transparent"
                                         Style="{StaticResource EsTabView.FrmMainContentSwitch}"
-                                        SelectedIndex="{Binding SelectedContentTabIndex, Mode=TwoWay}">
+                                        SelectedIndex="{Binding ShownContentTabIndex, Mode=TwoWay}">
                                 <TabItem AutomationProperties.Name="Preview">
                                     <!-- 내부 content-switch metadata; 헤더는 FrmMainContentSwitch 템플릿에서 숨겨진다. -->
                                     <TabItem.Header>

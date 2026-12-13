@@ -1038,6 +1038,28 @@ public partial class MainViewModelTests
     }
 
     [Fact]
+    public void TheSetAndInfoPages_ShowForAPowerPointItem_AndItsThumbnailsOnThePreviewPage()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var settings = folder.CreateSettings();
+        settings.Set(AxicultusSettingKeys.UsePowerPointTab, true).Succeeded.Should().BeTrue();
+        var sut = CreateSut(settings: settings);
+        sut.LoadQueue(new[] { new LiveQueueItem("ppt-1", "Deck 1", LiveItemKinds.PowerPoint) });
+        sut.SelectedItem = sut.Queue[0];
+        var told = new List<string?>();
+        sut.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+
+        sut.ShownContentTabIndex.Should().Be(1);
+        sut.ShowPreviewFormatModeCommand.Execute(null);
+        sut.ShownContentTabIndex.Should().Be(0, "the Set page stands in the first tab; the thumbnails stood over it");
+        told.Should().Contain(nameof(MainViewModel.ShownContentTabIndex));
+        sut.ShowPreviewInfoModeCommand.Execute(null);
+        sut.ShownContentTabIndex.Should().Be(0);
+        sut.ShowPreviewTextModeCommand.Execute(null);
+        sut.ShownContentTabIndex.Should().Be(1, "the item's own tab is the Preview page");
+    }
+
+    [Fact]
     public void LoadQueue_WhenPowerPointItemsExceedConfiguredLimit_DisablesGoLiveUntilLimitIncreases()
     {
         using var settingsFolder = TempSettingsFolder.Create();

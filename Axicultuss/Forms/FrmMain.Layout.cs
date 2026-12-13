@@ -205,6 +205,8 @@ public partial class FrmMain : Form
         flowLayoutPreviewLyrics.Visible = IndradioButtonText.Checked;
         IndPanel.Visible = IndradioButtonFormat.Checked;
         PreviewInfo.Visible = IndradioButtonInfo.Checked;
+        // A PowerPoint item's thumbnails are the Preview page only: they stood over the Set and Info pages (operator 2026-12-13).
+        if (IndradioButtonText.Checked) flowLayoutPreviewPowerPoint.BringToFront(); else flowLayoutPreviewPowerPoint.SendToBack();
         IndradioButtonText.ForeColor = (IndradioButtonText.Checked ? Gf.ButtonPressedForeColour : Gf.ButtonDefaultForeColour);
         IndradioButtonFormat.ForeColor = (IndradioButtonFormat.Checked ? Gf.ButtonPressedForeColour : Gf.ButtonDefaultForeColour);
         IndradioButtonInfo.ForeColor = (IndradioButtonInfo.Checked ? Gf.ButtonPressedForeColour : Gf.ButtonDefaultForeColour);
