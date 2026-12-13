@@ -302,6 +302,9 @@
   <data name="ToolbarMedia" xml:space="preserve"><value>Media</value></data>
   <data name="ToolbarRefresh" xml:space="preserve"><value>Refresh</value></data>
   <data name="ToolbarOptions" xml:space="preserve"><value>Options</value></data>
+  <data name="ToolbarMore" xml:space="preserve"><value>More</value></data>
+  <data name="ToolbarMoreTip" xml:space="preserve"><value>More: play media, refresh, view choices, language</value></data>
+  <data name="MorePlayMedia" xml:space="preserve"><value>Play media</value></data>
   <data name="TemplateFileFilter" xml:space="preserve"><value>Axicultus Template File (*.est)|*.est</value></data>
   <data name="LoadSessionTemplate" xml:space="preserve"><value>Load Session Settings from a Template</value></data>
   <data name="SaveSessionTemplate" xml:space="preserve"><value>Save Current Session Settings to a Template</value></data>

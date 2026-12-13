@@ -27,7 +27,7 @@ internal static partial class Program
     }
 
     private static ToolStripMenuItem? SlidesRowMenu(FrmMain form) =>
-        Field<ToolStripMenuItem>(form, "Menu_MainView")!.DropDownItems.OfType<ToolStripMenuItem>().FirstOrDefault(item => item.Name == "Menu_SlidesRow");
+        Field<ToolStripDropDownButton>(form, "Main_More")!.DropDownItems.OfType<ToolStripMenuItem>().FirstOrDefault(item => item.Name == "Menu_SlidesRow"); // (a087: the View menu's items are under the tool bar's "more")
 
     // The first phase that shows the slides row: off at first, then on from the View menu. Left on for the a076 checks.
     private static async Task A077SlidesRowOn(FrmMain form)
@@ -35,7 +35,7 @@ internal static partial class Program
         if (_a077SlidesRowSeen) return;
         _a077SlidesRowSeen = true;
         Stage("a077 slides row on");
-        var view = Field<ToolStripMenuItem>(form, "Menu_MainView")!;
+        var view = Field<ToolStripDropDownButton>(form, "Main_More")!;
         var item = SlidesRowMenu(form);
         var slides = Field<FlowLayoutPanel>(form, "_nextSlides")!;
         var grip = Field<Panel>(form, "_nextSlidesGrip")!;

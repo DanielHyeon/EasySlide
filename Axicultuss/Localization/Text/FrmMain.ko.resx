@@ -302,6 +302,9 @@
   <data name="ToolbarMedia" xml:space="preserve"><value>미디어</value></data>
   <data name="ToolbarRefresh" xml:space="preserve"><value>새로 고침</value></data>
   <data name="ToolbarOptions" xml:space="preserve"><value>옵션</value></data>
+  <data name="ToolbarMore" xml:space="preserve"><value>더 보기</value></data>
+  <data name="ToolbarMoreTip" xml:space="preserve"><value>더 보기: 미디어 재생, 새로 고침, 보기 설정, 언어</value></data>
+  <data name="MorePlayMedia" xml:space="preserve"><value>미디어 재생</value></data>
   <data name="TemplateFileFilter" xml:space="preserve"><value>Axicultus 템플릿 파일 (*.est)|*.est</value></data>
   <data name="LoadSessionTemplate" xml:space="preserve"><value>템플릿에서 예배 순서 설정 불러오기</value></data>
   <data name="SaveSessionTemplate" xml:space="preserve"><value>현재 예배 순서 설정을 템플릿으로 저장</value></data>

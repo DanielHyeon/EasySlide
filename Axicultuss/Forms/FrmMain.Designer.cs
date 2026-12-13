@@ -496,7 +496,7 @@ namespace Axicultus
             toolStripContainerMain = new ToolStripContainer();
             splitContainerMain = new SplitContainer();
             splitContainer1 = new SplitContainer();
-            tabControlSource = new TabControl();
+            tabControlSource = new ModernTabControl();
             tabFolders = new TabPage();
             panelFolders = new Panel();
             toolStripFolders = new ToolStrip();
@@ -524,7 +524,7 @@ namespace Axicultus
             columnHeader32 = new ColumnHeader();
             columnHeader33 = new ColumnHeader();
             columnHeader34 = new ColumnHeader();
-            tabControlLists = new TabControl();
+            tabControlLists = new ModernTabControl();
             tabWorshipList = new TabPage();
             panelWorshipList2 = new Panel();
             toolStripWorshipList2 = new ToolStrip();
@@ -7077,7 +7077,7 @@ namespace Axicultus
         private ToolStripContainer toolStripContainerMain;
         private SplitContainer splitContainerMain;
         private SplitContainer splitContainer1;
-        private TabControl tabControlSource;
+        private ModernTabControl tabControlSource;
         private TabPage tabFolders;
         private Panel panelFolders;
         private ToolStrip toolStripFolders;
@@ -7105,7 +7105,7 @@ namespace Axicultus
         private ColumnHeader columnHeader32;
         private ColumnHeader columnHeader33;
         private ColumnHeader columnHeader34;
-        private TabControl tabControlLists;
+        private ModernTabControl tabControlLists;
         private TabPage tabWorshipList;
         private Panel panelWorshipList2;
         private ToolStrip toolStripWorshipList2;
