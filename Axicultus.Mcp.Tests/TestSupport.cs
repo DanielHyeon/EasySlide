@@ -46,6 +46,7 @@ public static class Real
     public static readonly string Root = @"C:\Axicultuss";
     public static readonly string RootBibles = System.IO.Path.Combine(Root, @"Admin\Database\EsBiblesList.db");
     public static readonly string SundayList = System.IO.Path.Combine(Root, @"Admin\WorshipLists\Json\01.주일예배.json");
+    public static readonly string Lists = System.IO.Path.Combine(Root, @"Admin\WorshipLists\Json");
     public static readonly string JulyBulletin = @"D:\예배자료\찬송가\복음성가-wide\7월 14일 주보.hwp";
     public static readonly string OldSermon = @"D:\예배자료\이미지\썸네일\설교 자막.hwp";
     public static readonly string SundayDecks = @"D:\예배자료\주일예배";

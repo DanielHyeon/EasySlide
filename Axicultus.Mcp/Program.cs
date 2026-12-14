@@ -26,7 +26,9 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings {
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
 builder.Services.AddSingleton(new DataRoot(folder, machineSettings: !given));
-builder.Services.AddMcpServer().WithStdioServerTransport().WithTools<ReadTools>(ReadTools.Json);
+builder.Services.AddSingleton<JobStore>();
+builder.Services.AddSingleton<IShrinkRefit, ShrinkRefitUnavailable>();
+builder.Services.AddMcpServer().WithStdioServerTransport().WithTools<ReadTools>(ReadTools.Json).WithTools<WriteTools>(ReadTools.Json);
 Console.Error.WriteLine($"Axicultus.Mcp: working folder {folder}");
 await builder.Build().RunAsync();
 return 0;

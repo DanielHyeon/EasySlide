@@ -1,0 +1,320 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Axicultus.Module;
+using ModelContextProtocol;
+
+namespace Axicultus.Mcp;
+
+/// <summary>One file in a job's backup: where it came from, the copy's file name in the job folder, and the original's
+/// SHA-256, length and last write time when it was copied (the first time the job changed it).</summary>
+public sealed record BackupEntry(string Path, string Backup, string Sha256, long Length, DateTime LastWriteUtc, DateTime BackedUp);
+
+public sealed record BackupManifest(string Job, DateTime Created, string? Note, List<BackupEntry> Files);
+
+/// <summary>A file of a job as backups() gives it: CurrentMatchesBackup is whether the file is now byte for byte the
+/// backup (null when the file is gone).</summary>
+public sealed record BackupFile(string Path, string Sha256, long Length, bool? CurrentMatchesBackup);
+
+public sealed record BackupJob(string Id, string Folder, DateTime Created, string? Note, IReadOnlyList<BackupFile> Files);
+
+/// <summary>
+/// The rules every writing tool shares (design.md "쓰는 도구의 공통 규칙"): which files may change (the recipes'
+/// editableFiles), nothing while a show is on air, a backup of each file's state before the job (one folder per job,
+/// the first copy only), replacement through a temp file in the same folder, the log, and the purge of old backups.
+/// One instance per server run.
+/// </summary>
+public sealed class JobStore
+{
+    private static readonly Regex JobFolder = new(@"^(?<time>\d{8}-\d{6})-(?<id>[0-9a-f]{8})$", RegexOptions.CultureInvariant);
+    private static readonly Regex JobId = new("^[0-9a-f]{8}$", RegexOptions.CultureInvariant);
+    private static readonly JsonSerializerOptions ManifestJson = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All)
+    };
+    public const int DefaultBackupDays = 90;
+
+    private readonly DataRoot root;
+    private readonly Func<bool> onAir;
+    private bool purged;
+
+    /// <summary>Writing tools run one at a time.</summary>
+    public object Gate { get; } = new();
+
+    /// <summary>Set by <see cref="Backup"/>, which runs before every change: whether the running tool got that far.</summary>
+    public bool Touched { get; set; }
+
+    public JobStore(DataRoot root) : this(root, OnAirMark.Exists) { }
+
+    internal JobStore(DataRoot root, Func<bool> onAir, TimeSpan? writeWait = null)
+    {
+        this.root = root;
+        this.onAir = onAir;
+        this.writeWait = writeWait ?? TimeSpan.FromSeconds(5);
+        // One name per working folder (case does not matter on Windows), shared by every server on this PC session.
+        writeName = @"Local\Axicultus.Mcp.Write." + Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+            Path.TrimEndingDirectorySeparator(root.Path).ToUpperInvariant())))[..32];
+    }
+
+    private readonly TimeSpan writeWait;
+    private readonly string writeName;
+
+    /// <summary>
+    /// Held for the whole of a writing tool call: two servers on one working folder (Claude Code and Claude Desktop) never
+    /// change files at the same time. The other one waits a few seconds, then is refused. Dispose on the same thread.
+    /// </summary>
+    public IDisposable EnterWrite()
+    {
+        var mutex = new Mutex(false, writeName);
+        try
+        {
+            if (!mutex.WaitOne(writeWait))
+                throw new McpException("Another Axicultus.Mcp server (Claude Code or Claude Desktop) is changing files in this working folder now; " +
+                                       "nothing was changed. Try again in a moment.");
+        }
+        catch (AbandonedMutexException) { } // the other server died while writing; the wait still took the mutex
+        catch
+        {
+            mutex.Dispose();
+            throw;
+        }
+        return new Held(mutex);
+    }
+
+    private sealed class Held(Mutex mutex) : IDisposable
+    {
+        public void Dispose()
+        {
+            mutex.ReleaseMutex();
+            mutex.Dispose();
+        }
+    }
+
+    public string McpFolder => Path.Combine(root.Path, "Admin", "Mcp");
+    public string BackupFolder => Path.Combine(McpFolder, "backup");
+    public string LogFolder => Path.Combine(McpFolder, "log");
+
+    public void RefuseOnAir()
+    {
+        if (onAir())
+            throw new McpException("A show is on air (Axicultuss or Axicultus has its output on), so nothing is changed now. " +
+                                   "Try again after the show has ended.");
+    }
+
+    /// <summary>The full path of a file a recipe lets the tools change. Refused: a path that is not a full local path, the
+    /// server's own folder (Admin\Mcp), the hymn and song library folders, and anything no recipe lists in editableFiles.</summary>
+    public string Editable(string path)
+    {
+        DataRoot.CheckLocalPath(path);
+        string full = Path.GetFullPath(path);
+        if (IsUnder(full, McpFolder))
+            throw new McpException($"'{path}' is in the server's own folder {McpFolder}; it is never changed by a tool.");
+        var settings = root.ReadSettings();
+        var segments = full.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Any(s => s.Equals(Library.HymnFolderName, StringComparison.OrdinalIgnoreCase) || s.Equals(Library.SongFolderName, StringComparison.OrdinalIgnoreCase))
+            || new[] { settings?.HymnFolder, settings?.SongFolder }.Any(folder => !string.IsNullOrWhiteSpace(folder) && IsUnder(full, folder!)))
+            throw new McpException($"'{path}' is in a hymn or song library folder; library files are never changed.");
+
+        var problems = new List<string>();
+        foreach (string recipe in Directory.Exists(root.RecipesFolder) ? Directory.EnumerateFiles(root.RecipesFolder, "*.json") : [])
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(DataRoot.ReadJson(recipe), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+                if (!document.RootElement.TryGetProperty("editableFiles", out var files) || files.ValueKind != JsonValueKind.Array) continue;
+                foreach (var file in files.EnumerateArray())
+                    if (file.ValueKind == JsonValueKind.String && file.GetString() is { } listed && DataRoot.LocalPathProblem(listed) is null
+                        && Path.GetFullPath(listed).Equals(full, StringComparison.OrdinalIgnoreCase))
+                        return full;
+            }
+            catch (JsonException ex) { problems.Add($"{recipe} is not valid JSON ({ex.Message})"); }
+        }
+        throw new McpException($"'{path}' is not in the editableFiles of any recipe ({root.RecipesFolder}\\*.json), so it is not changed." +
+                               (problems.Count > 0 ? " Not read: " + string.Join("; ", problems) + "." : ""));
+    }
+
+    internal static bool IsUnder(string full, string folder)
+    {
+        string parent = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
+        return full.StartsWith(parent, StringComparison.OrdinalIgnoreCase) || (full + Path.DirectorySeparatorChar).Equals(parent, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Refuses a file another program holds open (PowerPoint with the deck open) or that cannot be written. Nothing
+    /// is closed for it.</summary>
+    public static void RefuseHeldOpen(string path)
+    {
+        try
+        {
+            using var probe = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (Exception ex) when (ex is IOException and not (FileNotFoundException or DirectoryNotFoundException))
+        {
+            throw new McpException($"'{path}' is open in another program (PowerPoint, an editor or an app), so it is not changed. " +
+                                   "Close it there and call again; the server never closes it.");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            throw new McpException($"'{path}' cannot be written (read-only or no access), so it is not changed.");
+        }
+    }
+
+    /// <summary>The job of a call: the given one (it must exist: an id a writing tool returned) or a new id.</summary>
+    public string JobOf(string? job)
+    {
+        while (string.IsNullOrWhiteSpace(job))
+        {
+            string id = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant();
+            if (FindJobFolder(id) is null) return id; // a new job never shares an old one's folder
+        }
+        if (!JobId.IsMatch(job) || FindJobFolder(job) is null)
+            throw new McpException($"There is no job '{job}'. Give the job id a writing tool returned, or leave job out to start a new job.");
+        return job;
+    }
+
+    private string? FindJobFolder(string job) =>
+        Directory.Exists(BackupFolder)
+            ? Directory.EnumerateDirectories(BackupFolder).FirstOrDefault(d => JobFolder.Match(Path.GetFileName(d)) is { Success: true } m && m.Groups["id"].Value == job)
+            : null;
+
+    /// <summary>Keeps <paramref name="current"/> (the bytes of <paramref name="path"/> now) in the job's backup, unless the
+    /// job already has a copy of that file: a backup is the state before the job.</summary>
+    public void Backup(string job, string path, byte[] current, string? note = null)
+    {
+        Touched = true;
+        PurgeOnce();
+        string folder = FindJobFolder(job) ?? Path.Combine(BackupFolder, $"{DateTime.Now:yyyyMMdd-HHmmss}-{job}");
+        Directory.CreateDirectory(folder);
+        string manifestPath = Path.Combine(folder, "manifest.json");
+        var manifest = File.Exists(manifestPath) ? ReadManifest(manifestPath) : new BackupManifest(job, DateTime.Now, note, []);
+        if (manifest.Files.Any(f => f.Path.Equals(path, StringComparison.OrdinalIgnoreCase))) return;
+        string copy = $"{manifest.Files.Count + 1}-{Path.GetFileName(path)}";
+        WriteNew(Path.Combine(folder, copy), current);
+        manifest.Files.Add(new(path, copy, Sha(current), current.Length, File.GetLastWriteTimeUtc(path), DateTime.Now));
+        Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest, ManifestJson), createNew: !File.Exists(manifestPath));
+    }
+
+    private static BackupManifest ReadManifest(string path) =>
+        JsonSerializer.Deserialize<BackupManifest>(DataRoot.ReadJson(path), ManifestJson) ?? throw new InvalidDataException($"{path} is empty.");
+
+    internal static string Sha(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
+
+    /// <summary>Writes <paramref name="bytes"/> to a temp file in the same folder and moves it over <paramref name="path"/>.
+    /// When anything fails the temp file is deleted and the file is as it was.</summary>
+    public static void Replace(string path, byte[] bytes, bool createNew = false)
+    {
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            WriteNew(temp, bytes);
+            if (createNew) File.Move(temp, path);
+            else
+            {
+                if (!File.Exists(path)) throw new FileNotFoundException($"'{path}' is gone; it is not created again.", path);
+                File.Move(temp, path, overwrite: true);
+            }
+        }
+        finally { File.Delete(temp); }
+    }
+
+    private static void WriteNew(string path, byte[] bytes)
+    {
+        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        stream.Write(bytes);
+        stream.Flush(true);
+    }
+
+    /// <summary>One line in Admin\Mcp\log\&lt;date&gt;.log: time, tool, job, file, result. Never text content. A refusal
+    /// is written only when the log already exists (the log starts with the first change).</summary>
+    public void Log(string tool, string? job, string? file, string result, bool change)
+    {
+        if (!change && !Directory.Exists(LogFolder)) return;
+        try
+        {
+            Directory.CreateDirectory(LogFolder);
+            string line = string.Join('\t', DateTimeOffset.Now.ToString("O", CultureInfo.InvariantCulture), tool, job ?? "-", file ?? "-",
+                result.ReplaceLineEndings(" ")) + Environment.NewLine;
+            File.AppendAllText(Path.Combine(LogFolder, $"{DateTime.Now:yyyy-MM-dd}.log"), line);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Axicultus.Mcp: the log cannot be written: {ex.Message}");
+        }
+    }
+
+    // At the first change of a server run: job folders older than backupDays (settings, default 90) are deleted.
+    private void PurgeOnce()
+    {
+        if (purged) return;
+        purged = true;
+        int days = root.ReadSettings()?.BackupDays is int set && set >= 1 ? set : DefaultBackupDays;
+        if (!Directory.Exists(BackupFolder)) return;
+        foreach (string folder in Directory.EnumerateDirectories(BackupFolder))
+        {
+            if (JobFolder.Match(Path.GetFileName(folder)) is not { Success: true } match
+                || !DateTime.TryParseExact(match.Groups["time"].Value, "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var time)
+                || time >= DateTime.Now.AddDays(-days))
+                continue;
+            try { Directory.Delete(folder, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"Axicultus.Mcp: the old backup {folder} cannot be deleted: {ex.Message}");
+            }
+        }
+    }
+
+    public IReadOnlyList<BackupJob> List()
+    {
+        if (!Directory.Exists(BackupFolder)) return [];
+        var jobs = new List<BackupJob>();
+        foreach (string folder in Directory.EnumerateDirectories(BackupFolder).Where(d => JobFolder.IsMatch(Path.GetFileName(d))).OrderDescending(StringComparer.Ordinal))
+        {
+            string manifestPath = Path.Combine(folder, "manifest.json");
+            if (!File.Exists(manifestPath)) continue;
+            var manifest = ReadManifest(manifestPath);
+            jobs.Add(new(manifest.Job, folder, manifest.Created, manifest.Note, manifest.Files.Select(f =>
+                new BackupFile(f.Path, f.Sha256, f.Length, File.Exists(f.Path) ? Sha(DataRoot.ReadShared(f.Path)) == f.Sha256 : null)).ToList()));
+        }
+        return jobs;
+    }
+
+    /// <summary>
+    /// Puts every file of a job back to its bytes before the job. First every backup copy is checked against its hash and
+    /// every file for being writable: one problem and nothing changes. Then the files as they are now go into a new job
+    /// (so the restore can be undone the same way), and each file is replaced.
+    /// </summary>
+    public (IReadOnlyList<string> Restored, string Backup) Restore(string job)
+    {
+        if (!JobId.IsMatch(job) || FindJobFolder(job) is not { } folder || !File.Exists(Path.Combine(folder, "manifest.json")))
+            throw new McpException($"There is no job '{job}' with a backup. backups() lists them.");
+        var manifest = ReadManifest(Path.Combine(folder, "manifest.json"));
+        var plan = new List<(string Path, byte[] Bytes)>();
+        foreach (var entry in manifest.Files)
+        {
+            if (DataRoot.LocalPathProblem(entry.Path) is { } problem) throw new McpException($"The backup names '{entry.Path}': {problem}");
+            string copy = Path.Combine(folder, entry.Backup);
+            if (!IsUnder(Path.GetFullPath(copy), folder) || !File.Exists(copy))
+                throw new McpException($"The backup copy of '{entry.Path}' ({copy}) is missing; nothing was restored.");
+            byte[] bytes = File.ReadAllBytes(copy);
+            if (Sha(bytes) != entry.Sha256) throw new McpException($"The backup copy of '{entry.Path}' does not match its hash; nothing was restored.");
+            if (File.Exists(entry.Path)) RefuseHeldOpen(entry.Path);
+            else throw new McpException($"'{entry.Path}' no longer exists; nothing was restored. The backup copy is {copy}.");
+            plan.Add((entry.Path, bytes));
+        }
+        string undo = JobOf(null);
+        foreach (var (path, _) in plan) Backup(undo, path, DataRoot.ReadShared(path), $"before restoring job {job}");
+        var restored = new List<string>();
+        foreach (var (path, bytes) in plan)
+        {
+            try { Replace(path, bytes); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new McpException($"Restoring job {job} stopped at '{path}': {ex.Message}. Restored before it: " +
+                                       $"{(restored.Count > 0 ? string.Join(", ", restored) : "none")}. Job {undo} holds every file as it was before this restore.");
+            }
+            restored.Add(path);
+        }
+        return (restored, undo);
+    }
+}

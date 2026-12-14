@@ -54,7 +54,7 @@ public sealed class ReadTools(DataRoot root)
     /// <summary>Runs a tool: whatever goes wrong reaches the agent as an McpException with the reason, not the SDK's
     /// generic "an error occurred". Only a file or database error says something cannot be read; anything else is named
     /// as an unexpected error, so a fault of the server is not blamed on the church's files.</summary>
-    internal static T Answer<T>(string what, Func<T> work)
+    internal static T Answer<T>(string what, Func<T> work, string failure = "cannot be read")
     {
         try { return work(); }
         catch (McpException) { throw; }
@@ -62,7 +62,7 @@ public sealed class ReadTools(DataRoot root)
         catch (System.Data.SQLite.SQLiteException ex) { throw new McpException($"{what}: a database cannot be read: {ex.Message}", ex); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or FormatException
             or JsonException or System.Xml.XmlException or DocumentFormat.OpenXml.Packaging.OpenXmlPackageException)
-        { throw new McpException($"{what} cannot be read: {ex.Message}", ex); }
+        { throw new McpException($"{what} {failure}: {ex.Message}", ex); }
         catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
         { throw new McpException($"{what}: unexpected error in the server ({ex.GetType().Name}): {ex.Message}", ex); }
     }
@@ -162,20 +162,32 @@ public sealed class ReadTools(DataRoot root)
     internal static TextFile ReadText(string path)
     {
         byte[] bytes = DataRoot.ReadShared(path);
-        var (name, encoding, skip) = bytes switch
+        var (name, encoding, skip) = DetectEncoding(bytes);
+        return new(path, name, encoding.GetString(bytes, skip, bytes.Length - skip));
+    }
+
+    /// <summary>The encoding of a text file's bytes and the length of its byte order mark. Without a mark: UTF-8 when the
+    /// bytes are valid UTF-8, else the Korean ANSI code page. Encoding text that the encoding cannot hold throws (never "?");
+    /// decoding replaces a broken byte as before.</summary>
+    internal static (string Name, Encoding Encoding, int Skip) DetectEncoding(byte[] bytes)
+    {
+        static Encoding Strict(int codePage) => Encoding.GetEncoding(codePage, EncoderFallback.ExceptionFallback, DecoderFallback.ReplacementFallback);
+        switch (bytes)
         {
-            [0xEF, 0xBB, 0xBF, ..] => ("utf-8-bom", Encoding.UTF8, 3),
-            [0xFF, 0xFE, ..] => ("utf-16le-bom", Encoding.Unicode, 2),
-            [0xFE, 0xFF, ..] => ("utf-16be-bom", Encoding.BigEndianUnicode, 2),
-            _ => ("utf-8", Encoding.UTF8, 0)
-        };
-        if (skip > 0) return new(path, name, encoding.GetString(bytes, skip, bytes.Length - skip));
-        try { return new(path, name, new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes)); }
+            case [0xEF, 0xBB, 0xBF, ..]: return ("utf-8-bom", Strict(65001), 3);
+            case [0xFF, 0xFE, ..]: return ("utf-16le-bom", Strict(1200), 2);
+            case [0xFE, 0xFF, ..]: return ("utf-16be-bom", Strict(1201), 2);
+        }
+        try
+        {
+            new UTF8Encoding(false, throwOnInvalidBytes: true).GetCharCount(bytes);
+            return ("utf-8", Strict(65001), 0);
+        }
         catch (DecoderFallbackException)
         {
             // Older text files are in the Korean ANSI code page, as the apps read them (MainViewModel.ReadTextFileAsIs).
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-            return new(path, "cp949", Encoding.GetEncoding(949).GetString(bytes));
+            return ("cp949", Strict(949), 0);
         }
     }
 

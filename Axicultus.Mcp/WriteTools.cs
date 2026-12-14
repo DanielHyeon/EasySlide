@@ -1,0 +1,137 @@
+using System.ComponentModel;
+using ModelContextProtocol;
+using ModelContextProtocol.Server;
+
+namespace Axicultus.Mcp;
+
+public sealed record RestoreResult(string Job, IReadOnlyList<string> Restored, string BackupOfCurrent);
+
+/// <summary>
+/// The writing tools (package 2). Each refuses while a show is on air and changes only a list with a recipe or a file a
+/// recipe's editableFiles names. Before a file first changes in a job its bytes go into the job's backup; the new bytes
+/// are written to a temp file in the same folder and moved over the file.
+/// </summary>
+[McpServerToolType]
+public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
+{
+    private const string JobHelp = "Leave job out on the first change of a service preparation; the answer gives the job id. " +
+                                   "Pass that id to every later change of the same preparation, so backup_restore can undo them together.";
+
+    // The job the running tool used, for its log line.
+    private string? usedJob;
+
+    // Runs a writing tool one at a time and logs its outcome (never text content).
+    private T Run<T>(string tool, string? job, string? file, Func<T> work)
+    {
+        lock (jobs.Gate)
+        {
+            (usedJob, jobs.Touched) = (job, false);
+            try
+            {
+                T result;
+                using (jobs.EnterWrite()) result = work();
+                if (jobs.Touched) jobs.Log(tool, usedJob, file, "ok", change: true); // nothing changed: no log line
+                return result;
+            }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
+            {
+                jobs.Log(tool, usedJob, file, (jobs.Touched ? "failed after the backup: " : "refused: ") + ex.GetType().Name, change: jobs.Touched);
+                return ReadTools.Answer<T>(file is null ? tool : $"'{file}'", () => throw ex, "was not changed");
+            }
+        }
+    }
+
+    private string Job(string? job) => usedJob = jobs.JobOf(job);
+
+    [McpServerTool(Name = "service_list_save", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
+    [Description("Saves a service list. rows: one entry per row of the new list, in order: {\"keep\": n} keeps row n of service_list_get as it is " +
+                 "(byte for byte, even when its file is not on this PC: such rows are listed in MissingFiles), or a new row " +
+                 "{\"kind\": \"powerpoint\"|\"text\", \"path\": full path}, {\"kind\": \"bible\", \"reference\": \"시편 2:1-12\"} (as bible_lookup), " +
+                 "{\"kind\": \"song\", \"songId\": n} (as library_find). The list's header is not changed. Refused: a list without a recipe, " +
+                 "a stamp that is not the list's stamp now (the list changed since it was read: read it again), a new row whose file is " +
+                 "missing or is in the server's own Admin\\Mcp folder, and anything while a show is on air. " + JobHelp)]
+    public ListSaveResult ServiceListSave(
+        [Description("The list name, e.g. 01.주일예배.")] string name,
+        [Description("The stamp service_list_get gave.")] string stamp,
+        [Description("The rows of the new list, in order.")] ListRowInput[] rows,
+        [Description("The job id of this preparation, or leave out to start one.")] string? job = null) =>
+        Run("service_list_save", job, name, () =>
+        {
+            jobs.RefuseOnAir();
+            string id = Job(job);
+            return ListSaver.Save(root, jobs, name, stamp, rows, id);
+        });
+
+    [McpServerTool(Name = "text_write", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
+    [Description("Writes the text of an existing .txt file in the file's own encoding, byte order mark and line breaks. Refused: a file " +
+                 "no recipe lists in editableFiles, a hymn or song library file, a file that does not exist yet, a file open in another program, " +
+                 "text the file's encoding cannot hold (nothing is replaced by \"?\"), and anything while a show is on air. " + JobHelp)]
+    public TextWriteResult TextWrite(
+        [Description("Full path of the .txt file.")] string path,
+        [Description("The whole new text.")] string content,
+        [Description("The job id of this preparation, or leave out to start one.")] string? job = null) =>
+        Run("text_write", job, path, () =>
+        {
+            jobs.RefuseOnAir();
+            string file = jobs.Editable(path);
+            DataRoot.CheckFile(file, ".txt");
+            string id = Job(job);
+            JobStore.RefuseHeldOpen(file);
+            byte[] original = DataRoot.ReadShared(file);
+            var (result, bytes) = TextFileWriter.Prepare(file, original, content);
+            if (!result.Changed) return result with { Job = job };
+            jobs.Backup(id, file, original);
+            JobStore.Replace(file, bytes);
+            return result with { Job = id };
+        });
+
+    [McpServerTool(Name = "pptx_edit", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
+    [Description("Changes a .pptx without PowerPoint. operations, in order, slide numbers as they are after the operations before: " +
+                 "{\"op\": \"set_text\", \"slide\": n, \"shapeId\": id, \"paragraphs\": [...]} replaces a shape's text, each paragraph taking the format " +
+                 "of the paragraph at its place (the last one's for extra paragraphs): a string, or for a paragraph whose runs differ in format " +
+                 "(pptx_read gives Runs) segments [{\"text\": \"□ \", \"likeRun\": 0}, {\"text\": \"제목\", \"likeRun\": 1}]; \"\\n\" is a line break. " +
+                 "{\"op\": \"duplicate_slide\", \"slide\": n, \"after\": m} (after 0 = first), {\"op\": \"delete_slide\", \"slide\": n}, " +
+                 "{\"op\": \"move_slide\", \"slide\": n, \"to\": m}. All or nothing: the file changes only when every operation worked and the result " +
+                 "passed its checks (fonts, theme, masters, layouts and untouched slides unchanged; text read back). Refused: one string for a " +
+                 "paragraph of mixed formats (the answer lists its runs), text in a box that fits itself to its text (shrink on overflow or " +
+                 "resize shape to fit) while PowerPoint cannot recompute the fit, a file no recipe lists in editableFiles, a library file, an old .ppt, a deck open in PowerPoint (close it there; " +
+                 "it is never closed for you), and anything while a show is on air. The answer is the deck read back. " + JobHelp)]
+    public PptxEditResult PptxEdit(
+        [Description("Full path of the .pptx file.")] string path,
+        [Description("The operations, in order.")] PptxOperation[] operations,
+        [Description("The job id of this preparation, or leave out to start one.")] string? job = null) =>
+        Run("pptx_edit", job, path, () =>
+        {
+            jobs.RefuseOnAir();
+            if (Path.GetExtension(path).Equals(".ppt", StringComparison.OrdinalIgnoreCase))
+                throw new McpException($"'{path}' is an old .ppt file; only .pptx is edited.");
+            string file = jobs.Editable(path);
+            DataRoot.CheckFile(file, ".pptx");
+            string id = Job(job);
+            JobStore.RefuseHeldOpen(file);
+            byte[] original = DataRoot.ReadShared(file);
+            var (bytes, readBack, fits) = PptxEditor.Edit(file, original, operations, refit);
+            jobs.Backup(id, file, original);
+            JobStore.Replace(file, bytes);
+            var slides = readBack.Slides.Select(s => new SlideText(s.Number,
+                s.Shapes.Select(shape => new ShapeText(shape.Id, shape.Name, shape.Paragraphs.Select(p => p.Text).ToList())).ToList())).ToList();
+            return new PptxEditResult(file, id, slides.Count, slides, fits);
+        });
+
+    [McpServerTool(Name = "backups", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("The jobs with a backup, newest first: id, folder, time, and each file with its SHA-256 before the job and whether the " +
+                 "file is now still byte for byte that backup.")]
+    public IReadOnlyList<BackupJob> Backups() => ReadTools.Answer("The backups", jobs.List);
+
+    [McpServerTool(Name = "backup_restore", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
+    [Description("Puts every file of one job back to its bytes before the job. All or nothing: when a backup copy does not match its hash, " +
+                 "a file is gone or one is open in another program, nothing changes. The files as they are now go into a new job first " +
+                 "(BackupOfCurrent), so the restore can be undone the same way. Refused while a show is on air.")]
+    public RestoreResult BackupRestore([Description("The job id, as backups() gives it.")] string id) =>
+        Run("backup_restore", id, null, () =>
+        {
+            jobs.RefuseOnAir();
+            var (restored, undo) = jobs.Restore(id);
+            return new RestoreResult(id, restored, undo);
+        });
+}
