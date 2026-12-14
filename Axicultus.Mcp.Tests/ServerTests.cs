@@ -132,7 +132,7 @@ public class ServerProcessTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void TheServerListsTheEightReadOnlyToolsAndWritesOnlyProtocolMessages(bool equalsForm)
+    public void TheServerListsItsToolsWithTheirHintsAndWritesOnlyProtocolMessages(bool equalsForm)
     {
         using var folder = new TempFolder();
         folder.File(@"Admin\WorshipLists\Json\a.json", """{ "version": 2, "items": [ { "itemId": "T1", "title": "C:\\x.txt", "folder": "", "formatData": "" } ] }""");
@@ -156,13 +156,16 @@ public class ServerProcessTests
             Send("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""");
             Send("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
             var tools = Send("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""")["result"]!["tools"]!.AsArray();
-            Assert.Equal(["bible_lookup", "hwp_read", "library_find", "pptx_read", "recipe_get", "service_list_get", "service_lists", "text_read"],
-                tools.Select(t => t!["name"]!.GetValue<string>()).Order());
-            Assert.All(tools, t =>
+            string[] reading = ["bible_lookup", "hwp_read", "library_find", "pptx_read", "recipe_get", "score_compare", "score_deck_get", "score_read", "service_list_get", "service_lists", "text_read"];
+            Assert.Equal(reading.Append("score_deck_create").Order(), tools.Select(t => t!["name"]!.GetValue<string>()).Order());
+            Assert.All(tools.Where(t => reading.Contains(t!["name"]!.GetValue<string>())), t =>
             {
                 Assert.True(t!["annotations"]!["readOnlyHint"]!.GetValue<bool>());
                 Assert.False(t["annotations"]!["destructiveHint"]!.GetValue<bool>());
             });
+            var deck = tools.Single(t => t!["name"]!.GetValue<string>() == "score_deck_create")!["annotations"]!;
+            Assert.False(deck["readOnlyHint"]!.GetValue<bool>());
+            Assert.False(deck["destructiveHint"]!.GetValue<bool>());
             var call = Send("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"service_list_get","arguments":{"name":"a"}}}""");
             string text = call["result"]!["content"]![0]!["text"]!.GetValue<string>();
             Assert.Contains("\"kind\":\"text\"", text);

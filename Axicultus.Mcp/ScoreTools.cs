@@ -1,0 +1,130 @@
+using System.ComponentModel;
+using System.Runtime.ExceptionServices;
+using System.Text.Json;
+using Axicultus.ScoreEditor;
+using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+namespace Axicultus.Mcp;
+
+/// <summary>The score tools (a089 package 2): homr's independent reading of a score picture, its comparison with the
+/// agent's MusicXML, the deck drawn by MuseScore, and a stored deck's pictures. All but score_deck_get are refused while
+/// a show is on air.</summary>
+[McpServerToolType]
+public sealed class ScoreTools(DataRoot root)
+{
+    /// <summary>Set by tests: the homr engine folder (else the settings), how MuseScore is found (else MuseScoreEngine.Find),
+    /// and the random source that picks a background (a number from 0 up to, not including, its argument).</summary>
+    internal string? HomrFolder { get; init; }
+    internal Func<MuseScoreEngine?> FindMuseScore { get; init; } = MuseScoreEngine.Find;
+    internal Func<int, int> Random { get; init; } = System.Random.Shared.Next;
+
+    [McpServerTool(Name = "score_read", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Reads a score picture with homr (a separate optical music recognition program on this PC; the picture never leaves it), " +
+                 "as it is, not enlarged. Gives per bar, as homr wrote them, the notes' pitch, duration (in quarter notes) and ties only: no " +
+                 "lyrics, chords, dynamics, repeats or volta numbers. A bar whose length does not fit the time signature has BeatsDiffer and " +
+                 "is listed in Flagged (a pickup and the bar completing it are not); homr writes a bar split at a line end as two short bars. " +
+                 "Problem says why there is no reading (homr not installed, the picture not read, 5 minute limit); then the song has no " +
+                 "independent reading. The same picture is read once per server run. Refused while a show is on air.")]
+    public Task<ScoreReading> ScoreRead([Description("Full path of the score picture (.png, .jpg), on a drive of this PC.")] string imagePath,
+        CancellationToken token) =>
+        AnswerAsync($"'{imagePath}'", () => HomrReader.ReadAsync(imagePath, HomrFolder ?? HomrReader.EngineFolder(root), token));
+
+    [McpServerTool(Name = "score_compare", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Compares your MusicXML transcription (folded, as the picture is written) with homr's reading of the same picture, bar " +
+                 "by bar: bar count, note count, pitch, duration, ties. On both sides two short bars in a row that make one full bar are " +
+                 "joined first (homr splits a bar at a line end) and every join is listed in Joined; rests in a row count as one rest. " +
+                 "Each differing bar comes with both sides' notes. Status, to quote: \"no independent reading\" (homr missing or failed; " +
+                 "Problem says why), \"n measures differ\" or \"no difference\". homr can be wrong too: look at a differing bar in the " +
+                 "picture again, then correct it or keep it as the picture shows it. Refused while a show is on air.")]
+    public Task<ScoreComparison> ScoreCompare(
+        [Description("Full path of your MusicXML (.musicxml or .xml), on a drive of this PC.")] string musicXmlPath,
+        [Description("Full path of the score picture it was transcribed from.")] string imagePath, CancellationToken token) =>
+        AnswerAsync($"'{musicXmlPath}'", async () =>
+        {
+            DataRoot.CheckFile(musicXmlPath, ".musicxml", ".xml");
+            var agent = MusicXmlScore.Read(musicXmlPath);
+            var reading = await HomrReader.ReadAsync(imagePath, HomrFolder ?? HomrReader.EngineFolder(root), token).ConfigureAwait(false);
+            return Mcp.ScoreCompare.Compare(musicXmlPath, agent, reading);
+        });
+
+    [McpServerTool(Name = "score_deck_create", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
+    [Description("Draws your MusicXML transcription with MuseScore as a pptx for projection: unfolded into singing order (repeats, " +
+                 "endings, D.C., D.S., Fine, To Coda and Coda followed, not drawn; verses one after another, each from a new slide, one " +
+                 "lyric line per bar), 16:9, two lines per slide, large lyrics, no page or bar numbers, transparent score pictures over " +
+                 "a background picture chosen at random from the background folder and washed toward white (setting " +
+                 "scoreBackgroundWash, default 50 percent; plain white without a picture). Checked first: well-formed " +
+                 "MusicXML (score-partwise, at most 5 MB, no DTD or entities) written as the picture is (folded), and every bar's " +
+                 "durations against the time signature: write a bar split at a line end as one bar, mark a pickup, the bar completing it " +
+                 "and a bar split at a repeat with implicit=\"yes\"; a wrong bar is refused with its number. If the singing order cannot " +
+                 "be worked out, nothing is made and the answer asks for order. The pptx, both MusicXML files (folded as given, unfolded " +
+                 "as drawn) and one picture per slide go to a new folder Admin\\Mcp\\scores\\<id> (a new id every call, nothing is " +
+                 "overwritten, nothing is written to the library). The answer has the paths, the order drawn and the slide each verse " +
+                 "starts on, warnings for what was assumed, the background used, a summary of the drawn score (bars with their folded " +
+                 "bar numbers, notes per bar, lyrics per verse with bars where notes and syllables do not match) and the slide pictures " +
+                 "as they look (up to 8; score_deck_get gives the rest): compare them with the source picture. fileName is only " +
+                 "recorded for library_add. Without MuseScore nothing is made. Refused while a show is on air.")]
+    public Task<CallToolResult> ScoreDeckCreate(
+        [Description("Full path of your MusicXML (.musicxml or .xml), on a drive of this PC.")] string musicXmlPath,
+        [Description("The file name the deck gets in the library later, a plain .pptx name: \"<title> (<key>) 콘티.pptx\".")] string fileName,
+        [Description("The job id of this service preparation, if one was given by an earlier writing tool.")] string? job = null,
+        [Description("The singing order, when it differs from the printed marks or they cannot be worked out: passes in order, each " +
+                     "{\"bars\": \"5-8\", \"lyricLine\": 2} with measure numbers of your MusicXML and the lyric line (verse) shown; a " +
+                     "pass that starts at the first bar starts a new verse on a new slide.")] OrderPass[]? order = null,
+        [Description("A picture file name in the background folder to use instead of a random one (to keep the background of an " +
+                     "earlier draw).")] string? background = null,
+        CancellationToken token = default) =>
+        AnswerAsync($"'{musicXmlPath}'", async () =>
+        {
+            var (result, pictures) = await ScoreDeck.CreateAsync(root, musicXmlPath, fileName, job, order, background, Random, FindMuseScore, token).ConfigureAwait(false);
+            return Answer(result, pictures);
+        });
+
+    [McpServerTool(Name = "score_deck_get", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("A deck score_deck_create stored: its manifest (deck.json: order, verses, background, warnings) and slide pictures as " +
+                 "they look, at most 8 per call, long edge at most 1568 pixels. Without slides, the first 8.")]
+    public Task<CallToolResult> ScoreDeckGet(
+        [Description("The deck id score_deck_create gave.")] string id,
+        [Description("Slide numbers (from 1), at most 8.")] int[]? slides = null, CancellationToken token = default) =>
+        AnswerAsync($"deck '{id}'", () =>
+        {
+            var (view, pictures) = ScoreDeck.Get(root, id, slides);
+            return Task.FromResult(Answer(view, pictures));
+        }, onAirToo: true);
+
+    private static CallToolResult Answer<T>(T result, IReadOnlyList<byte[]> pictures)
+    {
+        var content = new List<ContentBlock> { new TextContentBlock { Text = JsonSerializer.Serialize(result, ReadTools.Json) } };
+        content.AddRange(pictures.Select(p => ImageContentBlock.FromBytes(p, "image/png")));
+        return new CallToolResult { Content = content };
+    }
+
+    // Integration replaces this with Axicultus.Core.OnAirMark.Exists().
+    internal static bool OnAir()
+    {
+        try
+        {
+            if (!Mutex.TryOpenExisting(@"Local\Axicultus.ShowOnAir", out var mark)) return false;
+            mark.Dispose();
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or WaitHandleCannotBeOpenedException) { return true; }
+    }
+
+    private static async Task<T> AnswerAsync<T>(string what, Func<Task<T>> work, bool onAirToo = false)
+    {
+        if (!onAirToo && OnAir()) throw new McpException("A show is on air (Axicultuss or Axicultus has its output on); the score tools wait until it ends.");
+        try { return await work().ConfigureAwait(false); }
+        catch (TimeoutException ex) { throw new McpException($"{what}: {ex.Message}", ex); }
+        catch (Exception ex) when (ex is not McpException and not OperationCanceledException)
+        {
+            // The same wording as the reading tools for file, XML and other errors; the original stack trace is kept.
+            return ReadTools.Answer<T>(what, () =>
+            {
+                ExceptionDispatchInfo.Throw(ex);
+                return default!;
+            });
+        }
+    }
+}

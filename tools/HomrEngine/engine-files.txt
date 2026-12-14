@@ -1,0 +1,11 @@
+# Files Install-HomrEngine.ps1 downloads, one per line: kind, SHA-256 of the download, size in bytes, URL, and for a model
+# the folder under python\Lib\site-packages where homr looks for it and the SHA-256 of the .onnx inside the zip.
+# Download hashes checked against GitHub's release asset digests (api.github.com) on 2026-12-15; the model zips also
+# against the copies kept from the a089 experiment.
+python 590dfcbe3a34c07301e6332e13e2188b98655cd072b08afa45a7998dc4c22bc5 47113364 https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16%2B20261026-x86_64-pc-windows-msvc-install_only.tar.gz
+model 1d4277354a8397a6830ef1279232e6d989c2d254b7451525e53ff3d3754b1f70 53214519 https://github.com/liebharc/homr/releases/download/onnx_checkpoints/segnet_308-3296ccd40960f90ca6ab9c035cca945675d30a0f.zip homr\segmentation 6ed36640db4ef5d223098b6d5efe4eda97c66b24a2c72faab8a018c749003a8d
+model 788a5a12836a4ec650ce1003f804ca9bcedfef748a2731bae403fd7be950cf89 48274504 https://github.com/liebharc/homr/releases/download/onnx_checkpoints/encoder_pytorch_model_617-b37c78a93962ecd3b4d64c17c1e4e9452e695497.zip homr\transformer 5d3e126bf82659119f043d02e175049fb6caee258d10722655baa2e5dbbc0101
+model 92de68e9e5c83164e23c65b8e07f6ace3cc8df86eac26635bceeed7e6a33c978 38458614 https://github.com/liebharc/homr/releases/download/onnx_checkpoints/decoder_pytorch_model_617-b37c78a93962ecd3b4d64c17c1e4e9452e695497.zip homr\transformer a9ec701ded132e720807b1d0910bc6ee0677cba1c2807a4d4c82cdf5ba48c691
+model d661c4c5b01d59e5a7a62d5d2f6e85ca59f511f752803fccbb71ec1fdc637034 1454422 https://github.com/liebharc/homr/releases/download/onnx_checkpoints/staff_relations_pdmx2-cc40992a36690003f7ed2bebe197016f19242fa6.zip homr\staff_relations 893336b40287303b335b3c9ff9c678316e6f00d95e87973fe12cd0e4d0b2a582
+model fab3364f98cb161ca7bbbd4ad71f0770b038b92a319a9fdd4604c3c745e34eb3 1272760 https://github.com/liebharc/homr/releases/download/onnx_checkpoints/staff_pieces_h1-165e413e0edb2d8d2486e2bface8f345e6641ec9.zip homr\staff_relations 24c77f647cb0f8f01480089c2f43648c7aead76e75d0ab26667445f3e2fd3f65
+model 9e110413494360be33db1653a403df90085f2cf3e73e6b34cfa7519fdd027473 13227995 https://github.com/liebharc/homr/releases/download/onnx_checkpoints/numbers_v1.zip homr\number_recognition 9631b7de3c1300f1388d1580d1ed455a9bf19bf4c65be68c16da93ee5b4f8f48
