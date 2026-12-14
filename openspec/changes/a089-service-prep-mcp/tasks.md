@@ -50,5 +50,6 @@ No test and no tool call writes to the real data (`C:\Axicultuss`, `C:\Axicultus
 
 ## 4. Installer, registration
 
+- [ ] 4.1 Recipes per PC: `editableFiles` holds full paths and the two PCs differ (the church PC keeps the Wednesday sermon deck in `D:\OneDrive - 산소망교회\예배자료\`, the dev PC has no such folder). On each PC the agent reads the lists with `service_list_get`, proposes that PC's `editableFiles`, and the operator approves before the file is written.
 - [ ] 4.2 Installer: the server files, the recipes (never over existing ones), and how to register the server in Claude Code and Claude Desktop. `Test-Installer.ps1` covers them.
 - [ ] 4.3 Debug and Release 0 errors, all test projects, /code-review high on the diff, harness smoke in both apps.
