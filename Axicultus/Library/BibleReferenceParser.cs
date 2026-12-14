@@ -166,8 +166,10 @@ public static class BibleReferenceParser
         return true;
     }
 
+    // A number that does not fit an int (or digits of another script, which \d also matches) gives 0, which every
+    // caller refuses as below 1, instead of throwing.
     private static int ToInt(string value)
-        => int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);
+        => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : 0;
 
     // 공백을 모두 제거하고 trim — "1 John"·"1John"·" 1 john " 를 같은 비교 키로 만든다.
     private static string Collapse(string? value)

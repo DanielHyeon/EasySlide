@@ -767,6 +767,23 @@ public class BibleViewModelTests
         sut.ValidationMessage.Should().Contain("책을 찾을 수 없습니다");
     }
 
+    // A number too big for an int threw OverflowException out of the command (a crash without a show running).
+    [Fact]
+    public async Task JumpToReference_ANumberTooBig_SetsValidationAndReturnsEmpty()
+    {
+        using var fixture = TempBibleSettings.Create();
+        fixture.Settings.Set(AxicultusSettingKeys.WorkingFolder, fixture.WorkingFolder);
+        var repository = new FakeBibleRepository { Versions = [fixture.Kjv], Books = [new BibleBook(1, "Genesis")] };
+        var sut = new BibleViewModel(fixture.Settings, repository);
+        await sut.LoadAsync();
+        sut.TypedReference = "Genesis 1:99999999999";
+
+        var result = sut.JumpToReference();
+
+        result.IdString.Should().BeEmpty();
+        sut.ValidationMessage.Should().Contain("형식");
+    }
+
     [Fact]
     public async Task JumpToReference_VerseNotInBook_SetsValidationAndReturnsEmpty()
     {
