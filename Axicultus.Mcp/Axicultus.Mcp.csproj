@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Service preparation MCP server (a089): Claude starts it over standard input/output and it reads (package 1) the
+    files both apps share in the working folder. It never drives an app window.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Axicultus.Mcp</RootNamespace>
+    <AssemblyName>Axicultus.Mcp</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Axicultus.Mcp.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+    <PackageReference Include="OpenMcdf" Version="3.4.0" />
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.5.1" />
+    <PackageReference Include="System.Data.SQLite.Core" Version="1.0.119" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Axicultus.Core\Axicultus.Core.csproj" />
+  </ItemGroup>
+
+  <!-- The Bible row (item id and title) is built by the WPF app's own code, compiled in here, so the server writes what the
+       apps write. SqliteFile is not linked: the server has its own, which opens every connection read-only. -->
+  <ItemGroup>
+    <Compile Include="..\Axicultus\Library\BibleRepository.cs" Link="Linked\BibleRepository.cs" />
+    <Compile Include="..\Axicultus\Library\BibleSelectionId.cs" Link="Linked\BibleSelectionId.cs" />
+    <Compile Include="..\Axicultus\Library\BibleReferenceParser.cs" Link="Linked\BibleReferenceParser.cs" />
+    <Compile Include="..\Axicultus\Library\BiblePassageComposer.cs" Link="Linked\BiblePassageComposer.cs" />
+    <Compile Include="..\Axicultuss\SQLite\BibleSearchQuery.cs" Link="Linked\BibleSearchQuery.cs" />
+    <Compile Include="..\Axicultuss\SQLite\BoundQuery.cs" Link="Linked\BoundQuery.cs" />
+  </ItemGroup>
+
+</Project>

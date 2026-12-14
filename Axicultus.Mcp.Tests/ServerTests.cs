@@ -1,0 +1,182 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json.Nodes;
+using Xunit;
+
+namespace Axicultus.Mcp.Tests;
+
+/// <summary>Tests that set AXICULTUSS_SETTINGS_FILE (process-wide); their collection runs alone.</summary>
+[Collection(ProcessEnvironmentCollection.Name)]
+public class AppSettingsTests
+{
+    private static T WithSettingsFile<T>(string path, Func<T> test)
+    {
+        string? previous = Environment.GetEnvironmentVariable("AXICULTUSS_SETTINGS_FILE");
+        Environment.SetEnvironmentVariable("AXICULTUSS_SETTINGS_FILE", path);
+        try { return test(); }
+        finally { Environment.SetEnvironmentVariable("AXICULTUSS_SETTINGS_FILE", previous); }
+    }
+
+    [Fact]
+    public void TheWorkingFolderIsTheArgumentElseTheOneAxicultussSaved()
+    {
+        using var folder = new TempFolder();
+        string settings = folder.File("settings.json", """{ "Config": { "root_directory": { "kind": "String", "value": "D:\\예배 폴더\\" } } }""");
+        Assert.Equal(@"E:\x", WithSettingsFile(settings, () => DataRoot.Resolve(["--data-root", @"E:\x"])));
+        Assert.Equal(@"D:\예배 폴더\", WithSettingsFile(settings, () => DataRoot.Resolve([])));
+        Assert.Equal(@"E:\x", WithSettingsFile(settings, () => DataRoot.Resolve([@"--data-root=E:\x"])));
+        Assert.Throws<ArgumentException>(() => DataRoot.Resolve(["--data-root"]));
+    }
+
+    [Fact]
+    public void WithoutSettingsTheLibraryFoldersAreFoundBesideThePowerPointSourceFolder()
+    {
+        using var folder = new TempFolder();
+        string hymns = folder.File(@"찬송가\새찬송가-wide\268장_x.pptx", "");
+        folder.File(@"찬송가\복음성가-wide\부르심.pptx", "");
+        string settings = folder.File("settings.json",
+            $$"""{ "options": { "PowerPointSourceFolder": { "kind": "String", "value": "{{Path.GetDirectoryName(hymns)!.Replace(@"\", @"\\")}}" } } }""");
+        var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName, machineSettings: true);
+        var result = WithSettingsFile(settings, () => Library.Find(root, "부르심"));
+        Assert.Empty(result.Missing);
+        Assert.Equal("song", Assert.Single(result.Files).Folder);
+        Assert.Equal(268, WithSettingsFile(settings, () => Library.Find(root, "268")).Files.Single().HymnNumber);
+
+        string none = folder.File("none.json", "{}");
+        var missing = WithSettingsFile(none, () => Library.Find(root, "268")).Missing;
+        Assert.Equal(2, missing.Count);
+        Assert.Contains(missing, m => m.Contains("hymnFolder") && m.Contains("새찬송가-wide"));
+        Assert.False(Directory.Exists(Path.Combine(root.Path, "Admin")));
+    }
+
+    // With --data-root the machine's settings are not looked at, even when they would name library folders.
+    [Fact]
+    public void AnExplicitWorkingFolderUsesOnlyItsOwnSettings()
+    {
+        using var folder = new TempFolder();
+        string hymns = folder.File(@"찬송가\새찬송가-wide\268장_x.pptx", "");
+        folder.File(@"찬송가\복음성가-wide\부르심.pptx", "");
+        string settings = folder.File("settings.json",
+            $$"""{ "options": { "PowerPointSourceFolder": { "kind": "String", "value": "{{Path.GetDirectoryName(hymns)!.Replace(@"\", @"\\")}}" } } }""");
+        var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
+        var result = WithSettingsFile(settings, () => Library.Find(root, "268"));
+        Assert.Empty(result.Files);
+        Assert.Equal(2, result.Missing.Count);
+        Assert.All(result.Missing, m => Assert.Contains("--data-root", m));
+        Assert.False(Directory.Exists(Path.Combine(root.Path, "Admin")));
+    }
+}
+
+public class ArgumentTests
+{
+    // Only --data-root <folder> and --data-root=<folder>, once: a mistyped option must not serve the real working folder.
+    [Theory]
+    [InlineData("Unknown argument '--dataroot'", "--dataroot", @"C:\copy")]
+    [InlineData("Unknown argument 'C:\\copy'", @"C:\copy")]
+    [InlineData("Unknown argument 'extra'", "--data-root", @"C:\copy", "extra")]
+    [InlineData("needs a folder", "--data-root")]
+    [InlineData("needs a folder", "--data-root=")]
+    [InlineData("needs a folder", "--data-root", "--other")]
+    [InlineData("more than once", "--data-root", @"C:\a", "--data-root", @"C:\b")]
+    [InlineData("more than once", @"--data-root=C:\a", "--data-root", @"C:\b")]
+    public void AnythingButOneDataRootIsRefused(string message, params string[] args) =>
+        Assert.Contains(message, Assert.Throws<ArgumentException>(() => DataRoot.DataRootArgument(args)).Message);
+
+    [Fact]
+    public void BothFormsGiveTheFolder()
+    {
+        Assert.Equal(@"C:\copy", DataRoot.DataRootArgument(["--data-root", @"C:\copy"]));
+        Assert.Equal(@"C:\copy", DataRoot.DataRootArgument([@"--data-root=C:\copy"]));
+        Assert.Null(DataRoot.DataRootArgument([]));
+    }
+}
+
+/// <summary>The built server over standard input/output, as Claude starts it.</summary>
+public class ServerProcessTests
+{
+    private static Process Start(params string[] args)
+    {
+        string server = Path.Combine(AppContext.BaseDirectory, "Axicultus.Mcp.dll");
+        var start = new ProcessStartInfo("dotnet") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardOutputEncoding = new UTF8Encoding(false), StandardInputEncoding = new UTF8Encoding(false), StandardErrorEncoding = new UTF8Encoding(false) };
+        foreach (string arg in args.Prepend(server)) start.ArgumentList.Add(arg);
+        return Process.Start(start)!;
+    }
+
+    // Through the real process: the server stops with code 2 and the reason on standard error, writes nothing on standard
+    // output and never starts serving.
+    [Theory]
+    [InlineData("Unknown argument '--dataroot'", "--dataroot", "{0}")]
+    [InlineData("Unknown argument 'extra'", "--data-root", "{0}", "extra")]
+    [InlineData("needs a folder", "--data-root")]
+    [InlineData("needs a folder", "--data-root=")]
+    [InlineData("more than once", "--data-root", "{0}", "--data-root={0}")]
+    public async Task ABadArgumentStopsTheServerBeforeItStarts(string message, params string[] args)
+    {
+        using var folder = new TempFolder();
+        using var process = Start(args.Select(a => string.Format(System.Globalization.CultureInfo.InvariantCulture, a, folder.Path)).ToArray());
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try { await process.WaitForExitAsync(timeout.Token); }
+        catch (OperationCanceledException)
+        {
+            process.Kill();
+            Assert.Fail("The server did not stop.");
+        }
+        Assert.Equal(2, process.ExitCode);
+        Assert.Contains(message, await error);
+        Assert.Equal("", await output);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheServerListsTheEightReadOnlyToolsAndWritesOnlyProtocolMessages(bool equalsForm)
+    {
+        using var folder = new TempFolder();
+        folder.File(@"Admin\WorshipLists\Json\a.json", """{ "version": 2, "items": [ { "itemId": "T1", "title": "C:\\x.txt", "folder": "", "formatData": "" } ] }""");
+        using var process = equalsForm ? Start("--data-root=" + folder.Path) : Start("--data-root", folder.Path);
+        process.ErrorDataReceived += (_, _) => { };
+        process.BeginErrorReadLine();
+        bool exited = false;
+        try
+        {
+            JsonNode Send(string message)
+            {
+                process.StandardInput.WriteLine(message);
+                process.StandardInput.Flush();
+                if (JsonNode.Parse(message)!["id"] is null) return null!;
+                string line = process.StandardOutput.ReadLine() ?? throw new Xunit.Sdk.XunitException("The server closed its output.");
+                var reply = JsonNode.Parse(line)!; // anything but a JSON-RPC message on stdout fails here
+                Assert.Equal("2.0", reply["jsonrpc"]!.GetValue<string>());
+                return reply;
+            }
+
+            Send("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""");
+            Send("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
+            var tools = Send("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""")["result"]!["tools"]!.AsArray();
+            Assert.Equal(["bible_lookup", "hwp_read", "library_find", "pptx_read", "recipe_get", "service_list_get", "service_lists", "text_read"],
+                tools.Select(t => t!["name"]!.GetValue<string>()).Order());
+            Assert.All(tools, t =>
+            {
+                Assert.True(t!["annotations"]!["readOnlyHint"]!.GetValue<bool>());
+                Assert.False(t["annotations"]!["destructiveHint"]!.GetValue<bool>());
+            });
+            var call = Send("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"service_list_get","arguments":{"name":"a"}}}""");
+            string text = call["result"]!["content"]![0]!["text"]!.GetValue<string>();
+            Assert.Contains("\"kind\":\"text\"", text);
+            var refused = Send("""{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"service_list_get","arguments":{"name":"없음"}}}""");
+            Assert.True(refused["result"]!["isError"]!.GetValue<bool>());
+            Assert.Contains("없음", refused["result"]!["content"]![0]!["text"]!.GetValue<string>());
+        }
+        finally
+        {
+            process.StandardInput.Close();
+            exited = process.WaitForExit(10000);
+            if (!exited) process.Kill();
+        }
+        Assert.True(exited, "The server did not exit after its input closed.");
+        Assert.Equal(0, process.ExitCode);
+    }
+}
