@@ -1,0 +1,196 @@
+using System.ComponentModel;
+using System.Text;
+using System.Text.Json;
+using Axicultus.Module;
+using ModelContextProtocol;
+using ModelContextProtocol.Server;
+
+namespace Axicultus.Mcp;
+
+public sealed record ServiceListSummary(string Name, int? Rows, DateTime Modified, string? Error);
+
+/// <summary>One row: Kind is powerpoint, text, bible, song, media, info, word or unknown; Path the file of a file row and
+/// Exists whether it is there; ItemId as the list stores it (for a Bible row, "B" + the passage selection).</summary>
+public sealed record ServiceListRow(int Index, string Kind, string Title, string ItemId, string Folder, string? Path, bool? Exists, int? SongId, string? Text);
+
+/// <summary>Stamp: give it back unchanged to the saving tool, which refuses when the file changed since.</summary>
+public sealed record ServiceListView(string Name, string Path, string Stamp, IReadOnlyList<ServiceListRow> Rows);
+
+public sealed record TextFile(string Path, string Encoding, string Text);
+
+/// <summary>Markdown is for the agent to follow; Settings is the server's part (files it may change, words of the tables
+/// to read), as written.</summary>
+public sealed record Recipe(string Name, string? Markdown, JsonElement? Settings, IReadOnlyList<string> Missing);
+
+/// <summary>The reading tools (package 1). None of them writes anything.</summary>
+[McpServerToolType]
+public sealed class ReadTools(DataRoot root)
+{
+    /// <summary>How results are written for the agent: Korean as it is (not \uXXXX), no null fields.</summary>
+    public static readonly JsonSerializerOptions Json = new(McpJsonUtilities.DefaultOptions)
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All),
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+    };
+
+    [McpServerTool(Name = "hwp_read", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Reads the visible text of a Hangul .hwp (HWP 5) or .hwpx file without Hangul: paragraphs and tables in document order. " +
+                 "Each table cell has its row, column, spans and its paragraphs; a table inside a cell is a table of its own (InCell) and " +
+                 "its text is not part of that cell; a caption is the table's Caption, not a cell. Text, tables and objects deleted under " +
+                 "change tracking and hidden comments are left out. Choose one: tablesContaining (only the tables that hold one of the " +
+                 "words, spaces and case ignored, and no paragraph outside tables) or wholeDocument: true. A bulletin is read with " +
+                 "tablesContaining only, because its other tables hold people's names. Password-protected and distribution files are refused.")]
+    public HwpDocument HwpRead(
+        [Description("Full path of the .hwp or .hwpx file, on a drive of this PC.")] string path,
+        [Description("Return only the tables that contain one of these words (at least one word that is not blank).")] string[]? tablesContaining = null,
+        [Description("Return every paragraph and table; only for a file without tables of people's names (not a bulletin).")] bool wholeDocument = false) =>
+        Answer($"'{path}'", () =>
+        {
+            HwpReader.Words(tablesContaining, wholeDocument);
+            DataRoot.CheckFile(path, ".hwp", ".hwpx");
+            return HwpReader.Read(path, tablesContaining, wholeDocument);
+        });
+
+    /// <summary>Runs a tool: whatever goes wrong reaches the agent as an McpException with the reason, not the SDK's
+    /// generic "an error occurred". Only a file or database error says something cannot be read; anything else is named
+    /// as an unexpected error, so a fault of the server is not blamed on the church's files.</summary>
+    internal static T Answer<T>(string what, Func<T> work)
+    {
+        try { return work(); }
+        catch (McpException) { throw; }
+        catch (ArgumentException ex) { throw new McpException(ex.Message, ex); }
+        catch (System.Data.SQLite.SQLiteException ex) { throw new McpException($"{what}: a database cannot be read: {ex.Message}", ex); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or FormatException
+            or JsonException or System.Xml.XmlException or DocumentFormat.OpenXml.Packaging.OpenXmlPackageException)
+        { throw new McpException($"{what} cannot be read: {ex.Message}", ex); }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
+        { throw new McpException($"{what}: unexpected error in the server ({ex.GetType().Name}): {ex.Message}", ex); }
+    }
+
+    [McpServerTool(Name = "service_lists", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("The service lists (worship orders) both apps share: name, number of rows, last change.")]
+    public IReadOnlyList<ServiceListSummary> ServiceLists() => Answer(root.ListsFolder, () =>
+    {
+        if (!Directory.Exists(root.ListsFolder)) throw new McpException($"There is no list folder {root.ListsFolder}.");
+        return Directory.EnumerateFiles(root.ListsFolder, "*.json").Order(StringComparer.Ordinal).Select(path =>
+        {
+            var modified = File.GetLastWriteTime(path);
+            try { return new ServiceListSummary(Path.GetFileNameWithoutExtension(path), ReadList(path).Document.Items.Count, modified, null); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return new ServiceListSummary(Path.GetFileNameWithoutExtension(path), null, modified, ex.Message); }
+        }).ToList();
+    });
+
+    [McpServerTool(Name = "service_list_get", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("The rows of one service list, by name as service_lists gives it: index, kind (powerpoint, text, bible, song…), title, " +
+                 "file path and whether the file exists, or the Bible or song reference; and the list's stamp.")]
+    public ServiceListView ServiceListGet([Description("The list name, e.g. 01.주일예배.")] string name) => Answer($"The list '{name}'", () =>
+    {
+        string path = Path.Combine(root.ListsFolder, DataRoot.CheckName(name) + ".json");
+        if (!File.Exists(path)) throw new McpException($"There is no list '{name}' ({path}). service_lists gives the names.");
+        ServiceListDocument document;
+        string stamp;
+        try { (document, stamp) = ReadList(path); }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { throw new McpException($"The list '{name}' cannot be read: {ex.Message}"); }
+        var rows = document.Items.Select((item, i) =>
+        {
+            var reference = LegacyListReference.Parse(item.ItemId, item.Title);
+            string kind = reference.Kind switch
+            {
+                LegacyListItemKind.PowerPoint => "powerpoint", LegacyListItemKind.TextFile => "text", LegacyListItemKind.BiblePassage => "bible",
+                LegacyListItemKind.DatabaseSong => "song", LegacyListItemKind.Media => "media", LegacyListItemKind.InfoScreen => "info",
+                LegacyListItemKind.WordDocument => "word", _ => "unknown"
+            };
+            string? file = string.IsNullOrWhiteSpace(reference.ContentPath) ? null : reference.ContentPath;
+            // A row's file on a network path is not looked at (that would open a connection); Exists stays unknown.
+            bool? exists = file is null || DataRoot.LocalPathProblem(file) is not null ? null : File.Exists(file);
+            return new ServiceListRow(i, kind, item.Title, item.ItemId, item.Folder, file, exists, reference.SongId, item.Text);
+        }).ToList();
+        return new ServiceListView(name, path, stamp, rows);
+    });
+
+    private static (ServiceListDocument Document, string Stamp) ReadList(string path)
+    {
+        byte[] bytes = DataRoot.ReadShared(path);
+        using var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        try { return (ServiceListDocument.ReadJson(reader.ReadToEnd()), ServiceListDocument.Stamp(bytes)); }
+        catch (InvalidDataException ex) { throw new JsonException(ex.Message, ex); }
+    }
+
+    [McpServerTool(Name = "recipe_get", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("The recipe of a service list (Admin\\Mcp\\recipes\\<name>.md and .json): which bulletin cell goes to which row, text " +
+                 "file and slide, and which files may be changed. Follow its .md. A list without a recipe can only be read.")]
+    public Recipe RecipeGet([Description("The list name, e.g. 01.주일예배.")] string name) => Answer($"The recipe '{name}'", () =>
+    {
+        string basePath = Path.Combine(root.RecipesFolder, DataRoot.CheckName(name));
+        string markdownPath = basePath + ".md", settingsPath = basePath + ".json";
+        var missing = new[] { markdownPath, settingsPath }.Where(p => !File.Exists(p)).Select(p => $"There is no {p}.").ToList();
+        if (missing.Count == 2) throw new McpException($"There is no recipe for '{name}': neither {markdownPath} nor {settingsPath} exists.");
+        string? markdown = File.Exists(markdownPath) ? ReadText(markdownPath).Text : null;
+        JsonElement? settings = null;
+        if (File.Exists(settingsPath))
+        {
+            try { settings = JsonSerializer.Deserialize<JsonElement>(DataRoot.ReadJson(settingsPath), McpSettings.Options); }
+            catch (JsonException ex) { throw new McpException($"The recipe file {settingsPath} is not valid JSON: {ex.Message}"); }
+        }
+        return new Recipe(name, markdown, settings, missing);
+    });
+
+    [McpServerTool(Name = "library_find", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Finds hymn and song PowerPoint files and database songs. A number (\"268\") is a hymn number: only the hymn folder " +
+                 "(새찬송가-wide) is searched, and only files whose name starts with that number (268장_… but not 1268…), and database songs " +
+                 "with that number. Other text is a title, searched in the hymn and song (복음성가-wide) folders and the song database " +
+                 "(title or first line), spaces and \"_\" ignored. Every match is returned, each " +
+                 "with its folder; nothing is chosen. Empty when nothing matches. Missing says which folder could not be searched.")]
+    public LibraryResult LibraryFind([Description("A hymn number (268, 268장, 새찬송가 268장, 찬 268) or a title.")] string query) =>
+        Answer("The library", () => Library.Find(root, query));
+
+    [McpServerTool(Name = "bible_lookup", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Turns a Bible reference (\"데살로니가전서 5:8-11\", \"시85:1-13\", \"고후 1:8-11\", \"시 23\") into the service-list row the apps " +
+                 "write for it (itemId and title, character for character) and its verses, in the Bible version of the settings file. " +
+                 "When it cannot, Found is false with the reason; nothing similar is given instead.")]
+    public BibleResult BibleLookup([Description("The reference: book (Korean short or full name), chapter, verses.")] string reference)
+        => Answer($"The Bible reference '{reference}'", () => Mcp.BibleLookup.Find(root, reference));
+
+    [McpServerTool(Name = "text_read", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("The text of a .txt file and its encoding (utf-8-bom, utf-8, utf-16le-bom, utf-16be-bom or cp949).")]
+    public TextFile TextRead([Description("Full path of the .txt file, on a drive of this PC.")] string path) => Answer($"'{path}'", () =>
+    {
+        DataRoot.CheckFile(path, ".txt");
+        return ReadText(path);
+    });
+
+    internal static TextFile ReadText(string path)
+    {
+        byte[] bytes = DataRoot.ReadShared(path);
+        var (name, encoding, skip) = bytes switch
+        {
+            [0xEF, 0xBB, 0xBF, ..] => ("utf-8-bom", Encoding.UTF8, 3),
+            [0xFF, 0xFE, ..] => ("utf-16le-bom", Encoding.Unicode, 2),
+            [0xFE, 0xFF, ..] => ("utf-16be-bom", Encoding.BigEndianUnicode, 2),
+            _ => ("utf-8", Encoding.UTF8, 0)
+        };
+        if (skip > 0) return new(path, name, encoding.GetString(bytes, skip, bytes.Length - skip));
+        try { return new(path, name, new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes)); }
+        catch (DecoderFallbackException)
+        {
+            // Older text files are in the Korean ANSI code page, as the apps read them (MainViewModel.ReadTextFileAsIs).
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            return new(path, "cp949", Encoding.GetEncoding(949).GetString(bytes));
+        }
+    }
+
+    [McpServerTool(Name = "pptx_read", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("The text of a .pptx, slide by slide, without PowerPoint: each text shape's id (use the id, names can repeat), name, " +
+                 "placeholder type, autofit (normAutofit, spAutoFit, none; fontScale and lnSpcReduction in 1/1000 %) and paragraphs. " +
+                 "A line break is \"\\n\". A paragraph whose runs share one format has Format; a mixed one has Runs, each with its index, " +
+                 "text and format. A format gives the typeface (latin, ea), size (sz, 1/100 pt), bold, italic and colour as written " +
+                 "(srgbClr value, schemeClr name, prstClr name); Inherited lists what the run does not set itself. Unread names the " +
+                 "tables, charts and diagrams (SmartArt) on a slide whose text is not given. The old .ppt is not read.")]
+    public PptxDocument PptxRead([Description("Full path of the .pptx file, on a drive of this PC.")] string path) => Answer($"'{path}' as a .pptx", () =>
+    {
+        if (Path.GetExtension(path).Equals(".ppt", StringComparison.OrdinalIgnoreCase))
+            throw new McpException($"'{path}' is an old .ppt file; only .pptx can be read.");
+        DataRoot.CheckFile(path, ".pptx");
+        return PptxReader.Read(path);
+    });
+}

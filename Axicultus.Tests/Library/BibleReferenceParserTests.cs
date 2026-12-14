@@ -66,6 +66,11 @@ public class BibleReferenceParserTests
     [InlineData("창 1:0")]        // 절은 1 이상.
     [InlineData("창 2:5-1:1")]    // 끝(1:1)이 시작(2:5)보다 앞.
     [InlineData("창 1:5-1:2")]    // 같은 장에서 끝 절이 시작 절보다 앞.
+    [InlineData("시 23:99999999999")]    // a number that does not fit an int (threw OverflowException before)
+    [InlineData("시 99999999999:1")]
+    [InlineData("시 23:1-99999999999")]
+    [InlineData("시 23-24:99999999999")]
+    [InlineData("시 ٢٣:١")] // Arabic-Indic digits, which \d matches (threw FormatException before)
     public void TryParse_InvalidForms_ReturnFalse(string input)
     {
         BibleReferenceParser.TryParse(input, out _).Should().BeFalse();
