@@ -52,7 +52,8 @@ public sealed class ScoreTools(DataRoot root)
     [McpServerTool(Name = "score_deck_create", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
     [Description("Draws your MusicXML transcription with MuseScore as a pptx for projection: unfolded into singing order (repeats, " +
                  "endings, D.C., D.S., Fine, To Coda and Coda followed, not drawn; verses one after another, each from a new slide, one " +
-                 "lyric line per bar), 16:9, two lines per slide, large lyrics, no page or bar numbers, transparent score pictures over " +
+                 "lyric line per bar), 16:9, two lines per slide, lyrics in Malgun Gothic Bold (setting scoreLyricSize, " +
+                 "points from 6 to 30, default 17), no page or bar numbers, transparent score pictures over " +
                  "a background picture chosen at random from the background folder and washed toward white (setting " +
                  "scoreBackgroundWash, default 50 percent; plain white without a picture). Checked first: well-formed " +
                  "MusicXML (score-partwise, at most 5 MB, no DTD or entities) written as the picture is (folded), and every bar's " +

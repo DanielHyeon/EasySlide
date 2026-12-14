@@ -8,15 +8,16 @@ public sealed record SlidePlan(IReadOnlyList<int> LineStarts, IReadOnlyList<int>
 /// bars of a verse spread evenly over its lines (no line with one bar left over at the end when a neighbour can give one).</summary>
 public static class ScoreLayout
 {
-    /// <summary>A line holds about this many quarter notes (two bars of 4/4) and this many notes and rests with their
-    /// syllables (measured: two bars of sixteenths with 19-20 notes fit a line of the projection page, 22 do not). A bar's
-    /// width is the larger of the two shares; a compact line may be half as wide again.</summary>
+    /// <summary>A line holds about this many quarter notes (two bars of 4/4) and this many notes and rests (measured at
+    /// lyric size 11: two bars of sixteenths with 19-20 notes fit a line of the projection page, 22 do not), and notes with
+    /// their syllables at the lyric size as wide as <see cref="ScoreLyrics.LineTenths"/>. A bar's width is the largest of
+    /// the three shares; a compact line may be half as wide again.</summary>
     public const double QuartersPerLine = 8, NotesPerLine = 20, CompactLine = 1.5;
     public const int LinesPerSlide = 2;
 
     /// <summary>compact: when a verse would end on a slide with one line, try one line fewer with lines up to
-    /// <see cref="CompactLine"/> wide (the caller checks that MuseScore kept it).</summary>
-    public static SlidePlan Plan(IReadOnlyList<ScoreMeasure> measures, IReadOnlyList<int> verseStarts, bool compact)
+    /// <see cref="CompactLine"/> wide (the caller checks that MuseScore kept it). lyricSize: the lyric size in points.</summary>
+    public static SlidePlan Plan(IReadOnlyList<ScoreMeasure> measures, IReadOnlyList<int> verseStarts, bool compact, int lyricSize = ScoreLyrics.DefaultSize)
     {
         var lineStarts = new List<int>();
         var slideStarts = new List<int>();
@@ -26,18 +27,22 @@ public static class ScoreLayout
             int from = verseStarts[v], to = v + 1 < verseStarts.Count ? verseStarts[v + 1] : measures.Count;
             if (from >= to) continue;
             // A part of a bar (implicit and short) stays on the line of the bar before it; a pickup with the bar after it.
-            var units = new List<(int Start, double Length)>();
+            // Compact: MuseScore squeezes notes closer than their length asks for, but not syllables past their room.
+            var units = new List<(int Start, double Length, double Compact)>();
             for (int i = from; i < to; i++)
             {
-                double length = Math.Max((double)measures[i].Actual.N / measures[i].Actual.D / QuartersPerLine,
-                    measures[i].Notes.Count(n => !n.Chord) / NotesPerLine);
+                var notes = measures[i].Notes.Where(n => !n.Chord).ToList();
+                double syllables = (notes.Count * ScoreLyrics.NoteTenths + notes.Select(n => n.Lyrics.FirstOrDefault(l => l.Text.Length > 0).Text)
+                    .OfType<string>().Where(t => t.Length > 0).Sum(t => ScoreLyrics.Room(t, lyricSize))) / ScoreLyrics.LineTenths;
+                double time = Math.Max((double)measures[i].Actual.N / measures[i].Actual.D / QuartersPerLine, notes.Count / NotesPerLine);
+                double length = Math.Max(time, syllables), squeezed = Math.Max(time, syllables * CompactLine);
                 bool glue = units.Count > 0 && (IsPart(measures[i]) || (units.Count == 1 && i == from + 1 && IsPart(measures[from])));
-                if (glue) units[^1] = (units[^1].Start, units[^1].Length + length);
-                else units.Add((i, length));
+                if (glue) units[^1] = (units[^1].Start, units[^1].Length + length, units[^1].Compact + squeezed);
+                else units.Add((i, length, squeezed));
             }
             var lengths = units.Select(u => u.Length).ToArray();
             int lines = Greedy(lengths, 1);
-            int[]? breaks = compact && lines % LinesPerSlide == 1 && lines > 1 ? Balance(lengths, lines - 1, CompactLine) : null;
+            int[]? breaks = compact && lines % LinesPerSlide == 1 && lines > 1 ? Balance(units.Select(u => u.Compact).ToArray(), lines - 1, CompactLine) : null;
             breaks ??= Balance(lengths, lines, 1)!;
             verseSlides.Add(slideStarts.Count + 1);
             for (int l = 0; l < breaks.Length; l++)
