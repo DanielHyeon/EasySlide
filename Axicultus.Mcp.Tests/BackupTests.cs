@@ -250,6 +250,81 @@ public class BackupTests
         }
     }
 
+    // backupDays as "keep forever" (far past the dates a DateTime holds), with an old job there: the write works and the
+    // old job stays.
+    [Theory]
+    [InlineData(999999)]
+    [InlineData(int.MaxValue)]
+    public void AHugeBackupDaysKeepsEverythingAndNeverFailsAWrite(int days)
+    {
+        var (root, _, texts, _, _) = Service();
+        using (root)
+        {
+            root.Folder.File(@"Admin\Mcp\service-prep.json", $$"""{ "backupDays": {{days}} }""");
+            string old = root.Folder.File(@"Admin\Mcp\backup\20200101-090000-deadbeef\manifest.json", "{}");
+            File.SetLastWriteTime(old, new DateTime(2020, 1, 1, 9, 0, 0));
+            Assert.NotNull(root.Tools.TextWrite(texts[0], "새 글").Job);
+            Assert.True(File.Exists(old));
+        }
+    }
+
+    // Zero and negative backupDays are not "delete everything": they count as the default (90 days).
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public void ZeroOrNegativeBackupDaysCountAsTheDefault(int days)
+    {
+        var (root, _, texts, _, _) = Service();
+        using (root)
+        {
+            root.Folder.File(@"Admin\Mcp\service-prep.json", $$"""{ "backupDays": {{days}} }""");
+            string recent = root.Folder.File($@"Admin\Mcp\backup\{DateTime.Now.AddDays(-89):yyyyMMdd-HHmmss}-0000beef\manifest.json", "{}");
+            File.SetLastWriteTime(recent, DateTime.Now.AddDays(-89));
+            string old = root.Folder.File(@"Admin\Mcp\backup\20200101-090000-deadbeef\manifest.json", "{}");
+            File.SetLastWriteTime(old, new DateTime(2020, 1, 1, 9, 0, 0));
+            root.Tools.TextWrite(texts[0], "새 글");
+            Assert.True(File.Exists(recent));
+            Assert.False(File.Exists(old));
+        }
+    }
+
+    // A purge that fails (here: the settings cannot be read) never refuses the write that started it; it is logged.
+    [Fact]
+    public void AFailedPurgeNeverRefusesAWrite()
+    {
+        var (root, list, _, _, _) = Service();
+        using (root)
+        {
+            root.Folder.File(@"Admin\Mcp\service-prep.json", "{ not json");
+            string sha = Bytes.Sha(list);
+            var result = root.Tools.ServiceListSave("01.주일예배", root.Reader.ServiceListGet("01.주일예배").Stamp, [new(Keep: 1), new(Keep: 0)]);
+            Assert.NotNull(result.Job);
+            Assert.NotEqual(sha, Bytes.Sha(list));
+            Assert.Contains("purge", File.ReadAllText(Directory.GetFiles(root.Mcp + @"\log", "*.log").Single()));
+        }
+    }
+
+    // A backup interrupted between its copy and the manifest leaves a copy no manifest lists: the next write in the job
+    // works (the copy gets a name not in use, the orphan is never overwritten) and restore gives back the original.
+    [Fact]
+    public void AnInterruptedBackupDoesNotBlockTheFileInItsJob()
+    {
+        var (root, _, texts, _, _) = Service();
+        using (root)
+        {
+            byte[] original = File.ReadAllBytes(texts[1]);
+            string job = root.Tools.TextWrite(texts[0], "새 글").Job!;
+            string folder = Directory.GetDirectories(root.Mcp + @"\backup").Single();
+            string orphan = Path.Combine(folder, "2-" + Path.GetFileName(texts[1]));
+            File.WriteAllText(orphan, "half a copy");
+
+            root.Tools.TextWrite(texts[1], "새 글 둘", job);
+            Assert.Equal("half a copy", File.ReadAllText(orphan));
+            root.Tools.BackupRestore(job);
+            Assert.Equal(original, File.ReadAllBytes(texts[1]));
+        }
+    }
+
     [Fact]
     public void TheManifestNamesEachOriginalWithItsHash()
     {

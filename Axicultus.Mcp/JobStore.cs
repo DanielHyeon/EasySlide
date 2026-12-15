@@ -236,7 +236,10 @@ public sealed class JobStore
         Touched = true;
         var (folder, manifestPath, manifest) = OpenJob(job, note);
         if (manifest.Files.Any(f => f.Path.Equals(path, StringComparison.OrdinalIgnoreCase))) return;
-        string copy = $"{manifest.Files.Count + 1}-{Path.GetFileName(path)}";
+        // A copy left by an interrupted backup is not in the manifest; it is left alone and the next free number is taken.
+        int number = manifest.Files.Count + 1;
+        while (File.Exists(Path.Combine(folder, $"{number}-{Path.GetFileName(path)}"))) number++;
+        string copy = $"{number}-{Path.GetFileName(path)}";
         WriteNew(Path.Combine(folder, copy), current);
         manifest.Files.Add(new(path, copy, Sha(current), current.Length, File.GetLastWriteTimeUtc(path), DateTime.Now));
         Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest, ManifestJson), createNew: !File.Exists(manifestPath));
@@ -329,26 +332,36 @@ public sealed class JobStore
     /// than backupDays (settings, default 90) are deleted. The last change is the newest write of a file in the folder (the
     /// manifest, a backup copy, a download), never earlier than the time in the folder's name, so a preparation that spans
     /// days keeps its originals. <paramref name="keep"/> (the job being written to or restored) is never deleted. Drawn
-    /// scores (Admin\Mcp\scores) and their check records (Admin\Mcp\scores\checks) are kept: they are drawn again from.</summary>
+    /// scores (Admin\Mcp\scores) and their check records (Admin\Mcp\scores\checks) are kept: they are drawn again from.
+    /// backupDays below 1 counts as the default; any larger value only keeps more (ages are compared in days, so no value
+    /// overflows a date). A purge that fails is logged and never refuses the write that started it.</summary>
     private void PurgeOld(string? keep)
     {
         if (purged) return;
         purged = true;
-        int days = root.ReadSettings()?.BackupDays is int set && set >= 1 ? set : DefaultBackupDays;
-        var folders = new[] { (BackupFolder, JobFolder), (DownloadsFolder, DownloadFolder) }.Where(f => Directory.Exists(f.Item1))
-            .SelectMany(f => Directory.EnumerateDirectories(f.Item1).Select(folder => (Folder: folder, Pattern: f.Item2))).ToList();
-        foreach (var (folder, pattern) in folders)
+        try
         {
-            if (keep is not null && Path.GetFullPath(folder).Equals(Path.GetFullPath(keep), StringComparison.OrdinalIgnoreCase)) continue;
-            if (pattern.Match(Path.GetFileName(folder)) is not { Success: true } match
-                || !DateTime.TryParseExact(match.Groups["time"].Value, "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var time)
-                || LastChange(folder, time) >= DateTime.Now.AddDays(-days))
-                continue;
-            try { Directory.Delete(folder, recursive: true); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            int days = root.ReadSettings()?.BackupDays is int set && set >= 1 ? set : DefaultBackupDays;
+            var folders = new[] { (BackupFolder, JobFolder), (DownloadsFolder, DownloadFolder) }.Where(f => Directory.Exists(f.Item1))
+                .SelectMany(f => Directory.EnumerateDirectories(f.Item1).Select(folder => (Folder: folder, Pattern: f.Item2))).ToList();
+            var now = DateTime.Now;
+            foreach (var (folder, pattern) in folders)
             {
-                Console.Error.WriteLine($"Axicultus.Mcp: the old folder {folder} cannot be deleted: {ex.Message}");
+                if (keep is not null && Path.GetFullPath(folder).Equals(Path.GetFullPath(keep), StringComparison.OrdinalIgnoreCase)) continue;
+                if (pattern.Match(Path.GetFileName(folder)) is not { Success: true } match
+                    || !DateTime.TryParseExact(match.Groups["time"].Value, "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var time)
+                    || (now - LastChange(folder, time)).TotalDays <= days)
+                    continue;
+                try { Directory.Delete(folder, recursive: true); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Console.Error.WriteLine($"Axicultus.Mcp: the old folder {folder} cannot be deleted: {ex.Message}");
+                }
             }
+        }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
+        {
+            Log("purge", null, null, $"failed, nothing more purged in this run ({ex.GetType().Name}: {ex.Message})", change: true);
         }
     }
 
