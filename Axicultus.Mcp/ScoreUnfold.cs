@@ -20,6 +20,10 @@ public sealed record UnfoldedScore(XDocument Document, IReadOnlyList<string> Fol
     public string? NeverSung { get; init; }
     /// <summary>For each drawn bar, the lyric line of the folded score it shows (null: none).</summary>
     public IReadOnlyList<int?> LyricLines { get; init; } = [];
+    /// <summary>For each drawn bar, the note from which it shows lyric line 1 instead of its own line: the pickup of a refrain
+    /// written once, after a later verse's last syllable in the bar (index among the bar's notes that
+    /// <see cref="MusicXmlScore"/> reads, no grace or cue notes); null when it has none.</summary>
+    public IReadOnlyList<int?> Line1From { get; init; } = [];
     /// <summary>For each drawn bar, the folded bar it is (0-based index into the folded score's bars).</summary>
     public IReadOnlyList<int> Played { get; init; } = [];
 }
@@ -122,14 +126,15 @@ public static class ScoreUnfold
                 Play(bars, blocks, sections, jump, verse, tail.Where(i => bars[i].Lines.Min != verse).ToHashSet(), played, warnings);
             }
         }
-        var document = Linear(score.Document, bars, played, verseStarts, warnings);
+        var line1From = new List<int?>();
+        var document = Linear(score.Document, bars, played, verseStarts, warnings, line1From);
         var never = Enumerable.Range(0, bars.Count).Except(played.Select(p => p.Bar)).Order().ToList();
         // The caller's order is answered as given: its passes say which lyric line each segment shows.
         return new UnfoldedScore(document, played.Select(p => bars[p.Bar].Number).ToList(), verseStarts,
             order is { Count: > 0 } ? order.ToList() : Passes(bars, played, verseStarts), warnings.Distinct().ToList())
         {
             OrderGiven = order is { Count: > 0 }, NeverSung = never.Count == 0 ? null : BarList(bars, never),
-            LyricLines = played.Select(p => p.Line).ToList(), Played = played.Select(p => p.Bar).ToList()
+            LyricLines = played.Select(p => p.Line).ToList(), Line1From = line1From, Played = played.Select(p => p.Bar).ToList()
         };
     }
 
@@ -470,7 +475,9 @@ public static class ScoreUnfold
     /// A word the singing order leaves unfinished (its last syllable before a jump, a new verse pass or the end is begin or
     /// middle) is closed there, and one it enters in the middle is opened where it lands: the pieces are drawn as words of
     /// their own, never joined to the next word, and a warning names the bars and the syllables.
-    private static XDocument Linear(XDocument folded, List<Bar> bars, List<(int Bar, int? Line)> played, List<int> verseStarts, List<string> warnings)
+    /// line1From gets, for each drawn bar, where it starts to show line 1 as a refrain's pickup (see <see cref="UnfoldedScore.Line1From"/>).
+    private static XDocument Linear(XDocument folded, List<Bar> bars, List<(int Bar, int? Line)> played, List<int> verseStarts, List<string> warnings,
+        List<int?> line1From)
     {
         var document = new XDocument(folded);
         var root = document.Root!;
@@ -549,6 +556,7 @@ public static class ScoreUnfold
                 while (q >= 0 && Line1(q) is null) q--;
                 if (Line1(q) is not { } before || !before.Elements().Any(IsPhraseMark)) pickup = notes.Count;
             }
+            line1From.Add(pickup < notes.Count ? notes.Take(pickup).Count(n => n.Element("grace") is null && n.Element("cue") is null) : null);
             for (int k = 0; k < notes.Count; k++)
             {
                 var note = notes[k];

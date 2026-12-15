@@ -91,16 +91,17 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs)
                  "to setting scoreLyricSizeMin (default 13; LyricDrawing gives the size used). If it still cannot be drawn, nothing is made " +
                  "and the answer names the line and what you can do: mark the words with <syllabic> (begin, middle, end; single only for a one-syllable word) " +
                  "and end each phrase with <end-line/> in the <lyric> of its last syllable, <end-paragraph/> where the slide ends too " +
-                 "(before a refrain); later verses without marks take verse 1's. The next line starts just before the next phrase's first " +
+                 "(before a refrain); a later lyric line with no mark of its own takes verse 1's (one with any mark keeps only its own). " +
+                 "A verse number printed in the picture goes before the verse's first syllable in the same <text> (\"1. \" then the syllable). The next line starts just before the next phrase's first " +
                  "note, inside the bar if need be (the bar is split in the drawn copy only), or at the barline when only rests come between. " +
                  "A line of four bars holds about 14 sung quarter or eighth notes at 17 points (fewer at a larger size): a phrase " +
                  "wider than that is split at the word boundary nearest its middle, and the answer lists each split; unmarked phrases are " +
                  "broken by width with a warning. The pptx, both MusicXML files (folded as given, unfolded " +
                  "as drawn) and one picture per slide go to a new folder Admin\\Mcp\\scores\\<id> (a new id every call, nothing is " +
                  "overwritten, nothing is written to the library). The answer has the paths, the order drawn (OrderFrom: read from the " +
-                 "marks, or your order as given; NeverSung: the bars it never sings) and the slide each verse pass (each time the song " +
+                 "marks, or your order as given; NeverSung: the bars it never sings, only when there are some) and the slide each verse pass (each time the song " +
                  "starts again from its first bar) starts on, the text of every line of each slide with where it starts and the lyric " +
-                 "line it shows (LyricLine), the phrases split, warnings for what was " +
+                 "line whose words it shows (LyricLine: a refrain written once in line 1 is 1 after every verse), the phrases split, warnings for what was " +
                  "assumed, the background used, a summary of the drawn score (bars with their folded " +
                  "bar numbers, notes per bar, lyrics per verse with bars where notes and syllables do not match), Check (score_compare's " +
                  "recorded status for these exact MusicXML bytes with the picture's name and time, or \"no independent check\"; also in " +
@@ -141,10 +142,10 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs)
                  "there are more. Works while a show is on air.")]
     public Task<CallToolResult> ScoreDeckGet(
         [Description("The deck id score_deck_create gave.")] string id,
-        [Description("Slide numbers (from 1), at most 8.")] int[]? slides = null, CancellationToken token = default) =>
+        [Description(SlideArgument.Help + ", at most 8.")] System.Text.Json.JsonElement? slides = null, CancellationToken token = default) =>
         AnswerAsync($"deck '{id}'", () =>
         {
-            var (view, pictures) = ScoreDeck.Get(root, id, slides);
+            var (view, pictures) = ScoreDeck.Get(root, id, SlideArgument.Numbers(slides));
             return Task.FromResult(PictureAnswer.Create(view, pictures));
         }, onAirToo: true);
 

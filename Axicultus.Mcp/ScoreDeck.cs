@@ -145,7 +145,7 @@ public static class ScoreDeck
                 var result = new ScoreDeckResult(id, folder, pptxOut, xmlOut, unfoldedOut, slides, fileName, job, score.Title, background.Picture, background.Note, background.Picture is null ? null : background.Wash, lyrics,
                     score.Measures.Count, drawn.Measures.Count, unfolded.FoldedBars, drawn.Measures.Select(m => m.Notes.Count(n => !n.IsRest && !n.Chord)).ToList(),
                     unfolded.Order, verses, Lyrics(drawn, unfolded.VerseStarts, unfolded.FoldedBars, score, unfolded.Played),
-                    Lines(plan, unfolded.FoldedBars, unfolded.LyricLines), plan.Splits,
+                    Lines(plan, unfolded.FoldedBars, unfolded.LyricLines, Line1Onsets(unfolded, drawn)), plan.Splits,
                     warnings, ScoreCheck.Describe(root, sourceSha) ?? ScoreCheck.None, MorePictures(id, slides.Count))
                 { OrderFrom = unfolded.OrderGiven ? OrderFromCaller : OrderFromMarks, NeverSung = unfolded.NeverSung };
                 var manifest = new
@@ -167,15 +167,26 @@ public static class ScoreDeck
     }
 
     /// <summary>The lines of each slide, with where each starts (drawn bar, folded bar, inside the bar) and the lyric line
-    /// it shows (the first of its bars that shows one; lyricLines gives it for each drawn bar).</summary>
-    public static IReadOnlyList<SlideLines> Lines(SlidePlan plan, IReadOnlyList<string> foldedBars, IReadOnlyList<int?>? lyricLines = null) =>
+    /// it shows (the first of its bars that shows one; lyricLines gives it for each drawn bar, line1From where a bar starts to
+    /// show line 1 as a refrain's pickup: a line that starts there shows line 1, see <see cref="Line1Onsets"/>).</summary>
+    public static IReadOnlyList<SlideLines> Lines(SlidePlan plan, IReadOnlyList<string> foldedBars, IReadOnlyList<int?>? lyricLines = null,
+        IReadOnlyList<Rational?>? line1From = null) =>
         plan.Lines.Select((l, i) => (Line: l, Index: i)).GroupBy(x => x.Line.Slide).Select(g => new SlideLines(g.Key, g.First().Line.Verse, g.Select(x => new ScoreLine(x.Line.Text,
             $"bar {x.Line.Start.Bar + 1} (folded {(x.Line.Start.Bar < foldedBars.Count ? foldedBars[x.Line.Start.Bar] : "?")}){(x.Line.Start.InsideBar ? $", {x.Line.Start.Offset} quarter notes in" : "")}")
         {
             LyricLine = lyricLines is null ? null
                 : Enumerable.Range(x.Line.Start.Bar, Math.Max(1, LastBar(plan, x.Index, lyricLines.Count) - x.Line.Start.Bar + 1))
-                    .Where(b => b < lyricLines.Count).Select(b => lyricLines[b]).FirstOrDefault(n => n is not null)
+                    .Where(b => b < lyricLines.Count)
+                    .Select(b => line1From is not null && b < line1From.Count && line1From[b] is { } pickup
+                        && !((b == x.Line.Start.Bar ? x.Line.Start.Offset : Rational.Zero) < pickup) ? 1 : lyricLines[b])
+                    .FirstOrDefault(n => n is not null)
         }).ToList())).ToList();
+
+    /// <summary>For each drawn bar, where (quarter notes into the bar) it starts to show lyric line 1 as a refrain's pickup
+    /// (<see cref="UnfoldedScore.Line1From"/>), or null.</summary>
+    public static IReadOnlyList<Rational?> Line1Onsets(UnfoldedScore unfolded, MusicXmlScore drawn) =>
+        unfolded.Line1From.Select((note, b) => note is { } n && b < drawn.Measures.Count && n < drawn.Measures[b].Notes.Count
+            ? drawn.Measures[b].Notes[n].Onset : (Rational?)null).ToList();
 
     /// <summary>The last drawn bar (0-based) of line l of the plan: the bar before the next line's start, or the bar it starts
     /// inside; the score's last bar for the last line.</summary>
@@ -200,7 +211,7 @@ public static class ScoreDeck
     }
 
     private static string? MorePictures(string id, int count) => PictureAnswer.Note(count,
-        $"Call score_deck_get with id \"{id}\" and slides (at most {PictureAnswer.MaxPictures}, e.g. [{PictureAnswer.MaxPictures + 1}]) to see the others.");
+        $"Call score_deck_get with id \"{id}\" and slides (at most {PictureAnswer.MaxPictures}, e.g. \"{PictureAnswer.MaxPictures + 1}-{2 * PictureAnswer.MaxPictures}\") to see the others.");
 
     /// <summary>The most layouts <see cref="FitAsync"/> makes before it gives up (one is about 4 s for a song of 40 bars).</summary>
     public const int MaxLayouts = 10;

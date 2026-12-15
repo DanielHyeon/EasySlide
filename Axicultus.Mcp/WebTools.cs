@@ -135,13 +135,14 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
                  "cannot be shown (EMF, WMF, SVG, or very large) are listed with Shown false. The old .ppt is not read (pptx_render draws it).")]
     public CallToolResult PptxPictures(
         [Description("Full path of the .pptx file, on a drive of this PC.")] string path,
-        [Description("Which slides, e.g. \"3,5-7\"; all when left out.")] string? slides = null) =>
+        [Description(SlideArgument.Help + "; all when left out.")] JsonElement? slides = null) =>
         ReadTools.Answer($"'{path}'", () =>
         {
+            string? list = SlideArgument.Text(slides);
             if (Path.GetExtension(path).Equals(".ppt", StringComparison.OrdinalIgnoreCase))
                 throw new McpException($"'{path}' is an old .ppt file; pptx_pictures reads only .pptx (pptx_render draws a .ppt).");
             DataRoot.CheckFile(path, ".pptx");
-            if (!string.IsNullOrWhiteSpace(slides)) RenderTools.Ranges(slides);
+            if (!string.IsNullOrWhiteSpace(list)) RenderTools.Ranges(list);
             if (new FileInfo(path).Length > DataRoot.InflateLimit)
                 throw new McpException($"'{path}' is larger than {DataRoot.InflateLimit / (1024 * 1024)} MB; it is not read.");
             byte[] bytes = DataRoot.ReadShared(path);
@@ -156,7 +157,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
             Directory.CreateDirectory(folder);
             var pictures = new List<SlidePicture>();
             var shown = new List<byte[]>();
-            foreach (int number in RenderTools.Choose(slides, slideParts.Count))
+            foreach (int number in RenderTools.Choose(list, slideParts.Count))
             {
                 if (slideParts[number - 1] is not { } slide) continue;
                 var embeds = slide.Slide?.Descendants<A.Blip>().Where(b => !PptxReader.Skipped(b)).Select(b => b.Embed?.Value).OfType<string>().Distinct() ?? [];
@@ -178,6 +179,9 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
                 PictureAnswer.Note(showable, "Call pptx_pictures again with slides (e.g. \"9-16\") to see the others."));
             return PictureAnswer.Create(result, shown);
         }, file: path, log: detail => jobs.LogDetail("pptx_pictures", path, detail));
+
+    /// <summary>pptx_pictures with the slides as text ("3,5-7"), for callers in code.</summary>
+    public CallToolResult PptxPictures(string path, string slides) => PptxPictures(path, JsonSerializer.SerializeToElement(slides));
 
     private const long MaxShownPixels = 40_000_000;
 

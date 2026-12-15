@@ -1,9 +1,51 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 
 namespace Axicultus.Mcp;
+
+/// <summary>
+/// The slides argument of the tools that give slide pictures (pptx_render, pptx_pictures, score_deck_get), in one form for
+/// all three: text such as "9-16" or "3,5-7", or an array of slide numbers such as [9, 10]. A string-typed parameter would
+/// make an array fail in the SDK's argument binding with a bare "An error occurred invoking" (rehearsal 2), so the tools
+/// take the JSON as it comes and anything else is refused with a message that names the argument and its forms.
+/// </summary>
+public static class SlideArgument
+{
+    public const string Help = "Which slides: text such as \"9-16\" or \"3,5-7\", or an array of slide numbers such as [9, 10]";
+
+    /// <summary>The slides as text ("3,5-7"), or null when left out.</summary>
+    public static string? Text(JsonElement? slides)
+    {
+        if (slides is not { } given || given.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) return null;
+        static bool Whole(JsonElement e) => e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out _);
+        return given.ValueKind switch
+        {
+            JsonValueKind.String => given.GetString(),
+            JsonValueKind.Number when Whole(given) => given.GetInt32().ToString(CultureInfo.InvariantCulture),
+            JsonValueKind.Array when given.GetArrayLength() > 0 && given.EnumerateArray().All(Whole) =>
+                string.Join(",", given.EnumerateArray().Select(e => e.GetInt32().ToString(CultureInfo.InvariantCulture))),
+            _ => throw new McpException($"slides {given.GetRawText()} is not a slide list. {Help}."),
+        };
+    }
+
+    /// <summary>The slide numbers the argument names, in its order, each once; null when left out.</summary>
+    public static IReadOnlyList<int>? Numbers(JsonElement? slides)
+    {
+        if (Text(slides) is not { } text || string.IsNullOrWhiteSpace(text)) return null;
+        var numbers = new List<int>();
+        foreach (var (part, from, to) in RenderTools.Ranges(text))
+        {
+            if (from < 1 || from > to) throw new McpException($"slides \"{text}\": {part} is not a range of slide numbers (from 1).");
+            for (int n = from; n <= to && numbers.Count <= PictureAnswer.MaxPictures; n++)
+                if (!numbers.Contains(n)) numbers.Add(n);
+        }
+        return numbers;
+    }
+}
 
 /// <summary>
 /// The answer of a tool that gives pictures (pptx_render, and the score tools at integration): the result as JSON text,
