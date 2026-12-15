@@ -40,7 +40,7 @@ Planning only. Nothing here is started; implementation happens in a new reposito
 
 ## 6. Church community (operator, 2026-12-16; design.md section 12, proposals not yet accepted)
 
-- [ ] 6.0 Operator decisions of design.md section 12 ("정하지 않은 것") and the personal-data review for member data.
+- [ ] 6.0 The six choices of design.md section 12 are decided (operator, 2026-12-16, table "운영자가 정한 것"). Left: the four items under "정하지 않은 것" and the personal-data review for member data.
 - [ ] 6.1 Home page tool (templates) and boards on the web.
 - [ ] 6.2 Community: member sign-up and approval, groups, calendar, notifications.
 - [ ] 6.3 Mobile app (React Native), one app for all churches.
