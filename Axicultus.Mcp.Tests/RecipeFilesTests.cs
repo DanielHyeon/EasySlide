@@ -1,0 +1,112 @@
+using System.Reflection;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using ModelContextProtocol;
+using ModelContextProtocol.Server;
+using Xunit;
+
+namespace Axicultus.Mcp.Tests;
+
+/// <summary>
+/// The recipes in the repo (Axicultus.Mcp\Recipes) against the server, without the real data: each .json is read by the
+/// server's own readers, each tool a recipe names exists, and every writing tool is covered by the Sunday recipe.
+/// </summary>
+public sealed class RecipeFilesTests
+{
+    private static readonly string[] Lists = ["01.주일예배", "03.수요예배", "07.금요예배"];
+
+    // pptx_edit operation names, written like tool names in the recipes.
+    private static readonly string[] PptxOperations = ["set_text", "duplicate_slide", "delete_slide", "move_slide"];
+
+    // Writing tools the Sunday recipe need not name, each with its reason. Empty now: the Sunday recipe names all of them.
+    private static readonly Dictionary<string, string> NotInSundayRecipe = new();
+
+    private static string RepoRecipes()
+    {
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+        {
+            string recipes = Path.Combine(folder.FullName, "Axicultus.Mcp", "Recipes");
+            if (File.Exists(Path.Combine(folder.FullName, "Axicultus.Mcp", "Axicultus.Mcp.csproj")) && Directory.Exists(recipes)) return recipes;
+        }
+        throw new InvalidOperationException("Axicultus.Mcp\\Recipes is not above " + AppContext.BaseDirectory);
+    }
+
+    private static Dictionary<string, McpServerToolAttribute> ServerTools() =>
+        typeof(ReadTools).Assembly.GetTypes().Where(t => t.GetCustomAttribute<McpServerToolTypeAttribute>() is not null)
+            .SelectMany(t => t.GetMethods()).Select(m => m.GetCustomAttribute<McpServerToolAttribute>())
+            .OfType<McpServerToolAttribute>().ToDictionary(a => a.Name!);
+
+    /// <summary>The names a recipe uses as a tool or pptx_edit operation: a code span that is a snake_case name, or a name
+    /// followed by "(" (`backups()`). Other code spans (file names, JSON, field names) are not names of tools.</summary>
+    private static List<string> NamedTools(string markdown) =>
+        Regex.Matches(markdown, "`([^`\n]+)`").Select(m => Regex.Match(m.Groups[1].Value, @"^([a-z]+(?:_[a-z]+)*)(\(|$)"))
+            .Where(m => m.Success && (m.Groups[1].Value.Contains('_') || m.Groups[2].Value == "(")).Select(m => m.Groups[1].Value).ToList();
+
+    [Fact]
+    public void TheRepoHoldsTheThreeRecipesEachAsMarkdownAndJson()
+    {
+        string recipes = RepoRecipes();
+        Assert.Equal(Lists.SelectMany(l => new[] { l + ".json", l + ".md" }).Order(StringComparer.Ordinal),
+            Directory.EnumerateFiles(recipes).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void TheBuildCopiesTheRecipesUnchanged()
+    {
+        string recipes = RepoRecipes();
+        string output = Path.Combine(Path.GetDirectoryName(typeof(ReadTools).Assembly.Location)!, "Recipes");
+        Assert.All(Directory.EnumerateFiles(recipes), file =>
+            Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(Path.Combine(output, Path.GetFileName(file)))));
+    }
+
+    [Fact]
+    public void EveryRecipeIsReadByTheServerWithWordsAndAnEmptyEditableList()
+    {
+        using var folder = new TempFolder();
+        var root = new DataRoot(folder.Path);
+        foreach (string recipeFile in Directory.EnumerateFiles(RepoRecipes()))
+            File.Copy(recipeFile, Path.Combine(Directory.CreateDirectory(root.RecipesFolder).FullName, Path.GetFileName(recipeFile)));
+        var tools = new ReadTools(root);
+        foreach (string list in Lists)
+        {
+            var recipe = tools.RecipeGet(list);
+            Assert.Empty(recipe.Missing);
+            Assert.False(string.IsNullOrWhiteSpace(recipe.Markdown), list);
+            var settings = Assert.IsType<JsonElement>(recipe.Settings);
+            Assert.Equal(new[] { "editableFiles", "tablesContaining" }, settings.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+            // The paths differ per PC; they are filled in on each PC with the operator's approval.
+            Assert.Equal(0, settings.GetProperty("editableFiles").GetArrayLength());
+            string[] words = settings.GetProperty("tablesContaining").EnumerateArray().Select(w => w.GetString()!).ToArray();
+            Assert.NotEmpty(HwpReader.Words(words, wholeDocument: false)!); // the server's own check of the words
+            Assert.Equal(words.Length, HwpReader.Words(words, wholeDocument: false)!.Length);
+        }
+        // The writing tools read every recipe .json for editableFiles: none is skipped as unreadable.
+        string file = folder.File("x.txt", "x");
+        var refused = Assert.Throws<McpException>(() => new JobStore(root, () => false).Editable(file));
+        Assert.Contains("not in the editableFiles", refused.Message);
+        Assert.DoesNotContain("Not read", refused.Message);
+    }
+
+    [Fact]
+    public void EveryToolARecipeNamesIsAToolOfTheServer()
+    {
+        var tools = ServerTools();
+        foreach (string list in Lists)
+        {
+            var named = NamedTools(File.ReadAllText(Path.Combine(RepoRecipes(), list + ".md")));
+            Assert.Contains("recipe_get", named); // the scan finds the names at all
+            Assert.All(named, name => Assert.True(tools.ContainsKey(name) || PptxOperations.Contains(name), $"{list}.md names `{name}`, which is not a tool of the server."));
+        }
+    }
+
+    [Fact]
+    public void EveryWritingToolIsNamedInTheSundayRecipeOrListedWithAReason()
+    {
+        var writing = ServerTools().Values.Where(a => !a.ReadOnly).Select(a => a.Name!).ToList();
+        Assert.Contains("service_list_save", writing); // the attributes are read at all
+        var named = NamedTools(File.ReadAllText(Path.Combine(RepoRecipes(), "01.주일예배.md"))).ToHashSet();
+        Assert.All(writing, tool => Assert.True(named.Contains(tool) || NotInSundayRecipe.ContainsKey(tool),
+            $"The writing tool {tool} is neither in 01.주일예배.md nor in NotInSundayRecipe with a reason."));
+        Assert.All(NotInSundayRecipe.Keys, tool => Assert.True(writing.Contains(tool) && !named.Contains(tool), $"NotInSundayRecipe lists {tool} without need."));
+    }
+}
