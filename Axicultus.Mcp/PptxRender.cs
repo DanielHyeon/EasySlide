@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -31,12 +32,15 @@ public sealed class RenderTools(PowerPointHost host)
                  "PowerPoint slide show runs, and on a PC without PowerPoint. .pptm and a deck that needs a password to open are refused.")]
     public CallToolResult PptxRender(
         [Description("Full path of the .pptx or .ppt file, on a drive of this PC.")] string path,
-        [Description("Which slides, e.g. \"3,5-7\"; all when left out.")] string? slides = null) =>
+        [Description(SlideArgument.Help + "; all when left out.")] JsonElement? slides = null) =>
         ReadTools.Answer($"'{path}'", () =>
         {
-            var (result, pngs) = Render(host, path, slides);
+            var (result, pngs) = Render(host, path, SlideArgument.Text(slides));
             return PictureAnswer.Create(result, pngs);
         }, "cannot be drawn", file: path);
+
+    /// <summary>pptx_render with the slides as text ("3,5-7"), for callers in code.</summary>
+    public CallToolResult PptxRender(string path, string slides) => PptxRender(path, JsonSerializer.SerializeToElement(slides));
 
     internal static (PptxRenderResult Result, IEnumerable<byte[]> Pngs) Render(PowerPointHost host, string path, string? slides)
     {

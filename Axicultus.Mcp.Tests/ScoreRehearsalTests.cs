@@ -154,6 +154,32 @@ public class ScoreRehearsalTests
         Assert.All(lines.Where(s => s.Verse == 1).SelectMany(s => s.Lines), l => Assert.Equal(1, l.LyricLine));
     }
 
+    // Rehearsal 2 (hymn 122): a three-verse song whose refrain is written once, in line 1, and starts with a pickup at the
+    // end of the last verse bar. The refrain's line starts inside that bar, which shows verse k's words before the pickup;
+    // its lyricLine is that of the words it shows: 1 after every verse, not the verse's line.
+    [Fact]
+    public void ARefrainLineStartingAtItsPickupInsideALaterVersesBarSaysLyricLine1()
+    {
+        var document = Scores.Parse(Scores.Xml("4/4", "C4:w", "C4:h D4:h", "E4:w")).Document;
+        var notes = document.Descendants("note").ToList();
+        string[][] texts = [["가", "나", "다"], ["라", "마", "바"], ["엎"], ["드"]];
+        for (int i = 0; i < notes.Count; i++)
+            for (int line = 0; line < texts[i].Length; line++)
+                notes[i].Add(new XElement("lyric", new XAttribute("number", line + 1), new XElement("syllabic", "single"),
+                    new XElement("text", texts[i][line]), i == 1 && line == 0 ? new XElement("end-paragraph") : null));
+        var unfolded = ScoreUnfold.Unfold(Scores.Parse(document.ToString()));
+        Assert.Equal([0, 3, 6], unfolded.VerseStarts);
+        Assert.Equal([1, 1, 1, 2, 2, 1, 3, 3, 1], unfolded.LyricLines);
+        Assert.Equal([null, null, null, null, 1, null, null, 1, null], unfolded.Line1From);
+        var drawn = MusicXmlScore.Parse(unfolded.Document);
+        var plan = ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts);
+        var lines = ScoreDeck.Lines(plan, unfolded.FoldedBars, unfolded.LyricLines, ScoreDeck.Line1Onsets(unfolded, drawn))
+            .SelectMany(s => s.Lines.Select(l => (s.Verse, l.Text, l.LyricLine))).ToList();
+        Assert.Equal([(1, "가 라", 1), (1, "엎 드", 1), (2, "나 마", 2), (2, "엎 드", 1), (3, "다 바", 3), (3, "엎 드", 1)], lines);
+        // Without where the pickup starts, the refrain's line after verse 2 took the bar's line: what rehearsal 2 saw.
+        Assert.Equal(2, ScoreDeck.Lines(plan, unfolded.FoldedBars, unfolded.LyricLines).SelectMany(s => s.Lines).ElementAt(3).LyricLine);
+    }
+
     // Verse 2 sings a pickup on the bar's last note, verse 1 does not: that note is not one verse 1 has to sing.
     [Fact]
     public void ANoteOnlyAnotherVerseSingsIsNotCountedForThisOne()
