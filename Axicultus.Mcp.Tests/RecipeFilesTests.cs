@@ -99,6 +99,33 @@ public sealed class RecipeFilesTests
         }
     }
 
+    /// <summary>The property names of the records the tools answer with (and the records inside them), as C# writes them.
+    /// The answers carry them in camelCase: <c>Files</c> is <c>files</c> in an answer.</summary>
+    private static HashSet<string> AnswerPropertyNames() =>
+        typeof(ReadTools).Assembly.GetTypes().Concat(typeof(Axicultus.Module.ServiceListDocument).Assembly.GetTypes())
+            .Where(t => t.IsPublic || t.IsNestedPublic).Where(t => t.GetMethod("<Clone>$") is not null) // records
+            .SelectMany(t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance)).Select(p => p.Name)
+            .Where(n => n != "EqualityContract").ToHashSet(StringComparer.Ordinal);
+
+    // The rehearsal agent found `Files`, `Found`, `Title` and `Reason` in the recipes where the answers say files, found,
+    // title, reason. A code span that is a property name of an answer must be written as the answer writes it.
+    [Fact]
+    public void FieldsOfTheAnswersAreWrittenAsTheAnswersWriteThem()
+    {
+        var names = AnswerPropertyNames();
+        Assert.Contains("Files", names); // the records are found at all
+        Assert.Contains("Refitted", names);
+        foreach (string list in Lists)
+        {
+            string markdown = File.ReadAllText(Path.Combine(RepoRecipes(), list + ".md"));
+            var spans = Regex.Matches(markdown, "`([A-Za-z]+)`").Select(m => m.Groups[1].Value).ToList();
+            Assert.All(spans, span => Assert.False(char.IsUpper(span[0]) && names.Contains(span),
+                $"{list}.md writes `{span}`; the answers write it `{char.ToLowerInvariant(span[0])}{span[1..]}`."));
+            Assert.Contains("settings", spans); // recipe_get's two lists are under settings
+            Assert.Contains("found", spans);
+        }
+    }
+
     [Fact]
     public void EveryWritingToolIsNamedInTheSundayRecipeOrListedWithAReason()
     {
