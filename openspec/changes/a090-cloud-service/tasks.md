@@ -44,3 +44,4 @@ Planning only. Nothing here is started; implementation happens in a new reposito
 - [ ] 6.1 Home page tool (templates) and boards on the web.
 - [ ] 6.2 Community: member sign-up and approval, groups, calendar, notifications.
 - [ ] 6.3 Mobile app (React Native), one app for all churches.
+- [ ] 6.4 Daily devotional (QT): passage and text per day, reading plan, sharing in small groups, morning reminder; only after the Bible text licence is settled.
