@@ -91,6 +91,7 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
             JobStore.RefuseHeldOpen(file);
             byte[] original = DataRoot.ReadShared(file);
             var (bytes, readBack, fits) = PptxEditor.Edit(file, original, operations, refit);
+            jobs.RefuseOnAir(); // again: PowerPoint's refit can take a while
             jobs.Backup(id, file, original);
             JobStore.Replace(file, bytes);
             var slides = readBack.Slides.Select(s => new SlideText(s.Number,

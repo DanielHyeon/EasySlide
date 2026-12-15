@@ -102,6 +102,9 @@ public static class PptxReader
     // its content type says so, or when it has none, so a slide renamed to another extension is still counted.
     internal static void CheckPartSizes(byte[] bytes)
     {
+        // A .pptx with an open password is an encrypted OLE compound file, not a zip; PowerPoint would ask for the password.
+        if (bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]))
+            throw new InvalidDataException("This .pptx is protected with a password (encrypted); it is not opened.");
         System.IO.Compression.ZipArchive zip;
         try { zip = new(new MemoryStream(bytes, writable: false), System.IO.Compression.ZipArchiveMode.Read); }
         catch (InvalidDataException ex) { throw new InvalidDataException("This is not a .pptx (not a zip package).", ex); }

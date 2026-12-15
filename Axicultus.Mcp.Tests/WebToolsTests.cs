@@ -367,7 +367,7 @@ public class WebToolsTests
         Assert.Empty(web.DownloadFolders);
     }
 
-    // A file put into the quarantine by hand (not by download_fetch): pptx_pictures and library_add answer without its text.
+    // A file put into the quarantine by hand (not by download_fetch): pptx_pictures, pptx_render and library_add answer without its text.
     [Fact]
     public void NoTextOfAQuarantinedFileReachesTheAnswerOfPicturesOrLibraryAdd()
     {
@@ -383,6 +383,10 @@ public class WebToolsTests
         }));
         string pictures = Assert.Throws<McpException>(() => web.Tools.PptxPictures(file)).Message;
         Assert.DoesNotContain("IGNORE", pictures, StringComparison.OrdinalIgnoreCase);
+        var host = new PowerPointHost(() => false, installed: () => true, slideShowOpen: () => false);
+        string drawn = Assert.Throws<McpException>(() => new RenderTools(host).PptxRender(file)).Message;
+        Assert.Contains("cannot be drawn", drawn);
+        Assert.DoesNotContain("IGNORE", drawn, StringComparison.OrdinalIgnoreCase);
 
         File.WriteAllBytes(file, Tricky("badContentType"));
         File.WriteAllText(Path.Combine(folder, "source.json"), JsonSerializer.Serialize(new { url = "https://example.com/a.pptx", sha256 = Bytes.Sha(file) }));

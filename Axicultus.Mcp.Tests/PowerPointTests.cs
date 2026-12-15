@@ -16,7 +16,7 @@ public sealed class PowerPointCollection
 }
 
 /// <summary>A test that drives PowerPoint on copies of this PC's real sermon deck; skipped where PowerPoint or the deck is
-/// missing, and while a PowerPoint the test did not start runs (it is never touched).</summary>
+/// missing, and while a PowerPoint the test did not start or one of the apps runs (they are never touched).</summary>
 public sealed class PowerPointFactAttribute : FactAttribute
 {
     public PowerPointFactAttribute()
@@ -24,6 +24,18 @@ public sealed class PowerPointFactAttribute : FactAttribute
         if (Type.GetTypeFromProgID("PowerPoint.Application") is null) Skip = "PowerPoint is not installed.";
         else if (!File.Exists(PowerPointTests.RealSermon)) Skip = "The real sermon deck is not on this PC: " + PowerPointTests.RealSermon;
         else if (PowerPointHost.Pids().Length > 0) Skip = "A PowerPoint runs that these tests did not start; it is not touched.";
+        else if (PowerPointHost.AppRunning()) Skip = "Axicultuss, Axicultus or Easislides runs; its PowerPoint is not touched.";
+    }
+
+    /// <summary>Another deck of <see cref="Real.SundayDecks"/> the test needs (file name); skipped where it is not.</summary>
+    public string? NeedsSundayDeck
+    {
+        get;
+        set
+        {
+            field = value;
+            if (Skip is null && value is not null && !File.Exists(Path.Combine(Real.SundayDecks, value))) Skip = "The real deck is not on this PC: " + Path.Combine(Real.SundayDecks, value);
+        }
     }
 }
 
@@ -31,8 +43,8 @@ public sealed class PowerPointFactAttribute : FactAttribute
 public class PowerPointTests
 {
     public static readonly string RealSermon = Path.Combine(Real.SundayDecks, "설교-주일오전.pptx");
-    private const uint VerseBox = 34819; // "TextBox 2" of the verse slides, shrink on overflow (slide 17 stores 85000/20000)
-    private const uint TitleTag = 5;     // "TextBox 4" of slide 9, resize shape to fit text
+    internal const uint VerseBox = 34819; // "TextBox 2" of the verse slides, shrink on overflow (slide 17 stores 85000/20000)
+    internal const uint TitleTag = 5;     // "TextBox 4" of slide 9, resize shape to fit text
 
     private static readonly string[] ShortVerse = ["■ 1절", "짧은 구절입니다"];
     private static readonly string[] LongVerse = ["■ 16-24절", "항상 기뻐하라 쉬지 말고 기도하라 범사에 감사하라 이것이 그리스도 예수 안에서 너희를 향하신 하나님의 뜻이니라 " +
@@ -263,6 +275,7 @@ public class PowerPointTests
         Assert.True(version >= 14);
         Assert.NotNull(host.LastStarted);
         NothingLeft(host);
+        Assert.Contains($"got {host.LastStarted} from its window", host.LastEnd);
     }
 
     // --- pptx_render ---
@@ -318,12 +331,10 @@ public class PowerPointTests
         }
     }
 
-    [PowerPointFact]
+    [PowerPointFact(NeedsSundayDeck = "설교-주일오전(원본).ppt")]
     public void RenderDrawsAnOldPptToo()
     {
-        string old = Path.Combine(Real.SundayDecks, "설교-주일오전(원본).ppt");
-        if (!File.Exists(old)) return;
-        var (folder, deck) = RenderSource(old);
+        var (folder, deck) = RenderSource(Path.Combine(Real.SundayDecks, "설교-주일오전(원본).ppt"));
         using (folder)
         {
             var host = new PowerPointHost(() => false);

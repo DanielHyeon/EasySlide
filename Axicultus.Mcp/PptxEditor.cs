@@ -351,9 +351,14 @@ public static class PptxEditor
         return properties;
     }
 
+    /// <summary>Where the copies for PowerPoint's refit go; a folder older than a day (left by a server that was stopped
+    /// during a refit) is removed at the next refit.</summary>
+    internal static string RefitRoot => Path.Combine(Path.GetTempPath(), "axicultus-mcp-refit");
+
     private static IReadOnlyList<ShrinkFit> Refit(string path, byte[] bytes, List<ShrinkTarget> targets, IShrinkRefit refit)
     {
-        string folder = Path.Combine(Path.GetTempPath(), "axicultus-mcp-refit", Guid.NewGuid().ToString("N"));
+        RenderTools.RemoveOld(RefitRoot, "*");
+        string folder = Path.Combine(RefitRoot, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try
         {

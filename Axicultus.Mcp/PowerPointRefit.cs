@@ -19,32 +19,46 @@ public sealed class PowerPointRefit(PowerPointHost host) : IShrinkRefit
         string saved = Path.Combine(Path.GetDirectoryName(deckCopy)!, "refit-" + Path.GetFileName(deckCopy));
         File.Copy(deckCopy, saved);
         bool window = shapes.Any(s => s.Autofit == "normAutofit");
+        var overflowing = new HashSet<(int, uint)>();
         try
         {
             host.Run((app, session) =>
             {
                 dynamic presentation = PowerPointHost.Open(app, session, saved, readOnly: false, withWindow: window);
                 dynamic slides = session.Hold(presentation.Slides);
-                var shrinking = new List<dynamic>();
+                var shrinking = new List<(ShrinkTarget Target, dynamic Shape)>();
                 foreach (var target in shapes)
                 {
                     dynamic shape = FindShape(session, slides, target);
                     dynamic frame = session.Hold(shape.TextFrame2);
                     int autoSize = frame.AutoSize;
                     frame.AutoSize = autoSize;
-                    if (target.Autofit == "normAutofit") shrinking.Add(shape);
+                    if (target.Autofit == "normAutofit") shrinking.Add((target, shape));
                 }
                 // The shrink is applied in PowerPoint's idle time (one test run in five saved it unapplied): wait until no
                 // shrinking box overflows, at most ShrinkWait (text that overflows even at the smallest shrink waits it out).
                 var waited = System.Diagnostics.Stopwatch.StartNew();
-                while (shrinking.Any(shape => Overflows(session, shape)) && waited.Elapsed < ShrinkWait) Thread.Sleep(100);
+                while (shrinking.Any(s => Overflows(session, s.Shape)) && waited.Elapsed < ShrinkWait) Thread.Sleep(100);
+                foreach (var (target, shape) in shrinking)
+                    if (Overflows(session, shape)) overflowing.Add((target.Slide, target.ShapeId));
+                session.RefuseIfOnAir();
                 presentation.Save();
                 return true;
             });
         }
         catch (PowerPointRefusedException ex) { throw new ShrinkRefitException(ex.Message); }
-        return Read(File.ReadAllBytes(saved), shapes);
+        return Noted(Read(File.ReadAllBytes(saved), shapes), overflowing);
     }
+
+    internal const string OverflowNote = "The text still overflows this box after PowerPoint had 3 seconds to shrink it, and PowerPoint saved no shrink for it: " +
+                                         "look at the slide with pptx_render.";
+
+    /// <summary>A shrink-on-overflow box whose text still overflowed when the copy was saved, while PowerPoint saved no shrink
+    /// for it, gets <see cref="OverflowNote"/> (a box PowerPoint shrank as far as it goes keeps its values and no note).</summary>
+    internal static IReadOnlyList<ShrinkFit> Noted(IReadOnlyList<ShrinkFit> fits, IReadOnlySet<(int Slide, uint ShapeId)> overflowing) =>
+        [.. fits.Select(fit => fit is { Box: null, FontScale: null, LineSpaceReduction: null } && overflowing.Contains((fit.Slide, fit.ShapeId))
+            ? fit with { Note = OverflowNote }
+            : fit)];
 
     private static readonly TimeSpan ShrinkWait = TimeSpan.FromSeconds(3);
 
@@ -56,16 +70,12 @@ public sealed class PowerPointRefit(PowerPointHost host) : IShrinkRefit
         return text > (float)shape.Height - (float)frame.MarginTop - (float)frame.MarginBottom + 1;
     }
 
+    // A box inside a group too, as the editor and the reader find it.
     private static dynamic FindShape(PowerPointHost.Session session, dynamic slides, ShrinkTarget target)
     {
         dynamic slide = session.Hold(slides.Item(target.Slide));
-        dynamic all = session.Hold(slide.Shapes);
-        int count = all.Count;
-        for (int i = 1; i <= count; i++)
-        {
-            dynamic shape = session.Hold(all.Item(i));
+        foreach (dynamic shape in PowerPointHost.AllShapes(session, session.Hold(slide.Shapes)))
             if ((uint)(int)shape.Id == target.ShapeId) return shape;
-        }
         throw new PowerPointRefusedException($"PowerPoint does not see shape {target.ShapeId} on slide {target.Slide}.");
     }
 

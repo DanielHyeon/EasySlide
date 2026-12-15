@@ -27,7 +27,7 @@ public sealed class RenderTools(PowerPointHost host)
     [Description("Draws slides of a .pptx or .ppt as PNG pictures with PowerPoint (1920 px wide), to see whether text fits its box. " +
                  "PowerPoint opens a temp copy read-only without a window; the deck itself is never opened. The answer has the picture " +
                  "files and shows up to 8 of them; for more, call again with slides. Refused while a show is on air, while a " +
-                 "PowerPoint slide show runs, and on a PC without PowerPoint. .pptm is refused.")]
+                 "PowerPoint slide show runs, and on a PC without PowerPoint. .pptm and a deck that needs a password to open are refused.")]
     public CallToolResult PptxRender(
         [Description("Full path of the .pptx or .ppt file, on a drive of this PC.")] string path,
         [Description("Which slides, e.g. \"3,5-7\"; all when left out.")] string? slides = null) =>
@@ -35,7 +35,7 @@ public sealed class RenderTools(PowerPointHost host)
         {
             var (result, pngs) = Render(host, path, slides);
             return PictureAnswer.Create(result, pngs);
-        }, "cannot be drawn");
+        }, "cannot be drawn", file: path);
 
     internal static (PptxRenderResult Result, IEnumerable<byte[]> Pngs) Render(PowerPointHost host, string path, string? slides)
     {
@@ -66,6 +66,7 @@ public sealed class RenderTools(PowerPointHost host)
                 count = all.Count;
                 foreach (int number in Choose(slides, count))
                 {
+                    session.RefuseIfOnAir();
                     string png = Path.Combine(folder, $"slide-{number:000}.png");
                     session.Hold(all.Item(number)).Export(png, "PNG", Width, height);
                     made.Add(new(number, png, Width, height));
@@ -121,11 +122,13 @@ public sealed class RenderTools(PowerPointHost host)
         return ranges;
     }
 
+    internal static void RemoveOld(string pattern = "render-*") => RemoveOld(RenderRoot, pattern);
+
     // shortcut: age by the folder's creation time; a folder in use by another server is skipped when it cannot be deleted.
-    internal static void RemoveOld(string pattern = "render-*")
+    internal static void RemoveOld(string root, string pattern)
     {
-        if (!Directory.Exists(RenderRoot)) return;
-        foreach (string old in Directory.EnumerateDirectories(RenderRoot, pattern))
+        if (!Directory.Exists(root)) return;
+        foreach (string old in Directory.EnumerateDirectories(root, pattern))
         {
             if (Directory.GetCreationTimeUtc(old) >= DateTime.UtcNow.AddDays(-1)) continue;
             try { Directory.Delete(old, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }

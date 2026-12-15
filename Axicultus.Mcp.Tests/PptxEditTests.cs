@@ -195,6 +195,76 @@ public class PptxEditTests
         }
     }
 
+    // A show going on air while PowerPoint refits (it takes seconds): the mark is looked at again just before the backup
+    // and the replace, and the deck is left as it was.
+    [Fact]
+    public void AShowGoingOnAirDuringTheRefitRefusesTheEdit()
+    {
+        var (root, deck) = Deck();
+        using (root)
+        {
+            IDisposable? mark = null;
+            root.Refit = new MarkingRefit(() => mark = root.OnAir());
+            try
+            {
+                string sha = Bytes.Sha(deck);
+                var refused = Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [SetText(1, 2, "■ 1절", "짧은 구절")]));
+                Assert.Contains("on air", refused.Message);
+                Assert.Equal(sha, Bytes.Sha(deck));
+                Assert.False(Directory.Exists(root.Mcp + @"\backup"));
+            }
+            finally { mark?.Dispose(); }
+        }
+    }
+
+    private sealed class MarkingRefit(Action during) : IShrinkRefit
+    {
+        public IReadOnlyList<ShrinkFit> Refit(string deckCopy, IReadOnlyList<ShrinkTarget> shapes)
+        {
+            during();
+            return new FakeRefit(null, null).Refit(deckCopy, shapes);
+        }
+    }
+
+    // A refit folder older than a day (left by a server stopped during a refit) is removed at the next refit; a newer one stays.
+    [Fact]
+    public void OldRefitFoldersAreRemoved()
+    {
+        string old = Directory.CreateDirectory(Path.Combine(PptxEditor.RefitRoot, "test-old-" + Guid.NewGuid().ToString("N"))).FullName;
+        string recent = Directory.CreateDirectory(Path.Combine(PptxEditor.RefitRoot, "test-new-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(old, "deck.pptx"), "x");
+            Directory.SetCreationTimeUtc(old, DateTime.UtcNow.AddDays(-2));
+            var (root, deck) = Deck(new FakeRefit(null, null));
+            using (root) root.Tools.PptxEdit(deck, [SetText(1, 2, "■ 1절", "짧은 구절")]);
+            Assert.False(Directory.Exists(old));
+            Assert.True(Directory.Exists(recent));
+        }
+        finally
+        {
+            foreach (string folder in new[] { old, recent }) if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    // A .pptx with an open password is an encrypted compound file: refused before PowerPoint or the editor sees it.
+    [Fact]
+    public void AnEncryptedDeckIsRefusedBeforePowerPointSeesIt()
+    {
+        var refit = new FakeRefit(null, null);
+        var (root, deck) = Deck(refit);
+        using (root)
+        {
+            File.WriteAllBytes(deck, [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, .. new byte[4096]]);
+            Assert.Contains("password", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [SetText(1, 2, "■ 1절", "짧은 구절")])).Message);
+            Assert.Empty(refit.Calls);
+            int asked = 0; // the render asks once before reading the file, and again when it starts its call
+            var host = new PowerPointHost(() => false, installed: () => true, slideShowOpen: () => asked++ > 0);
+            Assert.Contains("password", Assert.Throws<McpException>(() => new RenderTools(host).PptxRender(deck)).Message);
+            Assert.Equal(1, asked);
+        }
+    }
+
     // A placeholder that says nothing of its own but whose layout placeholder shrinks on overflow is a shrink box too:
     // refused without refit; with one, the shrink is written on the slide and the layout stays byte for byte.
     [Fact]
