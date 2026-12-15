@@ -14,7 +14,11 @@ namespace Axicultus.Mcp;
 /// used (setting scoreWordPull) and the largest distance in em between a drawn syllable's centre and the place MuseScore
 /// gave it (0: every syllable under its note); and the syllables that touch or leave the slide.</summary>
 public sealed record LyricDrawing(string Face, int Size, int Syllables, double? SmallestGapEm, double? SmallestGapInWordEm,
-    double? SmallestGapBetweenWordsEm, string WordPull, double LargestMoveEm, IReadOnlyList<string> Problems);
+    double? SmallestGapBetweenWordsEm, string WordPull, double LargestMoveEm, IReadOnlyList<string> Problems)
+{
+    /// <summary>Each syllable drawn in the bold face: its slide (from 1), text and ink centre in the picture's pixels.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<(int Slide, string Text, double Centre)> Placed { get; init; } = [];
+}
 
 /// <summary>A syllable of the drawn lyrics and whether it starts a word (syllabic single or begin, or none).</summary>
 public readonly record struct LyricSyllable(string Text, bool StartsWord);
@@ -99,9 +103,25 @@ public static class ScoreLyrics
         new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, em, Brushes.Black, 1.0).BuildGeometry(new Point(0, 0));
 
     /// <summary>The syllables of the drawn score in order, as MuseScore draws them (one per note with a syllable).</summary>
+    /// <remarks>MuseScore lays a bar's syllables out by where their notes start, whatever the voice: they are taken in that
+    /// order (within a bar by onset, in document order where the onset is the same), not in document order.</remarks>
     public static IReadOnlyList<LyricSyllable> Texts(MusicXmlScore drawn) =>
-        drawn.Measures.SelectMany(m => m.Notes.Where(n => !n.Chord)).Select(n => n.Lyrics.FirstOrDefault(l => l.Text.Length > 0))
-            .Where(l => l.Text is { Length: > 0 }).Select(l => new LyricSyllable(l.Text, l.Syllabic is not ("middle" or "end"))).ToList();
+        Sung(drawn).Select(s => new LyricSyllable(s.Lyric.Text, s.Lyric.Syllabic is not ("middle" or "end"))).ToList();
+
+    /// <summary>Why the syllables cannot be paired for sure with the ones MuseScore placed (two syllables of a bar that start
+    /// at the same time, in different voices: which box is whose is not known), or null.</summary>
+    public static string? Unpaired(MusicXmlScore drawn) =>
+        drawn.Measures.SelectMany(m => Sung(m).GroupBy(s => s.Note.Onset).Where(g => g.Count() > 1).Select(g => (Measure: m, Together: g.ToList())))
+            .Select(x => $"bar {x.Measure.Index} (measure number {x.Measure.Number}): {string.Join(" and ", x.Together.Select(s => $"'{s.Lyric.Text}'"))} " +
+                $"start together in voices {string.Join(" and ", x.Together.Select(s => s.Note.Voice))}")
+            .FirstOrDefault();
+
+    private static IEnumerable<(ScoreNote Note, (string Verse, string Syllabic, string Text, bool Extend, bool EndLine, bool EndParagraph) Lyric)> Sung(MusicXmlScore drawn) =>
+        drawn.Measures.SelectMany(Sung);
+
+    private static IEnumerable<(ScoreNote Note, (string Verse, string Syllabic, string Text, bool Extend, bool EndLine, bool EndParagraph) Lyric)> Sung(ScoreMeasure measure) =>
+        measure.Notes.Where(n => !n.Chord).OrderBy(n => n.Onset).Select(n => (Note: n, Lyric: n.Lyrics.FirstOrDefault(l => l.Text.Length > 0)))
+            .Where(s => s.Lyric.Text is { Length: > 0 });
 
     /// <summary>The moves (in the units of the boxes) that pull each word of a row of syllables together by at most
     /// <paramref name="pull"/> em each (see <see cref="WordPullSetting"/>): boxes the ink of the syllables from the left,
@@ -198,6 +218,11 @@ public static class ScoreLyrics
         return new SvgPage(box[2], box[2] / Number(width[..^2]), syllables, lines);
     }
 
+    /// <summary>The systems (lines of the score) on each page: MuseScore draws each line of a staff as a StaffLines element.</summary>
+    /// <remarks>shortcut: five-line staves assumed (a hymn's); a part of several staves counts each.</remarks>
+    internal static int[] Systems(IReadOnlyList<string> svgs, int staves) =>
+        svgs.Select(svg => XDocument.Load(svg).Descendants().Count(e => (string?)e.Attribute("class") == "StaffLines") / (5 * Math.Max(1, staves))).ToArray();
+
     /// <summary>The syllables of a page in reading order: rows (lines of the score) from the top, each from the left.</summary>
     private static List<List<Rect>> Rows(List<Rect> syllables, double em)
     {
@@ -268,6 +293,7 @@ public static class ScoreLyrics
             var problems = new List<string>();
             double? inWord = null, betweenWords = null;
             double largestMove = 0;
+            var drawnAt = new List<(int Slide, string Text, double Centre)>();
             for (int p = 0; p < pages.Count; p++)
             {
                 var source = BitmapFrame.Create(new MemoryStream(File.ReadAllBytes(pngs[p])), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
@@ -284,6 +310,7 @@ public static class ScoreLyrics
                         {
                             var ink = row[i].Bold.Bounds;
                             boxes.Add(ink);
+                            drawnAt.Add((p + 1, row[i].Syllable.Text, (ink.Left + ink.Right) / 2));
                             largestMove = Math.Max(largestMove, Math.Abs((ink.Left + ink.Right) / 2 - row[i].Centre) / em);
                             context.DrawGeometry(Brushes.Black, null, row[i].Bold);
                             if (ink.Left < 0 || ink.Right > width || ink.Top < 0 || ink.Bottom > height)
@@ -327,7 +354,8 @@ public static class ScoreLyrics
             }
             double? Round(double? gap) => gap is { } g ? Math.Round(g, 2) : null;
             double? smallest = inWord is null ? betweenWords : betweenWords is null ? inWord : Math.Min(inWord.Value, betweenWords.Value);
-            return new LyricDrawing(face, size, texts.Count, Round(smallest), Round(inWord), Round(betweenWords), DescribePull(wordPull), Math.Round(largestMove, 2), problems);
+            return new LyricDrawing(face, size, texts.Count, Round(smallest), Round(inWord), Round(betweenWords), DescribePull(wordPull), Math.Round(largestMove, 2), problems)
+                { Placed = drawnAt };
         });
     }
 

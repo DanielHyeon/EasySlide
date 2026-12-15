@@ -94,6 +94,153 @@ public class ScoreReadEngineTests(RenderedMelody melody) : IClassFixture<Rendere
     }
 }
 
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class MuseScoreAloneCollection
+{
+    // Alone: the tests count the temp folders and MuseScore processes a call leaves.
+    public const string Name = "MuseScore runs alone";
+}
+
+/// <summary>What score_deck_create says about its slides is what MuseScore drew, and a call leaves no temp folder or
+/// MuseScore process behind, whether it made a deck, refused or MuseScore failed. Skipped without MuseScore.</summary>
+[Collection(MuseScoreAloneCollection.Name)]
+public class ScoreDeckDrawnTests
+{
+    /// <summary>The staves drawn on a slide picture: rows of dark pixels across more than half its width, five to a staff.</summary>
+    internal static int Systems(string png)
+    {
+        var frame = new FormatConvertedBitmap(BitmapFrame.Create(new MemoryStream(File.ReadAllBytes(png))), PixelFormats.Bgra32, null, 0);
+        int width = frame.PixelWidth, height = frame.PixelHeight;
+        var pixels = new byte[width * height * 4];
+        frame.CopyPixels(pixels, width * 4, 0);
+        int lines = 0;
+        bool previous = false;
+        for (int y = 0; y < height; y++)
+        {
+            int dark = 0;
+            for (int x = 0; x < width; x++)
+            {
+                int i = (y * width + x) * 4;
+                if (pixels[i + 3] > 128 && pixels[i] + pixels[i + 1] + pixels[i + 2] < 3 * 128) dark++;
+            }
+            bool line = dark > width / 2;
+            if (line && !previous) lines++;
+            previous = line;
+        }
+        return lines / 5;
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct BasicInformation
+    {
+        public IntPtr ExitStatus, PebBaseAddress, AffinityMask, BasePriority, UniqueProcessId, InheritedFromUniqueProcessId;
+    }
+
+    [System.Runtime.InteropServices.DllImport("ntdll.dll")]
+    private static extern int NtQueryInformationProcess(IntPtr process, int informationClass, ref BasicInformation information, int length, out int returned);
+
+    /// <summary>The MuseScore processes this test process started that are still running (other programs on this PC, other
+    /// test runs included, may run MuseScore too: they are not counted).</summary>
+    private static List<int> OurMuseScores() => System.Diagnostics.Process.GetProcessesByName("MuseScore4").Where(p =>
+    {
+        try
+        {
+            var information = new BasicInformation();
+            return NtQueryInformationProcess(p.Handle, 0, ref information, System.Runtime.InteropServices.Marshal.SizeOf(information), out _) == 0
+                && information.InheritedFromUniqueProcessId == Environment.ProcessId;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { return false; }
+    }).Select(p => p.Id).ToList();
+
+    private static async Task<ScoreDeckResult> Create(DataRoot root, string xml, ScoreTools? tools = null)
+    {
+        var answer = await (tools ?? new ScoreTools(root, Scores.Jobs(root))).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx");
+        return JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)answer.Content[0]).Text, ReadTools.Json)!;
+    }
+
+    // The two-verse hymn of four tall lines: two lines a slide fit up to 23 points; at 24 MuseScore puts the second line of
+    // one slide on a page of its own (from 25 of every slide), so the deck is drawn again with one line a slide.
+    [MuseScoreTheory]
+    [InlineData(17, 2)]
+    [InlineData(23, 2)]
+    [InlineData(24, 1)]
+    [InlineData(30, 1)]
+    public async Task TheSlidesTheAnswerNamesAreTheSlidesMuseScoreDrew(int size, int linesPerSlide)
+    {
+        using var folder = new TempFolder();
+        string xml = folder.File("hymn.musicxml", Scores.Words(ScoreLyricsTests.Hymn(), "아버지 사랑이/ 우리를 덮으니/ 그 은혜 크도다/ 영원히 찬양해//", 2));
+        var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
+        folder.File(@"root\Admin\Mcp\service-prep.json", $$"""{ "scoreLyricSize": {{size}} }""");
+        var deck = await Create(root, xml);
+
+        int slides = 8 / linesPerSlide;
+        Assert.Equal(slides, deck.Slides.Count);
+        Assert.Equal(Enumerable.Range(1, slides), deck.Lines.Select(l => l.Slide));
+        Assert.All(deck.Lines, l => Assert.Equal(linesPerSlide, l.Lines.Count));
+        // Each slide shows as many staves as the answer gives it lines, and verse 2 starts where the answer says.
+        Assert.Equal(deck.Lines.Select(l => l.Lines.Count), deck.Slides.Select(Systems));
+        Assert.Equal([new VerseSlide(1, 1), new VerseSlide(2, slides / 2 + 1)], deck.Verses);
+        Assert.StartsWith("아버지", deck.Lines[slides / 2].Lines[0].Text);
+        Assert.DoesNotContain(deck.Warnings, w => w.Contains("MuseScore drew"));
+        Assert.Equal(linesPerSlide == 1, deck.Warnings.Any(w => w.Contains("one line a slide") && w.Contains($"scoreLyricSize {size}")));
+        var kept = JsonDocument.Parse(File.ReadAllText(Path.Combine(deck.Folder, "deck.json"))).RootElement;
+        Assert.Equal(slides, kept.GetProperty("slides").GetInt32());
+        Assert.Equal(deck.Verses.Select(v => v.Slide), kept.GetProperty("verses").EnumerateArray().Select(v => v.GetProperty("slide").GetInt32()));
+    }
+
+    [MuseScoreFact]
+    public async Task ACallLeavesNoTempFolderOrMuseScoreBehindWhetherItMadeADeckRefusedOrMuseScoreFailed()
+    {
+        using var folder = new TempFolder();
+        var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
+        string work = Directory.CreateDirectory(Path.Combine(folder.Path, "work")).FullName;
+        void NothingLeft()
+        {
+            Assert.Empty(Directory.GetFileSystemEntries(work));
+            Assert.Empty(OurMuseScores());
+        }
+
+        // A deck, from the bytes read when the call began: the file changed while MuseScore was looked for is not what is kept.
+        string xml = folder.File("melody.musicxml", Scores.Xml("4/4", ScoreToolsTests.Melody));
+        byte[] read = File.ReadAllBytes(xml);
+        var tools = new ScoreTools(root, Scores.Jobs(root)) { WorkFolder = work, FindMuseScore = () =>
+        {
+            File.AppendAllText(xml, "<!-- changed -->");
+            return Axicultus.ScoreEditor.MuseScoreEngine.Find();
+        } };
+        var deck = await Create(root, xml, tools);
+        Assert.Equal(read, File.ReadAllBytes(deck.MusicXml));
+        Assert.Equal(ScoreCheck.Sha(read), JsonDocument.Parse(File.ReadAllText(Path.Combine(deck.Folder, "deck.json"))).RootElement.GetProperty("sourceSha256").GetString());
+        Assert.Equal((ScoreDeck.OrderFromMarks, null), (deck.OrderFrom, deck.NeverSung));
+        NothingLeft();
+
+        // An order given by the caller, leaving bars out: the answer and deck.json say so and name them.
+        var ordered = JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)(await new ScoreTools(root, Scores.Jobs(root)) { WorkFolder = work }
+            .ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx", order: [new OrderPass("1-4"), new OrderPass("7-8")])).Content[0]).Text, ReadTools.Json)!;
+        Assert.Equal((ScoreDeck.OrderFromCaller, "bars 5-6"), (ordered.OrderFrom, ordered.NeverSung));
+        var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(ordered.Folder, "deck.json"))).RootElement;
+        Assert.Equal((ScoreDeck.OrderFromCaller, "bars 5-6"), (manifest.GetProperty("orderFrom").GetString(), manifest.GetProperty("neverSung").GetString()));
+        NothingLeft();
+
+        // Refused after drawing: one word over sixteen bars has nowhere to break, and MuseScore breaks it.
+        string word = folder.File("word.musicxml", Scores.Words(Scores.Xml("4/4", Enumerable.Repeat("C4:q D4:q E4:q F4:q", 16).ToArray()),
+            string.Concat(Enumerable.Repeat("가나다라", 16))));
+        var refused = await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() => Create(root, word, new ScoreTools(root, Scores.Jobs(root)) { WorkFolder = work }));
+        Assert.Contains("Nothing was made", refused.Message);
+        Assert.Contains("scoreLyricSize", refused.Message);
+        Assert.Equal(2, Directory.GetDirectories(ScoreDeck.ScoresFolder(root)).Length);
+        NothingLeft();
+
+        // MuseScore fails (a program that exits with an error in its place).
+        var failing = new ScoreTools(root, Scores.Jobs(root)) { WorkFolder = work, FindMuseScore =() => new Axicultus.ScoreEditor.MuseScoreEngine(Path.Combine(Environment.SystemDirectory, "where.exe")) };
+        await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() => Create(root, xml, failing));
+        Assert.Equal(2, Directory.GetDirectories(ScoreDeck.ScoresFolder(root)).Length);
+        NothingLeft();
+        var log = File.ReadAllLines(Path.Combine(root.Path, "Admin", "Mcp", "log", $"{DateTime.Now:yyyy-MM-dd}.log")).Select(l => l.Split('\t')[4]).ToList();
+        Assert.Equal(["ok", "ok", "refused: McpException", "refused: InvalidDataException"], log);
+    }
+}
+
 /// <summary>Decks drawn by MuseScore; skipped without it.</summary>
 public class ScoreDeckEngineTests
 {

@@ -163,6 +163,11 @@ public sealed class MuseScoreFactAttribute : FactAttribute
     public MuseScoreFactAttribute() { if (Scores.MuseScore() is null) Skip = "MuseScore Studio 4 is not on this PC."; }
 }
 
+public sealed class MuseScoreTheoryAttribute : TheoryAttribute
+{
+    public MuseScoreTheoryAttribute() { if (Scores.MuseScore() is null) Skip = "MuseScore Studio 4 is not on this PC."; }
+}
+
 public sealed class HomrFactAttribute : FactAttribute
 {
     public HomrFactAttribute()

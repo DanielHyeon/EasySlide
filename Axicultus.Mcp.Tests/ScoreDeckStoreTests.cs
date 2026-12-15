@@ -221,6 +221,37 @@ public class ScoreDeckStoreTests
         Assert.Contains("whole number from 0 to 100", error.Message);
     }
 
+    /// <summary>An engine folder homr's check accepts, with a copy of cmd.exe as python.exe (a stand-in run with arguments
+    /// the test gives).</summary>
+    internal static string StandInEngine(TempFolder folder)
+    {
+        string engine = Path.Combine(folder.Path, "engine");
+        string python = Path.Combine(engine, "python", "python.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(python)!);
+        File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), python);
+        foreach (string file in HomrReader.Models.Append(@"homr\main.py")) folder.File(Path.Combine("engine", "python", "Lib", "site-packages", file), "");
+        return engine;
+    }
+
+    // homr finished but wrote a MusicXML that is not a score: no independent reading, with the reason, not an error.
+    [Theory]
+    [InlineData("<score-partwise><part-list/><part id=\"P1\"/></score-partwise>", "has no measures")]
+    [InlineData("<score-partwise><part id=\"P1\"><measure number=\"1\"><attributes><divisions>1</divisions></attributes><note><pitch><step>C</step><octave>4</octave></pitch><voice>1</voice></note></measure></part></score-partwise>", "duration")]
+    [InlineData("<score-partwise><part id=\"P1\"><measure", "")]
+    public async Task AMalformedReadingIsNoIndependentReading(string written, string reason)
+    {
+        using var folder = new TempFolder();
+        string engine = StandInEngine(folder);
+        string output = folder.File("homr-output.musicxml", written);
+        string png = folder.File("score.png", "a picture " + Guid.NewGuid());
+        var reading = await HomrReader.ReadAsync(png, engine, default, TimeSpan.FromSeconds(30),
+            image => ["/c", "copy", "/y", output, Path.ChangeExtension(image, ".musicxml")]);
+        Assert.StartsWith("homr wrote a MusicXML that cannot be read: ", reading.Problem);
+        Assert.Contains(reason, reading.Problem);
+        Assert.Empty(reading.Measures);
+        Assert.Equal(ScoreCompare.NoReading, ScoreCompare.Compare("agent.musicxml", Scores.Parse(Scores.Xml("4/4", "C4:w")), reading).Status);
+    }
+
     // A stand-in for python.exe (a copy of cmd.exe) that starts a child (a copy of ping.exe) and never finishes in time.
     [Fact]
     public async Task HomrThatDoesNotFinishIsStoppedWithItsProcessTreeAndItsTempFolder()
@@ -248,5 +279,29 @@ public class ScoreDeckStoreTests
         });
         for (int i = 0; i < 50 && Running(); i++) await Task.Delay(100);
         Assert.False(Running());
+    }
+}
+
+/// <summary>homr's reader when its temp folder cannot be made (TMP set to a path under a file): it runs alone.</summary>
+[Collection(ProcessEnvironmentCollection.Name)]
+public class HomrReaderTempFolderTests
+{
+    [Fact]
+    public async Task WhenItsTempFolderCannotBeMadeTheNextReadingIsNotLockedOut()
+    {
+        using var folder = new TempFolder();
+        string engine = ScoreDeckStoreTests.StandInEngine(folder);
+        string png = folder.File("score.png", "a picture " + Guid.NewGuid());
+        string notAFolder = folder.File("not-a-folder.txt", "x");
+        string? tmp = Environment.GetEnvironmentVariable("TMP");
+        Environment.SetEnvironmentVariable("TMP", Path.Combine(notAFolder, "temp"));
+        try
+        {
+            await Assert.ThrowsAnyAsync<IOException>(() => HomrReader.ReadAsync(png, engine, default));
+            // The second call fails the same way at once; it does not wait for the first one's turn for ever.
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await Assert.ThrowsAnyAsync<IOException>(() => HomrReader.ReadAsync(png, engine, limit.Token));
+        }
+        finally { Environment.SetEnvironmentVariable("TMP", tmp); }
     }
 }

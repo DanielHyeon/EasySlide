@@ -220,6 +220,96 @@ public class ScoreLyricsTests
         Assert.Equal([1, plan.SlideStarts.ToList().IndexOf(verse2) + 1], plan.VerseSlides);
     }
 
+    /// <summary>Four phrases of two bars, from the A below the staff to the C above it (ledger lines both ways): tall lines.</summary>
+    internal static string Hymn() => Scores.Words(Scores.Xml("4/4", Enumerable.Range(0, 4)
+            .SelectMany(_ => new[] { "C4:q A3:q C6:q A5:q", "G3:h C6:h" }).ToArray()),
+        "주님의 은혜로/ 우리를 살리신/ 주님께 영광을/ 영원히 드리세//");
+
+    /// <summary>Bar 1: voice 1 two half notes 가 다; voice 2, after a backup, a G3 quarter 나 at <paramref name="onset"/>
+    /// (quarter notes, 0 or 1) in rests. Bar 2: 라. Read left to right the bar sings 가 나 다 (onset 1), document order is 가 다 나.</summary>
+    internal static string SecondVoice(int onset)
+    {
+        var document = XDocument.Parse(Scores.Xml("4/4", "C4:h C4:h", "E4:w").Replace(Scores.DocType, ""));
+        var bar = document.Descendants("measure").First();
+        var notes = bar.Elements("note").ToList();
+        static XElement Lyric(string text) => new("lyric", new XAttribute("number", 1), new XElement("syllabic", "single"), new XElement("text", text));
+        notes[0].Add(Lyric("가"));
+        notes[1].Add(Lyric("다"));
+        bar.Add(new XElement("backup", new XElement("duration", 16)));
+        if (onset == 1) bar.Add(XElement.Parse("<note><rest/><duration>4</duration><voice>2</voice><type>quarter</type></note>"));
+        bar.Add(XElement.Parse("<note><pitch><step>G</step><octave>3</octave></pitch><duration>4</duration><voice>2</voice><type>quarter</type><stem>down</stem></note>"));
+        bar.Elements("note").Last().Add(Lyric("나"));
+        bar.Add(XElement.Parse(onset == 1 ? "<note><rest/><duration>8</duration><voice>2</voice><type>half</type></note>"
+            : "<note><rest/><duration>12</duration><voice>2</voice><type>half</type><dot/></note>"));
+        document.Descendants("measure").ElementAt(1).Element("note")!.Add(Lyric("라"));
+        return document.ToString();
+    }
+
+    [Fact]
+    public void SyllablesArePairedInTheOrderMuseScoreLaysThemOutNotInDocumentOrder()
+    {
+        var unfolded = ScoreUnfold.Unfold(Scores.Parse(SecondVoice(1)));
+        var drawn = MusicXmlScore.Parse(unfolded.Document);
+        Assert.Equal("가 나 다 라", string.Join(" ", ScoreLyrics.Texts(drawn).Select(t => t.Text)));
+        Assert.Null(ScoreLyrics.Unpaired(drawn));
+        Assert.Equal("가 나 다 라", Assert.Single(ScoreDeck.Lyrics(drawn, unfolded.VerseStarts, unfolded.FoldedBars)).Text);
+        Assert.Equal("가 나 다 라", Assert.Single(ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts).Lines).Text);
+        // Two syllables at the same onset in different voices: which box is whose is not certain.
+        Assert.Equal("bar 1 (measure number 1): '가' and '나' start together in voices 1 and 2",
+            ScoreLyrics.Unpaired(MusicXmlScore.Parse(ScoreUnfold.Unfold(Scores.Parse(SecondVoice(0))).Document)));
+    }
+
+    /// <summary>The noteheads of a drawn page, left to right, in the pixels of its picture.</summary>
+    private static List<double> NoteCentres(string svg, string png)
+    {
+        var root = XDocument.Load(svg).Root!;
+        double width = double.Parse(((string)root.Attribute("viewBox")!).Split(' ')[2], System.Globalization.CultureInfo.InvariantCulture);
+        double scale = System.Windows.Media.Imaging.BitmapFrame.Create(new MemoryStream(File.ReadAllBytes(png))).PixelWidth / width;
+        static double N(string s) => double.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
+        var centres = new List<double>();
+        foreach (var note in root.Descendants().Where(e => (string?)e.Attribute("class") == "Note"))
+        {
+            var xs = System.Text.RegularExpressions.Regex.Matches((string?)note.Attribute("d") ?? "", @"(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)")
+                .Select(m => (X: N(m.Groups[1].Value), Y: N(m.Groups[2].Value))).ToList();
+            var matrix = System.Text.RegularExpressions.Regex.Match((string?)note.Attribute("transform") ?? "", @"matrix\(([^)]*)\)");
+            var m6 = matrix.Success ? matrix.Groups[1].Value.Split(',').Select(N).ToArray() : [1, 0, 0, 1, 0, 0];
+            var x = xs.Select(p => m6[0] * p.X + m6[2] * p.Y + m6[4]).ToList();
+            centres.Add((x.Min() + x.Max()) / 2 * scale);
+        }
+        return [.. centres.Order()];
+    }
+
+    [MuseScoreFact]
+    public async Task ASyllableOfASecondVoiceIsDrawnUnderItsOwnNote()
+    {
+        using var folder = new TempFolder();
+        var engine = Axicultus.ScoreEditor.MuseScoreEngine.Find()!;
+        async Task<(string[] Pages, LyricDrawing Lyrics, string Folder)> Draw(int onset)
+        {
+            var unfolded = ScoreUnfold.Unfold(Scores.Parse(SecondVoice(onset)));
+            var drawn = MusicXmlScore.Parse(unfolded.Document);
+            var plan = ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts);
+            string work = Path.Combine(folder.Path, "onset" + onset);
+            var (pages, lyrics, _) = await ScoreDeck.DrawAsync(engine, unfolded.Document, plan, ScoreLyrics.DefaultSize, 0, drawn, work, default);
+            return (pages, lyrics, work);
+        }
+        var (pages, lyrics, work) = await Draw(1);
+        Assert.Empty(lyrics.Problems);
+        Assert.StartsWith("Malgun Gothic Bold", lyrics.Face, StringComparison.OrdinalIgnoreCase);
+        // Under each notehead, left to right (C4, G3 of voice 2, C4, E4): 가 나 다 라. Each syllable is drawn nearest its note.
+        var notes = NoteCentres(Assert.Single(Directory.GetFiles(Path.Combine(work, "svg"), "*.svg")), Assert.Single(pages));
+        string[] sung = ["가", "나", "다", "라"];
+        Assert.Equal(4, notes.Count);
+        Assert.Equal(4, lyrics.Placed.Count);
+        foreach (var syllable in lyrics.Placed)
+            Assert.Equal(syllable.Text, sung[notes.IndexOf(notes.MinBy(x => Math.Abs(x - syllable.Centre)))]);
+
+        // Two syllables at the same onset in different voices: MuseScore's own lyrics, with a Problem saying why.
+        var (_, together, _) = await Draw(0);
+        Assert.Contains("regular", together.Face);
+        Assert.Contains(together.Problems, p => p.Contains("'가' and '나' start together in voices 1 and 2"));
+    }
+
     [MuseScoreFact]
     public async Task TheLyricsAreDrawnInTheBoldFaceWhereMuseScorePutThem()
     {
