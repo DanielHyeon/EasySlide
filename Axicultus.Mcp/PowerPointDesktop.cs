@@ -11,8 +11,10 @@ using ModelContextProtocol;
 namespace Axicultus.Mcp;
 
 /// <summary>One piece of PowerPoint work (a089 task 3.0). refit: Copy is the copy PowerPoint saves, Targets its boxes; render:
-/// Copy is opened read-only, the pictures go to Folder (Slides: "3,5-7" or all). OnAirMark: the mark the helper looks at.</summary>
-public sealed record PowerPointJob(string Job, string Copy, IReadOnlyList<ShrinkTarget>? Targets = null, string? Folder = null, string? Slides = null, string? OnAirMark = null);
+/// Copy is opened read-only, the pictures go to Folder (Slides: "3,5-7" or all). OnAirMark: the mark the helper looks at.
+/// AppRunning: whether the server saw Axicultuss, Axicultus or Easislides running (the helper's rules use the server's view).</summary>
+public sealed record PowerPointJob(string Job, string Copy, IReadOnlyList<ShrinkTarget>? Targets = null, string? Folder = null, string? Slides = null, string? OnAirMark = null,
+    bool? AppRunning = null);
 
 /// <summary>refit: the shrink boxes still overflowing when the copy was saved; render: the deck's slide count, the pictures'
 /// height and the slides drawn (Folder\slide-NNN.png).</summary>
@@ -34,7 +36,7 @@ public sealed partial class PowerPointHost
 {
     internal const string HelperArgument = "--powerpoint-helper";
     internal const string DesktopPrefix = "Axicultus.Mcp-";
-    internal const string NotItsOwn = "the private desktop did not give a PowerPoint of its own";
+    internal const string NotItsOwn = "the helper did not get a PowerPoint of its own on the private desktop";
     internal const string OnPrivateDesktopPath = "the server's own PowerPoint on a private desktop";
 
     // The helper's own limit, longer than the server's: it ends its PowerPoint itself when the server is gone and the work hangs.
@@ -55,7 +57,11 @@ public sealed partial class PowerPointHost
     {
         string? setting;
         try { setting = root.ReadSettings()?.PowerPointDesktop; }
-        catch (McpException ex) { throw new PowerPointRefusedException(ex.Message); }
+        catch (McpException ex)
+        {
+            throw new PowerPointRefusedException($"{ex.Message} The server reads powerPointDesktop (where its PowerPoint runs) from this file, " +
+                                                 "so PowerPoint is not used until the file is fixed.");
+        }
         return setting?.ToLowerInvariant() switch
         {
             null or "private" => true,
@@ -64,14 +70,16 @@ public sealed partial class PowerPointHost
         };
     }
 
-    /// <summary>Runs a job on the private desktop, or in the server when that cannot be had. PowerPoint: which way it ran.</summary>
+    /// <summary>Runs a job on the private desktop, or in the server when that cannot be had. PowerPoint: which way it ran.
+    /// First the leftovers of servers that died are swept (<see cref="Sweep"/>).</summary>
     public (PowerPointJobResult Result, string PowerPoint) Do(PowerPointJob job)
     {
+        Sweep();
         string why;
         if (privateDesktop?.Invoke() == true)
         {
             RefuseNow(); // Run does it itself on the normal desktop
-            if (OnDesktop(JsonSerializer.Serialize(job with { OnAirMark = onAirMark }, Lines), out string? fallback) is { } done) return (done, OnPrivateDesktopPath);
+            if (OnDesktop(JsonSerializer.Serialize(job with { OnAirMark = onAirMark, AppRunning = appRunning() }, Lines), out string? fallback) is { } done) return (done, OnPrivateDesktopPath);
             why = fallback!;
         }
         else why = privateDesktop is null ? "this host does not use a private desktop" : "powerPointDesktop is \"normal\" in the settings";
@@ -91,22 +99,25 @@ public sealed partial class PowerPointHost
     };
 
     // The helper's answer to a request line, or null and why the job falls back to the normal desktop (tests send raw lines).
+    // Before the helper has said which PowerPoint it got, the desktop's processes decide (design.md, 검토 뒤 정한 규칙): no
+    // PowerPoint came up there, the job falls back; one did, it is ended and the answer is a failure.
     internal PowerPointJobResult? OnDesktop(string request, out string? fallback)
     {
         fallback = null;
         if (!one.Wait(EndBudget + TimeSpan.FromSeconds(30)))
             throw new PowerPointRefusedException("PowerPoint is still busy with an earlier call of this server; try again later.");
-        var before = Pids();
+        int[] before = [];
         IntPtr desktop = IntPtr.Zero;
         Process? helper = null;
         BlockingCollection<string>? lines = null;
         int? powerPoint = null;
-        bool handedOver = false;
+        bool handedOver = false, cleaned = false;
         var log = new StringBuilder();
         try
         {
+            before = Pids();
             if (onAir()) throw new PowerPointRefusedException(OnAirRefusal);
-            string name = DesktopPrefix + Guid.NewGuid().ToString("N");
+            string name = $"{DesktopPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}";
             desktop = MakeDesktop(name);
             if (desktop == IntPtr.Zero)
             {
@@ -123,23 +134,48 @@ public sealed partial class PowerPointHost
             LastHelper = helper.Id;
             log.Append($"pids before [{string.Join(",", before)}], desktop {name}, helper {helper.Id} started in {started.ElapsedMilliseconds} ms");
             lines = ReadLines(helper);
-            helper.StandardInput.WriteLine(request);
-            helper.StandardInput.Flush();
             var waited = Stopwatch.StartNew();
+            // The request is written within the limit: a helper that does not read must not hold the call.
+            var proc = helper;
+            var writing = Task.Run(() =>
+            {
+                proc.StandardInput.WriteLine(request);
+                proc.StandardInput.Flush();
+            });
+            writing.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            string? notTaken = null;
+            try
+            {
+                if (!writing.Wait(limit))
+                {
+                    cleaned = true;
+                    throw new PowerPointRefusedException(TimedOutOnDesktop(helper, desktop, before, log));
+                }
+            }
+            catch (AggregateException ex) when (ex.InnerException is IOException io) { notTaken = $"the PowerPoint helper did not take the request ({io.Message})"; }
+            if (notTaken is not null)
+            {
+                cleaned = true;
+                fallback = FallBackOrFail(helper, desktop, before, notTaken, log);
+                return null;
+            }
             while (true)
             {
                 var left = limit - waited.Elapsed;
                 if (left <= TimeSpan.Zero || !lines.TryTake(out string? line, left))
                 {
-                    if (!lines.IsCompleted) throw new PowerPointRefusedException(TimedOutOnDesktop(helper, desktop, before, powerPoint, log));
+                    cleaned = true;
+                    if (!lines.IsCompleted) throw new PowerPointRefusedException(TimedOutOnDesktop(helper, desktop, before, log));
                     helper.WaitForExit(TimeSpan.FromSeconds(10));
                     string ended = $"the PowerPoint helper ended without an answer (exit code {(helper.HasExited ? helper.ExitCode : "?")})";
                     if (powerPoint is null)
                     {
-                        fallback = ended + " before it had a PowerPoint";
+                        fallback = FallBackOrFail(helper, desktop, before, ended, log);
                         return null;
                     }
-                    throw new PowerPointFailedException($"PowerPoint failed: {ended}.");
+                    var (gone, titles) = EndOnDesktop(helper, desktop, before);
+                    log.Append("; ").Append(ended).Append(": ").Append(gone);
+                    throw new PowerPointFailedException($"PowerPoint failed: {ended}; {gone}. Windows on that desktop: {string.Join(", ", titles)}. Nothing was changed.");
                 }
                 HelperLine? reply;
                 try { reply = JsonSerializer.Deserialize<HelperLine>(line, Lines); }
@@ -159,7 +195,8 @@ public sealed partial class PowerPointHost
                 {
                     if (powerPoint is null)
                     {
-                        fallback = $"the PowerPoint helper failed before it had a PowerPoint of its own: {failed}";
+                        cleaned = true;
+                        fallback = FallBackOrFail(helper, desktop, before, $"the PowerPoint helper failed before it had a PowerPoint of its own: {failed}", log);
                         return null;
                     }
                     throw new PowerPointFailedException(failed);
@@ -175,12 +212,12 @@ public sealed partial class PowerPointHost
             {
                 // Answer first, end later: the helper quits its PowerPoint (about 16-23 s); the next call waits for it.
                 handedOver = true;
-                var (h, l, d) = (helper, lines, desktop);
-                new Thread(() => Finish(h, l, d, before, powerPoint, EndBudget + TimeSpan.FromSeconds(10), log)) { IsBackground = true, Name = "Axicultus.Mcp PowerPoint helper end" }.Start();
+                var (h, l, d, b, c) = (helper, lines, desktop, before, cleaned);
+                new Thread(() => Finish(h, l, d, b, c, EndBudget + TimeSpan.FromSeconds(10), log)) { IsBackground = true, Name = "Axicultus.Mcp PowerPoint helper end" }.Start();
             }
             if (!handedOver)
             {
-                if (helper is not null) Finish(helper, lines, desktop, before, powerPoint, TimeSpan.FromSeconds(10), log);
+                if (helper is not null) Finish(helper, lines, desktop, before, cleaned, TimeSpan.FromSeconds(10), log);
                 else
                 {
                     if (desktop != IntPtr.Zero) CloseDesktop(desktop);
@@ -194,16 +231,39 @@ public sealed partial class PowerPointHost
     // the process list.
     private TimeSpan EndBudget => endWait + BusyWait + TimeSpan.FromSeconds(15);
 
-    // Waits for the helper to end; past the wait, ends it and its PowerPoint. Then closes the desktop and lets the next call in.
-    private void Finish(Process helper, BlockingCollection<string>? lines, IntPtr desktop, int[] before, int? powerPoint, TimeSpan wait, StringBuilder log)
+    // The helper gave up before it said which PowerPoint it got: the helper is ended; a PowerPoint on its desktop is ended and
+    // the call fails (its windows named), else the call falls back to the normal desktop (the reason is returned).
+    private static string FallBackOrFail(Process helper, IntPtr desktop, int[] before, string why, StringBuilder log)
+    {
+        var (gone, titles, ended) = EndOnDesktopCounted(helper, desktop, before);
+        log.Append("; ").Append(why).Append(": ").Append(gone);
+        if (ended == 0) return why;
+        throw new PowerPointFailedException($"PowerPoint failed on the server's private desktop: {why}; {gone}. Windows on that desktop: {string.Join(", ", titles)}. " +
+                                            "The job was not moved to the normal desktop; nothing was changed.");
+    }
+
+    // Waits for the helper to end; past the wait, ends it and its PowerPoint. A helper that ended without its end line
+    // (killed, an error it did not catch) leaves its PowerPoint: that is ended too. Then closes the desktop and lets the next
+    // call in.
+    private void Finish(Process helper, BlockingCollection<string>? lines, IntPtr desktop, int[] before, bool cleaned, TimeSpan wait, StringBuilder log)
     {
         try
         {
             var waited = Stopwatch.StartNew();
             if (helper.WaitForExit(wait)) log.Append($"; helper gone {waited.ElapsedMilliseconds} ms later");
-            else log.Append("; helper still there after ").Append((int)wait.TotalSeconds).Append(" s: ").Append(EndOnDesktop(helper, desktop, before, powerPoint).Log);
+            else
+            {
+                log.Append("; helper still there after ").Append((int)wait.TotalSeconds).Append(" s: ").Append(EndOnDesktop(helper, desktop, before).Log);
+                cleaned = true;
+            }
+            bool endLine = false;
             while (lines is not null && lines.TryTake(out string? line, TimeSpan.FromSeconds(2)))
-                if (Deserialize(line)?.Ended is string ended) log.Append("; the helper: ").Append(ended);
+                if (Deserialize(line)?.Ended is string ended)
+                {
+                    endLine = true;
+                    log.Append("; the helper: ").Append(ended);
+                }
+            if (!endLine && !cleaned) log.Append("; the helper ended without its end line: ").Append(EndOnDesktop(helper, desktop, before).Log);
             log.Append(CloseDesktop(desktop) ? "; desktop closed" : $"; desktop not closed (error {Marshal.GetLastPInvokeError()})");
             helper.Dispose();
             LastEnd = log.ToString();
@@ -220,35 +280,110 @@ public sealed partial class PowerPointHost
 
     // The call hangs (a dialog nobody can answer, most likely): the helper and its PowerPoint are ended, and the answer names
     // the desktop's windows. No fallback: the same dialog would come up on the operator's screen.
-    private string TimedOutOnDesktop(Process helper, IntPtr desktop, int[] before, int? powerPoint, StringBuilder log)
+    private string TimedOutOnDesktop(Process helper, IntPtr desktop, int[] before, StringBuilder log)
     {
-        var (ended, titles) = EndOnDesktop(helper, desktop, before, powerPoint);
+        var (ended, titles) = EndOnDesktop(helper, desktop, before);
         log.Append("; timed out: ").Append(ended);
         string windows = string.Join(", ", titles);
-        return $"PowerPoint did not finish within {limit.TotalSeconds:0} seconds on the server's private desktop; {ended}. Nothing was changed. " +
+        return $"PowerPoint did not finish within {limit.TotalSeconds:0.#} seconds on the server's private desktop; {ended}. Nothing was changed. " +
                $"Windows on that desktop: {windows}. If PowerPoint asks something when it starts (first start, licence, safe mode), open PowerPoint once by hand, answer it, and try again.";
     }
 
-    // Ends the helper, then its PowerPoint: the pid the helper reported, or a process with windows on the desktop, only when
-    // it was not there before the call, was started for automation and has windows on the server's desktop.
-    private static (string Log, IReadOnlyList<string> Titles) EndOnDesktop(Process helper, IntPtr desktop, int[] before, int? reported)
+    private static (string Log, IReadOnlyList<string> Titles) EndOnDesktop(Process helper, IntPtr desktop, int[] before)
     {
-        var windows = DesktopWindows(desktop);
-        // A dialog waiting for an answer is visible; the hidden ones (PowerPoint's own frame, IME windows) only for the record.
-        var visible = windows.Where(w => w.Visible && w.Title.Length > 0).Select(w => $"'{w.Title}'").Distinct().Take(12).ToList();
-        var titles = visible.Count > 0 ? visible
-            : [$"none visible (hidden: {string.Join(", ", windows.Where(w => w.Title.Length > 0).Select(w => $"'{w.Title}'").Distinct().Take(12))})"];
-        try { helper.Kill(); helper.WaitForExit(TimeSpan.FromSeconds(10)); } catch (InvalidOperationException) { } catch (Win32Exception) { }
-        var parts = new List<string> { $"the helper (process {helper.Id}) was ended" };
-        var candidates = windows.Select(w => w.Pid).Append(reported ?? 0).Where(p => p > 0).Distinct();
-        foreach (int pid in candidates.Where(p => Pids().Contains(p)))
+        var (log, titles, _) = EndOnDesktopCounted(helper, desktop, before);
+        return (log, titles);
+    }
+
+    // How long the end looks for a PowerPoint that is still starting (its process there, its windows not yet): at least
+    // StartLook, at most StartWait while a new automation PowerPoint without windows on the desktop runs.
+    private static readonly TimeSpan StartLook = TimeSpan.FromSeconds(1), StartWait = TimeSpan.FromSeconds(5);
+
+    // Ends the helper, then every PowerPoint of the desktop: by id, each one that was not there before the call, was started
+    // for automation and has windows on the server's desktop (<see cref="ToEnd"/>).
+    private static (string Log, IReadOnlyList<string> Titles, int Ended) EndOnDesktopCounted(Process helper, IntPtr desktop, int[] before)
+    {
+        var parts = new List<string>();
+        try
         {
-            if (before.Contains(pid) || !StartedForAutomation(pid) || !windows.Any(w => w.Pid == pid)) continue;
-            Kill(pid);
-            parts.Add($"its PowerPoint (process {pid}) was ended{(Unlisted(pid, BusyWait) ? "" : " but is still listed")}");
+            if (!helper.HasExited)
+            {
+                helper.Kill();
+                helper.WaitForExit(TimeSpan.FromSeconds(10));
+                parts.Add($"the helper (process {helper.Id}) was ended");
+            }
         }
-        if (parts.Count == 1) parts.Add("no PowerPoint of the server's desktop was found to end");
-        return (string.Join(", ", parts), titles);
+        catch (InvalidOperationException) { } catch (Win32Exception) { }
+        IReadOnlyList<string> titles = Titles(DesktopWindows(desktop));
+        var ended = new List<int>();
+        var looked = Stopwatch.StartNew();
+        while (true)
+        {
+            var windows = DesktopWindows(desktop);
+            if (windows.Count > 0) titles = Titles(windows);
+            foreach (int pid in ToEnd(Pids(), before, StartedForAutomation, windows.Select(w => w.Pid).ToHashSet()))
+            {
+                Kill(pid);
+                ended.Add(pid);
+                parts.Add($"its PowerPoint (process {pid}) was ended{(Unlisted(pid, BusyWait) ? "" : " but is still listed")}");
+            }
+            bool starting = Pids().Except(before).Except(ended).Any(StartedForAutomation);
+            if (looked.Elapsed >= (starting ? StartWait : StartLook)) break;
+            Thread.Sleep(100);
+        }
+        if (ended.Count == 0) parts.Add("no PowerPoint came up on the server's desktop");
+        return (string.Join(", ", parts), titles, ended.Count);
+    }
+
+    // A dialog waiting for an answer is visible; the hidden ones (PowerPoint's own frame, IME windows) only for the record.
+    private static IReadOnlyList<string> Titles(List<DesktopWindow> windows)
+    {
+        var visible = windows.Where(w => w.Visible && w.Title.Length > 0).Select(w => $"'{w.Title}'").Distinct().Take(12).ToList();
+        return visible.Count > 0 ? visible
+            : [$"none visible (hidden: {string.Join(", ", windows.Where(w => w.Title.Length > 0).Select(w => $"'{w.Title}'").Distinct().Take(12))})"];
+    }
+
+    /// <summary>The PowerPoint processes the server may end on a desktop: running now, not there before the call, with
+    /// windows on that desktop, started for automation. Each condition has a test that fails without it.</summary>
+    internal static int[] ToEnd(IEnumerable<int> running, IReadOnlyCollection<int> before, Func<int, bool> forAutomation, IReadOnlySet<int> onDesktop) =>
+        [.. running.Where(pid => !before.Contains(pid) && onDesktop.Contains(pid) && forAutomation(pid))];
+
+    /// <summary>The leftovers of servers that died (design.md "남은 것 치우기"): on each desktop of this window station whose name
+    /// is the prefix and a server's process id that no longer runs, the automation PowerPoints with windows there are ended
+    /// by id. A desktop of a server that runs is not touched. What was ended, for the log.</summary>
+    internal static string Sweep()
+    {
+        var swept = new List<string>();
+        foreach (string name in Desktops())
+        {
+            if (ServerOf(name) is not int server || ProcessRuns(server)) continue;
+            IntPtr desktop = OpenDesktopW(name, 0, false, DesktopReadObjects | DesktopEnumerate);
+            if (desktop == IntPtr.Zero) continue;
+            try
+            {
+                var windows = DesktopWindows(desktop);
+                foreach (int pid in ToEnd(Pids(), [], StartedForAutomation, windows.Select(w => w.Pid).ToHashSet()))
+                {
+                    Kill(pid);
+                    swept.Add($"PowerPoint {pid} on {name}");
+                }
+            }
+            finally { CloseDesktop(desktop); }
+        }
+        string done = string.Join(", ", swept);
+        if (swept.Count > 0) Console.Error.WriteLine($"Axicultus.Mcp: ended what servers that died left: {done}");
+        return done;
+    }
+
+    /// <summary>The server's process id in a desktop name of the server ("Axicultus.Mcp-&lt;pid&gt;-&lt;guid&gt;"), else null.</summary>
+    internal static int? ServerOf(string desktop) =>
+        desktop.StartsWith(DesktopPrefix, StringComparison.Ordinal) && desktop[DesktopPrefix.Length..].Split('-') is [var id, _] && int.TryParse(id, out int pid) ? pid : null;
+
+    private static bool ProcessRuns(int pid)
+    {
+        try { using var process = Process.GetProcessById(pid); return !process.HasExited; }
+        catch (ArgumentException) { return false; }
+        catch (InvalidOperationException) { return false; }
     }
 
     private static BlockingCollection<string> ReadLines(Process helper)
@@ -279,6 +414,8 @@ public sealed partial class PowerPointHost
     /// </summary>
     internal static int Helper()
     {
+        // The server reads the helper's error output as UTF-8 (the console's code page would garble Korean).
+        Console.SetError(new StreamWriter(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true });
         string? desktop = DesktopName(ThisDesktop());
         if (desktop?.StartsWith(DesktopPrefix, StringComparison.Ordinal) != true)
         {
@@ -301,7 +438,7 @@ public sealed partial class PowerPointHost
             Send(new(Refused: $"The PowerPoint helper refused the request: {ex.Message}"));
             return 2;
         }
-        var host = new PowerPointHost(() => OnAirMark.Exists(job.OnAirMark!), limit: HelperLimit, onPrivateDesktop: true);
+        var host = new PowerPointHost(() => OnAirMark.Exists(job.OnAirMark!), appRunning: () => job.AppRunning == true, limit: HelperLimit, onPrivateDesktop: true);
         try
         {
             var result = host.Run((app, session) =>
@@ -315,7 +452,7 @@ public sealed partial class PowerPointHost
         catch (PowerPointRefusedException ex) { Send(new(Refused: ex.Message)); }
         catch (McpException ex) { Send(new(Refused: ex.Message)); }
         host.WaitIdle(Timeout.InfiniteTimeSpan);
-        Send(new(Ended: host.LastEnd));
+        Send(new(Ended: $"{host.LastEnd}; the server saw an app running: {job.AppRunning == true}"));
         return 0;
     }
 
@@ -347,6 +484,16 @@ public sealed partial class PowerPointHost
         string folder = Path.GetFullPath(root).TrimEnd('\\') + "\\";
         if (!full.StartsWith(folder, StringComparison.OrdinalIgnoreCase) || full.IndexOf(':', 2) >= 0)
             throw new PowerPointRefusedException($"'{path}' is not in the server's temp folder {folder}");
+        // A folder on the way that is a junction or link may point anywhere: refused like a path outside.
+        for (string? at = full; at is not null && at.Length >= folder.Length - 1; at = Path.GetDirectoryName(at))
+        {
+            try
+            {
+                if (File.GetAttributes(at).HasFlag(FileAttributes.ReparsePoint))
+                    throw new PowerPointRefusedException($"'{path}' is not in the server's temp folder {folder} ('{at}' is a link to another place)");
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
+        }
     }
 
     // --- desktops, windows and the helper's start ---
@@ -394,7 +541,7 @@ public sealed partial class PowerPointHost
 
     // CreateProcess with the desktop, inside .NET's process start (it prepares the pipes and holds its lock); the helper
     // inherits its three pipe ends and nothing else of the server (the MCP channel stays the server's alone).
-    private Process StartHelper(string desktop)
+    internal Process StartHelper(string desktop)
     {
         if (!File.Exists(HelperPath)) throw new IOException($"there is no {HelperPath}");
         var utf8 = new UTF8Encoding(false);
@@ -408,7 +555,8 @@ public sealed partial class PowerPointHost
             StandardErrorEncoding = utf8,
             CreateNoWindow = true,
         };
-        return WindowsProcessStartArguments.Start(info, prepared => CreateOnDesktop(prepared, "WinSta0\\" + desktop));
+        string station = DesktopName(GetProcessWindowStation()) ?? "WinSta0"; // the server's window station (a service's is not WinSta0)
+        return WindowsProcessStartArguments.Start(info, prepared => CreateOnDesktop(prepared, station + "\\" + desktop));
     }
 
     private static unsafe nint CreateOnDesktop(WindowsProcessStartArguments prepared, string desktop)
@@ -454,7 +602,10 @@ public sealed partial class PowerPointHost
         }
     }
 
-    private const uint GenericAll = 0x10000000;
+    private const uint GenericAll = 0x10000000, DesktopReadObjects = 0x0001, DesktopEnumerate = 0x0040;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr OpenDesktopW(string name, int flags, bool inherit, uint access);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct StartupInfo
@@ -497,7 +648,7 @@ public sealed partial class PowerPointHost
     private static extern IntPtr CreateDesktopW(string name, IntPtr device, IntPtr mode, int flags, uint access, IntPtr security);
 
     [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool CloseDesktop(IntPtr desktop);
+    internal static extern bool CloseDesktop(IntPtr desktop);
 
     [DllImport("user32.dll")]
     private static extern bool EnumDesktopWindows(IntPtr desktop, EnumWindowsProc callback, IntPtr parameter);

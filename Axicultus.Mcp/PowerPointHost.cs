@@ -66,23 +66,26 @@ public sealed partial class PowerPointHost
     private readonly Func<bool>? privateDesktop;
     private readonly string onAirMark;
     private readonly bool onPrivateDesktop;
+    private readonly Func<IntPtr> ownDesktop;
 
     /// <summary>The server's host: PowerPoint on a private desktop.</summary>
-    public PowerPointHost() : this(OnAirMark.Exists, privateDesktop: () => true) { }
+    public PowerPointHost() : this(OnAirMark.Exists, privateDesktop: () => true, onAirMark: OnAirMark.Name) { }
 
     /// <summary>The server's host with the working folder's setting powerPointDesktop ("private", the default, or "normal").</summary>
-    public PowerPointHost(DataRoot root) : this(OnAirMark.Exists, privateDesktop: () => UsePrivateDesktop(root)) { }
+    public PowerPointHost(DataRoot root) : this(OnAirMark.Exists, privateDesktop: () => UsePrivateDesktop(root), onAirMark: OnAirMark.Name) { }
 
     /// <param name="privateDesktop">Whether jobs (<see cref="Do"/>) run in a helper on a private desktop; null: never (tests of
     /// the in-process rules). <paramref name="onAirMark"/>: the mark the helper looks at. <paramref name="onPrivateDesktop"/>:
     /// this host is the helper's, on the private desktop.</param>
     internal PowerPointHost(Func<bool> onAir, Func<bool>? installed = null, Func<bool>? slideShowOpen = null, TimeSpan? limit = null,
         Func<bool>? appRunning = null, Func<int, IReadOnlyCollection<IntPtr>, bool>? foreignWindow = null, TimeSpan? endWait = null,
-        Func<bool>? privateDesktop = null, string? onAirMark = null, bool onPrivateDesktop = false)
+        Func<bool>? privateDesktop = null, string? onAirMark = null, bool onPrivateDesktop = false, Func<IntPtr>? ownDesktop = null)
     {
+        this.ownDesktop = ownDesktop ?? ThisDesktop;
         this.onAir = onAir;
         this.privateDesktop = privateDesktop;
-        this.onAirMark = onAirMark ?? OnAirMark.Name;
+        // The helper looks at the mark it is named: a test names its own, so no test reads the real one.
+        this.onAirMark = onAirMark ?? (privateDesktop is null ? OnAirMark.Name : throw new ArgumentException("A host on the private desktop is given the on-air mark's name.", nameof(onAirMark)));
         this.onPrivateDesktop = onPrivateDesktop;
         this.installed = installed ?? (() => Type.GetTypeFromProgID("PowerPoint.Application") is not null);
         this.slideShowOpen = slideShowOpen ?? SlideShowWindowOpen;
@@ -192,9 +195,9 @@ public sealed partial class PowerPointHost
     // call hangs while PowerPoint starts, the one new process started for automation is the server's.
     private string TimedOut(Call call, int[] before)
     {
-        string late = $"PowerPoint did not finish within {limit.TotalSeconds:0} seconds";
+        string late = $"PowerPoint did not finish within {limit.TotalSeconds:0.#} seconds";
         // On the private desktop only a process with windows there can be the call's (the operator may start one meanwhile).
-        int? pid = call.Pid is null && Pids().Except(before).Where(p => !onPrivateDesktop || HasWindowsOn(ThisDesktop(), p)).ToList() is [int only] && StartedForAutomation(only)
+        int? pid = call.Pid is null && Pids().Except(before).Where(p => !onPrivateDesktop || HasWindowsOn(ownDesktop(), p)).ToList() is [int only] && StartedForAutomation(only)
             ? only : call.Own ? call.Pid : null;
         if (pid is not int own)
         {
@@ -340,8 +343,15 @@ public sealed partial class PowerPointHost
                 ?? throw new PowerPointRefusedException("PowerPoint is not installed on this PC."));
             dynamic app = call.App!;
             Attach(app, call, before);
-            // The helper uses only a PowerPoint the private desktop gave it: never one that was there before.
-            if (onPrivateDesktop && !call.Own) throw new PowerPointFailedException($"{NotItsOwn} ({call.Ended})");
+            // The helper uses only a PowerPoint the private desktop gave it: never one that was there before, and only one with
+            // windows on the helper's own desktop (the end's checks are off in the helper because of this).
+            if (onPrivateDesktop && !(call.Own && call.Pid is int mine && HasWindowsOn(ownDesktop(), mine)))
+            {
+                call.Ended += $"; not used: {(call.Own ? "it has no window on the helper's desktop" : "not its own")}";
+                call.Own = false;
+                call.Started = null;
+                throw new PowerPointFailedException($"{NotItsOwn} ({call.Ended})");
+            }
             if ((int)session.Hold(app.SlideShowWindows).Count > 0) throw new PowerPointRefusedException(SlideShowRefusal);
             alerts = (int)app.DisplayAlerts;
             app.DisplayAlerts = PpAlertsNone;

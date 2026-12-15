@@ -161,6 +161,9 @@ internal static class Program
             result["render"] = new JsonObject { ["slide"] = slide, ["png"] = kept, ["bytes"] = new FileInfo(kept).Length, ["powerPoint"] = render["powerPoint"]?.GetValue<string>() };
             result["renderPowerPoint"] = host.LastStarted;
             result["renderHelper"] = host.LastHelper;
+            // The answer is in; the helper's PowerPoint ends now (about 22 s). The phase starts a show in the app meanwhile.
+            Console.WriteLine($"answered {host.LastStarted}");
+            Console.Out.Flush();
             host.WaitIdle(TimeSpan.FromMinutes(3));
             result["renderEnd"] = host.LastEnd;
             code = 0;

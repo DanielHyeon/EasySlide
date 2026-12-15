@@ -1,10 +1,13 @@
 // The editopen phase (a089 task 3.0, operator 2026-12-15: "앱을 켜둔채로 글상자를 수정할수 있게 해줘"): with the app open and
 // not on air, the service preparation server's code refits a "shrink text on overflow" box of a deck copy and draws its
 // slide (EditOpenRun: the EditedDecks tool, its PowerPoint on a private desktop; no new PowerPoint window on the normal
-// desktop, the app's PowerPoint, when it has one, the same process), then the app opens and shows that deck as the
-// editeddeck phase does (its own list 98.editopen). The app's PowerPoint lives on its own STA thread, so what is open in
-// it is not asked here; that the server never used it shows in the process the helper reported. Needs
-// tools\AxicultussHarness\New-EditedDecks.ps1 first. Results are [EDITEDDECK] PASS/FAIL lines. No OS input.
+// desktop, the app's PowerPoint the same process, its Visible flag and open files the same when the server answered, read
+// through the running object table). The app first puts a show copy of the deck into its preview and output columns (the
+// output window stays closed: an open output is on air, and the server then refuses PowerPoint), so it holds a PowerPoint
+// before the edit; if no PowerPoint of the app's is found then, the output says what was not checked. While the server's
+// PowerPoint is still ending the app starts its show (the reverse direction). Then the app opens and shows the refitted
+// deck as the editeddeck phase does (its own list 98.editopen). Needs tools\AxicultussHarness\New-EditedDecks.ps1 first.
+// Results are [EDITEDDECK] PASS/FAIL lines. No OS input.
 using System;
 using System.IO;
 using System.Linq;
@@ -13,6 +16,7 @@ using System.Threading.Tasks;
 using System.Windows.Threading;
 using Axicultus.Module;
 using Axicultus.Wpf;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Harness;
 
@@ -39,7 +43,52 @@ internal static partial class Program
             string sourceCopy = Path.Combine(folder, "source.pptx");
             File.Copy(source, sourceCopy, true);
             File.SetAttributes(sourceCopy, FileAttributes.Normal);
-            var deckNode = await EditOpenRun.RunAsync(tool, sourceCopy, Path.Combine(folder, "made"), (pass, what) => EditedCheck(pass, "editopen: " + what), note => Log("EDITEDDECK", "NOTE editopen: " + note));
+            // The deck the app opens first and shows while the server's PowerPoint ends (outside the server's folder).
+            string showDeck = Path.Combine(Directory.CreateDirectory(Path.Combine(_work, "editopen-show")).FullName, "editopen 쇼.pptx");
+            File.Copy(source, showDeck, true);
+            File.SetAttributes(showDeck, FileAttributes.Normal);
+            var showItem = new LiveQueueItem("ppt:editopen-show", Path.GetFileNameWithoutExtension(showDeck), LiveItemKinds.PowerPoint) { ContentPath = showDeck };
+            Ctx("editopen show deck to the output");
+            _vm.LoadQueue([showItem]);
+            await Settle(1000);
+            showItem = _vm.Queue.First();
+            _vm.SelectedItem = showItem;
+            bool previewed = await EditedUntil(() => Task.FromResult(EditedSamePath(_vm.PowerPoint.LoadedContentPath, showDeck) && _vm.PowerPoint.SlideCount > 0), 120_000);
+            await Exec("CopyPreviewToOutputCommand", null, 2000);
+            bool output = previewed && await EditedUntil(() => Task.FromResult(EditedSamePath(_vm.OutputPowerPoint.LoadedContentPath, showDeck) && _vm.OutputPowerPoint.SlideCount > 0), 120_000);
+            EditedCheck(output, $"editopen: the show deck is in the output ({_vm.OutputPowerPoint.SlideCount} slides, file {Path.GetFileName(_vm.OutputPowerPoint.LoadedContentPath ?? "")})");
+
+            var show = _sp.GetRequiredService<Axicultus.Wpf.Rendering.IPowerPointSlideShowControl>();
+            bool shown = false;
+            int? native = null;
+            async Task<bool> OnSlide1()
+            {
+                native = await show.ReadOutputPositionAsync(showDeck);
+                return _vm.IsShowRunning && native == 1;
+            }
+            async Task WhileEnding(int? helpers)
+            {
+                bool ending = helpers is int p && EditOpenRun.PowerPoints().Contains(p);
+                Ctx("editopen show while the server's PowerPoint ends");
+                // The output window is opened only now: an open output is on air, and the server refuses PowerPoint then.
+                await Exec("OpenOutputCommand", null, 0);
+                _vm.SelectedItem = showItem;
+                await Exec("GoLiveCommand", null, 0);
+                shown = await EditedUntil(OnSlide1, 60_000);
+                bool stillEnding = helpers is int q && EditOpenRun.PowerPoints().Contains(q);
+                EditedCheck(shown, $"editopen: the app started its show while the server's PowerPoint ended (show slide {native?.ToString() ?? "none"}, show running {_vm.IsShowRunning})");
+                EditedCheck(ending, $"editopen: the server's PowerPoint (process {helpers}) was still ending when the show started (still there once the show ran: {stillEnding})");
+            }
+            var deckNode = await EditOpenRun.RunAsync(tool, sourceCopy, Path.Combine(folder, "made"), (pass, what) => EditedCheck(pass, "editopen: " + what), note => Log("EDITEDDECK", "NOTE editopen: " + note),
+                appMustHold: false, whileEnding: WhileEnding);
+            if (shown)
+            {
+                EditedCheck(await OnSlide1(), $"editopen: the app's show still runs after the server's PowerPoint has ended (show slide {native?.ToString() ?? "none"}, show running {_vm.IsShowRunning})");
+                Ctx("editopen show stop");
+                await OnAirPowerPointStop("editopen show"); // [ONAIR] lines
+                if (_vm.IsShowRunning) await Exec("StopLiveCommand", null, 3000);
+                EditedCheck(!_vm.IsShowRunning, "editopen: the show stopped");
+            }
             if (deckNode is null) return;
 
             string copy = Path.Combine(folder, "편집 확인 editopen.pptx");

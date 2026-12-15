@@ -30,24 +30,52 @@ public class PowerPointDesktopTests
     }
 
     // Nothing of the call is left: its helper, the PowerPoint it reported, the server's desktops.
-    private static void NothingOfOursLeft(PowerPointHost host)
+    private static void NothingOfOursLeft(PowerPointHost host, bool afterAKill = false)
     {
         Assert.True(host.WaitIdle(TimeSpan.FromSeconds(180)), "the helper did not end");
         if (host.LastHelper is int helper) Assert.False(Running(helper), $"helper {helper} left; {host.LastEnd}");
         if (host.LastStarted is int powerPoint) Assert.DoesNotContain(powerPoint, PowerPointHost.Pids());
-        NoDesktopOfOursLeft();
+        NoDesktopOfOursLeft(afterAKill);
     }
 
-    // A closed desktop leaves the window station's list a moment later (seen: still listed right after CloseDesktop).
-    internal static void NoDesktopOfOursLeft()
+    // A closed desktop leaves the window station's list a moment later (seen: still listed right after CloseDesktop). After a
+    // PowerPoint on it was killed (not quit), Windows keeps the closed desktop listed for about six minutes with nothing on it
+    // (measured 2026-12-15: no window, no process of ours, no handle in any process this user can open; it went by itself
+    // after ~6 min, like COM's clean-up of a dead process). A test that killed a PowerPoint (afterAKill) lets such an empty
+    // desktop stay, named; later tests let those stay too. Any other desktop of the server must be gone.
+    internal static void NoDesktopOfOursLeft(bool afterAKill = false)
     {
         var waited = Stopwatch.StartNew();
         List<string> ours;
-        while ((ours = PowerPointHost.Desktops().Where(d => d.StartsWith(PowerPointHost.DesktopPrefix, StringComparison.Ordinal)).ToList()).Count > 0 && waited.Elapsed < TimeSpan.FromSeconds(30))
+        while ((ours = Ours()).Count > 0 && waited.Elapsed < TimeSpan.FromSeconds(30))
             Thread.Sleep(100);
-        Assert.True(ours.Count == 0, $"desktops left after {waited.ElapsedMilliseconds} ms: {string.Join(", ", ours)}");
-        Console.WriteLine($"desktops of the server gone {waited.ElapsedMilliseconds} ms after the call's end");
+        var kept = afterAKill ? ours.Where(Empty).ToList() : [];
+        lock (KeptByWindows) KeptByWindows.UnionWith(kept);
+        var left = ours.Except(kept).ToList();
+        Assert.True(left.Count == 0, $"desktops left after {waited.ElapsedMilliseconds} ms: {string.Join(", ", left.Select(d => $"{d} (windows of processes {string.Join(",", WindowPids(d))})"))}");
+        Console.WriteLine($"desktops of the server gone {waited.ElapsedMilliseconds} ms after the call's end{(kept.Count > 0 ? $"; kept listed by Windows with nothing on them after a killed PowerPoint: {string.Join(", ", kept)}" : "")}");
     }
+
+    private static readonly HashSet<string> KeptByWindows = [];
+
+    private static List<string> Ours()
+    {
+        lock (KeptByWindows)
+            return [.. PowerPointHost.Desktops().Where(d => d.StartsWith(PowerPointHost.DesktopPrefix, StringComparison.Ordinal) && !(KeptByWindows.Contains(d) && Empty(d)))];
+    }
+
+    private static bool Empty(string desktop) => WindowPids(desktop) is [];
+
+    private static int[] WindowPids(string name)
+    {
+        IntPtr desktop = OpenDesktopW(name, 0, false, 0x0001 | 0x0040);
+        if (desktop == IntPtr.Zero) return [];
+        try { return [.. PowerPointHost.DesktopWindows(desktop).Select(w => w.Pid).Distinct()]; }
+        finally { PowerPointHost.CloseDesktop(desktop); }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr OpenDesktopW(string name, int flags, bool inherit, uint access);
 
     private static bool Running(int pid)
     {
@@ -85,7 +113,7 @@ public class PowerPointDesktopTests
         using var folder = new TempFolder();
         string deck = folder.File("deck.pptx");
         File.Copy(PowerPointTests.RealSermon, deck);
-        var onDesktop = new PowerPointHost(() => false, privateDesktop: () => true);
+        var onDesktop = new PowerPointHost(() => false, privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());
         var inServer = new PowerPointHost(() => false);
         try
         {
@@ -189,9 +217,10 @@ public class PowerPointDesktopTests
                     Assert.DoesNotContain(host.LastStarted!.Value, atStart);
                     Assert.Equal(state, State(client));
                     Assert.True(client.Running);
-                    Console.WriteLine(host.LastEnd);
                 }
                 finally { host.WaitIdle(TimeSpan.FromSeconds(180)); }
+                Console.WriteLine(host.LastEnd);
+                Assert.Contains("the server saw an app running: True", host.LastEnd); // the helper worked under the server's view (F5)
             }
             Assert.Empty(PowerPointHost.Pids());
             string control = root.Folder.File("control.pptx");
@@ -210,7 +239,7 @@ public class PowerPointDesktopTests
         using var folder = new TempFolder();
         string deck = folder.File("deck.pptx");
         File.Copy(PowerPointTests.RealSermon, deck);
-        var host = new PowerPointHost(() => false, privateDesktop: () => true);
+        var host = new PowerPointHost(() => false, privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());
         PowerPointClient? client = null;
         try
         {
@@ -246,7 +275,7 @@ public class PowerPointDesktopTests
         var (longer, _, _) = PptxEditor.Edit(deck, File.ReadAllBytes(PowerPointTests.RealSermon),
             [.. Enumerable.Repeat(new PptxOperation("duplicate_slide", 1, After: 1), 100)], new ShrinkRefitUnavailable());
         File.WriteAllBytes(deck, longer);
-        var host = new PowerPointHost(() => false, limit: TimeSpan.FromSeconds(4), privateDesktop: () => true);
+        var host = new PowerPointHost(() => false, limit: TimeSpan.FromSeconds(4), privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());
         using (var client = new PowerPointClient())
         {
             try
@@ -261,7 +290,7 @@ public class PowerPointDesktopTests
                 Assert.Contains("'PowerPoint'", refused.Message);
                 Assert.Contains("open PowerPoint once by hand, answer it, and try again", refused.Message);
                 Assert.Equal(renders, Directory.GetDirectories(RenderTools.RenderRoot, "render-*"));
-                NothingOfOursLeft(host);
+                NothingOfOursLeft(host, afterAKill: true);
                 Assert.Equal([client.Pid], PowerPointHost.Pids());
                 Assert.True(client.Running);
             }
@@ -320,6 +349,7 @@ public class PowerPointDesktopTests
         string deck = folder.File("deck.pptx");
         File.Copy(PowerPointTests.RealSermon, deck);
         var mcpBefore = McpProcesses();
+        string[] renders = Directory.Exists(RenderTools.RenderRoot) ? Directory.GetDirectories(RenderTools.RenderRoot, "render-*") : [];
         var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Axicultus.Mcp.exe"), ["--data-root", folder.Path])
         {
             RedirectStandardInput = true,
@@ -355,6 +385,9 @@ public class PowerPointDesktopTests
             if (!server.HasExited) server.Kill();
             foreach (int pid in new[] { helper, powerPoint }.OfType<int>().Where(Running))
                 try { using var left = Process.GetProcessById(pid); left.Kill(); left.WaitForExit(TimeSpan.FromSeconds(10)); } catch (ArgumentException) { }
+            // The killed server cannot remove its render folder: the test does.
+            foreach (string left in (Directory.Exists(RenderTools.RenderRoot) ? Directory.GetDirectories(RenderTools.RenderRoot, "render-*") : []).Except(renders))
+                try { Directory.Delete(left, recursive: true); } catch (IOException) { }
         }
         Assert.Empty(PowerPointHost.Pids());
     }
@@ -367,7 +400,7 @@ public class PowerPointDesktopTests
         if (PowerPointHost.Pids().Length > 0 || PowerPointHost.AppRunning()) return; // the test counts PowerPoint processes
         using var folder = new TempFolder();
         string outside = folder.File("deck.pptx", "x");
-        var host = new PowerPointHost(() => false, privateDesktop: () => true);
+        var host = new PowerPointHost(() => false, privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());
         foreach (var (line, expected) in new[]
         {
             ("{not json", "refused the request: "),
