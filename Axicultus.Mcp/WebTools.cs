@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -54,17 +53,28 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
             jobs.RefuseOnAir();
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) throw new DownloadRefusedException("It is not a full web address (http:// or https://…).");
             if (Downloader.HopProblem(null, uri) is { } bad) throw new DownloadRefusedException(bad);
-            // Nothing outside the quarantine and the temp folder is written here: no log line, no purge (the first change
-            // of a run purges old downloads with the old backups).
+            // Nothing outside the quarantine and the temp folder is written here: no purge (the first change of a run purges
+            // old downloads with the old backups), and in the log only a refusal's detail, when the log exists already.
             var (id, folder) = NewDownloadFolder();
             try
             {
                 string part = Path.Combine(folder, "download.part");
                 var fetched = await Downloader.FetchAsync(uri, part, token).ConfigureAwait(false);
-                var (problem, slides) = PackageCheck.Check(part);
+                // The verdict is on exactly the bytes that are kept: read once, checked against the hash taken while they
+                // came, checked, and written from memory as the kept file.
+                byte[] bytes = DataRoot.ReadShared(part);
+                if (bytes.LongLength != fetched.Size || JobStore.Sha(bytes) != fetched.Sha256)
+                    throw new DownloadRefusedException("The downloaded file changed on this PC before it was checked.");
+                var (problem, slides) = PackageCheck.Check(bytes, out string? detail);
+                if (detail is not null) jobs.LogDetail("download_fetch", uri.AbsoluteUri, detail);
                 if (problem is not null) throw new DownloadRefusedException(problem);
                 string file = Path.Combine(folder, "download.pptx");
-                File.Move(part, file);
+                using (var kept = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    kept.Write(bytes);
+                    kept.Flush(true);
+                }
+                File.Delete(part);
                 // The final address (from a Location header) is kept for the record, never put into an answer.
                 var source = new { url = uri.AbsoluteUri, finalUrl = fetched.FinalUrl.AbsoluteUri, fetched = DateTimeOffset.Now, size = fetched.Size, sha256 = fetched.Sha256, slides };
                 File.WriteAllBytes(Path.Combine(folder, "source.json"), JsonSerializer.SerializeToUtf8Bytes(source, NoteJson));
@@ -84,11 +94,11 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
         }
         catch (Exception ex) when (ex is not (McpException or OperationCanceledException or OutOfMemoryException))
         {
-            return ReadTools.Answer<DownloadResult>($"'{url}'", () =>
-            {
-                ExceptionDispatchInfo.Throw(ex);
-                return default!;
-            }, "was not downloaded");
+            // Only the server's own sentence: the detail goes to the log.
+            jobs.LogDetail("download_fetch", url, $"{ex.GetType().Name}: {ex.Message}");
+            throw new McpException($"'{url}' was not downloaded: " + (ex is IOException or UnauthorizedAccessException
+                ? "the quarantine folder could not be written or read."
+                : $"unexpected error in the server ({ex.GetType().Name}).") + " Nothing was kept.");
         }
     }
 
@@ -167,7 +177,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
             var result = new PptxPicturesResult(path, folder, slideParts.Count, pictures,
                 PictureAnswer.Note(showable, "Call pptx_pictures again with slides (e.g. \"9-16\") to see the others."));
             return PictureAnswer.Create(result, shown);
-        });
+        }, file: path, log: detail => jobs.LogDetail("pptx_pictures", path, detail));
 
     private const long MaxShownPixels = 40_000_000;
 
@@ -222,21 +232,59 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
                 throw new McpException("The operator has to approve this deck first: show it (its pictures, source and check) and call again with " +
                                        "operatorApproved true only after they said yes. Nothing was added.");
             CheckLibraryName(fileName);
-            var (pptx, source, check) = Source(id);
-            byte[] bytes = DataRoot.ReadShared(pptx);
+            var (bytes, source, check) = Source(id);
             var missing = new List<string>();
             string folder = Library.SongFolder(root, missing)
                 ?? throw new McpException($"The song folder ({Library.SongFolderName}) is not known, so nothing was added. {string.Join(" ", missing)}");
             DataRoot.CheckLocalPath(folder);
             folder = Path.GetFullPath(folder);
             string target = Path.Combine(folder, fileName);
+            // What can fail is tried before the file appears: the job (its manifest readable) and the notes' folder.
             string jobId = jobs.UseJob(job);
-            WriteNew(target, bytes, fileName, folder);
+            jobs.CheckJob(jobId);
+            string records = Directory.CreateDirectory(Path.Combine(jobs.McpFolder, "library")).FullName;
             string sha = JobStore.Sha(bytes);
-            jobs.RecordAdded(jobId, target, sha, source);
-            string record = WriteRecord(target, jobId, id, sha, source, check);
+            WriteNew(target, bytes, fileName, folder);
+            string? record = null;
+            try
+            {
+                AfterLibraryFileWritten?.Invoke(target);
+                record = WriteRecord(records, target, jobId, id, sha, source, check);
+                jobs.RecordAdded(jobId, target, sha, source);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                throw Unadd(target, sha, record, records, fileName, ex);
+            }
             return new LibraryAddResult(target, jobId, sha, source, check, record);
         }, "was not added");
+
+    /// <summary>Set by tests: runs right after library_add wrote the new file, to make a later step fail.</summary>
+    internal Action<string>? AfterLibraryFileWritten { get; init; }
+
+    // A step after the new file was written failed. The file goes again when it is still the bytes this call wrote (only
+    // the file this call created); otherwise the answer says plainly that it IS in the song folder and what it lacks.
+    private static McpException Unadd(string target, string sha, string? record, string records, string fileName, Exception cause)
+    {
+        string why = cause is McpException ? cause.Message : $"{cause.GetType().Name}: {cause.Message}";
+        bool recordGone = record is null;
+        if (record is not null)
+            try { File.Delete(record); recordGone = true; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        try
+        {
+            if (File.Exists(target) && JobStore.Sha(DataRoot.ReadShared(target)) == sha)
+            {
+                File.Delete(target);
+                return new McpException($"'{fileName}' was not added: {why} The new file was removed again; the song folder is as it was." +
+                                        (recordGone ? "" : $" Its note {record} could not be removed; delete it by hand."));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return new McpException($"'{fileName}' IS in the song folder now ({target}) and could not be removed again, but it is not recorded: {why} " +
+                                $"The job does not list it{(recordGone ? $" and it has no note in {records}" : "")}, so backup_restore does not name it. " +
+                                "Tell the operator: remove it by hand, or keep it.");
+    }
 
     /// <summary>A plain new .pptx name: no folder, no "..", no device name (CON, NUL, COM1…), no leading or trailing space or
     /// dot, no character Windows refuses in a file name.</summary>
@@ -251,8 +299,9 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
                                    "leading or trailing space or dot, at most 150 characters, ending in .pptx, e.g. \"예수 우리 왕이여 (G) 콘티.pptx\". Nothing was added.");
     }
 
-    // The deck of a download (checked again: the quarantine file must still be what was fetched) or of a drawn score.
-    private (string Pptx, string Source, string? Check) Source(string id)
+    // The bytes of a download (read once, then hashed and checked again from those bytes: the quarantine file must still
+    // be what was fetched) or of a drawn score; what is written is exactly what was checked.
+    private (byte[] Bytes, string Source, string? Check) Source(string id)
     {
         if (!Id.IsMatch(id ?? ""))
             throw new McpException($"'{id}' is not a download or score id (as download_fetch or score_deck_create gives it, e.g. \"20261215-093000-1a2b3c\").");
@@ -264,10 +313,13 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
             string file = Path.Combine(download, "download.pptx");
             using var note = JsonDocument.Parse(DataRoot.ReadJson(Path.Combine(download, "source.json")));
             string url = note.RootElement.GetProperty("url").GetString()!, sha = note.RootElement.GetProperty("sha256").GetString()!;
-            if (!File.Exists(file) || JobStore.Sha(DataRoot.ReadShared(file)) != sha)
+            byte[]? bytes = File.Exists(file) && new FileInfo(file).Length <= Downloader.MaxBytes ? DataRoot.ReadShared(file) : null;
+            if (bytes is null || bytes.LongLength > Downloader.MaxBytes || JobStore.Sha(bytes) != sha)
                 throw new McpException($"The download {id} changed or is gone since it was fetched; nothing was added. Fetch it again.");
-            if (PackageCheck.Check(file).Problem is { } problem) throw new McpException($"The download {id} does not pass the file check now: {problem} Nothing was added.");
-            return (file, url, null);
+            var (problem, _) = PackageCheck.Check(bytes, out string? detail);
+            if (detail is not null) jobs.LogDetail("library_add", file, detail);
+            if (problem is not null) throw new McpException($"The download {id} does not pass the file check now: {problem} Nothing was added.");
+            return (bytes, url, null);
         }
         if (isScore)
         {
@@ -278,9 +330,11 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
             string file = Path.Combine(score, name);
             if (name.Length == 0 || name != Path.GetFileName(name) || !File.Exists(file))
                 throw new McpException($"The drawn score {id} has no deck file (deck.json names '{name}'); nothing was added.");
+            if (new FileInfo(file).Length > Downloader.MaxBytes)
+                throw new McpException($"The drawn score {id}'s deck is larger than {Downloader.MaxBytes / (1024 * 1024)} MB; nothing was added.");
             // The check recorded now for the MusicXML the deck was drawn from (score_compare may have run after the draw),
             // else the one deck.json kept.
-            return (file, $"drawn from the score {id}", ScoreCheck.Describe(root, Property("sourceSha256")) ?? Property("check") ?? ScoreCheck.None);
+            return (DataRoot.ReadShared(file), $"drawn from the score {id}",ScoreCheck.Describe(root, Property("sourceSha256")) ?? Property("check") ?? ScoreCheck.None);
         }
         throw new McpException($"There is no download or drawn score '{id}' (downloads are deleted after backupDays). Nothing was added.");
     }
@@ -310,14 +364,21 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
         }
     }
 
-    private string WriteRecord(string target, string job, string id, string sha, string source, string? check)
+    private static string WriteRecord(string folder, string target, string job, string id, string sha, string source, string? check)
     {
-        string folder = Path.Combine(jobs.McpFolder, "library");
-        Directory.CreateDirectory(folder);
         string record = Path.Combine(folder, $"{DateTime.Now:yyyyMMdd-HHmmss}-{Path.GetFileNameWithoutExtension(target)}.json");
         var note = new { file = target, added = DateTimeOffset.Now, job, id, source, sha256 = sha, check, operatorApproved = true };
-        using var stream = new FileStream(record, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        JsonSerializer.Serialize(stream, note, NoteJson);
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(note, NoteJson);
+        var stream = new FileStream(record, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
+        {
+            using (stream) stream.Write(bytes);
+        }
+        catch
+        {
+            File.Delete(record); // created a moment ago by this call
+            throw;
+        }
         return record;
     }
 }

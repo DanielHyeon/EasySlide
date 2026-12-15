@@ -326,14 +326,106 @@ public class PptxEditTests
         }
     }
 
-    private static string? RealSermon => Directory.Exists(Real.SundayDecks) ? Path.Combine(Real.SundayDecks, "설교-주일오전.pptx") : null;
+    // A duplicate is the slide as it is at that point of the call: with a set_text before it in the same call, and when
+    // the slide duplicated is itself a copy that was edited.
+    [Fact]
+    public void ADuplicateIsTheSlideAsItIsAtThatPointOfTheCall()
+    {
+        var (root, deck) = Deck(new FakeRefit(null, null));
+        using (root)
+        {
+            var result = root.Tools.PptxEdit(deck, [SetText(1, 5, "모 임"), new("duplicate_slide", 1, After: 1)]);
+            Assert.Equal(["모 임"], result.Slides[1].Shapes.Single(s => s.Id == 5).Paragraphs);
+
+            result = root.Tools.PptxEdit(deck, [new("duplicate_slide", 1, After: 1), SetText(2, 5, "기 도"), new("duplicate_slide", 2, After: 2)]);
+            Assert.Equal(["모 임", "기 도", "기 도"], result.Slides.Take(3).Select(s => s.Shapes.Single(x => x.Id == 5).Paragraphs.Single()));
+            var read = PptxReader.Read(deck).Slides;
+            Assert.Equal(["모 임", "기 도", "기 도"], read.Take(3).Select(s => s.Shapes.Single(x => x.Id == 5).Paragraphs.Single().Text));
+        }
+    }
+
+    [Fact]
+    public void NothingIsEditedOnAir()
+    {
+        var (root, deck) = Deck();
+        using (root)
+        {
+            string sha = Bytes.Sha(deck);
+            using (root.OnAir())
+                Assert.Contains("on air", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [SetText(1, 5, "x")])).Message);
+            Assert.Equal(sha, Bytes.Sha(deck));
+            Assert.False(Directory.Exists(root.Mcp + @"\backup"));
+        }
+    }
+
+    // The checks on the edited copy, each handed a copy that fails it (no operation makes one): each refuses with its reason.
+    [Theory]
+    [InlineData("themeChanged", "theme1.xml changed")]
+    [InlineData("layoutGone", "slideLayout1.xml is gone")]
+    [InlineData("untouchedSlideChanged", "ppt/slides/slide2.xml changed")]
+    [InlineData("newTypeface", "typefaces that were not in the file: 새 글꼴")]
+    [InlineData("slideCount", "slides read back")]
+    [InlineData("textNotReadBack", "slide 1 shape 5 does not read back as written")]
+    public void EachCheckOfTheEditedCopyRefusesABadCopy(string kind, string reason)
+    {
+        using var folder = new TempFolder();
+        string deck = TestDecks.Sermon(folder);
+        byte[] original = File.ReadAllBytes(deck);
+        var untouched = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ppt/slides/slide2.xml" };
+        List<(int Slide, uint Shape, List<string> Texts)> expected = [(1, 5, ["예 배"])];
+        int slides = 3;
+        byte[] edited = kind switch
+        {
+            "themeChanged" => TestPackages.Change(original, zip =>
+            {
+                string theme = zip.Entries.Select(e => e.FullName).First(n => n.EndsWith("/theme1.xml", StringComparison.Ordinal));
+                TestPackages.Put(zip, theme, TestPackages.Read(zip, theme) + "<!-- -->");
+            }),
+            "layoutGone" => TestPackages.Change(original, zip => zip.GetEntry("ppt/slideLayouts/slideLayout1.xml")!.Delete()),
+            "untouchedSlideChanged" => TestPackages.Change(original, zip => TestPackages.Put(zip, "ppt/slides/slide2.xml", TestPackages.Read(zip, "ppt/slides/slide2.xml") + "<!-- -->")),
+            "newTypeface" => TestPackages.Change(original, zip => TestPackages.Put(zip, "ppt/extra.xml", "<x typeface=\"새 글꼴\"/>")),
+            _ => original
+        };
+        if (kind == "slideCount") slides = 4;
+        if (kind == "textNotReadBack") expected = [(1, 5, ["다른 글"])];
+
+        var ex = Assert.Throws<McpException>(() => PptxEditor.Check(deck, original, edited, untouched, expected, slides));
+        Assert.Contains("failed a check", ex.Message);
+        Assert.Contains(reason, ex.Message);
+        Assert.Equal(3, PptxEditor.Check(deck, original, original, untouched, [(1, 5, ["예 배"])], 3).Slides.Count); // the good copy passes
+    }
+
+    private static readonly string RealSermon = Path.Combine(Real.SundayDecks, "설교-주일오전.pptx");
+
+    /// <summary>A test on a copy of the real sermon deck: skipped, not passed, when the deck (or the paragraph the test
+    /// needs) is not on this PC.</summary>
+    public sealed class RealSermonFactAttribute : FactAttribute
+    {
+        public RealSermonFactAttribute(bool needsMixedTitle = false)
+        {
+            if (!File.Exists(RealSermon)) Skip = "The real sermon deck is not on this PC: " + RealSermon;
+            else if (needsMixedTitle)
+            {
+                try { if (MixedTitle(RealSermon) is null) Skip = "This week's real sermon deck has no paragraph of two runs that differ in size."; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Skip = "The real sermon deck cannot be read now: " + ex.Message; }
+            }
+        }
+    }
+
+    // The first one-paragraph shape whose two runs differ in size (the title line of the real deck).
+    private static (int Slide, PptxShape Shape)? MixedTitle(string deck)
+    {
+        var found = PptxReader.Read(deck).Slides.SelectMany(s => s.Shapes.Select(x => (Slide: s.Number, Shape: x)))
+            .FirstOrDefault(x => x.Shape.Paragraphs.Count == 1 && x.Shape.Paragraphs[0].Runs is { Count: 2 } runs && runs[0].Format.Size != runs[1].Format.Size);
+        return found.Shape is null ? null : found;
+    }
 
     /// <summary>A copy of the real sermon deck in the isolated folder, with a recipe listing it.</summary>
     private static (WriteRoot Root, string Deck) RealCopy(IShrinkRefit refit)
     {
         var root = new WriteRoot(refit);
         string deck = root.Folder.File(@"주일예배\설교-주일오전.pptx");
-        File.Copy(RealSermon!, deck);
+        File.Copy(RealSermon, deck);
         root.Recipe(deck);
         return (root, deck);
     }
@@ -341,10 +433,9 @@ public class PptxEditTests
     // The real sermon deck (a copy): a verse slide duplicated and its text replaced. Checked as invariants, not this
     // week's wording: formats equal the template's, typefaces a subset, theme/master/layouts and every other slide byte
     // for byte, no new validator complaint.
-    [RealFilesFact(nameof(Real.SundayDecks))]
+    [RealSermonFact]
     public void TheRealSermonDeckTakesANewVerseSlide()
     {
-        if (RealSermon is not { } real || !File.Exists(real)) return;
         var (root, deck) = RealCopy(new FakeRefit(null, null));
         using (root)
         {
@@ -380,16 +471,13 @@ public class PptxEditTests
 
     // The title-line slide of the real deck (a paragraph whose runs differ in size): one string is refused, segments keep
     // each run's size. Skipped when this week's deck has no such paragraph.
-    [RealFilesFact(nameof(Real.SundayDecks))]
+    [RealSermonFact(needsMixedTitle: true)]
     public void TheRealTitleLineIsRefusedAsOneStringAndTakenAsSegments()
     {
-        if (RealSermon is not { } real || !File.Exists(real)) return;
         var (root, deck) = RealCopy(new FakeRefit(null, null));
         using (root)
         {
-            var found = PptxReader.Read(deck).Slides.SelectMany(s => s.Shapes.Select(x => (Slide: s.Number, Shape: x)))
-                .FirstOrDefault(x => x.Shape.Paragraphs.Count == 1 && x.Shape.Paragraphs[0].Runs is { Count: 2 } runs && runs[0].Format.Size != runs[1].Format.Size);
-            if (found.Shape is null) return;
+            var found = MixedTitle(deck) ?? throw new InvalidOperationException("The copy has no mixed title line, though the real deck had one.");
             var runs = found.Shape.Paragraphs[0].Runs!;
             string sha = Bytes.Sha(deck);
             Assert.Contains("differ in format", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [SetText(found.Slide, found.Shape.Id, "□ 시험 제목")])).Message);

@@ -54,10 +54,21 @@ public sealed class ReadTools(DataRoot root)
     /// <summary>Runs a tool: whatever goes wrong reaches the agent as an McpException with the reason, not the SDK's
     /// generic "an error occurred". Only a file or database error says something cannot be read; anything else is named
     /// as an unexpected error, so a fault of the server is not blamed on the church's files.</summary>
-    internal static T Answer<T>(string what, Func<T> work, string failure = "cannot be read")
+    /// <para>A file in a server folder (a download in quarantine, a drawn score: <paramref name="file"/>) came from the
+    /// internet or a tool, so a reader's message, which may quote its part names or values, is not passed on: the answer
+    /// says what kind of problem it is, and the message goes to <paramref name="log"/> (the server's error output when none).</para>
+    internal static T Answer<T>(string what, Func<T> work, string failure = "cannot be read", string? file = null, Action<string>? log = null)
     {
         try { return work(); }
         catch (McpException) { throw; }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException) && file is not null
+                                   && DataRoot.LocalPathProblem(file) is null && JobStore.InServerFolder(file))
+        {
+            string detail = $"{ex.GetType().Name}: {ex.Message}";
+            if (log is not null) log(detail);
+            else Console.Error.WriteLine($"Axicultus.Mcp: {what}: {detail}");
+            throw new McpException($"{what} {failure}: {Kind(ex)}");
+        }
         catch (ArgumentException ex) { throw new McpException(ex.Message, ex); }
         catch (System.Data.SQLite.SQLiteException ex) { throw new McpException($"{what}: a database cannot be read: {ex.Message}", ex); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or FormatException
@@ -66,6 +77,15 @@ public sealed class ReadTools(DataRoot root)
         catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
         { throw new McpException($"{what}: unexpected error in the server ({ex.GetType().Name}): {ex.Message}", ex); }
     }
+
+    // The server's own sentence for a problem of a file it does not pass text from.
+    private static string Kind(Exception ex) => ex switch
+    {
+        UnauthorizedAccessException or IOException =>"the file cannot be opened now (open in another program without sharing, or no access).",
+        InvalidDataException => "it is not a readable .pptx package (damaged, or a part inflates too far).",
+        System.Xml.XmlException => "one of its XML parts is not well-formed XML or declares a DTD.",
+        _ => $"the Open XML reader cannot read it (a part name, content type or relationship is malformed; {ex.GetType().Name})."
+    };
 
     [McpServerTool(Name = "service_lists", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("The service lists (worship orders) both apps share: name, number of rows, last change.")]
@@ -204,5 +224,5 @@ public sealed class ReadTools(DataRoot root)
             throw new McpException($"'{path}' is an old .ppt file; only .pptx can be read.");
         DataRoot.CheckFile(path, ".pptx");
         return PptxReader.Read(path);
-    });
+    }, file: path);
 }

@@ -277,6 +277,49 @@ public class ServiceListSaveTests
         }
     }
 
+    // The checks of kept rows and header, each handed a written list that fails it (the list writer makes none): each refuses.
+    [Theory]
+    [InlineData("unknownField", "'futureHeader'")]
+    [InlineData("headerValue", "header (systemId, notes or formatData) would not be saved as it is")]
+    [InlineData("rowValue", "Row 0 would not be saved as it is")]
+    [InlineData("rowBytes", "Row 0 would not be saved byte for byte")]
+    [InlineData("headerBytes", "header would not be saved byte for byte")]
+    public void EachCheckOfTheKeptRowsRefusesABadResult(string kind, string reason)
+    {
+        var document = new ServiceListDocument(2, "7bc46510be87", "21=0>", "hello",
+            [new("T1", @"C:\a.txt", "", ""), new("P1", @"C:\b.pptx", "", "")]);
+        byte[] original = document.ToJson();
+        string written = System.Text.Encoding.UTF8.GetString(original);
+        List<(int From, int To)> kept = [(0, 0), (1, 1)];
+        Assert.Null(ListSaver.CheckKept(original, document, original, kept)); // the good result passes
+
+        string Once(string text, string from, string to)
+        {
+            int at = text.IndexOf(from, StringComparison.Ordinal);
+            Assert.True(at >= 0, from);
+            return text[..at] + to + text[(at + from.Length)..];
+        }
+        byte[] bad = kind switch
+        {
+            "headerValue" => (document with { Notes = "other" }).ToJson(),
+            "rowValue" => (document with { Items = [new("T1", @"C:\c.txt", "", ""), document.Items[1]] }).ToJson(),
+            "rowBytes" => System.Text.Encoding.UTF8.GetBytes(Once(written, "a.txt", @"\u0061.txt")),
+            "headerBytes" => System.Text.Encoding.UTF8.GetBytes(Once(written, "\"hello\"", "\"\\u0068ello\"")),
+            _ => original
+        };
+        if (kind == "unknownField") original = System.Text.Encoding.UTF8.GetBytes(Once(written, "\"items\"", "\"futureHeader\": 1, \"items\""));
+        Assert.Contains(reason, Assert.Throws<McpException>(() => ListSaver.CheckKept(original, document, bad, kept)).Message);
+    }
+
+    [Fact]
+    public void TheNoteNamesTheAppsThatRun()
+    {
+        Assert.Null(ListSaver.RunningNote([]));
+        Assert.Equal("Axicultus is running: reopen the list there to see it.", ListSaver.RunningNote(["Axicultus"]));
+        Assert.Equal("Axicultuss is running: reopen the list there to see it.", ListSaver.RunningNote(["Axicultuss"]));
+        Assert.Equal("Axicultuss and Axicultus are running: reopen the list in each to see it.", ListSaver.RunningNote(["Axicultuss", "Axicultus"]));
+    }
+
     // A copy of the real Sunday list: every row kept but one hymn deck swapped; the other rows and the header stay byte for byte.
     [RealFilesFact(nameof(Real.SundayList))]
     public void TheRealSundayListKeepsItsRowsByteForByte()

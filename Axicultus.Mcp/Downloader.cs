@@ -9,6 +9,8 @@ namespace Axicultus.Mcp;
 public static class AddressRule
 {
     private static readonly byte[] Nat64 = [0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0];
+    private static readonly byte[] LocalNat64 = [0, 0x64, 0xff, 0x9b, 0, 1];
+    private static readonly byte[] Teredo = [0x20, 0x01, 0, 0];
 
     public static bool Allowed(IPAddress address)
     {
@@ -32,6 +34,9 @@ public static class AddressRule
         address.TryWriteBytes(v6, out _);
         if (v6[..12].IndexOfAnyExcept((byte)0) < 0) return false; // ::, and ::a.b.c.d (IPv4-compatible, deprecated)
         if (v6[..12].SequenceEqual(Nat64)) return Allowed(new IPAddress(v6[12..])); // 64:ff9b::/96 carries an IPv4 address
+        if (v6[..6].SequenceEqual(LocalNat64)) return false; // 64:ff9b:1::/48, a NAT64 of the local network's own choosing
+        if (v6[0] == 0x20 && v6[1] == 0x02) return false;     // 2002::/16, 6to4: reaches an IPv4 address through a relay
+        if (v6[..4].SequenceEqual(Teredo)) return false;      // 2001::/32, Teredo: a tunnel to an IPv4 host
         return true;
     }
 }
