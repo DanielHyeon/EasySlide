@@ -156,10 +156,11 @@ public class ServerProcessTests
             Send("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""");
             Send("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
             var tools = Send("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""")["result"]!["tools"]!.AsArray();
-            string[] reading = ["backups", "bible_lookup", "hwp_read", "library_find", "pptx_read", "pptx_render", "recipe_get", "score_compare", "score_deck_get", "score_read", "service_list_get", "service_lists", "text_read"];
+            string[] reading = ["backups", "bible_lookup", "hwp_read", "library_find", "pptx_pictures", "pptx_read", "pptx_render", "recipe_get", "score_compare", "score_deck_get", "score_read", "service_list_get", "service_lists", "text_read"];
             string[] changing = ["backup_restore", "pptx_edit", "service_list_save", "text_write"];
+            string[] adding = ["download_fetch", "library_add", "score_deck_create"]; // they make new files and never overwrite one
             var named = tools.ToDictionary(t => t!["name"]!.GetValue<string>(), t => t!["annotations"]!);
-            Assert.Equal(reading.Concat(changing).Append("score_deck_create").Order(), named.Keys.Order());
+            Assert.Equal(reading.Concat(changing).Concat(adding).Order(), named.Keys.Order());
             Assert.All(reading, name =>
             {
                 Assert.True(named[name]["readOnlyHint"]!.GetValue<bool>(), name);
@@ -170,9 +171,12 @@ public class ServerProcessTests
                 Assert.False(named[name]["readOnlyHint"]!.GetValue<bool>(), name);
                 Assert.True(named[name]["destructiveHint"]!.GetValue<bool>(), name);
             });
-            var deck = tools.Single(t => t!["name"]!.GetValue<string>() == "score_deck_create")!["annotations"]!;
-            Assert.False(deck["readOnlyHint"]!.GetValue<bool>());
-            Assert.False(deck["destructiveHint"]!.GetValue<bool>());
+            Assert.All(adding, name =>
+            {
+                Assert.False(named[name]["readOnlyHint"]!.GetValue<bool>(), name);
+                Assert.False(named[name]["destructiveHint"]!.GetValue<bool>(), name);
+            });
+            Assert.True(named["download_fetch"]["openWorldHint"]!.GetValue<bool>());
             var call = Send("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"service_list_get","arguments":{"name":"a"}}}""");
             string text = call["result"]!["content"]![0]!["text"]!.GetValue<string>();
             Assert.Contains("\"kind\":\"text\"", text);

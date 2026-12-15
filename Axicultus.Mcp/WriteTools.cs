@@ -4,7 +4,9 @@ using ModelContextProtocol.Server;
 
 namespace Axicultus.Mcp;
 
-public sealed record RestoreResult(string Job, IReadOnlyList<string> Restored, string BackupOfCurrent);
+/// <summary>BackupOfCurrent: the job holding the files as they were before this restore (null when nothing was restored).
+/// StillThere: files library_add added in the job; a restore never deletes them.</summary>
+public sealed record RestoreResult(string Job, IReadOnlyList<string> Restored, string? BackupOfCurrent, IReadOnlyList<string>? StillThere);
 
 /// <summary>
 /// The writing tools (package 2). Each refuses while a show is on air and changes only a list with a recipe or a file a
@@ -17,31 +19,9 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
     private const string JobHelp = "Leave job out on the first change of a service preparation; the answer gives the job id. " +
                                    "Pass that id to every later change of the same preparation, so backup_restore can undo them together.";
 
-    // The job the running tool used, for its log line.
-    private string? usedJob;
+    private T Run<T>(string tool, string? job, string? file, Func<T> work) => jobs.Run(tool, job, file, work);
 
-    // Runs a writing tool one at a time and logs its outcome (never text content).
-    private T Run<T>(string tool, string? job, string? file, Func<T> work)
-    {
-        lock (jobs.Gate)
-        {
-            (usedJob, jobs.Touched) = (job, false);
-            try
-            {
-                T result;
-                using (jobs.EnterWrite()) result = work();
-                if (jobs.Touched) jobs.Log(tool, usedJob, file, "ok", change: true); // nothing changed: no log line
-                return result;
-            }
-            catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
-            {
-                jobs.Log(tool, usedJob, file, (jobs.Touched ? "failed after the backup: " : "refused: ") + ex.GetType().Name, change: jobs.Touched);
-                return ReadTools.Answer<T>(file is null ? tool : $"'{file}'", () => throw ex, "was not changed");
-            }
-        }
-    }
-
-    private string Job(string? job) => usedJob = jobs.JobOf(job);
+    private string Job(string? job) => jobs.UseJob(job);
 
     [McpServerTool(Name = "service_list_save", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
     [Description("Saves a service list. rows: one entry per row of the new list, in order: {\"keep\": n} keeps row n of service_list_get as it is " +
@@ -126,12 +106,13 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
     [McpServerTool(Name = "backup_restore", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
     [Description("Puts every file of one job back to its bytes before the job. All or nothing: when a backup copy does not match its hash, " +
                  "a file is gone or one is open in another program, nothing changes. The files as they are now go into a new job first " +
-                 "(BackupOfCurrent), so the restore can be undone the same way. Refused while a show is on air.")]
+                 "(BackupOfCurrent), so the restore can be undone the same way. A file library_add put into the song folder is not deleted: " +
+                 "StillThere lists it (remove it by hand if it should go). Refused while a show is on air.")]
     public RestoreResult BackupRestore([Description("The job id, as backups() gives it.")] string id) =>
         Run("backup_restore", id, null, () =>
         {
             jobs.RefuseOnAir();
-            var (restored, undo) = jobs.Restore(id);
-            return new RestoreResult(id, restored, undo);
+            var (restored, undo, stillThere) = jobs.Restore(id);
+            return new RestoreResult(id, restored, undo, stillThere);
         });
 }

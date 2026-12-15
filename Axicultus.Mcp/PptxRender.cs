@@ -122,10 +122,10 @@ public sealed class RenderTools(PowerPointHost host)
     }
 
     // shortcut: age by the folder's creation time; a folder in use by another server is skipped when it cannot be deleted.
-    private static void RemoveOld()
+    internal static void RemoveOld(string pattern = "render-*")
     {
         if (!Directory.Exists(RenderRoot)) return;
-        foreach (string old in Directory.EnumerateDirectories(RenderRoot, "render-*"))
+        foreach (string old in Directory.EnumerateDirectories(RenderRoot, pattern))
         {
             if (Directory.GetCreationTimeUtc(old) >= DateTime.UtcNow.AddDays(-1)) continue;
             try { Directory.Delete(old, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }

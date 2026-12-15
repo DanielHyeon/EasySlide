@@ -1,0 +1,322 @@
+using System.ComponentModel;
+using System.Runtime.ExceptionServices;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Windows.Media.Imaging;
+using DocumentFormat.OpenXml.Packaging;
+using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+using A = DocumentFormat.OpenXml.Drawing;
+
+namespace Axicultus.Mcp;
+
+/// <summary>A download kept in quarantine: Id is for library_add; Path is the file, named by the server.</summary>
+public sealed record DownloadResult(string Id, string Path, string Url, int Redirects, long Size, string Sha256, int Slides, IReadOnlyList<string> Checks, string Note);
+
+/// <summary>A picture of a slide: File in the temp folder, Shown whether this answer carries it as a picture.</summary>
+public sealed record SlidePicture(int Slide, int Number, string File, string ContentType, int? Width, int? Height, bool Shown);
+
+public sealed record PptxPicturesResult(string Path, string Folder, int SlideCount, IReadOnlyList<SlidePicture> Pictures, string? PicturesNote);
+
+/// <summary>Path: the new file in the song folder. Source: the download's address or "drawn from the score &lt;id&gt;".
+/// Check: for a drawn score, its independent check as recorded. Record: the note in Admin\Mcp\library.</summary>
+public sealed record LibraryAddResult(string Path, string Job, string Sha256, string Source, string? Check, string Record);
+
+/// <summary>
+/// Setlist songs from the web (design.md "없는 콘티 곡을 인터넷에서 받기"): download_fetch keeps a checked .pptx in the
+/// quarantine (Admin\Mcp\downloads\&lt;id&gt;), pptx_pictures shows a deck's pictures without PowerPoint, library_add copies
+/// an approved download or drawn score into the song folder as a new file.
+/// </summary>
+[McpServerToolType]
+public sealed class WebTools(DataRoot root, JobStore jobs)
+{
+    /// <summary>Set by tests: the downloader with their address rule and limits.</summary>
+    internal Downloader Downloader { get; init; } = new();
+
+    private static readonly Regex Id = new(@"^\d{8}-\d{6}-[0-9a-f]{6}$", RegexOptions.CultureInvariant);
+    private static readonly JsonSerializerOptions NoteJson = new(ReadTools.Json) { WriteIndented = true };
+
+    [McpServerTool(Name = "download_fetch", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
+    [Description("Downloads one file from an http or https address (found with your own web search) into the server's quarantine folder " +
+                 "Admin\\Mcp\\downloads\\<id>, under a name the server chooses. Only public internet addresses are reached (never this PC or the " +
+                 "local network); redirects are followed by the server, at most 5; at most 50 MB. The file is kept only when its bytes are a " +
+                 ".pptx without macros, OLE objects, embedded packages, ActiveX controls or links to anything outside the file (web hyperlinks " +
+                 "are fine); anything else (.ppt, .pptm, a web page, a zip bomb…) is deleted and the answer says why. The answer: id, path, " +
+                 "size, SHA-256, slide count and the checks passed. Compare the deck with the setlist's score picture (pptx_pictures, " +
+                 "pptx_read); a quarantined file cannot go into a service list: after the operator approves, library_add copies it into the " +
+                 "song folder. Downloads older than backupDays are deleted at the first change of a later run. Refused while a show is on air.")]
+    public async Task<DownloadResult> DownloadFetch([Description("The http or https address of the .pptx.")] string url, CancellationToken token)
+    {
+        try
+        {
+            jobs.RefuseOnAir();
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) throw new DownloadRefusedException("It is not a full web address (http:// or https://…).");
+            if (Downloader.HopProblem(null, uri) is { } bad) throw new DownloadRefusedException(bad);
+            // Nothing outside the quarantine and the temp folder is written here: no log line, no purge (the first change
+            // of a run purges old downloads with the old backups).
+            var (id, folder) = NewDownloadFolder();
+            try
+            {
+                string part = Path.Combine(folder, "download.part");
+                var fetched = await Downloader.FetchAsync(uri, part, token).ConfigureAwait(false);
+                var (problem, slides) = PackageCheck.Check(part);
+                if (problem is not null) throw new DownloadRefusedException(problem);
+                string file = Path.Combine(folder, "download.pptx");
+                File.Move(part, file);
+                // The final address (from a Location header) is kept for the record, never put into an answer.
+                var source = new { url = uri.AbsoluteUri, finalUrl = fetched.FinalUrl.AbsoluteUri, fetched = DateTimeOffset.Now, size = fetched.Size, sha256 = fetched.Sha256, slides };
+                File.WriteAllBytes(Path.Combine(folder, "source.json"), JsonSerializer.SerializeToUtf8Bytes(source, NoteJson));
+                return new(id, file, uri.AbsoluteUri, fetched.Redirects, fetched.Size, fetched.Sha256, slides, PackageCheck.Passed,
+                    "Kept in quarantine. Compare it with the score picture (pptx_pictures, pptx_read); it cannot go into a service list " +
+                    "until library_add copies it into the song folder, after the operator approves.");
+            }
+            catch
+            {
+                Delete(folder);
+                throw;
+            }
+        }
+        catch (DownloadRefusedException ex)
+        {
+            throw new McpException($"'{url}' was not downloaded: {ex.Message} Nothing was kept.");
+        }
+        catch (Exception ex) when (ex is not (McpException or OperationCanceledException or OutOfMemoryException))
+        {
+            return ReadTools.Answer<DownloadResult>($"'{url}'", () =>
+            {
+                ExceptionDispatchInfo.Throw(ex);
+                return default!;
+            }, "was not downloaded");
+        }
+    }
+
+    private (string Id, string Folder) NewDownloadFolder()
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            string id = $"{DateTime.Now:yyyyMMdd-HHmmss}-{RandomNumberGenerator.GetHexString(6, lowercase: true)}";
+            string folder = Path.Combine(jobs.DownloadsFolder, id);
+            if (Directory.Exists(folder) || File.Exists(folder))
+            {
+                if (attempt < 10) continue;
+                throw new IOException($"No new folder could be made in {jobs.DownloadsFolder}.");
+            }
+            Directory.CreateDirectory(folder);
+            return (id, folder);
+        }
+    }
+
+    private static void Delete(string folder)
+    {
+        try { Directory.Delete(folder, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Axicultus.Mcp: the refused download {folder} cannot be deleted: {ex.Message}");
+        }
+    }
+
+    [McpServerTool(Name = "pptx_pictures", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("The pictures embedded in the slides of a .pptx, taken out without PowerPoint, slide by slide in slide order (pictures of " +
+                 "the layout and master, such as a background, are not included). For a deck made of score pictures: compare them with " +
+                 "the setlist's score picture. Works on a download in quarantine too. The pictures are written to the temp folder; the " +
+                 "answer lists them and shows up to 8 (long edge at most 1568 pixels); for more, call again with slides. Pictures that " +
+                 "cannot be shown (EMF, WMF, SVG, or very large) are listed with Shown false. The old .ppt is not read (pptx_render draws it).")]
+    public CallToolResult PptxPictures(
+        [Description("Full path of the .pptx file, on a drive of this PC.")] string path,
+        [Description("Which slides, e.g. \"3,5-7\"; all when left out.")] string? slides = null) =>
+        ReadTools.Answer($"'{path}'", () =>
+        {
+            if (Path.GetExtension(path).Equals(".ppt", StringComparison.OrdinalIgnoreCase))
+                throw new McpException($"'{path}' is an old .ppt file; pptx_pictures reads only .pptx (pptx_render draws a .ppt).");
+            DataRoot.CheckFile(path, ".pptx");
+            if (!string.IsNullOrWhiteSpace(slides)) RenderTools.Ranges(slides);
+            if (new FileInfo(path).Length > DataRoot.InflateLimit)
+                throw new McpException($"'{path}' is larger than {DataRoot.InflateLimit / (1024 * 1024)} MB; it is not read.");
+            byte[] bytes = DataRoot.ReadShared(path);
+            PptxReader.CheckPartSizes(bytes);
+            using var document = PresentationDocument.Open(new MemoryStream(bytes, writable: false), false);
+            var presentation = document.PresentationPart ?? throw new InvalidDataException("The file has no presentation part.");
+            var slideParts = (presentation.Presentation?.SlideIdList?.Elements<DocumentFormat.OpenXml.Presentation.SlideId>() ?? [])
+                .Select(s => s.RelationshipId?.Value is { } r && presentation.TryGetPartById(r, out var p) ? p as SlidePart : null).ToList();
+
+            RenderTools.RemoveOld("pictures-*");
+            string folder = Path.Combine(RenderTools.RenderRoot, "pictures-" + Guid.NewGuid().ToString("N")[..8]);
+            Directory.CreateDirectory(folder);
+            var pictures = new List<SlidePicture>();
+            var shown = new List<byte[]>();
+            foreach (int number in RenderTools.Choose(slides, slideParts.Count))
+            {
+                if (slideParts[number - 1] is not { } slide) continue;
+                var embeds = slide.Slide?.Descendants<A.Blip>().Where(b => !PptxReader.Skipped(b)).Select(b => b.Embed?.Value).OfType<string>().Distinct() ?? [];
+                foreach (string embed in embeds)
+                {
+                    if (!slide.TryGetPartById(embed, out var found) || found is not ImagePart image) continue;
+                    byte[] picture;
+                    using (var stream = image.GetStream(FileMode.Open, FileAccess.Read)) picture = DataRoot.ReadCapped(stream, image.Uri.OriginalString);
+                    string file = Path.Combine(folder, $"slide-{number:000}-{pictures.Count(p => p.Slide == number) + 1}{Extension(image.ContentType)}");
+                    File.WriteAllBytes(file, picture);
+                    var (width, height, png) = Raster(picture);
+                    bool show = png is not null && shown.Count < PictureAnswer.MaxPictures;
+                    if (show) shown.Add(png!);
+                    pictures.Add(new(number, pictures.Count(p => p.Slide == number) + 1, file, image.ContentType, width, height, show));
+                }
+            }
+            int showable = pictures.Count(p => p.Width is not null && (long)p.Width * p.Height!.Value <= MaxShownPixels);
+            var result = new PptxPicturesResult(path, folder, slideParts.Count, pictures,
+                PictureAnswer.Note(showable, "Call pptx_pictures again with slides (e.g. \"9-16\") to see the others."));
+            return PictureAnswer.Create(result, shown);
+        });
+
+    private const long MaxShownPixels = 40_000_000;
+
+    private static string Extension(string contentType) => contentType switch
+    {
+        "image/png" => ".png", "image/jpeg" => ".jpg", "image/gif" => ".gif", "image/bmp" => ".bmp", "image/tiff" => ".tif",
+        "image/x-emf" => ".emf", "image/x-wmf" => ".wmf", "image/svg+xml" => ".svg", _ => ".bin"
+    };
+
+    // Size and a PNG of a raster picture WPF can read; null for anything else (EMF, WMF, SVG, damaged) or a picture too
+    // large to decode safely (its header is read first).
+    private static (int? Width, int? Height, byte[]? Png) Raster(byte[] bytes)
+    {
+        try
+        {
+            var frame = BitmapDecoder.Create(new MemoryStream(bytes), BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
+            int width = frame.PixelWidth, height = frame.PixelHeight;
+            if ((long)width * height > MaxShownPixels) return (width, height, null);
+            var full = BitmapFrame.Create(new MemoryStream(bytes), BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(full));
+            using var output = new MemoryStream();
+            encoder.Save(output);
+            return (width, height, output.ToArray());
+        }
+        catch (Exception ex) when (ex is NotSupportedException or FileFormatException or ArgumentException or InvalidOperationException or OverflowException
+                                       or System.Runtime.InteropServices.COMException or IOException)
+        {
+            return (null, null, null);
+        }
+    }
+
+    [McpServerTool(Name = "library_add", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
+    [Description("Copies a deck the operator approved into the song folder (복음성가-wide) as a NEW file, so it can go into a service list " +
+                 "and shows in the apps' PowerPoint tab. id: a download id (download_fetch) or a drawn score id (score_deck_create). Call it " +
+                 "only after the operator saw the deck (pictures, source address, comparison with the score picture, and for a drawn score " +
+                 "its independent check) and said yes; operatorApproved must be true. fileName: a plain .pptx name, e.g. \"<title> (<key>) " +
+                 "콘티.pptx\" (no folder, no \"..\"). An existing name is refused, never overwritten: ask the operator whether to use the " +
+                 "file that is there. The source, time and SHA-256 go into a note under Admin\\Mcp\\library (nothing else goes into the song " +
+                 "folder); the answer gives a drawn score's check state. backup_restore of the job does not delete the file. Refused while " +
+                 "a show is on air. Leave job out on the first change of a service preparation; the answer gives the job id. Pass that " +
+                 "id to every later change of the same preparation.")]
+    public LibraryAddResult LibraryAdd(
+        [Description("The download id (download_fetch) or the drawn score id (score_deck_create).")] string id,
+        [Description("The new file's name in the song folder, a plain .pptx name.")] string fileName,
+        [Description("True only when the operator approved this deck for the song folder.")] bool operatorApproved,
+        [Description("The job id of this preparation, or leave out to start one.")] string? job = null) =>
+        jobs.Run("library_add", job, fileName, () =>
+        {
+            jobs.RefuseOnAir();
+            if (!operatorApproved)
+                throw new McpException("The operator has to approve this deck first: show it (its pictures, source and check) and call again with " +
+                                       "operatorApproved true only after they said yes. Nothing was added.");
+            CheckLibraryName(fileName);
+            var (pptx, source, check) = Source(id);
+            byte[] bytes = DataRoot.ReadShared(pptx);
+            var missing = new List<string>();
+            string folder = Library.SongFolder(root, missing)
+                ?? throw new McpException($"The song folder ({Library.SongFolderName}) is not known, so nothing was added. {string.Join(" ", missing)}");
+            DataRoot.CheckLocalPath(folder);
+            folder = Path.GetFullPath(folder);
+            string target = Path.Combine(folder, fileName);
+            string jobId = jobs.UseJob(job);
+            WriteNew(target, bytes, fileName, folder);
+            string sha = JobStore.Sha(bytes);
+            jobs.RecordAdded(jobId, target, sha, source);
+            string record = WriteRecord(target, jobId, id, sha, source, check);
+            return new LibraryAddResult(target, jobId, sha, source, check, record);
+        }, "was not added");
+
+    /// <summary>A plain new .pptx name: no folder, no "..", no device name (CON, NUL, COM1…), no leading or trailing space or
+    /// dot, no character Windows refuses in a file name.</summary>
+    internal static void CheckLibraryName(string fileName)
+    {
+        string stem = (fileName ?? "").Split('.')[0].TrimEnd().ToUpperInvariant();
+        bool device = stem is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$"
+                      || (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal)) && "0123456789¹²³".Contains(stem[3]));
+        if (string.IsNullOrWhiteSpace(fileName) || fileName.Length > 150 || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || fileName.Contains("..", StringComparison.Ordinal)
+            || fileName != fileName.Trim() || fileName.EndsWith('.') || device || !fileName.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase) || fileName.Length == ".pptx".Length)
+            throw new McpException($"'{fileName}' is not a plain new .pptx name: no folder, no \"..\", no device name (CON, NUL, COM1…), no " +
+                                   "leading or trailing space or dot, at most 150 characters, ending in .pptx, e.g. \"예수 우리 왕이여 (G) 콘티.pptx\". Nothing was added.");
+    }
+
+    // The deck of a download (checked again: the quarantine file must still be what was fetched) or of a drawn score.
+    private (string Pptx, string Source, string? Check) Source(string id)
+    {
+        if (!Id.IsMatch(id ?? ""))
+            throw new McpException($"'{id}' is not a download or score id (as download_fetch or score_deck_create gives it, e.g. \"20261215-093000-1a2b3c\").");
+        string download = Path.Combine(jobs.DownloadsFolder, id!), score = Path.Combine(ScoreDeck.ScoresFolder(root), id!);
+        bool isDownload = Directory.Exists(download), isScore = Directory.Exists(score);
+        if (isDownload && isScore) throw new McpException($"'{id}' names both a download and a drawn score; nothing was added.");
+        if (isDownload)
+        {
+            string file = Path.Combine(download, "download.pptx");
+            using var note = JsonDocument.Parse(DataRoot.ReadJson(Path.Combine(download, "source.json")));
+            string url = note.RootElement.GetProperty("url").GetString()!, sha = note.RootElement.GetProperty("sha256").GetString()!;
+            if (!File.Exists(file) || JobStore.Sha(DataRoot.ReadShared(file)) != sha)
+                throw new McpException($"The download {id} changed or is gone since it was fetched; nothing was added. Fetch it again.");
+            if (PackageCheck.Check(file).Problem is { } problem) throw new McpException($"The download {id} does not pass the file check now: {problem} Nothing was added.");
+            return (file, url, null);
+        }
+        if (isScore)
+        {
+            using var deck = JsonDocument.Parse(DataRoot.ReadJson(Path.Combine(score, "deck.json")));
+            string? Property(string name) => deck.RootElement.EnumerateObject().FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is
+                { Value.ValueKind: JsonValueKind.String } p ? p.Value.GetString() : null;
+            string name = Property("fileName") ?? "";
+            string file = Path.Combine(score, name);
+            if (name.Length == 0 || name != Path.GetFileName(name) || !File.Exists(file))
+                throw new McpException($"The drawn score {id} has no deck file (deck.json names '{name}'); nothing was added.");
+            // shortcut: score_deck_create does not record score_compare's status yet; until deck.json has "check", there is none to give.
+            return (file, $"drawn from the score {id}", Property("check") ?? "no independent check");
+        }
+        throw new McpException($"There is no download or drawn score '{id}' (downloads are deleted after backupDays). Nothing was added.");
+    }
+
+    // Created new in one step (FileMode.CreateNew): an existing file is never replaced, with no gap between a check and the write.
+    private static void WriteNew(string target, byte[] bytes, string fileName, string folder)
+    {
+        FileStream stream;
+        try { stream = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
+        catch (IOException) when (File.Exists(target))
+        {
+            throw new McpException($"'{fileName}' already exists in {folder}; a library file is never overwritten. Ask the operator whether to use " +
+                                   "the file that is there, or choose another name. Nothing was added.");
+        }
+        try
+        {
+            using (stream)
+            {
+                stream.Write(bytes);
+                stream.Flush(true);
+            }
+        }
+        catch
+        {
+            File.Delete(target); // the server created it a moment ago
+            throw;
+        }
+    }
+
+    private string WriteRecord(string target, string job, string id, string sha, string source, string? check)
+    {
+        string folder = Path.Combine(jobs.McpFolder, "library");
+        Directory.CreateDirectory(folder);
+        string record = Path.Combine(folder, $"{DateTime.Now:yyyyMMdd-HHmmss}-{Path.GetFileNameWithoutExtension(target)}.json");
+        var note = new { file = target, added = DateTimeOffset.Now, job, id, source, sha256 = sha, check, operatorApproved = true };
+        using var stream = new FileStream(record, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        JsonSerializer.Serialize(stream, note, NoteJson);
+        return record;
+    }
+}

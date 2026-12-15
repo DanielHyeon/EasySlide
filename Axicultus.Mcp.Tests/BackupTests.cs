@@ -53,7 +53,7 @@ public class BackupTests
             Assert.Equal(5, restored.Restored.Count);
             Assert.All(files, f => Assert.Equal(before[f], Bytes.Sha(f)));
 
-            root.Tools.BackupRestore(restored.BackupOfCurrent);
+            root.Tools.BackupRestore(restored.BackupOfCurrent!);
             Assert.All(files, f => Assert.Equal(edited[f], Bytes.Sha(f)));
         }
     }

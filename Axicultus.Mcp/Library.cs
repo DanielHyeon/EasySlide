@@ -67,6 +67,9 @@ public static class Library
     // Titles in these folders use "_" for a space.
     private static string Key(string text) => UnifiedSearch.Key(text.Replace('_', ' '));
 
+    /// <summary>The song folder (<see cref="SongFolderName"/>) as library_find finds it, or null with the reason in <paramref name="missing"/>.</summary>
+    internal static string? SongFolder(DataRoot root, List<string> missing) => Folder(root, root.ReadSettings()?.SongFolder, "songFolder", SongFolderName, missing);
+
     private static string? Folder(DataRoot root, string? configured, string setting, string name, List<string> missing)
     {
         if (!string.IsNullOrWhiteSpace(configured))

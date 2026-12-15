@@ -11,13 +11,17 @@ namespace Axicultus.Mcp;
 /// SHA-256, length and last write time when it was copied (the first time the job changed it).</summary>
 public sealed record BackupEntry(string Path, string Backup, string Sha256, long Length, DateTime LastWriteUtc, DateTime BackedUp);
 
-public sealed record BackupManifest(string Job, DateTime Created, string? Note, List<BackupEntry> Files);
+/// <summary>A file library_add put into the song folder: never deleted by a restore.</summary>
+public sealed record AddedFile(string Path, string Sha256, string Source, DateTime Added);
+
+public sealed record BackupManifest(string Job, DateTime Created, string? Note, List<BackupEntry> Files, List<AddedFile>? Added = null);
 
 /// <summary>A file of a job as backups() gives it: CurrentMatchesBackup is whether the file is now byte for byte the
 /// backup (null when the file is gone).</summary>
 public sealed record BackupFile(string Path, string Sha256, long Length, bool? CurrentMatchesBackup);
 
-public sealed record BackupJob(string Id, string Folder, DateTime Created, string? Note, IReadOnlyList<BackupFile> Files);
+/// <summary>Added: the files library_add put into the song folder in this job (a restore leaves them there).</summary>
+public sealed record BackupJob(string Id, string Folder, DateTime Created, string? Note, IReadOnlyList<BackupFile> Files, IReadOnlyList<string>? Added);
 
 /// <summary>
 /// The rules every writing tool shares (design.md "쓰는 도구의 공통 규칙"): which files may change (the recipes'
@@ -29,6 +33,7 @@ public sealed class JobStore
 {
     private static readonly Regex JobFolder = new(@"^(?<time>\d{8}-\d{6})-(?<id>[0-9a-f]{8})$", RegexOptions.CultureInvariant);
     private static readonly Regex JobId = new("^[0-9a-f]{8}$", RegexOptions.CultureInvariant);
+    internal static readonly Regex DownloadFolder = new(@"^(?<time>\d{8}-\d{6})-[0-9a-f]{6}$", RegexOptions.CultureInvariant);
     private static readonly JsonSerializerOptions ManifestJson = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
@@ -95,6 +100,35 @@ public sealed class JobStore
     public string McpFolder => Path.Combine(root.Path, "Admin", "Mcp");
     public string BackupFolder => Path.Combine(McpFolder, "backup");
     public string LogFolder => Path.Combine(McpFolder, "log");
+    public string DownloadsFolder => Path.Combine(McpFolder, "downloads");
+
+    // The job the running writing tool used, for its log line.
+    private string? runJob;
+
+    /// <summary>Runs a writing tool: one at a time in this server (Gate) and across servers (EnterWrite), its outcome
+    /// logged (never text content). A failure reaches the agent as "<file> <failure>: reason".</summary>
+    public T Run<T>(string tool, string? job, string? file, Func<T> work, string failure = "was not changed")
+    {
+        lock (Gate)
+        {
+            (runJob, Touched) = (job, false);
+            try
+            {
+                T result;
+                using (EnterWrite()) result = work();
+                if (Touched) Log(tool, runJob, file, "ok", change: true); // nothing changed: no log line
+                return result;
+            }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
+            {
+                Log(tool, runJob, file, (Touched ? "failed after the backup: " : "refused: ") + ex.GetType().Name, change: Touched);
+                return ReadTools.Answer<T>(file is null ? tool : $"'{file}'", () => throw ex, failure);
+            }
+        }
+    }
+
+    /// <summary>The job of the running tool (as <see cref="JobOf"/>), remembered for its log line.</summary>
+    public string UseJob(string? job) => runJob = JobOf(job);
 
     public void RefuseOnAir()
     {
@@ -183,16 +217,31 @@ public sealed class JobStore
     public void Backup(string job, string path, byte[] current, string? note = null)
     {
         Touched = true;
-        PurgeOnce();
-        string folder = FindJobFolder(job) ?? Path.Combine(BackupFolder, $"{DateTime.Now:yyyyMMdd-HHmmss}-{job}");
-        Directory.CreateDirectory(folder);
-        string manifestPath = Path.Combine(folder, "manifest.json");
-        var manifest = File.Exists(manifestPath) ? ReadManifest(manifestPath) : new BackupManifest(job, DateTime.Now, note, []);
+        var (folder, manifestPath, manifest) = OpenJob(job, note);
         if (manifest.Files.Any(f => f.Path.Equals(path, StringComparison.OrdinalIgnoreCase))) return;
         string copy = $"{manifest.Files.Count + 1}-{Path.GetFileName(path)}";
         WriteNew(Path.Combine(folder, copy), current);
         manifest.Files.Add(new(path, copy, Sha(current), current.Length, File.GetLastWriteTimeUtc(path), DateTime.Now));
         Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest, ManifestJson), createNew: !File.Exists(manifestPath));
+    }
+
+    /// <summary>Notes in the job that library_add created <paramref name="path"/> (already written): a restore of the job
+    /// leaves it and says it is still there.</summary>
+    public void RecordAdded(string job, string path, string sha256, string source)
+    {
+        Touched = true;
+        var (_, manifestPath, manifest) = OpenJob(job, null);
+        var added = (manifest.Added ?? []).Append(new AddedFile(path, sha256, source, DateTime.Now)).ToList();
+        Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest with { Added = added }, ManifestJson), createNew: !File.Exists(manifestPath));
+    }
+
+    private (string Folder, string ManifestPath, BackupManifest Manifest) OpenJob(string job, string? note)
+    {
+        PurgeOld();
+        string folder = FindJobFolder(job) ?? Path.Combine(BackupFolder, $"{DateTime.Now:yyyyMMdd-HHmmss}-{job}");
+        Directory.CreateDirectory(folder);
+        string manifestPath = Path.Combine(folder, "manifest.json");
+        return (folder, manifestPath, File.Exists(manifestPath) ? ReadManifest(manifestPath) : new BackupManifest(job, DateTime.Now, note, []));
     }
 
     private static BackupManifest ReadManifest(string path) =>
@@ -243,23 +292,25 @@ public sealed class JobStore
         }
     }
 
-    // At the first change of a server run: job folders older than backupDays (settings, default 90) are deleted.
-    private void PurgeOnce()
+    /// <summary>At the first change of a server run: job folders and downloads (the quarantine) older than
+    /// backupDays (settings, default 90) are deleted. Drawn scores (Admin\Mcp\scores) are kept: they are drawn again from.</summary>
+    private void PurgeOld()
     {
         if (purged) return;
         purged = true;
         int days = root.ReadSettings()?.BackupDays is int set && set >= 1 ? set : DefaultBackupDays;
-        if (!Directory.Exists(BackupFolder)) return;
-        foreach (string folder in Directory.EnumerateDirectories(BackupFolder))
+        var folders = new[] { (BackupFolder, JobFolder), (DownloadsFolder, DownloadFolder) }.Where(f => Directory.Exists(f.Item1))
+            .SelectMany(f => Directory.EnumerateDirectories(f.Item1).Select(folder => (Folder: folder, Pattern: f.Item2))).ToList();
+        foreach (var (folder, pattern) in folders)
         {
-            if (JobFolder.Match(Path.GetFileName(folder)) is not { Success: true } match
+            if (pattern.Match(Path.GetFileName(folder)) is not { Success: true } match
                 || !DateTime.TryParseExact(match.Groups["time"].Value, "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var time)
                 || time >= DateTime.Now.AddDays(-days))
                 continue;
             try { Directory.Delete(folder, recursive: true); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Console.Error.WriteLine($"Axicultus.Mcp: the old backup {folder} cannot be deleted: {ex.Message}");
+                Console.Error.WriteLine($"Axicultus.Mcp: the old folder {folder} cannot be deleted: {ex.Message}");
             }
         }
     }
@@ -274,7 +325,8 @@ public sealed class JobStore
             if (!File.Exists(manifestPath)) continue;
             var manifest = ReadManifest(manifestPath);
             jobs.Add(new(manifest.Job, folder, manifest.Created, manifest.Note, manifest.Files.Select(f =>
-                new BackupFile(f.Path, f.Sha256, f.Length, File.Exists(f.Path) ? Sha(DataRoot.ReadShared(f.Path)) == f.Sha256 : null)).ToList()));
+                new BackupFile(f.Path, f.Sha256, f.Length, File.Exists(f.Path) ? Sha(DataRoot.ReadShared(f.Path)) == f.Sha256 : null)).ToList(),
+                manifest.Added?.Select(a => a.Path).ToList()));
         }
         return jobs;
     }
@@ -282,9 +334,10 @@ public sealed class JobStore
     /// <summary>
     /// Puts every file of a job back to its bytes before the job. First every backup copy is checked against its hash and
     /// every file for being writable: one problem and nothing changes. Then the files as they are now go into a new job
-    /// (so the restore can be undone the same way), and each file is replaced.
+    /// (so the restore can be undone the same way), and each file is replaced. Files library_add added stay (StillThere);
+    /// with nothing else in the job nothing is changed and no backup is made (Backup is null).
     /// </summary>
-    public (IReadOnlyList<string> Restored, string Backup) Restore(string job)
+    public (IReadOnlyList<string> Restored, string? Backup, IReadOnlyList<string>? StillThere) Restore(string job)
     {
         if (!JobId.IsMatch(job) || FindJobFolder(job) is not { } folder || !File.Exists(Path.Combine(folder, "manifest.json")))
             throw new McpException($"There is no job '{job}' with a backup. backups() lists them.");
@@ -302,6 +355,8 @@ public sealed class JobStore
             else throw new McpException($"'{entry.Path}' no longer exists; nothing was restored. The backup copy is {copy}.");
             plan.Add((entry.Path, bytes));
         }
+        var stillThere = manifest.Added?.Select(a => a.Path).ToList();
+        if (plan.Count == 0) return ([], null, stillThere);
         string undo = JobOf(null);
         foreach (var (path, _) in plan) Backup(undo, path, DataRoot.ReadShared(path), $"before restoring job {job}");
         var restored = new List<string>();
@@ -315,6 +370,6 @@ public sealed class JobStore
             }
             restored.Add(path);
         }
-        return (restored, undo);
+        return (restored, undo, stillThere);
     }
 }

@@ -30,5 +30,10 @@ EASISLIDES SOFTWARE IS DISTRIBUTED 'AS IS'. NO WARRANTY OF ANY KIND IS EXPRESSED
 This EULA shall be governed by and construed in accordance with the laws of Northern Ireland. Any dispute arising under this EULA shall be subject to the exclusive jurisdiction of the courts of Northern Ireland.
 
 Copyright (C) 2007 EasiSlides, All rights reserved.
-Internet: http://www.EasiSlides.com</value></data>
+Internet: http://www.EasiSlides.com
+
+Third-party software in the service preparation server (Axicultus.Mcp):
+Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0. homr 1.0.0 is run unchanged as a separate program. homr model weights by the homr contributors, licensed under CC BY-SA 4.0.
+The homr engine runs on Python from python-build-standalone (https://github.com/astral-sh/python-build-standalone; build scripts MPL 2.0, CPython under the PSF License).
+The full notices are in THIRD-PARTY-NOTICES.md in the Axicultus source repository.</value></data>
 </root>
