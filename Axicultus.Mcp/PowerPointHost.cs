@@ -14,7 +14,7 @@ public sealed class PowerPointFailedException(string message) : PowerPointRefuse
 
 /// <summary>
 /// Runs work in PowerPoint for the server (refit of text boxes, slide pictures) without touching anything of the user's
-/// (design.md "서버가 쓰는 PowerPoint"):
+/// (design.md, the section on the PowerPoint the server uses):
 /// - refused before any COM call: the on-air mark, PowerPoint not installed, a slide show window on screen ("screenClass",
 ///   as the apps find it); the mark is looked at again after the wait for the previous call, just before PowerPoint is
 ///   started, and whenever the work asks (<see cref="Session.RefuseIfOnAir"/>); and the call is refused once attached

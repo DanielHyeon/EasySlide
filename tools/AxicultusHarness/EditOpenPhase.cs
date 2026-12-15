@@ -1,4 +1,4 @@
-// The editopen phase (a089 task 3.0, operator 2026-12-15: "앱을 켜둔채로 글상자를 수정할수 있게 해줘"): with the app open and
+// The editopen phase (a089 task 3.0, operator 2026-12-15: let the text boxes be fixed while the app stays open): with the app open and
 // not on air, the service preparation server's code refits a "shrink text on overflow" box of a deck copy and draws its
 // slide (EditOpenRun: the EditedDecks tool, its PowerPoint on a private desktop; no new PowerPoint window on the normal
 // desktop, the app's PowerPoint the same process, its Visible flag and open files the same when the server answered, read

@@ -6,8 +6,8 @@ using Xunit;
 
 namespace Axicultus.Mcp.Tests;
 
-/// <summary>The rules after the adversarial review of the PowerPoint helper (design.md "서버의 PowerPoint는 보이지 않는 데스크톱에서
-/// 돈다", "검토 뒤 정한 규칙 (적대적 검토, 2026-12-15)"): a helper that dies leaves no PowerPoint, the fallback is decided by the
+/// <summary>The rules after the adversarial review of the PowerPoint helper (design.md, the section on the hidden desktop, its
+/// rules set after the adversarial review of 2026-12-15): a helper that dies leaves no PowerPoint, the fallback is decided by the
 /// desktop's processes, the helper's PowerPoint must have windows on its desktop, the request is written within the limit,
 /// junctions are refused, leftovers of a dead server are swept. Stand-in helpers: Axicultus.Mcp.FakeHelper.</summary>
 [Collection(PowerPointCollection.Name)]
@@ -233,6 +233,46 @@ public class PowerPointHelperReviewTests
         Assert.Contains("helper", fallback);
         Assert.True(host.WaitIdle(TimeSpan.FromSeconds(60)));
         NoPowerPointOfOursLeft("exit");
+    }
+
+    // Code review of package 3: the call ends (Finish disposes the helper's process and its pipe readers) while a process
+    // the helper left behind still writes on the helper's output pipes. The reader threads must survive the disposal (an
+    // exception on them would end the server, and the MCP client would lose its connection), and the call is let go.
+    [Fact]
+    public void LinesStillComingWhenTheCallEndsDoNotEndTheServer()
+    {
+        var host = Host();
+        Fake("stderr-writer"); // the helper starts this copy
+        host.HelperPath = Fake("answer-and-leave-a-writer");
+        var writersBefore = Writers();
+        try
+        {
+            Assert.NotNull(host.OnDesktop(RenderLine("deck.pptx", "pictures"), out string? fallback));
+            Assert.Null(fallback);
+            Assert.True(host.WaitIdle(TimeSpan.FromSeconds(60)), "the call was not let go");
+            Console.WriteLine(host.LastEnd);
+            Assert.Contains("desktop closed", host.LastEnd);
+            // The writer goes on for 8 s after its start; the readers meet the disposed pipes within that time.
+            int[] writers = [.. Writers().Except(writersBefore)];
+            Assert.NotEmpty(writers);
+            foreach (int pid in writers)
+                try { using var process = Process.GetProcessById(pid); Assert.True(process.WaitForExit(TimeSpan.FromSeconds(30)), $"stand-in writer {pid} still runs"); }
+                catch (ArgumentException) { }
+            Thread.Sleep(1000);
+        }
+        finally
+        {
+            foreach (int pid in Writers().Except(writersBefore))
+                try { using var process = Process.GetProcessById(pid); process.Kill(); process.WaitForExit(TimeSpan.FromSeconds(10)); } catch (ArgumentException) { }
+        }
+        NoPowerPointOfOursLeft("writer left behind");
+
+        static int[] Writers()
+        {
+            var processes = Process.GetProcessesByName("Axicultus.Mcp.FakeHelper.stderr-writer");
+            try { return [.. processes.Select(p => p.Id)]; }
+            finally { foreach (var process in processes) process.Dispose(); }
+        }
     }
 
     // F4: writing a large request to a helper that does not read is within the time limit.
