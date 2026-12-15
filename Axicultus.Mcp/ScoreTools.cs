@@ -34,7 +34,9 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs)
         CancellationToken token) =>
         AnswerAsync($"'{imagePath}'", () => HomrReader.ReadAsync(imagePath, HomrFolder ?? HomrReader.EngineFolder(root), token));
 
-    [McpServerTool(Name = "score_compare", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    // Not read-only: it writes its check record into the data root. Idempotent: the same input leaves the same one record
+    // (named by the MusicXML's SHA-256), only its time is newer.
+    [McpServerTool(Name = "score_compare", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Compares your MusicXML transcription (folded, as the picture is written) with homr's reading of the same picture, bar " +
                  "by bar: bar count, note count, pitch, duration, ties. On both sides two short bars in a row that make one full bar are " +
                  "joined first (homr splits a bar at a line end) and every join is listed in Joined; rests in a row count as one rest. " +

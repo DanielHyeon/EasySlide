@@ -239,6 +239,49 @@ public class ScoreDeckDrawnTests
         var log = File.ReadAllLines(Path.Combine(root.Path, "Admin", "Mcp", "log", $"{DateTime.Now:yyyy-MM-dd}.log")).Select(l => l.Split('\t')[4]).ToList();
         Assert.Equal(["ok", "ok", "refused: McpException", "refused: InvalidDataException"], log);
     }
+
+    // A failure after the deck's folder was made (here a file name longer than the file system allows, met only when the
+    // pptx is copied in) removes that folder before the error goes out: the scores folder is as before, an earlier deck
+    // untouched, and the error is the file system's.
+    [MuseScoreFact]
+    public async Task ADeckThatFailsWhileItIsKeptLeavesNoFolderBehind()
+    {
+        using var folder = new TempFolder();
+        var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
+        string work = Directory.CreateDirectory(Path.Combine(folder.Path, "work")).FullName;
+        string earlier = Directory.CreateDirectory(Path.Combine(ScoreDeck.ScoresFolder(root), "20261215-093000-abcdef")).FullName;
+        File.WriteAllText(Path.Combine(earlier, "deck.json"), """{ "id": "20261215-093000-abcdef" }""");
+        string xml = folder.File("melody.musicxml", Scores.Xml("4/4", ScoreToolsTests.Melody));
+        string name = new string('가', 300) + ".pptx";
+
+        var failed = await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() =>
+            new ScoreTools(root, Scores.Jobs(root)) { WorkFolder = work }.ScoreDeckCreate(xml, name));
+        Assert.DoesNotContain("Nothing was made", failed.Message);
+        Assert.Equal([earlier], Directory.GetFileSystemEntries(ScoreDeck.ScoresFolder(root)));
+        Assert.Equal([Path.Combine(earlier, "deck.json")], Directory.GetFileSystemEntries(earlier));
+        Assert.Empty(Directory.GetFileSystemEntries(work));
+        Assert.Empty(OurMuseScores());
+    }
+
+    // A verse pass with nothing to draw (a caller's pass over an empty pickup bar) has no slide; the verses after it keep
+    // their own numbers in the answer and in deck.json.
+    [MuseScoreFact]
+    public async Task AVersePassWithNothingToDrawDoesNotShiftTheVerseNumbers()
+    {
+        using var folder = new TempFolder();
+        var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
+        string xml = folder.File("melody.musicxml", Scores.Xml("4/4", ["*", .. ScoreToolsTests.Melody.Take(2)]));
+        var answer = await new ScoreTools(root, Scores.Jobs(root)).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx",
+            order: [new OrderPass("1-3"), new OrderPass("1-1"), new OrderPass("1-3")]);
+        var deck = JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)answer.Content[0]).Text, ReadTools.Json)!;
+        Assert.Equal(2, deck.Slides.Count);
+        Assert.Equal([new VerseSlide(1, 1), new VerseSlide(3, 2)], deck.Verses);
+        Assert.Equal([1, 3], deck.Lines.Select(l => l.Verse));
+        Assert.Contains(deck.Warnings, w => w.Contains("Verse pass 2") && w.Contains("nothing to draw"));
+        var kept = JsonDocument.Parse(File.ReadAllText(Path.Combine(deck.Folder, "deck.json"))).RootElement.GetProperty("verses").EnumerateArray()
+            .Select(v => new VerseSlide(v.GetProperty("verse").GetInt32(), v.GetProperty("slide").GetInt32()));
+        Assert.Equal(deck.Verses, kept);
+    }
 }
 
 /// <summary>Decks drawn by MuseScore; skipped without it.</summary>

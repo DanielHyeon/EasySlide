@@ -16,9 +16,9 @@ public sealed record PlanLine(Spot Start, int Slide, int Verse, string Text, int
 /// <summary>A phrase too wide for one line: the verse pass, the phrase, and the phrase with " | " where it was split.</summary>
 public sealed record PhraseSplit(int Verse, string Phrase, string Split);
 
-/// <summary>The lines of the drawn score in order, the slide (1-based) each verse pass starts on, the phrases that had to
-/// be split, and warnings about the marks.</summary>
-public sealed record SlidePlan(IReadOnlyList<PlanLine> Lines, IReadOnlyList<int> VerseSlides)
+/// <summary>The lines of the drawn score in order, the slide (1-based) each verse pass starts on (a pass with nothing to
+/// draw has none, so each entry names its pass), the phrases that had to be split, and warnings about the marks.</summary>
+public sealed record SlidePlan(IReadOnlyList<PlanLine> Lines, IReadOnlyList<VerseSlide> VerseSlides)
 {
     public IReadOnlyList<PhraseSplit> Splits { get; init; } = [];
     public IReadOnlyList<string> Warnings { get; init; } = [];
@@ -68,7 +68,7 @@ public static class ScoreLayout
         double lineTenths = ScoreLyrics.LineTenths, int linesPerSlide = LinesPerSlide)
     {
         var lines = new List<PlanLine>();
-        var verseSlides = new List<int>();
+        var verseSlides = new List<VerseSlide>();
         var splits = new List<PhraseSplit>();
         var warnings = new List<string>();
         var unmarked = new List<int>();
@@ -77,9 +77,12 @@ public static class ScoreLayout
         for (int v = 0; v < verseStarts.Count; v++)
         {
             int from = verseStarts[v], to = v + 1 < verseStarts.Count ? verseStarts[v + 1] : measures.Count;
-            if (from >= to) continue;
-            var tokens = Tokens(measures, from, to);
-            if (tokens.Count == 0) continue;
+            var tokens = from < to ? Tokens(measures, from, to) : [];
+            if (tokens.Count == 0)
+            {
+                warnings.Add($"Verse pass {v + 1} has nothing to draw (no note or rest): it has no slide.");
+                continue;
+            }
             var sung = Enumerable.Range(0, tokens.Count).Where(i => tokens[i].Text is not null).ToList();
             var prefix = new double[tokens.Count + 1];
             for (int i = 0; i < tokens.Count; i++)
@@ -200,7 +203,7 @@ public static class ScoreLayout
                     passLines.Add((starts[l], l + 1 < starts.Count ? starts[l + 1] : b, marked ? p : passLines.Count, l == 0 && (p == 0 || slideAfter.Contains(p))));
             }
 
-            verseSlides.Add(slide + 1);
+            verseSlides.Add(new VerseSlide(v + 1, slide + 1));
             for (int s0 = 0; s0 < passLines.Count;)
             {
                 int s1 = s0 + 1;

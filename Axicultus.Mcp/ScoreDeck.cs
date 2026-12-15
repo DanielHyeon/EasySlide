@@ -13,7 +13,7 @@ namespace Axicultus.Mcp;
 /// hold over several notes).</summary>
 public sealed record VerseLyrics(string Verse, int Syllables, string Text, IReadOnlyList<string>? Unmatched);
 
-/// <summary>Verse pass k starts on this slide.</summary>
+/// <summary>Verse pass Verse starts on this slide; a pass with nothing to draw has no entry (and a warning).</summary>
 public sealed record VerseSlide(int Verse, int Slide);
 
 /// <summary>A line of a slide: its lyrics and where it starts, e.g. "bar 7 (folded 7), 3/2 quarter notes in" for a line
@@ -137,42 +137,49 @@ public static class ScoreDeck
             ScoreSlides.ExportPages(pages, pptx, token);
             background.ApplyTo(pptx);
 
-            // Only now, with everything made, does the data root get its folder; File.Copy never overwrites.
+            // Only now, with everything made, does the data root get its folder; File.Copy never overwrites. A folder left
+            // without its deck.json is removed again (the original error goes out; a failed delete is only logged).
             var (id, folder) = NewFolder(root);
-            string pptxOut = Path.Combine(folder, fileName);
-            File.Copy(pptx, pptxOut, overwrite: false);
-            string xmlOut = Path.Combine(folder, "score" + Path.GetExtension(musicXmlPath).ToLowerInvariant());
-            // The bytes checked, unfolded and drawn are the bytes kept and hashed (the file may change meanwhile).
-            using (var stream = new FileStream(xmlOut, FileMode.CreateNew)) stream.Write(score.Bytes!);
-            string unfoldedOut = Path.Combine(folder, "score-unfolded.musicxml");
-            File.Copy(real, unfoldedOut, overwrite: false);
-            var slides = new List<string>();
-            for (int i = 0; i < pages.Length; i++)
+            bool kept = false;
+            try
             {
-                string slide = Path.Combine(folder, $"slide-{i + 1}.png");
-                File.Copy(pages[i], slide, overwrite: false);
-                slides.Add(slide);
+                string pptxOut = Path.Combine(folder, fileName);
+                File.Copy(pptx, pptxOut, overwrite: false);
+                string xmlOut = Path.Combine(folder, "score" + Path.GetExtension(musicXmlPath).ToLowerInvariant());
+                // The bytes checked, unfolded and drawn are the bytes kept and hashed (the file may change meanwhile).
+                using (var stream = new FileStream(xmlOut, FileMode.CreateNew)) stream.Write(score.Bytes!);
+                string unfoldedOut = Path.Combine(folder, "score-unfolded.musicxml");
+                File.Copy(real, unfoldedOut, overwrite: false);
+                var slides = new List<string>();
+                for (int i = 0; i < pages.Length; i++)
+                {
+                    string slide = Path.Combine(folder, $"slide-{i + 1}.png");
+                    File.Copy(pages[i], slide, overwrite: false);
+                    slides.Add(slide);
+                }
+                // The deck keeps a copy of its background, so score_deck_get can show the slides as they look.
+                if (background.Bytes is { } bytes) File.WriteAllBytes(Path.Combine(folder, "background" + background.Extension), bytes);
+                var verses = plan.VerseSlides;
+                string sourceSha = ScoreCheck.Sha(score.Bytes!);
+                var result = new ScoreDeckResult(id, folder, pptxOut, xmlOut, unfoldedOut, slides, fileName, job, score.Title, background.Picture, background.Note, background.Picture is null ? null : background.Wash, lyrics,
+                    score.Measures.Count, drawn.Measures.Count, unfolded.FoldedBars, drawn.Measures.Select(m => m.Notes.Count(n => !n.IsRest && !n.Chord)).ToList(),
+                    unfolded.Order, verses, Lyrics(drawn, unfolded.VerseStarts, unfolded.FoldedBars), Lines(plan, unfolded.FoldedBars), plan.Splits,
+                    warnings, ScoreCheck.Describe(root, sourceSha) ?? ScoreCheck.None, MorePictures(id, slides.Count))
+                { OrderFrom = unfolded.OrderGiven ? OrderFromCaller : OrderFromMarks, NeverSung = unfolded.NeverSung };
+                var manifest = new
+                {
+                    result.Id, Created = DateTimeOffset.Now, result.Job, result.FileName, result.Title, Source = Path.GetFullPath(musicXmlPath),
+                    SourceSha256 = sourceSha, result.Check, Unfolded = Path.GetFileName(unfoldedOut),
+                    result.Background, result.BackgroundNote, result.BackgroundWash, result.LyricDrawing, result.FoldedMeasures, result.Measures, Slides = slides.Count,
+                    result.OrderFrom, result.NeverSung, result.Order, result.Verses,
+                    result.Lines, result.PhraseSplits, result.Warnings
+                };
+                using (var stream = new FileStream(Path.Combine(folder, "deck.json"), FileMode.CreateNew))
+                    JsonSerializer.Serialize(stream, manifest, ReadTools.Json);
+                kept = true;
+                return (result, slides.Take(PictureAnswer.MaxPictures).Select(s => Preview(File.ReadAllBytes(s), background)).ToList());
             }
-            // The deck keeps a copy of its background, so score_deck_get can show the slides as they look.
-            if (background.Bytes is { } bytes) File.WriteAllBytes(Path.Combine(folder, "background" + background.Extension), bytes);
-            var verses = plan.VerseSlides.Select((slide, k) => new VerseSlide(k + 1, slide)).ToList();
-            string sourceSha = ScoreCheck.Sha(score.Bytes!);
-            var result = new ScoreDeckResult(id, folder, pptxOut, xmlOut, unfoldedOut, slides, fileName, job, score.Title, background.Picture, background.Note, background.Picture is null ? null : background.Wash, lyrics,
-                score.Measures.Count, drawn.Measures.Count, unfolded.FoldedBars, drawn.Measures.Select(m => m.Notes.Count(n => !n.IsRest && !n.Chord)).ToList(),
-                unfolded.Order, verses, Lyrics(drawn, unfolded.VerseStarts, unfolded.FoldedBars), Lines(plan, unfolded.FoldedBars), plan.Splits,
-                warnings, ScoreCheck.Describe(root, sourceSha) ?? ScoreCheck.None, MorePictures(id, slides.Count))
-            { OrderFrom = unfolded.OrderGiven ? OrderFromCaller : OrderFromMarks, NeverSung = unfolded.NeverSung };
-            var manifest = new
-            {
-                result.Id, Created = DateTimeOffset.Now, result.Job, result.FileName, result.Title, Source = Path.GetFullPath(musicXmlPath),
-                SourceSha256 = sourceSha, result.Check, Unfolded = Path.GetFileName(unfoldedOut),
-                result.Background, result.BackgroundNote, result.BackgroundWash, result.LyricDrawing, result.FoldedMeasures, result.Measures, Slides = slides.Count,
-                result.OrderFrom, result.NeverSung, result.Order, result.Verses,
-                result.Lines, result.PhraseSplits, result.Warnings
-            };
-            using (var stream = new FileStream(Path.Combine(folder, "deck.json"), FileMode.CreateNew))
-                JsonSerializer.Serialize(stream, manifest, ReadTools.Json);
-            return (result, slides.Take(PictureAnswer.MaxPictures).Select(s => Preview(File.ReadAllBytes(s), background)).ToList());
+            finally { if (!kept) HomrReader.DeleteFolder(folder); }
         }
         finally { HomrReader.DeleteFolder(work.FullName); }
     }

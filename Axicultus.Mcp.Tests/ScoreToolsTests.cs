@@ -438,6 +438,50 @@ public class ScoreCheckTests
         Assert.Equal([record], Directory.GetFiles(root.Path, "*", SearchOption.AllDirectories));
     }
 
+    // The annotations say what the tools do: each score tool that can run without MuseScore is called, and one that wrote
+    // into the data root must not be declared read-only (nor one that wrote nothing declared otherwise). score_deck_create
+    // always makes a new folder. score_compare called again with the same input leaves the same one record, but for its time.
+    [Fact]
+    public async Task AScoreToolThatWritesIntoTheDataRootIsNotDeclaredReadOnly()
+    {
+        using var folder = new TempFolder();
+        var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
+        string engine = Path.Combine(folder.Path, "engine");
+        string xml = folder.File("song.musicxml", Scores.Xml("4/4", Melody));
+        string png = Picture(folder, "score.png", engine, Melody);
+        string deck = Directory.CreateDirectory(Path.Combine(ScoreDeck.ScoresFolder(root), "20261215-093000-abcdef")).FullName;
+        File.WriteAllText(Path.Combine(deck, "deck.json"), """{ "id": "20261215-093000-abcdef" }""");
+        File.WriteAllBytes(Path.Combine(deck, "slide-1.png"), ScoreDeckStoreTests.Png(40, 20, 0, 255));
+        var tools = new ScoreTools(root, Scores.Jobs(root)) { HomrFolder = engine, FindMuseScore = () => null };
+        var declared = typeof(ScoreTools).GetMethods()
+            .Select(m => System.Reflection.CustomAttributeExtensions.GetCustomAttribute<ModelContextProtocol.Server.McpServerToolAttribute>(m))
+            .OfType<ModelContextProtocol.Server.McpServerToolAttribute>().ToDictionary(a => a.Name!);
+        string Files() => string.Join("\n", Directory.GetFiles(root.Path, "*", SearchOption.AllDirectories).Order().Select(f => f + " " + Sha(f)));
+
+        var calls = new Dictionary<string, Func<Task>>
+        {
+            ["score_read"] = () => tools.ScoreRead(png, default),
+            ["score_compare"] = () => tools.ScoreCompare(xml, png, default),
+            ["score_deck_get"] = () => tools.ScoreDeckGet("20261215-093000-abcdef"),
+        };
+        Assert.Equal(declared.Keys.Order(), calls.Keys.Append("score_deck_create").Order());
+        foreach (var (name, call) in calls)
+        {
+            string before = Files();
+            await call();
+            Assert.Equal((name, before == Files()), (name, declared[name].ReadOnly));
+        }
+        Assert.False(declared["score_deck_create"].ReadOnly);
+
+        string record = Path.Combine(ScoreCheck.Folder(root), Sha(xml) + ".json");
+        ScoreCheckRecord Kept() => System.Text.Json.JsonSerializer.Deserialize<ScoreCheckRecord>(File.ReadAllText(record), ReadTools.Json)! with { Checked = default };
+        var first = Kept();
+        await tools.ScoreCompare(xml, png, default);
+        Assert.Equal(first, Kept());
+        Assert.Equal([record], Directory.GetFiles(ScoreCheck.Folder(root)));
+        Assert.True(declared["score_compare"].Idempotent);
+    }
+
     [Fact]
     public async Task WithNoDataRootToWriteToTheCompareSaysItWasNotRecorded()
     {
