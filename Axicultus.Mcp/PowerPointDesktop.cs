@@ -24,7 +24,7 @@ public sealed record PowerPointJobResult(IReadOnlyList<ShrinkTarget>? Overflowin
 internal sealed record HelperLine(int? PowerPoint = null, PowerPointJobResult? Done = null, string? Refused = null, string? Failed = null, string? Ended = null);
 
 /// <summary>
-/// The server's PowerPoint on a private desktop (design.md "서버의 PowerPoint는 보이지 않는 데스크톱에서 돈다"): for each job the
+/// The server's PowerPoint on a private desktop (design.md, the section on the hidden desktop): for each job the
 /// server makes a desktop nobody sees (CreateDesktop), starts its own exe there with <see cref="HelperArgument"/> and hands
 /// it the job as one JSON line on standard input; the helper runs the job with a PowerPoint of its own (COM gives a client on
 /// another desktop a new PowerPoint, and no program on the operator's desktop can reach that one) and answers with JSON
@@ -99,7 +99,7 @@ public sealed partial class PowerPointHost
     };
 
     // The helper's answer to a request line, or null and why the job falls back to the normal desktop (tests send raw lines).
-    // Before the helper has said which PowerPoint it got, the desktop's processes decide (design.md, 검토 뒤 정한 규칙): no
+    // Before the helper has said which PowerPoint it got, the desktop's processes decide (design.md, the rules set after the adversarial review): no
     // PowerPoint came up there, the job falls back; one did, it is ended and the answer is a failure.
     internal PowerPointJobResult? OnDesktop(string request, out string? fallback)
     {
@@ -244,9 +244,11 @@ public sealed partial class PowerPointHost
 
     // Waits for the helper to end; past the wait, ends it and its PowerPoint. A helper that ended without its end line
     // (killed, an error it did not catch) leaves its PowerPoint: that is ended too. Then closes the desktop and lets the next
-    // call in.
+    // call in. It often runs on a thread of its own after the answer, where an exception would end the server: a failure is
+    // written to the log, and the desktop, the helper's process and the next call are let go all the same.
     private void Finish(Process helper, BlockingCollection<string>? lines, IntPtr desktop, int[] before, bool cleaned, TimeSpan wait, StringBuilder log)
     {
+        bool closed = false;
         try
         {
             var waited = Stopwatch.StartNew();
@@ -264,12 +266,25 @@ public sealed partial class PowerPointHost
                     log.Append("; the helper: ").Append(ended);
                 }
             if (!endLine && !cleaned) log.Append("; the helper ended without its end line: ").Append(EndOnDesktop(helper, desktop, before).Log);
+            closed = true;
             log.Append(CloseDesktop(desktop) ? "; desktop closed" : $"; desktop not closed (error {Marshal.GetLastPInvokeError()})");
-            helper.Dispose();
-            LastEnd = log.ToString();
-            Console.Error.WriteLine($"Axicultus.Mcp: PowerPoint on a private desktop: {LastEnd}");
         }
-        finally { one.Release(); }
+        catch (Exception ex)
+        {
+            log.Append("; the end of the call failed: ").Append(ex.GetType().Name).Append(": ").Append(ex.Message);
+        }
+        finally
+        {
+            try
+            {
+                if (!closed) log.Append(CloseDesktop(desktop) ? "; desktop closed" : $"; desktop not closed (error {Marshal.GetLastPInvokeError()})");
+                helper.Dispose(); // its pipe readers stop quietly (ReadLines)
+                LastEnd = log.ToString();
+                Console.Error.WriteLine($"Axicultus.Mcp: PowerPoint on a private desktop: {LastEnd}");
+            }
+            catch (Exception ex) { Console.Error.WriteLine($"Axicultus.Mcp: ending a PowerPoint helper failed: {ex}"); }
+            finally { one.Release(); }
+        }
     }
 
     private static HelperLine? Deserialize(string line)
@@ -348,7 +363,7 @@ public sealed partial class PowerPointHost
     internal static int[] ToEnd(IEnumerable<int> running, IReadOnlyCollection<int> before, Func<int, bool> forAutomation, IReadOnlySet<int> onDesktop) =>
         [.. running.Where(pid => !before.Contains(pid) && onDesktop.Contains(pid) && forAutomation(pid))];
 
-    /// <summary>The leftovers of servers that died (design.md "남은 것 치우기"): on each desktop of this window station whose name
+    /// <summary>The leftovers of servers that died (design.md, the sweep of leftovers): on each desktop of this window station whose name
     /// is the prefix and a server's process id that no longer runs, the automation PowerPoints with windows there are ended
     /// by id. A desktop of a server that runs is not touched. What was ended, for the log.</summary>
     internal static string Sweep()
@@ -386,21 +401,34 @@ public sealed partial class PowerPointHost
         catch (InvalidOperationException) { return false; }
     }
 
+    // The helper's two output pipes are read on threads of their own. Finish disposes the helper's process, and with it these
+    // readers, while a thread may still read: a process the helper left can hold the pipes open for any time, so the threads
+    // are not waited for; they stop quietly when their reader is disposed. No exception may leave them: on a thread of its own
+    // it would end the server (code review of package 3).
     private static BlockingCollection<string> ReadLines(Process helper)
     {
         var lines = new BlockingCollection<string>();
+        StreamReader output = helper.StandardOutput, error = helper.StandardError; // the process object itself is disposed too
         new Thread(() =>
         {
-            try { for (string? line; (line = helper.StandardOutput.ReadLine()) is not null;) lines.Add(line); }
-            catch (IOException) { }
+            try { for (string? line; (line = output.ReadLine()) is not null;) lines.Add(line); }
+            catch (Exception ex) { ReaderStopped("output", ex); }
             finally { lines.CompleteAdding(); }
         }) { IsBackground = true, Name = "Axicultus.Mcp PowerPoint helper output" }.Start();
         new Thread(() =>
         {
-            try { for (string? line; (line = helper.StandardError.ReadLine()) is not null;) Console.Error.WriteLine($"Axicultus.Mcp PowerPoint helper: {line}"); }
-            catch (IOException) { }
+            try { for (string? line; (line = error.ReadLine()) is not null;) Console.Error.WriteLine($"Axicultus.Mcp PowerPoint helper: {line}"); }
+            catch (Exception ex) { ReaderStopped("error output", ex); }
         }) { IsBackground = true, Name = "Axicultus.Mcp PowerPoint helper log" }.Start();
         return lines;
+    }
+
+    // A closed pipe or a disposed reader is the normal end; anything else is written to the log.
+    private static void ReaderStopped(string which, Exception ex)
+    {
+        if (ex is IOException or ObjectDisposedException) return;
+        try { Console.Error.WriteLine($"Axicultus.Mcp: reading the PowerPoint helper's {which} stopped: {ex.GetType().Name}: {ex.Message}"); }
+        catch (Exception) { } // nothing more to do on this thread
     }
 
     // --- the helper ---
