@@ -120,7 +120,7 @@ internal static class Program
             ];
             try
             {
-                var (edited, readBack, _) = PptxEditor.Edit(copy, bytes, operations, new ShrinkRefitUnavailable());
+                var (edited, readBack, _, _) = PptxEditor.Edit(copy, bytes, operations, new ShrinkRefitUnavailable());
                 string path = Path.Combine(Path.GetDirectoryName(copy)!, "edited.pptx");
                 File.WriteAllBytes(path, edited);
                 return Deck("edited", path, readBack, [MarkerA, MarkerB],
@@ -184,7 +184,7 @@ internal static class Program
         if (shape is null) return null;
         string words = string.Join(" ", Enumerable.Repeat("주의 말씀은 내 발에 등이요 내 길에 빛이니이다", 12));
         PptxOperation[] operations = [new("set_text", slide.Number, shape.Id, Paragraphs(MarkerC, words, words))];
-        var (edited, readBack, fits) = PptxEditor.Edit(copy, File.ReadAllBytes(copy), operations, new PowerPointRefit(host));
+        var (edited, readBack, fits, _) = PptxEditor.Edit(copy, File.ReadAllBytes(copy), operations, new PowerPointRefit(host));
         string path = Path.Combine(Path.GetDirectoryName(copy)!, "refit.pptx");
         File.WriteAllBytes(path, edited);
         var deck = Deck("refit", path, readBack, [MarkerC], $"set_text slide {slide.Number} box {shape.Id} ('{shape.Name}', shrink text on overflow), refitted by PowerPoint");

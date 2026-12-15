@@ -35,6 +35,18 @@ public static class TestDecks
         """<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="ko-KR" altLang="en-US" sz="2800"><a:solidFill><a:prstClr val="white"/></a:solidFill><a:latin typeface="맑은 고딕"/><a:ea typeface="맑은 고딕"/></a:rPr><a:t>예 배</a:t></a:r></a:p>""",
         """<a:solidFill><a:srgbClr val="C00000"/></a:solidFill><a:ln w="28575"><a:solidFill><a:schemeClr val="bg1"/></a:solidFill></a:ln>""");
 
+    // News: shaped like the hand-made news box (full width, 360000 side insets, shrink on overflow, 150% line spacing): a
+    // 48 pt title behind a Wingdings bullet hung at marL 685800 / indent -685800, then a 44 pt body paragraph with no marL.
+    // Dark text on the white slide, the title blue behind a red bullet, so a picture of the slide shows where the letters start.
+    public static readonly string News = $"""
+        <p:sp><p:nvSpPr><p:cNvPr id="3" name="TextBox 2"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>
+          <p:spPr><a:xfrm><a:off x="0" y="1260000"/><a:ext cx="12192000" cy="5598000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>
+          <p:txBody><a:bodyPr wrap="square" lIns="360000" tIns="0" rIns="360000" bIns="0" rtlCol="0"><a:normAutofit/></a:bodyPr><a:lstStyle/>
+            <a:p><a:pPr marL="685800" indent="-685800" eaLnBrk="1" latinLnBrk="1" hangingPunct="1"><a:lnSpc><a:spcPct val="150000"/></a:lnSpc><a:buClr><a:srgbClr val="FF0000"/></a:buClr><a:buFont typeface="Wingdings" pitchFamily="2" charset="2"/><a:buChar char="ü"/></a:pPr><a:r><a:rPr lang="ko-KR" altLang="en-US" sz="4800" dirty="0"><a:solidFill><a:srgbClr val="0000C0"/></a:solidFill>{Daum}</a:rPr><a:t>소식 제목</a:t></a:r></a:p>
+            <a:p><a:pPr eaLnBrk="1" latinLnBrk="1" hangingPunct="1"><a:lnSpc><a:spcPct val="150000"/></a:lnSpc></a:pPr><a:r><a:rPr lang="ko-KR" altLang="en-US" sz="4400" dirty="0"><a:solidFill><a:srgbClr val="000000"/></a:solidFill>{Daum}</a:rPr><a:t>    소식 본문</a:t></a:r><a:endParaRPr lang="ko-KR" altLang="en-US" sz="4400" dirty="0"><a:solidFill><a:srgbClr val="000000"/></a:solidFill>{Daum}</a:endParaRPr></a:p>
+          </p:txBody></p:sp>
+        """;
+
     public static readonly string Picture = """
         <p:pic><p:nvPicPr><p:cNvPr id="7" name="그림 6"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>
           <p:blipFill><a:blip r:embed="rIdImg"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>

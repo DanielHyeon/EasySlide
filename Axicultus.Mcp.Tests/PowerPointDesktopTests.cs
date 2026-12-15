@@ -272,7 +272,7 @@ public class PowerPointDesktopTests
         using var folder = new TempFolder();
         string deck = folder.File("deck.pptx");
         // 119 slides (drawn in about 12 s, measured 0.1 s a slide): the limit falls in the middle of the drawing.
-        var (longer, _, _) = PptxEditor.Edit(deck, File.ReadAllBytes(PowerPointTests.RealSermon),
+        var (longer, _, _, _) = PptxEditor.Edit(deck, File.ReadAllBytes(PowerPointTests.RealSermon),
             [.. Enumerable.Repeat(new PptxOperation("duplicate_slide", 1, After: 1), 100)], new ShrinkRefitUnavailable());
         File.WriteAllBytes(deck, longer);
         var host = new PowerPointHost(() => false, limit: TimeSpan.FromSeconds(4), privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());

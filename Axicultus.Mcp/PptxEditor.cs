@@ -13,16 +13,23 @@ namespace Axicultus.Mcp;
 /// One pptx_edit operation. Op set_text: Slide, ShapeId, Paragraphs (each a string, or an array of segments
 /// {"text", "likeRun"} for a paragraph whose runs differ in format). duplicate_slide: Slide, After (0 = before the first).
 /// delete_slide: Slide. move_slide: Slide, To. Slide numbers count from 1 as they are after the operations before.
+/// set_text options, only when given: BodyUnderFirst puts paragraphs 2 on at the first paragraph's marL with indent 0
+/// (refused when the first has no marL written); KeepWords writes latinLnBrk="0" on every paragraph (no wrap inside a word).
 /// </summary>
-public sealed record PptxOperation(string Op, int? Slide = null, uint? ShapeId = null, JsonElement[]? Paragraphs = null, int? After = null, int? To = null);
+public sealed record PptxOperation(string Op, int? Slide = null, uint? ShapeId = null, JsonElement[]? Paragraphs = null, int? After = null, int? To = null,
+    bool? BodyUnderFirst = null, bool? KeepWords = null);
 
 public sealed record ShapeText(uint Id, string Name, IReadOnlyList<string> Paragraphs);
 
 public sealed record SlideText(int Number, IReadOnlyList<ShapeText> Shapes);
 
+/// <summary>The set_text options applied to one shape (slide number as the deck is after the edit), each as what was written.</summary>
+public sealed record TextOptions(int Slide, uint ShapeId, IReadOnlyList<string> Applied);
+
 /// <summary>The deck as read back from the saved bytes. Refitted: the shrink values PowerPoint computed for the boxes
-/// whose text changed.</summary>
-public sealed record PptxEditResult(string Path, string Job, int SlideCount, IReadOnlyList<SlideText> Slides, IReadOnlyList<ShrinkFit>? Refitted);
+/// whose text changed. Options: for which shape which set_text option was applied (null when none was asked).</summary>
+public sealed record PptxEditResult(string Path, string Job, int SlideCount, IReadOnlyList<SlideText> Slides, IReadOnlyList<ShrinkFit>? Refitted,
+    IReadOnlyList<TextOptions>? Options = null);
 
 /// <summary>
 /// pptx_edit without PowerPoint (Open XML SDK). Every operation runs on a copy in memory; the copy is checked (theme,
@@ -42,6 +49,7 @@ public static class PptxEditor
         public bool StructureChanged { get; set; }
         public Dictionary<(SlidePart Slide, uint Shape), List<string>> Expected { get; } = [];
         public Dictionary<(SlidePart Slide, uint Shape), string> Shrink { get; } = [];
+        public Dictionary<(SlidePart Slide, uint Shape), List<string>> Options { get; } = [];
 
         public SlidePart At(int? number, string field = "slide")
         {
@@ -53,13 +61,14 @@ public static class PptxEditor
         public int NumberOf(SlidePart part) => Ids.FindIndex(id => id.RelationshipId?.Value == Presentation.GetIdOfPart(part)) + 1;
     }
 
-    public static (byte[] Bytes, PptxDocument ReadBack, IReadOnlyList<ShrinkFit>? Refitted) Edit(string path, byte[] original, IReadOnlyList<PptxOperation> operations, IShrinkRefit refit)
+    public static (byte[] Bytes, PptxDocument ReadBack, IReadOnlyList<ShrinkFit>? Refitted, IReadOnlyList<TextOptions>? Options) Edit(string path, byte[] original, IReadOnlyList<PptxOperation> operations, IShrinkRefit refit)
     {
         if (operations.Count == 0) throw new McpException("No operations given.");
         PptxReader.CheckPartSizes(original);
         var untouched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var expected = new List<(int Slide, uint Shape, List<string> Texts)>();
         var shrink = new List<ShrinkTarget>();
+        var options = new List<TextOptions>();
         int slideCount;
         byte[] bytes;
         using (var stream = new MemoryStream())
@@ -88,6 +97,9 @@ public static class PptxEditor
                 foreach (var ((part, shape), texts) in session.Expected.Where(e => live.Contains(e.Key.Slide)))
                     expected.Add((session.NumberOf(part), shape, texts));
                 shrink.AddRange(session.Shrink.Where(s => live.Contains(s.Key.Slide)).Select(s => new ShrinkTarget(session.NumberOf(s.Key.Slide), s.Key.Shape, s.Value)));
+                options.AddRange(session.Options.Where(o => live.Contains(o.Key.Slide))
+                    .Select(o => new TextOptions(session.NumberOf(o.Key.Slide), o.Key.Shape, o.Value))
+                    .OrderBy(o => o.Slide).ThenBy(o => o.ShapeId));
                 slideCount = live.Count;
             }
             bytes = stream.ToArray();
@@ -100,7 +112,7 @@ public static class PptxEditor
             bytes = WriteFits(bytes, fits);
         }
         var readBack = Check(path, original, bytes, untouched, expected, slideCount);
-        return (bytes, readBack, fits);
+        return (bytes, readBack, fits, options.Count > 0 ? options : null);
     }
 
     private static string Entry(Uri uri) => uri.OriginalString.TrimStart('/');
@@ -158,6 +170,7 @@ public static class PptxEditor
         session.Dirty.Remove(part);
         foreach (var key in session.Expected.Keys.Where(k => k.Slide == part).ToList()) session.Expected.Remove(key);
         foreach (var key in session.Shrink.Keys.Where(k => k.Slide == part).ToList()) session.Shrink.Remove(key);
+        foreach (var key in session.Options.Keys.Where(k => k.Slide == part).ToList()) session.Options.Remove(key);
         if (part.NotesSlidePart is { } notes) part.DeletePart(notes);
         session.Presentation.DeletePart(part);
     }
@@ -193,6 +206,7 @@ public static class PptxEditor
         foreach (var (shapeId, texts) in Texts(source)) session.Expected[(copy, shapeId)] = texts;
         // A box whose text changed earlier in the call has its stale fit removed; the copy's needs PowerPoint's new fit too.
         foreach (var ((slide, shapeId), autofit) in session.Shrink.Where(s => s.Key.Slide == source).ToList()) session.Shrink[(copy, shapeId)] = autofit;
+        foreach (var ((slide, shapeId), applied) in session.Options.Where(s => s.Key.Slide == source).ToList()) session.Options[(copy, shapeId)] = applied;
 
         uint id = Math.Max(255u, ids.Max(i => i.Id?.Value ?? 0)) + 1;
         var slideId = new P.SlideId { Id = id, RelationshipId = session.Presentation.GetIdOfPart(copy) };
@@ -256,6 +270,7 @@ public static class PptxEditor
             built.Add(paragraph);
             texts.Add(text);
         }
+        var applied = ApplyOptions(op, built, where);
         body.RemoveAllChildren<A.Paragraph>();
         foreach (var paragraph in built) body.Append(paragraph);
 
@@ -277,6 +292,35 @@ public static class PptxEditor
         }
         session.Dirty.Add(part);
         session.Expected[(part, shapeId)] = texts;
+        if (applied.Count > 0) session.Options[(part, shapeId)] = applied;
+        else session.Options.Remove((part, shapeId));
+    }
+
+    // The set_text options, on the paragraphs as built from their templates. Only the attributes named change; a paragraph
+    // without pPr gets one as its first child (where a:pPr belongs). The SDK writes attributes in schema order.
+    private static List<string> ApplyOptions(PptxOperation op, List<A.Paragraph> built, string where)
+    {
+        var applied = new List<string>();
+        static A.ParagraphProperties Own(A.Paragraph p) => p.ParagraphProperties ?? p.PrependChild(new A.ParagraphProperties());
+        if (op.BodyUnderFirst == true)
+        {
+            // The marL written on the first paragraph; an inherited one (list style, layout, master) is not guessed.
+            if (built[0].ParagraphProperties?.LeftMargin?.Value is not int marL)
+                throw new McpException($"{where}: bodyUnderFirst needs a marL written on the first paragraph, and it has none; the server does not guess an inherited one.");
+            foreach (var paragraph in built.Skip(1))
+            {
+                var pPr = Own(paragraph);
+                pPr.LeftMargin = marL;
+                pPr.Indent = 0;
+            }
+            applied.Add(built.Count > 1 ? $"bodyUnderFirst: paragraphs 2-{built.Count} marL {marL}, indent 0" : "bodyUnderFirst: no paragraph after the first");
+        }
+        if (op.KeepWords == true)
+        {
+            foreach (var paragraph in built) Own(paragraph).LatinLineBreak = false;
+            applied.Add(built.Count > 1 ? $"keepWords: paragraphs 1-{built.Count} latinLnBrk 0" : "keepWords: paragraph 1 latinLnBrk 0");
+        }
+        return applied;
     }
 
     // A paragraph like the template: its pPr, each segment in the rPr of the run it names, its endParaRPr, all copied as

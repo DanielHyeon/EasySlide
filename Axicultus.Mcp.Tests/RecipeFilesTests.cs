@@ -138,6 +138,25 @@ public sealed class RecipeFilesTests
     // The rehearsal copy (tools\AxicultusMcp\New-RehearsalCopy.ps1) fills each recipe's editableFiles from its own list of
     // files; that list and the files a recipe names in its section 3 must be the same, or a rehearsal refuses an edit the
     // recipe asks for (or allows one it does not).
+    // A set_text option a recipe writes ("name": true) is a field of the operation as pptx_edit takes it (camelCase); the
+    // Sunday recipe asks for both on the news box and keepWords on the sermon slides, and the rules they replaced are gone.
+    [Fact]
+    public void TheSetTextOptionsTheRecipesWriteAreFieldsOfTheOperation()
+    {
+        var fields = typeof(PptxOperation).GetProperties().Select(p => char.ToLowerInvariant(p.Name[0]) + p.Name[1..]).ToHashSet();
+        foreach (string list in Lists)
+        {
+            string markdown = File.ReadAllText(Path.Combine(RepoRecipes(), list + ".md"));
+            Assert.All(Regex.Matches(markdown, "\"([A-Za-z]+)\": (?:true|false)").Select(m => m.Groups[1].Value),
+                name => Assert.True(fields.Contains(name), $"{list}.md writes the option \"{name}\", which set_text does not take."));
+        }
+        string sunday = File.ReadAllText(Path.Combine(RepoRecipes(), "01.주일예배.md"));
+        Assert.Contains("\"bodyUnderFirst\": true, \"keepWords\": true", sunday);
+        Assert.Contains("\"keepWords\": true}", sunday);
+        Assert.DoesNotContain("줄바꿈을 더하지 않는다", sunday);
+        Assert.DoesNotContain("에이전트가 아는 원제를 스스로 써 넣지 않는다", sunday);
+    }
+
     [Fact]
     public void TheRehearsalCopyAllowsExactlyTheFilesEachRecipeNamesInItsSection3()
     {
