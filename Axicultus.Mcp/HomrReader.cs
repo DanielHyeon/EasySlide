@@ -35,7 +35,8 @@ public static class HomrReader
         @"homr\number_recognition\numbers_v1.onnx",
     ];
 
-    private static readonly ConcurrentDictionary<string, ScoreReading> Cache = new(StringComparer.OrdinalIgnoreCase);
+    // Internal: tests put a reading in it to compare without the engine.
+    internal static readonly ConcurrentDictionary<string, ScoreReading> Cache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly SemaphoreSlim OneAtATime = new(1);
 
     /// <summary>Settings key homrFolder in Admin\Mcp\service-prep.json, else %LOCALAPPDATA%\Axicultus\Engines\homr-1.0.0.</summary>

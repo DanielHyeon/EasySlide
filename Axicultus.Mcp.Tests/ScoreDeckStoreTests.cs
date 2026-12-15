@@ -59,6 +59,22 @@ public class ScoreDeckStoreTests
         Assert.Equal(255, Pixel(rest[0], 0, 0)[3]);
     }
 
+    // score_deck_get answers through PictureAnswer, as pptx_render does: eight pictures, long edge at most 1568, a note.
+    [Fact]
+    public async Task ScoreDeckGetShowsEightPicturesAtMost1568LongWithANote()
+    {
+        using var folder = new TempFolder();
+        var root = Deck(folder, 10);
+        byte[] big = Png(2000, 1000, 0, 255);
+        for (int i = 1; i <= 10; i++) File.WriteAllBytes(Path.Combine(ScoreDeck.ScoresFolder(root), Id, $"slide-{i}.png"), big);
+        var answer = await new ScoreTools(root, Scores.Jobs(root)).ScoreDeckGet(Id);
+        var images = answer.Content.OfType<ModelContextProtocol.Protocol.ImageContentBlock>().ToList();
+        Assert.Equal(8, images.Count);
+        Assert.All(images, i => Assert.Equal((1568, 784), (BitmapFrame.Create(new MemoryStream(i.DecodedData.ToArray())).PixelWidth, BitmapFrame.Create(new MemoryStream(i.DecodedData.ToArray())).PixelHeight)));
+        string text = ((ModelContextProtocol.Protocol.TextContentBlock)answer.Content[0]).Text;
+        Assert.Contains("10 pictures were made; this answer shows the first 8. Call score_deck_get with id", text);
+    }
+
     [Theory]
     [InlineData(@"..\..\x", null)]
     [InlineData("20261215-093000-000000", null)]

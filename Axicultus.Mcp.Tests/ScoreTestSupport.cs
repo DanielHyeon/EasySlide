@@ -122,6 +122,13 @@ public static class Scores
         return document.ToString();
     }
 
+    /// <summary>The JobStore the score tools take, with an on-air mark of the test's own name (never a real app's).</summary>
+    public static JobStore Jobs(DataRoot root, string? markName = null)
+    {
+        string mark = markName ?? @"Local\Axicultus.ShowOnAir.test-" + Guid.NewGuid().ToString("N");
+        return new JobStore(root, () => Axicultus.Module.OnAirMark.Exists(mark));
+    }
+
     public static ScoreReading Reading(string xml) =>
         new(@"C:\x\score.png", "sha", "engine", 1, false, 0, [], [], null) { Score = Parse(xml) };
 

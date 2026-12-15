@@ -130,9 +130,12 @@ public sealed class JobStore
     /// <summary>The job of the running tool (as <see cref="JobOf"/>), remembered for its log line.</summary>
     public string UseJob(string? job) => runJob = JobOf(job);
 
+    /// <summary>Whether a show is on air now (the apps' on-air mark; a test's own mark in tests).</summary>
+    public bool OnAir() => onAir();
+
     public void RefuseOnAir()
     {
-        if (onAir())
+        if (OnAir())
             throw new McpException("A show is on air (Axicultuss or Axicultus has its output on), so nothing is changed now. " +
                                    "Try again after the show has ended.");
     }
@@ -293,7 +296,8 @@ public sealed class JobStore
     }
 
     /// <summary>At the first change of a server run: job folders and downloads (the quarantine) older than
-    /// backupDays (settings, default 90) are deleted. Drawn scores (Admin\Mcp\scores) are kept: they are drawn again from.</summary>
+    /// backupDays (settings, default 90) are deleted. Drawn scores (Admin\Mcp\scores) and their check records
+    /// (Admin\Mcp\scores\checks) are kept: they are drawn again from.</summary>
     private void PurgeOld()
     {
         if (purged) return;

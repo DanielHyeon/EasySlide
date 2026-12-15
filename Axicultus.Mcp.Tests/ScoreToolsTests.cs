@@ -128,7 +128,7 @@ public class ScoreToolsTests
         using var folder = new TempFolder();
         string xml = folder.File("song.musicxml", Scores.Xml("4/4", "C4:w", "D4:w", "E4:h F4:q", "G4:w"));
         var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
-        var tools = new ScoreTools(root) { FindMuseScore = () => throw new InvalidOperationException("MuseScore must not be looked for") };
+        var tools = new ScoreTools(root, Scores.Jobs(root)) { FindMuseScore = () => throw new InvalidOperationException("MuseScore must not be looked for") };
         var error = await Assert.ThrowsAsync<McpException>(() => tools.ScoreDeckCreate(xml, "곡 (C) 콘티.pptx"));
         Assert.Contains("bar 3 (measure number 3) has 3 quarter notes in 4/4", error.Message);
         Assert.False(Directory.Exists(Path.Combine(root.Path, "Admin")));
@@ -163,7 +163,7 @@ public class ScoreToolsTests
         using var folder = new TempFolder();
         string xml = folder.File("song.musicxml", Scores.Xml("4/4", Melody));
         var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
-        var tools = new ScoreTools(root) { FindMuseScore = () => null };
+        var tools = new ScoreTools(root, Scores.Jobs(root)) { FindMuseScore = () => null };
         var error = await Assert.ThrowsAsync<McpException>(() => tools.ScoreDeckCreate(xml, "곡 (C) 콘티.pptx"));
         Assert.Contains("MuseScore Studio 4 is needed", error.Message);
         Assert.Contains("Nothing was made", error.Message);
@@ -181,7 +181,7 @@ public class ScoreToolsTests
     {
         using var folder = new TempFolder();
         string xml = folder.File("song.musicxml", Scores.Xml("4/4", Melody));
-        var tools = new ScoreTools(new DataRoot(folder.Path)) { FindMuseScore = () => null };
+        var tools = new ScoreTools(new DataRoot(folder.Path), Scores.Jobs(new DataRoot(folder.Path))) { FindMuseScore = () => null };
         var error = await Assert.ThrowsAsync<McpException>(() => tools.ScoreDeckCreate(xml, fileName));
         Assert.Contains("plain .pptx file name", error.Message);
     }
@@ -196,7 +196,7 @@ public class ScoreToolsTests
             .Replace(Scores.DocType, $"<!DOCTYPE score-partwise [ <!ENTITY xxe SYSTEM \"file:///{secret.Replace('\\', '/')}\"> ]>")
             .Replace("<work-title>시험 곡</work-title>", "<work-title>&xxe;</work-title>"));
         var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
-        var tools = new ScoreTools(root) { FindMuseScore = () => null, HomrFolder = Path.Combine(folder.Path, "no-engine") };
+        var tools = new ScoreTools(root, Scores.Jobs(root)) { FindMuseScore = () => null, HomrFolder = Path.Combine(folder.Path, "no-engine") };
         var deck = await Assert.ThrowsAsync<McpException>(() => tools.ScoreDeckCreate(xml, "곡 (C) 콘티.pptx"));
         Assert.Contains("xxe", deck.Message);
         Assert.DoesNotContain("TOP-SECRET", deck.Message);
@@ -211,7 +211,7 @@ public class ScoreToolsTests
     {
         using var folder = new TempFolder();
         string xml = folder.File("big.musicxml", Scores.Xml("4/4", Melody).Replace("</score-partwise>", "<!--" + new string('x', 5 * 1024 * 1024) + "--></score-partwise>"));
-        var tools = new ScoreTools(new DataRoot(folder.Path)) { FindMuseScore = () => null };
+        var tools = new ScoreTools(new DataRoot(folder.Path), Scores.Jobs(new DataRoot(folder.Path))) { FindMuseScore = () => null };
         var error = await Assert.ThrowsAsync<McpException>(() => tools.ScoreDeckCreate(xml, "곡 (C) 콘티.pptx"));
         Assert.Contains("at most 5 MB", error.Message);
     }
@@ -223,7 +223,7 @@ public class ScoreToolsTests
         string png = folder.File("score.png", "a picture");
         string xml = folder.File("song.musicxml", Scores.Xml("4/4", Melody));
         var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
-        var tools = new ScoreTools(root) { HomrFolder = Path.Combine(folder.Path, "homr-1.0.0") };
+        var tools = new ScoreTools(root, Scores.Jobs(root)) { HomrFolder = Path.Combine(folder.Path, "homr-1.0.0") };
         var reading = await tools.ScoreRead(png, default);
         Assert.StartsWith("homr is not installed: there is no ", reading.Problem);
         Assert.Contains("Install-HomrEngine.ps1", reading.Problem);
@@ -231,6 +231,7 @@ public class ScoreToolsTests
         var comparison = await tools.ScoreCompare(xml, png, default);
         Assert.Equal("no independent reading", comparison.Status);
         Assert.StartsWith("homr is not installed", comparison.Problem);
+        Assert.Equal("not recorded: homr gave no reading", comparison.Record);
         Assert.False(Directory.Exists(Path.Combine(root.Path, "Admin")));
     }
 
@@ -276,23 +277,160 @@ public class ScoreToolsTests
     }
 }
 
-/// <summary>The on-air mark is process-wide; this test runs alone.</summary>
-[Collection(ProcessEnvironmentCollection.Name)]
 public class ScoreToolsOnAirTests
 {
+    // The mark has the test's own name, so the test never meets (or makes) a real app's mark on this PC.
     [Fact]
-    public async Task TheScoreToolsAreRefusedWhileAShowIsOnAir()
+    public async Task TheScoreToolsAreRefusedWhileAShowIsOnAirButAStoredDeckCanBeSeen()
     {
         using var folder = new TempFolder();
         string xml = folder.File("song.musicxml", Scores.Xml("4/4", ScoreToolsTests.Melody));
         string png = folder.File("score.png", "a picture");
-        var tools = new ScoreTools(new DataRoot(folder.Path)) { FindMuseScore = () => null, HomrFolder = folder.Path };
-        using (new Mutex(false, @"Local\Axicultus.ShowOnAir"))
+        var root = new DataRoot(folder.Path);
+        string deck = Directory.CreateDirectory(Path.Combine(ScoreDeck.ScoresFolder(root), "20261215-093000-abcdef")).FullName;
+        File.WriteAllText(Path.Combine(deck, "deck.json"), """{ "id": "20261215-093000-abcdef" }""");
+        File.WriteAllBytes(Path.Combine(deck, "slide-1.png"), ScoreDeckStoreTests.Png(40, 20, 0, 255));
+        string mark = @"Local\Axicultus.ShowOnAir.test-" + Guid.NewGuid().ToString("N");
+        var tools = new ScoreTools(root, Scores.Jobs(root, mark)) { FindMuseScore = () => null, HomrFolder = folder.Path };
+        using (Axicultus.Module.OnAirMark.Hold(mark))
         {
             Assert.Contains("on air", (await Assert.ThrowsAsync<McpException>(() => tools.ScoreRead(png, default))).Message);
             Assert.Contains("on air", (await Assert.ThrowsAsync<McpException>(() => tools.ScoreCompare(xml, png, default))).Message);
             Assert.Contains("on air", (await Assert.ThrowsAsync<McpException>(() => tools.ScoreDeckCreate(xml, "곡 (C) 콘티.pptx"))).Message);
+            Assert.Single((await tools.ScoreDeckGet("20261215-093000-abcdef")).Content.OfType<ModelContextProtocol.Protocol.ImageContentBlock>());
         }
         Assert.Equal("no independent reading", (await tools.ScoreCompare(xml, png, default)).Status);
+    }
+}
+
+/// <summary>score_compare's record (Admin\Mcp\scores\checks) and the check a deck gets from it. homr's reading is put in
+/// its cache, so no engine is needed but for the drawn deck (MuseScore).</summary>
+public class ScoreCheckTests
+{
+    private static readonly string[] Melody = ScoreToolsTests.Melody;
+
+    // A picture whose reading homr "already made": the reader finds it in its cache for this engine folder.
+    private static string Picture(TempFolder folder, string name, string engine, string[] readBars)
+    {
+        string png = folder.File(name, "a picture " + Guid.NewGuid());
+        string sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(png)));
+        HomrReader.Cache[sha + "|" + Path.GetFullPath(engine)] = new ScoreReading(png, sha, "test", 1, false, readBars.Length, [], [], null)
+            { Score = Scores.Parse(Scores.Xml("4/4", readBars)) };
+        return png;
+    }
+
+    private static string Sha(string path) => ScoreCheck.Sha(File.ReadAllBytes(path));
+
+    [Fact]
+    public async Task ACompareIsRecordedForTheMusicXmlBytesAndTheNewestReplacesAnOlderOne()
+    {
+        using var folder = new TempFolder();
+        var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
+        string engine = Path.Combine(folder.Path, "engine");
+        string xml = folder.File("song.musicxml", Scores.Xml("4/4", Melody));
+        var tools = new ScoreTools(root, Scores.Jobs(root)) { HomrFolder = engine };
+
+        var first = await tools.ScoreCompare(xml, Picture(folder, "first.png", engine, Melody), default);
+        Assert.Equal("no difference", first.Status);
+        string record = Path.Combine(ScoreCheck.Folder(root), Sha(xml) + ".json");
+        Assert.Equal(record, first.Record);
+        var kept = System.Text.Json.JsonSerializer.Deserialize<ScoreCheckRecord>(File.ReadAllText(record), ReadTools.Json)!;
+        Assert.Equal(("no difference", "first.png", Sha(xml), Path.GetFullPath(xml)), (kept.Status, kept.Picture, kept.MusicXmlSha256, kept.MusicXml));
+        Assert.Equal(Sha(Path.Combine(folder.Path, "first.png")).ToLowerInvariant(), kept.PictureSha256);
+        Assert.StartsWith("no difference (score_compare with the picture first.png, ", ScoreCheck.Describe(root, Sha(xml)));
+
+        string second = Picture(folder, "second.png", engine, ScoreToolsTests.ThirdTooLow);
+        Assert.Equal("3 measures differ", (await tools.ScoreCompare(xml, second, default)).Status);
+        Assert.Equal([record], Directory.GetFiles(ScoreCheck.Folder(root)));
+        Assert.StartsWith("3 measures differ (score_compare with the picture second.png, ", ScoreCheck.Describe(root, Sha(xml)));
+
+        // Other bytes, no check; nothing but the record was written (no log, no deck).
+        File.AppendAllText(xml, "\n");
+        Assert.Null(ScoreCheck.Describe(root, Sha(xml)));
+        Assert.Equal([record], Directory.GetFiles(root.Path, "*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task WithNoDataRootToWriteToTheCompareSaysItWasNotRecorded()
+    {
+        using var folder = new TempFolder();
+        var root = new DataRoot(Path.Combine(folder.Path, "missing"));
+        string engine = Path.Combine(folder.Path, "engine");
+        string xml = folder.File("song.musicxml", Scores.Xml("4/4", Melody));
+        var result = await new ScoreTools(root, Scores.Jobs(root)) { HomrFolder = engine }.ScoreCompare(xml, Picture(folder, "score.png", engine, Melody), default);
+        Assert.Equal("no difference", result.Status);
+        Assert.Equal($"not recorded: the data root {root.Path} does not exist", result.Record);
+        Assert.False(Directory.Exists(root.Path));
+    }
+
+    [Fact]
+    public void ACorruptOrMissingRecordIsNoCheck()
+    {
+        using var folder = new TempFolder();
+        var root = new DataRoot(folder.Path);
+        string sha = new('a', 64);
+        Assert.Null(ScoreCheck.Describe(root, sha));
+        folder.File(Path.Combine(@"Admin\Mcp\scores\checks", sha + ".json"), "{ not json");
+        Assert.Null(ScoreCheck.Describe(root, sha));
+        Assert.Null(ScoreCheck.Describe(root, @"..\..\x"));
+        Assert.Null(ScoreCheck.Describe(root, null));
+    }
+
+    // From score_compare to the song folder with a real deck: the deck's check, deck.json, the log and library_add.
+    [MuseScoreFact]
+    public async Task ADrawnDeckCarriesTheCheckOfItsExactMusicXmlIntoLibraryAdd()
+    {
+        using var write = new WriteRoot();
+        string songs = Directory.CreateDirectory(Path.Combine(write.Path, @"lib\복음성가-wide")).FullName;
+        File.WriteAllText(write.Folder.File(@"Admin\Mcp\service-prep.json"), System.Text.Json.JsonSerializer.Serialize(new { songFolder = songs }));
+        string engine = Path.Combine(write.Path, "engine");
+        var tools = new ScoreTools(write.Root, write.Jobs) { HomrFolder = engine };
+        var web = new WebTools(write.Root, write.Jobs);
+        string xml = write.Folder.File(@"work\song.musicxml", Scores.Xml("4/4", Melody));
+        const string name = "시험 곡 (C) 콘티.pptx";
+
+        async Task<(ScoreDeckResult Deck, ModelContextProtocol.Protocol.CallToolResult Answer)> Draw()
+        {
+            var answer = await tools.ScoreDeckCreate(xml, name);
+            return (System.Text.Json.JsonSerializer.Deserialize<ScoreDeckResult>(((ModelContextProtocol.Protocol.TextContentBlock)answer.Content[0]).Text, ReadTools.Json)!, answer);
+        }
+        string DeckCheck(ScoreDeckResult deck) =>
+            System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(deck.Folder, "deck.json"))).RootElement.GetProperty("check").GetString()!;
+
+        var (before, firstAnswer) = await Draw();
+        Assert.Equal(ScoreCheck.None, before.Check);
+        Assert.Equal(ScoreCheck.None, DeckCheck(before));
+        // The pictures come as PictureAnswer gives them: at most 8, long edge at most 1568.
+        var images = firstAnswer.Content.OfType<ModelContextProtocol.Protocol.ImageContentBlock>().ToList();
+        Assert.Equal(Math.Min(8, before.Slides.Count), images.Count);
+        Assert.All(images, i => Assert.True(System.Windows.Media.Imaging.BitmapFrame.Create(new MemoryStream(i.DecodedData.ToArray())).PixelWidth <= PictureAnswer.MaxEdge));
+
+        await tools.ScoreCompare(xml, Picture(write.Folder, "score.png", engine, Melody), default);
+        var (after, _) = await Draw();
+        Assert.StartsWith("no difference (score_compare with the picture score.png, ", after.Check);
+        Assert.Equal(after.Check, DeckCheck(after));
+
+        File.AppendAllText(xml, "\n");
+        var (changed, _) = await Draw();
+        Assert.Equal(ScoreCheck.None, changed.Check);
+
+        var added = web.LibraryAdd(after.Id, name, true);
+        Assert.Equal($"drawn from the score {after.Id}", added.Source);
+        Assert.Equal(after.Check, added.Check);
+        Assert.Equal(Bytes.Sha(after.Pptx), Bytes.Sha(added.Path));
+        Assert.Contains(after.Check, File.ReadAllText(added.Record));
+        // A deck drawn before the compare, from the same bytes, is reported with the check recorded since.
+        Assert.Equal(after.Check, web.LibraryAdd(before.Id, "먼저 (C) 콘티.pptx", true, added.Job).Check);
+        Assert.Equal(ScoreCheck.None, web.LibraryAdd(changed.Id, "바뀐 (C) 콘티.pptx", true, added.Job).Check);
+
+        // One log line per deck: time, tool, deck id, the file name asked for, the result.
+        var log = File.ReadAllLines(Path.Combine(write.Mcp, "log", $"{DateTime.Now:yyyy-MM-dd}.log")).Select(l => l.Split('\t')).ToList();
+        Assert.Equal([before.Id, after.Id, changed.Id], log.Where(l => l[1] == "score_deck_create").Select(l => l[2]));
+        Assert.All(log.Where(l => l[1] == "score_deck_create"), l => Assert.Equal((name, "ok"), (l[3], l[4])));
+        Assert.Equal(3, log.Count(l => l[1] == "library_add"));
+        // No job for a deck: nothing to restore.
+        var job = Assert.Single(write.Jobs.List());
+        Assert.Empty(job.Files);
+        Assert.Equal(new[] { name, "먼저 (C) 콘티.pptx", "바뀐 (C) 콘티.pptx" }.Order(), job.Added!.Select(Path.GetFileName).Order());
     }
 }

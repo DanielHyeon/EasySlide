@@ -278,8 +278,9 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
             string file = Path.Combine(score, name);
             if (name.Length == 0 || name != Path.GetFileName(name) || !File.Exists(file))
                 throw new McpException($"The drawn score {id} has no deck file (deck.json names '{name}'); nothing was added.");
-            // shortcut: score_deck_create does not record score_compare's status yet; until deck.json has "check", there is none to give.
-            return (file, $"drawn from the score {id}", Property("check") ?? "no independent check");
+            // The check recorded now for the MusicXML the deck was drawn from (score_compare may have run after the draw),
+            // else the one deck.json kept.
+            return (file, $"drawn from the score {id}", ScoreCheck.Describe(root, Property("sourceSha256")) ?? Property("check") ?? ScoreCheck.None);
         }
         throw new McpException($"There is no download or drawn score '{id}' (downloads are deleted after backupDays). Nothing was added.");
     }

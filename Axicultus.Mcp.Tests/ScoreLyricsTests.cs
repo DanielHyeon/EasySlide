@@ -189,7 +189,7 @@ public class ScoreLyricsTests
         int k = 21;
         // No settings file: the default size, 17.
         var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
-        var answer = await new ScoreTools(root).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx");
+        var answer = await new ScoreTools(root, Scores.Jobs(root)).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx");
         var deck = JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)answer.Content[0]).Text, ReadTools.Json)!;
 
         Assert.Equal("Malgun Gothic Bold (MALGUNBD.TTF)", deck.LyricDrawing.Face, ignoreCase: true);

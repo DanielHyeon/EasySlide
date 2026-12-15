@@ -27,7 +27,7 @@ public sealed class RenderedMelody : IDisposable
 /// <summary>homr (AXICULTUS_HOMR) reading a score MuseScore drew; skipped without either engine.</summary>
 public class ScoreReadEngineTests(RenderedMelody melody) : IClassFixture<RenderedMelody>
 {
-    private ScoreTools Tools(TempFolder folder) => new(new DataRoot(folder.Path)) { HomrFolder = Scores.Homr(), FindMuseScore = () => null };
+    private ScoreTools Tools(TempFolder folder) => new(new DataRoot(folder.Path), Scores.Jobs(new DataRoot(folder.Path))) { HomrFolder = Scores.Homr(), FindMuseScore = () => null };
 
     private async Task<ScoreComparison> CompareWith(string[] bars)
     {
@@ -44,8 +44,11 @@ public class ScoreReadEngineTests(RenderedMelody melody) : IClassFixture<Rendere
         Assert.Null(reading.Problem);
         Assert.Equal(8, reading.MeasureCount);
         Assert.Empty(reading.Flagged);
-        Assert.Equal("no difference", (await CompareWith(ScoreToolsTests.Melody)).Status);
-        Assert.Empty(Directory.GetFileSystemEntries(folder.Path));
+        Assert.Empty(Directory.GetFileSystemEntries(folder.Path)); // reading writes nothing
+        var comparison = await Tools(folder).ScoreCompare(melody.MusicXml, melody.Picture!, default);
+        Assert.Equal("no difference", comparison.Status);
+        Assert.Equal(Path.Combine(folder.Path, @"Admin\Mcp\scores\checks", ScoreCheck.Sha(File.ReadAllBytes(melody.MusicXml)) + ".json"), comparison.Record);
+        Assert.Contains("\"picture\": \"melody", File.ReadAllText(comparison.Record!).Replace("\":\"", "\": \""));
     }
 
     [HomrFact]
@@ -100,7 +103,7 @@ public class ScoreDeckEngineTests
         using var folder = new TempFolder();
         string xml = folder.File("melody.musicxml", Scores.Xml("4/4", ScoreToolsTests.Melody));
         var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
-        var tools = new ScoreTools(root);
+        var tools = new ScoreTools(root, Scores.Jobs(root));
         var first = await tools.ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx");
         var deck = JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)first.Content[0]).Text, ReadTools.Json)!;
         var before = Directory.GetFiles(deck.Folder).ToDictionary(f => f, f => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f))));
@@ -114,9 +117,9 @@ public class ScoreDeckEngineTests
         Assert.Equal(8, deck.Measures);
         Assert.Equal([4, 3, 2, 3, 3, 2, 4, 1], deck.NotesPerMeasure);
         Assert.Equal(deck.Slides.Count, first.Content.OfType<ImageContentBlock>().Count());
-        // Only Admin\Mcp\scores was made in the data root.
+        // Only Admin\Mcp\scores and the log were made in the data root.
         Assert.Equal([Path.Combine(root.Path, "Admin")], Directory.GetFileSystemEntries(root.Path));
-        Assert.Equal(["scores"], Directory.GetFileSystemEntries(Path.Combine(root.Path, "Admin", "Mcp")).Select(Path.GetFileName));
+        Assert.Equal(["log", "scores"], Directory.GetFileSystemEntries(Path.Combine(root.Path, "Admin", "Mcp")).Select(Path.GetFileName).Order());
         // Without a background folder the slides are plain white, as the template's master has it.
         Assert.Null(deck.Background);
         Assert.StartsWith("no background found", deck.BackgroundNote);
@@ -137,7 +140,7 @@ public class ScoreDeckEngineTests
         string xml = folder.File("melody.musicxml", Scores.Mark(Scores.Xml("4/4", ScoreToolsTests.Melody), 4, Scores.BackwardRepeat(), atEnd: true));
         var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
         File.WriteAllBytes(folder.File(@"root\Admin\Mcp\backgrounds\bg-01.png"), ScoreDeckStoreTests.Png(64, 48, 90));
-        var answer = await new ScoreTools(root).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx");
+        var answer = await new ScoreTools(root, Scores.Jobs(root)).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx");
         var deck = JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)answer.Content[0]).Text, ReadTools.Json)!;
 
         Assert.Equal(8, deck.FoldedMeasures);

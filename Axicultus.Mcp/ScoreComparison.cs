@@ -5,9 +5,56 @@ namespace Axicultus.Mcp;
 public sealed record MeasureDifference(int? Measure, string? AgentNumber, int? ReadingMeasure, string? ReadingNumber, string Reason, string Agent, string Reading);
 
 /// <summary>Status, to quote as it is: "no independent reading", "n measures differ" or "no difference". Joined lists
-/// every pair of short bars that was joined into one bar before comparing, per side.</summary>
+/// every pair of short bars that was joined into one bar before comparing, per side. Record: the check record written
+/// (its path), or why there is none.</summary>
 public sealed record ScoreComparison(string Status, string MusicXml, string Image, int AgentMeasures, int? ReadingMeasures, string? MeasureCount,
-    IReadOnlyList<string> Joined, IReadOnlyList<MeasureDifference> Differences, IReadOnlyList<int>? ReadingFlagged, string? Problem);
+    IReadOnlyList<string> Joined, IReadOnlyList<MeasureDifference> Differences, IReadOnlyList<int>? ReadingFlagged, string? Problem)
+{
+    public string? Record { get; init; }
+}
+
+/// <summary>A score_compare result kept for the MusicXML it compared (by the SHA-256 of its bytes): the status, the
+/// picture compared with (its SHA-256 and name) and when.</summary>
+public sealed record ScoreCheckRecord(string MusicXmlSha256, string MusicXml, string Status, string PictureSha256, string Picture, DateTimeOffset Checked);
+
+/// <summary>The independent checks of scores, one file per MusicXML in Admin\Mcp\scores\checks (the newest replaces an
+/// older one; never purged). score_deck_create and library_add give a deck the check of the exact bytes it was drawn from.</summary>
+public static class ScoreCheck
+{
+    public const string None = "no independent check";
+
+    public static string Folder(DataRoot root) => Path.Combine(ScoreDeck.ScoresFolder(root), "checks");
+
+    public static string Sha(byte[] musicXml) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(musicXml));
+
+    /// <summary>Keeps <paramref name="check"/>; returns the record's path, or "not recorded: why".</summary>
+    public static string Record(DataRoot root, ScoreCheckRecord check)
+    {
+        if (!Directory.Exists(root.Path)) return $"not recorded: the data root {root.Path} does not exist";
+        try
+        {
+            Directory.CreateDirectory(Folder(root));
+            string path = Path.Combine(Folder(root), check.MusicXmlSha256 + ".json");
+            JobStore.Replace(path, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(check, ReadTools.Json), createNew: !File.Exists(path));
+            return path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return $"not recorded: {ex.Message}"; }
+    }
+
+    /// <summary>The recorded check of the MusicXML with this SHA-256 as the deck states it, or null when there is none.</summary>
+    public static string? Describe(DataRoot root, string? musicXmlSha256)
+    {
+        if (musicXmlSha256 is null || !System.Text.RegularExpressions.Regex.IsMatch(musicXmlSha256, "^[0-9a-f]{64}$")) return null;
+        string path = Path.Combine(Folder(root), musicXmlSha256 + ".json");
+        if (!File.Exists(path)) return null;
+        try
+        {
+            var check = System.Text.Json.JsonSerializer.Deserialize<ScoreCheckRecord>(DataRoot.ReadJson(path), ReadTools.Json);
+            return check is null ? null : $"{check.Status} (score_compare with the picture {check.Picture}, {check.Checked.LocalDateTime:yyyy-MM-dd HH:mm})";
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException) { return null; }
+    }
+}
 
 /// <summary>The agent's MusicXML against homr's reading of the picture, bar by bar: bar count, note count, pitch (by sound,
 /// so F#4 and Gb4 are equal), duration, ties. On both sides two short bars that make one full bar are joined first (a short

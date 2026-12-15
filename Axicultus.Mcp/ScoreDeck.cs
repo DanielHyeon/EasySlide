@@ -26,11 +26,12 @@ public sealed record SlideLines(int Slide, int Verse, IReadOnlyList<ScoreLine> L
 /// <summary>A drawn score: Id (a new one for every call), the folder under Admin\Mcp\scores, the pptx, the folded MusicXML
 /// as given and the unfolded one (real bars), one picture per slide; the singing order drawn and its warnings; the
 /// summary of the drawn (unfolded) score with the folded bar number of each drawn bar; how the lyrics were drawn; the
-/// lines of each slide and the phrases that were too wide for one line.</summary>
+/// lines of each slide and the phrases that were too wide for one line. Check: score_compare's recorded result for the
+/// exact MusicXML drawn, or "no independent check".</summary>
 public sealed record ScoreDeckResult(string Id, string Folder, string Pptx, string MusicXml, string UnfoldedMusicXml, IReadOnlyList<string> Slides,
     string FileName, string? Job, string? Title, string? Background, string BackgroundNote, int? BackgroundWash, LyricDrawing LyricDrawing, int FoldedMeasures, int Measures, IReadOnlyList<string> FoldedBars, IReadOnlyList<int> NotesPerMeasure,
     IReadOnlyList<OrderPass> Order, IReadOnlyList<VerseSlide> Verses, IReadOnlyList<VerseLyrics> Lyrics, IReadOnlyList<SlideLines> Lines, IReadOnlyList<PhraseSplit> PhraseSplits,
-    IReadOnlyList<string> Warnings, string? PicturesNote);
+    IReadOnlyList<string> Warnings, string Check, string? PicturesNote);
 
 /// <summary>A stored deck: its manifest (deck.json) and which slide pictures this answer carries.</summary>
 public sealed record ScoreDeckView(string Id, string Folder, JsonElement Manifest, int SlideCount, IReadOnlyList<int> Pictures, string? PicturesNote);
@@ -40,8 +41,6 @@ public sealed record ScoreDeckView(string Id, string Folder, JsonElement Manifes
 /// pptx of pictures. The source picture is never used.</summary>
 public static class ScoreDeck
 {
-    public const int MaxPictures = 8, MaxPictureEdge = 1568;
-
     public static string ScoresFolder(DataRoot root) => Path.Combine(root.Path, "Admin", "Mcp", "scores");
 
     public static string CheckFileName(string fileName)
@@ -124,20 +123,21 @@ public static class ScoreDeck
             // The deck keeps a copy of its background, so score_deck_get can show the slides as they look.
             if (background.Bytes is { } bytes) File.WriteAllBytes(Path.Combine(folder, "background" + background.Extension), bytes);
             var verses = plan.VerseSlides.Select((slide, k) => new VerseSlide(k + 1, slide)).ToList();
+            string sourceSha = ScoreCheck.Sha(File.ReadAllBytes(xmlOut));
             var result = new ScoreDeckResult(id, folder, pptxOut, xmlOut, unfoldedOut, slides, fileName, job, score.Title, background.Picture, background.Note, background.Picture is null ? null : background.Wash, lyrics,
                 score.Measures.Count, drawn.Measures.Count, unfolded.FoldedBars, drawn.Measures.Select(m => m.Notes.Count(n => !n.IsRest && !n.Chord)).ToList(),
                 unfolded.Order, verses, Lyrics(drawn, unfolded.VerseStarts, unfolded.FoldedBars), Lines(plan, unfolded.FoldedBars), plan.Splits,
-                warnings, MorePictures(id, slides.Count, MaxPictures));
+                warnings, ScoreCheck.Describe(root, sourceSha) ?? ScoreCheck.None, MorePictures(id, slides.Count));
             var manifest = new
             {
                 result.Id, Created = DateTimeOffset.Now, result.Job, result.FileName, result.Title, Source = Path.GetFullPath(musicXmlPath),
-                SourceSha256 = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(xmlOut))), Unfolded = Path.GetFileName(unfoldedOut),
+                SourceSha256 = sourceSha, result.Check, Unfolded = Path.GetFileName(unfoldedOut),
                 result.Background, result.BackgroundNote, result.BackgroundWash, result.LyricDrawing, result.FoldedMeasures, result.Measures, Slides = slides.Count, result.Order, result.Verses,
                 result.Lines, result.PhraseSplits, result.Warnings
             };
             using (var stream = new FileStream(Path.Combine(folder, "deck.json"), FileMode.CreateNew))
                 JsonSerializer.Serialize(stream, manifest, ReadTools.Json);
-            return (result, slides.Take(MaxPictures).Select(s => Preview(File.ReadAllBytes(s), background)).ToList());
+            return (result, slides.Take(PictureAnswer.MaxPictures).Select(s => Preview(File.ReadAllBytes(s), background)).ToList());
         }
         finally { HomrReader.DeleteFolder(work.FullName); }
     }
@@ -150,9 +150,8 @@ public static class ScoreDeck
         plan.Lines.GroupBy(l => l.Slide).Select(g => new SlideLines(g.Key, g.First().Verse, g.Select(l => new ScoreLine(l.Text,
             $"bar {l.Start.Bar + 1} (folded {(l.Start.Bar < foldedBars.Count ? foldedBars[l.Start.Bar] : "?")}){(l.Start.InsideBar ? $", {l.Start.Offset} quarter notes in" : "")}")).ToList())).ToList();
 
-    private static string? MorePictures(string id, int count, int last) => count > last
-        ? $"Pictures of slides 1-{last} of {count} are given; score_deck_get with id \"{id}\" and slides (at most {MaxPictures}, e.g. [{last + 1}]) gives the others."
-        : null;
+    private static string? MorePictures(string id, int count) => PictureAnswer.Note(count,
+        $"Call score_deck_get with id \"{id}\" and slides (at most {PictureAnswer.MaxPictures}, e.g. [{PictureAnswer.MaxPictures + 1}]) to see the others.");
 
     /// <summary>The render copy drawn: MusicXML, then MuseScore's own format with page and bar numbers turned off and the
     /// lyric style set, then one PNG per page with the lyrics drawn again in Malgun Gothic Bold (see <see cref="ScoreLyrics"/>).
@@ -397,7 +396,7 @@ public static class ScoreDeck
         return result;
     }
 
-    /// <summary>score_deck_get: the manifest of a stored deck and the chosen slide pictures (at most <see cref="MaxPictures"/>).</summary>
+    /// <summary>score_deck_get: the manifest of a stored deck and the chosen slide pictures (at most <see cref="PictureAnswer.MaxPictures"/>).</summary>
     public static (ScoreDeckView View, IReadOnlyList<byte[]> Pictures) Get(DataRoot root, string id, IReadOnlyList<int>? slides)
     {
         if (!Regex.IsMatch(id ?? "", @"^\d{8}-\d{6}-[0-9a-f]{6}$"))
@@ -408,19 +407,19 @@ public static class ScoreDeck
         var manifest = JsonDocument.Parse(DataRoot.ReadJson(manifestFile)).RootElement.Clone();
         int count = 0;
         while (File.Exists(Path.Combine(folder, $"slide-{count + 1}.png"))) count++;
-        var wanted = slides is { Count: > 0 } ? slides.ToList() : Enumerable.Range(1, Math.Min(MaxPictures, count)).ToList();
-        if (wanted.Count > MaxPictures) throw new McpException($"Ask for at most {MaxPictures} slides per call; the deck has {count}.");
+        var wanted = slides is { Count: > 0 } ? slides.ToList() : Enumerable.Range(1, Math.Min(PictureAnswer.MaxPictures, count)).ToList();
+        if (wanted.Count > PictureAnswer.MaxPictures) throw new McpException($"Ask for at most {PictureAnswer.MaxPictures} slides per call; the deck has {count}.");
         foreach (int k in wanted.Where(k => k < 1 || k > count))
             throw new McpException($"The deck has slides 1-{count}; slide {k} is not one of them.");
         var copy = ScoreBackground.Extensions.Select(e => Path.Combine(folder, "background" + e)).FirstOrDefault(File.Exists);
         var background = copy is null ? null : new ScoreBackground(copy, File.ReadAllBytes(copy), "");
         var pictures = wanted.Select(k => Preview(File.ReadAllBytes(Path.Combine(folder, $"slide-{k}.png")), background)).ToList();
-        string? note = slides is { Count: > 0 } ? null : MorePictures(id!, count, wanted.Count);
+        string? note = slides is { Count: > 0 } ? null : MorePictures(id!, count);
         return (new ScoreDeckView(id!, folder, manifest, count, wanted, note), pictures);
     }
 
     /// <summary>A slide picture for the MCP answer as the slide looks (over its background, else white): its long edge at
-    /// most <see cref="MaxPictureEdge"/> pixels.</summary>
+    /// most <see cref="PictureAnswer.MaxEdge"/> pixels (composed at that size, so PictureAnswer has nothing left to shrink).</summary>
     public static byte[] Preview(byte[] png, ScoreBackground? background = null) =>
-        (background ?? new ScoreBackground(null, null, "")).Composite(png, MaxPictureEdge);
+        (background ?? new ScoreBackground(null, null, "")).Composite(png, PictureAnswer.MaxEdge);
 }
