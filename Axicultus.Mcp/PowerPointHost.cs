@@ -6,7 +6,11 @@ using Axicultus.Module;
 namespace Axicultus.Mcp;
 
 /// <summary>Thrown when PowerPoint cannot or must not be used now; the whole call is refused and no file of the user's changes.</summary>
-public sealed class PowerPointRefusedException(string message) : Exception(message);
+public class PowerPointRefusedException(string message) : Exception(message);
+
+/// <summary>PowerPoint failed (an error, not a rule): before the private desktop's PowerPoint exists, the server falls back
+/// to the normal desktop.</summary>
+public sealed class PowerPointFailedException(string message) : PowerPointRefusedException(message);
 
 /// <summary>
 /// Runs work in PowerPoint for the server (refit of text boxes, slide pictures) without touching anything of the user's
@@ -28,7 +32,7 @@ public sealed class PowerPointRefusedException(string message) : Exception(messa
 /// The work only ever opens copies in a temp folder, never the user's file, and always with a wrong password in the path,
 /// so PowerPoint never asks for one. One call at a time per server.
 /// </summary>
-public sealed class PowerPointHost
+public sealed partial class PowerPointHost
 {
     private const int MsoTrue = -1, MsoFalse = 0, PpAlertsNone = 1, MsoAutomationSecurityForceDisable = 3, PpWindowMinimized = 2, MsoGroup = 6;
 
@@ -59,13 +63,27 @@ public sealed class PowerPointHost
     private readonly Func<int, IReadOnlyCollection<IntPtr>, bool> foreignWindow;
     private readonly TimeSpan limit;
     private readonly TimeSpan endWait;
+    private readonly Func<bool>? privateDesktop;
+    private readonly string onAirMark;
+    private readonly bool onPrivateDesktop;
 
-    public PowerPointHost() : this(OnAirMark.Exists) { }
+    /// <summary>The server's host: PowerPoint on a private desktop.</summary>
+    public PowerPointHost() : this(OnAirMark.Exists, privateDesktop: () => true) { }
 
+    /// <summary>The server's host with the working folder's setting powerPointDesktop ("private", the default, or "normal").</summary>
+    public PowerPointHost(DataRoot root) : this(OnAirMark.Exists, privateDesktop: () => UsePrivateDesktop(root)) { }
+
+    /// <param name="privateDesktop">Whether jobs (<see cref="Do"/>) run in a helper on a private desktop; null: never (tests of
+    /// the in-process rules). <paramref name="onAirMark"/>: the mark the helper looks at. <paramref name="onPrivateDesktop"/>:
+    /// this host is the helper's, on the private desktop.</param>
     internal PowerPointHost(Func<bool> onAir, Func<bool>? installed = null, Func<bool>? slideShowOpen = null, TimeSpan? limit = null,
-        Func<bool>? appRunning = null, Func<int, IReadOnlyCollection<IntPtr>, bool>? foreignWindow = null, TimeSpan? endWait = null)
+        Func<bool>? appRunning = null, Func<int, IReadOnlyCollection<IntPtr>, bool>? foreignWindow = null, TimeSpan? endWait = null,
+        Func<bool>? privateDesktop = null, string? onAirMark = null, bool onPrivateDesktop = false)
     {
         this.onAir = onAir;
+        this.privateDesktop = privateDesktop;
+        this.onAirMark = onAirMark ?? OnAirMark.Name;
+        this.onPrivateDesktop = onPrivateDesktop;
         this.installed = installed ?? (() => Type.GetTypeFromProgID("PowerPoint.Application") is not null);
         this.slideShowOpen = slideShowOpen ?? SlideShowWindowOpen;
         this.appRunning = appRunning ?? AppRunning;
@@ -74,7 +92,8 @@ public sealed class PowerPointHost
         this.endWait = endWait ?? TimeSpan.FromSeconds(60);
     }
 
-    /// <summary>The process id of the PowerPoint the last call started, null when it used one that was running.</summary>
+    /// <summary>The process id of the PowerPoint the last call started (on the private desktop: the one the helper reported),
+    /// null when it used one that was running.</summary>
     internal int? LastStarted { get; private set; }
 
     /// <summary>How the last call ended its PowerPoint (a test shows it when a process is left).</summary>
@@ -166,7 +185,7 @@ public sealed class PowerPointHost
         LastStarted = call.Started;
         if (failure is null) return result;
         if (failure.SourceException is PowerPointRefusedException or ModelContextProtocol.McpException or OutOfMemoryException) failure.Throw();
-        throw new PowerPointRefusedException($"PowerPoint failed ({failure.SourceException.GetType().Name} 0x{failure.SourceException.HResult:X8}): {failure.SourceException.Message}");
+        throw new PowerPointFailedException($"PowerPoint failed ({failure.SourceException.GetType().Name} 0x{failure.SourceException.HResult:X8}): {failure.SourceException.Message}");
     }
 
     // The call hangs. Its PowerPoint is ended only when it is the server's own and nothing else may be using it. When the
@@ -174,7 +193,9 @@ public sealed class PowerPointHost
     private string TimedOut(Call call, int[] before)
     {
         string late = $"PowerPoint did not finish within {limit.TotalSeconds:0} seconds";
-        int? pid = call.Pid is null && Pids().Except(before).ToList() is [int only] && StartedForAutomation(only) ? only : call.Own ? call.Pid : null;
+        // On the private desktop only a process with windows there can be the call's (the operator may start one meanwhile).
+        int? pid = call.Pid is null && Pids().Except(before).Where(p => !onPrivateDesktop || HasWindowsOn(ThisDesktop(), p)).ToList() is [int only] && StartedForAutomation(only)
+            ? only : call.Own ? call.Pid : null;
         if (pid is not int own)
         {
             string whose = call.Pid is int other ? $"PowerPoint (process {other}) is not one this server started for itself" : "No PowerPoint this server started could be told";
@@ -249,7 +270,7 @@ public sealed class PowerPointHost
         /// server's own and the end can quit it, which it does not while an app runs (a089 review item 7, part 3 item 1).
         /// A PowerPoint that was visible at the start keeps showing.</summary>
         internal string? NoWindow =>
-            call.VisibleAtStart ? null
+            call.VisibleAtStart || host.onPrivateDesktop ? null
             : !call.Own ? "the PowerPoint running now is a hidden one of Axicultuss or Axicultus (or another program), which a window would show for good"
             : host.appRunning() ? "Axicultuss, Axicultus or Easislides is running, so this server cannot quit its PowerPoint afterwards and a window would stay for good"
             : null;
@@ -319,6 +340,8 @@ public sealed class PowerPointHost
                 ?? throw new PowerPointRefusedException("PowerPoint is not installed on this PC."));
             dynamic app = call.App!;
             Attach(app, call, before);
+            // The helper uses only a PowerPoint the private desktop gave it: never one that was there before.
+            if (onPrivateDesktop && !call.Own) throw new PowerPointFailedException($"{NotItsOwn} ({call.Ended})");
             if ((int)session.Hold(app.SlideShowWindows).Count > 0) throw new PowerPointRefusedException(SlideShowRefusal);
             alerts = (int)app.DisplayAlerts;
             app.DisplayAlerts = PpAlertsNone;
@@ -385,6 +408,7 @@ public sealed class PowerPointHost
     /// app null: PowerPoint is not asked (after Quit, or while a call hangs).</summary>
     private string? Busy(Call call, int pid, dynamic? app)
     {
+        if (onPrivateDesktop) return null; // no other program can reach a PowerPoint on the private desktop
         if (onAir()) return "a show is on air";
         if (appRunning()) return "Axicultuss, Axicultus or Easislides is running and may be using it";
         if (foreignWindow(pid, call.OwnWindows())) return $"it shows a window this server did not open";

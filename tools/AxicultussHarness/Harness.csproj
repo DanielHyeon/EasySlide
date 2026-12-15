@@ -19,6 +19,7 @@
   <ItemGroup>
     <Compile Include="..\HarnessShared\MediaPoolChecks.cs" Link="MediaPoolChecks.cs" />
     <Compile Include="..\HarnessShared\A077CaptionChecks.cs" Link="A077CaptionChecks.cs" />
+    <Compile Include="..\HarnessShared\EditOpenRun.cs" Link="EditOpenRun.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Axicultuss\Axicultuss.csproj" />

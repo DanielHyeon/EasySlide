@@ -7,7 +7,12 @@
 // - score.pptx: a deck drawn by score_deck_create (MuseScore) from a small MusicXML written here, when MuseScore is there.
 // Usage: EditedDecks <out folder> <source deck> [<source deck> ...]: the first source with a box set_text can change is
 // used. The sources are only read (copied first); everything is written into the out folder, with manifest.json, which the
-// phases read (slide counts, where each marker text is, SHA-256 of every deck). Exit 0 when edited.pptx was made.
+// phases read (slide counts, where each marker text is, SHA-256 of every deck), and where this tool is (the editopen phase
+// runs it). Exit 0 when edited.pptx was made.
+// EditedDecks --open <out folder> <source deck> (the editopen phase, a089 task 3.0, while the app is open): the refit deck
+// as above, then slide pictures of its refitted slide drawn by pptx_render, both with the server's host (its PowerPoint on a
+// private desktop); open.json says which PowerPoint did each (the processes the helper reported, the server's answer).
+// Exit 0 when both were made, 1 otherwise.
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -28,7 +33,8 @@ internal static class Program
 
     private static async Task<int> Main(string[] args)
     {
-        if (args.Length < 2) { Console.Error.WriteLine("usage: EditedDecks <out folder> <source deck>..."); return 2; }
+        if (args is ["--open", string openOut, string openSource]) return Open(Path.GetFullPath(openOut), openSource);
+        if (args.Length < 2) { Console.Error.WriteLine("usage: EditedDecks <out folder> <source deck>... | EditedDecks --open <out folder> <source deck>"); return 2; }
         string outFolder = Path.GetFullPath(args[0]);
         Directory.CreateDirectory(outFolder);
         var decks = new JsonArray();
@@ -62,8 +68,10 @@ internal static class Program
         // 2. The refit deck (PowerPoint computes the shrink of the box whose text changed).
         try
         {
-            if (Refitted(sourceCopy, original) is { } refit) decks.Add(refit);
+            var host = new PowerPointHost();
+            if (Refitted(sourceCopy, original, host) is { } refit) decks.Add(refit);
             else notes.Add("refit: the source has no \"shrink text on overflow\" box with text");
+            host.WaitIdle(TimeSpan.FromMinutes(3));
         }
         catch (Exception ex) { notes.Add($"refit not made: {ex.GetType().Name}: {ex.Message}"); }
 
@@ -75,6 +83,8 @@ internal static class Program
         {
             ["made"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
             ["source"] = source,
+            ["sourceCopy"] = sourceCopy,
+            ["tool"] = Environment.ProcessPath,
             ["sourceSlides"] = original.Slides.Count,
             ["decks"] = decks,
             ["notes"] = notes,
@@ -121,13 +131,57 @@ internal static class Program
         return null;
     }
 
-    private static JsonObject? Refitted(string copy, PptxDocument read)
+    // The editopen phase's work: the refit and a picture of its slide through the server's host, with the app open.
+    private static int Open(string outFolder, string source)
+    {
+        Directory.CreateDirectory(outFolder);
+        string copy = Path.Combine(outFolder, "source.pptx");
+        File.Copy(source, copy, true);
+        File.SetAttributes(copy, FileAttributes.Normal);
+        var result = new JsonObject { ["made"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), ["source"] = source };
+        int code = 1;
+        var host = new PowerPointHost();
+        try
+        {
+            var refit = Refitted(copy, PptxReader.Read(copy), host) ?? throw new InvalidOperationException("the source has no \"shrink text on overflow\" box with text");
+            result["deck"] = refit;
+            result["refitPowerPoint"] = host.LastStarted;
+            result["refitHelper"] = host.LastHelper;
+            host.WaitIdle(TimeSpan.FromMinutes(3));
+            result["refitEnd"] = host.LastEnd;
+            int slide = refit["markers"]![MarkerC]!.AsArray().Single()!.GetValue<int>();
+            var answer = new RenderTools(host).PptxRender(refit["path"]!.GetValue<string>(), slide.ToString());
+            string text = answer.Content.OfType<TextContentBlock>().First().Text;
+            if (answer.IsError == true) throw new InvalidOperationException("pptx_render: " + text);
+            var render = JsonNode.Parse(text)!.AsObject();
+            string folder = render["folder"]!.GetValue<string>(), png = render["slides"]![0]!["png"]!.GetValue<string>();
+            string kept = Path.Combine(outFolder, $"render-slide-{slide:000}.png");
+            File.Copy(png, kept, true);
+            Directory.Delete(folder, recursive: true);
+            result["render"] = new JsonObject { ["slide"] = slide, ["png"] = kept, ["bytes"] = new FileInfo(kept).Length, ["powerPoint"] = render["powerPoint"]?.GetValue<string>() };
+            result["renderPowerPoint"] = host.LastStarted;
+            result["renderHelper"] = host.LastHelper;
+            host.WaitIdle(TimeSpan.FromMinutes(3));
+            result["renderEnd"] = host.LastEnd;
+            code = 0;
+        }
+        catch (Exception ex)
+        {
+            result["error"] = $"{ex.GetType().Name}: {ex.Message}";
+            host.WaitIdle(TimeSpan.FromMinutes(3));
+        }
+        File.WriteAllText(Path.Combine(outFolder, "open.json"), result.ToJsonString(Json), new UTF8Encoding(false));
+        Console.WriteLine(result.ToJsonString(Json));
+        return code;
+    }
+
+    private static JsonObject? Refitted(string copy, PptxDocument read, PowerPointHost host)
     {
         var (slide, shape) = Boxes(read, "normAutofit").FirstOrDefault();
         if (shape is null) return null;
         string words = string.Join(" ", Enumerable.Repeat("주의 말씀은 내 발에 등이요 내 길에 빛이니이다", 12));
         PptxOperation[] operations = [new("set_text", slide.Number, shape.Id, Paragraphs(MarkerC, words, words))];
-        var (edited, readBack, fits) = PptxEditor.Edit(copy, File.ReadAllBytes(copy), operations, new PowerPointRefit(new PowerPointHost()));
+        var (edited, readBack, fits) = PptxEditor.Edit(copy, File.ReadAllBytes(copy), operations, new PowerPointRefit(host));
         string path = Path.Combine(Path.GetDirectoryName(copy)!, "refit.pptx");
         File.WriteAllBytes(path, edited);
         var deck = Deck("refit", path, readBack, [MarkerC], $"set_text slide {slide.Number} box {shape.Id} ('{shape.Name}', shrink text on overflow), refitted by PowerPoint");

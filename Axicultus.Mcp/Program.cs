@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 // Standard output carries only MCP messages: every log line goes to standard error.
+if (args is [PowerPointHost.HelperArgument]) return PowerPointHost.Helper(); // the server's PowerPoint helper on its private desktop
 string folder;
 bool given;
 try
@@ -27,7 +28,7 @@ builder.Logging.ClearProviders();
 builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
 builder.Services.AddSingleton(new DataRoot(folder, machineSettings: !given));
 builder.Services.AddSingleton<JobStore>();
-builder.Services.AddSingleton<PowerPointHost>();
+builder.Services.AddSingleton(services => new PowerPointHost(services.GetRequiredService<DataRoot>()));
 builder.Services.AddSingleton<IShrinkRefit, PowerPointRefit>();
 builder.Services.AddMcpServer().WithStdioServerTransport().WithTools<ReadTools>(ReadTools.Json).WithTools<WriteTools>(ReadTools.Json).WithTools<RenderTools>(ReadTools.Json).WithTools<ScoreTools>(ReadTools.Json).WithTools<WebTools>(ReadTools.Json);
 Console.Error.WriteLine($"Axicultus.Mcp: working folder {folder}");

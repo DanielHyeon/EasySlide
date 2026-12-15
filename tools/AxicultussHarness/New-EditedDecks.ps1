@@ -2,7 +2,8 @@
 # Makes the decks of the editeddeck phase (a089 task 2.5) of both harnesses, before their runs, with the service preparation
 # server's own code (EditedDecks\: pptx_edit's PptxEditor, its PowerPoint refit, score_deck_create). Writes only into
 # %LOCALAPPDATA%\AxicultussHarness\editeddecks (emptied first): the decks and manifest.json, which the phases read and copy
-# into their run's isolated work folder. The source deck is only read (copied first, never opened in PowerPoint): -Source,
+# into their run's isolated work folder. The manifest also names the tool and the source copy: the editopen phase (a089
+# task 3.0) runs the tool again, with the app open, on a copy of that source. The source deck is only read (copied first, never opened in PowerPoint): -Source,
 # else AXI_EDITEDDECK_SOURCE, else the .pptx rows of the isolated copy's worship lists (iso.pristine, read only), in list
 # order. Exit codes: 0 made, 15 PowerPoint is running, 12 no isolated copy (and no source given), 13 build failed,
 # 1 the helper failed, 17 a PowerPoint the helper started is still running 60 s after it.

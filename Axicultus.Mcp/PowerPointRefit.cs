@@ -10,7 +10,8 @@ namespace Axicultus.Mcp;
 /// it wrote are read from the saved XML. The deck being edited is never opened by PowerPoint.
 /// Measured on the sermon deck (a089 task 2.7): a presentation without a window recomputes "resize shape to fit text" but
 /// never "shrink text on overflow" (not even when the text is set through PowerPoint's own object model), so a deck with
-/// such a box is opened with a window, minimized at once.
+/// such a box is opened with a window, minimized at once. The work runs on the server's private desktop
+/// (<see cref="PowerPointHost.Do"/>); each fit says which PowerPoint computed it.
 /// </summary>
 public sealed class PowerPointRefit(PowerPointHost host) : IShrinkRefit
 {
@@ -18,36 +19,40 @@ public sealed class PowerPointRefit(PowerPointHost host) : IShrinkRefit
     {
         string saved = Path.Combine(Path.GetDirectoryName(deckCopy)!, "refit-" + Path.GetFileName(deckCopy));
         File.Copy(deckCopy, saved);
-        bool window = shapes.Any(s => s.Autofit == "normAutofit");
-        var overflowing = new HashSet<(int, uint)>();
-        try
-        {
-            host.Run((app, session) =>
-            {
-                dynamic presentation = PowerPointHost.Open(app, session, saved, readOnly: false, withWindow: window);
-                dynamic slides = session.Hold(presentation.Slides);
-                var shrinking = new List<(ShrinkTarget Target, dynamic Shape)>();
-                foreach (var target in shapes)
-                {
-                    dynamic shape = FindShape(session, slides, target);
-                    dynamic frame = session.Hold(shape.TextFrame2);
-                    int autoSize = frame.AutoSize;
-                    frame.AutoSize = autoSize;
-                    if (target.Autofit == "normAutofit") shrinking.Add((target, shape));
-                }
-                // The shrink is applied in PowerPoint's idle time (one test run in five saved it unapplied): wait until no
-                // shrinking box overflows, at most ShrinkWait (text that overflows even at the smallest shrink waits it out).
-                var waited = System.Diagnostics.Stopwatch.StartNew();
-                while (shrinking.Any(s => Overflows(session, s.Shape)) && waited.Elapsed < ShrinkWait) Thread.Sleep(100);
-                foreach (var (target, shape) in shrinking)
-                    if (Overflows(session, shape)) overflowing.Add((target.Slide, target.ShapeId));
-                session.RefuseIfOnAir();
-                presentation.Save();
-                return true;
-            });
-        }
+        PowerPointJobResult done;
+        string way;
+        try { (done, way) = host.Do(new PowerPointJob("refit", saved, [.. shapes])); }
         catch (PowerPointRefusedException ex) { throw new ShrinkRefitException(ex.Message); }
-        return Noted(Read(File.ReadAllBytes(saved), shapes), overflowing);
+        var overflowing = (done.Overflowing ?? []).Select(t => (t.Slide, t.ShapeId)).ToHashSet();
+        return [.. Noted(Read(File.ReadAllBytes(saved), shapes), overflowing).Select(fit => fit with { PowerPoint = way })];
+    }
+
+    /// <summary>PowerPoint's part, in the helper or in the server: opens the copy, tells each box its fit again, waits for the
+    /// shrink, saves; the shrink boxes still overflowing then.</summary>
+    internal static List<ShrinkTarget> Work(dynamic app, PowerPointHost.Session session, string saved, IReadOnlyList<ShrinkTarget> shapes)
+    {
+        bool window = shapes.Any(s => s.Autofit == "normAutofit");
+        dynamic presentation = PowerPointHost.Open(app, session, saved, readOnly: false, withWindow: window);
+        dynamic slides = session.Hold(presentation.Slides);
+        var shrinking = new List<(ShrinkTarget Target, dynamic Shape)>();
+        foreach (var target in shapes)
+        {
+            dynamic shape = FindShape(session, slides, target);
+            dynamic frame = session.Hold(shape.TextFrame2);
+            int autoSize = frame.AutoSize;
+            frame.AutoSize = autoSize;
+            if (target.Autofit == "normAutofit") shrinking.Add((target, shape));
+        }
+        // The shrink is applied in PowerPoint's idle time (one test run in five saved it unapplied): wait until no
+        // shrinking box overflows, at most ShrinkWait (text that overflows even at the smallest shrink waits it out).
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (shrinking.Any(s => Overflows(session, s.Shape)) && waited.Elapsed < ShrinkWait) Thread.Sleep(100);
+        var overflowing = new List<ShrinkTarget>();
+        foreach (var (target, shape) in shrinking)
+            if (Overflows(session, shape)) overflowing.Add(target);
+        session.RefuseIfOnAir();
+        presentation.Save();
+        return overflowing;
     }
 
     internal const string OverflowNote = "The text still overflows this box after PowerPoint had 3 seconds to shrink it, and PowerPoint saved no shrink for it: " +

@@ -10,8 +10,9 @@ public sealed record ShapeBox(long X, long Y, long Width, long Height);
 
 /// <summary>What PowerPoint computed for a box. normAutofit: fontScale and lnSpcReduction in thousandths of a percent,
 /// null for none (the text fits at 100%); Box null. spAutoFit: Box, the shrink values null. Note: set when the text still
-/// overflowed the box and PowerPoint saved no shrink for it.</summary>
-public sealed record ShrinkFit(int Slide, uint ShapeId, int? FontScale, int? LineSpaceReduction, ShapeBox? Box = null, string? Note = null);
+/// overflowed the box and PowerPoint saved no shrink for it. PowerPoint: which PowerPoint computed it (the server's own on a
+/// private desktop, or the normal desktop and why).</summary>
+public sealed record ShrinkFit(int Slide, uint ShapeId, int? FontScale, int? LineSpaceReduction, ShapeBox? Box = null, string? Note = null, string? PowerPoint = null);
 
 /// <summary>Thrown when the fit of a box cannot be computed; the whole edit is then refused.</summary>
 public sealed class ShrinkRefitException(string message) : Exception(message);

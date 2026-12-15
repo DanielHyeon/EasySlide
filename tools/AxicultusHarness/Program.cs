@@ -182,6 +182,7 @@ internal static partial class Program
         ["a079kept"] = A079Kept, // (the next run, with -KeepState)
         ["a086"] = A086Phase,
         ["a086b"] = A086Kept,
+        ["editopen"] = EditOpenPhase,
         ["editeddeck"] = EditedDeckPhase,
         ["onair"] = OnAirPhase,
         ["onairkill"] = OnAirKillPhase, // (alone: it ends this process)

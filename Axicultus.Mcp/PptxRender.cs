@@ -8,7 +8,8 @@ namespace Axicultus.Mcp;
 
 public sealed record RenderedSlide(int Slide, string Png, int Width, int Height);
 
-public sealed record PptxRenderResult(string Path, string Folder, int SlideCount, IReadOnlyList<RenderedSlide> Slides, string? PicturesNote);
+/// <summary>PowerPoint: which PowerPoint drew the pictures (the server's own on a private desktop, or the normal desktop and why).</summary>
+public sealed record PptxRenderResult(string Path, string Folder, int SlideCount, IReadOnlyList<RenderedSlide> Slides, string? PicturesNote, string? PowerPoint = null);
 
 /// <summary>
 /// pptx_render (task 2.8): slide pictures drawn by PowerPoint, so an agent can see whether text overflows. The deck is
@@ -55,26 +56,13 @@ public sealed class RenderTools(PowerPointHost host)
         File.WriteAllBytes(copy, bytes);
         try
         {
-            var made = new List<RenderedSlide>();
-            int count = 0;
-            Refused(() => host.Run((app, session) =>
-            {
-                dynamic presentation = PowerPointHost.Open(app, session, copy, readOnly: true, withWindow: false);
-                dynamic setup = session.Hold(presentation.PageSetup);
-                int height = (int)Math.Round(Width * (double)(float)setup.SlideHeight / (float)setup.SlideWidth);
-                dynamic all = session.Hold(presentation.Slides);
-                count = all.Count;
-                foreach (int number in Choose(slides, count))
-                {
-                    session.RefuseIfOnAir();
-                    string png = Path.Combine(folder, $"slide-{number:000}.png");
-                    session.Hold(all.Item(number)).Export(png, "PNG", Width, height);
-                    made.Add(new(number, png, Width, height));
-                }
-                return true;
-            }));
-            var result = new PptxRenderResult(path, folder, count, made,
-                PictureAnswer.Note(made.Count, "Call pptx_render again with slides (e.g. \"9-16\") to see the others."));
+            PowerPointJobResult done;
+            string way;
+            try { (done, way) = host.Do(new PowerPointJob("render", copy, Folder: folder, Slides: slides)); }
+            catch (PowerPointRefusedException ex) { throw new McpException(ex.Message, ex); }
+            var made = (done.Drawn ?? []).Select(n => new RenderedSlide(n, Png(folder, n), Width, done.Height)).ToList();
+            var result = new PptxRenderResult(path, folder, done.SlideCount, made,
+                PictureAnswer.Note(made.Count, "Call pptx_render again with slides (e.g. \"9-16\") to see the others."), way);
             return (result, made.Select(m => File.ReadAllBytes(m.Png)));
         }
         catch
@@ -86,6 +74,26 @@ public sealed class RenderTools(PowerPointHost host)
         {
             try { Directory.Delete(copyFolder, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
+    }
+
+    private static string Png(string folder, int slide) => Path.Combine(folder, $"slide-{slide:000}.png");
+
+    /// <summary>PowerPoint's part, in the helper or in the server: the chosen slides as PNG pictures in the folder.</summary>
+    internal static PowerPointJobResult Draw(dynamic app, PowerPointHost.Session session, string copy, string folder, string? slides)
+    {
+        dynamic presentation = PowerPointHost.Open(app, session, copy, readOnly: true, withWindow: false);
+        dynamic setup = session.Hold(presentation.PageSetup);
+        int height = (int)Math.Round(Width * (double)(float)setup.SlideHeight / (float)setup.SlideWidth);
+        dynamic all = session.Hold(presentation.Slides);
+        int count = all.Count;
+        var drawn = new List<int>();
+        foreach (int number in Choose(slides, count))
+        {
+            session.RefuseIfOnAir();
+            session.Hold(all.Item(number)).Export(Png(folder, number), "PNG", Width, height);
+            drawn.Add(number);
+        }
+        return new(SlideCount: count, Height: height, Drawn: drawn);
     }
 
     private static void Refused(Action check)
