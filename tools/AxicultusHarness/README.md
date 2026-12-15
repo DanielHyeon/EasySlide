@@ -62,6 +62,7 @@ tools\AxicultusHarness\Run-All.ps1
 | `ppttext` | 자막 창 자동 표시: 예배 순서의 PPT와 `AXI_A036_DECKS`(세미콜론으로 구분한 경로, 격리 작업 폴더 `a036`에 복사해 읽음)를 슬라이드별로 따라가며 전체 글자·악보 줄 기록, 1장 상자가 없는 슬라이드의 빈 자막 수 |
 | `editorscan` | 모든 곡을 편집기로 열어 수정 없는 저장 결과 비교 |
 | `bodyoffset`, `splitter` | 본문 세로 위치, 왼쪽 열 너비 |
+| `editeddeck` | 서버가 고친 덱(a089 2.5, `EditedDeckPhase.cs`). **먼저** `pwsh -NoProfile -File tools\AxicultussHarness\New-EditedDecks.ps1`로 덱과 `manifest.json`을 만든다(그 하네스 README의 `editeddeck` 줄; `AXI_EDITEDDECKS`로 다른 manifest). 덱을 이번 실행의 `iso\work\editeddeck`에 복사(SHA-256 대조)해 목록 `99.editeddeck`으로 저장했다 다시 열고, 덱마다 고르기(미리보기 슬라이드 수, 썸네일) → 송출로 보내기(슬라이드마다 썸네일) → 캡션 탭이 읽은 글(바뀐 글이 manifest의 슬라이드에) → **쇼**(라이브) → 슬라이드마다 다음(앱과 슬라이드 쇼가 같은 슬라이드) → 끄기. PowerPoint 대화 상자(복구 묻기 등)나 앱의 다른 창이 뜨면 FAIL. `[EDITEDDECK] PASS`/`FAIL` 줄 |
 | `onair` | 송출 표식(a089 2.9, `OnAirPhase.cs`): 표식(`Local\Axicultus.ShowOnAir`)이 처음에 없는지, 출력 창을 열면(쇼 없이) 있는지, 글 행을 송출하는 동안 있는지, 송출을 멈추고 출력 창을 닫으면 없는지, 본창을 닫은 뒤 없는지. `[ONAIR] PASS`/`FAIL` 줄 |
 | `onairkill` | 혼자 돌린다. 출력 창을 열어 표식이 있는지 본 뒤 드라이버 자신을 `Process.Kill`로 끝낸다(드라이버 종료 코드 -1). PowerPoint가 돌고 있으면 끝내지 않고 FAIL. 실행 뒤 `pwsh -NoProfile -Command "$m=$null; if ([Threading.Mutex]::TryOpenExisting('Local\Axicultus.ShowOnAir',[ref]$m)) { $m.Dispose(); 'MARK PRESENT'; exit 1 } else { 'mark absent' }"`가 `mark absent`를 찍어야 한다 |
 

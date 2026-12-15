@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Makes the decks of the editeddeck phase (a089 task 2.5) of both harnesses with the service preparation server's own code
+    (pptx_edit, the PowerPoint refit, score_deck_create), before a run: New-EditedDecks.ps1 builds and runs it. A program of
+    its own, so the harness drivers (which host the apps) keep their own references; Harness.csproj leaves this folder out.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows7.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>EditedDecks</RootNamespace>
+    <AssemblyName>EditedDecks</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Axicultus.Mcp\Axicultus.Mcp.csproj" />
+  </ItemGroup>
+
+</Project>
