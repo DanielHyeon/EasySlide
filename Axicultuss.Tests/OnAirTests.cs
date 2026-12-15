@@ -116,6 +116,46 @@ public class OnAirTests
         finally { Gf.Show.PowerPointShowMayBeUp = before; }
     }
 
+    // a089 part 3, item 2: a modal show whose window failed to open (ShowDialog threw) does not keep the mark: its PowerPoint
+    // is cleaned up as at a show's end (copies pre-loaded for it may be open), and the clean-up decides whether a slide show
+    // can be left. The app's own show state and clean-up, with no show copy listed (nothing is asked of PowerPoint).
+    [Fact]
+    public void AShowWhoseWindowDidNotOpenLetsTheMarkGoAfterItsCleanUp() => MonitorPresentationTests.RunOnSta(() =>
+    {
+        bool running = Gf.Show.Running, mayBeUp = Gf.Show.PowerPointShowMayBeUp;
+        using var main = new Form();
+        _ = main.Handle;
+        var watch = new OnAirWatch(main, Gf.Show, () => null, () => null, () => false, $@"Local\Axicultus.ShowOnAir.Test.{Guid.NewGuid():N}", _ => { });
+        try
+        {
+            Assert.Equal(0, Gf.PowerpointList.Count);
+            Gf.Show.Running = true;
+            Assert.True(watch.Held);
+            FrmMain.EndShowThatDidNotOpen(Gf.Show, Gf.ClearUpPowerpointWindows);
+            Assert.False(Gf.Show.Running);
+            Assert.False(watch.Held, "the show did not open and its clean-up left no slide show");
+        }
+        finally
+        {
+            watch.End();
+            Gf.Show.Running = running;
+            Gf.Show.PowerPointShowMayBeUp = mayBeUp;
+        }
+    });
+
+    // A clean-up that cannot say no slide show is left (PowerPoint did not answer, a copy stays open) keeps the mark.
+    [Fact]
+    public void AShowWhoseWindowDidNotOpenKeepsTheMarkWhenItsCleanUpLeavesASlideShow() => WithWatch((watch, show, _) =>
+    {
+        show.Running = true;
+        bool cleanedUp = false;
+        FrmMain.EndShowThatDidNotOpen(show, () => cleanedUp = true); // (reports nothing: the state stays set)
+        Assert.True(cleanedUp);
+        Assert.True(watch.Held);
+        FrmMain.EndShowThatDidNotOpen(show, () => throw new InvalidOperationException("PowerPoint did not answer"));
+        Assert.True(watch.Held);
+    });
+
     [Fact]
     public void TheMarkFollowsTheCameraWindow() => WithWatch((watch, _, outputs) =>
     {
@@ -186,6 +226,7 @@ public class OnAirTests
     [InlineData("FrmMain.MediaPlayer.cs", "_mediaPlayerWindow = new FrmLaunchMediaPlayer();", "WatchOnAir(_mediaPlayerWindow);")]
     [InlineData("FrmMain.Captions.cs", "private void StartKeyScreen(", "_onAir?.Watch(_keyScreen);")]
     [InlineData("FrmMain.Events.cs", "EndCaptions(); // the camera captions", "EndOnAirMark();")]
+    [InlineData("FrmMain.Show.cs", "LogLiveShowFailure(\"Start_Presentation ShowDialog\", ex);", "EndShowThatDidNotOpen(Gf.Show, Gf.ClearUpPowerpointWindows);")]
     public void TheMainFormWiresTheWatch(string file, string after, string call)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

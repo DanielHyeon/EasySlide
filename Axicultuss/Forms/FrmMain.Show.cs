@@ -410,6 +410,17 @@ public partial class FrmMain
         }
     }
 
+    /// <summary>
+    /// The modal show's window did not open (ShowDialog threw): the show is off, and its PowerPoint is cleaned up as at a
+    /// show's end (FrmLaunchShow.FormClosingCleanup), which did not run: copies pre-loaded for the show may be open. The
+    /// clean-up clears PowerPointShowMayBeUp only when it reports no slide show left, so the on-air mark goes then (a089).
+    /// </summary>
+    internal static void EndShowThatDidNotOpen(LiveShowState show, Action clearUpPowerPoint)
+    {
+        show.Running = false;
+        TryStep("ClearUpPowerpointWindows", clearUpPowerPoint);
+    }
+
     private static void TryStep(string what, Action step)
     {
         try
@@ -1260,7 +1271,7 @@ public partial class FrmMain
                 // Application.ThreadException instead. The code below restores the main window
                 // and must run; the show window did not run, so the show is not running.
                 LogLiveShowFailure("Start_Presentation ShowDialog", ex);
-                Gf.Show.Running = false;
+                EndShowThatDidNotOpen(Gf.Show, Gf.ClearUpPowerpointWindows);
             }
             // The main form was closed while the modal show ran (Task Manager's End task, or the end of a Windows
             // session; a shutdown that is only being asked about does not end the modal show, see

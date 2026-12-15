@@ -46,8 +46,10 @@ internal sealed class PowerPointClient : IDisposable
         }
     }
 
+    // Not while an app runs: the PowerPoint may have become the app's (it attaches to a running one).
     private static void EndProcess(int pid)
     {
+        if (PowerPointHost.AppRunning()) return;
         try
         {
             using var process = Process.GetProcessById(pid);
@@ -146,17 +148,34 @@ public class PowerPointHostTests
     private static int CountSlides(PowerPointHost host, string deck) => host.Run((app, session) =>
         (int)session.Hold(PowerPointHost.Open(app, session, deck, readOnly: true, withWindow: false).Slides).Count);
 
-    private static void NothingLeft(PowerPointHost host)
+    // xUnit makes an instance per test: the PowerPoints there when the test started (none, by PowerPointFact).
+    private readonly int[] atStart = PowerPointHost.Pids();
+
+    private void NothingLeft(PowerPointHost host) => NothingLeft(host, atStart, PowerPointHost.AppRunning);
+
+    internal static void NothingLeft(PowerPointHost host, int[] atStart, Func<bool> appRunning)
     {
         bool idle = host.WaitIdle(TimeSpan.FromSeconds(120));
         var left = PowerPointHost.Pids();
-        // A test that failed half-way may leave a PowerPoint it started: one started for automation goes (a PowerPoint a
-        // person started has no /AUTOMATION and is never touched).
-        foreach (int pid in left.Where(PowerPointHost.StartedForAutomation))
-            try { using var process = Process.GetProcessById(pid); process.Kill(); process.WaitForExit(TimeSpan.FromSeconds(10)); }
-            catch (ArgumentException) { }
+        EndTheTestsOwn(left, atStart, appRunning);
         Assert.True(idle, "PowerPoint did not end");
         Assert.True(left.Length == 0, $"PowerPoint left running: [{string.Join(",", left)}]; the last call: {host.LastEnd}");
+    }
+
+    // Review part 3, item 3: the clean-up after a test ends only a PowerPoint the test started: not one that was there when
+    // the test started, and none while Axicultuss, Axicultus or Easislides runs (an app's PowerPoint has /AUTOMATION too).
+    // It still reports what was left.
+    [PowerPointFact]
+    public void TheCleanUpEndsOnlyAPowerPointTheTestStarted()
+    {
+        var host = new PowerPointHost(() => false, appRunning: () => false);
+        using var client = new PowerPointClient(); // stands for an app's PowerPoint
+        var thereAtStart = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => NothingLeft(host, [client.Pid], () => false));
+        Assert.Contains($"[{client.Pid}]", thereAtStart.Message);
+        Assert.True(client.Running);
+        var appRuns = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => NothingLeft(host, [], () => true));
+        Assert.Contains($"[{client.Pid}]", appRuns.Message);
+        Assert.True(client.Running);
     }
 
     // Item 1, 3, 4: a PowerPoint another program started is never quit or ended, also when the call takes too long, and gets
@@ -261,7 +280,7 @@ public class PowerPointHostTests
     public void AForeignWindowKeepsTheServersPowerPointFromQuitAndKill() =>
         Kept(appRunning: () => false, foreignWindow: (_, _) => true, onAir: () => false, "not quit: it shows a window this server did not open");
 
-    private static void Kept(Func<bool> appRunning, Func<int, IReadOnlyCollection<IntPtr>, bool> foreignWindow, Func<bool> onAir, string expected)
+    private void Kept(Func<bool> appRunning, Func<int, IReadOnlyCollection<IntPtr>, bool> foreignWindow, Func<bool> onAir, string expected)
     {
         using var folder = new TempFolder();
         string deck = Deck(folder);
@@ -458,14 +477,22 @@ public class PowerPointHostTests
         finally { EndLeftovers(host); }
     }
 
-    // Ends what the test's own call left on purpose (a PowerPoint started for automation by this test).
-    private static void EndLeftovers(PowerPointHost host)
+    // Ends what the test's own call left on purpose (a PowerPoint the test started).
+    private void EndLeftovers(PowerPointHost host)
     {
         host.WaitIdle(TimeSpan.FromSeconds(120));
-        foreach (int pid in PowerPointHost.Pids().Where(PowerPointHost.StartedForAutomation))
+        EndTheTestsOwn(PowerPointHost.Pids(), atStart, PowerPointHost.AppRunning);
+        Assert.Empty(PowerPointHost.Pids());
+    }
+
+    // Ends, by id, the PowerPoints the test started: started for automation after the test began, and only while no app
+    // runs (Axicultuss, Axicultus and Easislides start theirs with /AUTOMATION too).
+    private static void EndTheTestsOwn(int[] pids, int[] atStart, Func<bool> appRunning)
+    {
+        if (appRunning()) return;
+        foreach (int pid in pids.Except(atStart).Where(PowerPointHost.StartedForAutomation))
             try { using var process = Process.GetProcessById(pid); process.Kill(); process.WaitForExit(TimeSpan.FromSeconds(10)); }
             catch (ArgumentException) { }
-        Assert.Empty(PowerPointHost.Pids());
     }
 
     private static PptxOperation SetText(int slide, uint shape, params string[] paragraphs) =>
@@ -504,6 +531,56 @@ public class PowerPointHostTests
             finally { host.WaitIdle(TimeSpan.FromSeconds(120)); }
         }
         NothingLeft(host);
+    }
+
+    // Review part 3, item 1: while an app runs, a refit that needs a window is refused in the server's own PowerPoint too
+    // (the end could not quit it, and a PowerPoint that has shown a window does not exit when released). It is refused
+    // before the copy opens, so no window is ever shown; the PowerPoint, hidden with nothing open, exits when released.
+    // A refit without a window goes on working.
+    [PowerPointFact]
+    public void AWindowRefitIsRefusedWhileAnAppRunsAlsoInTheServersOwnPowerPoint()
+    {
+        using var root = new WriteRoot();
+        var host = new PowerPointHost(() => OnAirMark.Exists(root.MarkName), appRunning: () => true);
+        root.Refit = new PowerPointRefit(host);
+        string deck = root.Folder.File(@"주일예배\설교-주일오전.pptx");
+        File.Copy(PowerPointTests.RealSermon, deck);
+        root.Recipe(deck);
+        string sha = Bytes.Sha(deck);
+        var shown = new ConcurrentBag<int>();
+        using var stop = new CancellationTokenSource();
+        var watch = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                foreach (int pid in PowerPointHost.Pids())
+                    if (PowerPointHost.VisibleWindows(pid).Count > 0) shown.Add(pid);
+                Thread.Sleep(20);
+            }
+        });
+        try
+        {
+            var refused = Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [SetText(17, PowerPointTests.VerseBox, "■ 1절", "짧은 구절")]));
+            Assert.Contains("Close Axicultuss/Axicultus and try again; nothing was changed", refused.Message);
+            Assert.Equal(sha, Bytes.Sha(deck));
+            Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)));
+            Assert.NotNull(host.LastStarted);
+            Assert.Contains("own True", host.LastEnd);
+            Assert.Contains("not quit: Axicultuss, Axicultus or Easislides is running", host.LastEnd);
+            Assert.Contains($"{host.LastStarted} exited", host.LastEnd);
+
+            var fit = Assert.Single(root.Tools.PptxEdit(deck, [SetText(9, PowerPointTests.TitleTag, "『다른 제목』")]).Refitted!);
+            Assert.NotNull(fit.Box);
+            Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)));
+            Assert.Contains($"{host.LastStarted} exited", host.LastEnd);
+        }
+        finally
+        {
+            stop.Cancel();
+            watch.Wait();
+            NothingLeft(host);
+        }
+        Assert.Empty(shown);
     }
 
     // Item 5: a deck with a password fails at once instead of asking; one with only a modify password is drawn read-only,

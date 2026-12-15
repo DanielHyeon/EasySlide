@@ -244,9 +244,15 @@ public sealed class PowerPointHost
             if (host.onAir()) throw new PowerPointRefusedException(OnAirRefusal);
         }
 
-        /// <summary>Whether a presentation may be opened with a window: not in a hidden PowerPoint that is somebody
-        /// else's, which a window would show for good (a089 review item 7).</summary>
-        internal bool MayShowWindow => call.Own || call.VisibleAtStart;
+        /// <summary>Why a presentation may not be opened with a window, or null when it may: a PowerPoint that has shown a
+        /// window cannot be hidden again and does not exit when released, so a hidden one gets a window only when it is the
+        /// server's own and the end can quit it, which it does not while an app runs (a089 review item 7, part 3 item 1).
+        /// A PowerPoint that was visible at the start keeps showing.</summary>
+        internal string? NoWindow =>
+            call.VisibleAtStart ? null
+            : !call.Own ? "the PowerPoint running now is a hidden one of Axicultuss or Axicultus (or another program), which a window would show for good"
+            : host.appRunning() ? "Axicultuss, Axicultus or Easislides is running, so this server cannot quit its PowerPoint afterwards and a window would stay for good"
+            : null;
 
         internal int? Pid => call.Pid;
 
@@ -269,12 +275,12 @@ public sealed class PowerPointHost
 
     /// <summary>Opens a copy in a temp folder, with a wrong password in the path so a deck that needs one fails instead of
     /// asking. withWindow: PowerPoint recomputes "shrink text on overflow" only for a presentation with a window (measured,
-    /// a089 task 2.7); the window is minimized at once. Refused in a hidden PowerPoint that is not the server's.</summary>
+    /// a089 task 2.7); the window is minimized at once. Refused, before anything opens, in a hidden PowerPoint that is not
+    /// the server's and, while an app runs, in the server's own (see <see cref="Session.NoWindow"/>).</summary>
     public static dynamic Open(dynamic app, Session session, string copy, bool readOnly, bool withWindow)
     {
-        if (withWindow && !session.MayShowWindow)
-            throw new PowerPointRefusedException("This edit needs PowerPoint with a window to recompute the text's shrink, and the PowerPoint running now " +
-                                                 "is a hidden one of Axicultuss or Axicultus (or another program), which a window would show for good. " +
+        if (withWindow && session.NoWindow is string why)
+            throw new PowerPointRefusedException($"This edit needs PowerPoint with a window to recompute the text's shrink, and {why}. " +
                                                  "Close Axicultuss/Axicultus and try again; nothing was changed.");
         var windowsBefore = withWindow && session.Pid is int pid ? VisibleWindows(pid) : [];
         dynamic presentations = session.Hold(app.Presentations);
