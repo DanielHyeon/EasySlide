@@ -300,7 +300,7 @@ public class PowerPointTests
         var (folder, deck) = RenderSource(RealSermon);
         using (folder)
         {
-            var host = new PowerPointHost(() => false, privateDesktop: () => true);
+            var host = new PowerPointHost(() => false, privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());
             try
             {
                 string before = Listing(folder.Path), sha = Bytes.Sha(deck);
@@ -340,7 +340,7 @@ public class PowerPointTests
         var (folder, deck) = RenderSource(Path.Combine(Real.SundayDecks, "설교-주일오전(원본).ppt"));
         using (folder)
         {
-            var host = new PowerPointHost(() => false, privateDesktop: () => true);
+            var host = new PowerPointHost(() => false, privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());
             try
             {
                 var (result, _) = RenderTools.Render(host, deck, "1");
@@ -385,7 +385,7 @@ public class PowerPointRefusalTests
         root.Recipe(deck);
         int started = 0;
         var host = new PowerPointHost(() => why == "onAir", installed: () => why != "missing", slideShowOpen: () => why == "slideShow",
-            privateDesktop: privateDesktop ? () => true : null);
+            privateDesktop: privateDesktop ? () => true : null, onAirMark: PowerPointHelperReviewTests.NewMark());
         root.Refit = new CountingRefit(new PowerPointRefit(host), () => started++);
         string sha = Bytes.Sha(deck);
         var before = PowerPointHost.Pids();
@@ -420,7 +420,7 @@ public class PowerPointRefusalTests
         using var folder = new TempFolder();
         string deck = TestDecks.Sermon(folder);
         var host = new PowerPointHost(() => why == "onAir", installed: () => why != "missing", slideShowOpen: () => why == "slideShow",
-            privateDesktop: privateDesktop ? () => true : null);
+            privateDesktop: privateDesktop ? () => true : null, onAirMark: PowerPointHelperReviewTests.NewMark());
         string listing = string.Join("|", Directory.EnumerateFileSystemEntries(folder.Path, "*", SearchOption.AllDirectories));
         var refused = Assert.Throws<McpException>(() => new RenderTools(host).PptxRender(deck));
         Assert.Contains(message, refused.Message);

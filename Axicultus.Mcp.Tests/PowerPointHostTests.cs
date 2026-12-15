@@ -612,7 +612,7 @@ public class PowerPointHostTests
         using var folder = new TempFolder();
         string source = Deck(folder, "source.pptx");
         string openPassword = folder.File("open.ppt"), modifyPassword = folder.File("modify.pptx");
-        var host = new PowerPointHost(() => false, appRunning: () => false, limit: TimeSpan.FromSeconds(30), privateDesktop: onPrivateDesktop ? () => true : null);
+        var host = new PowerPointHost(() => false, appRunning: () => false, limit: TimeSpan.FromSeconds(30), privateDesktop: onPrivateDesktop ? () => true : null, onAirMark: PowerPointHelperReviewTests.NewMark());
         try
         {
             host.Run((app, session) =>
