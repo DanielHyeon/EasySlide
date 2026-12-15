@@ -109,6 +109,28 @@
 - **UI/UX 스킬**: 운영자가 프론트엔드를 만들 때 UI/UX 스킬을 쓴다고 했다("프론트 엔드 만들때 UI/UX 스킬 사용할꺼니깐 구현할때 물어봐줘", 2026-12-16). 프론트엔드 구현을 시작하기 전에 어느 스킬을 쓸지 운영자에게 묻는다.
 - 한국어가 먼저다.
 
+운영자가 준 참고 자료(2026-12-16, 프론트엔드 AI 스킬과 기술 흐름을 정리한 글)에서 이 서비스에 맞는 것과 맞지 않는 것(아키텍트의 판단, 미확정):
+
+| 자료의 항목 | 이 서비스에서 |
+| --- | --- |
+| React 19(서버 컴포넌트, Actions), Next.js(App Router, 터보팩, 캐시 API), TypeScript | 쓴다(위의 제안과 같다) |
+| Zod, Valibot(런타임 검증) | 쓴다. 폼 입력과 서버 답의 검증에 하나를 고른다(제안: Zod) |
+| tRPC | 쓰지 않는다. 서버가 TypeScript여야 하는 방식인데 백엔드가 Rust다. 대신 Rust 서비스가 OpenAPI 문서를 내고, 거기서 TypeScript 클라이언트와 타입을 만든다 |
+| Hono BFF | 처음에는 두지 않는다. API 게이트웨이와 Next.js의 서버 쪽 코드가 그 일을 한다. 화면마다 여러 서비스를 묶어 불러야 할 일이 늘면 다시 본다 |
+| Vite, Rspack | 따로 쓰지 않는다. Next.js의 빌드(터보팩)를 쓴다 |
+| CI/CD, Docker | 쓴다. 서비스와 웹 모두 컨테이너로 만들고, 저장소에서 자동으로 빌드·테스트·배포한다 |
+
+스킬 후보(어느 것을 쓸지는 구현을 시작할 때 운영자에게 묻는다):
+
+| 자료의 스킬 | 이 개발 PC의 Claude Code에 (2026-12-16) |
+| --- | --- |
+| UI/UX Pro Max | 있음(`ui-ux-pro-max`) |
+| Impeccable | 있음(`impeccable`) |
+| Taste 계열 | 있음(`taste-skill`) |
+| Frontend Design(Anthropic 공식) | 목록에 없음. 쓰려면 설치가 필요하다 |
+| Vercel React Best Practices | 목록에 없음. 쓰려면 설치가 필요하다 |
+| Web Design Guidelines | 목록에 없음. 비슷한 일을 하는 것으로 `fixing-accessibility`, `baseline-ui`, `fixing-motion-performance`가 있다 |
+
 ### 페이지
 
 공개:
