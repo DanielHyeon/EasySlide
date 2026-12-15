@@ -159,7 +159,7 @@ public static class ScoreDeck
     /// Should that fail, the pages are drawn again with MuseScore's own (regular) lyrics. Returns the pages and how the
     /// lyrics were drawn.</summary>
     private static async Task<(string[] Pages, LyricDrawing Lyrics)> DrawAsync(MuseScoreEngine engine, XDocument unfolded, SlidePlan plan,
-        int lyricSize, IReadOnlyList<string> texts, string folder, CancellationToken token)
+        int lyricSize, IReadOnlyList<LyricSyllable> texts, string folder, CancellationToken token)
     {
         Directory.CreateDirectory(folder);
         string xml = Path.Combine(folder, "render.musicxml");
@@ -179,7 +179,7 @@ public static class ScoreDeck
         else why = $"this PC has no {ScoreLyrics.Family} Bold font";
         SetStyle(mscz, lyricSize, whiteLyrics: false);
         var regular = await engine.RenderAsync(mscz, Directory.CreateDirectory(Path.Combine(folder, "pages-regular")).FullName, token).ConfigureAwait(false);
-        return (regular, new LyricDrawing($"{ScoreLyrics.Family} regular, drawn by MuseScore", lyricSize, 0, null,
+        return (regular, new LyricDrawing($"{ScoreLyrics.Family} regular, drawn by MuseScore", lyricSize, 0, null, null, null,
             [$"The lyrics are in the regular face, not bold: {why}."]));
     }
 
@@ -191,8 +191,10 @@ public static class ScoreDeck
     /// space after a barline 0.8 (1.25) and before one 1.0 (1.5). Measured on the four test songs at 17 points, each phrase
     /// alone on a line: 51 of 80 phrases fit with MuseScore's defaults, 61 with measureSpacing 1.2, 69 with the barline
     /// spaces too (a line of a hymn in 4/4 holds four bars and its pickup only so); 1.0 or a smaller least note distance
-    /// gave nothing more.</summary>
-    public static readonly IReadOnlyList<(string Name, string Value)> Spacing = [("measureSpacing", "1.2"), ("barNoteDistance", "0.8"), ("noteBarDistance", "1")];
+    /// gave nothing more. The first system is not indented (MuseScore indents it 5 staff spaces): the song's first line
+    /// is as long as the others, and the first phrase of song 2 fits whole then.</summary>
+    public static readonly IReadOnlyList<(string Name, string Value)> Spacing =
+        [("measureSpacing", "1.2"), ("barNoteDistance", "0.8"), ("noteBarDistance", "1"), ("enableIndentationOnFirstSystem", "0")];
 
     /// <summary>The style inside the .mscz: page and bar numbers off, the <see cref="Spacing"/>, the lyric style of
     /// <see cref="ScoreLyrics.Style"/>.</summary>
