@@ -48,10 +48,10 @@ public static class ScoreLayout
     /// syllable's <see cref="ScoreLyrics.Room"/>, <see cref="BarlineTenths"/> for each barline inside the line,
     /// <see cref="FirstLineTenths"/> on the score's first line (its time signature) and <see cref="LastLineTenths"/> on its
     /// last (the final barline); a line holds <see cref="ScoreLyrics.LineTenths"/>. Measured with MuseScore 4.6.5 in the
-    /// style of <see cref="ScoreDeck.SetStyle"/> on 431 lines of the four test songs at 13, 15 and 17 points, each drawn
-    /// alone on a page: no line it had to break is within the width (the nearest is 1 tenth over), and 14 of the 336 it
-    /// kept are over. At 17 points a line of four bars holds about 14 sung quarter or eighth notes.</summary>
-    public const double NoteTenths = 30, DurationTenths = 1, LyricShare = 0.35, BarlineTenths = 20, FirstLineTenths = 90, LastLineTenths = 60;
+    /// style of <see cref="ScoreDeck.SetStyle"/> (first system not indented) on 431 lines of the four test songs at 13, 15
+    /// and 17 points, each drawn alone on a page: no line it had to break is within the width (the nearest is 1 tenth
+    /// over), and 16 of the 341 it kept are over. At 17 points a line of four bars holds about 14 sung quarter or eighth notes.</summary>
+    public const double NoteTenths = 30, DurationTenths = 1, LyricShare = 0.35, BarlineTenths = 20, FirstLineTenths = 50, LastLineTenths = 60;
 
     /// <summary>The width of a note or rest of <paramref name="length"/> quarter notes with syllable <paramref name="text"/>.</summary>
     public static double Tenths(Rational length, string? text, int lyricSize) =>
