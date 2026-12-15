@@ -88,6 +88,68 @@ internal static partial class Program
         await Settle(1000);
     }
 
+    // a089 review 1: a show with a PowerPoint slide show stopped as the Stop button does (GoLive(false)). The mark must stay
+    // until the app's PowerPoint clean-up has reported that no slide show of the app is left (Gf.Show.PowerPointShowMayBeUp
+    // false). Sampled from another thread, as the server sees it: the mark first, then the clean-up state (which turns false
+    // before the mark is let go), so a sample with the mark gone and the clean-up still pending is a real FAIL. The times of
+    // "Running false", "clean-up done" and "mark gone" are logged (ms after the stop was asked).
+    private static async Task OnAirPowerPointStop(FrmMain form, string what)
+    {
+        if (!Gf.Show.Running) return;
+        OnAirCheck(form.OnAirMarkHeld && OnAirMarkThere(), $"{what}: while the PowerPoint slide show runs the mark is there: " + OnAirState(form));
+        var clock = Stopwatch.StartNew();
+        long showOff = -1, cleanedUp = -1, markGone = -1;
+        int samples = 0;
+        string? early = null;
+        bool markAtShowOff = false, pendingAtShowOff = false, seenShowOff = false;
+        // (after the app's own handler: the mark as the app left it at "Running false")
+        void Running(object? sender, EventArgs e)
+        {
+            if (Gf.Show.Running || seenShowOff) return;
+            seenShowOff = true;
+            (markAtShowOff, pendingAtShowOff) = (OnAirMarkThere(), Gf.Show.PowerPointShowMayBeUp);
+        }
+        using var stopSampling = new CancellationTokenSource();
+        var sampling = Task.Run(() =>
+        {
+            while (!stopSampling.IsCancellationRequested && markGone < 0)
+            {
+                bool mark = OnAirMarkThere(); // first the mark, then the state
+                bool pending = Gf.Show.PowerPointShowMayBeUp, running = Gf.Show.Running;
+                long now = clock.ElapsedMilliseconds;
+                samples++;
+                if (!running && showOff < 0) showOff = now;
+                if (!pending && cleanedUp < 0) cleanedUp = now;
+                if (!mark && markGone < 0) markGone = now;
+                if (!mark && pending && early == null) early = $"at {now} ms the mark was gone with the clean-up still pending (show running={running})";
+                Thread.Sleep(1);
+            }
+        });
+        Gf.Show.RunningChanged += Running;
+        try
+        {
+            Step($"{what} stop");
+            GoLiveMethod().Invoke(form, [false]);
+            await Until(() => !Gf.Show.Running, 10_000);
+            await Task.WhenAny(sampling, Task.Delay(60_000));
+        }
+        finally
+        {
+            stopSampling.Cancel();
+            Gf.Show.RunningChanged -= Running;
+        }
+        await sampling;
+        await Settle(1000);
+        static string At(long ms) => ms < 0 ? "never" : ms + " ms";
+        string times = $"Running false at {At(showOff)}, clean-up done at {At(cleanedUp)}, mark gone at {At(markGone)} ({samples} samples)";
+        Log("ONAIR", $"NOTE {what}: {times}");
+        OnAirCheck(seenShowOff && markAtShowOff && pendingAtShowOff,
+            $"{what}: at \"Running false\" the mark was still there and the PowerPoint clean-up still to come (mark there={markAtShowOff}, clean-up pending={pendingAtShowOff})");
+        OnAirCheck(early == null && cleanedUp >= 0 && markGone >= cleanedUp,
+            $"{what}: the mark went only after the PowerPoint clean-up had finished: {early ?? times}");
+        OnAirCheck(!form.OnAirMarkHeld && !OnAirMarkThere(), $"{what}: after the stop the mark is gone: " + OnAirState(form));
+    }
+
     private static async Task OnAirPhase(FrmMain form)
     {
         Stage("onair");

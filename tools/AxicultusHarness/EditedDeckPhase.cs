@@ -5,7 +5,8 @@
 // copied into this run's work folder (iso\work\editeddeck) and checked against its SHA-256, saved as a worship list of its
 // own (99.editeddeck) and opened, picked (the preview's slides and thumbnails), sent to the output (its slides and
 // thumbnails), read by the caption tab (the marker texts on the slides the manifest names), taken live, stepped through
-// every slide (the app's slide and the slide show's own) and stopped. A dialog of PowerPoint (a "repair" prompt) or of the
+// every slide (the app's slide and the slide show's own) and stopped (OnAirPowerPointStop: [ONAIR] lines, the on-air mark
+// waits for the slide show's stop). A dialog of PowerPoint (a "repair" prompt) or of the
 // app is watched for the whole phase. Results are [EDITEDDECK] PASS/FAIL lines. No OS input.
 using System;
 using System.Collections.Generic;
@@ -242,6 +243,7 @@ internal static partial class Program
         finally
         {
             Ctx($"editeddeck {deck.Name} stop");
+            if (_vm.IsShowRunning) await OnAirPowerPointStop($"editeddeck {deck.Name}"); // [ONAIR] lines: the mark waits for the slide show's stop
             if (_vm.IsShowRunning) await Exec("StopLiveCommand", null, 3000);
             EditedCheck(!_vm.IsShowRunning, $"{deck.Name}: the show stopped");
         }

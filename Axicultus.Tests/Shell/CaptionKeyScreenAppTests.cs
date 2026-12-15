@@ -146,6 +146,37 @@ public sealed class CaptionKeyScreenAppTests
         }
     });
 
+    // a089: the key screen up is on air. The main window tells the view model when it is up at the start, when it shows and
+    // goes, and that it is gone once the window stops following it (the main window closes).
+    [Fact]
+    public Task TheKeyScreenUpHoldsTheOnAirMark() => WithApp((_, main) =>
+    {
+        using var session = new CaptionSession(new FakeCaptionHost.FakeLive());
+        session.SetStyle(session.Style with { KeyMonitor = CaptionKeyScreenTests.Spare.Name, Key = true });
+        using var key = new CaptionKeyScreen(session, () => null, () => [], null,
+            () => [CaptionKeyScreenTests.Operator, CaptionKeyScreenTests.Audience, CaptionKeyScreenTests.Spare], _ => new Nothing());
+        var window = new Window { ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None, Left = -20000, Top = -20000, Width = 100, Height = 50 };
+        var follow = MainWindow.FollowKeyScreen(window, main, key);
+        try
+        {
+            Assert.True(key.Shown);
+            Assert.True(main.OnAirMarkHeld, "the key screen is up when the window starts following it");
+            session.SetStyle(session.Style with { Key = false });
+            Assert.False(key.Shown);
+            Assert.False(main.OnAirMarkHeld, "the key screen went");
+            session.SetStyle(session.Style with { Key = true });
+            Assert.True(main.OnAirMarkHeld, "the key screen is up again");
+            follow.Dispose();
+            Assert.False(main.OnAirMarkHeld, "the window stopped following it");
+        }
+        finally
+        {
+            follow.Dispose();
+            window.Close();
+        }
+        return Task.CompletedTask;
+    });
+
     // The display settings changed: the app reads them again (after its 250 ms wait), then tells the key screen.
     [Fact]
     public void AfterReadingTheDisplaysTheAppTellsTheKeyScreen()

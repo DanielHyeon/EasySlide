@@ -24,7 +24,6 @@ public class OnAirSwitchTests
         onAir.Set(true);
         onAir.Dispose();
         Assert.False(OnAirMark.Exists(name));
-        Assert.False(OnAirMark.Exists()); // the real mark is never taken by a test
     }
 
     [Fact]

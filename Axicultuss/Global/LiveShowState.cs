@@ -15,6 +15,7 @@ internal sealed class LiveShowState
 		{
 			if (_running == value) return;
 			_running = value;
+			if (value) PowerPointShowMayBeUp = true;
 			RunningChanged?.Invoke(this, EventArgs.Empty);
 		}
 	}
@@ -23,6 +24,24 @@ internal sealed class LiveShowState
 
 	// Running changed (a089: the main window holds the on-air mark while the show is on).
 	public event EventHandler RunningChanged;
+
+	// a089: a slide show of the app may still be on the output. Set by each show start; cleared only by a show end's
+	// PowerPoint clean-up that reports no show copy left open (Gf.ClearUpPowerpointWindows). After a clean-up that failed
+	// or gave up it stays set until a later one succeeds. The main window holds the on-air mark while it is set.
+	public bool PowerPointShowMayBeUp
+	{
+		get => _powerPointShowMayBeUp;
+		set
+		{
+			if (_powerPointShowMayBeUp == value) return;
+			_powerPointShowMayBeUp = value;
+			PowerPointShowMayBeUpChanged?.Invoke(this, EventArgs.Empty);
+		}
+	}
+
+	private bool _powerPointShowMayBeUp;
+
+	public event EventHandler PowerPointShowMayBeUpChanged;
 
 	// The worship list item the output shows (1-based; 0 before the first item or for an item from elsewhere).
 	public int StartPresAt;

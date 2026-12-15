@@ -639,8 +639,16 @@ internal unsafe partial class Gf
 
 		public static void ClearUpPowerpointWindows()
 		{
-			EndPowerPointShow("Show end", null);
+			bool ended = EndPowerPointShow("Show end", null);
+			// a089: the on-air mark waits for this (a copy still open may still show its slide show)
+			if (NoSlideShowLeft(ended, PowerpointList.Count, pendingShowCopies.Count))
+			{
+				Show.PowerPointShowMayBeUp = false;
+			}
 		}
+
+		// The clean-up ended (PowerPoint answered throughout) and no copy of the show is listed or kept for later.
+		internal static bool NoSlideShowLeft(bool ended, int listed, int kept) => ended && listed == 0 && kept == 0;
 
 		/// <summary>
 		/// Probe time at app exit: 3 s, but 1 s while Windows ends the session (Windows may end the process at any

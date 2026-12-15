@@ -5,7 +5,8 @@
 // run's work folder (iso\work\editeddeck), checked against its SHA-256, put in a worship list of its own (99.editeddeck),
 // picked, sent to the output column (its slide pictures exported, one thumbnail per slide), read by the caption tab (the
 // marker texts on the slides the manifest names), taken live (dual-monitor output only), stepped through every slide (the
-// app's slide and the slide show's own), and stopped. A dialog of PowerPoint (a "repair" prompt) is watched for the whole
+// app's slide and the slide show's own), and stopped (OnAirPowerPointStop: [ONAIR] lines, the on-air mark waits for the
+// PowerPoint clean-up). A dialog of PowerPoint (a "repair" prompt) is watched for the whole
 // phase; a modal dialog of the app ends the run (ModalWatch, exit 6). Results are [EDITEDDECK] PASS/FAIL lines. No OS input.
 using System;
 using System.Collections.Generic;
@@ -194,6 +195,7 @@ internal static partial class Program
         finally
         {
             Step($"editeddeck {deck.Name} stop");
+            await OnAirPowerPointStop(form, $"editeddeck {deck.Name}"); // [ONAIR] lines: the mark waits for the PowerPoint clean-up
             await OnAirShowStop(form);
             EditedCheck(!Gf.Show.Running, $"{deck.Name}: the show stopped");
         }
