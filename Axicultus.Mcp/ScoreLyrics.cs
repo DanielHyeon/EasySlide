@@ -32,11 +32,8 @@ public static class ScoreLyrics
     /// MuseScore measures (about 0.04 em per syllable): MuseScore keeps the two together apart (lyricsMinDistance).</summary>
     public const double GapEm = 0.25, BoldExtraEm = 0.05;
 
-    /// <summary>A line of the projection page holds notes and syllables as wide as <see cref="LineTenths"/>: each note
-    /// <see cref="NoteTenths"/> and each syllable its <see cref="Room"/>. Measured with MuseScore on the 672 two-bar lines of
-    /// the four test songs at 13, 15 and 17 points: every pair it had to break was at 737 tenths or more, and of the 611 it
-    /// kept, 9 were above 720.</summary>
-    public const double NoteTenths = 15, LineTenths = 720;
+    /// <summary>The width of a line of the projection page for <see cref="ScoreLayout"/>'s width model, in tenths.</summary>
+    public const double LineTenths = 720;
 
     internal static readonly Typeface Bold = new(new FontFamily(Family), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
     private static readonly Typeface Regular = new(new FontFamily(Family), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);

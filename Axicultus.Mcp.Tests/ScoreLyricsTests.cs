@@ -59,7 +59,7 @@ public class ScoreLyricsTests
     public void TheMusicXmlHandedToMuseScoreAsksForBoldLyricsAtTheSizeWithRoomBetweenTheLines()
     {
         var unfolded = Scores.Parse(Scores.Xml("4/4", "C4:w", "C4:w")).Document;
-        var plan = ScoreLayout.Plan(MusicXmlScore.Parse(unfolded).Measures, [0], compact: false, 17);
+        var plan = ScoreLayout.Plan(MusicXmlScore.Parse(unfolded).Measures, [0], 17);
         var defaults = ScoreDeck.ProjectionCopy(unfolded, plan, 17).Root!.Element("defaults")!;
         var lyric = defaults.Element("lyric-font")!;
         Assert.Equal(("Malgun Gothic", "17", "bold"), ((string?)lyric.Attribute("font-family"), (string?)lyric.Attribute("font-size"), (string?)lyric.Attribute("font-weight")));
@@ -94,6 +94,8 @@ public class ScoreLyricsTests
             Assert.Equal((color, color, color, "255"), ((string?)c.Attribute("r"), (string?)c.Attribute("g"), (string?)c.Attribute("b"), (string?)c.Attribute("a")));
         }
         Assert.Equal("1.02", style.Element("lyricsMinDistance")!.Value);
+        Assert.Equal(("1.2", "0.8", "1"), (Assert.Single(style.Elements("measureSpacing")).Value, Assert.Single(style.Elements("barNoteDistance")).Value,
+            Assert.Single(style.Elements("noteBarDistance")).Value));
         Assert.Equal("0", Assert.Single(style.Elements("showHeader")).Value);
     }
 
@@ -111,35 +113,31 @@ public class ScoreLyricsTests
     {
         var measures = SungEighths(6);
         var lines = Enumerable.Range(ScoreLyrics.MinSize, ScoreLyrics.MaxSize - ScoreLyrics.MinSize + 1)
-            .Select(size => ScoreLayout.Plan(measures, [0], compact: false, size).LineStarts.Count).ToList();
-        Assert.Equal(3, lines[11 - ScoreLyrics.MinSize]);
-        Assert.Equal(6, lines[17 - ScoreLyrics.MinSize]);
+            .Select(size => ScoreLayout.Plan(measures, [0], size).LineStarts.Count).ToList();
+        Assert.True(lines[0] < lines[^1], $"{lines[0]} lines at 6 points, {lines[^1]} at 30");
         for (int i = 1; i < lines.Count; i++) Assert.True(lines[i] >= lines[i - 1], $"size {i + ScoreLyrics.MinSize}: {lines[i]} lines, fewer than {lines[i - 1]}");
-        // Bars without lyrics are planned as before.
-        Assert.Equal(3, ScoreLayout.Plan(Scores.Parse(Scores.Xml("4/4", Enumerable.Repeat("C4:e D4:e E4:e F4:e G4:e F4:e E4:e D4:e", 6).ToArray())).Measures, [0], compact: false, 30).LineStarts.Count);
+        // Bars without lyrics do not depend on the size.
+        var bare = Scores.Parse(Scores.Xml("4/4", Enumerable.Repeat("C4:e D4:e E4:e F4:e G4:e F4:e E4:e D4:e", 6).ToArray())).Measures;
+        Assert.Equal(ScoreLayout.Plan(bare, [0], 6).LineStarts, ScoreLayout.Plan(bare, [0], 30).LineStarts);
+        Assert.Equal(3, ScoreLayout.Plan(bare, [0], 30).LineStarts.Count);
     }
 
     [Fact]
-    public void AVerseStillStartsOnANewSlideAndTheLastLineIsNotOneBarAlone()
+    public void AVerseStillStartsOnANewSlide()
     {
-        // At 11 points two of these bars fit a line: verse 1 has five bars, verse 2 four.
-        var plan = ScoreLayout.Plan(SungEighths(9), [0, 5], compact: false, 11);
-        Assert.Contains(5, plan.SlideStarts);
-        Assert.Equal([1, plan.SlideStarts.ToList().IndexOf(5) + 1], plan.VerseSlides);
-        Assert.Equal(3, plan.LineStarts.Count(s => s < 5));
-        Assert.True(5 - plan.LineStarts.Last(s => s < 5) >= 2);
+        var plan = ScoreLayout.Plan(SungEighths(9), [0, 5], 11);
+        var verse2 = new Spot(5, Rational.Zero);
+        Assert.Contains(verse2, plan.SlideStarts);
+        Assert.Equal([1, plan.SlideStarts.ToList().IndexOf(verse2) + 1], plan.VerseSlides);
     }
 
     [MuseScoreFact]
     public async Task TheLyricsAreDrawnInTheBoldFaceWhereMuseScorePutThem()
     {
         using var folder = new TempFolder();
-        var document = Scores.Parse(Scores.Xml("4/4", ScoreToolsTests.Melody)).Document;
-        string syllables = "주님의크신은혜로우리모두구원받아영원토록찬양하리";
-        int k = 0;
-        foreach (var note in document.Descendants("note"))
-            note.Add(new XElement("lyric", new XAttribute("number", 1), new XElement("syllabic", "single"), new XElement("text", syllables[k++ % syllables.Length].ToString())));
-        string xml = folder.File("melody.musicxml", document.ToString());
+        // Words and phrases marked: no warning about either. 21 syllables (the tied note sings none).
+        string xml = folder.File("melody.musicxml", Scores.Words(Scores.Xml("4/4", ScoreToolsTests.Melody), "주님의 크신 은혜/ 우리 모두 구원받아/ 영원토록 찬양"));
+        int k = 21;
         // No settings file: the default size, 17.
         var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
         var answer = await new ScoreTools(root).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx");

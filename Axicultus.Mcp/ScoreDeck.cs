@@ -16,12 +16,21 @@ public sealed record VerseLyrics(string Verse, int Syllables, string Text, IRead
 /// <summary>Verse pass k starts on this slide.</summary>
 public sealed record VerseSlide(int Verse, int Slide);
 
+/// <summary>A line of a slide: its lyrics and where it starts, e.g. "bar 7 (folded 7), 3/2 quarter notes in" for a line
+/// that starts inside the bar.</summary>
+public sealed record ScoreLine(string Text, string Starts);
+
+/// <summary>The lines of one slide, with the verse pass it belongs to.</summary>
+public sealed record SlideLines(int Slide, int Verse, IReadOnlyList<ScoreLine> Lines);
+
 /// <summary>A drawn score: Id (a new one for every call), the folder under Admin\Mcp\scores, the pptx, the folded MusicXML
-/// as given and the unfolded one that was drawn, one picture per slide; the singing order drawn and its warnings; the
-/// summary of the drawn (unfolded) score with the folded bar number of each drawn bar; how the lyrics were drawn.</summary>
+/// as given and the unfolded one (real bars), one picture per slide; the singing order drawn and its warnings; the
+/// summary of the drawn (unfolded) score with the folded bar number of each drawn bar; how the lyrics were drawn; the
+/// lines of each slide and the phrases that were too wide for one line.</summary>
 public sealed record ScoreDeckResult(string Id, string Folder, string Pptx, string MusicXml, string UnfoldedMusicXml, IReadOnlyList<string> Slides,
     string FileName, string? Job, string? Title, string? Background, string BackgroundNote, int? BackgroundWash, LyricDrawing LyricDrawing, int FoldedMeasures, int Measures, IReadOnlyList<string> FoldedBars, IReadOnlyList<int> NotesPerMeasure,
-    IReadOnlyList<OrderPass> Order, IReadOnlyList<VerseSlide> Verses, IReadOnlyList<VerseLyrics> Lyrics, IReadOnlyList<string> Warnings, string? PicturesNote);
+    IReadOnlyList<OrderPass> Order, IReadOnlyList<VerseSlide> Verses, IReadOnlyList<VerseLyrics> Lyrics, IReadOnlyList<SlideLines> Lines, IReadOnlyList<PhraseSplit> PhraseSplits,
+    IReadOnlyList<string> Warnings, string? PicturesNote);
 
 /// <summary>A stored deck: its manifest (deck.json) and which slide pictures this answer carries.</summary>
 public sealed record ScoreDeckView(string Id, string Folder, JsonElement Manifest, int SlideCount, IReadOnlyList<int> Pictures, string? PicturesNote);
@@ -75,19 +84,23 @@ public static class ScoreDeck
         var work = Directory.CreateTempSubdirectory("axicultus-scoredeck-");
         try
         {
-            // A compact plan saves a slide with one line; if MuseScore had to break a line it planned, the even plan is drawn.
-            var even = ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts, compact: false, lyricSize);
-            var plan = ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts, compact: true, lyricSize);
+            // If MuseScore had to break a line it planned, the plan is made again with narrower lines and drawn once more.
+            var plan = ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts, lyricSize);
             var texts = ScoreLyrics.Texts(drawn);
-            var (pages, render, lyrics) = await DrawAsync(engine, unfolded.Document, plan, lyricSize, texts, Path.Combine(work.FullName, "a"), token).ConfigureAwait(false);
-            if (pages.Length != plan.SlideStarts.Count && !plan.LineStarts.SequenceEqual(even.LineStarts))
+            var (pages, lyrics) = await DrawAsync(engine, unfolded.Document, plan, lyricSize, texts, Path.Combine(work.FullName, "a"), token).ConfigureAwait(false);
+            if (pages.Length != plan.Slides
+                && ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts, lyricSize, ScoreLyrics.LineTenths * TightLine) is var tight && !tight.LineStarts.SequenceEqual(plan.LineStarts))
             {
-                plan = even;
-                (pages, render, lyrics) = await DrawAsync(engine, unfolded.Document, plan, lyricSize, texts, Path.Combine(work.FullName, "b"), token).ConfigureAwait(false);
+                plan = tight;
+                (pages, lyrics) = await DrawAsync(engine, unfolded.Document, plan, lyricSize, texts, Path.Combine(work.FullName, "b"), token).ConfigureAwait(false);
             }
-            if (pages.Length != plan.SlideStarts.Count)
-                warnings.Add($"MuseScore drew {pages.Length} slides where {plan.SlideStarts.Count} were planned (a line was too wide): the verse start slides may be off.");
+            if (pages.Length != plan.Slides)
+                warnings.Add($"MuseScore drew {pages.Length} slides where {plan.Slides} were planned (a line was too wide): the slides do not follow the lines given.");
+            warnings.AddRange(plan.Warnings);
             warnings.AddRange(lyrics.Problems);
+            // The unfolded MusicXML kept has the real bars: a line that starts inside a bar is split only in the drawn copy.
+            string real = Path.Combine(work.FullName, "score-unfolded.musicxml");
+            ProjectionCopy(unfolded.Document, plan, lyricSize, drawn: false).Save(real);
             foreach (string page in pages) ScoreBackground.MakeTransparent(page);
             string pptx = Path.Combine(work.FullName, "deck.pptx");
             ScoreSlides.ExportPages(pages, pptx, token);
@@ -100,7 +113,7 @@ public static class ScoreDeck
             string xmlOut = Path.Combine(folder, "score" + Path.GetExtension(musicXmlPath).ToLowerInvariant());
             File.Copy(musicXmlPath, xmlOut, overwrite: false);
             string unfoldedOut = Path.Combine(folder, "score-unfolded.musicxml");
-            File.Copy(render, unfoldedOut, overwrite: false);
+            File.Copy(real, unfoldedOut, overwrite: false);
             var slides = new List<string>();
             for (int i = 0; i < pages.Length; i++)
             {
@@ -113,12 +126,14 @@ public static class ScoreDeck
             var verses = plan.VerseSlides.Select((slide, k) => new VerseSlide(k + 1, slide)).ToList();
             var result = new ScoreDeckResult(id, folder, pptxOut, xmlOut, unfoldedOut, slides, fileName, job, score.Title, background.Picture, background.Note, background.Picture is null ? null : background.Wash, lyrics,
                 score.Measures.Count, drawn.Measures.Count, unfolded.FoldedBars, drawn.Measures.Select(m => m.Notes.Count(n => !n.IsRest && !n.Chord)).ToList(),
-                unfolded.Order, verses, Lyrics(drawn, unfolded.VerseStarts, unfolded.FoldedBars), warnings, MorePictures(id, slides.Count, MaxPictures));
+                unfolded.Order, verses, Lyrics(drawn, unfolded.VerseStarts, unfolded.FoldedBars), Lines(plan, unfolded.FoldedBars), plan.Splits,
+                warnings, MorePictures(id, slides.Count, MaxPictures));
             var manifest = new
             {
                 result.Id, Created = DateTimeOffset.Now, result.Job, result.FileName, result.Title, Source = Path.GetFullPath(musicXmlPath),
                 SourceSha256 = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(xmlOut))), Unfolded = Path.GetFileName(unfoldedOut),
-                result.Background, result.BackgroundNote, result.BackgroundWash, result.LyricDrawing, result.FoldedMeasures, result.Measures, Slides = slides.Count, result.Order, result.Verses, result.Warnings
+                result.Background, result.BackgroundNote, result.BackgroundWash, result.LyricDrawing, result.FoldedMeasures, result.Measures, Slides = slides.Count, result.Order, result.Verses,
+                result.Lines, result.PhraseSplits, result.Warnings
             };
             using (var stream = new FileStream(Path.Combine(folder, "deck.json"), FileMode.CreateNew))
                 JsonSerializer.Serialize(stream, manifest, ReadTools.Json);
@@ -127,15 +142,23 @@ public static class ScoreDeck
         finally { HomrReader.DeleteFolder(work.FullName); }
     }
 
+    /// <summary>Lines are planned this much narrower when MuseScore broke a line of the first plan.</summary>
+    public const double TightLine = 0.9;
+
+    /// <summary>The lines of each slide, with where each starts (drawn bar, folded bar, inside the bar).</summary>
+    public static IReadOnlyList<SlideLines> Lines(SlidePlan plan, IReadOnlyList<string> foldedBars) =>
+        plan.Lines.GroupBy(l => l.Slide).Select(g => new SlideLines(g.Key, g.First().Verse, g.Select(l => new ScoreLine(l.Text,
+            $"bar {l.Start.Bar + 1} (folded {(l.Start.Bar < foldedBars.Count ? foldedBars[l.Start.Bar] : "?")}){(l.Start.InsideBar ? $", {l.Start.Offset} quarter notes in" : "")}")).ToList())).ToList();
+
     private static string? MorePictures(string id, int count, int last) => count > last
         ? $"Pictures of slides 1-{last} of {count} are given; score_deck_get with id \"{id}\" and slides (at most {MaxPictures}, e.g. [{last + 1}]) gives the others."
         : null;
 
     /// <summary>The render copy drawn: MusicXML, then MuseScore's own format with page and bar numbers turned off and the
     /// lyric style set, then one PNG per page with the lyrics drawn again in Malgun Gothic Bold (see <see cref="ScoreLyrics"/>).
-    /// Should that fail, the pages are drawn again with MuseScore's own (regular) lyrics. Returns the pages, the MusicXML
-    /// drawn and how the lyrics were drawn.</summary>
-    private static async Task<(string[] Pages, string MusicXml, LyricDrawing Lyrics)> DrawAsync(MuseScoreEngine engine, XDocument unfolded, SlidePlan plan,
+    /// Should that fail, the pages are drawn again with MuseScore's own (regular) lyrics. Returns the pages and how the
+    /// lyrics were drawn.</summary>
+    private static async Task<(string[] Pages, LyricDrawing Lyrics)> DrawAsync(MuseScoreEngine engine, XDocument unfolded, SlidePlan plan,
         int lyricSize, IReadOnlyList<string> texts, string folder, CancellationToken token)
     {
         Directory.CreateDirectory(folder);
@@ -150,13 +173,13 @@ public static class ScoreDeck
             var pages = await engine.RenderAsync(mscz, Directory.CreateDirectory(Path.Combine(folder, "pages")).FullName, token).ConfigureAwait(false);
             var svgs = await engine.ExportSvgAsync(mscz, Directory.CreateDirectory(Path.Combine(folder, "svg")).FullName, token).ConfigureAwait(false);
             if (ScoreLyrics.Draw(pages, svgs, texts, lyricSize, $"{ScoreLyrics.Family} Bold ({Path.GetFileName(boldFile)})") is { } drawing)
-                return (pages, xml, drawing);
+                return (pages, drawing);
             why = "the syllables MuseScore placed could not be matched to the lyrics";
         }
         else why = $"this PC has no {ScoreLyrics.Family} Bold font";
         SetStyle(mscz, lyricSize, whiteLyrics: false);
         var regular = await engine.RenderAsync(mscz, Directory.CreateDirectory(Path.Combine(folder, "pages-regular")).FullName, token).ConfigureAwait(false);
-        return (regular, xml, new LyricDrawing($"{ScoreLyrics.Family} regular, drawn by MuseScore", lyricSize, 0, null,
+        return (regular, new LyricDrawing($"{ScoreLyrics.Family} regular, drawn by MuseScore", lyricSize, 0, null,
             [$"The lyrics are in the regular face, not bold: {why}."]));
     }
 
@@ -164,7 +187,15 @@ public static class ScoreDeck
     // converter; the style inside the .mscz is.
     private static readonly string[] Hidden = ["showHeader", "showFooter", "showPageNumber", "showPageNumberOne", "showMeasureNumber", "showMeasureNumberOne"];
 
-    /// <summary>The style inside the .mscz: page and bar numbers off, the lyric style of <see cref="ScoreLyrics.Style"/>.</summary>
+    /// <summary>The note spacing of the drawn score, in staff spaces: measureSpacing 1.2 (MuseScore's default 1.5), the
+    /// space after a barline 0.8 (1.25) and before one 1.0 (1.5). Measured on the four test songs at 17 points, each phrase
+    /// alone on a line: 51 of 80 phrases fit with MuseScore's defaults, 61 with measureSpacing 1.2, 69 with the barline
+    /// spaces too (a line of a hymn in 4/4 holds four bars and its pickup only so); 1.0 or a smaller least note distance
+    /// gave nothing more.</summary>
+    public static readonly IReadOnlyList<(string Name, string Value)> Spacing = [("measureSpacing", "1.2"), ("barNoteDistance", "0.8"), ("noteBarDistance", "1")];
+
+    /// <summary>The style inside the .mscz: page and bar numbers off, the <see cref="Spacing"/>, the lyric style of
+    /// <see cref="ScoreLyrics.Style"/>.</summary>
     internal static void SetStyle(string mscz, int lyricSize, bool whiteLyrics)
     {
         using var zip = ZipFile.Open(mscz, ZipArchiveMode.Update);
@@ -173,7 +204,8 @@ public static class ScoreDeck
         XDocument style;
         using (var stream = entry.Open()) style = XDocument.Load(stream);
         var settings = style.Root?.Element("Style") ?? throw new InvalidDataException("The converted score's style has no <Style>.");
-        foreach (var value in Hidden.Select(name => new XElement(name, "0")).Concat(ScoreLyrics.Style(lyricSize, whiteLyrics)))
+        foreach (var value in Hidden.Select(name => new XElement(name, "0")).Concat(Spacing.Select(s => new XElement(s.Name, s.Value)))
+                     .Concat(ScoreLyrics.Style(lyricSize, whiteLyrics)))
         {
             settings.Elements(value.Name).Remove();
             settings.Add(value);
@@ -199,8 +231,11 @@ public static class ScoreDeck
     }
 
     /// <summary>The render copy: the projection page (16:9, staff 22 mm, Malgun Gothic Bold lyrics at lyricSize points),
-    /// credits and the score's own line and page breaks replaced by the plan's.</summary>
-    public static XDocument ProjectionCopy(XDocument unfolded, SlidePlan plan, int lyricSize = ScoreLyrics.DefaultSize)
+    /// credits and the score's own line and page breaks replaced by the plan's. The drawn copy splits a bar where a line
+    /// starts inside it (see <see cref="SplitBar"/>) and writes Hangul syllables as single (Korean words are drawn
+    /// without hyphens); drawn false leaves the bars and syllables as they are and breaks only the lines that start at a
+    /// barline (the copy kept with the deck).</summary>
+    public static XDocument ProjectionCopy(XDocument unfolded, SlidePlan plan, int lyricSize = ScoreLyrics.DefaultSize, bool drawn = true)
     {
         var document = new XDocument(unfolded);
         var root = document.Root!;
@@ -211,10 +246,94 @@ public static class ScoreDeck
         if (anchor is null) root.AddFirst(defaults); else anchor.AddAfterSelf(defaults);
         var measures = root.Elements("part").First().Elements("measure").ToList();
         foreach (var measure in measures) measure.Elements("print").Remove();
+        if (drawn)
+            foreach (var lyric in measures.Elements("note").Elements("lyric").Where(l => l.Elements("text").Any(t => t.Value.Any(IsHangul))))
+                foreach (var syllabic in lyric.Elements("syllabic")) syllabic.Value = "single";
+        var divisions = new int[measures.Count];
+        for (int i = 0, d = 0; i < measures.Count; i++)
+        {
+            divisions[i] = d;
+            foreach (var value in measures[i].Elements("attributes").Elements("divisions"))
+                if (int.TryParse(value.Value, out int n) && n > 0) d = n;
+        }
         var slides = plan.SlideStarts.ToHashSet();
-        foreach (int start in plan.LineStarts.Where(s => s > 0))
-            measures[start].AddFirst(new XElement("print", new XAttribute(slides.Contains(start) ? "new-page" : "new-system", "yes")));
+        foreach (var bar in plan.LineStarts.Where(s => (s.Bar > 0 || s.InsideBar) && s.Bar < measures.Count).GroupBy(s => s.Bar))
+        {
+            var inside = bar.Where(s => s.InsideBar).Select(s => s.Offset).Distinct().OrderBy(o => (double)o.N / o.D).ToList();
+            var parts = drawn && inside.Count > 0 ? SplitBar(measures[bar.Key], inside, divisions[bar.Key]) : [measures[bar.Key]];
+            if (parts.Count > 1) measures[bar.Key].ReplaceWith(parts);
+            foreach (var spot in bar)
+            {
+                int part = !spot.InsideBar ? 0 : parts.Count > 1 ? inside.IndexOf(spot.Offset) + 1 : -1;
+                if (part >= 0) parts[part].AddFirst(new XElement("print", new XAttribute(slides.Contains(spot) ? "new-page" : "new-system", "yes")));
+            }
+        }
         return document;
+    }
+
+    /// <summary>A bar split before the notes at the given offsets (quarter notes, ascending) into measures of their real
+    /// lengths: the later ones implicit (not counted), without time signature. Notes keep their order, ties, slurs and
+    /// lyrics; directions, harmonies and grace notes go with the note after them; a beam across a split ends before it
+    /// and starts again after it. A bar with more than one voice (backup or forward) is not split.</summary>
+    internal static List<XElement> SplitBar(XElement measure, IReadOnlyList<Rational> offsets, int divisions)
+    {
+        if (measure.Elements().Any(e => e.Name.LocalName is "backup" or "forward")) return [measure];
+        string number = (string?)measure.Attribute("number") ?? "";
+        var parts = new List<XElement> { new("measure", measure.Attributes().Where(a => a.Name.LocalName != "width").Select(a => new XAttribute(a))) };
+        for (int k = 1; k <= offsets.Count; k++)
+            parts.Add(new XElement("measure", new XAttribute("number", number + (char)('a' + k - 1)), new XAttribute("implicit", "yes")));
+        int At(Rational position) => offsets.Count(o => !(position < o));
+        var cursor = Rational.Zero;
+        int last = 0;
+        foreach (var element in measure.Elements())
+        {
+            int part;
+            switch (element.Name.LocalName)
+            {
+                case "note" when element.Element("chord") is not null:
+                    part = last;
+                    break;
+                case "note" when element.Element("grace") is null:
+                    part = last = At(cursor);
+                    if (divisions > 0 && long.TryParse(element.Element("duration")?.Value, out long ticks)) cursor += new Rational(ticks, divisions);
+                    break;
+                case "attributes":
+                    if (element.Element("divisions") is { } d && int.TryParse(d.Value, out int n) && n > 0) divisions = n;
+                    part = At(cursor);
+                    break;
+                case "print":
+                    part = 0;
+                    break;
+                case "barline":
+                    part = (string?)element.Attribute("location") switch { "left" => 0, "middle" => At(cursor), _ => parts.Count - 1 };
+                    break;
+                default:
+                    part = At(cursor);
+                    break;
+            }
+            parts[part].Add(new XElement(element));
+        }
+        for (int k = 0; k + 1 < parts.Count; k++)
+        {
+            foreach (var beam in Chord(parts[k], last: true).SelectMany(n => n.Elements("beam")).ToList())
+                if (beam.Value.Trim() == "begin") beam.Remove(); else if (beam.Value.Trim() == "continue") beam.Value = "end";
+            foreach (var beam in Chord(parts[k + 1], last: false).SelectMany(n => n.Elements("beam")).ToList())
+                if (beam.Value.Trim() == "end") beam.Remove(); else if (beam.Value.Trim() == "continue") beam.Value = "begin";
+        }
+        return parts;
+    }
+
+    private static bool IsHangul(char c) => c is >= '가' and <= '힣' or >= 'ᄀ' and <= 'ᇿ' or >= '㄰' and <= '㆏';
+
+    // The first or last note of a measure (not a grace note) with the notes of its chord.
+    private static List<XElement> Chord(XElement measure, bool last)
+    {
+        var notes = measure.Elements("note").Where(n => n.Element("grace") is null).ToList();
+        int i = last ? notes.FindLastIndex(n => n.Element("chord") is null) : notes.FindIndex(n => n.Element("chord") is null);
+        if (i < 0) return [];
+        int j = i + 1;
+        while (j < notes.Count && notes[j].Element("chord") is not null) j++;
+        return notes.GetRange(i, j - i);
     }
 
     // 727 x 409 tenths is a 16:9 page; with 22 mm per 40 tenths it is drawn at 144 dpi as about 2267 x 1275 pixels.

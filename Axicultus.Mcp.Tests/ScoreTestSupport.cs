@@ -90,6 +90,38 @@ public static class Scores
         return document.ToString();
     }
 
+    /// <summary>Sings <paramref name="text"/> on lyric line <paramref name="line"/>, one character per note in order (rests,
+    /// chord notes and notes tied from before skipped; "_" is a note without a syllable): words split by spaces (syllabic
+    /// begin, middle, end, single), "/" ends a phrase (end-line), "//" a paragraph (end-paragraph).</summary>
+    public static string Words(string xml, string text, int line = 1)
+    {
+        var document = System.Xml.Linq.XDocument.Parse(xml.Replace(DocType, ""));
+        var notes = document.Descendants("note").Where(n => n.Element("rest") is null && n.Element("chord") is null
+            && !n.Elements("tie").Any(t => (string?)t.Attribute("type") == "stop")).ToList();
+        int k = 0;
+        bool wordStart = true;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c is ' ' or '/') continue;
+            var note = notes[k++];
+            if (c == '_') continue;
+            int j = i + 1;
+            while (j < text.Length && text[j] == '_') j++;
+            string gap = "";
+            while (j < text.Length && text[j] is ' ' or '/' or '_') gap += text[j++];
+            bool wordEnd = gap.Trim('_').Length > 0 || j >= text.Length;
+            var lyric = new System.Xml.Linq.XElement("lyric", new System.Xml.Linq.XAttribute("number", line),
+                new System.Xml.Linq.XElement("syllabic", (wordStart, wordEnd) switch { (true, true) => "single", (true, false) => "begin", (false, true) => "end", _ => "middle" }),
+                new System.Xml.Linq.XElement("text", c.ToString()));
+            if (gap.Contains("//")) lyric.Add(new System.Xml.Linq.XElement("end-paragraph"));
+            else if (gap.Contains('/')) lyric.Add(new System.Xml.Linq.XElement("end-line"));
+            note.Add(lyric);
+            wordStart = wordEnd;
+        }
+        return document.ToString();
+    }
+
     public static ScoreReading Reading(string xml) =>
         new(@"C:\x\score.png", "sha", "engine", 1, false, 0, [], [], null) { Score = Parse(xml) };
 

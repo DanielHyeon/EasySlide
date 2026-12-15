@@ -151,6 +151,16 @@ public static class ScoreUnfold
         return bar;
     }
 
+    private static bool IsPhraseMark(XElement e) => e.Name.LocalName is "end-line" or "end-paragraph";
+
+    // end-line and end-paragraph go before the lyric's footnote, level and editorial elements (MusicXML order).
+    private static void AddMarks(XElement lyric, List<XElement> marks)
+    {
+        var after = lyric.Elements().FirstOrDefault(e => e.Name.LocalName is "footnote" or "level");
+        foreach (var mark in marks.Select(m => new XElement(m)))
+            if (after is null) lyric.Add(mark); else after.AddBeforeSelf(mark);
+    }
+
     private static int LyricNumber(XElement lyric) => int.TryParse((string?)lyric.Attribute("number"), out int n) && n > 0 ? n : 1;
 
     private static List<Block> Endings(List<Bar> bars)
@@ -426,6 +436,10 @@ public static class ScoreUnfold
                 state[element.Name.LocalName] = element;
         }
         var endState = startState.Skip(1).Append(state).ToList();
+        // The lyric lines that mark their own phrase ends (end-line, end-paragraph).
+        var phrased = bars.SelectMany(b => b.Element.Elements("note").Elements("lyric"))
+            .Where(l => l.Elements().Any(IsPhraseMark)).Select(LyricNumber).ToHashSet();
+        XElement? lastSung = null;
 
         int? previous = null;
         for (int i = 0; i < played.Count; i++)
@@ -443,10 +457,40 @@ public static class ScoreUnfold
                 if (!sound.HasAttributes && !sound.HasElements) sound.Remove();
             }
             measure.Elements("direction").Where(d => !d.Elements("direction-type").Any() && !d.Elements("sound").Any()).Remove();
-            foreach (var lyric in measure.Elements("note").Elements("lyric").ToList())
+            // A later verse that goes on into a refrain written once (the next bar has line 1 only): the notes after the
+            // verse's last syllable in this bar are the refrain's pickup and keep line 1's syllables, when line 1 marks a
+            // phrase end just before them (as hymn 122's "보고" before "엎드려"). Without that mark they stay unsung.
+            var notes = measure.Elements("note").ToList();
+            static bool Sung(XElement lyric) => lyric.Elements("text").Any(t => t.Value.Length > 0);
+            XElement? Line1(int k) => k < 0 ? null : notes[k].Elements("lyric").FirstOrDefault(l => LyricNumber(l) == 1 && Sung(l));
+            int pickup = line is { } verse && verse != 1 && i + 1 < played.Count && played[i + 1].Bar == index + 1 && played[i + 1].Line == 1
+                && bars[index + 1].Lines is { Count: 1, Min: 1 }
+                ? notes.FindLastIndex(n => n.Elements("lyric").Any(l => LyricNumber(l) == verse && Sung(l))) + 1 : notes.Count;
+            if (pickup < notes.Count)
             {
-                if (line is { } keep && LyricNumber(lyric) == keep) lyric.SetAttributeValue("number", "1");
-                else lyric.Remove();
+                int q = pickup - 1;
+                while (q >= 0 && Line1(q) is null) q--;
+                if (Line1(q) is not { } before || !before.Elements().Any(IsPhraseMark)) pickup = notes.Count;
+            }
+            for (int k = 0; k < notes.Count; k++)
+            {
+                var note = notes[k];
+                int? show = k >= pickup && note.Elements("lyric").Any(l => LyricNumber(l) == 1 && Sung(l)) ? 1 : line;
+                // A verse without phrase marks of its own ends its lines where verse 1 does: on the same note, or on its
+                // last syllable before it when this verse sings nothing on that note.
+                var marks = show is { } shown && shown != 1 && !phrased.Contains(shown)
+                    ? note.Elements("lyric").Where(l => LyricNumber(l) == 1).Elements().Where(IsPhraseMark).ToList()
+                    : [];
+                XElement? kept = null;
+                foreach (var lyric in note.Elements("lyric").ToList())
+                    if (show is { } keep && LyricNumber(lyric) == keep)
+                    {
+                        lyric.SetAttributeValue("number", "1");
+                        if (kept is null && Sung(lyric)) kept = lyric;
+                    }
+                    else lyric.Remove();
+                if (kept is not null) lastSung = kept;
+                if (marks.Count > 0 && (kept ?? lastSung) is { } target && !target.Elements().Any(IsPhraseMark)) AddMarks(target, marks);
             }
             if (previous != index - 1)
             {

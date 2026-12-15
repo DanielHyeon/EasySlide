@@ -119,6 +119,29 @@ public class ScoreUnfoldTests
     }
 
     [Fact]
+    public void TheRefrainsPickupAtTheEndOfAVerseBarIsSungInEveryVerse()
+    {
+        // Bar 2 ends with the refrain's first syllable, written in line 1 only (as in hymn 122's "엎드려"), after a phrase
+        // end in line 1: verse 2 sings it too. Without the phrase mark the note stays unsung in verse 2, as before.
+        static List<string> Sung(bool marked)
+        {
+            var document = Scores.Parse(Scores.Xml("4/4", "C4:w", "C4:h D4:h", "E4:w")).Document;
+            var notes = document.Descendants("note").ToList();
+            string[][] texts = [["가", "나"], ["다", "라"], ["엎"], ["드"]];
+            for (int i = 0; i < notes.Count; i++)
+                for (int line = 0; line < texts[i].Length; line++)
+                    notes[i].Add(new System.Xml.Linq.XElement("lyric", new System.Xml.Linq.XAttribute("number", line + 1),
+                        new System.Xml.Linq.XElement("syllabic", "single"), new System.Xml.Linq.XElement("text", texts[i][line]),
+                        marked && i == 1 && line == 0 ? new System.Xml.Linq.XElement("end-paragraph") : null));
+            var unfolded = ScoreUnfold.Unfold(Scores.Parse(document.ToString()));
+            Assert.Equal("1 2 3 1 2 3", Bars(unfolded));
+            return unfolded.Document.Descendants("lyric").Select(l => l.Element("text")!.Value).ToList();
+        }
+        Assert.Equal(["가", "다", "엎", "드", "나", "라", "엎", "드"], Sung(marked: true));
+        Assert.Equal(["가", "다", "엎", "드", "나", "라", "드"], Sung(marked: false));
+    }
+
+    [Fact]
     public void AMiddleBarWithOnlyALaterLineIsDrawnWithoutWordsInTheOtherVerses()
     {
         string xml = Song(3);
@@ -212,41 +235,38 @@ public class ScoreLayoutTests
         Scores.Parse(Scores.Xml(time, Enumerable.Repeat("C4:w", count).Select(b => time == "4/4" ? b : "C4:h.").ToArray())).Measures;
 
     [Fact]
-    public void TheLastLineNeverHoldsOneBarWhenANeighbourCanGiveOne()
+    public void BarsWithoutLyricsAreBrokenAtBarlinesIntoLinesOfEvenWidth()
     {
-        var plan = ScoreLayout.Plan(Bars(5), [0], compact: false);
-        Assert.Equal(3, plan.LineStarts.Count);
-        Assert.True(5 - plan.LineStarts[^1] >= 2);
-        Assert.Equal([0, plan.LineStarts[2]], plan.SlideStarts);
-    }
-
-    [Fact]
-    public void ACompactPlanSavesASlideWithOneLine()
-    {
-        var plan = ScoreLayout.Plan(Bars(5), [0], compact: true);
-        Assert.Equal(2, plan.LineStarts.Count);
+        // A whole note takes 34 tenths, a barline 20, the first line 90 more and the last 60: 12 bars do not fit a line
+        // of 720, so two lines of 6; 10 bars fit.
+        var plan = ScoreLayout.Plan(Bars(12), [0]);
+        Assert.Equal([new Spot(0, Rational.Zero), new Spot(6, Rational.Zero)], plan.LineStarts);
+        Assert.All(plan.Lines, l => Assert.True(l.Width <= ScoreLyrics.LineTenths));
         Assert.Single(plan.SlideStarts);
+        Assert.Empty(plan.Warnings);
+        Assert.Single(ScoreLayout.Plan(Bars(10), [0]).Lines);
     }
 
     [Fact]
     public void EachVerseStartsOnANewSlide()
     {
         var measures = Bars(9);
-        var plan = ScoreLayout.Plan(measures, [0, 3, 6], compact: false);
-        Assert.Equal([0, 3, 6], plan.SlideStarts);
+        var plan = ScoreLayout.Plan(measures, [0, 3, 6]);
+        Assert.Equal([0, 3, 6], plan.SlideStarts.Select(s => s.Bar));
         Assert.Equal([1, 2, 3], plan.VerseSlides);
         var copy = ScoreDeck.ProjectionCopy(Scores.Parse(Scores.Xml("4/4", Enumerable.Repeat("C4:w", 9).ToArray())).Document, plan);
         var prints = copy.Descendants("measure").Select(m => m.Element("print")?.Attributes().Single().Name.LocalName ?? "").ToList();
-        Assert.Equal(["", "new-system", "", "new-page", "new-system", "", "new-page", "new-system", ""], prints);
+        Assert.Equal(["", "", "", "new-page", "", "", "new-page", "", ""], prints);
         Assert.Equal("22", copy.Root!.Element("defaults")!.Element("scaling")!.Element("millimeters")!.Value);
     }
 
     [Fact]
-    public void APickupStaysOnTheLineOfTheBarAfterIt()
+    public void APickupBarIsNotALineOfItsOwn()
     {
-        var measures = Scores.Parse(Scores.Xml("4/4", "*C4:q", "C4:w", "C4:w", "C4:w", "*C4:h.")).Measures;
-        var plan = ScoreLayout.Plan(measures, [0], compact: false);
-        Assert.DoesNotContain(1, plan.LineStarts);
-        Assert.DoesNotContain(4, plan.LineStarts);
+        var measures = Scores.Parse(Scores.Xml("4/4", ["*C4:q", .. Enumerable.Repeat("C4:w", 20), "*C4:h."])).Measures;
+        var plan = ScoreLayout.Plan(measures, [0]);
+        Assert.Equal(2, plan.Lines.Count);
+        Assert.DoesNotContain(new Spot(1, Rational.Zero), plan.LineStarts);
+        Assert.DoesNotContain(new Spot(21, Rational.Zero), plan.LineStarts);
     }
 }

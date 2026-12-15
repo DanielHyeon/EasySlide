@@ -40,8 +40,9 @@ public sealed record ScoreNote(string Pitch, string Duration, string Type, bool?
     /// <summary>Slurs this note starts and ends (a note inside a slur is sung on the syllable before it).</summary>
     [JsonIgnore] public int SlurStarts { get; init; }
     [JsonIgnore] public int SlurStops { get; init; }
-    /// <summary>Extend: the syllable is held over the notes after it (a melisma line).</summary>
-    [JsonIgnore] public IReadOnlyList<(string Verse, string Syllabic, string Text, bool Extend)> Lyrics { get; init; } = [];
+    /// <summary>Extend: the syllable is held over the notes after it (a melisma line). EndLine and EndParagraph: the
+    /// syllable ends a phrase (a line of the slides), or a paragraph (the slide too).</summary>
+    [JsonIgnore] public IReadOnlyList<(string Verse, string Syllabic, string Text, bool Extend, bool EndLine, bool EndParagraph)> Lyrics { get; init; } = [];
 
     public override string ToString() => IsRest ? $"rest {Type}" : $"{Pitch} {Type}{(Tie == true ? "~" : "")}";
 }
@@ -245,7 +246,8 @@ public sealed class MusicXmlScore
         bool tieStop = note.Elements("tie").Any(t => (string?)t.Attribute("type") == "stop")
                        || note.Element("notations")?.Elements("tied").Any(t => (string?)t.Attribute("type") == "stop") == true;
         var lyrics = note.Elements("lyric").Select(l => ((string?)l.Attribute("number") ?? "1", l.Element("syllabic")?.Value ?? "single",
-            string.Concat(l.Elements("text").Select(t => t.Value)), l.Element("extend") is { } e && (string?)e.Attribute("type") is null or "start")).ToList();
+            string.Concat(l.Elements("text").Select(t => t.Value)), l.Element("extend") is { } e && (string?)e.Attribute("type") is null or "start",
+            l.Element("end-line") is not null, l.Element("end-paragraph") is not null)).ToList();
         var slurs = note.Elements("notations").Elements("slur").ToList();
         int slurStarts = slurs.Count(s => (string?)s.Attribute("type") == "start"), slurStops = slurs.Count(s => (string?)s.Attribute("type") == "stop");
         if (note.Element("pitch") is not { } pitch)

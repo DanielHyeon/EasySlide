@@ -52,17 +52,25 @@ public sealed class ScoreTools(DataRoot root)
     [McpServerTool(Name = "score_deck_create", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
     [Description("Draws your MusicXML transcription with MuseScore as a pptx for projection: unfolded into singing order (repeats, " +
                  "endings, D.C., D.S., Fine, To Coda and Coda followed, not drawn; verses one after another, each from a new slide, one " +
-                 "lyric line per bar), 16:9, two lines per slide, lyrics in Malgun Gothic Bold (setting scoreLyricSize, " +
+                 "lyric line per bar), 16:9, lyrics in Malgun Gothic Bold (setting scoreLyricSize, " +
                  "points from 6 to 30, default 17), no page or bar numbers, transparent score pictures over " +
                  "a background picture chosen at random from the background folder and washed toward white (setting " +
                  "scoreBackgroundWash, default 50 percent; plain white without a picture). Checked first: well-formed " +
                  "MusicXML (score-partwise, at most 5 MB, no DTD or entities) written as the picture is (folded), and every bar's " +
                  "durations against the time signature: write a bar split at a line end as one bar, mark a pickup, the bar completing it " +
                  "and a bar split at a repeat with implicit=\"yes\"; a wrong bar is refused with its number. If the singing order cannot " +
-                 "be worked out, nothing is made and the answer asks for order. The pptx, both MusicXML files (folded as given, unfolded " +
+                 "be worked out, nothing is made and the answer asks for order. A line is a lyric phrase, as in the church's hymn decks, " +
+                 "and a slide holds two lines: mark the words with <syllabic> (begin, middle, end; single only for a one-syllable word) " +
+                 "and end each phrase with <end-line/> in the <lyric> of its last syllable, <end-paragraph/> where the slide ends too " +
+                 "(before a refrain); later verses without marks take verse 1's. The next line starts just before the next phrase's first " +
+                 "note, inside the bar if need be (the bar is split in the drawn copy only), or at the barline when only rests come between. " +
+                 "A line of four bars holds about 14 sung quarter or eighth notes at 17 points (fewer at a larger size): a phrase " +
+                 "wider than that is split at the word boundary nearest its middle, and the answer lists each split; unmarked phrases are " +
+                 "broken by width with a warning. The pptx, both MusicXML files (folded as given, unfolded " +
                  "as drawn) and one picture per slide go to a new folder Admin\\Mcp\\scores\\<id> (a new id every call, nothing is " +
                  "overwritten, nothing is written to the library). The answer has the paths, the order drawn and the slide each verse " +
-                 "starts on, warnings for what was assumed, the background used, a summary of the drawn score (bars with their folded " +
+                 "starts on, the text of every line of each slide with where it starts, the phrases split, warnings for what was " +
+                 "assumed, the background used, a summary of the drawn score (bars with their folded " +
                  "bar numbers, notes per bar, lyrics per verse with bars where notes and syllables do not match) and the slide pictures " +
                  "as they look (up to 8; score_deck_get gives the rest): compare them with the source picture. fileName is only " +
                  "recorded for library_add. Without MuseScore nothing is made. Refused while a show is on air.")]
