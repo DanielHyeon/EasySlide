@@ -137,10 +137,116 @@ public class BackupTests
             string old = root.Folder.File(@"Admin\Mcp\backup\20200101-090000-deadbeef\manifest.json", "{}");
             string recent = root.Folder.File($@"Admin\Mcp\backup\{DateTime.Now.AddDays(-29):yyyyMMdd-HHmmss}-0000beef\manifest.json", "{}");
             string other = root.Folder.File(@"Admin\Mcp\backup\손대지 말 것\a.txt", "x");
+            File.SetLastWriteTime(old, new DateTime(2020, 1, 1, 9, 0, 0)); // its last change, as the purge reads it
+            File.SetLastWriteTime(recent, DateTime.Now.AddDays(-29));
             root.Tools.TextWrite(texts[0], "새 글");
             Assert.False(File.Exists(old));
             Assert.True(File.Exists(recent));
             Assert.True(File.Exists(other));
+        }
+    }
+
+    // Makes a job look as if its last change was long ago: folder name and every file's write time.
+    private static string Age(string jobFolder, int days)
+    {
+        foreach (string file in Directory.GetFiles(jobFolder)) File.SetLastWriteTime(file, DateTime.Now.AddDays(-days));
+        string id = Path.GetFileName(jobFolder)[^8..];
+        string old = Path.Combine(Path.GetDirectoryName(jobFolder)!, $"{DateTime.Now.AddDays(-days):yyyyMMdd-HHmmss}-{id}");
+        Directory.Move(jobFolder, old);
+        return old;
+    }
+
+    // A later run restores a job older than backupDays: the restore works and the job is not purged by it.
+    [Fact]
+    public void ARestoreOfAnOldJobDoesNotPurgeThatJob()
+    {
+        var (root, _, texts, _, _) = Service();
+        using (root)
+        {
+            string before = File.ReadAllText(texts[0]);
+            string job = root.Tools.TextWrite(texts[0], "새 글").Job!;
+            string folder = Age(Directory.GetDirectories(root.Mcp + @"\backup").Single(), 91);
+            var later = new WriteTools(root.Root, new JobStore(root.Root, () => false), new ShrinkRefitUnavailable());
+            var restored = later.BackupRestore(job);
+            Assert.Equal([texts[0]], restored.Restored);
+            Assert.Equal(before, File.ReadAllText(texts[0]));
+            Assert.True(Directory.Exists(folder));
+            Assert.Contains(later.Backups(), b => b.Id == job);
+        }
+    }
+
+    // The purge goes by a job's last change, not by when it began: a preparation that spans days keeps its originals.
+    [Fact]
+    public void AJobIsPurgedByItsLastChange()
+    {
+        var (root, _, texts, _, _) = Service();
+        using (root)
+        {
+            string job = root.Tools.TextWrite(texts[0], "새 글").Job!;
+            string folder = Directory.GetDirectories(root.Mcp + @"\backup").Single();
+            string begun = Path.Combine(root.Mcp, "backup", $"{DateTime.Now.AddDays(-100):yyyyMMdd-HHmmss}-{job}");
+            Directory.Move(folder, begun); // begun 100 days ago, changed now
+            string stale = Age(Directory.CreateDirectory(Path.Combine(root.Mcp, "backup", $"{DateTime.Now:yyyyMMdd-HHmmss}-0000beef")).FullName, 100);
+            File.WriteAllText(Path.Combine(stale, "manifest.json"), "{}");
+            File.SetLastWriteTime(Path.Combine(stale, "manifest.json"), DateTime.Now.AddDays(-100));
+
+            new WriteTools(root.Root, new JobStore(root.Root, () => false), new ShrinkRefitUnavailable()).TextWrite(texts[1], "다른 글");
+            Assert.True(Directory.Exists(begun));
+            Assert.False(Directory.Exists(stale));
+        }
+    }
+
+    // A file of a job that cannot be read now (held open with no sharing) does not hide the jobs: it is listed as not readable.
+    [Fact]
+    public void BackupsListsEveryJobWhenAFileCannotBeRead()
+    {
+        var (root, _, texts, _, _) = Service();
+        using (root)
+        {
+            string job = root.Tools.TextWrite(texts[0], "새 글").Job!;
+            root.Tools.TextWrite(texts[1], "새 글", job);
+            using (new FileStream(texts[0], FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var listed = Assert.Single(root.Tools.Backups());
+                Assert.Equal(2, listed.Files.Count);
+                var locked = listed.Files.Single(f => f.Path == texts[0]);
+                Assert.Null(locked.CurrentMatchesBackup);
+                Assert.Contains("not readable", locked.Problem);
+                Assert.Equal(false, listed.Files.Single(f => f.Path == texts[1]).CurrentMatchesBackup);
+            }
+        }
+    }
+
+    // A restore that stops part-way (the second file cannot be replaced): the answer names what was restored and what not,
+    // and the job holding the state before the restore; the files are exactly that, and the restore works once the cause is gone.
+    [Fact]
+    public void ARestoreThatStopsPartWaySaysWhatWasRestoredAndWhatNot()
+    {
+        var (root, _, texts, _, _) = Service();
+        using (root)
+        {
+            var before = texts.Take(2).Select(File.ReadAllBytes).ToList();
+            string job = root.Tools.TextWrite(texts[0], "새 글 하나").Job!;
+            root.Tools.TextWrite(texts[1], "새 글 둘", job);
+            var edited = texts.Take(2).Select(File.ReadAllBytes).ToList();
+            FileStream? held = null;
+            root.Jobs.BeforeRestoreReplace = path => { if (path == texts[1]) held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None); };
+            string message;
+            try { message = Assert.Throws<McpException>(() => root.Tools.BackupRestore(job)).Message; }
+            finally { held?.Dispose(); }
+            root.Jobs.BeforeRestoreReplace = null;
+
+            string undo = Assert.Single(root.Tools.Backups(), b => b.Id != job).Id;
+            Assert.Contains($"Restored: {texts[0]}.", message);
+            Assert.Contains($"Not restored, still as they were before this restore: {texts[1]}.", message);
+            Assert.Contains($"Job {undo} holds every file", message);
+            Assert.Equal(before[0], File.ReadAllBytes(texts[0]));
+            Assert.Equal(edited[1], File.ReadAllBytes(texts[1]));
+
+            root.Tools.BackupRestore(job);
+            Assert.Equal(before[1], File.ReadAllBytes(texts[1]));
+            root.Tools.BackupRestore(undo); // the job made before the failed restore puts both back as edited
+            Assert.Equal(edited, texts.Take(2).Select(File.ReadAllBytes));
         }
     }
 

@@ -68,8 +68,7 @@ public static class ListSaver
             throw new McpException($"The list '{name}' changed while it was being saved, so it was not saved. Read the list again with service_list_get.");
         }
 
-        string? running = AppRunning() ? "Axicultuss is running: reopen the list to see it." : null;
-        string? note = string.Join(" ", new[] { format, running }.OfType<string>()) is { Length: > 0 } both ? both : null;
+        string? note = string.Join(" ", new[] { format, RunningNote(RunningApps()) }.OfType<string>()) is { Length: > 0 } both ? both : null;
         return new(name, items.Count, saved, job, missing.Count > 0 ? missing : null, note);
     }
 
@@ -84,8 +83,9 @@ public static class ListSaver
                 string file = Need(row.Path, "path");
                 DataRoot.CheckLocalPath(file);
                 string full = System.IO.Path.GetFullPath(file);
-                if (JobStore.IsUnder(full, jobs.McpFolder))
-                    throw new McpException($"Row {index}: '{file}' is in the server's own folder {jobs.McpFolder} (backups, downloads, scores); such a file cannot go into a list.");
+                // Any working folder's Admin\Mcp, not only this server's: a download in quarantine stays out of every list.
+                if (JobStore.IsUnder(full, jobs.McpFolder) || JobStore.InServerFolder(full))
+                    throw new McpException($"Row {index}: '{file}' is in a server's own folder (Admin\\Mcp: backups, downloads, scores); such a file cannot go into a list.");
                 bool right = row.Kind == "powerpoint" ? PowerPointSourceFiles.IsSourceFile(full) : System.IO.Path.GetExtension(full).Equals(".txt", StringComparison.OrdinalIgnoreCase);
                 if (!right) throw new McpException($"Row {index}: '{file}' is not a {(row.Kind == "powerpoint" ? ".ppt or .pptx" : ".txt")} file.");
                 if (!File.Exists(full))
@@ -124,9 +124,9 @@ public static class ListSaver
     /// reader give each kept row (with its optional and unknown fields) and the header (systemId, notes, formatData as the
     /// reader's string) as the original did. Byte for byte too when the file is already in the writer's form, which is
     /// the case for every list an app saved as version 2. A version 1 file is written in the current form, as the apps do
-    /// when they save it; the returned note says so.
+    /// when they save it; the returned note says so. Internal: tests hand it a bad result, which the list writer does not produce.
     /// </summary>
-    private static string? CheckKept(byte[] original, ServiceListDocument document, byte[] updated, List<(int From, int To)> kept)
+    internal static string? CheckKept(byte[] original, ServiceListDocument document, byte[] updated, List<(int From, int To)> kept)
     {
         const string again = "Open and save it in Axicultuss once, then try again.";
         using var before = JsonDocument.Parse(original.AsMemory(original is [0xEF, 0xBB, 0xBF, ..] ? 3 : 0));
@@ -162,14 +162,24 @@ public static class ListSaver
         var y = b.Extensions ?? [];
         return x.Count == y.Count && x.All(e => y.TryGetValue(e.Key, out var other) && JsonElement.DeepEquals(e.Value, other));
     }
-    private static bool AppRunning()
+
+    /// <summary>The note for the apps that run now (they show a saved list only after reopening it), naming each; null when none runs.</summary>
+    internal static string? RunningNote(IReadOnlyList<string> running) => running.Count switch
     {
+        0 => null,
+        1 => $"{running[0]} is running: reopen the list there to see it.",
+        _ => $"{string.Join(" and ", running)} are running: reopen the list in each to see it."
+    };
+
+    private static List<string> RunningApps()
+    {
+        var running = new List<string>();
         foreach (string name in new[] { "Axicultuss", "Axicultus" })
         {
             var processes = System.Diagnostics.Process.GetProcessesByName(name);
             foreach (var process in processes) process.Dispose();
-            if (processes.Length > 0) return true;
+            if (processes.Length > 0) running.Add(name);
         }
-        return false;
+        return running;
     }
 }

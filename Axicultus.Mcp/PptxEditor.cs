@@ -171,6 +171,9 @@ public static class PptxEditor
         if (source.DataPartReferenceRelationships.Any())
             throw new McpException($"Slide {op.Slide} holds sound or video; such a slide is not duplicated.");
 
+        // The slide as it is now in this call: a slide an earlier operation changed holds its change only in memory until
+        // it is saved, so it is saved to its part first (it is saved at the end anyway). An unchanged slide is copied as stored.
+        if (session.Dirty.Contains(source)) source.Slide!.Save();
         var copy = session.Presentation.AddNewPart<SlidePart>();
         using (var data = source.GetStream()) copy.FeedData(data);
         CopyRelationships(source, copy, source, copy, $"Slide {op.Slide}");
@@ -185,6 +188,11 @@ public static class PptxEditor
         if (copy.Slide!.Descendants<DocumentFormat.OpenXml.Office2010.PowerPoint.CreationId>().FirstOrDefault() is { } creation)
             creation.Val = (uint)Random.Shared.Next(1, int.MaxValue);
         session.Dirty.Add(copy);
+        // The copy must read back with the source's texts as they are at this point (a later set_text on the copy replaces
+        // its shape's entry).
+        foreach (var (shapeId, texts) in Texts(source)) session.Expected[(copy, shapeId)] = texts;
+        // A box whose text changed earlier in the call has its stale fit removed; the copy's needs PowerPoint's new fit too.
+        foreach (var ((slide, shapeId), autofit) in session.Shrink.Where(s => s.Key.Slide == source).ToList()) session.Shrink[(copy, shapeId)] = autofit;
 
         uint id = Math.Max(255u, ids.Max(i => i.Id?.Value ?? 0)) + 1;
         var slideId = new P.SlideId { Id = id, RelationshipId = session.Presentation.GetIdOfPart(copy) };
@@ -192,6 +200,18 @@ public static class PptxEditor
         if (after == 0) list.PrependChild(slideId);
         else list.InsertAfter(slideId, ids[after - 1]);
     }
+
+    // The paragraph texts of each text shape the reader reads, by shape id (ids used twice on the slide are left out), as
+    // PptxReader gives them: runs and fields as written, a line break as "\n".
+    private static IEnumerable<(uint ShapeId, List<string> Texts)> Texts(SlidePart slide) =>
+        (slide.Slide?.CommonSlideData?.ShapeTree?.Descendants<P.Shape>() ?? [])
+        .Where(s => s.TextBody is not null && !PptxReader.Skipped(s) && s.NonVisualShapeProperties?.NonVisualDrawingProperties?.Id?.Value is not null)
+        .GroupBy(s => s.NonVisualShapeProperties!.NonVisualDrawingProperties!.Id!.Value)
+        .Where(g => g.Count() == 1)
+        .Select(g => (g.Key, g.Single().TextBody!.Elements<A.Paragraph>().Select(p => string.Concat(p.ChildElements.Select(e => e switch
+        {
+            A.Run r => r.Text?.Text, A.Field f => f.Text?.Text, A.Break => "\n", _ => ""
+        }))).ToList()));
 
     // The copy points at the same layout, pictures and notes master as its source (shared parts, as PowerPoint shares them),
     // keeps the relationship ids its XML names, and anything that would need its own copy (charts, diagrams, embedded
@@ -405,8 +425,9 @@ public static class PptxEditor
     }
 
     // The edited copy against the original: theme, masters and layouts (and their relationships) byte for byte, untouched
-    // slides and their notes byte for byte, no typeface that was not in the file before, and the text read back.
-    private static PptxDocument Check(string path, byte[] original, byte[] edited, HashSet<string> untouched,
+    // slides and their notes byte for byte, no typeface that was not in the file before, and the text read back. Internal:
+    // tests hand it a bad copy, which no operation produces.
+    internal static PptxDocument Check(string path, byte[] original, byte[] edited, HashSet<string> untouched,
         List<(int Slide, uint Shape, List<string> Texts)> expected, int slideCount)
     {
         var before = Entries(original);

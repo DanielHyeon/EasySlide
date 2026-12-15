@@ -12,10 +12,11 @@ public class TextWriteTests
     {
         "utf-8-bom" or "utf-8" => new UTF8Encoding(false),
         "utf-16le-bom" => new UnicodeEncoding(false, false),
+        "utf-16be-bom" => new UnicodeEncoding(true, false),
         _ => Encoding.GetEncoding(949),
     };
 
-    private static byte[] Bom(string name) => name switch { "utf-8-bom" => [0xEF, 0xBB, 0xBF], "utf-16le-bom" => [0xFF, 0xFE], _ => [] };
+    private static byte[] Bom(string name) => name switch { "utf-8-bom" => [0xEF, 0xBB, 0xBF], "utf-16le-bom" => [0xFF, 0xFE], "utf-16be-bom" => [0xFE, 0xFF], _ => [] };
 
     // The heading files as they are on the dev PC are UTF-8 with a BOM and CRLF; the other encodings are what older files
     // may be. The new text comes with "\n" and is written in the file's own encoding, mark and line breaks.
@@ -26,6 +27,9 @@ public class TextWriteTests
     [InlineData("cp949", "\r\n")]
     [InlineData("utf-8-bom", "\n")]
     [InlineData("cp949", "\n")]
+    [InlineData("utf-16be-bom", "\r\n")]
+    [InlineData("utf-16le-bom", "\n")]
+    [InlineData("utf-16be-bom", "\n")]
     public void TheFileKeepsItsEncodingBomAndLineBreaks(string encoding, string newline)
     {
         using var root = new WriteRoot();

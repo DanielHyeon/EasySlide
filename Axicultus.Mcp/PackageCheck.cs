@@ -42,29 +42,105 @@ public static class PackageCheck
     };
 
     /// <summary>Null and the slide count when the file passes; otherwise the reason, one plain sentence.</summary>
-    public static (string? Problem, int Slides) Check(string path)
+    public static (string? Problem, int Slides) Check(string path) => Check(DataRoot.ReadShared(path), out _);
+
+    /// <summary>The verdict on exactly these bytes.</summary>
+    public static (string? Problem, int Slides) Check(byte[] bytes) => Check(bytes, out _);
+
+    /// <summary>
+    /// The verdict on exactly these bytes. The problem is always one of this class's own sentences, never text from the
+    /// file; <paramref name="detail"/> (a reader's exception, which may quote part names or values from the file) is for
+    /// the server's log only, never for an answer.
+    /// </summary>
+    public static (string? Problem, int Slides) Check(byte[] bytes, out string? detail)
     {
-        long length = new FileInfo(path).Length;
-        var head = new byte[512];
-        int got;
-        using (var stream = File.OpenRead(path)) got = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
-        if (head.AsSpan(0, got).StartsWith(OleHeader))
+        detail = null;
+        var head = bytes.AsSpan(0, Math.Min(bytes.Length, 512));
+        if (head.StartsWith(OleHeader))
             return ("It is an old binary PowerPoint file (.ppt) or another OLE compound file; only .pptx is taken.", 0);
-        if (!head.AsSpan(0, got).StartsWith("PK\u0003\u0004"u8))
+        if (!head.StartsWith("PK\u0003\u0004"u8))
         {
-            var text = head.AsSpan(0, got);
+            var text = head;
             if (text.StartsWith("\uFEFF"u8)) text = text[3..];
             text = text.TrimStart(" \t\r\n"u8);
             return (text.StartsWith("<"u8) ? "It is a web page or other text (HTML or XML), not a PowerPoint file." : "It is not a .pptx (not a zip package).", 0);
         }
         try
         {
-            using var zip = ZipFile.OpenRead(path);
-            return Inspect(zip, length) is { } problem ? (problem, 0) : (null, SlideCount(path));
+            using (var zip = new ZipArchive(new MemoryStream(bytes, writable: false), ZipArchiveMode.Read))
+                if (Inspect(zip, bytes.LongLength) is { } problem) return (problem, 0);
+            if (ReaderProblem(bytes) is { } readerProblem) return (readerProblem, 0);
+            return (null, SlideCount(bytes));
         }
-        catch (InvalidDataException) { return ("It is not a readable zip package or one of its entries is damaged.", 0); }
-        catch (XmlException) { return ("One of its XML parts is not well-formed XML or declares a DTD.", 0); }
-        catch (OpenXmlPackageException) { return ("It is not a presentation the Open XML reader can open.", 0); }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or InsufficientExecutionStackException))
+        {
+            detail = $"{ex.GetType().Name}: {ex.Message}";
+            return (ex switch
+            {
+                InvalidDataException => "It is not a readable zip package or one of its entries is damaged.",
+                XmlException => "One of its XML parts is not well-formed XML, declares a DTD, or has a relationship the package format does not have.",
+                _ => "It is not a presentation the Open XML reader can open (a part name, content type or relationship is malformed)."
+            }, 0);
+        }
+    }
+
+    // A part name as the package reader and PowerPoint take it: forward slashes, percent-encoding undone, no leading slash.
+    private static string Normalize(string name) => Uri.UnescapeDataString(name.Replace('\\', '/')).TrimStart('/');
+
+    // TargetMode as System.IO.Packaging reads it (Enum.Parse, which ignores surrounding white space and takes a number):
+    // false for absent or "Internal", true for "External", null for anything else (the reader refuses it, and so does the check).
+    private static bool? External(string? mode) => mode?.Trim() switch
+    {
+        null or "Internal" => false,
+        "External" => true,
+        _ => null
+    };
+
+    // A target with a scheme (http:, file:, C:), or a network path: never inside the package, whatever its TargetMode says.
+    private static readonly System.Text.RegularExpressions.Regex Outside =
+        new(@"^\s*([A-Za-z][A-Za-z0-9+.\-]*:|[\\/]{2})", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static readonly string[] HyperlinkTypes =
+    [
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink",
+        "http://purl.oclc.org/ooxml/officeDocument/relationships/hyperlink"
+    ];
+
+    private const string LeadsOutside = "It points to something outside the file (a linked or remote picture, sound, video, object or master).";
+
+    // One relationship, as the package's raw XML or the reader gives it.
+    private static string? RelationshipProblem(string? type, bool external, string? target)
+    {
+        string kind = (type ?? "").Trim().Split('/')[^1];
+        if (RefusedTypes.TryGetValue(kind, out var reason)) return reason;
+        if (!external) return target is not null && Outside.IsMatch(target) ? LeadsOutside : null;
+        if (!HyperlinkTypes.Contains(type, StringComparer.Ordinal)) return LeadsOutside;
+        // A web link opens only when clicked in a show; a file:, share or program link would run or reach something on this PC.
+        if (!Uri.TryCreate(target?.Trim(), UriKind.Absolute, out var link) || link.Scheme is not ("http" or "https" or "mailto"))
+            return "It has a link to a local file, a network share or a program (only web and mail links are taken).";
+        return null;
+    }
+
+    // Every relationship as the Open XML SDK's own package reader (System.IO.Packaging) reads it: the answer the SDK and
+    // the apps that use it act on. Internal: tests check it on its own, as the raw pass below refuses the same packages.
+    internal static string? ReaderProblem(byte[] bytes)
+    {
+        using var package = System.IO.Packaging.Package.Open(new MemoryStream(bytes, writable: false), FileMode.Open, FileAccess.Read);
+        var relationships = package.GetRelationships().Concat(package.GetParts()
+            .Where(p => !System.IO.Packaging.PackUriHelper.IsRelationshipPartUri(p.Uri)).SelectMany(p => p.GetRelationships()));
+        foreach (var relationship in relationships)
+            if (RelationshipProblem(relationship.RelationshipType, relationship.TargetMode == System.IO.Packaging.TargetMode.External,
+                    relationship.TargetUri.OriginalString) is { } problem)
+                return problem;
+        return null;
+    }
+
+    /// <summary>The raw pass alone (entries, content types, relationships as written), for tests: the reader pass refuses
+    /// many of the same packages, so each pass is tested on its own.</summary>
+    internal static string? RawProblem(byte[] bytes)
+    {
+        using var zip = new ZipArchive(new MemoryStream(bytes, writable: false), ZipArchiveMode.Read);
+        return Inspect(zip, bytes.LongLength);
     }
 
     private static string? Inspect(ZipArchive zip, long length)
@@ -73,9 +149,9 @@ public static class PackageCheck
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in zip.Entries)
         {
-            string name = entry.FullName.Replace('\\', '/');
+            string name = Normalize(entry.FullName);
             string[] segments = name.Split('/');
-            if (name.StartsWith('/') || name.Contains(':') || segments.Contains(".."))
+            if (entry.FullName.Replace('\\', '/').StartsWith('/') || name.Contains(':') || segments.Contains(".."))
                 return "An entry of the package has a path that climbs out of it (\"..\", a drive or a leading slash).";
             if (!names.Add(name)) return "An entry name appears twice in the package.";
             if (segments[^1].Equals("vbaProject.bin", StringComparison.OrdinalIgnoreCase)) return Macros;
@@ -90,7 +166,8 @@ public static class PackageCheck
         var buffer = new byte[81920];
         foreach (var entry in zip.Entries)
         {
-            bool keep = entry.FullName == "[Content_Types].xml" || entry.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase);
+            string name = Normalize(entry.FullName);
+            bool keep = name.Equals("[Content_Types].xml", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".rels", StringComparison.OrdinalIgnoreCase);
             using var copy = keep ? new MemoryStream() : null;
             using var stream = entry.Open();
             for (int read; (read = stream.Read(buffer)) > 0;)
@@ -99,7 +176,7 @@ public static class PackageCheck
                 copy?.Write(buffer, 0, read);
                 if (copy?.Length > DataRoot.InflateLimit) return $"An XML part of the package inflates to more than {DataRoot.InflateLimit / (1024 * 1024)} MB.";
             }
-            if (copy is not null) xml[entry.FullName.Replace('\\', '/')] = copy.ToArray();
+            if (copy is not null) xml[name] = copy.ToArray();
         }
 
         if (!xml.TryGetValue("[Content_Types].xml", out var typesXml)) return "It has no [Content_Types].xml, so it is not an Office package.";
@@ -107,8 +184,8 @@ public static class PackageCheck
         var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var element in Elements(typesXml))
         {
-            if (element.Name == "Default" && element.Get("Extension") is { } extension && element.Get("ContentType") is { } type) defaults[extension] = type;
-            else if (element.Name == "Override" && element.Get("PartName") is { } part && element.Get("ContentType") is { } over) overrides[part.TrimStart('/')] = over;
+            if (element.Name == "Default" && element.Get("Extension") is { } extension && element.Get("ContentType") is { } type) defaults[extension.Trim()] = type;
+            else if (element.Name == "Override" && element.Get("PartName") is { } part && element.Get("ContentType") is { } over) overrides[Normalize(part.Trim())] = over;
         }
         string? TypeOf(string name) => overrides.GetValueOrDefault(name) ?? defaults.GetValueOrDefault(Path.GetExtension(name).TrimStart('.'));
         // Only the types of parts that are there count: a generator may declare a default it never uses.
@@ -121,21 +198,22 @@ public static class PackageCheck
         }
 
         if (!xml.TryGetValue("_rels/.rels", out var packageRels)) return "It has no package relationships (_rels/.rels), so it is not an Office package.";
-        var main = Elements(packageRels).FirstOrDefault(r => r.Name == "Relationship" && r.Get("Type") == OfficeDocument && r.Get("TargetMode") is null or "Internal");
+        var main = Elements(packageRels).FirstOrDefault(r => r.Name == "Relationship" && r.Get("Type") == OfficeDocument && External(r.Get("TargetMode")) == false);
         if (main?.Get("Target") is not { } target) return "It has no main document, so it is not a PowerPoint presentation.";
-        if (!names.Contains(target.TrimStart('/')) || TypeOf(target.TrimStart('/')) != PresentationMain) return "Its main document is not a PowerPoint presentation (.pptx).";
+        string mainPart = Normalize(target.Trim());
+        if (!names.Contains(mainPart) || !(TypeOf(mainPart) ?? "").Split(';')[0].Trim().Equals(PresentationMain, StringComparison.OrdinalIgnoreCase))
+            return "Its main document is not a PowerPoint presentation (.pptx).";
 
-        foreach (var (part, bytes) in xml.Where(x => x.Key.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)))
+        // The raw relationships too, for what PowerPoint may read and the SDK's reader skips (a relationships part under a
+        // percent-encoded name, or one without a content type).
+        foreach (var (_, bytes) in xml.Where(x => x.Key.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)))
             foreach (var relationship in Elements(bytes).Where(r => r.Name == "Relationship"))
             {
-                string kind = (relationship.Get("Type") ?? "").Split('/')[^1];
-                if (RefusedTypes.TryGetValue(kind, out var reason)) return reason;
-                if (!string.Equals(relationship.Get("TargetMode"), "External", StringComparison.OrdinalIgnoreCase)) continue;
-                if (!kind.Equals("hyperlink", StringComparison.OrdinalIgnoreCase))
-                    return "It points to something outside the file (a linked or remote picture, sound, video, object or master).";
-                // A web link opens only when clicked in a show; a file:, share or program link would run or reach something on this PC.
-                if (!Uri.TryCreate(relationship.Get("Target"), UriKind.Absolute, out var link) || link.Scheme is not ("http" or "https" or "mailto"))
-                    return "It has a link to a local file, a network share or a program (only web and mail links are taken).";
+                if (relationship.Attributes.Keys.Any(k => k is not ("Id" or "Type" or "Target" or "TargetMode")))
+                    return "A relationship of the package has an attribute the package format does not have.";
+                if (External(relationship.Get("TargetMode")) is not { } external)
+                    return "A relationship of the package has a target mode that is neither Internal nor External.";
+                if (RelationshipProblem(relationship.Get("Type"), external, relationship.Get("Target")) is { } problem) return problem;
             }
         return null;
     }
@@ -143,9 +221,9 @@ public static class PackageCheck
     private static string Inflates(long limit) =>
         $"The package inflates to more than {limit / (1024 * 1024)} MB or more than {MaxRatio} times its size (a zip bomb, or not a normal deck).";
 
-    private static int SlideCount(string path)
+    private static int SlideCount(byte[] bytes)
     {
-        using var document = PresentationDocument.Open(path, false);
+        using var document = PresentationDocument.Open(new MemoryStream(bytes, writable: false), false);
         var presentation = document.PresentationPart?.Presentation ?? throw new OpenXmlPackageException("No presentation part.");
         return presentation.SlideIdList?.ChildElements.Count ?? 0;
     }
@@ -162,8 +240,12 @@ public static class PackageCheck
         while (reader.Read())
         {
             if (reader.NodeType != XmlNodeType.Element) continue;
+            // Attributes without a namespace by their name (as the package reader takes them); one of another namespace
+            // (z:TargetMode) under its full name, so it never stands in for the real one. Namespace declarations are left out.
             var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
-            for (bool more = reader.MoveToFirstAttribute(); more; more = reader.MoveToNextAttribute()) attributes[reader.LocalName] = reader.Value;
+            for (bool more = reader.MoveToFirstAttribute(); more; more = reader.MoveToNextAttribute())
+                if (reader.NamespaceURI != "http://www.w3.org/2000/xmlns/")
+                    attributes[reader.NamespaceURI.Length == 0 ? reader.LocalName : $"{{{reader.NamespaceURI}}}{reader.LocalName}"] = reader.Value;
             reader.MoveToElement();
             list.Add(new(reader.LocalName, attributes));
         }
