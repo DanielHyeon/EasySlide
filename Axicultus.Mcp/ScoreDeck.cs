@@ -234,6 +234,8 @@ public static class ScoreDeck
         var splitFrom = new Dictionary<Spot, (string Named, Spot? End)>();
         var lowered = new List<string>();
         int size = lyricSize;
+        bool compact = true;
+        string? titleNote = null;
         var root = unfolded.Document.Root!;
         bool title = root.Element("work")?.Element("work-title") is not null || root.Element("movement-title") is not null
                      || root.Element("identification")?.Element("creator") is not null;
@@ -247,8 +249,19 @@ public static class ScoreDeck
         for (int attempt = 1; ; attempt++)
         {
             var plan = Plan(size);
-            var layout = await LayoutAsync(engine, unfolded.Document, plan, size, drawn, Path.Combine(work, $"layout-{attempt}"), token).ConfigureAwait(false);
-            if (Agrees(plan, layout.Systems)) return (plan, layout, size, Changes(plan, splitFrom, newSlide, folded, title, size, lyricSize, minSize, lowered));
+            var layout = await LayoutAsync(engine, unfolded.Document, plan, size, drawn, Path.Combine(work, $"layout-{attempt}"), token, compact).ConfigureAwait(false);
+            // The title on one line with the credits in the top of slide 1 must touch neither the first line (high notes,
+            // chord symbols) nor the credits: else it gets its own frame, as MuseScore makes it, and that layout is made instead.
+            if (compact && title && layout.Svgs.Length > 0 && ScoreLyrics.TitleClash(layout.Svgs[0]) is { } clash)
+            {
+                compact = false;
+                titleNote = $"The song's title is drawn in a frame of its own above slide 1's first line: on one line with the credits in the " +
+                    $"top of the slide it would touch what is drawn there ({clash}).";
+                if (attempt >= MaxLayouts) throw Refusal("MuseScore could not draw the deck as planned", WideRemedy);
+                continue;
+            }
+            if (Agrees(plan, layout.Systems))
+                return (plan, layout, size, [.. titleNote is null ? [] : new[] { titleNote }, .. Changes(plan, splitFrom, newSlide, folded, title, size, lyricSize, minSize, lowered)]);
             var faults = Diagnose(plan, drawn, layout, size);
             (int Line, string Problem, string Remedy, bool Wide)? stuck = null;
             foreach (var (wide, l) in faults)
@@ -364,19 +377,54 @@ public static class ScoreDeck
     /// <summary>The layout of a plan: the render copy as MusicXML, converted to MuseScore's own format with page and bar
     /// numbers turned off and the lyric style set (white lyrics when they are to be drawn bold), and its pages as SVG.</summary>
     internal static async Task<Layout> LayoutAsync(MuseScoreEngine engine, XDocument unfolded, SlidePlan plan, int lyricSize, MusicXmlScore drawn,
-        string folder, CancellationToken token)
+        string folder, CancellationToken token, bool compactTitle = true)
     {
         Directory.CreateDirectory(folder);
         string xml = Path.Combine(folder, "render.musicxml");
         ProjectionCopy(unfolded, plan, lyricSize).Save(xml);
         string mscz = Path.Combine(folder, "render.mscz");
         await engine.ConvertAsync(xml, mscz, token).ConfigureAwait(false);
+        EndBeams(mscz);
+        bool compact = compactTitle && CompactTitle(mscz);
         int staves = unfolded.Root!.Elements("part").First().Descendants("staves").Select(s => int.TryParse(s.Value, out int n) ? n : 1).DefaultIfEmpty(1).Max();
         string? notBold = ScoreLyrics.Unpaired(drawn) is { } unpaired ? $"which syllable is under which note is not certain: {unpaired}"
             : ScoreLyrics.BoldFace() is null ? $"this PC has no {ScoreLyrics.Family} Bold font" : null;
         // The colour of the lyrics changes nothing of the layout.
         SetStyle(mscz, lyricSize, whiteLyrics: notBold is null);
-        var svgs = await engine.ExportSvgAsync(mscz, Directory.CreateDirectory(Path.Combine(folder, "svg")).FullName, token).ConfigureAwait(false);
+        Task<string[]> Export(string name) => engine.ExportSvgAsync(mscz, Directory.CreateDirectory(Path.Combine(folder, name)).FullName, token);
+        var svgs = await Export("svg").ConfigureAwait(false);
+        if (compact && plan.Lines.Count > 0)
+        {
+            // The compact title frame is made as tall as puts slide 1's first staff where the other slides' first staff is
+            // (the top of a page), and the pages are drawn again. Should slide 1 then hold fewer lines than planned, a lower
+            // frame is taken if slide 1 holds more lines with it, its lines then starting higher than the other slides':
+            // first the frame of the first drawing (no export more), then a frame as low as it goes (MuseScore keeps the
+            // first line clear of the title's text).
+            int planned = plan.Lines.Count(l => l.Slide == plan.Lines[0].Slide);
+            int Held(string[] pages) => ScoreLyrics.Systems(pages, staves) is [var held, ..] ? held : 0;
+            double height = TitleFrameHeight;
+            var initial = svgs;
+            if (svgs.Length > 1 && ScoreLyrics.FirstStaffTop(svgs[0]) is { } first
+                && svgs.Skip(1).Select(ScoreLyrics.FirstStaffTop).OfType<double>().DefaultIfEmpty(first).Min() is var top && Math.Abs(top - first) > 1)
+            {
+                height = Math.Max(0, height + (top - first) / TitleFrameUnit);
+                CompactTitle(mscz, height);
+                svgs = await Export("svg-title").ConfigureAwait(false);
+                if (Held(svgs) < planned && height > TitleFrameHeight && Held(initial) > Held(svgs))
+                {
+                    height = TitleFrameHeight;
+                    CompactTitle(mscz, height);
+                    svgs = initial;
+                }
+            }
+            if (height > 0 && Held(svgs) < planned)
+            {
+                CompactTitle(mscz, 0);
+                var low = await Export("svg-title-low").ConfigureAwait(false);
+                if (Held(low) > Held(svgs)) svgs = low;
+                else CompactTitle(mscz, height);
+            }
+        }
         return new Layout(folder, mscz, svgs, ScoreLyrics.Systems(svgs, staves), notBold);
     }
 
@@ -413,6 +461,102 @@ public static class ScoreDeck
     /// <summary>MuseScore drew every planned slide on one page, with as many systems as the slide has lines.</summary>
     private static bool Agrees(SlidePlan plan, int[] systems) =>
         systems.SequenceEqual(plan.Lines.GroupBy(l => l.Slide).OrderBy(g => g.Key).Select(g => g.Count()));
+
+    /// <summary>The height the compact title frame is first drawn at (MuseScore frame units, auto-size off). With MuseScore
+    /// 4.6.5 a frame unit moves the first system <see cref="TitleFrameUnit"/> SVG units; where the first system then starts
+    /// depends on what it holds above its staff (chord symbols, high notes), so the height is set again from the first
+    /// layout (<see cref="LayoutAsync"/>). 7.5 is what song 4 of the rehearsal needs.</summary>
+    public const double TitleFrameHeight = 7.5;
+
+    /// <summary>SVG units (1/360 inch) a frame unit of height moves the first system (measured: 1.75 mm).</summary>
+    public const double TitleFrameUnit = 24.8;
+
+    /// <summary>Makes the title frame MuseScore made from the score's title and creators take no more height than the top
+    /// of the page takes on the other slides: auto-size off, <paramref name="height"/>, the title and the credits on one
+    /// line (composer right, lyricist left, top-aligned; a subtitle joined to the title). True when there was a frame.</summary>
+    internal static bool CompactTitle(string mscz, double height = TitleFrameHeight) => EditScore(mscz, score =>
+    {
+        var frame = score.Descendants("VBox").FirstOrDefault();
+        if (frame is null) return false;
+        frame.Elements("height").Remove();
+        frame.Elements("boxAutoSize").Remove();
+        frame.AddFirst(new XElement("height", Math.Round(height, 2).ToString(System.Globalization.CultureInfo.InvariantCulture)), new XElement("boxAutoSize", "0"));
+        var texts = frame.Elements("Text").ToList();
+        var title = texts.FirstOrDefault(t => (string?)t.Element("style") == "title");
+        foreach (var text in texts)
+        {
+            string style = (string?)text.Element("style") ?? "";
+            if (style == "subtitle" && title?.Element("text") is { } titleText && text.Element("text") is { } subtitle)
+            {
+                titleText.Value = $"{titleText.Value} - {subtitle.Value}";
+                text.Remove();
+                continue;
+            }
+            string? align = style switch { "composer" => "right,top", "lyricist" or "poet" => "left,top", "title" => "center,top", _ => null };
+            if (align is null) continue;
+            text.Elements("align").Remove();
+            text.Element("style")!.AddAfterSelf(new XElement("align", align));
+        }
+        return true;
+    });
+
+    // The elements that make a MuseScore chord a grace chord.
+    private static readonly string[] GraceTags = ["acciaccatura", "appoggiatura", "grace4", "grace8after", "grace16", "grace16after", "grace32", "grace32after"];
+
+    /// <summary>MuseScore 4.6.5 reads a MusicXML beam "end" as no beam mode of its own (auto), so the last note of a beamed
+    /// group is joined or not by its own rule, which in a bar shorter than its time signature (a piece of a split bar)
+    /// counts the beats from elsewhere and leaves that note with a flag. The chord after a "begin" or "mid" chord without a
+    /// mode of its own is set to "mid", and a rest right after it to "no". True when a chord was changed.</summary>
+    internal static bool EndBeams(string mscz) => EditScore(mscz, score =>
+    {
+        bool changed = false;
+        foreach (var voice in score.Descendants("voice"))
+        {
+            bool open = false, ended = false;
+            foreach (var element in voice.Elements().Where(e => e.Name.LocalName is "Chord" or "Rest"))
+            {
+                if (element.Elements().Any(e => GraceTags.Contains(e.Name.LocalName))) continue;
+                string? mode = (string?)element.Element("BeamMode");
+                if (element.Name.LocalName == "Rest")
+                {
+                    if (ended && mode is null) AddMode(element, "no");
+                    open = ended = false;
+                    continue;
+                }
+                ended = false;
+                if (mode is null && open)
+                {
+                    AddMode(element, "mid");
+                    changed = ended = true;
+                    open = false;
+                }
+                else open = mode is "begin" or "mid";
+            }
+        }
+        return changed;
+    });
+
+    private static void AddMode(XElement chordRest, string mode)
+    {
+        var beamMode = new XElement("BeamMode", mode);
+        if (chordRest.Element("eid") is { } eid) eid.AddAfterSelf(beamMode); else chordRest.AddFirst(beamMode);
+    }
+
+    /// <summary>Edits the score (.mscx) inside an .mscz; it is written back only when the edit returns true.</summary>
+    private static bool EditScore(string mscz, Func<XDocument, bool> edit)
+    {
+        using var zip = ZipFile.Open(mscz, ZipArchiveMode.Update);
+        var entry = zip.Entries.FirstOrDefault(e => e.FullName.EndsWith(".mscx", StringComparison.OrdinalIgnoreCase));
+        if (entry is null) return false;
+        XDocument score;
+        using (var stream = entry.Open()) score = XDocument.Load(stream, LoadOptions.PreserveWhitespace);
+        if (!edit(score)) return false;
+        string name = entry.FullName;
+        entry.Delete();
+        using var output = zip.CreateEntry(name).Open();
+        score.Save(output, SaveOptions.DisableFormatting);
+        return true;
+    }
 
     // MusicXML cannot switch off MuseScore's page number header or its bar numbers, and -S was not applied by the 4.6.5
     // converter; the style inside the .mscz is.
@@ -483,16 +627,29 @@ public static class ScoreDeck
             foreach (var lyric in measures.Elements("note").Elements("lyric").Where(l => l.Elements("text").Any(t => t.Value.Any(IsHangul))))
                 foreach (var syllabic in lyric.Elements("syllabic")) syllabic.Value = "single";
         var divisions = new int[measures.Count];
+        var times = new (int Beats, int BeatType)[measures.Count];
+        var time = (Beats: 4, BeatType: 4);
         for (int i = 0, d = 0; i < measures.Count; i++)
         {
             divisions[i] = d;
+            times[i] = time;
             foreach (var value in measures[i].Elements("attributes").Elements("divisions"))
                 if (int.TryParse(value.Value, out int n) && n > 0) d = n;
+            foreach (var signature in measures[i].Elements("attributes").Elements("time"))
+                if (int.TryParse(signature.Element("beats")?.Value, out int beats) && int.TryParse(signature.Element("beat-type")?.Value, out int beatType) && beats > 0 && beatType > 0)
+                    time = (beats, beatType);
         }
         var slides = plan.SlideStarts.ToHashSet();
-        foreach (var bar in plan.LineStarts.Where(s => (s.Bar > 0 || s.InsideBar) && s.Bar < measures.Count).GroupBy(s => s.Bar))
+        var starts = plan.LineStarts.Where(s => (s.Bar > 0 || s.InsideBar) && s.Bar < measures.Count).GroupBy(s => s.Bar).ToList();
+        // A bar split without the caller's beams is beamed first as the whole bar would be: MuseScore would beam each piece
+        // by itself. MuseScore 4.6.5 beams no note without a <beam> in a file that has any, so a score with none of the
+        // caller's has every bar beamed so once one is.
+        if (drawn && !document.Descendants("beam").Any() && starts.Any(bar => bar.Any(s => s.InsideBar)))
+            for (int i = 0; i < measures.Count; i++) BeamByBeats(measures[i], divisions[i], times[i]);
+        foreach (var bar in starts)
         {
             var inside = bar.Where(s => s.InsideBar).Select(s => s.Offset).Distinct().OrderBy(o => (double)o.N / o.D).ToList();
+            if (drawn && inside.Count > 0) BeamByBeats(measures[bar.Key], divisions[bar.Key], times[bar.Key]);
             var parts = drawn && inside.Count > 0 ? SplitBar(measures[bar.Key], inside, divisions[bar.Key]) : [measures[bar.Key]];
             if (parts.Count > 1) measures[bar.Key].ReplaceWith(parts);
             foreach (var spot in bar)
@@ -502,6 +659,100 @@ public static class ScoreDeck
             }
         }
         return document;
+    }
+
+    private static readonly string[] Beamable = ["eighth", "16th", "32nd", "64th", "128th", "256th"];
+
+    // The elements a <beam> goes before in a <note> (MusicXML order).
+    private static readonly string[] AfterBeam = ["notations", "lyric", "play", "listen"];
+
+    /// <summary>The beat a group of beamed notes keeps to, in quarter notes: a dotted quarter in x/8 when x is a multiple of
+    /// 3 (3/8, 6/8, 9/8, 12/8), a dotted eighth in such an x/16, an eighth in other x/16, else a quarter (x/4, x/2, 5/8, 7/8, ...).</summary>
+    internal static double BeamBeat((int Beats, int BeatType) time) => (time.BeatType, time.Beats % 3 == 0) switch
+    {
+        (8, true) => 1.5,
+        (16, true) => 0.75,
+        (16, false) => 0.5,
+        _ => 1.0,
+    };
+
+    /// <summary>Writes beams into a bar that has none of the caller's, as the plain rule groups it: notes shorter than a
+    /// quarter (by their type) are beamed together within each beat (<see cref="BeamBeat"/>) of the bar's time signature;
+    /// the notes of a tuplet bracket together; a rest, a quarter or longer, a grace note or a new beat ends a group; a group
+    /// of one note is not beamed. Every beam level is written (two for sixteenths, ...). A bar with more than one voice, or
+    /// with any &lt;beam&gt;, is left as it is.</summary>
+    internal static void BeamByBeats(XElement measure, int divisions, (int Beats, int BeatType) time)
+    {
+        if (measure.Descendants("beam").Any() || measure.Elements().Any(e => e.Name.LocalName is "backup" or "forward")) return;
+        foreach (var attributes in measure.Elements("attributes"))
+        {
+            if (int.TryParse(attributes.Element("divisions")?.Value, out int d) && d > 0) divisions = d;
+            if (attributes.Element("time") is { } signature && int.TryParse(signature.Element("beats")?.Value, out int beats)
+                && int.TryParse(signature.Element("beat-type")?.Value, out int beatType) && beats > 0 && beatType > 0)
+                time = (beats, beatType);
+        }
+        if (divisions <= 0) return;
+        double beat = BeamBeat(time), cursor = 0;
+        var groups = new List<List<List<XElement>>>();
+        List<List<XElement>>? group = null;
+        object? key = null;
+        int tuplet = 0;
+        bool inTuplet = false;
+        foreach (var note in measure.Elements("note"))
+        {
+            if (note.Element("chord") is not null)
+            {
+                group?.LastOrDefault()?.Add(note);
+                continue;
+            }
+            if (note.Element("grace") is not null) { group = null; continue; }
+            double onset = cursor;
+            if (long.TryParse(note.Element("duration")?.Value, out long ticks)) cursor += (double)ticks / divisions;
+            var tuplets = note.Elements("notations").Elements("tuplet").Select(t => (string?)t.Attribute("type")).ToList();
+            if (tuplets.Contains("start")) { inTuplet = true; tuplet++; }
+            object here = inTuplet ? $"tuplet {tuplet}" : (int)Math.Floor(onset / beat + 1e-9);
+            if (tuplets.Contains("stop")) inTuplet = false;
+            if (note.Element("rest") is not null || !Beamable.Contains(note.Element("type")?.Value.Trim()))
+            {
+                group = null;
+                continue;
+            }
+            if (group is null || !Equals(key, here))
+            {
+                group = [];
+                groups.Add(group);
+                key = here;
+            }
+            group.Add([note]);
+        }
+        foreach (var beamed in groups.Where(g => g.Count >= 2))
+        {
+            // Beam k joins the runs of notes with k beams or more (an eighth has one, a sixteenth two, ...); a note alone in
+            // its run gets a hook, forward at the group's start, else backward. MuseScore's importer needs every level:
+            // with beam 1 only, it draws the last note of a group of sixteenths with a flag.
+            var levels = beamed.Select(chord => Array.IndexOf(Beamable, chord[0].Element("type")!.Value.Trim()) + 1).ToArray();
+            var values = beamed.Select(_ => new List<string>()).ToArray();
+            for (int level = 1; level <= levels.Max(); level++)
+                for (int i = 0; i < beamed.Count; i++)
+                {
+                    if (levels[i] < level) continue;
+                    bool before = i > 0 && levels[i - 1] >= level, after = i + 1 < beamed.Count && levels[i + 1] >= level;
+                    values[i].Add((before, after) switch
+                    {
+                        (false, true) => "begin",
+                        (true, true) => "continue",
+                        (true, false) => "end",
+                        _ => i == 0 ? "forward hook" : "backward hook",
+                    });
+                }
+            for (int i = 0; i < beamed.Count; i++)
+                foreach (var note in beamed[i])
+                {
+                    var beams = values[i].Select((value, k) => new XElement("beam", new XAttribute("number", k + 1), value)).ToArray();
+                    if (note.Elements().FirstOrDefault(e => AfterBeam.Contains(e.Name.LocalName)) is { } after) after.AddBeforeSelf(beams);
+                    else note.Add(beams);
+                }
+        }
     }
 
     /// <summary>A bar split before the notes at the given offsets (quarter notes, ascending) into measures of their real

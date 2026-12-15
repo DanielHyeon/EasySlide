@@ -104,6 +104,42 @@ public class ScoreRehearsalTests
         Assert.Equal(["begin continue continue end", "begin continue continue end"], drawnBeams);
     }
 
+    // The beams of the drawn bars: each bar's notes as "begin", "continue", "end" or "-" (none), by bar.
+    private static List<string> DrawnBeams(XDocument copy) => copy.Descendants("measure")
+        .Select(m => string.Join(" ", m.Elements("note").Where(n => n.Element("chord") is null).Select(n => n.Element("beam")?.Value ?? "-"))).ToList();
+
+    // A bar without the caller's beams that a line starts inside (its last sixteenth is the next phrase's pickup) is beamed
+    // as the whole bar would be, a beat (a quarter in 4/4) a group: the piece keeps 4+4+4+3, not what MuseScore makes of a
+    // bar of fifteen sixteenths. MuseScore beams no note without a <beam> once the file has any: the score has none of the
+    // caller's, so the bar that is not split is beamed by the same rule. Every level is written: sixteenths have two beams,
+    // a sixteenth beside a dotted eighth a hook.
+    [Fact]
+    public void ABarALineStartsInsideIsBeamedByTheBeatsOfTheWholeBar()
+    {
+        string xml = Scores.Words(Scores.Xml("4/4", string.Join(" ", Enumerable.Repeat("C4:s", 16)), "C4:e. D4:s E4:s F4:e. G4:h"),
+            "가나다라마바사아자차카타파하가/ 나다라마바사/");
+        var unfolded = ScoreUnfold.Unfold(Scores.Parse(xml));
+        var plan = ScoreLayout.Plan(MusicXmlScore.Parse(unfolded.Document).Measures, unfolded.VerseStarts);
+        Assert.Contains(new Spot(0, new Rational(15, 4)), plan.LineStarts);
+        var copy = ScoreDeck.ProjectionCopy(unfolded.Document, plan);
+        Assert.Equal(["begin continue continue end begin continue continue end begin continue continue end begin continue end", "-",
+            "begin end begin end -"], DrawnBeams(copy));
+        var levels = copy.Descendants("measure").Select(m => m.Elements("note").Select(n => string.Join("+", n.Elements("beam").Select(b => b.Value)))).ToList();
+        Assert.All(levels[0], level => Assert.Matches("^(begin|continue|end)\\+\\1$", level));
+        Assert.Equal(["begin", "end+backward hook", "begin+forward hook", "end", ""], levels[2]);
+    }
+
+    // In 6/8 a group is a dotted quarter (three eighths), in 9/8 and 12/8 too; a rest ends a group.
+    [Fact]
+    public void ACompoundBarIsBeamedByDottedQuarters()
+    {
+        string xml = Scores.Words(Scores.Xml("6/8", "C4:e D4:e E4:e F4:e r:e G4:e", "C4:q. D4:q."), "가나다라/ 마바사//");
+        var unfolded = ScoreUnfold.Unfold(Scores.Parse(xml));
+        var plan = ScoreLayout.Plan(MusicXmlScore.Parse(unfolded.Document).Measures, unfolded.VerseStarts);
+        Assert.Contains(new Spot(0, new Rational(5, 2)), plan.LineStarts);
+        Assert.Equal(["begin continue end - -", "-", "- -"], DrawnBeams(ScoreDeck.ProjectionCopy(unfolded.Document, plan)));
+    }
+
     // Each drawn bar says which lyric line it shows, and so does each line of a slide: the refrain after verse 2 shows line 1.
     [Fact]
     public void EachLineSaysWhichLyricLineItShows()
@@ -173,6 +209,27 @@ public class ScoreRehearsalTests
         var fixedPlan = ScoreLayout.Plan(drawn.Measures, [0], fixes: new PlanFixes(new Dictionary<Spot, int>(), new HashSet<Spot> { new(1, Rational.Zero) }));
         Assert.Equal([1, 2, 2, 1], fixedPlan.Lines.GroupBy(l => l.Slide).Select(g => g.Count()));
     }
+
+    // What the title frame's texts touch on a page, from the outlines' boxes: a chord symbol under the title is named, one
+    // beside it is not; the staff lines and notes far below are not.
+    [Theory]
+    [InlineData(280, 700, "Harmony")]
+    [InlineData(320, 700, null)]
+    [InlineData(320, 290, "Text (the title and a credit)")]
+    public void WhatTheTitleTouchesIsNamed(int chordLeft, int creditLeft, string? touched)
+    {
+        using var folder = new TempFolder();
+        string svg = folder.File("page-1.svg", $"""
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" width="100mm" height="60mm">
+            <path class="Text" d="M100,100 L300,100 L300,150 L100,150 Z"/>
+            <path class="Text" d="M{creditLeft},100 L900,100 L900,120 Z"/>
+            <path class="Harmony" d="M{chordLeft},140 L400,140 L400,190 Z"/>
+            <path class="Note" transform="matrix(1,0,0,1,200,380)" d="M0,0 L10,10"/>
+            <polyline class="StaffLines" points="0,400 1000,400"/>
+            </svg>
+            """);
+        Assert.Equal(touched, ScoreLyrics.TitleClash(svg));
+    }
 }
 
 /// <summary>Rehearsal findings that need MuseScore: a slide too tall or a line too wide is handled by itself, and a line
@@ -241,5 +298,119 @@ public class ScoreRehearsalDrawnTests
         Assert.Contains("<end-line/>", refused.Message);
         Assert.Contains("operator", refused.Message);
         Assert.DoesNotContain(", 1, 1, 1", refused.Message);
+    }
+
+    /// <summary>A slide picture's dark pixels (as <see cref="ScoreDeckDrawnTests.Systems"/> counts them) a row.</summary>
+    private static (int Width, int[][] Dark) DarkRows(string png)
+    {
+        var frame = new System.Windows.Media.Imaging.FormatConvertedBitmap(System.Windows.Media.Imaging.BitmapFrame.Create(new MemoryStream(File.ReadAllBytes(png))),
+            System.Windows.Media.PixelFormats.Bgra32, null, 0);
+        int width = frame.PixelWidth, height = frame.PixelHeight;
+        var pixels = new byte[width * height * 4];
+        frame.CopyPixels(pixels, width * 4, 0);
+        return (width, Enumerable.Range(0, height).Select(y => Enumerable.Range(0, width).Where(x =>
+        {
+            int i = (y * width + x) * 4;
+            return pixels[i + 3] > 128 && pixels[i] + pixels[i + 1] + pixels[i + 2] < 3 * 128;
+        }).ToArray()).ToArray());
+    }
+
+    // The row of a slide's top staff line.
+    private static int FirstStaffRow(string png)
+    {
+        var (width, dark) = DarkRows(png);
+        return Array.FindIndex(dark, row => row.Length > width / 2);
+    }
+
+    // The title and its credit on slide 1 take no more room than the top of every other slide: slide 1's first staff is
+    // where slide 2's is, the title is drawn above it in the middle and the composer on the right.
+    [MuseScoreFact]
+    public async Task TheTitleOnTheFirstSlideTakesNoRoomFromItsLines()
+    {
+        using var folder = new TempFolder();
+        string score = Scores.Words(Scores.Xml("4/4", Enumerable.Range(0, 4).SelectMany(_ => new[] { "E4:q F4:q G4:q E4:q", "D4:h C4:h" }).ToArray()),
+            "주님의 은혜로/ 우리를 살리신/ 주님께 영광을/ 영원히 드리세//")
+            .Replace("</work>", "</work><identification><creator type=\"composer\">시험 작곡</creator></identification>");
+        string xml = folder.File("credit.musicxml", score);
+        var deck = await Create(Root(folder), xml);
+        Assert.Equal([2, 2], deck.Lines.Select(l => l.Lines.Count));
+        int first = FirstStaffRow(deck.Slides[0]), second = FirstStaffRow(deck.Slides[1]);
+        Assert.InRange(first, second - 2, second + 2);
+        var (width, dark) = DarkRows(deck.Slides[0]);
+        var above = dark.Take(first - 10).SelectMany(row => row).ToList();
+        Assert.Contains(above, x => x > width * 2 / 5 && x < width * 3 / 5);
+        Assert.Contains(above, x => x > width * 4 / 5);
+        Assert.DoesNotContain(deck.Warnings, w => w.Contains("title"));
+    }
+
+    // A title and a credit too long for one line together: the title is drawn in its own frame above the first line,
+    // MuseScore's way, the warning says so, and nothing on slide 1 touches anything else.
+    [MuseScoreFact]
+    public async Task ATitleAndACreditTooLongForOneLineAreDrawnAsMuseScoreDrawsThem()
+    {
+        using var folder = new TempFolder();
+        string credit = string.Concat(Enumerable.Repeat("Words and Music by Someone Long ", 6));
+        string score = Scores.Words(Scores.Xml("4/4", Enumerable.Range(0, 4).SelectMany(_ => new[] { "E4:q F4:q G4:q E4:q", "D4:h C4:h" }).ToArray()),
+            "주님의 은혜로/ 우리를 살리신/ 주님께 영광을/ 영원히 드리세//")
+            .Replace("<work-title>시험 곡</work-title>", $"<work-title>{string.Concat(Enumerable.Repeat("아주 긴 제목의 시험 곡 ", 4))}</work-title>")
+            .Replace("</work>", $"</work><identification><creator type=\"composer\">{credit}</creator></identification>");
+        var unfolded = ScoreUnfold.Unfold(Scores.Parse(score));
+        var drawn = MusicXmlScore.Parse(unfolded.Document);
+        var engine = Axicultus.ScoreEditor.MuseScoreEngine.Find()!;
+        var (_, layout, _, warnings) = await ScoreDeck.FitAsync(engine, unfolded, drawn, 17, 13, Directory.CreateDirectory(Path.Combine(folder.Path, "work")).FullName, default);
+        Assert.Contains(warnings, w => w.Contains("frame of its own") && w.Contains("the title and a credit"));
+        Assert.Null(ScoreLyrics.TitleClash(layout.Svgs[0]));
+    }
+
+    // The piece of a split bar is drawn with the beams of the whole bar: of its fifteen sixteenths none has a flag (MuseScore
+    // reads a beam's "end" as no mode of its own and would count the short bar's beats from its end); only the pickup
+    // sixteenth, alone on the next line, has one. The unsplit bars, beamed by the same rule, have none either.
+    [MuseScoreFact]
+    public async Task ThePiecesOfASplitBarAreDrawnWithTheBeamsOfTheWholeBar()
+    {
+        using var folder = new TempFolder();
+        string xml = Scores.Words(Scores.Xml("4/4", string.Join(" ", Enumerable.Repeat("C4:s", 16)), "C4:s D4:s E4:s F4:s G4:e A4:e B4:h"),
+            "가나다라마바사아자차카타파하가/ 나다라마바사아자/");
+        var unfolded = ScoreUnfold.Unfold(Scores.Parse(xml));
+        var drawn = MusicXmlScore.Parse(unfolded.Document);
+        var plan = ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts);
+        Assert.Contains(new Spot(0, new Rational(15, 4)), plan.LineStarts);
+        var engine = Axicultus.ScoreEditor.MuseScoreEngine.Find()!;
+        var layout = await ScoreDeck.LayoutAsync(engine, unfolded.Document, plan, 17, drawn, Path.Combine(folder.Path, "layout"), default);
+        Assert.Equal(1, layout.Svgs.Sum(svg => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(svg), "class=\"Hook\"").Count));
+    }
+
+    // A first line with chord symbols over high notes (the hymn's C6, or C7 under two chords all along the line): the title
+    // on slide 1 touches nothing of the first line and stays on one line with the credit (MuseScore 4.6.5 keeps the first
+    // system clear of the frame's texts); were it to touch, it would be drawn in a frame of its own with a warning.
+    [MuseScoreTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheTitleNeverTouchesChordSymbolsOverHighNotes(bool allC7)
+    {
+        using var folder = new TempFolder();
+        string hymn = ScoreLyricsTests.Hymn().Replace("</work>", "</work><identification><creator type=\"composer\">시험 작곡</creator></identification>");
+        foreach (var (bar, chord) in new[] { (1, "A"), (2, "E") })
+            hymn = Scores.Mark(hymn, bar, $"<harmony><root><root-step>{chord}</root-step></root><kind>dominant</kind><bass><bass-step>G</bass-step><bass-alter>1</bass-alter></bass></harmony>");
+        // Bars 1 and 2 also take a chord over their C6 on beat 3; or every note of the first line is a C7 under two chords.
+        var document = XDocument.Parse(hymn);
+        var notes = document.Descendants("measure").Take(2).SelectMany(m => m.Elements("note"));
+        foreach (var note in (allC7 ? notes : notes.Where(n => (string?)n.Element("pitch")?.Element("octave") == "6")).ToList())
+        {
+            if (allC7) note.Element("pitch")!.ReplaceNodes(new XElement("step", "C"), new XElement("octave", 7));
+            foreach (int _ in Enumerable.Range(0, allC7 ? 2 : 1))
+                note.AddBeforeSelf(XElement.Parse("<harmony><root><root-step>F</root-step><root-alter>1</root-alter></root><kind>minor-seventh</kind></harmony>"));
+        }
+        hymn = document.ToString();
+        var unfolded = ScoreUnfold.Unfold(Scores.Parse(hymn));
+        var drawn = MusicXmlScore.Parse(unfolded.Document);
+        var engine = Axicultus.ScoreEditor.MuseScoreEngine.Find()!;
+        var (_, layout, _, warnings) = await ScoreDeck.FitAsync(engine, unfolded, drawn, 17, 13, Directory.CreateDirectory(Path.Combine(folder.Path, "work")).FullName, default);
+        Assert.Contains("class=\"Harmony\"", File.ReadAllText(layout.Svgs[0]));
+        Assert.Null(ScoreLyrics.TitleClash(layout.Svgs[0]));
+        using var zip = System.IO.Compression.ZipFile.OpenRead(layout.Mscz);
+        using var reader = new StreamReader(zip.Entries.First(e => e.FullName.EndsWith(".mscx")).Open());
+        Assert.Contains("<boxAutoSize>0</boxAutoSize>", reader.ReadToEnd());
+        Assert.DoesNotContain(warnings, w => w.Contains("frame of its own"));
     }
 }
