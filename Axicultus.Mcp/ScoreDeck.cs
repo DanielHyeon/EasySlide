@@ -211,7 +211,7 @@ public static class ScoreDeck
     }
 
     private static string? MorePictures(string id, int count) => PictureAnswer.Note(count,
-        $"Call score_deck_get with id \"{id}\" and slides (at most {PictureAnswer.MaxPictures}, e.g. \"{PictureAnswer.MaxPictures + 1}-{2 * PictureAnswer.MaxPictures}\") to see the others.");
+        $"Call score_deck_get with id \"{id}\" and slides (at most {PictureAnswer.MaxPictures}, e.g. \"{PictureAnswer.Rest(Enumerable.Range(1, count))}\") to see the others.");
 
     /// <summary>The most layouts <see cref="FitAsync"/> makes before it gives up (one is about 4 s for a song of 40 bars).</summary>
     public const int MaxLayouts = 10;
@@ -655,12 +655,13 @@ public static class ScoreDeck
         // A bar split without the caller's beams is beamed first as the whole bar would be: MuseScore would beam each piece
         // by itself. MuseScore 4.6.5 beams no note without a <beam> in a file that has any, so a score with none of the
         // caller's has every bar beamed so once one is.
+        var within = Starts(measures, divisions, times);
         if (drawn && !document.Descendants("beam").Any() && starts.Any(bar => bar.Any(s => s.InsideBar)))
-            for (int i = 0; i < measures.Count; i++) BeamByBeats(measures[i], divisions[i], times[i]);
+            for (int i = 0; i < measures.Count; i++) BeamByBeats(measures[i], divisions[i], times[i], within[i]);
         foreach (var bar in starts)
         {
             var inside = bar.Where(s => s.InsideBar).Select(s => s.Offset).Distinct().OrderBy(o => (double)o.N / o.D).ToList();
-            if (drawn && inside.Count > 0) BeamByBeats(measures[bar.Key], divisions[bar.Key], times[bar.Key]);
+            if (drawn && inside.Count > 0) BeamByBeats(measures[bar.Key], divisions[bar.Key], times[bar.Key], within[bar.Key]);
             var parts = drawn && inside.Count > 0 ? SplitBar(measures[bar.Key], inside, divisions[bar.Key]) : [measures[bar.Key]];
             if (parts.Count > 1) measures[bar.Key].ReplaceWith(parts);
             foreach (var spot in bar)
@@ -673,6 +674,58 @@ public static class ScoreDeck
     }
 
     private static readonly string[] Beamable = ["eighth", "16th", "32nd", "64th", "128th", "256th"];
+
+    // The divisions and time signature in force in a bar: those before it, or its own.
+    private static (int Divisions, (int Beats, int BeatType) Time) InForce(XElement measure, int divisions, (int Beats, int BeatType) time)
+    {
+        foreach (var attributes in measure.Elements("attributes"))
+        {
+            if (int.TryParse(attributes.Element("divisions")?.Value, out int d) && d > 0) divisions = d;
+            if (attributes.Element("time") is { } signature && int.TryParse(signature.Element("beats")?.Value, out int beats)
+                && int.TryParse(signature.Element("beat-type")?.Value, out int beatType) && beats > 0 && beatType > 0)
+                time = (beats, beatType);
+        }
+        return (divisions, time);
+    }
+
+    /// <summary>Where each bar's first note is in a whole bar (quarter notes), for <see cref="BeamByBeats"/>. A short bar
+    /// marked implicit starts inside the whole bar (at its length less its own), unless it is the first part of a split
+    /// bar. Short implicit bars are paired from the left: one followed by a short implicit bar that, with it, makes at most a
+    /// whole bar is a first part (on the beat) and the next its second part (ending at the barline), even when the two
+    /// make less than a whole bar; a bar taken as a second part is not paired again. The first bar, if short, is a pickup;
+    /// the last one without a partner completes a pickup (on the beat); one without a partner in the middle is a pickup
+    /// sung again (after a full last bar). The bars are those of the unfolded score, before the drawn copy splits any.</summary>
+    internal static double[] Starts(IReadOnlyList<XElement> measures, IReadOnlyList<int> divisions, IReadOnlyList<(int Beats, int BeatType)> times)
+    {
+        var extent = measures.Select((m, i) =>
+        {
+            var (d, time) = InForce(m, divisions[i], times[i]);
+            bool simple = d > 0 && !m.Elements().Any(e => e.Name.LocalName is "backup" or "forward");
+            double length = !simple ? 0 : m.Elements("note").Where(n => n.Element("chord") is null && n.Element("grace") is null)
+                .Sum(n => long.TryParse(n.Element("duration")?.Value, out long ticks) ? (double)ticks / d : 0);
+            return (Short: simple && (string?)m.Attribute("implicit") == "yes" && length < 4.0 * time.Beats / time.BeatType - 1e-9,
+                Length: length, Full: 4.0 * time.Beats / time.BeatType);
+        }).ToList();
+        // Paired from the left, so a bar taken as a second part is never tried as a first part with the bar after it.
+        var starts = new double[measures.Count];
+        for (int i = 0; i < measures.Count; i++)
+        {
+            if (!extent[i].Short) continue;
+            if (i > 0 && i + 1 < measures.Count && extent[i + 1].Short && extent[i].Length + extent[i + 1].Length <= extent[i].Full + 1e-9)
+            {
+                // A first part starts on the beat, its second part ends at the barline (also when the two make less than
+                // a whole bar).
+                int second = i + 1;
+                starts[second] = extent[second].Full - extent[second].Length;
+                i = second;
+                continue;
+            }
+            // Without a partner: the first bar or one in the middle is a pickup (ends at the barline); the last bar
+            // completes a pickup (starts on the beat).
+            if (i == 0 || i + 1 < measures.Count) starts[i] = extent[i].Full - extent[i].Length;
+        }
+        return starts;
+    }
 
     // The elements a <beam> goes before in a <note> (MusicXML order).
     private static readonly string[] AfterBeam = ["notations", "lyric", "play", "listen"];
@@ -692,18 +745,15 @@ public static class ScoreDeck
     /// the notes of a tuplet bracket together; a rest, a quarter or longer, a grace note or a new beat ends a group; a group
     /// of one note is not beamed. Every beam level is written (two for sixteenths, ...). A bar with more than one voice, or
     /// with any &lt;beam&gt;, is left as it is.</summary>
-    internal static void BeamByBeats(XElement measure, int divisions, (int Beats, int BeatType) time)
+    /// <param name="start">Where the bar's first note is in a whole bar, in quarter notes: 0, or for a short bar that starts
+    /// inside it (a pickup, the second part of a bar split at a repeat) the part of the whole bar before it (see
+    /// <see cref="Starts"/>), so its beats are counted as in the whole bar.</param>
+    internal static void BeamByBeats(XElement measure, int divisions, (int Beats, int BeatType) time, double start = 0)
     {
         if (measure.Descendants("beam").Any() || measure.Elements().Any(e => e.Name.LocalName is "backup" or "forward")) return;
-        foreach (var attributes in measure.Elements("attributes"))
-        {
-            if (int.TryParse(attributes.Element("divisions")?.Value, out int d) && d > 0) divisions = d;
-            if (attributes.Element("time") is { } signature && int.TryParse(signature.Element("beats")?.Value, out int beats)
-                && int.TryParse(signature.Element("beat-type")?.Value, out int beatType) && beats > 0 && beatType > 0)
-                time = (beats, beatType);
-        }
+        (divisions, time) = InForce(measure, divisions, time);
         if (divisions <= 0) return;
-        double beat = BeamBeat(time), cursor = 0;
+        double beat = BeamBeat(time), cursor = start;
         var groups = new List<List<List<XElement>>>();
         List<List<XElement>>? group = null;
         object? key = null;

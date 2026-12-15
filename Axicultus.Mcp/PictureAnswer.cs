@@ -17,16 +17,18 @@ public static class SlideArgument
 {
     public const string Help = "Which slides: text such as \"9-16\" or \"3,5-7\", or an array of slide numbers such as [9, 10]";
 
-    /// <summary>The slides as text ("3,5-7"), or null when left out.</summary>
+    /// <summary>The slides as text ("3,5-7"), or null when left out (also null or an empty array, as score_deck_get took
+    /// an empty list before).</summary>
     public static string? Text(JsonElement? slides)
     {
-        if (slides is not { } given || given.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) return null;
+        if (slides is not { } given || given.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined
+            || (given.ValueKind == JsonValueKind.Array && given.GetArrayLength() == 0)) return null;
         static bool Whole(JsonElement e) => e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out _);
         return given.ValueKind switch
         {
             JsonValueKind.String => given.GetString(),
             JsonValueKind.Number when Whole(given) => given.GetInt32().ToString(CultureInfo.InvariantCulture),
-            JsonValueKind.Array when given.GetArrayLength() > 0 && given.EnumerateArray().All(Whole) =>
+            JsonValueKind.Array when given.EnumerateArray().All(Whole) =>
                 string.Join(",", given.EnumerateArray().Select(e => e.GetInt32().ToString(CultureInfo.InvariantCulture))),
             _ => throw new McpException($"slides {given.GetRawText()} is not a slide list. {Help}."),
         };
@@ -60,6 +62,21 @@ public static class PictureAnswer
     /// <summary>The note for an answer with more pictures than it shows, or null.</summary>
     public static string? Note(int count, string howToSeeTheRest) =>
         count > MaxPictures ? $"{count} pictures were made; this answer shows the first {MaxPictures}. {howToSeeTheRest}" : null;
+
+    /// <summary>The slides after the first <paramref name="skip"/> of <paramref name="slides"/> (in order, each once), at most
+    /// <see cref="MaxPictures"/> of them, as a list like "9-12" or "9,11-16": what the next call can ask for.</summary>
+    public static string Rest(IEnumerable<int> slides, int skip = MaxPictures)
+    {
+        var next = slides.Distinct().Skip(skip).Take(MaxPictures).ToList();
+        var parts = new List<string>();
+        for (int i = 0; i < next.Count; i++)
+        {
+            int start = i;
+            while (i + 1 < next.Count && next[i + 1] == next[i] + 1) i++;
+            parts.Add(start == i ? $"{next[i]}" : $"{next[start]}-{next[i]}");
+        }
+        return string.Join(",", parts);
+    }
 
     public static CallToolResult Create<T>(T result, IEnumerable<byte[]> pngs)
     {

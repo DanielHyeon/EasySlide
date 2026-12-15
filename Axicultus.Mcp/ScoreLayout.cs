@@ -218,13 +218,17 @@ public static class ScoreLayout
                     if (!fixes.Pieces.TryGetValue(SpotOf(a), out int pieces) || pieces < 2) continue;
                     var candidates = Boundaries(a, b).Concat(RestBarlines(a, b)).DistinctBy(c => c.Start).OrderBy(c => c.Start).ToList();
                     var cuts = new List<int>();
-                    for (int k = 1; k < pieces; k++)
+                    // Cut k is chosen among the places after cut k - 1 that leave one for each cut after it, so an early
+                    // cut never takes the place a later one needs.
+                    for (int k = 1, last = -1; k < pieces; k++)
                     {
                         double target = W(a, b) * k / pieces;
-                        var open = candidates.Where(c => c.Start > (cuts.Count > 0 ? cuts[^1] : a)).ToList();
+                        var open = candidates.Select((c, index) => (c, index)).Where(o => o.index > last && o.index <= candidates.Count - (pieces - k)).ToList();
                         if (open.Count == 0) break;
-                        var calm = open.Where(c => Kind(c) >= 2 && Math.Abs(W(a, c.Start) - target) <= 0.15 * W(a, b)).ToList();
-                        cuts.Add((calm.Count > 0 ? calm : open).MinBy(c => Math.Abs(W(a, c.Start) - target)).Start);
+                        var calm = open.Where(o => Kind(o.c) >= 2 && Math.Abs(W(a, o.c.Start) - target) <= 0.15 * W(a, b)).ToList();
+                        var chosen = (calm.Count > 0 ? calm : open).MinBy(o => Math.Abs(W(a, o.c.Start) - target));
+                        cuts.Add(chosen.c.Start);
+                        last = chosen.index;
                     }
                     if (cuts.Count < pieces - 1) { unsplit.Add(SpotOf(a)); continue; }
                     splits.Add(new PhraseSplit(v + 1, Text(a, b), Text(a, b, cuts.ToHashSet())));
