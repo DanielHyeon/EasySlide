@@ -63,7 +63,7 @@ public class ScorePhraseTests
         var plan = Plan(Scores.Words(Scores.Words(xml, "가/ 나다"), "라 마바", 2));
         Assert.Equal([At(0), At(0, 3), At(2), At(2, 3)], plan.LineStarts);
         Assert.Equal(["가", "나다", "라", "마바"], plan.Lines.Select(l => l.Text));
-        Assert.Equal([1, 2], plan.VerseSlides);
+        Assert.Equal([new VerseSlide(1, 1), new VerseSlide(2, 2)], plan.VerseSlides);
         Assert.Equal([At(0), At(2)], plan.SlideStarts);
 
         // Verse 2 sings nothing on the note verse 1 ends on: its phrase ends with its last syllable before it.

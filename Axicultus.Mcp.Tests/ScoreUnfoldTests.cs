@@ -391,11 +391,25 @@ public class ScoreLayoutTests
         var measures = Bars(9);
         var plan = ScoreLayout.Plan(measures, [0, 3, 6]);
         Assert.Equal([0, 3, 6], plan.SlideStarts.Select(s => s.Bar));
-        Assert.Equal([1, 2, 3], plan.VerseSlides);
+        Assert.Equal([new VerseSlide(1, 1), new VerseSlide(2, 2), new VerseSlide(3, 3)], plan.VerseSlides);
         var copy = ScoreDeck.ProjectionCopy(Scores.Parse(Scores.Xml("4/4", Enumerable.Repeat("C4:w", 9).ToArray())).Document, plan);
         var prints = copy.Descendants("measure").Select(m => m.Element("print")?.Attributes().Single().Name.LocalName ?? "").ToList();
         Assert.Equal(["", "", "", "new-page", "", "", "new-page", "", ""], prints);
         Assert.Equal("22", copy.Root!.Element("defaults")!.Element("scaling")!.Element("millimeters")!.Value);
+    }
+
+    // A verse pass with nothing to draw gets past the checks: an empty implicit bar is a legal short bar, and the
+    // caller's order may sing it alone as a pass from the first bar. It has no slide; the other verses keep their numbers.
+    [Fact]
+    public void AVersePassWithNothingToDrawHasNoSlideAndTheOthersKeepTheirNumbers()
+    {
+        using var folder = new TempFolder();
+        string xml = folder.File("song.musicxml", Scores.Xml("4/4", ["*", .. ScoreToolsTests.Melody.Take(4)]));
+        var unfolded = ScoreUnfold.Unfold(ScoreDeck.CheckScore(xml), [new OrderPass("1-5"), new OrderPass("1-1"), new OrderPass("1-5")]);
+        Assert.Equal([0, 5, 6], unfolded.VerseStarts);
+        var plan = ScoreLayout.Plan(MusicXmlScore.Parse(unfolded.Document).Measures, unfolded.VerseStarts);
+        Assert.Equal([new VerseSlide(1, 1), new VerseSlide(3, 2)], plan.VerseSlides);
+        Assert.Contains(plan.Warnings, w => w.Contains("Verse pass 2") && w.Contains("nothing to draw"));
     }
 
     [Fact]

@@ -217,7 +217,7 @@ public class ScoreLyricsTests
         var plan = ScoreLayout.Plan(SungEighths(9), [0, 5], 11);
         var verse2 = new Spot(5, Rational.Zero);
         Assert.Contains(verse2, plan.SlideStarts);
-        Assert.Equal([1, plan.SlideStarts.ToList().IndexOf(verse2) + 1], plan.VerseSlides);
+        Assert.Equal([new VerseSlide(1, 1), new VerseSlide(2, plan.SlideStarts.ToList().IndexOf(verse2) + 1)], plan.VerseSlides);
     }
 
     /// <summary>Four phrases of two bars, from the A below the staff to the C above it (ledger lines both ways): tall lines.</summary>
