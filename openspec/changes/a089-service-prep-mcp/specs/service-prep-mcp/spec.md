@@ -67,6 +67,25 @@
 - **WHEN** 에이전트가 `bible_lookup("데살로니가전서 5:8-11")`을 부른다
 - **THEN** `itemId`는 `B0;개역개정-20131025.db;;52;5;8;5;11;`이고 `title`은 `데살로니가전서 5:8-11 (개역개정)`이다
 
+#### Scenario: 받은 글을 성경 본문과 견준다
+
+- **GIVEN** 설교 원고의 구절 글 하나와 그 참조
+- **WHEN** 에이전트가 `bible_lookup(reference, compareWith: <그 글>)`을 부른다
+- **THEN** 답의 `comparison.status`는 빈칸, 줄바꿈, 문장 부호, 절 번호를 빼고 견주어 `same`, `part`(구절의 이어진 한 부분), `different` 가운데 하나다
+- **AND** `different`면 다른 곳마다 성경의 낱말과 받은 글의 낱말이 함께 온다
+
+#### Scenario: 음절 하나가 다른 구절
+
+- **GIVEN** 성경 본문에서 음절 하나만 바꾼 글
+- **WHEN** 그 글로 `bible_lookup`을 `compareWith`와 함께 부른다
+- **THEN** `status`는 `different`이고 `differences`에 그 낱말이 양쪽 모두 나온다
+
+#### Scenario: 하반절만 인용한 구절
+
+- **GIVEN** 한 절의 뒤쪽 절반만 적은 글
+- **WHEN** 그 절의 참조로 견준다
+- **THEN** `status`는 `part`다
+
 #### Scenario: 없는 찬송가
 
 - **WHEN** 에이전트가 `library_find("999")`를 부른다
