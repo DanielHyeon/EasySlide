@@ -80,7 +80,19 @@ public sealed class MuseScoreEngine
             ? ["-r", "240", "-T", "32", "-o", output, input]
             : ["-r", "144", "-o", output, input];
         await RunAsync(arguments, directory, token).ConfigureAwait(false);
-        var pages = Directory.GetFiles(directory, "page*.png").OrderBy(p =>
+        return Pages(directory, "page*.png");
+    }
+
+    /// <summary>One SVG per page (page-1.svg, ...): every element drawn as a path with its kind as class, in page units.</summary>
+    internal async Task<string[]> ExportSvgAsync(string input, string directory, CancellationToken token)
+    {
+        await RunAsync(["-o", Path.Combine(directory, "page.svg"), input], directory, token).ConfigureAwait(false);
+        return Pages(directory, "page*.svg");
+    }
+
+    private static string[] Pages(string directory, string pattern)
+    {
+        var pages = Directory.GetFiles(directory, pattern).OrderBy(p =>
             int.TryParse(Path.GetFileNameWithoutExtension(p).AsSpan(4).TrimStart('-'), out int page) ? page : 0).ToArray();
         if (pages.Length == 0) throw new InvalidDataException("MuseScore가 악보 페이지를 출력하지 않았습니다.");
         return pages;

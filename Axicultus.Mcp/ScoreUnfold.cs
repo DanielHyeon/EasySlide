@@ -1,0 +1,519 @@
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using ModelContextProtocol;
+
+namespace Axicultus.Mcp;
+
+/// <summary>One pass of a singing order: bar numbers of the folded score ("5-8" or "5") and the lyric line shown in it
+/// (the lyric number of the MusicXML; null when the bars carry no lyrics).</summary>
+public sealed record OrderPass(string Bars, int? LyricLine = null);
+
+/// <summary>The score as it is sung: a linear MusicXML without repeat barlines, endings, segno, coda or D.C./D.S. marks,
+/// every bar with at most one lyric line. FoldedBars gives the folded measure number of each drawn bar, VerseStarts the
+/// drawn bar (0-based) where each verse pass begins, Order the passes drawn.</summary>
+public sealed record UnfoldedScore(XDocument Document, IReadOnlyList<string> FoldedBars, IReadOnlyList<int> VerseStarts,
+    IReadOnlyList<OrderPass> Order, IReadOnlyList<string> Warnings);
+
+/// <summary>Unfolds a folded score into singing order. Repeats (times, or as many passes as the endings ask), endings by
+/// pass number, D.C./D.S. (al Fine, al Coda; after the jump repeats are not taken and the last ending is), and verses:
+/// a song whose lyric lines are verses is drawn once per verse with that verse's line. A repeated section with as many
+/// lyric lines as passes shows line k in pass k, unless the song has verses outside it (then the verse reading wins and
+/// a warning names the bars). A bar with only lyric line 1 (a refrain written once) shows it in every verse; a bar with only
+/// a later line k is verse k's: left out of the other verses when it closes the song, else drawn there without words.</summary>
+public static class ScoreUnfold
+{
+    /// <summary>The most bars an unfolded score may have: a guard against a structure that never ends.</summary>
+    public const int MaxBars = 1000;
+
+    private sealed class Bar
+    {
+        public required int Index;
+        public required string Number;
+        public required XElement Element;
+        public bool Forward, Backward, Segno, Coda, ToCoda, Fine, DaCapo, DalSegno, AlFine, AlCoda;
+        public int? Times;
+        public SortedSet<int> Lines = [];
+    }
+
+    private sealed class Block { public int Start, End; public required HashSet<int> Numbers; }
+
+    private sealed class Section
+    {
+        public int Start, End, FinalEnd, Times;
+        public List<Block> Blocks = [];
+        public bool PassLines;
+    }
+
+    private static readonly Regex DaCapoWords = new(@"\bD\.\s*C\.|\bD\.C\b|da\s*capo", RegexOptions.IgnoreCase);
+    private static readonly Regex DalSegnoWords = new(@"\bD\.\s*S\.|\bD\.S\b|dal\s*segno", RegexOptions.IgnoreCase);
+    private static readonly Regex ToCodaWords = new(@"to\s*coda", RegexOptions.IgnoreCase);
+    private static readonly Regex AlFineWords = new(@"al\s*fine", RegexOptions.IgnoreCase);
+    private static readonly Regex AlCodaWords = new(@"al\s*coda", RegexOptions.IgnoreCase);
+    private static readonly Regex FineWords = new(@"^\s*fine\.?\s*$", RegexOptions.IgnoreCase);
+    private static readonly Regex CodaWords = new(@"^\s*coda\.?\s*$", RegexOptions.IgnoreCase);
+    private static readonly string[] JumpSounds = ["segno", "coda", "tocoda", "dacapo", "dalsegno", "fine"];
+    private static readonly string[] AttributeOrder = ["divisions", "key", "time", "staves", "part-symbol", "instruments", "clef", "staff-details", "transpose", "directive", "measure-style"];
+
+    private static bool IsJumpWords(string text) => DaCapoWords.IsMatch(text) || DalSegnoWords.IsMatch(text) || ToCodaWords.IsMatch(text)
+        || FineWords.IsMatch(text) || CodaWords.IsMatch(text) || AlFineWords.IsMatch(text) || AlCodaWords.IsMatch(text);
+
+    public static UnfoldedScore Unfold(MusicXmlScore score, IReadOnlyList<OrderPass>? order = null)
+    {
+        var part = score.Document.Root!.Elements("part").First();
+        var bars = part.Elements("measure").Select((m, i) => ReadBar(m, i)).ToList();
+        var warnings = new List<string>();
+        var played = new List<(int Bar, int? Line)>();
+        var verseStarts = new List<int>();
+
+        if (order is { Count: > 0 })
+        {
+            foreach (var (pass, k) in order.Select((p, k) => (p, k)))
+            {
+                var (from, to) = Range(bars, pass.Bars);
+                if (k > 0 && from == 0) verseStarts.Add(played.Count);
+                for (int i = from; i <= to; i++) played.Add((i, Line(bars[i], pass.LyricLine ?? 1, warnings)));
+                if (played.Count > MaxBars) throw new McpException($"The order has more than {MaxBars} bars; nothing was made.");
+            }
+            verseStarts.Insert(0, 0);
+            var bare = played.Where(p => p.Line is null && OnlyLaterLine(bars[p.Bar])).Select(p => p.Bar).Distinct().Order().ToList();
+            if (bare.Count > 0)
+                warnings.Add($"{BarList(bars, bare)} {(bare.Count == 1 ? "has" : "have")} only a later lyric line and {(bare.Count == 1 ? "is" : "are")} " +
+                    "drawn without words in the passes of the order that show another line.");
+        }
+        else
+        {
+            // The marks are read only when there is no explicit order: an order is how to sing a score whose marks do not resolve.
+            var blocks = Endings(bars);
+            var sections = Sections(bars, blocks, warnings);
+            foreach (var s in sections) s.PassLines = s.Times >= 2 && LinesIn(bars, s.Start, s.FinalEnd).Count == s.Times;
+            var passLineBars = sections.Where(s => s.PassLines).SelectMany(s => Enumerable.Range(s.Start, s.FinalEnd - s.Start + 1)).ToHashSet();
+            var verses = bars.Where(b => !passLineBars.Contains(b.Index)).SelectMany(b => b.Lines).Distinct().Order().ToList();
+            if (verses.Count >= 2)
+                foreach (var s in sections.Where(s => s.PassLines))
+                {
+                    s.PassLines = false;
+                    warnings.Add($"bars {bars[s.Start].Number}-{bars[s.FinalEnd].Number} are repeated {s.Times} times and have {s.Times} lyric lines, " +
+                        $"but the song has {verses.Count} verses: drawn as verses (line k in verse k); give order to sing them as passes instead.");
+                }
+            var jump = Jumps(bars, warnings);
+            var tail = verses.Count >= 2 ? VerseOnly(bars, sections, jump, passLineBars, warnings) : [];
+            foreach (int verse in verses.Count >= 2 ? verses : [verses.FirstOrDefault(1)])
+            {
+                verseStarts.Add(played.Count);
+                Play(bars, blocks, sections, jump, verse, tail.Where(i => bars[i].Lines.Min != verse).ToHashSet(), played, warnings);
+            }
+        }
+        var document = Linear(score.Document, bars, played);
+        return new UnfoldedScore(document, played.Select(p => bars[p.Bar].Number).ToList(), verseStarts,
+            Passes(bars, played, verseStarts), warnings.Distinct().ToList());
+    }
+
+    private static Bar ReadBar(XElement measure, int index)
+    {
+        var bar = new Bar { Index = index, Number = (string?)measure.Attribute("number") ?? (index + 1).ToString(), Element = measure };
+        foreach (var repeat in measure.Elements("barline").Elements("repeat"))
+        {
+            if ((string?)repeat.Attribute("direction") == "forward") bar.Forward = true;
+            else if ((string?)repeat.Attribute("direction") == "backward")
+            {
+                bar.Backward = true;
+                if (int.TryParse((string?)repeat.Attribute("times"), out int times) && times >= 1) bar.Times = times;
+            }
+        }
+        foreach (var sound in measure.Descendants("sound"))
+        {
+            bar.Segno |= sound.Attribute("segno") is not null;
+            bar.Coda |= sound.Attribute("coda") is not null;
+            bar.ToCoda |= sound.Attribute("tocoda") is not null;
+            bar.Fine |= sound.Attribute("fine") is not null;
+            bar.DaCapo |= (string?)sound.Attribute("dacapo") == "yes";
+            bar.DalSegno |= sound.Attribute("dalsegno") is not null;
+        }
+        foreach (var type in measure.Elements("direction").Elements("direction-type"))
+        {
+            bar.Segno |= type.Element("segno") is not null;
+            bar.Coda |= type.Element("coda") is not null;
+            foreach (var words in type.Elements("words").Select(w => w.Value))
+            {
+                bar.DaCapo |= DaCapoWords.IsMatch(words);
+                bar.DalSegno |= DalSegnoWords.IsMatch(words);
+                bar.ToCoda |= ToCodaWords.IsMatch(words);
+                bar.AlFine |= AlFineWords.IsMatch(words);
+                bar.AlCoda |= AlCodaWords.IsMatch(words);
+                bar.Fine |= FineWords.IsMatch(words);
+                bar.Coda |= CodaWords.IsMatch(words);
+            }
+        }
+        // A coda sign in a bar that also says "To Coda" is the jump, not the target.
+        if (bar.ToCoda && measure.Descendants("sound").All(s => s.Attribute("coda") is null)) bar.Coda = false;
+        foreach (var lyric in measure.Elements("note").Elements("lyric"))
+            bar.Lines.Add(LyricNumber(lyric));
+        return bar;
+    }
+
+    private static bool IsPhraseMark(XElement e) => e.Name.LocalName is "end-line" or "end-paragraph";
+
+    // end-line and end-paragraph go before the lyric's footnote, level and editorial elements (MusicXML order).
+    private static void AddMarks(XElement lyric, List<XElement> marks)
+    {
+        var after = lyric.Elements().FirstOrDefault(e => e.Name.LocalName is "footnote" or "level");
+        foreach (var mark in marks.Select(m => new XElement(m)))
+            if (after is null) lyric.Add(mark); else after.AddBeforeSelf(mark);
+    }
+
+    private static int LyricNumber(XElement lyric) => int.TryParse((string?)lyric.Attribute("number"), out int n) && n > 0 ? n : 1;
+
+    private static List<Block> Endings(List<Bar> bars)
+    {
+        var blocks = new List<Block>();
+        Block? open = null;
+        foreach (var bar in bars)
+        {
+            foreach (var ending in bar.Element.Elements("barline").Elements("ending"))
+            {
+                string type = (string?)ending.Attribute("type") ?? "";
+                if (type == "start")
+                {
+                    if (open is not null) blocks.Add(open);
+                    var numbers = Regex.Matches((string?)ending.Attribute("number") ?? "", @"\d+").Select(m => int.Parse(m.Value)).ToHashSet();
+                    open = new Block { Start = bar.Index, End = bar.Index, Numbers = numbers.Count > 0 ? numbers : [1] };
+                }
+            }
+            if (open is not null) open.End = bar.Index;
+            if (open is not null && bar.Element.Elements("barline").Elements("ending").Any(e => (string?)e.Attribute("type") is "stop" or "discontinue"))
+            {
+                blocks.Add(open);
+                open = null;
+            }
+        }
+        if (open is not null) blocks.Add(open);
+        return blocks;
+    }
+
+    private static List<Section> Sections(List<Bar> bars, List<Block> blocks, List<string> warnings)
+    {
+        var sections = new List<Section>();
+        int start = 0;
+        for (int i = 0; i < bars.Count; i++)
+        {
+            if (bars[i].Forward) start = i;
+            if (!bars[i].Backward) continue;
+            // An ending that stops one bar before the repeat sign is taken to reach it (the bracket was drawn short).
+            if (blocks.FirstOrDefault(b => b.End == i - 1 && b.Start >= start) is { } shortBlock && !blocks.Any(b => b.Start <= i && i <= b.End))
+            {
+                shortBlock.End = i;
+                warnings.Add($"ending {string.Join(", ", shortBlock.Numbers.Order())} at bar {bars[shortBlock.Start].Number} is taken to end at the repeat sign of bar {bars[i].Number}.");
+            }
+            var section = new Section { Start = start, End = i, FinalEnd = i };
+            // Its endings: the one ending at the repeat sign, those right before it, and those right after it (the last ending).
+            for (var before = blocks.FirstOrDefault(b => b.End == i && b.Start >= start); before is not null;
+                 before = blocks.FirstOrDefault(b => b.End == before.Start - 1 && b.Start >= start))
+                section.Blocks.Insert(0, before);
+            for (var next = blocks.FirstOrDefault(b => b.Start == section.FinalEnd + 1); section.Blocks.Count > 0 && next is not null;
+                 next = blocks.FirstOrDefault(b => b.Start == section.FinalEnd + 1))
+            {
+                section.Blocks.Add(next);
+                section.FinalEnd = next.End;
+            }
+            int endings = section.Blocks.Count == 0 ? 0 : section.Blocks.SelectMany(b => b.Numbers).Max();
+            section.Times = bars[i].Times ?? Math.Max(2, endings);
+            if (bars[i].Times is { } times && endings > times)
+                warnings.Add($"the repeat at bar {bars[i].Number} says {times} times but its endings go to {endings}: {times} passes drawn.");
+            if (section.Blocks.Count > 0)
+            {
+                var numbers = section.Blocks.SelectMany(b => b.Numbers).ToHashSet();
+                var missing = Enumerable.Range(1, section.Times).Where(n => !numbers.Contains(n)).ToList();
+                if (missing.Count > 0 && !(missing.Count == 1 && missing[0] == section.Times))
+                    warnings.Add($"the endings of the repeat at bar {bars[i].Number} do not match its {section.Times} passes (no ending for pass {string.Join(", ", missing)}).");
+            }
+            sections.Add(section);
+            start = section.FinalEnd + 1;
+            i = section.FinalEnd;
+        }
+        foreach (var block in blocks.Where(b => !sections.Any(s => s.Blocks.Contains(b))))
+            throw new McpException($"The singing order cannot be worked out: ending {string.Join(", ", block.Numbers.Order())} at bar {bars[block.Start].Number} " +
+                "belongs to no repeat (no repeat sign goes back from it or from the ending before it). Correct the marks to match the picture, or give " +
+                "order, e.g. [{\"bars\":\"1-8\",\"lyricLine\":1},{\"bars\":\"1-5\",\"lyricLine\":2},{\"bars\":\"9-12\",\"lyricLine\":2}]. Nothing was made.");
+        return sections;
+    }
+
+    private sealed record JumpPlan(int? From, int To, bool AlFine, int? ToCoda, int? Coda, string Kind);
+
+    private static JumpPlan Jumps(List<Bar> bars, List<string> warnings)
+    {
+        string Numbers(IEnumerable<Bar> list) => string.Join(", ", list.Select(b => b.Number));
+        var segnos = bars.Where(b => b.Segno).ToList();
+        if (!bars.Any(b => b.DalSegno) && segnos.Count >= 2)
+        {
+            segnos[^1].DalSegno = true;
+            segnos[^1].Segno = false;
+            warnings.Add($"segno signs at bars {Numbers(segnos)} and no D.S.: the last one, at bar {segnos[^1].Number}, is taken as D.S. back to bar {segnos[0].Number}.");
+            segnos.RemoveAt(segnos.Count - 1);
+        }
+        var codas = bars.Where(b => b.Coda).ToList();
+        if (!bars.Any(b => b.ToCoda) && codas.Count >= 2)
+        {
+            codas[0].ToCoda = true;
+            codas[0].Coda = false;
+            warnings.Add($"coda signs at bars {Numbers(codas)} and no To Coda: the first one, at bar {codas[0].Number}, is taken as To Coda (jump after it, on the way after D.C./D.S.) and bar {codas[^1].Number} as the Coda.");
+            codas.RemoveAt(0);
+        }
+        var jumps = bars.Where(b => b.DaCapo || b.DalSegno).ToList();
+        var toCoda = bars.FirstOrDefault(b => b.ToCoda);
+        var coda = codas.FirstOrDefault();
+        var fine = bars.FirstOrDefault(b => b.Fine);
+        if (jumps.Count == 0)
+        {
+            var unused = bars.Where(b => b.Segno || b.Coda || b.ToCoda || b.Fine).ToList();
+            if (unused.Count > 0) warnings.Add($"segno, coda or Fine marks at bars {Numbers(unused)} are not used: there is no D.C. or D.S.");
+            return new(null, 0, false, null, null, "");
+        }
+        if (jumps.Count > 1) warnings.Add($"D.C./D.S. at bars {Numbers(jumps)}: only the first one, at bar {jumps[0].Number}, is taken.");
+        var from = jumps[0];
+        string kind = from.DaCapo ? "D.C." : "D.S.";
+        int to = 0;
+        if (from.DalSegno)
+        {
+            if (segnos.FirstOrDefault() is { } segno) to = segno.Index;
+            else warnings.Add($"the D.S. at bar {from.Number} has no segno: it goes back to the beginning.");
+        }
+        bool alFine = from.AlFine, alCoda = from.AlCoda;
+        if (!alFine && !alCoda)
+        {
+            if (toCoda is not null || coda is not null) alCoda = true;
+            else if (fine is not null) alFine = true;
+            if (alCoda || alFine) warnings.Add($"the {kind} at bar {from.Number} does not say al Fine or al Coda: taken as {(alCoda ? "al Coda" : "al Fine")}.");
+        }
+        if (alFine && fine is null) { warnings.Add($"the {kind} at bar {from.Number} is al Fine but there is no Fine: sung to the end."); alFine = false; }
+        if (alCoda && (toCoda is null || coda is null))
+        {
+            warnings.Add(toCoda is null
+                ? $"the Coda{(coda is null ? "" : $" at bar {coda.Number}")} has no To Coda: after the {kind} the song is sung on without jumping."
+                : $"the To Coda at bar {toCoda.Number} has no Coda: after the {kind} the song is sung on without jumping.");
+            alCoda = false;
+        }
+        return new(from.Index, to, alFine, alCoda ? toCoda!.Index : null, alCoda ? coda!.Index : null, kind);
+    }
+
+    /// <param name="skip">Bars left out of this verse: the closing bars sung in another verse only.</param>
+    private static void Play(List<Bar> bars, List<Block> blocks, List<Section> sections, JumpPlan jump, int verse, HashSet<int> skip,
+        List<(int Bar, int? Line)> played, List<string> warnings)
+    {
+        var passes = sections.ToDictionary(s => s, _ => 1);
+        bool jumped = false;
+        int pos = 0;
+        while (pos < bars.Count)
+        {
+            if (played.Count >= MaxBars)
+                throw new McpException($"The singing order runs past {MaxBars} bars (the marks make a loop). Give order to say how the song is sung. Nothing was made.");
+            if (skip.Contains(pos)) { pos++; continue; }
+            var section = sections.FirstOrDefault(s => s.Start <= pos && pos <= s.FinalEnd);
+            int pass = section is null ? 1 : jumped ? section.Times : passes[section];
+            if (section?.Blocks.FirstOrDefault(b => b.Start == pos) is { } block
+                && !(jumped ? block == section.Blocks[^1] : block.Numbers.Contains(pass)))
+            {
+                pos = block.End + 1;
+                continue;
+            }
+            played.Add((pos, Line(bars[pos], section is { PassLines: true } ? pass : verse, warnings)));
+            if (jumped && jump.AlFine && bars[pos].Fine) return;
+            if (jumped && jump.ToCoda == pos) { pos = jump.Coda!.Value; continue; }
+            if (!jumped && section is not null && pos == section.End && pass < section.Times)
+            {
+                passes[section] = pass + 1;
+                pos = section.Start;
+                continue;
+            }
+            if (!jumped && jump.From == pos)
+            {
+                jumped = true;
+                foreach (var s in sections.Where(s => s.PassLines && s.FinalEnd >= jump.To))
+                    warnings.Add($"after the {jump.Kind} bars {bars[Math.Max(s.Start, jump.To)].Number}-{bars[s.FinalEnd].Number} show lyric line {s.Times} (the last pass).");
+                pos = jump.To;
+                continue;
+            }
+            pos++;
+        }
+    }
+
+    /// <summary>The lyric line a bar shows: the wanted one, else line 1 when it is the bar's only line (a refrain written
+    /// once), else none. A bar whose only line is a later one belongs to that verse; the callers name such bars.</summary>
+    private static int? Line(Bar bar, int wanted, List<string> warnings)
+    {
+        if (bar.Lines.Count == 0) return null;
+        if (bar.Lines.Contains(wanted)) return wanted;
+        if (bar.Lines.Count == 1) return bar.Lines.Min == 1 ? 1 : null;
+        warnings.Add($"bar {bar.Number} has lyric lines {string.Join(", ", bar.Lines)} but not line {wanted}: drawn without lyrics there.");
+        return null;
+    }
+
+    private static bool OnlyLaterLine(Bar bar) => bar.Lines.Count == 1 && bar.Lines.Min > 1;
+
+    /// <summary>Bars whose only lyric line k is not line 1 are sung in verse k. Those that close the song (an Amen after the
+    /// last verse) are left out of the other verses: their indexes are returned. Those in the middle are kept without words
+    /// in the other verses. Both are named in a warning. Bars in repeats or at jump marks are never left out.</summary>
+    private static HashSet<int> VerseOnly(List<Bar> bars, List<Section> sections, JumpPlan jump, HashSet<int> passLineBars, List<string> warnings)
+    {
+        bool InStructure(int i) => sections.Any(s => s.Start <= i && i <= s.FinalEnd) || jump.From == i || jump.ToCoda == i || jump.Coda == i || bars[i].Fine;
+        var tail = new HashSet<int>();
+        for (int i = bars.Count - 1; i > 0 && OnlyLaterLine(bars[i]) && !InStructure(i); i--) tail.Add(i);
+        foreach (var group in tail.Order().GroupBy(i => bars[i].Lines.Min))
+            warnings.Add($"{BarList(bars, group.ToList())} at the end {(group.Count() == 1 ? "has" : "have")} only lyric line {group.Key}: sung after " +
+                $"verse {group.Key} only and left out of the other verses; give order to sing {(group.Count() == 1 ? "it" : "them")} elsewhere.");
+        var middle = bars.Where(b => OnlyLaterLine(b) && !tail.Contains(b.Index) && !passLineBars.Contains(b.Index)).ToList();
+        foreach (var group in middle.GroupBy(b => b.Lines.Min))
+            warnings.Add($"{BarList(bars, group.Select(b => b.Index).ToList())} {(group.Count() == 1 ? "has" : "have")} only lyric line {group.Key}: " +
+                $"verse {group.Key} shows the words, the other verses show {(group.Count() == 1 ? "the bar" : "these bars")} without words; give order to change this.");
+        return tail;
+    }
+
+    /// <summary>"bar 12" or "bars 3, 7-8" by measure number, for indexes in order.</summary>
+    private static string BarList(List<Bar> bars, List<int> indexes)
+    {
+        var parts = new List<string>();
+        for (int i = 0; i < indexes.Count; i++)
+        {
+            int start = i;
+            while (i + 1 < indexes.Count && indexes[i + 1] == indexes[i] + 1) i++;
+            parts.Add(start == i ? bars[indexes[i]].Number : $"{bars[indexes[start]].Number}-{bars[indexes[i]].Number}");
+        }
+        return (indexes.Count == 1 ? "bar " : "bars ") + string.Join(", ", parts);
+    }
+
+    private static SortedSet<int> LinesIn(List<Bar> bars, int from, int to) => new(bars.Skip(from).Take(to - from + 1).SelectMany(b => b.Lines));
+
+    private static (int From, int To) Range(List<Bar> bars, string text)
+    {
+        var parts = text.Split('-', 2, StringSplitOptions.TrimEntries);
+        int from = bars.FindIndex(b => b.Number == parts[0]);
+        int to = parts.Length == 1 ? from : from < 0 ? -1 : bars.FindIndex(from, b => b.Number == parts[1]);
+        if (from < 0 || to < 0)
+            throw new McpException($"order: '{text}' does not name bars of the score (measure numbers {bars[0].Number}-{bars[^1].Number}, written \"5-8\" or \"5\"). Nothing was made.");
+        return (from, to);
+    }
+
+    private static List<OrderPass> Passes(List<Bar> bars, List<(int Bar, int? Line)> played, List<int> verseStarts)
+    {
+        var passes = new List<OrderPass>();
+        int start = 0;
+        int? line = null;
+        for (int i = 0; i < played.Count; i++)
+        {
+            line ??= played[i].Line;
+            bool last = i + 1 == played.Count;
+            // A bar with one lyric line (a refrain written once) shows it in any pass, so it does not break a pass.
+            bool breaks = last || verseStarts.Contains(i + 1) || played[i + 1].Bar != played[i].Bar + 1
+                          || (played[i + 1].Line is { } next && line is { } current && next != current && bars[played[i + 1].Bar].Lines.Count > 1);
+            if (!breaks) continue;
+            string from = bars[played[start].Bar].Number, to = bars[played[i].Bar].Number;
+            passes.Add(new OrderPass(start == i ? from : $"{from}-{to}", line));
+            start = i + 1;
+            line = null;
+        }
+        return passes;
+    }
+
+    /// <summary>The linear MusicXML: the first part's bars in singing order, renumbered from 1, with no repeat or ending
+    /// barlines and no segno, coda, D.C., D.S. or Fine marks, one lyric line per bar (as line 1), a key, time or clef
+    /// written again where a jump lands on a bar whose state differs, and a final barline.</summary>
+    private static XDocument Linear(XDocument folded, List<Bar> bars, List<(int Bar, int? Line)> played)
+    {
+        var document = new XDocument(folded);
+        var root = document.Root!;
+        var part = root.Elements("part").First();
+        foreach (var other in root.Elements("part").Skip(1).ToList()) other.Remove();
+        string id = (string?)part.Attribute("id") ?? "";
+        root.Element("part-list")?.Elements("score-part").Where(p => (string?)p.Attribute("id") != id).Remove();
+        part.Elements("measure").Remove();
+
+        string[] keys = ["divisions", "key", "time", "clef"];
+        var startState = new List<Dictionary<string, XElement>>();
+        var state = new Dictionary<string, XElement>();
+        foreach (var bar in bars)
+        {
+            startState.Add(new(state));
+            foreach (var element in bar.Element.Elements("attributes").Elements().Where(e => keys.Contains(e.Name.LocalName)))
+                state[element.Name.LocalName] = element;
+        }
+        var endState = startState.Skip(1).Append(state).ToList();
+        // The lyric lines that mark their own phrase ends (end-line, end-paragraph).
+        var phrased = bars.SelectMany(b => b.Element.Elements("note").Elements("lyric"))
+            .Where(l => l.Elements().Any(IsPhraseMark)).Select(LyricNumber).ToHashSet();
+        XElement? lastSung = null;
+
+        int? previous = null;
+        for (int i = 0; i < played.Count; i++)
+        {
+            var (index, line) = played[i];
+            var measure = new XElement(bars[index].Element);
+            measure.SetAttributeValue("number", (i + 1).ToString());
+            measure.Elements("barline").Remove();
+            measure.Elements("print").Remove();
+            measure.Elements("direction").Where(d => d.Elements("direction-type").Any(t => t.Element("segno") is not null || t.Element("coda") is not null
+                || t.Elements("words").Any(w => IsJumpWords(w.Value)))).Remove();
+            foreach (var sound in measure.Descendants("sound").ToList())
+            {
+                foreach (string name in JumpSounds) sound.Attribute(name)?.Remove();
+                if (!sound.HasAttributes && !sound.HasElements) sound.Remove();
+            }
+            measure.Elements("direction").Where(d => !d.Elements("direction-type").Any() && !d.Elements("sound").Any()).Remove();
+            // A later verse that goes on into a refrain written once (the next bar has line 1 only): the notes after the
+            // verse's last syllable in this bar are the refrain's pickup and keep line 1's syllables, when line 1 marks a
+            // phrase end just before them (as hymn 122's "보고" before "엎드려"). Without that mark they stay unsung.
+            var notes = measure.Elements("note").ToList();
+            static bool Sung(XElement lyric) => lyric.Elements("text").Any(t => t.Value.Length > 0);
+            XElement? Line1(int k) => k < 0 ? null : notes[k].Elements("lyric").FirstOrDefault(l => LyricNumber(l) == 1 && Sung(l));
+            int pickup = line is { } verse && verse != 1 && i + 1 < played.Count && played[i + 1].Bar == index + 1 && played[i + 1].Line == 1
+                && bars[index + 1].Lines is { Count: 1, Min: 1 }
+                ? notes.FindLastIndex(n => n.Elements("lyric").Any(l => LyricNumber(l) == verse && Sung(l))) + 1 : notes.Count;
+            if (pickup < notes.Count)
+            {
+                int q = pickup - 1;
+                while (q >= 0 && Line1(q) is null) q--;
+                if (Line1(q) is not { } before || !before.Elements().Any(IsPhraseMark)) pickup = notes.Count;
+            }
+            for (int k = 0; k < notes.Count; k++)
+            {
+                var note = notes[k];
+                int? show = k >= pickup && note.Elements("lyric").Any(l => LyricNumber(l) == 1 && Sung(l)) ? 1 : line;
+                // A verse without phrase marks of its own ends its lines where verse 1 does: on the same note, or on its
+                // last syllable before it when this verse sings nothing on that note.
+                var marks = show is { } shown && shown != 1 && !phrased.Contains(shown)
+                    ? note.Elements("lyric").Where(l => LyricNumber(l) == 1).Elements().Where(IsPhraseMark).ToList()
+                    : [];
+                XElement? kept = null;
+                foreach (var lyric in note.Elements("lyric").ToList())
+                    if (show is { } keep && LyricNumber(lyric) == keep)
+                    {
+                        lyric.SetAttributeValue("number", "1");
+                        if (kept is null && Sung(lyric)) kept = lyric;
+                    }
+                    else lyric.Remove();
+                if (kept is not null) lastSung = kept;
+                if (marks.Count > 0 && (kept ?? lastSung) is { } target && !target.Elements().Any(IsPhraseMark)) AddMarks(target, marks);
+            }
+            if (previous != index - 1)
+            {
+                // A jump: the bar's own key, time or clef is dropped where it is already in force (no courtesy signs
+                // at the line end before it), and what was in force at the bar in the folded score is written again.
+                var before = previous is { } p ? endState[p] : new Dictionary<string, XElement>();
+                bool InForce(XElement e) => before.TryGetValue(e.Name.LocalName, out var b) && XNode.DeepEquals(b, e);
+                var own = measure.Elements("attributes").Elements().Where(e => keys.Contains(e.Name.LocalName)).ToList();
+                own.Where(InForce).ToList().ForEach(e => e.Remove());
+                measure.Elements("attributes").Where(a => !a.HasElements).Remove();
+                var changed = keys.Where(k => startState[index].TryGetValue(k, out var e) && !InForce(e) && !own.Any(o => o.Name.LocalName == k))
+                    .Select(k => new XElement(startState[index][k])).ToList();
+                if (changed.Count > 0)
+                {
+                    var attributes = measure.Element("attributes");
+                    if (attributes is null) measure.AddFirst(new XElement("attributes", changed));
+                    else attributes.ReplaceNodes(attributes.Elements().Concat(changed).OrderBy(e => Array.IndexOf(AttributeOrder, e.Name.LocalName)).ToList());
+                }
+            }
+            part.Add(measure);
+            previous = index;
+        }
+        part.Elements("measure").Last().Add(new XElement("barline", new XAttribute("location", "right"), new XElement("bar-style", "light-heavy")));
+        return document;
+    }
+}

@@ -7,6 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Include="System.IO" />
+    <!-- The MCP server (a089) renders through MuseScoreEngine.RenderAsync and ScoreSlides.ExportPages. -->
+    <InternalsVisibleTo Include="Axicultus.Mcp" />
     <EmbeddedResource Include="SlideTemplate.pptx" LogicalName="ScoreSlideTemplate" />
     <EmbeddedResource Include="Native/ScoreBridge.js" LogicalName="MuseScoreBridge" />
     <None Update="Bravura.otf" CopyToOutputDirectory="PreserveNewest" />

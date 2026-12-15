@@ -33,6 +33,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Axicultus.Core\Axicultus.Core.csproj" />
+    <ProjectReference Include="..\Axicultus.ScoreEditor\Axicultus.ScoreEditor.csproj" />
   </ItemGroup>
 
   <!-- The Bible row (item id and title) is built by the WPF app's own code, compiled in here, so the server writes what the
