@@ -17,10 +17,15 @@ public sealed record VerseLyrics(string Verse, int Syllables, string Text, IRead
 public sealed record VerseSlide(int Verse, int Slide);
 
 /// <summary>A line of a slide: its lyrics and where it starts, e.g. "bar 7 (folded 7), 3/2 quarter notes in" for a line
-/// that starts inside the bar.</summary>
-public sealed record ScoreLine(string Text, string Starts);
+/// that starts inside the bar. LyricLine: the lyric line of the folded score it shows (a refrain written once shows line
+/// 1 in every verse pass); null when its bars show none.</summary>
+public sealed record ScoreLine(string Text, string Starts)
+{
+    public int? LyricLine { get; init; }
+}
 
-/// <summary>The lines of one slide, with the verse pass it belongs to.</summary>
+/// <summary>The lines of one slide, with the verse pass it belongs to: passes are counted each time the song starts again
+/// from its first bar, so a pass is not a lyric line (see <see cref="ScoreLine.LyricLine"/>).</summary>
 public sealed record SlideLines(int Slide, int Verse, IReadOnlyList<ScoreLine> Lines);
 
 /// <summary>A drawn score: Id (a new one for every call), the folder under Admin\Mcp\scores, the pptx, the folded MusicXML
@@ -43,8 +48,9 @@ public sealed record ScoreDeckResult(string Id, string Folder, string Pptx, stri
 public sealed record ScoreDeckView(string Id, string Folder, JsonElement Manifest, int SlideCount, IReadOnlyList<int> Pictures, string? PicturesNote);
 
 /// <summary>score_deck_create: the agent's folded MusicXML checked, unfolded into singing order, drawn by MuseScore in
-/// the projection look (16:9 page, large staff and lyrics, two lines per slide or one when two do not fit, no page or bar
-/// numbers; the answer's slides are always the ones MuseScore drew) and made into a
+/// the projection look (16:9 page, large staff and lyrics, two lines per slide, a line or slide MuseScore cannot draw so
+/// changed by itself (see <see cref="FitAsync"/>), no page or bar numbers; the answer's slides are always the ones
+/// MuseScore drew) and made into a
 /// pptx of pictures. The source picture is never used.</summary>
 public static class ScoreDeck
 {
@@ -98,40 +104,15 @@ public static class ScoreDeck
             : Directory.CreateDirectory(Path.Combine(workParent, "axicultus-scoredeck-" + RandomNumberGenerator.GetHexString(8, lowercase: true)));
         try
         {
-            // The answer names the slides as drawn: MuseScore must draw each planned slide on one page with its planned lines.
-            // If it broke a line, the lines are planned narrower; if two lines were too tall for a slide, one line a slide;
-            // if it still draws otherwise, nothing is made.
-            SlidePlan plan = null!; // set by the first try, which is never skipped
-            string[] pages = [];
-            LyricDrawing? lyrics = null;
-            int[] systems = [];
-            bool oneLine = false;
-            var tried = new List<SlidePlan>();
-            foreach (var (lineTenths, linesPerSlide) in new[] { (ScoreLyrics.LineTenths, ScoreLayout.LinesPerSlide), (ScoreLyrics.LineTenths * TightLine, ScoreLayout.LinesPerSlide),
-                         (ScoreLyrics.LineTenths, 1), (ScoreLyrics.LineTenths * TightLine, 1) })
-            {
-                var next = ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts, lyricSize, lineTenths, linesPerSlide);
-                if (tried.Any(t => t.LineStarts.SequenceEqual(next.LineStarts) && t.SlideStarts.SequenceEqual(next.SlideStarts))) continue;
-                tried.Add(next);
-                plan = next;
-                oneLine = linesPerSlide == 1 && tried[0].Lines.Count > tried[0].Slides;
-                (pages, lyrics, systems) = await DrawAsync(engine, unfolded.Document, plan, lyricSize, wordPull, drawn,
-                    Path.Combine(work.FullName, ((char)('a' + tried.Count - 1)).ToString()), token).ConfigureAwait(false);
-                if (Agrees(plan, systems)) break;
-            }
-            if (!Agrees(plan, systems))
-                throw new McpException($"MuseScore drew {pages.Length} slides with {string.Join(", ", systems)} staves where {plan.Slides} slides with " +
-                    $"{string.Join(", ", plan.Lines.GroupBy(l => l.Slide).Select(g => g.Count()))} lines were planned, also with narrower lines and with one line " +
-                    $"a slide, at scoreLyricSize {lyricSize}: a line is too wide or too tall for a slide{(plan.Warnings.Count > 0 ? $" ({string.Join(" ", plan.Warnings)})" : "")}. " +
-                    $"Lower scoreLyricSize (now {lyricSize}) in Admin\\Mcp\\service-prep.json, or mark phrase ends where the lines may break. Nothing was made.");
-            if (oneLine)
-                warnings.Add($"two lines did not fit one slide at scoreLyricSize {lyricSize}: the deck has one line a slide (a smaller scoreLyricSize in " +
-                    @"Admin\Mcp\service-prep.json gives two).");
+            var (plan, layout, size, fixWarnings) = await FitAsync(engine, unfolded, drawn, lyricSize, ScoreLyrics.MinSizeSetting(root, lyricSize),
+                work.FullName, token).ConfigureAwait(false);
+            var (pages, lyrics) = await PicturesAsync(engine, layout, size, wordPull, drawn, token).ConfigureAwait(false);
+            warnings.AddRange(fixWarnings);
             warnings.AddRange(plan.Warnings);
-            warnings.AddRange(lyrics!.Problems);
+            warnings.AddRange(lyrics.Problems);
             // The unfolded MusicXML kept has the real bars: a line that starts inside a bar is split only in the drawn copy.
             string real = Path.Combine(work.FullName, "score-unfolded.musicxml");
-            ProjectionCopy(unfolded.Document, plan, lyricSize, drawn: false).Save(real);
+            ProjectionCopy(unfolded.Document, plan, size, drawn: false).Save(real);
             foreach (string page in pages) ScoreBackground.MakeTransparent(page);
             string pptx = Path.Combine(work.FullName, "deck.pptx");
             ScoreSlides.ExportPages(pages, pptx, token);
@@ -163,7 +144,8 @@ public static class ScoreDeck
                 string sourceSha = ScoreCheck.Sha(score.Bytes!);
                 var result = new ScoreDeckResult(id, folder, pptxOut, xmlOut, unfoldedOut, slides, fileName, job, score.Title, background.Picture, background.Note, background.Picture is null ? null : background.Wash, lyrics,
                     score.Measures.Count, drawn.Measures.Count, unfolded.FoldedBars, drawn.Measures.Select(m => m.Notes.Count(n => !n.IsRest && !n.Chord)).ToList(),
-                    unfolded.Order, verses, Lyrics(drawn, unfolded.VerseStarts, unfolded.FoldedBars), Lines(plan, unfolded.FoldedBars), plan.Splits,
+                    unfolded.Order, verses, Lyrics(drawn, unfolded.VerseStarts, unfolded.FoldedBars, score, unfolded.Played),
+                    Lines(plan, unfolded.FoldedBars, unfolded.LyricLines), plan.Splits,
                     warnings, ScoreCheck.Describe(root, sourceSha) ?? ScoreCheck.None, MorePictures(id, slides.Count))
                 { OrderFrom = unfolded.OrderGiven ? OrderFromCaller : OrderFromMarks, NeverSung = unfolded.NeverSung };
                 var manifest = new
@@ -184,23 +166,205 @@ public static class ScoreDeck
         finally { HomrReader.DeleteFolder(work.FullName); }
     }
 
-    /// <summary>Lines are planned this much narrower when MuseScore broke a line of the first plan.</summary>
-    public const double TightLine = 0.9;
+    /// <summary>The lines of each slide, with where each starts (drawn bar, folded bar, inside the bar) and the lyric line
+    /// it shows (the first of its bars that shows one; lyricLines gives it for each drawn bar).</summary>
+    public static IReadOnlyList<SlideLines> Lines(SlidePlan plan, IReadOnlyList<string> foldedBars, IReadOnlyList<int?>? lyricLines = null) =>
+        plan.Lines.Select((l, i) => (Line: l, Index: i)).GroupBy(x => x.Line.Slide).Select(g => new SlideLines(g.Key, g.First().Line.Verse, g.Select(x => new ScoreLine(x.Line.Text,
+            $"bar {x.Line.Start.Bar + 1} (folded {(x.Line.Start.Bar < foldedBars.Count ? foldedBars[x.Line.Start.Bar] : "?")}){(x.Line.Start.InsideBar ? $", {x.Line.Start.Offset} quarter notes in" : "")}")
+        {
+            LyricLine = lyricLines is null ? null
+                : Enumerable.Range(x.Line.Start.Bar, Math.Max(1, LastBar(plan, x.Index, lyricLines.Count) - x.Line.Start.Bar + 1))
+                    .Where(b => b < lyricLines.Count).Select(b => lyricLines[b]).FirstOrDefault(n => n is not null)
+        }).ToList())).ToList();
 
-    /// <summary>The lines of each slide, with where each starts (drawn bar, folded bar, inside the bar).</summary>
-    public static IReadOnlyList<SlideLines> Lines(SlidePlan plan, IReadOnlyList<string> foldedBars) =>
-        plan.Lines.GroupBy(l => l.Slide).Select(g => new SlideLines(g.Key, g.First().Verse, g.Select(l => new ScoreLine(l.Text,
-            $"bar {l.Start.Bar + 1} (folded {(l.Start.Bar < foldedBars.Count ? foldedBars[l.Start.Bar] : "?")}){(l.Start.InsideBar ? $", {l.Start.Offset} quarter notes in" : "")}")).ToList())).ToList();
+    /// <summary>The last drawn bar (0-based) of line l of the plan: the bar before the next line's start, or the bar it starts
+    /// inside; the score's last bar for the last line.</summary>
+    internal static int LastBar(SlidePlan plan, int l, int bars) =>
+        l + 1 < plan.Lines.Count ? Math.Max(plan.Lines[l].Start.Bar, plan.Lines[l + 1].Start.InsideBar ? plan.Lines[l + 1].Start.Bar : plan.Lines[l + 1].Start.Bar - 1)
+            : bars - 1;
+
+    /// <summary>Line l of the plan named for a warning or a refusal: its words, its drawn bars and their folded numbers,
+    /// e.g. "\"주 예수\" (bars 38-40 (folded 22-24))".</summary>
+    internal static string Named(SlidePlan plan, int l, IReadOnlyList<string> foldedBars)
+    {
+        int a = plan.Lines[l].Start.Bar, b = LastBar(plan, l, foldedBars.Count);
+        var parts = new List<string>();
+        for (int i = a; i <= b && i < foldedBars.Count; i++)
+        {
+            int j = i;
+            while (j + 1 <= b && j + 1 < foldedBars.Count && int.TryParse(foldedBars[j], out int n) && int.TryParse(foldedBars[j + 1], out int m) && m == n + 1) j++;
+            parts.Add(i == j ? foldedBars[i] : $"{foldedBars[i]}-{foldedBars[j]}");
+            i = j;
+        }
+        return $"\"{plan.Lines[l].Text}\" ({(a == b ? $"bar {a + 1}" : $"bars {a + 1}-{b + 1}")} (folded {string.Join(", ", parts)}))";
+    }
 
     private static string? MorePictures(string id, int count) => PictureAnswer.Note(count,
         $"Call score_deck_get with id \"{id}\" and slides (at most {PictureAnswer.MaxPictures}, e.g. [{PictureAnswer.MaxPictures + 1}]) to see the others.");
 
-    /// <summary>The render copy drawn: MusicXML, then MuseScore's own format with page and bar numbers turned off and the
-    /// lyric style set, then one PNG per page with the lyrics drawn again in Malgun Gothic Bold (see <see cref="ScoreLyrics"/>).
-    /// Should that fail, the pages are drawn again with MuseScore's own (regular) lyrics. Returns the pages, how the
-    /// lyrics were drawn and the systems (lines of the score) MuseScore drew on each page.</summary>
-    internal static async Task<(string[] Pages, LyricDrawing Lyrics, int[] Systems)> DrawAsync(MuseScoreEngine engine, XDocument unfolded, SlidePlan plan,
-        int lyricSize, int wordPull, MusicXmlScore drawn, string folder, CancellationToken token)
+    /// <summary>The most layouts <see cref="FitAsync"/> makes before it gives up (one is about 4 s for a song of 40 bars).</summary>
+    public const int MaxLayouts = 10;
+
+    /// <summary>A line with no place to split whose model width at scoreLyricSizeMin is more than this many lines is not
+    /// drawn smaller step by step: it is refused at once.</summary>
+    public const double HopelessWidth = 1.25;
+
+    /// <summary>A layout of a plan: the drawn copy converted (Folder\render.mscz) with the style set, its SVG pages and the
+    /// systems on each. NotBold says why the lyrics cannot be drawn bold (null: they can, and are white in the mscz).</summary>
+    internal sealed record Layout(string Folder, string Mscz, string[] Svgs, int[] Systems, string? NotBold);
+
+    private const string WideRemedy = "mark a phrase end (<end-line/> in the <lyric> of a word's last syllable) inside this line where the picture " +
+        "allows a break, so it is drawn as two lines; if the line is one long word, check its syllabic marks (begin, middle, end) against the picture.";
+    private const string TallRemedy = "check the line's notes (octaves, ledger lines) and chord symbols against the picture: a line that reaches far " +
+        "above or below the staff is taller.";
+
+    /// <summary>The plan MuseScore draws as planned, its layout, the lyric size and the warnings about what was changed.
+    /// Each layout that differs from its plan is diagnosed from where MuseScore put the syllables (<see cref="Diagnose"/>)
+    /// and only the line or slide at fault is changed: a line drawn wider than one line is split where no word is cut (the
+    /// boundary nearest its middle, or a barline between rests); a slide too tall for its two lines keeps the first and the
+    /// second starts the next slide. Only when a line has no place left to split (one word wider than a line) or a slide of
+    /// one line is too tall is the lyric size lowered, a point at a time, down to minSize; beyond that, or after
+    /// <see cref="MaxLayouts"/> layouts, nothing is made and the refusal names the line and what the caller can do.</summary>
+    internal static async Task<(SlidePlan Plan, Layout Layout, int Size, List<string> Warnings)> FitAsync(MuseScoreEngine engine, UnfoldedScore unfolded,
+        MusicXmlScore drawn, int lyricSize, int minSize, string work, CancellationToken token)
+    {
+        var folded = unfolded.FoldedBars;
+        var pieces = new Dictionary<Spot, int>();
+        var newSlide = new HashSet<Spot>();
+        var splitFrom = new Dictionary<Spot, (string Named, Spot? End)>();
+        var lowered = new List<string>();
+        int size = lyricSize;
+        var root = unfolded.Document.Root!;
+        bool title = root.Element("work")?.Element("work-title") is not null || root.Element("movement-title") is not null
+                     || root.Element("identification")?.Element("creator") is not null;
+        SlidePlan Plan(int at) => ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts, at, fixes: new PlanFixes(pieces, newSlide));
+        string Where(SlidePlan p, int l) => $"slide {p.Lines[l].Slide}, {Named(p, l, folded)}";
+        McpException Refusal(string problem, string remedy) => new($"{problem}, at lyric size {size}" +
+            $"{(size < lyricSize ? $" (lowered from scoreLyricSize {lyricSize}: {string.Join("; ", lowered)})" : "")}; scoreLyricSizeMin is {minSize}. " +
+            $"What the caller can do: {remedy} Lowering scoreLyricSize or scoreLyricSizeMin in Admin\\Mcp\\service-prep.json is the operator's option, " +
+            "not the caller's. Nothing was made.");
+
+        for (int attempt = 1; ; attempt++)
+        {
+            var plan = Plan(size);
+            var layout = await LayoutAsync(engine, unfolded.Document, plan, size, drawn, Path.Combine(work, $"layout-{attempt}"), token).ConfigureAwait(false);
+            if (Agrees(plan, layout.Systems)) return (plan, layout, size, Changes(plan, splitFrom, newSlide, folded, title, size, lyricSize, minSize, lowered));
+            var faults = Diagnose(plan, drawn, layout, size);
+            (int Line, string Problem, string Remedy, bool Wide)? stuck = null;
+            foreach (var (wide, l) in faults)
+            {
+                var start = plan.Lines[l].Start;
+                if (wide)
+                {
+                    // A piece of a line split before is split again from where that line starts.
+                    var key = splitFrom.Keys.FirstOrDefault(k => Compare(k, start) <= 0 && (splitFrom[k].End is not { } end || Compare(start, end) < 0), start);
+                    int before = pieces.GetValueOrDefault(key, 1);
+                    pieces[key] = before + 1;
+                    if (Plan(size).Unsplit.Contains(key))
+                    {
+                        if (before > 1) pieces[key] = before; else pieces.Remove(key);
+                        stuck ??= (l, $"MuseScore draws the line on {Where(plan, l)} wider than one line, and it has no word boundary left to split at", WideRemedy, true);
+                    }
+                    else splitFrom.TryAdd(key, (Named(plan, l, folded), l + 1 < plan.Lines.Count ? plan.Lines[l + 1].Start : null));
+                }
+                else
+                {
+                    var onSlide = Enumerable.Range(0, plan.Lines.Count).Where(i => plan.Lines[i].Slide == plan.Lines[l].Slide).ToList();
+                    if (onSlide.Count >= 2) newSlide.Add(plan.Lines[onSlide[1]].Start);
+                    else stuck ??= (l, $"MuseScore draws {Where(plan, l)} taller than a slide, even as the slide's only line", TallRemedy, false);
+                }
+            }
+            if (faults.Count == 0)
+                stuck = (plan.Lines.Count - 1, $"MuseScore drew {layout.Systems.Length} pages with {string.Join(", ", layout.Systems)} lines of music where " +
+                    $"{plan.Slides} slides with {string.Join(", ", plan.Lines.GroupBy(x => x.Slide).Select(g => g.Count()))} lines were planned, and where it " +
+                    "differs is not known", WideRemedy, false);
+            if (stuck is { } s)
+            {
+                double? atFloor = s.Wide ? ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts, minSize, fixes: new PlanFixes(pieces, newSlide)).Lines
+                    .FirstOrDefault(x => x.Start == plan.Lines[s.Line].Start)?.Width : null;
+                if (size <= minSize || atFloor > HopelessWidth * ScoreLyrics.LineTenths) throw Refusal(s.Problem, s.Remedy);
+                lowered.Add($"at size {size}, {s.Problem}");
+                size--;
+            }
+            if (attempt >= MaxLayouts)
+                throw Refusal($"MuseScore still draws {(faults.Count > 0 ? Where(plan, faults[0].Line) : "the deck")} otherwise than planned after {MaxLayouts} layouts",
+                    faults.Count > 0 && !faults[0].Wide ? TallRemedy : WideRemedy);
+        }
+    }
+
+    // (FitAsync's answer) What the answer says about the lines split, the slides left with one line and the size lowered.
+    private static List<string> Changes(SlidePlan plan, IReadOnlyDictionary<Spot, (string Named, Spot? End)> splitFrom, IReadOnlySet<Spot> newSlide,
+        IReadOnlyList<string> folded, bool title, int size, int lyricSize, int minSize, IReadOnlyList<string> lowered)
+    {
+        var result = new List<string>();
+        foreach (var (key, (named, end)) in splitFrom.OrderBy(kv => kv.Key.Bar).ThenBy(kv => (double)kv.Key.Offset.N / kv.Key.Offset.D))
+        {
+            var parts = Enumerable.Range(0, plan.Lines.Count)
+                .Where(i => Compare(plan.Lines[i].Start, key) >= 0 && (end is not { } e || Compare(plan.Lines[i].Start, e) < 0)).ToList();
+            if (parts.Count < 2) continue;
+            var slides = parts.Select(i => plan.Lines[i].Slide).Distinct().ToList();
+            result.Add($"MuseScore drew the line {named} wider than one line: it is split where no word is cut (a word boundary or a barline " +
+                $"between rests) into {string.Join(" | ", parts.Select(i => $"\"{plan.Lines[i].Text}\""))}, on slide{(slides.Count > 1 ? "s" : "")} {string.Join(", ", slides)}.");
+        }
+        foreach (var start in newSlide.OrderBy(s => s.Bar).ThenBy(s => (double)s.Offset.N / s.Offset.D))
+        {
+            int i = Enumerable.Range(0, plan.Lines.Count).FirstOrDefault(k => plan.Lines[k].Start == start, -1);
+            if (i < 1 || plan.Lines.Count(x => x.Slide == plan.Lines[i - 1].Slide) != 1) continue;
+            int slide = plan.Lines[i - 1].Slide;
+            result.Add($"slide {slide} holds one line, {Named(plan, i - 1, folded)}: with the next line, {Named(plan, i, folded)}, MuseScore drew the " +
+                $"slide taller than a page at lyric size {size}{(slide == 1 && title ? " (the first slide also holds the song's title)" : "")}.");
+        }
+        if (size < lyricSize)
+            result.Add($"The lyrics are drawn at size {size}, not at scoreLyricSize {lyricSize} (scoreLyricSizeMin is {minSize}): {string.Join("; ", lowered)}.");
+        return result;
+    }
+
+    private static int Compare(Spot a, Spot b) => a.Bar != b.Bar ? a.Bar.CompareTo(b.Bar) : a.Offset < b.Offset ? -1 : b.Offset < a.Offset ? 1 : 0;
+
+    /// <summary>Where a layout differs from its plan, from where MuseScore put the syllables of each line: a slide whose
+    /// syllables lie on more than one page or that has more systems than lines. More systems: the lines whose syllables lie
+    /// in more than one row are wide (Wide, the line's index; the widest by the model when none is); else the slide is too
+    /// tall (the index of its first line). When the syllables cannot be told apart, the first slide whose page differs.</summary>
+    internal static List<(bool Wide, int Line)> Diagnose(SlidePlan plan, MusicXmlScore drawn, Layout layout, int size)
+    {
+        var faults = new List<(bool, int)>();
+        var lineOf = ScoreLayout.SyllableLines(plan, drawn.Measures);
+        var placed = ScoreLyrics.Placement(layout.Svgs, size);
+        var slides = Enumerable.Range(0, plan.Lines.Count).GroupBy(i => plan.Lines[i].Slide).OrderBy(g => g.Key).Select(g => g.ToList()).ToList();
+        if (placed.Count == lineOf.Length)
+            foreach (var lines in slides)
+            {
+                var syllables = Enumerable.Range(0, lineOf.Length).Where(k => lines.Contains(lineOf[k])).ToList();
+                if (syllables.Count == 0) continue;
+                var pages = syllables.Select(k => placed[k].Page).Distinct().ToList();
+                int systems = pages.Sum(p => p < layout.Systems.Length ? layout.Systems[p] : 0);
+                if (pages.Count == 1 && systems == lines.Count) continue;
+                if (systems > lines.Count)
+                {
+                    var wide = lines.Where(l => syllables.Where(k => lineOf[k] == l).Select(k => placed[k]).Distinct().Count() > 1).ToList();
+                    faults.AddRange((wide.Count > 0 ? wide : [lines.MaxBy(l => plan.Lines[l].Width)]).Select(l => (true, l)));
+                }
+                else faults.Add((false, lines[0]));
+            }
+        if (faults.Count > 0) return faults;
+        // Without syllables to go by (lines without lyrics): the first page whose systems differ from its slide's lines, or,
+        // when only pages are left over at the end, the line widest by the model (a page of a slide that ran over).
+        for (int s = 0; s < slides.Count; s++)
+        {
+            int got = s < layout.Systems.Length ? layout.Systems[s] : 0;
+            if (got == slides[s].Count) continue;
+            faults.Add(got > slides[s].Count ? (true, slides[s].MaxBy(l => plan.Lines[l].Width)) : (false, slides[s][0]));
+            return faults;
+        }
+        if (layout.Systems.Length > slides.Count && plan.Lines.Count > 0)
+            faults.Add((true, Enumerable.Range(0, plan.Lines.Count).MaxBy(l => plan.Lines[l].Width)));
+        return faults;
+    }
+
+    /// <summary>The layout of a plan: the render copy as MusicXML, converted to MuseScore's own format with page and bar
+    /// numbers turned off and the lyric style set (white lyrics when they are to be drawn bold), and its pages as SVG.</summary>
+    internal static async Task<Layout> LayoutAsync(MuseScoreEngine engine, XDocument unfolded, SlidePlan plan, int lyricSize, MusicXmlScore drawn,
+        string folder, CancellationToken token)
     {
         Directory.CreateDirectory(folder);
         string xml = Path.Combine(folder, "render.musicxml");
@@ -208,26 +372,42 @@ public static class ScoreDeck
         string mscz = Path.Combine(folder, "render.mscz");
         await engine.ConvertAsync(xml, mscz, token).ConfigureAwait(false);
         int staves = unfolded.Root!.Elements("part").First().Descendants("staves").Select(s => int.TryParse(s.Value, out int n) ? n : 1).DefaultIfEmpty(1).Max();
+        string? notBold = ScoreLyrics.Unpaired(drawn) is { } unpaired ? $"which syllable is under which note is not certain: {unpaired}"
+            : ScoreLyrics.BoldFace() is null ? $"this PC has no {ScoreLyrics.Family} Bold font" : null;
+        // The colour of the lyrics changes nothing of the layout.
+        SetStyle(mscz, lyricSize, whiteLyrics: notBold is null);
+        var svgs = await engine.ExportSvgAsync(mscz, Directory.CreateDirectory(Path.Combine(folder, "svg")).FullName, token).ConfigureAwait(false);
+        return new Layout(folder, mscz, svgs, ScoreLyrics.Systems(svgs, staves), notBold);
+    }
+
+    /// <summary>The pictures of a layout: one PNG per page with the lyrics drawn again in Malgun Gothic Bold (see
+    /// <see cref="ScoreLyrics"/>). Should that fail, the pages are drawn again with MuseScore's own (regular) lyrics.</summary>
+    internal static async Task<(string[] Pages, LyricDrawing Lyrics)> PicturesAsync(MuseScoreEngine engine, Layout layout, int lyricSize, int wordPull,
+        MusicXmlScore drawn, CancellationToken token)
+    {
         string why;
-        string[]? svgs = null;
-        var texts = ScoreLyrics.Texts(drawn);
-        if (ScoreLyrics.Unpaired(drawn) is { } unpaired) why = $"which syllable is under which note is not certain: {unpaired}";
-        else if (ScoreLyrics.BoldFace() is { } boldFile)
+        if (layout.NotBold is null && ScoreLyrics.BoldFace() is { } boldFile)
         {
-            SetStyle(mscz, lyricSize, whiteLyrics: true);
-            var pages = await engine.RenderAsync(mscz, Directory.CreateDirectory(Path.Combine(folder, "pages")).FullName, token).ConfigureAwait(false);
-            svgs = await engine.ExportSvgAsync(mscz, Directory.CreateDirectory(Path.Combine(folder, "svg")).FullName, token).ConfigureAwait(false);
-            if (ScoreLyrics.Draw(pages, svgs, texts, lyricSize, $"{ScoreLyrics.Family} Bold ({Path.GetFileName(boldFile)})", wordPull) is { } drawing)
-                return (pages, drawing, ScoreLyrics.Systems(svgs, staves));
+            var pages = await engine.RenderAsync(layout.Mscz, Directory.CreateDirectory(Path.Combine(layout.Folder, "pages")).FullName, token).ConfigureAwait(false);
+            if (ScoreLyrics.Draw(pages, layout.Svgs, ScoreLyrics.Texts(drawn), lyricSize, $"{ScoreLyrics.Family} Bold ({Path.GetFileName(boldFile)})", wordPull) is { } drawing)
+                return (pages, drawing);
             why = "the syllables MuseScore placed could not be matched to the lyrics";
         }
-        else why = $"this PC has no {ScoreLyrics.Family} Bold font";
-        SetStyle(mscz, lyricSize, whiteLyrics: false);
-        var regular = await engine.RenderAsync(mscz, Directory.CreateDirectory(Path.Combine(folder, "pages-regular")).FullName, token).ConfigureAwait(false);
-        // The colour of the lyrics changes nothing of the layout: the SVG of the white ones serves when there is one.
-        svgs ??= await engine.ExportSvgAsync(mscz, Directory.CreateDirectory(Path.Combine(folder, "svg-regular")).FullName, token).ConfigureAwait(false);
+        else why = layout.NotBold ?? $"this PC has no {ScoreLyrics.Family} Bold font";
+        SetStyle(layout.Mscz, lyricSize, whiteLyrics: false);
+        var regular = await engine.RenderAsync(layout.Mscz, Directory.CreateDirectory(Path.Combine(layout.Folder, "pages-regular")).FullName, token).ConfigureAwait(false);
         return (regular, new LyricDrawing($"{ScoreLyrics.Family} regular, drawn by MuseScore", lyricSize, 0, null, null, null,
-            ScoreLyrics.UnderTheirNotes, 0, [$"The lyrics are in the regular face, not bold: {why}."]), ScoreLyrics.Systems(svgs, staves));
+            ScoreLyrics.UnderTheirNotes, 0, [$"The lyrics are in the regular face, not bold: {why}."]));
+    }
+
+    /// <summary>A plan drawn as it is (<see cref="LayoutAsync"/>, then <see cref="PicturesAsync"/>): the pages, how the
+    /// lyrics were drawn and the systems (lines of the score) MuseScore drew on each page.</summary>
+    internal static async Task<(string[] Pages, LyricDrawing Lyrics, int[] Systems)> DrawAsync(MuseScoreEngine engine, XDocument unfolded, SlidePlan plan,
+        int lyricSize, int wordPull, MusicXmlScore drawn, string folder, CancellationToken token)
+    {
+        var layout = await LayoutAsync(engine, unfolded, plan, lyricSize, drawn, folder, token).ConfigureAwait(false);
+        var (pages, lyrics) = await PicturesAsync(engine, layout, lyricSize, wordPull, drawn, token).ConfigureAwait(false);
+        return (pages, lyrics, layout.Systems);
     }
 
     /// <summary>MuseScore drew every planned slide on one page, with as many systems as the slide has lines.</summary>
@@ -406,9 +586,16 @@ public static class ScoreDeck
     /// the growth of the lyrics' height.</summary>
     public static int SystemDistance(int lyricSize) => 90 + (int)Math.Ceiling(Math.Max(0, lyricSize - 11) * ScoreLyrics.TenthsPerPoint);
 
-    /// <summary>The lyrics of each verse pass of the drawn score, and the bars where notes and syllables do not match.</summary>
-    public static IReadOnlyList<VerseLyrics> Lyrics(MusicXmlScore drawn, IReadOnlyList<int> verseStarts, IReadOnlyList<string> foldedBars)
+    /// <summary>The lyrics of each verse pass of the drawn score, and the bars where notes and syllables do not match. A note
+    /// with a syllable of the pass is sung (also in a slur or after a tie); one without is not counted when a slur, a tie or
+    /// an extend line holds the syllable before over it (a melisma of this pass) or, given the folded score and the folded
+    /// bar of each drawn bar, when another lyric line of the folded bar has a syllable on it (a note only another verse sings).</summary>
+    public static IReadOnlyList<VerseLyrics> Lyrics(MusicXmlScore drawn, IReadOnlyList<int> verseStarts, IReadOnlyList<string> foldedBars,
+        MusicXmlScore? folded = null, IReadOnlyList<int>? played = null)
     {
+        HashSet<Rational> OthersSing(int bar) => folded is not null && played is not null && bar < played.Count && played[bar] < folded.Measures.Count
+            ? folded.Measures[played[bar]].Notes.Where(n => !n.Chord && n.Lyrics.Any(l => l.Text.Length > 0)).Select(n => n.Onset).ToHashSet()
+            : [];
         var result = new List<VerseLyrics>();
         for (int v = 0; v < verseStarts.Count; v++)
         {
@@ -420,17 +607,18 @@ public static class ScoreDeck
             for (int i = from; i < to; i++)
             {
                 int notes = 0, sung = 0;
+                var others = OthersSing(i);
                 foreach (var note in drawn.Measures[i].Notes.Where(n => !n.Chord).OrderBy(n => n.Onset))
                 {
                     if (note.IsRest) { held = false; continue; }
                     var lyric = note.Lyrics.FirstOrDefault(l => l.Text.Length > 0);
-                    bool needs = slur == 0 && !note.TieStop && !held;
+                    bool needs = slur == 0 && !note.TieStop && !held && !others.Contains(note.Onset);
                     if (lyric.Text is { Length: > 0 })
                     {
                         syllables.Add((lyric.Syllabic, lyric.Text));
                         sung++;
                         held = lyric.Extend;
-                        needs = slur == 0 && !note.TieStop;
+                        needs = true;
                     }
                     if (needs) notes++;
                     slur = Math.Max(0, slur + note.SlurStarts - note.SlurStops);
