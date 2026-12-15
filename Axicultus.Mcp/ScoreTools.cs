@@ -63,7 +63,9 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs)
     [Description("Draws your MusicXML transcription with MuseScore as a pptx for projection: unfolded into singing order (repeats, " +
                  "endings, D.C., D.S., Fine, To Coda and Coda followed, not drawn; verses one after another, each from a new slide, one " +
                  "lyric line per bar), 16:9, lyrics in Malgun Gothic Bold (setting scoreLyricSize, " +
-                 "points from 6 to 30, default 17), no page or bar numbers, transparent score pictures over " +
+                 "points from 6 to 30, default 17) with every syllable under its note as MuseScore places it (setting scoreWordPull, " +
+                 "hundredths of an em from 0 to 55, default 0, lets a word's syllables move that far toward the word's centre; " +
+                 "LyricDrawing gives the pull used and LargestMoveEm, the most any syllable was moved), no page or bar numbers, transparent score pictures over " +
                  "a background picture chosen at random from the background folder and washed toward white (setting " +
                  "scoreBackgroundWash, default 50 percent; plain white without a picture). Checked first: well-formed " +
                  "MusicXML (score-partwise, at most 5 MB, no DTD or entities) written as the picture is (folded), and every bar's " +

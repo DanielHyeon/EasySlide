@@ -75,7 +75,7 @@ public static class ScoreDeck
         var warnings = unfolded.Warnings.ToList();
         int wash = ScoreBackground.WashSetting(root);
         var background = ScoreBackground.Choose(root, backgroundName, random, warnings).Washed(wash);
-        int lyricSize = ScoreLyrics.SizeSetting(root);
+        int lyricSize = ScoreLyrics.SizeSetting(root), wordPull = ScoreLyrics.WordPullSetting(root);
         if (findEngine() is not { } engine)
             throw new McpException("MuseScore Studio 4 is needed to draw the score and is not on this PC (looked for AXICULTUS_MUSESCORE_EXE, " +
                 @"%LOCALAPPDATA%\Axicultus\Engines\MuseScore-4.6.5\bin\MuseScore4.exe and Program Files\MuseScore 4). Nothing was made.");
@@ -86,12 +86,12 @@ public static class ScoreDeck
             // If MuseScore had to break a line it planned, the plan is made again with narrower lines and drawn once more.
             var plan = ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts, lyricSize);
             var texts = ScoreLyrics.Texts(drawn);
-            var (pages, lyrics) = await DrawAsync(engine, unfolded.Document, plan, lyricSize, texts, Path.Combine(work.FullName, "a"), token).ConfigureAwait(false);
+            var (pages, lyrics) = await DrawAsync(engine, unfolded.Document, plan, lyricSize, wordPull, texts, Path.Combine(work.FullName, "a"), token).ConfigureAwait(false);
             if (pages.Length != plan.Slides
                 && ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts, lyricSize, ScoreLyrics.LineTenths * TightLine) is var tight && !tight.LineStarts.SequenceEqual(plan.LineStarts))
             {
                 plan = tight;
-                (pages, lyrics) = await DrawAsync(engine, unfolded.Document, plan, lyricSize, texts, Path.Combine(work.FullName, "b"), token).ConfigureAwait(false);
+                (pages, lyrics) = await DrawAsync(engine, unfolded.Document, plan, lyricSize, wordPull, texts, Path.Combine(work.FullName, "b"), token).ConfigureAwait(false);
             }
             if (pages.Length != plan.Slides)
                 warnings.Add($"MuseScore drew {pages.Length} slides where {plan.Slides} were planned (a line was too wide): the slides do not follow the lines given.");
@@ -158,7 +158,7 @@ public static class ScoreDeck
     /// Should that fail, the pages are drawn again with MuseScore's own (regular) lyrics. Returns the pages and how the
     /// lyrics were drawn.</summary>
     private static async Task<(string[] Pages, LyricDrawing Lyrics)> DrawAsync(MuseScoreEngine engine, XDocument unfolded, SlidePlan plan,
-        int lyricSize, IReadOnlyList<LyricSyllable> texts, string folder, CancellationToken token)
+        int lyricSize, int wordPull, IReadOnlyList<LyricSyllable> texts, string folder, CancellationToken token)
     {
         Directory.CreateDirectory(folder);
         string xml = Path.Combine(folder, "render.musicxml");
@@ -171,7 +171,7 @@ public static class ScoreDeck
             SetStyle(mscz, lyricSize, whiteLyrics: true);
             var pages = await engine.RenderAsync(mscz, Directory.CreateDirectory(Path.Combine(folder, "pages")).FullName, token).ConfigureAwait(false);
             var svgs = await engine.ExportSvgAsync(mscz, Directory.CreateDirectory(Path.Combine(folder, "svg")).FullName, token).ConfigureAwait(false);
-            if (ScoreLyrics.Draw(pages, svgs, texts, lyricSize, $"{ScoreLyrics.Family} Bold ({Path.GetFileName(boldFile)})") is { } drawing)
+            if (ScoreLyrics.Draw(pages, svgs, texts, lyricSize, $"{ScoreLyrics.Family} Bold ({Path.GetFileName(boldFile)})", wordPull) is { } drawing)
                 return (pages, drawing);
             why = "the syllables MuseScore placed could not be matched to the lyrics";
         }
@@ -179,7 +179,7 @@ public static class ScoreDeck
         SetStyle(mscz, lyricSize, whiteLyrics: false);
         var regular = await engine.RenderAsync(mscz, Directory.CreateDirectory(Path.Combine(folder, "pages-regular")).FullName, token).ConfigureAwait(false);
         return (regular, new LyricDrawing($"{ScoreLyrics.Family} regular, drawn by MuseScore", lyricSize, 0, null, null, null,
-            [$"The lyrics are in the regular face, not bold: {why}."]));
+            ScoreLyrics.UnderTheirNotes, 0, [$"The lyrics are in the regular face, not bold: {why}."]));
     }
 
     // MusicXML cannot switch off MuseScore's page number header or its bar numbers, and -S was not applied by the 4.6.5

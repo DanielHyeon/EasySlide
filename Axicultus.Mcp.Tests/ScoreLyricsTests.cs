@@ -100,17 +100,56 @@ public class ScoreLyricsTests
         Assert.Equal("0", Assert.Single(style.Elements("showHeader")).Value);
     }
 
+    private static int WordPull(string? value)
+    {
+        using var folder = new TempFolder();
+        if (value is not null) folder.File(@"Admin\Mcp\service-prep.json", $$"""{ "scoreWordPull": {{value}} }""");
+        return ScoreLyrics.WordPullSetting(new DataRoot(folder.Path));
+    }
+
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("40", 40)]
+    [InlineData("55", 55)]
+    [InlineData("\"25\"", 25)]
+    [InlineData("56", 0)]
+    [InlineData("-1", 0)]
+    [InlineData("40.5", 0)]
+    [InlineData("\"far\"", 0)]
+    [InlineData("true", 0)]
+    [InlineData("null", 0)]
+    [InlineData(null, 0)]
+    public void TheWordPullComesFromTheSettingsFileAndIsOffByDefault(string? value, int expected)
+    {
+        Assert.Equal(expected, WordPull(value));
+        Assert.Equal(0, ScoreLyrics.DefaultWordPull);
+    }
+
+    [Fact]
+    public void WithoutAPullNothingMovesAndNoLineIsDroppedForShortness()
+    {
+        (double, double)[] boxes = [(0, 10), (60, 70), (120, 130), (160, 170), (173, 183)];
+        Assert.All(ScoreLyrics.Pull(boxes, [true, false, false, true, false], 10, WordPull(null) / 100.0), m => Assert.Equal(0.0, m));
+        // As before the pull existed: a line piece is drawn when longer than twice its thickness, also a short one.
+        Assert.Equal(1.0, ScoreLyrics.ShortestLine(0, 0.5, 40));
+        Assert.Single(ScoreLyrics.Extender(12, 14, 0, [], ScoreLyrics.ShortestLine(0, 0.5, 40)));
+        Assert.Equal(10.0, ScoreLyrics.ShortestLine(0.4, 0.5, 40)); // with a pull: at least 0.25 em
+        Assert.Equal(ScoreLyrics.UnderTheirNotes, ScoreLyrics.DescribePull(0));
+        Assert.Equal("syllables of a word pulled toward its centre by at most 0.40 em (scoreWordPull 40)", ScoreLyrics.DescribePull(40));
+    }
+
     [Fact]
     public void TheSyllablesOfAWordArePulledTowardItsCentreByAtMostTheLimit()
     {
         // em 10: a three-syllable word with gaps of 5 em, a one-syllable word, a two-syllable word with gaps of 0.3 em.
         (double, double)[] boxes = [(0, 10), (60, 70), (120, 130), (140, 150), (160, 170), (173, 183)];
         bool[] starts = [true, false, false, true, true, false];
-        var moves = ScoreLyrics.Pull(boxes, starts, 10);
-        Assert.All(moves, m => Assert.True(Math.Abs(m) <= ScoreLyrics.PullEm * 10 + 1e-9));
-        Assert.Equal(ScoreLyrics.PullEm * 10, moves[0], 9); // toward the centre (65), as far as allowed
-        Assert.Equal(0, moves[1], 9);                       // the middle syllable is at the centre
-        Assert.Equal(-ScoreLyrics.PullEm * 10, moves[2], 9);
+        double pull = WordPull("40") / 100.0;
+        var moves = ScoreLyrics.Pull(boxes, starts, 10, pull);
+        Assert.All(moves, m => Assert.True(Math.Abs(m) <= pull * 10 + 1e-9));
+        Assert.Equal(pull * 10, moves[0], 9); // toward the centre (65), as far as allowed
+        Assert.Equal(0, moves[1], 9);         // the middle syllable is at the centre
+        Assert.Equal(-pull * 10, moves[2], 9);
         Assert.Equal(0.0, moves[3]);                          // a one-syllable word does not move
         // Gap 0.3 em closes to 0.1 em: each moves 1 toward the other (centre 171.5).
         Assert.Equal((1.0, -1.0), (Math.Round(moves[4], 9), Math.Round(moves[5], 9)));
@@ -128,11 +167,12 @@ public class ScoreLyricsTests
     public void APullNeverClosesAGapInsideAWordBelowWhatItWasOrPushesSyllablesOutward()
     {
         // Syllables already closer than 0.1 em do not move apart or together; a smaller limit moves less.
-        Assert.Equal(new double[] { 0, 0 }, ScoreLyrics.Pull([(0, 10), (10.5, 20.5)], [true, false], 10));
-        var small = ScoreLyrics.Pull([(0, 10), (60, 70)], [true, false], 10, pull: 0.25);
+        double pull = WordPull("40") / 100.0;
+        Assert.Equal(new double[] { 0, 0 }, ScoreLyrics.Pull([(0, 10), (10.5, 20.5)], [true, false], 10, pull));
+        var small = ScoreLyrics.Pull([(0, 10), (60, 70)], [true, false], 10, WordPull("25") / 100.0);
         Assert.Equal((2.5, -2.5), (small[0], small[1]));
         // An uneven word: the far syllable moves the most, never past its neighbour.
-        var moves = ScoreLyrics.Pull([(0, 10), (11, 21), (60, 70)], [true, false, false], 10);
+        var moves = ScoreLyrics.Pull([(0, 10), (11, 21), (60, 70)], [true, false, false], 10, pull);
         Assert.True(moves[0] >= 0 && moves[1] >= 0 && moves[2] <= 0);
         Assert.True(11 + moves[1] - (10 + moves[0]) >= 1 - 1e-9);
     }
@@ -196,11 +236,23 @@ public class ScoreLyricsTests
         Assert.Equal((17, k), (deck.LyricDrawing.Size, deck.LyricDrawing.Syllables));
         Assert.Empty(deck.LyricDrawing.Problems);
         Assert.True(deck.LyricDrawing.SmallestGapEm > 0);
-        Assert.True(deck.LyricDrawing.SmallestGapInWordEm >= ScoreLyrics.WordSpacingEm - 0.01, $"{deck.LyricDrawing.SmallestGapInWordEm}");
-        Assert.True(deck.LyricDrawing.SmallestGapBetweenWordsEm > deck.LyricDrawing.SmallestGapInWordEm);
+        // No settings file: no word pull, every syllable centred where MuseScore put it; both gaps still given.
+        Assert.Equal((ScoreLyrics.UnderTheirNotes, 0.0), (deck.LyricDrawing.WordPull, deck.LyricDrawing.LargestMoveEm));
+        Assert.NotNull(deck.LyricDrawing.SmallestGapInWordEm);
+        Assert.NotNull(deck.LyricDrawing.SmallestGapBetweenWordsEm);
         Assert.Empty(deck.Warnings);
         var lyric = XDocument.Load(deck.UnfoldedMusicXml).Root!.Element("defaults")!.Element("lyric-font")!;
         Assert.Equal(("17", "bold"), ((string?)lyric.Attribute("font-size"), (string?)lyric.Attribute("font-weight")));
-        Assert.Equal(17, JsonDocument.Parse(File.ReadAllText(Path.Combine(deck.Folder, "deck.json"))).RootElement.GetProperty("lyricDrawing").GetProperty("size").GetInt32());
+        var kept = JsonDocument.Parse(File.ReadAllText(Path.Combine(deck.Folder, "deck.json"))).RootElement.GetProperty("lyricDrawing");
+        Assert.Equal((17, ScoreLyrics.UnderTheirNotes), (kept.GetProperty("size").GetInt32(), kept.GetProperty("wordPull").GetString()));
+
+        // scoreWordPull 40 pulls the words together as far as 0.40 em, never a gap inside a word below 0.1 em.
+        folder.File(@"root\Admin\Mcp\service-prep.json", """{ "scoreWordPull": 40 }""");
+        var pulled = JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)(await new ScoreTools(root, Scores.Jobs(root)).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx")).Content[0]).Text, ReadTools.Json)!.LyricDrawing;
+        Assert.Equal(ScoreLyrics.DescribePull(40), pulled.WordPull);
+        Assert.InRange(pulled.LargestMoveEm, 0.01, 0.41);
+        Assert.True(pulled.SmallestGapInWordEm >= ScoreLyrics.WordSpacingEm - 0.01, $"{pulled.SmallestGapInWordEm}");
+        Assert.True(pulled.SmallestGapBetweenWordsEm > pulled.SmallestGapInWordEm);
+        Assert.True(pulled.SmallestGapInWordEm < deck.LyricDrawing.SmallestGapInWordEm);
     }
 }

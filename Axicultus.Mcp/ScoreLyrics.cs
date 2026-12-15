@@ -10,10 +10,11 @@ using System.Xml.Linq;
 namespace Axicultus.Mcp;
 
 /// <summary>How the lyrics of a deck were drawn: the face, the size (points), the syllables drawn in the bold face, the
-/// smallest space between two neighbouring syllables (in em): of all, inside a word and between two words, and the
-/// syllables that touch or leave the slide.</summary>
+/// smallest space between two neighbouring syllables (in em): of all, inside a word and between two words; the word pull
+/// used (setting scoreWordPull) and the largest distance in em between a drawn syllable's centre and the place MuseScore
+/// gave it (0: every syllable under its note); and the syllables that touch or leave the slide.</summary>
 public sealed record LyricDrawing(string Face, int Size, int Syllables, double? SmallestGapEm, double? SmallestGapInWordEm,
-    double? SmallestGapBetweenWordsEm, IReadOnlyList<string> Problems);
+    double? SmallestGapBetweenWordsEm, string WordPull, double LargestMoveEm, IReadOnlyList<string> Problems);
 
 /// <summary>A syllable of the drawn lyrics and whether it starts a word (syllabic single or begin, or none).</summary>
 public readonly record struct LyricSyllable(string Text, bool StartsWord);
@@ -40,13 +41,16 @@ public static class ScoreLyrics
     /// <summary>The width of a line of the projection page for <see cref="ScoreLayout"/>'s width model, in tenths.</summary>
     public const double LineTenths = 720;
 
-    /// <summary>Words read as words: MuseScore places every syllable under its note, as far from its neighbour inside a word
-    /// as from the next word. When drawn in the bold face, the syllables of a word are pulled toward the word's centre:
-    /// toward the word set with <see cref="WordSpacingEm"/> between its syllables, each by at most <see cref="PullEm"/>.
-    /// A one-syllable word does not move, and every move is toward its own word's centre, so gaps between words only grow.</summary>
-    public const double PullEm = 0.55, WordSpacingEm = 0.1;
+    /// <summary>MuseScore places every syllable under its note, as far from its neighbour inside a word as from the next
+    /// word, and so do the church's printed scores. Setting scoreWordPull (hundredths of an em, 0 to 55, default 0) lets
+    /// the syllables of a word be pulled toward the word's centre: toward the word set with <see cref="WordSpacingEm"/>
+    /// between its syllables, each by at most the pull. A one-syllable word does not move, and every move is toward its own
+    /// word's centre, so gaps between words only grow. With 0 every syllable stays under its note.</summary>
+    public const int DefaultWordPull = 0, MaxWordPull = 55;
+    public const double WordSpacingEm = 0.1;
+    public const string UnderTheirNotes = "syllables under their notes";
 
-    /// <summary>An extender line or hyphen shorter than this (em) after the syllables moved is not drawn.</summary>
+    /// <summary>With a word pull, an extender line or hyphen shorter than this (em) after the syllables moved is not drawn.</summary>
     public const double MinLineEm = 0.25;
 
     internal static readonly Typeface Bold = new(new FontFamily(Family), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
@@ -54,13 +58,27 @@ public static class ScoreLyrics
 
     /// <summary>Setting scoreLyricSize in Admin\Mcp\service-prep.json: the lyric size in points, a whole number from 6 to 30;
     /// left out, out of range or not a whole number: <see cref="DefaultSize"/>.</summary>
-    public static int SizeSetting(DataRoot root)
+    public static int SizeSetting(DataRoot root) => WholeNumber(root, "scoreLyricSize", MinSize, MaxSize, DefaultSize);
+
+    /// <summary>Setting scoreWordPull: how far (hundredths of an em) a syllable may move toward its word's centre, a whole
+    /// number from 0 to 55; left out, out of range or not a whole number: 0, every syllable under its note.</summary>
+    public static int WordPullSetting(DataRoot root) => WholeNumber(root, "scoreWordPull", 0, MaxWordPull, DefaultWordPull);
+
+    private static int WholeNumber(DataRoot root, string name, int min, int max, int fallback)
     {
-        var node = HomrReader.SettingNode(root, "scoreLyricSize");
-        return node is JsonValue value && (value.TryGetValue(out int size)
-                || (value.TryGetValue(out string? text) && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out size)))
-            && size is >= MinSize and <= MaxSize ? size : DefaultSize;
+        var node = HomrReader.SettingNode(root, name);
+        return node is JsonValue value && (value.TryGetValue(out int number)
+                || (value.TryGetValue(out string? text) && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out number)))
+            && number >= min && number <= max ? number : fallback;
     }
+
+    /// <summary>The word pull as the answer gives it.</summary>
+    public static string DescribePull(int wordPull) => wordPull == 0 ? UnderTheirNotes
+        : $"syllables of a word pulled toward its centre by at most {wordPull / 100.0:0.00} em (scoreWordPull {wordPull})";
+
+    /// <summary>The shortest extender line or hyphen piece drawn: without a pull as before the pull existed (twice the line's
+    /// thickness), with one at least <see cref="MinLineEm"/>.</summary>
+    internal static double ShortestLine(double pullEm, double thickness, double em) => pullEm > 0 ? Math.Max(2 * thickness, MinLineEm * em) : 2 * thickness;
 
     /// <summary>The font file of the real Malgun Gothic Bold, or null when this PC has none (WPF would only thicken the
     /// regular face).</summary>
@@ -85,11 +103,13 @@ public static class ScoreLyrics
         drawn.Measures.SelectMany(m => m.Notes.Where(n => !n.Chord)).Select(n => n.Lyrics.FirstOrDefault(l => l.Text.Length > 0))
             .Where(l => l.Text is { Length: > 0 }).Select(l => new LyricSyllable(l.Text, l.Syllabic is not ("middle" or "end"))).ToList();
 
-    /// <summary>The moves (in the units of the boxes) that pull each word of a row of syllables together (see
-    /// <see cref="PullEm"/>): boxes the ink of the syllables from the left, startsWord whether each starts a word.</summary>
-    internal static double[] Pull(IReadOnlyList<(double Left, double Right)> boxes, IReadOnlyList<bool> startsWord, double em, double pull = PullEm)
+    /// <summary>The moves (in the units of the boxes) that pull each word of a row of syllables together by at most
+    /// <paramref name="pull"/> em each (see <see cref="WordPullSetting"/>): boxes the ink of the syllables from the left,
+    /// startsWord whether each starts a word.</summary>
+    internal static double[] Pull(IReadOnlyList<(double Left, double Right)> boxes, IReadOnlyList<bool> startsWord, double em, double pull)
     {
         var moves = new double[boxes.Count];
+        if (pull <= 0) return moves;
         for (int a = 0; a < boxes.Count;)
         {
             int b = a + 1;
@@ -120,10 +140,10 @@ public static class ScoreLyrics
     }
 
     /// <summary>What is drawn of an extender line [from, to] when its syllable moved by shift: it starts as far after the
-    /// syllable as before, its end stays, it is kept clear of the syllables where they are now, and pieces shorter than
+    /// syllable as before, its end stays, it is kept clear of the syllables where they are now, and pieces not longer than
     /// minimum are dropped.</summary>
     internal static IReadOnlyList<(double From, double To)> Extender(double from, double to, double shift, IEnumerable<(double Left, double Right)> clearOf, double minimum) =>
-        Clear(from + shift, to, clearOf).Where(piece => piece.Item2 - piece.Item1 >= minimum).ToList();
+        Clear(from + shift, to, clearOf).Where(piece => piece.Item2 - piece.Item1 > minimum).ToList();
 
     /// <summary>The MuseScore style for the lyrics (keys as MuseScore 4.6.5 writes them in its score_style.mss): size, bold,
     /// the least distance between syllables (in staff spaces of 10 tenths) and, when they are drawn again here, white.</summary>
@@ -195,8 +215,9 @@ public static class ScoreLyrics
     /// (white) syllables, as the SVG of the same pages gives them, with the extender lines and hyphens in black. Null, with
     /// nothing changed, when the syllables MuseScore drew do not pair one to one with the texts.</summary>
     internal static LyricDrawing? Draw(IReadOnlyList<string> pngs, IReadOnlyList<string> svgs, IReadOnlyList<LyricSyllable> texts, int size, string face,
-        double pull = PullEm)
+        int wordPull)
     {
+        double pull = wordPull / 100.0;
         if (pngs.Count != svgs.Count) return null;
         var pages = svgs.Select(ReadSvg).ToList();
         var rows = pages.Select(p => Rows(p.Syllables, Em(p, size, 1))).ToList();
@@ -204,16 +225,17 @@ public static class ScoreLyrics
         return OnSta(() =>
         {
             // First every syllable is paired and checked: MuseScore's box must be as wide as the regular face's ink. Then
-            // the words of each row are pulled together (Pull); Placed keeps where MuseScore put the bold ink.
-            var placed = new List<List<List<(LyricSyllable Syllable, Geometry Bold, Rect Placed, double Move)>>>();
+            // the words of each row are pulled together (Pull); Placed keeps where MuseScore put the bold ink, Centre the
+            // middle of MuseScore's own box for the syllable.
+            var placed = new List<List<List<(LyricSyllable Syllable, Geometry Bold, Rect Placed, double Move, double Centre)>>>();
             int next = 0;
             for (int p = 0; p < pages.Count; p++)
             {
                 double scale = Scale(pngs[p], pages[p]), em = Em(pages[p], size, scale);
-                var pageRows = new List<List<(LyricSyllable, Geometry, Rect, double)>>();
+                var pageRows = new List<List<(LyricSyllable, Geometry, Rect, double, double)>>();
                 foreach (var row in rows[p])
                 {
-                    var drawnRow = new List<(LyricSyllable Syllable, Geometry Bold, Rect Placed, double Move)>();
+                    var drawnRow = new List<(LyricSyllable Syllable, Geometry Bold, Rect Placed, double Move, double Centre)>();
                     foreach (var box in row)
                     {
                         var syllable = texts[next++];
@@ -226,17 +248,17 @@ public static class ScoreLyrics
                         double dx = box.Left * scale - regular.Left + (regular.Left + regular.Right) / 2 - (ink.Left + ink.Right) / 2;
                         double dy = box.Bottom * scale - regular.Bottom;
                         bold.Transform = new TranslateTransform(dx, dy);
-                        drawnRow.Add((syllable, bold, bold.Bounds, 0));
+                        drawnRow.Add((syllable, bold, bold.Bounds, 0, (box.Left + box.Right) / 2 * scale));
                     }
                     // A word's first syllable starts it, also when the word began on the line before.
                     var moves = Pull(drawnRow.Select(s => (s.Placed.Left, s.Placed.Right)).ToList(),
                         drawnRow.Select((s, i) => i == 0 || s.Syllable.StartsWord).ToList(), em, pull);
                     for (int i = 0; i < drawnRow.Count; i++)
                     {
-                        var (syllable, bold, at, _) = drawnRow[i];
+                        var (syllable, bold, at, _, centre) = drawnRow[i];
                         var shift = (TranslateTransform)bold.Transform;
                         bold.Transform = new TranslateTransform(shift.X + moves[i], shift.Y);
-                        drawnRow[i] = (syllable, bold, at, moves[i]);
+                        drawnRow[i] = (syllable, bold, at, moves[i], centre);
                     }
                     pageRows.Add([.. drawnRow]);
                 }
@@ -245,6 +267,7 @@ public static class ScoreLyrics
 
             var problems = new List<string>();
             double? inWord = null, betweenWords = null;
+            double largestMove = 0;
             for (int p = 0; p < pages.Count; p++)
             {
                 var source = BitmapFrame.Create(new MemoryStream(File.ReadAllBytes(pngs[p])), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
@@ -261,6 +284,7 @@ public static class ScoreLyrics
                         {
                             var ink = row[i].Bold.Bounds;
                             boxes.Add(ink);
+                            largestMove = Math.Max(largestMove, Math.Abs((ink.Left + ink.Right) / 2 - row[i].Centre) / em);
                             context.DrawGeometry(Brushes.Black, null, row[i].Bold);
                             if (ink.Left < 0 || ink.Right > width || ink.Top < 0 || ink.Bottom > height)
                                 problems.Add($"slide {p + 1}: '{row[i].Syllable.Text}' leaves the slide");
@@ -289,7 +313,7 @@ public static class ScoreLyrics
                             if (hyphen) to += shift;
                         }
                         foreach (var (a, b) in Extender(from, to, shift, boxes.Where(r => y > r.Top - 0.2 * em && y < r.Bottom + 0.2 * em)
-                                     .Select(r => (r.Left - 0.1 * em, r.Right + 0.1 * em)), Math.Max(2 * pen.Thickness, MinLineEm * em)))
+                                     .Select(r => (r.Left - 0.1 * em, r.Right + 0.1 * em)), ShortestLine(pull, pen.Thickness, em)))
                             context.DrawLine(pen, new Point(a, y), new Point(b, y));
                     }
                 }
@@ -303,7 +327,7 @@ public static class ScoreLyrics
             }
             double? Round(double? gap) => gap is { } g ? Math.Round(g, 2) : null;
             double? smallest = inWord is null ? betweenWords : betweenWords is null ? inWord : Math.Min(inWord.Value, betweenWords.Value);
-            return new LyricDrawing(face, size, texts.Count, Round(smallest), Round(inWord), Round(betweenWords), problems);
+            return new LyricDrawing(face, size, texts.Count, Round(smallest), Round(inWord), Round(betweenWords), DescribePull(wordPull), Math.Round(largestMove, 2), problems);
         });
     }
 
