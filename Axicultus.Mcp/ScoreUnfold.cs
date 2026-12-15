@@ -18,6 +18,10 @@ public sealed record UnfoldedScore(XDocument Document, IReadOnlyList<string> Fol
     public bool OrderGiven { get; init; }
     /// <summary>The folded bars the order never sings ("bars 3, 5-6"), or null when every bar is sung.</summary>
     public string? NeverSung { get; init; }
+    /// <summary>For each drawn bar, the lyric line of the folded score it shows (null: none).</summary>
+    public IReadOnlyList<int?> LyricLines { get; init; } = [];
+    /// <summary>For each drawn bar, the folded bar it is (0-based index into the folded score's bars).</summary>
+    public IReadOnlyList<int> Played { get; init; } = [];
 }
 
 /// <summary>Unfolds a folded score into singing order. Repeats (times, or as many passes as the endings ask), endings by
@@ -77,7 +81,16 @@ public static class ScoreUnfold
             {
                 var (from, to) = Range(bars, pass.Bars);
                 if (k > 0 && from == 0) verseStarts.Add(played.Count);
-                for (int i = from; i <= to; i++) played.Add((i, Line(bars[i], pass.LyricLine ?? 1, warnings)));
+                var other = new List<int>();
+                for (int i = from; i <= to; i++)
+                {
+                    var line = Line(bars[i], pass.LyricLine ?? 1, warnings);
+                    played.Add((i, line));
+                    if (line is { } shown && shown != (pass.LyricLine ?? 1)) other.Add(i);
+                }
+                if (other.Count > 0)
+                    warnings.Add($"the order's pass \"{pass.Bars}\" asks for lyric line {pass.LyricLine ?? 1}, but {BarList(bars, other)} " +
+                        $"{(other.Count == 1 ? "has" : "have")} only line 1 (a refrain written once) and show{(other.Count == 1 ? "s" : "")} it.");
                 if (played.Count > MaxBars) throw new McpException($"The order has more than {MaxBars} bars; nothing was made.");
             }
             verseStarts.Insert(0, 0);
@@ -109,11 +122,15 @@ public static class ScoreUnfold
                 Play(bars, blocks, sections, jump, verse, tail.Where(i => bars[i].Lines.Min != verse).ToHashSet(), played, warnings);
             }
         }
-        var document = Linear(score.Document, bars, played);
+        var document = Linear(score.Document, bars, played, verseStarts, warnings);
         var never = Enumerable.Range(0, bars.Count).Except(played.Select(p => p.Bar)).Order().ToList();
+        // The caller's order is answered as given: its passes say which lyric line each segment shows.
         return new UnfoldedScore(document, played.Select(p => bars[p.Bar].Number).ToList(), verseStarts,
-            Passes(bars, played, verseStarts), warnings.Distinct().ToList())
-        { OrderGiven = order is { Count: > 0 }, NeverSung = never.Count == 0 ? null : BarList(bars, never) };
+            order is { Count: > 0 } ? order.ToList() : Passes(bars, played, verseStarts), warnings.Distinct().ToList())
+        {
+            OrderGiven = order is { Count: > 0 }, NeverSung = never.Count == 0 ? null : BarList(bars, never),
+            LyricLines = played.Select(p => p.Line).ToList(), Played = played.Select(p => p.Bar).ToList()
+        };
     }
 
     private static Bar ReadBar(XElement measure, int index)
@@ -434,9 +451,10 @@ public static class ScoreUnfold
         {
             line ??= played[i].Line;
             bool last = i + 1 == played.Count;
-            // A bar with one lyric line (a refrain written once) shows it in any pass, so it does not break a pass.
+            // A change of the lyric line shown breaks a pass, also into a refrain written once (line 1 only): each pass
+            // answers the line its bars show. Bars without lyrics go with the pass they are in.
             bool breaks = last || verseStarts.Contains(i + 1) || played[i + 1].Bar != played[i].Bar + 1
-                          || (played[i + 1].Line is { } next && line is { } current && next != current && bars[played[i + 1].Bar].Lines.Count > 1);
+                          || (played[i + 1].Line is { } next && line is { } current && next != current);
             if (!breaks) continue;
             string from = bars[played[start].Bar].Number, to = bars[played[i].Bar].Number;
             passes.Add(new OrderPass(start == i ? from : $"{from}-{to}", line));
@@ -449,7 +467,10 @@ public static class ScoreUnfold
     /// <summary>The linear MusicXML: the first part's bars in singing order, renumbered from 1, with no repeat or ending
     /// barlines and no segno, coda, D.C., D.S. or Fine marks, one lyric line per bar (as line 1), a key, time or clef
     /// written again where a jump lands on a bar whose state differs, and a final barline.</summary>
-    private static XDocument Linear(XDocument folded, List<Bar> bars, List<(int Bar, int? Line)> played)
+    /// A word the singing order leaves unfinished (its last syllable before a jump, a new verse pass or the end is begin or
+    /// middle) is closed there, and one it enters in the middle is opened where it lands: the pieces are drawn as words of
+    /// their own, never joined to the next word, and a warning names the bars and the syllables.
+    private static XDocument Linear(XDocument folded, List<Bar> bars, List<(int Bar, int? Line)> played, List<int> verseStarts, List<string> warnings)
     {
         var document = new XDocument(folded);
         var root = document.Root!;
@@ -473,11 +494,34 @@ public static class ScoreUnfold
         var phrased = bars.SelectMany(b => b.Element.Elements("note").Elements("lyric"))
             .Where(l => l.Elements().Any(IsPhraseMark)).Select(LyricNumber).ToHashSet();
         XElement? lastSung = null;
+        // The syllables of the word being sung (since its begin), the lyric of its last one, and where the order jumped.
+        var word = new List<(XElement Lyric, string Text)>();
+        (string From, string To)? jumpedInto = null, lineChange = null;
+        static XElement? Syllabic(XElement lyric) => lyric.Element("syllabic");
+        static string SyllabicOf(XElement lyric) => Syllabic(lyric)?.Value.Trim() ?? "single";
+        void Close(string from, string? to)
+        {
+            if (word.Count == 0 || SyllabicOf(word[^1].Lyric) is not ("begin" or "middle")) { word.Clear(); return; }
+            var lastLyric = word[^1].Lyric;
+            Syllabic(lastLyric)!.Value = word.Count == 1 ? "single" : "end";
+            warnings.Add($"The singing order leaves a word unfinished in bar {from} and goes on {(to is null ? "to the end" : $"at bar {to}")}: " +
+                $"the syllables {string.Join(", ", word.Select(w => $"\"{w.Text}\""))} (\"{string.Concat(word.Select(w => w.Text))}\") are drawn as a word of " +
+                "their own, not joined to the next one. Check the order's bars against the picture.");
+            word.Clear();
+        }
 
         int? previous = null;
         for (int i = 0; i < played.Count; i++)
         {
             var (index, line) = played[i];
+            if (i > 0 && (played[i - 1].Bar + 1 != index || verseStarts.Contains(i)))
+            {
+                jumpedInto = (bars[played[i - 1].Bar].Number, bars[index].Number);
+                Close(jumpedInto.Value.From, jumpedInto.Value.To);
+            }
+            // Into the next bar with another lyric line: a word goes on only when that line goes on with it (a verse's
+            // pickup into a refrain written once is line 1's word); the next syllable says (see below).
+            else if (i > 0 && played[i - 1].Line != line) lineChange = (bars[played[i - 1].Bar].Number, bars[index].Number);
             var measure = new XElement(bars[index].Element);
             measure.SetAttributeValue("number", (i + 1).ToString());
             measure.Elements("barline").Remove();
@@ -522,7 +566,22 @@ public static class ScoreUnfold
                         if (kept is null && Sung(lyric)) kept = lyric;
                     }
                     else lyric.Remove();
-                if (kept is not null) lastSung = kept;
+                if (kept is not null)
+                {
+                    lastSung = kept;
+                    string syllabic = SyllabicOf(kept), text = string.Concat(kept.Elements("text").Select(t => t.Value));
+                    if (lineChange is { } change && syllabic is "begin" or "single") Close(change.From, change.To);
+                    lineChange = null;
+                    if (jumpedInto is { } landed && syllabic is "middle" or "end")
+                    {
+                        Syllabic(kept)!.Value = syllabic == "middle" ? "begin" : "single";
+                        warnings.Add($"The singing order goes on at bar {landed.To} (from bar {landed.From}) inside a word: \"{text}\" is drawn as the start " +
+                            "of a word. Check the order's bars against the picture.");
+                    }
+                    jumpedInto = null;
+                    if (SyllabicOf(kept) is "begin" or "single") word.Clear();
+                    word.Add((kept, text));
+                }
                 if (marks.Count > 0 && (kept ?? lastSung) is { } target && !target.Elements().Any(IsPhraseMark)) AddMarks(target, marks);
             }
             if (previous != index - 1)
@@ -546,6 +605,7 @@ public static class ScoreUnfold
             part.Add(measure);
             previous = index;
         }
+        if (played.Count > 0) Close(bars[played[^1].Bar].Number, null);
         part.Elements("measure").Last().Add(new XElement("barline", new XAttribute("location", "right"), new XElement("bar-style", "light-heavy")));
         return document;
     }

@@ -6,11 +6,12 @@ public sealed record MeasureDifference(int? Measure, string? AgentNumber, int? R
 
 /// <summary>Status, to quote as it is: "no independent reading", "n measures differ" or "no difference". Joined lists
 /// every pair of short bars that was joined into one bar before comparing, per side. Record: the check record written
-/// (its path), or why there is none.</summary>
+/// (its path), or why there is none. NotCompared: what the comparison leaves out, so "no difference" says nothing about it.</summary>
 public sealed record ScoreComparison(string Status, string MusicXml, string Image, int AgentMeasures, int? ReadingMeasures, string? MeasureCount,
     IReadOnlyList<string> Joined, IReadOnlyList<MeasureDifference> Differences, IReadOnlyList<int>? ReadingFlagged, string? Problem)
 {
     public string? Record { get; init; }
+    public string NotCompared { get; init; } = ScoreCompare.NotCompared;
 }
 
 /// <summary>A score_compare result kept for the MusicXML it compared (by the SHA-256 of its bytes): the status, the
@@ -62,6 +63,11 @@ public static class ScoreCheck
 public static class ScoreCompare
 {
     public const string NoReading = "no independent reading", NoDifference = "no difference";
+
+    /// <summary>What <see cref="Compare"/> does not compare: only bars, notes, rests, pitches, durations and ties are.</summary>
+    public const string NotCompared = "Not compared, so check them against the picture yourself: lyrics (syllables, syllabic marks, verse lines), " +
+        "slurs, chord symbols, repeats and endings (barlines, voltas, segno, coda, D.C./D.S., Fine), line and paragraph marks (end-line, end-paragraph), " +
+        "beams, key and time signatures and clefs as written (only their effect on pitches and bar lengths is compared), dynamics and other directions.";
 
     public static ScoreComparison Compare(string musicXml, MusicXmlScore agent, ScoreReading reading)
     {

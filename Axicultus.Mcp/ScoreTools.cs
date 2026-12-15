@@ -46,7 +46,9 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs)
                  "picture's name and SHA-256 and the time are recorded for the exact bytes of this MusicXML in " +
                  "Admin\\Mcp\\scores\\checks (the newest replaces an older one); score_deck_create and library_add give a deck " +
                  "drawn from those bytes that check, a changed file has none. Record: the record's path, or why it was not " +
-                 "recorded. Your MusicXML is refused, as by score_deck_create, without a time signature or with a note whose " +
+                 "recorded. Only bars, notes, rests, pitches, durations and ties are compared: NotCompared lists what is not (lyrics, " +
+                 "slurs, chord symbols, repeats and endings, line and paragraph marks, beams, ...), so \"no difference\" says nothing about " +
+                 "them; check those against the picture yourself. Your MusicXML is refused, as by score_deck_create, without a time signature or with a note whose " +
                  "written value (type, dots, tuplet) is not its duration. Refused while a show is on air.")]
     public Task<ScoreComparison> ScoreCompare(
         [Description("Full path of your MusicXML (.musicxml or .xml), on a drive of this PC.")] string musicXmlPath,
@@ -82,9 +84,12 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs)
                  "and a bar split at a repeat with implicit=\"yes\"; a wrong note or bar is refused with its bar number. Only the first " +
                  "part is read and drawn (a warning names it when there are more), a voice ending before its bar is a warning. If the " +
                  "singing order cannot be worked out for sure (e.g. endings that skip a pass), nothing is made and the answer asks for " +
-                 "order. A line is a lyric phrase, as in the church's hymn decks, and a slide holds two lines (one, with a warning, when " +
-                 "two do not fit a slide at the lyric size; if MuseScore still draws other slides than planned, nothing is made and the " +
-                 "answer says which setting to lower): mark the words with <syllabic> (begin, middle, end; single only for a one-syllable word) " +
+                 "order. A line is a lyric phrase, as in the church's hymn decks, and a slide holds two lines. Each layout MuseScore makes " +
+                 "is checked against the plan and only the line or slide at fault is changed, each change named in a warning (slide, bars " +
+                 "drawn and folded, words): a line MuseScore draws wider than one line is split where no word is cut; a slide too tall for " +
+                 "two lines holds one; only a word wider than a line, or a single line too tall, lowers the lyric size for the deck, down " +
+                 "to setting scoreLyricSizeMin (default 13; LyricDrawing gives the size used). If it still cannot be drawn, nothing is made " +
+                 "and the answer names the line and what you can do: mark the words with <syllabic> (begin, middle, end; single only for a one-syllable word) " +
                  "and end each phrase with <end-line/> in the <lyric> of its last syllable, <end-paragraph/> where the slide ends too " +
                  "(before a refrain); later verses without marks take verse 1's. The next line starts just before the next phrase's first " +
                  "note, inside the bar if need be (the bar is split in the drawn copy only), or at the barline when only rests come between. " +
@@ -93,8 +98,9 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs)
                  "broken by width with a warning. The pptx, both MusicXML files (folded as given, unfolded " +
                  "as drawn) and one picture per slide go to a new folder Admin\\Mcp\\scores\\<id> (a new id every call, nothing is " +
                  "overwritten, nothing is written to the library). The answer has the paths, the order drawn (OrderFrom: read from the " +
-                 "marks or given by order; NeverSung: the bars it never sings) and the slide each verse " +
-                 "starts on, the text of every line of each slide with where it starts, the phrases split, warnings for what was " +
+                 "marks, or your order as given; NeverSung: the bars it never sings) and the slide each verse pass (each time the song " +
+                 "starts again from its first bar) starts on, the text of every line of each slide with where it starts and the lyric " +
+                 "line it shows (LyricLine), the phrases split, warnings for what was " +
                  "assumed, the background used, a summary of the drawn score (bars with their folded " +
                  "bar numbers, notes per bar, lyrics per verse with bars where notes and syllables do not match), Check (score_compare's " +
                  "recorded status for these exact MusicXML bytes with the picture's name and time, or \"no independent check\"; also in " +
@@ -107,7 +113,9 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs)
         [Description("The job id of this service preparation, if one was given by an earlier writing tool.")] string? job = null,
         [Description("The singing order, when it differs from the printed marks or they cannot be worked out: passes in order, each " +
                      "{\"bars\": \"5-8\", \"lyricLine\": 2} with measure numbers of your MusicXML and the lyric line (verse) shown; a " +
-                     "pass that starts at the first bar starts a new verse on a new slide.")] OrderPass[]? order = null,
+                     "pass that starts at the first bar starts a new verse on a new slide. A pass that ends inside a word (its last " +
+                     "syllable begin or middle) leaves that word unfinished: a warning names it. Bars that have only lyric line 1 " +
+                     "show it whatever line the pass asks for (a warning says so).")] OrderPass[]? order = null,
         [Description("A picture file name in the background folder to use instead of a random one (to keep the background of an " +
                      "earlier draw).")] string? background = null,
         CancellationToken token = default) =>

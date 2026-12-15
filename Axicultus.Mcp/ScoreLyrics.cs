@@ -64,6 +64,16 @@ public static class ScoreLyrics
     /// left out, out of range or not a whole number: <see cref="DefaultSize"/>.</summary>
     public static int SizeSetting(DataRoot root) => WholeNumber(root, "scoreLyricSize", MinSize, MaxSize, DefaultSize);
 
+    /// <summary>The floor for the lyric size without setting scoreLyricSizeMin: 13 points, the smallest size the width model
+    /// of <see cref="ScoreLayout"/> was measured at (13, 15 and 17 points).</summary>
+    public const int DefaultMinSizeFloor = 13;
+
+    /// <summary>Setting scoreLyricSizeMin in Admin\Mcp\service-prep.json: the smallest lyric size (points, 6 to 30) a deck is
+    /// drawn at when a word is wider than a line at scoreLyricSize; never above scoreLyricSize. Left out, out of range or
+    /// not a whole number: <see cref="DefaultMinSizeFloor"/>.</summary>
+    public static int MinSizeSetting(DataRoot root, int size) =>
+        Math.Min(size, WholeNumber(root, "scoreLyricSizeMin", MinSize, MaxSize, DefaultMinSizeFloor));
+
     /// <summary>Setting scoreWordPull: how far (hundredths of an em) a syllable may move toward its word's centre, a whole
     /// number from 0 to 55; left out, out of range or not a whole number: 0, every syllable under its note.</summary>
     public static int WordPullSetting(DataRoot root) => WholeNumber(root, "scoreWordPull", 0, MaxWordPull, DefaultWordPull);
@@ -222,6 +232,48 @@ public static class ScoreLyrics
     /// <remarks>shortcut: five-line staves assumed (a hymn's); a part of several staves counts each.</remarks>
     internal static int[] Systems(IReadOnlyList<string> svgs, int staves) =>
         svgs.Select(svg => XDocument.Load(svg).Descendants().Count(e => (string?)e.Attribute("class") == "StaffLines") / (5 * Math.Max(1, staves))).ToArray();
+
+    /// <summary>The y (SVG units, from the top) of the highest staff line on a page, or null when it has none.</summary>
+    internal static double? FirstStaffTop(string svgPath) => XDocument.Load(svgPath).Root?.Descendants()
+        .Where(e => (string?)e.Attribute("class") == "StaffLines").SelectMany(e => Points(e, "points")).Select(p => (double?)p.Y).Min();
+
+    /// <summary>What the title frame's texts (class Text: title, composer, lyricist) on a page touch, as "chord symbol"
+    /// (Harmony), "note" and so on, or null when they touch nothing else drawn on the page; "Text (the title and a credit)"
+    /// first when two of the texts touch each other. Boxes are those of the outlines' points, a little larger than the ink.</summary>
+    internal static string? TitleClash(string svgPath)
+    {
+        var svg = XDocument.Load(svgPath).Root;
+        if (svg is null) return null;
+        var boxes = new List<(string Kind, Rect Box)>();
+        foreach (var element in svg.Descendants())
+        {
+            string kind = (string?)element.Attribute("class") ?? "";
+            if (kind.Length == 0) continue;
+            var points = element.Name.LocalName == "polyline" ? Points(element, "points") : Points(element, "d");
+            if (points.Count == 0) continue;
+            boxes.Add((kind, new Rect(new Point(points.Min(p => p.X), points.Min(p => p.Y)), new Point(points.Max(p => p.X), points.Max(p => p.Y)))));
+        }
+        var titles = boxes.Where(b => b.Kind == "Text").Select(b => b.Box).ToList();
+        var touched = boxes.Where(b => b.Kind != "Text" && titles.Any(t => t.IntersectsWith(b.Box))).Select(b => b.Kind).Distinct().ToList();
+        // On one line a long title and a long credit can run into each other (each run of text is drawn apart).
+        if (titles.Where((t, i) => titles.Skip(i + 1).Any(u => Rect.Intersect(t, u) is { IsEmpty: false, Width: > 0, Height: > 0 })).Any())
+            touched.Insert(0, "Text (the title and a credit)");
+        return touched.Count == 0 ? null : string.Join(", ", touched);
+    }
+
+    /// <summary>Where MuseScore put each syllable, in reading order (as <see cref="Draw"/> pairs them with the texts): the
+    /// page (from 0) and the row of syllables on it (from 0, from the top; a row is a line of the score).</summary>
+    internal static List<(int Page, int Row)> Placement(IReadOnlyList<string> svgs, int size)
+    {
+        var result = new List<(int, int)>();
+        for (int p = 0; p < svgs.Count; p++)
+        {
+            var page = ReadSvg(svgs[p]);
+            var rows = Rows(page.Syllables, Em(page, size, 1));
+            for (int r = 0; r < rows.Count; r++) result.AddRange(rows[r].Select(_ => (p, r)));
+        }
+        return result;
+    }
 
     /// <summary>The syllables of a page in reading order: rows (lines of the score) from the top, each from the left.</summary>
     private static List<List<Rect>> Rows(List<Rect> syllables, double em)

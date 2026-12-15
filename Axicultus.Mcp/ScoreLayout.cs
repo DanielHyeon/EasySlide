@@ -22,9 +22,19 @@ public sealed record SlidePlan(IReadOnlyList<PlanLine> Lines, IReadOnlyList<Vers
 {
     public IReadOnlyList<PhraseSplit> Splits { get; init; } = [];
     public IReadOnlyList<string> Warnings { get; init; } = [];
+    /// <summary>The lines <see cref="PlanFixes.Pieces"/> asked to split that have too few places to break at (their starts).</summary>
+    public IReadOnlyList<Spot> Unsplit { get; init; } = [];
     public int Slides => Lines.Count == 0 ? 0 : Lines[^1].Slide;
     public IReadOnlyList<Spot> LineStarts => Lines.Select(l => l.Start).ToList();
     public IReadOnlyList<Spot> SlideStarts => Lines.Where((l, i) => i == 0 || l.Slide != Lines[i - 1].Slide).Select(l => l.Start).ToList();
+}
+
+/// <summary>What a drawing showed the plan must change, by where a line starts: Pieces, a line MuseScore drew wider than
+/// one line, to be drawn in that many lines (split at word boundaries, or at barlines between rests, nearest even
+/// widths); NewSlide, a line that must start a slide (the slide before it was too tall with it).</summary>
+public sealed record PlanFixes(IReadOnlyDictionary<Spot, int> Pieces, IReadOnlySet<Spot> NewSlide)
+{
+    public static readonly PlanFixes None = new(new Dictionary<Spot, int>(), new HashSet<Spot>());
 }
 
 /// <summary>Line and slide breaks for the projection look: a line is a lyric phrase, two lines a slide.</summary>
@@ -65,8 +75,10 @@ public static class ScoreLayout
     /// <summary>The plan for the drawn (unfolded) bars; verseStarts the first bar of each verse pass; lineTenths the
     /// width of a line (<see cref="ScoreLyrics.LineTenths"/>, less to draw tighter).</summary>
     public static SlidePlan Plan(IReadOnlyList<ScoreMeasure> measures, IReadOnlyList<int> verseStarts, int lyricSize = ScoreLyrics.DefaultSize,
-        double lineTenths = ScoreLyrics.LineTenths, int linesPerSlide = LinesPerSlide)
+        double lineTenths = ScoreLyrics.LineTenths, int linesPerSlide = LinesPerSlide, PlanFixes? fixes = null)
     {
+        fixes ??= PlanFixes.None;
+        var unsplit = new List<Spot>();
         var lines = new List<PlanLine>();
         var verseSlides = new List<VerseSlide>();
         var splits = new List<PhraseSplit>();
@@ -191,7 +203,45 @@ public static class ScoreLayout
                 return result;
             }
 
-            // The lines of the pass with their phrase; a section ends at an end-paragraph.
+            Spot SpotOf(int token) => token == 0 ? new Spot(from, Rational.Zero) : tokens[token].Spot;
+
+            // A line MuseScore drew wider than one line (fixes.Pieces): split into that many lines nearest even widths, at
+            // word boundaries or at barlines between rests (never inside a word), preferring a barline or a place after a
+            // rest near each target. Too few places: the line is kept whole and named in Unsplit.
+            List<int> Force(List<int> starts, int end)
+            {
+                var result = new List<int>();
+                for (int l = 0; l < starts.Count; l++)
+                {
+                    int a = starts[l], b = l + 1 < starts.Count ? starts[l + 1] : end;
+                    result.Add(a);
+                    if (!fixes.Pieces.TryGetValue(SpotOf(a), out int pieces) || pieces < 2) continue;
+                    var candidates = Boundaries(a, b).Concat(RestBarlines(a, b)).DistinctBy(c => c.Start).OrderBy(c => c.Start).ToList();
+                    var cuts = new List<int>();
+                    for (int k = 1; k < pieces; k++)
+                    {
+                        double target = W(a, b) * k / pieces;
+                        var open = candidates.Where(c => c.Start > (cuts.Count > 0 ? cuts[^1] : a)).ToList();
+                        if (open.Count == 0) break;
+                        var calm = open.Where(c => Kind(c) >= 2 && Math.Abs(W(a, c.Start) - target) <= 0.15 * W(a, b)).ToList();
+                        cuts.Add((calm.Count > 0 ? calm : open).MinBy(c => Math.Abs(W(a, c.Start) - target)).Start);
+                    }
+                    if (cuts.Count < pieces - 1) { unsplit.Add(SpotOf(a)); continue; }
+                    splits.Add(new PhraseSplit(v + 1, Text(a, b), Text(a, b, cuts.ToHashSet())));
+                    result.AddRange(cuts);
+                }
+                return result;
+            }
+
+            // Barlines inside [a, b) with only rests from the word before them (or the line's start) up to them: a line may
+            // start there without cutting a word.
+            IEnumerable<(int Start, int Syllable)> RestBarlines(int a, int b) =>
+                Enumerable.Range(a + 1, Math.Max(0, b - a - 1)).Where(t => tokens[t].Offset == Rational.Zero && tokens[t - 1].Note.IsRest
+                    && sung.LastOrDefault(s => s < t, -1) is var before && (before < a || tokens[before].Syllabic is not ("begin" or "middle")))
+                    .Select(t => (t, t - 1));
+
+            // The lines of the pass with their phrase; a section ends at an end-paragraph or where a drawing showed that a
+            // line must start a slide (fixes.NewSlide).
             var passLines = new List<(int Start, int End, int Phrase, bool NewSlide)>();
             for (int p = 0; p < phraseStarts.Count; p++)
             {
@@ -199,8 +249,10 @@ public static class ScoreLayout
                 var starts = marked ? Fit(a, b) : Fill(a, b);
                 if (marked && starts.Count > 1)
                     splits.Add(new PhraseSplit(v + 1, Text(a, b), Text(a, b, starts.Skip(1).ToHashSet())));
+                starts = Force(starts, b);
                 for (int l = 0; l < starts.Count; l++)
-                    passLines.Add((starts[l], l + 1 < starts.Count ? starts[l + 1] : b, marked ? p : passLines.Count, l == 0 && (p == 0 || slideAfter.Contains(p))));
+                    passLines.Add((starts[l], l + 1 < starts.Count ? starts[l + 1] : b, marked ? p : passLines.Count,
+                        (l == 0 && (p == 0 || slideAfter.Contains(p))) || fixes.NewSlide.Contains(SpotOf(starts[l]))));
             }
 
             verseSlides.Add(new VerseSlide(v + 1, slide + 1));
@@ -229,7 +281,7 @@ public static class ScoreLayout
         if (measures.Count >= 4 && syllables > 1 && !MarksWords(measures))
             warnings.Add("Every syllable is syllabic single: the words are not marked, so a phrase split for width may fall inside a word. " +
                 "Mark a word's syllables begin, middle and end (single only for a one-syllable word).");
-        return new SlidePlan(lines, verseSlides) { Splits = splits, Warnings = warnings.Distinct().ToList() };
+        return new SlidePlan(lines, verseSlides) { Splits = splits, Warnings = warnings.Distinct().ToList(), Unsplit = unsplit };
     }
 
     /// <summary>The lines of a section paired into slides of one or two lines: the fewest slides, then the fewest slide
@@ -267,6 +319,25 @@ public static class ScoreLayout
             }
         }
         return tokens;
+    }
+
+    /// <summary>The line of the plan (index into its Lines) of each syllable of the drawn score, in the order of
+    /// <see cref="ScoreLyrics.Texts"/> (bars in order, a bar's notes by onset).</summary>
+    internal static int[] SyllableLines(SlidePlan plan, IReadOnlyList<ScoreMeasure> measures)
+    {
+        var starts = plan.LineStarts;
+        static bool Before(Spot a, Spot b) => a.Bar < b.Bar || (a.Bar == b.Bar && a.Offset < b.Offset);
+        var result = new List<int>();
+        for (int bar = 0; bar < measures.Count; bar++)
+            foreach (var note in measures[bar].Notes.Where(n => !n.Chord).OrderBy(n => n.Onset))
+            {
+                if (!note.Lyrics.Any(l => l.Text.Length > 0)) continue;
+                var spot = new Spot(bar, note.Onset);
+                int line = -1;
+                for (int l = 0; l < starts.Count && !Before(spot, starts[l]); l++) line = l;
+                result.Add(line);
+            }
+        return [.. result];
     }
 
     /// <summary>True when some syllable of the bars is syllabic begin, middle or end: the words are marked.</summary>
