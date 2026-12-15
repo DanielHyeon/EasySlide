@@ -46,8 +46,8 @@ $Editable = @{
     '01.주일예배' = '주일예배\■산소망찬양대.txt', '주일예배\■영광송.txt', '주일예배\■예배찬송.txt', '주일예배\■성경봉독.txt',
                     '주일예배\■설교말씀.txt', '주일예배\■봉헌찬양.txt', '주일예배\설교-주일오전.pptx', '주일예배\찬양대-2부.pptx',
                     '주일예배\찬양대-3부.pptx'
-    '03.수요예배' = @('수요예배\■성경봉독.txt')
-    '07.금요예배' = @('금요예배\■성경봉독.txt')
+    '03.수요예배' = '수요예배\■성경봉독.txt', '수요예배\■설교제목.txt'
+    '07.금요예배' = '금요예배\■성경봉독.txt', '금요예배\■설교제목.txt'
 }
 $Real = @($RealRoot, 'C:\Axicultus', 'C:\EasiSlides', $RealServiceFolders,
     (Join-Path $env:APPDATA 'Axicultuss'), (Join-Path $env:APPDATA 'Axicultus'),

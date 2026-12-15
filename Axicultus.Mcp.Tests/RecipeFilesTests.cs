@@ -135,6 +135,28 @@ public sealed class RecipeFilesTests
         });
     }
 
+    // The rehearsal copy (tools\AxicultusMcp\New-RehearsalCopy.ps1) fills each recipe's editableFiles from its own list of
+    // files; that list and the files a recipe names in its section 3 must be the same, or a rehearsal refuses an edit the
+    // recipe asks for (or allows one it does not).
+    [Fact]
+    public void TheRehearsalCopyAllowsExactlyTheFilesEachRecipeNamesInItsSection3()
+    {
+        string repo = Path.GetDirectoryName(Path.GetDirectoryName(RepoRecipes()))!;
+        string script = File.ReadAllText(Path.Combine(repo, "tools", "AxicultusMcp", "New-RehearsalCopy.ps1"));
+        var editable = Regex.Matches(script, @"'(\d\d\.[^']+)'\s*=\s*(?:@\()?((?:\s*'[^']+'(?!\s*=)\s*,?)+)")
+            .ToDictionary(m => m.Groups[1].Value, m => Regex.Matches(m.Groups[2].Value, "'([^']+)'").Select(f => Path.GetFileName(f.Groups[1].Value)).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal(Lists.Order(StringComparer.Ordinal), editable.Keys.Order(StringComparer.Ordinal));
+        foreach (string list in Lists)
+        {
+            string markdown = File.ReadAllText(Path.Combine(RepoRecipes(), list + ".md"));
+            string section3 = Regex.Match(markdown, @"\n## 3\.(.*?)\n## 4\.", RegexOptions.Singleline).Groups[1].Value;
+            var named = Regex.Matches(section3, @"`([^`]+\.(?:txt|pptx))`").Select(m => m.Groups[1].Value).Distinct().Order(StringComparer.Ordinal).ToList();
+            Assert.Equal(editable[list], named);
+        }
+        Assert.Contains("■설교제목.txt", editable["03.수요예배"]); // Wednesday and Friday write the sermon title too
+        Assert.Contains("■설교제목.txt", editable["07.금요예배"]);
+    }
+
     [Fact]
     public void EveryWritingToolIsNamedInTheSundayRecipeOrListedWithAReason()
     {
