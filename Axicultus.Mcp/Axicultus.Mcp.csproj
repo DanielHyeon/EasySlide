@@ -23,6 +23,12 @@
     <InternalsVisibleTo Include="Axicultus.Mcp.Tests" />
   </ItemGroup>
 
+  <!-- The recipes of the Sunday, Wednesday and Friday lists (a089 package 3), copied to Recipes\ in the output: the
+       installer puts them into <working folder>\Admin\Mcp\recipes and never overwrites a recipe that is there. -->
+  <ItemGroup>
+    <None Update="Recipes\*.md;Recipes\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
