@@ -25,10 +25,12 @@ public class SlideArgumentTests
         Assert.Null(SlideArgument.Text(null));
         Assert.Null(SlideArgument.Text(Json("null")));
         Assert.Null(SlideArgument.Numbers(null));
+        // An empty list is left out too, as score_deck_get took it before the slide argument was one form.
+        Assert.Null(SlideArgument.Text(Json("[]")));
+        Assert.Null(SlideArgument.Numbers(Json("[]")));
     }
 
     [Theory]
-    [InlineData("[]")]
     [InlineData("[9, \"10\"]")]
     [InlineData("[1.5]")]
     [InlineData("{\"from\": 9}")]
@@ -62,6 +64,26 @@ public class SlideArgumentTests
         Assert.Equal([2, 3], Slides(tools.PptxPictures(deck, Json("[2, 3]"))));
         Assert.StartsWith("slides {", Assert.Throws<McpException>(() => tools.PptxPictures(deck, Json("{}"))).Message);
     }
+
+    // Review of package 3: the note's example "9-16" was refused for a deck of 9 to 15 slides. It now names the slides the
+    // next call gets, and that call works.
+    [Fact]
+    public void PptxPicturesNoteNamesSlidesTheDeckHas()
+    {
+        using var root = new WriteRoot();
+        string deck = TestDecks.Build(root.Folder.File(@"pics\deck10.pptx"), Enumerable.Range(0, 10).Select(_ => TestDecks.Picture + TestDecks.Verse).ToArray());
+        var tools = new WebTools(root.Root, root.Jobs);
+        var first = JsonSerializer.Deserialize<PptxPicturesResult>(((TextContentBlock)tools.PptxPictures(deck).Content[0]).Text, ReadTools.Json)!;
+        Assert.Contains("e.g. \"9-10\"", first.PicturesNote);
+        var rest = tools.PptxPictures(deck, "9-10");
+        Assert.Equal(2, rest.Content.OfType<ImageContentBlock>().Count());
+    }
+
+    [Theory]
+    [InlineData(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 }, "9")]
+    [InlineData(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18 }, "9-10,12-17")]
+    [InlineData(new[] { 3, 4, 5, 6, 7, 8, 9, 10, 11, 20 }, "11,20")]
+    public void TheRestIsTheNextEightAsAList(int[] slides, string rest) => Assert.Equal(rest, PictureAnswer.Rest(slides));
 
     // pptx_render refuses a wrong form before it asks for PowerPoint.
     [Fact]

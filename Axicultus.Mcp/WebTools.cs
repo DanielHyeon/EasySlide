@@ -174,9 +174,11 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
                     pictures.Add(new(number, pictures.Count(p => p.Slide == number) + 1, file, image.ContentType, width, height, show));
                 }
             }
-            int showable = pictures.Count(p => p.Width is not null && (long)p.Width * p.Height!.Value <= MaxShownPixels);
+            bool Showable(SlidePicture p) => p.Width is not null && (long)p.Width * p.Height!.Value <= MaxShownPixels;
+            int showable = pictures.Count(Showable);
+            string rest = PictureAnswer.Rest(pictures.Where(p => Showable(p) && !p.Shown).Select(p => p.Slide), skip: 0);
             var result = new PptxPicturesResult(path, folder, slideParts.Count, pictures,
-                PictureAnswer.Note(showable, "Call pptx_pictures again with slides (e.g. \"9-16\") to see the others."));
+                PictureAnswer.Note(showable, $"Call pptx_pictures again with slides (e.g. \"{rest}\") to see the others."));
             return PictureAnswer.Create(result, shown);
         }, file: path, log: detail => jobs.LogDetail("pptx_pictures", path, detail));
 

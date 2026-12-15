@@ -41,7 +41,8 @@ $Lists = '01.주일예배', '03.수요예배', '07.금요예배'
 $ServiceFolders = '주일예배', '수요예배', '금요예배'
 $SongFolder = '찬송가\복음성가-wide'
 $HymnFolder = Join-Path $RealServiceFolders '찬송가\새찬송가-wide'
-# The files each recipe changes, relative to the service folders (the recipes' "이 PC에서 고칠 수 있는 파일").
+# The files each recipe changes, relative to the service folders (the list of files that may be changed on this PC in
+# each recipe's section 3).
 $Editable = @{
     '01.주일예배' = '주일예배\■산소망찬양대.txt', '주일예배\■영광송.txt', '주일예배\■예배찬송.txt', '주일예배\■성경봉독.txt',
                     '주일예배\■설교말씀.txt', '주일예배\■봉헌찬양.txt', '주일예배\설교-주일오전.pptx', '주일예배\찬양대-2부.pptx',

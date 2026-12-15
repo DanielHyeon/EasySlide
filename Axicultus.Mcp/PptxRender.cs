@@ -66,7 +66,7 @@ public sealed class RenderTools(PowerPointHost host)
             catch (PowerPointRefusedException ex) { throw new McpException(ex.Message, ex); }
             var made = (done.Drawn ?? []).Select(n => new RenderedSlide(n, Png(folder, n), Width, done.Height)).ToList();
             var result = new PptxRenderResult(path, folder, done.SlideCount, made,
-                PictureAnswer.Note(made.Count, "Call pptx_render again with slides (e.g. \"9-16\") to see the others."), way);
+                PictureAnswer.Note(made.Count, $"Call pptx_render again with slides (e.g. \"{PictureAnswer.Rest(made.Select(m => m.Slide))}\") to see the others."), way);
             return (result, made.Select(m => File.ReadAllBytes(m.Png)));
         }
         catch

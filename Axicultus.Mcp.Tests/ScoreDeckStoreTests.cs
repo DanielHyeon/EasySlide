@@ -40,6 +40,26 @@ public class ScoreDeckStoreTests
         return root;
     }
 
+    // Review of package 3: the note's example ("9-16") was refused for a deck of 9 to 15 slides. The example is what the
+    // next call can ask for, and that call works; an empty list is the same as none (the first eight and the note).
+    [Theory]
+    [InlineData(9, "\"9\"")]
+    [InlineData(10, "\"9-10\"")]
+    [InlineData(20, "\"9-16\"")]
+    public async Task TheNotesExampleIsTheNextSlidesTheDeckHas(int slides, string example)
+    {
+        using var folder = new TempFolder();
+        var root = Deck(folder, slides);
+        var (view, _) = ScoreDeck.Get(root, Id, null);
+        Assert.Contains($"e.g. {example}", view.PicturesNote);
+        var tools = new ScoreTools(root, Scores.Jobs(root));
+        var next = System.Text.Json.JsonDocument.Parse(example).RootElement.Clone();
+        var answer = await tools.ScoreDeckGet(Id, next);
+        Assert.Equal(Math.Min(8, slides - 8), answer.Content.OfType<ModelContextProtocol.Protocol.ImageContentBlock>().Count());
+        var empty = await tools.ScoreDeckGet(Id, System.Text.Json.JsonDocument.Parse("[]").RootElement.Clone());
+        Assert.Equal(8, empty.Content.OfType<ModelContextProtocol.Protocol.ImageContentBlock>().Count());
+    }
+
     [Fact]
     public void AStoredDeckGivesItsManifestAndTheSlidesAsked()
     {

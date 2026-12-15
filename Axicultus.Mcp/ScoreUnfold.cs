@@ -472,9 +472,10 @@ public static class ScoreUnfold
     /// <summary>The linear MusicXML: the first part's bars in singing order, renumbered from 1, with no repeat or ending
     /// barlines and no segno, coda, D.C., D.S. or Fine marks, one lyric line per bar (as line 1), a key, time or clef
     /// written again where a jump lands on a bar whose state differs, and a final barline.</summary>
-    /// A word the singing order leaves unfinished (its last syllable before a jump, a new verse pass or the end is begin or
-    /// middle) is closed there, and one it enters in the middle is opened where it lands: the pieces are drawn as words of
-    /// their own, never joined to the next word, and a warning names the bars and the syllables.
+    /// A word the singing order leaves unfinished (its last syllable before a new verse pass or the end is begin or middle,
+    /// or before a jump that lands on a word's start) is closed there, and one it enters in the middle is opened where it
+    /// lands: the pieces are drawn as words of their own, never joined to the next word, and a warning names the bars and the
+    /// syllables. A word that goes on across a jump (begun before the endings, ended in each) stays one word.
     /// line1From gets, for each drawn bar, where it starts to show line 1 as a refrain's pickup (see <see cref="UnfoldedScore.Line1From"/>).
     private static XDocument Linear(XDocument folded, List<Bar> bars, List<(int Bar, int? Line)> played, List<int> verseStarts, List<string> warnings,
         List<int?> line1From)
@@ -521,11 +522,14 @@ public static class ScoreUnfold
         for (int i = 0; i < played.Count; i++)
         {
             var (index, line) = played[i];
-            if (i > 0 && (played[i - 1].Bar + 1 != index || verseStarts.Contains(i)))
+            if (i > 0 && verseStarts.Contains(i))
             {
                 jumpedInto = (bars[played[i - 1].Bar].Number, bars[index].Number);
                 Close(jumpedInto.Value.From, jumpedInto.Value.To);
             }
+            // A jump inside a pass (to an ending, the Coda, back after D.C.): a word goes on when the syllable it lands on goes
+            // on with it (the word begun before the endings ends in each of them); the next syllable says (see below).
+            else if (i > 0 && played[i - 1].Bar + 1 != index) jumpedInto = (bars[played[i - 1].Bar].Number, bars[index].Number);
             // Into the next bar with another lyric line: a word goes on only when that line goes on with it (a verse's
             // pickup into a refrain written once is line 1's word); the next syllable says (see below).
             else if (i > 0 && played[i - 1].Line != line) lineChange = (bars[played[i - 1].Bar].Number, bars[index].Number);
@@ -580,7 +584,9 @@ public static class ScoreUnfold
                     string syllabic = SyllabicOf(kept), text = string.Concat(kept.Elements("text").Select(t => t.Value));
                     if (lineChange is { } change && syllabic is "begin" or "single") Close(change.From, change.To);
                     lineChange = null;
-                    if (jumpedInto is { } landed && syllabic is "middle" or "end")
+                    bool open = word.Count > 0 && SyllabicOf(word[^1].Lyric) is "begin" or "middle";
+                    if (jumpedInto is { } jump && syllabic is "begin" or "single") Close(jump.From, jump.To);
+                    else if (jumpedInto is { } landed && !open)
                     {
                         Syllabic(kept)!.Value = syllabic == "middle" ? "begin" : "single";
                         warnings.Add($"The singing order goes on at bar {landed.To} (from bar {landed.From}) inside a word: \"{text}\" is drawn as the start " +
@@ -613,7 +619,9 @@ public static class ScoreUnfold
             part.Add(measure);
             previous = index;
         }
-        if (played.Count > 0) Close(bars[played[^1].Bar].Number, null);
+        // A word left at a jump that no syllable came after is named at that jump.
+        if (jumpedInto is { } last) Close(last.From, last.To);
+        else if (played.Count > 0) Close(bars[played[^1].Bar].Number, null);
         part.Elements("measure").Last().Add(new XElement("barline", new XAttribute("location", "right"), new XElement("bar-style", "light-heavy")));
         return document;
     }
