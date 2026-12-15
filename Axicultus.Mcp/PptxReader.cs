@@ -48,9 +48,11 @@ public static class PptxReader
         ["http://schemas.openxmlformats.org/drawingml/2006/diagram"] = "diagram",
     };
 
-    public static PptxDocument Read(string path)
+    public static PptxDocument Read(string path) => Read(DataRoot.ReadShared(path), path);
+
+    /// <summary>A deck's bytes (read back after an edit, before they replace the file at <paramref name="path"/>).</summary>
+    public static PptxDocument Read(byte[] bytes, string path)
     {
-        byte[] bytes = DataRoot.ReadShared(path);
         CheckPartSizes(bytes);
         using var document = PresentationDocument.Open(new MemoryStream(bytes, writable: false), false);
         var presentation = document.PresentationPart ?? throw new InvalidDataException("The file has no presentation part.");
@@ -80,7 +82,7 @@ public static class PptxReader
     // once, as PowerPoint 365 shows it: the first Choice whose required namespaces are all Office's own extensions
     // (http://schemas.microsoft.com/office/…, which it understands), else the Fallback. The SDK's own processing is not
     // used: in 3.5.1 it takes the Fallback for p14 with any version but Office2010.
-    private static bool Skipped(OpenXmlElement element)
+    internal static bool Skipped(OpenXmlElement element)
     {
         for (var parent = element.Parent; parent is not null; parent = parent.Parent)
         {
@@ -98,8 +100,11 @@ public static class PptxReader
     // The parts the SDK may parse (XML and relationships) are inflated and counted before it loads any. Pictures, sound,
     // video and embedded objects are never inflated: their size does not matter to the reader. A part counts as XML when
     // its content type says so, or when it has none, so a slide renamed to another extension is still counted.
-    private static void CheckPartSizes(byte[] bytes)
+    internal static void CheckPartSizes(byte[] bytes)
     {
+        // A .pptx with an open password is an encrypted OLE compound file, not a zip; PowerPoint would ask for the password.
+        if (bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]))
+            throw new InvalidDataException("This .pptx is protected with a password (encrypted); it is not opened.");
         System.IO.Compression.ZipArchive zip;
         try { zip = new(new MemoryStream(bytes, writable: false), System.IO.Compression.ZipArchiveMode.Read); }
         catch (InvalidDataException ex) { throw new InvalidDataException("This is not a .pptx (not a zip package).", ex); }
@@ -150,14 +155,27 @@ public static class PptxReader
         // default), as a run default of its own.
         var styleDefaults = StyleDefaults(shape.ShapeStyle?.FontReference);
 
-        var autofit = new[] { shape.TextBody.BodyProperties, layoutShape?.TextBody?.BodyProperties, masterShape?.TextBody?.BodyProperties }
-            .Select(b => b?.ChildElements.FirstOrDefault(e => e.LocalName is "normAutofit" or "spAutoFit" or "noAutofit"))
-            .FirstOrDefault(e => e is not null);
+        var autofit = Autofit(shape, layoutShape, masterShape);
         var paragraphs = shape.TextBody.Elements<A.Paragraph>().Select(p => ReadParagraph(p, listStyles, styleDefaults, fontScheme)).ToList();
         return new(drawing?.Id?.Value ?? 0, drawing?.Name?.Value ?? "", placeholder is null ? null : type,
             autofit?.LocalName is "normAutofit" or "spAutoFit" ? autofit.LocalName : "none",
             Int(autofit, "fontScale"), Int(autofit, "lnSpcReduction"), paragraphs);
     }
+
+    /// <summary>The autofit element that applies to a shape (normAutofit, spAutoFit or noAutofit): its own, else its layout's
+    /// or master's placeholder's. Null when none says.</summary>
+    internal static OpenXmlElement? Autofit(P.Shape shape, SlidePart slide)
+    {
+        var placeholder = shape.NonVisualShapeProperties?.ApplicationNonVisualDrawingProperties?.GetFirstChild<P.PlaceholderShape>();
+        if (placeholder is null) return Autofit(shape, null, null);
+        return Autofit(shape, FindPlaceholder(slide.SlideLayoutPart?.SlideLayout?.CommonSlideData, placeholder, matchIndex: true),
+            FindPlaceholder(slide.SlideLayoutPart?.SlideMasterPart?.SlideMaster?.CommonSlideData, placeholder, matchIndex: false));
+    }
+
+    private static OpenXmlElement? Autofit(P.Shape shape, P.Shape? layoutShape, P.Shape? masterShape) =>
+        new[] { shape.TextBody?.BodyProperties, layoutShape?.TextBody?.BodyProperties, masterShape?.TextBody?.BodyProperties }
+            .Select(b => b?.ChildElements.FirstOrDefault(e => e.LocalName is "normAutofit" or "spAutoFit" or "noAutofit"))
+            .FirstOrDefault(e => e is not null);
 
     private static P.Shape? FindPlaceholder(P.CommonSlideData? data, P.PlaceholderShape wanted, bool matchIndex)
     {
@@ -205,7 +223,8 @@ public static class PptxReader
             Format(properties[i], defaults, fonts))).ToList());
     }
 
-    private static string Comparable(A.RunProperties? properties)
+    /// <summary>A run's properties as text to compare formats by: lang, altLang, dirty, err and smtClean not counted.</summary>
+    internal static string Comparable(A.RunProperties? properties)
     {
         if (properties is null) return "";
         var copy = (A.RunProperties)properties.CloneNode(true);

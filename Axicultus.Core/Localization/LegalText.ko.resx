@@ -29,5 +29,10 @@ EASISLIDES 소프트웨어는 '있는 그대로' 배포됩니다. 명시적이�
 Copyright (C) 2007 EasiSlides, All rights reserved.
 인터넷: http://www.EasiSlides.com
 
-※ 이 번역은 이해를 돕기 위한 참고용입니다. 영문 원문과 내용이 다를 경우 영문 원문이 우선합니다.</value></data>
+※ 이 번역은 이해를 돕기 위한 참고용입니다. 영문 원문과 내용이 다를 경우 영문 원문이 우선합니다.
+
+예배 준비 서버(Axicultus.Mcp)가 쓰는 제3자 소프트웨어:
+Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0. homr 1.0.0을 고치지 않고 별도 프로그램으로 실행합니다. homr 모델 가중치는 homr 기여자들의 것이며 CC BY-SA 4.0 라이선스입니다.
+homr 엔진은 python-build-standalone(https://github.com/astral-sh/python-build-standalone)의 Python으로 실행합니다(빌드 스크립트는 MPL 2.0, CPython은 PSF 라이선스).
+전체 고지는 Axicultus 소스 저장소의 THIRD-PARTY-NOTICES.md에 있습니다.</value></data>
 </root>

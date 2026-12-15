@@ -113,6 +113,7 @@ public partial class FrmMain
         CloseCameraWindow();
         var window = new FrmLaunchMediaPlayer();
         _cameraWindow = window;
+        WatchOnAir(window);
         window.ApplyOutputMonitor(new MonitorPlacement(DisplayInfo.Output.DeviceName, Gf.OutputScreen.Bounds, Enabled: true));
         window.PreparePlayer();
         window.ReportCaptureTo(CaptureDevices.Report);

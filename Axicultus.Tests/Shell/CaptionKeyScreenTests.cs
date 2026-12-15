@@ -181,6 +181,24 @@ public sealed class CaptionKeyScreenTests
 
     // ---- where it shows ----
 
+    // a089: the apps hold the on-air mark while the key screen is shown; it tells when that changes, once per change.
+    [Fact]
+    public Task ShownTellsWhenTheWindowComesAndGoes() => OnSta(async rig =>
+    {
+        var told = new List<bool>();
+        rig.Key.ShownChanged += (_, _) => told.Add(rig.Key.Shown);
+        Assert.False(rig.Key.Shown);
+        rig.Choose(Spare.Name);
+        await Idle();
+        rig.Choose(Spare.Name, color: Black); // (the same window again: no change)
+        await Idle();
+        Assert.True(rig.Key.Shown);
+        rig.Choose(Spare.Name, on: false);
+        await Idle();
+        Assert.False(rig.Key.Shown);
+        Assert.Equal([true, false], told);
+    });
+
     [Fact]
     public Task OnTheChosenMonitorTheWindowCoversItAllInTheKeyColour() => OnSta(async rig =>
     {

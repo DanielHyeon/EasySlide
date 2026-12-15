@@ -1192,7 +1192,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // registry 는 BindShortcuts 에서 주입되므로(앱 시작 시) invoke 는 그 시점 이후 유효하다.
         CommandPalette = new CommandPaletteViewModel(_commandCatalog, id => _shortcutRegistry?.TryInvoke(id) ?? false);
 
-        _session.SessionChanged += (_, e) => ApplyLiveSnapshot(e.Snapshot);
+        _session.SessionChanged += (_, e) =>
+        {
+            ApplyLiveSnapshot(e.Snapshot);
+            SyncOnAirMark();
+        };
         _output.OutputChanged += OnOutputChanged;
         _preview.PreviewChanged += OnPreviewChanged;
         _settings.SettingsChanged += OnSettingsChanged;
@@ -6252,6 +6256,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void OnOutputChanged(object? sender, OutputWindowChangedEventArgs e)
     {
+        SyncOnAirMark();
         OnPropertyChanged(nameof(AudiencePlacement));
         if (!_refreshingDisplays && (e.State.Display ?? SelectedOutputDisplay) is { } audience)
             RefreshStageSelection(OutputDisplays, audience);
@@ -6412,6 +6417,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
             var slideNumber = item.SlideNumber > 0 ? item.SlideNumber : Math.Max(OutputPowerPoint.SlideNumber, 1);
             _nativeShowMayExist = true;
+            SyncOnAirMark();
             await _powerPointSlideShow.StartAsync(
                 new PowerPointSlideShowRequest(item.ContentPath, slideNumber, PowerPointSlideShowTarget.Output),
                 monitorName).ConfigureAwait(true);
@@ -7047,6 +7053,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void OnMediaPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        SyncOnAirMark();
         if (e.PropertyName is nameof(Media.MediaType) or nameof(Media.State)) OnPropertyChanged(nameof(IsOutputCameraOn));
         if (e.PropertyName == nameof(Media.State)) CloseOutputCommand.NotifyCanExecuteChanged();
         // Media that plays is not replaced by a list selection (ApplySelectedItemContentAsync). Once it is stopped
@@ -7761,6 +7768,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             await _powerPointSlideShow.StopAsync().ConfigureAwait(true);
             _nativeShowMayExist = false;
+            SyncOnAirMark();
             return null;
         }
         catch (Exception ex)
@@ -12362,6 +12370,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+        _onAirMark?.Dispose(); // the app closes: the mark goes with it
         CancelReferenceAlertAutoHide();
         RestoreShowKeySettings(); // the app closes while a show runs
         _settings.SettingsChanged -= OnSettingsChanged;

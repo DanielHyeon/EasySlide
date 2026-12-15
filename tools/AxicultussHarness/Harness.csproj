@@ -13,6 +13,8 @@
     <AssemblyName>Axicultuss.Tests</AssemblyName>
     <RootNamespace>Harness</RootNamespace>
     <NoWarn>$(NoWarn);NU1701;NU1510;NU1902;CS8002</NoWarn>
+    <!-- EditedDecks\ is a program of its own (New-EditedDecks.ps1 builds it): its sources are not the driver's. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);EditedDecks\**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\HarnessShared\MediaPoolChecks.cs" Link="MediaPoolChecks.cs" />

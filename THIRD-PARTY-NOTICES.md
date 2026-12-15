@@ -154,3 +154,15 @@ Included with the apps, in the OCR helper's folder (`ocr\`):
 Not in the apps' own folders. The Setup exe carries it (the library and the model's files as they are in the release's archives) and copies it into `%LOCALAPPDATA%\Axicultus\Kiwi\0.25.0`; without it there, the app downloads it the first time it reads a score deck:
 
 - Kiwi 0.25.0, its Windows library and base model (https://github.com/bab2min/Kiwi, Apache License 2.0; the library's archive names its own third-party parts), from the project's GitHub release v0.25.0.
+
+## Score reading: homr (a089)
+
+Not in the apps' own folders and not in this repository. The service-preparation MCP server (`Axicultus.Mcp`, tool `score_read`) runs homr as a separate program, `python.exe -I -m homr.main --no-title <picture>`, from an engine folder that `tools\HomrEngine\Install-HomrEngine.ps1` makes (default `%LOCALAPPDATA%\Axicultus\Engines\homr-1.0.0`). The server only starts that program and reads the MusicXML file it writes; no homr code is copied into or linked with Axicultus.
+
+- Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0. Version 1.0.0, installed unchanged from PyPI (`homr==1.0.0`, SHA-256 99085af8454d4e5dcc942feb6b1dbb937b79a0f133f478d12e81ae226548d54b). homr's source code: https://github.com/liebharc/homr (commit a48efead7d740e536288f41edeeaaa7280d42273 was read on 2026-12-14).
+- homr model weights by the homr contributors, https://github.com/liebharc/homr, licensed under CC BY-SA 4.0. The six ONNX files (`segnet_308`, `encoder_pytorch_model_617`, `decoder_pytorch_model_617`, `staff_relations_pdmx2`, `staff_pieces_h1`, `numbers_v1`) come unchanged from the project's `onnx_checkpoints` release; their SHA-256 values are in `tools\HomrEngine\engine-files.txt`.
+- The Python packages homr needs (numpy, onnxruntime, opencv-python-headless, pillow, pypdfium2, rapidocr, shapely and the others in `tools\HomrEngine\requirements.txt`) are installed unchanged from PyPI under their own licences.
+
+## Python for the homr engine: python-build-standalone (a089)
+
+The homr engine folder holds a CPython 3.12.16 build from python-build-standalone (https://github.com/astral-sh/python-build-standalone, release 20261026, `cpython-3.12.16+20261026-x86_64-pc-windows-msvc-install_only.tar.gz`, SHA-256 590dfcbe3a34c07301e6332e13e2188b98655cd072b08afa45a7998dc4c22bc5), unpacked unchanged. python-build-standalone's build scripts are under the Mozilla Public License 2.0; CPython is under the Python Software Foundation License Version 2, and the build's own `python\LICENSE.txt` lists the licences of the libraries compiled into it.

@@ -84,16 +84,21 @@ public partial class MainWindow
                 or nameof(Shell.MainViewModel.IsStageMonitorOpen))
                 key.OutputChanged();
         };
+        EventHandler shown = (_, _) => viewModel.KeyScreenShown = key.Shown; // (a089: the key screen is on air)
         window.LocationChanged += moved;
         window.SizeChanged += resized;
         window.StateChanged += moved;
         viewModel.PropertyChanged += outputs;
+        key.ShownChanged += shown;
+        viewModel.KeyScreenShown = key.Shown;
         return new Unfollow(() =>
         {
             window.LocationChanged -= moved;
             window.SizeChanged -= resized;
             window.StateChanged -= moved;
             viewModel.PropertyChanged -= outputs;
+            key.ShownChanged -= shown;
+            viewModel.KeyScreenShown = false;
         });
     }
 

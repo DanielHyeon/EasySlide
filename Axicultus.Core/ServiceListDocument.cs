@@ -134,6 +134,9 @@ public sealed record ServiceListDocument(int Version, string? SystemId,
 
     public static string Stamp(byte[] bytes) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
 
+    /// <summary>The bytes the saving methods write for this document.</summary>
+    public byte[] ToJson() => JsonSerializer.SerializeToUtf8Bytes(this with { Version = CurrentVersion }, Options);
+
     private string Write(string path, bool overwrite, string? expectedStamp = null, bool check = false)
     {
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -141,7 +144,7 @@ public sealed record ServiceListDocument(int Version, string? SystemId,
         {
             if (File.Exists(path) && overwrite)
                 ReadJson(File.ReadAllText(path)); // Leave damaged or newer documents available for recovery.
-            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(this with { Version = CurrentVersion }, Options);
+            byte[] bytes = ToJson();
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 stream.Write(bytes);
