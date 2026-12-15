@@ -81,6 +81,34 @@ public class PptxEditTests
         }
     }
 
+    // The recipes rely on both: fewer paragraphs than the shape had drop the rest (a news item shorter than its model
+    // slide), and "" empties a shape but keeps it and its paragraph format (the choir card's original title, "비움").
+    [Fact]
+    public void FewerParagraphsDropTheRestAndAnEmptyTextKeepsOneEmptyParagraphInItsFormat()
+    {
+        var (root, deck) = Deck(new FakeRefit(null, null));
+        using (root)
+        {
+            string paragraphProperties, endProperties;
+            using (var before = PresentationDocument.Open(deck, false))
+            {
+                Assert.True(Shape(before, 1, 2).TextBody!.Elements<A.Paragraph>().Count() > 1);
+                var category = Shape(before, 1, 5).TextBody!.Elements<A.Paragraph>().Single();
+                paragraphProperties = category.ParagraphProperties?.OuterXml ?? "";
+                endProperties = category.GetFirstChild<A.EndParagraphRunProperties>()?.OuterXml ?? "";
+            }
+            var result = root.Tools.PptxEdit(deck, [SetText(1, 2, "■ 1절"), SetText(1, 5, "")]);
+            Assert.Equal(["■ 1절"], result.Slides[0].Shapes.Single(s => s.Id == 2).Paragraphs);
+            Assert.Equal([""], result.Slides[0].Shapes.Single(s => s.Id == 5).Paragraphs);
+            using var document = PresentationDocument.Open(deck, false);
+            Assert.Single(Shape(document, 1, 2).TextBody!.Elements<A.Paragraph>());
+            var emptied = Shape(document, 1, 5).TextBody!.Elements<A.Paragraph>().Single();
+            Assert.Empty(emptied.Elements<A.Run>());
+            Assert.Equal(paragraphProperties, emptied.ParagraphProperties?.OuterXml ?? "");
+            Assert.Equal(endProperties, emptied.GetFirstChild<A.EndParagraphRunProperties>()?.OuterXml ?? "");
+        }
+    }
+
     [Fact]
     public void AMixedParagraphIsRefusedAsOneStringAndTakenAsSegments()
     {
