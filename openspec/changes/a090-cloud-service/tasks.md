@@ -37,3 +37,10 @@ Planning only. Nothing here is started; implementation happens in a new reposito
 
 - [ ] 5.1 Operator pages: churches, subscriptions, devices, usage and cost, discounts, notices, support.
 - [ ] 5.2 Status page and notices.
+
+## 6. Church community (operator, 2026-12-16; design.md section 12, proposals not yet accepted)
+
+- [ ] 6.0 Operator decisions of design.md section 12 ("정하지 않은 것") and the personal-data review for member data.
+- [ ] 6.1 Home page tool (templates) and boards on the web.
+- [ ] 6.2 Community: member sign-up and approval, groups, calendar, notifications.
+- [ ] 6.3 Mobile app (React Native), one app for all churches.
