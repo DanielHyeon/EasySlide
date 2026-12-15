@@ -19,13 +19,16 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs)
     internal string? HomrFolder { get; init; }
     internal Func<MuseScoreEngine?> FindMuseScore { get; init; } = MuseScoreEngine.Find;
     internal Func<int, int> Random { get; init; } = System.Random.Shared.Next;
+    /// <summary>Set by tests: the folder score_deck_create makes its work folder in (else %TEMP%).</summary>
+    internal string? WorkFolder { get; init; }
 
     [McpServerTool(Name = "score_read", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Reads a score picture with homr (a separate optical music recognition program on this PC; the picture never leaves it), " +
                  "as it is, not enlarged. Gives per bar, as homr wrote them, the notes' pitch, duration (in quarter notes) and ties only: no " +
                  "lyrics, chords, dynamics, repeats or volta numbers. A bar whose length does not fit the time signature has BeatsDiffer and " +
                  "is listed in Flagged (a pickup and the bar completing it are not); homr writes a bar split at a line end as two short bars. " +
-                 "Problem says why there is no reading (homr not installed, the picture not read, 5 minute limit); then the song has no " +
+                 "Problem says why there is no reading (homr not installed, the picture not read, its output not a readable MusicXML, " +
+                 "5 minute limit); then the song has no " +
                  "independent reading. The same picture is read once per server run. Refused while a show is on air.")]
     public Task<ScoreReading> ScoreRead([Description("Full path of the score picture (.png, .jpg), on a drive of this PC.")] string imagePath,
         CancellationToken token) =>
@@ -41,15 +44,18 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs)
                  "picture's name and SHA-256 and the time are recorded for the exact bytes of this MusicXML in " +
                  "Admin\\Mcp\\scores\\checks (the newest replaces an older one); score_deck_create and library_add give a deck " +
                  "drawn from those bytes that check, a changed file has none. Record: the record's path, or why it was not " +
-                 "recorded. Refused while a show is on air.")]
+                 "recorded. Your MusicXML is refused, as by score_deck_create, without a time signature or with a note whose " +
+                 "written value (type, dots, tuplet) is not its duration. Refused while a show is on air.")]
     public Task<ScoreComparison> ScoreCompare(
         [Description("Full path of your MusicXML (.musicxml or .xml), on a drive of this PC.")] string musicXmlPath,
         [Description("Full path of the score picture it was transcribed from.")] string imagePath, CancellationToken token) =>
         AnswerAsync($"'{musicXmlPath}'", async () =>
         {
             DataRoot.CheckFile(musicXmlPath, ".musicxml", ".xml");
+            // The bytes are read once: the record is for exactly the bytes compared.
             var agent = MusicXmlScore.Read(musicXmlPath);
-            string sha = ScoreCheck.Sha(DataRoot.ReadShared(musicXmlPath));
+            agent.CheckWritten("The score is not compared");
+            string sha = ScoreCheck.Sha(agent.Bytes!);
             var reading = await HomrReader.ReadAsync(imagePath, HomrFolder ?? HomrReader.EngineFolder(root), token).ConfigureAwait(false);
             var comparison = Mcp.ScoreCompare.Compare(musicXmlPath, agent, reading);
             return comparison with
@@ -68,11 +74,15 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs)
                  "LyricDrawing gives the pull used and LargestMoveEm, the most any syllable was moved), no page or bar numbers, transparent score pictures over " +
                  "a background picture chosen at random from the background folder and washed toward white (setting " +
                  "scoreBackgroundWash, default 50 percent; plain white without a picture). Checked first: well-formed " +
-                 "MusicXML (score-partwise, at most 5 MB, no DTD or entities) written as the picture is (folded), and every bar's " +
+                 "MusicXML (score-partwise, at most 5 MB, no DTD or entities) written as the picture is (folded), a time signature, each " +
+                 "note's written value (<type>, <dot/>, <time-modification>) against its <duration>, and every bar's " +
                  "durations against the time signature: write a bar split at a line end as one bar, mark a pickup, the bar completing it " +
-                 "and a bar split at a repeat with implicit=\"yes\"; a wrong bar is refused with its number. If the singing order cannot " +
-                 "be worked out, nothing is made and the answer asks for order. A line is a lyric phrase, as in the church's hymn decks, " +
-                 "and a slide holds two lines: mark the words with <syllabic> (begin, middle, end; single only for a one-syllable word) " +
+                 "and a bar split at a repeat with implicit=\"yes\"; a wrong note or bar is refused with its bar number. Only the first " +
+                 "part is read and drawn (a warning names it when there are more), a voice ending before its bar is a warning. If the " +
+                 "singing order cannot be worked out for sure (e.g. endings that skip a pass), nothing is made and the answer asks for " +
+                 "order. A line is a lyric phrase, as in the church's hymn decks, and a slide holds two lines (one, with a warning, when " +
+                 "two do not fit a slide at the lyric size; if MuseScore still draws other slides than planned, nothing is made and the " +
+                 "answer says which setting to lower): mark the words with <syllabic> (begin, middle, end; single only for a one-syllable word) " +
                  "and end each phrase with <end-line/> in the <lyric> of its last syllable, <end-paragraph/> where the slide ends too " +
                  "(before a refrain); later verses without marks take verse 1's. The next line starts just before the next phrase's first " +
                  "note, inside the bar if need be (the bar is split in the drawn copy only), or at the barline when only rests come between. " +
@@ -80,7 +90,8 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs)
                  "wider than that is split at the word boundary nearest its middle, and the answer lists each split; unmarked phrases are " +
                  "broken by width with a warning. The pptx, both MusicXML files (folded as given, unfolded " +
                  "as drawn) and one picture per slide go to a new folder Admin\\Mcp\\scores\\<id> (a new id every call, nothing is " +
-                 "overwritten, nothing is written to the library). The answer has the paths, the order drawn and the slide each verse " +
+                 "overwritten, nothing is written to the library). The answer has the paths, the order drawn (OrderFrom: read from the " +
+                 "marks or given by order; NeverSung: the bars it never sings) and the slide each verse " +
                  "starts on, the text of every line of each slide with where it starts, the phrases split, warnings for what was " +
                  "assumed, the background used, a summary of the drawn score (bars with their folded " +
                  "bar numbers, notes per bar, lyrics per verse with bars where notes and syllables do not match), Check (score_compare's " +
@@ -103,7 +114,7 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs)
             // One log line, no job: a new folder replaces nothing, so there is nothing to restore.
             try
             {
-                var (result, pictures) = await ScoreDeck.CreateAsync(root, musicXmlPath, fileName, job, order, background, Random, FindMuseScore, token).ConfigureAwait(false);
+                var (result, pictures) = await ScoreDeck.CreateAsync(root, musicXmlPath, fileName, job, order, background, Random, FindMuseScore, token, WorkFolder).ConfigureAwait(false);
                 jobs.Log("score_deck_create", result.Id, fileName, "ok", change: true);
                 return PictureAnswer.Create(result, pictures);
             }

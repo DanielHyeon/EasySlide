@@ -149,6 +149,94 @@ public class ScoreToolsTests
         Assert.Contains("implicit=\"yes\"", error.Message);
     }
 
+    /// <summary>One bar of MusicXML with divisions 12 (a triplet eighth is 4) and the notes given.</summary>
+    private static string OneBar(string notes, string time = "4/4") =>
+        Scores.Xml(time, "C4:w").Replace("<divisions>4</divisions>", "<divisions>12</divisions>")
+            .Replace(System.Text.RegularExpressions.Regex.Match(Scores.Xml(time, "C4:w"), "<note>.*</note>").Value, notes);
+
+    private static string Note(string type, int duration, string more = "", string pitch = "<pitch><step>C</step><octave>4</octave></pitch>") =>
+        $"<note>{pitch}<duration>{duration}</duration><voice>1</voice>{(type.Length > 0 ? $"<type>{type}</type>" : "")}{more}</note>";
+
+    private const string Triplet = "<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>";
+
+    // MuseScore draws a note by its <type>, dots and tuplet, the bar check counts <duration>: they must agree.
+    // Each bar adds up by duration, so the bar check alone passes it.
+    [Theory]
+    [InlineData("wrong type", "note 1 at 0 quarter notes: written half (2 quarter notes), duration 1")]
+    [InlineData("missing dot", "note 1 at 0 quarter notes: written half (2 quarter notes), duration 3")]
+    [InlineData("triplet without time-modification", "note 1 at 0 quarter notes: written eighth (1/2 quarter notes), duration 1/3; " +
+        "bar 1 (measure number 1), note 2 at 1/3 quarter notes")]
+    public void ANoteWhoseWrittenValueIsNotItsDurationIsRefused(string what, string expected)
+    {
+        string notes = what switch
+        {
+            "wrong type" => Note("half", 12) + Note("quarter", 12) + Note("half", 24),
+            "missing dot" => Note("half", 36) + Note("quarter", 12),
+            _ => Note("eighth", 4) + Note("eighth", 4) + Note("eighth", 4) + Note("quarter", 12) + Note("half", 24),
+        };
+        using var folder = new TempFolder();
+        string xml = folder.File("song.musicxml", OneBar(notes));
+        var error = Assert.Throws<McpException>(() => ScoreDeck.CheckScore(xml));
+        Assert.Contains("bar 1 (measure number 1), " + expected, error.Message);
+        Assert.Contains("<type>", error.Message);
+    }
+
+    [Fact]
+    public void ADottedNoteATripletAndAWholeBarRestAreAccepted()
+    {
+        using var folder = new TempFolder();
+        string notes = Note("half", 36, "<dot/>") + Note("eighth", 4, Triplet) + Note("eighth", 4, Triplet) + Note("eighth", 4, Triplet);
+        Assert.Single(ScoreDeck.CheckScore(folder.File("a.musicxml", OneBar(notes))).Measures);
+        // A whole-bar rest in 3/4: MuseScore's measure="yes", or a whole rest that fills the bar, or a rest without <type>.
+        foreach (string rest in new[] { "<note><rest measure=\"yes\"/><duration>36</duration><voice>1</voice></note>",
+                     "<note><rest measure=\"yes\"/><duration>36</duration><voice>1</voice><type>whole</type></note>",
+                     "<note><rest/><duration>36</duration><voice>1</voice><type>whole</type></note>",
+                     Note("", 36, pitch: "<rest/>") })
+            Assert.Single(ScoreDeck.CheckScore(folder.File("b.musicxml", OneBar(rest, "3/4"))).Measures);
+    }
+
+    [Fact]
+    public async Task AScoreWithoutATimeSignatureIsRefused()
+    {
+        using var folder = new TempFolder();
+        string xml = folder.File("song.musicxml", System.Text.RegularExpressions.Regex.Replace(Scores.Xml("4/4", "C4:q D4:q E4:q", "C4:w C4:q"), "<time>.*?</time>", ""));
+        var error = Assert.Throws<McpException>(() => ScoreDeck.CheckScore(xml));
+        Assert.Contains("no time signature", error.Message);
+        Assert.Contains("<time>", error.Message);
+        // score_compare refuses it too, before homr is asked.
+        var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
+        var tools = new ScoreTools(root, Scores.Jobs(root)) { HomrFolder = Path.Combine(folder.Path, "no-engine") };
+        Assert.Contains("no time signature", (await Assert.ThrowsAsync<McpException>(() => tools.ScoreCompare(xml, folder.File("p.png", "x"), default))).Message);
+        string wrong = folder.File("wrong.musicxml", OneBar(Note("half", 12) + Note("half", 24) + Note("quarter", 12)));
+        Assert.Contains("written half", (await Assert.ThrowsAsync<McpException>(() => tools.ScoreCompare(wrong, folder.File("p.png", "x"), default))).Message);
+    }
+
+    // A second voice that stops before the bar's end is drawn (MuseScore fills it with rests) and named; one that goes on
+    // with <forward> is not.
+    [Fact]
+    public void AVoiceThatEndsBeforeItsBarIsAWarningNotARefusal()
+    {
+        static string WithVoice2(string after) => Scores.Xml("4/4", "C4:w", "D4:w").Replace("</note></measure><measure number=\"2\">",
+            "</note><backup><duration>16</duration></backup><note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><voice>2</voice><type>quarter</type></note>"
+            + after + "</measure><measure number=\"2\">");
+        using var folder = new TempFolder();
+        var score = ScoreDeck.CheckScore(folder.File("short.musicxml", WithVoice2("")));
+        Assert.Equal(["bar 1 (measure number 1): voice 2 ends at 1 quarter notes, before the bar's end at 4, without <forward>: MuseScore fills it with rests."], score.Warnings);
+        Assert.Empty(ScoreDeck.CheckScore(folder.File("forward.musicxml", WithVoice2("<forward><duration>12</duration><voice>2</voice></forward>"))).Warnings);
+    }
+
+    [Fact]
+    public void OnlyTheFirstOfSeveralPartsIsReadAndTheScoreSaysSo()
+    {
+        string xml = Scores.Xml("4/4", "C4:w");
+        string part = System.Text.RegularExpressions.Regex.Match(xml, "<part id=\"P1\">.*</part>").Value;
+        xml = xml.Replace("</part-list>", "<score-part id=\"P2\"><part-name>Alto</part-name></score-part></part-list>")
+            .Replace("</part></score-partwise>", "</part>" + part.Replace("id=\"P1\"", "id=\"P2\"") + "</score-partwise>");
+        using var folder = new TempFolder();
+        var score = ScoreDeck.CheckScore(folder.File("parts.musicxml", xml));
+        Assert.Equal(["the MusicXML has 2 parts: only the first, \"Voice\" (id P1), is read and drawn."], score.Warnings);
+    }
+
     [Fact]
     public void MarkedPartsOfABarAreAccepted()
     {

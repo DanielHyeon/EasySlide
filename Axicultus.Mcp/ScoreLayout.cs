@@ -65,7 +65,7 @@ public static class ScoreLayout
     /// <summary>The plan for the drawn (unfolded) bars; verseStarts the first bar of each verse pass; lineTenths the
     /// width of a line (<see cref="ScoreLyrics.LineTenths"/>, less to draw tighter).</summary>
     public static SlidePlan Plan(IReadOnlyList<ScoreMeasure> measures, IReadOnlyList<int> verseStarts, int lyricSize = ScoreLyrics.DefaultSize,
-        double lineTenths = ScoreLyrics.LineTenths)
+        double lineTenths = ScoreLyrics.LineTenths, int linesPerSlide = LinesPerSlide)
     {
         var lines = new List<PlanLine>();
         var verseSlides = new List<int>();
@@ -206,7 +206,7 @@ public static class ScoreLayout
                 int s1 = s0 + 1;
                 while (s1 < passLines.Count && !passLines[s1].NewSlide) s1++;
                 var section = passLines.GetRange(s0, s1 - s0);
-                foreach (int size in Pair(section.Select(l => l.Phrase).ToList()))
+                foreach (int size in Pair(section.Select(l => l.Phrase).ToList(), linesPerSlide))
                 {
                     slide++;
                     foreach (var line in passLines.GetRange(s0, size))
@@ -231,14 +231,14 @@ public static class ScoreLayout
 
     /// <summary>The lines of a section paired into slides of one or two lines: the fewest slides, then the fewest slide
     /// breaks between two lines of the same phrase, then the earlier slides full. Returns the line count of each slide.</summary>
-    internal static List<int> Pair(IReadOnlyList<int> phrases)
+    internal static List<int> Pair(IReadOnlyList<int> phrases, int linesPerSlide = LinesPerSlide)
     {
         int m = phrases.Count;
         var best = new (int Slides, int Torn, int Take)[m + 1];
         for (int i = m - 1; i >= 0; i--)
         {
             best[i] = (int.MaxValue, int.MaxValue, 0);
-            for (int take = LinesPerSlide; take >= 1; take--)
+            for (int take = linesPerSlide; take >= 1; take--)
             {
                 int j = i + take;
                 if (j > m) continue;
@@ -256,12 +256,11 @@ public static class ScoreLayout
         var tokens = new List<Token>();
         for (int i = from; i < to; i++)
         {
-            var offset = Rational.Zero;
-            foreach (var note in measures[i].Notes.Where(n => !n.Chord))
+            // In the order the notes start (a second voice's notes among the first's), as they are sung and drawn.
+            foreach (var note in measures[i].Notes.Where(n => !n.Chord).OrderBy(n => n.Onset))
             {
                 var lyric = note.Lyrics.FirstOrDefault(l => l.Text.Length > 0);
-                tokens.Add(new Token(i, offset, note, lyric.Text is { Length: > 0 } ? lyric.Text : null, lyric.Syllabic ?? "single", lyric.EndLine, lyric.EndParagraph));
-                offset += note.Length;
+                tokens.Add(new Token(i, note.Onset, note, lyric.Text is { Length: > 0 } ? lyric.Text : null, lyric.Syllabic ?? "single", lyric.EndLine, lyric.EndParagraph));
             }
         }
         return tokens;

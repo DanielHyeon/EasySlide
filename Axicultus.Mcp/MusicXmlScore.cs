@@ -6,8 +6,9 @@ using ModelContextProtocol;
 namespace Axicultus.Mcp;
 
 /// <summary>An exact length in quarter notes (triplets stay exact).</summary>
-public readonly record struct Rational
+public readonly record struct Rational : IComparable<Rational>
 {
+    public int CompareTo(Rational other) => (N * other.D).CompareTo(other.N * D);
     public long N { get; }
     public long D { get; }
 
@@ -22,6 +23,7 @@ public readonly record struct Rational
     public static readonly Rational Zero = new(0, 1);
     public static Rational operator +(Rational a, Rational b) => new(a.N * b.D + b.N * a.D, a.D * b.D);
     public static Rational operator -(Rational a, Rational b) => new(a.N * b.D - b.N * a.D, a.D * b.D);
+    public static Rational operator *(Rational a, Rational b) => new(a.N * b.N, a.D * b.D);
     public static bool operator <(Rational a, Rational b) => a.N * b.D < b.N * a.D;
     public static bool operator >(Rational a, Rational b) => a.N * b.D > b.N * a.D;
     public override string ToString() => D == 1 ? N.ToString() : $"{N}/{D}";
@@ -37,6 +39,9 @@ public sealed record ScoreNote(string Pitch, string Duration, string Type, bool?
     [JsonIgnore] public bool IsRest => Midi is null;
     [JsonIgnore] public bool Chord { get; init; }
     [JsonIgnore] public bool TieStop { get; init; }
+    /// <summary>Where the note starts in its bar (quarter notes; a chord note where its chord starts) and its voice.</summary>
+    [JsonIgnore] public Rational Onset { get; init; }
+    [JsonIgnore] public string Voice { get; init; } = "1";
     /// <summary>Slurs this note starts and ends (a note inside a slur is sung on the syllable before it).</summary>
     [JsonIgnore] public int SlurStarts { get; init; }
     [JsonIgnore] public int SlurStops { get; init; }
@@ -70,35 +75,64 @@ public sealed class MusicXmlScore
     public required XDocument Document { get; init; }
     public required IReadOnlyList<ScoreMeasure> Measures { get; init; }
     public string? Title { get; init; }
+    /// <summary>The file's bytes as read (null when parsed from a document): what was checked is what is hashed and kept.</summary>
+    public byte[]? Bytes { get; init; }
+    /// <summary>What the reading left out or MuseScore will fill in: the parts after the first, a voice ending before its bar.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+    /// <summary>Notes and rests whose written value (type, dots, tuplet) is not their duration, each with its bar and place.</summary>
+    public IReadOnlyList<string> ValueProblems { get; init; } = [];
+
+    /// <summary>The file's bytes, at most <see cref="MaxBytes"/> (read once: the size is checked on what is read).</summary>
+    public static byte[] ReadBytes(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        string TooBig(long length) => $"'{path}' is {length / 1024} KB; a MusicXML file may be at most {MaxBytes / (1024 * 1024)} MB.";
+        if (stream.Length > MaxBytes) throw new McpException(TooBig(stream.Length));
+        var bytes = new byte[MaxBytes + 1];
+        int count = 0, read;
+        while (count < bytes.Length && (read = stream.Read(bytes, count, bytes.Length - count)) > 0) count += read;
+        if (count > MaxBytes) throw new McpException(TooBig(count));
+        return bytes[..count];
+    }
 
     /// <summary>Opens without processing the DOCTYPE (MusicXML files have one) and without any resolver, so an entity
     /// or a DTD URL is never fetched; an entity reference then makes the file invalid.</summary>
-    public static XDocument Load(string path)
+    public static XDocument Load(byte[] bytes)
     {
-        var info = new FileInfo(path);
-        if (info.Length > MaxBytes) throw new McpException($"'{path}' is {info.Length / 1024} KB; a MusicXML file may be at most {MaxBytes / (1024 * 1024)} MB.");
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null, MaxCharactersFromEntities = 1024, IgnoreComments = true };
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        using var reader = XmlReader.Create(stream, settings);
+        using var reader = XmlReader.Create(new MemoryStream(bytes, writable: false), settings);
         return XDocument.Load(reader, LoadOptions.None);
     }
 
-    public static MusicXmlScore Read(string path) => Parse(Load(path));
+    public static MusicXmlScore Read(string path)
+    {
+        byte[] bytes = ReadBytes(path);
+        return Parse(Load(bytes), bytes);
+    }
 
-    public static MusicXmlScore Parse(XDocument document)
+    public static MusicXmlScore Parse(XDocument document) => Parse(document, null);
+
+    private static MusicXmlScore Parse(XDocument document, byte[]? bytes)
     {
         var root = document.Root;
         if (root?.Name.LocalName == "score-timewise") throw new McpException("This is a score-timewise MusicXML; only score-partwise is read.");
         if (root?.Name.LocalName != "score-partwise") throw new McpException($"This is not a MusicXML score (root element <{root?.Name.LocalName}>).");
         var part = root.Elements("part").FirstOrDefault() ?? throw new McpException("The MusicXML has no <part>.");
+        var warnings = new List<string>();
+        int parts = root.Elements("part").Count();
+        if (parts > 1)
+            warnings.Add($"the MusicXML has {parts} parts: only the first, {PartName(root, part)}, is read and drawn.");
         var raw = new List<RawMeasure>();
+        var problems = new List<string>();
         int divisions = 0;
         Rational? expected = null;
         string? time = null;
         foreach (var measure in part.Elements("measure"))
         {
             var notes = new List<ScoreNote>();
-            Rational cursor = Rational.Zero, end = Rational.Zero;
+            Rational cursor = Rational.Zero, end = Rational.Zero, onset = Rational.Zero;
+            string voice = "1";
+            var voiceEnds = new Dictionary<string, Rational>();
             foreach (var element in measure.Elements())
             {
                 switch (element.Name.LocalName)
@@ -114,22 +148,84 @@ public sealed class MusicXmlScore
                     case "forward":
                         cursor += Length(element, divisions, measure);
                         if (cursor > end) end = cursor;
+                        voice = element.Element("voice")?.Value.Trim() is { Length: > 0 } v ? v : voice;
+                        if (voiceEnds.TryGetValue(voice, out var reached) && cursor > reached) voiceEnds[voice] = cursor;
                         break;
                     case "note":
                         if (element.Element("grace") is not null || element.Element("cue") is not null) break;
-                        var note = Note(element, divisions, measure);
+                        bool chord = element.Element("chord") is not null;
+                        if (!chord) onset = cursor;
+                        voice = element.Element("voice")?.Value.Trim() is { Length: > 0 } nv ? nv : "1";
+                        var note = Note(element, divisions, measure) with { Onset = onset, Voice = voice };
                         notes.Add(note);
                         if (!note.Chord) cursor += note.Length;
                         if (cursor > end) end = cursor;
+                        if (!voiceEnds.TryGetValue(voice, out var before) || cursor > before) voiceEnds[voice] = cursor;
+                        if (ValueProblem(element, note, expected) is { } problem)
+                            problems.Add($"bar {raw.Count + 1} (measure number {measure.Attribute("number")?.Value}), note {notes.Count} at {onset} quarter notes: {problem}");
                         break;
                 }
             }
+            if (voiceEnds.Count > 1)
+                foreach (var (v, reached) in voiceEnds.Where(e => e.Value < end).OrderBy(e => e.Key, StringComparer.Ordinal))
+                    warnings.Add($"bar {raw.Count + 1} (measure number {measure.Attribute("number")?.Value}): voice {v} ends at {reached} quarter notes, " +
+                        $"before the bar's end at {end}, without <forward>: MuseScore fills it with rests.");
             raw.Add(new RawMeasure(raw.Count + 1, measure, notes, end, expected, time, (string?)measure.Attribute("implicit") == "yes"));
         }
         if (raw.Count == 0) throw new McpException("The MusicXML has no measures.");
         string? title = (root.Element("work")?.Element("work-title")?.Value ?? root.Element("movement-title")?.Value)?.Trim();
         return new MusicXmlScore { Document = document, raw = raw, Measures = Check(raw.Select(m => new List<RawMeasure> { m }).ToList()),
-            Title = string.IsNullOrEmpty(title) ? null : title };
+            Title = string.IsNullOrEmpty(title) ? null : title, Bytes = bytes, Warnings = warnings, ValueProblems = problems };
+    }
+
+    private static string PartName(XElement root, XElement part)
+    {
+        string id = (string?)part.Attribute("id") ?? "";
+        string? name = root.Element("part-list")?.Elements("score-part").FirstOrDefault(p => (string?)p.Attribute("id") == id)?.Element("part-name")?.Value.Trim();
+        return string.IsNullOrEmpty(name) ? $"id {id}" : $"\"{name}\" (id {id})";
+    }
+
+    /// <summary>The checks of the agent's own MusicXML before it is drawn or compared (homr's reading is not held to them):
+    /// every bar has a time signature, and every note's written value is its duration. Throws with every bar named.</summary>
+    public void CheckWritten(string refused)
+    {
+        var untimed = Measures.Where(m => m.Expected is null).Select(m => m.Number).ToList();
+        if (untimed.Count > 0)
+            throw new McpException($"{refused}: no time signature: add <time> (beats and beat-type) to the <attributes> of the first measure " +
+                $"(a senza misura time is not read either). Bars without one: {string.Join(", ", untimed.Take(10))}{(untimed.Count > 10 ? ", ..." : "")}.");
+        if (ValueProblems.Count > 0)
+            throw new McpException($"{refused}: the written value of these notes (<type>, <dot/>, <time-modification>, as MuseScore draws them) is not " +
+                $"their <duration>: {string.Join("; ", ValueProblems.Take(20))}{(ValueProblems.Count > 20 ? $"; and {ValueProblems.Count - 20} more" : "")}. " +
+                "Write each note's duration and its type, dots and tuplet so that they agree, as the picture shows the note.");
+    }
+
+    private static readonly Dictionary<string, Rational> NoteValues = new()
+    {
+        ["maxima"] = new(32, 1), ["long"] = new(16, 1), ["breve"] = new(8, 1), ["whole"] = new(4, 1), ["half"] = new(2, 1), ["quarter"] = new(1, 1),
+        ["eighth"] = new(1, 2), ["16th"] = new(1, 4), ["32nd"] = new(1, 8), ["64th"] = new(1, 16), ["128th"] = new(1, 32), ["256th"] = new(1, 64),
+        ["512th"] = new(1, 128), ["1024th"] = new(1, 256)
+    };
+
+    /// <summary>Why a note's written value is not its duration, or null. Not checked: a note without &lt;type&gt; (MuseScore
+    /// then draws it from its duration), a chord note without duration (it takes its chord's), a whole-bar rest (measure="yes",
+    /// or a whole rest as long as its bar: a whole rest means "the whole bar" in any time); grace and cue notes are not read.</summary>
+    private static string? ValueProblem(XElement element, ScoreNote note, Rational? bar)
+    {
+        if (element.Element("type")?.Value.Trim() is not { Length: > 0 } type) return null;
+        if (note.Chord && element.Element("duration") is null) return null;
+        if (element.Element("rest") is { } rest && ((string?)rest.Attribute("measure") == "yes"
+            || (type == "whole" && !element.Elements("dot").Any() && bar is { } full && note.Length == full))) return null;
+        if (!NoteValues.TryGetValue(type, out var value)) return $"<type>{type}</type> is not a note value";
+        int dots = element.Elements("dot").Count();
+        if (dots > 4) return $"{dots} dots are not read";
+        var written = value * new Rational((1L << (dots + 1)) - 1, 1L << dots);
+        if (element.Element("time-modification") is { } tm)
+        {
+            if (!long.TryParse(tm.Element("actual-notes")?.Value, out long actual) || !long.TryParse(tm.Element("normal-notes")?.Value, out long normal) || actual <= 0 || normal <= 0)
+                return "its <time-modification> needs whole numbers in actual-notes and normal-notes";
+            written *= new Rational(normal, actual);
+        }
+        return written == note.Length ? null : $"written {note.Type} ({written} quarter notes), duration {note.Length}";
     }
 
     private List<RawMeasure> raw = [];
@@ -208,9 +304,10 @@ public sealed class MusicXmlScore
         return result;
     }
 
-    private static (Rational, string) TimeSignature(XElement time)
+    // Senza misura has no bar length: such bars are not checked (and the agent's score is refused, see CheckWritten).
+    private static (Rational?, string) TimeSignature(XElement time)
     {
-        if (time.Element("senza-misura") is not null) return (default, "senza misura");
+        if (time.Element("senza-misura") is not null) return (null, "senza misura");
         var beats = time.Elements("beats").ToList();
         var types = time.Elements("beat-type").ToList();
         if (beats.Count == 0 || beats.Count != types.Count) throw new McpException("A <time> element needs beats and beat-type.");

@@ -84,9 +84,11 @@ public static class HomrReader
         if (EngineProblem(engine) is { } problem) return Nothing(imagePath, sha, engine, problem);
 
         await OneAtATime.WaitAsync(token).ConfigureAwait(false);
-        var folder = Directory.CreateTempSubdirectory("axicultus-homr-");
+        DirectoryInfo? folder = null;
         try
         {
+            // Inside the try: if the folder cannot be made, the turn is still given back.
+            folder = Directory.CreateTempSubdirectory("axicultus-homr-");
             // homr writes its result and a teaser picture beside the picture it reads: it gets a copy in a folder of its own.
             string copy = Path.Combine(folder.FullName, "in" + Path.GetExtension(imagePath).ToLowerInvariant());
             await File.WriteAllBytesAsync(copy, bytes, token).ConfigureAwait(false);
@@ -99,7 +101,12 @@ public static class HomrReader
             string output = Path.ChangeExtension(copy, ".musicxml");
             if (exit != 0 || !File.Exists(output))
                 return Nothing(imagePath, sha, engine, $"homr could not read the picture (exit code {exit}): {Tail(error)}", seconds);
-            var score = MusicXmlScore.Read(output);
+            MusicXmlScore score;
+            try { score = MusicXmlScore.Read(output); }
+            catch (Exception ex) when (ex is ModelContextProtocol.McpException or System.Xml.XmlException or InvalidDataException or OverflowException)
+            {
+                return Nothing(imagePath, sha, engine, $"homr wrote a MusicXML that cannot be read: {ex.Message}", seconds);
+            }
             var reading = new ScoreReading(imagePath, sha, engine, seconds, false, score.Measures.Count,
                 score.Measures.Where(m => m.BeatsDiffer == true).Select(m => m.Index).ToList(), score.Measures, null) { Score = score };
             Cache[key] = reading;
@@ -108,7 +115,7 @@ public static class HomrReader
         finally
         {
             OneAtATime.Release();
-            DeleteFolder(folder.FullName);
+            if (folder is not null) DeleteFolder(folder.FullName);
         }
     }
 

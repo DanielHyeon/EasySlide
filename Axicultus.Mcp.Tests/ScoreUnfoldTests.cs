@@ -50,6 +50,133 @@ public class ScoreUnfoldTests
         Assert.Equal("1 2 1 2 1 3", Bars(Unfold(xml)));
     }
 
+    /// <summary>Adds endings: each (first bar, last bar, numbers, whether it ends with a repeat sign).</summary>
+    private static string WithEndings(string xml, params (int First, int Last, string Numbers, bool Repeat)[] endings)
+    {
+        foreach (var (first, last, numbers, repeat) in endings)
+        {
+            xml = Scores.Mark(xml, first, Scores.Ending(numbers, "start", "left"));
+            xml = Scores.Mark(xml, last, repeat
+                ? $"<barline location=\"right\"><ending number=\"{numbers}\" type=\"stop\"/><repeat direction=\"backward\"/></barline>"
+                : Scores.Ending(numbers, "discontinue", "right"), atEnd: true);
+        }
+        return xml;
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void NEndingsEachWithItsOwnRepeatSignAreSungOnePassEach(int n)
+    {
+        // A hymn of n verses engraved with n endings: bar 1 the body with n lines, bar k+1 ending k with line k and a
+        // repeat sign (the last ending without), bar n+2 after them with line 1.
+        string xml = WithEndings(Song(n + 2), [.. Enumerable.Range(1, n).Select(k => (k + 1, k + 1, k.ToString(), k < n))]);
+        xml = Scores.Sing(xml, 1, [.. Enumerable.Range(1, n)]);
+        for (int k = 1; k <= n; k++) xml = Scores.Sing(xml, k + 1, k);
+        xml = Scores.Sing(xml, n + 2, 1);
+        var unfolded = Unfold(xml);
+        Assert.Equal(string.Join(" ", Enumerable.Range(1, n).SelectMany(k => new[] { 1, k + 1 }).Append(n + 2)), Bars(unfolded));
+        Assert.Equal([.. Enumerable.Range(1, n).SelectMany(k => new[] { $"{k}-1", $"{k}-{k + 1}" }), "1-" + (n + 2)], LyricsOf(unfolded));
+        Assert.Empty(unfolded.Warnings);
+    }
+
+    [Fact]
+    public void EndingsTwoBarsLongEachWithItsOwnRepeatSign()
+    {
+        // Body bars 1-2, ending 1 bars 3-4, ending 2 bars 5-6 (each with a repeat sign), ending 3 bars 7-8, bar 9 after.
+        string xml = WithEndings(Song(9), (3, 4, "1", true), (5, 6, "2", true), (7, 8, "3", false));
+        foreach (int bar in new[] { 1, 2 }) xml = Scores.Sing(xml, bar, 1, 2, 3);
+        xml = Scores.Sing(Scores.Sing(Scores.Sing(Scores.Sing(xml, 3, 1), 4, 1), 5, 2), 6, 2);
+        xml = Scores.Sing(Scores.Sing(Scores.Sing(xml, 7, 3), 8, 3), 9, 1);
+        var unfolded = Unfold(xml);
+        Assert.Equal("1 2 3 4 1 2 5 6 1 2 7 8 9", Bars(unfolded));
+        Assert.Equal(["1-1", "1-2", "1-3", "1-4", "2-1", "2-2", "2-5", "2-6", "3-1", "3-2", "3-7", "3-8", "1-9"], LyricsOf(unfolded));
+        // Two passes, ending 1 two bars long.
+        Assert.Equal("1 2 3 4 1 2 5 6", Bars(Unfold(WithEndings(Song(6), (3, 4, "1", true), (5, 5, "2", false)))));
+    }
+
+    [Fact]
+    public void EndingsOneTwoThenThreeShowLineKInPassK()
+    {
+        string xml = WithEndings(Song(3), (2, 2, "1, 2", true), (3, 3, "3", false));
+        xml = Scores.Sing(Scores.Sing(Scores.Sing(xml, 1, 1, 2, 3), 2, 1, 2), 3, 3);
+        var unfolded = Unfold(xml);
+        Assert.Equal("1 2 1 2 1 3", Bars(unfolded));
+        Assert.Equal(["1-1", "1-2", "2-1", "2-2", "3-1", "3-3"], LyricsOf(unfolded));
+    }
+
+    [Fact]
+    public void EndingsOneThenTwoAndThreeTakeTheSecondEndingTwice()
+    {
+        // The "2, 3" ending needs its repeat sign for pass 2; pass 3, the last, goes on past it.
+        string xml = WithEndings(Song(4), (2, 2, "1", true), (3, 3, "2, 3", true));
+        xml = Scores.Sing(Scores.Sing(Scores.Sing(Scores.Sing(xml, 1, 1, 2, 3), 2, 1), 3, 2, 3), 4, 1);
+        var unfolded = Unfold(xml);
+        Assert.Equal("1 2 1 3 1 3 4", Bars(unfolded));
+        Assert.Equal(["1-1", "1-2", "2-1", "2-3", "3-1", "3-3", "1-4"], LyricsOf(unfolded));
+        Assert.Empty(unfolded.Warnings);
+    }
+
+    [Fact]
+    public void APickupBeforeARepeatWithThreeEndingsIsSungOnce()
+    {
+        string xml = Scores.Xml("4/4", "*C4:q", "D4:w", "E4:w", "F4:w", "G4:w", "*A4:h.");
+        xml = WithEndings(Scores.Mark(xml, 2, Scores.ForwardRepeat), (3, 3, "1", true), (4, 4, "2", true), (5, 5, "3", false));
+        xml = Scores.Sing(Scores.Sing(Scores.Sing(Scores.Sing(Scores.Sing(xml, 1, 1), 2, 1, 2, 3), 3, 1), 4, 2), 5, 3);
+        var unfolded = Unfold(xml);
+        Assert.Equal("1 2 3 2 4 2 5 6", Bars(unfolded));
+        Assert.Equal(["1-1", "1-2", "1-3", "2-2", "2-4", "3-2", "3-5", null], LyricsOf(unfolded));
+        // Without the forward repeat sign the repeats go back to the beginning, pickup included.
+        Assert.Equal("1 2 3 1 2 3 4", Bars(Unfold(Scores.Mark(Scores.Xml("4/4", "*C4:q", "D4:w", "E4:w", "*F4:h."), 3, Scores.BackwardRepeat(), atEnd: true))));
+    }
+
+    [Fact]
+    public void ARepeatWithTimesIsSungThatManyTimes()
+    {
+        Assert.Equal("1 2 1 2 1 2 3", Bars(Unfold(Scores.Mark(Song(3), 2, Scores.BackwardRepeat(3), atEnd: true))));
+        // Times that agree with the endings change nothing.
+        string xml = Scores.Mark(WithEndings(Song(4), (3, 3, "3", false)), 2, Scores.Ending("1, 2", "start", "left"));
+        xml = Scores.Mark(xml, 2, "<barline location=\"right\"><ending number=\"1, 2\" type=\"stop\"/><repeat direction=\"backward\" times=\"3\"/></barline>", atEnd: true);
+        Assert.Equal("1 2 1 2 1 3 4", Bars(Unfold(xml)));
+    }
+
+    [Theory]
+    [InlineData("1|3", "no ending for pass 2")]
+    [InlineData("1|1", "ending 1 is written twice")]
+    [InlineData("1|2|3R", "the last pass")]
+    [InlineData("1|2N|3", "pass 2 has no repeat sign")]
+    [InlineData("1T2|2|3", "says 2 times")]
+    public void EndingsThatDoNotSaySurelyHowToSingAreRefusedAndAskForAnOrder(string endings, string why)
+    {
+        // Endings on bars 2, 3, ...: "R" forces a repeat sign on the last one, "N" leaves it off another, "T2" says times="2".
+        var marks = endings.Split('|');
+        string xml = Song(marks.Length + 2);
+        for (int k = 0; k < marks.Length; k++)
+        {
+            string numbers = marks[k].TrimEnd('R', 'N').Split('T')[0];
+            bool repeat = marks[k].EndsWith('R') || (k < marks.Length - 1 && !marks[k].EndsWith('N'));
+            string times = marks[k].Contains('T') ? $" times=\"{marks[k].Split('T')[1]}\"" : "";
+            xml = Scores.Mark(xml, k + 2, Scores.Ending(numbers, "start", "left"));
+            xml = Scores.Mark(xml, k + 2, repeat
+                ? $"<barline location=\"right\"><ending number=\"{numbers}\" type=\"stop\"/><repeat direction=\"backward\"{times}/></barline>"
+                : Scores.Ending(numbers, "discontinue", "right"), atEnd: true);
+        }
+        var error = Assert.Throws<McpException>(() => Unfold(xml));
+        Assert.StartsWith("The singing order cannot be worked out", error.Message);
+        Assert.Contains(why, error.Message);
+        Assert.Contains("give order", error.Message);
+    }
+
+    [Fact]
+    public void DaCapoAlFineFromAfterARepeatTakesTheLastEnding()
+    {
+        // |: 1 2 |1. 3 :|2. 4 Fine| 5 D.C. al Fine
+        string xml = WithEndings(Song(5), (3, 3, "1", true), (4, 4, "2", false));
+        xml = Scores.Mark(Scores.Mark(xml, 4, Scores.Words("Fine"), atEnd: true), 5, Scores.Words("D.C. al Fine"), atEnd: true);
+        Assert.Equal("1 2 3 1 2 4 5 1 2 4", Bars(Unfold(xml)));
+    }
+
     [Fact]
     public void DaCapoAlFineStopsAtFine()
     {
@@ -176,6 +303,17 @@ public class ScoreUnfoldTests
         Assert.Equal([0, 4], unfolded.VerseStarts);
         Assert.Equal(["2-1", null, null, "1-5", "1-1", null], LyricsOf(unfolded));
         Assert.Throws<McpException>(() => Unfold(xml, [new OrderPass("7-9")]));
+    }
+
+    [Fact]
+    public void AnOrderThatLeavesBarsOutSaysSoAndNamesThem()
+    {
+        var given = Unfold(Song(8), [new OrderPass("1-2"), new OrderPass("4"), new OrderPass("4"), new OrderPass("7")]);
+        Assert.True(given.OrderGiven);
+        Assert.Equal("bars 3, 5-6, 8", given.NeverSung);
+        var marks = Unfold(Scores.Mark(Song(4), 2, Scores.BackwardRepeat(), atEnd: true));
+        Assert.False(marks.OrderGiven);
+        Assert.Null(marks.NeverSung);
     }
 
     [Fact]

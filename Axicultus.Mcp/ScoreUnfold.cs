@@ -12,7 +12,13 @@ public sealed record OrderPass(string Bars, int? LyricLine = null);
 /// every bar with at most one lyric line. FoldedBars gives the folded measure number of each drawn bar, VerseStarts the
 /// drawn bar (0-based) where each verse pass begins, Order the passes drawn.</summary>
 public sealed record UnfoldedScore(XDocument Document, IReadOnlyList<string> FoldedBars, IReadOnlyList<int> VerseStarts,
-    IReadOnlyList<OrderPass> Order, IReadOnlyList<string> Warnings);
+    IReadOnlyList<OrderPass> Order, IReadOnlyList<string> Warnings)
+{
+    /// <summary>The order was the caller's, not read from the marks.</summary>
+    public bool OrderGiven { get; init; }
+    /// <summary>The folded bars the order never sings ("bars 3, 5-6"), or null when every bar is sung.</summary>
+    public string? NeverSung { get; init; }
+}
 
 /// <summary>Unfolds a folded score into singing order. Repeats (times, or as many passes as the endings ask), endings by
 /// pass number, D.C./D.S. (al Fine, al Coda; after the jump repeats are not taken and the last ending is), and verses:
@@ -104,8 +110,10 @@ public static class ScoreUnfold
             }
         }
         var document = Linear(score.Document, bars, played);
+        var never = Enumerable.Range(0, bars.Count).Except(played.Select(p => p.Bar)).Order().ToList();
         return new UnfoldedScore(document, played.Select(p => bars[p.Bar].Number).ToList(), verseStarts,
-            Passes(bars, played, verseStarts), warnings.Distinct().ToList());
+            Passes(bars, played, verseStarts), warnings.Distinct().ToList())
+        { OrderGiven = order is { Count: > 0 }, NeverSung = never.Count == 0 ? null : BarList(bars, never) };
     }
 
     private static Bar ReadBar(XElement measure, int index)
@@ -215,26 +223,50 @@ public static class ScoreUnfold
                 section.Blocks.Add(next);
                 section.FinalEnd = next.End;
             }
-            int endings = section.Blocks.Count == 0 ? 0 : section.Blocks.SelectMany(b => b.Numbers).Max();
-            section.Times = bars[i].Times ?? Math.Max(2, endings);
-            if (bars[i].Times is { } times && endings > times)
-                warnings.Add($"the repeat at bar {bars[i].Number} says {times} times but its endings go to {endings}: {times} passes drawn.");
-            if (section.Blocks.Count > 0)
-            {
-                var numbers = section.Blocks.SelectMany(b => b.Numbers).ToHashSet();
-                var missing = Enumerable.Range(1, section.Times).Where(n => !numbers.Contains(n)).ToList();
-                if (missing.Count > 0 && !(missing.Count == 1 && missing[0] == section.Times))
-                    warnings.Add($"the endings of the repeat at bar {bars[i].Number} do not match its {section.Times} passes (no ending for pass {string.Join(", ", missing)}).");
-            }
+            if (section.Blocks.Count == 0) section.Times = bars[i].Times ?? 2;
+            else CheckEndings(bars, section);
             sections.Add(section);
             start = section.FinalEnd + 1;
             i = section.FinalEnd;
         }
         foreach (var block in blocks.Where(b => !sections.Any(s => s.Blocks.Contains(b))))
-            throw new McpException($"The singing order cannot be worked out: ending {string.Join(", ", block.Numbers.Order())} at bar {bars[block.Start].Number} " +
-                "belongs to no repeat (no repeat sign goes back from it or from the ending before it). Correct the marks to match the picture, or give " +
-                "order, e.g. [{\"bars\":\"1-8\",\"lyricLine\":1},{\"bars\":\"1-5\",\"lyricLine\":2},{\"bars\":\"9-12\",\"lyricLine\":2}]. Nothing was made.");
+            throw Unclear($"{Name(bars, block)} belongs to no repeat (no repeat sign goes back from it or from the ending before it)");
         return sections;
+    }
+
+    private static string Name(List<Bar> bars, Block block) => $"ending {string.Join(", ", block.Numbers.Order())} at bar {bars[block.Start].Number}";
+
+    private static McpException Unclear(string why) => new($"The singing order cannot be worked out: {why}. Correct the marks to match the picture, or give " +
+        "order, e.g. [{\"bars\":\"1-8\",\"lyricLine\":1},{\"bars\":\"1-5\",\"lyricLine\":2},{\"bars\":\"9-12\",\"lyricLine\":2}]. Nothing was made.");
+
+    /// <summary>Sets the passes of a repeat with endings and refuses endings that do not say for sure how it is sung. Pass p
+    /// sings the body and the ending with number p; an ending sung before the last pass ends with a repeat sign (back to the
+    /// body for the next pass), one sung only in the last pass does not. Every pass has its ending, except that the last pass
+    /// may have none (it goes on after the endings). The passes: the repeat signs' times, else the highest ending number.</summary>
+    private static void CheckEndings(List<Bar> bars, Section section)
+    {
+        string at = $"the repeat at bar {bars[section.End].Number}";
+        var numbers = section.Blocks.SelectMany(b => b.Numbers).ToList();
+        int endings = numbers.Max();
+        int? said = Enumerable.Range(section.Start, section.FinalEnd - section.Start + 1).Select(k => bars[k].Times).Max();
+        section.Times = said ?? Math.Max(2, endings);
+        if (numbers.GroupBy(n => n).FirstOrDefault(g => g.Count() > 1) is { } twice)
+            throw Unclear($"ending {twice.Key} is written twice in the endings of {at}");
+        if (said is { } times && times < endings)
+            throw Unclear($"{at} says {times} times but its endings go to {endings}");
+        var missing = Enumerable.Range(1, section.Times).Where(n => !numbers.Contains(n)).ToList();
+        if (missing.Count > 0 && !(missing.Count == 1 && missing[0] == section.Times))
+            throw Unclear($"{at} has {section.Times} passes and no ending for pass {string.Join(", ", missing)}");
+        foreach (var block in section.Blocks)
+        {
+            if (Enumerable.Range(block.Start, block.End - block.Start).FirstOrDefault(k => bars[k].Backward, -1) is int inside and >= 0)
+                throw Unclear($"{Name(bars, block)} has a repeat sign at bar {bars[inside].Number}, before its end");
+            bool back = bars[block.End].Backward;
+            if (!back && block.Numbers.Where(n => n < section.Times).Order().FirstOrDefault() is int early and > 0)
+                throw Unclear($"{Name(bars, block)}: pass {early} has no repeat sign to go back for pass {early + 1}");
+            if (back && block.Numbers.All(n => n >= section.Times))
+                throw Unclear($"{Name(bars, block)} ends with a repeat sign, but it is sung only in the last pass ({section.Times})");
+        }
     }
 
     private sealed record JumpPlan(int? From, int To, bool AlFine, int? ToCoda, int? Coda, string Kind);
@@ -318,7 +350,8 @@ public static class ScoreUnfold
             played.Add((pos, Line(bars[pos], section is { PassLines: true } ? pass : verse, warnings)));
             if (jumped && jump.AlFine && bars[pos].Fine) return;
             if (jumped && jump.ToCoda == pos) { pos = jump.Coda!.Value; continue; }
-            if (!jumped && section is not null && pos == section.End && pass < section.Times)
+            // Back at the repeat sign that ends this pass: the first one, or that of the ending this pass took.
+            if (!jumped && section is not null && bars[pos].Backward && pass < section.Times)
             {
                 passes[section] = pass + 1;
                 pos = section.Start;
