@@ -182,6 +182,8 @@ internal static partial class Program
         ["a079kept"] = A079Kept, // (the next run, with -KeepState)
         ["a086"] = A086Phase,
         ["a086b"] = A086Kept,
+        ["onair"] = OnAirPhase,
+        ["onairkill"] = OnAirKillPhase, // (alone: it ends this process)
     };
 
     [STAThread]
@@ -367,6 +369,7 @@ internal static partial class Program
             Log("INFO", "main window still visible after Close (pending save path)");
             await Idle(4000);
         }
+        if (phases.Contains("onair")) AfterOnAirClose();
     }
 
     private static void Summary(string where)

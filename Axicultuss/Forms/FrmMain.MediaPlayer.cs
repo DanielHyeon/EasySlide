@@ -292,6 +292,7 @@ public partial class FrmMain
             if (_mediaPlayerWindow == null || _mediaPlayerWindow.IsDisposed)
             {
                 _mediaPlayerWindow = new FrmLaunchMediaPlayer();
+                WatchOnAir(_mediaPlayerWindow);
 
                 // Double click closes it
                 _mediaPlayerWindow.DoubleClick += (s, e) =>

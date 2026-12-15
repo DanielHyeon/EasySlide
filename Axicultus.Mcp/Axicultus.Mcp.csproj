@@ -6,12 +6,18 @@
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net11.0</TargetFramework>
+    <!-- -windows: the score tools (a089 package 2) draw through Axicultus.ScoreEditor, a WPF library. -->
+    <TargetFramework>net11.0-windows7.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Axicultus.Mcp</RootNamespace>
     <AssemblyName>Axicultus.Mcp</AssemblyName>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- WPF imaging only: pictures in an answer are scaled down (PictureAnswer). -->
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Axicultus.Mcp.Tests" />

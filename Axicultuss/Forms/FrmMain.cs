@@ -58,6 +58,7 @@ public partial class FrmMain : Form
         ApplyMenuText();
         FormClosed += Form1_FormClosed;
         WatchFirstShown();
+        WatchOnAir();
 
         _keyboardHandler = new KeyboardActionHandler(this);
         _globalShortcuts = new GlobalShortcutRouter(

@@ -8,7 +8,21 @@ namespace Axicultus;
 internal sealed class LiveShowState
 {
 	// The show is on (the show window, or PowerPoint's slide show, on the output display).
-	public bool Running;
+	public bool Running
+	{
+		get => _running;
+		set
+		{
+			if (_running == value) return;
+			_running = value;
+			RunningChanged?.Invoke(this, EventArgs.Empty);
+		}
+	}
+
+	private bool _running;
+
+	// Running changed (a089: the main window holds the on-air mark while the show is on).
+	public event EventHandler RunningChanged;
 
 	// The worship list item the output shows (1-based; 0 before the first item or for an item from elsewhere).
 	public int StartPresAt;

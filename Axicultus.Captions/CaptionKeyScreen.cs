@@ -78,8 +78,27 @@ public sealed class CaptionKeyScreen : IDisposable
     /// <summary><see cref="Problem"/> changed. Raised on the UI thread.</summary>
     public event EventHandler? Changed;
 
+    /// <summary>Whether the window is up: the captions go to the keyer, so the app is on air (a089 on-air mark).</summary>
+    public bool Shown => Window != null;
+
+    /// <summary><see cref="Shown"/> changed. Raised on the UI thread.</summary>
+    public event EventHandler? ShownChanged;
+
     /// <summary>The window while it is shown (a test and the harness look at it).</summary>
-    internal CaptionKeyWindow? Window { get; private set; }
+    internal CaptionKeyWindow? Window
+    {
+        get => _window;
+        private set
+        {
+            bool was = _window != null;
+            _window = value;
+            if (was == (value != null)) return;
+            try { ShownChanged?.Invoke(this, EventArgs.Empty); }
+            catch (Exception error) { Log("tell the key screen is shown", error); }
+        }
+    }
+
+    private CaptionKeyWindow? _window;
 
     /// <summary>How many windows were made (a test counts the tries).</summary>
     internal int WindowsMade { get; private set; }

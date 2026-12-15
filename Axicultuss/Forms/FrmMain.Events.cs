@@ -387,6 +387,7 @@ public partial class FrmMain : Form
             WriteDebugLog(failed ? "=== FORM CLOSED (a closing step failed: logged above) ===" : "=== FORM CLOSED SUCCESSFULLY ===");
         }
         EndCaptions(); // the camera captions (FrmMain.Captions.cs), after the work above (first at a session's end)
+        EndOnAirMark(); // a089: after every output has gone
     }
 
     //private void tabControlSource_Resize(object sender, EventArgs e)

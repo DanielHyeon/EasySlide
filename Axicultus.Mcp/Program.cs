@@ -27,8 +27,12 @@ builder.Logging.ClearProviders();
 builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
 builder.Services.AddSingleton(new DataRoot(folder, machineSettings: !given));
 builder.Services.AddSingleton<JobStore>();
-builder.Services.AddSingleton<IShrinkRefit, ShrinkRefitUnavailable>();
-builder.Services.AddMcpServer().WithStdioServerTransport().WithTools<ReadTools>(ReadTools.Json).WithTools<WriteTools>(ReadTools.Json);
+builder.Services.AddSingleton<PowerPointHost>();
+builder.Services.AddSingleton<IShrinkRefit, PowerPointRefit>();
+builder.Services.AddMcpServer().WithStdioServerTransport().WithTools<ReadTools>(ReadTools.Json).WithTools<WriteTools>(ReadTools.Json).WithTools<RenderTools>(ReadTools.Json);
 Console.Error.WriteLine($"Axicultus.Mcp: working folder {folder}");
-await builder.Build().RunAsync();
+var host = builder.Build();
+var powerPoint = host.Services.GetRequiredService<PowerPointHost>();
+await host.RunAsync(); // (disposes the services)
+powerPoint.WaitIdle(TimeSpan.FromSeconds(90)); // a PowerPoint the server started has ended before the server does
 return 0;

@@ -465,6 +465,8 @@ public partial class FrmMain : ICaptionCommands
                 MediaMonitor(Axicultus.Util.DisplayInfo.GetDisplays(), Gf.ListFormat.MediaOutputMonitorName, Axicultus.Util.DisplayInfo.Output, Gf.Monitors.Wide), LiveShow?.LiveMediaArea),
             (action, error) => WriteDebugLogThrottled("captions: " + action, error), line => WriteDebugLog("captions: " + line));
         FollowPolls(host, _keyScreen);
+        _keyScreen.ShownChanged += OnAirMayChange; // a089: the key screen is on air
+        SyncOnAirMark();
         // a068: the ATEM media pool destination, through the camera switch's output once it is made (StartAtem)
         _atemPool = new CaptionAtemPool(session, (action, error) => WriteDebugLogThrottled("captions: " + action, error)) { Output = _atem?.Stills };
         host.AtemPool = _atemPool;

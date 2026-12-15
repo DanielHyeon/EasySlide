@@ -134,6 +134,9 @@ pwsh -NoProfile -File tools\AxicultussHarness\Run-Harness.ps1 -Phases smoke -Nam
 | `chordswitch` | `smoke`의 기다림 뒤 **쇼를 띄워** 송출 중 코드 표시를 바꿔도 보던 줄에 머무는지 본다(a071, `ChordSwitchPhase.cs`). 사본의 곡 DB(쓰는 폴더)에서 코드가 있는 곡을 먼저, 없으면 다른 곡을 120곡까지 미리보기로 열어 코드를 켠 장 수와 끈 장 수가 다르고 둘 다 4장 이상인 첫 곡을 고르고(`99.chordswitch-pick`, 잰 장 수는 로그에), 그 곡으로 예배 순서 `99.chordswitch`를 사본 안에 만들어 송출 칸에 올려 `GoLive(true)`로 쇼를 시작한 뒤 3장으로 넘기고 미리보기는 2장으로 둔다. 쇼 창의 코드 토글(N 키의 `ToggleShowNotations`)과 서식 패널의 코드 단추(목록 서식이면 `Def_Notations`, 항목 서식이면 `Ind_Notations`)를 각각 켜고 끄면서, 바꿀 때마다 장 수가 바뀌는지(쇼 키는 송출 화면, 서식 단추는 송출 화면·송출 칸·미리보기 모두), 송출 화면·송출 칸·미리보기가 바꾸기 전 처음 보이던 줄이 든 장에 있는지, 되돌리면 원래 장(3장, 2장)인지 본다. 서식 단추는 사본의 예배 순서(항목 서식이면 사본의 곡 DB)에 저장했다가 되돌린다. 사본 설정이 듀얼 모니터가 아니면 `SKIPPED`. 쇼는 어느 경우에도 단계 끝에서 끈다 |
 | `liveview` | 라이브 보기(a062~a077: 항목 설정 패널, 다음 항목 줄, 썸네일 줄, 시편 119편의 속도, 송출 기준 그림). a078(`A078Checks.cs`, `[A078]` 줄): 미리보기 항목의 가사 영역을 잠깐 빼서 그리기를 일부러 실패시키고, 작은 그림이 스스로 다시 그려지는지, 늘 실패하면 세 번만 시도하고 바탕색으로 남는지(로그도 한 번), 썸네일도 세 번씩 시도하고 항목을 다시 고르면 그려지는지, 동영상에 썸네일과 작은 그림이 없는지. a079(`A079Checks.cs`, `[A079]` 줄): 열의 순서와 접고 펴는 아이콘의 자리, 송출 그림 숨기기·펼치기(단추 자리, 목록 높이, 열 번 눌러도 안 밀리는지, 창 높이를 바꿨을 때, 기다리는 맞춤, 저장할 높이, 자막 탭), **쇼를 띄워** 앞 스크린이 그대로인지와 참조 알림 단추가 알림의 시간을 따르는지(숨겼을 때, 자막 탭 아래), 다음 항목 줄이 패널 안과 라이브 아래를 오갈 때 송출 단추의 자리, 그리고 `gallery`와 같은 큰 그림 검사 |
 
+| `onair` | 송출 표식(a089 2.9, `OnAirPhase.cs`): `smoke`의 기다림 뒤 표식(`Local\Axicultus.ShowOnAir`)이 없는지, `captionshow`의 글 행만 있는 `여름성경`으로 **쇼를 띄워** 있는지, 쇼를 끄면 없는지, 본창을 닫은 뒤 없는지. 듀얼 모니터 사본만(아니면 `SKIPPED`). `[ONAIR] PASS`/`FAIL` 줄 |
+| `onairkill` | 혼자 돌린다. 쇼를 띄워 표식이 있는지 본 뒤, 화면 보호기 설정을 되돌리고 앱의 PowerPoint를 닫아(60초 안에 없어져야 한다) 드라이버 자신을 `Process.Kill`로 끝낸다. 드라이버 종료 코드는 -1이다. 실행 뒤 `pwsh -NoProfile -Command "$m=$null; if ([Threading.Mutex]::TryOpenExisting('Local\Axicultus.ShowOnAir',[ref]$m)) { $m.Dispose(); 'MARK PRESENT'; exit 1 } else { 'mark absent' }"`가 `mark absent`를 찍어야 한다 |
+
 `Run-Harness.ps1`은 드라이버가 도는 동안 화면이 꺼지지 않게 한다(`SetThreadExecutionState`, 끝나면 되돌림).
 
 ## 드라이버
