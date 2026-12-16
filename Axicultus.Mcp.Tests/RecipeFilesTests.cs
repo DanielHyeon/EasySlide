@@ -157,6 +157,32 @@ public sealed class RecipeFilesTests
         Assert.DoesNotContain("에이전트가 아는 원제를 스스로 써 넣지 않는다", sunday);
     }
 
+    // The operator (2026-12-16): point slides start with 첫째, 둘째, 셋째 as the hand-made ones do, not with the
+    // manuscript's "1. "; 행 정 is a known news category, and news under ▣중보 are not made into slides.
+    [Fact]
+    public void TheSundayRecipeWritesPointsAsOrdinalsAndLeavesIntercessionNewsOut()
+    {
+        string sunday = File.ReadAllText(Path.Combine(RepoRecipes(), "01.주일예배.md"));
+        var lines = sunday.Split('\n');
+        string[] ordinals = ["첫째", "둘째", "셋째", "넷째", "다섯째", "여섯째", "일곱째", "여덟째", "아홉째", "열째"];
+        Assert.All(ordinals.Select((o, i) => $"{i + 1} `{o}, `"), o => Assert.Contains(o, sunday));
+        // The worked point call writes the slide's text: an ordinal, not the manuscript's number; keepWords stays.
+        string call = Assert.Single(lines, l => l.TrimStart().StartsWith("- 대지: `{\"op\": \"set_text\"", StringComparison.Ordinal));
+        string text = Regex.Match(call, "\"paragraphs\": \\[\"([^\"]*)\"").Groups[1].Value;
+        Assert.StartsWith("첫째, ", text);
+        Assert.False(char.IsDigit(text[0]), text);
+        Assert.Contains("\"keepWords\": true", call);
+        // The rule "carried over as written" names its one exception, so the two do not contradict.
+        Assert.Contains("`첫째, `", Assert.Single(lines, l => l.StartsWith("- **글은 받은 그대로 옮긴다.**", StringComparison.Ordinal)));
+
+        // News categories: 행 정 is known (the worked row asks nothing about it); 중 보 is never a slide's category.
+        Assert.Contains("`기 도`와 `행 정`", sunday);
+        Assert.DoesNotContain("확인 필요", Assert.Single(lines, l => l.Contains("| `▣행정` |", StringComparison.Ordinal)));
+        Assert.DoesNotContain("`중 보`", sunday);
+        Assert.Contains("\"넣지 않음 (중보)\"", Assert.Single(lines, l => l.Contains("| `▣중보` |", StringComparison.Ordinal)));
+        Assert.Contains("새 소식 장이 여덟 장", sunday);
+    }
+
     [Fact]
     public void TheRehearsalCopyAllowsExactlyTheFilesEachRecipeNamesInItsSection3()
     {
