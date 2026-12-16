@@ -63,6 +63,11 @@ public static class ScoreLayout
     /// over), and 16 of the 341 it kept are over. At 17 points a line of four bars holds about 14 sung quarter or eighth notes.</summary>
     public const double NoteTenths = 30, DurationTenths = 1, LyricShare = 0.35, BarlineTenths = 20, FirstLineTenths = 50, LastLineTenths = 60;
 
+    /// <summary>The room for a big verse number before the first line of each verse pass (when numbered): the frame of
+    /// <see cref="ScoreDeck.NumberRoomSpaces"/> staff spaces (60 tenths) narrows that line by 60 of the 667 tenths a line
+    /// of the page has, which is this much of <see cref="ScoreLyrics.LineTenths"/>.</summary>
+    public const double NumberRoomTenths = 65;
+
     /// <summary>The width of a note or rest of <paramref name="length"/> quarter notes with syllable <paramref name="text"/>.</summary>
     public static double Tenths(Rational length, string? text, int lyricSize) =>
         NoteTenths + DurationTenths * Math.Log2(4.0 * length.N / length.D) + (text is null ? 0 : LyricShare * ScoreLyrics.Room(text, lyricSize));
@@ -73,9 +78,10 @@ public static class ScoreLayout
     }
 
     /// <summary>The plan for the drawn (unfolded) bars; verseStarts the first bar of each verse pass; lineTenths the
-    /// width of a line (<see cref="ScoreLyrics.LineTenths"/>, less to draw tighter).</summary>
+    /// width of a line (<see cref="ScoreLyrics.LineTenths"/>, less to draw tighter); numbered: each pass's first line
+    /// leaves <see cref="NumberRoomTenths"/> for its big verse number.</summary>
     public static SlidePlan Plan(IReadOnlyList<ScoreMeasure> measures, IReadOnlyList<int> verseStarts, int lyricSize = ScoreLyrics.DefaultSize,
-        double lineTenths = ScoreLyrics.LineTenths, int linesPerSlide = LinesPerSlide, PlanFixes? fixes = null)
+        double lineTenths = ScoreLyrics.LineTenths, int linesPerSlide = LinesPerSlide, PlanFixes? fixes = null, bool numbered = false)
     {
         fixes ??= PlanFixes.None;
         var unsplit = new List<Spot>();
@@ -102,7 +108,7 @@ public static class ScoreLayout
                     + (i > 0 && tokens[i].Bar != tokens[i - 1].Bar ? BarlineTenths : 0);
             bool first = from == 0, last = to == measures.Count;
             double W(int a, int b) => prefix[b] - prefix[a] - (a < tokens.Count && a > 0 && tokens[a].Bar != tokens[a - 1].Bar ? BarlineTenths : 0)
-                + (first && a == 0 ? FirstLineTenths : 0) + (last && b == tokens.Count ? LastLineTenths : 0);
+                + (first && a == 0 ? FirstLineTenths : 0) + (numbered && a == 0 ? NumberRoomTenths : 0) + (last && b == tokens.Count ? LastLineTenths : 0);
 
             // The place a line starts after syllable s (sung[k]) when the next one is sung[k + 1]; -1 when there is none.
             var moved = new Dictionary<int, string>();

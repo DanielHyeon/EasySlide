@@ -183,6 +183,58 @@ public sealed class RecipeFilesTests
         Assert.Contains("새 소식 장이 여덟 장", sunday);
     }
 
+    // The operator's answers of 2026-12-16 to the gallery's remaining questions.
+    [Fact]
+    public void TheSundayRecipeFollowsTheOperatorsGalleryAnswers()
+    {
+        string sunday = File.ReadAllText(Path.Combine(RepoRecipes(), "01.주일예배.md"));
+        string wednesday = File.ReadAllText(Path.Combine(RepoRecipes(), "03.수요예배.md"));
+        var lines = sunday.Split('\n');
+
+        // A hymn with several files: the one _PPTX.pptx is used without asking, in both recipes that pick hymns.
+        foreach (string recipe in new[] { sunday, wednesday })
+        {
+            Assert.Contains("`_PPTX.pptx`로 끝나는 것이 꼭 하나면", recipe);
+            Assert.DoesNotContain("\"제안\"으로 표시한다", recipe);
+        }
+
+        // A verse is one slide, two only below 62.5%, split by duplicating the slide itself, the later slides first.
+        Assert.Contains("`fontScale`이 62500보다 작으면", sunday);
+        Assert.Contains("\"두 장으로 나눔 (한 장이면 글자 n%)\"", sunday);
+        Assert.Contains("{\"op\": \"duplicate_slide\", \"slide\": s, \"after\": s}", sunday);
+        Assert.Contains("번호가 큰 장부터", sunday);
+
+        // 일시: only when the part says when, and it is no longer listed as something to check.
+        string ruleB = Assert.Single(lines, l => l.TrimStart().StartsWith("- b. ", StringComparison.Ordinal));
+        Assert.Contains("시간이나 일자가 있는 경우", ruleB);
+        Assert.Contains("`오전 10:30`", ruleB);
+        Assert.DoesNotContain("일시:", Assert.Single(lines, l => l.StartsWith("- \"확인 필요\"로 적은 것", StringComparison.Ordinal)));
+
+        // The closing slide follows the bulletin's verse: changed, not only noted.
+        Assert.DoesNotContain("맺음 장은 바꾸지 않는다", sunday);
+        Assert.DoesNotContain("맺음", Assert.Single(lines, l => l.StartsWith("- \"참고\":", StringComparison.Ordinal)));
+        Assert.Contains("\"shapeId\": 3, \"paragraphs\": [[{\"text\": \" \", \"likeRun\": 0}, {\"text\": \"『교회가 평안하여", sunday);
+        Assert.Contains("{\"text\": \"\\n\\n[행 9:31]\", \"likeRun\": 4}", sunday);
+        Assert.Contains("짐작해 맞추지 않고 표에 적어 묻는다", sunday);
+
+        // The 3부 card's original title is searched on the web, never written from memory or invented: an original found is
+        // written with its source, a Korean song's title is translated and marked as such.
+        Assert.Contains("구글에서 찾아서 넣어", sunday);
+        Assert.Contains("원제가 있으면 원제로 넣고, 한국곡이면 번역해서 넣어", sunday);
+        Assert.Contains("**원제를 찾았으면**", sunday);
+        Assert.Contains("**한국 곡이면**", sunday);
+        Assert.Contains("\"번역 (한국 곡, 원제 없음)\"", sunday);
+        Assert.Contains("`The Name Above Every Name`", sunday);
+        Assert.DoesNotContain("외국어 원제가 없는 한국 곡이면 지어내지 않는다", sunday);
+        Assert.DoesNotContain("제안 (확인 필요)", sunday);
+        Assert.Contains("주보의 이름(사람 이름)은 검색어에 넣지 않는다", sunday);
+
+        // A drawn song: the big title and the big verse numbers are in the answer, the small number is no longer shown.
+        Assert.Contains("- `titleSize`:", sunday);
+        Assert.Contains("- `verseNumbers`:", sunday);
+        Assert.DoesNotContain("번호는 장에도 그대로 보인다", sunday);
+    }
+
     [Fact]
     public void TheRehearsalCopyAllowsExactlyTheFilesEachRecipeNamesInItsSection3()
     {
