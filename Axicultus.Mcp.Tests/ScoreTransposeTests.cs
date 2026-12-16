@@ -58,6 +58,39 @@ public class ScoreTransposeTests
         Assert.Equal(folded, score.Document.ToString());
     }
 
+    private static string Harmony(string root, string bass)
+    {
+        static string Part(string name, string note) => $"<{name}><{name}-step>{note[0]}</{name}-step>" +
+            (note.Length > 1 ? $"<{name}-alter>{(note[1..] == "#" ? 1 : -1)}</{name}-alter>" : "") + $"</{name}>";
+        return $"<harmony>{Part("root", root)}<kind>major</kind>{Part("bass", bass)}</harmony>";
+    }
+
+    private static string Spelling(XElement harmony)
+    {
+        static string Note(XElement part, string name) => part.Element($"{name}-step")!.Value +
+            ((int?)part.Element($"{name}-alter") switch { 1 => "#", -1 => "b", 2 => "##", -2 => "bb", _ => "" });
+        return Note(harmony.Element("root")!, "root") + "/" + Note(harmony.Element("bass")!, "bass");
+    }
+
+    // A chord symbol in a moved pass: its bass keeps its place from the root on the line of fifths while that is one a
+    // chord has (from G flat to G sharp under C), else it is spelled as the same pitch within it; neither root nor bass
+    // gets a double sharp or flat. A pass not moved keeps the source's spelling, also a misspelled one (rehearsal 5, song
+    // 4: C#/F, its last refrain a half step up).
+    [Theory]
+    [InlineData(3, "C#", "F", "D/F#")]   // the bass misspelled in the source (E# meant): not D/Gb
+    [InlineData(3, "A", "C#", "Bb/D")]   // spelled well: moved as before
+    [InlineData(3, "D", "A#", "Eb/B")]   // an augmented fifth in the bass stays one: not Eb/Cb
+    [InlineData(3, "C", "Gb", "Db/G")]   // a diminished fifth that would need a double flat: not Db/Abb
+    [InlineData(4, "Ab", "C", "A/C#")]   // the root would be B double flat
+    public void AChordSymbolsBassInAMovedPassIsSpelledFromItsRoot(int fifths, string root, string bass, string moved)
+    {
+        string xml = Scores.Mark(Scores.Xml("4/4", "A4:w").Replace("<fifths>0</fifths>", $"<fifths>{fifths}</fifths>"), 1, Harmony(root, bass));
+        var unfolded = ScoreUnfold.Unfold(Scores.Parse(xml), [new OrderPass("1", 1), new OrderPass("1", 1, 1)]);
+        var measures = Measures(unfolded);
+        Assert.Equal($"{root}/{bass}", Spelling(measures[0].Element("harmony")!));
+        Assert.Equal(moved, Spelling(measures[1].Element("harmony")!));
+    }
+
     // Down: A major down a half step is A flat major (four flats); a flat key up becomes a sharp one where that is shorter.
     [Theory]
     [InlineData(3, 1, -2)]

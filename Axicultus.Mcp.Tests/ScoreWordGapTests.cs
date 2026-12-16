@@ -81,10 +81,11 @@ public class ScoreWordGapTests
         Assert.Equal("1.235", voice.Element("Segment")!.Element("leadingSpace")!.Value);
     }
 
-    private static async Task<ScoreDeckResult> Draw(TempFolder folder, string name, string xml, int? wordGap, string look)
+    // wordPull: scoreWordPull, 0 unless a test is about how the pull and the gap meet.
+    private static async Task<ScoreDeckResult> Draw(TempFolder folder, string name, string xml, int wordGap, string look, int wordPull = 0)
     {
         var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, name)).FullName);
-        if (wordGap is { } gap) folder.File(Path.Combine(name, @"Admin\Mcp\service-prep.json"), $$"""{ "scoreWordGap": {{gap}} }""");
+        folder.File(Path.Combine(name, @"Admin\Mcp\service-prep.json"), $$"""{ "scoreWordGap": {{wordGap}}, "scoreWordPull": {{wordPull}} }""");
         var answer = await new ScoreTools(root, Scores.Jobs(root)).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx", look: look);
         return JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)answer.Content[0]).Text, ReadTools.Json)!;
     }
@@ -116,6 +117,15 @@ public class ScoreWordGapTests
 
         foreach (string look in new[] { "hymn", "modern" })
             Assert.Equal(Lines(on), Lines(await Draw(folder, "on-" + look, xml, 55, look)));
+
+        // The default word pull leaves the rule as it is (it is measured before the pull, which only widens the space between
+        // words): the same lines changed, the space drawn at least the setting.
+        var pulled = await Draw(folder, "on-pulled", xml, 55, ScoreLook.PlainName, ScoreLyrics.DefaultWordPull);
+        Assert.True(pulled.LyricDrawing.SmallestGapBetweenWordsEm >= 0.55 - 0.02, $"{pulled.LyricDrawing.SmallestGapBetweenWordsEm}");
+        Assert.InRange(pulled.LyricDrawing.LargestMoveEm, 0, 0.15);
+        Assert.Equal(on.WordGap, pulled.WordGap);
+        Assert.Equal(Lines(on), Lines(pulled));
+        Assert.DoesNotContain(pulled.Warnings, w => w.Contains("scoreWordGap"));
     }
 
     // A line whose words are already apart is left as it is.

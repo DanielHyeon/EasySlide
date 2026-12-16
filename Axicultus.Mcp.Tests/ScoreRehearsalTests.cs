@@ -439,4 +439,43 @@ public class ScoreRehearsalDrawnTests
         Assert.Contains("<boxAutoSize>0</boxAutoSize>", reader.ReadToEnd());
         Assert.DoesNotContain(warnings, w => w.Contains("frame of its own"));
     }
+
+    // Chord symbols on every beat of a bar's rest (rehearsal 5, song 4: A E7 D/F# E/G#): MuseScore's own least space
+    // between neighbours, 0.5 staff spaces, ran D/F# and E/G# together; they keep half an em of their face apart.
+    [MuseScoreFact]
+    public async Task NeighbouringChordSymbolsKeepHalfAnEmApart()
+    {
+        using var folder = new TempFolder();
+        string xml = Scores.Words(Scores.Xml("4/4", "r:w", "C5:q C5:q C5:q C5:q"), "우 리 에 게");
+        static string Chord(string root, string kind, string? bass, int offset) => $"<harmony><root><root-step>{root}</root-step></root><kind>{kind}</kind>" +
+            (bass is null ? "" : $"<bass><bass-step>{bass}</bass-step><bass-alter>1</bass-alter></bass>") + $"<offset>{offset}</offset></harmony>";
+        // After the bar's attributes (the divisions the offsets count in), before its rest.
+        var document = XDocument.Parse(xml.Replace(Scores.DocType, ""));
+        document.Descendants("measure").First().Element("note")!.AddBeforeSelf(
+            new[] { Chord("A", "major", null, 0), Chord("E", "dominant", null, 4), Chord("D", "major", "F", 8), Chord("E", "major", "G", 12) }.Select(XElement.Parse));
+        var unfolded = ScoreUnfold.Unfold(MusicXmlScore.Parse(document));
+        var drawn = MusicXmlScore.Parse(unfolded.Document);
+        var engine = Axicultus.ScoreEditor.MuseScoreEngine.Find()!;
+        var (_, layout, _, _) = await ScoreDeck.FitAsync(engine, unfolded, drawn, 17, 13, Directory.CreateDirectory(Path.Combine(folder.Path, "work")).FullName, default);
+
+        var svg = XDocument.Load(layout.Svgs[0]).Root!;
+        var staff = svg.Descendants().Where(e => (string?)e.Attribute("class") == "StaffLines").Select(ScoreLyrics.Box).OfType<System.Windows.Rect>()
+            .Select(r => Math.Round(r.Top, 3)).Distinct().Order().Take(2).ToList();
+        double space = staff[1] - staff[0];
+        Assert.InRange(space, 1, 100);
+        double chordPoints;
+        using (var zip = System.IO.Compression.ZipFile.OpenRead(layout.Mscz))
+        using (var reader = new StreamReader(zip.Entries.First(e => e.FullName.EndsWith(".mss")).Open()))
+            chordPoints = double.Parse(XDocument.Load(reader).Root!.Element("Style")!.Element("chordSymbolAFontSize")!.Value, System.Globalization.CultureInfo.InvariantCulture);
+        double em = chordPoints / 5 * space;
+        // Each glyph is a path of its own: A (1), E7 (2), D/F# (4), E/G# (4).
+        var glyphs = svg.Descendants().Where(e => (string?)e.Attribute("class") == "Harmony").Select(ScoreLyrics.Box).OfType<System.Windows.Rect>().OrderBy(r => r.Left).ToList();
+        Assert.Equal(11, glyphs.Count);
+        int[] ends = [0, 2, 6, 10];
+        for (int i = 0; i + 1 < ends.Length; i++)
+        {
+            double gap = glyphs[ends[i] + 1].Left - glyphs[ends[i]].Right;
+            Assert.True(gap >= 0.45 * em, $"chord symbols {i + 1} and {i + 2}: {gap / em:0.00} em apart (em {em:0.0}; {string.Join(" ", glyphs.Select(g => $"{g.Left:0}-{g.Right:0}/{g.Top:0}"))})");
+        }
+    }
 }

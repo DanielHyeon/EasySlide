@@ -232,7 +232,7 @@ public class ScoreLookTests(Xunit.Abstractions.ITestOutputHelper output)
             output.WriteLine($"{song} {look.Name}: {deck.LyricDrawing.Face}, letters {deck.LyricDrawing.SmallestGapEm} em apart (plain {plain.LyricDrawing.SmallestGapEm}), halos {deck.LyricDrawing.SmallestGapBetweenHalosEm}; {deck.LyricDrawing.Note}");
             Assert.Equal(look.Name, deck.Look!.Name);
             Assert.Equal(setting is null ? "argument look" : "setting scoreLook", deck.Look.From);
-            // Letters only: the same slides, lines, warnings and syllables, each where plain put it (no word pull).
+            // Letters only: the same slides, lines, warnings and syllables (both with the default word pull).
             Assert.Equal(plain.Slides.Count, deck.Slides.Count);
             Assert.Equal(JsonSerializer.Serialize(plain.Lines), JsonSerializer.Serialize(deck.Lines));
             Assert.Equal(plain.Warnings, deck.Warnings);

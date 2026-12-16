@@ -185,11 +185,13 @@ public class ServerProcessTests(Xunit.Abstractions.ITestOutputHelper output)
                 Assert.False(named[name]["destructiveHint"]!.GetValue<bool>(), name);
             });
             Assert.True(named["download_fetch"]["openWorldHint"]!.GetValue<bool>());
-            // The descriptions tell of shrinkOnOverflow, scoreWordGap with its default and an order pass's transpose.
+            // The descriptions tell of shrinkOnOverflow, scoreWordGap and scoreWordPull with their defaults and an order pass's transpose.
             var described = tools.ToDictionary(t => t!["name"]!.GetValue<string>(), t => t!);
             string edit = described["pptx_edit"]!["description"]!.GetValue<string>(), deck = described["score_deck_create"]!["description"]!.GetValue<string>();
             Assert.Contains("shrinkOnOverflow", edit);
             Assert.Contains($"setting scoreWordGap (hundredths of an em from 0 to 100, default {ScoreLyrics.DefaultWordGap}, 0 off)", deck);
+            Assert.Contains($"setting scoreWordPull (hundredths of an em from 0 to 55, default {ScoreLyrics.DefaultWordPull}, 0 off)", deck);
+            Assert.Equal(15, ScoreLyrics.DefaultWordPull);
             var orderSchema = described["score_deck_create"]!["inputSchema"]!["properties"]!["order"]!;
             Assert.Contains("transpose", orderSchema["description"]!.GetValue<string>());
             Assert.Contains("\"transpose\"", orderSchema.ToJsonString()); // a property of each pass
