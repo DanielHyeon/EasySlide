@@ -209,7 +209,7 @@ public class ScorePhraseTests
         using var folder = new TempFolder();
         string xml = folder.File("phrases.musicxml", Scores.Words(Scores.Xml("4/4", ScoreToolsTests.Melody), "주님의 크신 은혜/ 우리 모두 구원받아// 영원토록 찬양"));
         var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
-        var answer = await new ScoreTools(root, Scores.Jobs(root)).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx");
+        var answer = await new ScoreTools(root, Scores.Jobs(root)).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx", look: ScoreLook.PlainName);
         var deck = JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)answer.Content[0]).Text, ReadTools.Json)!;
 
         Assert.Equal(new[] { new[] { "주님의 크신 은혜", "우리 모두 구원받아" }, new[] { "영원토록 찬양" } }, deck.Lines.Select(s => s.Lines.Select(l => l.Text).ToArray()).ToArray());

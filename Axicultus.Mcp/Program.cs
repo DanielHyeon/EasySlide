@@ -30,6 +30,7 @@ builder.Services.AddSingleton(new DataRoot(folder, machineSettings: !given));
 builder.Services.AddSingleton<JobStore>();
 builder.Services.AddSingleton(services => new PowerPointHost(services.GetRequiredService<DataRoot>()));
 builder.Services.AddSingleton<IShrinkRefit, PowerPointRefit>();
+builder.Services.AddSingleton<LookMemory>(); // the previous random look, for the server's life (ScoreTools is made per call)
 builder.Services.AddMcpServer().WithStdioServerTransport().WithTools<ReadTools>(ReadTools.Json).WithTools<WriteTools>(ReadTools.Json).WithTools<RenderTools>(ReadTools.Json).WithTools<ScoreTools>(ReadTools.Json).WithTools<WebTools>(ReadTools.Json);
 Console.Error.WriteLine($"Axicultus.Mcp: working folder {folder}");
 var host = builder.Build();

@@ -154,7 +154,7 @@ public class ScoreDeckDrawnTests
 
     private static async Task<ScoreDeckResult> Create(DataRoot root, string xml, ScoreTools? tools = null)
     {
-        var answer = await (tools ?? new ScoreTools(root, Scores.Jobs(root))).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx");
+        var answer = await (tools ?? new ScoreTools(root, Scores.Jobs(root))).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx", look: ScoreLook.PlainName); // staves counted by their dark rows
         return JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)answer.Content[0]).Text, ReadTools.Json)!;
     }
 

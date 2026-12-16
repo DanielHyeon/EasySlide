@@ -32,7 +32,7 @@ public sealed record ScoreLook(string Name, LookFace Lyrics, string LyricColor, 
 {
     public bool IsPlain => Name == PlainName;
 
-    public const string PlainName = "plain", Halo = "#FFFFFF";
+    public const string PlainName = "plain", RandomName = "random", Halo = "#FFFFFF";
 
     /// <summary>The faces of plain: the lyrics in Malgun Gothic Bold (drawn here), the title in Malgun Gothic as MuseScore
     /// draws it. A look's face this PC lacks falls back to these.</summary>
@@ -69,15 +69,17 @@ public sealed record ScoreLook(string Name, LookFace Lyrics, string LyricColor, 
     public const double MinVisibleGapEm = 0.03;
 
     /// <summary>Setting scoreLook in Admin\Mcp\service-prep.json, or the argument look of score_deck_create for one song
-    /// (it wins): plain (default), hymn or modern. An unknown name draws plain, with a warning.</summary>
-    public static (ScoreLook Look, string From) Choose(DataRoot root, string? argument, List<string> warnings)
+    /// (it wins): plain, hymn, modern or random. Without either, or with random, one of the three is picked at random
+    /// (operator 2026-12-16), never the previous random pick of <paramref name="memory"/>; From then says so and where it
+    /// came from. An unknown name draws plain, with a warning.</summary>
+    public static (ScoreLook Look, string From) Choose(DataRoot root, string? argument, List<string> warnings, Func<int, int> random, LookMemory memory)
     {
         string? name = string.IsNullOrWhiteSpace(argument) ? HomrReader.Setting(root, "scoreLook") : argument;
         string from = string.IsNullOrWhiteSpace(argument) ? name is null ? "default" : "setting scoreLook" : "argument look";
-        if (name is null) return (Plain, from);
+        if (name is null || string.Equals(name.Trim(), RandomName, StringComparison.OrdinalIgnoreCase)) return (memory.Pick(random), $"picked at random ({from})");
         var look = All.FirstOrDefault(l => string.Equals(l.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
         if (look is not null) return (look, from);
-        warnings.Add($"The look \"{name}\" ({from}) is not one of {string.Join(", ", All.Select(l => l.Name))}: the deck is drawn plain.");
+        warnings.Add($"The look \"{name}\" ({from}) is not one of {string.Join(", ", All.Select(l => l.Name).Append(RandomName))}: the deck is drawn plain.");
         return (Plain, from + " (unknown name, drawn plain)");
     }
 
@@ -230,6 +232,28 @@ public sealed record ScoreLook(string Name, LookFace Lyrics, string LyricColor, 
         if (paint.Look.TitleEdge is { } edge)
             context.DrawGeometry(null, new Pen(Brush(edge), 0.06 * box.Height) { LineJoin = PenLineJoin.Round }, shape);
         context.DrawGeometry(Brush(paint.Look.TitleFill), null, shape);
+    }
+}
+
+/// <summary>The previous random pick of a look, so that the next one differs (a service's songs one after another do not
+/// come out in the same look). The server keeps one for its life (a singleton service: the MCP SDK makes a ScoreTools for
+/// each call); a ScoreTools made without one has its own. A look named outright does not touch it.</summary>
+public sealed class LookMemory
+{
+    private readonly Lock _gate = new();
+    private string? _previous;
+
+    /// <summary>One of <see cref="ScoreLook.All"/> but the previous pick, by <paramref name="random"/> (a number from 0 up
+    /// to, not including, its argument).</summary>
+    internal ScoreLook Pick(Func<int, int> random)
+    {
+        lock (_gate)
+        {
+            var choices = ScoreLook.All.Where(l => l.Name != _previous).ToList();
+            var look = choices[((random(choices.Count) % choices.Count) + choices.Count) % choices.Count];
+            _previous = look.Name;
+            return look;
+        }
     }
 }
 

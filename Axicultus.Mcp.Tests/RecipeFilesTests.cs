@@ -126,7 +126,7 @@ public sealed class RecipeFilesTests
         }
         // The score answers' fields the Sunday recipe tells the agent to read: each is named there, as an answer writes it.
         string[] scoreFields = ["order", "orderFrom", "neverSung", "verses", "lines", "lyricLine", "warnings", "lyricDrawing", "size",
-                                "status", "differences", "reason", "measureCount", "notCompared"];
+                                "status", "differences", "reason", "measureCount", "notCompared", "look", "missingFaces", "note"];
         var sunday = Regex.Matches(File.ReadAllText(Path.Combine(RepoRecipes(), "01.주일예배.md")), "`([A-Za-z]+)`").Select(m => m.Groups[1].Value).ToHashSet();
         Assert.All(scoreFields, field =>
         {

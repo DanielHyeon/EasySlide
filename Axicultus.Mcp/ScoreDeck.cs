@@ -89,7 +89,7 @@ public static class ScoreDeck
 
     public static async Task<(ScoreDeckResult Result, IReadOnlyList<byte[]> Pictures)> CreateAsync(DataRoot root, string musicXmlPath, string fileName,
         string? job, IReadOnlyList<OrderPass>? order, string? backgroundName, Func<int, int> random, Func<MuseScoreEngine?> findEngine, CancellationToken token,
-        string? workParent = null, string? lookName = null)
+        string? workParent = null, string? lookName = null, LookMemory? looks = null)
     {
         CheckFileName(fileName);
         var score = CheckScore(musicXmlPath);
@@ -98,7 +98,7 @@ public static class ScoreDeck
         int wash = ScoreBackground.WashSetting(root);
         var background = ScoreBackground.Choose(root, backgroundName, random, warnings).Washed(wash);
         int lyricSize = ScoreLyrics.SizeSetting(root), wordPull = ScoreLyrics.WordPullSetting(root);
-        var (look, lookFrom) = ScoreLook.Choose(root, lookName, warnings);
+        var (look, lookFrom) = ScoreLook.Choose(root, lookName, warnings, random, looks ?? new LookMemory());
         var paint = look.IsPlain ? null : look.Resolve();
         if (paint is { Missing.Count: > 0 })
             warnings.Add($"The look {look.Name}: {string.Join("; ", paint.Missing)}; drawn in plain's face instead.");

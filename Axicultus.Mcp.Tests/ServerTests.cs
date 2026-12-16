@@ -92,7 +92,7 @@ public class ArgumentTests
 }
 
 /// <summary>The built server over standard input/output, as Claude starts it.</summary>
-public class ServerProcessTests
+public class ServerProcessTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static Process Start(params string[] args)
     {
@@ -200,5 +200,63 @@ public class ServerProcessTests
         }
         Assert.True(exited, "The server did not exit after its input closed.");
         Assert.Equal(0, process.ExitCode);
+    }
+
+    // The SDK makes a ScoreTools for each call: the real server's decks drawn one after another without a look (and no
+    // scoreLook setting) are each picked at random, never in the look of the deck before.
+    [MuseScoreFact]
+    public void TheRealServerNeverDrawsTwoDecksInARowInTheSameRandomLook()
+    {
+        using var folder = new TempFolder();
+        string root = Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName;
+        string xml = folder.File("melody.musicxml", Scores.Xml("4/4", ScoreToolsTests.Melody));
+        using var process = Start("--data-root", root);
+        process.ErrorDataReceived += (_, _) => { };
+        process.BeginErrorReadLine();
+        bool exited = false;
+        var looks = new List<string>();
+        try
+        {
+            JsonNode Send(int? id, string method, JsonObject? parameters = null)
+            {
+                var message = new JsonObject { ["jsonrpc"] = "2.0", ["method"] = method };
+                if (id is not null) message["id"] = id;
+                if (parameters is not null) message["params"] = parameters;
+                process.StandardInput.WriteLine(message.ToJsonString());
+                process.StandardInput.Flush();
+                if (id is null) return null!;
+                while (true) // a notification may come first
+                {
+                    var read = process.StandardOutput.ReadLineAsync();
+                    if (!read.Wait(TimeSpan.FromMinutes(3))) throw new Xunit.Sdk.XunitException($"No answer to {method} in 3 minutes.");
+                    var reply = JsonNode.Parse(read.Result ?? throw new Xunit.Sdk.XunitException("The server closed its output."))!;
+                    if (reply["id"]?.GetValue<int>() == id) return reply;
+                }
+            }
+
+            Send(1, "initialize", new JsonObject { ["protocolVersion"] = "2025-06-18", ["capabilities"] = new JsonObject(),
+                ["clientInfo"] = new JsonObject { ["name"] = "test", ["version"] = "1" } });
+            Send(null, "notifications/initialized");
+            for (int call = 0; call < 5; call++) // without the memory, 5 picks repeat one at least 80% of the time
+            {
+                var result = Send(10 + call, "tools/call", new JsonObject { ["name"] = "score_deck_create",
+                    ["arguments"] = new JsonObject { ["musicXmlPath"] = xml, ["fileName"] = "시험 곡 (C) 콘티.pptx" } })["result"]!;
+                string text = result["content"]![0]!["text"]!.GetValue<string>();
+                Assert.False(result["isError"]?.GetValue<bool>() ?? false, text);
+                var look = JsonNode.Parse(text)!["look"]!;
+                Assert.Equal("picked at random (default)", look["from"]!.GetValue<string>());
+                looks.Add(look["name"]!.GetValue<string>());
+            }
+        }
+        finally
+        {
+            process.StandardInput.Close();
+            exited = process.WaitForExit(30000);
+            if (!exited) process.Kill(entireProcessTree: true);
+        }
+        output.WriteLine("Looks drawn by the real server: " + string.Join(", ", looks));
+        Assert.All(looks, name => Assert.Contains(name, ScoreLook.All.Select(l => l.Name)));
+        Assert.All(looks.Zip(looks.Skip(1)), pair => Assert.NotEqual(pair.First, pair.Second));
+        Assert.True(exited, "The server did not exit after its input closed.");
     }
 }
