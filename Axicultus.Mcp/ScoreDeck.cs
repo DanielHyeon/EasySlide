@@ -16,6 +16,9 @@ public sealed record VerseLyrics(string Verse, int Syllables, string Text, IRead
 /// <summary>Verse pass Verse starts on this slide; a pass with nothing to draw has no entry (and a warning).</summary>
 public sealed record VerseSlide(int Verse, int Slide);
 
+/// <summary>A big verse number drawn left of the first line of the slide where verse pass Verse starts.</summary>
+public sealed record VerseNumber(int Verse, int Slide, string Number);
+
 /// <summary>A line of a slide: its lyrics and where it starts, e.g. "bar 7 (folded 7), 3/2 quarter notes in" for a line
 /// that starts inside the bar. LyricLine: the lyric line of the folded score it shows (a refrain written once shows line
 /// 1 in every verse pass); null when its bars show none.</summary>
@@ -45,6 +48,11 @@ public sealed record ScoreDeckResult(string Id, string Folder, string Pptx, stri
 
     /// <summary>The look the deck was drawn in (see <see cref="ScoreLook"/>).</summary>
     public LookUsed? Look { get; init; }
+
+    /// <summary>The size (points) the song's title was drawn at, null without a title (see <see cref="ScoreDeck.TitlePoints"/>);
+    /// the big verse numbers drawn, empty for a song of one verse pass.</summary>
+    public int? TitleSize { get; init; }
+    public IReadOnlyList<VerseNumber> VerseNumbers { get; init; } = [];
 }
 
 /// <summary>A stored deck: its manifest (deck.json) and which slide pictures this answer carries.</summary>
@@ -105,6 +113,7 @@ public static class ScoreDeck
         if (findEngine() is not { } engine)
             throw new McpException("MuseScore Studio 4 is needed to draw the score and is not on this PC (looked for AXICULTUS_MUSESCORE_EXE, " +
                 @"%LOCALAPPDATA%\Axicultus\Engines\MuseScore-4.6.5\bin\MuseScore4.exe and Program Files\MuseScore 4). Nothing was made.");
+        var numbers = TakeVerseNumbers(unfolded);
         var drawn = MusicXmlScore.Parse(unfolded.Document);
         // The work folder (in %TEMP%, or where a test says) goes in the finally below, whatever happens.
         var work = workParent is null ? Directory.CreateTempSubdirectory("axicultus-scoredeck-")
@@ -112,9 +121,12 @@ public static class ScoreDeck
         try
         {
             var (plan, layout, size, fixWarnings) = await FitAsync(engine, unfolded, drawn, lyricSize, ScoreLyrics.MinSizeSetting(root, lyricSize),
-                work.FullName, token).ConfigureAwait(false);
-            var (pages, lyrics, transparent) = await PicturesAsync(engine, layout, size, wordPull, drawn, token, paint).ConfigureAwait(false);
+                work.FullName, token, numbered: numbers is not null).ConfigureAwait(false);
+            var verseNumbers = numbers is null ? [] : plan.VerseSlides.Select(v => new VerseNumber(v.Verse, v.Slide, numbers[v.Verse - 1])).ToList();
+            var titleNotes = new List<string>();
+            var (pages, lyrics, transparent) = await PicturesAsync(engine, layout, size, wordPull, drawn, token, paint, verseNumbers, titleNotes).ConfigureAwait(false);
             warnings.AddRange(fixWarnings);
+            warnings.AddRange(titleNotes);
             warnings.AddRange(plan.Warnings);
             warnings.AddRange(lyrics.Problems);
             if (lyrics.Note is not null) warnings.Add(lyrics.Note);
@@ -158,12 +170,12 @@ public static class ScoreDeck
                     unfolded.Order, verses, Lyrics(drawn, unfolded.VerseStarts, unfolded.FoldedBars, score, unfolded.Played),
                     Lines(plan, unfolded.FoldedBars, unfolded.LyricLines, Line1Onsets(unfolded, drawn)), plan.Splits,
                     warnings, ScoreCheck.Describe(root, sourceSha) ?? ScoreCheck.None, MorePictures(id, slides.Count))
-                { OrderFrom = unfolded.OrderGiven ? OrderFromCaller : OrderFromMarks, NeverSung = unfolded.NeverSung, Look = lookUsed };
+                { OrderFrom = unfolded.OrderGiven ? OrderFromCaller : OrderFromMarks, NeverSung = unfolded.NeverSung, Look = lookUsed, TitleSize = layout.TitleSize, VerseNumbers = verseNumbers };
                 var manifest = new
                 {
                     result.Id, Created = DateTimeOffset.Now, result.Job, result.FileName, result.Title, Source = Path.GetFullPath(musicXmlPath),
                     SourceSha256 = sourceSha, result.Check, Unfolded = Path.GetFileName(unfoldedOut),
-                    result.Background, result.BackgroundNote, result.BackgroundWash, result.Look, result.LyricDrawing, result.FoldedMeasures, result.Measures, Slides = slides.Count,
+                    result.Background, result.BackgroundNote, result.BackgroundWash, result.Look, result.TitleSize, result.VerseNumbers, result.LyricDrawing, result.FoldedMeasures, result.Measures, Slides = slides.Count,
                     result.OrderFrom, result.NeverSung, result.Order, result.Verses,
                     result.Lines, result.PhraseSplits, result.Warnings
                 };
@@ -232,8 +244,12 @@ public static class ScoreDeck
     public const double HopelessWidth = 1.25;
 
     /// <summary>A layout of a plan: the drawn copy converted (Folder\render.mscz) with the style set, its SVG pages and the
-    /// systems on each. NotBold says why the lyrics cannot be drawn bold (null: they can, and are white in the mscz).</summary>
-    internal sealed record Layout(string Folder, string Mscz, string[] Svgs, int[] Systems, string? NotBold);
+    /// systems on each. NotBold says why the lyrics cannot be drawn bold (null: they can, and are white in the mscz).
+    /// TitleSize: the title's points (set by <see cref="FitAsync"/>, null without a title).</summary>
+    internal sealed record Layout(string Folder, string Mscz, string[] Svgs, int[] Systems, string? NotBold)
+    {
+        public int? TitleSize { get; init; }
+    }
 
     private const string WideRemedy = "mark a phrase end (<end-line/> in the <lyric> of a word's last syllable) inside this line where the picture " +
         "allows a break, so it is drawn as two lines; if the line is one long word, check its syllabic marks (begin, middle, end) against the picture.";
@@ -247,21 +263,33 @@ public static class ScoreDeck
     /// second starts the next slide. Only when a line has no place left to split (one word wider than a line) or a slide of
     /// one line is too tall is the lyric size lowered, a point at a time, down to minSize; beyond that, or after
     /// <see cref="MaxLayouts"/> layouts, nothing is made and the refusal names the line and what the caller can do.</summary>
+    /// <remarks>The title is drawn at <see cref="TitlePoints"/>; it is made smaller, <see cref="TitleStep"/> points at a
+    /// time down to MuseScore's own <see cref="MuseScoreTitlePoints"/>, while it touches what is drawn beside or below it,
+    /// or while slide 1 cannot hold its lines with it, before anything else is changed. numbered: each verse pass's first
+    /// line gets the room for its big number (<see cref="NumberRoomSpaces"/>).</remarks>
     internal static async Task<(SlidePlan Plan, Layout Layout, int Size, List<string> Warnings)> FitAsync(MuseScoreEngine engine, UnfoldedScore unfolded,
-        MusicXmlScore drawn, int lyricSize, int minSize, string work, CancellationToken token)
+        MusicXmlScore drawn, int lyricSize, int minSize, string work, CancellationToken token, bool numbered = false)
     {
         var folded = unfolded.FoldedBars;
         var pieces = new Dictionary<Spot, int>();
         var newSlide = new HashSet<Spot>();
         var splitFrom = new Dictionary<Spot, (string Named, Spot? End)>();
         var lowered = new List<string>();
-        int size = lyricSize;
+        int size = lyricSize, titleSize = TitlePoints;
+        var titleLowered = new List<string>();
         bool compact = true;
         string? titleNote = null;
         var root = unfolded.Document.Root!;
-        bool title = root.Element("work")?.Element("work-title") is not null || root.Element("movement-title") is not null
-                     || root.Element("identification")?.Element("creator") is not null;
-        SlidePlan Plan(int at) => ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts, at, fixes: new PlanFixes(pieces, newSlide));
+        bool named = root.Element("work")?.Element("work-title") is not null || root.Element("movement-title") is not null;
+        bool title = named || root.Element("identification")?.Element("creator") is not null;
+        SlidePlan Plan(int at) => ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts, at, fixes: new PlanFixes(pieces, newSlide), numbered: numbered);
+        bool LowerTitle(string why)
+        {
+            if (!named || titleSize <= MuseScoreTitlePoints) return false;
+            titleLowered.Add($"at {titleSize} points {why}");
+            titleSize = Math.Max(MuseScoreTitlePoints, titleSize - TitleStep);
+            return true;
+        }
         string Where(SlidePlan p, int l) => $"slide {p.Lines[l].Slide}, {Named(p, l, folded)}";
         McpException Refusal(string problem, string remedy) => new($"{problem}, at lyric size {size}" +
             $"{(size < lyricSize ? $" (lowered from scoreLyricSize {lyricSize}: {string.Join("; ", lowered)})" : "")}; scoreLyricSizeMin is {minSize}. " +
@@ -271,11 +299,19 @@ public static class ScoreDeck
         for (int attempt = 1; ; attempt++)
         {
             var plan = Plan(size);
-            var layout = await LayoutAsync(engine, unfolded.Document, plan, size, drawn, Path.Combine(work, $"layout-{attempt}"), token, compact).ConfigureAwait(false);
+            var layout = await LayoutAsync(engine, unfolded.Document, plan, size, drawn, Path.Combine(work, $"layout-{attempt}"), token, compact,
+                titleSize, numbered ? plan.VerseSlides.Select(v => v.Slide).ToList() : null).ConfigureAwait(false);
+            layout = layout with { TitleSize = named ? titleSize : null };
             // The title on one line with the credits in the top of slide 1 must touch neither the first line (high notes,
-            // chord symbols) nor the credits: else it gets its own frame, as MuseScore makes it, and that layout is made instead.
+            // chord symbols) nor the credits: else it is made smaller and, at MuseScore's own size, gets its own frame, as
+            // MuseScore makes it, and that layout is made instead.
             if (compact && title && layout.Svgs.Length > 0 && ScoreLyrics.TitleClash(layout.Svgs[0]) is { } clash)
             {
+                if (LowerTitle($"it would touch what is drawn beside or below it ({clash})"))
+                {
+                    if (attempt >= MaxLayouts) throw Refusal("MuseScore could not draw the deck as planned", WideRemedy);
+                    continue;
+                }
                 compact = false;
                 titleNote = $"The song's title is drawn in a frame of its own above slide 1's first line: on one line with the credits in the " +
                     $"top of the slide it would touch what is drawn there ({clash}).";
@@ -283,8 +319,16 @@ public static class ScoreDeck
                 continue;
             }
             if (Agrees(plan, layout.Systems))
-                return (plan, layout, size, [.. titleNote is null ? [] : new[] { titleNote }, .. Changes(plan, splitFrom, newSlide, folded, title, size, lyricSize, minSize, lowered)]);
+                return (plan, layout, size, [.. titleLowered.Count == 0 ? [] : new[] { $"The song's title is drawn at {titleSize} points, not {TitlePoints}: {string.Join("; ", titleLowered)}." },
+                    .. titleNote is null ? [] : new[] { titleNote }, .. Changes(plan, splitFrom, newSlide, folded, title, size, lyricSize, minSize, lowered)]);
             var faults = Diagnose(plan, drawn, layout, size);
+            // Slide 1 too tall for its lines: a smaller title first ("the first slide holds two lines too").
+            if (faults.Any(f => !f.Wide && plan.Lines[f.Line].Slide == 1)
+                && LowerTitle($"slide 1 would not hold its {plan.Lines.Count(l => l.Slide == 1)} lines"))
+            {
+                if (attempt >= MaxLayouts) throw Refusal("MuseScore could not draw the deck as planned", TallRemedy);
+                continue;
+            }
             (int Line, string Problem, string Remedy, bool Wide)? stuck = null;
             foreach (var (wide, l) in faults)
             {
@@ -315,7 +359,7 @@ public static class ScoreDeck
                     "differs is not known", WideRemedy, false);
             if (stuck is { } s)
             {
-                double? atFloor = s.Wide ? ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts, minSize, fixes: new PlanFixes(pieces, newSlide)).Lines
+                double? atFloor = s.Wide ? Plan(minSize).Lines
                     .FirstOrDefault(x => x.Start == plan.Lines[s.Line].Start)?.Width : null;
                 if (size <= minSize || atFloor > HopelessWidth * ScoreLyrics.LineTenths) throw Refusal(s.Problem, s.Remedy);
                 lowered.Add($"at size {size}, {s.Problem}");
@@ -397,9 +441,10 @@ public static class ScoreDeck
     }
 
     /// <summary>The layout of a plan: the render copy as MusicXML, converted to MuseScore's own format with page and bar
-    /// numbers turned off and the lyric style set (white lyrics when they are to be drawn bold), and its pages as SVG.</summary>
+    /// numbers turned off and the lyric style set (white lyrics when they are to be drawn bold), the title at titleSize
+    /// points and the room for a big verse number before the first line of each of numberSlides, and its pages as SVG.</summary>
     internal static async Task<Layout> LayoutAsync(MuseScoreEngine engine, XDocument unfolded, SlidePlan plan, int lyricSize, MusicXmlScore drawn,
-        string folder, CancellationToken token, bool compactTitle = true)
+        string folder, CancellationToken token, bool compactTitle = true, int titleSize = TitlePoints, IReadOnlyCollection<int>? numberSlides = null)
     {
         Directory.CreateDirectory(folder);
         string xml = Path.Combine(folder, "render.musicxml");
@@ -407,12 +452,13 @@ public static class ScoreDeck
         string mscz = Path.Combine(folder, "render.mscz");
         await engine.ConvertAsync(xml, mscz, token).ConfigureAwait(false);
         EndBeams(mscz);
+        if (numberSlides is { Count: > 0 }) NumberRoom(mscz, numberSlides);
         bool compact = compactTitle && CompactTitle(mscz);
         int staves = unfolded.Root!.Elements("part").First().Descendants("staves").Select(s => int.TryParse(s.Value, out int n) ? n : 1).DefaultIfEmpty(1).Max();
         string? notBold = ScoreLyrics.Unpaired(drawn) is { } unpaired ? $"which syllable is under which note is not certain: {unpaired}"
             : ScoreLyrics.BoldFace() is null ? $"this PC has no {ScoreLyrics.Family} Bold font" : null;
         // The colour of the lyrics changes nothing of the layout.
-        SetStyle(mscz, lyricSize, whiteLyrics: notBold is null);
+        SetStyle(mscz, lyricSize, whiteLyrics: notBold is null, titleSize: titleSize);
         Task<string[]> Export(string name) => engine.ExportSvgAsync(mscz, Directory.CreateDirectory(Path.Combine(folder, name)).FullName, token);
         var svgs = await Export("svg").ConfigureAwait(false);
         if (compact && plan.Lines.Count > 0)
@@ -453,9 +499,24 @@ public static class ScoreDeck
     /// <summary>The pictures of a layout: one PNG per page with the lyrics drawn again in Malgun Gothic Bold (see
     /// <see cref="ScoreLyrics"/>). Should that fail, the pages are drawn again with MuseScore's own (regular) lyrics. With a
     /// look, MuseScore draws the title, the credits and the chord symbols in marker colours (see <see cref="ScoreLook.MarkerStyle"/>);
-    /// the pages are made transparent, then those and the lyrics are drawn again in the look (Transparent: true).</summary>
+    /// the pages are made transparent, then those and the lyrics are drawn again in the look (Transparent: true). Then the
+    /// big verse numbers are drawn (<see cref="ScoreLook.DrawNumbers"/>); what the answer must say of the title (a look's
+    /// title narrowed) goes to notes.</summary>
     internal static async Task<(string[] Pages, LyricDrawing Lyrics, bool Transparent)> PicturesAsync(MuseScoreEngine engine, Layout layout, int lyricSize, int wordPull,
-        MusicXmlScore drawn, CancellationToken token, LookPaint? look = null)
+        MusicXmlScore drawn, CancellationToken token, LookPaint? look = null, IReadOnlyList<VerseNumber>? numbers = null, List<string>? notes = null)
+    {
+        var (pages, lyrics, transparent) = await LyricPicturesAsync(engine, layout, lyricSize, wordPull, drawn, token, look, notes).ConfigureAwait(false);
+        if (numbers is { Count: > 0 })
+            ScoreLyrics.OnSta(() =>
+            {
+                ScoreLook.DrawNumbers(pages, layout.Svgs, numbers, transparent ? look : null);
+                return 0;
+            });
+        return (pages, lyrics, transparent);
+    }
+
+    private static async Task<(string[] Pages, LyricDrawing Lyrics, bool Transparent)> LyricPicturesAsync(MuseScoreEngine engine, Layout layout, int lyricSize, int wordPull,
+        MusicXmlScore drawn, CancellationToken token, LookPaint? look, List<string>? notes)
     {
         string why;
         if (layout.NotBold is null && look is not null && ScoreLyrics.BoldFace() is { } lookBold)
@@ -467,17 +528,21 @@ public static class ScoreDeck
             if (looked.Length == layout.Svgs.Length && marked.Length == looked.Length)
             {
                 string? title = ScoreLook.TitleText(layout.Mscz);
-                ScoreLyrics.OnSta(() =>
+                var narrowed = ScoreLyrics.OnSta(() =>
                 {
+                    string? note = null;
                     for (int i = 0; i < looked.Length; i++)
                     {
                         ScoreBackground.MakeTransparent(looked[i]);
-                        ScoreLook.Paint(looked[i], marked[i], title, look);
+                        note ??= ScoreLook.Paint(looked[i], marked[i], title, look);
                     }
-                    return 0;
+                    return note;
                 });
                 if (ScoreLyrics.Draw(looked, layout.Svgs, ScoreLyrics.Texts(drawn), lyricSize, $"{ScoreLyrics.Family} Bold ({Path.GetFileName(lookBold)})", wordPull, look) is { } drawing)
+                {
+                    if (narrowed is not null) notes?.Add(narrowed);
                     return (looked, drawing, true);
+                }
             }
             SetStyle(layout.Mscz, lyricSize, whiteLyrics: true, ScoreLook.MarkerStyle(reset: true));
         }
@@ -517,6 +582,59 @@ public static class ScoreDeck
 
     /// <summary>SVG units (1/360 inch) a frame unit of height moves the first system (measured: 1.75 mm).</summary>
     public const double TitleFrameUnit = 24.8;
+
+    /// <summary>The title's size in points, as the hymn decks' title line (operator 2026-12-16, "제목을 더 크게"): in hymns
+    /// 115, 309 and 621 a Hangul letter of the title is 35 of the slide's 720 pixels tall without its edge (51 with it),
+    /// 0.049 of the slide; Malgun Gothic's Hangul is 0.93 em tall, so at 34 points (57.6 pixels of em on the 1080 pixel
+    /// slide) it is 53.8 pixels, 0.050. MuseScore's own title is <see cref="MuseScoreTitlePoints"/>; the title is made
+    /// smaller by <see cref="TitleStep"/> at a time down to that (see <see cref="FitAsync"/>).</summary>
+    public const int TitlePoints = 34, MuseScoreTitlePoints = 22, TitleStep = 6;
+
+    /// <summary>The room before the first line of each verse's first slide for its big number, in staff spaces: a horizontal
+    /// frame (HBox) of this width before that line's first bar (MuseScore 4.6.5 then starts the staff, its clef and key
+    /// signature after it: measured, 6 spaces move the staff 468 SVG units, 158 pixels of the 1920 pixel slide). The same in
+    /// every look (<see cref="ScoreLayout.NumberRoomTenths"/>).</summary>
+    public const double NumberRoomSpaces = 6;
+
+    /// <summary>Puts the room for the big verse numbers (<see cref="NumberRoomSpaces"/>) before the first bar of each of the
+    /// slides (pages, from 1) given. True when a frame was put in.</summary>
+    internal static bool NumberRoom(string mscz, IReadOnlyCollection<int> slides) => EditScore(mscz, score =>
+    {
+        var measures = score.Descendants("Staff").FirstOrDefault(s => s.Elements("Measure").Any())?.Elements("Measure").ToList();
+        if (measures is null) return false;
+        // A page's first bar is the first one or the one after a page break.
+        var pageStarts = measures.Where((m, i) => i == 0 || measures[i - 1].Descendants("LayoutBreak").Any(b => (string?)b.Element("subtype") == "page")).ToList();
+        var starts = slides.Distinct().Where(s => s >= 1 && s <= pageStarts.Count).Select(s => pageStarts[s - 1]).ToList();
+        foreach (var measure in starts)
+            measure.AddBeforeSelf(new XElement("HBox", new XElement("width", NumberRoomSpaces.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        return starts.Count > 0;
+    });
+
+    private static readonly Regex VersePrefix = new(@"^\s*(\d+)\.\s*(\S.*)$", RegexOptions.CultureInvariant);
+
+    /// <summary>The number of each verse pass of a song of more than one pass (null for one pass: no big number), and takes
+    /// the small number written before a pass's first syllable ("1. 기") out of the unfolded score: it is drawn once, big
+    /// (<see cref="ScoreLook.DrawNumbers"/>). A pass without one is numbered by its place.</summary>
+    internal static IReadOnlyList<string>? TakeVerseNumbers(UnfoldedScore unfolded)
+    {
+        if (unfolded.VerseStarts.Count < 2) return null;
+        var measures = unfolded.Document.Root!.Elements("part").First().Elements("measure").ToList();
+        var numbers = new List<string>();
+        for (int v = 0; v < unfolded.VerseStarts.Count; v++)
+        {
+            int from = unfolded.VerseStarts[v], to = v + 1 < unfolded.VerseStarts.Count ? unfolded.VerseStarts[v + 1] : measures.Count;
+            var text = measures.Skip(from).Take(Math.Max(0, to - from)).Elements("note").Where(n => n.Element("chord") is null)
+                .Select(n => n.Elements("lyric").Elements("text").FirstOrDefault(t => t.Value.Length > 0)).FirstOrDefault(t => t is not null);
+            string number = (v + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (text is not null && VersePrefix.Match(text.Value) is { Success: true } match)
+            {
+                number = match.Groups[1].Value;
+                text.Value = match.Groups[2].Value;
+            }
+            numbers.Add(number);
+        }
+        return numbers;
+    }
 
     /// <summary>Makes the title frame MuseScore made from the score's title and creators take no more height than the top
     /// of the page takes on the other slides: auto-size off, <paramref name="height"/>, the title and the credits on one
@@ -619,9 +737,10 @@ public static class ScoreDeck
         [("measureSpacing", "1.2"), ("barNoteDistance", "0.8"), ("noteBarDistance", "1"), ("enableIndentationOnFirstSystem", "0")];
 
     /// <summary>The style inside the .mscz: page and bar numbers off, the <see cref="Spacing"/>, the lyric style of
-    /// <see cref="ScoreLyrics.Style"/>.</summary>
-    internal static void SetStyle(string mscz, int lyricSize, bool whiteLyrics, IEnumerable<XElement>? colours = null)
+    /// <see cref="ScoreLyrics.Style"/>, and the title's size when given.</summary>
+    internal static void SetStyle(string mscz, int lyricSize, bool whiteLyrics, IEnumerable<XElement>? colours = null, int? titleSize = null)
     {
+        if (titleSize is { } points) colours = (colours ?? []).Append(new XElement("titleFontSize", points));
         using var zip = ZipFile.Open(mscz, ZipArchiveMode.Update);
         var entry = zip.Entries.FirstOrDefault(e => e.FullName.EndsWith(".mss", StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidDataException("MuseScore wrote no style into the converted score.");
