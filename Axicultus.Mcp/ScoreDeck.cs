@@ -288,7 +288,8 @@ public static class ScoreDeck
     /// or while slide 1 cannot hold its lines with it, before anything else is changed. numbered: each verse pass's first
     /// line gets the room for its big number (<see cref="NumberRoomSpaces"/>).
     /// wordGap (setting scoreWordGap, hundredths of an em; 0: off): once a layout is as planned, the space between words is
-    /// measured on it (<see cref="ScoreLyrics.WordGaps"/>); each word start nearer the word before it than that is given the
+    /// measured on it (<see cref="ScoreLyrics.WordGaps"/>; before the word pull, which only widens the space between words,
+    /// and in plain's face, the same for every look); each word start nearer the word before it than that is given the
     /// room it lacks before its note (<see cref="WordRoom"/>; the plan counts it, so a line that no longer fits is split at
     /// a word boundary as any other), and the deck is laid out again, until every gap is wide enough. Syllables stay under
     /// their notes. Should the layouts run out, or the plan need a smaller lyric size, the last layout that was as planned is
@@ -851,8 +852,18 @@ public static class ScoreDeck
     public static readonly IReadOnlyList<(string Name, string Value)> Spacing =
         [("measureSpacing", "1.2"), ("barNoteDistance", "0.8"), ("noteBarDistance", "1"), ("enableIndentationOnFirstSystem", "0")];
 
-    /// <summary>The style inside the .mscz: page and bar numbers off, the <see cref="Spacing"/>, the lyric style of
-    /// <see cref="ScoreLyrics.Style"/>, and the title's size when given.</summary>
+    /// <summary>The least space between two neighbouring chord symbols, in em of their face. MuseScore keeps 0.5 staff
+    /// spaces (harmonyHarmonyDistance), about a quarter of an em at the size the converter writes (9 points, 1.8 staff
+    /// spaces): D/F♯ and E/G♯ on neighbouring beats then read as one. MuseScore widens the bar for the space, over notes
+    /// and over a bar's rest alike, and each symbol stays over its beat.</summary>
+    public const double ChordGapEm = 0.5;
+
+    // A staff space is 5 points at the size MuseScore scales the chord symbols from (they follow the staff space).
+    private const double PointsPerStaffSpace = 5;
+
+    /// <summary>The style inside the .mscz: page and bar numbers off, the <see cref="Spacing"/>, the space between chord
+    /// symbols (<see cref="ChordGapEm"/>), the lyric style of <see cref="ScoreLyrics.Style"/>, and the title's size when
+    /// given.</summary>
     internal static void SetStyle(string mscz, int lyricSize, bool whiteLyrics, IEnumerable<XElement>? colours = null, int? titleSize = null)
     {
         if (titleSize is { } points) colours = (colours ?? []).Append(new XElement("titleFontSize", points));
@@ -862,7 +873,11 @@ public static class ScoreDeck
         XDocument style;
         using (var stream = entry.Open()) style = XDocument.Load(stream);
         var settings = style.Root?.Element("Style") ?? throw new InvalidDataException("The converted score's style has no <Style>.");
-        foreach (var value in Hidden.Select(name => new XElement(name, "0")).Concat(Spacing.Select(s => new XElement(s.Name, s.Value)))
+        double chordPoints = double.TryParse(settings.Element("chordSymbolAFontSize")?.Value, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out double read) && read > 0 ? read : 9;
+        var chordGap = new XElement("harmonyHarmonyDistance",
+            Math.Round(ChordGapEm * chordPoints / PointsPerStaffSpace, 2).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        foreach (var value in Hidden.Select(name => new XElement(name, "0")).Concat(Spacing.Select(s => new XElement(s.Name, s.Value))).Append(chordGap)
                      .Concat(ScoreLyrics.Style(lyricSize, whiteLyrics)).Concat(colours ?? []))
         {
             settings.Elements(value.Name).Remove();

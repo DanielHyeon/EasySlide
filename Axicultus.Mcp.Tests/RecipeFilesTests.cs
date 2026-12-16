@@ -226,10 +226,15 @@ public sealed class RecipeFilesTests
         Assert.Contains("{ \"bars\": \"13-21\", \"lyricLine\": 1, \"transpose\": 1 }", sunday);
         Assert.Contains("\"마지막 후렴 반음 올림 (A → B♭)\"", sunday);
         Assert.Contains("MusicXML에 적는 것이다(`transpose`가 아니다)", sunday);
+        // Passes in different keys: the table names the key change in words, the keys from the answer's order.
+        Assert.Contains("구간들의 `key`가 모두 같지 않으면 그린 차례에 조가 바뀌는 곳을 운영자가 읽는 말로 적는다", sunday);
 
-        // The space between words is the operator's setting, and it can add slides.
-        Assert.Contains("`scoreLyricSize`, `scoreLyricSizeMin`, `scoreWordGap`은 에이전트가 바꾸지 않는다", sunday);
+        // The space between words and the word pull are the operator's settings; the gap can add slides, and only a changed
+        // slide count or a warning is told to the operator, not the lines it changed.
+        Assert.Contains("`scoreLyricSize`, `scoreLyricSizeMin`, `scoreWordGap`, `scoreWordPull`은 에이전트가 바꾸지 않는다", sunday);
         Assert.Contains("음표가 촘촘한 곡은 장이 늘 수 있다", sunday);
+        Assert.Contains("그 줄 수(`linesChanged`)는 운영자에게 알릴 것이 아니다", sunday);
+        Assert.Contains("기본으로 글자 크기의 15%만큼 그 낱말 가운데로 모인다(설정 `scoreWordPull`, 0이면 모으지 않는다)", sunday);
 
         // The 3부 card's original title is searched on the web, never written from memory or invented: an original found is
         // written with its source, a Korean song's title is translated and marked as such.

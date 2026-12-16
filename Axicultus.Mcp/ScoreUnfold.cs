@@ -493,18 +493,34 @@ public static class ScoreUnfold
     }
 
     /// <summary>A step and alter moved by steps on the line of fifths.</summary>
-    private static (char Step, int Alter) Moved(char step, int alter, int fifths)
+    private static (char Step, int Alter) Moved(char step, int alter, int fifths) => Spelled(FifthSteps.IndexOf(step) + 7 * alter + fifths);
+
+    /// <summary>A place on the line of fifths (F = 0, C = 1, B♭ = -1) as step and alter.</summary>
+    private static (char Step, int Alter) Spelled(int at)
     {
-        int at = FifthSteps.IndexOf(step) + 7 * alter + fifths;
         int index = (at % 7 + 7) % 7;
         return (FifthSteps[index], (at - index) / 7);
     }
+
+    /// <summary>The same pitch class without a double sharp or flat: twelve places along the line of fifths.</summary>
+    private static int Single(int at)
+    {
+        while (Spelled(at).Alter >= 2) at -= 12;
+        while (Spelled(at).Alter <= -2) at += 12;
+        return at;
+    }
+
+    /// <summary>How far (places on the line of fifths) a chord symbol's bass may lie from its root and keep its spelling
+    /// in a moved pass: from the diminished fifth (G♭ under C) to the augmented fifth (G♯ under C).</summary>
+    internal const int LowestBass = -6, HighestBass = 8;
 
     private static readonly string[] Accidentals = ["triple-flat", "flat-flat", "flat", "natural", "sharp", "double-sharp", "triple-sharp"];
 
     /// <summary>The notes (pitch and displayed accidental) and chord symbols (root and bass) of a drawn bar moved by
     /// semitones, spelled by the line of fifths from the key in force: every pitch moves as far on the line of fifths as the
-    /// key signature does, and the octave follows the semitones.</summary>
+    /// key signature does, and the octave follows the semitones. A chord symbol's root or bass that would get a double
+    /// sharp or flat is spelled without it, and a bass outside <see cref="LowestBass"/>..<see cref="HighestBass"/> places
+    /// from its root is spelled as the same pitch inside them (C♯/F a half step up is D/F♯, not D/G♭).</summary>
     private static void Transpose(XElement measure, int keyFifths, int semitones)
     {
         int shift = MovedFifths(keyFifths, semitones) - keyFifths;
@@ -528,16 +544,27 @@ public static class ScoreUnfold
                 accidental.Value = Accidentals[newAlter + 3];
         }
         foreach (var harmony in measure.Descendants("harmony"))
+        {
+            int? root = null;
             foreach (var (part, stepName, alterName) in new[] { ("root", "root-step", "root-alter"), ("bass", "bass-step", "bass-alter") })
             {
                 if (harmony.Element(part) is not { } chord || chord.Element(stepName)?.Value.Trim() is not [var step] || !PitchClass.ContainsKey(step)) continue;
                 int alter = int.TryParse(chord.Element(alterName)?.Value.Trim(), out int a) ? a : 0;
-                var (newStep, newAlter) = Moved(step, alter, shift);
+                int at = Single(FifthSteps.IndexOf(step) + 7 * alter + shift);
+                if (part == "root") root = at;
+                else if (root is { } r)
+                {
+                    while (at - r < LowestBass) at += 12;
+                    while (at - r > HighestBass) at -= 12;
+                    at = Single(at);
+                }
+                var (newStep, newAlter) = Spelled(at);
                 chord.Element(stepName)!.Value = newStep.ToString();
                 if (newAlter == 0) chord.Element(alterName)?.Remove();
                 else if (chord.Element(alterName) is { } alterElement) alterElement.Value = newAlter.ToString();
                 else chord.Element(stepName)!.AddAfterSelf(new XElement(alterName, newAlter));
             }
+        }
     }
 
     private static readonly string[] MajorNames = ["C♭", "G♭", "D♭", "A♭", "E♭", "B♭", "F", "C", "G", "D", "A", "E", "B", "F♯", "C♯"];

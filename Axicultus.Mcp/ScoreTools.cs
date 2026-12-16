@@ -77,9 +77,9 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs, LookMemory? looks =
     [Description("Draws your MusicXML transcription with MuseScore as a pptx for projection: unfolded into singing order (repeats, " +
                  "endings, D.C., D.S., Fine, To Coda and Coda followed, not drawn; verses one after another, each from a new slide, one " +
                  "lyric line per bar), 16:9, lyrics in Malgun Gothic Bold (setting scoreLyricSize, " +
-                 "points from 6 to 30, default 17) with every syllable under its note as MuseScore places it (setting scoreWordPull, " +
-                 "hundredths of an em from 0 to 55, default 0, lets a word's syllables move that far toward the word's centre; " +
-                 "LyricDrawing gives the pull used and LargestMoveEm, the most any syllable was moved), the space between words on a line at least " +
+                 "points from 6 to 30, default 17) with every syllable under its note as MuseScore places it, a word's syllables moved at most " +
+                 "setting scoreWordPull (hundredths of an em from 0 to 55, default 15, 0 off) toward the word's centre " +
+                 "(LyricDrawing gives the pull used and LargestMoveEm, the most any syllable was moved), the space between words on a line at least " +
                  "setting scoreWordGap (hundredths of an em from 0 to 100, default 40, 0 off): a word start nearer the word before it gets that room " +
                  "before its note, the syllables stay under their notes, a line that no longer fits is split between words, so a deck of dense notes can have more " +
                  "slides; a gap still too narrow is a warning with slide and words (WordGap in the answer: the setting and the lines it changed; " +

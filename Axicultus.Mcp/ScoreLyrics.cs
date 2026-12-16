@@ -52,11 +52,11 @@ public static class ScoreLyrics
     public const double LineTenths = 720;
 
     /// <summary>MuseScore places every syllable under its note, as far from its neighbour inside a word as from the next
-    /// word, and so do the church's printed scores. Setting scoreWordPull (hundredths of an em, 0 to 55, default 0) lets
+    /// word, and so do the church's printed scores. Setting scoreWordPull (hundredths of an em, 0 to 55, default 15) lets
     /// the syllables of a word be pulled toward the word's centre: toward the word set with <see cref="WordSpacingEm"/>
     /// between its syllables, each by at most the pull. A one-syllable word does not move, and every move is toward its own
     /// word's centre, so gaps between words only grow. With 0 every syllable stays under its note.</summary>
-    public const int DefaultWordPull = 0, MaxWordPull = 55;
+    public const int DefaultWordPull = 15, MaxWordPull = 55;
     public const double WordSpacingEm = 0.1;
     public const string UnderTheirNotes = "syllables under their notes";
 
@@ -81,7 +81,8 @@ public static class ScoreLyrics
         Math.Min(size, WholeNumber(root, "scoreLyricSizeMin", MinSize, MaxSize, DefaultMinSizeFloor));
 
     /// <summary>Setting scoreWordPull: how far (hundredths of an em) a syllable may move toward its word's centre, a whole
-    /// number from 0 to 55; left out, out of range or not a whole number: 0, every syllable under its note.</summary>
+    /// number from 0 to 55, 0 every syllable under its note; left out, out of range or not a whole number:
+    /// <see cref="DefaultWordPull"/>.</summary>
     public static int WordPullSetting(DataRoot root) => WholeNumber(root, "scoreWordPull", 0, MaxWordPull, DefaultWordPull);
 
     /// <summary>Setting scoreWordGap: the least space between a word's last syllable and the next word's first on a line, in
