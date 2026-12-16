@@ -319,7 +319,7 @@ public class ScoreLyricsTests
         int k = 21;
         // No settings file: the default size, 17.
         var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
-        var answer = await new ScoreTools(root, Scores.Jobs(root)).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx");
+        var answer = await new ScoreTools(root, Scores.Jobs(root)).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx", look: ScoreLook.PlainName);
         var deck = JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)answer.Content[0]).Text, ReadTools.Json)!;
 
         Assert.Equal("Malgun Gothic Bold (MALGUNBD.TTF)", deck.LyricDrawing.Face, ignoreCase: true);
@@ -338,7 +338,7 @@ public class ScoreLyricsTests
 
         // scoreWordPull 40 pulls the words together as far as 0.40 em, never a gap inside a word below 0.1 em.
         folder.File(@"root\Admin\Mcp\service-prep.json", """{ "scoreWordPull": 40 }""");
-        var pulled = JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)(await new ScoreTools(root, Scores.Jobs(root)).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx")).Content[0]).Text, ReadTools.Json)!.LyricDrawing;
+        var pulled = JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)(await new ScoreTools(root, Scores.Jobs(root)).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx", look: ScoreLook.PlainName)).Content[0]).Text, ReadTools.Json)!.LyricDrawing;
         Assert.Equal(ScoreLyrics.DescribePull(40), pulled.WordPull);
         Assert.InRange(pulled.LargestMoveEm, 0.01, 0.41);
         Assert.True(pulled.SmallestGapInWordEm >= ScoreLyrics.WordSpacingEm - 0.01, $"{pulled.SmallestGapInWordEm}");

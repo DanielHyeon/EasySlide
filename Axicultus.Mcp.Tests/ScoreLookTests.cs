@@ -3,28 +3,34 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
 using System.Xml.Linq;
+using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Protocol;
 using Xunit;
 
 namespace Axicultus.Mcp.Tests;
 
-/// <summary>The named looks of a drawn score (plain, hymn, modern): how one is chosen, faces this PC lacks, the lyric faces
-/// measured, and on the test songs the same layout as plain with no syllables touching.</summary>
+/// <summary>The named looks of a drawn score (plain, hymn, modern): how one is chosen (by name, or at random without
+/// repeating the previous random pick), faces this PC lacks, the lyric faces measured, and on the test songs the same
+/// layout as plain with no syllables touching.</summary>
 public class ScoreLookTests(Xunit.Abstractions.ITestOutputHelper output)
 {
-    private static (ScoreLook Look, string From, List<string> Warnings) Choose(string? setting, string? argument)
+    /// <summary>A seam for a look named outright: it must not be asked.</summary>
+    private static int NotAsked(int count) => throw new InvalidOperationException("a named look asked the random source");
+
+    private static (ScoreLook Look, string From, List<string> Warnings) Choose(string? setting, string? argument, Func<int, int>? random = null, LookMemory? memory = null)
     {
         using var folder = new TempFolder();
         if (setting is not null) folder.File(@"Admin\Mcp\service-prep.json", $$"""{ "scoreLook": {{setting}} }""");
         var warnings = new List<string>();
-        var (look, from) = ScoreLook.Choose(new DataRoot(folder.Path), argument, warnings);
+        var (look, from) = ScoreLook.Choose(new DataRoot(folder.Path), argument, warnings, random ?? NotAsked, memory ?? new LookMemory());
         return (look, from, warnings);
     }
 
     [Fact]
-    public void TheLookComesFromTheSettingOrTheArgumentAndIsPlainWithoutEither()
+    public void ANamedLookComesFromTheSettingOrTheArgumentAndIsAlwaysThatLook()
     {
-        Assert.Equal(("plain", "default"), (Choose(null, null).Look.Name, Choose(null, null).From));
+        Assert.Equal(("plain", "setting scoreLook"), (Choose("\"plain\"", null).Look.Name, Choose("\"plain\"", null).From));
+        Assert.Equal(("plain", "argument look"), (Choose(null, "plain").Look.Name, Choose(null, "plain").From));
         Assert.True(ScoreLook.Plain.IsPlain);
         Assert.Equal(("hymn", "setting scoreLook"), (Choose("\"hymn\"", null).Look.Name, Choose("\"hymn\"", null).From));
         Assert.Equal("modern", Choose("\" Modern \"", null).Look.Name); // case and spaces ignored
@@ -45,8 +51,81 @@ public class ScoreLookTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.StartsWith(from, source);
         var warning = Assert.Single(warnings);
         Assert.Contains($"\"{name}\"", warning);
-        Assert.Contains("plain, hymn, modern", warning);
+        Assert.Contains("plain, hymn, modern, random", warning);
         Assert.Contains("drawn plain", warning);
+    }
+
+    [Theory]
+    [InlineData(0, "plain")]
+    [InlineData(1, "hymn")]
+    [InlineData(2, "modern")]
+    public void WithoutSettingOrArgumentTheLookIsPickedAtRandomAmongTheThree(int number, string name)
+    {
+        var asked = new List<int>();
+        var (look, from, warnings) = Choose(null, null, n => { asked.Add(n); return number; });
+        Assert.Equal((name, "picked at random (default)"), (look.Name, from));
+        Assert.Equal([3], asked); // the first random pick of a server: any of the three
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void RandomInTheSettingOrTheArgumentPicksAtRandomAndTheArgumentWinsBothWays()
+    {
+        Assert.Equal(("hymn", "picked at random (setting scoreLook)"), (Choose("\"random\"", null, _ => 1).Look.Name, Choose("\"random\"", null, _ => 1).From));
+        Assert.Equal(("modern", "picked at random (argument look)"), (Choose(null, " Random ", _ => 2).Look.Name, Choose(null, " Random ", _ => 2).From));
+        // A named argument over random in the setting, and random in the argument over a named setting.
+        Assert.Equal(("hymn", "argument look"), (Choose("\"random\"", "hymn").Look.Name, Choose("\"random\"", "hymn").From));
+        Assert.Equal(("plain", "picked at random (argument look)"), (Choose("\"hymn\"", "RANDOM", _ => 0).Look.Name, Choose("\"hymn\"", "RANDOM", _ => 0).From));
+        Assert.Equal(("modern", "picked at random (argument look)"), (Choose("\"hymn\"", "random", _ => 2).Look.Name, Choose("\"hymn\"", "random", _ => 2).From));
+        Assert.Empty(Choose("\"random\"", "random", _ => 0).Warnings);
+    }
+
+    [Fact]
+    public void ARandomPickIsNeverThePreviousRandomPick()
+    {
+        // A source that always gives the same number still alternates: after the first, two looks are left to pick from.
+        var memory = new LookMemory();
+        var asked = new List<int>();
+        var same = Enumerable.Range(0, 6).Select(_ => Choose(null, null, n => { asked.Add(n); return 0; }, memory).Look.Name).ToList();
+        Assert.Equal(["plain", "hymn", "plain", "hymn", "plain", "hymn"], same);
+        Assert.Equal([3, 2, 2, 2, 2, 2], asked);
+
+        var seeded = new Random(20261216);
+        var picks = Enumerable.Range(0, 300).Select(_ => Choose(null, "random", seeded.Next, memory).Look.Name).ToList();
+        Assert.All(picks.Zip(picks.Skip(1)), pair => Assert.NotEqual(pair.First, pair.Second));
+        Assert.NotEqual("hymn", picks[0]); // the memory goes on from the six above
+        Assert.Equal(["hymn", "modern", "plain"], picks.Distinct().Order());
+    }
+
+    [Fact]
+    public void ALookNamedBetweenTwoRandomPicksDoesNotChangeWhatTheNextMayNotRepeat()
+    {
+        var memory = new LookMemory();
+        Assert.Equal("plain", Choose(null, null, _ => 0, memory).Look.Name);
+        // Named modern (argument), then named hymn (setting), and an unknown name drawn plain: none counts as a random pick.
+        Assert.Equal("modern", Choose(null, "modern", memory: memory).Look.Name);
+        Assert.Equal("hymn", Choose("\"hymn\"", null, memory: memory).Look.Name);
+        Assert.Equal("plain", Choose(null, "gold", memory: memory).Look.Name);
+        // Still plain is the one left out: index 1 of hymn, modern is modern (had modern been remembered, it would be hymn).
+        Assert.Equal("modern", Choose(null, null, _ => 1, memory).Look.Name);
+        Assert.Equal("plain", Choose(null, null, _ => 0, memory).Look.Name); // now modern is left out: index 0 of plain, hymn
+    }
+
+    [Fact]
+    public void EachScoreToolsWithoutAMemoryHasItsOwnAndTheServerGivesOneToAll()
+    {
+        // The MCP SDK makes a ScoreTools for each call with ActivatorUtilities: the server's singleton is given to each.
+        using var folder = new TempFolder();
+        var services = new ServiceCollection();
+        services.AddSingleton(new DataRoot(folder.Path)).AddSingleton<JobStore>().AddSingleton<LookMemory>();
+        using var provider = services.BuildServiceProvider();
+        var first = ActivatorUtilities.CreateInstance<ScoreTools>(provider);
+        var second = ActivatorUtilities.CreateInstance<ScoreTools>(provider);
+        Assert.Same(provider.GetRequiredService<LookMemory>(), first.Looks);
+        Assert.Same(first.Looks, second.Looks);
+
+        var root = new DataRoot(folder.Path);
+        Assert.NotSame(new ScoreTools(root, new JobStore(root)).Looks, new ScoreTools(root, new JobStore(root)).Looks);
     }
 
     [Fact]
@@ -144,8 +223,8 @@ public class ScoreLookTests(Xunit.Abstractions.ITestOutputHelper output)
     public async Task EveryLookKeepsPlainsLayoutAndNoSyllablesTouch(string song, string xml)
     {
         using var folder = new TempFolder();
-        var plain = await DeckAsync(folder, "plain", xml, null, null);
-        Assert.Equal(("plain", "default"), (plain.Look!.Name, plain.Look.From));
+        var plain = await DeckAsync(folder, "plain", xml, null, "plain");
+        Assert.Equal(("plain", "argument look"), (plain.Look!.Name, plain.Look.From));
         // hymn chosen by the setting, modern by the argument.
         foreach (var (look, setting, argument) in new[] { (ScoreLook.Hymn, "hymn", (string?)null), (ScoreLook.Modern, null, "modern") })
         {

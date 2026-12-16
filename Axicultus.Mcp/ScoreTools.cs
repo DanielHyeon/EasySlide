@@ -11,11 +11,15 @@ namespace Axicultus.Mcp;
 /// agent's MusicXML, the deck drawn by MuseScore, and a stored deck's pictures. All but score_deck_get are refused while
 /// a show is on air (the writing tools' JobStore says whether one is). score_compare keeps its result for the MusicXML it
 /// compared (<see cref="ScoreCheck"/>); score_deck_create gives a deck that check and writes a line to the writing tools' log.</summary>
+/// <remarks>The MCP SDK makes one for each call: the previous random look (<see cref="LookMemory"/>) comes from the
+/// server's singleton; made without one (tests), it has its own.</remarks>
 [McpServerToolType]
-public sealed class ScoreTools(DataRoot root, JobStore jobs)
+public sealed class ScoreTools(DataRoot root, JobStore jobs, LookMemory? looks = null)
 {
+    internal LookMemory Looks { get; } = looks ?? new LookMemory();
+
     /// <summary>Set by tests: the homr engine folder (else the settings), how MuseScore is found (else MuseScoreEngine.Find),
-    /// and the random source that picks a background (a number from 0 up to, not including, its argument).</summary>
+    /// and the random source that picks a background and a look (a number from 0 up to, not including, its argument).</summary>
     internal string? HomrFolder { get; init; }
     internal Func<MuseScoreEngine?> FindMuseScore { get; init; } = MuseScoreEngine.Find;
     internal Func<int, int> Random { get; init; } = System.Random.Shared.Next;
@@ -78,9 +82,10 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs)
                  "LyricDrawing gives the pull used and LargestMoveEm, the most any syllable was moved), no page or bar numbers, transparent score pictures over " +
                  "a background picture chosen at random from the background folder and washed toward white (setting " +
                  "scoreBackgroundWash, default 50 percent; plain white without a picture). The look (setting scoreLook, or the argument look " +
-                 "for this song: plain, the default; hymn, as the hymn decks: HYGothic-Extra navy lyrics with a white halo, a gold-brown serif title " +
-                 "and verse number; modern: Pretendard) changes letters and colours only, never notes, lines, slides or where a syllable " +
-                 "is; Look in the answer names it, each role's face, faces this PC lacks (drawn in plain's) and why the lyrics fell back " +
+                 "for this song: plain; hymn, as the hymn decks: HYGothic-Extra navy lyrics with a white halo, a gold-brown serif title " +
+                 "and verse number; modern: Pretendard; random, also without either: one of the three at random, never the same as the " +
+                 "previous random pick of this server) changes letters and colours only, never notes, lines, slides or where a syllable " +
+                 "is; Look in the answer names it (From: how it was chosen), each role's face, faces this PC lacks (drawn in plain's) and why the lyrics fell back " +
                  "to Malgun Gothic Bold if they did. Checked first: well-formed " +
                  "MusicXML (score-partwise, at most 5 MB, no DTD or entities) written as the picture is (folded), a time signature, each " +
                  "note's written value (<type>, <dot/>, <time-modification>) against its <duration>, and every bar's " +
@@ -123,15 +128,16 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs)
                      "show it whatever line the pass asks for (a warning says so).")] OrderPass[]? order = null,
         [Description("A picture file name in the background folder to use instead of a random one (to keep the background of an " +
                      "earlier draw).")] string? background = null,
-        [Description("The look for this song only (plain, hymn, modern), when the operator asked for it to differ from setting " +
-                     "scoreLook. An unknown name draws plain, with a warning.")] string? look = null,
+        [Description("The look for this song only (plain, hymn, modern, or random), when the operator fixed one for it, or to draw a " +
+                     "song again in the look its first answer named. Without it the setting scoreLook decides; without that too, one of " +
+                     "the three at random (random: the same), never the previous random pick. An unknown name draws plain, with a warning.")] string? look = null,
         CancellationToken token = default) =>
         AnswerAsync($"'{musicXmlPath}'", async () =>
         {
             // One log line, no job: a new folder replaces nothing, so there is nothing to restore.
             try
             {
-                var (result, pictures) = await ScoreDeck.CreateAsync(root, musicXmlPath, fileName, job, order, background, Random, FindMuseScore, token, WorkFolder, look).ConfigureAwait(false);
+                var (result, pictures) = await ScoreDeck.CreateAsync(root, musicXmlPath, fileName, job, order, background, Random, FindMuseScore, token, WorkFolder, look, Looks).ConfigureAwait(false);
                 jobs.Log("score_deck_create", result.Id, fileName, "ok", change: true);
                 return PictureAnswer.Create(result, pictures);
             }

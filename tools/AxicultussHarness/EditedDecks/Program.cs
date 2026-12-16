@@ -198,7 +198,7 @@ internal static class Program
         string xml = Path.Combine(outFolder, "melody.musicxml");
         File.WriteAllText(xml, Melody(), new UTF8Encoding(false));
         var data = new DataRoot(root);
-        var answer = await new ScoreTools(data, new JobStore(data)).ScoreDeckCreate(xml, "편집 확인 곡 (C) 콘티.pptx");
+        var answer = await new ScoreTools(data, new JobStore(data)).ScoreDeckCreate(xml, "편집 확인 곡 (C) 콘티.pptx", look: ScoreLook.PlainName); // the same deck every run, not a random look
         string text = answer.Content.OfType<TextContentBlock>().First().Text;
         if (answer.IsError == true) throw new InvalidOperationException(text);
         var result = JsonNode.Parse(text)!.AsObject();
