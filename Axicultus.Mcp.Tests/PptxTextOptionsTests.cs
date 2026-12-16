@@ -177,6 +177,89 @@ public class PptxTextOptionsTests
         }
     }
 
+    private static string BodyPr(string deck, int slide, uint id)
+    {
+        using var document = PresentationDocument.Open(deck, false);
+        var presentation = document.PresentationPart!;
+        var part = (SlidePart)presentation.GetPartById(presentation.Presentation!.SlideIdList!.Elements<P.SlideId>().ElementAt(slide - 1).RelationshipId!.Value!);
+        return part.Slide!.Descendants<P.Shape>().Single(s => s.NonVisualShapeProperties!.NonVisualDrawingProperties!.Id!.Value == id).TextBody!.BodyProperties!.OuterXml;
+    }
+
+    private const string ANs = " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"";
+
+    // The closing slide (a089, operator 2026-12-16: "주보에 있는 문장만 옮겨줘"): a box without autofit (none written, or its
+    // own noAutofit) gets "shrink text on overflow" and is refitted by PowerPoint like any such box; the runs, the written
+    // size and the rest of bodyPr stay.
+    [Fact]
+    public void ShrinkOnOverflowGivesABoxWithoutAutofitTheShrinkPowerPointComputes()
+    {
+        var refit = new FakeRefit(62500, 20000);
+        var root = new WriteRoot(refit);
+        using (root)
+        {
+            string deck = TestDecks.Build(root.Folder.File(@"주일예배\설교-주일오전.pptx"), [
+                TestDecks.Box(2, "TextBox 2", "<a:bodyPr/>", "<a:p><a:r><a:rPr lang=\"ko-KR\" sz=\"8000\" b=\"1\"/><a:t>맺음</a:t></a:r></a:p>"),
+                TestDecks.Box(2, "TextBox 2", "<a:bodyPr wrap=\"square\" rtlCol=\"0\"><a:noAutofit/><a:scene3d><a:camera prst=\"orthographicFront\"/><a:lightRig rig=\"threePt\" dir=\"t\"/></a:scene3d></a:bodyPr>",
+                    "<a:p><a:r><a:rPr lang=\"ko-KR\" sz=\"8000\"/><a:t>맺음</a:t></a:r></a:p>")]);
+            root.Recipe(deck);
+            var problems = TestDecks.Problems(deck);
+            var before = ParagraphsOf(deck, 1, 2);
+            const string Words = "그리하여 온 유대와 갈릴리와 사마리아 교회가 평안하여 든든히 서 가고 주를 경외함과 성령의 위로로 진행하여 수가 더 많아지니라";
+            var result = root.Tools.PptxEdit(deck, [
+                SetText(1, 2, null, true, Words) with { ShrinkOnOverflow = true },
+                SetText(2, 2, null, null, Words) with { ShrinkOnOverflow = true }]);
+
+            Assert.Equal(J(new[]
+            {
+                new TextOptions(1, 2, ["keepWords: paragraph 1 latinLnBrk 0", "shrinkOnOverflow: autofit none -> normAutofit (shrink text on overflow)"]),
+                new TextOptions(2, 2, ["shrinkOnOverflow: autofit noAutofit -> normAutofit (shrink text on overflow)"]),
+            }), J(result.Options));
+            Assert.Equal([(1, 2u, "normAutofit"), (2, 2u, "normAutofit")], refit.Calls.Single().Shapes.Select(s => (s.Slide, s.ShapeId, s.Autofit)));
+            Assert.Equal([(62500, 20000), (62500, 20000)], result.Refitted!.Select(f => (f.FontScale ?? 0, f.LineSpaceReduction ?? 0)));
+            Assert.Equal($"<a:bodyPr{ANs}><a:normAutofit fontScale=\"62500\" lnSpcReduction=\"20000\" /></a:bodyPr>", BodyPr(deck, 1, 2));
+            Assert.Equal($"<a:bodyPr wrap=\"square\" rtlCol=\"0\"{ANs}><a:normAutofit fontScale=\"62500\" lnSpcReduction=\"20000\" /><a:scene3d><a:camera prst=\"orthographicFront\" /><a:lightRig rig=\"threePt\" dir=\"t\" /></a:scene3d></a:bodyPr>",
+                BodyPr(deck, 2, 2));
+            // The written size, weight and face stay; the shrink is PowerPoint's.
+            RunsAsTemplate(before[0], ParagraphsOf(deck, 1, 2)[0]);
+            var read = PptxReader.Read(deck).Slides[0].Shapes.Single(s => s.Id == 2);
+            Assert.Equal(("normAutofit", 62500), (read.Autofit, read.FontScale ?? 0));
+            Assert.Subset(problems, TestDecks.Problems(deck));
+        }
+    }
+
+    // A box that already shrinks or resizes to fit is left as it is, and the answer says so; without the option no box's
+    // autofit is touched (a box without one is not refitted at all).
+    [Fact]
+    public void ShrinkOnOverflowLeavesABoxThatFitsItselfAndIsNeverAppliedUnasked()
+    {
+        var refit = new FakeRefit(70000, null);
+        var root = new WriteRoot(refit);
+        using (root)
+        {
+            string deck = TestDecks.Sermon(root.Folder);
+            root.Recipe(deck);
+            string verse = BodyPr(deck, 1, 2), title = BodyPr(deck, 1, 4);
+            var result = root.Tools.PptxEdit(deck, [
+                SetText(1, 2, null, null, "■ 16-18절", "항상 기뻐하라") with { ShrinkOnOverflow = true },
+                SetText(1, 4, null, null, (object)new object[] { new { text = "□ ", likeRun = 0 }, new { text = "제목", likeRun = 1 } }) with { ShrinkOnOverflow = true }]);
+            Assert.Equal(J(new[]
+            {
+                new TextOptions(1, 2, ["shrinkOnOverflow: not applied, the box already has normAutofit (shrink text on overflow)"]),
+                new TextOptions(1, 4, ["shrinkOnOverflow: not applied, the box already has spAutoFit (resize shape to fit text)"]),
+            }), J(result.Options));
+            Assert.Equal(verse.Replace("fontScale=\"85000\" lnSpcReduction=\"20000\"", "fontScale=\"70000\""), BodyPr(deck, 1, 2));
+            Assert.Equal(title, BodyPr(deck, 1, 4));
+
+            string closing = BodyPr(deck, 3, 2);
+            int calls = refit.Calls.Count;
+            var plain = root.Tools.PptxEdit(deck, [SetText(3, 2, null, null, "그리하여 온 유대와 갈릴리와 사마리아 교회가 평안하여")]);
+            Assert.Null(plain.Options);
+            Assert.Null(plain.Refitted);
+            Assert.Equal(calls, refit.Calls.Count);
+            Assert.Equal(closing, BodyPr(deck, 3, 2));
+        }
+    }
+
     // A set_text without options on a shape that had them earlier in the call clears the answer's entry; a duplicated slide
     // carries its source's entry.
     [Fact]

@@ -79,9 +79,11 @@ public static class ScoreLayout
 
     /// <summary>The plan for the drawn (unfolded) bars; verseStarts the first bar of each verse pass; lineTenths the
     /// width of a line (<see cref="ScoreLyrics.LineTenths"/>, less to draw tighter); numbered: each pass's first line
-    /// leaves <see cref="NumberRoomTenths"/> for its big verse number.</summary>
+    /// leaves <see cref="NumberRoomTenths"/> for its big verse number; room: tenths drawn before the note that starts at a
+    /// spot (the room a word is given from the word before it), counted only where that note does not start a line.</summary>
     public static SlidePlan Plan(IReadOnlyList<ScoreMeasure> measures, IReadOnlyList<int> verseStarts, int lyricSize = ScoreLyrics.DefaultSize,
-        double lineTenths = ScoreLyrics.LineTenths, int linesPerSlide = LinesPerSlide, PlanFixes? fixes = null, bool numbered = false)
+        double lineTenths = ScoreLyrics.LineTenths, int linesPerSlide = LinesPerSlide, PlanFixes? fixes = null, bool numbered = false,
+        IReadOnlyDictionary<Spot, double>? room = null)
     {
         fixes ??= PlanFixes.None;
         var unsplit = new List<Spot>();
@@ -103,11 +105,12 @@ public static class ScoreLayout
             }
             var sung = Enumerable.Range(0, tokens.Count).Where(i => tokens[i].Text is not null).ToList();
             var prefix = new double[tokens.Count + 1];
+            double Room(int i) => room is not null && i < tokens.Count && room.TryGetValue(tokens[i].Spot, out double r) ? r : 0;
             for (int i = 0; i < tokens.Count; i++)
                 prefix[i + 1] = prefix[i] + Tenths(tokens[i].Note.Length, tokens[i].Text, lyricSize)
-                    + (i > 0 && tokens[i].Bar != tokens[i - 1].Bar ? BarlineTenths : 0);
+                    + (i > 0 && tokens[i].Bar != tokens[i - 1].Bar ? BarlineTenths : 0) + Room(i);
             bool first = from == 0, last = to == measures.Count;
-            double W(int a, int b) => prefix[b] - prefix[a] - (a < tokens.Count && a > 0 && tokens[a].Bar != tokens[a - 1].Bar ? BarlineTenths : 0)
+            double W(int a, int b) => prefix[b] - prefix[a] - (a < tokens.Count && a > 0 && tokens[a].Bar != tokens[a - 1].Bar ? BarlineTenths : 0) - Room(a)
                 + (first && a == 0 ? FirstLineTenths : 0) + (numbered && a == 0 ? NumberRoomTenths : 0) + (last && b == tokens.Count ? LastLineTenths : 0);
 
             // The place a line starts after syllable s (sung[k]) when the next one is sung[k + 1]; -1 when there is none.
@@ -349,6 +352,10 @@ public static class ScoreLayout
             }
         return [.. result];
     }
+
+    /// <summary>Where the note of each syllable of the drawn score starts, in the order of <see cref="ScoreLyrics.Texts"/>.</summary>
+    internal static List<Spot> SyllableSpots(IReadOnlyList<ScoreMeasure> measures) =>
+        [.. measures.SelectMany((m, bar) => m.Notes.Where(n => !n.Chord && n.Lyrics.Any(l => l.Text.Length > 0)).OrderBy(n => n.Onset).Select(n => new Spot(bar, n.Onset)))];
 
     /// <summary>True when some syllable of the bars is syllabic begin, middle or end: the words are marked.</summary>
     internal static bool MarksWords(IEnumerable<ScoreMeasure> measures) =>

@@ -84,6 +84,36 @@ public class PowerPointTextOptionsTests(ITestOutputHelper output)
         }
     }
 
+    // shrinkOnOverflow (a089, the closing slide's verse at 80 pt overflowed a box without autofit): the box gets "shrink
+    // text on overflow" and PowerPoint, through the same refit as the other boxes, saves a shrink; the written 80 pt stays.
+    [PowerPointFact]
+    public void ABoxWithoutAutofitShrinksItsOverflowingTextWhenAsked()
+    {
+        using var root = new WriteRoot();
+        var host = new PowerPointHost(() => OnAirMark.Exists(root.MarkName), privateDesktop: () => true, onAirMark: root.MarkName);
+        root.Refit = new PowerPointRefit(host);
+        string deck = TestDecks.Build(root.Folder.File(@"주일예배\설교-주일오전.pptx"),
+            [TestDecks.Box(2, "TextBox 2", "<a:bodyPr wrap=\"square\" rtlCol=\"0\"/>", "<a:p><a:r><a:rPr lang=\"ko-KR\" altLang=\"en-US\" sz=\"8000\" b=\"1\"/><a:t>맺음</a:t></a:r></a:p>")]);
+        root.Recipe(deck);
+        try
+        {
+            var result = root.Tools.PptxEdit(deck, [PptxTextOptionsTests.SetText(1, 2, null, true,
+                "새 노래로 여호와께 노래하며 온 땅이여 여호와께 노래할지어다 그의 이름을 송축하며 그의 구원을 날마다 전파할지어다") with { ShrinkOnOverflow = true }]);
+            var fit = Assert.Single(result.Refitted!);
+            output.WriteLine($"PowerPoint ({fit.PowerPoint}): fontScale {fit.FontScale}, lnSpcReduction {fit.LineSpaceReduction}, note {fit.Note}");
+            Assert.InRange(fit.FontScale ?? 100000, 1, 99999);
+            Assert.Null(fit.Note);
+            var read = PptxReader.Read(deck).Slides[0].Shapes.Single(s => s.Id == 2);
+            Assert.Equal(("normAutofit", fit.FontScale), (read.Autofit, read.FontScale));
+            Assert.Equal(8000, read.Paragraphs.Single().Format!.Size);
+        }
+        finally
+        {
+            Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)), "PowerPoint did not end");
+            Assert.Empty(PowerPointHost.Pids());
+        }
+    }
+
     private static IEnumerable<int> Breaks(List<string> lines)
     {
         int at = 0;

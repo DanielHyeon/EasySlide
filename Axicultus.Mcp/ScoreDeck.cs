@@ -53,7 +53,14 @@ public sealed record ScoreDeckResult(string Id, string Folder, string Pptx, stri
     /// the big verse numbers drawn, empty for a song of one verse pass.</summary>
     public int? TitleSize { get; init; }
     public IReadOnlyList<VerseNumber> VerseNumbers { get; init; } = [];
+
+    /// <summary>Setting scoreWordGap as used (0: off) and how many lines it changed (see <see cref="ScoreDeck.FitAsync"/>).</summary>
+    public WordGapUsed? WordGap { get; init; }
 }
+
+/// <summary>The least space between words asked for (hundredths of an em, setting scoreWordGap; 0: off) and the lines of the
+/// deck that rule changed: spread at a word start, or broken otherwise than they would be without it.</summary>
+public sealed record WordGapUsed(int Setting, int LinesChanged);
 
 /// <summary>A stored deck: its manifest (deck.json) and which slide pictures this answer carries.</summary>
 public sealed record ScoreDeckView(string Id, string Folder, JsonElement Manifest, int SlideCount, IReadOnlyList<int> Pictures, string? PicturesNote);
@@ -105,7 +112,7 @@ public static class ScoreDeck
         var warnings = score.Warnings.Concat(unfolded.Warnings).ToList();
         int wash = ScoreBackground.WashSetting(root);
         var background = ScoreBackground.Choose(root, backgroundName, random, warnings).Washed(wash);
-        int lyricSize = ScoreLyrics.SizeSetting(root), wordPull = ScoreLyrics.WordPullSetting(root);
+        int lyricSize = ScoreLyrics.SizeSetting(root), wordPull = ScoreLyrics.WordPullSetting(root), wordGap = ScoreLyrics.WordGapSetting(root);
         var (look, lookFrom) = ScoreLook.Choose(root, lookName, warnings, random, looks ?? new LookMemory());
         var paint = look.IsPlain ? null : look.Resolve();
         if (paint is { Missing.Count: > 0 })
@@ -121,7 +128,7 @@ public static class ScoreDeck
         try
         {
             var (plan, layout, size, fixWarnings) = await FitAsync(engine, unfolded, drawn, lyricSize, ScoreLyrics.MinSizeSetting(root, lyricSize),
-                work.FullName, token, numbered: numbers is not null).ConfigureAwait(false);
+                work.FullName, token, numbered: numbers is not null, wordGap: wordGap).ConfigureAwait(false);
             var verseNumbers = numbers is null ? [] : plan.VerseSlides.Select(v => new VerseNumber(v.Verse, v.Slide, numbers[v.Verse - 1])).ToList();
             var titleNotes = new List<string>();
             var (pages, lyrics, transparent) = await PicturesAsync(engine, layout, size, wordPull, drawn, token, paint, verseNumbers, titleNotes).ConfigureAwait(false);
@@ -170,12 +177,13 @@ public static class ScoreDeck
                     unfolded.Order, verses, Lyrics(drawn, unfolded.VerseStarts, unfolded.FoldedBars, score, unfolded.Played),
                     Lines(plan, unfolded.FoldedBars, unfolded.LyricLines, Line1Onsets(unfolded, drawn)), plan.Splits,
                     warnings, ScoreCheck.Describe(root, sourceSha) ?? ScoreCheck.None, MorePictures(id, slides.Count))
-                { OrderFrom = unfolded.OrderGiven ? OrderFromCaller : OrderFromMarks, NeverSung = unfolded.NeverSung, Look = lookUsed, TitleSize = layout.TitleSize, VerseNumbers = verseNumbers };
+                { OrderFrom = unfolded.OrderGiven ? OrderFromCaller : OrderFromMarks, NeverSung = unfolded.NeverSung, Look = lookUsed, TitleSize = layout.TitleSize, VerseNumbers = verseNumbers,
+                    WordGap = new WordGapUsed(wordGap, layout.WordGapLines) };
                 var manifest = new
                 {
                     result.Id, Created = DateTimeOffset.Now, result.Job, result.FileName, result.Title, Source = Path.GetFullPath(musicXmlPath),
                     SourceSha256 = sourceSha, result.Check, Unfolded = Path.GetFileName(unfoldedOut),
-                    result.Background, result.BackgroundNote, result.BackgroundWash, result.Look, result.TitleSize, result.VerseNumbers, result.LyricDrawing, result.FoldedMeasures, result.Measures, Slides = slides.Count,
+                    result.Background, result.BackgroundNote, result.BackgroundWash, result.Look, result.TitleSize, result.VerseNumbers, result.WordGap, result.LyricDrawing, result.FoldedMeasures, result.Measures, Slides = slides.Count,
                     result.OrderFrom, result.NeverSung, result.Order, result.Verses,
                     result.Lines, result.PhraseSplits, result.Warnings
                 };
@@ -249,7 +257,19 @@ public static class ScoreDeck
     internal sealed record Layout(string Folder, string Mscz, string[] Svgs, int[] Systems, string? NotBold)
     {
         public int? TitleSize { get; init; }
+        /// <summary>The room before word starts asked for was written into the score (false when none was asked or the
+        /// syllables did not pair, see <see cref="WordRoom"/>).</summary>
+        public bool WordRoomPlaced { get; init; }
+        /// <summary>The lines setting scoreWordGap changed (set by <see cref="FitAsync"/>): spread at a word start or broken
+        /// otherwise than without it.</summary>
+        public int WordGapLines { get; init; }
     }
+
+    /// <summary>A line of the projection page in MuseScore's tenths (the model's line is <see cref="ScoreLyrics.LineTenths"/>).</summary>
+    private const double PageLineTenths = 667;
+
+    /// <summary>How much room past the setting a word start is given each time (em), so the layouts converge.</summary>
+    private const double WordGapMarginEm = 0.02;
 
     private const string WideRemedy = "mark a phrase end (<end-line/> in the <lyric> of a word's last syllable) inside this line where the picture " +
         "allows a break, so it is drawn as two lines; if the line is one long word, check its syllabic marks (begin, middle, end) against the picture.";
@@ -266,10 +286,22 @@ public static class ScoreDeck
     /// <remarks>The title is drawn at <see cref="TitlePoints"/>; it is made smaller, <see cref="TitleStep"/> points at a
     /// time down to MuseScore's own <see cref="MuseScoreTitlePoints"/>, while it touches what is drawn beside or below it,
     /// or while slide 1 cannot hold its lines with it, before anything else is changed. numbered: each verse pass's first
-    /// line gets the room for its big number (<see cref="NumberRoomSpaces"/>).</remarks>
+    /// line gets the room for its big number (<see cref="NumberRoomSpaces"/>).
+    /// wordGap (setting scoreWordGap, hundredths of an em; 0: off): once a layout is as planned, the space between words is
+    /// measured on it (<see cref="ScoreLyrics.WordGaps"/>); each word start nearer the word before it than that is given the
+    /// room it lacks before its note (<see cref="WordRoom"/>; the plan counts it, so a line that no longer fits is split at
+    /// a word boundary as any other), and the deck is laid out again, until every gap is wide enough. Syllables stay under
+    /// their notes. Should the layouts run out, or the plan need a smaller lyric size, the last layout that was as planned is
+    /// kept and the gaps still too narrow are named in a warning.</remarks>
     internal static async Task<(SlidePlan Plan, Layout Layout, int Size, List<string> Warnings)> FitAsync(MuseScoreEngine engine, UnfoldedScore unfolded,
-        MusicXmlScore drawn, int lyricSize, int minSize, string work, CancellationToken token, bool numbered = false)
+        MusicXmlScore drawn, int lyricSize, int minSize, string work, CancellationToken token, bool numbered = false, int wordGap = 0)
     {
+        // The room (em) given before the note at a spot, and the last layout as planned before more room was asked for.
+        var room = new Dictionary<Spot, double>();
+        var spots = ScoreLayout.SyllableSpots(drawn.Measures);
+        var texts = ScoreLyrics.Texts(drawn);
+        (SlidePlan, Layout, int, List<string>)? kept = null;
+        string? roomProblem = null;
         var folded = unfolded.FoldedBars;
         var pieces = new Dictionary<Spot, int>();
         var newSlide = new HashSet<Spot>();
@@ -282,7 +314,61 @@ public static class ScoreDeck
         var root = unfolded.Document.Root!;
         bool named = root.Element("work")?.Element("work-title") is not null || root.Element("movement-title") is not null;
         bool title = named || root.Element("identification")?.Element("creator") is not null;
-        SlidePlan Plan(int at) => ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts, at, fixes: new PlanFixes(pieces, newSlide), numbered: numbered);
+        SlidePlan Plan(int at, bool withRoom = true) => ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts, at, fixes: new PlanFixes(pieces, newSlide), numbered: numbered,
+            room: withRoom && room.Count > 0 ? room.ToDictionary(r => r.Key, r => r.Value * ScoreLyrics.TenthsPerPoint * at * ScoreLyrics.LineTenths / PageLineTenths) : null);
+        // The room in staff spaces before each syllable's note that does not start a line, by the syllable's index.
+        Dictionary<int, double> Leading(SlidePlan p, int at) => room.Where(r => !p.LineStarts.Contains(r.Key) && spots.IndexOf(r.Key) >= 0)
+            .ToDictionary(r => spots.IndexOf(r.Key), r => r.Value * ScoreLyrics.TenthsPerPoint * at / 10);
+        // The word starts nearer the word before them than wordGap, on a layout as planned.
+        List<(int Syllable, double GapEm)> Narrow(Layout layout, int at)
+        {
+            if (wordGap == 0 || roomProblem is not null) return [];
+            if (room.Count > 0 && !layout.WordRoomPlaced)
+            {
+                roomProblem = "the syllables of the score MuseScore made do not pair with the lyrics, so no room could be given";
+                return [];
+            }
+            if (ScoreLyrics.WordGaps(layout.Svgs, texts, at) is not { } gaps)
+            {
+                roomProblem = "the syllables MuseScore drew do not pair with the lyrics, so the space between words could not be measured";
+                return [];
+            }
+            return [.. gaps.Where(g => g.GapEm < wordGap / 100.0 - 0.005)];
+        }
+        // The word a syllable is in.
+        string Word(int syllable)
+        {
+            int a = syllable, b = syllable;
+            while (a > 0 && !texts[a].StartsWord) a--;
+            while (b + 1 < texts.Count && !texts[b + 1].StartsWord) b++;
+            return string.Concat(texts.Skip(a).Take(b - a + 1).Select(t => t.Text));
+        }
+        // The answer for a layout as planned: the warnings, the lines the room changed, the gaps left too narrow.
+        (SlidePlan, Layout, int, List<string>) Finish(SlidePlan plan, Layout layout, List<(int Syllable, double GapEm)> narrow)
+        {
+            var warnings = new List<string>();
+            if (titleLowered.Count > 0) warnings.Add($"The song's title is drawn at {titleSize} points, not {TitlePoints}: {string.Join("; ", titleLowered)}.");
+            if (titleNote is not null) warnings.Add(titleNote);
+            warnings.AddRange(Changes(plan, splitFrom, newSlide, folded, title, size, lyricSize, minSize, lowered));
+            int changed = 0;
+            if (room.Count > 0)
+            {
+                var bare = Plan(size, withRoom: false).Lines.Select(l => (l.Start, l.Text)).ToHashSet();
+                var roomed = room.Keys.Where(s => !plan.LineStarts.Contains(s)).ToList();
+                changed = plan.Lines.Where((l, i) => !bare.Contains((l.Start, l.Text))
+                    || roomed.Any(s => Compare(l.Start, s) < 0 && (i + 1 == plan.Lines.Count || Compare(s, plan.Lines[i + 1].Start) < 0))).Count();
+            }
+            if (roomProblem is not null) warnings.Add($"scoreWordGap {wordGap} is not applied: {roomProblem}.");
+            if (narrow.Count > 0)
+            {
+                var lineOf = ScoreLayout.SyllableLines(plan, drawn.Measures);
+                warnings.Add($"Between {narrow.Count} pair{(narrow.Count == 1 ? "" : "s")} of words the space is still under scoreWordGap {wordGap} ({wordGap / 100.0:0.00} em), " +
+                    $"the room could not be given within {MaxLayouts} layouts: " +
+                    string.Join("; ", narrow.Select(n => $"slide {(lineOf[n.Syllable] >= 0 ? plan.Lines[lineOf[n.Syllable]].Slide : 0)}, \"{Word(n.Syllable - 1)}\" and \"{Word(n.Syllable)}\" {n.GapEm:0.00} em")) +
+                    ". They are left as they are.");
+            }
+            return (plan, layout with { WordGapLines = changed }, size, warnings);
+        }
         bool LowerTitle(string why)
         {
             if (!named || titleSize <= MuseScoreTitlePoints) return false;
@@ -300,7 +386,7 @@ public static class ScoreDeck
         {
             var plan = Plan(size);
             var layout = await LayoutAsync(engine, unfolded.Document, plan, size, drawn, Path.Combine(work, $"layout-{attempt}"), token, compact,
-                titleSize, numbered ? plan.VerseSlides.Select(v => v.Slide).ToList() : null).ConfigureAwait(false);
+                titleSize, numbered ? plan.VerseSlides.Select(v => v.Slide).ToList() : null, Leading(plan, size)).ConfigureAwait(false);
             layout = layout with { TitleSize = named ? titleSize : null };
             // The title on one line with the credits in the top of slide 1 must touch neither the first line (high notes,
             // chord symbols) nor the credits: else it is made smaller and, at MuseScore's own size, gets its own frame, as
@@ -309,24 +395,32 @@ public static class ScoreDeck
             {
                 if (LowerTitle($"it would touch what is drawn beside or below it ({clash})"))
                 {
-                    if (attempt >= MaxLayouts) throw Refusal("MuseScore could not draw the deck as planned", WideRemedy);
+                    if (attempt >= MaxLayouts) return kept ?? throw Refusal("MuseScore could not draw the deck as planned", WideRemedy);
                     continue;
                 }
                 compact = false;
                 titleNote = $"The song's title is drawn in a frame of its own above slide 1's first line: on one line with the credits in the " +
                     $"top of the slide it would touch what is drawn there ({clash}).";
-                if (attempt >= MaxLayouts) throw Refusal("MuseScore could not draw the deck as planned", WideRemedy);
+                if (attempt >= MaxLayouts) return kept ?? throw Refusal("MuseScore could not draw the deck as planned", WideRemedy);
                 continue;
             }
             if (Agrees(plan, layout.Systems))
-                return (plan, layout, size, [.. titleLowered.Count == 0 ? [] : new[] { $"The song's title is drawn at {titleSize} points, not {TitlePoints}: {string.Join("; ", titleLowered)}." },
-                    .. titleNote is null ? [] : new[] { titleNote }, .. Changes(plan, splitFrom, newSlide, folded, title, size, lyricSize, minSize, lowered)]);
+            {
+                var narrow = Narrow(layout, size);
+                if (narrow.Count == 0 || attempt >= MaxLayouts) return Finish(plan, layout, narrow);
+                // Each word start too near the word before it gets the room it lacks, and the deck is laid out again; this
+                // layout is kept should that fail.
+                kept = Finish(plan, layout, narrow);
+                foreach (var (syllable, gap) in narrow)
+                    room[spots[syllable]] = room.GetValueOrDefault(spots[syllable]) + wordGap / 100.0 - gap + WordGapMarginEm;
+                continue;
+            }
             var faults = Diagnose(plan, drawn, layout, size);
             // Slide 1 too tall for its lines: a smaller title first ("the first slide holds two lines too").
             if (faults.Any(f => !f.Wide && plan.Lines[f.Line].Slide == 1)
                 && LowerTitle($"slide 1 would not hold its {plan.Lines.Count(l => l.Slide == 1)} lines"))
             {
-                if (attempt >= MaxLayouts) throw Refusal("MuseScore could not draw the deck as planned", TallRemedy);
+                if (attempt >= MaxLayouts) return kept ?? throw Refusal("MuseScore could not draw the deck as planned", TallRemedy);
                 continue;
             }
             (int Line, string Problem, string Remedy, bool Wide)? stuck = null;
@@ -359,6 +453,8 @@ public static class ScoreDeck
                     "differs is not known", WideRemedy, false);
             if (stuck is { } s)
             {
+                // The room between words never costs a smaller lyric size: the layout as planned before it is kept.
+                if (kept is { } before) return before;
                 double? atFloor = s.Wide ? Plan(minSize).Lines
                     .FirstOrDefault(x => x.Start == plan.Lines[s.Line].Start)?.Width : null;
                 if (size <= minSize || atFloor > HopelessWidth * ScoreLyrics.LineTenths) throw Refusal(s.Problem, s.Remedy);
@@ -366,7 +462,7 @@ public static class ScoreDeck
                 size--;
             }
             if (attempt >= MaxLayouts)
-                throw Refusal($"MuseScore still draws {(faults.Count > 0 ? Where(plan, faults[0].Line) : "the deck")} otherwise than planned after {MaxLayouts} layouts",
+                return kept ?? throw Refusal($"MuseScore still draws {(faults.Count > 0 ? Where(plan, faults[0].Line) : "the deck")} otherwise than planned after {MaxLayouts} layouts",
                     faults.Count > 0 && !faults[0].Wide ? TallRemedy : WideRemedy);
         }
     }
@@ -444,7 +540,8 @@ public static class ScoreDeck
     /// numbers turned off and the lyric style set (white lyrics when they are to be drawn bold), the title at titleSize
     /// points and the room for a big verse number before the first line of each of numberSlides, and its pages as SVG.</summary>
     internal static async Task<Layout> LayoutAsync(MuseScoreEngine engine, XDocument unfolded, SlidePlan plan, int lyricSize, MusicXmlScore drawn,
-        string folder, CancellationToken token, bool compactTitle = true, int titleSize = TitlePoints, IReadOnlyCollection<int>? numberSlides = null)
+        string folder, CancellationToken token, bool compactTitle = true, int titleSize = TitlePoints, IReadOnlyCollection<int>? numberSlides = null,
+        IReadOnlyDictionary<int, double>? wordRoom = null)
     {
         Directory.CreateDirectory(folder);
         string xml = Path.Combine(folder, "render.musicxml");
@@ -453,6 +550,7 @@ public static class ScoreDeck
         await engine.ConvertAsync(xml, mscz, token).ConfigureAwait(false);
         EndBeams(mscz);
         if (numberSlides is { Count: > 0 }) NumberRoom(mscz, numberSlides);
+        bool roomed = wordRoom is { Count: > 0 } && WordRoom(mscz, ScoreLyrics.Texts(drawn), wordRoom);
         bool compact = compactTitle && CompactTitle(mscz);
         int staves = unfolded.Root!.Elements("part").First().Descendants("staves").Select(s => int.TryParse(s.Value, out int n) ? n : 1).DefaultIfEmpty(1).Max();
         string? notBold = ScoreLyrics.Unpaired(drawn) is { } unpaired ? $"which syllable is under which note is not certain: {unpaired}"
@@ -493,7 +591,7 @@ public static class ScoreDeck
                 else CompactTitle(mscz, height);
             }
         }
-        return new Layout(folder, mscz, svgs, ScoreLyrics.Systems(svgs, staves), notBold);
+        return new Layout(folder, mscz, svgs, ScoreLyrics.Systems(svgs, staves), notBold) { WordRoomPlaced = roomed };
     }
 
     /// <summary>The pictures of a layout: one PNG per page with the lyrics drawn again in Malgun Gothic Bold (see
@@ -608,6 +706,23 @@ public static class ScoreDeck
         foreach (var measure in starts)
             measure.AddBeforeSelf(new XElement("HBox", new XElement("width", NumberRoomSpaces.ToString(System.Globalization.CultureInfo.InvariantCulture))));
         return starts.Count > 0;
+    });
+
+    /// <summary>Gives the notes of the syllables named (index in <see cref="ScoreLyrics.Texts"/>' order, to staff spaces)
+    /// that much room before them: a leading space of the chord's segment (measured: the chord and its syllable move right,
+    /// the notes before them do not). MuseScore reads a <c>Segment</c> element as the properties of the segment it has just
+    /// read, so it is written after the chord (before it, it goes to the chord or chord symbol before). False, with nothing
+    /// changed, when the score's syllables do not pair with the texts in order.</summary>
+    internal static bool WordRoom(string mscz, IReadOnlyList<LyricSyllable> texts, IReadOnlyDictionary<int, double> room) => room.Count > 0 && EditScore(mscz, score =>
+    {
+        var staff = score.Descendants("Staff").FirstOrDefault(s => s.Elements("Measure").Any());
+        var chords = staff?.Descendants("Chord").Where(c => c.Elements("Lyrics").Elements("text").Any(t => t.Value.Length > 0)).ToList();
+        if (chords is null || chords.Count != texts.Count) return false;
+        string Text(XElement chord) => chord.Elements("Lyrics").Elements("text").First(t => t.Value.Length > 0).Value;
+        if (room.Keys.Any(k => k < 0 || k >= chords.Count || Text(chords[k]) != texts[k].Text)) return false;
+        foreach (var (k, spaces) in room)
+            chords[k].AddAfterSelf(new XElement("Segment", new XElement("leadingSpace", Math.Round(spaces, 3).ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        return true;
     });
 
     private static readonly Regex VersePrefix = new(@"^\s*(\d+)\.\s*(\S.*)$", RegexOptions.CultureInvariant);

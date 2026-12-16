@@ -216,6 +216,20 @@ public sealed class RecipeFilesTests
         Assert.Contains("\"shapeId\": 3, \"paragraphs\": [[{\"text\": \" \", \"likeRun\": 0}, {\"text\": \"『교회가 평안하여", sunday);
         Assert.Contains("{\"text\": \"\\n\\n[행 9:31]\", \"likeRun\": 4}", sunday);
         Assert.Contains("짐작해 맞추지 않고 표에 적어 묻는다", sunday);
+        // Its box has no autofit: the call shrinks the text on overflow, the table gives the size, nothing is rendered to ask.
+        Assert.Contains("\"likeRun\": 4}]], \"keepWords\": true, \"shrinkOnOverflow\": true}", sunday);
+        Assert.Contains("맺음 장 행에 \"글자 n%\"", sunday);
+        Assert.DoesNotContain("넘치면 운영자에게 알리고 묻는다", sunday);
+
+        // A pass sung higher or lower is transposed in the order, and only when the operator says so; a printed key change
+        // belongs in the MusicXML.
+        Assert.Contains("{ \"bars\": \"13-21\", \"lyricLine\": 1, \"transpose\": 1 }", sunday);
+        Assert.Contains("\"마지막 후렴 반음 올림 (A → B♭)\"", sunday);
+        Assert.Contains("MusicXML에 적는 것이다(`transpose`가 아니다)", sunday);
+
+        // The space between words is the operator's setting, and it can add slides.
+        Assert.Contains("`scoreLyricSize`, `scoreLyricSizeMin`, `scoreWordGap`은 에이전트가 바꾸지 않는다", sunday);
+        Assert.Contains("음표가 촘촘한 곡은 장이 늘 수 있다", sunday);
 
         // The 3부 card's original title is searched on the web, never written from memory or invented: an original found is
         // written with its source, a Korean song's title is translated and marked as such.

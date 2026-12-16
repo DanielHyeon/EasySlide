@@ -73,7 +73,10 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
                  "Options of set_text, only when given: \"bodyUnderFirst\": true puts paragraphs 2 on where the first paragraph's text starts " +
                  "(marL = the marL written on the first paragraph, indent 0; bullets unchanged; refused when the first paragraph has no marL " +
                  "written); \"keepWords\": true writes latinLnBrk=\"0\" on every given paragraph, so PowerPoint does not wrap inside a word " +
-                 "(the paragraph option 한글 단어 잘림 허용 off). Nothing else of the paragraph or its runs changes. " +
+                 "(the paragraph option 한글 단어 잘림 허용 off); \"shrinkOnOverflow\": true gives a box that does not fit itself to its text " +
+                 "\"shrink text on overflow\" (normAutofit) and PowerPoint computes its shrink, as for a box that had it (Refitted gives fontScale); " +
+                 "font, colour, weight and the written size stay; a box that already shrinks or resizes to fit is left as it is and Options says so. " +
+                 "Without it the autofit is never changed. Nothing else of the paragraph or its runs changes. " +
                  "{\"op\": \"duplicate_slide\", \"slide\": n, \"after\": m} (after 0 = first), {\"op\": \"delete_slide\", \"slide\": n}, " +
                  "{\"op\": \"move_slide\", \"slide\": n, \"to\": m}. All or nothing: the file changes only when every operation worked and the result " +
                  "passed its checks (fonts, theme, masters, layouts and untouched slides unchanged; text read back). Refused: one string for a " +

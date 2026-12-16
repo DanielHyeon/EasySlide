@@ -79,7 +79,11 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs, LookMemory? looks =
                  "lyric line per bar), 16:9, lyrics in Malgun Gothic Bold (setting scoreLyricSize, " +
                  "points from 6 to 30, default 17) with every syllable under its note as MuseScore places it (setting scoreWordPull, " +
                  "hundredths of an em from 0 to 55, default 0, lets a word's syllables move that far toward the word's centre; " +
-                 "LyricDrawing gives the pull used and LargestMoveEm, the most any syllable was moved), no page or bar numbers, transparent score pictures over " +
+                 "LyricDrawing gives the pull used and LargestMoveEm, the most any syllable was moved), the space between words on a line at least " +
+                 "setting scoreWordGap (hundredths of an em from 0 to 100, default 40, 0 off): a word start nearer the word before it gets that room " +
+                 "before its note, the syllables stay under their notes, a line that no longer fits is split between words, so a deck of dense notes can have more " +
+                 "slides; a gap still too narrow is a warning with slide and words (WordGap in the answer: the setting and the lines it changed; " +
+                 "LyricDrawing.SmallestGapBetweenWordsEm), no page or bar numbers, transparent score pictures over " +
                  "a background picture chosen at random from the background folder and washed toward white (setting " +
                  "scoreBackgroundWash, default 50 percent; plain white without a picture). The look (setting scoreLook, or the argument look " +
                  "for this song: plain; hymn, as the hymn decks: HYGothic-Extra navy lyrics with a white halo, a gold-brown serif title " +
@@ -129,7 +133,11 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs, LookMemory? looks =
                      "{\"bars\": \"5-8\", \"lyricLine\": 2} with measure numbers of your MusicXML and the lyric line (verse) shown; a " +
                      "pass that starts at the first bar starts a new verse on a new slide. A pass that ends inside a word (its last " +
                      "syllable begin or middle) leaves that word unfinished: a warning names it. Bars that have only lyric line 1 " +
-                     "show it whatever line the pass asks for (a warning says so).")] OrderPass[]? order = null,
+                     "show it whatever line the pass asks for (a warning says so). \"transpose\": n (semitones, -6 to 6) draws that pass " +
+                     "higher or lower, when the operator says it is sung so or an earlier deck shows it (not for a key change printed in the " +
+                     "picture: that belongs in the MusicXML): its notes, accidentals and chord symbols move, spelled in the key whose signature " +
+                     "has at most six sharps or flats (A up one is B♭), the signature is drawn at the pass's first bar and again where the next " +
+                     "pass's key differs; your MusicXML and score_compare are unchanged. The answer's order then gives each pass's key.")] OrderPass[]? order = null,
         [Description("A picture file name in the background folder to use instead of a random one (to keep the background of an " +
                      "earlier draw).")] string? background = null,
         [Description("The look for this song only (plain, hymn, modern, or random), when the operator fixed one for it, or to draw a " +
