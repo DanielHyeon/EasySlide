@@ -42,6 +42,9 @@ public sealed record ScoreDeckResult(string Id, string Folder, string Pptx, stri
     /// and the folded bars it never sings, or null. Check is about the notes of the MusicXML, not about the order.</summary>
     public string OrderFrom { get; init; } = ScoreDeck.OrderFromMarks;
     public string? NeverSung { get; init; }
+
+    /// <summary>The look the deck was drawn in (see <see cref="ScoreLook"/>).</summary>
+    public LookUsed? Look { get; init; }
 }
 
 /// <summary>A stored deck: its manifest (deck.json) and which slide pictures this answer carries.</summary>
@@ -86,7 +89,7 @@ public static class ScoreDeck
 
     public static async Task<(ScoreDeckResult Result, IReadOnlyList<byte[]> Pictures)> CreateAsync(DataRoot root, string musicXmlPath, string fileName,
         string? job, IReadOnlyList<OrderPass>? order, string? backgroundName, Func<int, int> random, Func<MuseScoreEngine?> findEngine, CancellationToken token,
-        string? workParent = null)
+        string? workParent = null, string? lookName = null)
     {
         CheckFileName(fileName);
         var score = CheckScore(musicXmlPath);
@@ -95,6 +98,10 @@ public static class ScoreDeck
         int wash = ScoreBackground.WashSetting(root);
         var background = ScoreBackground.Choose(root, backgroundName, random, warnings).Washed(wash);
         int lyricSize = ScoreLyrics.SizeSetting(root), wordPull = ScoreLyrics.WordPullSetting(root);
+        var (look, lookFrom) = ScoreLook.Choose(root, lookName, warnings);
+        var paint = look.IsPlain ? null : look.Resolve();
+        if (paint is { Missing.Count: > 0 })
+            warnings.Add($"The look {look.Name}: {string.Join("; ", paint.Missing)}; drawn in plain's face instead.");
         if (findEngine() is not { } engine)
             throw new McpException("MuseScore Studio 4 is needed to draw the score and is not on this PC (looked for AXICULTUS_MUSESCORE_EXE, " +
                 @"%LOCALAPPDATA%\Axicultus\Engines\MuseScore-4.6.5\bin\MuseScore4.exe and Program Files\MuseScore 4). Nothing was made.");
@@ -106,14 +113,18 @@ public static class ScoreDeck
         {
             var (plan, layout, size, fixWarnings) = await FitAsync(engine, unfolded, drawn, lyricSize, ScoreLyrics.MinSizeSetting(root, lyricSize),
                 work.FullName, token).ConfigureAwait(false);
-            var (pages, lyrics) = await PicturesAsync(engine, layout, size, wordPull, drawn, token).ConfigureAwait(false);
+            var (pages, lyrics, transparent) = await PicturesAsync(engine, layout, size, wordPull, drawn, token, paint).ConfigureAwait(false);
             warnings.AddRange(fixWarnings);
             warnings.AddRange(plan.Warnings);
             warnings.AddRange(lyrics.Problems);
+            if (lyrics.Note is not null) warnings.Add(lyrics.Note);
+            string? lookNote = paint is not null && !transparent ? $"The look {look.Name} was not applied: the lyrics are MuseScore's own (see LyricDrawing)." : lyrics.Note;
+            var lookUsed = new LookUsed(look.Name, lookFrom, ScoreLook.Describe(look, paint is null || lyrics.Note is not null ? ScoreLook.PlainLyrics : paint.Lyrics,
+                paint?.Title ?? ScoreLook.PlainTitle, paint?.Number ?? ScoreLook.PlainLyrics), paint is { Missing.Count: > 0 } ? paint.Missing : null, lookNote);
             // The unfolded MusicXML kept has the real bars: a line that starts inside a bar is split only in the drawn copy.
             string real = Path.Combine(work.FullName, "score-unfolded.musicxml");
             ProjectionCopy(unfolded.Document, plan, size, drawn: false).Save(real);
-            foreach (string page in pages) ScoreBackground.MakeTransparent(page);
+            if (!transparent) foreach (string page in pages) ScoreBackground.MakeTransparent(page);
             string pptx = Path.Combine(work.FullName, "deck.pptx");
             ScoreSlides.ExportPages(pages, pptx, token);
             background.ApplyTo(pptx);
@@ -147,12 +158,12 @@ public static class ScoreDeck
                     unfolded.Order, verses, Lyrics(drawn, unfolded.VerseStarts, unfolded.FoldedBars, score, unfolded.Played),
                     Lines(plan, unfolded.FoldedBars, unfolded.LyricLines, Line1Onsets(unfolded, drawn)), plan.Splits,
                     warnings, ScoreCheck.Describe(root, sourceSha) ?? ScoreCheck.None, MorePictures(id, slides.Count))
-                { OrderFrom = unfolded.OrderGiven ? OrderFromCaller : OrderFromMarks, NeverSung = unfolded.NeverSung };
+                { OrderFrom = unfolded.OrderGiven ? OrderFromCaller : OrderFromMarks, NeverSung = unfolded.NeverSung, Look = lookUsed };
                 var manifest = new
                 {
                     result.Id, Created = DateTimeOffset.Now, result.Job, result.FileName, result.Title, Source = Path.GetFullPath(musicXmlPath),
                     SourceSha256 = sourceSha, result.Check, Unfolded = Path.GetFileName(unfoldedOut),
-                    result.Background, result.BackgroundNote, result.BackgroundWash, result.LyricDrawing, result.FoldedMeasures, result.Measures, Slides = slides.Count,
+                    result.Background, result.BackgroundNote, result.BackgroundWash, result.Look, result.LyricDrawing, result.FoldedMeasures, result.Measures, Slides = slides.Count,
                     result.OrderFrom, result.NeverSung, result.Order, result.Verses,
                     result.Lines, result.PhraseSplits, result.Warnings
                 };
@@ -440,23 +451,48 @@ public static class ScoreDeck
     }
 
     /// <summary>The pictures of a layout: one PNG per page with the lyrics drawn again in Malgun Gothic Bold (see
-    /// <see cref="ScoreLyrics"/>). Should that fail, the pages are drawn again with MuseScore's own (regular) lyrics.</summary>
-    internal static async Task<(string[] Pages, LyricDrawing Lyrics)> PicturesAsync(MuseScoreEngine engine, Layout layout, int lyricSize, int wordPull,
-        MusicXmlScore drawn, CancellationToken token)
+    /// <see cref="ScoreLyrics"/>). Should that fail, the pages are drawn again with MuseScore's own (regular) lyrics. With a
+    /// look, MuseScore draws the title, the credits and the chord symbols in marker colours (see <see cref="ScoreLook.MarkerStyle"/>);
+    /// the pages are made transparent, then those and the lyrics are drawn again in the look (Transparent: true).</summary>
+    internal static async Task<(string[] Pages, LyricDrawing Lyrics, bool Transparent)> PicturesAsync(MuseScoreEngine engine, Layout layout, int lyricSize, int wordPull,
+        MusicXmlScore drawn, CancellationToken token, LookPaint? look = null)
     {
         string why;
+        if (layout.NotBold is null && look is not null && ScoreLyrics.BoldFace() is { } lookBold)
+        {
+            // The colours change nothing of the layout: the pages and SVG are those of the layout but for the colours.
+            SetStyle(layout.Mscz, lyricSize, whiteLyrics: true, ScoreLook.MarkerStyle(reset: false));
+            var looked = await engine.RenderAsync(layout.Mscz, Directory.CreateDirectory(Path.Combine(layout.Folder, "pages-look")).FullName, token).ConfigureAwait(false);
+            var marked = await engine.ExportSvgAsync(layout.Mscz, Directory.CreateDirectory(Path.Combine(layout.Folder, "svg-look")).FullName, token).ConfigureAwait(false);
+            if (looked.Length == layout.Svgs.Length && marked.Length == looked.Length)
+            {
+                string? title = ScoreLook.TitleText(layout.Mscz);
+                ScoreLyrics.OnSta(() =>
+                {
+                    for (int i = 0; i < looked.Length; i++)
+                    {
+                        ScoreBackground.MakeTransparent(looked[i]);
+                        ScoreLook.Paint(looked[i], marked[i], title, look);
+                    }
+                    return 0;
+                });
+                if (ScoreLyrics.Draw(looked, layout.Svgs, ScoreLyrics.Texts(drawn), lyricSize, $"{ScoreLyrics.Family} Bold ({Path.GetFileName(lookBold)})", wordPull, look) is { } drawing)
+                    return (looked, drawing, true);
+            }
+            SetStyle(layout.Mscz, lyricSize, whiteLyrics: true, ScoreLook.MarkerStyle(reset: true));
+        }
         if (layout.NotBold is null && ScoreLyrics.BoldFace() is { } boldFile)
         {
             var pages = await engine.RenderAsync(layout.Mscz, Directory.CreateDirectory(Path.Combine(layout.Folder, "pages")).FullName, token).ConfigureAwait(false);
             if (ScoreLyrics.Draw(pages, layout.Svgs, ScoreLyrics.Texts(drawn), lyricSize, $"{ScoreLyrics.Family} Bold ({Path.GetFileName(boldFile)})", wordPull) is { } drawing)
-                return (pages, drawing);
+                return (pages, drawing, false);
             why = "the syllables MuseScore placed could not be matched to the lyrics";
         }
         else why = layout.NotBold ?? $"this PC has no {ScoreLyrics.Family} Bold font";
         SetStyle(layout.Mscz, lyricSize, whiteLyrics: false);
         var regular = await engine.RenderAsync(layout.Mscz, Directory.CreateDirectory(Path.Combine(layout.Folder, "pages-regular")).FullName, token).ConfigureAwait(false);
         return (regular, new LyricDrawing($"{ScoreLyrics.Family} regular, drawn by MuseScore", lyricSize, 0, null, null, null,
-            ScoreLyrics.UnderTheirNotes, 0, [$"The lyrics are in the regular face, not bold: {why}."]));
+            ScoreLyrics.UnderTheirNotes, 0, [$"The lyrics are in the regular face, not bold: {why}."]), false);
     }
 
     /// <summary>A plan drawn as it is (<see cref="LayoutAsync"/>, then <see cref="PicturesAsync"/>): the pages, how the
@@ -465,7 +501,7 @@ public static class ScoreDeck
         int lyricSize, int wordPull, MusicXmlScore drawn, string folder, CancellationToken token)
     {
         var layout = await LayoutAsync(engine, unfolded, plan, lyricSize, drawn, folder, token).ConfigureAwait(false);
-        var (pages, lyrics) = await PicturesAsync(engine, layout, lyricSize, wordPull, drawn, token).ConfigureAwait(false);
+        var (pages, lyrics, _) = await PicturesAsync(engine, layout, lyricSize, wordPull, drawn, token).ConfigureAwait(false);
         return (pages, lyrics, layout.Systems);
     }
 
@@ -584,7 +620,7 @@ public static class ScoreDeck
 
     /// <summary>The style inside the .mscz: page and bar numbers off, the <see cref="Spacing"/>, the lyric style of
     /// <see cref="ScoreLyrics.Style"/>.</summary>
-    internal static void SetStyle(string mscz, int lyricSize, bool whiteLyrics)
+    internal static void SetStyle(string mscz, int lyricSize, bool whiteLyrics, IEnumerable<XElement>? colours = null)
     {
         using var zip = ZipFile.Open(mscz, ZipArchiveMode.Update);
         var entry = zip.Entries.FirstOrDefault(e => e.FullName.EndsWith(".mss", StringComparison.OrdinalIgnoreCase))
@@ -593,7 +629,7 @@ public static class ScoreDeck
         using (var stream = entry.Open()) style = XDocument.Load(stream);
         var settings = style.Root?.Element("Style") ?? throw new InvalidDataException("The converted score's style has no <Style>.");
         foreach (var value in Hidden.Select(name => new XElement(name, "0")).Concat(Spacing.Select(s => new XElement(s.Name, s.Value)))
-                     .Concat(ScoreLyrics.Style(lyricSize, whiteLyrics)))
+                     .Concat(ScoreLyrics.Style(lyricSize, whiteLyrics)).Concat(colours ?? []))
         {
             settings.Elements(value.Name).Remove();
             settings.Add(value);

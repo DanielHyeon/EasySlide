@@ -18,6 +18,12 @@ public sealed record LyricDrawing(string Face, int Size, int Syllables, double? 
 {
     /// <summary>Each syllable drawn in the bold face: its slide (from 1), text and ink centre in the picture's pixels.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<(int Slide, string Text, double Centre)> Placed { get; init; } = [];
+
+    /// <summary>With a look: the white halo around each syllable (em), the smallest space left between two neighbouring
+    /// halos (em; the gaps above are between the letters), and why the lyrics are not in the look's face, if they are not.</summary>
+    public double? HaloEm { get; init; }
+    public double? SmallestGapBetweenHalosEm { get; init; }
+    public string? Note { get; init; }
 }
 
 /// <summary>A syllable of the drawn lyrics and whether it starts a word (syllabic single or begin, or none).</summary>
@@ -136,7 +142,7 @@ public static class ScoreLyrics
     /// <summary>The moves (in the units of the boxes) that pull each word of a row of syllables together by at most
     /// <paramref name="pull"/> em each (see <see cref="WordPullSetting"/>): boxes the ink of the syllables from the left,
     /// startsWord whether each starts a word.</summary>
-    internal static double[] Pull(IReadOnlyList<(double Left, double Right)> boxes, IReadOnlyList<bool> startsWord, double em, double pull)
+    internal static double[] Pull(IReadOnlyList<(double Left, double Right)> boxes, IReadOnlyList<bool> startsWord, double em, double pull, double spacingEm = WordSpacingEm)
     {
         var moves = new double[boxes.Count];
         if (pull <= 0) return moves;
@@ -147,19 +153,19 @@ public static class ScoreLyrics
             if (b - a > 1)
             {
                 double centre = (boxes[a].Left + boxes[b - 1].Right) / 2;
-                double width = Enumerable.Range(a, b - a).Sum(k => boxes[k].Right - boxes[k].Left) + WordSpacingEm * em * (b - a - 1);
+                double width = Enumerable.Range(a, b - a).Sum(k => boxes[k].Right - boxes[k].Left) + spacingEm * em * (b - a - 1);
                 double target = centre - width / 2;
                 for (int k = a; k < b; k++)
                 {
                     double d = target - boxes[k].Left, middle = (boxes[k].Left + boxes[k].Right) / 2;
                     moves[k] = middle < centre ? Math.Clamp(d, 0, pull * em) : middle > centre ? Math.Clamp(d, -pull * em, 0) : 0;
-                    target += boxes[k].Right - boxes[k].Left + WordSpacingEm * em;
+                    target += boxes[k].Right - boxes[k].Left + spacingEm * em;
                 }
                 // No gap inside the word may end smaller than WordSpacingEm or than it was: scale the word's moves down.
                 double share = 1;
                 for (int k = a; k + 1 < b; k++)
                 {
-                    double gap = boxes[k + 1].Left - boxes[k].Right, least = Math.Min(gap, WordSpacingEm * em), closing = moves[k] - moves[k + 1];
+                    double gap = boxes[k + 1].Left - boxes[k].Right, least = Math.Min(gap, spacingEm * em), closing = moves[k] - moves[k + 1];
                     if (closing > 0) share = Math.Min(share, Math.Max(0, (gap - least) / closing));
                 }
                 for (int k = a; k < b; k++) moves[k] *= share;
@@ -240,6 +246,13 @@ public static class ScoreLyrics
     /// <summary>What the title frame's texts (class Text: title, composer, lyricist) on a page touch, as "chord symbol"
     /// (Harmony), "note" and so on, or null when they touch nothing else drawn on the page; "Text (the title and a credit)"
     /// first when two of the texts touch each other. Boxes are those of the outlines' points, a little larger than the ink.</summary>
+    /// <summary>The box of an SVG element's outline or polyline points, in page units, or null when it has none.</summary>
+    internal static Rect? Box(XElement element)
+    {
+        var points = element.Name.LocalName == "polyline" ? Points(element, "points") : Points(element, "d");
+        return points.Count == 0 ? null : new Rect(new Point(points.Min(p => p.X), points.Min(p => p.Y)), new Point(points.Max(p => p.X), points.Max(p => p.Y)));
+    }
+
     internal static string? TitleClash(string svgPath)
     {
         var svg = XDocument.Load(svgPath).Root;
@@ -290,62 +303,111 @@ public static class ScoreLyrics
 
     /// <summary>Draws <paramref name="texts"/> in the bold face on the page pictures (rewritten) where MuseScore drew its
     /// (white) syllables, as the SVG of the same pages gives them, with the extender lines and hyphens in black. Null, with
-    /// nothing changed, when the syllables MuseScore drew do not pair one to one with the texts.</summary>
+    /// nothing changed, when the syllables MuseScore drew do not pair one to one with the texts. With a look (pages made
+    /// transparent first) the syllables are drawn in its face and colour with a halo, a verse number ("1. ") in its own
+    /// face; should two neighbouring halos come nearer than <see cref="ScoreLook.MinVisibleGapEm"/>, the deck's lyrics are
+    /// drawn in Malgun Gothic Bold instead (in the look's colour and halo) and Note says why.</summary>
     internal static LyricDrawing? Draw(IReadOnlyList<string> pngs, IReadOnlyList<string> svgs, IReadOnlyList<LyricSyllable> texts, int size, string face,
-        int wordPull)
+        int wordPull, LookPaint? look = null)
     {
         double pull = wordPull / 100.0;
         if (pngs.Count != svgs.Count) return null;
         var pages = svgs.Select(ReadSvg).ToList();
         var rows = pages.Select(p => Rows(p.Syllables, Em(p, size, 1))).ToList();
         if (rows.Sum(r => r.Sum(row => row.Count)) != texts.Count) return null;
+        double halo = look?.Look.HaloEm ?? 0;
         return OnSta(() =>
         {
+            var numbered = new HashSet<Geometry>(ReferenceEqualityComparer.Instance);
             // First every syllable is paired and checked: MuseScore's box must be as wide as the regular face's ink. Then
             // the words of each row are pulled together (Pull); Placed keeps where MuseScore put the bold ink, Centre the
-            // middle of MuseScore's own box for the syllable.
-            var placed = new List<List<List<(LyricSyllable Syllable, Geometry Bold, Rect Placed, double Move, double Centre)>>>();
-            int next = 0;
-            for (int p = 0; p < pages.Count; p++)
+            // middle of MuseScore's own box for the syllable. A look's syllables sit on the regular face's baseline.
+            List<List<List<(LyricSyllable Syllable, Geometry Bold, Rect Placed, double Move, double Centre)>>>? Place(Typeface? lyricFace, Typeface? numberFace)
             {
-                double scale = Scale(pngs[p], pages[p]), em = Em(pages[p], size, scale);
-                var pageRows = new List<List<(LyricSyllable, Geometry, Rect, double, double)>>();
-                foreach (var row in rows[p])
+                var placed = new List<List<List<(LyricSyllable Syllable, Geometry Bold, Rect Placed, double Move, double Centre)>>>();
+                int next = 0;
+                for (int p = 0; p < pages.Count; p++)
                 {
-                    var drawnRow = new List<(LyricSyllable Syllable, Geometry Bold, Rect Placed, double Move, double Centre)>();
-                    foreach (var box in row)
+                    double scale = Scale(pngs[p], pages[p]), em = Em(pages[p], size, scale);
+                    var pageRows = new List<List<(LyricSyllable, Geometry, Rect, double, double)>>();
+                    foreach (var row in rows[p])
                     {
-                        var syllable = texts[next++];
-                        var regular = Outline(syllable.Text, Regular, em).Bounds;
-                        double ratio = box.Width * scale / regular.Width;
-                        if (regular.IsEmpty || ratio is < 0.75 or > 1.33) return null;
-                        var bold = Outline(syllable.Text, Bold, em);
-                        var ink = bold.Bounds;
-                        // The regular face's ink sits on MuseScore's box; the bold ink has the same centre and baseline.
-                        double dx = box.Left * scale - regular.Left + (regular.Left + regular.Right) / 2 - (ink.Left + ink.Right) / 2;
-                        double dy = box.Bottom * scale - regular.Bottom;
-                        bold.Transform = new TranslateTransform(dx, dy);
-                        drawnRow.Add((syllable, bold, bold.Bounds, 0, (box.Left + box.Right) / 2 * scale));
+                        var drawnRow = new List<(LyricSyllable Syllable, Geometry Bold, Rect Placed, double Move, double Centre)>();
+                        foreach (var box in row)
+                        {
+                            var syllable = texts[next++];
+                            var regular = Outline(syllable.Text, Regular, em).Bounds;
+                            double ratio = box.Width * scale / regular.Width;
+                            if (regular.IsEmpty || ratio is < 0.75 or > 1.33) return null;
+                            Geometry bold;
+                            if (lyricFace is null) bold = Outline(syllable.Text, Bold, em);
+                            else
+                            {
+                                bold = Shape(syllable.Text, lyricFace, numberFace!, em, out bool hasNumber);
+                                if (hasNumber) numbered.Add(bold);
+                            }
+                            var ink = bold.Bounds;
+                            // The regular face's ink sits on MuseScore's box; the bold ink has the same centre and baseline.
+                            double dx = box.Left * scale - regular.Left + (regular.Left + regular.Right) / 2 - (ink.Left + ink.Right) / 2;
+                            double dy = box.Bottom * scale - regular.Bottom + (lyricFace is null ? 0 : Baseline(Regular, em));
+                            bold.Transform = new TranslateTransform(dx, dy);
+                            drawnRow.Add((syllable, bold, bold.Bounds, 0, (box.Left + box.Right) / 2 * scale));
+                        }
+                        // A word's first syllable starts it, also when the word began on the line before.
+                        var moves = Pull(drawnRow.Select(s => (s.Placed.Left, s.Placed.Right)).ToList(),
+                            drawnRow.Select((s, i) => i == 0 || s.Syllable.StartsWord).ToList(), em, pull, WordSpacingEm + 2 * halo);
+                        for (int i = 0; i < drawnRow.Count; i++)
+                        {
+                            var (syllable, bold, at, _, centre) = drawnRow[i];
+                            var shift = (TranslateTransform)bold.Transform;
+                            bold.Transform = new TranslateTransform(shift.X + moves[i], shift.Y);
+                            drawnRow[i] = (syllable, bold, at, moves[i], centre);
+                        }
+                        pageRows.Add([.. drawnRow]);
                     }
-                    // A word's first syllable starts it, also when the word began on the line before.
-                    var moves = Pull(drawnRow.Select(s => (s.Placed.Left, s.Placed.Right)).ToList(),
-                        drawnRow.Select((s, i) => i == 0 || s.Syllable.StartsWord).ToList(), em, pull);
-                    for (int i = 0; i < drawnRow.Count; i++)
-                    {
-                        var (syllable, bold, at, _, centre) = drawnRow[i];
-                        var shift = (TranslateTransform)bold.Transform;
-                        bold.Transform = new TranslateTransform(shift.X + moves[i], shift.Y);
-                        drawnRow[i] = (syllable, bold, at, moves[i], centre);
-                    }
-                    pageRows.Add([.. drawnRow]);
+                    placed.Add(pageRows);
                 }
-                placed.Add(pageRows);
+                return placed;
+            }
+
+            string? note = null;
+            string drawnFace = face;
+            var placed0 = look is null ? Place(null, null) : Place(look.Lyrics.Typeface, look.Number.Typeface);
+            if (placed0 is null) return null;
+            var placed = placed0;
+            if (look is not null && look.Lyrics != ScoreLook.PlainLyrics && Closest(placed) is { } closest && closest.Gap < ScoreLook.MinVisibleGapEm)
+            {
+                note = $"The lyrics are drawn in {ScoreLook.PlainLyrics}, not {look.Lyrics}: in it {closest.Pair} would leave {Math.Round(closest.Gap, 3)} em " +
+                    $"between their halos, less than {ScoreLook.MinVisibleGapEm} em.";
+                numbered.Clear();
+                placed = Place(Bold, Bold) ?? placed0;
+                drawnFace = $"{ScoreLook.PlainLyrics} ({Path.GetFileName(ScoreLook.PlainLyrics.File())})";
+            }
+            else if (look is not null) drawnFace = $"{look.Lyrics} ({Path.GetFileName(look.Lyrics.File())})";
+
+            // The smallest space between two neighbouring halos in em, and the two syllables.
+            (double Gap, string Pair)? Closest(List<List<List<(LyricSyllable Syllable, Geometry Bold, Rect Placed, double Move, double Centre)>>> all)
+            {
+                (double Gap, string Pair)? least = null;
+                for (int p = 0; p < all.Count; p++)
+                {
+                    double em = Em(pages[p], size, Scale(pngs[p], pages[p]));
+                    foreach (var row in all[p])
+                        for (int i = 1; i < row.Count; i++)
+                        {
+                            double gap = (row[i].Bold.Bounds.Left - row[i - 1].Bold.Bounds.Right) / em - 2 * halo;
+                            if (least is null || gap < least.Value.Gap) least = (gap, $"'{row[i - 1].Syllable.Text}' and '{row[i].Syllable.Text}' on slide {p + 1}");
+                        }
+                }
+                return least;
             }
 
             var problems = new List<string>();
             double? inWord = null, betweenWords = null;
             double largestMove = 0;
             var drawnAt = new List<(int Slide, string Text, double Centre)>();
+            Brush ink = look is null ? Brushes.Black : ScoreLook.Brush(look.Look.LyricColor);
+            Brush haloBrush = ScoreLook.Brush(ScoreLook.Halo);
             for (int p = 0; p < pages.Count; p++)
             {
                 var source = BitmapFrame.Create(new MemoryStream(File.ReadAllBytes(pngs[p])), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
@@ -360,28 +422,29 @@ public static class ScoreLyrics
                     {
                         for (int i = 0; i < row.Count; i++)
                         {
-                            var ink = row[i].Bold.Bounds;
-                            boxes.Add(ink);
-                            drawnAt.Add((p + 1, row[i].Syllable.Text, (ink.Left + ink.Right) / 2));
-                            largestMove = Math.Max(largestMove, Math.Abs((ink.Left + ink.Right) / 2 - row[i].Centre) / em);
-                            context.DrawGeometry(Brushes.Black, null, row[i].Bold);
-                            if (ink.Left < 0 || ink.Right > width || ink.Top < 0 || ink.Bottom > height)
+                            var bounds = row[i].Bold.Bounds;
+                            boxes.Add(bounds);
+                            drawnAt.Add((p + 1, row[i].Syllable.Text, (bounds.Left + bounds.Right) / 2));
+                            largestMove = Math.Max(largestMove, Math.Abs((bounds.Left + bounds.Right) / 2 - row[i].Centre) / em);
+                            if (look is null) context.DrawGeometry(Brushes.Black, null, row[i].Bold);
+                            if (bounds.Left < 0 || bounds.Right > width || bounds.Top < 0 || bounds.Bottom > height)
                                 problems.Add($"slide {p + 1}: '{row[i].Syllable.Text}' leaves the slide");
                             if (i == 0) continue;
-                            double gap = (ink.Left - row[i - 1].Bold.Bounds.Right) / em;
+                            double gap = (bounds.Left - row[i - 1].Bold.Bounds.Right) / em;
                             if (row[i].Syllable.StartsWord) betweenWords = Math.Min(betweenWords ?? gap, gap);
                             else inWord = Math.Min(inWord ?? gap, gap);
-                            if (gap <= 0) problems.Add($"slide {p + 1}: '{row[i - 1].Syllable.Text}' and '{row[i].Syllable.Text}' touch");
+                            if (gap - 2 * halo <= 0) problems.Add($"slide {p + 1}: '{row[i - 1].Syllable.Text}' and '{row[i].Syllable.Text}' touch{(halo > 0 ? " (with their halos)" : "")}");
                         }
                     }
                     // Extender lines and hyphens follow their syllable and are kept clear of the bold syllables where they
                     // are now: an extender starts as far after its syllable as before; a hyphen moves with the middle of
                     // the two syllables around it.
                     var all = placed[p].SelectMany(row => row.Select((s, i) => (Row: row, Index: i, s.Placed, s.Move))).ToList();
+                    var segments = new List<(Pen Pen, Point From, Point To)>();
                     foreach (var line in pages[p].Lines)
                     {
                         double y = line.From.Y * scale, from = Math.Min(line.From.X, line.To.X) * scale, to = Math.Max(line.From.X, line.To.X) * scale;
-                        var pen = new Pen(Brushes.Black, line.Thickness * scale);
+                        var pen = new Pen(ink, line.Thickness * scale);
                         var owner = all.Where(s => y > s.Placed.Top - 0.2 * em && y < s.Placed.Bottom + 0.2 * em && s.Placed.Right <= from + 0.25 * em)
                             .OrderByDescending(s => s.Placed.Right).FirstOrDefault();
                         double shift = 0;
@@ -393,22 +456,97 @@ public static class ScoreLyrics
                         }
                         foreach (var (a, b) in Extender(from, to, shift, boxes.Where(r => y > r.Top - 0.2 * em && y < r.Bottom + 0.2 * em)
                                      .Select(r => (r.Left - 0.1 * em, r.Right + 0.1 * em)), ShortestLine(pull, pen.Thickness, em)))
-                            context.DrawLine(pen, new Point(a, y), new Point(b, y));
+                        {
+                            if (look is null) context.DrawLine(pen, new Point(a, y), new Point(b, y));
+                            else segments.Add((pen, new Point(a, y), new Point(b, y)));
+                        }
+                    }
+                    if (look is not null)
+                    {
+                        // Halos first (a halo never covers a neighbour's letters), then the lines, then the letters.
+                        double width2 = 2 * halo * em;
+                        var haloPen = new Pen(haloBrush, width2) { LineJoin = PenLineJoin.Round };
+                        foreach (var syllable in placed[p].SelectMany(r => r)) context.DrawGeometry(null, haloPen, syllable.Bold);
+                        foreach (var (pen, a, b) in segments)
+                            context.DrawLine(new Pen(haloBrush, pen.Thickness + width2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, a, b);
+                        foreach (var (pen, a, b) in segments) context.DrawLine(pen, a, b);
+                        var numberFill = ScoreLook.Brush(look.Look.NumberFill);
+                        var numberEdge = look.Look.NumberEdge is { } edge ? new Pen(ScoreLook.Brush(edge), 0.04 * em) { LineJoin = PenLineJoin.Round } : null;
+                        foreach (var syllable in placed[p].SelectMany(r => r))
+                        {
+                            if (numbered.Contains(syllable.Bold) && syllable.Bold is GeometryGroup { Children: [var number, var rest] } group)
+                            {
+                                context.PushTransform(group.Transform);
+                                if (numberEdge is not null) context.DrawGeometry(null, numberEdge, number);
+                                context.DrawGeometry(numberFill, null, number);
+                                context.DrawGeometry(ink, null, rest);
+                                context.Pop();
+                            }
+                            else context.DrawGeometry(ink, null, syllable.Bold);
+                        }
                     }
                 }
-                var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-                bitmap.Render(visual);
-                var encoder = new PngBitmapEncoder();
-                encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                using var output = new MemoryStream();
-                encoder.Save(output);
-                File.WriteAllBytes(pngs[p], output.ToArray());
+                Save(visual, width, height, pngs[p]);
             }
             double? Round(double? gap) => gap is { } g ? Math.Round(g, 2) : null;
             double? smallest = inWord is null ? betweenWords : betweenWords is null ? inWord : Math.Min(inWord.Value, betweenWords.Value);
-            return new LyricDrawing(face, size, texts.Count, Round(smallest), Round(inWord), Round(betweenWords), DescribePull(wordPull), Math.Round(largestMove, 2), problems)
-                { Placed = drawnAt };
+            return new LyricDrawing(drawnFace, size, texts.Count, Round(smallest), Round(inWord), Round(betweenWords), DescribePull(wordPull), Math.Round(largestMove, 2), problems)
+            {
+                Placed = drawnAt,
+                HaloEm = look is null ? null : halo,
+                SmallestGapBetweenHalosEm = look is null || smallest is null ? null : Math.Round(smallest.Value - 2 * halo, 3),
+                Note = note,
+            };
         });
+    }
+
+    /// <summary>Writes what was drawn as the PNG <paramref name="png"/>.</summary>
+    internal static void Save(DrawingVisual visual, int width, int height, string png)
+    {
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var output = new MemoryStream();
+        encoder.Save(output);
+        File.WriteAllBytes(png, output.ToArray());
+    }
+
+    private static double Baseline(Typeface face, double em) =>
+        new FormattedText("\uAC00", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, em, Brushes.Black, 1.0).Baseline;
+
+    private static readonly Regex VerseNumber = new(@"^(\d+\.\s*)(\S.*)$", RegexOptions.CultureInvariant);
+
+    /// <summary>A syllable of a look with its baseline at 0: in the lyric face, or a verse number ("1. ") in the number face
+    /// followed by the syllable (a group of the two). The number takes no more room than in Malgun Gothic regular, which
+    /// MuseScore laid out: it ends where that one's ink ends (made smaller if its ink is wider), and the syllable starts
+    /// where that one's would, so only the syllable can be wider (by the face's measured extra).</summary>
+    internal static Geometry Shape(string text, Typeface lyricFace, Typeface numberFace, double em, out bool hasNumber)
+    {
+        hasNumber = false;
+        FormattedText Text(string t, Typeface f) => new(t, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, f, em, Brushes.Black, 1.0);
+        if (VerseNumber.Match(text) is not { Success: true } match)
+        {
+            var whole = Text(text, lyricFace);
+            return whole.BuildGeometry(new Point(0, -whole.Baseline));
+        }
+        hasNumber = true;
+        var regular = Text(match.Groups[1].Value, Regular);
+        var room = regular.BuildGeometry(new Point(0, -regular.Baseline)).Bounds;
+        var numberText = Text(match.Groups[1].Value, numberFace);
+        var number = numberText.BuildGeometry(new Point(0, -numberText.Baseline));
+        var ink = number.Bounds;
+        double scale = ink.IsEmpty || room.IsEmpty ? 1 : Math.Min(1, room.Width / ink.Width);
+        var fit = new TransformGroup();
+        fit.Children.Add(new ScaleTransform(scale, scale));
+        fit.Children.Add(new TranslateTransform(room.IsEmpty ? 0 : room.Right - ink.Right * scale, 0));
+        number.Transform = fit;
+        var rest = Text(match.Groups[2].Value, lyricFace);
+        return new GeometryGroup
+        {
+            FillRule = FillRule.Nonzero,
+            Children = [number, rest.BuildGeometry(new Point(regular.WidthIncludingTrailingWhitespace, -rest.Baseline))]
+        };
     }
 
     /// <summary>What is left of [from, to] outside the blocked stretches.</summary>
@@ -431,7 +569,7 @@ public static class ScoreLyrics
     private static double Em(SvgPage page, int size, double scale) => size * TenthsPerPoint * MillimetersPerTenth * page.UnitsPerMillimeter * scale;
 
     // WPF draws only on a single-threaded apartment thread.
-    private static T OnSta<T>(Func<T> work)
+    internal static T OnSta<T>(Func<T> work)
     {
         T result = default!;
         ExceptionDispatchInfo? error = null;
