@@ -77,7 +77,11 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs)
                  "hundredths of an em from 0 to 55, default 0, lets a word's syllables move that far toward the word's centre; " +
                  "LyricDrawing gives the pull used and LargestMoveEm, the most any syllable was moved), no page or bar numbers, transparent score pictures over " +
                  "a background picture chosen at random from the background folder and washed toward white (setting " +
-                 "scoreBackgroundWash, default 50 percent; plain white without a picture). Checked first: well-formed " +
+                 "scoreBackgroundWash, default 50 percent; plain white without a picture). The look (setting scoreLook, or the argument look " +
+                 "for this song: plain, the default; hymn, as the hymn decks: HYGothic-Extra navy lyrics with a white halo, a gold-brown serif title " +
+                 "and verse number; modern: Pretendard) changes letters and colours only, never notes, lines, slides or where a syllable " +
+                 "is; Look in the answer names it, each role's face, faces this PC lacks (drawn in plain's) and why the lyrics fell back " +
+                 "to Malgun Gothic Bold if they did. Checked first: well-formed " +
                  "MusicXML (score-partwise, at most 5 MB, no DTD or entities) written as the picture is (folded), a time signature, each " +
                  "note's written value (<type>, <dot/>, <time-modification>) against its <duration>, and every bar's " +
                  "durations against the time signature: write a bar split at a line end as one bar, mark a pickup, the bar completing it " +
@@ -119,13 +123,15 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs)
                      "show it whatever line the pass asks for (a warning says so).")] OrderPass[]? order = null,
         [Description("A picture file name in the background folder to use instead of a random one (to keep the background of an " +
                      "earlier draw).")] string? background = null,
+        [Description("The look for this song only (plain, hymn, modern), when the operator asked for it to differ from setting " +
+                     "scoreLook. An unknown name draws plain, with a warning.")] string? look = null,
         CancellationToken token = default) =>
         AnswerAsync($"'{musicXmlPath}'", async () =>
         {
             // One log line, no job: a new folder replaces nothing, so there is nothing to restore.
             try
             {
-                var (result, pictures) = await ScoreDeck.CreateAsync(root, musicXmlPath, fileName, job, order, background, Random, FindMuseScore, token, WorkFolder).ConfigureAwait(false);
+                var (result, pictures) = await ScoreDeck.CreateAsync(root, musicXmlPath, fileName, job, order, background, Random, FindMuseScore, token, WorkFolder, look).ConfigureAwait(false);
                 jobs.Log("score_deck_create", result.Id, fileName, "ok", change: true);
                 return PictureAnswer.Create(result, pictures);
             }
