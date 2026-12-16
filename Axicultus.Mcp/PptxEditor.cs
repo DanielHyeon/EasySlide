@@ -14,10 +14,12 @@ namespace Axicultus.Mcp;
 /// {"text", "likeRun"} for a paragraph whose runs differ in format). duplicate_slide: Slide, After (0 = before the first).
 /// delete_slide: Slide. move_slide: Slide, To. Slide numbers count from 1 as they are after the operations before.
 /// set_text options, only when given: BodyUnderFirst puts paragraphs 2 on at the first paragraph's marL with indent 0
-/// (refused when the first has no marL written); KeepWords writes latinLnBrk="0" on every paragraph (no wrap inside a word).
+/// (refused when the first has no marL written); KeepWords writes latinLnBrk="0" on every paragraph (no wrap inside a word);
+/// ShrinkOnOverflow gives a box that does not fit itself to its text "shrink text on overflow" (normAutofit), and PowerPoint
+/// then computes its shrink as for any such box; a box with normAutofit or spAutoFit is left as it is.
 /// </summary>
 public sealed record PptxOperation(string Op, int? Slide = null, uint? ShapeId = null, JsonElement[]? Paragraphs = null, int? After = null, int? To = null,
-    bool? BodyUnderFirst = null, bool? KeepWords = null);
+    bool? BodyUnderFirst = null, bool? KeepWords = null, bool? ShrinkOnOverflow = null);
 
 public sealed record ShapeText(uint Id, string Name, IReadOnlyList<string> Paragraphs);
 
@@ -274,9 +276,24 @@ public static class PptxEditor
         body.RemoveAllChildren<A.Paragraph>();
         foreach (var paragraph in built) body.Append(paragraph);
 
+        string? fit = PptxReader.Autofit(shape, part)?.LocalName;
+        if (op.ShrinkOnOverflow == true)
+        {
+            // Only a box that does not fit itself to its text gets "shrink text on overflow"; then it is refitted below,
+            // the way a box that had it all along is.
+            if (fit is "normAutofit" or "spAutoFit")
+                applied.Add($"shrinkOnOverflow: not applied, the box already has {fit} ({(fit == "normAutofit" ? "shrink text on overflow" : "resize shape to fit text")})");
+            else
+            {
+                ShrinkOnOverflow(body);
+                applied.Add($"shrinkOnOverflow: autofit {fit ?? "none"} -> normAutofit (shrink text on overflow)");
+                fit = "normAutofit";
+            }
+        }
+
         // A box that fits itself to its text (its own setting or its layout's and master's placeholder's) is fitted again
         // by PowerPoint: the stored shrink or size belongs to the old text.
-        switch (PptxReader.Autofit(shape, part)?.LocalName)
+        switch (fit)
         {
             case "normAutofit":
                 if (body.BodyProperties?.GetFirstChild<A.NormalAutoFit>() is { } own)
@@ -294,6 +311,17 @@ public static class PptxEditor
         session.Expected[(part, shapeId)] = texts;
         if (applied.Count > 0) session.Options[(part, shapeId)] = applied;
         else session.Options.Remove((part, shapeId));
+    }
+
+    // "Shrink text on overflow" written on the box's own bodyPr, in place of its own noAutofit if any: after prstTxWarp,
+    // before scene3d, sp3d, flatTx and extLst (the schema's order). Nothing else of the bodyPr changes.
+    private static void ShrinkOnOverflow(P.TextBody body)
+    {
+        var properties = body.BodyProperties ?? body.PrependChild(new A.BodyProperties());
+        properties.RemoveAllChildren<A.NoAutoFit>();
+        var after = properties.ChildElements.FirstOrDefault(e => e is A.Scene3DType or A.Shape3DType or A.FlatText or A.ExtensionList);
+        if (after is null) properties.Append(new A.NormalAutoFit());
+        else properties.InsertBefore(new A.NormalAutoFit(), after);
     }
 
     // The set_text options, on the paragraphs as built from their templates. Only the attributes named change; a paragraph

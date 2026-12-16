@@ -84,6 +84,13 @@ public static class ScoreLyrics
     /// number from 0 to 55; left out, out of range or not a whole number: 0, every syllable under its note.</summary>
     public static int WordPullSetting(DataRoot root) => WholeNumber(root, "scoreWordPull", 0, MaxWordPull, DefaultWordPull);
 
+    /// <summary>Setting scoreWordGap: the least space between a word's last syllable and the next word's first on a line, in
+    /// hundredths of an em of the lyrics (as drawn in Malgun Gothic Bold under MuseScore's boxes), a whole number from 0 to
+    /// 100; 0 turns the rule off. Left out, out of range or not a whole number: <see cref="DefaultWordGap"/>.</summary>
+    public static int WordGapSetting(DataRoot root) => WholeNumber(root, "scoreWordGap", 0, MaxWordGap, DefaultWordGap);
+
+    public const int DefaultWordGap = 40, MaxWordGap = 100;
+
     private static int WholeNumber(DataRoot root, string name, int min, int max, int fallback)
     {
         var node = HomrReader.SettingNode(root, name);
@@ -286,6 +293,34 @@ public static class ScoreLyrics
             for (int r = 0; r < rows.Count; r++) result.AddRange(rows[r].Select(_ => (p, r)));
         }
         return result;
+    }
+
+    /// <summary>The space between words as the lyrics are drawn without a look (Malgun Gothic Bold, each syllable's ink
+    /// centred where MuseScore drew its own): for each syllable that starts a word and is not the first of its row, its
+    /// index in <paramref name="texts"/> and the space (em) between its ink and that of the syllable before it. Null when
+    /// the syllables MuseScore drew do not pair one to one with the texts. The same for every look: the layout is.</summary>
+    internal static List<(int Syllable, double GapEm)>? WordGaps(IReadOnlyList<string> svgs, IReadOnlyList<LyricSyllable> texts, int size)
+    {
+        var pages = svgs.Select(ReadSvg).ToList();
+        var rows = pages.Select(p => Rows(p.Syllables, Em(p, size, 1))).ToList();
+        if (rows.Sum(r => r.Sum(row => row.Count)) != texts.Count) return null;
+        var gaps = new List<(int, double)>();
+        int next = 0;
+        for (int p = 0; p < pages.Count; p++)
+        {
+            double em = Em(pages[p], size, 1);
+            foreach (var row in rows[p])
+            {
+                double previousRight = 0;
+                for (int i = 0; i < row.Count; i++, next++)
+                {
+                    double centre = (row[i].Left + row[i].Right) / 2, half = Width(texts[next].Text) * em / 2;
+                    if (i > 0 && texts[next].StartsWord) gaps.Add((next, (centre - half - previousRight) / em));
+                    previousRight = centre + half;
+                }
+            }
+        }
+        return gaps;
     }
 
     /// <summary>The syllables of a page in reading order: rows (lines of the score) from the top, each from the left.</summary>
