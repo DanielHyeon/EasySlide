@@ -183,6 +183,7 @@ internal static partial class Program
         ["a086"] = A086Phase,
         ["a086b"] = A086Kept,
         ["editeddeck"] = EditedDeckPhase,
+        ["slidesahead"] = SlidesAheadPhase,
         ["onair"] = OnAirPhase,
         ["onairkill"] = OnAirKillPhase, // (alone: it ends this process)
     };
@@ -338,6 +339,7 @@ internal static partial class Program
 
         _main = _sp.GetRequiredService<MainWindow>();
         _app.MainWindow = _main;
+        _main.SlidesAheadTimer.Stop(); // a093: never with the copy's own list, whose rows name real decks (only the slidesahead phase starts it)
         _main.Show();
         Keep.Add(_main);
         _vm = (MainViewModel)_main.DataContext;

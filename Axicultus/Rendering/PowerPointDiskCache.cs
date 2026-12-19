@@ -89,10 +89,9 @@ internal sealed class PowerPointDiskCache(string directory)
                 var dir = new DirectoryInfo(directory);
                 if (!dir.Exists) return;
                 long bytes = 0;
-                int count = 0;
                 foreach (var file in dir.EnumerateFiles("*.slide").OrderByDescending(file => file.LastWriteTimeUtc))
                 {
-                    if (++count <= 512 && file.Length <= limit - bytes) bytes += file.Length;
+                    if (file.Length <= limit - bytes) bytes += file.Length;
                     else file.Delete();
                 }
             }

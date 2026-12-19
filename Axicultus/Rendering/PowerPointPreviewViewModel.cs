@@ -68,6 +68,9 @@ public sealed partial class PowerPointPreviewViewModel(IPowerPointRenderService 
     private StripKey? _stripKey;
     private long _previewGeneration;
 
+    /// <summary>A slide or the deck's thumbnails are being rendered.</summary>
+    internal bool IsLoading => State == PowerPointPreviewState.Rendering || _thumbnailTask != null;
+
     private sealed record StripKey(string Path, long LastWriteTicks, long Length, int Count, int Width, int Height)
     {
         public static StripKey? TryCreate(string path, int count, int width, int height)

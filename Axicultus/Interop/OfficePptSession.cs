@@ -124,8 +124,8 @@ public sealed partial class OfficePptSession : IDisposable
         {
             while (!_workQueue.IsCompleted)
             {
-                if (_workQueue.TryTake(out var work, _exportDeck == null ? Timeout.Infinite : ExportDeckIdleMs, _cts.Token)) work();
-                else if (_exportDeck != null) CloseExportDeck();
+                if (_workQueue.TryTake(out var work, _exportDecks.Count == 0 ? Timeout.Infinite : ExportDeckIdleMs, _cts.Token)) work();
+                else CloseExportDecks();
             }
         }
         catch (OperationCanceledException) { /* 정상 종료 */ }
@@ -226,7 +226,7 @@ public sealed partial class OfficePptSession : IDisposable
     private void ForgetPowerPoint()
     {
         _outputShow = null;
-        CloseExportDeck();
+        CloseExportDecks();
         foreach (var owned in _showDecks.Values) owned.Dispose();
         _showDecks.Clear();
         foreach (var left in _unclosed) left.Dispose();
@@ -379,24 +379,36 @@ public sealed partial class OfficePptSession : IDisposable
         finally { deck.Close(); }
     });
 
-    // The copy the last slide was exported from: the next slides of the same version come from it, as opening the file
-    // takes longer than exporting a slide. Closed for another file or version, after a failure, and once no call came
-    // for ExportDeckIdleMs. Worker thread only.
+    // The copies the last slides were exported from, the newest last: the next slides of the same version come from them,
+    // as opening the file takes longer than exporting a slide. Two, so that the picked deck stays open while the library's
+    // thumbnails (another deck each) are exported between its slides. Closed for a third file or another version, after a
+    // failure, and once no call came for ExportDeckIdleMs. Worker thread only.
     private const int ExportDeckIdleMs = 2000;
+    private const int ExportDecksKept = 2;
     private sealed record ExportDeck(string Path, OfficeLib.SlideImageManifest.SourceVersion? Version, Presentations Collection, Presentation Deck);
-    private ExportDeck? _exportDeck;
+    private readonly System.Collections.Generic.List<ExportDeck> _exportDecks = [];
 
     private Presentation GetExportDeck(string path)
     {
         var ppt = EnsureApplication();
         var version = OfficeLib.SlideImageManifest.ReadSource(path);
-        if (_exportDeck is { Version: { } opened } kept && kept.Path == path && opened.Matches(version)) return kept.Deck;
-        CloseExportDeck();
+        if (_exportDecks.Find(deck => deck.Path == path) is { } kept)
+        {
+            if (kept.Version?.Matches(version) == true)
+            {
+                _exportDecks.Remove(kept);
+                _exportDecks.Add(kept);
+                return kept.Deck;
+            }
+            CloseExportDeck(kept);
+        }
+        while (_exportDecks.Count >= ExportDecksKept) CloseExportDeck(_exportDecks[0]);
         var collection = ppt.Presentations;
         try
         {
-            _exportDeck = new(path, version, collection, OpenSavedCopy(ppt, collection, path));
-            return _exportDeck.Deck;
+            var opened = OpenSavedCopy(ppt, collection, path);
+            _exportDecks.Add(new(path, version, collection, opened));
+            return opened;
         }
         catch
         {
@@ -405,10 +417,14 @@ public sealed partial class OfficePptSession : IDisposable
         }
     }
 
-    private void CloseExportDeck()
+    private void CloseExportDecks()
     {
-        if (_exportDeck is not { } kept) return;
-        _exportDeck = null;
+        while (_exportDecks.Count > 0) CloseExportDeck(_exportDecks[0]);
+    }
+
+    private void CloseExportDeck(ExportDeck kept)
+    {
+        _exportDecks.Remove(kept);
         using var limit = OfficeLib.PowerPointCallLimit.Begin(CloseLimitMs, CloseLimitMs);
         try { kept.Deck.Close(); }
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex.Message); }
@@ -449,7 +465,7 @@ public sealed partial class OfficePptSession : IDisposable
             }
             catch (Exception ex) when (ex is not ArgumentOutOfRangeException)
             {
-                CloseExportDeck();
+                CloseExportDecks();
                 throw;
             }
             finally
@@ -824,7 +840,7 @@ public sealed partial class OfficePptSession : IDisposable
         _outputShow = null;
         if (_ppt is null) return true;
 
-        CloseExportDeck();
+        CloseExportDecks();
         foreach (var (path, owned) in (System.Collections.Generic.KeyValuePair<string, ShowDeck>[])[.. _showDecks])
         {
             _showDecks.Remove(path);

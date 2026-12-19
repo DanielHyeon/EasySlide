@@ -91,6 +91,23 @@ namespace OfficeLib
 		}
 
 		/// <summary>
+		/// Whether a presentation may be exported ahead. One with a password is not a zip file: PowerPoint would ask for
+		/// the password with nobody having clicked. An old .ppt cannot be told apart, so it waits for the click too.
+		/// </summary>
+		public static bool IsZipFile(string path)
+		{
+			try
+			{
+				using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+				return file.ReadByte() == 'P' && file.ReadByte() == 'K';
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+			{
+				return false;
+			}
+		}
+
+		/// <summary>
 		/// True when the images under prefix are a complete export of the current version of presentationPath;
 		/// slideCount is then their number. Never opens PowerPoint, never throws.
 		/// </summary>
