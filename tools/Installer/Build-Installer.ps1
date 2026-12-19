@@ -31,6 +31,11 @@ foreach ($app in $apps.Keys) {
         if ($w -lt $commitTime) { $problems += "$app\$f ($($w.ToLocalTime())) is older than commit $commit ($($commitTime.ToLocalTime())): rebuild Release" }
     }
 }
+$server = Join-Path $repo 'Axicultus.Mcp\bin\Release\net11.0-windows7.0'
+foreach ($f in 'Axicultus.Mcp.exe', 'Axicultus.Mcp.dll') {
+    if (-not (Test-Path -LiteralPath (Join-Path $server $f))) { throw "missing Release output: $server\$f" }
+    if ((Get-Item -LiteralPath (Join-Path $server $f)).LastWriteTimeUtc -lt $commitTime) { $problems += "Axicultus.Mcp\$f is older than commit $commit ($($commitTime.ToLocalTime())): rebuild Release" }
+}
 if ($problems.Count) {
     if (-not $AllowDirty) { throw "refusing to build (pass -AllowDirty to build anyway):`n$($problems -join "`n")" }
     Write-Warning "building anyway (-AllowDirty):`n$($problems -join "`n")"
@@ -70,6 +75,9 @@ foreach ($app in $apps.Keys) {
     robocopy $apps[$app] (Join-Path $pkg "payload\$app") /E /XF *.log /XD $stale /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "copy of $app failed (robocopy $LASTEXITCODE)" }
 }
+# ---- mcpserver\: the service preparation server (a089) with its recipes, whose editableFiles are empty in the repo.
+robocopy $server (Join-Path $pkg 'mcpserver') /E /XF *.log /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "copy of Axicultus.Mcp failed (robocopy $LASTEXITCODE)" }
 [void][IO.Directory]::CreateDirectory((Join-Path $pkg 'runtimes'))
 foreach ($r in $runtimes) { Copy-Item -LiteralPath $r.Path -Destination (Join-Path $pkg 'runtimes') }
 
@@ -134,8 +142,9 @@ foreach ($app in $installed.Keys) {
     $db = @('AxicultusDb.db', 'EasiSlidesDb.db' | Where-Object { Test-Path -LiteralPath (Join-Path $from "Admin\Database\$_") })
     if (-not $db) { throw "no songs database in $from\Admin\Database: the base data would not open" }
     foreach ($folder in $dataFolders | Where-Object { Test-Path -LiteralPath (Join-Path $from $_) -PathType Container }) {
-        # (the database's own backups and logs are this PC's history, not base data)
-        robocopy (Join-Path $from $folder) (Join-Path $pkg "basedata\$app\$folder") /E /XF *.log /XD (Join-Path $from 'Admin\Database\Backups') /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+        # (the database's own backups and logs are this PC's history, not base data; nor is the preparation server's
+        # Admin\Mcp: this PC's file paths, and the decks of past services in its backups)
+        robocopy (Join-Path $from $folder) (Join-Path $pkg "basedata\$app\$folder") /E /XF *.log /XD (Join-Path $from 'Admin\Database\Backups') (Join-Path $from 'Admin\Mcp') /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
         if ($LASTEXITCODE -ge 8) { throw "copy of $from\$folder failed (robocopy $LASTEXITCODE)" }
     }
 }
@@ -275,7 +284,7 @@ $iexSw = [Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process -FilePath "$env:SystemRoot\System32\iexpress.exe" -ArgumentList '/N', '/Q', $sedPath -Wait -PassThru
 if ($p.ExitCode -or -not (Test-Path -LiteralPath $exe)) { throw "IExpress did not produce $exe (exit $($p.ExitCode))" }
 
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot '설치방법.txt') -Destination $outDir -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot '설치방법.txt'), (Join-Path $repo 'docs\MCP_연결_방법.md') -Destination $outDir -Force
 $zipSize = (Get-Item -LiteralPath (Join-Path $stage 'package.zip')).Length
 Remove-Item -LiteralPath $workDir -Recurse -Force
 

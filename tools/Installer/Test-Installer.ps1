@@ -141,6 +141,9 @@ function New-FakePackage([string]$dir, [string]$version, [hashtable]$extraFiles 
         'models\Singing\tokens.txt' = "tokens $version"
         'models\Kiwi\0.25.0\kiwi.dll' = "kiwi dll $version"
         'models\Kiwi\0.25.0\ready' = '0.25.0'
+        'mcpserver\Axicultus.Mcp.exe' = "server exe $version"
+        'mcpserver\Recipes\01.주일예배.md' = "recipe text $version"
+        'mcpserver\Recipes\01.주일예배.json' = '{"editableFiles":[]}'
     }
     foreach ($k in $extraFiles.Keys) { $files[$k] = $extraFiles[$k] }
     foreach ($k in $files.Keys) { Write-Bytes (Join-Path $dir $k) $files[$k] }
@@ -230,8 +233,8 @@ $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
 Check ($r.Code -eq 0) "update: exit 0 (got $($r.Code))"
 Check (Test-PayloadInstalled $pkg 'Axicultuss' (Join-Path $c 'Axicultuss')) 'update: Axicultuss program files equal the payload (missing ko folder restored)'
 Check (Test-PayloadInstalled $pkg 'Axicultus' (Join-Path $c 'Axicultus') -SkipSys) 'update: Axicultus program files equal the payload'
-$same = $true; foreach ($k in $dataBefore.Keys) { $now = Get-TreeHashes (Join-Path $c $k); if ((($now.Keys | Sort-Object) -join '|') -ne (($dataBefore[$k].Keys | Sort-Object) -join '|')) { $same = $false }; foreach ($f in $dataBefore[$k].Keys) { if ($now[$f] -ne $dataBefore[$k][$f]) { $same = $false } } }
-Check $same 'update: data folders (and the existing Sys) byte-identical'
+$same = $true; foreach ($k in $dataBefore.Keys) { $now = Get-TreeHashes (Join-Path $c $k); foreach ($f in @($now.Keys)) { if ($f -like 'Mcp\recipes\*') { $now.Remove($f) } }; if ((($now.Keys | Sort-Object) -join '|') -ne (($dataBefore[$k].Keys | Sort-Object) -join '|')) { $same = $false }; foreach ($f in $dataBefore[$k].Keys) { if ($now[$f] -ne $dataBefore[$k][$f]) { $same = $false } } }
+Check $same 'update: data folders (and the existing Sys) byte-identical, the new recipes aside'
 Check ((Get-Content -LiteralPath (Join-Path $c 'Axicultus\Sys\AudioExtensions.txt') -Raw) -eq 'church edited sys file') 'update: existing WPF Sys not overwritten'
 Check ((Test-Path (Join-Path $c 'Axicultuss\old-plugin.dll')) -and (Hash (Join-Path $c 'Axicultuss\Axicultus_Debug.log')) -eq $logBefore) 'update: stale extra file kept, target log untouched'
 $bk = @(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\AxicultussDeployBackup') -Directory -ErrorAction SilentlyContinue)
@@ -454,7 +457,61 @@ Write-Bytes (Join-Path $c 'Axicultuss\Admin\Database\AxicultusDb.db') 'this PC''
 $r = Invoke-Install $c $seedPkg @('-Yes', '-Apps', 'Axicultuss') -moreEnv $noStubs
 Check ($r.Code -eq 0 -and (Get-Content -LiteralPath (Join-Path $c 'Axicultuss\Admin\Database\AxicultusDb.db') -Raw) -eq 'this PC''s own songs' -and (Test-Path (Join-Path $c 'Axicultuss\HolyBibles\개역개정.ebx')) -and $r.Log -match '데이터 폴더 그대로임') "update: a missing data folder filled, the PC's own Admin untouched, data check passes (exit $($r.Code))"
 
-# ---- 11. The real Setup exe, end to end.# A real runtime installer must never run from this test: the real-exe part needs both runtimes already on this PC.
+# ---- 21. The service preparation server (a089): its folder in the user's LocalAppData, its recipes in the working folder.
+function Test-ServerInstalled([string]$pkg, [string]$caseRoot) {
+    $want = Get-TreeHashes (Join-Path $pkg 'mcpserver'); $got = Get-TreeHashes (Join-Path $caseRoot 'LocalAppData\AxicultusMcpServer')
+    $want.Count -gt 0 -and $want.Count -eq $got.Count -and -not @($want.Keys | Where-Object { $got[$_] -ne $want[$_] }).Count
+}
+function Get-ServerFolders([string]$caseRoot) { @(Get-ChildItem -LiteralPath (Join-Path $caseRoot 'LocalAppData') -Directory -Filter 'AxicultusMcpServer*' | ForEach-Object Name) }
+$recipeRel = 'Admin\Mcp\recipes\01.주일예배'
+$c = New-Case '21 서버 새로'; New-FakeDotnet $c
+$r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and (Test-ServerInstalled $pkg $c) -and (Get-ServerFolders $c).Count -eq 1 -and $r.Log -match '\[완료\] 예배 준비 서버' -and $r.Log -match 'MCP_연결_방법\.md') "server: installed whole, no leftover folder, told how to connect (exit $($r.Code))"
+Check ((Get-Content -LiteralPath (Join-Path $c "Axicultuss\$recipeRel.md") -Raw) -eq 'recipe text v2' -and (Test-Path -LiteralPath (Join-Path $c "Axicultuss\$recipeRel.json"))) 'server: recipes put into the working folder'
+# The same package again, the PC's own recipe changed meanwhile: nothing replaced.
+Write-Bytes (Join-Path $c "Axicultuss\$recipeRel.json") '{"editableFiles":["D:\\own.txt"]}'
+Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Recurse
+$r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and $r.Log -match '이미 같은 버전입니다' -and (Get-ServerFolders $c).Count -eq 1 -and (Get-Content -LiteralPath (Join-Path $c "Axicultuss\$recipeRel.json") -Raw) -match 'own\.txt') "server: same version left as it is, the PC's recipe kept (exit $($r.Code))"
+
+# An older server and an older recipe text; the working folder is another one, named by the app's settings.
+$c = New-Case '21b 서버 업데이트'; New-FakeDotnet $c
+$own = Join-Path $c '교회 작업 폴더'
+Write-Bytes (Join-Path $own "$recipeRel.md") 'the church''s own text'
+Write-Bytes (Join-Path $c 'Roaming\Axicultuss\settings.json') (@{ config = @{ root_directory = @{ kind = 'String'; value = "$own\" } } } | ConvertTo-Json -Depth 5)
+Copy-Item -LiteralPath (Join-Path $old 'mcpserver') -Destination (Join-Path $c 'LocalAppData\AxicultusMcpServer') -Recurse
+Write-Bytes (Join-Path $c 'LocalAppData\AxicultusMcpServer\gone.dll') 'a file the new version no longer has'
+$r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
+$kept = @(Get-ServerFolders $c | Where-Object { $_ -like '*.old-*' })
+Check ($r.Code -eq 0 -and (Test-ServerInstalled $pkg $c) -and $kept.Count -eq 1 -and (Test-Path -LiteralPath (Join-Path $c "LocalAppData\$($kept[0])\gone.dll"))) "server update: replaced whole, the old folder kept (exit $($r.Code))"
+Check ((Get-Content -LiteralPath (Join-Path $own "$recipeRel.md") -Raw) -eq 'the church''s own text' -and (Test-Path -LiteralPath (Join-Path $own "$recipeRel.json")) -and -not (Test-Path (Join-Path $c 'Axicultuss\Admin')) -and $r.Log -match '설치 파일의 것과 다릅니다: 01\.주일예배\.md') 'server update: recipes go to the folder the settings name, only the missing one; the differing text is named'
+
+# Claude holds the server (a harmless dummy runs from its folder): the apps install, the server stays as it was.
+$c = New-Case '21c 서버 실행 중'; New-FakeDotnet $c
+$dummy = Join-Path $c 'LocalAppData\AxicultusMcpServer\Axicultus.Mcp.exe'
+[void][IO.Directory]::CreateDirectory((Split-Path $dummy)); Copy-Item "$env:SystemRoot\System32\ping.exe" $dummy
+$snap = Get-Snapshot (Split-Path $dummy)
+$dp = Start-Process -FilePath $dummy -ArgumentList '-n', '120', '127.0.0.1' -WindowStyle Hidden -PassThru
+try { $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs } finally { Stop-Process -Id $dp.Id -Force -ErrorAction SilentlyContinue }
+Check ($r.Code -ne 0 -and $r.Log -match '지금 Claude가 이 서버를 쓰고 있어' -and $r.Log -match '\[실패\] 예배 준비 서버: 지금 있는 서버를 바꾸지 못했습니다' -and $r.Log -match '새로 설치됨\] Axicultuss' -and (Get-Snapshot (Split-Path $dummy)) -eq $snap -and (Get-ServerFolders $c).Count -eq 1) "server in use: reported, apps installed, the server byte-identical, no leftover folder (exit $($r.Code))"
+
+# Not with the WPF app alone, not with a refused Axicultuss, not with -PlanOnly; settings that cannot be read: no guess.
+$c = New-Case '21d 서버 안 넣음'; New-FakeDotnet $c
+$r = Invoke-Install $c $pkg @('-Yes', '-Apps', 'Axicultus') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and -not (Get-ServerFolders $c).Count -and $r.Log -notmatch '예배 준비 서버') "server: not put in with Axicultus alone (exit $($r.Code))"
+Write-Bytes (Join-Path $c 'Axicultuss\문서.txt') 'someone else''s folder'
+$r = Invoke-Install $c $pkg @('-Yes', '-Apps', 'Axicultuss') -moreEnv $noStubs
+Check (-not (Get-ServerFolders $c).Count -and @(Get-ChildItem -LiteralPath (Join-Path $c 'Axicultuss') -Recurse -Force).Count -eq 1) 'server: not put in when Axicultuss is refused'
+$c = New-Case '21e 계획만'; New-FakeDotnet $c
+$r = Invoke-Install $c $pkg @('-PlanOnly') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and $r.Log -match '예배 준비 서버 \(Claude용\)' -and $r.Log -match '에 없는 것만 넣습니다' -and -not (Get-ServerFolders $c).Count) "server: named in the plan, nothing put in by -PlanOnly (exit $($r.Code))"
+$c = New-Case '21f 설정 깨짐'; New-FakeDotnet $c
+Write-Bytes (Join-Path $c 'Roaming\Axicultuss\settings.json') '{ not json'
+$r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and (Test-ServerInstalled $pkg $c) -and -not (Test-Path (Join-Path $c 'Axicultuss\Admin')) -and $r.Log -match '대응표: 넣지 않았습니다') "server: unreadable settings, no recipes put anywhere and said so (exit $($r.Code))"
+
+# ---- 11. The real Setup exe, end to end.
+# A real runtime installer must never run from this test: the real-exe part needs both runtimes already on this PC.
 $realShared = Join-Path $env:ProgramW6432 'dotnet\shared'
 $runtimesHere = @('Microsoft.NETCore.App', 'Microsoft.WindowsDesktop.App', 'Microsoft.AspNetCore.App' | Where-Object { @(Get-ChildItem -LiteralPath (Join-Path $realShared $_) -Directory -ErrorAction SilentlyContinue | Where-Object Name -match '^11\.\d+\.\d+$').Count }).Count -eq 3
 if (-not $SkipExe -and -not $runtimesHere) { Write-Host 'NOTE  real-exe part skipped: .NET 11 runtimes are not all installed on this PC' -ForegroundColor Yellow }
@@ -504,15 +561,24 @@ if (-not $SkipExe -and $runtimesHere) {
             $log = Get-Log $c
             Check ($log -match '모두 성공했습니다' -and $log -match '종료 코드: 0') "real exe fresh install: log says all succeeded, exit code 0 ($freshSec s)"
             Check ($log -match 'Microsoft.WindowsDesktop.App : 설치되어 있음' -and $log -match 'Microsoft.AspNetCore.App : 설치되어 있음' -and $log -match '런타임은 이미 설치되어') 'real exe: real runtimes detected, nothing installed'
+            $notProgram = 'Sys', 'Admin', 'Backgrounds', 'Documents', 'HolyBibles', 'Images', 'InfoScreens', 'Media', 'Powerpoint', 'Html', 'Music', 'User Images'
             foreach ($app in 'Axicultuss', 'Axicultus') {
                 $src = Join-Path $repo "$app\bin\Release\net11.0-windows7.0"
                 $want = Get-TreeHashes $src; foreach ($k in @($want.Keys)) { if ($k.EndsWith('.log') -or $k.StartsWith('win-x86\')) { $want.Remove($k) } }  # the build leaves out *.log and the stale win-x86\
                 Check (-not (Test-Path (Join-Path $c "$app\win-x86"))) "real exe: no win-x86 folder installed for $app"
                 $got = Get-TreeHashes (Join-Path $c $app)
+                foreach ($k in @($got.Keys)) { if (-not $want.ContainsKey($k) -and $k.Split('\')[0] -in $notProgram) { $got.Remove($k) } }  # base data and Sys of a085, the recipes
                 $diff = @($want.Keys | Where-Object { $got[$_] -ne $want[$_] }) + @($got.Keys | Where-Object { -not $want.ContainsKey($_) })
                 Check ($want.Count -gt 0 -and $diff.Count -eq 0) "real exe: every installed $app file equals the Release output ($($got.Count) files, $($diff.Count) different/extra)"
                 Check (Test-Path (Join-Path $c "Desktop\$app.lnk")) "real exe: $app shortcut made under the test root"
             }
+            $wantServer = Get-TreeHashes (Join-Path $repo 'Axicultus.Mcp\bin\Release\net11.0-windows7.0')
+            $gotServer = Get-TreeHashes (Join-Path $c 'LocalAppData\AxicultusMcpServer')
+            $serverDiff = @($wantServer.Keys | Where-Object { $gotServer[$_] -ne $wantServer[$_] }) + @($gotServer.Keys | Where-Object { -not $wantServer.ContainsKey($_) })
+            Check ($wantServer.Count -gt 0 -and $serverDiff.Count -eq 0) "real exe: the preparation server equals the Release output ($($gotServer.Count) files, $($serverDiff.Count) different/extra)"
+            $mcpHere = @(Get-ChildItem -LiteralPath (Join-Path $c 'Axicultuss\Admin\Mcp') -Recurse -File | ForEach-Object { $_.FullName.Substring((Join-Path $c 'Axicultuss\Admin\Mcp').Length + 1) } | Sort-Object)
+            $emptyLists = @(Get-ChildItem -LiteralPath (Join-Path $c 'Axicultuss\Admin\Mcp\recipes') -Filter *.json | Where-Object { @((Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json).editableFiles).Count }).Count -eq 0
+            Check ($mcpHere.Count -eq 6 -and -not @($mcpHere | Where-Object { $_ -notlike 'recipes\*' }).Count -and $emptyLists) "real exe: Admin\Mcp holds the six recipe files only, none with this PC's paths ($($mcpHere -join ', '))"
             # The package's models are the files the app itself fetched on this PC (the singing models, Kiwi unpacked).
             $wantModels = Get-TreeHashes (Join-Path $env:LOCALAPPDATA 'Axicultus'); foreach ($k in @($wantModels.Keys)) { if ($k.EndsWith('.part') -or -not ($k.StartsWith('Singing\') -or $k.StartsWith('Kiwi\'))) { $wantModels.Remove($k) } }
             $gotModels = Get-TreeHashes (Join-Path $c 'LocalAppData\Axicultus')

@@ -28,6 +28,9 @@ $setupDir = Join-Path $env:LOCALAPPDATA 'AxicultusSetup'
 # Model files the apps would otherwise download on first use (package folder models\<Name>\) go where the apps look
 # for them: %LOCALAPPDATA%\Axicultus\<Name>\ of the user who runs the setup.
 $modelsRoot = Join-Path $env:LOCALAPPDATA 'Axicultus'
+# The service preparation MCP server (a089, package folder mcpserver\): per user, as the models, and where Claude's
+# registration of an earlier version already points.
+$serverDir = Join-Path $env:LOCALAPPDATA 'AxicultusMcpServer'
 $logPath = Join-Path $setupDir "$stamp.log"
 $margin = 200MB
 $script:workDir = $null
@@ -112,6 +115,30 @@ function Invoke-Robocopy([string[]]$roboArgs, [string]$what) {
     }
 }
 
+# Renames a folder whole or not at all; tried again for a few seconds, as a virus scanner may still hold new files.
+function Move-Folder([string]$from, [string]$to) {
+    for ($i = 1; ; $i++) {
+        try { [IO.Directory]::Move($from, $to); return } catch { if ($i -ge 5) { throw }; Start-Sleep -Seconds 1 }
+    }
+}
+
+# Asked, not left to a failing rename: Windows renames the folder of a running exe, and the old server would then load the new files.
+function Test-ServerRunning { [bool]@(Get-Process -Name 'Axicultus.Mcp' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and (Test-Under $_.Path $serverDir) }).Count }
+
+# The working folder Axicultuss uses on this PC (the server reads the same setting), or $null when it cannot be known yet.
+function Get-WorkFolder([string]$target, [bool]$newSettings, [string]$registry) {
+    if ($newSettings) { return $target }
+    $settings = Join-Path $ProfileRoot 'Axicultuss\settings.json'
+    if (Test-Path -LiteralPath $settings) {
+        try { $value = ([IO.File]::ReadAllText($settings) | ConvertFrom-Json).config.root_directory.value } catch { return $null }
+        if ($value) { return [Environment]::ExpandEnvironmentVariables($value) }
+        return $target
+    }
+    # Settings only in the registry: Axicultuss takes them over when it first starts.
+    if ($registry -and @('Axicultuss', 'Axicultus', 'EasiSlides' | Where-Object { Test-Path -LiteralPath (Join-Path $registry $_) }).Count) { return $null }
+    $target
+}
+
 # ---- Main -------------------------------------------------------------------------------------------------------
 $script:exitCode = 1
 function Invoke-Install {
@@ -138,7 +165,7 @@ function Invoke-Install {
 
     if ($RequireUnder) {
         # Guard for tests: every place this run may write must lie under the given folder.
-        $check = @($setupDir, $ShortcutDir, $modelsRoot) + @($Apps | ForEach-Object { $targets[$_]; (Join-Path $env:LOCALAPPDATA "${_}DeployBackup"); (Join-Path $ProfileRoot $_) })
+        $check = @($setupDir, $ShortcutDir, $modelsRoot, $serverDir) + @($Apps | ForEach-Object { $targets[$_]; (Join-Path $env:LOCALAPPDATA "${_}DeployBackup"); (Join-Path $ProfileRoot $_) })
         foreach ($p in $check) { if (-not (Test-Under $p $RequireUnder)) { throw "RequireUnder: '$p' is not under '$RequireUnder'; nothing was done" } }
     }
 
@@ -251,6 +278,28 @@ function Invoke-Install {
         if ($RegistryRoot) { $earlier += @('Axicultuss', 'Axicultus', 'EasiSlides' | Where-Object { Test-Path -LiteralPath (Join-Path $RegistryRoot $_) } | ForEach-Object { "레지스트리 $_" }) }
         $seedProfile = -not $earlier.Count
         if ($seedProfile) { Say "  기본 설정: 이 PC에 설정이 없어 넣습니다 ($ProfileRoot)" } else { Say "  기본 설정: 이 PC의 설정이 있어 그대로 둡니다 ($($earlier -join ', '))" }
+    }
+    # a089: the service preparation server goes in with Axicultuss, whose lists it prepares; its recipes go into the
+    # working folder, each only where there is none of its name (a PC's own recipes hold that PC's file paths).
+    $serverFiles = @($files | Where-Object { $_[3].StartsWith('mcpserver\', [StringComparison]::OrdinalIgnoreCase) })
+    $withServer = $serverFiles.Count -and $todo -contains 'Axicultuss'
+    $serverNew = @()
+    $workFolder = $null
+    if ($withServer) {
+        foreach ($m in $serverFiles) {
+            $t = Join-Path $serverDir $m[3].Substring(10)
+            if (-not (Test-Path -LiteralPath $t -PathType Leaf) -or (Get-FileSha256 $t) -ne $m[1]) { $serverNew += , $m }
+        }
+        if ($serverNew.Count) {
+            Say "  예배 준비 서버 (Claude용): $serverDir 에 넣습니다"
+            Add-Need $need $serverDir ([long](@($serverFiles | ForEach-Object { [long]$_[2] }) | Measure-Object -Sum).Sum)
+            if (Test-ServerRunning) {
+                Say '    지금 Claude가 이 서버를 쓰고 있어 바꿀 수 없습니다. N 을 누르고, Claude Code와 Claude Desktop을 모두 끝낸 뒤 다시 실행해 주세요.' 'Yellow'
+            }
+        } else { Say "  예배 준비 서버 (Claude용): 같은 버전이 이미 있음 - 건너뜀  ($serverDir)" }
+        $workFolder = Get-WorkFolder $targets['Axicultuss'] $seedProfile $RegistryRoot
+        if ($workFolder) { Say "    대응표: $(Join-Path $workFolder 'Admin\Mcp\recipes') 에 없는 것만 넣습니다" }
+        if ($RequireUnder -and $workFolder -and -not (Test-Under $workFolder $RequireUnder)) { throw "RequireUnder: '$workFolder' is not under '$RequireUnder'; nothing was done" }
     }
     Say '  설치하는 동안 이 창을 닫지 마세요.'
     Assert-FreeSpace $need
@@ -498,6 +547,44 @@ function Invoke-Install {
         }
     }
 
+    # ---- Service preparation server (a089): the recipes, then the server's folder as a whole (the old one is kept).
+    $serverError = $null
+    $serverLines = New-Object Collections.ArrayList
+    $withServer = $withServer -and @($results | Where-Object { $_.App -eq 'Axicultuss' -and ($_.Status -eq '새로 설치됨' -or $_.Status -eq '업데이트 완료') }).Count
+    if ($withServer) {
+        $newDir = "$serverDir.new-$stamp"; $oldDir = "$serverDir.old-$stamp"
+        try {
+            if ($workFolder -and (Test-Path -LiteralPath $workFolder -PathType Container)) {
+                $recipeDir = Join-Path $workFolder 'Admin\Mcp\recipes'
+                $put = 0; $other = @()
+                foreach ($m in @($serverFiles | Where-Object { $_[3].StartsWith('mcpserver\Recipes\', [StringComparison]::OrdinalIgnoreCase) })) {
+                    $t = Join-Path $recipeDir ([IO.Path]::GetFileName($m[3]))
+                    if (-not (Test-Path -LiteralPath $t)) {
+                        [void][IO.Directory]::CreateDirectory($recipeDir)
+                        Copy-Item -LiteralPath (Join-Path $pkg $m[3]) -Destination $t
+                        $put++
+                    } elseif ($t.EndsWith('.md', [StringComparison]::OrdinalIgnoreCase) -and (Get-FileSha256 $t) -ne $m[1]) { $other += [IO.Path]::GetFileName($t) }
+                }
+                [void]$serverLines.Add("대응표: 파일 $put 개를 넣음, 이미 있는 것은 그대로 둠  ($recipeDir)")
+                if ($other.Count) { [void]$serverLines.Add("이 PC의 대응표가 설치 파일의 것과 다릅니다: $($other -join ', ')  (새 대응표: $(Join-Path $serverDir 'Recipes'))") }
+            } else { [void]$serverLines.Add('대응표: 넣지 않았습니다. Axicultuss의 작업 폴더를 아직 알 수 없습니다. Axicultuss를 한 번 켰다가 닫은 뒤 설치 파일을 다시 실행해 주세요.') }
+            if ($serverNew.Count) {
+                Say ''; Step '예배 준비 서버 넣는 중'
+                Invoke-Robocopy @((Join-Path $pkg 'mcpserver'), $newDir, '/E') '서버 복사'
+                foreach ($m in $serverFiles) { if ((Get-FileSha256 (Join-Path $newDir $m[3].Substring(10))) -ne $m[1]) { throw "복사한 파일이 패키지의 파일과 다릅니다: $($m[3])" } }
+                $hadServer = Test-Path -LiteralPath $serverDir
+                if ($hadServer) {
+                    if (Test-ServerRunning) { throw '지금 있는 서버를 바꾸지 못했습니다. Claude Code와 Claude Desktop을 모두 끝낸 뒤 설치 파일을 다시 실행해 주세요.' }
+                    Move-Folder $serverDir $oldDir
+                }
+                try { Move-Folder $newDir $serverDir } catch { if ($hadServer) { Move-Folder $oldDir $serverDir }; throw }
+                if ($hadServer) { [void]$serverLines.Add("이전 서버: $oldDir") }
+            }
+        } catch { $serverError = "$($_.Exception.Message)" } finally {
+            if (Test-Path -LiteralPath $newDir) { Remove-Item -LiteralPath $newDir -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
     Say ''
     Say '================ 결과 요약 ================'
     foreach ($res in $results) {
@@ -517,8 +604,15 @@ function Invoke-Install {
     elseif ($modelFiles.Count) { Say '[확인] 인식 모델은 이미 있었습니다' }
     if ($profileError) { Say "[실패] 기본 설정: $profileError" 'Red'; Say '    프로그램은 설정 없이도 시작하며, 처음 실행할 때 기본값으로 설정을 만듭니다.' }
     elseif ($profileLines.Count) { Say '[완료] 기본 설정 넣음 (OBS 비밀번호와 PC마다 다른 경로는 빼고 넣었습니다. 처음 실행한 뒤 확인해 주세요)' 'Green'; foreach ($l in $profileLines) { Say "    $l" } }
+    if ($withServer) {
+        if ($serverError) { Say "[실패] 예배 준비 서버: $serverError" 'Red'; Say '    Axicultuss와 Axicultus는 이 서버 없이도 쓸 수 있습니다.' }
+        elseif ($serverNew.Count) { Say "[완료] 예배 준비 서버 (Claude용)  ($serverDir)" 'Green' }
+        else { Say "[확인] 예배 준비 서버는 이미 같은 버전입니다  ($serverDir)" }
+        foreach ($l in $serverLines) { Say "    $l" }
+        if (-not $serverError) { Say '    Claude에 처음 연결할 때는 설치 파일과 함께 받은 MCP_연결_방법.md 를 보세요. (Claude의 설정은 바꾸지 않았습니다)' }
+    }
     $okCount = @($results | Where-Object { $_.Status -eq '업데이트 완료' -or $_.Status -eq '새로 설치됨' }).Count
-    if ($okCount -eq $Apps.Count -and -not $runtimeError -and -not $modelError -and -not $profileError) { $script:exitCode = 0; Say '모두 성공했습니다.' 'Green' } else { Say '성공하지 못한 항목이 있습니다. 위 내용을 확인해 주세요.' 'Red' }
+    if ($okCount -eq $Apps.Count -and -not $runtimeError -and -not $modelError -and -not $profileError -and -not $serverError) { $script:exitCode = 0; Say '모두 성공했습니다.' 'Green' } else { Say '성공하지 못한 항목이 있습니다. 위 내용을 확인해 주세요.' 'Red' }
 }
 
 try { Invoke-Install } catch {
