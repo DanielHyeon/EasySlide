@@ -533,15 +533,19 @@ public class PowerPointHostTests
         NothingLeft(host);
     }
 
-    // Review part 3, item 1: while an app runs, a refit that needs a window is refused in the server's own PowerPoint too
+    // Review part 3, item 1, now the fallback's rule (task 3.0): when the private desktop cannot be made the job runs on the
+    // normal desktop, and there, while an app runs, a refit that needs a window is refused in the server's own PowerPoint too
     // (the end could not quit it, and a PowerPoint that has shown a window does not exit when released). It is refused
     // before the copy opens, so no window is ever shown; the PowerPoint, hidden with nothing open, exits when released.
-    // A refit without a window goes on working.
+    // A refit without a window goes on working. The answers say which way PowerPoint ran and why.
     [PowerPointFact]
-    public void AWindowRefitIsRefusedWhileAnAppRunsAlsoInTheServersOwnPowerPoint()
+    public void WhenThePrivateDesktopCannotBeMadeTheFallbackRefusesAWindowRefitWhileAnAppRuns()
     {
         using var root = new WriteRoot();
-        var host = new PowerPointHost(() => OnAirMark.Exists(root.MarkName), appRunning: () => true);
+        var host = new PowerPointHost(() => OnAirMark.Exists(root.MarkName), appRunning: () => true, privateDesktop: () => true, onAirMark: root.MarkName)
+        {
+            MakeDesktop = _ => IntPtr.Zero,
+        };
         root.Refit = new PowerPointRefit(host);
         string deck = root.Folder.File(@"주일예배\설교-주일오전.pptx");
         File.Copy(PowerPointTests.RealSermon, deck);
@@ -562,7 +566,9 @@ public class PowerPointHostTests
         {
             var refused = Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [SetText(17, PowerPointTests.VerseBox, "■ 1절", "짧은 구절")]));
             Assert.Contains("Close Axicultuss/Axicultus and try again; nothing was changed", refused.Message);
+            Assert.Contains("PowerPoint on the normal desktop, because the private desktop could not be made (error", refused.Message);
             Assert.Equal(sha, Bytes.Sha(deck));
+            Assert.Null(host.LastHelper);
             Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)));
             Assert.NotNull(host.LastStarted);
             Assert.Contains("own True", host.LastEnd);
@@ -571,8 +577,18 @@ public class PowerPointHostTests
 
             var fit = Assert.Single(root.Tools.PptxEdit(deck, [SetText(9, PowerPointTests.TitleTag, "『다른 제목』")]).Refitted!);
             Assert.NotNull(fit.Box);
+            Assert.StartsWith("PowerPoint on the normal desktop, because the private desktop could not be made", fit.PowerPoint);
             Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)));
             Assert.Contains($"{host.LastStarted} exited", host.LastEnd);
+
+            // The helper cannot be started: the same fallback, named.
+            host.MakeDesktop = new PowerPointHost(() => false).MakeDesktop;
+            host.HelperPath = root.Folder.File("missing.exe");
+            var (rendered, _) = RenderTools.Render(host, deck, "1");
+            Assert.StartsWith("PowerPoint on the normal desktop, because the PowerPoint helper could not be started", rendered.PowerPoint);
+            Directory.Delete(rendered.Folder, recursive: true);
+            Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)));
+            PowerPointDesktopTests.NoDesktopOfOursLeft();
         }
         finally
         {
@@ -588,10 +604,15 @@ public class PowerPointHostTests
     [PowerPointFact]
     public void ADeckWithAPasswordIsNeverAskedFor()
     {
+        foreach (bool onPrivateDesktop in new[] { true, false }) APasswordIsNeverAskedFor(onPrivateDesktop);
+    }
+
+    private void APasswordIsNeverAskedFor(bool onPrivateDesktop)
+    {
         using var folder = new TempFolder();
         string source = Deck(folder, "source.pptx");
         string openPassword = folder.File("open.ppt"), modifyPassword = folder.File("modify.pptx");
-        var host = new PowerPointHost(() => false, appRunning: () => false, limit: TimeSpan.FromSeconds(30));
+        var host = new PowerPointHost(() => false, appRunning: () => false, limit: TimeSpan.FromSeconds(30), privateDesktop: onPrivateDesktop ? () => true : null, onAirMark: PowerPointHelperReviewTests.NewMark());
         try
         {
             host.Run((app, session) =>
@@ -623,13 +644,16 @@ public class PowerPointHostTests
                 [new ShrinkTarget(17, PowerPointTests.VerseBox, "normAutofit")]));
             Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"{watch.Elapsed} {notRefitted.Message}");
             Assert.DoesNotContain("did not finish", notRefitted.Message);
+            Assert.Equal(onPrivateDesktop, !notRefitted.Message.Contains("normal desktop"));
         }
         finally { NothingLeft(host); }
     }
 
+    // In the refit's temp folder, as pptx_edit makes it (the helper opens nothing else).
     private static string CopyOf(string deck, TempFolder folder)
     {
-        string copy = folder.File(Path.Combine("refit", Path.GetFileName(deck)));
+        string copy = Path.Combine(PptxEditor.RefitRoot, "test-" + Guid.NewGuid().ToString("N"), Path.GetFileName(deck));
+        Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
         File.Copy(deck, copy);
         return copy;
     }
@@ -639,7 +663,7 @@ public class PowerPointHostTests
     public void TheRefitFindsABoxInsideAGroup()
     {
         using var root = new WriteRoot();
-        var host = new PowerPointHost(() => OnAirMark.Exists(root.MarkName), appRunning: () => false);
+        var host = new PowerPointHost(() => OnAirMark.Exists(root.MarkName), appRunning: () => false, privateDesktop: () => true, onAirMark: root.MarkName);
         root.Refit = new PowerPointRefit(host);
         string deck = root.Folder.File(@"주일예배\설교-주일오전.pptx");
         File.Copy(PowerPointTests.RealSermon, deck);
@@ -672,7 +696,7 @@ public class PowerPointHostTests
             Assert.Contains(PptxReader.Read(deck).Slides[16].Shapes, s => s.Id == PowerPointTests.VerseBox);
 
             var result = root.Tools.PptxEdit(deck, [SetText(17, PowerPointTests.VerseBox, "■ 1절", "짧은 구절")]);
-            Assert.Equal(new ShrinkFit(17, PowerPointTests.VerseBox, null, null), Assert.Single(result.Refitted!));
+            Assert.Equal(new ShrinkFit(17, PowerPointTests.VerseBox, null, null, PowerPoint: PowerPointHost.OnPrivateDesktopPath), Assert.Single(result.Refitted!));
         }
         finally { NothingLeft(host); }
     }

@@ -11,5 +11,7 @@
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />
     <ProjectReference Include="..\Axicultus.Mcp\Axicultus.Mcp.csproj" />
+    <!-- A stand-in PowerPoint helper (it dies, fails or does not read), copied next to the tests. -->
+    <ProjectReference Include="..\Axicultus.Mcp.FakeHelper\Axicultus.Mcp.FakeHelper.csproj" />
   </ItemGroup>
 </Project>

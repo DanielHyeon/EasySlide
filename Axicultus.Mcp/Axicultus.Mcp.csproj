@@ -12,6 +12,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Axicultus.Mcp</RootNamespace>
     <AssemblyName>Axicultus.Mcp</AssemblyName>
+    <!-- The PowerPoint helper's process start reads the command line .NET prepares (char*). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -21,6 +23,14 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Axicultus.Mcp.Tests" />
+    <!-- The harness tool that drives the server's code (tools\AxicultussHarness\EditedDecks) reads which PowerPoint a call used. -->
+    <InternalsVisibleTo Include="EditedDecks" />
+  </ItemGroup>
+
+  <!-- The recipes of the Sunday, Wednesday and Friday lists (a089 package 3), copied to Recipes\ in the output: the
+       installer puts them into <working folder>\Admin\Mcp\recipes and never overwrites a recipe that is there. -->
+  <ItemGroup>
+    <None Update="Recipes\*.md;Recipes\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

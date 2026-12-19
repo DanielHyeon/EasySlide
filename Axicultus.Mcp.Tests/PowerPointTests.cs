@@ -42,12 +42,14 @@ public sealed class PowerPointFactAttribute : FactAttribute
 [Collection(PowerPointCollection.Name)]
 public class PowerPointTests
 {
-    public static readonly string RealSermon = Path.Combine(Real.SundayDecks, "설교-주일오전.pptx");
+    // A kept copy of the sermon deck of 2026-11-22 (19 slides), outside the repo: the real one changes every week.
+    public static readonly string RealSermon = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        @"AxicultusMcpTests\sermon-19-slides.pptx");
     internal const uint VerseBox = 34819; // "TextBox 2" of the verse slides, shrink on overflow (slide 17 stores 85000/20000)
     internal const uint TitleTag = 5;     // "TextBox 4" of slide 9, resize shape to fit text
 
     private static readonly string[] ShortVerse = ["■ 1절", "짧은 구절입니다"];
-    private static readonly string[] LongVerse = ["■ 16-24절", "항상 기뻐하라 쉬지 말고 기도하라 범사에 감사하라 이것이 그리스도 예수 안에서 너희를 향하신 하나님의 뜻이니라 " +
+    internal static readonly string[] LongVerse = ["■ 16-24절", "항상 기뻐하라 쉬지 말고 기도하라 범사에 감사하라 이것이 그리스도 예수 안에서 너희를 향하신 하나님의 뜻이니라 " +
         "성령을 소멸하지 말며 예언을 멸시하지 말고 범사에 헤아려 좋은 것을 취하고 악은 어떤 모양이라도 버리라 평강의 하나님이 친히 너희를 온전히 거룩하게 하시고 " +
         "또 너희의 온 영과 혼과 몸이 우리 주 예수 그리스도께서 강림하실 때에 흠 없게 보전되기를 원하노라"];
 
@@ -58,7 +60,8 @@ public class PowerPointTests
     {
         if (PowerPointHost.Pids().Length > 0) throw new Xunit.Sdk.XunitException("A PowerPoint that this test did not start is running; it is not touched.");
         var root = new WriteRoot();
-        var host = new PowerPointHost(() => OnAirMark.Exists(root.MarkName));
+        // The server's path: the helper on a private desktop (Control below runs in the test's own host).
+        var host = new PowerPointHost(() => OnAirMark.Exists(root.MarkName), privateDesktop: () => true, onAirMark: root.MarkName);
         root.Refit = new PowerPointRefit(host);
         string deck = root.Folder.File(@"주일예배\설교-주일오전.pptx");
         File.Copy(source.Length > 0 ? source : RealSermon, deck);
@@ -75,7 +78,7 @@ public class PowerPointTests
 
     // The control: the same text set through PowerPoint's own object model in a presentation with a window, paragraph by
     // paragraph keeping each paragraph mark (as typing would), then saved. Returns what PowerPoint saved.
-    private static ShrinkFit Control(PowerPointHost host, string copy, int slide, uint shapeId, string autofit, string[] texts)
+    internal static ShrinkFit Control(PowerPointHost host, string copy, int slide, uint shapeId, string autofit, string[] texts)
     {
         host.Run((app, session) =>
         {
@@ -131,7 +134,7 @@ public class PowerPointTests
             {
                 Assert.Equal(85000, NormAutofit(deck, 17, VerseBox)!.FontScale!.Value);
                 var result = root.Tools.PptxEdit(deck, [SetText(17, VerseBox, ShortVerse)]);
-                Assert.Equal(new ShrinkFit(17, VerseBox, null, null), Assert.Single(result.Refitted!));
+                Assert.Equal(new ShrinkFit(17, VerseBox, null, null, PowerPoint: PowerPointHost.OnPrivateDesktopPath), Assert.Single(result.Refitted!));
                 var fit = NormAutofit(deck, 17, VerseBox)!;
                 Assert.Null(fit.FontScale);
                 Assert.Null(fit.LineSpaceReduction);
@@ -160,7 +163,8 @@ public class PowerPointTests
                 NothingLeft(host);
                 string control = root.Folder.File("control.pptx");
                 File.Copy(RealSermon, control);
-                Assert.Equal(fit, Control(host, control, 17, VerseBox, "normAutofit", LongVerse));
+                Assert.Equal(PowerPointHost.OnPrivateDesktopPath, fit.PowerPoint);
+                Assert.Equal(fit with { PowerPoint = null }, Control(host, control, 17, VerseBox, "normAutofit", LongVerse));
             }
             finally { NothingLeft(host); }
         }
@@ -181,7 +185,7 @@ public class PowerPointTests
                 string control = root.Folder.File("control.pptx");
                 File.Copy(RealSermon, control);
                 var typed = Control(host, control, 9, TitleTag, "spAutoFit", text);
-                Assert.Equal(typed, fit);
+                Assert.Equal(typed with { PowerPoint = PowerPointHost.OnPrivateDesktopPath }, fit);
                 Assert.Equal(typed, PowerPointRefit.Read(File.ReadAllBytes(deck), [new ShrinkTarget(9, TitleTag, "spAutoFit")]).Single());
                 Assert.NotEqual(1015663, typed.Box!.Height); // the stored size was for the old text
             }
@@ -298,7 +302,7 @@ public class PowerPointTests
         var (folder, deck) = RenderSource(RealSermon);
         using (folder)
         {
-            var host = new PowerPointHost(() => false);
+            var host = new PowerPointHost(() => false, privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());
             try
             {
                 string before = Listing(folder.Path), sha = Bytes.Sha(deck);
@@ -307,6 +311,7 @@ public class PowerPointTests
                 Assert.Equal([3, 5, 6, 7], result.Slides.Select(s => s.Slide));
                 Assert.Equal(19, result.SlideCount);
                 Assert.Null(result.PicturesNote);
+                Assert.Equal(PowerPointHost.OnPrivateDesktopPath, result.PowerPoint);
                 foreach (var slide in result.Slides)
                 {
                     var frame = BitmapFrame.Create(new MemoryStream(File.ReadAllBytes(slide.Png)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
@@ -337,7 +342,7 @@ public class PowerPointTests
         var (folder, deck) = RenderSource(Path.Combine(Real.SundayDecks, "설교-주일오전(원본).ppt"));
         using (folder)
         {
-            var host = new PowerPointHost(() => false);
+            var host = new PowerPointHost(() => false, privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());
             try
             {
                 var (result, _) = RenderTools.Render(host, deck, "1");
@@ -367,17 +372,22 @@ public class PowerPointRefusalTests
 {
     private static PptxOperation SetText(int slide, uint shape, string text) => new("set_text", slide, shape, [JsonSerializer.SerializeToElement(text)]);
 
+    // On both ways: in the server, and on the private desktop, where no helper is started.
     [Theory]
-    [InlineData("onAir", "on air")]
-    [InlineData("missing", "not installed")]
-    [InlineData("slideShow", "slide show")]
-    public void AnEditThatNeedsPowerPointIsRefusedWholeWhenPowerPointMayNotBeUsed(string why, string message)
+    [InlineData("onAir", "on air", false)]
+    [InlineData("missing", "not installed", false)]
+    [InlineData("slideShow", "slide show", false)]
+    [InlineData("onAir", "on air", true)]
+    [InlineData("missing", "not installed", true)]
+    [InlineData("slideShow", "slide show", true)]
+    public void AnEditThatNeedsPowerPointIsRefusedWholeWhenPowerPointMayNotBeUsed(string why, string message, bool privateDesktop)
     {
         using var root = new WriteRoot();
         string deck = TestDecks.Sermon(root.Folder);
         root.Recipe(deck);
         int started = 0;
-        var host = new PowerPointHost(() => why == "onAir", installed: () => why != "missing", slideShowOpen: () => why == "slideShow");
+        var host = new PowerPointHost(() => why == "onAir", installed: () => why != "missing", slideShowOpen: () => why == "slideShow",
+            privateDesktop: privateDesktop ? () => true : null, onAirMark: PowerPointHelperReviewTests.NewMark());
         root.Refit = new CountingRefit(new PowerPointRefit(host), () => started++);
         string sha = Bytes.Sha(deck);
         var before = PowerPointHost.Pids();
@@ -385,6 +395,7 @@ public class PowerPointRefusalTests
         Assert.Contains(message, refused.Message);
         Assert.Contains("nothing was saved", refused.Message);
         Assert.Equal(1, started);
+        Assert.Null(host.LastHelper);
         Assert.Equal(sha, Bytes.Sha(deck));
         Assert.Equal(before, PowerPointHost.Pids());
     }
@@ -398,18 +409,24 @@ public class PowerPointRefusalTests
         }
     }
 
+    // On both ways: in the server, and on the private desktop, where no helper is started.
     [Theory]
-    [InlineData("onAir", "on air")]
-    [InlineData("missing", "not installed")]
-    [InlineData("slideShow", "slide show")]
-    public void RenderIsRefusedWhenPowerPointMayNotBeUsed(string why, string message)
+    [InlineData("onAir", "on air", false)]
+    [InlineData("missing", "not installed", false)]
+    [InlineData("slideShow", "slide show", false)]
+    [InlineData("onAir", "on air", true)]
+    [InlineData("missing", "not installed", true)]
+    [InlineData("slideShow", "slide show", true)]
+    public void RenderIsRefusedWhenPowerPointMayNotBeUsed(string why, string message, bool privateDesktop)
     {
         using var folder = new TempFolder();
         string deck = TestDecks.Sermon(folder);
-        var host = new PowerPointHost(() => why == "onAir", installed: () => why != "missing", slideShowOpen: () => why == "slideShow");
+        var host = new PowerPointHost(() => why == "onAir", installed: () => why != "missing", slideShowOpen: () => why == "slideShow",
+            privateDesktop: privateDesktop ? () => true : null, onAirMark: PowerPointHelperReviewTests.NewMark());
         string listing = string.Join("|", Directory.EnumerateFileSystemEntries(folder.Path, "*", SearchOption.AllDirectories));
         var refused = Assert.Throws<McpException>(() => new RenderTools(host).PptxRender(deck));
         Assert.Contains(message, refused.Message);
+        Assert.Null(host.LastHelper);
         Assert.Equal(listing, string.Join("|", Directory.EnumerateFileSystemEntries(folder.Path, "*", SearchOption.AllDirectories)));
     }
 

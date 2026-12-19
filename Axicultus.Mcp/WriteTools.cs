@@ -70,12 +70,20 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
                  "{\"op\": \"set_text\", \"slide\": n, \"shapeId\": id, \"paragraphs\": [...]} replaces a shape's text, each paragraph taking the format " +
                  "of the paragraph at its place (the last one's for extra paragraphs): a string, or for a paragraph whose runs differ in format " +
                  "(pptx_read gives Runs) segments [{\"text\": \"□ \", \"likeRun\": 0}, {\"text\": \"제목\", \"likeRun\": 1}]; \"\\n\" is a line break. " +
+                 "Options of set_text, only when given: \"bodyUnderFirst\": true puts paragraphs 2 on where the first paragraph's text starts " +
+                 "(marL = the marL written on the first paragraph, indent 0; bullets unchanged; refused when the first paragraph has no marL " +
+                 "written); \"keepWords\": true writes latinLnBrk=\"0\" on every given paragraph, so PowerPoint does not wrap inside a word " +
+                 "(the paragraph option 한글 단어 잘림 허용 off); \"shrinkOnOverflow\": true gives a box that does not fit itself to its text " +
+                 "\"shrink text on overflow\" (normAutofit) and PowerPoint computes its shrink, as for a box that had it (Refitted gives fontScale); " +
+                 "font, colour, weight and the written size stay; a box that already shrinks or resizes to fit is left as it is and Options says so. " +
+                 "Without it the autofit is never changed. Nothing else of the paragraph or its runs changes. " +
                  "{\"op\": \"duplicate_slide\", \"slide\": n, \"after\": m} (after 0 = first), {\"op\": \"delete_slide\", \"slide\": n}, " +
                  "{\"op\": \"move_slide\", \"slide\": n, \"to\": m}. All or nothing: the file changes only when every operation worked and the result " +
                  "passed its checks (fonts, theme, masters, layouts and untouched slides unchanged; text read back). Refused: one string for a " +
                  "paragraph of mixed formats (the answer lists its runs), text in a box that fits itself to its text (shrink on overflow or " +
                  "resize shape to fit) while PowerPoint cannot recompute the fit, a file no recipe lists in editableFiles, a library file, an old .ppt, a deck open in PowerPoint (close it there; " +
-                 "it is never closed for you), and anything while a show is on air. The answer is the deck read back. " + JobHelp)]
+                 "it is never closed for you), and anything while a show is on air. The answer is the deck read back, and Options: for each " +
+                 "slide and shape the set_text options applied, as written. " + JobHelp)]
     public PptxEditResult PptxEdit(
         [Description("Full path of the .pptx file.")] string path,
         [Description("The operations, in order.")] PptxOperation[] operations,
@@ -90,13 +98,13 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
             string id = Job(job);
             JobStore.RefuseHeldOpen(file);
             byte[] original = DataRoot.ReadShared(file);
-            var (bytes, readBack, fits) = PptxEditor.Edit(file, original, operations, refit);
+            var (bytes, readBack, fits, applied) = PptxEditor.Edit(file, original, operations, refit);
             jobs.RefuseOnAir(); // again: PowerPoint's refit can take a while
             jobs.Backup(id, file, original);
             JobStore.Replace(file, bytes);
             var slides = readBack.Slides.Select(s => new SlideText(s.Number,
                 s.Shapes.Select(shape => new ShapeText(shape.Id, shape.Name, shape.Paragraphs.Select(p => p.Text).ToList())).ToList())).ToList();
-            return new PptxEditResult(file, id, slides.Count, slides, fits);
+            return new PptxEditResult(file, id, slides.Count, slides, fits, applied);
         });
 
     [McpServerTool(Name = "backups", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]

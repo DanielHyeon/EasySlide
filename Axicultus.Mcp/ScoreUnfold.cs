@@ -4,9 +4,15 @@ using ModelContextProtocol;
 
 namespace Axicultus.Mcp;
 
-/// <summary>One pass of a singing order: bar numbers of the folded score ("5-8" or "5") and the lyric line shown in it
-/// (the lyric number of the MusicXML; null when the bars carry no lyrics).</summary>
-public sealed record OrderPass(string Bars, int? LyricLine = null);
+/// <summary>One pass of a singing order: bar numbers of the folded score ("5-8" or "5"), the lyric line shown in it
+/// (the lyric number of the MusicXML; null when the bars carry no lyrics) and the semitones it is drawn higher or lower
+/// (-6 to 6; null or 0: as written). Key is answered, never read: the key the pass is drawn in, set on every pass of an
+/// order that transposes.</summary>
+public sealed record OrderPass(string Bars, int? LyricLine = null, int? Transpose = null)
+{
+    [System.ComponentModel.Description("Answered by the server, not read: the key this pass is drawn in.")]
+    public string? Key { get; init; }
+}
 
 /// <summary>The score as it is sung: a linear MusicXML without repeat barlines, endings, segno, coda or D.C./D.S. marks,
 /// every bar with at most one lyric line. FoldedBars gives the folded measure number of each drawn bar, VerseStarts the
@@ -18,6 +24,14 @@ public sealed record UnfoldedScore(XDocument Document, IReadOnlyList<string> Fol
     public bool OrderGiven { get; init; }
     /// <summary>The folded bars the order never sings ("bars 3, 5-6"), or null when every bar is sung.</summary>
     public string? NeverSung { get; init; }
+    /// <summary>For each drawn bar, the lyric line of the folded score it shows (null: none).</summary>
+    public IReadOnlyList<int?> LyricLines { get; init; } = [];
+    /// <summary>For each drawn bar, the note from which it shows lyric line 1 instead of its own line: the pickup of a refrain
+    /// written once, after a later verse's last syllable in the bar (index among the bar's notes that
+    /// <see cref="MusicXmlScore"/> reads, no grace or cue notes); null when it has none.</summary>
+    public IReadOnlyList<int?> Line1From { get; init; } = [];
+    /// <summary>For each drawn bar, the folded bar it is (0-based index into the folded score's bars).</summary>
+    public IReadOnlyList<int> Played { get; init; } = [];
 }
 
 /// <summary>Unfolds a folded score into singing order. Repeats (times, or as many passes as the endings ask), endings by
@@ -70,14 +84,30 @@ public static class ScoreUnfold
         var warnings = new List<string>();
         var played = new List<(int Bar, int? Line)>();
         var verseStarts = new List<int>();
+        // For each drawn bar: the semitones it is moved and the order's pass it belongs to (only with an order).
+        var shifts = new List<int>();
+        var passOf = new List<int>();
 
         if (order is { Count: > 0 })
         {
             foreach (var (pass, k) in order.Select((p, k) => (p, k)))
             {
+                if (pass.Transpose is < -MaxTranspose or > MaxTranspose)
+                    throw new McpException($"order: the pass \"{pass.Bars}\" has transpose {pass.Transpose}; it is semitones from -{MaxTranspose} to {MaxTranspose}. Nothing was made.");
                 var (from, to) = Range(bars, pass.Bars);
                 if (k > 0 && from == 0) verseStarts.Add(played.Count);
-                for (int i = from; i <= to; i++) played.Add((i, Line(bars[i], pass.LyricLine ?? 1, warnings)));
+                var other = new List<int>();
+                for (int i = from; i <= to; i++)
+                {
+                    var line = Line(bars[i], pass.LyricLine ?? 1, warnings);
+                    played.Add((i, line));
+                    shifts.Add(pass.Transpose ?? 0);
+                    passOf.Add(k);
+                    if (line is { } shown && shown != (pass.LyricLine ?? 1)) other.Add(i);
+                }
+                if (other.Count > 0)
+                    warnings.Add($"the order's pass \"{pass.Bars}\" asks for lyric line {pass.LyricLine ?? 1}, but {BarList(bars, other)} " +
+                        $"{(other.Count == 1 ? "has" : "have")} only line 1 (a refrain written once) and show{(other.Count == 1 ? "s" : "")} it.");
                 if (played.Count > MaxBars) throw new McpException($"The order has more than {MaxBars} bars; nothing was made.");
             }
             verseStarts.Insert(0, 0);
@@ -109,11 +139,21 @@ public static class ScoreUnfold
                 Play(bars, blocks, sections, jump, verse, tail.Where(i => bars[i].Lines.Min != verse).ToHashSet(), played, warnings);
             }
         }
-        var document = Linear(score.Document, bars, played);
+        var line1From = new List<int?>();
+        bool transposed = shifts.Any(s => s != 0);
+        var keys = new List<string>();
+        var document = Linear(score.Document, bars, played, verseStarts, warnings, line1From, transposed ? shifts : null, keys);
         var never = Enumerable.Range(0, bars.Count).Except(played.Select(p => p.Bar)).Order().ToList();
-        return new UnfoldedScore(document, played.Select(p => bars[p.Bar].Number).ToList(), verseStarts,
-            Passes(bars, played, verseStarts), warnings.Distinct().ToList())
-        { OrderGiven = order is { Count: > 0 }, NeverSung = never.Count == 0 ? null : BarList(bars, never) };
+        // The caller's order is answered as given: its passes say which lyric line each segment shows; an order that
+        // transposes names the key of each pass (two joined by an arrow when the key changes inside it).
+        List<OrderPass> answered = order is { Count: > 0 }
+            ? [.. order.Select((p, k) => p with { Key = transposed ? KeyNames(keys.Where((_, i) => passOf[i] == k)) : null })]
+            : Passes(bars, played, verseStarts);
+        return new UnfoldedScore(document, played.Select(p => bars[p.Bar].Number).ToList(), verseStarts, answered, warnings.Distinct().ToList())
+        {
+            OrderGiven = order is { Count: > 0 }, NeverSung = never.Count == 0 ? null : BarList(bars, never),
+            LyricLines = played.Select(p => p.Line).ToList(), Line1From = line1From, Played = played.Select(p => p.Bar).ToList()
+        };
     }
 
     private static Bar ReadBar(XElement measure, int index)
@@ -425,6 +465,119 @@ public static class ScoreUnfold
         return (from, to);
     }
 
+    /// <summary>The most semitones a pass of the order is moved, up or down.</summary>
+    public const int MaxTranspose = 6;
+
+    private static string KeyNames(IEnumerable<string> keys)
+    {
+        var names = new List<string>();
+        foreach (string key in keys)
+            if (names.Count == 0 || names[^1] != key) names.Add(key);
+        return string.Join(" → ", names);
+    }
+
+    // Steps on the line of fifths (F C G D A E B, F = 0) and their pitch classes.
+    private const string FifthSteps = "FCGDAEB";
+    private static readonly Dictionary<char, int> PitchClass = new() { ['C'] = 0, ['D'] = 2, ['E'] = 4, ['F'] = 5, ['G'] = 7, ['A'] = 9, ['B'] = 11 };
+
+    private static int Fifths(XElement? key) => int.TryParse(key?.Element("fifths")?.Value.Trim(), out int f) ? f : 0;
+
+    /// <summary>The fifths of the key a pass moved by semitones is written in: the one of the two spellings with at most six
+    /// sharps or flats (sharps when moving up, flats when moving down, for the six-and-six tie).</summary>
+    internal static int MovedFifths(int fifths, int semitones)
+    {
+        if (semitones == 0) return fifths;
+        int moved = ((fifths + 7 * semitones) % 12 + 12) % 12;
+        if (moved > 6 || (moved == 6 && semitones < 0)) moved -= 12;
+        return moved;
+    }
+
+    /// <summary>A step and alter moved by steps on the line of fifths.</summary>
+    private static (char Step, int Alter) Moved(char step, int alter, int fifths) => Spelled(FifthSteps.IndexOf(step) + 7 * alter + fifths);
+
+    /// <summary>A place on the line of fifths (F = 0, C = 1, B♭ = -1) as step and alter.</summary>
+    private static (char Step, int Alter) Spelled(int at)
+    {
+        int index = (at % 7 + 7) % 7;
+        return (FifthSteps[index], (at - index) / 7);
+    }
+
+    /// <summary>The same pitch class without a double sharp or flat: twelve places along the line of fifths.</summary>
+    private static int Single(int at)
+    {
+        while (Spelled(at).Alter >= 2) at -= 12;
+        while (Spelled(at).Alter <= -2) at += 12;
+        return at;
+    }
+
+    /// <summary>How far (places on the line of fifths) a chord symbol's bass may lie from its root and keep its spelling
+    /// in a moved pass: from the diminished fifth (G♭ under C) to the augmented fifth (G♯ under C).</summary>
+    internal const int LowestBass = -6, HighestBass = 8;
+
+    private static readonly string[] Accidentals = ["triple-flat", "flat-flat", "flat", "natural", "sharp", "double-sharp", "triple-sharp"];
+
+    /// <summary>The notes (pitch and displayed accidental) and chord symbols (root and bass) of a drawn bar moved by
+    /// semitones, spelled by the line of fifths from the key in force: every pitch moves as far on the line of fifths as the
+    /// key signature does, and the octave follows the semitones. A chord symbol's root or bass that would get a double
+    /// sharp or flat is spelled without it, and a bass outside <see cref="LowestBass"/>..<see cref="HighestBass"/> places
+    /// from its root is spelled as the same pitch inside them (C♯/F a half step up is D/F♯, not D/G♭).</summary>
+    private static void Transpose(XElement measure, int keyFifths, int semitones)
+    {
+        int shift = MovedFifths(keyFifths, semitones) - keyFifths;
+        foreach (var pitch in measure.Descendants("pitch"))
+        {
+            if (pitch.Element("step")?.Value.Trim() is not [var step] || !PitchClass.ContainsKey(step)
+                || !int.TryParse(pitch.Element("octave")?.Value.Trim(), out int octave)) continue;
+            double written = double.TryParse(pitch.Element("alter")?.Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double a) ? a : 0;
+            int alter = (int)Math.Round(written);
+            double micro = written - alter;
+            var (newStep, newAlter) = Moved(step, alter, shift);
+            int midi = 12 * (octave + 1) + PitchClass[step] + alter + semitones;
+            int newOctave = (midi - PitchClass[newStep] - newAlter) / 12 - 1;
+            pitch.Element("step")!.Value = newStep.ToString();
+            pitch.Element("octave")!.Value = newOctave.ToString();
+            double alterValue = newAlter + micro;
+            if (alterValue == 0) pitch.Element("alter")?.Remove();
+            else if (pitch.Element("alter") is { } alterElement) alterElement.Value = alterValue.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            else pitch.Element("step")!.AddAfterSelf(new XElement("alter", alterValue.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            if (micro == 0 && pitch.Parent?.Element("accidental") is { } accidental && Array.IndexOf(Accidentals, accidental.Value.Trim()) >= 0 && newAlter is >= -3 and <= 3)
+                accidental.Value = Accidentals[newAlter + 3];
+        }
+        foreach (var harmony in measure.Descendants("harmony"))
+        {
+            int? root = null;
+            foreach (var (part, stepName, alterName) in new[] { ("root", "root-step", "root-alter"), ("bass", "bass-step", "bass-alter") })
+            {
+                if (harmony.Element(part) is not { } chord || chord.Element(stepName)?.Value.Trim() is not [var step] || !PitchClass.ContainsKey(step)) continue;
+                int alter = int.TryParse(chord.Element(alterName)?.Value.Trim(), out int a) ? a : 0;
+                int at = Single(FifthSteps.IndexOf(step) + 7 * alter + shift);
+                if (part == "root") root = at;
+                else if (root is { } r)
+                {
+                    while (at - r < LowestBass) at += 12;
+                    while (at - r > HighestBass) at -= 12;
+                    at = Single(at);
+                }
+                var (newStep, newAlter) = Spelled(at);
+                chord.Element(stepName)!.Value = newStep.ToString();
+                if (newAlter == 0) chord.Element(alterName)?.Remove();
+                else if (chord.Element(alterName) is { } alterElement) alterElement.Value = newAlter.ToString();
+                else chord.Element(stepName)!.AddAfterSelf(new XElement(alterName, newAlter));
+            }
+        }
+    }
+
+    private static readonly string[] MajorNames = ["C♭", "G♭", "D♭", "A♭", "E♭", "B♭", "F", "C", "G", "D", "A", "E", "B", "F♯", "C♯"];
+    private static readonly string[] MinorNames = ["A♭", "E♭", "B♭", "F", "C", "G", "D", "A", "E", "B", "F♯", "C♯", "G♯", "D♯", "A♯"];
+
+    /// <summary>"A major", "B♭ major", "F♯ minor": the key a key element writes (none: C major).</summary>
+    internal static string KeyName(int fifths, string? mode)
+    {
+        bool minor = string.Equals(mode, "minor", StringComparison.OrdinalIgnoreCase);
+        if (fifths is < -7 or > 7) return $"{fifths} fifths";
+        return $"{(minor ? MinorNames : MajorNames)[fifths + 7]} {(minor ? "minor" : "major")}";
+    }
+
     private static List<OrderPass> Passes(List<Bar> bars, List<(int Bar, int? Line)> played, List<int> verseStarts)
     {
         var passes = new List<OrderPass>();
@@ -434,9 +587,10 @@ public static class ScoreUnfold
         {
             line ??= played[i].Line;
             bool last = i + 1 == played.Count;
-            // A bar with one lyric line (a refrain written once) shows it in any pass, so it does not break a pass.
+            // A change of the lyric line shown breaks a pass, also into a refrain written once (line 1 only): each pass
+            // answers the line its bars show. Bars without lyrics go with the pass they are in.
             bool breaks = last || verseStarts.Contains(i + 1) || played[i + 1].Bar != played[i].Bar + 1
-                          || (played[i + 1].Line is { } next && line is { } current && next != current && bars[played[i + 1].Bar].Lines.Count > 1);
+                          || (played[i + 1].Line is { } next && line is { } current && next != current);
             if (!breaks) continue;
             string from = bars[played[start].Bar].Number, to = bars[played[i].Bar].Number;
             passes.Add(new OrderPass(start == i ? from : $"{from}-{to}", line));
@@ -449,8 +603,18 @@ public static class ScoreUnfold
     /// <summary>The linear MusicXML: the first part's bars in singing order, renumbered from 1, with no repeat or ending
     /// barlines and no segno, coda, D.C., D.S. or Fine marks, one lyric line per bar (as line 1), a key, time or clef
     /// written again where a jump lands on a bar whose state differs, and a final barline.</summary>
-    private static XDocument Linear(XDocument folded, List<Bar> bars, List<(int Bar, int? Line)> played)
+    /// A word the singing order leaves unfinished (its last syllable before a new verse pass or the end is begin or middle,
+    /// or before a jump that lands on a word's start) is closed there, and one it enters in the middle is opened where it
+    /// lands: the pieces are drawn as words of their own, never joined to the next word, and a warning names the bars and the
+    /// syllables. A word that goes on across a jump (begun before the endings, ended in each) stays one word.
+    /// line1From gets, for each drawn bar, where it starts to show line 1 as a refrain's pickup (see <see cref="UnfoldedScore.Line1From"/>).
+    /// shifts (null: none moved) gives the semitones each drawn bar is moved (see <see cref="Transpose"/>); then the key
+    /// signature each bar is drawn in is written at the first bar and wherever it changes, and nowhere else. drawnKeys gets
+    /// the name of the key each drawn bar is drawn in.
+    private static XDocument Linear(XDocument folded, List<Bar> bars, List<(int Bar, int? Line)> played, List<int> verseStarts, List<string> warnings,
+        List<int?> line1From, List<int>? shifts, List<string> drawnKeys)
     {
+        var drawn = new List<(XElement Measure, XElement? Key, int Fifths)>();
         var document = new XDocument(folded);
         var root = document.Root!;
         var part = root.Elements("part").First();
@@ -473,11 +637,37 @@ public static class ScoreUnfold
         var phrased = bars.SelectMany(b => b.Element.Elements("note").Elements("lyric"))
             .Where(l => l.Elements().Any(IsPhraseMark)).Select(LyricNumber).ToHashSet();
         XElement? lastSung = null;
+        // The syllables of the word being sung (since its begin), the lyric of its last one, and where the order jumped.
+        var word = new List<(XElement Lyric, string Text)>();
+        (string From, string To)? jumpedInto = null, lineChange = null;
+        static XElement? Syllabic(XElement lyric) => lyric.Element("syllabic");
+        static string SyllabicOf(XElement lyric) => Syllabic(lyric)?.Value.Trim() ?? "single";
+        void Close(string from, string? to)
+        {
+            if (word.Count == 0 || SyllabicOf(word[^1].Lyric) is not ("begin" or "middle")) { word.Clear(); return; }
+            var lastLyric = word[^1].Lyric;
+            Syllabic(lastLyric)!.Value = word.Count == 1 ? "single" : "end";
+            warnings.Add($"The singing order leaves a word unfinished in bar {from} and goes on {(to is null ? "to the end" : $"at bar {to}")}: " +
+                $"the syllables {string.Join(", ", word.Select(w => $"\"{w.Text}\""))} (\"{string.Concat(word.Select(w => w.Text))}\") are drawn as a word of " +
+                "their own, not joined to the next one. Check the order's bars against the picture.");
+            word.Clear();
+        }
 
         int? previous = null;
         for (int i = 0; i < played.Count; i++)
         {
             var (index, line) = played[i];
+            if (i > 0 && verseStarts.Contains(i))
+            {
+                jumpedInto = (bars[played[i - 1].Bar].Number, bars[index].Number);
+                Close(jumpedInto.Value.From, jumpedInto.Value.To);
+            }
+            // A jump inside a pass (to an ending, the Coda, back after D.C.): a word goes on when the syllable it lands on goes
+            // on with it (the word begun before the endings ends in each of them); the next syllable says (see below).
+            else if (i > 0 && played[i - 1].Bar + 1 != index) jumpedInto = (bars[played[i - 1].Bar].Number, bars[index].Number);
+            // Into the next bar with another lyric line: a word goes on only when that line goes on with it (a verse's
+            // pickup into a refrain written once is line 1's word); the next syllable says (see below).
+            else if (i > 0 && played[i - 1].Line != line) lineChange = (bars[played[i - 1].Bar].Number, bars[index].Number);
             var measure = new XElement(bars[index].Element);
             measure.SetAttributeValue("number", (i + 1).ToString());
             measure.Elements("barline").Remove();
@@ -505,6 +695,7 @@ public static class ScoreUnfold
                 while (q >= 0 && Line1(q) is null) q--;
                 if (Line1(q) is not { } before || !before.Elements().Any(IsPhraseMark)) pickup = notes.Count;
             }
+            line1From.Add(pickup < notes.Count ? notes.Take(pickup).Count(n => n.Element("grace") is null && n.Element("cue") is null) : null);
             for (int k = 0; k < notes.Count; k++)
             {
                 var note = notes[k];
@@ -522,7 +713,24 @@ public static class ScoreUnfold
                         if (kept is null && Sung(lyric)) kept = lyric;
                     }
                     else lyric.Remove();
-                if (kept is not null) lastSung = kept;
+                if (kept is not null)
+                {
+                    lastSung = kept;
+                    string syllabic = SyllabicOf(kept), text = string.Concat(kept.Elements("text").Select(t => t.Value));
+                    if (lineChange is { } change && syllabic is "begin" or "single") Close(change.From, change.To);
+                    lineChange = null;
+                    bool open = word.Count > 0 && SyllabicOf(word[^1].Lyric) is "begin" or "middle";
+                    if (jumpedInto is { } jump && syllabic is "begin" or "single") Close(jump.From, jump.To);
+                    else if (jumpedInto is { } landed && !open)
+                    {
+                        Syllabic(kept)!.Value = syllabic == "middle" ? "begin" : "single";
+                        warnings.Add($"The singing order goes on at bar {landed.To} (from bar {landed.From}) inside a word: \"{text}\" is drawn as the start " +
+                            "of a word. Check the order's bars against the picture.");
+                    }
+                    jumpedInto = null;
+                    if (SyllabicOf(kept) is "begin" or "single") word.Clear();
+                    word.Add((kept, text));
+                }
                 if (marks.Count > 0 && (kept ?? lastSung) is { } target && !target.Elements().Any(IsPhraseMark)) AddMarks(target, marks);
             }
             if (previous != index - 1)
@@ -543,9 +751,44 @@ public static class ScoreUnfold
                     else attributes.ReplaceNodes(attributes.Elements().Concat(changed).OrderBy(e => Array.IndexOf(AttributeOrder, e.Name.LocalName)).ToList());
                 }
             }
+            // The key in force in the folded bar (its own, else the one before it), and the key it is drawn in.
+            var key = endState[index].GetValueOrDefault("key");
+            int semitones = shifts?[i] ?? 0;
+            if (semitones != 0) Transpose(measure, Fifths(key), semitones);
+            int fifths = MovedFifths(Fifths(key), semitones);
+            drawnKeys.Add(KeyName(fifths, key?.Element("mode")?.Value.Trim()));
+            drawn.Add((measure, key, fifths));
             part.Add(measure);
             previous = index;
         }
+        if (shifts is not null)
+        {
+            // The key signatures as drawn: at the first bar and where the drawn key changes (into a moved pass, and back out
+            // of it); a bar's own signature that is already in force is dropped.
+            string? lastKey = null;
+            foreach (var (measure, key, fifths) in drawn)
+            {
+                string mode = key?.Element("mode")?.Value.Trim() ?? "";
+                var own = measure.Elements("attributes").Elements("key").ToList();
+                own.ForEach(k => k.Remove());
+                if ($"{fifths} {mode}" == lastKey)
+                {
+                    measure.Elements("attributes").Where(a => !a.HasElements).Remove();
+                    continue;
+                }
+                lastKey = $"{fifths} {mode}";
+                var written = key is null ? new XElement("key") : new XElement(key);
+                written.Elements("cancel").Remove();
+                if (written.Element("fifths") is { } f) f.Value = fifths.ToString();
+                else written.AddFirst(new XElement("fifths", fifths));
+                var attributes = measure.Element("attributes");
+                if (attributes is null) measure.AddFirst(new XElement("attributes", written));
+                else attributes.ReplaceNodes(attributes.Elements().Append(written).OrderBy(e => Array.IndexOf(AttributeOrder, e.Name.LocalName)).ToList());
+            }
+        }
+        // A word left at a jump that no syllable came after is named at that jump.
+        if (jumpedInto is { } last) Close(last.From, last.To);
+        else if (played.Count > 0) Close(bars[played[^1].Bar].Number, null);
         part.Elements("measure").Last().Add(new XElement("barline", new XAttribute("location", "right"), new XElement("bar-style", "light-heavy")));
         return document;
     }

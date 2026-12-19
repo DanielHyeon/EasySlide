@@ -112,24 +112,24 @@ public class ScoreLyricsTests
     [InlineData("40", 40)]
     [InlineData("55", 55)]
     [InlineData("\"25\"", 25)]
-    [InlineData("56", 0)]
-    [InlineData("-1", 0)]
-    [InlineData("40.5", 0)]
-    [InlineData("\"far\"", 0)]
-    [InlineData("true", 0)]
-    [InlineData("null", 0)]
-    [InlineData(null, 0)]
-    public void TheWordPullComesFromTheSettingsFileAndIsOffByDefault(string? value, int expected)
+    [InlineData("56", 15)]
+    [InlineData("-1", 15)]
+    [InlineData("40.5", 15)]
+    [InlineData("\"far\"", 15)]
+    [InlineData("true", 15)]
+    [InlineData("null", 15)]
+    [InlineData(null, 15)]
+    public void TheWordPullComesFromTheSettingsFileAndIs15ByDefault(string? value, int expected)
     {
         Assert.Equal(expected, WordPull(value));
-        Assert.Equal(0, ScoreLyrics.DefaultWordPull);
+        Assert.Equal(15, ScoreLyrics.DefaultWordPull);
     }
 
     [Fact]
     public void WithoutAPullNothingMovesAndNoLineIsDroppedForShortness()
     {
         (double, double)[] boxes = [(0, 10), (60, 70), (120, 130), (160, 170), (173, 183)];
-        Assert.All(ScoreLyrics.Pull(boxes, [true, false, false, true, false], 10, WordPull(null) / 100.0), m => Assert.Equal(0.0, m));
+        Assert.All(ScoreLyrics.Pull(boxes, [true, false, false, true, false], 10, WordPull("0") / 100.0), m => Assert.Equal(0.0, m));
         // As before the pull existed: a line piece is drawn when longer than twice its thickness, also a short one.
         Assert.Equal(1.0, ScoreLyrics.ShortestLine(0, 0.5, 40));
         Assert.Single(ScoreLyrics.Extender(12, 14, 0, [], ScoreLyrics.ShortestLine(0, 0.5, 40)));
@@ -317,16 +317,17 @@ public class ScoreLyricsTests
         // Words and phrases marked: no warning about either. 21 syllables (the tied note sings none).
         string xml = folder.File("melody.musicxml", Scores.Words(Scores.Xml("4/4", ScoreToolsTests.Melody), "주님의 크신 은혜/ 우리 모두 구원받아/ 영원토록 찬양"));
         int k = 21;
-        // No settings file: the default size, 17.
+        // Only scoreWordPull 0 in the settings: the default size, 17.
         var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName);
-        var answer = await new ScoreTools(root, Scores.Jobs(root)).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx");
+        folder.File(@"root\Admin\Mcp\service-prep.json", """{ "scoreWordPull": 0 }""");
+        var answer = await new ScoreTools(root, Scores.Jobs(root)).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx", look: ScoreLook.PlainName);
         var deck = JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)answer.Content[0]).Text, ReadTools.Json)!;
 
         Assert.Equal("Malgun Gothic Bold (MALGUNBD.TTF)", deck.LyricDrawing.Face, ignoreCase: true);
         Assert.Equal((17, k), (deck.LyricDrawing.Size, deck.LyricDrawing.Syllables));
         Assert.Empty(deck.LyricDrawing.Problems);
         Assert.True(deck.LyricDrawing.SmallestGapEm > 0);
-        // No settings file: no word pull, every syllable centred where MuseScore put it; both gaps still given.
+        // No word pull: every syllable centred where MuseScore put it; both gaps still given.
         Assert.Equal((ScoreLyrics.UnderTheirNotes, 0.0), (deck.LyricDrawing.WordPull, deck.LyricDrawing.LargestMoveEm));
         Assert.NotNull(deck.LyricDrawing.SmallestGapInWordEm);
         Assert.NotNull(deck.LyricDrawing.SmallestGapBetweenWordsEm);
@@ -338,11 +339,40 @@ public class ScoreLyricsTests
 
         // scoreWordPull 40 pulls the words together as far as 0.40 em, never a gap inside a word below 0.1 em.
         folder.File(@"root\Admin\Mcp\service-prep.json", """{ "scoreWordPull": 40 }""");
-        var pulled = JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)(await new ScoreTools(root, Scores.Jobs(root)).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx")).Content[0]).Text, ReadTools.Json)!.LyricDrawing;
+        var pulled = JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)(await new ScoreTools(root, Scores.Jobs(root)).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx", look: ScoreLook.PlainName)).Content[0]).Text, ReadTools.Json)!.LyricDrawing;
         Assert.Equal(ScoreLyrics.DescribePull(40), pulled.WordPull);
         Assert.InRange(pulled.LargestMoveEm, 0.01, 0.41);
         Assert.True(pulled.SmallestGapInWordEm >= ScoreLyrics.WordSpacingEm - 0.01, $"{pulled.SmallestGapInWordEm}");
         Assert.True(pulled.SmallestGapBetweenWordsEm > pulled.SmallestGapInWordEm);
         Assert.True(pulled.SmallestGapInWordEm < deck.LyricDrawing.SmallestGapInWordEm);
+    }
+
+    // Without the setting a word's syllables are pulled 0.15 em toward its centre; scoreWordPull 0 leaves every syllable
+    // under its note, on the same lines and slides.
+    [MuseScoreFact]
+    public async Task TheWordPullIs15ByDefaultAndZeroLeavesEverySyllableUnderItsNote()
+    {
+        using var folder = new TempFolder();
+        string xml = folder.File("melody.musicxml", Scores.Words(Scores.Xml("4/4", ScoreToolsTests.Melody), "주님의 크신 은혜/ 우리 모두 구원받아/ 영원토록 찬양"));
+        async Task<ScoreDeckResult> Draw(string name, string? settings)
+        {
+            var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, name)).FullName);
+            if (settings is not null) folder.File(Path.Combine(name, @"Admin\Mcp\service-prep.json"), settings);
+            var answer = await new ScoreTools(root, Scores.Jobs(root)).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx", look: ScoreLook.PlainName);
+            return JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)answer.Content[0]).Text, ReadTools.Json)!;
+        }
+        var byDefault = await Draw("default", null);
+        Assert.Equal(ScoreLyrics.DescribePull(15), byDefault.LyricDrawing.WordPull);
+        Assert.InRange(byDefault.LyricDrawing.LargestMoveEm, 0.01, 0.15);
+        var kept = JsonDocument.Parse(File.ReadAllText(Path.Combine(byDefault.Folder, "deck.json"))).RootElement.GetProperty("lyricDrawing");
+        Assert.Equal(ScoreLyrics.DescribePull(15), kept.GetProperty("wordPull").GetString());
+
+        var off = await Draw("off", """{ "scoreWordPull": 0 }""");
+        Assert.Equal((ScoreLyrics.UnderTheirNotes, 0.0), (off.LyricDrawing.WordPull, off.LyricDrawing.LargestMoveEm));
+        Assert.Equal(off.Lines.Select(s => (s.Slide, string.Join(" / ", s.Lines.Select(l => l.Text)))),
+            byDefault.Lines.Select(s => (s.Slide, string.Join(" / ", s.Lines.Select(l => l.Text)))));
+        // The pull closes the gaps inside words and only widens those between words.
+        Assert.True(byDefault.LyricDrawing.SmallestGapInWordEm < off.LyricDrawing.SmallestGapInWordEm);
+        Assert.True(byDefault.LyricDrawing.SmallestGapBetweenWordsEm >= off.LyricDrawing.SmallestGapBetweenWordsEm);
     }
 }

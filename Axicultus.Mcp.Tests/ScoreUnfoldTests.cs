@@ -210,8 +210,8 @@ public class ScoreUnfoldTests
         var unfolded = Unfold(xml);
         Assert.Equal("1 2 1 2 3", Bars(unfolded));
         Assert.Equal(["1-1", "1-2", "2-1", "2-2", "1-3"], LyricsOf(unfolded));
-        // Bar 3 has one line: as an order, "1-3" with line 2 shows it too.
-        Assert.Equal([new OrderPass("1-2", 1), new OrderPass("1-3", 2)], unfolded.Order);
+        // Bar 3 has line 1 only: the answer says so, it does not fold it into the pass of line 2 (rehearsal r1).
+        Assert.Equal([new OrderPass("1-2", 1), new OrderPass("1-2", 2), new OrderPass("3", 1)], unfolded.Order);
         Assert.All(unfolded.Document.Descendants("lyric"), l => Assert.Equal("1", (string?)l.Attribute("number")));
         Assert.Equal([0], unfolded.VerseStarts);
     }
@@ -225,7 +225,8 @@ public class ScoreUnfoldTests
         Assert.Equal("1 2 3 1 2 3 1 2 3", Bars(unfolded));
         Assert.Equal([0, 3, 6], unfolded.VerseStarts);
         Assert.Equal(["1-1", "1-2", "1-3", "2-1", "2-2", "1-3", "3-1", "3-2", "1-3"], LyricsOf(unfolded));
-        Assert.Equal([new OrderPass("1-3", 1), new OrderPass("1-3", 2), new OrderPass("1-3", 3)], unfolded.Order);
+        // The refrain (bar 3, line 1 only) is its own pass in verses 2 and 3: each pass answers the line it shows.
+        Assert.Equal([new OrderPass("1-3", 1), new OrderPass("1-2", 2), new OrderPass("3", 1), new OrderPass("1-2", 3), new OrderPass("3", 1)], unfolded.Order);
         Assert.Empty(unfolded.Warnings);
     }
 

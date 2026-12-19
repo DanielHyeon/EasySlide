@@ -175,8 +175,9 @@ public sealed class DataRoot(string path, bool machineSettings = false)
 }
 
 /// <summary>Admin\Mcp\service-prep.json (names case-insensitive): the hymn folder (<see cref="Library.HymnFolderName"/>, searched by number
-/// and title), the song folder (<see cref="Library.SongFolderName"/>, by title only), the Bible version (name or file), how long backups stay.</summary>
-public sealed record McpSettings(string? HymnFolder, string? SongFolder, string? BibleVersion, int? BackupDays)
+/// and title), the song folder (<see cref="Library.SongFolderName"/>, by title only), the Bible version (name or file), how long backups stay,
+/// and where the server's PowerPoint runs (powerPointDesktop: "private", the default, or "normal" for a PC where the private desktop misbehaves).</summary>
+public sealed record McpSettings(string? HymnFolder, string? SongFolder, string? BibleVersion, int? BackupDays, string? PowerPointDesktop = null)
 {
     internal static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 }

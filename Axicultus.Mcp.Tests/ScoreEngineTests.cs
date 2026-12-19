@@ -154,18 +154,18 @@ public class ScoreDeckDrawnTests
 
     private static async Task<ScoreDeckResult> Create(DataRoot root, string xml, ScoreTools? tools = null)
     {
-        var answer = await (tools ?? new ScoreTools(root, Scores.Jobs(root))).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx");
+        var answer = await (tools ?? new ScoreTools(root, Scores.Jobs(root))).ScoreDeckCreate(xml, "시험 곡 (C) 콘티.pptx", look: ScoreLook.PlainName); // staves counted by their dark rows
         return JsonSerializer.Deserialize<ScoreDeckResult>(((TextContentBlock)answer.Content[0]).Text, ReadTools.Json)!;
     }
 
     // The two-verse hymn of four tall lines: two lines a slide fit up to 23 points; at 24 MuseScore puts the second line of
-    // one slide on a page of its own (from 25 of every slide), so the deck is drawn again with one line a slide.
+    // one slide on a page of its own (from 25 of every slide): that slide, and only it, then holds one line, named in a warning.
     [MuseScoreTheory]
-    [InlineData(17, 2)]
-    [InlineData(23, 2)]
-    [InlineData(24, 1)]
-    [InlineData(30, 1)]
-    public async Task TheSlidesTheAnswerNamesAreTheSlidesMuseScoreDrew(int size, int linesPerSlide)
+    [InlineData(17, true)]
+    [InlineData(23, true)]
+    [InlineData(24, false)]
+    [InlineData(30, false)]
+    public async Task TheSlidesTheAnswerNamesAreTheSlidesMuseScoreDrew(int size, bool twoLinesEverywhere)
     {
         using var folder = new TempFolder();
         string xml = folder.File("hymn.musicxml", Scores.Words(ScoreLyricsTests.Hymn(), "아버지 사랑이/ 우리를 덮으니/ 그 은혜 크도다/ 영원히 찬양해//", 2));
@@ -173,16 +173,24 @@ public class ScoreDeckDrawnTests
         folder.File(@"root\Admin\Mcp\service-prep.json", $$"""{ "scoreLyricSize": {{size}} }""");
         var deck = await Create(root, xml);
 
-        int slides = 8 / linesPerSlide;
+        int slides = deck.Lines.Count;
         Assert.Equal(slides, deck.Slides.Count);
         Assert.Equal(Enumerable.Range(1, slides), deck.Lines.Select(l => l.Slide));
-        Assert.All(deck.Lines, l => Assert.Equal(linesPerSlide, l.Lines.Count));
+        if (twoLinesEverywhere)
+        {
+            Assert.Equal(4, slides);
+            Assert.All(deck.Lines, l => Assert.Equal(2, l.Lines.Count));
+        }
+        else
+            // A slide of one line is named, unless it is the last of its verse (an odd count of lines).
+            foreach (var single in deck.Lines.Where(l => l.Lines.Count == 1 && deck.Lines.Any(n => n.Slide == l.Slide + 1 && n.Verse == l.Verse)))
+                Assert.Contains(deck.Warnings, w => w.Contains($"slide {single.Slide} holds one line") && w.Contains(single.Lines[0].Text));
         // Each slide shows as many staves as the answer gives it lines, and verse 2 starts where the answer says.
         Assert.Equal(deck.Lines.Select(l => l.Lines.Count), deck.Slides.Select(Systems));
-        Assert.Equal([new VerseSlide(1, 1), new VerseSlide(2, slides / 2 + 1)], deck.Verses);
-        Assert.StartsWith("아버지", deck.Lines[slides / 2].Lines[0].Text);
-        Assert.DoesNotContain(deck.Warnings, w => w.Contains("MuseScore drew"));
-        Assert.Equal(linesPerSlide == 1, deck.Warnings.Any(w => w.Contains("one line a slide") && w.Contains($"scoreLyricSize {size}")));
+        int verse2 = deck.Lines.First(l => l.Verse == 2).Slide;
+        Assert.Equal([new VerseSlide(1, 1), new VerseSlide(2, verse2)], deck.Verses);
+        Assert.StartsWith("아버지", deck.Lines[verse2 - 1].Lines[0].Text);
+        Assert.DoesNotContain(deck.Warnings, w => w.Contains("one line a slide"));
         var kept = JsonDocument.Parse(File.ReadAllText(Path.Combine(deck.Folder, "deck.json"))).RootElement;
         Assert.Equal(slides, kept.GetProperty("slides").GetInt32());
         Assert.Equal(deck.Verses.Select(v => v.Slide), kept.GetProperty("verses").EnumerateArray().Select(v => v.GetProperty("slide").GetInt32()));

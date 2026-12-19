@@ -1,0 +1,286 @@
+using System.Reflection;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using ModelContextProtocol;
+using ModelContextProtocol.Server;
+using Xunit;
+
+namespace Axicultus.Mcp.Tests;
+
+/// <summary>
+/// The recipes in the repo (Axicultus.Mcp\Recipes) against the server, without the real data: each .json is read by the
+/// server's own readers, each tool a recipe names exists, and every writing tool is covered by the Sunday recipe.
+/// </summary>
+public sealed class RecipeFilesTests
+{
+    private static readonly string[] Lists = ["01.주일예배", "03.수요예배", "07.금요예배"];
+
+    // pptx_edit operation names, written like tool names in the recipes.
+    private static readonly string[] PptxOperations = ["set_text", "duplicate_slide", "delete_slide", "move_slide"];
+
+    // Writing tools the Sunday recipe need not name, each with its reason. Empty now: the Sunday recipe names all of them.
+    private static readonly Dictionary<string, string> NotInSundayRecipe = new();
+
+    private static string RepoRecipes()
+    {
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+        {
+            string recipes = Path.Combine(folder.FullName, "Axicultus.Mcp", "Recipes");
+            if (File.Exists(Path.Combine(folder.FullName, "Axicultus.Mcp", "Axicultus.Mcp.csproj")) && Directory.Exists(recipes)) return recipes;
+        }
+        throw new InvalidOperationException("Axicultus.Mcp\\Recipes is not above " + AppContext.BaseDirectory);
+    }
+
+    private static Dictionary<string, McpServerToolAttribute> ServerTools() =>
+        typeof(ReadTools).Assembly.GetTypes().Where(t => t.GetCustomAttribute<McpServerToolTypeAttribute>() is not null)
+            .SelectMany(t => t.GetMethods()).Select(m => m.GetCustomAttribute<McpServerToolAttribute>())
+            .OfType<McpServerToolAttribute>().ToDictionary(a => a.Name!);
+
+    /// <summary>The names a recipe uses as a tool or pptx_edit operation: a code span that is a snake_case name, or a name
+    /// followed by "(" (`backups()`). Other code spans (file names, JSON, field names) are not names of tools.</summary>
+    private static List<string> NamedTools(string markdown) =>
+        Regex.Matches(markdown, "`([^`\n]+)`").Select(m => Regex.Match(m.Groups[1].Value, @"^([a-z]+(?:_[a-z]+)*)(\(|$)"))
+            .Where(m => m.Success && (m.Groups[1].Value.Contains('_') || m.Groups[2].Value == "(")).Select(m => m.Groups[1].Value).ToList();
+
+    [Fact]
+    public void TheRepoHoldsTheThreeRecipesEachAsMarkdownAndJson()
+    {
+        string recipes = RepoRecipes();
+        Assert.Equal(Lists.SelectMany(l => new[] { l + ".json", l + ".md" }).Order(StringComparer.Ordinal),
+            Directory.EnumerateFiles(recipes).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void TheBuildCopiesTheRecipesUnchanged()
+    {
+        string recipes = RepoRecipes();
+        string output = Path.Combine(Path.GetDirectoryName(typeof(ReadTools).Assembly.Location)!, "Recipes");
+        Assert.All(Directory.EnumerateFiles(recipes), file =>
+            Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(Path.Combine(output, Path.GetFileName(file)))));
+    }
+
+    [Fact]
+    public void EveryRecipeIsReadByTheServerWithWordsAndAnEmptyEditableList()
+    {
+        using var folder = new TempFolder();
+        var root = new DataRoot(folder.Path);
+        foreach (string recipeFile in Directory.EnumerateFiles(RepoRecipes()))
+            File.Copy(recipeFile, Path.Combine(Directory.CreateDirectory(root.RecipesFolder).FullName, Path.GetFileName(recipeFile)));
+        var tools = new ReadTools(root);
+        foreach (string list in Lists)
+        {
+            var recipe = tools.RecipeGet(list);
+            Assert.Empty(recipe.Missing);
+            Assert.False(string.IsNullOrWhiteSpace(recipe.Markdown), list);
+            var settings = Assert.IsType<JsonElement>(recipe.Settings);
+            Assert.Equal(new[] { "editableFiles", "tablesContaining" }, settings.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+            // The paths differ per PC; they are filled in on each PC with the operator's approval.
+            Assert.Equal(0, settings.GetProperty("editableFiles").GetArrayLength());
+            string[] words = settings.GetProperty("tablesContaining").EnumerateArray().Select(w => w.GetString()!).ToArray();
+            Assert.NotEmpty(HwpReader.Words(words, wholeDocument: false)!); // the server's own check of the words
+            Assert.Equal(words.Length, HwpReader.Words(words, wholeDocument: false)!.Length);
+        }
+        // The writing tools read every recipe .json for editableFiles: none is skipped as unreadable.
+        string file = folder.File("x.txt", "x");
+        var refused = Assert.Throws<McpException>(() => new JobStore(root, () => false).Editable(file));
+        Assert.Contains("not in the editableFiles", refused.Message);
+        Assert.DoesNotContain("Not read", refused.Message);
+    }
+
+    [Fact]
+    public void EveryToolARecipeNamesIsAToolOfTheServer()
+    {
+        var tools = ServerTools();
+        foreach (string list in Lists)
+        {
+            var named = NamedTools(File.ReadAllText(Path.Combine(RepoRecipes(), list + ".md")));
+            Assert.Contains("recipe_get", named); // the scan finds the names at all
+            Assert.All(named, name => Assert.True(tools.ContainsKey(name) || PptxOperations.Contains(name), $"{list}.md names `{name}`, which is not a tool of the server."));
+        }
+    }
+
+    /// <summary>The property names of the records the tools answer with (and the records inside them), as C# writes them.
+    /// The answers carry them in camelCase: <c>Files</c> is <c>files</c> in an answer.</summary>
+    private static HashSet<string> AnswerPropertyNames() =>
+        typeof(ReadTools).Assembly.GetTypes().Concat(typeof(Axicultus.Module.ServiceListDocument).Assembly.GetTypes())
+            .Where(t => t.IsPublic || t.IsNestedPublic).Where(t => t.GetMethod("<Clone>$") is not null) // records
+            .SelectMany(t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance)).Select(p => p.Name)
+            .Where(n => n != "EqualityContract").ToHashSet(StringComparer.Ordinal);
+
+    // The rehearsal agent found `Files`, `Found`, `Title` and `Reason` in the recipes where the answers say files, found,
+    // title, reason. A code span that is a property name of an answer must be written as the answer writes it.
+    [Fact]
+    public void FieldsOfTheAnswersAreWrittenAsTheAnswersWriteThem()
+    {
+        var names = AnswerPropertyNames();
+        Assert.Contains("Files", names); // the records are found at all
+        Assert.Contains("Refitted", names);
+        foreach (string list in Lists)
+        {
+            string markdown = File.ReadAllText(Path.Combine(RepoRecipes(), list + ".md"));
+            var spans = Regex.Matches(markdown, "`([A-Za-z]+)`").Select(m => m.Groups[1].Value).ToList();
+            Assert.All(spans, span => Assert.False(char.IsUpper(span[0]) && names.Contains(span),
+                $"{list}.md writes `{span}`; the answers write it `{char.ToLowerInvariant(span[0])}{span[1..]}`."));
+            Assert.Contains("settings", spans); // recipe_get's two lists are under settings
+            Assert.Contains("found", spans);
+        }
+        // The score answers' fields the Sunday recipe tells the agent to read: each is named there, as an answer writes it.
+        string[] scoreFields = ["order", "orderFrom", "neverSung", "verses", "lines", "lyricLine", "warnings", "lyricDrawing", "size",
+                                "status", "differences", "reason", "measureCount", "notCompared", "look", "missingFaces", "note"];
+        var sunday = Regex.Matches(File.ReadAllText(Path.Combine(RepoRecipes(), "01.주일예배.md")), "`([A-Za-z]+)`").Select(m => m.Groups[1].Value).ToHashSet();
+        Assert.All(scoreFields, field =>
+        {
+            Assert.Contains(field, sunday);
+            Assert.Contains(char.ToUpperInvariant(field[0]) + field[1..], names);
+        });
+    }
+
+    // The rehearsal copy (tools\AxicultusMcp\New-RehearsalCopy.ps1) fills each recipe's editableFiles from its own list of
+    // files; that list and the files a recipe names in its section 3 must be the same, or a rehearsal refuses an edit the
+    // recipe asks for (or allows one it does not).
+    // A set_text option a recipe writes ("name": true) is a field of the operation as pptx_edit takes it (camelCase); the
+    // Sunday recipe asks for both on the news box and keepWords on the sermon slides, and the rules they replaced are gone.
+    [Fact]
+    public void TheSetTextOptionsTheRecipesWriteAreFieldsOfTheOperation()
+    {
+        var fields = typeof(PptxOperation).GetProperties().Select(p => char.ToLowerInvariant(p.Name[0]) + p.Name[1..]).ToHashSet();
+        foreach (string list in Lists)
+        {
+            string markdown = File.ReadAllText(Path.Combine(RepoRecipes(), list + ".md"));
+            Assert.All(Regex.Matches(markdown, "\"([A-Za-z]+)\": (?:true|false)").Select(m => m.Groups[1].Value),
+                name => Assert.True(fields.Contains(name), $"{list}.md writes the option \"{name}\", which set_text does not take."));
+        }
+        string sunday = File.ReadAllText(Path.Combine(RepoRecipes(), "01.주일예배.md"));
+        Assert.Contains("\"bodyUnderFirst\": true, \"keepWords\": true", sunday);
+        Assert.Contains("\"keepWords\": true}", sunday);
+        Assert.DoesNotContain("줄바꿈을 더하지 않는다", sunday);
+        Assert.DoesNotContain("에이전트가 아는 원제를 스스로 써 넣지 않는다", sunday);
+    }
+
+    // The operator (2026-12-16): point slides start with 첫째, 둘째, 셋째 as the hand-made ones do, not with the
+    // manuscript's "1. "; 행 정 is a known news category, and news under ▣중보 are not made into slides.
+    [Fact]
+    public void TheSundayRecipeWritesPointsAsOrdinalsAndLeavesIntercessionNewsOut()
+    {
+        string sunday = File.ReadAllText(Path.Combine(RepoRecipes(), "01.주일예배.md"));
+        var lines = sunday.Split('\n');
+        string[] ordinals = ["첫째", "둘째", "셋째", "넷째", "다섯째", "여섯째", "일곱째", "여덟째", "아홉째", "열째"];
+        Assert.All(ordinals.Select((o, i) => $"{i + 1} `{o}, `"), o => Assert.Contains(o, sunday));
+        // The worked point call writes the slide's text: an ordinal, not the manuscript's number; keepWords stays.
+        string call = Assert.Single(lines, l => l.TrimStart().StartsWith("- 대지: `{\"op\": \"set_text\"", StringComparison.Ordinal));
+        string text = Regex.Match(call, "\"paragraphs\": \\[\"([^\"]*)\"").Groups[1].Value;
+        Assert.StartsWith("첫째, ", text);
+        Assert.False(char.IsDigit(text[0]), text);
+        Assert.Contains("\"keepWords\": true", call);
+        // The rule "carried over as written" names its one exception, so the two do not contradict.
+        Assert.Contains("`첫째, `", Assert.Single(lines, l => l.StartsWith("- **글은 받은 그대로 옮긴다.**", StringComparison.Ordinal)));
+
+        // News categories: 행 정 is known (the worked row asks nothing about it); 중 보 is never a slide's category.
+        Assert.Contains("`기 도`와 `행 정`", sunday);
+        Assert.DoesNotContain("확인 필요", Assert.Single(lines, l => l.Contains("| `▣행정` |", StringComparison.Ordinal)));
+        Assert.DoesNotContain("`중 보`", sunday);
+        Assert.Contains("\"넣지 않음 (중보)\"", Assert.Single(lines, l => l.Contains("| `▣중보` |", StringComparison.Ordinal)));
+        Assert.Contains("새 소식 장이 여덟 장", sunday);
+    }
+
+    // The operator's answers of 2026-12-16 to the gallery's remaining questions.
+    [Fact]
+    public void TheSundayRecipeFollowsTheOperatorsGalleryAnswers()
+    {
+        string sunday = File.ReadAllText(Path.Combine(RepoRecipes(), "01.주일예배.md"));
+        string wednesday = File.ReadAllText(Path.Combine(RepoRecipes(), "03.수요예배.md"));
+        var lines = sunday.Split('\n');
+
+        // A hymn with several files: the one _PPTX.pptx is used without asking, in both recipes that pick hymns.
+        foreach (string recipe in new[] { sunday, wednesday })
+        {
+            Assert.Contains("`_PPTX.pptx`로 끝나는 것이 꼭 하나면", recipe);
+            Assert.DoesNotContain("\"제안\"으로 표시한다", recipe);
+        }
+
+        // A verse is one slide, two only below 62.5%, split by duplicating the slide itself, the later slides first.
+        Assert.Contains("`fontScale`이 62500보다 작으면", sunday);
+        Assert.Contains("\"두 장으로 나눔 (한 장이면 글자 n%)\"", sunday);
+        Assert.Contains("{\"op\": \"duplicate_slide\", \"slide\": s, \"after\": s}", sunday);
+        Assert.Contains("번호가 큰 장부터", sunday);
+
+        // 일시: only when the part says when, and it is no longer listed as something to check.
+        string ruleB = Assert.Single(lines, l => l.TrimStart().StartsWith("- b. ", StringComparison.Ordinal));
+        Assert.Contains("시간이나 일자가 있는 경우", ruleB);
+        Assert.Contains("`오전 10:30`", ruleB);
+        Assert.DoesNotContain("일시:", Assert.Single(lines, l => l.StartsWith("- \"확인 필요\"로 적은 것", StringComparison.Ordinal)));
+
+        // The closing slide follows the bulletin's verse: changed, not only noted.
+        Assert.DoesNotContain("맺음 장은 바꾸지 않는다", sunday);
+        Assert.DoesNotContain("맺음", Assert.Single(lines, l => l.StartsWith("- \"참고\":", StringComparison.Ordinal)));
+        Assert.Contains("\"shapeId\": 3, \"paragraphs\": [[{\"text\": \" \", \"likeRun\": 0}, {\"text\": \"『교회가 평안하여", sunday);
+        Assert.Contains("{\"text\": \"\\n\\n[행 9:31]\", \"likeRun\": 4}", sunday);
+        Assert.Contains("짐작해 맞추지 않고 표에 적어 묻는다", sunday);
+        // Its box has no autofit: the call shrinks the text on overflow, the table gives the size, nothing is rendered to ask.
+        Assert.Contains("\"likeRun\": 4}]], \"keepWords\": true, \"shrinkOnOverflow\": true}", sunday);
+        Assert.Contains("맺음 장 행에 \"글자 n%\"", sunday);
+        Assert.DoesNotContain("넘치면 운영자에게 알리고 묻는다", sunday);
+
+        // A pass sung higher or lower is transposed in the order, and only when the operator says so; a printed key change
+        // belongs in the MusicXML.
+        Assert.Contains("{ \"bars\": \"13-21\", \"lyricLine\": 1, \"transpose\": 1 }", sunday);
+        Assert.Contains("\"마지막 후렴 반음 올림 (A → B♭)\"", sunday);
+        Assert.Contains("MusicXML에 적는 것이다(`transpose`가 아니다)", sunday);
+        // Passes in different keys: the table names the key change in words, the keys from the answer's order.
+        Assert.Contains("구간들의 `key`가 모두 같지 않으면 그린 차례에 조가 바뀌는 곳을 운영자가 읽는 말로 적는다", sunday);
+
+        // The space between words and the word pull are the operator's settings; the gap can add slides, and only a changed
+        // slide count or a warning is told to the operator, not the lines it changed.
+        Assert.Contains("`scoreLyricSize`, `scoreLyricSizeMin`, `scoreWordGap`, `scoreWordPull`은 에이전트가 바꾸지 않는다", sunday);
+        Assert.Contains("음표가 촘촘한 곡은 장이 늘 수 있다", sunday);
+        Assert.Contains("그 줄 수(`linesChanged`)는 운영자에게 알릴 것이 아니다", sunday);
+        Assert.Contains("기본으로 글자 크기의 15%만큼 그 낱말 가운데로 모인다(설정 `scoreWordPull`, 0이면 모으지 않는다)", sunday);
+
+        // The 3부 card's original title is searched on the web, never written from memory or invented: an original found is
+        // written with its source, a Korean song's title is translated and marked as such.
+        Assert.Contains("구글에서 찾아서 넣어", sunday);
+        Assert.Contains("원제가 있으면 원제로 넣고, 한국곡이면 번역해서 넣어", sunday);
+        Assert.Contains("**원제를 찾았으면**", sunday);
+        Assert.Contains("**한국 곡이면**", sunday);
+        Assert.Contains("\"번역 (한국 곡, 원제 없음)\"", sunday);
+        Assert.Contains("`The Name Above Every Name`", sunday);
+        Assert.DoesNotContain("외국어 원제가 없는 한국 곡이면 지어내지 않는다", sunday);
+        Assert.DoesNotContain("제안 (확인 필요)", sunday);
+        Assert.Contains("주보의 이름(사람 이름)은 검색어에 넣지 않는다", sunday);
+
+        // A drawn song: the big title and the big verse numbers are in the answer, the small number is no longer shown.
+        Assert.Contains("- `titleSize`:", sunday);
+        Assert.Contains("- `verseNumbers`:", sunday);
+        Assert.DoesNotContain("번호는 장에도 그대로 보인다", sunday);
+    }
+
+    [Fact]
+    public void TheRehearsalCopyAllowsExactlyTheFilesEachRecipeNamesInItsSection3()
+    {
+        string repo = Path.GetDirectoryName(Path.GetDirectoryName(RepoRecipes()))!;
+        string script = File.ReadAllText(Path.Combine(repo, "tools", "AxicultusMcp", "New-RehearsalCopy.ps1"));
+        var editable = Regex.Matches(script, @"'(\d\d\.[^']+)'\s*=\s*(?:@\()?((?:\s*'[^']+'(?!\s*=)\s*,?)+)")
+            .ToDictionary(m => m.Groups[1].Value, m => Regex.Matches(m.Groups[2].Value, "'([^']+)'").Select(f => Path.GetFileName(f.Groups[1].Value)).Order(StringComparer.Ordinal).ToList());
+        Assert.Equal(Lists.Order(StringComparer.Ordinal), editable.Keys.Order(StringComparer.Ordinal));
+        foreach (string list in Lists)
+        {
+            string markdown = File.ReadAllText(Path.Combine(RepoRecipes(), list + ".md"));
+            string section3 = Regex.Match(markdown, @"\n## 3\.(.*?)\n## 4\.", RegexOptions.Singleline).Groups[1].Value;
+            var named = Regex.Matches(section3, @"`([^`]+\.(?:txt|pptx))`").Select(m => m.Groups[1].Value).Distinct().Order(StringComparer.Ordinal).ToList();
+            Assert.Equal(editable[list], named);
+        }
+        Assert.Contains("■설교제목.txt", editable["03.수요예배"]); // Wednesday and Friday write the sermon title too
+        Assert.Contains("■설교제목.txt", editable["07.금요예배"]);
+    }
+
+    [Fact]
+    public void EveryWritingToolIsNamedInTheSundayRecipeOrListedWithAReason()
+    {
+        var writing = ServerTools().Values.Where(a => !a.ReadOnly).Select(a => a.Name!).ToList();
+        Assert.Contains("service_list_save", writing); // the attributes are read at all
+        var named = NamedTools(File.ReadAllText(Path.Combine(RepoRecipes(), "01.주일예배.md"))).ToHashSet();
+        Assert.All(writing, tool => Assert.True(named.Contains(tool) || NotInSundayRecipe.ContainsKey(tool),
+            $"The writing tool {tool} is neither in 01.주일예배.md nor in NotInSundayRecipe with a reason."));
+        Assert.All(NotInSundayRecipe.Keys, tool => Assert.True(writing.Contains(tool) && !named.Contains(tool), $"NotInSundayRecipe lists {tool} without need."));
+    }
+}
