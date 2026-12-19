@@ -1,6 +1,8 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace OfficeLib
 {
@@ -15,12 +17,19 @@ namespace OfficeLib
 	///   leaves the record older than the file, so the next check builds again.
 	/// - A record is valid only for the same path, time and length, and when every slide image exists.
 	/// - Numbers are written and parsed with the invariant culture (Korean and English settings alike).
+	/// - A sixth line, when there is one, holds the verse marker of each slide: the file is not opened again for them.
+	/// - The records and pictures are kept across restarts (a092): raise FormatTag when the size or the format of the
+	///   exported pictures changes, or the old ones are shown until their file changes. Prune removes unused sets.
 	/// </summary>
 	public static class SlideImageManifest
 	{
 		private const string RecordName = "build.txt";
 		private const string FormatTag = "AxicultusSlideImages/2";
 		private const int PrefixKeyLength = 12;
+		private const int MaxUnusedDays = 30;
+		private static readonly Regex CacheFileName = new Regex(
+			"^(?<set>~(?:PRE|OUT)PPPreview\\$.*\\$[0-9a-f]+\\$)(?:[0-9]+\\.jpg|build\\.txt(?:\\.[0-9a-f]{8}\\.tmp)?)$",
+			RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
 		/// <summary>A source file's identity read before it is opened; null when it cannot be read.</summary>
 		public sealed class SourceVersion
@@ -141,8 +150,9 @@ namespace OfficeLib
 			}
 		}
 
-		/// <summary>Writes the record after every slide image under prefix was exported.</summary>
-		public static void Commit(string prefix, SourceVersion source, int slideCount)
+		/// <summary>Writes the record after every slide image under prefix was exported. markers: the verse marker of
+		/// each slide, null when they could not all be read.</summary>
+		public static void Commit(string prefix, SourceVersion source, int slideCount, int[] markers = null)
 		{
 			string record = RecordPath(prefix);
 			if (record == null || source == null || slideCount <= 0)
@@ -152,14 +162,17 @@ namespace OfficeLib
 			string temp = record + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tmp";
 			try
 			{
-				File.WriteAllLines(temp, new[]
-				{
+				string[] lines =
+				[
 					FormatTag,
 					source.FullPath,
 					source.LastWriteTicks.ToString(CultureInfo.InvariantCulture),
 					source.Length.ToString(CultureInfo.InvariantCulture),
 					slideCount.ToString(CultureInfo.InvariantCulture)
-				});
+				];
+				File.WriteAllLines(temp, markers?.Length == slideCount
+					? [.. lines, string.Join(',', markers.Select(marker => marker.ToString(CultureInfo.InvariantCulture)))]
+					: lines);
 				File.Move(temp, record, overwrite: true);
 			}
 			catch (Exception ex)
@@ -173,6 +186,77 @@ namespace OfficeLib
 				{
 				}
 			}
+		}
+
+		/// <summary>The verse marker of each slide and the source's write time, from a record that TryMatch accepted.
+		/// False when the record has none (an older one, or a slide's notes could not be read).</summary>
+		internal static bool TryReadMarkers(string prefix, int slideCount, out DateTime lastWriteUtc, out int[] markers)
+		{
+			lastWriteUtc = default;
+			markers = null;
+			try
+			{
+				string[] lines = File.ReadAllLines(RecordPath(prefix));
+				if (lines.Length < 6)
+				{
+					return false;
+				}
+				lastWriteUtc = new DateTime(long.Parse(lines[2], CultureInfo.InvariantCulture), DateTimeKind.Utc);
+				markers = [.. lines[5].Split(',').Select(text => int.Parse(text, CultureInfo.InvariantCulture))];
+				return markers.Length == slideCount;
+			}
+			catch (Exception ex)
+			{
+				Console.WriteLine($"SlideImageManifest: cannot read the markers of '{prefix}': {ex.Message}");
+				return false;
+			}
+		}
+
+		/// <summary>Notes that the set is in use, once a day at most: its record's write time (see Prune).</summary>
+		internal static void MarkUsed(string prefix, DateTime nowUtc)
+		{
+			try
+			{
+				string record = RecordPath(prefix);
+				if (File.GetLastWriteTimeUtc(record) < nowUtc.AddDays(-1))
+				{
+					File.SetLastWriteTimeUtc(record, nowUtc);
+				}
+			}
+			catch (Exception ex)
+			{
+				Console.WriteLine($"SlideImageManifest: cannot mark '{prefix}' as used: {ex.Message}");
+			}
+		}
+
+		/// <summary>Deletes the sets in folder that were not used for MaxUnusedDays; other files are never touched.
+		/// Returns the number of files deleted. Never throws.</summary>
+		public static int Prune(string folder, DateTime nowUtc)
+		{
+			int deleted = 0;
+			try
+			{
+				if (!Directory.Exists(folder))
+				{
+					return 0;
+				}
+				var unused = new DirectoryInfo(folder).GetFiles()
+					.Select(file => (File: file, Name: CacheFileName.Match(file.Name)))
+					.Where(entry => entry.Name.Success)
+					.GroupBy(entry => entry.Name.Groups["set"].Value, entry => entry.File, StringComparer.OrdinalIgnoreCase)
+					.Where(set => set.Max(file => file.LastWriteTimeUtc) < nowUtc.AddDays(-MaxUnusedDays));
+				// The record goes first: a set that is only partly deleted is exported again, never shown.
+				foreach (FileInfo file in unused.SelectMany(set => set.OrderBy(file => file.Extension.Equals(".jpg", StringComparison.OrdinalIgnoreCase))))
+				{
+					file.Delete();
+					deleted++;
+				}
+			}
+			catch (Exception ex)
+			{
+				Console.WriteLine($"SlideImageManifest: pruning '{folder}' stopped: {ex.Message}");
+			}
+			return deleted;
 		}
 
 		public static string ImagePath(string prefix, int slideNumber)

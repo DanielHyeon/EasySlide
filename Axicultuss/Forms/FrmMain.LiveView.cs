@@ -73,6 +73,7 @@ public partial class FrmMain
         HidePreviewColumn();
         BuildNextStrip();
         BuildNextSlides();
+        StartSlidesAhead();
         BuildPeek();
         MoveNotesButton();
         BuildUnifiedSearch();

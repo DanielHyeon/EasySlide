@@ -4,14 +4,14 @@ namespace Axicultus;
 
 /// <summary>
 /// Where one screen's PowerPoint slide pictures go (Gf.OutputSlideImages, Gf.PreviewSlideImages): the file name
-/// prefix in the session's temp folder, and the path prefix of the item shown now (slide n is FullPath + n + ".jpg").
+/// prefix in the kept picture folder (Gf.SlideImageCacheDir), and the path prefix of the item shown now (slide n is FullPath + n + ".jpg").
 /// </summary>
 internal sealed class SlideImageFiles
 {
 	// Numbered prefixes are reused after this many items.
 	public const int MaxSequence = 49;
 
-	// Set at start: the session temp folder + "~OUTPPPreview" or "~PREPPPreview".
+	// Set at start: Gf.SlideImageCacheDir + "~OUTPPPreview" or "~PREPPPreview".
 	public string Prefix = "";
 	public string FullPath = "";
 	private int sequence;

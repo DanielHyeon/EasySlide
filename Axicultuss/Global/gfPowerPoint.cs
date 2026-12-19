@@ -83,7 +83,7 @@ internal unsafe partial class Gf
 			return (InItem.OutputStyleScreen ? OutputSlideImages : PreviewSlideImages).Next(InItem, useTitlePrefix);
 		}
 
-		internal static string PowerpointImagePrefix(SongSettings item, string prefix) =>
+		internal static string PowerpointImagePrefix(SongSettingsBase item, string prefix) =>
 			prefix + "$" + InvalidFileNameCharsRegex.Replace(item.Title, "") + "$" + SlideImageManifest.PrefixKey(item.Path) + "$";
 
 		public static void MinimizePowerPointWindows(PowerPoint InPPT)
