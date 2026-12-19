@@ -115,6 +115,8 @@ function Invoke-Install([string]$caseRoot, [string]$pkg, [string[]]$extra, [stri
     if (-not $BadTargets) { Assert-SafeArgs $a $caseRoot }
     $envVars = @{ LOCALAPPDATA = (Join-Path $caseRoot 'LocalAppData'); AXTEST_DOTNET = (Join-Path $caseRoot 'dotnet'); AXTEST_STUB_LOG = (Join-Path $caseRoot 'stub.log') }
     foreach ($k in $moreEnv.Keys) { $envVars[$k] = $moreEnv[$k] }
+    # Two runs within one second write the same log file: the earlier run's text must not be read as this one's.
+    Remove-Item -Path (Join-Path $caseRoot 'LocalAppData\AxicultusSetup\*.log') -ErrorAction SilentlyContinue
     $r = Invoke-Proc $ps51 (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $pkg 'Install.ps1')) + $a) $envVars $stdin
     $r | Add-Member Log (Get-Log $caseRoot)
     $r
