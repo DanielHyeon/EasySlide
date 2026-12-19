@@ -14,13 +14,18 @@
     Kiwi 0.25.0 (악보 그림 가사의 띄어쓰기용)                      -> %LOCALAPPDATA%\Axicultus\Kiwi
   설치하는 사용자의 폴더에 복사합니다. 이미 있으면 건너뜁니다. 두 프로그램이 함께 씁니다.
   프로그램을 쓰는 사용자 계정으로 설치해야 그 사용자가 쓸 수 있습니다.
+- 예배 준비 서버 (Claude가 예배 순서와 PPT를 준비할 때 쓰는 프로그램) -> %LOCALAPPDATA%\AxicultusMcpServer
+  Axicultuss 를 설치할 때 함께 들어갑니다. Claude 를 쓰지 않으면 아무 일도 하지 않습니다.
+  예배마다 있는 대응표는 Axicultuss 작업 폴더의 Admin\Mcp\recipes 에 없는 것만 넣습니다.
+  Claude 에 연결하는 방법은 함께 받은 MCP_연결_방법.md 에 있습니다. (Claude 의 설정은 바꾸지 않습니다)
 - 새 PC용 기본 데이터 (설치 파일을 만든 PC의 찬양 DB, 성경, 예배 순서, 배경·그림 등) 와
   Sys 폴더 (원본 찬양 DB, 내보내기 서식, 도움말)
 - 새 PC용 기본 설정 (설치 파일을 만든 PC의 설정. OBS 비밀번호, 설치 ID, 창 위치는 빼고,
   D:\ 같은 그 PC에만 있는 폴더 경로도 빼고 넣습니다)
 
 설치 순서
-1. Axicultuss, Axicultus, EasiSlides 를 모두 닫습니다. (하나라도 켜져 있으면 설치하지 않습니다)
+1. Axicultuss, Axicultus, EasiSlides, Claude 를 모두 닫습니다. (하나라도 켜져 있으면 설치하지 않습니다.
+   Claude 는 예배 준비 서버를 켜 둔 경우에만 설치를 막습니다)
 2. Axicultus-Setup-....exe 를 더블클릭합니다.
    "Windows의 PC 보호" 또는 "보안 경고" 창이 뜨면 [추가 정보] -> [실행] (또는 [실행]) 을 누릅니다.
 3. 잠시 압축을 푼 뒤 검은 창에 "설치 계획" 이 나옵니다. 계획에는 실제로 쓸 설치 폴더가 항상
@@ -67,10 +72,16 @@
     $env:AXICULTUS_SETUP_ARGS = '-AxicultussTarget "D:\Axicultuss" -AxicultusTarget "D:\Axicultus"'
     .\Axicultus-Setup-....exe
 - 한 앱만:     set AXICULTUS_SETUP_ARGS=-Apps Axicultuss
+- 예배 준비 서버 빼기: set AXICULTUS_SETUP_ARGS=-NoServer
+  (서버가 켜져 있어도 설치합니다. 설치하는 동안 Claude 로 예배 순서를 저장하지 마세요)
 - 계획만 보기(아무것도 바꾸지 않음): set AXICULTUS_SETUP_ARGS=-PlanOnly
 - 여러 개를 함께 써도 됩니다. 폴더는 D:\Axicultuss 처럼 드라이브 문자부터 쓰고, 큰따옴표로 감싸고,
   끝에 \ 를 붙이지 마세요. 폴더 이름에 & 문자는 쓰지 마세요.
 - Enter 를 누르기 전에 나오는 계획에 항상 실제로 쓸 폴더가 적혀 있으니 꼭 확인하세요.
+
+"[실패] 예배 준비 서버" 또는 "[실패] 대응표" 가 나오면
+- Axicultuss 와 Axicultus 는 이것과 관계없이 쓸 수 있습니다.
+- 함께 나온 원인을 고친 뒤 설치 파일을 다시 실행합니다.
 
 [실패]가 나오면
 - 결과 요약의 "결과:" 줄이 셋 중 하나를 알려 줍니다.
