@@ -103,10 +103,10 @@ internal static partial class Program
 
     private static int Run(string settings, string[] phases)
     {
-        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch" or "a077kept" or "a077upgrade" or "a079kept" or "a086" or "editopen" or "editeddeck" or "onair" or "onairkill")).ToArray();
+        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch" or "a077kept" or "a077upgrade" or "a079kept" or "a086" or "editopen" or "editeddeck" or "onair" or "onairkill" or "slidesahead")).ToArray();
         if (phases.Length == 0 || unknown.Length > 0)
         {
-            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch, a077kept, a077upgrade, a079kept)");
+            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch, a077kept, a077upgrade, a079kept, a086, editopen, editeddeck, onair, onairkill, slidesahead)");
             return 5;
         }
         _phases = phases;
@@ -195,6 +195,8 @@ internal static partial class Program
             $"F10={Gf.Shortcuts.GlobalF10} Arrow={Gf.Shortcuts.GlobalArrow} CtrlArrow={Gf.Shortcuts.GlobalCtrlArrow}; all off for this run");
         Gf.Shortcuts.GlobalF7 = Gf.Shortcuts.GlobalF8 = Gf.Shortcuts.GlobalF9 = Gf.Shortcuts.GlobalF10 = false;
         Gf.Shortcuts.GlobalArrow = Gf.Shortcuts.GlobalCtrlArrow = false;
+        // a092: never with the copy's own list, whose rows name real decks (only the slidesahead phase starts it).
+        Field<System.Windows.Forms.Timer>(form, "_slidesAheadTimer")!.Stop();
 
         // No drag and drop from Explorer (OLE, past the message filter): a drop on the worship list would add files and
         // open decks where they really are. Again once shown and on every idle tick, for controls made later.
@@ -248,6 +250,7 @@ internal static partial class Program
                 if (_phases.Contains("shareda")) await SharedListPhase(form, false);
                 if (_phases.Contains("sharedb")) await SharedListPhase(form, true);
                 if (_phases.Contains("editopen")) await EditOpenPhase(form);
+                if (_phases.Contains("slidesahead")) await SlidesAheadPhase(form);
                 if (_phases.Contains("editeddeck")) await EditedDeckPhase(form);
                 if (_phases.Contains("onair")) await OnAirPhase(form);
                 if (_phases.Contains("onairkill")) await OnAirKillPhase(form); // (last: it ends this process)

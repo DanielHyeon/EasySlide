@@ -622,6 +622,10 @@ namespace Axicultus;
 		// used first; only the cache's own file names).
 		public static string ExternalPreviewCacheDir => System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Axicultus Preview Cache") + "\\";
 
+		// The slide pictures of the items (OutputSlideImages, PreviewSlideImages), kept across restarts too (a092). Pruned
+		// at start by OfficeLib.SlideImageManifest (sets unused for 30 days).
+		internal static string SlideImageCacheDir => ExternalPreviewCacheDir + "Slides\\";
+
 		public static readonly SlideImageFiles OutputSlideImages = new();
 
 		public static readonly SlideImageFiles PreviewSlideImages = new();

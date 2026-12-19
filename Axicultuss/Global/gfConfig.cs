@@ -298,6 +298,7 @@ namespace Axicultus;
 				AttachAtStartup(PreviewPPT, nameof(PreviewPPT));
 				AttachAtStartup(OutputPPT, nameof(OutputPPT));
 				AttachAtStartup(ExternalPPT, nameof(ExternalPPT));
+				OfficeLib.SlideImageManifest.Prune(SlideImageCacheDir, DateTime.UtcNow);
 			});
 
 			return true;
