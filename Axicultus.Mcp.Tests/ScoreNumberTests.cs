@@ -7,7 +7,8 @@ using Xunit;
 namespace Axicultus.Mcp.Tests;
 
 /// <summary>The big title and the big verse numbers (a089, operator 2026-12-16: "제목을 더 크게 하고 절 번호를 첫 줄 왼쪽에
-/// 크게"): the room for a number is made by narrowing the first line of each verse's first slide, the same in every look.</summary>
+/// 크게"; 2026-12-19: where and in the colour the hymn decks have them): a number stands in the row of lyrics between the clef and
+/// the verse's first syllable, the same in every look.</summary>
 public class ScoreNumberTests
 {
     /// <summary>Two verse passes (four bars, lyric lines 1 and 2, no repeat marks), each a slide of two lines; numbered "1. ",
@@ -60,25 +61,26 @@ public class ScoreNumberTests
     }
 
     [Fact]
-    public void TheRoomIsAFrameBeforeTheFirstBarOfEachNumberedSlide()
+    public void TheRoomIsBeforeTheFirstSyllableOfEachVerseLessTheKeySignature()
     {
-        using var folder = new TempFolder();
-        string mscz = folder.File("score.mscz");
-        using (var zip = ZipFile.Open(mscz, ZipArchiveMode.Create))
-        using (var writer = new StreamWriter(zip.CreateEntry("score.mscx").Open()))
-            writer.Write("""
-                <museScore version="4.60"><Score><Part><Staff id="1"/></Part><Staff id="1"><VBox/><Measure n="1"/>
-                <Measure n="2"><LayoutBreak><subtype>page</subtype></LayoutBreak></Measure><Measure n="3"><LayoutBreak><subtype>line</subtype></LayoutBreak></Measure>
-                <Measure n="4"/><Measure n="5"><LayoutBreak><subtype>page</subtype></LayoutBreak></Measure><Measure n="6"/></Staff></Score></museScore>
-                """);
-        Assert.True(ScoreDeck.NumberRoom(mscz, [1, 3]));
-        XElement staff;
-        using (var zip = ZipFile.OpenRead(mscz))
-        using (var stream = zip.GetEntry("score.mscx")!.Open())
-            staff = XDocument.Load(stream).Descendants("Staff").Last();
-        var order = staff.Elements().Select(e => e.Name.LocalName == "Measure" ? "M" + (string?)e.Attribute("n") : e.Name.LocalName).ToList();
-        Assert.Equal(["VBox", "HBox", "M1", "M2", "M3", "M4", "M5", "HBox", "M6"], order);
-        Assert.All(staff.Elements("HBox"), h => Assert.Equal("6", h.Element("width")!.Value));
+        Dictionary<int, double> Rooms(string xml)
+        {
+            var unfolded = ScoreUnfold.Unfold(Scores.Parse(xml));
+            ScoreDeck.TakeVerseNumbers(unfolded);
+            var measures = MusicXmlScore.Parse(unfolded.Document).Measures;
+            return ScoreDeck.NumberRooms(unfolded, ScoreLayout.Plan(measures, unfolded.VerseStarts, numbered: true), measures);
+        }
+        var document = XDocument.Parse(TwoVerses());
+        int perVerse = document.Descendants("lyric").Count(l => (string?)l.Attribute("number") == "1");
+        foreach (var (fifths, spaces) in new[] { (0, 6.0), (3, 3.0), (-2, 4.0) })
+        {
+            document.Descendants("key").Remove();
+            // MusicXML's order: divisions, key, time.
+            document.Descendants("attributes").First().Element("time")!.AddBeforeSelf(new XElement("key", new XElement("fifths", fifths)));
+            Assert.Equal(new Dictionary<int, double> { [0] = spaces, [perVerse] = spaces }, Rooms(document.ToString()));
+        }
+        document.Descendants("fifths").Single().Value = "6";
+        Assert.Empty(Rooms(document.ToString()));
     }
 
     [Fact]
@@ -106,10 +108,20 @@ public class ScoreNumberTests
         return (first ? lines.Take(5) : lines.Skip(5).Take(5)).Min(b => b.Left);
     }
 
-    // The room: the first line of each numbered slide starts NumberRoomSpaces staff spaces later, its second line does not
-    // move, the slides hold the same lines; the number is drawn in that room and nowhere else.
+    // The boxes of a kind on a page's first line, by its staff.
+    private static (double Top, double Bottom, List<System.Windows.Rect> Boxes) FirstLine(string svg, string kind)
+    {
+        var elements = XDocument.Load(svg).Root!.Descendants().ToList();
+        List<System.Windows.Rect> Of(string name) => elements.Where(e => (string?)e.Attribute("class") == name).Select(ScoreLyrics.Box).OfType<System.Windows.Rect>().ToList();
+        var staff = Of("StaffLines").OrderBy(b => b.Top).Take(5).ToList();
+        double top = staff.Min(b => b.Top), bottom = staff.Max(b => b.Bottom);
+        return (top, bottom, Of(kind).Where(b => b.Bottom > top && b.Top < bottom + 2 * (bottom - top)).ToList());
+    }
+
+    // The staves do not move and the slides hold the same lines; the first syllable moves right by the room, and the number
+    // is drawn below the staff between the clef and that syllable and nowhere else, in the hymn decks' brown.
     [MuseScoreFact]
-    public async Task TheNumberIsDrawnInTheRoomMadeByNarrowingTheFirstLine()
+    public async Task TheNumberIsDrawnInTheRowOfLyricsBeforeTheFirstSyllable()
     {
         using var folder = new TempFolder();
         var engine = Axicultus.ScoreEditor.MuseScoreEngine.Find()!;
@@ -119,13 +131,16 @@ public class ScoreNumberTests
         var plan = ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts, numbered: true);
         Assert.Equal([new VerseSlide(1, 1), new VerseSlide(2, 2)], plan.VerseSlides);
         var bare = await ScoreDeck.LayoutAsync(engine, unfolded.Document, plan, 17, drawn, Path.Combine(folder.Path, "bare"), default);
-        var room = await ScoreDeck.LayoutAsync(engine, unfolded.Document, plan, 17, drawn, Path.Combine(folder.Path, "room"), default, numberSlides: [1, 2]);
+        var room = await ScoreDeck.LayoutAsync(engine, unfolded.Document, plan, 17, drawn, Path.Combine(folder.Path, "room"), default,
+            wordRoom: ScoreDeck.NumberRooms(unfolded, plan, drawn.Measures));
         Assert.Equal(bare.Systems, room.Systems);
         Assert.Equal([2, 2], room.Systems);
         double spatium = 22.0 / 4 / 25.4 * 360; // SVG units are 1/360 inch
         for (int p = 0; p < 2; p++)
         {
-            Assert.Equal(ScoreDeck.NumberRoomSpaces * spatium, StaffLeft(room.Svgs[p], true) - StaffLeft(bare.Svgs[p], true), 2.0);
+            double moved = FirstLine(room.Svgs[p], "Lyrics").Boxes.Min(b => b.Left) - FirstLine(bare.Svgs[p], "Lyrics").Boxes.Min(b => b.Left);
+            Assert.InRange(moved, 0.8 * ScoreDeck.NumberRoomSpaces * spatium, 1.2 * ScoreDeck.NumberRoomSpaces * spatium);
+            Assert.Equal(StaffLeft(bare.Svgs[p], true), StaffLeft(room.Svgs[p], true), 0.5);
             Assert.Equal(StaffLeft(bare.Svgs[p], false), StaffLeft(room.Svgs[p], false), 0.5);
         }
         var verseNumbers = plan.VerseSlides.Select(v => new VerseNumber(v.Verse, v.Slide, numbers[v.Verse - 1])).ToList();
@@ -135,29 +150,39 @@ public class ScoreNumberTests
             // Kept outside the pages folder: MuseScore's pages are found there by name.
             string keep = Directory.CreateDirectory(Path.Combine(folder.Path, "without-" + (look?.Look.Name ?? "plain"))).FullName;
             var kept = without.Select(page => Path.Combine(keep, Path.GetFileName(page))).ToList();
-            foreach (var (page, copy) in without.Zip(kept)) File.Copy(page, copy, true);
+            foreach (var (page, copy) in without.Zip(kept))
+            {
+                File.Copy(page, copy, true);
+                if (look is null) ScoreBackground.MakeTransparent(copy); // (as the pages with numbers are)
+            }
             var (with, _, _) = await ScoreDeck.PicturesAsync(engine, room, 17, 0, drawn, default, look, verseNumbers);
             for (int p = 0; p < 2; p++)
             {
                 var a = Pixels(kept[p]);
                 var b = Pixels(with[p]);
                 double scale = a.Width / double.Parse(((string)XDocument.Load(room.Svgs[p]).Root!.Attribute("viewBox")!).Split(' ')[2], System.Globalization.CultureInfo.InvariantCulture);
-                double left = StaffLeft(room.Svgs[p], true) * scale;
+                double left = FirstLine(room.Svgs[p], "Clef").Boxes.Max(x => x.Right) * scale;
+                var (_, staffBottom, syllables) = FirstLine(room.Svgs[p], "Lyrics");
+                double right = syllables.Min(x => x.Left) * scale, top = staffBottom * scale;
                 // A look's transparent pages differ by a level here and there each time they are saved: those are not drawn.
-                int changed = 0, outside = 0;
+                int changed = 0, outside = 0, brown = 0;
                 for (int i = 0; i < a.Data.Length; i += 4)
                 {
                     int most = 0;
                     for (int c = 0; c < 4; c++) most = Math.Max(most, Math.Abs(a.Data[i + c] - b.Data[i + c]));
                     if (most <= 8) continue;
                     changed++;
-                    if ((i / 4) % a.Width >= left) outside++;
+                    if ((i / 4) % a.Width <= left || (i / 4) % a.Width >= right || i / 4 / a.Width <= top) outside++;
+                    if (Brown(b.Data, i)) brown++;
                 }
                 Assert.True(changed > 500, $"slide {p + 1} ({look?.Look.Name ?? "plain"}): {changed} pixels of the number");
-                Assert.True(outside == 0, $"slide {p + 1} ({look?.Look.Name ?? "plain"}): {outside} pixels changed right of the staff's start ({left:0})");
+                Assert.True(outside == 0, $"slide {p + 1} ({look?.Look.Name ?? "plain"}): {outside} pixels changed outside the room ({left:0} to {right:0}, under {top:0})");
+                Assert.True(brown > changed / 2, $"slide {p + 1} ({look?.Look.Name ?? "plain"}): {brown} of {changed} pixels are brown");
             }
         }
     }
+
+    private static bool Brown(byte[] bgra, int i) => bgra[i + 3] > 200 && bgra[i + 2] > bgra[i + 1] + 20 && bgra[i + 1] > bgra[i];
 
     private static (int Width, byte[] Data) Pixels(string png)
     {
@@ -184,7 +209,9 @@ public class ScoreNumberTests
             Assert.Equal([new VerseNumber(1, 1, "1"), new VerseNumber(2, 2, "2")], deck.VerseNumbers);
             Assert.DoesNotContain(deck.LyricDrawing.Placed, s => char.IsAsciiDigit(s.Text[0]));
             Assert.Contains("\"verseNumbers\"", File.ReadAllText(Path.Combine(deck.Folder, "deck.json")));
-            Assert.Contains(deck.Look!.Faces, f => f.StartsWith("verse number:") && f.Contains("left of the first line"));
+            Assert.Contains(deck.Look!.Faces, f => f.StartsWith("verse number:") && f.Contains("before the first syllable") && f.Contains("#824E10"));
+            var slide = Pixels(deck.Slides[0]).Data;
+            Assert.True(Enumerable.Range(0, slide.Length / 4).Count(i => Brown(slide, i * 4)) > 500, $"{look}: the number of the finished slide is not brown");
             plain ??= deck;
             Assert.Equal(System.Text.Json.JsonSerializer.Serialize(plain.Lines), System.Text.Json.JsonSerializer.Serialize(deck.Lines));
             Assert.Equal(plain.Warnings, deck.Warnings);

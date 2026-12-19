@@ -137,12 +137,11 @@ public class ScoreLookTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Null(new LookFace("No Such Face Axicultus", 400).File());
 
         var missing = new LookFace("No Such Face Axicultus", 400);
-        var paint = (ScoreLook.Hymn with { Lyrics = missing, Title = missing, Number = missing }).Resolve();
+        var paint = (ScoreLook.Hymn with { Lyrics = missing, Title = missing }).Resolve();
         Assert.Equal(ScoreLook.PlainLyrics, paint.Lyrics);
         Assert.Equal(ScoreLook.PlainTitle, paint.Title);
-        Assert.Equal(ScoreLook.PlainLyrics, paint.Number); // the number falls back to the lyrics' face
-        Assert.Equal(["No Such Face Axicultus Regular (lyrics): not on this PC", "No Such Face Axicultus Regular (title): not on this PC",
-            "No Such Face Axicultus Regular (verse number): not on this PC"], paint.Missing);
+        Assert.Equal(["No Such Face Axicultus Regular (lyrics): not on this PC", "No Such Face Axicultus Regular (title): not on this PC"],
+            paint.Missing.Where(m => !m.Contains("(verse number)")));
         // The colours stay the look's; the answer names each role's face as drawn.
         var faces = ScoreLook.Describe(ScoreLook.Hymn, paint.Lyrics, paint.Title, paint.Number);
         Assert.StartsWith("lyrics: Malgun Gothic Bold", faces[0]);

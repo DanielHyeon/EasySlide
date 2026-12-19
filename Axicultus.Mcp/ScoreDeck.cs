@@ -16,7 +16,7 @@ public sealed record VerseLyrics(string Verse, int Syllables, string Text, IRead
 /// <summary>Verse pass Verse starts on this slide; a pass with nothing to draw has no entry (and a warning).</summary>
 public sealed record VerseSlide(int Verse, int Slide);
 
-/// <summary>A big verse number drawn left of the first line of the slide where verse pass Verse starts.</summary>
+/// <summary>A big verse number drawn before the first syllable of the slide where verse pass Verse starts.</summary>
 public sealed record VerseNumber(int Verse, int Slide, string Number);
 
 /// <summary>A line of a slide: its lyrics and where it starts, e.g. "bar 7 (folded 7), 3/2 quarter notes in" for a line
@@ -139,11 +139,11 @@ public static class ScoreDeck
             if (lyrics.Note is not null) warnings.Add(lyrics.Note);
             string? lookNote = paint is not null && !transparent ? $"The look {look.Name} was not applied: the lyrics are MuseScore's own (see LyricDrawing)." : lyrics.Note;
             var lookUsed = new LookUsed(look.Name, lookFrom, ScoreLook.Describe(look, paint is null || lyrics.Note is not null ? ScoreLook.PlainLyrics : paint.Lyrics,
-                paint?.Title ?? ScoreLook.PlainTitle, paint?.Number ?? ScoreLook.PlainLyrics), paint is { Missing.Count: > 0 } ? paint.Missing : null, lookNote);
+                paint?.Title ?? ScoreLook.PlainTitle, paint?.Number ?? ScoreLook.PlainNumber), paint is { Missing.Count: > 0 } ? paint.Missing : null, lookNote);
             // The unfolded MusicXML kept has the real bars: a line that starts inside a bar is split only in the drawn copy.
             string real = Path.Combine(work.FullName, "score-unfolded.musicxml");
             ProjectionCopy(unfolded.Document, plan, size, drawn: false).Save(real);
-            if (!transparent) foreach (string page in pages) ScoreBackground.MakeTransparent(page);
+            if (!transparent && verseNumbers.Count == 0) foreach (string page in pages) ScoreBackground.MakeTransparent(page); // (else made so already)
             string pptx = Path.Combine(work.FullName, "deck.pptx");
             ScoreSlides.ExportPages(pages, pptx, token);
             background.ApplyTo(pptx);
@@ -286,7 +286,7 @@ public static class ScoreDeck
     /// <remarks>The title is drawn at <see cref="TitlePoints"/>; it is made smaller, <see cref="TitleStep"/> points at a
     /// time down to MuseScore's own <see cref="MuseScoreTitlePoints"/>, while it touches what is drawn beside or below it,
     /// or while slide 1 cannot hold its lines with it, before anything else is changed. numbered: each verse pass's first
-    /// line gets the room for its big number (<see cref="NumberRoomSpaces"/>).
+    /// syllable gets the room for its big number (<see cref="NumberRoomSpaces"/>).
     /// wordGap (setting scoreWordGap, hundredths of an em; 0: off): once a layout is as planned, the space between words is
     /// measured on it (<see cref="ScoreLyrics.WordGaps"/>; before the word pull, which only widens the space between words,
     /// and in plain's face, the same for every look); each word start nearer the word before it than that is given the
@@ -318,8 +318,15 @@ public static class ScoreDeck
         SlidePlan Plan(int at, bool withRoom = true) => ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts, at, fixes: new PlanFixes(pieces, newSlide), numbered: numbered,
             room: withRoom && room.Count > 0 ? room.ToDictionary(r => r.Key, r => r.Value * ScoreLyrics.TenthsPerPoint * at * ScoreLyrics.LineTenths / PageLineTenths) : null);
         // The room in staff spaces before each syllable's note that does not start a line, by the syllable's index.
-        Dictionary<int, double> Leading(SlidePlan p, int at) => room.Where(r => !p.LineStarts.Contains(r.Key) && spots.IndexOf(r.Key) >= 0)
-            .ToDictionary(r => spots.IndexOf(r.Key), r => r.Value * ScoreLyrics.TenthsPerPoint * at / 10);
+        // Numbered: and before the first syllable of each verse pass, for its big number.
+        Dictionary<int, double> Leading(SlidePlan p, int at)
+        {
+            var leading = room.Where(r => !p.LineStarts.Contains(r.Key) && spots.IndexOf(r.Key) >= 0)
+                .ToDictionary(r => spots.IndexOf(r.Key), r => r.Value * ScoreLyrics.TenthsPerPoint * at / 10);
+            if (numbered)
+                foreach (var (syllable, spaces) in NumberRooms(unfolded, p, drawn.Measures)) leading[syllable] = leading.GetValueOrDefault(syllable) + spaces;
+            return leading;
+        }
         // The word starts nearer the word before them than wordGap, on a layout as planned.
         List<(int Syllable, double GapEm)> Narrow(Layout layout, int at)
         {
@@ -387,7 +394,7 @@ public static class ScoreDeck
         {
             var plan = Plan(size);
             var layout = await LayoutAsync(engine, unfolded.Document, plan, size, drawn, Path.Combine(work, $"layout-{attempt}"), token, compact,
-                titleSize, numbered ? plan.VerseSlides.Select(v => v.Slide).ToList() : null, Leading(plan, size)).ConfigureAwait(false);
+                titleSize, Leading(plan, size)).ConfigureAwait(false);
             layout = layout with { TitleSize = named ? titleSize : null };
             // The title on one line with the credits in the top of slide 1 must touch neither the first line (high notes,
             // chord symbols) nor the credits: else it is made smaller and, at MuseScore's own size, gets its own frame, as
@@ -539,9 +546,9 @@ public static class ScoreDeck
 
     /// <summary>The layout of a plan: the render copy as MusicXML, converted to MuseScore's own format with page and bar
     /// numbers turned off and the lyric style set (white lyrics when they are to be drawn bold), the title at titleSize
-    /// points and the room for a big verse number before the first line of each of numberSlides, and its pages as SVG.</summary>
+    /// points and wordRoom before the syllables it names (<see cref="WordRoom"/>), and its pages as SVG.</summary>
     internal static async Task<Layout> LayoutAsync(MuseScoreEngine engine, XDocument unfolded, SlidePlan plan, int lyricSize, MusicXmlScore drawn,
-        string folder, CancellationToken token, bool compactTitle = true, int titleSize = TitlePoints, IReadOnlyCollection<int>? numberSlides = null,
+        string folder, CancellationToken token, bool compactTitle = true, int titleSize = TitlePoints,
         IReadOnlyDictionary<int, double>? wordRoom = null)
     {
         Directory.CreateDirectory(folder);
@@ -550,7 +557,6 @@ public static class ScoreDeck
         string mscz = Path.Combine(folder, "render.mscz");
         await engine.ConvertAsync(xml, mscz, token).ConfigureAwait(false);
         EndBeams(mscz);
-        if (numberSlides is { Count: > 0 }) NumberRoom(mscz, numberSlides);
         bool roomed = wordRoom is { Count: > 0 } && WordRoom(mscz, ScoreLyrics.Texts(drawn), wordRoom);
         bool compact = compactTitle && CompactTitle(mscz);
         int staves = unfolded.Root!.Elements("part").First().Descendants("staves").Select(s => int.TryParse(s.Value, out int n) ? n : 1).DefaultIfEmpty(1).Max();
@@ -608,6 +614,8 @@ public static class ScoreDeck
         if (numbers is { Count: > 0 })
             ScoreLyrics.OnSta(() =>
             {
+                // Making a page transparent takes its colours: before the numbers are drawn, not after.
+                if (!transparent) foreach (string page in pages) ScoreBackground.MakeTransparent(page);
                 ScoreLook.DrawNumbers(pages, layout.Svgs, numbers, transparent ? look : null);
                 return 0;
             });
@@ -689,25 +697,27 @@ public static class ScoreDeck
     /// smaller by <see cref="TitleStep"/> at a time down to that (see <see cref="FitAsync"/>).</summary>
     public const int TitlePoints = 34, MuseScoreTitlePoints = 22, TitleStep = 6;
 
-    /// <summary>The room before the first line of each verse's first slide for its big number, in staff spaces: a horizontal
-    /// frame (HBox) of this width before that line's first bar (MuseScore 4.6.5 then starts the staff, its clef and key
-    /// signature after it: measured, 6 spaces move the staff 468 SVG units, 158 pixels of the 1920 pixel slide). The same in
-    /// every look (<see cref="ScoreLayout.NumberRoomTenths"/>).</summary>
+    /// <summary>The most room (staff spaces) given before the first syllable of a verse for its big number, which stands in
+    /// the row of lyrics between the clef and that syllable (<see cref="ScoreLook.DrawNumbers"/>).</summary>
     public const double NumberRoomSpaces = 6;
 
-    /// <summary>Puts the room for the big verse numbers (<see cref="NumberRoomSpaces"/>) before the first bar of each of the
-    /// slides (pages, from 1) given. True when a frame was put in.</summary>
-    internal static bool NumberRoom(string mscz, IReadOnlyCollection<int> slides) => EditScore(mscz, score =>
+    /// <summary>The room (staff spaces) before the first syllable of the line each verse pass starts with, by the syllable's
+    /// index: <see cref="NumberRoomSpaces"/> less the key signature, whose sharps or flats take a space each and stand over
+    /// the number. The same in every look; the staff itself starts where the other lines' do, as in the hymn decks.</summary>
+    internal static Dictionary<int, double> NumberRooms(UnfoldedScore unfolded, SlidePlan plan, IReadOnlyList<ScoreMeasure> measures)
     {
-        var measures = score.Descendants("Staff").FirstOrDefault(s => s.Elements("Measure").Any())?.Elements("Measure").ToList();
-        if (measures is null) return false;
-        // A page's first bar is the first one or the one after a page break.
-        var pageStarts = measures.Where((m, i) => i == 0 || measures[i - 1].Descendants("LayoutBreak").Any(b => (string?)b.Element("subtype") == "page")).ToList();
-        var starts = slides.Distinct().Where(s => s >= 1 && s <= pageStarts.Count).Select(s => pageStarts[s - 1]).ToList();
-        foreach (var measure in starts)
-            measure.AddBeforeSelf(new XElement("HBox", new XElement("width", NumberRoomSpaces.ToString(System.Globalization.CultureInfo.InvariantCulture))));
-        return starts.Count > 0;
-    });
+        var bars = unfolded.Document.Root!.Elements("part").First().Elements("measure").ToList();
+        var lineOf = ScoreLayout.SyllableLines(plan, measures);
+        var rooms = new Dictionary<int, double>();
+        foreach (var verse in plan.VerseSlides)
+        {
+            int line = Enumerable.Range(0, plan.Lines.Count).First(l => plan.Lines[l].Slide == verse.Slide), syllable = Array.IndexOf(lineOf, line);
+            string? fifths = bars.Take(plan.Lines[line].Start.Bar + 1).Elements("attributes").Elements("key").Elements("fifths").LastOrDefault()?.Value;
+            double spaces = NumberRoomSpaces - (int.TryParse(fifths, out int f) ? Math.Abs(f) : 0);
+            if (syllable >= 0 && spaces > 0) rooms[syllable] = spaces;
+        }
+        return rooms;
+    }
 
     /// <summary>Gives the notes of the syllables named (index in <see cref="ScoreLyrics.Texts"/>' order, to staff spaces)
     /// that much room before them: a leading space of the chord's segment (measured: the chord and its syllable move right,

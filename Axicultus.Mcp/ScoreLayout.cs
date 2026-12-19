@@ -63,9 +63,10 @@ public static class ScoreLayout
     /// over), and 16 of the 341 it kept are over. At 17 points a line of four bars holds about 14 sung quarter or eighth notes.</summary>
     public const double NoteTenths = 30, DurationTenths = 1, LyricShare = 0.35, BarlineTenths = 20, FirstLineTenths = 50, LastLineTenths = 60;
 
-    /// <summary>The room for a big verse number before the first line of each verse pass (when numbered): the frame of
-    /// <see cref="ScoreDeck.NumberRoomSpaces"/> staff spaces (60 tenths) narrows that line by 60 of the 667 tenths a line
-    /// of the page has, which is this much of <see cref="ScoreLyrics.LineTenths"/>.</summary>
+    /// <summary>The room for a big verse number before the first line of each verse pass (when numbered): at most
+    /// <see cref="ScoreDeck.NumberRoomSpaces"/> staff spaces (60 tenths) before its first syllable, 60 of the 667 tenths a
+    /// line of the page has, which is this much of <see cref="ScoreLyrics.LineTenths"/>. shortcut: the plan takes the most
+    /// in every key (<see cref="ScoreDeck.NumberRooms"/> gives less with a key signature), count it by key when lines break early.</summary>
     public const double NumberRoomTenths = 65;
 
     /// <summary>The width of a note or rest of <paramref name="length"/> quarter notes with syllable <paramref name="text"/>.</summary>

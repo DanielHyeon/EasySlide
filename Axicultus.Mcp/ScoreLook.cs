@@ -23,12 +23,12 @@ public sealed record LookFace(string Family, int Weight)
 }
 
 /// <summary>A named look of a drawn score (a089, operator 2026-12-16: could the song fonts vary more, look at the hymn decks):
-/// the faces and colours of the lyrics (with a halo around them), the title, the verse number, the chord symbols and the
-/// credits. A look changes letters only: MuseScore lays the score out with the lyric style of plain whatever the look,
+/// the faces and colours of the lyrics (with a halo around them), the title, the chord symbols and the credits. The big verse
+/// number is the hymn decks' in every look (<see cref="NumberFace"/>). A look changes letters only: MuseScore lays the score out with the lyric style of plain whatever the look,
 /// so notes, lines, slides and the places of the syllables are those of plain. Colours are "#RRGGBB"; a fill of two or
 /// more colours is a gradient from top to bottom.</summary>
 public sealed record ScoreLook(string Name, LookFace Lyrics, string LyricColor, double HaloEm, LookFace Title, string[] TitleFill, string? TitleEdge,
-    LookFace Number, string[] NumberFill, string? NumberEdge, string Chords, string Credits)
+    string Chords, string Credits)
 {
     public bool IsPlain => Name == PlainName;
 
@@ -38,20 +38,26 @@ public sealed record ScoreLook(string Name, LookFace Lyrics, string LyricColor, 
     /// draws it. A look's face this PC lacks falls back to these.</summary>
     public static readonly LookFace PlainLyrics = new(ScoreLyrics.Family, 700), PlainTitle = new(ScoreLyrics.Family, 400);
 
-    /// <summary>Black lyrics and big verse numbers in Malgun Gothic Bold, everything else as MuseScore draws it.</summary>
-    public static readonly ScoreLook Plain = new(PlainName, PlainLyrics, "#000000", 0, PlainTitle, ["#000000"], null, PlainLyrics, ["#000000"], null, "#000000", "#000000");
+    /// <summary>The big verse number of every look: the hymn decks' (operator 2026-12-19: the number's place and colour
+    /// differed from the hymns'), a heavy serif figure in a brown gradient with a dark edge.</summary>
+    public static readonly LookFace NumberFace = new("HYMyeongJo-Extra", 400);
+    public static readonly string[] NumberFill = ["#824E10", "#C3976A", "#E6BB9A"];
+    public const string NumberEdge = "#540F0A";
+
+    /// <summary>Black lyrics in Malgun Gothic Bold, everything else as MuseScore draws it.</summary>
+    public static readonly ScoreLook Plain = new(PlainName, PlainLyrics, "#000000", 0, PlainTitle, ["#000000"], null, "#000000", "#000000");
 
     /// <summary>After the church's hymn decks (hymns 115, 309 and 621 of the hymnal: their slide XML has the lyrics in HYGothic-Extra, the title
     /// and the verse number heavy serif letters in a red-brown to gold gradient with a dark edge; colours read from their
-    /// pictures): lyrics HYGothic-Extra in navy with a white halo, title and verse number HYMyeongJo-Extra.</summary>
+    /// pictures): lyrics HYGothic-Extra in navy with a white halo, title HYMyeongJo-Extra.</summary>
     public static readonly ScoreLook Hymn = new("hymn", new("HYGothic-Extra", 400), "#10224A", 0.035,
         new("HYMyeongJo-Extra", 400), ["#A93526", "#D1773A", "#F8D739"], "#540E08",
-        new("HYMyeongJo-Extra", 400), ["#824E10", "#C3976A", "#E6BB9A"], "#540F0A", "#6B3A12", "#5A2E0E");
+        "#6B3A12", "#5A2E0E");
 
-    /// <summary>Plain sans-serif: Pretendard ExtraBold lyrics, near black with a white halo; Pretendard Black title; the verse
-    /// number and the chord symbols in one blue.</summary>
+    /// <summary>Plain sans-serif: Pretendard ExtraBold lyrics, near black with a white halo; Pretendard Black title; the chord
+    /// symbols in blue.</summary>
     public static readonly ScoreLook Modern = new("modern", new("Pretendard", 800), "#111111", 0.04,
-        new("Pretendard", 900), ["#111111"], null, new("Pretendard", 900), ["#1D4ED8"], null, "#1D4ED8", "#4B5563");
+        new("Pretendard", 900), ["#111111"], null, "#1D4ED8", "#4B5563");
 
     public static readonly IReadOnlyList<ScoreLook> All = [Plain, Hymn, Modern];
 
@@ -101,24 +107,27 @@ public sealed record ScoreLook(string Name, LookFace Lyrics, string LyricColor, 
             lyrics = PlainLyrics;
         }
         var title = Have(Title, PlainTitle, "title");
-        var number = Have(Number, lyrics, "verse number");
+        var number = Have(NumberFace, lyrics, "verse number");
         return new LookPaint(this, lyrics, title, number, missing);
     }
+
+    /// <summary>The verse number's face for plain, which has no <see cref="LookPaint"/>: the lyrics' where this PC lacks it.</summary>
+    internal static LookFace PlainNumber => NumberFace.File() is null ? PlainLyrics : NumberFace;
 
     /// <summary>What the answer says of the look: each role's face and colours.</summary>
     internal static IReadOnlyList<string> Describe(ScoreLook look, LookFace lyrics, LookFace title, LookFace number)
     {
         static string Fill(string[] fill) => fill.Distinct().Count() == 1 ? fill[0] : $"gradient {string.Join(" to ", fill)} (top to bottom)";
         static string File(LookFace face) => face.File() is { } file ? $" ({Path.GetFileName(file)})" : "";
-        const string Big = "big, left of the first line of each verse's first slide";
+        const string Big = "big, in the row of lyrics before the first syllable of each verse";
+        string numbers = $"verse number: {number}{File(number)}, {Fill(NumberFill)}, edge {NumberEdge}, {Big}";
         if (look.IsPlain)
-            return [$"lyrics: {lyrics}{File(lyrics)}, black", "title, credits, chord symbols: as MuseScore draws them (Malgun Gothic, black)",
-                $"verse number: {PlainLyrics}{File(PlainLyrics)}, black, {Big}"];
+            return [$"lyrics: {lyrics}{File(lyrics)}, black", "title, credits, chord symbols: as MuseScore draws them (Malgun Gothic, black)", numbers];
         return
         [
             $"lyrics: {lyrics}{File(lyrics)}, {look.LyricColor}, white halo {look.HaloEm:0.000} em",
             $"title: {title}{File(title)}, {Fill(look.TitleFill)}{(look.TitleEdge is { } e ? $", edge {e}" : "")}, in the place MuseScore gave the title",
-            $"verse number: {number}{File(number)}, {Fill(look.NumberFill)}{(look.NumberEdge is { } n ? $", edge {n}" : "")}, {Big}",
+            numbers,
             $"chord symbols: Malgun Gothic as MuseScore places them, {look.Chords}",
             $"credits: Malgun Gothic as MuseScore places them, {look.Credits}",
         ];
@@ -245,32 +254,32 @@ public sealed record ScoreLook(string Name, LookFace Lyrics, string LyricColor, 
         return size / tall;
     }
 
-    /// <summary>Draws the big verse numbers on the pages (rewritten) of their slides, in the room MuseScore left before the
-    /// slide's first line (<see cref="ScoreDeck.NumberRoomSpaces"/>): as tall as that line's staff (in the hymn decks the
-    /// number is 1.25 staff heights with its edge, about one without), its foot on the line's first row of syllables (as
-    /// there, where it stands in the row of lyrics), centred in the room and made smaller should it be wider than 0.8 of it.
-    /// In the look's verse-number face, fill and edge; without a look in plain's Malgun Gothic Bold, black.</summary>
+    /// <summary>Draws the big verse numbers on the pages (rewritten) of their slides where the hymn decks have them: in the row
+    /// of lyrics of the slide's first line, between the clef and the first syllable (the room:
+    /// <see cref="ScoreDeck.NumberRooms"/>), as tall as the staff, its foot on that of the syllables, centred in the room and
+    /// made smaller should it be wider than 0.8 of it.</summary>
     internal static void DrawNumbers(IReadOnlyList<string> pngs, IReadOnlyList<string> svgs, IReadOnlyList<VerseNumber> numbers, LookPaint? paint)
     {
-        var face = paint?.Number.Typeface ?? ScoreLyrics.Bold;
-        var fill = paint is null ? Brushes.Black : Brush(paint.Look.NumberFill);
-        string? edge = paint?.Look.NumberEdge;
+        var face = (paint?.Number ?? PlainNumber).Typeface;
+        var fill = Brush(NumberFill);
+        var edge = Brush(NumberEdge);
         foreach (var page in numbers.GroupBy(n => n.Slide - 1).Where(g => g.Key >= 0 && g.Key < pngs.Count && g.Key < svgs.Count))
         {
             var root = XDocument.Load(svgs[page.Key]).Root ?? throw new InvalidDataException($"{svgs[page.Key]} is empty.");
             double[] view = ((string?)root.Attribute("viewBox") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)
                 .Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray();
-            string millimetres = (string?)root.Attribute("width") ?? "";
-            if (view.Length != 4 || !millimetres.EndsWith("mm", StringComparison.Ordinal)) continue;
-            double unitsPerMillimetre = view[2] / double.Parse(millimetres[..^2], CultureInfo.InvariantCulture);
+            if (view.Length != 4) continue;
             Rect[] Boxes(string kind) => root.Descendants().Where(e => (string?)e.Attribute("class") == kind).Select(ScoreLyrics.Box).OfType<Rect>().ToArray();
             var lines = Boxes("StaffLines").OrderBy(b => b.Top).Take(5).ToList();
             if (lines.Count == 0) continue;
             double staffLeft = lines.Min(b => b.Left), staffTop = lines.Min(b => b.Top), staffBottom = lines.Max(b => b.Bottom), staff = staffBottom - staffTop;
-            double roomLeft = Math.Max(0, staffLeft - ScoreDeck.NumberRoomSpaces * ScoreLyrics.MillimetersPerTenth * 10 * unitsPerMillimetre);
+            double roomLeft = Boxes("Clef").Where(b => b.Left < staffLeft + 2 * staff && b.Bottom > staffTop && b.Top < staffBottom).Select(b => b.Right).DefaultIfEmpty(staffLeft).Max();
             // The line's first row of syllables: those below its staff, nearest it.
             var below = Boxes("Lyrics").Where(b => b.Top > staffBottom - staff / 2 && b.Top < staffBottom + 3 * staff).ToList();
-            double? foot = below.Count == 0 ? null : below.Where(b => b.Top < below.Min(c => c.Top) + staff / 2).Max(b => b.Bottom);
+            var row = below.Where(b => b.Top < below.Min(c => c.Top) + staff / 2).ToList();
+            // A first line without syllables: the place they would have (the number's foot in the hymn decks).
+            double foot = row.Count > 0 ? row.Max(b => b.Bottom) : staffBottom + 1.5 * staff;
+            double roomRight = row.Count > 0 ? row.Min(b => b.Left) : roomLeft + staff;
 
             var source = BitmapFrame.Create(new MemoryStream(System.IO.File.ReadAllBytes(pngs[page.Key])), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             int width = source.PixelWidth, height = source.PixelHeight;
@@ -285,17 +294,14 @@ public sealed record ScoreLook(string Name, LookFace Lyrics, string LyricColor, 
                     var shape = text.BuildGeometry(new Point(0, 0));
                     var ink = shape.Bounds;
                     if (ink.IsEmpty) continue;
-                    double room = (staffLeft - roomLeft) * scale, size = Math.Min(staff * scale / ink.Height, 0.8 * room / ink.Width);
-                    // Without syllables below the staff, centred on the staff.
-                    double bottom = foot is { } f ? f * scale : (staffTop + staffBottom) / 2 * scale + ink.Height * size / 2;
+                    double room = (roomRight - roomLeft) * scale, size = Math.Min(staff * scale / ink.Height, 0.8 * room / ink.Width);
                     var transform = new TransformGroup();
                     transform.Children.Add(new TranslateTransform(-(ink.Left + ink.Right) / 2, -ink.Bottom));
                     transform.Children.Add(new ScaleTransform(size, size));
-                    transform.Children.Add(new TranslateTransform((roomLeft + staffLeft) / 2 * scale, bottom));
+                    transform.Children.Add(new TranslateTransform((roomLeft + roomRight) / 2 * scale, foot * scale));
                     shape.Transform = transform;
                     // The edge as the title's: a pen twice as wide under the fill.
-                    if (edge is not null)
-                        context.DrawGeometry(null, new Pen(Brush(edge), 0.06 * ink.Height * size) { LineJoin = PenLineJoin.Round }, shape);
+                    context.DrawGeometry(null, new Pen(edge, 0.06 * ink.Height * size) { LineJoin = PenLineJoin.Round }, shape);
                     context.DrawGeometry(fill, null, shape);
                 }
             }

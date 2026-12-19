@@ -506,8 +506,8 @@ public static class ScoreLyrics
                         foreach (var (pen, a, b) in segments)
                             context.DrawLine(new Pen(haloBrush, pen.Thickness + width2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, a, b);
                         foreach (var (pen, a, b) in segments) context.DrawLine(pen, a, b);
-                        var numberFill = ScoreLook.Brush(look.Look.NumberFill);
-                        var numberEdge = look.Look.NumberEdge is { } edge ? new Pen(ScoreLook.Brush(edge), 0.04 * em) { LineJoin = PenLineJoin.Round } : null;
+                        var numberFill = ScoreLook.Brush(ScoreLook.NumberFill);
+                        var numberEdge = new Pen(ScoreLook.Brush(ScoreLook.NumberEdge), 0.04 * em) { LineJoin = PenLineJoin.Round };
                         foreach (var syllable in placed[p].SelectMany(r => r))
                         {
                             if (numbered.Contains(syllable.Bold) && syllable.Bold is GeometryGroup { Children: [var number, var rest] } group)

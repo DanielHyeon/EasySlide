@@ -42,7 +42,9 @@ public sealed class PowerPointFactAttribute : FactAttribute
 [Collection(PowerPointCollection.Name)]
 public class PowerPointTests
 {
-    public static readonly string RealSermon = Path.Combine(Real.SundayDecks, "설교-주일오전.pptx");
+    // A kept copy of the sermon deck of 2026-11-22 (19 slides), outside the repo: the real one changes every week.
+    public static readonly string RealSermon = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        @"AxicultusMcpTests\sermon-19-slides.pptx");
     internal const uint VerseBox = 34819; // "TextBox 2" of the verse slides, shrink on overflow (slide 17 stores 85000/20000)
     internal const uint TitleTag = 5;     // "TextBox 4" of slide 9, resize shape to fit text
 

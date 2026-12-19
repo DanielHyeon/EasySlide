@@ -106,7 +106,7 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs, LookMemory? looks =
                  "and end each phrase with <end-line/> in the <lyric> of its last syllable, <end-paragraph/> where the slide ends too " +
                  "(before a refrain); a later lyric line with no mark of its own takes verse 1's (one with any mark keeps only its own). " +
                  "A verse number printed in the picture goes before the verse's first syllable in the same <text> (\"1. \" then the syllable); in a song of more than " +
-                 "one verse pass it is taken off the syllable and drawn once, big, left of the first line of the slide where the pass starts (a pass without one gets " +
+                 "one verse pass it is taken off the syllable and drawn once, big, before the first syllable of the slide where the pass starts (a pass without one gets " +
                  "its place in the order), in every look, that line made narrower for it (VerseNumbers in the answer: verse, slide, number). The title is drawn " +
                  "at 34 points, as the hymn decks' title line, smaller (6 points at a time, down to MuseScore's 22) while it touches what is beside or below it " +
                  "or slide 1 cannot hold its lines with it, with a warning (TitleSize in the answer). The next line starts just before the next phrase's first " +
