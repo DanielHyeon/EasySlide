@@ -143,7 +143,7 @@ function New-FakePackage([string]$dir, [string]$version, [hashtable]$extraFiles 
         'models\Kiwi\0.25.0\ready' = '0.25.0'
         'mcpserver\Axicultus.Mcp.exe' = "server exe $version"
         'mcpserver\Recipes\01.주일예배.md' = "recipe text $version"
-        'mcpserver\Recipes\01.주일예배.json' = '{"editableFiles":[]}'
+        'mcpserver\Recipes\01.주일예배.json' = "{`"tablesContaining`":[`"words $version`"],`"editableFiles`":[]}"
     }
     foreach ($k in $extraFiles.Keys) { $files[$k] = $extraFiles[$k] }
     foreach ($k in $files.Keys) { Write-Bytes (Join-Path $dir $k) $files[$k] }
@@ -233,8 +233,8 @@ $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
 Check ($r.Code -eq 0) "update: exit 0 (got $($r.Code))"
 Check (Test-PayloadInstalled $pkg 'Axicultuss' (Join-Path $c 'Axicultuss')) 'update: Axicultuss program files equal the payload (missing ko folder restored)'
 Check (Test-PayloadInstalled $pkg 'Axicultus' (Join-Path $c 'Axicultus') -SkipSys) 'update: Axicultus program files equal the payload'
-$same = $true; foreach ($k in $dataBefore.Keys) { $now = Get-TreeHashes (Join-Path $c $k); foreach ($f in @($now.Keys)) { if ($f -like 'Mcp\recipes\*') { $now.Remove($f) } }; if ((($now.Keys | Sort-Object) -join '|') -ne (($dataBefore[$k].Keys | Sort-Object) -join '|')) { $same = $false }; foreach ($f in $dataBefore[$k].Keys) { if ($now[$f] -ne $dataBefore[$k][$f]) { $same = $false } } }
-Check $same 'update: data folders (and the existing Sys) byte-identical, the new recipes aside'
+$same = $true; foreach ($k in $dataBefore.Keys) { $now = Get-TreeHashes (Join-Path $c $k); if ((($now.Keys | Sort-Object) -join '|') -ne (($dataBefore[$k].Keys | Sort-Object) -join '|')) { $same = $false }; foreach ($f in $dataBefore[$k].Keys) { if ($now[$f] -ne $dataBefore[$k][$f]) { $same = $false } } }
+Check $same 'update: data folders (and the existing Sys) byte-identical'
 Check ((Get-Content -LiteralPath (Join-Path $c 'Axicultus\Sys\AudioExtensions.txt') -Raw) -eq 'church edited sys file') 'update: existing WPF Sys not overwritten'
 Check ((Test-Path (Join-Path $c 'Axicultuss\old-plugin.dll')) -and (Hash (Join-Path $c 'Axicultuss\Axicultus_Debug.log')) -eq $logBefore) 'update: stale extra file kept, target log untouched'
 $bk = @(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\AxicultussDeployBackup') -Directory -ErrorAction SilentlyContinue)
@@ -463,22 +463,23 @@ function Test-ServerInstalled([string]$pkg, [string]$caseRoot) {
     $want.Count -gt 0 -and $want.Count -eq $got.Count -and -not @($want.Keys | Where-Object { $got[$_] -ne $want[$_] }).Count
 }
 function Get-ServerFolders([string]$caseRoot) { @(Get-ChildItem -LiteralPath (Join-Path $caseRoot 'LocalAppData') -Directory -Filter 'AxicultusMcpServer*' | ForEach-Object Name) }
+function Set-WorkFolder([string]$caseRoot, [string]$folder) { Write-Bytes (Join-Path $caseRoot 'Roaming\Axicultuss\settings.json') (@{ config = @{ root_directory = @{ kind = 'String'; value = "$folder\" } } } | ConvertTo-Json -Depth 5) }
 $recipeRel = 'Admin\Mcp\recipes\01.주일예배'
-$c = New-Case '21 서버 새로'; New-FakeDotnet $c
+$c = New-Case '21 서버 새로'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
 $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
 Check ($r.Code -eq 0 -and (Test-ServerInstalled $pkg $c) -and (Get-ServerFolders $c).Count -eq 1 -and $r.Log -match '\[완료\] 예배 준비 서버' -and $r.Log -match 'MCP_연결_방법\.md') "server: installed whole, no leftover folder, told how to connect (exit $($r.Code))"
 Check ((Get-Content -LiteralPath (Join-Path $c "Axicultuss\$recipeRel.md") -Raw) -eq 'recipe text v2' -and (Test-Path -LiteralPath (Join-Path $c "Axicultuss\$recipeRel.json"))) 'server: recipes put into the working folder'
 # The same package again, the PC's own recipe changed meanwhile: nothing replaced.
-Write-Bytes (Join-Path $c "Axicultuss\$recipeRel.json") '{"editableFiles":["D:\\own.txt"]}'
+Write-Bytes (Join-Path $c "Axicultuss\$recipeRel.json") '{ "tablesContaining": [ "words v2" ], "editableFiles": ["D:\\own.txt"] }'
 Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Recurse
 $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
-Check ($r.Code -eq 0 -and $r.Log -match '이미 같은 버전입니다' -and (Get-ServerFolders $c).Count -eq 1 -and (Get-Content -LiteralPath (Join-Path $c "Axicultuss\$recipeRel.json") -Raw) -match 'own\.txt') "server: same version left as it is, the PC's recipe kept (exit $($r.Code))"
+Check ($r.Code -eq 0 -and $r.Log -match '이미 같은 버전입니다' -and (Get-ServerFolders $c).Count -eq 1 -and (Get-Content -LiteralPath (Join-Path $c "Axicultuss\$recipeRel.json") -Raw) -match 'own\.txt' -and $r.Log -notmatch '설치 파일의 것과 다릅니다') "server: same version left as it is, the PC's recipe kept, its own file paths no difference (exit $($r.Code))"
 
 # An older server and an older recipe text; the working folder is another one, named by the app's settings.
 $c = New-Case '21b 서버 업데이트'; New-FakeDotnet $c
 $own = Join-Path $c '교회 작업 폴더'
 Write-Bytes (Join-Path $own "$recipeRel.md") 'the church''s own text'
-Write-Bytes (Join-Path $c 'Roaming\Axicultuss\settings.json') (@{ config = @{ root_directory = @{ kind = 'String'; value = "$own\" } } } | ConvertTo-Json -Depth 5)
+Set-WorkFolder $c $own
 Copy-Item -LiteralPath (Join-Path $old 'mcpserver') -Destination (Join-Path $c 'LocalAppData\AxicultusMcpServer') -Recurse
 Write-Bytes (Join-Path $c 'LocalAppData\AxicultusMcpServer\gone.dll') 'a file the new version no longer has'
 $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
@@ -486,15 +487,30 @@ $kept = @(Get-ServerFolders $c | Where-Object { $_ -like '*.old-*' })
 Check ($r.Code -eq 0 -and (Test-ServerInstalled $pkg $c) -and $kept.Count -eq 1 -and (Test-Path -LiteralPath (Join-Path $c "LocalAppData\$($kept[0])\gone.dll"))) "server update: replaced whole, the old folder kept (exit $($r.Code))"
 Check ((Get-Content -LiteralPath (Join-Path $own "$recipeRel.md") -Raw) -eq 'the church''s own text' -and (Test-Path -LiteralPath (Join-Path $own "$recipeRel.json")) -and -not (Test-Path (Join-Path $c 'Axicultuss\Admin')) -and $r.Log -match '설치 파일의 것과 다릅니다: 01\.주일예배\.md') 'server update: recipes go to the folder the settings name, only the missing one; the differing text is named'
 
-# Claude holds the server (a harmless dummy runs from its folder): the apps install, the server stays as it was.
-$c = New-Case '21c 서버 실행 중'; New-FakeDotnet $c
+# The PC's recipe settings with other table words than the package's: named too (the agent reads the bulletin by them).
+Write-Bytes (Join-Path $own "$recipeRel.json") '{"tablesContaining":["words v1"],"editableFiles":[]}'
+# ... and a recipe folder that takes no file: said so, the server goes in all the same.
+Remove-Item -LiteralPath (Join-Path $own "$recipeRel.md")
+Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\AxicultusMcpServer') -Recurse
+$recipes = Split-Path (Join-Path $own $recipeRel)
+icacls $recipes /deny "${me}:(WD,AD)" | Out-Null
+try { $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs } finally { icacls $recipes /remove:d $me | Out-Null }
+Check ($r.Code -ne 0 -and $r.Log -match '\[실패\] 대응표' -and $r.Log -match '\[완료\] 예배 준비 서버' -and (Test-ServerInstalled $pkg $c)) "server: recipes cannot be written, said so, the server installed (exit $($r.Code))"
+$r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and $r.Log -match '설치 파일의 것과 다릅니다: 01\.주일예배\.json' -and (Get-Content -LiteralPath (Join-Path $own "$recipeRel.json") -Raw) -match 'words v1' -and -not @(Get-ChildItem -LiteralPath $recipes -Filter *.part).Count) "server: recipe settings with other table words are named and kept (exit $($r.Code))"
+
+# Claude runs the server (a harmless dummy from its folder): nothing is changed; with -NoServer the apps alone go in.
+$c = New-Case '21c 서버 실행 중'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
 $dummy = Join-Path $c 'LocalAppData\AxicultusMcpServer\Axicultus.Mcp.exe'
 [void][IO.Directory]::CreateDirectory((Split-Path $dummy)); Copy-Item "$env:SystemRoot\System32\ping.exe" $dummy
 $snap = Get-Snapshot (Split-Path $dummy)
-$dp = Start-Process -FilePath $dummy -ArgumentList '-n', '120', '127.0.0.1' -WindowStyle Hidden -PassThru
-try { $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs } finally { Stop-Process -Id $dp.Id -Force -ErrorAction SilentlyContinue }
-Check ($r.Code -ne 0 -and $r.Log -match '지금 Claude가 이 서버를 쓰고 있어' -and $r.Log -match '\[실패\] 예배 준비 서버: 지금 있는 서버를 바꾸지 못했습니다' -and $r.Log -match '새로 설치됨\] Axicultuss' -and (Get-Snapshot (Split-Path $dummy)) -eq $snap -and (Get-ServerFolders $c).Count -eq 1) "server in use: reported, apps installed, the server byte-identical, no leftover folder (exit $($r.Code))"
-
+$dp = Start-Process -FilePath $dummy -ArgumentList '-n', '300', '127.0.0.1' -WindowStyle Hidden -PassThru
+try {
+    $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
+    Check ($r.Code -ne 0 -and $r.Log -match '실행 중인 프로그램이 있습니다: Axicultus\.Mcp \(Claude' -and -not (Test-Path (Join-Path $c 'Axicultuss'))) "server in use: refused, naming it and Claude, nothing installed (exit $($r.Code))"
+    $r = Invoke-Install $c $pkg @('-Yes', '-NoServer') -moreEnv $noStubs
+    Check ($r.Code -eq 0 -and $r.Log -notmatch '예배 준비 서버' -and (Test-PayloadInstalled $pkg 'Axicultuss' (Join-Path $c 'Axicultuss')) -and -not (Test-Path (Join-Path $c 'Axicultuss\Admin')) -and (Get-Snapshot (Split-Path $dummy)) -eq $snap -and (Get-ServerFolders $c).Count -eq 1) "-NoServer: apps installed beside a running server, the server and the recipes left alone (exit $($r.Code))"
+} finally { Stop-Process -Id $dp.Id -Force -ErrorAction SilentlyContinue }
 # Not with the WPF app alone, not with a refused Axicultuss, not with -PlanOnly; settings that cannot be read: no guess.
 $c = New-Case '21d 서버 안 넣음'; New-FakeDotnet $c
 $r = Invoke-Install $c $pkg @('-Yes', '-Apps', 'Axicultus') -moreEnv $noStubs
@@ -502,13 +518,19 @@ Check ($r.Code -eq 0 -and -not (Get-ServerFolders $c).Count -and $r.Log -notmatc
 Write-Bytes (Join-Path $c 'Axicultuss\문서.txt') 'someone else''s folder'
 $r = Invoke-Install $c $pkg @('-Yes', '-Apps', 'Axicultuss') -moreEnv $noStubs
 Check (-not (Get-ServerFolders $c).Count -and @(Get-ChildItem -LiteralPath (Join-Path $c 'Axicultuss') -Recurse -Force).Count -eq 1) 'server: not put in when Axicultuss is refused'
-$c = New-Case '21e 계획만'; New-FakeDotnet $c
+$c = New-Case '21e 계획만'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
 $r = Invoke-Install $c $pkg @('-PlanOnly') -moreEnv $noStubs
 Check ($r.Code -eq 0 -and $r.Log -match '예배 준비 서버 \(Claude용\)' -and $r.Log -match '에 없는 것만 넣습니다' -and -not (Get-ServerFolders $c).Count) "server: named in the plan, nothing put in by -PlanOnly (exit $($r.Code))"
 $c = New-Case '21f 설정 깨짐'; New-FakeDotnet $c
 Write-Bytes (Join-Path $c 'Roaming\Axicultuss\settings.json') '{ not json'
 $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
 Check ($r.Code -eq 0 -and (Test-ServerInstalled $pkg $c) -and -not (Test-Path (Join-Path $c 'Axicultuss\Admin')) -and $r.Log -match '대응표: 넣지 않았습니다') "server: unreadable settings, no recipes put anywhere and said so (exit $($r.Code))"
+
+# The settings name a folder on a drive that is not there: the update must go on (Join-Path throws on such a drive in 5.1).
+$gone = @('Z', 'Y', 'X', 'W', 'V', 'U', 'T', 'S', 'R', 'Q' | Where-Object { -not (Test-Path "${_}:\") })[0]
+$c = New-Case '21g 드라이브 없음'; New-FakeDotnet $c; Set-WorkFolder $c "${gone}:\Axicultuss"
+$r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and (Test-ServerInstalled $pkg $c) -and (Test-PayloadInstalled $pkg 'Axicultuss' (Join-Path $c 'Axicultuss')) -and -not (Test-Path (Join-Path $c 'Axicultuss\Admin')) -and $r.Log -match '대응표: 넣지 않았습니다') "server: working folder on a missing drive, apps and server installed, no recipes and said so (exit $($r.Code))"
 
 # ---- 11. The real Setup exe, end to end.
 # A real runtime installer must never run from this test: the real-exe part needs both runtimes already on this PC.

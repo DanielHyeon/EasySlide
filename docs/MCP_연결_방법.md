@@ -195,7 +195,7 @@ Claude Code는 도구를 처음 부를 때 허용할지 묻습니다. 읽는 도
 
 설치 파일은 이전 서버를 `%LOCALAPPDATA%\AxicultusMcpServer.old-<날짜-시각>`에 남겨 둡니다. 새 서버에 문제가 있으면 Claude를 끝내고 `AxicultusMcpServer` 폴더를 지운 뒤, 이 폴더의 이름을 `AxicultusMcpServer`로 바꾸세요.
 
-설치 파일은 이미 있는 대응표를 바꾸지 않습니다. 이 PC의 대응표가 새것과 다르면 설치 결과에 그 파일의 이름이 나옵니다. 새 대응표는 `%LOCALAPPDATA%\AxicultusMcpServer\Recipes`에 있습니다. 새 규칙을 쓰려면 이름이 나온 `.md` 파일만 바꾸세요. `.json` 파일에는 이 PC의 경로가 적혀 있으므로 바꾸지 마세요.
+설치 파일은 이미 있는 대응표를 바꾸지 않습니다. 이 PC의 대응표가 새것과 다르면 설치 결과에 그 파일의 이름이 나옵니다. 새 대응표는 `%LOCALAPPDATA%\AxicultusMcpServer\Recipes`에 있습니다. 새 규칙을 쓰려면 이름이 나온 파일을 새것에 맞추세요. `.md` 파일은 통째로 바꿔도 됩니다. `.json` 파일은 통째로 바꾸지 마세요. 이 PC의 경로가 적힌 `editableFiles`는 그대로 두고, 나머지 항목만 새것과 같게 고치세요.
 
 ## 10. 문제가 생겼을 때
 
