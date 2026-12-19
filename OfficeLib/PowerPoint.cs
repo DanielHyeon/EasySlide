@@ -1989,7 +1989,30 @@ namespace OfficeLib
 				return false;
 			}
 			TotalSlides = slideCount;
+			SlideImageManifest.MarkUsed(FilePrefix, DateTime.UtcNow);
+			SeedVerses(FilePath, FilePrefix, slideCount);
 			return true;
+		}
+
+		// The markers kept with the pictures go into the session cache: pictures made in an earlier session are shown
+		// without opening the file. A newer parse of this session is kept.
+		private static void SeedVerses(string path, string prefix, int slideCount)
+		{
+			if ((_verseCache.TryGetValue(path, out var known) && known.LastWriteUtc == File.GetLastWriteTimeUtc(path))
+				|| !SlideImageManifest.TryReadMarkers(prefix, slideCount, out DateTime lastWriteUtc, out int[] markers))
+			{
+				return;
+			}
+			// As ParseVersesFromPresentation fills them.
+			int[] verses = new int[MAX_VERSE_NUMBER + 1];
+			for (int i = 0; i < markers.Length; i++)
+			{
+				if (markers[i] is >= VERSE_CHORUS and <= MAX_VERSE_NUMBER)
+				{
+					verses[markers[i]] = i + 1;
+				}
+			}
+			_verseCache[path] = (lastWriteUtc, verses, [-1, .. markers]);
 		}
 
 		public bool IsBuildedFileCheck(string filePath, string filePrefix, ref int totalSlides, ref int[,] slides)
@@ -2025,13 +2048,15 @@ namespace OfficeLib
 		/// <summary>
 		/// The one export routine of the slide images (output and preview).
 		/// - Reuses the images when their build record matches this version of the file (no PowerPoint call
-		///   except reading the verse markers, which the session cache usually answers).
+		///   except reading the verse markers, which the record or the session cache usually answers). Output images
+		///   of a version the preview already has are copied from it.
 		/// - Otherwise removes the record first, exports every slide, and writes the record only when all slides
 		///   were exported: an interrupted export is rebuilt next time instead of showing stale slides.
 		/// - Works on a local presentation, never the shared field: a COM call pumps messages, so another flow
 		///   could otherwise close or replace it meanwhile.
+		/// - stop: asked before each slide; true ends the build (false is returned, no record is written).
 		/// </summary>
-		private bool BuildSlideImages(string FilePath, string FilePrefix, bool copyToPreview, ref int TotalSlides, int MAX_VERSES, int DB_MAXSLIDES, ref int[] SongVerses, ref int[,] Slide, string[] SequenceSymbol)
+		private bool BuildSlideImages(string FilePath, string FilePrefix, bool copyToPreview, ref int TotalSlides, int MAX_VERSES, int DB_MAXSLIDES, ref int[] SongVerses, ref int[,] Slide, string[] SequenceSymbol, Func<bool> stop = null)
 		{
 			using PowerPointGate gate = PowerPointGate.Enter(PowerPointCallWeight.Heavy, "build the slide images of " + Path.GetFileName(FilePath));
 			if (gate == null)
@@ -2051,6 +2076,10 @@ namespace OfficeLib
 				string previewPrefix = copyToPreview && FilePrefix.Contains(OutputImagePrefixMarker)
 					? FilePrefix.Replace(OutputImagePrefixMarker, PreviewImagePrefixMarker)
 					: null;
+				if (previewPrefix != null)
+				{
+					CopyPreviewImages(FilePath, previewPrefix, FilePrefix);
+				}
 				if (IsBuildedFileCheck(FilePath, FilePrefix, ref TotalSlides, ref Slide)
 					&& (previewPrefix == null || SlideImageManifest.TryMatch(previewPrefix, FilePath, out _)))
 				{
@@ -2062,6 +2091,8 @@ namespace OfficeLib
 				// Read before the file is opened: a save during the export leaves the record older than the file.
 				SlideImageManifest.SourceVersion source = SlideImageManifest.ReadSource(FilePath);
 				DateTime? lastWriteBeforeRead = GetLastWriteBeforeRead(FilePath);
+				// The pictures are kept in the temporary folder, which Windows may clean at any time.
+				Directory.CreateDirectory(Path.GetDirectoryName(FilePrefix));
 				SlideImageManifest.Invalidate(FilePrefix);
 				if (previewPrefix != null)
 				{
@@ -2079,6 +2110,10 @@ namespace OfficeLib
 				bool previewComplete = previewPrefix != null;
 				for (int i = 1; i <= slideCount; i++)
 				{
+					if (stop?.Invoke() == true)
+					{
+						return false;
+					}
 					string imagePath = SlideImageManifest.ImagePath(FilePrefix, i);
 					working.Slides[i].Export(imagePath, "JPG", exportSize.Width, exportSize.Height);
 					PowerPointCallLimit.Progress();
@@ -2091,13 +2126,21 @@ namespace OfficeLib
 				{
 					return false;
 				}
-				SlideImageManifest.Commit(FilePrefix, source, slideCount);
+				bool complete = ParseVersesFromPresentation(working, slideCount, ref SongVerses, ref Slide, SequenceSymbol);
+				int[] markers = null;
+				if (complete)
+				{
+					markers = new int[slideCount];
+					for (int i = 0; i < slideCount; i++)
+					{
+						markers[i] = Slide[i + 1, 0];
+					}
+				}
+				SlideImageManifest.Commit(FilePrefix, source, slideCount, markers);
 				if (previewComplete)
 				{
-					SlideImageManifest.Commit(previewPrefix, source, slideCount);
+					SlideImageManifest.Commit(previewPrefix, source, slideCount, markers);
 				}
-
-				bool complete = ParseVersesFromPresentation(working, slideCount, ref SongVerses, ref Slide, SequenceSymbol);
 				StoreCachedVerses(FilePath, lastWriteBeforeRead, complete, slideCount, MAX_VERSES, SongVerses, Slide);
 				return true;
 			}
@@ -2110,6 +2153,27 @@ namespace OfficeLib
 			{
 				ClosePresentation(ref working);
 			}
+		}
+
+		// The output images of a version whose preview images are complete: the same pictures, so they are copied, not
+		// exported again when the item is sent. Nothing is recorded when a copy fails: they are exported then.
+		internal static void CopyPreviewImages(string path, string previewPrefix, string outputPrefix)
+		{
+			SlideImageManifest.SourceVersion source = SlideImageManifest.ReadSource(path);
+			if (SlideImageManifest.TryMatch(outputPrefix, path, out _) || !SlideImageManifest.TryMatch(previewPrefix, path, out int slideCount))
+			{
+				return;
+			}
+			SlideImageManifest.Invalidate(outputPrefix);
+			for (int i = 1; i <= slideCount; i++)
+			{
+				if (!CopySlideImage(SlideImageManifest.ImagePath(previewPrefix, i), SlideImageManifest.ImagePath(outputPrefix, i)))
+				{
+					return;
+				}
+			}
+			SlideImageManifest.Commit(outputPrefix, source, slideCount,
+				SlideImageManifest.TryReadMarkers(previewPrefix, slideCount, out _, out int[] markers) ? markers : null);
 		}
 
 		private static System.Drawing.Size GetSlideExportSize(_Presentation presentation)
@@ -2315,11 +2379,11 @@ namespace OfficeLib
 
 		/// <summary>
 		/// Builds the preview slide images of FilePath under FilePrefix, unless a complete export of this version
-		/// exists; then fills the verse data (see BuildSlideImages).
+		/// exists; then fills the verse data (see BuildSlideImages, also for stop).
 		/// </summary>
-		public bool BuildScreenDumps(string FilePath, string FilePrefix, ref int TotalSlides, int MAX_VERSES, int DB_MAXSLIDES, ref int[] SongVerses, ref int[,] Slide, string[] SequenceSymbol)
+		public bool BuildScreenDumps(string FilePath, string FilePrefix, ref int TotalSlides, int MAX_VERSES, int DB_MAXSLIDES, ref int[] SongVerses, ref int[,] Slide, string[] SequenceSymbol, Func<bool> stop = null)
 		{
-			return BuildSlideImages(FilePath, FilePrefix, copyToPreview: false, ref TotalSlides, MAX_VERSES, DB_MAXSLIDES, ref SongVerses, ref Slide, SequenceSymbol);
+			return BuildSlideImages(FilePath, FilePrefix, copyToPreview: false, ref TotalSlides, MAX_VERSES, DB_MAXSLIDES, ref SongVerses, ref Slide, SequenceSymbol, stop);
 		}
 
 		// The cache folder of the last BuildFirstScreenDump (see ExternalPreviewCache).

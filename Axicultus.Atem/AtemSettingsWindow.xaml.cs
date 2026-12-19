@@ -6,6 +6,9 @@ namespace Axicultus.Atem;
 /// <summary>The ATEM connection settings (a052), opened by the camera row's settings button. OK saves through the owner.</summary>
 public partial class AtemSettingsWindow : Window
 {
+    /// <summary>The church's ATEM, offered while no address is saved. Nothing connects to it before OK; the texts name it too.</summary>
+    internal const string DefaultAddress = "192.168.5.245";
+
     private readonly Func<AtemSettings, bool> _save;
 
     /// <param name="save">Saves and applies the settings; false when they could not be saved (the window stays open).</param>
@@ -14,7 +17,7 @@ public partial class AtemSettingsWindow : Window
         InitializeComponent();
         _save = save;
         (settings.Mode switch { AtemMode.Usb => UsbChoice, AtemMode.Network => NetworkChoice, _ => NotUsedChoice }).IsChecked = true;
-        AddressBox.Text = settings.Address;
+        AddressBox.Text = settings.Address.Length > 0 ? settings.Address : DefaultAddress;
         MaxHeight = SystemParameters.WorkArea.Height; // (with a section added it may be taller than a small screen: it scrolls)
         Closed += (_, _) => Extra.Content = null; // (the section is the captions' own: the next window takes it)
     }

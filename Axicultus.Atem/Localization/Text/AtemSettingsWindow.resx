@@ -11,10 +11,10 @@
   <data name="UsbHint" xml:space="preserve"><value>ATEM Software Control must be installed on this PC. Over USB only one program controls the ATEM.</value></data>
   <data name="Network" xml:space="preserve"><value>Ethernet</value></data>
   <data name="Address" xml:space="preserve"><value>Address</value></data>
-  <data name="AddressHint" xml:space="preserve"><value>The ATEM's IP address, for example 192.168.10.240</value></data>
+  <data name="AddressHint" xml:space="preserve"><value>The ATEM's IP address, for example 192.168.5.245</value></data>
   <data name="Status" xml:space="preserve"><value>Status</value></data>
   <data name="StatusNotUsed" xml:space="preserve"><value>ATEM not used</value></data>
-  <data name="InvalidAddress" xml:space="preserve"><value>Write the address as four numbers 0-255 parted by dots, as 192.168.10.240 (no leading zeros).</value></data>
+  <data name="InvalidAddress" xml:space="preserve"><value>Write the address as four numbers 0-255 parted by dots, as 192.168.5.245 (no leading zeros).</value></data>
   <data name="NotSaved" xml:space="preserve"><value>The settings could not be saved. Another program may be using the settings file. Press OK again in a moment.</value></data>
   <data name="Ok" xml:space="preserve"><value>OK</value></data>
   <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>

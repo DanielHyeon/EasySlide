@@ -580,6 +580,7 @@ public sealed class AtemCameraSwitchTests : IDisposable
         Assert.True(window.IsVisible);
         Assert.True(window.NotUsedChoice.IsChecked);
         Assert.False(window.AddressBox.IsEnabled); // (only for Ethernet)
+        Assert.Equal("192.168.5.245", window.AddressBox.Text); // (no address saved: the default is offered)
         Assert.False(System.Windows.Input.InputMethod.GetIsInputMethodEnabled(window.AddressBox)); // (digits and dots: no IME)
         Assert.Equal("ATEM을 쓰지 않음", window.StatusText.Text); // (not "turn it on with ⚙": this is the window ⚙ opened)
         window.NetworkChoice.IsChecked = true;
@@ -666,7 +667,7 @@ public sealed class AtemCameraSwitchTests : IDisposable
         Click(window.OkButton);
         await Idle();
         Assert.Equal(Visibility.Visible, window.ErrorText.Visibility);
-        Assert.Contains("192.168.10.240", window.ErrorText.Text);
+        Assert.Contains(AtemSettingsWindow.DefaultAddress, window.ErrorText.Text);
         Assert.True(window.IsVisible);
         Assert.Same(window, run.Atem.SettingsWindow);
         Assert.Equal(Usb, File.ReadAllText(FilePath));
