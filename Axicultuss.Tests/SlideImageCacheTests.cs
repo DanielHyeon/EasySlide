@@ -86,8 +86,8 @@ public sealed class SlideImageCacheTests : IDisposable
     {
         File.WriteAllBytes(Name("plain.pptx"), [(byte)'P', (byte)'K', 3, 4]);
         File.WriteAllBytes(Name("password.pptx"), [0xD0, 0xCF, 0x11, 0xE0]);
-        Assert.True(FrmMain.IsZipFile(Name("plain.pptx")));
-        Assert.False(FrmMain.IsZipFile(Name("password.pptx")));
-        Assert.False(FrmMain.IsZipFile(Name("missing.pptx")));
+        Assert.True(SlideImageManifest.IsZipFile(Name("plain.pptx")));
+        Assert.False(SlideImageManifest.IsZipFile(Name("password.pptx")));
+        Assert.False(SlideImageManifest.IsZipFile(Name("missing.pptx")));
     }
 }

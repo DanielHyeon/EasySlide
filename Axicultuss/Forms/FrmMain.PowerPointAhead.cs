@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using Axicultus.Interop;
 using Axicultus.Module;
 using Axicultus.Util;
@@ -46,27 +45,12 @@ public partial class FrmMain
         if (_slidesAheadDone.Contains(version)) return;
 
         bool stopped = false;
-        if (source != null && IsZipFile(path))
+        if (source != null && SlideImageManifest.IsZipFile(path))
         {
             var item = new SongSettingsBase { Type = "P", Path = path, Title = Gf.GetDisplayNameOnly(ref path, UpdateByRef: false) };
             Gf.PreviewPPT.BuildScreenDumps(item.Path, Gf.PowerpointImagePrefix(item, Gf.PreviewSlideImages.Prefix), ref item.TotalSlides,
                 Gf.MAX_VERSES, Gf.DB_MAXSLIDES, ref item.SongVerses, ref item.Slide, Gf.SequenceSymbol, () => stopped |= !MayExportAhead());
         }
         if (!stopped) _slidesAheadDone.Add(version);
-    }
-
-    // A presentation with a password is not a zip file: PowerPoint would ask for the password with nobody having clicked.
-    // An old .ppt cannot be told apart, so it is exported at the click as before.
-    internal static bool IsZipFile(string path)
-    {
-        try
-        {
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            return file.ReadByte() == 'P' && file.ReadByte() == 'K';
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
     }
 }
