@@ -66,9 +66,34 @@ public partial class CaptionConsole
         if (!IsVisible) return; // (not seen: laid out when shown, IsVisibleChanged)
         _editor.Held = _captions.Visible && !_captions.ScreenOff ? null
             : new("", _captions.ReadyImage, _captions.ReadyText, _captions.CaptionLines, _captions.ScoreSize,
-                _captions.CaptionBackground, _captions.CaptionForeground);
+                _captions.CaptionBackground, _captions.CaptionForeground, _captions.CaptionSize);
         PreviewHint.Visibility = _captions.HasText || _editor.Held?.HasText == true ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    // a094: the look tried in the preview with a test text of 1 to 3 lines, as high as that many lines. Nothing is sent and
+    // the kept line count stays; it ends when the caption moves on (CaptionChanged) or the fold or the tab is left.
+    private bool _testedOnAir; // the caption was on air when the test began
+
+    private void TestChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized) return; // (during InitializeComponent)
+        _testedOnAir = _captions.Visible;
+        ShowTest();
+    }
+
+    private void EndTest() => TestOff.IsChecked = true;
+
+    private void ShowTest()
+    {
+        int lines = Test1.IsChecked == true ? 1 : Test2.IsChecked == true ? 2 : Test3.IsChecked == true ? 3 : 0;
+        RealCaption.Visibility = lines == 0 ? Visibility.Visible : Visibility.Collapsed;
+        TestCaption.Visibility = TestBadge.Visibility = lines == 0 ? Visibility.Collapsed : Visibility.Visible;
+        TestCaption.DataContext = lines == 0 ? null
+            : new CaptionLook("", null, string.Join('\n', CaptionText.Get("CaptionConsole", "TestText").Split(" / ").Take(lines)), lines, _captions.ScoreSize,
+                _captions.CaptionBackground, _captions.CaptionForeground, _captions.CaptionSize);
+    }
+
+    private ComboBox[] LookLists => [LinesBox, ScoreSizeBox, TextSizeBox, ClearBox];
 
     /// <summary>The tab strip over the output (live) column: the live and caption tabs and the on-air switch.</summary>
     internal CaptionTabStrip Strip { get; }
@@ -109,7 +134,7 @@ public partial class CaptionConsole
 
     private void WatchLookLists()
     {
-        foreach (var list in new[] { LinesBox, ScoreSizeBox })
+        foreach (var list in LookLists)
         {
             list.PreviewMouseDown += (_, _) => _listByMouse = true;
             list.PreviewKeyDown += (_, _) => { if (!list.IsDropDownOpen) _listByMouse = false; };
@@ -153,7 +178,7 @@ public partial class CaptionConsole
     // The wheel over the steps or the typed box scrolls them; at their end (a low column) it scrolls the column.
     private void ColumnWheel(object sender, MouseWheelEventArgs e)
     {
-        if (DropDownOpen(LinesBox, ScoreSizeBox)) return; // an open list's own wheel
+        if (DropDownOpen(LookLists)) return; // an open list's own wheel
         for (var at = e.OriginalSource as DependencyObject; at != null && at != Body;
              at = at is Visual ? VisualTreeHelper.GetParent(at) : LogicalTreeHelper.GetParent(at))
         {
@@ -389,7 +414,7 @@ public partial class CaptionConsole
             ChipDetail.IsOpen = false;
             e.Handled = true;
         }
-        else if (e.Key == Key.Escape && !_editor.IsComposing && !e.IsRepeat && !DropDownOpen(LinesBox, ScoreSizeBox))
+        else if (e.Key == Key.Escape && !_editor.IsComposing && !e.IsRepeat && !DropDownOpen(LookLists))
         {
             _editor.HideCommand.Execute(null);
             e.Handled = true;

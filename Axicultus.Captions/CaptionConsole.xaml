@@ -496,12 +496,21 @@
                                 <ScaleTransform ScaleY="{Binding ScaleY}" />
                             </Image.RenderTransform>
                         </Image>
+                        <!-- (a094: out of the way while the look is tried with the test caption) -->
+                        <Grid x:Name="RealCaption">
                         <captions:CameraCaptionView x:Name="PreviewCaption" HorizontalAlignment="Center" VerticalAlignment="Bottom"
                                                     DataContext="{Binding Session}" Visibility="{Binding HasText, Converter={StaticResource Shown}}" />
                         <!-- Hidden: what showing it would put on air, dim; the session sends nothing meanwhile. -->
                         <captions:CameraCaptionView x:Name="HeldCaption" HorizontalAlignment="Center" VerticalAlignment="Bottom" Opacity="0.5"
                                                     DataContext="{Binding Held}"
                                                     Visibility="{Binding HasText, Converter={StaticResource Shown}, FallbackValue=Collapsed}" />
+                        </Grid>
+                        <!-- a094: the look tried with a test text of 1 to 3 lines: in this preview only, never sent. -->
+                        <captions:CameraCaptionView x:Name="TestCaption" HorizontalAlignment="Center" VerticalAlignment="Bottom" DataContext="{x:Null}" Visibility="Collapsed" />
+                        <Border x:Name="TestBadge" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="40" Padding="32,12" CornerRadius="10"
+                                Background="{DynamicResource Brush.Accent.Primary}" Visibility="Collapsed">
+                            <TextBlock Text="{loc:Text CaptionConsole.TestBadge}" FontSize="60" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text.Inverse}" />
+                        </Border>
                         <!-- Nothing goes out: hidden by the operator, or chosen on air while the output screen is off. -->
                         <Border x:Name="HiddenBadge" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="40" Padding="32,12" CornerRadius="10">
                             <Border.Style>
@@ -648,8 +657,11 @@
                             <ComboBoxItem Content="{loc:Text CaptionConsole.Large}" />
                         </ComboBox>
                     </StackPanel>
-                    <CheckBox x:Name="BoxCheck" Content="{loc:Text CaptionConsole.Box}" Click="BoxChanged" Margin="0,4,16,0" VerticalAlignment="Center"
-                              ToolTip="{loc:Text CaptionConsole.BoxTip}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,4,16,0">
+                        <TextBlock x:Name="TextSizeLabel" Text="{loc:Text CaptionConsole.TextSize}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <ComboBox x:Name="TextSizeBox" Width="80" AutomationProperties.LabeledBy="{Binding ElementName=TextSizeLabel}" ToolTip="{loc:Text CaptionConsole.TextSizeTip}"
+                                  ItemsSource="{x:Static captions:CaptionStyle.Sizes}" SelectedItem="{Binding Session.CaptionSize, Mode=TwoWay}" />
+                    </StackPanel>
                     <StackPanel x:Name="Swatches" Orientation="Horizontal" Margin="0,4,16,0">
                         <TextBlock Text="{loc:Text CaptionConsole.TextColor}" VerticalAlignment="Center" Margin="0,0,8,0" />
                         <Button Tag="#FFFFFF" Style="{StaticResource Swatch}" Click="PickColor" ToolTip="{loc:Text CaptionConsole.White}" AutomationProperties.Name="{loc:Text CaptionConsole.WhiteName}" />
@@ -659,7 +671,36 @@
                         <Button Tag="#000000" Style="{StaticResource Swatch}" Click="PickColor" ToolTip="{loc:Text CaptionConsole.Black}" AutomationProperties.Name="{loc:Text CaptionConsole.Black}" />
                         <Button Content="{loc:Text CaptionConsole.CustomColor}" Click="PickCustomColor" Margin="4,0,0,0" />
                     </StackPanel>
+                    <!-- a094: the box behind the text: on or off, its colour, how clear it is. -->
+                    <CheckBox x:Name="BoxCheck" Content="{loc:Text CaptionConsole.Box}" Click="BoxChanged" Margin="0,4,16,0" VerticalAlignment="Center"
+                              ToolTip="{loc:Text CaptionConsole.BoxTip}" />
+                    <StackPanel x:Name="BackSwatches" Orientation="Horizontal" Margin="0,4,16,0" IsEnabled="{Binding IsChecked, ElementName=BoxCheck}">
+                        <TextBlock Text="{loc:Text CaptionConsole.BackColor}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <Button Tag="#101010" Style="{StaticResource Swatch}" Click="PickBackColor" ToolTip="{loc:Text CaptionConsole.BackDark}" AutomationProperties.Name="{loc:Text CaptionConsole.BackDark}" />
+                        <Button Tag="#12284C" Style="{StaticResource Swatch}" Click="PickBackColor" ToolTip="{loc:Text CaptionConsole.Navy}" AutomationProperties.Name="{loc:Text CaptionConsole.Navy}" />
+                        <Button Tag="#4A1420" Style="{StaticResource Swatch}" Click="PickBackColor" ToolTip="{loc:Text CaptionConsole.Wine}" AutomationProperties.Name="{loc:Text CaptionConsole.Wine}" />
+                        <Button Tag="#FFFFFF" Style="{StaticResource Swatch}" Click="PickBackColor" ToolTip="{loc:Text CaptionConsole.WhiteName}" AutomationProperties.Name="{loc:Text CaptionConsole.BackWhite}" />
+                        <Button Content="{loc:Text CaptionConsole.CustomColor}" Click="PickCustomBackColor" Margin="4,0,0,0" AutomationProperties.Name="{loc:Text CaptionConsole.BackCustom}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,16,0" IsEnabled="{Binding IsChecked, ElementName=BoxCheck}">
+                        <TextBlock x:Name="ClearLabel" Text="{loc:Text CaptionConsole.Clear}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <ComboBox x:Name="ClearBox" Width="80" AutomationProperties.LabeledBy="{Binding ElementName=ClearLabel}" ToolTip="{loc:Text CaptionConsole.ClearTip}"
+                                  ItemsSource="{x:Static captions:CaptionStyle.Clears}" SelectedItem="{Binding Session.CaptionClear, Mode=TwoWay}" />
+                    </StackPanel>
                 </WrapPanel>
+                <!-- a094: the look tried in the preview over this, with a test text of so many lines (never sent). -->
+                <DockPanel Margin="0,6,0,0">
+                    <TextBlock x:Name="TestLabel" Text="{loc:Text CaptionConsole.Test}" Style="{StaticResource FieldLabel}" />
+                    <Border Style="{StaticResource SegmentTrack}" HorizontalAlignment="Left" ToolTip="{loc:Text CaptionConsole.TestTip}"
+                            AutomationProperties.LabeledBy="{Binding ElementName=TestLabel}">
+                        <UniformGrid Rows="1">
+                            <RadioButton x:Name="TestOff" Content="{loc:Text CaptionConsole.TestOff}" GroupName="Test" IsChecked="True" Checked="TestChanged" Style="{StaticResource Segment}" MinHeight="24" />
+                            <RadioButton x:Name="Test1" Content="{loc:Text CaptionConsole.Lines1}" GroupName="Test" Checked="TestChanged" Style="{StaticResource Segment}" MinHeight="24" />
+                            <RadioButton x:Name="Test2" Content="{loc:Text CaptionConsole.Lines2}" GroupName="Test" Checked="TestChanged" Style="{StaticResource Segment}" MinHeight="24" />
+                            <RadioButton x:Name="Test3" Content="{loc:Text CaptionConsole.Lines3}" GroupName="Test" Checked="TestChanged" Style="{StaticResource Segment}" MinHeight="24" />
+                        </UniformGrid>
+                    </Border>
+                </DockPanel>
                 </StackPanel>
             </StackPanel>
         </Grid>

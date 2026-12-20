@@ -12,9 +12,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Axicultus.Wpf.Captions;
 
-/// <summary>Image is a JPEG data URL of a score half shown instead of the text.</summary>
+/// <summary>Image is a JPEG data URL of a score half shown instead of the text. Back is the box's colour as CSS (#RRGGBBAA), Size the text size in %.</summary>
 public sealed record PublishedCaption(long Revision, string Text, string Color = CaptionStyle.DefaultColor, bool Box = true, string? Image = null, int Lines = 3,
-    double ScoreHeight = .22);
+    double ScoreHeight = .22, string Back = "#101010CC", int Size = 100);
 public sealed record CaptionTake(DateTimeOffset Time, string Text);
 /// <summary>
 /// The caption console's kept choices: look and destinations (Camera is the output screen's camera caption, Obs
@@ -24,11 +24,14 @@ public sealed record CaptionTake(DateTimeOffset Time, string Text);
 /// the monitor KeyMonitor (a Windows device name, null: none chosen; never on without one) in KeyColor (green or black), or the
 /// ATEM media pool (a068) through the keyer PoolKeyer (DSK 1 or USK 1) with the still slots PoolFirst-PoolLast (1-based),
 /// put on air by AUTO (PoolAuto) or CUT. LookOpen: the caption tab's "look" fold is open (a077; closed by default).
+/// BackColor and Clear: the box's colour and how clear it is in % (0: solid), Size: the text size in % of the usual one (5%
+/// of the screen's height); the caption area grows and shrinks with it (a094).
 /// </summary>
 public sealed record CaptionStyle(string Color = CaptionStyle.DefaultColor, bool Box = true, bool Camera = true, bool Obs = true, bool Sync = false, int Lines = 3,
     int Score = 1, string Display = CaptionStyle.AutoDisplay, double Preview = 0, bool Key = false, string? KeyMonitor = null,
     string KeyColor = CaptionStyle.GreenKey, string KeyMethod = CaptionStyle.ScreenMethod, string PoolKeyer = CaptionStyle.DownstreamKeyer,
-    int PoolFirst = 11, int PoolLast = 20, bool PoolAuto = false, bool LookOpen = false)
+    int PoolFirst = 11, int PoolLast = 20, bool PoolAuto = false, bool LookOpen = false,
+    string BackColor = CaptionStyle.DefaultBackColor, int Clear = 20, int Size = 100)
 {
     /// <summary>The ATEM destination's ways: the key screen (a053) and the media pool (a068).</summary>
     public const string ScreenMethod = "screen", PoolMethod = "pool";
@@ -39,8 +42,22 @@ public sealed record CaptionStyle(string Color = CaptionStyle.DefaultColor, bool
     public const string DefaultColor = "#FFFFFF";
     /// <summary>The key screen's colours: green for a chroma key (the default), black for a luma key.</summary>
     public const string GreenKey = "#00FF00", BlackKey = "#000000";
-    /// <summary>The dark box behind the text on the camera screen (the OBS page draws the same).</summary>
-    public const string BoxColor = "#CC101010";
+    /// <summary>The box behind the text unless another colour is chosen: dark.</summary>
+    public const string DefaultBackColor = "#101010";
+    /// <summary>The text sizes and the box's clearness to choose from, in %.</summary>
+    public static IReadOnlyList<int> Sizes { get; } = [.. Enumerable.Range(6, 15).Select(n => n * 10)];
+    public static IReadOnlyList<int> Clears { get; } = [.. Enumerable.Range(0, 11).Select(n => n * 10)];
+
+    /// <summary>The box behind the text, as clear as chosen (the camera screen and the OBS page); all clear without a box.</summary>
+    internal Color Background() => Box
+        ? (Color)ColorConverter.ConvertFromString(BackColor) with { A = (byte)Math.Round(255 * (100 - Clear) / 100d) }
+        : Colors.Transparent;
+
+    // The nearest of the choices (a value typed into the file), so the lists always show the one in use.
+    internal static int Nearest(IReadOnlyList<int> choices, int value) => choices.MinBy(choice => Math.Abs((long)choice - value));
+
+    private static string ParseColor(string? color, string otherwise) =>
+        color != null && System.Text.RegularExpressions.Regex.IsMatch(color, "^#[0-9A-Fa-f]{6}$") ? color.ToUpperInvariant() : otherwise;
     /// <summary>Display: auto (per slide, the score where its content picture shows staves, else the text), text, score, scoretext.</summary>
     public const string AutoDisplay = "auto";
     /// <summary>
@@ -50,10 +67,12 @@ public sealed record CaptionStyle(string Color = CaptionStyle.DefaultColor, bool
     /// </summary>
     public static CaptionStyle Parse(string? color, bool box, bool camera = true, bool obs = true, bool sync = false, int lines = 3, int score = 1,
         string? display = null, double preview = 0, bool key = false, string? keyMonitor = null, string? keyColor = null, string? keyMethod = null,
-        string? poolKeyer = null, int poolFirst = 11, int poolLast = 20, bool poolAuto = false, bool lookOpen = false) =>
-        new CaptionStyle(color != null && System.Text.RegularExpressions.Regex.IsMatch(color, "^#[0-9A-Fa-f]{6}$") ? color.ToUpperInvariant() : DefaultColor, box, camera, obs, sync,
+        string? poolKeyer = null, int poolFirst = 11, int poolLast = 20, bool poolAuto = false, bool lookOpen = false,
+        string? backColor = null, int clear = 20, int size = 100) =>
+        new CaptionStyle(ParseColor(color, DefaultColor), box, camera, obs, sync,
             Math.Clamp(lines, 1, 3), Math.Clamp(score, 0, 2), ParseDisplay(display), double.IsFinite(preview) && preview > 0 ? preview : 0,
-            KeyMethod: keyMethod ?? ScreenMethod, PoolKeyer: poolKeyer ?? DownstreamKeyer, PoolFirst: poolFirst, PoolLast: poolLast, PoolAuto: poolAuto, LookOpen: lookOpen)
+            KeyMethod: keyMethod ?? ScreenMethod, PoolKeyer: poolKeyer ?? DownstreamKeyer, PoolFirst: poolFirst, PoolLast: poolLast, PoolAuto: poolAuto, LookOpen: lookOpen,
+            BackColor: ParseColor(backColor, DefaultBackColor), Clear: Nearest(Clears, clear), Size: Nearest(Sizes, size))
             .WithKey(key, keyMonitor, keyColor);
 
     public static string ParseDisplay(string? display) => display is "text" or "score" or "scoretext" ? display : AutoDisplay;
@@ -111,7 +130,8 @@ public sealed class CaptionSession : ObservableObject, IDisposable
             if (stylePath != null && File.Exists(stylePath) &&
                 SettingsJson.Read<CaptionStyle>(File.ReadAllText(stylePath)) is { } saved)
                 Style = CaptionStyle.Parse(saved.Color, saved.Box, saved.Camera, saved.Obs, saved.Sync, saved.Lines, saved.Score, saved.Display, saved.Preview,
-                    saved.Key, saved.KeyMonitor, saved.KeyColor, saved.KeyMethod, saved.PoolKeyer, saved.PoolFirst, saved.PoolLast, saved.PoolAuto, saved.LookOpen);
+                    saved.Key, saved.KeyMonitor, saved.KeyColor, saved.KeyMethod, saved.PoolKeyer, saved.PoolFirst, saved.PoolLast, saved.PoolAuto, saved.LookOpen,
+                    saved.BackColor, saved.Clear, saved.Size);
         }
         // (an item that cannot be read is its default; a file that cannot be read at all, or any other failure, starts
         // with the default look; the file stays as it is until the look changes)
@@ -146,12 +166,12 @@ public sealed class CaptionSession : ObservableObject, IDisposable
     public Brush CaptionForeground => Look().Foreground;
     public Brush CaptionBackground => Look().Background;
     // The brushes of the current look, made once per look (one object until it changes, so the console sees no change).
-    private (string Color, bool Box, Brush? Foreground, Brush? Background) _look;
+    private (string Color, Color Back, Brush? Foreground, Brush? Background) _look;
     private (Brush Foreground, Brush Background) Look()
     {
-        if (_look.Foreground == null || _look.Color != Style.Color || _look.Box != Style.Box)
-            _look = (Style.Color, Style.Box, Frozen((Color)ColorConverter.ConvertFromString(Style.Color)),
-                Style.Box ? Frozen((Color)ColorConverter.ConvertFromString(CaptionStyle.BoxColor)) : Brushes.Transparent);
+        var back = Style.Background();
+        if (_look.Foreground == null || _look.Color != Style.Color || _look.Back != back)
+            _look = (Style.Color, back, Frozen((Color)ColorConverter.ConvertFromString(Style.Color)), Frozen(back));
         return (_look.Foreground!, _look.Background!);
     }
     private static Brush Frozen(Color color) { var brush = new SolidColorBrush(color); brush.Freeze(); return brush; }
@@ -171,6 +191,8 @@ public sealed class CaptionSession : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SyncShow));
         OnPropertyChanged(nameof(CaptionLines));
         OnPropertyChanged(nameof(ScoreSize));
+        OnPropertyChanged(nameof(CaptionSize));
+        OnPropertyChanged(nameof(CaptionClear));
         OnPropertyChanged(nameof(Display));
         OnPropertyChanged(nameof(HasAudienceText));
         try { if (_stylePath != null) File.WriteAllText(_stylePath, JsonSerializer.Serialize(style)); }
@@ -245,6 +267,20 @@ public sealed class CaptionSession : ObservableObject, IDisposable
     {
         get => Style.Score;
         set { value = Math.Clamp(value, 0, 2); if (value != Style.Score) SetStyle(Style with { Score = value }); }
+    }
+
+    /// <summary>The text size in % of the usual one; the caption area's height follows it.</summary>
+    public int CaptionSize
+    {
+        get => Style.Size;
+        set { value = CaptionStyle.Nearest(CaptionStyle.Sizes, value); if (value != Style.Size) SetStyle(Style with { Size = value }); }
+    }
+
+    /// <summary>How clear the box behind the text is in %: 0 solid, 100 not seen.</summary>
+    public int CaptionClear
+    {
+        get => Style.Clear;
+        set { value = CaptionStyle.Nearest(CaptionStyle.Clears, value); if (value != Style.Clear) SetStyle(Style with { Clear = value }); }
     }
 
     /// <summary>What a followed PPT sends: auto, text, score or scoretext (see <see cref="CaptionStyle.Display"/>).</summary>
@@ -498,9 +534,11 @@ public sealed class CaptionSession : ObservableObject, IDisposable
         bool onAir = _visible && !ScreenOff;
         var image = onAir ? _imageUrl : null;
         var rendered = !onAir ? "" : image == null ? _text : _imageWithText ? _imageCaption ?? _text : "";
-        if (Published.Text == rendered && Published.Image == image && Published.Color == Style.Color && Published.Box == Style.Box
-            && Published.Lines == Style.Lines && Published.ScoreHeight == CaptionStyle.ScoreHeight(Style.Score)) return;
-        Published = new(Published.Revision + 1, rendered, Style.Color, Style.Box, image, Style.Lines, CaptionStyle.ScoreHeight(Style.Score));
+        var back = Style.Background();
+        var next = new PublishedCaption(Published.Revision, rendered, Style.Color, Style.Box, image, Style.Lines, CaptionStyle.ScoreHeight(Style.Score),
+            $"#{back.R:X2}{back.G:X2}{back.B:X2}{back.A:X2}", Style.Size);
+        if (next == Published) return;
+        Published = next with { Revision = next.Revision + 1 };
         PublicImage = image == null ? null : _image;
         OnPropertyChanged(nameof(PublicImage));
         OnPropertyChanged(nameof(PublicText));

@@ -63,6 +63,22 @@
   <data name="Large" xml:space="preserve"><value>크게</value></data>
   <data name="Box" xml:space="preserve"><value>배경 상자</value></data>
   <data name="BoxTip" xml:space="preserve"><value>끄면 글자에 테두리 그림자만 넣습니다.</value></data>
+  <data name="TextSize" xml:space="preserve"><value>자막 크기(%)</value></data>
+  <data name="TextSizeTip" xml:space="preserve"><value>글자 크기. 자막 영역의 높이도 글자 크기에 맞춰 함께 커지고 작아집니다. 100이 기본입니다.</value></data>
+  <data name="TextSizeNow" xml:space="preserve"><value>크기 {0}%</value></data>
+  <data name="BackColor" xml:space="preserve"><value>배경색</value></data>
+  <data name="BackDark" xml:space="preserve"><value>검정 (기본)</value></data>
+  <data name="BackWhite" xml:space="preserve"><value>배경 흰색</value></data>
+  <data name="BackCustom" xml:space="preserve"><value>배경색 직접 선택…</value></data>
+  <data name="Navy" xml:space="preserve"><value>남색</value></data>
+  <data name="Wine" xml:space="preserve"><value>와인</value></data>
+  <data name="Clear" xml:space="preserve"><value>배경 투명도(%)</value></data>
+  <data name="ClearTip" xml:space="preserve"><value>0은 불투명, 100은 배경이 보이지 않습니다. 20이 기본입니다. ATEM 키 화면과 미디어 풀에서는 배경을 늘 불투명하게 그립니다(100이면 배경 없음).</value></data>
+  <data name="Test" xml:space="preserve"><value>시험 보기</value></data>
+  <data name="TestTip" xml:space="preserve"><value>시험 글로 1줄·2줄·3줄 자막의 모양을 위 미리보기에서만 봅니다. 화면으로 내보내지 않습니다.</value></data>
+  <data name="TestOff" xml:space="preserve"><value>끔</value></data>
+  <data name="TestBadge" xml:space="preserve"><value>시험 보기 · 내보내지 않습니다</value></data>
+  <data name="TestText" xml:space="preserve"><value>주님은 나의 목자시니 / 내게 부족함 없으리로다 / 푸른 풀밭에 누이시며</value></data>
   <data name="TextColor" xml:space="preserve"><value>글자색</value></data>
   <data name="White" xml:space="preserve"><value>흰색 (기본)</value></data>
   <data name="Yellow" xml:space="preserve"><value>노랑</value></data>

@@ -282,6 +282,7 @@ public partial class CaptionConsole
         LookToggle.IsChecked = style.LookOpen;
         LookRow.Visibility = style.LookOpen ? Visibility.Visible : Visibility.Collapsed;
         LookArrow.Text = style.LookOpen ? "▾" : "▸";
+        if (!style.LookOpen) EndTest();
         string color = Swatches.Children.OfType<Button>().FirstOrDefault(swatch => swatch.Tag is string tag && string.Equals(tag, style.Color, StringComparison.OrdinalIgnoreCase))
             is { } chosen ? AutomationProperties.GetName(chosen) : CaptionText.Get("CaptionConsole", "CustomColorName");
         // a087: first what the fold also holds now: the source, (following) what a deck sends and what Next turns, where it goes.
@@ -291,7 +292,8 @@ public partial class CaptionConsole
             .. screen ? new[] { $"{DisplayRadio().Content}", $"{(style.Sync ? ScreenStep : CaptionOnlyStep).Content}" } : [],
             to.Length > 0 ? string.Join(", ", to) : CaptionText.Get("CaptionConsole", "NoDestination")];
         LookSummary.Text = string.Join(" · ", [.. settings, CaptionText.Get("CaptionConsole", $"Lines{_captions.CaptionLines}"),
-            CaptionText.Get("CaptionConsole", _captions.ScoreSize switch { 0 => "Small", 2 => "Large", _ => "Medium" }), color,
+            CaptionText.Get("CaptionConsole", _captions.ScoreSize switch { 0 => "Small", 2 => "Large", _ => "Medium" }),
+            .. style.Size == 100 ? Array.Empty<string>() : [CaptionText.Format("CaptionConsole", "TextSizeNow", style.Size)], color,
             CaptionText.Get("CaptionConsole", style.Box ? "Box" : "NoBox")]);
         AutomationProperties.SetHelpText(LookToggle, LookSummary.Text);
     }

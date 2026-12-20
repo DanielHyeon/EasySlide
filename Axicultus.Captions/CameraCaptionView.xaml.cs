@@ -6,7 +6,8 @@ namespace Axicultus.Wpf.Captions;
 
 /// <summary>
 /// The camera lower third as the output screen shows it: 88% of the screen's width, 5% above its foot, text 5% of its
-/// height, a score row up to the chosen share of it. The caption console draws its previews with the same control.
+/// height times the chosen size (the area's height and margins follow it), a score row up to the chosen share of it. The
+/// caption console draws its previews with the same control.
 /// </summary>
 public partial class CameraCaptionView : Border
 {
@@ -21,9 +22,6 @@ public partial class CameraCaptionView : Border
         _screen = screen;
         Width = screen.Width * .88;
         Margin = new Thickness(0, 0, 0, screen.Height * .05);
-        _font = Math.Max(12, screen.Height * .05);
-        LowerThirdArea.Padding = new Thickness(_font * .55, _font * .15, _font * .55, _font * .15);
-        LowerThirdImage.Margin = new Thickness(0, 0, 0, _font * .3);
         Refit();
     }
 
@@ -36,7 +34,10 @@ public partial class CameraCaptionView : Border
 
     private void Refit()
     {
-        // Tags carry the caption's lines and score size.
+        // Tags carry the caption's lines, text size and score size.
+        _font = Math.Max(12, _screen.Height * .05 * (LowerThirdArea.Tag is int size ? size : 100) / 100);
+        LowerThirdArea.Padding = new Thickness(_font * .55, _font * .15, _font * .55, _font * .15);
+        LowerThirdImage.Margin = new Thickness(0, 0, 0, _font * .3);
         LowerThirdImage.MaxHeight = _screen.Height * CaptionStyle.ScoreHeight(LowerThirdImage.Tag is int score ? score : 1);
         double width = Width - LowerThirdArea.Padding.Left - LowerThirdArea.Padding.Right;
         var key = (LowerThirdText.Text ?? "", LowerThirdText.Tag is int lines ? lines : 3, width, _font, LowerThirdText.FontFamily);

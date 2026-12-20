@@ -133,7 +133,7 @@ public sealed class CaptionBroadcastServer : IDisposable
         <!doctype html><html lang="ko"><meta charset="utf-8"><style>
         html,body{margin:0;height:100%;overflow:hidden;background:transparent}
         body{display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
-        /* Fixed caption area (1-3 lines of 6.4vh, same as the camera screen); fit() shrinks long text instead of growing it. */
+        /* Caption area of 1-3 lines at the chosen text size (same as the camera screen); fit() sets it and shrinks long text to it. */
         #caption{box-sizing:border-box;width:88%;height:calc(19.2vh + 1.5vh);margin-bottom:5vh;padding:.75vh 2.75vh;border-radius:2vh;
           background:#101010cf;display:flex;align-items:center;justify-content:center}
         #caption.plain{background:transparent;text-shadow:0 0 .12em #000,0 0 .12em #000,.05em .05em .1em #000}
@@ -143,13 +143,15 @@ public sealed class CaptionBroadcastServer : IDisposable
         #score{display:none;max-width:92%;max-height:42vh;margin-bottom:4vh;border-radius:.3em}</style>
         <img id="score" alt=""><div id="caption" class="empty"><div id="text"></div></div><script>
         const caption=document.getElementById('caption'),text=document.getElementById('text'),score=document.getElementById('score');
-        let lines=3;
-        function fit(){const h=innerHeight;caption.style.height='calc('+(6.4*lines)+'vh + 1.5vh)';
-          const room=caption.clientHeight-h*.015;let s=h*.05;text.style.fontSize=s+'px';
-          while(text.offsetHeight>room+.5&&s>h*.0175){s*=.94;text.style.fontSize=s+'px'}
-          if(text.offsetHeight>room+.5)caption.style.height=(text.offsetHeight+h*.015)+'px'}
+        let lines=3,size=1;
+        function fit(){const base=innerHeight*.05*size,pad=base*.15;caption.style.padding=pad+'px '+base*.55+'px';
+          caption.style.height=(base*1.28*lines+2*pad)+'px';
+          const room=caption.clientHeight-2*pad;let s=base;text.style.fontSize=s+'px';
+          while(text.offsetHeight>room+.5&&s>base*.35){s*=.94;text.style.fontSize=s+'px'}
+          if(text.offsetHeight>room+.5)caption.style.height=(text.offsetHeight+2*pad)+'px'}
         function show(c){text.textContent=c.Text;text.style.color=c.Color;caption.className=(c.Text?'':'empty ')+(c.Box?'':'plain');
-          lines=Math.min(3,Math.max(1,c.Lines||3));
+          caption.style.background=c.Box&&c.Back||'';
+          lines=Math.min(3,Math.max(1,c.Lines||3));size=(c.Size||100)/100;
           if(c.Image){score.src=c.Image;score.style.display='block';score.style.marginBottom=c.Text?'1vh':'4vh';score.style.maxHeight=(100*(c.ScoreHeight||.22))+'vh'}
           else{score.removeAttribute('src');score.style.display='none'}
           if(c.Text)fit()}
