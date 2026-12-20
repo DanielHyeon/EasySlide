@@ -139,6 +139,39 @@ public class OwnScoreTrial
         File.WriteAllLines(Path.Combine(root, "out", "report.txt"), report);
     }
 
+    /// <summary>The lines and slides OwnScore plans by itself against those MuseScore settled on; pages under own-plan\.</summary>
+    [TrialFact]
+    public void PlanTheSongsByOurselves()
+    {
+        string root = Environment.GetEnvironmentVariable("AXICULTUS_SCORE_TRIAL")!;
+        var report = new List<string>();
+        foreach (string folder in Directory.GetDirectories(Path.Combine(root, "songs")))
+        {
+            var song = Load(folder);
+            string songOut = Path.Combine(root, "out", song.Name), output = Path.Combine(songOut, "own-plan");
+            if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
+            var (muse, museSize, seconds) = KeptPlan(Path.Combine(songOut, "musescore", "plan.json"));
+            foreach (int size in new[] { 17, 22, 26 })
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                string to = size == 17 ? output : Path.Combine(output, $"size-{size}");
+                var (plan, pages, used, warnings) = OwnScore.Fit(song.Unfolded, song.Drawn, size, 13, song.Numbers is not null, ScoreLyrics.DefaultWordGap, look: false, to);
+                double fitted = watch.Elapsed.TotalSeconds;
+                var lyrics = ScoreLyrics.Draw(pages.Pngs, pages.Svgs, ScoreLyrics.Texts(song.Drawn), used, "", ScoreLyrics.DefaultWordPull, null);
+                Assert.NotNull(lyrics);
+                Assert.Empty(pages.TooWide);
+                Assert.Empty(pages.TooTall);
+                string spacing = string.Join(" ", pages.Spacing.Order().Take(4).Select(f => f.ToString("0")));
+                report.Add($"{song.Name} at {size}: drawn at {used}, {plan.Lines.Count} lines on {plan.Slides} slides, {fitted:0.00} s; tightest lines {spacing}; {string.Join(" / ", warnings)}");
+                if (size != 17) continue;
+                report.Add($"  MuseScore: size {museSize}, {muse.Lines.Count} lines on {muse.Slides} slides, {seconds:0.0} s");
+                foreach (var l in plan.Lines.Where(l => !muse.Lines.Any(m => m.Start == l.Start && m.Slide == l.Slide))) report.Add($"  only ours: slide {l.Slide} {l.Start}: {l.Text}");
+                foreach (var l in muse.Lines.Where(l => !plan.Lines.Any(m => m.Start == l.Start && m.Slide == l.Slide))) report.Add($"  only MuseScore: slide {l.Slide} {l.Start}: {l.Text}");
+            }
+        }
+        File.WriteAllLines(Path.Combine(root, "out", "report-plan.txt"), report);
+    }
+
     // Four slides a sheet: MuseScore's on the left, ours on the right.
     private static void Sheets(string muse, string own, int slides, string folder) => ScoreLyrics.OnSta(() =>
     {

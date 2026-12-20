@@ -53,6 +53,56 @@ public class OwnScoreTests
         foreach (var (a, b) in chords.Zip(chords.Skip(1))) Assert.True(a.Right < b.Left, $"{a} {b}");
     }
 
+    // Fits with no plan given; the words are marked, the phrase ends as written in text ("/").
+    private static (SlidePlan Plan, OwnPages Pages, int Size, List<string> Warnings) Fit(TempFolder folder, string xml, int size, int minSize)
+    {
+        var unfolded = ScoreUnfold.Unfold(Scores.Parse(xml));
+        return OwnScore.Fit(unfolded, MusicXmlScore.Parse(unfolded.Document), size, minSize, numbered: false, ScoreLyrics.DefaultWordGap, look: false, folder.Path);
+    }
+
+    [Fact]
+    public void TheLinesAndSlidesArePlannedWithoutAPlanGiven()
+    {
+        using var folder = new TempFolder();
+        string[] bars = [.. Enumerable.Repeat("C4:q E4:q G4:q B4:q", 6)];
+        var fit = Fit(folder, Scores.Words(Scores.Xml("4/4", bars), "주를찬양 합니다요/ 주를찬양 합니다요/ 주를찬양 합니다요"), 17, 13);
+        Assert.Equal([0, 2, 4], fit.Plan.LineStarts.Select(s => s.Bar));
+        Assert.Equal([1, 1, 2], fit.Plan.Lines.Select(l => l.Slide));
+        Assert.Equal(2, fit.Pages.Svgs.Length);
+        Assert.Equal(17, fit.Size);
+        Assert.Empty(fit.Warnings);
+    }
+
+    [Fact]
+    public void ALineTooWideIsSplitBetweenWordsAndOneWordTooWideLowersTheSize()
+    {
+        using var folder = new TempFolder();
+        string bar = string.Join(" ", Enumerable.Repeat("C4:e", 10));
+        // At 30 points ten syllables are wider than the staff, though not by the plan's own estimate.
+        var split = Fit(folder, Scores.Words(Scores.Xml("5/4", bar, bar), "주를찬양해 우리다함께/ 주를찬양해 우리다함께"), 30, 30);
+        Assert.Equal(["주를찬양해", "우리다함께", "주를찬양해", "우리다함께"], split.Plan.Lines.Select(l => l.Text));
+        Assert.Contains(split.Warnings, w => w.Contains("wider than one line"));
+        Assert.Empty(split.Pages.TooWide);
+
+        string word = Scores.Words(Scores.Xml("5/4", bar, bar), "주를찬양해우리다함께/ 주를찬양해 우리다함께");
+        var smaller = Fit(folder, word, 30, 13);
+        Assert.InRange(smaller.Size, 13, 29);
+        Assert.Empty(smaller.Pages.TooWide);
+        Assert.Contains(smaller.Warnings, w => w.Contains("not at scoreLyricSize 30"));
+        var refused = Assert.Throws<ModelContextProtocol.McpException>(() => Fit(folder, word, 30, smaller.Size + 1));
+        Assert.Contains("주를찬양해우리다함께", refused.Message);
+    }
+
+    [Fact]
+    public void OfTwoLinesTooTallForASlideTheSecondStartsTheNext()
+    {
+        using var folder = new TempFolder();
+        string xml = Scores.Words(Scores.Xml("4/4", "C3:q E7:q C3:q E7:q", "C3:q E7:q C3:q E7:q"), "주를찬양/ 주를찬양");
+        var fit = Fit(folder, xml, 17, 17);
+        Assert.Equal([1, 2], fit.Plan.Lines.Select(l => l.Slide));
+        Assert.Contains(fit.Warnings, w => w.Contains("taller than a page"));
+    }
+
     [Fact]
     public void ALineTooFullIsNamedAndWhatItCannotDrawIsRefused()
     {

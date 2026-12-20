@@ -271,9 +271,9 @@ public static class ScoreDeck
     /// <summary>How much room past the setting a word start is given each time (em), so the layouts converge.</summary>
     private const double WordGapMarginEm = 0.02;
 
-    private const string WideRemedy = "mark a phrase end (<end-line/> in the <lyric> of a word's last syllable) inside this line where the picture " +
+    internal const string WideRemedy = "mark a phrase end (<end-line/> in the <lyric> of a word's last syllable) inside this line where the picture " +
         "allows a break, so it is drawn as two lines; if the line is one long word, check its syllabic marks (begin, middle, end) against the picture.";
-    private const string TallRemedy = "check the line's notes (octaves, ledger lines) and chord symbols against the picture: a line that reaches far " +
+    internal const string TallRemedy = "check the line's notes (octaves, ledger lines) and chord symbols against the picture: a line that reaches far " +
         "above or below the staff is taller.";
 
     /// <summary>The plan MuseScore draws as planned, its layout, the lyric size and the warnings about what was changed.
@@ -475,9 +475,9 @@ public static class ScoreDeck
         }
     }
 
-    // (FitAsync's answer) What the answer says about the lines split, the slides left with one line and the size lowered.
-    private static List<string> Changes(SlidePlan plan, IReadOnlyDictionary<Spot, (string Named, Spot? End)> splitFrom, IReadOnlySet<Spot> newSlide,
-        IReadOnlyList<string> folded, bool title, int size, int lyricSize, int minSize, IReadOnlyList<string> lowered)
+    // What the answer says about the lines split, the slides left with one line and the size lowered; by: what drew them.
+    internal static List<string> Changes(SlidePlan plan, IReadOnlyDictionary<Spot, (string Named, Spot? End)> splitFrom, IReadOnlySet<Spot> newSlide,
+        IReadOnlyList<string> folded, bool title, int size, int lyricSize, int minSize, IReadOnlyList<string> lowered, string by = "MuseScore")
     {
         var result = new List<string>();
         foreach (var (key, (named, end)) in splitFrom.OrderBy(kv => kv.Key.Bar).ThenBy(kv => (double)kv.Key.Offset.N / kv.Key.Offset.D))
@@ -486,7 +486,7 @@ public static class ScoreDeck
                 .Where(i => Compare(plan.Lines[i].Start, key) >= 0 && (end is not { } e || Compare(plan.Lines[i].Start, e) < 0)).ToList();
             if (parts.Count < 2) continue;
             var slides = parts.Select(i => plan.Lines[i].Slide).Distinct().ToList();
-            result.Add($"MuseScore drew the line {named} wider than one line: it is split where no word is cut (a word boundary or a barline " +
+            result.Add($"{by} drew the line {named} wider than one line: it is split where no word is cut (a word boundary or a barline " +
                 $"between rests) into {string.Join(" | ", parts.Select(i => $"\"{plan.Lines[i].Text}\""))}, on slide{(slides.Count > 1 ? "s" : "")} {string.Join(", ", slides)}.");
         }
         foreach (var start in newSlide.OrderBy(s => s.Bar).ThenBy(s => (double)s.Offset.N / s.Offset.D))
@@ -494,7 +494,7 @@ public static class ScoreDeck
             int i = Enumerable.Range(0, plan.Lines.Count).FirstOrDefault(k => plan.Lines[k].Start == start, -1);
             if (i < 1 || plan.Lines.Count(x => x.Slide == plan.Lines[i - 1].Slide) != 1) continue;
             int slide = plan.Lines[i - 1].Slide;
-            result.Add($"slide {slide} holds one line, {Named(plan, i - 1, folded)}: with the next line, {Named(plan, i, folded)}, MuseScore drew the " +
+            result.Add($"slide {slide} holds one line, {Named(plan, i - 1, folded)}: with the next line, {Named(plan, i, folded)}, {by} drew the " +
                 $"slide taller than a page at lyric size {size}{(slide == 1 && title ? " (the first slide also holds the song's title)" : "")}.");
         }
         if (size < lyricSize)
@@ -502,7 +502,7 @@ public static class ScoreDeck
         return result;
     }
 
-    private static int Compare(Spot a, Spot b) => a.Bar != b.Bar ? a.Bar.CompareTo(b.Bar) : a.Offset < b.Offset ? -1 : b.Offset < a.Offset ? 1 : 0;
+    internal static int Compare(Spot a, Spot b) => a.Bar != b.Bar ? a.Bar.CompareTo(b.Bar) : a.Offset < b.Offset ? -1 : b.Offset < a.Offset ? 1 : 0;
 
     /// <summary>Where a layout differs from its plan, from where MuseScore put the syllables of each line: a slide whose
     /// syllables lie on more than one page or that has more systems than lines. More systems: the lines whose syllables lie

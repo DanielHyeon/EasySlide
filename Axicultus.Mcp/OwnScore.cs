@@ -8,10 +8,14 @@ namespace Axicultus.Mcp;
 /// <summary>What <see cref="OwnScore.Draw"/> made: an SVG and a PNG per slide (named as MuseScore's, so the code that draws
 /// the bold lyrics, the looks and the verse numbers reads them as it reads MuseScore's), the title's points, the lines
 /// wider than the staff, the slides too tall, and the marks of the MusicXML it does not draw.</summary>
-internal sealed record OwnPages(string[] Svgs, string[] Pngs, int? TitleSize, IReadOnlyList<int> TooWide, IReadOnlyList<int> TooTall, IReadOnlyList<string> NotDrawn);
+internal sealed record OwnPages(string[] Svgs, string[] Pngs, int? TitleSize, IReadOnlyList<int> TooWide, IReadOnlyList<int> TooTall, IReadOnlyList<string> NotDrawn)
+{
+    /// <summary>How loosely each line is spaced: the width a quarter note takes at least, in tenths (a note head is 12).</summary>
+    public IReadOnlyList<double> Spacing { get; init; } = [];
+}
 
 /// <summary>Trial (a095): the projection pages drawn without MuseScore, one melody line with lyrics and chord symbols, from
-/// the plan of <see cref="ScoreLayout"/>. Nothing calls it but the tests. Written from the usual engraving rules and the
+/// the plan of <see cref="ScoreLayout"/>, fitted by itself (<see cref="Fit"/>) or given (<see cref="Draw"/>). Nothing calls it but the tests. Written from the usual engraving rules and the
 /// SMuFL font Bravura (OFL); no code of MuseScore (GPL) is used.</summary>
 /// <remarks>
 /// Lengths are tenths of the projection page (727 x 409, 10 to a staff space). Every syllable is centred under its note's
@@ -29,6 +33,10 @@ internal static class OwnScore
 
     /// <summary>How much wider a note twice as long is.</summary>
     private const double LengthGrowth = 1.25;
+
+    /// <summary>The least width of a quarter note (tenths) in a line that can be split instead: narrower, the notes and the
+    /// words crowd. The narrowest line MuseScore kept whole in the eight songs of the trial has 35.</summary>
+    private const double MinSpacing = 34;
 
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
     private static readonly Lazy<GlyphTypeface> Music = new(() => new(new Uri(Path.Combine(AppContext.BaseDirectory, "Bravura.otf"))));
@@ -99,7 +107,9 @@ internal static class OwnScore
         public double EndSigns => NextKey is null && NextTime is null ? 0 : 6 + SignsWidth(NextKey ?? 0, NextTime);
         public List<Measure> Bars = [];
         public List<Shape> Shapes = [];
-        public bool TooWide;
+        public bool TooWide, WordGapGivenUp;
+        /// <summary>The factor the line was spaced with (0: every note as near the next as it can be).</summary>
+        public double Factor;
         public double Top => Shapes.Min(s => s.Box.Top);
         public double Bottom => Shapes.Max(s => s.Box.Bottom);
     }
@@ -109,59 +119,142 @@ internal static class OwnScore
     /// PNG and marked in the SVG for <see cref="ScoreLook.Paint"/>. The lyrics are only in the SVG (in the regular face) for
     /// <see cref="ScoreLyrics.Draw"/>.</summary>
     public static OwnPages Draw(UnfoldedScore unfolded, MusicXmlScore drawn, SlidePlan plan, int lyricSize, bool numbered, int wordGap, bool look, string folder) =>
-        ScoreLyrics.OnSta(() =>
+        ScoreLyrics.OnSta(() => Write(LayOut(unfolded, drawn, plan, lyricSize, numbered, wordGap, plan.LineStarts.ToHashSet()), look, folder));
+
+    /// <summary>Plans the lines and slides without MuseScore and draws them. The plan is <see cref="ScoreLayout.Plan"/>'s;
+    /// it is laid out, measured, and only what does not fit is changed, as <see cref="ScoreDeck.FitAsync"/> does: a line
+    /// wider than the staff, or crowded (<see cref="MinSpacing"/>), is split where no word is cut; of a slide too tall for
+    /// its two lines the second starts the next slide; only where neither can be done is the lyric size lowered, a point at
+    /// a time down to minSize, and the plan made anew at that size. Below minSize nothing is drawn and the refusal names the
+    /// line. A line that cannot be split may be crowded; as the last thing before a smaller size it gives up the room
+    /// between words (wordGap), and is named.</summary>
+    public static (SlidePlan Plan, OwnPages Pages, int Size, List<string> Warnings) Fit(UnfoldedScore unfolded, MusicXmlScore drawn, int lyricSize, int minSize,
+        bool numbered, int wordGap, bool look, string folder) => ScoreLyrics.OnSta(() =>
+    {
+        var lowered = new List<string>();
+        for (int size = lyricSize; ; size--)
         {
-            var notDrawn = new SortedSet<string>();
-            var lines = Read(ScoreDeck.ProjectionCopy(unfolded.Document, plan, lyricSize), notDrawn);
-            var rooms = numbered ? ScoreDeck.NumberRooms(unfolded, plan, drawn.Measures) : [];
-            // Where words start is taken from the score before its copy: the copy writes Hangul syllables as single.
-            var texts = ScoreLyrics.Texts(drawn);
-            int syllable = 0;
-            foreach (var column in lines.SelectMany(l => l.Bars).SelectMany(b => b.Columns).Where(c => c.Note?.Lyric is not null))
+            var pieces = new Dictionary<Spot, int>();
+            var newSlide = new HashSet<Spot>();
+            var tight = new HashSet<Spot>();
+            var splitFrom = new Dictionary<Spot, (string Named, Spot? End)>();
+            SlidePlan Plan() => ScoreLayout.Plan(drawn.Measures, unfolded.VerseStarts, size, fixes: new PlanFixes(pieces, newSlide), numbered: numbered);
+            (string Problem, string Remedy)? stuck = null;
+            // Each round splits a line, moves one to a new slide or lets a line be crowded, so the rounds end.
+            while (stuck is null)
             {
-                column.Note!.StartsWord = texts[syllable].StartsWord;
-                column.Room = rooms.GetValueOrDefault(syllable++) * 10;
-            }
-            double em = lyricSize * ScoreLyrics.TenthsPerPoint;
-            for (int i = 0; i < lines.Count; i++)
-            {
-                Space(lines[i], em, wordGap / 100.0);
-                Engrave(lines[i], em);
-            }
-            Directory.CreateDirectory(folder);
-            var root = unfolded.Document.Root!;
-            string? title = (root.Element("work")?.Element("work-title") ?? root.Element("movement-title"))?.Value.Trim();
-            var credits = root.Elements("identification").Elements("creator").Select(c => ((string?)c.Attribute("type") ?? "", c.Value.Trim())).ToList();
-            int? titleSize = null;
-            var tall = new List<int>();
-            var svgs = new List<string>();
-            var pngs = new List<string>();
-            foreach (var slide in lines.GroupBy(l => l.Slide))
-            {
-                var onSlide = slide.ToList();
-                var head = new List<Shape>();
-                double[]? tops;
-                if (slide.Key == 1 && (!string.IsNullOrEmpty(title) || credits.Count > 0))
-                    for (int size = ScoreDeck.TitlePoints; ; size = Math.Max(ScoreDeck.MuseScoreTitlePoints, size - ScoreDeck.TitleStep))
+                var plan = Plan();
+                var laid = LayOut(unfolded, drawn, plan, size, numbered, wordGap, tight);
+                if (laid.Lines.Count != plan.Lines.Count)
+                    throw new NotSupportedException($"The plan has {plan.Lines.Count} lines and the drawn copy {laid.Lines.Count}: a score that starts with a pass without notes is not drawn by the trial.");
+                string Where(int l) => $"slide {plan.Lines[l].Slide}, {ScoreDeck.Named(plan, l, unfolded.FoldedBars)}";
+                var wide = laid.Lines.Where(l => l.TooWide).Select(l => l.Index - 1).ToList();
+                foreach (int l in wide)
+                {
+                    var start = plan.Lines[l].Start;
+                    // A piece of a line split before is split again from where that line starts.
+                    var key = splitFrom.Keys.FirstOrDefault(k => ScoreDeck.Compare(k, start) <= 0 && (splitFrom[k].End is not { } end || ScoreDeck.Compare(start, end) < 0), start);
+                    int before = pieces.GetValueOrDefault(key, 1);
+                    pieces[key] = before + 1;
+                    if (!Plan().Unsplit.Contains(key))
                     {
-                        head = Title(title, credits, size);
-                        tops = Place(onSlide, head);
-                        titleSize = size;
-                        if (tops is not null || size == ScoreDeck.MuseScoreTitlePoints) break;
+                        splitFrom.TryAdd(key, (ScoreDeck.Named(plan, l, unfolded.FoldedBars), l + 1 < plan.Lines.Count ? plan.Lines[l + 1].Start : null));
+                        continue;
                     }
-                else tops = Place(onSlide, head);
-                if (tops is null) tall.Add(slide.Key);
-                tops ??= [.. onSlide.Select((_, i) => FirstTop + i * NextTop)];
-                var shapes = head.Select(s => (s, 0.0)).Concat(onSlide.SelectMany((l, i) => l.Shapes.Select(s => (s, tops[i])))).ToList();
-                string name = Path.Combine(folder, $"slide-{slide.Key}");
-                Svg(shapes, name + ".svg", look);
-                Png(shapes, name + ".png", look);
-                svgs.Add(name + ".svg");
-                pngs.Add(name + ".png");
+                    if (before > 1) pieces[key] = before; else pieces.Remove(key);
+                    if (tight.Add(start)) continue;
+                    stuck ??= ($"the line on {Where(l)} is wider than the staff, and it has no word boundary left to split at", ScoreDeck.WideRemedy);
+                }
+                if (wide.Count > 0) continue; // a line too wide has no places yet to tell its slide's height from
+                foreach (var slide in laid.Slides.Where(s => s.TooTall))
+                {
+                    var lines = Enumerable.Range(0, plan.Lines.Count).Where(l => plan.Lines[l].Slide == slide.Number).ToList();
+                    if (lines.Count > 1) newSlide.Add(plan.Lines[lines[1]].Start);
+                    else stuck ??= ($"{Where(lines[0])} is taller than a slide, even as the slide's only line", ScoreDeck.TallRemedy);
+                }
+                if (stuck is not null || laid.Slides.Any(s => s.TooTall)) continue;
+
+                var root = unfolded.Document.Root!;
+                var warnings = new List<string>();
+                if (laid.TitleSize < ScoreDeck.TitlePoints)
+                    warnings.Add($"The song's title is drawn at {laid.TitleSize} points, not {ScoreDeck.TitlePoints}: larger, slide 1 would not hold its lines.");
+                warnings.AddRange(ScoreDeck.Changes(plan, splitFrom, newSlide, unfolded.FoldedBars,
+                    laid.TitleSize is not null || root.Element("identification")?.Element("creator") is not null, size, lyricSize, minSize, lowered, "Axicultus"));
+                foreach (int l in laid.Lines.Where(l => l.WordGapGivenUp).Select(l => l.Index - 1))
+                    warnings.Add($"Between words on {Where(l)} the space is under scoreWordGap {wordGap}: the line cannot be split and does not fit with that room.");
+                return (plan, Write(laid, look, folder), size, warnings);
             }
-            return new OwnPages([.. svgs], [.. pngs], string.IsNullOrEmpty(title) ? null : titleSize,
-                [.. lines.Where(l => l.TooWide).Select(l => l.Index)], tall, [.. notDrawn]);
-        });
+            if (size <= minSize)
+                throw new ModelContextProtocol.McpException($"At lyric size {size}{(size < lyricSize ? $" (lowered from scoreLyricSize {lyricSize}: {string.Join("; ", lowered)})" : "")}, " +
+                    $"{stuck.Value.Problem}; scoreLyricSizeMin is {minSize}. What the caller can do: {stuck.Value.Remedy} Nothing was made.");
+            lowered.Add($"at size {size}, {stuck.Value.Problem}");
+        }
+    });
+
+    /// <summary>A plan laid out but not drawn: its lines, each slide's title and credits and where its staves stand.</summary>
+    private sealed record Laid(List<Line> Lines, List<(int Number, List<Line> Lines, List<Shape> Head, double[] Tops, bool TooTall)> Slides, int? TitleSize, IReadOnlyCollection<string> NotDrawn);
+
+    // tight: the lines (by their starts) that may be crowded.
+    private static Laid LayOut(UnfoldedScore unfolded, MusicXmlScore drawn, SlidePlan plan, int lyricSize, bool numbered, int wordGap, IReadOnlySet<Spot> tight)
+    {
+        var notDrawn = new SortedSet<string>();
+        var lines = Read(ScoreDeck.ProjectionCopy(unfolded.Document, plan, lyricSize), notDrawn);
+        var rooms = numbered ? ScoreDeck.NumberRooms(unfolded, plan, drawn.Measures) : [];
+        // Where words start is taken from the score before its copy: the copy writes Hangul syllables as single.
+        var texts = ScoreLyrics.Texts(drawn);
+        int syllable = 0;
+        foreach (var column in lines.SelectMany(l => l.Bars).SelectMany(b => b.Columns).Where(c => c.Note?.Lyric is not null))
+        {
+            column.Note!.StartsWord = texts[syllable].StartsWord;
+            column.Room = rooms.GetValueOrDefault(syllable++) * 10;
+        }
+        double em = lyricSize * ScoreLyrics.TenthsPerPoint;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            Space(lines[i], em, wordGap / 100.0, i < plan.Lines.Count && tight.Contains(plan.Lines[i].Start));
+            Engrave(lines[i], em);
+        }
+        var root = unfolded.Document.Root!;
+        string? title = (root.Element("work")?.Element("work-title") ?? root.Element("movement-title"))?.Value.Trim();
+        var credits = root.Elements("identification").Elements("creator").Select(c => ((string?)c.Attribute("type") ?? "", c.Value.Trim())).ToList();
+        int? titleSize = null;
+        var slides = new List<(int, List<Line>, List<Shape>, double[], bool)>();
+        foreach (var slide in lines.GroupBy(l => l.Slide))
+        {
+            var onSlide = slide.ToList();
+            var head = new List<Shape>();
+            double[]? tops;
+            if (slide.Key == 1 && (!string.IsNullOrEmpty(title) || credits.Count > 0))
+                for (int size = ScoreDeck.TitlePoints; ; size = Math.Max(ScoreDeck.MuseScoreTitlePoints, size - ScoreDeck.TitleStep))
+                {
+                    head = Title(title, credits, size);
+                    tops = Place(onSlide, head);
+                    titleSize = size;
+                    if (tops is not null || size == ScoreDeck.MuseScoreTitlePoints) break;
+                }
+            else tops = Place(onSlide, head);
+            slides.Add((slide.Key, onSlide, head, tops ?? [.. onSlide.Select((_, i) => FirstTop + i * NextTop)], tops is null));
+        }
+        return new Laid(lines, slides, string.IsNullOrEmpty(title) ? null : titleSize, notDrawn);
+    }
+
+    private static OwnPages Write(Laid laid, bool look, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var svgs = new List<string>();
+        var pngs = new List<string>();
+        foreach (var (number, lines, head, tops, _) in laid.Slides)
+        {
+            var shapes = head.Select(s => (s, 0.0)).Concat(lines.SelectMany((l, i) => l.Shapes.Select(s => (s, tops[i])))).ToList();
+            string name = Path.Combine(folder, $"slide-{number}");
+            Svg(shapes, name + ".svg", look);
+            Png(shapes, name + ".png", look);
+            svgs.Add(name + ".svg");
+            pngs.Add(name + ".png");
+        }
+        return new OwnPages([.. svgs], [.. pngs], laid.TitleSize, [.. laid.Lines.Where(l => l.TooWide).Select(l => l.Index)],
+            [.. laid.Slides.Where(s => s.TooTall).Select(s => s.Number)], [.. laid.NotDrawn]) { Spacing = [.. laid.Lines.Select(l => l.Factor)] };
+    }
 
     // ---- The drawn copy of the score read into lines.
 
@@ -337,29 +430,33 @@ internal static class OwnScore
 
     private static double EndWidth(string style) => style switch { "light-heavy" => 11, "light-light" => 6, _ => Bar };
 
-    private static void Space(Line line, double em, double wordGap)
+    private static void Space(Line line, double em, double wordGap, bool tight)
     {
         var columns = line.Bars.SelectMany(b => b.Columns).ToList();
         var first = line.Bars[0];
         double start = 40 + SignsWidth(line.Key, first.Time) + 14;
 
         // The room two neighbouring syllables, or chord symbols, need between their centres.
-        var rods = new List<(Column From, Column To, double Least)>();
-        Column? before = null;
-        foreach (var column in columns.Where(c => c.Note?.Lyric is not null))
+        ILookup<Column, (Column From, Column To, double Least)> Rods(double wordGap)
         {
-            if (before is not null)
-                rods.Add((before, column, (ScoreLyrics.Width(before.Note!.Lyric!) + ScoreLyrics.Width(column.Note!.Lyric!)) / 2 * em
-                    + (column.Note.StartsWord ? Math.Max(wordGap + 0.02, ScoreLyrics.GapEm) : ScoreLyrics.GapEm) * em));
-            before = column;
+            var rods = new List<(Column From, Column To, double Least)>();
+            Column? before = null;
+            foreach (var column in columns.Where(c => c.Note?.Lyric is not null))
+            {
+                if (before is not null)
+                    rods.Add((before, column, (ScoreLyrics.Width(before.Note!.Lyric!) + ScoreLyrics.Width(column.Note!.Lyric!)) / 2 * em
+                        + (column.Note.StartsWord ? Math.Max(wordGap + 0.02, ScoreLyrics.GapEm) : ScoreLyrics.GapEm) * em));
+                before = column;
+            }
+            before = null;
+            foreach (var column in columns.Where(c => c.Chord is not null))
+            {
+                if (before is not null) rods.Add((before, column, (ChordWidth(before.Chord!) + ChordWidth(column.Chord!)) / 2 + ScoreDeck.ChordGapEm * ChordEm));
+                before = column;
+            }
+            return rods.ToLookup(r => r.To);
         }
-        before = null;
-        foreach (var column in columns.Where(c => c.Chord is not null))
-        {
-            if (before is not null) rods.Add((before, column, (ChordWidth(before.Chord!) + ChordWidth(column.Chord!)) / 2 + ScoreDeck.ChordGapEm * ChordEm));
-            before = column;
-        }
-        var into = rods.ToLookup(r => r.To);
+        var into = Rods(wordGap);
 
         double Lay(double factor)
         {
@@ -393,11 +490,18 @@ internal static class OwnScore
             return at;
         }
         double width = StaffWidth - line.EndSigns;
-        if (Lay(0) > width + 0.01) { line.TooWide = true; return; }
+        bool Fits() => Lay(tight ? 0 : MinSpacing) <= width + 0.01;
+        if (!Fits())
+        {
+            if (tight) into = Rods(0);
+            line.WordGapGivenUp = tight && Fits();
+            line.TooWide = !line.WordGapGivenUp;
+            if (line.TooWide) return;
+        }
         double low = 0, high = StaffWidth;
         for (int i = 0; i < 40; i++)
             if (Lay((low + high) / 2) > width) high = (low + high) / 2; else low = (low + high) / 2;
-        Lay(low);
+        Lay(line.Factor = low);
         line.Bars[^1].EndX = width - EndWidth(line.Bars[^1].End);
     }
 
