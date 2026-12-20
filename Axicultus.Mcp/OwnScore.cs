@@ -12,23 +12,26 @@ internal sealed record OwnPages(string[] Svgs, string[] Pngs, int? TitleSize, IR
 {
     /// <summary>How loosely each line is spaced: the width a quarter note takes at least, in tenths (a note head is 12).</summary>
     public IReadOnlyList<double> Spacing { get; init; } = [];
+    public string? Title { get; init; }
 }
 
-/// <summary>Trial (a095): the projection pages drawn without MuseScore, one melody line with lyrics and chord symbols, from
-/// the plan of <see cref="ScoreLayout"/>, fitted by itself (<see cref="Fit"/>) or given (<see cref="Draw"/>). Nothing calls it but the tests. Written from the usual engraving rules and the
+/// <summary>The projection pages drawn without MuseScore, one melody line with lyrics and chord symbols, from
+/// the plan of <see cref="ScoreLayout"/>, fitted by itself (<see cref="Fit"/>) or given (<see cref="Draw"/>). Used with setting
+/// scoreEngine axicultus (<see cref="ScoreDeck.OwnEngine"/>). Written from the usual engraving rules and the
 /// SMuFL font Bravura (OFL); no code of MuseScore (GPL) is used.</summary>
 /// <remarks>
 /// Lengths are tenths of the projection page (727 x 409, 10 to a staff space). Every syllable is centred under its note's
 /// head. A line fills the staff: each note takes a width that grows with its length, times one factor for the line, but
 /// never less than its signs, its syllable and its chord symbol need; the factor is found by halving.
-/// shortcut: one voice, treble clef, no chords, grace notes, articulations or hyphens: refused or named in NotDrawn;
-/// add them when a song needs them, before this takes MuseScore's place.
+/// shortcut: one voice, treble clef, no chords, grace notes, articulations or hyphens: <see cref="Fit"/> refuses what it
+/// would leave out or draw wrong, and MuseScore draws that score; add them when songs often need them.
 /// </remarks>
 internal static class OwnScore
 {
     private const double PageWidth = 727, PageHeight = 409, Left = 30, Right = 697, StaffWidth = Right - Left;
     private const double StaffLine = 1.1, Stem = 1.1, Ledger = 1.6, Bar = 1.8, Beam = 5, BeamStep = 7.5, Head = 11.8;
     private const double ChordEm = 18, TenthsPerTextPoint = 25.4 / 72 / ScoreLyrics.MillimetersPerTenth;
+    private const string CommonTime = "\uE08A", CutTime = "\uE08B";
     private const int PixelWidth = 2267, PixelHeight = 1275;
 
     /// <summary>How much wider a note twice as long is.</summary>
@@ -127,7 +130,8 @@ internal static class OwnScore
     /// its two lines the second starts the next slide; only where neither can be done is the lyric size lowered, a point at
     /// a time down to minSize, and the plan made anew at that size. Below minSize nothing is drawn and the refusal names the
     /// line. A line that cannot be split may be crowded; as the last thing before a smaller size it gives up the room
-    /// between words (wordGap), and is named.</summary>
+    /// between words (wordGap), and is named. A score with anything this engine does not draw is refused
+    /// (NotSupportedException naming it): no page ever lacks a mark of the score without a word.</summary>
     public static (SlidePlan Plan, OwnPages Pages, int Size, List<string> Warnings) Fit(UnfoldedScore unfolded, MusicXmlScore drawn, int lyricSize, int minSize,
         bool numbered, int wordGap, bool look, string folder) => ScoreLyrics.OnSta(() =>
     {
@@ -145,8 +149,9 @@ internal static class OwnScore
             {
                 var plan = Plan();
                 var laid = LayOut(unfolded, drawn, plan, size, numbered, wordGap, tight);
+                if (laid.NotDrawn.Count > 0) throw new NotSupportedException($"it does not draw {string.Join(", ", laid.NotDrawn)}");
                 if (laid.Lines.Count != plan.Lines.Count)
-                    throw new NotSupportedException($"The plan has {plan.Lines.Count} lines and the drawn copy {laid.Lines.Count}: a score that starts with a pass without notes is not drawn by the trial.");
+                    throw new NotSupportedException($"the plan has {plan.Lines.Count} lines and the drawn copy {laid.Lines.Count} (a score that starts with a pass without notes)");
                 string Where(int l) => $"slide {plan.Lines[l].Slide}, {ScoreDeck.Named(plan, l, unfolded.FoldedBars)}";
                 var wide = laid.Lines.Where(l => l.TooWide).Select(l => l.Index - 1).ToList();
                 foreach (int l in wide)
@@ -177,7 +182,7 @@ internal static class OwnScore
                 var root = unfolded.Document.Root!;
                 var warnings = new List<string>();
                 if (laid.TitleSize < ScoreDeck.TitlePoints)
-                    warnings.Add($"The song's title is drawn at {laid.TitleSize} points, not {ScoreDeck.TitlePoints}: larger, slide 1 would not hold its lines.");
+                    warnings.Add($"The song's title is drawn at {laid.TitleSize} points, not {ScoreDeck.TitlePoints}: larger, it would touch the credits or slide 1 would not hold its lines.");
                 warnings.AddRange(ScoreDeck.Changes(plan, splitFrom, newSlide, unfolded.FoldedBars,
                     laid.TitleSize is not null || root.Element("identification")?.Element("creator") is not null, size, lyricSize, minSize, lowered, "Axicultus"));
                 foreach (int l in laid.Lines.Where(l => l.WordGapGivenUp).Select(l => l.Index - 1))
@@ -192,7 +197,7 @@ internal static class OwnScore
     });
 
     /// <summary>A plan laid out but not drawn: its lines, each slide's title and credits and where its staves stand.</summary>
-    private sealed record Laid(List<Line> Lines, List<(int Number, List<Line> Lines, List<Shape> Head, double[] Tops, bool TooTall)> Slides, int? TitleSize, IReadOnlyCollection<string> NotDrawn);
+    private sealed record Laid(List<Line> Lines, List<(int Number, List<Line> Lines, List<Shape> Head, double[] Tops, bool TooTall)> Slides, string? Title, int? TitleSize, IReadOnlyCollection<string> NotDrawn);
 
     // tight: the lines (by their starts) that may be crowded.
     private static Laid LayOut(UnfoldedScore unfolded, MusicXmlScore drawn, SlidePlan plan, int lyricSize, bool numbered, int wordGap, IReadOnlySet<Spot> tight)
@@ -201,11 +206,11 @@ internal static class OwnScore
         var lines = Read(ScoreDeck.ProjectionCopy(unfolded.Document, plan, lyricSize), notDrawn);
         var rooms = numbered ? ScoreDeck.NumberRooms(unfolded, plan, drawn.Measures) : [];
         // Where words start is taken from the score before its copy: the copy writes Hangul syllables as single.
-        var texts = ScoreLyrics.Texts(drawn);
+        var syllables = ScoreLyrics.Texts(drawn);
         int syllable = 0;
         foreach (var column in lines.SelectMany(l => l.Bars).SelectMany(b => b.Columns).Where(c => c.Note?.Lyric is not null))
         {
-            column.Note!.StartsWord = texts[syllable].StartsWord;
+            column.Note!.StartsWord = syllables[syllable].StartsWord;
             column.Room = rooms.GetValueOrDefault(syllable++) * 10;
         }
         double em = lyricSize * ScoreLyrics.TenthsPerPoint;
@@ -230,12 +235,15 @@ internal static class OwnScore
                     head = Title(title, credits, size);
                     tops = Place(onSlide, head);
                     titleSize = size;
-                    if (tops is not null || size == ScoreDeck.MuseScoreTitlePoints) break;
+                    var texts = head.Where(h => h.Kind == "Text").Select(h => Rect.Inflate(h.Box, 8, 2)).ToList();
+                    bool beside = head.Any(h => h.Kind == "Title" && (h.Box.Width > StaffWidth || texts.Any(t => t.IntersectsWith(h.Box))));
+                    if (size == ScoreDeck.MuseScoreTitlePoints && beside) notDrawn.Add("a title too long to stand beside the credits");
+                    if ((tops is not null && !beside) || size == ScoreDeck.MuseScoreTitlePoints) break;
                 }
             else tops = Place(onSlide, head);
             slides.Add((slide.Key, onSlide, head, tops ?? [.. onSlide.Select((_, i) => FirstTop + i * NextTop)], tops is null));
         }
-        return new Laid(lines, slides, string.IsNullOrEmpty(title) ? null : titleSize, notDrawn);
+        return new Laid(lines, slides, title, string.IsNullOrEmpty(title) ? null : titleSize, notDrawn);
     }
 
     private static OwnPages Write(Laid laid, bool look, string folder)
@@ -253,7 +261,7 @@ internal static class OwnScore
             pngs.Add(name + ".png");
         }
         return new OwnPages([.. svgs], [.. pngs], laid.TitleSize, [.. laid.Lines.Where(l => l.TooWide).Select(l => l.Index)],
-            [.. laid.Slides.Where(s => s.TooTall).Select(s => s.Number)], [.. laid.NotDrawn]) { Spacing = [.. laid.Lines.Select(l => l.Factor)] };
+            [.. laid.Slides.Where(s => s.TooTall).Select(s => s.Number)], [.. laid.NotDrawn]) { Spacing = [.. laid.Lines.Select(l => l.Factor)], Title = laid.Title };
     }
 
     // ---- The drawn copy of the score read into lines.
@@ -263,17 +271,26 @@ internal static class OwnScore
         var root = copy.Root!;
         var measures = root.Elements("part").First().Elements("measure").ToList();
         BeamAll(copy, measures);
-        foreach (string kind in new[] { "backup", "forward", "grace", "chord", "staves", "unpitched" })
-            if (measures.Descendants(kind).Any()) throw new NotSupportedException($"<{kind}> is not drawn by the trial: one voice, one staff, one note at a time.");
+        foreach (string kind in new[] { "backup", "forward", "grace", "cue", "chord", "staves", "unpitched", "measure-style", "staff-details", "key-step", "frame", "degree" })
+            if (measures.Descendants(kind).Any()) throw new NotSupportedException($"it does not draw <{kind}>");
         foreach (var clef in measures.Descendants("clef"))
-            if (clef.Element("sign")?.Value != "G" || clef.Element("clef-octave-change") is not null) throw new NotSupportedException("Only the treble clef is drawn by the trial.");
+            if (clef.Element("sign")?.Value != "G" || clef.Element("clef-octave-change") is not null) throw new NotSupportedException("it draws no clef but the treble clef");
         foreach (var mark in measures.Elements("direction").Elements("direction-type").Elements().Concat(
                      measures.Elements("note").Elements("notations").Elements().Where(n => n.Name.LocalName is not ("tied" or "slur" or "tuplet"))))
-            notDrawn.Add(mark.Name.LocalName);
+            notDrawn.Add($"<{mark.Name.LocalName}>");
+        if (measures.Elements("note").Any(n => (string?)n.Attribute("print-object") == "no")) notDrawn.Add("a hidden note or rest");
+        foreach (var sung in measures.Elements("note").Select(n => n.Elements("lyric").Where(l => l.Elements("text").Any(t => t.Value.Length > 0)).ToList()))
+        {
+            if (sung.Count > 1) notDrawn.Add("two lyric lines under one note");
+            // (The copy writes Hangul syllables as single: those have no hyphens.)
+            if (sung.Any(l => l.Element("syllabic")?.Value.Trim() is "begin" or "middle")) notDrawn.Add("the hyphens of a word");
+        }
+        if (root.Element("work")?.Element("work-title") is { } work && root.Element("movement-title") is { } movement && movement.Value.Trim() != work.Value.Trim())
+            notDrawn.Add("a title with a subtitle");
 
         var lines = new List<Line>();
         int key = 0, divisions = 1, slide = 1;
-        bool tieIn = false, extendIn = false;
+        bool tieIn = false, extendIn = false, inTuplet = false;
         int slurs = 0;
         foreach (var element in measures)
         {
@@ -297,6 +314,7 @@ internal static class OwnScore
                         if (int.TryParse(e.Element("key")?.Element("fifths")?.Value, out int fifths))
                         {
                             signs = KeySigns(fifths);
+                            if (fifths == 0 && key != 0) notDrawn.Add("the naturals of a key change to no sharps or flats");
                             if (lines[^1].Bars.Count == 0)
                             {
                                 lines[^1].Key = fifths;
@@ -307,18 +325,29 @@ internal static class OwnScore
                         }
                         if (e.Element("time") is { } time)
                         {
-                            bar.Time = (time.Element("beats")!.Value, time.Element("beat-type")!.Value);
+                            bar.Time = (string?)time.Attribute("symbol") switch
+                            {
+                                "common" => (CommonTime, ""), "cut" => (CutTime, ""),
+                                _ => (time.Element("beats")?.Value.Trim() ?? "", time.Element("beat-type")?.Value.Trim() ?? "")
+                            };
+                            if (bar.Time.Value.Beats is not (CommonTime or CutTime)
+                                && new[] { bar.Time.Value.Beats, bar.Time.Value.Type }.Any(n => n.Length == 0 || !n.All(char.IsAsciiDigit)))
+                                throw new NotSupportedException("it does not draw this time signature");
                             if (lines.Count > 1 && lines[^1].Bars.Count == 0) lines[^2].NextTime = bar.Time;
                         }
                         break;
                     case "harmony":
-                        chords.Add((at + (double.TryParse(e.Element("offset")?.Value, NumberStyles.Float, Invariant, out double offset) ? offset / divisions : 0), Chord(e)));
+                        chords.Add((at + (double.TryParse(e.Element("offset")?.Value, NumberStyles.Float, Invariant, out double offset) ? offset / divisions : 0), Chord(e, notDrawn)));
                         break;
                     case "barline" when (string?)e.Attribute("location") is null or "right":
                         bar.End = e.Element("bar-style")?.Value ?? bar.End;
                         break;
                     case "note":
                         var note = ReadNote(e, at, divisions, tieIn, signs, held);
+                        if (note is { Rest: false, Sign: null } && e.Element("accidental") is not null) notDrawn.Add("a courtesy accidental");
+                        inTuplet |= note.TupletStart;
+                        if (note.TupletNumber > 0 && !inTuplet) notDrawn.Add("a tuplet without <tuplet>");
+                        inTuplet &= !note.TupletStop;
                         notes.Add(note);
                         at += note.Length;
                         tieIn = note.TieStart;
@@ -370,11 +399,11 @@ internal static class OwnScore
     private static Note ReadNote(XElement e, double at, int divisions, bool tied, int[] signs, Dictionary<int, int> held)
     {
         var tuplet = e.Elements("notations").Elements("tuplet").ToList();
-        string type = e.Element("type")?.Value.Trim() ?? (e.Element("rest") is not null ? "whole" : throw new NotSupportedException("A note without <type> is not drawn by the trial."));
+        string type = e.Element("type")?.Value.Trim() ?? (e.Element("rest") is not null ? "whole" : throw new NotSupportedException("it does not draw a note without <type>"));
         var note = new Note
         {
             At = at, Length = double.Parse(e.Element("duration")!.Value, Invariant) / divisions, Rest = e.Element("rest") is not null, Dots = e.Elements("dot").Count(),
-            Level = Array.IndexOf(Types, type) is >= 0 and var level ? level : throw new NotSupportedException($"A {type} note is not drawn by the trial."),
+            Level = Array.IndexOf(Types, type) is >= 0 and var level ? level : throw new NotSupportedException($"it does not draw a {type} note or rest"),
             TieStart = e.Elements("tie").Concat(e.Elements("notations").Elements("tied")).Any(t => (string?)t.Attribute("type") == "start"), TieStop = tied,
             SlurStarts = e.Elements("notations").Elements("slur").Count(s => (string?)s.Attribute("type") == "start"),
             SlurStops = e.Elements("notations").Elements("slur").Count(s => (string?)s.Attribute("type") == "stop"),
@@ -409,15 +438,27 @@ internal static class OwnScore
         return signs;
     }
 
-    private static string Chord(XElement harmony)
+    private static string Chord(XElement harmony, SortedSet<string> notDrawn)
     {
-        static string Sign(string? alter) => alter switch { "1" => "♯", "-1" => "♭", _ => "" };
+        string Sign(string? alter)
+        {
+            switch (alter?.Trim())
+            {
+                case "1": return "♯";
+                case "-1": return "♭";
+                case null or "0": return "";
+                default: notDrawn.Add("a chord symbol on a double sharp or flat"); return "";
+            }
+        }
         var root = harmony.Element("root");
         var kind = harmony.Element("kind");
-        string quality = (string?)kind?.Attribute("text") ?? kind?.Value.Trim() switch
+        if (root is null) notDrawn.Add("a chord symbol without <root>");
+        string Unknown() { notDrawn.Add($"the chord kind {kind?.Value.Trim()} without text"); return ""; }
+        string quality = (string?)kind?.Attribute("text") is { Length: > 0 } text ? text : kind?.Value.Trim() switch
         {
+            null or "" or "major" => "",
             "minor" => "m", "dominant" => "7", "major-seventh" => "M7", "minor-seventh" => "m7", "diminished" => "dim", "augmented" => "aug",
-            "suspended-fourth" => "sus4", "suspended-second" => "sus2", "major-sixth" => "6", "minor-sixth" => "m6", "dominant-ninth" => "9", _ => ""
+            "suspended-fourth" => "sus4", "suspended-second" => "sus2", "major-sixth" => "6", "minor-sixth" => "m6", "dominant-ninth" => "9", _ => Unknown()
         };
         var bass = harmony.Element("bass");
         return root?.Element("root-step")?.Value + Sign(root?.Element("root-alter")?.Value) + quality
@@ -578,6 +619,11 @@ internal static class OwnScore
             shapes.Add(Glyph("KeySig", key > 0 ? 0xe262 : 0xe260, x, 40 - 5 * (key > 0 ? sharps : flats)[i]));
         if (time is null) return;
         if (key != 0) x += 4;
+        if (time.Value.Beats is CommonTime or CutTime)
+        {
+            shapes.Add(Glyph("TimeSig", time.Value.Beats[0], x + 10 - Advance(time.Value.Beats[0]) / 2, 20));
+            return;
+        }
         foreach (var (digits, y) in new[] { (time.Value.Beats, 10.0), (time.Value.Type, 30.0) })
         {
             double width = digits.Sum(c => Advance(0xe080 + c - '0')), at = x + 10 - width / 2;

@@ -172,6 +172,31 @@ public class OwnScoreTrial
         File.WriteAllLines(Path.Combine(root, "out", "report-plan.txt"), report);
     }
 
+    /// <summary>score_deck_create with setting scoreEngine axicultus on the songs, without MuseScore, in each look.</summary>
+    [TrialFact]
+    public async Task MakeTheDecksWithOurOwnEngine()
+    {
+        string root = Environment.GetEnvironmentVariable("AXICULTUS_SCORE_TRIAL")!;
+        string data = Path.Combine(root, "out", "decks");
+        if (Directory.Exists(data)) Directory.Delete(data, recursive: true);
+        Directory.CreateDirectory(Path.Combine(data, "Admin", "Mcp"));
+        File.WriteAllText(Path.Combine(data, "Admin", "Mcp", "service-prep.json"), """{ "scoreEngine": "axicultus" }""");
+        var report = new List<string>();
+        foreach (string folder in Directory.GetDirectories(Path.Combine(root, "songs")))
+        {
+            using var kept = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "deck.json")));
+            var order = kept.RootElement.GetProperty("orderFrom").GetString() == ScoreDeck.OrderFromMarks ? null
+                : kept.RootElement.GetProperty("order").Deserialize<List<OrderPass>>(ReadTools.Json);
+            foreach (var look in ScoreLook.All)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var (deck, _) = await ScoreDeck.CreateAsync(new DataRoot(data), Path.Combine(folder, "score.musicxml"), "a.pptx", null, order, null, _ => 0, () => null, default, null, look.Name);
+                report.Add($"{Path.GetFileName(folder)} {look.Name}: {deck.DrawnBy}, {deck.Slides.Count} slides, {watch.Elapsed.TotalSeconds:0.0} s, {deck.Folder}; {string.Join(" / ", deck.Warnings)}");
+            }
+        }
+        File.WriteAllLines(Path.Combine(root, "out", "report-decks.txt"), report);
+    }
+
     // Four slides a sheet: MuseScore's on the left, ours on the right.
     private static void Sheets(string muse, string own, int slides, string folder) => ScoreLyrics.OnSta(() =>
     {

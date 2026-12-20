@@ -56,17 +56,20 @@ public sealed record ScoreDeckResult(string Id, string Folder, string Pptx, stri
 
     /// <summary>Setting scoreWordGap as used (0: off) and how many lines it changed (see <see cref="ScoreDeck.FitAsync"/>).</summary>
     public WordGapUsed? WordGap { get; init; }
+
+    /// <summary>What drew the notes: MuseScore, or Axicultus (its own engine, setting scoreEngine).</summary>
+    public string DrawnBy { get; init; } = "";
 }
 
 /// <summary>The least space between words asked for (hundredths of an em, setting scoreWordGap; 0: off) and the lines of the
-/// deck that rule changed: spread at a word start, or broken otherwise than they would be without it.</summary>
-public sealed record WordGapUsed(int Setting, int LinesChanged);
+/// deck that rule changed: spread at a word start, or broken otherwise than they would be without it (null: not counted, Axicultus's own engine keeps that space as it lays a line out).</summary>
+public sealed record WordGapUsed(int Setting, int? LinesChanged);
 
 /// <summary>A stored deck: its manifest (deck.json) and which slide pictures this answer carries.</summary>
 public sealed record ScoreDeckView(string Id, string Folder, JsonElement Manifest, int SlideCount, IReadOnlyList<int> Pictures, string? PicturesNote);
 
-/// <summary>score_deck_create: the agent's folded MusicXML checked, unfolded into singing order, drawn by MuseScore in
-/// the projection look (16:9 page, large staff and lyrics, two lines per slide, a line or slide MuseScore cannot draw so
+/// <summary>score_deck_create: the agent's folded MusicXML checked, unfolded into singing order, drawn by MuseScore (or
+/// <see cref="OwnScore"/>, setting scoreEngine) in the projection look (16:9 page, large staff and lyrics, two lines per slide, a line or slide MuseScore cannot draw so
 /// changed by itself (see <see cref="FitAsync"/>), no page or bar numbers; the answer's slides are always the ones
 /// MuseScore drew) and made into a
 /// pptx of pictures. The source picture is never used.</summary>
@@ -117,7 +120,9 @@ public static class ScoreDeck
         var paint = look.IsPlain ? null : look.Resolve();
         if (paint is { Missing.Count: > 0 })
             warnings.Add($"The look {look.Name}: {string.Join("; ", paint.Missing)}; drawn in plain's face instead.");
-        if (findEngine() is not { } engine)
+        bool own = OwnEngine(root, warnings);
+        var engine = findEngine();
+        if (engine is null && !own)
             throw new McpException("MuseScore Studio 4 is needed to draw the score and is not on this PC (looked for AXICULTUS_MUSESCORE_EXE, " +
                 @"%LOCALAPPDATA%\Axicultus\Engines\MuseScore-4.6.5\bin\MuseScore4.exe and Program Files\MuseScore 4). Nothing was made.");
         var numbers = TakeVerseNumbers(unfolded);
@@ -127,13 +132,31 @@ public static class ScoreDeck
             : Directory.CreateDirectory(Path.Combine(workParent, "axicultus-scoredeck-" + RandomNumberGenerator.GetHexString(8, lowercase: true)));
         try
         {
-            var (plan, layout, size, fixWarnings) = await FitAsync(engine, unfolded, drawn, lyricSize, ScoreLyrics.MinSizeSetting(root, lyricSize),
-                work.FullName, token, numbered: numbers is not null, wordGap: wordGap).ConfigureAwait(false);
-            var verseNumbers = numbers is null ? [] : plan.VerseSlides.Select(v => new VerseNumber(v.Verse, v.Slide, numbers[v.Verse - 1])).ToList();
-            var titleNotes = new List<string>();
-            var (pages, lyrics, transparent) = await PicturesAsync(engine, layout, size, wordPull, drawn, token, paint, verseNumbers, titleNotes).ConfigureAwait(false);
-            warnings.AddRange(fixWarnings);
-            warnings.AddRange(titleNotes);
+            int minSize = ScoreLyrics.MinSizeSetting(root, lyricSize);
+            List<VerseNumber> Numbers(SlidePlan p) => numbers is null ? [] : p.VerseSlides.Select(v => new VerseNumber(v.Verse, v.Slide, numbers[v.Verse - 1])).ToList();
+            Drawing? drawing = null;
+            if (own)
+                try { drawing = DrawOwn(unfolded, drawn, lyricSize, minSize, wordPull, wordGap, paint, Numbers, numbers is not null, Path.Combine(work.FullName, "own")); }
+                catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+                {
+                    // Whatever keeps the own engine from drawing this score, MuseScore draws it, and the answer says so.
+                    if (engine is null)
+                        throw new McpException($"Axicultus's own score engine (setting scoreEngine) cannot draw this score: {ex.Message.TrimEnd('.')}. MuseScore Studio 4, which " +
+                            "would draw it instead, is not on this PC. Nothing was made.");
+                    warnings.Add($"Drawn with MuseScore, not with Axicultus's own score engine (setting scoreEngine): {ex.Message.TrimEnd('.')}.");
+                }
+            token.ThrowIfCancellationRequested();
+            if (drawing is null)
+            {
+                var (museScorePlan, layout, drawnSize, fixWarnings) = await FitAsync(engine!, unfolded, drawn, lyricSize, minSize,
+                    work.FullName, token, numbered: numbers is not null, wordGap: wordGap).ConfigureAwait(false);
+                var titleNotes = new List<string>();
+                var (pictures, bold, clear) = await PicturesAsync(engine!, layout, drawnSize, wordPull, drawn, token, paint, Numbers(museScorePlan), titleNotes).ConfigureAwait(false);
+                drawing = new(ByMuseScore, museScorePlan, drawnSize, layout.TitleSize, layout.WordGapLines, pictures, bold, clear, [.. fixWarnings, .. titleNotes]);
+            }
+            var (drawnBy, plan, size, titleSize, gapLines, pages, lyrics, transparent, drawWarnings) = drawing;
+            var verseNumbers = Numbers(plan);
+            warnings.AddRange(drawWarnings);
             warnings.AddRange(plan.Warnings);
             warnings.AddRange(lyrics.Problems);
             if (lyrics.Note is not null) warnings.Add(lyrics.Note);
@@ -177,13 +200,13 @@ public static class ScoreDeck
                     unfolded.Order, verses, Lyrics(drawn, unfolded.VerseStarts, unfolded.FoldedBars, score, unfolded.Played),
                     Lines(plan, unfolded.FoldedBars, unfolded.LyricLines, Line1Onsets(unfolded, drawn)), plan.Splits,
                     warnings, ScoreCheck.Describe(root, sourceSha) ?? ScoreCheck.None, MorePictures(id, slides.Count))
-                { OrderFrom = unfolded.OrderGiven ? OrderFromCaller : OrderFromMarks, NeverSung = unfolded.NeverSung, Look = lookUsed, TitleSize = layout.TitleSize, VerseNumbers = verseNumbers,
-                    WordGap = new WordGapUsed(wordGap, layout.WordGapLines) };
+                { OrderFrom = unfolded.OrderGiven ? OrderFromCaller : OrderFromMarks, NeverSung = unfolded.NeverSung, Look = lookUsed, TitleSize = titleSize, VerseNumbers = verseNumbers,
+                    WordGap = new WordGapUsed(wordGap, gapLines), DrawnBy = drawnBy };
                 var manifest = new
                 {
                     result.Id, Created = DateTimeOffset.Now, result.Job, result.FileName, result.Title, Source = Path.GetFullPath(musicXmlPath),
                     SourceSha256 = sourceSha, result.Check, Unfolded = Path.GetFileName(unfoldedOut),
-                    result.Background, result.BackgroundNote, result.BackgroundWash, result.Look, result.TitleSize, result.VerseNumbers, result.WordGap, result.LyricDrawing, result.FoldedMeasures, result.Measures, Slides = slides.Count,
+                    result.Background, result.BackgroundNote, result.BackgroundWash, result.DrawnBy, result.Look, result.TitleSize, result.VerseNumbers, result.WordGap, result.LyricDrawing, result.FoldedMeasures, result.Measures, Slides = slides.Count,
                     result.OrderFrom, result.NeverSung, result.Order, result.Verses,
                     result.Lines, result.PhraseSplits, result.Warnings
                 };
@@ -195,6 +218,42 @@ public static class ScoreDeck
             finally { if (!kept) HomrReader.DeleteFolder(folder); }
         }
         finally { HomrReader.DeleteFolder(work.FullName); }
+    }
+
+    private const string ByMuseScore = "MuseScore", ByAxicultus = "Axicultus";
+
+    /// <summary>A score drawn, by either engine: what the answer and the pptx are made from.</summary>
+    private sealed record Drawing(string By, SlidePlan Plan, int Size, int? TitleSize, int? WordGapLines, string[] Pages, LyricDrawing Lyrics, bool Transparent, List<string> Warnings);
+
+    /// <summary>Setting scoreEngine in Admin\Mcp\service-prep.json: musescore (also without it) or axicultus, Axicultus's own
+    /// engine (<see cref="OwnScore"/>; true). A score that one cannot draw is drawn by MuseScore, with a warning. An unknown
+    /// name is musescore, with a warning.</summary>
+    internal static bool OwnEngine(DataRoot root, List<string> warnings)
+    {
+        string? name = HomrReader.Setting(root, "scoreEngine")?.Trim();
+        if (string.Equals(name, ByAxicultus, StringComparison.OrdinalIgnoreCase)) return true;
+        if (name is not null && !string.Equals(name, ByMuseScore, StringComparison.OrdinalIgnoreCase))
+            warnings.Add($"The setting scoreEngine \"{name}\" is not musescore or axicultus: the deck is drawn with MuseScore.");
+        return false;
+    }
+
+    // The score drawn by OwnScore, then the look, the bold lyrics and the verse numbers as on MuseScore's pages. Throws what
+    // keeps it from drawing the score.
+    private static Drawing DrawOwn(UnfoldedScore unfolded, MusicXmlScore drawn, int lyricSize, int minSize, int wordPull, int wordGap, LookPaint? paint,
+        Func<SlidePlan, List<VerseNumber>> numbers, bool numbered, string folder)
+    {
+        if (ScoreLyrics.BoldFace() is not { } bold) throw new NotSupportedException($"this PC has no {ScoreLyrics.Family} Bold font");
+        var (plan, pages, size, warnings) = OwnScore.Fit(unfolded, drawn, lyricSize, minSize, numbered, wordGap, paint is not null, folder);
+        if (paint is not null && ScoreLyrics.OnSta(() =>
+            {
+                string? note = null;
+                for (int i = 0; i < pages.Pngs.Length; i++) note ??= ScoreLook.Paint(pages.Pngs[i], pages.Svgs[i], pages.Title, paint);
+                return note;
+            }) is { } narrowed) warnings.Add(narrowed);
+        var lyrics = ScoreLyrics.Draw(pages.Pngs, pages.Svgs, ScoreLyrics.Texts(drawn), size, $"{ScoreLyrics.Family} Bold ({Path.GetFileName(bold)})", wordPull, paint)
+            ?? throw new NotSupportedException("the syllables it placed could not be matched to the lyrics");
+        ScoreLyrics.OnSta(() => { ScoreLook.DrawNumbers(pages.Pngs, pages.Svgs, numbers(plan), paint); return 0; });
+        return new(ByAxicultus, plan, size, pages.TitleSize, null, pages.Pngs, lyrics, Transparent: true, warnings);
     }
 
     /// <summary>The lines of each slide, with where each starts (drawn bar, folded bar, inside the bar) and the lyric line
