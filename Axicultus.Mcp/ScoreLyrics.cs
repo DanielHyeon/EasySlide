@@ -189,6 +189,35 @@ public static class ScoreLyrics
     internal static IReadOnlyList<(double From, double To)> Extender(double from, double to, double shift, IEnumerable<(double Left, double Right)> clearOf, double minimum) =>
         Clear(from + shift, to, clearOf).Where(piece => piece.Item2 - piece.Item1 > minimum).ToList();
 
+    /// <summary>A syllable held over the notes after it is drawn as the church's own decks have it: not the extender line
+    /// but a thick dash (em) beside the syllables for every note held, its middle this far above the line.</summary>
+    internal const double DashEm = 0.4, DashThicknessEm = 0.1, DashAboveLineEm = 0.37;
+
+    /// <summary>The space (em) a dash keeps from the syllables beside it when there is room; with less, it stands in the middle.</summary>
+    internal const double DashMarginEm = 0.25;
+
+    /// <summary>The dashes of an extender line, each centred under its note (centres, from the left), inside the free
+    /// pieces of the line and at least half a dash apart. One that does not fit is moved aside, or shortened when the
+    /// piece has room for no whole one; it is left out when less than minimum is left.</summary>
+    internal static IReadOnlyList<(double From, double To)> Dashes(IReadOnlyList<(double From, double To)> free, IEnumerable<double> centres, double em, double minimum)
+    {
+        var dashes = new List<(double From, double To)>();
+        foreach (double centre in centres)
+        {
+            double after = dashes.Count > 0 ? dashes[^1].To + DashEm / 2 * em : double.NegativeInfinity;
+            var places = free.Select(piece => (From: Math.Max(piece.From, after), piece.To)).Where(p => p.To - p.From > minimum)
+                .Select(p =>
+                {
+                    double length = Math.Min(DashEm * em, p.To - p.From), margin = Math.Min(DashMarginEm * em, (p.To - p.From - length) / 2);
+                    // Not Math.Clamp: in a piece just wide enough rounding can put the one end past the other.
+                    double from = Math.Max(p.From == after ? p.From : p.From + margin, Math.Min(centre - length / 2, p.To - length - margin));
+                    return (From: from, To: from + length);
+                }).ToList();
+            if (places.Count > 0) dashes.Add(places.MinBy(p => Math.Abs((p.From + p.To) / 2 - centre)));
+        }
+        return dashes;
+    }
+
     /// <summary>The MuseScore style for the lyrics (keys as MuseScore 4.6.5 writes them in its score_style.mss): size, bold,
     /// the least distance between syllables (in staff spaces of 10 tenths) and, when they are drawn again here, white.</summary>
     internal static IEnumerable<XElement> Style(int size, bool white)
@@ -205,7 +234,7 @@ public static class ScoreLyrics
     }
 
     private sealed record Line(Point From, Point To, double Thickness);
-    private sealed record SvgPage(double Width, double UnitsPerMillimeter, List<Rect> Syllables, List<Line> Lines);
+    private sealed record SvgPage(double Width, double UnitsPerMillimeter, List<Rect> Syllables, List<Line> Lines, List<Rect> Notes);
 
     private static readonly Regex Pair = new(@"(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?),(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)", RegexOptions.CultureInvariant);
 
@@ -231,15 +260,16 @@ public static class ScoreLyrics
             throw new InvalidDataException($"{path} has no viewBox and width in mm.");
         var syllables = new List<Rect>();
         var lines = new List<Line>();
+        var notes = new List<Rect>();
         foreach (var element in svg.Descendants())
         {
             string? kind = (string?)element.Attribute("class");
-            if (kind == "Lyrics" && Points(element, "d") is { Count: > 0 } outline)
-                syllables.Add(new Rect(new Point(outline.Min(p => p.X), outline.Min(p => p.Y)), new Point(outline.Max(p => p.X), outline.Max(p => p.Y))));
+            if (kind is "Lyrics" or "Note" && Points(element, "d") is { Count: > 0 } outline)
+                (kind == "Note" ? notes : syllables).Add(new Rect(new Point(outline.Min(p => p.X), outline.Min(p => p.Y)), new Point(outline.Max(p => p.X), outline.Max(p => p.Y))));
             else if (kind == "LyricsLineSegment" && Points(element, "points") is { Count: >= 2 } points)
                 lines.Add(new Line(points[0], points[^1], Number((string?)element.Attribute("stroke-width") ?? "0")));
         }
-        return new SvgPage(box[2], box[2] / Number(width[..^2]), syllables, lines);
+        return new SvgPage(box[2], box[2] / Number(width[..^2]), syllables, lines, notes);
     }
 
     /// <summary>The systems (lines of the score) on each page: MuseScore draws each line of a staff as a StaffLines element.</summary>
@@ -484,14 +514,32 @@ public static class ScoreLyrics
                         var owner = all.Where(s => y > s.Placed.Top - 0.2 * em && y < s.Placed.Bottom + 0.2 * em && s.Placed.Right <= from + 0.25 * em)
                             .OrderByDescending(s => s.Placed.Right).FirstOrDefault();
                         double shift = 0;
+                        bool hyphen = owner.Row is not null && y < owner.Placed.Top + 0.75 * owner.Placed.Height && owner.Index + 1 < owner.Row.Count;
                         if (owner.Row is not null)
                         {
-                            bool hyphen = y < owner.Placed.Top + 0.75 * owner.Placed.Height && owner.Index + 1 < owner.Row.Count;
                             shift = hyphen ? (owner.Move + owner.Row[owner.Index + 1].Move) / 2 : owner.Move;
                             if (hyphen) to += shift;
                         }
-                        foreach (var (a, b) in Extender(from, to, shift, boxes.Where(r => y > r.Top - 0.2 * em && y < r.Bottom + 0.2 * em)
-                                     .Select(r => (r.Left - 0.1 * em, r.Right + 0.1 * em)), ShortestLine(pull, pen.Thickness, em)))
+                        var held = new List<double>();
+                        if (!hyphen)
+                        {
+                            // The notes held: after the one of the syllable, above this row of syllables and under the row before.
+                            double above = rows[p].Select(r => r[0].Bottom * scale).Where(b => b < y - em).DefaultIfEmpty(0).Max();
+                            double sung = owner.Row is null ? from - 0.2 * em : owner.Placed.Right - 0.2 * em, end = to + 0.1 * em;
+                            held = [.. pages[p].Notes.Where(n => n.Bottom * scale < y && n.Top * scale > above).Select(n => (n.Left + n.Right) / 2 * scale)
+                                .Where(c => c > sung && c < end).Order()];
+                            if (held.Count > 0) to += DashEm * em;
+                        }
+                        double gap = (0.1 + halo) * em;
+                        var pieces = Extender(from, to, shift, boxes.Where(r => y > r.Top - 0.2 * em && y < r.Bottom + 0.2 * em)
+                            .Select(r => (r.Left - gap, r.Right + gap)), ShortestLine(pull, pen.Thickness, em));
+                        if (held.Count > 0)
+                        {
+                            pieces = Dashes(pieces, held, em, DashEm / 2 * em);
+                            y -= DashAboveLineEm * em;
+                            pen = new Pen(ink, DashThicknessEm * em);
+                        }
+                        foreach (var (a, b) in pieces)
                         {
                             if (look is null) context.DrawLine(pen, new Point(a, y), new Point(b, y));
                             else segments.Add((pen, new Point(a, y), new Point(b, y)));

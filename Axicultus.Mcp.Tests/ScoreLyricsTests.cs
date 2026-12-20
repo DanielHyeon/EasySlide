@@ -188,6 +188,23 @@ public class ScoreLyricsTests
         Assert.All(ScoreLyrics.Extender(12, 40, -2, [], 2.5), piece => Assert.True(piece.To > piece.From));
     }
 
+    [Fact]
+    public void AHeldNoteGetsADashThatFitsBetweenTheSyllables()
+    {
+        // em 10: a dash is 4 wide, centred under its note.
+        Assert.Equal([(18.0, 22.0), (38.0, 42.0)], ScoreLyrics.Dashes([(10, 50)], [20, 40], 10, 1.25));
+        // Kept off the next syllable, in the middle when there is little room, and half a dash after the one before.
+        Assert.Equal([(21.5, 25.5)], ScoreLyrics.Dashes([(10, 28)], [26], 10, 1.25));
+        Assert.Equal([(11.0, 15.0)], ScoreLyrics.Dashes([(10, 16)], [15], 10, 1.25));
+        Assert.Equal([(18.0, 22.0), (24.0, 28.0)], ScoreLyrics.Dashes([(10, 28)], [20, 25], 10, 1.25));
+        // Shortened where there is no room for a whole one, left out where next to nothing is left.
+        Assert.Equal([(10.0, 13.0)], ScoreLyrics.Dashes([(10, 13)], [14], 10, 1.25));
+        Assert.Empty(ScoreLyrics.Dashes([(10, 11)], [10], 10, 1.25));
+        // Pieces of every width, also where the two ends meet but for rounding.
+        for (int i = 1; i < 2000; i++)
+            Assert.Single(ScoreLyrics.Dashes([(1000.1 + i / 7.0, 1000.1 + i / 7.0 + 40.3 + i / 90.0)], [1010 + i / 7.0], 105.8, 1));
+    }
+
     /// <summary>Bars of eight eighth notes, each note with a one-syllable word.</summary>
     private static IReadOnlyList<ScoreMeasure> SungEighths(int bars)
     {

@@ -991,6 +991,7 @@ public static class ScoreDeck
         if (drawn)
             foreach (var lyric in measures.Elements("note").Elements("lyric").Where(l => l.Elements("text").Any(t => t.Value.Any(IsHangul))))
                 foreach (var syllabic in lyric.Elements("syllabic")) syllabic.Value = "single";
+        if (drawn) ExtendHeld(measures);
         var divisions = new int[measures.Count];
         var times = new (int Beats, int BeatType)[measures.Count];
         var time = (Beats: 4, BeatType: 4);
@@ -1025,6 +1026,28 @@ public static class ScoreDeck
             }
         }
         return document;
+    }
+
+    // A syllable tied or slurred to notes without one is held over them: it gets the <extend> a reader may have left out,
+    // so that its dashes are drawn (ScoreLyrics.Dashes).
+    private static void ExtendHeld(List<XElement> measures)
+    {
+        foreach (var voice in measures.Elements("note").Where(n => n.Element("chord") is null && n.Element("grace") is null).GroupBy(n => n.Element("voice")?.Value))
+        {
+            XElement? syllable = null;
+            bool tied = false;
+            int slurs = 0;
+            foreach (var note in voice)
+            {
+                var sung = note.Elements("lyric").FirstOrDefault(l => l.Elements("text").Any(t => t.Value.Length > 0));
+                if (note.Element("rest") is not null || sung is not null) syllable = sung;
+                else if (syllable is not null && (tied || slurs > 0) && syllable.Element("extend") is null)
+                    syllable.Elements("text").Last().AddAfterSelf(new XElement("extend"));
+                var marks = note.Elements("notations").Elements("slur").Select(s => (string?)s.Attribute("type")).ToList();
+                slurs = Math.Max(0, slurs + marks.Count(t => t == "start") - marks.Count(t => t == "stop"));
+                tied = note.Elements("tie").Concat(note.Elements("notations").Elements("tied")).Any(t => (string?)t.Attribute("type") == "start");
+            }
+        }
     }
 
     private static readonly string[] Beamable = ["eighth", "16th", "32nd", "64th", "128th", "256th"];
