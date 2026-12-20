@@ -53,9 +53,9 @@ public class OwnScoreDeckTests
     public async Task WithoutMuseScoreAScoreTheOwnEngineCannotDrawIsRefusedByName()
     {
         using var folder = new TempFolder();
-        string fermata = Song.Replace("<type>whole</type>", "<type>whole</type><notations><fermata/></notations>");
-        var error = await Assert.ThrowsAsync<McpException>(() => Create(folder, fermata, "axicultus"));
-        Assert.Contains("<fermata>", error.Message);
+        string accent = Song.Replace("<type>whole</type>", "<type>whole</type><notations><articulations><accent/></articulations></notations>");
+        var error = await Assert.ThrowsAsync<McpException>(() => Create(folder, accent, "axicultus"));
+        Assert.Contains("<articulations>", error.Message);
         Assert.Contains("MuseScore Studio 4", error.Message);
         Assert.False(Directory.Exists(ScoreDeck.ScoresFolder(new DataRoot(folder.Path))));
         // Without the setting nothing changed: MuseScore is needed.
@@ -107,10 +107,10 @@ public class OwnScoreDeckTests
     public async Task MuseScoreDrawsWhatTheOwnEngineCannotAndTheAnswerSaysSo()
     {
         using var folder = new TempFolder();
-        string fermata = Song.Replace("<type>whole</type>", "<type>whole</type><notations><fermata/></notations>");
-        var deck = await Create(folder, fermata, "axicultus", Axicultus.ScoreEditor.MuseScoreEngine.Find);
+        string accent = Song.Replace("<type>whole</type>", "<type>whole</type><notations><articulations><accent/></articulations></notations>");
+        var deck = await Create(folder, accent, "axicultus", Axicultus.ScoreEditor.MuseScoreEngine.Find);
         Assert.Equal("MuseScore", deck.DrawnBy);
-        Assert.Contains(deck.Warnings, w => w.StartsWith("Drawn with MuseScore, not with Axicultus's own score engine") && w.Contains("<fermata>"));
+        Assert.Contains(deck.Warnings, w => w.StartsWith("Drawn with MuseScore, not with Axicultus's own score engine") && w.Contains("<articulations>"));
         Assert.True(deck.WordGap!.LinesChanged is not null);
     }
 }

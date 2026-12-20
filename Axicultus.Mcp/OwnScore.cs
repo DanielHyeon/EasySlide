@@ -40,6 +40,9 @@ internal static class OwnScore
     /// <summary>The least width of a quarter note (tenths) in a line that can be split instead: narrower, the notes and the
     /// words crowd. The narrowest line MuseScore kept whole in the eight songs of the trial has 35.</summary>
     private const double MinSpacing = 34;
+    /// <summary>A last line that takes less than this part of the page at <see cref="MinSpacing"/> is drawn at ShortSpacing,
+    /// about that of the other lines, and its staff ends with it.</summary>
+    private const double ShortLine = 0.4, ShortSpacing = 70;
 
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
     private static readonly Lazy<GlyphTypeface> Music = new(() => new(new Uri(Path.Combine(AppContext.BaseDirectory, "Bravura.otf"))));
@@ -57,6 +60,7 @@ internal static class OwnScore
     private sealed class Note
     {
         public double At, Length;
+        public bool? Fermata; // true above the staff, false under it
         public bool Rest, Up, TieStart, TieStop, Extend, StartsWord, TupletStart, TupletStop;
         public int Pos, Dots, Level, SlurStarts, SlurStops, TupletNumber;
         public int? Sign;
@@ -103,6 +107,9 @@ internal static class OwnScore
     {
         public required int Index;
         public int Slide, Key;
+        /// <summary>The length of the staff: shorter than the page for a short last line.</summary>
+        public double Width = StaffWidth;
+        public bool Last;
         public bool TieIn, SlurIn, ExtendIn;
         /// <summary>The key and time signature the next line starts with, when they change there: shown at this line's end too.</summary>
         public int? NextKey;
@@ -276,7 +283,8 @@ internal static class OwnScore
         foreach (var clef in measures.Descendants("clef"))
             if (clef.Element("sign")?.Value != "G" || clef.Element("clef-octave-change") is not null) throw new NotSupportedException("it draws no clef but the treble clef");
         foreach (var mark in measures.Elements("direction").Elements("direction-type").Elements().Concat(
-                     measures.Elements("note").Elements("notations").Elements().Where(n => n.Name.LocalName is not ("tied" or "slur" or "tuplet"))))
+                     measures.Elements("note").Elements("notations").Elements().Where(n => n.Name.LocalName is not ("tied" or "slur" or "tuplet" or "fermata")
+                         || (n.Name.LocalName == "fermata" && n.Value.Trim() is not ("" or "normal")))).Concat(measures.Elements("barline").Elements("fermata")))
             notDrawn.Add($"<{mark.Name.LocalName}>");
         if (measures.Elements("note").Any(n => (string?)n.Attribute("print-object") == "no")) notDrawn.Add("a hidden note or rest");
         foreach (var sung in measures.Elements("note").Select(n => n.Elements("lyric").Where(l => l.Elements("text").Any(t => t.Value.Length > 0)).ToList()))
@@ -374,6 +382,7 @@ internal static class OwnScore
             }
             lines[^1].Bars.Add(bar);
         }
+        lines[^1].Last = true;
         return lines;
     }
 
@@ -409,6 +418,7 @@ internal static class OwnScore
             SlurStops = e.Elements("notations").Elements("slur").Count(s => (string?)s.Attribute("type") == "stop"),
             TupletStart = tuplet.Any(t => (string?)t.Attribute("type") == "start"), TupletStop = tuplet.Any(t => (string?)t.Attribute("type") == "stop"),
             TupletNumber = int.TryParse(e.Element("time-modification")?.Element("actual-notes")?.Value, out int actual) ? actual : 0,
+            Fermata = e.Elements("notations").Elements("fermata").FirstOrDefault() is { } fermata ? (string?)fermata.Attribute("type") != "inverted" : null,
             Beams = [.. e.Elements("beam").OrderBy(b => (int?)b.Attribute("number") ?? 1).Select(b => b.Value.Trim())]
         };
         if (note.Rest) return note;
@@ -467,7 +477,11 @@ internal static class OwnScore
 
     // ---- Where each note stands on its line.
 
-    private static double SignsWidth(int key, (string, string)? time) => (key == 0 ? 0 : Math.Abs(key) * 10 + 4) + (time is null ? 0 : 24);
+    private static double SignsWidth(int key, (string, string)? time) => (key == 0 ? 0 : Math.Abs(key) * 10 + 4) + (time is null ? 0 : TimeWidth(time.Value) + 4);
+
+    // The room of a time signature: 20, or more when a number has two digits (12/8).
+    private static double TimeWidth((string Beats, string Type) time) => time.Beats is CommonTime or CutTime ? 20 : Math.Max(20, Math.Max(Digits(time.Beats), Digits(time.Type)));
+    private static double Digits(string number) => number.Sum(c => Advance(0xe080 + c - '0'));
 
     private static double EndWidth(string style) => style switch { "light-heavy" => 11, "light-light" => 6, _ => Bar };
 
@@ -530,7 +544,9 @@ internal static class OwnScore
             if (least > at) { line.Bars[^1].EndX += least - at; at = least; }
             return at;
         }
-        double width = StaffWidth - line.EndSigns;
+        // A last line with little on it ("Amen") is not spread over the whole page: it ends where its music does.
+        if (line.Last && Lay(MinSpacing) < ShortLine * StaffWidth) line.Width = Lay(ShortSpacing);
+        double width = line.Width - line.EndSigns;
         bool Fits() => Lay(tight ? 0 : MinSpacing) <= width + 0.01;
         if (!Fits())
         {
@@ -551,7 +567,7 @@ internal static class OwnScore
     private static void Engrave(Line line, double em)
     {
         var shapes = line.Shapes;
-        for (int i = 0; i < 5; i++) shapes.Add(new("StaffLines", null, new(0, i * 10), new(StaffWidth, i * 10), StaffLine));
+        for (int i = 0; i < 5; i++) shapes.Add(new("StaffLines", null, new(0, i * 10), new(line.Width, i * 10), StaffLine));
         shapes.Add(Glyph("Clef", 0xe050, 7, 30));
         Signs(shapes, 40, line.Key, line.Bars[0].Time);
         foreach (var bar in line.Bars)
@@ -566,13 +582,21 @@ internal static class OwnScore
             if (bar.Columns.Select(c => c.Note).OfType<Note>().ToList() is [{ Rest: true, Level: 0 } rest])
                 rest.X = ((bar == line.Bars[0] ? rest.X : line.Bars[line.Bars.IndexOf(bar) - 1].EndX) + bar.EndX) / 2 - 5;
         }
-        if (line.EndSigns > 0) Signs(shapes, StaffWidth - line.EndSigns + 4, line.NextKey ?? 0, line.NextTime);
+        if (line.EndSigns > 0) Signs(shapes, line.Width - line.EndSigns + 4, line.NextKey ?? 0, line.NextTime);
         var notes = line.Bars.SelectMany(b => b.Columns).Select(c => c.Note).OfType<Note>().ToList();
         Stems(notes, shapes);
         foreach (var note in notes) Draw(note, shapes);
         Ties(line, notes, shapes);
         Slurs(line, notes, shapes);
         Tuplets(notes, shapes);
+        foreach (var note in notes)
+            if (note.Fermata is { } above)
+            {
+                var (high, low) = Over(shapes, note.Centre - 14, note.Centre + 14);
+                var sign = Glyph("Fermata", above ? 0xe4c0 : 0xe4c1, 0, 0);
+                sign.Fill!.Transform = new TranslateTransform(note.Centre - (sign.Box.Left + sign.Box.Right) / 2, above ? high - 5 : low + 5);
+                shapes.Add(sign);
+            }
 
         // The chord symbols on one height, clear of what is under them.
         var chords = line.Bars.SelectMany(b => b.Columns).Where(c => c.Chord is not null).ToList();
@@ -626,7 +650,7 @@ internal static class OwnScore
         }
         foreach (var (digits, y) in new[] { (time.Value.Beats, 10.0), (time.Value.Type, 30.0) })
         {
-            double width = digits.Sum(c => Advance(0xe080 + c - '0')), at = x + 10 - width / 2;
+            double at = x + (TimeWidth(time.Value) - Digits(digits)) / 2;
             foreach (char c in digits) { shapes.Add(Glyph("TimeSig", 0xe080 + c - '0', at, y)); at += Advance(0xe080 + c - '0'); }
         }
     }
@@ -678,6 +702,9 @@ internal static class OwnScore
     {
         bool up = group.Max(n => n.Pos) - 4 + (group.Min(n => n.Pos) - 4) < 0;
         foreach (var note in group) note.Up = up;
+        // A note by itself on an inner beam (its neighbour is on the next line, or the score gives only the outer beam) has a hook.
+        for (int i = 0; i < group.Count; i++)
+            group[i].Beams = [.. group[i].Beams, .. Enumerable.Repeat(i == 0 ? "forward hook" : "backward hook", Math.Max(0, group[i].Level - 2 - group[i].Beams.Length))];
         int levels = group.Max(n => n.Beams.Length);
         // Everything is measured from the beam: out is away from the heads, up or down.
         double sign = up ? 1 : -1, x0 = group[0].StemX, x1 = group[^1].StemX;
@@ -738,7 +765,7 @@ internal static class OwnScore
             var to = i + 1 < notes.Count ? notes[i + 1] : null;
             bool above = !note.Up || to is { Up: false };
             double y = note.Y + (above ? -8 : 8);
-            Curve("TieSegment", shapes, above && note.Up ? note.X + Head + 2 : note.Centre + 2, to?.Centre - 2 ?? StaffWidth, y, y, above, []);
+            Curve("TieSegment", shapes, above && note.Up ? note.X + Head + 2 : note.Centre + 2, to?.Centre - 2 ?? line.Width, y, y, above, []);
         }
     }
 
@@ -755,8 +782,15 @@ internal static class OwnScore
             // Above a first note whose stem is up it starts right of the stem, by the head.
             bool besideStem = above && under[0].Up && under.Count > 1;
             double y0 = besideStem ? under[0].Y - 8 : Outside(under[0], above), y1 = Outside(under[^1], above);
-            Curve("SlurSegment", shapes, from < 0 ? under[0].X - 16 : besideStem ? under[0].X + Head + 2 : under[0].Centre, to >= notes.Count ? StaffWidth : under[^1].Centre, y0, y1, above,
-                [.. under.Skip(1).SkipLast(1).Select(n => new Point(n.Centre, Outside(n, above)))]);
+            double x0 = from < 0 ? under[0].X - 16 : besideStem ? under[0].X + Head + 2 : under[0].Centre, x1 = to >= notes.Count ? line.Width : under[^1].Centre;
+            // It runs outside the ties between its notes, also where it starts or ends at the same note as one.
+            var ties = shapes.Where(s => s.Kind == "TieSegment" && s.Box.Right > x0 + 3 && s.Box.Left < x1 - 3 && (above ? s.Box.Bottom <= Math.Max(y0, y1) + 4 : s.Box.Top >= Math.Min(y0, y1) - 4))
+                .Select(s => s.Box).ToList();
+            double side = above ? -1 : 1;
+            if (ties.Any(t => t.Left < x0 + 5)) y0 += 4 * side;
+            if (ties.Any(t => t.Right > x1 - 5)) y1 += 4 * side;
+            Curve("SlurSegment", shapes, x0, x1, y0, y1, above,
+                [.. under.Skip(1).SkipLast(1).Select(n => new Point(n.Centre, Outside(n, above))), .. ties.Select(t => new Point((t.Left + t.Right) / 2, above ? t.Top - 4 : t.Bottom + 4))]);
         }
         for (int i = 0; i < notes.Count; i++)
         {

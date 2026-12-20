@@ -17,6 +17,18 @@ public class ScoreUnfoldTests
         .Select(m => m.Descendants("lyric").Select(l => l.Element("text")!.Value).Distinct().SingleOrDefault()).ToList();
 
     [Fact]
+    public void ADoubleBarlineBetweenTwoPartsStaysAndOneAtTheEndOrAtARepeatDoesNot()
+    {
+        const string Double = "<barline location=\"right\"><bar-style>light-light</bar-style></barline>";
+        string xml = Scores.Mark(Scores.Mark(Song(4), 1, Double, atEnd: true), 4, Double, atEnd: true);
+        xml = Scores.Mark(xml, 2, Scores.BackwardRepeat().Replace("<repeat", "<bar-style>light-light</bar-style><repeat"), atEnd: true);
+        var unfolded = Unfold(xml);
+        Assert.Equal("1 2 1 2 3 4", Bars(unfolded));
+        Assert.Equal(["1 light-light", "3 light-light", "6 light-heavy"], unfolded.Document.Descendants("barline")
+            .Select(b => $"{(string?)b.Parent!.Attribute("number")} {Assert.Single(b.Elements()).Value}"));
+    }
+
+    [Fact]
     public void ASimpleRepeatGoesBackToTheBeginning()
     {
         var unfolded = Unfold(Scores.Mark(Song(4), 2, Scores.BackwardRepeat(), atEnd: true));

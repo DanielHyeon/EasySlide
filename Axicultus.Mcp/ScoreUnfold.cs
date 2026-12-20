@@ -670,7 +670,10 @@ public static class ScoreUnfold
             else if (i > 0 && played[i - 1].Line != line) lineChange = (bars[played[i - 1].Bar].Number, bars[index].Number);
             var measure = new XElement(bars[index].Element);
             measure.SetAttributeValue("number", (i + 1).ToString());
-            measure.Elements("barline").Remove();
+            // Only a double barline between two parts of the song stays.
+            measure.Elements("barline").Where(b => (string?)b.Attribute("location") is not (null or "right") || b.Element("bar-style")?.Value.Trim() != "light-light"
+                || b.Element("repeat") is not null || b.Element("ending") is not null).Remove();
+            measure.Elements("barline").Elements().Where(e => e.Name.LocalName != "bar-style").Remove();
             measure.Elements("print").Remove();
             measure.Elements("direction").Where(d => d.Elements("direction-type").Any(t => t.Element("segno") is not null || t.Element("coda") is not null
                 || t.Elements("words").Any(w => IsJumpWords(w.Value)))).Remove();
@@ -789,6 +792,7 @@ public static class ScoreUnfold
         // A word left at a jump that no syllable came after is named at that jump.
         if (jumpedInto is { } last) Close(last.From, last.To);
         else if (played.Count > 0) Close(bars[played[^1].Bar].Number, null);
+        part.Elements("measure").Last().Elements("barline").Remove();
         part.Elements("measure").Last().Add(new XElement("barline", new XAttribute("location", "right"), new XElement("bar-style", "light-heavy")));
         return document;
     }

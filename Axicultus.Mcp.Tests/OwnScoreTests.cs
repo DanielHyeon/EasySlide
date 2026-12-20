@@ -1,3 +1,6 @@
+using System.IO;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Xml.Linq;
 using Xunit;
 
@@ -51,6 +54,110 @@ public class OwnScoreTests
         var chords = Boxes(Draw(folder, xml, 0).Svgs[0], "Harmony");
         Assert.Equal(3, chords.Count);
         foreach (var (a, b) in chords.Zip(chords.Skip(1))) Assert.True(a.Right < b.Left, $"{a} {b}");
+    }
+
+    [Fact]
+    public void AFermataStandsOverItsNoteAndAnInvertedOneUnderItClearOfTheSyllable()
+    {
+        using var folder = new TempFolder();
+        string xml = Scores.Words(Scores.Xml("4/4", "C4:q G5:q E4:h"), "주님께");
+        var marks = new Queue<string>(["<fermata/>", "<fermata type=\"upright\"/>", "<fermata type=\"inverted\"/>"]);
+        var document = XDocument.Parse(xml);
+        foreach (var note in document.Descendants("note"))
+            note.Elements("lyric").First().AddBeforeSelf(new XElement("notations", XElement.Parse(marks.Dequeue())));
+        string svg = Draw(folder, document.ToString(), 0).Svgs[0];
+        var (signs, heads, syllables, staff) = (Boxes(svg, "Fermata"), Boxes(svg, "Note"), Boxes(svg, "Lyrics"), Boxes(svg, "StaffLines"));
+        Assert.Equal(3, signs.Count);
+        foreach (var (sign, head) in signs.Zip(heads)) Assert.InRange((sign.Left + sign.Right - head.Left - head.Right) / 2, -1, 1);
+        Assert.All(signs.Take(2), s => Assert.True(s.Bottom < staff.Min(l => l.Top)));
+        Assert.True(signs[1].Bottom < heads[1].Top);
+        Assert.True(signs[2].Top > staff.Max(l => l.Bottom) && signs[2].Bottom < syllables[2].Top, $"{signs[2]} {syllables[2]}");
+    }
+
+    [Fact]
+    public void ATimeSignatureOfTwoDigitsIsClearOfTheKeyAndTheFirstNote()
+    {
+        using var folder = new TempFolder();
+        string svg = Draw(folder, Scores.Xml("12/8", "D4:h. D4:h.").Replace("<fifths>0</fifths>", "<fifths>2</fifths>"), 0).Svgs[0];
+        var (key, time, notes) = (Boxes(svg, "KeySig"), Boxes(svg, "TimeSig"), Boxes(svg, "Note"));
+        Assert.Equal((2, 3), (key.Count, time.Count));
+        Assert.True(key.Max(b => b.Right) < time.Min(b => b.Left) && time.Max(b => b.Right) < notes.Min(b => b.Left), $"{key[1]} {time[0]} {notes[0]}");
+    }
+
+    [Fact]
+    public void AShortLastLineIsNotSpreadOverThePage()
+    {
+        using var folder = new TempFolder();
+        string svg = Draw(folder, Scores.Words(Scores.Xml("4/4", "C4:q D4:q E4:q F4:q", "C4:h C4:h"), "주님께서 아멘"), 0, 1).Svgs[0];
+        var staves = Boxes(svg, "StaffLines").Select(b => b.Width).ToList();
+        Assert.All(staves.Take(5), w => Assert.Equal(staves[0], w));
+        Assert.All(staves.Skip(5), w => Assert.True(w < staves[0] * 0.6, $"{w} of {staves[0]}"));
+        Assert.Equal(Boxes(svg, "StaffLines")[5].Right, Boxes(svg, "BarLine").Where(b => b.Top >= Boxes(svg, "StaffLines")[5].Top - 1).Max(b => b.Right), 3.0);
+        // The same bar as the only line of a longer song's middle is as wide as the page.
+        using var other = new TempFolder();
+        var widths = Boxes(Draw(other, Scores.Xml("4/4", "C4:h C4:h", "C4:q D4:q E4:q F4:q", "C4:q D4:q E4:q F4:q", "C4:q D4:q E4:q F4:q"), 0, 1).Svgs[0], "StaffLines").Select(b => b.Width);
+        Assert.Single(widths.Select(w => Math.Round(w, 3)).Distinct());
+    }
+
+    [Fact]
+    public void ASixteenthLeftAloneOnItsBeamAtALineEndKeepsItsHook()
+    {
+        using var folder = new TempFolder();
+        // e s s | split before the last 16th: the first two keep the outer beam, the 16th its hook.
+        var unfolded = ScoreUnfold.Unfold(Scores.Parse(Scores.Words(Scores.Xml("4/4", "C4:e D4:s E4:s F4:h."), "주님께서")));
+        var plan = new SlidePlan([new PlanLine(new Spot(0, Rational.Zero), 1, 1, "", 0, 0), new PlanLine(new Spot(0, new Rational(3, 4)), 1, 1, "", 0, 0)], []);
+        string svg = OwnScore.Draw(unfolded, MusicXmlScore.Parse(unfolded.Document), plan, 17, false, ScoreLyrics.DefaultWordGap, false, folder.Path).Svgs[0];
+        var beams = Boxes(svg, "Beam").OrderByDescending(b => b.Width).ToList();
+        Assert.Equal(2, beams.Count);
+        Assert.InRange(beams[1].Width, 10, 13);
+        Assert.Equal(beams[0].Right, beams[1].Right, 1.0); // back from the 16th's stem
+    }
+
+    [Fact]
+    public void ASlurRunsOutsideTheTieThatStartsAtTheSameNote()
+    {
+        using var folder = new TempFolder();
+        var document = XDocument.Parse(Scores.Xml("4/4", "B4:q B4:q A4:q A4:q"));
+        var marks = new[] { "<n><tied type=\"start\"/><slur type=\"start\"/></n>", "<n><tied type=\"stop\"/></n>", "<n><slur type=\"stop\"/></n>" };
+        foreach (var (note, mark) in document.Descendants("note").Zip(marks)) note.Add(new XElement("notations", XElement.Parse(mark).Elements()));
+        // Stems up for the tie's notes: the curves are under them.
+        string svg = Draw(folder, document.ToString().Replace("<step>B</step>", "<step>G</step>"), 0).Svgs[0];
+        Assert.True(Assert.Single(Boxes(svg, "SlurSegment")).Bottom > Assert.Single(Boxes(svg, "TieSegment")).Bottom + 2);
+    }
+
+    [Fact]
+    public void ASyllableHeldByATieOrASlurIsDrawnWithADashForEachNoteAlsoWhenTheScoreHasNoExtend()
+    {
+        using var folder = new TempFolder();
+        // The first syllable over a slur of three notes, the last one over a tie; no <extend> in the score.
+        var document = XDocument.Parse(Scores.Words(Scores.Xml("4/4", "C4:q D4:q E4:q G4:q", "A4:h A4:h"), "주__님 께_"));
+        document.Descendants("extend").Remove();
+        var notes = document.Descendants("note").ToList();
+        void Mark(int note, string mark) => notes[note].Element("type")!.AddAfterSelf(new XElement("notations", XElement.Parse(mark)));
+        Mark(0, "<slur type=\"start\" number=\"1\"/>");
+        Mark(2, "<slur type=\"stop\" number=\"1\"/>");
+        Mark(4, "<tied type=\"start\"/>");
+        Mark(5, "<tied type=\"stop\"/>");
+        var pages = Draw(folder, document.ToString(), 0);
+        Assert.Equal(2, Boxes(pages.Svgs[0], "LyricsLineSegment").Count);
+        var texts = ScoreLyrics.Texts(Scores.Parse(document.ToString()));
+        Assert.NotNull(ScoreLyrics.Draw(pages.Pngs, pages.Svgs, texts, 17, "", 0));
+        // The dashes in the picture: runs of ink at their height, beside the syllables and under the held notes.
+        var picture = new FormatConvertedBitmap(BitmapFrame.Create(new MemoryStream(File.ReadAllBytes(pages.Pngs[0]))), PixelFormats.Bgra32, null, 0);
+        var pixels = new uint[picture.PixelWidth * picture.PixelHeight];
+        picture.CopyPixels(pixels, picture.PixelWidth * 4, 0);
+        bool Dark(double x, double atY) => pixels[(int)atY * picture.PixelWidth + (int)x] is var p && p >> 24 > 128 && (p & 0xff) < 128;
+        double scale = picture.PixelWidth / double.Parse(XDocument.Load(pages.Svgs[0]).Root!.Attribute("viewBox")!.Value.Split(' ')[2], System.Globalization.CultureInfo.InvariantCulture);
+        double em = 17 * ScoreLyrics.TenthsPerPoint * scale;
+        var heads = Boxes(pages.Svgs[0], "Note");
+        double y = Boxes(pages.Svgs[0], "LyricsLineSegment")[0].Top * scale - ScoreLyrics.DashAboveLineEm * em;
+        foreach (int held in new[] { 1, 2, 5 })
+        {
+            double centre = (heads[held].Left + heads[held].Right) / 2 * scale;
+            Assert.True(Dark(centre, y), $"note {held} has no dash");
+            Assert.False(Dark(centre - 0.35 * em, y));
+            Assert.False(Dark(centre, y + ScoreLyrics.DashAboveLineEm * em), "the line is still there");
+        }
     }
 
     // Fits with no plan given; the words are marked, the phrase ends as written in text ("/").
