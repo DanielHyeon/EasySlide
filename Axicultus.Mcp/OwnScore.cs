@@ -352,7 +352,7 @@ internal static class OwnScore
                         break;
                     case "note":
                         var note = ReadNote(e, at, divisions, tieIn, signs, held);
-                        if (note is { Rest: false, Sign: null } && e.Element("accidental") is not null) notDrawn.Add("a courtesy accidental");
+                        if (note is { Rest: false, Sign: null } && e.Element("accidental") is not null) notDrawn.Add("a courtesy accidental in brackets or of an unknown kind");
                         inTuplet |= note.TupletStart;
                         if (note.TupletNumber > 0 && !inTuplet) notDrawn.Add("a tuplet without <tuplet>");
                         inTuplet &= !note.TupletStop;
@@ -426,8 +426,9 @@ internal static class OwnScore
         int step = "CDEFGAB".IndexOf(pitch.Element("step")!.Value.Trim()[0]);
         note.Pos = int.Parse(pitch.Element("octave")!.Value, Invariant) * 7 + step - 30;
         int alter = (int)double.Parse(pitch.Element("alter")?.Value ?? "0", Invariant);
-        // A sign only where the pitch differs from the key or the sign before it in the bar, not on a note tied to.
-        if (alter != held.GetValueOrDefault(note.Pos, signs[step]) && !tied)
+        // A sign only where the pitch differs from the key or the sign before it in the bar, not on a note tied to; or where
+        // the score writes one all the same (a courtesy accidental, as a natural in the bar after a sharp).
+        if ((alter != held.GetValueOrDefault(note.Pos, signs[step]) && !tied) || Courtesy(e.Element("accidental")) == alter)
         {
             note.Sign = alter switch { 0 => 0xe261, 1 => 0xe262, -1 => 0xe260, 2 => 0xe263, _ => 0xe264 };
             held[note.Pos] = alter;
@@ -439,6 +440,13 @@ internal static class OwnScore
         }
         return note;
     }
+
+    // The alteration a plain written accidental stands for; null for none, one in brackets and one this engine does not know.
+    private static int? Courtesy(XElement? accidental) =>
+        new[] { "parentheses", "bracket" }.Any(a => (string?)accidental?.Attribute(a) == "yes") ? null : accidental?.Value.Trim() switch
+        {
+            "natural" => 0, "sharp" => 1, "flat" => -1, "double-sharp" or "sharp-sharp" => 2, "flat-flat" => -2, _ => null
+        };
 
     private static int[] KeySigns(int fifths)
     {
@@ -468,7 +476,7 @@ internal static class OwnScore
         {
             null or "" or "major" => "",
             "minor" => "m", "dominant" => "7", "major-seventh" => "M7", "minor-seventh" => "m7", "diminished" => "dim", "augmented" => "aug",
-            "suspended-fourth" => "sus4", "suspended-second" => "sus2", "major-sixth" => "6", "minor-sixth" => "m6", "dominant-ninth" => "9", _ => Unknown()
+            "suspended-fourth" => "sus4", "suspended-second" => "sus2", "major-sixth" => "6", "minor-sixth" => "m6", "dominant-ninth" => "9", "major-ninth" => "M9", "minor-ninth" => "m9", _ => Unknown()
         };
         var bass = harmony.Element("bass");
         return root?.Element("root-step")?.Value + Sign(root?.Element("root-alter")?.Value) + quality
@@ -752,6 +760,9 @@ internal static class OwnScore
         }
     }
 
+    // Right of the flag of a single note with its stem up, where a curve over it starts (null without a flag there).
+    private static double? AfterFlag(Note n) => n is { Up: true, Level: >= 3, Beams.Length: 0 } ? n.StemX + Advance(0xe240) + 1 : null;
+
     // The place of a curve's end at a note: outside its head, or its stem when the curve is on the stem's side.
     private static double Outside(Note n, bool above) => above ? (n.Up && n.Level > 0 ? n.StemEnd - 3 : n.Y - 8) : (n.Up || n.Level == 0 ? n.Y + 8 : n.StemEnd + 3);
 
@@ -765,7 +776,7 @@ internal static class OwnScore
             var to = i + 1 < notes.Count ? notes[i + 1] : null;
             bool above = !note.Up || to is { Up: false };
             double y = note.Y + (above ? -8 : 8);
-            Curve("TieSegment", shapes, above && note.Up ? note.X + Head + 2 : note.Centre + 2, to?.Centre - 2 ?? line.Width, y, y, above, []);
+            Curve("TieSegment", shapes, above && note.Up ? AfterFlag(note) ?? note.X + Head + 2 : note.Centre + 2, to?.Centre - 2 ?? line.Width, y, y, above, []);
         }
     }
 
@@ -779,18 +790,24 @@ internal static class OwnScore
             var under = notes.GetRange(a, b - a + 1).Where(n => !n.Rest).ToList();
             if (under.Count == 0) return;
             bool above = under.Any(n => !n.Up);
-            // Above a first note whose stem is up it starts right of the stem, by the head.
-            bool besideStem = above && under[0].Up && under.Count > 1;
-            double y0 = besideStem ? under[0].Y - 8 : Outside(under[0], above), y1 = Outside(under[^1], above);
-            double x0 = from < 0 ? under[0].X - 16 : besideStem ? under[0].X + Head + 2 : under[0].Centre, x1 = to >= notes.Count ? line.Width : under[^1].Centre;
+            // Above a first note whose stem is up it starts right of the stem, by the head; right of a flag, by the stem's end;
+            // and it ends left of such a stem, by the head. Where a beam runs on that side, or the slur goes on from or into
+            // another line, it stands above the stem.
+            bool besideStem = above && from >= 0 && under[0] is { Up: true, Beams: [] or ["end", ..] } && under.Count > 1;
+            bool beforeStem = above && to < notes.Count && under[^1] is { Up: true, Beams: [] or ["begin", ..] } && under.Count > 1;
+            double? flag = besideStem ? AfterFlag(under[0]) : null;
+            double y0 = flag is not null ? under[0].StemEnd + 6 : besideStem ? under[0].Y - 8 : Outside(under[0], above), y1 = beforeStem ? under[^1].Y - 8 : Outside(under[^1], above);
+            double x0 = from < 0 ? under[0].X - 16 : besideStem ? flag ?? under[0].X + Head + 2 : under[0].Centre, x1 = to >= notes.Count ? line.Width : under[^1].Centre;
             // It runs outside the ties between its notes, also where it starts or ends at the same note as one.
             var ties = shapes.Where(s => s.Kind == "TieSegment" && s.Box.Right > x0 + 3 && s.Box.Left < x1 - 3 && (above ? s.Box.Bottom <= Math.Max(y0, y1) + 4 : s.Box.Top >= Math.Min(y0, y1) - 4))
                 .Select(s => s.Box).ToList();
             double side = above ? -1 : 1;
             if (ties.Any(t => t.Left < x0 + 5)) y0 += 4 * side;
             if (ties.Any(t => t.Right > x1 - 5)) y1 += 4 * side;
+            // And outside the accidentals on its way.
+            var signs = shapes.Where(s => s.Kind == "Accidental" && s.Box.Left > x0 && s.Box.Right < x1).Select(s => s.Box).ToList();
             Curve("SlurSegment", shapes, x0, x1, y0, y1, above,
-                [.. under.Skip(1).SkipLast(1).Select(n => new Point(n.Centre, Outside(n, above))), .. ties.Select(t => new Point((t.Left + t.Right) / 2, above ? t.Top - 4 : t.Bottom + 4))]);
+                [.. under.Skip(1).SkipLast(1).Select(n => new Point(n.Centre, Outside(n, above))), .. signs.Select(t => new Point((t.Left + t.Right) / 2, above ? t.Top - 3 : t.Bottom + 3)), .. ties.Select(t => new Point((t.Left + t.Right) / 2, above ? t.Top - 4 : t.Bottom + 4))]);
         }
         for (int i = 0; i < notes.Count; i++)
         {

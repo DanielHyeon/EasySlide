@@ -97,9 +97,9 @@ public sealed class MusicXmlScore
 
     /// <summary>Opens without processing the DOCTYPE (MusicXML files have one) and without any resolver, so an entity
     /// or a DTD URL is never fetched; an entity reference then makes the file invalid.</summary>
-    public static XDocument Load(byte[] bytes)
+    public static XDocument Load(byte[] bytes, bool comments = false)
     {
-        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null, MaxCharactersFromEntities = 1024, IgnoreComments = true };
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null, MaxCharactersFromEntities = 1024, IgnoreComments = !comments };
         using var reader = XmlReader.Create(new MemoryStream(bytes, writable: false), settings);
         return XDocument.Load(reader, LoadOptions.None);
     }

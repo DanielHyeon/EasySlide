@@ -128,6 +128,20 @@ public static class Library
         catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException) { return null; }
     }
 
+    /// <summary>Every song of the song database with its lyrics; none without a database.</summary>
+    internal static IReadOnlyList<(string Title, string Lyrics)> Lyrics(DataRoot root)
+    {
+        string database = ProductStorage.SongDatabase(root.Path);
+        var songs = new List<(string, string)>();
+        if (!File.Exists(database)) return songs;
+        using var connection = SqliteReadOnly.Open(database);
+        using var command = connection.CreateCommand();
+        command.CommandText = "select TITLE_1, LYRICS from SONG where FOLDERNO > 0 and LYRICS <> ''";
+        using var reader = command.ExecuteReader();
+        while (reader.Read()) if (reader["LYRICS"] is string lyrics) songs.Add((reader["TITLE_1"] as string ?? "", lyrics));
+        return songs;
+    }
+
     private static List<LibrarySong> FindSongs(DataRoot root, string query, bool byNumber)
     {
         string database = ProductStorage.SongDatabase(root.Path);

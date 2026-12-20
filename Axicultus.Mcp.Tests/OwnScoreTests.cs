@@ -125,6 +125,91 @@ public class OwnScoreTests
         Assert.True(Assert.Single(Boxes(svg, "SlurSegment")).Bottom > Assert.Single(Boxes(svg, "TieSegment")).Bottom + 2);
     }
 
+    [Theory]
+    [InlineData("A4:e C5:q A4:e C5:h", "slur")]
+    [InlineData("C4:e C5:q A4:e C5:h", "slur")]
+    [InlineData("A4:s C5:q. E4:s G4:h", "slur")]
+    [InlineData("r:e A4:e A4:e D5:e r:h", "tied")]
+    public void ACurveFromANoteWithAFlagDoesNotCrossTheFlag(string bar, string kind)
+    {
+        using var folder = new TempFolder();
+        var document = XDocument.Parse(Scores.Xml("4/4", bar));
+        foreach (var (note, type) in document.Descendants("note").Where(n => n.Element("pitch") is not null).Zip(["start", "stop"]))
+            note.Add(new XElement("notations", new XElement(kind, new XAttribute("type", type))));
+        string svg = Draw(folder, document.ToString(), 0).Svgs[0];
+        var (hook, curve) = (Boxes(svg, "Hook")[0], Assert.Single(Boxes(svg, kind == "slur" ? "SlurSegment" : "TieSegment")));
+        Assert.True(curve.Left >= hook.Right, $"{curve} {hook}");
+        Assert.True(curve.Right <= Boxes(svg, "Note")[1].Right);
+    }
+
+    [Theory]
+    [InlineData("G4:e A4:e C5:q r:h")]
+    [InlineData("G4:e. A4:s B4:q C5:h")]
+    [InlineData("C5:q G4:e A4:e C5:h")]
+    public void ASlurDoesNotCrossTheBeamOfItsNotes(string bar)
+    {
+        using var folder = new TempFolder();
+        string svg = Draw(folder, Slurred(bar, 2), 0).Svgs[0];
+        var shapes = XDocument.Load(svg).Descendants().ToLookup(e => (string?)e.Attribute("class"), e => System.Windows.Media.Geometry.Parse((string?)e.Attribute("d") ?? ""));
+        var slur = Assert.Single(shapes["SlurSegment"]);
+        Assert.NotEmpty(shapes["Beam"]);
+        Assert.All(shapes["Beam"], beam => Assert.Equal(System.Windows.Media.IntersectionDetail.Empty, slur.FillContainsWithDetail(beam)));
+    }
+
+    [Theory]
+    [InlineData("C5:q A4:q r:h")]
+    [InlineData("C5:q. G4:e r:h")]
+    public void ASlurEndsByTheHeadOfALastNoteWithItsStemUp(string bar)
+    {
+        using var folder = new TempFolder();
+        string svg = Draw(folder, Slurred(bar, 1), 0).Svgs[0];
+        var (slur, head, stem) = (Assert.Single(Boxes(svg, "SlurSegment")), Boxes(svg, "Note")[1], Boxes(svg, "Stem")[1]);
+        Assert.True(slur.Right < stem.Left && slur.Bottom > head.Top - 8 && slur.Bottom < head.Top, $"{slur} {head} {stem}");
+    }
+
+    // A bar with a slur from its first note to the one at the place given.
+    private static string Slurred(string bar, int to)
+    {
+        var document = XDocument.Parse(Scores.Xml("4/4", bar));
+        var notes = document.Descendants("note").ToList();
+        notes[0].Add(new XElement("notations", new XElement("slur", new XAttribute("type", "start"))));
+        notes[to].Add(new XElement("notations", new XElement("slur", new XAttribute("type", "stop"))));
+        return document.ToString();
+    }
+
+    [Theory]
+    [InlineData("E4:q C#4:q C4:h", false)]
+    [InlineData("E5:q C#5:q C5:h", true)]
+    public void ASlurRunsOutsideAnAccidentalBeforeItsLastNote(string bar, bool above)
+    {
+        using var folder = new TempFolder();
+        var document = XDocument.Parse(Scores.Xml("4/4", bar));
+        foreach (var (note, type) in document.Descendants("note").Zip(["start", "stop"]))
+            note.Add(new XElement("notations", new XElement("slur", new XAttribute("type", type))));
+        string svg = Draw(folder, document.ToString(), 0).Svgs[0];
+        var (slur, sign) = (Assert.Single(Boxes(svg, "SlurSegment")), Boxes(svg, "Accidental")[0]);
+        Assert.True(above ? slur.Top < sign.Top - 1 : slur.Bottom > sign.Bottom + 1, $"{slur} {sign}");
+    }
+
+    [Fact]
+    public void ACourtesyAccidentalOfTheScoreIsDrawnAndOneInBracketsIsNamed()
+    {
+        using var folder = new TempFolder();
+        string xml = Scores.Xml("4/4", "C#4:w", "C4:h C4:h");
+        OwnPages With(string? attribute)
+        {
+            var document = XDocument.Parse(xml);
+            var accidental = new XElement("accidental", "natural");
+            if (attribute is not null) accidental.SetAttributeValue(attribute, "yes");
+            document.Descendants("note").ElementAt(1).Element("type")!.AddAfterSelf(accidental);
+            return Draw(folder, document.ToString(), 0);
+        }
+        var plain = With(null);
+        Assert.Equal(2, Boxes(plain.Svgs[0], "Accidental").Count);
+        Assert.Empty(plain.NotDrawn);
+        Assert.Contains("courtesy accidental", Assert.Single(With("parentheses").NotDrawn));
+    }
+
     [Fact]
     public void ASyllableHeldByATieOrASlurIsDrawnWithADashForEachNoteAlsoWhenTheScoreHasNoExtend()
     {
