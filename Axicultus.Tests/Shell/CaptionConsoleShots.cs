@@ -76,7 +76,13 @@ public sealed partial class CaptionConsoleTests
             await Dark("3-follow-text"); // a049: the steps' numbers in either theme
             session.SetStyle(session.Style with { LookOpen = true }); // a087: the settings fold open (the source, the display, the destinations, the look)
             await Draw(Window.GetWindow(console), "3-follow-text-settings-open", [.. ShotSizes, Maximized]);
-            session.SetStyle(session.Style with { LookOpen = false });
+            foreach (var (test, lines) in new[] { (console.Test1, 1), (console.Test2, 2), (console.Test3, 3) }) // a094: the look tried, larger, in another box
+            {
+                session.SetStyle(session.Style with { Size = 150, BackColor = "#12284C", Clear = 40 });
+                test.IsChecked = true;
+                await Draw(Window.GetWindow(console), $"3-look-test-{lines}-lines", Maximized);
+            }
+            session.SetStyle(session.Style with { LookOpen = false, Size = 100, BackColor = CaptionStyle.DefaultBackColor, Clear = 20 });
 
             var score = CaptionAllTextTests.WriteDeck(directory.CreateSubdirectory("score").FullName, [CaptionScorePictureTests.ScorePng()],
                 CaptionAllTextTests.TextSlide("찬양 · 주 하나님 지으신 모든 세계"), CaptionAllTextTests.ScoreSlide(0), CaptionAllTextTests.ScoreSlide(0));
@@ -143,6 +149,10 @@ public sealed partial class CaptionConsoleTests
                     console.AirButton.Command.Execute(null);
                     await console.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                     File.WriteAllBytes(Path.Combine(folder, $"11-default-look-{mode}.png"), DrawWindow(Window.GetWindow(console), ShotSizes[0].Width, ShotSizes[0].Height));
+                    session.SetStyle(session.Style with { LookOpen = true }); // a094: the look's fold with its lists, the test caption
+                    console.Test2.IsChecked = true;
+                    await console.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    File.WriteAllBytes(Path.Combine(folder, $"11-default-look-fold-open-{mode}.png"), DrawWindow(Window.GetWindow(console), Maximized.Width, Maximized.Height));
                     await console.Settings.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                     File.WriteAllBytes(Path.Combine(folder, $"12-default-look-settings-{mode}.png"), DrawWindow(console.Settings, console.Settings.Width, console.Settings.Height));
                 }, dark, show: false);

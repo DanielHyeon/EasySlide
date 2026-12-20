@@ -175,6 +175,10 @@ public sealed class CaptionAtemPoolTests
         rig.Session.SetStyle(rig.Session.Style with { Color = "#FFE14D" });
         await Until(() => rig.Atem.Uploads().Length == 4, "the new look up");
         Assert.NotEqual(uploads[0], rig.Atem.Uploads()[3]);
+        rig.Session.CaptionSize = 150; // a094
+        await Until(() => rig.Atem.Uploads().Length == 5, "the new size up");
+        rig.Session.SetStyle(rig.Session.Style with { BackColor = "#12284C" });
+        await Until(() => rig.Atem.Uploads().Length == 6, "the new box colour up");
     });
 
     [Fact]

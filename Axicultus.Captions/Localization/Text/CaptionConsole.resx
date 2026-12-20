@@ -63,6 +63,22 @@
   <data name="Large" xml:space="preserve"><value>Large</value></data>
   <data name="Box" xml:space="preserve"><value>Background box</value></data>
   <data name="BoxTip" xml:space="preserve"><value>When off, the text only gets an outline shadow.</value></data>
+  <data name="TextSize" xml:space="preserve"><value>Text size (%)</value></data>
+  <data name="TextSizeTip" xml:space="preserve"><value>The size of the letters. The caption area gets higher and lower with it. 100 is the usual size.</value></data>
+  <data name="TextSizeNow" xml:space="preserve"><value>size {0}%</value></data>
+  <data name="BackColor" xml:space="preserve"><value>Box color</value></data>
+  <data name="BackDark" xml:space="preserve"><value>Black (default)</value></data>
+  <data name="BackWhite" xml:space="preserve"><value>White box</value></data>
+  <data name="BackCustom" xml:space="preserve"><value>Custom… box color</value></data>
+  <data name="Navy" xml:space="preserve"><value>Navy</value></data>
+  <data name="Wine" xml:space="preserve"><value>Wine</value></data>
+  <data name="Clear" xml:space="preserve"><value>Box transparency (%)</value></data>
+  <data name="ClearTip" xml:space="preserve"><value>0 is solid, at 100 the box is not seen. 20 is the default. On the ATEM key screen and in the media pool the box is always solid (none at 100).</value></data>
+  <data name="Test" xml:space="preserve"><value>Try the look</value></data>
+  <data name="TestTip" xml:space="preserve"><value>Shows a test caption of 1, 2 or 3 lines in the preview above only. It is never sent to the screen.</value></data>
+  <data name="TestOff" xml:space="preserve"><value>Off</value></data>
+  <data name="TestBadge" xml:space="preserve"><value>Test · not sent</value></data>
+  <data name="TestText" xml:space="preserve"><value>The Lord is my shepherd / I shall not be in want / He makes me lie down</value></data>
   <data name="TextColor" xml:space="preserve"><value>Text color</value></data>
   <data name="White" xml:space="preserve"><value>White (default)</value></data>
   <data name="Yellow" xml:space="preserve"><value>Yellow</value></data>

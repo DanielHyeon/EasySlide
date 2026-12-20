@@ -18,7 +18,7 @@ internal sealed record CaptionStep(int Slide, int Row, string Label, string Name
 
 /// <summary>A caption as the camera screen would show it (the held caption drawn dim while hidden); the names are CaptionSession's.</summary>
 internal sealed record CaptionLook(string Label, ImageSource? PublicImage, string PublicText, int CaptionLines, int ScoreSize,
-    Brush CaptionBackground, Brush CaptionForeground)
+    Brush CaptionBackground, Brush CaptionForeground, int CaptionSize = 100)
 {
     public bool HasPublicText => PublicText.Length > 0;
     public bool HasText => HasPublicText || PublicImage != null;

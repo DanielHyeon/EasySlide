@@ -77,6 +77,7 @@ public partial class CaptionConsole : UserControl
         // The previews are camera screens of one size, scaled to fit: the caption is laid out as on the output screen.
         PreviewCaption.Fit(new Size(1920, 1080));
         HeldCaption.Fit(new Size(1920, 1080));
+        TestCaption.Fit(new Size(1920, 1080));
         // before the window's own, or the camera bindings look at the editor first
         CameraPreview.DataContext = Settings.CameraControls.DataContext = _camera;
         if (host.ToggleOutputCamera == null) Settings.ToggleCameraButton.Visibility = Visibility.Collapsed; // (no output camera to turn)
@@ -115,6 +116,7 @@ public partial class CaptionConsole : UserControl
             StartWhenUsed();
             PreviewCaption.DataContext = IsVisible ? _captions : null;
             if (IsVisible) UpdateHeld();
+            else EndTest();
             // (a step put on air while the tab was hidden was not scrolled to: once laid out, it is)
             if (IsVisible) Dispatcher.InvokeAsync(() => { if (!_closed) UpdateSteps(); }, DispatcherPriority.Loaded);
             if (IsVisible && _host.OutputItem == null) StagePickedRow(); // an empty panel: the row already picked
@@ -289,6 +291,9 @@ public partial class CaptionConsole : UserControl
         // The choice changed elsewhere: its radio shows it (checking it writes back the same choice, which changes nothing).
         if (e.PropertyName == nameof(CaptionSession.Display) && DisplayRadio() is { IsChecked: not true } radio) radio.IsChecked = true;
         if (e.PropertyName == nameof(CaptionSession.Visible)) StartWhenUsed();
+        // The caption moved on, or was shown or hidden: the preview is the real one again. (Visible is told on every change.)
+        if (e.PropertyName is nameof(CaptionSession.ReadyText) or nameof(CaptionSession.ReadyImage)
+            || e.PropertyName == nameof(CaptionSession.Visible) && _captions.Visible != _testedOnAir) EndTest();
         if (e.PropertyName is nameof(CaptionSession.Visible) or nameof(CaptionSession.ScreenOff) or nameof(CaptionSession.HasText)
             or nameof(CaptionSession.ReadyText) or nameof(CaptionSession.ReadyImage) or nameof(CaptionSession.Style)) UpdateHeld();
         if (e.PropertyName == nameof(CaptionSession.Style))
@@ -299,6 +304,7 @@ public partial class CaptionConsole : UserControl
             ShowScope();
             ShowOverlap();
             ShowLook();
+            ShowTest();
         }
         if (e.PropertyName is nameof(CaptionSession.CurrentSlide) or nameof(CaptionSession.Following))
         {
@@ -1300,13 +1306,24 @@ public partial class CaptionConsole : UserControl
         if (sender is FrameworkElement { Tag: string color }) _captions.SetStyle(_captions.Style with { Color = color });
     }
 
-    // The colour in use has the accent ring (none of them for a colour picked with Custom…).
+    private void PickBackColor(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string color }) _captions.SetStyle(_captions.Style with { BackColor = color });
+    }
+
+    // The colours in use (the text's, the box's) have the accent ring (none of them for a colour picked with Custom…).
     private void ShowChosenColor()
     {
-        foreach (var swatch in Swatches.Children.OfType<Button>())
+        ShowChosenColor(Swatches, _captions.Style.Color);
+        ShowChosenColor(BackSwatches, _captions.Style.BackColor);
+    }
+
+    private static void ShowChosenColor(Panel swatches, string current)
+    {
+        foreach (var swatch in swatches.Children.OfType<Button>())
         {
             if (swatch.Tag is not string color) continue;
-            bool chosen = string.Equals(color, _captions.Style.Color, StringComparison.OrdinalIgnoreCase);
+            bool chosen = string.Equals(color, current, StringComparison.OrdinalIgnoreCase);
             swatch.SetResourceReference(Control.BorderBrushProperty, chosen ? "Brush.Accent.Primary" : "Brush.Border.Strong");
             swatch.BorderThickness = new Thickness(chosen ? 3 : 2);
             System.Windows.Automation.AutomationProperties.SetItemStatus(swatch, chosen ? CaptionText.Get("CaptionConsole", "Selected") : "");
@@ -1315,10 +1332,19 @@ public partial class CaptionConsole : UserControl
 
     private void PickCustomColor(object sender, RoutedEventArgs e)
     {
-        var current = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(_captions.Style.Color);
+        if (AskColor(_captions.Style.Color) is { } color) _captions.SetStyle(_captions.Style with { Color = color });
+    }
+
+    private void PickCustomBackColor(object sender, RoutedEventArgs e)
+    {
+        if (AskColor(_captions.Style.BackColor) is { } color) _captions.SetStyle(_captions.Style with { BackColor = color });
+    }
+
+    private static string? AskColor(string from)
+    {
+        var current = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(from);
         using var dialog = new System.Windows.Forms.ColorDialog { Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B), FullOpen = true };
-        if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-            _captions.SetStyle(_captions.Style with { Color = $"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}" });
+        return dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK ? $"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}" : null;
     }
 
     private void BoxChanged(object sender, RoutedEventArgs e) => _captions.SetStyle(_captions.Style with { Box = BoxCheck.IsChecked == true });

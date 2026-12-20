@@ -11,8 +11,9 @@
     <StackPanel>
         <Image x:Name="LowerThirdImage" Source="{Binding PublicImage}" Stretch="Uniform"
                Tag="{Binding ScoreSize, NotifyOnTargetUpdated=True}" TargetUpdated="Refit" />
-        <!-- Fixed-height text area; CaptionFit shrinks long text to fit it. Only the text gets the dark box, as on the OBS page. -->
-        <Border x:Name="LowerThirdArea" Background="{Binding CaptionBackground}" CornerRadius="4" Padding="18,7">
+        <!-- Text area as high as its lines at the chosen text size; CaptionFit shrinks long text to fit it. Only the text gets the box, as on the OBS page. -->
+        <Border x:Name="LowerThirdArea" Background="{Binding CaptionBackground}" CornerRadius="4" Padding="18,7"
+                Tag="{Binding CaptionSize, NotifyOnTargetUpdated=True}" TargetUpdated="Refit">
             <Border.Style>
                 <Style TargetType="Border">
                     <Style.Triggers>
