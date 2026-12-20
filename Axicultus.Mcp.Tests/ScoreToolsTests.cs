@@ -464,7 +464,7 @@ public class ScoreCheckTests
             ["score_compare"] = () => tools.ScoreCompare(xml, png, default),
             ["score_deck_get"] = () => tools.ScoreDeckGet("20261215-093000-abcdef"),
         };
-        Assert.Equal(declared.Keys.Order(), calls.Keys.Append("score_deck_create").Order());
+        Assert.Equal(declared.Keys.Order(), calls.Keys.Append("score_deck_create").Append("score_transcribe").Order());
         foreach (var (name, call) in calls)
         {
             string before = Files();
@@ -472,6 +472,7 @@ public class ScoreCheckTests
             Assert.Equal((name, before == Files()), (name, declared[name].ReadOnly));
         }
         Assert.False(declared["score_deck_create"].ReadOnly);
+        Assert.False(declared["score_transcribe"].ReadOnly);
 
         string record = Path.Combine(ScoreCheck.Folder(root), Sha(xml) + ".json");
         ScoreCheckRecord Kept() => System.Text.Json.JsonSerializer.Deserialize<ScoreCheckRecord>(File.ReadAllText(record), ReadTools.Json)! with { Checked = default };

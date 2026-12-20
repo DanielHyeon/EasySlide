@@ -28,7 +28,7 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs, LookMemory? looks =
 
     [McpServerTool(Name = "score_read", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Reads a score picture with homr (a separate optical music recognition program on this PC; the picture never leaves it), " +
-                 "as it is, not enlarged. Gives per bar, as homr wrote them, the notes' pitch, duration (in quarter notes) and ties only: no " +
+                 "given to it in black and white, 1920 pixels wide. Gives per bar, as homr wrote them, the notes' pitch, duration (in quarter notes) and ties only: no " +
                  "lyrics, chords, dynamics, repeats or volta numbers. A bar whose length does not fit the time signature has BeatsDiffer and " +
                  "is listed in Flagged (a pickup and the bar completing it are not); homr writes a bar split at a line end as two short bars. " +
                  "Problem says why there is no reading (homr not installed, the picture not read, its output not a readable MusicXML, " +
@@ -37,6 +37,21 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs, LookMemory? looks =
     public Task<ScoreReading> ScoreRead([Description("Full path of the score picture (.png, .jpg), on a drive of this PC.")] string imagePath,
         CancellationToken token) =>
         AnswerAsync($"'{imagePath}'", () => HomrReader.ReadAsync(imagePath, HomrFolder ?? HomrReader.EngineFolder(root), token));
+
+    [McpServerTool(Name = "score_transcribe", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
+    [Description("Turns a score picture into the MusicXML score_deck_create draws, all on this PC: homr reads the melody five times, the OCR " +
+                 "program of the caption tab reads the syllables under the staff and the chord symbols above it, and the words come from the " +
+                 "song database when the song is in it (LyricsFrom). Use it instead of transcribing the picture yourself. It writes the top " +
+                 "voice with pickup, ties, slurs, triplets, fermatas, repeats and 1. and 2. endings, every verse with word and phrase ends, chord symbols, title and credits; " +
+                 "it does not write D.C., D.S., Fine, codas, dynamics or other words. Doubts names the bars the program is not sure " +
+                 "of: look at those in the picture and correct the file there. It can be wrong without a doubt too (in the hymns it was " +
+                 "tried on about 3 notes and 4 syllables in 100, and 15 chord symbols in 100 missing, misread or over a neighbouring note; sheets of a praise team are read worse), so the operator compares the drawn slides with the picture. " +
+                 "score_compare is no independent check of this file: both come from homr. A new file under Admin\\Mcp\\scores\\read every " +
+                 "time. Takes about a minute. Refused while a show is on air.")]
+    public Task<Transcription> ScoreTranscribe([Description("Full path of the score picture (.png, .jpg), on a drive of this PC.")] string imagePath,
+        [Description("The title to write. Optional: else the song database's, else the one read at the top of the picture.")] string? title = null,
+        CancellationToken token = default) =>
+        AnswerAsync($"'{imagePath}'", () => ScoreTranscriber.TranscribeAsync(root, imagePath, title, HomrFolder ?? HomrReader.EngineFolder(root), token));
 
     // Not read-only: it writes its check record into the data root. Idempotent: the same input leaves the same one record
     // (named by the MusicXML's SHA-256), only its time is newer.

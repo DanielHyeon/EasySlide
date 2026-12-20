@@ -24,7 +24,7 @@ Axicultuss 설치 파일에 이 서버가 들어 있습니다. 설치 파일은 
 | Claude Code 또는 Claude Desktop | 항상 |
 | PowerPoint | 슬라이드를 그림으로 볼 때, 글자 맞춤을 다시 계산할 때 |
 | MuseScore Studio 4 | 악보 PPT를 만들 때 |
-| homr(악보 그림을 읽는 프로그램) | 옮긴 악보를 원본 그림과 비교할 때. 없어도 나머지 기능은 됩니다 |
+| homr(악보 그림을 읽는 프로그램) | 악보 그림을 프로그램이 읽게 할 때와, 옮긴 악보를 원본 그림과 비교할 때. 없어도 나머지 기능은 됩니다 |
 | .NET 11 SDK와 이 저장소 | 2단계에서 서버를 빌드하는 PC만 |
 
 ## 2. 서버 파일 만들기
@@ -183,9 +183,9 @@ Claude Code는 도구를 처음 부를 때 허용할지 묻습니다. 읽는 도
 | 구분 | 도구 |
 | --- | --- |
 | 읽는 도구 | `service_lists`, `service_list_get`, `recipe_get`, `library_find`, `bible_lookup`, `hwp_read`, `text_read`, `pptx_read`, `pptx_render`, `pptx_pictures`, `score_read`, `score_deck_get`, `backups` |
-| 쓰는 도구 | `service_list_save`, `text_write`, `pptx_edit`, `score_compare`, `score_deck_create`, `library_add`, `download_fetch`, `backup_restore` |
+| 쓰는 도구 | `service_list_save`, `text_write`, `pptx_edit`, `score_transcribe`, `score_compare`, `score_deck_create`, `library_add`, `download_fetch`, `backup_restore` |
 
-`score_compare`는 비교한 결과를 `Admin\Mcp\scores`에 적기만 합니다. `download_fetch`는 인터넷에서 파일을 받습니다.
+`score_transcribe`는 악보 그림을 읽어 새 악보 파일을 `Admin\Mcp\scores\read`에 씁니다. `score_compare`는 비교한 결과를 `Admin\Mcp\scores`에 적기만 합니다. `download_fetch`는 인터넷에서 파일을 받습니다.
 
 주보에는 교인의 이름이 들어 있습니다. 도구가 읽은 내용은 Claude와의 대화로 들어가므로, 주보는 대응표에 정한 표만 읽게 하세요.
 

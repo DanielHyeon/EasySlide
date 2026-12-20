@@ -16,7 +16,7 @@ public sealed record ScoreReading(string Image, string Sha256, string Engine, do
 }
 
 /// <summary>Runs homr (a separate program, AGPL-3.0; its code is not part of this repository) on a copy of a picture:
-/// <c>python.exe -I -m homr.main --no-title &lt;copy&gt;</c> on the CPU, the picture as it is (never enlarged).</summary>
+/// <c>python.exe -I -m homr.main --no-title &lt;copy&gt;</c> on the CPU. The copy is black and white (<see cref="ScorePage.ForHomr"/>).</summary>
 public static class HomrReader
 {
     public const long MaxImageBytes = 20L * 1024 * 1024;
@@ -83,21 +83,18 @@ public static class HomrReader
         if (Cache.TryGetValue(key, out var known)) return known with { Image = imagePath, Cached = true };
         if (EngineProblem(engine) is { } problem) return Nothing(imagePath, sha, engine, problem);
 
-        await OneAtATime.WaitAsync(token).ConfigureAwait(false);
-        DirectoryInfo? folder = null;
-        try
+        return await InFolderAsync(async folder =>
         {
-            // Inside the try: if the folder cannot be made, the turn is still given back.
-            folder = Directory.CreateTempSubdirectory("axicultus-homr-");
             // homr writes its result and a teaser picture beside the picture it reads: it gets a copy in a folder of its own.
-            string copy = Path.Combine(folder.FullName, "in" + Path.GetExtension(imagePath).ToLowerInvariant());
+            string copy = Path.Combine(folder, "in" + Path.GetExtension(imagePath).ToLowerInvariant());
+            try { (copy, bytes) = (Path.ChangeExtension(copy, ".png"), ScorePage.Load(bytes).AsPage().ForHomr(ScoreTranscriber.Level, margins: true).Png()); }
+            catch (ModelContextProtocol.McpException) { }   // homr says itself what it cannot open
             await File.WriteAllBytesAsync(copy, bytes, token).ConfigureAwait(false);
             var watch = Stopwatch.StartNew();
             var time = limit ?? TimeLimit;
-            var (exit, error) = await RunAsync(Path.Combine(engine, "python", "python.exe"), (arguments ?? Arguments)(copy), folder.FullName, time, token).ConfigureAwait(false);
+            var (exit, error) = await RunAsync(Path.Combine(engine, "python", "python.exe"), (arguments ?? Arguments)(copy), folder, time, token).ConfigureAwait(false);
             double seconds = Math.Round(watch.Elapsed.TotalSeconds, 1);
-            if (exit is null)
-                return Nothing(imagePath, sha, engine, $"homr did not finish within {(time.TotalMinutes >= 1 ? $"{time.TotalMinutes:0} minutes" : $"{time.TotalSeconds:0.#} seconds")}; it was stopped.", seconds);
+            if (exit is null) return Nothing(imagePath, sha, engine, NotFinished(time), seconds);
             string output = Path.ChangeExtension(copy, ".musicxml");
             if (exit != 0 || !File.Exists(output))
                 return Nothing(imagePath, sha, engine, $"homr could not read the picture (exit code {exit}): {Tail(error)}", seconds);
@@ -111,6 +108,45 @@ public static class HomrReader
                 score.Measures.Where(m => m.BeatsDiffer == true).Select(m => m.Index).ToList(), score.Measures, null) { Score = score };
             Cache[key] = reading;
             return reading;
+        }, token).ConfigureAwait(false);
+    }
+
+    /// <summary>One run of homr over several pictures: for each what homr wrote (null when it could not read it), and the
+    /// staffs it found, top to bottom, as parts of the picture's height.</summary>
+    internal static Task<List<(byte[] MusicXml, List<(double Top, double Bottom)> Staffs)?>> ReadPagesAsync(IReadOnlyList<byte[]> pictures, string engine, CancellationToken token) =>
+        InFolderAsync(async folder =>
+        {
+            string pages = Directory.CreateDirectory(Path.Combine(folder, "pages")).FullName;
+            for (int i = 0; i < pictures.Count; i++) await File.WriteAllBytesAsync(Path.Combine(pages, $"{i}.png"), pictures[i], token).ConfigureAwait(false);
+            var (exit, error) = await RunAsync(Path.Combine(engine, "python", "python.exe"),
+                ["-I", "-X", "utf8", "-m", "homr.main", "--no-title", "--write-staff-positions", pages], folder, TimeLimit, token).ConfigureAwait(false);
+            if (exit is null) throw new ModelContextProtocol.McpException(NotFinished(TimeLimit));
+            if (exit != 0) throw new ModelContextProtocol.McpException($"homr could not read the picture (exit code {exit}): {Tail(error)}");
+            var read = new List<(byte[], List<(double, double)>)?>();
+            for (int i = 0; i < pictures.Count; i++)
+            {
+                string output = Path.Combine(pages, $"{i}.musicxml"), staffs = Path.Combine(pages, $"{i}.txt");
+                if (!File.Exists(output) || !File.Exists(staffs)) { read.Add(null); continue; }
+                read.Add((await File.ReadAllBytesAsync(output, token).ConfigureAwait(false), [.. File.ReadLines(staffs).Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                    .Where(f => f.Length == 5).Select(f => f.Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture)).ToArray())
+                    .Select(f => (f[2] - f[4] / 2, f[2] + f[4] / 2)).Order()]));
+            }
+            return read;
+        }, token);
+
+    private static string NotFinished(TimeSpan time) =>
+        $"homr did not finish within {(time.TotalMinutes >= 1 ? $"{time.TotalMinutes:0} minutes" : $"{time.TotalSeconds:0.#} seconds")}; it was stopped.";
+
+    // Work in a temporary folder, one at a time (homr uses every core); the folder is deleted after it.
+    private static async Task<T> InFolderAsync<T>(Func<string, Task<T>> work, CancellationToken token)
+    {
+        await OneAtATime.WaitAsync(token).ConfigureAwait(false);
+        DirectoryInfo? folder = null;
+        try
+        {
+            // Inside the try: if the folder cannot be made, the turn is still given back.
+            folder = Directory.CreateTempSubdirectory("axicultus-homr-");
+            return await work(folder.FullName).ConfigureAwait(false);
         }
         finally
         {

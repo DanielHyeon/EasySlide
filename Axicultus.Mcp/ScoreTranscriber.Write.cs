@@ -1,0 +1,236 @@
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+
+namespace Axicultus.Mcp;
+
+/// <summary>A chord symbol and where in the page it starts.</summary>
+internal sealed record ReadChord(string Root, string Kind, string? Bass, int Line, double X);
+
+/// <summary>The chord symbols, the title and the names read beside the staffs, and the MusicXML written from it all.</summary>
+internal static partial class ScoreTranscriber
+{
+    [GeneratedRegex(@"([A-G])([#b]?)(maj7|maj9|M7|m7|m9|dim7|dim|aug|sus4|sus2|sus|m6|m|7|6|9|4|2)?(?:/([A-G][#b]?))?")] private static partial Regex ChordText();
+    [GeneratedRegex(@"(?<=[A-G])([l1IiLh♭|]|6(?=[7m]))")] private static partial Regex Stroke();
+
+    [GeneratedRegex(@"(?<=[A-G][#b]?m?)['′’]")] private static partial Regex Seven();
+    // (signs printed one above another are laid side by side, not always in the order they are said: Cm#7, Dma7j)
+    [GeneratedRegex(@"(?<=[A-G])m([#b])")] private static partial Regex SignAfterMinor();
+    [GeneratedRegex(@"m(?:aj?([79g])j?|([79])aj?)")] private static partial Regex Major();
+
+    // (the stroke before a bass note is often read as a letter, or not at all)
+    [GeneratedRegex(@"(?<=[A-G][#b]?m?7?)[Il](?=[A-Gc][#b]?( |$))|(?<=(^| )[A-G][#b]?m?7?)(?=[A-Gc][#b]?( |$))")] private static partial Regex Slash();
+
+    /// <summary>The chord symbols (mostly one) the OCR read, three times over, as <paramref name="text"/>; none when it is
+    /// something else. It often reads a flat as a stroke or not at all: <paramref name="letter"/> says whether the symbol is
+    /// only one letter wide, <paramref name="flats"/> whether the key has flats.</summary>
+    internal static List<ReadChord> Chords(string text, bool letter, bool flats, int line, double x, double width)
+    {
+        text = Slash().Replace(Seven().Replace(text, "7"), "/");
+        string clean = string.Concat(text.Where(c => char.IsLetterOrDigit(c) || c is '#' or '♯' or '*' or '‡' or '♭' or '/' or '|')).Replace('♯', '#').Replace('*', '#').Replace('‡', '#').Replace('Z', '7').Replace('c', 'C');
+        clean = Regex.Replace(clean, "[rΓㄱ그]+(?=[A-G])", "");   // (the corner of a bracket)
+        clean = Stroke().Replace(clean, m => clean[m.Index - 1] is not ('C' or 'F') && (flats || m.Value == "♭") ? "b" : "");
+        clean = Major().Replace(SignAfterMinor().Replace(clean, "$1m"), m => "maj" + (m.Groups[1].Value + m.Groups[2].Value).Replace('g', '9'));
+        var found = ChordText().Matches(clean).ToList();
+        if (found.Count == 0 || found.Sum(m => m.Length) < 0.6 * clean.Length) return [];
+        var alike = found.GroupBy(f => f.Value).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key.Length).ToList();
+        var chords = alike.Where(g => g.Count() > 1 && g.Count() == alike[0].Count()).DefaultIfEmpty(alike[0]).Select(g => g.First()).OrderBy(m => m.Index).ToList();
+        return [.. chords.Select((m, i) =>
+        {
+            string root = m.Groups[1].Value + m.Groups[2].Value, kind = m.Groups[3].Value;
+            if (flats && kind == "6" && root.Length == 1) (root, kind) = (root + "b", "");
+            if (flats && !letter && chords.Count == 1 && kind == "" && root is "A" or "B" or "D" or "E" or "G") root += "b";
+            string bass = m.Groups[4].Value;
+            // (the third of a major chord in the bass: the OCR lost its small sharp)
+            if (!kind.StartsWith('m') && root + bass is "AC" or "BD" or "DF" or "EG") bass += "#";
+            return new ReadChord(root, kind, bass.Length > 0 && bass != root ? bass : null, line, x + width * i / chords.Count);
+        })];
+    }
+
+    /// <summary>The title of a song of the database without its number, with the spaces its words have in the lyrics.</summary>
+    internal static string Spaced(string title, string lyrics)
+    {
+        title = TitleNumber().Replace(title, "").Trim();
+        if (title.Contains(' ')) return title;
+        string words = string.Join(' ', lyrics.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var letters = words.Select((c, i) => (Letter: c, At: i)).Where(l => l.Letter != ' ').ToList();
+        int at = string.Concat(letters.Select(l => l.Letter)).IndexOf(title, StringComparison.Ordinal);
+        return at < 0 || title.Length == 0 ? title : words[letters[at].At..(letters[at + title.Length - 1].At + 1)];
+    }
+
+    [GeneratedRegex(@"\d+\s*(\(.*\))?\s*$")] private static partial Regex TitleNumber();
+
+    private static string Heading(IReadOnlyList<TextBox> header) =>
+        header.Where(t => t.Text.Count(IsHangul) >= 2).OrderByDescending(t => t.Height).Select(t => t.Text.Trim()).FirstOrDefault() ?? "제목 없음";
+
+    // The names beside the title, each with its year: left who wrote the words, right who wrote the music.
+    private static (string? Words, string? Music) Credits(IReadOnlyList<TextBox> header, double width)
+    {
+        string? Name(Func<double, bool> side) => header.Where(t => side(t.X + t.Width / 2)).OrderByDescending(t => t.Y).Select(t => Credit().Match(t.Text.Trim()))
+            .Where(m => m.Success).Select(m => Initial().Replace(m.Groups[1].Value.Trim(), ". ")).FirstOrDefault();
+        return (Name(x => x < width * 0.4), Name(x => x > width * 0.6));
+    }
+
+    [GeneratedRegex(@"^([\p{L}. ]{2,40}?)\s*[,.(]\s*(?:c\.?\s*)?1\d{3}")] private static partial Regex Credit();
+    [GeneratedRegex(@"\.(?=\p{L})")] private static partial Regex Initial();
+
+    private const int Divisions = 48;
+
+    private static XElement Mark(string name, string type) => new(name, new XAttribute("type", type));
+
+    private static XDocument Write(List<ReadBar> bars, Dictionary<(int Bar, int Note), List<(int Verse, Syllable Syllable)>> words,
+        List<ReadChord> chords, double space, string title, string? music, string? text)
+    {
+        // A verse's number goes before its first syllable, as it is printed.
+        int verses = words.Values.SelectMany(w => w).Select(w => w.Verse).DefaultIfEmpty(1).Max();
+        for (int verse = 1; verses > 1 && verse <= verses; verse++)
+        {
+            var first = words.Where(w => w.Value.Any(x => x.Verse == verse)).OrderBy(w => w.Key).Select(w => w.Value).FirstOrDefault();
+            if (first?.FindIndex(x => x.Verse == verse) is { } i) first[i] = (verse, first[i].Syllable with { Text = $"{verse}. {first[i].Syllable.Text}" });
+        }
+        var part = new XElement("part", new XAttribute("id", "P1"));
+        var signs = new int[7];   // of the key, by step from A
+        var (starts, stops) = Slurs(bars);
+        bool tied = false;
+        for (int b = 0; b < bars.Count; b++)
+        {
+            var bar = bars[b];
+            var measure = new XElement("measure", new XAttribute("number", Number(bars, b)), bar.Fits ? null : new XAttribute("implicit", "yes"));
+            if (b == 0 || bar.Key is not null || bar.Time is not null)
+            {
+                var attributes = new XElement("attributes", b == 0 ? new XElement("divisions", Divisions) : null);
+                if (b == 0 || bar.Key is not null)
+                {
+                    int fifths = int.TryParse(bar.Key, out int k) ? k : 0;
+                    for (int i = 0; i < 7; i++) signs[i] = MelodyReading.KeyAlter(fifths, (char)('A' + i));
+                    attributes.Add(new XElement("key", new XElement("fifths", fifths)));
+                }
+                if (b == 0 || bar.Time is not null)
+                {
+                    var (beats, type) = bar.Time ?? ("4", "4");
+                    attributes.Add(new XElement("time", new XElement("beats", beats), new XElement("beat-type", type)));
+                }
+                if (b == 0) attributes.Add(new XElement("clef", new XElement("sign", "G"), new XElement("line", 2)));
+                measure.Add(attributes);
+            }
+            static XElement Ending(string type, string number) => new("ending", new XAttribute("type", type), new XAttribute("number", number));
+            if (bar.RepeatStart || bar.EndingStart is not null)
+                measure.Add(new XElement("barline", new XAttribute("location", "left"), bar.RepeatStart ? new XElement("bar-style", "heavy-light") : null,
+                    bar.EndingStart is { } opens ? Ending("start", opens) : null, bar.RepeatStart ? new XElement("repeat", new XAttribute("direction", "forward")) : null));
+
+            var seen = new Dictionary<(char, int), int>();
+            var tuplet = Rational.Zero;
+            for (int n = 0; n < bar.Notes.Count; n++)
+            {
+                var note = bar.Notes[n];
+                var following = n + 1 < bar.Notes.Count ? (Bar: b, Note: n + 1) : (Bar: b + 1, Note: 0);
+                var next = following.Bar < bars.Count ? bars[following.Bar].Notes.ElementAtOrDefault(following.Note) : null;
+                foreach (var (chord, offset) in ChordsOver(bars, b, n, chords, space)) measure.Add(Harmony(chord, offset));
+
+                bool tie = note is { Rest: false, Tie: true } && next?.Height == note.Height && !words.ContainsKey(following);
+                var duration = note.Length * new Rational(Divisions, 1);
+                var e = new XElement("note", note.Rest ? new XElement("rest") : new XElement("pitch", new XElement("step", note.Step.ToString()),
+                    note.Alter == 0 ? null : new XElement("alter", note.Alter), new XElement("octave", note.Octave)),
+                    new XElement("duration", duration.N / duration.D), tied ? Mark("tie", "stop") : null, tie ? Mark("tie", "start") : null,
+                    new XElement("voice", 1), new XElement("type", note.Type), Enumerable.Range(0, note.Dots).Select(_ => new XElement("dot")));
+                if (!note.Rest)
+                {
+                    int now = seen.GetValueOrDefault((note.Step, note.Octave), signs[note.Step - 'A']);
+                    if (now != note.Alter && !tied)
+                        e.Add(new XElement("accidental", note.Alter switch { 0 => "natural", 1 => "sharp", -1 => "flat", 2 => "double-sharp", _ => "flat-flat" }));
+                    seen[(note.Step, note.Octave)] = note.Alter;
+                }
+                var notations = new XElement("notations", tied ? Mark("tied", "stop") : null, tie ? Mark("tied", "start") : null,
+                    stops.Contains((b, n)) ? new XElement(Mark("slur", "stop")) : null, starts.Contains((b, n)) ? Mark("slur", "start") : null);
+                foreach (var slur in notations.Elements("slur")) slur.SetAttributeValue("number", 1);
+                if (note.Tuplet != (1, 1))
+                {
+                    e.Add(new XElement("time-modification", new XElement("actual-notes", note.Tuplet.Actual), new XElement("normal-notes", note.Tuplet.Normal)));
+                    if (tuplet == Rational.Zero) notations.Add(Mark("tuplet", "start"));
+                    tuplet += note.Length;
+                    // A group ends where it lasts as long as the plain notes it stands for (two of its shortest, in a triplet).
+                    var plain = bar.Notes.Where(x => x.Tuplet == note.Tuplet).Select(x => x.Base).Min() * new Rational(note.Tuplet.Normal, 1);
+                    if (n + 1 == bar.Notes.Count || bar.Notes[n + 1].Tuplet != note.Tuplet || !(tuplet < plain))
+                    {
+                        notations.Add(Mark("tuplet", "stop"));
+                        tuplet = Rational.Zero;
+                    }
+                }
+                if (note.Fermata) notations.Add(Mark("fermata", "upright"));
+                if (notations.HasElements) e.Add(notations);
+                bool held = next is { Rest: false } && !tie && !starts.Contains((b, n)) && !words.ContainsKey(following);
+                foreach (var (verse, syllable) in (words.GetValueOrDefault((b, n)) ?? []).OrderBy(w => w.Verse))
+                    e.Add(new XElement("lyric", new XAttribute("number", verse),
+                        new XElement("syllabic", (syllable.Begins, syllable.Ends) switch { (true, true) => "single", (true, _) => "begin", (_, true) => "end", _ => "middle" }),
+                        new XElement("text", syllable.Text), held ? new XElement("extend") : null, syllable.Line ? new XElement("end-line") : null));
+                tied = tie;
+                measure.Add(e);
+            }
+            string end = b == bars.Count - 1 || bar.RepeatEnd ? "light-heavy" : bar.End == "light-light" ? bar.End : "";
+            if (end.Length > 0 || bar.EndingStop is not null)
+                measure.Add(new XElement("barline", new XAttribute("location", "right"), end.Length > 0 ? new XElement("bar-style", end) : null,
+                    bar.EndingStop is { } closes ? Ending(closes.Type, closes.Number) : null, bar.RepeatEnd ? new XElement("repeat", new XAttribute("direction", "backward")) : null));
+            part.Add(measure);
+        }
+        XElement? Creator(string type, string? name) => name is null ? null : new("creator", new XAttribute("type", type), name);
+        return new(new XElement("score-partwise", new XAttribute("version", "3.1"), new XElement("work", new XElement("work-title", title)),
+            new XElement("identification", Creator("composer", music), Creator("lyricist", text)),
+            new XElement("part-list", new XElement("score-part", new XAttribute("id", "P1"), new XElement("part-name", new XAttribute("print-object", "no"), "Voice"))), part));
+    }
+
+    // The chords that stand over a note: from its place to the next note's; over a long note also later, with an offset.
+    private static IEnumerable<(ReadChord Chord, int Offset)> ChordsOver(List<ReadBar> bars, int bar, int index, List<ReadChord> chords, double space)
+    {
+        double reach = 3.5 * space;   // a symbol starts up to this far left of its note
+        var notes = bars[bar].Notes;
+        int line = LineOf(bars, bar, index);
+        if (notes[index].X is not { } x) yield break;
+        var line_ = bars.SelectMany((b, i) => b.Notes.Select((note, n) => (At: (i, n), note.X))).Where(n => n.X is not null && LineOf(bars, n.At.i, n.At.n) == line).ToList();
+        int here = line_.FindIndex(n => n.At == (bar, index));
+        double from = here == 0 ? double.MinValue : x, to = here + 1 < line_.Count ? line_[here + 1].X!.Value : double.MaxValue;
+        bool more = here + 1 < line_.Count && line_[here + 1].At.i == bar;
+        double beats = (double)notes[index].Length.N / notes[index].Length.D;
+        foreach (var chord in chords.Where(c => c.Line == line && c.X + reach >= from && c.X + reach < to))
+        {
+            // (the space after a note to the bar line and over it to the next note is about a quarter more than to a note)
+            double late = beats > 1 && to < double.MaxValue ? (chord.X + 8 - x) / ((to - x) * (more ? 1 : 0.8)) : 0;
+            double offset = late < 0.3 ? 0 : Math.Round(late * beats);
+            yield return (chord, offset >= beats ? 0 : (int)(offset * Divisions));
+        }
+    }
+
+    // The slurs whose two ends were both read, one at a time and at most eight notes long.
+    private static (HashSet<(int, int)> Starts, HashSet<(int, int)> Stops) Slurs(List<ReadBar> bars)
+    {
+        var (starts, stops) = (new HashSet<(int, int)>(), new HashSet<(int, int)>());
+        (int, int)? open = null;
+        int since = 0;
+        for (int b = 0; b < bars.Count; b++)
+            for (int n = 0; n < bars[b].Notes.Count; n++)
+            {
+                var note = bars[b].Notes[n];
+                since++;
+                if (note.SlurStop && open is { } from && since <= 8)
+                {
+                    starts.Add(from);
+                    stops.Add((b, n));
+                    open = null;
+                }
+                if (note.SlurStart) (open, since) = ((b, n), 1);
+            }
+        return (starts, stops);
+    }
+
+    private static XElement Harmony(ReadChord chord, int offset)
+    {
+        static XElement Pitch(string name, string pitch) =>
+            new(name, new XElement(name + "-step", pitch[..1]), pitch.Length == 1 ? null : new XElement(name + "-alter", pitch[1] == '#' ? 1 : -1));
+        string kind = chord.Kind switch
+        {
+            "" or "M" => "major", "m" or "min" => "minor", "7" => "dominant", "maj7" or "M7" => "major-seventh", "m7" => "minor-seventh", "maj9" => "major-ninth", "m9" => "minor-ninth",
+            "dim" or "dim7" => "diminished", "aug" => "augmented", "sus" or "sus4" or "4" => "suspended-fourth", "sus2" or "2" => "suspended-second",
+            "6" => "major-sixth", "m6" => "minor-sixth", _ => "dominant-ninth"
+        };
+        return new("harmony", Pitch("root", chord.Root), new XElement("kind", kind), chord.Bass is null ? null : Pitch("bass", chord.Bass),
+            offset == 0 ? null : new XElement("offset", offset));
+    }
+}

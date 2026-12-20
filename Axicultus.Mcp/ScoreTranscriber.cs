@@ -1,0 +1,305 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using ModelContextProtocol;
+
+namespace Axicultus.Mcp;
+
+/// <summary>A syllable as it is written under a note: Begins and Ends say whether a word does, Line whether the phrase ends.</summary>
+internal sealed record Syllable(string Text, bool Begins, bool Ends, bool Line = false);
+
+/// <summary>The lyrics of a song: its verses, and the refrain sung after each ("아멘" at the end is left out: the picture
+/// says whether it is sung).</summary>
+internal sealed partial record SongLyrics(string Title, IReadOnlyList<IReadOnlyList<Syllable>> Verses, IReadOnlyList<Syllable> Refrain)
+{
+    /// <summary>The lyrics as the song database keeps them ([1], [2], [chorus], a phrase a line), or null when they have
+    /// other parts (a bridge, a second key).</summary>
+    public static SongLyrics? Parse(string title, string text)
+    {
+        var parts = new List<(string Name, List<string> Lines)> { ("1", []) };
+        foreach (string raw in text.ReplaceLineEndings("\n").Split('\n'))
+        {
+            string line = raw.Trim();
+            if (Section().Match(line) is { Success: true } mark)
+            {
+                parts.Add((mark.Groups[1].Value.ToLowerInvariant(), []));
+                line = line[mark.Length..].Trim();
+            }
+            if (line.Length > 0) parts[^1].Lines.Add(line);
+        }
+        parts.RemoveAll(p => p.Lines.Count == 0);
+        if (parts.Any(p => p.Name != "chorus" && !int.TryParse(p.Name, out _))) return null;
+        var verses = parts.Where(p => p.Name != "chorus").Select(p => Syllables(p.Lines)).Where(v => v.Count > 0).ToList();
+        return verses.Count == 0 ? null : new(title, verses, Syllables(parts.Find(p => p.Name == "chorus").Lines ?? []));
+    }
+
+    private static List<Syllable> Syllables(List<string> lines)
+    {
+        var all = new List<Syllable>();
+        foreach (string line in lines)
+        {
+            foreach (string word in line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var letters = word.Where(char.IsLetterOrDigit).ToList();
+                all.AddRange(letters.Select((c, i) => new Syllable(c.ToString(), i == 0, i == letters.Count - 1)));
+            }
+            if (all.Count > 0) all[^1] = all[^1] with { Line = true };
+        }
+        if (all.Count > 2 && all[^2].Text + all[^1].Text == "아멘")
+        {
+            all.RemoveRange(all.Count - 2, 2);
+            all[^1] = all[^1] with { Ends = true, Line = true };
+        }
+        return all;
+    }
+
+    [GeneratedRegex(@"^\[([^\]]+)\]")] private static partial Regex Section();
+}
+
+/// <summary>A line of text the OCR read, and where.</summary>
+internal sealed record TextBox(string Text, double X, double Y, double Width, double Height);
+
+/// <summary>What score_transcribe gives: the file it wrote and what is left to look at.</summary>
+public sealed record Transcription(
+    [property: Description("The MusicXML written, for score_deck_create.")] string MusicXmlPath,
+    string Title,
+    [property: Description("The song of the song database the words come from; null: the words are as the OCR read them.")] string? LyricsFrom,
+    int Bars, int Verses, bool Refrain, int Chords,
+    [property: Description("What the program is not sure of, with the bar numbers of the MusicXML.")] IReadOnlyList<string> Doubts,
+    double Seconds);
+
+/// <summary>
+/// Turns a score picture into MusicXML without anybody reading it (a099): homr reads the page five times, each bar is
+/// taken from the reading that fits; the syllables under the staff say which notes are sung; the words come from the song
+/// database, found by what the OCR reads under the staff; the chord symbols are read above it.
+/// </summary>
+internal static partial class ScoreTranscriber
+{
+    /// <summary>Greys darker than this are ink for homr. 150 reads best; 125 loses thin staff lines.</summary>
+    public const int Level = 150;
+    internal static readonly (int? Level, bool Margins)[] Looks = [(Level, false), (175, false), (Level, true), (null, false), (null, true)];
+
+    /// <summary>Reads the words of pictures: the app's OCR helper, or a test's stand-in.</summary>
+    internal delegate Task<IReadOnlyList<TextBox>[]> TextReader(IReadOnlyList<ScorePage> pages, CancellationToken token);
+
+    internal sealed record Result(XDocument Score, string Title, string? Song, int Bars, int Verses, bool Refrain, int Chords, List<string> Doubts);
+
+    /// <summary>The whole tool: the picture read, the MusicXML written into Admin\Mcp\scores\read (a new file every time).</summary>
+    public static async Task<Transcription> TranscribeAsync(DataRoot root, string imagePath, string? title, string engine, CancellationToken token)
+    {
+        DataRoot.CheckFile(imagePath, HomrReader.ImageExtensions);
+        if (new FileInfo(imagePath).Length > HomrReader.MaxImageBytes) throw new McpException($"'{imagePath}' is larger than {HomrReader.MaxImageBytes / (1024 * 1024)} MB.");
+        if (HomrReader.EngineProblem(engine) is { } problem) throw new McpException(problem);
+        string helper = Path.Combine(HomrReader.Setting(root, "ocrFolder") ?? Path.Combine(root.Path, "ocr"), "Axicultus.Ocr.exe");
+        if (!File.Exists(helper)) throw new McpException($"The program that reads the words is missing: {helper}. It comes with Axicultuss; or name its folder as ocrFolder in Admin\\Mcp\\service-prep.json.");
+        var watch = Stopwatch.StartNew();
+        var page = ScorePage.Load(DataRoot.ReadShared(imagePath)).AsPage();
+        var (readings, staffs) = await ReadMelodyAsync(page, engine, token).ConfigureAwait(false);
+        var result = await WriteAsync(page, MelodyReading.Choose(readings), staffs, title, (pages, stop) => ReadTextAsync(helper, pages, stop), Library.Lyrics(root), token).ConfigureAwait(false);
+        string folder = Directory.CreateDirectory(Path.Combine(root.Path, "Admin", "Mcp", "scores", "read")).FullName;
+        string path = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(imagePath)}-{DateTime.Now:yyyyMMdd-HHmmss-fff}.musicxml");
+        await using (var stream = new FileStream(path, FileMode.CreateNew)) await result.Score.SaveAsync(stream, SaveOptions.None, token).ConfigureAwait(false);
+        return new(path, result.Title, result.Song, result.Bars, result.Verses, result.Refrain, result.Chords, result.Doubts, Math.Round(watch.Elapsed.TotalSeconds, 1));
+    }
+
+    internal static async Task<(List<List<ReadBar>> Readings, List<(double Top, double Bottom)> Staffs)> ReadMelodyAsync(ScorePage page, string engine, CancellationToken token)
+    {
+        var read = await HomrReader.ReadPagesAsync([.. Looks.Select(l => page.ForHomr(l.Level, l.Margins).Png())], engine, token).ConfigureAwait(false);
+        return Melody(page, read);
+    }
+
+    /// <summary>The melody of homr's readings (<see cref="Looks"/>), of the page in black and white or as printed, whichever
+    /// gave more bars that fit the time signature, and the staffs of the page, in the page's pixels.</summary>
+    internal static (List<List<ReadBar>> Readings, List<(double Top, double Bottom)> Staffs) Melody(ScorePage page, List<(byte[] MusicXml, List<(double Top, double Bottom)> Staffs)?> read)
+    {
+        var readings = read.Select((r, i) => r is { } one ? MelodyReading.Read(MusicXmlScore.Load(one.MusicXml, comments: true), Looks[i].Margins ? ScorePage.Margin : 0) : []).ToList();
+        if (readings.All(r => r.All(b => b.Notes.All(n => n.Rest)))) throw new McpException("homr found no melody in the picture.");
+        if (read.All(r => r is null or { Staffs.Count: 0 })) throw new McpException("homr found no staff in the picture.");
+        double bars = readings.Max(r => r.Count);
+        readings = readings.Zip(Looks).GroupBy(r => r.Second.Level is null, r => r.First).MaxBy(g => g.Average(r => MelodyReading.Fitting(r) / bars))!.ToList();
+        return (readings, [.. read.OfType<(byte[] MusicXml, List<(double Top, double Bottom)> Staffs)>().MaxBy(r => r.Staffs.Count).Staffs.Select(s => (s.Top * page.Height, s.Bottom * page.Height))]);
+    }
+
+    /// <summary>The MusicXML of the melody with the words and chord symbols read around its staffs.</summary>
+    internal static async Task<Result> WriteAsync(ScorePage page, List<ReadBar> bars, List<(double Top, double Bottom)> staffs, string? title,
+        TextReader ocr, IReadOnlyList<(string Title, string Lyrics)> songs, CancellationToken token)
+    {
+        // (homr gives the two staffs of a piano part as one)
+        var single = staffs.Select(s => s.Bottom - s.Top).Order().ToList();
+        single.RemoveAll(h => h > 1.5 * single[0]);
+        double space = single[single.Count / 2] / 4;
+        // The staff of each line of the melody: the one nearest to its notes.
+        var staffOf = bars.GroupBy(b => b.Line).OrderBy(g => g.Key).Select(g =>
+        {
+            var ys = g.SelectMany(b => b.Notes).Where(n => n.Y is not null).Select(n => n.Y!.Value).Order().ToList();
+            return ys.Count == 0 ? -1 : Enumerable.Range(0, staffs.Count).MinBy(i => Math.Abs((staffs[i].Top + staffs[i].Bottom) / 2 - ys[ys.Count / 2]));
+        }).ToList();
+
+        for (int line = 0; line < staffOf.Count; line++) if (staffOf[line] >= 0) PutOnHeads(page, bars, line, staffs[staffOf[line]], 5 * space);
+
+        // The rows of syllables between that staff and the next one; every row of a song is about as high.
+        (int From, int To) Between(int staff) => ((int)(staffs[staff].Bottom + 0.4 * space),
+            (int)((staff + 1 < staffs.Count ? staffs[staff + 1].Top : Math.Min(page.Height, staffs[staff].Bottom + 18 * space)) - 0.4 * space));
+        var heights = staffOf.Where(s => s >= 0).SelectMany(s => page.Bands(Between(s).From, Between(s).To, space)).Select(r => (double)(r.Bottom - r.Top))
+            .Where(h => h > 1.6 * space && h < 4.2 * space).Order().ToList();
+        double rowHeight = heights.Count == 0 ? 2.8 * space : heights[heights.Count / 2];
+        var cells = new List<(int Line, int Number, (int Top, int Bottom) Row, List<(int Left, int Right)> Syllables)>();
+        for (int line = 0; line < staffOf.Count; line++)
+        {
+            if (staffOf[line] < 0) continue;
+            int number = 0;
+            foreach (var row in page.Bands(Between(staffOf[line]).From, Between(staffOf[line]).To, space, rowHeight))
+            {
+                var syllables = page.Cells(row);
+                if (syllables.Count >= 2) cells.Add((line, number++, row, syllables));
+            }
+        }
+
+        // Three pictures for the OCR. The syllables of a row go side by side: it does not find letters that stand far apart.
+        int pitch = (int)(rowHeight * 2.2), strip = (int)(7 * space);
+        var wordPage = ScorePage.White(page.Width, Math.Max(400, (cells.Count + 1) * pitch));
+        var strips = new List<List<double>>();   // where each syllable's middle is put
+        for (int k = 0; k < cells.Count; k++)
+        {
+            int x = (int)rowHeight;
+            strips.Add([]);
+            foreach (var (left, right) in cells[k].Syllables)
+            {
+                ScorePage.Copy(page, left - 1, cells[k].Row.Top - 2, right + 1, cells[k].Row.Bottom + 2, wordPage, x, (int)(k * pitch + rowHeight * 0.6));
+                strips[k].Add(x + (right - left) / 2.0);
+                x += right - left + (int)(0.12 * rowHeight);
+            }
+        }
+        // Each symbol above a staff is written three times: the OCR does not find a single letter, and may misread one.
+        var symbols = staffOf.SelectMany((staff, line) =>
+        {
+            if (staff < 0) return [];
+            double top = Lines(page, staffs[staff]).Top;
+            double first = bars.SelectMany((b, i) => b.Notes.Where((n, j) => n.X is not null && LineOf(bars, i, j) == line)).Select(n => n.X!.Value).DefaultIfEmpty(0).Min();
+            return page.Symbols((int)(top - 5.5 * space), (int)top, space)
+                // (left of the first note is the clef's top; over the first staff the names stand higher)
+                .Where(s => s.Left > first - 5 * space && (line > 0 || s.Bottom > top - 3 * space))
+                .Where(s => s.Picture.Width < 7 * space).Select(s => (Line: line, X: (double)s.Left, s.Picture));
+        }).ToList();
+        const int across = 3;
+        double wide = page.Width / (double)across;
+        var chordPage = ScorePage.White(page.Width, Math.Max(400, (symbols.Count / across + 1) * strip / 2 + strip));
+        for (int i = 0; i < symbols.Count; i++)
+            for (int copy = 0; copy < 3; copy++)
+                ScorePage.Copy(symbols[i].Picture, 0, 0, symbols[i].Picture.Width, symbols[i].Picture.Height, chordPage,
+                    (int)(i % across * wide + space + copy * (symbols[i].Picture.Width + 0.8 * space)), i / across * strip / 2 + (int)(3 * space) - symbols[i].Picture.Height);
+        var header = ScorePage.White(page.Width, (int)Math.Max(400, staffs[0].Top));
+        ScorePage.Copy(page, 0, 0, page.Width, (int)(staffs[0].Top - 2 * space), header, 0, 0);
+        var texts = await ocr([wordPage, chordPage, header], token).ConfigureAwait(false);
+
+        var rows = cells.Select((c, k) =>
+        {
+            var letters = new char[c.Syllables.Count];
+            var read = texts[0].Where(t => (int)((t.Y + t.Height / 2) / pitch) == k).OrderBy(t => t.X).ToList();
+            // As many letters (a held note's dash is one) as cells: one for each. Else by where they are, all taken as equally wide.
+            string all = string.Concat(read.SelectMany(t => t.Text.Where(x => !char.IsWhiteSpace(x))));
+            if (all.Length == letters.Length && !all.All(IsHangul) && all.All(x => IsHangul(x) || x is '-' or '—' or '–' or '_' or 'ㅡ')) letters = [.. all.Select(x => IsHangul(x) ? x : '\0')];
+            else foreach (var text in read)
+            {
+                // (a digit, a dot or a space is about half as wide as a syllable)
+                static double Wide(char c) => IsHangul(c) ? 1 : 0.5;
+                double part = text.Width / text.Text.Sum(Wide), before = text.X;
+                for (int i = 0; i < text.Text.Length; i++)
+                {
+                    double at = before + part * Wide(text.Text[i]) / 2;
+                    before += part * Wide(text.Text[i]);
+                    int cell = Enumerable.Range(0, letters.Length).MinBy(n => Math.Abs(strips[k][n] - at));
+                    if (IsHangul(text.Text[i]) && Math.Abs(strips[k][cell] - at) < rowHeight) letters[cell] = text.Text[i];
+                }
+            }
+            // (what stands before the first letter is the verse's number)
+            int first = Math.Max(0, Array.FindIndex(letters, l => l != '\0'));
+            return new LyricRow(c.Line, c.Number, [.. c.Syllables.Skip(first).Select(x => (x.Left + x.Right) / 2.0)], letters[first..], string.Concat(read.SelectMany(t => t.Text.Where(IsHangul))));
+        }).Where(r => r.Read.Length > 0).ToList();
+        var doubts = bars.Select((b, i) => b.Doubt is null ? null : $"bar {Number(bars, i)}: {b.Doubt}").OfType<string>().ToList();
+        if (bars.Any(b => b.RepeatEnd || b.EndingStart is not null)) doubts.Add("the picture has repeats or endings (1., 2.): look whether they begin and end as printed");
+        var song = FindSong(rows, songs);
+        var lyrics = song?.Lyrics ?? FromRows(rows);
+        if (song is null) doubts.Add("the song is not in the song database: the words are as the OCR read them, without spaces and phrase ends");
+        var under = Under(bars, rows, rowHeight);
+        var words = Place(bars, under, lyrics, doubts);
+        var read = symbols.Select((_, i) => string.Join(' ', texts[1].Where(t => (int)((t.Y + t.Height / 2) / (strip / 2)) == i / across && (int)((t.X + t.Width / 2) / wide) == i % across).OrderBy(t => t.X).Select(t => t.Text))).ToList();
+        bool flats = int.TryParse(bars[0].Key, out int fifths) && fifths < 0;
+        var chords = symbols.SelectMany((s, i) => Chords(read[i], s.Picture.Width < 1.2 * s.Picture.Height, flats, s.Line, s.X, s.Picture.Width)).ToList();
+        foreach (var (s, i) in symbols.Select((s, i) => (s, i)))
+            if (s.Picture.Width >= 1.2 * s.Picture.Height && Chords(read[i], false, false, 0, 0, 0) is [{ Root.Length: 1, Kind: "", Bass: null } one] && !flats)
+                doubts.Add($"{BarOf(s.Line, s.X)}the chord symbol read as {one.Root} is wider than one letter");
+        // The key homr is not sure of: the song ends on the chord of its key.
+        if (bars[0].KeyUnclear)
+        {
+            if (chords.OrderBy(c => c.Line).ThenBy(c => c.X).LastOrDefault() is { } last && KeyOf(last) is { } key)
+            {
+                MelodyReading.SetKey(bars, key);
+                doubts.Insert(0, $"the key signature was not read well: {Math.Abs(key)} {(key < 0 ? "flats" : "sharps")} are written, after the last chord symbol ({last.Root}{last.Kind})");
+            }
+            else doubts.Insert(0, $"the key signature was not read well: look whether it has {bars[0].Key} sharps (a minus: flats)");
+        }
+        // (a piece of a symbol, as the 7 of a C7 whose C touches a stem)
+        foreach (int i in Enumerable.Range(0, symbols.Count).Where(i => PieceOfChord().IsMatch(read[i])))
+            doubts.Add($"{BarOf(symbols[i].Line, symbols[i].X)}a chord symbol was not read");
+        string BarOf(int line, double x) => bars.FindLastIndex(b => b.Line == line && b.Notes.Any(n => n.X < x + 3.5 * space)) is >= 0 and var bar ? $"bar {Number(bars, bar)}: " : "";
+        var (poet, composer) = Credits(texts[2], page.Width);
+        string name = title ?? (song is { } found ? Spaced(found.Title, found.Text) : Heading(texts[2]));
+        return new(Write(bars, words, chords, space, name, composer, poet), name, song?.Title, bars.Count, lyrics.Verses.Count, lyrics.Refrain.Count > 0, chords.Count, doubts);
+    }
+
+    private static int? KeyOf(ReadChord tonic)
+    {
+        int key = "FCGDAEB".IndexOf(tonic.Root[0]) - 1 + (tonic.Root.Length > 1 ? tonic.Root[1] == '#' ? 7 : -7 : 0) - (tonic.Kind.StartsWith('m') && !tonic.Kind.StartsWith("maj", StringComparison.Ordinal) ? 3 : 0);
+        return key is >= -7 and <= 7 ? key : null;
+    }
+
+    [GeneratedRegex(@"^\W*([b67]\W*){3,}$")] private static partial Regex PieceOfChord();
+
+    private static bool IsHangul(char c) => c is >= '가' and <= '힣';
+
+    // The measure number written for a bar: from 0 when the score starts with a pickup.
+    private static int Number(List<ReadBar> bars, int index) => bars[0].Length < bars[0].Full ? index : index + 1;
+
+    /// <summary>The pictures read by the caption tab's OCR helper (PP-OCR, on this PC; it keeps no picture).</summary>
+    internal static async Task<IReadOnlyList<TextBox>[]> ReadTextAsync(string helper, IReadOnlyList<ScorePage> pages, CancellationToken token)
+    {
+        var folder = Directory.CreateTempSubdirectory("axicultus-ocr-");
+        try
+        {
+            var start = new ProcessStartInfo(helper)
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+            };
+            start.ArgumentList.Add("--ppocr");
+            for (int i = 0; i < pages.Count; i++)
+            {
+                string path = Path.Combine(folder.FullName, $"{i}.png");
+                await File.WriteAllBytesAsync(path, pages[i].Png(), token).ConfigureAwait(false);
+                start.ArgumentList.Add(path);
+            }
+            using var process = Process.Start(start)!;
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+            limit.CancelAfter(TimeSpan.FromMinutes(2));
+            var output = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+            var error = process.StandardError.ReadToEndAsync(CancellationToken.None);
+            try { await process.WaitForExitAsync(limit.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException)
+            {
+                try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+                token.ThrowIfCancellationRequested();
+                throw new McpException("The program that reads the words did not finish within 2 minutes; it was stopped.");
+            }
+            if (process.ExitCode != 0) throw new McpException($"The program that reads the words failed (exit code {process.ExitCode}): {(await error.ConfigureAwait(false)).Trim()}");
+            using var json = JsonDocument.Parse(await output.ConfigureAwait(false));
+            return [.. json.RootElement.EnumerateArray().Select(p => (IReadOnlyList<TextBox>)[.. p.GetProperty("Lines").EnumerateArray().SelectMany(l => l.GetProperty("Words").EnumerateArray())
+                .Select(w => new TextBox(w.GetProperty("Text").GetString() ?? "", w.GetProperty("X").GetDouble(), w.GetProperty("Y").GetDouble(), w.GetProperty("Width").GetDouble(), w.GetProperty("Height").GetDouble()))])];
+        }
+        finally { HomrReader.DeleteFolder(folder.FullName); }
+    }
+}
