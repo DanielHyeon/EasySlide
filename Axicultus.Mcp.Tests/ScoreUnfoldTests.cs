@@ -201,6 +201,36 @@ public class ScoreUnfoldTests
     }
 
     [Fact]
+    public void ARefrainUpToTheFineIsSungFirstAndOnceAfterEachVerse()
+    {
+        // Hymns 106 and 466: refrain (1-2, Fine), verses (3-4, D.C.).
+        string xml = Scores.Mark(Scores.Mark(Song(4), 2, Scores.Words("Fine"), atEnd: true), 4, Scores.Words("D.C."), atEnd: true);
+        var unfolded = Unfold(Scores.Sing(Scores.Sing(Scores.Sing(Scores.Sing(xml, 1, 1), 2, 1), 3, 1, 2), 4, 1, 2));
+        Assert.Equal("1 2 3 4 1 2 3 4 1 2", Bars(unfolded));
+        Assert.Equal(["1-1", "1-2", "1-3", "1-4", "1-1", "1-2", "2-3", "2-4", "1-1", "1-2"], LyricsOf(unfolded));
+        Assert.Equal([0, 2, 6], unfolded.VerseStarts);
+        Assert.Equal(["", "1", "2"], ScoreDeck.TakeVerseNumbers(unfolded));
+        Assert.Contains(unfolded.Warnings, w => w.Contains("sung first") && w.Contains("after each verse"));
+    }
+
+    [Fact]
+    public void DalSegnoWithoutFineOrCodaGoesBackForTheNextVerse()
+    {
+        // Hymns 163 and 166: "Alleluia" (1), verses (2-3) between the segno and the D.S., Amen (4) in verse 2's line.
+        string xml = Scores.Mark(Scores.Mark(Song(4), 2, "<direction><direction-type><segno/></direction-type></direction>"), 3, Scores.Words("D.S."), atEnd: true);
+        var unfolded = Unfold(Scores.Sing(Scores.Sing(Scores.Sing(Scores.Sing(xml, 1, 1), 2, 1, 2), 3, 1, 2), 4, 2));
+        Assert.Equal("1 2 3 2 3 4", Bars(unfolded));
+        Assert.Equal(["1-1", "1-2", "1-3", "2-2", "2-3", "2-4"], LyricsOf(unfolded));
+        Assert.Equal([0, 1, 3], unfolded.VerseStarts);
+        Assert.Equal(["", "1", "2"], ScoreDeck.TakeVerseNumbers(unfolded));
+        // One verse: the jump is a repeat, as before.
+        Assert.Equal("1 2 3 2 3 4", Bars(Unfold(xml)));
+        // Verses that are whole up to the Fine are sung whole, as before.
+        string whole = Scores.Mark(Scores.Mark(Song(2), 1, Scores.Words("Fine"), atEnd: true), 2, Scores.Words("D.C. al Fine"), atEnd: true);
+        Assert.Equal("1 2 1 1 2 1", Bars(Unfold(Scores.Sing(Scores.Sing(whole, 1, 1, 2), 2, 1, 2))));
+    }
+
+    [Fact]
     public void DalSegnoAlCodaJumpsAtToCoda()
     {
         string xml = Scores.Mark(Song(5), 2, "<direction><direction-type><segno/></direction-type><sound segno=\"s\"/></direction>");

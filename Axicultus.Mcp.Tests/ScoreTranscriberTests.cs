@@ -134,7 +134,7 @@ public sealed class ScoreTranscriberTests
         var bars = Read(Bar(note + 100, Time(4, 4) + Line("left", "<repeat direction=\"forward\"/>")),
             Bar(note + 200, Line("left", "<ending number=\"1\" type=\"start\"/>"), Line("right", "<ending number=\"1\" type=\"stop\"/><repeat direction=\"backward\"/>")),
             Bar(note + 300, Line("left", "<ending number=\"2\" type=\"start\"/>"), Line("right", "<ending number=\"2\" type=\"discontinue\"/>")));
-        var result = await ScoreTranscriber.WriteAsync(ScorePage.White(1000, 700), bars, [(200, 266)], "제목", (_, _) => Task.FromResult<IReadOnlyList<TextBox>[]>([[], [], []]), [], default);
+        var result = await ScoreTranscriber.WriteAsync(ScorePage.White(1000, 700), bars, [(200, 266)], "제목", (_, _) => Task.FromResult<IReadOnlyList<TextBox>[]>([[], [], [], [], []]), [], default);
         Assert.Equal(["forward", "backward"], result.Score.Descendants("repeat").Select(r => (string)r.Attribute("direction")!));
         Assert.Equal(["1 start", "1 stop", "2 start", "2 discontinue"], result.Score.Descendants("ending").Select(e => $"{(string)e.Attribute("number")!} {(string)e.Attribute("type")!}"));
         Assert.Contains(result.Doubts, d => d.Contains("repeats or endings"));
@@ -153,10 +153,113 @@ public sealed class ScoreTranscriberTests
         Assert.InRange(row.Bottom, 78, 90);
     }
 
+    [Theory]
+    [InlineData("D.C.", "D.C.")]
+    [InlineData("C, D.C.", "D.C.")]
+    [InlineData("D.5.", "D.S.")]
+    [InlineData("D.S. Gm7", "D.S.")]
+    [InlineData("D.C. al Fine", "D.C. al Fine")]
+    [InlineData("DS aI Coda", "D.S. al Coda")]
+    [InlineData("Dal Segno al Fine", "D.S. al Fine")]
+    [InlineData("Da Capo", "D.C.")]
+    [InlineData("To Coda", "To Coda")]
+    [InlineData("F7 Fine", "Fine")]
+    [InlineData("cresc.", "cresc.")]
+    [InlineData("decresc.", "dim.")]
+    [InlineData("dim.", "dim.")]
+    [InlineData("I. D.Sankey, 1876", "")]   // names beside the title
+    [InlineData("D.S. Bortniansky(1752-1825)", "")]
+    [InlineData("Bdim D C F", "")]   // chord symbols
+    public void TheWordsOfTheSingingOrderAreKnownAmongChordsAndNames(string read, string expected) =>
+        Assert.Equal(expected, string.Join(", ", ScoreTranscriber.Words([new(read, 100, 10, 200, 20)], 0, 16).Select(m => m.Name)));
+
+    // The sign drawn from the music font, as big as it is printed (or half as big).
+    private static void Stamp(ScorePage page, int code, double left, double baseline, double scale)
+    {
+        var outline = OwnScore.Outline(code);
+        for (int y = 0; y < page.Height; y++) for (int x = 0; x < page.Width; x++)
+            if (outline.Bounds.Contains(new System.Windows.Point((x - left) / scale, (y - baseline) / scale)) && outline.FillContains(new System.Windows.Point((x - left) / scale, (y - baseline) / scale)))
+                page.Pixels[y * page.Width + x] = 0;
+    }
+
+    private static void Box(ScorePage page, int x, int y, int wide, int high)
+    {
+        for (int row = y; row < y + high; row++) for (int column = x; column < x + wide; column++) page.Pixels[row * page.Width + column] = 0;
+    }
+
+    [Fact]
+    public void SignsAndHairpinsAreKnownByTheirShape()
+    {
+        var page = ScorePage.White(1200, 200);
+        Stamp(page, 0xe047, 50, 120, 1.6);    // segno, a chord symbol close to it
+        Box(page, 50 + (int)(1.6 * OwnScore.Outline(0xe047).Bounds.Right) + 3, 90, 20, 26);
+        Stamp(page, 0xe048, 200, 120, 0.8);   // coda, half as big
+        Stamp(page, 0xe52d, 350, 120, 1.6);   // mf
+        Stamp(page, 0xe520, 500, 120, 1.6);   // p
+        for (int x = 0; x < 200; x++) { Box(page, 600 + x, 100 - x / 20, 1, 2); Box(page, 600 + x, 100 + x / 20, 1, 2); }
+        Box(page, 900, 90, 20, 26);   // a letter of a chord symbol
+        Box(page, 1000, 100, 120, 2); // a bracket
+        Assert.Equal(["segno", "coda", "mf", "p", "<"], ScoreTranscriber.Signs(page, 0, 10, 190, 16).OrderBy(m => m.Left).Select(m => m.Name));
+    }
+
+    [Fact]
+    public void ADynamicWhoseFootStandsOnTheStaffIsKnown()
+    {
+        // As on a sheet of the church (2026-12-21): the staff's top line cuts the foot off, a stem stands beside it.
+        var page = ScorePage.White(900, 200);
+        double baseline = 154 - 1.6 * OwnScore.Outline(0xe520).Bounds.Bottom;   // (the strip ends at 150)
+        Stamp(page, 0xe520, 100, baseline, 1.6);
+        Stamp(page, 0xe52d, 400, baseline, 1.6);
+        Box(page, 600, 100, 2, 60);
+        Box(page, 410, (int)(baseline + 1.6 * OwnScore.Outline(0xe52d).Bounds.Top) - 41, 30, 40);   // a syllable of the line above
+        Assert.Equal(["p", "mf"], ScoreTranscriber.Signs(page, 0, 10, 150, 16, onStaff: true).OrderBy(m => m.Left).Select(m => m.Name));
+        Assert.Empty(ScoreTranscriber.Signs(page, 0, 10, 150, 16));
+    }
+
+    [Fact]
+    public void ACodaSignBesideToOrCodaIsPartOfItAndTheFirstOfTwoIsTheToCoda()
+    {
+        static ScoreMark Mark(string name, int line, double left) => new(name, line, left, left + 40, 400 * line, 400 * line + 20);
+        static string Names(params ScoreMark[] marks) => string.Join(", ", ScoreTranscriber.Settled(marks, _ => 0, 16).Select(m => m.Name));
+        Assert.Equal("To Coda, coda", Names(Mark("To", 0, 100), Mark("coda", 0, 145), Mark("coda", 1, 100), Mark("Coda", 1, 145)));
+        Assert.Equal("To Coda, coda", Names(Mark("coda", 0, 500), Mark("coda", 1, 100)));
+        Assert.Equal("segno, D.S.", Names(Mark("segno", 0, 100), Mark("segno", 1, 500)));
+        Assert.Equal("", Names(Mark("To", 0, 100)));
+    }
+
+    // Two lines: a refrain up to the Fine, whose last bar goes on in the next line with the verses' first note, and a D.C. at the end.
+    [Fact]
+    public async Task FineInsideABarPrintedInTwoCutsItAndTheRefrainIsWrittenOnce()
+    {
+        var page = ScorePage.White(1920, 900);
+        foreach (int top in new[] { 200, 600 })
+        {
+            for (int line = 0; line < 5; line++) Box(page, 60, top + 16 * line, 1800, 2);
+            foreach (int x in new[] { 1000, 1858 }) Box(page, x, top, 2, 66);
+        }
+        Stamp(page, 0xe52d, 280, 180, 1.6);
+        // The chords D and C, which the OCR reads as D.C
+        Box(page, 500, 160, 20, 26);
+        Box(page, 560, 160, 20, 26);
+        static string Y(string bar, int y) => bar.Replace(", 220", $", {y}");
+        var bars = Read(Y(Bar("C5:whole@300", Time(4, 4)), 220), Y(Bar("C5:half.@1200"), 220), Y(Bar("D5:quarter@300", "<print new-system=\"yes\"/>"), 620), Y(Bar("D5:whole@1200"), 620));
+        bars = MelodyReading.Choose([bars]);
+        Assert.Equal(3, bars.Count);
+        var result = await ScoreTranscriber.WriteAsync(page, bars, [(200, 266), (600, 666)], "제목",
+            (_, _) => Task.FromResult<IReadOnlyList<TextBox>[]>([[], [], [], [new("D.C", 504, 88, 80, 26), new("Fine", 1780, 60, 70, 25), new("D.C.", 1790, 160 + 60, 70, 25)], []]), [], default);
+        Assert.Equal("1:mf 2:Fine 2a: 3:D.C.", string.Join(' ', result.Score.Descendants("measure").Select(m => $"{(string)m.Attribute("number")!}:" +
+            string.Concat(m.Elements("direction").Elements("direction-type").Elements().Select(e => e.Name == "words" ? e.Value : e.Elements().Single().Name.LocalName)))));
+        Assert.Contains(result.Doubts, d => d.Contains("Fine at the end of bar 2, D.C. at the end of bar 3"));
+        Assert.Contains(result.Doubts, d => d.Contains("mf in bar 1"));
+        MusicXmlScore.Parse(MusicXmlScore.Load(System.Text.Encoding.UTF8.GetBytes(result.Score.ToString()))).CheckWritten("not drawn");
+    }
+
     // A drawn page: a staff and two rows of four syllables (two strokes each) under it. The
     // OCR's stand-in reads the first row right and one letter of the second wrong; the words come from the song database.
-    [Fact]
-    public async Task TheSongsWordsAreWrittenUnderTheNotesTheirSyllablesStandUnder()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]   // with a row of dynamics between the staff and the syllables: no row of syllables
+    public async Task TheSongsWordsAreWrittenUnderTheNotesTheirSyllablesStandUnder(bool loud)
     {
         var page = ScorePage.White(1920, 700);
         void Box(int x, int y, int wide, int high)
@@ -165,7 +268,9 @@ public sealed class ScoreTranscriberTests
         }
         for (int line = 0; line < 5; line++) Box(60, 200 + 16 * line, 1800, 2);
         int[] notes = [300, 700, 1100, 1500];
-        foreach (int x in notes) foreach (int y in new[] { 310, 380 }) { Box(x - 20, y, 18, 44); Box(x + 4, y, 18, 44); }
+        var (wide, high) = loud ? (12, 30) : (18, 44);   // (as small as the dynamics)
+        foreach (int x in notes) foreach (int y in new[] { 310, 380 }) { Box(x - 2 - wide, y, wide, high); Box(x + 2, y, wide, high); }
+        foreach (int x in loud ? notes : []) Stamp(page, 0xe52f, x - 20, 271 - 1.5 * OwnScore.Outline(0xe52f).Bounds.Top, 1.5);
         Box(655, 150, 20, 26);   // a chord symbol, left of the second note's head as it is printed
         var bars = Read(Bar("C5:quarter@300 C5:quarter@700 C5:quarter@1100 C5:quarter@1500", Time(4, 4)));
         static Task<IReadOnlyList<TextBox>[]> Ocr(IReadOnlyList<ScorePage> pages, CancellationToken token)
@@ -175,15 +280,16 @@ public sealed class ScoreTranscriberTests
             var rows = new List<TextBox>();
             bool Ink(int y) => Enumerable.Range(0, words.Width).Any(x => words.Pixels[y * words.Width + x] < 128);
             string[] read = ["주예수여", "내맘에오"];
-            for (int y = 0; y < words.Height && rows.Count < 2; y++)
+            for (int y = 0; y < words.Height; y++)
             {
                 if (!Ink(y)) continue;
                 int from = y;
                 while (y < words.Height && Ink(y)) y++;
+                Assert.True(rows.Count < 2, "more than the two rows of syllables");
                 var dark = Enumerable.Range(0, words.Width).Where(x => words.Pixels[(from + 5) * words.Width + x] < 128).ToList();
                 rows.Add(new(read[rows.Count], dark[0], from, dark[^1] - dark[0], y - from));
             }
-            return Task.FromResult<IReadOnlyList<TextBox>[]>([rows, [new("G G G", 16, 25, 80, 26)], []]);
+            return Task.FromResult<IReadOnlyList<TextBox>[]>([rows, [new("G G G", 16, 25, 80, 26)], [], [], []]);
         }
 
         var result = await ScoreTranscriber.WriteAsync(page, bars, [(200, 266)], null, Ocr,
@@ -191,7 +297,7 @@ public sealed class ScoreTranscriberTests
 
         Assert.Equal("주 예수여", result.Song);
         Assert.Equal((1, 2, false), (result.Bars, result.Verses, result.Refrain));
-        Assert.Empty(result.Doubts);
+        Assert.Equal(loud ? ["dynamics were read: ff in bar 1, ff in bar 1, ff in bar 1, ff in bar 1: look whether they are printed so"] : [], result.Doubts);
         Assert.Equal("700", Assert.Single(result.Score.Descendants("harmony")).ElementsAfterSelf("note").Select(n => new[] { 300, 700, 1100, 1500 }[n.ElementsBeforeSelf("note").Count()].ToString()).First());
         var under = result.Score.Descendants("note").Select(n => string.Join('/', n.Elements("lyric").Select(l => l.Element("syllabic")!.Value + ":" + l.Element("text")!.Value))).ToList();
         Assert.Equal(["single:주/single:내", "begin:예/begin:맘", "middle:수/end:에", "end:여/single:와"], under.Select(u => u.Replace("1. ", "").Replace("2. ", "")));

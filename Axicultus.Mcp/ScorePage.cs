@@ -293,7 +293,7 @@ internal sealed class ScorePage(byte[] pixels, int width, int height)
     }
 
     // The connected parts of a black and white picture.
-    private static List<(int Left, int Right, int Top, int Bottom, List<(int X, int Y)> Points)> Parts(bool[,] dark)
+    internal static List<(int Left, int Right, int Top, int Bottom, List<(int X, int Y)> Points)> Parts(bool[,] dark)
     {
         var (width, height) = (dark.GetLength(0), dark.GetLength(1));
         var seen = new bool[width, height];

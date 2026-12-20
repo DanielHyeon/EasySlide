@@ -22,6 +22,8 @@ public sealed record UnfoldedScore(XDocument Document, IReadOnlyList<string> Fol
 {
     /// <summary>The order was the caller's, not read from the marks.</summary>
     public bool OrderGiven { get; init; }
+    /// <summary>The first pass of VerseStarts is what is sung once before verse 1 (a refrain, "Alleluia"): it has no verse number.</summary>
+    public bool Opening { get; init; }
     /// <summary>The folded bars the order never sings ("bars 3, 5-6"), or null when every bar is sung.</summary>
     public string? NeverSung { get; init; }
     /// <summary>For each drawn bar, the lyric line of the folded score it shows (null: none).</summary>
@@ -35,7 +37,8 @@ public sealed record UnfoldedScore(XDocument Document, IReadOnlyList<string> Fol
 }
 
 /// <summary>Unfolds a folded score into singing order. Repeats (times, or as many passes as the endings ask), endings by
-/// pass number, D.C./D.S. (al Fine, al Coda; after the jump repeats are not taken and the last ending is), and verses:
+/// pass number, D.C./D.S. (al Fine, al Coda; after the jump repeats are not taken and the last ending is; see
+/// <see cref="NextVerse"/> for a jump in a song of several verses), and verses:
 /// a song whose lyric lines are verses is drawn once per verse with that verse's line. A repeated section with as many
 /// lyric lines as passes shows line k in pass k, unless the song has verses outside it (then the verse reading wins and
 /// a warning names the bars). A bar with only lyric line 1 (a refrain written once) shows it in every verse; a bar with only
@@ -84,6 +87,7 @@ public static class ScoreUnfold
         var warnings = new List<string>();
         var played = new List<(int Bar, int? Line)>();
         var verseStarts = new List<int>();
+        bool opening = false;
         // For each drawn bar: the semitones it is moved and the order's pass it belongs to (only with an order).
         var shifts = new List<int>();
         var passOf = new List<int>();
@@ -133,10 +137,19 @@ public static class ScoreUnfold
                 }
             var jump = Jumps(bars, warnings);
             var tail = verses.Count >= 2 ? VerseOnly(bars, sections, jump, passLineBars, warnings) : [];
+            var (again, jumps) = verses.Count >= 2 ? NextVerse(bars, jump, warnings) : (0, true);
             foreach (int verse in verses.Count >= 2 ? verses : [verses.FirstOrDefault(1)])
             {
+                int start = verse == verses.FirstOrDefault(1) ? 0 : again;
                 verseStarts.Add(played.Count);
-                Play(bars, blocks, sections, jump, verse, tail.Where(i => bars[i].Lines.Min != verse).ToHashSet(), played, warnings);
+                // (the jump is the way to the next verse: after the last one the song goes on past it)
+                int? stop = jumps || verse == verses[^1] ? null : jump.From;
+                Play(bars, blocks, sections, jumps ? jump : jump with { From = null }, start, stop, verse, tail.Where(i => bars[i].Lines.Min != verse).ToHashSet(), played, warnings);
+                if (start == 0 && again > 0)
+                {
+                    verseStarts.Add(played.FindIndex(p => p.Bar == again));
+                    opening = true;
+                }
             }
         }
         var line1From = new List<int?>();
@@ -151,7 +164,7 @@ public static class ScoreUnfold
             : Passes(bars, played, verseStarts);
         return new UnfoldedScore(document, played.Select(p => bars[p.Bar].Number).ToList(), verseStarts, answered, warnings.Distinct().ToList())
         {
-            OrderGiven = order is { Count: > 0 }, NeverSung = never.Count == 0 ? null : BarList(bars, never),
+            OrderGiven = order is { Count: > 0 }, Opening = opening, NeverSung = never.Count == 0 ? null : BarList(bars, never),
             LyricLines = played.Select(p => p.Line).ToList(), Line1From = line1From, Played = played.Select(p => p.Bar).ToList()
         };
     }
@@ -367,13 +380,36 @@ public static class ScoreUnfold
         return new(from.Index, to, alFine, alCoda ? toCoda!.Index : null, alCoda ? coda!.Index : null, kind);
     }
 
+    /// <summary>How a D.C. or D.S. is meant in a song of several verses: the bar each verse after the first starts at, and
+    /// whether the jump is taken in every verse. With a refrain before the Fine (hymns 106 and 466: refrain, Fine, verse, D.C.)
+    /// the refrain is sung first and after each verse, not twice between two. Without Fine and Coda (hymns 163 and 166) the
+    /// jump goes back for the next verse, and what follows it (an Amen) is sung after the last.</summary>
+    private static (int Start, bool Jumps) NextVerse(List<Bar> bars, JumpPlan jump, List<string> warnings)
+    {
+        bool Verses(int from, int to) => LinesIn(bars, from, to).Any(l => l > 1);
+        if (jump.From is not { } at) return (0, true);
+        int fine = bars.FindIndex(b => b.Fine);
+        if (jump.AlFine && fine >= jump.To && fine < at && !Verses(jump.To, fine) && Verses(fine + 1, at))
+        {
+            warnings.Add($"bars {bars[jump.To].Number}-{bars[fine].Number}, up to the Fine, are the refrain: sung first (a verse pass of its own, without a number) and after each verse ({jump.Kind} at bar {bars[at].Number}).");
+            return (fine + 1, true);
+        }
+        if (!jump.AlFine && jump.ToCoda is null && Verses(jump.To, at))
+        {
+            warnings.Add($"the {jump.Kind} at bar {bars[at].Number} goes back to bar {bars[jump.To].Number} for the next verse{(jump.To > 0 ? "; the bars before it are sung once, as a verse pass of their own without a number" : "")}{(at + 1 < bars.Count ? "; what follows it is sung after the last verse" : "")}.");
+            return (jump.To, false);
+        }
+        return (0, true);
+    }
+
+    /// <param name="stop">The bar after which this verse ends, when it is not the last of the song.</param>
     /// <param name="skip">Bars left out of this verse: the closing bars sung in another verse only.</param>
-    private static void Play(List<Bar> bars, List<Block> blocks, List<Section> sections, JumpPlan jump, int verse, HashSet<int> skip,
+    private static void Play(List<Bar> bars, List<Block> blocks, List<Section> sections, JumpPlan jump, int start, int? stop, int verse, HashSet<int> skip,
         List<(int Bar, int? Line)> played, List<string> warnings)
     {
         var passes = sections.ToDictionary(s => s, _ => 1);
         bool jumped = false;
-        int pos = 0;
+        int pos = start;
         while (pos < bars.Count)
         {
             if (played.Count >= MaxBars)
@@ -388,7 +424,7 @@ public static class ScoreUnfold
                 continue;
             }
             played.Add((pos, Line(bars[pos], section is { PassLines: true } ? pass : verse, warnings)));
-            if (jumped && jump.AlFine && bars[pos].Fine) return;
+            if (stop == pos || (jumped && jump.AlFine && bars[pos].Fine)) return;
             if (jumped && jump.ToCoda == pos) { pos = jump.Coda!.Value; continue; }
             // Back at the repeat sign that ends this pass: the first one, or that of the ending this pass took.
             if (!jumped && section is not null && bars[pos].Backward && pass < section.Times)

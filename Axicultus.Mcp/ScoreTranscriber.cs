@@ -141,25 +141,40 @@ internal static partial class ScoreTranscriber
 
         for (int line = 0; line < staffOf.Count; line++) if (staffOf[line] >= 0) PutOnHeads(page, bars, line, staffs[staffOf[line]], 5 * space);
 
+        // The signs of the singing order and the dynamics, by their shape, beside each staff of the melody.
+        var signs = staffOf.SelectMany((staff, line) => staff < 0 ? [] : (List<ScoreMark>)
+        [
+            .. Signs(page, line, Math.Max(staffs[staff].Top - 9 * space, staff == 0 ? 0 : staffs[staff - 1].Bottom), Lines(page, staffs[staff]).Top - 0.15 * space, space, onStaff: true)
+                // (higher stands a heading: the "of" of "Song of Mary" looks like mf)
+                .Where(s => !s.Loudness || s.Bottom > staffs[staff].Top - 5.5 * space),
+            .. Signs(page, line, staffs[staff].Bottom + 0.15 * space, staffs[staff].Bottom + 5.5 * space, space)
+        ]).ToList();
+
+        // (without them the rows of syllables are found: a row of dynamics is none, and one over the next staff joins its chord symbols)
+        var bare = ScorePage.White(page.Width, page.Height);
+        ScorePage.Copy(page, 0, 0, page.Width, page.Height, bare, 0, 0);
+        foreach (var sign in signs)
+            for (int y = (int)sign.Top; y < sign.Bottom; y++) Array.Fill(bare.Pixels, (byte)255, y * page.Width + (int)sign.Left, (int)(sign.Right - sign.Left));
+
         // The rows of syllables between that staff and the next one; every row of a song is about as high.
         (int From, int To) Between(int staff) => ((int)(staffs[staff].Bottom + 0.4 * space),
             (int)((staff + 1 < staffs.Count ? staffs[staff + 1].Top : Math.Min(page.Height, staffs[staff].Bottom + 18 * space)) - 0.4 * space));
-        var heights = staffOf.Where(s => s >= 0).SelectMany(s => page.Bands(Between(s).From, Between(s).To, space)).Select(r => (double)(r.Bottom - r.Top))
-            .Where(h => h > 1.6 * space && h < 4.2 * space).Order().ToList();
+        var heights = staffOf.Where(s => s >= 0).SelectMany(s => bare.Bands(Between(s).From, Between(s).To, space)).Select(r => (double)(r.Bottom - r.Top))
+            .Where(h => h > 1.4 * space && h < 4.2 * space).Order().ToList();
         double rowHeight = heights.Count == 0 ? 2.8 * space : heights[heights.Count / 2];
         var cells = new List<(int Line, int Number, (int Top, int Bottom) Row, List<(int Left, int Right)> Syllables)>();
         for (int line = 0; line < staffOf.Count; line++)
         {
             if (staffOf[line] < 0) continue;
             int number = 0;
-            foreach (var row in page.Bands(Between(staffOf[line]).From, Between(staffOf[line]).To, space, rowHeight))
+            foreach (var row in bare.Bands(Between(staffOf[line]).From, Between(staffOf[line]).To, space, rowHeight))
             {
-                var syllables = page.Cells(row);
+                var syllables = bare.Cells(row);
                 if (syllables.Count >= 2) cells.Add((line, number++, row, syllables));
             }
         }
 
-        // Three pictures for the OCR. The syllables of a row go side by side: it does not find letters that stand far apart.
+        // Five pictures for the OCR. The syllables of a row go side by side: it does not find letters that stand far apart.
         int pitch = (int)(rowHeight * 2.2), strip = (int)(7 * space);
         var wordPage = ScorePage.White(page.Width, Math.Max(400, (cells.Count + 1) * pitch));
         var strips = new List<List<double>>();   // where each syllable's middle is put
@@ -180,10 +195,11 @@ internal static partial class ScoreTranscriber
             if (staff < 0) return [];
             double top = Lines(page, staffs[staff]).Top;
             double first = bars.SelectMany((b, i) => b.Notes.Where((n, j) => n.X is not null && LineOf(bars, i, j) == line)).Select(n => n.X!.Value).DefaultIfEmpty(0).Min();
-            return page.Symbols((int)(top - 5.5 * space), (int)top, space)
+            bool pushed = signs.Any(m => m.Line == line && m.Loudness && m.Bottom < top);   // (dynamics push the symbols up)
+            return page.Symbols((int)(top - (pushed ? 7 : 5.5) * space), (int)top, space)
                 // (left of the first note is the clef's top; over the first staff the names stand higher)
-                .Where(s => s.Left > first - 5 * space && (line > 0 || s.Bottom > top - 3 * space))
-                .Where(s => s.Picture.Width < 7 * space).Select(s => (Line: line, X: (double)s.Left, s.Picture));
+                .Where(s => s.Left > first - 5 * space && (line > 0 || s.Bottom > top - (pushed ? 6 : 3) * space))
+                .Where(s => s.Picture.Width < 7 * space && !signs.Any(m => Covers(m, line, s.Left, s.Bottom))).Select(s => (Line: line, X: (double)s.Left, s.Bottom, s.Picture));
         }).ToList();
         const int across = 3;
         double wide = page.Width / (double)across;
@@ -194,7 +210,24 @@ internal static partial class ScoreTranscriber
                     (int)(i % across * wide + space + copy * (symbols[i].Picture.Width + 0.8 * space)), i / across * strip / 2 + (int)(3 * space) - symbols[i].Picture.Height);
         var header = ScorePage.White(page.Width, (int)Math.Max(400, staffs[0].Top));
         ScorePage.Copy(page, 0, 0, page.Width, (int)(staffs[0].Top - 2 * space), header, 0, 0);
-        var texts = await ocr([wordPage, chordPage, header], token).ConfigureAwait(false);
+        // Above and under the staffs, for the words of the singing order (D.C., Fine): in the whole page the OCR misses them.
+        var besides = new[] { true, false }.Select(above => staffOf.SelectMany((staff, line) => staff < 0 ? [] : above
+            ? new[] { (Line: line, Top: Math.Max(staff == 0 ? 0 : staffs[staff - 1].Bottom, staffs[staff].Top - 8 * space), Bottom: staffs[staff].Top - 0.2 * space) }
+            : [(Line: line, Top: staffs[staff].Bottom + 0.2 * space, Bottom: Math.Min(Between(staff).To, staffs[staff].Bottom + 9 * space))]).ToList()).ToList();
+        int beside = (int)(10 * space);
+        var besidePages = besides.Select(strips =>
+        {
+            var picture = ScorePage.White(page.Width, Math.Max(400, strips.Count * beside));
+            for (int i = 0; i < strips.Count; i++) ScorePage.Copy(page, 0, (int)strips[i].Top, page.Width, (int)strips[i].Bottom, picture, 0, i * beside);
+            return picture;
+        }).ToList();
+        var texts = await ocr([wordPage, chordPage, header, .. besidePages], token).ConfigureAwait(false);
+        var marks = Settled(signs.Concat(besides.SelectMany((strips, k) => strips.SelectMany((strip, i) =>
+            Words(texts[3 + k].Where(t => (int)((t.Y + t.Height / 2) / beside) == i), strip.Line, space).Select(m => m with { Top = m.Top - i * beside + strip.Top, Bottom = m.Bottom - i * beside + strip.Top })))),
+            m => Math.Max(staffs[staffOf[m.Line]].Top - m.Bottom, m.Top - staffs[staffOf[m.Line]].Bottom), space);
+        // (the OCR reads the chords D and C side by side as D.C too: those stand farther apart; they may be the next line's)
+        marks.RemoveAll(m => m.Name == "D.C." && symbols.Where(s => s.Bottom > m.Top && s.Bottom < m.Bottom + 8).ToList() is { Count: > 1 } near
+            && near.MinBy(s => Math.Abs(s.X - m.Left)) is var d && near.Where(s => s.X > d.X && s.X < m.Right).Select(s => s.X - d.X - d.Picture.Width).DefaultIfEmpty(0).Min() > 1.2 * space);
 
         var rows = cells.Select((c, k) =>
         {
@@ -229,6 +262,8 @@ internal static partial class ScoreTranscriber
         var words = Place(bars, under, lyrics, doubts);
         var read = symbols.Select((_, i) => string.Join(' ', texts[1].Where(t => (int)((t.Y + t.Height / 2) / (strip / 2)) == i / across && (int)((t.X + t.Width / 2) / wide) == i % across).OrderBy(t => t.X).Select(t => t.Text))).ToList();
         bool flats = int.TryParse(bars[0].Key, out int fifths) && fifths < 0;
+        // (the D and C of a D.C. are no chords)
+        for (int i = 0; i < read.Count; i++) if (marks.Any(m => Covers(m, symbols[i].Line, symbols[i].X, symbols[i].Bottom))) read[i] = "";
         var chords = symbols.SelectMany((s, i) => Chords(read[i], s.Picture.Width < 1.2 * s.Picture.Height, flats, s.Line, s.X, s.Picture.Width)).ToList();
         foreach (var (s, i) in symbols.Select((s, i) => (s, i)))
             if (s.Picture.Width >= 1.2 * s.Picture.Height && Chords(read[i], false, false, 0, 0, 0) is [{ Root.Length: 1, Kind: "", Bass: null } one] && !flats)
@@ -247,10 +282,17 @@ internal static partial class ScoreTranscriber
         foreach (int i in Enumerable.Range(0, symbols.Count).Where(i => PieceOfChord().IsMatch(read[i])))
             doubts.Add($"{BarOf(symbols[i].Line, symbols[i].X)}a chord symbol was not read");
         string BarOf(int line, double x) => bars.FindLastIndex(b => b.Line == line && b.Notes.Any(n => n.X < x + 3.5 * space)) is >= 0 and var bar ? $"bar {Number(bars, bar)}: " : "";
+        var directions = PutAtNotes(page, bars, marks, [.. staffOf.Select(s => s < 0 ? ((double, double)?)null : staffs[s])], space, doubts);
+        // A refrain up to the Fine is printed once, also when the song database has it in every verse.
+        var fine = directions.After.Where(a => a.Value.Any(d => d.Value == "Fine")).Select(a => a.Key).DefaultIfEmpty((-1, 0)).Max();
+        var refrain = words.Where(w => w.Key.CompareTo(fine) <= 0).Select(w => w.Value).ToList();
+        if (refrain.All(w => w.DistinctBy(x => x.Syllable.Text).Count() == 1)) refrain.ForEach(w => w.RemoveAll(x => x.Verse > 1));
         var (poet, composer) = Credits(texts[2], page.Width);
         string name = title ?? (song is { } found ? Spaced(found.Title, found.Text) : Heading(texts[2]));
-        return new(Write(bars, words, chords, space, name, composer, poet), name, song?.Title, bars.Count, lyrics.Verses.Count, lyrics.Refrain.Count > 0, chords.Count, doubts);
+        return new(Write(bars, words, chords, directions, space, name, composer, poet), name, song?.Title, bars.Count, lyrics.Verses.Count, lyrics.Refrain.Count > 0, chords.Count, doubts);
     }
+
+    private static bool Covers(ScoreMark mark, int line, double left, double bottom) => mark.Line == line && left > mark.Left - 4 && left < mark.Right && bottom > mark.Top + 4 && bottom < mark.Bottom + 8;
 
     private static int? KeyOf(ReadChord tonic)
     {
