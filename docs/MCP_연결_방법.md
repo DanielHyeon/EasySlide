@@ -89,6 +89,8 @@ Get-ChildItem "$env:LOCALAPPDATA\AxicultusMcpServer\Recipes" -File |
 
 JSON 파일에서는 경로의 `\`를 `\\`로 적어야 합니다. `bibleVersion`을 적지 않으면 목록의 첫 번째 번역본을 씁니다.
 
+악보 PPT는 MuseScore로 그립니다. Axicultus의 자체 엔진으로 그리려면 같은 파일에 `"scoreEngine": "axicultus"`를 더하세요. 자체 엔진이 그리지 못하는 기호가 있는 곡은 자동으로 MuseScore로 그리고, 답에 까닭을 적습니다. 되돌리려면 그 줄을 지우거나 `"musescore"`로 바꾸세요.
+
 ## 4. Claude Code에 연결하기
 
 1. PowerShell에서 서버의 위치를 변수에 넣습니다.
@@ -235,7 +237,7 @@ Claude Desktop의 로그 파일은 `mcp.log`와 `mcp-server-axicultus.log`입니
 | Claude Code 또는 Claude Desktop이 설치되어 있고 로그인되어 있음 | 설치하고 로그인함 |
 | `D:\예배자료\찬송가`에 `새찬송가-wide`와 `복음성가-wide` 폴더가 있음 | 실제 위치를 적어 둠. 11-4에서 씀 |
 | PowerPoint가 있음 | 슬라이드를 그림으로 보는 일과 글자 맞춤을 할 수 없음 |
-| MuseScore Studio 4가 있음 | 악보 PPT를 만들 수 없음. 나머지는 됨 |
+| MuseScore Studio 4가 있음 | 악보 PPT를 만들 수 없음(`scoreEngine`이 `axicultus`이면 자체 엔진이 그릴 수 있는 곡은 됨). 나머지는 됨 |
 
 악보 PPT를 개발 PC에서 만들어 옮길 것이면 방송 PC에 MuseScore가 없어도 됩니다.
 

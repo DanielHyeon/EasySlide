@@ -74,7 +74,8 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs, LookMemory? looks =
         });
 
     [McpServerTool(Name = "score_deck_create", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
-    [Description("Draws your MusicXML transcription with MuseScore as a pptx for projection: unfolded into singing order (repeats, " +
+    [Description("Draws your MusicXML transcription with MuseScore (with setting scoreEngine axicultus by Axicultus's own engine, and by MuseScore, with " +
+                 "a warning, where that one cannot draw the score; DrawnBy in the answer) as a pptx for projection: unfolded into singing order (repeats, " +
                  "endings, D.C., D.S., Fine, To Coda and Coda followed, not drawn; verses one after another, each from a new slide, one " +
                  "lyric line per bar), 16:9, lyrics in Malgun Gothic Bold (setting scoreLyricSize, " +
                  "points from 6 to 30, default 17) with every syllable under its note as MuseScore places it, a word's syllables moved at most " +
@@ -124,7 +125,7 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs, LookMemory? looks =
                  "recorded status for these exact MusicXML bytes with the picture's name and time, or \"no independent check\"; also in " +
                  "deck.json, and library_add reports it) and the slide pictures as they look (the first 8 shown, long edge at most 1568 " +
                  "pixels, a note when there are more; score_deck_get gives the rest): compare them with the source picture. fileName is only " +
-                 "recorded for library_add. One line goes to the log in Admin\\Mcp\\log. Without MuseScore nothing is made. Refused while a show is on air.")]
+                 "recorded for library_add. One line goes to the log in Admin\\Mcp\\log. Without MuseScore nothing is made, unless Axicultus's own engine is set and can draw the score. Refused while a show is on air.")]
     public Task<CallToolResult> ScoreDeckCreate(
         [Description("Full path of your MusicXML (.musicxml or .xml), on a drive of this PC.")] string musicXmlPath,
         [Description("The file name the deck gets in the library later, a plain .pptx name: \"<title> (<key>) 콘티.pptx\".")] string fileName,
