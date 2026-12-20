@@ -75,6 +75,29 @@ public class OwnScoreTests
     }
 
     [Fact]
+    public void DynamicsAndHairpinsStandOverTheirNotesUnderTheChordSymbolsAlsoAcrossALineEnd()
+    {
+        using var folder = new TempFolder();
+        static string Direction(string type) => $"<direction placement=\"below\"><direction-type>{type}</direction-type></direction>";
+        string xml = Scores.Words(Scores.Xml("4/4", "C4:q G5:q E4:h", "C4:h E4:h"), "주님께가네");
+        foreach (string mark in new[] { "<harmony><root><root-step>G</root-step></root><kind>major</kind></harmony>", Direction("<wedge type=\"crescendo\"/>"), Direction("<dynamics><mf/></dynamics>") })
+            xml = Scores.Mark(xml, 1, mark);
+        xml = Scores.Mark(Scores.Mark(xml, 2, Direction("<words>dim.</words>")), 2, Direction("<wedge type=\"stop\"/>"), atEnd: true);
+        var pages = Draw(folder, xml, 0, 1);
+        Assert.Empty(pages.NotDrawn);
+        var (loud, hairpins, heads, chord) = (Boxes(pages.Svgs[0], "Dynamic"), Boxes(pages.Svgs[0], "HairpinSegment"), Boxes(pages.Svgs[0], "Note"), Boxes(pages.Svgs[0], "Harmony"));
+        Assert.Equal((2, 4), (loud.Count, hairpins.Count));   // (two strokes in each line)
+        Assert.InRange((loud[0].Left + loud[0].Right - heads[0].Left - heads[0].Right) / 2, -1, 1);
+        Assert.True(chord[0].Bottom < loud[0].Top && loud[0].Bottom < Boxes(pages.Svgs[0], "StaffLines").Min(l => l.Top));
+        Assert.True(hairpins[0].Left > loud[0].Right);
+        Assert.InRange(loud[1].Left - heads[3].Left, -1, 1);   // (dim. begins at its note, clear of the key)
+        // A hairpin whose end the singing order leaves out is not drawn; other words are named.
+        var open = Draw(folder, Scores.Mark(Scores.Mark(Scores.Xml("4/4", "C4:w"), 1, Direction("<wedge type=\"crescendo\"/>")), 1, Direction("<words>dolce</words>")), 0);
+        Assert.Empty(Boxes(open.Svgs[0], "HairpinSegment"));
+        Assert.Equal(["<words>"], open.NotDrawn);
+    }
+
+    [Fact]
     public void ATimeSignatureOfTwoDigitsIsClearOfTheKeyAndTheFirstNote()
     {
         using var folder = new TempFolder();

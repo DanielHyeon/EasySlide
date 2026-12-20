@@ -78,13 +78,16 @@ internal static partial class ScoreTranscriber
     private static XElement Mark(string name, string type) => new(name, new XAttribute("type", type));
 
     private static XDocument Write(List<ReadBar> bars, Dictionary<(int Bar, int Note), List<(int Verse, Syllable Syllable)>> words,
-        List<ReadChord> chords, double space, string title, string? music, string? text)
+        List<ReadChord> chords, PlacedMarks marks, double space, string title, string? music, string? text)
     {
         // A verse's number goes before its first syllable, as it is printed.
         int verses = words.Values.SelectMany(w => w).Select(w => w.Verse).DefaultIfEmpty(1).Max();
         for (int verse = 1; verses > 1 && verse <= verses; verse++)
         {
-            var first = words.Where(w => w.Value.Any(x => x.Verse == verse)).OrderBy(w => w.Key).Select(w => w.Value).FirstOrDefault();
+            (int Bar, int Note) First(int v) => words.Where(w => w.Value.Any(x => x.Verse == v)).Select(w => w.Key).DefaultIfEmpty((-1, 0)).Min();
+            // (what only line 1 has, bars before the other verses begin, is sung before verse 1)
+            var from = verse == 1 && First(2).Bar > First(1).Bar + 1 ? First(2) : First(verse);
+            var first = words.GetValueOrDefault(from);
             if (first?.FindIndex(x => x.Verse == verse) is { } i) first[i] = (verse, first[i].Syllable with { Text = $"{verse}. {first[i].Syllable.Text}" });
         }
         var part = new XElement("part", new XAttribute("id", "P1"));
@@ -122,6 +125,13 @@ internal static partial class ScoreTranscriber
             for (int n = 0; n < bar.Notes.Count; n++)
             {
                 var note = bar.Notes[n];
+                if (marks.Cuts.Contains((b, n)))
+                {
+                    part.Add(measure);
+                    measure.SetAttributeValue("implicit", "yes");
+                    measure = new("measure", new XAttribute("number", $"{Number(bars, b)}a"), new XAttribute("implicit", "yes"));
+                }
+                measure.Add(marks.Before.GetValueOrDefault((b, n)));
                 var following = n + 1 < bar.Notes.Count ? (Bar: b, Note: n + 1) : (Bar: b + 1, Note: 0);
                 var next = following.Bar < bars.Count ? bars[following.Bar].Notes.ElementAtOrDefault(following.Note) : null;
                 foreach (var (chord, offset) in ChordsOver(bars, b, n, chords, space)) measure.Add(Harmony(chord, offset));
@@ -163,7 +173,7 @@ internal static partial class ScoreTranscriber
                         new XElement("syllabic", (syllable.Begins, syllable.Ends) switch { (true, true) => "single", (true, _) => "begin", (_, true) => "end", _ => "middle" }),
                         new XElement("text", syllable.Text), held ? new XElement("extend") : null, syllable.Line ? new XElement("end-line") : null));
                 tied = tie;
-                measure.Add(e);
+                measure.Add(e, marks.After.GetValueOrDefault((b, n)));
             }
             string end = b == bars.Count - 1 || bar.RepeatEnd ? "light-heavy" : bar.End == "light-light" ? bar.End : "";
             if (end.Length > 0 || bar.EndingStop is not null)

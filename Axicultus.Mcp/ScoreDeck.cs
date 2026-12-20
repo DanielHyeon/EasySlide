@@ -133,7 +133,7 @@ public static class ScoreDeck
         try
         {
             int minSize = ScoreLyrics.MinSizeSetting(root, lyricSize);
-            List<VerseNumber> Numbers(SlidePlan p) => numbers is null ? [] : p.VerseSlides.Select(v => new VerseNumber(v.Verse, v.Slide, numbers[v.Verse - 1])).ToList();
+            List<VerseNumber> Numbers(SlidePlan p) => numbers is null ? [] : p.VerseSlides.Where(v => numbers[v.Verse - 1].Length > 0).Select(v => new VerseNumber(v.Verse, v.Slide, numbers[v.Verse - 1])).ToList();
             Drawing? drawing = null;
             if (own)
                 try { drawing = DrawOwn(unfolded, drawn, lyricSize, minSize, wordPull, wordGap, paint, Numbers, numbers is not null, Path.Combine(work.FullName, "own")); }
@@ -768,7 +768,7 @@ public static class ScoreDeck
         var bars = unfolded.Document.Root!.Elements("part").First().Elements("measure").ToList();
         var lineOf = ScoreLayout.SyllableLines(plan, measures);
         var rooms = new Dictionary<int, double>();
-        foreach (var verse in plan.VerseSlides)
+        foreach (var verse in plan.VerseSlides.Where(v => !unfolded.Opening || v.Verse > 1))
         {
             int line = Enumerable.Range(0, plan.Lines.Count).First(l => plan.Lines[l].Slide == verse.Slide), syllable = Array.IndexOf(lineOf, line);
             string? fifths = bars.Take(plan.Lines[line].Start.Bar + 1).Elements("attributes").Elements("key").Elements("fifths").LastOrDefault()?.Value;
@@ -799,7 +799,8 @@ public static class ScoreDeck
 
     /// <summary>The number of each verse pass of a song of more than one pass (null for one pass: no big number), and takes
     /// the small number written before a pass's first syllable ("1. 기") out of the unfolded score: it is drawn once, big
-    /// (<see cref="ScoreLook.DrawNumbers"/>). A pass without one is numbered by its place.</summary>
+    /// (<see cref="ScoreLook.DrawNumbers"/>). A pass without one is numbered by its place;
+    /// what is sung before verse 1 (<see cref="UnfoldedScore.Opening"/>) has none ("").</summary>
     internal static IReadOnlyList<string>? TakeVerseNumbers(UnfoldedScore unfolded)
     {
         if (unfolded.VerseStarts.Count < 2) return null;
@@ -808,15 +809,16 @@ public static class ScoreDeck
         for (int v = 0; v < unfolded.VerseStarts.Count; v++)
         {
             int from = unfolded.VerseStarts[v], to = v + 1 < unfolded.VerseStarts.Count ? unfolded.VerseStarts[v + 1] : measures.Count;
-            var text = measures.Skip(from).Take(Math.Max(0, to - from)).Elements("note").Where(n => n.Element("chord") is null)
-                .Select(n => n.Elements("lyric").Elements("text").FirstOrDefault(t => t.Value.Length > 0)).FirstOrDefault(t => t is not null);
-            string number = (v + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (text is not null && VersePrefix.Match(text.Value) is { Success: true } match)
+            var texts = measures.Skip(from).Take(Math.Max(0, to - from)).Elements("note").Where(n => n.Element("chord") is null)
+                .Select(n => n.Elements("lyric").Elements("text").FirstOrDefault(t => t.Value.Length > 0)).OfType<XElement>().ToList();
+            string number = (unfolded.Opening ? v : v + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (texts.Count > 0 && VersePrefix.Match(texts[0].Value) is { Success: true } match)
             {
                 number = match.Groups[1].Value;
-                text.Value = match.Groups[2].Value;
+                // (a D.C. al Fine comes to the first syllable again)
+                foreach (var text in texts.Where(t => t.Value == match.Value).ToList()) text.Value = match.Groups[2].Value;
             }
-            numbers.Add(number);
+            numbers.Add(unfolded.Opening && v == 0 ? "" : number);
         }
         return numbers;
     }

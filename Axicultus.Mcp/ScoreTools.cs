@@ -43,7 +43,8 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs, LookMemory? looks =
                  "program of the caption tab reads the syllables under the staff and the chord symbols above it, and the words come from the " +
                  "song database when the song is in it (LyricsFrom). Use it instead of transcribing the picture yourself. It writes the top " +
                  "voice with pickup, ties, slurs, triplets, fermatas, repeats and 1. and 2. endings, every verse with word and phrase ends, chord symbols, title and credits; " +
-                 "it does not write D.C., D.S., Fine, codas, dynamics or other words. Doubts names the bars the program is not sure " +
+                 "and D.C., D.S., Fine, segno, To Coda and coda, dynamics, cresc., dim. and hairpins, which Doubts lists each time with their bars: look whether the picture has these and no others " +
+                 "(handwriting fonts are read badly). It does not write other words. Doubts names the bars the program is not sure " +
                  "of: look at those in the picture and correct the file there. It can be wrong without a doubt too (in the hymns it was " +
                  "tried on about 3 notes and 4 syllables in 100, and 15 chord symbols in 100 missing, misread or over a neighbouring note; sheets of a praise team are read worse), so the operator compares the drawn slides with the picture. " +
                  "score_compare is no independent check of this file: both come from homr. A new file under Admin\\Mcp\\scores\\read every " +
@@ -91,7 +92,8 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs, LookMemory? looks =
     [McpServerTool(Name = "score_deck_create", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
     [Description("Draws your MusicXML transcription with MuseScore (with setting scoreEngine axicultus by Axicultus's own engine, and by MuseScore, with " +
                  "a warning, where that one cannot draw the score; DrawnBy in the answer) as a pptx for projection: unfolded into singing order (repeats, " +
-                 "endings, D.C., D.S., Fine, To Coda and Coda followed, not drawn; verses one after another, each from a new slide, one " +
+                 "endings, D.C., D.S., Fine, To Coda and Coda followed, not drawn; a refrain up to the Fine that has words in lyric line 1 only is sung first and again after each verse; " +
+                 "a D.S. or D.C. without Fine and Coda goes back for the next verse; verses one after another, each from a new slide, one " +
                  "lyric line per bar), 16:9, lyrics in Malgun Gothic Bold (setting scoreLyricSize, " +
                  "points from 6 to 30, default 17) with every syllable under its note as MuseScore places it, a word's syllables moved at most " +
                  "setting scoreWordPull (hundredths of an em from 0 to 55, default 15, 0 off) toward the word's centre " +

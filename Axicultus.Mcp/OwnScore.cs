@@ -25,6 +25,7 @@ internal sealed record OwnPages(string[] Svgs, string[] Pngs, int? TitleSize, IR
 /// never less than its signs, its syllable and its chord symbol need; the factor is found by halving.
 /// shortcut: one voice, treble clef, no chords, grace notes, articulations or hyphens: <see cref="Fit"/> refuses what it
 /// would leave out or draw wrong, and MuseScore draws that score; add them when songs often need them.
+/// Dynamics and hairpins are drawn above the staff, where no words are, also when the score has them under it.
 /// </remarks>
 internal static class OwnScore
 {
@@ -65,6 +66,9 @@ internal static class OwnScore
         public int Pos, Dots, Level, SlurStarts, SlurStops, TupletNumber;
         public int? Sign;
         public string? Lyric;
+        public List<string> Loud = [];   // dynamics (mf) and words (cresc.) at the note
+        public string? Wedge;            // the hairpin that starts at it
+        public bool WedgeStop;
         public string[] Beams = [];
         public double X, StemEnd;
         public double HeadWidth => Level == 0 ? 16.9 : Head;
@@ -111,6 +115,7 @@ internal static class OwnScore
         public double Width = StaffWidth;
         public bool Last;
         public bool TieIn, SlurIn, ExtendIn;
+        public string? WedgeIn;
         /// <summary>The key and time signature the next line starts with, when they change there: shown at this line's end too.</summary>
         public int? NextKey;
         public (string, string)? NextTime;
@@ -282,7 +287,7 @@ internal static class OwnScore
             if (measures.Descendants(kind).Any()) throw new NotSupportedException($"it does not draw <{kind}>");
         foreach (var clef in measures.Descendants("clef"))
             if (clef.Element("sign")?.Value != "G" || clef.Element("clef-octave-change") is not null) throw new NotSupportedException("it draws no clef but the treble clef");
-        foreach (var mark in measures.Elements("direction").Elements("direction-type").Elements().Concat(
+        foreach (var mark in measures.Elements("direction").Elements("direction-type").Elements().Where(d => Loudness(d) is null).Concat(
                      measures.Elements("note").Elements("notations").Elements().Where(n => n.Name.LocalName is not ("tied" or "slur" or "tuplet" or "fermata")
                          || (n.Name.LocalName == "fermata" && n.Value.Trim() is not ("" or "normal")))).Concat(measures.Elements("barline").Elements("fermata")))
             notDrawn.Add($"<{mark.Name.LocalName}>");
@@ -300,13 +305,16 @@ internal static class OwnScore
         int key = 0, divisions = 1, slide = 1;
         bool tieIn = false, extendIn = false, inTuplet = false;
         int slurs = 0;
+        string? wedge = null;
+        var loud = new List<string>();
+        Note? last = null;
         foreach (var element in measures)
         {
             var print = element.Element("print");
             if (lines.Count == 0 || print is not null)
             {
                 if (lines.Count > 0 && (string?)print!.Attribute("new-page") == "yes") slide++;
-                lines.Add(new Line { Index = lines.Count + 1, Slide = slide, Key = key, TieIn = tieIn, SlurIn = slurs > 0, ExtendIn = extendIn });
+                lines.Add(new Line { Index = lines.Count + 1, Slide = slide, Key = key, TieIn = tieIn, SlurIn = slurs > 0, ExtendIn = extendIn, WedgeIn = wedge });
             }
             var bar = new Measure();
             var signs = KeySigns(key);
@@ -347,6 +355,11 @@ internal static class OwnScore
                     case "harmony":
                         chords.Add((at + (double.TryParse(e.Element("offset")?.Value, NumberStyles.Float, Invariant, out double offset) ? offset / divisions : 0), Chord(e, notDrawn)));
                         break;
+                    case "direction":
+                        foreach (string mark in e.Elements("direction-type").Elements().Select(Loudness).OfType<string>())
+                            if (mark != "stop") loud.Add(mark);
+                            else if (wedge is not null && last is not null) (wedge, last.WedgeStop) = (null, true);
+                        break;
                     case "barline" when (string?)e.Attribute("location") is null or "right":
                         bar.End = e.Element("bar-style")?.Value ?? bar.End;
                         break;
@@ -357,6 +370,12 @@ internal static class OwnScore
                         if (note.TupletNumber > 0 && !inTuplet) notDrawn.Add("a tuplet without <tuplet>");
                         inTuplet &= !note.TupletStop;
                         notes.Add(note);
+                        // (a hairpin whose end is not sung, after a jump, is not drawn)
+                        note.Wedge = loud.Find(l => l is "<" or ">") is { } opens && Stops(e) ? opens : null;
+                        note.Loud = [.. loud.Where(l => l is not ("<" or ">"))];
+                        loud.Clear();
+                        wedge = note.Wedge ?? wedge;
+                        last = note;
                         at += note.Length;
                         tieIn = note.TieStart;
                         slurs = Math.Max(0, slurs + note.SlurStarts - note.SlurStops);
@@ -385,6 +404,19 @@ internal static class OwnScore
         lines[^1].Last = true;
         return lines;
     }
+
+    // A dynamic, "cresc." or "dim.", a hairpin ("<", ">") or its end ("stop"); null for what this engine does not draw.
+    private static string? Loudness(XElement type) => type.Name.LocalName switch
+    {
+        "dynamics" when type.Elements().All(d => d.Name.LocalName.All("pmfrszn".Contains)) => string.Concat(type.Elements().Select(d => d.Name.LocalName)),
+        "words" when type.Value.Trim().ToLowerInvariant() is "cresc." or "decresc." or "dim." => type.Value.Trim(),
+        "wedge" => (string?)type.Attribute("type") switch { "crescendo" => "<", "diminuendo" => ">", "stop" => "stop", _ => null },
+        _ => null
+    };
+
+    // Whether the hairpin that starts before a note ends before another starts.
+    private static bool Stops(XElement note) => note.ElementsAfterSelf().Concat(note.Parent!.ElementsAfterSelf("measure").Elements())
+        .Where(e => e.Name.LocalName == "direction").Elements("direction-type").Elements("wedge").Select(w => (string?)w.Attribute("type")).FirstOrDefault() == "stop";
 
     // A score without any <beam> is beamed by the plain rule, as the bars ProjectionCopy splits are.
     private static void BeamAll(XDocument copy, List<XElement> measures)
@@ -605,6 +637,8 @@ internal static class OwnScore
                 sign.Fill!.Transform = new TranslateTransform(note.Centre - (sign.Box.Left + sign.Box.Right) / 2, above ? high - 5 : low + 5);
                 shapes.Add(sign);
             }
+
+        Dynamics(line, notes, shapes);
 
         // The chord symbols on one height, clear of what is under them.
         var chords = line.Bars.SelectMany(b => b.Columns).Where(c => c.Chord is not null).ToList();
@@ -868,6 +902,45 @@ internal static class OwnScore
         }
     }
 
+    private static readonly Typeface Slanted = new(new FontFamily("Times New Roman"), FontStyles.Italic, FontWeights.Normal, FontStretches.Normal);
+
+    // Dynamics over their notes, then the hairpins between them.
+    private static void Dynamics(Line line, List<Note> notes, List<Shape> shapes)
+    {
+        foreach (var note in notes)
+            foreach (string mark in note.Loud)
+            {
+                var sign = new GeometryGroup { FillRule = FillRule.Nonzero };
+                double at = 0;
+                if (mark.EndsWith('.')) sign.Children.Add(Text(mark, 17, Slanted));
+                else foreach (char letter in mark)
+                {
+                    int code = 0xe520 + "pmfrszn".IndexOf(letter);
+                    sign.Children.Add(Moved(Outline(code), at, 0));
+                    at += Advance(code);
+                }
+                var box = sign.Bounds;
+                double x = mark.EndsWith('.') ? note.X : note.Centre - box.Width / 2;   // (a word begins at its note: the key stands before the first)
+                var shape = PathGeometry.CreateFromGeometry(sign);
+                shape.Transform = new TranslateTransform(x - box.Left, Over(shapes, x - 2, x + box.Width + 2).Top - 4 - box.Bottom);
+                shapes.Add(new("Dynamic", shape));
+            }
+        string? open = line.WedgeIn;
+        int from = -1;
+        for (int i = 0; i < notes.Count; i++)
+        {
+            if (notes[i].Wedge is { } starts) (open, from) = (starts, i);
+            if (open is null || !(notes[i].WedgeStop || i == notes.Count - 1)) continue;
+            // (one that goes on from the line before, or into the next, does not close or open fully there)
+            double x0 = from < 0 ? notes[0].X - 10 : notes[from].Loud.Count > 0 ? shapes.Where(s => s.Kind == "Dynamic" && s.Box.Left < notes[from].Centre && s.Box.Right > notes[from].Centre).Max(s => s.Box.Right) + 4 : notes[from].X;
+            double x1 = Math.Max(x0 + 20, notes[i].WedgeStop ? notes[i].X + Head : line.Width), y = Over(shapes, x0, x1).Top - 10;
+            double a = from < 0 ? 2.5 : 0, b = notes[i].WedgeStop ? 5 : 3.5;
+            if (open == ">") (a, b) = (from < 0 ? 3.5 : 5, notes[i].WedgeStop ? 0 : 2.5);
+            foreach (int side in new[] { -1, 1 }) shapes.Add(new("HairpinSegment", null, new(x0, y + side * a), new(x1, y + side * b), 1.2));
+            open = null;
+        }
+    }
+
     /// <summary>The top and bottom of what stands between two places of a line (the staff itself when nothing does).</summary>
     private static (double Top, double Bottom) Over(IEnumerable<Shape> shapes, double from, double to)
     {
@@ -892,7 +965,8 @@ internal static class OwnScore
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, Geometry> Glyphs = new();
 
-    private static Geometry Outline(int code) => Glyphs.GetOrAdd(code, c =>
+    /// <summary>A sign of the music font, 10 to a staff space.</summary>
+    internal static Geometry Outline(int code) => Glyphs.GetOrAdd(code, c =>
     {
         var outline = PathGeometry.CreateFromGeometry(Music.Value.GetGlyphOutline(Music.Value.CharacterToGlyphMap[c], 40, 40));
         outline.Freeze();
@@ -904,9 +978,9 @@ internal static class OwnScore
     private static Shape Glyph(string kind, int code, double x, double y) => new(kind, Moved(Outline(code), x, y));
 
     // A text's outline with its baseline at 0.
-    private static Geometry Text(string text, double em)
+    private static Geometry Text(string text, double em, Typeface? face = null)
     {
-        var formatted = new FormattedText(text, Invariant, FlowDirection.LeftToRight, TextFace, em, Brushes.Black, 1.0);
+        var formatted = new FormattedText(text, Invariant, FlowDirection.LeftToRight, face ?? TextFace, em, Brushes.Black, 1.0);
         return PathGeometry.CreateFromGeometry(formatted.BuildGeometry(new Point(0, -formatted.Baseline)));
     }
 

@@ -38,6 +38,12 @@ public class ScoreNumberTests
         Assert.DoesNotContain(ScoreLyrics.Texts(drawn), t => char.IsAsciiDigit(t.Text[0]));
         Assert.Equal(["주", "날"], unfolded.VerseStarts.Select(b => drawn.Measures[b].Notes.First().Lyrics.First(l => l.Text.Length > 0).Text));
 
+        // A D.C. al Fine comes to the numbered syllable a second time.
+        var again = ScoreUnfold.Unfold(Scores.Parse(Scores.Mark(Scores.Mark(TwoVerses(), 2, Scores.Words("Fine"), atEnd: true), 4, Scores.Words("D.C. al Fine"), atEnd: true)));
+        Assert.Equal(["1", "2"], ScoreDeck.TakeVerseNumbers(again));
+        Assert.Equal(4, ScoreLyrics.Texts(MusicXmlScore.Parse(again.Document)).Count(t => t.Text is "주" or "날"));
+        Assert.DoesNotContain(ScoreLyrics.Texts(MusicXmlScore.Parse(again.Document)), t => char.IsAsciiDigit(t.Text[0]));
+
         // Without numbers written, each pass is numbered by its place; one pass has no number, and keeps what was written.
         Assert.Equal(["1", "2"], ScoreDeck.TakeVerseNumbers(ScoreUnfold.Unfold(Scores.Parse(TwoVerses(numbers: false)))));
         string one = ScoreLyricsTests.Hymn().Replace("<text>주</text>", "<text>1. 주</text>");
