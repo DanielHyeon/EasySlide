@@ -52,7 +52,7 @@
   <data name="ScreenOffBadge" xml:space="preserve"><value>Screen off · not sent</value></data>
   <data name="NoSteps" xml:space="preserve"><value>No steps · pick a PPT, song, Bible passage or text in the worship list (output it while the show is on the screen) to see its steps here</value></data>
   <data name="Lines" xml:space="preserve"><value>Caption lines</value></data>
-  <data name="LinesTip" xml:space="preserve"><value>The height of the caption area. Longer text gets smaller to fit in it.</value></data>
+  <data name="LinesTip" xml:space="preserve"><value>The height of the caption area. Longer text gets smaller to fit in it. At a text size over 100 the area gets higher instead.</value></data>
   <data name="Lines1" xml:space="preserve"><value>1 line</value></data>
   <data name="Lines2" xml:space="preserve"><value>2 lines</value></data>
   <data name="Lines3" xml:space="preserve"><value>3 lines</value></data>
@@ -63,14 +63,19 @@
   <data name="Large" xml:space="preserve"><value>Large</value></data>
   <data name="Box" xml:space="preserve"><value>Background box</value></data>
   <data name="BoxTip" xml:space="preserve"><value>When off, the text only gets an outline shadow.</value></data>
+  <data name="ScoreBack" xml:space="preserve"><value>Score background</value></data>
+  <data name="ScoreBackTip" xml:space="preserve"><value>White is the score as it is. The other two leave out its white paper and draw the notes and lyrics in the text color: "As the text" with the caption's box color and transparency behind them, "None" with nothing behind them but a thin outline.</value></data>
+  <data name="ScoreBackPaper" xml:space="preserve"><value>White (default)</value></data>
+  <data name="ScoreBackBox" xml:space="preserve"><value>As the text</value></data>
+  <data name="ScoreBackNone" xml:space="preserve"><value>None</value></data>
   <data name="TextSize" xml:space="preserve"><value>Text size (%)</value></data>
-  <data name="TextSizeTip" xml:space="preserve"><value>The size of the letters. The caption area gets higher and lower with it. 100 is the usual size.</value></data>
+  <data name="TextSizeTip" xml:space="preserve"><value>The size of the letters. The caption area gets higher and lower with it. 100 is the usual size. Over 100, long text takes more lines and the area gets higher with them.</value></data>
   <data name="TextSizeNow" xml:space="preserve"><value>size {0}%</value></data>
   <data name="BackColor" xml:space="preserve"><value>Box color</value></data>
   <data name="BackDark" xml:space="preserve"><value>Black (default)</value></data>
   <data name="BackWhite" xml:space="preserve"><value>White box</value></data>
   <data name="BackCustom" xml:space="preserve"><value>Custom… box color</value></data>
-  <data name="Navy" xml:space="preserve"><value>Navy</value></data>
+  <data name="Navy" xml:space="preserve"><value>Blue</value></data>
   <data name="Wine" xml:space="preserve"><value>Wine</value></data>
   <data name="Clear" xml:space="preserve"><value>Box transparency (%)</value></data>
   <data name="ClearTip" xml:space="preserve"><value>0 is solid, at 100 the box is not seen. 20 is the default. On the ATEM key screen and in the media pool the box is always solid (none at 100).</value></data>

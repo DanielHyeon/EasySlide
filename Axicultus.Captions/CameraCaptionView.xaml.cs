@@ -27,28 +27,37 @@ public partial class CameraCaptionView : Border
 
     private void Refit(object? sender, System.Windows.Data.DataTransferEventArgs e) => Refit();
 
-    // The fits made (text, lines, width, base size, font -> font size, area height): a change is told by each of the bindings
+    // The fits made (text, lines, width, base size, how much larger, the most height, font -> font size, area height): a change is told by each of the bindings
     // (a new caption: three fits of one text), and a fit of a long passage costs the UI thread 50-200 ms (a047 review);
     // a text fitted before is given its size again without laying it out. (Cleared when full: pages come back, not all.)
-    private readonly System.Collections.Generic.Dictionary<(string Text, int Lines, double Width, double Font, System.Windows.Media.FontFamily Family), (double Size, double Height)> _fits = [];
+    private readonly System.Collections.Generic.Dictionary<(string Text, int Lines, double Width, double Font, double Scale, double Most, System.Windows.Media.FontFamily Family), (double Size, double Height)> _fits = [];
 
     private void Refit()
     {
         // Tags carry the caption's lines, text size and score size.
-        _font = Math.Max(12, _screen.Height * .05 * (LowerThirdArea.Tag is int size ? size : 100) / 100);
-        LowerThirdArea.Padding = new Thickness(_font * .55, _font * .15, _font * .55, _font * .15);
-        LowerThirdImage.Margin = new Thickness(0, 0, 0, _font * .3);
-        LowerThirdImage.MaxHeight = _screen.Height * CaptionStyle.ScoreHeight(LowerThirdImage.Tag is int score ? score : 1);
-        double width = Width - LowerThirdArea.Padding.Left - LowerThirdArea.Padding.Right;
-        var key = (LowerThirdText.Text ?? "", LowerThirdText.Tag is int lines ? lines : 3, width, _font, LowerThirdText.FontFamily);
+        double chosen = LowerThirdArea.Tag is int size ? size / 100d : 1, scale = Math.Max(1, chosen);
+        // A size up to 100 % is fitted to the lines chosen; a larger one is so many times what 100 % shows (CaptionFit.Grow).
+        _font = Math.Max(12, _screen.Height * .05 * Math.Min(1, chosen));
+        double scoreHeight = _screen.Height * CaptionStyle.ScoreHeight(LowerThirdImage.Tag is int score ? score : 1);
+        LowerThirdImage.MaxHeight = scoreHeight;
+        ScoreArea.Margin = new Thickness(0, 0, 0, _font * scale * .3);
+        double Inside(double font)
+        {
+            LowerThirdArea.Padding = new Thickness(font * .55, font * .15, font * .55, font * .15);
+            return Width - LowerThirdArea.Padding.Left - LowerThirdArea.Padding.Right;
+        }
+        double width = Inside(_font), most = _screen.Height * .9 - (LowerThirdImage.Source == null ? 0 : scoreHeight);
+        var key = (LowerThirdText.Text ?? "", LowerThirdText.Tag is int lines ? lines : 3, width, _font, scale, most, LowerThirdText.FontFamily);
         if (_fits.TryGetValue(key, out var fit))
         {
             LowerThirdText.FontSize = fit.Size;
             LowerThirdText.LineHeight = fit.Size * CaptionFit.Spacing;
             LowerThirdArea.Height = fit.Height;
+            Inside(_font * scale);
             return;
         }
         CaptionFit.Apply(LowerThirdText, LowerThirdArea, width, _font, key.Item2);
+        if (scale > 1) CaptionFit.Grow(LowerThirdText, LowerThirdArea, Inside(_font * scale), _font, scale, key.Item2, most);
         if (!(width > 0) || !(_font > 0)) return; // (not fitted: nothing to keep)
         if (_fits.Count >= 256) _fits.Clear();
         _fits[key] = (LowerThirdText.FontSize, LowerThirdArea.Height);

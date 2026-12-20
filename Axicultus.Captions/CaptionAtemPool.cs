@@ -124,7 +124,7 @@ public sealed class CaptionAtemPool : IDisposable
     private static AtemStill Still(string text, BitmapSource? image, CaptionStyle style)
     {
         var picture = image == null ? null : Picture(image);
-        return new($"{text}\u0001{picture?.Key}\u0001{style.Color}|{style.Box}|{style.Lines}|{style.Score}|{style.Size}|{style.BackColor}|{style.Clear == 100}", // (the box is drawn solid: only all clear differs)
+        return new($"{text}\u0001{picture?.Key}\u0001{style.Color}|{style.Box}|{style.Lines}|{style.Score}|{style.Size}|{style.BackColor}|{style.Clear == 100}|{style.ScoreBack}", // (the box is drawn solid: only all clear differs)
             (width, height) => CaptionStillPicture.RenderAsync(text, picture?.Image, style, width, height));
     }
 
@@ -246,8 +246,11 @@ internal static class CaptionStillPicture
         public Brush CaptionForeground { get; } = Frozen((Color)ColorConverter.ConvertFromString(style.Color));
 
         // The box opaque, as on the key screen (a half-clear one would leave the camera half showing through it).
-        public Brush CaptionBackground { get; } = style.Background() is { A: > 0 } box ? Frozen(box with { A = 255 }) : Brushes.Transparent;
+        public Brush CaptionBackground { get; } = Opaque(style.Background());
+        public Brush ScoreBackground { get; } = Opaque(style.ScoreBackground());
         public int CaptionSize => style.Size;
+
+        private static Brush Opaque(Color box) => box.A > 0 ? Frozen(box with { A = 255 }) : Brushes.Transparent;
 
         private static Brush Frozen(Color color)
         {

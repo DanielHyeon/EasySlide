@@ -78,7 +78,7 @@ public sealed partial class CaptionConsoleTests
             await Draw(Window.GetWindow(console), "3-follow-text-settings-open", [.. ShotSizes, Maximized]);
             foreach (var (test, lines) in new[] { (console.Test1, 1), (console.Test2, 2), (console.Test3, 3) }) // a094: the look tried, larger, in another box
             {
-                session.SetStyle(session.Style with { Size = 150, BackColor = "#12284C", Clear = 40 });
+                session.SetStyle(session.Style with { Size = 150, BackColor = "#1F3F9E", Clear = 40 });
                 test.IsChecked = true;
                 await Draw(Window.GetWindow(console), $"3-look-test-{lines}-lines", Maximized);
             }
@@ -95,6 +95,12 @@ public sealed partial class CaptionConsoleTests
             await Dark("4-follow-score-auto");
             console.ScoreAndText.IsChecked = true;
             await Draw(Window.GetWindow(console), "5-follow-score-text");
+            foreach (int back in new[] { 1, 2 }) // a097: the score without its paper, the text larger
+            {
+                session.SetStyle(session.Style with { ScoreBack = back, Size = 190, Color = "#FFE14D", BackColor = "#1F3F9E", LookOpen = true });
+                await Draw(Window.GetWindow(console), $"5-score-back-{back}", Maximized);
+            }
+            session.SetStyle(session.Style with { ScoreBack = 0, Size = 100, Color = CaptionStyle.DefaultColor, BackColor = CaptionStyle.DefaultBackColor, LookOpen = false });
             console.AirButton.Command.Execute(null); // hidden again
             await Draw(Window.GetWindow(console), "6-follow-score-hidden");
             console.AirButton.Command.Execute(null); // on air, then the output screen goes black: nothing goes out
