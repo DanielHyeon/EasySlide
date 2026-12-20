@@ -9,9 +9,12 @@
         <captions:CaptionWordWrapping x:Key="WordWrapping" />
     </Border.Resources>
     <StackPanel>
-        <Image x:Name="LowerThirdImage" Source="{Binding PublicImage}" Stretch="Uniform"
-               Tag="{Binding ScoreSize, NotifyOnTargetUpdated=True}" TargetUpdated="Refit" />
-        <!-- Text area as high as its lines at the chosen text size; CaptionFit shrinks long text to fit it. Only the text gets the box, as on the OBS page. -->
+        <!-- The score row has its own white paper, or (a097) none: then the text's box behind it, or nothing. -->
+        <Border x:Name="ScoreArea" Background="{Binding ScoreBackground}" CornerRadius="4" HorizontalAlignment="Center">
+            <Image x:Name="LowerThirdImage" Source="{Binding PublicImage, NotifyOnTargetUpdated=True}" Stretch="Uniform"
+                   Tag="{Binding ScoreSize, NotifyOnTargetUpdated=True}" TargetUpdated="Refit" />
+        </Border>
+        <!-- Text area as high as its lines at the chosen text size; CaptionFit shrinks long text to fit it, and lets it grow at a larger size. -->
         <Border x:Name="LowerThirdArea" Background="{Binding CaptionBackground}" CornerRadius="4" Padding="18,7"
                 Tag="{Binding CaptionSize, NotifyOnTargetUpdated=True}" TargetUpdated="Refit">
             <Border.Style>

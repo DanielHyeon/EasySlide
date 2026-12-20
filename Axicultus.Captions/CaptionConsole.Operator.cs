@@ -66,7 +66,7 @@ public partial class CaptionConsole
         if (!IsVisible) return; // (not seen: laid out when shown, IsVisibleChanged)
         _editor.Held = _captions.Visible && !_captions.ScreenOff ? null
             : new("", _captions.ReadyImage, _captions.ReadyText, _captions.CaptionLines, _captions.ScoreSize,
-                _captions.CaptionBackground, _captions.CaptionForeground, _captions.CaptionSize);
+                _captions.CaptionBackground, _captions.CaptionForeground, _captions.CaptionSize, _captions.ScoreBackground);
         PreviewHint.Visibility = _captions.HasText || _editor.Held?.HasText == true ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -93,7 +93,7 @@ public partial class CaptionConsole
                 _captions.CaptionBackground, _captions.CaptionForeground, _captions.CaptionSize);
     }
 
-    private ComboBox[] LookLists => [LinesBox, ScoreSizeBox, TextSizeBox, ClearBox];
+    private ComboBox[] LookLists => [LinesBox, ScoreSizeBox, ScoreBackBox, TextSizeBox, ClearBox];
 
     /// <summary>The tab strip over the output (live) column: the live and caption tabs and the on-air switch.</summary>
     internal CaptionTabStrip Strip { get; }

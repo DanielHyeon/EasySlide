@@ -658,6 +658,15 @@
                         </ComboBox>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,4,16,0">
+                        <TextBlock x:Name="ScoreBackLabel" Text="{loc:Text CaptionConsole.ScoreBack}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <ComboBox x:Name="ScoreBackBox" Width="150" SelectedIndex="{Binding Session.ScoreBack, Mode=TwoWay}" AutomationProperties.LabeledBy="{Binding ElementName=ScoreBackLabel}"
+                                  ToolTip="{loc:Text CaptionConsole.ScoreBackTip}">
+                            <ComboBoxItem Content="{loc:Text CaptionConsole.ScoreBackPaper}" />
+                            <ComboBoxItem Content="{loc:Text CaptionConsole.ScoreBackBox}" />
+                            <ComboBoxItem Content="{loc:Text CaptionConsole.ScoreBackNone}" />
+                        </ComboBox>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,16,0">
                         <TextBlock x:Name="TextSizeLabel" Text="{loc:Text CaptionConsole.TextSize}" VerticalAlignment="Center" Margin="0,0,8,0" />
                         <ComboBox x:Name="TextSizeBox" Width="80" AutomationProperties.LabeledBy="{Binding ElementName=TextSizeLabel}" ToolTip="{loc:Text CaptionConsole.TextSizeTip}"
                                   ItemsSource="{x:Static captions:CaptionStyle.Sizes}" SelectedItem="{Binding Session.CaptionSize, Mode=TwoWay}" />
@@ -677,8 +686,8 @@
                     <StackPanel x:Name="BackSwatches" Orientation="Horizontal" Margin="0,4,16,0" IsEnabled="{Binding IsChecked, ElementName=BoxCheck}">
                         <TextBlock Text="{loc:Text CaptionConsole.BackColor}" VerticalAlignment="Center" Margin="0,0,8,0" />
                         <Button Tag="#101010" Style="{StaticResource Swatch}" Click="PickBackColor" ToolTip="{loc:Text CaptionConsole.BackDark}" AutomationProperties.Name="{loc:Text CaptionConsole.BackDark}" />
-                        <Button Tag="#12284C" Style="{StaticResource Swatch}" Click="PickBackColor" ToolTip="{loc:Text CaptionConsole.Navy}" AutomationProperties.Name="{loc:Text CaptionConsole.Navy}" />
-                        <Button Tag="#4A1420" Style="{StaticResource Swatch}" Click="PickBackColor" ToolTip="{loc:Text CaptionConsole.Wine}" AutomationProperties.Name="{loc:Text CaptionConsole.Wine}" />
+                        <Button Tag="#1F3F9E" Style="{StaticResource Swatch}" Click="PickBackColor" ToolTip="{loc:Text CaptionConsole.Navy}" AutomationProperties.Name="{loc:Text CaptionConsole.Navy}" />
+                        <Button Tag="#A01C3E" Style="{StaticResource Swatch}" Click="PickBackColor" ToolTip="{loc:Text CaptionConsole.Wine}" AutomationProperties.Name="{loc:Text CaptionConsole.Wine}" />
                         <Button Tag="#FFFFFF" Style="{StaticResource Swatch}" Click="PickBackColor" ToolTip="{loc:Text CaptionConsole.WhiteName}" AutomationProperties.Name="{loc:Text CaptionConsole.BackWhite}" />
                         <Button Content="{loc:Text CaptionConsole.CustomColor}" Click="PickCustomBackColor" Margin="4,0,0,0" AutomationProperties.Name="{loc:Text CaptionConsole.BackCustom}" />
                     </StackPanel>

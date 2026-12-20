@@ -382,6 +382,7 @@ internal sealed class CaptionKeyWindow
     {
         View.DataContext = session;
         View.LowerThirdArea.SetBinding(Border.BackgroundProperty, new Binding(nameof(CaptionSession.CaptionBackground)) { Converter = Opaque.Brush });
+        View.ScoreArea.SetBinding(Border.BackgroundProperty, new Binding(nameof(CaptionSession.ScoreBackground)) { Converter = Opaque.Brush });
         Root = new Grid { IsHitTestVisible = false, Focusable = false, Children = { View } };
         Root.SizeChanged += (_, e) => View.Fit(e.NewSize); // (as on the output screen: the area in WPF units)
         // shortcut: per-pixel opacity is what lets the mouse through; a new layered window may show nothing for its first
@@ -450,6 +451,7 @@ internal sealed class CaptionKeyWindow
     {
         View.DataContext = null;
         BindingOperations.ClearBinding(View.LowerThirdArea, Border.BackgroundProperty);
+        BindingOperations.ClearBinding(View.ScoreArea, Border.BackgroundProperty);
         _source.Dispose();
     }
 

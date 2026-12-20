@@ -52,7 +52,7 @@
   <data name="ScreenOffBadge" xml:space="preserve"><value>화면 꺼짐 · 내보내지 않습니다</value></data>
   <data name="NoSteps" xml:space="preserve"><value>단계 없음 · 예배 순서에서 PPT · 찬양 · 성경 · 텍스트를 고르면(송출 중에는 송출하면) 여기에 단계가 보입니다</value></data>
   <data name="Lines" xml:space="preserve"><value>자막 줄 수</value></data>
-  <data name="LinesTip" xml:space="preserve"><value>자막 영역의 높이. 더 긴 글은 글자가 작아져 이 안에 들어갑니다.</value></data>
+  <data name="LinesTip" xml:space="preserve"><value>자막 영역의 높이. 더 긴 글은 글자가 작아져 이 안에 들어갑니다. 자막 크기가 100보다 크면 글자가 작아지는 대신 자막 영역이 높아집니다.</value></data>
   <data name="Lines1" xml:space="preserve"><value>1줄</value></data>
   <data name="Lines2" xml:space="preserve"><value>2줄</value></data>
   <data name="Lines3" xml:space="preserve"><value>3줄</value></data>
@@ -63,14 +63,19 @@
   <data name="Large" xml:space="preserve"><value>크게</value></data>
   <data name="Box" xml:space="preserve"><value>배경 상자</value></data>
   <data name="BoxTip" xml:space="preserve"><value>끄면 글자에 테두리 그림자만 넣습니다.</value></data>
+  <data name="ScoreBack" xml:space="preserve"><value>악보 배경</value></data>
+  <data name="ScoreBackTip" xml:space="preserve"><value>흰색은 악보 그대로입니다. 나머지 둘은 악보의 흰 바탕을 빼고 음표와 가사를 글자색으로 그립니다. "자막과 같게"는 자막의 배경색과 투명도를 쓰고, "투명"은 뒤에 아무것도 깔지 않고 가는 테두리만 두릅니다.</value></data>
+  <data name="ScoreBackPaper" xml:space="preserve"><value>흰색 (기본)</value></data>
+  <data name="ScoreBackBox" xml:space="preserve"><value>자막과 같게</value></data>
+  <data name="ScoreBackNone" xml:space="preserve"><value>투명</value></data>
   <data name="TextSize" xml:space="preserve"><value>자막 크기(%)</value></data>
-  <data name="TextSizeTip" xml:space="preserve"><value>글자 크기. 자막 영역의 높이도 글자 크기에 맞춰 함께 커지고 작아집니다. 100이 기본입니다.</value></data>
+  <data name="TextSizeTip" xml:space="preserve"><value>글자 크기. 자막 영역의 높이도 글자 크기에 맞춰 함께 커지고 작아집니다. 100이 기본입니다. 100보다 크면 긴 글은 줄이 늘고 그만큼 자막 영역이 높아집니다.</value></data>
   <data name="TextSizeNow" xml:space="preserve"><value>크기 {0}%</value></data>
   <data name="BackColor" xml:space="preserve"><value>배경색</value></data>
   <data name="BackDark" xml:space="preserve"><value>검정 (기본)</value></data>
   <data name="BackWhite" xml:space="preserve"><value>배경 흰색</value></data>
   <data name="BackCustom" xml:space="preserve"><value>배경색 직접 선택…</value></data>
-  <data name="Navy" xml:space="preserve"><value>남색</value></data>
+  <data name="Navy" xml:space="preserve"><value>파랑</value></data>
   <data name="Wine" xml:space="preserve"><value>와인</value></data>
   <data name="Clear" xml:space="preserve"><value>배경 투명도(%)</value></data>
   <data name="ClearTip" xml:space="preserve"><value>0은 불투명, 100은 배경이 보이지 않습니다. 20이 기본입니다. ATEM 키 화면과 미디어 풀에서는 배경을 늘 불투명하게 그립니다(100이면 배경 없음).</value></data>
