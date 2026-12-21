@@ -61,6 +61,13 @@ internal sealed class ScorePage(byte[] pixels, int width, int height)
         return paper >= 250 ? page : new([.. page.Pixels.Select(p => (byte)Math.Min(255, p * 255 / paper))], page.Width, page.Height);
     }
 
+    /// <summary>The picture <paramref name="wide"/> pixels wide, its height in proportion (cubic; averaged where it gets smaller).</summary>
+    public ScorePage Resized(int wide)
+    {
+        int high = Math.Max(1, (int)Math.Round(Height * (double)wide / Width));
+        return wide == Width ? this : new(Turned(Turned(Pixels, Width, Height, wide), Height, wide, high), wide, high);
+    }
+
     // The rows of a picture resampled to another width, and turned on its side: done twice, both ways.
     private static byte[] Turned(byte[] source, int width, int height, int wide)
     {

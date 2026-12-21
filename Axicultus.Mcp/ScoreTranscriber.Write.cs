@@ -39,7 +39,9 @@ internal static partial class ScoreTranscriber
         clean = Regex.Replace(clean, "[rΓㄱ그]+(?=[A-G])", "");   // (the corner of a bracket)
         clean = Triplet().Replace(LetterT().Replace(LetterM().Replace(LetterP().Replace(Eight().Replace(clean, "B"), "F"), "m"), "7"), "");
         // (an H is a sharp in a key with sharps)
-        clean = Stroke().Replace(clean, m => m.Value == "H" && key > 0 ? "#" : clean[m.Index - 1] is not ('C' or 'F') && (flats || m.Value == "♭") ? "b" : "");
+        // (a C or F takes no flat: a stroke after it is the 7 of a C7 or F7 read small; in 25 hymns 5 more right, 5 fewer wrong, 2026-12-21)
+        clean = Stroke().Replace(clean, m => m.Value == "H" && key > 0 ? "#" : clean[m.Index - 1] is not ('C' or 'F') && (flats || m.Value == "♭") ? "b"
+            : clean[m.Index - 1] is 'C' or 'F' && m.Value is "l" or "1" or "I" or "i" ? "7" : "");
         clean = Major().Replace(SignAfterMinor().Replace(clean, "$1m"), m => "maj" + (m.Groups[1].Value + m.Groups[2].Value).Replace('g', '9'));
         var found = ChordText().Matches(clean).ToList();
         if (found.Count == 0 || found.Sum(m => m.Length) < 0.6 * clean.Length) return [];
