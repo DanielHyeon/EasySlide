@@ -344,6 +344,81 @@ public sealed class ScoreTranscriberTests
         Assert.Equal(["300", "700", "1500"], result.Score.Descendants("harmony").Select(h => notes[h.ElementsBeforeSelf("note").Count()].ToString()));
     }
 
+    // A staff with lines 16 pixels apart, its bottom line at 264, and filled heads at the height of G4 (the second line).
+    private static ScorePage StaffWithHeads(params int[] heads)
+    {
+        var page = ScorePage.White(1200, 400);
+        for (int line = 0; line < 5; line++) Box(page, 60, 200 + 16 * line, 1100, 2);
+        foreach (int x in heads) Box(page, x - 9, 242, 19, 14);
+        return page;
+    }
+
+    [Fact]
+    public void NotesHomrPutCloseTogetherGoToTheHeadsBetweenTheNotesAroundThem()
+    {
+        // As in hymn 207 bar 11 (2026-12-22): three quarters read within 30 pixels, their heads 120 apart.
+        var page = StaffWithHeads(300, 420, 540, 700);
+        var bars = Read(Bar("G4:quarter@300 G4:quarter@315 G4:quarter@330 G4:quarter@700", Time(4, 4)));
+
+        ScoreTranscriber.PutOnHeads(page, bars, 0, (200, 266), 80);
+
+        Assert.All(bars[0].Notes.Zip([300, 420, 540, 700]), n => Assert.InRange(n.First.X!.Value, n.Second - 3, n.Second + 3));
+    }
+
+    [Theory]
+    [InlineData(true)]    // homr read the note in another voice
+    [InlineData(false)]   // only its head is there
+    public void ARestWithSyllablesUnderItIsTheNotePrintedThere(bool voice)
+    {
+        // As in hymns 207 and 244 bar 7 (2026-12-22): the first note of a bar read as a rest.
+        var page = StaffWithHeads(300, 500, 700, 900);
+        string other = voice ? "<note><!-- imgpos: 505, 248 --><pitch><step>G</step><octave>4</octave></pitch><voice>2</voice><type>quarter</type></note>" : "";
+        var bars = Read("<measure>" + Time(4, 4) + "<note><!-- imgpos: 300, 248 --><pitch><step>G</step><octave>4</octave></pitch><type>quarter</type></note>"
+            + "<note><!-- imgpos: 520, 230 --><rest/><type>quarter</type></note>" + other
+            + string.Concat(new[] { 700, 900 }.Select(x => $"<note><!-- imgpos: {x}, 248 --><pitch><step>G</step><octave>4</octave></pitch><type>quarter</type></note>")) + "</measure>");
+        LyricRow Row(int number, string letters) => new(0, number, [300, 502, 700, 900], [.. letters], letters);
+        var doubts = new List<string>();
+
+        ScoreTranscriber.SungRests(page, bars, [Row(0, "주예수여"), Row(1, "내맘에와")], 0, (200, 266), doubts);
+
+        Assert.Equal("G4:quarter G4:quarter G4:quarter G4:quarter", Written(bars[0]));
+        Assert.Equal(["bar 1: a rest with words under it was taken for the note G4 printed there: look whether it is so"], doubts);
+    }
+
+    [Fact]
+    public void ARestWithASyllableUnderItInOneRowOnlyStaysARest()
+    {
+        var page = StaffWithHeads(300, 500, 700, 900);
+        var bars = Read("<measure>" + Time(4, 4) + "<note><!-- imgpos: 300, 248 --><pitch><step>G</step><octave>4</octave></pitch><type>quarter</type></note>"
+            + "<note><!-- imgpos: 520, 230 --><rest/><type>quarter</type></note>"
+            + string.Concat(new[] { 700, 900 }.Select(x => $"<note><!-- imgpos: {x}, 248 --><pitch><step>G</step><octave>4</octave></pitch><type>quarter</type></note>")) + "</measure>");
+        var doubts = new List<string>();
+
+        ScoreTranscriber.SungRests(page, bars, [new(0, 0, [300, 502, 700, 900], [.. "주예수여"], "주예수여"), new(0, 1, [300, 700, 900], [.. "내에와"], "내에와")], 0, (200, 266), doubts);
+
+        Assert.True(bars[0].Notes[1].Rest);
+        Assert.Empty(doubts);
+    }
+
+    // As in hymns 178 and 244 (2026-12-22): the song database has another edition's words.
+    [Theory]
+    [InlineData("불러 곧 나와 맞으라", "불러주님나와맞으라", "불러 주님 나와 맞으라", "주님 for 곧")]
+    [InlineData("죽음 없는 곳이라", "죽음도없는곳이라", "죽음도 없는 곳이라", "도 added after 죽음")]
+    [InlineData("주 예수 믿는 자여", "추예수믿는자여", "주 예수 믿는 자여", null)]          // a letter misread
+    [InlineData("향기로운 봄철에 감사", "향기론봄철에감사", "향기로운 봄철에 감사", null)]   // fewer: maybe two syllables read as one
+    [InlineData("내 손을 높이 들어", "내손을.이들어", "내 손을 높이 들어", null)]           // a letter not read
+    public void TheWordsPrintedAreWrittenWhereTheOcrReadOneLetterMoreThanTheSongDatabaseHas(string song, string read, string written, string? change)
+    {
+        var lyrics = SongLyrics.Parse("", "[1]\n" + song)!;
+        var row = new LyricRow(0, 0, [.. read.Select((_, k) => 100.0 * k)], [.. read.Select(c => c == '.' ? '\0' : c)], read.Replace(".", ""));
+        var doubts = new List<string>();
+
+        var verse = ScoreTranscriber.Printed(lyrics, [row], doubts).Verses[0];
+
+        Assert.Equal(written, string.Concat(verse.Select(s => s.Text + (s.Ends ? " " : ""))).Trim());
+        Assert.Equal(change is null ? [] : [$"verse 1: the words printed differ from the song database's and are written: {change}"], doubts);
+    }
+
     // A drawn page: a staff and two rows of four syllables (two strokes each) under it. The
     // OCR's stand-in reads the first row right and one letter of the second wrong; the words come from the song database.
     [Theory]

@@ -29,6 +29,104 @@ internal static partial class ScoreTranscriber
         return best;
     }
 
+    /// <summary>The song's verses with the words printed where they differ from the song database's (another edition, as
+    /// 내 for 나의 in hymn 178): a stretch of up to 4 letters between two or more the same on both sides, where the OCR read
+    /// one letter more, each in a cell of its own. A letter read for another of the same count is taken for a misreading (in
+    /// 25 hymns 25 of 29 were), and so is a letter the OCR did not read.</summary>
+    internal static SongLyrics Printed(SongLyrics lyrics, IReadOnlyList<LyricRow> rows, List<string> doubts)
+    {
+        int verses = rows.Count == 0 ? 0 : rows.GroupBy(r => r.Line).Max(g => g.Count());
+        var lines = rows.GroupBy(r => r.Line).Where(g => g.Count() > 1 || verses == 1).Select(g => g.Key).ToHashSet();
+        var result = new List<IReadOnlyList<Syllable>>();
+        for (int v = 0; v < lyrics.Verses.Count; v++)
+        {
+            var song = lyrics.Verses[v];
+            // The letters read in the verse's rows, each with its row and cell.
+            var read = rows.Where(r => r.Number == v && lines.Contains(r.Line)).OrderBy(r => r.Line)
+                .SelectMany(r => r.Letters.Select((c, k) => (Letter: c, Row: r.Line, Cell: k)).Where(c => c.Letter != '\0')).ToList();
+            string d = string.Concat(song.Select(s => s.Text)), o = new([.. read.Select(c => c.Letter)]);
+            var blocks = Blocks(d, o);
+            var verse = new List<Syllable>();
+            var changes = new List<string>();
+            for (int n = 0; n < blocks.Count; n++)
+            {
+                var (equal, i, j, x, y) = blocks[n];
+                bool between = n > 0 && blocks[n - 1] is { Equal: true } b && b.To - b.From >= 2 && n + 1 < blocks.Count && blocks[n + 1] is { Equal: true } a && a.To - a.From >= 2;
+                if (equal || !between || j - i > 4 || y - x > 4 || j - i == y - x) { verse.AddRange(song.Skip(i).Take(j - i)); continue; }
+                var piece = new List<Syllable>();
+                foreach (var (same, p, q, r, s) in Ops(d[i..j], o[x..y]))
+                {
+                    string ours = d[(i + p)..(i + q)], printed = o[(x + r)..(x + s)];
+                    var cells = read.GetRange(x + r, s - r);
+                    bool apart = cells.Any(c => c.Row != cells[0].Row || c.Cell != cells[0].Cell + cells.IndexOf(c));
+                    // (a letter added that repeats the song's around it is a repeat written out; fewer letters only where
+                    // no cell between the letters around them is empty: else the OCR read two syllables as one)
+                    bool repeat = ours.Length == 0 && (d.AsSpan(i + p).StartsWith(printed) || d[..(i + p)].EndsWith(printed, StringComparison.Ordinal));
+                    bool tight = printed.Length > ours.Length || (x + r > 0 && x + s < read.Count && read[x + r - 1].Row == read[x + s].Row && read[x + s].Cell - read[x + r - 1].Cell - 1 == printed.Length);
+                    if (same || printed.Length == 0 || printed.Length == ours.Length || apart || repeat || !tight) { piece.AddRange(song.Skip(i + p).Take(q - p)); continue; }
+                    if (ours.Length > 0)
+                        piece.AddRange(printed.Select((c, k) => new Syllable(c.ToString(), k == 0 && song[i + p].Begins, k == printed.Length - 1 && song[i + q - 1].Ends, k == printed.Length - 1 && song[i + q - 1].Line)));
+                    else if (printed.Length == 1 && (piece.Count > 0 || verse.Count > 0))
+                    {
+                        // (one letter added is a particle of the word before, as 도 in 죽음도)
+                        var list = piece.Count > 0 ? piece : verse;
+                        var before = list[^1];
+                        list[^1] = before with { Ends = false, Line = false };
+                        piece.Add(new(printed, false, before.Ends, before.Line));
+                    }
+                    else piece.AddRange(printed.Select((c, k) => new Syllable(c.ToString(), k == 0, k == printed.Length - 1)));
+                }
+                // (one letter more in all: fewer can be two syllables printed close together and read as one, as 겨워 read 위)
+                if (piece.Count != j - i + 1) piece = [.. song.Skip(i).Take(j - i)];
+                else if (piece.Count != j - i || !piece.Select(s => s.Text).SequenceEqual(song.Skip(i).Take(j - i).Select(s => s.Text)))
+                    changes.Add(i == j ? $"{string.Concat(piece.Select(s => s.Text))} added after {d[(i - 2)..i]}" : $"{string.Concat(piece.Select(s => s.Text))} for {d[i..j]}");
+                verse.AddRange(piece);
+            }
+            if (changes.Count > 0) doubts.Add($"verse {v + 1}: the words printed differ from the song database's and are written: {string.Join(", ", changes)}");
+            result.Add(verse);
+        }
+        return lyrics with { Verses = result };
+
+        // (stretches apart by fewer than 2 equal letters are one)
+        static List<(bool Equal, int From, int To, int ReadFrom, int ReadTo)> Blocks(string d, string o)
+        {
+            var blocks = new List<(bool Equal, int From, int To, int ReadFrom, int ReadTo)>();
+            foreach (var op in Ops(d, o))
+            {
+                if (blocks.Count > 0 && !blocks[^1].Equal && (!op.Same || op.To - op.From < 2)) blocks[^1] = (false, blocks[^1].From, op.To, blocks[^1].ReadFrom, op.ReadTo);
+                else if (!op.Same && blocks.Count >= 2 && blocks[^1] is { Equal: true } e && e.To - e.From < 2 && !blocks[^2].Equal)
+                {
+                    blocks.RemoveAt(blocks.Count - 1);
+                    blocks[^1] = (false, blocks[^1].From, op.To, blocks[^1].ReadFrom, op.ReadTo);
+                }
+                else blocks.Add(op);
+            }
+            return blocks;
+        }
+    }
+
+    // The two texts matched letter by letter, most letters in common (longest common subsequence): runs the same and runs not.
+    private static List<(bool Same, int From, int To, int ReadFrom, int ReadTo)> Ops(string a, string b)
+    {
+        var common = new int[a.Length + 1, b.Length + 1];
+        for (int i = a.Length - 1; i >= 0; i--)
+            for (int j = b.Length - 1; j >= 0; j--)
+                common[i, j] = a[i] == b[j] ? common[i + 1, j + 1] + 1 : Math.Max(common[i + 1, j], common[i, j + 1]);
+        var ops = new List<(bool Same, int From, int To, int ReadFrom, int ReadTo)>();
+        void Add(bool same, int i, int j)
+        {
+            if (ops.Count > 0 && ops[^1].Same == same) ops[^1] = (same, ops[^1].From, i, ops[^1].ReadFrom, j);
+            else ops.Add((same, ops.Count == 0 ? 0 : ops[^1].To, i, ops.Count == 0 ? 0 : ops[^1].ReadTo, j));
+        }
+        for (int i = 0, j = 0; i < a.Length || j < b.Length;)
+        {
+            if (i < a.Length && j < b.Length && a[i] == b[j]) Add(true, ++i, ++j);
+            else if (j < b.Length && (i == a.Length || common[i, j + 1] >= common[i + 1, j])) Add(false, i, ++j);
+            else Add(false, ++i, j);
+        }
+        return ops;
+    }
+
     /// <summary>The words as the OCR read them: row 1 of every line is verse 1, and so on; a line with one row in a song
     /// of several is the refrain.</summary>
     private static SongLyrics FromRows(IReadOnlyList<LyricRow> rows)

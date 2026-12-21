@@ -272,8 +272,9 @@ internal static partial class ScoreTranscriber
         // (of 25 hymns the 10 pictures with the lines under 5 pixels apart had 51 of 53 wrong notes, measured 2026-12-21)
         if (space * printed < 5) doubts.Insert(0, FormattableString.Invariant($"the picture is small: its staff lines stand {space * printed:0.0} pixels apart, and more notes and syllables are misread; a larger picture of the score (lines 6 pixels apart or more) is read better"));
         if (bars.Any(b => b.RepeatEnd || b.EndingStart is not null)) doubts.Add("the picture has repeats or endings (1., 2.): look whether they begin and end as printed");
+        for (int line = 0; line < staffOf.Count; line++) if (staffOf[line] >= 0) SungRests(page, bars, rows, line, staffs[staffOf[line]], doubts);
         var song = FindSong(rows, songs);
-        var lyrics = song?.Lyrics ?? FromRows(rows);
+        var lyrics = song is { } database ? Printed(database.Lyrics, rows, doubts) : FromRows(rows);
         if (song is null) doubts.Add("the song is not in the song database: the words are as the OCR read them, without spaces and phrase ends");
         var under = Under(bars, rows, rowHeight);
         var words = Place(bars, under, lyrics, doubts);
