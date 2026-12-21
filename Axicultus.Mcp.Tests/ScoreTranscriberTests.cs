@@ -357,6 +357,30 @@ public sealed class ScoreTranscriberTests
         Assert.Equal(["300", "700", "1500"], result.Score.Descendants("harmony").Select(h => notes[h.ElementsBeforeSelf("note").Count()].ToString()));
     }
 
+    // As hymn 395 bar 1 and 077 bar 10 (2026-12-22): a symbol just left of the first of two close notes (2.5 spaces apart) is
+    // the first's, not the one 3.5 spaces from its start; a wide one 4 spaces left of its note is that note's, not the one before.
+    [Fact]
+    public async Task AChordSymbolIsTheNoteItStandsOverAlsoOverCloseNotesAndWhenItIsWide()
+    {
+        var page = ScorePage.White(1920, 700);
+        void Box(int x, int y, int wide, int high)
+        {
+            for (int row = y; row < y + high; row++) for (int column = x; column < x + wide; column++) page.Pixels[row * page.Width + column] = 0;
+        }
+        for (int line = 0; line < 5; line++) Box(60, 200 + 16 * line, 1800, 2);
+        int[] notes = [300, 340, 600, 700];
+        Box(286, 150, 20, 26);
+        Box(636, 150, 28, 26);   // (two letters)
+        Box(670, 150, 28, 26);
+        var bars = Read(Bar("C5:eighth@300 C5:eighth@340 C5:quarter@600", Time(2, 4)), Bar("C5:half@700"));
+        static Task<IReadOnlyList<TextBox>[]> Ocr(IReadOnlyList<ScorePage> pages, bool whole, CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<TextBox>[]>([.. pages.Select(_ => (IReadOnlyList<TextBox>)(whole ? [new("G G G", 0, 0, 60, 26)] : []))]);
+
+        var result = await ScoreTranscriber.WriteAsync(page, bars, [(200, 266)], null, Ocr, [], default);
+
+        Assert.Equal(["300", "700"], result.Score.Descendants("harmony").Select(h => notes[h.ElementsBeforeSelf("note").Count() + 3 * h.Parent!.ElementsBeforeSelf("measure").Count()].ToString()));
+    }
+
     // A staff with lines 16 pixels apart, its bottom line at 264, and filled heads at the height of G4 (the second line).
     private static ScorePage StaffWithHeads(params int[] heads)
     {

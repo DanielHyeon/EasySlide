@@ -4,7 +4,7 @@ using System.Xml.Linq;
 namespace Axicultus.Mcp;
 
 /// <summary>A chord symbol and where in the page it starts.</summary>
-internal sealed record ReadChord(string Root, string Kind, string? Bass, int Line, double X);
+internal sealed record ReadChord(string Root, string Kind, string? Bass, int Line, double X, double Width = 0);
 
 /// <summary>The chord symbols, the title and the names read beside the staffs, and the MusicXML written from it all.</summary>
 internal static partial class ScoreTranscriber
@@ -67,7 +67,7 @@ internal static partial class ScoreTranscriber
             string bass = m.Groups[4].Value;
             // (the third of a major chord in the bass: the OCR lost its small sharp)
             if (!kind.StartsWith('m') && root + bass is "AC" or "BD" or "DF" or "EG") bass += "#";
-            return new ReadChord(root, kind, bass.Length > 0 && bass[0] != root[0] ? bass : null, line, x + width * i / chords.Count);   // (Ab/A: the copies read as one)
+            return new ReadChord(root, kind, bass.Length > 0 && bass[0] != root[0] ? bass : null, line, x + width * i / chords.Count, width / chords.Count);   // (Ab/A: the copies read as one)
         })];
     }
 
@@ -215,16 +215,19 @@ internal static partial class ScoreTranscriber
     // The chords that stand over a note: from its place to the next note's; over a long note also later, with an offset.
     private static IEnumerable<(ReadChord Chord, int Offset)> ChordsOver(List<ReadBar> bars, int bar, int index, List<ReadChord> chords, double space)
     {
-        double reach = 3.5 * space;   // a symbol starts up to this far left of its note
         var notes = bars[bar].Notes;
         int line = LineOf(bars, bar, index);
         if (notes[index].X is not { } x) yield break;
         var line_ = bars.SelectMany((b, i) => b.Notes.Select((note, n) => (At: (i, n), note.X))).Where(n => n.X is not null && LineOf(bars, n.At.i, n.At.n) == line).ToList();
         int here = line_.FindIndex(n => n.At == (bar, index));
+        // A symbol starts up to 3.5 spaces left of its note, a wide one about half its width more (a Bbm, Dm7 or Adim went to the
+        // note before the bar line, measured 2026-12-22), but not past the first note right of where it starts (in close eighths
+        // the reach got to the next one, as in hymn 395 bar 1). In 25 hymns 23 chords more on their beat, one fewer (in hymn 134).
+        double At(ReadChord c) => Math.Min(c.X + 3.5 * space + Math.Max(0, c.Width / 2 - 0.75 * space), line_.FirstOrDefault(n => n.X >= c.X).X ?? double.MaxValue);
         double from = here == 0 ? double.MinValue : x, to = here + 1 < line_.Count ? line_[here + 1].X!.Value : double.MaxValue;
         bool more = here + 1 < line_.Count && line_[here + 1].At.i == bar;
         double beats = (double)notes[index].Length.N / notes[index].Length.D;
-        foreach (var chord in chords.Where(c => c.Line == line && c.X + reach >= from && c.X + reach < to))
+        foreach (var chord in chords.Where(c => c.Line == line && At(c) >= from && At(c) < to))
         {
             // (the space after a note to the bar line and over it to the next note is about a quarter more than to a note)
             double late = beats > 1 && to < double.MaxValue ? (chord.X + 8 - x) / ((to - x) * (more ? 1 : 0.8)) : 0;
