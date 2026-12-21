@@ -275,7 +275,8 @@ internal static partial class ScoreTranscriber
         if (song is null) doubts.Add("the song is not in the song database: the words are as the OCR read them, without spaces and phrase ends");
         var under = Under(bars, rows, rowHeight);
         var words = Place(bars, under, lyrics, doubts);
-        var read = symbolTexts.Select(t => string.Join(' ', t.Select(x => x.Text))).ToList();
+        // (the detector gives the boxes of a symbol by line, so the m under the sign of an F#m comes after the copies: read left to right)
+        var read = symbolTexts.Select(t => string.Join(' ', t.OrderBy(x => x.X).Select(x => x.Text))).ToList();
         int.TryParse(bars[0].Key, out int signature);
         for (int i = 0; i < read.Count; i++)
             if (Chords(read[i], false, signature, 0, 0, 0).Count == 0)
@@ -284,7 +285,14 @@ internal static partial class ScoreTranscriber
         // (the D and C of a D.C. are no chords)
         for (int i = 0; i < read.Count; i++) if (marks.Any(m => Covers(m, symbols[i].Line, symbols[i].X, symbols[i].Bottom))) read[i] = "";
         var guessed = new List<ReadChord>();
-        var chords = symbols.SelectMany((s, i) => Chords(read[i], s.Picture.Width < 1.2 * s.Picture.Height, signature, s.Line, s.X, s.Picture.Width, guessed)).ToList();
+        var each = symbols.Select((s, i) => Chords(read[i], s.Picture.Width < 1.2 * s.Picture.Height, signature, s.Line, s.X, s.Picture.Width, guessed)).ToList();
+        // A lone letter lower than the chord symbols is something else: the corner of a bracket, the small bass note of a G/B
+        // cut apart (in 25 hymns and 44 other sheets the 8 letters so left out were all wrong; measured 2026-12-21).
+        // (measured against the symbols without raised signs, as A, Bm or D/E: a 7 or 9 over the line makes a symbol higher)
+        var symbolHeights = symbols.Where((_, i) => each[i].Count > 0 && each[i].All(c => c.Kind is "" or "m")).Select(s => s.Picture.Height).Order().ToList();
+        for (int i = 0; i < symbols.Count; i++)
+            if (each[i] is [{ Root.Length: 1, Kind: "", Bass: null }] && symbolHeights.Count >= 3 && symbols[i].Picture.Height < 0.87 * symbolHeights[symbolHeights.Count / 2]) each[i] = [];
+        var chords = each.SelectMany(c => c).ToList();
         foreach (var chord in guessed) doubts.Add($"{BarOf(chord.Line, chord.X)}the chord symbol was read without its flat; {chord.Root}{chord.Kind} is written, after the key signature");
         foreach (var (s, i) in symbols.Select((s, i) => (s, i)))
             if (s.Picture.Width >= 1.2 * s.Picture.Height && Chords(read[i], false, 0, 0, 0, 0) is [{ Root.Length: 1, Kind: "", Bass: null } one] && !flats)
