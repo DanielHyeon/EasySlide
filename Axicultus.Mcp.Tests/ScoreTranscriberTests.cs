@@ -442,7 +442,9 @@ public sealed class ScoreTranscriberTests
     [InlineData("불러 곧 나와 맞으라", "불러주님나와맞으라", "불러 주님 나와 맞으라", "주님 for 곧")]
     [InlineData("죽음 없는 곳이라", "죽음도없는곳이라", "죽음도 없는 곳이라", "도 added after 죽음")]
     [InlineData("주 예수 믿는 자여", "추예수믿는자여", "주 예수 믿는 자여", null)]          // a letter misread
-    [InlineData("향기로운 봄철에 감사", "향기론봄철에감사", "향기로운 봄철에 감사", null)]   // fewer: maybe two syllables read as one
+    [InlineData("향기로운 봄철에 감사", "향기론봄철에감사", "향기론 봄철에 감사", "론 for 로운")]   // contracted as printed
+    [InlineData("주 내 마음 속에 계셔", "주내맘속에계셔", "주 내 맘 속에 계셔", "맘 for 마음")]
+    [InlineData("곤하고 겨워 서 쉬려", "곤하고위서쉬려", "곤하고 겨워 서 쉬려", null)]   // fewer otherwise: two syllables read as one
     [InlineData("내 손을 높이 들어", "내손을.이들어", "내 손을 높이 들어", null)]           // a letter not read
     public void TheWordsPrintedAreWrittenWhereTheOcrReadOneLetterMoreThanTheSongDatabaseHas(string song, string read, string written, string? change)
     {
