@@ -227,8 +227,9 @@ internal sealed class ScorePage(byte[] pixels, int width, int height)
     }
 
     /// <summary>The symbols between a height and the top line of a staff, left to right, each as a small picture: letters that stand close
-    /// together. Stems, beams, flags, brackets and slurs are taken away first, also where a letter touches them.</summary>
-    public List<(int Left, int Bottom, ScorePage Picture)> Symbols(int top, int bottom, double space)
+    /// together. Stems, beams, flags, brackets and slurs are taken away first, also where a letter touches them. The leftmost
+    /// part down at the staff, when it ends left of <paramref name="clef"/>, is the top of the clef.</summary>
+    public List<(int Left, int Bottom, ScorePage Picture)> Symbols(int top, int bottom, double space, int clef = 0)
     {
         top = Math.Max(0, top);
         int high = bottom - (int)(0.15 * space) - top, within = Math.Min(Height, bottom + (int)(0.8 * space)) - top;
@@ -261,10 +262,21 @@ internal sealed class ScorePage(byte[] pixels, int width, int height)
             foreach (var (x, y) in stroke.Points) dark[x, y] = false;
 
         var groups = new List<List<(int Left, int Right, int Top, int Bottom, List<(int X, int Y)> Points)>>();
-        foreach (var part in Parts(dark).OrderBy(p => p.Left))
+        var parts = Parts(dark).Where(part =>
         {
             double wide = part.Right - part.Left, tall = part.Bottom - part.Top;
-            if (part.Top <= 0 || wide > (tall > 1.3 * space && part.Points.Count < 0.6 * wide * tall ? 4.5 : 2.5) * space || tall > 2.6 * space || tall < 0.4 * space || wide < 0.2 * space || part.Points.Count < 0.2 * wide * tall) continue;
+            return !(part.Top <= 0 || wide > (tall > 1.3 * space && part.Points.Count < 0.6 * wide * tall ? 4.5 : 2.5) * space || tall > 2.6 * space || tall < 0.4 * space || wide < 0.2 * space || part.Points.Count < 0.2 * wide * tall);
+        }).OrderBy(p => p.Left).ToList();
+        // (the clef's top is the leftmost part that reaches down to the staff; it, its other pieces and what stands left of it, as a
+        // bar number, are no symbol, nor to be joined to one written close to it)
+        if (parts.FindIndex(p => p.Bottom > high - 0.5 * space) is >= 0 and var clefTop && parts[clefTop].Right < clef)
+        {
+            int end = parts[clefTop].Right + (int)(0.3 * space);
+            parts.RemoveAll(p => p.Left <= end);
+        }
+        foreach (var part in parts)
+        {
+            double wide = part.Right - part.Left, tall = part.Bottom - part.Top;
             // (what hangs at the top of a stem, on its right, is its flag)
             if (part.Left > 1 && stems[part.Left - 2] < part.Bottom && part.Points.Count(p => p.X < part.Left + 3 && p.Y > (part.Top + part.Bottom) / 2) < 0.25 * tall) continue;
             double Overlap(List<(int Left, int Right, int Top, int Bottom, List<(int X, int Y)> Points)> group) => Math.Min(part.Bottom, group.Max(p => p.Bottom)) - Math.Max(part.Top, group.Min(p => p.Top));

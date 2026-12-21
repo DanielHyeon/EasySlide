@@ -198,9 +198,9 @@ internal static partial class ScoreTranscriber
             double top = Lines(page, staffs[staff]).Top;
             double first = bars.SelectMany((b, i) => b.Notes.Where((n, j) => n.X is not null && LineOf(bars, i, j) == line)).Select(n => n.X!.Value).DefaultIfEmpty(0).Min();
             bool pushed = signs.Any(m => m.Line == line && m.Loudness && m.Bottom < top);   // (dynamics push the symbols up)
-            return page.Symbols((int)(top - (pushed ? 7 : 5.5) * space), (int)top, space)
-                // (left of the first note is the clef's top; over the first staff the names stand higher)
-                .Where(s => s.Left > first - 5 * space && (line > 0 || s.Bottom > top - (pushed ? 6 : 3) * space))
+            return page.Symbols((int)(top - (pushed ? 7 : 5.5) * space), (int)top, space, (int)(first - 2 * space))
+                // (over the first staff the names stand higher)
+                .Where(s => line > 0 || s.Bottom > top - (pushed ? 6 : 3) * space)
                 .Where(s => s.Picture.Width < 7 * space && !signs.Any(m => Covers(m, line, s.Left, s.Bottom))).Select(s => (Line: line, X: (double)s.Left, s.Bottom, s.Picture));
         }).ToList();
         // Each symbol is written three times: the OCR does not find a single letter, and may misread one. They are read alone,

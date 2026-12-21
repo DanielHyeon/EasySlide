@@ -207,6 +207,19 @@ public sealed class ScoreTranscriberTests
         Assert.Equal(expected, string.Join(", ", ScoreTranscriber.Words([new(read, 100, 10, 200, 20)], 0, 16).Select(m => m.Name)));
 
     // The sign drawn from the music font, as big as it is printed (or half as big).
+    [Fact]
+    public void TheClefsTopIsNoSymbolNorJoinedToOneWrittenCloseToIt()
+    {
+        // As in hymn 281 (2026-12-21): the Gm7 at a line start stands half a space right of the clef's top.
+        var page = ScorePage.White(400, 200);
+        for (int line = 0; line < 5; line++) Box(page, 20, 150 + 10 * line, 370, 1);   // the staff, 10 apart
+        Box(page, 36, 124, 11, 24);   // the clef's top, down to the staff
+        Box(page, 52, 126, 10, 14);   // a letter close to it
+        Box(page, 10, 100, 8, 15);    // a bar number left of the clef
+        Assert.Equal([52], page.Symbols(95, 150, 10, clef: 130).Select(s => s.Left));
+        Assert.Equal([10, 36], page.Symbols(95, 150, 10).Select(s => s.Left));
+    }
+
     private static void Stamp(ScorePage page, int code, double left, double baseline, double scale)
     {
         var outline = OwnScore.Outline(code);
