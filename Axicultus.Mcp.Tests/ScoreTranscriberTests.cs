@@ -299,6 +299,16 @@ public sealed class ScoreTranscriberTests
     public void AWideSymbolReadAsOneLetterGetsTheSharpOfTheKey(string read, int key, string expected) =>
         Assert.Equal(expected, string.Join(", ", ScoreTranscriber.Chords(read, letter: false, key, 0, 100, 20).Select(c => c.Root + c.Kind + (c.Bass is null ? "" : "/" + c.Bass))));
 
+    // A C or F takes no flat: the stroke the OCR reads after it, in a small picture, is a 7. After another letter it stays a flat.
+    [Theory]
+    [InlineData("cI c ci", -1, "C7")]
+    [InlineData("ci ci cl", -1, "C7")]
+    [InlineData("Fl Fl F1", 0, "F7")]
+    [InlineData("C/E C/E C/E", -1, "C/E")]
+    [InlineData("Gl Gl Gl", -2, "Gb")]
+    public void AStrokeAfterACOrFIsASeven(string read, int key, string expected) =>
+        Assert.Equal(expected, string.Join(", ", ScoreTranscriber.Chords(read, letter: false, key, 0, 100, 20).Select(c => c.Root + c.Kind + (c.Bass is null ? "" : "/" + c.Bass))));
+
     // Four symbols over four notes, the OCR's stand-in reads each as G; the third is lower than the others, as the corner of a
     // bracket, and is no chord.
     [Fact]

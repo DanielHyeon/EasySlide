@@ -218,7 +218,9 @@ internal static partial class ScoreTranscriber
             int margin = Math.Max(4, s.Picture.Height / 3), gap = (int)(0.8 * space);
             var picture = ScorePage.White(3 * s.Picture.Width + 2 * gap + 2 * margin, s.Picture.Height + 2 * margin);
             for (int copy = 0; copy < 3; copy++) ScorePage.Copy(s.Picture, 0, 0, s.Picture.Width, s.Picture.Height, picture, margin + copy * (s.Picture.Width + gap), margin);
-            return picture;
+            // (of a small picture, made larger for the page, the OCR reads the symbols better as printed than blurred larger: in 25
+            // hymns 9 more chords right and 2 fewer read where there is none; made smaller in larger pictures too, 2 more were wrong; measured 2026-12-21)
+            return space * printed < 5 && printed < 1 ? picture.Resized(Math.Max(8, (int)Math.Round(picture.Width * printed))) : picture;
         }).ToList();
         var header = ScorePage.White(page.Width, (int)Math.Max(400, staffs[0].Top));
         ScorePage.Copy(page, 0, 0, page.Width, (int)(staffs[0].Top - 2 * space), header, 0, 0);
