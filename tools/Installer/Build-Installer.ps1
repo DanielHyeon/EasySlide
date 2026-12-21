@@ -1,4 +1,4 @@
-﻿# Builds artifacts\installer\Axicultus-Setup-<yyyyMMdd>-<commit>.exe (IExpress self-extractor) and 설치방법.txt beside it.
+﻿# Builds artifacts\installer\Axicultus-Setup-<yyyyMMdd>-<commit>.exe (SetupStub.cs with the files appended) and 설치방법.txt beside it.
 # Runs on the dev PC under pwsh 7. Packs the existing Release outputs as they are (framework-dependent, no rebuild).
 param([switch]$AllowDirty)
 $ErrorActionPreference = 'Stop'
@@ -264,70 +264,19 @@ foreach ($f in Get-ChildItem -LiteralPath $pkg -Recurse -File | Sort-Object Full
 }
 [IO.File]::WriteAllLines((Join-Path $pkg 'manifest.txt'), $lines, [Text.UTF8Encoding]::new($false))
 
-# ---- IExpress: a flat list of three ASCII-named files; the bootstrap expands package.zip itself.
+# ---- The exe: SetupStub.cs with three files appended (New-SetupExe.ps1); Install.ps1 expands package.zip itself.
 $stage = Join-Path $workDir 'stage'
 [void][IO.Directory]::CreateDirectory($stage)
 [IO.Compression.ZipFile]::CreateFromDirectory($pkg, (Join-Path $stage 'package.zip'), [IO.Compression.CompressionLevel]::Optimal, $false)
-# A cabinet (what IExpress packs into) holds at most 2 GB.
-$zipLength = (Get-Item -LiteralPath (Join-Path $stage 'package.zip')).Length
-if ($zipLength -gt 1900MB) { throw "package.zip is $([math]::Round($zipLength / 1MB)) MB: IExpress takes at most 2 GB" }
-Write-Host "package.zip: $([math]::Round($zipLength / 1MB)) MB"
+Write-Host "package.zip: $([math]::Round((Get-Item -LiteralPath (Join-Path $stage 'package.zip')).Length / 1MB)) MB"
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install.ps1') -Destination $stage
 [IO.File]::WriteAllText((Join-Path $stage 'Setup.cmd'), ((Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Setup.cmd') -Raw) -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
 
 $exe = Join-Path $outDir "$name.exe"
 if (Test-Path -LiteralPath $exe) { Remove-Item -LiteralPath $exe }
-$sed = @"
-[Version]
-Class=IEXPRESS
-SEDVersion=3
-[Options]
-PackagePurpose=InstallApp
-ShowInstallProgramWindow=0
-HideExtractAnimation=0
-UseLongFileName=1
-InsideCompressed=0
-CAB_FixedSize=0
-CAB_ResvCodeSigning=0
-RebootMode=N
-InstallPrompt=%InstallPrompt%
-DisplayLicense=%DisplayLicense%
-FinishMessage=%FinishMessage%
-TargetName=%TargetName%
-FriendlyName=%FriendlyName%
-AppLaunched=%AppLaunched%
-PostInstallCmd=%PostInstallCmd%
-AdminQuietInstCmd=%AdminQuietInstCmd%
-UserQuietInstCmd=%UserQuietInstCmd%
-SourceFiles=SourceFiles
-[Strings]
-InstallPrompt=
-DisplayLicense=
-FinishMessage=
-TargetName=$exe
-FriendlyName=Axicultus Setup
-AppLaunched=cmd.exe /c Setup.cmd
-PostInstallCmd=<None>
-AdminQuietInstCmd=
-UserQuietInstCmd=
-FILE0="Setup.cmd"
-FILE1="Install.ps1"
-FILE2="package.zip"
-[SourceFiles]
-SourceFiles0=$stage\
-[SourceFiles0]
-%FILE0%=
-%FILE1%=
-%FILE2%=
-"@
-if ($sed -match '[^\x00-\x7F]') { throw 'the SED file must be ASCII (repo path has non-ASCII characters)' }
-$sedPath = Join-Path $workDir 'setup.sed'
-# IExpress fails silently (exit 1, no exe) when the SED path is quoted, so it must contain no spaces.
-if ($sedPath.Contains(' ')) { throw "the SED path must not contain spaces: $sedPath" }
-[IO.File]::WriteAllText($sedPath, ($sed -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
-$iexSw = [Diagnostics.Stopwatch]::StartNew()
-$p = Start-Process -FilePath "$env:SystemRoot\System32\iexpress.exe" -ArgumentList '/N', '/Q', $sedPath -Wait -PassThru
-if ($p.ExitCode -or -not (Test-Path -LiteralPath $exe)) { throw "IExpress did not produce $exe (exit $($p.ExitCode))" }
+# (not IExpress: its cabinet stopped near 250 MB and left the rest of a 906 MB package.zip out, 2026-12-22)
+$packSw = [Diagnostics.Stopwatch]::StartNew()
+& (Join-Path $PSScriptRoot 'New-SetupExe.ps1') -Dir $stage -Files 'Setup.cmd', 'Install.ps1', 'package.zip' -Out $exe
 
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '설치방법.txt'), (Join-Path $repo 'docs\MCP_연결_방법.md') -Destination $outDir -Force
 $zipSize = (Get-Item -LiteralPath (Join-Path $stage 'package.zip')).Length
@@ -339,4 +288,4 @@ $item = Get-Item -LiteralPath $exe
 "size:    $($item.Length) bytes ($([math]::Round($item.Length / 1MB, 1)) MB); inner package.zip $([math]::Round($zipSize / 1MB, 1)) MB"
 "sha256:  $((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash)"
 "commit:  $commit (tree clean: $clean); payload files $(@($lines | Where-Object { $_ -match "^file\t.*\tpayload\\" }).Count), runtime installers $($runtimes.Count), model files $(@($lines | Where-Object { $_ -match "^file\t.*\tmodels\\" }).Count)"
-"built in $([math]::Round($sw.Elapsed.TotalSeconds)) s (IExpress $([math]::Round($iexSw.Elapsed.TotalSeconds)) s)"
+"built in $([math]::Round($sw.Elapsed.TotalSeconds)) s (exe $([math]::Round($packSw.Elapsed.TotalSeconds)) s)"

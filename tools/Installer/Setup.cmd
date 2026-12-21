@@ -1,6 +1,6 @@
 @echo off
-rem Launched by the self-extracting Setup exe (IExpress) from its temp folder. Keep this file pure ASCII.
-rem The IExpress stub may be 32-bit: prefer the 64-bit Windows PowerShell so Program Files and robocopy are the 64-bit ones.
+rem Launched by the Setup exe (SetupStub.cs) from its temp folder. Keep this file pure ASCII.
+rem Should the stub run 32-bit, prefer the 64-bit Windows PowerShell so Program Files and robocopy are the 64-bit ones.
 rem AXICULTUS_SETUP_ARGS is appended to the Install.ps1 call (other install folders, -PlanOnly, ...).
 rem AXICULTUS_SETUP_NOPAUSE=1 skips the final pause (self-test only).
 setlocal
