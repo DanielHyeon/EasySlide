@@ -287,6 +287,39 @@ public sealed class ScoreTranscriberTests
         Assert.Contains(result.Doubts, d => d.Contains("mf in bar 1"));
         MusicXmlScore.Parse(MusicXmlScore.Load(System.Text.Encoding.UTF8.GetBytes(result.Score.ToString()))).CheckWritten("not drawn");
     }
+    // In a key with sharps a symbol wider than its one letter read lost its raised sharp; not when more was read, as a bass
+    // note, a kind or a parenthesis that makes it wide.
+    [Theory]
+    [InlineData("F F F", 2, "F#")]
+    [InlineData("CCC", 3, "C#")]
+    [InlineData("F/G F/G F/G", 1, "F/G")]
+    [InlineData("Fmaj7 Fmaj7 Fmaj7", 1, "Fmaj7")]
+    [InlineData("(F (F (F", 1, "F")]
+    [InlineData("D D D", 1, "D")]   // (in G only the F is sharp)
+    public void AWideSymbolReadAsOneLetterGetsTheSharpOfTheKey(string read, int key, string expected) =>
+        Assert.Equal(expected, string.Join(", ", ScoreTranscriber.Chords(read, letter: false, key, 0, 100, 20).Select(c => c.Root + c.Kind + (c.Bass is null ? "" : "/" + c.Bass))));
+
+    // Four symbols over four notes, the OCR's stand-in reads each as G; the third is lower than the others, as the corner of a
+    // bracket, and is no chord.
+    [Fact]
+    public async Task ALoneLetterLowerThanTheChordSymbolsIsNoChord()
+    {
+        var page = ScorePage.White(1920, 700);
+        void Box(int x, int y, int wide, int high)
+        {
+            for (int row = y; row < y + high; row++) for (int column = x; column < x + wide; column++) page.Pixels[row * page.Width + column] = 0;
+        }
+        for (int line = 0; line < 5; line++) Box(60, 200 + 16 * line, 1800, 2);
+        int[] notes = [300, 700, 1100, 1500];
+        foreach (int x in notes) Box(x - 45, x == 1100 ? 156 : 150, 20, x == 1100 ? 20 : 26);
+        var bars = Read(Bar("C5:quarter@300 C5:quarter@700 C5:quarter@1100 C5:quarter@1500", Time(4, 4)));
+        static Task<IReadOnlyList<TextBox>[]> Ocr(IReadOnlyList<ScorePage> pages, bool whole, CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<TextBox>[]>([.. pages.Select(_ => (IReadOnlyList<TextBox>)(whole ? [new("G G G", 0, 0, 60, 26)] : []))]);
+
+        var result = await ScoreTranscriber.WriteAsync(page, bars, [(200, 266)], null, Ocr, [], default);
+
+        Assert.Equal(["300", "700", "1500"], result.Score.Descendants("harmony").Select(h => notes[h.ElementsBeforeSelf("note").Count()].ToString()));
+    }
 
     // A drawn page: a staff and two rows of four syllables (two strokes each) under it. The
     // OCR's stand-in reads the first row right and one letter of the second wrong; the words come from the song database.

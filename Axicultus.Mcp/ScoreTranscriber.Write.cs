@@ -57,7 +57,9 @@ internal static partial class ScoreTranscriber
             string sign = key < 0 && "BEADGCF"[..Math.Min(7, -key)].Contains(root[0]) ? "b" : key > 0 && "FCGDAEB"[..Math.Min(7, key)].Contains(root[0]) ? "#" : "";
             if (root.Length == 1 && sign != "" && !kind.StartsWith("dim", StringComparison.Ordinal))
             {
-                if (found.Any(f => f.Groups[1].Value == root && f.Groups[2].Value == sign) || (flats && !letter && chords.Count == 1)) root += sign;
+                if (found.Any(f => f.Groups[1].Value == root && f.Groups[2].Value == sign) || (flats && !letter && chords.Count == 1)
+                    // (in a key with sharps a symbol wider than the one letter read: the raised sharp was not read, as of an F# read F)
+                    || (key > 0 && !letter && chords.Count == 1 && kind == "" && text.Where(c => c != ' ').All(c => c == root[0]))) root += sign;
                 else if (flats) { root += sign; guessed?.Add(new(root, kind, null, line, x)); }
             }
             string bass = m.Groups[4].Value;
