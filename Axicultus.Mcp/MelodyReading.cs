@@ -9,6 +9,8 @@ internal sealed record ReadNote(char Step, int Alter, int Octave, string Type, i
 {
     /// <summary>Its alteration is written (an accidental, also one earlier in the bar), not the key's.</summary>
     public bool Accidental { get; init; }
+    /// <summary>Of a rest: the notes the other voices of the staff have in its bar (one of them is its note when words stand under it).</summary>
+    public IReadOnlyList<ReadNote> Others { get; init; } = [];
     public static readonly string[] Types = ["whole", "half", "quarter", "eighth", "16th", "32nd"];
     public bool Rest => Step == '\0';
     public Rational Base => new(4, 1L << Array.IndexOf(Types, Type));
@@ -79,13 +81,16 @@ internal static partial class MelodyReading
                 else if (note.Height > notes[^1].Height)
                     notes[^1] = note with { SlurStart = note.SlurStart || notes[^1].SlurStart, SlurStop = note.SlurStop || notes[^1].SlurStop, Fermata = note.Fermata || notes[^1].Fermata };
             }
+            var melody = voices.Values.FirstOrDefault() ?? [];
+            var others = voices.Values.Skip(1).SelectMany(v => v).Where(n => !n.Rest && n.X is not null).ToList();
+            if (others.Count > 0) melody = [.. melody.Select(n => n.Rest ? n with { Others = others } : n)];
             bool newLine = bars.Count == 0 || measure.Element("print") is not null;
             if (newLine) line++;
             bool Repeat(string direction) => measure.Elements("barline").Elements("repeat").Any(r => (string?)r.Attribute("direction") == direction);
             var endings = measure.Elements("barline").Elements("ending").Select(e => (Number: (string?)e.Attribute("number") ?? "", Type: (string?)e.Attribute("type"))).Where(e => e.Number.Length > 0).ToList();
             bars.Add(new ReadBar
             {
-                Notes = voices.Values.FirstOrDefault() ?? [], Full = full, Line = line, NewLine = newLine, Key = key, Time = time,
+                Notes = melody, Full = full, Line = line, NewLine = newLine, Key = key, Time = time,
                 End = measure.Elements("barline").LastOrDefault(b => (string?)b.Attribute("location") != "left")?.Element("bar-style")?.Value ?? "",
                 RepeatStart = Repeat("forward"), RepeatEnd = Repeat("backward"),
                 EndingStart = endings.Where(e => e.Type == "start").Select(e => e.Number).FirstOrDefault(),
