@@ -237,9 +237,9 @@ Claude Desktop의 로그 파일은 `mcp.log`와 `mcp-server-axicultus.log`입니
 | Claude Code 또는 Claude Desktop이 설치되어 있고 로그인되어 있음 | 설치하고 로그인함 |
 | `D:\예배자료\찬송가`에 `새찬송가-wide`와 `복음성가-wide` 폴더가 있음 | 실제 위치를 적어 둠. 11-4에서 씀 |
 | PowerPoint가 있음 | 슬라이드를 그림으로 보는 일과 글자 맞춤을 할 수 없음 |
-| MuseScore Studio 4가 있음 | 악보 PPT를 만들 수 없음(`scoreEngine`이 `axicultus`이면 자체 엔진이 그릴 수 있는 곡은 됨). 나머지는 됨 |
+| Microsoft Office(한국어)의 HY 글꼴(HY견고딕, HY견명조)이 있음 | 악보의 '찬송가' 모양을 맑은 고딕으로 그림 |
 
-악보 PPT를 개발 PC에서 만들어 옮길 것이면 방송 PC에 MuseScore가 없어도 됩니다.
+악보 엔진(homr, MuseScore 4.6.5), 악보 배경 그림, `service-prep.json`, Pretendard 글꼴은 설치 파일에 들어 있습니다. 따로 설치하지 않아도 됩니다. 위 표의 것이 없으면 설치 결과 요약에 `[확인]`으로 나옵니다.
 
 ### 11-2. 설치하기
 
@@ -251,7 +251,7 @@ Claude Desktop의 로그 파일은 `mcp.log`와 `mcp-server-axicultus.log`입니
 
 `대응표: 넣지 않았습니다`가 나오면 Axicultuss를 한 번 켰다가 닫고, 설치 파일을 다시 실행하세요.
 
-악보 PPT를 방송 PC에서 만들 것이면 개발 PC의 `C:\Axicultuss\Admin\Mcp\backgrounds` 폴더를 방송 PC의 같은 위치에 복사하세요. 배경 그림은 설치 파일에 들어 있지 않습니다.
+설치 파일은 악보 배경 그림(`Admin\Mcp\backgrounds`)과 `service-prep.json`을 작업 폴더의 `Admin\Mcp`에 넣습니다. 이미 있는 파일은 그대로 둡니다. `service-prep.json`의 찬송가 폴더가 방송 PC에 없으면 결과 요약에 `[확인] service-prep.json 의 hymnFolder 폴더가 이 PC에 없습니다`가 나옵니다. 이때는 개발 PC의 그 폴더를 같은 자리로 복사하거나, `service-prep.json`의 경로를 실제 위치로 고치세요.
 
 ### 11-3. Claude에 연결하기
 

@@ -131,6 +131,38 @@ foreach ($f in $kiwiModel) { Copy-Item -LiteralPath $f.FullName -Destination $ki
 [IO.File]::WriteAllText((Join-Path $kiwiDir 'ready'), $kiwiVersion)
 Write-Host "models: Kiwi $kiwiVersion, $(@(Get-ChildItem -LiteralPath $kiwiDir -File).Count) files ($([math]::Round((Get-ChildItem -LiteralPath $kiwiDir -File | Measure-Object Length -Sum).Sum / 1MB)) MB), archives SHA-256 as pinned in KiwiModel.cs"
 
+# ---- models\Engines\<name> (a109): the score engines, which a new PC otherwise has to get by hand: homr 1.0.0 (the
+# server's score_read, score_compare and score_transcribe) and MuseScore 4.6.5 (decks drawn with scoreEngine "musescore",
+# the score editor). Taken from this PC's %LOCALAPPDATA%\Axicultus\Engines, where both look for them, after the checks
+# HomrReader.EngineProblem and MuseScoreEngine.Find make; Install.ps1 puts them in the same place, file by file.
+$engines = Join-Path $env:LOCALAPPDATA 'Axicultus\Engines'
+$homrModels = @([regex]::Matches((Get-Content -LiteralPath (Join-Path $repo 'Axicultus.Mcp\HomrReader.cs') -Raw), '@"(homr\\[^"]+\.onnx)"') | ForEach-Object { "python\Lib\site-packages\$($_.Groups[1].Value)" })
+if ($homrModels.Count -ne 6) { throw "found $($homrModels.Count) homr model paths in Axicultus.Mcp\HomrReader.cs, not 6" }
+$engineNeeds = [ordered]@{ 'homr-1.0.0' = @('python\python.exe', 'python\Lib\site-packages\homr\main.py') + $homrModels; 'MuseScore-4.6.5' = @('bin\MuseScore4.exe') }
+foreach ($e in $engineNeeds.Keys) {
+    $from = Join-Path $engines $e
+    $lack = @($engineNeeds[$e] | Where-Object { -not (Test-Path -LiteralPath (Join-Path $from $_) -PathType Leaf) })
+    if ($lack.Count) { throw "$from lacks $($lack -join ', '): the score engine for a new PC (homr: tools\HomrEngine\Install-HomrEngine.ps1)" }
+    # (__pycache__: Python's caches, which it writes again where it runs)
+    robocopy $from (Join-Path $pkg "models\Engines\$e") /E /XD __pycache__ /XF *.log *.part /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "copy of $from failed (robocopy $LASTEXITCODE)" }
+    # (MuseScore's portable folder has no licence text: the GPL's goes with it, from its source at tag v4.6.5)
+    if ($e -like 'MuseScore-*' -and -not (Test-Path -LiteralPath (Join-Path $from 'LICENSE.txt'))) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'MuseScore-LICENSE.txt') -Destination (Join-Path $pkg "models\Engines\$e\LICENSE.txt") }
+    $ef = @(Get-ChildItem -LiteralPath (Join-Path $pkg "models\Engines\$e") -Recurse -File)
+    Write-Host "engines: $e, $($ef.Count) files ($([math]::Round(($ef | Measure-Object Length -Sum).Sum / 1MB)) MB)"
+}
+
+# ---- fonts\ (a109): Pretendard ExtraBold and Black, the "modern" score look's lyrics and title (ScoreLook.Modern), under
+# the SIL Open Font License, which lets them go with their licence; Install.ps1 installs them for the user where missing.
+# (The "hymn" look's HYGothic-Extra and HYMyeongJo-Extra come with Microsoft Office and may not be passed on.)
+$fontsFrom = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts'
+[void][IO.Directory]::CreateDirectory((Join-Path $pkg 'fonts'))
+foreach ($f in 'Pretendard-ExtraBold.otf', 'Pretendard-Black.otf') {
+    if (-not (Test-Path -LiteralPath (Join-Path $fontsFrom $f))) { throw "$fontsFrom\$f is missing: the modern score look's font for a new PC" }
+    Copy-Item -LiteralPath (Join-Path $fontsFrom $f) -Destination (Join-Path $pkg 'fonts')
+}
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Pretendard-LICENSE.txt') -Destination (Join-Path $pkg 'fonts')
+
 # ---- For a new PC (a085): basedata\<App>\<data folder>, Sys\ in the payloads and baseprofile\<App>\ (the settings).
 # Taken from this PC's installed apps and profiles; Install.ps1 puts each only where it is missing, so a PC with its own
 # data, Sys or settings keeps them. The apps must be closed: their databases and settings are being copied.
@@ -148,6 +180,15 @@ foreach ($app in $installed.Keys) {
         if ($LASTEXITCODE -ge 8) { throw "copy of $from\$folder failed (robocopy $LASTEXITCODE)" }
     }
 }
+# mcpdata\ (a109): what the preparation server takes from Admin\Mcp besides the recipes: the score backgrounds and
+# service-prep.json (song folders, Bible version, score engine). Install.ps1 puts each file only where there is none.
+# The rest of Admin\Mcp (backup, scores, library, log) is this PC's history and stays out.
+$mcpFrom = Join-Path $installed['Axicultuss'] 'Admin\Mcp'
+foreach ($need in 'backgrounds', 'service-prep.json') { if (-not (Test-Path -LiteralPath (Join-Path $mcpFrom $need))) { throw "$mcpFrom\$need is missing: the preparation server's data for a new PC" } }
+robocopy (Join-Path $mcpFrom 'backgrounds') (Join-Path $pkg 'mcpdata\backgrounds') /E /XF *.log *.part /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "copy of $mcpFrom\backgrounds failed (robocopy $LASTEXITCODE)" }
+Copy-Item -LiteralPath (Join-Path $mcpFrom 'service-prep.json') -Destination (Join-Path $pkg 'mcpdata')
+Write-Host "server data: $(@(Get-ChildItem -LiteralPath (Join-Path $pkg 'mcpdata') -Recurse -File).Count) files (backgrounds, service-prep.json)"
 # Sys: the original database, the export template, the help file and the media extension lists the apps look for beside
 # their exe (gfDatabase, FrmExport, the help menu). Only EasiSlides' own install has them; a file the build already put
 # in Sys (the WPF app's extension lists) stays the build's.
@@ -227,6 +268,10 @@ foreach ($f in Get-ChildItem -LiteralPath $pkg -Recurse -File | Sort-Object Full
 $stage = Join-Path $workDir 'stage'
 [void][IO.Directory]::CreateDirectory($stage)
 [IO.Compression.ZipFile]::CreateFromDirectory($pkg, (Join-Path $stage 'package.zip'), [IO.Compression.CompressionLevel]::Optimal, $false)
+# A cabinet (what IExpress packs into) holds at most 2 GB.
+$zipLength = (Get-Item -LiteralPath (Join-Path $stage 'package.zip')).Length
+if ($zipLength -gt 1900MB) { throw "package.zip is $([math]::Round($zipLength / 1MB)) MB: IExpress takes at most 2 GB" }
+Write-Host "package.zip: $([math]::Round($zipLength / 1MB)) MB"
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install.ps1') -Destination $stage
 [IO.File]::WriteAllText((Join-Path $stage 'Setup.cmd'), ((Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Setup.cmd') -Raw) -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
 

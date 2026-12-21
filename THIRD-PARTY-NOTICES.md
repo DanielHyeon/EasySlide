@@ -157,7 +157,7 @@ Not in the apps' own folders. The Setup exe carries it (the library and the mode
 
 ## Score reading: homr (a089)
 
-Not in the apps' own folders and not in this repository. The service-preparation MCP server (`Axicultus.Mcp`, tools `score_read`, `score_compare` and `score_transcribe`) runs homr as a separate program, `python.exe -I -m homr.main --no-title <picture>`, from an engine folder that `tools\HomrEngine\Install-HomrEngine.ps1` makes (default `%LOCALAPPDATA%\Axicultus\Engines\homr-1.0.0`). The server only starts that program and reads the MusicXML file it writes; no homr code is copied into or linked with Axicultus.
+Not in the apps' own folders and not in this repository. The service-preparation MCP server (`Axicultus.Mcp`, tools `score_read`, `score_compare` and `score_transcribe`) runs homr as a separate program, `python.exe -I -m homr.main --no-title <picture>`, from an engine folder that `tools\HomrEngine\Install-HomrEngine.ps1` makes (default `%LOCALAPPDATA%\Axicultus\Engines\homr-1.0.0`). Since a109 the Setup exe carries that engine folder unchanged (without Python's `__pycache__` folders) and installs it in the same place; homr's licence is in `python\Lib\site-packages\homr-1.0.0.dist-info\licenses`. The server only starts that program and reads the MusicXML file it writes; no homr code is copied into or linked with Axicultus.
 
 - Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0. Version 1.0.0, installed unchanged from PyPI (`homr==1.0.0`, SHA-256 99085af8454d4e5dcc942feb6b1dbb937b79a0f133f478d12e81ae226548d54b). homr's source code: https://github.com/liebharc/homr (commit a48efead7d740e536288f41edeeaaa7280d42273 was read on 2026-12-14).
 - homr model weights by the homr contributors, https://github.com/liebharc/homr, licensed under CC BY-SA 4.0. The six ONNX files (`segnet_308`, `encoder_pytorch_model_617`, `decoder_pytorch_model_617`, `staff_relations_pdmx2`, `staff_pieces_h1`, `numbers_v1`) come unchanged from the project's `onnx_checkpoints` release; their SHA-256 values are in `tools\HomrEngine\engine-files.txt`.
@@ -166,3 +166,15 @@ Not in the apps' own folders and not in this repository. The service-preparation
 ## Python for the homr engine: python-build-standalone (a089)
 
 The homr engine folder holds a CPython 3.12.16 build from python-build-standalone (https://github.com/astral-sh/python-build-standalone, release 20261026, `cpython-3.12.16+20261026-x86_64-pc-windows-msvc-install_only.tar.gz`, SHA-256 590dfcbe3a34c07301e6332e13e2188b98655cd072b08afa45a7998dc4c22bc5), unpacked unchanged. python-build-standalone's build scripts are under the Mozilla Public License 2.0; CPython is under the Python Software Foundation License Version 2, and the build's own `python\LICENSE.txt` lists the licences of the libraries compiled into it.
+
+## Drawing scores: MuseScore Studio 4.6.5 (a089, in the Setup exe since a109)
+
+Not in the apps' own folders and not in this repository. The score editor (`Axicultus.ScoreEditor`, `MuseScoreEngine`) and the service-preparation MCP server (decks drawn with `scoreEngine` `musescore`) run `MuseScore4.exe` as a separate program from `%LOCALAPPDATA%\Axicultus\Engines\MuseScore-4.6.5` (or Program Files). Since a109 the Setup exe carries that folder, a portable copy of MuseScore Studio 4.6.5 as released, and installs it in the same place.
+
+- MuseScore Studio (https://musescore.org), Copyright (C) 1999-2025 MuseScore Limited and others, licensed under the GNU General Public License version 3. The licence text goes with the engine as `LICENSE.txt` (from `tools\Installer\MuseScore-LICENSE.txt`, the source's own at tag v4.6.5). The corresponding source code is at https://github.com/musescore/MuseScore/tree/v4.6.5. The sound font in `sound\` keeps its own licence file there.
+
+## Score fonts: Pretendard (a109)
+
+The Setup exe carries `Pretendard-ExtraBold.otf` and `Pretendard-Black.otf` unchanged, for the "modern" score look, and installs them for the user where missing.
+
+- Pretendard (https://github.com/orioncactus/pretendard), Copyright (c) 2021 Kil Hyung-jin, with Reserved Font Name 'Pretendard', and the authors of Source, Inter and M PLUS 1 it is made from; licensed under the SIL Open Font License, Version 1.1. The licence text goes with the fonts as `fonts\Pretendard-LICENSE.txt` (from `tools\Installer\Pretendard-LICENSE.txt`, the project's own).
