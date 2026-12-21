@@ -22,6 +22,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# (read here: inside Invoke-Install, $PSBoundParameters is that function's, which has none)
+$registryGiven = $PSBoundParameters.ContainsKey('RegistryRoot')
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $dataFolders = 'Admin', 'Backgrounds', 'Documents', 'HolyBibles', 'Images', 'InfoScreens', 'Media', 'Powerpoint', 'Html', 'Music', 'User Images'
 # Axicultus.Ocr is the OCR helper both apps start from ocr\; a leftover one keeps ocr\* locked.
@@ -150,6 +152,30 @@ function Get-RecipeSettings([string]$path) {
     $j.PSObject.Properties.Remove('editableFiles')
     ConvertTo-Json $j -Depth 20 -Compress
 }
+
+# Whole or not at all: the file goes in under a .part name, is checked, then takes its name (replacing an older file).
+function Copy-Checked([string]$from, [string]$to, [string]$sha) {
+    [void][IO.Directory]::CreateDirectory((Split-Path -Parent $to))
+    try {
+        Copy-Item -LiteralPath $from -Destination "$to.part" -Force
+        if ((Get-FileSha256 "$to.part") -ne $sha) { throw "복사한 파일이 패키지의 파일과 다릅니다: $to" }
+        if (Test-Path -LiteralPath $to) { Remove-Item -LiteralPath $to -Force }
+        Move-Item -LiteralPath "$to.part" -Destination $to
+    } finally { Remove-Item -LiteralPath "$to.part" -Force -ErrorAction SilentlyContinue }
+}
+
+# Fonts (a109) are installed for the user who runs the setup; a face counts as there when the PC or the user has it
+# (the user's key only with $RegistryRoot: a test run reads no user registry).
+$fontDir = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts'
+function Test-Font([string]$face) {
+    foreach ($k in @('HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts') + @(if ($RegistryRoot) { Join-Path $RegistryRoot 'Microsoft\Windows NT\CurrentVersion\Fonts' })) {
+        $p = Get-ItemProperty -LiteralPath $k -ErrorAction SilentlyContinue
+        if ($p -and @($p.PSObject.Properties.Name | Where-Object { $_ -eq $face -or $_ -like "$face (*" }).Count) { return $true }
+    }
+    $false
+}
+# fonts\Pretendard-ExtraBold.otf -> Pretendard ExtraBold
+function Get-FontFace([string]$rel) { [IO.Path]::GetFileNameWithoutExtension($rel).Replace('-', ' ') }
 # ---- Main -------------------------------------------------------------------------------------------------------
 $script:exitCode = 1
 function Invoke-Install {
@@ -170,7 +196,7 @@ function Invoke-Install {
     }
     if (-not $ShortcutDir) { $ShortcutDir = [Environment]::GetFolderPath('Desktop') }
     if (-not $ProfileRoot) {
-        if ($RequireUnder) { $ProfileRoot = Join-Path $RequireUnder 'Roaming'; if (-not $PSBoundParameters.ContainsKey('RegistryRoot')) { $RegistryRoot = '' } }
+        if ($RequireUnder) { $ProfileRoot = Join-Path $RequireUnder 'Roaming'; if (-not $registryGiven) { $RegistryRoot = '' } }
         else { $ProfileRoot = [Environment]::GetFolderPath('ApplicationData') }
     }
 
@@ -238,9 +264,17 @@ function Invoke-Install {
         $t = Join-Path $modelsRoot $m[3].Substring(7)
         if (-not (Test-Path -LiteralPath $t -PathType Leaf) -or (Get-FileSha256 $t) -ne $m[1]) { $modelCopy += , $m }
     }
-    # A folder's "ready" mark (Kiwi's: the app takes the folder for whole once it is there) is copied last of all.
-    $modelCopy = @($modelCopy | Where-Object { [IO.Path]::GetFileName($_[3]) -ne 'ready' }) + @($modelCopy | Where-Object { [IO.Path]::GetFileName($_[3]) -eq 'ready' })
+    # A folder's mark is copied last of all: Kiwi's "ready", and the engines' programs, by which the server and the score
+    # editor take an engine for there (a copy cut short then leaves the engine missing, not broken).
+    $lastNames = 'ready', 'python.exe', 'MuseScore4.exe'
+    $modelCopy = @($modelCopy | Where-Object { $lastNames -notcontains [IO.Path]::GetFileName($_[3]) }) + @($modelCopy | Where-Object { $lastNames -contains [IO.Path]::GetFileName($_[3]) })
     $modelBytes = [long](@($modelCopy | ForEach-Object { [long]$_[2] }) | Measure-Object -Sum).Sum
+    $isEngine = { $args[0][3].StartsWith('models\Engines\', [StringComparison]::OrdinalIgnoreCase) }
+    $engineFiles = @($modelFiles | Where-Object { & $isEngine $_ })
+    $engineCopy = @($modelCopy | Where-Object { & $isEngine $_ })
+    $engineBytes = [long](@($engineCopy | ForEach-Object { [long]$_[2] }) | Measure-Object -Sum).Sum
+    $fontFiles = @($files | Where-Object { $_[3] -like 'fonts\*.otf' -or $_[3] -like 'fonts\*.ttf' })
+    $fontNew = @($fontFiles | Where-Object { -not (Test-Font (Get-FontFace $_[3])) })
 
     # ---- Plan.
     $plan = @{}
@@ -263,10 +297,17 @@ function Invoke-Install {
         $v = Test-Runtime $r[1]
         if ($v) { Say "    $($r[1]) : 설치되어 있음 ($v) - 건너뜀" } else { Say "    $($r[1]) : 없음 - 함께 들어 있는 설치 파일로 설치합니다 (관리자 확인 창이 뜨면 '예')" 'Yellow' }
     }
-    if ($modelCopy.Count) {
-        Say "  인식 모델 (찬양 '자동' 넘김, 악보 가사 띄어쓰기): 파일 $($modelCopy.Count)개, 약 $([math]::Ceiling($modelBytes / 1MB)) MB 를 $modelsRoot 에 복사합니다"
-        Add-Need $need $modelsRoot $modelBytes
-    } elseif ($modelFiles.Count) { Say "  인식 모델 (찬양 '자동' 넘김, 악보 가사 띄어쓰기): 이미 있음 - 건너뜀  ($modelsRoot)" }
+    if ($modelCopy.Count -gt $engineCopy.Count) {
+        Say "  인식 모델 (찬양 '자동' 넘김, 악보 가사 띄어쓰기): 파일 $($modelCopy.Count - $engineCopy.Count)개, 약 $([math]::Ceiling(($modelBytes - $engineBytes) / 1MB)) MB 를 $modelsRoot 에 복사합니다"
+    } elseif ($modelFiles.Count -gt $engineFiles.Count) { Say "  인식 모델 (찬양 '자동' 넘김, 악보 가사 띄어쓰기): 이미 있음 - 건너뜀  ($modelsRoot)" }
+    if ($engineCopy.Count) {
+        Say "  악보 엔진 (악보 읽기 homr, 악보 그리기 MuseScore): 파일 $($engineCopy.Count)개, 약 $([math]::Ceiling($engineBytes / 1MB)) MB 를 $(Join-Path $modelsRoot 'Engines') 에 복사합니다"
+    } elseif ($engineFiles.Count) { Say "  악보 엔진 (악보 읽기 homr, 악보 그리기 MuseScore): 이미 있음 - 건너뜀  ($(Join-Path $modelsRoot 'Engines'))" }
+    if ($modelCopy.Count) { Add-Need $need $modelsRoot $modelBytes }
+    if ($fontNew.Count) {
+        Say "  글꼴 (악보의 '모던' 모양): $(@($fontNew | ForEach-Object { Get-FontFace $_[3] }) -join ', ') 을(를) 이 사용자에게 설치합니다  ($fontDir)"
+        Add-Need $need $fontDir ([long](@($fontNew | ForEach-Object { [long]$_[2] }) | Measure-Object -Sum).Sum)
+    } elseif ($fontFiles.Count) { Say "  글꼴 (악보의 '모던' 모양): 이미 있음 - 건너뜀" }
     $todo = @($Apps | Where-Object { $plan[$_] -ne 'refuse' })
     # a085: the base data (basedata\<App>\<folder>) goes only into a data folder that is missing; the base settings
     # (baseprofile\<App>\) only on a PC where neither app nor EasiSlides has left settings (files or registry), so a
@@ -293,6 +334,8 @@ function Invoke-Install {
     # a089: the service preparation server goes in with Axicultuss, whose lists it prepares; its recipes go into the
     # working folder, each only where there is none of its name (a PC's own recipes hold that PC's file paths).
     $serverFiles = @($files | Where-Object { $_[3].StartsWith('mcpserver\', [StringComparison]::OrdinalIgnoreCase) })
+    # (a109: mcpdata\ holds the server's data from Admin\Mcp, the score backgrounds and service-prep.json)
+    $mcpDataFiles = @($files | Where-Object { $_[3].StartsWith('mcpdata\', [StringComparison]::OrdinalIgnoreCase) })
     $withServer = $serverFiles.Count -and -not $NoServer -and $todo -contains 'Axicultuss'
     $serverNew = @()
     $workFolder = $null
@@ -307,7 +350,10 @@ function Invoke-Install {
 
         } else { Say "  예배 준비 서버 (Claude용): 같은 버전이 이미 있음 - 건너뜀  ($serverDir)" }
         $workFolder = Get-WorkFolder $targets['Axicultuss'] $seedProfile
-        if ($workFolder) { Say "    대응표: $(Join-Path $workFolder 'Admin\Mcp\recipes') 에 없는 것만 넣습니다" }
+        if ($workFolder) {
+            Say "    대응표: $(Join-Path $workFolder 'Admin\Mcp\recipes') 에 없는 것만 넣습니다"
+            if ($mcpDataFiles.Count) { Say "    악보 배경 그림과 service-prep.json: $(Join-Path $workFolder 'Admin\Mcp') 에 없는 것만 넣습니다" }
+        }
         if ($RequireUnder -and $workFolder -and -not (Test-Under $workFolder $RequireUnder)) { throw "RequireUnder: '$workFolder' is not under '$RequireUnder'; nothing was done" }
     }
     Say '  설치하는 동안 이 창을 닫지 마세요.'
@@ -542,18 +588,31 @@ function Invoke-Install {
     foreach ($m in $modelCopy) {
         $t = Join-Path $modelsRoot $m[3].Substring(7)
         try {
-            if (-not $modelDone) { Say ''; Step '인식 모델 복사 중' }
-            [void][IO.Directory]::CreateDirectory((Split-Path -Parent $t))
-            Copy-Item -LiteralPath (Join-Path $pkg $m[3]) -Destination "$t.part" -Force
-            if ((Get-FileSha256 "$t.part") -ne $m[1]) { throw "복사한 파일이 패키지의 파일과 다릅니다: $t" }
-            if (Test-Path -LiteralPath $t) { Remove-Item -LiteralPath $t -Force }
-            Move-Item -LiteralPath "$t.part" -Destination $t
+            if (-not $modelDone) { Say ''; Step "인식 모델과 악보 엔진 복사 중 (파일 $($modelCopy.Count)개, 몇 분 걸릴 수 있습니다)" }
+            Copy-Checked (Join-Path $pkg $m[3]) $t $m[1]
             $modelDone++
-        } catch {
-            $modelError = "$($_.Exception.Message)"
-            Remove-Item -LiteralPath "$t.part" -Force -ErrorAction SilentlyContinue
-            break
-        }
+            if ($modelDone % 1000 -eq 0) { Say "    $modelDone / $($modelCopy.Count)" }
+        } catch { $modelError = "$($_.Exception.Message)"; break }
+    }
+
+    # ---- Fonts (a109): for this user, without an administrator: the file in the user's font folder and its name in the
+    # user's font list, then loaded into the running session.
+    $fontError = $null
+    $fontDone = @()
+    foreach ($m in $fontNew) {
+        $face = Get-FontFace $m[3]
+        $t = Join-Path $fontDir ([IO.Path]::GetFileName($m[3]))
+        try {
+            if (-not (Test-Path -LiteralPath $t -PathType Leaf) -or (Get-FileSha256 $t) -ne $m[1]) { Copy-Checked (Join-Path $pkg $m[3]) $t $m[1] }
+            if ($RegistryRoot) {
+                $key = Join-Path $RegistryRoot 'Microsoft\Windows NT\CurrentVersion\Fonts'
+                if (-not (Test-Path -LiteralPath $key)) { [void](New-Item -Path $key -Force) }
+                [void](New-ItemProperty -LiteralPath $key -Name "$face (TrueType)" -Value $t -PropertyType String -Force)
+                if (-not ('AxicultusSetup.Fonts' -as [type])) { Add-Type -Namespace AxicultusSetup -Name Fonts -MemberDefinition '[DllImport("gdi32.dll", CharSet = CharSet.Unicode)] public static extern int AddFontResource(string name);' }
+                [void][AxicultusSetup.Fonts]::AddFontResource($t)
+            }
+            $fontDone += $face
+        } catch { $fontError = "$face : $($_.Exception.Message)"; break }
     }
 
     # ---- Service preparation server (a089): the recipes, and the server's folder as a whole (the old one is kept).
@@ -569,12 +628,7 @@ function Invoke-Install {
                 $name = [IO.Path]::GetFileName($m[3]); $t = Join-Path $recipeDir $name
                 if (-not (Test-Path -LiteralPath $t)) {
                     # Whole or not at all: a recipe cut short would be taken for the PC's own ever after.
-                    [void][IO.Directory]::CreateDirectory($recipeDir)
-                    try {
-                        Copy-Item -LiteralPath (Join-Path $pkg $m[3]) -Destination "$t.part" -Force
-                        if ((Get-FileSha256 "$t.part") -ne $m[1]) { throw "복사한 파일이 패키지의 파일과 다릅니다: $t" }
-                        Move-Item -LiteralPath "$t.part" -Destination $t
-                    } finally { Remove-Item -LiteralPath "$t.part" -Force -ErrorAction SilentlyContinue }
+                    Copy-Checked (Join-Path $pkg $m[3]) $t $m[1]
                     $put++
                 } elseif ((Get-FileSha256 $t) -ne $m[1]) {
                     $same = $false
@@ -582,6 +636,13 @@ function Invoke-Install {
                     if (-not $same) { $other += $name }
                 }
             }
+            # (a109) The server's data, each file only where none is: the PC's own backgrounds and settings win.
+            $dataPut = 0
+            foreach ($m in $mcpDataFiles) {
+                $t = Join-Path (Join-Path $workFolder 'Admin\Mcp') $m[3].Substring(8)
+                if (-not (Test-Path -LiteralPath $t)) { Copy-Checked (Join-Path $pkg $m[3]) $t $m[1]; $dataPut++ }
+            }
+            if ($mcpDataFiles.Count) { [void]$serverLines.Add("악보 배경 그림과 service-prep.json: 파일 $dataPut 개를 넣음, 이미 있는 것은 그대로 둠  ($(Join-Path $workFolder 'Admin\Mcp'))") }
         } catch { $recipeError = "$($_.Exception.Message)" }
         [void]$serverLines.Add("대응표: 파일 $put 개를 넣음, 이미 있는 것은 그대로 둠  ($recipeDir)")
         if ($other.Count) { [void]$serverLines.Add("이 PC의 대응표가 설치 파일의 것과 다릅니다: $($other -join ', ')  (새 대응표: $(Join-Path $serverDir 'Recipes'))") }
@@ -614,23 +675,38 @@ function Invoke-Install {
     elseif ($todo.Count) { Say '[확인] .NET 11 런타임은 이미 설치되어 있었습니다' }
     else { Say '[건너뜀] .NET 11 런타임: 설치할 앱이 없어 확인만 했습니다' }
     if ($modelError) {
-        Say "[실패] 인식 모델: $modelError" 'Red'
-        Say '    프로그램은 이 모델 없이도 쓸 수 있습니다. 없는 모델은 그 기능을 처음 쓸 때 인터넷에서 내려받습니다.'
+        Say "[실패] 인식 모델과 악보 엔진: $modelError  (파일 $($modelCopy.Count)개 중 $modelDone 개 복사)" 'Red'
+        Say '    프로그램은 이것 없이도 쓸 수 있습니다. 설치 파일을 다시 실행하면 남은 파일만 복사합니다.'
     }
-    elseif ($modelDone) { Say "[완료] 인식 모델: 파일 $modelDone 개 복사  ($modelsRoot)" 'Green' }
-    elseif ($modelFiles.Count) { Say '[확인] 인식 모델은 이미 있었습니다' }
+    elseif ($modelDone) { Say "[완료] 인식 모델과 악보 엔진: 파일 $modelDone 개 복사  ($modelsRoot)" 'Green' }
+    elseif ($modelFiles.Count) { Say '[확인] 인식 모델과 악보 엔진은 이미 있었습니다' }
+    if ($fontError) { Say "[실패] 글꼴: $fontError" 'Red'; Say "    악보의 '모던' 모양은 이 글꼴이 없으면 맑은 고딕으로 그립니다." }
+    elseif ($fontDone.Count) { Say "[완료] 글꼴 설치: $($fontDone -join ', ')  (Claude를 다시 켜면 씁니다. 안 보이면 로그아웃했다가 다시 로그인하세요)" 'Green' }
+    # (a109) What the setup cannot bring: named, so the PC can be made whole by hand.
+    $hy = @('HYGothic-Extra', 'HYMyeongJo-Extra' | Where-Object { -not (Test-Font $_) })
+    if ($hy.Count) { Say "[확인] 글꼴 $($hy -join ', ') 이(가) 없습니다. 악보의 '찬송가' 모양에 씁니다. Microsoft Office(한국어)를 설치하면 들어옵니다. 없으면 그 자리를 맑은 고딕으로 그립니다." 'Yellow' }
+    if (-not (Test-Path -LiteralPath 'Registry::HKEY_CLASSES_ROOT\PowerPoint.Application')) { Say '[확인] PowerPoint가 없습니다. PPT 송출과 미리보기, 예배 준비 서버의 PPT 그림에 필요합니다.' 'Yellow' }
+    if ($withServer -and $workFolder) {
+        try {
+            $prep = [IO.File]::ReadAllText((Join-Path $workFolder 'Admin\Mcp\service-prep.json')) | ConvertFrom-Json
+            foreach ($k in 'hymnFolder', 'songFolder') {
+                $v = $prep.$k
+                if ($v -and -not (Test-Path -LiteralPath ([Environment]::ExpandEnvironmentVariables($v)) -PathType Container)) { Say "[확인] service-prep.json 의 $k 폴더가 이 PC에 없습니다: $v  (쓰던 PC에서 이 폴더를 복사하거나, $(Join-Path $workFolder 'Admin\Mcp\service-prep.json') 에서 경로를 고치세요)" 'Yellow' }
+            }
+        } catch { }
+    }
     if ($profileError) { Say "[실패] 기본 설정: $profileError" 'Red'; Say '    프로그램은 설정 없이도 시작하며, 처음 실행할 때 기본값으로 설정을 만듭니다.' }
     elseif ($profileLines.Count) { Say '[완료] 기본 설정 넣음 (OBS 비밀번호와 PC마다 다른 경로는 빼고 넣었습니다. 처음 실행한 뒤 확인해 주세요)' 'Green'; foreach ($l in $profileLines) { Say "    $l" } }
     if ($withServer) {
         if ($serverError) { Say "[실패] 예배 준비 서버: $serverError" 'Red'; Say '    Axicultuss와 Axicultus는 이 서버 없이도 쓸 수 있습니다.' }
         elseif ($serverNew.Count) { Say "[완료] 예배 준비 서버 (Claude용)  ($serverDir)" 'Green' }
         else { Say "[확인] 예배 준비 서버는 이미 같은 버전입니다  ($serverDir)" }
-        if ($recipeError) { Say "[실패] 대응표: $recipeError" 'Red' }
+        if ($recipeError) { Say "[실패] 대응표와 서버 데이터: $recipeError" 'Red' }
         foreach ($l in $serverLines) { Say "    $l" }
         if (-not $serverError) { Say '    Claude에 처음 연결할 때는 설치 파일과 함께 받은 MCP_연결_방법.md 를 보세요. (Claude의 설정은 바꾸지 않았습니다)' }
     }
     $okCount = @($results | Where-Object { $_.Status -eq '업데이트 완료' -or $_.Status -eq '새로 설치됨' }).Count
-    if ($okCount -eq $Apps.Count -and -not $runtimeError -and -not $modelError -and -not $profileError -and -not $serverError -and -not $recipeError) { $script:exitCode = 0; Say '모두 성공했습니다.' 'Green' } else { Say '성공하지 못한 항목이 있습니다. 위 내용을 확인해 주세요.' 'Red' }
+    if ($okCount -eq $Apps.Count -and -not $runtimeError -and -not $modelError -and -not $profileError -and -not $serverError -and -not $recipeError -and -not $fontError) { $script:exitCode = 0; Say '모두 성공했습니다.' 'Green' } else { Say '성공하지 못한 항목이 있습니다. 위 내용을 확인해 주세요.' 'Red' }
 }
 
 try { Invoke-Install } catch {

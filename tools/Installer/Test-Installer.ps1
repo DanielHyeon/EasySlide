@@ -143,6 +143,11 @@ function New-FakePackage([string]$dir, [string]$version, [hashtable]$extraFiles 
         'models\Singing\tokens.txt' = "tokens $version"
         'models\Kiwi\0.25.0\kiwi.dll' = "kiwi dll $version"
         'models\Kiwi\0.25.0\ready' = '0.25.0'
+        'models\Engines\homr-1.0.0\python\Lib\site.py' = "engine lib $version"
+        'models\Engines\homr-1.0.0\python\python.exe' = "engine exe $version"
+        'fonts\Axitest-Face.otf' = "font $version"
+        'mcpdata\backgrounds\bg-01.jpg' = "background $version"
+        'mcpdata\service-prep.json' = '{"hymnFolder":"Q:\\없는 폴더\\찬송가","scoreEngine":"axicultus"}'
         'mcpserver\Axicultus.Mcp.exe' = "server exe $version"
         'mcpserver\Recipes\01.주일예배.md' = "recipe text $version"
         'mcpserver\Recipes\01.주일예배.json' = "{`"tablesContaining`":[`"words $version`"],`"editableFiles`":[]}"
@@ -208,7 +213,10 @@ function Test-ModelsInstalled([string]$pkg, [string]$caseRoot) {
     }
     ($n -gt 0 -and $bad -eq 0)
 }
-Check ((Test-ModelsInstalled $pkg $c) -and $r.Log -match '\[완료\] 인식 모델: 파일 4 개 복사' -and -not @(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\Axicultus') -Recurse -Filter *.part).Count) 'fresh: model files copied to the user''s Axicultus folder, hashes equal, no .part left'
+Check ((Test-ModelsInstalled $pkg $c) -and $r.Log -match '\[완료\] 인식 모델과 악보 엔진: 파일 6 개 복사' -and -not @(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\Axicultus') -Recurse -Filter *.part).Count) 'fresh: model and engine files copied to the user''s Axicultus folder, hashes equal, no .part left'
+# (a109) A font goes into the user's font folder; without a registry root (a test run) its name is not written anywhere.
+$fontHere = Join-Path $c 'LocalAppData\Microsoft\Windows\Fonts\Axitest-Face.otf'
+Check ((Test-Path -LiteralPath $fontHere) -and (Hash $fontHere) -eq (Hash (Join-Path $pkg 'fonts\Axitest-Face.otf')) -and $r.Log -match '글꼴 \(악보의 ''모던'' 모양\): Axitest Face' -and $r.Log -match '\[완료\] 글꼴 설치: Axitest Face') 'fresh: the font copied into the user''s font folder, hash equal, planned and reported'
 
 # ---- 2. Update over an older tree with data folders, a stale file, a log; Axicultus has its own Sys.
 $c = New-Case '2 업데이트'; New-FakeDotnet $c
@@ -246,18 +254,30 @@ Check ($r.Log -match '업데이트 완료\] Axicultuss' -and $r.Log -match '데�
 Check (-not (Test-Path (Join-Path $c 'Desktop'))) 'update: no shortcut made'
 Check ($r.Log -match '데이터 폴더 상태 기록 중  \(이 창을 닫지 마세요\)' -and $r.Log -match '이전 프로그램 파일 백업 중' -and $r.Log -match '프로그램 파일 복사 중' -and $r.Log -match '설치된 파일 확인 중') 'update: each long step announced with the do-not-close line'
 Check ($r.Log -match '설치 계획 ---  \(프로그램 버전: 커밋 testv2, 빌드 test\)') 'plan shows the package commit and build date'
-Check ((Test-ModelsInstalled $pkg $c) -and (Get-Item -LiteralPath $sameModel).LastWriteTimeUtc -eq $modelStamp -and $r.Log -match '인식 모델 \(찬양 ''자동'' 넘김, 악보 가사 띄어쓰기\): 파일 3개' -and $r.Log -match '\[완료\] 인식 모델: 파일 3 개 복사') 'update: a model file cut short is replaced, one already right is left as it is, the missing ones arrive'
+Check ((Test-ModelsInstalled $pkg $c) -and (Get-Item -LiteralPath $sameModel).LastWriteTimeUtc -eq $modelStamp -and $r.Log -match '인식 모델 \(찬양 ''자동'' 넘김, 악보 가사 띄어쓰기\): 파일 3개' -and $r.Log -match '악보 엔진 \(악보 읽기 homr, 악보 그리기 MuseScore\): 파일 2개' -and $r.Log -match '\[완료\] 인식 모델과 악보 엔진: 파일 5 개 복사') 'update: a model file cut short is replaced, one already right is left as it is, the missing ones arrive'
 
 # ---- 2b. Models all there already: nothing copied, said so. A model that cannot be replaced: reported, apps installed.
 $c = New-Case '2b 모델 있음'; New-FakeDotnet $c
 Copy-Item -LiteralPath (Join-Path $pkg 'models') -Destination (Join-Path $c 'LocalAppData\Axicultus') -Recurse
 $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
-Check ($r.Code -eq 0 -and $r.Log -match '이미 있음 - 건너뜀' -and $r.Log -match '\[확인\] 인식 모델은 이미 있었습니다' -and $r.Log -notmatch '인식 모델 복사 중') "models present: skipped and said so (exit $($r.Code))"
+Check ($r.Code -eq 0 -and $r.Log -match '이미 있음 - 건너뜀' -and $r.Log -match '\[확인\] 인식 모델과 악보 엔진은 이미 있었습니다' -and $r.Log -notmatch '인식 모델과 악보 엔진 복사 중') "models present: skipped and said so (exit $($r.Code))"
 $c = New-Case '2c 모델 잠김'; New-FakeDotnet $c
 $locked = Join-Path $c 'LocalAppData\Axicultus\Singing\model.int8.onnx'; Write-Bytes $locked 'held open by another program'
 $hold = [IO.File]::Open($locked, 'Open', 'Read', 'Read')
 try { $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs } finally { $hold.Dispose() }
-Check ($r.Code -ne 0 -and $r.Log -match '\[실패\] 인식 모델' -and (Test-Path (Join-Path $c 'LocalAppData\Axicultus\Kiwi\0.25.0\kiwi.dll')) -and -not (Test-Path (Join-Path $c 'LocalAppData\Axicultus\Kiwi\0.25.0\ready')) -and $r.Log -match '새로 설치됨\] Axicultuss' -and (Test-PayloadInstalled $pkg 'Axicultuss' (Join-Path $c 'Axicultuss')) -and (Get-Content -LiteralPath $locked -Raw) -eq 'held open by another program' -and -not (Test-Path -LiteralPath "$locked.part")) "model cannot be replaced: reported, apps installed, old file whole, no .part, Kiwi's ready mark not set (exit $($r.Code))"
+Check ($r.Code -ne 0 -and $r.Log -match '\[실패\] 인식 모델' -and (Test-Path (Join-Path $c 'LocalAppData\Axicultus\Kiwi\0.25.0\kiwi.dll')) -and -not (Test-Path (Join-Path $c 'LocalAppData\Axicultus\Kiwi\0.25.0\ready')) -and -not (Test-Path (Join-Path $c 'LocalAppData\Axicultus\Engines\homr-1.0.0\python\python.exe')) -and $r.Log -match '새로 설치됨\] Axicultuss' -and (Test-PayloadInstalled $pkg 'Axicultuss' (Join-Path $c 'Axicultuss')) -and (Get-Content -LiteralPath $locked -Raw) -eq 'held open by another program' -and -not (Test-Path -LiteralPath "$locked.part")) "model cannot be replaced: reported, apps installed, old file whole, no .part, Kiwi's ready mark and the engine's program not set (exit $($r.Code))"
+# ---- 2d. (a109) With a registry root a font's name goes into its font list; a face already listed is left alone.
+$c = New-Case '2d 글꼴 목록'; New-FakeDotnet $c
+$regTest = 'HKCU:\Software\AxicultusInstallerTest'
+if (Test-Path -LiteralPath $regTest) { Remove-Item -LiteralPath $regTest -Recurse }
+try {
+    $r = Invoke-Install $c $pkg @('-Yes', '-RegistryRoot', $regTest) -moreEnv $noStubs
+    $listed = (Get-ItemProperty -LiteralPath "$regTest\Microsoft\Windows NT\CurrentVersion\Fonts" -ErrorAction SilentlyContinue).'Axitest Face (TrueType)'
+    Check ($r.Code -eq 0 -and $listed -eq (Join-Path $c 'LocalAppData\Microsoft\Windows\Fonts\Axitest-Face.otf')) "font: listed under the given registry root with its file (exit $($r.Code))"
+    Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Recurse
+    $r = Invoke-Install $c $pkg @('-Yes', '-RegistryRoot', $regTest) -moreEnv $noStubs
+    Check ($r.Code -eq 0 -and $r.Log -match "글꼴 \(악보의 '모던' 모양\): 이미 있음" -and $r.Log -notmatch '\[완료\] 글꼴') "font: a face already listed is left alone (exit $($r.Code))"
+} finally { Remove-Item -LiteralPath $regTest -Recurse -ErrorAction SilentlyContinue }
 
 # ---- 3. Update of the WPF app whose target has no Sys: Sys is created.
 $c = New-Case '3 Sys 없음'; New-FakeDotnet $c
@@ -471,11 +491,14 @@ $c = New-Case '21 서버 새로'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Pat
 $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
 Check ($r.Code -eq 0 -and (Test-ServerInstalled $pkg $c) -and (Get-ServerFolders $c).Count -eq 1 -and $r.Log -match '\[완료\] 예배 준비 서버' -and $r.Log -match 'MCP_연결_방법\.md') "server: installed whole, no leftover folder, told how to connect (exit $($r.Code))"
 Check ((Get-Content -LiteralPath (Join-Path $c "Axicultuss\$recipeRel.md") -Raw) -eq 'recipe text v2' -and (Test-Path -LiteralPath (Join-Path $c "Axicultuss\$recipeRel.json"))) 'server: recipes put into the working folder'
+Check ((Get-Content -LiteralPath (Join-Path $c 'Axicultuss\Admin\Mcp\backgrounds\bg-01.jpg') -Raw) -eq 'background v2' -and (Test-Path -LiteralPath (Join-Path $c 'Axicultuss\Admin\Mcp\service-prep.json')) -and $r.Log -match '배경 그림과 service-prep\.json: 파일 2 개를 넣음' -and $r.Log -match 'service-prep\.json 의 hymnFolder 폴더가 이 PC에 없습니다: Q:\\없는 폴더') 'server data: backgrounds and service-prep.json put into Admin\Mcp, the missing hymn folder named'
+Write-Bytes (Join-Path $c 'Axicultuss\Admin\Mcp\service-prep.json') '{"scoreEngine":"musescore"}'
 # The same package again, the PC's own recipe changed meanwhile: nothing replaced.
 Write-Bytes (Join-Path $c "Axicultuss\$recipeRel.json") '{ "tablesContaining": [ "words v2" ], "editableFiles": ["D:\\own.txt"] }'
 Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Recurse
 $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
 Check ($r.Code -eq 0 -and $r.Log -match '이미 같은 버전입니다' -and (Get-ServerFolders $c).Count -eq 1 -and (Get-Content -LiteralPath (Join-Path $c "Axicultuss\$recipeRel.json") -Raw) -match 'own\.txt' -and $r.Log -notmatch '설치 파일의 것과 다릅니다') "server: same version left as it is, the PC's recipe kept, its own file paths no difference (exit $($r.Code))"
+Check ((Get-Content -LiteralPath (Join-Path $c 'Axicultuss\Admin\Mcp\service-prep.json') -Raw) -eq '{"scoreEngine":"musescore"}' -and $r.Log -match '배경 그림과 service-prep\.json: 파일 0 개를 넣음' -and $r.Log -notmatch 'hymnFolder 폴더') 'server data: the PC''s own service-prep.json kept'
 
 # An older server and an older recipe text; the working folder is another one, named by the app's settings.
 $c = New-Case '21b 서버 업데이트'; New-FakeDotnet $c
@@ -580,7 +603,7 @@ if (-not $SkipExe -and $runtimesHere) {
             Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Recurse -Force
             # 11c. Full fresh install of both apps with the real runtime detection.
             $sw = [Diagnostics.Stopwatch]::StartNew()
-            $r = Start-OutsideJob $exeHere ($exeEnv + @{ AXICULTUS_SETUP_ARGS = (Get-ExeArgs '-Yes') }) 900
+            $r = Start-OutsideJob $exeHere ($exeEnv + @{ AXICULTUS_SETUP_ARGS = (Get-ExeArgs '-Yes') }) 2400
             $freshSec = [math]::Round($sw.Elapsed.TotalSeconds)
             $log = Get-Log $c
             Check ($log -match '모두 성공했습니다' -and $log -match '종료 코드: 0') "real exe fresh install: log says all succeeded, exit code 0 ($freshSec s)"
@@ -602,12 +625,17 @@ if (-not $SkipExe -and $runtimesHere) {
             Check ($wantServer.Count -gt 0 -and $serverDiff.Count -eq 0) "real exe: the preparation server equals the Release output ($($gotServer.Count) files, $($serverDiff.Count) different/extra)"
             $mcpHere = @(Get-ChildItem -LiteralPath (Join-Path $c 'Axicultuss\Admin\Mcp') -Recurse -File | ForEach-Object { $_.FullName.Substring((Join-Path $c 'Axicultuss\Admin\Mcp').Length + 1) } | Sort-Object)
             $emptyLists = @(Get-ChildItem -LiteralPath (Join-Path $c 'Axicultuss\Admin\Mcp\recipes') -Filter *.json | Where-Object { @((Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json).editableFiles).Count }).Count -eq 0
-            Check ($mcpHere.Count -eq 6 -and -not @($mcpHere | Where-Object { $_ -notlike 'recipes\*' }).Count -and $emptyLists) "real exe: Admin\Mcp holds the six recipe files only, none with this PC's paths ($($mcpHere -join ', '))"
+            $wantData = Get-TreeHashes 'C:\Axicultuss\Admin\Mcp\backgrounds'
+$dataDiff = @($wantData.Keys | Where-Object { (Get-TreeHashes (Join-Path $c 'Axicultuss\Admin\Mcp\backgrounds'))[$_] -ne $wantData[$_] })
+Check (@($mcpHere | Where-Object { $_ -like 'recipes\*' }).Count -eq 6 -and -not @($mcpHere | Where-Object { $_ -notlike 'recipes\*' -and $_ -notlike 'backgrounds\*' -and $_ -ne 'service-prep.json' }).Count -and $wantData.Count -gt 0 -and -not $dataDiff.Count -and $emptyLists) "real exe: Admin\Mcp holds the six recipe files, this PC's backgrounds and service-prep.json only, no recipe with this PC's paths ($($mcpHere.Count) files)"
             # The package's models are the files the app itself fetched on this PC (the singing models, Kiwi unpacked).
-            $wantModels = Get-TreeHashes (Join-Path $env:LOCALAPPDATA 'Axicultus'); foreach ($k in @($wantModels.Keys)) { if ($k.EndsWith('.part') -or -not ($k.StartsWith('Singing\') -or $k.StartsWith('Kiwi\'))) { $wantModels.Remove($k) } }
+            $wantModels = Get-TreeHashes (Join-Path $env:LOCALAPPDATA 'Axicultus'); foreach ($k in @($wantModels.Keys)) { if ($k.EndsWith('.part') -or $k -match '\\__pycache__\\' -or -not ($k.StartsWith('Singing\') -or $k.StartsWith('Kiwi\') -or $k.StartsWith('Engines\homr-1.0.0\') -or $k.StartsWith('Engines\MuseScore-4.6.5\'))) { $wantModels.Remove($k) } }
             $gotModels = Get-TreeHashes (Join-Path $c 'LocalAppData\Axicultus')
+            if (-not $wantModels.ContainsKey('Engines\MuseScore-4.6.5\LICENSE.txt')) { $gotModels.Remove('Engines\MuseScore-4.6.5\LICENSE.txt') }  # the build adds the GPL text
             $modelDiff = @($wantModels.Keys | Where-Object { $gotModels[$_] -ne $wantModels[$_] }) + @($gotModels.Keys | Where-Object { -not $wantModels.ContainsKey($_) })
-            Check ($wantModels.Count -eq 15 -and $modelDiff.Count -eq 0 -and $log -match '\[완료\] 인식 모델: 파일 15 개 복사') "real exe: the singing models and Kiwi installed under the test root, equal to this PC's ($($gotModels.Count) files, $($modelDiff.Count) different/extra)"
+            Check ($wantModels.Count -gt 15 -and $modelDiff.Count -eq 0 -and $log -match "\[완료\] 인식 모델과 악보 엔진: 파일 $($wantModels.Count) 개 복사") "real exe: the singing models, Kiwi and the score engines installed under the test root, equal to this PC's ($($gotModels.Count) files, $($modelDiff.Count) different/extra)"
+$gotFonts = Get-TreeHashes (Join-Path $c 'LocalAppData\Microsoft\Windows\Fonts')
+Check ($gotFonts.Count -eq 2 -and $gotFonts['Pretendard-ExtraBold.otf'] -eq (Hash (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts\Pretendard-ExtraBold.otf'))) "real exe: the two Pretendard faces in the test root's font folder ($($gotFonts.Keys -join ', '))"
             Check (-not @(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Directory -ErrorAction SilentlyContinue).Count) 'real exe: expanded work folder cleaned up'
             Check (-not @(Get-ChildItem -LiteralPath $tmp -Force -ErrorAction SilentlyContinue).Count) 'real exe: IExpress temp folder cleaned up'
 
@@ -617,7 +645,7 @@ if (-not $SkipExe -and $runtimesHere) {
             $before = @{}; foreach ($app in 'Axicultuss', 'Axicultus') { foreach ($d in 'Admin', 'HolyBibles') { $before["$app\$d"] = Get-TreeHashes (Join-Path $c "$app\$d") } }
             Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Recurse -Force
             $sw = [Diagnostics.Stopwatch]::StartNew()
-            $r = Start-OutsideJob $exeHere ($exeEnv + @{ AXICULTUS_SETUP_ARGS = (Get-ExeArgs '-Yes') }) 900
+            $r = Start-OutsideJob $exeHere ($exeEnv + @{ AXICULTUS_SETUP_ARGS = (Get-ExeArgs '-Yes') }) 2400
             $updSec = [math]::Round($sw.Elapsed.TotalSeconds)
             $log = Get-Log $c
             $same = $true; foreach ($k in $before.Keys) { $now = Get-TreeHashes (Join-Path $c $k); foreach ($f in $before[$k].Keys) { if ($now[$f] -ne $before[$k][$f]) { $same = $false } } }
