@@ -20,6 +20,18 @@ public class OwnScoreTests
     private static List<System.Windows.Rect> Boxes(string svg, string kind) =>
         [.. XDocument.Load(svg).Descendants().Where(e => (string?)e.Attribute("class") == kind).Select(e => ScoreLyrics.Box(e)!.Value)];
 
+    // A picture is empty only when no pixel has ink: one dark pixel, or one faint one of a halo, is ink.
+    [Theory]
+    [InlineData(-1, 0, true)]
+    [InlineData(5, 255, false)]
+    [InlineData(37, 1, false)]
+    public void APictureWithoutInkIsEmpty(int pixel, byte alpha, bool empty)
+    {
+        var pixels = new byte[8 * 8 * 4];
+        if (pixel >= 0) pixels[pixel * 4 + 3] = alpha;
+        Assert.Equal(empty, ScoreLyrics.Empty(System.Windows.Media.Imaging.BitmapSource.Create(8, 8, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, pixels, 32)));
+    }
+
     [Fact]
     public void NotesStandOnTheirPlacesWithTheSyllablesUnderTheirHeads()
     {

@@ -589,11 +589,24 @@ public static class ScoreLyrics
     {
         var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
+        if (!visual.ContentBounds.IsEmpty && Empty(bitmap))
+            throw new ModelContextProtocol.McpException("The score's pictures came out empty: Windows draws nothing while this PC's desktop session is " +
+                "disconnected (as after a remote desktop was closed). Sign in on the PC's screen, or connect to it by remote desktop, and draw again.");
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var output = new MemoryStream();
         encoder.Save(output);
         File.WriteAllBytes(png, output.ToArray());
+    }
+
+    /// <summary>Whether no pixel of <paramref name="bitmap"/> has any ink (measured 2026-12-21: so WPF renders while the
+    /// desktop session is disconnected, and the drawn decks had blank slides).</summary>
+    internal static bool Empty(BitmapSource bitmap)
+    {
+        var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
+        new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0).CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
+        for (int i = 3; i < pixels.Length; i += 4) if (pixels[i] != 0) return false;
+        return true;
     }
 
     private static double Baseline(Typeface face, double em) =>
