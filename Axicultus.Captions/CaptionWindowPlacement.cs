@@ -75,10 +75,13 @@ internal static class CaptionWindowPlacement
             && System.Windows.Forms.Screen.PrimaryScreen is { } primary)
             origin = new Point(primary.WorkingArea.Left - primary.Bounds.Left, primary.WorkingArea.Top - primary.Bounds.Top);
         var restored = new Rect(normal.left + origin.X, normal.top + origin.Y, normal.right - normal.left, normal.bottom - normal.top);
-        // Minimized from maximized: it comes back maximized on the monitor holding most of its restore rectangle.
-        return placement.flags.HasFlag(Windows.Win32.UI.WindowsAndMessaging.WINDOWPLACEMENT_FLAGS.WPF_RESTORETOMAXIMIZED)
-            ? Pixels(System.Windows.Forms.Screen.FromRectangle(new System.Drawing.Rectangle((int)restored.X, (int)restored.Y, (int)restored.Width, (int)restored.Height)).Bounds)
-            : restored;
+        // Minimized from maximized: it comes back maximized on the monitor holding most of its restore rectangle, or on the
+        // primary one when no monitor holds any of it (as of a monitor unplugged; the nearest is not where Windows puts it).
+        if (!placement.flags.HasFlag(Windows.Win32.UI.WindowsAndMessaging.WINDOWPLACEMENT_FLAGS.WPF_RESTORETOMAXIMIZED)) return restored;
+        var rectangle = new System.Drawing.Rectangle((int)restored.X, (int)restored.Y, (int)restored.Width, (int)restored.Height);
+        var screens = System.Windows.Forms.Screen.AllScreens;
+        return Pixels((screens.Any(s => s.Bounds.IntersectsWith(rectangle)) ? null : System.Windows.Forms.Screen.PrimaryScreen)?.Bounds
+            ?? System.Windows.Forms.Screen.FromRectangle(rectangle).Bounds);
     }
 
     /// <summary>Puts the window at the pixel rectangle (before it is shown: no jump), with its minimum for that screen.</summary>
