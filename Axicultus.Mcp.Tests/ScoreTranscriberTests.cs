@@ -64,6 +64,19 @@ public sealed class ScoreTranscriberTests
         Assert.Equal("D4:half E4:half", Written(bars[2]));
     }
 
+    // As hymn 178 bar 6: homr gave the upper note of the second beat to voice 2.
+    [Theory]
+    [InlineData("half", "B4:half D5:half")]
+    [InlineData("whole", "B4:half G4:half")]   // a note of another length is another voice's own
+    public void TheUpperOfTwoNotesThatStartTogetherIsTheMelodysAlsoInAnotherVoice(string second, string melody)
+    {
+        static string Note(string step, int octave, string type, int voice) =>
+            $"<note><pitch><step>{step}</step><octave>{octave}</octave></pitch><type>{type}</type><voice>{voice}</voice></note>";
+        var bar = Assert.Single(Read($"<measure>{Time(4, 4)}{Note("B", 4, "half", 1)}{Note("G", 4, "half", 1)}<backup><duration>8</duration></backup>" +
+            (second == "half" ? Note("G", 4, "half", 2) + Note("D", 5, "half", 2) : Note("D", 5, "whole", 2)) + "</measure>"));
+        Assert.Equal(melody, Written(bar));
+    }
+
     [Fact]
     public void ANoteHomrPutFarOffIsPutBetweenItsNeighbours()
     {
