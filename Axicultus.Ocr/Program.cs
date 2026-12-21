@@ -13,11 +13,15 @@ using Windows.Storage;
 // Axicultus.Ocr --ppocr <image>...
 // The same, read with PP-OCR (PpOcr.cs); its lines have no word spaces (each page says so: "Unspaced").
 //
+// Axicultus.Ocr --pprec <image>...
+// PP-OCR's recognizer alone: each image is one line of text (a chord symbol cut out of a score).
+//
 // Axicultus.Ocr --space <folder of Kiwi>
 // Sets the words of the lines given on the standard input apart (KiwiSpacer.cs).
 
 Console.OutputEncoding = new UTF8Encoding(false);
 if (args.Length >= 2 && args[0] == "--ppocr") return await PpOcr.RunAsync(args[1..]);
+if (args.Length >= 2 && args[0] == "--pprec") return await PpOcr.RunAsync(args[1..], whole: true);
 if (args.Length == 2 && args[0] == "--space") return KiwiSpacer.Run(args[1]);
 
 if (args.Length < 2)

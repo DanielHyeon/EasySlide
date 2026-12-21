@@ -24,7 +24,8 @@ public class ScoreTranscribeTrial
         foreach (string picture in Directory.GetFiles(Path.Combine(root, "pics")))
         {
             string name = Path.GetFileNameWithoutExtension(picture);
-            var page = ScorePage.Load(File.ReadAllBytes(picture)).AsPage();
+            var printed = ScorePage.Load(File.ReadAllBytes(picture));
+            var page = printed.AsPage();
             var watch = System.Diagnostics.Stopwatch.StartNew();
             for (int i = 0; i < ScoreTranscriber.Looks.Length; i++)
                 if (!File.Exists(Path.Combine(kept, $"{name}-{i}.txt")))
@@ -45,21 +46,27 @@ public class ScoreTranscribeTrial
             try
             {
                 var (readings, staffs) = ScoreTranscriber.Melody(page, pages);
-                var result = await ScoreTranscriber.WriteAsync(page, MelodyReading.Choose(readings), staffs, null, async (p, t) =>
+                var result = await ScoreTranscriber.WriteAsync(page, MelodyReading.Choose(readings), staffs, null, async (p, whole, t) =>
                 {
-                    // (what the OCR read is kept too, by picture)
+                    // (what the OCR read is kept too, by picture; the chord symbols read alone, one by one, as c0, c1...)
+                    var pngs = p.Select(x => x.Png()).ToList();
+                    var known = pngs.Select(png => Path.Combine(texts, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(png)) + (whole ? "-whole" : "") + ".json")).ToList();
+                    var missing = Enumerable.Range(0, p.Count).Where(i => !File.Exists(known[i])).ToList();
+                    if (missing.Count > 0)
+                    {
+                        var read = await ScoreTranscriber.ReadTextAsync(helper, [.. missing.Select(i => p[i])], whole, t);
+                        for (int n = 0; n < missing.Count; n++) File.WriteAllText(known[missing[n]], System.Text.Json.JsonSerializer.Serialize(read[n]));
+                    }
                     var all = new IReadOnlyList<TextBox>[p.Count];
                     for (int i = 0; i < p.Count; i++)
                     {
-                        byte[] png = p[i].Png();
-                        File.WriteAllBytes(Path.Combine(texts, $"{name}-{i}.png"), png);
-                        string known = Path.Combine(texts, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(png)) + ".json");
-                        if (!File.Exists(known)) File.WriteAllText(known, System.Text.Json.JsonSerializer.Serialize((await ScoreTranscriber.ReadTextAsync(helper, [p[i]], t))[0]));
-                        File.Copy(known, Path.Combine(texts, $"{name}-{i}.json"), overwrite: true);
-                        all[i] = System.Text.Json.JsonSerializer.Deserialize<List<TextBox>>(File.ReadAllText(known))!;
+                        string kept = Path.Combine(texts, $"{name}-{(whole ? "c" : "")}{i}");
+                        File.WriteAllBytes(kept + ".png", pngs[i]);
+                        File.Copy(known[i], kept + ".json", overwrite: true);
+                        all[i] = System.Text.Json.JsonSerializer.Deserialize<List<TextBox>>(File.ReadAllText(known[i]))!;
                     }
                     return all;
-                }, songs, default);
+                }, songs, default, printed.Width / (double)page.Width);
                 result.Score.Save(Path.Combine(output, name + ".musicxml"));
                 File.WriteAllLines(Path.Combine(output, name + ".txt"), [$"{result.Title} | {result.Song} | bars {result.Bars} verses {result.Verses} refrain {result.Refrain} chords {result.Chords} | {watch.Elapsed.TotalSeconds:0.0} s", .. result.Doubts]);
             }

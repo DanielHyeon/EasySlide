@@ -84,7 +84,7 @@ internal static partial class ScoreTranscriber
     internal static readonly (int? Level, bool Margins)[] Looks = [(Level, false), (175, false), (Level, true), (null, false), (null, true)];
 
     /// <summary>Reads the words of pictures: the app's OCR helper, or a test's stand-in.</summary>
-    internal delegate Task<IReadOnlyList<TextBox>[]> TextReader(IReadOnlyList<ScorePage> pages, CancellationToken token);
+    internal delegate Task<IReadOnlyList<TextBox>[]> TextReader(IReadOnlyList<ScorePage> pages, bool whole, CancellationToken token);
 
     internal sealed record Result(XDocument Score, string Title, string? Song, int Bars, int Verses, bool Refrain, int Chords, List<string> Doubts);
 
@@ -97,9 +97,10 @@ internal static partial class ScoreTranscriber
         string helper = Path.Combine(HomrReader.Setting(root, "ocrFolder") ?? Path.Combine(root.Path, "ocr"), "Axicultus.Ocr.exe");
         if (!File.Exists(helper)) throw new McpException($"The program that reads the words is missing: {helper}. It comes with Axicultuss; or name its folder as ocrFolder in Admin\\Mcp\\service-prep.json.");
         var watch = Stopwatch.StartNew();
-        var page = ScorePage.Load(DataRoot.ReadShared(imagePath)).AsPage();
+        var picture = ScorePage.Load(DataRoot.ReadShared(imagePath));
+        var page = picture.AsPage();
         var (readings, staffs) = await ReadMelodyAsync(page, engine, token).ConfigureAwait(false);
-        var result = await WriteAsync(page, MelodyReading.Choose(readings), staffs, title, (pages, stop) => ReadTextAsync(helper, pages, stop), Library.Lyrics(root), token).ConfigureAwait(false);
+        var result = await WriteAsync(page, MelodyReading.Choose(readings), staffs, title, (pages, whole, stop) => ReadTextAsync(helper, pages, whole, stop), Library.Lyrics(root), token, picture.Width / (double)page.Width).ConfigureAwait(false);
         string folder = Directory.CreateDirectory(Path.Combine(root.Path, "Admin", "Mcp", "scores", "read")).FullName;
         string path = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(imagePath)}-{DateTime.Now:yyyyMMdd-HHmmss-fff}.musicxml");
         await using (var stream = new FileStream(path, FileMode.CreateNew)) await result.Score.SaveAsync(stream, SaveOptions.None, token).ConfigureAwait(false);
@@ -124,9 +125,10 @@ internal static partial class ScoreTranscriber
         return (readings, [.. read.OfType<(byte[] MusicXml, List<(double Top, double Bottom)> Staffs)>().MaxBy(r => r.Staffs.Count).Staffs.Select(s => (s.Top * page.Height, s.Bottom * page.Height))]);
     }
 
-    /// <summary>The MusicXML of the melody with the words and chord symbols read around its staffs.</summary>
+    /// <summary>The MusicXML of the melody with the words and chord symbols read around its staffs; <paramref name="printed"/>
+    /// is the picture's pixels to one of the page.</summary>
     internal static async Task<Result> WriteAsync(ScorePage page, List<ReadBar> bars, List<(double Top, double Bottom)> staffs, string? title,
-        TextReader ocr, IReadOnlyList<(string Title, string Lyrics)> songs, CancellationToken token)
+        TextReader ocr, IReadOnlyList<(string Title, string Lyrics)> songs, CancellationToken token, double printed = 1)
     {
         // (homr gives the two staffs of a piano part as one)
         var single = staffs.Select(s => s.Bottom - s.Top).Order().ToList();
@@ -201,6 +203,9 @@ internal static partial class ScoreTranscriber
                 .Where(s => s.Left > first - 5 * space && (line > 0 || s.Bottom > top - (pushed ? 6 : 3) * space))
                 .Where(s => s.Picture.Width < 7 * space && !signs.Any(m => Covers(m, line, s.Left, s.Bottom))).Select(s => (Line: line, X: (double)s.Left, s.Bottom, s.Picture));
         }).ToList();
+        // Each symbol is written three times: the OCR does not find a single letter, and may misread one. They are read alone,
+        // each as a line (in a page of them the OCR misses some, as one with a line under it), and all in one page, for the
+        // few read better so.
         const int across = 3;
         double wide = page.Width / (double)across;
         var chordPage = ScorePage.White(page.Width, Math.Max(400, (symbols.Count / across + 1) * strip / 2 + strip));
@@ -208,6 +213,13 @@ internal static partial class ScoreTranscriber
             for (int copy = 0; copy < 3; copy++)
                 ScorePage.Copy(symbols[i].Picture, 0, 0, symbols[i].Picture.Width, symbols[i].Picture.Height, chordPage,
                     (int)(i % across * wide + space + copy * (symbols[i].Picture.Width + 0.8 * space)), i / across * strip / 2 + (int)(3 * space) - symbols[i].Picture.Height);
+        var symbolPages = symbols.Select(s =>
+        {
+            int margin = Math.Max(4, s.Picture.Height / 3), gap = (int)(0.8 * space);
+            var picture = ScorePage.White(3 * s.Picture.Width + 2 * gap + 2 * margin, s.Picture.Height + 2 * margin);
+            for (int copy = 0; copy < 3; copy++) ScorePage.Copy(s.Picture, 0, 0, s.Picture.Width, s.Picture.Height, picture, margin + copy * (s.Picture.Width + gap), margin);
+            return picture;
+        }).ToList();
         var header = ScorePage.White(page.Width, (int)Math.Max(400, staffs[0].Top));
         ScorePage.Copy(page, 0, 0, page.Width, (int)(staffs[0].Top - 2 * space), header, 0, 0);
         // Above and under the staffs, for the words of the singing order (D.C., Fine): in the whole page the OCR misses them.
@@ -221,7 +233,8 @@ internal static partial class ScoreTranscriber
             for (int i = 0; i < strips.Count; i++) ScorePage.Copy(page, 0, (int)strips[i].Top, page.Width, (int)strips[i].Bottom, picture, 0, i * beside);
             return picture;
         }).ToList();
-        var texts = await ocr([wordPage, chordPage, header, .. besidePages], token).ConfigureAwait(false);
+        var texts = await ocr([wordPage, chordPage, header, .. besidePages], false, token).ConfigureAwait(false);
+        var symbolTexts = symbolPages.Count == 0 ? [] : await ocr(symbolPages, true, token).ConfigureAwait(false);
         var marks = Settled(signs.Concat(besides.SelectMany((strips, k) => strips.SelectMany((strip, i) =>
             Words(texts[3 + k].Where(t => (int)((t.Y + t.Height / 2) / beside) == i), strip.Line, space).Select(m => m with { Top = m.Top - i * beside + strip.Top, Bottom = m.Bottom - i * beside + strip.Top })))),
             m => Math.Max(staffs[staffOf[m.Line]].Top - m.Bottom, m.Top - staffs[staffOf[m.Line]].Bottom), space);
@@ -254,19 +267,27 @@ internal static partial class ScoreTranscriber
             return new LyricRow(c.Line, c.Number, [.. c.Syllables.Skip(first).Select(x => (x.Left + x.Right) / 2.0)], letters[first..], string.Concat(read.SelectMany(t => t.Text.Where(IsHangul))));
         }).Where(r => r.Read.Length > 0).ToList();
         var doubts = bars.Select((b, i) => b.Doubt is null ? null : $"bar {Number(bars, i)}: {b.Doubt}").OfType<string>().ToList();
+        // (of 25 hymns the 10 pictures with the lines under 5 pixels apart had 51 of 53 wrong notes, measured 2026-12-21)
+        if (space * printed < 5) doubts.Insert(0, FormattableString.Invariant($"the picture is small: its staff lines stand {space * printed:0.0} pixels apart, and more notes and syllables are misread; a larger picture of the score (lines 6 pixels apart or more) is read better"));
         if (bars.Any(b => b.RepeatEnd || b.EndingStart is not null)) doubts.Add("the picture has repeats or endings (1., 2.): look whether they begin and end as printed");
         var song = FindSong(rows, songs);
         var lyrics = song?.Lyrics ?? FromRows(rows);
         if (song is null) doubts.Add("the song is not in the song database: the words are as the OCR read them, without spaces and phrase ends");
         var under = Under(bars, rows, rowHeight);
         var words = Place(bars, under, lyrics, doubts);
-        var read = symbols.Select((_, i) => string.Join(' ', texts[1].Where(t => (int)((t.Y + t.Height / 2) / (strip / 2)) == i / across && (int)((t.X + t.Width / 2) / wide) == i % across).OrderBy(t => t.X).Select(t => t.Text))).ToList();
-        bool flats = int.TryParse(bars[0].Key, out int fifths) && fifths < 0;
+        var read = symbolTexts.Select(t => string.Join(' ', t.Select(x => x.Text))).ToList();
+        int.TryParse(bars[0].Key, out int signature);
+        for (int i = 0; i < read.Count; i++)
+            if (Chords(read[i], false, signature, 0, 0, 0).Count == 0)
+                read[i] = string.Join(' ', texts[1].Where(t => (int)((t.Y + t.Height / 2) / (strip / 2)) == i / across && (int)((t.X + t.Width / 2) / wide) == i % across).OrderBy(t => t.X).Select(t => t.Text));
+        bool flats = signature < 0;
         // (the D and C of a D.C. are no chords)
         for (int i = 0; i < read.Count; i++) if (marks.Any(m => Covers(m, symbols[i].Line, symbols[i].X, symbols[i].Bottom))) read[i] = "";
-        var chords = symbols.SelectMany((s, i) => Chords(read[i], s.Picture.Width < 1.2 * s.Picture.Height, flats, s.Line, s.X, s.Picture.Width)).ToList();
+        var guessed = new List<ReadChord>();
+        var chords = symbols.SelectMany((s, i) => Chords(read[i], s.Picture.Width < 1.2 * s.Picture.Height, signature, s.Line, s.X, s.Picture.Width, guessed)).ToList();
+        foreach (var chord in guessed) doubts.Add($"{BarOf(chord.Line, chord.X)}the chord symbol was read without its flat; {chord.Root}{chord.Kind} is written, after the key signature");
         foreach (var (s, i) in symbols.Select((s, i) => (s, i)))
-            if (s.Picture.Width >= 1.2 * s.Picture.Height && Chords(read[i], false, false, 0, 0, 0) is [{ Root.Length: 1, Kind: "", Bass: null } one] && !flats)
+            if (s.Picture.Width >= 1.2 * s.Picture.Height && Chords(read[i], false, 0, 0, 0, 0) is [{ Root.Length: 1, Kind: "", Bass: null } one] && !flats)
                 doubts.Add($"{BarOf(s.Line, s.X)}the chord symbol read as {one.Root} is wider than one letter");
         // The key homr is not sure of: the song ends on the chord of its key.
         if (bars[0].KeyUnclear)
@@ -308,7 +329,7 @@ internal static partial class ScoreTranscriber
     private static int Number(List<ReadBar> bars, int index) => bars[0].Length < bars[0].Full ? index : index + 1;
 
     /// <summary>The pictures read by the caption tab's OCR helper (PP-OCR, on this PC; it keeps no picture).</summary>
-    internal static async Task<IReadOnlyList<TextBox>[]> ReadTextAsync(string helper, IReadOnlyList<ScorePage> pages, CancellationToken token)
+    internal static async Task<IReadOnlyList<TextBox>[]> ReadTextAsync(string helper, IReadOnlyList<ScorePage> pages, bool whole, CancellationToken token)
     {
         var folder = Directory.CreateTempSubdirectory("axicultus-ocr-");
         try
@@ -318,7 +339,7 @@ internal static partial class ScoreTranscriber
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
             };
-            start.ArgumentList.Add("--ppocr");
+            start.ArgumentList.Add(whole ? "--pprec" : "--ppocr");
             for (int i = 0; i < pages.Count; i++)
             {
                 string path = Path.Combine(folder.FullName, $"{i}.png");
