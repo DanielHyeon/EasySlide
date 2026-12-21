@@ -1,4 +1,4 @@
-﻿# Self-test for Install.ps1 and the IExpress Setup exe. Runs on the dev PC under pwsh 7; every install run goes
+﻿# Self-test for Install.ps1 and the Setup exe. Runs on the dev PC under pwsh 7; every install run goes
 # through Windows PowerShell 5.1 (powershell.exe -File Install.ps1) or the real exe, always with targets, backups,
 # logs and shortcuts under -TestRoot (Install.ps1 -RequireUnder enforces it, and this script asserts it first).
 param(
@@ -75,10 +75,9 @@ function Invoke-Proc([string]$file, [string[]]$argList, [hashtable]$envVars, [st
     [pscustomobject]@{ Code = $p.ExitCode; Out = $o }
 }
 
-# The IExpress stub does not wait for its command when started inside a job object (as this tool's shell is): it exits
-# at once and deletes its temp folder. Explorer starts it outside such a job. So the exe is started from a Windows
-# PowerShell launched through WMI (outside the job), which sets the variables and starts the exe, as an operator would
-# from a cmd window. (Win32_ProcessStartup.EnvironmentVariables is not used: with it the stub fails the same way.)
+# The exe is started from a Windows PowerShell launched through WMI (outside this tool's job object), which sets the
+# variables and starts it, as an operator would from a cmd window. (The IExpress stub of before a109 needed that: inside a
+# job object it did not wait for its command; Win32_ProcessStartup.EnvironmentVariables failed the same way.)
 function Start-OutsideJob([string]$exePath, [hashtable]$envVars, [int]$timeoutSec = 900) {
     $resultFile = Join-Path $TestRoot "launch-$([guid]::NewGuid().ToString('N')).txt"
     $q = { param($s) "'" + $s.Replace("'", "''") + "'" }
@@ -575,20 +574,23 @@ if (-not $SkipExe -and $runtimesHere) {
         (($a | ForEach-Object { if ($_.StartsWith('-')) { $_ } else { '"' + $_ + '"' } }) -join ' ') + " $extra"
     }
 
-    # 11a. Probe: an IExpress exe with the shipped Setup.cmd and a probe Install.ps1 proves the option channel first.
+    # 11a. Probe: a Setup exe made as the real one (New-SetupExe.ps1) with the shipped Setup.cmd and a probe Install.ps1
+    # proves the option channel and the exit code first.
     $probeDir = Join-Path $TestRoot 'probe'; [void][IO.Directory]::CreateDirectory($probeDir)
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Setup.cmd') -Destination $probeDir
     [IO.File]::WriteAllText((Join-Path $probeDir 'Install.ps1'), "`$out = @([Environment]::Is64BitProcess) + `$args; [IO.File]::WriteAllLines((Join-Path `$env:LOCALAPPDATA 'probe.txt'), [string[]]`$out); exit 7", [Text.UTF8Encoding]::new($true))
-    $sed = "[Version]`r`nClass=IEXPRESS`r`nSEDVersion=3`r`n[Options]`r`nPackagePurpose=InstallApp`r`nShowInstallProgramWindow=0`r`nHideExtractAnimation=1`r`nUseLongFileName=1`r`nInsideCompressed=0`r`nCAB_FixedSize=0`r`nCAB_ResvCodeSigning=0`r`nRebootMode=N`r`nInstallPrompt=`r`nDisplayLicense=`r`nFinishMessage=`r`nTargetName=$probeDir\probe.exe`r`nFriendlyName=probe`r`nAppLaunched=cmd.exe /c Setup.cmd`r`nPostInstallCmd=<None>`r`nAdminQuietInstCmd=`r`nUserQuietInstCmd=`r`nSourceFiles=SourceFiles`r`n[Strings]`r`nFILE0=`"Setup.cmd`"`r`nFILE1=`"Install.ps1`"`r`n[SourceFiles]`r`nSourceFiles0=$probeDir\`r`n[SourceFiles0]`r`n%FILE0%=`r`n%FILE1%=`r`n"
-    [IO.File]::WriteAllText("$probeDir\probe.sed", $sed, [Text.Encoding]::ASCII)
-    Start-Process "$env:SystemRoot\System32\iexpress.exe" -ArgumentList '/N', '/Q', "$probeDir\probe.sed" -Wait
+    & (Join-Path $PSScriptRoot 'New-SetupExe.ps1') -Dir $probeDir -Files 'Setup.cmd', 'Install.ps1' -Out "$probeDir\probe.exe"
     $probeArgs = Get-ExeArgs '-PlanOnly'
     $pr = Start-OutsideJob "$probeDir\probe.exe" ($exeEnv + @{ AXICULTUS_SETUP_ARGS = $probeArgs }) 120
     $probe = @(); if (Test-Path (Join-Path $c 'LocalAppData\probe.txt')) { $probe = @(Get-Content -LiteralPath (Join-Path $c 'LocalAppData\probe.txt') -Encoding UTF8) }
     $channelOk = $probe.Count -gt 0 -and $probe[0] -eq 'True' -and ($probe -contains (Join-Path $c 'Axicultuss')) -and ($probe -contains (Join-Path $c 'Axicultus')) -and ($probe -contains '-PlanOnly')
     Check $channelOk 'exe channel probe: AXICULTUS_SETUP_ARGS reaches Install.ps1 intact (Korean, spaces) in 64-bit PowerShell'
-    # The stub returns its own status, not the command's exit code (probe exits 7): exe results are judged from the log.
-    Write-Host "NOTE  the exe returned $($pr.Code) for a command that exited 7: the exe exit code does not carry the install result"
+    Check ($pr.Code -eq 7) "exe probe: the exe returns the install's exit code (7, got $($pr.Code))"
+    Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\probe.txt') -ErrorAction SilentlyContinue
+    # A Setup exe cut short (a download that stopped) is refused before anything is written.
+    $whole = [IO.File]::ReadAllBytes("$probeDir\probe.exe"); [IO.File]::WriteAllBytes("$probeDir\cut.exe", $whole[0..($whole.Length - 101)])
+    $cr = Start-OutsideJob "$probeDir\cut.exe" ($exeEnv + @{ AXICULTUS_SETUP_ARGS = $probeArgs }) 120
+    Check ($cr.Code -eq 1 -and -not (Test-Path (Join-Path $c 'LocalAppData\probe.txt')) -and -not @(Get-ChildItem -LiteralPath $tmp -Force).Count) "exe cut short: refused (exit $($cr.Code)), Install.ps1 not run, nothing left in TEMP"
     Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\probe.txt') -ErrorAction SilentlyContinue
 
     if (-not $channelOk) { Write-Host 'ABORT: options do not reach Install.ps1 through the exe; the real exe is not run.' -ForegroundColor Red; $script:fail++ }
@@ -637,7 +639,7 @@ Check (@($mcpHere | Where-Object { $_ -like 'recipes\*' }).Count -eq 6 -and -not
 $gotFonts = Get-TreeHashes (Join-Path $c 'LocalAppData\Microsoft\Windows\Fonts')
 Check ($gotFonts.Count -eq 2 -and $gotFonts['Pretendard-ExtraBold.otf'] -eq (Hash (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts\Pretendard-ExtraBold.otf'))) "real exe: the two Pretendard faces in the test root's font folder ($($gotFonts.Keys -join ', '))"
             Check (-not @(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Directory -ErrorAction SilentlyContinue).Count) 'real exe: expanded work folder cleaned up'
-            Check (-not @(Get-ChildItem -LiteralPath $tmp -Force -ErrorAction SilentlyContinue).Count) 'real exe: IExpress temp folder cleaned up'
+            Check (-not @(Get-ChildItem -LiteralPath $tmp -Force -ErrorAction SilentlyContinue).Count) 'real exe: the exe''s temp folder cleaned up'
 
             # 11d. Update over that install with data folders, through the real exe.
             foreach ($app in 'Axicultuss', 'Axicultus') { Write-Bytes (Join-Path $c "$app\Admin\Songs.db") 'data'; Write-Bytes (Join-Path $c "$app\HolyBibles\개역개정.db") 'bible' }

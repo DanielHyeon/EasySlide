@@ -231,7 +231,7 @@ function Invoke-Install {
         try { $zipBytes = [long]($za.Entries | Measure-Object -Property Length -Sum).Sum } finally { $za.Dispose() }
         $need = @{}; Add-Need $need $setupDir $zipBytes; Assert-FreeSpace $need
         $script:workDir = Join-Path $setupDir "work-$stamp"
-        Step '설치 파일을 푸는 중입니다 (1~2분 걸릴 수 있습니다)'
+        Step '설치 파일을 푸는 중입니다 (몇 분 걸릴 수 있습니다)'
         [IO.Compression.ZipFile]::ExtractToDirectory($zip, $script:workDir)
         $pkg = $script:workDir
     }
