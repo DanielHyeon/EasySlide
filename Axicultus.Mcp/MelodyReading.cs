@@ -81,8 +81,8 @@ internal static partial class MelodyReading
                 else if (note.Height > notes[^1].Height)
                     notes[^1] = note with { SlurStart = note.SlurStart || notes[^1].SlurStart, SlurStop = note.SlurStop || notes[^1].SlurStop, Fermata = note.Fermata || notes[^1].Fermata };
             }
-            var melody = voices.Values.FirstOrDefault() ?? [];
-            var others = voices.Values.Skip(1).SelectMany(v => v).Where(n => !n.Rest && n.X is not null).ToList();
+            var melody = Upper(voices.Values.FirstOrDefault() ?? [], voices.Values.Skip(1));
+            var others =voices.Values.Skip(1).SelectMany(v => v).Where(n => !n.Rest && n.X is not null).ToList();
             if (others.Count > 0) melody = [.. melody.Select(n => n.Rest ? n with { Others = others } : n)];
             bool newLine = bars.Count == 0 || measure.Element("print") is not null;
             if (newLine) line++;
@@ -100,6 +100,23 @@ internal static partial class MelodyReading
         foreach (var group in bars.GroupBy(b => b.Line)) LeftToRight([.. group]);
         bars.ForEach(PlainTriplets);
         return bars;
+    }
+
+    // homr gives the upper of two notes on one beat to another voice at times (hymn 178 bar 6: B and D over two Gs, the D in
+    // voice 2): a note of another voice that starts with a note of the first and is as long and higher is the melody's.
+    private static List<ReadNote> Upper(List<ReadNote> melody, IEnumerable<List<ReadNote>> voices)
+    {
+        var at = voices.SelectMany(v => v.Select((n, i) => (Start: ReadBar.Sum(v.Take(i)), Note: n))).Where(o => !o.Note.Rest).ToList();
+        if (at.Count == 0) return melody;
+        var start = Rational.Zero;
+        var upper = new List<ReadNote>();
+        foreach (var n in melody)
+        {
+            var higher = n.Rest ? null : at.Where(o => o.Start == start && o.Note.Length == n.Length && o.Note.Height > n.Height).Select(o => o.Note).MaxBy(o => o.Height);
+            upper.Add(higher is null ? n : higher with { SlurStart = higher.SlurStart || n.SlurStart, SlurStop = higher.SlurStop || n.SlurStop, Fermata = higher.Fermata || n.Fermata });
+            start += n.Length;
+        }
+        return upper;
     }
 
     // homr's places are inexact, and some are far off: the notes of a line that do not stand left to right with most of the

@@ -64,6 +64,19 @@ public sealed class ScoreTranscriberTests
         Assert.Equal("D4:half E4:half", Written(bars[2]));
     }
 
+    // As hymn 178 bar 6: homr gave the upper note of the second beat to voice 2.
+    [Theory]
+    [InlineData("half", "B4:half D5:half")]
+    [InlineData("whole", "B4:half G4:half")]   // a note of another length is another voice's own
+    public void TheUpperOfTwoNotesThatStartTogetherIsTheMelodysAlsoInAnotherVoice(string second, string melody)
+    {
+        static string Note(string step, int octave, string type, int voice) =>
+            $"<note><pitch><step>{step}</step><octave>{octave}</octave></pitch><type>{type}</type><voice>{voice}</voice></note>";
+        var bar = Assert.Single(Read($"<measure>{Time(4, 4)}{Note("B", 4, "half", 1)}{Note("G", 4, "half", 1)}<backup><duration>8</duration></backup>" +
+            (second == "half" ? Note("G", 4, "half", 2) + Note("D", 5, "half", 2) : Note("D", 5, "whole", 2)) + "</measure>"));
+        Assert.Equal(melody, Written(bar));
+    }
+
     [Fact]
     public void ANoteHomrPutFarOffIsPutBetweenItsNeighbours()
     {
@@ -344,6 +357,30 @@ public sealed class ScoreTranscriberTests
         Assert.Equal(["300", "700", "1500"], result.Score.Descendants("harmony").Select(h => notes[h.ElementsBeforeSelf("note").Count()].ToString()));
     }
 
+    // As hymn 395 bar 1 and 077 bar 10 (2026-12-22): a symbol just left of the first of two close notes (2.5 spaces apart) is
+    // the first's, not the one 3.5 spaces from its start; a wide one 4 spaces left of its note is that note's, not the one before.
+    [Fact]
+    public async Task AChordSymbolIsTheNoteItStandsOverAlsoOverCloseNotesAndWhenItIsWide()
+    {
+        var page = ScorePage.White(1920, 700);
+        void Box(int x, int y, int wide, int high)
+        {
+            for (int row = y; row < y + high; row++) for (int column = x; column < x + wide; column++) page.Pixels[row * page.Width + column] = 0;
+        }
+        for (int line = 0; line < 5; line++) Box(60, 200 + 16 * line, 1800, 2);
+        int[] notes = [300, 340, 600, 700];
+        Box(286, 150, 20, 26);
+        Box(636, 150, 28, 26);   // (two letters)
+        Box(670, 150, 28, 26);
+        var bars = Read(Bar("C5:eighth@300 C5:eighth@340 C5:quarter@600", Time(2, 4)), Bar("C5:half@700"));
+        static Task<IReadOnlyList<TextBox>[]> Ocr(IReadOnlyList<ScorePage> pages, bool whole, CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<TextBox>[]>([.. pages.Select(_ => (IReadOnlyList<TextBox>)(whole ? [new("G G G", 0, 0, 60, 26)] : []))]);
+
+        var result = await ScoreTranscriber.WriteAsync(page, bars, [(200, 266)], null, Ocr, [], default);
+
+        Assert.Equal(["300", "700"], result.Score.Descendants("harmony").Select(h => notes[h.ElementsBeforeSelf("note").Count() + 3 * h.Parent!.ElementsBeforeSelf("measure").Count()].ToString()));
+    }
+
     // A staff with lines 16 pixels apart, its bottom line at 264, and filled heads at the height of G4 (the second line).
     private static ScorePage StaffWithHeads(params int[] heads)
     {
@@ -405,7 +442,9 @@ public sealed class ScoreTranscriberTests
     [InlineData("불러 곧 나와 맞으라", "불러주님나와맞으라", "불러 주님 나와 맞으라", "주님 for 곧")]
     [InlineData("죽음 없는 곳이라", "죽음도없는곳이라", "죽음도 없는 곳이라", "도 added after 죽음")]
     [InlineData("주 예수 믿는 자여", "추예수믿는자여", "주 예수 믿는 자여", null)]          // a letter misread
-    [InlineData("향기로운 봄철에 감사", "향기론봄철에감사", "향기로운 봄철에 감사", null)]   // fewer: maybe two syllables read as one
+    [InlineData("향기로운 봄철에 감사", "향기론봄철에감사", "향기론 봄철에 감사", "론 for 로운")]   // contracted as printed
+    [InlineData("주 내 마음 속에 계셔", "주내맘속에계셔", "주 내 맘 속에 계셔", "맘 for 마음")]
+    [InlineData("곤하고 겨워 서 쉬려", "곤하고위서쉬려", "곤하고 겨워 서 쉬려", null)]   // fewer otherwise: two syllables read as one
     [InlineData("내 손을 높이 들어", "내손을.이들어", "내 손을 높이 들어", null)]           // a letter not read
     public void TheWordsPrintedAreWrittenWhereTheOcrReadOneLetterMoreThanTheSongDatabaseHas(string song, string read, string written, string? change)
     {

@@ -31,8 +31,8 @@ internal static partial class ScoreTranscriber
 
     /// <summary>The song's verses with the words printed where they differ from the song database's (another edition, as
     /// 내 for 나의 in hymn 178): a stretch of up to 4 letters between two or more the same on both sides, where the OCR read
-    /// one letter more, each in a cell of its own. A letter read for another of the same count is taken for a misreading (in
-    /// 25 hymns 25 of 29 were), and so is a letter the OCR did not read.</summary>
+    /// one letter more, each in a cell of its own, or two syllables printed contracted (향기론 for 향기로운). A letter read for
+    /// another of the same count is taken for a misreading (in 25 hymns 25 of 29 were), and so is a letter the OCR did not read.</summary>
     internal static SongLyrics Printed(SongLyrics lyrics, IReadOnlyList<LyricRow> rows, List<string> doubts)
     {
         int verses = rows.Count == 0 ? 0 : rows.GroupBy(r => r.Line).Max(g => g.Count());
@@ -54,6 +54,7 @@ internal static partial class ScoreTranscriber
                 bool between = n > 0 && blocks[n - 1] is { Equal: true } b && b.To - b.From >= 2 && n + 1 < blocks.Count && blocks[n + 1] is { Equal: true } a && a.To - a.From >= 2;
                 if (equal || !between || j - i > 4 || y - x > 4 || j - i == y - x) { verse.AddRange(song.Skip(i).Take(j - i)); continue; }
                 var piece = new List<Syllable>();
+                int contracted = 0, other = 0;
                 foreach (var (same, p, q, r, s) in Ops(d[i..j], o[x..y]))
                 {
                     string ours = d[(i + p)..(i + q)], printed = o[(x + r)..(x + s)];
@@ -64,6 +65,7 @@ internal static partial class ScoreTranscriber
                     bool repeat = ours.Length == 0 && (d.AsSpan(i + p).StartsWith(printed) || d[..(i + p)].EndsWith(printed, StringComparison.Ordinal));
                     bool tight = printed.Length > ours.Length || (x + r > 0 && x + s < read.Count && read[x + r - 1].Row == read[x + s].Row && read[x + s].Cell - read[x + r - 1].Cell - 1 == printed.Length);
                     if (same || printed.Length == 0 || printed.Length == ours.Length || apart || repeat || !tight) { piece.AddRange(song.Skip(i + p).Take(q - p)); continue; }
+                    if (Contracted(ours, printed)) contracted++; else other++;
                     if (ours.Length > 0)
                         piece.AddRange(printed.Select((c, k) => new Syllable(c.ToString(), k == 0 && song[i + p].Begins, k == printed.Length - 1 && song[i + q - 1].Ends, k == printed.Length - 1 && song[i + q - 1].Line)));
                     else if (printed.Length == 1 && (piece.Count > 0 || verse.Count > 0))
@@ -76,8 +78,9 @@ internal static partial class ScoreTranscriber
                     }
                     else piece.AddRange(printed.Select((c, k) => new Syllable(c.ToString(), k == 0, k == printed.Length - 1)));
                 }
-                // (one letter more in all: fewer can be two syllables printed close together and read as one, as 겨워 read 위)
-                if (piece.Count != j - i + 1) piece = [.. song.Skip(i).Take(j - i)];
+                // (one letter more in all, or words contracted as printed: other letters fewer can be two syllables printed close
+                // together and read as one, as 겨워 read 위)
+                if (piece.Count != j - i + 1 && !(other == 0 && piece.Count == j - i - contracted)) piece = [.. song.Skip(i).Take(j - i)];
                 else if (piece.Count != j - i || !piece.Select(s => s.Text).SequenceEqual(song.Skip(i).Take(j - i).Select(s => s.Text)))
                     changes.Add(i == j ? $"{string.Concat(piece.Select(s => s.Text))} added after {d[(i - 2)..i]}" : $"{string.Concat(piece.Select(s => s.Text))} for {d[i..j]}");
                 verse.AddRange(piece);
@@ -103,6 +106,16 @@ internal static partial class ScoreTranscriber
             }
             return blocks;
         }
+    }
+
+    // Two syllables printed as one, as 향기로운 as 향기론 or 마음 as 맘: the first's sounds with the second's last, the
+    // second beginning with the silent ㅇ.
+    private static bool Contracted(string ours, string printed)
+    {
+        if (ours.Length != 2 || printed.Length != 1 || !ours.All(IsSyllable) || !IsSyllable(printed[0])) return false;
+        int first = ours[0] - 0xAC00, second = ours[1] - 0xAC00, one = printed[0] - 0xAC00;
+        return first % 28 == 0 && second / 588 == 11 && second % 28 != 0 && one == first + second % 28;
+        static bool IsSyllable(char c) => c is >= '\uAC00' and <= '\uD7A3';
     }
 
     // The two texts matched letter by letter, most letters in common (longest common subsequence): runs the same and runs not.
