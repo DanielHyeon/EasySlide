@@ -10,7 +10,13 @@ internal sealed record ReadChord(string Root, string Kind, string? Bass, int Lin
 internal static partial class ScoreTranscriber
 {
     [GeneratedRegex(@"([A-G])([#b]?)(maj7|maj9|M7|m7|m9|dim7|dim|aug|sus4|sus2|sus|m6|m|7|6|9|4|2)?(?:/([A-G][#b]?))?")] private static partial Regex ChordText();
-    [GeneratedRegex(@"(?<=[A-G])([l1IiLh♭|]|6(?=[7m]))")] private static partial Regex Stroke();
+    [GeneratedRegex(@"(?<=[A-G])([l1IiLhH♭|]|[56](?=[7m]))")] private static partial Regex Stroke();
+    // (other letters the OCR takes for those of a chord: 8 for B, P for F, rn for m, T for 7; the 3 of a triplet beside a name)
+    [GeneratedRegex(@"(?<![0-69])8(?![0-69])")] private static partial Regex Eight();
+    [GeneratedRegex(@"P(?=[#*‡♯m7P]|$)")] private static partial Regex LetterP();
+    [GeneratedRegex(@"(?<=[A-G][#b]?)(rn|rm|mn)")] private static partial Regex LetterM();
+    [GeneratedRegex(@"(?<=[A-G][#b]?m?)T")] private static partial Regex LetterT();
+    [GeneratedRegex(@"(?<=[A-G][#b]?m?7?)3")] private static partial Regex Triplet();
 
     [GeneratedRegex(@"(?<=[A-G][#b]?m?)['′’]")] private static partial Regex Seven();
     // (signs printed one above another are laid side by side, not always in the order they are said: Cm#7, Dma7j)
@@ -18,20 +24,28 @@ internal static partial class ScoreTranscriber
     [GeneratedRegex(@"m(?:aj?([79g])j?|([79])aj?)")] private static partial Regex Major();
 
     // (the stroke before a bass note is often read as a letter, or not at all)
-    [GeneratedRegex(@"(?<=[A-G][#b]?m?7?)[Il](?=[A-Gc][#b]?( |$))|(?<=(^| )[A-G][#b]?m?7?)(?=[A-Gc][#b]?( |$))")] private static partial Regex Slash();
+    [GeneratedRegex(@"(?<=[A-G][#b]?m?7?)[IlV](?=[A-Gc][#b]?( |$))|(?<=(^| )[A-G][#b]?m?7?)(?=[A-Gc][#b]?( |$))")] private static partial Regex Slash();
 
     /// <summary>The chord symbols (mostly one) the OCR read, three times over, as <paramref name="text"/>; none when it is
     /// something else. It often reads a flat as a stroke or not at all: <paramref name="letter"/> says whether the symbol is
-    /// only one letter wide, <paramref name="flats"/> whether the key has flats.</summary>
-    internal static List<ReadChord> Chords(string text, bool letter, bool flats, int line, double x, double width)
+    /// only one letter wide, <paramref name="key"/> is the key signature (a minus: flats). A root the key signature
+    /// alters and the OCR read without its sign gets it: from a copy that has it, from a symbol wider than its letters, or,
+    /// in a key with flats, from the key alone; that last one is added to <paramref name="guessed"/>.</summary>
+    internal static List<ReadChord> Chords(string text, bool letter, int key, int line, double x, double width, List<ReadChord>? guessed = null)
     {
+        bool flats = key < 0;
         text = Slash().Replace(Seven().Replace(text, "7"), "/");
         string clean = string.Concat(text.Where(c => char.IsLetterOrDigit(c) || c is '#' or '♯' or '*' or '‡' or '♭' or '/' or '|')).Replace('♯', '#').Replace('*', '#').Replace('‡', '#').Replace('Z', '7').Replace('c', 'C');
         clean = Regex.Replace(clean, "[rΓㄱ그]+(?=[A-G])", "");   // (the corner of a bracket)
-        clean = Stroke().Replace(clean, m => clean[m.Index - 1] is not ('C' or 'F') && (flats || m.Value == "♭") ? "b" : "");
+        clean = Triplet().Replace(LetterT().Replace(LetterM().Replace(LetterP().Replace(Eight().Replace(clean, "B"), "F"), "m"), "7"), "");
+        // (an H is a sharp in a key with sharps)
+        clean = Stroke().Replace(clean, m => m.Value == "H" && key > 0 ? "#" : clean[m.Index - 1] is not ('C' or 'F') && (flats || m.Value == "♭") ? "b" : "");
         clean = Major().Replace(SignAfterMinor().Replace(clean, "$1m"), m => "maj" + (m.Groups[1].Value + m.Groups[2].Value).Replace('g', '9'));
         var found = ChordText().Matches(clean).ToList();
         if (found.Count == 0 || found.Sum(m => m.Length) < 0.6 * clean.Length) return [];
+        // (no chord is read as E#, B#, Fb or Cb: the sign stands for the next letter, as the F# of a B/F#)
+        found.RemoveAll(m => m.Groups[1].Value + m.Groups[2].Value is "E#" or "B#" or "Fb" or "Cb");
+        if (found.Count == 0) return [];
         var alike = found.GroupBy(f => f.Value).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key.Length).ToList();
         var chords = alike.Where(g => g.Count() > 1 && g.Count() == alike[0].Count()).DefaultIfEmpty(alike[0]).Select(g => g.First()).OrderBy(m => m.Index).ToList();
         return [.. chords.Select((m, i) =>
@@ -39,10 +53,17 @@ internal static partial class ScoreTranscriber
             string root = m.Groups[1].Value + m.Groups[2].Value, kind = m.Groups[3].Value;
             if (flats && kind == "6" && root.Length == 1) (root, kind) = (root + "b", "");
             if (flats && !letter && chords.Count == 1 && kind == "" && root is "A" or "B" or "D" or "E" or "G") root += "b";
+            // (the chords on the leading note of a minor key are diminished: no sign of the key for them)
+            string sign = key < 0 && "BEADGCF"[..Math.Min(7, -key)].Contains(root[0]) ? "b" : key > 0 && "FCGDAEB"[..Math.Min(7, key)].Contains(root[0]) ? "#" : "";
+            if (root.Length == 1 && sign != "" && !kind.StartsWith("dim", StringComparison.Ordinal))
+            {
+                if (found.Any(f => f.Groups[1].Value == root && f.Groups[2].Value == sign) || (flats && !letter && chords.Count == 1)) root += sign;
+                else if (flats) { root += sign; guessed?.Add(new(root, kind, null, line, x)); }
+            }
             string bass = m.Groups[4].Value;
             // (the third of a major chord in the bass: the OCR lost its small sharp)
             if (!kind.StartsWith('m') && root + bass is "AC" or "BD" or "DF" or "EG") bass += "#";
-            return new ReadChord(root, kind, bass.Length > 0 && bass != root ? bass : null, line, x + width * i / chords.Count);
+            return new ReadChord(root, kind, bass.Length > 0 && bass[0] != root[0] ? bass : null, line, x + width * i / chords.Count);   // (Ab/A: the copies read as one)
         })];
     }
 

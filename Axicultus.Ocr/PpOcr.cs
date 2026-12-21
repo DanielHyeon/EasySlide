@@ -24,7 +24,9 @@ internal static class PpOcr
     /// <summary>The model files, beside the helper.</summary>
     internal static string Folder => Path.Combine(AppContext.BaseDirectory, "Models");
 
-    internal static async Task<int> RunAsync(string[] images)
+    /// <summary>Reads the pictures; with <paramref name="whole"/> each picture is first read as one line of text, without
+    /// looking for boxes (the chord symbols of a score, cut out one by one: the detector misses some of them).</summary>
+    internal static async Task<int> RunAsync(string[] images, bool whole = false)
     {
         // (a few threads: the helper runs beside the show, and more of them make these small models no faster)
         using var options = new SessionOptions { IntraOpNumThreads = Math.Min(4, Environment.ProcessorCount) };
@@ -39,8 +41,10 @@ internal static class PpOcr
             try
             {
                 var picture = await LoadAsync(path);
-                var boxes = Detect(detector, picture);
+                var boxes = whole ? [new Box(0, 0, picture.Width, picture.Height)] : Detect(detector, picture);
                 var texts = Recognize(recognizer, letters, picture, boxes);
+                // (a whole picture the recognizer is not sure of may still be read in the boxes the detector finds)
+                if (whole && texts[0].Length == 0) texts = Recognize(recognizer, letters, picture, boxes = Detect(detector, picture));
                 pages.Add(new(path, null, [.. boxes.Zip(texts).Where(read => read.Second.Length > 0).Select(read =>
                     new OcrLine([new OcrWord(read.Second, read.First.X, read.First.Y, read.First.Width, read.First.Height)]))], Unspaced: true));
             }

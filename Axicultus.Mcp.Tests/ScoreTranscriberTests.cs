@@ -101,8 +101,37 @@ public sealed class ScoreTranscriberTests
     [InlineData("Dm7a) Dm7a) Dm7a)", "Dmaj7")]
     [InlineData("Amajg Amajg Amajg", "Amaj9")]
     [InlineData("Am7 Am7 Am7", "Am7")]
+    [InlineData("EH7 EH7 Eb7", "Eb7", true)]   // (letters the OCR takes for others, a101)
+    [InlineData("Frm Frn Frn", "Fm")]
+    [InlineData("CT CT CT", "C7")]
+    [InlineData("87,87, 87", "B7")]
+    [InlineData("888", "B")]
+    [InlineData("1876 1876 1876", "")]   // a year beside the title
+    [InlineData("P#m P‡m P*m", "F#m")]
+    [InlineData("F3F3F3", "F")]   // the 3 of a triplet
+    [InlineData("B7 B57 B17", "Bb7", true)]
+    [InlineData("AVE AVE AVE", "A/E")]
+    [InlineData("BE#BE#BE#", "B")]
     public void AChordSymbolIsWhatMostOfItsThreeCopiesSay(string read, string expected, bool flats = false) =>
-        Assert.Equal(expected, string.Join(", ", ScoreTranscriber.Chords(read, letter: false, flats, 0, 100, 20).Select(c => c.Root + c.Kind + (c.Bass is null ? "" : "/" + c.Bass))));
+        Assert.Equal(expected, string.Join(", ", ScoreTranscriber.Chords(read, letter: false, flats ? -1 : 0, 0, 100, 20).Select(c => c.Root + c.Kind + (c.Bass is null ? "" : "/" + c.Bass))));
+
+    // A root the key signature alters, read without its sign: from a copy that has it, or in a key with flats from the key
+    // alone (and said so); not for a diminished chord, nor in a key with sharps without a copy that has the sharp.
+    [Theory]
+    [InlineData("F#7 F7 F7", 2, "F#7", false)]
+    [InlineData("F7 F7 F7", 2, "F7", false)]
+    [InlineData("EEE", -3, "Eb", true)]
+    [InlineData("B7 B7 B7", -3, "Bb7", true)]
+    [InlineData("Bdim Bdim Bdim", -3, "Bdim", false)]
+    [InlineData("E7 E7 E7", -1, "E7", false)]   // (in F only the B is flat)
+    [InlineData("Cm CHm CHm", 4, "C#m", false)]   // (an H is a sharp in a key with sharps, a flat in one with flats)
+    [InlineData("EH7 EH7 EH7", -4, "Eb7", false)]
+    public void TheKeySignatureGivesARootItsSign(string read, int key, string expected, bool doubt)
+    {
+        var guessed = new List<ReadChord>();
+        Assert.Equal(expected, string.Join(", ", ScoreTranscriber.Chords(read, letter: true, key, 0, 100, 20, guessed).Select(c => c.Root + c.Kind)));
+        Assert.Equal(doubt, guessed.Count > 0);
+    }
 
     [Fact]
     public void ThePageAsPrintedIsTakenWhenBlackAndWhiteLosesNotes()
@@ -134,10 +163,14 @@ public sealed class ScoreTranscriberTests
         var bars = Read(Bar(note + 100, Time(4, 4) + Line("left", "<repeat direction=\"forward\"/>")),
             Bar(note + 200, Line("left", "<ending number=\"1\" type=\"start\"/>"), Line("right", "<ending number=\"1\" type=\"stop\"/><repeat direction=\"backward\"/>")),
             Bar(note + 300, Line("left", "<ending number=\"2\" type=\"start\"/>"), Line("right", "<ending number=\"2\" type=\"discontinue\"/>")));
-        var result = await ScoreTranscriber.WriteAsync(ScorePage.White(1000, 700), bars, [(200, 266)], "제목", (_, _) => Task.FromResult<IReadOnlyList<TextBox>[]>([[], [], [], [], []]), [], default);
+        var result = await ScoreTranscriber.WriteAsync(ScorePage.White(1000, 700), bars, [(200, 266)], "제목", (p, _, _) => Task.FromResult<IReadOnlyList<TextBox>[]>([.. p.Select(_ => (IReadOnlyList<TextBox>)[])]), [], default);
         Assert.Equal(["forward", "backward"], result.Score.Descendants("repeat").Select(r => (string)r.Attribute("direction")!));
         Assert.Equal(["1 start", "1 stop", "2 start", "2 discontinue"], result.Score.Descendants("ending").Select(e => $"{(string)e.Attribute("number")!} {(string)e.Attribute("type")!}"));
         Assert.Contains(result.Doubts, d => d.Contains("repeats or endings"));
+        Assert.DoesNotContain(result.Doubts, d => d.Contains("picture is small"));
+        // (the same from a picture a quarter as wide: its lines stand 4.1 pixels apart)
+        var small = await ScoreTranscriber.WriteAsync(ScorePage.White(1000, 700), bars, [(200, 266)], "제목", (p, _, _) => Task.FromResult<IReadOnlyList<TextBox>[]>([.. p.Select(_ => (IReadOnlyList<TextBox>)[])]), [], default, 0.25);
+        Assert.StartsWith("the picture is small: its staff lines stand 4.1 pixels apart", small.Doubts[0]);
         MusicXmlScore.Parse(MusicXmlScore.Load(System.Text.Encoding.UTF8.GetBytes(result.Score.ToString()))).CheckWritten("not drawn");
     }
 
@@ -246,7 +279,8 @@ public sealed class ScoreTranscriberTests
         bars = MelodyReading.Choose([bars]);
         Assert.Equal(3, bars.Count);
         var result = await ScoreTranscriber.WriteAsync(page, bars, [(200, 266), (600, 666)], "제목",
-            (_, _) => Task.FromResult<IReadOnlyList<TextBox>[]>([[], [], [], [new("D.C", 504, 88, 80, 26), new("Fine", 1780, 60, 70, 25), new("D.C.", 1790, 160 + 60, 70, 25)], []]), [], default);
+            (p, whole, _) => Task.FromResult<IReadOnlyList<TextBox>[]>(whole ? [.. p.Select(_ => (IReadOnlyList<TextBox>)[])]
+                : [[], [], [], [new("D.C", 504, 88, 80, 26), new("Fine", 1780, 60, 70, 25), new("D.C.", 1790, 160 + 60, 70, 25)], []]), [], default);
         Assert.Equal("1:mf 2:Fine 2a: 3:D.C.", string.Join(' ', result.Score.Descendants("measure").Select(m => $"{(string)m.Attribute("number")!}:" +
             string.Concat(m.Elements("direction").Elements("direction-type").Elements().Select(e => e.Name == "words" ? e.Value : e.Elements().Single().Name.LocalName)))));
         Assert.Contains(result.Doubts, d => d.Contains("Fine at the end of bar 2, D.C. at the end of bar 3"));
@@ -273,8 +307,10 @@ public sealed class ScoreTranscriberTests
         foreach (int x in loud ? notes : []) Stamp(page, 0xe52f, x - 20, 271 - 1.5 * OwnScore.Outline(0xe52f).Bounds.Top, 1.5);
         Box(655, 150, 20, 26);   // a chord symbol, left of the second note's head as it is printed
         var bars = Read(Bar("C5:quarter@300 C5:quarter@700 C5:quarter@1100 C5:quarter@1500", Time(4, 4)));
-        static Task<IReadOnlyList<TextBox>[]> Ocr(IReadOnlyList<ScorePage> pages, CancellationToken token)
+        static Task<IReadOnlyList<TextBox>[]> Ocr(IReadOnlyList<ScorePage> pages, bool whole, CancellationToken token)
         {
+            // (the chord symbols, each alone)
+            if (whole) return Task.FromResult<IReadOnlyList<TextBox>[]>([.. pages.Select(_ => (IReadOnlyList<TextBox>)[new("G", 4, 4, 20, 26)])]);
             // Where the ink of each row of syllables is.
             var words = pages[0];
             var rows = new List<TextBox>();
@@ -289,7 +325,7 @@ public sealed class ScoreTranscriberTests
                 var dark = Enumerable.Range(0, words.Width).Where(x => words.Pixels[(from + 5) * words.Width + x] < 128).ToList();
                 rows.Add(new(read[rows.Count], dark[0], from, dark[^1] - dark[0], y - from));
             }
-            return Task.FromResult<IReadOnlyList<TextBox>[]>([rows, [new("G G G", 16, 25, 80, 26)], [], [], []]);
+            return Task.FromResult<IReadOnlyList<TextBox>[]>([rows, [], [], [], []]);
         }
 
         var result = await ScoreTranscriber.WriteAsync(page, bars, [(200, 266)], null, Ocr,
