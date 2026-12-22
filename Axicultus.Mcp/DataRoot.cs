@@ -24,6 +24,26 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
     private static string DefaultWpfSettingsFile => System.IO.Path.Combine(
         ProductStorage.WpfProfileDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)), "settings.json");
 
+    /// <summary>What the Setup recorded on this PC (a113; another file in tests).</summary>
+    internal string SetupRecordFile { get; init; } = System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AxicultusSetup", "installed.json");
+
+    /// <summary>The folders the Setup installed the apps into, the served app's first. None with --data-root (only that
+    /// folder counts then), nor where no Setup recorded any or its record cannot be read.</summary>
+    public IReadOnlyList<string> InstallFolders()
+    {
+        if (!MachineSettings || !File.Exists(SetupRecordFile)) return [];
+        try
+        {
+            var apps = JsonNode.Parse(ReadJson(SetupRecordFile))?["apps"] as JsonObject;
+            return [.. new[] { App, App == Wpf ? WinForms : Wpf }
+                .Select(name => apps?[name]?["folder"] is JsonValue v && v.TryGetValue(out string? folder) ? folder : null)
+                .Where(folder => !string.IsNullOrWhiteSpace(folder) && System.IO.Path.IsPathFullyQualified(folder))
+                .Select(folder => System.IO.Path.GetFullPath(folder!))];
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return []; }
+    }
+
     /// <summary>The most an HWP section, an HWPX entry or a pptx part may inflate to.</summary>
     public const long InflateLimit = 64L * 1024 * 1024;
 

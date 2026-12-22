@@ -249,7 +249,7 @@ Claude Code는 도구를 처음 부를 때 허용할지 묻습니다. 읽는 도
 | `Unknown argument` | 옵션 이름이 틀림. 쓸 수 있는 옵션은 `--data-root`와 `--app`뿐 | 4단계나 5단계의 옵션을 고침 |
 | `is not an app` | `--app` 뒤의 이름이 틀림 | `Axicultuss`나 `Axicultus`로 고침 |
 | `has saved no working folder on this PC … but Axicultus is here` | `--app` 없이 연결했는데 이 PC에 Axicultuss의 설정과 `C:\Axicultuss`가 없고 Axicultus만 있음 | 연결할 때 `--app Axicultus`를 붙임 |
-| `Axicultus has not started on this PC yet` | Axicultus를 한 번도 켜지 않음. Axicultus는 처음 켤 때 이전 설정과 작업 폴더를 가져오므로, 그 전에는 서버가 작업 폴더를 정하지 않음 | Axicultus를 한 번 켰다가 닫고 Claude를 다시 켬 |
+| `Axicultus has not started on this PC yet` | Axicultus의 설정 파일이 아직 없음. Axicultus는 처음 켤 때 이전 설정과 작업 폴더를 가져오므로, 그 전에는 서버가 작업 폴더를 정하지 않음. 설치 파일로 설치한 PC에서는 설치할 때 이 설정을 만들므로 나오지 않음 | Axicultus를 한 번 켰다가 닫고 Claude를 다시 켬 |
 | `… has SchemaVersion …, which Axicultus does not use` | Axicultus가 쓰지 않는 버전의 설정 파일임. 앱은 기본값으로 켜지고 이 파일을 기본값으로 덮어씀 | Axicultus를 켜서 설정을 한 번 저장한 뒤 서버를 다시 켬. 또는 `--data-root`로 폴더를 줌 |
 | `the working folder … does not exist` | 작업 폴더가 없음. 메시지에 어느 앱의 폴더인지 나옴 | `--data-root`의 경로나 `--app`의 앱 이름을 확인함. 그 앱을 한 번도 켜지 않았으면 한 번 켰다가 닫음 |
 | .NET을 설치하라는 메시지 | 런타임이 없음 | .NET 11 Desktop Runtime을 설치함 |
@@ -257,7 +257,7 @@ Claude Code는 도구를 처음 부를 때 허용할지 묻습니다. 읽는 도
 | `Another Axicultus.Mcp server … is changing files` | Claude Code와 Claude Desktop이 동시에 고치고 있음 | 한쪽이 끝난 뒤 다시 함 |
 | `Another Axicultus.Mcp server is changing '…' now` | 다른 서버(다른 앱에 연결한 서버 포함)가 같은 파일을 고치고 있음 | 그 작업이 끝난 뒤 다시 함 |
 | `MuseScore Studio 4 is needed` | MuseScore를 찾지 못함 | MuseScore 4를 설치함. 다른 곳에 설치했으면 환경 변수 `AXICULTUS_MUSESCORE_EXE`에 `MuseScore4.exe`의 경로를 넣음 |
-| `The program that reads the words is missing` | 서버는 가사를 읽는 프로그램을 `작업 폴더\ocr`에서 찾는데, 앱의 작업 폴더가 설치 폴더와 다름 | 그 작업 폴더의 `Admin\Mcp\service-prep.json`에 `"ocrFolder": "C:\\Axicultus\\ocr"`처럼 설치 폴더의 `ocr` 폴더를 적음 |
+| `The program that reads the words is missing` | 서버는 가사를 읽는 프로그램을 `작업 폴더\ocr`에서 찾고, 없으면 설치 파일이 앱을 설치한 폴더의 `ocr`에서 찾음. 메시지에 찾아본 자리가 모두 나옴. 설치 파일로 설치하지 않은 PC이거나 `ocr` 폴더가 지워짐 | 앱의 설치 파일을 다시 실행함. 또는 그 작업 폴더의 `Admin\Mcp\service-prep.json`에 `"ocrFolder": "C:\\Axicultus\\ocr"`처럼 설치 폴더의 `ocr` 폴더를 적음 |
 | txt나 PPT를 고치지 못함 | `editableFiles`에 그 파일이 없음 | 3-2의 3번을 함 |
 | 찬송가를 찾지 못함 | 찬송가 폴더를 모름 | 3-2의 4번을 함 |
 
@@ -291,6 +291,8 @@ Claude Desktop의 로그 파일은 `mcp.log`와 `mcp-server-axicultus.log`입니
 5. 결과 요약에 `[완료] 예배 준비 서버`가 나오는지 봅니다.
 
 `대응표: 넣지 않았습니다`가 나오면 그 줄에 나온 앱을 한 번 켰다가 닫고, 설치 파일을 다시 실행하세요.
+Axicultus는 설치 프로그램이 첫 설정을 직접 만들기 때문에 보통 이 줄이 나오지 않습니다.
+`예배 준비 서버는 더 새 버전이어서 그대로 두었습니다`가 나오면 그대로 쓰면 됩니다. 더 새 설치 파일이 넣은 서버가 이미 있다는 뜻입니다.
 
 설치 파일은 악보 배경 그림(`Admin\Mcp\backgrounds`)과 `service-prep.json`을 작업 폴더의 `Admin\Mcp`에 넣습니다. 이미 있는 파일은 그대로 둡니다. `service-prep.json`의 찬송가 폴더가 방송 PC에 없으면 결과 요약에 `[확인] service-prep.json 의 hymnFolder 폴더가 이 PC에 없습니다`가 나옵니다. 이때는 개발 PC의 그 폴더를 같은 자리로 복사하거나, `service-prep.json`의 경로를 실제 위치로 고치세요.
 

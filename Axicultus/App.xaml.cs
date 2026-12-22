@@ -187,6 +187,16 @@ public partial class App : Application
             RunPowerPointWorker();
             return;
         }
+        // (a113) The Setup's call: the first start's settings, no window, no message box.
+        if (FirstRunSettings.Requested(e.Args))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            int code = 1;
+            try { code = await FirstRunSettings.RunAsync(e.Args, Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)); }
+            catch (Exception ex) { OperationalErrorLog.Default.Write("First-run settings", ex); }
+            Shutdown(code);
+            return;
+        }
         DispatcherUnhandledException += OperationalErrorLog.Default.OnUiException;
         AppDomain.CurrentDomain.UnhandledException += OperationalErrorLog.Default.OnDomainException;
         TaskScheduler.UnobservedTaskException += OperationalErrorLog.Default.OnTaskException;
