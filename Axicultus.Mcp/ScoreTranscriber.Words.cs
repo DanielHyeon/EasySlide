@@ -25,9 +25,9 @@ internal static partial class ScoreTranscriber
             // (of two songs with the same words, the one as long as what was read)
             double share = read.Count(pairs.Contains) / (double)read.Count - 0.0001 * Math.Abs(text.Count - length);
             if (share <= most) continue;
-            // (and one kept in verses rather than one kept as it is sung)
+            // (and, of several songs, one kept in verses rather than one kept as it is sung)
             var parts = SongLyrics.Parse(title, lyrics);
-            if (parts is null) share -= 0.05;
+            if (parts is null && songs.Count > 1) share -= 0.05;
             if (share > most) (most, best) = (share, (parts, title, lyrics));
         }
         return best;
@@ -158,10 +158,18 @@ internal static partial class ScoreTranscriber
             Read(rows.Where(r => alone.Contains(r.Line))));
     }
 
-    // Whether the song's words are in verses (or a verse and a refrain), or are as short as those printed. The song database has many praise songs as
-    // they are sung: every verse and repeat one after another, which the picture has once, or one under the other.
-    private static bool AsPrinted(SongLyrics lyrics, IReadOnlyList<LyricRow> rows) =>
-        lyrics.Verses.Count > 1 || rows.GroupBy(r => r.Line).All(g => g.Count() == 1) && (lyrics.Refrain.Count > 0 || lyrics.Verses[0].Count < 1.3 * rows.Sum(r => r.Read.Length));
+    // Whether the song's words are in verses (or a verse and a refrain), or are as many as those printed. The song database
+    // has many praise songs as they are sung: every verse and repeat one after another, which the picture has once, or one
+    // under the other. (Not by the letters read alone: words that go on the notes sung are as printed, however few of them
+    // the OCR read; and words fewer than the letters read have a phrase once that the picture prints twice.)
+    internal static bool AsPrinted(SongLyrics lyrics, IReadOnlyList<LyricRow> rows, int notes)
+    {
+        if (lyrics.Verses.Count > 1) return true;
+        if (rows.GroupBy(r => r.Line).Any(g => g.Count() > 1)) return false;
+        if (lyrics.Refrain.Count > 0) return true;
+        int song = lyrics.Verses[0].Count, read = rows.Sum(r => r.Read.Length);
+        return song >= 0.9 * read && (song < 1.3 * read || song <= 1.05 * notes);
+    }
 
     /// <summary>The letters read, followed through the words of the song as it is sung: on to the next syllable, over one or
     /// two the OCR did not read, or a jump to another place, rather to the start of a phrase. A letter the song has
