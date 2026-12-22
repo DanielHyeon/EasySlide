@@ -291,12 +291,10 @@ internal static partial class ScoreTranscriber
             int first = Math.Max(0, Array.FindIndex(letters, l => l != '\0'));
             return new LyricRow(c.Line, c.Number, [.. c.Syllables.Skip(first).Select(x => (x.Left + x.Right) / 2.0)], letters[first..], string.Concat(read.SelectMany(t => t.Text.Where(IsHangul))));
         }).ToList();
-        var sungRows = cells.Select((c, k) => (c.Row, rows[k].Read, First: rows[k].Centres[0])).Where(r => r.Read.Length > 0).ToList();
+        var sungRows = cells.Select((c, k) => (c.Row, rows[k].Read, First: rows[k].Centres[0], Sung: rows[k].Centres.Where((_, j) => rows[k].Letters[j] != '\0').ToList()))
+            .Where(r => r.Read.Length > 0).ToList();
         // (homr puts some staffs a line too high: their lowest lines with the notes on them are no row of a verse)
         var staffRows = rows.Where((r, k) => r.Read.Length == 0 && cells[k].Row.Top < staffs[staffOf[r.Line]].Bottom + space).ToLookup(r => r.Line);
-        // (and the lines whose only rows have ink for letters of which the OCR read none)
-        var unreadLines = rows.Where((r, k) => r.Read.Length == 0 && cells[k].Row.Top >= staffs[staffOf[r.Line]].Bottom + space).Select(r => r.Line)
-            .Except(rows.Where(r => r.Read.Length > 0).Select(r => r.Line)).ToHashSet();
         rows = [.. rows.Where(r => r.Read.Length > 0).Select(r => r with { Number = r.Number - staffRows[r.Line].Count(s => s.Number < r.Number) })];
         var doubts = bars.Select((b, i) => b.Doubt is null ? null : $"bar {Number(bars, i)}: {b.Doubt}").OfType<string>().ToList();
         // (of 25 hymns the 10 pictures with the lines under 5 pixels apart had 51 of 53 wrong notes, measured 2026-12-21)
@@ -305,24 +303,23 @@ internal static partial class ScoreTranscriber
         for (int line = 0; line < staffOf.Count; line++) if (staffOf[line] >= 0) SungRests(page, bars, rows, line, staffs[staffOf[line]], doubts);
         var song = FindSong(rows, given is null ? songs : [("", given)]);
         if (song is null && given is not null) throw new McpException("The words given (lyrics) are not those under the staffs of this picture: less than half of the syllables read there are in them. Nothing was written.");
-        var lyrics = song is not { } found ? FromRows(rows) : found.Lyrics is { } parts && AsPrinted(parts, rows, Struck(bars).Count(at => unreadLines.Contains(LineOf(bars, at.Bar, at.Note)))) ? Printed(parts, rows, doubts) : FromRows(rows, SongLyrics.Sung(found.Text), doubts);
+        var lyrics = song is not { } found ? FromRows(rows) : found.Lyrics is { } parts && AsPrinted(parts, rows, Struck(bars).Count, doubts) ? Printed(parts, rows, doubts) : FromRows(rows, SongLyrics.Sung(found.Text), doubts);
         if (song is null) doubts.Add("the song is not in the song database: the words are as the OCR read them, without spaces and phrase ends; call score_transcribe again with lyrics, the words as printed with their spaces, a phrase a line");
-        // (their words are the song's where it is as printed, and none otherwise: said either way)
-        if (unreadLines.Select(l => bars.FindIndex(b => b.Line == l)).Where(b => b >= 0).Order().Select(b => Number(bars, b)).ToList() is { Count: > 0 } from)
-            doubts.Add($"no letter was read in the row of syllables under the line{(from.Count > 1 ? "s" : "")} from bar {string.Join(", ", from)}: look at the words there");
         var under = Under(bars, rows, rowHeight);
         var words = Place(bars, under, lyrics, doubts);
         // (the detector gives the boxes of a symbol by line, so the m under the sign of an F#m comes after the copies: read left to right)
         var read = symbolTexts.Select(t => string.Join(' ', t.OrderBy(x => x.X).Select(x => x.Text))).ToList();
         int.TryParse(bars[0].Key, out int signature);
+        // (how many copies the text read is of: two, where three had no room in the page all symbols share)
+        var drawn = Enumerable.Repeat(3, read.Count).ToArray();
         for (int i = 0; i < read.Count; i++)
             if (Copies(i) > 0 && Chords(read[i], false, signature, 0, 0, 0).Count == 0)
-                read[i] = string.Join(' ', texts[1].Where(t => (int)((t.Y + t.Height / 2) / (strip / 2)) == i / across && (int)((t.X + t.Width / 2) / wide) == i % across).OrderBy(t => t.X).Select(t => t.Text));
+                (read[i], drawn[i]) = (string.Join(' ', texts[1].Where(t => (int)((t.Y + t.Height / 2) / (strip / 2)) == i / across && (int)((t.X + t.Width / 2) / wide) == i % across).OrderBy(t => t.X).Select(t => t.Text)), Copies(i));
         bool flats = signature < 0;
         // (the D and C of a D.C. are no chords)
         for (int i = 0; i < read.Count; i++) if (marks.Any(m => Covers(m, symbols[i].Line, symbols[i].X, symbols[i].Bottom))) read[i] = "";
         var guessed = new List<ReadChord>();
-        var each = symbols.Select((s, i) => Chords(read[i], s.Picture.Width < 1.2 * s.Picture.Height, signature, s.Line, s.X, s.Picture.Width, guessed)).ToList();
+        var each = symbols.Select((s, i) => Chords(read[i], s.Picture.Width < 1.2 * s.Picture.Height, signature, s.Line, s.X, s.Picture.Width, guessed, drawn[i])).ToList();
         for (int i = whole; i < symbols.Count; i++)
             if (Enumerable.Range(0, whole).Any(j => each[j].Count > 0 && symbols[j].Line == symbols[i].Line && symbols[j].X < symbols[i].X + symbols[i].Picture.Width && symbols[i].X < symbols[j].X + symbols[j].Picture.Width))
                 (each[i], read[i]) = ([], "");
@@ -343,10 +340,11 @@ internal static partial class ScoreTranscriber
             if (each[i] is not [{ Bass: null, Kind: "" or "m" } one]) continue;
             bool altered = MelodyReading.KeyAlter(signature, one.Root[0]) != 0;
             // (not where a bracket's stroke was taken off the letter: its hook is left there)
-            bool touching = one is { Kind: "", Root: ['A' or 'B' or 'D' or 'E'] } && !symbols[i].Bracket && read[i].All(c => c == ' ' || c == one.Root[0]) && RaisedTail(symbols[i].Picture, space);
-            // (the root as read, the symbol taken as one letter: a wide letter among flats is given a flat that was not
-            // read, and here it is the sign that makes it wide)
-            string root = one.Kind == "" && Chords(read[i], true, signature, 0, 0, 0) is [var alone] ? alone.Root : one.Root;
+            bool letterOnly = read[i].All(c => c == ' ' || c == one.Root[0]);
+            bool touching = one is { Kind: "", Root: ['A' or 'B' or 'D' or 'E'] } && !symbols[i].Bracket && letterOnly && RaisedTail(symbols[i].Picture, space);
+            // (the letter alone, where every copy was read so: a wide letter among flats is given a flat that was not read,
+            // and here it is the sign that makes it wide. A flat that a copy was read with is the sign)
+            string root = letterOnly ? one.Root[..1] : one.Root;
             if (!(symbols[i].Sign ? one.Kind == "m" || !altered && root.Length == 1 : touching && !altered)) continue;
             each[i] = [one with { Root = root, Kind = one.Kind + "7" }];
             doubts.Add($"{BarOf(symbols[i].Line, symbols[i].X)}a small raised sign of the chord symbol read as {root}{one.Kind} was not read; {root}{one.Kind}7 is written, as most such signs are a 7");
@@ -374,9 +372,10 @@ internal static partial class ScoreTranscriber
             doubts.Add($"{BarOf(symbols[i].Line, symbols[i].X)}a chord symbol was not read");
         string BarOf(int line, double x) => bars.FindLastIndex(b => b.Line == line && b.Notes.Any(n => n.X < x + 3.5 * space)) is >= 0 and var bar ? $"bar {Number(bars, bar)}: " : "";
         var directions = PutAtNotes(page, bars, marks, [.. staffOf.Select(s => s < 0 ? ((double, double)?)null : staffs[s])], space, doubts);
-        // (a number before the first syllable of a row of the staff before, which the strip over a staff holds too, is a verse's)
+        // (a number before the first syllable of a row of the staff before, which the strip over a staff holds too, is a
+        // verse's; so is one close before a syllable inside such a row, where the verses begin after the end of a refrain)
         PutEndings(bars, [.. texts[3].Where(t => EndingNumber().IsMatch(t.Text)).Select(t => (Number: t.Text[..1], Strip: (int)((t.Y + t.Height / 2) / beside), t.X, Y: t.Y + t.Height / 2))
-            .Where(t => t.Strip < besides[0].Count && t.Y - t.Strip * beside + besides[0][t.Strip].Top is var y && !sungRows.Any(r => r.Row.Top <= y && y <= r.Row.Bottom && t.X < r.First))
+            .Where(t => t.Strip < besides[0].Count && t.Y - t.Strip * beside + besides[0][t.Strip].Top is var y && !sungRows.Any(r => r.Row.Top <= y && y <= r.Row.Bottom && (t.X < r.First || r.Sung.Any(c => c > t.X && c - t.X < 3 * rowHeight))))
             .Select(t => (t.Number, besides[0][t.Strip].Line, t.X))], directions, space, doubts);
         // A refrain up to the Fine is printed once, also when the song database has it in every verse.
         var fine = directions.After.Where(a => a.Value.Any(d => d.Value == "Fine")).Select(a => a.Key).DefaultIfEmpty((-1, 0)).Max();

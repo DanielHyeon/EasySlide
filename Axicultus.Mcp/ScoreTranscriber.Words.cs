@@ -160,16 +160,20 @@ internal static partial class ScoreTranscriber
 
     // Whether the song's words are in verses (or a verse and a refrain), or are as many as those printed. The song database
     // has many praise songs as they are sung: every verse and repeat one after another, which the picture has once, or one
-    // under the other. (Words fewer than the letters read have a phrase once that the picture prints twice. A line whose
-    // row the OCR did not read has a syllable a note at most: unread is the number of those notes, not of all the notes
-    // of the song, of which some have no syllable.)
-    internal static bool AsPrinted(SongLyrics lyrics, IReadOnlyList<LyricRow> rows, int unread)
+    // under the other. (Words fewer than the letters read have a phrase once that the picture prints twice. Words more
+    // than the letters read are as printed still when the notes can take them: the OCR read too few, and it is said.
+    // shortcut: words as sung that the notes can take, a quarter of the notes having no syllable, as in an interlude, are
+    // taken as printed too; in the 11 such sheets measured the notes were at most 5 % more than the letters read,
+    // 2026-12-22. Count the notes with a syllable printed under them when a sheet shows it.)
+    internal static bool AsPrinted(SongLyrics lyrics, IReadOnlyList<LyricRow> rows, int notes, List<string> doubts)
     {
         if (lyrics.Verses.Count > 1) return true;
         if (rows.GroupBy(r => r.Line).Any(g => g.Count() > 1)) return false;
         if (lyrics.Refrain.Count > 0) return true;
         int song = lyrics.Verses[0].Count, read = rows.Sum(r => r.Read.Length);
-        return song >= 0.9 * read && (song < 1.3 * read || song <= 1.05 * (read + unread));
+        if (song < 0.9 * read || song >= 1.3 * read && song > 1.05 * notes) return false;
+        if (song >= 1.3 * read) doubts.Add($"{read} of the song's {song} syllables were read under the staffs: the others are written from the song's words; look at them");
+        return true;
     }
 
     /// <summary>The letters read, followed through the words of the song as it is sung: on to the next syllable, over one or

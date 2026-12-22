@@ -35,12 +35,13 @@ internal static partial class ScoreTranscriber
     // (the stroke before a bass note is often read as a letter, or not at all)
     [GeneratedRegex(@"(?<=[A-G][#b]?m?7?)[IlV](?=[A-Gc][#b]?( |$))|(?<=(^| )[A-G][#b]?m?7?)(?=[A-Gc][#b]?( |$))")] private static partial Regex Slash();
 
-    /// <summary>The chord symbols (mostly one) the OCR read, three times over, as <paramref name="text"/>; none when it is
-    /// something else. It often reads a flat as a stroke or not at all: <paramref name="letter"/> says whether the symbol is
-    /// only one letter wide, <paramref name="key"/> is the key signature (a minus: flats). A root the key signature
-    /// alters and the OCR read without its sign gets it: from a copy that has it, from a symbol wider than its letters, or,
-    /// in a key with flats, from the key alone; that last one is added to <paramref name="guessed"/>.</summary>
-    internal static List<ReadChord> Chords(string text, bool letter, int key, int line, double x, double width, List<ReadChord>? guessed = null)
+    /// <summary>The chord symbols (mostly one) the OCR read, three times over (<paramref name="copies"/>: twice, where the
+    /// page all symbols share had no room for three), as <paramref name="text"/>; none when it is something else. It
+    /// often reads a flat as a stroke or not at all: <paramref name="letter"/> says whether the symbol is only one letter
+    /// wide, <paramref name="key"/> is the key signature (a minus: flats). A root the key signature alters and the OCR
+    /// read without its sign gets it: from a copy that has it, from a symbol wider than its letters, or, in a key with
+    /// flats, from the key alone; that last one is added to <paramref name="guessed"/>.</summary>
+    internal static List<ReadChord> Chords(string text, bool letter, int key, int line, double x, double width, List<ReadChord>? guessed = null, int copies = 3)
     {
         bool flats = key < 0;
         // (the number of an ending before the symbol, as 1.A, is none of its letters)
@@ -50,8 +51,9 @@ internal static partial class ScoreTranscriber
         text = Slash().Replace(SureBassStroke().Replace(text, "/"), "/");
         string clean = string.Concat(text.Where(c => char.IsLetterOrDigit(c) || c is '&' or '#' or '♯' or '*' or '‡' or '♭' or '/' or '|')).Replace('♯', '#').Replace('*', '#').Replace('‡', '#').Replace('Z', '7').Replace('c', 'C');
         clean = Regex.Replace(clean, clean.StartsWith('T') ? "[rΓㄱ그T]+(?=[A-G])" : "[rΓㄱ그]+(?=[A-G])", "");   // (the corner of a bracket)
-        // (a capital only in a key with sharps: elsewhere FAm is an F and an Am in one picture)
-        clean = SignRead().Replace(clean, "#");
+        // (not in a key with flats, whose chords take no sharp; a capital only in a key with sharps: elsewhere FAm is an F
+        // and an Am in one picture)
+        if (key >= 0) clean = SignRead().Replace(clean, "#");
         if (key > 0) clean = SignReadCapital().Replace(clean, "#");
         clean = MinorRead().Replace(clean, m => m.Groups[1].Success ? "m7" : "m");
         clean = Regex.Replace(clean, "(?<=[A-G][#b]?)dl?m", "dim");
@@ -82,10 +84,12 @@ internal static partial class ScoreTranscriber
             else if (!letter && alike[0].Count() == 2 && alike[0].Key.Length == 1 && found.Find(f => f.Value == alike[0].Key + "m") is { } minor) chords = [minor];
         }
         // (where a chord stands in its copy: a copy is as long as from a chord to itself in the next one, read or not. Read
-        // twice, with two thirds of the text from the one to the other, they are the first copy and the third, the middle
-        // one misread; two copies alone have half of the text there, so the line is drawn between: 7/12)
+        // twice of three copies, with two thirds of the text from the one to the other, they are the first copy and the
+        // third, the middle one misread; two copies alone have half of the text there, so the line is drawn between: 7/12.
+        // shortcut: of three copies, one that gave no text and another read a third shorter are taken for that too; read
+        // each copy by where the OCR found it when a sheet shows it)
         var apart = found.Where(f => f.Value == chords[0].Value).Skip(1).Select(f => (double)(f.Index - chords[0].Index)).ToList();
-        double copy = apart is [var third] && third > clean.Length * 7 / 12.0 ? third / 2 : apart.DefaultIfEmpty(clean.Length).First();
+        double copy = copies == 3 && apart is [var third] && third > clean.Length * 7 / 12.0 ? third / 2 : apart.DefaultIfEmpty(clean.Length).First();
         return [.. chords.Select((m, i) =>
         {
             string root = m.Groups[1].Value + m.Groups[2].Value, kind = m.Groups[3].Value;
