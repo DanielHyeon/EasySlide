@@ -160,15 +160,16 @@ internal static partial class ScoreTranscriber
 
     // Whether the song's words are in verses (or a verse and a refrain), or are as many as those printed. The song database
     // has many praise songs as they are sung: every verse and repeat one after another, which the picture has once, or one
-    // under the other. (Not by the letters read alone: words that go on the notes sung are as printed, however few of them
-    // the OCR read; and words fewer than the letters read have a phrase once that the picture prints twice.)
-    internal static bool AsPrinted(SongLyrics lyrics, IReadOnlyList<LyricRow> rows, int notes)
+    // under the other. (Words fewer than the letters read have a phrase once that the picture prints twice. A line whose
+    // row the OCR did not read has a syllable a note at most: unread is the number of those notes, not of all the notes
+    // of the song, of which some have no syllable.)
+    internal static bool AsPrinted(SongLyrics lyrics, IReadOnlyList<LyricRow> rows, int unread)
     {
         if (lyrics.Verses.Count > 1) return true;
         if (rows.GroupBy(r => r.Line).Any(g => g.Count() > 1)) return false;
         if (lyrics.Refrain.Count > 0) return true;
         int song = lyrics.Verses[0].Count, read = rows.Sum(r => r.Read.Length);
-        return song >= 0.9 * read && (song < 1.3 * read || song <= 1.05 * notes);
+        return song >= 0.9 * read && (song < 1.3 * read || song <= 1.05 * (read + unread));
     }
 
     /// <summary>The letters read, followed through the words of the song as it is sung: on to the next syllable, over one or

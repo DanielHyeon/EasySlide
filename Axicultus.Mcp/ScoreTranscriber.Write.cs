@@ -15,8 +15,9 @@ internal static partial class ScoreTranscriber
     [GeneratedRegex(@"(?<![0-69])8(?![0-69])")] private static partial Regex Eight();
     [GeneratedRegex(@"P(?=[#*‡♯m7P]|$)")] private static partial Regex LetterP();
     [GeneratedRegex(@"(?<=[A-G][#b]?)(rn|rm|mn)")] private static partial Regex LetterM();
-    // (a small sharp between a letter and the m or 7 read as another letter: C47, Cfm, Fam)
-    [GeneratedRegex(@"(?<=[A-G])(?:4(?=[7m])|[fat&](?=m(?!aj))|f?a(?=[ny]))|(?<=F)A(?=m)|(?<=C)F(?=m)")] private static partial Regex SignRead();
+    // (a small sharp between a letter and the m or 7 read as another letter: C47, Cfm, Fam; or as a capital: FAm, CFm)
+    [GeneratedRegex(@"(?<=[A-G])(?:4(?=[7m])|[fat&](?=m(?!aj))|f?a(?=[ny]))")] private static partial Regex SignRead();
+    [GeneratedRegex(@"(?<=F)A(?=m)|(?<=C)F(?=m)")] private static partial Regex SignReadCapital();
     [GeneratedRegex(@"(?<=[A-G]#)(?:n|(y))")] private static partial Regex MinorRead();
     // (between two letters, in a key without flats, a stroke is that of a bass note; in any key after a C or F, which take no
     // flat, and before a sharp. Not before the chord's own letter: that is the next copy, read without a space, after an F7)
@@ -49,8 +50,10 @@ internal static partial class ScoreTranscriber
         text = Slash().Replace(SureBassStroke().Replace(text, "/"), "/");
         string clean = string.Concat(text.Where(c => char.IsLetterOrDigit(c) || c is '&' or '#' or '♯' or '*' or '‡' or '♭' or '/' or '|')).Replace('♯', '#').Replace('*', '#').Replace('‡', '#').Replace('Z', '7').Replace('c', 'C');
         clean = Regex.Replace(clean, clean.StartsWith('T') ? "[rΓㄱ그T]+(?=[A-G])" : "[rΓㄱ그]+(?=[A-G])", "");   // (the corner of a bracket)
-        // (a sharp is lost so only in a key with sharps: elsewhere FAm is an F and an Am in one picture)
-        clean = MinorRead().Replace(key > 0 ? SignRead().Replace(clean, "#") : clean, m => m.Groups[1].Success ? "m7" : "m");
+        // (a capital only in a key with sharps: elsewhere FAm is an F and an Am in one picture)
+        clean = SignRead().Replace(clean, "#");
+        if (key > 0) clean = SignReadCapital().Replace(clean, "#");
+        clean = MinorRead().Replace(clean, m => m.Groups[1].Success ? "m7" : "m");
         clean = Regex.Replace(clean, "(?<=[A-G][#b]?)dl?m", "dim");
         clean = Regex.Replace(clean, "(?<=[A-G][#b]?)[l1iI]a(dd2)?", "add2");   // (the bracket of a C(add2))
         clean = Triplet().Replace(LetterT().Replace(LetterM().Replace(LetterP().Replace(Eight().Replace(clean, "B"), "F"), "m"), "7"), "");
@@ -78,8 +81,11 @@ internal static partial class ScoreTranscriber
             // Two read the letter alone and one its m too, in a symbol wider than a letter: a small m is left out sooner than read where there is none.
             else if (!letter && alike[0].Count() == 2 && alike[0].Key.Length == 1 && found.Find(f => f.Value == alike[0].Key + "m") is { } minor) chords = [minor];
         }
-        // (where a chord stands in its copy: a copy is as long as from a chord to itself in the next one, read or not)
-        double copy = found.Where(f => f.Value == chords[0].Value).Skip(1).Select(f => (double)(f.Index - chords[0].Index)).DefaultIfEmpty(clean.Length).First();
+        // (where a chord stands in its copy: a copy is as long as from a chord to itself in the next one, read or not. Read
+        // twice, with two thirds of the text from the one to the other, they are the first copy and the third, the middle
+        // one misread; two copies alone have half of the text there, so the line is drawn between: 7/12)
+        var apart = found.Where(f => f.Value == chords[0].Value).Skip(1).Select(f => (double)(f.Index - chords[0].Index)).ToList();
+        double copy = apart is [var third] && third > clean.Length * 7 / 12.0 ? third / 2 : apart.DefaultIfEmpty(clean.Length).First();
         return [.. chords.Select((m, i) =>
         {
             string root = m.Groups[1].Value + m.Groups[2].Value, kind = m.Groups[3].Value;
