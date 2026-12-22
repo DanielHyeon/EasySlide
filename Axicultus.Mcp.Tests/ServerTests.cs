@@ -89,6 +89,139 @@ public class ArgumentTests
         Assert.Equal(@"C:\copy", DataRoot.DataRootArgument([@"--data-root=C:\copy"]));
         Assert.Null(DataRoot.DataRootArgument([]));
     }
+
+    // --app names the app whose settings give the working folder (a112); without it Axicultuss, as before.
+    [Theory]
+    [InlineData("Axicultus", "--app", "Axicultus")]
+    [InlineData("Axicultus", "--app=axicultus")]
+    [InlineData("Axicultuss", "--app", "AXICULTUSS", "--data-root", @"C:\copy")]
+    [InlineData("Axicultuss")]
+    [InlineData("Axicultuss", "--data-root", @"C:\copy")]
+    public void TheAppIsTheOneNamedElseAxicultuss(string app, params string[] args) => Assert.Equal(app, DataRoot.Arguments(args).App);
+
+    [Theory]
+    [InlineData("'EasiSlides' is not an app", "--app", "EasiSlides")]
+    [InlineData("needs an app", "--app")]
+    [InlineData("needs an app", "--app=")]
+    [InlineData("needs an app", "--app", "--data-root", @"C:\copy")]
+    [InlineData("more than once", "--app", "Axicultus", "--app=Axicultuss")]
+    [InlineData("Unknown argument '--apps'", "--apps", "Axicultus")]
+    public void ABadAppIsRefused(string message, params string[] args) =>
+        Assert.Contains(message, Assert.Throws<ArgumentException>(() => DataRoot.Arguments(args)).Message);
+}
+
+/// <summary>The server for the WPF app (--app Axicultus, a112): the working folder and the PowerPoint folder come from its settings.</summary>
+public class WpfAppTests
+{
+    private static string Json(string path) => path.Replace(@"\", @"\\");
+
+    [Fact]
+    public void TheWorkingFolderIsTheOneTheWpfSettingsNameElseTheAppsOwnFallback()
+    {
+        using var folder = new TempFolder();
+        string documents = Path.Combine(folder.Path, "Documents"), drive = Path.Combine(folder.Path, "drive");
+        string saved = folder.File("settings.json", """{ "SchemaVersion": 1, "General": { "WorkingFolder": "D:\\예배 폴더" } }""");
+        string none = Path.Combine(folder.Path, "none.json");
+        string usual = Path.Combine(documents, "Axicultus");
+        string asDefault = folder.File("default.json", $$"""{ "General": { "WorkingFolder": " {{Json(usual.ToUpperInvariant())}} " } }""");
+        string withSlash = folder.File("slash.json", $$"""{ "General": { "WorkingFolder": "{{Json(usual)}}\\" } }""");
+        Assert.Equal(@"D:\예배 폴더", DataRoot.WpfWorkingFolder(saved, documents, drive));
+        // Nothing saved and no folder on the drive: the app's default under Documents.
+        Assert.Equal(usual, DataRoot.WpfWorkingFolder(none, documents, drive));
+        // The folder on the drive is there: the app takes it while the saved one is the default (SettingsService).
+        Directory.CreateDirectory(Path.Combine(drive, "Axicultus"));
+        Assert.Equal(Path.Combine(drive, "Axicultus"), DataRoot.WpfWorkingFolder(none, documents, drive));
+        Assert.Equal(Path.Combine(drive, "Axicultus"), DataRoot.WpfWorkingFolder(asDefault, documents, drive));
+        Assert.Equal(@"D:\예배 폴더", DataRoot.WpfWorkingFolder(saved, documents, drive));
+        // As the app compares (SettingsService.PathsEqual: full paths, case ignored, nothing trimmed off the end): the
+        // default written with a backslash at its end is another folder to it, and stays.
+        Assert.Equal(usual + @"\", DataRoot.WpfWorkingFolder(withSlash, documents, drive));
+        // A file of another settings version is one the app does not use (it starts from its defaults): no guess.
+        string other = folder.File("other.json", """{ "SchemaVersion": 3, "General": { "WorkingFolder": "D:\\예배 폴더" } }""");
+        Assert.Contains("SchemaVersion 3", Assert.Throws<InvalidOperationException>(() => DataRoot.WpfWorkingFolder(other, documents, drive)).Message);
+    }
+
+    // Before Axicultus has started once it has no settings file. Its first start takes over earlier settings (the
+    // working folder Axicultuss saved, an earlier profile's file), so the folder is not known yet: no guess.
+    [Fact]
+    public void BeforeAxicultusHasStartedTheFolderItWillTakeOverIsNotGuessed()
+    {
+        using var folder = new TempFolder();
+        string documents = Path.Combine(folder.Path, "Documents"), drive = Path.Combine(folder.Path, "drive");
+        string none = Path.Combine(folder.Path, "Roaming", "Axicultus", "settings.json");
+        string winForms = Directory.CreateDirectory(Path.Combine(folder.Path, "Axicultuss 작업")).FullName;
+        Assert.Contains("Start Axicultus once", Assert.Throws<InvalidOperationException>(() => DataRoot.WpfWorkingFolder(none, documents, drive, winForms)).Message);
+        // Axicultuss' saved folder is gone (an unplugged drive): the import leaves it out, so the app's default stands.
+        Assert.Equal(Path.Combine(documents, "Axicultus"), DataRoot.WpfWorkingFolder(none, documents, drive, Path.Combine(folder.Path, "gone")));
+        folder.File(@"Roaming\AxicultusNext\settings.json", "{}");
+        Assert.Throws<InvalidOperationException>(() => DataRoot.WpfWorkingFolder(none, documents, drive));
+        // Once it has its own settings file, that file counts.
+        folder.File(@"Roaming\Axicultus\settings.json", """{ "General": { "WorkingFolder": "D:\\예배 폴더" } }""");
+        Assert.Equal(@"D:\예배 폴더", DataRoot.WpfWorkingFolder(none, documents, drive, winForms));
+    }
+
+    // No --app and nothing of Axicultuss on the PC: its fallback gives C:\Axicultus, which is the WPF app's folder on a PC
+    // set up with Axicultus alone. Serving it under Axicultuss' name would be a guess that changes when Axicultuss arrives.
+    [Fact]
+    public void WithoutAppAndWithoutAxicultussTheWpfAppsFolderIsNotServedByGuess()
+    {
+        using var folder = new TempFolder();
+        string drive = Path.Combine(folder.Path, "drive"), wpfSettings = Path.Combine(folder.Path, "settings.json");
+        string own = Path.Combine(drive, "Axicultuss"), other = Directory.CreateDirectory(Path.Combine(drive, "Axicultus")).FullName;
+        Assert.Equal(@"D:\저장한 폴더\", DataRoot.WinFormsWorkingFolder(@"D:\저장한 폴더\", drive, named: false, wpfSettings));
+        // An earlier install's data folder, no trace of the WPF app: the fallback as before.
+        Assert.Equal(other, DataRoot.WinFormsWorkingFolder(null, drive, named: false, wpfSettings));
+        folder.File(@"drive\Axicultus\Axicultus.exe", "");
+        Assert.Contains("--app Axicultus", Assert.Throws<ArgumentException>(() => DataRoot.WinFormsWorkingFolder(null, drive, named: false, wpfSettings)).Message);
+        Assert.Equal(other, DataRoot.WinFormsWorkingFolder("", drive, named: true, wpfSettings)); // --app Axicultuss: said, not guessed
+        File.Delete(Path.Combine(other, "Axicultus.exe"));
+        File.WriteAllText(wpfSettings, "{}");
+        Assert.Throws<ArgumentException>(() => DataRoot.WinFormsWorkingFolder(null, drive, named: false, wpfSettings));
+        // Axicultuss' own folder is there: that one, whatever the WPF app has.
+        Directory.CreateDirectory(own);
+        Assert.Equal(own, DataRoot.WinFormsWorkingFolder(null, drive, named: false, wpfSettings));
+    }
+
+    [Fact]
+    public void TheLibraryFoldersAreFoundBesideTheWpfAppsPowerPointSourceFolder()
+    {
+        using var folder = new TempFolder();
+        string hymns = folder.File(@"찬송가\새찬송가-wide\268장_x.pptx", "");
+        folder.File(@"찬송가\복음성가-wide\부르심.pptx", "");
+        string settings = folder.File("settings.json", $$"""{ "PowerPoint": { "SourceFolder": "{{Json(Path.GetDirectoryName(hymns)!)}}" } }""");
+        var root = new DataRoot(Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName, machineSettings: true, DataRoot.Wpf) { WpfSettingsFile = settings };
+        var result = Library.Find(root, "부르심");
+        Assert.Empty(result.Missing);
+        Assert.Equal("song", Assert.Single(result.Files).Folder);
+        Assert.Equal(268, Library.Find(root, "268").Files.Single().HymnNumber);
+
+        // No source folder chosen in the WPF app: said so, as for Axicultuss.
+        var bare = new DataRoot(root.Path, machineSettings: true, DataRoot.Wpf) { WpfSettingsFile = folder.File("bare.json", """{ "PowerPoint": { "SourceFolder": "" } }""") };
+        Assert.Equal(2, Library.Find(bare, "268").Missing.Count);
+    }
+
+    // The WPF app shows a list's songs from the database chosen in its settings while that file is there, else from the
+    // working folder's own (MainViewModel.ResolveSongDetailDatabasePath); a song id from another database would be
+    // another song in the app.
+    [Fact]
+    public void TheSongDatabaseIsTheOneChosenInTheWpfAppsSettingsElseTheWorkingFoldersOwn()
+    {
+        using var folder = new TempFolder();
+        string chosen = Path.Combine(folder.Path, "다른 곳", "Songs.db");
+        string settings = folder.File("settings.json", $$"""{ "Data": { "AdminDatabasePath": "{{Json(chosen)}}" } }""");
+        string work = Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName;
+        string own = ProductStorage.SongDatabase(work);
+        // The chosen file is not there (an unplugged drive): the app falls back, and so does the server.
+        Assert.Equal(own, new DataRoot(work, machineSettings: true, DataRoot.Wpf) { WpfSettingsFile = settings }.SongDatabase());
+        folder.File(@"다른 곳\Songs.db", "");
+        Assert.Equal(chosen, new DataRoot(work, machineSettings: true, DataRoot.Wpf) { WpfSettingsFile = settings }.SongDatabase());
+        // None chosen, no settings file, Axicultuss, or a folder given with --data-root: the working folder's own.
+        string bare = folder.File("bare.json", """{ "Data": { "AdminDatabasePath": "" } }""");
+        Assert.Equal(own, new DataRoot(work, machineSettings: true, DataRoot.Wpf) { WpfSettingsFile = bare }.SongDatabase());
+        Assert.Equal(own, new DataRoot(work, machineSettings: true, DataRoot.Wpf) { WpfSettingsFile = Path.Combine(folder.Path, "none.json") }.SongDatabase());
+        Assert.Equal(own, new DataRoot(work, machineSettings: true) { WpfSettingsFile = settings }.SongDatabase());
+        Assert.Equal(own, new DataRoot(work, machineSettings: false, DataRoot.Wpf) { WpfSettingsFile = settings }.SongDatabase());
+    }
 }
 
 /// <summary>The built server over standard input/output, as Claude starts it.</summary>
@@ -111,6 +244,7 @@ public class ServerProcessTests(Xunit.Abstractions.ITestOutputHelper output)
     [InlineData("needs a folder", "--data-root")]
     [InlineData("needs a folder", "--data-root=")]
     [InlineData("more than once", "--data-root", "{0}", "--data-root={0}")]
+    [InlineData("'EasiSlides' is not an app", "--data-root", "{0}", "--app", "EasiSlides")]
     public async Task ABadArgumentStopsTheServerBeforeItStarts(string message, params string[] args)
     {
         using var folder = new TempFolder();
@@ -136,7 +270,7 @@ public class ServerProcessTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         using var folder = new TempFolder();
         folder.File(@"Admin\WorshipLists\Json\a.json", """{ "version": 2, "items": [ { "itemId": "T1", "title": "C:\\x.txt", "folder": "", "formatData": "" } ] }""");
-        using var process = equalsForm ? Start("--data-root=" + folder.Path) : Start("--data-root", folder.Path);
+        using var process = equalsForm ? Start("--data-root=" + folder.Path, "--app=Axicultus") : Start("--data-root", folder.Path);
         process.ErrorDataReceived += (_, _) => { };
         process.BeginErrorReadLine();
         bool exited = false;
@@ -153,7 +287,9 @@ public class ServerProcessTests(Xunit.Abstractions.ITestOutputHelper output)
                 return reply;
             }
 
-            Send("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""");
+            var hello = Send("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""");
+            // The instructions name the folder whose lists this server changes: a PC with both apps has a server for each.
+            Assert.Contains($"the working folder {folder.Path}", hello["result"]!["instructions"]!.GetValue<string>());
             Send("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
             var tools = Send("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""")["result"]!["tools"]!.AsArray();
             string[] reading = ["backups", "bible_lookup", "hwp_read", "library_find", "pptx_pictures", "pptx_read", "pptx_render", "recipe_get", "score_deck_get", "score_read", "service_list_get", "service_lists", "text_read"];

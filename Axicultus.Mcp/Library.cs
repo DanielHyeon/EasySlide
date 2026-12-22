@@ -59,7 +59,7 @@ public static class Library
         catch (SQLiteException ex)
         {
             songs = [];
-            missing.Add($"The song database {ProductStorage.SongDatabase(root.Path)} cannot be read: {ex.Message}");
+            missing.Add($"The song database {root.SongDatabase()} cannot be read: {ex.Message}");
         }
         return new(query, files, songs, missing);
     }
@@ -84,9 +84,9 @@ public static class Library
                         "The working folder was given with --data-root, so only its own settings are used, not this PC's.");
             return null;
         }
-        // The PowerPoint tab's folders (Axicultuss): <working folder>\Powerpoint and the source folder chosen in Options.
-        // A folder of that name is one of them, inside one of them, or next to the chosen one.
-        string? chosen = DataRoot.AppSetting("options", "PowerPointSourceFolder");
+        // The PowerPoint tab's folders in the served app: <working folder>\Powerpoint and the source folder chosen in its
+        // options. A folder of that name is one of them, inside one of them, or next to the chosen one.
+        string? chosen = root.PowerPointSourceFolder();
         var places = new[] { Path.Combine(root.Path, "Powerpoint"), chosen }.Where(p => !string.IsNullOrWhiteSpace(p) && Path.IsPathFullyQualified(p))
             .Select(p => Path.TrimEndingDirectorySeparator(p!)).ToList();
         var candidates = places.SelectMany(p => new[] { p, Path.Combine(p, name) })
@@ -131,7 +131,7 @@ public static class Library
     /// <summary>Every song of the song database with its lyrics; none without a database.</summary>
     internal static IReadOnlyList<(string Title, string Lyrics)> Lyrics(DataRoot root)
     {
-        string database = ProductStorage.SongDatabase(root.Path);
+        string database = root.SongDatabase();
         var songs = new List<(string, string)>();
         if (!File.Exists(database)) return songs;
         using var connection = SqliteReadOnly.Open(database);
@@ -144,7 +144,7 @@ public static class Library
 
     private static List<LibrarySong> FindSongs(DataRoot root, string query, bool byNumber)
     {
-        string database = ProductStorage.SongDatabase(root.Path);
+        string database = root.SongDatabase();
         if (!File.Exists(database)) return [];
         using var connection = SqliteReadOnly.Open(database);
         using var command = connection.CreateCommand();

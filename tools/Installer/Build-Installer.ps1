@@ -1,4 +1,7 @@
-﻿# Builds artifacts\installer\Axicultus-Setup-<yyyyMMdd>-<commit>.exe (SetupStub.cs with the files appended) and 설치방법.txt beside it.
+﻿# Builds one Setup exe an app (a112): artifacts\installer\Axicultuss-Setup-<yyyyMMdd>-<commit>.exe and
+# Axicultus-Setup-<yyyyMMdd>-<commit>.exe (SetupStub.cs with the files appended), and 설치방법.txt beside them. Each holds
+# its app with that app's base data and settings, and all the rest (runtimes, models, engines, fonts, the preparation
+# server with its recipes and data). Up to 4de1115d one exe named Axicultus-Setup-... held both apps.
 # Runs on the dev PC under pwsh 7. Packs the existing Release outputs as they are (framework-dependent, no rebuild).
 param([switch]$AllowDirty)
 $ErrorActionPreference = 'Stop'
@@ -17,7 +20,6 @@ $commitTime = [DateTimeOffset]::FromUnixTimeSeconds([long](git -C $repo log -1 -
 $problems = @()
 if (-not $clean) { $problems += "the working tree differs from HEAD:`n  $($dirty -join "`n  ")" }
 $date = Get-Date -Format 'yyyyMMdd'
-$name = "Axicultus-Setup-$date-$commit"
 $apps = [ordered]@{
     'Axicultuss' = Join-Path $repo 'Axicultuss\bin\Release\net11.0-windows7.0'
     'Axicultus'  = Join-Path $repo 'Axicultus\bin\Release\net11.0-windows7.0'
@@ -185,6 +187,10 @@ foreach ($app in $installed.Keys) {
 # The rest of Admin\Mcp (backup, scores, library, log) is this PC's history and stays out.
 $mcpFrom = Join-Path $installed['Axicultuss'] 'Admin\Mcp'
 foreach ($need in 'backgrounds', 'service-prep.json') { if (-not (Test-Path -LiteralPath (Join-Path $mcpFrom $need))) { throw "$mcpFrom\$need is missing: the preparation server's data for a new PC" } }
+# (a112) service-prep.json goes into both exes as it is, so it must not name a folder of one app's install
+# (ocrFolder, scoreBackgroundFolder and homrFolder may): a PC set up with the other exe alone has no such folder.
+$ownPath = [regex]::Match([IO.File]::ReadAllText((Join-Path $mcpFrom 'service-prep.json')), '[A-Za-z]:(\\\\|/)(Axicultuss?|EasiSlides)\b', 'IgnoreCase')
+if ($ownPath.Success) { throw "$mcpFrom\service-prep.json names a folder under $($ownPath.Value -replace '\\\\', '\'), which is this PC's own: a new PC would be sent to a folder it does not have. Take that setting out (the server finds the apps' own folders without it) and build again" }
 robocopy (Join-Path $mcpFrom 'backgrounds') (Join-Path $pkg 'mcpdata\backgrounds') /E /XF *.log *.part /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "copy of $mcpFrom\backgrounds failed (robocopy $LASTEXITCODE)" }
 Copy-Item -LiteralPath (Join-Path $mcpFrom 'service-prep.json') -Destination (Join-Path $pkg 'mcpdata')
@@ -203,11 +209,12 @@ foreach ($app in $apps.Keys) {
         if (-not (Test-Path -LiteralPath (Join-Path $to $f.Name))) { Copy-Item -LiteralPath $f.FullName -Destination $to }
     }
 }
-# Settings: paths into the install folders become {{AXICULTUSS}} / {{AXICULTUS}} (Install.ps1 writes the target there);
-# other paths (D:\예배자료, OneDrive) are left out so the app's default applies where they do not exist. Left out too:
-# what is this PC's own (the install ID, the OBS password, window places, recent lists, caches, recovery, backups).
-function ConvertTo-SeedPath([string]$value, [string]$easiSlidesToken) {
-    foreach ($p in @(@('C:\Axicultuss', '{{AXICULTUSS}}'), @('C:\Axicultus', '{{AXICULTUS}}'), @('C:\EasiSlides', $easiSlidesToken))) {
+# Settings: paths into the app's own install folder become {{AXICULTUSS}} / {{AXICULTUS}} (Install.ps1 writes the target
+# there); other paths (D:\예배자료, OneDrive, and since a112 the other app's folder, which the app's exe does not install)
+# are left out so the app's default applies where they do not exist. Left out too: what is this PC's own (the install
+# ID, the OBS password, window places, recent lists, caches, recovery, backups).
+function ConvertTo-SeedPath([string]$value, [string]$token) {
+    foreach ($p in @(@($installed[$token.Trim('{', '}')], $token), @('C:\EasiSlides', $token))) {
         if ($value.Equals($p[0], [StringComparison]::OrdinalIgnoreCase) -or $value.StartsWith($p[0] + '\', [StringComparison]::OrdinalIgnoreCase)) {
             return $p[1] + $value.Substring($p[0].Length)
         }
@@ -243,6 +250,14 @@ foreach ($app in $apps.Keys) {
         $node = [Text.Json.Nodes.JsonNode]::Parse([IO.File]::ReadAllText((Join-Path $from $seedName)))
         if ($node -is [Text.Json.Nodes.JsonObject]) { Convert-SeedNode $node "{{$($app.ToUpperInvariant())}}" }
         if ($seedName -eq 'settings.json' -and $node['config'] -is [Text.Json.Nodes.JsonObject]) { [void]$node['config'].Remove('ID') } # (Axicultuss makes its own)
+        if ($seedName -eq 'settings.json') {
+            # Install.ps1 puts the base data and the server's recipes into the install folder of a PC that gets these
+            # settings (Get-WorkFolder), so they must name that folder as the working folder.
+            $work = ''
+            if ($app -eq 'Axicultuss') { if ($node['config'] -is [Text.Json.Nodes.JsonObject] -and $node['config']['root_directory'] -is [Text.Json.Nodes.JsonObject]) { $work = "$($node['config']['root_directory']['value'])" } }
+            elseif ($node['General'] -is [Text.Json.Nodes.JsonObject]) { $work = "$($node['General']['WorkingFolder'])" }
+            if ($work.TrimEnd('\') -ne "{{$($app.ToUpperInvariant())}}") { throw "the settings of $app on this PC do not name its install folder $($installed[$app]) as the working folder ('$work' after the paths were made the install folder's): a new PC would get its recipes and base data beside the folder the app works in" }
+        }
         if ($seedName -eq 'obs.json' -and $node.ContainsKey('Secret')) { $node['Secret'] = [Text.Json.Nodes.JsonValue]::Create('') }
         $text = $node.ToJsonString($jsonOut)
         $left = [regex]::Match($text, '[A-Za-z]:\\\\(Axicultuss?|EasiSlides)\b', 'IgnoreCase')
@@ -252,40 +267,59 @@ foreach ($app in $apps.Keys) {
 }
 Write-Host "base data: $(@(Get-ChildItem -LiteralPath (Join-Path $pkg 'basedata') -Recurse -File).Count) files ($([math]::Round((Get-ChildItem -LiteralPath (Join-Path $pkg 'basedata') -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)) MB); settings: $(@(Get-ChildItem -LiteralPath (Join-Path $pkg 'baseprofile') -Recurse -File -Force).Count) files"
 
-$lines = [Collections.Generic.List[string]]::new()
-$lines.Add('# Axicultus setup package manifest: kind<TAB>...; file<TAB>sha256<TAB>size<TAB>relative path')
-$lines.Add("info`tcommit`t$commit")
-$lines.Add("info`tclean`t$clean")
-$lines.Add("info`tallowDirty`t$([bool]$AllowDirty)")
-$lines.Add("info`tbuilt`t$(Get-Date -Format 'yyyy-MM-dd HH:mm')")
-foreach ($r in $runtimes) { foreach ($fw in $r.Frameworks) { $lines.Add("runtime`t$fw`truntimes\$([IO.Path]::GetFileName($r.Path))") } }
-foreach ($f in Get-ChildItem -LiteralPath $pkg -Recurse -File | Sort-Object FullName) {
-    $lines.Add("file`t$((Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash)`t$($f.Length)`t$($f.FullName.Substring($pkg.Length + 1))")
-}
-[IO.File]::WriteAllLines((Join-Path $pkg 'manifest.txt'), $lines, [Text.UTF8Encoding]::new($false))
-
-# ---- The exe: SetupStub.cs with three files appended (New-SetupExe.ps1); Install.ps1 expands package.zip itself.
-$stage = Join-Path $workDir 'stage'
-[void][IO.Directory]::CreateDirectory($stage)
-[IO.Compression.ZipFile]::CreateFromDirectory($pkg, (Join-Path $stage 'package.zip'), [IO.Compression.CompressionLevel]::Optimal, $false)
-Write-Host "package.zip: $([math]::Round((Get-Item -LiteralPath (Join-Path $stage 'package.zip')).Length / 1MB)) MB"
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install.ps1') -Destination $stage
-[IO.File]::WriteAllText((Join-Path $stage 'Setup.cmd'), ((Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Setup.cmd') -Raw) -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
-
-$exe = Join-Path $outDir "$name.exe"
-if (Test-Path -LiteralPath $exe) { Remove-Item -LiteralPath $exe }
+# ---- One exe an app (a112): the package folder holds both apps' parts; while one app is packed, the other's program,
+# base data and settings stand aside. The exe: SetupStub.cs with three files appended (New-SetupExe.ps1); Install.ps1
+# expands package.zip itself and installs the apps it finds there.
 # (not IExpress: its cabinet stopped near 250 MB and left the rest of a 906 MB package.zip out, 2026-12-22)
-$packSw = [Diagnostics.Stopwatch]::StartNew()
-& (Join-Path $PSScriptRoot 'New-SetupExe.ps1') -Dir $stage -Files 'Setup.cmd', 'Install.ps1', 'package.zip' -Out $exe
+$aside = Join-Path $workDir 'aside'
+$report = foreach ($app in $apps.Keys) {
+    $appSw = [Diagnostics.Stopwatch]::StartNew()
+    $others = @($apps.Keys | Where-Object { $_ -ne $app } | ForEach-Object { "payload\$_", "basedata\$_", "baseprofile\$_" } | Where-Object { Test-Path -LiteralPath (Join-Path $pkg $_) })
+    foreach ($o in $others) {
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent (Join-Path $aside $o)))
+        Move-Item -LiteralPath (Join-Path $pkg $o) -Destination (Join-Path $aside $o)
+    }
+    $lines = [Collections.Generic.List[string]]::new()
+    $lines.Add('# Axicultus setup package manifest: kind<TAB>...; file<TAB>sha256<TAB>size<TAB>relative path')
+    $lines.Add("info`tcommit`t$commit")
+    $lines.Add("info`tclean`t$clean")
+    $lines.Add("info`tallowDirty`t$([bool]$AllowDirty)")
+    $lines.Add("info`tbuilt`t$(Get-Date -Format 'yyyy-MM-dd HH:mm')")
+    foreach ($r in $runtimes) { foreach ($fw in $r.Frameworks) { $lines.Add("runtime`t$fw`truntimes\$([IO.Path]::GetFileName($r.Path))") } }
+    foreach ($f in Get-ChildItem -LiteralPath $pkg -Recurse -File | Sort-Object FullName) {
+        $lines.Add("file`t$((Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash)`t$($f.Length)`t$($f.FullName.Substring($pkg.Length + 1))")
+    }
+    $left = @($lines | Where-Object { $_ -match "^file\t.*\t(payload|basedata|baseprofile)\\(?!$app\\)" })
+    if ($left.Count) { throw "the package of $app still holds another app's files: $($left[0])" }
+    [IO.File]::WriteAllLines((Join-Path $pkg 'manifest.txt'), $lines, [Text.UTF8Encoding]::new($false))
+
+    $stage = Join-Path $workDir "stage-$app"
+    [void][IO.Directory]::CreateDirectory($stage)
+    [IO.Compression.ZipFile]::CreateFromDirectory($pkg, (Join-Path $stage 'package.zip'), [IO.Compression.CompressionLevel]::Optimal, $false)
+    $zipSize = (Get-Item -LiteralPath (Join-Path $stage 'package.zip')).Length
+    Write-Host "$app package.zip: $([math]::Round($zipSize / 1MB)) MB"
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install.ps1') -Destination $stage
+    [IO.File]::WriteAllText((Join-Path $stage 'Setup.cmd'), ((Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Setup.cmd') -Raw) -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
+
+    $exe = Join-Path $outDir "$app-Setup-$date-$commit.exe"
+    if (Test-Path -LiteralPath $exe) { Remove-Item -LiteralPath $exe }
+    & (Join-Path $PSScriptRoot 'New-SetupExe.ps1') -Dir $stage -Files 'Setup.cmd', 'Install.ps1', 'package.zip' -Out $exe | Out-Host
+    Remove-Item -LiteralPath $stage -Recurse -Force
+    Remove-Item -LiteralPath (Join-Path $pkg 'manifest.txt')
+    foreach ($o in $others) { Move-Item -LiteralPath (Join-Path $aside $o) -Destination (Join-Path $pkg $o) }
+
+    $item = Get-Item -LiteralPath $exe
+    ''
+    "exe:     $exe"
+    "size:    $($item.Length) bytes ($([math]::Round($item.Length / 1MB, 1)) MB); inner package.zip $([math]::Round($zipSize / 1MB, 1)) MB"
+    "sha256:  $((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash)"
+    "holds:   $app; payload files $(@($lines | Where-Object { $_ -match "^file\t.*\tpayload\\" }).Count), runtime installers $($runtimes.Count), model files $(@($lines | Where-Object { $_ -match "^file\t.*\tmodels\\" }).Count), server files $(@($lines | Where-Object { $_ -match "^file\t.*\tmcpserver\\" }).Count) (packed in $([math]::Round($appSw.Elapsed.TotalSeconds)) s)"
+}
 
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '설치방법.txt'), (Join-Path $repo 'docs\MCP_연결_방법.md') -Destination $outDir -Force
-$zipSize = (Get-Item -LiteralPath (Join-Path $stage 'package.zip')).Length
 Remove-Item -LiteralPath $workDir -Recurse -Force
 
-$item = Get-Item -LiteralPath $exe
+$report
 ''
-"exe:     $exe"
-"size:    $($item.Length) bytes ($([math]::Round($item.Length / 1MB, 1)) MB); inner package.zip $([math]::Round($zipSize / 1MB, 1)) MB"
-"sha256:  $((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash)"
-"commit:  $commit (tree clean: $clean); payload files $(@($lines | Where-Object { $_ -match "^file\t.*\tpayload\\" }).Count), runtime installers $($runtimes.Count), model files $(@($lines | Where-Object { $_ -match "^file\t.*\tmodels\\" }).Count)"
-"built in $([math]::Round($sw.Elapsed.TotalSeconds)) s (exe $([math]::Round($packSw.Elapsed.TotalSeconds)) s)"
+"commit:  $commit (tree clean: $clean)"
+"built in $([math]::Round($sw.Elapsed.TotalSeconds)) s"

@@ -374,6 +374,44 @@ public class BackupTests
         Assert.Matches("^[0-9a-f]{8}$", second.TextWrite(heading, "새 글").Job);
         Assert.Equal("새 글", File.ReadAllText(heading));
     }
+
+    // One server for each app (a112): two working folders, so two write locks, and both recipes may list the same
+    // file. While one server's tool has the file, the other waits a moment and then refuses.
+    [Fact]
+    public async Task TwoServersOnDifferentFoldersDoNotChangeOneFileAtOnce()
+    {
+        using var root = new WriteRoot();
+        using var elsewhere = new WriteRoot();
+        string heading = root.Folder.File(@"주일예배\■예배찬송.txt", "『찬송』");
+        root.Recipe(heading);
+        elsewhere.Recipe(heading);
+        var second = new WriteTools(elsewhere.Root, new JobStore(elsewhere.Root, () => false, TimeSpan.FromMilliseconds(200)), new ShrinkRefitUnavailable());
+
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var first = Task.Factory.StartNew(() => root.Jobs.Run("text_write", null, heading, () =>
+        {
+            root.Jobs.Editable(heading);
+            held.Set();
+            release.Wait();
+            return 0;
+        }), TaskCreationOptions.LongRunning);
+        try
+        {
+            Assert.True(held.Wait(TimeSpan.FromSeconds(30)));
+            Assert.Contains($"is changing '{heading}' now", Assert.Throws<McpException>(() => second.TextWrite(heading, "새 글")).Message);
+            Assert.Equal("『찬송』", File.ReadAllText(heading));
+            Assert.False(Directory.Exists(elsewhere.Mcp + @"\backup"));
+        }
+        finally
+        {
+            release.Set();
+            await first;
+        }
+        // The first tool has ended: the file is free again.
+        Assert.Matches("^[0-9a-f]{8}$", second.TextWrite(heading, "새 글").Job);
+        Assert.Equal("새 글", File.ReadAllText(heading));
+    }
 }
 
 public class OnAirMarkTests

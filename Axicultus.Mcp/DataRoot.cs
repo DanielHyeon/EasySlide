@@ -5,14 +5,24 @@ using ModelContextProtocol;
 
 namespace Axicultus.Mcp;
 
-/// <summary>The working folder both apps share, and the server's own files under it (Admin\Mcp).
+/// <summary>The working folder of the app the server serves, and the server's own files under it (Admin\Mcp).
 /// <paramref name="machineSettings"/>: the folder was not given with --data-root, so what its settings file leaves open
-/// may come from this PC's Axicultuss settings. With --data-root only that folder's settings count, so a rehearsal copy
-/// never points at the real library folders.</summary>
-public sealed class DataRoot(string path, bool machineSettings = false)
+/// may come from this PC's settings of that app. With --data-root only that folder's settings count, so a rehearsal copy
+/// never points at the real library folders. <paramref name="app"/>: <see cref="WinForms"/> or <see cref="Wpf"/> (--app).</summary>
+public sealed class DataRoot(string path, bool machineSettings = false, string app = DataRoot.WinForms)
 {
+    /// <summary>The two apps by their names; each keeps its own settings and its own working folder.</summary>
+    public const string WinForms = "Axicultuss", Wpf = "Axicultus";
+
     public string Path { get; } = System.IO.Path.GetFullPath(path);
     public bool MachineSettings { get; } = machineSettings;
+    public string App { get; } = app;
+
+    /// <summary>The WPF app's settings file (another one in tests).</summary>
+    internal string WpfSettingsFile { get; init; } = DefaultWpfSettingsFile;
+
+    private static string DefaultWpfSettingsFile => System.IO.Path.Combine(
+        ProductStorage.WpfProfileDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)), "settings.json");
 
     /// <summary>The most an HWP section, an HWPX entry or a pptx part may inflate to.</summary>
     public const long InflateLimit = 64L * 1024 * 1024;
@@ -22,39 +32,120 @@ public sealed class DataRoot(string path, bool machineSettings = false)
     public string RecipesFolder => System.IO.Path.Combine(Path, "Admin", "Mcp", "recipes");
 
     /// <summary>
-    /// The folder from <c>--data-root</c>; otherwise the one Axicultuss saved, read the way it reads it (Gf.InitAxicultusDir
-    /// through RegUtil): the settings file (AXICULTUSS_SETTINGS_FILE or %APPDATA%\Axicultuss\settings.json), "config" /
-    /// "root_directory"; with no settings file, the registry the app imports it from; otherwise the app's default folder.
+    /// The folder from <c>--data-root</c>; otherwise the one the app of <c>--app</c> saved. Axicultuss (the default), read
+    /// the way it reads it (Gf.InitAxicultusDir through RegUtil): the settings file (AXICULTUSS_SETTINGS_FILE or
+    /// %APPDATA%\Axicultuss\settings.json), "config" / "root_directory"; with no settings file, the registry the app
+    /// imports it from; otherwise the app's default folder. Axicultus: <see cref="WpfWorkingFolder"/>.
     /// </summary>
     public static string Resolve(string[] args)
     {
-        if (DataRootArgument(args) is { } given) return given;
-        string? saved = AppSetting("config", "root_directory");
-        return string.IsNullOrEmpty(saved) ? ProductStorage.WinFormsWorkingDirectory(@"C:\") : saved;
+        var (given, named) = Parse(args);
+        if (given is not null) return given;
+        if (named == Wpf)
+            return WpfWorkingFolder(DefaultWpfSettingsFile, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"C:\",
+                File.Exists(DefaultWpfSettingsFile) ? null : AppSetting("config", "root_directory"));
+        return WinFormsWorkingFolder(AppSetting("config", "root_directory"), @"C:\", named is not null, DefaultWpfSettingsFile);
     }
 
-    /// <summary>The folder of <c>--data-root &lt;folder&gt;</c> or <c>--data-root=&lt;folder&gt;</c>, or null when the option is
-    /// not given. Anything else (another argument, a missing folder, the option twice) is an ArgumentException: a mistyped
-    /// option must not quietly serve the real working folder.</summary>
-    public static string? DataRootArgument(string[] args)
+    /// <summary>Axicultuss' working folder: the one it saved, else its default on the drive (C:\Axicultuss, or the folder
+    /// of an earlier install when that one is missing). Not that earlier folder when --app is not given and the WPF app
+    /// is on the PC (its settings file, or its exe in that folder): C:\Axicultus is then the WPF app's own, and serving it
+    /// as Axicultuss' would be a guess that changes when Axicultuss is installed.</summary>
+    internal static string WinFormsWorkingFolder(string? saved, string drive, bool named, string wpfSettingsFile)
     {
-        const string option = "--data-root";
-        string? folder = null;
+        if (!string.IsNullOrEmpty(saved)) return saved;
+        string usual = ProductStorage.WinFormsWorkingDirectory(drive);
+        bool own = usual.Equals(ProductStorage.WinFormsProfileDirectory(drive), StringComparison.OrdinalIgnoreCase);
+        if (!named && !own && (File.Exists(wpfSettingsFile) || File.Exists(System.IO.Path.Combine(usual, Wpf + ".exe"))))
+            throw new ArgumentException($"{WinForms} has saved no working folder on this PC and {ProductStorage.WinFormsProfileDirectory(drive)} is not there, " +
+                                        $"but {Wpf} is here. Say which app's service lists to serve: --app {Wpf} (or --app {WinForms}, or --data-root <folder>).");
+        return usual;
+    }
+
+    /// <summary>The WPF app's working folder as its SettingsService gives it: General.WorkingFolder of its settings file;
+    /// while that is not saved or is the default (Axicultus under Documents) and the folder on the drive (C:\Axicultus, or
+    /// C:\EasiSlides) is there, that one (ApplyLegacyWorkingFolderFallback; compared as its PathsEqual: full paths, case
+    /// ignored, nothing trimmed off the end). Without a settings file the app has not started yet: its first start takes
+    /// over an earlier profile's file (WpfProfileUpgrade) or the working folder Axicultuss saved, when that folder is there
+    /// (<paramref name="winFormsRoot"/>; LegacySettingsBootstrap), so which folder it will use is not known: refused.</summary>
+    internal static string WpfWorkingFolder(string settingsFile, string documents, string drive, string? winFormsRoot = null)
+    {
+        string usual = ProductStorage.WorkingDirectory(documents), onDrive = ProductStorage.WorkingDirectory(drive);
+        string? saved = null;
+        if (File.Exists(settingsFile))
+        {
+            // The app does not use a file of another settings version: it starts from its defaults (SettingsService).
+            var version = JsonNode.Parse(ReadJson(settingsFile), new JsonNodeOptions { PropertyNameCaseInsensitive = true })?["SchemaVersion"];
+            if (version is not null && version.ToJsonString() != "1")
+                throw new InvalidOperationException($"{settingsFile} has SchemaVersion {version.ToJsonString()}, which {Wpf} does not use: the app works from its defaults " +
+                                                    "and writes them over this file. Start the server again after that (or give --data-root <folder>).");
+            saved = WpfSetting(settingsFile, "General", "WorkingFolder");
+        }
+        else
+        {
+            string appData = System.IO.Path.GetDirectoryName(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(settingsFile))!)!;
+            if (Directory.Exists(winFormsRoot) || new[] { "AxicultusNext", "EasiSlidesNext" }.Any(earlier => File.Exists(System.IO.Path.Combine(appData, earlier, "settings.json"))))
+                throw new InvalidOperationException($"{Wpf} has not started on this PC yet ({settingsFile} is not there), and on its first start it takes over earlier settings, " +
+                                                    $"the working folder with them. Start {Wpf} once and close it, then start the server again (or give --data-root <folder>).");
+        }
+        saved = string.IsNullOrWhiteSpace(saved) ? usual : saved.Trim();
+        bool isUsual = System.IO.Path.GetFullPath(saved).Equals(System.IO.Path.GetFullPath(usual), StringComparison.OrdinalIgnoreCase);
+        return Directory.Exists(onDrive) && isUsual ? onDrive : saved;
+    }
+
+    /// <summary>A string of the WPF app's settings file (plain values under a section); null when it is not there.</summary>
+    internal static string? WpfSetting(string file, string section, string name) =>
+        JsonNode.Parse(ReadJson(file), new JsonNodeOptions { PropertyNameCaseInsensitive = true })?[section]?[name] is JsonValue v && v.TryGetValue(out string? text) ? text : null;
+
+    /// <summary>The PowerPoint source folder chosen in the served app's options; null or empty when none is.</summary>
+    public string? PowerPointSourceFolder() => App == Wpf
+        ? File.Exists(WpfSettingsFile) ? WpfSetting(WpfSettingsFile, "PowerPoint", "SourceFolder") : null
+        : AppSetting("options", "PowerPointSourceFolder");
+
+    /// <summary>The served app's song database, so a song id means the same song to the server and to the app. The WPF
+    /// app shows a list's songs from the database chosen in its settings (Data.AdminDatabasePath) while that file is
+    /// there, else from the working folder's own (MainViewModel.ResolveSongDetailDatabasePath). With --data-root only the
+    /// folder's own counts.</summary>
+    public string SongDatabase()
+    {
+        string? chosen = App == Wpf && MachineSettings && File.Exists(WpfSettingsFile) ? WpfSetting(WpfSettingsFile, "Data", "AdminDatabasePath") : null;
+        return !string.IsNullOrWhiteSpace(chosen) && System.IO.Path.IsPathFullyQualified(chosen) && File.Exists(chosen)
+            ? System.IO.Path.GetFullPath(chosen) : ProductStorage.SongDatabase(Path);
+    }
+
+    /// <summary>The folder of <c>--data-root</c>, or null when the option is not given (see <see cref="Arguments"/>).</summary>
+    public static string? DataRootArgument(string[] args) => Arguments(args).Folder;
+
+    /// <summary>The server's options, each as <c>--name value</c> or <c>--name=value</c>: <c>--data-root &lt;folder&gt;</c>
+    /// (Folder is null without it) and <c>--app &lt;Axicultuss|Axicultus&gt;</c> (Axicultuss without it). Anything else
+    /// (another argument, a missing value, an option twice) is an ArgumentException: a mistyped option must not quietly
+    /// serve the real working folder, or another app's.</summary>
+    public static (string? Folder, string App) Arguments(string[] args)
+    {
+        var (folder, app) = Parse(args);
+        return (folder, app ?? WinForms);
+    }
+
+    // (App is null when --app is not given)
+    private static (string? Folder, string? App) Parse(string[] args)
+    {
+        const string rootOption = "--data-root", appOption = "--app";
+        string? folder = null, app = null;
         for (int i = 0; i < args.Length; i++)
         {
-            string value;
-            if (args[i] == option)
-                value = i + 1 < args.Length ? args[++i] : "";
-            else if (args[i].StartsWith(option + "=", StringComparison.Ordinal))
-                value = args[i][(option.Length + 1)..];
-            else
-                throw new ArgumentException($"Unknown argument '{args[i]}'. The only argument is {option} <folder> (or {option}=<folder>).");
-            if (folder is not null) throw new ArgumentException($"{option} is given more than once.");
+            string option = args[i].Split('=', 2)[0];
+            if (option is not (rootOption or appOption))
+                throw new ArgumentException($"Unknown argument '{args[i]}'. The arguments are {rootOption} <folder> and {appOption} <{WinForms}|{Wpf}> (or {rootOption}=<folder>, {appOption}=<name>).");
+            string value = args[i].Length > option.Length ? args[i][(option.Length + 1)..] : i + 1 < args.Length ? args[++i] : "";
+            if ((option == appOption ? app : folder) is not null) throw new ArgumentException($"{option} is given more than once.");
             if (string.IsNullOrWhiteSpace(value) || value.StartsWith("--", StringComparison.Ordinal))
-                throw new ArgumentException($"{option} needs a folder.");
-            folder = value;
+                throw new ArgumentException(option == appOption ? $"{option} needs an app name ({WinForms} or {Wpf})." : $"{option} needs a folder.");
+            if (option == appOption)
+                app = new[] { WinForms, Wpf }.FirstOrDefault(name => name.Equals(value, StringComparison.OrdinalIgnoreCase))
+                      ?? throw new ArgumentException($"'{value}' is not an app: {appOption} takes {WinForms} or {Wpf}.");
+            else folder = value;
         }
-        return folder;
+        return (folder, app);
     }
 
     /// <summary>A string setting of Axicultuss, read as RegUtil reads it: its settings file, or with no settings file the
