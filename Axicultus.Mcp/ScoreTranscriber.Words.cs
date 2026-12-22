@@ -161,17 +161,17 @@ internal static partial class ScoreTranscriber
     // Whether the song's words are in verses (or a verse and a refrain), or are as many as those printed. The song database
     // has many praise songs as they are sung: every verse and repeat one after another, which the picture has once, or one
     // under the other. (Words fewer than the letters read have a phrase once that the picture prints twice. Words more
-    // than the letters read are as printed still when the notes can take them: the OCR read too few, and it is said.
-    // shortcut: words as sung that the notes can take, a quarter of the notes having no syllable, as in an interlude, are
-    // taken as printed too; in the 11 such sheets measured the notes were at most 5 % more than the letters read,
-    // 2026-12-22. Count the notes with a syllable printed under them when a sheet shows it.)
-    internal static bool AsPrinted(SongLyrics lyrics, IReadOnlyList<LyricRow> rows, int notes, List<string> doubts)
+    // than the letters read are as printed still when the lines have room for them: the OCR read too few, and it is
+    // said. shortcut: room is counted in notes, so words as sung pass too where a quarter of those notes has no syllable,
+    // as in an interlude over the next staff's chord symbols; in the 11 such sheets measured the notes were at most 5 %
+    // more than the letters read, 2026-12-22. Tell rows of syllables from other print when a sheet shows it.)
+    internal static bool AsPrinted(SongLyrics lyrics, IReadOnlyList<LyricRow> rows, int room, List<string> doubts)
     {
         if (lyrics.Verses.Count > 1) return true;
         if (rows.GroupBy(r => r.Line).Any(g => g.Count() > 1)) return false;
         if (lyrics.Refrain.Count > 0) return true;
         int song = lyrics.Verses[0].Count, read = rows.Sum(r => r.Read.Length);
-        if (song < 0.9 * read || song >= 1.3 * read && song > 1.05 * notes) return false;
+        if (song < 0.9 * read || song >= 1.3 * read && song > 1.05 * room) return false;
         if (song >= 1.3 * read) doubts.Add($"{read} of the song's {song} syllables were read under the staffs: the others are written from the song's words; look at them");
         return true;
     }

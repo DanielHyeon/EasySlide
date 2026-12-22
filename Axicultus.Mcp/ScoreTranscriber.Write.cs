@@ -40,8 +40,9 @@ internal static partial class ScoreTranscriber
     /// often reads a flat as a stroke or not at all: <paramref name="letter"/> says whether the symbol is only one letter
     /// wide, <paramref name="key"/> is the key signature (a minus: flats). A root the key signature alters and the OCR
     /// read without its sign gets it: from a copy that has it, from a symbol wider than its letters, or, in a key with
-    /// flats, from the key alone; that last one is added to <paramref name="guessed"/>.</summary>
-    internal static List<ReadChord> Chords(string text, bool letter, int key, int line, double x, double width, List<ReadChord>? guessed = null, int copies = 3)
+    /// flats, from the key alone; that last one is added to <paramref name="guessed"/>. <paramref name="raised"/>: a small
+    /// raised sign that was not read stands beside the letter, and makes the symbol wide.</summary>
+    internal static List<ReadChord> Chords(string text, bool letter, int key, int line, double x, double width, List<ReadChord>? guessed = null, int copies = 3, bool raised = false)
     {
         bool flats = key < 0;
         // (the number of an ending before the symbol, as 1.A, is none of its letters)
@@ -51,9 +52,12 @@ internal static partial class ScoreTranscriber
         text = Slash().Replace(SureBassStroke().Replace(text, "/"), "/");
         string clean = string.Concat(text.Where(c => char.IsLetterOrDigit(c) || c is '&' or '#' or '♯' or '*' or '‡' or '♭' or '/' or '|')).Replace('♯', '#').Replace('*', '#').Replace('‡', '#').Replace('Z', '7').Replace('c', 'C');
         clean = Regex.Replace(clean, clean.StartsWith('T') ? "[rΓㄱ그T]+(?=[A-G])" : "[rΓㄱ그]+(?=[A-G])", "");   // (the corner of a bracket)
-        // (not in a key with flats, whose chords take no sharp; a capital only in a key with sharps: elsewhere FAm is an F
+        // (among flats it is a flat, a guess that is said: no sheet measured has one there, 2026-12-22; only before an m or
+        // 7 as read, an n or y being an m after a sharp alone. A capital only in a key with sharps: elsewhere FAm is an F
         // and an Am in one picture)
-        if (key >= 0) clean = SignRead().Replace(clean, "#");
+        string unsigned = clean;
+        clean = SignRead().Replace(clean, m => !flats ? "#" : unsigned[m.Index + m.Length] is 'm' or '7' ? "b" : m.Value);
+        bool flatGuessed = flats && clean != unsigned;
         if (key > 0) clean = SignReadCapital().Replace(clean, "#");
         clean = MinorRead().Replace(clean, m => m.Groups[1].Success ? "m7" : "m");
         clean = Regex.Replace(clean, "(?<=[A-G][#b]?)dl?m", "dim");
@@ -94,7 +98,9 @@ internal static partial class ScoreTranscriber
         {
             string root = m.Groups[1].Value + m.Groups[2].Value, kind = m.Groups[3].Value;
             if (flats && kind == "6" && root.Length == 1) (root, kind) = (root + "b", "");
-            if (flats && !letter && chords.Count == 1 && kind == "" && !m.Groups[4].Success && root is "A" or "B" or "D" or "E" or "G") root += "b";
+            // (a wide letter among flats has its flat; where an unread raised sign makes it wide, only if a copy was read with it)
+            if (flats && !letter && chords.Count == 1 && kind == "" && !m.Groups[4].Success && root is "A" or "B" or "D" or "E" or "G"
+                && (!raised || found.Any(f => f.Groups[1].Value == root && f.Groups[2].Value == "b"))) root += "b";
             // (the chords on the leading note of a minor key are diminished: no sign of the key for them)
             string sign = key < 0 && "BEADGCF"[..Math.Min(7, -key)].Contains(root[0]) ? "b" : key > 0 && "FCGDAEB"[..Math.Min(7, key)].Contains(root[0]) ? "#" : "";
             if (root.Length == 1 && sign != "" && !kind.StartsWith("dim", StringComparison.Ordinal))
@@ -106,6 +112,7 @@ internal static partial class ScoreTranscriber
                     || (key > 0 && kind.StartsWith('m') && !kind.StartsWith("maj", StringComparison.Ordinal))) root += sign;
                 else if (flats) { root += sign; guessed?.Add(new(root, kind, null, line, x)); }
             }
+            else if (flatGuessed && root.EndsWith('b')) guessed?.Add(new(root, kind, null, line, x));
             string bass = m.Groups[4].Value;
             // (the third of a major chord in the bass: the OCR lost its small sharp)
             if (!kind.StartsWith('m') && root + bass is "AC" or "BD" or "DF" or "EG") bass += "#";
