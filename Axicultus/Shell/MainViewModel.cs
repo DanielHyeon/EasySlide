@@ -3627,6 +3627,66 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>The folder both apps keep session templates in (Axicultuss Gf.Paths.WorshipTemplatesDir).</summary>
+    public string SessionTemplatesDirectory() =>
+        Path.Combine(_settings.Current.General.WorkingFolder, "Admin", "Templates", "WorshipListsTemplates");
+
+    /// <summary>
+    /// FrmManageItemLists.SaveTemplateBtn_Click: the look of a saved list becomes a session template. Axicultuss copies
+    /// the list file whole; here only its format is written, in the XML form the template loaders of both apps read.
+    /// False when the list cannot be read or the file cannot be written (the reason is the status text).
+    /// </summary>
+    public async Task<bool> SaveWorshipListAsTemplateAsync(string name, string filePath)
+    {
+        try
+        {
+            var (_, format) = await _worshipLists.LoadSessionAsync(name).ConfigureAwait(true);
+            IndividualFormatTemplateFile.SaveFormatData(filePath, format);
+            StatusText = UiText.Format("MainWindow", "SessionTemplateSaved", Path.GetFileName(filePath));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            StatusText = ex.Message;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// FrmManageItemLists.SaveToBtn_Click: a saved list becomes a praise book. Axicultuss copies the list file whole; a
+    /// praise book here holds songs only, so the list's songs go into the book in the list's order, with the title and
+    /// the number the database has now. False when nothing was saved (the reason is the status text).
+    /// </summary>
+    public async Task<bool> SaveWorshipListAsPraiseBookAsync(string name, string bookName, IPraiseBookStore books)
+    {
+        ArgumentNullException.ThrowIfNull(books);
+        try
+        {
+            var items = await RefreshSongsFromDatabaseAsync(await _worshipLists.LoadAsync(name).ConfigureAwait(true)).ConfigureAwait(true);
+            var songs = new List<PraiseBookIndexEntry>();
+            foreach (var item in items)
+            {
+                if (LiveItemKindMatcher.IsSong(item.Kind) && TryGetSongDatabaseId(item, out var songId))
+                    songs.Add(new PraiseBookIndexEntry(item.Title, item.SongNumber, songId));
+            }
+
+            if (songs.Count == 0)
+            {
+                StatusText = UiText.Format("MainViewModel", "ListHasNoSongs", name);
+                return false;
+            }
+
+            await books.SaveAsync(bookName, songs).ConfigureAwait(true);
+            StatusText = UiText.Format("PraiseBookIndexWindow", "Saved", bookName, songs.Count) + SongDatabaseErrorSuffix();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            StatusText = ex.Message;
+            return false;
+        }
+    }
+
     /// <summary>
     /// 레거시 .esw(Axicultus v3.2) 파서 결과를 현재 예배 순서로 가져온다(대체) — 레거시 예배 순서 구조 복원.
     /// 최선 노력(best-effort): 항목 순서·제목·종류는 복원하고, 곡(D)은 라이브러리에 같은 곡이 있으면 가사까지 채운다.

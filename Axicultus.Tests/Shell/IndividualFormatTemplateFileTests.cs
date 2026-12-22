@@ -58,6 +58,20 @@ public sealed class IndividualFormatTemplateFileTests
     }
 
     [Fact]
+    public void LoadFormatData_ReadsAListAxicultussCopiedAsATemplate_AndADamagedOneIsAFileThatCannotBeRead()
+    {
+        // FrmManageItemLists.SaveTemplateBtn_Click copies the JSON list file to <name>.est.
+        using var dir = new TempDir();
+        var path = Path.Combine(dir.Path, "copied.est");
+        new Axicultus.Module.ServiceListDocument(Axicultus.Module.ServiceListDocument.CurrentVersion, "id", "29=-1>62=2>", "", []).Save(path);
+
+        IndividualFormatTemplateFile.LoadFormatData(path).Should().Be("29=-1>62=2>");
+
+        File.WriteAllText(path, "{ \"Version\": ");
+        FluentActions.Invoking(() => IndividualFormatTemplateFile.LoadFormatData(path)).Should().Throw<IOException>();
+    }
+
+    [Fact]
     public void SaveFormatData_WritesFrmMainCompatibleHeader()
     {
         using var dir = new TempDir();

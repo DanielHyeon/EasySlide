@@ -4908,7 +4908,7 @@ public partial class MainWindow : Window
     {
         if (DataContext is MainViewModel viewModel)
         {
-            var window = new ManageWorshipListsWindow(viewModel) { Owner = this };
+            var window = new ManageWorshipListsWindow(viewModel, _services.GetRequiredService<IPraiseBookStore>()) { Owner = this };
             window.ShowDialog();
         }
     }

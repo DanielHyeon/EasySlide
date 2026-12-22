@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -16,6 +17,17 @@ public static class IndividualFormatTemplateFile
 
     public static string LoadFormatData(string filePath)
     {
+        // Axicultuss' list window makes a template by copying the list file, which is JSON (FrmManageItemLists.SaveTemplateBtn_Click).
+        var text = File.ReadAllText(filePath);
+        if (text.AsSpan().TrimStart().StartsWith("{"))
+        {
+            try { return Axicultus.Module.ServiceListDocument.ReadJson(text).FormatData ?? string.Empty; }
+            catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidDataException)
+            {
+                throw new IOException(ex.Message, ex); // both callers report an IOException as a file that cannot be read
+            }
+        }
+
         var document = XDocument.Load(filePath, LoadOptions.PreserveWhitespace);
         var header = document.Descendants("ListHeader").FirstOrDefault();
         return header?.Element("FormatData")?.Value ?? string.Empty;
