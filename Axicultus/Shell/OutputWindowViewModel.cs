@@ -1345,8 +1345,9 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
             second ? BodyText2Alignment : BodyTextAlignment, (flags & 64) != 0 ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             (second ? BodyText2Decorations : BodyTextDecorations) != null, !second && BodyHasOutline, BodyHasShadow,
             Options.HangingIndent, Options.LargestFont, BodyMaxWidth, second ? BodyText2MaxHeight : BodyTextMaxHeight, notes, Options.NotationPercent,
-            // The pages are cut without the chord rows (SongPageLayout.Paginate), so a full page with chords is
-            // drawn smaller instead of losing its last lines. FrmMain cuts more screens (gfLyrics.GetOneScreen).
+            // With the chords shown the pages are cut with room for a chord row on every line, as FrmMain cuts them
+            // (SongPageLayout.Paginate, gfSlides.GetOneScreen). A page with chords is still drawn smaller where WPF
+            // wraps it into more rows than it was cut for, instead of losing its last lines.
             // A page cut with a reduced font is drawn with that font (FrmLaunchShow), and never clipped; region 2 of a
             // flowed Bible page is drawn as large as fits.
             ShrinkToFit: FitExternalText || notes.Length > 0 || (second ? _session.ShrinkBody2 : _session.BodyFontScale < 1 || _session.ShrinkBody), UseSlideFontMetrics: FitExternalText && folder?.Fields != null);
