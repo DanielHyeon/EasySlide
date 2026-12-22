@@ -9,16 +9,24 @@ internal sealed record ReadChord(string Root, string Kind, string? Bass, int Lin
 /// <summary>The chord symbols, the title and the names read beside the staffs, and the MusicXML written from it all.</summary>
 internal static partial class ScoreTranscriber
 {
-    [GeneratedRegex(@"([A-G])([#b]?)(maj7|maj9|M7|m7|m9|dim7|dim|aug|sus4|sus2|sus|m6|m|7|6|9|4|2)?(?:/([A-G][#b]?))?")] private static partial Regex ChordText();
+    [GeneratedRegex(@"([A-G])([#b]?)(maj7|maj9|M7|m7|m9|dim7|dim|aug|7sus4|sus4|sus2|sus|add2|add9|m6|m|7|6|9|4|2)?(?:/([A-G][#b]?))?")] private static partial Regex ChordText();
     [GeneratedRegex(@"(?<=[A-G])([l1IiLhH♭|]|[56](?=[7m]))")] private static partial Regex Stroke();
     // (other letters the OCR takes for those of a chord: 8 for B, P for F, rn for m, T for 7; the 3 of a triplet beside a name)
     [GeneratedRegex(@"(?<![0-69])8(?![0-69])")] private static partial Regex Eight();
     [GeneratedRegex(@"P(?=[#*‡♯m7P]|$)")] private static partial Regex LetterP();
     [GeneratedRegex(@"(?<=[A-G][#b]?)(rn|rm|mn)")] private static partial Regex LetterM();
+    // (a small sharp between a letter and the m or 7 read as another letter: C47, Cfm, Fam)
+    [GeneratedRegex(@"(?<=[A-G])(?:4(?=[7m])|[fat&](?=m(?!aj))|f?a(?=[ny]))|(?<=F)A(?=m)|(?<=C)F(?=m)")] private static partial Regex SignRead();
+    [GeneratedRegex(@"(?<=[A-G]#)(?:n|(y))")] private static partial Regex MinorRead();
+    // (between two letters, in a key without flats, a stroke is that of a bass note; in any key after a C or F, which take no
+    // flat, and before a sharp)
+    [GeneratedRegex(@"(?<=[A-G][#b]?m?[7T]?)[Il](?=[A-G])")] private static partial Regex BassStroke();
+    [GeneratedRegex(@"(?<=[CF]#?m?[7T]?)[Il](?=[A-G])|(?<=[A-G][#b]?m?[7T]?)[Il](?=[A-G]#)")] private static partial Regex SureBassStroke();
     [GeneratedRegex(@"(?<=[A-G][#b]?m?)T")] private static partial Regex LetterT();
     [GeneratedRegex(@"(?<=[A-G][#b]?m?7?)3")] private static partial Regex Triplet();
 
-    [GeneratedRegex(@"(?<=[A-G][#b]?m?)['′’]")] private static partial Regex Seven();
+    // (a small 7 beside the letters is read as an apostrophe, a question mark or, after an m, as a stroke or bracket)
+    [GeneratedRegex(@"(?<=[A-G][#b]?m?)['′’?]|(?<=[A-G][#b]?m)[1\]J]")] private static partial Regex Seven();
     // (signs printed one above another are laid side by side, not always in the order they are said: Cm#7, Dma7j)
     [GeneratedRegex(@"(?<=[A-G])m([#b])")] private static partial Regex SignAfterMinor();
     [GeneratedRegex(@"m(?:aj?([79g])j?|([79])aj?)")] private static partial Regex Major();
@@ -34,40 +42,61 @@ internal static partial class ScoreTranscriber
     internal static List<ReadChord> Chords(string text, bool letter, int key, int line, double x, double width, List<ReadChord>? guessed = null)
     {
         bool flats = key < 0;
-        text = Slash().Replace(Seven().Replace(text, "7"), "/");
-        string clean = string.Concat(text.Where(c => char.IsLetterOrDigit(c) || c is '#' or '♯' or '*' or '‡' or '♭' or '/' or '|')).Replace('♯', '#').Replace('*', '#').Replace('‡', '#').Replace('Z', '7').Replace('c', 'C');
-        clean = Regex.Replace(clean, "[rΓㄱ그]+(?=[A-G])", "");   // (the corner of a bracket)
+        // (the number of an ending before the symbol, as 1.A, is none of its letters)
+        text = Seven().Replace(Regex.Replace(text, @"[12]\.\s*(?=[A-G])", "").Replace("sus∗", "sus4"), "7");
+        if (text.Contains("m7", StringComparison.Ordinal)) text = text.Replace("m,", "m7");
+        if (key >= 0) text = BassStroke().Replace(Regex.Replace(text, "(?<=[A-G])(?::|H(?!m))", key > 0 ? "#" : "$0"), "/");
+        text = Slash().Replace(SureBassStroke().Replace(text, "/"), "/");
+        string clean = string.Concat(text.Where(c => char.IsLetterOrDigit(c) || c is '&' or '#' or '♯' or '*' or '‡' or '♭' or '/' or '|')).Replace('♯', '#').Replace('*', '#').Replace('‡', '#').Replace('Z', '7').Replace('c', 'C');
+        clean = Regex.Replace(clean, clean.StartsWith('T') ? "[rΓㄱ그T]+(?=[A-G])" : "[rΓㄱ그]+(?=[A-G])", "");   // (the corner of a bracket)
+        clean = MinorRead().Replace(SignRead().Replace(clean, "#"), m => m.Groups[1].Success ? "m7" : "m");
+        clean = Regex.Replace(clean, "(?<=[A-G][#b]?)dl?m", "dim");
+        clean = Regex.Replace(clean, "(?<=[A-G][#b]?)[l1iI]a(dd2)?", "add2");   // (the bracket of a C(add2))
         clean = Triplet().Replace(LetterT().Replace(LetterM().Replace(LetterP().Replace(Eight().Replace(clean, "B"), "F"), "m"), "7"), "");
         // (an H is a sharp in a key with sharps)
         // (a C or F takes no flat: a stroke after it is the 7 of a C7 or F7 read small; in 25 hymns 5 more right, 5 fewer wrong, 2026-12-21)
         clean = Stroke().Replace(clean, m => m.Value == "H" && key > 0 ? "#" : clean[m.Index - 1] is not ('C' or 'F') && (flats || m.Value == "♭") ? "b"
-            : clean[m.Index - 1] is 'C' or 'F' && m.Value is "l" or "1" or "I" or "i" ? "7" : "");
+            : clean[m.Index - 1] is 'C' or 'F' && m.Value is "l" or "1" or "I" or "i" || key > 0 && m.Value == "1" && clean.Count(c => c == '1') >= 3 ? "7" : "");
         clean = Major().Replace(SignAfterMinor().Replace(clean, "$1m"), m => "maj" + (m.Groups[1].Value + m.Groups[2].Value).Replace('g', '9'));
+        // (an m read n in one copy and m in another)
+        if (Regex.IsMatch(clean, "[A-G][#b]?m")) clean = Regex.Replace(clean, "(?<=[A-G][#b]?)n(?![a-z])", "m");
         var found = ChordText().Matches(clean).ToList();
-        if (found.Count == 0 || found.Sum(m => m.Length) < 0.6 * clean.Length) return [];
+        // (of three copies of a symbol at least two are read: one letter alone is found in other words too, as the 8 of a tempo)
+        if (found.Count < 2 || found.Sum(m => m.Length) < 0.6 * clean.Length) return [];
         // (no chord is read as E#, B#, Fb or Cb: the sign stands for the next letter, as the F# of a B/F#)
         found.RemoveAll(m => m.Groups[1].Value + m.Groups[2].Value is "E#" or "B#" or "Fb" or "Cb");
         if (found.Count == 0) return [];
         var alike = found.GroupBy(f => f.Value).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key.Length).ToList();
         var chords = alike.Where(g => g.Count() > 1 && g.Count() == alike[0].Count()).DefaultIfEmpty(alike[0]).Select(g => g.First()).OrderBy(m => m.Index).ToList();
+        if (found.Count == 3 && chords.Count == 1)
+        {
+            // Three copies of one symbol, each read otherwise: the copy with the letter two of them have and the kind two of them have.
+            static string? Most(IEnumerable<string> said) => said.GroupBy(s => s).Where(g => g.Count() > 1).Select(g => g.Key).FirstOrDefault();
+            if (alike[0].Count() == 1 && Most(found.Select(f => f.Groups[1].Value)) is { } letterSaid && Most(found.Select(f => f.Groups[3].Value)) is { } kindSaid
+                && found.Find(f => f.Groups[1].Value == letterSaid && f.Groups[3].Value == kindSaid) is { } both) chords = [both];
+            // Two read the letter alone and one its m too, in a symbol wider than a letter: a small m is left out sooner than read where there is none.
+            else if (!letter && alike[0].Count() == 2 && alike[0].Key.Length == 1 && found.Find(f => f.Value == alike[0].Key + "m") is { } minor) chords = [minor];
+        }
         return [.. chords.Select((m, i) =>
         {
             string root = m.Groups[1].Value + m.Groups[2].Value, kind = m.Groups[3].Value;
             if (flats && kind == "6" && root.Length == 1) (root, kind) = (root + "b", "");
-            if (flats && !letter && chords.Count == 1 && kind == "" && root is "A" or "B" or "D" or "E" or "G") root += "b";
+            if (flats && !letter && chords.Count == 1 && kind == "" && !m.Groups[4].Success && root is "A" or "B" or "D" or "E" or "G") root += "b";
             // (the chords on the leading note of a minor key are diminished: no sign of the key for them)
             string sign = key < 0 && "BEADGCF"[..Math.Min(7, -key)].Contains(root[0]) ? "b" : key > 0 && "FCGDAEB"[..Math.Min(7, key)].Contains(root[0]) ? "#" : "";
             if (root.Length == 1 && sign != "" && !kind.StartsWith("dim", StringComparison.Ordinal))
             {
                 if (found.Any(f => f.Groups[1].Value == root && f.Groups[2].Value == sign) || (flats && !letter && chords.Count == 1)
                     // (in a key with sharps a symbol wider than the one letter read: the raised sharp was not read, as of an F# read F)
-                    || (key > 0 && !letter && chords.Count == 1 && kind == "" && text.Where(c => c != ' ').All(c => c == root[0]))) root += sign;
+                    || (key > 0 && !letter && chords.Count == 1 && kind == "" && text.Where(c => c != ' ').All(c => c == root[0]))
+                    // (nor is a minor chord on a note the key raises sung there: in A the Fm of an F#m)
+                    || (key > 0 && kind.StartsWith('m') && !kind.StartsWith("maj", StringComparison.Ordinal))) root += sign;
                 else if (flats) { root += sign; guessed?.Add(new(root, kind, null, line, x)); }
             }
             string bass = m.Groups[4].Value;
             // (the third of a major chord in the bass: the OCR lost its small sharp)
             if (!kind.StartsWith('m') && root + bass is "AC" or "BD" or "DF" or "EG") bass += "#";
-            return new ReadChord(root, kind, bass.Length > 0 && bass[0] != root[0] ? bass : null, line, x + width * i / chords.Count, width / chords.Count);   // (Ab/A: the copies read as one)
+            return new ReadChord(root, kind, bass.Length > 0 && bass[0] != root[0] ? bass : null, line, x + width * Math.Min(1, 3.0 * (m.Index - chords[0].Index) / clean.Length), width / chords.Count);   // (Ab/A: the copies read as one)
         })];
     }
 
@@ -84,8 +113,17 @@ internal static partial class ScoreTranscriber
 
     [GeneratedRegex(@"\d+\s*(\(.*\))?\s*$")] private static partial Regex TitleNumber();
 
-    private static string Heading(IReadOnlyList<TextBox> header) =>
-        header.Where(t => t.Text.Count(IsHangul) >= 2).OrderByDescending(t => t.Height).Select(t => t.Text.Trim()).FirstOrDefault() ?? "제목 없음";
+    // The highest words over the first staff, with those beside them on their line: the OCR often gives them one by one.
+    internal static string Heading(IReadOnlyList<TextBox> header)
+    {
+        var words = header.Where(t => t.Text.Any(IsHangul)).ToList();
+        if (words.Where(t => t.Text.Count(IsHangul) >= 2).MaxBy(t => t.Height) is not { } first) return "제목 없음";
+        var title = new List<TextBox> { first };
+        bool Beside(TextBox t) => !title.Contains(t) && Math.Min(t.Y + t.Height, first.Y + first.Height) - Math.Max(t.Y, first.Y) > 0.6 * Math.Min(t.Height, first.Height)
+            && title.Any(o => Math.Max(t.X - o.X - o.Width, o.X - t.X - t.Width) < 0.8 * first.Height);
+        while (words.Find(Beside) is { } next) title.Add(next);
+        return string.Join(' ', title.OrderBy(t => t.X).Select(t => t.Text.Trim()));
+    }
 
     // The names beside the title, each with its year: left who wrote the words, right who wrote the music.
     private static (string? Words, string? Music) Credits(IReadOnlyList<TextBox> header, double width)
@@ -265,10 +303,12 @@ internal static partial class ScoreTranscriber
         string kind = chord.Kind switch
         {
             "" or "M" => "major", "m" or "min" => "minor", "7" => "dominant", "maj7" or "M7" => "major-seventh", "m7" => "minor-seventh", "maj9" => "major-ninth", "m9" => "minor-ninth",
-            "dim" or "dim7" => "diminished", "aug" => "augmented", "sus" or "sus4" or "4" => "suspended-fourth", "sus2" or "2" => "suspended-second",
+            "dim" => "diminished", "dim7" => "diminished-seventh", "aug" => "augmented", "sus" or "sus4" or "4" or "7sus4" => "suspended-fourth", "add2" or "add9" => "major", "sus2" or "2" => "suspended-second",
             "6" => "major-sixth", "m6" => "minor-sixth", _ => "dominant-ninth"
         };
-        return new("harmony", Pitch("root", chord.Root), new XElement("kind", kind), chord.Bass is null ? null : Pitch("bass", chord.Bass),
+        // (as printed where the kind alone does not say it, or says it otherwise)
+        string? text = chord.Kind switch { "add2" or "add9" => $"({chord.Kind})", "7sus4" or "dim7" or "2" or "4" => chord.Kind, _ => null };
+        return new("harmony", Pitch("root", chord.Root), new XElement("kind", text is null ? null : new XAttribute("text", text), kind), chord.Bass is null ? null : Pitch("bass", chord.Bass),
             offset == 0 ? null : new XElement("offset", offset));
     }
 }

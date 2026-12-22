@@ -10,13 +10,13 @@ internal sealed record LyricRow(int Line, int Number, IReadOnlyList<double> Cent
 internal static partial class ScoreTranscriber
 {
     /// <summary>The song whose words share the most pairs of neighbouring syllables with what the OCR read, when that is
-    /// more than half of them.</summary>
-    internal static (SongLyrics Lyrics, string Title, string Text)? FindSong(IReadOnlyList<LyricRow> rows, IReadOnlyList<(string Title, string Lyrics)> songs)
+    /// more than half of them; its Lyrics are null when it has other parts than verses and a refrain.</summary>
+    internal static (SongLyrics? Lyrics, string Title, string Text)? FindSong(IReadOnlyList<LyricRow> rows, IReadOnlyList<(string Title, string Lyrics)> songs)
     {
         var read = rows.SelectMany(r => r.Read.Zip(r.Read.Skip(1))).ToList();
         if (read.Count < 6) return null;
         int length = rows.Sum(r => r.Read.Length);
-        (SongLyrics, string, string)? best = null;
+        (SongLyrics?, string, string)? best = null;
         double most = 0.5;
         foreach (var (title, lyrics) in songs)
         {
@@ -24,7 +24,11 @@ internal static partial class ScoreTranscriber
             var pairs = text.Zip(text.Skip(1)).ToHashSet();
             // (of two songs with the same words, the one as long as what was read)
             double share = read.Count(pairs.Contains) / (double)read.Count - 0.0001 * Math.Abs(text.Count - length);
-            if (share > most && SongLyrics.Parse(title, lyrics) is { } parsed) (most, best) = (share, (parsed, title, lyrics));
+            if (share <= most) continue;
+            // (and one kept in verses rather than one kept as it is sung)
+            var parts = SongLyrics.Parse(title, lyrics);
+            if (parts is null) share -= 0.05;
+            if (share > most) (most, best) = (share, (parts, title, lyrics));
         }
         return best;
     }
@@ -141,15 +145,82 @@ internal static partial class ScoreTranscriber
     }
 
     /// <summary>The words as the OCR read them: row 1 of every line is verse 1, and so on; a line with one row in a song
-    /// of several is the refrain.</summary>
-    private static SongLyrics FromRows(IReadOnlyList<LyricRow> rows)
+    /// of several is the refrain. With the song's words (<paramref name="sung"/>) their words, phrases and letters.</summary>
+    internal static SongLyrics FromRows(IReadOnlyList<LyricRow> rows, IReadOnlyList<Syllable>? sung = null, List<string>? doubts = null)
     {
         int verses = rows.Count == 0 ? 1 : rows.GroupBy(r => r.Line).Max(g => g.Count());
         var alone = rows.GroupBy(r => r.Line).Where(g => g.Count() == 1 && verses > 1).Select(g => g.Key).ToHashSet();
-        static List<Syllable> Read(IEnumerable<LyricRow> of) => [.. of.OrderBy(r => r.Line).SelectMany(r => r.Read.Select((c, i) =>
+        List<Syllable> Read(IEnumerable<LyricRow> of) => sung is { Count: > 0 } ? Followed(string.Concat(of.OrderBy(r => r.Line).Select(r => r.Read)), sung, doubts!) : [.. of.OrderBy(r => r.Line).SelectMany(r => r.Read.Select((c, i) =>
             new Syllable(c.ToString(), i == 0, i == r.Read.Length - 1, i == r.Read.Length - 1)))];
+        // (lines with one row before the verses, as in 은혜 아니면, are sung before them: all in one, in line 1)
+        if (alone.Count > 0 && alone.Min() < rows.Where(r => !alone.Contains(r.Line)).Min(r => r.Line)) alone.Clear();
         return new("", [.. Enumerable.Range(0, verses).Select(v => Read(rows.Where(r => r.Number == v && !alone.Contains(r.Line)))).Where(v => v.Count > 0)],
             Read(rows.Where(r => alone.Contains(r.Line))));
+    }
+
+    // Whether the song's words are in verses (or a verse and a refrain), or are as short as those printed. The song database has many praise songs as
+    // they are sung: every verse and repeat one after another, which the picture has once, or one under the other.
+    private static bool AsPrinted(SongLyrics lyrics, IReadOnlyList<LyricRow> rows) =>
+        lyrics.Verses.Count > 1 || rows.GroupBy(r => r.Line).All(g => g.Count() == 1) && (lyrics.Refrain.Count > 0 || lyrics.Verses[0].Count < 1.3 * rows.Sum(r => r.Read.Length));
+
+    /// <summary>The letters read, followed through the words of the song as it is sung: on to the next syllable, over one or
+    /// two the OCR did not read, or a jump to another place, rather to the start of a phrase. A letter the song has
+    /// otherwise is taken for a misreading when those around it are right.</summary>
+    internal static List<Syllable> Followed(string read, IReadOnlyList<Syllable> sung, List<string> doubts)
+    {
+        const double other = 1.2, more = 1.5, jump = 3, phrase = 2;
+        if (read.Length == 0) return [];
+        int n = sung.Count;
+        var from = new (int To, bool More)[read.Length, n];   // the syllable of the letter before; More: this letter is not in the song
+        double Letter(int i, int j) => sung[j].Text[0] == read[i] ? 0 : other;
+        double Jump(int j) => j == 0 || sung[j - 1].Line ? phrase : jump;
+        var cost = Enumerable.Range(0, n).Select(j => Letter(0, j) + Jump(j)).ToArray();
+        for (int i = 1; i < read.Length; i++)
+        {
+            int near = Array.IndexOf(cost, cost.Min());
+            var now = new double[n];
+            for (int j = 0; j < n; j++)
+            {
+                var ways = new List<(double Cost, int To, bool More)> { (cost[near] + Jump(j) + Letter(i, j), near, false), (cost[j] + more, j, true) };
+                for (int over = 0; over < 3 && j - 1 - over >= 0; over++) ways.Add((cost[j - 1 - over] + over + Letter(i, j), j - 1 - over, false));
+                (now[j], int to, bool added) = ways.MinBy(w => w.Cost);
+                from[i, j] = (to, added);
+            }
+            cost = now;
+        }
+        var at = new (int Place, bool More)[read.Length];
+        for (int i = read.Length - 1, j = Array.IndexOf(cost, cost.Min()); i >= 0; i--)
+        {
+            at[i] = (j, i > 0 && from[i, j].More);
+            if (i > 0) j = from[i, j].To;
+        }
+
+        bool Right(int i) => i >= 0 && i < read.Length && !at[i].More && sung[at[i].Place].Text[0] == read[i];
+        var words = new List<Syllable>();
+        int unknown = 0;
+        for (int i = 0; i < read.Length; i++)
+        {
+            var (place, added) = at[i];
+            if (added)
+            {
+                // (a particle more, as 도 in 죽음도, ends the word instead)
+                var before = words[^1];
+                words[^1] = before with { Ends = false, Line = false };
+                words.Add(new(read[i].ToString(), false, before.Ends, before.Line));
+                continue;
+            }
+            int step = i == 0 ? 1 : place - at[i - 1].Place;
+            if (step is 2 or 3) words.AddRange(sung.Skip(place - step + 1).Take(step - 1));
+            else if (step != 1) words[^1] = words[^1] with { Ends = true, Line = true };
+            // (one of at most two misread side by side, between letters that are right or at an end)
+            bool Bound(int side) => Enumerable.Range(1, 2).Any(d => i + side * d is var k && (k < 0 || k >= read.Length || Right(k) && at[k].Place == place + side * d));
+            bool known = Right(i) || Bound(-1) && Bound(1);
+            if (!known) unknown++;
+            words.Add(sung[place] with { Text = known ? sung[place].Text : read[i].ToString(), Begins = sung[place].Begins || i == 0 || step is not (1 or 2 or 3) });
+        }
+        words[^1] = words[^1] with { Ends = true, Line = true };
+        if (unknown > 0) doubts.Add($"{unknown} syllables read under the staffs are not in the song's words and are written as read");
+        return words;
     }
 
     /// <summary>For each lyric row the note of the melody (bar, note) each of its syllables stands under, with its letter.</summary>
@@ -252,7 +323,10 @@ internal static partial class ScoreTranscriber
             // A syllable without a note costs 10, each one more after it 1: a repeat's words are written twice in many songs
             // of the database. A note held from the one before, with nothing printed under it, is none for a syllable.
             const double left = -10, more = -1;
-            double Here(Syllable syllable, int j) => (notes[j].Sung == 0 ? -2 : notes[j].Sung) + (notes[j].Letters.Contains(syllable.Text[0]) ? 3 : 0);
+            // (a verse with no refrain of its own is sung only on the lines with a row for it, as those of 은혜 아니면)
+            var lines = under.Where(u => u.Row.Number == v).Select(u => u.Row.Line).ToHashSet();
+            bool apart = v > 0 && lyrics.Refrain.Count == 0 && under.GroupBy(u => u.Row.Line).Any(g => g.Count() == 1);
+            double Here(Syllable syllable, int j) => (apart && !lines.Contains(LineOf(bars, notes[j].At.Bar, notes[j].At.Note)) ? -4 : 0) + (notes[j].Sung == 0 ? -2 : notes[j].Sung) + (notes[j].Letters.Contains(syllable.Text[0]) ? 3 : 0);
             (List<Syllable> Verse, double[,] Gain, double[,] Leaving) Way(List<Syllable> verse)
             {
                 var (gain, leaving) = (new double[verse.Count + 1, notes.Count + 1], new double[verse.Count + 1, notes.Count + 1]);

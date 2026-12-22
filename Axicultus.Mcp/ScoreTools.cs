@@ -46,13 +46,15 @@ public sealed class ScoreTools(DataRoot root, JobStore jobs, LookMemory? looks =
                  "and D.C., D.S., Fine, segno, To Coda and coda, dynamics, cresc., dim. and hairpins, which Doubts lists each time with their bars: look whether the picture has these and no others " +
                  "(handwriting fonts are read badly). It does not write other words. Doubts names the bars the program is not sure " +
                  "of: look at those in the picture and correct the file there. It can be wrong without a doubt too (in the hymns it was " +
-                 "tried on about 3 notes and 4 syllables in 100, and 15 chord symbols in 100 missing, misread or over a neighbouring note; sheets of a praise team are read worse), so the operator compares the drawn slides with the picture. " +
+                 "tried on about 3 notes, 3 syllables and 3 chord symbols in 100, in lead sheets of praise songs about as many chord symbols, and more where a symbol touches the beam of the notes under it or the picture is small), so the operator compares the drawn slides with the picture. " +
                  "score_compare is no independent check of this file: both come from homr. A new file under Admin\\Mcp\\scores\\read every " +
                  "time. Takes about a minute. Refused while a show is on air.")]
     public Task<Transcription> ScoreTranscribe([Description("Full path of the score picture (.png, .jpg), on a drive of this PC.")] string imagePath,
         [Description("The title to write. Optional: else the song database's, else the one read at the top of the picture.")] string? title = null,
+        [Description("The song's words, when the song database has not this song (Doubts says so): as printed in the picture, with their spaces, a phrase a " +
+                     "line. They give the word and phrase ends the deck needs; every phrase once is enough. Optional.")] string? lyrics = null,
         CancellationToken token = default) =>
-        AnswerAsync($"'{imagePath}'", () => ScoreTranscriber.TranscribeAsync(root, imagePath, title, HomrFolder ?? HomrReader.EngineFolder(root), token));
+        AnswerAsync($"'{imagePath}'", () => ScoreTranscriber.TranscribeAsync(root, imagePath, title, HomrFolder ?? HomrReader.EngineFolder(root), token, lyrics));
 
     // Not read-only: it writes its check record into the data root. Idempotent: the same input leaves the same one record
     // (named by the MusicXML's SHA-256), only its time is newer.

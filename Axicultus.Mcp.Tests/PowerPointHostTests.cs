@@ -60,6 +60,14 @@ internal sealed class PowerPointClient : IDisposable
             }
         }
         catch (ArgumentException) { } // gone already
+        WaitUnlisted(pid);
+    }
+
+    /// <summary>A PowerPoint that has exited stays in the process list for a moment (PowerPointHost waits for that after its
+    /// own calls): the tests look at that list right after they end one.</summary>
+    internal static void WaitUnlisted(int pid)
+    {
+        for (var waited = Stopwatch.StartNew(); waited.Elapsed < TimeSpan.FromSeconds(5) && PowerPointHost.Pids().Contains(pid);) Thread.Sleep(10);
     }
 
     /// <summary>Runs on the client's thread with its Application object.</summary>
@@ -491,8 +499,11 @@ public class PowerPointHostTests
     {
         if (appRunning()) return;
         foreach (int pid in pids.Except(atStart).Where(PowerPointHost.StartedForAutomation))
+        {
             try { using var process = Process.GetProcessById(pid); process.Kill(); process.WaitForExit(TimeSpan.FromSeconds(10)); }
             catch (ArgumentException) { }
+            PowerPointClient.WaitUnlisted(pid);
+        }
     }
 
     private static PptxOperation SetText(int slide, uint shape, params string[] paragraphs) =>

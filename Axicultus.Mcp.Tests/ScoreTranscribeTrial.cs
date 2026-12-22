@@ -4,7 +4,7 @@ namespace Axicultus.Mcp.Tests;
 
 /// <summary>Reads real score pictures into MusicXML, for a comparison outside the tests (a099). Only when
 /// AXICULTUS_READ_TRIAL names a folder: every picture under pics\ is read into out\ (the MusicXML, and a text file with the
-/// doubts). homr's readings are kept under homr\, so a second run only places words and chords again. Uses AXICULTUS_HOMR,
+/// doubts). homr's readings are kept under homr\, so a second run only places words and chords again; lyrics\name.txt are the words given for a picture. Uses AXICULTUS_HOMR,
 /// AXICULTUS_OCR (the folder of Axicultus.Ocr.exe) and the song database of AXICULTUS_READ_ROOT (a copy of the working folder).</summary>
 public class ScoreTranscribeTrial
 {
@@ -66,7 +66,7 @@ public class ScoreTranscribeTrial
                         all[i] = System.Text.Json.JsonSerializer.Deserialize<List<TextBox>>(File.ReadAllText(known[i]))!;
                     }
                     return all;
-                }, songs, default, printed.Width / (double)page.Width);
+                }, songs, default, printed.Width / (double)page.Width, File.Exists(Path.Combine(root, "lyrics", name + ".txt")) ? File.ReadAllText(Path.Combine(root, "lyrics", name + ".txt")) : null);
                 result.Score.Save(Path.Combine(output, name + ".musicxml"));
                 File.WriteAllLines(Path.Combine(output, name + ".txt"), [$"{result.Title} | {result.Song} | bars {result.Bars} verses {result.Verses} refrain {result.Refrain} chords {result.Chords} | {watch.Elapsed.TotalSeconds:0.0} s", .. result.Doubts]);
             }
