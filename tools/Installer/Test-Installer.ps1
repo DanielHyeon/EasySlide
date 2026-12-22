@@ -150,6 +150,7 @@ function New-FakePackage([string]$dir, [string]$version, [hashtable]$extraFiles 
         'mcpdata\backgrounds\bg-01.jpg' = "background $version"
         'mcpdata\service-prep.json' = '{"hymnFolder":"Q:\\없는 폴더\\찬송가","scoreEngine":"axicultus"}'
         'mcpserver\Axicultus.Mcp.exe' = "server exe $version"
+        'mcpserver\Axicultus.Mcp.dll' = "server dll $version"
         'mcpserver\Recipes\01.주일예배.md' = "recipe text $version"
         'mcpserver\Recipes\01.주일예배.json' = "{`"tablesContaining`":[`"words $version`"],`"editableFiles`":[]}"
     }
@@ -622,6 +623,8 @@ $newWin = Join-Path $base '패키지 WinForms 새 버전'; New-FakePackage $newW
 $oldWpf = Join-Path $base '패키지 WPF 이전 버전'; New-FakePackage $oldWpf 'v2' -Apps 'Axicultus' -CommitTime 2000
 $oldWin = Join-Path $base '패키지 WinForms 이전 버전'; New-FakePackage $oldWin 'v2' -Apps 'Axicultuss' -CommitTime 2000
 $c = New-Case '23 더 새 서버'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
+$wpfWork = Join-Path $c 'WPF 작업 폴더'; [void][IO.Directory]::CreateDirectory($wpfWork)
+Write-Bytes (Join-Path $c 'Roaming\Axicultus\settings.json') (@{ SchemaVersion = 1; General = @{ WorkingFolder = $wpfWork } } | ConvertTo-Json -Depth 5)
 $r = Invoke-Install $c $newWin @('-Yes') -moreEnv $noStubs
 $rec = Get-Record $c
 Check ($r.Code -eq 0 -and $rec.apps.Axicultuss.folder -eq (Join-Path $c 'Axicultuss') -and $rec.apps.Axicultuss.commit -eq 'testv3' -and $rec.server.commitTime -eq 3000 -and $rec.models.commitTime -eq 3000 -and -not $rec.apps.Axicultus) "record: the app's install folder and the versions of app, server and models written (exit $($r.Code))"
@@ -629,6 +632,7 @@ Check ($r.Code -eq 0 -and $rec.apps.Axicultuss.folder -eq (Join-Path $c 'Axicult
 $r = Invoke-Install $c $oldWpf @('-Yes') -moreEnv $noStubs
 $rec = Get-Record $c
 Check ($r.Code -eq 0 -and (Test-PayloadInstalled $oldWpf 'Axicultus' (Join-Path $c 'Axicultus')) -and (Test-ServerInstalled $newWin $c) -and (Get-ServerFolders $c).Count -eq 1 -and $r.Log -match '예배 준비 서버는 더 새 버전\(커밋 testv3\)이어서 그대로' -and $r.Log -match 'AXICULTUS_SETUP_ARGS=-Downgrade') "an older exe after a newer one: its app installed, the newer server kept and said so, with the way back (exit $($r.Code))"
+Check ((Hash (Join-Path $wpfWork "$recipeRel.md")) -eq (Hash (Join-Path $newWin 'mcpserver\Recipes\01.주일예배.md')) -and (Hash (Join-Path $wpfWork "$recipeRel.json")) -eq (Hash (Join-Path $newWin 'mcpserver\Recipes\01.주일예배.json')) -and $r.Log -match 'Axicultus 대응표: 파일 2 개를 넣음') 'an older exe after a newer one: its app gets the recipes of the newer server that was kept, not its own older ones'
 Check ((Test-ModelsInstalled $newWin $c) -and $r.Log -match '더 새 설치 파일이 넣은 파일 5 개는 그대로 두었습니다' -and $rec.server.commitTime -eq 3000 -and $rec.models.commitTime -eq 3000 -and $rec.apps.Axicultus.commit -eq 'testv2' -and $rec.apps.Axicultuss.commit -eq 'testv3') 'an older exe after a newer one: the newer model files kept, the record keeps the newer versions and names both apps'
 # ... an app put back to an older version is said so in the plan; -Downgrade puts the older server and models back too.
 $r = Invoke-Install $c $oldWin @('-Yes', '-Downgrade') -moreEnv $noStubs
@@ -640,6 +644,14 @@ $r = Invoke-Install $c $newWin @('-Yes') -moreEnv $noStubs
 Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\AxicultusMcpServer') -Recurse
 $r = Invoke-Install $c $oldWin @('-Yes') -moreEnv $noStubs
 Check ($r.Code -eq 0 -and (Test-ServerInstalled $oldWin $c) -and (Get-Record $c).server.commitTime -eq 2000) "a server that is gone: put in from the older package, the record says which (exit $($r.Code))"
+# ... and so is a server whose files are not the ones the record names (an exe made before a113 put its own in and
+# left the record): the record's "newer" keeps nothing that is not there.
+$c = New-Case '23b2 기록과 다른 서버'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
+$r = Invoke-Install $c $newWin @('-Yes') -moreEnv $noStubs
+Write-Bytes (Join-Path $c 'LocalAppData\AxicultusMcpServer\Axicultus.Mcp.dll') 'server dll of an exe made before a113'
+$r = Invoke-Install $c $oldWin @('-Yes') -moreEnv $noStubs
+$rec = Get-Record $c
+Check ($r.Code -eq 0 -and (Test-ServerInstalled $oldWin $c) -and $rec.server.commitTime -eq 2000 -and $rec.server.sha256 -eq (Hash (Join-Path $oldWin 'mcpserver\Axicultus.Mcp.dll')) -and $r.Log -notmatch '더 새 버전') "a server that is not the recorded one: replaced by the package's, the record says which (exit $($r.Code))"
 # A record that cannot be read is none: the run goes on as on a PC without one and writes a new one.
 $c = New-Case '23c 기록 깨짐'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
 Write-Bytes (Join-Path $c 'LocalAppData\AxicultusSetup\installed.json') '{ "apps": '
@@ -654,8 +666,8 @@ $c = New-Case '23d 새 PC 두 설치 파일'; New-FakeDotnet $c
 $r = Invoke-Install $c $winSeed @('-Yes') -moreEnv $noStubs
 $r2 = Invoke-Install $c $wpfPkg @('-Yes') -moreEnv $noStubs
 $wj = if (Test-Path -LiteralPath (Join-Path $c 'Roaming\Axicultus\settings.json')) { Get-Content -LiteralPath (Join-Path $c 'Roaming\Axicultus\settings.json') -Raw | ConvertFrom-Json }
-Check ($r.Code -eq 0 -and $r2.Code -eq 0 -and $wj.General.WorkingFolder -eq (Join-Path $c 'Axicultus') -and $r2.Log -match '설치 파일이 넣은 것이어서, 설정이 없는 Axicultus 에도 넣습니다' -and $r2.Log -notmatch '첫 설정을 만드는 중') "new PC, second exe: Axicultus gets its own base settings with its own folder (exit $($r.Code), $($r2.Code))"
-Check ((Test-Path -LiteralPath (Join-Path $c "Axicultus\$recipeRel.md")) -and (Test-Path -LiteralPath (Join-Path $c "Axicultuss\$recipeRel.md")) -and ((Get-Record $c).baseSettings -join ',') -eq 'Axicultus,Axicultuss') 'new PC, second exe: each app has the recipes in its own folder, the record names both as given base settings'
+Check ($r.Code -eq 0 -and $r2.Code -eq 0 -and $wj.General.WorkingFolder -eq (Join-Path $c 'Axicultus') -and $r2.Log -match '설치 파일이 넣은 그대로여서, 설정이 없는 Axicultus 에도 넣습니다' -and $r2.Log -notmatch '첫 설정을 만드는 중') "new PC, second exe: Axicultus gets its own base settings with its own folder (exit $($r.Code), $($r2.Code))"
+Check ((Test-Path -LiteralPath (Join-Path $c "Axicultus\$recipeRel.md")) -and (Test-Path -LiteralPath (Join-Path $c "Axicultuss\$recipeRel.md")) -and ((Get-Record $c).baseSettings.PSObject.Properties.Name -join ',') -eq 'Axicultus,Axicultuss' -and (Get-Record $c).baseSettings.Axicultuss -eq (Hash (Join-Path $c 'Roaming\Axicultuss\settings.json'))) 'new PC, second exe: each app has the recipes in its own folder, the record holds both base settings with their hashes'
 
 # A PC with its own Axicultuss settings (no setup put them in): Axicultus gets no base settings; the installed app makes
 # its first settings now, as its first start would, and the recipes go into the folder those name.
@@ -664,6 +676,13 @@ $c = New-Case '23e 첫 설정 실패'; New-FakeDotnet $c
 $church = Join-Path $c '교회 작업 폴더'; [void][IO.Directory]::CreateDirectory($church); Set-WorkFolder $c $church
 $r = Invoke-Install $c $wpfPkg @('-Yes', '-InitSettingsExe', $initFails) -moreEnv $noStubs
 Check ($r.Code -eq 0 -and $r.Log -match '이 PC의 설정이 있어 그대로' -and $r.Log -match '첫 설정을 만들지 못했습니다 \(코드 1\)' -and $r.Log -match 'Axicultus 대응표: 넣지 않았습니다' -and -not (Test-Path (Join-Path $c 'Roaming\Axicultus')) -and -not (Test-Path (Join-Path $church 'Admin'))) "first settings cannot be made: said so with what to do, no recipes put anywhere, the install stands (exit $($r.Code))"
+# Base settings a setup put in and the operator changed since are the PC's own too: the second app gets none of the
+# package's and takes them over (here the stub fails, so no settings come at all).
+$c = New-Case '23e2 쓰던 기본 설정'; New-FakeDotnet $c
+$r = Invoke-Install $c $winSeed @('-Yes') -moreEnv $noStubs
+$church = Join-Path $c '교회 작업 폴더'; [void][IO.Directory]::CreateDirectory($church); Set-WorkFolder $c $church
+$r2 = Invoke-Install $c $wpfPkg @('-Yes', '-InitSettingsExe', $initFails) -moreEnv $noStubs
+Check ($r.Code -eq 0 -and $r2.Code -eq 0 -and $r2.Log -match '이 PC의 설정이 있어 그대로' -and $r2.Log -match '첫 설정을 만드는 중' -and -not (Test-Path (Join-Path $c 'Roaming\Axicultus\settings.json')) -and -not (Get-Record $c).baseSettings.Axicultus) "base settings changed since the setup put them in: the PC's own, the other app gets none of the package's (exit $($r.Code), $($r2.Code))"
 # (the app as built in this checkout; one built before the switch existed would open its window on the real profile)
 $appDll = @('Release', 'Debug' | ForEach-Object { Join-Path $repo "Axicultus\bin\$_\net11.0-windows7.0\Axicultus.dll" } | Where-Object { (Test-Path -LiteralPath $_) -and (Get-Item -LiteralPath $_).LastWriteTimeUtc -gt (Get-Item -LiteralPath (Join-Path $repo 'Axicultus\Settings\FirstRunSettings.cs')).LastWriteTimeUtc -and (Get-Item -LiteralPath $_).LastWriteTimeUtc -gt (Get-Item -LiteralPath (Join-Path $repo 'Axicultus\App.xaml.cs')).LastWriteTimeUtc })
 if (-not $appDll.Count) { Write-Host 'NOTE  first settings by the real app skipped: build Axicultus (Debug or Release) after the last change of FirstRunSettings.cs and App.xaml.cs' -ForegroundColor Yellow }
