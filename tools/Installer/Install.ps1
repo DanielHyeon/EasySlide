@@ -215,6 +215,18 @@ $recordPath = Join-Path $setupDir 'installed.json'
 $modelListPath = Join-Path $setupDir 'installed-models.txt'
 # The same for the server's files (paths as in the server's folder).
 $serverListPath = Join-Path $setupDir 'installed-server.txt'
+# A list counts only for the version the record names (its first line): the two files are written one after the
+# other, and a run can end between them. Path -> hash; none when it is not there, not that version or not readable.
+function Read-List([string]$path, $part) {
+    try {
+        $lines = [IO.File]::ReadAllLines($path)
+        if ($lines[0] -ne "#`t$($part.commit)`t$($part.commitTime)") { return $null }
+        $map = @{}
+        foreach ($l in @($lines | Select-Object -Skip 1)) { $cols = $l.Split("`t"); if ($cols.Count -ne 2) { return $null }; $map[$cols[1]] = $cols[0] }
+        if ($map.Count) { return $map }
+    } catch { }
+    $null
+}
 function Write-Whole([string]$path, [string[]]$lines) {
     [IO.File]::WriteAllLines("$path.part", $lines, (New-Object Text.UTF8Encoding($false)))
     if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
@@ -346,20 +358,27 @@ function Invoke-Install {
     # ones: every file that differs is copied, as before a113, and the PC has this package's whole set.
     $newerModels = @{}; $hashHere = @{}; $modelsBroken = $false
     if (& $newerHere $record.models) {
+        $listed = Read-List $modelListPath $record.models
         try {
-            foreach ($l in [IO.File]::ReadAllLines($modelListPath)) { $cols = $l.Split("`t"); if ($cols.Count -eq 2) { $newerModels[$cols[1]] = $cols[0] } }
-            foreach ($rel in @($newerModels.Keys)) {
+            foreach ($rel in @($listed.Keys)) {
                 $t = Join-Path $modelsRoot $rel.Substring(7)
                 if (Test-Path -LiteralPath $t -PathType Leaf) { $hashHere[$rel] = Get-FileSha256 $t }
-                if ($hashHere[$rel] -ne $newerModels[$rel]) { $modelsBroken = $true; break }
+                if ($hashHere[$rel] -ne $listed[$rel]) { $modelsBroken = $true; break }
             }
         } catch { $modelsBroken = $true }
-        if ($modelsBroken -or -not $newerModels.Count) { $modelsBroken = $true; $newerModels = @{} }
+        if ($listed -and -not $modelsBroken) { $newerModels = $listed } else { $modelsBroken = $true }
     }
+    # (a model's or an engine's own folder: models\Singing, models\Kiwi\0.25.0, models\Engines\homr-1.0.0)
+    $groupOf = { param($rel) $s = $rel.Split('\'); if ($s.Count -gt 3) { "$($s[1])\$($s[2])" } else { $s[1] } }
+    $newerGroups = @{}; foreach ($rel in $newerModels.Keys) { $newerGroups[(& $groupOf $rel)] = $true }
     $modelCopy = @(); $modelKept = 0
     foreach ($m in $modelFiles) {
         $t = Join-Path $modelsRoot $m[3].Substring(7)
-        if (-not (Test-Path -LiteralPath $t -PathType Leaf)) { $modelCopy += , $m; continue }
+        if (-not (Test-Path -LiteralPath $t -PathType Leaf)) {
+            # (a file the newer build left out of a folder it holds stays out: that folder is the newer build's, whole)
+            if ($newerGroups[(& $groupOf $m[3])]) { $modelKept++ } else { $modelCopy += , $m }
+            continue
+        }
         $there = $hashHere[$m[3]]; if (-not $there) { $there = Get-FileSha256 $t }
         if ($there -ne $m[1]) { if ($newerModels[$m[3]] -eq $there) { $modelKept++ } else { $modelCopy += , $m } }
     }
@@ -433,14 +452,15 @@ function Invoke-Install {
     }
     $seedApps = @{}
     if (@($files | Where-Object { $_[3].StartsWith('baseprofile\', [StringComparison]::OrdinalIgnoreCase) }).Count -and $todo.Count) {
-        $earlier = @('Axicultuss', 'Axicultus' | Where-Object { Test-Path -LiteralPath (Join-Path (Join-Path $ProfileRoot $_) 'settings.json') })
+        # (AxicultusNext, EasiSlidesNext: the earlier WPF profiles, which Axicultus takes over on its first start)
+        $earlier = @('Axicultuss', 'Axicultus', 'AxicultusNext', 'EasiSlidesNext' | Where-Object { Test-Path -LiteralPath (Join-Path (Join-Path $ProfileRoot $_) 'settings.json') })
         if ($RegistryRoot) { $earlier += @('Axicultuss', 'Axicultus', 'EasiSlides' | Where-Object { Test-Path -LiteralPath (Join-Path $RegistryRoot $_) } | ForEach-Object { "레지스트리 $_" }) }
         foreach ($app in $todo) {
             $has = @($files | Where-Object { $_[3].StartsWith("baseprofile\$app\", [StringComparison]::OrdinalIgnoreCase) }).Count
             $own = Test-Path -LiteralPath (Join-Path (Join-Path $ProfileRoot $app) 'settings.json')
             $asWritten = @($record.baseSettings.Keys | Where-Object { $sf = Join-Path (Join-Path $ProfileRoot $_) 'settings.json'; (Test-Path -LiteralPath $sf -PathType Leaf) -and (Get-FileSha256 $sf) -eq $record.baseSettings[$_] })
-            # (settings in the registry are the PC's own in every case: no setup writes them)
-            $seedApps[$app] = [bool]((-not $earlier.Count) -or ($asWritten.Count -and $has -and -not $own -and -not @($earlier | Where-Object { $_ -like '레지스트리 *' }).Count))
+            # (any other settings are the PC's own: the registry, an earlier profile, base settings changed since)
+            $seedApps[$app] = [bool]((-not $earlier.Count) -or ($asWritten.Count -and $has -and -not $own -and -not @($earlier | Where-Object { $asWritten -notcontains $_ }).Count))
         }
         $seeding = @($todo | Where-Object { $seedApps[$_] })
         if (-not $earlier.Count) { Say "  기본 설정: 이 PC에 설정이 없어 넣습니다 ($ProfileRoot)" }
@@ -467,13 +487,12 @@ function Invoke-Install {
         # ... and it is kept only whole: a server with a file gone or changed is replaced, as before a113.
         $serverWhole = $false
         if ($serverNew.Count -and (& $newerHere $record.server)) {
+            $listed = Read-List $serverListPath $record.server
             try {
-                $listed = @([IO.File]::ReadAllLines($serverListPath) | Where-Object { $_ })
-                $serverWhole = $listed.Count -gt 0
-                foreach ($l in $listed) {
-                    $cols = $l.Split("`t")
-                    $t = if ($cols.Count -eq 2) { Join-Path $serverDir $cols[1] }
-                    if (-not $t -or -not (Test-Path -LiteralPath $t -PathType Leaf) -or (Get-FileSha256 $t) -ne $cols[0]) { $serverWhole = $false; break }
+                $serverWhole = [bool]$listed
+                foreach ($rel in @($listed.Keys)) {
+                    $t = Join-Path $serverDir $rel
+                    if (-not (Test-Path -LiteralPath $t -PathType Leaf) -or (Get-FileSha256 $t) -ne $listed[$rel]) { $serverWhole = $false; break }
                 }
             } catch { $serverWhole = $false }
         }
@@ -727,6 +746,16 @@ function Invoke-Install {
         } catch { $profileError = "$($_.Exception.Message)" }
     }
 
+    # (a113) What is known now goes into the record now: a run cut off later (the model copy takes minutes) must not
+    # lose which settings this setup wrote, or the other exe would take them for the PC's own.
+    if ($okApps.Count) {
+        try {
+            foreach ($app in $okApps) { $record.apps[$app] = @{ folder = $targets[$app]; commit = "$($info['commit'])"; commitTime = $pkgTime } }
+            foreach ($app in $seeded.Keys) { $record.baseSettings[$app] = $seeded[$app] }
+            Write-Record $record
+        } catch { }
+    }
+
     # ---- (a113) Axicultus decides its working folder on its first start, when it takes over earlier settings. Where it
     # has no settings file yet, the installed app makes it now, without a window: the recipes below then go into the
     # folder it will use, and the preparation server can serve it before the operator has started it.
@@ -741,7 +770,12 @@ function Invoke-Install {
             Say ''; Step 'Axicultus의 첫 설정을 만드는 중'
             $p = Start-Process -FilePath $initExe -ArgumentList $initArgs -PassThru -WindowStyle Hidden
             $null = $p.Handle   # (Windows PowerShell 5.1 gives no exit code without it)
-            if (-not $p.WaitForExit(120000)) { try { $p.Kill() } catch { }; throw '2분 안에 끝나지 않았습니다' }
+            if (-not $p.WaitForExit(120000)) {
+                # (a process left behind would stop the server step below and every later run: "실행 중")
+                try { $p.Kill(); [void]$p.WaitForExit(10000) } catch { }
+                $left = $true; try { $left = -not $p.HasExited } catch { }
+                throw "2분 안에 끝나지 않았습니다$(if ($left) { '. 작업 관리자에서 Axicultus 를 끝낸 뒤 설치 파일을 다시 실행해 주세요' })"
+            }
             if ($p.ExitCode -ne 0) { throw "코드 $($p.ExitCode)" }
             if (-not (Test-Path -LiteralPath $wpfSettings)) { throw '설정 파일이 생기지 않았습니다' }
         } catch { $initError = "$($_.Exception.Message)" }
@@ -817,6 +851,9 @@ function Invoke-Install {
                 }
             }
             # (a109) The server's data, each file only where none is: the PC's own backgrounds and settings win.
+            # (a113) Also under a newer server that was kept: the newer package's data are nowhere on the PC to take
+            # (the server's folder holds none), and the server reads a key that an older service-prep.json lacks as its
+            # default, as it does with no file at all. Leaving them out would only take the backgrounds away.
             $dataPut = 0
             foreach ($m in $mcpDataFiles) {
                 $t = Join-Path (Join-Path $workFolder 'Admin\Mcp') $m[3].Substring(8)
@@ -853,13 +890,13 @@ function Invoke-Install {
             # (put in by this run, or found to be this package's files while the record names others: this package's
             # version. A newer package with the very same server keeps its place in the record.)
             if ($withServer -and -not $serverError -and -not $serverKept -and ($serverNew.Count -or (& $notOlder $record.server) -or $record.server.sha256 -ne $serverMark)) {
-                Write-Whole $serverListPath @($serverFiles | ForEach-Object { "$($_[1])`t$($_[3].Substring(10))" })
+                Write-Whole $serverListPath (@("#`t$($mine.commit)`t$pkgTime") + @($serverFiles | ForEach-Object { "$($_[1])`t$($_[3].Substring(10))" }))
                 $record.server = @{ commit = $mine.commit; commitTime = $pkgTime; sha256 = $serverMark }
             }
             # (an older package that only filled in missing files leaves the newer version and its list standing;
             # one that replaced a newer set that was not whole is the version now)
             if ($modelFiles.Count -and -not $modelError -and -not $modelKept -and ((& $notOlder $record.models) -or $modelsBroken)) {
-                Write-Whole $modelListPath @($modelFiles | ForEach-Object { "$($_[1])`t$($_[3])" })
+                Write-Whole $modelListPath (@("#`t$($mine.commit)`t$pkgTime") + @($modelFiles | ForEach-Object { "$($_[1])`t$($_[3])" }))
                 $record.models = $mine
             }
             foreach ($app in $seeded.Keys) { $record.baseSettings[$app] = $seeded[$app] }

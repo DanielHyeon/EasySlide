@@ -640,11 +640,11 @@ $rec = Get-Record $c
 Check ($r.Code -eq 0 -and $r.Log -match '주의: 지금 설치된 Axicultuss \(커밋 testv3\)이 이 설치 파일\(커밋 testv2\)보다 새 버전' -and (Test-PayloadInstalled $oldWin 'Axicultuss' (Join-Path $c 'Axicultuss')) -and (Test-ServerInstalled $oldWin $c) -and (Test-ModelsInstalled $oldWin $c) -and $rec.server.commitTime -eq 2000 -and $rec.models.commitTime -eq 2000) "-Downgrade: the older app named as such, the older server and models put back, the record follows (exit $($r.Code))"
 # ... the older package adds a file the newer one does not hold (an engine under an older name): the newer files and
 # the record's version stay.
-$oldWinMore = Join-Path $base '패키지 WinForms 이전 버전과 옛 엔진'; New-FakePackage $oldWinMore 'v2' @{ 'models\Engines\old-0.9\python\python.exe' = 'old engine' } -Apps 'Axicultuss' -CommitTime 2000
+$oldWinMore = Join-Path $base '패키지 WinForms 이전 버전과 옛 엔진'; New-FakePackage $oldWinMore 'v2' @{ 'models\Engines\old-0.9\python\python.exe' = 'old engine'; 'models\Engines\homr-1.0.0\python\Lib\gone.py' = 'a module the newer build left out' } -Apps 'Axicultuss' -CommitTime 2000
 $c = New-Case '23a1 옛 이름의 엔진'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
 $r = Invoke-Install $c $newWin @('-Yes') -moreEnv $noStubs
 $r = Invoke-Install $c $oldWinMore @('-Yes') -moreEnv $noStubs
-Check ($r.Code -eq 0 -and (Test-ModelsInstalled $newWin $c) -and (Test-Path -LiteralPath (Join-Path $c 'LocalAppData\Axicultus\Engines\old-0.9\python\python.exe')) -and $r.Log -match '더 새 설치 파일이 넣은 파일 5 개는 그대로 두었습니다' -and (Get-Record $c).models.commitTime -eq 3000) "an older exe after a newer one: a model file the newer one does not hold is added, the newer files and the record's version stay (exit $($r.Code))"
+Check ($r.Code -eq 0 -and (Test-ModelsInstalled $newWin $c) -and (Test-Path -LiteralPath (Join-Path $c 'LocalAppData\Axicultus\Engines\old-0.9\python\python.exe')) -and -not (Test-Path -LiteralPath (Join-Path $c 'LocalAppData\Axicultus\Engines\homr-1.0.0\python\Lib\gone.py')) -and $r.Log -match '더 새 설치 파일이 넣은 파일 6 개는 그대로 두었습니다' -and (Get-Record $c).models.commitTime -eq 3000) "an older exe after a newer one: an engine the newer one does not hold is added, a file it left out of its own engine is not, the record's version stays (exit $($r.Code))"
 # ... but a newer set that is not whole (a file cut short, one gone) is not mended with older files among the newer
 # ones: the older package's whole set goes in, and the record says so.
 $c = New-Case '23a2 망가진 모델'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
@@ -680,6 +680,13 @@ $r = Invoke-Install $c $newWin @('-Yes') -moreEnv $noStubs
 Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\AxicultusMcpServer\Recipes') -Recurse
 $r = Invoke-Install $c $oldWin @('-Yes') -moreEnv $noStubs
 Check ($r.Code -eq 0 -and (Test-ServerInstalled $oldWin $c) -and (Get-Record $c).server.commitTime -eq 2000 -and $r.Log -notmatch '더 새 버전') "a newer server with a file gone: replaced by the package's whole one (exit $($r.Code))"
+# ... nor is a server whose list is of another version than the record names (a run ended between the two files).
+$c = New-Case '23b4 기록과 다른 목록'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
+$r = Invoke-Install $c $newWin @('-Yes') -moreEnv $noStubs
+$listFile = Join-Path $c 'LocalAppData\AxicultusSetup\installed-server.txt'
+$listLines = [IO.File]::ReadAllLines($listFile); $listed0 = $listLines[0]; $listLines[0] = "#`ttestv1`t1000"; [IO.File]::WriteAllLines($listFile, $listLines)
+$r = Invoke-Install $c $oldWin @('-Yes') -moreEnv $noStubs
+Check ($listed0 -eq "#`ttestv3`t3000" -and $r.Code -eq 0 -and (Test-ServerInstalled $oldWin $c) -and (Get-Record $c).server.commitTime -eq 2000 -and ([IO.File]::ReadAllLines($listFile))[0] -eq "#`ttestv2`t2000") "a server list of another version than the record's: not trusted, the package's server goes in (exit $($r.Code))"
 # A record that cannot be read is none: the run goes on as on a PC without one and writes a new one.
 $c = New-Case '23c 기록 깨짐'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
 Write-Bytes (Join-Path $c 'LocalAppData\AxicultusSetup\installed.json') '{ "apps": '
@@ -721,6 +728,11 @@ try {
     $r2 = Invoke-Install $c $winSeed @('-Yes', '-RegistryRoot', $regTest) -moreEnv $noStubs
 } finally { Remove-Item -LiteralPath $regTest -Recurse -ErrorAction SilentlyContinue }
 Check ((Test-Path (Join-Path $c 'Roaming\Axicultus\settings.json')) -and $r.Code -eq 0 -and $r2.Code -eq 0 -and $r2.Log -match '이 PC의 설정이 있어 그대로 둡니다 \(.*레지스트리 EasiSlides' -and -not (Test-Path (Join-Path $c 'Roaming\Axicultuss\settings.json'))) "settings in the registry are the PC's own: no base settings for the second app (exit $($r.Code), $($r2.Code))"
+# ... and so is an earlier WPF profile, which Axicultus takes over on its first start: no base settings over it.
+$c = New-Case '23e4 예전 WPF 설정'; New-FakeDotnet $c
+Write-Bytes (Join-Path $c 'Roaming\AxicultusNext\settings.json') '{"SchemaVersion":1,"General":{"WorkingFolder":"D:\\Own"}}'
+$r = Invoke-Install $c $wpfSeedOnly @('-Yes', '-InitSettingsExe', $initFails) -moreEnv $noStubs
+Check ($r.Code -eq 0 -and $r.Log -match '이 PC의 설정이 있어 그대로 둡니다 \(AxicultusNext\)' -and -not (Test-Path (Join-Path $c 'Roaming\Axicultus\settings.json'))) "an earlier WPF profile is the PC's own settings: no base settings put over it (exit $($r.Code))"
 # (the app as built in this checkout; one built before the switch existed would open its window on the real profile)
 $appDll = @('Release', 'Debug' | ForEach-Object { Join-Path $repo "Axicultus\bin\$_\net11.0-windows7.0\Axicultus.dll" } | Where-Object { (Test-Path -LiteralPath $_) -and (Get-Item -LiteralPath $_).LastWriteTimeUtc -gt (Get-Item -LiteralPath (Join-Path $repo 'Axicultus\Settings\FirstRunSettings.cs')).LastWriteTimeUtc -and (Get-Item -LiteralPath $_).LastWriteTimeUtc -gt (Get-Item -LiteralPath (Join-Path $repo 'Axicultus\App.xaml.cs')).LastWriteTimeUtc })
 if (-not $appDll.Count) { Write-Host 'NOTE  first settings by the real app skipped: build Axicultus (Debug or Release) after the last change of FirstRunSettings.cs and App.xaml.cs' -ForegroundColor Yellow }
