@@ -100,7 +100,7 @@ internal static partial class ScoreTranscriber
         if (new FileInfo(imagePath).Length > HomrReader.MaxImageBytes) throw new McpException($"'{imagePath}' is larger than {HomrReader.MaxImageBytes / (1024 * 1024)} MB.");
         if (HomrReader.EngineProblem(engine) is { } problem) throw new McpException(problem);
         string helper = Path.Combine(HomrReader.Setting(root, "ocrFolder") ?? Path.Combine(root.Path, "ocr"), "Axicultus.Ocr.exe");
-        if (!File.Exists(helper)) throw new McpException($"The program that reads the words is missing: {helper}. It comes with Axicultuss; or name its folder as ocrFolder in Admin\\Mcp\\service-prep.json.");
+        if (!File.Exists(helper)) throw new McpException($"The program that reads the words is missing: {helper}. It comes with Axicultuss and Axicultus; or name its folder as ocrFolder in Admin\\Mcp\\service-prep.json.");
         var watch = Stopwatch.StartNew();
         var picture = ScorePage.Load(DataRoot.ReadShared(imagePath));
         var page = picture.AsPage();

@@ -5,11 +5,12 @@ using Microsoft.Extensions.Logging;
 
 // Standard output carries only MCP messages: every log line goes to standard error.
 if (args is [PowerPointHost.HelperArgument]) return PowerPointHost.Helper(); // the server's PowerPoint helper on its private desktop
-string folder;
+string folder, app;
 bool given;
 try
 {
-    given = DataRoot.DataRootArgument(args) is not null;
+    (string? named, app) = DataRoot.Arguments(args);
+    given = named is not null;
     folder = DataRoot.Resolve(args);
 }
 catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
@@ -19,20 +20,20 @@ catch (Exception ex) when (ex is ArgumentException or IOException or Unauthorize
 }
 if (!Directory.Exists(folder))
 {
-    Console.Error.WriteLine($"Axicultus.Mcp: the working folder {folder} does not exist. Give one with --data-root <folder>.");
+    Console.Error.WriteLine($"Axicultus.Mcp: the working folder {folder}{(given ? "" : $" of {app}")} does not exist. Give one with --data-root <folder>, or name the app with --app <{DataRoot.WinForms}|{DataRoot.Wpf}>.");
     return 2;
 }
 
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { Args = [], ContentRootPath = AppContext.BaseDirectory });
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
-builder.Services.AddSingleton(new DataRoot(folder, machineSettings: !given));
+builder.Services.AddSingleton(new DataRoot(folder, machineSettings: !given, app));
 builder.Services.AddSingleton<JobStore>();
 builder.Services.AddSingleton(services => new PowerPointHost(services.GetRequiredService<DataRoot>()));
 builder.Services.AddSingleton<IShrinkRefit, PowerPointRefit>();
 builder.Services.AddSingleton<LookMemory>(); // the previous random look, for the server's life (ScoreTools is made per call)
 builder.Services.AddMcpServer().WithStdioServerTransport().WithTools<ReadTools>(ReadTools.Json).WithTools<WriteTools>(ReadTools.Json).WithTools<RenderTools>(ReadTools.Json).WithTools<ScoreTools>(ReadTools.Json).WithTools<WebTools>(ReadTools.Json);
-Console.Error.WriteLine($"Axicultus.Mcp: working folder {folder}");
+Console.Error.WriteLine($"Axicultus.Mcp: working folder {folder}{(given ? "" : $" ({app})")}");
 var host = builder.Build();
 var powerPoint = host.Services.GetRequiredService<PowerPointHost>();
 await host.RunAsync(); // (disposes the services)

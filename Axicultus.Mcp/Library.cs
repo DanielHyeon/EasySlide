@@ -84,9 +84,9 @@ public static class Library
                         "The working folder was given with --data-root, so only its own settings are used, not this PC's.");
             return null;
         }
-        // The PowerPoint tab's folders (Axicultuss): <working folder>\Powerpoint and the source folder chosen in Options.
-        // A folder of that name is one of them, inside one of them, or next to the chosen one.
-        string? chosen = DataRoot.AppSetting("options", "PowerPointSourceFolder");
+        // The PowerPoint tab's folders in the served app: <working folder>\Powerpoint and the source folder chosen in its
+        // options. A folder of that name is one of them, inside one of them, or next to the chosen one.
+        string? chosen = root.PowerPointSourceFolder();
         var places = new[] { Path.Combine(root.Path, "Powerpoint"), chosen }.Where(p => !string.IsNullOrWhiteSpace(p) && Path.IsPathFullyQualified(p))
             .Select(p => Path.TrimEndingDirectorySeparator(p!)).ToList();
         var candidates = places.SelectMany(p => new[] { p, Path.Combine(p, name) })

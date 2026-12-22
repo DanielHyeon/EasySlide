@@ -128,7 +128,7 @@ public static class ListSaver
     /// </summary>
     internal static string? CheckKept(byte[] original, ServiceListDocument document, byte[] updated, List<(int From, int To)> kept)
     {
-        const string again = "Open and save it in Axicultuss once, then try again.";
+        const string again = "Open and save it in the app once, then try again.";
         using var before = JsonDocument.Parse(original.AsMemory(original is [0xEF, 0xBB, 0xBF, ..] ? 3 : 0));
         if (before.RootElement.EnumerateObject().Select(p => p.Name).FirstOrDefault(n => !Known.Contains(n, StringComparer.OrdinalIgnoreCase)) is { } lost)
             throw new McpException($"The list file has a field '{lost}' the apps' list writer does not carry; saving would lose it, so the list was not saved. {again}");
