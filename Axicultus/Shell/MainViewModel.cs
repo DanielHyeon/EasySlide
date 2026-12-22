@@ -4949,7 +4949,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RebuildOutputLyricsPages();
     }
 
-    private (string? Lyrics, string? Sequence, TextFileLayout? Layout, bool TextFile, IReadOnlyList<string> Pages)? _textFilePages;
+    private (string? Lyrics, string? Sequence, TextFileLayout? Layout, bool TextFile, bool Fit, IReadOnlyList<string> Pages)? _textFilePages;
 
     private IReadOnlyList<string> GetTextFilePages(LiveQueueItem item)
     {
@@ -4987,13 +4987,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             double advance = folder is null ? size * lineSpacing : TextFileLayout.LineAdvance(family, size, lineSpacing);
             layout = new(width - left - right, height - top - bottom, family, size, advance);
         }
-        if (_textFilePages is { } cached && cached.Lyrics == item.Lyrics && cached.Sequence == item.Sequence && cached.Layout == layout && cached.TextFile == textFile)
+        bool fit = options.FitTextFileParagraphs;
+        if (_textFilePages is { } cached && cached.Lyrics == item.Lyrics && cached.Sequence == item.Sequence && cached.Layout == layout && cached.TextFile == textFile && cached.Fit == fit)
             return cached.Pages;
         // An info screen is free text: its » is a character, not a chord marker.
-        var pages = textFile ? TextFilePagination.Create(item.Lyrics, item.Sequence, layout)
+        var pages = textFile ? TextFilePagination.Create(item.Lyrics, item.Sequence, layout, spacesEndAParagraph: fit)
             : [.. TextFilePagination.Create(LyricsDisplayFormatter.GuardLiteralNotation(item.Lyrics), item.Sequence, layout)
                 .Select(LyricsDisplayFormatter.UnguardLiteralNotation)];
-        _textFilePages = (item.Lyrics, item.Sequence, layout, textFile, pages);
+        _textFilePages = (item.Lyrics, item.Sequence, layout, textFile, fit, pages);
         return pages;
     }
 
