@@ -10,6 +10,7 @@
 
 ## Known limits
 
+- A Setup exe puts in the server it holds, as it does the app: an exe of an earlier build, run after a newer one (to add the other app, say), puts the earlier server back, and a server of before a112 does not know `--app`. Use the two exes of one build; 설치방법.txt says so. (Keeping the newer server instead was not done: it would change the rule that a Setup installs what it holds.)
 - On a new PC the second Setup exe puts no base settings in (the first one's are settings of this PC by then): Axicultus then imports Axicultuss' settings on its first start and shares its working folder; Axicultuss starts from the app's defaults. The exe of before a112, with both apps, gave both their base settings.
 - `mcpdata\` comes from `C:\Axicultuss\Admin\Mcp` for both exes.
 

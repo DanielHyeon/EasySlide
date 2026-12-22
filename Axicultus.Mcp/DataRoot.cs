@@ -94,13 +94,15 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
         ? File.Exists(WpfSettingsFile) ? WpfSetting(WpfSettingsFile, "PowerPoint", "SourceFolder") : null
         : AppSetting("options", "PowerPointSourceFolder");
 
-    /// <summary>The served app's song database. The WPF app takes the one chosen in its settings first
-    /// (Data.AdminDatabasePath, LibraryViewModel.TryResolveDatabasePath), so a song id means the same song to the server
-    /// and to the app; else the working folder's own. With --data-root only the folder's own counts.</summary>
+    /// <summary>The served app's song database, so a song id means the same song to the server and to the app. The WPF
+    /// app shows a list's songs from the database chosen in its settings (Data.AdminDatabasePath) while that file is
+    /// there, else from the working folder's own (MainViewModel.ResolveSongDetailDatabasePath). With --data-root only the
+    /// folder's own counts.</summary>
     public string SongDatabase()
     {
         string? chosen = App == Wpf && MachineSettings && File.Exists(WpfSettingsFile) ? WpfSetting(WpfSettingsFile, "Data", "AdminDatabasePath") : null;
-        return string.IsNullOrWhiteSpace(chosen) || !System.IO.Path.IsPathFullyQualified(chosen) ? ProductStorage.SongDatabase(Path) : System.IO.Path.GetFullPath(chosen);
+        return !string.IsNullOrWhiteSpace(chosen) && System.IO.Path.IsPathFullyQualified(chosen) && File.Exists(chosen)
+            ? System.IO.Path.GetFullPath(chosen) : ProductStorage.SongDatabase(Path);
     }
 
     /// <summary>The folder of <c>--data-root</c>, or null when the option is not given (see <see cref="Arguments"/>).</summary>
