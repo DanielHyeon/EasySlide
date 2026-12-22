@@ -33,7 +33,7 @@ internal sealed class ReadBar
     public bool RepeatStart { get; init; }
     public bool RepeatEnd { get; set; }
     /// <summary>The number of the ending (volta) that begins or ends with the bar, or null.</summary>
-    public string? EndingStart { get; init; }
+    public string? EndingStart { get; set; }
     public (string Number, string Type)? EndingStop { get; set; }
     /// <summary>Why the operator should look at the bar, or null.</summary>
     public string? Doubt { get; set; }

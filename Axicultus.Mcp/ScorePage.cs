@@ -229,7 +229,7 @@ internal sealed class ScorePage(byte[] pixels, int width, int height)
     /// <summary>The symbols between a height and the top line of a staff, left to right, each as a small picture: letters that stand close
     /// together. Stems, beams, flags, brackets and slurs are taken away first, also where a letter touches them. The leftmost
     /// part down at the staff, when it ends left of <paramref name="clef"/>, is the top of the clef.</summary>
-    public List<(int Left, int Bottom, ScorePage Picture)> Symbols(int top, int bottom, double space, int clef = 0)
+    public List<(int Left, int Bottom, ScorePage Picture)> Symbols(int top, int bottom, double space, int clef = 0, double stroke = 1.4)
     {
         top = Math.Max(0, top);
         int high = bottom - (int)(0.15 * space) - top, within = Math.Min(Height, bottom + (int)(0.8 * space)) - top;
@@ -249,7 +249,7 @@ internal sealed class ScorePage(byte[] pixels, int width, int height)
         for (int x = 0; x < Width; x++)
             foreach (int beside in new[] { x - 1, x + 1 })
                 if (beside >= 0 && beside < Width && stems[beside] < high && stems[x] >= high) for (int y = stems[beside]; y < high; y++) dark[x, y] = false;
-        // Brackets: thin level strokes longer than a letter is wide.
+        // Brackets: thin level strokes longer than a letter is wide (stroke, in staff spaces).
         var thin = new bool[Width, high];
         for (int x = 0; x < Width; x++)
             for (int y = 0; y < high; y++)
@@ -258,14 +258,14 @@ internal sealed class ScorePage(byte[] pixels, int width, int height)
                 while (y < high && dark[x, y]) y++;
                 if (y - from <= 0.3 * space) for (int k = from; k < y; k++) thin[x, k] = true;
             }
-        foreach (var stroke in Parts(thin).Where(p => p.Right - p.Left > 0.8 * space && p.Bottom - p.Top < 0.5 * space))
-            foreach (var (x, y) in stroke.Points) dark[x, y] = false;
+        foreach (var level in Parts(thin).Where(p => p.Right - p.Left > stroke * space && p.Bottom - p.Top < 0.5 * space))
+            foreach (var (x, y) in level.Points) dark[x, y] = false;
 
         var groups = new List<List<(int Left, int Right, int Top, int Bottom, List<(int X, int Y)> Points)>>();
         var parts = Parts(dark).Where(part =>
         {
             double wide = part.Right - part.Left, tall = part.Bottom - part.Top;
-            return !(part.Top <= 0 || wide > (tall > 1.3 * space && part.Points.Count < 0.6 * wide * tall ? 4.5 : 2.5) * space || tall > 2.6 * space || tall < 0.4 * space || wide < 0.2 * space || part.Points.Count < 0.2 * wide * tall);
+            return !(part.Top <= 0 || wide > (tall > 1.3 * space && part.Points.Count < 0.6 * wide * tall ? 4.5 : 2.5) * space || tall > (wide < 3.5 * space ? 3.2 : 2.6) * space || tall < 0.4 * space || wide < 0.2 * space || part.Points.Count < (tall > wide ? 0.1 : 0.2) * wide * tall);
         }).OrderBy(p => p.Left).ToList();
         // (the clef's top is the leftmost part that reaches down to the staff; it, its other pieces and what stands left of it, as a
         // bar number, are no symbol, nor to be joined to one written close to it)
@@ -280,13 +280,14 @@ internal sealed class ScorePage(byte[] pixels, int width, int height)
             // (what hangs at the top of a stem, on its right, is its flag)
             if (part.Left > 1 && stems[part.Left - 2] < part.Bottom && part.Points.Count(p => p.X < part.Left + 3 && p.Y > (part.Top + part.Bottom) / 2) < 0.25 * tall) continue;
             double Overlap(List<(int Left, int Right, int Top, int Bottom, List<(int X, int Y)> Points)> group) => Math.Min(part.Bottom, group.Max(p => p.Bottom)) - Math.Max(part.Top, group.Min(p => p.Top));
-            var near = groups.Where(g => part.Left - g.Max(p => p.Right) < 0.6 * space && Overlap(g) > 0.5 * tall).MaxBy(Overlap);
+            // (the small letters of an Fsus4 stand a little farther off than the capitals of two symbols)
+            var near = groups.Where(g => part.Left - g.Max(p => p.Right) < (tall > 1.3 * space ? 0.6 : 0.9) * space && Overlap(g) > 0.5 * tall).MaxBy(Overlap);
             if (tall > 1.05 * space)
             {
                 if (near is null) groups.Add([part]); else near.Add(part);
             }
             // (a small letter on the same line, as the m of Em)
-            else if (near is not null && wide > 0.4 * space && wide < 1.3 * space && (part.Left < 2 || stems[part.Left - 2] >= high) && Math.Abs(part.Bottom - near[^1].Bottom) < 0.25 * space) near.Add(part);
+            else if (near is not null && wide > 0.3 * space && wide < 1.8 * space && (part.Left < 2 || stems[part.Left - 2] >= high) && Math.Abs(part.Bottom - near[^1].Bottom) < 0.35 * space) near.Add(part);
         }
         var symbols = new List<(int Left, int Bottom, ScorePage Picture)>();
         foreach (var group in groups)

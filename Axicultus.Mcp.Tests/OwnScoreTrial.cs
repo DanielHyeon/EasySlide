@@ -197,6 +197,30 @@ public class OwnScoreTrial
         File.WriteAllLines(Path.Combine(root, "out", "report-decks.txt"), report);
     }
 
+    /// <summary>Which scores our own engine draws and why it hands the others to MuseScore: every .musicxml under scores\,
+    /// in the order of its marks. Slides of those drawn are kept under out\count\.</summary>
+    [TrialFact]
+    public async Task CountTheScoresOurOwnEngineDraws()
+    {
+        string root = Environment.GetEnvironmentVariable("AXICULTUS_SCORE_TRIAL")!;
+        string data = Path.Combine(root, "out", "count");
+        if (Directory.Exists(data)) Directory.Delete(data, recursive: true);
+        Directory.CreateDirectory(Path.Combine(data, "Admin", "Mcp"));
+        File.WriteAllText(Path.Combine(data, "Admin", "Mcp", "service-prep.json"), """{ "scoreEngine": "axicultus" }""");
+        var report = new List<string>();
+        foreach (string file in Directory.GetFiles(Path.Combine(root, "scores"), "*.musicxml", SearchOption.AllDirectories).Order())
+        {
+            string name = Path.GetRelativePath(Path.Combine(root, "scores"), file);
+            try
+            {
+                var (deck, _) = await ScoreDeck.CreateAsync(new DataRoot(data), file, "a.pptx", null, null, null, _ => 0, () => null, default, null, "plain");
+                report.Add($"DRAWN {name}: {deck.Slides.Count} slides, size {deck.LyricDrawing.Size}, {deck.Folder}; {string.Join(" / ", deck.Warnings)}");
+            }
+            catch (ModelContextProtocol.McpException ex) { report.Add($"NOT DRAWN {name}: {ex.Message}"); }
+        }
+        File.WriteAllLines(Path.Combine(root, "out", "report-count.txt"), report);
+    }
+
     // Four slides a sheet: MuseScore's on the left, ours on the right.
     private static void Sheets(string muse, string own, int slides, string folder) => ScoreLyrics.OnSta(() =>
     {

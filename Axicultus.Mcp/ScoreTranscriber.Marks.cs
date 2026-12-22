@@ -202,6 +202,25 @@ internal static partial class ScoreTranscriber
         public HashSet<(int Bar, int Note)> Cuts { get; } = [];
     }
 
+    [GeneratedRegex(@"^[12]\.(?!\d)")] private static partial Regex EndingNumber();
+
+    // The 1. and 2. endings by the numbers the OCR read over the staffs: homr misses most of them. A 1. is an ending only when a
+    // 2. follows it in another bar (else it numbers a verse), and the song goes back from its end, unless a D.C. or D.S. there does it.
+    private static void PutEndings(List<ReadBar> bars, List<(string Number, int Line, double X)> numbers, PlacedMarks marks, double space, List<string> doubts)
+    {
+        var at = numbers.Select(n => (n.Number, Bar: Enumerable.Range(0, bars.Count).Where(b => bars[b].Notes.Where((note, i) => note.X >= n.X - space && LineOf(bars, b, i) == n.Line).Any()).DefaultIfEmpty(-1).First()))
+            .Where(n => n.Bar >= 0).OrderBy(n => n.Bar).ThenBy(n => n.Number).ToList();
+        foreach (var ((number, first), (next, second)) in at.Zip(at.Skip(1)))
+        {
+            if (number != "1" || next != "2" || second <= first || second - first > 8) continue;
+            if (marks.After.Any(a => a.Key.Bar >= first && a.Key.Bar < second && a.Value.Any(d => d.Value.StartsWith("D.", StringComparison.Ordinal)))) continue;
+            for (int b = first; b <= second; b++) (bars[b].EndingStart, bars[b].EndingStop) = (null, null);
+            (bars[first].EndingStart, bars[second - 1].EndingStop, bars[second - 1].RepeatEnd) = ("1", ("1", "stop"), true);
+            (bars[second].EndingStart, bars[second].EndingStop) = ("2", ("2", "discontinue"));
+            doubts.Add($"a 1. ending from bar {Number(bars, first)} with a repeat at its end and a 2. ending from bar {Number(bars, second)} were read: look where the song goes back to, and how long the 2. ending is");
+        }
+    }
+
     private static PlacedMarks PutAtNotes(ScorePage page, List<ReadBar> bars, List<ScoreMark> marks, IReadOnlyList<(double Top, double Bottom)?> staffOf, double space, List<string> doubts)
     {
         var placed = new PlacedMarks();

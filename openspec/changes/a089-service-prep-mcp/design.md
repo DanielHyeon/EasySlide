@@ -613,6 +613,7 @@
 
   - 검색: 보통 검색 12번은 하나도 찾지 못했다. 곡명을 따옴표로 묶은 넓은 검색에서 나왔다.
   - 막힌 곳: 사이트의 `robots.txt`가 Claude를 막은 곳, 403으로 거절한 곳, 회원만 보는 카페, 없어진 블로그(`blog.daum.net`), 파는 곳. 돌아서 받지 않고 주소를 운영자에게 준다.
+  - godisgood.co.kr에는 16:9 PPT 글도 있지만 이 12곡의 것은 없었다.
   - 그래서 대응표는 악보 그림을 먼저 찾고(16:9, 우리 모양, 조를 고를 수 있음), `.pptx`는 그다음이다.
 - 악보의 검사 상태: `score_compare`가 끝까지 돌면 그 MusicXML의 해시로 결과를 `Admin\Mcp\scores\checks\`에 적는다. `score_deck_create`는 받은 MusicXML의 해시로 그 기록을 찾아 `deck.json`과 답에 적고, `library_add`의 답과 기록에도 들어간다. 견준 뒤에 고친 MusicXML은 해시가 달라 "따로 읽은 검사 없음"이 된다.
 

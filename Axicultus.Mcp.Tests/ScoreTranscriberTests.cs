@@ -335,6 +335,83 @@ public sealed class ScoreTranscriberTests
     public void AStrokeAfterACOrFIsASeven(string read, int key, string expected) =>
         Assert.Equal(expected, string.Join(", ", ScoreTranscriber.Chords(read, letter: false, key, 0, 100, 20).Select(c => c.Root + c.Kind + (c.Bass is null ? "" : "/" + c.Bass))));
 
+    // What the OCR makes of the symbols of praise song sheets, in plain faces and with the signs close together (a110).
+    [Theory]
+    [InlineData("C47/F C47/F C47/F", 3, "C#7/F")]
+    [InlineData("Cfm7 Cfm7 Cfm7", 3, "C#m7")]
+    [InlineData("CFm7 Cfm7 CFm7", 3, "C#m7")]
+    [InlineData("FAm FAm FAm", 3, "F#m")]
+    [InlineData("Fa Fan Fan", 4, "F#m")]
+    [InlineData("Fm Fm Fm", 3, "F#m")]   // (no Fm is in A: the sharp was lost)
+    [InlineData("Dm Dm Dm", 3, "Dm")]
+    [InlineData("Gm Gm Gm", 2, "Gm")]
+    [InlineData("AIC: AICF AICH", 3, "A/C#")]
+    [InlineData("FIC FIC FIC", -1, "F/C")]
+    [InlineData("AIC# AIC# AIC#", -1, "A/C#")]
+    [InlineData("G/B G/B G/B", -1, "G/B")]
+    [InlineData("A7sus4 A7sus4 A7sus4", 2, "A7sus4")]
+    [InlineData("F(add2) F(add2) Fiadd2)", -1, "Fadd2")]
+    [InlineData("Cladd2) Cladd2) Cladd2)", -1, "Cadd2")]
+    [InlineData("C#dm Dm7 C#dm Dm7 C#dm Dm7", -1, "C#dim, Dm7")]
+    [InlineData("Dm,Dm, Dm7", 1, "Dm7")]
+    [InlineData("Am,Am,Am", 1, "Am")]
+    [InlineData("B1 B1 B1", 4, "B7")]
+    [InlineData("TAbTAbTAb", -4, "Ab")]
+    [InlineData("Bm7A/C#B/D#Em7 Bm7A/C#B/D#Em7 Bm7A/C#B/D#Em7", 2, "Bm7, A/C#, B/D#, Em7")]
+    public void TheSymbolsOfAPraiseSongSheetAreRead(string read, int key, string expected) =>
+        Assert.Equal(expected, string.Join(", ", ScoreTranscriber.Chords(read, letter: false, key, 0, 100, 20).Select(c => c.Root + c.Kind + (c.Bass is null ? "" : "/" + c.Bass))));
+
+    // The song database has many praise songs as they are sung, with the repeats written out; the picture has the words once.
+    [Fact]
+    public void WordsKeptAsSungAreFollowedToTheRowsAsPrinted()
+    {
+        var sung = SongLyrics.Sung("모든 상황 속에서\n주를 찬양할지라\n내 영혼이 확정되고 (x2)\n주의 얼굴 구할 때\n주의 영을 부으사\n내 영혼이 확정되고\n주를 찬양할 때");
+        Assert.DoesNotContain(sung, s => s.Text is "x" or "2");
+        LyricRow Row(int line, int number, string read) => new(line, number, [.. read.Select((_, i) => 100.0 * i)], [.. read], read);
+        var doubts = new List<string>();
+        // (황 read 항, 영 not read)
+        var lyrics = ScoreTranscriber.FromRows([Row(0, 0, "모든상항속에서주를찬양할지라"), Row(0, 1, "주의얼굴구할때주의을부으사"), Row(1, 0, "내영혼이확정되고주를찬양할때")], sung, doubts);
+        static string Text(IEnumerable<Syllable> words) => string.Concat(words.Select(s => (s.Begins ? " " : "") + s.Text + (s.Line ? "/" : ""))).Trim();
+        Assert.Equal(["모든 상황 속에서/ 주를 찬양할지라/", "주의 얼굴 구할 때/ 주의 영을 부으사/"], lyrics.Verses.Select(Text));
+        Assert.Equal("내 영혼이 확정되고/ 주를 찬양할 때/", Text(lyrics.Refrain));
+        Assert.Empty(doubts);
+
+        // Words the song has not are written as read, and said.
+        Assert.Equal("주의얼굴구할때할렐루야", string.Concat(ScoreTranscriber.Followed("주의얼굴구할때할렐루야", sung, doubts).Select(s => s.Text)));
+        Assert.Contains("not in the song's words", Assert.Single(doubts));
+    }
+
+    [Fact]
+    public void ATitleReadWordByWordIsWrittenWhole()
+    {
+        Assert.Equal("광야를 지나며", ScoreTranscriber.Heading([new("지나며", 973, 38, 171, 53), new("광야를", 768, 30, 189, 94), new("장진숙 작사", 39, 64, 147, 42), new("G7", 1525, 145, 89, 38)]));
+        Assert.Equal("길을 만드시는 분", ScoreTranscriber.Heading([new("Way Maker", 761, 122, 395, 103), new("길을 만드시는 분", 762, 220, 395, 59), new("Leeland", 1667, 268, 120, 37)]));
+    }
+
+    // homr misses most endings; the OCR reads their numbers. A 1. and 2. over the same bar number verses.
+    [Fact]
+    public async Task EndingsAreWrittenByTheNumbersOverTheStaff()
+    {
+        var bars = MelodyReading.Choose([Read(Bar("C5:whole@300", Time(4, 4)), Bar("C5:whole@700"), Bar("D5:whole@1100"), Bar("D5:whole@1500"))]);
+        async Task<ScoreTranscriber.Result> With(params TextBox[] numbers) => await ScoreTranscriber.WriteAsync(ScorePage.White(1900, 500), bars, [(200, 266)], "제목",
+            (p, whole, _) => Task.FromResult<IReadOnlyList<TextBox>[]>(whole ? [.. p.Select(_ => (IReadOnlyList<TextBox>)[])] : [[], [], [], numbers, []]), [], default);
+        static string Barlines(ScoreTranscriber.Result r) => string.Join(' ', r.Score.Descendants("barline").Where(b => b.Element("ending") is not null)
+            .Select(b => $"{(string)b.Parent!.Attribute("number")!}{((string)b.Attribute("location")!)[0]}{(string)b.Element("ending")!.Attribute("number")!}{(b.Element("repeat") is null ? "" : ":")}"));
+        Assert.Equal("", Barlines(await With(new("1.", 660, 60, 20, 20), new("2.", 660, 90, 20, 20))));
+        var result = await With(new("1.", 660, 60, 20, 20), new("2.", 1060, 60, 20, 20));
+        Assert.Equal("2l1 2r1: 3l2 3r2", Barlines(result));
+        Assert.Contains(result.Doubts, d => d.Contains("a 1. ending from bar 2") && d.Contains("a 2. ending from bar 3"));
+    }
+
+    [Fact]
+    public async Task WordsGivenThatAreNotThePicturesAreRefused()
+    {
+        var bars = MelodyReading.Choose([Read(Bar("C5:whole@300", Time(4, 4)))]);
+        var refused = await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() => ScoreTranscriber.WriteAsync(ScorePage.White(1900, 500), bars, [(200, 266)], "제목",
+            (p, whole, _) => Task.FromResult<IReadOnlyList<TextBox>[]>([.. p.Select(_ => (IReadOnlyList<TextBox>)[])]), [], default, given: "다른 노래의 가사"));
+        Assert.Contains("Nothing was written", refused.Message);
+    }
+
     // Four symbols over four notes, the OCR's stand-in reads each as G; the third is lower than the others, as the corner of a
     // bracket, and is no chord.
     [Fact]
