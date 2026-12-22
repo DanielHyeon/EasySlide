@@ -1,4 +1,7 @@
-﻿# Builds artifacts\installer\Axicultus-Setup-<yyyyMMdd>-<commit>.exe (SetupStub.cs with the files appended) and 설치방법.txt beside it.
+﻿# Builds one Setup exe an app (a112): artifacts\installer\Axicultuss-Setup-<yyyyMMdd>-<commit>.exe and
+# Axicultus-Setup-<yyyyMMdd>-<commit>.exe (SetupStub.cs with the files appended), and 설치방법.txt beside them. Each holds
+# its app with that app's base data and settings, and all the rest (runtimes, models, engines, fonts, the preparation
+# server with its recipes and data). Up to 4de1115d one exe named Axicultus-Setup-... held both apps.
 # Runs on the dev PC under pwsh 7. Packs the existing Release outputs as they are (framework-dependent, no rebuild).
 param([switch]$AllowDirty)
 $ErrorActionPreference = 'Stop'
@@ -17,7 +20,6 @@ $commitTime = [DateTimeOffset]::FromUnixTimeSeconds([long](git -C $repo log -1 -
 $problems = @()
 if (-not $clean) { $problems += "the working tree differs from HEAD:`n  $($dirty -join "`n  ")" }
 $date = Get-Date -Format 'yyyyMMdd'
-$name = "Axicultus-Setup-$date-$commit"
 $apps = [ordered]@{
     'Axicultuss' = Join-Path $repo 'Axicultuss\bin\Release\net11.0-windows7.0'
     'Axicultus'  = Join-Path $repo 'Axicultus\bin\Release\net11.0-windows7.0'
@@ -252,40 +254,59 @@ foreach ($app in $apps.Keys) {
 }
 Write-Host "base data: $(@(Get-ChildItem -LiteralPath (Join-Path $pkg 'basedata') -Recurse -File).Count) files ($([math]::Round((Get-ChildItem -LiteralPath (Join-Path $pkg 'basedata') -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)) MB); settings: $(@(Get-ChildItem -LiteralPath (Join-Path $pkg 'baseprofile') -Recurse -File -Force).Count) files"
 
-$lines = [Collections.Generic.List[string]]::new()
-$lines.Add('# Axicultus setup package manifest: kind<TAB>...; file<TAB>sha256<TAB>size<TAB>relative path')
-$lines.Add("info`tcommit`t$commit")
-$lines.Add("info`tclean`t$clean")
-$lines.Add("info`tallowDirty`t$([bool]$AllowDirty)")
-$lines.Add("info`tbuilt`t$(Get-Date -Format 'yyyy-MM-dd HH:mm')")
-foreach ($r in $runtimes) { foreach ($fw in $r.Frameworks) { $lines.Add("runtime`t$fw`truntimes\$([IO.Path]::GetFileName($r.Path))") } }
-foreach ($f in Get-ChildItem -LiteralPath $pkg -Recurse -File | Sort-Object FullName) {
-    $lines.Add("file`t$((Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash)`t$($f.Length)`t$($f.FullName.Substring($pkg.Length + 1))")
-}
-[IO.File]::WriteAllLines((Join-Path $pkg 'manifest.txt'), $lines, [Text.UTF8Encoding]::new($false))
-
-# ---- The exe: SetupStub.cs with three files appended (New-SetupExe.ps1); Install.ps1 expands package.zip itself.
-$stage = Join-Path $workDir 'stage'
-[void][IO.Directory]::CreateDirectory($stage)
-[IO.Compression.ZipFile]::CreateFromDirectory($pkg, (Join-Path $stage 'package.zip'), [IO.Compression.CompressionLevel]::Optimal, $false)
-Write-Host "package.zip: $([math]::Round((Get-Item -LiteralPath (Join-Path $stage 'package.zip')).Length / 1MB)) MB"
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install.ps1') -Destination $stage
-[IO.File]::WriteAllText((Join-Path $stage 'Setup.cmd'), ((Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Setup.cmd') -Raw) -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
-
-$exe = Join-Path $outDir "$name.exe"
-if (Test-Path -LiteralPath $exe) { Remove-Item -LiteralPath $exe }
+# ---- One exe an app (a112): the package folder holds both apps' parts; while one app is packed, the other's program,
+# base data and settings stand aside. The exe: SetupStub.cs with three files appended (New-SetupExe.ps1); Install.ps1
+# expands package.zip itself and installs the apps it finds there.
 # (not IExpress: its cabinet stopped near 250 MB and left the rest of a 906 MB package.zip out, 2026-12-22)
-$packSw = [Diagnostics.Stopwatch]::StartNew()
-& (Join-Path $PSScriptRoot 'New-SetupExe.ps1') -Dir $stage -Files 'Setup.cmd', 'Install.ps1', 'package.zip' -Out $exe
+$aside = Join-Path $workDir 'aside'
+$report = foreach ($app in $apps.Keys) {
+    $appSw = [Diagnostics.Stopwatch]::StartNew()
+    $others = @($apps.Keys | Where-Object { $_ -ne $app } | ForEach-Object { "payload\$_", "basedata\$_", "baseprofile\$_" } | Where-Object { Test-Path -LiteralPath (Join-Path $pkg $_) })
+    foreach ($o in $others) {
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent (Join-Path $aside $o)))
+        Move-Item -LiteralPath (Join-Path $pkg $o) -Destination (Join-Path $aside $o)
+    }
+    $lines = [Collections.Generic.List[string]]::new()
+    $lines.Add('# Axicultus setup package manifest: kind<TAB>...; file<TAB>sha256<TAB>size<TAB>relative path')
+    $lines.Add("info`tcommit`t$commit")
+    $lines.Add("info`tclean`t$clean")
+    $lines.Add("info`tallowDirty`t$([bool]$AllowDirty)")
+    $lines.Add("info`tbuilt`t$(Get-Date -Format 'yyyy-MM-dd HH:mm')")
+    foreach ($r in $runtimes) { foreach ($fw in $r.Frameworks) { $lines.Add("runtime`t$fw`truntimes\$([IO.Path]::GetFileName($r.Path))") } }
+    foreach ($f in Get-ChildItem -LiteralPath $pkg -Recurse -File | Sort-Object FullName) {
+        $lines.Add("file`t$((Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash)`t$($f.Length)`t$($f.FullName.Substring($pkg.Length + 1))")
+    }
+    $left = @($lines | Where-Object { $_ -match "^file\t.*\t(payload|basedata|baseprofile)\\(?!$app\\)" })
+    if ($left.Count) { throw "the package of $app still holds another app's files: $($left[0])" }
+    [IO.File]::WriteAllLines((Join-Path $pkg 'manifest.txt'), $lines, [Text.UTF8Encoding]::new($false))
+
+    $stage = Join-Path $workDir "stage-$app"
+    [void][IO.Directory]::CreateDirectory($stage)
+    [IO.Compression.ZipFile]::CreateFromDirectory($pkg, (Join-Path $stage 'package.zip'), [IO.Compression.CompressionLevel]::Optimal, $false)
+    $zipSize = (Get-Item -LiteralPath (Join-Path $stage 'package.zip')).Length
+    Write-Host "$app package.zip: $([math]::Round($zipSize / 1MB)) MB"
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install.ps1') -Destination $stage
+    [IO.File]::WriteAllText((Join-Path $stage 'Setup.cmd'), ((Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Setup.cmd') -Raw) -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
+
+    $exe = Join-Path $outDir "$app-Setup-$date-$commit.exe"
+    if (Test-Path -LiteralPath $exe) { Remove-Item -LiteralPath $exe }
+    & (Join-Path $PSScriptRoot 'New-SetupExe.ps1') -Dir $stage -Files 'Setup.cmd', 'Install.ps1', 'package.zip' -Out $exe | Out-Host
+    Remove-Item -LiteralPath $stage -Recurse -Force
+    Remove-Item -LiteralPath (Join-Path $pkg 'manifest.txt')
+    foreach ($o in $others) { Move-Item -LiteralPath (Join-Path $aside $o) -Destination (Join-Path $pkg $o) }
+
+    $item = Get-Item -LiteralPath $exe
+    ''
+    "exe:     $exe"
+    "size:    $($item.Length) bytes ($([math]::Round($item.Length / 1MB, 1)) MB); inner package.zip $([math]::Round($zipSize / 1MB, 1)) MB"
+    "sha256:  $((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash)"
+    "holds:   $app; payload files $(@($lines | Where-Object { $_ -match "^file\t.*\tpayload\\" }).Count), runtime installers $($runtimes.Count), model files $(@($lines | Where-Object { $_ -match "^file\t.*\tmodels\\" }).Count), server files $(@($lines | Where-Object { $_ -match "^file\t.*\tmcpserver\\" }).Count) (packed in $([math]::Round($appSw.Elapsed.TotalSeconds)) s)"
+}
 
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '설치방법.txt'), (Join-Path $repo 'docs\MCP_연결_방법.md') -Destination $outDir -Force
-$zipSize = (Get-Item -LiteralPath (Join-Path $stage 'package.zip')).Length
 Remove-Item -LiteralPath $workDir -Recurse -Force
 
-$item = Get-Item -LiteralPath $exe
+$report
 ''
-"exe:     $exe"
-"size:    $($item.Length) bytes ($([math]::Round($item.Length / 1MB, 1)) MB); inner package.zip $([math]::Round($zipSize / 1MB, 1)) MB"
-"sha256:  $((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash)"
-"commit:  $commit (tree clean: $clean); payload files $(@($lines | Where-Object { $_ -match "^file\t.*\tpayload\\" }).Count), runtime installers $($runtimes.Count), model files $(@($lines | Where-Object { $_ -match "^file\t.*\tmodels\\" }).Count)"
-"built in $([math]::Round($sw.Elapsed.TotalSeconds)) s (exe $([math]::Round($packSw.Elapsed.TotalSeconds)) s)"
+"commit:  $commit (tree clean: $clean)"
+"built in $([math]::Round($sw.Elapsed.TotalSeconds)) s"

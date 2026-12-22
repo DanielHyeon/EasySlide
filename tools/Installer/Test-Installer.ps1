@@ -3,7 +3,8 @@
 # logs and shortcuts under -TestRoot (Install.ps1 -RequireUnder enforces it, and this script asserts it first).
 param(
     [string]$TestRoot = (Join-Path $env:TEMP 'AxicultusInstallerTest'),
-    [string]$Exe = '',
+    # The real Setup exes to run; none named: the newest Axicultuss-Setup-*.exe and Axicultus-Setup-*.exe of artifacts\installer.
+    [string[]]$Exe = @(),
     [switch]$SkipExe
 )
 $ErrorActionPreference = 'Stop'
@@ -128,7 +129,8 @@ function New-FakeDotnet([string]$caseRoot, [switch]$Empty) {
 }
 
 # Fake package with the same layout as the real one: payload\<App>, runtimes\ (stub installers), manifest.txt.
-function New-FakePackage([string]$dir, [string]$version, [hashtable]$extraFiles = @{}) {
+# -Apps: the apps the package holds (a112: one Setup exe an app).
+function New-FakePackage([string]$dir, [string]$version, [hashtable]$extraFiles = @{}, [string[]]$Apps = @('Axicultuss', 'Axicultus')) {
     $files = [ordered]@{
         'payload\Axicultuss\Axicultuss.exe' = "Axicultuss exe $version"
         'payload\Axicultuss\Axicultuss.dll' = "Axicultuss dll $version"
@@ -152,6 +154,7 @@ function New-FakePackage([string]$dir, [string]$version, [hashtable]$extraFiles 
         'mcpserver\Recipes\01.주일예배.json' = "{`"tablesContaining`":[`"words $version`"],`"editableFiles`":[]}"
     }
     foreach ($k in $extraFiles.Keys) { $files[$k] = $extraFiles[$k] }
+    foreach ($k in @($files.Keys)) { $part = $k.Split('\'); if ($part[0] -eq 'payload' -and $Apps -notcontains $part[1]) { $files.Remove($k) } }
     foreach ($k in $files.Keys) { Write-Bytes (Join-Path $dir $k) $files[$k] }
     $stub = @'
 @echo off
@@ -535,13 +538,19 @@ try {
     $r = Invoke-Install $c $pkg @('-Yes', '-NoServer') -moreEnv $noStubs
     Check ($r.Code -eq 0 -and $r.Log -notmatch '예배 준비 서버' -and (Test-PayloadInstalled $pkg 'Axicultuss' (Join-Path $c 'Axicultuss')) -and -not (Test-Path (Join-Path $c 'Axicultuss\Admin')) -and (Get-Snapshot (Split-Path $dummy)) -eq $snap -and (Get-ServerFolders $c).Count -eq 1) "-NoServer: apps installed beside a running server, the server and the recipes left alone (exit $($r.Code))"
 } finally { Stop-Process -Id $dp.Id -Force -ErrorAction SilentlyContinue }
-# Not with the WPF app alone, not with a refused Axicultuss, not with -PlanOnly; settings that cannot be read: no guess.
-$c = New-Case '21d 서버 안 넣음'; New-FakeDotnet $c
+# (a112) With the WPF app alone the server goes in too, and its recipes into the working folder that app's settings
+# name. Not with a refused app, not with -PlanOnly; settings that cannot be read: no guess.
+$c = New-Case '21d WPF 앱만'; New-FakeDotnet $c
 $r = Invoke-Install $c $pkg @('-Yes', '-Apps', 'Axicultus') -moreEnv $noStubs
-Check ($r.Code -eq 0 -and -not (Get-ServerFolders $c).Count -and $r.Log -notmatch '예배 준비 서버') "server: not put in with Axicultus alone (exit $($r.Code))"
+Check ($r.Code -eq 0 -and (Test-ServerInstalled $pkg $c) -and $r.Log -match 'Axicultus 대응표: 넣지 않았습니다' -and $r.Log -match '--app Axicultus' -and -not (Test-Path (Join-Path $c 'Axicultus\Admin'))) "server: put in with Axicultus alone; no settings yet, so no recipes and said so, told of --app (exit $($r.Code))"
+$wpfOwn = Join-Path $c 'WPF 작업 폴더'; [void][IO.Directory]::CreateDirectory($wpfOwn)
+Write-Bytes (Join-Path $c 'Roaming\Axicultus\settings.json') (@{ SchemaVersion = 3; General = @{ WorkingFolder = $wpfOwn } } | ConvertTo-Json -Depth 5)
+$r = Invoke-Install $c $pkg @('-Yes', '-Apps', 'Axicultus') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and (Test-Path -LiteralPath (Join-Path $wpfOwn "$recipeRel.md")) -and (Get-Content -LiteralPath (Join-Path $wpfOwn "$recipeRel.md") -Raw) -eq 'recipe text v2' -and (Test-Path -LiteralPath (Join-Path $wpfOwn 'Admin\Mcp\backgrounds\bg-01.jpg')) -and -not (Test-Path (Join-Path $c 'Axicultus\Admin')) -and -not (Test-Path (Join-Path $c 'Axicultuss'))) "server: Axicultus' recipes and data go to the folder its own settings name (exit $($r.Code))"
+$c = New-Case '21d2 거절'; New-FakeDotnet $c
 Write-Bytes (Join-Path $c 'Axicultuss\문서.txt') 'someone else''s folder'
 $r = Invoke-Install $c $pkg @('-Yes', '-Apps', 'Axicultuss') -moreEnv $noStubs
-Check (-not (Get-ServerFolders $c).Count -and @(Get-ChildItem -LiteralPath (Join-Path $c 'Axicultuss') -Recurse -Force).Count -eq 1) 'server: not put in when Axicultuss is refused'
+Check (-not (Get-ServerFolders $c).Count -and @(Get-ChildItem -LiteralPath (Join-Path $c 'Axicultuss') -Recurse -Force).Count -eq 1) 'server: not put in when the only app is refused'
 $c = New-Case '21e 계획만'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
 $r = Invoke-Install $c $pkg @('-PlanOnly') -moreEnv $noStubs
 Check ($r.Code -eq 0 -and $r.Log -match '예배 준비 서버 \(Claude용\)' -and $r.Log -match '에 없는 것만 넣습니다' -and -not (Get-ServerFolders $c).Count) "server: named in the plan, nothing put in by -PlanOnly (exit $($r.Code))"
@@ -556,17 +565,41 @@ $c = New-Case '21g 드라이브 없음'; New-FakeDotnet $c; Set-WorkFolder $c "$
 $r = Invoke-Install $c $pkg @('-Yes') -moreEnv $noStubs
 Check ($r.Code -eq 0 -and (Test-ServerInstalled $pkg $c) -and (Test-PayloadInstalled $pkg 'Axicultuss' (Join-Path $c 'Axicultuss')) -and -not (Test-Path (Join-Path $c 'Axicultuss\Admin')) -and $r.Log -match '대응표: 넣지 않았습니다') "server: working folder on a missing drive, apps and server installed, no recipes and said so (exit $($r.Code))"
 
-# ---- 11. The real Setup exe, end to end.
+# ---- 22. (a112) One Setup exe an app: a package installs the apps it holds, with no -Apps; an app it does not hold is
+# refused before anything changes.
+$wpfPkg = Join-Path $base '패키지 WPF'
+New-FakePackage $wpfPkg 'v2' @{
+    'basedata\Axicultus\Admin\Database\AxicultusDb.db' = 'wpf songs db'
+    'baseprofile\Axicultus\settings.json' = '{"General":{"WorkingFolder":"{{AXICULTUS}}"}}'
+} -Apps 'Axicultus'
+$c = New-Case '22 WPF 설치 파일'; New-FakeDotnet $c
+$r = Invoke-Install $c $wpfPkg @('-Yes') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and $r.Log -match '모두 성공했습니다' -and (Test-PayloadInstalled $wpfPkg 'Axicultus' (Join-Path $c 'Axicultus')) -and -not (Test-Path (Join-Path $c 'Axicultuss')) -and -not (Test-Path (Join-Path $c 'Roaming\Axicultuss')) -and $r.Log -notmatch '\] Axicultuss' -and $r.Log -notmatch 'Axicultuss :') "WPF setup: Axicultus alone installed without -Apps, nothing of Axicultuss made or named in the plan (exit $($r.Code))"
+Check ((Test-ServerInstalled $wpfPkg $c) -and (Test-Path -LiteralPath (Join-Path $c "Axicultus\$recipeRel.json")) -and (Get-Content -LiteralPath (Join-Path $c "Axicultus\$recipeRel.md") -Raw) -eq 'recipe text v2' -and (Test-Path -LiteralPath (Join-Path $c 'Axicultus\Admin\Mcp\service-prep.json')) -and (Get-Content -LiteralPath (Join-Path $c 'Axicultus\Admin\Database\AxicultusDb.db') -Raw) -eq 'wpf songs db' -and $r.Log -match '--app Axicultus') 'WPF setup: the server, and its recipes and data beside the base data in the folder the base settings name; told of --app'
+$winPkg = Join-Path $base '패키지 WinForms'
+New-FakePackage $winPkg 'v2' -Apps 'Axicultuss'
+$c = New-Case '22b WinForms 설치 파일'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
+$r = Invoke-Install $c $winPkg @('-Yes') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and $r.Log -match '모두 성공했습니다' -and (Test-PayloadInstalled $winPkg 'Axicultuss' (Join-Path $c 'Axicultuss')) -and -not (Test-Path (Join-Path $c 'Axicultus')) -and (Test-ServerInstalled $winPkg $c) -and (Test-Path -LiteralPath (Join-Path $c "Axicultuss\$recipeRel.md")) -and $r.Log -notmatch '--app Axicultus' -and $r.Log -notmatch '\] Axicultus\r?\n') "WinForms setup: Axicultuss alone installed without -Apps, with the server and its recipes (exit $($r.Code))"
+$c = New-Case '22c 없는 앱'; New-FakeDotnet $c
+$r = Invoke-Install $c $winPkg @('-Yes', '-Apps', 'Axicultus') -moreEnv $noStubs
+Check ($r.Code -ne 0 -and $r.Log -match 'Axicultus 이\(가\) 들어 있지 않습니다 \(들어 있는 앱: Axicultuss\)' -and -not (Test-Path (Join-Path $c 'Axicultus')) -and -not (Get-ServerFolders $c).Count) "an app the package does not hold: refused, naming the one it holds, nothing installed (exit $($r.Code))"
+
+# ---- 11. The real Setup exes, end to end (a112: one for each app, each in its own test folder).
 # A real runtime installer must never run from this test: the real-exe part needs both runtimes already on this PC.
 $realShared = Join-Path $env:ProgramW6432 'dotnet\shared'
 $runtimesHere = @('Microsoft.NETCore.App', 'Microsoft.WindowsDesktop.App', 'Microsoft.AspNetCore.App' | Where-Object { @(Get-ChildItem -LiteralPath (Join-Path $realShared $_) -Directory -ErrorAction SilentlyContinue | Where-Object Name -match '^11\.\d+\.\d+$').Count }).Count -eq 3
 if (-not $SkipExe -and -not $runtimesHere) { Write-Host 'NOTE  real-exe part skipped: .NET 11 runtimes are not all installed on this PC' -ForegroundColor Yellow }
 if (-not $SkipExe -and $runtimesHere) {
-    if (-not $Exe) { $Exe = @(Get-ChildItem -LiteralPath (Join-Path $repo 'artifacts\installer') -Filter 'Axicultus-Setup-*.exe' | Sort-Object LastWriteTime)[-1].FullName }
-    $c = New-Case '11 실제 exe'
+    if (-not $Exe.Count) { $Exe = @('Axicultuss', 'Axicultus' | ForEach-Object { @(Get-ChildItem -LiteralPath (Join-Path $repo 'artifacts\installer') -Filter "$_-Setup-*.exe" | Sort-Object LastWriteTime)[-1].FullName }) }
+  $exeNo = 0
+  foreach ($exePath in $Exe) {
+    $exeNo++
+    Write-Host "real exe $exeNo : $exePath"
+    $c = New-Case "11 실제 exe $exeNo"
     $tmp = Join-Path $c '임시 폴더'; [void][IO.Directory]::CreateDirectory($tmp)
     $exeHere = Join-Path $c '받은 파일\설치 파일.exe'
-    [void][IO.Directory]::CreateDirectory((Split-Path $exeHere)); Copy-Item -LiteralPath $Exe -Destination $exeHere
+    [void][IO.Directory]::CreateDirectory((Split-Path $exeHere)); Copy-Item -LiteralPath $exePath -Destination $exeHere
     $exeEnv = @{ LOCALAPPDATA = (Join-Path $c 'LocalAppData'); TEMP = $tmp; TMP = $tmp; AXICULTUS_SETUP_NOPAUSE = '1' }
     function Get-ExeArgs([string]$extra) {
         $a = @('-RequireUnder', $c, '-ShortcutDir', (Join-Path $c 'Desktop'), '-AxicultussTarget', (Join-Path $c 'Axicultuss'), '-AxicultusTarget', (Join-Path $c 'Axicultus'))
@@ -576,7 +609,7 @@ if (-not $SkipExe -and $runtimesHere) {
 
     # 11a. Probe: a Setup exe made as the real one (New-SetupExe.ps1) with the shipped Setup.cmd and a probe Install.ps1
     # proves the option channel and the exit code first.
-    $probeDir = Join-Path $TestRoot 'probe'; [void][IO.Directory]::CreateDirectory($probeDir)
+    $probeDir = Join-Path $TestRoot "probe$exeNo"; [void][IO.Directory]::CreateDirectory($probeDir)
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Setup.cmd') -Destination $probeDir
     [IO.File]::WriteAllText((Join-Path $probeDir 'Install.ps1'), "`$out = @([Environment]::Is64BitProcess) + `$args; [IO.File]::WriteAllLines((Join-Path `$env:LOCALAPPDATA 'probe.txt'), [string[]]`$out); exit 7", [Text.UTF8Encoding]::new($true))
     & (Join-Path $PSScriptRoot 'New-SetupExe.ps1') -Dir $probeDir -Files 'Setup.cmd', 'Install.ps1' -Out "$probeDir\probe.exe"
@@ -595,15 +628,19 @@ if (-not $SkipExe -and $runtimesHere) {
 
     if (-not $channelOk) { Write-Host 'ABORT: options do not reach Install.ps1 through the exe; the real exe is not run.' -ForegroundColor Red; $script:fail++ }
     else {
-        # 11b. Plan only through the real exe: the plan must name the test targets.
+        # 11b. Plan only through the real exe: the plan must name the test targets of the apps the exe holds, and no
+        # other folder for an app (a new exe holds the one app of its name; an exe of before a112 holds both).
         $r = Start-OutsideJob $exeHere ($exeEnv + @{ AXICULTUS_SETUP_ARGS = (Get-ExeArgs '-PlanOnly') }) 900
         $log = Get-Log $c
-        $planOk = $log.Contains("Axicultuss : 새로 설치  ($(Join-Path $c 'Axicultuss'))") -and $log.Contains("Axicultus : 새로 설치  ($(Join-Path $c 'Axicultus'))") -and $log -match '계획만 표시' -and -not (Test-Path (Join-Path $c 'Axicultuss'))
-        Check $planOk 'real exe -PlanOnly: plan names the test targets, nothing installed'
+        $exeApps = @('Axicultuss', 'Axicultus' | Where-Object { $log.Contains("$_ : 새로 설치  ($(Join-Path $c $_))") })
+        $named = [IO.Path]::GetFileName($exePath) -replace '-Setup-.*$', ''
+        $planOk = $exeApps.Count -gt 0 -and @([regex]::Matches($log, '(?m)^  (Axicultuss?) : ')).Count -eq $exeApps.Count -and $log -match '계획만 표시' -and -not (Test-Path (Join-Path $c 'Axicultuss')) -and -not (Test-Path (Join-Path $c 'Axicultus'))
+        Check $planOk "real exe -PlanOnly: plan names the test targets ($($exeApps -join ', ')), nothing installed"
+        Check ($exeApps.Count -eq 2 -or ($exeApps.Count -eq 1 -and $exeApps[0] -eq $named)) "real exe: holds the app of its name (${named}: $($exeApps -join ', '))"
         if (-not $planOk) { Write-Host 'ABORT: the plan does not name the test targets; the real exe is not run to install.' -ForegroundColor Red; $script:fail++ }
         else {
             Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Recurse -Force
-            # 11c. Full fresh install of both apps with the real runtime detection.
+            # 11c. Full fresh install of the exe's apps with the real runtime detection.
             $sw = [Diagnostics.Stopwatch]::StartNew()
             $r = Start-OutsideJob $exeHere ($exeEnv + @{ AXICULTUS_SETUP_ARGS = (Get-ExeArgs '-Yes') }) 2400
             $freshSec = [math]::Round($sw.Elapsed.TotalSeconds)
@@ -611,7 +648,8 @@ if (-not $SkipExe -and $runtimesHere) {
             Check ($log -match '모두 성공했습니다' -and $log -match '종료 코드: 0') "real exe fresh install: log says all succeeded, exit code 0 ($freshSec s)"
             Check ($log -match 'Microsoft.WindowsDesktop.App : 설치되어 있음' -and $log -match 'Microsoft.AspNetCore.App : 설치되어 있음' -and $log -match '런타임은 이미 설치되어') 'real exe: real runtimes detected, nothing installed'
             $notProgram = 'Sys', 'Admin', 'Backgrounds', 'Documents', 'HolyBibles', 'Images', 'InfoScreens', 'Media', 'Powerpoint', 'Html', 'Music', 'User Images'
-            foreach ($app in 'Axicultuss', 'Axicultus') {
+            foreach ($app in 'Axicultuss', 'Axicultus' | Where-Object { $exeApps -notcontains $_ }) { Check (-not (Test-Path (Join-Path $c $app)) -and -not (Test-Path (Join-Path $c "Desktop\$app.lnk")) -and -not (Test-Path (Join-Path $c "Roaming\$app"))) "real exe: nothing of $app installed (no folder, shortcut or settings)" }
+            foreach ($app in $exeApps) {
                 $src = Join-Path $repo "$app\bin\Release\net11.0-windows7.0"
                 $want = Get-TreeHashes $src; foreach ($k in @($want.Keys)) { if ($k.EndsWith('.log') -or $k.StartsWith('win-x86\')) { $want.Remove($k) } }  # the build leaves out *.log and the stale win-x86\
                 Check (-not (Test-Path (Join-Path $c "$app\win-x86"))) "real exe: no win-x86 folder installed for $app"
@@ -625,11 +663,16 @@ if (-not $SkipExe -and $runtimesHere) {
             $gotServer = Get-TreeHashes (Join-Path $c 'LocalAppData\AxicultusMcpServer')
             $serverDiff = @($wantServer.Keys | Where-Object { $gotServer[$_] -ne $wantServer[$_] }) + @($gotServer.Keys | Where-Object { -not $wantServer.ContainsKey($_) })
             Check ($wantServer.Count -gt 0 -and $serverDiff.Count -eq 0) "real exe: the preparation server equals the Release output ($($gotServer.Count) files, $($serverDiff.Count) different/extra)"
-            $mcpHere = @(Get-ChildItem -LiteralPath (Join-Path $c 'Axicultuss\Admin\Mcp') -Recurse -File | ForEach-Object { $_.FullName.Substring((Join-Path $c 'Axicultuss\Admin\Mcp').Length + 1) } | Sort-Object)
-            $emptyLists = @(Get-ChildItem -LiteralPath (Join-Path $c 'Axicultuss\Admin\Mcp\recipes') -Filter *.json | Where-Object { @((Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json).editableFiles).Count }).Count -eq 0
+            # (the recipes and the server's data go to each app's own working folder, which on a new PC is its install folder)
             $wantData = Get-TreeHashes 'C:\Axicultuss\Admin\Mcp\backgrounds'
-$dataDiff = @($wantData.Keys | Where-Object { (Get-TreeHashes (Join-Path $c 'Axicultuss\Admin\Mcp\backgrounds'))[$_] -ne $wantData[$_] })
-Check (@($mcpHere | Where-Object { $_ -like 'recipes\*' }).Count -eq 6 -and -not @($mcpHere | Where-Object { $_ -notlike 'recipes\*' -and $_ -notlike 'backgrounds\*' -and $_ -ne 'service-prep.json' }).Count -and $wantData.Count -gt 0 -and -not $dataDiff.Count -and $emptyLists) "real exe: Admin\Mcp holds the six recipe files, this PC's backgrounds and service-prep.json only, no recipe with this PC's paths ($($mcpHere.Count) files)"
+            foreach ($app in $exeApps) {
+                $mcpDir = Join-Path $c "$app\Admin\Mcp"
+                $mcpHere = @(Get-ChildItem -LiteralPath $mcpDir -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring($mcpDir.Length + 1) } | Sort-Object)
+                $emptyLists = @(Get-ChildItem -LiteralPath (Join-Path $mcpDir 'recipes') -Filter *.json -ErrorAction SilentlyContinue | Where-Object { @((Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json).editableFiles).Count }).Count -eq 0
+                $gotData = Get-TreeHashes (Join-Path $mcpDir 'backgrounds')
+                $dataDiff = @($wantData.Keys | Where-Object { $gotData[$_] -ne $wantData[$_] })
+                Check (@($mcpHere | Where-Object { $_ -like 'recipes\*' }).Count -eq 6 -and -not @($mcpHere | Where-Object { $_ -notlike 'recipes\*' -and $_ -notlike 'backgrounds\*' -and $_ -ne 'service-prep.json' }).Count -and $wantData.Count -gt 0 -and -not $dataDiff.Count -and $emptyLists) "real exe: $app\Admin\Mcp holds the six recipe files, this PC's backgrounds and service-prep.json only, no recipe with this PC's paths ($($mcpHere.Count) files)"
+            }
             # The package's models are the files the app itself fetched on this PC (the singing models, Kiwi unpacked).
             $wantModels = Get-TreeHashes (Join-Path $env:LOCALAPPDATA 'Axicultus'); foreach ($k in @($wantModels.Keys)) { if ($k.EndsWith('.part') -or $k -match '\\__pycache__\\' -or -not ($k.StartsWith('Singing\') -or $k.StartsWith('Kiwi\') -or $k.StartsWith('Engines\homr-1.0.0\') -or $k.StartsWith('Engines\MuseScore-4.6.5\'))) { $wantModels.Remove($k) } }
             $gotModels = Get-TreeHashes (Join-Path $c 'LocalAppData\Axicultus')
@@ -642,20 +685,23 @@ Check ($gotFonts.Count -eq 2 -and $gotFonts['Pretendard-ExtraBold.otf'] -eq (Has
             Check (-not @(Get-ChildItem -LiteralPath $tmp -Force -ErrorAction SilentlyContinue).Count) 'real exe: the exe''s temp folder cleaned up'
 
             # 11d. Update over that install with data folders, through the real exe.
-            foreach ($app in 'Axicultuss', 'Axicultus') { Write-Bytes (Join-Path $c "$app\Admin\Songs.db") 'data'; Write-Bytes (Join-Path $c "$app\HolyBibles\개역개정.db") 'bible' }
-            Write-Bytes (Join-Path $c 'Axicultus\Sys\AudioExtensions.txt') 'edited'
-            $before = @{}; foreach ($app in 'Axicultuss', 'Axicultus') { foreach ($d in 'Admin', 'HolyBibles') { $before["$app\$d"] = Get-TreeHashes (Join-Path $c "$app\$d") } }
+            foreach ($app in $exeApps) { Write-Bytes (Join-Path $c "$app\Admin\Songs.db") 'data'; Write-Bytes (Join-Path $c "$app\HolyBibles\개역개정.db") 'bible' }
+            $sysFile = Join-Path $c "$($exeApps[-1])\Sys\AudioExtensions.txt"
+            Write-Bytes $sysFile 'edited'
+            $before = @{}; foreach ($app in $exeApps) { foreach ($d in 'Admin', 'HolyBibles') { $before["$app\$d"] = Get-TreeHashes (Join-Path $c "$app\$d") } }
             Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\AxicultusSetup') -Recurse -Force
             $sw = [Diagnostics.Stopwatch]::StartNew()
             $r = Start-OutsideJob $exeHere ($exeEnv + @{ AXICULTUS_SETUP_ARGS = (Get-ExeArgs '-Yes') }) 2400
             $updSec = [math]::Round($sw.Elapsed.TotalSeconds)
             $log = Get-Log $c
             $same = $true; foreach ($k in $before.Keys) { $now = Get-TreeHashes (Join-Path $c $k); foreach ($f in $before[$k].Keys) { if ($now[$f] -ne $before[$k][$f]) { $same = $false } } }
-            Check ($log -match '종료 코드: 0' -and $log -match '업데이트 완료\] Axicultuss' -and $log -match '업데이트 완료\] Axicultus' -and $same -and (Get-Content -LiteralPath (Join-Path $c 'Axicultus\Sys\AudioExtensions.txt') -Raw) -eq 'edited') "real exe update: both updated, data and Sys unchanged ($updSec s)"
-            Check (@(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\AxicultussDeployBackup') -Directory).Count -eq 1 -and @(Get-ChildItem -LiteralPath (Join-Path $c 'LocalAppData\AxicultusDeployBackup') -Directory).Count -eq 1) 'real exe update: backups made under the test root'
-            Write-Host "timing: real exe fresh install $freshSec s, update $updSec s"
+            $updated = -not @($exeApps | Where-Object { $log -notmatch "업데이트 완료\] $_\r?\n" }).Count
+            Check ($log -match '종료 코드: 0' -and $updated -and $same -and (Get-Content -LiteralPath $sysFile -Raw) -eq 'edited') "real exe update: $($exeApps -join ' and ') updated, data and Sys unchanged ($updSec s)"
+            Check (-not @($exeApps | Where-Object { @(Get-ChildItem -LiteralPath (Join-Path $c "LocalAppData\${_}DeployBackup") -Directory -ErrorAction SilentlyContinue).Count -ne 1 }).Count) 'real exe update: backups made under the test root'
+            Write-Host "timing: real exe $exeNo ($($exeApps -join ', ')) fresh install $freshSec s, update $updSec s"
         }
     }
+  }
 }
 
 Write-Host ''

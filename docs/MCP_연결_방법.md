@@ -4,7 +4,7 @@
 
 `Axicultus.Mcp`는 Claude가 예배 순서, 안내 txt, PPT를 읽고 고칠 수 있게 해 주는 프로그램입니다. MCP는 Claude가 다른 프로그램의 도구를 부를 때 쓰는 규격입니다. 서버는 이 PC 안에서만 돕니다. Claude가 필요할 때 켜고 끄므로 직접 실행할 필요가 없습니다.
 
-Axicultuss 설치 파일에 이 서버가 들어 있습니다. 설치 파일은 서버와 대응표(3-2 참고)를 넣기만 하고, Claude의 설정은 바꾸지 않습니다. 그래서 Claude에 연결하는 일은 직접 해야 합니다.
+Axicultuss 설치 파일과 Axicultus 설치 파일에 이 서버가 들어 있습니다. 두 파일의 서버는 같고, 같은 폴더에 들어갑니다. 설치 파일은 서버와 대응표(3-2 참고)를 넣기만 하고, Claude의 설정은 바꾸지 않습니다. 그래서 Claude에 연결하는 일은 직접 해야 합니다.
 
 교회 방송 PC처럼 설치 파일로 설치한 PC에서는 [11. 교회 방송 PC에서 처음 준비하기](#11-교회-방송-pc에서-처음-준비하기)의 순서를 따르세요.
 
@@ -15,6 +15,21 @@ Axicultuss 설치 파일에 이 서버가 들어 있습니다. 설치 파일은 
 - 서버는 파일을 고치기 전에 자동으로 백업합니다. 백업은 작업 폴더의 `Admin\Mcp\backup`에 90일 동안 둡니다.
 - 송출 중에는 파일을 고치지 않습니다.
 - Axicultuss나 Axicultus가 켜져 있어도 예배 순서를 저장할 수 있습니다. 저장한 뒤에는 앱에서 예배 순서를 다시 열어야 바뀐 내용이 보입니다.
+
+## 어느 앱의 자료를 다루는지
+
+Axicultuss와 Axicultus는 예배 순서를 각자의 작업 폴더에 둡니다. 서버 하나는 한 앱의 자료만 다룹니다. 어느 앱인지는 연결할 때 `--app` 옵션으로 정합니다.
+
+| 옵션 | 다루는 자료 | 작업 폴더를 읽는 곳 |
+| --- | --- | --- |
+| 없음 또는 `--app Axicultuss` | Axicultuss의 예배 순서 | `%APPDATA%\Axicultuss\settings.json` |
+| `--app Axicultus` | Axicultus의 예배 순서 | `%APPDATA%\Axicultus\settings.json` |
+
+대응표(3-2 참고)와 `service-prep.json`도 그 앱의 작업 폴더에 있는 것을 씁니다. 그래서 `editableFiles`도 앱마다 따로 정합니다.
+
+- 두 앱을 모두 쓰는 PC에서는 4단계처럼 이름을 나누어 두 번 연결하세요.
+- Axicultus가 Axicultuss의 작업 폴더를 함께 쓰도록 설정된 PC에서는 두 옵션이 같은 자료를 다룹니다.
+- `--data-root`를 주면 그 폴더를 씁니다. 이때 `--app`은 작업 폴더를 바꾸지 않습니다.
 
 ## 1. 필요한 것
 
@@ -59,7 +74,7 @@ pwsh -File tools\AxicultusMcp\New-RehearsalCopy.ps1 -Name test1
 
 대응표는 주보의 어느 칸이 어느 순서와 PPT에 들어가는지 적은 파일입니다. 대응표가 없는 예배 순서는 읽기만 되고 고칠 수 없습니다.
 
-1. 설치 파일로 설치했으면 대응표가 이미 있으므로 2번으로 가세요. 아니면 아래 명령으로 대응표를 작업 폴더에 복사합니다. 이미 있는 파일은 덮어쓰지 않습니다. 작업 폴더가 `C:\Axicultuss`가 아니면 첫 줄을 고치세요.
+1. 설치 파일로 설치했으면 대응표가 이미 있으므로 2번으로 가세요. 아니면 아래 명령으로 대응표를 작업 폴더에 복사합니다. 이미 있는 파일은 덮어쓰지 않습니다. Axicultus의 작업 폴더는 보통 `C:\Axicultus`입니다. 작업 폴더가 `C:\Axicultuss`가 아니면 첫 줄을 고치세요.
 
 ```powershell
 $work = 'C:\Axicultuss'
@@ -107,13 +122,27 @@ $exe = "$env:LOCALAPPDATA\AxicultusMcpServer\Axicultus.Mcp.exe"
 claude mcp add --scope user axicultus-test -- $exe --data-root "$env:LOCALAPPDATA\AxicultusMcpRehearsal\test1\data"
 ```
 
-실제 자료에 연결할 때:
+Axicultuss의 실제 자료에 연결할 때:
 
 ```powershell
 claude mcp add --scope user axicultus -- $exe
 ```
 
+Axicultus의 실제 자료에 연결할 때:
+
+```powershell
+claude mcp add --scope user axicultus -- $exe --app Axicultus
+```
+
 이름을 `axicultus-test`와 `axicultus`로 나누면 어느 자료에 연결했는지 구분할 수 있습니다. 시험할 때는 `axicultus-test`만 등록해 두세요.
+
+두 앱을 모두 쓰는 PC에서는 연결마다 이름이 달라야 합니다. 이미 `axicultus`로 Axicultuss에 연결해 둔 PC에서는 그 연결을 그대로 두고, Axicultus를 다른 이름으로 더하세요.
+
+```powershell
+claude mcp add --scope user axicultus-wpf -- $exe --app Axicultus
+```
+
+Claude에게 일을 시킬 때는 어느 앱의 예배 순서인지 말해 주세요. `service_list_get`의 답에 있는 `path`를 보면 어느 작업 폴더의 파일인지 알 수 있습니다.
 
 `--scope user`를 붙이면 모든 폴더에서 서버를 쓸 수 있습니다. 붙이지 않으면 명령을 실행한 폴더에서만 쓸 수 있습니다.
 
@@ -141,6 +170,12 @@ claude mcp remove axicultus --scope user
     }
   }
 }
+```
+
+Axicultus의 자료에 연결할 때는 `args`를 이렇게 적습니다.
+
+```json
+"args": ["--app", "Axicultus"]
 ```
 
 복사본에 연결할 때는 이름을 `axicultus-test`로 하고 `args`를 이렇게 적습니다.
@@ -207,12 +242,13 @@ Claude Code는 도구를 처음 부를 때 허용할지 묻습니다. 읽는 도
 & "$env:LOCALAPPDATA\AxicultusMcpServer\Axicultus.Mcp.exe"
 ```
 
-정상이면 `Axicultus.Mcp: working folder`와 작업 폴더가 나오고 입력을 기다립니다. `Ctrl+C`로 끝내세요.
+정상이면 `Axicultus.Mcp: working folder`와 작업 폴더, 괄호 안에 앱 이름이 나오고 입력을 기다립니다. `Ctrl+C`로 끝내세요. Axicultus의 작업 폴더를 보려면 명령 끝에 `--app Axicultus`를 붙이세요.
 
 | 메시지나 증상 | 원인 | 할 일 |
 | --- | --- | --- |
-| `Unknown argument` | 옵션 이름이 틀림. 쓸 수 있는 옵션은 `--data-root`뿐 | 4단계나 5단계의 옵션을 고침 |
-| `the working folder … does not exist` | 작업 폴더가 없음 | `--data-root`의 경로를 확인함 |
+| `Unknown argument` | 옵션 이름이 틀림. 쓸 수 있는 옵션은 `--data-root`와 `--app`뿐 | 4단계나 5단계의 옵션을 고침 |
+| `is not an app` | `--app` 뒤의 이름이 틀림 | `Axicultuss`나 `Axicultus`로 고침 |
+| `the working folder … does not exist` | 작업 폴더가 없음. 메시지에 어느 앱의 폴더인지 나옴 | `--data-root`의 경로나 `--app`의 앱 이름을 확인함. 그 앱을 한 번도 켜지 않았으면 한 번 켰다가 닫음 |
 | .NET을 설치하라는 메시지 | 런타임이 없음 | .NET 11 Desktop Runtime을 설치함 |
 | `A show is on air` | 송출 중 | 송출이 끝난 뒤 다시 함 |
 | `Another Axicultus.Mcp server … is changing files` | Claude Code와 Claude Desktop이 동시에 고치고 있음 | 한쪽이 끝난 뒤 다시 함 |
@@ -243,19 +279,19 @@ Claude Desktop의 로그 파일은 `mcp.log`와 `mcp-server-axicultus.log`입니
 
 ### 11-2. 설치하기
 
-1. `Axicultus-Setup-....exe`, `설치방법.txt`, `MCP_연결_방법.md`를 방송 PC에 복사합니다.
+1. 방송 PC에서 쓰는 앱의 설치 파일(`Axicultuss-Setup-....exe` 또는 `Axicultus-Setup-....exe`), `설치방법.txt`, `MCP_연결_방법.md`를 방송 PC에 복사합니다.
 2. Axicultuss, Axicultus, EasiSlides, Claude를 모두 닫습니다.
 3. 설치 파일을 실행합니다.
 4. 설치 계획에서 `예배 준비 서버`와 `대응표` 줄의 폴더를 확인하고 Enter를 누릅니다.
 5. 결과 요약에 `[완료] 예배 준비 서버`가 나오는지 봅니다.
 
-`대응표: 넣지 않았습니다`가 나오면 Axicultuss를 한 번 켰다가 닫고, 설치 파일을 다시 실행하세요.
+`대응표: 넣지 않았습니다`가 나오면 그 줄에 나온 앱을 한 번 켰다가 닫고, 설치 파일을 다시 실행하세요.
 
 설치 파일은 악보 배경 그림(`Admin\Mcp\backgrounds`)과 `service-prep.json`을 작업 폴더의 `Admin\Mcp`에 넣습니다. 이미 있는 파일은 그대로 둡니다. `service-prep.json`의 찬송가 폴더가 방송 PC에 없으면 결과 요약에 `[확인] service-prep.json 의 hymnFolder 폴더가 이 PC에 없습니다`가 나옵니다. 이때는 개발 PC의 그 폴더를 같은 자리로 복사하거나, `service-prep.json`의 경로를 실제 위치로 고치세요.
 
 ### 11-3. Claude에 연결하기
 
-4단계(Claude Code)나 5단계(Claude Desktop)의 방법 가운데 실제 자료에 연결하는 방법을 쓰세요. 그런 다음 6단계로 확인하세요.
+4단계(Claude Code)나 5단계(Claude Desktop)의 방법 가운데 실제 자료에 연결하는 방법을 쓰세요. 방송 PC에서 Axicultus를 쓰면 `--app Axicultus`를 붙이는 방법을 쓰세요. 그런 다음 6단계로 확인하세요.
 
 ### 11-4. 고칠 수 있는 파일 정하기
 
@@ -276,4 +312,4 @@ Claude Desktop의 로그 파일은 `mcp.log`와 `mcp-server-axicultus.log`입니
 
 ### 11-5. 처음 쓰는 주
 
-처음에는 전후 비교표까지만 만들어 보고, 표가 맞을 때 저장을 승인하세요. 저장한 뒤에는 Axicultuss에서 예배 순서를 다시 열어 슬라이드를 끝까지 넘겨 보세요.
+처음에는 전후 비교표까지만 만들어 보고, 표가 맞을 때 저장을 승인하세요. 저장한 뒤에는 앱에서 예배 순서를 다시 열어 슬라이드를 끝까지 넘겨 보세요.
