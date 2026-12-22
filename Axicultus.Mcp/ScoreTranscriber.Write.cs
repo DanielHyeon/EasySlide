@@ -52,9 +52,10 @@ internal static partial class ScoreTranscriber
         text = Slash().Replace(SureBassStroke().Replace(text, "/"), "/");
         string clean = string.Concat(text.Where(c => char.IsLetterOrDigit(c) || c is '&' or '#' or '♯' or '*' or '‡' or '♭' or '/' or '|')).Replace('♯', '#').Replace('*', '#').Replace('‡', '#').Replace('Z', '7').Replace('c', 'C');
         clean = Regex.Replace(clean, clean.StartsWith('T') ? "[rΓㄱ그T]+(?=[A-G])" : "[rΓㄱ그]+(?=[A-G])", "");   // (the corner of a bracket)
-        // (not in a key with flats, whose chords take no sharp: such a reading gives no chord there, as before a110 and as
-        // every symbol that is not read; the 29 sheets with flats measured have none, 2026-12-22. A capital only in a key
-        // with sharps: elsewhere FAm is an F and an Am in one picture)
+        // (not in a key with flats, whose chords take no sharp. shortcut: such a reading gives no chord there, as before
+        // a110 and as every symbol that is not read; the 29 sheets with flats measured have none, 2026-12-22: give it its
+        // sign when a sheet shows what it stands for. A capital only in a key with sharps: elsewhere FAm is an F and an Am
+        // in one picture)
         if (key >= 0) clean = SignRead().Replace(clean, "#");
         if (key > 0) clean = SignReadCapital().Replace(clean, "#");
         clean = MinorRead().Replace(clean, m => m.Groups[1].Success ? "m7" : "m");
