@@ -209,7 +209,7 @@ internal static partial class ScoreTranscriber
         var symbols = Symbols(1.4);
         int whole = symbols.Count;
         symbols.AddRange(Symbols(0.8).Where(s => !symbols.Any(o => (o.Line, o.X, o.Bottom, o.Picture.Width, o.Picture.Height) == (s.Line, s.X, s.Bottom, s.Picture.Width, s.Picture.Height))));
-        List<(int Line, double X, int Bottom, ScorePage Picture)> Symbols(double stroke) => staffOf.SelectMany((staff, line) =>
+        List<(int Line, double X, int Bottom, ScorePage Picture, bool Sign, bool Bracket)> Symbols(double stroke) => staffOf.SelectMany((staff, line) =>
         {
             if (staff < 0) return [];
             double top = Lines(page, staffs[staff]).Top;
@@ -219,7 +219,7 @@ internal static partial class ScoreTranscriber
                 // (over the first staff the names stand higher)
                 .Where(s => line > 0 || s.Bottom > top - (pushed ? 6 : 3) * space)
                 // (symbols side by side without a gap are one picture: Bm7A/C#B/D#)
-                .Where(s => s.Picture.Width < 24 * space && !signs.Any(m => Covers(m, line, s.Left, s.Bottom))).Select(s => (Line: line, X: (double)s.Left, s.Bottom, s.Picture));
+                .Where(s => s.Picture.Width < 24 * space && !signs.Any(m => Covers(m, line, s.Left, s.Bottom))).Select(s => (Line: line, X: (double)s.Left, s.Bottom, s.Picture, s.Sign, s.Bracket));
         }).ToList();
         // Each symbol is written three times: the OCR does not find a single letter, and may misread one. They are read alone,
         // each as a line (in a page of them the OCR misses some, as one with a line under it), and all in one page, for the
@@ -322,6 +322,19 @@ internal static partial class ScoreTranscriber
         var symbolHeights = Heights(false) is { Count: >= 3 } plain ? plain : Heights(true);
         for (int i = 0; i < symbols.Count; i++)
             if (each[i] is [{ Root.Length: 1, Kind: "", Bass: null }] && symbolHeights.Count >= 3 && symbols[i].Picture.Height < 0.87 * symbolHeights[symbolHeights.Count / 2]) each[i] = [];
+        // A small raised sign after the letters that the OCR did not read, put down beside them or touching a letter that is
+        // read alone: most are a 7. (Not where the key alters the root: there it is the sharp or flat. A touching one only
+        // after a letter that is closed at its right: the upper end of a C or G stands out as such a sign does.)
+        for (int i = 0; i < symbols.Count; i++)
+        {
+            if (each[i] is not [{ Bass: null, Kind: "" or "m" } one]) continue;
+            bool altered = MelodyReading.KeyAlter(signature, one.Root[0]) != 0;
+            // (not where a bracket's stroke was taken off the letter: its hook is left there)
+            bool touching = one is { Kind: "", Root: ['A' or 'B' or 'D' or 'E'] } && !symbols[i].Bracket && read[i].All(c => c == ' ' || c == one.Root[0]) && RaisedTail(symbols[i].Picture, space);
+            if (!(symbols[i].Sign ? one.Kind == "m" || !altered : touching && !altered)) continue;
+            each[i] = [one with { Kind = one.Kind + "7" }];
+            doubts.Add($"{BarOf(symbols[i].Line, symbols[i].X)}a small raised sign of the chord symbol read as {one.Root}{one.Kind} was not read; {one.Root}{one.Kind}7 is written, as most such signs are a 7");
+        }
         var chords = each.SelectMany(c => c).ToList();
         foreach (var chord in guessed) doubts.Add($"{BarOf(chord.Line, chord.X)}the chord symbol was read without its flat; {chord.Root}{chord.Kind} is written, after the key signature");
         foreach (var (s, i) in symbols.Select((s, i) => (s, i)))
@@ -351,6 +364,20 @@ internal static partial class ScoreTranscriber
         var (poet, composer) = Credits(texts[2], page.Width);
         string name = title ?? (song is { Title.Length: > 0 } known ? Spaced(known.Title, known.Text) : Heading(texts[2]));
         return new(Write(bars, words, chords, directions, space, name, composer, poet), name, given is null ? song?.Title : "the lyrics given", bars.Count, lyrics.Verses.Count, lyrics.Refrain.Count > 0, chords.Count, doubts);
+    }
+
+    // Whether a letter's picture ends with ink in its upper part only, 0.3 to 1 staff space wide, after a letter at least
+    // 0.7 wide: a small raised sign that touches the letter.
+    private static bool RaisedTail(ScorePage picture, double space)
+    {
+        int tail = 0, top = picture.Height, bottom = 0;
+        for (int x = picture.Width - 1; x >= 0; x--, tail++)
+        {
+            var ink = Enumerable.Range(0, picture.Height).Where(y => picture.Pixels[y * picture.Width + x] < 190).ToList();
+            if (ink.Count > 0 && ink[^1] >= picture.Height - 0.35 * space) break;
+            if (ink.Count > 0) (top, bottom) = (Math.Min(top, ink[0]), Math.Max(bottom, ink[^1]));
+        }
+        return tail >= 0.3 * space && tail <= space && picture.Width - tail >= 0.7 * space && top < 0.3 * space && bottom - top >= 0.5 * space;
     }
 
     private static bool Covers(ScoreMark mark, int line, double left, double bottom) => mark.Line == line && left > mark.Left - 4 && left < mark.Right && bottom > mark.Top + 4 && bottom < mark.Bottom + 8;

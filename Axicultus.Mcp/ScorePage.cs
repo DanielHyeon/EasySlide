@@ -228,8 +228,9 @@ internal sealed class ScorePage(byte[] pixels, int width, int height)
 
     /// <summary>The symbols between a height and the top line of a staff, left to right, each as a small picture: letters that stand close
     /// together. Stems, beams, flags, brackets and slurs are taken away first, also where a letter touches them. The leftmost
-    /// part down at the staff, when it ends left of <paramref name="clef"/>, is the top of the clef.</summary>
-    public List<(int Left, int Bottom, ScorePage Picture)> Symbols(int top, int bottom, double space, int clef = 0, double stroke = 1.4)
+    /// part down at the staff, when it ends left of <paramref name="clef"/>, is the top of the clef. Sign: the symbol ends with
+    /// a small raised sign (put down on the line and made larger in the picture). Bracket: a bracket's stroke was taken off it.</summary>
+    public List<(int Left, int Bottom, ScorePage Picture, bool Sign, bool Bracket)> Symbols(int top, int bottom, double space, int clef = 0, double stroke = 1.4)
     {
         top = Math.Max(0, top);
         int high = bottom - (int)(0.15 * space) - top, within = Math.Min(Height, bottom + (int)(0.8 * space)) - top;
@@ -258,10 +259,15 @@ internal sealed class ScorePage(byte[] pixels, int width, int height)
                 while (y < high && dark[x, y]) y++;
                 if (y - from <= 0.3 * space) for (int k = from; k < y; k++) thin[x, k] = true;
             }
+        var bracket = new bool[Width, high];   // the level strokes taken away
         foreach (var level in Parts(thin).Where(p => p.Right - p.Left > stroke * space && p.Bottom - p.Top < 0.5 * space))
-            foreach (var (x, y) in level.Points) dark[x, y] = false;
+            foreach (var (x, y) in level.Points) (dark[x, y], bracket[x, y]) = (false, true);
+        // (what is left at a bracket's end, its hook, is no letter or sign of a symbol)
+        bool Hook(List<(int X, int Y)> points) => points.Any(p => Enumerable.Range(-1, 3).Any(dx => Enumerable.Range(-1, 3).Any(dy =>
+            p.X + dx >= 0 && p.X + dx < Width && p.Y + dy >= 0 && p.Y + dy < high && bracket[p.X + dx, p.Y + dy])));
 
         var groups = new List<List<(int Left, int Right, int Top, int Bottom, List<(int X, int Y)> Points)>>();
+        var raised = new HashSet<List<(int X, int Y)>>();   // the small raised signs, by their points
         var parts = Parts(dark).Where(part =>
         {
             double wide = part.Right - part.Left, tall = part.Bottom - part.Top;
@@ -280,34 +286,60 @@ internal sealed class ScorePage(byte[] pixels, int width, int height)
             // (what hangs at the top of a stem, on its right, is its flag)
             if (part.Left > 1 && stems[part.Left - 2] < part.Bottom && part.Points.Count(p => p.X < part.Left + 3 && p.Y > (part.Top + part.Bottom) / 2) < 0.25 * tall) continue;
             double Overlap(List<(int Left, int Right, int Top, int Bottom, List<(int X, int Y)> Points)> group) => Math.Min(part.Bottom, group.Max(p => p.Bottom)) - Math.Max(part.Top, group.Min(p => p.Top));
-            // (the small letters of an Fsus4 stand a little farther off than the capitals of two symbols)
-            var near = groups.Where(g => part.Left - g.Max(p => p.Right) < (tall > 1.3 * space ? 0.6 : 0.9) * space && Overlap(g) > 0.5 * tall).MaxBy(Overlap);
+            // (the small letters of an Fsus4 or a dim stand a little farther off than the capitals of two symbols; what is
+            // twice as wide as high is no small letter: a piece of a beam)
+            var near = groups.Where(g => part.Left - g.Max(p => p.Right) < (tall > 1.3 * space || wide > 2 * tall ? 0.6 : 0.9) * space && Overlap(g) > 0.5 * tall).MaxBy(Overlap);
             if (tall > 1.05 * space)
             {
                 if (near is null) groups.Add([part]); else near.Add(part);
             }
-            // (a small letter on the same line, as the m of Em)
-            else if (near is not null && wide > 0.3 * space && wide < 1.8 * space && (part.Left < 2 || stems[part.Left - 2] >= high) && Math.Abs(part.Bottom - near[^1].Bottom) < 0.35 * space) near.Add(part);
+            // (not what stands at the top of a stem that reaches up beside it)
+            else if (near is not null && wide > 0.3 * space && wide < 1.8 * space && (part.Left < 2 || stems[part.Left - 2] >= Math.Min(high, part.Bottom)) && !Hook(part.Points))
+            {
+                int line = near.Last(p => !raised.Contains(p.Points)).Bottom, right = near.Max(p => p.Right);
+                double rise = line - part.Bottom;
+                // (a small letter on the same line, as the m of Em; the j of maj hangs under it)
+                if (rise > -0.35 * space && rise < 0.2 * space) near.Add(part);
+                // (or a small sign raised after the letters, as the 7 of a B7 or of an F#m7 printed small)
+                else if (rise >= 0.2 * space && rise < 1.2 * space && tall > 0.4 * space && part.Top < line - 0.6 * space && part.Left > right - 0.25 * space && part.Left - right < 0.5 * space)
+                {
+                    near.Add(part);
+                    raised.Add(part.Points);
+                }
+            }
         }
-        var symbols = new List<(int Left, int Bottom, ScorePage Picture)>();
+        var symbols = new List<(int Left, int Bottom, ScorePage Picture, bool Sign, bool Bracket)>();
         foreach (var group in groups)
         {
             // Raised signs (the 7 of B7, the sharp over the m of C#m) are put down on the line, one after another: the OCR
-            // reads no signs that stand over each other.
+            // reads no signs that stand over each other. A small one is made nearly as high as the letters too: the OCR
+            // takes a small raised 7 for an apostrophe, or does not read it.
             var (left, up, down) = (group[0].Left, group.Min(p => p.Top), group.Max(p => p.Bottom));
             int Down(int bottom) => bottom < group[0].Bottom - 0.5 * space ? group[0].Bottom - bottom : 0;
-            var placed = new List<(int Right, int Down, List<(int X, int Y)> Points)>();
+            var ordered = group.OrderBy(p => p.Left - (Down(p.Bottom) > 0 || raised.Contains(p.Points) ? 0.35 * space : 0)).ToList();
+            var placed = new List<(int X, int Y, ScorePage Sign)>();
             int end = 0, before = left;
-            foreach (var part in group.OrderBy(p => p.Left - (Down(p.Bottom) > 0 ? 0.35 * space : 0)))
+            foreach (var part in ordered)
             {
-                int x = placed.Count == 0 ? 0 : Math.Max(end + Math.Clamp(part.Left - before, 2, (int)(0.6 * space)), 0), from = part.Left;
-                placed.Add((0, Down(part.Bottom), [.. part.Points.Select(p => (p.X - from + x, p.Y))]));
-                (end, before) = (x + part.Right - part.Left, part.Right);
+                var sign = White(part.Right - part.Left, part.Bottom - part.Top);
+                foreach (var (x, y) in part.Points) sign.Pixels[(y - part.Top) * sign.Width + x - part.Left] = Pixels[(top + y) * Width + x];
+                int y0 = part.Top + Down(part.Bottom) - up;
+                if (raised.Contains(part.Points))
+                {
+                    double larger = Math.Clamp(0.85 * (group[0].Bottom - group[0].Top) / sign.Height, 1, 2);
+                    sign = sign.Resized(Math.Max(1, (int)Math.Round(sign.Width * larger)));
+                    y0 = Math.Max(0, group[0].Bottom - up - sign.Height);
+                }
+                int x0 = placed.Count == 0 ? 0 : Math.Max(end + Math.Clamp(part.Left - before, 2, (int)(0.6 * space)), 0);
+                placed.Add((x0, y0, sign));
+                (end, before) = (x0 + sign.Width, part.Right);
             }
             var picture = White(end, down - up);
-            foreach (var (part, flat) in group.OrderBy(p => p.Left - (Down(p.Bottom) > 0 ? 0.35 * space : 0)).Zip(placed))
-                foreach (var ((x, y), at) in part.Points.Zip(flat.Points)) picture.Pixels[(y + flat.Down - up) * picture.Width + at.X] = Pixels[(top + y) * Width + x];
-            symbols.Add((left, top + down, picture));
+            foreach (var (x0, y0, sign) in placed)
+                for (int y = 0; y < Math.Min(sign.Height, picture.Height - y0); y++)
+                    for (int x = 0; x < sign.Width; x++)
+                        picture.Pixels[(y0 + y) * picture.Width + x0 + x] = Math.Min(picture.Pixels[(y0 + y) * picture.Width + x0 + x], sign.Pixels[y * sign.Width + x]);
+            symbols.Add((left, top + down, picture, raised.Contains(group.MaxBy(p => p.Left).Points), group.Any(p => Hook(p.Points))));
         }
         return symbols;
     }

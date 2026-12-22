@@ -358,6 +358,15 @@ public sealed class ScoreTranscriberTests
     [InlineData("B1 B1 B1", 4, "B7")]
     [InlineData("TAbTAbTAb", -4, "Ab")]
     [InlineData("Bm7A/C#B/D#Em7 Bm7A/C#B/D#Em7 Bm7A/C#B/D#Em7", 2, "Bm7, A/C#, B/D#, Em7")]
+    [InlineData("C Cn Cm", 4, "C#m")]            // an m read n in one copy
+    [InlineData("Cm G Gm", 4, "G#m")]            // each copy read otherwise: the letter of two, the kind of two
+    [InlineData("F F Fm", 4, "F#m")]             // a small m read in one copy of a wide symbol
+    [InlineData("lC (c Ic", -4, "C")]            // (not a 7 so: the strokes of a C in brackets)
+    [InlineData("Fm? Fm? Fm?", 4, "F#m7")]       // a small 7 read as a question mark
+    [InlineData("Fm1 Fm] Fm?", 4, "F#m7")]
+    [InlineData("8___", -1, "")]                 // a tempo word: of three copies only one letter was read
+    [InlineData("1.A1.A1.A", 3, "A")]            // the number of an ending before the symbol
+    [InlineData("2.Gm7 2.Gm72.Gm7", -1, "Gm7")]
     public void TheSymbolsOfAPraiseSongSheetAreRead(string read, int key, string expected) =>
         Assert.Equal(expected, string.Join(", ", ScoreTranscriber.Chords(read, letter: false, key, 0, 100, 20).Select(c => c.Root + c.Kind + (c.Bass is null ? "" : "/" + c.Bass))));
 
@@ -379,6 +388,55 @@ public sealed class ScoreTranscriberTests
         // Words the song has not are written as read, and said.
         Assert.Equal("주의얼굴구할때할렐루야", string.Concat(ScoreTranscriber.Followed("주의얼굴구할때할렐루야", sung, doubts).Select(s => s.Text)));
         Assert.Contains("not in the song's words", Assert.Single(doubts));
+    }
+
+    // As in an old lead sheet (축복의 사람, 566 pixels wide, 2026-12-22): the 7 of a B7 is printed small and raised.
+    [Fact]
+    public void ASmallRaisedSignJoinsItsLetterAndIsMadeLargerOnTheLine()
+    {
+        var page = ScorePage.White(600, 200);
+        for (int line = 0; line < 5; line++) Box(page, 20, 150 + 10 * line, 560, 1);   // the staff, 10 apart
+        Box(page, 100, 110, 12, 20);   // a letter, two spaces high
+        Box(page, 114, 112, 6, 9);     // a small sign raised beside it
+        Box(page, 300, 110, 12, 20);
+        Box(page, 314, 122, 8, 8);     // a small letter on the line
+        Box(page, 440, 110, 12, 20);
+        Box(page, 456, 110, 4, 10);    // the hook of a bracket,
+        Box(page, 460, 110, 40, 2);    // whose stroke is taken away
+        Box(page, 520, 110, 12, 20);
+        Box(page, 532, 110, 40, 2);    // a bracket's stroke that touches a letter
+        var symbols = page.Symbols(95, 150, 10);
+        Assert.Equal([100, 300, 440, 520], symbols.Select(s => s.Left));
+        Assert.Equal([true, false, false, false], symbols.Select(s => s.Sign));
+        Assert.Equal([false, false, false, true], symbols.Select(s => s.Bracket));
+        // The sign is 6 wide as printed and 11 wide in the picture, and stands on the line there.
+        Assert.Equal([12 + 2 + 11, 12 + 2 + 8, 12, 12], symbols.Select(s => s.Picture.Width));
+        var sign = symbols[0].Picture;
+        Assert.True(sign.Pixels[(sign.Height - 2) * sign.Width + sign.Width - 4] < 128);
+    }
+
+    // A small raised sign the OCR did not read, put down beside its letter or touching it, is written as a 7 and said.
+    [Fact]
+    public async Task ARaisedSignThatWasNotReadIsWrittenAsASevenAndIsADoubt()
+    {
+        var page = ScorePage.White(1920, 700);
+        void Box(int x, int y, int wide, int high)
+        {
+            for (int row = y; row < y + high; row++) for (int column = x; column < x + wide; column++) page.Pixels[row * page.Width + column] = 0;
+        }
+        for (int line = 0; line < 5; line++) Box(60, 200 + 16 * line, 1800, 2);
+        int[] notes = [300, 700, 1100, 1500];
+        foreach (int x in notes) Box(x - 45, 150, 20, 26);
+        Box(277, 152, 9, 13);     // a small sign raised beside the first letter
+        Box(1075, 150, 8, 12);    // one that touches the third
+        var bars = Read(Bar("C5:quarter@300 C5:quarter@700 C5:quarter@1100 C5:quarter@1500", Time(4, 4)));
+        static Task<IReadOnlyList<TextBox>[]> Ocr(IReadOnlyList<ScorePage> pages, bool whole, CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<TextBox>[]>([.. pages.Select(_ => (IReadOnlyList<TextBox>)(whole ? [new("E E E", 0, 0, 60, 26)] : []))]);
+
+        var result = await ScoreTranscriber.WriteAsync(page, bars, [(200, 266)], null, Ocr, [], default);
+
+        Assert.Equal(["dominant", "major", "dominant", "major"], result.Score.Descendants("harmony").Select(h => h.Element("kind")!.Value));
+        Assert.Equal(2, result.Doubts.Count(d => d.Contains("a small raised sign of the chord symbol read as E was not read; E7 is written")));
     }
 
     [Fact]
@@ -556,8 +614,8 @@ public sealed class ScoreTranscriberTests
         var bars = Read(Bar("C5:quarter@300 C5:quarter@700 C5:quarter@1100 C5:quarter@1500", Time(4, 4)));
         static Task<IReadOnlyList<TextBox>[]> Ocr(IReadOnlyList<ScorePage> pages, bool whole, CancellationToken token)
         {
-            // (the chord symbols, each alone)
-            if (whole) return Task.FromResult<IReadOnlyList<TextBox>[]>([.. pages.Select(_ => (IReadOnlyList<TextBox>)[new("G", 4, 4, 20, 26)])]);
+            // (the chord symbols, each alone, three copies of it side by side)
+            if (whole) return Task.FromResult<IReadOnlyList<TextBox>[]>([.. pages.Select(_ => (IReadOnlyList<TextBox>)[new("G G G", 4, 4, 60, 26)])]);
             // Where the ink of each row of syllables is.
             var words = pages[0];
             var rows = new List<TextBox>();

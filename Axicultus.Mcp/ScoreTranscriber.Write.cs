@@ -25,7 +25,8 @@ internal static partial class ScoreTranscriber
     [GeneratedRegex(@"(?<=[A-G][#b]?m?)T")] private static partial Regex LetterT();
     [GeneratedRegex(@"(?<=[A-G][#b]?m?7?)3")] private static partial Regex Triplet();
 
-    [GeneratedRegex(@"(?<=[A-G][#b]?m?)['′’]")] private static partial Regex Seven();
+    // (a small 7 beside the letters is read as an apostrophe, a question mark or, after an m, as a stroke or bracket)
+    [GeneratedRegex(@"(?<=[A-G][#b]?m?)['′’?]|(?<=[A-G][#b]?m)[1\]J]")] private static partial Regex Seven();
     // (signs printed one above another are laid side by side, not always in the order they are said: Cm#7, Dma7j)
     [GeneratedRegex(@"(?<=[A-G])m([#b])")] private static partial Regex SignAfterMinor();
     [GeneratedRegex(@"m(?:aj?([79g])j?|([79])aj?)")] private static partial Regex Major();
@@ -41,7 +42,8 @@ internal static partial class ScoreTranscriber
     internal static List<ReadChord> Chords(string text, bool letter, int key, int line, double x, double width, List<ReadChord>? guessed = null)
     {
         bool flats = key < 0;
-        text = Seven().Replace(text.Replace("sus∗", "sus4"), "7");
+        // (the number of an ending before the symbol, as 1.A, is none of its letters)
+        text = Seven().Replace(Regex.Replace(text, @"[12]\.\s*(?=[A-G])", "").Replace("sus∗", "sus4"), "7");
         if (text.Contains("m7", StringComparison.Ordinal)) text = text.Replace("m,", "m7");
         if (key >= 0) text = BassStroke().Replace(Regex.Replace(text, "(?<=[A-G])(?::|H(?!m))", key > 0 ? "#" : "$0"), "/");
         text = Slash().Replace(SureBassStroke().Replace(text, "/"), "/");
@@ -56,13 +58,25 @@ internal static partial class ScoreTranscriber
         clean = Stroke().Replace(clean, m => m.Value == "H" && key > 0 ? "#" : clean[m.Index - 1] is not ('C' or 'F') && (flats || m.Value == "♭") ? "b"
             : clean[m.Index - 1] is 'C' or 'F' && m.Value is "l" or "1" or "I" or "i" || key > 0 && m.Value == "1" && clean.Count(c => c == '1') >= 3 ? "7" : "");
         clean = Major().Replace(SignAfterMinor().Replace(clean, "$1m"), m => "maj" + (m.Groups[1].Value + m.Groups[2].Value).Replace('g', '9'));
+        // (an m read n in one copy and m in another)
+        if (Regex.IsMatch(clean, "[A-G][#b]?m")) clean = Regex.Replace(clean, "(?<=[A-G][#b]?)n(?![a-z])", "m");
         var found = ChordText().Matches(clean).ToList();
-        if (found.Count == 0 || found.Sum(m => m.Length) < 0.6 * clean.Length) return [];
+        // (of three copies of a symbol at least two are read: one letter alone is found in other words too, as the 8 of a tempo)
+        if (found.Count < 2 || found.Sum(m => m.Length) < 0.6 * clean.Length) return [];
         // (no chord is read as E#, B#, Fb or Cb: the sign stands for the next letter, as the F# of a B/F#)
         found.RemoveAll(m => m.Groups[1].Value + m.Groups[2].Value is "E#" or "B#" or "Fb" or "Cb");
         if (found.Count == 0) return [];
         var alike = found.GroupBy(f => f.Value).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key.Length).ToList();
         var chords = alike.Where(g => g.Count() > 1 && g.Count() == alike[0].Count()).DefaultIfEmpty(alike[0]).Select(g => g.First()).OrderBy(m => m.Index).ToList();
+        if (found.Count == 3 && chords.Count == 1)
+        {
+            // Three copies of one symbol, each read otherwise: the copy with the letter two of them have and the kind two of them have.
+            static string? Most(IEnumerable<string> said) => said.GroupBy(s => s).Where(g => g.Count() > 1).Select(g => g.Key).FirstOrDefault();
+            if (alike[0].Count() == 1 && Most(found.Select(f => f.Groups[1].Value)) is { } letterSaid && Most(found.Select(f => f.Groups[3].Value)) is { } kindSaid
+                && found.Find(f => f.Groups[1].Value == letterSaid && f.Groups[3].Value == kindSaid) is { } both) chords = [both];
+            // Two read the letter alone and one its m too, in a symbol wider than a letter: a small m is left out sooner than read where there is none.
+            else if (!letter && alike[0].Count() == 2 && alike[0].Key.Length == 1 && found.Find(f => f.Value == alike[0].Key + "m") is { } minor) chords = [minor];
+        }
         return [.. chords.Select((m, i) =>
         {
             string root = m.Groups[1].Value + m.Groups[2].Value, kind = m.Groups[3].Value;
