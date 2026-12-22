@@ -252,6 +252,16 @@ public class WpfAppTests
         Assert.Empty(Root(DataRoot.Wpf, file: Path.Combine(folder.Path, "none.json")).InstallFolders());
         Assert.Empty(Root(DataRoot.Wpf, file: folder.File("cut.json", """{ "apps": { "Axicultus": """)).InstallFolders());
         Assert.Empty(Root(DataRoot.Wpf, file: folder.File("relative.json", """{ "apps": { "Axicultus": { "folder": "Axicultus" } } }""")).InstallFolders());
+        Assert.Empty(Root(DataRoot.Wpf, file: folder.File("list.json", "[]")).InstallFolders());
+        Assert.Empty(Root(DataRoot.Wpf, file: folder.File("text.json", """{ "apps": { "Axicultus": "C:\\Axicultus" } }""")).InstallFolders());
+        Assert.Empty(Root(DataRoot.Wpf, file: folder.File("apps.json", """{ "apps": [ 1 ] }""")).InstallFolders());
+
+        // The newer app's helper first: a newer server kept under an older app must not run that app's older helper,
+        // also where the older app's install folder is the working folder.
+        string newerOther = folder.File("newer.json", $$"""{ "apps": { "Axicultuss": { "folder": "{{Json(winForms)}}", "commitTime": 3000 }, "Axicultus": { "folder": "{{Json(wpf)}}", "commitTime": 2000 } } }""");
+        Assert.Equal(other, ScoreTranscriber.OcrHelper(Root(DataRoot.Wpf, file: newerOther)));
+        Assert.Equal(other, ScoreTranscriber.OcrHelper(new DataRoot(wpf + @"\", true, DataRoot.Wpf) { SetupRecordFile = newerOther }));
+        Assert.Equal(own, ScoreTranscriber.OcrHelper(new DataRoot(wpf, true, DataRoot.Wpf) { SetupRecordFile = record }));
 
         // The working folder's own helper comes before the install folders, and ocrFolder is the only place when given.
         string inWork = folder.File(@"작업 폴더\ocr\Axicultus.Ocr.exe", "");

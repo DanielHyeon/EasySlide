@@ -95,10 +95,15 @@ internal static partial class ScoreTranscriber
 
     /// <summary>The apps' OCR helper, which they keep beside their exe: where service-prep.json says (ocrFolder), else in
     /// the working folder (the install folder on most PCs), else in the folders the Setup installed the apps into (a113:
-    /// a working folder of its own choice, more often so with Axicultus).</summary>
+    /// a working folder of its own choice, more often so with Axicultus). A working folder that the Setup recorded as
+    /// an install folder takes its place among those, the newer app's first: under a newer server that an older Setup
+    /// exe left in place, the older app's helper may not know the server's switches.</summary>
     internal static string OcrHelper(DataRoot root)
     {
-        string[] folders = HomrReader.Setting(root, "ocrFolder") is { } named ? [named] : [Path.Combine(root.Path, "ocr"), .. root.InstallFolders().Select(folder => Path.Combine(folder, "ocr"))];
+        static string Whole(string folder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        var installed = root.InstallFolders();
+        IEnumerable<string> places = installed.Any(folder => string.Equals(Whole(folder), Whole(root.Path), StringComparison.OrdinalIgnoreCase)) ? installed : [root.Path, .. installed];
+        string[] folders = HomrReader.Setting(root, "ocrFolder") is { } named ? [named] : [.. places.Select(folder => Path.Combine(folder, "ocr"))];
         string[] helpers = [.. folders.Select(folder => Path.Combine(folder, "Axicultus.Ocr.exe"))];
         return helpers.FirstOrDefault(File.Exists) ?? throw new McpException(
             $"The program that reads the words is missing: {string.Join(", ", helpers)}. It comes with Axicultuss and Axicultus, in the ocr folder beside the app's exe; " +

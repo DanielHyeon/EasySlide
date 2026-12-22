@@ -667,6 +667,12 @@ Write-Bytes (Join-Path $c 'LocalAppData\AxicultusMcpServer\Axicultus.Mcp.dll') '
 $r = Invoke-Install $c $oldWin @('-Yes') -moreEnv $noStubs
 $rec = Get-Record $c
 Check ($r.Code -eq 0 -and (Test-ServerInstalled $oldWin $c) -and $rec.server.commitTime -eq 2000 -and $rec.server.sha256 -eq (Hash (Join-Path $oldWin 'mcpserver\Axicultus.Mcp.dll')) -and $r.Log -notmatch '더 새 버전') "a server that is not the recorded one: replaced by the package's, the record says which (exit $($r.Code))"
+# ... and a newer server with a part gone (here its recipes) is not kept either: the package's whole one goes in.
+$c = New-Case '23b3 일부가 없는 서버'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
+$r = Invoke-Install $c $newWin @('-Yes') -moreEnv $noStubs
+Remove-Item -LiteralPath (Join-Path $c 'LocalAppData\AxicultusMcpServer\Recipes') -Recurse
+$r = Invoke-Install $c $oldWin @('-Yes') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and (Test-ServerInstalled $oldWin $c) -and (Get-Record $c).server.commitTime -eq 2000 -and $r.Log -notmatch '더 새 버전') "a newer server with a file gone: replaced by the package's whole one (exit $($r.Code))"
 # A record that cannot be read is none: the run goes on as on a PC without one and writes a new one.
 $c = New-Case '23c 기록 깨짐'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
 Write-Bytes (Join-Path $c 'LocalAppData\AxicultusSetup\installed.json') '{ "apps": '

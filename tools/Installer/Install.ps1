@@ -205,13 +205,21 @@ function Get-FontFace([string]$rel) { [IO.Path]::GetFileNameWithoutExtension($re
 # (a113) What the setups of this PC put where, and of which version. A later run reads it: an older package does not
 # replace a newer server or newer model files, and a PC whose settings a setup put in gets the other app's base
 # settings too. The preparation server reads the apps' install folders from it. A file that cannot be read is none.
-# The record alone is trusted for nothing a run can check: the server's version holds while Axicultus.Mcp.dll still has
-# the recorded hash (an exe made before a113 replaces the server and leaves the record), and base settings count as
+# The record alone is trusted for nothing a run can check: the server's version holds while every file of it is
+# there with the hash its list names (an exe made before a113 replaces the server and leaves the record; a file of it
+# may be gone), and base settings count as
 # the setup's while their settings.json still has the hash it was written with (changed since, they are the PC's own).
 $recordPath = Join-Path $setupDir 'installed.json'
 # The model files of the record's "models" version, a line each: hash, tab, path as in the package. With it a file
 # that differs from an older package's is known for the newer one's, or for a copy or download cut short.
 $modelListPath = Join-Path $setupDir 'installed-models.txt'
+# The same for the server's files (paths as in the server's folder).
+$serverListPath = Join-Path $setupDir 'installed-server.txt'
+function Write-Whole([string]$path, [string[]]$lines) {
+    [IO.File]::WriteAllLines("$path.part", $lines, (New-Object Text.UTF8Encoding($false)))
+    if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+    Move-Item -LiteralPath "$path.part" -Destination $path
+}
 function Read-Record {
     $r = @{ apps = @{}; server = $null; models = $null; baseSettings = @{} }
     try {
@@ -443,8 +451,20 @@ function Invoke-Install {
             if (-not (Test-Path -LiteralPath $t -PathType Leaf) -or (Get-FileSha256 $t) -ne $m[1]) { $serverNew += , $m }
         }
         # (a113) One server serves both apps: the older exe of two must not put its older server under the newer app.
-        $markHere = Join-Path $serverDir 'Axicultus.Mcp.dll'
-        if ($serverNew.Count -and (& $newerHere $record.server) -and $record.server.sha256 -and (Test-Path -LiteralPath (Join-Path $serverDir 'Axicultus.Mcp.exe') -PathType Leaf) -and (Test-Path -LiteralPath $markHere -PathType Leaf) -and (Get-FileSha256 $markHere) -eq $record.server.sha256) {
+        # ... and it is kept only whole: a server with a file gone or changed is replaced, as before a113.
+        $serverWhole = $false
+        if ($serverNew.Count -and (& $newerHere $record.server)) {
+            try {
+                $listed = @([IO.File]::ReadAllLines($serverListPath) | Where-Object { $_ })
+                $serverWhole = $listed.Count -gt 0
+                foreach ($l in $listed) {
+                    $cols = $l.Split("`t")
+                    $t = if ($cols.Count -eq 2) { Join-Path $serverDir $cols[1] }
+                    if (-not $t -or -not (Test-Path -LiteralPath $t -PathType Leaf) -or (Get-FileSha256 $t) -ne $cols[0]) { $serverWhole = $false; break }
+                }
+            } catch { $serverWhole = $false }
+        }
+        if ($serverWhole) {
             $serverNew = @(); $serverKept = $true
             Say "  예배 준비 서버 (Claude용): 더 새 버전(커밋 $($record.server.commit))이 이미 있어 그대로 둡니다  ($serverDir)"
         } elseif ($serverNew.Count) {
@@ -819,12 +839,13 @@ function Invoke-Install {
             $notOlder = { param($part) $Downgrade -or -not $part -or $pkgTime -ge $part.commitTime }
             # (put in by this run, or found to be this package's files while the record names others: this package's
             # version. A newer package with the very same server keeps its place in the record.)
-            if ($withServer -and -not $serverError -and -not $serverKept -and ($serverNew.Count -or (& $notOlder $record.server) -or $record.server.sha256 -ne $serverMark)) { $record.server = @{ commit = $mine.commit; commitTime = $pkgTime; sha256 = $serverMark } }
+            if ($withServer -and -not $serverError -and -not $serverKept -and ($serverNew.Count -or (& $notOlder $record.server) -or $record.server.sha256 -ne $serverMark)) {
+                Write-Whole $serverListPath @($serverFiles | ForEach-Object { "$($_[1])`t$($_[3].Substring(10))" })
+                $record.server = @{ commit = $mine.commit; commitTime = $pkgTime; sha256 = $serverMark }
+            }
             # (an older package that only filled in missing files leaves the newer version and its list standing)
             if ($modelFiles.Count -and -not $modelError -and -not $modelKept -and (& $notOlder $record.models)) {
-                [IO.File]::WriteAllLines("$modelListPath.part", @($modelFiles | ForEach-Object { "$($_[1])`t$($_[3])" }), (New-Object Text.UTF8Encoding($false)))
-                if (Test-Path -LiteralPath $modelListPath) { Remove-Item -LiteralPath $modelListPath -Force }
-                Move-Item -LiteralPath "$modelListPath.part" -Destination $modelListPath
+                Write-Whole $modelListPath @($modelFiles | ForEach-Object { "$($_[1])`t$($_[3])" })
                 $record.models = $mine
             }
             foreach ($app in $seeded.Keys) { $record.baseSettings[$app] = $seeded[$app] }
