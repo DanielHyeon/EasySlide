@@ -12,7 +12,8 @@ The copy is made under %LOCALAPPDATA%\AxicultusMcpRehearsal\<Name>:
     HolyBibles                the Bible text databases (.db only)
     Admin\Mcp\recipes         the repo's recipes, editableFiles naming the copies only
     Admin\Mcp\backgrounds     the score backgrounds
-    Admin\Mcp\service-prep.json  hymnFolder = the real 새찬송가-wide (no tool writes there), songFolder = the copy below
+    Admin\Mcp\service-prep.json  hymnFolder = the real 새찬송가-wide (no tool writes there), songFolder = the copy below,
+                              ocrFolder = the installed ocr folder (only run)
   예배자료\주일예배, 수요예배, 금요예배   the service folders' .txt, .ppt and .pptx files
   예배자료\찬송가\복음성가-wide        the song folder's .ppt and .pptx files (library_add writes here)
   manifest.json               every copied file with its source and SHA-256, and the real paths rows still name
@@ -218,6 +219,9 @@ foreach ($list in $Lists) {
     [IO.File]::WriteAllText((Join-Path $Data "Admin\Mcp\recipes\$list.json"), ($recipe | ConvertTo-Json -Depth 5), $Utf8)
 }
 $settings = [ordered]@{ hymnFolder = $HymnFolder; songFolder = (Join-Path $Copies $SongFolder); bibleVersion = '개역개정' }
+# score_transcribe looks for the word reader in the data folder, which holds no programs: the installed one is used.
+$Ocr = Join-Path $RealRoot 'ocr'
+if (Test-Path -LiteralPath (Join-Path $Ocr 'Axicultus.Ocr.exe')) { $settings.ocrFolder = $Ocr }
 [IO.File]::WriteAllText((Join-Path $Data 'Admin\Mcp\service-prep.json'), ($settings | ConvertTo-Json), $Utf8)
 
 $manifest = [ordered]@{ made = (Get-Date).ToString('o'); root = $Root; dataRoot = $Data; files = $files; realPathsNamed = $realNamed }
