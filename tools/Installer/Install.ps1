@@ -209,6 +209,9 @@ function Get-FontFace([string]$rel) { [IO.Path]::GetFileNameWithoutExtension($re
 # the recorded hash (an exe made before a113 replaces the server and leaves the record), and base settings count as
 # the setup's while their settings.json still has the hash it was written with (changed since, they are the PC's own).
 $recordPath = Join-Path $setupDir 'installed.json'
+# The model files of the record's "models" version, a line each: hash, tab, path as in the package. With it a file
+# that differs from an older package's is known for the newer one's, or for a copy or download cut short.
+$modelListPath = Join-Path $setupDir 'installed-models.txt'
 function Read-Record {
     $r = @{ apps = @{}; server = $null; models = $null; baseSettings = @{} }
     try {
@@ -329,15 +332,16 @@ function Invoke-Install {
     foreach ($app in $Apps) { $appBytes[$app] = [long](@($files | Where-Object { $_[3].StartsWith("payload\$app\", [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [long]$_[2] }) | Measure-Object -Sum).Sum }
     # Model files: only those missing at the user's folder, or different there (a download cut short), are copied.
     $modelFiles = @($files | Where-Object { $_[3].StartsWith('models\', [StringComparison]::OrdinalIgnoreCase) })
-    # shortcut: the model files' version is taken from the record alone (no hash of 9,000 files): after an exe made
-    # before a113 put older files in, a run of an older a113 exe keeps them. Upgrade when a model file's content changes
-    # between releases under the same name (so far only new names came).
-    $modelsNewer = & $newerHere $record.models
+    # (a113) A file that differs is kept only when it is the very file a newer package put in (its list says so). Any
+    # other is copied, as before a113: a file cut short, or one an exe made before a113 put back, is repaired.
+    $newerModels = @{}
+    if (& $newerHere $record.models) { try { foreach ($l in [IO.File]::ReadAllLines($modelListPath)) { $cols = $l.Split("`t"); if ($cols.Count -eq 2) { $newerModels[$cols[1]] = $cols[0] } } } catch { } }
     $modelCopy = @(); $modelKept = 0
     foreach ($m in $modelFiles) {
         $t = Join-Path $modelsRoot $m[3].Substring(7)
-        if (-not (Test-Path -LiteralPath $t -PathType Leaf)) { $modelCopy += , $m }
-        elseif ((Get-FileSha256 $t) -ne $m[1]) { if ($modelsNewer) { $modelKept++ } else { $modelCopy += , $m } }
+        if (-not (Test-Path -LiteralPath $t -PathType Leaf)) { $modelCopy += , $m; continue }
+        $there = Get-FileSha256 $t
+        if ($there -ne $m[1]) { if ($newerModels[$m[3]] -eq $there) { $modelKept++ } else { $modelCopy += , $m } }
     }
     # A folder's mark is copied last of all: Kiwi's "ready", and the engines' programs, by which the server and the score
     # editor take an engine for there (a copy cut short then leaves the engine missing, not broken).
@@ -414,7 +418,8 @@ function Invoke-Install {
             $has = @($files | Where-Object { $_[3].StartsWith("baseprofile\$app\", [StringComparison]::OrdinalIgnoreCase) }).Count
             $own = Test-Path -LiteralPath (Join-Path (Join-Path $ProfileRoot $app) 'settings.json')
             $asWritten = @($record.baseSettings.Keys | Where-Object { $sf = Join-Path (Join-Path $ProfileRoot $_) 'settings.json'; (Test-Path -LiteralPath $sf -PathType Leaf) -and (Get-FileSha256 $sf) -eq $record.baseSettings[$_] })
-            $seedApps[$app] = [bool]((-not $earlier.Count) -or ($asWritten.Count -and $has -and -not $own))
+            # (settings in the registry are the PC's own in every case: no setup writes them)
+            $seedApps[$app] = [bool]((-not $earlier.Count) -or ($asWritten.Count -and $has -and -not $own -and -not @($earlier | Where-Object { $_ -like '레지스트리 *' }).Count))
         }
         $seeding = @($todo | Where-Object { $seedApps[$_] })
         if (-not $earlier.Count) { Say "  기본 설정: 이 PC에 설정이 없어 넣습니다 ($ProfileRoot)" }
@@ -807,7 +812,7 @@ function Invoke-Install {
     }
     # ---- (a113) The record of what is on this PC now.
     $recordError = $null
-    if ($okApps.Count) {
+    if ($okApps.Count -or ($modelDone -and -not $modelError)) {
         try {
             $mine = @{ commit = "$($info['commit'])"; commitTime = $pkgTime }
             foreach ($app in $okApps) { $record.apps[$app] = @{ folder = $targets[$app]; commit = $mine.commit; commitTime = $pkgTime } }
@@ -815,7 +820,13 @@ function Invoke-Install {
             # (put in by this run, or found to be this package's files while the record names others: this package's
             # version. A newer package with the very same server keeps its place in the record.)
             if ($withServer -and -not $serverError -and -not $serverKept -and ($serverNew.Count -or (& $notOlder $record.server) -or $record.server.sha256 -ne $serverMark)) { $record.server = @{ commit = $mine.commit; commitTime = $pkgTime; sha256 = $serverMark } }
-            if ($modelFiles.Count -and -not $modelError -and -not $modelKept -and ($modelDone -or (& $notOlder $record.models))) { $record.models = $mine }
+            # (an older package that only filled in missing files leaves the newer version and its list standing)
+            if ($modelFiles.Count -and -not $modelError -and -not $modelKept -and (& $notOlder $record.models)) {
+                [IO.File]::WriteAllLines("$modelListPath.part", @($modelFiles | ForEach-Object { "$($_[1])`t$($_[3])" }), (New-Object Text.UTF8Encoding($false)))
+                if (Test-Path -LiteralPath $modelListPath) { Remove-Item -LiteralPath $modelListPath -Force }
+                Move-Item -LiteralPath "$modelListPath.part" -Destination $modelListPath
+                $record.models = $mine
+            }
             foreach ($app in $seeded.Keys) { $record.baseSettings[$app] = $seeded[$app] }
             Write-Record $record
         } catch { $recordError = "$($_.Exception.Message)" }

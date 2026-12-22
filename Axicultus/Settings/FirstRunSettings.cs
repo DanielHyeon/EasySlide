@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Axicultus.Wpf.Settings;
@@ -36,7 +37,9 @@ internal static class FirstRunSettings
     /// <summary>The steps of App.OnStartup that make the settings file: an earlier WPF profile is copied, else the
     /// WinForms settings are imported, else the defaults are saved. False, and nothing saved, wherever the app itself
     /// would try again on its next start (an earlier file that could not be copied or read, an import that failed):
-    /// a file saved now would end those tries.</summary>
+    /// a file saved now would end those tries. False too where the WinForms working folder is not there now (a drive
+    /// that is not attached while the Setup runs): the file would fix the app on its default folder before the
+    /// operator has started it once.</summary>
     internal static async Task<bool> ImportAsync(string appData, bool registry)
     {
         bool copied = WpfProfileUpgrade.TryImport(appData, _ => { });
@@ -65,6 +68,11 @@ internal static class FirstRunSettings
             },
             _ => failed = true).ConfigureAwait(false);
         if (failed || imported is { Succeeded: false }) return false;
+        if (imported is not null && imported.Issues.Any(issue => issue.Key == AxicultusSettingKeys.WorkingFolder.Id))
+        {
+            File.Delete(options.SettingsFilePath);
+            return false;
+        }
 
         // Nothing earlier to take over: the defaults are saved, so the folder read now stays the one the app uses.
         if (!File.Exists(options.SettingsFilePath)) settings.SetValues(new Dictionary<string, object>());

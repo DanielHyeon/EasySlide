@@ -638,6 +638,21 @@ Check ((Test-ModelsInstalled $newWin $c) -and $r.Log -match '더 새 설치 파�
 $r = Invoke-Install $c $oldWin @('-Yes', '-Downgrade') -moreEnv $noStubs
 $rec = Get-Record $c
 Check ($r.Code -eq 0 -and $r.Log -match '주의: 지금 설치된 Axicultuss \(커밋 testv3\)이 이 설치 파일\(커밋 testv2\)보다 새 버전' -and (Test-PayloadInstalled $oldWin 'Axicultuss' (Join-Path $c 'Axicultuss')) -and (Test-ServerInstalled $oldWin $c) -and (Test-ModelsInstalled $oldWin $c) -and $rec.server.commitTime -eq 2000 -and $rec.models.commitTime -eq 2000) "-Downgrade: the older app named as such, the older server and models put back, the record follows (exit $($r.Code))"
+# ... a model file that is not the newer package's (cut short) is repaired from the older package; the newer ones stay,
+# and the older package's repair does not set the record's version back.
+$c = New-Case '23a2 망가진 모델'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
+$r = Invoke-Install $c $newWin @('-Yes') -moreEnv $noStubs
+$modelsAt = Join-Path $c 'LocalAppData\Axicultus'
+Write-Bytes (Join-Path $modelsAt 'Singing\tokens.txt') 'tok'
+Remove-Item -LiteralPath (Join-Path $modelsAt 'Kiwi\0.25.0\kiwi.dll')
+$r = Invoke-Install $c $oldWin @('-Yes') -moreEnv $noStubs
+$rec = Get-Record $c
+Check ($r.Code -eq 0 -and (Hash (Join-Path $modelsAt 'Singing\tokens.txt')) -eq (Hash (Join-Path $oldWin 'models\Singing\tokens.txt')) -and (Hash (Join-Path $modelsAt 'Kiwi\0.25.0\kiwi.dll')) -eq (Hash (Join-Path $oldWin 'models\Kiwi\0.25.0\kiwi.dll')) -and (Hash (Join-Path $modelsAt 'Singing\model.int8.onnx')) -eq (Hash (Join-Path $newWin 'models\Singing\model.int8.onnx')) -and $r.Log -match '더 새 설치 파일이 넣은 파일 3 개는 그대로 두었습니다' -and $rec.models.commitTime -eq 3000) "an older exe after a newer one: a model file cut short and one that is gone are put in, the newer package's files and the record's version stay (exit $($r.Code))"
+# ... and model files that went in while the apps did not (the runtime refused) are in the record all the same.
+$c = New-Case '23a3 앱 없이 모델만'; New-FakeDotnet $c -Empty
+$r = Invoke-Install $c $newWin @('-Yes') -moreEnv @{ AXTEST_STUB_EXIT = '1602'; AXTEST_STUB_CREATE = '1' }
+$rec = Get-Record $c
+Check ($r.Code -ne 0 -and -not (Test-Path (Join-Path $c 'Axicultuss\Axicultuss.exe')) -and (Test-ModelsInstalled $newWin $c) -and $rec.models.commitTime -eq 3000 -and -not $rec.apps.Axicultuss -and -not $rec.server) "apps not installed, model files copied: the record names the models' version, no app and no server (exit $($r.Code))"
 # ... and a server that is gone is put in from the older package all the same (the record alone keeps nothing).
 $c = New-Case '23b 서버 없음'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
 $r = Invoke-Install $c $newWin @('-Yes') -moreEnv $noStubs
@@ -683,6 +698,16 @@ $r = Invoke-Install $c $winSeed @('-Yes') -moreEnv $noStubs
 $church = Join-Path $c '교회 작업 폴더'; [void][IO.Directory]::CreateDirectory($church); Set-WorkFolder $c $church
 $r2 = Invoke-Install $c $wpfPkg @('-Yes', '-InitSettingsExe', $initFails) -moreEnv $noStubs
 Check ($r.Code -eq 0 -and $r2.Code -eq 0 -and $r2.Log -match '이 PC의 설정이 있어 그대로' -and $r2.Log -match '첫 설정을 만드는 중' -and -not (Test-Path (Join-Path $c 'Roaming\Axicultus\settings.json')) -and -not (Get-Record $c).baseSettings.Axicultus) "base settings changed since the setup put them in: the PC's own, the other app gets none of the package's (exit $($r.Code), $($r2.Code))"
+# ... and so are settings in the registry, whatever the record says of the other app's base settings.
+$c = New-Case '23e3 레지스트리 설정'; New-FakeDotnet $c
+$wpfSeedOnly = Join-Path $base '패키지 WPF 기본'; New-FakePackage $wpfSeedOnly 'v2' @{ 'baseprofile\Axicultus\settings.json' = '{"General":{"WorkingFolder":"{{AXICULTUS}}"}}' } -Apps 'Axicultus'
+if (Test-Path -LiteralPath $regTest) { Remove-Item -LiteralPath $regTest -Recurse }
+try {
+    $r = Invoke-Install $c $wpfSeedOnly @('-Yes', '-RegistryRoot', $regTest) -moreEnv $noStubs
+    [void](New-Item -Path (Join-Path $regTest 'EasiSlides') -Force)
+    $r2 = Invoke-Install $c $winSeed @('-Yes', '-RegistryRoot', $regTest) -moreEnv $noStubs
+} finally { Remove-Item -LiteralPath $regTest -Recurse -ErrorAction SilentlyContinue }
+Check ((Test-Path (Join-Path $c 'Roaming\Axicultus\settings.json')) -and $r.Code -eq 0 -and $r2.Code -eq 0 -and $r2.Log -match '이 PC의 설정이 있어 그대로 둡니다 \(.*레지스트리 EasiSlides' -and -not (Test-Path (Join-Path $c 'Roaming\Axicultuss\settings.json'))) "settings in the registry are the PC's own: no base settings for the second app (exit $($r.Code), $($r2.Code))"
 # (the app as built in this checkout; one built before the switch existed would open its window on the real profile)
 $appDll = @('Release', 'Debug' | ForEach-Object { Join-Path $repo "Axicultus\bin\$_\net11.0-windows7.0\Axicultus.dll" } | Where-Object { (Test-Path -LiteralPath $_) -and (Get-Item -LiteralPath $_).LastWriteTimeUtc -gt (Get-Item -LiteralPath (Join-Path $repo 'Axicultus\Settings\FirstRunSettings.cs')).LastWriteTimeUtc -and (Get-Item -LiteralPath $_).LastWriteTimeUtc -gt (Get-Item -LiteralPath (Join-Path $repo 'Axicultus\App.xaml.cs')).LastWriteTimeUtc })
 if (-not $appDll.Count) { Write-Host 'NOTE  first settings by the real app skipped: build Axicultus (Debug or Release) after the last change of FirstRunSettings.cs and App.xaml.cs' -ForegroundColor Yellow }

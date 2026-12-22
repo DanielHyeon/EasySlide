@@ -63,6 +63,22 @@ public sealed class FirstRunSettingsTests
     }
 
     [Fact]
+    public async Task AWinFormsWorkingFolderThatIsNotThereNowSavesNothingSoTheFirstStartDecides()
+    {
+        using var temp = new TempFolder();
+        string away = Path.Combine(temp.Root, "Drive not attached");
+        temp.Write("Axicultuss/settings.json", $$"""{ "config": { "root_directory": { "kind": "String", "value": {{JsonValue.Create(away).ToJsonString()}} } } }""");
+
+        (await FirstRunSettings.ImportAsync(temp.Root, registry: false)).Should().BeFalse();
+
+        File.Exists(temp.Settings).Should().BeFalse();
+        // With the folder there again, the same call takes it over.
+        Directory.CreateDirectory(away);
+        (await FirstRunSettings.ImportAsync(temp.Root, registry: false)).Should().BeTrue();
+        WorkingFolder(temp).Should().Be(away);
+    }
+
+    [Fact]
     public async Task AnArgumentThatIsNotKnownIsRefusedAndNothingIsDone()
     {
         using var temp = new TempFolder();
