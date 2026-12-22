@@ -248,6 +248,8 @@ Claude Code는 도구를 처음 부를 때 허용할지 묻습니다. 읽는 도
 | --- | --- | --- |
 | `Unknown argument` | 옵션 이름이 틀림. 쓸 수 있는 옵션은 `--data-root`와 `--app`뿐 | 4단계나 5단계의 옵션을 고침 |
 | `is not an app` | `--app` 뒤의 이름이 틀림 | `Axicultuss`나 `Axicultus`로 고침 |
+| `has saved no working folder on this PC … but Axicultus is here` | `--app` 없이 연결했는데 이 PC에 Axicultuss의 설정과 `C:\Axicultuss`가 없고 Axicultus만 있음 | 연결할 때 `--app Axicultus`를 붙임 |
+| `Axicultus has not started on this PC yet` | Axicultus를 한 번도 켜지 않음. Axicultus는 처음 켤 때 이전 설정과 작업 폴더를 가져오므로, 그 전에는 서버가 작업 폴더를 정하지 않음 | Axicultus를 한 번 켰다가 닫고 Claude를 다시 켬 |
 | `the working folder … does not exist` | 작업 폴더가 없음. 메시지에 어느 앱의 폴더인지 나옴 | `--data-root`의 경로나 `--app`의 앱 이름을 확인함. 그 앱을 한 번도 켜지 않았으면 한 번 켰다가 닫음 |
 | .NET을 설치하라는 메시지 | 런타임이 없음 | .NET 11 Desktop Runtime을 설치함 |
 | `A show is on air` | 송출 중 | 송출이 끝난 뒤 다시 함 |

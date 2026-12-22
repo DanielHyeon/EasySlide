@@ -39,23 +39,50 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
     /// </summary>
     public static string Resolve(string[] args)
     {
-        var (given, app) = Arguments(args);
+        var (given, named) = Parse(args);
         if (given is not null) return given;
-        if (app == Wpf) return WpfWorkingFolder(DefaultWpfSettingsFile, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"C:\");
-        string? saved = AppSetting("config", "root_directory");
-        return string.IsNullOrEmpty(saved) ? ProductStorage.WinFormsWorkingDirectory(@"C:\") : saved;
+        if (named == Wpf)
+            return WpfWorkingFolder(DefaultWpfSettingsFile, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"C:\",
+                File.Exists(DefaultWpfSettingsFile) ? null : AppSetting("config", "root_directory"));
+        return WinFormsWorkingFolder(AppSetting("config", "root_directory"), @"C:\", named is not null, DefaultWpfSettingsFile);
+    }
+
+    /// <summary>Axicultuss' working folder: the one it saved, else its default on the drive (C:\Axicultuss, or the folder
+    /// of an earlier install when that one is missing). Not that earlier folder when --app is not given and the WPF app
+    /// is on the PC (its settings file, or its exe in that folder): C:\Axicultus is then the WPF app's own, and serving it
+    /// as Axicultuss' would be a guess that changes when Axicultuss is installed.</summary>
+    internal static string WinFormsWorkingFolder(string? saved, string drive, bool named, string wpfSettingsFile)
+    {
+        if (!string.IsNullOrEmpty(saved)) return saved;
+        string usual = ProductStorage.WinFormsWorkingDirectory(drive);
+        bool own = usual.Equals(ProductStorage.WinFormsProfileDirectory(drive), StringComparison.OrdinalIgnoreCase);
+        if (!named && !own && (File.Exists(wpfSettingsFile) || File.Exists(System.IO.Path.Combine(usual, Wpf + ".exe"))))
+            throw new ArgumentException($"{WinForms} has saved no working folder on this PC and {ProductStorage.WinFormsProfileDirectory(drive)} is not there, " +
+                                        $"but {Wpf} is here. Say which app's service lists to serve: --app {Wpf} (or --app {WinForms}, or --data-root <folder>).");
+        return usual;
     }
 
     /// <summary>The WPF app's working folder as its SettingsService gives it: General.WorkingFolder of its settings file;
     /// while that is not saved or is the default (Axicultus under Documents) and the folder on the drive (C:\Axicultus, or
-    /// C:\EasiSlides) is there, that one (ApplyLegacyWorkingFolderFallback).</summary>
-    internal static string WpfWorkingFolder(string settingsFile, string documents, string drive)
+    /// C:\EasiSlides) is there, that one (ApplyLegacyWorkingFolderFallback; compared as its PathsEqual: full paths, case
+    /// ignored, nothing trimmed off the end). Without a settings file the app has not started yet: its first start takes
+    /// over an earlier profile's file (WpfProfileUpgrade) or the working folder Axicultuss saved, when that folder is there
+    /// (<paramref name="winFormsRoot"/>; LegacySettingsBootstrap), so which folder it will use is not known: refused.</summary>
+    internal static string WpfWorkingFolder(string settingsFile, string documents, string drive, string? winFormsRoot = null)
     {
-        static string Full(string folder) => System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(folder.Trim()));
         string usual = ProductStorage.WorkingDirectory(documents), onDrive = ProductStorage.WorkingDirectory(drive);
-        string? saved = File.Exists(settingsFile) ? WpfSetting(settingsFile, "General", "WorkingFolder") : null;
-        if (string.IsNullOrWhiteSpace(saved)) saved = usual;
-        return Directory.Exists(onDrive) && Full(saved).Equals(Full(usual), StringComparison.OrdinalIgnoreCase) ? onDrive : saved;
+        string? saved = null;
+        if (File.Exists(settingsFile)) saved = WpfSetting(settingsFile, "General", "WorkingFolder");
+        else
+        {
+            string appData = System.IO.Path.GetDirectoryName(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(settingsFile))!)!;
+            if (Directory.Exists(winFormsRoot) || new[] { "AxicultusNext", "EasiSlidesNext" }.Any(earlier => File.Exists(System.IO.Path.Combine(appData, earlier, "settings.json"))))
+                throw new InvalidOperationException($"{Wpf} has not started on this PC yet ({settingsFile} is not there), and on its first start it takes over earlier settings, " +
+                                                    $"the working folder with them. Start {Wpf} once and close it, then start the server again (or give --data-root <folder>).");
+        }
+        saved = string.IsNullOrWhiteSpace(saved) ? usual : saved.Trim();
+        bool isUsual = System.IO.Path.GetFullPath(saved).Equals(System.IO.Path.GetFullPath(usual), StringComparison.OrdinalIgnoreCase);
+        return Directory.Exists(onDrive) && isUsual ? onDrive : saved;
     }
 
     /// <summary>A string of the WPF app's settings file (plain values under a section); null when it is not there.</summary>
@@ -76,6 +103,13 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
     /// serve the real working folder, or another app's.</summary>
     public static (string? Folder, string App) Arguments(string[] args)
     {
+        var (folder, app) = Parse(args);
+        return (folder, app ?? WinForms);
+    }
+
+    // (App is null when --app is not given)
+    private static (string? Folder, string? App) Parse(string[] args)
+    {
         const string rootOption = "--data-root", appOption = "--app";
         string? folder = null, app = null;
         for (int i = 0; i < args.Length; i++)
@@ -92,7 +126,7 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
                       ?? throw new ArgumentException($"'{value}' is not an app: {appOption} takes {WinForms} or {Wpf}.");
             else folder = value;
         }
-        return (folder, app ?? WinForms);
+        return (folder, app);
     }
 
     /// <summary>A string setting of Axicultuss, read as RegUtil reads it: its settings file, or with no settings file the

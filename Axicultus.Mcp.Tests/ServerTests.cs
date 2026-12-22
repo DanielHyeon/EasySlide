@@ -122,15 +122,61 @@ public class WpfAppTests
         string documents = Path.Combine(folder.Path, "Documents"), drive = Path.Combine(folder.Path, "drive");
         string saved = folder.File("settings.json", """{ "SchemaVersion": 3, "General": { "WorkingFolder": "D:\\예배 폴더" } }""");
         string none = Path.Combine(folder.Path, "none.json");
-        string asDefault = folder.File("default.json", $$"""{ "General": { "WorkingFolder": "{{Json(Path.Combine(documents, "Axicultus"))}}\\" } }""");
+        string usual = Path.Combine(documents, "Axicultus");
+        string asDefault = folder.File("default.json", $$"""{ "General": { "WorkingFolder": " {{Json(usual.ToUpperInvariant())}} " } }""");
+        string withSlash = folder.File("slash.json", $$"""{ "General": { "WorkingFolder": "{{Json(usual)}}\\" } }""");
         Assert.Equal(@"D:\예배 폴더", DataRoot.WpfWorkingFolder(saved, documents, drive));
         // Nothing saved and no folder on the drive: the app's default under Documents.
-        Assert.Equal(Path.Combine(documents, "Axicultus"), DataRoot.WpfWorkingFolder(none, documents, drive));
+        Assert.Equal(usual, DataRoot.WpfWorkingFolder(none, documents, drive));
         // The folder on the drive is there: the app takes it while the saved one is the default (SettingsService).
         Directory.CreateDirectory(Path.Combine(drive, "Axicultus"));
         Assert.Equal(Path.Combine(drive, "Axicultus"), DataRoot.WpfWorkingFolder(none, documents, drive));
         Assert.Equal(Path.Combine(drive, "Axicultus"), DataRoot.WpfWorkingFolder(asDefault, documents, drive));
         Assert.Equal(@"D:\예배 폴더", DataRoot.WpfWorkingFolder(saved, documents, drive));
+        // As the app compares (SettingsService.PathsEqual: full paths, case ignored, nothing trimmed off the end): the
+        // default written with a backslash at its end is another folder to it, and stays.
+        Assert.Equal(usual + @"\", DataRoot.WpfWorkingFolder(withSlash, documents, drive));
+    }
+
+    // Before Axicultus has started once it has no settings file. Its first start takes over earlier settings (the
+    // working folder Axicultuss saved, an earlier profile's file), so the folder is not known yet: no guess.
+    [Fact]
+    public void BeforeAxicultusHasStartedTheFolderItWillTakeOverIsNotGuessed()
+    {
+        using var folder = new TempFolder();
+        string documents = Path.Combine(folder.Path, "Documents"), drive = Path.Combine(folder.Path, "drive");
+        string none = Path.Combine(folder.Path, "Roaming", "Axicultus", "settings.json");
+        string winForms = Directory.CreateDirectory(Path.Combine(folder.Path, "Axicultuss 작업")).FullName;
+        Assert.Contains("Start Axicultus once", Assert.Throws<InvalidOperationException>(() => DataRoot.WpfWorkingFolder(none, documents, drive, winForms)).Message);
+        // Axicultuss' saved folder is gone (an unplugged drive): the import leaves it out, so the app's default stands.
+        Assert.Equal(Path.Combine(documents, "Axicultus"), DataRoot.WpfWorkingFolder(none, documents, drive, Path.Combine(folder.Path, "gone")));
+        folder.File(@"Roaming\AxicultusNext\settings.json", "{}");
+        Assert.Throws<InvalidOperationException>(() => DataRoot.WpfWorkingFolder(none, documents, drive));
+        // Once it has its own settings file, that file counts.
+        folder.File(@"Roaming\Axicultus\settings.json", """{ "General": { "WorkingFolder": "D:\\예배 폴더" } }""");
+        Assert.Equal(@"D:\예배 폴더", DataRoot.WpfWorkingFolder(none, documents, drive, winForms));
+    }
+
+    // No --app and nothing of Axicultuss on the PC: its fallback gives C:\Axicultus, which is the WPF app's folder on a PC
+    // set up with Axicultus alone. Serving it under Axicultuss' name would be a guess that changes when Axicultuss arrives.
+    [Fact]
+    public void WithoutAppAndWithoutAxicultussTheWpfAppsFolderIsNotServedByGuess()
+    {
+        using var folder = new TempFolder();
+        string drive = Path.Combine(folder.Path, "drive"), wpfSettings = Path.Combine(folder.Path, "settings.json");
+        string own = Path.Combine(drive, "Axicultuss"), other = Directory.CreateDirectory(Path.Combine(drive, "Axicultus")).FullName;
+        Assert.Equal(@"D:\저장한 폴더\", DataRoot.WinFormsWorkingFolder(@"D:\저장한 폴더\", drive, named: false, wpfSettings));
+        // An earlier install's data folder, no trace of the WPF app: the fallback as before.
+        Assert.Equal(other, DataRoot.WinFormsWorkingFolder(null, drive, named: false, wpfSettings));
+        folder.File(@"drive\Axicultus\Axicultus.exe", "");
+        Assert.Contains("--app Axicultus", Assert.Throws<ArgumentException>(() => DataRoot.WinFormsWorkingFolder(null, drive, named: false, wpfSettings)).Message);
+        Assert.Equal(other, DataRoot.WinFormsWorkingFolder("", drive, named: true, wpfSettings)); // --app Axicultuss: said, not guessed
+        File.Delete(Path.Combine(other, "Axicultus.exe"));
+        File.WriteAllText(wpfSettings, "{}");
+        Assert.Throws<ArgumentException>(() => DataRoot.WinFormsWorkingFolder(null, drive, named: false, wpfSettings));
+        // Axicultuss' own folder is there: that one, whatever the WPF app has.
+        Directory.CreateDirectory(own);
+        Assert.Equal(own, DataRoot.WinFormsWorkingFolder(null, drive, named: false, wpfSettings));
     }
 
     [Fact]

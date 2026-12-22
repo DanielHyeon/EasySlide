@@ -137,15 +137,30 @@ function Move-Folder([string]$from, [string]$to) {
     }
 }
 
-# The working folder the server reads an app's lists in (--app): the one that app's settings name. $null when they name
-# none yet (the app writes it there when it first starts) or the folder is not there, as on an unplugged drive.
-# shortcut: Axicultus' own fallback (C:\Axicultus while the saved folder is its default under Documents) is not followed
-# here, the saved folder is taken; follow DataRoot.WpfWorkingFolder when a PC shows recipes in the wrong folder.
+# ProductStorage.WorkingDirectory: <parent>\Axicultus, or <parent>\EasiSlides when only that one is there.
+function Select-ProductFolder([string]$parent) {
+    $now = Join-Path $parent 'Axicultus'; $before = Join-Path $parent 'EasiSlides'
+    if (-not (Test-Path -LiteralPath $now -PathType Container) -and (Test-Path -LiteralPath $before -PathType Container)) { $before } else { $now }
+}
+
+# The working folder the server reads an app's lists in (--app): the one that app's settings name. $null when it has no
+# settings file yet (it has not started; Axicultus then takes over Axicultuss' settings on its first start) or the
+# folder is not there, as on an unplugged drive. For Axicultus as the app itself and the server decide
+# (SettingsService.ApplyLegacyWorkingFolderFallback, DataRoot.WpfWorkingFolder): a folder that is not saved is its
+# default under Documents, and that default gives way to the folder on the drive (C:\Axicultus) once that one is there,
+# which it is when this run installs into it.
 function Get-WorkFolder([string]$app, [string]$target, [bool]$newSettings) {
     if ($newSettings) { return $target }
     try {
         $saved = [IO.File]::ReadAllText((Join-Path $ProfileRoot "$app\settings.json")) | ConvertFrom-Json
-        if ($app -eq 'Axicultuss') { $value = $saved.config.root_directory.value } else { $value = $saved.General.WorkingFolder }
+        if ($app -eq 'Axicultuss') { $value = $saved.config.root_directory.value }
+        else {
+            $usual = Select-ProductFolder $docsRoot
+            $value = "$($saved.General.WorkingFolder)".Trim()
+            if (-not $value) { $value = $usual }
+            $onDrive = Select-ProductFolder $driveRoot
+            if ([IO.Path]::GetFullPath($value) -eq [IO.Path]::GetFullPath($usual) -and ($onDrive -eq $target -or (Test-Path -LiteralPath $onDrive -PathType Container))) { $value = $onDrive }
+        }
         $folder = Get-FullPath ([Environment]::ExpandEnvironmentVariables($value))
     } catch { return $null }
     if ($folder -eq $target -or (Test-Path -LiteralPath $folder -PathType Container)) { $folder }
@@ -206,6 +221,10 @@ function Invoke-Install {
         if ($RequireUnder) { $ProfileRoot = Join-Path $RequireUnder 'Roaming'; if (-not $registryGiven) { $RegistryRoot = '' } }
         else { $ProfileRoot = [Environment]::GetFolderPath('ApplicationData') }
     }
+
+    # Where Axicultus has its default working folders (a test run: under <RequireUnder>).
+    $docsRoot = [Environment]::GetFolderPath('MyDocuments'); $driveRoot = 'C:\'
+    if ($RequireUnder) { $docsRoot = Join-Path $RequireUnder 'Documents'; $driveRoot = Join-Path $RequireUnder 'Drive' }
 
     if ($RequireUnder) {
         # Guard for tests: every place this run may write must lie under the given folder.

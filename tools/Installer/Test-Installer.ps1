@@ -584,6 +584,19 @@ Check ($r.Code -eq 0 -and $r.Log -match '모두 성공했습니다' -and (Test-P
 $c = New-Case '22c 없는 앱'; New-FakeDotnet $c
 $r = Invoke-Install $c $winPkg @('-Yes', '-Apps', 'Axicultus') -moreEnv $noStubs
 Check ($r.Code -ne 0 -and $r.Log -match 'Axicultus 이\(가\) 들어 있지 않습니다 \(들어 있는 앱: Axicultuss\)' -and -not (Test-Path (Join-Path $c 'Axicultus')) -and -not (Get-ServerFolders $c).Count) "an app the package does not hold: refused, naming the one it holds, nothing installed (exit $($r.Code))"
+# The recipes go where Axicultus itself will look: a saved folder that is its default under Documents gives way to the
+# folder on the drive once that one is there (here the install folder); a settings file without a folder means that default.
+$c = New-Case '22d 문서 폴더 기본값'; New-FakeDotnet $c
+$docs = Join-Path $c 'Documents\Axicultus'; [void][IO.Directory]::CreateDirectory($docs)
+Write-Bytes (Join-Path $c 'Roaming\Axicultus\settings.json') (@{ General = @{ WorkingFolder = $docs.ToUpperInvariant() } } | ConvertTo-Json -Depth 5)
+$onDrive = Join-Path $c 'Drive\Axicultus'
+$r = Invoke-Install $c $wpfPkg @('-Yes', '-AxicultussTarget', (Join-Path $c 'Drive\Axicultuss'), '-AxicultusTarget', $onDrive) -moreEnv $noStubs -NoTargets
+Check ($r.Code -eq 0 -and (Test-Path -LiteralPath (Join-Path $onDrive "$recipeRel.md")) -and -not (Test-Path (Join-Path $docs 'Admin')) -and (Get-Content -LiteralPath (Join-Path $c 'Roaming\Axicultus\settings.json') -Raw) -match 'DOCUMENTS') "WPF setup: the saved default folder under Documents gives way to the install folder on the drive, the recipes go there (exit $($r.Code))"
+$c = New-Case '22e 폴더 없는 설정'; New-FakeDotnet $c
+$docs = Join-Path $c 'Documents\Axicultus'; [void][IO.Directory]::CreateDirectory($docs)
+Write-Bytes (Join-Path $c 'Roaming\Axicultus\settings.json') '{"General":{"Language":"ko-KR"}}'
+$r = Invoke-Install $c $wpfPkg @('-Yes') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and (Test-Path -LiteralPath (Join-Path $docs "$recipeRel.md")) -and -not (Test-Path (Join-Path $c "Axicultus\$recipeRel.md"))) "WPF setup: settings that name no folder mean the app's default under Documents while no folder on the drive is there (exit $($r.Code))"
 
 # ---- 11. The real Setup exes, end to end (a112: one for each app, each in its own test folder).
 # A real runtime installer must never run from this test: the real-exe part needs both runtimes already on this PC.
