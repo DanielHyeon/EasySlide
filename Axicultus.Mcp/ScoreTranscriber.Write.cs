@@ -15,13 +15,14 @@ internal static partial class ScoreTranscriber
     [GeneratedRegex(@"(?<![0-69])8(?![0-69])")] private static partial Regex Eight();
     [GeneratedRegex(@"P(?=[#*‡♯m7P]|$)")] private static partial Regex LetterP();
     [GeneratedRegex(@"(?<=[A-G][#b]?)(rn|rm|mn)")] private static partial Regex LetterM();
-    // (a small sharp between a letter and the m or 7 read as another letter: C47, Cfm, Fam)
-    [GeneratedRegex(@"(?<=[A-G])(?:4(?=[7m])|[fat&](?=m(?!aj))|f?a(?=[ny]))|(?<=F)A(?=m)|(?<=C)F(?=m)")] private static partial Regex SignRead();
+    // (a small sharp between a letter and the m or 7 read as another letter: C47, Cfm, Fam; or as a capital: FAm, CFm)
+    [GeneratedRegex(@"(?<=[A-G])(?:4(?=[7m])|[fat&](?=m(?!aj))|f?a(?=[ny]))")] private static partial Regex SignRead();
+    [GeneratedRegex(@"(?<=F)A(?=m)|(?<=C)F(?=m)")] private static partial Regex SignReadCapital();
     [GeneratedRegex(@"(?<=[A-G]#)(?:n|(y))")] private static partial Regex MinorRead();
     // (between two letters, in a key without flats, a stroke is that of a bass note; in any key after a C or F, which take no
-    // flat, and before a sharp)
-    [GeneratedRegex(@"(?<=[A-G][#b]?m?[7T]?)[Il](?=[A-G])")] private static partial Regex BassStroke();
-    [GeneratedRegex(@"(?<=[CF]#?m?[7T]?)[Il](?=[A-G])|(?<=[A-G][#b]?m?[7T]?)[Il](?=[A-G]#)")] private static partial Regex SureBassStroke();
+    // flat, and before a sharp. Not before the chord's own letter: that is the next copy, read without a space, after an F7)
+    [GeneratedRegex(@"(?<=([A-G])[#b]?m?[7T]?)[Il](?!\1)(?=[A-G])")] private static partial Regex BassStroke();
+    [GeneratedRegex(@"(?<=([CF])#?m?[7T]?)[Il](?!\1)(?=[A-G])|(?<=([A-G])[#b]?m?[7T]?)[Il](?!\2)(?=[A-G]#)")] private static partial Regex SureBassStroke();
     [GeneratedRegex(@"(?<=[A-G][#b]?m?)T")] private static partial Regex LetterT();
     [GeneratedRegex(@"(?<=[A-G][#b]?m?7?)3")] private static partial Regex Triplet();
 
@@ -34,12 +35,14 @@ internal static partial class ScoreTranscriber
     // (the stroke before a bass note is often read as a letter, or not at all)
     [GeneratedRegex(@"(?<=[A-G][#b]?m?7?)[IlV](?=[A-Gc][#b]?( |$))|(?<=(^| )[A-G][#b]?m?7?)(?=[A-Gc][#b]?( |$))")] private static partial Regex Slash();
 
-    /// <summary>The chord symbols (mostly one) the OCR read, three times over, as <paramref name="text"/>; none when it is
-    /// something else. It often reads a flat as a stroke or not at all: <paramref name="letter"/> says whether the symbol is
-    /// only one letter wide, <paramref name="key"/> is the key signature (a minus: flats). A root the key signature
-    /// alters and the OCR read without its sign gets it: from a copy that has it, from a symbol wider than its letters, or,
-    /// in a key with flats, from the key alone; that last one is added to <paramref name="guessed"/>.</summary>
-    internal static List<ReadChord> Chords(string text, bool letter, int key, int line, double x, double width, List<ReadChord>? guessed = null)
+    /// <summary>The chord symbols (mostly one) the OCR read, three times over (<paramref name="copies"/>: twice, where the
+    /// page all symbols share had no room for three), as <paramref name="text"/>; none when it is something else. It
+    /// often reads a flat as a stroke or not at all: <paramref name="letter"/> says whether the symbol is only one letter
+    /// wide, <paramref name="key"/> is the key signature (a minus: flats). A root the key signature alters and the OCR
+    /// read without its sign gets it: from a copy that has it, from a symbol wider than its letters, or, in a key with
+    /// flats, from the key alone; that last one is added to <paramref name="guessed"/>. <paramref name="raised"/>: a small
+    /// raised sign that was not read stands beside the letter, and makes the symbol wide.</summary>
+    internal static List<ReadChord> Chords(string text, bool letter, int key, int line, double x, double width, List<ReadChord>? guessed = null, int copies = 3, bool raised = false)
     {
         bool flats = key < 0;
         // (the number of an ending before the symbol, as 1.A, is none of its letters)
@@ -49,7 +52,13 @@ internal static partial class ScoreTranscriber
         text = Slash().Replace(SureBassStroke().Replace(text, "/"), "/");
         string clean = string.Concat(text.Where(c => char.IsLetterOrDigit(c) || c is '&' or '#' or '♯' or '*' or '‡' or '♭' or '/' or '|')).Replace('♯', '#').Replace('*', '#').Replace('‡', '#').Replace('Z', '7').Replace('c', 'C');
         clean = Regex.Replace(clean, clean.StartsWith('T') ? "[rΓㄱ그T]+(?=[A-G])" : "[rΓㄱ그]+(?=[A-G])", "");   // (the corner of a bracket)
-        clean = MinorRead().Replace(SignRead().Replace(clean, "#"), m => m.Groups[1].Success ? "m7" : "m");
+        // (not in a key with flats, whose chords take no sharp. shortcut: such a reading gives no chord there, as before
+        // a110 and as every symbol that is not read; the 29 sheets with flats measured have none, 2026-12-22: give it its
+        // sign when a sheet shows what it stands for. A capital only in a key with sharps: elsewhere FAm is an F and an Am
+        // in one picture)
+        if (key >= 0) clean = SignRead().Replace(clean, "#");
+        if (key > 0) clean = SignReadCapital().Replace(clean, "#");
+        clean = MinorRead().Replace(clean, m => m.Groups[1].Success ? "m7" : "m");
         clean = Regex.Replace(clean, "(?<=[A-G][#b]?)dl?m", "dim");
         clean = Regex.Replace(clean, "(?<=[A-G][#b]?)[l1iI]a(dd2)?", "add2");   // (the bracket of a C(add2))
         clean = Triplet().Replace(LetterT().Replace(LetterM().Replace(LetterP().Replace(Eight().Replace(clean, "B"), "F"), "m"), "7"), "");
@@ -77,11 +86,21 @@ internal static partial class ScoreTranscriber
             // Two read the letter alone and one its m too, in a symbol wider than a letter: a small m is left out sooner than read where there is none.
             else if (!letter && alike[0].Count() == 2 && alike[0].Key.Length == 1 && found.Find(f => f.Value == alike[0].Key + "m") is { } minor) chords = [minor];
         }
+        // (where a chord stands in its copy: a copy is as long as from a chord to itself in the next one, read or not. Read
+        // twice of three copies, with two thirds of the text from the one to the other, they are the first copy and the
+        // third, the middle one misread; two copies alone have half of the text there, so the line is drawn between: 7/12.
+        // shortcut: of three copies, one that gave no text and another read a third shorter are taken for that too; read
+        // each copy by where the OCR found it when a sheet shows it)
+        var apart = found.Where(f => f.Value == chords[0].Value).Skip(1).Select(f => (double)(f.Index - chords[0].Index)).ToList();
+        double copy = copies == 3 && apart is [var third] && third > clean.Length * 7 / 12.0 ? third / 2 : apart.DefaultIfEmpty(clean.Length).First();
         return [.. chords.Select((m, i) =>
         {
             string root = m.Groups[1].Value + m.Groups[2].Value, kind = m.Groups[3].Value;
             if (flats && kind == "6" && root.Length == 1) (root, kind) = (root + "b", "");
-            if (flats && !letter && chords.Count == 1 && kind == "" && !m.Groups[4].Success && root is "A" or "B" or "D" or "E" or "G") root += "b";
+            // (a wide letter among flats has its flat; where an unread raised sign makes it wide, only if a copy was read
+            // with it: as a flat or stroke, or as the 6 that is a flat here)
+            if (flats && !letter && chords.Count == 1 && kind == "" && !m.Groups[4].Success && root is "A" or "B" or "D" or "E" or "G"
+                && (!raised || found.Any(f => f.Groups[1].Value == root && (f.Groups[2].Value == "b" || f.Groups[3].Value == "6")))) root += "b";
             // (the chords on the leading note of a minor key are diminished: no sign of the key for them)
             string sign = key < 0 && "BEADGCF"[..Math.Min(7, -key)].Contains(root[0]) ? "b" : key > 0 && "FCGDAEB"[..Math.Min(7, key)].Contains(root[0]) ? "#" : "";
             if (root.Length == 1 && sign != "" && !kind.StartsWith("dim", StringComparison.Ordinal))
@@ -96,7 +115,7 @@ internal static partial class ScoreTranscriber
             string bass = m.Groups[4].Value;
             // (the third of a major chord in the bass: the OCR lost its small sharp)
             if (!kind.StartsWith('m') && root + bass is "AC" or "BD" or "DF" or "EG") bass += "#";
-            return new ReadChord(root, kind, bass.Length > 0 && bass[0] != root[0] ? bass : null, line, x + width * Math.Min(1, 3.0 * (m.Index - chords[0].Index) / clean.Length), width / chords.Count);   // (Ab/A: the copies read as one)
+            return new ReadChord(root, kind, bass.Length > 0 && bass[0] != root[0] ? bass : null, line, x + width * Math.Min(1, (m.Index - chords[0].Index) / copy), width / chords.Count);   // (Ab/A: the copies read as one)
         })];
     }
 

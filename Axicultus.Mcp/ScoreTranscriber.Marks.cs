@@ -202,7 +202,8 @@ internal static partial class ScoreTranscriber
         public HashSet<(int Bar, int Note)> Cuts { get; } = [];
     }
 
-    [GeneratedRegex(@"^[12]\.(?!\d)")] private static partial Regex EndingNumber();
+    // (not the number of a verse read with its first words)
+    [GeneratedRegex(@"^[12]\.(?!\d|\s*[가-힣])")] private static partial Regex EndingNumber();
 
     // The 1. and 2. endings by the numbers the OCR read over the staffs: homr misses most of them. A 1. is an ending only when a
     // 2. follows it in another bar (else it numbers a verse), and the song goes back from its end, unless a D.C. or D.S. there does it.

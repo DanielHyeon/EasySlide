@@ -332,6 +332,9 @@ public sealed class ScoreTranscriberTests
     [InlineData("Fl Fl F1", 0, "F7")]
     [InlineData("C/E C/E C/E", -1, "C/E")]
     [InlineData("Gl Gl Gl", -2, "Gb")]
+    [InlineData("FlFlFl", 0, "F7")]     // (the copies read without a space between them: no bass note of its own letter)
+    [InlineData("FIFIFI", -1, "F7")]
+    [InlineData("ClClCl", 1, "C7")]
     public void AStrokeAfterACOrFIsASeven(string read, int key, string expected) =>
         Assert.Equal(expected, string.Join(", ", ScoreTranscriber.Chords(read, letter: false, key, 0, 100, 20).Select(c => c.Root + c.Kind + (c.Bass is null ? "" : "/" + c.Bass))));
 
@@ -367,8 +370,76 @@ public sealed class ScoreTranscriberTests
     [InlineData("8___", -1, "")]                 // a tempo word: of three copies only one letter was read
     [InlineData("1.A1.A1.A", 3, "A")]            // the number of an ending before the symbol
     [InlineData("2.Gm7 2.Gm72.Gm7", -1, "Gm7")]
+    [InlineData("FAm FAm FAm", -1, "F, Am")]     // (no sharp was lost in a key without sharps: two symbols in one picture)
+    [InlineData("FAm FAm FAm", 0, "F, Am")]
+    [InlineData("Cfm7 Cfm7 Cfm7", 0, "C#m7")]    // (a small letter or a digit is no symbol of its own: a sharp, without sharps in the key too)
+    [InlineData("C47 C47 C47", 0, "C#7")]
+    [InlineData("Aam Aam Aam", -4, "")]          // (not among flats, whose chords take no sharp: no chord, as every symbol that is not read)
+    [InlineData("Dfm Dfm Dfm", -4, "")]
     public void TheSymbolsOfAPraiseSongSheetAreRead(string read, int key, string expected) =>
         Assert.Equal(expected, string.Join(", ", ScoreTranscriber.Chords(read, letter: false, key, 0, 100, 20).Select(c => c.Root + c.Kind + (c.Bass is null ? "" : "/" + c.Bass))));
+
+    // Two symbols cut as one picture: each stands where it is in a copy, also when the OCR read two of the three copies,
+    // or two copies were drawn.
+    [Theory]
+    [InlineData("CmGm CmGm CmGm", 3, 110)]
+    [InlineData("CmGm CmGm", 3, 110)]
+    [InlineData("CmGm CmGm", 2, 110)]
+    [InlineData("CmGm CmGm xy", 3, 110)]
+    [InlineData("CmGm DmOm CmGm", 3, 110)]   // (the middle copy misread: the two alike are the first and the third)
+    [InlineData("CmGmx CmGm", 3, 108)]       // (a letter too many in the first of two copies: no third copy is in it)
+    [InlineData("CmGmAm CmGm", 2, 107)]      // (the second of two copies read shorter: a third along, not two thirds)
+    public void ChordsOfOnePictureStandWhereTheyAreInACopy(string read, int copies, int second) =>
+        Assert.Equal([100, second], ScoreTranscriber.Chords(read, letter: false, 0, 0, 100, 20, copies: copies).Select(c => Math.Round(c.X)));
+
+    // Words given with a part the song database's form has not, as a bridge, are not held behind other songs: there are none.
+    [Fact]
+    public void WordsGivenWithOtherPartsAreTakenWhenMoreThanHalfOfWhatWasReadIsInThem() =>
+        Assert.NotNull(ScoreTranscriber.FindSong([new(0, 0, [], [], "가나다라마바사아자차카타하하하하하하하하하")], [("", "[Bridge] 가나다라마바사아자차카타")]));
+
+    // One verse and one row a line: the words are as printed when they are about as many as the letters read, or more and
+    // the lines have room for them (it is said then); to be followed through the rows when they are more than that, or
+    // fewer than the letters read.
+    [Theory]
+    [InlineData(60, 58, 60, true, false)]
+    [InlineData(60, 45, 60, true, true)]      // (a row was not read)
+    [InlineData(60, 44, 60, true, true)]      // (letters of every row were not read)
+    [InlineData(90, 45, 60, false, false)]    // (repeats written out)
+    [InlineData(40, 58, 60, false, false)]    // (a phrase printed twice and kept once)
+    [InlineData(80, 60, 80, true, true)]      // (the limit: repeats written out, and as much room where no syllable is)
+    public void WordsOfOneVerseAreAsPrintedWhenTheLinesHaveRoomForThem(int song, int read, int room, bool printed, bool said)
+    {
+        var doubts = new List<string>();
+        Assert.Equal(printed, ScoreTranscriber.AsPrinted(new("", [[.. Enumerable.Repeat(new Syllable("가", true, true), song)]], []), [new(0, 0, [], [], new string('가', read))], room, doubts));
+        Assert.Equal(said ? [$"{read} of the song's {song} syllables were read under the staffs: the others are written from the song's words; look at them"] : Array.Empty<string>(), doubts);
+    }
+
+    // Two staffs, of eight and of four notes, and a row of eight syllables read under the first. The words of the song
+    // that the lines have room for go under the second staff too, where the OCR read no letter, or one, and it is said.
+    // Words that are more are the song as it is sung: those read are written.
+    [Theory]
+    [InlineData(710, "", 0, "[1]\n주 예수여 내 맘에 와\n찬양하세", "주 예 수 여 내 맘 에 와 찬 양 하 세", 8)]     // (the second line's row was not read)
+    [InlineData(710, "찬", 0, "[1]\n주 예수여 내 맘에 와\n찬양하세", "주 예 수 여 내 맘 에 와 찬 양 하 세", 9)]   // (one of its four letters was read)
+    [InlineData(710, "", 2, "[1]\n주 예수여 내 맘에 와\n찬양하세", "주 예 수 여 내 맘 에 와 찬 양 하 세", 8)]     // (and two notes of the first line read as tied on: it has room for its eight letters)
+    [InlineData(0, "", 0, "[1]\n주 예수여 내 맘에 와\n내 맘에 와", "주 예 수 여 내 맘 에 와 내 맘 에 와", 8)]    // (the limit: an interlude, and the words as sung with a phrase twice; the notes have room for it)
+    [InlineData(710, "", 0, "[1]\n주 예수여 내 맘에 와\n주 예수여 내 맘에 와", "주 예 수 여 내 맘 에 와", 0)]     // (the words as sung, all of them twice: more than both lines hold)
+    [InlineData(710, "", 0, "[1]\n주 예수여 내 맘에 와\n내 맘에 와", "주 예 수 여 내 맘 에 와 내 맘 에 와", 8)]  // (the same with something printed under the second staff)
+    public async Task WordsOfOneVerseGoUnderALineWhoseRowWasNotRead(int unread, string lower, int tied, string song, string under, int read)
+    {
+        var page = ScorePage.White(1920, 900);
+        foreach (int top in new[] { 200, 600 }) for (int line = 0; line < 5; line++) Box(page, 60, top + 16 * line, 1800, 2);
+        int[] first = [300, 450, 600, 750, 950, 1100, 1250, 1400], second = [300, 700, 1100, 1500];
+        foreach (var (y, notes) in new[] { (310, first), (unread, unread == 710 ? second : first) }.Where(r => r.Item1 > 0)) foreach (int x in notes) { Box(page, x - 20, y, 18, 44); Box(page, x + 2, y, 18, 44); }
+        static string Y(string bar) => bar.Replace(", 220", ", 620");
+        var bars = MelodyReading.Choose([Read([Bar(string.Join(' ', first.Take(4).Select(x => $"C5:quarter@{x}")), Time(4, 4)), Bar(string.Join(' ', first.Skip(4).Select(x => $"C5:quarter@{x}"))),
+            Y(Bar("D5:whole@300", "<print new-system=\"yes\"/>")), .. second.Skip(1).Select(x => Y(Bar($"D5:whole@{x}")))])]);
+        for (int n = 0; n < tied; n++) bars[1].Notes[2 * n] = bars[1].Notes[2 * n] with { Tie = true };
+        var result = await ScoreTranscriber.WriteAsync(page, bars, [(200, 266), (600, 666)], null, (p, whole, _) => Task.FromResult<IReadOnlyList<TextBox>[]>(whole
+            ? [.. p.Select(_ => (IReadOnlyList<TextBox>)[])] : [[new("주예수여내맘에와", 40, 10, 376, 40), .. lower == "" ? Array.Empty<TextBox>() : [new(lower, 44, 106, 40, 40)]], [], [], [], []]), [("주 예수여", song)], default);
+        Assert.Equal("주 예수여", result.Song);
+        Assert.Equal(under, string.Join(' ', result.Score.Descendants("lyric").Select(l => l.Element("text")!.Value)));
+        Assert.Equal(read == 0 ? Array.Empty<string>() : [$"{read} of the song's 12 syllables were read under the staffs: the others are written from the song's words; look at them"], result.Doubts);
+    }
 
     // The song database has many praise songs as they are sung, with the repeats written out; the picture has the words once.
     [Fact]
@@ -416,8 +487,15 @@ public sealed class ScoreTranscriberTests
     }
 
     // A small raised sign the OCR did not read, put down beside its letter or touching it, is written as a 7 and said.
-    [Fact]
-    public async Task ARaisedSignThatWasNotReadIsWrittenAsASevenAndIsADoubt()
+    [Theory]
+    [InlineData("E E E", 0, "E7 E E7 E", 2)]
+    [InlineData("Bb Bb Bb", 0, "Bb Bb Bb Bb", 0)]   // (the sign was read: it is the flat)
+    [InlineData("Ab Ab Ab", -1, "Ab Ab Ab Ab", 0)]
+    [InlineData("A A A", -1, "A7 A A7 A", 2)]       // (among flats a wide letter is given a flat: not where the sign makes it wide)
+    [InlineData("Ab A A", -2, "Ab A A A", 0)]       // (one copy was read with the flat: it is the sign)
+    [InlineData("A A. A", -1, "A7 A A A", 1)]       // (a dot is no flat; and no letter alone, for a sign that touches)
+    [InlineData("A A6 A", -1, "Ab A A A", 0)]       // (a 6 is a flat among flats: one copy was read with it)
+    public async Task ARaisedSignThatWasNotReadIsWrittenAsASevenAndIsADoubt(string read, int key, string chords, int said)
     {
         var page = ScorePage.White(1920, 700);
         void Box(int x, int y, int wide, int high)
@@ -430,13 +508,15 @@ public sealed class ScoreTranscriberTests
         Box(277, 152, 9, 13);     // a small sign raised beside the first letter
         Box(1075, 150, 8, 12);    // one that touches the third
         var bars = Read(Bar("C5:quarter@300 C5:quarter@700 C5:quarter@1100 C5:quarter@1500", Time(4, 4)));
-        static Task<IReadOnlyList<TextBox>[]> Ocr(IReadOnlyList<ScorePage> pages, bool whole, CancellationToken token) =>
-            Task.FromResult<IReadOnlyList<TextBox>[]>([.. pages.Select(_ => (IReadOnlyList<TextBox>)(whole ? [new("E E E", 0, 0, 60, 26)] : []))]);
+        MelodyReading.SetKey(bars, key);
+        Task<IReadOnlyList<TextBox>[]> Ocr(IReadOnlyList<ScorePage> pages, bool whole, CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<TextBox>[]>([.. pages.Select(_ => (IReadOnlyList<TextBox>)(whole ? [new(read, 0, 0, 60, 26)] : []))]);
 
         var result = await ScoreTranscriber.WriteAsync(page, bars, [(200, 266)], null, Ocr, [], default);
 
-        Assert.Equal(["dominant", "major", "dominant", "major"], result.Score.Descendants("harmony").Select(h => h.Element("kind")!.Value));
-        Assert.Equal(2, result.Doubts.Count(d => d.Contains("a small raised sign of the chord symbol read as E was not read; E7 is written")));
+        Assert.Equal(chords.Split(' '), result.Score.Descendants("harmony").Select(h => h.Descendants("root-step").Single().Value
+            + (h.Descendants("root-alter").SingleOrDefault()?.Value == "-1" ? "b" : "") + (h.Element("kind")!.Value == "dominant" ? "7" : "")));
+        Assert.Equal(said, result.Doubts.Count(d => d.Contains("a small raised sign of the chord symbol read as") && d.Contains("7 is written")));
     }
 
     [Fact]
@@ -456,9 +536,78 @@ public sealed class ScoreTranscriberTests
         static string Barlines(ScoreTranscriber.Result r) => string.Join(' ', r.Score.Descendants("barline").Where(b => b.Element("ending") is not null)
             .Select(b => $"{(string)b.Parent!.Attribute("number")!}{((string)b.Attribute("location")!)[0]}{(string)b.Element("ending")!.Attribute("number")!}{(b.Element("repeat") is null ? "" : ":")}"));
         Assert.Equal("", Barlines(await With(new("1.", 660, 60, 20, 20), new("2.", 660, 90, 20, 20))));
+        Assert.Equal("", Barlines(await With(new("1.주님의", 660, 60, 80, 20), new("2.", 1060, 60, 20, 20))));   // (a verse's number with its words)
         var result = await With(new("1.", 660, 60, 20, 20), new("2.", 1060, 60, 20, 20));
         Assert.Equal("2l1 2r1: 3l2 3r2", Barlines(result));
         Assert.Contains(result.Doubts, d => d.Contains("a 1. ending from bar 2") && d.Contains("a 2. ending from bar 3"));
+    }
+
+    // The strip read over a staff holds the rows of syllables of the staff before: a 1. before the first syllable of one,
+    // or close before a syllable inside it, numbers a verse.
+    [Theory]
+    [InlineData(260, 502, "")]                    // at the start of the row of syllables
+    [InlineData(260, 582, "2l1 3r1: 4l2 4r2")]    // close over the staff, where an ending's number stands
+    [InlineData(460, 502, "3l1 3r1: 4l2 4r2")]    // as high as the row, where it has no syllable: the staffs stand close
+    [InlineData(660, 502, "")]                    // as high as the row and close before a syllable inside it: after the end of a refrain
+    public async Task ANumberInARowOfSyllablesIsNoEndings(int left, int y, string endings)
+    {
+        var page = ScorePage.White(1920, 900);
+        foreach (int top in new[] { 200, 600 }) for (int line = 0; line < 5; line++) Box(page, 60, top + 16 * line, 1800, 2);
+        int[] notes = [300, 700, 1100, 1500];
+        foreach (int x in notes) { Box(page, x - 20, 480, 18, 44); Box(page, x + 2, 480, 18, 44); }   // a row of syllables over the second staff
+        static string Y(string bar) => bar.Replace(", 220", ", 620");
+        var bars = MelodyReading.Choose([Read([Bar("C5:quarter@300 C5:quarter@700 C5:quarter@1100 C5:quarter@1500", Time(4, 4)),
+            Y(Bar("D5:whole@300", "<print new-system=\"yes\"/>")), .. notes.Skip(1).Select(x => Y(Bar($"D5:whole@{x}")))])]);
+        // (the strip over the second staff begins 128 above it, at 472, and is the second on its page: 160 down)
+        var result = await ScoreTranscriber.WriteAsync(page, bars, [(200, 266), (600, 666)], "제목", (p, whole, _) => Task.FromResult<IReadOnlyList<TextBox>[]>(whole
+            ? [.. p.Select(_ => (IReadOnlyList<TextBox>)[])] : [[new("주예수여", 40, 10, 200, 40)], [], [], [new("1.", left, y - 472 + 150, 20, 20), new("2.", 1060, 582 - 472 + 150, 20, 20)], []]), [], default);
+        Assert.Equal(endings, string.Join(' ', result.Score.Descendants("barline").Where(b => b.Element("ending") is not null)
+            .Select(b => $"{(string)b.Parent!.Attribute("number")!}{((string)b.Attribute("location")!)[0]}{(string)b.Element("ending")!.Attribute("number")!}{(b.Element("repeat") is null ? "" : ":")}")));
+    }
+
+    // A picture of several symbols is too wide for three copies of it in a third of the page all symbols share: the two
+    // that end inside its third are put there, not over the next symbol's place. Too wide for two, it is read alone only.
+    [Theory]
+    [InlineData(10, "CmGm CmGm CmGm", "", 2, "minor minor")]
+    [InlineData(10, "", "CmGm CmGm", 2, "minor minor")]   // (read in the shared page only)
+    [InlineData(13, "", "CmGm CmGm", 0, "")]              // (what the OCR says of a place the picture is not in is not taken)
+    public async Task AWidePictureOfSeveralSymbolsIsNotLaidOverTheNextOnesPlace(int letters, string alone, string together, int copies, string kinds)
+    {
+        var page = ScorePage.White(1920, 700);
+        for (int line = 0; line < 5; line++) Box(page, 60, 200 + 16 * line, 1800, 2);
+        for (int letter = 0; letter < letters; letter++) Box(page, 400 + 26 * letter, 150, 20, 26);   // letters close together
+        var bars = Read(Bar("C5:quarter@300 C5:quarter@700 C5:quarter@1100 C5:quarter@1500", Time(4, 4)));
+        ScorePage? shared = null;
+        var result = await ScoreTranscriber.WriteAsync(page, bars, [(200, 266)], null, (p, whole, _) =>
+        {
+            if (!whole) shared = p[1];
+            return Task.FromResult<IReadOnlyList<TextBox>[]>([.. p.Select((_, k) => (IReadOnlyList<TextBox>)(
+                whole ? alone == "" ? [] : [new(alone, 0, 0, 800, 26)] : k == 1 ? [new(together, 20, 10, 500, 26)] : []))]);
+        }, [], default);
+        Assert.Equal(kinds.Split(' ', StringSplitOptions.RemoveEmptyEntries), result.Score.Descendants("harmony").Select(h => h.Element("kind")!.Value));
+        var ink = Enumerable.Range(0, shared!.Width).Select(x => Enumerable.Range(0, shared.Height).Any(row => shared.Pixels[row * shared.Width + x] < 128)).ToList();
+        Assert.Equal(letters * copies, Enumerable.Range(0, ink.Count).Count(x => ink[x] && !ink[x - 1]));   // (a letter is a run of columns with ink)
+        Assert.DoesNotContain(true, ink.Skip(640));
+    }
+
+    // A symbol wider than a letter and read as one letter is said, also where the key gives the letter its sharp. Not one
+    // that is read whole with the key: among sharps the F of a CFm is the sign of a C#m, which without the key is a C
+    // and an Fm, here with one C more.
+    [Theory]
+    [InlineData("G G G", 0, "major", 1)]
+    [InlineData("F F F", 1, "major", 1)]
+    [InlineData("CFm CFm C", 3, "minor", 0)]
+    public async Task ASymbolWiderThanTheLetterReadIsADoubt(string read, int key, string kind, int said)
+    {
+        var page = ScorePage.White(1920, 700);
+        for (int line = 0; line < 5; line++) Box(page, 60, 200 + 16 * line, 1800, 2);
+        for (int letter = 0; letter < 3; letter++) Box(page, 280 + 26 * letter, 150, 20, 26);   // three letters close together
+        var bars = Read(Bar("C5:quarter@300 C5:quarter@700 C5:quarter@1100 C5:quarter@1500", Time(4, 4)));
+        MelodyReading.SetKey(bars, key);
+        var result = await ScoreTranscriber.WriteAsync(page, bars, [(200, 266)], null, (p, whole, _) =>
+            Task.FromResult<IReadOnlyList<TextBox>[]>([.. p.Select(_ => (IReadOnlyList<TextBox>)(whole ? [new(read, 0, 0, 200, 26)] : []))]), [], default);
+        Assert.Equal([kind], result.Score.Descendants("harmony").Select(h => h.Element("kind")!.Value));
+        Assert.Equal(said, result.Doubts.Count(d => d.Contains("is wider than one letter")));
     }
 
     [Fact]
@@ -468,6 +617,10 @@ public sealed class ScoreTranscriberTests
         var refused = await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() => ScoreTranscriber.WriteAsync(ScorePage.White(1900, 500), bars, [(200, 266)], "제목",
             (p, whole, _) => Task.FromResult<IReadOnlyList<TextBox>[]>([.. p.Select(_ => (IReadOnlyList<TextBox>)[])]), [], default, given: "다른 노래의 가사"));
         Assert.Contains("Nothing was written", refused.Message);
+        // (an empty text is no words given)
+        var blank = await ScoreTranscriber.WriteAsync(ScorePage.White(1900, 500), bars, [(200, 266)], "제목",
+            (p, whole, _) => Task.FromResult<IReadOnlyList<TextBox>[]>([.. p.Select(_ => (IReadOnlyList<TextBox>)[])]), [], default, given: " \n");
+        Assert.Contains(blank.Doubts, d => d.Contains("the song is not in the song database"));
     }
 
     // Four symbols over four notes, the OCR's stand-in reads each as G; the third is lower than the others, as the corner of a
