@@ -381,7 +381,14 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
     // The outline text block lays out with FormattedText, which lowers the text of a taller row; a TextBlock does not.
     public double BodyTextLeadIn => Controls.LyricParagraphSurface.LeadIn(BodyFontFamily as FontFamily ?? SystemFonts.MessageFontFamily, BodyFontSize, BodyLineHeight);
     private FontFamily Region2Family => BodyFont2Family as FontFamily ?? BodyFontFamily as FontFamily ?? SystemFonts.MessageFontFamily;
-    private double _lineSpacingPercent = 125, _fontScaleWidth;
+    private double _lineSpacingPercent = 125, _fontScaleWidth, _topBorder;
+
+    // The FOLDER font in whole points at the output width, as gfDisplay.DisplayFontSize gives it.
+    // LegacyPointToPixel rounded the FOLDER points to whole pixels; WinForms measures the point size itself.
+    private double FolderPoints(bool second, double scale) =>
+        (second ? _session.OverrideFontSizePx2 : _session.OverrideFontSizePx) is int px && _fontScaleWidth > 0
+            ? (int)(Math.Round(px * 72 / 96d) * scale * _fontScaleWidth / 960)
+            : (second ? BodyFont2Size : BodyFontSize) * scale * 72 / 96;
 
     // gfDisplay.DrawOneRegion: a row is (int)(MeasureString("A", font).Height * FontSpacingFactor), FontSpacingFactor =
     // FOLDER LineSpacing (region 1) or LineSpacing2 (region 2) + 0.05, the font in whole points scaled from the
@@ -390,10 +397,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
     {
         var folder = _session.SongLayout?.Fields != null ? _session.SongLayout : null;
         double spacing = folder == null ? _lineSpacingPercent / 100 : second ? folder.Decimal("LineSpacing2") ?? folder.LineSpacing : folder.LineSpacing;
-        // LegacyPointToPixel rounded the FOLDER points to whole pixels; WinForms measures the point size itself.
-        double points = (second ? _session.OverrideFontSizePx2 : _session.OverrideFontSizePx) is int px && _fontScaleWidth > 0
-            ? (int)(Math.Round(px * 72 / 96d) * scale * _fontScaleWidth / 960)
-            : (second ? BodyFont2Size : BodyFontSize) * scale * 72 / 96;
+        double points = FolderPoints(second, scale);
         // GDI knows a FOLDER face by its own name ("다음_SemiBold"), not by the WPF family it resolves to.
         string name = (second ? _session.OverrideFontName2 : null) ?? _session.OverrideFontName
             ?? (second ? Region2Family : BodyFontFamily as FontFamily ?? SystemFonts.MessageFontFamily).Source;
@@ -1214,9 +1218,12 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         // 기본값 0/0/0 이면 헤딩 유무에 따라 기존 Thickness(0,heading,0,0)/Thickness(0) 과 완전히 동일(무회귀).
         double headingTop = scene.ShowsTitleHeading ? TitleHeadingReservedHeight : 0;
         var regionTop = !scene.ShowsBodyText && scene.ShowsBodyText2 ? SecondaryTop : _session.ItemDisplay?.Top1 ?? _session.SongLayout?.TopPercent;
+        // gfDisplay.RenderSongRegions: the regions of a FOLDER layout start below a top border of 2.2 % of the height
+        // (OutputScreen.TopBorderSize), region 2 as well as region 1. A text file has it in its inset.
+        _topBorder = scene.Kind == OutputSceneKind.Live && !FitExternalText && _session.SongLayout?.Fields != null ? (int)(scene.Viewport.Height * .022) : 0;
         if (scene.Kind == OutputSceneKind.Live)
             headingTop += FitExternalText ? TextFileLayout.TopInset(scene.Viewport.Height, regionTop)
-                : scene.Viewport.Height * Math.Clamp(regionTop ?? 0, 0, 100) / 100d;
+                : scene.Viewport.Height * Math.Clamp(regionTop ?? 0, 0, 100) / 100d + _topBorder;
         BodyContentMargin = new Thickness(
             scene.LyricsMonitorBodyLeftMargin,
             headingTop,
@@ -1280,7 +1287,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
             var regionGap = BodyText2Margin.Top;
             var availableTextHeight = Math.Max(0, maxHeight - regionGap);
             BodyTextMaxHeight = !scene.ShowsBodyText ? 0 : SecondaryTop is int split
-                ? Math.Clamp(viewportHeight * split / 100.0 - headingTop, 0, availableTextHeight) : availableTextHeight * .67;
+                ? Math.Clamp(viewportHeight * split / 100.0 + _topBorder - headingTop, 0, availableTextHeight) : availableTextHeight * .67;
             BodyText2MaxHeight = Math.Max(0, availableTextHeight - BodyTextMaxHeight);
         }
         OnPropertyChanged(nameof(RegionDividerVisibility));
@@ -1329,6 +1336,9 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         var face = new Typeface(family, second ? BodyFont2Style : BodyFontStyle, second ? BodyFont2Weight : BodyFontWeight, FontStretches.Normal);
         int flags = second ? folder?.Integer("BIU1") ?? 0 : folder?.FontStyleBits ?? 0;
         double scale = second ? 1 : Math.Min(1, _session.BodyFontScale), size = (second ? BodyFont2Size : BodyFontSize) * scale;
+        // gfDisplay.OutputOneLineToScreen draws a FOLDER font of n points with an em of (int)(n * 1.3) pixels, not the
+        // n * 96 / 72 of a point: 50 points at a width of 2048 are 106 points and 137 pixels, not 143.
+        if (!FitExternalText && _fontScaleWidth > 0 && folder?.Fields != null) size = Math.Max(1, (int)((int)FolderPoints(second, scale) * 1.3));
         double leading = FitExternalText ? second ? folder?.Decimal("LineSpacing2") ?? BodyLineHeight / BodyFontSize : BodyLineHeight / BodyFontSize
             : RowHeight(second, scale) / Math.Max(1, size);
         return new(text, face, size, leading, second ? SceneForegroundBrush2 : SceneForegroundBrush,

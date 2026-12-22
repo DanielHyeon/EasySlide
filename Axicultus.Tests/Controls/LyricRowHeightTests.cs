@@ -70,6 +70,46 @@ public class LyricRowHeightTests
         }
     }
 
+    [Theory]
+    [InlineData(50, 2048, 137)]
+    [InlineData(50, 1920, 130)]
+    [InlineData(36, 1920, 93)]
+    public void FolderLayout_TheLettersHaveTheWinFormsSize(int points, int width, int em)
+    {
+        // gfDisplay.DisplayFontSize: whole points at the output width; OutputOneLineToScreen: (int)(points * 1.3) pixels.
+        StaHelper.RunOnSta(() =>
+        {
+            var view = Show(new LiveQueueItem("song:1", "t", LiveItemKinds.Song)
+            {
+                Lyrics = "[1]\nAmazing grace\n[region 2]\n놀라운 은혜", SongLayout = Folder("Malgun Gothic", points, 1.0, region2Top: 50),
+            }, width, width * 9 / 16);
+
+            view.PrimaryParagraph!.Size.Should().Be(em);
+            view.SecondaryParagraph!.Size.Should().Be(em);
+            // The row keeps its WinForms height whatever the size of the letters.
+            (view.PrimaryParagraph.Size * view.PrimaryParagraph.Leading).Should().BeApproximately(WinFormsRow("Malgun Gothic", OutputPoints(points, width), 1.0), .01);
+        });
+    }
+
+    [Fact]
+    public void FolderLayout_TheRegionsStartBelowTheWinFormsTopBorder()
+    {
+        // gfSlides.FormatText: FS_Top = height * top / 100; RenderSongRegions adds TopBorderSize = (int)(height * 0.022).
+        StaHelper.RunOnSta(() =>
+        {
+            var layout = Folder("Malgun Gothic", 36, 1.0, region2Top: 50) with { TopPercent = 10 };
+            var view = Show(new LiveQueueItem("song:1", "t", LiveItemKinds.Song)
+            {
+                Lyrics = "[1]\nAmazing grace\n[region 2]\n놀라운 은혜", SongLayout = layout,
+            }, 1920, 1080);
+
+            view.BodyContentMargin.Top.Should().Be(108 + 23);
+            // Region 2 starts the same border below its own top: region 1 keeps the room its screens were cut for.
+            (view.BodyContentMargin.Top + view.PrimaryRegionHeight).Should().Be(540 + 23);
+            view.PrimaryRegionHeight.Should().Be(540 - 108);
+        });
+    }
+
     public static TheoryData<string, int, double, int, int> Cases()
     {
         var data = new TheoryData<string, int, double, int, int>();
