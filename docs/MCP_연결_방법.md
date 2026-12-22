@@ -257,6 +257,7 @@ Claude Code는 도구를 처음 부를 때 허용할지 묻습니다. 읽는 도
 | `Another Axicultus.Mcp server … is changing files` | Claude Code와 Claude Desktop이 동시에 고치고 있음 | 한쪽이 끝난 뒤 다시 함 |
 | `Another Axicultus.Mcp server is changing '…' now` | 다른 서버(다른 앱에 연결한 서버 포함)가 같은 파일을 고치고 있음 | 그 작업이 끝난 뒤 다시 함 |
 | `MuseScore Studio 4 is needed` | MuseScore를 찾지 못함 | MuseScore 4를 설치함. 다른 곳에 설치했으면 환경 변수 `AXICULTUS_MUSESCORE_EXE`에 `MuseScore4.exe`의 경로를 넣음 |
+| `The program that reads the words is missing` | 서버는 가사를 읽는 프로그램을 `작업 폴더\ocr`에서 찾는데, 앱의 작업 폴더가 설치 폴더와 다름 | 그 작업 폴더의 `Admin\Mcp\service-prep.json`에 `"ocrFolder": "C:\\Axicultus\\ocr"`처럼 설치 폴더의 `ocr` 폴더를 적음 |
 | txt나 PPT를 고치지 못함 | `editableFiles`에 그 파일이 없음 | 3-2의 3번을 함 |
 | 찬송가를 찾지 못함 | 찬송가 폴더를 모름 | 3-2의 4번을 함 |
 

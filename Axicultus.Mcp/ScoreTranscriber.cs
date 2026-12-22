@@ -99,8 +99,12 @@ internal static partial class ScoreTranscriber
         DataRoot.CheckFile(imagePath, HomrReader.ImageExtensions);
         if (new FileInfo(imagePath).Length > HomrReader.MaxImageBytes) throw new McpException($"'{imagePath}' is larger than {HomrReader.MaxImageBytes / (1024 * 1024)} MB.");
         if (HomrReader.EngineProblem(engine) is { } problem) throw new McpException(problem);
+        // shortcut: looked for in <working folder>\ocr only, while the apps keep it beside their exe: a working folder
+        // that is not the install folder (more often so with Axicultus) needs ocrFolder; upgrade when the Setup records
+        // the install folder where the server can read it.
         string helper = Path.Combine(HomrReader.Setting(root, "ocrFolder") ?? Path.Combine(root.Path, "ocr"), "Axicultus.Ocr.exe");
-        if (!File.Exists(helper)) throw new McpException($"The program that reads the words is missing: {helper}. It comes with Axicultuss and Axicultus; or name its folder as ocrFolder in Admin\\Mcp\\service-prep.json.");
+        if (!File.Exists(helper)) throw new McpException($"The program that reads the words is missing: {helper}. It comes with Axicultuss and Axicultus, in the ocr folder beside the app's exe; " +
+                                                         "when the working folder is not the app's install folder, name that ocr folder as ocrFolder in Admin\\Mcp\\service-prep.json.");
         var watch = Stopwatch.StartNew();
         var picture = ScorePage.Load(DataRoot.ReadShared(imagePath));
         var page = picture.AsPage();
