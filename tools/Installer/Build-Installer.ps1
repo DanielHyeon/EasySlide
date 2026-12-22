@@ -205,11 +205,12 @@ foreach ($app in $apps.Keys) {
         if (-not (Test-Path -LiteralPath (Join-Path $to $f.Name))) { Copy-Item -LiteralPath $f.FullName -Destination $to }
     }
 }
-# Settings: paths into the install folders become {{AXICULTUSS}} / {{AXICULTUS}} (Install.ps1 writes the target there);
-# other paths (D:\예배자료, OneDrive) are left out so the app's default applies where they do not exist. Left out too:
-# what is this PC's own (the install ID, the OBS password, window places, recent lists, caches, recovery, backups).
-function ConvertTo-SeedPath([string]$value, [string]$easiSlidesToken) {
-    foreach ($p in @(@('C:\Axicultuss', '{{AXICULTUSS}}'), @('C:\Axicultus', '{{AXICULTUS}}'), @('C:\EasiSlides', $easiSlidesToken))) {
+# Settings: paths into the app's own install folder become {{AXICULTUSS}} / {{AXICULTUS}} (Install.ps1 writes the target
+# there); other paths (D:\예배자료, OneDrive, and since a112 the other app's folder, which the app's exe does not install)
+# are left out so the app's default applies where they do not exist. Left out too: what is this PC's own (the install
+# ID, the OBS password, window places, recent lists, caches, recovery, backups).
+function ConvertTo-SeedPath([string]$value, [string]$token) {
+    foreach ($p in @(@($installed[$token.Trim('{', '}')], $token), @('C:\EasiSlides', $token))) {
         if ($value.Equals($p[0], [StringComparison]::OrdinalIgnoreCase) -or $value.StartsWith($p[0] + '\', [StringComparison]::OrdinalIgnoreCase)) {
             return $p[1] + $value.Substring($p[0].Length)
         }
@@ -245,6 +246,14 @@ foreach ($app in $apps.Keys) {
         $node = [Text.Json.Nodes.JsonNode]::Parse([IO.File]::ReadAllText((Join-Path $from $seedName)))
         if ($node -is [Text.Json.Nodes.JsonObject]) { Convert-SeedNode $node "{{$($app.ToUpperInvariant())}}" }
         if ($seedName -eq 'settings.json' -and $node['config'] -is [Text.Json.Nodes.JsonObject]) { [void]$node['config'].Remove('ID') } # (Axicultuss makes its own)
+        if ($seedName -eq 'settings.json') {
+            # Install.ps1 puts the base data and the server's recipes into the install folder of a PC that gets these
+            # settings (Get-WorkFolder), so they must name that folder as the working folder.
+            $work = ''
+            if ($app -eq 'Axicultuss') { if ($node['config'] -is [Text.Json.Nodes.JsonObject] -and $node['config']['root_directory'] -is [Text.Json.Nodes.JsonObject]) { $work = "$($node['config']['root_directory']['value'])" } }
+            elseif ($node['General'] -is [Text.Json.Nodes.JsonObject]) { $work = "$($node['General']['WorkingFolder'])" }
+            if ($work.TrimEnd('\') -ne "{{$($app.ToUpperInvariant())}}") { throw "the settings of $app on this PC do not name its install folder $($installed[$app]) as the working folder ('$work' after the paths were made the install folder's): a new PC would get its recipes and base data beside the folder the app works in" }
+        }
         if ($seedName -eq 'obs.json' -and $node.ContainsKey('Secret')) { $node['Secret'] = [Text.Json.Nodes.JsonValue]::Create('') }
         $text = $node.ToJsonString($jsonOut)
         $left = [regex]::Match($text, '[A-Za-z]:\\\\(Axicultuss?|EasiSlides)\b', 'IgnoreCase')

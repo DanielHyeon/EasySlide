@@ -597,6 +597,14 @@ $docs = Join-Path $c 'Documents\Axicultus'; [void][IO.Directory]::CreateDirector
 Write-Bytes (Join-Path $c 'Roaming\Axicultus\settings.json') '{"General":{"Language":"ko-KR"}}'
 $r = Invoke-Install $c $wpfPkg @('-Yes') -moreEnv $noStubs
 Check ($r.Code -eq 0 -and (Test-Path -LiteralPath (Join-Path $docs "$recipeRel.md")) -and -not (Test-Path (Join-Path $c "Axicultus\$recipeRel.md"))) "WPF setup: settings that name no folder mean the app's default under Documents while no folder on the drive is there (exit $($r.Code))"
+# ... and with an EasiSlides folder on the drive and no Axicultus folder yet, the folder this run makes on the drive is
+# the one the app takes afterwards, not the EasiSlides folder it would take now.
+$c = New-Case '22f 드라이브의 EasiSlides'; New-FakeDotnet $c
+Write-Bytes (Join-Path $c 'Drive\EasiSlides\Admin\Database\EasiSlidesDb.db') 'the old program''s songs'
+Write-Bytes (Join-Path $c 'Roaming\Axicultus\settings.json') '{"General":{"Language":"ko-KR"}}'
+$onDrive = Join-Path $c 'Drive\Axicultus'
+$r = Invoke-Install $c $wpfPkg @('-Yes', '-AxicultussTarget', (Join-Path $c 'Drive\Axicultuss'), '-AxicultusTarget', $onDrive) -moreEnv $noStubs -NoTargets
+Check ($r.Code -eq 0 -and (Test-Path -LiteralPath (Join-Path $onDrive "$recipeRel.md")) -and -not (Test-Path (Join-Path $c 'Drive\EasiSlides\Admin\Mcp'))) "WPF setup: with only an EasiSlides folder on the drive the recipes go to the install folder made there, which the app takes afterwards (exit $($r.Code))"
 
 # ---- 11. The real Setup exes, end to end (a112: one for each app, each in its own test folder).
 # A real runtime installer must never run from this test: the real-exe part needs both runtimes already on this PC.

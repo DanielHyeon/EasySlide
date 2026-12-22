@@ -147,8 +147,8 @@ function Select-ProductFolder([string]$parent) {
 # settings file yet (it has not started; Axicultus then takes over Axicultuss' settings on its first start) or the
 # folder is not there, as on an unplugged drive. For Axicultus as the app itself and the server decide
 # (SettingsService.ApplyLegacyWorkingFolderFallback, DataRoot.WpfWorkingFolder): a folder that is not saved is its
-# default under Documents, and that default gives way to the folder on the drive (C:\Axicultus) once that one is there,
-# which it is when this run installs into it.
+# default under Documents, and that default gives way to the folder on the drive once that one is there: C:\Axicultus
+# when this run installs into it (also where C:\EasiSlides is the one there now), else C:\Axicultus or C:\EasiSlides.
 function Get-WorkFolder([string]$app, [string]$target, [bool]$newSettings) {
     if ($newSettings) { return $target }
     try {
@@ -159,6 +159,7 @@ function Get-WorkFolder([string]$app, [string]$target, [bool]$newSettings) {
             $value = "$($saved.General.WorkingFolder)".Trim()
             if (-not $value) { $value = $usual }
             $onDrive = Select-ProductFolder $driveRoot
+            if ($target -eq (Join-Path $driveRoot 'Axicultus')) { $onDrive = $target }
             if ([IO.Path]::GetFullPath($value) -eq [IO.Path]::GetFullPath($usual) -and ($onDrive -eq $target -or (Test-Path -LiteralPath $onDrive -PathType Container))) { $value = $onDrive }
         }
         $folder = Get-FullPath ([Environment]::ExpandEnvironmentVariables($value))
