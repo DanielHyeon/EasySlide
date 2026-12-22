@@ -196,6 +196,25 @@ public class WpfAppTests
         var bare = new DataRoot(root.Path, machineSettings: true, DataRoot.Wpf) { WpfSettingsFile = folder.File("bare.json", """{ "PowerPoint": { "SourceFolder": "" } }""") };
         Assert.Equal(2, Library.Find(bare, "268").Missing.Count);
     }
+
+    // The WPF app's library opens the database chosen in its settings first (LibraryViewModel.TryResolveDatabasePath);
+    // a song id from another database would be another song in the app.
+    [Fact]
+    public void TheSongDatabaseIsTheOneChosenInTheWpfAppsSettingsElseTheWorkingFoldersOwn()
+    {
+        using var folder = new TempFolder();
+        string chosen = Path.Combine(folder.Path, "다른 곳", "Songs.db");
+        string settings = folder.File("settings.json", $$"""{ "Data": { "AdminDatabasePath": "{{Json(chosen)}}" } }""");
+        string work = Directory.CreateDirectory(Path.Combine(folder.Path, "root")).FullName;
+        string own = ProductStorage.SongDatabase(work);
+        Assert.Equal(chosen, new DataRoot(work, machineSettings: true, DataRoot.Wpf) { WpfSettingsFile = settings }.SongDatabase());
+        // None chosen, no settings file, Axicultuss, or a folder given with --data-root: the working folder's own.
+        string bare = folder.File("bare.json", """{ "Data": { "AdminDatabasePath": "" } }""");
+        Assert.Equal(own, new DataRoot(work, machineSettings: true, DataRoot.Wpf) { WpfSettingsFile = bare }.SongDatabase());
+        Assert.Equal(own, new DataRoot(work, machineSettings: true, DataRoot.Wpf) { WpfSettingsFile = Path.Combine(folder.Path, "none.json") }.SongDatabase());
+        Assert.Equal(own, new DataRoot(work, machineSettings: true) { WpfSettingsFile = settings }.SongDatabase());
+        Assert.Equal(own, new DataRoot(work, machineSettings: false, DataRoot.Wpf) { WpfSettingsFile = settings }.SongDatabase());
+    }
 }
 
 /// <summary>The built server over standard input/output, as Claude starts it.</summary>

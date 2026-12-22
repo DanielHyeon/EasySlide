@@ -101,7 +101,7 @@ public static class ListSaver
             case "song":
             {
                 int id = row.SongId is > 0 and int songId ? songId : throw new McpException($"Row {index}: a song row needs songId (library_find gives it).");
-                string database = ProductStorage.SongDatabase(root.Path);
+                string database = root.SongDatabase();
                 if (!File.Exists(database)) throw new McpException($"Row {index}: there is no song database {database}.");
                 using var connection = SqliteReadOnly.Open(database);
                 using var command = connection.CreateCommand();

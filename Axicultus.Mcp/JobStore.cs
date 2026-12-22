@@ -60,9 +60,11 @@ public sealed class JobStore
         this.onAir = onAir;
         this.writeWait = writeWait ?? TimeSpan.FromSeconds(5);
         // One name per working folder (case does not matter on Windows), shared by every server on this PC session.
-        writeName = @"Local\Axicultus.Mcp.Write." + Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
-            Path.TrimEndingDirectorySeparator(root.Path).ToUpperInvariant())))[..32];
+        writeName = @"Local\Axicultus.Mcp.Write." + NameOf(Path.TrimEndingDirectorySeparator(root.Path));
     }
+
+    private static string NameOf(string path) =>
+        Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path.ToUpperInvariant())))[..32];
 
     private readonly TimeSpan writeWait;
     private readonly string writeName;
@@ -71,14 +73,16 @@ public sealed class JobStore
     /// Held for the whole of a writing tool call: two servers on one working folder (Claude Code and Claude Desktop) never
     /// change files at the same time. The other one waits a few seconds, then is refused. Dispose on the same thread.
     /// </summary>
-    public IDisposable EnterWrite()
+    public IDisposable EnterWrite() => new Held(Take(writeName,
+        "Another Axicultus.Mcp server (Claude Code or Claude Desktop) is changing files in this working folder now; " +
+        "nothing was changed. Try again in a moment."));
+
+    private Mutex Take(string name, string refusal)
     {
-        var mutex = new Mutex(false, writeName);
+        var mutex = new Mutex(false, name);
         try
         {
-            if (!mutex.WaitOne(writeWait))
-                throw new McpException("Another Axicultus.Mcp server (Claude Code or Claude Desktop) is changing files in this working folder now; " +
-                                       "nothing was changed. Try again in a moment.");
+            if (!mutex.WaitOne(writeWait)) throw new McpException(refusal);
         }
         catch (AbandonedMutexException) { } // the other server died while writing; the wait still took the mutex
         catch
@@ -86,7 +90,22 @@ public sealed class JobStore
             mutex.Dispose();
             throw;
         }
-        return new Held(mutex);
+        return mutex;
+    }
+
+    // The files the running tool changes, each held across the servers of this PC session until the tool ends (Run).
+    // The write lock is one per working folder, and two servers on different folders (one for each app, a112) may both
+    // be allowed the same file by their recipes. Null outside a writing tool: nothing is held then.
+    // shortcut: the name is the full path as written, so another spelling of one file (a mapped drive, a link) is
+    // another name; upgrade when the recipes of one PC name a file in two ways.
+    private List<Mutex>? heldFiles;
+
+    /// <summary>Holds <paramref name="full"/> for the running writing tool, or refuses when another server changes it now.</summary>
+    internal string HoldFile(string full)
+    {
+        heldFiles?.Add(Take(@"Local\Axicultus.Mcp.File." + NameOf(full),
+            $"Another Axicultus.Mcp server is changing '{full}' now; nothing was changed. Try again in a moment."));
+        return full;
     }
 
     private sealed class Held(Mutex mutex) : IDisposable
@@ -113,6 +132,8 @@ public sealed class JobStore
         lock (Gate)
         {
             (runJob, Touched) = (job, false);
+            var outer = heldFiles;
+            var files = heldFiles = [];
             try
             {
                 T result;
@@ -124,6 +145,15 @@ public sealed class JobStore
             {
                 Log(tool, runJob, file, (Touched ? "failed after the backup: " : "refused: ") + ex.GetType().Name, change: Touched);
                 return ReadTools.Answer<T>(file is null ? tool : $"'{file}'", () => throw ex, failure);
+            }
+            finally
+            {
+                heldFiles = outer;
+                foreach (var held in files)
+                {
+                    held.ReleaseMutex();
+                    held.Dispose();
+                }
             }
         }
     }
@@ -165,7 +195,7 @@ public sealed class JobStore
                 foreach (var file in files.EnumerateArray())
                     if (file.ValueKind == JsonValueKind.String && file.GetString() is { } listed && DataRoot.LocalPathProblem(listed) is null
                         && Path.GetFullPath(listed).Equals(full, StringComparison.OrdinalIgnoreCase))
-                        return full;
+                        return HoldFile(full);
             }
             catch (JsonException ex) { problems.Add($"{recipe} is not valid JSON ({ex.Message})"); }
         }
@@ -425,6 +455,7 @@ public sealed class JobStore
         foreach (var entry in manifest.Files)
         {
             if (DataRoot.LocalPathProblem(entry.Path) is { } problem) throw new McpException($"The backup names '{entry.Path}': {problem}");
+            HoldFile(Path.GetFullPath(entry.Path));
             string copy = Path.Combine(folder, entry.Backup);
             if (!IsUnder(Path.GetFullPath(copy), folder) || !File.Exists(copy))
                 throw new McpException($"The backup copy of '{entry.Path}' ({copy}) is missing; nothing was restored.");

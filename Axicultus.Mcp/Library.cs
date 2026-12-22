@@ -59,7 +59,7 @@ public static class Library
         catch (SQLiteException ex)
         {
             songs = [];
-            missing.Add($"The song database {ProductStorage.SongDatabase(root.Path)} cannot be read: {ex.Message}");
+            missing.Add($"The song database {root.SongDatabase()} cannot be read: {ex.Message}");
         }
         return new(query, files, songs, missing);
     }
@@ -131,7 +131,7 @@ public static class Library
     /// <summary>Every song of the song database with its lyrics; none without a database.</summary>
     internal static IReadOnlyList<(string Title, string Lyrics)> Lyrics(DataRoot root)
     {
-        string database = ProductStorage.SongDatabase(root.Path);
+        string database = root.SongDatabase();
         var songs = new List<(string, string)>();
         if (!File.Exists(database)) return songs;
         using var connection = SqliteReadOnly.Open(database);
@@ -144,7 +144,7 @@ public static class Library
 
     private static List<LibrarySong> FindSongs(DataRoot root, string query, bool byNumber)
     {
-        string database = ProductStorage.SongDatabase(root.Path);
+        string database = root.SongDatabase();
         if (!File.Exists(database)) return [];
         using var connection = SqliteReadOnly.Open(database);
         using var command = connection.CreateCommand();
