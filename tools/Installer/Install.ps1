@@ -155,6 +155,7 @@ function Get-WorkFolder([string]$app, [string]$target, [bool]$newSettings) {
         $saved = [IO.File]::ReadAllText((Join-Path $ProfileRoot "$app\settings.json")) | ConvertFrom-Json
         if ($app -eq 'Axicultuss') { $value = $saved.config.root_directory.value }
         else {
+            if ("$($saved.SchemaVersion)" -notin '', '1') { return $null }   # (the app does not use such a file: it starts from its defaults)
             $usual = Select-ProductFolder $docsRoot
             $value = "$($saved.General.WorkingFolder)".Trim()
             if (-not $value) { $value = $usual }

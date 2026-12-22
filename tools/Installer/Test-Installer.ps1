@@ -544,7 +544,7 @@ $c = New-Case '21d WPF 앱만'; New-FakeDotnet $c
 $r = Invoke-Install $c $pkg @('-Yes', '-Apps', 'Axicultus') -moreEnv $noStubs
 Check ($r.Code -eq 0 -and (Test-ServerInstalled $pkg $c) -and $r.Log -match 'Axicultus 대응표: 넣지 않았습니다' -and $r.Log -match '--app Axicultus' -and -not (Test-Path (Join-Path $c 'Axicultus\Admin'))) "server: put in with Axicultus alone; no settings yet, so no recipes and said so, told of --app (exit $($r.Code))"
 $wpfOwn = Join-Path $c 'WPF 작업 폴더'; [void][IO.Directory]::CreateDirectory($wpfOwn)
-Write-Bytes (Join-Path $c 'Roaming\Axicultus\settings.json') (@{ SchemaVersion = 3; General = @{ WorkingFolder = $wpfOwn } } | ConvertTo-Json -Depth 5)
+Write-Bytes (Join-Path $c 'Roaming\Axicultus\settings.json') (@{ SchemaVersion = 1; General = @{ WorkingFolder = $wpfOwn } } | ConvertTo-Json -Depth 5)
 $r = Invoke-Install $c $pkg @('-Yes', '-Apps', 'Axicultus') -moreEnv $noStubs
 Check ($r.Code -eq 0 -and (Test-Path -LiteralPath (Join-Path $wpfOwn "$recipeRel.md")) -and (Get-Content -LiteralPath (Join-Path $wpfOwn "$recipeRel.md") -Raw) -eq 'recipe text v2' -and (Test-Path -LiteralPath (Join-Path $wpfOwn 'Admin\Mcp\backgrounds\bg-01.jpg')) -and -not (Test-Path (Join-Path $c 'Axicultus\Admin')) -and -not (Test-Path (Join-Path $c 'Axicultuss'))) "server: Axicultus' recipes and data go to the folder its own settings name (exit $($r.Code))"
 $c = New-Case '21d2 거절'; New-FakeDotnet $c
@@ -605,6 +605,12 @@ Write-Bytes (Join-Path $c 'Roaming\Axicultus\settings.json') '{"General":{"Langu
 $onDrive = Join-Path $c 'Drive\Axicultus'
 $r = Invoke-Install $c $wpfPkg @('-Yes', '-AxicultussTarget', (Join-Path $c 'Drive\Axicultuss'), '-AxicultusTarget', $onDrive) -moreEnv $noStubs -NoTargets
 Check ($r.Code -eq 0 -and (Test-Path -LiteralPath (Join-Path $onDrive "$recipeRel.md")) -and -not (Test-Path (Join-Path $c 'Drive\EasiSlides\Admin\Mcp'))) "WPF setup: with only an EasiSlides folder on the drive the recipes go to the install folder made there, which the app takes afterwards (exit $($r.Code))"
+# ... and a settings file of another version is one the app does not use (it starts from its defaults): no guess.
+$c = New-Case '22g 다른 버전의 설정'; New-FakeDotnet $c
+$named = Join-Path $c 'WPF 작업 폴더'; [void][IO.Directory]::CreateDirectory($named)
+Write-Bytes (Join-Path $c 'Roaming\Axicultus\settings.json') (@{ SchemaVersion = 3; General = @{ WorkingFolder = $named } } | ConvertTo-Json -Depth 5)
+$r = Invoke-Install $c $wpfPkg @('-Yes') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and $r.Log -match 'Axicultus 대응표: 넣지 않았습니다' -and -not (Test-Path (Join-Path $named 'Admin')) -and -not (Test-Path (Join-Path $c "Axicultus\$recipeRel.md"))) "WPF setup: settings of a version the app does not use name no working folder: no recipes, and said so (exit $($r.Code))"
 
 # ---- 11. The real Setup exes, end to end (a112: one for each app, each in its own test folder).
 # A real runtime installer must never run from this test: the real-exe part needs both runtimes already on this PC.

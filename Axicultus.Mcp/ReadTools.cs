@@ -88,7 +88,8 @@ public sealed class ReadTools(DataRoot root)
     };
 
     [McpServerTool(Name = "service_lists", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("The service lists (worship orders) both apps share: name, number of rows, last change.")]
+    [Description("The service lists (worship orders) in the working folder this server serves (one app's; the server's instructions " +
+                 "name it): name, number of rows, last change.")]
     public IReadOnlyList<ServiceListSummary> ServiceLists() => Answer(root.ListsFolder, () =>
     {
         if (!Directory.Exists(root.ListsFolder)) throw new McpException($"There is no list folder {root.ListsFolder}.");

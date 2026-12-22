@@ -120,7 +120,7 @@ public class WpfAppTests
     {
         using var folder = new TempFolder();
         string documents = Path.Combine(folder.Path, "Documents"), drive = Path.Combine(folder.Path, "drive");
-        string saved = folder.File("settings.json", """{ "SchemaVersion": 3, "General": { "WorkingFolder": "D:\\예배 폴더" } }""");
+        string saved = folder.File("settings.json", """{ "SchemaVersion": 1, "General": { "WorkingFolder": "D:\\예배 폴더" } }""");
         string none = Path.Combine(folder.Path, "none.json");
         string usual = Path.Combine(documents, "Axicultus");
         string asDefault = folder.File("default.json", $$"""{ "General": { "WorkingFolder": " {{Json(usual.ToUpperInvariant())}} " } }""");
@@ -136,6 +136,9 @@ public class WpfAppTests
         // As the app compares (SettingsService.PathsEqual: full paths, case ignored, nothing trimmed off the end): the
         // default written with a backslash at its end is another folder to it, and stays.
         Assert.Equal(usual + @"\", DataRoot.WpfWorkingFolder(withSlash, documents, drive));
+        // A file of another settings version is one the app does not use (it starts from its defaults): no guess.
+        string other = folder.File("other.json", """{ "SchemaVersion": 3, "General": { "WorkingFolder": "D:\\예배 폴더" } }""");
+        Assert.Contains("SchemaVersion 3", Assert.Throws<InvalidOperationException>(() => DataRoot.WpfWorkingFolder(other, documents, drive)).Message);
     }
 
     // Before Axicultus has started once it has no settings file. Its first start takes over earlier settings (the
@@ -284,7 +287,9 @@ public class ServerProcessTests(Xunit.Abstractions.ITestOutputHelper output)
                 return reply;
             }
 
-            Send("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""");
+            var hello = Send("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""");
+            // The instructions name the folder whose lists this server changes: a PC with both apps has a server for each.
+            Assert.Contains($"the working folder {folder.Path}", hello["result"]!["instructions"]!.GetValue<string>());
             Send("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
             var tools = Send("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""")["result"]!["tools"]!.AsArray();
             string[] reading = ["backups", "bible_lookup", "hwp_read", "library_find", "pptx_pictures", "pptx_read", "pptx_render", "recipe_get", "score_deck_get", "score_read", "service_list_get", "service_lists", "text_read"];

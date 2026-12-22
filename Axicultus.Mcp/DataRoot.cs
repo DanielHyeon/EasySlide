@@ -72,7 +72,15 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
     {
         string usual = ProductStorage.WorkingDirectory(documents), onDrive = ProductStorage.WorkingDirectory(drive);
         string? saved = null;
-        if (File.Exists(settingsFile)) saved = WpfSetting(settingsFile, "General", "WorkingFolder");
+        if (File.Exists(settingsFile))
+        {
+            // The app does not use a file of another settings version: it starts from its defaults (SettingsService).
+            var version = JsonNode.Parse(ReadJson(settingsFile), new JsonNodeOptions { PropertyNameCaseInsensitive = true })?["SchemaVersion"];
+            if (version is not null && version.ToJsonString() != "1")
+                throw new InvalidOperationException($"{settingsFile} has SchemaVersion {version.ToJsonString()}, which {Wpf} does not use: the app works from its defaults " +
+                                                    "and writes them over this file. Start the server again after that (or give --data-root <folder>).");
+            saved = WpfSetting(settingsFile, "General", "WorkingFolder");
+        }
         else
         {
             string appData = System.IO.Path.GetDirectoryName(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(settingsFile))!)!;
