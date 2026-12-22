@@ -162,9 +162,10 @@ internal static partial class ScoreTranscriber
     // has many praise songs as they are sung: every verse and repeat one after another, which the picture has once, or one
     // under the other. (Words fewer than the letters read have a phrase once that the picture prints twice. Words more
     // than the letters read are as printed still when the lines have room for them: the OCR read too few, and it is
-    // said. shortcut: room is counted in notes, so words as sung pass too where a quarter of those notes has no syllable,
-    // as in an interlude over the next staff's chord symbols; in the 11 such sheets measured the notes were at most 5 %
-    // more than the letters read, 2026-12-22. Tell rows of syllables from other print when a sheet shows it.)
+    // said. shortcut: room is counted in notes, so words as sung pass too where a quarter of the notes has no syllable,
+    // as in an interlude, with that doubt (before a110 every song found was taken as printed); in the 11 such sheets
+    // measured the notes were at most 5 % more than the letters read, 2026-12-22. Count the notes with a syllable
+    // printed under them when a sheet shows it.)
     internal static bool AsPrinted(SongLyrics lyrics, IReadOnlyList<LyricRow> rows, int room, List<string> doubts)
     {
         if (lyrics.Verses.Count > 1) return true;

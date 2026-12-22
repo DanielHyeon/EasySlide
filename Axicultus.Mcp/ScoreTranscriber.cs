@@ -295,8 +295,6 @@ internal static partial class ScoreTranscriber
             .Where(r => r.Read.Length > 0).ToList();
         // (homr puts some staffs a line too high: their lowest lines with the notes on them are no row of a verse)
         var staffRows = rows.Where((r, k) => r.Read.Length == 0 && cells[k].Row.Top < staffs[staffOf[r.Line]].Bottom + space).ToLookup(r => r.Line);
-        // (the lines with something printed under them, read or not: only they can hold a syllable that was not read)
-        var inked = rows.Where((r, k) => r.Read.Length > 0 || cells[k].Row.Top >= staffs[staffOf[r.Line]].Bottom + space).Select(r => r.Line).ToHashSet();
         rows = [.. rows.Where(r => r.Read.Length > 0).Select(r => r with { Number = r.Number - staffRows[r.Line].Count(s => s.Number < r.Number) })];
         var doubts = bars.Select((b, i) => b.Doubt is null ? null : $"bar {Number(bars, i)}: {b.Doubt}").OfType<string>().ToList();
         // (of 25 hymns the 10 pictures with the lines under 5 pixels apart had 51 of 53 wrong notes, measured 2026-12-21)
@@ -305,10 +303,10 @@ internal static partial class ScoreTranscriber
         for (int line = 0; line < staffOf.Count; line++) if (staffOf[line] >= 0) SungRests(page, bars, rows, line, staffs[staffOf[line]], doubts);
         var song = FindSong(rows, given is null ? songs : [("", given)]);
         if (song is null && given is not null) throw new McpException("The words given (lyrics) are not those under the staffs of this picture: less than half of the syllables read there are in them. Nothing was written.");
-        // (the syllables those lines have room for: one a struck note, or the letters read on a line where they are more,
+        // (the syllables the lines have room for: one a struck note, or the letters read under a line where they are more,
         // a tie or slur having been read where none is)
         var struckOn = Struck(bars).ToLookup(at => LineOf(bars, at.Bar, at.Note));
-        int room = inked.Sum(line => Math.Max(struckOn[line].Count(), rows.Where(r => r.Line == line).Sum(r => r.Read.Length)));
+        int room = struckOn.Select(g => g.Key).Union(rows.Select(r => r.Line)).Sum(line => Math.Max(struckOn[line].Count(), rows.Where(r => r.Line == line).Sum(r => r.Read.Length)));
         var lyrics = song is not { } found ? FromRows(rows) : found.Lyrics is { } parts && AsPrinted(parts, rows, room, doubts) ? Printed(parts, rows, doubts) : FromRows(rows, SongLyrics.Sung(found.Text), doubts);
         if (song is null) doubts.Add("the song is not in the song database: the words are as the OCR read them, without spaces and phrase ends; call score_transcribe again with lyrics, the words as printed with their spaces, a phrase a line");
         var under = Under(bars, rows, rowHeight);

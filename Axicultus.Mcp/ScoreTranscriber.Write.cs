@@ -52,12 +52,10 @@ internal static partial class ScoreTranscriber
         text = Slash().Replace(SureBassStroke().Replace(text, "/"), "/");
         string clean = string.Concat(text.Where(c => char.IsLetterOrDigit(c) || c is '&' or '#' or '♯' or '*' or '‡' or '♭' or '/' or '|')).Replace('♯', '#').Replace('*', '#').Replace('‡', '#').Replace('Z', '7').Replace('c', 'C');
         clean = Regex.Replace(clean, clean.StartsWith('T') ? "[rΓㄱ그T]+(?=[A-G])" : "[rΓㄱ그]+(?=[A-G])", "");   // (the corner of a bracket)
-        // (among flats it is a flat, a guess that is said: no sheet measured has one there, 2026-12-22; only before an m or
-        // 7 as read, an n or y being an m after a sharp alone. A capital only in a key with sharps: elsewhere FAm is an F
-        // and an Am in one picture)
-        string unsigned = clean;
-        clean = SignRead().Replace(clean, m => !flats ? "#" : unsigned[m.Index + m.Length] is 'm' or '7' ? "b" : m.Value);
-        bool flatGuessed = flats && clean != unsigned;
+        // (not in a key with flats, whose chords take no sharp: such a reading gives no chord there, as before a110 and as
+        // every symbol that is not read; the 29 sheets with flats measured have none, 2026-12-22. A capital only in a key
+        // with sharps: elsewhere FAm is an F and an Am in one picture)
+        if (key >= 0) clean = SignRead().Replace(clean, "#");
         if (key > 0) clean = SignReadCapital().Replace(clean, "#");
         clean = MinorRead().Replace(clean, m => m.Groups[1].Success ? "m7" : "m");
         clean = Regex.Replace(clean, "(?<=[A-G][#b]?)dl?m", "dim");
@@ -98,9 +96,10 @@ internal static partial class ScoreTranscriber
         {
             string root = m.Groups[1].Value + m.Groups[2].Value, kind = m.Groups[3].Value;
             if (flats && kind == "6" && root.Length == 1) (root, kind) = (root + "b", "");
-            // (a wide letter among flats has its flat; where an unread raised sign makes it wide, only if a copy was read with it)
+            // (a wide letter among flats has its flat; where an unread raised sign makes it wide, only if a copy was read
+            // with it: as a flat or stroke, or as the 6 that is a flat here)
             if (flats && !letter && chords.Count == 1 && kind == "" && !m.Groups[4].Success && root is "A" or "B" or "D" or "E" or "G"
-                && (!raised || found.Any(f => f.Groups[1].Value == root && f.Groups[2].Value == "b"))) root += "b";
+                && (!raised || found.Any(f => f.Groups[1].Value == root && (f.Groups[2].Value == "b" || f.Groups[3].Value == "6")))) root += "b";
             // (the chords on the leading note of a minor key are diminished: no sign of the key for them)
             string sign = key < 0 && "BEADGCF"[..Math.Min(7, -key)].Contains(root[0]) ? "b" : key > 0 && "FCGDAEB"[..Math.Min(7, key)].Contains(root[0]) ? "#" : "";
             if (root.Length == 1 && sign != "" && !kind.StartsWith("dim", StringComparison.Ordinal))
@@ -112,7 +111,6 @@ internal static partial class ScoreTranscriber
                     || (key > 0 && kind.StartsWith('m') && !kind.StartsWith("maj", StringComparison.Ordinal))) root += sign;
                 else if (flats) { root += sign; guessed?.Add(new(root, kind, null, line, x)); }
             }
-            else if (flatGuessed && root.EndsWith('b')) guessed?.Add(new(root, kind, null, line, x));
             string bass = m.Groups[4].Value;
             // (the third of a major chord in the bass: the OCR lost its small sharp)
             if (!kind.StartsWith('m') && root + bass is "AC" or "BD" or "DF" or "EG") bass += "#";

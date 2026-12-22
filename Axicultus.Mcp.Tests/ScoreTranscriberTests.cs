@@ -139,9 +139,6 @@ public sealed class ScoreTranscriberTests
     [InlineData("E7 E7 E7", -1, "E7", false)]   // (in F only the B is flat)
     [InlineData("Cm CHm CHm", 4, "C#m", false)]   // (an H is a sharp in a key with sharps, a flat in one with flats)
     [InlineData("EH7 EH7 EH7", -4, "Eb7", false)]
-    [InlineData("Dfm Dfm Dfm", -4, "Dbm", true)]   // (a sign read as another letter is a flat among flats: a guess, no sheet measured has one)
-    [InlineData("D47 D47 D47", -1, "Db7", true)]
-    [InlineData("Gan Gan Gan", -2, "", false)]     // (only before an m or 7 as read)
     public void TheKeySignatureGivesARootItsSign(string read, int key, string expected, bool doubt)
     {
         var guessed = new List<ReadChord>();
@@ -377,8 +374,8 @@ public sealed class ScoreTranscriberTests
     [InlineData("FAm FAm FAm", 0, "F, Am")]
     [InlineData("Cfm7 Cfm7 Cfm7", 0, "C#m7")]    // (a small letter or a digit is no symbol of its own: a sharp, without sharps in the key too)
     [InlineData("C47 C47 C47", 0, "C#7")]
-    [InlineData("Aam Aam Aam", -4, "Abm")]       // (among flats it is a flat)
-    [InlineData("Dfm Dfm Dfm", -4, "Dbm")]
+    [InlineData("Aam Aam Aam", -4, "")]          // (not among flats, whose chords take no sharp: no chord, as every symbol that is not read)
+    [InlineData("Dfm Dfm Dfm", -4, "")]
     public void TheSymbolsOfAPraiseSongSheetAreRead(string read, int key, string expected) =>
         Assert.Equal(expected, string.Join(", ", ScoreTranscriber.Chords(read, letter: false, key, 0, 100, 20).Select(c => c.Root + c.Kind + (c.Bass is null ? "" : "/" + c.Bass))));
 
@@ -418,15 +415,15 @@ public sealed class ScoreTranscriberTests
     }
 
     // Two staffs, of eight and of four notes, and a row of eight syllables read under the first. The words of the song
-    // that the lines have room for go under the second staff too, where something is printed under it of which the OCR
-    // read no letter, or one, and it is said. Words that are more are the song as it is sung: those read are written.
+    // that the lines have room for go under the second staff too, where the OCR read no letter, or one, and it is said.
+    // Words that are more are the song as it is sung: those read are written.
     [Theory]
     [InlineData(710, "", 0, "[1]\n주 예수여 내 맘에 와\n찬양하세", "주 예 수 여 내 맘 에 와 찬 양 하 세", 8)]     // (the second line's row was not read)
     [InlineData(710, "찬", 0, "[1]\n주 예수여 내 맘에 와\n찬양하세", "주 예 수 여 내 맘 에 와 찬 양 하 세", 9)]   // (one of its four letters was read)
     [InlineData(710, "", 2, "[1]\n주 예수여 내 맘에 와\n찬양하세", "주 예 수 여 내 맘 에 와 찬 양 하 세", 8)]     // (and two notes of the first line read as tied on: it has room for its eight letters)
-    [InlineData(0, "", 0, "[1]\n주 예수여 내 맘에 와\n내 맘에 와", "주 예 수 여 내 맘 에 와", 0)]                 // (an interlude with nothing under it, and the words as sung: a phrase twice)
+    [InlineData(0, "", 0, "[1]\n주 예수여 내 맘에 와\n내 맘에 와", "주 예 수 여 내 맘 에 와 내 맘 에 와", 8)]    // (the limit: an interlude, and the words as sung with a phrase twice; the notes have room for it)
     [InlineData(710, "", 0, "[1]\n주 예수여 내 맘에 와\n주 예수여 내 맘에 와", "주 예 수 여 내 맘 에 와", 0)]     // (the words as sung, all of them twice: more than both lines hold)
-    [InlineData(710, "", 0, "[1]\n주 예수여 내 맘에 와\n내 맘에 와", "주 예 수 여 내 맘 에 와 내 맘 에 와", 8)]  // (the limit: what is printed under the second staff is not known to be words)
+    [InlineData(710, "", 0, "[1]\n주 예수여 내 맘에 와\n내 맘에 와", "주 예 수 여 내 맘 에 와 내 맘 에 와", 8)]  // (the same with something printed under the second staff)
     public async Task WordsOfOneVerseGoUnderALineWhoseRowWasNotRead(int unread, string lower, int tied, string song, string under, int read)
     {
         var page = ScorePage.White(1920, 900);
@@ -497,6 +494,7 @@ public sealed class ScoreTranscriberTests
     [InlineData("A A A", -1, "A7 A A7 A", 2)]       // (among flats a wide letter is given a flat: not where the sign makes it wide)
     [InlineData("Ab A A", -2, "Ab A A A", 0)]       // (one copy was read with the flat: it is the sign)
     [InlineData("A A. A", -1, "A7 A A A", 1)]       // (a dot is no flat; and no letter alone, for a sign that touches)
+    [InlineData("A A6 A", -1, "Ab A A A", 0)]       // (a 6 is a flat among flats: one copy was read with it)
     public async Task ARaisedSignThatWasNotReadIsWrittenAsASevenAndIsADoubt(string read, int key, string chords, int said)
     {
         var page = ScorePage.White(1920, 700);
