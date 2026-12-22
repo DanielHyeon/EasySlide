@@ -256,9 +256,14 @@ public class WpfAppTests
         Assert.Empty(Root(DataRoot.Wpf, file: folder.File("text.json", """{ "apps": { "Axicultus": "C:\\Axicultus" } }""")).InstallFolders());
         Assert.Empty(Root(DataRoot.Wpf, file: folder.File("apps.json", """{ "apps": [ 1 ] }""")).InstallFolders());
 
-        // The newer app's helper first: a newer server kept under an older app must not run that app's older helper,
-        // also where the older app's install folder is the working folder.
-        string newerOther = folder.File("newer.json", $$"""{ "apps": { "Axicultuss": { "folder": "{{Json(winForms)}}", "commitTime": 3000 }, "Axicultus": { "folder": "{{Json(wpf)}}", "commitTime": 2000 } } }""");
+        // The helper of the app that has the server's version first: a newer server kept under an older app must not
+        // run that app's older helper (also where that app's install folder is the working folder), nor an older
+        // server the helper of an app that was updated without it (-NoServer).
+        string newerOther = folder.File("newer.json", $$"""{ "apps": { "Axicultuss": { "folder": "{{Json(winForms)}}", "commitTime": 3000 }, "Axicultus": { "folder": "{{Json(wpf)}}", "commitTime": 2000 } }, "server": { "commitTime": 3000 } }""");
+        string olderServer = folder.File("older.json", $$"""{ "apps": { "Axicultuss": { "folder": "{{Json(winForms)}}", "commitTime": 2000 }, "Axicultus": { "folder": "{{Json(wpf)}}", "commitTime": 3000 } }, "server": { "commitTime": 2000 } }""");
+        Assert.Equal(other, ScoreTranscriber.OcrHelper(Root(DataRoot.Wpf, file: olderServer)));
+        Assert.Equal(other, ScoreTranscriber.OcrHelper(Root(DataRoot.WinForms, file: olderServer)));
+        Assert.Equal(own, ScoreTranscriber.OcrHelper(Root(DataRoot.Wpf, file: folder.File("noserver.json", $$"""{ "apps": { "Axicultuss": { "folder": "{{Json(winForms)}}", "commitTime": 3000 }, "Axicultus": { "folder": "{{Json(wpf)}}", "commitTime": 2000 } } }"""))));
         Assert.Equal(other, ScoreTranscriber.OcrHelper(Root(DataRoot.Wpf, file: newerOther)));
         Assert.Equal(other, ScoreTranscriber.OcrHelper(new DataRoot(wpf + @"\", true, DataRoot.Wpf) { SetupRecordFile = newerOther }));
         Assert.Equal(own, ScoreTranscriber.OcrHelper(new DataRoot(wpf, true, DataRoot.Wpf) { SetupRecordFile = record }));

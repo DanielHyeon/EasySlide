@@ -340,15 +340,27 @@ function Invoke-Install {
     foreach ($app in $Apps) { $appBytes[$app] = [long](@($files | Where-Object { $_[3].StartsWith("payload\$app\", [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [long]$_[2] }) | Measure-Object -Sum).Sum }
     # Model files: only those missing at the user's folder, or different there (a download cut short), are copied.
     $modelFiles = @($files | Where-Object { $_[3].StartsWith('models\', [StringComparison]::OrdinalIgnoreCase) })
-    # (a113) A file that differs is kept only when it is the very file a newer package put in (its list says so). Any
-    # other is copied, as before a113: a file cut short, or one an exe made before a113 put back, is repaired.
-    $newerModels = @{}
-    if (& $newerHere $record.models) { try { foreach ($l in [IO.File]::ReadAllLines($modelListPath)) { $cols = $l.Split("`t"); if ($cols.Count -eq 2) { $newerModels[$cols[1]] = $cols[0] } } } catch { } }
+    # (a113) The files a newer package put in are kept, as the server is: only while they are whole, every file of its
+    # list there with its hash. Then this package adds what that one does not hold. A newer set with a file gone or cut
+    # short (or put back by an exe made before a113) is not mended with this package's older file among the newer
+    # ones: every file that differs is copied, as before a113, and the PC has this package's whole set.
+    $newerModels = @{}; $hashHere = @{}; $modelsBroken = $false
+    if (& $newerHere $record.models) {
+        try {
+            foreach ($l in [IO.File]::ReadAllLines($modelListPath)) { $cols = $l.Split("`t"); if ($cols.Count -eq 2) { $newerModels[$cols[1]] = $cols[0] } }
+            foreach ($rel in @($newerModels.Keys)) {
+                $t = Join-Path $modelsRoot $rel.Substring(7)
+                if (Test-Path -LiteralPath $t -PathType Leaf) { $hashHere[$rel] = Get-FileSha256 $t }
+                if ($hashHere[$rel] -ne $newerModels[$rel]) { $modelsBroken = $true; break }
+            }
+        } catch { $modelsBroken = $true }
+        if ($modelsBroken -or -not $newerModels.Count) { $modelsBroken = $true; $newerModels = @{} }
+    }
     $modelCopy = @(); $modelKept = 0
     foreach ($m in $modelFiles) {
         $t = Join-Path $modelsRoot $m[3].Substring(7)
         if (-not (Test-Path -LiteralPath $t -PathType Leaf)) { $modelCopy += , $m; continue }
-        $there = Get-FileSha256 $t
+        $there = $hashHere[$m[3]]; if (-not $there) { $there = Get-FileSha256 $t }
         if ($there -ne $m[1]) { if ($newerModels[$m[3]] -eq $there) { $modelKept++ } else { $modelCopy += , $m } }
     }
     # A folder's mark is copied last of all: Kiwi's "ready", and the engines' programs, by which the server and the score
@@ -393,6 +405,7 @@ function Invoke-Install {
         Say "  악보 엔진 (악보 읽기 homr, 악보 그리기 MuseScore): 파일 $($engineCopy.Count)개, 약 $([math]::Ceiling($engineBytes / 1MB)) MB 를 $(Join-Path $modelsRoot 'Engines') 에 복사합니다"
     } elseif ($engineFiles.Count) { Say "  악보 엔진 (악보 읽기 homr, 악보 그리기 MuseScore): 이미 있음 - 건너뜀  ($(Join-Path $modelsRoot 'Engines'))" }
     if ($modelKept) { Say "  인식 모델과 악보 엔진: 더 새 설치 파일(커밋 $($record.models.commit))이 넣은 파일 $modelKept 개는 그대로 둡니다" }
+    if ($modelsBroken -and $modelCopy.Count) { Say "  인식 모델과 악보 엔진: 더 새 설치 파일(커밋 $($record.models.commit))이 넣은 파일 중 없거나 달라진 것이 있어, 이 설치 파일의 것으로 맞춥니다" }
     if ($modelCopy.Count) { Add-Need $need $modelsRoot $modelBytes }
     if ($fontNew.Count) {
         Say "  글꼴 (악보의 '모던' 모양): $(@($fontNew | ForEach-Object { Get-FontFace $_[3] }) -join ', ') 을(를) 이 사용자에게 설치합니다  ($fontDir)"
@@ -843,8 +856,9 @@ function Invoke-Install {
                 Write-Whole $serverListPath @($serverFiles | ForEach-Object { "$($_[1])`t$($_[3].Substring(10))" })
                 $record.server = @{ commit = $mine.commit; commitTime = $pkgTime; sha256 = $serverMark }
             }
-            # (an older package that only filled in missing files leaves the newer version and its list standing)
-            if ($modelFiles.Count -and -not $modelError -and -not $modelKept -and (& $notOlder $record.models)) {
+            # (an older package that only filled in missing files leaves the newer version and its list standing;
+            # one that replaced a newer set that was not whole is the version now)
+            if ($modelFiles.Count -and -not $modelError -and -not $modelKept -and ((& $notOlder $record.models) -or $modelsBroken)) {
                 Write-Whole $modelListPath @($modelFiles | ForEach-Object { "$($_[1])`t$($_[3])" })
                 $record.models = $mine
             }

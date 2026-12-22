@@ -28,22 +28,25 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
     internal string SetupRecordFile { get; init; } = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AxicultusSetup", "installed.json");
 
-    /// <summary>The folders the Setup installed the apps into: the app of the newer version first (the server is the
-    /// newest on the PC, and its helper programs change with it), the served app's first of two alike. None with
-    /// --data-root (only that folder counts then), nor where no Setup recorded any or its record cannot be read.</summary>
+    /// <summary>The folders the Setup installed the apps into: first the app of the server's own version (the helper
+    /// programs beside an app change with the server; an older exe run later, -NoServer or -Downgrade leave an app and
+    /// the server at two versions), then the served app's, then the other's. None with --data-root (only that folder
+    /// counts then), nor where no Setup recorded any or its record cannot be read.</summary>
     public IReadOnlyList<string> InstallFolders()
     {
         if (!MachineSettings || !File.Exists(SetupRecordFile)) return [];
         try
         {
-            var apps = (JsonNode.Parse(ReadJson(SetupRecordFile)) as JsonObject)?["apps"] as JsonObject;
+            var record = JsonNode.Parse(ReadJson(SetupRecordFile)) as JsonObject;
+            var apps = record?["apps"] as JsonObject;
+            long server = (record?["server"] as JsonObject)?["commitTime"] is JsonValue s && s.TryGetValue(out long at) ? at : 0;
             return [.. new[] { App, App == Wpf ? WinForms : Wpf }
                 .Select(name => apps?[name] as JsonObject)
                 .Select(app => (
                     Folder: app?["folder"] is JsonValue f && f.TryGetValue(out string? folder) ? folder : null,
                     Time: app?["commitTime"] is JsonValue t && t.TryGetValue(out long time) ? time : 0))
                 .Where(app => !string.IsNullOrWhiteSpace(app.Folder) && System.IO.Path.IsPathFullyQualified(app.Folder))
-                .OrderByDescending(app => app.Time)
+                .OrderByDescending(app => server != 0 && app.Time == server)
                 .Select(app => System.IO.Path.GetFullPath(app.Folder!))];
         }
         // (a record of another shape, as after an edit by hand, is none too)

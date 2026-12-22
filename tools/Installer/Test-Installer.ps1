@@ -638,8 +638,15 @@ Check ((Test-ModelsInstalled $newWin $c) -and $r.Log -match '더 새 설치 파�
 $r = Invoke-Install $c $oldWin @('-Yes', '-Downgrade') -moreEnv $noStubs
 $rec = Get-Record $c
 Check ($r.Code -eq 0 -and $r.Log -match '주의: 지금 설치된 Axicultuss \(커밋 testv3\)이 이 설치 파일\(커밋 testv2\)보다 새 버전' -and (Test-PayloadInstalled $oldWin 'Axicultuss' (Join-Path $c 'Axicultuss')) -and (Test-ServerInstalled $oldWin $c) -and (Test-ModelsInstalled $oldWin $c) -and $rec.server.commitTime -eq 2000 -and $rec.models.commitTime -eq 2000) "-Downgrade: the older app named as such, the older server and models put back, the record follows (exit $($r.Code))"
-# ... a model file that is not the newer package's (cut short) is repaired from the older package; the newer ones stay,
-# and the older package's repair does not set the record's version back.
+# ... the older package adds a file the newer one does not hold (an engine under an older name): the newer files and
+# the record's version stay.
+$oldWinMore = Join-Path $base '패키지 WinForms 이전 버전과 옛 엔진'; New-FakePackage $oldWinMore 'v2' @{ 'models\Engines\old-0.9\python\python.exe' = 'old engine' } -Apps 'Axicultuss' -CommitTime 2000
+$c = New-Case '23a1 옛 이름의 엔진'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
+$r = Invoke-Install $c $newWin @('-Yes') -moreEnv $noStubs
+$r = Invoke-Install $c $oldWinMore @('-Yes') -moreEnv $noStubs
+Check ($r.Code -eq 0 -and (Test-ModelsInstalled $newWin $c) -and (Test-Path -LiteralPath (Join-Path $c 'LocalAppData\Axicultus\Engines\old-0.9\python\python.exe')) -and $r.Log -match '더 새 설치 파일이 넣은 파일 5 개는 그대로 두었습니다' -and (Get-Record $c).models.commitTime -eq 3000) "an older exe after a newer one: a model file the newer one does not hold is added, the newer files and the record's version stay (exit $($r.Code))"
+# ... but a newer set that is not whole (a file cut short, one gone) is not mended with older files among the newer
+# ones: the older package's whole set goes in, and the record says so.
 $c = New-Case '23a2 망가진 모델'; New-FakeDotnet $c; Set-WorkFolder $c (Join-Path $c 'Axicultuss')
 $r = Invoke-Install $c $newWin @('-Yes') -moreEnv $noStubs
 $modelsAt = Join-Path $c 'LocalAppData\Axicultus'
@@ -647,7 +654,7 @@ Write-Bytes (Join-Path $modelsAt 'Singing\tokens.txt') 'tok'
 Remove-Item -LiteralPath (Join-Path $modelsAt 'Kiwi\0.25.0\kiwi.dll')
 $r = Invoke-Install $c $oldWin @('-Yes') -moreEnv $noStubs
 $rec = Get-Record $c
-Check ($r.Code -eq 0 -and (Hash (Join-Path $modelsAt 'Singing\tokens.txt')) -eq (Hash (Join-Path $oldWin 'models\Singing\tokens.txt')) -and (Hash (Join-Path $modelsAt 'Kiwi\0.25.0\kiwi.dll')) -eq (Hash (Join-Path $oldWin 'models\Kiwi\0.25.0\kiwi.dll')) -and (Hash (Join-Path $modelsAt 'Singing\model.int8.onnx')) -eq (Hash (Join-Path $newWin 'models\Singing\model.int8.onnx')) -and $r.Log -match '더 새 설치 파일이 넣은 파일 3 개는 그대로 두었습니다' -and $rec.models.commitTime -eq 3000) "an older exe after a newer one: a model file cut short and one that is gone are put in, the newer package's files and the record's version stay (exit $($r.Code))"
+Check ($r.Code -eq 0 -and (Test-ModelsInstalled $oldWin $c) -and $r.Log -match '없거나 달라진 것이 있어, 이 설치 파일의 것으로 맞춥니다' -and $r.Log -notmatch '넣은 파일 \d+ 개는 그대로' -and $rec.models.commitTime -eq 2000) "an older exe after a newer set that is not whole: its own whole set goes in, no two versions mixed, the record follows (exit $($r.Code))"
 # ... and model files that went in while the apps did not (the runtime refused) are in the record all the same.
 $c = New-Case '23a3 앱 없이 모델만'; New-FakeDotnet $c -Empty
 $r = Invoke-Install $c $newWin @('-Yes') -moreEnv @{ AXTEST_STUB_EXIT = '1602'; AXTEST_STUB_CREATE = '1' }

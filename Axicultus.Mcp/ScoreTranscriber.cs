@@ -96,8 +96,8 @@ internal static partial class ScoreTranscriber
     /// <summary>The apps' OCR helper, which they keep beside their exe: where service-prep.json says (ocrFolder), else in
     /// the working folder (the install folder on most PCs), else in the folders the Setup installed the apps into (a113:
     /// a working folder of its own choice, more often so with Axicultus). A working folder that the Setup recorded as
-    /// an install folder takes its place among those, the newer app's first: under a newer server that an older Setup
-    /// exe left in place, the older app's helper may not know the server's switches.</summary>
+    /// an install folder takes its place among those, the app of the server's version first: under a newer server that
+    /// an older Setup exe left in place, the older app's helper may not know the server's switches.</summary>
     internal static string OcrHelper(DataRoot root)
     {
         static string Whole(string folder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
