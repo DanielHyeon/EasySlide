@@ -17,6 +17,7 @@ public class SameMachineTests
         SameMachine.Check(Registered, ["cpu", "disk"]).Should().BeTrue("a value that can no longer be read");
         SameMachine.Check(Registered, ["board", "other cpu", "other disk"]).Should().BeFalse("one shared value");
         SameMachine.Check(Registered, ["board"]).Should().BeFalse();
+        SameMachine.Check(["board"], Registered).Should().BeFalse("the larger of the two sets counts, on either side");
         SameMachine.Check(Registered, []).Should().BeFalse();
         SameMachine.Check([], []).Should().BeFalse();
     }

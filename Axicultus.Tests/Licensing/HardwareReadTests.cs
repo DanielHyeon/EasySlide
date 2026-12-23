@@ -44,6 +44,21 @@ public class HardwareReadTests
     private static bool Same(byte[]? first, byte[]? second) =>
         first == null ? second == null : second != null && first.AsSpan().SequenceEqual(second);
 
+    // Three choices of the recipe lie inside the Windows calls, where no made-up answer reaches them, and most PCs give
+    // the same values without them. Another choice gives registered PCs another hash, so the source is read.
+    [Fact]
+    public void TheFrozenChoicesOfTheWindowsReadsAreInTheSource()
+    {
+        string source = System.IO.File.ReadAllText(TestSource.File("Axicultus.Win32", "HardwareRead.cs"));
+
+        // An NVMe disk: the serial of the disk itself, not the one of the driver.
+        Assert.Contains("if (device.BusType == STORAGE_BUS_TYPE.BusTypeNvme && NvmeSerial(volume) is { } identified) return identified;", source);
+        // Cards on the PCI bus only, not USB or virtual ones.
+        Assert.Contains("""&& device.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase)""", source);
+        // The address of the card, not one that a user has set.
+        Assert.Contains("ReadOnlySpan<byte> permanent = row.PermanentPhysicalAddress.AsReadOnlySpan();", source);
+    }
+
     // ---- the parts of the reads that need no PC, with made-up values ----
 
     private const uint Ethernet = 6; // IF_TYPE_ETHERNET_CSMACD

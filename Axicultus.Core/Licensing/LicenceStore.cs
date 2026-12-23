@@ -68,7 +68,8 @@ public sealed class LicenceStore
             try
             {
                 byte[] content;
-                // Shared for everything, so that this read does not stand in the way of the other app's write.
+                // Shared for everything: so a file that another program holds open for writing or deleting is still
+                // read. It does not let the other app's write through while this read lasts; the tries of Write do.
                 using (var stream = new FileStream(_path, FileMode.Open, FileAccess.Read,
                     FileShare.ReadWrite | FileShare.Delete))
                 {

@@ -259,6 +259,17 @@ internal sealed class LockHolder : IDisposable
     }
 }
 
+/// <summary>The source files, for the rules that only the source can show.</summary>
+internal static class TestSource
+{
+    public static string File(params string[] path)
+    {
+        string? root = AppContext.BaseDirectory;
+        while (root is not null && !System.IO.File.Exists(Path.Combine(root, "Axicultus.sln"))) root = Path.GetDirectoryName(root);
+        return Path.Combine([root!, .. path]);
+    }
+}
+
 /// <summary>A folder under the temp path that is gone after the test.</summary>
 internal sealed class TempFolder : IDisposable
 {

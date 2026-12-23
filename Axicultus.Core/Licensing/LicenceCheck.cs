@@ -141,9 +141,10 @@ public sealed class LicenceCheck
                     // A signature does not show that an answer is new: another server on this address can give back
                     // the held licence, or one recorded earlier. So an answer tells the time only when it was issued
                     // later than everything this PC has kept; else the PC clock and the kept times decide below.
-                    // Not stopped: a recorded later answer together with an older copy of the state file. That
-                    // needs a value from the PC that the server signs into the licence (a change of the contract,
-                    // the operator's decision).
+                    // Not stopped: an answer that is later than everything kept but not new - one recorded and held
+                    // back, or one recorded and used with an older copy of the state file. That needs a value from
+                    // the PC that the server signs into the licence (a change of the contract, the operator's
+                    // decision).
                     if (renewed.Licence.IssuedAt > Math.Max(state.LastServerTime, licence?.IssuedAt ?? long.MinValue))
                     {
                         serverTime = renewed.Licence.IssuedAt;
@@ -209,18 +210,24 @@ public sealed class LicenceCheck
             return new(LicenceCheckKind.NotRegistered) { AnswerRejected = true };
 
         long issuedAt = licence.Licence.IssuedAt;
-        var before = _store.Read() is { } old && old.DeviceId == device.DeviceId ? old : null;
-        // Another server on this address can give back a recorded registration, also to a PC whose state file was
-        // deleted. So the answer tells the time only when it is later than what this device has kept, as a renewal.
-        bool toldTheTime = before is not null && issuedAt > before.LastServerTime;
+        // Another server on this address can give back a recorded registration. So the answer tells the time only when
+        // it was issued later than everything this PC has kept, as a renewal, and the time of the server never goes
+        // back: else a recorded renewal would be new again after it. A server time is a fact about the server's clock,
+        // so the kept times count whatever device they were kept for. With no state at all nothing shows that the
+        // answer is new, so then the PC clock is asked too.
+        var before = _store.Read();
+        long floor = before is null ? long.MinValue : Math.Max(before.LastServerTime,
+            LicenceToken.Verify(before.Licence, _options.PublicKeys).Licence?.IssuedAt ?? long.MinValue);
+        bool toldTheTime = before is not null && issuedAt > floor;
+        long serverTime = Math.Max(floor, issuedAt);
         long latest = before is null || toldTheTime ? issuedAt : Math.Max(before.LatestTime, issuedAt);
-        bool written = _store.Write(new(device.DeviceId, device.DeviceToken, device.Licence, salt, issuedAt, latest));
-        // Else the PC clock is asked, but never as a time before issued_at and so never as a clock set back: a PC
-        // with a dead clock that registers is not a cheat, and the floor gives a clock in the past no time.
+        // The new token is always kept: the server has already ended the old one.
+        bool written = _store.Write(new(device.DeviceId, device.DeviceToken, device.Licence, salt, serverTime, latest));
+        // A PC clock before issued_at counts as issued_at: a PC with a dead clock that registers for the first time is
+        // not a cheat, and the floor gives a clock in the past no time. Behind a kept server time it is a clock set back.
         long now = toldTheTime ? issuedAt : Math.Max(issuedAt, PcClock());
         return Stated(new(LicenceCheckKind.NotRegistered) { ServerAnswered = true, StoreNotWritten = !written },
-            licence.Licence,
-            LicenceState.At(licence.Licence.ExpiresAt, issuedAt, issuedAt, issuedAt, now));
+            licence.Licence, LicenceState.At(licence.Licence.ExpiresAt, issuedAt, serverTime, latest, now));
     }
 
     /// <summary>The PC clock in Unix seconds. A clock that cannot be asked counts as one far in the past.</summary>

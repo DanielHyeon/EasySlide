@@ -140,6 +140,19 @@ public sealed class LicenceStoreTests : IDisposable
     }
 
     [Fact]
+    public void TheStoreOfTheProgramsReallyWaitsBetweenItsTries()
+    {
+        _store.Write(State).Should().BeTrue();
+        using var held = new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        _store.Read().Should().BeNull();
+
+        // Four waits of 20 ms. Only the lower side is asked, so a busy PC cannot fail it; a sleep may end a little early.
+        watch.ElapsedMilliseconds.Should().BeGreaterThan(50);
+    }
+
+    [Fact]
     public void AMissingFileOrBadContentIsNoStateAtOnce()
     {
         var waits = new List<TimeSpan>();

@@ -38,9 +38,7 @@ public sealed class LicenceBuiltInTests
     [Fact]
     public void TheLicenceCodeReadsNoSwitchFromOutsideTheProgram()
     {
-        string? root = AppContext.BaseDirectory;
-        while (root is not null && !File.Exists(Path.Combine(root, "Axicultus.sln"))) root = Path.GetDirectoryName(root);
-        string[] files = Directory.GetFiles(Path.Combine(root!, "Axicultus.Core", "Licensing"), "*.cs");
+        string[] files = Directory.GetFiles(TestSource.File("Axicultus.Core", "Licensing"), "*.cs");
 
         files.Should().NotBeEmpty();
         foreach (string file in files)
