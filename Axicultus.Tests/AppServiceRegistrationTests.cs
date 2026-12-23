@@ -24,9 +24,11 @@ public class AppServiceRegistrationTests
     {
         using var temp = TempSettingsFolder.Create();
         var services = new ServiceCollection();
-        App.ConfigureServices(services, new SettingsServiceOptions(temp.SettingsPath, temp.BackupRoot), Dispatcher.CurrentDispatcher);
-        using var provider = services.BuildServiceProvider();
         var profile = Path.GetDirectoryName(temp.SettingsPath)!;
+        Directory.CreateDirectory(profile);
+        // The third value is the working folder: without it the list is copied into the user's Documents folder.
+        App.ConfigureServices(services, new SettingsServiceOptions(temp.SettingsPath, temp.BackupRoot, profile), Dispatcher.CurrentDispatcher);
+        using var provider = services.BuildServiceProvider();
         const string name = "profile-check";
         Directory.CreateDirectory(Path.Combine(profile, "WorshipLists"));
         await File.WriteAllTextAsync(Path.Combine(profile, "recent-worshiplists.json"), "[\"profile-check\"]");
