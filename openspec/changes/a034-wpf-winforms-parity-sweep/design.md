@@ -12,7 +12,7 @@
 
 - `LyricsDisplayFormatter.ReadVerses`가 gfLyrics의 절, 화면, 영역 2 규칙을 한 곳에서 구현한다. 빈 줄은 화면을 나누고 공백만 있는 줄은 화면의 한 줄이다.
 - 저장된 코드는 `LiveQueueItem.Notations`에 두고 `LyricsWithChords`가 가사 줄에 붙인다. 가사 원문(`Lyrics`)은 바꾸지 않으므로 편집과 내보내기에 영향이 없다.
-- `LyricParagraphSurface`는 각 코드를 해당 글자의 왼쪽 끝에 그린다. 가사 줄이 여러 행으로 접히면 행마다 코드 행을 둔다. 코드가 있는 페이지가 넘치면 글자를 줄인다. 페이지 수는 코드 표시 여부와 무관하다.
+- `LyricParagraphSurface`는 각 코드를 해당 글자의 왼쪽 끝에 그린다. 가사 줄이 여러 행으로 접히면 행마다 코드 행을 둔다. 코드를 표시하면 줄마다 코드 행의 자리를 두고 페이지를 다시 나눈다(WinForms `gfSlides.GetOneScreen`과 같다, c680f621). 그래도 넘치는 페이지는 글자를 줄인다.
 
 ## 예배 순서
 

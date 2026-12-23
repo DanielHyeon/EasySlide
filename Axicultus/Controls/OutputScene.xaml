@@ -204,7 +204,7 @@
                     <TranslateTransform Y="{Binding BodyVerticalOffset}" />
                 </StackPanel.RenderTransform>
                 <!-- Region 1 without an outline. -->
-                <controls:LyricParagraphSurface Paragraph="{Binding PrimaryParagraph}" MinHeight="{Binding PrimaryRegionHeight}" />
+                <controls:LyricParagraphSurface Paragraph="{Binding PrimaryParagraph}" />
                 <TextBlock Text="{Binding BodyText, Converter={StaticResource LyricWordWrapping}}"
                            TextAlignment="{Binding BodyTextAlignment}"
                            TextWrapping="Wrap"

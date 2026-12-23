@@ -176,8 +176,7 @@ public partial class MainWindow
         if (dialog.ShowDialog() == true) _viewModel.ApplySelectedItemFormatDataTemplate(dialog.FormatData);
     }
 
-    private string SessionTemplatesDirectory() =>
-        Path.Combine(_services.GetRequiredService<ISettingsService>().Current.General.WorkingFolder, "Admin", "Templates", "WorshipListsTemplates");
+    private string SessionTemplatesDirectory() => _viewModel.SessionTemplatesDirectory();
 
     private async void LoadSessionTemplate_Click(object sender, RoutedEventArgs e)
     {

@@ -83,11 +83,28 @@
                     AutomationProperties.Name="휴지통 비우기" />
         </StackPanel>
 
+        <!-- Two rows: the six buttons of FrmManageItemLists do not fit one row at this window's least width. -->
         <StackPanel Grid.Row="3"
                     x:Name="ListButtons"
-                    Orientation="Horizontal"
                     HorizontalAlignment="Right"
                     Margin="0,16,0,0">
+          <StackPanel Orientation="Horizontal"
+                      HorizontalAlignment="Right"
+                      Margin="0,0,0,8">
+            <Button Click="SaveAsPraiseBook_Click"
+                    Style="{StaticResource EsButton.Secondary}"
+                    Margin="0,0,8,0"
+                    Content="{loc:Text ManageWorshipListsWindow.SaveAsPraiseBook}"
+                    ToolTip="{loc:Text ManageWorshipListsWindow.SaveAsPraiseBookTip}"
+                    AutomationProperties.Name="선택 순서 찬양집으로 저장" />
+            <Button Click="SaveAsTemplate_Click"
+                    Style="{StaticResource EsButton.Secondary}"
+                    Content="{loc:Text ManageWorshipListsWindow.SaveAsTemplate}"
+                    ToolTip="{loc:Text ManageWorshipListsWindow.SaveAsTemplateTip}"
+                    AutomationProperties.Name="선택 순서 템플릿으로 저장" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal"
+                      HorizontalAlignment="Right">
             <Button Click="Rename_Click"
                     Style="{StaticResource EsButton.Secondary}"
                     Margin="0,0,8,0"
@@ -108,6 +125,7 @@
                     Style="{StaticResource EsButton.Primary}"
                     Content="{loc:Text ManageWorshipListsWindow.Load}"
                     AutomationProperties.Name="선택 순서 불러오기" />
+          </StackPanel>
         </StackPanel>
     </Grid>
 </Window>

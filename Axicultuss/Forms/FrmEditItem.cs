@@ -189,6 +189,7 @@ namespace Axicultus;
 			LicAdminInfo2.Text = "";
 			tbLyrics1.Text = "";
 			tbLyrics2.Text = "";
+			RememberOpenedLyrics(); // a new item has no stored lyrics: the next save checks all of them
 			SongNumber.Text = "";
 			SongCapo.Text = "";
 			SongKey.Text = "";
@@ -615,6 +616,7 @@ namespace Axicultus;
 				tbLyrics1.Text = Gf.CombineLyricsAndNotations(OutText, Lyrics1SavedNotations, MainFont, NotationFont, tbWorkspace, tbTempSpace);
 				tbLyrics2.Text = Gf.CombineLyricsAndNotations(OutText2, Lyrics2SavedNotations, MainFont, NotationFont, tbWorkspace, tbTempSpace);
 				InitLoad = false;
+				RememberOpenedLyrics();
 				UpdateVersesList();
 				IgnoreChange = true;
 				Gf.FormatEditorLyrics(tbLyrics1, ref formattedLyrics1, sArray, MainFont, NotationFont, formatAll: true);

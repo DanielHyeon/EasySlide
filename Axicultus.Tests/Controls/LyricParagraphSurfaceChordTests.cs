@@ -33,6 +33,37 @@ public class LyricParagraphSurfaceChordTests
         new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Face, size, Brushes.White,
             VisualTreeHelper.GetDpi(surface).PixelsPerDip).WidthIncludingTrailingWhitespace;
 
+    // a034: FrmMain cuts a line where its point font is wider than the region and draws it with a smaller em.
+    [Fact]
+    public void ALineIsCutWhereThePointFontIsWiderThanTheRegion_AndItsRowsStayAlignedInTheWholeWidth()
+    {
+        StaHelper.RunOnSta(() =>
+        {
+            const string lyric = "주의 친절한 팔에 안기세";
+            var surface = Measured(lyric, "(0;G;0;)", TextAlignment.Center, 900);
+            double textWidth = Width(surface, lyric), width = textWidth * 1.01; // fits at the drawn em, not at a font 2.5 % larger
+
+            int Rows(double share)
+            {
+                var plain = new LyricParagraphSurface
+                {
+                    Paragraph = new LyricParagraphStyle(lyric, Face, Size, 1.2, Brushes.White, TextAlignment.Center, FlowDirection.LeftToRight,
+                        false, false, false, false, false, width, 600, [], ChordPercent) { WrapShare = share },
+                };
+                plain.Measure(new Size(width, 600));
+                return plain.Rows().Count();
+            }
+
+            Rows(1).Should().Be(1);
+            Rows(130 / (100 * 96 / 72d)).Should().Be(2, "100 points are drawn with an em of 130 pixels and cut at 133.3");
+
+            // A line that fits either way is centred in the whole width.
+            surface.Paragraph = surface.Paragraph! with { WrapShare = .975 };
+            surface.Measure(new Size(900, 600));
+            surface.PlacedChords().First().X.Should().BeApproximately((900 - textWidth) / 2, 1);
+        });
+    }
+
     [Fact]
     public void StoredChords_StartAtTheLeftEdgeOfTheirLyricCharacter()
     {

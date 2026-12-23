@@ -154,7 +154,10 @@ public class TextFileProjectionTests
             view.SecondaryParagraph!.Text.Should().Be("In the beginning");
             view.BodyFontSize.Should().Be(font);
             view.BodyContentMargin.Top.Should().Be(primaryTop);
-            (view.BodyContentMargin.Top + view.PrimaryRegionHeight + view.BodyText2Margin.Top).Should().Be(secondaryTop);
+            // Region 1 is aligned in the room up to region 2's top; region 2 follows the text a 30th of the height lower
+            // (gfDisplay.DrawOneRegion), it is not drawn at its own top.
+            (view.BodyContentMargin.Top + view.PrimaryRoom).Should().Be(secondaryTop);
+            view.BodyText2Margin.Top.Should().Be((int)(height / scale) / 30);
         });
     }
 

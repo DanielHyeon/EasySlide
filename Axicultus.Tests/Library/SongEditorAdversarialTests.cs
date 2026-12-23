@@ -171,6 +171,7 @@ public class SongEditorAdversarialTests
             SetText("tbLyrics1", pane1);
             SetText("tbLyrics2", pane2);
             Field("IgnoreChange").SetValue(_form, false);
+            _type.GetMethod("RememberOpenedLyrics", Members)!.Invoke(_form, null); // the panes are the song as stored (LoadSong)
             _type.GetMethod("UpdateVersesList", Members)!.Invoke(_form, null);
             if (!(bool)_type.GetMethod("ValidateContents", Members, Type.EmptyTypes)!.Invoke(_form, null)!)
             {
@@ -658,15 +659,17 @@ public class SongEditorAdversarialTests
         static string Cut(string value, int length) => value.Length <= length ? value : value[..length];
     }
 
-    // Every real song, opened and saved untouched: what the editor refuses, FrmEditItem refuses too, asked of
-    // the form itself. FrmEditItem refuses more: lyrics above the first heading, which the editor saves for a
-    // song that is stored like that (SongEditorLyrics.ContentProblem). The form uses the clipboard for a heading
-    // that shares its line; the text that was on the clipboard is put back.
+    // Every real song, opened and saved untouched: the editor and FrmEditItem, asked of the form itself, refuse
+    // the same songs. Both save a song that is stored with lyrics above its first heading
+    // (SongEditorLyrics.ContentProblem, LyricsEditorForm.RememberOpenedLyrics). The form uses the clipboard for a
+    // heading that shares its line; the text that was on the clipboard is put back.
     [RealSongsFact]
     public void EveryRealSong_TheEditorRefuses_IsRefusedByFrmEditItemItself()
     {
         StaHelper.RunOnSta(() =>
         {
+            // The form's labels are told from its messages by their English text.
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en");
             using var fixture = new Fixture();
             var wf = new WinForms();
             using var form = new FrmEditItemForm();
@@ -715,7 +718,7 @@ public class SongEditorAdversarialTests
             onlyForm.Write(report, "REFUSED BY FRMEDITITEM ONLY:", 60);
             WriteReport("untouched-editor-and-frmedititem.txt", report.ToString());
             Assert.Empty(onlyEditor.Keys);
-            Assert.All(onlyForm.Keys, key => Assert.StartsWith("Indicator is required for the lyrics before", key));
+            Assert.Empty(onlyForm.Keys);
         });
     }
 

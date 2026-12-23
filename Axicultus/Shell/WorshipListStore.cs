@@ -55,6 +55,11 @@ public interface IWorshipListStore
     async Task<(IReadOnlyList<LiveQueueItem> Items, string? Format)> LoadSessionAsync(string name, CancellationToken cancellationToken = default)
         => (await LoadAsync(name, cancellationToken).ConfigureAwait(false), null);
 
+    /// <summary>A saved list read to copy it elsewhere (a template, a praise book); null when there is no such list.
+    /// The list on screen is not this file: the read does not count as "read here" for a later save.</summary>
+    async Task<(IReadOnlyList<LiveQueueItem> Items, string? Format)?> ReadSessionAsync(string name, CancellationToken cancellationToken = default)
+        => await LoadSessionAsync(name, cancellationToken).ConfigureAwait(false);
+
     IReadOnlyList<string> ListNames();
 
     void Delete(string name);
@@ -188,9 +193,15 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
     // The app opens lists through LoadLegacyXmlAsync (rows rebuilt from the database and the files, as FrmMain does);
     // this reads the rows as the file names them.
     public async Task<(IReadOnlyList<LiveQueueItem> Items, string? Format)> LoadSessionAsync(string name, CancellationToken cancellationToken = default)
+        => await ReadSessionAsync(name, remember: true, cancellationToken).ConfigureAwait(false) ?? (Array.Empty<LiveQueueItem>(), null);
+
+    public Task<(IReadOnlyList<LiveQueueItem> Items, string? Format)?> ReadSessionAsync(string name, CancellationToken cancellationToken = default)
+        => ReadSessionAsync(name, remember: false, cancellationToken);
+
+    private async Task<(IReadOnlyList<LiveQueueItem> Items, string? Format)?> ReadSessionAsync(string name, bool remember, CancellationToken cancellationToken)
     {
-        var text = await LoadLegacyXmlAsync(name, cancellationToken).ConfigureAwait(false);
-        if (text is null) return (Array.Empty<LiveQueueItem>(), null);
+        var text = await ReadListTextAsync(name, remember, cancellationToken).ConfigureAwait(false);
+        if (text is null) return null;
         ServiceListDocument document;
         try { document = ServiceListDocument.Read(text); }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or System.Xml.XmlException)

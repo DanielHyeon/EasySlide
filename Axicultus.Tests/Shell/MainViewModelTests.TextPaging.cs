@@ -183,6 +183,23 @@ public partial class MainViewModelTests
     }
 
     [Fact]
+    public void Paging_ALineOfSpacesEndsATextFileParagraphOnlyWhileParagraphsAreKeptWhole_AsFrmMainDoes()
+    {
+        // gfSlides.FormatDisplayLyrics: a row of only spaces is made empty for type T with FitTextFileParagraphs alone.
+        using var temp = TempSettingsFolder.Create();
+        var settings = temp.CreateSettings();
+        using var sut = CreateSut(settings: settings, seedSampleQueue: false);
+
+        sut.AddTextFileItem("creed.txt", "첫 문단\n  \n둘째 문단\n\n셋째 문단");
+        sut.PreviewLyricsPages.Select(page => page.BodyText).Should().Equal("첫 문단", "둘째 문단", "셋째 문단");
+
+        settings.Set(AxicultusSettingKeys.FitTextFileParagraphs, false).Succeeded.Should().BeTrue();
+        sut.PreviewLyricsPages.Should().HaveCount(2, "the line of spaces is a line of the first screen now");
+        sut.PreviewLyricsPages[0].BodyText.Should().StartWith("첫 문단").And.EndWith("둘째 문단");
+        sut.PreviewLyricsPages[1].BodyText.Should().Be("셋째 문단");
+    }
+
+    [Fact]
     public void Paging_WithAutoTextOverflowOffAnInfoScreenRowKeepsOneScreenPerBlock()
     {
         using var temp = TempSettingsFolder.Create();

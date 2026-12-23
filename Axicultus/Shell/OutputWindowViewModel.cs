@@ -381,7 +381,14 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
     // The outline text block lays out with FormattedText, which lowers the text of a taller row; a TextBlock does not.
     public double BodyTextLeadIn => Controls.LyricParagraphSurface.LeadIn(BodyFontFamily as FontFamily ?? SystemFonts.MessageFontFamily, BodyFontSize, BodyLineHeight);
     private FontFamily Region2Family => BodyFont2Family as FontFamily ?? BodyFontFamily as FontFamily ?? SystemFonts.MessageFontFamily;
-    private double _lineSpacingPercent = 125, _fontScaleWidth;
+    private double _lineSpacingPercent = 125, _fontScaleWidth, _topBorder;
+
+    // The FOLDER font in whole points at the output width, as gfDisplay.DisplayFontSize gives it.
+    // LegacyPointToPixel rounded the FOLDER points to whole pixels; WinForms measures the point size itself.
+    private double FolderPoints(bool second, double scale) =>
+        (second ? _session.OverrideFontSizePx2 : _session.OverrideFontSizePx) is int px && _fontScaleWidth > 0
+            ? (int)(Math.Round(px * 72 / 96d) * scale * _fontScaleWidth / 960)
+            : (second ? BodyFont2Size : BodyFontSize) * scale * 72 / 96;
 
     // gfDisplay.DrawOneRegion: a row is (int)(MeasureString("A", font).Height * FontSpacingFactor), FontSpacingFactor =
     // FOLDER LineSpacing (region 1) or LineSpacing2 (region 2) + 0.05, the font in whole points scaled from the
@@ -390,10 +397,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
     {
         var folder = _session.SongLayout?.Fields != null ? _session.SongLayout : null;
         double spacing = folder == null ? _lineSpacingPercent / 100 : second ? folder.Decimal("LineSpacing2") ?? folder.LineSpacing : folder.LineSpacing;
-        // LegacyPointToPixel rounded the FOLDER points to whole pixels; WinForms measures the point size itself.
-        double points = (second ? _session.OverrideFontSizePx2 : _session.OverrideFontSizePx) is int px && _fontScaleWidth > 0
-            ? (int)(Math.Round(px * 72 / 96d) * scale * _fontScaleWidth / 960)
-            : (second ? BodyFont2Size : BodyFontSize) * scale * 72 / 96;
+        double points = FolderPoints(second, scale);
         // GDI knows a FOLDER face by its own name ("다음_SemiBold"), not by the WPF family it resolves to.
         string name = (second ? _session.OverrideFontName2 : null) ?? _session.OverrideFontName
             ?? (second ? Region2Family : BodyFontFamily as FontFamily ?? SystemFonts.MessageFontFamily).Source;
@@ -826,7 +830,11 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
     public Visibility PlainSecondVisibility => SecondaryParagraph == null ? BodyText2Visibility : Visibility.Collapsed;
     private int? SecondaryTop => _session.ItemDisplay?.Top2 ?? _session.SongLayout?.Integer("Vpos1");
     public bool UsesSampleParagraphs => PrimaryParagraph != null || SecondaryParagraph != null;
-    public double PrimaryRegionHeight => SecondaryTop.HasValue && PrimaryParagraph != null && SecondaryParagraph != null ? BodyTextMaxHeight : 0;
+    // gfDisplay.RenderSongRegions with both regions on the screen: the text of region 1 is aligned (top, centre, bottom)
+    // in the room above region 2's top, and region 2 starts a 30th of the screen height under that text
+    // (Axicultuss.Tests TwoRegionPlacementTests has the measured positions). 0 = no such room: the body is aligned whole.
+    public double PrimaryRoom => SecondaryTop.HasValue && PrimaryParagraph != null && SecondaryParagraph != null ? BodyTextMaxHeight : 0;
+    public double PrimaryLeadShare { get; private set; }
     public double FolderHeadingSize => _session.SongLayout is { HeadingPercent: > 0 } folder ? Math.Max(1, BodyFontSize * folder.HeadingPercent / 100) : 26;
     private int HeadingBits => _session.SongLayout is { } folder ? folder.Integer("HeadingOption") switch
     {
@@ -1166,7 +1174,9 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
             : TextFileLayout.ResolveFont(scene.LyricsMonitorFontFamily2);
         BodyFont2Size = scene.LyricsMonitorFontSize2;
         // Region1↔Region2 세로 간격(FrmMain Ind_Reg2TopUpDown) — Region2 블록 위쪽 여백으로 적용. 기본 8=기존(무회귀).
-        BodyText2Margin = new Thickness(0, SecondaryTop.HasValue ? 0 : scene.LyricsMonitorRegionGapPx, 0, 0);
+        // DrawOneRegion: region 2 under region 1 starts OutputScreen.BufferHeight / 30 below the text of region 1.
+        BodyText2Margin = new Thickness(0, !SecondaryTop.HasValue ? scene.LyricsMonitorRegionGapPx : !scene.ShowsBodyText || !scene.ShowsBodyText2 ? 0
+            : (int)(scene.Viewport.Height > 0 ? scene.Viewport.Height : GetViewportHeight(_output)) / 30, 0, 0);
         // 본문 세로 위치 오프셋(FrmMain Ind_Reg1TopUpDown) — TranslateTransform.Y 로 본문 묶음을 위(-)/아래(+)로 옮긴다. 기본 0=무이동.
         BodyVerticalOffset = _session.ItemDisplay?.Top1 != null ? 0 : scene.LyricsMonitorBodyVerticalOffset;
         BodyTextAlignment = ToTextAlignment(scene.LyricsMonitorTextAlignment);
@@ -1213,10 +1223,14 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         // 좌/우/아래는 FrmMain ShowLeftMargin/Right/Bottom 대응 — 가장자리에서 안쪽으로 들여써 잘림·치우침을 보정한다.
         // 기본값 0/0/0 이면 헤딩 유무에 따라 기존 Thickness(0,heading,0,0)/Thickness(0) 과 완전히 동일(무회귀).
         double headingTop = scene.ShowsTitleHeading ? TitleHeadingReservedHeight : 0;
-        var regionTop = !scene.ShowsBodyText && scene.ShowsBodyText2 ? SecondaryTop : _session.ItemDisplay?.Top1 ?? _session.SongLayout?.TopPercent;
+        // Region 2 alone on a screen is drawn at region 1's top (RenderSongRegions: Lyrics[1].FS_Top = Lyrics[0].FS_Top).
+        var regionTop = _session.ItemDisplay?.Top1 ?? _session.SongLayout?.TopPercent;
+        // gfDisplay.RenderSongRegions: the regions of a FOLDER layout start below a top border of 2.2 % of the height
+        // (OutputScreen.TopBorderSize), region 2 as well as region 1. A text file has it in its inset.
+        _topBorder = scene.Kind == OutputSceneKind.Live && !FitExternalText && _session.SongLayout?.Fields != null ? (int)(scene.Viewport.Height * .022) : 0;
         if (scene.Kind == OutputSceneKind.Live)
             headingTop += FitExternalText ? TextFileLayout.TopInset(scene.Viewport.Height, regionTop)
-                : scene.Viewport.Height * Math.Clamp(regionTop ?? 0, 0, 100) / 100d;
+                : scene.Viewport.Height * Math.Clamp(regionTop ?? 0, 0, 100) / 100d + _topBorder;
         BodyContentMargin = new Thickness(
             scene.LyricsMonitorBodyLeftMargin,
             headingTop,
@@ -1244,6 +1258,8 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         RebuildInterlacedLines(scene);
         PrimaryParagraph = BuildParagraph(false, bodyShown && !scene.ShowsInterlace);
         SecondaryParagraph = BuildParagraph(true, scene.ShowsBodyText2 && !scene.ShowsInterlace);
+        PrimaryLeadShare = scene.LyricsMonitorVerticalAlignment switch { LyricsVerticalAlignment.Top => 0, LyricsVerticalAlignment.Bottom => 1, _ => .5 };
+        if (PrimaryRoom > 0) BodyVerticalAlignment = VerticalAlignment.Top; // the lead-in aligns region 1; region 2 follows it
         foreach (var name in ParagraphProperties) OnPropertyChanged(name);
         OnPropertyChanged(nameof(RegionDividerVisibility));
         var panelOverlay = scene.ShowsPanelOverlay ? Visibility.Visible : Visibility.Collapsed;
@@ -1277,10 +1293,16 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
 
         else
         {
+            // The gap under region 1's text is taken from region 2's room. gfSlides.FormatText does not take it: a
+            // full region 2 under a region 1 that ends at region 2's top (bottom alignment, or a full region 1) ends
+            // that gap lower (Axicultuss.Tests TwoRegionPlacementTests.Region2KeepsItsWholeRoom). There it lands in
+            // the 3 % FrmMain keeps free under the lyrics area (1080 high: 32 px kept, 36 px gap); this body has no
+            // such reserve and would cut the last row. With the gap taken, region 2's room is that of FrmMain within
+            // 4 px at 1080 (481 and 485).
             var regionGap = BodyText2Margin.Top;
             var availableTextHeight = Math.Max(0, maxHeight - regionGap);
             BodyTextMaxHeight = !scene.ShowsBodyText ? 0 : SecondaryTop is int split
-                ? Math.Clamp(viewportHeight * split / 100.0 - headingTop, 0, availableTextHeight) : availableTextHeight * .67;
+                ? Math.Clamp(viewportHeight * split / 100.0 + _topBorder - headingTop, 0, availableTextHeight) : availableTextHeight * .67;
             BodyText2MaxHeight = Math.Max(0, availableTextHeight - BodyTextMaxHeight);
         }
         OnPropertyChanged(nameof(RegionDividerVisibility));
@@ -1293,7 +1315,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
     private static readonly string[] ParagraphProperties = [nameof(PrimaryParagraph), nameof(SecondaryParagraph),
         nameof(StageParagraph), nameof(StageParagraph2), nameof(StageBackground), nameof(StageForeground), nameof(StageHighlight),
         nameof(PlainBodyVisibility), nameof(PlainOutlineVisibility), nameof(PlainSecondVisibility),
-        nameof(PrimaryRegionHeight), nameof(UsesSampleParagraphs), nameof(BodyLineHeight2), nameof(BodyTextLeadIn), nameof(FolderHeadingSize), nameof(FolderHeadingWeight), nameof(FolderHeadingStyle), nameof(FolderHeadingDecorations)];
+        nameof(PrimaryRoom), nameof(PrimaryLeadShare), nameof(UsesSampleParagraphs), nameof(BodyLineHeight2), nameof(BodyTextLeadIn), nameof(FolderHeadingSize), nameof(FolderHeadingWeight), nameof(FolderHeadingStyle), nameof(FolderHeadingDecorations)];
 
     private void ApplyFolderTypography()
     {
@@ -1329,17 +1351,29 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         var face = new Typeface(family, second ? BodyFont2Style : BodyFontStyle, second ? BodyFont2Weight : BodyFontWeight, FontStretches.Normal);
         int flags = second ? folder?.Integer("BIU1") ?? 0 : folder?.FontStyleBits ?? 0;
         double scale = second ? 1 : Math.Min(1, _session.BodyFontScale), size = (second ? BodyFont2Size : BodyFontSize) * scale;
+        // gfDisplay.OutputOneLineToScreen draws a FOLDER font of n points with an em of (int)(n * 1.3) pixels, not the
+        // n * 96 / 72 of a point: 50 points at a width of 2048 are 106 points and 137 pixels, not 143.
+        // The line is still cut where the point font is wider than the region (LyricParagraphStyle.WrapShare).
+        double wrapShare = 1;
+        if (!FitExternalText && _fontScaleWidth > 0 && folder?.Fields != null)
+        {
+            int points = (int)FolderPoints(second, scale);
+            size = Math.Max(1, (int)(points * 1.3));
+            if (points > 0) wrapShare = Math.Min(1, size / (points * 96 / 72d));
+        }
         double leading = FitExternalText ? second ? folder?.Decimal("LineSpacing2") ?? BodyLineHeight / BodyFontSize : BodyLineHeight / BodyFontSize
             : RowHeight(second, scale) / Math.Max(1, size);
         return new(text, face, size, leading, second ? SceneForegroundBrush2 : SceneForegroundBrush,
             second ? BodyText2Alignment : BodyTextAlignment, (flags & 64) != 0 ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             (second ? BodyText2Decorations : BodyTextDecorations) != null, !second && BodyHasOutline, BodyHasShadow,
             Options.HangingIndent, Options.LargestFont, BodyMaxWidth, second ? BodyText2MaxHeight : BodyTextMaxHeight, notes, Options.NotationPercent,
-            // The pages are cut without the chord rows (SongPageLayout.Paginate), so a full page with chords is
-            // drawn smaller instead of losing its last lines. FrmMain cuts more screens (gfLyrics.GetOneScreen).
+            // With the chords shown the pages are cut with room for a chord row on every line, as FrmMain cuts them
+            // (SongPageLayout.Paginate, gfSlides.GetOneScreen). A page with chords is still drawn smaller where WPF
+            // wraps it into more rows than it was cut for, instead of losing its last lines.
             // A page cut with a reduced font is drawn with that font (FrmLaunchShow), and never clipped; region 2 of a
             // flowed Bible page is drawn as large as fits.
-            ShrinkToFit: FitExternalText || notes.Length > 0 || (second ? _session.ShrinkBody2 : _session.BodyFontScale < 1 || _session.ShrinkBody), UseSlideFontMetrics: FitExternalText && folder?.Fields != null);
+            ShrinkToFit: FitExternalText || notes.Length > 0 || (second ? _session.ShrinkBody2 : _session.BodyFontScale < 1 || _session.ShrinkBody), UseSlideFontMetrics: FitExternalText && folder?.Fields != null)
+            { WrapShare = wrapShare };
     }
 
     private void RebuildInterlacedLines(OutputSceneSnapshot scene)

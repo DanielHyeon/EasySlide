@@ -70,13 +70,58 @@ public class LyricRowHeightTests
         }
     }
 
+    [Theory]
+    [InlineData(50, 2048, 137)]
+    [InlineData(50, 1920, 130)]
+    [InlineData(36, 1920, 93)]
+    public void FolderLayout_TheLettersHaveTheWinFormsSize(int points, int width, int em)
+    {
+        // gfDisplay.DisplayFontSize: whole points at the output width; OutputOneLineToScreen: (int)(points * 1.3) pixels.
+        StaHelper.RunOnSta(() =>
+        {
+            var view = Show(new LiveQueueItem("song:1", "t", LiveItemKinds.Song)
+            {
+                Lyrics = "[1]\nAmazing grace\n[region 2]\n놀라운 은혜", SongLayout = Folder("Malgun Gothic", points, 1.0, region2Top: 50),
+            }, width, width * 9 / 16);
+
+            view.PrimaryParagraph!.Size.Should().Be(em);
+            view.SecondaryParagraph!.Size.Should().Be(em);
+            // The row keeps its WinForms height whatever the size of the letters.
+            (view.PrimaryParagraph.Size * view.PrimaryParagraph.Leading).Should().BeApproximately(WinFormsRow("Malgun Gothic", OutputPoints(points, width), 1.0), .01);
+        });
+    }
+
+    [Fact]
+    public void FolderLayout_TheRegionsStartBelowTheWinFormsTopBorder()
+    {
+        // gfSlides.FormatText: FS_Top = height * top / 100; RenderSongRegions adds TopBorderSize = (int)(height * 0.022).
+        StaHelper.RunOnSta(() =>
+        {
+            var layout = Folder("Malgun Gothic", 36, 1.0, region2Top: 50) with { TopPercent = 10 };
+            var view = Show(new LiveQueueItem("song:1", "t", LiveItemKinds.Song)
+            {
+                Lyrics = "[1]\nAmazing grace\n[region 2]\n놀라운 은혜", SongLayout = layout,
+            }, 1920, 1080);
+
+            view.BodyContentMargin.Top.Should().Be(108 + 23);
+            // The room region 1's text is aligned in ends the same border below region 2's top; region 2 is drawn a 30th
+            // of the height under the text (Axicultuss.Tests TwoRegionPlacementTests; the laid-out places are in
+            // OutputSceneSizeTests).
+            view.PrimaryRoom.Should().Be(540 - 108);
+            view.BodyText2Margin.Top.Should().Be(1080 / 30);
+            view.BodyVerticalAlignment.Should().Be(VerticalAlignment.Top);
+        });
+    }
+
     public static TheoryData<string, int, double, int, int> Cases()
     {
         var data = new TheoryData<string, int, double, int, int>();
         foreach (var font in new[] { "Malgun Gothic", "Arial" })
             foreach (int points in new[] { 20, 36, 50 })
                 foreach (double spacing in new[] { 1.0, 1.2 })
-                    foreach (var (width, height) in new[] { (1920, 1080), (2048, 1152) })
+                    // A row depends on the width alone. The heights leave room for four rows of 50 points under the
+                    // WinForms top border: at 16:9 they are 3 pixels too high and are drawn a step smaller, as in FrmMain.
+                    foreach (var (width, height) in new[] { (1920, 1200), (2048, 1280) })
                         data.Add(font, points, spacing, width, height);
         return data;
     }

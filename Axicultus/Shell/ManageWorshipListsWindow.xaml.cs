@@ -1,6 +1,9 @@
+using System;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Windows;
+using Axicultus.Wpf.Library;
 using Axicultus.Wpf.Localization;
 
 namespace Axicultus.Wpf.Shell;
@@ -10,11 +13,13 @@ namespace Axicultus.Wpf.Shell;
 public partial class ManageWorshipListsWindow : Window
 {
     private readonly MainViewModel _viewModel;
+    private readonly IPraiseBookStore _praiseBooks;
 
-    public ManageWorshipListsWindow(MainViewModel viewModel)
+    public ManageWorshipListsWindow(MainViewModel viewModel, IPraiseBookStore praiseBooks)
     {
         InitializeComponent();
         _viewModel = viewModel;
+        _praiseBooks = praiseBooks;
         DataContext = this;
         RefreshSavedLists();
     }
@@ -175,4 +180,76 @@ public partial class ManageWorshipListsWindow : Window
             RefreshSavedLists();
         }
     }
+
+    private string? SelectedListOrNotice()
+    {
+        if (SavedListBox.SelectedItem is string name) return name;
+        MessageBox.Show(this, UiText.Get("ManageWorshipListsWindow", "SelectList"), Title, MessageBoxButton.OK, MessageBoxImage.Information);
+        return null;
+    }
+
+    private bool Replace(string key, string name) =>
+        MessageBox.Show(this, UiText.Format("ManageWorshipListsWindow", key, name), Title,
+            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+
+    /// <summary>The praise books this window wrote: the main window's praise book tab reads them again.</summary>
+    public System.Collections.Generic.List<string> SavedPraiseBooks { get; } = [];
+
+    // A praise book is being written: the window, its buttons off, stays open (the title bar's close button too)
+    // until the book is in SavedPraiseBooks, which the main window reads when this window has closed.
+    private bool _copying;
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (_copying) e.Cancel = true;
+        base.OnClosing(e);
+    }
+
+    // FrmManageItemLists.SaveToBtn_Click (FrmUpdateFileName CopyToPraiseBook): a name, a question before a book is replaced.
+    private async void SaveAsPraiseBook_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedListOrNotice() is not { } name) return;
+        var dialog = new NameEntryWindow(new NameEntryViewModel(
+            UiText.Get("ManageWorshipListsWindow", "PraiseBookTitle"),
+            UiText.Format("ManageWorshipListsWindow", "PraiseBookPrompt", name), name, [])) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        var book = dialog.EnteredName;
+        try
+        {
+            if (_praiseBooks.ListNames().Contains(book, StringComparer.OrdinalIgnoreCase) && !Replace("PraiseBookExists", book)) return;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _viewModel.StatusText = ex.Message; // the working folder cannot be reached
+            ShowResult();
+            return;
+        }
+
+        _copying = true;
+        IsEnabled = false; // no second copy, load or merge while this one runs
+        try
+        {
+            if (await _viewModel.SaveWorshipListAsPraiseBookAsync(name, book, _praiseBooks)) SavedPraiseBooks.Add(book);
+        }
+        finally
+        {
+            _copying = false;
+            IsEnabled = true;
+        }
+
+        ShowResult();
+    }
+
+    // FrmManageItemLists.SaveTemplateBtn_Click: the template gets the list's name, a question before one is replaced.
+    private async void SaveAsTemplate_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedListOrNotice() is not { } name) return;
+        var path = Path.Combine(_viewModel.SessionTemplatesDirectory(), name + ".est");
+        if (File.Exists(path) && !Replace("TemplateExists", name)) return;
+        await _viewModel.SaveWorshipListAsTemplateAsync(name, path);
+        ShowResult();
+    }
+
+    // The main window's status line is behind this dialog: the result is said here.
+    private void ShowResult() => MessageBox.Show(this, _viewModel.StatusText, Title, MessageBoxButton.OK, MessageBoxImage.Information);
 }

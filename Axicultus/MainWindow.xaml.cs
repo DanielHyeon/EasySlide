@@ -4904,12 +4904,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OpenManageWorshipLists_Click(object sender, RoutedEventArgs e)
+    private async void OpenManageWorshipLists_Click(object sender, RoutedEventArgs e)
     {
         if (DataContext is MainViewModel viewModel)
         {
-            var window = new ManageWorshipListsWindow(viewModel) { Owner = this };
+            var window = new ManageWorshipListsWindow(viewModel, _services.GetRequiredService<IPraiseBookStore>()) { Owner = this };
             window.ShowDialog();
+            if (_inlinePraiseBook is not null) await _inlinePraiseBook.ShowBooksSavedElsewhereAsync(window.SavedPraiseBooks);
         }
     }
 

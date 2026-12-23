@@ -3627,6 +3627,124 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>The folder both apps keep session templates in (Axicultuss Gf.Paths.WorshipTemplatesDir).</summary>
+    public string SessionTemplatesDirectory() =>
+        Path.Combine(_settings.Current.General.WorkingFolder, "Admin", "Templates", "WorshipListsTemplates");
+
+    /// <summary>
+    /// FrmManageItemLists.SaveTemplateBtn_Click: the look of a saved list becomes a session template. Axicultuss copies
+    /// the list file whole; here only its format is written, in the XML form the template loaders of both apps read.
+    /// False when the list cannot be read or the file cannot be written (the reason is the status text).
+    /// </summary>
+    public async Task<bool> SaveWorshipListAsTemplateAsync(string name, string filePath)
+    {
+        try
+        {
+            // FrmManageItemLists.SaveTemplateBtn_Click: a list that is gone makes no template.
+            if (await ReadListToCopyAsync(name).ConfigureAwait(true) is not { } list) return false;
+            // The look of the open list is the one on screen, as the menu's "Save session template" saves it: the list
+            // file gets it only with the next save of the list.
+            var format = string.Equals(name, CurrentWorshipListName, StringComparison.OrdinalIgnoreCase) ? GetSessionFormat() : list.Format;
+            // A template without a format cannot be loaded (IndividualFormatTemplateFile.LoadFormatData).
+            if (string.IsNullOrWhiteSpace(format))
+            {
+                StatusText = UiText.Format("MainViewModel", "ListHasNoFormat", name);
+                return false;
+            }
+
+            IndividualFormatTemplateFile.SaveFormatData(filePath, format);
+            StatusText = UiText.Format("MainWindow", "SessionTemplateSaved", Path.GetFileName(filePath));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            StatusText = ex.Message;
+            return false;
+        }
+    }
+
+    // A saved list read to copy it; null, with the reason in the status text, when there is nothing to copy. The open
+    // list is copied as it is on screen: an edit whose save is still on its way goes to the file first.
+    private async Task<(IReadOnlyList<LiveQueueItem> Items, string? Format)?> ReadListToCopyAsync(string name)
+    {
+        if (string.Equals(name, CurrentWorshipListName, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!await SavePendingWorshipListChangesAsync().ConfigureAwait(true)) return null;
+            // Another program had changed the file: the list on screen was saved as a copy under another name, and
+            // the status text says so. The file under this name is the other program's list, not the one chosen.
+            if (!string.Equals(name, CurrentWorshipListName, StringComparison.OrdinalIgnoreCase)) return null;
+        }
+
+        var list = await _worshipLists.ReadSessionAsync(name).ConfigureAwait(true);
+        if (list is null) StatusText = UiText.Format("MainViewModel", "ListNotFound", name);
+        return list;
+    }
+
+    /// <summary>
+    /// FrmManageItemLists.SaveToBtn_Click: a saved list becomes a praise book. Axicultuss copies the list file whole; a
+    /// praise book here holds songs only, so the list's songs go into the book in the list's order, with the title and
+    /// the number the database has now: a song the database does not have now (deleted, or another song under the id)
+    /// gets no entry, and nothing is saved while the database cannot be read. False when nothing was saved (the reason
+    /// is the status text).
+    /// </summary>
+    public async Task<bool> SaveWorshipListAsPraiseBookAsync(string name, string bookName, IPraiseBookStore books)
+    {
+        ArgumentNullException.ThrowIfNull(books);
+        try
+        {
+            if (await ReadListToCopyAsync(name).ConfigureAwait(true) is not { } list) return false;
+            var items = await RefreshSongsFromDatabaseAsync(list.Items).ConfigureAwait(true);
+            if (_songDatabaseError is not null)
+            {
+                StatusText = _songDatabaseError;
+                return false;
+            }
+
+            var songs = new List<PraiseBookIndexEntry>();
+            var leftOut = 0;
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (!LiveItemKindMatcher.IsSong(items[i].Kind) || !TryGetSongDatabaseId(items[i], out var songId)) continue;
+                // RefreshSongsFromDatabaseAsync hands a row back as it is when the database has no such song (or no
+                // database is found). A row is the song the database has under its id, as when the list is opened
+                // (BuildEswQueueItemAsync): a check of the title would drop every song renamed in the library.
+                if (ReferenceEquals(items[i], list.Items[i])) leftOut++;
+                else songs.Add(new PraiseBookIndexEntry(items[i].Title, items[i].SongNumber, songId));
+            }
+
+            if (songs.Count == 0)
+            {
+                StatusText = leftOut > 0 ? UiText.Format("MainViewModel", "ListSongsNotInDatabase", name, leftOut)
+                    : UiText.Format("MainViewModel", "ListHasNoSongs", name);
+                return false;
+            }
+
+            string saved;
+            try
+            {
+                await books.SaveAsync(bookName, songs).ConfigureAwait(true);
+                saved = UiText.Format("PraiseBookIndexWindow", "Saved", bookName, songs.Count);
+            }
+            catch (Axicultus.Module.ServiceListChangedException)
+            {
+                // Axicultuss changed the book after the praise book tab read it: this one goes beside it, as when the
+                // tab saves (PraiseBookIndexViewModel.SaveAsAsync).
+                var names = books.ListNames().ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var copy = WorshipListStore.FreeCopyName(bookName.Trim(), names.Contains);
+                await books.SaveAsync(copy, songs).ConfigureAwait(true);
+                saved = UiText.Format("PraiseBookIndexWindow", "SavedAsCopy", bookName, copy);
+            }
+
+            StatusText = saved + (leftOut > 0 ? " " + UiText.Format("MainViewModel", "PraiseBookSongsLeftOut", leftOut) : "");
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            StatusText = ex.Message;
+            return false;
+        }
+    }
+
     /// <summary>
     /// 레거시 .esw(Axicultus v3.2) 파서 결과를 현재 예배 순서로 가져온다(대체) — 레거시 예배 순서 구조 복원.
     /// 최선 노력(best-effort): 항목 순서·제목·종류는 복원하고, 곡(D)은 라이브러리에 같은 곡이 있으면 가사까지 채운다.
@@ -4949,7 +5067,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RebuildOutputLyricsPages();
     }
 
-    private (string? Lyrics, string? Sequence, TextFileLayout? Layout, bool TextFile, IReadOnlyList<string> Pages)? _textFilePages;
+    private (string? Lyrics, string? Sequence, TextFileLayout? Layout, bool TextFile, bool Fit, IReadOnlyList<string> Pages)? _textFilePages;
 
     private IReadOnlyList<string> GetTextFilePages(LiveQueueItem item)
     {
@@ -4987,13 +5105,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             double advance = folder is null ? size * lineSpacing : TextFileLayout.LineAdvance(family, size, lineSpacing);
             layout = new(width - left - right, height - top - bottom, family, size, advance);
         }
-        if (_textFilePages is { } cached && cached.Lyrics == item.Lyrics && cached.Sequence == item.Sequence && cached.Layout == layout && cached.TextFile == textFile)
+        bool fit = options.FitTextFileParagraphs;
+        if (_textFilePages is { } cached && cached.Lyrics == item.Lyrics && cached.Sequence == item.Sequence && cached.Layout == layout && cached.TextFile == textFile && cached.Fit == fit)
             return cached.Pages;
         // An info screen is free text: its » is a character, not a chord marker.
-        var pages = textFile ? TextFilePagination.Create(item.Lyrics, item.Sequence, layout)
+        var pages = textFile ? TextFilePagination.Create(item.Lyrics, item.Sequence, layout, spacesEndAParagraph: fit)
             : [.. TextFilePagination.Create(LyricsDisplayFormatter.GuardLiteralNotation(item.Lyrics), item.Sequence, layout)
                 .Select(LyricsDisplayFormatter.UnguardLiteralNotation)];
-        _textFilePages = (item.Lyrics, item.Sequence, layout, textFile, pages);
+        _textFilePages = (item.Lyrics, item.Sequence, layout, textFile, fit, pages);
         return pages;
     }
 

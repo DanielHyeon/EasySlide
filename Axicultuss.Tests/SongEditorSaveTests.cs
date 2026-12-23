@@ -120,6 +120,54 @@ public class SongEditorSaveTests
         });
     }
 
+    // a034: FrmEditItem refused 15 real songs that are stored with lyrics above their first heading; the WPF editor
+    // saves them. Lyrics newly put above the first heading are still refused, and so is a verse heading newly put
+    // under lyrics that stood above the chorus alone (no heading is asked for above a chorus alone).
+    [Fact]
+    public void ASongStoredWithLyricsAboveItsFirstHeadingIsSaved_NewSuchLyricsAreRefused()
+    {
+        OnSta(() =>
+        {
+            const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+            Gf.InitializeVerseHeadings();
+            string chorus = Gf.VerseSymbol[0];
+            foreach (var (stored, edited, storedSo) in new[]
+            {
+                ("[1]\nhow sweet\n[2]\nthat saved", "Amazing grace, edited\n[1]\nhow sweet\n[2]\nthat saved", false),
+                ("Amazing grace\n[1]\nhow sweet\n[2]\nthat saved", "Amazing grace, edited\n[1]\nhow sweet\n[2]\nthat saved", true),
+                ($"intro words\n{chorus}\nla la", $"intro words\n{chorus}\nla la\n[1]\na verse", false),
+            })
+            {
+                using var editor = new FrmEditItem();
+                using var font = new Font("Arial", 12);
+                FieldInfo Field(string name) => typeof(FrmEditItem).GetField(name, members);
+                Field("MainFont").SetValue(editor, font);
+                Field("NotationFont").SetValue(editor, font);
+                Field("sArray").SetValue(editor, Gf.SymbolsString.Split(','));
+                ((TextBox)Field("SongTitle").GetValue(editor)).Text = "Title";
+                var pane = (RichTextBox)Field("tbLyrics1").GetValue(editor);
+                pane.Text = stored;
+                typeof(FrmEditItem).GetMethod("RememberOpenedLyrics", members).Invoke(editor, null);
+                pane.Text = edited;
+                Field("InitLoad").SetValue(editor, false); // (the form's Load in the app)
+                typeof(FrmEditItem).GetMethod("UpdateVersesList", members).Invoke(editor, null); // (the text-changed handler in the app)
+
+                bool saved = (bool)typeof(FrmEditItem).GetMethod("ValidateAllDetails", members).Invoke(editor, null);
+                Assert.True(storedSo == saved, $"stored so {storedSo}, saved {saved}: '{((Label)Field("LabeltbLyrics").GetValue(editor)).Text}' / {pane.Text.Replace("\n", "|")}");
+
+                // A new item after it (NewItem): what the song before was stored like does not count.
+                var folders = (ComboBox)Field("SongFolder").GetValue(editor);
+                if (folders.Items.Count == 0) folders.Items.Add("Folder"); // (the form's Load fills it in the app)
+                folders.SelectedIndex = 0;
+                typeof(FrmEditItem).GetMethod("ResetAll", members).Invoke(editor, null);
+                ((TextBox)Field("SongTitle").GetValue(editor)).Text = "New";
+                pane.Text = "intro\n[1]\nverse";
+                typeof(FrmEditItem).GetMethod("UpdateVersesList", members).Invoke(editor, null);
+                Assert.False((bool)typeof(FrmEditItem).GetMethod("ValidateAllDetails", members).Invoke(editor, null), $"new item after a song stored so {storedSo}");
+            }
+        });
+    }
+
     // FrmSmartMerge.Start_Merge for one pair of songs: both looked up, then merged.
     [Fact]
     public void ASmartMergeKeepsTheChordsOfBothSongs()

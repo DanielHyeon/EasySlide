@@ -14,7 +14,9 @@
                         <ControlTemplate TargetType="ContentControl">
                             <StackPanel>
                                 <StackPanel.RenderTransform><TranslateTransform Y="{Binding BodyVerticalOffset}" /></StackPanel.RenderTransform>
-                                <controls:LyricParagraphSurface Paragraph="{Binding PrimaryParagraph}" MinHeight="{Binding PrimaryRegionHeight}" />
+                                <controls:LeadIn Room="{Binding PrimaryRoom}" Share="{Binding PrimaryLeadShare}">
+                                    <controls:LyricParagraphSurface Paragraph="{Binding PrimaryParagraph}" />
+                                </controls:LeadIn>
                                 <controls:LyricParagraphSurface Paragraph="{Binding SecondaryParagraph}">
                                     <controls:LyricParagraphSurface.Style>
                                         <Style TargetType="controls:LyricParagraphSurface">

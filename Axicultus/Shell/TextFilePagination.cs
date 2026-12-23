@@ -49,10 +49,12 @@ internal sealed record TextFileLayout(double Width, double Height, string FontFa
 
 internal static class TextFilePagination
 {
-    internal static IReadOnlyList<string> Create(string? lyrics, string? sequence, TextFileLayout? layout)
+    /// <param name="spacesEndAParagraph">A line of spaces ends a paragraph. FrmMain does this to a text file only while
+    /// its paragraphs are kept whole (gfSlides.FormatDisplayLyrics: type T with FitTextFileParagraphs); otherwise such a
+    /// line is a line of the screen, as in a song.</param>
+    internal static IReadOnlyList<string> Create(string? lyrics, string? sequence, TextFileLayout? layout, bool spacesEndAParagraph = true)
     {
-        // A line of spaces ends a paragraph of a text file, as it did before such a line became a line of a song screen.
-        var paragraphs = LyricsDisplayFormatter.ToVersePages(LyricsDisplayFormatter.EmptyBlankLines(lyrics), sequence);
+        var paragraphs = LyricsDisplayFormatter.ToVersePages(spacesEndAParagraph ? LyricsDisplayFormatter.EmptyBlankLines(lyrics) : lyrics, sequence);
         if (layout is null) return paragraphs;
 
         List<string> pages = [];
