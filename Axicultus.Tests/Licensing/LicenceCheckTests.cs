@@ -1,0 +1,692 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using Axicultus.Licensing;
+using FluentAssertions;
+using Xunit;
+
+namespace Axicultus.Wpf.Tests.Licensing;
+
+/// <summary>
+/// The check of a program start and the registration, against the loopback stand-in. The licences are signed here
+/// with the fixed test key of the service; the hardware is made up and passed in, so no real PC is read.
+/// </summary>
+public sealed class LicenceCheckTests : IAsyncLifetime
+{
+    private const long Day = 86_400;
+    private const long Issued = 1_800_000_000;
+    private const long Expires = Issued + 21 * Day;
+    private const string Salt = "salt-of-the-church-for-tests";
+    private const string DeviceToken = "device-token-1";
+    private const string SessionToken = "session-token-1";
+    private const string Password = "a long password of a member";
+
+    private const string RawSerial = "mb-1234567890";
+    private const string RawDisk = "s6abc123def4567";
+    private const string RawGuid = "6f9619ff-8b86-d011-b42d-00c04fc964ff";
+    private const string RawUuidHex = "00112233445566778899AABBCCDDEEFF";
+
+    private readonly TempFolder _folder = new();
+    private readonly HttpClient _http = new();
+    private StandInServer _server = null!;
+    private LicenceStore _store = null!;
+    private long _pcClock = Issued;
+
+    public async Task InitializeAsync()
+    {
+        _server = await StandInServer.StartAsync();
+        _store = new LicenceStore(_folder.Path);
+    }
+
+    public async Task DisposeAsync()
+    {
+        try { NoRawValueWasSent(); }
+        finally
+        {
+            _http.Dispose();
+            await _server.DisposeAsync();
+            _folder.Dispose();
+        }
+    }
+
+    // ---- what the tests are made of ----
+
+    private static HardwareReads Reads(string? disk = RawDisk, string? guid = RawGuid, string serial = RawSerial) => new()
+    {
+        SmbiosTable = Smbios.Table(Smbios.Bios(), Smbios.SystemOf(Convert.FromHexString(RawUuidHex)),
+            Smbios.BoardOf(serial), Smbios.End()),
+        DiskSerial = disk,
+        MachineGuid = guid,
+        OnboardNetworkAddresses = [[0x00, 0x11, 0x22, 0x33, 0x44, 0x55]],
+    };
+
+    private static IReadOnlyList<string> HashesOf(HardwareReads reads) => HardwareIdentity.From(reads, Salt).Hashes;
+
+    private static readonly IReadOnlyList<string> ThisPc = HashesOf(Reads());
+
+    private static readonly IReadOnlyList<string> AnotherPc =
+        HashesOf(Reads("another-disk-777", "11111111-2222-3333-4444-555555555555", "another-board-9"));
+
+    private static string LicenceOf(long issued, long expires, IEnumerable<string>? hardware = null,
+        string device = TestLicences.Device, byte keyValue = 7, string keyId = TestLicences.KeyId,
+        string plan = "standard", int version = 1) =>
+        TestLicences.Sign(TestLicences.Payload(hardware ?? ThisPc, issued, expires, device, keyId, plan, version), keyValue);
+
+    private LicenceCheck Check(Uri? server = null, TimeSpan? limit = null) =>
+        new(new LicenceCheckOptions(server ?? _server.Address, TestLicences.Keys) { TimeLimit = limit ?? TimeSpan.FromSeconds(10) },
+            _store, _http, () => DateTimeOffset.FromUnixTimeSeconds(_pcClock));
+
+    /// <summary>
+    /// A PC that never reaches the server: nothing listens at the address. The limit is short because Windows
+    /// takes about two seconds to report a refused connection; AClosedPortIsAnOfflineStart waits for that report.
+    /// </summary>
+    private LicenceCheck Offline() => Check(StandInServer.ClosedAddress(), TimeSpan.FromMilliseconds(300));
+
+    private LicenceStoreState Keeps(string? licence = null, long? lastServerTime = null, long? latestTime = null)
+    {
+        var state = new LicenceStoreState(TestLicences.Device, DeviceToken, licence ?? LicenceOf(Issued, Expires), Salt,
+            lastServerTime ?? Issued, latestTime ?? lastServerTime ?? Issued);
+        _store.Write(state).Should().BeTrue();
+        return state;
+    }
+
+    private void RenewalGives(string licence) => _server.Answer = _ => new StandInServer.Reply(200,
+        $$"""{"licence":"{{licence}}","server_time":1,"expires_at":2}""");
+
+    private void ServerRefuses(int status, string code) =>
+        _server.Answer = _ => new StandInServer.Reply(status, $$"""{"error":"{{code}}"}""");
+
+    /// <summary>The service's two calls of a registration: the licence holds the hashes that were sent.</summary>
+    private void ServerRegisters(long serverTime, Func<IReadOnlyList<string>, string>? licence = null,
+        string deviceToken = "device-token-new") => _server.Answer = seen =>
+    {
+        if (seen.Path == "/v1/sessions")
+            return new(200, $$"""{"token":"{{SessionToken}}","expires_at":"2027-02-14T08:00:00.000000Z","member_id":"m","church_id":"{{TestLicences.Church}}","role":"broadcast","hardware_salt":"{{Salt}}"}""");
+        if (seen.Path != "/v1/devices") return new(404, """{"error":"not_found"}""");
+        var sent = JsonNode.Parse(seen.Body)!["hardware"]!.AsArray().Select(hash => (string)hash!).ToList();
+        string signed = licence?.Invoke(sent) ?? LicenceOf(serverTime, serverTime + 21 * Day, sent);
+        return new(201, $$"""{"device_id":"{{TestLicences.Device}}","device_token":"{{deviceToken}}","licence":"{{signed}}","server_time":{{serverTime}},"expires_at":{{serverTime + 21 * Day}}}""");
+    };
+
+    private void NoRawValueWasSent()
+    {
+        foreach (var seen in _server.Requests)
+        {
+            foreach (string raw in new[] { RawSerial, RawDisk, RawGuid, RawUuidHex, "001122334455", "6f9619ff" })
+                seen.Body.Should().NotContainEquivalentOf(raw, "only hashes leave the PC");
+            if (JsonNode.Parse(seen.Body)!["hardware"] is JsonArray hardware)
+                hardware.Select(hash => (string)hash!).Should().HaveCount(3)
+                    .And.OnlyContain(hash => hash.Length == 64 && hash.All(Uri.IsHexDigit));
+        }
+    }
+
+    // ---- no state, unreadable hardware ----
+
+    [Fact]
+    public async Task APcWithoutStateIsNotRegisteredAndTheServerIsNotAsked()
+    {
+        var result = await Check().RunAsync(Reads());
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.NotRegistered));
+        _server.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task UnreadableHardwareSendsNothing()
+    {
+        Keeps();
+        RenewalGives(LicenceOf(Issued, Expires));
+
+        var noDisk = await Check().RunAsync(Reads(disk: null));
+        var noGuid = await Check().RunAsync(Reads(guid: "not a guid"));
+        var nothing = await Check().RunAsync(null);
+        var register = await Check().RegisterAsync(Reads(disk: "0000000000"), "booth@example.org", Password, "Booth PC");
+
+        noDisk.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.HardwareUnreadable) { UnreadableKinds = ["disk"] });
+        noGuid.Kind.Should().Be(LicenceCheckKind.HardwareUnreadable);
+        noGuid.UnreadableKinds.Should().Equal("os");
+        nothing.UnreadableKinds.Should().Equal("board", "disk", "os");
+        register.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.HardwareUnreadable) { UnreadableKinds = ["disk"] });
+        _server.Requests.Should().BeEmpty("fewer than three values are never sent, and no stand-in value is made");
+    }
+
+    [Fact]
+    public async Task UnreadableHardwareIsSaidBeforeNotRegistered()
+    {
+        var result = await Check().RunAsync(Reads(disk: null));
+
+        result.Kind.Should().Be(LicenceCheckKind.HardwareUnreadable);
+    }
+
+    // ---- registration ----
+
+    [Fact]
+    public async Task FirstRegistration_SignsInRegistersAndKeepsTheState()
+    {
+        long serverTime = Issued + 3 * Day;
+        ServerRegisters(serverTime);
+        _pcClock = Issued - 1000 * Day; // a wrong PC clock: the server's time decides
+
+        var result = await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid)
+        {
+            DaysLeft = 21, Plan = "standard", ServerAnswered = true,
+        });
+
+        var requests = _server.Requests.ToList();
+        requests.Select(seen => seen.Path).Should().Equal("/v1/sessions", "/v1/devices");
+        requests[0].Authorization.Should().BeNull();
+        requests[1].Authorization.Should().Be("Bearer " + SessionToken);
+        var body = JsonNode.Parse(requests[1].Body)!;
+        ((string)body["name"]!).Should().Be("Booth PC");
+        body["hardware"]!.AsArray().Select(hash => (string)hash!).Should().Equal(ThisPc);
+        NoRawValueWasSent();
+
+        var kept = _store.Read()!;
+        kept.DeviceId.Should().Be(TestLicences.Device);
+        kept.DeviceToken.Should().Be("device-token-new");
+        kept.HardwareSalt.Should().Be(Salt);
+        kept.LastServerTime.Should().Be(serverTime);
+        kept.LatestTime.Should().Be(serverTime);
+        LicenceToken.Verify(kept.Licence, TestLicences.Keys).Licence!.IssuedAt.Should().Be(serverTime);
+
+        // The session token, the password and the address are used and dropped.
+        string file = File.ReadAllText(Path.Combine(_folder.Path, LicenceStore.FileName));
+        file.Should().NotContain(SessionToken).And.NotContain(Password).And.NotContain("booth@example.org");
+    }
+
+    [Fact]
+    public async Task AfterTheRegistrationTheNextStartRenewsWithTheDeviceToken()
+    {
+        ServerRegisters(Issued);
+        await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
+        RenewalGives(LicenceOf(Issued + Day, Issued + 22 * Day));
+        _pcClock = Issued + Day;
+
+        var result = await Check().RunAsync(Reads());
+
+        result.Kind.Should().Be(LicenceCheckKind.Valid);
+        result.ServerAnswered.Should().BeTrue();
+        var renewal = _server.Requests.Last();
+        renewal.Path.Should().Be($"/v1/devices/{TestLicences.Device}/licence");
+        renewal.Authorization.Should().Be("Bearer device-token-new");
+    }
+
+    [Fact]
+    public async Task ARegistrationOfAKnownPcWithOnePartReplacedIsAccepted()
+    {
+        // The server keeps the place and signs the hashes of the first registration: two of three are today's.
+        string[] registered = [ThisPc[0], ThisPc[1], "the-os-hash-of-last-year"];
+        ServerRegisters(Issued, _ => LicenceOf(Issued, Expires, registered));
+
+        var result = await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
+
+        result.Kind.Should().Be(LicenceCheckKind.Valid);
+        _store.Read().Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task ARefusedSignInRegistersNothing()
+    {
+        ServerRefuses(401, "bad_credentials");
+
+        var result = await Check().RegisterAsync(Reads(), "booth@example.org", "a wrong password", "Booth PC");
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.NotRegistered)
+        {
+            ServerAnswered = true, RefusalCode = "bad_credentials",
+        });
+        _server.Requests.Select(seen => seen.Path).Should().Equal("/v1/sessions");
+        _store.Read().Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(401, "not_signed_in")]
+    [InlineData(422, "body_invalid")]
+    [InlineData(403, "not_allowed")]
+    [InlineData(422, "name_missing")]
+    [InlineData(422, "name_too_long")]
+    [InlineData(422, "name_invalid")]
+    [InlineData(422, "hardware_invalid")]
+    [InlineData(422, "hardware_too_few")]
+    [InlineData(402, "no_subscription")]
+    [InlineData(402, "subscription_ended")]
+    [InlineData(409, "over_device_limit")]
+    [InlineData(409, "device_limit")]
+    [InlineData(500, "internal")]
+    public async Task ARefusedRegistrationKeepsItsCodeAndWritesNothing(int status, string code)
+    {
+        ServerRegisters(Issued);
+        var signIn = _server.Answer;
+        _server.Answer = seen => seen.Path == "/v1/sessions"
+            ? signIn(seen)
+            : new StandInServer.Reply(status, $$"""{"error":"{{code}}"}""");
+
+        var result = await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.NotRegistered)
+        {
+            ServerAnswered = true, RefusalCode = code,
+        });
+        _server.Requests.Should().HaveCount(2);
+        _store.Read().Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ARegistrationWithoutAnAnswerIsNotRegistered()
+    {
+        var result = await Offline().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.NotRegistered));
+        _store.Read().Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("another key")]
+    [InlineData("another device")]
+    [InlineData("another pc")]
+    [InlineData("no licence")]
+    public async Task ARegistrationAnswerThatDoesNotVerifyIsNotKept(string what)
+    {
+        var old = Keeps();
+        ServerRegisters(Issued + Day, sent => what switch
+        {
+            "another key" => LicenceOf(Issued + Day, Expires + Day, sent, keyValue: 8),
+            "another device" => LicenceOf(Issued + Day, Expires + Day, sent, device: "0196f1c8-0000-7000-8000-00000000ffff"),
+            "another pc" => LicenceOf(Issued + Day, Expires + Day, AnotherPc),
+            _ => "not-a-licence",
+        });
+
+        var result = await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.NotRegistered) { AnswerRejected = true });
+        _store.Read().Should().Be(old, "what was kept before stays");
+    }
+
+    [Fact]
+    public async Task ARegistrationThatCannotBeWrittenSaysSo()
+    {
+        // A file stands where the state folder should be.
+        string taken = Path.Combine(_folder.Path, "taken");
+        File.WriteAllText(taken, "x");
+        _store = new LicenceStore(taken);
+        ServerRegisters(Issued);
+
+        var result = await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
+
+        result.Kind.Should().Be(LicenceCheckKind.Valid, "the licence of this start is good");
+        result.StoreNotWritten.Should().BeTrue("the next start will find no state");
+    }
+
+    // ---- renewal ----
+
+    [Fact]
+    public async Task ARenewalThatIsAcceptedIsKeptAndTheServersTimeDecides()
+    {
+        var before = Keeps();
+        long serverTime = Issued + 10 * Day;
+        string renewed = LicenceOf(serverTime, serverTime + 21 * Day, plan: "pro");
+        RenewalGives(renewed);
+        _pcClock = serverTime + 40;
+
+        var result = await Check().RunAsync(Reads());
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid)
+        {
+            DaysLeft = 21, Plan = "pro", ServerAnswered = true,
+        });
+        _store.Read().Should().Be(before with { Licence = renewed, LastServerTime = serverTime, LatestTime = serverTime });
+
+        var seen = _server.Requests.Should().ContainSingle().Subject;
+        seen.Path.Should().Be($"/v1/devices/{TestLicences.Device}/licence");
+        seen.Authorization.Should().Be("Bearer " + DeviceToken);
+        JsonNode.Parse(seen.Body)!["hardware"]!.AsArray().Select(hash => (string)hash!).Should().Equal(ThisPc);
+        NoRawValueWasSent();
+    }
+
+    [Theory]
+    [InlineData(-300 * Day)] // the PC clock was set back
+    [InlineData(400 * Day)] // the PC clock runs far ahead
+    public async Task WithAnAcceptedRenewalAWrongPcClockDoesNotCount(long clockError)
+    {
+        // An earlier start with the wrong clock also left a latest time far ahead.
+        Keeps(latestTime: Issued + 100 * Day);
+        long serverTime = Issued + 10 * Day;
+        RenewalGives(LicenceOf(serverTime, serverTime + 21 * Day));
+        _pcClock = serverTime + clockError;
+
+        var result = await Check().RunAsync(Reads());
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid)
+        {
+            DaysLeft = 21, Plan = "standard", ServerAnswered = true,
+        });
+        _store.Read()!.LatestTime.Should().Be(serverTime);
+    }
+
+    [Fact]
+    public async Task AShortLicenceOfAnEndingSubscriptionStartsInTheWarning()
+    {
+        Keeps();
+        long serverTime = Issued + 10 * Day;
+        RenewalGives(LicenceOf(serverTime, serverTime + 3 * Day));
+
+        var result = await Check().RunAsync(Reads());
+
+        result.Kind.Should().Be(LicenceCheckKind.Warning);
+        result.DaysLeft.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task ARenewalForAPcWithOnePartReplacedIsAccepted()
+    {
+        // Registered last year with another Windows: the licence holds those hashes, two of three are today's.
+        string[] registered = [ThisPc[0], "the-disk-hash-of-last-year", ThisPc[2]];
+        Keeps(LicenceOf(Issued, Expires, registered));
+        long serverTime = Issued + Day;
+        RenewalGives(LicenceOf(serverTime, serverTime + 21 * Day, registered));
+
+        var result = await Check().RunAsync(Reads());
+
+        result.Kind.Should().Be(LicenceCheckKind.Valid);
+        result.ServerAnswered.Should().BeTrue();
+        _store.Read()!.LastServerTime.Should().Be(serverTime);
+    }
+
+    [Fact]
+    public async Task ARenewalOfTheSameSecondIsAccepted()
+    {
+        Keeps();
+        RenewalGives(LicenceOf(Issued, Expires + 5));
+
+        var result = await Check().RunAsync(Reads());
+
+        result.ServerAnswered.Should().BeTrue();
+        result.AnswerRejected.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("another key")]
+    [InlineData("unknown key id")]
+    [InlineData("another device")]
+    [InlineData("another pc")]
+    [InlineData("older than the last one")]
+    [InlineData("a later format")]
+    [InlineData("no licence")]
+    public async Task ARenewalAnswerThatIsNotAcceptedLeavesTheHeldLicenceInUse(string what)
+    {
+        var before = Keeps(lastServerTime: Issued + 2 * Day);
+        long serverTime = Issued + 10 * Day;
+        RenewalGives(what switch
+        {
+            "another key" => LicenceOf(serverTime, serverTime + 400 * Day, keyValue: 8),
+            "unknown key id" => LicenceOf(serverTime, serverTime + 400 * Day, keyId: "test-9"),
+            "another device" => LicenceOf(serverTime, serverTime + 400 * Day, device: "0196f1c8-0000-7000-8000-00000000ffff"),
+            "another pc" => LicenceOf(serverTime, serverTime + 400 * Day, [ThisPc[0], AnotherPc[1], AnotherPc[2]]),
+            "older than the last one" => LicenceOf(Issued + 2 * Day - 1, serverTime + 400 * Day),
+            "a later format" => LicenceOf(serverTime, serverTime + 400 * Day, version: 2),
+            _ => "not-a-licence",
+        });
+        _pcClock = serverTime;
+
+        var result = await Check().RunAsync(Reads());
+
+        // As if no answer had come: the held licence by the PC clock.
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid)
+        {
+            DaysLeft = 11, Plan = "standard", AnswerRejected = true,
+        });
+        _store.Read().Should().Be(before);
+    }
+
+    [Theory]
+    [InlineData(404, "not_found")]
+    [InlineData(400, "body_invalid")]
+    [InlineData(422, "hardware_invalid")]
+    [InlineData(422, "hardware_too_few")]
+    [InlineData(401, "not_signed_in")]
+    [InlineData(401, "device_unknown")]
+    [InlineData(403, "hardware_mismatch")]
+    [InlineData(402, "no_subscription")]
+    [InlineData(402, "subscription_ended")]
+    [InlineData(409, "over_device_limit")]
+    [InlineData(500, "internal")]
+    [InlineData(405, "method_not_allowed")]
+    public async Task ARefusedRenewalLeavesTheHeldLicenceRunning(int status, string code)
+    {
+        var before = Keeps();
+        ServerRefuses(status, code);
+        _pcClock = Issued + 5 * Day;
+
+        var result = await Check().RunAsync(Reads());
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid)
+        {
+            DaysLeft = 16, Plan = "standard", ServerAnswered = true, RefusalCode = code,
+        });
+        _store.Read().Should().Be(before);
+    }
+
+    [Theory]
+    [InlineData(15 * Day, LicenceCheckKind.Warning, 6)]
+    [InlineData(23 * Day, LicenceCheckKind.Grace, 5)]
+    [InlineData(28 * Day, LicenceCheckKind.Locked, 0)]
+    public async Task AfterARefusalOnlyTheTimeRulesChangeTheState(long afterIssue, LicenceCheckKind kind, int daysLeft)
+    {
+        Keeps();
+        ServerRefuses(402, "subscription_ended");
+        _pcClock = Issued + afterIssue;
+
+        var result = await Check().RunAsync(Reads());
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(kind)
+        {
+            DaysLeft = daysLeft, Plan = "standard", ServerAnswered = true, RefusalCode = "subscription_ended",
+        });
+    }
+
+    // ---- offline ----
+
+    [Theory]
+    [InlineData(0, LicenceCheckKind.Valid, 21)]
+    [InlineData(5 * Day, LicenceCheckKind.Valid, 16)]
+    [InlineData(14 * Day - 1, LicenceCheckKind.Valid, 8)]
+    [InlineData(14 * Day, LicenceCheckKind.Warning, 7)]
+    [InlineData(21 * Day - 1, LicenceCheckKind.Warning, 1)]
+    [InlineData(21 * Day, LicenceCheckKind.Grace, 7)]
+    [InlineData(28 * Day - 1, LicenceCheckKind.Grace, 1)]
+    [InlineData(28 * Day, LicenceCheckKind.Locked, 0)]
+    [InlineData(300 * Day, LicenceCheckKind.Locked, 0)]
+    public async Task AnOfflineStartGoesByTheHeldLicenceAndThePcClock(long afterIssue, LicenceCheckKind kind, int daysLeft)
+    {
+        var before = Keeps();
+        _pcClock = Issued + afterIssue;
+
+        var result = await Offline().RunAsync(Reads());
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(kind) { DaysLeft = daysLeft, Plan = "standard" });
+        _store.Read().Should().Be(before);
+    }
+
+    [Fact]
+    public async Task AClosedPortIsAnOfflineStart()
+    {
+        Keeps();
+        _pcClock = Issued + 5 * Day;
+
+        var result = await Check(StandInServer.ClosedAddress()).RunAsync(Reads());
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid) { DaysLeft = 16, Plan = "standard" });
+    }
+
+    [Fact]
+    public async Task AnOfflineStartWithAClockSetBackCountsAsExpired()
+    {
+        Keeps(LicenceOf(Issued, Expires), lastServerTime: Issued + 10 * Day);
+        _pcClock = Issued + 9 * Day; // inside the licence, but before the time of the last renewal
+
+        var result = await Offline().RunAsync(Reads());
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Grace)
+        {
+            DaysLeft = 7, Plan = "standard", ClockSetBack = true,
+        });
+    }
+
+    [Fact]
+    public async Task AnOfflineStartCountsTheLatestTimeThisPcReached()
+    {
+        Keeps(latestTime: Expires + 2 * Day);
+        _pcClock = Issued + Day; // not before the last server time, yet this PC has been past the expiry
+
+        var result = await Offline().RunAsync(Reads());
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Grace) { DaysLeft = 5, Plan = "standard" });
+    }
+
+    [Fact]
+    public async Task AServerThatDoesNotAnswerWithinTheLimitIsAnOfflineStart()
+    {
+        Keeps();
+        _server.Answer = _ => new StandInServer.Reply(200, "", Hang: true);
+        _pcClock = Issued + 5 * Day;
+        var watch = Stopwatch.StartNew();
+
+        var result = await Check(limit: TimeSpan.FromMilliseconds(300)).RunAsync(Reads());
+
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(8));
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid) { DaysLeft = 16, Plan = "standard" });
+        _server.Requests.Should().ContainSingle("one call, not a second try");
+    }
+
+    [Fact]
+    public async Task ACancelledStartIsAnOfflineStartAndNoException()
+    {
+        Keeps();
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        var result = await Check().RunAsync(Reads(), cancelled.Token);
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid) { DaysLeft = 21, Plan = "standard" });
+    }
+
+    [Fact]
+    public void TheTimeLimitIsFiveSecondsUnlessSaid() =>
+        new LicenceCheckOptions(new Uri("https://accounts.example.org/"), TestLicences.Keys).TimeLimit
+            .Should().Be(TimeSpan.FromSeconds(5));
+
+    // ---- the held licence is checked at every start ----
+
+    [Fact]
+    public async Task AStateFileFromAnotherPcIsNotThisPc()
+    {
+        Keeps(LicenceOf(Issued, Expires, AnotherPc));
+
+        var offline = await Offline().RunAsync(Reads());
+        ServerRefuses(403, "hardware_mismatch");
+        var online = await Check().RunAsync(Reads());
+
+        offline.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.NotThisPc));
+        online.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.NotThisPc)
+        {
+            ServerAnswered = true, RefusalCode = "hardware_mismatch",
+        });
+    }
+
+    [Fact]
+    public async Task OneSharedValueWithTheLicenceIsNotThisPc()
+    {
+        // The same mainboard model with a default serial: one hash of three is the same.
+        Keeps(LicenceOf(Issued, Expires, [ThisPc[0], AnotherPc[1], AnotherPc[2]]));
+
+        (await Offline().RunAsync(Reads())).Kind.Should().Be(LicenceCheckKind.NotThisPc);
+    }
+
+    [Theory]
+    [InlineData("another-disk-777", RawGuid)] // a new disk
+    [InlineData(RawDisk, "11111111-2222-3333-4444-555555555555")] // Windows installed again
+    public async Task APcWithOnePartReplacedSinceTheRegistrationIsStillThisPc(string disk, string guid)
+    {
+        Keeps();
+        _pcClock = Issued + 5 * Day;
+
+        var result = await Offline().RunAsync(Reads(disk, guid));
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid) { DaysLeft = 16, Plan = "standard" });
+    }
+
+    [Fact]
+    public async Task TwoPartsReplacedIsNotThisPc()
+    {
+        Keeps();
+
+        var result = await Offline().RunAsync(Reads("another-disk-777", "11111111-2222-3333-4444-555555555555"));
+
+        result.Kind.Should().Be(LicenceCheckKind.NotThisPc);
+    }
+
+    [Theory]
+    [InlineData("another key")]
+    [InlineData("another device")]
+    [InlineData("changed by hand")]
+    [InlineData("no licence")]
+    public async Task AHeldLicenceThatIsNotTheServersForThisDeviceIsNoLicence(string what)
+    {
+        string good = LicenceOf(Issued, Expires);
+        Keeps(what switch
+        {
+            "another key" => LicenceOf(Issued, Expires, keyValue: 8),
+            "another device" => LicenceOf(Issued, Expires, device: "0196f1c8-0000-7000-8000-00000000ffff"),
+            // the payload of a licence to the year 2100 under the signature of the real one
+            "changed by hand" => LicenceOf(Issued, 4_102_444_800).Split('.')[0] + "." + good.Split('.')[1],
+            _ => "not-a-licence",
+        });
+
+        var result = await Offline().RunAsync(Reads());
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.NotRegistered));
+    }
+
+    [Fact]
+    public async Task AnAcceptedRenewalReplacesAHeldLicenceThatWasNoLicence()
+    {
+        Keeps("not-a-licence");
+        RenewalGives(LicenceOf(Issued + Day, Issued + 22 * Day));
+
+        var result = await Check().RunAsync(Reads());
+
+        result.Kind.Should().Be(LicenceCheckKind.Valid);
+        LicenceToken.Verify(_store.Read()!.Licence, TestLicences.Keys).Ok.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AKeptTimeMadeSmallerByHandDoesNotHideAClockSetBack()
+    {
+        // The plain numbers of the file were set to 0; the signed issued_at of the licence still counts.
+        Keeps(lastServerTime: 0, latestTime: 0);
+        _pcClock = Issued - Day;
+
+        var result = await Offline().RunAsync(Reads());
+
+        result.Kind.Should().Be(LicenceCheckKind.Grace);
+        result.ClockSetBack.Should().BeTrue();
+    }
+
+    [Fact]
+    public void OptionsThatCannotWorkAreRefusedWhenTheCheckIsMade()
+    {
+        var noKeys = () => new LicenceCheck(new LicenceCheckOptions(_server.Address, null!), _store, _http, () => default);
+        var noServer = () => new LicenceCheck(new LicenceCheckOptions(null!, TestLicences.Keys), _store, _http, () => default);
+
+        noKeys.Should().Throw<ArgumentNullException>();
+        noServer.Should().Throw<ArgumentNullException>();
+    }
+}
