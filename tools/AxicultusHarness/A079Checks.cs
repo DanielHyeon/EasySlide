@@ -628,10 +628,16 @@ internal static partial class Program
                     _main.ShowCaptionTab(false);
                 }
             await A079Columns(); // (at the least width)
+            // a086: the panel opened in a window too narrow for it grows the window and the worship order keeps its width
+            // there, so its share of what the panel leaves is another from then on, as after a drag of the splitter.
+            double kept = At("ClassicSourcePane").Width, grown = At("ClassicFrmMainConsole").Width - 4;
             _main.Width = width;
             _vm.IsItemSettingsPanelShown = true;
             await Idle(800);
-            A079(Math.Abs(At("ClassicSourcePane").Width - order) < 1, $"the window narrow (the panel folded, opened there) and wide again: the worship order's column {At("ClassicSourcePane").Width} DIP, as before ({order})");
+            double left = order * 4, panelAtStart = At("ClassicFrmMainConsole").Width - 4 - left; // (a quarter of what the panel left at the start)
+            double expected = kept / (grown - panelAtStart) * left;
+            A079(Math.Abs(At("ClassicSourcePane").Width - expected) < 1, $"the window narrow (the panel folded, opened there: the worship order {kept} DIP of {grown}) and wide again: " +
+                $"the worship order's column {At("ClassicSourcePane").Width} DIP, the same share of what the panel leaves ({expected:0.#}; {order} before the panel was opened in the narrow window)");
             foreach (var colours in new[] { ColorTheme.Light, ColorTheme.Dark })
             {
                 theme.ApplyTheme(colours);
