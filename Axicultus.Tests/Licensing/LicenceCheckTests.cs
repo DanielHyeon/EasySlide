@@ -226,7 +226,7 @@ public sealed class LicenceCheckTests : IAsyncLifetime
     {
         long serverTime = Issued + 3 * Day;
         ServerRegisters(serverTime);
-        _pcClock = Issued - 1000 * Day; // a wrong PC clock: the server's time decides
+        _pcClock = Issued - 1000 * Day; // a dead clock battery: the licence's own time is used, and it is no set back
 
         var result = await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
 
@@ -365,32 +365,90 @@ public sealed class LicenceCheckTests : IAsyncLifetime
         _store.Read().Should().Be(old, "what was kept before stays");
     }
 
-    [Fact]
-    public async Task ARegistrationOfTheSameDeviceDoesNotMakeItsLatestTimeSmaller()
+    [Theory]
+    [InlineData(40, LicenceCheckKind.Valid, 21)] // a PC clock that is right
+    [InlineData(15 * Day, LicenceCheckKind.Warning, 6)]
+    [InlineData(400 * Day, LicenceCheckKind.Locked, 0)] // a recorded answer, given back by another server
+    public async Task ARegistrationWithoutAKeptStateDoesNotTellTheTime(long clockAfterIssue, LicenceCheckKind kind,
+        int daysLeft)
     {
-        Keeps(latestTime: Issued + 100 * Day);
         long serverTime = Issued + 3 * Day;
         ServerRegisters(serverTime);
+        _pcClock = serverTime + clockAfterIssue;
 
         var result = await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
 
-        result.Kind.Should().Be(LicenceCheckKind.Valid, "the server told the time of this start");
+        // Nothing shows that the answer is of now, so the PC clock is asked.
+        result.Should().BeEquivalentTo(new LicenceCheckResult(kind)
+        {
+            DaysLeft = daysLeft, Plan = "standard", ServerAnswered = true,
+        });
+        var kept = _store.Read()!;
+        kept.LastServerTime.Should().Be(serverTime);
+        kept.LatestTime.Should().Be(serverTime);
+    }
+
+    [Theory]
+    [InlineData(399 * Day)] // a later licence was held since the recorded answer
+    [InlineData(0)] // the same second is not later
+    public async Task ARegistrationOfTheSameDeviceThatIsNotLaterThanItsLastServerTimeDoesNotTellTheTime(
+        long lastServerTimeAfterIssue)
+    {
+        Keeps(lastServerTime: Issued + lastServerTimeAfterIssue, latestTime: Issued + 399 * Day);
+        ServerRegisters(Issued);
+        _pcClock = Issued + 400 * Day;
+
+        var result = await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Locked)
+        {
+            Plan = "standard", ServerAnswered = true,
+        });
         var kept = _store.Read()!;
         kept.DeviceToken.Should().Be("device-token-new");
-        kept.LastServerTime.Should().Be(serverTime);
-        kept.LatestTime.Should().Be(Issued + 100 * Day);
+        kept.LastServerTime.Should().Be(Issued);
+        kept.LatestTime.Should().Be(Issued + 399 * Day, "an answer that does not tell the time never makes it smaller");
     }
 
     [Fact]
-    public async Task ARegistrationOverTheStateOfAnotherDeviceStartsItsTimesAnew()
+    public async Task ALaterRegistrationOfTheSameDeviceTellsTheTimeAndHealsALatestTimeThatWasFarAhead()
+    {
+        // A clock that was once far ahead left its time in the file, and it is still wrong at this start.
+        Keeps(latestTime: Issued + 400 * Day);
+        long serverTime = Issued + 3 * Day;
+        ServerRegisters(serverTime);
+        _pcClock = Issued + 400 * Day;
+
+        var result = await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid)
+        {
+            DaysLeft = 21, Plan = "standard", ServerAnswered = true,
+        });
+        var kept = _store.Read()!;
+        kept.DeviceToken.Should().Be("device-token-new");
+        kept.LastServerTime.Should().Be(serverTime);
+        kept.LatestTime.Should().Be(serverTime);
+
+        // The clock is put right: the next start without the server runs.
+        _pcClock = serverTime + Day;
+        var offline = await Offline().RunAsync(Reads());
+
+        offline.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid) { DaysLeft = 20, Plan = "standard" });
+    }
+
+    [Fact]
+    public async Task ARegistrationOverTheStateOfAnotherDeviceStartsItsTimesAnewAndDoesNotTellTheTime()
     {
         _store.Write(new("0196f1c8-0000-7000-8000-00000000ffff", DeviceToken, LicenceOf(Issued, Expires), Salt,
             Issued, Issued + 100 * Day)).Should().BeTrue();
         long serverTime = Issued + 3 * Day;
         ServerRegisters(serverTime);
+        _pcClock = serverTime + 400 * Day;
 
-        await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
+        var result = await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
 
+        result.Kind.Should().Be(LicenceCheckKind.Locked, "the kept times of another device show nothing about this answer");
         _store.Read()!.LatestTime.Should().Be(serverTime);
     }
 
@@ -426,7 +484,7 @@ public sealed class LicenceCheckTests : IAsyncLifetime
         {
             DaysLeft = 21, Plan = "pro", ServerAnswered = true,
         });
-        _store.Read().Should().Be(before with { Licence = renewed, LastServerTime = serverTime, LatestTime = serverTime + 40 });
+        _store.Read().Should().Be(before with { Licence = renewed, LastServerTime = serverTime, LatestTime = serverTime });
 
         var seen = _server.Requests.Should().ContainSingle().Subject;
         seen.Path.Should().Be($"/v1/devices/{TestLicences.Device}/licence");
@@ -435,10 +493,68 @@ public sealed class LicenceCheckTests : IAsyncLifetime
         NoRawValueWasSent();
     }
 
+    [Fact]
+    public async Task AFreshRenewalHealsALatestTimeThatWasFarAhead()
+    {
+        // A dead clock battery, or a wrong date typed in, once left a time far ahead in the file.
+        var before = Keeps(latestTime: Issued + 400 * Day);
+        _pcClock = Issued + 2 * Day;
+        var locked = await Offline().RunAsync(Reads());
+
+        long serverTime = Issued + 2 * Day;
+        string renewed = LicenceOf(serverTime, serverTime + 21 * Day);
+        RenewalGives(renewed);
+        _pcClock = serverTime + 40;
+        var healed = await Check().RunAsync(Reads());
+        var kept = _store.Read();
+
+        _pcClock = serverTime + Day;
+        var nextDay = await Offline().RunAsync(Reads());
+
+        locked.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Locked) { Plan = "standard" });
+        healed.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid)
+        {
+            DaysLeft = 21, Plan = "standard", ServerAnswered = true,
+        });
+        kept.Should().Be(before with { Licence = renewed, LastServerTime = serverTime, LatestTime = serverTime });
+        nextDay.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid) { DaysLeft = 20, Plan = "standard" });
+    }
+
+    [Fact]
+    public async Task WithAFreshRenewalAPcClockFarAheadIsNotKeptAsTheLatestTime()
+    {
+        Keeps();
+        long serverTime = Issued + 10 * Day;
+        RenewalGives(LicenceOf(serverTime, serverTime + 21 * Day));
+        _pcClock = serverTime + 400 * Day;
+
+        var result = await Check().RunAsync(Reads());
+
+        result.Kind.Should().Be(LicenceCheckKind.Valid);
+        _store.Read()!.LatestTime.Should().Be(serverTime, "online the signed time counts, not the PC clock");
+    }
+
+    [Fact]
+    public async Task ARenewalThatIsNotFreshDoesNotMakeTheLatestTimeSmaller()
+    {
+        var before = Keeps(latestTime: Issued + 400 * Day);
+        // Another server on the address gives back the held licence.
+        RenewalGives(before.Licence);
+        _pcClock = Issued + Day;
+
+        var result = await Check().RunAsync(Reads());
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Locked)
+        {
+            Plan = "standard", ServerAnswered = true,
+        });
+        _store.Read().Should().Be(before);
+    }
+
     [Theory]
-    [InlineData(-300 * Day, 100 * Day)] // the PC clock was set back
-    [InlineData(400 * Day, 410 * Day)] // the PC clock runs far ahead
-    public async Task WithAnAcceptedRenewalAWrongPcClockDoesNotCount(long clockError, long latestAfterIssue)
+    [InlineData(-300 * Day)] // the PC clock was set back
+    [InlineData(400 * Day)] // the PC clock runs far ahead
+    public async Task WithAnAcceptedRenewalAWrongPcClockDoesNotCount(long clockError)
     {
         // An earlier start with the wrong clock also left a latest time far ahead.
         Keeps(latestTime: Issued + 100 * Day);
@@ -453,8 +569,8 @@ public sealed class LicenceCheckTests : IAsyncLifetime
         {
             DaysLeft = 21, Plan = "standard", ServerAnswered = true,
         });
-        // The latest time is never made smaller: the later of what was kept, the PC clock and the server's time.
-        _store.Read()!.LatestTime.Should().Be(Issued + latestAfterIssue);
+        // So is the latest time: neither what was kept nor the PC clock is added to it.
+        _store.Read()!.LatestTime.Should().Be(serverTime);
     }
 
     [Fact]

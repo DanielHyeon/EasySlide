@@ -90,7 +90,8 @@ public sealed class LicenceCheck
     /// <summary>
     /// At a start: asks for a new licence (one call under the time limit), then gives the state of the licence
     /// that is then held. Without an answer the held licence runs by the time rules of <see cref="LicenceState"/>.
-    /// The latest time this PC reached is moved forward in the state file (one write, when something changed).
+    /// The latest time this PC reached is moved forward in the state file, or set to the time of an answer that
+    /// told it (one write, when something changed).
     /// </summary>
     public async Task<LicenceCheckResult> RunAsync(HardwareReads? hardware, CancellationToken cancellation = default)
     {
@@ -162,9 +163,10 @@ public sealed class LicenceCheck
                     state.LastServerTime, state.LatestTime, pcClock));
         }
 
-        // After the state is decided, so that a wrong PC clock of this start does not count against an answer that
-        // told the time. The latest time is never made smaller: a clock set back at a later start is judged by it.
-        kept = kept with { LatestTime = Math.Max(Math.Max(state.LatestTime, pcClock), serverTime ?? long.MinValue) };
+        // An answer that told the time is the latest time, also when that is smaller and whatever the PC clock says:
+        // else a clock that was once far ahead would lock every later start without the server. On every other
+        // path the latest time only moves forward: a clock set back at a later start is judged by it.
+        kept = kept with { LatestTime = serverTime ?? Math.Max(state.LatestTime, pcClock) };
         if (kept != state && !_store.Write(kept)) result = result with { StoreNotWritten = true };
         return result;
     }
@@ -196,15 +198,19 @@ public sealed class LicenceCheck
         if (!licence.Ok || licence.Licence.Device != device.DeviceId || !SameMachine.Check(licence.Licence.Hardware, hashes))
             return new(LicenceCheckKind.NotRegistered) { AnswerRejected = true };
 
-        long serverTime = licence.Licence.IssuedAt;
-        // The latest time of a PC that registers again is not made smaller, as in RunAsync.
-        long latest = _store.Read() is { } before && before.DeviceId == device.DeviceId
-            ? Math.Max(before.LatestTime, serverTime)
-            : serverTime;
-        bool written = _store.Write(new(device.DeviceId, device.DeviceToken, device.Licence, salt, serverTime, latest));
+        long issuedAt = licence.Licence.IssuedAt;
+        var before = _store.Read() is { } old && old.DeviceId == device.DeviceId ? old : null;
+        // Another server on this address can give back a recorded registration, also to a PC whose state file was
+        // deleted. So the answer tells the time only when it is later than what this device has kept, as a renewal.
+        bool toldTheTime = before is not null && issuedAt > before.LastServerTime;
+        long latest = before is null || toldTheTime ? issuedAt : Math.Max(before.LatestTime, issuedAt);
+        bool written = _store.Write(new(device.DeviceId, device.DeviceToken, device.Licence, salt, issuedAt, latest));
+        // Else the PC clock is asked, but never as a time before issued_at and so never as a clock set back: a PC
+        // with a dead clock that registers is not a cheat, and the floor gives a clock in the past no time.
+        long now = toldTheTime ? issuedAt : Math.Max(issuedAt, PcClock());
         return Stated(new(LicenceCheckKind.NotRegistered) { ServerAnswered = true, StoreNotWritten = !written },
             licence.Licence,
-            LicenceState.At(licence.Licence.ExpiresAt, serverTime, serverTime, serverTime, serverTime));
+            LicenceState.At(licence.Licence.ExpiresAt, issuedAt, issuedAt, issuedAt, now));
     }
 
     /// <summary>The PC clock in Unix seconds. A clock that cannot be asked counts as one far in the past.</summary>
