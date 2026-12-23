@@ -1,6 +1,9 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Axicultus.Module;
+using Axicultus.Wpf.Data;
 using Axicultus.Wpf.Library;
 using Axicultus.Wpf.Shell;
 using FluentAssertions;
@@ -17,10 +20,17 @@ public partial class MainViewModelTests
         using var temp = TempSettingsFolder.Create();
         var store = new WorshipListStore(Path.Combine(temp.Root, "lists"));
         var books = new PraiseBookStore(Path.Combine(temp.Root, "books"));
-        using var sut = CreateSut(settings: temp.CreateSettings(), worshipLists: store, seedSampleQueue: false);
+        // Song 9 is in the list and not in the database (deleted since): the book takes the songs the database has.
+        var songs = new StubSongDetailRepository(new Dictionary<int, SongDetail>
+        {
+            [7] = SampleSongDetail(7, "Second in the book", "a"),
+            [3] = SampleSongDetail(3, "Last in the book", "c"),
+        });
+        using var sut = CreateSut(settings: SettingsWithSongDatabase(temp), worshipLists: store, songDetail: songs, seedSampleQueue: false);
         sut.LoadQueue([
             new LiveQueueItem("song:7", "Second in the book", LiveItemKinds.Song) { Lyrics = "a" },
             new LiveQueueItem("text:1", "A notice", LiveItemKinds.Notice) { Lyrics = "b" },
+            new LiveQueueItem("song:9", "Deleted from the database", LiveItemKinds.Song) { Lyrics = "x" },
             new LiveQueueItem("song:3", "Last in the book", LiveItemKinds.Song) { Lyrics = "c" }]);
         await sut.SaveWorshipListAsync("Sunday");
         sut.LoadQueue([new LiveQueueItem("text:2", "Only a notice", LiveItemKinds.Notice) { Lyrics = "d" }]);
@@ -33,6 +43,47 @@ public partial class MainViewModelTests
         (await sut.SaveWorshipListAsPraiseBookAsync("Notices", "Empty", books)).Should().BeFalse();
         books.ListNames().Should().Equal("Book");
         sut.Queue.Should().ContainSingle("the current list is not touched");
+
+        (await sut.SaveWorshipListAsPraiseBookAsync("No such list", "Gone", books)).Should().BeFalse();
+        books.ListNames().Should().Equal("Book");
+    }
+
+    [Fact]
+    public async Task APraiseBookIsNotWrittenWhileTheSongDatabaseCannotBeRead()
+    {
+        using var temp = TempSettingsFolder.Create();
+        var store = new WorshipListStore(Path.Combine(temp.Root, "lists"));
+        var books = new PraiseBookStore(Path.Combine(temp.Root, "books"));
+        await books.SaveAsync("Hymns", [new PraiseBookIndexEntry("Kept", 21, 7)]);
+        using var sut = CreateSut(settings: SettingsWithSongDatabase(temp), worshipLists: store,
+            songDetail: new UnreadableSongDetailRepository(), seedSampleQueue: false);
+        await store.SaveAsync("Sunday", [new LiveQueueItem("song:7", "Kept", LiveItemKinds.Song) { Lyrics = "a" }]);
+
+        (await sut.SaveWorshipListAsPraiseBookAsync("Sunday", "Hymns", books)).Should().BeFalse();
+
+        (await books.LoadAsync("Hymns")).Should().Equal(new PraiseBookIndexEntry("Kept", 21, 7));
+    }
+
+    [Fact]
+    public async Task CopyingAListDoesNotHideThatAnotherProgramChangedIt_AndAListThatIsGoneMakesNoTemplate()
+    {
+        using var temp = TempSettingsFolder.Create();
+        var store = new WorshipListStore(Path.Combine(temp.Root, "lists"));
+        using var sut = CreateSut(settings: temp.CreateSettings(), worshipLists: store, seedSampleQueue: false);
+        LiveQueueItem[] rows = [new LiveQueueItem("song:7", "A song", LiveItemKinds.Song) { Lyrics = "a" }];
+        await store.SaveAsync("Sunday", rows);
+        string file = Path.Combine(temp.Root, "lists", "Sunday.json");
+        File.WriteAllText(file, File.ReadAllText(file).Replace("A song", "Another program's song")); // Axicultuss saved it
+        var template = Path.Combine(temp.Root, "templates", "Sunday.est");
+
+        (await sut.SaveWorshipListAsTemplateAsync("Sunday", template)).Should().BeTrue(sut.StatusText);
+
+        await FluentActions.Awaiting(() => store.SaveAsync("Sunday", rows)).Should().ThrowAsync<ServiceListChangedException>();
+
+        File.Delete(file);
+        string before = File.ReadAllText(template);
+        (await sut.SaveWorshipListAsTemplateAsync("Sunday", template)).Should().BeFalse();
+        File.ReadAllText(template).Should().Be(before, "a list that is gone does not empty the template");
     }
 
     [Fact]

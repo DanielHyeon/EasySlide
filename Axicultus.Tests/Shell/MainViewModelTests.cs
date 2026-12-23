@@ -150,7 +150,7 @@ public partial class MainViewModelTests
         var settings = temp.CreateSettings();
         using var sut = CreateSut(settings: settings, seedSampleQueue: false);
         var paragraph = string.Join("\n", Enumerable.Range(1, 60).Select(i => $"줄 {i}"));
-        sut.AddTextFileItem("apostles.txt", paragraph + "\n \n아멘");
+        sut.AddTextFileItem("apostles.txt", paragraph + "\n\n아멘");
         await sut.PreviewToLiveCommand.ExecuteAsync(null);
         sut.PreviewLyricsPages.Count.Should().Be(2);
         sut.Session.Current.CurrentItemBodyText.Should().Be(paragraph);

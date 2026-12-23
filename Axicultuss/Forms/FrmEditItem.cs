@@ -189,6 +189,7 @@ namespace Axicultus;
 			LicAdminInfo2.Text = "";
 			tbLyrics1.Text = "";
 			tbLyrics2.Text = "";
+			RememberOpenedLyrics(); // a new item has no stored lyrics: the next save checks all of them
 			SongNumber.Text = "";
 			SongCapo.Text = "";
 			SongKey.Text = "";

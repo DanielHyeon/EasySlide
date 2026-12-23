@@ -25,7 +25,7 @@ public class TwoRegionPlacementTests
     {
         OnSta(() =>
         {
-            var (first, second, row) = Draw("[1]\r\nAmazing grace\r\n[region 2]\r\n[1]\r\n놀라운 은혜", slide: 1, verticalAlign);
+            var (first, second, row, _) = Draw("[1]\r\nAmazing grace\r\n[region 2]\r\n[1]\r\n놀라운 은혜", slide: 1, verticalAlign);
 
             // GetOneRegionHeight: region 1 is as high as its display lines; region 2, never measured, as its whole room.
             int free = Top2 - Top1 - row;
@@ -44,7 +44,7 @@ public class TwoRegionPlacementTests
         OnSta(() =>
         {
             // Region 2 has one screen, region 1 two (a blank line ends a screen).
-            var (first, _, row) = Draw("[1]\r\nAmazing grace\r\n\r\nhow sweet\r\n[region 2]\r\n[1]\r\n놀라운 은혜", slide: 2, verticalAlign);
+            var (first, _, row, _) = Draw("[1]\r\nAmazing grace\r\n\r\nhow sweet\r\n[region 2]\r\n[1]\r\n놀라운 은혜", slide: 2, verticalAlign);
 
             Assert.Equal(Top1 + Border + (verticalAlign == 0 ? 0 : (Area - Top1 - row) / 2), first);
         });
@@ -57,16 +57,39 @@ public class TwoRegionPlacementTests
     {
         OnSta(() =>
         {
-            var (_, second, _) = Draw("[1]\r\nAmazing grace\r\n[region 2]\r\n[1]\r\n놀라운 은혜\r\n[2]\r\n둘째 절", slide, verticalAlign: 0, showLyrics);
+            var (_, second, _, _) = Draw("[1]\r\nAmazing grace\r\n[region 2]\r\n[1]\r\n놀라운 은혜\r\n[2]\r\n둘째 절", slide, verticalAlign: 0, showLyrics);
 
             Assert.Equal(Top1 + Border, second);
+        });
+    }
+
+    // A long verse of region 2 is shrunk into its whole room (gfSlides: FS_Height), wherever region 1's text ends:
+    // the letters are as large with bottom alignment as with top alignment. With bottom alignment region 2 starts a
+    // 30th of the height below its own top, so it ends below its room. The WPF app keeps the same room for the same
+    // reason (OutputWindowViewModel.UpdateBodyViewportBounds). Measured: rows of 48 px at both alignments.
+    [Fact]
+    public void Region2KeepsItsWholeRoom_WhereverRegion1Ends()
+    {
+        OnSta(() =>
+        {
+            const int lines = 9;
+            string lyrics = "[1]\r\nAmazing grace\r\n[region 2]\r\n[1]\r\n" + string.Join("\r\n", Enumerable.Range(1, lines).Select(i => $"줄 {i}"));
+            var top = Draw(lyrics, slide: 1, verticalAlign: 0);
+            var bottom = Draw(lyrics, slide: 1, verticalAlign: 2);
+
+            int row2 = top.Song.Lyrics[1].FS_OneLyricAndNotationHeight;
+            Assert.Equal(1, top.Song.TotalSlides);
+            Assert.InRange(row2, 1, top.Row - 1);
+            Assert.Equal(row2, bottom.Song.Lyrics[1].FS_OneLyricAndNotationHeight);
+            Assert.Equal(Top2 + Border + Height / 30, bottom.Second);
+            Assert.True(bottom.Second + lines * row2 > Top2 + Border + RoomOfRegion2(), $"rows of {row2}");
         });
     }
 
     // GetOneRegionHeight(1): (int)((int)(room / spacing) * spacing) with spacing 1.
     private static int RoomOfRegion2() => Area - Top2;
 
-    private static (int First, int Second, int Row) Draw(string lyrics, int slide, int verticalAlign, int showLyrics = 2)
+    private static (int First, int Second, int Row, SongSettings Song) Draw(string lyrics, int slide, int verticalAlign, int showLyrics = 2)
     {
         Gf.InitializeVerseHeadings();
         const int folder = Gf.MAXSONGSFOLDERS - 1;
@@ -100,7 +123,7 @@ public class TwoRegionPlacementTests
             Assert.NotNull(render);
             // useShadowFont, useOutlineFont, showNotations, showInterlace, showVerticalAlign, interlaceEnabled, fitAllIntoOneScreen
             render.Invoke(null, [song, picture, rows, g, 0, 0, 0, 0, verticalAlign, false, false]);
-            return (song.Lyrics[0].FS_TopOffset, song.Lyrics[1].FS_TopOffset, song.Lyrics[0].FS_OneLyricAndNotationHeight);
+            return (song.Lyrics[0].FS_TopOffset, song.Lyrics[1].FS_TopOffset, song.Lyrics[0].FS_OneLyricAndNotationHeight, song);
         }
         finally
         {

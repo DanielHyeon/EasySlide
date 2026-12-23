@@ -3640,8 +3640,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         try
         {
-            var (_, format) = await _worshipLists.LoadSessionAsync(name).ConfigureAwait(true);
-            IndividualFormatTemplateFile.SaveFormatData(filePath, format);
+            // FrmManageItemLists.SaveTemplateBtn_Click: a list that is gone makes no template.
+            if (await _worshipLists.ReadSessionAsync(name).ConfigureAwait(true) is not { } list)
+            {
+                StatusText = UiText.Format("MainViewModel", "ListNotFound", name);
+                return false;
+            }
+
+            IndividualFormatTemplateFile.SaveFormatData(filePath, list.Format);
             StatusText = UiText.Format("MainWindow", "SessionTemplateSaved", Path.GetFileName(filePath));
             return true;
         }
@@ -3655,19 +3661,34 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>
     /// FrmManageItemLists.SaveToBtn_Click: a saved list becomes a praise book. Axicultuss copies the list file whole; a
     /// praise book here holds songs only, so the list's songs go into the book in the list's order, with the title and
-    /// the number the database has now. False when nothing was saved (the reason is the status text).
+    /// the number the database has now: a song the database does not have now (deleted, or another song under the id)
+    /// gets no entry, and nothing is saved while the database cannot be read. False when nothing was saved (the reason
+    /// is the status text).
     /// </summary>
     public async Task<bool> SaveWorshipListAsPraiseBookAsync(string name, string bookName, IPraiseBookStore books)
     {
         ArgumentNullException.ThrowIfNull(books);
         try
         {
-            var items = await RefreshSongsFromDatabaseAsync(await _worshipLists.LoadAsync(name).ConfigureAwait(true)).ConfigureAwait(true);
-            var songs = new List<PraiseBookIndexEntry>();
-            foreach (var item in items)
+            if (await _worshipLists.ReadSessionAsync(name).ConfigureAwait(true) is not { } list)
             {
-                if (LiveItemKindMatcher.IsSong(item.Kind) && TryGetSongDatabaseId(item, out var songId))
-                    songs.Add(new PraiseBookIndexEntry(item.Title, item.SongNumber, songId));
+                StatusText = UiText.Format("MainViewModel", "ListNotFound", name);
+                return false;
+            }
+
+            var items = await RefreshSongsFromDatabaseAsync(list.Items).ConfigureAwait(true);
+            if (_songDatabaseError is not null)
+            {
+                StatusText = _songDatabaseError;
+                return false;
+            }
+
+            var songs = new List<PraiseBookIndexEntry>();
+            for (var i = 0; i < items.Count; i++)
+            {
+                // RefreshSongsFromDatabaseAsync hands a row back as it is when the database has no such song.
+                if (!ReferenceEquals(items[i], list.Items[i]) && TryGetSongDatabaseId(items[i], out var songId))
+                    songs.Add(new PraiseBookIndexEntry(items[i].Title, items[i].SongNumber, songId));
             }
 
             if (songs.Count == 0)

@@ -147,6 +147,16 @@ public class SongEditorSaveTests
 
                 bool saved = (bool)typeof(FrmEditItem).GetMethod("ValidateAllDetails", members).Invoke(editor, null);
                 Assert.True(storedSo == saved, $"stored so {storedSo}, saved {saved}: '{((Label)Field("LabeltbLyrics").GetValue(editor)).Text}' / {pane.Text.Replace("\n", "|")}");
+
+                // A new item after it (NewItem): what the song before was stored like does not count.
+                var folders = (ComboBox)Field("SongFolder").GetValue(editor);
+                if (folders.Items.Count == 0) folders.Items.Add("Folder"); // (the form's Load fills it in the app)
+                folders.SelectedIndex = 0;
+                typeof(FrmEditItem).GetMethod("ResetAll", members).Invoke(editor, null);
+                ((TextBox)Field("SongTitle").GetValue(editor)).Text = "New";
+                pane.Text = "intro\n[1]\nverse";
+                typeof(FrmEditItem).GetMethod("UpdateVersesList", members).Invoke(editor, null);
+                Assert.False((bool)typeof(FrmEditItem).GetMethod("ValidateAllDetails", members).Invoke(editor, null), $"new item after a song stored so {storedSo}");
             }
         });
     }
