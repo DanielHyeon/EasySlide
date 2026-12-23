@@ -3,11 +3,13 @@ CallNextHookEx
 CoRegisterMessageFilter
 CreateCompatibleBitmap
 CreateCompatibleDC
+CreateFileW
 CreateFontIndirectW
 CreateSolidBrush
 DeleteDC
 DeleteObject
 DEV_BROADCAST_DEVICEINTERFACE_W
+DeviceIoControl
 DrawFocusRect
 DrawTextW
 DwmSetWindowAttribute
@@ -27,6 +29,7 @@ GetKeyboardState
 GetKeyState
 GetObjectW
 GetQueueStatus
+GetSystemFirmwareTable
 GetTextColor
 GetWindow
 GetWindowLongPtrW
@@ -37,6 +40,7 @@ GetWindowTextW
 GetWindowThreadProcessId
 ImageList_DrawEx
 InvalidateRect
+IOCTL_STORAGE_QUERY_PROPERTY
 IsHungAppWindow
 IsWindow
 IsWindowVisible
@@ -69,6 +73,11 @@ SetWindowsHookExW
 SHFileOperationW
 ShowWindow
 SP_PROPCHANGE_PARAMS
+STORAGE_DESCRIPTOR_HEADER
+STORAGE_DEVICE_DESCRIPTOR
+STORAGE_PROPERTY_QUERY
+STORAGE_PROTOCOL_NVME_DATA_TYPE
+STORAGE_PROTOCOL_SPECIFIC_DATA
 SystemParametersInfoW
 ToAscii
 UnhookWindowsHookEx
