@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
@@ -28,8 +30,6 @@ public sealed record LicenceStoreState(
 /// </summary>
 // shortcut: the device token is kept as plain text (the server checks the hardware at every renewal, and a changed
 // program is the limit the design accepts); protect it with DPAPI in the apps if the operator asks.
-// shortcut: no lock between two programs that write the file at once (the later write wins, and the next renewal
-// brings back a licence that was lost); add a named mutex when both apps run and count open time together.
 public sealed class LicenceStore
 {
     public const string FileName = "licence-state.json";
@@ -40,6 +40,11 @@ public sealed class LicenceStore
     private const int Tries = 5;
     private static readonly TimeSpan BetweenTries = TimeSpan.FromMilliseconds(20);
 
+    // Two programs write the file: each reads it and writes a changed copy back. The lock keeps one of them from
+    // writing back a copy that is older than what the other one wrote. A write under it takes milliseconds.
+    private static readonly TimeSpan LockWait = TimeSpan.FromSeconds(1);
+
+    private readonly string _folder;
     private readonly string _path;
     private readonly Action<TimeSpan> _wait;
 
@@ -47,6 +52,7 @@ public sealed class LicenceStore
     public LicenceStore(string folder, Action<TimeSpan>? wait = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        _folder = folder;
         _path = Path.Combine(folder, FileName);
         _wait = wait ?? Thread.Sleep;
     }
@@ -99,6 +105,33 @@ public sealed class LicenceStore
     public bool Write(LicenceStoreState state)
     {
         ArgumentNullException.ThrowIfNull(state);
+        using var held = Enter();
+        // Also without the lock: a registration is not dropped because another program is slow.
+        return WriteFile(state);
+    }
+
+    /// <summary>
+    /// Writes what a start made of the state it had read, unless another program has registered this PC or taken a
+    /// newer licence since: then the file is the newer one and stays, and the answer is true, because the next start
+    /// finds a state that is at least as good. False when the file could not be written.
+    /// </summary>
+    /// <param name="read">The state as the start read it, before it asked the server.</param>
+    internal bool WriteUnlessReplaced(LicenceStoreState read, LicenceStoreState next)
+    {
+        using var held = Enter();
+        if (Read() is { } now)
+        {
+            if (now.DeviceToken != read.DeviceToken || now.LastServerTime > read.LastServerTime) return true;
+            // The other program may have counted its open time meanwhile. Only an answer that told the time (a later
+            // LastServerTime) may make the latest time smaller.
+            if (next.LastServerTime == now.LastServerTime && now.LatestTime > next.LatestTime)
+                next = next with { LatestTime = now.LatestTime };
+        }
+        return WriteFile(next);
+    }
+
+    private bool WriteFile(LicenceStoreState state)
+    {
         string temp = _path + ".tmp";
         try
         {
@@ -143,25 +176,71 @@ public sealed class LicenceStore
     }
 
     /// <summary>
-    /// Moves the latest time forward while the program is open, so that a PC clock set back later is seen.
-    /// Null when there is no state; else the state as it is now kept.
+    /// Moves the latest time forward while a program is open, so that a PC clock set back later is seen. Two programs
+    /// that are open together count the same time once: each gives a point in time (its start plus all its open
+    /// seconds) and the later one is kept. The PC clock has no part in it: it is judged at a start, and a clock that
+    /// is wrong for a moment while a program is open must not stay in the file.
     /// </summary>
-    /// <param name="secondsOpen">Seconds the program was open since the last call, from a count that only rises.</param>
-    public LicenceStoreState? MoveLatestTimeForward(DateTimeOffset pcClock, long secondsOpen)
+    /// <param name="since">The state the caller counts from; null: it has none yet, and nothing is moved.</param>
+    /// <param name="secondsOpen">All seconds since the caller read <paramref name="since"/>, from a count that only rises.</param>
+    /// <returns>
+    /// The state as it is now kept, null when it cannot be read. When its DeviceId or LastServerTime is not that of
+    /// <paramref name="since"/>, the server's answer has replaced the state: the caller counts on from the new one.
+    /// </returns>
+    public LicenceStoreState? MoveLatestTimeForward(LicenceStoreState? since, long secondsOpen)
     {
+        using var held = Enter();
         if (Read() is not { } state) return null;
-        long latest = LatestTime(state.LatestTime, pcClock.ToUnixTimeSeconds(), secondsOpen);
+        // Another program is writing. The next call gives a later time, so nothing is lost by leaving this one out.
+        if (held is null) return state;
+        // Open time from before a new answer of the server is not added: it would bring back the wrong time that the
+        // answer has put right.
+        if (since is null || since.DeviceId != state.DeviceId || since.LastServerTime != state.LastServerTime)
+            return state;
+        long latest = LatestTime(state.LatestTime, since.LatestTime, secondsOpen);
         if (latest == state.LatestTime) return state;
         var moved = state with { LatestTime = latest };
-        return Write(moved) ? moved : state;
+        return WriteFile(moved) ? moved : state;
     }
 
-    /// <summary>The later of the PC clock and the kept time plus the open time. Never earlier than the kept time.</summary>
-    public static long LatestTime(long latestTime, long pcClock, long secondsOpen)
+    /// <summary>The later of the kept time and the time counted from plus the open time. Never earlier than the kept time.</summary>
+    public static long LatestTime(long kept, long countedFrom, long secondsOpen)
     {
         long counted = Math.Max(0, secondsOpen);
-        long byOpenTime = latestTime > long.MaxValue - counted ? long.MaxValue : latestTime + counted;
-        return Math.Max(pcClock, byOpenTime);
+        return Math.Max(kept, countedFrom > long.MaxValue - counted ? long.MaxValue : countedFrom + counted);
+    }
+
+    /// <summary>The name of the lock of the state file in a folder, the same for every way the folder is written.</summary>
+    internal static string LockName(string folder) => @"Local\Axicultus.Licence." + Convert.ToHexString(SHA256.HashData(
+        Encoding.UTF8.GetBytes(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)).ToUpperInvariant())));
+
+    /// <summary>The lock, held until it is disposed on the same thread; null when it was not had in time.</summary>
+    private Held? Enter()
+    {
+        Mutex? mutex = null;
+        try
+        {
+            mutex = new Mutex(false, LockName(_folder));
+            if (mutex.WaitOne(LockWait)) return new(mutex);
+        }
+        // The other program ended inside. The file is whole (a write is one move), and the lock is had.
+        catch (AbandonedMutexException)
+        {
+            return new(mutex!);
+        }
+        // The start check and the open time count never throw, so neither does this.
+        catch (Exception) { }
+        mutex?.Dispose();
+        return null;
+    }
+
+    private sealed class Held(Mutex mutex) : IDisposable
+    {
+        public void Dispose()
+        {
+            mutex.ReleaseMutex();
+            mutex.Dispose();
+        }
     }
 
     private sealed class FileContent

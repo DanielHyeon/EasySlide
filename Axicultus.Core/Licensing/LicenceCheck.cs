@@ -10,6 +10,12 @@ namespace Axicultus.Licensing;
 /// <param name="PublicKeys">The licence keys built into the program, by key id (base64url of 0x04||X||Y).</param>
 public sealed record LicenceCheckOptions(Uri Server, IReadOnlyDictionary<string, string> PublicKeys)
 {
+    /// <summary>
+    /// The accounts service and the licence keys of this build; null while there is no service, and the check is then
+    /// off. A value of the code: no setting and no environment variable is read for it.
+    /// </summary>
+    public static LicenceCheckOptions? BuiltIn => null;
+
     /// <summary>The limit of each call to the server: a start must not wait on a dead network.</summary>
     public TimeSpan TimeLimit { get; init; } = TimeSpan.FromSeconds(5);
 }
@@ -167,7 +173,11 @@ public sealed class LicenceCheck
         // else a clock that was once far ahead would lock every later start without the server. On every other
         // path the latest time only moves forward: a clock set back at a later start is judged by it.
         kept = kept with { LatestTime = serverTime ?? Math.Max(state.LatestTime, pcClock) };
-        if (kept != state && !_store.Write(kept)) result = result with { StoreNotWritten = true };
+        // The other program may have registered this PC or renewed while this start waited for the server. Its state then
+        // stays and StoreNotWritten stays false: a licence of the old registration is worth nothing, and one of the
+        // same registration differs from the kept one by the seconds between the two answers. The clock of this start is
+        // judged again at the next one.
+        if (kept != state && !_store.WriteUnlessReplaced(state, kept)) result = result with { StoreNotWritten = true };
         return result;
     }
 

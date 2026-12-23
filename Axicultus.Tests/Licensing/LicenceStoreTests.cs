@@ -23,8 +23,6 @@ public sealed class LicenceStoreTests : IDisposable
 
     private string FilePath => Path.Combine(_folder.Path, LicenceStore.FileName);
 
-    private static DateTimeOffset Clock(long seconds) => DateTimeOffset.FromUnixTimeSeconds(seconds);
-
     [Fact]
     public void WithoutAFileThereIsNoState()
     {
@@ -248,30 +246,74 @@ public sealed class LicenceStoreTests : IDisposable
     [Fact]
     public void WithoutAStateNoLatestTimeIsKept()
     {
-        _store.MoveLatestTimeForward(Clock(1_900_000_000), 60).Should().BeNull();
+        _store.MoveLatestTimeForward(State, 60).Should().BeNull();
         File.Exists(FilePath).Should().BeFalse();
     }
 
     [Fact]
-    public void APcClockAheadMovesTheLatestTimeToIt()
+    public void TheOpenTimeCountsFromTheStart()
     {
         _store.Write(State);
 
-        var moved = _store.MoveLatestTimeForward(Clock(1_800_100_000), 60);
-
-        moved.Should().Be(State with { LatestTime = 1_800_100_000 });
-        new LicenceStore(_folder.Path).Read().Should().Be(moved);
+        // All seconds since the start each time, not those since the last call.
+        _store.MoveLatestTimeForward(State, 60)!.LatestTime.Should().Be(1_800_000_560);
+        _store.MoveLatestTimeForward(State, 150)!.LatestTime.Should().Be(1_800_000_650);
+        _store.Read()!.LatestTime.Should().Be(1_800_000_650);
     }
 
     [Fact]
-    public void WithAPcClockBehindTheOpenTimeIsAdded()
+    public void TwoProgramsThatAreOpenTogetherCountTheTimeOnce()
+    {
+        _store.Write(State);
+        var other = new LicenceStore(_folder.Path);
+
+        _store.MoveLatestTimeForward(State, 300);
+        other.MoveLatestTimeForward(State, 300)!.LatestTime.Should().Be(State.LatestTime + 300);
+        other.MoveLatestTimeForward(State, 600);
+        _store.MoveLatestTimeForward(State, 590)!.LatestTime.Should().Be(State.LatestTime + 600, "the kept time never goes back");
+        _store.Read()!.LatestTime.Should().Be(State.LatestTime + 600);
+    }
+
+    [Fact]
+    public void AProgramThatStartedLaterCountsFromWhatItFound()
+    {
+        _store.Write(State);
+        var found = _store.MoveLatestTimeForward(State, 300)!;
+
+        // The second program started at 300 s and has been open for 300 s; the first one for 600 s.
+        _store.MoveLatestTimeForward(found, 300)!.LatestTime.Should().Be(State.LatestTime + 600);
+        _store.MoveLatestTimeForward(State, 600)!.LatestTime.Should().Be(State.LatestTime + 600);
+    }
+
+    [Fact]
+    public void OpenTimeFromBeforeAnAnswerOfTheServerIsNotAdded()
+    {
+        // A wrong clock once left a time far ahead; the other program's answer has put it right.
+        var farAhead = State with { LatestTime = State.LatestTime + 1_000_000 };
+        var healed = State with { LastServerTime = State.LastServerTime + 900, LatestTime = State.LastServerTime + 900 };
+        _store.Write(healed);
+
+        _store.MoveLatestTimeForward(farAhead, 3600).Should().Be(healed);
+        _store.Read().Should().Be(healed);
+        // From the state that came back it goes on.
+        _store.MoveLatestTimeForward(healed, 60)!.LatestTime.Should().Be(healed.LatestTime + 60);
+    }
+
+    [Fact]
+    public void OpenTimeFromTheStateOfAnotherDeviceIsNotAdded()
     {
         _store.Write(State);
 
-        // The clock was set back a year; the program was open for 60 and then 90 seconds.
-        _store.MoveLatestTimeForward(Clock(1_768_000_000), 60)!.LatestTime.Should().Be(1_800_000_560);
-        _store.MoveLatestTimeForward(Clock(1_768_000_090), 90)!.LatestTime.Should().Be(1_800_000_650);
-        _store.Read()!.LatestTime.Should().Be(1_800_000_650);
+        _store.MoveLatestTimeForward(State with { DeviceId = "0196f1c8-0000-7000-8000-00000000ffff" }, 3600).Should().Be(State);
+    }
+
+    [Fact]
+    public void WithoutAStateToCountFromNothingIsMoved()
+    {
+        _store.Write(State);
+
+        _store.MoveLatestTimeForward(null, 3600).Should().Be(State);
+        _store.Read().Should().Be(State);
     }
 
     [Theory]
@@ -283,7 +325,7 @@ public sealed class LicenceStoreTests : IDisposable
     {
         _store.Write(State);
 
-        _store.MoveLatestTimeForward(Clock(1_000), secondsOpen).Should().Be(State);
+        _store.MoveLatestTimeForward(State, secondsOpen).Should().Be(State);
         _store.Read().Should().Be(State);
     }
 
@@ -292,20 +334,81 @@ public sealed class LicenceStoreTests : IDisposable
     {
         _store.Write(State);
 
-        var moved = _store.MoveLatestTimeForward(Clock(1_800_000_000), 3600)!;
+        var moved = _store.MoveLatestTimeForward(State, 3600)!;
 
         moved.Should().Be(State with { LatestTime = State.LatestTime + 3600 });
+        _store.Read().Should().Be(moved);
     }
 
     [Theory]
-    [InlineData(100, 50, 10, 110)] // clock behind: the open time counts
-    [InlineData(100, 200, 10, 200)] // clock ahead
-    [InlineData(100, 110, 10, 110)]
-    [InlineData(100, 50, 0, 100)]
-    [InlineData(100, 50, -5, 100)]
-    [InlineData(long.MaxValue - 1, 0, 10, long.MaxValue)] // no wrap to a time long ago
-    public void TheLatestTimeIsTheLaterOfTheClockAndTheOpenTime(long latest, long clock, long open, long expected) =>
-        LicenceStore.LatestTime(latest, clock, open).Should().Be(expected);
+    [InlineData(100, 100, 10, 110)]
+    [InlineData(120, 100, 10, 120)] // another program is further
+    [InlineData(100, 100, 0, 100)]
+    [InlineData(100, 100, -5, 100)]
+    [InlineData(0, long.MaxValue - 1, 10, long.MaxValue)] // no wrap to a time long ago
+    [InlineData(long.MaxValue, 100, 10, long.MaxValue)]
+    public void TheLatestTimeIsTheLaterOfTheKeptTimeAndTheCount(long kept, long from, long open, long expected) =>
+        LicenceStore.LatestTime(kept, from, open).Should().Be(expected);
+
+    // ---- the lock between two programs ----
+
+    [Fact]
+    public void WhileAnotherProgramIsInsideNoOpenTimeIsWritten()
+    {
+        _store.Write(State);
+        using (new LockHolder(_folder.Path))
+            _store.MoveLatestTimeForward(State, 60).Should().Be(State, "this call's copy of the file could be the older one");
+
+        _store.Read().Should().Be(State);
+        _store.MoveLatestTimeForward(State, 120)!.LatestTime.Should().Be(State.LatestTime + 120, "the next call makes up for it");
+    }
+
+    [Fact]
+    public void AWriteWaitsForAnotherProgramAndIsDoneAfterIt()
+    {
+        var order = new List<string>();
+        using var other = new LockHolder(_folder.Path, beforeLeaving: () => order.Add("the other program: " + File.Exists(FilePath)));
+        other.Leave();
+
+        _store.Write(State).Should().BeTrue();
+
+        order.Should().Equal("the other program: False");
+        _store.Read().Should().Be(State);
+    }
+
+    [Fact]
+    public void AWriteIsAlsoDoneWhenAnotherProgramStaysInside()
+    {
+        using (new LockHolder(_folder.Path))
+        {
+            _store.Write(State).Should().BeTrue("a registration is never dropped for the lock");
+            _store.WriteUnlessReplaced(State, State with { LatestTime = State.LatestTime + 1 }).Should().BeTrue();
+        }
+
+        _store.Read()!.LatestTime.Should().Be(State.LatestTime + 1);
+    }
+
+    [Fact]
+    public void AProgramThatEndedInsideDoesNotStopTheNextOne()
+    {
+        _store.Write(State);
+        using var first = new System.Threading.Mutex(false, LicenceStore.LockName(_folder.Path)); // the lock outlives the thread
+        using (new LockHolder(_folder.Path, abandon: true)) { }
+
+        _store.MoveLatestTimeForward(State, 60)!.LatestTime.Should().Be(State.LatestTime + 60);
+    }
+
+    [Fact]
+    public void TheLockIsOneForAFolderHoweverItIsWritten()
+    {
+        string name = LicenceStore.LockName(_folder.Path);
+
+        LicenceStore.LockName(_folder.Path.ToUpperInvariant()).Should().Be(name);
+        LicenceStore.LockName(_folder.Path + "\\").Should().Be(name);
+        LicenceStore.LockName(Path.Combine(_folder.Path, "x", "..")).Should().Be(name);
+        LicenceStore.LockName(Path.Combine(_folder.Path, "x")).Should().NotBe(name);
+        name.Should().StartWith(@"Local\Axicultus.Licence.");
+    }
 
     [Fact]
     public void ThePrintedStateHoldsNoTokenAndNoSalt()

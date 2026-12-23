@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using Axicultus.Licensing;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 using Windows.Win32;
@@ -36,6 +37,16 @@ public static class HardwareRead
     private const int IdentifyBytes = 4096;
     private const int IdentifySerialStart = 4;
     private const int IdentifySerialBytes = 20;
+
+    /// <summary>All reads, for the licence check of both apps: one place, because the hashes made of them must be the
+    /// same in both.</summary>
+    public static HardwareReads All() => new()
+    {
+        SmbiosTable = SmbiosTable(),
+        DiskSerial = SystemDiskSerial(),
+        MachineGuid = MachineGuid(),
+        OnboardNetworkAddresses = OnboardNetworkAddresses(),
+    };
 
     /// <summary>The raw SMBIOS table as GetSystemFirmwareTable gives it, with its 8-byte header.</summary>
     public static unsafe byte[]? SmbiosTable()

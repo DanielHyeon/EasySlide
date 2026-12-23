@@ -7,6 +7,7 @@ using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Axicultus.Licensing;
@@ -24,7 +25,8 @@ internal sealed class StandInServer : IAsyncDisposable
 
     /// <param name="Hang">Gives no answer until the caller gives up.</param>
     /// <param name="HangAfterHead">Sends the status and the headers, then no body until the caller gives up.</param>
-    public readonly record struct Reply(int Status, string Body, bool Hang = false, bool HangAfterHead = false);
+    public readonly record struct Reply(int Status, string Body, bool Hang = false, bool HangAfterHead = false,
+        string? Location = null);
 
     private readonly WebApplication _app;
 
@@ -55,6 +57,7 @@ internal sealed class StandInServer : IAsyncDisposable
             if (reply.Hang) await Task.Delay(Timeout.Infinite, context.RequestAborted);
             context.Response.StatusCode = reply.Status;
             context.Response.ContentType = "application/json";
+            if (reply.Location is not null) context.Response.Headers.Location = reply.Location;
             if (reply.HangAfterHead)
             {
                 // No length is named, so the caller has a response and waits for the first piece of its body.
@@ -68,6 +71,24 @@ internal sealed class StandInServer : IAsyncDisposable
         server.Address = new Uri(server._app.Urls.Single());
         return server;
     }
+
+    public void RenewalGives(string licence) => Answer = _ => new Reply(200,
+        $$"""{"licence":"{{licence}}","server_time":1,"expires_at":2}""");
+
+    public void Refuses(int status, string code) =>
+        Answer = _ => new Reply(status, $$"""{"error":"{{code}}"}""");
+
+    /// <summary>The service's two calls of a registration: the licence holds the hashes that were sent.</summary>
+    public void Registers(long serverTime, Func<IReadOnlyList<string>, string>? licence = null,
+        string deviceToken = "device-token-new") => Answer = seen =>
+    {
+        if (seen.Path == "/v1/sessions")
+            return new(200, $$"""{"token":"{{TestPc.SessionToken}}","expires_at":"2027-02-14T08:00:00.000000Z","member_id":"m","church_id":"{{TestLicences.Church}}","role":"broadcast","hardware_salt":"{{TestPc.Salt}}"}""");
+        if (seen.Path != "/v1/devices") return new(404, """{"error":"not_found"}""");
+        var sent = JsonNode.Parse(seen.Body)!["hardware"]!.AsArray().Select(hash => (string)hash!).ToList();
+        string signed = licence?.Invoke(sent) ?? TestPc.LicenceOf(serverTime, serverTime + 21 * TestPc.Day, sent);
+        return new(201, $$"""{"device_id":"{{TestLicences.Device}}","device_token":"{{deviceToken}}","licence":"{{signed}}","server_time":{{serverTime}},"expires_at":{{serverTime + 21 * TestPc.Day}}}""");
+    };
 
     public ValueTask DisposeAsync() => _app.DisposeAsync();
 
@@ -117,6 +138,124 @@ internal static class TestLicences
         byte[] signature = key.SignData(bytes, HashAlgorithmName.SHA256,
             DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
         return Base64Url.EncodeToString(bytes) + "." + Base64Url.EncodeToString(signature);
+    }
+}
+
+/// <summary>A made-up PC and its licences, for the tests of the check and of the session.</summary>
+internal static class TestPc
+{
+    public const long Day = 86_400;
+    public const long Issued = 1_800_000_000;
+    public const long Expires = Issued + 21 * Day;
+    public const string Salt = "salt-of-the-church-for-tests";
+    public const string DeviceToken = "device-token-1";
+    public const string SessionToken = "session-token-1";
+    public const string Password = "a long password of a member";
+
+    public const string RawSerial = "zk-48217-b06";
+    public const string RawDisk = "s6abc123def4567";
+    public const string RawGuid = "6f9619ff-8b86-d011-b42d-00c04fc964ff";
+    public const string RawUuidHex = "00112233445566778899AABBCCDDEEFF";
+
+    public static HardwareReads Reads(string? disk = RawDisk, string? guid = RawGuid, string serial = RawSerial) => new()
+    {
+        SmbiosTable = Smbios.Table(Smbios.Bios(), Smbios.SystemOf(Convert.FromHexString(RawUuidHex)),
+            Smbios.BoardOf(serial), Smbios.End()),
+        DiskSerial = disk,
+        MachineGuid = guid,
+        OnboardNetworkAddresses = [[0x00, 0x11, 0x22, 0x33, 0x44, 0x55]],
+    };
+
+    public static IReadOnlyList<string> HashesOf(HardwareReads reads) => HardwareIdentity.From(reads, Salt).Hashes;
+
+    public static readonly IReadOnlyList<string> ThisPc = HashesOf(Reads());
+
+    public static readonly IReadOnlyList<string> AnotherPc =
+        HashesOf(Reads("another-disk-777", "11111111-2222-3333-4444-555555555555", "another-board-9"));
+
+    public static string LicenceOf(long issued, long expires, IEnumerable<string>? hardware = null,
+        string device = TestLicences.Device, byte keyValue = 7, string keyId = TestLicences.KeyId,
+        string plan = "standard", int version = 1) =>
+        TestLicences.Sign(TestLicences.Payload(hardware ?? ThisPc, issued, expires, device, keyId, plan, version), keyValue);
+}
+
+/// <summary>A clock, a count of seconds and a timer that move only when a test says so.</summary>
+internal sealed class ManualTime : TimeProvider
+{
+    /// <summary>The PC clock, in Unix seconds.</summary>
+    public long Clock { get; set; } = TestPc.Issued;
+
+    /// <summary>The count that only rises.</summary>
+    public long Seconds { get; set; }
+
+    /// <summary>The count cannot be asked.</summary>
+    public bool Broken { get; set; }
+
+    public List<ManualTimer> Timers { get; } = [];
+
+    public override DateTimeOffset GetUtcNow() => DateTimeOffset.FromUnixTimeSeconds(Clock);
+
+    public override long GetTimestamp() => Broken ? throw new InvalidOperationException("no count") : Seconds;
+
+    public override long TimestampFrequency => 1;
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        var timer = new ManualTimer(() => callback(state), dueTime, period);
+        Timers.Add(timer);
+        return timer;
+    }
+
+    internal sealed class ManualTimer(Action tick, TimeSpan dueTime, TimeSpan period) : ITimer
+    {
+        public TimeSpan DueTime => dueTime;
+        public TimeSpan Period => period;
+        public bool Disposed { get; private set; }
+        public void Fire() => tick();
+        public bool Change(TimeSpan due, TimeSpan every) => throw new NotSupportedException();
+        public void Dispose() => Disposed = true;
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
+        }
+    }
+}
+
+/// <summary>Another program that is inside the lock of a state folder until this is disposed.</summary>
+internal sealed class LockHolder : IDisposable
+{
+    private readonly ManualResetEventSlim _leave = new();
+    private readonly Thread _thread;
+
+    /// <param name="beforeLeaving">Done by the other program before it lets go.</param>
+    /// <param name="abandon">It ends without letting go.</param>
+    public LockHolder(string folder, Action? beforeLeaving = null, bool abandon = false)
+    {
+        using var inside = new ManualResetEventSlim();
+        _thread = new Thread(() =>
+        {
+            var mutex = new Mutex(false, LicenceStore.LockName(folder));
+            mutex.WaitOne();
+            inside.Set();
+            if (abandon) return;
+            _leave.Wait();
+            beforeLeaving?.Invoke();
+            mutex.ReleaseMutex();
+            mutex.Dispose();
+        });
+        _thread.Start();
+        inside.Wait();
+        if (abandon) _thread.Join();
+    }
+
+    public void Leave() => _leave.Set();
+
+    public void Dispose()
+    {
+        Leave();
+        _thread.Join();
     }
 }
 

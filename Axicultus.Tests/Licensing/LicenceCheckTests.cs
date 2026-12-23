@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Axicultus.Licensing;
 using FluentAssertions;
 using Xunit;
+using static Axicultus.Wpf.Tests.Licensing.TestPc;
 
 namespace Axicultus.Wpf.Tests.Licensing;
 
@@ -19,19 +20,6 @@ namespace Axicultus.Wpf.Tests.Licensing;
 /// </summary>
 public sealed class LicenceCheckTests : IAsyncLifetime
 {
-    private const long Day = 86_400;
-    private const long Issued = 1_800_000_000;
-    private const long Expires = Issued + 21 * Day;
-    private const string Salt = "salt-of-the-church-for-tests";
-    private const string DeviceToken = "device-token-1";
-    private const string SessionToken = "session-token-1";
-    private const string Password = "a long password of a member";
-
-    private const string RawSerial = "zk-48217-b06";
-    private const string RawDisk = "s6abc123def4567";
-    private const string RawGuid = "6f9619ff-8b86-d011-b42d-00c04fc964ff";
-    private const string RawUuidHex = "00112233445566778899AABBCCDDEEFF";
-
     private readonly TempFolder _folder = new();
     private readonly HttpClient _http = new();
     private StandInServer _server = null!;
@@ -57,27 +45,6 @@ public sealed class LicenceCheckTests : IAsyncLifetime
 
     // ---- what the tests are made of ----
 
-    private static HardwareReads Reads(string? disk = RawDisk, string? guid = RawGuid, string serial = RawSerial) => new()
-    {
-        SmbiosTable = Smbios.Table(Smbios.Bios(), Smbios.SystemOf(Convert.FromHexString(RawUuidHex)),
-            Smbios.BoardOf(serial), Smbios.End()),
-        DiskSerial = disk,
-        MachineGuid = guid,
-        OnboardNetworkAddresses = [[0x00, 0x11, 0x22, 0x33, 0x44, 0x55]],
-    };
-
-    private static IReadOnlyList<string> HashesOf(HardwareReads reads) => HardwareIdentity.From(reads, Salt).Hashes;
-
-    private static readonly IReadOnlyList<string> ThisPc = HashesOf(Reads());
-
-    private static readonly IReadOnlyList<string> AnotherPc =
-        HashesOf(Reads("another-disk-777", "11111111-2222-3333-4444-555555555555", "another-board-9"));
-
-    private static string LicenceOf(long issued, long expires, IEnumerable<string>? hardware = null,
-        string device = TestLicences.Device, byte keyValue = 7, string keyId = TestLicences.KeyId,
-        string plan = "standard", int version = 1) =>
-        TestLicences.Sign(TestLicences.Payload(hardware ?? ThisPc, issued, expires, device, keyId, plan, version), keyValue);
-
     private LicenceCheck Check(Uri? server = null, TimeSpan? limit = null) =>
         new(new LicenceCheckOptions(server ?? _server.Address, TestLicences.Keys) { TimeLimit = limit ?? TimeSpan.FromSeconds(10) },
             _store, _http, () => DateTimeOffset.FromUnixTimeSeconds(_pcClock));
@@ -96,23 +63,12 @@ public sealed class LicenceCheckTests : IAsyncLifetime
         return state;
     }
 
-    private void RenewalGives(string licence) => _server.Answer = _ => new StandInServer.Reply(200,
-        $$"""{"licence":"{{licence}}","server_time":1,"expires_at":2}""");
+    private void RenewalGives(string licence) => _server.RenewalGives(licence);
 
-    private void ServerRefuses(int status, string code) =>
-        _server.Answer = _ => new StandInServer.Reply(status, $$"""{"error":"{{code}}"}""");
+    private void ServerRefuses(int status, string code) => _server.Refuses(status, code);
 
-    /// <summary>The service's two calls of a registration: the licence holds the hashes that were sent.</summary>
-    private void ServerRegisters(long serverTime, Func<IReadOnlyList<string>, string>? licence = null,
-        string deviceToken = "device-token-new") => _server.Answer = seen =>
-    {
-        if (seen.Path == "/v1/sessions")
-            return new(200, $$"""{"token":"{{SessionToken}}","expires_at":"2027-02-14T08:00:00.000000Z","member_id":"m","church_id":"{{TestLicences.Church}}","role":"broadcast","hardware_salt":"{{Salt}}"}""");
-        if (seen.Path != "/v1/devices") return new(404, """{"error":"not_found"}""");
-        var sent = JsonNode.Parse(seen.Body)!["hardware"]!.AsArray().Select(hash => (string)hash!).ToList();
-        string signed = licence?.Invoke(sent) ?? LicenceOf(serverTime, serverTime + 21 * Day, sent);
-        return new(201, $$"""{"device_id":"{{TestLicences.Device}}","device_token":"{{deviceToken}}","licence":"{{signed}}","server_time":{{serverTime}},"expires_at":{{serverTime + 21 * Day}}}""");
-    };
+    private void ServerRegisters(long serverTime, Func<IReadOnlyList<string>, string>? licence = null) =>
+        _server.Registers(serverTime, licence);
 
     private void NoRawValueWasSent()
     {
@@ -968,6 +924,115 @@ public sealed class LicenceCheckTests : IAsyncLifetime
     public void TheTimeLimitIsFiveSecondsUnlessSaid() =>
         new LicenceCheckOptions(new Uri("https://accounts.example.org/"), TestLicences.Keys).TimeLimit
             .Should().Be(TimeSpan.FromSeconds(5));
+
+    // ---- another program writes the file while this start waits for the server ----
+
+    [Theory]
+    [InlineData("refused")]
+    [InlineData("no answer")]
+    [InlineData("a licence of the old registration")]
+    public async Task ARegistrationOfTheOtherProgramDuringTheStartIsNotWrittenOver(string answer)
+    {
+        Keeps();
+        var registered = new LicenceStoreState(TestLicences.Device, "device-token-of-the-other-program",
+            LicenceOf(Issued + Day, Expires + Day), Salt, Issued + Day, Issued + Day);
+        _pcClock = Issued + 5 * Day; // later than what is kept, so this start has something to write
+        _server.Answer = _ =>
+        {
+            _store.Write(registered).Should().BeTrue();
+            return answer switch
+            {
+                "refused" => new(401, """{"error":"device_unknown"}"""),
+                "no answer" => new(200, "", Hang: true),
+                _ => new(200, $$"""{"licence":"{{LicenceOf(Issued + 2 * Day, Expires + 2 * Day)}}","server_time":1,"expires_at":2}"""),
+            };
+        };
+
+        var result = await Check(limit: answer == "no answer" ? TimeSpan.FromMilliseconds(300) : null).RunAsync(Reads());
+
+        _store.Read().Should().Be(registered, "the old device token is dead on the server");
+        result.Kind.Should().Be(LicenceCheckKind.Valid);
+        result.StoreNotWritten.Should().BeFalse("the next start finds the newer registration");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ARenewalOfTheOtherProgramDuringTheStartIsNotWrittenOver(bool answered)
+    {
+        // The latest time was far ahead, and the other program's answer has put it right.
+        var before = Keeps(latestTime: Issued + 400 * Day);
+        var renewed = before with
+        {
+            Licence = LicenceOf(Issued + 5 * Day, Expires + 5 * Day), LastServerTime = Issued + 5 * Day, LatestTime = Issued + 5 * Day,
+        };
+        _pcClock = Issued + 401 * Day;
+        _server.Answer = _ =>
+        {
+            _store.Write(renewed).Should().BeTrue();
+            return answered
+                ? new(200, $$"""{"licence":"{{LicenceOf(Issued + 5 * Day - 1, Expires + 5 * Day - 1)}}","server_time":1,"expires_at":2}""")
+                : new(200, "", Hang: true);
+        };
+
+        var result = await Check(limit: answered ? null : TimeSpan.FromMilliseconds(300)).RunAsync(Reads());
+
+        _store.Read().Should().Be(renewed);
+        result.StoreNotWritten.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false, 600)] // no new time: the open time that the other program counted stays
+    [InlineData(true, 3 * Day)] // an answer that tells the time is the latest time, also when that is smaller
+    public async Task OpenTimeCountedByTheOtherProgramDuringTheStart(bool fresh, long expected)
+    {
+        var before = Keeps(latestTime: fresh ? Issued + 400 * Day : Issued);
+        string renewed = LicenceOf(fresh ? Issued + 3 * Day : Issued, Expires + 5, plan: "pro");
+        _server.Answer = _ =>
+        {
+            _store.MoveLatestTimeForward(before, 600)!.LatestTime.Should().Be(before.LatestTime + 600);
+            return new(200, $$"""{"licence":"{{renewed}}","server_time":1,"expires_at":2}""");
+        };
+
+        await Check().RunAsync(Reads());
+
+        _store.Read()!.Licence.Should().Be(renewed);
+        _store.Read()!.LatestTime.Should().Be(Issued + expected);
+    }
+
+    [Fact]
+    public async Task AStateFileThatIsGoneAfterTheAnswerIsWrittenAgain()
+    {
+        var before = Keeps();
+        string renewed = LicenceOf(Issued + Day, Expires + Day);
+        _server.Answer = _ =>
+        {
+            File.Delete(Path.Combine(_folder.Path, LicenceStore.FileName));
+            return new(200, $$"""{"licence":"{{renewed}}","server_time":1,"expires_at":2}""");
+        };
+
+        await Check().RunAsync(Reads());
+
+        _store.Read().Should().Be(before with { Licence = renewed, LastServerTime = Issued + Day, LatestTime = Issued + Day });
+    }
+
+    [Fact]
+    public async Task ARegistrationIsAlwaysWritten()
+    {
+        Keeps();
+        ServerRegisters(Issued + Day);
+        var registers = _server.Answer;
+        _server.Answer = seen =>
+        {
+            Keeps(lastServerTime: Issued + 9 * Day).Should().NotBeNull(); // the other program renewed with the old token
+            return registers(seen);
+        };
+
+        var result = await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
+
+        result.StoreNotWritten.Should().BeFalse();
+        _store.Read()!.DeviceToken.Should().Be("device-token-new", "every older token is dead on the server");
+    }
 
     // ---- the held licence is checked at every start ----
 

@@ -28,6 +28,19 @@ public class HardwareReadTests
         Assert.True(addresses.All(address => address.Length == 6), "a network address is not 6 bytes long");
     }
 
+    // Both apps give this one to the licence check. A value that is left out makes a PC another PC, or an unreadable one.
+    [Fact]
+    public void AllHoldsEveryRead()
+    {
+        var all = HardwareRead.All();
+
+        Assert.True(Same(all.SmbiosTable, HardwareRead.SmbiosTable()), "the SMBIOS table is not the one that is read");
+        Assert.True(all.DiskSerial == HardwareRead.SystemDiskSerial(), "the disk serial is not the one that is read");
+        Assert.True(all.MachineGuid == HardwareRead.MachineGuid(), "MachineGuid is not the one that is read");
+        Assert.True(all.OnboardNetworkAddresses.Select(Convert.ToHexString)
+            .SequenceEqual(HardwareRead.OnboardNetworkAddresses().Select(Convert.ToHexString)), "the network addresses are not those that are read");
+    }
+
     private static bool Same(byte[]? first, byte[]? second) =>
         first == null ? second == null : second != null && first.AsSpan().SequenceEqual(second);
 
