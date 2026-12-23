@@ -55,6 +55,9 @@ public sealed class LicenceCheckTests : IAsyncLifetime
     /// </summary>
     private LicenceCheck Offline() => Check(StandInServer.ClosedAddress(), TimeSpan.FromMilliseconds(300));
 
+    /// <summary>For a server that never answers: long enough that the request arrives there first, also on a busy PC.</summary>
+    private static readonly TimeSpan ReachesTheServer = TimeSpan.FromSeconds(3);
+
     private LicenceStoreState Keeps(string? licence = null, long? lastServerTime = null, long? latestTime = null)
     {
         var state = new LicenceStoreState(TestLicences.Device, DeviceToken, licence ?? LicenceOf(Issued, Expires), Salt,
@@ -1024,7 +1027,7 @@ public sealed class LicenceCheckTests : IAsyncLifetime
         _pcClock = Issued + 5 * Day;
         var watch = Stopwatch.StartNew();
 
-        var result = await Check(limit: TimeSpan.FromMilliseconds(300)).RunAsync(Reads());
+        var result = await Check(limit: ReachesTheServer).RunAsync(Reads());
 
         watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(8));
         result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid) { DaysLeft = 16, Plan = "standard" });
@@ -1071,7 +1074,7 @@ public sealed class LicenceCheckTests : IAsyncLifetime
             };
         };
 
-        var result = await Check(limit: answer == "no answer" ? TimeSpan.FromMilliseconds(300) : null).RunAsync(Reads());
+        var result = await Check(limit: answer == "no answer" ? ReachesTheServer : null).RunAsync(Reads());
 
         _store.Read().Should().Be(registered, "the old device token is dead on the server");
         result.Kind.Should().Be(LicenceCheckKind.Valid);
@@ -1098,7 +1101,7 @@ public sealed class LicenceCheckTests : IAsyncLifetime
                 : new(200, "", Hang: true);
         };
 
-        var result = await Check(limit: answered ? null : TimeSpan.FromMilliseconds(300)).RunAsync(Reads());
+        var result = await Check(limit: answered ? null : ReachesTheServer).RunAsync(Reads());
 
         _store.Read().Should().Be(renewed);
         result.StoreNotWritten.Should().BeFalse();
