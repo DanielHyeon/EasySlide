@@ -21,6 +21,7 @@ public partial class ManageWorshipListsWindow : Window
         _viewModel = viewModel;
         _praiseBooks = praiseBooks;
         DataContext = this;
+        LicenceRefusal.DataContext = viewModel; // (the main window's status line is behind this dialog)
         RefreshSavedLists();
     }
 
@@ -54,6 +55,7 @@ public partial class ManageWorshipListsWindow : Window
     // 선택 순서를 현재 큐 뒤에 이어 붙인다(불러오기=대체와 달리 병합=추가, 레거시 .esw 병합).
     private async void Merge_Click(object sender, RoutedEventArgs e)
     {
+        if (_viewModel.RefuseListEdit()) return;
         if (SavedListBox.SelectedItem is string name)
         {
             await _viewModel.MergeWorshipListAsync(name);
@@ -63,6 +65,7 @@ public partial class ManageWorshipListsWindow : Window
 
     private void Delete_Click(object sender, RoutedEventArgs e)
     {
+        if (_viewModel.RefuseListEdit()) return;
         if (SavedListBox.SelectedItem is string name)
         {
             // FrmManageItemLists asks before deleting.
@@ -104,6 +107,7 @@ public partial class ManageWorshipListsWindow : Window
 
     private void Restore_Click(object sender, RoutedEventArgs e)
     {
+        if (_viewModel.RefuseListEdit()) return;
         var names = SelectedTrashedLists();
         if (names.Length == 0)
         {
@@ -118,6 +122,7 @@ public partial class ManageWorshipListsWindow : Window
 
     private void DeletePermanently_Click(object sender, RoutedEventArgs e)
     {
+        if (_viewModel.RefuseListEdit()) return;
         var names = SelectedTrashedLists();
         if (names.Length == 0)
         {
@@ -134,6 +139,7 @@ public partial class ManageWorshipListsWindow : Window
 
     private void EmptyTrash_Click(object sender, RoutedEventArgs e)
     {
+        if (_viewModel.RefuseListEdit()) return;
         RefreshTrashedLists();
         if (TrashedLists.Count == 0)
         {
@@ -167,6 +173,7 @@ public partial class ManageWorshipListsWindow : Window
             return;
         }
 
+        if (_viewModel.RefuseListEdit()) return;
         // 기존 이름 목록을 넘겨 중복을 막는다(다이얼로그 VM 이 자기 자신은 제외하고 검사).
         var dialogViewModel = new NameEntryViewModel(
             UiText.Get("ManageWorshipListsWindow", "RenameTitle"),
@@ -243,6 +250,7 @@ public partial class ManageWorshipListsWindow : Window
     // FrmManageItemLists.SaveTemplateBtn_Click: the template gets the list's name, a question before one is replaced.
     private async void SaveAsTemplate_Click(object sender, RoutedEventArgs e)
     {
+        if (_viewModel.RefuseListEdit()) return;
         if (SelectedListOrNotice() is not { } name) return;
         var path = Path.Combine(_viewModel.SessionTemplatesDirectory(), name + ".est");
         if (File.Exists(path) && !Replace("TemplateExists", name)) return;

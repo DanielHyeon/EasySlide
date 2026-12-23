@@ -143,11 +143,16 @@ public partial class MainWindow : Window
         Bind(MainCommandIds.WindowManageLists, OpenManageWorshipLists_Click);
         Bind(MainCommandIds.WindowSettings, OpenSettings_Click);
         Bind(MainCommandIds.WindowHelp, HelpContents_Click);
+        Bind(MainCommandIds.WindowLicence, OpenLicence_Click);
         Bind(MainCommandIds.WindowRegistration, OpenRegistration_Click);
         Bind(MainCommandIds.WindowAbout, OpenAbout_Click);
         Bind(MainCommandIds.AddExternalFile, AddExternalFile_Click);
         Bind(MainCommandIds.ImportLegacyWorshipList, ImportLegacyWorshipList_Click);
-        _shortcuts.Bind(MainCommandIds.CaptionToggle, () => _captionConsole?.ToggleOnAir(), () => _captionConsole != null);
+        _shortcuts.Bind(MainCommandIds.CaptionToggle, () =>
+        {
+            // (the caption tab, where the caption's own refusal is read, may not be shown)
+            if (_services.GetRequiredService<Captions.CaptionSession>().Visible || !_viewModel.RefuseOutsideSend()) _captionConsole?.ToggleOnAir();
+        }, () => _captionConsole != null);
         _shortcuts.Bind(MainCommandIds.CaptionTab, () => ShowCaptionTab(_captionConsole?.Strip.CaptionTab.IsChecked != true));
         _shortcuts.Bind(MainCommandIds.LiveCamera, () => _viewModel.ToggleOutputCameraCommand.Execute(null));
     }
@@ -297,6 +302,7 @@ public partial class MainWindow : Window
             listingStyleChanged: SavePowerPointSourceListingStyle,
             sourceFolder: _settings?.Get(AxicultusSettingKeys.PowerPointSourceFolder),
             initialSortOrder: PowerPointSourceSortOrder(), sortOrderChanged: SavePowerPointSortOrder);
+        _inlinePowerPoint.RefuseAdd = viewModel.RefuseListEdit;
         PowerPointSourceTab.DataContext = _inlinePowerPoint;
         _inlinePowerPoint.LoadCommand.Execute(null);
     }
@@ -349,6 +355,7 @@ public partial class MainWindow : Window
             new MediaLibraryService(_settings?.Current.General.WorkingFolder),
             path => viewModel.AddMedia(path),
             ResolveMediaInitialFolder(), sourceFolder: _settings?.Get(AxicultusSettingKeys.MediaSourceFolder));
+        _inlineMedia.RefuseAdd = viewModel.RefuseListEdit;
         MediaSourceTab.DataContext = _inlineMedia;
         _inlineMedia.LoadCommand.Execute(null);
     }
@@ -1989,6 +1996,7 @@ public partial class MainWindow : Window
 
     private void OpenSelectedWorshipTextItemEditor(MainViewModel viewModel, LiveQueueItem item)
     {
+        if (viewModel.RefuseListEdit()) return;
         var editorWindow = new WorshipTextItemEditorWindow(item.Title, item.Lyrics ?? string.Empty)
         {
             Owner = this,
@@ -2041,6 +2049,8 @@ public partial class MainWindow : Window
             viewModel.StatusText = UiText.Get("MainWindow", "NoSourceTabSelected");
             return;
         }
+
+        if (tag != "ImagesSource" && viewModel.RefuseListEdit()) return; // (a picture becomes the background)
 
         switch (tag)
         {
@@ -2412,6 +2422,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (viewModel.RefuseListEdit()) return;
         var added = AddSelectedLibrarySongsToWorshipList(viewModel);
         if (added.Count == 0)
         {
@@ -3601,6 +3612,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (viewModel.RefuseListEdit()) return;
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Title = UiText.Get("MainWindow", "AddFileToWorshipListTitle"),
@@ -3638,6 +3650,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (viewModel.RefuseListEdit()) return;
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Title = UiText.Get("MainWindow", "ImportLegacyWorshipListTitle"),
@@ -3903,7 +3916,9 @@ public partial class MainWindow : Window
         try
         {
             var formatData = IndividualFormatTemplateFile.LoadFormatData(dialog.FileName);
-            viewModel.StatusText = viewModel.ApplySelectedItemFormatDataTemplate(formatData)
+            bool applied = viewModel.ApplySelectedItemFormatDataTemplate(formatData);
+            if (!applied && viewModel.LicenceRefusalText.Length > 0) return; // (the status line says why)
+            viewModel.StatusText = applied
                 ? UiText.Format("MainWindow", "IndividualTemplateLoaded", Path.GetFileName(dialog.FileName))
                 : UiText.Get("MainWindow", "IndividualTemplateApplyFailed");
         }
@@ -4036,7 +4051,7 @@ public partial class MainWindow : Window
         // 현재 예배 세션 이름이 없으면(아직 저장/불러오기 전) "일반" 키로 떨어진다(VM 이 처리).
         var notesViewModel = new Axicultus.Wpf.Shell.WorshipSessionNotesViewModel(
             viewModel.SessionNotesEditor,
-            viewModel.CurrentWorshipListName) { NotesText = viewModel.CurrentSessionNotes };
+            viewModel.CurrentWorshipListName) { NotesText = viewModel.CurrentSessionNotes, WhyRefused = () => viewModel.LicenceRefusalText };
 
         var window = new Axicultus.Wpf.Shell.WorshipSessionNotesWindow(notesViewModel) { Owner = this };
         window.ShowDialog();
@@ -4061,6 +4076,7 @@ public partial class MainWindow : Window
             sourceFolder: _settings?.Get(AxicultusSettingKeys.PowerPointSourceFolder),
             initialSortOrder: PowerPointSourceSortOrder(), sortOrderChanged: SavePowerPointSortOrder);
 
+        pptViewModel.RefuseAdd = viewModel.RefuseListEdit;
         var window = new Axicultus.Wpf.Library.PowerPointLibraryWindow(pptViewModel) { Owner = this };
         window.ShowDialog();
     }
@@ -4078,6 +4094,7 @@ public partial class MainWindow : Window
             path => viewModel.AddMedia(path), // AddMedia 는 LiveQueueItem 을 반환하므로 람다로 감싼다
             ResolveMediaInitialFolder(), sourceFolder: _settings?.Get(AxicultusSettingKeys.MediaSourceFolder));
 
+        mediaViewModel.RefuseAdd = viewModel.RefuseListEdit;
         var window = new Axicultus.Wpf.Library.MediaLibraryWindow(mediaViewModel) { Owner = this };
         window.ShowDialog();
     }
@@ -4223,7 +4240,7 @@ public partial class MainWindow : Window
             // 예배 순서에 텍스트 항목으로 추가(레거시 InfoScreen 항목) — 서식(NoticeOptions)도 같이 실어 "송출"과 같은 모양으로 추가. 성공 시 true.
             addToWorshipQueue: (text, options) => viewModel.AddTextItem(text, options) is not null,
             // 글꼴 콤보 목록 — 가사 글꼴 콤보와 같은 목록(추천 앞·설치 글꼴 뒤)을 공유해 글꼴 선택을 일관되게.
-            fontFamilies: viewModel.LyricsFontFamilyOptions);
+            fontFamilies: viewModel.LyricsFontFamilyOptions) { WhyRefused = () => viewModel.LicenceRefusalText };
         var window = new Axicultus.Wpf.Shell.NoticeScreenWindow(noticeViewModel) { Owner = this };
         window.ShowDialog();
         if (_inlineInfoScreens is { } source && noticeViewModel.SelectedScreen is { Length: > 0 } screenName)
@@ -4246,7 +4263,7 @@ public partial class MainWindow : Window
             initialText: null,
             store: _services.GetRequiredService<IInfoScreenStore>(),
             addToWorshipQueue: (text, options) => viewModel.AddTextItem(text, options) is not null,
-            fontFamilies: viewModel.LyricsFontFamilyOptions);
+            fontFamilies: viewModel.LyricsFontFamilyOptions) { WhyRefused = () => viewModel.LicenceRefusalText };
         noticeViewModel.SelectedScreen = selectedScreenName;
         if (noticeViewModel.OpenCommand.CanExecute(null))
         {
@@ -4939,6 +4956,19 @@ public partial class MainWindow : Window
         var helpWindow = _services.GetRequiredService<HelpWindow>();
         helpWindow.Owner = this;
         helpWindow.ShowDialog();
+    }
+
+    private LicenceWindow? _licenceWindow;
+
+    // Not a dialog: the service goes on while a sign-in waits for the server.
+    private void OpenLicence_Click(object sender, RoutedEventArgs e)
+    {
+        if (_licenceWindow is { } open) { open.Activate(); return; }
+        _licenceWindow = _services.GetRequiredService<LicenceWindow>();
+        _licenceWindow.Owner = this;
+        _licenceWindow.Registered = _viewModel.ApplyLicence;
+        _licenceWindow.Closed += (_, _) => _licenceWindow = null;
+        _licenceWindow.Show();
     }
 
     private void OpenRegistration_Click(object sender, RoutedEventArgs e)

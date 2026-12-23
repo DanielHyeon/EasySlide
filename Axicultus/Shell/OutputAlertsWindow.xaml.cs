@@ -47,6 +47,7 @@ public partial class OutputAlertsWindow : Window
     {
         string text = input.Text.Trim();
         if (text.Length == 0 || _session.Current.State != LiveState.Active) return;
+        if (((MainViewModel)DataContext).RefuseOutsideSend()) return;
         input.Items.Remove(text);
         input.Items.Insert(0, text);
         while (input.Items.Count > AlertHistory.Limit) input.Items.RemoveAt(input.Items.Count - 1);

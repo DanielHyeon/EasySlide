@@ -44,6 +44,7 @@ public static class MainCommandIds
     public const string WindowManageLists = "Window.ManageLists";
     public const string WindowSettings = "Window.Settings";
     public const string WindowHelp = "Window.Help";
+    public const string WindowLicence = "Window.Licence";
     public const string WindowRegistration = "Window.Registration";
     public const string WindowAbout = "Window.About";
     public const string AddExternalFile = "Item.AddExternalFile";

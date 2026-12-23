@@ -78,6 +78,8 @@
   <data name="WindowSettingsDescription" xml:space="preserve"><value>Opens the settings window.</value></data>
   <data name="WindowHelp" xml:space="preserve"><value>Open help</value></data>
   <data name="WindowHelpDescription" xml:space="preserve"><value>Opens the help window.</value></data>
+  <data name="WindowLicence" xml:space="preserve"><value>Licence</value></data>
+  <data name="WindowLicenceDescription" xml:space="preserve"><value>Opens the licence window: the state of the licence and the sign-in.</value></data>
   <data name="WindowRegistration" xml:space="preserve"><value>Registration</value></data>
   <data name="WindowRegistrationDescription" xml:space="preserve"><value>Opens the registration page window.</value></data>
   <data name="WindowAbout" xml:space="preserve"><value>About</value></data>

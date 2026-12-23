@@ -645,6 +645,7 @@
                     <MenuItem.Icon><controls:FrmIcon Icon="globe" Width="16" Height="16" /></MenuItem.Icon>
                 </MenuItem>
                 <Separator />
+                <MenuItem x:Name="Menu_Licence" Header="{loc:MenuText Help_Licence}" Click="OpenLicence_Click" />
                 <MenuItem Header="{loc:MenuText Help_Register}" Click="OpenRegistration_Click" />
                 <MenuItem Header="{loc:MenuText Help_About}" Click="OpenAbout_Click" />
                 <Separator />
@@ -653,6 +654,64 @@
                 </MenuItem>
             </MenuItem>
         </Menu>
+
+        <!-- a114: the licence, and why the last send or edit was refused. It cannot be closed; it is not there when all is well. -->
+        <Border x:Name="LicenceBanner"
+                DockPanel.Dock="Top"
+                Visibility="{Binding IsLicenceBannerVisible, Converter={StaticResource BoolToVis}}"
+                BorderThickness="0,0,0,1"
+                BorderBrush="{DynamicResource Brush.Border.Default}"
+                Background="{DynamicResource Brush.Surface.Subtle}"
+                Padding="12,4">
+            <DockPanel>
+                <Button DockPanel.Dock="Right"
+                        Style="{StaticResource EsButton.Secondary}"
+                        Margin="12,0,0,0"
+                        VerticalAlignment="Center"
+                        Content="{Binding LicenceBannerButtonText}"
+                        Click="OpenLicence_Click" />
+                <ui:SymbolIcon Symbol="Warning24" Margin="0,0,8,0" VerticalAlignment="Center" />
+                <StackPanel VerticalAlignment="Center">
+                    <!-- Two to three lines each at most: a narrow window keeps its content, the tool tip has the whole text. -->
+                    <TextBlock x:Name="LicenceBannerLine"
+                               Text="{Binding LicenceBannerText}"
+                               ToolTip="{Binding LicenceBannerText}"
+                               TextWrapping="Wrap"
+                               TextTrimming="CharacterEllipsis"
+                               MaxHeight="46"
+                               Foreground="{DynamicResource Brush.Text.Primary}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <Trigger Property="Text" Value="{x:Static sys:String.Empty}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock x:Name="LicenceRefusalLine"
+                               Text="{Binding LicenceRefusalText}"
+                               ToolTip="{Binding LicenceRefusalText}"
+                               TextWrapping="Wrap"
+                               TextTrimming="CharacterEllipsis"
+                               MaxHeight="46"
+                               FontWeight="SemiBold"
+                               AutomationProperties.LiveSetting="Assertive"
+                               Foreground="{DynamicResource Brush.Text.Primary}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <Trigger Property="Text" Value="{x:Static sys:String.Empty}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+            </DockPanel>
+        </Border>
 
         <composites:LiveBar x:Name="TopLiveBar"
                             DockPanel.Dock="Top"

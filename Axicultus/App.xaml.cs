@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
+using Axicultus.Licensing;
 using Axicultus.Wpf.Data;
 using Axicultus.Wpf.Demo;
 using Axicultus.Wpf.Input;
@@ -29,6 +30,9 @@ public partial class App : Application
 {
     /// <summary>전역 DI 서비스 프로바이더.</summary>
     public static IServiceProvider Services { get; private set; } = null!;
+
+    /// <summary>The licence check of this start; null before it is made and in the demo, where nothing is checked.</summary>
+    internal static LicenceSession? Licence { get; set; }
 
     public static void ConfigureServices(
         IServiceCollection services,
@@ -84,8 +88,13 @@ public partial class App : Application
 
         // M1 운영 셸 — 라이브 세션, 출력 창 상태, 안전 확인, 명령 기록
         services.AddSingleton<ILiveSessionService, LiveSessionService>();
+        services.AddSingleton(_ => Licence ?? LicenceSession.Off());
         services.AddSingleton(sp => new Captions.CaptionSession(Captions.LiveSessionCaptions.ForCaptions(sp.GetRequiredService<ILiveSessionService>()),
-            Captions.LiveSessionCaptions.ForCaptions(sp.GetService<IPowerPointSlideShowControl>()), Path.Combine(profileDirectory, "caption-style.json")));
+            Captions.LiveSessionCaptions.ForCaptions(sp.GetService<IPowerPointSlideShowControl>()), Path.Combine(profileDirectory, "caption-style.json"))
+        {
+            MayShow = () => sp.GetRequiredService<LicenceSession>().Gate.Allows(LicenceAction.SendOutsideOrder),
+            Refusal = () => LicenceText.Refusal(sp.GetRequiredService<LicenceSession>().Gate, LicenceAction.SendOutsideOrder),
+        });
         services.AddSingleton<Captions.CaptionBroadcastServer>();
         services.AddSingleton(_ => new Captions.ObsOperator(
             profileDirectory, dispatcher));
@@ -151,6 +160,7 @@ public partial class App : Application
         services.AddTransient<AboutWindow>();
         services.AddTransient<HelpWindow>();
         services.AddTransient<RegistrationWindow>();
+        services.AddTransient<LicenceWindow>();
         services.AddSingleton<OutputSurfaceFactory>(sp => () =>
         {
             // 출력 창 생성 시 MediaElement 를 미디어 브리지에 부착(실제 미디어 백엔드 트랙 2단계).
@@ -235,6 +245,14 @@ public partial class App : Application
                 MessageBoxImage.Warning);
         }
 
+        // The licence is asked for beside the start: the window does not wait for the server.
+        if (!startup.UseDemo)
+        {
+            Licence = new LicenceSession(LicenceCheckOptions.BuiltIn,
+                ProductStorage.LicenceStateDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)), Axicultus.Interop.HardwareRead.All);
+            _ = Licence.StartAsync();
+        }
+
         // Copying an earlier WPF profile is a convenience: a failure warns and the app still starts.
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         Exception? profileError = null;
@@ -297,7 +315,10 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         // An unexpected error must not take the audience screen down in the middle of a show.
         if (window.DataContext is Shell.MainViewModel shell)
+        {
             OperationalErrorLog.Default.ReportDuringShow = shell.ReportErrorDuringShow;
+            FollowLicence(Services.GetRequiredService<LicenceSession>(), shell, Dispatcher);
+        }
         window.Show();
 
         if (!useDemo)
@@ -314,6 +335,13 @@ public partial class App : Application
         }
     }
 
+    /// <summary>The shell shows each answer of the licence check, which comes on any thread.</summary>
+    internal static void FollowLicence(LicenceSession licence, Shell.MainViewModel shell, Dispatcher dispatcher)
+    {
+        licence.Changed += () => dispatcher.BeginInvoke(shell.ApplyLicence);
+        shell.ApplyLicence(); // (an answer that came before the window)
+    }
+
     private async void RunPowerPointWorker()
     {
         try { await PowerPointWorker.RunAsync(); Shutdown(0); }
@@ -322,6 +350,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        Licence?.Dispose(); // (an answer still on its way is not waited for)
         if (Services is IDisposable disposable)
         {
             disposable.Dispose();
