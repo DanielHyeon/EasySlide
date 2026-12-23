@@ -51,49 +51,53 @@ public sealed class LicenceWiringTests
     [InlineData("FrmMain.MediaPlayer", "Main_Media_Click(object sender", Edit)]
     [InlineData("FrmMain.MediaPlayer", "WorshipListPlayOnOutputMonitor()", Order)]
     [InlineData("FrmMain.Events", "AlertWindow_OnMessage(int MsgCode", Outside)]
-    [InlineData("FrmMain.Show", "Start_Presentation()", Order)]
-    [InlineData("FrmManageItemLists", "AddBtn_Click(object sender", "FrmMain." + Edit)]
-    [InlineData("FrmManageItemLists", "DelBtn_Click(object sender", "FrmMain." + Edit)]
-    [InlineData("FrmManageItemLists", "RenameBtn_Click(object sender", "FrmMain." + Edit)]
-    [InlineData("FrmManageItemLists", "SaveAsBtn_Click(object sender", "FrmMain." + Edit)]
-    [InlineData("FrmManageItemLists", "SaveToBtn_Click(object sender", "FrmMain." + Edit)]
-    [InlineData("FrmManageItemLists", "SaveTemplateBtn_Click(object sender", "FrmMain." + Edit)]
-    [InlineData("FrmManageItemLists", "RestoreBtn_Click(object sender", "FrmMain." + Edit)]
-    [InlineData("FrmManageItemLists", "DeletePermanentlyBtn_Click(object sender", "FrmMain." + Edit)]
-    [InlineData("FrmManageItemLists", "EmptyTrashBtn_Click(object sender", "FrmMain." + Edit)]
+    [InlineData("FrmMain.Bible", "CMenuBible_AddShow_Click(object sender", Edit)]
+    [InlineData("FrmShowAlert", "MessageShow_Click(object sender", "FrmMain." + Outside)]
+    [InlineData("FrmShowAlert", "ParentalShow_Click(object sender", "FrmMain." + Outside)]
     public void ItAsksFirst(string file, string method, string ask)
     {
         string body = Method(file, method);
-        Assert.Matches(@"^\{\s*if \(!" + Regex.Escape(ask) + @"\)\s*(return( false)?;|\{[^}]*return;\s*\})", body[body.IndexOf('{')..]);
+        Assert.Matches(@"^\{\s*if \(!" + Regex.Escape(ask) + @"\) return( false)?;", body[body.IndexOf('{')..]);
     }
 
-    // Those that ask in the middle: the question comes before what it protects.
+    // Those that ask further down: what the handler does before the question is named here in full (reads left out), so
+    // that nothing is moved, written or closed before a refusal.
     [Theory]
-    [InlineData("FrmMain.Logic", "CopyPreviewToOutput()", "if (Gf.Show.Running && !MaySendPreview()) return false;", "Gf.OutputItem.InMainItemText =")]
-    [InlineData("FrmMain.Logic", "ApplyBackground(string InImageFileName, int InMode", "if ((InMode == 0 || Gf.PreviewItem.Source == ItemSource.WorshipList) && !" + Edit + ") return false;", "BackgroundPicture =")]
-    [InlineData("FrmMain.Show", "Start_Presentation()", "if (!Licence.AllowsSending(Gf.OutputItem.Source, Gf.OutputItem.CurItemNo))", "ValidateWorshipListItems(")]
-    [InlineData("FrmMain.Show", "PreviewItemToLive()", "&& MaySendPreview())", "GoLive(InStatus: true)")]
-    [InlineData("FrmMain.Show", "Menu_PreviewGoLiveNext_Click(", "if (!MaySendPreview()) return false;", "CopyPreviewToOutput();")]
-    [InlineData("FrmMain.Show", "Menu_PreviewGoLiveNext_Click(", "else if (!" + Order + ") return false;", "MoveOnAfterSend();")]
-    [InlineData("FrmMain.Show", "btnToOutputMoveNext_Click(", "!CopyPreviewToOutput()) return false;", "MoveOnAfterSend();")]
-    [InlineData("FrmMain.WorshipList", "WorshipListItems_DoubleClick(", "if (!MaySendPreview()) return;", "GoLive(InStatus: true)")]
-    [InlineData("FrmMain.WorshipList", "PraiseBookItems_MouseDoubleClick(", "if (!" + Edit + ") return;", "SelectedTab =")]
-    [InlineData("FrmMain.WorshipList", "Edit_WorshipListSong()", "if (!" + Edit + ") return;", "Edit_Item(idString, ref InTitle)")]
-    [InlineData("FrmMain.WorshipList", "WorshipList_DragDrop(", "== DataFormats.FileDrop && " + Edit + ")", "SelectWorshipListItem(dropAt, 1)")]
-    [InlineData("FrmMain.WorshipList", "SetDocLayout(PraiseBookLayout", "if (" + Edit + ") SaveWorshipList();", "else LoadWorshipList(1);")]
-    [InlineData("FrmMain.ExternalFiles", "PreviewScreen_DoubleClick(", "if (Gf.PreviewItem.Source == ItemSource.WorshipList && !" + Edit + ") return;", "Edit_Item(inIDString, ref")]
-    [InlineData("FrmMain.Songs", "UseCorrectEditor(", "if (!" + Edit + ") return \"\";", "Ind_checkBox.Checked = true;")]
-    [InlineData("FrmMain.LiveCamera", "SetLiveCamera(bool on)", "if (on && !Gf.ShowLiveCam && !" + Outside + ") on = false;", "Gf.ShowLiveCam = on;")]
-    [InlineData("FrmMain.Bible", "CMenuBible_AddShow_Click(", "if (!MaySendPreview()) return;", "Gf.Show.StartPresAt =")]
-    [InlineData("FrmMain.Songs", "CMenuSongs_AddShow_Click(", "if (!MaySendPreview()) return;", "Gf.Show.StartPresAt =")]
-    [InlineData("FrmMain.ExternalFiles", "CMenuFiles_AddShow_Click(", "if (!MaySendPreview()) return;", "Gf.Show.StartPresAt =")]
-    public void ItAsksBefore(string file, string method, string ask, string protectedStep)
+    [InlineData("FrmMain.Logic", "CopyPreviewToOutput()", "if (Gf.Show.Running && !MaySendPreview()) return false;")]
+    [InlineData("FrmMain.Logic", "ApplyBackground(string InImageFileName, int InMode", "if ((InMode == 0 || Gf.PreviewItem.Source == ItemSource.WorshipList) && !" + Edit + ") return false;")]
+    [InlineData("FrmMain.Show", "GoLive(bool InStatus)", "if (InStatus && !Gf.Show.Running && !MayStartShow())")]
+    [InlineData("FrmMain.Show", "PreviewItemToLive()", "&& MaySendPreview())", "CopyPreviewToOutput()")] // (a show runs: it asks itself)
+    [InlineData("FrmMain.Show", "Menu_PreviewGoLiveNext_Click(", "if (!MaySendPreview()) return false;")]
+    [InlineData("FrmMain.Show", "Menu_PreviewGoLiveNext_Click(", "else if (!Gf.Show.Running && !MayStartShow()) return false;", "CopyPreviewToOutput()")] // (the other branch)
+    [InlineData("FrmMain.Show", "btnToOutputMoveNext_Click(", "!CopyPreviewToOutput()) return false;")]
+    [InlineData("FrmMain.WorshipList", "WorshipListItems_DoubleClick(", "if (!CopyPreviewToOutput()) return;", "mediaPath= Gf.RunProcess() WorshipListDoubleClick= FocusOutputArea()")] // (a media file, then return)
+    [InlineData("FrmMain.WorshipList", "WorshipListItems_DoubleClick(", "if (!MaySendPreview()) return;", "mediaPath= Gf.RunProcess() WorshipListDoubleClick= FocusOutputArea() CopyPreviewToOutput()")]
+    [InlineData("FrmMain.WorshipList", "PraiseBookItems_MouseDoubleClick(", "if (!" + Edit + ") return;")]
+    [InlineData("FrmMain.WorshipList", "Edit_WorshipListSong()", "if (!" + Edit + ") return;")]
+    [InlineData("FrmMain.WorshipList", "WorshipList_DragDrop(", "if (changes && !" + Edit + ")", "WorshipListInsertAt=")]
+    [InlineData("FrmMain.WorshipList", "SetDocLayout(PraiseBookLayout", "if (" + Edit + ") SaveWorshipList();", "LoadWorshipList() documentName= prepared= PrepareWorshipListLyricsForRTF() LoadPraiseBook() documentName= prepared= PreparePraiseBookLyricsForRTF() frmGenerateDoc.ShowDialog()")]
+    [InlineData("FrmMain.ExternalFiles", "PreviewScreen_DoubleClick(", "if (Gf.PreviewItem.Source == ItemSource.WorshipList && !" + Edit + ") return;", "Edit_Item() Edit_Item()")] // (other types)
+    [InlineData("FrmMain.Songs", "UseCorrectEditor(", "if (typeSymbol == \"M\" && !" + Edit + ") return \"\";")]
+    [InlineData("FrmMain.LiveCamera", "SetLiveCamera(bool on)", "if (on && !Gf.ShowLiveCam && !" + Outside + ") return;", "on&=")]
+    [InlineData("FrmMain.LiveView", "OpenSearchHit(bool send)", "if (hit.Adds && !" + Edit + ") return;")]
+    [InlineData("FrmMain.Bible", "CMenuBible_AddShow_Click(", "if (!MaySendPreview()) return;", "HB_StartBuildStringProcess() AddToWorshipList() WorshipListItems.EnsureVisible()")] // (added, not sent)
+    [InlineData("FrmMain.Songs", "CMenuSongs_AddShow_Click(", "if (!MaySendPreview()) return;", "AddToWorshipList() WorshipListItems.EnsureVisible()")]
+    [InlineData("FrmMain.ExternalFiles", "CMenuFiles_AddShow_Click(", "if (!MaySendPreview()) return;", "AddToWorshipList() WorshipListItems.EnsureVisible()")]
+    public void ItAsksBeforeItChangesAnything(string file, string method, string ask, string stepsBefore = "")
     {
         string body = Method(file, method);
-        int asked = body.IndexOf(ask, StringComparison.Ordinal), step = body.IndexOf(protectedStep, StringComparison.Ordinal);
+        int asked = body.IndexOf(ask, StringComparison.Ordinal);
         Assert.True(asked >= 0, $"{method} does not ask");
-        Assert.True(step > asked, $"{method} asks too late");
+        body = body[..asked];
+        string before = Regex.Replace(body[body.IndexOf('{')..], "\"[^\"]*\"", "");
+        var steps = Regex.Matches(before, @"(?<call>[\w.]+)\(|^\s*(?<set>[\w.\[\]]+)\s*(?<how>[-+&|]?=(?!=)|\+\+|--)", RegexOptions.Multiline)
+            .Select(step => step.Groups["call"].Success ? step.Groups["call"].Value + "()" : step.Groups["set"].Value + step.Groups["how"].Value)
+            .Where(step => !Reads.Contains(step));
+        Assert.Equal(stepsBefore, string.Join(" ", steps));
     }
+
+    private static readonly string[] Reads = ["if()", "nameof()", "new()", "DataUtil.Left()", "DataUtil.Mid()", "DragDropItemType()", "DragDropSource.WorshipList.ToString()", "Gf.GetSelectedIndex()", "MaySendPreview()",
+        "Licence.Allows()", "MessageBox.Show()", "PraiseBookItems.GetItemAt()", "UiText.Get()", "WorshipListDropIndex()", "WorshipListMoveChangesOrder()"];
 
     // A refused edit must not write the list file either: its stamp would move.
     [Fact]
@@ -115,11 +119,32 @@ public sealed class LicenceWiringTests
     [Fact]
     public void SavingTheListItselfAsksNothing() => Assert.DoesNotContain("Licence", Method("FrmMain.Logic", "SaveWorshipList(bool PreloadPowerpoint"));
 
+    // After a refusal the handler returns: what is undone first is named.
     [Fact]
-    public void ARefusedStartPutsTheLiveButtonsBack()
+    public void ARefusalIsTheEndOfTheHandler()
     {
-        string start = Method("FrmMain.Show", "Start_Presentation()");
-        Assert.Equal(2, Regex.Count(start, @"if \(!Licence\.[^\n]*\n\s*\{\s*Menu_StartShow\.Checked = false;\s*cbGoLive\.Checked = false;\s*return;"));
+        Assert.Matches(@"!MayStartShow\(\)\)\s*\{\s*Menu_StartShow\.Checked = false;\s*cbGoLive\.Checked = false;\s*return;\s*\}", Method("FrmMain.Show", "GoLive(bool InStatus)"));
+        Assert.Matches(@"\)\)\s*\{\s*ResetListViewBackgroundColour\(WorshipListItems\);\s*return;\s*\}", Method("FrmMain.WorshipList", "WorshipList_DragDrop("));
+        // The document's format goes back, the place of the show does not (LoadWorshipList sets it to the start).
+        Assert.Matches(@"SaveWorshipList\(\);\s*else LoadIndexFile\(1, [^\n]*\);\s*\}", Method("FrmMain.WorshipList", "SetDocLayout(PraiseBookLayout"));
+        // One way starts the show, and one way plays a file on the output: each behind its question.
+        string forms = string.Concat(Directory.GetFiles(Path.Combine(CompactScaleTests.RepoRoot(), "Axicultuss", "Forms"), "FrmMain*.cs").Select(File.ReadAllText));
+        Assert.Equal(2, Regex.Count(forms, @"(?m)^(?!\s*//).*(?<![""\w])Start_Presentation\(\)"));
+        Assert.Equal(3, Regex.Count(forms, @"PlayMediaOnOutputMonitor\("));
+        Assert.Equal(2, Regex.Count(Method("FrmMain.MediaPlayer", "WorshipListPlayOnOutputMonitor()"), @"PlayMediaOnOutputMonitor\("));
+        // The hits of the quick find that add to the order say so.
+        Assert.Matches(@"AddSongToWorshipList\([^\n]*, Adds: true\);", Method("FrmMain.LiveView", "FindSongHits(string query)"));
+        Assert.Contains("PreviewOnly: chapter, Adds: !chapter);", Method("FrmMain.LiveView", "FindBibleHit(string query)"));
+    }
+
+    // The licence window opens on the operator's click and never holds the main window.
+    [Fact]
+    public void TheBannersButtonOpensTheLicenceWindowBesideTheMainWindow()
+    {
+        Assert.Contains("_licenceBannerButton.Click += (_, _) => OpenLicenceWindow();", Method("FrmMain.Licence", "AddLicenceBanner()"));
+        Assert.Contains("licence.Click += (_, _) => OpenLicenceWindow();", Method("FrmMain.Licence", "AddLicenceMenu()"));
+        Assert.Contains("_licenceWindow.Show(this);", Method("FrmMain.Licence", "OpenLicenceWindow()"));
+        Assert.DoesNotContain("ShowDialog", Form("FrmMain.Licence"));
     }
 
     [Fact]

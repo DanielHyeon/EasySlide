@@ -1097,7 +1097,7 @@ public partial class FrmMain
             if (!MaySendPreview()) return false; // before the copy: with no show running that is no send of its own
             CopyPreviewToOutput();
         }
-        else if (!Licence.Allows(LicenceAction.SendOrderItem)) return false;
+        else if (!Gf.Show.Running && !MayStartShow()) return false; // the item on the output would go live
         MoveOnAfterSend();
         FocusOutputArea();
         GoLive(InStatus: true);
@@ -1123,8 +1123,19 @@ public partial class FrmMain
         }
     }
 
+    // The item the show starts with: the one on the output, or with none there the first row of the order.
+    private bool MayStartShow() => Gf.OutputItem.ItemID == ""
+        ? Licence.Allows(LicenceAction.SendOrderItem)
+        : Licence.AllowsSending(Gf.OutputItem.Source, Gf.OutputItem.CurItemNo);
+
     private void GoLive(bool InStatus)
     {
+        if (InStatus && !Gf.Show.Running && !MayStartShow())
+        {
+            Menu_StartShow.Checked = false;
+            cbGoLive.Checked = false; // (the click has put it in)
+            return;
+        }
         cbGoLive.Checked = InStatus;
         Menu_StartShow.Checked = InStatus;
         if (InStatus)
@@ -1168,12 +1179,6 @@ public partial class FrmMain
 
     private void Start_Presentation()
     {
-        if (!Licence.Allows(LicenceAction.SendOrderItem))
-        {
-            Menu_StartShow.Checked = false;
-            cbGoLive.Checked = false;
-            return;
-        }
         DisplayInfo.SizeLaunchDisplay();
         if (!DisplayInfo.Output.Enabled)
         {
@@ -1193,12 +1198,6 @@ public partial class FrmMain
                 MessageBox.Show(UiText.Get(nameof(FrmMain), "WorshipListEmptyShow"));
                 return;
             }
-        }
-        if (!Licence.AllowsSending(Gf.OutputItem.Source, Gf.OutputItem.CurItemNo)) // the item the show starts with
-        {
-            Menu_StartShow.Checked = false;
-            cbGoLive.Checked = false;
-            return;
         }
         if (ValidateWorshipListItems(ShowErrorMessage: true) < 0)
         {

@@ -1016,7 +1016,9 @@ public partial class FrmMain
             if (worshipList)
             {
                 if (Licence.Allows(LicenceAction.EditLists)) SaveWorshipList();
-                else LoadWorshipList(1); // the document is made; the format it was made with is not kept
+                // The document is made; the format it was made with is not kept. Not LoadWorshipList: it takes the place of
+                // the show back to the start.
+                else LoadIndexFile(1, Gf.Paths.WorshipDir + Gf.OpenLists.WorshipList + ".json", WorshipListItems, UsageMode.Worship, ref CurSessionNotes);
             }
             else
             {
@@ -1503,13 +1505,21 @@ public partial class FrmMain
         int dropAt = WorshipListDropIndex(e.X, e.Y);
         WorshipListInsertAt = -1;
         string dragType = DragDropItemType(e);
+        // Asked once for every source, and only when the drop would change something (not for a click taken for a drag).
+        // After a refusal nothing more than the mark of the drag goes: the closing calls below move the place of the show.
+        bool changes = dropAt >= 0 && (dragType != DragDropSource.WorshipList.ToString() || WorshipListMoveChangesOrder(dropAt));
+        if (changes && !Licence.Allows(LicenceAction.EditLists))
+        {
+            ResetListViewBackgroundColour(WorshipListItems);
+            return;
+        }
         if (dragType == DragDropSource.WorshipList.ToString())
         {
             e.Effect = DragDropEffects.Link;
             // A drop that leaves the order as it is (on the dragged row itself, on the row right after
             // the dragged rows, or where no place can be told) changes nothing and saves nothing; the
             // row objects stay, so the output and preview marks stay too.
-            if (dropAt >= 0 && WorshipListMoveChangesOrder(dropAt))
+            if (changes)
             {
                 MoveSelectedWorshipListRows(dropAt);
             }
@@ -1548,7 +1558,7 @@ public partial class FrmMain
                 AddFromMediaFilesList(dropAt);
             }
         }
-        else if (dragType == DataFormats.FileDrop && Licence.Allows(LicenceAction.EditLists)) // (a file would be added or become the background)
+        else if (dragType == DataFormats.FileDrop)
         {
             string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
             if (Gf.SupportedImageFormat(files[0]))

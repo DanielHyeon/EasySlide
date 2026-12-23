@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Axicultus;
@@ -133,6 +134,21 @@ internal static partial class Program
                 Ok(!Gf.Show.Running && BannerText() == why && !Field<CheckBox>(form, "cbGoLive")!.Checked, $"{gate.Kind}: a song outside the order does not go live: '{BannerText()}'");
                 Call(form, "AlertWindow_OnMessage", 0, "");
                 Ok(!Gf.Show.Running && !Gf.Alert.MessageRequested, $"{gate.Kind}: no alert, and none waits for the next show");
+                using (var alert = new FrmShowAlert())
+                {
+                    string kept = File.Exists(Gf.Paths.AlertsFile) ? File.ReadAllText(Gf.Paths.AlertsFile) : "";
+                    alert.OnMessage += (code, text) => Call(form, "AlertWindow_OnMessage", code, text);
+                    Field<ComboBox>(alert, "cbMessageAlert")!.Text = "harness refused alert";
+                    Call(alert, "MessageShow_Click", alert, EventArgs.Empty);
+                    Ok(!Gf.Show.Running && kept == (File.Exists(Gf.Paths.AlertsFile) ? File.ReadAllText(Gf.Paths.AlertsFile) : ""), $"{gate.Kind}: the text of a refused alert is not in the history file");
+                }
+                // The song is on the output (no show: allowed), nothing in the preview, no row selected: "go live, next".
+                form.CopyPreviewToOutput();
+                list.SelectedItems.Clear();
+                Gf.PreviewItem.ItemID = "";
+                form.ApplyLicence();
+                Call(form, "Menu_PreviewGoLiveNext_Click", form, EventArgs.Empty);
+                Ok(!Gf.Show.Running && list.SelectedItems.Count == 0 && Gf.PreviewItem.ItemID == "" && BannerText() == why, $"{gate.Kind}: 'go live, next' with a song on the output: refused, the selection and the preview stay: '{BannerText()}'");
                 form.SetLiveCamera(true);
                 Ok(!Gf.ShowLiveCam && form.CameraWindow == null, $"{gate.Kind}: the live camera stays off (DirectShow there: {Gf.WMP_Present})");
                 if (gate.Allows(LicenceAction.SendOrderItem)) continue;
@@ -174,6 +190,22 @@ internal static partial class Program
                     await Settle(500);
                     Ok(Gf.Show.Black && Gf.OutputItem.Type + Gf.OutputItem.ItemID == output, "Grace: F7 with a song outside the order sends nothing and the black screen stays");
                     form.LiveBlack(Gf.Show.Black = false);
+                    // A song dropped on an order without rows (the rows are taken out for the drop only).
+                    var rows = list.Items.Cast<ListViewItem>().ToArray();
+                    var place = (Gf.OutputItem.CurItemNo, Gf.Show.StartPresAt);
+                    list.Items.Clear();
+                    try
+                    {
+                        typeof(FrmMain).GetField("DragListView", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(form, "SongsList");
+                        var at = list.PointToScreen(new System.Drawing.Point(5, 5));
+                        Call(form, "WorshipList_DragDrop", list, new DragEventArgs(new DataObject("System.Windows.Forms.ListView+SelectedListViewItemCollection", "x"), 0, at.X, at.Y, DragDropEffects.Copy, DragDropEffects.Copy));
+                        Ok(Gf.Show.Running && list.Items.Count == 0 && place == (Gf.OutputItem.CurItemNo, Gf.Show.StartPresAt), "Grace: a refused drop on an empty order leaves the show on and its place");
+                    }
+                    finally
+                    {
+                        typeof(FrmMain).GetField("DragListView", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(form, "");
+                        if (list.Items.Count == 0) list.Items.AddRange(rows);
+                    }
                     State(Gate(LicenceCheckKind.Locked));
                     await Settle(500);
                     Ok(Gf.Show.Running, "a change of the state does not touch the running show");

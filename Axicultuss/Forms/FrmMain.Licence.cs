@@ -17,6 +17,9 @@ public partial class FrmMain
     /// <summary>Asked before every send and every change of the service order or a list file.</summary>
     internal static readonly LicenceDesk Licence = new(() => LicenceSession?.Gate ?? LicenceGate.Off);
 
+    /// <summary>How long a refusal is shown (ms), here and in the list window.</summary>
+    internal const int LicenceRefusalTime = 10_000;
+
     private volatile bool _licenceReady; // the window has been painted: the banner may move its layout
     private string? _licenceRefusal; // shown in the banner in place of the state, for a few seconds
     private Timer? _licenceRefusalTimer;
@@ -78,7 +81,7 @@ public partial class FrmMain
         _licenceRefusal = sentence;
         if (_licenceRefusalTimer == null)
         {
-            _licenceRefusalTimer = new Timer { Interval = 10_000 };
+            _licenceRefusalTimer = new Timer { Interval = LicenceRefusalTime };
             _licenceRefusalTimer.Tick += (_, _) =>
             {
                 _licenceRefusalTimer.Stop();

@@ -933,8 +933,9 @@ public partial class FrmMain
     /// <returns>The edited ID string of a Bible passage; otherwise an empty string.</returns>
     private string UseCorrectEditor(string InIDString, ref string InTitle)
     {
-        AddToEditHistory(InIDString);
         string typeSymbol = DataUtil.Left(InIDString, 1);
+        if (typeSymbol == "M" && !Licence.Allows(LicenceAction.EditLists)) return ""; // its settings are kept in the list file
+        AddToEditHistory(InIDString);
         string idValue = DataUtil.Right(InIDString, InIDString.Length - 1);
         string strExt = Path.GetExtension(idValue).ToLower();
         if (typeSymbol == "D")
@@ -1023,7 +1024,6 @@ public partial class FrmMain
         }
         else if (typeSymbol == "M")
         {
-            if (!Licence.Allows(LicenceAction.EditLists)) return ""; // its settings are kept in the list file
             Ind_checkBox.Checked = true;
             Ind_checkBox_Action();
             Ind_Media_Clicked();

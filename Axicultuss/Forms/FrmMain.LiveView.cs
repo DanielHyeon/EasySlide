@@ -728,7 +728,8 @@ public partial class FrmMain
 
     // Open: true when the row was picked or the item added (and picked).
     // PreviewOnly: opened into the preview, never sent from the search (a whole Bible chapter: the operator looks first).
-    private sealed record SearchHit(string Text, Func<bool> Open, bool PreviewOnly = false)
+    // Adds: the item is added to the order: asked before the search is closed.
+    private sealed record SearchHit(string Text, Func<bool> Open, bool PreviewOnly = false, bool Adds = false)
     {
         public override string ToString() => Text;
     }
@@ -848,6 +849,7 @@ public partial class FrmMain
     internal void OpenSearchHit(bool send)
     {
         if (!_searchResults.Visible || _searchResults.SelectedItem is not SearchHit hit) return;
+        if (hit.Adds && !Licence.Allows(LicenceAction.EditLists)) return;
         _searchResults.Visible = false;
         Main_UnifiedSearch.Text = "";
         tabControlLists.SelectedTab = tabWorshipList;
@@ -928,7 +930,7 @@ public partial class FrmMain
                 DataRow song = s.Song;
                 int songNumber = DataUtil.GetDataInt(song, "SONG_NUMBER");
                 string title = DataUtil.GetDataString(song, "Title_1") + (songNumber > 0 ? $" ({songNumber})" : "");
-                return new SearchHit($"{group} · {title}", () => AddSongToWorshipList(DataUtil.GetDataString(song, "SONGID")));
+                return new SearchHit($"{group} · {title}", () => AddSongToWorshipList(DataUtil.GetDataString(song, "SONGID")), Adds: true);
             })
             .ToList();
     }
@@ -972,6 +974,6 @@ public partial class FrmMain
             if (!AddFromHolyBible(GetWorshipListNextSelectedLoc())) return false;
             if (Gf.GetSelectedIndex(WorshipListItems) is int row and >= 0) WorshipListItems.EnsureVisible(row);
             return true;
-        }, PreviewOnly: chapter);
+        }, PreviewOnly: chapter, Adds: !chapter);
     }
 }

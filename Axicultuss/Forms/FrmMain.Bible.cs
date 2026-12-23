@@ -483,6 +483,7 @@ public partial class FrmMain
 
     private void CMenuBible_AddShow_Click(object sender, EventArgs e)
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return;
         if (HB_StartBuildStringProcess() && AddToWorshipList())
         {
             int selectedIndex = Gf.GetSelectedIndex(WorshipListItems);
