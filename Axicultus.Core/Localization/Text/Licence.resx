@@ -32,6 +32,8 @@
   <data name="State_Locked" xml:space="preserve"><value>The licence has ended and this PC is locked.</value></data>
   <data name="Refuse_Send_Checking" xml:space="preserve"><value>The licence is still being checked. Try again in a moment.</value></data>
   <data name="Refuse_Send_Locked" xml:space="preserve"><value>This PC is locked: the licence has ended. Sign in from the licence window to send.</value></data>
+  <data name="Refuse_Locked_Reason" xml:space="preserve"><value>This PC is locked. {0} The licence is checked again when the program starts.</value></data>
+  <data name="Refuse_Locked_Clock" xml:space="preserve"><value>This PC is locked because its clock is behind the server's time. Set the date and the time right, then start the program again with the internet connected.</value></data>
   <data name="Refuse_Send_NotRegistered" xml:space="preserve"><value>This PC is not registered. Sign in from the licence window to send.</value></data>
   <data name="Refuse_Send_NotThisPc" xml:space="preserve"><value>The licence on this PC belongs to another PC. Register this PC in the licence window to send.</value></data>
   <data name="Refuse_Send_HardwareUnreadable" xml:space="preserve"><value>The hardware of this PC could not be read. Sending is off.</value></data>

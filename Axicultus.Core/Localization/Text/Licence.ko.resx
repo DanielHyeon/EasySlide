@@ -28,6 +28,8 @@
   <data name="State_Locked" xml:space="preserve"><value>사용권이 끝나 이 PC가 잠겼습니다.</value></data>
   <data name="Refuse_Send_Checking" xml:space="preserve"><value>사용권을 확인하는 중입니다. 잠시 뒤에 다시 해 주세요.</value></data>
   <data name="Refuse_Send_Locked" xml:space="preserve"><value>사용권이 끝나 이 PC가 잠겼습니다. 사용권 창에서 로그인해야 송출할 수 있습니다.</value></data>
+  <data name="Refuse_Locked_Reason" xml:space="preserve"><value>이 PC가 잠겼습니다. {0} 사용권은 프로그램을 시작할 때 다시 확인합니다.</value></data>
+  <data name="Refuse_Locked_Clock" xml:space="preserve"><value>PC 시계가 서버 시각보다 늦어 이 PC가 잠겼습니다. 날짜와 시각을 맞춘 뒤 인터넷에 연결하고 프로그램을 다시 시작해 주세요.</value></data>
   <data name="Refuse_Send_NotRegistered" xml:space="preserve"><value>이 PC는 등록되지 않았습니다. 사용권 창에서 로그인해야 송출할 수 있습니다.</value></data>
   <data name="Refuse_Send_NotThisPc" xml:space="preserve"><value>이 PC의 사용권은 다른 PC의 것입니다. 사용권 창에서 이 PC를 등록해야 송출할 수 있습니다.</value></data>
   <data name="Refuse_Send_HardwareUnreadable" xml:space="preserve"><value>이 PC의 장치 정보를 읽지 못해 송출할 수 없습니다.</value></data>

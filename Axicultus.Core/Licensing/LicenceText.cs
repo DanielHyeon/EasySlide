@@ -50,7 +50,8 @@ public static class LicenceText
     public static string? Refusal(LicenceGate gate, LicenceAction action) =>
         gate.Allows(action) ? null
         // A sign-in would get the same refusal, so it is not promised to help.
-        : gate is { Kind: LicenceGateKind.Locked, Result.RefusalCode: { } code } ? Error(code)
+        : gate is { Kind: LicenceGateKind.Locked, Result.RefusalCode: { } code } ? Format(Area, "Refuse_Locked_Reason", Error(code))
+        : gate is { Kind: LicenceGateKind.Locked, Result.ClockSetBack: true } ? Get(Area, "Refuse_Locked_Clock")
         : action == LicenceAction.EditLists ? Get(Area, "Refuse_Edit_" + gate.Kind)
         : gate.Kind == LicenceGateKind.Grace ? Get(Area, "Refuse_Outside_Grace")
         : Get(Area, "Refuse_Send_" + gate.Kind);

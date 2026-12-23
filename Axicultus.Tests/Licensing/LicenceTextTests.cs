@@ -121,13 +121,34 @@ public sealed class LicenceTextTests
     [InlineData(LicenceAction.EditLists)]
     public void ARefusalOnALockedPcSaysWhyTheServerRefusedAndPromisesNoSignIn(LicenceAction action) => InBothLanguages(() =>
     {
-        LicenceText.Refusal(Gate(LicenceCheckKind.Locked, r => r with { ServerAnswered = true, RefusalCode = "subscription_ended" }), action)
-            .Should().Be(Text("Error_subscription_ended"));
+        foreach (string code in new[] { "subscription_ended", "internal" })
+            foreach (bool clockSetBack in new[] { false, true }) // the reason of the server comes before the clock
+            {
+                string text = LicenceText.Refusal(Gate(LicenceCheckKind.Locked,
+                    r => r with { ServerAnswered = true, RefusalCode = code, ClockSetBack = clockSetBack }), action)!;
+                IsFound(text);
+                text.Should().Be(Text("Refuse_Locked_Reason", Text("Error_" + code))).And.Contain(Text("Error_" + code));
+            }
         LicenceText.Refusal(Gate(LicenceCheckKind.Locked), action)
             .Should().Be(Text(action == LicenceAction.EditLists ? "Refuse_Edit_Locked" : "Refuse_Send_Locked"));
         // In the grace the order can still be sent, whatever the server said.
         LicenceText.Refusal(Gate(LicenceCheckKind.Grace, r => r with { RefusalCode = "subscription_ended" }), LicenceAction.EditLists)
             .Should().Be(Text("Refuse_Edit_Grace"));
+    });
+
+    // The licence may have weeks left: a sign-in does not help, the right time does.
+    [Theory]
+    [InlineData(LicenceAction.SendOrderItem)]
+    [InlineData(LicenceAction.SendOutsideOrder)]
+    [InlineData(LicenceAction.EditLists)]
+    public void ARefusalOnAPcLockedByItsClockNamesTheClock(LicenceAction action) => InBothLanguages(() =>
+    {
+        bool english = CultureInfo.CurrentUICulture.Name == "en";
+        string text = LicenceText.Refusal(Gate(LicenceCheckKind.Locked, r => r with { ClockSetBack = true }), action)!;
+        IsFound(text);
+        text.Should().Be(Text("Refuse_Locked_Clock"))
+            .And.Contain(english ? "clock" : "PC 시계").And.Contain(english ? "internet" : "인터넷")
+            .And.NotContain(english ? "has ended" : "끝나").And.NotContain(english ? "Sign in" : "로그인");
     });
 
     [Fact]
