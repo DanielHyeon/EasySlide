@@ -61,6 +61,28 @@ namespace Axicultus;
 
 		private protected bool InitLoad = true;
 
+		// The two panes as the item was opened. A song stored with lyrics above its first heading is saved all the same,
+		// as the WPF song editor saves it (SongEditorLyrics.ContentProblem): the lines are lines of verse 1 in both apps.
+		private readonly string[] openedLyrics = ["", ""];
+
+		private protected void RememberOpenedLyrics()
+		{
+			openedLyrics[0] = tbLyrics1.Text;
+			openedLyrics[1] = tbLyrics2.Text;
+		}
+
+		// Lyrics above the first heading of a pane's text (the screen break, 151, is no heading).
+		private static bool LyricsAboveFirstHeading(string text)
+		{
+			int first = -1;
+			for (int verse = 0; verse <= 112; verse++)
+			{
+				int at = string.IsNullOrEmpty(Gf.VerseSymbol[verse]) ? -1 : text.IndexOf(Gf.VerseSymbol[verse], StringComparison.Ordinal);
+				if (at >= 0 && (first < 0 || at < first)) first = at;
+			}
+			return first > 0 && text.AsSpan(0, first).Trim("\r\n").Length > 0;
+		}
+
 		private protected PopupWindowHelper popupHelper = null;
 
 		// The text box the open popup edits.
@@ -769,7 +791,7 @@ namespace Axicultus;
 				ShowMessage(Region, UiText.Format(FormTextKey, "VerseMissing", missingVerse));
 				return false;
 			}
-			if (foundIndicator > 0 && tbWorkspace.Text.AsSpan(0, firstVersePos).Trim('\n').Length > 0)
+			if (foundIndicator > 0 && tbWorkspace.Text.AsSpan(0, firstVersePos).Trim('\n').Length > 0 && !LyricsAboveFirstHeading(openedLyrics[Region - 1]))
 			{
 				if (firstVerseIndex is > 0 and < 13)
 				{

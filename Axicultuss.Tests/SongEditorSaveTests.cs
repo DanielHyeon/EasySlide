@@ -120,6 +120,37 @@ public class SongEditorSaveTests
         });
     }
 
+    // a034: FrmEditItem refused 15 real songs that are stored with lyrics above their first heading; the WPF editor
+    // saves them. Lyrics newly put above the first heading are still refused.
+    [Fact]
+    public void ASongStoredWithLyricsAboveItsFirstHeadingIsSaved_NewSuchLyricsAreRefused()
+    {
+        OnSta(() =>
+        {
+            const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+            Gf.InitializeVerseHeadings();
+            foreach (bool storedSo in new[] { false, true })
+            {
+                using var editor = new FrmEditItem();
+                using var font = new Font("Arial", 12);
+                FieldInfo Field(string name) => typeof(FrmEditItem).GetField(name, members);
+                Field("MainFont").SetValue(editor, font);
+                Field("NotationFont").SetValue(editor, font);
+                Field("sArray").SetValue(editor, Gf.SymbolsString.Split(','));
+                ((TextBox)Field("SongTitle").GetValue(editor)).Text = "Title";
+                var pane = (RichTextBox)Field("tbLyrics1").GetValue(editor);
+                pane.Text = storedSo ? "Amazing grace\n[1]\nhow sweet\n[2]\nthat saved" : "[1]\nhow sweet\n[2]\nthat saved";
+                typeof(FrmEditItem).GetMethod("RememberOpenedLyrics", members).Invoke(editor, null);
+                pane.Text = "Amazing grace, edited\n[1]\nhow sweet\n[2]\nthat saved";
+                Field("InitLoad").SetValue(editor, false); // (the form's Load in the app)
+                typeof(FrmEditItem).GetMethod("UpdateVersesList", members).Invoke(editor, null); // (the text-changed handler in the app)
+
+                bool saved = (bool)typeof(FrmEditItem).GetMethod("ValidateAllDetails", members).Invoke(editor, null);
+                Assert.True(storedSo == saved, $"stored so {storedSo}, saved {saved}: '{((Label)Field("LabeltbLyrics").GetValue(editor)).Text}' / {pane.Text.Replace("\n", "|")}");
+            }
+        });
+    }
+
     // FrmSmartMerge.Start_Merge for one pair of songs: both looked up, then merged.
     [Fact]
     public void ASmartMergeKeepsTheChordsOfBothSongs()

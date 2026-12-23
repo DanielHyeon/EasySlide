@@ -615,6 +615,7 @@ namespace Axicultus;
 				tbLyrics1.Text = Gf.CombineLyricsAndNotations(OutText, Lyrics1SavedNotations, MainFont, NotationFont, tbWorkspace, tbTempSpace);
 				tbLyrics2.Text = Gf.CombineLyricsAndNotations(OutText2, Lyrics2SavedNotations, MainFont, NotationFont, tbWorkspace, tbTempSpace);
 				InitLoad = false;
+				RememberOpenedLyrics();
 				UpdateVersesList();
 				IgnoreChange = true;
 				Gf.FormatEditorLyrics(tbLyrics1, ref formattedLyrics1, sArray, MainFont, NotationFont, formatAll: true);
