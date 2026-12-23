@@ -7,11 +7,11 @@ Planning only. Nothing here is started; implementation happens in a new reposito
 - [ ] 0.1 Replace the cost estimates (design.md section 2) with measured token use from the a089 rehearsal: per task (weekly preparation, one score) input, cached input and output tokens, on the model used.
 - [ ] 0.2 Legal checks by a professional (design.md section 10): score copyright, personal data (processing by a third party, transfer abroad), open-source obligations when MuseScore and homr are shipped.
 - [ ] 0.3 Operator decisions still open (design.md section 11).
-- [ ] 0.4 Verify current versions of React, Next.js and the Rust crates against their documentation (the architect's knowledge ends June 2026).
+- [x] 0.4 Verify current versions of React, Next.js and the Rust crates against their documentation (the architect's knowledge ends June 2026). Done 2026-12-23: the versions are in `docs/decisions.md` of the repository `axicultus-cloud`.
 
 ## 1. Accounts, licences, devices, billing (enough to sell the 기본 tier)
 
-- [ ] 1.1 Accounts and licences service: church account, members and roles, device registration by hardware hash, signed licence, renewal with server time.
+- [x] 1.1 Accounts and licences service: church account, members and roles, device registration by hardware hash, signed licence, renewal with server time. Done 2026-12-23 in the repository `axicultus-cloud` (commit c7d6202): contract in `docs/accounts-api.md`; proposals that wait for the operator, deferred work and the record of ten review rounds in `docs/decisions.md`.
 - [ ] 1.2 Licence check in Axicultuss and Axicultus: at start only, never during a show; states valid, warning, expired, grace (show only), locked; time rules of design.md section 3.
 - [ ] 1.3 Billing through a payment provider: monthly and annual, extra PCs on 프로, receipts.
 - [ ] 1.4 Web: public pages, sign-up and sign-in, console pages for devices and billing. Ask the operator which UI/UX skill to use before starting (design.md section 7).
