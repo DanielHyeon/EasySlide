@@ -103,10 +103,10 @@ internal static partial class Program
 
     private static int Run(string settings, string[] phases)
     {
-        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch" or "a077kept" or "a077upgrade" or "a079kept" or "a086" or "editopen" or "editeddeck" or "onair" or "onairkill" or "slidesahead")).ToArray();
+        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch" or "a077kept" or "a077upgrade" or "a079kept" or "a086" or "editopen" or "editeddeck" or "onair" or "onairkill" or "slidesahead" or "licence")).ToArray();
         if (phases.Length == 0 || unknown.Length > 0)
         {
-            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch, a077kept, a077upgrade, a079kept, a086, editopen, editeddeck, onair, onairkill, slidesahead)");
+            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch, a077kept, a077upgrade, a079kept, a086, editopen, editeddeck, onair, onairkill, slidesahead, licence)");
             return 5;
         }
         _phases = phases;
@@ -253,6 +253,7 @@ internal static partial class Program
                 if (_phases.Contains("slidesahead")) await SlidesAheadPhase(form);
                 if (_phases.Contains("editeddeck")) await EditedDeckPhase(form);
                 if (_phases.Contains("onair")) await OnAirPhase(form);
+                if (_phases.Contains("licence")) await LicencePhase(form);
                 if (_phases.Contains("onairkill")) await OnAirKillPhase(form); // (last: it ends this process)
             }
             catch (Exception ex) { HarnessError("the run on the shown form", ex); }

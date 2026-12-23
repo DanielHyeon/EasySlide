@@ -28,6 +28,7 @@ using System.Collections.Generic;
 using System.Drawing.Imaging;
 
 using System.ComponentModel.Design;
+using Axicultus.Licensing;
 
 
 
@@ -128,10 +129,7 @@ public partial class FrmMain
     // Sends and moves on: one item per press (SendRepeatGuard).
     private void btnToOutputMoveNext_Click(object sender, EventArgs e) => _nextGuard.Run(() =>
     {
-        if (Gf.PreviewItem.ItemID != "")
-        {
-            CopyPreviewToOutput();
-        }
+        if (Gf.PreviewItem.ItemID != "" && !CopyPreviewToOutput()) return false;
         MoveOnAfterSend();
         FocusOutputArea();
         return true;
@@ -1096,13 +1094,18 @@ public partial class FrmMain
     {
         if (Gf.PreviewItem.ItemID != "")
         {
+            if (!MaySendPreview()) return false; // before the copy: with no show running that is no send of its own
             CopyPreviewToOutput();
         }
+        else if (!Licence.Allows(LicenceAction.SendOrderItem)) return false;
         MoveOnAfterSend();
         FocusOutputArea();
         GoLive(InStatus: true);
         return true;
     });
+
+    /// <summary>Whether the preview item may be sent; a refusal is told to the operator.</summary>
+    private bool MaySendPreview() => Licence.AllowsSending(Gf.PreviewItem.Source, Gf.PreviewItem.CurItemNo);
 
     private void PreviewItemToLive()
     {
@@ -1113,7 +1116,7 @@ public partial class FrmMain
                 CopyPreviewToOutput();
             }
         }
-        else if (Gf.PreviewItem.ItemID != "")
+        else if (Gf.PreviewItem.ItemID != "" && MaySendPreview())
         {
             CopyPreviewToOutput();
             GoLive(InStatus: true);
@@ -1165,6 +1168,12 @@ public partial class FrmMain
 
     private void Start_Presentation()
     {
+        if (!Licence.Allows(LicenceAction.SendOrderItem))
+        {
+            Menu_StartShow.Checked = false;
+            cbGoLive.Checked = false;
+            return;
+        }
         DisplayInfo.SizeLaunchDisplay();
         if (!DisplayInfo.Output.Enabled)
         {
@@ -1184,6 +1193,12 @@ public partial class FrmMain
                 MessageBox.Show(UiText.Get(nameof(FrmMain), "WorshipListEmptyShow"));
                 return;
             }
+        }
+        if (!Licence.AllowsSending(Gf.OutputItem.Source, Gf.OutputItem.CurItemNo)) // the item the show starts with
+        {
+            Menu_StartShow.Checked = false;
+            cbGoLive.Checked = false;
+            return;
         }
         if (ValidateWorshipListItems(ShowErrorMessage: true) < 0)
         {

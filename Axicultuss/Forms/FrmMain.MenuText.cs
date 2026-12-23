@@ -74,6 +74,7 @@ public partial class FrmMain
         Menu_About.Text = string.Format(MenuText.Help_About, AppName);
 
         AddLanguageMenu();
+        AddLicenceMenu();
     }
 
     // View > Language: each language named in itself; the choice shows after a restart.

@@ -28,6 +28,7 @@ using System.Collections.Generic;
 using System.Drawing.Imaging;
 
 using System.ComponentModel.Design;
+using Axicultus.Licensing;
 
 
 
@@ -72,6 +73,7 @@ public partial class FrmMain
 
     private void Main_Media_Click(object sender, EventArgs e)
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return; // it writes the list file, also from the menu
         if (HasSelectedSongItem())
         {
             Ind_Media_Clicked();
@@ -212,6 +214,7 @@ public partial class FrmMain
 
     private void WorshipListPlayOnOutputMonitor()
     {
+        if (!Licence.Allows(LicenceAction.SendOrderItem)) return;
         string title = "";
         int selectedCount = 0;
         int index = 0;

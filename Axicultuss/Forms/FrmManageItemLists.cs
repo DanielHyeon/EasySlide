@@ -7,6 +7,7 @@ using System.Windows.Forms;
 using Axicultus.Localization;
 using Axicultus.Module;
 using Axicultus.Properties;
+using Axicultus.Licensing;
 
 namespace Axicultus;
 
@@ -168,6 +169,7 @@ namespace Axicultus;
 
 		private void AddBtn_Click(object sender, EventArgs e)
 		{
+			if (!FrmMain.Licence.Allows(LicenceAction.EditLists)) return;
 			using FrmUpdateFileName frmUpdateFileName = new(FrmUpdateFileName.ListAction.Add, newListFormat: newListFormat);
 			if (frmUpdateFileName.ShowDialog() == DialogResult.OK)
 			{
@@ -185,6 +187,7 @@ namespace Axicultus;
 
 		private void DelBtn_Click(object sender, EventArgs e)
 		{
+			if (!FrmMain.Licence.Allows(LicenceAction.EditLists)) return;
 			if (MainTabControl.SelectedTab != ListsTab)
 				return;
 
@@ -254,6 +257,7 @@ namespace Axicultus;
 
 		private void RenameBtn_Click(object sender, EventArgs e)
 		{
+			if (!FrmMain.Licence.Allows(LicenceAction.EditLists)) return;
 			if (MainTabControl.SelectedTab != ListsTab)
 				return;
 
@@ -288,6 +292,7 @@ namespace Axicultus;
 
 		private void SaveAsBtn_Click(object sender, EventArgs e)
 		{
+			if (!FrmMain.Licence.Allows(LicenceAction.EditLists)) return;
 			if (MainTabControl.SelectedTab != ListsTab)
 				return;
 
@@ -313,6 +318,7 @@ namespace Axicultus;
 
 		private void SaveToBtn_Click(object sender, EventArgs e)
 		{
+			if (!FrmMain.Licence.Allows(LicenceAction.EditLists)) return;
 			if (MainTabControl.SelectedTab != ListsTab)
 				return;
 
@@ -343,6 +349,7 @@ namespace Axicultus;
 
 		private void SaveTemplateBtn_Click(object sender, EventArgs e)
 		{
+			if (!FrmMain.Licence.Allows(LicenceAction.EditLists)) return;
 			if (MainTabControl.SelectedTab != ListsTab)
 				return;
 
@@ -444,6 +451,7 @@ namespace Axicultus;
 
 		private void RestoreBtn_Click(object sender, EventArgs e)
 		{
+			if (!FrmMain.Licence.Allows(LicenceAction.EditLists)) return;
 			if (MainTabControl.SelectedTab != TrashTab)
 				return;
 
@@ -513,6 +521,7 @@ namespace Axicultus;
 
 		private void DeletePermanentlyBtn_Click(object sender, EventArgs e)
 		{
+			if (!FrmMain.Licence.Allows(LicenceAction.EditLists)) return;
 			if (MainTabControl.SelectedTab != TrashTab)
 				return;
 
@@ -562,6 +571,7 @@ namespace Axicultus;
 
 		private void EmptyTrashBtn_Click(object sender, EventArgs e)
 		{
+			if (!FrmMain.Licence.Allows(LicenceAction.EditLists)) return;
 			if (MainTabControl.SelectedTab != TrashTab)
 				return;
 

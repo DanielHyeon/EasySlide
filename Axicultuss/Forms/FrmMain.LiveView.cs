@@ -11,6 +11,7 @@ using Axicultus.Core;
 using Axicultus.Module;
 using Axicultus.SQLite;
 using Axicultus.Util;
+using Axicultus.Licensing;
 
 namespace Axicultus;
 
@@ -935,6 +936,7 @@ public partial class FrmMain
     // As a double click in the praise book list: after the selected row, saved, picked.
     private bool AddSongToWorshipList(string id)
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return false;
         using DataTable rows = DbController.GetDataTable(Gf.Paths.MainDbConnection, "select * from SONG where SONGID = @id", ("@id", id));
         if (rows is not { Rows.Count: > 0 }) return false;
         DataRow song = rows.Rows[0];

@@ -9,6 +9,7 @@ using Axicultus.Captions;
 using Axicultus.Localization;
 using Axicultus.Module;
 using Axicultus.Wpf.Captions;
+using Axicultus.Licensing;
 using Sw = System.Windows;
 using SwInput = System.Windows.Input;
 
@@ -63,6 +64,9 @@ public partial class FrmMain : ICaptionCommands
             _captionHost = new WinFormsCaptionHost(this) { Atem = _atem }; // (or once StartAtem has made it)
             string folder = _captionHost.StorageFolder;
             _captionSession = NewCaptionSession(_captionHost.Live, Path.Combine(folder, "caption-style.json"));
+            // A caption is no item of the service order. A refused one is told in the caption tab and in the banner.
+            _captionSession.MayShow = () => Licence.Gate.Allows(LicenceAction.SendOutsideOrder);
+            _captionSession.Refusal = () => Licence.Refuse(LicenceAction.SendOutsideOrder);
             // The camera caption on the congregation screen follows the state the host polls and the session's caption
             // (F6, the destination "camera"): nothing in the show window or the show's start and end calls it (design 2h.1).
             _captionHost.Polled += FollowShowWithCameraCaption;

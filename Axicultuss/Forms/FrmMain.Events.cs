@@ -25,6 +25,7 @@ using System.Resources;
 using System.Collections;
 using System.Drawing.Imaging;
 using System.ComponentModel.Design;
+using Axicultus.Licensing;
 
 #if SQLite
 using DbConnection = System.Data.SQLite.SQLiteConnection;
@@ -76,6 +77,7 @@ public partial class FrmMain : Form
 
     private void AlertWindow_OnMessage(int MsgCode, string MsgString)
     {
+        if (!Licence.Allows(LicenceAction.SendOutsideOrder)) return; // before the flags: the next show would send it
         switch (MsgCode)
         {
             case 0:
@@ -388,6 +390,7 @@ public partial class FrmMain : Form
         }
         EndCaptions(); // the camera captions (FrmMain.Captions.cs), after the work above (first at a session's end)
         EndOnAirMark(); // a089: after every output has gone
+        Guard("end the licence check", () => LicenceSession?.Dispose()); // (writes the open time once more)
     }
 
     //private void tabControlSource_Resize(object sender, EventArgs e)

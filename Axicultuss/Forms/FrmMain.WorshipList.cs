@@ -28,6 +28,7 @@ using System.Collections.Generic;
 using System.Drawing.Imaging;
 
 using System.ComponentModel.Design;
+using Axicultus.Licensing;
 
 
 
@@ -222,7 +223,7 @@ public partial class FrmMain
         HandleListViewKeyEvent(
             e,
             WorshipList_SelectAll,
-            () => { RemoveWorshipListSong(); SaveWorshipList(); },
+            () => { if (RemoveWorshipListSong()) SaveWorshipList(); },
             WorshipListIndexChanged,
             WorshipListItems
         );
@@ -288,13 +289,14 @@ public partial class FrmMain
             if (Gf.PreviewItem.ItemID != "")
             {
                 //if(prePreviewItemID != Gf.PreviewItem.ItemID)
-                CopyPreviewToOutput();
+                if (!CopyPreviewToOutput()) return;
             }
         }
         else if (Gf.PreviewItem.ItemID != "")
         {
             //if (prePreviewItemID != Gf.PreviewItem.ItemID)
             //{
+            if (!MaySendPreview()) return;
             CopyPreviewToOutput();
             GoLive(InStatus: true);
             //}
@@ -410,6 +412,7 @@ public partial class FrmMain
     private void PraiseBookItems_MouseDoubleClick(object sender, MouseEventArgs e)
     {
         if (e.Button != MouseButtons.Left || PraiseBookItems.GetItemAt(e.X, e.Y) is not { } entry) return;
+        if (!Licence.Allows(LicenceAction.EditLists)) return;
         string id = entry.SubItems[3].Text;
         using var connection = DbController.GetDbConnection(Gf.Paths.MainDbConnection);
         var song = connection == null ? null : SongQueries.FindPraiseBookSong(connection, id);
@@ -533,6 +536,7 @@ public partial class FrmMain
 
     private bool AddFromSongsList(int AddToLocation)
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return false;
         if (SongsList.Items.Count == 0 || SongsList.SelectedItems.Count == 0)
         {
             return false;
@@ -632,6 +636,7 @@ public partial class FrmMain
 
     private bool AddFromInfoScreensList(int AddToLocation)
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return false;
         if (InfoScreenList.SelectedItems.Count > 0)
         {
             if (AddToLocation < 0)
@@ -660,6 +665,7 @@ public partial class FrmMain
 
     private bool AddFromMediaFilesList(int AddToLocation)
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return false;
         if (MediaList.SelectedItems.Count > 0)
         {
             if (AddToLocation < 0)
@@ -770,18 +776,15 @@ public partial class FrmMain
         }
         else if (name == "WL_Up")
         {
-            MoveSongUp();
-            SaveWorshipList();
+            if (MoveSongUp()) SaveWorshipList();
         }
         else if (name == "WL_Down")
         {
-            MoveSongDown();
-            SaveWorshipList();
+            if (MoveSongDown()) SaveWorshipList();
         }
         else if (name == "WL_Delete")
         {
-            RemoveWorshipListSong();
-            SaveWorshipList();
+            if (RemoveWorshipListSong()) SaveWorshipList();
         }
         else if (name == "WL_Word")
         {
@@ -795,6 +798,7 @@ public partial class FrmMain
 
     private void EditSessionNotes()
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return;
         using FrmEditNotes frmEditNotes = new(UiText.Get(nameof(FrmMain), "EditSessionNotes"), CurSessionNotes);
         if (frmEditNotes.ShowDialog() == DialogResult.OK)
         {
@@ -851,12 +855,14 @@ public partial class FrmMain
         }
     }
 
-    private void MoveSongUp()
+    // False only when the licence refuses it: the caller then saves nothing (as the two below).
+    private bool MoveSongUp()
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return false;
         int count = WorshipListItems.Items.Count;
         if (count < 1)
         {
-            return;
+            return true;
         }
         int selectedIndex = Gf.GetSelectedIndex(WorshipListItems);
         if (selectedIndex >= 1)
@@ -876,14 +882,16 @@ public partial class FrmMain
             WorshipListItems.EnsureVisible(selectedIndex - 1);
             TimerFlasher.Start();
         }
+        return true;
     }
 
-    private void MoveSongDown()
+    private bool MoveSongDown()
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return false;
         int count = WorshipListItems.Items.Count;
         if (count <= 1)
         {
-            return;
+            return true;
         }
         int selectedIndex = Gf.GetSelectedIndex(WorshipListItems);
         if (!(selectedIndex < 0 || selectedIndex == count - 1))
@@ -903,6 +911,7 @@ public partial class FrmMain
             WorshipListItems.EnsureVisible(selectedIndex + 1);
             TimerFlasher.Start();
         }
+        return true;
     }
 
     private bool RemoveWorshipListSong()
@@ -921,13 +930,14 @@ public partial class FrmMain
 
     private bool RemoveWorshipListSong(bool UpdateCurItemNo)
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return false;
         WriteDebugLog($"RemoveWorshipListSong() called - Current count: {WorshipListItems.Items.Count}");
         bool removedOutputItem = false;
         int lastRemovedIndex = -1;
         if (WorshipListItems.Items.Count == 0)
         {
             WriteDebugLog("RemoveWorshipListSong() - No items to remove");
-            return false;
+            return true;
         }
         int removedCount = 0;
         var removedRows = new List<int>();
@@ -944,7 +954,7 @@ public partial class FrmMain
         WriteDebugLog($"RemoveWorshipListSong() - Removed {removedCount} items, New count: {WorshipListItems.Items.Count}");
         if (!UpdateCurItemNo)
         {
-            return false;
+            return true;
         }
         if (RemovedRowsIncludeOutput(Gf.OutputItem.CurItemNo, removedRows))
         {
@@ -1005,7 +1015,8 @@ public partial class FrmMain
         {
             if (worshipList)
             {
-                SaveWorshipList();
+                if (Licence.Allows(LicenceAction.EditLists)) SaveWorshipList();
+                else LoadWorshipList(1); // the document is made; the format it was made with is not kept
             }
             else
             {
@@ -1105,6 +1116,7 @@ public partial class FrmMain
     /// </summary>
     private void LocateFileWorshipList()
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return;
         int powerpointCount = 0;
         for (int i = 0; i <= WorshipListItems.Items.Count - 1; i++)
         {
@@ -1151,9 +1163,10 @@ public partial class FrmMain
     /// </summary>
     /// <param name="FullPathFileName">Full path of the file to add.</param>
     /// <param name="AddToLocation">Worship list index to insert at (appended when out of range).</param>
-    /// <returns>False only when the items of a worship list file could not be inserted.</returns>
+    /// <returns>False when the items of a worship list file could not be inserted, or the licence refuses the change.</returns>
     private bool AddExternalFileToWorshipList(string FullPathFileName, int AddToLocation)
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return false;
         ListViewItem listViewItem = new();
         string displayName = Gf.GetDisplayNameOnly(ref FullPathFileName, UpdateByRef: false);
         string musicTitle = displayName;
@@ -1535,7 +1548,7 @@ public partial class FrmMain
                 AddFromMediaFilesList(dropAt);
             }
         }
-        else if (dragType == DataFormats.FileDrop)
+        else if (dragType == DataFormats.FileDrop && Licence.Allows(LicenceAction.EditLists)) // (a file would be added or become the background)
         {
             string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
             if (Gf.SupportedImageFormat(files[0]))
@@ -1589,6 +1602,7 @@ public partial class FrmMain
     /// </summary>
     private void MoveSelectedWorshipListRows(int InsertAt)
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return;
         int insertAt = InsertAt;
         int selectedCount = WorshipListItems.SelectedItems.Count;
         int selectedBefore = 0;
@@ -1919,6 +1933,7 @@ public partial class FrmMain
 
     private void CMenuWorship_Clear_Click(object sender, EventArgs e)
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return;
         if (WorshipListItems.Items.Count == 0)
         {
             MessageBox.Show(UiText.Get(nameof(FrmMain), "WorshipListAlreadyEmpty"));
@@ -1998,6 +2013,7 @@ public partial class FrmMain
         string idString = WorshipListItems.Items[selectedIndex].SubItems[1].Text;
         if (DataUtil.Left(idString, 1) == "B")
         {
+            if (!Licence.Allows(LicenceAction.EditLists)) return; // the passage is written into the row; the other editors change no list
             string InTitle = WorshipListItems.Items[selectedIndex].SubItems[0].Text;
             string editedIdString = Edit_Item(idString, ref InTitle);
             WorshipListItems.Items[selectedIndex].SubItems[0].Text = InTitle;

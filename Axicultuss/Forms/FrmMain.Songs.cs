@@ -28,6 +28,7 @@ using System.Collections.Generic;
 using System.Drawing.Imaging;
 
 using System.ComponentModel.Design;
+using Axicultus.Licensing;
 
 
 
@@ -851,6 +852,7 @@ public partial class FrmMain
         {
             int selectedIndex = Gf.GetSelectedIndex(WorshipListItems);
             WorshipListItems.EnsureVisible(selectedIndex);
+            if (!MaySendPreview()) return; // added, not sent: the next show starts where it would have
             Gf.Show.StartPresAt = selectedIndex + 1;
             PreviewItemToLive();
         }
@@ -1021,6 +1023,7 @@ public partial class FrmMain
         }
         else if (typeSymbol == "M")
         {
+            if (!Licence.Allows(LicenceAction.EditLists)) return ""; // its settings are kept in the list file
             Ind_checkBox.Checked = true;
             Ind_checkBox_Action();
             Ind_Media_Clicked();
