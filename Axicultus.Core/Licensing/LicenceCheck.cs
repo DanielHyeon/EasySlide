@@ -210,24 +210,30 @@ public sealed class LicenceCheck
             return new(LicenceCheckKind.NotRegistered) { AnswerRejected = true };
 
         long issuedAt = licence.Licence.IssuedAt;
-        // Another server on this address can give back a recorded registration. So the answer tells the time only when
-        // it was issued later than everything this PC has kept, as a renewal, and the time of the server never goes
-        // back: else a recorded renewal would be new again after it. A server time is a fact about the server's clock,
-        // so the kept times count whatever device they were kept for. With no state at all nothing shows that the
-        // answer is new, so then the PC clock is asked too.
-        var before = _store.Read();
-        long floor = before is null ? long.MinValue : Math.Max(before.LastServerTime,
-            LicenceToken.Verify(before.Licence, _options.PublicKeys).Licence?.IssuedAt ?? long.MinValue);
-        bool toldTheTime = before is not null && issuedAt > floor;
-        long serverTime = Math.Max(floor, issuedAt);
-        long latest = before is null || toldTheTime ? issuedAt : Math.Max(before.LatestTime, issuedAt);
-        // The new token is always kept: the server has already ended the old one.
-        bool written = _store.Write(new(device.DeviceId, device.DeviceToken, device.Licence, salt, serverTime, latest));
-        // A PC clock before issued_at counts as issued_at: a PC with a dead clock that registers for the first time is
-        // not a cheat, and the floor gives a clock in the past no time. Behind a kept server time it is a clock set back.
-        long now = toldTheTime ? issuedAt : Math.Max(issuedAt, PcClock());
+        var state = default(LicenceStateResult);
+        // The kept state is read, compared and replaced under one lock: the other program may just be writing a renewal.
+        bool written = _store.Update(before =>
+        {
+            // Another server on this address can give back a recorded registration. So the answer tells the time only
+            // when it was issued later than everything this PC has kept, as a renewal, and the time of the server never
+            // goes back: else a recorded renewal would be new again after it. A server time is a fact about the server's
+            // clock, so the kept times count whatever device they were kept for. With no state at all nothing shows that
+            // the answer is new, so then the PC clock is asked too.
+            long floor = before is null ? long.MinValue : Math.Max(before.LastServerTime,
+                LicenceToken.Verify(before.Licence, _options.PublicKeys).Licence?.IssuedAt ?? long.MinValue);
+            bool toldTheTime = before is not null && issuedAt > floor;
+            long serverTime = Math.Max(floor, issuedAt);
+            long latest = before is null || toldTheTime ? issuedAt : Math.Max(before.LatestTime, issuedAt);
+            // A PC clock before issued_at counts as issued_at: a PC with a dead clock that registers for the first time
+            // is not a cheat, and the floor gives a clock in the past no time. Behind a kept server time it is a clock
+            // set back.
+            long now = toldTheTime ? issuedAt : Math.Max(issuedAt, PcClock());
+            state = LicenceState.At(licence.Licence.ExpiresAt, issuedAt, serverTime, latest, now);
+            // The new token is always kept: the server has already ended the old one.
+            return new(device.DeviceId, device.DeviceToken, device.Licence, salt, serverTime, latest);
+        });
         return Stated(new(LicenceCheckKind.NotRegistered) { ServerAnswered = true, StoreNotWritten = !written },
-            licence.Licence, LicenceState.At(licence.Licence.ExpiresAt, issuedAt, serverTime, latest, now));
+            licence.Licence, state);
     }
 
     /// <summary>The PC clock in Unix seconds. A clock that cannot be asked counts as one far in the past.</summary>

@@ -91,12 +91,15 @@ public static class HardwareRead
         if (length < sizeof(STORAGE_DEVICE_DESCRIPTOR)) return null;
         STORAGE_DEVICE_DESCRIPTOR device = MemoryMarshal.Read<STORAGE_DEVICE_DESCRIPTOR>(descriptor);
 
-        // The descriptor's serial of an NVMe disk depends on the storage driver (Microsoft's gives the EUI-64
-        // form, another driver may give the printed serial), and a Windows reinstall that brings another driver
-        // must not change the value. The Identify Controller data comes from the disk itself.
-        if (device.BusType == STORAGE_BUS_TYPE.BusTypeNvme && NvmeSerial(volume) is { } identified) return identified;
-        return Text(descriptor.AsSpan(0, (int)length), device.SerialNumberOffset);
+        return ChosenSerial(device.BusType, () => NvmeSerial(volume),
+            Text(descriptor.AsSpan(0, (int)length), device.SerialNumberOffset));
     }
+
+    /// <summary>Which serial counts. The descriptor's serial of an NVMe disk depends on the storage driver (Microsoft's
+    /// gives the EUI-64 form, another driver may give the printed serial), and a Windows reinstall that brings another
+    /// driver must not change the value. The Identify Controller data comes from the disk itself.</summary>
+    internal static string? ChosenSerial(STORAGE_BUS_TYPE bus, Func<string?> identify, string? descriptor) =>
+        bus == STORAGE_BUS_TYPE.BusTypeNvme && identify() is { } identified ? identified : descriptor;
 
     /// <summary>Windows' own identifier of this installation (HKLM\SOFTWARE\Microsoft\Cryptography, MachineGuid).</summary>
     public static string? MachineGuid()
@@ -132,7 +135,7 @@ public static class HardwareRead
                 {
                     using RegistryKey? adapter = adapters.OpenSubKey(name);
                     if (adapter?.GetValue("DeviceInstanceID") is string device
-                        && device.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase)
+                        && IsOnPciBus(device)
                         && adapter.GetValue("NetCfgInstanceId") is string id
                         && Guid.TryParse(id, out Guid guid)
                         && PermanentAddress(guid) is { } card)
@@ -147,12 +150,20 @@ public static class HardwareRead
         return ChosenAddresses(cards);
     }
 
+    internal static bool IsOnPciBus(string deviceInstanceId) =>
+        deviceInstanceId.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase);
+
     // The permanent address and the interface type of one card, null when Windows has no entry for it.
     private static (byte[] Address, uint Type)? PermanentAddress(Guid card)
     {
         if (PInvoke.ConvertInterfaceGuidToLuid(card, out NET_LUID_LH luid) != WIN32_ERROR.NO_ERROR) return null;
         MIB_IF_ROW2 row = new() { InterfaceLuid = luid };
-        if (PInvoke.GetIfEntry2(ref row) != WIN32_ERROR.NO_ERROR) return null;
+        return PInvoke.GetIfEntry2(ref row) == WIN32_ERROR.NO_ERROR ? AddressOf(row) : null;
+    }
+
+    /// <summary>The address the card was made with, not the current one, which a user can set.</summary>
+    internal static (byte[] Address, uint Type) AddressOf(in MIB_IF_ROW2 row)
+    {
         ReadOnlySpan<byte> permanent = row.PermanentPhysicalAddress.AsReadOnlySpan();
         // The one length of the entry is that of both its addresses.
         int length = (int)Math.Min(row.PhysicalAddressLength, (uint)permanent.Length);
@@ -180,7 +191,14 @@ public static class HardwareRead
 
     // The serial number field of the NVMe Identify Controller data (CNS 01h), or null when the query fails or the
     // field is empty.
-    private static unsafe string? NvmeSerial(SafeFileHandle volume)
+    private static string? NvmeSerial(SafeFileHandle volume)
+    {
+        byte[] buffer = IdentifyQuery();
+        return IdentifySerial(buffer.AsSpan(0, (int)Math.Min(Query(volume, buffer, buffer), (uint)buffer.Length)));
+    }
+
+    /// <summary>The query for the Identify Controller data, in a buffer that has room for the answer.</summary>
+    internal static unsafe byte[] IdentifyQuery()
     {
         byte[] buffer = new byte[QueryHead + sizeof(STORAGE_PROTOCOL_SPECIFIC_DATA) + IdentifyBytes];
         // The query structure ends in one byte of "additional parameters" where the protocol structure starts,
@@ -198,7 +216,7 @@ public static class HardwareRead
             ProtocolDataOffset = (uint)sizeof(STORAGE_PROTOCOL_SPECIFIC_DATA),
             ProtocolDataLength = IdentifyBytes
         });
-        return IdentifySerial(buffer.AsSpan(0, (int)Math.Min(Query(volume, buffer, buffer), (uint)buffer.Length)));
+        return buffer;
     }
 
     /// <summary>The serial number in the answer to the Identify Controller query (the bytes that came back), or

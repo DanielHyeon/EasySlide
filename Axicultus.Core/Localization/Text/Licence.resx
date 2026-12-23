@@ -14,9 +14,11 @@
   <data name="Banner_Warning_Reason" xml:space="preserve"><value>The licence ends soon. Days left: {0}. {1}</value></data>
   <data name="Banner_Grace" xml:space="preserve"><value>The licence has ended. Grace period, days left: {0}. The service order can be sent but not changed.</value></data>
   <data name="Banner_Grace_Reason" xml:space="preserve"><value>The licence has ended. Grace period, days left: {0}. The service order can be sent but not changed. {1}</value></data>
+  <data name="Banner_Grace_Clock" xml:space="preserve"><value>The clock of this PC is behind the server's time. Set the date and the time right, then start the program again with the internet connected. Until then the service order can be sent but not changed. Days left: {0}.</value></data>
   <data name="Banner_Locked" xml:space="preserve"><value>The licence has ended and this PC is locked. Connect to the internet and start again, or sign in.</value></data>
   <data name="Banner_Locked_Online" xml:space="preserve"><value>The licence has ended and this PC is locked. Check the subscription on the website, or sign in.</value></data>
   <data name="Banner_Locked_Reason" xml:space="preserve"><value>The licence has ended and this PC is locked. {1}</value></data>
+  <data name="Banner_Locked_Clock" xml:space="preserve"><value>The clock of this PC is behind the server's time, so this PC is locked. Set the date and the time right, then start the program again with the internet connected.</value></data>
   <data name="Banner_NotRegistered" xml:space="preserve"><value>This PC is not registered. Sign in and register it to send.</value></data>
   <data name="Banner_NotThisPc" xml:space="preserve"><value>The licence kept on this PC belongs to another PC. Sign in and register this PC.</value></data>
   <data name="Banner_HardwareUnreadable" xml:space="preserve"><value>The hardware of this PC could not be read, so the licence cannot be checked. Sending is off.</value></data>

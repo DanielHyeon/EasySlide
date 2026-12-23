@@ -412,9 +412,10 @@ public sealed class LicenceStoreTests : IDisposable
         {
             _store.Write(State).Should().BeTrue("a registration is never dropped for the lock");
             _store.WriteUnlessReplaced(State, State with { LatestTime = State.LatestTime + 1 }).Should().BeTrue();
+            _store.Update(kept => kept! with { DeviceToken = "new" }).Should().BeTrue();
         }
 
-        _store.Read()!.LatestTime.Should().Be(State.LatestTime + 1);
+        _store.Read().Should().Be(State with { DeviceToken = "new", LatestTime = State.LatestTime + 1 });
         watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(30), "a start does not wait long for it");
     }
 

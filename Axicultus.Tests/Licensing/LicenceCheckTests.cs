@@ -1158,6 +1158,32 @@ public sealed class LicenceCheckTests : IAsyncLifetime
         _store.Read()!.LastServerTime.Should().Be(Issued + 9 * Day, "the renewal of the other program is the later time");
     }
 
+    [Theory]
+    [InlineData(true)] // the server is honest: the registration is issued after the renewal
+    [InlineData(false)] // another server gives back a recorded registration
+    public async Task ARenewalOfTheOtherProgramJustBeforeARegistrationIsWrittenIsSeen(bool honest)
+    {
+        Keeps();
+        long renewed = Issued + 10 * Day;
+        string renewal = LicenceOf(renewed, renewed + 21 * Day);
+        ServerRegisters(honest ? renewed + 1 : Issued);
+        _pcClock = Issued + 400 * Day;
+        using var other = new LockHolder(_folder.Path, beforeLeaving: () => _store.Write(
+            new(TestLicences.Device, DeviceToken, renewal, Salt, renewed, renewed)));
+
+        var registration = Task.Run(() => Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC"));
+        while (_server.Requests.Count < 2) await Task.Delay(5);
+        await Task.Delay(150); // now it waits for the lock
+        other.Leave();
+        var registered = await registration;
+
+        registered.Kind.Should().Be(honest ? LicenceCheckKind.Valid : LicenceCheckKind.Locked);
+        _store.Read()!.DeviceToken.Should().Be("device-token-new", "the server has already ended the old one");
+        _store.Read()!.LastServerTime.Should().Be(honest ? renewed + 1 : renewed);
+        RenewalGives(renewal); // the recorded renewal again
+        (await Check().RunAsync(Reads())).Kind.Should().Be(LicenceCheckKind.Locked);
+    }
+
     // ---- the held licence is checked at every start ----
 
     [Fact]

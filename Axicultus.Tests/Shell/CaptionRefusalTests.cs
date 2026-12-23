@@ -93,6 +93,21 @@ public sealed partial class CaptionConsoleTests
     });
 
     [Fact]
+    public Task ARefusedLineThatIsAlreadyMadeReadyIsNotInTheHistory() => FakeCaptionHost.WithConsole((console, session, _, _) =>
+    {
+        ((CaptionConsoleViewModel)console.DataContext).IsInstant = true; // send while typing
+        session.MayShow = () => false;
+        console.Draft.Text = "a line";
+        Assert.Equal("a line", session.ReadyText); // the session holds it, not shown
+
+        Assert.True(Press(console.Draft, Key.Enter));
+
+        Assert.Empty(session.History);
+        Assert.Equal("a line", console.Draft.Text);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public Task TheOnAirSwitchIsRefusedButHidingIsNot() => FakeCaptionHost.WithConsole((console, session, _, _) =>
     {
         session.Publish("a caption");

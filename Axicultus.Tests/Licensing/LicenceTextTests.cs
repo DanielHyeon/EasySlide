@@ -87,6 +87,49 @@ public sealed class LicenceTextTests
             .Should().Be(Text("Banner_" + kind + (kind == LicenceCheckKind.Grace ? "" : "_Online"), 0));
     });
 
+    // The licence may have weeks left: what is wrong is the clock. What the server said is in the details.
+    [Theory]
+    [InlineData(LicenceCheckKind.Grace)]
+    [InlineData(LicenceCheckKind.Locked)]
+    public void AClockSetBackIsNamedAndNotAnEndedLicence(LicenceCheckKind kind)
+    {
+        var plain = Gate(kind, r => r with { DaysLeft = 4, ClockSetBack = true });
+        var refused = Gate(kind, r => r with
+        {
+            DaysLeft = 4, ClockSetBack = true, ServerAnswered = true, RefusalCode = "subscription_ended",
+        });
+        var rejected = Gate(kind, r => r with { DaysLeft = 4, ClockSetBack = true, AnswerRejected = true });
+        InBothLanguages(() =>
+        {
+            bool english = CultureInfo.CurrentUICulture.Name == "en";
+            foreach (var gate in new[] { plain, refused, rejected })
+                foreach (string text in new[] { LicenceText.Banner(gate), LicenceText.State(gate) })
+                {
+                    IsFound(text);
+                    text.Should().Contain(english ? "clock" : "PC 시계").And.Contain(english ? "internet" : "인터넷")
+                        .And.NotContain(english ? "has ended" : "끝났").And.NotContain(english ? "has ended" : "끝나");
+                    if (kind == LicenceCheckKind.Grace) text.Should().Contain("4");
+                }
+            LicenceText.Details(refused).Should().Contain(Text("Detail_Refused", Text("Error_subscription_ended")));
+            LicenceText.Details(rejected).Should().Contain(Text("Detail_AnswerRejected"));
+        });
+    }
+
+    [Theory]
+    [InlineData(LicenceAction.SendOrderItem)]
+    [InlineData(LicenceAction.SendOutsideOrder)]
+    [InlineData(LicenceAction.EditLists)]
+    public void ARefusalOnALockedPcSaysWhyTheServerRefusedAndPromisesNoSignIn(LicenceAction action) => InBothLanguages(() =>
+    {
+        LicenceText.Refusal(Gate(LicenceCheckKind.Locked, r => r with { ServerAnswered = true, RefusalCode = "subscription_ended" }), action)
+            .Should().Be(Text("Error_subscription_ended"));
+        LicenceText.Refusal(Gate(LicenceCheckKind.Locked), action)
+            .Should().Be(Text(action == LicenceAction.EditLists ? "Refuse_Edit_Locked" : "Refuse_Send_Locked"));
+        // In the grace the order can still be sent, whatever the server said.
+        LicenceText.Refusal(Gate(LicenceCheckKind.Grace, r => r with { RefusalCode = "subscription_ended" }), LicenceAction.EditLists)
+            .Should().Be(Text("Refuse_Edit_Grace"));
+    });
+
     [Fact]
     public void ARefusalHasATextExactlyWhenTheGateForbids() => InBothLanguages(() =>
     {

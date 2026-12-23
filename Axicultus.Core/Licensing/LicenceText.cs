@@ -23,6 +23,8 @@ public static class LicenceText
     {
         if (gate.Banner == LicenceBannerKind.None) return "";
         string key = "Banner_" + gate.Kind;
+        // The licence may have weeks left: it counts as ended for the clock alone. What the server said is in the details.
+        if (gate.Result!.ClockSetBack) return Format(Area, key + "_Clock", gate.DaysLeft);
         // What helps depends on what the start found. "Connect to the internet" is only for a server that gave no answer.
         if (gate.Kind is LicenceGateKind.Warning or LicenceGateKind.Grace or LicenceGateKind.Locked)
         {
@@ -40,12 +42,15 @@ public static class LicenceText
         : null;
 
     /// <summary>The state in one sentence, for every kind; <see cref="Details"/> has what belongs to it.</summary>
-    public static string State(LicenceGate gate) => gate.Banner == LicenceBannerKind.Blocked && gate.Kind != LicenceGateKind.Locked
+    public static string State(LicenceGate gate) => gate.Result is { ClockSetBack: true }
+        || gate.Banner == LicenceBannerKind.Blocked && gate.Kind != LicenceGateKind.Locked
         ? Banner(gate) : Format(Area, "State_" + gate.Kind, gate.DaysLeft);
 
     /// <summary>Why the action is refused; null when the gate allows it.</summary>
     public static string? Refusal(LicenceGate gate, LicenceAction action) =>
         gate.Allows(action) ? null
+        // A sign-in would get the same refusal, so it is not promised to help.
+        : gate is { Kind: LicenceGateKind.Locked, Result.RefusalCode: { } code } ? Error(code)
         : action == LicenceAction.EditLists ? Get(Area, "Refuse_Edit_" + gate.Kind)
         : gate.Kind == LicenceGateKind.Grace ? Get(Area, "Refuse_Outside_Grace")
         : Get(Area, "Refuse_Send_" + gate.Kind);

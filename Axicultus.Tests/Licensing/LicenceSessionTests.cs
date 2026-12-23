@@ -563,6 +563,24 @@ public sealed class LicenceSessionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TheWaitForTheLockIsNotCountedTwice()
+    {
+        Keeps();
+        var session = Offline();
+        await session.StartAsync();
+        long renewed = Issued + Day; // by the other program: this one needs a new start of its count
+        _store.Write(new(TestLicences.Device, DeviceToken, LicenceOf(renewed, Expires + Day), Salt, renewed, renewed)).Should().BeTrue();
+
+        using (var other = new LockHolder(_folder.Path, beforeLeaving: () => _time.Seconds += 100))
+        using (new Timer(_ => other.Leave(), null, 200, Timeout.Infinite))
+            session.CountOpenTime();
+        _time.Seconds += 10;
+        session.CountOpenTime();
+
+        _store.Read()!.LatestTime.Should().Be(renewed + 10, "the time is taken after the file was read");
+    }
+
+    [Fact]
     public async Task ACountThatFailsDoesNotEndTheProgram()
     {
         Keeps();

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Axicultus.Interop;
+using Windows.Win32.NetworkManagement.IpHelper;
+using Windows.Win32.Storage.FileSystem;
 using Xunit;
 
 namespace Axicultus.Wpf.Tests.Licensing;
@@ -44,20 +46,15 @@ public class HardwareReadTests
     private static bool Same(byte[]? first, byte[]? second) =>
         first == null ? second == null : second != null && first.AsSpan().SequenceEqual(second);
 
-    // Three choices of the recipe lie inside the Windows calls, where no made-up answer reaches them, and most PCs give
-    // the same values without them. Another choice gives registered PCs another hash, so the source is read.
-    [Fact]
-    public void TheFrozenChoicesOfTheWindowsReadsAreInTheSource()
-    {
-        string source = System.IO.File.ReadAllText(TestSource.File("Axicultus.Win32", "HardwareRead.cs"));
-
-        // An NVMe disk: the serial of the disk itself, not the one of the driver.
-        Assert.Contains("if (device.BusType == STORAGE_BUS_TYPE.BusTypeNvme && NvmeSerial(volume) is { } identified) return identified;", source);
-        // Cards on the PCI bus only, not USB or virtual ones.
-        Assert.Contains("""&& device.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase)""", source);
-        // The address of the card, not one that a user has set.
-        Assert.Contains("ReadOnlySpan<byte> permanent = row.PermanentPhysicalAddress.AsReadOnlySpan();", source);
-    }
+    // The choices themselves are tested below with made-up values. That the Windows calls go through them no made-up
+    // answer can show, and another choice gives registered PCs another hash, so the source is read for it.
+    [Theory]
+    [InlineData("return ChosenSerial(device.BusType, () => NvmeSerial(volume),\n            Text(descriptor.AsSpan(0, (int)length), device.SerialNumberOffset));")]
+    [InlineData("&& IsOnPciBus(device)")]
+    [InlineData("return PInvoke.GetIfEntry2(ref row) == WIN32_ERROR.NO_ERROR ? AddressOf(row) : null;")]
+    [InlineData("byte[] buffer = IdentifyQuery();\n        return IdentifySerial(")]
+    public void TheWindowsReadsGoThroughTheChoices(string call) =>
+        Assert.Contains(call, System.IO.File.ReadAllText(TestSource.File("Axicultus.Win32", "HardwareRead.cs")).ReplaceLineEndings("\n"));
 
     // ---- the parts of the reads that need no PC, with made-up values ----
 
@@ -100,6 +97,61 @@ public class HardwareReadTests
             (WiredLow, Ethernet)));
         Assert.Equal("", Chosen((new byte[6], Wireless), (ones, Ethernet), ([0x00, 0x00, 0x00, 0x00, 0x00, 0x01], 24)));
         Assert.Equal("", Chosen());
+    }
+
+    [Fact]
+    public void AnNvmeDiskGivesItsIdentifySerialAndEveryOtherDiskTheOneOfItsDescriptor()
+    {
+        Assert.Equal("identify", HardwareRead.ChosenSerial(STORAGE_BUS_TYPE.BusTypeNvme, () => "identify", "descriptor"));
+        Assert.Equal("descriptor", HardwareRead.ChosenSerial(STORAGE_BUS_TYPE.BusTypeNvme, () => null, "descriptor"));
+        foreach (var bus in Enum.GetValues<STORAGE_BUS_TYPE>().Where(bus => bus != STORAGE_BUS_TYPE.BusTypeNvme))
+            Assert.Equal("descriptor", HardwareRead.ChosenSerial(bus, () => throw new InvalidOperationException("asked"), "descriptor"));
+        Assert.Equal(17, (int)STORAGE_BUS_TYPE.BusTypeNvme);
+    }
+
+    [Theory]
+    [InlineData(@"PCI\VEN_8086&DEV_15F3\made-up", true)]
+    [InlineData(@"pci\ven_8086", true)]
+    [InlineData(@"USB\VID_0BDA&PID_8153\made-up", false)]
+    [InlineData(@"ROOT\VMS_MP\0000", false)]
+    [InlineData(@"PCIX\made-up", false)]
+    [InlineData(@"SWD\PCI\made-up", false)]
+    [InlineData("", false)]
+    public void OnlyCardsOnThePciBusCount(string deviceInstanceId, bool counts) =>
+        Assert.Equal(counts, HardwareRead.IsOnPciBus(deviceInstanceId));
+
+    [Fact]
+    public void TheAddressOfACardIsThePermanentOne()
+    {
+        MIB_IF_ROW2 row = new() { PhysicalAddressLength = 6, Type = Ethernet };
+        for (int at = 0; at < 6; at++)
+        {
+            row.PermanentPhysicalAddress[at] = WiredLow[at];
+            row.PhysicalAddress[at] = WiredHigh[at]; // set by a user
+        }
+
+        var (address, type) = HardwareRead.AddressOf(row);
+
+        Assert.Equal(WiredLow, address);
+        Assert.Equal(Ethernet, type);
+    }
+
+    [Fact]
+    public void TheNvmeQueryAsksForTheIdentifyDataOfTheController()
+    {
+        byte[] query = HardwareRead.IdentifyQuery();
+        uint At(int offset) => BitConverter.ToUInt32(query, offset);
+
+        Assert.Equal(8 + 40 + 4096, query.Length); // room for the answer
+        Assert.Equal(49u, At(0)); // StorageAdapterProtocolSpecificProperty
+        Assert.Equal(0u, At(4)); // PropertyStandardQuery
+        Assert.Equal(3u, At(8)); // ProtocolTypeNvme
+        Assert.Equal(1u, At(12)); // NVMeDataTypeIdentify
+        Assert.Equal(1u, At(16)); // CNS 01h: the controller; 00h would be a namespace
+        Assert.Equal(0u, At(20));
+        Assert.Equal(40u, At(24)); // the data lies after the protocol structure
+        Assert.Equal(4096u, At(28));
+        Assert.All(query[32..], value => Assert.Equal(0, value));
     }
 
     /// <summary>An answer to the NVMe Identify Controller query as the driver lays it out: 8 bytes of the property

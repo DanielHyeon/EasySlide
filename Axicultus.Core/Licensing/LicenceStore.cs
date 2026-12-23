@@ -106,9 +106,20 @@ public sealed class LicenceStore
     public bool Write(LicenceStoreState state)
     {
         ArgumentNullException.ThrowIfNull(state);
+        return Update(_ => state);
+    }
+
+    /// <summary>
+    /// Reads the state, makes the next one of it and writes that, all under one hold of the lock: what another program
+    /// writes comes before or after, never between. False when the file could not be written.
+    /// </summary>
+    /// <param name="next">Is given the kept state, null when there is none. It must not throw.</param>
+    internal bool Update(Func<LicenceStoreState?, LicenceStoreState> next)
+    {
         using var held = Enter();
-        // Also without the lock: a registration is not dropped because another program is slow.
-        return WriteFile(state);
+        // Also without the lock: a registration is not dropped because another program is slow. What that program
+        // writes between this read and this write is then lost, and with it a later time of the server.
+        return WriteFile(next(Read()));
     }
 
     /// <summary>
@@ -192,7 +203,8 @@ public sealed class LicenceStore
     {
         using var held = Enter();
         if (Read() is not { } state) return null;
-        // Another program is writing. The next call gives a later time, so nothing is lost by leaving this one out.
+        // Another program is writing. The next call gives a later time, so nothing is lost by leaving this one out. At
+        // the close there is no next call: the open time since the last one is lost, as when the program is killed.
         if (held is null) return state;
         // Open time from before a new answer of the server is not added: it would bring back the wrong time that the
         // answer has put right.
