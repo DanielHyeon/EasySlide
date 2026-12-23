@@ -70,7 +70,7 @@ public sealed class PraiseBookStore(string directory, ISettingsService? settings
     {
     }
 
-    private static string DefaultDirectory() => Path.Combine(ProductStorage.WpfProfileDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)),
+    private static string DefaultDirectory() => Path.Combine(ProductStorage.WpfProfileDirectory(UserFolders.Get(Environment.SpecialFolder.ApplicationData)),
         "PraiseBooks");
 
     /// <summary>The folder the books are in (created when missing). Throws IOException when the working folder cannot be reached.</summary>

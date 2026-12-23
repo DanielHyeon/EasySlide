@@ -446,7 +446,7 @@ public partial class MainWindow : Window
 
         return !string.IsNullOrWhiteSpace(powerPointFolder) && Directory.Exists(powerPointFolder) ? powerPointFolder
             : !string.IsNullOrWhiteSpace(workingFolder) && Directory.Exists(workingFolder) ? workingFolder
-            : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            : UserFolders.Get(Environment.SpecialFolder.MyDocuments);
     }
 
     private string ResolveMediaInitialFolder()
@@ -461,7 +461,7 @@ public partial class MainWindow : Window
         return !string.IsNullOrWhiteSpace(mediaDir) && Directory.Exists(mediaDir) ? mediaDir
             : !string.IsNullOrWhiteSpace(mediaFolder) && Directory.Exists(mediaFolder) ? mediaFolder
             : !string.IsNullOrWhiteSpace(workingFolder) && Directory.Exists(workingFolder) ? workingFolder
-            : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            : UserFolders.Get(Environment.SpecialFolder.MyDocuments);
     }
 
     private string ResolveImageInitialFolder()
@@ -473,7 +473,7 @@ public partial class MainWindow : Window
 
         return !string.IsNullOrWhiteSpace(imagesFolder) && Directory.Exists(imagesFolder) ? imagesFolder
             : !string.IsNullOrWhiteSpace(workingFolder) && Directory.Exists(workingFolder) ? workingFolder
-            : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+            : UserFolders.Get(Environment.SpecialFolder.MyPictures);
     }
 
     private string ResolveSettingsTemplateInitialFolder()
@@ -485,7 +485,7 @@ public partial class MainWindow : Window
 
         return !string.IsNullOrWhiteSpace(templatesFolder) && Directory.Exists(templatesFolder) ? templatesFolder
             : !string.IsNullOrWhiteSpace(workingFolder) && Directory.Exists(workingFolder) ? workingFolder
-            : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            : UserFolders.Get(Environment.SpecialFolder.MyDocuments);
     }
 
     private PraiseBookIndexViewModel CreatePraiseBookIndexViewModel(MainViewModel viewModel)
@@ -4809,7 +4809,7 @@ public partial class MainWindow : Window
         var workingFolder = _services.GetRequiredService<ISettingsService>().Current.General.WorkingFolder;
         var initialFolder = !string.IsNullOrWhiteSpace(workingFolder) && Directory.Exists(workingFolder)
             ? workingFolder
-            : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+            : UserFolders.Get(Environment.SpecialFolder.MyPictures);
 
         var libraryViewModel = new Axicultus.Wpf.Library.ImageLibraryViewModel(
             new Axicultus.Wpf.Rendering.ImageLibraryService(),

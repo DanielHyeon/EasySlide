@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Windows;
 using Axicultus.Wpf.Localization;
+using Axicultus.Wpf.Settings;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
@@ -130,7 +131,7 @@ public partial class ImportExportWindow : Window
 
         return !string.IsNullOrWhiteSpace(fallback) && Directory.Exists(fallback)
             ? fallback
-            : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            : UserFolders.Get(Environment.SpecialFolder.MyDocuments);
     }
 
     private static string GetExportFilter(ExportFormat format)

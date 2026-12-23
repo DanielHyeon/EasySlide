@@ -210,7 +210,7 @@ public sealed class AppearanceTemplateStore(string directory) : IAppearanceTempl
     {
     }
 
-    private static string DefaultDirectory() => Path.Combine(ProductStorage.WpfProfileDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)),
+    private static string DefaultDirectory() => Path.Combine(ProductStorage.WpfProfileDirectory(UserFolders.Get(Environment.SpecialFolder.ApplicationData)),
         "AppearanceTemplates");
 
     public async Task SaveAsync(string name, LyricsAppearanceTemplate template, CancellationToken cancellationToken = default)

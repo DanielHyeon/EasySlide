@@ -202,7 +202,7 @@ public partial class App : Application
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             int code = 1;
-            try { code = await FirstRunSettings.RunAsync(e.Args, Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)); }
+            try { code = await FirstRunSettings.RunAsync(e.Args, UserFolders.Get(Environment.SpecialFolder.ApplicationData)); }
             catch (Exception ex) { OperationalErrorLog.Default.Write("First-run settings", ex); }
             Shutdown(code);
             return;
@@ -249,12 +249,12 @@ public partial class App : Application
         if (!startup.UseDemo)
         {
             Licence = new LicenceSession(LicenceCheckOptions.BuiltIn,
-                ProductStorage.LicenceStateDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)), Axicultus.Interop.HardwareRead.All);
+                ProductStorage.LicenceStateDirectory(UserFolders.Get(Environment.SpecialFolder.LocalApplicationData)), Axicultus.Interop.HardwareRead.All);
             _ = Licence.StartAsync();
         }
 
         // Copying an earlier WPF profile is a convenience: a failure warns and the app still starts.
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var appData = UserFolders.Get(Environment.SpecialFolder.ApplicationData);
         Exception? profileError = null;
         bool profileCopied = await Task.Run(() => WpfProfileUpgrade.TryImport(appData, ex => profileError = ex));
         // The earlier settings file itself was not copied: nothing is saved in this session, so the next start can

@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using Axicultus.Wpf.Localization;
+using Axicultus.Wpf.Settings;
 using Microsoft.Win32;
 
 namespace Axicultus.Wpf.Library;
@@ -99,6 +100,6 @@ public partial class ExternalFileOperationWindow : Window
         var first = viewModel.ExternalFolders.FirstOrDefault()?.Path;
         return !string.IsNullOrWhiteSpace(first) && System.IO.Directory.Exists(first)
             ? first
-            : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            : UserFolders.Get(Environment.SpecialFolder.MyDocuments);
     }
 }
