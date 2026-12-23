@@ -28,6 +28,7 @@ using System.Collections.Generic;
 using System.Drawing.Imaging;
 
 using System.ComponentModel.Design;
+using Axicultus.Licensing;
 
 
 
@@ -78,6 +79,8 @@ public partial class FrmMain
         }
         else if (Gf.PreviewItem.Type == "B")
         {
+            // A passage of the Bible tab is written nowhere; one of the service order into its row.
+            if (Gf.PreviewItem.Source == ItemSource.WorshipList && !Licence.Allows(LicenceAction.EditLists)) return;
             string inIDString = "B" + Gf.PreviewItem.ItemID;
             string editedIdString = Edit_Item(inIDString, ref Gf.PreviewItem.Title);
             if (editedIdString != "")
@@ -998,6 +1001,7 @@ public partial class FrmMain
         {
             int selectedIndex = Gf.GetSelectedIndex(WorshipListItems);
             WorshipListItems.EnsureVisible(selectedIndex);
+            if (!MaySendPreview()) return; // added, not sent: the next show starts where it would have
             Gf.Show.StartPresAt = selectedIndex + 1;
             PreviewItemToLive();
         }

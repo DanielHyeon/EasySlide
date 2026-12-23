@@ -82,7 +82,7 @@ public class CompactScaleTests
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
     }
 
-    private static string RepoRoot()
+    internal static string RepoRoot()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
             if (File.Exists(Path.Combine(dir.FullName, "Axicultus.sln")))

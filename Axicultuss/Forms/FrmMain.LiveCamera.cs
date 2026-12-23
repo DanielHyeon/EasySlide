@@ -3,6 +3,7 @@ using System;
 using System.Windows.Forms;
 using Axicultus.Localization;
 using Axicultus.Util;
+using Axicultus.Licensing;
 
 namespace Axicultus;
 
@@ -80,6 +81,7 @@ public partial class FrmMain
     internal void SetLiveCamera(bool on)
     {
         on &= Gf.WMP_Present; // (no DirectShow, no camera window: the cleared show window would show the desktop)
+        if (on && !Gf.ShowLiveCam && !Licence.Allows(LicenceAction.SendOutsideOrder)) return;
         if (on != Gf.ShowLiveCam)
         {
             Gf.ShowLiveCam = on;

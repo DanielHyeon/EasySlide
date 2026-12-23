@@ -254,11 +254,9 @@ public partial class FrmMain : Form
             Gf.PreviewItem.UseDefaultFormat = Gf.PreviewItem.Type != "P";
         }
         Ind_checkBox.Checked = BoxChecked;
-        IndgroupBox1.Enabled = BoxChecked && Ind_checkBox.Enabled;
-        IndgroupBox2.Enabled = IndgroupBox1.Enabled;
-        IndgroupBox3.Enabled = IndgroupBox1.Enabled;
-        IndgroupBox4.Enabled = IndgroupBox1.Enabled;
-        panelIndTemplate.Enabled = IndgroupBox1.Enabled;
+        // Not from Ind_checkBox.Enabled, which is false in a panel that is off: they would stay off when it comes back.
+        foreach (Control part in new Control[] { IndgroupBox1, IndgroupBox2, IndgroupBox3, IndgroupBox4, panelIndTemplate })
+            part.Enabled = BoxChecked && AllowFormat;
     }
 
     /// <summary>
@@ -383,8 +381,7 @@ public partial class FrmMain : Form
         MediaList.Enabled = EnableWorshipMode;
         panelExternalFiles1.Enabled = EnableWorshipMode;
         flowLayoutPreviewPowerPoint.Enabled = EnableWorshipMode;
-        DefPanel.Enabled = EnableWorshipMode;
-        IndPanel.Enabled = EnableWorshipMode;
+        EnableFormatPanels(EnableWorshipMode);
         btnToOutput.Enabled = EnableWorshipMode;
         btnToLive.Enabled = EnableWorshipMode;
         btnToOutputMoveNext.Enabled = EnableWorshipMode;

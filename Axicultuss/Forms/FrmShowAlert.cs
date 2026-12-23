@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using Axicultus.Localization;
 using Axicultus.Properties;
 using Axicultus.Util;
+using Axicultus.Licensing;
 
 namespace Axicultus;
 
@@ -77,6 +78,7 @@ namespace Axicultus;
 
 		private void ParentalShow_Click(object sender, EventArgs e)
 		{
+			if (!FrmMain.Licence.Allows(LicenceAction.SendOutsideOrder)) return; // before the text is kept
 			Gf.Alert.ParentalDetails = DataUtil.Trim(cbParentalAlert.Text);
 			if (!(Gf.Alert.ParentalDetails == ""))
 			{
@@ -87,6 +89,7 @@ namespace Axicultus;
 
 		private void MessageShow_Click(object sender, EventArgs e)
 		{
+			if (!FrmMain.Licence.Allows(LicenceAction.SendOutsideOrder)) return; // before the text is kept
 			Gf.Alert.MessageDetails = DataUtil.Trim(cbMessageAlert.Text);
 			if (!(Gf.Alert.MessageDetails == ""))
 			{

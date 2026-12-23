@@ -7,6 +7,7 @@ using System.Windows.Forms;
 using Axicultus.Localization;
 using Axicultus.Module;
 using Axicultus.Properties;
+using Axicultus.Licensing;
 
 namespace Axicultus;
 
@@ -166,8 +167,56 @@ namespace Axicultus;
 			}
 		}
 
+		// Praise books are free. Asked is only what writes a service order (in this mode the lists here, else "save to") or a
+		// worship template. The window is modal and covers the main window's banner: the refusal is told here too.
+		private bool MayWrite(bool orderOrTemplate)
+		{
+			if (!orderOrTemplate) return true;
+			string why = FrmMain.Licence.Refuse(LicenceAction.EditLists);
+			if (why != null) ShowLicenceRefusal(why);
+			return why == null;
+		}
+
+		private Label licenceRefusal;
+		private Timer licenceRefusalTimer;
+
+		private void ShowLicenceRefusal(string sentence)
+		{
+			if (licenceRefusal == null)
+			{
+				licenceRefusal = new Label
+				{
+					Name = nameof(licenceRefusal),
+					Bounds = new Rectangle(0, ClientSize.Height, ClientSize.Width, 0),
+					Padding = new Padding(LogicalToDeviceUnits(16), 0, LogicalToDeviceUnits(16), 0),
+					ForeColor = ModernUiPalette.Danger,
+					AutoEllipsis = true,
+					UseMnemonic = false,
+				};
+				Controls.Add(licenceRefusal);
+				licenceRefusalTimer = new Timer { Interval = FrmMain.LicenceRefusalTime };
+				licenceRefusalTimer.Tick += (_, _) =>
+				{
+					licenceRefusalTimer.Stop();
+					licenceRefusal.Text = "";
+				};
+				Disposed += (_, _) => licenceRefusalTimer.Dispose();
+			}
+			licenceRefusal.Text = sentence;
+			// The window grows by what the sentence needs, below the buttons, and keeps that height.
+			int more = licenceRefusal.GetPreferredSize(new Size(ClientSize.Width, 0)).Height + LogicalToDeviceUnits(8) - licenceRefusal.Height;
+			if (more > 0)
+			{
+				ClientSize = new Size(ClientSize.Width, ClientSize.Height + more);
+				licenceRefusal.Height += more;
+			}
+			licenceRefusalTimer.Stop(); // (the full time for each refusal)
+			licenceRefusalTimer.Start();
+		}
+
 		private void AddBtn_Click(object sender, EventArgs e)
 		{
+			if (!MayWrite(orderOrTemplate: Gf.OpenLists.Mode == UsageMode.Worship)) return;
 			using FrmUpdateFileName frmUpdateFileName = new(FrmUpdateFileName.ListAction.Add, newListFormat: newListFormat);
 			if (frmUpdateFileName.ShowDialog() == DialogResult.OK)
 			{
@@ -185,6 +234,7 @@ namespace Axicultus;
 
 		private void DelBtn_Click(object sender, EventArgs e)
 		{
+			if (!MayWrite(orderOrTemplate: Gf.OpenLists.Mode == UsageMode.Worship)) return;
 			if (MainTabControl.SelectedTab != ListsTab)
 				return;
 
@@ -254,6 +304,7 @@ namespace Axicultus;
 
 		private void RenameBtn_Click(object sender, EventArgs e)
 		{
+			if (!MayWrite(orderOrTemplate: Gf.OpenLists.Mode == UsageMode.Worship)) return;
 			if (MainTabControl.SelectedTab != ListsTab)
 				return;
 
@@ -288,6 +339,7 @@ namespace Axicultus;
 
 		private void SaveAsBtn_Click(object sender, EventArgs e)
 		{
+			if (!MayWrite(orderOrTemplate: Gf.OpenLists.Mode == UsageMode.Worship)) return;
 			if (MainTabControl.SelectedTab != ListsTab)
 				return;
 
@@ -313,6 +365,7 @@ namespace Axicultus;
 
 		private void SaveToBtn_Click(object sender, EventArgs e)
 		{
+			if (!MayWrite(orderOrTemplate: Gf.OpenLists.Mode == UsageMode.PraiseBook)) return;
 			if (MainTabControl.SelectedTab != ListsTab)
 				return;
 
@@ -343,6 +396,7 @@ namespace Axicultus;
 
 		private void SaveTemplateBtn_Click(object sender, EventArgs e)
 		{
+			if (!MayWrite(orderOrTemplate: true)) return;
 			if (MainTabControl.SelectedTab != ListsTab)
 				return;
 
@@ -444,6 +498,7 @@ namespace Axicultus;
 
 		private void RestoreBtn_Click(object sender, EventArgs e)
 		{
+			if (!MayWrite(orderOrTemplate: Gf.OpenLists.Mode == UsageMode.Worship)) return;
 			if (MainTabControl.SelectedTab != TrashTab)
 				return;
 
@@ -513,6 +568,7 @@ namespace Axicultus;
 
 		private void DeletePermanentlyBtn_Click(object sender, EventArgs e)
 		{
+			if (!MayWrite(orderOrTemplate: Gf.OpenLists.Mode == UsageMode.Worship)) return;
 			if (MainTabControl.SelectedTab != TrashTab)
 				return;
 
@@ -562,6 +618,7 @@ namespace Axicultus;
 
 		private void EmptyTrashBtn_Click(object sender, EventArgs e)
 		{
+			if (!MayWrite(orderOrTemplate: Gf.OpenLists.Mode == UsageMode.Worship)) return;
 			if (MainTabControl.SelectedTab != TrashTab)
 				return;
 
