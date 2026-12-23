@@ -3287,9 +3287,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>현재 예배 순서(큐)를 이름으로 저장한다.</summary>
     // Rows of an order that has no name yet are in no file: their first save is let through, or closing would lose them
-    // (they were added while the licence was still being checked).
+    // (they were added while the licence was still being checked). Under a new name only: a list that exists is not replaced.
     public Task SaveWorshipListAsync(string name)
-        => !HasUnnamedWorshipListChanges && RefuseListEdit() ? Task.CompletedTask : SaveWorshipListCoreAsync(name);
+        => !(HasUnnamedWorshipListChanges && !_worshipLists.ListNames().Contains(name.Trim(), StringComparer.OrdinalIgnoreCase)) && RefuseListEdit()
+            ? Task.CompletedTask : SaveWorshipListCoreAsync(name);
 
     // Save to the list that owns the queue, even when the combo already points to the next list.
     internal async Task<bool> SavePendingWorshipListChangesAsync()

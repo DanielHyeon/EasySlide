@@ -117,7 +117,7 @@ public partial class ManageWorshipListsWindow : Window
 
         var question = names.Length == 1 ? UiText.Format("ManageWorshipListsWindow", "RestoreOne", names[0]) : UiText.Format("ManageWorshipListsWindow", "RestoreMany", names.Length);
         if (MessageBox.Show(this, question, UiText.Get("ManageWorshipListsWindow", "Restore"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        ReportTrashResult(_viewModel.RestoreWorshipLists(names), names.Length, restore: true);
+        ReportTrashResult(() => _viewModel.RestoreWorshipLists(names), names.Length, restore: true);
     }
 
     private void DeletePermanently_Click(object sender, RoutedEventArgs e)
@@ -134,7 +134,7 @@ public partial class ManageWorshipListsWindow : Window
             ? UiText.Format("ManageWorshipListsWindow", "DeleteOne", names[0])
             : UiText.Format("ManageWorshipListsWindow", "DeleteMany", names.Length);
         if (MessageBox.Show(this, question, UiText.Get("ManageWorshipListsWindow", "DeletePermanently"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        ReportTrashResult(_viewModel.DeleteTrashedWorshipLists(names), names.Length, restore: false);
+        ReportTrashResult(() => _viewModel.DeleteTrashedWorshipLists(names), names.Length, restore: false);
     }
 
     private void EmptyTrash_Click(object sender, RoutedEventArgs e)
@@ -150,19 +150,28 @@ public partial class ManageWorshipListsWindow : Window
         if (MessageBox.Show(this, UiText.Get("ManageWorshipListsWindow", "EmptyTrashConfirm"), UiText.Get("ManageWorshipListsWindow", "EmptyTrash"),
                 MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         string[] names = [.. TrashedLists];
-        ReportTrashResult(_viewModel.DeleteTrashedWorshipLists(names), names.Length, restore: false);
+        ReportTrashResult(() => _viewModel.DeleteTrashedWorshipLists(names), names.Length, restore: false);
     }
 
     // FrmManageItemLists reports the files it could not move or delete; the reason is in the status line.
-    private void ReportTrashResult(int done, int requested, bool restore)
+    private void ReportTrashResult(Func<int> change, int requested, bool restore)
     {
-        RefreshTrashedLists();
-        if (done < requested)
+        if (TrashReport(change, requested, restore) is { } text)
         {
-            MessageBox.Show(this, UiText.Format("ManageWorshipListsWindow", restore ? "RestoreIncomplete" : "DeleteIncomplete", requested - done, done, _viewModel.StatusText),
+            MessageBox.Show(this, text,
                 UiText.Get("ManageWorshipListsWindow", restore ? "Restore" : "DeletePermanently"),
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    // Null when all was done, and when the licence refused (it may answer while the question is open): that sentence stands in this window.
+    internal string? TrashReport(Func<int> change, int requested, bool restore)
+    {
+        int done = 0;
+        bool refused = _viewModel.RefusalOf(() => done = change()).Length > 0;
+        RefreshTrashedLists();
+        return refused || done >= requested ? null
+            : UiText.Format("ManageWorshipListsWindow", restore ? "RestoreIncomplete" : "DeleteIncomplete", requested - done, done, _viewModel.StatusText);
     }
 
     // 선택한 예배 순서의 이름을 바꾼다 — 재사용 이름 입력 다이얼로그(고유성 검증)를 띄우고, 확인 시 VM 에 위임.

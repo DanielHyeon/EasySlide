@@ -3538,6 +3538,8 @@ public partial class MainWindow : Window
     {
         var libraryWindow = _services.GetRequiredService<LibraryWindow>();
         libraryWindow.Owner = this;
+        // The window is there to keep the songs as well, so it opens; its "add" asks before the window closes.
+        if (DataContext is MainViewModel shell) libraryWindow.RefuseAdd = () => shell.RefusalOf(() => shell.RefuseListEdit());
         if (libraryWindow.ShowDialog() == true && DataContext is MainViewModel viewModel)
         {
             // "라이브에 추가"로 닫혔으면 선택 곡을 예배 순서(큐)에 추가(BibleWindow 흐름과 동일).
@@ -3895,7 +3897,7 @@ public partial class MainWindow : Window
 
     private void LoadPreviewItemTemplate_Click(object sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel viewModel || !viewModel.CanEditSelectedItemColor)
+        if (DataContext is not MainViewModel viewModel || !viewModel.CanEditSelectedItemColor || viewModel.RefusePreviewEdit())
         {
             return;
         }
@@ -3916,8 +3918,8 @@ public partial class MainWindow : Window
         try
         {
             var formatData = IndividualFormatTemplateFile.LoadFormatData(dialog.FileName);
-            bool applied = viewModel.ApplySelectedItemFormatDataTemplate(formatData);
-            if (!applied && viewModel.LicenceRefusalText.Length > 0) return; // (the status line says why)
+            bool applied = false;
+            if (viewModel.RefusalOf(() => applied = viewModel.ApplySelectedItemFormatDataTemplate(formatData)).Length > 0) return; // (the status line says why)
             viewModel.StatusText = applied
                 ? UiText.Format("MainWindow", "IndividualTemplateLoaded", Path.GetFileName(dialog.FileName))
                 : UiText.Get("MainWindow", "IndividualTemplateApplyFailed");
@@ -4051,7 +4053,7 @@ public partial class MainWindow : Window
         // 현재 예배 세션 이름이 없으면(아직 저장/불러오기 전) "일반" 키로 떨어진다(VM 이 처리).
         var notesViewModel = new Axicultus.Wpf.Shell.WorshipSessionNotesViewModel(
             viewModel.SessionNotesEditor,
-            viewModel.CurrentWorshipListName) { NotesText = viewModel.CurrentSessionNotes, WhyRefused = () => viewModel.LicenceRefusalText };
+            viewModel.CurrentWorshipListName) { NotesText = viewModel.CurrentSessionNotes, RefusalOf = viewModel.RefusalOf };
 
         var window = new Axicultus.Wpf.Shell.WorshipSessionNotesWindow(notesViewModel) { Owner = this };
         window.ShowDialog();
@@ -4240,7 +4242,7 @@ public partial class MainWindow : Window
             // 예배 순서에 텍스트 항목으로 추가(레거시 InfoScreen 항목) — 서식(NoticeOptions)도 같이 실어 "송출"과 같은 모양으로 추가. 성공 시 true.
             addToWorshipQueue: (text, options) => viewModel.AddTextItem(text, options) is not null,
             // 글꼴 콤보 목록 — 가사 글꼴 콤보와 같은 목록(추천 앞·설치 글꼴 뒤)을 공유해 글꼴 선택을 일관되게.
-            fontFamilies: viewModel.LyricsFontFamilyOptions) { WhyRefused = () => viewModel.LicenceRefusalText };
+            fontFamilies: viewModel.LyricsFontFamilyOptions) { RefusalOf = viewModel.RefusalOf };
         var window = new Axicultus.Wpf.Shell.NoticeScreenWindow(noticeViewModel) { Owner = this };
         window.ShowDialog();
         if (_inlineInfoScreens is { } source && noticeViewModel.SelectedScreen is { Length: > 0 } screenName)
@@ -4263,7 +4265,7 @@ public partial class MainWindow : Window
             initialText: null,
             store: _services.GetRequiredService<IInfoScreenStore>(),
             addToWorshipQueue: (text, options) => viewModel.AddTextItem(text, options) is not null,
-            fontFamilies: viewModel.LyricsFontFamilyOptions) { WhyRefused = () => viewModel.LicenceRefusalText };
+            fontFamilies: viewModel.LyricsFontFamilyOptions) { RefusalOf = viewModel.RefusalOf };
         noticeViewModel.SelectedScreen = selectedScreenName;
         if (noticeViewModel.OpenCommand.CanExecute(null))
         {
@@ -4933,6 +4935,7 @@ public partial class MainWindow : Window
 
     private void OpenBible_Click(object sender, RoutedEventArgs e)
     {
+        if ((DataContext as MainViewModel)?.RefuseListEdit() == true) return; // (all the window gives is a row)
         var bibleWindow = _services.GetRequiredService<BibleWindow>();
         bibleWindow.Owner = this;
         if (bibleWindow.ShowDialog() == true && DataContext is MainViewModel viewModel)

@@ -66,7 +66,7 @@ public partial class MainWindow
                     {
                         if (ownership.ObsOwnsCamera) throw new MediaPlaybackException(UiText.Get("MainWindow", "SwitchedToObsCameraMode"));
                         if (_viewModel.IsOutputDisabled) throw new MediaPlaybackException(UiText.Get("MainWindow", "OutputMonitorNone"));
-                        if (_viewModel.RefuseOutsideSend()) throw new MediaPlaybackException(_viewModel.StatusText);
+                        if (_viewModel.RefuseOutsideSend()) return _viewModel.StatusText; // (the refusal as it is, not "the switch failed: ...")
                         var display = _viewModel.EnsureCameraOutputDisplay();
                         await _services.GetRequiredService<MediaPlaybackService>().SwitchLiveCameraAsync(device, display.Id, change);
                         return UiText.Format("MainWindow", "OutputCameraSet", device.Name);

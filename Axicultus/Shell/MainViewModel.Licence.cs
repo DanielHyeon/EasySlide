@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Axicultus.Licensing;
 using Axicultus.Wpf.Controls;
 using Axicultus.Wpf.Media;
@@ -53,9 +54,10 @@ public partial class MainViewModel
     private bool OnlyOrderAllowed => _licence.Gate.Allows(LicenceAction.SendOrderItem) && !_licence.Gate.Allows(LicenceAction.SendOutsideOrder);
 
     // The player plays what is loaded, also into an audience window that opens later: a clip from the media tab goes, the
-    // selected row's own comes back.
+    // selected row's own comes back. A clip of a row stays as it is, also while it plays.
     private void UnloadOutsideMedia()
     {
+        if (Queue.Any(row => row is { Kind: LiveItemKinds.Media, ContentPath.Length: > 0 } && string.Equals(row.ContentPath, Media.Source, StringComparison.OrdinalIgnoreCase))) return;
         Media.Unload();
         if (SelectedItem is { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } path } row) Media.Load(GetItemMediaRequest(row, path));
     }
@@ -79,9 +81,26 @@ public partial class MainViewModel
     /// <summary>True, with the reason shown, when the service order and the list files may not be changed.</summary>
     internal bool RefuseListEdit() => RefuseByLicence(LicenceAction.EditLists);
 
+    /// <summary><see cref="RefuseListEdit"/> for a change of the previewed item's look: only a row is of the order.</summary>
+    internal bool RefusePreviewEdit() => PreviewItem is { } item && IndexOfReference(item) >= 0 && RefuseListEdit();
+
+    private string _refusedNow = "";
+
+    /// <summary>
+    /// Runs what a window asks for; the reason when it was the licence that refused it, else "". Not <see cref="LicenceRefusalText"/>:
+    /// that stands for a while, and what fails after it may have another reason.
+    /// </summary>
+    internal string RefusalOf(Action action)
+    {
+        _refusedNow = "";
+        action();
+        return _refusedNow;
+    }
+
     private bool RefuseByLicence(LicenceAction action)
     {
         if (LicenceText.Refusal(_licence.Gate, action) is not { } why) return false;
+        _refusedNow = why;
         StatusText = why;
         ShowLicenceRefusal(why);
         NotifyCommandStates();

@@ -34,14 +34,15 @@ public sealed partial class WorshipSessionNotesViewModel : ObservableObject
 
     public IRelayCommand SaveCommand { get; }
 
-    /// <summary>Why the licence refused the last change; "" when it did not.</summary>
-    internal Func<string>? WhyRefused { get; init; }
+    /// <summary>Runs the change; why the licence refused it, "" when it did not (<see cref="MainViewModel.RefusalOf"/>).</summary>
+    internal Func<Action, string> RefusalOf { get; init; } = action => { action(); return ""; };
 
     private void Save()
     {
-        var ok = _notes.SetNotes(_sessionKey, NotesText ?? string.Empty);
+        var ok = false;
+        var why = RefusalOf(() => ok = _notes.SetNotes(_sessionKey, NotesText ?? string.Empty));
         StatusText = !ok
-            ? WhyRefused?.Invoke() is { Length: > 0 } why ? why : UiText.Get("WorshipSessionNotesWindow", "SaveFailed")
+            ? why.Length > 0 ? why : UiText.Get("WorshipSessionNotesWindow", "SaveFailed")
             : string.IsNullOrWhiteSpace(NotesText)
                 ? UiText.Get("WorshipSessionNotesWindow", "Cleared")
                 : UiText.Get("WorshipSessionNotesWindow", "Saved");

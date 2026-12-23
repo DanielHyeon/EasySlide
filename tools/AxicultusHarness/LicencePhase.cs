@@ -200,6 +200,7 @@ internal static partial class Program
     private static async Task LicenceMessage(bool allowed, LicenceGate gate)
     {
         _vm.SelectedItem = _vm.Queue[0];
+        _vm.ShowWorshipSelectionPreview(); // (a lookup of the step before may still be in the preview of the same row)
         await Settle(500);
         await Exec("GoLiveCommand", null, 900);
         _vm.OutputLiveMessage = "car 1234";

@@ -13,6 +13,7 @@ using Axicultus.Licensing;
 using Axicultus.Localization;
 using Axicultus.Wpf.Captions;
 using Axicultus.Wpf.Controls;
+using Axicultus.Wpf.Data;
 using Axicultus.Wpf.Library;
 using Axicultus.Wpf.Media;
 using Axicultus.Wpf.Settings;
@@ -283,7 +284,7 @@ public sealed class LicenceAppTests : IDisposable
                 window.Title.Should().Be(LicenceText.Get("Licence", "Window_Title"));
                 await Settle();
                 foreach (string input in new[] { "Email", "Password", "PcName" }) // (what a screen reader says)
-                    System.Windows.Automation.AutomationProperties.GetName(Part<Control>(window, input)).Should().Be(LicenceText.Get("Licence", "Window_" + input)).And.NotStartWith("[");
+                    ((TextBlock)System.Windows.Automation.AutomationProperties.GetLabeledBy(Part<Control>(window, input))).Text.Should().Be(LicenceText.Get("Licence", "Window_" + input)).And.NotStartWith("[");
                 window.Close();
             }
         }
@@ -328,13 +329,52 @@ public sealed class LicenceAppTests : IDisposable
         var reason = Part<TextBlock>(window, "LicenceRefusal");
         await Settle();
         reason.Visibility.Should().Be(Visibility.Collapsed);
-        shell.IsLicenceBannerVisible.Should().BeTrue("in a state that allows the change the next line would open a message box");
 
-        Click(reason, "Restore_Click");
+        shell.RefuseListEdit(); // (the buttons ask first: LicenceSourceTests. A click here could open a message box.)
         await Settle();
 
         reason.Text.Should().Be(LicenceText.Refusal(LicenceGateTests.GateOf(LicenceGateKind.Grace), LicenceAction.EditLists));
         reason.Visibility.Should().Be(Visibility.Visible);
+        window.Close();
+    });
+
+    // The start check may answer while the question of a Trash button is open: the box that reports what could not be moved stays shut.
+    [Theory]
+    [InlineData(LicenceGateKind.Grace)]
+    [InlineData(LicenceGateKind.Locked)]
+    public Task ARefusalOfTheTrashIsNoBox(LicenceGateKind kind) => StaHelper.RunOnStaAsync(async () =>
+    {
+        EnsureStyles();
+        var services = Services(Fixed(kind));
+        var shell = services.GetRequiredService<MainViewModel>();
+        var window = new ManageWorshipListsWindow(shell, services.GetRequiredService<IPraiseBookStore>());
+
+        window.TrashReport(() => shell.RestoreWorshipLists(["old"]), 1, restore: true).Should().BeNull();
+        await Settle();
+        Part<TextBlock>(window, "LicenceRefusal").Text.Should().Be(LicenceText.Refusal(LicenceGateTests.GateOf(kind), LicenceAction.EditLists));
+        window.TrashReport(() => shell.DeleteTrashedWorshipLists(["old"]), 1, restore: false).Should().BeNull();
+
+        // Another reason in the seconds after a refusal is told.
+        window.TrashReport(() => 0, 1, restore: true).Should().Be(Axicultus.Wpf.Localization.UiText.Format("ManageWorshipListsWindow", "RestoreIncomplete", 1, 0, shell.StatusText));
+        window.TrashReport(() => 1, 1, restore: true).Should().BeNull();
+        window.Close();
+    });
+
+    [Fact]
+    public Task TheLibraryWindowStaysOpenWhenItsSongMayNotBeAdded() => StaHelper.RunOnStaAsync(async () =>
+    {
+        EnsureStyles();
+        var services = Services(Fixed(LicenceGateKind.Grace));
+        var window = services.GetRequiredService<LibraryWindow>();
+        var library = (LibraryViewModel)window.DataContext;
+        library.SelectedSong = new SongSummary(9, "song", "", 1, 0, "", "", "words");
+        window.RefuseAdd = () => "the reason";
+
+        Click(window, "AddToLive_Click"); // (an accepted song closes the window, which throws here: it is not on the screen)
+        await Settle();
+
+        window.SelectedSongForLive.Should().BeNull();
+        library.StatusMessage.Should().Be("the reason");
         window.Close();
     });
 
@@ -370,13 +410,14 @@ public sealed class LicenceAppTests : IDisposable
     [InlineData("")]
     public void TheNoticeAndNotesWindowsGiveTheReason(string why)
     {
-        var notice = new NoticeScreenViewModel((_, _) => false, () => { }, "text", new InfoScreenStore(_folder.FullName), (_, _) => false) { WhyRefused = () => why };
+        string Tried(Action action) { action(); return why; }
+        var notice = new NoticeScreenViewModel((_, _) => false, () => { }, "text", new InfoScreenStore(_folder.FullName), (_, _) => false) { RefusalOf = Tried };
         notice.SendCommand.Execute(null);
         notice.StatusText.Should().Be(why.Length > 0 ? why : Axicultus.Wpf.Localization.UiText.Get("NoticeScreenWindow", "OutputClosed"));
         notice.AddToQueueCommand.Execute(null);
         notice.StatusText.Should().Be(why.Length > 0 ? why : Axicultus.Wpf.Localization.UiText.Get("NoticeScreenWindow", "AddFailed"));
 
-        var notes = new WorshipSessionNotesViewModel(new NoNotes(), "sunday") { NotesText = "bread", WhyRefused = () => why };
+        var notes = new WorshipSessionNotesViewModel(new NoNotes(), "sunday") { NotesText = "bread", RefusalOf = Tried };
         notes.SaveCommand.Execute(null);
         notes.StatusText.Should().Be(why.Length > 0 ? why : Axicultus.Wpf.Localization.UiText.Get("WorshipSessionNotesWindow", "SaveFailed"));
     }

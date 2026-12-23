@@ -61,13 +61,13 @@
                 <StackPanel x:Name="Inputs" IsEnabled="{Binding IsIdle}">
                     <TextBlock x:Name="EmailLabel" Text="{local:LicenceLabel Window_Email}" Style="{StaticResource Label}" Margin="0,0,0,4" />
                     <TextBox x:Name="Email" Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"
-                             AutomationProperties.Name="{Binding Text, ElementName=EmailLabel}" />
+                             AutomationProperties.LabeledBy="{Binding ElementName=EmailLabel}" />
                     <TextBlock x:Name="PasswordLabel" Text="{local:LicenceLabel Window_Password}" Style="{StaticResource Label}" Margin="0,0,0,4" />
                     <PasswordBox x:Name="Password" MinHeight="26" VerticalContentAlignment="Center" Margin="0,0,0,8"
-                                 AutomationProperties.Name="{Binding Text, ElementName=PasswordLabel}" />
+                                 AutomationProperties.LabeledBy="{Binding ElementName=PasswordLabel}" />
                     <TextBlock x:Name="PcNameLabel" Text="{local:LicenceLabel Window_PcName}" Style="{StaticResource Label}" Margin="0,0,0,4" />
                     <TextBox x:Name="PcName" Text="{Binding PcName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12"
-                             AutomationProperties.Name="{Binding Text, ElementName=PcNameLabel}" />
+                             AutomationProperties.LabeledBy="{Binding ElementName=PcNameLabel}" />
                     <Button x:Name="Register" Click="Register_Click" IsDefault="True" HorizontalAlignment="Left"
                             Style="{StaticResource EsButton.Primary}"
                             Content="{local:LicenceLabel Window_Register}" />

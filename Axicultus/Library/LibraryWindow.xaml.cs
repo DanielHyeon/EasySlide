@@ -102,11 +102,20 @@ public partial class LibraryWindow : Window
     /// <summary>"라이브에 추가" 로 선택된 곡 — 호출자(MainWindow)가 큐에 추가할 때 읽는다.</summary>
     public SongSummary? SelectedSongForLive { get; private set; }
 
+    /// <summary>Why no song may be added to the order; "" when one may. Asked before the window closes.</summary>
+    internal Func<string>? RefuseAdd { get; set; }
+
     private void AddToLive_Click(object sender, RoutedEventArgs e)
     {
         // 선택 곡을 라이브 큐 추가 대상으로 확정하고 창을 닫는다(피커 확정 — BibleWindow 흐름과 동일).
         if (DataContext is not LibraryViewModel { SelectedSong: not null } viewModel)
         {
+            return;
+        }
+
+        if (RefuseAdd?.Invoke() is { Length: > 0 } why)
+        {
+            viewModel.StatusMessage = why;
             return;
         }
 

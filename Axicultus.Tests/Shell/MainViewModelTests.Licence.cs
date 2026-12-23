@@ -503,6 +503,29 @@ public partial class MainViewModelTests
         sut.Media.Source.Should().Be(other);
     }
 
+    // A clip of the open order is no outside clip: the operator hears it, and the end of the start check does not stop it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheClipOfARowGoesOnPlayingWhenTheGraceBegins(bool rowStaysSelected)
+    {
+        using var folder = TempSettingsFolder.Create();
+        string clip = Path.Combine(folder.Root, "clip.mp4");
+        File.WriteAllText(clip, "clip");
+        var licence = LicenceOf(Checking);
+        using var sut = CreateSut(seedSampleQueue: false, licence: licence);
+        sut.LoadQueue([new LiveQueueItem("clip", "clip", LiveItemKinds.Media) { ContentPath = clip }, OneVerse("b", "row b")]);
+        sut.SelectedItem = sut.Queue[0];
+        sut.Media.PlayPauseCommand.Execute(null);
+        sut.Media.State.Should().Be(MediaPlaybackState.Playing);
+        if (!rowStaysSelected) sut.SelectedItem = sut.Queue[1];
+
+        Becomes(sut, licence, Grace);
+
+        sut.Media.State.Should().Be(MediaPlaybackState.Playing);
+        sut.Media.Source.Should().Be(clip);
+    }
+
     // Whatever becomes of the licence, the player is left alone while a show runs.
     [Fact]
     public async Task ARunningShowKeepsItsClipWhenTheStateChanges()
@@ -722,6 +745,190 @@ public partial class MainViewModelTests
         await sut.SaveWorshipListAsync("copy");
         store.ListNames().Should().Equal("sunday");
         sut.LicenceRefusalText.Should().NotBeEmpty();
+    }
+
+    // The new rows are kept under a new name; a list that exists is not replaced by them.
+    [Theory]
+    [InlineData(Grace)]
+    [InlineData(Locked)]
+    public async Task TheFirstSaveReplacesNoListThatExists(LicenceGateKind kind)
+    {
+        var store = new InMemoryWorshipListStore();
+        await store.SaveAsync("sunday", [OneVerse("a", "row a"), OneVerse("b", "row b")]);
+        var licence = LicenceOf(Checking);
+        using var sut = CreateSut(seedSampleQueue: false, worshipLists: store, licence: licence);
+        sut.AddTextItem("text", null);
+        Becomes(sut, licence, kind);
+
+        await sut.SaveWorshipListAsync(" Sunday ");
+        (await store.LoadAsync("sunday")).Should().HaveCount(2);
+        store.ListNames().Should().Equal("sunday");
+        sut.StatusText.Should().Be(RefusalOf(kind, LicenceAction.EditLists));
+        sut.HasUnnamedWorshipListChanges.Should().BeTrue();
+
+        await sut.SaveWorshipListAsync("new");
+        store.ListNames().Should().Equal("new", "sunday");
+    }
+
+    // ---- what a window learns of its own action ----
+
+    [Fact]
+    public void AFailureForAnotherReasonAfterARefusalIsNotTheLicences()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var settings = folder.CreateSettings();
+        using var sut = CreateSut(settings: settings, seedSampleQueue: false, licence: LicenceOf(Grace));
+        string why = RefusalOf(Grace, LicenceAction.SendOutsideOrder)!;
+        bool sent = true;
+        sut.RefusalOf(() => sent = sut.PublishNotice("one")).Should().Be(why);
+        sent.Should().BeFalse();
+
+        settings.Set(AxicultusSettingKeys.DefaultOutputMonitorId, "None").Succeeded.Should().BeTrue();
+        sut.LicenceRefusalText.Should().Be(why, "the ten seconds are not over");
+        sut.RefusalOf(() => sent = sut.PublishNotice("two")).Should().BeEmpty("there is no output");
+        sent.Should().BeFalse();
+        sut.StatusText.Should().NotBe(why);
+    }
+
+    // The look of a row belongs to the order; that of an item from a source tab does not.
+    [Theory]
+    [InlineData(Checking, false)]
+    [InlineData(Valid, false)]
+    [InlineData(Grace, true)]
+    [InlineData(Locked, true)]
+    public void TheLookOfARowIsAskedForBeforeItsDialog(LicenceGateKind kind, bool refused)
+    {
+        using var sut = CreateSut(seedSampleQueue: false, licence: LicenceOf(kind));
+        sut.LoadQueue([OneVerse("a", "row a")]);
+        sut.PreviewLibrarySong(LibrarySong);
+        sut.RefusePreviewEdit().Should().BeFalse();
+        sut.LicenceRefusalText.Should().BeEmpty();
+
+        sut.SelectedItem = sut.Queue[0];
+        sut.ShowWorshipSelectionPreview();
+        sut.RefusePreviewEdit().Should().Be(refused);
+        (sut.LicenceRefusalText.Length > 0).Should().Be(refused);
+    }
+
+    // ---- the entries that no command of the tests above reaches ----
+
+    private static object? Call(MainViewModel sut, string method, params object?[] args)
+        => typeof(MainViewModel).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.Invoke(sut, args);
+
+    private static object? Field(MainViewModel sut, string name)
+        => typeof(MainViewModel).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(sut);
+
+    [Theory]
+    [InlineData(Grace)]
+    [InlineData(Locked)]
+    public void AClearedOrderDoesNotComeBackAndItsBackupIsKept(LicenceGateKind kind)
+    {
+        var licence = LicenceOf(Checking);
+        using var sut = CreateSut(seedSampleQueue: false, licence: licence);
+        sut.LoadQueue([OneVerse("a", "row a"), OneVerse("b", "row b")]);
+        sut.ClearWorshipListCommand.Execute(null);
+        sut.RestoreClearedWorshipListCommand.CanExecute(null).Should().BeTrue();
+        Becomes(sut, licence, kind);
+        var before = Everything(sut);
+        int queued = 0;
+        sut.Queue.CollectionChanged += (_, _) => queued++;
+
+        sut.RestoreClearedWorshipListCommand.Execute(null);
+        Everything(sut).Should().Equal(before);
+        queued.Should().Be(0);
+        sut.StatusText.Should().Be(RefusalOf(kind, LicenceAction.EditLists));
+
+        Becomes(sut, licence, Valid);
+        sut.RestoreClearedWorshipListCommand.Execute(null);
+        sut.Queue.Should().HaveCount(2);
+    }
+
+    [Theory]
+    [InlineData(Grace)]
+    [InlineData(Locked)]
+    public async Task TheRowsOfAnEarlierListAreNotInserted(LicenceGateKind kind)
+    {
+        using var sut = CreateSut(seedSampleQueue: false, licence: LicenceOf(kind));
+        sut.LoadQueue([OneVerse("a", "row a")]);
+        var before = Everything(sut);
+        int queued = 0;
+        sut.Queue.CollectionChanged += (_, _) => queued++;
+
+        Call(sut, "InsertEswWorshipListItems", EswWorshipListParser.Parse(Esw), null).Should().Be(0);
+        (await (Task<int>)Call(sut, "InsertEswWorshipListItemsAsync", EswWorshipListParser.Parse(Esw), null)!).Should().Be(0);
+
+        Everything(sut).Should().Equal(before);
+        queued.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(Grace)]
+    [InlineData(Locked)]
+    public async Task TheTrashStaysAsItIs(LicenceGateKind kind)
+    {
+        using var folder = TempSettingsFolder.Create();
+        string lists = Path.Combine(folder.Root, "lists");
+        var store = new WorshipListStore(lists);
+        await store.SaveAsync("sunday", [OneVerse("a", "row a")]);
+        await store.SaveAsync("old", [OneVerse("o", "old")]);
+        store.MoveToTrash("old");
+        using var sut = CreateSut(seedSampleQueue: false, worshipLists: store, licence: LicenceOf(kind));
+        await sut.LoadWorshipListAsync("sunday");
+        string[] Files() => [.. Directory.GetFiles(lists, "*", SearchOption.AllDirectories).Order().Select(file => file + File.GetLastWriteTimeUtc(file).Ticks)];
+        var files = Files();
+        var before = Everything(sut);
+
+        sut.RestoreWorshipLists(["old", "sunday"]).Should().Be(0);
+        sut.DeleteTrashedWorshipLists(["old"]).Should().Be(0);
+
+        Files().Should().Equal(files);
+        Everything(sut).Should().Equal(before);
+    }
+
+    [Theory]
+    [InlineData(Grace)]
+    [InlineData(Locked)]
+    public async Task TheRowsKeepTheirOwnLook(LicenceGateKind kind)
+    {
+        var store = new InMemoryWorshipListStore();
+        await store.SaveAsync("sunday", [EditRow]);
+        using var sut = CreateSut(seedSampleQueue: false, worshipLists: store, licence: LicenceOf(kind));
+        await sut.LoadWorshipListAsync("sunday");
+        sut.LoadQueue([EditRow with { UseIndividualFormatting = true }]);
+        var before = Everything(sut);
+        int queued = 0;
+        sut.Queue.CollectionChanged += (_, _) => queued++;
+
+        await sut.ApplyGlobalFormatToAllCommand.ExecuteAsync(null);
+
+        Everything(sut).Should().Equal(before);
+        queued.Should().Be(0);
+        (await store.LoadAsync("sunday")).Should().Equal(EditRow);
+    }
+
+    // The last question before the session, behind those of the entries.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhatReachesTheOutputIsAskedForAgain(bool black)
+    {
+        var (sut, _) = await GraceShow(OneVerse("a", "row a"), OneVerse("b", "row b"));
+        using var end = sut;
+        if (black) await sut.ToggleOutputBlackCommand.ExecuteAsync(null);
+        var foreign = OneVerse("x", "foreign words");
+        var before = Everything(sut);
+        var source = Field(sut, "_outputFormatSource");
+
+        if (black) Call(sut, "RefreshHiddenOutputPayload", foreign, "x", null).Should().Be(false);
+        else await (Task)Call(sut, "PublishOutputItemAsync", foreign, "x", 0)!;
+        Everything(sut).Should().Equal(before);
+        Field(sut, "_outputFormatSource").Should().BeSameAs(source);
+        Field(sut, "_outputFromOrder").Should().Be(true);
+        sut.LicenceRefusalText.Should().NotBeEmpty();
+
+        if (black) Call(sut, "RefreshHiddenOutputPayload", sut.Queue[1], "x", null).Should().Be(true);
+        else await (Task)Call(sut, "PublishOutputItemAsync", sut.Queue[1], "x", 0)!;
+        sut.Session.Current.CurrentItemBodyText.Should().Be("row b");
     }
 
     // What the program saves by itself goes on: an edit from before the answer reaches its file.

@@ -154,8 +154,9 @@ internal static class LabeledByScanner
         {
             return attr;
         }
-        // A UI text from the resources ({loc:Text Area.Key} or the main menu's {loc:MenuText Key}) is a static caption.
-        if (attr is not null && Regex.IsMatch(attr, @"^\{loc:(Menu)?Text \S+\}$"))
+        // A UI text from the resources ({loc:Text Area.Key} or the main menu's {loc:MenuText Key}, the licence
+        // window's {local:LicenceLabel Key}) is a static caption.
+        if (attr is not null && Regex.IsMatch(attr, @"^\{(loc:(Menu)?Text|local:LicenceLabel) \S+\}$"))
         {
             return attr;
         }

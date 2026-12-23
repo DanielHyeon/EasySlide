@@ -127,9 +127,14 @@ public sealed class LicenceSourceTests
     [InlineData("MainWindow.xaml.cs", "AddExternalFile_Click", "RefuseListEdit()", "OpenFileDialog")]
     [InlineData("MainWindow.xaml.cs", "ImportLegacyWorshipList_Click", "RefuseListEdit()", "OpenFileDialog")]
     [InlineData("MainWindow.xaml.cs", "OpenSelectedWorshipTextItemEditor", "RefuseListEdit()", "new WorshipTextItemEditorWindow")]
-    [InlineData("MainWindow.xaml.cs", "LoadPreviewItemTemplate_Click", "LicenceRefusalText.Length > 0) return;", "IndividualTemplateApplyFailed")]
+    [InlineData("MainWindow.xaml.cs", "LoadPreviewItemTemplate_Click", "RefusePreviewEdit()", "OpenFileDialog")]
+    [InlineData("MainWindow.xaml.cs", "LoadPreviewItemTemplate_Click", "RefusalOf(() => applied = ", "IndividualTemplateApplyFailed")]
+    [InlineData("MainWindow.xaml.cs", "OpenBible_Click", "RefuseListEdit()", "GetRequiredService<BibleWindow>")]
+    [InlineData("MainWindow.xaml.cs", "OpenLibrary_Click", "libraryWindow.RefuseAdd = () => shell.RefusalOf(() => shell.RefuseListEdit())", "libraryWindow.ShowDialog()")]
+    [InlineData("MainWindow.OperatorMenus.cs", "EditItemDisplay_Click", "RefusePreviewEdit()", "new ItemDisplayOptionsWindow")]
+    [InlineData("MainWindow.OperatorMenus.cs", "LoadSessionTemplate_Click", "RefuseListEdit()", "OpenFileDialog")]
     [InlineData("MainWindow.xaml.cs", "BindWindowLaunchers", "RefuseOutsideSend()", "ToggleOnAir()")]
-    [InlineData("MainWindow.LiveDevices.cs", "OutputDevice_Click", "RefuseOutsideSend()", "EnsureCameraOutputDisplay()")]
+    [InlineData("MainWindow.LiveDevices.cs", "OutputDevice_Click", "if (_viewModel.RefuseOutsideSend()) return _viewModel.StatusText;", "EnsureCameraOutputDisplay()")]
     [InlineData("Composites/WorshipListPanel.xaml.cs", "WL_Open_Click", "RefuseListEdit()", "OpenFileDialog")]
     [InlineData("Composites/WorshipListPanel.xaml.cs", "CMenuWorship_Clear_Click", "RefuseListEdit()", "MessageBox.Show")]
     [InlineData("Shell/ManageWorshipListsWindow.xaml.cs", "Merge_Click", "RefuseListEdit()", "MergeWorshipListAsync")]
@@ -152,7 +157,7 @@ public sealed class LicenceSourceTests
     {
         string code = Read("MainWindow.xaml.cs");
         Regex.Matches(code, @"\.RefuseAdd = viewModel\.RefuseListEdit;").Should().HaveCount(Regex.Matches(code, @"new (Axicultus\.Wpf\.Library\.)?(PowerPoint|Media)LibraryViewModel\(").Count).And.HaveCount(4);
-        Regex.Matches(code, @"WhyRefused = \(\) => viewModel\.LicenceRefusalText").Should().HaveCount(
+        Regex.Matches(code, @"RefusalOf = viewModel\.RefusalOf\b").Should().HaveCount(
             Regex.Matches(code, @"new (Axicultus\.Wpf\.Shell\.)?(NoticeScreenViewModel|WorshipSessionNotesViewModel)\(").Count).And.HaveCount(3);
     }
 
