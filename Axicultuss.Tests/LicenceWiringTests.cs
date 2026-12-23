@@ -142,6 +142,20 @@ public sealed class LicenceWiringTests
         Assert.Contains("part.Enabled = BoxChecked && AllowFormat;", Method("FrmMain.Layout", "AllowIndividualFormat(bool AllowFormat, bool BoxChecked)"));
     }
 
+    // Every refusal and every change of the state reaches the window; what comes before the first paint is read then.
+    [Fact]
+    public void TheMainWindowFollowsTheRefusalsAndTheState()
+    {
+        string watch = Method("FrmMain.Licence", "WatchLicence()");
+        Assert.Contains("Licence.Refused += ShowLicenceRefusal;", watch);
+        Assert.Contains("session.Changed += LicenceChanged;", watch);
+        Assert.Matches(@"_licenceReady = true;\s*Guard\([^\n]*, ApplyLicence\);", watch);
+        Assert.Contains("BeginInvoke(() => Guard(\"show the licence state\", ApplyLicence));", Method("FrmMain.Licence", "LicenceChanged()"));
+        Assert.Contains("ShowLicenceBanner", Method("FrmMain.Licence", "ShowLicenceRefusal(string sentence)"));
+        string apply = Method("FrmMain.Licence", "ApplyLicence()");
+        Assert.True(apply.IndexOf("_licenceRefusal = null;", StringComparison.Ordinal) is var taken and >= 0 && taken < apply.IndexOf("ShowLicenceBanner();", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void TheProgramStartsTheCheckBesideTheSplashScreenAndTheCloseEndsIt()
     {

@@ -2013,7 +2013,7 @@ public partial class FrmMain
         string idString = WorshipListItems.Items[selectedIndex].SubItems[1].Text;
         if (DataUtil.Left(idString, 1) == "B")
         {
-            if (!Licence.Allows(LicenceAction.EditLists)) return; // the passage is written into the row; the other editors change no list
+            if (!Licence.Allows(LicenceAction.EditLists)) return; // (written into the row; a media row is asked for in UseCorrectEditor)
             string InTitle = WorshipListItems.Items[selectedIndex].SubItems[0].Text;
             string editedIdString = Edit_Item(idString, ref InTitle);
             WorshipListItems.Items[selectedIndex].SubItems[0].Text = InTitle;

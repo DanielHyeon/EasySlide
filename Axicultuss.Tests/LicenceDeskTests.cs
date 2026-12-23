@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Threading;
 using Axicultus.Licensing;
 using Axicultus.Module;
 using Xunit;
@@ -61,10 +63,30 @@ public sealed class LicenceDeskTests
         Assert.Null(desk.Refuse(LicenceAction.SendOrderItem));
     }
 
+    // (one test for both: the session is one for the process)
     [Fact]
-    public void WithoutASessionTheMainWindowChecksNothing()
+    public void TheMainWindowChecksNothingUntilTheProgramStartsTheLicence()
     {
         Assert.Null(FrmMain.LicenceSession);
         Assert.Same(LicenceGate.Off, FrmMain.Licence.Gate);
+        string folder = Path.Combine(Path.GetTempPath(), "LicenceDeskTests-" + Guid.NewGuid().ToString("N"));
+        var keys = new Dictionary<string, string> { ["test-1"] = "BB4YUy_UdUwC8wQdnHXOszuD_9gax85P6ILMscmLxYlupGwxHE4v9A3ZajZT5uRURdMt_khuztdcepDGoYiBwKM" }; // (a test key)
+        using var read = new ManualResetEventSlim();
+        using var checkedNow = new ManualResetEventSlim();
+        using var session = new LicenceSession(new LicenceCheckOptions(new Uri("http://127.0.0.1:9/"), keys), folder, () => { read.Wait(TimeSpan.FromSeconds(10)); return null; });
+        session.Changed += checkedNow.Set;
+        try
+        {
+            Program.StartLicence(session); // returns while the hardware is still being read
+            Assert.Equal(LicenceGateKind.Checking, FrmMain.Licence.Gate.Kind);
+            read.Set();
+            Assert.True(checkedNow.Wait(TimeSpan.FromSeconds(10)));
+            Assert.Equal(LicenceGateKind.HardwareUnreadable, FrmMain.Licence.Gate.Kind);
+        }
+        finally
+        {
+            FrmMain.LicenceSession = null;
+            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        }
     }
 }
