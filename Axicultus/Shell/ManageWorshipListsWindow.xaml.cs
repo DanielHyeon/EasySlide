@@ -195,6 +195,16 @@ public partial class ManageWorshipListsWindow : Window
     /// <summary>The praise books this window wrote: the main window's praise book tab reads them again.</summary>
     public System.Collections.Generic.List<string> SavedPraiseBooks { get; } = [];
 
+    // A praise book is being written: the window stays open until the book is in SavedPraiseBooks, which the main
+    // window reads when this window has closed.
+    private bool _copying;
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (_copying) e.Cancel = true;
+        base.OnClosing(e);
+    }
+
     // FrmManageItemLists.SaveToBtn_Click (FrmUpdateFileName CopyToPraiseBook): a name, a question before a book is replaced.
     private async void SaveAsPraiseBook_Click(object sender, RoutedEventArgs e)
     {
@@ -215,7 +225,16 @@ public partial class ManageWorshipListsWindow : Window
             return;
         }
 
-        if (await _viewModel.SaveWorshipListAsPraiseBookAsync(name, book, _praiseBooks)) SavedPraiseBooks.Add(book);
+        _copying = true;
+        try
+        {
+            if (await _viewModel.SaveWorshipListAsPraiseBookAsync(name, book, _praiseBooks)) SavedPraiseBooks.Add(book);
+        }
+        finally
+        {
+            _copying = false;
+        }
+
         ShowResult();
     }
 

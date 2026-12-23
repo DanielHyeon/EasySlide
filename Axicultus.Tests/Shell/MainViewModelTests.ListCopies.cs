@@ -92,7 +92,7 @@ public partial class MainViewModelTests
         var store = new WorshipListStore(Path.Combine(temp.Root, "lists"));
         using var sut = CreateSut(settings: temp.CreateSettings(), worshipLists: store, seedSampleQueue: false);
         LiveQueueItem[] rows = [new LiveQueueItem("song:7", "A song", LiveItemKinds.Song) { Lyrics = "a" }];
-        await store.SaveAsync("Sunday", rows);
+        await store.SaveSessionAsync("Sunday", rows, "63=1>");
         string file = Path.Combine(temp.Root, "lists", "Sunday.json");
         File.WriteAllText(file, File.ReadAllText(file).Replace("A song", "Another program's song")); // Axicultuss saved it
         var template = Path.Combine(temp.Root, "templates", "Sunday.est");
@@ -105,6 +105,36 @@ public partial class MainViewModelTests
         string before = File.ReadAllText(template);
         (await sut.SaveWorshipListAsTemplateAsync("Sunday", template)).Should().BeFalse();
         File.ReadAllText(template).Should().Be(before, "a list that is gone does not empty the template");
+
+        await store.SaveAsync("Bare", rows); // a list without a format (an older build's)
+        (await sut.SaveWorshipListAsTemplateAsync("Bare", template)).Should().BeFalse();
+        File.ReadAllText(template).Should().Be(before, "nor does a list without a format");
+    }
+
+    [Fact]
+    public async Task AnOpenListThatWentToACopyIsNotCopiedFromTheOtherProgramsFile()
+    {
+        using var temp = TempSettingsFolder.Create();
+        var store = new WorshipListStore(Path.Combine(temp.Root, "lists"));
+        var books = new PraiseBookStore(Path.Combine(temp.Root, "books"));
+        var songs = new StubSongDetailRepository(new Dictionary<int, SongDetail>
+        {
+            [7] = SampleSongDetail(7, "First", "a"),
+            [3] = SampleSongDetail(3, "Added here", "c"),
+        });
+        using var sut = CreateSut(settings: SettingsWithSongDatabase(temp), worshipLists: store, songDetail: songs, seedSampleQueue: false);
+        sut.LoadQueue([new LiveQueueItem("song:7", "First", LiveItemKinds.Song) { Lyrics = "a" }]);
+        await sut.SaveWorshipListAsync("Sunday");
+        await sut.SavePendingWorshipListChangesAsync();
+        string file = Path.Combine(temp.Root, "lists", "Sunday.json");
+        var other = ServiceListDocument.ReadJson(File.ReadAllText(file)) with { Notes = "Axicultuss" };
+        other.Save(file); // Axicultuss saved the list
+        sut.Queue.Add(new LiveQueueItem("song:3", "Added here", LiveItemKinds.Song) { Lyrics = "c" });
+
+        (await sut.SaveWorshipListAsPraiseBookAsync("Sunday", "Book", books)).Should().BeFalse();
+
+        sut.CurrentWorshipListName.Should().NotBe("Sunday", "the list on screen went to a copy");
+        books.ListNames().Should().BeEmpty();
     }
 
     [Fact]

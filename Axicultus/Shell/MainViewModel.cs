@@ -3642,6 +3642,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             // FrmManageItemLists.SaveTemplateBtn_Click: a list that is gone makes no template.
             if (await ReadListToCopyAsync(name).ConfigureAwait(true) is not { } list) return false;
+            // A template without a format cannot be loaded (IndividualFormatTemplateFile.LoadFormatData).
+            if (string.IsNullOrWhiteSpace(list.Format))
+            {
+                StatusText = UiText.Format("MainViewModel", "ListHasNoFormat", name);
+                return false;
+            }
+
             IndividualFormatTemplateFile.SaveFormatData(filePath, list.Format);
             StatusText = UiText.Format("MainWindow", "SessionTemplateSaved", Path.GetFileName(filePath));
             return true;
@@ -3657,8 +3664,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // list is copied as it is on screen: an edit whose save is still on its way goes to the file first.
     private async Task<(IReadOnlyList<LiveQueueItem> Items, string? Format)?> ReadListToCopyAsync(string name)
     {
-        if (string.Equals(name, CurrentWorshipListName, StringComparison.OrdinalIgnoreCase)
-            && !await SavePendingWorshipListChangesAsync().ConfigureAwait(true)) return null;
+        if (string.Equals(name, CurrentWorshipListName, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!await SavePendingWorshipListChangesAsync().ConfigureAwait(true)) return null;
+            // Another program had changed the file: the list on screen was saved as a copy under another name, and
+            // the status text says so. The file under this name is the other program's list, not the one chosen.
+            if (!string.Equals(name, CurrentWorshipListName, StringComparison.OrdinalIgnoreCase)) return null;
+        }
+
         var list = await _worshipLists.ReadSessionAsync(name).ConfigureAwait(true);
         if (list is null) StatusText = UiText.Format("MainViewModel", "ListNotFound", name);
         return list;
@@ -3687,7 +3700,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var songs = new List<PraiseBookIndexEntry>();
             for (var i = 0; i < items.Count; i++)
             {
-                // RefreshSongsFromDatabaseAsync hands a row back as it is when the database has no such song.
+                // RefreshSongsFromDatabaseAsync hands a row back as it is when the database has no such song. A row is
+                // the song the database has under its id, as when the list is opened (BuildEswQueueItemAsync): a
+                // check of the title would drop every song renamed in the library.
                 if (!ReferenceEquals(items[i], list.Items[i]) && TryGetSongDatabaseId(items[i], out var songId))
                     songs.Add(new PraiseBookIndexEntry(items[i].Title, items[i].SongNumber, songId));
             }
