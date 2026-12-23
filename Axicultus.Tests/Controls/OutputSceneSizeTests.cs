@@ -86,6 +86,12 @@ public sealed class OutputSceneSizeTests
         both[0].Top.Should().Be(131 + System.Math.Floor(share * (432 - text)));
         both[1].Top.Should().Be(both[0].Top + text + 36);
 
+        // A long verse of region 2 is shrunk into the room under the gap: it ends on the screen at every alignment.
+        var full = Places("[1]\nAmazing grace\n[region 2]\n" + string.Join("\n", System.Linq.Enumerable.Range(1, 9).Select(i => $"줄 {i}")));
+        full.Should().HaveCount(2);
+        full[1].Height.Should().BeLessThan(9 * text, "shrunk");
+        (full[1].Top + full[1].Height).Should().BeLessThanOrEqualTo(1080);
+
         // Region 2 alone on the screen is drawn where region 1 starts.
         var second = Places("[region 2]\n[2]\n둘째 절");
         if (share == 0) second.Should().ContainSingle().Which.Top.Should().Be(131);

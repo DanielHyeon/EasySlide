@@ -135,6 +135,16 @@ public sealed partial class PraiseBookIndexViewModel : ObservableObject
         }
     }
 
+    /// <summary>Books another window saved through the same store (FrmManageItemLists sets PraiseBooksListChanged):
+    /// the names are listed again, and the open book is read again when it is one of them.</summary>
+    public async Task ShowBooksSavedElsewhereAsync(IReadOnlyCollection<string> books)
+    {
+        ArgumentNullException.ThrowIfNull(books);
+        if (books.Count == 0) return;
+        RefreshSavedBooks();
+        if (books.Contains(CurrentBookName, StringComparer.OrdinalIgnoreCase)) await OpenBookAsync(CurrentBookName).ConfigureAwait(true);
+    }
+
     // 현재 목록을 이름 붙여 저장. 이름이 비면 아무것도 안 한다(호출부가 취소).
     private async Task SaveAsAsync(string? name)
     {

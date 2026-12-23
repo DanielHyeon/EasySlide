@@ -192,6 +192,9 @@ public partial class ManageWorshipListsWindow : Window
         MessageBox.Show(this, UiText.Format("ManageWorshipListsWindow", key, name), Title,
             MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
 
+    /// <summary>The praise books this window wrote: the main window's praise book tab reads them again.</summary>
+    public System.Collections.Generic.List<string> SavedPraiseBooks { get; } = [];
+
     // FrmManageItemLists.SaveToBtn_Click (FrmUpdateFileName CopyToPraiseBook): a name, a question before a book is replaced.
     private async void SaveAsPraiseBook_Click(object sender, RoutedEventArgs e)
     {
@@ -212,7 +215,7 @@ public partial class ManageWorshipListsWindow : Window
             return;
         }
 
-        await _viewModel.SaveWorshipListAsPraiseBookAsync(name, book, _praiseBooks);
+        if (await _viewModel.SaveWorshipListAsPraiseBookAsync(name, book, _praiseBooks)) SavedPraiseBooks.Add(book);
         ShowResult();
     }
 

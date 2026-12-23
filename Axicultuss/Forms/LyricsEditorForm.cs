@@ -71,16 +71,21 @@ namespace Axicultus;
 			openedLyrics[1] = tbLyrics2.Text;
 		}
 
-		// Lyrics above the first heading of a pane's text (the screen break, 151, is no heading).
-		private static bool LyricsAboveFirstHeading(string text)
+		// The check of ValidateContents on a pane as it was opened, as SongEditorLyrics.HeadingBelowLyrics: of the headings
+		// the lyrics have now, one other than the chorus (0) is in that text, and lyrics stand above the first of them
+		// (the screen break, 151, is no heading).
+		private bool LyricsAboveFirstHeading(string text)
 		{
-			int first = -1;
+			int first = int.MaxValue;
+			bool verseMarked = false;
 			for (int verse = 0; verse <= 112; verse++)
 			{
-				int at = string.IsNullOrEmpty(Gf.VerseSymbol[verse]) ? -1 : text.IndexOf(Gf.VerseSymbol[verse], StringComparison.Ordinal);
-				if (at >= 0 && (first < 0 || at < first)) first = at;
+				int at = VersePresent[verse] && !string.IsNullOrEmpty(Gf.VerseSymbol[verse]) ? text.IndexOf(Gf.VerseSymbol[verse], StringComparison.Ordinal) : -1;
+				if (at < 0) continue;
+				first = Math.Min(first, at);
+				verseMarked |= verse != 0;
 			}
-			return first > 0 && text.AsSpan(0, first).Trim("\r\n").Length > 0;
+			return verseMarked && text.AsSpan(0, first).Trim("\r\n").Length > 0;
 		}
 
 		private protected PopupWindowHelper popupHelper = null;

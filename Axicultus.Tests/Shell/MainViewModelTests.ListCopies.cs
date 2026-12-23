@@ -49,6 +49,27 @@ public partial class MainViewModelTests
     }
 
     [Fact]
+    public async Task TheOpenListIsCopiedAsItIsOnScreen()
+    {
+        using var temp = TempSettingsFolder.Create();
+        var store = new WorshipListStore(Path.Combine(temp.Root, "lists"));
+        var books = new PraiseBookStore(Path.Combine(temp.Root, "books"));
+        var songs = new StubSongDetailRepository(new Dictionary<int, SongDetail>
+        {
+            [7] = SampleSongDetail(7, "First", "a"),
+            [3] = SampleSongDetail(3, "Added a moment ago", "c"),
+        });
+        using var sut = CreateSut(settings: SettingsWithSongDatabase(temp), worshipLists: store, songDetail: songs, seedSampleQueue: false);
+        sut.LoadQueue([new LiveQueueItem("song:7", "First", LiveItemKinds.Song) { Lyrics = "a" }]);
+        await sut.SaveWorshipListAsync("Sunday");
+        sut.Queue.Add(new LiveQueueItem("song:3", "Added a moment ago", LiveItemKinds.Song) { Lyrics = "c" }); // its save is on its way
+
+        (await sut.SaveWorshipListAsPraiseBookAsync("Sunday", "Book", books)).Should().BeTrue(sut.StatusText);
+
+        (await books.LoadAsync("Book")).Select(entry => entry.SongId).Should().Equal(7, 3);
+    }
+
+    [Fact]
     public async Task APraiseBookIsNotWrittenWhileTheSongDatabaseCannotBeRead()
     {
         using var temp = TempSettingsFolder.Create();

@@ -1293,11 +1293,13 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
 
         else
         {
-            // gfSlides.FormatText: with a top of its own, region 2's room is the whole height under that top; the gap
-            // under region 1's text is not taken from it. So a full region 2 under a region 1 that ends at region 2's
-            // top (bottom alignment, or a full region 1) ends that gap lower, in both apps
-            // (Axicultuss.Tests TwoRegionPlacementTests.Region2KeepsItsWholeRoom).
-            var regionGap = SecondaryTop.HasValue ? 0 : BodyText2Margin.Top;
+            // The gap under region 1's text is taken from region 2's room. gfSlides.FormatText does not take it: a
+            // full region 2 under a region 1 that ends at region 2's top (bottom alignment, or a full region 1) ends
+            // that gap lower (Axicultuss.Tests TwoRegionPlacementTests.Region2KeepsItsWholeRoom). There it lands in
+            // the 3 % FrmMain keeps free under the lyrics area (1080 high: 32 px kept, 36 px gap); this body has no
+            // such reserve and would cut the last row. With the gap taken, region 2's room is that of FrmMain within
+            // 4 px at 1080 (481 and 485).
+            var regionGap = BodyText2Margin.Top;
             var availableTextHeight = Math.Max(0, maxHeight - regionGap);
             BodyTextMaxHeight = !scene.ShowsBodyText ? 0 : SecondaryTop is int split
                 ? Math.Clamp(viewportHeight * split / 100.0 + _topBorder - headingTop, 0, availableTextHeight) : availableTextHeight * .67;

@@ -121,7 +121,8 @@ public class SongEditorSaveTests
     }
 
     // a034: FrmEditItem refused 15 real songs that are stored with lyrics above their first heading; the WPF editor
-    // saves them. Lyrics newly put above the first heading are still refused.
+    // saves them. Lyrics newly put above the first heading are still refused, and so is a verse heading newly put
+    // under lyrics that stood above the chorus alone (no heading is asked for above a chorus alone).
     [Fact]
     public void ASongStoredWithLyricsAboveItsFirstHeadingIsSaved_NewSuchLyricsAreRefused()
     {
@@ -129,7 +130,13 @@ public class SongEditorSaveTests
         {
             const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
             Gf.InitializeVerseHeadings();
-            foreach (bool storedSo in new[] { false, true })
+            string chorus = Gf.VerseSymbol[0];
+            foreach (var (stored, edited, storedSo) in new[]
+            {
+                ("[1]\nhow sweet\n[2]\nthat saved", "Amazing grace, edited\n[1]\nhow sweet\n[2]\nthat saved", false),
+                ("Amazing grace\n[1]\nhow sweet\n[2]\nthat saved", "Amazing grace, edited\n[1]\nhow sweet\n[2]\nthat saved", true),
+                ($"intro words\n{chorus}\nla la", $"intro words\n{chorus}\nla la\n[1]\na verse", false),
+            })
             {
                 using var editor = new FrmEditItem();
                 using var font = new Font("Arial", 12);
@@ -139,9 +146,9 @@ public class SongEditorSaveTests
                 Field("sArray").SetValue(editor, Gf.SymbolsString.Split(','));
                 ((TextBox)Field("SongTitle").GetValue(editor)).Text = "Title";
                 var pane = (RichTextBox)Field("tbLyrics1").GetValue(editor);
-                pane.Text = storedSo ? "Amazing grace\n[1]\nhow sweet\n[2]\nthat saved" : "[1]\nhow sweet\n[2]\nthat saved";
+                pane.Text = stored;
                 typeof(FrmEditItem).GetMethod("RememberOpenedLyrics", members).Invoke(editor, null);
-                pane.Text = "Amazing grace, edited\n[1]\nhow sweet\n[2]\nthat saved";
+                pane.Text = edited;
                 Field("InitLoad").SetValue(editor, false); // (the form's Load in the app)
                 typeof(FrmEditItem).GetMethod("UpdateVersesList", members).Invoke(editor, null); // (the text-changed handler in the app)
 

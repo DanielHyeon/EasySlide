@@ -43,6 +43,31 @@ public class PraiseBookIndexViewModelTests
         => new(new PraiseBookIndexService(), store, songs);
 
     [Fact]
+    public async Task BooksSavedByAnotherWindowAreListed_AndTheOpenOneIsReadAgain()
+    {
+        var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"Axicultus_PBVM_{Guid.NewGuid():N}");
+        try
+        {
+            var store = new PraiseBookStore(dir);
+            await store.SaveAsync("Sunday", [new PraiseBookIndexEntry("Old", 1, 7)]);
+            var sut = CreateSut(store);
+            await sut.OpenBookCommand.ExecuteAsync("Sunday");
+
+            // The list window writes through the same store.
+            await store.SaveAsync("Sunday", [new PraiseBookIndexEntry("New", 2, 8)]);
+            await store.SaveAsync("Evening", [new PraiseBookIndexEntry("Other", 3, 9)]);
+            await sut.ShowBooksSavedElsewhereAsync(["Sunday", "Evening"]);
+
+            Assert.Equal(["Evening", "Sunday"], sut.SavedBooks);
+            Assert.Equal("New", Assert.Single(sut.Entries).Title);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task SavingABookChangedInAxicultussGoesToACopyAndADiskErrorIsShown()
     {
         var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"Axicultus_PBVM_{Guid.NewGuid():N}");

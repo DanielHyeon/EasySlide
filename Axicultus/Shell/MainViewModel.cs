@@ -3641,12 +3641,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             // FrmManageItemLists.SaveTemplateBtn_Click: a list that is gone makes no template.
-            if (await _worshipLists.ReadSessionAsync(name).ConfigureAwait(true) is not { } list)
-            {
-                StatusText = UiText.Format("MainViewModel", "ListNotFound", name);
-                return false;
-            }
-
+            if (await ReadListToCopyAsync(name).ConfigureAwait(true) is not { } list) return false;
             IndividualFormatTemplateFile.SaveFormatData(filePath, list.Format);
             StatusText = UiText.Format("MainWindow", "SessionTemplateSaved", Path.GetFileName(filePath));
             return true;
@@ -3656,6 +3651,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             StatusText = ex.Message;
             return false;
         }
+    }
+
+    // A saved list read to copy it; null, with the reason in the status text, when there is nothing to copy. The open
+    // list is copied as it is on screen: an edit whose save is still on its way goes to the file first.
+    private async Task<(IReadOnlyList<LiveQueueItem> Items, string? Format)?> ReadListToCopyAsync(string name)
+    {
+        if (string.Equals(name, CurrentWorshipListName, StringComparison.OrdinalIgnoreCase)
+            && !await SavePendingWorshipListChangesAsync().ConfigureAwait(true)) return null;
+        var list = await _worshipLists.ReadSessionAsync(name).ConfigureAwait(true);
+        if (list is null) StatusText = UiText.Format("MainViewModel", "ListNotFound", name);
+        return list;
     }
 
     /// <summary>
@@ -3670,12 +3676,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ArgumentNullException.ThrowIfNull(books);
         try
         {
-            if (await _worshipLists.ReadSessionAsync(name).ConfigureAwait(true) is not { } list)
-            {
-                StatusText = UiText.Format("MainViewModel", "ListNotFound", name);
-                return false;
-            }
-
+            if (await ReadListToCopyAsync(name).ConfigureAwait(true) is not { } list) return false;
             var items = await RefreshSongsFromDatabaseAsync(list.Items).ConfigureAwait(true);
             if (_songDatabaseError is not null)
             {
