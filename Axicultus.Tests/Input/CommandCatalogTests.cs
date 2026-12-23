@@ -236,7 +236,7 @@ public class CommandCatalogTests
                      MainCommandIds.WindowLibrary, MainCommandIds.WindowBible, MainCommandIds.WindowManageBibleVersions, MainCommandIds.WindowSearch,
                      MainCommandIds.WindowImportExport, MainCommandIds.WindowExternalFiles,
                      MainCommandIds.WindowManageLists, MainCommandIds.WindowSettings, MainCommandIds.WindowHelp,
-                     MainCommandIds.WindowRegistration, MainCommandIds.WindowAbout, MainCommandIds.AddExternalFile,
+                     MainCommandIds.WindowLicence, MainCommandIds.WindowRegistration, MainCommandIds.WindowAbout, MainCommandIds.AddExternalFile,
                      MainCommandIds.LiveClear, MainCommandIds.LiveRestart, MainCommandIds.LiveRefresh,
                      MainCommandIds.LiveRestore, MainCommandIds.LiveAutoRotate, MainCommandIds.LiveGoAndNext,
                      MainCommandIds.LivePreviewToOutput, MainCommandIds.LivePreviewToOutputClearBlack,

@@ -30,6 +30,7 @@ function Get-TreeHash($root) {
 }
 # (%LOCALAPPDATA%\Axicultus: the app's error log and models; the driver points the log at logs\<Name>-errors, a072)
 $real = @("$env:APPDATA\Axicultus", "$env:APPDATA\Axicultuss", 'C:\Axicultus', 'C:\Axicultuss', 'C:\EasiSlides', 'D:\예배자료', "$env:LOCALAPPDATA\Axicultus", "$env:LOCALAPPDATA\Axicultuss",
+    "$env:LOCALAPPDATA\AxicultusLicence", # (a114; MISSING before the run must be MISSING after it)
     'HKCU\Software\Axicultuss', 'HKCU\Software\Axicultus', 'HKCU\Software\EasiSlides')
 function Get-RegHash($key) {
     $values = reg query $key /s 2>$null
@@ -45,7 +46,7 @@ if (-not $KeepState) { robocopy "$Root\iso.pristine" "$Root\iso" /MIR /NFL /NDL 
 $log = "$Root\logs\$Name.log"
 New-Item -ItemType Directory -Force "$Root\logs" | Out-Null
 $exe = "$PSScriptRoot\bin\Debug\net11.0-windows7.0\Axicultus.Tests.exe"
-$p = Start-Process -FilePath $exe -ArgumentList "`"$Root\iso\profile`"", "`"$Root\iso\work`"", "`"$log`"", $Phases, $Policy -PassThru
+$p = Start-Process -FilePath $exe -ArgumentList "`"$Root\iso\profile`"", "`"$Root\iso\work`"", "`"$log`"", $Phases, $Policy, "`"$Root\iso\licence`"" -PassThru
 if (-not $p.WaitForExit(900000)) { "TIMEOUT: killing harness"; $p.Kill() }
 "exit=$($p.ExitCode) log=$log"
 

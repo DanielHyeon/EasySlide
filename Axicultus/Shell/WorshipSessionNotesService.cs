@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using Axicultus.Wpf.Localization;
+using Axicultus.Wpf.Settings;
 
 namespace Axicultus.Wpf.Shell;
 
@@ -31,7 +32,7 @@ public sealed class WorshipSessionNotesService(string directory) : IWorshipSessi
     {
     }
 
-    private static string DefaultDirectory() => Path.Combine(ProductStorage.WpfProfileDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)),
+    private static string DefaultDirectory() => Path.Combine(ProductStorage.WpfProfileDirectory(UserFolders.Get(Environment.SpecialFolder.ApplicationData)),
         "SessionNotes");
 
     internal bool HasNotes(string sessionKey) => File.Exists(ResolvePath(sessionKey));

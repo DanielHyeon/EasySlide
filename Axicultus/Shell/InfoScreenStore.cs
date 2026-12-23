@@ -76,7 +76,7 @@ public sealed class InfoScreenStore : IInfoScreenStore
         _deleteFile = deleteFile ?? throw new ArgumentNullException(nameof(deleteFile));
     }
 
-    private static string DefaultDirectory() => Path.Combine(ProductStorage.WpfProfileDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)),
+    private static string DefaultDirectory() => Path.Combine(ProductStorage.WpfProfileDirectory(UserFolders.Get(Environment.SpecialFolder.ApplicationData)),
         "InfoScreens");
 
     public async Task SaveAsync(string name, InfoScreenDto screen, CancellationToken cancellationToken = default)

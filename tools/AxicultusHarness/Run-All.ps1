@@ -10,6 +10,7 @@ $runs = [ordered]@{
     'f5-ppthang' = 'ppt2hang'
     'f6-editor' = 'editorscan,bodyoffset,splitter'
     'f8-liveview' = 'liveview'
+    'f9-licence' = 'licence'
 }
 foreach ($name in $runs.Keys) {
     "===== $name ($($runs[$name]))"

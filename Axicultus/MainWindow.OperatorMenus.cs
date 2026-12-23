@@ -170,6 +170,7 @@ public partial class MainWindow
 
     private void EditItemDisplay_Click(object sender, RoutedEventArgs e)
     {
+        if (_viewModel.RefusePreviewEdit()) return;
         var settings = _services.GetRequiredService<ISettingsService>();
         var dialog = new ItemDisplayOptionsWindow(_viewModel.SelectedItemFormatData,
             Rendering.LiveOutputRenderSettings.From(settings), settings.Get(AxicultusSettingKeys.LyricsMonitorShowNotations), _viewModel.PreviewFormatLayout) { Owner = this };
@@ -180,6 +181,7 @@ public partial class MainWindow
 
     private async void LoadSessionTemplate_Click(object sender, RoutedEventArgs e)
     {
+        if (_viewModel.RefuseListEdit()) return;
         var dialog = new OpenFileDialog { Title = UiText.Get("MainWindow", "LoadSessionTemplateTitle"), Filter = IndividualFormatTemplateFile.DialogFilter, InitialDirectory = SessionTemplatesDirectory() };
         if (dialog.ShowDialog(this) != true) return;
         try

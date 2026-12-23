@@ -230,7 +230,8 @@ internal sealed class MainViewModelCaptionHost : ICaptionHost, ICaptionQueueReco
 
     void ICaptionQueueRecovery.Restore(IReadOnlyList<JsonElement> items, string plan, int selected)
     {
-        Main.LoadRecoveredQueue(items.Select(FromRecovery), plan);
+        // The console tells the reason and keeps the draft it had.
+        if (!Main.LoadRecoveredQueue(items.Select(FromRecovery), plan)) throw new InvalidOperationException(Main.StatusText);
         if (selected >= 0 && selected < Main.Queue.Count) Main.SelectedItem = Main.Queue[selected];
     }
 

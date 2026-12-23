@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using Axicultus.Wpf.Localization;
+using Axicultus.Wpf.Settings;
 using Microsoft.Win32;
 
 namespace Axicultus.Wpf.Library;
@@ -120,6 +121,6 @@ public partial class SearchUsageWindow : Window
 
         return !string.IsNullOrWhiteSpace(fallback) && Directory.Exists(fallback)
             ? fallback
-            : System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments);
+            : UserFolders.Get(System.Environment.SpecialFolder.MyDocuments);
     }
 }

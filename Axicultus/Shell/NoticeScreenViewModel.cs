@@ -169,13 +169,17 @@ public sealed partial class NoticeScreenViewModel : ObservableObject
             Underline: Underline,
             FontName: FontName, MediaPath: _mediaPath, LegacyFormatData: _legacyFormatData);
 
+    /// <summary>Runs a send or a change; why the licence refused it, "" when it did not (<see cref="MainViewModel.RefusalOf"/>).</summary>
+    internal Func<Action, string> RefusalOf { get; init; } = action => { action(); return ""; };
+
     // 입력한 공지 텍스트를 출력으로 송출. 출력 창이 닫혀 있으면 콜백이 false → 안내.
     private void Send()
     {
-        var ok = _publish(Text, CurrentOptions());
+        var ok = false;
+        var why = RefusalOf(() => ok = _publish(Text, CurrentOptions()));
         StatusText = ok
             ? UiText.Get("NoticeScreenWindow", "Sent")
-            : UiText.Get("NoticeScreenWindow", "OutputClosed");
+            : why.Length > 0 ? why : UiText.Get("NoticeScreenWindow", "OutputClosed");
     }
 
     // 송출한 공지를 내린다(출력을 검은 화면으로). 출력으로 전달은 콜백에 위임.
@@ -194,10 +198,11 @@ public sealed partial class NoticeScreenViewModel : ObservableObject
         }
 
         // 서식(글꼴·색·크기·강조)도 함께 넘겨 큐 항목에 실리게 한다 — "송출"과 동일한 모양으로 나중에 송출된다.
-        var ok = _addToWorshipQueue(Text, CurrentOptions());
+        var ok = false;
+        var why = RefusalOf(() => ok = _addToWorshipQueue(Text, CurrentOptions()));
         StatusText = ok
             ? UiText.Get("NoticeScreenWindow", "Added")
-            : UiText.Get("NoticeScreenWindow", "AddFailed");
+            : why.Length > 0 ? why : UiText.Get("NoticeScreenWindow", "AddFailed");
     }
 
     // 저장된 정보 화면 이름을 다시 읽어 콤보를 갱신한다.
