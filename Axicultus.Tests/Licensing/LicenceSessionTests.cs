@@ -253,10 +253,13 @@ public sealed class LicenceSessionTests : IAsyncLifetime
     public async Task AStartAfterTheEndDoesNothing()
     {
         Keeps();
-        var session = Session();
+        bool read = false;
+        var session = Session(() => { read = true; return Reads(); });
         session.Dispose();
 
         await session.StartAsync();
+
+        read.Should().BeFalse();
 
         _server.Requests.Should().BeEmpty();
         session.Gate.Should().BeSameAs(LicenceGate.Checking);
@@ -292,13 +295,14 @@ public sealed class LicenceSessionTests : IAsyncLifetime
     {
         _server.Registers(Issued);
         using var read = new ManualResetEventSlim(true);
-        var session = Session(() => { read.Wait(Soon); return Reads(); });
+        bool wasRead = false;
+        var session = Session(() => { read.Wait(Soon); wasRead = true; return Reads(); });
         await session.StartAsync();
         read.Reset();
+        wasRead = false;
 
         var registration = session.RegisterAsync(Email, Password, "Booth PC");
-        registration.IsCompleted.Should().BeFalse();
-        _server.Requests.Should().BeEmpty("the hardware is still being read");
+        wasRead.Should().BeFalse("the call must not wait for the hardware");
         read.Set();
 
         (await registration)!.Kind.Should().Be(LicenceCheckKind.Valid);
