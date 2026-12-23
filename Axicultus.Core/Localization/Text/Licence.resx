@@ -12,9 +12,10 @@
   <data name="Banner_Warning" xml:space="preserve"><value>The licence ends soon. Days left: {0}. Connect to the internet and start the program again.</value></data>
   <data name="Banner_Warning_Online" xml:space="preserve"><value>The licence ends soon. Days left: {0}. Check the subscription on the website.</value></data>
   <data name="Banner_Warning_Reason" xml:space="preserve"><value>The licence ends soon. Days left: {0}. {1}</value></data>
-  <data name="Banner_Grace" xml:space="preserve"><value>The licence has ended. Grace period, days left: {0}. The service order can be sent but not changed.</value></data>
+  <data name="Banner_Grace" xml:space="preserve"><value>The licence has ended. Grace period, days left: {0}. Connect to the internet and start the program again. Until then the service order can be sent but not changed.</value></data>
+  <data name="Banner_Grace_Online" xml:space="preserve"><value>The licence has ended. Grace period, days left: {0}. The service order can be sent but not changed.</value></data>
   <data name="Banner_Grace_Reason" xml:space="preserve"><value>The licence has ended. Grace period, days left: {0}. The service order can be sent but not changed. {1}</value></data>
-  <data name="Banner_Grace_Clock" xml:space="preserve"><value>The clock of this PC is behind the server's time. Set the date and the time right, then start the program again with the internet connected. Until then the service order can be sent but not changed. Days left: {0}.</value></data>
+  <data name="Banner_Grace_Clock" xml:space="preserve"><value>The clock of this PC is behind the server's time. Set the date and the time right, then start the program again with the internet connected. Until then the grace period applies, days left: {0}. The service order can be sent but not changed.</value></data>
   <data name="Banner_Locked" xml:space="preserve"><value>The licence has ended and this PC is locked. Connect to the internet and start again, or sign in.</value></data>
   <data name="Banner_Locked_Online" xml:space="preserve"><value>The licence has ended and this PC is locked. Check the subscription on the website, or sign in.</value></data>
   <data name="Banner_Locked_Reason" xml:space="preserve"><value>The licence has ended and this PC is locked. {1}</value></data>
@@ -31,7 +32,7 @@
   <data name="State_Grace" xml:space="preserve"><value>The licence has ended. Grace period, days left: {0}.</value></data>
   <data name="State_Locked" xml:space="preserve"><value>The licence has ended and this PC is locked.</value></data>
   <data name="Refuse_Send_Checking" xml:space="preserve"><value>The licence is still being checked. Try again in a moment.</value></data>
-  <data name="Refuse_Send_Locked" xml:space="preserve"><value>This PC is locked: the licence has ended. Sign in from the licence window to send.</value></data>
+  <data name="Refuse_Send_Locked" xml:space="preserve"><value>This PC is locked: the licence has ended. Connect to the internet and start the program again, or sign in from the licence window.</value></data>
   <data name="Refuse_Locked_Reason" xml:space="preserve"><value>This PC is locked. {0} The licence is checked again when the program starts.</value></data>
   <data name="Refuse_Locked_Clock" xml:space="preserve"><value>This PC is locked because its clock is behind the server's time. Set the date and the time right, then start the program again with the internet connected.</value></data>
   <data name="Refuse_Send_NotRegistered" xml:space="preserve"><value>This PC is not registered. Sign in from the licence window to send.</value></data>
@@ -85,6 +86,6 @@
   <data name="Error_body_invalid" xml:space="preserve"><value>The server could not read the request. Update the program and try again.</value></data>
   <data name="Error_internal" xml:space="preserve"><value>The server has a problem. Try again in a moment.</value></data>
   <data name="Error_device_unknown" xml:space="preserve"><value>The server no longer knows this PC (it was released or registered again). Sign in and register it again.</value></data>
-  <data name="Error_hardware_mismatch" xml:space="preserve"><value>The server sees another PC: too much of the hardware has changed. Release this PC on the website and register it again.</value></data>
+  <data name="Error_hardware_mismatch" xml:space="preserve"><value>The server sees another PC than the one that was registered. Sign in from the licence window to register this PC. If no place is free, release a PC that is not used any more on the website.</value></data>
   <data name="Error_Other" xml:space="preserve"><value>The server refused the request ({0}).</value></data>
 </root>

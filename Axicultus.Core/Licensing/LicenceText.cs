@@ -29,7 +29,7 @@ public static class LicenceText
         if (gate.Kind is LicenceGateKind.Warning or LicenceGateKind.Grace or LicenceGateKind.Locked)
         {
             if (Reason(gate.Result!) is { } reason) return Format(Area, key + "_Reason", gate.DaysLeft, reason);
-            if (gate.Result!.ServerAnswered && gate.Kind != LicenceGateKind.Grace) key += "_Online";
+            if (gate.Result!.ServerAnswered) key += "_Online";
         }
         return Format(Area, key, gate.DaysLeft);
     }

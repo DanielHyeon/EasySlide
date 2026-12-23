@@ -84,7 +84,8 @@ public sealed class LicenceTextTests
         LicenceText.Banner(Gate(kind, r => r with { UnreadableKinds = ["disk"] }))
             .Should().Contain(Text("Kind_disk")).And.NotBe(offline);
         LicenceText.Banner(Gate(kind, r => r with { ServerAnswered = true }))
-            .Should().Be(Text("Banner_" + kind + (kind == LicenceCheckKind.Grace ? "" : "_Online"), 0));
+            .Should().Be(Text($"Banner_{kind}_Online", 0)).And.NotBe(offline);
+        offline.Should().Contain(CultureInfo.CurrentUICulture.Name == "en" ? "Connect to the internet" : "인터넷에 연결");
     });
 
     // The licence may have weeks left: what is wrong is the clock. What the server said is in the details.

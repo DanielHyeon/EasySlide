@@ -113,13 +113,15 @@ public sealed class LicenceStore
     /// Reads the state, makes the next one of it and writes that, all under one hold of the lock: what another program
     /// writes comes before or after, never between. False when the file could not be written.
     /// </summary>
-    /// <param name="next">Is given the kept state, null when there is none. It must not throw.</param>
-    internal bool Update(Func<LicenceStoreState?, LicenceStoreState> next)
+    /// <param name="next">
+    /// Is given the kept state, null when there is none. Its answer null keeps the file as it is. It must not throw.
+    /// </param>
+    internal bool Update(Func<LicenceStoreState?, LicenceStoreState?> next)
     {
         using var held = Enter();
         // Also without the lock: a registration is not dropped because another program is slow. What that program
         // writes between this read and this write is then lost, and with it a later time of the server.
-        return WriteFile(next(Read()));
+        return next(Read()) is not { } state || WriteFile(state);
     }
 
     /// <summary>

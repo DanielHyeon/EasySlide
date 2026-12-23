@@ -1140,7 +1140,7 @@ public sealed class LicenceCheckTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ARegistrationIsAlwaysWritten()
+    public async Task ARegistrationIsWrittenWhenOnlyTheNumbersOfTheFileAreLater()
     {
         Keeps();
         ServerRegisters(Issued + Day);
@@ -1154,7 +1154,7 @@ public sealed class LicenceCheckTests : IAsyncLifetime
         var result = await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
 
         result.StoreNotWritten.Should().BeFalse();
-        _store.Read()!.DeviceToken.Should().Be("device-token-new", "every older token is dead on the server");
+        _store.Read()!.DeviceToken.Should().Be("device-token-new", "only a signed licence shows a later answer of the server");
         _store.Read()!.LastServerTime.Should().Be(Issued + 9 * Day, "the renewal of the other program is the later time");
     }
 
@@ -1178,10 +1178,93 @@ public sealed class LicenceCheckTests : IAsyncLifetime
         var registered = await registration;
 
         registered.Kind.Should().Be(honest ? LicenceCheckKind.Valid : LicenceCheckKind.Locked);
-        _store.Read()!.DeviceToken.Should().Be("device-token-new", "the server has already ended the old one");
+        _store.Read()!.DeviceToken.Should().Be(honest ? "device-token-new" : DeviceToken, "the later answer of the server is kept");
         _store.Read()!.LastServerTime.Should().Be(honest ? renewed + 1 : renewed);
         RenewalGives(renewal); // the recorded renewal again
         (await Check().RunAsync(Reads())).Kind.Should().Be(LicenceCheckKind.Locked);
+    }
+
+    // Two programs sign in at the same time. The server answers A, then B, and so ends the token of A; A's answer is late.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // a third program stays inside, so A goes on without the lock
+    public async Task ALateAnswerDoesNotReplaceTheLaterRegistrationOfTheOtherProgram(bool withoutTheLock)
+    {
+        _server.Registers(Issued + 10, deviceToken: "device-token-a");
+        var answerToA = _server.Answer;
+        _server.Registers(Issued + 12, deviceToken: "device-token-b");
+        var answerToB = _server.Answer;
+        using var letAGoOn = new ManualResetEventSlim();
+        var aIsAnswered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int registrations = 0;
+        _server.Answer = seen =>
+        {
+            if (seen.Path != "/v1/devices" || Interlocked.Increment(ref registrations) > 1) return answerToB(seen);
+            aIsAnswered.SetResult();
+            letAGoOn.Wait(TimeSpan.FromSeconds(8));
+            return answerToA(seen);
+        };
+        _pcClock = Issued + 12;
+
+        var a = Task.Run(() => Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC"));
+        await aIsAnswered.Task;
+        var b = await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
+        var keptByB = _store.Read()!;
+        LicenceCheckResult late;
+        using (withoutTheLock ? new LockHolder(_folder.Path) : null)
+        {
+            letAGoOn.Set();
+            late = await a;
+        }
+
+        foreach (var result in new[] { late, b })
+            result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid)
+            {
+                DaysLeft = 21, Plan = "standard", ServerAnswered = true,
+            });
+        keptByB.DeviceToken.Should().Be("device-token-b");
+        keptByB.LastServerTime.Should().Be(Issued + 12);
+        _store.Read().Should().Be(keptByB, "the server has already ended the token of the late answer");
+
+        RenewalGives(LicenceOf(Issued + Day, Expires + Day));
+        var started = await Check().RunAsync(Reads());
+
+        started.Kind.Should().Be(LicenceCheckKind.Valid);
+        started.RefusalCode.Should().BeNull();
+        _server.Requests.Last().Authorization.Should().Be("Bearer device-token-b");
+    }
+
+    [Theory]
+    [InlineData("the same second")]
+    [InlineData("an earlier licence")]
+    [InlineData("another device")]
+    [InlineData("a licence of another key")]
+    [InlineData("a licence of another device")]
+    [InlineData("a licence of this device in a state of another")]
+    public async Task ARegistrationIsWrittenUnlessALaterLicenceOfThisDeviceIsKept(string kept)
+    {
+        const string another = "0196f1c8-0000-7000-8000-00000000ffff";
+        long answered = Issued + 10 * Day, later = answered + Day;
+        string licence = kept switch
+        {
+            "the same second" => LicenceOf(answered, answered + 21 * Day),
+            "an earlier licence" => LicenceOf(answered - 1, answered + 21 * Day),
+            "a licence of another key" => LicenceOf(later, later + 21 * Day, keyValue: 8),
+            "a licence of this device in a state of another" => LicenceOf(later, later + 21 * Day),
+            "another device" or "a licence of another device" => LicenceOf(later, later + 21 * Day, device: another),
+            _ => throw new ArgumentOutOfRangeException(nameof(kept)),
+        };
+        _store.Write(new(kept is "another device" or "a licence of this device in a state of another" ? another : TestLicences.Device,
+                DeviceToken, licence, Salt, Issued, Issued))
+            .Should().BeTrue();
+        ServerRegisters(answered);
+        _pcClock = answered;
+
+        var result = await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
+
+        result.Kind.Should().Be(LicenceCheckKind.Valid);
+        _store.Read()!.DeviceId.Should().Be(TestLicences.Device);
+        _store.Read()!.DeviceToken.Should().Be("device-token-new");
     }
 
     // ---- the held licence is checked at every start ----

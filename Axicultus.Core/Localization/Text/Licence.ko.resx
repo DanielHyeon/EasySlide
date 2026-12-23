@@ -8,9 +8,10 @@
   <data name="Banner_Warning" xml:space="preserve"><value>사용권이 {0}일 뒤에 끝납니다. 인터넷에 연결하고 프로그램을 다시 시작해 주세요.</value></data>
   <data name="Banner_Warning_Online" xml:space="preserve"><value>사용권이 {0}일 뒤에 끝납니다. 웹사이트에서 구독을 확인해 주세요.</value></data>
   <data name="Banner_Warning_Reason" xml:space="preserve"><value>사용권이 {0}일 뒤에 끝납니다. {1}</value></data>
-  <data name="Banner_Grace" xml:space="preserve"><value>사용권이 끝났습니다. 유예 기간이 {0}일 남았습니다. 예배 순서는 송출만 할 수 있고 고칠 수 없습니다.</value></data>
+  <data name="Banner_Grace" xml:space="preserve"><value>사용권이 끝났습니다. 유예 기간이 {0}일 남았습니다. 인터넷에 연결하고 프로그램을 다시 시작해 주세요. 그때까지 예배 순서는 송출만 할 수 있고 고칠 수 없습니다.</value></data>
+  <data name="Banner_Grace_Online" xml:space="preserve"><value>사용권이 끝났습니다. 유예 기간이 {0}일 남았습니다. 예배 순서는 송출만 할 수 있고 고칠 수 없습니다.</value></data>
   <data name="Banner_Grace_Reason" xml:space="preserve"><value>사용권이 끝났습니다. 유예 기간이 {0}일 남았습니다. 예배 순서는 송출만 할 수 있고 고칠 수 없습니다. {1}</value></data>
-  <data name="Banner_Grace_Clock" xml:space="preserve"><value>PC 시계가 서버 시각보다 늦습니다. 날짜와 시각을 맞춘 뒤 인터넷에 연결하고 프로그램을 다시 시작해 주세요. 그때까지 예배 순서는 송출만 할 수 있고 고칠 수 없습니다. {0}일 남았습니다.</value></data>
+  <data name="Banner_Grace_Clock" xml:space="preserve"><value>PC 시계가 서버 시각보다 늦습니다. 날짜와 시각을 맞춘 뒤 인터넷에 연결하고 프로그램을 다시 시작해 주세요. 그때까지는 유예 기간이며 {0}일 남았습니다. 예배 순서는 송출만 할 수 있고 고칠 수 없습니다.</value></data>
   <data name="Banner_Locked" xml:space="preserve"><value>사용권이 끝나 이 PC가 잠겼습니다. 인터넷에 연결하고 다시 시작하거나 로그인해 주세요.</value></data>
   <data name="Banner_Locked_Online" xml:space="preserve"><value>사용권이 끝나 이 PC가 잠겼습니다. 웹사이트에서 구독을 확인하거나 로그인해 주세요.</value></data>
   <data name="Banner_Locked_Reason" xml:space="preserve"><value>사용권이 끝나 이 PC가 잠겼습니다. {1}</value></data>
@@ -27,7 +28,7 @@
   <data name="State_Grace" xml:space="preserve"><value>사용권이 끝났습니다. 유예 기간이 {0}일 남았습니다.</value></data>
   <data name="State_Locked" xml:space="preserve"><value>사용권이 끝나 이 PC가 잠겼습니다.</value></data>
   <data name="Refuse_Send_Checking" xml:space="preserve"><value>사용권을 확인하는 중입니다. 잠시 뒤에 다시 해 주세요.</value></data>
-  <data name="Refuse_Send_Locked" xml:space="preserve"><value>사용권이 끝나 이 PC가 잠겼습니다. 사용권 창에서 로그인해야 송출할 수 있습니다.</value></data>
+  <data name="Refuse_Send_Locked" xml:space="preserve"><value>사용권이 끝나 이 PC가 잠겼습니다. 인터넷에 연결하고 프로그램을 다시 시작하거나 사용권 창에서 로그인해 주세요.</value></data>
   <data name="Refuse_Locked_Reason" xml:space="preserve"><value>이 PC가 잠겼습니다. {0} 사용권은 프로그램을 시작할 때 다시 확인합니다.</value></data>
   <data name="Refuse_Locked_Clock" xml:space="preserve"><value>PC 시계가 서버 시각보다 늦어 이 PC가 잠겼습니다. 날짜와 시각을 맞춘 뒤 인터넷에 연결하고 프로그램을 다시 시작해 주세요.</value></data>
   <data name="Refuse_Send_NotRegistered" xml:space="preserve"><value>이 PC는 등록되지 않았습니다. 사용권 창에서 로그인해야 송출할 수 있습니다.</value></data>
@@ -81,6 +82,6 @@
   <data name="Error_body_invalid" xml:space="preserve"><value>서버가 요청을 읽지 못했습니다. 프로그램을 새 버전으로 바꾼 뒤 다시 해 주세요.</value></data>
   <data name="Error_internal" xml:space="preserve"><value>서버에 문제가 있습니다. 잠시 뒤에 다시 해 주세요.</value></data>
   <data name="Error_device_unknown" xml:space="preserve"><value>서버에 이 PC의 등록이 없습니다. 해제했거나 다시 등록한 PC입니다. 로그인해서 다시 등록해 주세요.</value></data>
-  <data name="Error_hardware_mismatch" xml:space="preserve"><value>서버가 이 PC를 다른 PC로 봅니다. 바뀐 장치가 많습니다. 웹사이트에서 이 PC를 해제한 뒤 다시 등록해 주세요.</value></data>
+  <data name="Error_hardware_mismatch" xml:space="preserve"><value>서버가 이 PC를 등록된 PC와 다른 PC로 봅니다. 사용권 창에서 로그인해서 이 PC를 등록해 주세요. 남은 자리가 없으면 웹사이트에서 이제 쓰지 않는 PC를 해제해 주세요.</value></data>
   <data name="Error_Other" xml:space="preserve"><value>서버가 요청을 받지 않았습니다({0}).</value></data>
 </root>

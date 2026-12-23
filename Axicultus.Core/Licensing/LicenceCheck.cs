@@ -219,8 +219,8 @@ public sealed class LicenceCheck
             // goes back: else a recorded renewal would be new again after it. A server time is a fact about the server's
             // clock, so the kept times count whatever device they were kept for. With no state at all nothing shows that
             // the answer is new, so then the PC clock is asked too.
-            long floor = before is null ? long.MinValue : Math.Max(before.LastServerTime,
-                LicenceToken.Verify(before.Licence, _options.PublicKeys).Licence?.IssuedAt ?? long.MinValue);
+            var kept = before is null ? null : LicenceToken.Verify(before.Licence, _options.PublicKeys).Licence;
+            long floor = before is null ? long.MinValue : Math.Max(before.LastServerTime, kept?.IssuedAt ?? long.MinValue);
             bool toldTheTime = before is not null && issuedAt > floor;
             long serverTime = Math.Max(floor, issuedAt);
             long latest = before is null || toldTheTime ? issuedAt : Math.Max(before.LatestTime, issuedAt);
@@ -229,7 +229,11 @@ public sealed class LicenceCheck
             // set back.
             long now = toldTheTime ? issuedAt : Math.Max(issuedAt, PcClock());
             state = LicenceState.At(licence.Licence.ExpiresAt, issuedAt, serverTime, latest, now);
-            // The new token is always kept: the server has already ended the old one.
+            // The other program registered this PC while this answer was on its way: the server signed the kept licence
+            // later, so it has already ended the token of this answer. Only the signed licence shows that, not the
+            // numbers of the file, and a state whose licence is of another device is no use to a start.
+            if (before?.DeviceId == device.DeviceId && kept?.Device == device.DeviceId && kept.IssuedAt > issuedAt) return null;
+            // Else the new token is kept: the server has ended the old one.
             return new(device.DeviceId, device.DeviceToken, device.Licence, salt, serverTime, latest);
         });
         return Stated(new(LicenceCheckKind.NotRegistered) { ServerAnswered = true, StoreNotWritten = !written },
