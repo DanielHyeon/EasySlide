@@ -14,7 +14,8 @@ public sealed class HardwareReads
 {
     /// <summary>
     /// The bytes GetSystemFirmwareTable('RSMB') gave, with its 8-byte header (calling method, major, minor, DMI
-    /// revision, 4-byte length) before the table. Null when the read gave nothing.
+    /// revision, 4-byte length) before the table. Null when the read gave nothing: the board then has no value,
+    /// whatever the network addresses are.
     /// </summary>
     public byte[]? SmbiosTable { get; init; }
 
@@ -24,7 +25,10 @@ public sealed class HardwareReads
     /// <summary>MachineGuid of HKLM\SOFTWARE\Microsoft\Cryptography (64-bit view).</summary>
     public string? MachineGuid { get; init; }
 
-    /// <summary>The addresses of the network cards on the mainboard, 6 bytes each.</summary>
+    /// <summary>
+    /// The permanent addresses of the network cards on the mainboard, 6 bytes each. The lowest one is the board
+    /// value only when the table was read and holds neither a usable serial nor a usable UUID.
+    /// </summary>
     public IReadOnlyList<byte[]> OnboardNetworkAddresses { get; init; } = [];
 }
 
@@ -43,26 +47,41 @@ public sealed class HardwareIdentity
     public const string Disk = "disk";
     public const string Os = "os";
 
+    // Calling method, major, minor, DMI revision and the 4-byte length before the table.
+    private const int SmbiosHeader = 8;
+
     private static readonly string[] RefusedSerialParts = ["o.e.m", "default", "serial number", "to be filled"];
 
     private static readonly string[] RefusedSerials =
     [
         "none", "unknown", "invalid", "n/a", "na", "not applicable", "not available", "not specified", "oem",
-        "serial", "0123456789", "123456789", "1234567890", "12345678", "bsn12345678901234567",
+        "serial", "0123456789", "123456789", "1234567890", "12345678", "bsn12345678901234567", "mb-1234567890",
     ];
 
-    // Firmware defaults as they lie in the table: the AMI one, and 12345678-1234-5678-90AB-CDDEEFAABBCC.
+    // Firmware defaults as they lie in the table: the AMI one, and 12345678-1234-5678-90AB-CDDEEFAABBCC in both
+    // byte orders (a firmware before SMBIOS 2.6 may store the fields in the order of the text).
     private static readonly byte[][] RefusedUuids =
     [
         [0x00, 0x02, 0x00, 0x03, 0x00, 0x04, 0x00, 0x05, 0x00, 0x06, 0x00, 0x07, 0x00, 0x08, 0x00, 0x09],
         [0x78, 0x56, 0x34, 0x12, 0x34, 0x12, 0x78, 0x56, 0x90, 0xAB, 0xCD, 0xDE, 0xEF, 0xAA, 0xBB, 0xCC],
+        [0x12, 0x34, 0x56, 0x78, 0x12, 0x34, 0x56, 0x78, 0x90, 0xAB, 0xCD, 0xDE, 0xEF, 0xAA, 0xBB, 0xCC],
     ];
 
-    private HardwareIdentity(IReadOnlyList<string> hashes, IReadOnlyList<string> missingKinds) =>
-        (Hashes, MissingKinds) = (hashes, missingKinds);
+    private HardwareIdentity(IReadOnlyList<string> hashes, IReadOnlyList<string> readHashes,
+        IReadOnlyList<string> missingKinds) =>
+        (Hashes, ReadHashes, MissingKinds) = (hashes, readHashes, missingKinds);
 
-    /// <summary>The hashes in the order board, disk, os. Empty unless all three kinds have a value.</summary>
+    /// <summary>
+    /// The hashes in the order board, disk, os. Empty unless all three kinds have a value: these are what is sent,
+    /// and the server is never called with fewer than three.
+    /// </summary>
     public IReadOnlyList<string> Hashes { get; }
+
+    /// <summary>
+    /// The hashes of the kinds that have a value, in the order board, disk, os. For the comparison with a held
+    /// licence on this PC only: most of the registered hashes can still be there when one kind has no value.
+    /// </summary>
+    public IReadOnlyList<string> ReadHashes { get; }
 
     /// <summary>
     /// The kinds with no usable value. When there is one, the server must not be called: it refuses fewer than
@@ -80,10 +99,10 @@ public sealed class HardwareIdentity
     {
         var values = Values(reads);
         var missing = Missing(values);
-        if (missing.Count > 0) return new([], missing);
-        var hashes = new List<string>();
-        foreach (var (kind, value) in values) hashes.Add(Hash(hardwareSalt, kind, value!));
-        return new(hashes, missing);
+        var read = new List<string>();
+        foreach (var (kind, value) in values)
+            if (value is not null) read.Add(Hash(hardwareSalt, kind, value));
+        return new(missing.Count > 0 ? [] : read, read, missing);
     }
 
     private static List<string> Missing((string Kind, string? Value)[] values)
@@ -110,7 +129,10 @@ public sealed class HardwareIdentity
 
     private static string? BoardValue(HardwareReads reads)
     {
-        ReadSmbios(reads.SmbiosTable, out string? serial, out string? uuid);
+        // A read that failed is not a PC without a serial: the network address in its place would be another board
+        // value for the same PC on that start, and at a registration it would be kept for ever.
+        if (reads.SmbiosTable is not { Length: >= SmbiosHeader } table) return null;
+        ReadSmbios(table, out string? serial, out string? uuid);
         serial = UsableSerial(serial);
         // A default serial that is on no list is still told apart by a real UUID, so both go into one value.
         if (serial is not null || uuid is not null) return "serial:" + serial + "|uuid:" + uuid;
@@ -119,8 +141,9 @@ public sealed class HardwareIdentity
 
     private static string? DiskValue(string? serial)
     {
-        string? value = serial?.Trim(' ', '\0').ToUpperInvariant();
-        return string.IsNullOrEmpty(value) || IsOneCharacter(value) ? null : value;
+        if (serial is null) return null;
+        string value = UpperAscii(serial.Trim(' ', '\0'));
+        return value.Length == 0 || IsOneCharacter(value) ? null : value;
     }
 
     private static string? OsValue(string? machineGuid) =>
@@ -130,12 +153,11 @@ public sealed class HardwareIdentity
     /// The serial text of the first type 2 structure and the UUID of the first type 1. A structure that does not
     /// fit in the buffer ends the walk; what was read before it counts.
     /// </summary>
-    private static void ReadSmbios(byte[]? raw, out string? serial, out string? uuid)
+    private static void ReadSmbios(byte[] raw, out string? serial, out string? uuid)
     {
         serial = uuid = null;
-        if (raw is null || raw.Length < 8) return;
         uint declared = BinaryPrimitives.ReadUInt32LittleEndian(raw.AsSpan(4));
-        var table = raw.AsSpan(8, (int)Math.Min(declared, (uint)(raw.Length - 8)));
+        var table = raw.AsSpan(SmbiosHeader, (int)Math.Min(declared, (uint)(raw.Length - SmbiosHeader)));
         bool boardSeen = false, systemSeen = false;
         int at = 0;
         while (at + 4 <= table.Length)
@@ -178,7 +200,7 @@ public sealed class HardwareIdentity
     private static string? UsableSerial(string? raw)
     {
         if (raw is null) return null;
-        string serial = raw.Trim(' ', '\0').ToUpperInvariant();
+        string serial = UpperAscii(raw.Trim(' ', '\0'));
         if (serial.Length < 4 || IsOneCharacter(serial)) return null;
         foreach (string part in RefusedSerialParts)
             if (serial.Contains(part, StringComparison.OrdinalIgnoreCase)) return null;
@@ -210,4 +232,13 @@ public sealed class HardwareIdentity
     }
 
     private static bool IsOneCharacter(string text) => text.AsSpan().IndexOfAnyExcept(text[0]) < 0;
+
+    // Only a to z. What ToUpperInvariant does with other letters depends on the globalization mode .NET runs in
+    // (ICU or NLS: U+00B5 differs), and one PC must give one value under both.
+    private static string UpperAscii(string text) =>
+        string.Create(text.Length, text, static (upper, source) =>
+        {
+            for (int at = 0; at < source.Length; at++)
+                upper[at] = source[at] is >= 'a' and <= 'z' ? (char)(source[at] - ('a' - 'A')) : source[at];
+        });
 }

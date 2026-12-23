@@ -24,7 +24,10 @@ public enum LicenceCheckKind
     NotRegistered,
     /// <summary>The kept licence is of other hardware (a file copied from another PC).</summary>
     NotThisPc,
-    /// <summary>A hardware value could not be read; nothing was sent to the server.</summary>
+    /// <summary>
+    /// Two or more hardware values could not be read, or one on a PC that is not registered; nothing was sent to
+    /// the server.
+    /// </summary>
     HardwareUnreadable,
 }
 
@@ -39,7 +42,10 @@ public sealed record LicenceCheckResult(LicenceCheckKind Kind)
 
     public bool ClockSetBack { get; init; }
 
-    /// <summary>The server gave an answer that was used: a licence that was accepted, or a refusal.</summary>
+    /// <summary>
+    /// The server gave an answer that was used: a licence that was accepted, or a refusal. An accepted licence
+    /// tells the time only when it is newer than every licence this PC has had; else the PC clock is still asked.
+    /// </summary>
     public bool ServerAnswered { get; init; }
 
     /// <summary>The server's error code of a refusal. A refusal alone never locks: the kept licence runs on.</summary>
@@ -51,7 +57,10 @@ public sealed record LicenceCheckResult(LicenceCheckKind Kind)
     /// <summary>The state file could not be written: the next start will not know what this one learned.</summary>
     public bool StoreNotWritten { get; init; }
 
-    /// <summary>For HardwareUnreadable: the kinds (board, disk, os) with no value.</summary>
+    /// <summary>
+    /// The kinds (board, disk, os) with no value. With exactly one on a registered PC the kind is the state of the
+    /// held licence, judged by the two values that were read, and the server was not asked.
+    /// </summary>
     public IReadOnlyList<string> UnreadableKinds { get; init; } = [];
 }
 
@@ -81,53 +90,83 @@ public sealed class LicenceCheck
     /// <summary>
     /// At a start: asks for a new licence (one call under the time limit), then gives the state of the licence
     /// that is then held. Without an answer the held licence runs by the time rules of <see cref="LicenceState"/>.
+    /// The latest time this PC reached is moved forward in the state file (one write, when something changed).
     /// </summary>
     public async Task<LicenceCheckResult> RunAsync(HardwareReads? hardware, CancellationToken cancellation = default)
     {
         var state = _store.Read();
         var unreadable = HardwareIdentity.MissingKindsOf(hardware);
-        if (unreadable.Count > 0) return new(LicenceCheckKind.HardwareUnreadable) { UnreadableKinds = unreadable };
+        // A registration needs all three values. A registered PC with one value gone is still known by the other two.
+        if (unreadable.Count > (state is null ? 0 : 1))
+            return new(LicenceCheckKind.HardwareUnreadable) { UnreadableKinds = unreadable };
         if (state is null) return new(LicenceCheckKind.NotRegistered);
-        var hashes = HardwareIdentity.From(hardware, state.HardwareSalt).Hashes;
-
-        var renewal = await _accounts
-            .RenewAsync(state.DeviceId, state.DeviceToken, hashes, _options.TimeLimit, cancellation)
-            .ConfigureAwait(false);
-        var result = new LicenceCheckResult(LicenceCheckKind.NotRegistered)
-        {
-            ServerAnswered = renewal.Outcome != AccountsOutcome.NoAnswer,
-            RefusalCode = renewal.ErrorCode,
-        };
-
-        if (renewal.Ok)
-        {
-            // Only the licence is signed; the answer's own server_time and expires_at are not used.
-            var renewed = LicenceToken.Verify(renewal.Value.Licence, _options.PublicKeys);
-            if (renewed.Ok && renewed.Licence.Device == state.DeviceId
-                && SameMachine.Check(renewed.Licence.Hardware, hashes)
-                && renewed.Licence.IssuedAt >= state.LastServerTime)
-            {
-                long serverTime = renewed.Licence.IssuedAt;
-                bool written = _store.Write(state with
-                {
-                    Licence = renewal.Value.Licence,
-                    LastServerTime = serverTime,
-                    LatestTime = serverTime,
-                });
-                // The server just told the time, so the PC clock is not asked.
-                return Stated(result with { StoreNotWritten = !written }, renewed.Licence,
-                    LicenceState.At(renewed.Licence.ExpiresAt, serverTime, serverTime, serverTime, serverTime));
-            }
-            // An answer that cannot be trusted is no answer: the held licence decides.
-            result = result with { ServerAnswered = false, AnswerRejected = true };
-        }
+        var identity = HardwareIdentity.From(hardware, state.HardwareSalt);
+        var hashes = identity.ReadHashes;
+        long pcClock = PcClock();
+        var result = new LicenceCheckResult(LicenceCheckKind.NotRegistered) { UnreadableKinds = unreadable };
 
         var held = LicenceToken.Verify(state.Licence, _options.PublicKeys);
         // A kept licence that is not the server's, or not of the kept device, is no licence.
-        if (!held.Ok || held.Licence.Device != state.DeviceId) return result;
-        if (!SameMachine.Check(held.Licence.Hardware, hashes)) return result with { Kind = LicenceCheckKind.NotThisPc };
-        return Stated(result, held.Licence, LicenceState.At(held.Licence.ExpiresAt, held.Licence.IssuedAt,
-            state.LastServerTime, state.LatestTime, _clock()));
+        var licence = held.Ok && held.Licence.Device == state.DeviceId ? held.Licence : null;
+        var kept = state;
+        long? serverTime = null;
+
+        // The server refuses fewer than three hashes, so with a value unreadable it is not asked.
+        if (identity.Ok)
+        {
+            var renewal = await _accounts
+                .RenewAsync(state.DeviceId, state.DeviceToken, identity.Hashes, _options.TimeLimit, cancellation)
+                .ConfigureAwait(false);
+            result = result with
+            {
+                ServerAnswered = renewal.Outcome != AccountsOutcome.NoAnswer,
+                RefusalCode = renewal.ErrorCode,
+            };
+            if (renewal.Ok)
+            {
+                // Only the licence is signed; the answer's own server_time and expires_at are not used.
+                var renewed = LicenceToken.Verify(renewal.Value.Licence, _options.PublicKeys);
+                // An older licence than the held one is never taken, whatever the plain numbers of the file say.
+                if (renewed.Ok && renewed.Licence.Device == state.DeviceId
+                    && SameMachine.Check(renewed.Licence.Hardware, hashes)
+                    && (licence is null || renewed.Licence.IssuedAt >= licence.IssuedAt))
+                {
+                    // A signature does not show that an answer is new: another server on this address can give back
+                    // the held licence, or one recorded earlier. So an answer tells the time only when it was issued
+                    // later than everything this PC has kept; else the PC clock and the kept times decide below.
+                    // Not stopped: a recorded later answer together with an older copy of the state file. That
+                    // needs a value from the PC that the server signs into the licence (a change of the contract,
+                    // the operator's decision).
+                    if (renewed.Licence.IssuedAt > Math.Max(state.LastServerTime, licence?.IssuedAt ?? long.MinValue))
+                    {
+                        serverTime = renewed.Licence.IssuedAt;
+                        kept = kept with { LastServerTime = renewed.Licence.IssuedAt };
+                    }
+                    kept = kept with { Licence = renewal.Value.Licence };
+                    licence = renewed.Licence;
+                }
+                // An answer that cannot be trusted is no answer: the held licence decides.
+                else result = result with { ServerAnswered = false, AnswerRejected = true };
+            }
+        }
+
+        if (licence is not null)
+        {
+            // The server just told the time, so the PC clock and the kept times are not asked.
+            if (serverTime is { } told)
+                result = Stated(result, licence, LicenceState.At(licence.ExpiresAt, told, told, told, told));
+            else if (!SameMachine.Check(licence.Hardware, hashes))
+                result = result with { Kind = LicenceCheckKind.NotThisPc };
+            else
+                result = Stated(result, licence, LicenceState.At(licence.ExpiresAt, licence.IssuedAt,
+                    state.LastServerTime, state.LatestTime, pcClock));
+        }
+
+        // After the state is decided, so that a wrong PC clock of this start does not count against an answer that
+        // told the time. The latest time is never made smaller: a clock set back at a later start is judged by it.
+        kept = kept with { LatestTime = Math.Max(Math.Max(state.LatestTime, pcClock), serverTime ?? long.MinValue) };
+        if (kept != state && !_store.Write(kept)) result = result with { StoreNotWritten = true };
+        return result;
     }
 
     /// <summary>
@@ -158,10 +197,28 @@ public sealed class LicenceCheck
             return new(LicenceCheckKind.NotRegistered) { AnswerRejected = true };
 
         long serverTime = licence.Licence.IssuedAt;
-        bool written = _store.Write(new(device.DeviceId, device.DeviceToken, device.Licence, salt, serverTime, serverTime));
+        // The latest time of a PC that registers again is not made smaller, as in RunAsync.
+        long latest = _store.Read() is { } before && before.DeviceId == device.DeviceId
+            ? Math.Max(before.LatestTime, serverTime)
+            : serverTime;
+        bool written = _store.Write(new(device.DeviceId, device.DeviceToken, device.Licence, salt, serverTime, latest));
         return Stated(new(LicenceCheckKind.NotRegistered) { ServerAnswered = true, StoreNotWritten = !written },
             licence.Licence,
             LicenceState.At(licence.Licence.ExpiresAt, serverTime, serverTime, serverTime, serverTime));
+    }
+
+    /// <summary>The PC clock in Unix seconds. A clock that cannot be asked counts as one far in the past.</summary>
+    private long PcClock()
+    {
+        try
+        {
+            return _clock().ToUnixTimeSeconds();
+        }
+        // The clock is the caller's function, and no exception may leave the two calls.
+        catch (Exception)
+        {
+            return long.MinValue;
+        }
     }
 
     private static LicenceCheckResult NotRegistered(AccountsOutcome outcome, string? code) =>

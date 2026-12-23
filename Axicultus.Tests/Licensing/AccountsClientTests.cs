@@ -22,6 +22,7 @@ public sealed class AccountsClientTests : IAsyncLifetime
     private const string RegisterBody =
         """{"device_id":"0196f1c8-0000-7000-8000-000000000002","device_token":"device-token-1","licence":"payload.signature","server_time":1800000000,"expires_at":1801814400}""";
     private const string RenewBody = """{"licence":"payload.signature","server_time":1800000000,"expires_at":1801814400}""";
+    private const string DeviceId = "0196f1c8-0000-7000-8000-000000000002";
 
     private readonly HttpClient _http = new();
     private StandInServer _server = null!;
@@ -107,40 +108,121 @@ public sealed class AccountsClientTests : IAsyncLifetime
     {
         Answers(200, RenewBody);
 
-        var result = await _client.RenewAsync("0196f1c8-0000-7000-8000-000000000002", "device-token-1", Hardware, Limit);
+        var result = await _client.RenewAsync(DeviceId, "device-token-1", Hardware, Limit);
 
         result.Outcome.Should().Be(AccountsOutcome.Success);
         result.Value.Should().Be(new LicenceRenewed("payload.signature", 1_800_000_000, 1_801_814_400));
 
         var seen = _server.Requests.Should().ContainSingle().Subject;
         seen.Method.Should().Be("POST");
-        seen.Path.Should().Be("/v1/devices/0196f1c8-0000-7000-8000-000000000002/licence");
+        seen.Path.Should().Be($"/v1/devices/{DeviceId}/licence");
         seen.Authorization.Should().Be("Bearer device-token-1");
         var body = JsonNode.Parse(seen.Body)!.AsObject();
         body.Select(field => field.Key).Should().BeEquivalentTo("hardware");
         body["hardware"]!.AsArray().Select(hash => (string)hash!).Should().Equal(Hardware);
     }
 
-    [Fact]
-    public async Task ADeviceIdCannotChangeTheAddress()
-    {
-        Answers(404, Error("not_found"));
-
-        await _client.RenewAsync("../sessions?x=1#", "device-token-1", Hardware, Limit);
-
-        // The id is one escaped part of the path: its '/', '?' and '#' do not act as such.
-        _server.Requests.Single().Path.Should().StartWith("/v1/devices/..").And.EndWith("sessions?x=1#/licence");
-    }
-
-    [Fact]
-    public async Task ABaseAddressWithAPathKeepsItsPath()
+    [Theory]
+    [InlineData("..")] // would send to /base/v1/licence
+    [InlineData(".")] // would send to /base/v1/devices/licence
+    [InlineData("../sessions?x=1#")]
+    [InlineData("id")]
+    [InlineData("0196f1c8-0000-7000-8000-00000000000")] // one digit short
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task ADeviceIdThatIsNoUuidIsNotSent(string? deviceId)
     {
         Answers(200, RenewBody);
-        var client = new AccountsClient(_http, new Uri(_server.Address, "accounts/api"));
+        var client = new AccountsClient(_http, new Uri(_server.Address, "base/"));
 
-        (await client.RenewAsync("id", "token", Hardware, Limit)).Ok.Should().BeTrue();
+        var result = await client.RenewAsync(deviceId!, "device-token-1", Hardware, Limit);
 
-        _server.Requests.Single().Path.Should().Be("/accounts/api/v1/devices/id/licence");
+        result.Should().Be(new AccountsResult<LicenceRenewed>(AccountsOutcome.NoAnswer, null, null, 0));
+        _server.Requests.Should().BeEmpty("the id comes from a plain file and must not choose the address");
+    }
+
+    [Theory]
+    [InlineData("0196F1C8-0000-7000-8000-000000000002")]
+    [InlineData("{0196f1c8-0000-7000-8000-000000000002}")]
+    [InlineData("0196f1c8000070008000000000000002")]
+    public async Task ADeviceIdIsSentInTheOneFormOfTheService(string deviceId)
+    {
+        Answers(200, RenewBody);
+
+        (await _client.RenewAsync(deviceId, "device-token-1", Hardware, Limit)).Ok.Should().BeTrue();
+
+        _server.Requests.Single().Path.Should().Be($"/v1/devices/{DeviceId}/licence");
+    }
+
+    [Theory]
+    [InlineData("accounts/api")]
+    [InlineData("accounts/api/")]
+    [InlineData("accounts/api?x=1")] // the query would take the place of "api"
+    [InlineData("accounts/api#part")]
+    [InlineData("accounts/api/?x=1#part")]
+    public async Task ABaseAddressWithAPathKeepsItsPath(string path)
+    {
+        Answers(200, RenewBody);
+        var client = new AccountsClient(_http, new Uri(_server.Address, path));
+
+        (await client.RenewAsync(DeviceId, "token", Hardware, Limit)).Ok.Should().BeTrue();
+
+        _server.Requests.Single().Path.Should().Be($"/accounts/api/v1/devices/{DeviceId}/licence");
+    }
+
+    // ---- where nothing is sent ----
+
+    /// <summary>Counts what would leave the PC; nothing does.</summary>
+    private sealed class NoNetwork : HttpMessageHandler
+    {
+        public int Requests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
+        {
+            Requests++;
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(request.RequestUri!.AbsolutePath.EndsWith("/licence") ? RenewBody : SignInBody),
+            });
+        }
+    }
+
+    [Theory]
+    [InlineData("http://accounts.example.org/")]
+    [InlineData("http://192.0.2.1:8080/accounts/")]
+    [InlineData("ftp://accounts.example.org/")]
+    public async Task NothingIsSentToAnAddressThatIsNotHttpsAndNotThisPc(string address)
+    {
+        var network = new NoNetwork();
+        using var http = new HttpClient(network);
+        var client = new AccountsClient(http, new Uri(address));
+
+        // The password and the tokens would travel as plain text.
+        var signIn = await client.SignInAsync("booth@example.org", "a long password", Limit);
+        var register = await client.RegisterAsync("session-token-1", "PC", Hardware, Limit);
+        var renew = await client.RenewAsync(DeviceId, "device-token-1", Hardware, Limit);
+
+        signIn.Should().Be(new AccountsResult<SignedIn>(AccountsOutcome.NoAnswer, null, null, 0));
+        register.Should().Be(new AccountsResult<DeviceRegistered>(AccountsOutcome.NoAnswer, null, null, 0));
+        renew.Should().Be(new AccountsResult<LicenceRenewed>(AccountsOutcome.NoAnswer, null, null, 0));
+        network.Requests.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("https://accounts.example.org/")]
+    [InlineData("http://127.0.0.1:8080/")]
+    [InlineData("http://localhost/")]
+    [InlineData("http://[::1]/")]
+    public async Task AnHttpsAddressAndThisPcItselfAreSentTo(string address)
+    {
+        var network = new NoNetwork();
+        using var http = new HttpClient(network);
+        var client = new AccountsClient(http, new Uri(address));
+
+        (await client.SignInAsync("booth@example.org", "a long password", Limit)).Ok.Should().BeTrue();
+        (await client.RenewAsync(DeviceId, "device-token-1", Hardware, Limit)).Ok.Should().BeTrue();
+
+        network.Requests.Should().Be(2);
     }
 
     // ---- the refusals ----
@@ -203,7 +285,7 @@ public sealed class AccountsClientTests : IAsyncLifetime
     {
         Answers(status, Error(code));
 
-        var result = await _client.RenewAsync("id", "device-token-1", Hardware, Limit);
+        var result = await _client.RenewAsync(DeviceId, "device-token-1", Hardware, Limit);
 
         result.Should().Be(new AccountsResult<LicenceRenewed>(AccountsOutcome.Refused, null, code, status));
     }
@@ -213,7 +295,7 @@ public sealed class AccountsClientTests : IAsyncLifetime
     {
         Answers(409, Error("a_code_of_next_year_2"));
 
-        var result = await _client.RenewAsync("id", "device-token-1", Hardware, Limit);
+        var result = await _client.RenewAsync(DeviceId, "device-token-1", Hardware, Limit);
 
         result.Outcome.Should().Be(AccountsOutcome.Refused);
         result.ErrorCode.Should().Be("a_code_of_next_year_2");
@@ -229,13 +311,32 @@ public sealed class AccountsClientTests : IAsyncLifetime
 
         var signIn = await _client.SignInAsync("booth@example.org", "a long password", TimeSpan.FromMilliseconds(300));
         var register = await _client.RegisterAsync("session-token-1", "PC", Hardware, TimeSpan.FromMilliseconds(300));
-        var renew = await _client.RenewAsync("id", "device-token-1", Hardware, TimeSpan.FromMilliseconds(300));
+        var renew = await _client.RenewAsync(DeviceId, "device-token-1", Hardware, TimeSpan.FromMilliseconds(300));
 
         watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(8), "each call gives up at its limit");
         signIn.Should().Be(new AccountsResult<SignedIn>(AccountsOutcome.NoAnswer, null, null, 0));
         register.Should().Be(new AccountsResult<DeviceRegistered>(AccountsOutcome.NoAnswer, null, null, 0));
         renew.Should().Be(new AccountsResult<LicenceRenewed>(AccountsOutcome.NoAnswer, null, null, 0));
         _server.Requests.Should().HaveCount(3, "the requests arrived; the answers did not");
+    }
+
+    [Fact]
+    public async Task AServerThatSendsItsHeadersAndThenNothingIsNoAnswerWithinTheLimit()
+    {
+        _server.Answer = seen => new StandInServer.Reply(200, seen.Path == "/v1/sessions" ? SignInBody : RenewBody,
+            HangAfterHead: true);
+        // Were the reading of the body outside the limit, the calls would end with this and not at their limit.
+        using var backstop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var watch = Stopwatch.StartNew();
+
+        var signIn = await _client.SignInAsync("booth@example.org", "a long password", TimeSpan.FromMilliseconds(300), backstop.Token);
+        var renew = await _client.RenewAsync(DeviceId, "device-token-1", Hardware, TimeSpan.FromMilliseconds(300), backstop.Token);
+
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(8), "the limit covers the reading of the body");
+        // The status had come; the answer had not.
+        signIn.Should().Be(new AccountsResult<SignedIn>(AccountsOutcome.NoAnswer, null, null, 200));
+        renew.Should().Be(new AccountsResult<LicenceRenewed>(AccountsOutcome.NoAnswer, null, null, 200));
+        _server.Requests.Should().HaveCount(2);
     }
 
     [Fact]
@@ -246,7 +347,7 @@ public sealed class AccountsClientTests : IAsyncLifetime
         (await client.SignInAsync("booth@example.org", "a long password", Limit))
             .Should().Be(new AccountsResult<SignedIn>(AccountsOutcome.NoAnswer, null, null, 0));
         (await client.RegisterAsync("session-token-1", "PC", Hardware, Limit)).Outcome.Should().Be(AccountsOutcome.NoAnswer);
-        (await client.RenewAsync("id", "device-token-1", Hardware, Limit)).Outcome.Should().Be(AccountsOutcome.NoAnswer);
+        (await client.RenewAsync(DeviceId, "device-token-1", Hardware, Limit)).Outcome.Should().Be(AccountsOutcome.NoAnswer);
     }
 
     [Fact]
@@ -256,7 +357,7 @@ public sealed class AccountsClientTests : IAsyncLifetime
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
 
-        var result = await _client.RenewAsync("id", "device-token-1", Hardware, Limit, cancelled.Token);
+        var result = await _client.RenewAsync(DeviceId, "device-token-1", Hardware, Limit, cancelled.Token);
 
         result.Outcome.Should().Be(AccountsOutcome.NoAnswer);
     }
@@ -283,7 +384,7 @@ public sealed class AccountsClientTests : IAsyncLifetime
     {
         Answers(status, body);
 
-        var result = await _client.RenewAsync("id", "device-token-1", Hardware, Limit);
+        var result = await _client.RenewAsync(DeviceId, "device-token-1", Hardware, Limit);
 
         result.Should().Be(new AccountsResult<LicenceRenewed>(AccountsOutcome.NoAnswer, null, null, status));
     }
@@ -338,7 +439,7 @@ public sealed class AccountsClientTests : IAsyncLifetime
         Answers(200, """{"licence":"payload.signature","server_time":1800000000,"expires_at":1801814400,"filler":" """
             + new string('x', 200_000) + "\"}");
 
-        var result = await _client.RenewAsync("id", "device-token-1", Hardware, Limit);
+        var result = await _client.RenewAsync(DeviceId, "device-token-1", Hardware, Limit);
 
         result.Outcome.Should().Be(AccountsOutcome.NoAnswer);
     }
@@ -346,7 +447,7 @@ public sealed class AccountsClientTests : IAsyncLifetime
     [Fact]
     public async Task ATokenThatCannotBeAHeaderIsNoAnswerAndNothingIsSent()
     {
-        var result = await _client.RenewAsync("id", "two\r\nlines", Hardware, Limit);
+        var result = await _client.RenewAsync(DeviceId, "two\r\nlines", Hardware, Limit);
 
         result.Should().Be(new AccountsResult<LicenceRenewed>(AccountsOutcome.NoAnswer, null, null, 0));
         _server.Requests.Should().BeEmpty();

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
 
 namespace Axicultus.Licensing;
 
@@ -34,31 +35,60 @@ public sealed class LicenceStore
     public const string FileName = "licence-state.json";
     public const int FormatVersion = 1;
 
-    private readonly string _path;
+    // The other app, or a scanner, holds the file for a moment only. Without these tries a start at that moment
+    // would find "no state" and ask the member to register again, and a renewal would not be kept.
+    private const int Tries = 5;
+    private static readonly TimeSpan BetweenTries = TimeSpan.FromMilliseconds(20);
 
-    public LicenceStore(string folder)
+    private readonly string _path;
+    private readonly Action<TimeSpan> _wait;
+
+    /// <param name="wait">How the time between two tries at a held file is spent; the tests give their own.</param>
+    public LicenceStore(string folder, Action<TimeSpan>? wait = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
         _path = Path.Combine(folder, FileName);
+        _wait = wait ?? Thread.Sleep;
     }
 
-    /// <summary>The kept state. Null when the file is missing, unreadable or not in this format.</summary>
+    /// <summary>
+    /// The kept state. Null when the file is missing or not in this format, and when it still cannot be opened
+    /// after a few tries.
+    /// </summary>
     public LicenceStoreState? Read()
     {
-        try
+        for (int attempt = 1; ; attempt++)
         {
-            var file = JsonSerializer.Deserialize<FileContent>(File.ReadAllBytes(_path));
-            if (file is not { Version: FormatVersion }) return null;
-            if (string.IsNullOrWhiteSpace(file.DeviceId) || string.IsNullOrWhiteSpace(file.DeviceToken)
-                || string.IsNullOrWhiteSpace(file.Licence) || string.IsNullOrEmpty(file.HardwareSalt))
+            try
+            {
+                byte[] content;
+                // Shared for everything, so that this read does not stand in the way of the other app's write.
+                using (var stream = new FileStream(_path, FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete))
+                {
+                    if (stream.Length > Array.MaxLength) return null; // no state file is that long
+                    content = new byte[stream.Length];
+                    stream.ReadExactly(content);
+                }
+                var file = JsonSerializer.Deserialize<FileContent>(content);
+                if (file is not { Version: FormatVersion }) return null;
+                if (string.IsNullOrWhiteSpace(file.DeviceId) || string.IsNullOrWhiteSpace(file.DeviceToken)
+                    || string.IsNullOrWhiteSpace(file.Licence) || string.IsNullOrEmpty(file.HardwareSalt))
+                    return null;
+                return new(file.DeviceId, file.DeviceToken, file.Licence, file.HardwareSalt, file.LastServerTime,
+                    file.LatestTime);
+            }
+            // Waiting does not change these.
+            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or JsonException
+                or NotSupportedException or ArgumentException)
+            {
                 return null;
-            return new(file.DeviceId, file.DeviceToken, file.Licence, file.HardwareSalt, file.LastServerTime,
-                file.LatestTime);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException
-            or NotSupportedException or ArgumentException)
-        {
-            return null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == Tries) return null;
+                _wait(BetweenTries);
+            }
         }
     }
 
@@ -88,8 +118,19 @@ public sealed class LicenceStore
                 stream.Write(json);
                 stream.Flush(flushToDisk: true);
             }
-            File.Move(temp, _path, overwrite: true);
-            return true;
+            // Windows refuses the move while any program has the old file open, whatever sharing it asked for.
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    File.Move(temp, _path, overwrite: true);
+                    return true;
+                }
+                catch (Exception e) when (e is (IOException or UnauthorizedAccessException) && attempt < Tries)
+                {
+                    _wait(BetweenTries);
+                }
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException
             or ArgumentException)

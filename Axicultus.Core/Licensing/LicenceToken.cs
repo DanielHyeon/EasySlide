@@ -56,6 +56,9 @@ public static class LicenceToken
         // As the server reads it: null is no text, and a field written twice is an error.
         RespectNullableAnnotations = true,
         AllowDuplicateProperties = false,
+        // The server reads past an unknown field however deep it is nested; the default of 64 would refuse a
+        // licence of a later server that the server itself accepts.
+        MaxDepth = 1024,
     };
 
     /// <summary>Verifies with one public key (base64url of the 65 bytes 0x04||X||Y). The key id is not compared.</summary>
@@ -122,8 +125,8 @@ public static class LicenceToken
     {
         try
         {
-            byte[] point = Base64Url.DecodeFromChars(text?.Trim());
-            if (point.Length != 65 || point[0] != 4) return null;
+            // The server trims the key text and then decodes it as strictly as a token part.
+            if (Decode(text?.Trim()) is not { Length: 65 } point || point[0] != 4) return null;
             return ECDsa.Create(new ECParameters
             {
                 Curve = ECCurve.NamedCurves.nistP256,

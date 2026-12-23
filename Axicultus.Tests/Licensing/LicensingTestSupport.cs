@@ -23,7 +23,8 @@ internal sealed class StandInServer : IAsyncDisposable
     public sealed record Seen(string Method, string Path, string? Authorization, string? ContentType, string Body);
 
     /// <param name="Hang">Gives no answer until the caller gives up.</param>
-    public readonly record struct Reply(int Status, string Body, bool Hang = false);
+    /// <param name="HangAfterHead">Sends the status and the headers, then no body until the caller gives up.</param>
+    public readonly record struct Reply(int Status, string Body, bool Hang = false, bool HangAfterHead = false);
 
     private readonly WebApplication _app;
 
@@ -54,6 +55,13 @@ internal sealed class StandInServer : IAsyncDisposable
             if (reply.Hang) await Task.Delay(Timeout.Infinite, context.RequestAborted);
             context.Response.StatusCode = reply.Status;
             context.Response.ContentType = "application/json";
+            if (reply.HangAfterHead)
+            {
+                // No length is named, so the caller has a response and waits for the first piece of its body.
+                await context.Response.StartAsync();
+                await context.Response.Body.FlushAsync();
+                await Task.Delay(Timeout.Infinite, context.RequestAborted);
+            }
             await context.Response.WriteAsync(reply.Body);
         });
         await server._app.StartAsync();

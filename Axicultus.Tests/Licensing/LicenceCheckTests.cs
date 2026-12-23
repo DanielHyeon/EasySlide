@@ -27,7 +27,7 @@ public sealed class LicenceCheckTests : IAsyncLifetime
     private const string SessionToken = "session-token-1";
     private const string Password = "a long password of a member";
 
-    private const string RawSerial = "mb-1234567890";
+    private const string RawSerial = "zk-48217-b06";
     private const string RawDisk = "s6abc123def4567";
     private const string RawGuid = "6f9619ff-8b86-d011-b42d-00c04fc964ff";
     private const string RawUuidHex = "00112233445566778899AABBCCDDEEFF";
@@ -141,17 +141,18 @@ public sealed class LicenceCheckTests : IAsyncLifetime
     public async Task UnreadableHardwareSendsNothing()
     {
         Keeps();
-        RenewalGives(LicenceOf(Issued, Expires));
+        RenewalGives(LicenceOf(Issued + Day, Expires + Day));
 
         var noDisk = await Check().RunAsync(Reads(disk: null));
         var noGuid = await Check().RunAsync(Reads(guid: "not a guid"));
+        var two = await Check().RunAsync(Reads(disk: null, guid: null));
         var nothing = await Check().RunAsync(null);
         var register = await Check().RegisterAsync(Reads(disk: "0000000000"), "booth@example.org", Password, "Booth PC");
 
-        noDisk.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.HardwareUnreadable) { UnreadableKinds = ["disk"] });
-        noGuid.Kind.Should().Be(LicenceCheckKind.HardwareUnreadable);
+        noDisk.UnreadableKinds.Should().Equal("disk");
         noGuid.UnreadableKinds.Should().Equal("os");
-        nothing.UnreadableKinds.Should().Equal("board", "disk", "os");
+        two.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.HardwareUnreadable) { UnreadableKinds = ["disk", "os"] });
+        nothing.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.HardwareUnreadable) { UnreadableKinds = ["board", "disk", "os"] });
         register.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.HardwareUnreadable) { UnreadableKinds = ["disk"] });
         _server.Requests.Should().BeEmpty("fewer than three values are never sent, and no stand-in value is made");
     }
@@ -161,7 +162,61 @@ public sealed class LicenceCheckTests : IAsyncLifetime
     {
         var result = await Check().RunAsync(Reads(disk: null));
 
-        result.Kind.Should().Be(LicenceCheckKind.HardwareUnreadable);
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.HardwareUnreadable) { UnreadableKinds = ["disk"] });
+        _server.Requests.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("disk", 5 * Day, LicenceCheckKind.Valid, 16)]
+    [InlineData("os", 5 * Day, LicenceCheckKind.Valid, 16)]
+    [InlineData("board", 5 * Day, LicenceCheckKind.Valid, 16)]
+    [InlineData("disk", 15 * Day, LicenceCheckKind.Warning, 6)]
+    [InlineData("disk", 23 * Day, LicenceCheckKind.Grace, 5)]
+    [InlineData("disk", 28 * Day, LicenceCheckKind.Locked, 0)]
+    public async Task OneUnreadableValueOnARegisteredPcIsJudgedByTheHeldLicenceAndTheServerIsNotAsked(string kind,
+        long afterIssue, LicenceCheckKind state, int daysLeft)
+    {
+        Keeps();
+        // An answer that would be taken, were it asked for.
+        RenewalGives(LicenceOf(Issued + 30 * Day, Issued + 51 * Day));
+        _pcClock = Issued + afterIssue;
+        var reads = kind switch
+        {
+            "disk" => Reads(disk: null),
+            "os" => Reads(guid: ""),
+            _ => new HardwareReads { SmbiosTable = null, DiskSerial = RawDisk, MachineGuid = RawGuid },
+        };
+
+        var result = await Check().RunAsync(reads);
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(state)
+        {
+            DaysLeft = daysLeft, Plan = "standard", UnreadableKinds = [kind],
+        });
+        _server.Requests.Should().BeEmpty("the server refuses fewer than three values");
+    }
+
+    [Fact]
+    public async Task OneUnreadableValueDoesNotHideAStateFileOfAnotherPc()
+    {
+        // The two values that are read must both be the licence's: one of them is not.
+        Keeps(LicenceOf(Issued, Expires, [ThisPc[0], AnotherPc[1], AnotherPc[2]]));
+
+        var result = await Check().RunAsync(Reads(disk: null));
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.NotThisPc) { UnreadableKinds = ["disk"] });
+        _server.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task OneUnreadableValueAndAHeldLicenceThatIsNoLicenceIsNotRegistered()
+    {
+        Keeps("not-a-licence");
+
+        var result = await Check().RunAsync(Reads(guid: null));
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.NotRegistered) { UnreadableKinds = ["os"] });
+        _server.Requests.Should().BeEmpty();
     }
 
     // ---- registration ----
@@ -311,6 +366,35 @@ public sealed class LicenceCheckTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ARegistrationOfTheSameDeviceDoesNotMakeItsLatestTimeSmaller()
+    {
+        Keeps(latestTime: Issued + 100 * Day);
+        long serverTime = Issued + 3 * Day;
+        ServerRegisters(serverTime);
+
+        var result = await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
+
+        result.Kind.Should().Be(LicenceCheckKind.Valid, "the server told the time of this start");
+        var kept = _store.Read()!;
+        kept.DeviceToken.Should().Be("device-token-new");
+        kept.LastServerTime.Should().Be(serverTime);
+        kept.LatestTime.Should().Be(Issued + 100 * Day);
+    }
+
+    [Fact]
+    public async Task ARegistrationOverTheStateOfAnotherDeviceStartsItsTimesAnew()
+    {
+        _store.Write(new("0196f1c8-0000-7000-8000-00000000ffff", DeviceToken, LicenceOf(Issued, Expires), Salt,
+            Issued, Issued + 100 * Day)).Should().BeTrue();
+        long serverTime = Issued + 3 * Day;
+        ServerRegisters(serverTime);
+
+        await Check().RegisterAsync(Reads(), "booth@example.org", Password, "Booth PC");
+
+        _store.Read()!.LatestTime.Should().Be(serverTime);
+    }
+
+    [Fact]
     public async Task ARegistrationThatCannotBeWrittenSaysSo()
     {
         // A file stands where the state folder should be.
@@ -342,7 +426,7 @@ public sealed class LicenceCheckTests : IAsyncLifetime
         {
             DaysLeft = 21, Plan = "pro", ServerAnswered = true,
         });
-        _store.Read().Should().Be(before with { Licence = renewed, LastServerTime = serverTime, LatestTime = serverTime });
+        _store.Read().Should().Be(before with { Licence = renewed, LastServerTime = serverTime, LatestTime = serverTime + 40 });
 
         var seen = _server.Requests.Should().ContainSingle().Subject;
         seen.Path.Should().Be($"/v1/devices/{TestLicences.Device}/licence");
@@ -352,9 +436,9 @@ public sealed class LicenceCheckTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(-300 * Day)] // the PC clock was set back
-    [InlineData(400 * Day)] // the PC clock runs far ahead
-    public async Task WithAnAcceptedRenewalAWrongPcClockDoesNotCount(long clockError)
+    [InlineData(-300 * Day, 100 * Day)] // the PC clock was set back
+    [InlineData(400 * Day, 410 * Day)] // the PC clock runs far ahead
+    public async Task WithAnAcceptedRenewalAWrongPcClockDoesNotCount(long clockError, long latestAfterIssue)
     {
         // An earlier start with the wrong clock also left a latest time far ahead.
         Keeps(latestTime: Issued + 100 * Day);
@@ -364,10 +448,25 @@ public sealed class LicenceCheckTests : IAsyncLifetime
 
         var result = await Check().RunAsync(Reads());
 
+        // The state of this start is the server's time alone.
         result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid)
         {
             DaysLeft = 21, Plan = "standard", ServerAnswered = true,
         });
+        // The latest time is never made smaller: the later of what was kept, the PC clock and the server's time.
+        _store.Read()!.LatestTime.Should().Be(Issued + latestAfterIssue);
+    }
+
+    [Fact]
+    public async Task AnAcceptedRenewalMovesTheLatestTimeToTheServersTimeWhenThatIsTheLatest()
+    {
+        Keeps();
+        long serverTime = Issued + 10 * Day;
+        RenewalGives(LicenceOf(serverTime, serverTime + 21 * Day));
+        _pcClock = Issued - 300 * Day;
+
+        await Check().RunAsync(Reads());
+
         _store.Read()!.LatestTime.Should().Be(serverTime);
     }
 
@@ -401,15 +500,105 @@ public sealed class LicenceCheckTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ARenewalOfTheSameSecondIsAccepted()
+    public async Task ARenewalOfTheSameSecondIsKeptButDoesNotTellTheTime()
     {
-        Keeps();
-        RenewalGives(LicenceOf(Issued, Expires + 5));
+        var before = Keeps();
+        string renewed = LicenceOf(Issued, Expires + 5, plan: "pro");
+        RenewalGives(renewed);
+        _pcClock = Issued + 5 * Day;
 
         var result = await Check().RunAsync(Reads());
 
-        result.ServerAnswered.Should().BeTrue();
-        result.AnswerRejected.Should().BeFalse();
+        // Nothing shows that this answer is of now, so the PC clock is asked: 16 days and 5 seconds are left, not 21.
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid)
+        {
+            DaysLeft = 17, Plan = "pro", ServerAnswered = true,
+        });
+        _store.Read().Should().Be(before with { Licence = renewed, LatestTime = Issued + 5 * Day });
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(23)]
+    [InlineData(30)]
+    [InlineData(400)]
+    [InlineData(4000)]
+    public async Task AServerThatGivesBackTheHeldLicenceGivesTheSameStateAsNoAnswer(int daysAfterIssue)
+    {
+        // As a real last start left it; the latest time was counted on to a day before this start.
+        _pcClock = Issued + daysAfterIssue * Day;
+        var before = Keeps(latestTime: _pcClock - Day);
+        var offline = await Offline().RunAsync(Reads());
+        _store.Write(before).Should().BeTrue();
+
+        // Another server on the address, without a key: it answers with the text of the state file.
+        RenewalGives(before.Licence);
+        var replayed = await Check().RunAsync(Reads());
+        var again = await Check().RunAsync(Reads());
+
+        replayed.Should().BeEquivalentTo(offline with { ServerAnswered = true });
+        again.Should().BeEquivalentTo(replayed);
+        replayed.Kind.Should().Be(daysAfterIssue switch
+        {
+            10 => LicenceCheckKind.Valid,
+            23 => LicenceCheckKind.Grace,
+            _ => LicenceCheckKind.Locked,
+        });
+        replayed.DaysLeft.Should().Be(daysAfterIssue switch { 10 => 11, 23 => 5, _ => 0 });
+        _store.Read().Should().Be(before with { LatestTime = _pcClock }, "the latest time is not written back");
+    }
+
+    [Fact]
+    public async Task TheHeldLicenceGivenBackTellsNoTimeWhenTheKeptTimesWereMadeSmaller()
+    {
+        // The plain numbers of the file were set to 0; the signed issued_at of the held licence still counts.
+        var before = Keeps(lastServerTime: 0, latestTime: 0);
+        RenewalGives(before.Licence);
+        _pcClock = Issued + 30 * Day;
+
+        var result = await Check().RunAsync(Reads());
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Locked)
+        {
+            Plan = "standard", ServerAnswered = true,
+        });
+        _store.Read().Should().Be(before with { LatestTime = Issued + 30 * Day });
+    }
+
+    [Fact]
+    public async Task AnOlderLicenceThanTheHeldOneIsNeverTakenWhateverTheFileSays()
+    {
+        // The plain numbers of the file were set to 0, so that an older recorded licence looks new.
+        string held = LicenceOf(Issued + 10 * Day, Issued + 31 * Day);
+        Keeps(held, lastServerTime: 0, latestTime: 0);
+        RenewalGives(LicenceOf(Issued, Expires));
+        _pcClock = Issued + 100 * Day;
+
+        var result = await Check().RunAsync(Reads());
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Locked)
+        {
+            Plan = "standard", AnswerRejected = true,
+        });
+        _store.Read()!.Licence.Should().Be(held);
+    }
+
+    [Fact]
+    public async Task ANewerLicenceThatIsNotLaterThanTheLastServerTimeIsKeptAndJudgedByThePcClock()
+    {
+        // The file says a later licence was once held than the one that is in it.
+        var before = Keeps(lastServerTime: Issued + 2 * Day);
+        string renewed = LicenceOf(Issued + Day, Issued + 22 * Day);
+        RenewalGives(renewed);
+        _pcClock = Issued + 10 * Day;
+
+        var result = await Check().RunAsync(Reads());
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid)
+        {
+            DaysLeft = 12, Plan = "standard", ServerAnswered = true,
+        });
+        _store.Read().Should().Be(before with { Licence = renewed, LatestTime = Issued + 10 * Day });
     }
 
     [Theory]
@@ -417,12 +606,12 @@ public sealed class LicenceCheckTests : IAsyncLifetime
     [InlineData("unknown key id")]
     [InlineData("another device")]
     [InlineData("another pc")]
-    [InlineData("older than the last one")]
+    [InlineData("older than the held one")]
     [InlineData("a later format")]
     [InlineData("no licence")]
     public async Task ARenewalAnswerThatIsNotAcceptedLeavesTheHeldLicenceInUse(string what)
     {
-        var before = Keeps(lastServerTime: Issued + 2 * Day);
+        var before = Keeps(LicenceOf(Issued + 2 * Day, Expires), lastServerTime: Issued + 2 * Day);
         long serverTime = Issued + 10 * Day;
         RenewalGives(what switch
         {
@@ -430,7 +619,7 @@ public sealed class LicenceCheckTests : IAsyncLifetime
             "unknown key id" => LicenceOf(serverTime, serverTime + 400 * Day, keyId: "test-9"),
             "another device" => LicenceOf(serverTime, serverTime + 400 * Day, device: "0196f1c8-0000-7000-8000-00000000ffff"),
             "another pc" => LicenceOf(serverTime, serverTime + 400 * Day, [ThisPc[0], AnotherPc[1], AnotherPc[2]]),
-            "older than the last one" => LicenceOf(Issued + 2 * Day - 1, serverTime + 400 * Day),
+            "older than the held one" => LicenceOf(Issued + 2 * Day - 1, serverTime + 400 * Day),
             "a later format" => LicenceOf(serverTime, serverTime + 400 * Day, version: 2),
             _ => "not-a-licence",
         });
@@ -443,7 +632,7 @@ public sealed class LicenceCheckTests : IAsyncLifetime
         {
             DaysLeft = 11, Plan = "standard", AnswerRejected = true,
         });
-        _store.Read().Should().Be(before);
+        _store.Read().Should().Be(before with { LatestTime = serverTime });
     }
 
     [Theory]
@@ -471,7 +660,7 @@ public sealed class LicenceCheckTests : IAsyncLifetime
         {
             DaysLeft = 16, Plan = "standard", ServerAnswered = true, RefusalCode = code,
         });
-        _store.Read().Should().Be(before);
+        _store.Read().Should().Be(before with { LatestTime = Issued + 5 * Day });
     }
 
     [Theory]
@@ -512,7 +701,7 @@ public sealed class LicenceCheckTests : IAsyncLifetime
         var result = await Offline().RunAsync(Reads());
 
         result.Should().BeEquivalentTo(new LicenceCheckResult(kind) { DaysLeft = daysLeft, Plan = "standard" });
-        _store.Read().Should().Be(before);
+        _store.Read().Should().Be(before with { LatestTime = Issued + afterIssue });
     }
 
     [Fact]
@@ -529,8 +718,8 @@ public sealed class LicenceCheckTests : IAsyncLifetime
     [Fact]
     public async Task AnOfflineStartWithAClockSetBackCountsAsExpired()
     {
-        Keeps(LicenceOf(Issued, Expires), lastServerTime: Issued + 10 * Day);
-        _pcClock = Issued + 9 * Day; // inside the licence, but before the time of the last renewal
+        var before = Keeps(LicenceOf(Issued, Expires), lastServerTime: Issued + 10 * Day);
+        _pcClock = Issued + 9 * Day - 1; // inside the licence, but more than a day before the time of the last renewal
 
         var result = await Offline().RunAsync(Reads());
 
@@ -538,6 +727,87 @@ public sealed class LicenceCheckTests : IAsyncLifetime
         {
             DaysLeft = 7, Plan = "standard", ClockSetBack = true,
         });
+        _store.Read().Should().Be(before, "a clock behind the latest time moves nothing");
+    }
+
+    [Fact]
+    public async Task AnOfflineStartWithAClockADayBehindTheServersIsNotSetBack()
+    {
+        Keeps(LicenceOf(Issued, Expires), lastServerTime: Issued + 10 * Day);
+        _pcClock = Issued + 9 * Day; // a wrong time zone, or a start right after a renewal with a slow clock
+
+        var result = await Offline().RunAsync(Reads());
+
+        // The time used is still the last server time, so the margin gives no day.
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid) { DaysLeft = 11, Plan = "standard" });
+    }
+
+    [Fact]
+    public async Task AnOfflineStartKeepsItsClockAsTheLatestTimeAndALaterClockSetBackIsJudgedByIt()
+    {
+        var before = Keeps();
+        _pcClock = Expires + 2 * Day;
+        var late = await Offline().RunAsync(Reads());
+
+        late.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Grace) { DaysLeft = 5, Plan = "standard" });
+        _store.Read().Should().Be(before with { LatestTime = Expires + 2 * Day });
+
+        // The clock is put back to inside the licence, not before the last server time: no "set back" is seen.
+        _pcClock = Issued + Day;
+        var setBack = await Offline().RunAsync(Reads());
+        ServerRefuses(402, "subscription_ended");
+        var refused = await Check().RunAsync(Reads());
+
+        setBack.Should().BeEquivalentTo(late);
+        refused.Should().BeEquivalentTo(late with { ServerAnswered = true, RefusalCode = "subscription_ended" });
+        _store.Read().Should().Be(before with { LatestTime = Expires + 2 * Day });
+    }
+
+    [Fact]
+    public async Task ALatestTimeThatCannotBeWrittenIsSaid()
+    {
+        var before = Keeps();
+        _pcClock = Issued + 5 * Day;
+        LicenceCheckResult result;
+        // Another program holds the file open: Windows then refuses to put the new file in its place.
+        using (new FileStream(Path.Combine(_folder.Path, LicenceStore.FileName), FileMode.Open, FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete))
+            result = await Offline().RunAsync(Reads());
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Valid)
+        {
+            DaysLeft = 16, Plan = "standard", StoreNotWritten = true,
+        });
+        _store.Read().Should().Be(before);
+    }
+
+    [Fact]
+    public async Task AClockThatThrowsCountsAsAClockFarInThePast()
+    {
+        var before = Keeps();
+        var check = new LicenceCheck(
+            new LicenceCheckOptions(StandInServer.ClosedAddress(), TestLicences.Keys) { TimeLimit = TimeSpan.FromMilliseconds(300) },
+            _store, _http, () => throw new InvalidOperationException("the clock failed"));
+
+        var result = await check.RunAsync(Reads());
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.Grace)
+        {
+            DaysLeft = 7, Plan = "standard", ClockSetBack = true,
+        });
+        _store.Read().Should().Be(before);
+    }
+
+    [Fact]
+    public async Task AFolderWhereTheStateFileShouldBeIsNoState()
+    {
+        Directory.CreateDirectory(Path.Combine(_folder.Path, LicenceStore.FileName));
+
+        _store.Read().Should().BeNull();
+        var result = await Check().RunAsync(Reads());
+
+        result.Should().BeEquivalentTo(new LicenceCheckResult(LicenceCheckKind.NotRegistered));
+        _server.Requests.Should().BeEmpty();
     }
 
     [Fact]
@@ -672,7 +942,7 @@ public sealed class LicenceCheckTests : IAsyncLifetime
     {
         // The plain numbers of the file were set to 0; the signed issued_at of the licence still counts.
         Keeps(lastServerTime: 0, latestTime: 0);
-        _pcClock = Issued - Day;
+        _pcClock = Issued - Day - 1;
 
         var result = await Offline().RunAsync(Reads());
 

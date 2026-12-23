@@ -57,8 +57,10 @@ public sealed record LicenceRenewed(string Licence, long ServerTime, long Expire
 
 /// <summary>
 /// The three calls a PC makes to the accounts service. Every outcome is a value: no exception leaves this class,
-/// and it keeps and logs nothing (no password, no token). The caller owns the HttpClient and must give an https
-/// address outside tests: the password and the tokens travel in the request.
+/// and it keeps and logs nothing (no password, no token). The password and the tokens travel in the request, so
+/// nothing is sent to an address that is not https, except to this PC itself (the tests). The caller owns the
+/// HttpClient and must make it with AllowAutoRedirect = false: a 307 or 308 answer would send the request, the
+/// password included, on to the address it names.
 /// </summary>
 public sealed class AccountsClient
 {
@@ -69,14 +71,18 @@ public sealed class AccountsClient
 
     private readonly HttpClient _http;
     private readonly Uri _server;
+    private readonly bool _mayBeSentTo;
 
     public AccountsClient(HttpClient http, Uri server)
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(server);
         _http = http;
-        // Without the last slash a relative address would replace the last part of the path.
-        _server = server.AbsoluteUri.EndsWith('/') ? server : new Uri(server.AbsoluteUri + "/");
+        // Up to the path only: a query or a fragment would take the place of the last part of the path. Without
+        // the last slash a relative address would replace that part too.
+        string start = server.GetLeftPart(UriPartial.Path);
+        _server = new Uri(start.EndsWith('/') ? start : start + "/");
+        _mayBeSentTo = server.Scheme == Uri.UriSchemeHttps || server.IsLoopback;
     }
 
     /// <summary>POST /v1/sessions. The salt of the answer is needed for the hardware hashes.</summary>
@@ -115,8 +121,11 @@ public sealed class AccountsClient
     public async Task<AccountsResult<LicenceRenewed>> RenewAsync(string deviceId, string deviceToken,
         IReadOnlyList<string> hardware, TimeSpan limit, CancellationToken cancellation = default)
     {
+        // The service's ids are UUIDs. Any other text is not sent: "." and ".." would change the address, and the
+        // id comes from a plain file.
+        if (!Guid.TryParse(deviceId, out Guid id)) return Failed<LicenceRenewed>(null, 0);
         var body = new JsonObject { ["hardware"] = Texts(hardware) };
-        string path = "v1/devices/" + Uri.EscapeDataString(deviceId ?? "") + "/licence";
+        string path = "v1/devices/" + id.ToString("D") + "/licence";
         var (answer, code, status) = await Post<RenewAnswer>(path, deviceToken, body, limit, cancellation)
             .ConfigureAwait(false);
         if (answer is null) return Failed<LicenceRenewed>(code, status);
@@ -140,6 +149,7 @@ public sealed class AccountsClient
         TimeSpan limit, CancellationToken cancellation) where T : class
     {
         int status = 0;
+        if (!_mayBeSentTo) return (null, null, status);
         try
         {
             using var timed = CancellationTokenSource.CreateLinkedTokenSource(cancellation);

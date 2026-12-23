@@ -24,21 +24,11 @@ public static class SameMachine
         var kept = new List<string>();
         foreach (var hash in hashes ?? [])
         {
-            string trimmed = Trim(hash);
+            // The server trims Unicode White_Space, and string.Trim() trims the same 25 characters (U+001C to U+001F
+            // are in neither set), so no rule of this class's own is needed. SameMachineTests pins it.
+            string trimmed = hash?.Trim() ?? "";
             if (trimmed.Length > 0 && !kept.Contains(trimmed)) kept.Add(trimmed);
         }
         return kept;
     }
-
-    private static string Trim(string? text)
-    {
-        if (text is null) return "";
-        int start = 0, end = text.Length;
-        while (start < end && IsSpace(text[start])) start++;
-        while (end > start && IsSpace(text[end - 1])) end--;
-        return text[start..end];
-    }
-
-    // The server trims Unicode White_Space. char.IsWhiteSpace also counts U+001C to U+001F, which the server keeps.
-    private static bool IsSpace(char c) => char.IsWhiteSpace(c) && c is < '\u001C' or > '\u001F';
 }

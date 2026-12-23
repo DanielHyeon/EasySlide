@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Axicultus.Interop;
 using Xunit;
 
@@ -29,4 +30,86 @@ public class HardwareReadTests
 
     private static bool Same(byte[]? first, byte[]? second) =>
         first == null ? second == null : second != null && first.AsSpan().SequenceEqual(second);
+
+    // ---- the parts of the reads that need no PC, with made-up values ----
+
+    private const uint Ethernet = 6; // IF_TYPE_ETHERNET_CSMACD
+    private const uint Wireless = 71; // IF_TYPE_IEEE80211
+
+    private static readonly byte[] WiredLow = [0x00, 0x11, 0x22, 0x33, 0x44, 0x55];
+    private static readonly byte[] WiredHigh = [0xA0, 0x00, 0x00, 0x00, 0x00, 0x01];
+    private static readonly byte[] RadioLowest = [0x00, 0x00, 0x00, 0x00, 0x00, 0x02];
+    private static readonly byte[] RadioHigh = [0xB0, 0x00, 0x00, 0x00, 0x00, 0x01];
+
+    private static string Chosen(params (byte[] Address, uint Type)[] cards) =>
+        string.Join(" ", HardwareRead.ChosenAddresses(cards).Select(Convert.ToHexString));
+
+    [Fact]
+    public void TheEthernetAddressesAreChosenWhenThereIsOne_LowestFirst()
+    {
+        Assert.Equal("001122334455 A00000000001",
+            Chosen((WiredHigh, Ethernet), (RadioLowest, Wireless), (WiredLow, Ethernet), (RadioHigh, Wireless)));
+        Assert.Equal("A00000000001", Chosen((RadioLowest, Wireless), (WiredHigh, Ethernet)));
+    }
+
+    [Fact]
+    public void WithoutAnEthernetAddressTheWirelessOnesAreChosen_LowestFirst()
+    {
+        Assert.Equal("000000000002 B00000000001", Chosen((RadioHigh, Wireless), (RadioLowest, Wireless)));
+        // An Ethernet card without a usable address is no Ethernet card with an address.
+        Assert.Equal("000000000002", Chosen((new byte[6], Ethernet), (RadioLowest, Wireless)));
+    }
+
+    [Fact]
+    public void AddressesThatAreNotSixBytesOrAllZerosOrAllOnesAndOtherKindsOfCardAreSkipped()
+    {
+        byte[] ones = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+        Assert.Equal("001122334455", Chosen(
+            (new byte[6], Ethernet), (ones, Ethernet), ([0x00, 0x00, 0x00, 0x00, 0x01], Ethernet),
+            ([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01], Ethernet), ([], Ethernet),
+            ([0x00, 0x00, 0x00, 0x00, 0x00, 0x01], 24), // a loopback interface
+            ([0x00, 0x00, 0x00, 0x00, 0x00, 0x03], 131), // a tunnel
+            (WiredLow, Ethernet)));
+        Assert.Equal("", Chosen((new byte[6], Wireless), (ones, Ethernet), ([0x00, 0x00, 0x00, 0x00, 0x00, 0x01], 24)));
+        Assert.Equal("", Chosen());
+    }
+
+    /// <summary>An answer to the NVMe Identify Controller query as the driver lays it out: 8 bytes of the property
+    /// header, the 40-byte protocol structure, then the Identify data with the serial at its bytes 4 to 23.</summary>
+    private static byte[] IdentifyAnswer(string serial, uint dataOffset = 40, uint dataLength = 4096, int? cutTo = null)
+    {
+        byte[] answer = new byte[8 + 40 + 4096];
+        BitConverter.GetBytes(3u).CopyTo(answer, 8); // ProtocolTypeNvme
+        BitConverter.GetBytes(1u).CopyTo(answer, 12); // NVMeDataTypeIdentify
+        BitConverter.GetBytes(1u).CopyTo(answer, 16); // CNS 01h
+        BitConverter.GetBytes(dataOffset).CopyTo(answer, 24);
+        BitConverter.GetBytes(dataLength).CopyTo(answer, 28);
+        Encoding.ASCII.GetBytes(serial.PadRight(20)).CopyTo(answer, 8 + 40 + 4);
+        return cutTo is { } length ? answer[..length] : answer;
+    }
+
+    [Fact]
+    public void TheIdentifySerialIsReadWithItsPadding()
+    {
+        Assert.Equal("MADEUP1234567       ", HardwareRead.IdentifySerial(IdentifyAnswer("MADEUP1234567")));
+        Assert.Equal("MADEUP1234567       ", HardwareRead.IdentifySerial(IdentifyAnswer("MADEUP1234567", cutTo: 8 + 40 + 24)));
+    }
+
+    [Theory]
+    [InlineData(0u)] // the "serial" would be bytes of the protocol structure itself
+    [InlineData(1u)]
+    [InlineData(39u)]
+    public void AnIdentifyAnswerWhoseDataStartsInsideTheProtocolStructureIsRefused(uint dataOffset) =>
+        Assert.Null(HardwareRead.IdentifySerial(IdentifyAnswer("MADEUP1234567", dataOffset)));
+
+    [Fact]
+    public void AnIdentifyAnswerThatIsTooShortOrEmptyIsRefused()
+    {
+        Assert.Null(HardwareRead.IdentifySerial(IdentifyAnswer("MADEUP1234567", cutTo: 8 + 40 + 23)));
+        Assert.Null(HardwareRead.IdentifySerial(IdentifyAnswer("MADEUP1234567", cutTo: 47)));
+        Assert.Null(HardwareRead.IdentifySerial([]));
+        Assert.Null(HardwareRead.IdentifySerial(IdentifyAnswer("MADEUP1234567", dataLength: 23)));
+        Assert.Null(HardwareRead.IdentifySerial(IdentifyAnswer("MADEUP1234567", dataOffset: uint.MaxValue)));
+        Assert.Null(HardwareRead.IdentifySerial(IdentifyAnswer("")));
+    }
 }

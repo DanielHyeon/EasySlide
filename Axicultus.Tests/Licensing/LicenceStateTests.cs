@@ -55,11 +55,28 @@ public class LicenceStateTests
     }
 
     [Theory]
-    [InlineData(-1)]
+    [InlineData(-Day - 1)] // the first second past the margin
     [InlineData(-10 * Day)]
     [InlineData(-10_000 * Day)]
-    public void AClockBeforeTheLastServerTimeIsExpiredAtOnce(long secondsBeforeIssue) =>
+    public void AClockMoreThanADayBeforeTheLastServerTimeIsExpiredAtOnce(long secondsBeforeIssue) =>
         At(Issued + secondsBeforeIssue).Should().Be(new LicenceStateResult(LicenceStateKind.Grace, 7, ClockSetBack: true));
+
+    [Theory]
+    [InlineData(-1)] // a clock a second slow, started again right after a renewal
+    [InlineData(-120)]
+    [InlineData(-9 * 3600)] // a wrong time zone
+    [InlineData(-Day)] // the last second inside the margin
+    public void AClockUpToADayBeforeTheLastServerTimeIsNotSetBackAndGainsNoTime(long secondsBeforeIssue)
+    {
+        LicenceState.ClockSetBackMargin.Should().Be(Day);
+
+        // The time used is the last server time, as for a clock that is right at that second.
+        At(Issued + secondsBeforeIssue).Should().Be(At(Issued))
+            .And.Be(new LicenceStateResult(LicenceStateKind.Valid, 21, ClockSetBack: false));
+        // Near the end the margin gives nothing either: the licence expired by the server's time.
+        At(Expires + secondsBeforeIssue, lastServerTime: Expires, latestTime: Expires)
+            .Should().Be(new LicenceStateResult(LicenceStateKind.Grace, 7, ClockSetBack: false));
+    }
 
     [Fact]
     public void AClockSetBackIsMeasuredAgainstTheNewestServerTime()
@@ -86,9 +103,9 @@ public class LicenceStateTests
     public void TheSignedIssueTimeCountsWhenTheKeptTimesWereMadeSmaller()
     {
         // The two kept times lie in a plain file. The issued_at of the licence is signed, so it is still a floor.
-        At(Issued - 1, lastServerTime: 0, latestTime: 0)
+        At(Issued - Day - 1, lastServerTime: 0, latestTime: 0)
             .Should().Be(new LicenceStateResult(LicenceStateKind.Grace, 7, true));
-        At(Issued, lastServerTime: 0, latestTime: 0)
+        At(Issued - Day, lastServerTime: 0, latestTime: 0)
             .Should().Be(new LicenceStateResult(LicenceStateKind.Valid, 21, false));
     }
 
@@ -120,13 +137,33 @@ public class LicenceStateTests
     }
 
     [Fact]
-    public void TimesAtTheEndsOfTheNumberGiveAStateAndNoException()
+    public void TimesAtTheEndsOfTheNumberGiveTheRightState()
     {
-        foreach (long expires in new[] { long.MinValue, -1, 0, long.MaxValue })
-            foreach (long clock in new[] { long.MinValue, 0, long.MaxValue })
-            {
-                var act = () => LicenceState.At(expires, 0, 0, 0, clock);
-                act.Should().NotThrow();
-            }
+        var locked = new LicenceStateResult(LicenceStateKind.Locked, 0, ClockSetBack: false);
+        var lockedSetBack = locked with { ClockSetBack = true };
+
+        // An expiry at the low end is long past for every clock.
+        LicenceState.At(long.MinValue, 0, 0, 0, 1_800_000_000).Should().Be(locked);
+        LicenceState.At(long.MinValue, 0, 0, 0, long.MaxValue).Should().Be(locked);
+        LicenceState.At(long.MinValue, 0, 0, 0, long.MinValue).Should().Be(lockedSetBack);
+        LicenceState.At(long.MinValue + Day, 0, 0, 0, 0).Should().Be(locked);
+        LicenceState.At(long.MinValue, long.MinValue, long.MinValue, long.MinValue, long.MinValue)
+            .Should().Be(new LicenceStateResult(LicenceStateKind.Grace, 7, false), "the second of the expiry");
+        LicenceState.At(-1, 0, 0, 0, 1_800_000_000).Should().Be(locked);
+
+        // An expiry at the high end is far away for the earliest clock, and for the earliest date .NET has.
+        var valid = new LicenceStateResult(LicenceStateKind.Valid, int.MaxValue, ClockSetBack: false);
+        LicenceState.At(long.MaxValue, long.MinValue, long.MinValue, long.MinValue, long.MinValue).Should().Be(valid);
+        LicenceState.At(long.MaxValue, long.MinValue, long.MinValue, long.MinValue, DateTimeOffset.MinValue)
+            .Should().Be(valid);
+        LicenceState.At(long.MaxValue, 0, 0, 0, 0).Should().Be(valid);
+        LicenceState.At(long.MaxValue, 0, 0, 0, long.MaxValue)
+            .Should().Be(new LicenceStateResult(LicenceStateKind.Grace, 7, false), "the second of the expiry");
+        // A clock set back counts as the expiry itself.
+        LicenceState.At(long.MaxValue, 0, 0, 0, long.MinValue)
+            .Should().Be(new LicenceStateResult(LicenceStateKind.Grace, 7, true));
+        // The margin does not wrap at the low end: no clock is before a server time at the lowest number.
+        LicenceState.At(0, long.MinValue, long.MinValue, long.MinValue, 0)
+            .Should().Be(new LicenceStateResult(LicenceStateKind.Grace, 7, false));
     }
 }

@@ -2,16 +2,21 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Net.NetworkInformation;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 using Windows.Win32;
 using Windows.Win32.Foundation;
+using Windows.Win32.NetworkManagement.IpHelper;
+using Windows.Win32.NetworkManagement.Ndis;
 using Windows.Win32.Storage.FileSystem;
 using Windows.Win32.System.Ioctl;
 using Windows.Win32.System.SystemInformation;
+
+// HardwareReadTests gives made-up answers to the parts of the reads that need no PC (they are internal).
+[assembly: InternalsVisibleTo("Axicultus.Tests")]
 
 namespace Axicultus.Interop;
 
@@ -96,19 +101,20 @@ public static class HardwareRead
         catch (Exception) { return null; }
     }
 
-    /// <summary>The addresses (6 bytes each, lowest first) of the Ethernet and wireless cards on the PCI bus: the
-    /// mainboard's own cards and plugged-in ones, not USB or virtual adapters.</summary>
-    // shortcut: this is the address in use, not the permanent one; a user-set address changes it; read
-    // OID_802_3_PERMANENT_ADDRESS when a church meets that.
+    /// <summary>The permanent addresses (6 bytes each, lowest first) of the network cards on the PCI bus: the
+    /// mainboard's own cards and plugged-in ones, not USB or virtual adapters. Those of the Ethernet cards when
+    /// there is one, else those of the wireless cards.</summary>
+    // shortcut: a card that Windows cannot give an entry for (disabled or removed) is skipped, so a PC on the
+    // network fallback can change its board value when its lowest card is disabled; keep the address of the
+    // registration beside the licence state when a church meets that.
     public static IReadOnlyList<byte[]> OnboardNetworkAddresses()
     {
-        List<byte[]> addresses = new();
+        List<(byte[] Address, uint Type)> cards = new();
         try
         {
-            HashSet<string> onPci = new(StringComparer.OrdinalIgnoreCase);
             using RegistryKey? adapters = Registry.LocalMachine.OpenSubKey(
                 @"SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}");
-            if (adapters == null) return addresses;
+            if (adapters == null) return ChosenAddresses(cards);
             foreach (string name in adapters.GetSubKeyNames())
             {
                 try
@@ -116,27 +122,49 @@ public static class HardwareRead
                     using RegistryKey? adapter = adapters.OpenSubKey(name);
                     if (adapter?.GetValue("DeviceInstanceID") is string device
                         && device.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase)
-                        && adapter.GetValue("NetCfgInstanceId") is string id)
-                        onPci.Add(id);
+                        && adapter.GetValue("NetCfgInstanceId") is string id
+                        && Guid.TryParse(id, out Guid guid)
+                        && PermanentAddress(guid) is { } card)
+                        cards.Add(card);
                 }
                 // The class key also holds subkeys ("Properties") that only an administrator may open.
                 catch (Exception) { }
             }
-            // Windows' list is the slow part (15 ms and more on a PC with many virtual adapters).
-            if (onPci.Count == 0) return addresses;
-            foreach (NetworkInterface card in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (card.NetworkInterfaceType is not (NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211)
-                    || !onPci.Contains(card.Id)) continue;
-                byte[] address = card.GetPhysicalAddress().GetAddressBytes();
-                if (address.Length == 6) addresses.Add(address);
-            }
         }
-        // As in MachineGuid: no failure of the registry or of the network list may stop the program's start.
-        catch (Exception) { addresses.Clear(); }
-        // Windows gives the cards in no promised order.
-        addresses.Sort((a, b) => a.AsSpan().SequenceCompareTo(b));
-        return addresses;
+        // As in MachineGuid: no failure of the registry may stop the program's start.
+        catch (Exception) { cards.Clear(); }
+        return ChosenAddresses(cards);
+    }
+
+    // The permanent address and the interface type of one card, null when Windows has no entry for it.
+    private static (byte[] Address, uint Type)? PermanentAddress(Guid card)
+    {
+        if (PInvoke.ConvertInterfaceGuidToLuid(card, out NET_LUID_LH luid) != WIN32_ERROR.NO_ERROR) return null;
+        MIB_IF_ROW2 row = new() { InterfaceLuid = luid };
+        if (PInvoke.GetIfEntry2(ref row) != WIN32_ERROR.NO_ERROR) return null;
+        ReadOnlySpan<byte> permanent = row.PermanentPhysicalAddress.AsReadOnlySpan();
+        // The one length of the entry is that of both its addresses.
+        int length = (int)Math.Min(row.PhysicalAddressLength, (uint)permanent.Length);
+        return (permanent[..length].ToArray(), row.Type);
+    }
+
+    /// <summary>Which of the cards' addresses count: 6 bytes that are not all 00 or all FF; the Ethernet cards'
+    /// when there is one, else the wireless cards'; lowest first, because Windows gives the cards in no promised
+    /// order. With an Ethernet card in the PC, a wireless card that is switched off, put in or taken out then
+    /// changes nothing.</summary>
+    internal static IReadOnlyList<byte[]> ChosenAddresses(IEnumerable<(byte[] Address, uint Type)> cards)
+    {
+        List<byte[]> ethernet = new(), wireless = new();
+        foreach ((byte[] address, uint type) in cards)
+        {
+            if (address.Length != 6 || address.AsSpan().IndexOfAnyExcept((byte)0x00) < 0
+                || address.AsSpan().IndexOfAnyExcept((byte)0xFF) < 0) continue;
+            if (type == PInvoke.IF_TYPE_ETHERNET_CSMACD) ethernet.Add(address);
+            else if (type == PInvoke.IF_TYPE_IEEE80211) wireless.Add(address);
+        }
+        List<byte[]> chosen = ethernet.Count > 0 ? ethernet : wireless;
+        chosen.Sort((a, b) => a.AsSpan().SequenceCompareTo(b));
+        return chosen;
     }
 
     // The serial number field of the NVMe Identify Controller data (CNS 01h), or null when the query fails or the
@@ -159,14 +187,22 @@ public static class HardwareRead
             ProtocolDataOffset = (uint)sizeof(STORAGE_PROTOCOL_SPECIFIC_DATA),
             ProtocolDataLength = IdentifyBytes
         });
-        uint length = Query(volume, buffer, buffer);
-        if (length < QueryHead + sizeof(STORAGE_PROTOCOL_SPECIFIC_DATA)) return null;
-        STORAGE_PROTOCOL_SPECIFIC_DATA answer =
-            MemoryMarshal.Read<STORAGE_PROTOCOL_SPECIFIC_DATA>(buffer.AsSpan(QueryHead));
-        long start = QueryHead + (long)answer.ProtocolDataOffset + IdentifySerialStart;
-        if (answer.ProtocolDataLength < IdentifySerialStart + IdentifySerialBytes
-            || start + IdentifySerialBytes > length) return null;
-        string serial = Encoding.ASCII.GetString(buffer, (int)start, IdentifySerialBytes);
+        return IdentifySerial(buffer.AsSpan(0, (int)Math.Min(Query(volume, buffer, buffer), (uint)buffer.Length)));
+    }
+
+    /// <summary>The serial number in the answer to the Identify Controller query (the bytes that came back), or
+    /// null when the answer does not hold one.</summary>
+    internal static unsafe string? IdentifySerial(ReadOnlySpan<byte> answer)
+    {
+        if (answer.Length < QueryHead + sizeof(STORAGE_PROTOCOL_SPECIFIC_DATA)) return null;
+        STORAGE_PROTOCOL_SPECIFIC_DATA protocol = MemoryMarshal.Read<STORAGE_PROTOCOL_SPECIFIC_DATA>(answer[QueryHead..]);
+        long start = QueryHead + (long)protocol.ProtocolDataOffset + IdentifySerialStart;
+        // The data lies after the protocol structure. An offset inside it would give the structure's own bytes as
+        // the serial, the same text on every PC with such a driver.
+        if (protocol.ProtocolDataOffset < sizeof(STORAGE_PROTOCOL_SPECIFIC_DATA)
+            || protocol.ProtocolDataLength < IdentifySerialStart + IdentifySerialBytes
+            || start + IdentifySerialBytes > answer.Length) return null;
+        string serial = Encoding.ASCII.GetString(answer.Slice((int)start, IdentifySerialBytes));
         return serial.Trim(' ', '\0').Length == 0 ? null : serial;
     }
 

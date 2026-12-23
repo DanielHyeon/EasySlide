@@ -168,6 +168,20 @@ public class LicenceTokenTests
     public void AKeyTextWithSpaceAroundItIsRead() =>
         LicenceToken.Verify(V1, "  " + Key + "\r\n").Ok.Should().BeTrue();
 
+    [Theory]
+    [InlineData(Key + "=")] // padding
+    // white space inside the text
+    [InlineData("BB4YUy_UdUwC8wQdnHXOszuD_9gax85P6ILMscmLxYlu pGwxHE4v9A3ZajZT5uRURdMt_khuztdcepDGoYiBwKM")]
+    [InlineData("BB4YUy_UdUwC8wQdnHXOszuD_9gax85P6ILMscmLxYlu\r\npGwxHE4v9A3ZajZT5uRURdMt_khuztdcepDGoYiBwKM")]
+    // a loose last bit: 'N' is 'M' with a bit set that belongs to no byte
+    [InlineData("BB4YUy_UdUwC8wQdnHXOszuD_9gax85P6ILMscmLxYlupGwxHE4v9A3ZajZT5uRURdMt_khuztdcepDGoYiBwKN")]
+    public void AKeyTextIsReadAsStrictlyAsATokenPart(string key)
+    {
+        Key.Should().EndWith("M");
+        Refused(V1, LicenceTokenError.Key, key);
+        LicenceToken.Verify(V1, new Dictionary<string, string> { ["test-1"] = key }).Error.Should().Be(LicenceTokenError.Key);
+    }
+
     [Fact]
     public void WithKeysByIdTheLicenceMustNameTheKeyThatSignedIt()
     {
@@ -228,5 +242,18 @@ public class LicenceTokenTests
     {
         string payload = """{"v":1,"kid":"test-1","church":"c","device":"d","hardware":["a"],"plan":"basic","issued_at":1,"expires_at":2,"later":{"x":[1]}}""";
         Good(TestLicences.Sign(payload)).Plan.Should().Be("basic");
+    }
+
+    [Theory]
+    [InlineData(63)]
+    [InlineData(64)] // the default limit of the JSON reader, which the server does not have
+    [InlineData(200)]
+    [InlineData(1000)]
+    public void AFieldThisProgramDoesNotKnowIsReadPastHoweverDeepItIsNested(int depth)
+    {
+        string nested = new string('[', depth) + new string(']', depth);
+        string payload = $$"""{"v":1,"kid":"test-1","church":"c","device":"d","hardware":["a"],"plan":"basic","issued_at":1,"expires_at":2,"later":{{nested}}}""";
+
+        Good(TestLicences.Sign(payload)).ExpiresAt.Should().Be(2);
     }
 }

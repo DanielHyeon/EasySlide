@@ -15,7 +15,10 @@ public enum LicenceStateKind
 /// <param name="DaysLeft">
 /// Whole days, rounded up: to the expiry (Valid, Warning) or to the end of the grace (Grace). 0 when locked.
 /// </param>
-/// <param name="ClockSetBack">The PC clock is before a time the server gave: the licence counts as expired.</param>
+/// <param name="ClockSetBack">
+/// The PC clock is more than <see cref="LicenceState.ClockSetBackMargin"/> before a time the server gave: the
+/// licence counts as expired.
+/// </param>
 public readonly record struct LicenceStateResult(LicenceStateKind State, int DaysLeft, bool ClockSetBack);
 
 /// <summary>The state of a held licence at a point in time. The PC clock is not trusted alone.</summary>
@@ -28,6 +31,14 @@ public static class LicenceState
 
     private const long Day = 86_400;
 
+    /// <summary>
+    /// How far (seconds) the PC clock may be behind the last server time before it counts as set back. PC clocks
+    /// differ by seconds or minutes from the server's, and a wrong time zone setting moves a clock by hours; such a
+    /// PC must not lose its licence when it starts again soon after a renewal. The margin gives no time: the time
+    /// used is never before the last server time.
+    /// </summary>
+    public const long ClockSetBackMargin = Day;
+
     /// <param name="lastServerTime">The issued_at of the newest licence this PC ever accepted (Unix seconds).</param>
     /// <param name="latestTime">The furthest time this PC is known to have reached (Unix seconds).</param>
     public static LicenceStateResult At(long expiresAt, long issuedAt, long lastServerTime, long latestTime,
@@ -39,18 +50,20 @@ public static class LicenceState
     {
         // The stored times lie in a plain file; the licence's own issued_at is signed, so it is a floor for both.
         long serverTime = Math.Max(lastServerTime, issuedAt);
-        bool setBack = pcClock < serverTime;
+        // Int128 from here on: the times can lie at the ends of the number, where a difference of two longs wraps.
+        bool setBack = pcClock < (Int128)serverTime - ClockSetBackMargin;
         long now = Math.Max(Math.Max(pcClock, latestTime), serverTime);
         // A clock that was set back counts as expired: the state is Grace at best. Its days are counted by the latest
         // time alone, so they start to fall once the open time has passed the expiry.
         if (setBack) now = Math.Max(now, expiresAt);
 
-        if (now < expiresAt - WarningDays * Day) return new(LicenceStateKind.Valid, DaysUp(expiresAt - now), setBack);
-        if (now < expiresAt) return new(LicenceStateKind.Warning, DaysUp(expiresAt - now), setBack);
-        long graceEnd = expiresAt + GraceDays * Day;
-        if (now < graceEnd) return new(LicenceStateKind.Grace, DaysUp(graceEnd - now), setBack);
+        Int128 left = (Int128)expiresAt - now;
+        if (left > WarningDays * Day) return new(LicenceStateKind.Valid, DaysUp(left), setBack);
+        if (left > 0) return new(LicenceStateKind.Warning, DaysUp(left), setBack);
+        Int128 graceLeft = left + GraceDays * Day;
+        if (graceLeft > 0) return new(LicenceStateKind.Grace, DaysUp(graceLeft), setBack);
         return new(LicenceStateKind.Locked, 0, setBack);
     }
 
-    private static int DaysUp(long seconds) => (int)Math.Min(int.MaxValue, (seconds + Day - 1) / Day);
+    private static int DaysUp(Int128 seconds) => (int)Int128.Min(int.MaxValue, (seconds + Day - 1) / Day);
 }

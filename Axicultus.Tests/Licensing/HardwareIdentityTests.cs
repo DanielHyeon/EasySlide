@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Axicultus.Licensing;
 using FluentAssertions;
@@ -18,7 +19,7 @@ public class HardwareIdentityTests
     private const string Salt = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
     private const string OtherSalt = "tK3x-_Zq0PpLm9sVwYb2HcR7nEoJ4uDfGi1aQ8TzXyU";
 
-    private const string RawSerial = "  mb-1234567890 ";
+    private const string RawSerial = "  zk-48217-b06 ";
     private const string RawDisk = " s6abc123def4567 \0";
     private const string RawGuid = "{6F9619FF-8B86-D011-B42D-00C04FC964FF}";
     private static readonly byte[] RawUuid = Convert.FromHexString("00112233445566778899AABBCCDDEEFF");
@@ -28,10 +29,10 @@ public class HardwareIdentityTests
     private const string Uuid = "00112233445566778899AABBCCDDEEFF";
 
     // HMAC-SHA256(key = UTF-8 of Salt, message = UTF-8 of kind + "\n" + value), lower-case hex.
-    private const string BoardHash = "966b3d555510acd4a5fdb7ef34c29dc93f2c910ba939da2181b16ac59fe43cc0"; // serial:MB-1234567890|uuid:00112233445566778899AABBCCDDEEFF
+    private const string BoardHash = "6b264575bd11e15e18cd6b5a7c917db905d28aad07b73b298da7d88098df9ab8"; // serial:ZK-48217-B06|uuid:00112233445566778899AABBCCDDEEFF
     private const string DiskHash = "881d8ed545e49195e1eb1a2ed0bdbcc95f8a6adcc43c2f0dc8bbf4beef51f889"; // S6ABC123DEF4567
     private const string OsHash = "f8e44f91841c4a74db61cd422ac754a2cc25df9c5ce10d10a257881dcd940a9f"; // 6f9619ff-8b86-d011-b42d-00c04fc964ff
-    private const string SerialOnlyHash = "645813f827fd09160ebcc529c5d6e96baa7c016e1d64443cc39d29e889e12d2a"; // serial:MB-1234567890|uuid:
+    private const string SerialOnlyHash = "68f849c5bac81c65a62556a4cd7efe2e97da712eb41ee366c697bd83c8ac0185"; // serial:ZK-48217-B06|uuid:
     private const string UuidOnlyHash = "8c9023675b3d538850abdc5d0d77835ed83ab34198cc308476bf3c8718c093ce"; // serial:|uuid:00112233445566778899AABBCCDDEEFF
     private const string LanHash = "8f660d98f5d42c12e8e8c9aa6de610188eb0d5b577abb8398e18674470071bc5"; // lan:001122334455
     private const string DiskHashOtherSalt = "0d0efcfe08f78180305800e530a4c6fddb8b6bc2e33b9a0d9aadbdf7c09c90db";
@@ -70,10 +71,10 @@ public class HardwareIdentityTests
     [Fact]
     public void FixedVector_TheHashOfAKindAndAValue()
     {
-        HardwareIdentity.Hash(Salt, "board", "serial:MB-1234567890|uuid:" + Uuid).Should().Be(BoardHash);
+        HardwareIdentity.Hash(Salt, "board", "serial:ZK-48217-B06|uuid:" + Uuid).Should().Be(BoardHash);
         HardwareIdentity.Hash(Salt, "disk", "S6ABC123DEF4567").Should().Be(DiskHash);
         HardwareIdentity.Hash(Salt, "os", "6f9619ff-8b86-d011-b42d-00c04fc964ff").Should().Be(OsHash);
-        HardwareIdentity.Hash(Salt, "board", "serial:MB-1234567890|uuid:").Should().Be(SerialOnlyHash);
+        HardwareIdentity.Hash(Salt, "board", "serial:ZK-48217-B06|uuid:").Should().Be(SerialOnlyHash);
         HardwareIdentity.Hash(Salt, "board", "serial:|uuid:" + Uuid).Should().Be(UuidOnlyHash);
         HardwareIdentity.Hash(Salt, "board", "lan:001122334455").Should().Be(LanHash);
         // The salt is the key as the text the server gave, not the 32 bytes that text stands for.
@@ -94,7 +95,22 @@ public class HardwareIdentityTests
     public void FixedVector_WithNeitherSerialNorUuidTheLowestOnboardAddressIsTheBoard()
     {
         BoardOf(GoodTable("Default string", ZeroUuid), RawAddress).Should().Be(LanHash);
-        BoardOf(null, RawAddress).Should().Be(LanHash);
+        // A table that was read and holds no structure at all is a PC with neither.
+        BoardOf(Smbios.Table(), RawAddress).Should().Be(LanHash);
+    }
+
+    [Fact]
+    public void ATableThatWasNotReadIsNoBoardValueWhateverTheAddresses()
+    {
+        // Null, or shorter than the 8-byte header: the read failed. That is not a PC without a serial.
+        byte[]?[] notRead = [null, [], [0], GoodTable()[..7]];
+        foreach (byte[]? table in notRead)
+        {
+            var identity = HardwareIdentity.From(Reads(table, RawDisk, RawGuid, RawAddress), Salt);
+            identity.MissingKinds.Should().Equal("board");
+            identity.Hashes.Should().BeEmpty();
+            identity.ReadHashes.Should().Equal(DiskHash, OsHash);
+        }
     }
 
     // ---- the SMBIOS table ----
@@ -103,7 +119,7 @@ public class HardwareIdentityTests
     public void TheUuidIsWrittenInTableOrder()
     {
         byte[] uuid = Convert.FromHexString("0FEEDDCCBBAA99887766554433221100");
-        BoardOf(GoodTable(uuid: uuid)).Should().Be(ExpectedBoard("MB-1234567890", "0FEEDDCCBBAA99887766554433221100"));
+        BoardOf(GoodTable(uuid: uuid)).Should().Be(ExpectedBoard("ZK-48217-B06", "0FEEDDCCBBAA99887766554433221100"));
     }
 
     [Fact]
@@ -157,18 +173,58 @@ public class HardwareIdentityTests
     [Fact]
     public void AStringIndexPastTheStringSetIsNoSerial()
     {
-        byte[] board = Smbios.Structure(2, [1, 2, 3, 9, 5, 0x09, 6, 0x03, 0x00, 0x0A, 0x00], "Maker", "Board", "Rev 1", "mb-1234567890");
+        byte[] board = Smbios.Structure(2, [1, 2, 3, 9, 5, 0x09, 6, 0x03, 0x00, 0x0A, 0x00], "Maker", "Board", "Rev 1", "zk-48217-b06");
         BoardOf(Smbios.Table(Smbios.SystemOf(RawUuid), board, Smbios.End())).Should().Be(UuidOnlyHash);
 
-        byte[] noString = Smbios.Structure(2, [1, 2, 3, 0, 5, 0x09, 6, 0x03, 0x00, 0x0A, 0x00], "Maker", "Board", "Rev 1", "mb-1234567890");
+        byte[] noString = Smbios.Structure(2, [1, 2, 3, 0, 5, 0x09, 6, 0x03, 0x00, 0x0A, 0x00], "Maker", "Board", "Rev 1", "zk-48217-b06");
         BoardOf(Smbios.Table(Smbios.SystemOf(RawUuid), noString, Smbios.End())).Should().Be(UuidOnlyHash);
 
         byte[] noStrings = Smbios.Structure(2, [0, 0, 0, 1, 0, 0x09, 0, 0x03, 0x00, 0x0A, 0x00]);
         BoardOf(Smbios.Table(Smbios.SystemOf(RawUuid), noStrings, Smbios.End())).Should().Be(UuidOnlyHash);
 
         // A board structure that ends before the serial's place.
-        byte[] shortBoard = Smbios.Structure(2, [1, 2, 3], "Maker", "Board", "Rev 1", "mb-1234567890");
+        byte[] shortBoard = Smbios.Structure(2, [1, 2, 3], "Maker", "Board", "Rev 1", "zk-48217-b06");
         BoardOf(Smbios.Table(Smbios.SystemOf(RawUuid), shortBoard, Smbios.End())).Should().Be(UuidOnlyHash);
+    }
+
+    [Fact]
+    public void ABoardStructureOfEightBytesHasASerial()
+    {
+        // SMBIOS 2.0: the number of the serial's string is the last byte of the structure.
+        byte[] board = Smbios.Structure(2, [1, 2, 3, 4], "Maker", "Board", "Rev 1", "old-board-77");
+        board[1].Should().Be(8);
+        BoardOf(Smbios.Table(Smbios.SystemOf(RawUuid), board, Smbios.End())).Should().Be(ExpectedBoard("OLD-BOARD-77", Uuid));
+    }
+
+    [Fact]
+    public void ABoardStructureOfSevenBytesHasNoSerial()
+    {
+        // The byte after the structure is the first of its strings, not the number of one.
+        byte[] board = Smbios.Structure(2, [1, 2, 3], "\u0001abc-1234");
+        board[1].Should().Be(7);
+        BoardOf(Smbios.Table(Smbios.SystemOf(RawUuid), board, Smbios.End())).Should().Be(UuidOnlyHash);
+    }
+
+    [Fact]
+    public void TheUuidIsOfTheFirstSystemStructure()
+    {
+        byte[] other = Convert.FromHexString("A0A1A2A3A4A5A6A7A8A9AAABACADAEAF");
+        BoardOf(Smbios.Table(Smbios.SystemOf(RawUuid), Smbios.SystemOf(other), Smbios.BoardOf(RawSerial), Smbios.End()))
+            .Should().Be(BoardHash);
+
+        // A refused UUID in the first one is not replaced by the second one's.
+        BoardOf(Smbios.Table(Smbios.SystemOf(ZeroUuid), Smbios.SystemOf(other), Smbios.BoardOf(RawSerial), Smbios.End()))
+            .Should().Be(SerialOnlyHash);
+    }
+
+    [Fact]
+    public void ALengthUnderFourEndsTheWalkBeforeABoardThatWouldBeReached()
+    {
+        // Each is laid out so that a walk that went on by the length it names would stand on the board structure.
+        byte[][] odd = [[9, 0, 0], [9, 1, 0, 0], [9, 2, 0, 0], [9, 3, 0, 0, 0]];
+        foreach (byte[] structure in odd)
+            BoardOf(Smbios.Table(Smbios.SystemOf(RawUuid), structure, Smbios.BoardOf(RawSerial), Smbios.End()))
+                .Should().Be(UuidOnlyHash, "length {0}", structure[1]);
     }
 
     [Fact]
@@ -182,9 +238,14 @@ public class HardwareIdentityTests
         for (int cut = boardStart; cut < boardStart + boardLength; cut++)
             BoardOf(whole[..cut]).Should().Be(UuidOnlyHash, "the buffer ends at byte {0}", cut);
 
-        // Every cut before the end of the system structure: nothing was read, the network address is left.
-        for (int cut = 0; cut < boardStart; cut++)
+        // Every cut before the end of the system structure: the table holds neither, the network address is left.
+        for (int cut = 8; cut < boardStart; cut++)
             BoardOf(whole[..cut], RawAddress).Should().Be(LanHash, "the buffer ends at byte {0}", cut);
+
+        // A cut inside the 8-byte header is a read that failed: no board value.
+        for (int cut = 0; cut < 8; cut++)
+            HardwareIdentity.MissingKindsOf(Reads(whole[..cut], RawDisk, RawGuid, RawAddress))
+                .Should().Equal(new[] { "board" }, "the buffer ends at byte {0}", cut);
 
         BoardOf(whole[..(boardStart + boardLength)]).Should().Be(BoardHash);
     }
@@ -277,7 +338,6 @@ public class HardwareIdentityTests
     // ---- the refuse rules of the serial ----
 
     [Theory]
-    [InlineData("")]
     [InlineData("    ")]
     [InlineData("abc")] // shorter than 4
     [InlineData(" abc ")]
@@ -305,6 +365,8 @@ public class HardwareIdentityTests
     [InlineData("12345678")]
     [InlineData("BSN12345678901234567")]
     [InlineData("bsn12345678901234567")]
+    [InlineData("MB-1234567890")] // the placeholder of some ASUS boards
+    [InlineData("mb-1234567890")]
     public void ASerialThatIsAFactoryDefaultIsRefused(string serial) =>
         BoardOf(GoodTable(serial)).Should().Be(UuidOnlyHash);
 
@@ -322,11 +384,48 @@ public class HardwareIdentityTests
     [InlineData("none1", "NONE1")] // the list is of whole texts
     [InlineData("123456780", "123456780")]
     [InlineData("0123456789A", "0123456789A")]
+    [InlineData("mb-1234567891", "MB-1234567891")]
     [InlineData("serial-77", "SERIAL-77")]
     [InlineData("\tabcd", "\tABCD")] // only spaces and NULs are trimmed
     [InlineData("00000001", "00000001")]
     public void ASerialThatIsNoDefaultIsTrimmedAndUpperCased(string serial, string expected) =>
         BoardOf(GoodTable(serial)).Should().Be(ExpectedBoard(expected, Uuid));
+
+    [Fact]
+    public void OnlyTheLettersAToZAreUpperCased()
+    {
+        // 0xE9 and 0xB5 are lower-case letters in Latin-1. What .NET makes of them depends on its globalization
+        // mode (ICU or NLS), so they stay as they are.
+        BoardOf(Smbios.Table(Smbios.SystemOf(RawUuid), Smbios.BoardOf("ab\u00E9\u00B5cd-1"), Smbios.End()))
+            .Should().Be(ExpectedBoard("AB\u00E9\u00B5CD-1", Uuid));
+        HardwareIdentity.From(Reads(GoodTable(), "wd-\u00E9\u00B5\u0131z9"), Salt).Hashes[1]
+            .Should().Be(HardwareIdentity.Hash(Salt, "disk", "WD-\u00E9\u00B5\u0131Z9"));
+    }
+
+    [Fact]
+    public void ASerialByteThatIsNotAsciiIsReadAsLatin1() =>
+        BoardOf(Smbios.Table(Smbios.SystemOf(RawUuid), Smbios.BoardOf("ab\u00C9cd-1"), Smbios.End()))
+            .Should().Be(ExpectedBoard("AB\u00C9CD-1", Uuid));
+
+    [Fact]
+    public void TheValuesAreTheSameUnderATurkishCulture()
+    {
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            // Turkish has its own upper case of 'i' and its own rule for comparing without case.
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+            BoardOf(Smbios.Table(Smbios.SystemOf(RawUuid), Smbios.BoardOf("serial-iq-12"), Smbios.End()))
+                .Should().Be(ExpectedBoard("SERIAL-IQ-12", Uuid));
+            BoardOf(Smbios.Table(Smbios.SystemOf(RawUuid), Smbios.BoardOf("invalid"), Smbios.End()))
+                .Should().Be(UuidOnlyHash, "a whole text of the list");
+            BoardOf(Smbios.Table(Smbios.SystemOf(RawUuid), Smbios.BoardOf("Base Board Serial Number"), Smbios.End()))
+                .Should().Be(UuidOnlyHash, "a part of the list");
+            HardwareIdentity.From(Reads(GoodTable(), "wd-i123"), Salt).Hashes[1]
+                .Should().Be(HardwareIdentity.Hash(Salt, "disk", "WD-I123"));
+        }
+        finally { CultureInfo.CurrentCulture = before; }
+    }
 
     // ---- the refuse rules of the UUID ----
 
@@ -336,6 +435,7 @@ public class HardwareIdentityTests
     [InlineData("FEFEFEFEFEFEFEFEFEFEFEFEFEFEFEFE")] // one byte, 16 times
     [InlineData("00020003000400050006000700080009")] // the AMI default
     [InlineData("785634123412785690ABCDDEEFAABBCC")] // 12345678-1234-5678-90AB-CDDEEFAABBCC as it lies in the table
+    [InlineData("123456781234567890ABCDDEEFAABBCC")] // the same sample with its bytes in the order of the text
     public void AUuidThatIsAFactoryDefaultIsRefused(string hex) =>
         BoardOf(GoodTable(uuid: Convert.FromHexString(hex))).Should().Be(SerialOnlyHash);
 
@@ -348,11 +448,11 @@ public class HardwareIdentityTests
 
     [Theory]
     [InlineData("00000000000000000000001122334455")] // zeros and a network address: real, one per board
-    [InlineData("123456781234567890ABCDDEEFAABBCC")] // the sample in the other byte order is not on the list
+    [InlineData("123456781234567890ABCDDEEFAABBCD")] // one bit beside the sample
     [InlineData("00020003000400050006000700080008")]
     [InlineData("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE")]
     public void AUuidThatIsNoDefaultIsKept(string uuid) =>
-        BoardOf(GoodTable(uuid: Convert.FromHexString(uuid))).Should().Be(ExpectedBoard("MB-1234567890", uuid));
+        BoardOf(GoodTable(uuid: Convert.FromHexString(uuid))).Should().Be(ExpectedBoard("ZK-48217-B06", uuid));
 
     // ---- the network address ----
 
@@ -399,6 +499,11 @@ public class HardwareIdentityTests
     [InlineData("\0 s6abc123def4567\0\0")]
     public void TheDiskSerialIsTrimmedAndUpperCased(string serial) =>
         HardwareIdentity.From(Reads(GoodTable(), serial), Salt).Hashes[1].Should().Be(DiskHash);
+
+    [Fact]
+    public void ATabOrALineEndAroundTheDiskSerialStays() =>
+        HardwareIdentity.From(Reads(GoodTable(), "\ts6abc\r\n"), Salt).Hashes[1]
+            .Should().Be(HardwareIdentity.Hash(Salt, "disk", "\tS6ABC\r\n"));
 
     [Fact]
     public void WhatIsInsideTheDiskSerialStays() =>
@@ -464,11 +569,28 @@ public class HardwareIdentityTests
     }
 
     [Fact]
+    public void TheHashesOfTheKindsThatWereReadAreGivenBesideTheThreeThatAreSent()
+    {
+        var all = HardwareIdentity.From(GoodReads(), Salt);
+        all.ReadHashes.Should().Equal(BoardHash, DiskHash, OsHash);
+
+        // One kind without a value: nothing may be sent, yet the other two can be compared with a held licence.
+        var noDisk = HardwareIdentity.From(Reads(GoodTable(), null), Salt);
+        noDisk.Ok.Should().BeFalse();
+        noDisk.Hashes.Should().BeEmpty();
+        noDisk.ReadHashes.Should().Equal(BoardHash, OsHash);
+        SameMachine.Check(all.Hashes, noDisk.ReadHashes).Should().BeTrue();
+
+        HardwareIdentity.From(Reads(GoodTable(), null, "not a guid"), Salt).ReadHashes.Should().Equal(BoardHash);
+        HardwareIdentity.From(null, Salt).ReadHashes.Should().BeEmpty();
+    }
+
+    [Fact]
     public void AChangeOfOneRawValueChangesExactlyOneHash()
     {
         var before = HardwareIdentity.From(GoodReads(), Salt).Hashes;
 
-        Changed(Reads(GoodTable(serial: "mb-1234567891"), RawDisk, RawGuid, RawAddress)).Should().Equal(0);
+        Changed(Reads(GoodTable(serial: "zk-48217-b07"), RawDisk, RawGuid, RawAddress)).Should().Equal(0);
         Changed(Reads(GoodTable(uuid: Convert.FromHexString("00112233445566778899AABBCCDDEEFE")), RawDisk, RawGuid, RawAddress)).Should().Equal(0);
         Changed(Reads(GoodTable(), "s6abc123def4568", RawGuid, RawAddress)).Should().Equal(1);
         Changed(Reads(GoodTable(), RawDisk, "6f9619ff-8b86-d011-b42d-00c04fc964fe", RawAddress)).Should().Equal(2);
@@ -512,7 +634,7 @@ public class HardwareIdentityTests
         var reads = GoodReads();
         string[] raw =
         [
-            "mb-1234567890", "s6abc123def4567", "6f9619ff", "00c04fc964ff", Uuid, "001122334455",
+            "zk-48217-b06", "s6abc123def4567", "6f9619ff", "00c04fc964ff", Uuid, "001122334455",
         ];
 
         var good = HardwareIdentity.From(reads, Salt);
@@ -538,6 +660,6 @@ public class HardwareIdentityTests
         var act = () => HardwareIdentity.From(GoodReads(), salt!);
 
         var error = act.Should().Throw<ArgumentException>().Which;
-        error.Message.Should().NotContainEquivalentOf("mb-1234567890").And.NotContainEquivalentOf("s6abc123def4567");
+        error.Message.Should().NotContainEquivalentOf("zk-48217-b06").And.NotContainEquivalentOf("s6abc123def4567");
     }
 }

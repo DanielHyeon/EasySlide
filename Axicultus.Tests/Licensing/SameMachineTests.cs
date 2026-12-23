@@ -40,7 +40,7 @@ public class SameMachineTests
     public void WhiteSpaceIsTrimmedAsTheServerTrimsIt()
     {
         SameMachine.Usable(["\t board\r\n", "\u00A0cpu\u3000", " \t "]).Should().Equal("board", "cpu");
-        // U+001F is white space for .NET but not for the server, which keeps it as part of the value.
+        // U+001F is white space neither for .NET nor for the server: both keep it as part of the value.
         SameMachine.Usable(["\u001Fboard\u001F"]).Should().Equal("\u001Fboard\u001F");
         SameMachine.Usable(["bo ard"]).Should().Equal("bo ard");
     }

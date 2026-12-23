@@ -1,5 +1,6 @@
 BitBlt
 CallNextHookEx
+ConvertInterfaceGuidToLuid
 CoRegisterMessageFilter
 CreateCompatibleBitmap
 CreateCompatibleDC
@@ -25,6 +26,7 @@ GetCurrentThreadId
 GetDoubleClickTime
 GetDpiForMonitor
 GetForegroundWindow
+GetIfEntry2
 GetKeyboardState
 GetKeyState
 GetObjectW
@@ -38,6 +40,8 @@ GetWindowPlacement
 GetWindowRect
 GetWindowTextW
 GetWindowThreadProcessId
+IF_TYPE_ETHERNET_CSMACD
+IF_TYPE_IEEE80211
 ImageList_DrawEx
 InvalidateRect
 IOCTL_STORAGE_QUERY_PROPERTY
