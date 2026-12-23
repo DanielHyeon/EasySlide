@@ -60,6 +60,37 @@ public sealed class OutputSceneSizeTests
         return scene;
     }
 
+    // a034: the places Axicultuss.Tests TwoRegionPlacementTests measured in gfDisplay (top 10 %, region 2's top 50 %,
+    // 1920 x 1080): region 1's text at 131, 131 + (432 - text) / 2 and 131 + 432 - text; region 2 36 under the text.
+    [Theory]
+    [InlineData("63=0>", 0)]
+    [InlineData("63=1>", .5)]
+    [InlineData("63=2>", 1)]
+    public void TwoRegions_Region1IsAlignedAboveRegion2sTop_AndRegion2FollowsItsText(string format, double share) => StaHelper.RunOnSta(() =>
+    {
+        (double Top, double Height)[] Places(string lyrics)
+        {
+            using var view = Show(new LiveQueueItem("song:1", "t", LiveItemKinds.Song)
+            {
+                Lyrics = lyrics, FormatData = format, SongLayout = LyricRowHeightTests.Folder("Malgun Gothic", 36, 1.0, region2Top: 50) with { TopPercent = 10 },
+            }, 1920, 1080, 1);
+            var scene = LaidOut(view);
+            return [.. Descendants(scene).OfType<LyricParagraphSurface>().Where(s => s.RenderSize.Height > 0 && s.Paragraph != null)
+                .Select(s => (s.TransformToAncestor(scene).Transform(new Point()).Y, s.RenderSize.Height))];
+        }
+
+        var both = Places("[1]\nAmazing grace\n[region 2]\n놀라운 은혜");
+        both.Should().HaveCount(2);
+        double text = both[0].Height;
+        text.Should().BeInRange(60, 200, "one row of 72 pt");
+        both[0].Top.Should().Be(131 + System.Math.Floor(share * (432 - text)));
+        both[1].Top.Should().Be(both[0].Top + text + 36);
+
+        // Region 2 alone on the screen is drawn where region 1 starts.
+        var second = Places("[region 2]\n[2]\n둘째 절");
+        if (share == 0) second.Should().ContainSingle().Which.Top.Should().Be(131);
+    });
+
     [Theory]
     [InlineData(1920, 1080, 1.0)]
     [InlineData(1920, 1080, 1.25)]

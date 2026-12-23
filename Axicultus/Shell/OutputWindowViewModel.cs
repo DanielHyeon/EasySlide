@@ -830,7 +830,11 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
     public Visibility PlainSecondVisibility => SecondaryParagraph == null ? BodyText2Visibility : Visibility.Collapsed;
     private int? SecondaryTop => _session.ItemDisplay?.Top2 ?? _session.SongLayout?.Integer("Vpos1");
     public bool UsesSampleParagraphs => PrimaryParagraph != null || SecondaryParagraph != null;
-    public double PrimaryRegionHeight => SecondaryTop.HasValue && PrimaryParagraph != null && SecondaryParagraph != null ? BodyTextMaxHeight : 0;
+    // gfDisplay.RenderSongRegions with both regions on the screen: the text of region 1 is aligned (top, centre, bottom)
+    // in the room above region 2's top, and region 2 starts a 30th of the screen height under that text
+    // (Axicultuss.Tests TwoRegionPlacementTests has the measured positions). 0 = no such room: the body is aligned whole.
+    public double PrimaryRoom => SecondaryTop.HasValue && PrimaryParagraph != null && SecondaryParagraph != null ? BodyTextMaxHeight : 0;
+    public double PrimaryLeadShare { get; private set; }
     public double FolderHeadingSize => _session.SongLayout is { HeadingPercent: > 0 } folder ? Math.Max(1, BodyFontSize * folder.HeadingPercent / 100) : 26;
     private int HeadingBits => _session.SongLayout is { } folder ? folder.Integer("HeadingOption") switch
     {
@@ -1170,7 +1174,9 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
             : TextFileLayout.ResolveFont(scene.LyricsMonitorFontFamily2);
         BodyFont2Size = scene.LyricsMonitorFontSize2;
         // Region1↔Region2 세로 간격(FrmMain Ind_Reg2TopUpDown) — Region2 블록 위쪽 여백으로 적용. 기본 8=기존(무회귀).
-        BodyText2Margin = new Thickness(0, SecondaryTop.HasValue ? 0 : scene.LyricsMonitorRegionGapPx, 0, 0);
+        // DrawOneRegion: region 2 under region 1 starts OutputScreen.BufferHeight / 30 below the text of region 1.
+        BodyText2Margin = new Thickness(0, !SecondaryTop.HasValue ? scene.LyricsMonitorRegionGapPx : !scene.ShowsBodyText || !scene.ShowsBodyText2 ? 0
+            : (int)(scene.Viewport.Height > 0 ? scene.Viewport.Height : GetViewportHeight(_output)) / 30, 0, 0);
         // 본문 세로 위치 오프셋(FrmMain Ind_Reg1TopUpDown) — TranslateTransform.Y 로 본문 묶음을 위(-)/아래(+)로 옮긴다. 기본 0=무이동.
         BodyVerticalOffset = _session.ItemDisplay?.Top1 != null ? 0 : scene.LyricsMonitorBodyVerticalOffset;
         BodyTextAlignment = ToTextAlignment(scene.LyricsMonitorTextAlignment);
@@ -1217,7 +1223,8 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         // 좌/우/아래는 FrmMain ShowLeftMargin/Right/Bottom 대응 — 가장자리에서 안쪽으로 들여써 잘림·치우침을 보정한다.
         // 기본값 0/0/0 이면 헤딩 유무에 따라 기존 Thickness(0,heading,0,0)/Thickness(0) 과 완전히 동일(무회귀).
         double headingTop = scene.ShowsTitleHeading ? TitleHeadingReservedHeight : 0;
-        var regionTop = !scene.ShowsBodyText && scene.ShowsBodyText2 ? SecondaryTop : _session.ItemDisplay?.Top1 ?? _session.SongLayout?.TopPercent;
+        // Region 2 alone on a screen is drawn at region 1's top (RenderSongRegions: Lyrics[1].FS_Top = Lyrics[0].FS_Top).
+        var regionTop = _session.ItemDisplay?.Top1 ?? _session.SongLayout?.TopPercent;
         // gfDisplay.RenderSongRegions: the regions of a FOLDER layout start below a top border of 2.2 % of the height
         // (OutputScreen.TopBorderSize), region 2 as well as region 1. A text file has it in its inset.
         _topBorder = scene.Kind == OutputSceneKind.Live && !FitExternalText && _session.SongLayout?.Fields != null ? (int)(scene.Viewport.Height * .022) : 0;
@@ -1251,6 +1258,8 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         RebuildInterlacedLines(scene);
         PrimaryParagraph = BuildParagraph(false, bodyShown && !scene.ShowsInterlace);
         SecondaryParagraph = BuildParagraph(true, scene.ShowsBodyText2 && !scene.ShowsInterlace);
+        PrimaryLeadShare = scene.LyricsMonitorVerticalAlignment switch { LyricsVerticalAlignment.Top => 0, LyricsVerticalAlignment.Bottom => 1, _ => .5 };
+        if (PrimaryRoom > 0) BodyVerticalAlignment = VerticalAlignment.Top; // the lead-in aligns region 1; region 2 follows it
         foreach (var name in ParagraphProperties) OnPropertyChanged(name);
         OnPropertyChanged(nameof(RegionDividerVisibility));
         var panelOverlay = scene.ShowsPanelOverlay ? Visibility.Visible : Visibility.Collapsed;
@@ -1284,7 +1293,9 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
 
         else
         {
-            var regionGap = BodyText2Margin.Top;
+            // gfSlides.FormatText: with a top of its own, region 2's room is the whole height under that top; the gap
+            // under region 1's text is not taken from it.
+            var regionGap = SecondaryTop.HasValue ? 0 : BodyText2Margin.Top;
             var availableTextHeight = Math.Max(0, maxHeight - regionGap);
             BodyTextMaxHeight = !scene.ShowsBodyText ? 0 : SecondaryTop is int split
                 ? Math.Clamp(viewportHeight * split / 100.0 + _topBorder - headingTop, 0, availableTextHeight) : availableTextHeight * .67;
@@ -1300,7 +1311,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
     private static readonly string[] ParagraphProperties = [nameof(PrimaryParagraph), nameof(SecondaryParagraph),
         nameof(StageParagraph), nameof(StageParagraph2), nameof(StageBackground), nameof(StageForeground), nameof(StageHighlight),
         nameof(PlainBodyVisibility), nameof(PlainOutlineVisibility), nameof(PlainSecondVisibility),
-        nameof(PrimaryRegionHeight), nameof(UsesSampleParagraphs), nameof(BodyLineHeight2), nameof(BodyTextLeadIn), nameof(FolderHeadingSize), nameof(FolderHeadingWeight), nameof(FolderHeadingStyle), nameof(FolderHeadingDecorations)];
+        nameof(PrimaryRoom), nameof(PrimaryLeadShare), nameof(UsesSampleParagraphs), nameof(BodyLineHeight2), nameof(BodyTextLeadIn), nameof(FolderHeadingSize), nameof(FolderHeadingWeight), nameof(FolderHeadingStyle), nameof(FolderHeadingDecorations)];
 
     private void ApplyFolderTypography()
     {

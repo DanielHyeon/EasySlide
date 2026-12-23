@@ -104,9 +104,12 @@ public class LyricRowHeightTests
             }, 1920, 1080);
 
             view.BodyContentMargin.Top.Should().Be(108 + 23);
-            // Region 2 starts the same border below its own top: region 1 keeps the room its screens were cut for.
-            (view.BodyContentMargin.Top + view.PrimaryRegionHeight).Should().Be(540 + 23);
-            view.PrimaryRegionHeight.Should().Be(540 - 108);
+            // The room region 1's text is aligned in ends the same border below region 2's top; region 2 is drawn a 30th
+            // of the height under the text (Axicultuss.Tests TwoRegionPlacementTests; the laid-out places are in
+            // OutputSceneSizeTests).
+            view.PrimaryRoom.Should().Be(540 - 108);
+            view.BodyText2Margin.Top.Should().Be(1080 / 30);
+            view.BodyVerticalAlignment.Should().Be(VerticalAlignment.Top);
         });
     }
 
@@ -116,7 +119,9 @@ public class LyricRowHeightTests
         foreach (var font in new[] { "Malgun Gothic", "Arial" })
             foreach (int points in new[] { 20, 36, 50 })
                 foreach (double spacing in new[] { 1.0, 1.2 })
-                    foreach (var (width, height) in new[] { (1920, 1080), (2048, 1152) })
+                    // A row depends on the width alone. The heights leave room for four rows of 50 points under the
+                    // WinForms top border: at 16:9 they are 3 pixels too high and are drawn a step smaller, as in FrmMain.
+                    foreach (var (width, height) in new[] { (1920, 1200), (2048, 1280) })
                         data.Add(font, points, spacing, width, height);
         return data;
     }
