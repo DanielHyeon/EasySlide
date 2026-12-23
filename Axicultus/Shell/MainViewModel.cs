@@ -5577,8 +5577,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var index = Queue.IndexOf(live);
         if (index < 0 || index + 1 >= Queue.Count) return false;
 
-        SelectedItem = Queue[index + 1];
-        PublishSelectedItem(autoAdvance: false);
+        PublishRotationRow(Queue[index + 1]);
         return true;
     }
 
@@ -5586,7 +5585,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void RewindAutoRotationToFirstItem()
     {
         if (Queue.Count == 0) return;
-        SelectedItem = Queue[0];
+        PublishRotationRow(Queue[0]);
+    }
+
+    // The selection can stand on the row already ("next item after a send"). A library or Bible preview shown since then
+    // stays in that case, and the timer would send that.
+    private void PublishRotationRow(LiveQueueItem row)
+    {
+        SelectedItem = row;
+        ShowWorshipSelectionPreview();
         PublishSelectedItem(autoAdvance: false);
     }
 
