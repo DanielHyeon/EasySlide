@@ -8,7 +8,13 @@ namespace Axicultus.Wpf.Controls;
 
 public sealed record LyricParagraphStyle(string Text, Typeface Typeface, double Size, double Leading, Brush Ink,
     TextAlignment Alignment, FlowDirection Direction, bool Underline, bool Outline, bool Shadow, bool Indent,
-    bool FitLargest, double Width, double Height, int[] NotationLines, int NotationPercent, bool ShrinkToFit = false, bool UseSlideFontMetrics = false);
+    bool FitLargest, double Width, double Height, int[] NotationLines, int NotationPercent, bool ShrinkToFit = false, bool UseSlideFontMetrics = false)
+{
+    /// <summary>The share of the width a row may fill. FrmMain cuts a line where its point font (96/72 pixels a point)
+    /// is wider than the region and draws it with a smaller em (gfSlides.SubDivideOneOutputText,
+    /// gfDisplay.OutputOneLineToScreen): Size / that point font's pixels gives the same rows here.</summary>
+    public double WrapShare { get; init; } = 1;
+}
 
 public sealed class LyricParagraphSurface : FrameworkElement
 {
@@ -65,9 +71,12 @@ public sealed class LyricParagraphSurface : FrameworkElement
             var text = new FormattedText(content.Length == 0 ? " " : content, CultureInfo.CurrentUICulture,
                 p.Direction, p.Typeface, Math.Max(1, em), p.Ink, VisualTreeHelper.GetDpi(this).PixelsPerDip)
                 { LineHeight = Math.Max(em * p.Typeface.FontFamily.LineSpacing, (p.UseSlideFontMetrics ? size : em) * p.Leading), TextAlignment = alone ? TextAlignment.Left : p.Alignment };
-            if (!alone) text.MaxTextWidth = _width;
+            // shortcut: right-to-left text wraps at the full width, its narrower rows are not placed here; give it the
+            // share when a right-to-left FOLDER song is compared with FrmMain.
+            double wrap = p.Direction == FlowDirection.LeftToRight ? _width * Math.Clamp(p.WrapShare, .5, 1) : _width;
+            if (!alone) text.MaxTextWidth = wrap;
             double indent = !alone && p.Indent && p.Alignment == TextAlignment.Left ? Math.Min(_width / 3, em) : 0;
-            if (indent > 0) text.SetMaxTextWidths([_width, Math.Max(1, _width - indent)]);
+            if (indent > 0) text.SetMaxTextWidths([wrap, Math.Max(1, wrap - indent)]);
             if (p.Underline) text.SetTextDecorations(TextDecorations.Underline);
             // Extra leading advances the next baseline. Keep the first line at the top of its region.
             Vector origin = p.UseSlideFontMetrics ? new Vector(p.Alignment switch
@@ -76,6 +85,8 @@ public sealed class LyricParagraphSurface : FrameworkElement
                 TextAlignment.Right => -em / 6,
                 _ => 0,
             }, em * p.Typeface.FontFamily.Baseline - text.Baseline) : new Vector(0, LeadIn(p.Typeface.FontFamily, em, text.LineHeight));
+            // The rows are aligned in the whole width, not in the narrower one they are cut for.
+            if (!alone) origin.X += p.Alignment switch { TextAlignment.Center => (_width - wrap) / 2, TextAlignment.Right => _width - wrap, _ => 0 };
             return (text, indent, origin);
         }
         // The stored chords of a chord line with the rows of the lyric line below it. Each chord stands at the left

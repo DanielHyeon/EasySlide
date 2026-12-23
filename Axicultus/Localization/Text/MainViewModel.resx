@@ -82,6 +82,8 @@
   <data name="ListMerged" xml:space="preserve"><value>Worship list merged: {0} ({1} added, {2} in total)</value></data>
   <data name="ListHasNoSongs" xml:space="preserve"><value>The worship list '{0}' has no songs to put into a praise book.</value></data>
   <data name="ListHasNoFormat" xml:space="preserve"><value>The worship list '{0}' has no format to save as a template.</value></data>
+  <data name="ListSongsNotInDatabase" xml:space="preserve"><value>None of the {1} songs of the worship list '{0}' is in the song database, so no praise book was made.</value></data>
+  <data name="PraiseBookSongsLeftOut" xml:space="preserve"><value>{0} of the list's songs are not in the song database and were left out.</value></data>
   <data name="ListMergeFailed" xml:space="preserve"><value>Could not merge the worship list: {0}</value></data>
   <data name="LegacyListImported" xml:space="preserve"><value>Legacy worship list imported: {0} items</value></data>
   <data name="TransposeOriginal" xml:space="preserve"><value>Transpose: original key</value></data>

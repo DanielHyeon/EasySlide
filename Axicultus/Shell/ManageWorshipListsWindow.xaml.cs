@@ -195,8 +195,8 @@ public partial class ManageWorshipListsWindow : Window
     /// <summary>The praise books this window wrote: the main window's praise book tab reads them again.</summary>
     public System.Collections.Generic.List<string> SavedPraiseBooks { get; } = [];
 
-    // A praise book is being written: the window stays open until the book is in SavedPraiseBooks, which the main
-    // window reads when this window has closed.
+    // A praise book is being written: the window, its buttons off, stays open (the title bar's close button too)
+    // until the book is in SavedPraiseBooks, which the main window reads when this window has closed.
     private bool _copying;
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
@@ -226,6 +226,7 @@ public partial class ManageWorshipListsWindow : Window
         }
 
         _copying = true;
+        IsEnabled = false; // no second copy, load or merge while this one runs
         try
         {
             if (await _viewModel.SaveWorshipListAsPraiseBookAsync(name, book, _praiseBooks)) SavedPraiseBooks.Add(book);
@@ -233,6 +234,7 @@ public partial class ManageWorshipListsWindow : Window
         finally
         {
             _copying = false;
+            IsEnabled = true;
         }
 
         ShowResult();

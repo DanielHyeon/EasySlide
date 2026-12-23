@@ -82,6 +82,8 @@
   <data name="ListMerged" xml:space="preserve"><value>예배 순서 병합: {0} ({1}개 추가, 총 {2}개)</value></data>
   <data name="ListHasNoSongs" xml:space="preserve"><value>'{0}' 예배 순서에는 찬양집에 넣을 곡이 없습니다.</value></data>
   <data name="ListHasNoFormat" xml:space="preserve"><value>'{0}' 예배 순서에는 템플릿으로 저장할 서식이 없습니다.</value></data>
+  <data name="ListSongsNotInDatabase" xml:space="preserve"><value>'{0}' 예배 순서의 곡 {1}개가 곡 데이터베이스에 없어서 찬양집을 만들지 않았습니다.</value></data>
+  <data name="PraiseBookSongsLeftOut" xml:space="preserve"><value>곡 데이터베이스에 없는 곡 {0}개는 넣지 않았습니다.</value></data>
   <data name="ListMergeFailed" xml:space="preserve"><value>예배 순서 병합 실패: {0}</value></data>
   <data name="LegacyListImported" xml:space="preserve"><value>레거시 예배 순서 가져옴: {0}개 항목</value></data>
   <data name="TransposeOriginal" xml:space="preserve"><value>조옮김: 원조</value></data>

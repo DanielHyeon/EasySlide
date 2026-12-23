@@ -1353,7 +1353,14 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         double scale = second ? 1 : Math.Min(1, _session.BodyFontScale), size = (second ? BodyFont2Size : BodyFontSize) * scale;
         // gfDisplay.OutputOneLineToScreen draws a FOLDER font of n points with an em of (int)(n * 1.3) pixels, not the
         // n * 96 / 72 of a point: 50 points at a width of 2048 are 106 points and 137 pixels, not 143.
-        if (!FitExternalText && _fontScaleWidth > 0 && folder?.Fields != null) size = Math.Max(1, (int)((int)FolderPoints(second, scale) * 1.3));
+        // The line is still cut where the point font is wider than the region (LyricParagraphStyle.WrapShare).
+        double wrapShare = 1;
+        if (!FitExternalText && _fontScaleWidth > 0 && folder?.Fields != null)
+        {
+            int points = (int)FolderPoints(second, scale);
+            size = Math.Max(1, (int)(points * 1.3));
+            if (points > 0) wrapShare = Math.Min(1, size / (points * 96 / 72d));
+        }
         double leading = FitExternalText ? second ? folder?.Decimal("LineSpacing2") ?? BodyLineHeight / BodyFontSize : BodyLineHeight / BodyFontSize
             : RowHeight(second, scale) / Math.Max(1, size);
         return new(text, face, size, leading, second ? SceneForegroundBrush2 : SceneForegroundBrush,
@@ -1365,7 +1372,8 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
             // wraps it into more rows than it was cut for, instead of losing its last lines.
             // A page cut with a reduced font is drawn with that font (FrmLaunchShow), and never clipped; region 2 of a
             // flowed Bible page is drawn as large as fits.
-            ShrinkToFit: FitExternalText || notes.Length > 0 || (second ? _session.ShrinkBody2 : _session.BodyFontScale < 1 || _session.ShrinkBody), UseSlideFontMetrics: FitExternalText && folder?.Fields != null);
+            ShrinkToFit: FitExternalText || notes.Length > 0 || (second ? _session.ShrinkBody2 : _session.BodyFontScale < 1 || _session.ShrinkBody), UseSlideFontMetrics: FitExternalText && folder?.Fields != null)
+            { WrapShare = wrapShare };
     }
 
     private void RebuildInterlacedLines(OutputSceneSnapshot scene)

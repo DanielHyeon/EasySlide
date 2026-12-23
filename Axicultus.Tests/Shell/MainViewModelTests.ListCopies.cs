@@ -39,6 +39,15 @@ public partial class MainViewModelTests
         (await sut.SaveWorshipListAsPraiseBookAsync("Sunday", "Book", books)).Should().BeTrue(sut.StatusText);
         (await books.LoadAsync("Book")).Select(entry => (entry.Title, entry.SongId))
             .Should().Equal(("Second in the book", 7), ("Last in the book", 3));
+        sut.StatusText.Should().EndWith(Axicultus.Wpf.Localization.UiText.Format("MainViewModel", "PraiseBookSongsLeftOut", 1), "the song that is gone is named in the result");
+
+        // Axicultuss changed the book after it was read here: the new one goes beside it.
+        string bookFile = Path.Combine(temp.Root, "books", "Book.json");
+        (ServiceListDocument.ReadJson(File.ReadAllText(bookFile)) with { Notes = "Axicultuss" }).Save(bookFile);
+        (await sut.SaveWorshipListAsPraiseBookAsync("Sunday", "Book", books)).Should().BeTrue(sut.StatusText);
+        books.ListNames().Should().HaveCount(2).And.Contain("Book");
+        ServiceListDocument.ReadJson(File.ReadAllText(bookFile)).Notes.Should().Be("Axicultuss");
+        books.Delete(books.ListNames().Single(book => book != "Book"));
 
         (await sut.SaveWorshipListAsPraiseBookAsync("Notices", "Empty", books)).Should().BeFalse();
         books.ListNames().Should().Equal("Book");
@@ -46,6 +55,11 @@ public partial class MainViewModelTests
 
         (await sut.SaveWorshipListAsPraiseBookAsync("No such list", "Gone", books)).Should().BeFalse();
         books.ListNames().Should().Equal("Book");
+
+        // A list whose songs are all gone from the database: no book, and the message is not "no songs".
+        await store.SaveAsync("Old", [new LiveQueueItem("song:9", "Deleted from the database", LiveItemKinds.Song) { Lyrics = "x" }]);
+        (await sut.SaveWorshipListAsPraiseBookAsync("Old", "Gone", books)).Should().BeFalse();
+        sut.StatusText.Should().Be(Axicultus.Wpf.Localization.UiText.Format("MainViewModel", "ListSongsNotInDatabase", "Old", 1));
     }
 
     [Fact]
@@ -152,5 +166,6 @@ public partial class MainViewModelTests
         (await sut.SaveWorshipListAsTemplateAsync("Sunday", path)).Should().BeTrue(sut.StatusText);
 
         IndividualFormatTemplateFile.LoadFormatData(path).Should().Be(saved);
+        IndividualFormatTemplateFile.LoadFormatData(path).Should().Be(sut.GetSessionFormat(), "the open list: the look on screen");
     }
 }

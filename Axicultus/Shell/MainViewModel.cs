@@ -3642,14 +3642,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             // FrmManageItemLists.SaveTemplateBtn_Click: a list that is gone makes no template.
             if (await ReadListToCopyAsync(name).ConfigureAwait(true) is not { } list) return false;
+            // The look of the open list is the one on screen, as the menu's "Save session template" saves it: the list
+            // file gets it only with the next save of the list.
+            var format = string.Equals(name, CurrentWorshipListName, StringComparison.OrdinalIgnoreCase) ? GetSessionFormat() : list.Format;
             // A template without a format cannot be loaded (IndividualFormatTemplateFile.LoadFormatData).
-            if (string.IsNullOrWhiteSpace(list.Format))
+            if (string.IsNullOrWhiteSpace(format))
             {
                 StatusText = UiText.Format("MainViewModel", "ListHasNoFormat", name);
                 return false;
             }
 
-            IndividualFormatTemplateFile.SaveFormatData(filePath, list.Format);
+            IndividualFormatTemplateFile.SaveFormatData(filePath, format);
             StatusText = UiText.Format("MainWindow", "SessionTemplateSaved", Path.GetFileName(filePath));
             return true;
         }
@@ -3698,23 +3701,41 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
 
             var songs = new List<PraiseBookIndexEntry>();
+            var leftOut = 0;
             for (var i = 0; i < items.Count; i++)
             {
-                // RefreshSongsFromDatabaseAsync hands a row back as it is when the database has no such song. A row is
-                // the song the database has under its id, as when the list is opened (BuildEswQueueItemAsync): a
-                // check of the title would drop every song renamed in the library.
-                if (!ReferenceEquals(items[i], list.Items[i]) && TryGetSongDatabaseId(items[i], out var songId))
-                    songs.Add(new PraiseBookIndexEntry(items[i].Title, items[i].SongNumber, songId));
+                if (!LiveItemKindMatcher.IsSong(items[i].Kind) || !TryGetSongDatabaseId(items[i], out var songId)) continue;
+                // RefreshSongsFromDatabaseAsync hands a row back as it is when the database has no such song (or no
+                // database is found). A row is the song the database has under its id, as when the list is opened
+                // (BuildEswQueueItemAsync): a check of the title would drop every song renamed in the library.
+                if (ReferenceEquals(items[i], list.Items[i])) leftOut++;
+                else songs.Add(new PraiseBookIndexEntry(items[i].Title, items[i].SongNumber, songId));
             }
 
             if (songs.Count == 0)
             {
-                StatusText = UiText.Format("MainViewModel", "ListHasNoSongs", name);
+                StatusText = leftOut > 0 ? UiText.Format("MainViewModel", "ListSongsNotInDatabase", name, leftOut)
+                    : UiText.Format("MainViewModel", "ListHasNoSongs", name);
                 return false;
             }
 
-            await books.SaveAsync(bookName, songs).ConfigureAwait(true);
-            StatusText = UiText.Format("PraiseBookIndexWindow", "Saved", bookName, songs.Count) + SongDatabaseErrorSuffix();
+            string saved;
+            try
+            {
+                await books.SaveAsync(bookName, songs).ConfigureAwait(true);
+                saved = UiText.Format("PraiseBookIndexWindow", "Saved", bookName, songs.Count);
+            }
+            catch (Axicultus.Module.ServiceListChangedException)
+            {
+                // Axicultuss changed the book after the praise book tab read it: this one goes beside it, as when the
+                // tab saves (PraiseBookIndexViewModel.SaveAsAsync).
+                var names = books.ListNames().ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var copy = WorshipListStore.FreeCopyName(bookName.Trim(), names.Contains);
+                await books.SaveAsync(copy, songs).ConfigureAwait(true);
+                saved = UiText.Format("PraiseBookIndexWindow", "SavedAsCopy", bookName, copy);
+            }
+
+            StatusText = saved + (leftOut > 0 ? " " + UiText.Format("MainViewModel", "PraiseBookSongsLeftOut", leftOut) : "");
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
