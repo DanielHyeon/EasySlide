@@ -6046,7 +6046,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             _outputFormatSource = null;
             _outputFromSourcePreview = false;
-            _outputFromOrder = false;
         }
         OnPropertyChanged(nameof(LiveRow)); // another row of the same song has the same live id
         if (value?.Id != _chineseOutputItemId) _outputScript = null;

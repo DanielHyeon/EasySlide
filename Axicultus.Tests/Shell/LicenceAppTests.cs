@@ -328,6 +328,7 @@ public sealed class LicenceAppTests : IDisposable
         var reason = Part<TextBlock>(window, "LicenceRefusal");
         await Settle();
         reason.Visibility.Should().Be(Visibility.Collapsed);
+        shell.IsLicenceBannerVisible.Should().BeTrue("in a state that allows the change the next line would open a message box");
 
         Click(reason, "Restore_Click");
         await Settle();

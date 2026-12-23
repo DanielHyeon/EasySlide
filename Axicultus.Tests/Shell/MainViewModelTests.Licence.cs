@@ -277,6 +277,72 @@ public partial class MainViewModelTests
         sut.LicenceRefusalText.Should().BeEmpty();
     }
 
+    // The panel keeps its item when an empty list is opened: it is no row of that list, and is one again in a list that has it.
+    [Fact]
+    public async Task Grace_ThePanelsItemIsOfTheOrderOnlyWhileTheOpenListHasIt()
+    {
+        using var sut = CreateSut(seedSampleQueue: false, licence: LicenceOf(Grace));
+        sut.LoadQueue([OneVerse("a", "row a") with { SourceFolderNo = 1 }]);
+        sut.SelectedItem = sut.Queue[0];
+        sut.CopyPreviewToOutputCommand.Execute(null);
+        sut.LoadQueue([]);
+        sut.OutputItem!.Id.Should().Be("a");
+
+        await sut.ToggleOutputLiveCommand.ExecuteAsync(null);
+        sut.Session.Current.State.Should().Be(LiveState.Off);
+        sut.LicenceRefusalText.Should().NotBeEmpty();
+
+        sut.LoadQueue([OneVerse("a", "new row a") with { SourceFolderNo = 1 }]);
+        await sut.ToggleOutputLiveCommand.ExecuteAsync(null);
+        sut.Session.Current.CurrentItemBodyText.Should().Be("new row a");
+    }
+
+    // A show that started without a press on any row (the panel was empty) can end on a later page and start again.
+    [Fact]
+    public async Task Grace_TheFirstRowStaysOfTheOrderAfterItsPagesTurned()
+    {
+        using var sut = CreateSut(seedSampleQueue: false, licence: LicenceOf(Grace));
+        sut.LoadQueue([new LiveQueueItem("a", "song", LiveItemKinds.Song) { Lyrics = "[1]\none\n[2]\ntwo\n[3]\nthree", SourceFolderNo = 1 }]);
+        await sut.ToggleOutputLiveCommand.ExecuteAsync(null);
+        await sut.NextOutputSlideCommand.ExecuteAsync(null);
+        await sut.StopLiveCommand.ExecuteAsync(null);
+        sut.Queue.Should().NotContain(sut.OutputItem!, "the panel's item is a copy at its page");
+
+        await sut.ToggleOutputLiveCommand.ExecuteAsync(null);
+
+        sut.Session.Current.State.Should().Be(LiveState.Active);
+        sut.LicenceRefusalText.Should().BeEmpty();
+    }
+
+    // Every way a row gets into the panel says that it is of the order.
+    [Theory]
+    [InlineData("row's camera on the output")]
+    [InlineData("panel's clip on the output")]
+    [InlineData("refresh")]
+    public void ARowThatIsPlayedOnTheOutputIsOfTheOrder(string entry)
+    {
+        using var folder = TempSettingsFolder.Create();
+        string clip = Path.Combine(folder.Root, "clip.mp4");
+        File.WriteAllText(clip, "clip");
+        using var sut = CreateSut(seedSampleQueue: false);
+        sut.LoadQueue([entry.Contains("camera") ? OneVerse("a", "row a") with { FormatData = "50=3>", UseIndividualFormatting = true } // (its media is the camera)
+            : new LiveQueueItem("clip", "clip", LiveItemKinds.Media) { ContentPath = clip }]);
+        sut.SelectedItem = sut.Queue[0];
+        if (!entry.Contains("camera")) sut.OutputItem = sut.Queue[0];
+        var origin = typeof(MainViewModel).GetField("_outputFromOrder", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        origin.GetValue(sut).Should().Be(false);
+
+        switch (entry)
+        {
+            case "row's camera on the output": sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null); break;
+            case "panel's clip on the output": sut.PlayOutputMediaCommand.Execute(null); break;
+            case "refresh": sut.OpenOutputCommand.Execute(null); sut.RefreshOutputCommand.Execute(null); break;
+        }
+
+        sut.OutputItem.Should().BeSameAs(sut.Queue[0]);
+        origin.GetValue(sut).Should().Be(true);
+    }
+
     // Critic A2 b and c: pages and slides are copies too, under Black and after it, and the show can end and start again.
     [Theory]
     [InlineData(false)]
@@ -437,6 +503,41 @@ public partial class MainViewModelTests
         sut.Media.Source.Should().Be(other);
     }
 
+    // Whatever becomes of the licence, the player is left alone while a show runs.
+    [Fact]
+    public async Task ARunningShowKeepsItsClipWhenTheStateChanges()
+    {
+        using var folder = TempSettingsFolder.Create();
+        string clip = Path.Combine(folder.Root, "clip.mp4");
+        File.WriteAllText(clip, "clip");
+        var licence = LicenceOf(Valid);
+        using var sut = CreateSut(seedSampleQueue: false, licence: licence);
+        sut.LoadQueue([OneVerse("a", "row a")]);
+        await sut.ToggleOutputLiveCommand.ExecuteAsync(null);
+        sut.PreviewMediaSource(clip);
+        sut.IsShowRunning.Should().BeTrue();
+        sut.Media.Source.Should().Be(clip);
+
+        Becomes(sut, licence, Grace);
+
+        sut.Media.Source.Should().Be(clip);
+    }
+
+    // Critic C4.
+    [Fact]
+    public async Task ANoticeOverARowIsNotOfTheOrder()
+    {
+        using var sut = CreateSut(seedSampleQueue: false, licence: LicenceOf(Valid));
+        sut.LoadQueue([OneVerse("a", "row a")]);
+        await sut.ToggleOutputLiveCommand.ExecuteAsync(null);
+        var origin = typeof(MainViewModel).GetField("_outputFromOrder", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        origin.GetValue(sut).Should().Be(true);
+
+        sut.PublishNotice("come in").Should().BeTrue();
+
+        origin.GetValue(sut).Should().Be(false);
+    }
+
     [Fact]
     public async Task ABetterStateDuringTheShowLeavesTheShowAndOpensTheRest()
     {
@@ -478,6 +579,14 @@ public partial class MainViewModelTests
         ["clear to trash"] = (sut, _) => { sut.ArchiveAndClearCurrentWorshipList(); return Task.CompletedTask; },
         ["merge"] = (sut, _) => sut.MergeWorshipListAsync("other"),
         ["import"] = (sut, _) => { sut.ImportEswWorshipList(EswWorshipListParser.Parse(Esw)); return Task.CompletedTask; },
+        ["import from a file"] = (sut, folder) =>
+        {
+            string file = Path.Combine(folder, "a.esw");
+            File.WriteAllText(file, Esw);
+            sut.ImportEswWorshipListFileRelativeTo(file, null);
+            File.Delete(file);
+            return Task.CompletedTask;
+        },
         ["import as a new list"] = (sut, _) => sut.OpenLegacySessionAsync("imported", Esw, importCopy: true),
         ["recovered rows"] = (sut, _) => { sut.LoadRecoveredQueue([OneVerse("r", "r")], sut.CurrentWorshipListName); return Task.CompletedTask; },
         ["verse order"] = (sut, _) => { sut.SelectedItemSequenceInput = "2,1"; return Task.CompletedTask; },
@@ -540,6 +649,21 @@ public partial class MainViewModelTests
         (await State()).Should().Equal(before);
         sut.StatusText.Should().Be(RefusalOf(kind, LicenceAction.EditLists));
         sut.LicenceRefusalText.Should().Be(sut.StatusText);
+    }
+
+    // Opening an old list is no edit, and the program gives the notes back as they are.
+    [Theory]
+    [InlineData(Grace)]
+    [InlineData(Locked)]
+    public async Task OpeningAnOldListAndUnchangedNotesAreNoEdits(LicenceGateKind kind)
+    {
+        using var sut = CreateSut(seedSampleQueue: false, licence: LicenceOf(kind));
+
+        await sut.OpenLegacySessionAsync("old", Esw);
+        sut.SessionNotesEditor.SetNotes("", sut.CurrentSessionNotes).Should().BeTrue();
+
+        sut.Queue.Should().ContainSingle();
+        sut.LicenceRefusalText.Should().BeEmpty();
     }
 
     // The boxes of the panel show the row again after a refusal.

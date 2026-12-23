@@ -168,6 +168,7 @@ public sealed class LicenceSourceTests
             .And.BeGreaterThan(At("LegacyUiLauncher.CreateDefault()")).And.BeLessThan(At("WpfProfileUpgrade.TryImport("));
         code[..check].TrimEnd().Should().EndWith("if (!startup.UseDemo)\r\n        {".ReplaceLineEndings(code.Contains("\r\n") ? "\r\n" : "\n"));
         At("_ = Licence.StartAsync();").Should().BeGreaterThan(check);
+        At("FollowLicence(Services.GetRequiredService<LicenceSession>(), shell, Dispatcher);").Should().BeLessThan(At("window.Show();"));
         At("Licence?.Dispose();").Should().BeGreaterThan(At("void OnExit("));
         // Nobody else names the real folder or the built-in server.
         foreach (string name in new[] { "LicenceStateDirectory", "LicenceCheckOptions.BuiltIn", "HardwareRead" })
