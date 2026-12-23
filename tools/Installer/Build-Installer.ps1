@@ -282,6 +282,8 @@ $report = foreach ($app in $apps.Keys) {
     $lines = [Collections.Generic.List[string]]::new()
     $lines.Add('# Axicultus setup package manifest: kind<TAB>...; file<TAB>sha256<TAB>size<TAB>relative path')
     $lines.Add("info`tcommit`t$commit")
+    # (a113) Orders the packages on a PC (Install.ps1): the same for the two exes of one build.
+    $lines.Add("info`tcommitTime`t$(([DateTimeOffset]$commitTime).ToUnixTimeSeconds())")
     $lines.Add("info`tclean`t$clean")
     $lines.Add("info`tallowDirty`t$([bool]$AllowDirty)")
     $lines.Add("info`tbuilt`t$(Get-Date -Format 'yyyy-MM-dd HH:mm')")

@@ -222,6 +222,61 @@ public class WpfAppTests
         Assert.Equal(own, new DataRoot(work, machineSettings: true) { WpfSettingsFile = settings }.SongDatabase());
         Assert.Equal(own, new DataRoot(work, machineSettings: false, DataRoot.Wpf) { WpfSettingsFile = settings }.SongDatabase());
     }
+
+    // (a113) The apps keep the program that reads a score's words beside their exe, and a working folder need not be
+    // the install folder: the Setup records where it installed the apps.
+    [Fact]
+    public void TheOcrHelperIsFoundInTheWorkingFolderElseWhereTheSetupInstalledTheApps()
+    {
+        using var folder = new TempFolder();
+        string work = Directory.CreateDirectory(Path.Combine(folder.Path, "작업 폴더")).FullName;
+        string wpf = Path.Combine(folder.Path, "Axicultus"), winForms = Path.Combine(folder.Path, "Axicultuss");
+        string record = folder.File("installed.json", $$"""{ "apps": { "Axicultuss": { "folder": "{{Json(winForms)}}" }, "Axicultus": { "folder": "{{Json(wpf)}}" } } }""");
+        DataRoot Root(string app, bool machine = true, string? file = null) => new(work, machine, app) { SetupRecordFile = file ?? record };
+
+        // Nowhere: every place looked in is named.
+        var missing = Assert.Throws<ModelContextProtocol.McpException>(() => ScoreTranscriber.OcrHelper(Root(DataRoot.Wpf)));
+        Assert.Contains(Path.Combine(work, "ocr"), missing.Message);
+        Assert.Contains(Path.Combine(wpf, "ocr"), missing.Message);
+        Assert.Contains(Path.Combine(winForms, "ocr"), missing.Message);
+
+        // The other app's helper serves too (the same program); the served app's own comes first.
+        string other = folder.File(@"Axicultuss\ocr\Axicultus.Ocr.exe", "");
+        Assert.Equal(other, ScoreTranscriber.OcrHelper(Root(DataRoot.Wpf)));
+        string own = folder.File(@"Axicultus\ocr\Axicultus.Ocr.exe", "");
+        Assert.Equal(own, ScoreTranscriber.OcrHelper(Root(DataRoot.Wpf)));
+        Assert.Equal(other, ScoreTranscriber.OcrHelper(Root(DataRoot.WinForms)));
+
+        // With --data-root only that folder counts; a record that is not there or cannot be read is none.
+        Assert.Throws<ModelContextProtocol.McpException>(() => ScoreTranscriber.OcrHelper(Root(DataRoot.Wpf, machine: false)));
+        Assert.Empty(Root(DataRoot.Wpf, file: Path.Combine(folder.Path, "none.json")).InstallFolders());
+        Assert.Empty(Root(DataRoot.Wpf, file: folder.File("cut.json", """{ "apps": { "Axicultus": """)).InstallFolders());
+        Assert.Empty(Root(DataRoot.Wpf, file: folder.File("relative.json", """{ "apps": { "Axicultus": { "folder": "Axicultus" } } }""")).InstallFolders());
+        Assert.Empty(Root(DataRoot.Wpf, file: folder.File("list.json", "[]")).InstallFolders());
+        Assert.Empty(Root(DataRoot.Wpf, file: folder.File("text.json", """{ "apps": { "Axicultus": "C:\\Axicultus" } }""")).InstallFolders());
+        Assert.Empty(Root(DataRoot.Wpf, file: folder.File("apps.json", """{ "apps": [ 1 ] }""")).InstallFolders());
+
+        // The helper of the app that has the server's version first: a newer server kept under an older app must not
+        // run that app's older helper (also where that app's install folder is the working folder), nor an older
+        // server the helper of an app that was updated without it (-NoServer).
+        string newerOther = folder.File("newer.json", $$"""{ "apps": { "Axicultuss": { "folder": "{{Json(winForms)}}", "commitTime": 3000 }, "Axicultus": { "folder": "{{Json(wpf)}}", "commitTime": 2000 } }, "server": { "commitTime": 3000 } }""");
+        string olderServer = folder.File("older.json", $$"""{ "apps": { "Axicultuss": { "folder": "{{Json(winForms)}}", "commitTime": 2000 }, "Axicultus": { "folder": "{{Json(wpf)}}", "commitTime": 3000 } }, "server": { "commitTime": 2000 } }""");
+        Assert.Equal(other, ScoreTranscriber.OcrHelper(Root(DataRoot.Wpf, file: olderServer)));
+        Assert.Equal(other, ScoreTranscriber.OcrHelper(Root(DataRoot.WinForms, file: olderServer)));
+        Assert.Equal(own, ScoreTranscriber.OcrHelper(Root(DataRoot.Wpf, file: folder.File("noserver.json", $$"""{ "apps": { "Axicultuss": { "folder": "{{Json(winForms)}}", "commitTime": 3000 }, "Axicultus": { "folder": "{{Json(wpf)}}", "commitTime": 2000 } } }"""))));
+        Assert.Equal(other, ScoreTranscriber.OcrHelper(Root(DataRoot.Wpf, file: newerOther)));
+        Assert.Equal(other, ScoreTranscriber.OcrHelper(new DataRoot(wpf + @"\", true, DataRoot.Wpf) { SetupRecordFile = newerOther }));
+        Assert.Equal(own, ScoreTranscriber.OcrHelper(new DataRoot(wpf, true, DataRoot.Wpf) { SetupRecordFile = record }));
+
+        // The working folder's own helper comes before the install folders, and ocrFolder is the only place when given.
+        string inWork = folder.File(@"작업 폴더\ocr\Axicultus.Ocr.exe", "");
+        Assert.Equal(inWork, ScoreTranscriber.OcrHelper(Root(DataRoot.Wpf)));
+        string named = Path.Combine(folder.Path, "다른 ocr");
+        folder.File(@"작업 폴더\Admin\Mcp\service-prep.json", $$"""{ "ocrFolder": "{{Json(named)}}" }""");
+        var onlyNamed = Assert.Throws<ModelContextProtocol.McpException>(() => ScoreTranscriber.OcrHelper(Root(DataRoot.Wpf)));
+        Assert.Contains(named, onlyNamed.Message);
+        Assert.DoesNotContain(Path.Combine(wpf, "ocr"), onlyNamed.Message);
+    }
 }
 
 /// <summary>The built server over standard input/output, as Claude starts it.</summary>

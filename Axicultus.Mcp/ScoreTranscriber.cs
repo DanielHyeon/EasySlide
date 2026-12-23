@@ -93,18 +93,30 @@ internal static partial class ScoreTranscriber
 
     internal sealed record Result(XDocument Score, string Title, string? Song, int Bars, int Verses, bool Refrain, int Chords, List<string> Doubts);
 
+    /// <summary>The apps' OCR helper, which they keep beside their exe: where service-prep.json says (ocrFolder), else in
+    /// the working folder (the install folder on most PCs), else in the folders the Setup installed the apps into (a113:
+    /// a working folder of its own choice, more often so with Axicultus). A working folder that the Setup recorded as
+    /// an install folder takes its place among those, the app of the server's version first: under a newer server that
+    /// an older Setup exe left in place, the older app's helper may not know the server's switches.</summary>
+    internal static string OcrHelper(DataRoot root)
+    {
+        static string Whole(string folder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        var installed = root.InstallFolders();
+        IEnumerable<string> places = installed.Any(folder => string.Equals(Whole(folder), Whole(root.Path), StringComparison.OrdinalIgnoreCase)) ? installed : [root.Path, .. installed];
+        string[] folders = HomrReader.Setting(root, "ocrFolder") is { } named ? [named] : [.. places.Select(folder => Path.Combine(folder, "ocr"))];
+        string[] helpers = [.. folders.Select(folder => Path.Combine(folder, "Axicultus.Ocr.exe"))];
+        return helpers.FirstOrDefault(File.Exists) ?? throw new McpException(
+            $"The program that reads the words is missing: {string.Join(", ", helpers)}. It comes with Axicultuss and Axicultus, in the ocr folder beside the app's exe; " +
+            "where the Setup did not install the app, name that ocr folder as ocrFolder in Admin\\Mcp\\service-prep.json.");
+    }
+
     /// <summary>The whole tool: the picture read, the MusicXML written into Admin\Mcp\scores\read (a new file every time).</summary>
     public static async Task<Transcription> TranscribeAsync(DataRoot root, string imagePath, string? title, string engine, CancellationToken token, string? words = null)
     {
         DataRoot.CheckFile(imagePath, HomrReader.ImageExtensions);
         if (new FileInfo(imagePath).Length > HomrReader.MaxImageBytes) throw new McpException($"'{imagePath}' is larger than {HomrReader.MaxImageBytes / (1024 * 1024)} MB.");
         if (HomrReader.EngineProblem(engine) is { } problem) throw new McpException(problem);
-        // shortcut: looked for in <working folder>\ocr only, while the apps keep it beside their exe: a working folder
-        // that is not the install folder (more often so with Axicultus) needs ocrFolder; upgrade when the Setup records
-        // the install folder where the server can read it.
-        string helper = Path.Combine(HomrReader.Setting(root, "ocrFolder") ?? Path.Combine(root.Path, "ocr"), "Axicultus.Ocr.exe");
-        if (!File.Exists(helper)) throw new McpException($"The program that reads the words is missing: {helper}. It comes with Axicultuss and Axicultus, in the ocr folder beside the app's exe; " +
-                                                         "when the working folder is not the app's install folder, name that ocr folder as ocrFolder in Admin\\Mcp\\service-prep.json.");
+        string helper = OcrHelper(root);
         var watch = Stopwatch.StartNew();
         var picture = ScorePage.Load(DataRoot.ReadShared(imagePath));
         var page = picture.AsPage();

@@ -11,6 +11,8 @@ param(
     [switch]$PlanOnly,
     # Leaves the service preparation server out (and lets it run meanwhile: nothing may be saved through it then).
     [switch]$NoServer,
+    # (a113) Puts this package's server and model files in also where a newer Setup exe put newer ones.
+    [switch]$Downgrade,
     # Test and support overrides.
     [string]$DotnetRoot = '',
     [string]$ShortcutDir = '',
@@ -19,6 +21,8 @@ param(
     # -RequireUnder) uses <RequireUnder>\Roaming and no registry unless given.
     [string]$ProfileRoot = '',
     [string]$RegistryRoot = 'HKCU:\Software',
+    # (a113) Run for Axicultus' first settings in place of the installed Axicultus.exe.
+    [string]$InitSettingsExe = '',
     [string[]]$ExtraBlockingProcess = @(),
     [int]$TestFreeSpaceMB = -1
 )
@@ -144,7 +148,7 @@ function Select-ProductFolder([string]$parent) {
 }
 
 # The working folder the server reads an app's lists in (--app): the one that app's settings name. $null when it has no
-# settings file yet (it has not started; Axicultus then takes over Axicultuss' settings on its first start) or the
+# settings file yet (it has not started; for Axicultus the installed app makes the file after the install, a113) or the
 # folder is not there, as on an unplugged drive. For Axicultus as the app itself and the server decide
 # (SettingsService.ApplyLegacyWorkingFolderFallback, DataRoot.WpfWorkingFolder): a folder that is not saved is its
 # default under Documents, and that default gives way to the folder on the drive once that one is there: C:\Axicultus
@@ -198,6 +202,57 @@ function Test-Font([string]$face) {
 }
 # fonts\Pretendard-ExtraBold.otf -> Pretendard ExtraBold
 function Get-FontFace([string]$rel) { [IO.Path]::GetFileNameWithoutExtension($rel).Replace('-', ' ') }
+# (a113) What the setups of this PC put where, and of which version. A later run reads it: an older package does not
+# replace a newer server or newer model files, and a PC whose settings a setup put in gets the other app's base
+# settings too. The preparation server reads the apps' install folders from it. A file that cannot be read is none.
+# The record alone is trusted for nothing a run can check: the server's version holds while every file of it is
+# there with the hash its list names (an exe made before a113 replaces the server and leaves the record; a file of it
+# may be gone), and base settings count as
+# the setup's while their settings.json still has the hash it was written with (changed since, they are the PC's own).
+$recordPath = Join-Path $setupDir 'installed.json'
+# The model files of the record's "models" version, a line each: hash, tab, path as in the package. With it a file
+# that differs from an older package's is known for the newer one's, or for a copy or download cut short.
+$modelListPath = Join-Path $setupDir 'installed-models.txt'
+# The same for the server's files (paths as in the server's folder).
+$serverListPath = Join-Path $setupDir 'installed-server.txt'
+# A list counts only for the version the record names (its first line): the two files are written one after the
+# other, and a run can end between them. Path -> hash; none when it is not there, not that version or not readable.
+function Read-List([string]$path, $part) {
+    try {
+        $lines = [IO.File]::ReadAllLines($path)
+        if ($lines[0] -ne "#`t$($part.commit)`t$($part.commitTime)") { return $null }
+        $map = @{}
+        foreach ($l in @($lines | Select-Object -Skip 1)) { $cols = $l.Split("`t"); if ($cols.Count -ne 2) { return $null }; $map[$cols[1]] = $cols[0] }
+        if ($map.Count) { return $map }
+    } catch { }
+    $null
+}
+function Write-Whole([string]$path, [string[]]$lines) {
+    [IO.File]::WriteAllLines("$path.part", $lines, (New-Object Text.UTF8Encoding($false)))
+    if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+    Move-Item -LiteralPath "$path.part" -Destination $path
+}
+function Read-Record {
+    $r = @{ apps = @{}; server = $null; models = $null; baseSettings = @{} }
+    try {
+        $j = [IO.File]::ReadAllText($recordPath) | ConvertFrom-Json
+        if ($j.apps) { foreach ($p in @($j.apps.PSObject.Properties)) { $r.apps[$p.Name] = @{ folder = "$($p.Value.folder)"; commit = "$($p.Value.commit)"; commitTime = [long]$p.Value.commitTime } } }
+        foreach ($part in 'server', 'models') { if ($j.$part) { $r[$part] = @{ commit = "$($j.$part.commit)"; commitTime = [long]$j.$part.commitTime; sha256 = "$($j.$part.sha256)" } } }
+        if ($j.baseSettings -is [Management.Automation.PSCustomObject]) { foreach ($p in @($j.baseSettings.PSObject.Properties)) { $r.baseSettings[$p.Name] = "$($p.Value)" } }
+    } catch { }
+    $r
+}
+# Whole or not at all, as every file this script writes.
+function Write-Record($r) {
+    $apps = [ordered]@{}
+    foreach ($k in @($r.apps.Keys | Sort-Object)) { $apps[$k] = [ordered]@{ folder = $r.apps[$k].folder; commit = $r.apps[$k].commit; commitTime = $r.apps[$k].commitTime } }
+    $base = [ordered]@{}
+    foreach ($k in @($r.baseSettings.Keys | Sort-Object)) { $base[$k] = $r.baseSettings[$k] }
+    $doc = [ordered]@{ apps = $apps; server = $r.server; models = $r.models; baseSettings = $base }
+    [IO.File]::WriteAllText("$recordPath.part", (ConvertTo-Json $doc -Depth 5), (New-Object Text.UTF8Encoding($false)))
+    if (Test-Path -LiteralPath $recordPath) { Remove-Item -LiteralPath $recordPath -Force }
+    Move-Item -LiteralPath "$recordPath.part" -Destination $recordPath
+}
 # ---- Main -------------------------------------------------------------------------------------------------------
 $script:exitCode = 1
 function Invoke-Install {
@@ -283,6 +338,12 @@ function Invoke-Install {
         throw "설치 패키지가 손상되었습니다 ($($bad.Count)건). 아무것도 설치하지 않았습니다. 설치 파일을 다시 받아 주세요."
     }
     Say "패키지 정상: 파일 $($files.Count)개  (빌드 커밋 $($info['commit']), 빌드 날짜 $($info['built']))"
+    # (a113) The time of the package's commit orders the packages; the two exes of one build have the same. A part of
+    # this PC that a newer package put in is kept, unless -Downgrade. A package without the time (made before a113)
+    # and a PC without a record are as before: the package's files go in.
+    $pkgTime = 0L; [void][long]::TryParse("$($info['commitTime'])", [ref]$pkgTime)
+    $record = Read-Record
+    $newerHere = { param($part) -not $Downgrade -and $pkgTime -gt 0 -and $part -and $part.commitTime -gt $pkgTime }
     $held = @('Axicultuss', 'Axicultus' | Where-Object { $hasExe = "payload\$_\$_.exe"; @($files | Where-Object { $_[3] -eq $hasExe }).Count })
     if (-not $held.Count) { throw '이 설치 파일에는 앱이 들어 있지 않습니다. 아무것도 바꾸지 않았습니다. 설치 파일을 다시 받아 주세요.' }
     foreach ($a in $Apps) { if ($held -notcontains $a) { throw "이 설치 파일에는 $a 이(가) 들어 있지 않습니다 (들어 있는 앱: $($held -join ', ')). $a 설치 파일을 실행해 주세요. 아무것도 바꾸지 않았습니다." } }
@@ -291,10 +352,35 @@ function Invoke-Install {
     foreach ($app in $Apps) { $appBytes[$app] = [long](@($files | Where-Object { $_[3].StartsWith("payload\$app\", [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [long]$_[2] }) | Measure-Object -Sum).Sum }
     # Model files: only those missing at the user's folder, or different there (a download cut short), are copied.
     $modelFiles = @($files | Where-Object { $_[3].StartsWith('models\', [StringComparison]::OrdinalIgnoreCase) })
-    $modelCopy = @()
+    # (a113) The files a newer package put in are kept, as the server is: only while they are whole, every file of its
+    # list there with its hash. Then this package adds what that one does not hold. A newer set with a file gone or cut
+    # short (or put back by an exe made before a113) is not mended with this package's older file among the newer
+    # ones: every file that differs is copied, as before a113, and the PC has this package's whole set.
+    $newerModels = @{}; $hashHere = @{}; $modelsBroken = $false
+    if (& $newerHere $record.models) {
+        $listed = Read-List $modelListPath $record.models
+        try {
+            foreach ($rel in @($listed.Keys)) {
+                $t = Join-Path $modelsRoot $rel.Substring(7)
+                if (Test-Path -LiteralPath $t -PathType Leaf) { $hashHere[$rel] = Get-FileSha256 $t }
+                if ($hashHere[$rel] -ne $listed[$rel]) { $modelsBroken = $true; break }
+            }
+        } catch { $modelsBroken = $true }
+        if ($listed -and -not $modelsBroken) { $newerModels = $listed } else { $modelsBroken = $true }
+    }
+    # (a model's or an engine's own folder: models\Singing, models\Kiwi\0.25.0, models\Engines\homr-1.0.0)
+    $groupOf = { param($rel) $s = $rel.Split('\'); if ($s.Count -gt 3) { "$($s[1])\$($s[2])" } else { $s[1] } }
+    $newerGroups = @{}; foreach ($rel in $newerModels.Keys) { $newerGroups[(& $groupOf $rel)] = $true }
+    $modelCopy = @(); $modelKept = 0
     foreach ($m in $modelFiles) {
         $t = Join-Path $modelsRoot $m[3].Substring(7)
-        if (-not (Test-Path -LiteralPath $t -PathType Leaf) -or (Get-FileSha256 $t) -ne $m[1]) { $modelCopy += , $m }
+        if (-not (Test-Path -LiteralPath $t -PathType Leaf)) {
+            # (a file the newer build left out of a folder it holds stays out: that folder is the newer build's, whole)
+            if ($newerGroups[(& $groupOf $m[3])]) { $modelKept++ } else { $modelCopy += , $m }
+            continue
+        }
+        $there = $hashHere[$m[3]]; if (-not $there) { $there = Get-FileSha256 $t }
+        if ($there -ne $m[1]) { if ($newerModels[$m[3]] -eq $there) { $modelKept++ } else { $modelCopy += , $m } }
     }
     # A folder's mark is copied last of all: Kiwi's "ready", and the engines' programs, by which the server and the score
     # editor take an engine for there (a copy cut short then leaves the engine missing, not broken).
@@ -317,6 +403,8 @@ function Invoke-Install {
         $dst = $targets[$app]
         if (Test-Path -LiteralPath (Join-Path $dst "$app.exe") -PathType Leaf) {
             $plan[$app] = 'update'; Say "  $app : 업데이트  ($dst)  - 데이터 폴더와 설정은 그대로 둡니다"
+            $was = $record.apps[$app]
+            if ($was -and $pkgTime -gt 0 -and $was.commitTime -gt $pkgTime -and $was.folder -eq $dst) { Say "    주의: 지금 설치된 $app (커밋 $($was.commit))이 이 설치 파일(커밋 $($info['commit']))보다 새 버전입니다. 계속하면 이전 버전으로 돌아갑니다." 'Yellow' }
             Add-Need $need $dst $appBytes[$app]; Add-Need $need $env:LOCALAPPDATA $appBytes[$app]
         } elseif (-not (Test-Path -LiteralPath $dst) -or ((Test-Path -LiteralPath $dst -PathType Container) -and -not @(Get-ChildItem -LiteralPath $dst -Force).Count)) {
             $plan[$app] = 'fresh'; Say "  $app : 새로 설치  ($dst)"
@@ -335,6 +423,8 @@ function Invoke-Install {
     if ($engineCopy.Count) {
         Say "  악보 엔진 (악보 읽기 homr, 악보 그리기 MuseScore): 파일 $($engineCopy.Count)개, 약 $([math]::Ceiling($engineBytes / 1MB)) MB 를 $(Join-Path $modelsRoot 'Engines') 에 복사합니다"
     } elseif ($engineFiles.Count) { Say "  악보 엔진 (악보 읽기 homr, 악보 그리기 MuseScore): 이미 있음 - 건너뜀  ($(Join-Path $modelsRoot 'Engines'))" }
+    if ($modelKept) { Say "  인식 모델과 악보 엔진: 더 새 설치 파일(커밋 $($record.models.commit))이 넣은 파일 $modelKept 개는 그대로 둡니다" }
+    if ($modelsBroken -and $modelCopy.Count) { Say "  인식 모델과 악보 엔진: 더 새 설치 파일(커밋 $($record.models.commit))이 넣은 파일 중 없거나 달라진 것이 있어, 이 설치 파일의 것으로 맞춥니다" }
     if ($modelCopy.Count) { Add-Need $need $modelsRoot $modelBytes }
     if ($fontNew.Count) {
         Say "  글꼴 (악보의 '모던' 모양): $(@($fontNew | ForEach-Object { Get-FontFace $_[3] }) -join ', ') 을(를) 이 사용자에게 설치합니다  ($fontDir)"
@@ -343,7 +433,11 @@ function Invoke-Install {
     $todo = @($Apps | Where-Object { $plan[$_] -ne 'refuse' })
     # a085: the base data (basedata\<App>\<folder>) goes only into a data folder that is missing; the base settings
     # (baseprofile\<App>\) only on a PC where neither app nor EasiSlides has left settings (files or registry), so a
-    # PC's own settings and an app's own import of them always win.
+    # PC's own settings and an app's own import of them always win. (a113) Settings a setup put in are not the PC's
+    # own: while the base settings a run put in are still as written (the record holds their hash), an app that has
+    # no settings file gets its own too, also from the other exe run later. Before a113 the second exe took the first
+    # one's settings for the PC's and put none in, so Axicultus took over Axicultuss' settings and working folder on
+    # its first start. Settings changed since are the PC's own: the app then takes them over, as on any PC in use.
     $seedDirs = @{}
     foreach ($app in $todo) {
         # (the package's folders, not its files: an empty data folder such as Media is base data too)
@@ -356,12 +450,22 @@ function Invoke-Install {
             Add-Need $need $targets[$app] $bytes
         } elseif ($have.Count) { Say "  $app 기본 데이터: 데이터 폴더가 모두 있어 그대로 둡니다" }
     }
-    $seedProfile = $false
+    $seedApps = @{}
     if (@($files | Where-Object { $_[3].StartsWith('baseprofile\', [StringComparison]::OrdinalIgnoreCase) }).Count -and $todo.Count) {
-        $earlier = @('Axicultuss', 'Axicultus' | Where-Object { Test-Path -LiteralPath (Join-Path (Join-Path $ProfileRoot $_) 'settings.json') })
+        # (AxicultusNext, EasiSlidesNext: the earlier WPF profiles, which Axicultus takes over on its first start)
+        $earlier = @('Axicultuss', 'Axicultus', 'AxicultusNext', 'EasiSlidesNext' | Where-Object { Test-Path -LiteralPath (Join-Path (Join-Path $ProfileRoot $_) 'settings.json') })
         if ($RegistryRoot) { $earlier += @('Axicultuss', 'Axicultus', 'EasiSlides' | Where-Object { Test-Path -LiteralPath (Join-Path $RegistryRoot $_) } | ForEach-Object { "레지스트리 $_" }) }
-        $seedProfile = -not $earlier.Count
-        if ($seedProfile) { Say "  기본 설정: 이 PC에 설정이 없어 넣습니다 ($ProfileRoot)" } else { Say "  기본 설정: 이 PC의 설정이 있어 그대로 둡니다 ($($earlier -join ', '))" }
+        foreach ($app in $todo) {
+            $has = @($files | Where-Object { $_[3].StartsWith("baseprofile\$app\", [StringComparison]::OrdinalIgnoreCase) }).Count
+            $own = Test-Path -LiteralPath (Join-Path (Join-Path $ProfileRoot $app) 'settings.json')
+            $asWritten = @($record.baseSettings.Keys | Where-Object { $sf = Join-Path (Join-Path $ProfileRoot $_) 'settings.json'; (Test-Path -LiteralPath $sf -PathType Leaf) -and (Get-FileSha256 $sf) -eq $record.baseSettings[$_] })
+            # (any other settings are the PC's own: the registry, an earlier profile, base settings changed since)
+            $seedApps[$app] = [bool]((-not $earlier.Count) -or ($asWritten.Count -and $has -and -not $own -and -not @($earlier | Where-Object { $asWritten -notcontains $_ }).Count))
+        }
+        $seeding = @($todo | Where-Object { $seedApps[$_] })
+        if (-not $earlier.Count) { Say "  기본 설정: 이 PC에 설정이 없어 넣습니다 ($ProfileRoot)" }
+        elseif ($seeding.Count) { Say "  기본 설정: 이 PC의 설정은 설치 파일이 넣은 그대로여서, 설정이 없는 $($seeding -join ', ') 에도 넣습니다 ($ProfileRoot)" }
+        else { Say "  기본 설정: 이 PC의 설정이 있어 그대로 둡니다 ($($earlier -join ', '))" }
     }
     # a089: the service preparation server goes in with either app (a112; before that with Axicultuss only), whose lists
     # it prepares; its recipes go into that app's working folder, each only where there is none of its name (a PC's own
@@ -371,23 +475,43 @@ function Invoke-Install {
     $mcpDataFiles = @($files | Where-Object { $_[3].StartsWith('mcpdata\', [StringComparison]::OrdinalIgnoreCase) })
     $withServer = $serverFiles.Count -and -not $NoServer -and $todo.Count
     $serverNew = @()
+    $serverKept = $false
+    $serverMark = "$(@($serverFiles | Where-Object { $_[3] -eq 'mcpserver\Axicultus.Mcp.dll' } | ForEach-Object { $_[1] })[0])"
     $workFolders = @{}
     if ($withServer) {
         foreach ($m in $serverFiles) {
             $t = Join-Path $serverDir $m[3].Substring(10)
             if (-not (Test-Path -LiteralPath $t -PathType Leaf) -or (Get-FileSha256 $t) -ne $m[1]) { $serverNew += , $m }
         }
-        if ($serverNew.Count) {
+        # (a113) One server serves both apps: the older exe of two must not put its older server under the newer app.
+        # ... and it is kept only whole: a server with a file gone or changed is replaced, as before a113.
+        $serverWhole = $false
+        if ($serverNew.Count -and (& $newerHere $record.server)) {
+            $listed = Read-List $serverListPath $record.server
+            try {
+                $serverWhole = [bool]$listed
+                foreach ($rel in @($listed.Keys)) {
+                    $t = Join-Path $serverDir $rel
+                    if (-not (Test-Path -LiteralPath $t -PathType Leaf) -or (Get-FileSha256 $t) -ne $listed[$rel]) { $serverWhole = $false; break }
+                }
+            } catch { $serverWhole = $false }
+        }
+        if ($serverWhole) {
+            $serverNew = @(); $serverKept = $true
+            Say "  예배 준비 서버 (Claude용): 더 새 버전(커밋 $($record.server.commit))이 이미 있어 그대로 둡니다  ($serverDir)"
+        } elseif ($serverNew.Count) {
             Say "  예배 준비 서버 (Claude용): $serverDir 에 넣습니다"
             Add-Need $need $serverDir ([long](@($serverFiles | ForEach-Object { [long]$_[2] }) | Measure-Object -Sum).Sum)
 
         } else { Say "  예배 준비 서버 (Claude용): 같은 버전이 이미 있음 - 건너뜀  ($serverDir)" }
         foreach ($app in $todo) {
-            $workFolder = Get-WorkFolder $app $targets[$app] $seedProfile
+            $workFolder = Get-WorkFolder $app $targets[$app] ([bool]$seedApps[$app])
             $workFolders[$app] = $workFolder
             if ($workFolder) {
                 Say "    $app 대응표: $(Join-Path $workFolder 'Admin\Mcp\recipes') 에 없는 것만 넣습니다"
                 if ($mcpDataFiles.Count) { Say "    $app 악보 배경 그림과 service-prep.json: $(Join-Path $workFolder 'Admin\Mcp') 에 없는 것만 넣습니다" }
+            } elseif ($app -eq 'Axicultus' -and -not (Test-Path -LiteralPath (Join-Path $ProfileRoot 'Axicultus\settings.json'))) {
+                Say "    Axicultus 대응표: 설치한 뒤 Axicultus의 첫 설정을 만들고, 그 설정의 작업 폴더에 넣습니다"
             }
             if ($RequireUnder -and $workFolder -and -not (Test-Under $workFolder $RequireUnder)) { throw "RequireUnder: '$workFolder' is not under '$RequireUnder'; nothing was done" }
         }
@@ -597,10 +721,12 @@ function Invoke-Install {
     # ---- Base settings (a085): each file only where none is; the install folders' place written into it.
     $profileLines = New-Object Collections.ArrayList
     $profileError = $null
-    if ($seedProfile) {
+    $seeded = @{}
+    $okApps = @($results | Where-Object { $_.Status -eq '새로 설치됨' -or $_.Status -eq '업데이트 완료' } | ForEach-Object { $_.App })
+    if (@($okApps | Where-Object { $seedApps[$_] }).Count) {
         $tokens = @{ '{{AXICULTUSS}}' = $targets['Axicultuss']; '{{AXICULTUS}}' = $targets['Axicultus'] }
         try {
-            foreach ($app in @($results | Where-Object { $_.Status -eq '새로 설치됨' -or $_.Status -eq '업데이트 완료' } | ForEach-Object { $_.App })) {
+            foreach ($app in @($okApps | Where-Object { $seedApps[$_] })) {
                 $dir = Join-Path $ProfileRoot $app
                 $n = 0
                 foreach ($m in @($files | Where-Object { $_[3].StartsWith("baseprofile\$app\", [StringComparison]::OrdinalIgnoreCase) })) {
@@ -614,8 +740,50 @@ function Invoke-Install {
                     $n++
                 }
                 if ($n) { [void]$profileLines.Add("$app : 설정 파일 $n 개 ($dir)") }
+                $written = Join-Path $dir 'settings.json'
+                if ($n -and (Test-Path -LiteralPath $written -PathType Leaf)) { $seeded[$app] = Get-FileSha256 $written }
             }
         } catch { $profileError = "$($_.Exception.Message)" }
+    }
+
+    # (a113) What is known now goes into the record now: a run cut off later (the model copy takes minutes) must not
+    # lose which settings this setup wrote, or the other exe would take them for the PC's own.
+    if ($okApps.Count) {
+        try {
+            foreach ($app in $okApps) { $record.apps[$app] = @{ folder = $targets[$app]; commit = "$($info['commit'])"; commitTime = $pkgTime } }
+            foreach ($app in $seeded.Keys) { $record.baseSettings[$app] = $seeded[$app] }
+            Write-Record $record
+        } catch { }
+    }
+
+    # ---- (a113) Axicultus decides its working folder on its first start, when it takes over earlier settings. Where it
+    # has no settings file yet, the installed app makes it now, without a window: the recipes below then go into the
+    # folder it will use, and the preparation server can serve it before the operator has started it.
+    $initError = $null
+    $wpfSettings = Join-Path $ProfileRoot 'Axicultus\settings.json'
+    if ($okApps -contains 'Axicultus' -and -not $profileError -and -not (Test-Path -LiteralPath $wpfSettings)) {
+        $initExe = $InitSettingsExe; if (-not $initExe) { $initExe = Join-Path $targets['Axicultus'] 'Axicultus.exe' }
+        $initArgs = @('--init-settings', '--profile-root', "`"$($ProfileRoot.TrimEnd('\'))`"")
+        # (a test run reads no registry; the app can read only the user's own)
+        if ($RegistryRoot -ne 'HKCU:\Software') { $initArgs += '--no-registry' }
+        try {
+            Say ''; Step 'Axicultus의 첫 설정을 만드는 중'
+            $p = Start-Process -FilePath $initExe -ArgumentList $initArgs -PassThru -WindowStyle Hidden
+            $null = $p.Handle   # (Windows PowerShell 5.1 gives no exit code without it)
+            if (-not $p.WaitForExit(120000)) {
+                # (a process left behind would stop the server step below and every later run: "실행 중")
+                try { $p.Kill(); [void]$p.WaitForExit(10000) } catch { }
+                $left = $true; try { $left = -not $p.HasExited } catch { }
+                throw "2분 안에 끝나지 않았습니다$(if ($left) { '. 작업 관리자에서 Axicultus 를 끝낸 뒤 설치 파일을 다시 실행해 주세요' })"
+            }
+            if ($p.ExitCode -ne 0) { throw "코드 $($p.ExitCode)" }
+            if (-not (Test-Path -LiteralPath $wpfSettings)) { throw '설정 파일이 생기지 않았습니다' }
+        } catch { $initError = "$($_.Exception.Message)" }
+        if ($withServer) {
+            $workFolder = Get-WorkFolder 'Axicultus' $targets['Axicultus'] $false
+            if ($RequireUnder -and $workFolder -and -not (Test-Under $workFolder $RequireUnder)) { $workFolder = $null }
+            $workFolders['Axicultus'] = $workFolder
+        }
     }
 
     # ---- Models: each file arrives whole and checked beside the user's other app data, or not at all.
@@ -663,19 +831,29 @@ function Invoke-Install {
         $recipeDir = Join-Path $workFolder 'Admin\Mcp\recipes'
         $put = 0; $other = @()
         try {
-            foreach ($m in @($serverFiles | Where-Object { $_[3].StartsWith('mcpserver\Recipes\', [StringComparison]::OrdinalIgnoreCase) })) {
-                $name = [IO.Path]::GetFileName($m[3]); $t = Join-Path $recipeDir $name
+            # (a113) Under a newer server that was kept, that server's own recipes go in: this older package's would
+            # stay for good (a recipe that is there is never replaced) and tell Claude steps the server has changed.
+            $recipes = @(if ($serverKept) {
+                    Get-ChildItem -LiteralPath (Join-Path $serverDir 'Recipes') -File -ErrorAction SilentlyContinue | ForEach-Object { , @($_.FullName, (Get-FileSha256 $_.FullName)) }
+                } else {
+                    $serverFiles | Where-Object { $_[3].StartsWith('mcpserver\Recipes\', [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { , @((Join-Path $pkg $_[3]), $_[1]) }
+                })
+            foreach ($m in $recipes) {
+                $name = [IO.Path]::GetFileName($m[0]); $t = Join-Path $recipeDir $name
                 if (-not (Test-Path -LiteralPath $t)) {
                     # Whole or not at all: a recipe cut short would be taken for the PC's own ever after.
-                    Copy-Checked (Join-Path $pkg $m[3]) $t $m[1]
+                    Copy-Checked $m[0] $t $m[1]
                     $put++
                 } elseif ((Get-FileSha256 $t) -ne $m[1]) {
                     $same = $false
-                    if ($name -like '*.json') { try { $same = (Get-RecipeSettings $t) -eq (Get-RecipeSettings (Join-Path $pkg $m[3])) } catch { } }
+                    if ($name -like '*.json') { try { $same = (Get-RecipeSettings $t) -eq (Get-RecipeSettings $m[0]) } catch { } }
                     if (-not $same) { $other += $name }
                 }
             }
             # (a109) The server's data, each file only where none is: the PC's own backgrounds and settings win.
+            # (a113) Also under a newer server that was kept: the newer package's data are nowhere on the PC to take
+            # (the server's folder holds none), and the server reads a key that an older service-prep.json lacks as its
+            # default, as it does with no file at all. Leaving them out would only take the backgrounds away.
             $dataPut = 0
             foreach ($m in $mcpDataFiles) {
                 $t = Join-Path (Join-Path $workFolder 'Admin\Mcp') $m[3].Substring(8)
@@ -684,7 +862,7 @@ function Invoke-Install {
             if ($mcpDataFiles.Count) { [void]$serverLines.Add("$app 악보 배경 그림과 service-prep.json: 파일 $dataPut 개를 넣음, 이미 있는 것은 그대로 둠  ($(Join-Path $workFolder 'Admin\Mcp'))") }
         } catch { $recipeError = "$app : $($_.Exception.Message)" }
         [void]$serverLines.Add("$app 대응표: 파일 $put 개를 넣음, 이미 있는 것은 그대로 둠  ($recipeDir)")
-        if ($other.Count) { [void]$serverLines.Add("이 PC의 대응표가 설치 파일의 것과 다릅니다: $($other -join ', ')  (새 대응표: $(Join-Path $serverDir 'Recipes'))") }
+        if ($other.Count) { [void]$serverLines.Add("이 PC의 대응표가 $(if ($serverKept) { '서버' } else { '설치 파일' })의 것과 다릅니다: $($other -join ', ')  (새 대응표: $(Join-Path $serverDir 'Recipes'))") }
     }
     if ($withServer -and $serverNew.Count) {
         $newDir = "$serverDir.new-$stamp"; $oldDir = "$serverDir.old-$stamp"
@@ -702,6 +880,29 @@ function Invoke-Install {
             if (Test-Path -LiteralPath $newDir) { Remove-Item -LiteralPath $newDir -Recurse -Force -ErrorAction SilentlyContinue }
         }
     }
+    # ---- (a113) The record of what is on this PC now.
+    $recordError = $null
+    if ($okApps.Count -or ($modelDone -and -not $modelError)) {
+        try {
+            $mine = @{ commit = "$($info['commit'])"; commitTime = $pkgTime }
+            foreach ($app in $okApps) { $record.apps[$app] = @{ folder = $targets[$app]; commit = $mine.commit; commitTime = $pkgTime } }
+            $notOlder = { param($part) $Downgrade -or -not $part -or $pkgTime -ge $part.commitTime }
+            # (put in by this run, or found to be this package's files while the record names others: this package's
+            # version. A newer package with the very same server keeps its place in the record.)
+            if ($withServer -and -not $serverError -and -not $serverKept -and ($serverNew.Count -or (& $notOlder $record.server) -or $record.server.sha256 -ne $serverMark)) {
+                Write-Whole $serverListPath (@("#`t$($mine.commit)`t$pkgTime") + @($serverFiles | ForEach-Object { "$($_[1])`t$($_[3].Substring(10))" }))
+                $record.server = @{ commit = $mine.commit; commitTime = $pkgTime; sha256 = $serverMark }
+            }
+            # (an older package that only filled in missing files leaves the newer version and its list standing;
+            # one that replaced a newer set that was not whole is the version now)
+            if ($modelFiles.Count -and -not $modelError -and -not $modelKept -and ((& $notOlder $record.models) -or $modelsBroken)) {
+                Write-Whole $modelListPath (@("#`t$($mine.commit)`t$pkgTime") + @($modelFiles | ForEach-Object { "$($_[1])`t$($_[3])" }))
+                $record.models = $mine
+            }
+            foreach ($app in $seeded.Keys) { $record.baseSettings[$app] = $seeded[$app] }
+            Write-Record $record
+        } catch { $recordError = "$($_.Exception.Message)" }
+    }
     Say ''
     Say '================ 결과 요약 ================'
     foreach ($res in $results) {
@@ -718,7 +919,8 @@ function Invoke-Install {
         Say '    프로그램은 이것 없이도 쓸 수 있습니다. 설치 파일을 다시 실행하면 남은 파일만 복사합니다.'
     }
     elseif ($modelDone) { Say "[완료] 인식 모델과 악보 엔진: 파일 $modelDone 개 복사  ($modelsRoot)" 'Green' }
-    elseif ($modelFiles.Count) { Say '[확인] 인식 모델과 악보 엔진은 이미 있었습니다' }
+    elseif ($modelFiles.Count -and -not $modelKept) { Say '[확인] 인식 모델과 악보 엔진은 이미 있었습니다' }
+    if ($modelKept) { Say "[확인] 인식 모델과 악보 엔진: 더 새 설치 파일이 넣은 파일 $modelKept 개는 그대로 두었습니다 (이 설치 파일의 것으로 되돌리려면 아래 -Downgrade 안내를 보세요)" }
     if ($fontError) { Say "[실패] 글꼴: $fontError" 'Red'; Say "    악보의 '모던' 모양은 이 글꼴이 없으면 맑은 고딕으로 그립니다." }
     elseif ($fontDone.Count) { Say "[완료] 글꼴 설치: $($fontDone -join ', ')  (Claude를 다시 켜면 씁니다. 안 보이면 로그아웃했다가 다시 로그인하세요)" 'Green' }
     # (a109) What the setup cannot bring: named, so the PC can be made whole by hand.
@@ -736,8 +938,10 @@ function Invoke-Install {
     }
     if ($profileError) { Say "[실패] 기본 설정: $profileError" 'Red'; Say '    프로그램은 설정 없이도 시작하며, 처음 실행할 때 기본값으로 설정을 만듭니다.' }
     elseif ($profileLines.Count) { Say '[완료] 기본 설정 넣음 (OBS 비밀번호와 PC마다 다른 경로는 빼고 넣었습니다. 처음 실행한 뒤 확인해 주세요)' 'Green'; foreach ($l in $profileLines) { Say "    $l" } }
+    if ($initError) { Say "[확인] Axicultus의 첫 설정을 만들지 못했습니다 ($initError). Axicultus를 한 번 켰다가 닫으면 만들어집니다." 'Yellow' }
     if ($withServer) {
         if ($serverError) { Say "[실패] 예배 준비 서버: $serverError" 'Red'; Say '    Axicultuss와 Axicultus는 이 서버 없이도 쓸 수 있습니다.' }
+        elseif ($serverKept) { Say "[확인] 예배 준비 서버는 더 새 버전(커밋 $($record.server.commit))이어서 그대로 두었습니다  ($serverDir)" }
         elseif ($serverNew.Count) { Say "[완료] 예배 준비 서버 (Claude용)  ($serverDir)" 'Green' }
         else { Say "[확인] 예배 준비 서버는 이미 같은 버전입니다  ($serverDir)" }
         if ($recipeError) { Say "[실패] 대응표와 서버 데이터: $recipeError" 'Red' }
@@ -747,6 +951,8 @@ function Invoke-Install {
             if ($serverApps -contains 'Axicultus') { Say '    Axicultus의 예배 순서를 준비하게 하려면 연결할 때 서버에 --app Axicultus 를 붙입니다 (같은 문서의 4단계).' }
         }
     }
+    if ($serverKept -or $modelKept) { Say '    이 설치 파일의 것으로 되돌리려면: 명령 프롬프트(cmd)에서  set AXICULTUS_SETUP_ARGS=-Downgrade  를 입력하고, 같은 창에서 설치 파일(exe)을 실행하세요.' }
+    if ($recordError) { Say "[확인] 설치 기록을 쓰지 못했습니다 ($recordPath): $recordError" 'Yellow' }
     $okCount = @($results | Where-Object { $_.Status -eq '업데이트 완료' -or $_.Status -eq '새로 설치됨' }).Count
     if ($okCount -eq $Apps.Count -and -not $runtimeError -and -not $modelError -and -not $profileError -and -not $serverError -and -not $recipeError -and -not $fontError) { $script:exitCode = 0; Say '모두 성공했습니다.' 'Green' } else { Say '성공하지 못한 항목이 있습니다. 위 내용을 확인해 주세요.' 'Red' }
 }
