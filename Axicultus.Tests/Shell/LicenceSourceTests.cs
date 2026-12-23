@@ -189,6 +189,21 @@ public sealed class LicenceSourceTests
         text.Should().Contain("DockPanel.Dock=\"Top\"").And.Contain("{Binding IsLicenceBannerVisible, Converter={StaticResource BoolToVis}}");
         Regex.Matches(text, "<Button").Should().ContainSingle("the one button opens the licence window");
         text.Should().Contain("Click=\"OpenLicence_Click\"").And.NotContain("CloseButton");
-        Method("MainWindow.xaml.cs", "OpenLicence_Click").Should().Contain(".Show();").And.NotContain("ShowDialog").And.Contain("Owner = this");
     }
+
+    [Fact]
+    public void TheLicenceWindowOpensOnceFromTheHelpMenuAndByItsCommand()
+    {
+        string xaml = Read("MainWindow.xaml");
+        int item = xaml.IndexOf("<MenuItem x:Name=\"Menu_Licence\" Header=\"{loc:MenuText Help_Licence}\" Click=\"OpenLicence_Click\" />", StringComparison.Ordinal);
+        item.Should().BePositive().And.BeLessThan(xaml.IndexOf("{loc:MenuText Help_Register}", StringComparison.Ordinal));
+        Method("MainWindow.xaml.cs", "BindWindowLaunchers").Should().Contain("Bind(MainCommandIds.WindowLicence, OpenLicence_Click);");
+        Method("MainWindow.xaml.cs", "OpenLicence_Click").Should().Contain("if (_licenceWindow is { } open) { open.Activate(); return; }")
+            .And.Contain(".Show();").And.NotContain("ShowDialog").And.Contain("Owner = this");
+    }
+
+    // The key takes a caption off in every state.
+    [Fact]
+    public void OnlyTurningTheCaptionOnIsAsked() => Method("MainWindow.xaml.cs", "BindWindowLaunchers").Should()
+        .Contain("if (_services.GetRequiredService<Captions.CaptionSession>().Visible || !_viewModel.RefuseOutsideSend()) _captionConsole?.ToggleOnAir();");
 }

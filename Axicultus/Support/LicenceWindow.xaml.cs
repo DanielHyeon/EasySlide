@@ -83,8 +83,7 @@ public sealed partial class LicenceWindowViewModel(LicenceSession licence) : Obs
 
     internal async Task RegisterAsync(string password)
     {
-        if (!IsIdle) return;
-        IsIdle = false;
+        IsIdle = false; // (the button is off until the answer)
         Message = LicenceText.Get("Licence", "Window_Working");
         try
         {
