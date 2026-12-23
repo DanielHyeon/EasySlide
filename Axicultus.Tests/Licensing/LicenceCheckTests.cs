@@ -1058,7 +1058,7 @@ public sealed class LicenceCheckTests : IAsyncLifetime
     {
         Keeps();
         var registered = new LicenceStoreState(TestLicences.Device, "device-token-of-the-other-program",
-            LicenceOf(Issued + Day, Expires + Day), Salt, Issued + Day, Issued + Day);
+            LicenceOf(Issued, Expires), Salt, Issued, Issued); // the server time of a registration need not be later
         _pcClock = Issued + 5 * Day; // later than what is kept, so this start has something to write
         _server.Answer = _ =>
         {

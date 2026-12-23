@@ -381,7 +381,7 @@ public sealed class LicenceStoreTests : IDisposable
     {
         var order = new List<string>();
         using var other = new LockHolder(_folder.Path, beforeLeaving: () => order.Add("the other program: " + File.Exists(FilePath)));
-        other.Leave();
+        using var later = new System.Threading.Timer(_ => other.Leave(), null, 200, System.Threading.Timeout.Infinite);
 
         _store.Write(State).Should().BeTrue();
 
@@ -390,8 +390,23 @@ public sealed class LicenceStoreTests : IDisposable
     }
 
     [Fact]
+    public void AStartThatWaitedForTheLockSeesTheRegistrationThatWasWrittenMeanwhile()
+    {
+        _store.Write(State);
+        var registered = State with { DeviceToken = "device-token-of-the-other-program" };
+        using var other = new LockHolder(_folder.Path, beforeLeaving: () => _store.Write(registered));
+        using var later = new System.Threading.Timer(_ => other.Leave(), null, 200, System.Threading.Timeout.Infinite);
+
+        new LicenceStore(_folder.Path).WriteUnlessReplaced(State, State with { LatestTime = State.LatestTime + 1 }).Should().BeTrue();
+
+        other.Dispose();
+        _store.Read().Should().Be(registered);
+    }
+
+    [Fact]
     public void AWriteIsAlsoDoneWhenAnotherProgramStaysInside()
     {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         using (new LockHolder(_folder.Path))
         {
             _store.Write(State).Should().BeTrue("a registration is never dropped for the lock");
@@ -399,6 +414,7 @@ public sealed class LicenceStoreTests : IDisposable
         }
 
         _store.Read()!.LatestTime.Should().Be(State.LatestTime + 1);
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(30), "a start does not wait long for it");
     }
 
     [Fact]

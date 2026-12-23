@@ -107,6 +107,14 @@ public sealed partial class CaptionConsoleTests
         Assert.False(session.Visible);
         Assert.Equal(Why, console.Status.Text);
 
+        session.MayShow = () => true;
+        console.ToggleOnAir();
+        Assert.True(session.Visible);
+        Assert.Equal("", console.Status.Text); // the reason no longer holds
+
+        console.ToggleOnAir();
+        session.MayShow = () => false;
+        console.ToggleOnAir();
         // A message that came since is not wiped when a caption goes on air.
         console.Status.Text = "another message";
         session.MayShow = () => true;

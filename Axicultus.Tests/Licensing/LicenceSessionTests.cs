@@ -547,6 +547,22 @@ public sealed class LicenceSessionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ATickThatFindsTheLockTakenIsMadeUpForByTheNextOne()
+    {
+        long kept = Keeps().LatestTime;
+        var session = Offline();
+        await session.StartAsync();
+
+        _time.Seconds += 300;
+        using (new LockHolder(_folder.Path)) session.CountOpenTime();
+        _store.Read()!.LatestTime.Should().Be(kept);
+        _time.Seconds += 300;
+        session.CountOpenTime();
+
+        _store.Read()!.LatestTime.Should().Be(kept + 600);
+    }
+
+    [Fact]
     public async Task ACountThatFailsDoesNotEndTheProgram()
     {
         Keeps();
