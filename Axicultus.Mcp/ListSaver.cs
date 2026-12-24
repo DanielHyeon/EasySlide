@@ -1,13 +1,17 @@
 using System.Text;
 using System.Text.Json;
 using Axicultus.Module;
+using Axicultus.Wpf.Library;
+using Axicultus.Wpf.Media;
+using Axicultus.Wpf.Shell;
 using ModelContextProtocol;
 
 namespace Axicultus.Mcp;
 
 /// <summary>A row of service_list_save: either Keep (the index service_list_get gave) or a new row of Kind powerpoint or
-/// text (Path), bible (Reference) or song (SongId).</summary>
-public sealed record ListRowInput(int? Keep = null, string? Kind = null, string? Path = null, string? Reference = null, int? SongId = null);
+/// text (Path), bible (Reference), song (SongId) or media (Path, and only where the operator said so Volume, Repeat, Mute).</summary>
+public sealed record ListRowInput(int? Keep = null, string? Kind = null, string? Path = null, string? Reference = null, int? SongId = null,
+    int? Volume = null, bool? Repeat = null, bool? Mute = null);
 
 /// <summary>Row is the index in the saved list.</summary>
 public sealed record MissingFileRow(int Row, string Path);
@@ -23,7 +27,8 @@ public static class ListSaver
     {
         string path = System.IO.Path.Combine(root.ListsFolder, DataRoot.CheckName(name) + ".json");
         if (!File.Exists(System.IO.Path.Combine(root.RecipesFolder, name + ".json")))
-            throw new McpException($"The list '{name}' has no recipe ({System.IO.Path.Combine(root.RecipesFolder, name + ".json")}), so it is only read, not saved.");
+            throw new McpException($"The list '{name}' has no recipe settings file of its own ({System.IO.Path.Combine(root.RecipesFolder, name + ".json")}), so it is only read, not saved. " +
+                                   "The operator must approve one first; this server does not write it.");
         if (!File.Exists(path)) throw new McpException($"There is no list '{name}' ({path}). service_lists gives the names.");
         if (rows.Count == 0) throw new McpException("No rows given; a list is not saved empty.");
 
@@ -41,14 +46,14 @@ public static class ListSaver
             var row = rows[i] ?? throw new McpException($"Row {i} is empty.");
             if (row.Keep is int keep)
             {
-                if (row.Kind is not null || row.Path is not null || row.Reference is not null || row.SongId is not null)
+                if (row with { Keep = null } != new ListRowInput())
                     throw new McpException($"Row {i}: give either keep or a new row (kind with path, reference or songId), not both.");
                 if (keep < 0 || keep >= document.Items.Count)
                     throw new McpException($"Row {i}: keep {keep} is not a row of '{name}' (0 to {document.Items.Count - 1}).");
                 kept.Add((keep, items.Count));
                 items.Add(document.Items[keep]);
             }
-            else items.Add(NewRow(root, jobs, row, i));
+            else items.Add(NewRow(root, jobs, row, i, document.FormatData));
         }
 
         var missing = kept.Select(k => (k.To, Item: items[k.To])).Select(k => (k.To, File: LegacyListReference.Parse(k.Item.ItemId, k.Item.Title).ContentPath))
@@ -72,13 +77,15 @@ public static class ListSaver
         return new(name, items.Count, saved, job, missing.Count > 0 ? missing : null, note);
     }
 
-    private static ServiceListEntry NewRow(DataRoot root, JobStore jobs, ListRowInput row, int index)
+    private static ServiceListEntry NewRow(DataRoot root, JobStore jobs, ListRowInput row, int index, string? listFormat)
     {
         string Need(string? value, string field) => string.IsNullOrWhiteSpace(value)
             ? throw new McpException($"Row {index}: a {row.Kind} row needs {field}.") : value;
+        if (row.Kind != "media" && (row.Volume is not null || row.Repeat is not null || row.Mute is not null))
+            throw new McpException($"Row {index}: volume, repeat and mute are only for a media row.");
         switch (row.Kind)
         {
-            case "powerpoint" or "text":
+            case "powerpoint" or "text" or "media":
             {
                 string file = Need(row.Path, "path");
                 DataRoot.CheckLocalPath(file);
@@ -86,10 +93,19 @@ public static class ListSaver
                 // Any working folder's Admin\Mcp, not only this server's: a download in quarantine stays out of every list.
                 if (JobStore.IsUnder(full, jobs.McpFolder) || JobStore.InServerFolder(full))
                     throw new McpException($"Row {index}: '{file}' is in a server's own folder (Admin\\Mcp: backups, downloads, scores); such a file cannot go into a list.");
-                bool right = row.Kind == "powerpoint" ? PowerPointSourceFiles.IsSourceFile(full) : System.IO.Path.GetExtension(full).Equals(".txt", StringComparison.OrdinalIgnoreCase);
+                if (row.Kind == "media" && ExternalFileClassifier.Classify(full, root.Path) != ExternalFileKind.Media)
+                    throw new McpException($"Row {index}: '{file}' is not a media file the app plays ({string.Join(" ", SourceFileExtensions.Media(root.Path).Order(StringComparer.Ordinal))}). " +
+                                           "A picture goes into a list as a one-slide PowerPoint file.");
+                bool right = row.Kind switch
+                {
+                    "powerpoint" => PowerPointSourceFiles.IsSourceFile(full),
+                    "text" => System.IO.Path.GetExtension(full).Equals(".txt", StringComparison.OrdinalIgnoreCase),
+                    _ => true
+                };
                 if (!right) throw new McpException($"Row {index}: '{file}' is not a {(row.Kind == "powerpoint" ? ".ppt or .pptx" : ".txt")} file.");
                 if (!File.Exists(full))
                     throw new McpException($"Row {index}: there is no file '{file}'. The app would say it cannot find the file when the show starts, so the list is not saved.");
+                if (row.Kind == "media") return new("M1", full, "", MediaFormat(row, index, listFormat));
                 return new(row.Kind == "powerpoint" ? "P1" : "T1", full, "", "");
             }
             case "bible":
@@ -112,8 +128,23 @@ public static class ListSaver
                 return new("D" + id.ToString(System.Globalization.CultureInfo.InvariantCulture), reader.GetValue(0) as string ?? "", reader.GetValue(1) as string ?? "", "");
             }
             default:
-                throw new McpException($"Row {index}: give keep, or kind powerpoint, text, bible or song (got '{row.Kind}').");
+                throw new McpException($"Row {index}: give keep, or kind powerpoint, text, bible, song or media (got '{row.Kind}').");
         }
+    }
+
+    // The given options as the apps write them (52 volume, 54 flags). One field holds every flag, and a row's own 54 replaces
+    // the list's, so the flags not given are the list's own (widescreen).
+    private static string MediaFormat(ListRowInput row, int index, string? listFormat)
+    {
+        if (row.Volume is < 0 or > 100) throw new McpException($"Row {index}: volume is 0 to 100 (got {row.Volume}).");
+        int? flags = null;
+        if (row.Repeat is not null || row.Mute is not null)
+        {
+            int list = ItemMediaOptions.Read(listFormat).Flags ?? 0;
+            int Bit(bool? given, int bit) => given switch { true => bit, false => 0, null => list & bit };
+            flags = (list & ~3) | Bit(row.Mute, 1) | Bit(row.Repeat, 2);
+        }
+        return new ItemMediaOptions(Volume: row.Volume, Flags: flags).ApplyTo("");
     }
 
     // The fields ServiceListDocument carries at the top of a list file; any other would be lost by saving.

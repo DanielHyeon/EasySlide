@@ -27,7 +27,9 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
     [Description("Saves a service list. rows: one entry per row of the new list, in order: {\"keep\": n} keeps row n of service_list_get as it is " +
                  "(byte for byte, even when its file is not on this PC: such rows are listed in MissingFiles), or a new row " +
                  "{\"kind\": \"powerpoint\"|\"text\", \"path\": full path}, {\"kind\": \"bible\", \"reference\": \"시편 2:1-12\"} (as bible_lookup), " +
-                 "{\"kind\": \"song\", \"songId\": n} (as library_find). The list's header is not changed. Refused: a list without a recipe, " +
+                 "{\"kind\": \"song\", \"songId\": n} (as library_find), {\"kind\": \"media\", \"path\": full path of a sound or video file} with volume (0-100), " +
+                 "repeat and mute (true or false) only where the operator said so: without them the app's own values play. " +
+                 "The list's header is not changed. Refused: a list without its own recipe .json (the operator approves one first), " +
                  "a stamp that is not the list's stamp now (the list changed since it was read: read it again), a new row whose file is " +
                  "missing or is in the server's own Admin\\Mcp folder, and anything while a show is on air. " + JobHelp)]
     public ListSaveResult ServiceListSave(

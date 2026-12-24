@@ -1,0 +1,40 @@
+{
+  "version": 2,
+  "systemId": "7bc46510be87",
+  "formatData": {
+    "mediaVolume": 70,
+    "mediaPlaybackFlags": 4
+  },
+  "notes": "",
+  "items": [
+    {
+      "itemId": "T1",
+      "title": "{folder}\\송구영신\\■찬송.txt",
+      "folder": "",
+      "formatData": {}
+    },
+    {
+      "itemId": "M1",
+      "title": "{folder}\\영상\\새해 영상.mp4",
+      "folder": "",
+      "formatData": {}
+    },
+    {
+      "itemId": "M1",
+      "title": "{folder}\\영상\\새해 영상.mp4",
+      "folder": "",
+      "formatData": {
+        "mediaVolume": 60,
+        "mediaPlaybackFlags": 6
+      }
+    },
+    {
+      "itemId": "M1",
+      "title": "{folder}\\영상\\종소리.mp3",
+      "folder": "",
+      "formatData": {
+        "mediaPlaybackFlags": 5
+      }
+    }
+  ]
+}

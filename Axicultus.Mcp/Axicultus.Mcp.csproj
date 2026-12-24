@@ -27,7 +27,7 @@
     <InternalsVisibleTo Include="EditedDecks" />
   </ItemGroup>
 
-  <!-- The recipes of the Sunday, Wednesday and Friday lists (a089 package 3), copied to Recipes\ in the output: the
+  <!-- The recipes of the lists and the general one (a089 package 3, a122), copied to Recipes\ in the output: the
        installer puts them into <working folder>\Admin\Mcp\recipes and never overwrites a recipe that is there. -->
   <ItemGroup>
     <None Update="Recipes\*.md;Recipes\*.json" CopyToOutputDirectory="PreserveNewest" />
@@ -46,6 +46,11 @@
     <ProjectReference Include="..\Axicultus.ScoreEditor\Axicultus.ScoreEditor.csproj" />
   </ItemGroup>
 
+  <!-- The lists of sound and video extensions, where the linked SourceFileExtensions looks when the working folder has none (as in Axicultus.csproj). -->
+  <ItemGroup>
+    <None Include="..\AdminDB\Database\AudioExtensions.txt;..\AdminDB\Database\VideoExtensions.txt" Link="Sys\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- The Bible row (item id and title) is built by the WPF app's own code, compiled in here, so the server writes what the
        apps write. SqliteFile is not linked: the server has its own, which opens every connection read-only. -->
   <ItemGroup>
@@ -53,6 +58,10 @@
     <Compile Include="..\Axicultus\Library\BibleSelectionId.cs" Link="Linked\BibleSelectionId.cs" />
     <Compile Include="..\Axicultus\Library\BibleReferenceParser.cs" Link="Linked\BibleReferenceParser.cs" />
     <Compile Include="..\Axicultus\Library\BiblePassageComposer.cs" Link="Linked\BiblePassageComposer.cs" />
+    <!-- What a media row takes (extensions) and how its options are written (a122). -->
+    <Compile Include="..\Axicultus\Library\SourceFileExtensions.cs" Link="Linked\SourceFileExtensions.cs" />
+    <Compile Include="..\Axicultus\Shell\ExternalFileClassifier.cs" Link="Linked\ExternalFileClassifier.cs" />
+    <Compile Include="..\Axicultus\Media\ItemMediaOptions.cs" Link="Linked\ItemMediaOptions.cs" />
     <Compile Include="..\Axicultuss\SQLite\BibleSearchQuery.cs" Link="Linked\BibleSearchQuery.cs" />
     <Compile Include="..\Axicultuss\SQLite\BoundQuery.cs" Link="Linked\BoundQuery.cs" />
   </ItemGroup>
