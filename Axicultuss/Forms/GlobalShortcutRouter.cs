@@ -56,6 +56,10 @@ internal sealed class GlobalShortcutRouter(
     /// <summary>Whether a video's player window is over the audience output.</summary>
     internal Func<bool> VideoOnScreen { get; set; } = () => false;
 
+    /// <summary>Whether the live item is a video that plays or is paused: it has the player's keys, but not while another
+    /// program is in front (S typed there must not stop the service's video).</summary>
+    internal Func<bool> LiveVideoPlaying { get; set; } = () => false;
+
     internal Func<bool> ShowRunning { get; set; } = () => false;
 
     /// <summary>Whether the keyboard is in a text box of this app: Space, Enter, S, M and Esc are the text's then.</summary>
@@ -111,8 +115,10 @@ internal sealed class GlobalShortcutRouter(
     {
         MediaKeys.SoundPausePlay when front != KeyboardFront.Other => MediaKeyAction.SoundPausePlay,
         MediaKeys.SoundStop when front != KeyboardFront.Other => MediaKeyAction.StopSound,
-        Keys.Escape when !Typing && !TypingText() && !InPeek() => MediaKeys.ForEsc(VideoOnScreen(), front == KeyboardFront.LiveDeck && ShowRunning(), soundFile: false),
-        Keys.Space or Keys.Enter or Keys.S or Keys.M when !Typing && !TypingText() && VideoOnScreen() => MediaKeys.ForPlayer(keyData),
+        Keys.Escape when !Typing && !TypingText() && !InPeek() => MediaKeys.ForEsc(AVideoHasTheKeys(front), front == KeyboardFront.LiveDeck && ShowRunning(), soundFile: false),
+        Keys.Space or Keys.Enter or Keys.S or Keys.M when !Typing && !TypingText() && AVideoHasTheKeys(front) => MediaKeys.ForPlayer(keyData),
         _ => MediaKeyAction.None,
     };
+
+    private bool AVideoHasTheKeys(KeyboardFront front) => VideoOnScreen() || front != KeyboardFront.Other && LiveVideoPlaying();
 }

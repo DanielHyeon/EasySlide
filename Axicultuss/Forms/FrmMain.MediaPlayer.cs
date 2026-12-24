@@ -419,6 +419,9 @@ public partial class FrmMain
 
     private bool VideoOnScreen => _mediaPlayerWindow is { IsDisposed: false, Visible: true };
 
+    // The live media item is a video (the show window's own player); the player's window over it has the keys first.
+    private bool LiveVideoPlaying => !VideoOnScreen && Gf.Show.Running && LiveShow is { LiveVideoPlaying: true };
+
     // An audio file plays or is paused with the player's window hidden.
     private bool SoundFileInUse => _mediaPlayerWindow is { IsDisposed: false, Visible: false, InUse: true };
 
@@ -431,6 +434,7 @@ public partial class FrmMain
     {
         _globalShortcuts.Front = KeyboardFrontNow;
         _globalShortcuts.VideoOnScreen = () => VideoOnScreen;
+        _globalShortcuts.LiveVideoPlaying = () => LiveVideoPlaying;
         _globalShortcuts.ShowRunning = () => Gf.Show.Running;
         _globalShortcuts.TypingText = () => IsTextEntry(Control.FromChildHandle(GetFocus()));
         EventHandler running = (_, _) => { if (Gf.Show.Running) AddHookMediaPlayer(); }; // (the show's end takes it away: CloseMediaPlayer)
@@ -460,6 +464,15 @@ public partial class FrmMain
                 break;
             case MediaKeyAction.EndShow:
                 LiveShow?.PostEndShowRequest();
+                break;
+            case MediaKeyAction.PausePlay when LiveVideoPlaying:
+                LiveShow.Remote_MediaItemPausePlay();
+                break;
+            case MediaKeyAction.StopPlaying or MediaKeyAction.CloseVideo when LiveVideoPlaying:
+                LiveShow.StopLiveVideo();
+                break;
+            case MediaKeyAction.Mute when LiveVideoPlaying:
+                LiveShow.ToggleLiveVideoMute();
                 break;
             case MediaKeyAction.CloseVideo when VideoOnScreen:
                 StopMediaPlayer();

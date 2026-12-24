@@ -214,10 +214,12 @@ namespace Axicultus;
 			}
 		}
 
+		internal bool PlayingOrPaused => !ended && DShowPlayer.currentState is PlayState.Running or PlayState.Paused;
+
 		/// <summary>Pause or play; a file that was stopped or has ended plays from its start.</summary>
 		internal void PausePlayOrRestart()
 		{
-			if (!ended && DShowPlayer.currentState is PlayState.Running or PlayState.Paused) Remote_PausePlayItem();
+			if (PlayingOrPaused) Remote_PausePlayItem();
 			else Remote_ResumeItemFromStart();
 		}
 
@@ -247,8 +249,6 @@ namespace Axicultus;
 		internal int PlayStandaloneFile(string path, bool unseen = false)
 		{
 			standalonePath = path;
-			standaloneMuted = false;
-			ended = false;
 			SetPlayingUnseen(unseen);
 			if (unseen)
 			{
@@ -402,6 +402,7 @@ namespace Axicultus;
 				DShowPlayer.CloseClip();
 				return 0;
 			}
+			ended = false;
 			SetLiveCamera(false);
 			bool capture = DataUtil.Left(mediaLocation, "<<Capture>>".Length) == "<<Capture>>";
 			if (capture)
@@ -410,7 +411,7 @@ namespace Axicultus;
 				var device = CaptureDevices.ForSlot(DataUtil.StringToInt(DataUtil.Mid(mediaLocation, "<<Capture>>".Length)));
 				(DShowPlayer.CaptureDevicePath, DShowPlayer.CaptureDeviceName) = (device.Path, device.Name);
 			}
-			DShowPlayer.SetMute(standalonePath == null && Gf.LiveItem.Format.MediaMute > 0);
+			DShowPlayer.SetMute(standaloneMuted = standalonePath == null && Gf.LiveItem.Format.MediaMute > 0);
 			DShowPlayer.SetWideScreen(standalonePath == null && Gf.LiveItem.Format.MediaWidescreen > 0, ResizeWindow: false);
 			DShowPlayer.newFilename = mediaLocation;
 			PreviousItemLocation = mediaLocation;

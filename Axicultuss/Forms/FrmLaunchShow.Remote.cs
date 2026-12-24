@@ -186,6 +186,19 @@ namespace Axicultus;
 		// The live item's media is a sound: its player's window is hidden.
 		private bool LiveItemHasSound => !Gf.ShowLiveCam && liveMediaWindow is { IsDisposed: false, Visible: false };
 
+		/// <summary>The live media item is a video over the audience output that plays or is paused (not stopped or ended).</summary>
+		internal bool LiveVideoPlaying => Gf.LiveItem.Type == "M" && !Gf.ShowLiveCam && MediaOnAudience
+			&& liveMediaWindow is { IsDisposed: false, Visible: true, PlayingOrPaused: true };
+
+		/// <summary>Stops the live video and keeps its (black) window and the show; sending the item again plays it.</summary>
+		internal void StopLiveVideo()
+		{
+			liveMediaWindow.Remote_StopItem();
+			Gf.Show.MediaDoRotate = false;
+		}
+
+		internal void ToggleLiveVideoMute() => liveMediaWindow.ToggleStandaloneMute();
+
 		public void Remote_SoundPausePlay()
 		{
 			if (LiveItemHasSound) Remote_MediaItemPausePlay();

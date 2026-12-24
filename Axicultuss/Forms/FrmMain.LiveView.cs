@@ -766,7 +766,7 @@ public partial class FrmMain
         }
         // a116: Esc acts on what the audience sees (MediaKeys.ForEsc); a held key once. Over a video the hook has taken it.
         if (keyData == Keys.Escape && !SendRepeatGuard.IsAutoRepeat(msg) && !EscStaysHere(msg.HWnd)
-            && MediaKeys.ForEsc(VideoOnScreen, Gf.Show.Running, SoundFileInUse) is not MediaKeyAction.None and var esc)
+            && MediaKeys.ForEsc(VideoOnScreen || LiveVideoPlaying, Gf.Show.Running, SoundFileInUse) is not MediaKeyAction.None and var esc)
         {
             Guard("Esc", () => RunMediaKey(esc));
             return true;

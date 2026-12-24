@@ -27,12 +27,13 @@ public sealed class MediaKeyTests(ITestOutputHelper output) : IDisposable
     }
 
     // The router behind a pretended keyboard hook.
-    private void WithHook(KeyboardFront front, bool video, bool show, Action press, bool typing = false)
+    private void WithHook(KeyboardFront front, bool video, bool show, Action press, bool typing = false, bool liveVideo = false)
     {
         HookManager.Platform = _api;
         var router = new GlobalShortcutRouter(_ => false, (_, _) => { }, _done.Add)
         {
             Front = () => front, VideoOnScreen = () => video, ShowRunning = () => show, TypingText = () => typing,
+            LiveVideoPlaying = () => liveVideo,
         };
         HookManager.KeyDown += router.OnMediaKeyDown;
         HookManager.KeyUp += router.OnMediaKeyUp;
@@ -383,6 +384,115 @@ public sealed class MediaKeyTests(ITestOutputHelper output) : IDisposable
         finally { Gf.Show.MediaLocation = location; }
     });
 
+    // A video sent live from the worship list has the same keys as the player's; a text and another program keep theirs.
+    [Theory]
+    [InlineData(Keys.Space, "PausePlay")]
+    [InlineData(Keys.Enter, "PausePlay")]
+    [InlineData(Keys.S, "StopPlaying")]
+    [InlineData(Keys.M, "Mute")]
+    [InlineData(Keys.Escape, "CloseVideo")]
+    public void ALiveVideoTakesItsKeysOnceAPress(Keys key, string action)
+    {
+        WithHook(KeyboardFront.App, video: false, show: true, () => Assert.Equal((false, false), Press(key, repeats: 3)), liveVideo: true);
+        Assert.Equal([action], _done.ConvertAll(done => done.ToString()));
+        WithHook(KeyboardFront.App, video: false, show: true, () => Assert.Equal((true, true), Press(key)), typing: true, liveVideo: true);
+        WithHook(KeyboardFront.Other, video: false, show: true, () => Assert.Equal((true, true), Press(key)), liveVideo: true);
+        Assert.Single(_done);
+    }
+
+    // The live item is a media file in the show window's own player (a silent file; its window is up, off every screen).
+    private void WithLiveVideo(Action<FrmLaunchShow, FrmLaunchMediaPlayer, Action<MediaKeyAction>> exercise, int mute = 0) => WithSound(sound =>
+    {
+        var item = Gf.LiveItem;
+        var before = (item.Type, item.Format.MediaOption, item.Format.MediaLocation, item.Format.MediaMute, Gf.Show.Running, Gf.Show.MediaLocation, Gf.Show.MediaDoRotate, DisplayInfo.Output);
+        var output = typeof(DisplayInfo).GetProperty("Output", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var audience = new MonitorPlacement("", new(-32000, -32000, 10, 10), Enabled: true);
+        using var show = new FrmLaunchShow();
+        using var player = new FrmLaunchMediaPlayer();
+        try
+        {
+            (item.Type, item.Format.MediaOption, item.Format.MediaLocation, item.Format.MediaMute) = ("M", 2, sound.UnseenFile, mute);
+            (Gf.Show.Running, Gf.Show.MediaLocation) = (true, sound.UnseenFile);
+            output.SetValue(null, audience);
+            player.ApplyOutputMonitor(audience);
+            player.PreparePlayer();
+            Assert.NotEqual(0, player.Remote_PlayItem());
+            player.Show();
+            typeof(FrmLaunchShow).GetField("liveMediaPlacement", Part)!.SetValue(show, audience);
+            typeof(FrmLaunchShow).GetField("liveMediaWindow", Part)!.SetValue(show, player);
+            var form = MainFormWith(null!);
+            typeof(FrmMain).GetField("LiveShow", Part)!.SetValue(form, show);
+            exercise(show, player, typeof(FrmMain).GetMethod("RunMediaKey", Part)!.CreateDelegate<Action<MediaKeyAction>>(form));
+        }
+        finally
+        {
+            player.Remote_StopItem();
+            output.SetValue(null, before.Output);
+            (item.Type, item.Format.MediaOption, item.Format.MediaLocation, item.Format.MediaMute, Gf.Show.Running, Gf.Show.MediaLocation, Gf.Show.MediaDoRotate, _) = before;
+        }
+    });
+
+    [Fact]
+    public void TheKeysPausePlayMuteAndStopTheLiveVideoAndKeepTheShow() => WithLiveVideo((show, player, run) =>
+    {
+        Assert.True(show.LiveVideoPlaying);
+        run(MediaKeyAction.PausePlay);
+        Assert.False(player.Remote_ItemPlayingStatus());
+        Assert.True(show.LiveVideoPlaying, "paused: still the video's keys");
+        run(MediaKeyAction.PausePlay);
+        Assert.True(player.Remote_ItemPlayingStatus());
+        run(MediaKeyAction.Mute);
+        Assert.True(Muted(player));
+        run(MediaKeyAction.Mute);
+        Assert.False(Muted(player));
+        run(MediaKeyAction.CloseVideo);
+        Assert.False(show.LiveVideoPlaying, "the next Esc is the show's");
+        Assert.True(player.Visible);
+        Assert.True(Gf.Show.Running);
+        Assert.NotEqual(0, player.Remote_PlayItem()); // (sent again)
+        run(MediaKeyAction.Mute);
+        run(MediaKeyAction.StopPlaying);
+        Assert.False(show.LiveVideoPlaying);
+        Assert.NotEqual(0, player.Remote_PlayItem());
+        Assert.False(Muted(player), "a new item starts with its own mute");
+    });
+
+    [Fact]
+    public void ALiveVideoThatItsItemMutesIsHeardAfterOnePress() => WithLiveVideo((_, player, run) =>
+    {
+        Assert.True(Muted(player));
+        run(MediaKeyAction.Mute);
+        Assert.False(Muted(player));
+    }, mute: 1);
+
+    // The show's keys: a song over its background video, a live sound, the live camera, a video on another monitor, an ended one.
+    [Fact]
+    public void OnlyAVideoItemThatPlaysOverTheOutputHasTheKeys() => WithLiveVideo((show, player, _) =>
+    {
+        Gf.LiveItem.Type = "D";
+        Assert.False(show.LiveVideoPlaying);
+        Gf.LiveItem.Type = "M";
+        bool camera = Gf.ShowLiveCam;
+        Gf.ShowLiveCam = true;
+        bool withCamera = show.LiveVideoPlaying;
+        Gf.ShowLiveCam = camera;
+        Assert.False(withCamera);
+        player.Hide();
+        Assert.False(show.LiveVideoPlaying);
+        player.Show();
+        var placement = typeof(FrmLaunchShow).GetField("liveMediaPlacement", Part)!;
+        var audience = placement.GetValue(show);
+        placement.SetValue(show, new MonitorPlacement("", new(-31000, -31000, 10, 10), Enabled: true));
+        Assert.False(show.LiveVideoPlaying);
+        placement.SetValue(show, audience);
+        Assert.True(show.LiveVideoPlaying);
+        var ended = typeof(FrmLaunchMediaPlayer).GetField("ended", Part)!;
+        ended.SetValue(player, true); // (what ClipEnded sets: AnEndedClipPlaysAgainAtOnePress)
+        Assert.False(show.LiveVideoPlaying);
+        Assert.NotEqual(0, player.Remote_PlayItem());
+        Assert.True(show.LiveVideoPlaying);
+    });
+
     // What needs the real main form is read from its source, as OnAirTests does.
     [Theory]
     [InlineData("FrmLaunchShow.cs", "private void FormClosingCleanup()", "FrmMain.frmMain?.CloseMediaPlayer();")]
@@ -397,5 +507,7 @@ public sealed class MediaKeyTests(ITestOutputHelper output) : IDisposable
     [InlineData("FrmMain.LiveView.cs", "protected override bool ProcessKeyPreview(", "_usedKeys.Released(")]
     [InlineData("FrmMain.Designer.cs", "OutputInfo.Name = \"OutputInfo\";", "OutputInfo.ReadOnly = true;")]
     [InlineData("FrmMain.LiveView.cs", "if (keyData == Keys.Escape && !SendRepeatGuard.IsAutoRepeat(msg) && !EscStaysHere(msg.HWnd)", "RunMediaKey(esc)")]
+    [InlineData("FrmMain.MediaPlayer.cs", "private void WireMediaKeys()", "_globalShortcuts.LiveVideoPlaying = () => LiveVideoPlaying;")]
+    [InlineData("FrmMain.LiveView.cs", "// a116: Esc acts on what the audience sees", "MediaKeys.ForEsc(VideoOnScreen || LiveVideoPlaying, Gf.Show.Running, SoundFileInUse)")]
     public void TheFormsUseTheRules(string file, string after, string call) => OnAirTests.AssertCallFollows(file, after, call);
 }
