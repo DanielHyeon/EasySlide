@@ -65,6 +65,8 @@ public class ItemSettingsWidthTests
 
         internal bool Shown { set => typeof(FrmMain).GetProperty("ItemSettingsShown", Part)!.SetValue(_form, value); }
         internal int Least => Get("SettingsWidth");
+        internal int ToSave => Get("SettingsWidthToSave");
+        internal int Dpi => _form.DeviceDpi;
         internal int LiveLeast => Get("LiveColumnLeast");
         internal int Side => Get("LiveViewSideWidth");
         internal int Room => Main.Panel2.Width - Grip - LiveLeast;
@@ -123,6 +125,35 @@ public class ItemSettingsWidthTests
         columns.Wanted = 5000; // (shown clamped)
         columns.Drag(0);
         Assert.Equal((columns.Room, 5000), (columns.Settings.Width, columns.Wanted));
+
+        columns.Wanted = 0;
+        columns.Drag(300);
+        int wide = columns.Wanted;
+        columns.Host.Width -= columns.Room - wide + 120; // (after a drag, then a narrower window)
+        columns.Drag(0);
+        Assert.Equal((wide - 120, wide), (columns.Settings.Width, columns.Wanted));
+    });
+
+    // The Splitter handles the waiting messages between the panel's new width and SplitterMoved: one that sizes the live side
+    // (here its height, as a notice that shows) fits the panel to the width wanted before.
+    [Fact]
+    public void ADragIsKeptWhenTheLiveSideIsSizedAtItsRelease() => WithColumns(columns =>
+    {
+        columns.Host.Show();
+        columns.Mouse("OnMouseDown", 1);
+        columns.Mouse("OnMouseMove", 201);
+        columns.Host.BeginInvoke(() => columns.Host.Height -= 24);
+        columns.Mouse("OnMouseUp", 201);
+        Assert.Equal((columns.Least + 200, columns.Least + 200), (columns.Settings.Width, columns.Wanted));
+    });
+
+    // (What SaveLiveViewState writes; the save itself would go to the user's own settings here: the harness checks it.)
+    [Fact]
+    public void TheWidthSavedIsTheOneWantedInDip() => WithColumns(columns =>
+    {
+        columns.Wanted = 5000; // (shown clamped)
+        Assert.True(columns.Settings.Width < 5000);
+        Assert.Equal((int)Math.Round(5000 * 96.0 / columns.Dpi), columns.ToSave);
     });
 
     [Fact]

@@ -204,7 +204,10 @@ public partial class FrmMain
         _settingsGrip.SplitterMoved += (_, _) =>
         {
             // (raised for a press without a drag too: the width wanted stays, though a narrow window shows less of it)
-            if (_settingsPanel.Width != SettingsShownWidth) _settingsWanted = _settingsPanel.Width;
+            if (_settingsGrip.SplitPosition == SettingsShownWidth) return;
+            // The Splitter's own position: a message handled before this event may have fitted the panel to the old width.
+            _settingsWanted = _settingsGrip.SplitPosition;
+            FitSettingsPanel();
         };
         _settingsGrip.DoubleClick += (_, _) => Guard("the item settings panel's default width", () =>
         {
@@ -407,10 +410,12 @@ public partial class FrmMain
     internal static int FittedOutputLyricsHeight(int height, int splitter, int chrome, int width, bool wide, int least) =>
         Math.Max(least, height - splitter - chrome - (Axicultus.Core.SlideAspectRatio.HeightForWidth(width * 18 / 20, wide) + 15));
 
+    private int SettingsWidthToSave => (int)Math.Round(_settingsWanted * 96.0 / DeviceDpi); // (DIP: the width wanted, not a narrow window's)
+
     private void SaveLiveViewState()
     {
         RegUtil.SaveRegValue("settings", Reg_ItemSettingsShown, ItemSettingsShown ? 1 : 0);
-        RegUtil.SaveRegValue("settings", Reg_ItemSettingsWidth, (int)Math.Round(_settingsWanted * 96.0 / DeviceDpi));
+        RegUtil.SaveRegValue("settings", Reg_ItemSettingsWidth, SettingsWidthToSave);
         RegUtil.SaveRegValue("settings", Reg_NextSlideRows, _nextSlideRows);
         RegUtil.SaveRegValue("settings", Reg_SlidesRowShown, _slidesRowOn ? 1 : 0);
         RegUtil.SaveRegValue("settings", Reg_LivePictureShown, LivePictureShown ? 1 : 0);
