@@ -228,6 +228,8 @@ public static class AxicultusSettingKeys
     public static readonly SettingKey<bool> MainInspectorExpanded = new("general.mainInspectorExpanded", true);
     // a065 live view: the item settings panel and the preview column, expanded or collapsed (expanded at first).
     public static readonly SettingKey<bool> MainItemSettingsPanelShown = new("general.mainItemSettingsPanelShown", true);
+    // a118: the open panel's width as the operator dragged it (DIP); 0 = never dragged.
+    public static readonly SettingKey<int> MainItemSettingsPanelWidth = new("general.mainItemSettingsPanelWidth", 0);
     public static readonly SettingKey<bool> MainPreviewPaneShown = new("general.mainPreviewPaneShown", true);
     // a066: under the collapsed preview, the next item's slides in one row or two.
     public static readonly SettingKey<int> MainNextSlideRows = new("general.mainNextSlideRows", 1);
@@ -514,6 +516,7 @@ public static class AxicultusSettingKeys
         MainWindowMaximized,
         MainInspectorExpanded,
         MainItemSettingsPanelShown,
+        MainItemSettingsPanelWidth,
         MainPreviewPaneShown,
         MainNextSlideRows,
         MainSlidesRowShown,
@@ -734,6 +737,7 @@ public sealed record GeneralSettings
     public bool MainInspectorExpanded { get; init; } = AxicultusSettingKeys.MainInspectorExpanded.DefaultValue;
 
     public bool MainItemSettingsPanelShown { get; init; } = AxicultusSettingKeys.MainItemSettingsPanelShown.DefaultValue;
+    public int MainItemSettingsPanelWidth { get; init; } = AxicultusSettingKeys.MainItemSettingsPanelWidth.DefaultValue;
 
     public bool MainPreviewPaneShown { get; init; } = AxicultusSettingKeys.MainPreviewPaneShown.DefaultValue;
 
@@ -2410,6 +2414,7 @@ public sealed class SettingsService : ISettingsService
             "general.mainWindowMaximized" => snapshot.General.MainWindowMaximized,
             "general.mainInspectorExpanded" => snapshot.General.MainInspectorExpanded,
             "general.mainItemSettingsPanelShown" => snapshot.General.MainItemSettingsPanelShown,
+            "general.mainItemSettingsPanelWidth" => snapshot.General.MainItemSettingsPanelWidth,
             "general.mainPreviewPaneShown" => snapshot.General.MainPreviewPaneShown,
             "general.mainNextSlideRows" => snapshot.General.MainNextSlideRows,
             "general.mainSlidesRowShown" => snapshot.General.MainSlidesRowShown,
@@ -2659,6 +2664,7 @@ public sealed class SettingsService : ISettingsService
                 General = snapshot.General with { MainInspectorExpanded = Cast<bool>(keyId, value) },
             },
             "general.mainItemSettingsPanelShown" => snapshot with { General = snapshot.General with { MainItemSettingsPanelShown = Cast<bool>(keyId, value) } },
+            "general.mainItemSettingsPanelWidth" => snapshot with { General = snapshot.General with { MainItemSettingsPanelWidth = Cast<int>(keyId, value) } },
             "general.mainPreviewPaneShown" => snapshot with { General = snapshot.General with { MainPreviewPaneShown = Cast<bool>(keyId, value) } },
             "general.mainNextSlideRows" => snapshot with { General = snapshot.General with { MainNextSlideRows = Cast<int>(keyId, value) } },
             "general.mainSlidesRowShown" => snapshot with { General = snapshot.General with { MainSlidesRowShown = Cast<bool>(keyId, value) } },

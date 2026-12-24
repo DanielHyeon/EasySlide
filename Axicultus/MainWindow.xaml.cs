@@ -601,6 +601,7 @@ public partial class MainWindow : Window
             if (open && !RestoreRowsBeforeFold()) RefitOutputPictureSoon(); // a066
             else if (!open) KeepOutputPictureSoon(picture); // a080
         }
+        if (e.PropertyName == nameof(MainViewModel.ItemSettingsPanelWidth) && IsLoaded) FitItemSettingsWidth(); // a118
         ApplyPeek(e.PropertyName);
         NextSlides_PropertyChanged(e.PropertyName); // a066
         if (e.PropertyName == nameof(MainViewModel.IsLivePictureShown)) ApplyLivePicture(); // a079

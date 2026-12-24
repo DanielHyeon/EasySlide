@@ -33,6 +33,8 @@ public sealed record UnifiedSearchHit(UnifiedSearchHitKind Kind, string Text, in
 public sealed partial class MainViewModel
 {
     [ObservableProperty] private bool _isItemSettingsPanelShown = true;
+    // a118: the open panel's width as dragged (DIP, saved); 0 = never dragged. The window shows what fits of it.
+    [ObservableProperty] private int _itemSettingsPanelWidth;
     // The worship-order memo under the worship order (the button in the worship-order header).
     [ObservableProperty] private bool _isSessionNotesShown;
 
@@ -64,6 +66,11 @@ public sealed partial class MainViewModel
         if (!_isApplyingOperationalSettings) _settings.Set(AxicultusSettingKeys.MainItemSettingsPanelShown, value);
         IsItemSettingsPeekOpen = false;
         OnPropertyChanged(nameof(IsItemSettingsBodyShown));
+    }
+
+    partial void OnItemSettingsPanelWidthChanged(int value)
+    {
+        if (!_isApplyingOperationalSettings) _settings.Set(AxicultusSettingKeys.MainItemSettingsPanelWidth, value);
     }
 
     partial void OnIsItemSettingsPeekOpenChanged(bool value)
@@ -138,6 +145,7 @@ public sealed partial class MainViewModel
     private void ApplyLiveViewSettings()
     {
         IsItemSettingsPanelShown = _settings.Get(AxicultusSettingKeys.MainItemSettingsPanelShown);
+        ItemSettingsPanelWidth = _settings.Get(AxicultusSettingKeys.MainItemSettingsPanelWidth);
         NextSlideRows = _settings.Get(AxicultusSettingKeys.MainNextSlideRows);
         IsSlidesRowOn = _settings.Get(AxicultusSettingKeys.MainSlidesRowShown);
         IsLivePictureShown = _settings.Get(AxicultusSettingKeys.MainLivePictureShown);
