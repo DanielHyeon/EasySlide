@@ -677,6 +677,138 @@ public class ItemSettingsWidthTests
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "PostMessageW")]
     private static extern bool PostMessage(nint window, int message, nint wParam, nint lParam);
 
+    // ---- a121: Esc in a drag and drop (Windows' own: DoDragDrop returns when it ends) ----
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct GuiThreadInfo
+    {
+        internal int Size, Flags;
+        internal nint Active, Focus, Capture, MenuOwner, MoveSize, Caret;
+        internal Rectangle CaretBounds;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    // Runs the list's own drag handler; the button counts as held until Esc comes or it has gone on long enough (never dropped:
+    // the pointer is where the user has it).
+    private static bool DragEndsByEsc(Columns columns, string source, string handler, Action inTheDrag)
+    {
+        Control list = source == "BibleText" ? new RichTextBox { Text = "a" } : new ListView();
+        columns.Panes.Panel2.Controls.Add(list);
+        (list as RichTextBox)?.SelectAll();
+        columns.Set(source, list);
+        bool byEsc = false;
+        int left = 10;
+        list.QueryContinueDrag += (_, e) =>
+        {
+            byEsc |= e.EscapePressed;
+            e.Action = e.EscapePressed || left <= 0 ? DragAction.Cancel : DragAction.Continue;
+        };
+        Application.OleRequired();
+        uint thread = GetCurrentThreadId();
+        using var mouse = new System.Threading.Timer(_ => // (the drag waits for the mouse, then asks its source over and over)
+        {
+            var info = new GuiThreadInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf<GuiThreadInfo>() };
+            if (GetGUIThreadInfo(thread, ref info) && info.Capture != 0) PostMessage(info.Capture, 0x200 /* WM_MOUSEMOVE */, 1 /* the button down */, left);
+        }, null, 30, 30);
+        using var timer = new Timer { Interval = 30 };
+        timer.Tick += (_, _) =>
+        {
+            if (left-- == 9) inTheDrag();
+        };
+        timer.Start();
+        object args = source == "BibleText" ? new MouseEventArgs(MouseButtons.Left, 1, 0, 0, 0) : new ItemDragEventArgs(MouseButtons.Left);
+        typeof(FrmMain).GetMethod(handler, Part)!.Invoke(columns.Form, [list, args]);
+        Assert.InRange(left, -5, 8); // (it did run)
+        return byEsc;
+    }
+
+    // What Windows' loop needs: the key's own message. With the key taken by the hook there is none.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADragAndDropEndsByTheMessageOfEscOnly(bool sent) => WithShow((columns, _, _, _) =>
+        Assert.Equal(sent, DragEndsByEsc(columns, "SongsList", "SongsList_ItemDrag", () =>
+        {
+            if (sent) PostMessage(columns.Main.Handle, 0x100, (nint)(int)Keys.Escape, 0x10001);
+        })));
+
+    [Theory]
+    [InlineData("WorshipListItems", "WorshipList_ItemDrag", "App", "CloseVideo")]
+    [InlineData("WorshipListItems", "WorshipList_ItemDrag", "Other", "CloseVideo")]
+    [InlineData("WorshipListItems", "WorshipList_ItemDrag", "LiveDeck", "EndShow")]
+    [InlineData("SongsList", "SongsList_ItemDrag", "App", "CloseVideo")]
+    [InlineData("InfoScreenList", "InfoScreenList_ItemDrag", "App", "CloseVideo")]
+    [InlineData("PowerpointList", "PowerpointList_ItemDrag", "App", "CloseVideo")]
+    [InlineData("MediaList", "MediaList_ItemDrag", "App", "CloseVideo")]
+    [InlineData("BibleText", "BibleText_MouseDown", "App", "CloseVideo")]
+    public void EscInADragAndDropCancelsItOnly(string source, string handler, string front, string action) => WithShow((columns, show, router, end) =>
+    {
+        SetHook(router, front, video: action == "CloseVideo", liveVideo: false);
+        bool taken = front != "Other";
+        Assert.True(DragEndsByEsc(columns, source, handler, () => Assert.Equal(taken, HookEsc(router))));
+        Application.DoEvents();
+        Assert.Empty(end.Posted);
+        SendEsc(columns.Form, held: true); // (the press's repeats, had the hook been off)
+        SendEsc(show, held: true);
+        Assert.Equal((0, false), (end.ByItsWindow, end.ByTheMainWindow));
+        Assert.Equal(taken, HookEsc(router));
+        Assert.Equal([action], end.Posted.ConvertAll(done => done.ToString()));
+        Assert.True(SendEsc(columns.Form));
+        Assert.True(end.ByTheMainWindow);
+    });
+
+    // Another program's drag (it has the key and ends it). Only while a button is down.
+    [Theory]
+    [InlineData("Other", false, "CloseVideo")]
+    [InlineData("App", true, "CloseVideo")]
+    public void EscInAnotherProgramsDragOverTheWindowLeavesTheShow(string front, bool taken, string action) => WithShow((columns, _, router, end) =>
+    {
+        using Control window = new Panel(), list = new ListView();
+        typeof(FrmMain).GetMethod("WatchOtherProgramsDrags", Part)!.Invoke(columns.Form, [new[] { window, list }]);
+        Assert.True(window.AllowDrop);
+        void Raise(string name, Control on, object args) => typeof(Control).GetMethod(name, Part)!.Invoke(on, [args]);
+        var data = new DragEventArgs(new DataObject(), 1, 0, 0, DragDropEffects.Link, DragDropEffects.None);
+        SetHook(router, front, video: true, liveVideo: false);
+        var platform = HookManager.Platform;
+        try
+        {
+            var keys = new HeldButton();
+            HookManager.Platform = keys;
+            int acted = 0;
+            foreach (var target in new[] { window, list })
+            {
+                foreach (string ends in new[] { "OnDragLeave", "OnDragDrop" })
+                {
+                    keys.Down = true;
+                    Raise("OnDragEnter", target, data);
+                    Assert.Equal(DragDropEffects.None, data.Effect);
+                    Assert.Equal(taken, HookEsc(router));
+                    Assert.True(SendEsc(columns.Form));
+                    Assert.Equal((acted, false), (end.Posted.Count, end.ByTheMainWindow));
+                    keys.Down = false; // (it died there)
+                    HookEsc(router);
+                    Assert.Equal(++acted, end.Posted.Count);
+                    keys.Down = true;
+                    Raise(ends, target, ends == "OnDragDrop" ? data : EventArgs.Empty);
+                    HookEsc(router);
+                    Assert.Equal(++acted, end.Posted.Count);
+                }
+            }
+            Assert.All(end.Posted, done => Assert.Equal(action, done.ToString()));
+        }
+        finally { HookManager.Platform = platform; }
+    });
+
+    private sealed class HeldButton : HookManager.HookApi
+    {
+        internal bool Down;
+        internal override short AsyncState(Keys key) => (short)(Down && key == Keys.LButton ? -32768 : 0);
+    }
+
     private static void WithColumns(Action<Columns> check) => MonitorPresentationTests.RunOnSta(() =>
     {
         using var columns = new Columns();
