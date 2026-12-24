@@ -486,4 +486,5 @@
   <data name="ItemHasNoEditor" xml:space="preserve"><value>This app has no editor for '{0}'.</value></data>
   <data name="PassageNotInVersion" xml:space="preserve"><value>{0} does not have this passage. The item was not changed.</value></data>
   <data name="InfoScreenHasChords" xml:space="preserve"><value>This info screen has chords, or its file cannot be written back. Edit it in Axicultuss.</value></data>
+  <data name="SettingNotSaved" xml:space="preserve"><value>The setting was not saved: {0}</value></data>
 </root>

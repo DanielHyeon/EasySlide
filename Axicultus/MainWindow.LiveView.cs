@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -6,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Axicultus.Wpf.Localization;
+using Axicultus.Wpf.Settings;
 using Axicultus.Wpf.Shell;
 
 namespace Axicultus.Wpf;
@@ -36,7 +38,7 @@ public partial class MainWindow
         };
         FitMinWidthToItemSettingsPanel();
         double panelAtStart = ItemSettingsLeastWidth;
-        SetSourceColumnWidth(.25 * (ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth - panelAtStart));
+        SetSourceColumnWidth(SourceShare(_settings) * (ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth - panelAtStart));
         // (the window made larger or smaller: the same share of what the panel leaves, wherever the splitter was dragged)
         // a086: the window's width, not the console's: the console's moves by a rounded pixel with the columns' stars, and a new
         // share for that moved it back, without end (the window hung unfolding the panel at 1150 DIP).
@@ -70,6 +72,29 @@ public partial class MainWindow
         double both = ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth;
         if (source <= 0 || source >= both) return;
         (ClassicSourceColumn.Width, ClassicRightColumn.Width) = (new GridLength(source, GridUnitType.Star), new GridLength(both - source, GridUnitType.Star));
+    }
+
+    // a120: the splitter beside the worship order and the one over the live picture, kept at the close as FrmMain keeps its
+    // three (FolderWidthRatio, outputLyricsHeightRatio). The column as a share of what the panel leaves, so the same window
+    // and panel give the same width; a quarter, and the two rows as in the XAML, when never kept.
+    private const int SplitLeastPercent = 5, SplitMostPercent = 95;
+
+    internal static double SourceShare(ISettingsService? settings)
+        => settings?.Get(AxicultusSettingKeys.MainSourceColumnPercent) is >= SplitLeastPercent and <= SplitMostPercent and var percent ? percent / 100.0 : .25;
+
+    internal static (GridLength List, GridLength Picture)? LiveListRows(ISettingsService? settings)
+        => settings?.Get(AxicultusSettingKeys.MainLiveListPercent) is >= SplitLeastPercent and <= SplitMostPercent and var percent
+            ? (new GridLength(percent, GridUnitType.Star), new GridLength(100 - percent, GridUnitType.Star)) : null;
+
+    internal static void SaveSplits(ISettingsService settings, double source, double both, double panel, (GridLength List, GridLength Picture) rows)
+    {
+        var values = new Dictionary<string, object>();
+        int column = source <= 0 ? 0 : WindowPlacementCalculator.ComputeSplitPercent(source, both - panel - source, SplitLeastPercent, SplitMostPercent);
+        if (column > 0) values[AxicultusSettingKeys.MainSourceColumnPercent.Id] = column;
+        int list = rows is ({ IsStar: true }, { IsStar: true })
+            ? WindowPlacementCalculator.ComputeSplitPercent(rows.List.Value, rows.Picture.Value, SplitLeastPercent, SplitMostPercent) : 0;
+        if (list > 0) values[AxicultusSettingKeys.MainLiveListPercent.Id] = list;
+        settings.SetValues(values);
     }
 
     // panel: the panel's (or its rail's) width at the start, whatever it is now: the same window width gives the same column

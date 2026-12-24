@@ -5231,6 +5231,9 @@ public partial class MainWindow : Window
 
         try
         {
+            // Before LiveView_Loaded: a hidden live picture keeps these rows for when it shows again.
+            if (LiveListRows(_settings) is var (list, picture)) (OutputTopControlRow.Height, OutputBottomScreenRow.Height) = (list, picture);
+
             var percent = _settings.Get(AxicultusSettingKeys.MainBrowserSplitPercent);
             // 저장된 적 없음(0)이거나 안전 범위 밖이면 XAML 기본 비율을 그대로 둔다(무회귀).
             if (percent is < BrowserSplitMinPercent or > BrowserSplitMaxPercent)
@@ -5257,6 +5260,9 @@ public partial class MainWindow : Window
 
         try
         {
+            SaveSplits(_settings, ClassicSourceColumn.ActualWidth, ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth, ItemSettingsLeastWidth,
+                _livePictureRows ?? (OutputTopControlRow.Height, OutputBottomScreenRow.Height));
+
             var percent = WindowPlacementCalculator.ComputeSplitPercent(
                 BrowserRow.ActualHeight,
                 WorshipQueueRow.ActualHeight,

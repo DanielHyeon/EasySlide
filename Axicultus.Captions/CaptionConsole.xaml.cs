@@ -130,6 +130,7 @@ public partial class CaptionConsole : UserControl
         PreviewKeyDown += OnKey;
         _host.Changed += HostChanged;
         _captions.PropertyChanged += CaptionChanged;
+        _captions.StyleSaveFailed += TellStyleNotSaved;
         MakeChips();
         WireKeyScreen();
         WireAtem();
@@ -221,6 +222,12 @@ public partial class CaptionConsole : UserControl
 
     /// <summary>The on-air switch's work (F6 anywhere in the main window).</summary>
     internal void ToggleOnAir() => _editor.ToggleVisibleCommand.Execute(null);
+
+    private void TellStyleNotSaved(Exception error)
+    {
+        _host.WriteError("save caption look", error);
+        Status.Text = CaptionText.Format("CaptionConsole", "StyleSaveFailed", error.Message);
+    }
 
     private void BeforeQueueReplacement()
     {
@@ -1726,6 +1733,7 @@ public partial class CaptionConsole : UserControl
         _camera.ReleaseLocalCamera -= OnCameraRelease;
         _host.Changed -= HostChanged;
         _captions.PropertyChanged -= CaptionChanged;
+        _captions.StyleSaveFailed -= TellStyleNotSaved;
         if (_key != null) _key.Changed -= KeyScreenChanged; // (the host ends the key screen itself, with the captions)
         if (_pool != null) _pool.Changed -= KeyScreenChanged; // (and the media pool)
         if (_atem != null)
