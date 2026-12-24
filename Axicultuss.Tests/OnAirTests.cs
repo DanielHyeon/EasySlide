@@ -226,6 +226,8 @@ public class OnAirTests
     [InlineData("FrmMain.MediaPlayer.cs", "_mediaPlayerWindow = new FrmLaunchMediaPlayer();", "WatchOnAir(_mediaPlayerWindow);")]
     [InlineData("FrmMain.Captions.cs", "private void StartKeyScreen(", "_onAir?.Watch(_keyScreen);")]
     [InlineData("FrmMain.Events.cs", "EndCaptions(); // the camera captions", "EndOnAirMark();")]
+    [InlineData("FrmMain.Events.cs", "Closing(\"close the live camera window\", CloseCameraWindow);", "Closing(\"stop the media player\", CloseMediaPlayer);")] // (a116)
+    [InlineData("FrmMain.Events.cs", "StopRunningShowSafely(\"Output monitor changed\");", "InUse: true")] // (a116: audio playing unseen stops too)
     [InlineData("FrmMain.Show.cs", "LogLiveShowFailure(\"Start_Presentation ShowDialog\", ex);", "EndShowThatDidNotOpen(Gf.Show, Gf.ClearUpPowerpointWindows);")]
     public void TheMainFormWiresTheWatch(string file, string after, string call)
     {
