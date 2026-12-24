@@ -13,7 +13,11 @@ namespace Axicultus.Mcp.Tests;
 /// </summary>
 public sealed class RecipeFilesTests
 {
-    private static readonly string[] Lists = ["01.주일예배", "03.수요예배", "07.금요예배"];
+    private static readonly string[] Lists = ["01.주일예배", "03.수요예배", "04.성탄예배", "04.송구영신", "07.금요예배"];
+
+    // The recipe of every list that has none of its own: a text only (a settings file is each list's own).
+    private const string General = "일반예배";
+    private static readonly string[] Texts = [.. Lists, General];
 
     // pptx_edit operation names, written like tool names in the recipes.
     private static readonly string[] PptxOperations = ["set_text", "duplicate_slide", "delete_slide", "move_slide"];
@@ -43,10 +47,10 @@ public sealed class RecipeFilesTests
             .Where(m => m.Success && (m.Groups[1].Value.Contains('_') || m.Groups[2].Value == "(")).Select(m => m.Groups[1].Value).ToList();
 
     [Fact]
-    public void TheRepoHoldsTheThreeRecipesEachAsMarkdownAndJson()
+    public void TheRepoHoldsEachRecipeAsMarkdownAndJsonAndTheGeneralText()
     {
         string recipes = RepoRecipes();
-        Assert.Equal(Lists.SelectMany(l => new[] { l + ".json", l + ".md" }).Order(StringComparer.Ordinal),
+        Assert.Equal(Lists.SelectMany(l => new[] { l + ".json", l + ".md" }).Append(General + ".md").Order(StringComparer.Ordinal),
             Directory.EnumerateFiles(recipes).Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
@@ -87,11 +91,16 @@ public sealed class RecipeFilesTests
         Assert.DoesNotContain("Not read", refused.Message);
     }
 
+    // A yearly service names no year: its folder and its order are the operator's of that year.
+    [Fact]
+    public void NoRecipeOfAYearlyServiceAndNotTheGeneralOneNamesAYear() =>
+        Assert.All(["04.성탄예배", "04.송구영신", General], name => Assert.DoesNotMatch(@"20\d\d", File.ReadAllText(Path.Combine(RepoRecipes(), name + ".md"))));
+
     [Fact]
     public void EveryToolARecipeNamesIsAToolOfTheServer()
     {
         var tools = ServerTools();
-        foreach (string list in Lists)
+        foreach (string list in Texts)
         {
             var named = NamedTools(File.ReadAllText(Path.Combine(RepoRecipes(), list + ".md")));
             Assert.Contains("recipe_get", named); // the scan finds the names at all
@@ -115,7 +124,7 @@ public sealed class RecipeFilesTests
         var names = AnswerPropertyNames();
         Assert.Contains("Files", names); // the records are found at all
         Assert.Contains("Refitted", names);
-        foreach (string list in Lists)
+        foreach (string list in Texts)
         {
             string markdown = File.ReadAllText(Path.Combine(RepoRecipes(), list + ".md"));
             var spans = Regex.Matches(markdown, "`([A-Za-z]+)`").Select(m => m.Groups[1].Value).ToList();
@@ -144,7 +153,7 @@ public sealed class RecipeFilesTests
     public void TheSetTextOptionsTheRecipesWriteAreFieldsOfTheOperation()
     {
         var fields = typeof(PptxOperation).GetProperties().Select(p => char.ToLowerInvariant(p.Name[0]) + p.Name[1..]).ToHashSet();
-        foreach (string list in Lists)
+        foreach (string list in Texts)
         {
             string markdown = File.ReadAllText(Path.Combine(RepoRecipes(), list + ".md"));
             Assert.All(Regex.Matches(markdown, "\"([A-Za-z]+)\": (?:true|false)").Select(m => m.Groups[1].Value),

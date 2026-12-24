@@ -7,14 +7,14 @@ from is unchanged.
 The copy is made under %LOCALAPPDATA%\AxicultusMcpRehearsal\<Name>:
 
   data\                       the server's --data-root
-    Admin\WorshipLists\Json   01.주일예배, 03.수요예배, 07.금요예배, their file rows repointed to the copies below
+    Admin\WorshipLists\Json   01.주일예배, 03.수요예배, 04.성탄예배, 04.송구영신, 07.금요예배, their file rows repointed to the copies below
     Admin\Database            the song database and the Bible catalogue (.db only)
     HolyBibles                the Bible text databases (.db only)
     Admin\Mcp\recipes         the repo's recipes, editableFiles naming the copies only
     Admin\Mcp\backgrounds     the score backgrounds
     Admin\Mcp\service-prep.json  hymnFolder = the real 새찬송가-wide (no tool writes there), songFolder = the copy below,
                               ocrFolder = the installed ocr folder (only run)
-  예배자료\주일예배, 수요예배, 금요예배   the service folders' .txt, .ppt and .pptx files
+  예배자료\주일예배, 수요예배, 금요예배, 특별예배   the service folders' .txt, .ppt and .pptx files
   예배자료\찬송가\복음성가-wide        the song folder's .ppt and .pptx files (library_add writes here)
   manifest.json               every copied file with its source and SHA-256, and the real paths rows still name
 
@@ -38,8 +38,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$Lists = '01.주일예배', '03.수요예배', '07.금요예배'
-$ServiceFolders = '주일예배', '수요예배', '금요예배'
+$Lists = '01.주일예배', '03.수요예배', '04.성탄예배', '04.송구영신', '07.금요예배'
+$ServiceFolders = '주일예배', '수요예배', '금요예배', '특별예배'
 $SongFolder = '찬송가\복음성가-wide'
 $HymnFolder = Join-Path $RealServiceFolders '찬송가\새찬송가-wide'
 # The files each recipe changes, relative to the service folders (the list of files that may be changed on this PC in
@@ -49,6 +49,12 @@ $Editable = @{
                     '주일예배\■설교말씀.txt', '주일예배\■봉헌찬양.txt', '주일예배\설교-주일오전.pptx', '주일예배\찬양대-2부.pptx',
                     '주일예배\찬양대-3부.pptx'
     '03.수요예배' = '수요예배\■성경봉독.txt', '수요예배\■설교제목.txt'
+    # (the decks of 04.성탄예배 are in a new folder each year, so its recipe names only the texts)
+    '04.성탄예배' = '특별예배\성탄예배\■찬송.txt', '특별예배\성탄예배\■기도.txt', '특별예배\성탄예배\■성경봉독.txt',
+                    '특별예배\성탄예배\■찬양.txt', '특별예배\성탄예배\■은퇴패증정.txt', '특별예배\성탄예배\■봉헌송.txt'
+    '04.송구영신' = '특별예배\송구영신\■산소망찬양대.txt', '특별예배\■경배송.txt', '특별예배\■찬송.txt', '특별예배\■감사기도.txt',
+                    '특별예배\■찬양.txt', '특별예배\1.찬송.txt', '특별예배\2.성경봉독.txt', '특별예배\3.찬양.txt', '특별예배\4.말씀.txt',
+                    '특별예배\송구영신\설교-송구영신.pptx', '특별예배\송구영신\신년선포.pptx'
     '07.금요예배' = '금요예배\■성경봉독.txt', '금요예배\■설교제목.txt'
 }
 $Real = @($RealRoot, 'C:\Axicultus', 'C:\EasiSlides', $RealServiceFolders,
@@ -218,6 +224,8 @@ foreach ($list in $Lists) {
     $recipe.editableFiles = @($paths)
     [IO.File]::WriteAllText((Join-Path $Data "Admin\Mcp\recipes\$list.json"), ($recipe | ConvertTo-Json -Depth 5), $Utf8)
 }
+# (the general recipe, for a list that has none of its own)
+Copy-One (Join-Path $recipes '일반예배.md') (Join-Path $Data 'Admin\Mcp\recipes\일반예배.md') 'repo'
 $settings = [ordered]@{ hymnFolder = $HymnFolder; songFolder = (Join-Path $Copies $SongFolder); bibleVersion = '개역개정' }
 # score_transcribe looks for the word reader in the data folder, which holds no programs: the installed one is used.
 $Ocr = Join-Path $RealRoot 'ocr'
