@@ -482,7 +482,7 @@ public partial class FrmMain
     /// <summary>Pause or play (the live tool row's media button): the player's file, else the live item's own media.</summary>
     private void PausePlayMedia()
     {
-        if (_mediaPlayerWindow is { IsDisposed: false, InUse: true }) _mediaPlayerWindow.Remote_PausePlayItem();
+        if (_mediaPlayerWindow is { IsDisposed: false, InUse: true }) _mediaPlayerWindow.PausePlayOrRestart();
         else if (Gf.Show.Running) RemoteControlLiveShow(LiveShowAction.Remote_MediaItemPausePlay);
     }
 

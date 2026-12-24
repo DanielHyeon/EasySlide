@@ -28,6 +28,9 @@ namespace Axicultus;
 		/// <summary>Unseen playing started or ended (the window's own showing raises VisibleChanged).</summary>
 		internal event EventHandler PlayingUnseenChanged;
 
+		// The clip played to its end; DShowLib still calls it running then.
+		private bool ended;
+
 		private bool ItemFirstPlay = false;
 
 		private Rectangle? outputBounds;
@@ -44,10 +47,14 @@ namespace Axicultus;
 			InitializeComponent();
 			StartPosition = FormStartPosition.Manual;
 			TimerRefresh.Tick += (_, _) => UpdateProgress();
-			DShowPlayer.ClipEnded += (_, _) => DShowPlayer.BeginInvoke((MethodInvoker)(() =>
+			DShowPlayer.ClipEnded += (_, _) =>
 			{
-				if (playingUnseen) Remote_StopItem();
-			}));
+				ended = true;
+				DShowPlayer.BeginInvoke((MethodInvoker)(() =>
+				{
+					if (playingUnseen) Remote_StopItem();
+				}));
+			};
 		}
 
 		// Live audio can play with the form hidden. Initialize the DirectShow control once
@@ -210,7 +217,7 @@ namespace Axicultus;
 		/// <summary>Pause or play; a file that was stopped or has ended plays from its start.</summary>
 		internal void PausePlayOrRestart()
 		{
-			if (DShowPlayer.currentState is PlayState.Running or PlayState.Paused) Remote_PausePlayItem();
+			if (!ended && DShowPlayer.currentState is PlayState.Running or PlayState.Paused) Remote_PausePlayItem();
 			else Remote_ResumeItemFromStart();
 		}
 
@@ -241,6 +248,7 @@ namespace Axicultus;
 		{
 			standalonePath = path;
 			standaloneMuted = false;
+			ended = false;
 			SetPlayingUnseen(unseen);
 			if (unseen)
 			{
@@ -270,6 +278,7 @@ namespace Axicultus;
 
 		public void Remote_ResumeItemFromStart()
 		{
+			ended = false;
 			if (Gf.WMP_Present)
 			{
 				DShowPlayer.ResumeFromStart();
