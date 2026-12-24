@@ -5,6 +5,7 @@ param(
     [string]$Name = 'run',
     [string]$Policy = 'cancel',
     [switch]$KeepState,
+    [int]$PanelWidth = 0, # a118: the item settings panel's saved width at the start (a086, a086b again with 700)
     [string]$Root = "$env:LOCALAPPDATA\AxicultusHarness")
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RunExit.ps1"
@@ -46,7 +47,7 @@ if (-not $KeepState) { robocopy "$Root\iso.pristine" "$Root\iso" /MIR /NFL /NDL 
 $log = "$Root\logs\$Name.log"
 New-Item -ItemType Directory -Force "$Root\logs" | Out-Null
 $exe = "$PSScriptRoot\bin\Debug\net11.0-windows7.0\Axicultus.Tests.exe"
-$p = Start-Process -FilePath $exe -ArgumentList "`"$Root\iso\profile`"", "`"$Root\iso\work`"", "`"$log`"", $Phases, $Policy, "`"$Root\iso\licence`"" -PassThru
+$p = Start-Process -FilePath $exe -ArgumentList "`"$Root\iso\profile`"", "`"$Root\iso\work`"", "`"$log`"", $Phases, $Policy, "`"$Root\iso\licence`"", $PanelWidth -PassThru
 if (-not $p.WaitForExit(900000)) { "TIMEOUT: killing harness"; $p.Kill() }
 "exit=$($p.ExitCode) log=$log"
 
