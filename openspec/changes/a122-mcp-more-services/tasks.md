@@ -1,12 +1,18 @@
 # a122 tasks
 
 ## WP1 other services and media rows (needed before 31 December)
-- [ ] 1.1 General recipe `일반예배.md`; `recipe_get` returns it with `general: true` for a list with no recipe of its own; saving stays refused without the list's own `.json`.
-- [ ] 1.2 `service_lists` reports `recipe: "own" | "general"` per list.
-- [ ] 1.3 Recipes in the repo: `04.송구영신` and a year-independent `04.성탄예배` (no people's names; `editableFiles: []`).
-- [ ] 1.4 `service_list_save`: row kind `media` with optional volume, repeat, mute; file checks; picture refused with the hint. The saved row is read back by the readers of both apps in tests.
-- [ ] 1.5 Fixed-set tests, `Test-Installer.ps1`, `New-RehearsalCopy.ps1`, `docs\MCP_연결_방법.md` follow the new recipes and row kind.
+- [x] 1.1 General recipe `일반예배.md`; `recipe_get` returns it with `general: true` for a list with no recipe of its own; saving stays refused without the list's own `.json`.
+- [x] 1.2 `service_lists` reports `recipe: "own" | "general"` per list.
+- [x] 1.3 Recipes in the repo: `04.송구영신` and a year-independent `04.성탄예배` (no people's names; `editableFiles: []`).
+- [x] 1.4 `service_list_save`: row kind `media` with optional volume, repeat, mute; file checks; picture refused with the hint. The saved row is read back by the readers of both apps in tests.
+- [x] 1.5 Fixed-set tests, `Test-Installer.ps1`, `New-RehearsalCopy.ps1`, `docs\MCP_연결_방법.md` follow the new recipes and row kind.
 - [ ] 1.6 Adversarial review of WP1.
+
+State (2026-12-25, branch `feat/a122-mcp-more-services`): 1.1-1.5 done, not reviewed, not installed.
+- `service_list_get` also names, per text row, the other lists that hold the same file (`alsoIn`).
+- `Axicultus.Mcp.Tests\MediaRows.json` is the list the server must save. The tests of both apps hold it against their own writer and reader, so there is no project reference from an app's tests to the server.
+- Repeat and mute share one field (54) with widescreen. That field replaces the list's own, so the server takes the flags it was not given from the list's header.
+- `04.송구영신` was drafted from the row structure of the list only. Its bulletin word and its text files' content are not checked. `New-RehearsalCopy.ps1` and `Test-Installer.ps1` were only parsed, not run.
 
 ## WP2 files into the service folder
 - [ ] 2.1 Recipe key `serviceFolder` (per PC; left out of the Setup comparison); tool `service_file_add` (new file only, inside the folder, local paths, approval, job).
