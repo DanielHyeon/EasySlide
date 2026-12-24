@@ -16,6 +16,21 @@ namespace Axicultus;
 		private string standalonePath;
 		private bool standaloneMuted;
 
+		// An audio file plays on its own with this window hidden (a116): it has no picture to put over the output.
+		private bool playingUnseen;
+
+		/// <summary>Whether the window is shown or plays an audio file unseen.</summary>
+		internal bool InUse => Visible || playingUnseen;
+
+		/// <summary>The audio file that plays (or is paused) unseen; null without one.</summary>
+		internal string UnseenFile => playingUnseen ? standalonePath : null;
+
+		/// <summary>Unseen playing started or ended (the window's own showing raises VisibleChanged).</summary>
+		internal event EventHandler PlayingUnseenChanged;
+
+		// The clip played to its end; DShowLib still calls it running then.
+		private bool ended;
+
 		private bool ItemFirstPlay = false;
 
 		private Rectangle? outputBounds;
@@ -32,6 +47,14 @@ namespace Axicultus;
 			InitializeComponent();
 			StartPosition = FormStartPosition.Manual;
 			TimerRefresh.Tick += (_, _) => UpdateProgress();
+			DShowPlayer.ClipEnded += (_, _) =>
+			{
+				ended = true;
+				DShowPlayer.BeginInvoke((MethodInvoker)(() =>
+				{
+					if (playingUnseen) Remote_StopItem();
+				}));
+			};
 		}
 
 		// Live audio can play with the form hidden. Initialize the DirectShow control once
@@ -168,6 +191,7 @@ namespace Axicultus;
 
 		public void Remote_StopItem()
 		{
+			SetPlayingUnseen(false);
 			if (Gf.WMP_Present)
 			{
 				DShowPlayer.CloseClip();
@@ -188,6 +212,15 @@ namespace Axicultus;
 			{
 				DShowPlayer.PausePlayClip();
 			}
+		}
+
+		internal bool PlayingOrPaused => !ended && DShowPlayer.currentState is PlayState.Running or PlayState.Paused;
+
+		/// <summary>Pause or play; a file that was stopped or has ended plays from its start.</summary>
+		internal void PausePlayOrRestart()
+		{
+			if (PlayingOrPaused) Remote_PausePlayItem();
+			else Remote_ResumeItemFromStart();
 		}
 
 		public int Remote_LoadItem()
@@ -213,11 +246,23 @@ namespace Axicultus;
 			return 0;
 		}
 
-		internal int PlayStandaloneFile(string path)
+		internal int PlayStandaloneFile(string path, bool unseen = false)
 		{
 			standalonePath = path;
-			standaloneMuted = false;
+			SetPlayingUnseen(unseen);
+			if (unseen)
+			{
+				Hide();
+				PreparePlayer();
+			}
 			return Remote_PlayItem();
+		}
+
+		private void SetPlayingUnseen(bool on)
+		{
+			if (playingUnseen == on) return;
+			playingUnseen = on;
+			PlayingUnseenChanged?.Invoke(this, EventArgs.Empty);
 		}
 
 		internal void ToggleStandaloneMute() => DShowPlayer.SetMute(standaloneMuted = !standaloneMuted);
@@ -233,6 +278,7 @@ namespace Axicultus;
 
 		public void Remote_ResumeItemFromStart()
 		{
+			ended = false;
 			if (Gf.WMP_Present)
 			{
 				DShowPlayer.ResumeFromStart();
@@ -356,6 +402,7 @@ namespace Axicultus;
 				DShowPlayer.CloseClip();
 				return 0;
 			}
+			ended = false;
 			SetLiveCamera(false);
 			bool capture = DataUtil.Left(mediaLocation, "<<Capture>>".Length) == "<<Capture>>";
 			if (capture)
@@ -364,7 +411,7 @@ namespace Axicultus;
 				var device = CaptureDevices.ForSlot(DataUtil.StringToInt(DataUtil.Mid(mediaLocation, "<<Capture>>".Length)));
 				(DShowPlayer.CaptureDevicePath, DShowPlayer.CaptureDeviceName) = (device.Path, device.Name);
 			}
-			DShowPlayer.SetMute(standalonePath == null && Gf.LiveItem.Format.MediaMute > 0);
+			DShowPlayer.SetMute(standaloneMuted = standalonePath == null && Gf.LiveItem.Format.MediaMute > 0);
 			DShowPlayer.SetWideScreen(standalonePath == null && Gf.LiveItem.Format.MediaWidescreen > 0, ResizeWindow: false);
 			DShowPlayer.newFilename = mediaLocation;
 			PreviousItemLocation = mediaLocation;

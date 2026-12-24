@@ -1491,9 +1491,11 @@ namespace Axicultus
             // 
             // OutputInfo
             // 
+            OutputInfo.BackColor = System.Drawing.SystemColors.Window;
             OutputInfo.Location = new System.Drawing.Point(15, 11);
             OutputInfo.Margin = new Padding(3, 5, 3, 5);
             OutputInfo.Name = "OutputInfo";
+            OutputInfo.ReadOnly = true;
             OutputInfo.Size = new System.Drawing.Size(20, 27);
             OutputInfo.TabIndex = 9;
             OutputInfo.KeyUp += OutputInfo_KeyUp;

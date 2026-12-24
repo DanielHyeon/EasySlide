@@ -758,9 +758,32 @@ public partial class FrmMain
     /// peek (a066; the media hook leaves it alone then: GlobalShortcutRouter.InPeek).</summary>
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        if (!SendRepeatGuard.IsAutoRepeat(msg)) _usedKeys.Pressed(keyData & Keys.KeyCode, used: false);
         if (keyData == Keys.Escape && PeekOpen && !EscIsTheFocusedControls())
         {
             Guard("close the peek", () => ClosePeek());
+            return true;
+        }
+        // a116: Esc acts on what the audience sees (MediaKeys.ForEsc); a held key once. Over a video the hook has taken it.
+        if (keyData == Keys.Escape && !SendRepeatGuard.IsAutoRepeat(msg) && !EscStaysHere(msg.HWnd)
+            && MediaKeys.ForEsc(VideoOnScreen || LiveVideoPlaying, Gf.Show.Running, SoundFileInUse) is not MediaKeyAction.None and var esc)
+        {
+            Guard("Esc", () => RunMediaKey(esc));
+            return true;
+        }
+        // a116: a sound file with no show has the player's keys in this window. Not in the hook: a dialog, a menu and a text
+        // keep theirs.
+        if (SoundFileAlone && MediaKeys.ForPlayer(keyData) is not MediaKeyAction.None and var play
+            && !EscStaysHere(msg.HWnd))
+        {
+            _usedKeys.Pressed(keyData, used: true);
+            if (!SendRepeatGuard.IsAutoRepeat(msg)) Guard("media key", () => RunMediaKey(play));
+            return true;
+        }
+        // Normally the hook has taken these; here for a hook that Windows has dropped (a long wait for PowerPoint).
+        if (keyData is MediaKeys.SoundPausePlay or MediaKeys.SoundStop)
+        {
+            if (!SendRepeatGuard.IsAutoRepeat(msg)) Guard("music key", () => RunMediaKey(keyData == MediaKeys.SoundStop ? MediaKeyAction.StopSound : MediaKeyAction.SoundPausePlay));
             return true;
         }
         if (keyData == (Keys.Control | Keys.K) && Main_UnifiedSearch != null && !KeepsCtrlK())
@@ -781,12 +804,24 @@ public partial class FrmMain
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
+    private readonly UsedKeys _usedKeys = new();
+
+    // Each control asks its parents before it handles a key message.
+    protected override bool ProcessKeyPreview(ref Message m) =>
+        m.Msg == 0x101 /* WM_KEYUP */ && _usedKeys.Released((Keys)(int)m.WParam) || base.ProcessKeyPreview(ref m);
+
     [DllImport("user32.dll")]
     private static extern IntPtr GetFocus();
 
     // Esc that the focused control uses itself: the unified search (clears it), an open drop-down list (closes it).
     private bool EscIsTheFocusedControls() =>
         Control.FromChildHandle(GetFocus()) is var focused && (focused == Main_UnifiedSearch.TextBox || focused is ComboBox { DroppedDown: true });
+
+    // Esc that does not end the show or stop a sound file: a menu bar's or open menu's (it is sent to the strip), the caption
+    // tab's (it hides the caption), the search's, the find box's (it clears it), any text box's.
+    private bool EscStaysHere(nint target) =>
+        Control.FromHandle(target) is ToolStrip || _captionTabHost?.ContainsFocus == true || _searchResults?.Visible == true
+        || songFind?.ContainsFocus == true || EscIsTheFocusedControls() || IsTextEntry(Control.FromChildHandle(target));
 
     /// <summary>Whether Ctrl+K stays with the focused control: a text being typed (the search box itself excepted).</summary>
     internal bool KeepsCtrlK()
@@ -796,7 +831,8 @@ public partial class FrmMain
         return focused != Main_UnifiedSearch.TextBox && IsTextEntry(focused);
     }
 
-    /// <summary>A control that takes typed text: an editable text box, a number box, an editable combo box.</summary>
+    /// <summary>A control that takes typed text: an editable text box, a number box, an editable combo box. The boxes that only
+    /// hold the keyboard for their area (OutputInfo, PreviewInfo) are read-only.</summary>
     internal static bool IsTextEntry(Control control) => control switch
     {
         TextBoxBase box => !box.ReadOnly || box.Parent is UpDownBase,

@@ -95,6 +95,9 @@ namespace Axicultus;
 
 		public MouseButtons MouseBtnPressed = MouseButtons.Left;
 
+		/// <summary>A media file played to its end and does not loop, or its graph aborted. Raised while the graph's events are read: post any call that closes the clip.</summary>
+		internal event EventHandler ClipEnded;
+
 		// One for the process: a Cursor made from an icon handle does not own it, so one per instance leaked a handle.
 		internal static readonly Cursor HiddenCursor = CreateHiddenCursor();
 
@@ -712,6 +715,14 @@ namespace Axicultus;
 					{
 						hr = mediaControl.Run();
 					}
+					else
+					{
+						ClipEnded?.Invoke(this, EventArgs.Empty);
+					}
+				}
+				else if (lEventCode == EventCode.ErrorAbort)
+				{
+					ClipEnded?.Invoke(this, EventArgs.Empty);
 				}
 			}
 		}

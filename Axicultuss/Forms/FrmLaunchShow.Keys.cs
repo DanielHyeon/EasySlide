@@ -91,9 +91,6 @@ namespace Axicultus;
 				Gf.Show.RestartCurrentItem = false;
 				TimerRotate.Start();
 				return;
-			//case Keys.M:
-			//	Remote_MediaItemPausePlay();
-			//	return;
 			case Keys.J:
 				if (InItem.OutputStyleScreen)
 				{

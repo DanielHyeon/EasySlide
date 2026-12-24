@@ -381,6 +381,14 @@ internal unsafe partial class Gf
 			return mediaType;
 		}
 
+		/// <summary>Whether the file's extension is in the audio list. An unlisted one is not (GetMediaType calls it audio).</summary>
+		internal static bool IsAudioFile(string path)
+		{
+			string extension = Path.GetExtension(path);
+			return MediaFileExtensions.Exists(media => media.TypeName == nameof(MediaBackgroundStyle.Audio) &&
+				string.Equals(media.Extension, extension, StringComparison.OrdinalIgnoreCase));
+		}
+
 		public static MediaBackgroundStyle GetMediaType(string InLocation)
 		{
 			if (DataUtil.Left(InLocation, "<<Capture>>".Length) == "<<Capture>>")

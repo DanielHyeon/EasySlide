@@ -5,12 +5,13 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>  <data name="CloseBtn.Text" xml:space="preserve"><value>Close</value></data>
   <data name="label53.Text" xml:space="preserve"><value>Restart Current Item</value></data>
-  <data name="label51.Text" xml:space="preserve"><value>Media - Pause/Resume</value></data>
+  <data name="label51.Text" xml:space="preserve"><value>Music - Pause/Play (Ctrl+Shift+M: Stop)</value></data>
+  <data name="label58.Text" xml:space="preserve"><value>Video, or sound with no show - Pause/Play, Stop, Mute</value></data>
   <data name="label7.Text" xml:space="preserve"><value>Jump To Next Non-Rotating Item</value></data>
   <data name="label5.Text" xml:space="preserve"><value>Gap item On/Off</value></data>
   <data name="label3.Text" xml:space="preserve"><value>Reference On/Off</value></data>
   <data name="label1.Text" xml:space="preserve"><value>Live Cam On/Off</value></data>
-  <data name="label41.Text" xml:space="preserve"><value>End Show</value></data>
+  <data name="label41.Text" xml:space="preserve"><value>End Show (Esc: a video first)</value></data>
   <data name="label42.Text" xml:space="preserve"><value>Vertical Alignment</value></data>
   <data name="label43.Text" xml:space="preserve"><value>Outline Font On/Off</value></data>
   <data name="label44.Text" xml:space="preserve"><value>Shadow Font On/Off</value></data>

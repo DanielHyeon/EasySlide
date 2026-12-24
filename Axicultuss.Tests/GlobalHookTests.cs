@@ -81,10 +81,10 @@ public sealed class GlobalHookTests : IDisposable
     public void OnlyEnabledBlackoutKeysAreConsumedAndUnrelatedKeysQueueNothing()
     {
         Gf.Shortcuts.GlobalF7 = Gf.Shortcuts.GlobalF9 = Gf.Shortcuts.GlobalArrow = true;
-        var queued = new List<Keys>();
+        var queued = new List<object>();
         var router = new GlobalShortcutRouter(key => { queued.Add(key); return true; },
-            (key, _) => queued.Add(key), queued.Add);
-        KeyEventHandler media = (_, e) => router.OnMediaKey(e.KeyCode);
+            (key, _) => queued.Add(key), action => queued.Add(action)) { VideoOnScreen = () => true };
+        KeyEventHandler media = router.OnMediaKeyDown;
         HookManager.KeyUp += router.OnArrowKey;
         HookManager.KeyDown += router.OnFunctionKey;
         HookManager.KeyDown += media;
@@ -102,8 +102,8 @@ public sealed class GlobalHookTests : IDisposable
             Assert.Equal((nint)(-1), _api.Key(Keys.F10, down: true));
             Assert.Equal(_api.NextResult, _api.Key(Keys.F7, down: true));
             Assert.Equal(_api.NextResult, _api.Key(Keys.Up, down: false));
-            Assert.Equal(_api.NextResult, _api.Key(Keys.Space, down: true));
-            Assert.Equal(new[] { Keys.F9, Keys.F10, Keys.F7, Keys.Up, Keys.Space }, queued);
+            Assert.Equal((nint)(-1), _api.Key(Keys.Space, down: true)); // (the video's: a116)
+            Assert.Equal(new object[] { Keys.F9, Keys.F10, Keys.F7, Keys.Up, MediaKeyAction.PausePlay }, queued);
         }
         finally
         {
@@ -124,13 +124,14 @@ public sealed class GlobalHookTests : IDisposable
     {
         bool typing = captions || atem;
         Gf.Shortcuts.GlobalF9 = Gf.Shortcuts.GlobalArrow = true;
-        var queued = new List<Keys>();
-        var router = new GlobalShortcutRouter(key => { queued.Add(key); return true; }, (key, _) => queued.Add(key), queued.Add)
+        var queued = new List<object>();
+        var router = new GlobalShortcutRouter(key => { queued.Add(key); return true; }, (key, _) => queued.Add(key), action => queued.Add(action))
         {
+            VideoOnScreen = () => true,
             TypingInCaptions = () => captions,
             InAtemSettings = () => atem,
         };
-        KeyEventHandler media = (_, e) => router.OnMediaKey(e.KeyCode);
+        KeyEventHandler media = router.OnMediaKeyDown;
         HookManager.KeyUp += router.OnArrowKey;
         HookManager.KeyDown += router.OnFunctionKey;
         HookManager.KeyDown += media;
@@ -139,7 +140,8 @@ public sealed class GlobalHookTests : IDisposable
             foreach (var key in new[] { Keys.Up, Keys.Down }) _api.Key(key, down: false);
             foreach (var key in new[] { Keys.Space, Keys.Enter, Keys.Escape, Keys.S, Keys.M }) _api.Key(key, down: true);
             Assert.Equal((nint)(-1), _api.Key(Keys.F9, down: true));
-            Keys[] all = [Keys.Up, Keys.Down, Keys.Space, Keys.Enter, Keys.Escape, Keys.S, Keys.M, Keys.F9];
+            object[] all = [Keys.Up, Keys.Down, MediaKeyAction.PausePlay, MediaKeyAction.PausePlay, MediaKeyAction.CloseVideo,
+                MediaKeyAction.StopPlaying, MediaKeyAction.Mute, Keys.F9];
             Assert.Equal(typing ? [Keys.F9] : all, queued);
         }
         finally
@@ -157,9 +159,12 @@ public sealed class GlobalHookTests : IDisposable
     {
         Gf.Shortcuts.GlobalArrow = true;
         bool peek = true;
-        var queued = new List<Keys>();
-        var router = new GlobalShortcutRouter(_ => false, (key, _) => queued.Add(key), queued.Add) { InPeek = () => peek };
-        KeyEventHandler media = (_, e) => router.OnMediaKey(e.KeyCode);
+        var queued = new List<object>();
+        var router = new GlobalShortcutRouter(_ => false, (key, _) => queued.Add(key), action => queued.Add(action))
+        {
+            InPeek = () => peek, VideoOnScreen = () => true,
+        };
+        KeyEventHandler media = router.OnMediaKeyDown;
         HookManager.KeyUp += router.OnArrowKey;
         HookManager.KeyDown += media;
         try
@@ -167,8 +172,9 @@ public sealed class GlobalHookTests : IDisposable
             foreach (var key in new[] { Keys.Escape, Keys.Space, Keys.S }) _api.Key(key, down: true);
             _api.Key(Keys.Down, down: false);
             peek = false;
+            router.OnMediaKeyUp(null, new KeyEventArgs(Keys.Escape));
             _api.Key(Keys.Escape, down: true);
-            Assert.Equal([Keys.Space, Keys.S, Keys.Down, Keys.Escape], queued);
+            Assert.Equal([MediaKeyAction.PausePlay, MediaKeyAction.StopPlaying, Keys.Down, MediaKeyAction.CloseVideo], queued);
         }
         finally
         {
@@ -272,7 +278,7 @@ public sealed class GlobalHookTests : IDisposable
         Assert.Equal(UIntPtr.Size, Marshal.SizeOf<WPARAM>());
     }
 
-    private sealed class FakeHookApi : HookManager.HookApi, IDisposable
+    internal sealed class FakeHookApi : HookManager.HookApi, IDisposable
     {
         private const int KeyboardHook = 13, MouseHook = 14;
         private readonly Dictionary<int, HOOKPROC> _callbacks = new();

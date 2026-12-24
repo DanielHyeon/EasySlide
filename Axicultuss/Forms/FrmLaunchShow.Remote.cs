@@ -173,15 +173,45 @@ namespace Axicultus;
 			}
 		}
 
-		//public string Remote_MediaItemPausePlay()
-		//{
-		//	if (Gf.Show.MediaLocation != "" && !Gf.ShowLiveCam)
-		//	{
-		//		RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_PausePlayItem);
-		//		Gf.Show.MediaDoRotate = false;
-		//	}
-		//	return "";
-		//}
+		/// <summary>Pauses or plays the live item's own media (the live camera is not touched).</summary>
+		public void Remote_MediaItemPausePlay()
+		{
+			if (Gf.Show.MediaLocation != "" && !Gf.ShowLiveCam)
+			{
+				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_PausePlayItem);
+				Gf.Show.MediaDoRotate = false;
+			}
+		}
+
+		// The live item's media is a sound: its player's window is hidden.
+		private bool LiveItemHasSound => !Gf.ShowLiveCam && liveMediaWindow is { IsDisposed: false, Visible: false };
+
+		/// <summary>The live media item is a video over the audience output that plays or is paused (not stopped or ended).</summary>
+		internal bool LiveVideoPlaying => Gf.LiveItem.Type == "M" && !Gf.ShowLiveCam && MediaOnAudience
+			&& liveMediaWindow is { IsDisposed: false, Visible: true, PlayingOrPaused: true };
+
+		/// <summary>Stops the live video and keeps its (black) window and the show; sending the item again plays it.</summary>
+		internal void StopLiveVideo()
+		{
+			liveMediaWindow.Remote_StopItem();
+			Gf.Show.MediaDoRotate = false;
+		}
+
+		internal void ToggleLiveVideoMute() => liveMediaWindow.ToggleStandaloneMute();
+
+		public void Remote_SoundPausePlay()
+		{
+			if (LiveItemHasSound) Remote_MediaItemPausePlay();
+		}
+
+		public void Remote_SoundStop()
+		{
+			if (LiveItemHasSound)
+			{
+				RemoteControlMediaPlayerWindow(MediaPlayerWindowAction.Remote_StopItem);
+				Gf.Show.MediaDoRotate = false;
+			}
+		}
 
 		private void TimerRemote_Tick(object sender, EventArgs e)
 		{

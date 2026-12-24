@@ -387,6 +387,7 @@
   <data name="MediaImportFailed" xml:space="preserve"><value>Media File could not be imported. Please check you have write access to the folder</value></data>
   <data name="OpenPowerPointFolder" xml:space="preserve"><value>Open Powerpoint Folder</value></data>
   <data name="PowerPointViewAndSort" xml:space="preserve"><value>PowerPoint View and Sort</value></data>
+  <data name="SoundFilePlaying" xml:space="preserve"><value>Playing output media: {0}</value></data>
   <data name="ShowWindowError" xml:space="preserve"><value>Show window: {0}</value></data>
   <data name="TooManyPowerPoints" xml:space="preserve"><value>Error - There are {0} Powerpoint files on the Worship List but you are only permitted to have {1}.</value></data>
   <data name="DeleteSongConfirm" xml:space="preserve"><value>Are you really sure you want to delete the selected song?</value></data>

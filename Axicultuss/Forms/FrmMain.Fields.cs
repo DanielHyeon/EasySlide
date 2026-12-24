@@ -88,7 +88,9 @@ public partial class FrmMain : Form
         Remote_RefreshMediaWindow,
         Remote_RotateOnOffChanged,
         Remote_GetMediaTimings,
-        Remote_MediaItemPausePlay
+        Remote_MediaItemPausePlay,
+        Remote_SoundPausePlay,
+        Remote_SoundStop
     }
 
     private enum DragDropSource

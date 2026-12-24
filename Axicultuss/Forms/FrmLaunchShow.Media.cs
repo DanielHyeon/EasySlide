@@ -243,6 +243,9 @@ namespace Axicultus;
 			liveMediaWindow.ApplyOutputMonitor(placement);
 			liveMediaWindow.PreparePlayer();
 			var style = (MediaBackgroundStyle)liveMediaWindow.Remote_PlayItem();
+			// (an installed splitter may give an audio file's cover picture as a video)
+			if (style == MediaBackgroundStyle.Video && Gf.IsAudioFile(Gf.GetMediaLocation(Gf.LiveItem)))
+				style = MediaBackgroundStyle.Audio;
 			if (style == MediaBackgroundStyle.Video)
 			{
 				liveMediaWindow.TopMost = true;
@@ -281,6 +284,9 @@ namespace Axicultus;
 						break;
 					case MediaPlayerWindowAction.Remote_ResumeItemFromStart:
 						liveMediaWindow.Remote_ResumeItemFromStart();
+						break;
+					case MediaPlayerWindowAction.Remote_PausePlayItem:
+						liveMediaWindow.Remote_PausePlayItem();
 						break;
 					case MediaPlayerWindowAction.Remote_ItemPlayingStatus:
 						CurMediaPlayingStatus = liveMediaWindow.Remote_ItemPlayingStatus();

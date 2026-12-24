@@ -64,6 +64,8 @@ namespace Axicultus
         private Label label50;
         private Label label51;
         private Label label52;
+        private Label label57;
+        private Label label58;
         private Label label53;
         private Label label54;
         private Label label55;
@@ -95,6 +97,8 @@ private void InitializeComponent()
             label54 = new Label();
             label51 = new Label();
             label52 = new Label();
+            label57 = new Label();
+            label58 = new Label();
             label7 = new Label();
             label8 = new Label();
             label5 = new Label();
@@ -180,6 +184,8 @@ private void InitializeComponent()
             groupBox1.Controls.Add(label54);
             groupBox1.Controls.Add(label51);
             groupBox1.Controls.Add(label52);
+            groupBox1.Controls.Add(label57);
+            groupBox1.Controls.Add(label58);
             groupBox1.Controls.Add(label7);
             groupBox1.Controls.Add(label8);
             groupBox1.Controls.Add(label5);
@@ -280,24 +286,42 @@ private void InitializeComponent()
             label54.TabIndex = 64;
             label54.Text = "F5";
             //
+            // label57
+            //
+            label57.Location = new Point(14, 346);
+            label57.Margin = new Padding(5, 0, 5, 0);
+            label57.Name = "label57";
+            label57.Size = new Size(126, 20);
+            label57.TabIndex = 65;
+            label57.Text = "Space, Enter, S, M";
+            //
+            // label58
+            //
+            label58.Location = new Point(142, 346);
+            label58.Margin = new Padding(5, 0, 5, 0);
+            label58.Name = "label58";
+            label58.Size = new Size(350, 20);
+            label58.TabIndex = 66;
+            label58.Text = "Video, or sound with no show - Pause/Play, Stop, Mute";
+            //
             // label51
             //
             label51.AutoSize = true;
-            label51.Location = new Point(272, 367);
+            label51.Location = new Point(142, 326);
             label51.Margin = new Padding(5, 0, 5, 0);
             label51.Name = "label51";
             label51.Size = new Size(160, 20);
             label51.TabIndex = 63;
-            label51.Text = "Media - Pause/Resume";
+            label51.Text = "Music - Pause/Play (Ctrl+Shift+M: Stop)";
             //
             // label52
             //
-            label52.Location = new Point(231, 364);
+            label52.Location = new Point(14, 326);
             label52.Margin = new Padding(5, 0, 5, 0);
             label52.Name = "label52";
-            label52.Size = new Size(42, 20);
+            label52.Size = new Size(118, 20);
             label52.TabIndex = 62;
-            label52.Text = "M";
+            label52.Text = "Ctrl+M";
             //
             // label7
             //
@@ -378,9 +402,9 @@ private void InitializeComponent()
             label41.Location = new Point(235, 548);
             label41.Margin = new Padding(5, 0, 5, 0);
             label41.Name = "label41";
-            label41.Size = new Size(85, 20);
+            label41.Size = new Size(250, 20);
             label41.TabIndex = 53;
-            label41.Text = "End Show";
+            label41.Text = "End Show (Esc: a video first)";
             //
             // label42
             //
