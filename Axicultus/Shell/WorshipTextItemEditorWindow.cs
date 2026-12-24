@@ -1,3 +1,4 @@
+using System;
 using System.Windows;
 using System.Windows.Controls;
 using Axicultus.Wpf.Localization;
@@ -9,7 +10,9 @@ public sealed class WorshipTextItemEditorWindow : Window
     private readonly TextBox _titleBox;
     private readonly TextBox _bodyBox;
 
-    public WorshipTextItemEditorWindow(string title, string text)
+    /// <param name="save">Saves the title and the text; returns null, or why it could not (the window then stays open with the words).</param>
+    /// <param name="titleIsFixed">The title is shown only (a text file row is named by its file).</param>
+    public WorshipTextItemEditorWindow(string title, string text, Func<string, string, string?> save, bool titleIsFixed = false)
     {
         Title = UiText.Get(nameof(WorshipTextItemEditorWindow), "Title");
         Width = 560;
@@ -39,6 +42,7 @@ public sealed class WorshipTextItemEditorWindow : Window
         _titleBox = new TextBox
         {
             Text = title,
+            IsReadOnly = titleIsFixed,
             Margin = new Thickness(0, 0, 0, 12),
         };
         Grid.SetRow(_titleBox, 1);
@@ -80,8 +84,12 @@ public sealed class WorshipTextItemEditorWindow : Window
         };
         ok.Click += (_, _) =>
         {
+            if (save(ItemTitle, ItemText) is { } problem)
+            {
+                MessageBox.Show(this, problem, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
             DialogResult = true;
-            Close();
         };
         buttons.Children.Add(ok);
 

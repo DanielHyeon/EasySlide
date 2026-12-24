@@ -2090,28 +2090,28 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task UpdateSelectedTextQueueItem_ReplacesBibleContent_AndRepublishesLive()
+    public async Task UpdateSelectedTextQueueItem_ReplacesTypedText_AndRepublishesLive()
     {
         var sut = CreateSut(seedSampleQueue: false);
-        var bible = new LiveQueueItem("bible:gen1", "창세기 1:1", LiveItemKinds.Bible)
+        var typed = new LiveQueueItem("text:gen1", "창세기 1:1", LiveItemKinds.Notice)
         {
             Lyrics = "태초에 하나님이 천지를 창조하시니라",
         };
-        sut.LoadQueue([bible]);
-        sut.SelectedItem = bible;
+        sut.LoadQueue([typed]);
+        sut.SelectedItem = typed;
         await sut.GoLiveCommand.ExecuteAsync(null);
         sut.Session.Current.CurrentItemBodyText.Should().Be("태초에 하나님이 천지를 창조하시니라");
 
         var changed = sut.UpdateSelectedTextQueueItem("창세기 1:1-2", "땅이 혼돈하고 공허하며");
 
         changed.Should().BeTrue();
-        sut.Queue[0].Should().NotBeSameAs(bible, "LiveQueueItem is immutable, so the selected row should be replaced");
+        sut.Queue[0].Should().NotBeSameAs(typed, "LiveQueueItem is immutable, so the selected row should be replaced");
         sut.SelectedItem.Should().BeSameAs(sut.Queue[0]);
         sut.SelectedItem!.Title.Should().Be("창세기 1:1-2");
         sut.SelectedItem.Lyrics.Should().Be("땅이 혼돈하고 공허하며");
         sut.PreviewLyricsText.Should().Be("땅이 혼돈하고 공허하며");
         sut.OutputItem.Should().BeSameAs(sut.Queue[0], "prepared/live Output item should track the edited row");
-        sut.Session.Current.CurrentItemBodyText.Should().Be("땅이 혼돈하고 공허하며", "editing the live Bible row should refresh Output immediately");
+        sut.Session.Current.CurrentItemBodyText.Should().Be("땅이 혼돈하고 공허하며", "editing the live row should refresh Output immediately");
         sut.StatusText.Should().Contain("예배 순서 항목 갱신");
     }
 

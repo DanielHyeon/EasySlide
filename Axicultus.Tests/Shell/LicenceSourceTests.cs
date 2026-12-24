@@ -128,6 +128,7 @@ public sealed class LicenceSourceTests
     [InlineData("MainWindow.xaml.cs", "AddExternalFile_Click", "RefuseListEdit()", "OpenFileDialog")]
     [InlineData("MainWindow.xaml.cs", "ImportLegacyWorshipList_Click", "RefuseListEdit()", "OpenFileDialog")]
     [InlineData("MainWindow.xaml.cs", "OpenSelectedWorshipTextItemEditor", "RefuseListEdit()", "new WorshipTextItemEditorWindow")]
+    [InlineData("MainWindow.xaml.cs", "OpenSelectedWorshipPassageEditorAsync", "RefuseListEdit()", "new WorshipPassageEditorWindow")]
     [InlineData("MainWindow.xaml.cs", "LoadPreviewItemTemplate_Click", "RefusePreviewEdit()", "OpenFileDialog")]
     [InlineData("MainWindow.xaml.cs", "LoadPreviewItemTemplate_Click", "RefusalOf(() => applied = ", "IndividualTemplateApplyFailed")]
     [InlineData("MainWindow.xaml.cs", "OpenBible_Click", "RefuseListEdit()", "GetRequiredService<BibleWindow>")]

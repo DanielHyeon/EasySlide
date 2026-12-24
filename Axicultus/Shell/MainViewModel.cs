@@ -2371,9 +2371,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// 예배 순서에서 선택 중인 성경/공지 본문 항목을 갱신한다(FrmMain CMenuWorship_Edit 의 Bible/text item path 대응).
+    /// 예배 순서에서 선택 중인 공지/텍스트 파일/정보 화면 항목의 본문을 갱신한다(FrmMain CMenuWorship_Edit 대응).
     /// </summary>
-    public bool UpdateSelectedTextQueueItem(string? title, string? text)
+    /// <remarks>a120: the text of a .txt or .esi row is the file's (both apps read it from there at every list load, and a list
+    /// keeps only the path), so the edit is written to the file first; the row is changed only when that worked.
+    /// Any other row that names something else (a passage, a Word document) has no text of its own to edit.
+    /// <paramref name="openedText"/> is the text the editor started from: a file changed since then is not written over.</remarks>
+    public bool UpdateSelectedTextQueueItem(string? title, string? text, string? openedText = null)
     {
         if (RefuseListEdit()) return false;
         if (SelectedItem is not { } item || item.Kind is not (LiveItemKinds.Bible or LiveItemKinds.Notice))
@@ -2383,7 +2387,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(text))
+        if (!HasOwnText(item))
+        {
+            StatusText = UiText.Format("MainViewModel", "ItemHasNoEditor", item.Title);
+            NotifyCommandStates();
+            return false;
+        }
+
+        var textFile = IsTextFileRow(item) ? item.ContentPath : null;
+        if (string.IsNullOrWhiteSpace(text) && (textFile is null || IsInfoScreenFile(textFile))) // (a .txt may be empty)
         {
             StatusText = UiText.Get("MainViewModel", "NoTextToEdit");
             NotifyCommandStates();
@@ -2398,8 +2410,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        var trimmedText = text.Trim();
-        var updatedTitle = string.IsNullOrWhiteSpace(title)
+        // A text file keeps its text as typed.
+        var trimmedText = textFile is null ? text!.Trim() : WithLineFeeds(text ?? "");
+        if (textFile is not null && TextFileSaveProblem(textFile, trimmedText, openedText) is { } problem)
+        {
+            StatusText = UiText.Format("MainViewModel", "TextFileNotSaved", textFile, problem);
+            NotifyCommandStates();
+            return false;
+        }
+
+        // The row takes what the next start will read from the file.
+        if (textFile is not null) trimmedText = ReadNoticeFileText(textFile) ?? item.Title;
+
+        // The title of a text file row is its file's name.
+        var updatedTitle = textFile is not null ? item.Title : string.IsNullOrWhiteSpace(title)
             ? BuildTextItemTitle(trimmedText)
             : title.Trim();
         var updated = item with
@@ -2410,6 +2434,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         };
 
         Queue[index] = updated;
+        for (var i = 0; textFile is not null && i < Queue.Count; i++) // other rows of the same file
+            if (IsTextFileRow(Queue[i]) && string.Equals(Queue[i].ContentPath, textFile, StringComparison.OrdinalIgnoreCase) && Queue[i].Lyrics != trimmedText)
+                Queue[i] = Queue[i] with { Lyrics = trimmedText, LyricsPageIndex = 0 };
         SelectedItem = updated;
         if (OutputItem is not null && string.Equals(OutputItem.Id, item.Id, StringComparison.Ordinal))
         {
@@ -2417,6 +2444,61 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         RepublishLiveSongForBodyChange();
+        NotifyCommandStates();
+        StatusText = UiText.Format("MainViewModel", "ListItemUpdated", updated.Title);
+        return true;
+    }
+
+    /// <summary>The versions of the selected passage row, as its reference names them (null: not listed on this PC).</summary>
+    internal (BibleVersion? Region1, BibleVersion? Region2) SelectedBibleVersions()
+    {
+        if (SelectedItem is not { } item || !BibleSelectionId.TryParse(ResolveBibleSelectionId(item), out var id)) return default;
+        BibleVersion? Version(string file) => Bible.Versions.FirstOrDefault(v => string.Equals(v.FileName, file, StringComparison.OrdinalIgnoreCase));
+        return (Version(id.Region1FileName), Version(id.Region2FileName));
+    }
+
+    /// <summary>
+    /// Shows the selected passage row in other versions. FrmMain edits a passage row this way only (FrmEditBibleItem):
+    /// the list keeps the reference with its versions, and the words come from the Bible at every start.
+    /// </summary>
+    internal bool ChangeSelectedBibleVersions(BibleVersion region1, BibleVersion? region2)
+    {
+        if (RefuseListEdit()) return false;
+        if (SelectedItem is not { Kind: LiveItemKinds.Bible } item || IndexOfReference(item) is var index && index < 0)
+        {
+            StatusText = UiText.Get("MainViewModel", "SelectBibleOrTextToEdit");
+            return false;
+        }
+        if (SelectedBibleVersions() == (region1, region2)) return true;
+
+        var reference = ResolveBibleSelectionId(item);
+        var changed = Bible.ChangeVersions(item.Title, reference, region1, region2);
+        var body = Bible.ExpandSelectionBody(changed.IdString);
+        if (body.Length == 0)
+        {
+            StatusText = UiText.Format("MainViewModel", "PassageNotInVersion", region1.Name);
+            return false;
+        }
+
+        var updated = item with
+        {
+            Id = item.Id[..^reference.Length] + changed.IdString,
+            Title = changed.Title,
+            Lyrics = body,
+            SongLayout = ResolveBibleLayout(changed.IdString),
+            LyricsPageIndex = 0,
+        };
+        var onOutput = !_outputFromSourcePreview && (ReferenceEquals(item, _outputFormatSource) || ReferenceEquals(item, OutputItem));
+        var live = onOutput && item.Id == _liveItemId;
+        Queue[index] = updated;
+        SelectedItem = updated;
+        if (onOutput) // the row on the output stays the output's row under its new reference
+        {
+            _outputFormatSource = updated;
+            if (live) SetLiveItemId(updated.Id);
+            OutputItem = updated;
+            RefreshPreparedTextOutput(updated);
+        }
         NotifyCommandStates();
         StatusText = UiText.Format("MainViewModel", "ListItemUpdated", updated.Title);
         return true;
@@ -3507,35 +3589,44 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Reads a Word row's text (FrmMain GetOfficeDocContents). Set by tests; Word itself is never started at list load.</summary>
     internal IDocumentTextExtractor DocumentTextExtractor { get; set; } = new OfficeDocumentTextExtractor();
 
-    private readonly Dictionary<string, Task<string>> _wordTexts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (DateTime Written, Task<string> Text)> _wordTexts = new(StringComparer.OrdinalIgnoreCase);
 
     // A Word row of a worship list holds only its title until it is previewed or sent: then its document is read
-    // once, off the UI thread, and the row takes the text (and pages like any text row). Returns the row as it is now.
+    // once, off the UI thread, and the row takes the text (and pages like any text row). A document saved since (Word is
+    // its editor) is read again, as FrmMain reads it at every selection. Returns the row as it is now.
     private async Task<LiveQueueItem?> LoadWordTextAsync(LiveQueueItem? item)
     {
         if (item is null || !string.Equals(ResolveLegacyTypeCode(item), "W", StringComparison.OrdinalIgnoreCase)
             || item.ContentPath is not { Length: > 0 } path
             || Path.GetExtension(path).ToLowerInvariant() is not (".doc" or ".docx")
-            || !(string.IsNullOrWhiteSpace(item.Lyrics) || item.Lyrics == item.Title || item.Lyrics.Trim() == path.Trim())
             || !File.Exists(path)) return item;
-        bool first = !_wordTexts.TryGetValue(path, out var read);
+        bool known = _wordTexts.TryGetValue(path, out var read);
+        if (!known && !(string.IsNullOrWhiteSpace(item.Lyrics) || item.Lyrics == item.Title || item.Lyrics.Trim() == path.Trim())) return item;
+        var (before, written) = (read, File.GetLastWriteTimeUtc(path));
+        bool first = !known || read.Written != written;
         if (first)
         {
             StatusText = UiText.Get("MainWindow", "ReadingWordDocument");
             var extractor = DocumentTextExtractor;
-            _wordTexts[path] = read = Task.Run(() =>
+            _wordTexts[path] = read = (written, Task.Run(() =>
             {
                 try { return extractor.ExtractText(path) ?? ""; }
                 catch (Exception ex) when (ex is not OutOfMemoryException) { return ""; }
-            });
+            }));
         }
-        string text = await read!.ConfigureAwait(true);
+        string text = await read.Text.ConfigureAwait(true);
+        if (text.Length > 0 && text == item.Lyrics)
+        {
+            if (first) StatusText = string.Empty;
+            return item;
+        }
         int index = Queue.IndexOf(item);
         // Another caller waiting on the same read has already put the text in the row.
         if (index < 0) return Queue.FirstOrDefault(row => row.Id == item.Id) ?? item;
         if (string.IsNullOrWhiteSpace(text))
         {
             if (first) StatusText = UiText.Get("MainViewModel", "WordReadFailed");
+            if (first && known) _wordTexts[path] = before; // (still open in Word: the next selection tries again)
             return item;
         }
         var loaded = item with { Lyrics = text };
@@ -4120,7 +4211,56 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // FrmMain's LoadTextFile: a vertical tab (a line break pasted from Word) is a new line, as is CR LF.
     private static string? TryReadTextFile(string path)
-        => ReadTextFileAsIs(path)?.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\v', '\n');
+        => ReadTextFileAsIs(path) is { } text ? WithLineFeeds(text) : null;
+
+    private static string WithLineFeeds(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\v', '\n');
+
+    private static bool HasExtension(string? path, string extension)
+        => string.Equals(Path.GetExtension(path), extension, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsInfoScreenFile(string? path) => HasExtension(path, ".esi");
+
+    /// <summary>A row whose text is a .txt or .esi file's.</summary>
+    internal static bool IsTextFileRow(LiveQueueItem item)
+        => LiveItemKindMatcher.IsNotice(item.Kind) && (HasExtension(item.ContentPath, ".txt") || IsInfoScreenFile(item.ContentPath));
+
+    private static bool IsWordFileRow(LiveQueueItem item)
+        => LiveItemKindMatcher.IsNotice(item.Kind) && (HasExtension(item.ContentPath, ".doc") || HasExtension(item.ContentPath, ".docx"));
+
+    /// <summary>A row the text editor can keep: a typed one (its text is in the list) or one of a .txt or .esi file.</summary>
+    internal static bool HasOwnText(LiveQueueItem item)
+        => LiveItemKindMatcher.IsNotice(item.Kind) && (string.IsNullOrWhiteSpace(item.ContentPath) || IsTextFileRow(item));
+
+    private static string? FileText(string path) => IsInfoScreenFile(path) ? InfoScreenStore.ReadLegacyContents(path) : TryReadTextFile(path);
+
+    /// <summary>The text an editor of this row starts from: a text file may have changed since the list was opened.</summary>
+    internal static string EditTextOf(LiveQueueItem item)
+        => (IsTextFileRow(item) ? FileText(item.ContentPath!) : null) ?? item.Lyrics ?? string.Empty;
+
+    // Writes the text and returns null, or why it was not written. UTF-8 with its mark and CR LF, as the text editor
+    // FrmMain opens leaves these files: FrmMain reads a file without a mark as UTF-8, so an old Korean code page is not kept.
+    private static string? TextFileSaveProblem(string path, string text, string? openedText)
+    {
+        if (FileText(path) is not { } current) return UiText.Get("MainViewModel", "TextFileNotReadable");
+        if (current == text) return null;
+        if (openedText is not null && current != WithLineFeeds(openedText)) return UiText.Get("MainViewModel", "TextFileChangedElsewhere");
+        var temp = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            byte[]? bytes = IsInfoScreenFile(path) ? InfoScreenStore.WithLegacyContents(path, text)
+                : [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(text.Replace("\n", "\r\n", StringComparison.Ordinal))];
+            if (bytes is null) return UiText.Get("MainViewModel", "InfoScreenHasChords");
+            File.WriteAllBytes(temp, bytes);
+            File.Move(temp, path, overwrite: true);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) // (a character XML cannot hold)
+        {
+            try { File.Delete(temp); }
+            catch (Exception left) when (left is IOException or UnauthorizedAccessException) { } // the first reason is told
+            return ex.Message;
+        }
+    }
 
     private static string? ReadTextFileAsIs(string path)
     {
@@ -6033,19 +6173,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public bool CanEditSelectedExternalWorshipItem
         => SelectedItem is { } item
-           && (IsPowerPointItem(item) || IsMediaItem(item))
+           && (IsPowerPointItem(item) || IsMediaItem(item) || IsWordFileRow(item))
            && !string.IsNullOrWhiteSpace(item.ContentPath);
 
     public bool EditSelectedExternalWorshipItem()
     {
-        if (SelectedItem is not { } item || !(IsPowerPointItem(item) || IsMediaItem(item)))
+        if (SelectedItem is not { } item || !(IsPowerPointItem(item) || IsMediaItem(item) || IsWordFileRow(item)))
         {
             StatusText = UiText.Get("MainViewModel", "SelectExternalItemToEdit");
             NotifyCommandStates();
             return false;
         }
 
-        var label = IsPowerPointItem(item) ? "PowerPoint" : UiText.Get("MainViewModel", "KindMedia");
+        var label = IsPowerPointItem(item) ? "PowerPoint" : IsWordFileRow(item) ? "Word" : UiText.Get("MainViewModel", "KindMedia");
         if (string.IsNullOrWhiteSpace(item.ContentPath))
         {
             StatusText = UiText.Format("MainViewModel", "ExternalFilePathEmpty", label, item.Title);
