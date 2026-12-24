@@ -65,6 +65,10 @@ internal sealed class GlobalShortcutRouter(
     /// <summary>Whether the keyboard is in a text box of this app: Space, Enter, S, M and Esc are the text's then.</summary>
     internal Func<bool> TypingText { get; set; } = () => false;
 
+    /// <summary>Esc while the item settings panel's edge is dragged (a118): whether it cancelled the drag. It does nothing else
+    /// then, whoever has the keyboard.</summary>
+    internal Func<bool> CancelsADrag { get; set; } = () => false;
+
     // The keys held down now, and whether the press was taken from the focused window: its repeats do nothing more, and its
     // release is taken too (the live panels act on the release).
     private readonly Dictionary<Keys, bool> _held = [];
@@ -93,13 +97,15 @@ internal sealed class GlobalShortcutRouter(
         }
         var front = KeyboardFront.Other;
         var action = MediaKeyAction.None;
+        bool dragCancelled = false;
         if (e.KeyCode is Keys.Escape or Keys.Space or Keys.Enter or Keys.S or Keys.M)
         {
             front = Front();
-            action = MediaAction(e.KeyData, front);
+            dragCancelled = e.KeyData == Keys.Escape && CancelsADrag();
+            if (!dragCancelled) action = MediaAction(e.KeyData, front);
         }
         if (action != MediaKeyAction.None) postMedia(action);
-        taken = action != MediaKeyAction.None && front != KeyboardFront.Other;
+        taken = (dragCancelled || action != MediaKeyAction.None) && front != KeyboardFront.Other;
         _held[e.KeyCode] = taken;
         e.Handled |= taken;
     }

@@ -437,9 +437,18 @@ public partial class FrmMain
         _globalShortcuts.LiveVideoPlaying = () => LiveVideoPlaying;
         _globalShortcuts.ShowRunning = () => Gf.Show.Running;
         _globalShortcuts.TypingText = () => IsTextEntry(Control.FromChildHandle(GetFocus()));
+        _globalShortcuts.CancelsADrag = PostCancelDrag;
         EventHandler running = (_, _) => { if (Gf.Show.Running) AddHookMediaPlayer(); }; // (the show's end takes it away: CloseMediaPlayer)
         Gf.Show.RunningChanged += running;
         Disposed += (_, _) => Gf.Show.RunningChanged -= running;
+    }
+
+    // (a118: posted, as all the hook's work)
+    private bool PostCancelDrag()
+    {
+        if (_settingsGrip is not { Dragging: true }) return false;
+        _settingsGrip.BeginInvoke(() => _settingsGrip.CancelDrag());
+        return true;
     }
 
     private KeyboardFront KeyboardFrontNow()
