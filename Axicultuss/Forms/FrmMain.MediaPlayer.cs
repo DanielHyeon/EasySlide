@@ -316,6 +316,16 @@ public partial class FrmMain
             // Apply the output monitor
             _mediaPlayerWindow.ApplyOutputMonitor(output);
 
+            if (Gf.IsAudioFile(mediaFilePath))
+            {
+                if (_mediaPlayerWindow.PlayStandaloneFile(mediaFilePath, unseen: true) == 0)
+                {
+                    StopMediaPlayer();
+                    MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaLoadFailed", mediaFilePath));
+                }
+                return;
+            }
+
             // Show the media player window
             if (!_mediaPlayerWindow.Visible)
             {
@@ -358,7 +368,7 @@ public partial class FrmMain
     // Closes the media player window
     public void CloseMediaPlayer()
     {
-        if (_mediaPlayerWindow is { IsDisposed: false, Visible: true })
+        if (_mediaPlayerWindow is { IsDisposed: false, InUse: true })
         {
             _mediaPlayerWindow.Remote_StopItem();
             _mediaPlayerWindow.Hide();
@@ -406,8 +416,8 @@ public partial class FrmMain
     /// </summary>
     private void HookManager_MediaPlayer_KeyDown(object sender, KeyEventArgs e)
     {
-        // Acts only while the media player is shown
-        if (_mediaPlayerWindow == null || _mediaPlayerWindow.IsDisposed || !_mediaPlayerWindow.Visible)
+        // Acts only while the media player is shown or plays an audio file unseen
+        if (_mediaPlayerWindow == null || _mediaPlayerWindow.IsDisposed || !_mediaPlayerWindow.InUse)
         {
             return;
         }
@@ -420,7 +430,10 @@ public partial class FrmMain
     /// </summary>
     private void HandleMediaPlayerKey(Keys key)
     {
-        if (_mediaPlayerWindow == null || _mediaPlayerWindow.IsDisposed || !_mediaPlayerWindow.Visible)
+        if (_mediaPlayerWindow == null || _mediaPlayerWindow.IsDisposed || !_mediaPlayerWindow.InUse)
+            return;
+        // An audio file has no window of its own: Space, Enter, S and M are the show's or the typing's then, only Esc stops it.
+        if (!_mediaPlayerWindow.Visible && key != Keys.Escape)
             return;
 
         switch (key)

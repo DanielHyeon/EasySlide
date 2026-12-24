@@ -16,6 +16,15 @@ namespace Axicultus;
 		private string standalonePath;
 		private bool standaloneMuted;
 
+		// An audio file plays on its own with this window hidden (a116): it has no picture to put over the output.
+		private bool playingUnseen;
+
+		/// <summary>Whether the window is shown or plays an audio file unseen.</summary>
+		internal bool InUse => Visible || playingUnseen;
+
+		/// <summary>Unseen playing started or ended (the window's own showing raises VisibleChanged).</summary>
+		internal event EventHandler PlayingUnseenChanged;
+
 		private bool ItemFirstPlay = false;
 
 		private Rectangle? outputBounds;
@@ -32,6 +41,10 @@ namespace Axicultus;
 			InitializeComponent();
 			StartPosition = FormStartPosition.Manual;
 			TimerRefresh.Tick += (_, _) => UpdateProgress();
+			DShowPlayer.ClipEnded += (_, _) => DShowPlayer.BeginInvoke((MethodInvoker)(() =>
+			{
+				if (playingUnseen) Remote_StopItem();
+			}));
 		}
 
 		// Live audio can play with the form hidden. Initialize the DirectShow control once
@@ -168,6 +181,7 @@ namespace Axicultus;
 
 		public void Remote_StopItem()
 		{
+			SetPlayingUnseen(false);
 			if (Gf.WMP_Present)
 			{
 				DShowPlayer.CloseClip();
@@ -213,11 +227,24 @@ namespace Axicultus;
 			return 0;
 		}
 
-		internal int PlayStandaloneFile(string path)
+		internal int PlayStandaloneFile(string path, bool unseen = false)
 		{
 			standalonePath = path;
 			standaloneMuted = false;
+			SetPlayingUnseen(unseen);
+			if (unseen)
+			{
+				Hide();
+				PreparePlayer();
+			}
 			return Remote_PlayItem();
+		}
+
+		private void SetPlayingUnseen(bool on)
+		{
+			if (playingUnseen == on) return;
+			playingUnseen = on;
+			PlayingUnseenChanged?.Invoke(this, EventArgs.Empty);
 		}
 
 		internal void ToggleStandaloneMute() => DShowPlayer.SetMute(standaloneMuted = !standaloneMuted);

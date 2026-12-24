@@ -20,12 +20,13 @@ public partial class FrmMain
 
     /// <summary>
     /// Audience output: the show (its window, or PowerPoint's slide show, which runs only with it), the live camera's own
-    /// window (a084), media on the output monitor's own player, the caption key screen for the ATEM keyer (a053).
+    /// window (a084), media on the output monitor's own player (an audio file too, its window hidden: a116), the caption
+    /// key screen for the ATEM keyer (a053).
     /// </summary>
     internal static bool AudienceOutputOn(bool showRunning, Form? camera, Form? mediaPlayer, bool keyScreenShown) =>
         showRunning || Up(camera) || Up(mediaPlayer) || keyScreenShown;
 
-    private static bool Up(Form? window) => window is { IsDisposed: false, Visible: true };
+    private static bool Up(Form? window) => window is { IsDisposed: false, Visible: true } or FrmLaunchMediaPlayer { IsDisposed: false, InUse: true };
 
     // From the constructor: the show's start and end.
     private void WatchOnAir() => _onAir = new OnAirWatch(this, Gf.Show, () => _cameraWindow, () => _mediaPlayerWindow,
@@ -68,6 +69,7 @@ internal sealed class OnAirWatch
     {
         window.VisibleChanged += MayChange;
         window.FormClosed += MayChange;
+        if (window is FrmLaunchMediaPlayer player) player.PlayingUnseenChanged += MayChange;
     }
 
     internal void Watch(CaptionKeyScreen keyScreen)
