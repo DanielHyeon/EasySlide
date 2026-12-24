@@ -20,7 +20,7 @@ public partial class MainWindow
     private void LiveView_Loaded(object sender, RoutedEventArgs e)
     {
         FitItemSettingsWidth();
-        ClassicRightConsole.SizeChanged += (_, _) => FitItemSettingsWidth();
+        ClassicRightConsole.SizeChanged += (_, e) => { if (e.WidthChanged) FitItemSettingsWidth(); };
         PlaceNextStrip();
         ItemSettingsPanelHost.SizeChanged += (_, _) => SizeNextPicture();
         NextSlides_Loaded(); // the saved split between the live list and the picture is kept at the start

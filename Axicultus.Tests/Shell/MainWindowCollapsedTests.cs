@@ -232,6 +232,11 @@ public class MainWindowCollapsedTests
         Code("MainWindow.LiveView.cs").Should().Contain($"ItemSettingsEdge = {double.Parse((string)grip.Attribute("Width")!) + border};");
     }
 
+    // a118: a bar over the console coming or going in the middle of a drag must not put the saved width back.
+    [Fact]
+    public void AChangeOfTheLiveSidesHeightAlone_LeavesTheDraggedWidth()
+        => Code("MainWindow.LiveView.cs").Should().Contain("ClassicRightConsole.SizeChanged += (_, e) => { if (e.WidthChanged) FitItemSettingsWidth(); };");
+
     // a118: a dragged width neither grows the window nor raises its least width (a086 reckons with the least width), and the
     // width shown is reckoned from the live side's column alone, not from the panel's own width (a resize without end).
     [Fact]
