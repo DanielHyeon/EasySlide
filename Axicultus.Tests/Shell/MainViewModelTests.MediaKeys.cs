@@ -1,0 +1,497 @@
+using System;
+using System.IO;
+using System.Threading.Tasks;
+using System.Windows.Input;
+using Axicultus.Wpf.Input;
+using Axicultus.Wpf.Localization;
+using Axicultus.Wpf.Media;
+using Axicultus.Wpf.Shell;
+using FluentAssertions;
+using Xunit;
+using LegacyKeys = System.Windows.Forms.Keys;
+
+namespace Axicultus.Wpf.Tests.Shell;
+
+// a116: the keys of a show with media, the same in Axicultus and Axicultuss. Space, Enter, S and M belong to a video on
+// the audience screen, and to a sound file only while no show runs; Ctrl+M and Ctrl+Shift+M are the sound file's in both
+// cases; Esc closes the video, then ends the show, then stops the sound file.
+public partial class MainViewModelTests
+{
+    private const nint SlideShowWindow = 77;
+    private static readonly LegacyKeys[] VideoKeys = [LegacyKeys.Space, LegacyKeys.Enter, LegacyKeys.S, LegacyKeys.M, LegacyKeys.Escape];
+
+    private static LiveQueueItem AddClip(SoundRig rig, TempSettingsFolder folder)
+    {
+        var file = Path.Combine(folder.Root, "welcome.mp4");
+        File.WriteAllText(file, "test media placeholder");
+        var clip = new LiveQueueItem("clip", "Welcome", LiveItemKinds.Media) { ContentPath = file };
+        rig.Vm.LoadQueue([rig.Song, rig.Mp3, clip]);
+        return clip;
+    }
+
+    private static async Task GoLiveAsync(SoundRig rig, LiveQueueItem item)
+    {
+        rig.Vm.SelectedItem = item;
+        await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+        rig.Vm.IsShowRunning.Should().BeTrue();
+    }
+
+    // where: "player" (play on the output monitor) or "preview" (the media page: the open window, or no window).
+    private static void Play(SoundRig rig, LiveQueueItem item, string where)
+    {
+        rig.Vm.SelectedItem = item;
+        if (where == "player") rig.Vm.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
+        else rig.Vm.Media.PlayPauseCommand.Execute(null);
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
+    }
+
+    private static bool AnySound(SoundRig rig) => rig.Player.Sounding || rig.Window.Sounding || rig.Listener.Sounding;
+
+    [Theory]
+    [InlineData("player")]
+    [InlineData("preview")]
+    public async Task LyricsWithASoundFile_SpaceIsTheNextVerse_AndNoVideoKeyTouchesTheSound(string where)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        await GoLiveAsync(rig, rig.Song);
+        Play(rig, rig.Mp3, where);
+
+        rig.Keys.TryInvoke(MainCommandIds.OutputSpace).Should().BeTrue();
+
+        rig.Vm.Session.Current.CurrentLyricsPageIndex.Should().Be(1);
+        foreach (var key in VideoKeys) rig.Keys.TryResolveMedia(key, LegacyKeys.None, out _).Should().BeFalse($"{key} is no key of a sound file");
+        foreach (var key in new[] { Key.Space, Key.Enter, Key.S, Key.M }) PressMediaKey(rig, key).Should().BeFalse($"{key} is the show's");
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
+        AnySound(rig).Should().BeTrue();
+    }
+
+    // A key in the main window or the audience window, with the focus in no text box and on no button.
+    private static bool PressMediaKey(SoundRig rig, Key key) => rig.Vm.TryHandleMediaKey(key, hasModifiers: false, isTextInputFocused: false, isButtonFocused: false);
+
+    [Theory]
+    [InlineData("player")]
+    [InlineData("preview")]
+    public void ASoundFileAlone_HasTheKeysOfAVideo(string where)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        PressMediaKey(rig, Key.Space).Should().BeFalse("no sound file is loaded");
+        Play(rig, rig.Mp3, where);
+
+        foreach (var key in new[] { Key.Space, Key.Enter })
+        {
+            PressMediaKey(rig, key).Should().BeTrue();
+            rig.Vm.Media.State.Should().Be(MediaPlaybackState.Paused, $"{key} is play/pause");
+            PressMediaKey(rig, key).Should().BeTrue();
+            rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
+        }
+        bool muted = rig.Vm.Media.IsMuted;
+        PressMediaKey(rig, Key.M).Should().BeTrue();
+        rig.Vm.Media.IsMuted.Should().Be(!muted);
+        PressMediaKey(rig, Key.S).Should().BeTrue();
+        AnySound(rig).Should().BeFalse();
+
+        PressMediaKey(rig, Key.Space).Should().BeTrue("it can be played again at once");
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Vm.StatusText.Should().EndWith(Path.GetFileName(rig.Mp3.ContentPath));
+    }
+
+    [Theory]
+    [InlineData(Key.Space)]
+    [InlineData(Key.Enter)]
+    public async Task AVideoOverTheLyrics_SpaceAndEnterArePlayPause(Key key)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        var clip = AddClip(rig, folder);
+        await GoLiveAsync(rig, rig.Song);
+        Play(rig, clip, "player");
+
+        PressMediaKey(rig, key).Should().BeTrue();
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Paused);
+        PressMediaKey(rig, key).Should().BeTrue();
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
+    }
+
+    [Fact]
+    public async Task ASlideShowThatPowerPointEndedItself_StopsTheSound_Once()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var show = new HeldPowerPointShow();
+        var rig = CreateSoundRig(folder, show);
+        var deck = new LiveQueueItem("deck", "Deck", LiveItemKinds.PowerPoint) { ContentPath = Path.Combine(folder.Root, "deck.pptx") };
+        File.WriteAllText(deck.ContentPath, "test deck placeholder");
+        rig.Vm.LoadQueue([rig.Song, rig.Mp3, deck]);
+        await GoLiveAsync(rig, deck);
+        show.Shown.Should().BeTrue();
+        Play(rig, rig.Mp3, "player");
+
+        show.Poll = () => null; // PowerPoint is busy, or black: it says nothing about the show's end
+        await rig.Vm.SyncNativePowerPointPositionAsync();
+        rig.Player.Sounding.Should().BeTrue();
+
+        show.Poll = () => Axicultus.Wpf.Rendering.PowerPointOutputPosition.ShowGone;
+        await rig.Vm.SyncNativePowerPointPositionAsync();
+        AnySound(rig).Should().BeFalse();
+        rig.Vm.Media.State.Should().NotBe(MediaPlaybackState.Playing);
+
+        Play(rig, rig.Mp3, "player");
+        await rig.Vm.SyncNativePowerPointPositionAsync();
+        rig.Player.Sounding.Should().BeTrue("the operator started it after the show was gone");
+    }
+
+    [Fact]
+    public async Task LyricsWithAVideoThatIsOnlySelected_SpaceIsTheNextVerse()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        var clip = AddClip(rig, folder);
+        await GoLiveAsync(rig, rig.Song);
+        rig.Vm.SelectedItem = clip;
+
+        rig.Keys.TryInvoke(MainCommandIds.OutputSpace).Should().BeTrue();
+
+        rig.Vm.Session.Current.CurrentLyricsPageIndex.Should().Be(1);
+        rig.Window.Sounding.Should().BeFalse("the clip must not start over the lyrics");
+    }
+
+    [Theory]
+    [InlineData("player", true)]
+    [InlineData("preview", true)]
+    [InlineData("player", false)]
+    [InlineData("preview", false)]
+    public async Task TheMusicKeys_PauseResumeAndStopASoundFile_InTheMainWindow(string where, bool show)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        if (show) await GoLiveAsync(rig, rig.Song);
+        rig.Keys.TryHandle(Key.M, ModifierKeys.Control | ModifierKeys.Shift).Should().BeFalse("nothing plays");
+        Play(rig, rig.Mp3, where);
+
+        rig.Keys.TryHandle(Key.M, ModifierKeys.Control).Should().BeTrue();
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Paused);
+        rig.Keys.TryHandle(Key.M, ModifierKeys.Control).Should().BeTrue();
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Keys.TryHandle(Key.M, ModifierKeys.Control | ModifierKeys.Shift).Should().BeTrue();
+
+        AnySound(rig).Should().BeFalse();
+        rig.Vm.AudienceOutputOn.Should().Be(show);
+        rig.Vm.IsShowRunning.Should().Be(show);
+    }
+
+    [Fact]
+    public void TheMusicKeys_LeaveAVideoAlone()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        Play(rig, AddClip(rig, folder), "player");
+
+        rig.Keys.TryHandle(Key.M, ModifierKeys.Control).Should().BeFalse();
+        rig.Keys.TryHandle(Key.M, ModifierKeys.Control | ModifierKeys.Shift).Should().BeFalse();
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
+    }
+
+    [Fact]
+    public void TheMusicKeys_WorkInTheSlideShowWindow_AndInNoOtherProgram()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        rig.Keys.IsPowerPointOutputWindow = window => window == SlideShowWindow;
+        var external = new ExternalKeys();
+        using var input = new GlobalInputService(rig.Keys, external, new DirectDispatch());
+        input.Start();
+        external.Press(LegacyKeys.M, LegacyKeys.Control, SlideShowWindow).Should().BeFalse("no sound file: PowerPoint keeps its own Ctrl+M");
+        Play(rig, rig.Mp3, "player");
+
+        external.Press(LegacyKeys.M, LegacyKeys.Control, 5).Should().BeFalse("Ctrl+M is New Slide in the PowerPoint editor");
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
+        external.Press(LegacyKeys.M, LegacyKeys.Control, SlideShowWindow).Should().BeTrue("taken: PowerPoint must not get it too");
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Paused);
+        external.Press(LegacyKeys.M, LegacyKeys.Control | LegacyKeys.Shift, SlideShowWindow).Should().BeTrue();
+        rig.Vm.AudienceOutputOn.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("player")]
+    [InlineData("preview")]
+    public async Task Esc_WithAVideoOverTheLyrics_ClosesTheVideoFirst_ThenEndsTheShow(string where)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        var clip = AddClip(rig, folder);
+        await GoLiveAsync(rig, rig.Song);
+        Play(rig, clip, where);
+        rig.Keys.TryInvoke(MainCommandIds.OutputSpace).Should().BeTrue();
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Paused, "Space belongs to the video on screen");
+        rig.Vm.Session.Current.CurrentLyricsPageIndex.Should().Be(0, "nothing behind the video moves");
+
+        rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
+        await Task.Delay(100);
+        rig.Vm.IsShowRunning.Should().BeTrue();
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Empty, "no still picture of it stays over the lyrics");
+        rig.Keys.TryInvoke(MainCommandIds.OutputSpace).Should().BeTrue();
+        rig.Vm.Session.Current.CurrentLyricsPageIndex.Should().Be(1);
+
+        rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
+        await Task.Delay(100);
+        rig.Vm.IsShowRunning.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ALiveVideo_KeepsItsKeys_AndEscStopsItBeforeTheShow()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        var clip = AddClip(rig, folder);
+        await GoLiveAsync(rig, clip);
+
+        rig.Keys.TryInvoke(MainCommandIds.OutputSpace).Should().BeTrue();
+        rig.Window.Sounding.Should().BeTrue("Space starts the live clip");
+        rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
+        await Task.Delay(100);
+        rig.Window.Sounding.Should().BeFalse();
+        rig.Vm.IsShowRunning.Should().BeTrue();
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Stopped, "it is the live item: Space plays it again");
+
+        rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
+        await Task.Delay(100);
+        rig.Vm.IsShowRunning.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ABlackScreenHidesTheVideo_SoEscEndsTheShow()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        var clip = AddClip(rig, folder);
+        await GoLiveAsync(rig, rig.Song);
+        Play(rig, clip, "preview");
+        await rig.Vm.ToggleOutputBlackCommand.ExecuteAsync(null);
+
+        rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
+        await Task.Delay(100);
+
+        rig.Vm.IsShowRunning.Should().BeFalse();
+        AnySound(rig).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("player", false)]
+    [InlineData("player", true)]
+    [InlineData("preview", false)]
+    [InlineData("preview", true)]
+    public void Esc_WithASoundFileAndNoShow_StopsTheSound(string where, bool paused)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        Play(rig, rig.Mp3, where);
+        if (paused) rig.Vm.Media.PlayPauseCommand.Execute(null);
+
+        rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
+
+        AnySound(rig).Should().BeFalse();
+        rig.Vm.AudienceOutputOn.Should().BeFalse();
+        rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeFalse("nothing is left for Esc");
+    }
+
+    [Theory]
+    [InlineData("esc", "player", false)]
+    [InlineData("esc", "preview", false)]
+    [InlineData("esc", "preview", true)]
+    [InlineData("stop", "player", false)]
+    [InlineData("stop", "preview", false)]
+    [InlineData("stop", "preview", true)]
+    [InlineData("stop", "player", true)]
+    [InlineData("close", "player", false)]
+    [InlineData("close", "preview", false)]
+    [InlineData("close", "preview", true)]
+    [InlineData("close", "player", true)]
+    [InlineData("x", "player", false)]
+    [InlineData("x", "preview", false)]
+    [InlineData("x", "preview", true)]
+    [InlineData("x", "player", true)]
+    public async Task HoweverTheShowEnds_NothingPlaysOn(string end, string where, bool video)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        var clip = AddClip(rig, folder);
+        await GoLiveAsync(rig, rig.Song);
+        Play(rig, video ? clip : rig.Mp3, where);
+        if (end == "esc" && video) rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue(); // (the video's own Esc)
+
+        if (end == "esc") rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
+        else if (end == "stop") await rig.Vm.StopLiveCommand.ExecuteAsync(null);
+        else if (end == "close") await rig.Vm.CloseOutputCommand.ExecuteAsync(null);
+        else rig.Output.Close();
+        await Task.Delay(100);
+
+        rig.Vm.IsShowRunning.Should().BeFalse();
+        AnySound(rig).Should().BeFalse();
+        rig.Vm.Media.State.Should().NotBe(MediaPlaybackState.Playing).And.NotBe(MediaPlaybackState.Paused);
+    }
+
+    [Fact]
+    public async Task ASoundStartedBeforeTheShowInNoWindow_EndsWithTheShow_AlsoWhenTheWindowStays()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        Play(rig, rig.Mp3, "preview");
+        rig.Vm.OpenOutputCommand.Execute(null); // windowed: a show's end leaves it open
+        await GoLiveAsync(rig, rig.Mp3);
+        rig.Listener.Sounding.Should().BeTrue();
+
+        rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
+        await Task.Delay(100);
+
+        rig.Vm.IsShowRunning.Should().BeFalse("one Esc ends the show and its sound");
+        rig.Listener.Sounding.Should().BeFalse();
+        rig.Vm.Media.State.Should().NotBe(MediaPlaybackState.Playing);
+    }
+
+    [Fact]
+    public async Task EscInAnotherProgram_DoesNotEndTheShow_InTheSlideShowWindowItDoes()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        var external = new ExternalKeys();
+        using var input = new GlobalInputService(rig.Keys, external, new DirectDispatch());
+        input.Start();
+        await GoLiveAsync(rig, rig.Song);
+        Play(rig, rig.Mp3, "player");
+
+        external.Press(LegacyKeys.Escape, LegacyKeys.None, 5).Should().BeFalse("it is the other program's key");
+        await Task.Delay(100);
+        rig.Vm.IsShowRunning.Should().BeTrue();
+        rig.Player.Sounding.Should().BeTrue();
+
+        rig.Keys.IsPowerPointOutputWindow = window => window == SlideShowWindow;
+        external.Press(LegacyKeys.Escape, LegacyKeys.None, SlideShowWindow).Should().BeTrue("PowerPoint must not act on it too");
+        await Task.Delay(100);
+        rig.Vm.IsShowRunning.Should().BeFalse();
+        rig.Player.Sounding.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task AfterASoundFileOnTheOutput_ThePreviewsPlayButtonWorksAtOnce(bool show, bool endsByItself)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        if (show) await GoLiveAsync(rig, rig.Song);
+        Play(rig, rig.Mp3, "player");
+
+        if (endsByItself) rig.Playback.ReportFileEnded(rig.Mp3.ContentPath!);
+        else rig.Vm.Media.StopCommand.Execute(null);
+
+        AnySound(rig).Should().BeFalse();
+        rig.Vm.Media.Source.Should().Be(rig.Mp3.ContentPath, "the media page shows the selected row again");
+        rig.Vm.Media.PlayPauseCommand.CanExecute(null).Should().BeTrue();
+        rig.Vm.Media.PlayPauseCommand.Execute(null);
+        (show ? rig.Window : rig.Listener).Sounding.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("black")]
+    [InlineData("clear")]
+    public async Task BlackAndClear_PutNothingOnTheAudienceScreen(string screen)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        var clip = AddClip(rig, folder);
+        await GoLiveAsync(rig, rig.Song);
+        Play(rig, clip, "player");
+        int loads = rig.Window.Loads; // (selecting the row loads it there already)
+
+        await (screen == "black" ? rig.Vm.ToggleOutputBlackCommand : rig.Vm.ToggleOutputClearCommand).ExecuteAsync(null);
+
+        AnySound(rig).Should().BeFalse();
+        rig.Window.Loads.Should().Be(loads, "a clip loaded into the open window shows its first picture there");
+        rig.Vm.IsShowRunning.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ARowSelectedWhileAnotherPlayed_IsWhatThePageHoldsAfterTheStop()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        var clip = AddClip(rig, folder);
+        rig.Vm.OpenOutputCommand.Execute(null);
+        Play(rig, rig.Mp3, "preview");
+        rig.Vm.SelectedItem = clip;
+        await Task.Yield();
+
+        rig.Vm.Media.StopCommand.Execute(null);
+
+        rig.Vm.Media.Source.Should().Be(clip.ContentPath);
+        rig.Vm.Media.MediaType.Should().Be("Video");
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Ready);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AVideoPlayedWithNoOutputWindow_IsNotReportedAsPlaying_AndTheStatusLineSaysWhy(bool restart)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var rig = CreateSoundRig(folder);
+        rig.Vm.SelectedItem = AddClip(rig, folder);
+        var button = restart ? rig.Vm.Media.RestartCommand : rig.Vm.Media.PlayPauseCommand;
+
+        button.Execute(null);
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Ready);
+        rig.Vm.StatusText.Should().Be(UiText.Get("MainViewModel", "OpenOutputFirst"));
+        rig.Vm.StatusText = "";
+        button.Execute(null);
+        rig.Vm.StatusText.Should().Be(UiText.Get("MainViewModel", "OpenOutputFirst"), "each press is answered");
+
+        rig.Vm.OpenOutputCommand.Execute(null);
+        rig.Window.Loads.Should().Be(1, "a clip loaded before the window opened is in it");
+        rig.Window.Sounding.Should().BeFalse("the refused press is not kept for later");
+        button.Execute(null);
+        rig.Window.Sounding.Should().BeTrue();
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
+    }
+
+    [Fact]
+    public void ACamera_IsNamedInTheOperatorsTexts_NotByItsToken()
+    {
+        using var sut = CreateSut(seedSampleQueue: false);
+        var item = new LiveQueueItem("song", "Song", LiveItemKinds.Song)
+        {
+            Lyrics = "one", UseIndividualFormatting = true, FormatData = "50=3>55=1>",
+        };
+        sut.LoadQueue([item]);
+        string camera = UiText.Get("MainWindow", "LiveCamera") + " 1";
+
+        sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
+        sut.StatusText.Should().EndWith(camera);
+        sut.OutputMediaStatusText.Should().EndWith(camera);
+        sut.OutputMediaSourceText.Should().Be(camera);
+        sut.PlayOutputMediaCommand.Execute(null);
+        sut.StatusText.Should().EndWith(camera).And.NotContain("<<");
+    }
+
+    [Fact]
+    public void AHeldEsc_IsOnePress_InTheKeyHook()
+    {
+        var source = new HookManagerGlobalKeySource();
+        int pressed = 0;
+        source.ShortcutPressed += (_, _) => pressed++;
+        void Raise(string handler, LegacyKeys key) => typeof(HookManagerGlobalKeySource)
+            .GetMethod(handler, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .Invoke(source, [null, new System.Windows.Forms.KeyEventArgs(key)]);
+
+        // (the window in front is another program's here, or none: then the first press is not passed on either)
+        Raise("OnHookKeyDown", LegacyKeys.Escape);
+        int first = pressed;
+        Raise("OnHookKeyDown", LegacyKeys.Escape);
+        pressed.Should().Be(first, "the video's Esc, held, must not end the show too");
+        Raise("OnHookKeyUp", LegacyKeys.Escape);
+        Raise("OnHookKeyDown", LegacyKeys.Escape);
+        pressed.Should().Be(first * 2, "a new press counts");
+    }
+}

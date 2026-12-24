@@ -9529,7 +9529,7 @@ public partial class MainViewModelTests
         // Browsing the clip can prepare it again while the deck is still live.
         sut.SelectedItem = clip;
         sut.Media.Load(new MediaPlaybackRequest(file, MediaSourceKind.File, TimeSpan.FromMinutes(1), "Video"));
-        sut.CanRouteMediaShortcut.Should().BeFalse();
+        sut.IsVideoOnScreen.Should().BeFalse();
         queuedMediaSpace!();
         keys.TryResolveMedia(System.Windows.Forms.Keys.Space, 0, out _).Should().BeFalse();
         sut.Media.State.Should().Be(MediaPlaybackState.Ready);
@@ -9606,7 +9606,8 @@ public partial class MainViewModelTests
         output.Current.Should().Be(before);
         sut.Media.PlayerDisplay.Should().Be(before.Display);
         await sut.CloseOutputCommand.ExecuteAsync(null);
-        sut.Media.State.Should().Be(MediaPlaybackState.Empty);
+        sut.Media.PlayerDisplay.Should().BeNull();
+        sut.Media.State.Should().Be(MediaPlaybackState.Ready, "the selected row can be played again");
     }
 
     [Fact]
@@ -9622,7 +9623,8 @@ public partial class MainViewModelTests
         sut.Media.IsOutputPlayerVisible.Should().BeTrue();
 
         sut.SelectedOutputDisplay = new OutputDisplay("new", "Projector", 2000, 0, 1920, 1080, 1.0);
-        sut.Media.State.Should().Be(MediaPlaybackState.Empty);
+        sut.Media.PlayerDisplay.Should().BeNull();
+        sut.Media.State.Should().Be(MediaPlaybackState.Ready, "the selected row can be played again");
     }
 
     [Fact]

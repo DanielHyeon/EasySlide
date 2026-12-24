@@ -24,6 +24,8 @@ public sealed class ShortcutRegistry
     private readonly ConcurrentDictionary<string, Binding> _bindings = new();
 
     internal Func<nint, bool>? IsPowerPointOutputWindow { get; set; }
+    /// <summary>a116: Esc in this window of another program may be the show's (PowerPoint, while a deck is live).</summary>
+    internal Func<nint, bool>? MayBeShowWindow { get; set; }
     internal Func<LegacyKeys, Action?>? ResolveOutputMediaKey { private get; set; }
 
     /// <summary>
@@ -86,6 +88,14 @@ public sealed class ShortcutRegistry
         return shortcut is { IsGlobal: true } && TryGetHandler(shortcut.CommandName, out handler);
     }
 
+    /// <summary>a116: the sound file's keys (as registered now), for the slide show window.</summary>
+    internal bool TryResolveSound(LegacyKeys key, LegacyKeys modifiers, [NotNullWhen(true)] out Action? handler)
+    {
+        handler = null;
+        return FindShortcut(System.Windows.Input.KeyInterop.KeyFromVirtualKey((int)key), ToWpfModifiers(modifiers))
+            is { CommandName: MainCommandIds.SoundPlayPause or MainCommandIds.SoundStop } shortcut && TryGetHandler(shortcut.CommandName, out handler);
+    }
+
     public bool TryHandleGlobal(LegacyKeys key, LegacyKeys modifiers) =>
         TryResolveGlobal(key, modifiers, out var handler) && Execute(handler);
 
@@ -120,6 +130,10 @@ public sealed class ShortcutRegistry
         handler = binding.Execute;
         return true;
     }
+
+    /// <summary>a116: a held key is one press for these: Esc closes the video and does not go on to the show.</summary>
+    internal bool ActsOncePerPress(WpfKey key, WpfModifierKeys modifiers) => key == WpfKey.Escape
+        || IsCommandGesture(key, modifiers, MainCommandIds.SoundPlayPause, MainCommandIds.SoundStop);
 
     internal bool IsGlobalGesture(WpfKey key, WpfModifierKeys modifiers) =>
         FindShortcut(key, modifiers) is { IsGlobal: true };

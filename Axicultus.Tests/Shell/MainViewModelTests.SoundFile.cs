@@ -33,7 +33,7 @@ public partial class MainViewModelTests
 
     // The real view model, playback service and bridge. The three backends record; the window's one is attached and
     // detached as the real audience window does it.
-    private static SoundRig CreateSoundRig(TempSettingsFolder folder)
+    private static SoundRig CreateSoundRig(TempSettingsFolder folder, HeldPowerPointShow? show = null)
     {
         var file = Path.Combine(folder.Root, "carol.mp3");
         File.WriteAllText(file, "test media placeholder");
@@ -48,7 +48,12 @@ public partial class MainViewModelTests
             open = e.State.IsOpen;
             if (open) bridge.Attach(window); else bridge.Detach();
         };
-        var vm = CreateSut(output: output, seedSampleQueue: false, playback: playback);
+        var renderer = new FixedSlideCountPowerPointRenderService(3);
+        var vm = show == null
+            ? CreateSut(output: output, seedSampleQueue: false, playback: playback)
+            : CreateSut(output: output, seedSampleQueue: false, playback: playback, powerPointSlideShow: show,
+                powerPoint: new PowerPointPreviewViewModel(renderer, _ => Frozen()),
+                outputPowerPoint: new PowerPointPreviewViewModel(renderer, _ => Frozen()));
         var keys = new ShortcutRegistry();
         vm.BindShortcuts(keys);
         var song = new LiveQueueItem("song", "Song", LiveItemKinds.Song) { Lyrics = "one\n\ntwo\n\nthree" };
@@ -83,12 +88,12 @@ public partial class MainViewModelTests
         await EndShowAndCloseAsync(rig);
 
         rig.Player.Sounding.Should().BeFalse();
-        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Empty);
+        rig.Vm.Media.IsPlayingOrPaused.Should().BeFalse();
         rig.Vm.AudienceOutputOn.Should().BeFalse("nothing plays: the mark must not stay held");
     }
 
     [Fact]
-    public async Task SoundFileOnOutput_Esc_StopsTheMusic_NotTheShow()
+    public async Task SoundFileOnOutput_Esc_EndsTheShow_AndTheMusicWithIt()
     {
         using var folder = TempSettingsFolder.Create();
         var rig = CreateSoundRig(folder);
@@ -100,9 +105,9 @@ public partial class MainViewModelTests
         rig.Keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
         await Task.Delay(200);
 
-        rig.Vm.IsShowRunning.Should().BeTrue("the first Esc belongs to the music");
-        rig.Player.Sounding.Should().BeFalse();
-        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Empty, "the keys go back to the live item (Space = next verse)");
+        rig.Vm.IsShowRunning.Should().BeFalse("Esc is the show's; the music has Ctrl+Shift+M");
+        rig.Player.Sounding.Should().BeFalse("nothing plays on after the show");
+        rig.Vm.AudienceOutputOn.Should().BeFalse();
     }
 
     [Fact]
@@ -117,7 +122,10 @@ public partial class MainViewModelTests
 
         rig.Playback.ReportFileEnded(rig.Mp3.ContentPath!);
 
-        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Empty, "a stopped transport would take Space from the lyrics");
+        rig.Vm.Media.PlayerDisplay.Should().BeNull();
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Ready, "the selected row can be played again");
+        rig.Keys.TryInvoke(MainCommandIds.OutputSpace).Should().BeTrue();
+        rig.Vm.Session.Current.CurrentLyricsPageIndex.Should().Be(1, "Space stays with the lyrics");
     }
 
     [Fact]
@@ -211,8 +219,12 @@ public partial class MainViewModelTests
         public event EventHandler<GlobalKeyEventArgs>? ShortcutPressed;
         public void Start() { }
         public void Stop() { }
-        public void Press(System.Windows.Forms.Keys key)
-            => ShortcutPressed?.Invoke(this, new GlobalKeyEventArgs(key, System.Windows.Forms.Keys.None, externalWindow: true, window: 77));
+        public bool Press(System.Windows.Forms.Keys key, System.Windows.Forms.Keys modifiers = System.Windows.Forms.Keys.None, nint window = 77)
+        {
+            var args = new GlobalKeyEventArgs(key, modifiers, externalWindow: true, window);
+            ShortcutPressed?.Invoke(this, args);
+            return args.Handled;
+        }
     }
 
     private sealed class DirectDispatch : IGlobalInputDispatcher
@@ -266,8 +278,8 @@ public partial class MainViewModelTests
 
         keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
         await Task.Delay(200);
-        vm.Media.State.Should().Be(MediaPlaybackState.Empty, "the first Esc ends the music");
-        vm.IsShowRunning.Should().BeTrue();
+        vm.IsShowRunning.Should().BeFalse("no video is on screen: Esc ends the show");
+        player.Sounding.Should().BeFalse("and the music with it");
     }
 
     private sealed class RevealCounter : IPowerPointSlideShowControl

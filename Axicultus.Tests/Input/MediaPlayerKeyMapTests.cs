@@ -8,21 +8,21 @@ namespace Axicultus.Wpf.Tests.Input;
 public class MediaPlayerKeyMapTests
 {
     [Theory]
-    // 레거시 FrmMain.HandleMediaPlayerKey 와 동일한 매핑.
+    // a116: Enter is play/pause as Space (it started again from the beginning before).
     [InlineData(Key.Space, MediaPlayerKeyAction.PlayPause)]
     [InlineData(Key.Escape, MediaPlayerKeyAction.Stop)]
     [InlineData(Key.S, MediaPlayerKeyAction.Stop)]
-    [InlineData(Key.Enter, MediaPlayerKeyAction.Restart)]
+    [InlineData(Key.Enter, MediaPlayerKeyAction.PlayPause)]
     [InlineData(Key.M, MediaPlayerKeyAction.ToggleMute)]
-    public void MapKey_ReturnsLegacyAction(Key key, MediaPlayerKeyAction expected)
+    public void MapKey_ReturnsAction(Key key, MediaPlayerKeyAction expected)
         => MediaPlayerKeyMap.MapKey(key).Should().Be(expected);
 
     [Fact]
     public void MapKey_EnterAndReturn_AreSameAction()
     {
-        // WPF 에서 Key.Enter 와 Key.Return 은 같은 값 → 둘 다 "처음부터 다시 재생".
-        MediaPlayerKeyMap.MapKey(Key.Return).Should().Be(MediaPlayerKeyAction.Restart);
-        MediaPlayerKeyMap.MapKey(Key.Enter).Should().Be(MediaPlayerKeyAction.Restart);
+        // WPF 에서 Key.Enter 와 Key.Return 은 같은 값 → 둘 다 재생/일시정지.
+        MediaPlayerKeyMap.MapKey(Key.Return).Should().Be(MediaPlayerKeyAction.PlayPause);
+        MediaPlayerKeyMap.MapKey(Key.Enter).Should().Be(MediaPlayerKeyAction.PlayPause);
     }
 
     [Theory]

@@ -8,7 +8,7 @@ public enum MediaPlayerKeyAction
     /// <summary>해당 키는 미디어 동작이 아님(다른 단축키가 처리하도록 넘긴다).</summary>
     None,
 
-    /// <summary>재생/일시정지 토글(Space).</summary>
+    /// <summary>재생/일시정지 토글(Space, Enter).</summary>
     PlayPause,
 
     /// <summary>
@@ -16,9 +16,6 @@ public enum MediaPlayerKeyAction
     /// 가사 화면으로 되돌렸는데(stop+hide), 그 "영상 내리고 가사 복귀"(Unload)는 이번 범위가 아니라 후속이다.
     /// </summary>
     Stop,
-
-    /// <summary>처음부터 다시 재생(Enter — 레거시 Remote_ResumeItemFromStart).</summary>
-    Restart,
 
     /// <summary>음소거 토글(M).</summary>
     ToggleMute,
@@ -34,11 +31,10 @@ public static class MediaPlayerKeyMap
     /// <summary>키 하나를 미디어 동작으로 바꾼다. 매핑이 없으면 <see cref="MediaPlayerKeyAction.None"/>.</summary>
     public static MediaPlayerKeyAction MapKey(Key key) => key switch
     {
-        Key.Space => MediaPlayerKeyAction.PlayPause,
+        // a116: Enter does the same as Space. (Key.Enter 와 Key.Return 은 같은 값이라 한 갈래로 처리된다.)
+        Key.Space or Key.Enter => MediaPlayerKeyAction.PlayPause,
         Key.Escape => MediaPlayerKeyAction.Stop,
         Key.S => MediaPlayerKeyAction.Stop,
-        // Key.Enter 와 Key.Return 은 같은 값이라 한 갈래로 처리된다.
-        Key.Enter => MediaPlayerKeyAction.Restart,
         Key.M => MediaPlayerKeyAction.ToggleMute,
         _ => MediaPlayerKeyAction.None,
     };
@@ -81,7 +77,7 @@ public static class MediaPlayerKeyRouter
 
         // 버튼에 포커스가 있으면 Space/Enter 는 그 버튼을 활성화해야 한다(WPF 기본 동작 보존) — 미디어가 안 가로챈다.
         // Esc/S/M 은 버튼 활성화 키가 아니라 버튼 포커스와 상관없이 미디어가 처리해도 안전하다.
-        if (isButtonFocused && action is MediaPlayerKeyAction.PlayPause or MediaPlayerKeyAction.Restart)
+        if (isButtonFocused && action == MediaPlayerKeyAction.PlayPause)
         {
             return MediaPlayerKeyAction.None;
         }

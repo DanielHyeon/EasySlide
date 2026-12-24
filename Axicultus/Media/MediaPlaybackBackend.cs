@@ -13,6 +13,8 @@ public sealed class MediaPlaybackException(string message, Exception? innerExcep
 public interface IMediaPlaybackBackend
 {
     void Load(MediaPlaybackSnapshot snapshot);
+    /// <summary>a116: false when nothing would play what is loaded (a video with no output window).</summary>
+    bool CanPlay => true;
     void Play();
     void Pause();
     void Stop();

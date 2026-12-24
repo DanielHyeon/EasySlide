@@ -37,11 +37,17 @@ public partial class OutputWindow : Window, IOutputSurface
         PreviewKeyDown += (_, e) =>
         {
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (e.IsRepeat && shortcuts.ActsOncePerPress(key, Keyboard.Modifiers))
+            {
+                e.Handled = true;
+                return;
+            }
             if (Keyboard.Modifiers == ModifierKeys.None)
             {
                 e.Handled = key switch
                 {
-                    Key.Escape or Key.F12 or Key.Subtract or Key.OemMinus => shortcuts.TryInvoke(MainCommandIds.EndShow),
+                    Key.Escape => shortcuts.TryInvoke(MainCommandIds.EndShow),
+                    Key.F12 or Key.Subtract or Key.OemMinus => shortcuts.TryInvoke(MainCommandIds.ShowOff),
                     Key.Space => shortcuts.TryInvoke(MainCommandIds.OutputSpace),
                     Key.F9 or Key.F10 => shortcuts.TryHandle(key, ModifierKeys.None),
                     _ => false
@@ -55,7 +61,7 @@ public partial class OutputWindow : Window, IOutputSurface
         };
         PreviewKeyUp += (sender, e) =>
         {
-            if (e.Key is not (Key.Up or Key.Down) || !shortcuts.TryGetHandler(MainCommandIds.EndShow, out _)) return;
+            if (e.Key is not (Key.Up or Key.Down) || !shortcuts.TryGetHandler(MainCommandIds.ShowOff, out _)) return;
             if (shortcuts.IsGlobalGesture(e.Key, Keyboard.Modifiers))
                 e.Handled = shortcuts.TryHandle(e.Key, Keyboard.Modifiers);
             else if (Keyboard.Modifiers == ModifierKeys.None)

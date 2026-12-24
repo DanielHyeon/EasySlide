@@ -243,7 +243,7 @@ public partial class MainViewModelTests
         await sut.NextOutputItemCommand.ExecuteAsync(null);
 
         sut.Session.Current.CurrentItemId.Should().Be(song.Id);
-        sut.Media.State.Should().Be(MediaPlaybackState.Empty, "the prelude must not play on under the next item");
+        sut.Media.State.Should().Be(MediaPlaybackState.Ready, "the prelude must not play on under the next item (its row is still selected: it can be played again)");
     }
 
     [Fact]

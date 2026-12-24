@@ -56,13 +56,17 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     // a116: the player keeps its window hidden for a sound file: nothing is over the slide show then.
     internal bool IsOutputPlayerOverSlides => IsOutputPlayerVisible && _playback.Current.MediaType != "Audio";
     internal Shell.OutputDisplay? PlayerDisplay => _playback.Current.PlayerDisplay;
+    /// <summary>a116: a sound file is loaded (it plays with no picture, in whatever backend).</summary>
+    internal bool HasSoundFile => HasFilePlayback && _playback.Current.MediaType == "Audio";
+    internal bool IsPlayingOrPaused => _playback.Current.State is MediaPlaybackState.Playing or MediaPlaybackState.Paused;
+    /// <summary>a116: play was pressed and nothing plays: a video has no output window to be shown in.</summary>
+    internal event EventHandler? PlayRefused;
     internal bool HasFilePlayback => _playback.Current.SourceKind != MediaSourceKind.CaptureDevice && CanUsePlaybackControls();
 
     internal IRelayCommand? CommandFor(Input.MediaPlayerKeyAction action) => action switch
     {
         Input.MediaPlayerKeyAction.PlayPause => PlayPauseCommand,
         Input.MediaPlayerKeyAction.Stop => StopCommand,
-        Input.MediaPlayerKeyAction.Restart => RestartCommand,
         Input.MediaPlayerKeyAction.ToggleMute => ToggleMuteCommand,
         _ => null
     };
@@ -70,7 +74,7 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     public IRelayCommand PlayPauseCommand { get; }
     public IRelayCommand StopCommand { get; }
 
-    /// <summary>처음부터 다시 재생(레거시 미디어 플레이어 Enter = Remote_ResumeItemFromStart). 위치를 0으로 되감고 재생한다.</summary>
+    /// <summary>처음부터 다시 재생(미디어 화면의 버튼). 위치를 0으로 되감고 재생한다.</summary>
     public IRelayCommand RestartCommand { get; }
     public IRelayCommand FastForwardCommand { get; }
     public IRelayCommand FastReverseCommand { get; }
@@ -108,14 +112,20 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
             return;
         }
 
+        Play();
+    }
+
+    private void Play()
+    {
         _playback.Play();
+        if (_playback.Current.State is not (MediaPlaybackState.Playing or MediaPlaybackState.Failed)) PlayRefused?.Invoke(this, EventArgs.Empty);
     }
 
     // 처음부터 다시 재생 — 위치를 0으로 되감고 재생(레거시 Enter 키 동작).
     private void Restart()
     {
         _playback.Seek(TimeSpan.Zero);
-        _playback.Play();
+        Play();
     }
 
     private bool CanUsePlaybackControls()
@@ -127,6 +137,8 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     private void ApplySnapshot(MediaPlaybackSnapshot snapshot)
     {
         State = snapshot.State;
+        // A listener of State may load the next media at once (the selected row's): that is shown, not this older state.
+        if (snapshot != _playback.Current) return;
         Source = snapshot.Source;
         MediaType = snapshot.MediaType;
         Position = snapshot.Position;

@@ -105,6 +105,8 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
         _intent = MediaPlaybackState.Ready;
     }
 
+    public bool CanPlay => Active != null || _lastLoad is not { SourceKind: MediaSourceKind.File, MediaType: not "Audio" };
+
     public void Play()
     {
         _intent = MediaPlaybackState.Playing;
