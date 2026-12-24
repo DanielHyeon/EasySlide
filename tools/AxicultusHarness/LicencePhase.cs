@@ -6,6 +6,8 @@
 // not saved yet and the state Locked; RunAsync closes the app then and AfterLicenceClose looks for the change on the disk,
 // so give this phase last. Results are [LICENCE] PASS/FAIL lines. No OS input. The camera is turned on for a moment.
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -47,7 +49,12 @@ internal static partial class Program
         {
             LicenceGateKind.Off => LicenceGate.Off,
             LicenceGateKind.Checking => LicenceGate.Checking,
-            _ => LicenceGate.Of(new(Enum.Parse<LicenceCheckKind>(kind.ToString()))),
+            // (days and a plan as a real check gives them; the server did not answer: the longest sentences)
+            _ => LicenceGate.Of(new(Enum.Parse<LicenceCheckKind>(kind.ToString()))
+            {
+                DaysLeft = kind switch { LicenceGateKind.Valid => 90, LicenceGateKind.Warning => 9, LicenceGateKind.Grace => 5, _ => 0 },
+                Plan = kind is LicenceGateKind.Valid or LicenceGateKind.Warning or LicenceGateKind.Grace or LicenceGateKind.Locked ? "standard" : null,
+            }),
         };
         typeof(LicenceSession).GetField("_gate", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(_sp.GetRequiredService<LicenceSession>(), gate);
         _vm.ApplyLicence();
@@ -78,6 +85,8 @@ internal static partial class Program
             foreach (var kind in Enum.GetValues<LicenceGateKind>()) await LicenceState(kind, session);
             await LicenceRefusalGoes();
             await LicenceBetterDuringShow();
+            await LicenceNarrow();
+            await LicenceSignInPart();
             LicenceCheckLine(!Path.Exists(_licenceFolder), "the licence folder of this run was not made");
             await LicencePendingChange();
         }
@@ -203,8 +212,17 @@ internal static partial class Program
         _vm.ShowWorshipSelectionPreview(); // (a lookup of the step before may still be in the preview of the same row)
         await Settle(500);
         await Exec("GoLiveCommand", null, 900);
+        await Idle(1000);
+        using var before = LicenceAudience($"licence-show-{gate.Kind}-before");
         _vm.OutputLiveMessage = "car 1234";
         await Exec("SendLiveMessageCommand", null, 500);
+        if (!allowed)
+        {
+            await Idle(1000);
+            SaveWindowPicture(_main, $"licence-show-{gate.Kind}-refused.png");
+            using var after = LicenceAudience($"licence-show-{gate.Kind}-refused");
+            LicenceSameScreen(before, after, $"{gate.Kind}: the audience screen while the main window tells the refusal");
+        }
         bool shown = _vm.Session.Current.LyricsAlertMessage == "car 1234";
         LicenceCheckLine(_vm.IsShowRunning && shown == allowed && (_vm.LicenceRefusalText.Length > 0) != allowed,
             $"a message over the show (expected {(allowed ? "shown" : "refused")}): shown={shown} show={_vm.IsShowRunning} refusal=\"{_vm.LicenceRefusalText}\"");
@@ -248,10 +266,107 @@ internal static partial class Program
         await Exec("GoLiveCommand", null, 900);
         string before = LicenceShow();
         bool running = _vm.IsShowRunning;
-        SetLicence(LicenceGateKind.Valid);
-        await Idle(500);
+        SetLicence(LicenceGateKind.Locked); // (a worse state does not touch it either)
+        await Idle(1000);
+        using (var locked = LicenceAudience("licence-show-Locked"))
+        {
+            SetLicence(LicenceGateKind.Valid);
+            await Idle(1000);
+            using var valid = LicenceAudience("licence-show-Valid");
+            LicenceSameScreen(locked, valid, "Locked, then Valid, during the show: the audience screen");
+        }
         LicenceCheckLine(running && _vm.IsShowRunning && LicenceShow() == before && !_main.LicenceBanner.IsVisible, $"Grace to Valid during the show: the show stays: {before} -> {LicenceShow()}");
         await LicenceEndShow();
+    }
+
+    // What the screen shows on the output window only (beside it stand the operator's own windows), or null without one.
+    private static System.Drawing.Bitmap? LicenceAudience(string name)
+    {
+        if (OutputWin() is not { } output) { LicenceCheckLine(false, $"{name}: the output window is there"); return null; }
+        GetWindowRect(new System.Windows.Interop.WindowInteropHelper(output).Handle, out Rect32 rect);
+        var area = System.Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
+        var shot = new System.Drawing.Bitmap(area.Width, area.Height);
+        using (var graphics = System.Drawing.Graphics.FromImage(shot)) graphics.CopyFromScreen(area.Location, System.Drawing.Point.Empty, area.Size);
+        string file = Path.Combine(_logDirectory, name + "-screen.png");
+        shot.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+        Log("PICTURE", $"{file} (screen capture {area})");
+        return shot;
+    }
+
+    private static void LicenceSameScreen(System.Drawing.Bitmap? a, System.Drawing.Bitmap? b, string what)
+    {
+        if (a == null || b == null) return; // (told already)
+        int differ = 0;
+        bool oneColour = true;
+        var first = a.GetPixel(0, 0);
+        for (int y = 0; y < a.Height; y += 3)
+        {
+            for (int x = 0; x < a.Width; x += 3)
+            {
+                var pixel = a.GetPixel(x, y);
+                if (pixel != b.GetPixel(x, y)) differ++;
+                if (pixel != first) oneColour = false;
+            }
+        }
+        if (oneColour) Log("LICENCE", $"NOTE NOT CHECKED: {what}: one colour, the display may be asleep");
+        else LicenceCheckLine(differ == 0, $"{what} is the same ({differ} of every ninth pixel differ)");
+    }
+
+    // Both lines of the banner at once in the narrowest window: whole, or cut.
+    private static async Task LicenceNarrow()
+    {
+        var (state, width, culture) = (_main.WindowState, _main.Width, CultureInfo.CurrentUICulture);
+        try
+        {
+            _main.WindowState = WindowState.Normal;
+            _main.Width = _main.MinWidth;
+            foreach (string language in new[] { "en", "ko" })
+            {
+                Ctx("licence narrow " + language);
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+                foreach (var kind in new[] { LicenceGateKind.Grace, LicenceGateKind.Locked })
+                {
+                    SetLicence(kind);
+                    _vm.PublishNotice("harness notice");
+                    await Idle(500);
+                    foreach (var line in new[] { _main.LicenceBannerLine, _main.LicenceRefusalLine })
+                    {
+                        var whole = new TextBlock { Text = line.Text, TextWrapping = TextWrapping.Wrap, FontFamily = line.FontFamily, FontSize = line.FontSize, FontWeight = line.FontWeight };
+                        whole.Measure(new Size(line.ActualWidth, double.PositiveInfinity));
+                        LicenceCheckLine(line.IsVisible && whole.DesiredSize.Height <= line.MaxHeight,
+                            $"{kind}: {line.Name} is whole in a window of {_main.ActualWidth:0}: needs {whole.DesiredSize.Height:0} of at most {line.MaxHeight:0}: \"{line.Text}\"");
+                    }
+                    SaveWindowPicture(_main, $"licence-narrow-{language}-{kind}.png");
+                }
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = culture;
+            _main.Width = width;
+            _main.WindowState = state;
+            SetLicence(LicenceGateKind.Off);
+            await Idle(300);
+        }
+    }
+
+    // The licence window with its sign-in part: a session that could register and is never started (no hardware, no server, no file).
+    private static async Task LicenceSignInPart()
+    {
+        Ctx("licence sign-in part");
+        const string testKey = "BB4YUy_UdUwC8wQdnHXOszuD_9gax85P6ILMscmLxYlupGwxHE4v9A3ZajZT5uRURdMt_khuztdcepDGoYiBwKM";
+        using var session = new LicenceSession(new LicenceCheckOptions(new Uri("http://127.0.0.1:9/"), new Dictionary<string, string> { ["test-1"] = testKey }),
+            _licenceFolder, () => null);
+        var window = new LicenceWindow(session) { Owner = _main };
+        Hold(window, true);
+        try
+        {
+            window.Show();
+            await Idle(500);
+            LicenceCheckLine(window.Password.IsVisible, "the licence window has its sign-in part when there is a server");
+            SaveWindowPicture(window, "licence-window-signin.png");
+        }
+        finally { window.Close(); Hold(window, false); }
     }
 
     private static async Task LicencePendingChange()

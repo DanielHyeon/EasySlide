@@ -62,18 +62,21 @@ internal static partial class Program
             await Settle(500);
             var splitsBefore = Splits();
             Ok(BannerText() == "" && Field<Control>(form, "DefPanel")!.Enabled, "off: no banner, the format panels are on");
+            Picture(form, "licence-Off");
 
             Step("licence banners");
             foreach (var (gate, banner, edits) in new[]
             {
                 (LicenceGate.Checking, false, true), (Gate(LicenceCheckKind.Valid, 90), false, true), (Gate(LicenceCheckKind.Warning, 9), true, true),
                 (Gate(LicenceCheckKind.Grace, 5), true, false), (Gate(LicenceCheckKind.Locked), true, false), (Gate(LicenceCheckKind.NotRegistered), true, true),
+                (Gate(LicenceCheckKind.NotThisPc), true, true), (Gate(LicenceCheckKind.HardwareUnreadable), true, true),
             })
             {
                 State(gate);
                 await Settle(300);
                 Ok(BannerText() == LicenceText.Banner(gate) && BannerText() != "" == banner, $"{gate.Kind}: the banner is '{BannerText()}'");
                 Ok(gate.DaysLeft == 0 || !banner || BannerText().Contains(gate.DaysLeft.ToString()), $"{gate.Kind}: the banner has the days left ({gate.DaysLeft})");
+                Picture(form, $"licence-{gate.Kind}");
                 bool Panels() => Field<Control>(form, "DefPanel")!.Enabled == edits && Field<Control>(form, "IndPanel")!.Enabled == edits;
                 Ok(Panels(), $"{gate.Kind}: the format panels are {(edits ? "on" : "off")}");
                 Call(form, "ApplyPraisebookMode");
@@ -178,6 +181,8 @@ internal static partial class Program
                 if (await OnAirShowStart(form)) // (a row of the order, by CopyPreviewToOutput and GoLive)
                 {
                     Ok(Gf.Show.Running, "Grace: an item of the order goes live");
+                    var audience = Field<FrmLaunchShow>(form, "LiveShow")!.Bounds;
+                    using var showBefore = ScreenShot(audience, "licence-show-grace");
                     string output = Gf.OutputItem.Type + Gf.OutputItem.ItemID;
                     form.LiveBlack(Gf.Show.Black = true);
                     await Settle(500);
@@ -185,11 +190,20 @@ internal static partial class Program
                     songs.Items[1].Selected = true;
                     Call(form, "SongsListIndexChanged");
                     Gf.Shortcuts.GlobalF7 = true; // (no hook is there: the handler is called)
+                    form.ApplyLicence();
                     try { Field<KeyboardActionHandler>(form, "_keyboardHandler")!.HandleGlobalFunctionKey(Keys.F7); }
                     finally { Gf.Shortcuts.GlobalF7 = false; }
                     await Settle(500);
-                    Ok(Gf.Show.Black && Gf.OutputItem.Type + Gf.OutputItem.ItemID == output, "Grace: F7 with a song outside the order sends nothing and the black screen stays");
+                    Ok(Gf.Show.Black && Gf.OutputItem.Type + Gf.OutputItem.ItemID == output && BannerText() == LicenceText.Refusal(FrmMain.Licence.Gate, LicenceAction.SendOutsideOrder),
+                        $"Grace: F7 with a song outside the order sends nothing and the black screen stays: '{BannerText()}'");
                     form.LiveBlack(Gf.Show.Black = false);
+                    await Settle(1000);
+                    Picture(form, "licence-show-refused");
+                    using (var refusedShot = ScreenShot(audience, "licence-show-refused"))
+                    {
+                        if (showBefore == null || refusedShot == null || OneColour(showBefore)) Log("LICENCE", "NOTE NOT CHECKED: the audience screen could not be captured");
+                        else Ok(Compare(showBefore, refusedShot).Differ == 0, "Grace: the audience screen is the same, to the pixel, while the main window tells the refusal");
+                    }
                     // A song dropped on an order without rows (the rows are taken out for the drop only).
                     var rows = list.Items.Cast<ListViewItem>().ToArray();
                     var place = (Gf.OutputItem.CurItemNo, Gf.Show.StartPresAt);
@@ -209,6 +223,8 @@ internal static partial class Program
                     State(Gate(LicenceCheckKind.Locked));
                     await Settle(500);
                     Ok(Gf.Show.Running, "a change of the state does not touch the running show");
+                    using var lockedShot = ScreenShot(audience, "licence-show-locked");
+                    if (showBefore != null && lockedShot != null && !OneColour(showBefore)) Ok(Compare(showBefore, lockedShot).Differ == 0, "Locked: the audience screen is the same, to the pixel");
                 }
             }
             finally { await OnAirShowStop(form); }
@@ -223,12 +239,38 @@ internal static partial class Program
             if (window != null) Picture(window, "licence-window");
             Picture(form, "licence-banner");
             window?.Close();
+            // The window with its sign-in part (a session that could register; it is never started: no hardware, server or file).
+            string signInFolder = Path.Combine(Path.GetTempPath(), "licence");
+            const string testKey = "BB4YUy_UdUwC8wQdnHXOszuD_9gax85P6ILMscmLxYlupGwxHE4v9A3ZajZT5uRURdMt_khuztdcepDGoYiBwKM";
+            using (var session = new LicenceSession(new LicenceCheckOptions(new Uri("http://127.0.0.1:9/"), new Dictionary<string, string> { ["test-1"] = testKey }), signInFolder, () => null))
+            using (var signIn = new FrmLicence(session))
+            {
+                signIn.Show(form);
+                await Settle(500);
+                Picture(signIn, "licence-window-signin");
+                signIn.Close();
+            }
+            Ok(!Path.Exists(signInFolder), "the window alone made no state folder");
 
             State(LicenceGate.Off);
             await Settle(500);
             var splitsAfter = Splits();
             Ok(BannerText() == "" && splitsBefore.Zip(splitsAfter, (a, b) => Math.Abs(a - b)).Max() <= 2,
                 $"off again: no banner, the splitters are where they were ({string.Join(",", splitsBefore)} -> {string.Join(",", splitsAfter)})");
+
+            // The longest sentence of the banner in the narrowest window.
+            Step("licence narrow window");
+            State(Gate(LicenceCheckKind.Locked));
+            FrmMain.Licence.Allows(LicenceAction.SendOutsideOrder); // (asks and is refused: the banner tells it)
+            form.WindowState = FormWindowState.Normal;
+            form.Size = new System.Drawing.Size(form.MinimumSize.Width, 900);
+            await Settle(1000);
+            var text = Field<Label>(form, "_licenceBannerText")!;
+            var needs = TextRenderer.MeasureText(text.Text, text.Font, new System.Drawing.Size(text.ClientSize.Width, int.MaxValue), TextFormatFlags.WordBreak);
+            Ok(needs.Height <= text.ClientSize.Height, $"the longest sentence is whole in the narrowest window ({form.Width} px): needs {needs.Height} px of {text.ClientSize.Height}: '{text.Text}'");
+            Picture(form, "licence-narrow");
+            form.WindowState = FormWindowState.Maximized;
+            await Settle(500);
         }
         finally { State(LicenceGate.Off); }
     }
