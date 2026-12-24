@@ -1,6 +1,6 @@
 # The exit code of a WPF harness run, the worst first: 30 REAL DATA CHANGED (as Axicultuss), the driver's own (2 not an
 # isolated copy, 3 hang, 5 unknown phase, -1 killed), 14 the run's PowerPoint still running, 1 a check or the run failed, 0 pass.
-# The guards before the launch have their own (10 to 13).
+# The guards before the launch have their own (9 to 13).
 
 # A failed check, or the run itself broken off. (The harness's check lines: "[AREA] <context> FAIL what".)
 $FailLine = '^\S+ \[[^\]]+\] <[^>]*> FAIL\b|^\S+ \[(UNHANDLED-UI|UNHANDLED-DOMAIN|SCENARIO-ABORT|HANG|ABORT|CRASH|GALLERY-FAIL)\]'

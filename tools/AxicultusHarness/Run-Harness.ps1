@@ -9,6 +9,8 @@ param(
     [string]$Root = "$env:LOCALAPPDATA\AxicultusHarness")
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RunExit.ps1"
+$defaultWidthOnly = @($Phases -split '[,\s]+' | Where-Object { $_ -in 'gallery', 'liveview', 'a079set', 'a079kept' })
+if ($PanelWidth -ne 0 -and $defaultWidthOnly) { "GUARD: -PanelWidth $PanelWidth with $($defaultWidthOnly -join ','): the a079 checks there measure the default width; run them without -PanelWidth; not launching"; exit 9 }
 Add-Type -AssemblyName System.Windows.Forms
 $screens = [System.Windows.Forms.Screen]::AllScreens
 if ($screens.Count -lt 2) { "GUARD: only $($screens.Count) screen(s) present; not launching"; exit 10 }
