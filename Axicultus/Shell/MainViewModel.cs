@@ -1210,6 +1210,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _output.OutputChanged += OnOutputChanged;
         _preview.PreviewChanged += OnPreviewChanged;
         _settings.SettingsChanged += OnSettingsChanged;
+        _settings.SaveFailed += OnSettingNotSaved;
         // 큐가 바뀔 때마다 "비어 있음" 상태를 갱신한다(추가·제거·로드 등 모든 변경 경로를 한 곳에서 반영).
         Queue.CollectionChanged += (_, e) =>
         {
@@ -10384,6 +10385,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return brush;
     }
 
+    // Told again when the command that made the change is done: many write their own words ("... on") after it.
+    private void OnSettingNotSaved(string reason)
+    {
+        void Tell() => StatusText = UiText.Format("MainViewModel", "SettingNotSaved", reason);
+        Tell();
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(Tell);
+    }
+
     private void OnSettingsChanged(object? sender, SettingsChangedEventArgs args)
     {
         if (_shortcutRegistry != null && args.ChangedKeys.Any(key => key == "shortcuts" || key.StartsWith("operator.Global", StringComparison.Ordinal)))
@@ -12663,6 +12672,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         CancelReferenceAlertAutoHide();
         RestoreShowKeySettings(); // the app closes while a show runs
         _settings.SettingsChanged -= OnSettingsChanged;
+        _settings.SaveFailed -= OnSettingNotSaved;
         _output.OutputChanged -= OnOutputChanged;
         _preview.PreviewChanged -= OnPreviewChanged;
         PowerPoint.PropertyChanged -= OnPowerPointPropertyChanged;

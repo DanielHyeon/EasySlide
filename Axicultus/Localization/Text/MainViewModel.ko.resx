@@ -480,4 +480,5 @@
   <data name="StateNormal" xml:space="preserve"><value>보통</value></data>
   <data name="ListChangedElsewhereSavedAsCopy" xml:space="preserve"><value>'{0}'이(가) 여기서 연 뒤 Axicultuss에서 바뀌어 덮어쓰지 않았습니다. 이 순서는 '{1}'(으)로 저장했습니다.</value></data>
   <data name="OpenOutputFirst" xml:space="preserve"><value>송출 창을 먼저 열어 주세요</value></data>
+  <data name="SettingNotSaved" xml:space="preserve"><value>설정을 저장하지 못했습니다: {0}</value></data>
 </root>

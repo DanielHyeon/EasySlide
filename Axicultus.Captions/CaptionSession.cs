@@ -189,6 +189,9 @@ public sealed class CaptionSession : ObservableObject, IDisposable
     }
     private static Brush Frozen(Color color) { var brush = new SolidColorBrush(color); brush.Freeze(); return brush; }
 
+    /// <summary>The look could not be written to its file: it is the look now, and not after a restart.</summary>
+    public event Action<Exception>? StyleSaveFailed;
+
     public void SetStyle(CaptionStyle style)
     {
         style = (style with { Display = CaptionStyle.ParseDisplay(style.Display) }).WithKey(style.Key, style.KeyMonitor, style.KeyColor);
@@ -212,10 +215,28 @@ public sealed class CaptionSession : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CaptionClear));
         OnPropertyChanged(nameof(Display));
         OnPropertyChanged(nameof(HasAudienceText));
-        try { if (_stylePath != null) File.WriteAllText(_stylePath, JsonSerializer.Serialize(style)); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { System.Diagnostics.Debug.WriteLine(error.Message); }
+        SaveStyle(style);
         Emit();
         if (obsChanged) PublishedChanged?.Invoke(Published); // the OBS page shows or drops the current caption
+    }
+
+    // Through a file beside it, so a stop in the middle leaves the earlier look; the profile folder may not exist yet.
+    private void SaveStyle(CaptionStyle style)
+    {
+        if (_stylePath == null) return;
+        string temp = _stylePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_stylePath))!);
+            File.WriteAllText(temp, JsonSerializer.Serialize(style));
+            File.Move(temp, _stylePath, overwrite: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            try { File.Delete(temp); }
+            catch (Exception left) when (left is IOException or UnauthorizedAccessException) { }
+            StyleSaveFailed?.Invoke(error);
+        }
     }
 
     private bool _imageWithText;

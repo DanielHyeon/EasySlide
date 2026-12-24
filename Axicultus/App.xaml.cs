@@ -333,6 +333,10 @@ public partial class App : Application
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
             }
+
+            // A start with the defaults in place of the operator's settings is not to be found out during the service.
+            if (Services.GetRequiredService<ISettingsService>().LoadProblem is { } problem)
+                MessageBox.Show(window, problem, UiText.Get("App", "SettingsTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
