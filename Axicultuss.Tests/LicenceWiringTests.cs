@@ -74,7 +74,7 @@ public sealed class LicenceWiringTests
     [InlineData("FrmMain.WorshipList", "WorshipListItems_DoubleClick(", "if (!MaySendPreview()) return;", "mediaPath= Gf.RunProcess() WorshipListDoubleClick= FocusOutputArea() CopyPreviewToOutput()")]
     [InlineData("FrmMain.WorshipList", "PraiseBookItems_MouseDoubleClick(", "if (!" + Edit + ") return;")]
     [InlineData("FrmMain.WorshipList", "Edit_WorshipListSong()", "if (!" + Edit + ") return;")]
-    [InlineData("FrmMain.WorshipList", "WorshipList_DragDrop(", "if (changes && !" + Edit + ")", "WorshipListInsertAt=")]
+    [InlineData("FrmMain.WorshipList", "WorshipList_DragDrop(", "if (changes && !" + Edit + ")", "EndWorshipListDragWait() WorshipListInsertAt=")] // (the timer and the mark of the drag)
     [InlineData("FrmMain.WorshipList", "SetDocLayout(PraiseBookLayout", "if (" + Edit + ") SaveWorshipList();", "LoadWorshipList() documentName= prepared= PrepareWorshipListLyricsForRTF() LoadPraiseBook() documentName= prepared= PreparePraiseBookLyricsForRTF() frmGenerateDoc.ShowDialog()")]
     [InlineData("FrmMain.ExternalFiles", "PreviewScreen_DoubleClick(", "if (Gf.PreviewItem.Source == ItemSource.WorshipList && !" + Edit + ") return;", "Edit_Item() Edit_Item()")] // (other types)
     [InlineData("FrmMain.Songs", "UseCorrectEditor(", "if (typeSymbol == \"M\" && !" + Edit + ") return \"\";")]
@@ -97,7 +97,7 @@ public sealed class LicenceWiringTests
     }
 
     private static readonly string[] Reads = ["if()", "nameof()", "new()", "DataUtil.Left()", "DataUtil.Mid()", "DragDropItemType()", "DragDropSource.WorshipList.ToString()", "Gf.GetSelectedIndex()", "MaySendPreview()",
-        "Licence.Allows()", "MessageBox.Show()", "PraiseBookItems.GetItemAt()", "UiText.Get()", "WorshipListDropIndex()", "WorshipListMoveChangesOrder()"];
+        "Licence.Allows()", "MessageBox.Show()", "PraiseBookItems.GetItemAt()", "UiText.Get()", "WorshipListDropPlace()", "WorshipListMoveChangesOrder()", "Point()"];
 
     // A refused edit must not write the list file either: its stamp would move.
     [Fact]

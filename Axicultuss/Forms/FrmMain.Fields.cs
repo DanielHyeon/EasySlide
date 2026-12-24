@@ -169,7 +169,40 @@ public partial class FrmMain : Form
 
     private string HB_CurSelectedFormat = "";
 
-    private int WorshipListInsertAt = -1;
+    /// <summary>
+    /// The place the drag over the worship list shows: a gap (0 to Items.Count) or, for a picture file, a
+    /// row; -1 for none. A new value takes the old mark off the screen.
+    /// </summary>
+    private int WorshipListInsertAt
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            if (!worshipListDropMark.IsEmpty) WorshipListItems.Invalidate(worshipListDropMark);
+            worshipListDropMark = Rectangle.Empty;
+        }
+    } = -1;
+
+    // A drag of the list's own rows has been on a row that is not dragged, or outside the list. Before that it
+    // may be a click taken for a drag: a scroll would put another row under the pointer.
+    private bool worshipListDragLeftItsRows;
+
+    // The drag scrolls the list one step after the pointer has been on one row for this time, so a slip of
+    // the hand scrolls nothing. The row, and since when (WorshipListDragClock).
+    private const int WorshipListDragScrollMs = 300;
+    private int worshipListScrollRow = -1;
+    private long worshipListScrollSince;
+    internal Func<long> WorshipListDragClock = () => Environment.TickCount64;
+
+    // The last DragOver that can be dropped. Windows promises one only when the pointer moves: while it
+    // rests the timer goes on from here, without asking the source of the drag anything.
+    private (Point Pointer, bool OwnRows, bool Picture) worshipListDrag;
+    private readonly System.Windows.Forms.Timer worshipListDragTimer = new() { Interval = 50 };
+
+    // Where that mark was drawn (client coordinates of the list).
+    private Rectangle worshipListDropMark;
 
     private string GenerateListingDir = "";
 

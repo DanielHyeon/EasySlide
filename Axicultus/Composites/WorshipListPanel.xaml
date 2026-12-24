@@ -320,7 +320,9 @@
                           PreviewMouseLeftButtonDown="QueueList_PreviewMouseLeftButtonDown"
                           PreviewMouseRightButtonDown="QueueList_PreviewMouseRightButtonDown"
                           PreviewMouseMove="QueueList_PreviewMouseMove"
+                          DragEnter="QueueList_DragOver"
                           DragOver="QueueList_DragOver"
+                          DragLeave="QueueList_DragLeave"
                           Drop="QueueList_Drop"
                           BorderThickness="1"
                           FontSize="{DynamicResource Type.Body.FontSize}"
@@ -468,6 +470,13 @@
                         </ContextMenu>
                     </ListView.ContextMenu>
                 </ListView>
+                <!-- a117: the gap a drop lands in, shown while something is dragged over the list. -->
+                <Border x:Name="DropLine"
+                        Height="3"
+                        VerticalAlignment="Top"
+                        IsHitTestVisible="False"
+                        Visibility="Collapsed"
+                        Background="{DynamicResource Brush.Accent.Primary}" />
             </Grid>
         </DockPanel>
     </Border>

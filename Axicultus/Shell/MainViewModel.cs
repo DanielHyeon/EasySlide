@@ -2779,13 +2779,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     // 예배 순서 항목 이동(↑/↓) — 큐 순서를 재정렬한다(FrmMain Move Item Up/Down). 선택 항목은 유지.
-    // LiveQueueItem 은 값 동등성 record 라 Queue.IndexOf 는 "값이 같은 첫 항목"을 돌려준다.
-    // 같은 곡을 예배 순서에 두 번 넣는 일이 흔하므로(입례·봉헌 등) 선택한 "바로 그 인스턴스"를
-    // 참조 동일성으로 찾아야 엉뚱한 동일-값 항목을 이동/제거하지 않는다.
+    // The same song is often in the order twice: the selected row itself is found, not its twin
+    // (LiveQueueItem compares by identity).
     private int IndexOfSelectedReference() => IndexOfReference(SelectedItem);
 
     // 큐에서 특정 인스턴스의 위치를 참조(ReferenceEquals)로 찾는다.
-    // LiveQueueItem 은 record(값 동등성)라 IndexOf 는 같은-값 중복을 구분 못 하므로 참조 비교가 필수.
+    // LiveQueueItem compares by identity too, so two rows with the same values are told apart.
     private int IndexOfReference(LiveQueueItem? item)
     {
         if (item is null)
@@ -2830,19 +2829,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// 드롭 위치의 "타깃 항목"을 기준으로 항목을 이동(드래그 재정렬, §7.5 P1).
-    /// 타깃 인덱스도 참조(IndexOfReference)로 구해 같은-값 중복에서 엉뚱한 인스턴스 위치로 가지 않게 한다
-    /// (WPF ItemCollection.IndexOf 는 값 동등성이라 record 중복을 구분 못 함 — code-review CRITICAL 반영).
+    /// 타깃 인덱스도 참조(IndexOfReference)로 구한다 — 같은 곡이 두 번 있어도 바로 그 줄이다.
     /// target 이 null 이거나 큐에 없으면 맨 끝으로 이동(빈 공간 드롭).
+    /// a117: the item always lands right before the target. Queue.Move takes the item out first, so a target below it has
+    /// moved up by one.
     /// </summary>
     public void MoveQueueItemRelativeTo(LiveQueueItem item, LiveQueueItem? target)
     {
-        var targetIndex = target is null ? Queue.Count - 1 : IndexOfReference(target);
+        var targetIndex = target is null ? -1 : IndexOfReference(target);
         if (targetIndex < 0)
         {
-            targetIndex = Queue.Count - 1; // 타깃이 큐에 없으면 맨 끝
+            targetIndex = Queue.Count; // 타깃이 큐에 없으면 맨 끝
         }
 
-        MoveQueueItem(item, targetIndex);
+        MoveQueueItem(item, targetIndex > IndexOfReference(item) ? targetIndex - 1 : targetIndex);
     }
 
     private void MoveSelectedItem(int delta)
@@ -3174,13 +3174,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 continue;
             }
 
-            var kind = ExternalFileClassifier.Classify(path, _settings.Current.General.WorkingFolder) switch
-            {
-                ExternalFileKind.PowerPoint => LiveItemKinds.PowerPoint,
-                ExternalFileKind.Media => LiveItemKinds.Media,
-                _ => null,
-            };
-
+            var kind = QueueKindOfFile(path);
             if (kind is null)
             {
                 skipped++; // 지원하지 않는 확장자 — 추가하지 않음.
@@ -3204,6 +3198,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         NotifyCommandStates();
         return added;
     }
+
+    /// <summary>Whether <see cref="AddExternalFilesRelativeTo"/> takes this file (a list file is not opened here).</summary>
+    internal bool CanAddExternalFile(string path) => IsLegacyWorshipListFile(path) || QueueKindOfFile(path) is not null;
+
+    private string? QueueKindOfFile(string path) => ExternalFileClassifier.Classify(path, _settings.Current.General.WorkingFolder) switch
+    {
+        ExternalFileKind.PowerPoint => LiveItemKinds.PowerPoint,
+        ExternalFileKind.Media => LiveItemKinds.Media,
+        _ => null,
+    };
 
     /// <summary>
     /// 외부 파일들을 현재 선택 뒤에 추가한다(드롭 위치 없는 경로 — 끝이 아니라 선택 뒤). 다중 파일 메뉴 추가 등에 쓸 수 있다.
