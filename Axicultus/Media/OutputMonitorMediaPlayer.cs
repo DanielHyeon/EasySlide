@@ -25,6 +25,7 @@ internal sealed class OutputMonitorMediaPlayer : IMediaPlaybackBackend, IDisposa
     private OutputWindowPlacement? _slideBounds;
     private bool _closed;
     private bool _presentOnPlay;
+    private bool _soundOnly; // a116: a sound file has nothing to show, the window stays hidden
 
     internal OutputMonitorMediaPlayer(MediaPlaybackService playback, IWindowPlacementService placement, ShortcutRegistry shortcuts, IPowerPointSlideShowControl slides)
     {
@@ -56,6 +57,8 @@ internal sealed class OutputMonitorMediaPlayer : IMediaPlaybackBackend, IDisposa
         _bounds = _placement.CreateMediaPlacement(display);
         _slideBounds = _placement.CreateOutputPlacement(display, windowed: false);
         DesktopWindowPlacement.Apply(_window, _bounds);
+        _soundOnly = snapshot is { SourceKind: MediaSourceKind.File, MediaType: "Audio" };
+        if (_soundOnly && _window.IsVisible) _window.Hide();
         _backend.Load(snapshot);
         _presentOnPlay = true;
     }
@@ -63,7 +66,7 @@ internal sealed class OutputMonitorMediaPlayer : IMediaPlaybackBackend, IDisposa
     public void Play()
     {
         if (_bounds is null) return;
-        if (_presentOnPlay || !_window.IsVisible)
+        if (!_soundOnly && (_presentOnPlay || !_window.IsVisible))
         {
             if (!_window.IsVisible) _window.Show();
             DesktopWindowPlacement.Apply(_window, _bounds);
@@ -82,8 +85,9 @@ internal sealed class OutputMonitorMediaPlayer : IMediaPlaybackBackend, IDisposa
     {
         var slideBounds = _slideBounds;
         bool hadFocus = _window.IsActive;
+        bool covered = !_soundOnly; // (a hidden window covered no slide show: there is nothing to bring back)
         Unload();
-        if (slideBounds != null) _slides.RevealOutputAfterMedia(slideBounds, hadFocus);
+        if (slideBounds != null && covered) _slides.RevealOutputAfterMedia(slideBounds, hadFocus);
     }
 
     public void Unload()

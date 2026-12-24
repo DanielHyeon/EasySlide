@@ -6172,7 +6172,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _outputFromOrder = IsFromOrder(item);
             OutputItem = item;
         }
-        else if (request.MediaType != "Audio") // (a116: a sound file opens no player window, there is nothing to show in it)
+        else // (a116: a sound file goes to the same player, which keeps its window hidden: the rules of output media hold)
         {
             var display = _output.Current.Display ?? SelectedOutputDisplay ?? GetPreferredOutputDisplay(null);
             request = request with { OutputDisplayId = display.Id, PlayerDisplay = display };
@@ -6428,6 +6428,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
+    private bool _audienceWindowWasOpen;
+
     private void OnOutputChanged(object? sender, OutputWindowChangedEventArgs e)
     {
         SyncOnAirMark();
@@ -6435,6 +6437,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (!_refreshingDisplays && (e.State.Display ?? SelectedOutputDisplay) is { } audience)
             RefreshStageSelection(OutputDisplays, audience);
         NotifyCommandStates();
+
+        // a116: a sound file needs no window, so it can go on (or seem to) when the audience window closes. The window
+        // closing ends it, as it did when the sound came from the window. Only the change from open to closed counts:
+        // a sound file played with no window is not ended by an unrelated change.
+        bool closed = _audienceWindowWasOpen && !e.State.IsOpen;
+        _audienceWindowWasOpen = e.State.IsOpen;
+        if (closed && Media is { MediaType: "Audio", PlayerDisplay: null, HasFilePlayback: true, State: MediaPlaybackState.Playing or MediaPlaybackState.Paused })
+            Media.StopCommand.Execute(null);
 
         // The operator closed the audience window itself (Alt+F4 / X) while live: end the show instead of
         // staying "LIVE" with nothing on screen. Our own close paths stop the session before closing the window.
@@ -6638,7 +6648,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // A deck is on the audience screen as a native slide show that can be stepped (no media player over it).
     private bool IsLivePowerPointShowSteppable()
-        => ShowsNativeDeck(_session.Current) && _powerPointSlideShow.HasOutputShow && !Media.IsOutputPlayerVisible;
+        => ShowsNativeDeck(_session.Current) && _powerPointSlideShow.HasOutputShow && !Media.IsOutputPlayerOverSlides;
 
     // One native Next/Previous of the live deck, as FrmLaunchShow.MoveToSlideLiveItem: click animations play and
     // hidden slides are skipped. False when there is no native show to step (the caller moves by slide number).
@@ -6646,7 +6656,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task<bool> TryStepLivePowerPointAsync(bool forward, Action? stepped = null)
     {
         var session = _session.Current;
-        if (!ShowsNativeDeck(session) || Media.IsOutputPlayerVisible || session.PptPath is not { } path)
+        if (!ShowsNativeDeck(session) || Media.IsOutputPlayerOverSlides || session.PptPath is not { } path)
         {
             return false;
         }
@@ -6694,7 +6704,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var session = _session.Current;
         if (_disposed || _readingNativePosition || !_powerPointSlideShow.HasOutputShow ||
             session is not { State: LiveState.Active, PptPath: { Length: > 0 } path } ||
-            Media.IsOutputPlayerVisible || OutputPowerPoint.State == Rendering.PowerPointPreviewState.Rendering) return;
+            Media.IsOutputPlayerOverSlides || OutputPowerPoint.State == Rendering.PowerPointPreviewState.Rendering) return;
 
         _readingNativePosition = true;
         try

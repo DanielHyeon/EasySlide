@@ -9401,7 +9401,7 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public void PlaySelectedWorshipMediaOnOutputCommand_SoundFile_OpensNoPlayerWindow()
+    public void PlaySelectedWorshipMediaOnOutputCommand_SoundFile_OpensNoAudienceWindow_AndHoldsTheMark()
     {
         using var folder = TempSettingsFolder.Create();
         var mediaFile = Path.Combine(folder.Root, "carol.mp3");
@@ -9412,8 +9412,8 @@ public partial class MainViewModelTests
 
         sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
 
-        sut.Media.PlayerDisplay.Should().BeNull("a sound file has no picture for a player window");
-        sut.Media.IsOutputPlayerVisible.Should().BeFalse();
+        sut.Media.PlayerDisplay.Should().NotBeNull("it goes to the player (whose window stays hidden), so the rules of output media hold");
+        sut.Media.IsOutputPlayerOverSlides.Should().BeFalse("a sound file covers no slide show");
         output.Current.IsOpen.Should().BeFalse();
         sut.Media.Source.Should().Be(mediaFile);
         sut.Media.State.Should().Be(MediaPlaybackState.Playing);
@@ -14147,12 +14147,13 @@ public partial class MainViewModelTests
         ISearchUsageService? searchUsageService = null,
         WorshipSessionNotesService? sessionNotes = null,
         BibleViewModel? bible = null,
-        Axicultus.Licensing.LicenceSession? licence = null)
+        Axicultus.Licensing.LicenceSession? licence = null,
+        MediaPlaybackService? playback = null)
     {
         output ??= new OutputWindowService();
         var session = liveSession ?? new LiveSessionService();
         var telemetry = new InMemoryCommandTelemetry();
-        var media = new MediaPlaybackViewModel(new MediaPlaybackService());
+        var media = new MediaPlaybackViewModel(playback ?? new MediaPlaybackService());
         powerPoint ??= new PowerPointPreviewViewModel(new StubPowerPointRenderService());
         outputPowerPoint ??= new PowerPointPreviewViewModel(new StubPowerPointRenderService());
         var resolvedSettings = settings ?? TempSettingsFolder.CreateDetachedSettings();

@@ -15,7 +15,9 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     private bool _disposed;
 
     [ObservableProperty] private MediaPlaybackState _state = MediaPlaybackState.Empty;
-    [ObservableProperty] private string _source = string.Empty;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(FileSource))] private string _source = string.Empty;
+    /// <summary>The file's path for the media page. Empty for a camera: its source is an inner token ("&lt;&lt;Capture&gt;&gt;1").</summary>
+    public string FileSource => Source.StartsWith("<<", StringComparison.Ordinal) ? string.Empty : Source;
     [ObservableProperty] private string _mediaType = string.Empty;
     [ObservableProperty] private TimeSpan _position = TimeSpan.Zero;
     [ObservableProperty] private TimeSpan _duration = TimeSpan.Zero;
@@ -51,6 +53,8 @@ public sealed partial class MediaPlaybackViewModel : ObservableObject, IDisposab
     }
 
     internal bool IsOutputPlayerVisible => _playback.Current is { PlayerDisplay: not null, State: MediaPlaybackState.Playing or MediaPlaybackState.Paused };
+    // a116: the player keeps its window hidden for a sound file: nothing is over the slide show then.
+    internal bool IsOutputPlayerOverSlides => IsOutputPlayerVisible && _playback.Current.MediaType != "Audio";
     internal Shell.OutputDisplay? PlayerDisplay => _playback.Current.PlayerDisplay;
     internal bool HasFilePlayback => _playback.Current.SourceKind != MediaSourceKind.CaptureDevice && CanUsePlaybackControls();
 

@@ -108,6 +108,13 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
     public void Play()
     {
         _intent = MediaPlaybackState.Playing;
+        // a116: a sound file loaded for an output window that has closed since: it plays in the listener.
+        if (!_usingPlayer && !_listening && _inner == null && _createListener != null
+            && _lastLoad is { SourceKind: MediaSourceKind.File, MediaType: "Audio" } sound)
+        {
+            _listening = true;
+            (_listener ??= _createListener()).Load(sound);
+        }
         Active?.Play();
     }
 

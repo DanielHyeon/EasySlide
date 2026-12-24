@@ -96,6 +96,28 @@ public class AttachableMediaPlaybackBackendTests
     }
 
     [Fact]
+    public void SoundFileLoadedIntoTheWindow_PlaysInItsOwnBackend_OnceTheWindowIsGone()
+    {
+        var listener = new RecordingBackend();
+        var slides = new RecordingBackend();
+        using var bridge = new AttachableMediaPlaybackBackend(() => new RecordingBackend(), () => listener);
+        bridge.Attach(slides);
+        bridge.Load(ReadyMedia("carol.mp3") with { MediaType = "Audio" });
+        bridge.Play();
+        slides.PlayCount.Should().Be(1);
+
+        bridge.Detach();
+        bridge.Stop();
+        bridge.Play();
+
+        listener.LoadCount.Should().Be(1, "with no backend at all the play button would do nothing");
+        listener.PlayCount.Should().Be(1);
+
+        bridge.Attach(slides);
+        slides.LoadCount.Should().Be(1, "it stays in the sound-only backend when a window opens again");
+    }
+
+    [Fact]
     public void VideoWithNoOutputWindow_IsNotPlayedWithoutItsPicture()
     {
         var listener = new RecordingBackend();

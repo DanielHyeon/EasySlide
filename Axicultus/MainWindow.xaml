@@ -3811,7 +3811,7 @@
                                             <TextBlock Text="{Binding Media.StatusText}"
                                                        Style="{StaticResource Type.Title3.Style}"
                                                        Foreground="{DynamicResource Brush.Text.Primary}" />
-                                            <TextBlock Text="{Binding Media.Source}"
+                                            <TextBlock Text="{Binding Media.FileSource}"
                                                        TextTrimming="CharacterEllipsis"
                                                        Style="{StaticResource Type.Caption.Style}"
                                                        Foreground="{DynamicResource Brush.Text.Tertiary}"

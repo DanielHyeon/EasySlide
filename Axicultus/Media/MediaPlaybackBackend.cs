@@ -69,7 +69,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     internal static WpfMediaElementPlaybackBackend CreateSoundOnly(MediaPlaybackService playback)
     {
         var element = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Manual };
-        var backend = new WpfMediaElementPlaybackBackend(element);
+        var backend = new WpfMediaElementPlaybackBackend(element, new Image()); // (the image: the DirectShow way for a file the element cannot open)
         _ = new FilePlaybackEvents(element, backend, playback, standalone: false); // (kept alive by the element's events)
         return backend;
     }
