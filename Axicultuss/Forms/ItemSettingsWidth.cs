@@ -6,8 +6,12 @@ namespace Axicultus;
 /// <summary>a118: the open item settings panel's width. The same rule and test table as the WPF app's.</summary>
 internal static class ItemSettingsWidth
 {
-    /// <summary>The width wanted (0: never dragged), at most the room, but never under the least.</summary>
-    internal static int Shown(int wanted, int least, int room) => Math.Max(least, Math.Min(wanted, room));
+    /// <summary>The narrowest the operator can drag the panel to, in DIP (a121), as the WPF app's. (The tab row with its two send buttons needs 212.)</summary>
+    internal const int Least = 260;
+
+    /// <summary>The width wanted (0: never dragged, the default), never under the least; one over the default at most the room.</summary>
+    internal static int Shown(int wanted, int normal, int least, int room) => 
+        Math.Max(least, Math.Min(wanted > 0 ? wanted : normal, Math.Max(room, normal)));
 }
 
 /// <summary>

@@ -59,9 +59,11 @@ public partial class FrmMain
     private int RailWidth => LogicalToDeviceUnits(32);
     private int RailButtonSize => LogicalToDeviceUnits(28);
     private int RailButtonWidth => RailWidth - LogicalToDeviceUnits(RailStripe) - 1; // (between the band and the line at the right)
+    // The open panel's width before it is dragged (the format page fits without a scroll bar), and the least it can be dragged to.
     private int SettingsWidth => Math.Max(LogicalToDeviceUnits(300), IndgroupBox1.Width + SystemInformation.VerticalScrollBarWidth + LogicalToDeviceUnits(16));
+    private int SettingsLeast => LogicalToDeviceUnits(ItemSettingsWidth.Least);
     // The width taken left of the output column (SizeMainColumns): the pinned panel or its rail. An open peek
-    // takes none (it lies over the live area). Open: its least width (a118), not the one dragged to: the window's MinimumSize
+    // takes none (it lies over the live area). Open: its default width (a118), not the one dragged to: the window's MinimumSize
     // only ever goes up.
     private int LiveViewSideWidth => ItemSettingsShown ? SettingsWidth + _settingsGrip.Width : _settingsRail.Width;
 
@@ -70,7 +72,7 @@ public partial class FrmMain
 
     private int LiveColumnLeast => splitContainer2.SplitterWidth + Math.Max(CaptionColumnMinimumWidth, HeaderMinimumWidth(panel10)); // (as ApplyHeaderMinimumWidths)
     // From the live side's width only, never the panel's own: that is what this works out.
-    private int SettingsShownWidth => ItemSettingsWidth.Shown(_settingsWanted, SettingsWidth, splitContainerMain.Panel2.ClientSize.Width - _settingsGrip.Width - LiveColumnLeast);
+    private int SettingsShownWidth => ItemSettingsWidth.Shown(_settingsWanted, SettingsWidth, SettingsLeast, splitContainerMain.Panel2.ClientSize.Width - _settingsGrip.Width - LiveColumnLeast);
 
     private Color LiveMarkColour => IsModernUiActive ? ModernUiPalette.LiveAccent : SystemColors.Highlight;
     private Color LiveTextColour => IsModernUiActive ? ModernUiPalette.LiveAccentText : SystemColors.ControlText;
@@ -187,7 +189,7 @@ public partial class FrmMain
         (_settingsPanel.TabIndex, splitContainer2.TabIndex) = (0, 1);
     }
 
-    // a118: the open panel's right edge, dragged to widen it. A line while dragging, the width on release: every new width
+    // a118: the open panel's right edge, dragged to size it. A line while dragging, the width on release: every new width
     // makes all of a PowerPoint item's thumbnails again.
     private void BuildSettingsGrip()
     {
@@ -220,7 +222,7 @@ public partial class FrmMain
     private void FitSettingsPanel()
     {
         if (!ItemSettingsShown || WindowState == FormWindowState.Minimized) return;
-        _settingsGrip.MinSize = SettingsWidth;
+        _settingsGrip.MinSize = SettingsLeast;
         _settingsGrip.MinExtra = Math.Max(0, LiveColumnLeast - _settingsRail.Width); // (Splitter counts the hidden rail as taken)
         _settingsPanel.Width = SettingsShownWidth;
     }

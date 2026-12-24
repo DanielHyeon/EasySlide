@@ -14,16 +14,23 @@ public class ItemSettingsWidthTests
     private const BindingFlags Part = BindingFlags.Instance | BindingFlags.NonPublic;
     private const int Rail = 32, Grip = 4;
 
-    // The same table in the WPF app's tests.
+    private const int Least = ItemSettingsWidth.Least;
+
+    // The same table in the WPF app's tests (the default 340, the room 900).
     [Theory]
-    [InlineData(0, 340, 900, 340)] // never dragged
-    [InlineData(200, 340, 900, 340)]
+    [InlineData(0, 340, 900, 340)] // never dragged: the default
     [InlineData(500, 340, 900, 500)]
+    [InlineData(340, 340, 900, 340)]
+    [InlineData(Least + 1, 340, 900, Least + 1)] // wanted below the default
+    [InlineData(Least, 340, 900, Least)]
+    [InlineData(Least - 1, 340, 900, Least)] // wanted below the least
     [InlineData(1200, 340, 900, 900)]
-    [InlineData(500, 340, 300, 340)] // no room even for the least
     [InlineData(900, 340, 900, 900)]
-    public void TheWidthStaysBetweenTheLeastAndTheRoom(int wanted, int least, int room, int shown) =>
-        Assert.Equal(shown, ItemSettingsWidth.Shown(wanted, least, room));
+    [InlineData(500, 340, 300, 340)] // no room even for the default
+    [InlineData(0, 340, 300, 340)]
+    [InlineData(Least + 20, 340, 100, Least + 20)]
+    public void TheWidthStaysBetweenTheLeastAndTheRoom(int wanted, int normal, int room, int shown) =>
+        Assert.Equal(shown, ItemSettingsWidth.Shown(wanted, normal, Least, room));
 
     // The main form cannot be made in a test: one without its constructor, with the parts the width rule reads, laid out as
     // BuildLiveView and SetItemSettingsShown(true) leave them.
@@ -68,7 +75,8 @@ public class ItemSettingsWidthTests
         }
 
         internal bool Shown { set => typeof(FrmMain).GetProperty("ItemSettingsShown", Part)!.SetValue(_form, value); }
-        internal int Least => Get("SettingsWidth");
+        internal int Normal => Get("SettingsWidth"); // (the default)
+        internal int Least => Get("SettingsLeast");
         internal int ToSave => Get("SettingsWidthToSave");
         internal int Dpi => _form.DeviceDpi;
         internal int LiveLeast => Get("LiveColumnLeast");
@@ -103,23 +111,34 @@ public class ItemSettingsWidthTests
     public void DraggingTheEdgeSizesThePanelOnRelease() => WithColumns(columns =>
     {
         columns.AssertOrder();
-        int least = columns.Least, room = columns.Room;
-        Assert.True(room > least + 200);
-        Assert.Equal(least, columns.Settings.Width);
+        int normal = columns.Normal, room = columns.Room;
+        Assert.True(room > normal + 200);
+        Assert.Equal(normal, columns.Settings.Width);
 
         columns.Mouse("OnMouseDown", 1);
         columns.Mouse("OnMouseMove", 101);
-        Assert.Equal(least, columns.Settings.Width); // (a line only)
+        Assert.Equal(normal, columns.Settings.Width); // (a line only)
         columns.Mouse("OnMouseUp", 101);
-        Assert.Equal((least + 100, least + 100), (columns.Settings.Width, columns.Wanted));
+        Assert.Equal((normal + 100, normal + 100), (columns.Settings.Width, columns.Wanted));
         columns.AssertOrder();
 
         columns.Drag(5000); // as far as the live column's least width, with the hidden rail beside it
         Assert.Equal((room, room), (columns.Settings.Width, columns.Wanted));
         Assert.Equal(columns.LiveLeast, columns.Panes.Width);
 
+        columns.Drag(normal - room); // (narrower again)
+        Assert.Equal((normal, normal), (columns.Settings.Width, columns.Wanted));
+
+        // a121: and narrower than the default, down to the least; the window's side stays worked out from the default.
+        Assert.True(columns.Least < normal - 20);
+        columns.Drag(-20);
+        Assert.Equal((normal - 20, normal - 20), (columns.Settings.Width, columns.Wanted));
         columns.Drag(-5000);
-        Assert.Equal(least, columns.Settings.Width);
+        Assert.Equal((columns.Least, columns.Least), (columns.Settings.Width, columns.Wanted));
+        Assert.Equal(normal + Grip, columns.Side);
+        columns.AssertOrder();
+        columns.Drag(30);
+        Assert.Equal(columns.Least + 30, columns.Settings.Width);
         columns.AssertOrder();
     });
 
@@ -148,7 +167,7 @@ public class ItemSettingsWidthTests
         columns.Mouse("OnMouseMove", 201);
         columns.Host.BeginInvoke(() => columns.Host.Height -= 24);
         columns.Mouse("OnMouseUp", 201);
-        Assert.Equal((columns.Least + 200, columns.Least + 200), (columns.Settings.Width, columns.Wanted));
+        Assert.Equal((columns.Normal + 200, columns.Normal + 200), (columns.Settings.Width, columns.Wanted));
     });
 
     // (What SaveLiveViewState writes; the save itself would go to the user's own settings here: the harness checks it.)
@@ -163,16 +182,43 @@ public class ItemSettingsWidthTests
     [Fact]
     public void ADoubleClickOnTheEdgeGivesTheDefaultWidth() => WithColumns(columns =>
     {
-        columns.Wanted = columns.Least + 150;
-        Assert.Equal(columns.Least + 150, columns.Settings.Width);
+        columns.Wanted = columns.Normal + 150;
+        Assert.Equal(columns.Normal + 150, columns.Settings.Width);
         typeof(Control).GetMethod("OnDoubleClick", Part)!.Invoke(columns.Edge, [EventArgs.Empty]);
-        Assert.Equal((columns.Least, 0), (columns.Settings.Width, columns.Wanted));
+        Assert.Equal((columns.Normal, 0), (columns.Settings.Width, columns.Wanted));
+    });
+
+    // Drags (narrower than the default too), windows of other widths and double clicks in any order: the width is always the
+    // rule's, worked out once a step, and the window never asks for more.
+    [Fact]
+    public void AnyOrderOfDragsAndWindowWidthsEndsAtTheRulesWidth() => WithColumns(columns =>
+    {
+        var random = new Random(121);
+        columns.Host.Show();
+        int sized = 0, moved = 0;
+        columns.Settings.SizeChanged += (_, _) => sized++;
+        columns.Edge.SplitterMoved += (_, _) => moved++;
+        for (int step = 0; step < 300; step++)
+        {
+            (sized, moved) = (0, 0);
+            switch (random.Next(4))
+            {
+                case 0: columns.Host.Width = random.Next(320 + columns.LiveLeast + columns.Normal, 2000); break;
+                case 1: typeof(Control).GetMethod("OnDoubleClick", Part)!.Invoke(columns.Edge, [EventArgs.Empty]); break;
+                default: columns.Drag(random.Next(-600, 600)); break;
+            }
+            Application.DoEvents();
+            Assert.Equal(ItemSettingsWidth.Shown(columns.Wanted, columns.Normal, columns.Least, columns.Room), columns.Settings.Width);
+            Assert.InRange(sized, 0, 2);
+            Assert.InRange(moved, 0, 1);
+            columns.AssertOrder();
+        }
     });
 
     [Fact]
     public void ANarrowerWindowTakesTheExtraWidthAndAWiderOneGivesItBack() => WithColumns(columns =>
     {
-        int wide = columns.Wanted = columns.Least + 300;
+        int wide = columns.Wanted = columns.Normal + 300;
         columns.Host.Width -= columns.Room - wide + 120;
         Assert.Equal(wide - 120, columns.Settings.Width);
         Assert.Equal(columns.LiveLeast, columns.Panes.Width);
@@ -194,9 +240,9 @@ public class ItemSettingsWidthTests
         }
 
         int before = Minimum();
-        columns.Wanted = columns.Least + 300;
-        Assert.Equal(columns.Least + 300, columns.Settings.Width);
-        Assert.Equal(columns.Least + Grip, columns.Side);
+        columns.Wanted = columns.Normal + 300;
+        Assert.Equal(columns.Normal + 300, columns.Settings.Width);
+        Assert.Equal(columns.Normal + Grip, columns.Side);
         Assert.Equal(before, Minimum());
         columns.Shown = false;
         Assert.Equal(Rail, columns.Side);
@@ -221,11 +267,11 @@ public class ItemSettingsWidthTests
         Fold(true);
         columns.Host.Show();
         Assert.Equal((0, Rail), (columns.SettingsRail.Left, columns.Panes.Left));
-        columns.Wanted = columns.Least + 200; // (saved wide: not applied while folded)
+        columns.Wanted = columns.Normal + 200; // (saved wide: not applied while folded)
         for (int turn = 0; turn < 2; turn++)
         {
             Fold(false);
-            Assert.Equal(columns.Least + 200, columns.Settings.Width);
+            Assert.Equal(columns.Normal + 200, columns.Settings.Width);
             columns.AssertOrder();
             Fold(true);
             Assert.Equal((0, Rail), (columns.SettingsRail.Left, columns.Panes.Left));
@@ -304,13 +350,13 @@ public class ItemSettingsWidthTests
     private static void AssertNothingApplied(Columns columns)
     {
         Assert.False(columns.Edge.Capture);
-        Assert.Equal((columns.Least, 0), (columns.Settings.Width, columns.Wanted));
+        Assert.Equal((columns.Normal, 0), (columns.Settings.Width, columns.Wanted));
         columns.Mouse("OnMouseMove", 301);
         columns.Mouse("OnMouseUp", 301);
-        Assert.Equal((columns.Least, 0), (columns.Settings.Width, columns.Wanted));
+        Assert.Equal((columns.Normal, 0), (columns.Settings.Width, columns.Wanted));
         columns.AssertOrder();
         columns.Drag(120);
-        Assert.Equal((columns.Least + 120, columns.Least + 120), (columns.Settings.Width, columns.Wanted));
+        Assert.Equal((columns.Normal + 120, columns.Normal + 120), (columns.Settings.Width, columns.Wanted));
     }
 
     [Fact]
@@ -395,7 +441,7 @@ public class ItemSettingsWidthTests
         columns.Mouse("OnMouseMove", 201);
         SendMessage(columns.Edge.Handle, 0x202 /* WM_LBUTTONUP */, 0, at + 200);
         Assert.False(columns.Edge.Capture);
-        Assert.Equal((columns.Least + 200, columns.Least + 200), (columns.Settings.Width, columns.Wanted));
+        Assert.Equal((columns.Normal + 200, columns.Normal + 200), (columns.Settings.Width, columns.Wanted));
     });
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -405,7 +451,7 @@ public class ItemSettingsWidthTests
     [Fact]
     public void ACancelledDragKeepsTheWidthWantedInAWindowSizedMeanwhile() => WithColumns(columns =>
     {
-        int wide = columns.Wanted = columns.Least + 300;
+        int wide = columns.Wanted = columns.Normal + 300;
         StartDrag(columns);
         columns.Host.Width -= columns.Room - wide + 120;
         columns.Edge.Capture = false;
@@ -417,12 +463,12 @@ public class ItemSettingsWidthTests
     [Fact]
     public void TheReleaseOfADoubleClickKeepsTheDefaultWidth() => WithColumns(columns =>
     {
-        columns.Wanted = columns.Least + 150;
+        columns.Wanted = columns.Normal + 150;
         columns.Drag(0);
         columns.Mouse("OnMouseDown", 1, clicks: 2);
         typeof(Control).GetMethod("OnDoubleClick", Part)!.Invoke(columns.Edge, [EventArgs.Empty]);
         columns.Mouse("OnMouseUp", 1);
-        Assert.Equal((columns.Least, 0), (columns.Settings.Width, columns.Wanted));
+        Assert.Equal((columns.Normal, 0), (columns.Settings.Width, columns.Wanted));
     });
 
     // Off the screens and never the active window.
