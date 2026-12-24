@@ -2830,8 +2830,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// 드롭 위치의 "타깃 항목"을 기준으로 항목을 이동(드래그 재정렬, §7.5 P1).
-    /// 타깃 인덱스도 참조(IndexOfReference)로 구해 같은-값 중복에서 엉뚱한 인스턴스 위치로 가지 않게 한다
-    /// (WPF ItemCollection.IndexOf 는 값 동등성이라 record 중복을 구분 못 함 — code-review CRITICAL 반영).
+    /// 타깃 인덱스도 참조(IndexOfReference)로 구한다 — 같은 곡이 두 번 있어도 바로 그 줄이다.
     /// target 이 null 이거나 큐에 없으면 맨 끝으로 이동(빈 공간 드롭).
     /// a117: the item always lands right before the target. Queue.Move takes the item out first, so a target below it has
     /// moved up by one.

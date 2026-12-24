@@ -2280,20 +2280,18 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public void MoveQueueItemRelativeTo_DuplicateValueTarget_UsesExactInstanceIndex()
+    public void MoveQueueItemRelativeTo_ATargetTwiceInTheList_LandsBeforeTheRowGiven()
     {
-        // code-review CRITICAL 회귀잠금: 값 동등(record) 중복 타깃이 있어도 드롭 타깃 인덱스를
-        // 참조로 구해야 한다(값 동등성 IndexOf 면 첫 인스턴스 위치로 잘못 감).
+        // The same notice twice (same id and title): each row is its own object, and LiveQueueItem compares by identity.
         var sut = CreateSut();
         var dup0 = new LiveQueueItem("dup", "같은 제목", "Notice");
         var middle = new LiveQueueItem("m", "중간", "Notice");
-        var dup1 = new LiveQueueItem("dup", "같은 제목", "Notice"); // dup0 와 값 동등, 다른 인스턴스
+        var dup1 = new LiveQueueItem("dup", "같은 제목", "Notice");
         sut.LoadQueue([dup0, middle, dup1]);
 
         // a117: a target means "before this row", also when the row comes from above.
         sut.MoveQueueItemRelativeTo(dup0, dup1);
 
-        // By value the target would be dup0 itself (index 0) and nothing would move; by reference dup0 lands before dup1.
         sut.Queue[0].Should().BeSameAs(middle);
         sut.Queue[1].Should().BeSameAs(dup0);
         sut.Queue[2].Should().BeSameAs(dup1);
