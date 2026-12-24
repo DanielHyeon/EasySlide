@@ -956,6 +956,7 @@ public class MainMenuBarTests
         var captionIndex = onPreviewKeyDown.IndexOf("if (CaptionTabKey(e))", StringComparison.Ordinal);
         captionIndex.Should().BeGreaterThanOrEqualTo(0);
         captionIndex.Should().BeLessThan(onPreviewKeyDown.IndexOf("MainCommandIds.EndShow", StringComparison.Ordinal));
+        onPreviewKeyDown.Should().Contain("!KeepsItsEscape(Keyboard.FocusedElement) && _shortcuts.TryInvoke(MainCommandIds.EndShow)", "a116: Esc typed in a text box does not end the show");
         captionIndex.Should().BeLessThan(onPreviewKeyDown.IndexOf("IsShowArrow(e.Key)", StringComparison.Ordinal));
         onPreviewKeyDown.Should().Contain("if (!CaptionTabKey(e) && IsShowArrow(e.Key))", "an arrow's release in the tab does not turn the show");
         // The tab strip and the caption tab are over the output (live) column: the caption follows the output screen, and

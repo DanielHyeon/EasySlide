@@ -106,7 +106,8 @@ public partial class App : Application
         services.AddSingleton<CameraOwnership>();
         services.AddSingleton(sp => new AttachableMediaPlaybackBackend(() => new OutputMonitorMediaPlayer(
             sp.GetRequiredService<MediaPlaybackService>(), sp.GetRequiredService<IWindowPlacementService>(),
-            sp.GetRequiredService<ShortcutRegistry>(), sp.GetRequiredService<IPowerPointSlideShowControl>())));
+            sp.GetRequiredService<ShortcutRegistry>(), sp.GetRequiredService<IPowerPointSlideShowControl>()),
+            () => WpfMediaElementPlaybackBackend.CreateSoundOnly(sp.GetRequiredService<MediaPlaybackService>())));
         services.AddSingleton<IMediaPlaybackBackend>(sp => sp.GetRequiredService<AttachableMediaPlaybackBackend>());
         services.AddSingleton(sp => new MediaPlaybackService(
             sp.GetRequiredService<IMediaPlaybackBackend>(),

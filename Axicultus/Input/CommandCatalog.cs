@@ -299,6 +299,18 @@ public sealed class CommandCatalog : ICommandCatalog
             "LiveCamera",
             isDangerous: false,
             new Shortcut(Key.C, ModifierKeys.Control | ModifierKeys.Shift, MainCommandIds.LiveCamera, IsGlobal: false, Text("LiveCamera"))),
+        Command(
+            MainCommandIds.SoundPlayPause,
+            Text("CategoryOutput"),
+            "SoundPlayPause",
+            isDangerous: false,
+            new Shortcut(Key.M, ModifierKeys.Control, MainCommandIds.SoundPlayPause, IsGlobal: false, Text("SoundPlayPause"))),
+        Command(
+            MainCommandIds.SoundStop,
+            Text("CategoryOutput"),
+            "SoundStop",
+            isDangerous: false,
+            new Shortcut(Key.M, ModifierKeys.Control | ModifierKeys.Shift, MainCommandIds.SoundStop, IsGlobal: false, Text("SoundStop"))),
     };
 
     public CommandCatalog()

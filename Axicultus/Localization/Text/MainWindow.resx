@@ -199,15 +199,16 @@
   <data name="All" xml:space="preserve"><value>All</value></data>
   <data name="Clear" xml:space="preserve"><value>Clear</value></data>
   <data name="Rewind" xml:space="preserve"><value>Rewind</value></data>
-  <data name="PlayPauseTip" xml:space="preserve"><value>Play/pause (Space)</value></data>
-  <data name="RestartTip" xml:space="preserve"><value>Play again from the start (Enter)</value></data>
-  <data name="StopTip" xml:space="preserve"><value>Stop (Esc or S)</value></data>
+  <data name="PlayPauseTip" xml:space="preserve"><value>Play/pause (music: Ctrl+M; video on screen, or music with no show: Space or Enter)</value></data>
+  <data name="RestartTip" xml:space="preserve"><value>Play again from the start</value></data>
+  <data name="StopTip" xml:space="preserve"><value>Stop (music: Ctrl+Shift+M; video on screen, or music with no show: Esc or S)</value></data>
   <data name="FastForward" xml:space="preserve"><value>Fast forward</value></data>
-  <data name="MuteTip" xml:space="preserve"><value>Toggle mute (M)</value></data>
+  <data name="MuteTip" xml:space="preserve"><value>Toggle mute (video on screen, or music with no show: M)</value></data>
   <data name="Mute" xml:space="preserve"><value>Mute</value></data>
   <data name="LoopTip" xml:space="preserve"><value>Toggle loop playback</value></data>
   <data name="Loop" xml:space="preserve"><value>Loop</value></data>
   <data name="MediaFolder" xml:space="preserve"><value>Media folder</value></data>
+  <data name="LiveCamera" xml:space="preserve"><value>Live camera</value></data>
   <data name="SessionNotes" xml:space="preserve"><value>Session notes</value></data>
   <data name="ItemPreviewTab" xml:space="preserve"><value>Preview</value></data>
   <data name="Set" xml:space="preserve"><value>Set</value></data>

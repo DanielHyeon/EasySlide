@@ -36,6 +36,9 @@ public partial class MainViewModelTests
 
         public bool HasOutputShow => Shown;
         public Task<int?> ReadOutputPositionAsync(string path) => Task.FromResult(Shown ? ActualSlide : null);
+        public Func<PowerPointOutputPosition?>? Poll { get; set; }
+        public Task<PowerPointOutputPosition?> PollOutputAsync(string path) => Task.FromResult(
+            Poll != null ? Poll() : Shown && ActualSlide is int slide ? new PowerPointOutputPosition(slide, 0, null) : null);
 
         public async Task StartAsync(PowerPointSlideShowRequest request, string outputMonitorName, CancellationToken cancellationToken = default)
         {

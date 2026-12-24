@@ -675,6 +675,12 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        // a116: a held Esc is one press (it closes a video, and does not end the show with its repeats); so is Ctrl+M.
+        if (e.IsRepeat && _shortcuts.ActsOncePerPress(e.Key, Keyboard.Modifiers))
+        {
+            e.Handled = true;
+            return;
+        }
         if (TryHandlePeekKey(e.Key, Keyboard.Modifiers))
         {
             e.Handled = true;
@@ -704,12 +710,14 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None && _shortcuts.TryInvoke(MainCommandIds.EndShow))
+        if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None
+            && !KeepsItsEscape(Keyboard.FocusedElement) && _shortcuts.TryInvoke(MainCommandIds.EndShow))
         {
             e.Handled = true;
             return;
         }
-        if (_viewModel.Media.IsOutputPlayerVisible && TryHandleMediaPlayerKey(e))
+        // 미디어 키(Space/Enter/S/M): a116, only for a video on the audience screen, or a sound file with no show. Else they stay ordinary keys.
+        if (TryHandleMediaPlayerKey(e))
         {
             e.Handled = true;
             return;
@@ -751,19 +759,13 @@ public partial class MainWindow : Window
             return;
         }
 
-        // 미디어 플레이어 전역키(레거시 Esc/Space/Enter/S/M) — 라이브로 미디어가 재생 가능할 때만 가로챈다.
-        // 미디어가 없으면 false 라서 Space=다음 항목 같은 평소 단축키가 그대로 동작한다(아래 _shortcuts 로 흘러감).
-        if (TryHandleMediaPlayerKey(e))
-        {
-            e.Handled = true;
-            return;
-        }
-
         // FrmMain focus safety: while the operator is typing in QuickFind, Bible lookup,
         // live message, or editable setting fields, global live shortcuts must not fire.
-        // The camera captions' keys (F6 and F2, unless the user gave them others) work while a caption is typed too.
+        // The camera captions' keys (F6 and F2, unless the user gave them others) work while a caption is typed too, and
+        // so do the sound file's (Ctrl+M, Ctrl+Shift+M).
         var pressed = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (IsTextInputFocused() && _shortcuts.IsCommandGesture(pressed, Keyboard.Modifiers, MainCommandIds.CaptionToggle, MainCommandIds.CaptionTab)
+        if (IsTextInputFocused() && _shortcuts.IsCommandGesture(pressed, Keyboard.Modifiers, MainCommandIds.CaptionToggle, MainCommandIds.CaptionTab,
+                MainCommandIds.SoundPlayPause, MainCommandIds.SoundStop)
             && _shortcuts.TryHandle(pressed, Keyboard.Modifiers))
         {
             e.Handled = true;
@@ -868,6 +870,8 @@ public partial class MainWindow : Window
 
     private bool TryExecutePreviewLyricsKey(Key key, ModifierKeys modifiers)
     {
+        // a116: a media row has no pages to turn. The media page's buttons put the keyboard here: Space stays the show's.
+        if (key == Key.Space && _viewModel.IsShowRunning && _viewModel.PreviewPanelItem?.Kind == LiveItemKinds.Media) return false;
         if (TryExecuteVerseJumpKey(key, modifiers, _viewModel.JumpToLyricsSectionCommand))
         {
             return true;
@@ -956,12 +960,7 @@ public partial class MainWindow : Window
     // not handle itself act on the live item, as they do with the focus in the output area of this window.
     private bool HandleOutputWindowKey(Key key, ModifierKeys modifiers)
     {
-        if (modifiers == ModifierKeys.None && _shortcuts.TryResolveMedia(
-            (System.Windows.Forms.Keys)KeyInterop.VirtualKeyFromKey(key), System.Windows.Forms.Keys.None, out var media))
-        {
-            media();
-            return true;
-        }
+        if (TryHandleMediaPlayerKey(key)) return true;
 
         if (AllowsFrmMainVerseKeyModifiers(modifiers))
         {
@@ -1230,29 +1229,14 @@ public partial class MainWindow : Window
         }
     }
 
-    // 미디어 키 처리: 우선순위·포커스·실행가능 판단은 순수 MediaPlayerKeyRouter 가 결정하고, View 는 상황만 모아 넘긴다.
-    // 버튼에 포커스가 있으면 Space/Enter 는 그 버튼을 눌러야 하므로 가로채지 않는다(라우터가 처리).
-    private bool TryHandleMediaPlayerKey(KeyEventArgs e)
-    {
-        if (!_viewModel.CanRouteMediaShortcut) return false;
-        var media = _viewModel.Media;
-        var isButtonFocused = Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase;
+    // 미디어 키 처리: 판단은 MainViewModel.TryHandleMediaKey 가 하고, View 는 포커스 상황만 모아 넘긴다.
+    private bool TryHandleMediaPlayerKey(KeyEventArgs e) => TryHandleMediaPlayerKey(e.Key);
 
-        var action = MediaPlayerKeyRouter.Resolve(
-            e.Key,
-            Keyboard.Modifiers != ModifierKeys.None,
-            IsTextInputFocused(),
-            isButtonFocused,
-            candidate => media.CommandFor(candidate) is { } command && command.CanExecute(null));
-
-        if (action == MediaPlayerKeyAction.None)
-        {
-            return false;
-        }
-
-        media.CommandFor(action)!.Execute(null);
-        return true;
-    }
+    private bool TryHandleMediaPlayerKey(Key key) => _viewModel.TryHandleMediaKey(
+        key,
+        Keyboard.Modifiers != ModifierKeys.None,
+        IsTextInputFocused() || KeepsItsEscape(Keyboard.FocusedElement),
+        Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase);
 
     // 절 점프 키 처리: 수식 키 없음 + 텍스트 입력에 포커스 없음 + 매핑된 라벨이 현재 곡에 존재할 때만 점프.
     private bool TryHandleVerseJumpKey(KeyEventArgs e)
@@ -1371,6 +1355,15 @@ public partial class MainWindow : Window
     private static bool IsTextInputFocused()
         => Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase
             or System.Windows.Controls.ComboBox { IsEditable: true };
+
+    // a116: what is typed into, and an open menu or list, keep Esc and the media keys: Esc there must not end the show.
+    // A read-only text (the Bible passage) is typed into by nobody.
+    internal static bool KeepsItsEscape(IInputElement? focused)
+        => focused is System.Windows.Controls.Primitives.TextBoxBase { IsReadOnly: false }
+            or System.Windows.Controls.ComboBox { IsEditable: true }
+            or System.Windows.Controls.ComboBoxItem
+            or System.Windows.Controls.MenuItem
+            or System.Windows.Controls.Primitives.MenuBase;
 
     // a086: the six source tabs share the strip's width, as FrmMain's (FitSourceTabs; operator 2026-12-13: too narrow to hit).
     // A strip too narrow for the longest name: each tab its name's width again, in rows (a044).

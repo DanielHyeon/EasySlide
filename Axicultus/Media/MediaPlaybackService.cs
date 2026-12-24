@@ -241,7 +241,7 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
 
     public void Play()
     {
-        if (!HasLoadedMedia)
+        if (!HasLoadedMedia || !_backend.CanPlay)
         {
             return;
         }

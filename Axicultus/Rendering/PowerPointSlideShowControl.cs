@@ -18,7 +18,11 @@ public sealed record PowerPointSlideShowRequest(
     int SlideNumber,
     PowerPointSlideShowTarget Target);
 
-public sealed record PowerPointOutputPosition(int Slide, int Count, OfficeLib.SlideImageManifest.SourceVersion? SourceVersion);
+public sealed record PowerPointOutputPosition(int Slide, int Count, OfficeLib.SlideImageManifest.SourceVersion? SourceVersion)
+{
+    /// <summary>a116: the show's window is gone (ended in PowerPoint itself), other than null: not known just now.</summary>
+    internal static readonly PowerPointOutputPosition ShowGone = new(0, 0, null);
+}
 
 public interface IPowerPointSlideShowControl
 {

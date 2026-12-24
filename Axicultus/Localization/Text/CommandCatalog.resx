@@ -96,4 +96,8 @@
   <data name="LiveSendPreviousDescription" xml:space="preserve"><value>Sends the worship-order item before the live one. Nothing happens on the first item.</value></data>
   <data name="LiveCamera" xml:space="preserve"><value>Live camera on/off</value></data>
   <data name="LiveCameraDescription" xml:space="preserve"><value>Shows the live camera on the output screen, or the current item again.</value></data>
+  <data name="SoundPlayPause" xml:space="preserve"><value>Music play/pause</value></data>
+  <data name="SoundPlayPauseDescription" xml:space="preserve"><value>Pauses the sound file, or plays it on. It does nothing to a video.</value></data>
+  <data name="SoundStop" xml:space="preserve"><value>Music stop</value></data>
+  <data name="SoundStopDescription" xml:space="preserve"><value>Stops the sound file. The show goes on.</value></data>
 </root>

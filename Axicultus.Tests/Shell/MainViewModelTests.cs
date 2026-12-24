@@ -9401,6 +9401,47 @@ public partial class MainViewModelTests
     }
 
     [Fact]
+    public void PlaySelectedWorshipMediaOnOutputCommand_SoundFile_OpensNoAudienceWindow_AndHoldsTheMark()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var mediaFile = Path.Combine(folder.Root, "carol.mp3");
+        File.WriteAllText(mediaFile, "test media placeholder");
+        var output = new OutputWindowService();
+        var sut = CreateSut(output: output, seedSampleQueue: false);
+        sut.LoadQueue([new LiveQueueItem($"media:{mediaFile}", "carol", LiveItemKinds.Media) { ContentPath = mediaFile }]);
+
+        sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
+
+        sut.Media.PlayerDisplay.Should().NotBeNull("it goes to the player (whose window stays hidden), so the rules of output media hold");
+        sut.Media.IsOutputPlayerOverSlides.Should().BeFalse("a sound file covers no slide show");
+        output.Current.IsOpen.Should().BeFalse();
+        sut.Media.Source.Should().Be(mediaFile);
+        sut.Media.State.Should().Be(MediaPlaybackState.Playing);
+        sut.AudienceOutputOn.Should().BeTrue("the audience hears it: the preparation server must change no file meanwhile");
+        sut.Media.StopCommand.Execute(null);
+        sut.AudienceOutputOn.Should().BeFalse();
+    }
+
+    [Fact]
+    public void PlayOutputMediaCommand_SoundFile_OpensNoAudienceWindow()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var mediaFile = Path.Combine(folder.Root, "carol.mp3");
+        File.WriteAllText(mediaFile, "test media placeholder");
+        var output = new OutputWindowService();
+        var sut = CreateSut(output: output, seedSampleQueue: false);
+        var item = new LiveQueueItem($"media:{mediaFile}", "carol", LiveItemKinds.Media) { ContentPath = mediaFile };
+        sut.LoadQueue([item]);
+        sut.OutputItem = item;
+
+        sut.PlayOutputMediaCommand.Execute(null);
+
+        output.Current.IsOpen.Should().BeFalse("an audience window opened for a sound file would be empty");
+        sut.Media.Source.Should().Be(mediaFile);
+        sut.Media.State.Should().Be(MediaPlaybackState.Playing);
+    }
+
+    [Fact]
     public void PlaySelectedWorshipMediaOnOutputCommand_MediaItem_PresentsIndependentlyOfTheSlideWindow()
     {
         using var folder = TempSettingsFolder.Create();
@@ -9488,7 +9529,7 @@ public partial class MainViewModelTests
         // Browsing the clip can prepare it again while the deck is still live.
         sut.SelectedItem = clip;
         sut.Media.Load(new MediaPlaybackRequest(file, MediaSourceKind.File, TimeSpan.FromMinutes(1), "Video"));
-        sut.CanRouteMediaShortcut.Should().BeFalse();
+        sut.IsVideoOnScreen.Should().BeFalse();
         queuedMediaSpace!();
         keys.TryResolveMedia(System.Windows.Forms.Keys.Space, 0, out _).Should().BeFalse();
         sut.Media.State.Should().Be(MediaPlaybackState.Ready);
@@ -9565,7 +9606,8 @@ public partial class MainViewModelTests
         output.Current.Should().Be(before);
         sut.Media.PlayerDisplay.Should().Be(before.Display);
         await sut.CloseOutputCommand.ExecuteAsync(null);
-        sut.Media.State.Should().Be(MediaPlaybackState.Empty);
+        sut.Media.PlayerDisplay.Should().BeNull();
+        sut.Media.State.Should().Be(MediaPlaybackState.Ready, "the selected row can be played again");
     }
 
     [Fact]
@@ -9581,7 +9623,8 @@ public partial class MainViewModelTests
         sut.Media.IsOutputPlayerVisible.Should().BeTrue();
 
         sut.SelectedOutputDisplay = new OutputDisplay("new", "Projector", 2000, 0, 1920, 1080, 1.0);
-        sut.Media.State.Should().Be(MediaPlaybackState.Empty);
+        sut.Media.PlayerDisplay.Should().BeNull();
+        sut.Media.State.Should().Be(MediaPlaybackState.Ready, "the selected row can be played again");
     }
 
     [Fact]
@@ -14106,12 +14149,13 @@ public partial class MainViewModelTests
         ISearchUsageService? searchUsageService = null,
         WorshipSessionNotesService? sessionNotes = null,
         BibleViewModel? bible = null,
-        Axicultus.Licensing.LicenceSession? licence = null)
+        Axicultus.Licensing.LicenceSession? licence = null,
+        MediaPlaybackService? playback = null)
     {
         output ??= new OutputWindowService();
         var session = liveSession ?? new LiveSessionService();
         var telemetry = new InMemoryCommandTelemetry();
-        var media = new MediaPlaybackViewModel(new MediaPlaybackService());
+        var media = new MediaPlaybackViewModel(playback ?? new MediaPlaybackService());
         powerPoint ??= new PowerPointPreviewViewModel(new StubPowerPointRenderService());
         outputPowerPoint ??= new PowerPointPreviewViewModel(new StubPowerPointRenderService());
         var resolvedSettings = settings ?? TempSettingsFolder.CreateDetachedSettings();

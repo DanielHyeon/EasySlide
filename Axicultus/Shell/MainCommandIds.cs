@@ -13,7 +13,9 @@ public static class MainCommandIds
     public const string LivePreviewToOutput = "Live.PreviewToOutput";
     // 레거시 글로벌 F7 — PreviewItem 을 OutputItem 으로 복사하고 Black 화면을 해제한다.
     public const string LivePreviewToOutputClearBlack = "Live.PreviewToOutputClearBlack";
+    // Esc: a video on screen, then the show, then a sound file (a116). ShowOff: the show only (F12 in the audience window).
     internal const string EndShow = "Live.EndShow";
+    internal const string ShowOff = "Live.ShowOff";
     internal const string OutputSpace = "Live.OutputSpace";
     public const string LiveStop = "Live.Stop";
     public const string LiveNext = "Live.Next";
@@ -33,6 +35,9 @@ public static class MainCommandIds
     public const string CaptionTab = "Caption.Tab";
     // a069: the live camera on the output (Output menu), Ctrl+Shift+C as in Axicultuss.
     public const string LiveCamera = "Live.Camera";
+    // a116: the sound file's own keys, in every state: Ctrl+M and Ctrl+Shift+M, as in Axicultuss.
+    public const string SoundPlayPause = "Sound.PlayPause";
+    public const string SoundStop = "Sound.Stop";
 
     // 창 런처(§7.4 — 명령 팔레트로 분리창을 흡수). 실행은 View(MainWindow)가 레지스트리에 등록.
     public const string WindowLibrary = "Window.Library";

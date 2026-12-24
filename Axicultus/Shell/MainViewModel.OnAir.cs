@@ -1,4 +1,5 @@
 using Axicultus.Module;
+using Axicultus.Wpf.Media;
 
 namespace Axicultus.Wpf.Shell;
 
@@ -26,10 +27,11 @@ public sealed partial class MainViewModel
     /// <summary>
     /// Audience output now: the output window (open with or without a show: the live camera plays in it), a running show,
     /// file media on the output monitor's own player, a PowerPoint slide show that may still be up after a failed stop,
-    /// the caption key screen.
+    /// the caption key screen, a sound file that plays with no window (a116: the audience hears it).
     /// </summary>
     internal bool AudienceOutputOn =>
-        _output.Current.IsOpen || IsShowRunning || Media.IsOutputPlayerVisible || _nativeShowMayExist || _keyScreenShown;
+        _output.Current.IsOpen || IsShowRunning || Media.IsOutputPlayerVisible || _nativeShowMayExist || _keyScreenShown
+        || Media is { MediaType: "Audio", State: MediaPlaybackState.Playing or MediaPlaybackState.Paused };
 
     /// <summary>Whether this app holds the mark now (tests).</summary>
     internal bool OnAirMarkHeld => _onAirMark?.Held == true;
