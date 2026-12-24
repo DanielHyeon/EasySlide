@@ -258,8 +258,19 @@ public sealed class WorshipListDropTests : IDisposable
         Call(form, "WorshipList_DragOver", list, e);
         Call(form, "WorshipList_DragOver", list, Event(form, list, Files("x.zip"), 5));
         Assert.False(timer.Enabled);
-        Assert.Contains("worshipListDragTimer.Tick += (_, _) => Guard(\"show the place of the drag\", ShowWorshipListDragPlace);",
-            File.ReadAllText(Path.Combine(CompactScaleTests.RepoRoot(), "Axicultuss", "Forms", "FrmMain.cs")));
+        string source = File.ReadAllText(Path.Combine(CompactScaleTests.RepoRoot(), "Axicultuss", "Forms", "FrmMain.cs"));
+        Assert.Contains("worshipListDragTimer.Tick += (_, _) => Guard(\"show the place of the drag\", ShowWorshipListDragPlace);", source);
+        Assert.Contains("Disposed += (_, _) => worshipListDragTimer.Dispose();", source);
+    });
+
+    // The dragged data fails at the drop: the list does not go on scrolling by itself.
+    [Fact]
+    public void ADropThatFailsEndsTheTimer() => MonitorPresentationTests.RunOnSta(() =>
+    {
+        var (form, list, e) = AtTheEdge("SongsList");
+        OverAfter(0, form, list, e);
+        Assert.ThrowsAny<Exception>(() => Call(form, "WorshipList_DragDrop", list, Event(form, list, Files(), 5)));
+        Assert.False(Get<Timer>(form, "worshipListDragTimer").Enabled);
     });
 
     // Ten rows, four are seen; C is selected, the pointer is in the upper half of D.

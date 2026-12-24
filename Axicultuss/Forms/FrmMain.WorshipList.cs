@@ -1652,10 +1652,10 @@ public partial class FrmMain
 
     private void WorshipList_DragDrop(object sender, DragEventArgs e)
     {
+        EndWorshipListDragWait(); // first: reading the dragged data can fail
         // The place comes from the drop point, never from the gap DragOver marked last: DragOver may not
         // have run at all (a click the list control took for the start of a drag) or may be stale.
         int dropAt = WorshipListDropPlace(e);
-        EndWorshipListDragWait();
         WorshipListInsertAt = -1;
         string dragType = DragDropItemType(e);
         // Asked once for every source, and only when the drop would change something (not for a click taken for a drag).

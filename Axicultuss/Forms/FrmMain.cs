@@ -67,6 +67,7 @@ public partial class FrmMain : Form
             action => TryPostGlobalInput(() => RunMediaKey(action)));
         WireMediaKeys();
         worshipListDragTimer.Tick += (_, _) => Guard("show the place of the drag", ShowWorshipListDragPlace);
+        Disposed += (_, _) => worshipListDragTimer.Dispose();
 
         Init();
         frmMain = this;
