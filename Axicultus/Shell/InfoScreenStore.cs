@@ -332,6 +332,41 @@ public sealed class InfoScreenStore : IInfoScreenStore
         }
     }
 
+    /// <summary>a120: the text of an .esi file as it is stored (verse marks too); null when it is not an info screen
+    /// document that can be written back (missing, unreadable, or the headed text of version 3.2).</summary>
+    internal static string? ReadLegacyContents(string path)
+        => LoadLegacyItem(path)?.Contents.Value.Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    /// <summary>The file with other text; its titles, format, picture and settings stay. Null when it cannot be written
+    /// back, or when it has chords: they are stored by line and place, and only Axicultuss' editor moves them.</summary>
+    internal static byte[]? WithLegacyContents(string path, string text)
+    {
+        if (LoadLegacyItem(path) is not { } item || ReadElement(item.Contents.Parent!, "Notations").Length > 0) return null;
+        item.Contents.Value = text;
+        using var bytes = new MemoryStream();
+        // As Gf.SaveXMLInfoScreen: UTF-8 with its mark, CR LF.
+        using (var writer = System.Xml.XmlWriter.Create(bytes, new() { Encoding = System.Text.Encoding.UTF8, NewLineChars = "\r\n" }))
+            item.Document.Save(writer);
+        return bytes.ToArray();
+    }
+
+    private static (XDocument Document, XElement Contents)? LoadLegacyItem(string path)
+    {
+        try
+        {
+            var document = XDocument.Load(path, LoadOptions.PreserveWhitespace);
+            return FindLegacyItem(document)?.Elements().FirstOrDefault(element =>
+                string.Equals(element.Name.LocalName, "Contents", StringComparison.OrdinalIgnoreCase)) is { } contents ? (document, contents) : null;
+        }
+        catch (Exception ex) when (ex is System.Xml.XmlException || IsRecoverableFileException(ex))
+        {
+            return null;
+        }
+    }
+
+    private static XElement? FindLegacyItem(XDocument document)
+        => document.Descendants().FirstOrDefault(element => string.Equals(element.Name.LocalName, "Item", StringComparison.OrdinalIgnoreCase));
+
     private static InfoScreenDto ParseLegacy(string fileContents)
     {
         var item = TryReadLegacyItem(fileContents);
@@ -350,10 +385,7 @@ public sealed class InfoScreenStore : IInfoScreenStore
     {
         try
         {
-            var document = XDocument.Parse(text, LoadOptions.PreserveWhitespace);
-            var item = document.Descendants().FirstOrDefault(element =>
-                string.Equals(element.Name.LocalName, "Item", StringComparison.OrdinalIgnoreCase));
-            return item;
+            return FindLegacyItem(XDocument.Parse(text, LoadOptions.PreserveWhitespace));
         }
         catch (System.Xml.XmlException)
         {

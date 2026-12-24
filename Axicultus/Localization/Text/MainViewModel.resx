@@ -483,4 +483,7 @@
   <data name="TextFileNotSaved" xml:space="preserve"><value>Not saved to {0}. {1}</value></data>
   <data name="TextFileNotReadable" xml:space="preserve"><value>The file is missing or cannot be read.</value></data>
   <data name="TextFileChangedElsewhere" xml:space="preserve"><value>The file was changed after this editor opened. Copy your text, close the editor and open it again.</value></data>
+  <data name="ItemHasNoEditor" xml:space="preserve"><value>This app has no editor for '{0}'.</value></data>
+  <data name="PassageNotInVersion" xml:space="preserve"><value>{0} does not have this passage. The item was not changed.</value></data>
+  <data name="InfoScreenHasChords" xml:space="preserve"><value>This info screen has chords, or its file cannot be written back. Edit it in Axicultuss.</value></data>
 </root>

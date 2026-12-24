@@ -1886,7 +1886,13 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (viewModel.SelectedItem is { Kind: LiveItemKinds.Bible or LiveItemKinds.Notice } item)
+        if (viewModel.SelectedItem is { Kind: LiveItemKinds.Bible } passage)
+        {
+            await OpenSelectedWorshipPassageEditorAsync(viewModel, passage).ConfigureAwait(true);
+            return;
+        }
+
+        if (viewModel.SelectedItem is { } item && MainViewModel.HasOwnText(item))
         {
             OpenSelectedWorshipTextItemEditor(viewModel, item);
             return;
@@ -1898,7 +1904,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        viewModel.StatusText = UiText.Get("MainWindow", "SelectWorshipItemToEdit");
+        viewModel.StatusText = viewModel.SelectedItem is { } other ? UiText.Format("MainViewModel", "ItemHasNoEditor", other.Title)
+            : UiText.Get("MainWindow", "SelectWorshipItemToEdit");
     }
 
     private async Task OpenSelectedWorshipSongEditorAsync(MainViewModel viewModel)
@@ -1993,6 +2000,18 @@ public partial class MainWindow : Window
         {
             viewModel.Library.SelectSongById(savedSongId);
         }
+    }
+
+    private async Task OpenSelectedWorshipPassageEditorAsync(MainViewModel viewModel, LiveQueueItem passage)
+    {
+        if (viewModel.RefuseListEdit()) return;
+        await EnsureBibleLoadedOnceAsync().ConfigureAwait(true);
+        var (region1, region2) = viewModel.SelectedBibleVersions();
+        new WorshipPassageEditorWindow(passage.Title, viewModel.Bible.Versions, region1, region2,
+            save: (first, second) => viewModel.ChangeSelectedBibleVersions(first, second) ? null : viewModel.StatusText)
+        {
+            Owner = this,
+        }.ShowDialog();
     }
 
     private void OpenSelectedWorshipTextItemEditor(MainViewModel viewModel, LiveQueueItem item)

@@ -138,23 +138,6 @@ public partial class MainViewModelTests
         sut.Session.Current.CurrentItemBodyText.Should().Be("새 글");
     }
 
-    [Theory]
-    [InlineData(".docx")]
-    [InlineData(".esi")]
-    public async Task ARowOfAnotherFileIsNeverWrittenAsText(string extension)
-    {
-        using var folder = TempSettingsFolder.Create();
-        var file = Path.Combine(folder.Root, "row" + extension);
-        await File.WriteAllTextAsync(file, "as it was");
-        using var sut = CreateSut(seedSampleQueue: false);
-        sut.LoadQueue([new LiveQueueItem("esw:X:" + file, "row", LiveItemKinds.Notice) { ContentPath = file, Lyrics = "old" }]);
-        sut.SelectedItem = sut.Queue[0];
-
-        sut.UpdateSelectedTextQueueItem("row", "new").Should().BeTrue();
-
-        (await File.ReadAllTextAsync(file)).Should().Be("as it was");
-    }
-
     [Fact]
     public async Task TextFileRow_EditedFormatIsThereAfterARestart()
     {
