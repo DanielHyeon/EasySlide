@@ -27,6 +27,7 @@ public partial class FrmMain
 {
     // (PreviewPaneShown, the stage 1 column's state, is no longer read; its value is left as it was.)
     private const string Reg_ItemSettingsShown = "ItemSettingsPanelShown";
+    private const string Reg_ItemSettingsWidth = "ItemSettingsPanelWidth"; // DIP; 0: never dragged (a118)
     private const string PointLeftGlyph = "«", PointRightGlyph = "»", PinGlyph = "•"; // when an icon cannot be drawn
 
     private Panel _settingsPanel, _settingsHeader, _settingsTabs, _settingsRail, _settingsRailLive, _settingsRailTitle;
@@ -60,8 +61,16 @@ public partial class FrmMain
     private int RailButtonWidth => RailWidth - LogicalToDeviceUnits(RailStripe) - 1; // (between the band and the line at the right)
     private int SettingsWidth => Math.Max(LogicalToDeviceUnits(300), IndgroupBox1.Width + SystemInformation.VerticalScrollBarWidth + LogicalToDeviceUnits(16));
     // The width taken left of the output column (SizeMainColumns): the pinned panel or its rail. An open peek
-    // takes none (it lies over the live area).
-    private int LiveViewSideWidth => ItemSettingsShown ? _settingsPanel?.Width ?? 0 : _settingsRail?.Width ?? 0;
+    // takes none (it lies over the live area). Open: its least width (a118), not the one dragged to: the window's MinimumSize
+    // only ever goes up.
+    private int LiveViewSideWidth => ItemSettingsShown ? SettingsWidth + _settingsGrip.Width : _settingsRail.Width;
+
+    private Splitter _settingsGrip; // the open panel's right edge (a118)
+    private int _settingsWanted; // the width the operator dragged the panel to, in pixels; 0: never dragged
+
+    private int LiveColumnLeast => splitContainer2.SplitterWidth + Math.Max(CaptionColumnMinimumWidth, HeaderMinimumWidth(panel10)); // (as ApplyHeaderMinimumWidths)
+    // From the live side's width only, never the panel's own: that is what this works out.
+    private int SettingsShownWidth => ItemSettingsWidth.Shown(_settingsWanted, SettingsWidth, splitContainerMain.Panel2.ClientSize.Width - _settingsGrip.Width - LiveColumnLeast);
 
     private Color LiveMarkColour => IsModernUiActive ? ModernUiPalette.LiveAccent : SystemColors.Highlight;
     private Color LiveTextColour => IsModernUiActive ? ModernUiPalette.LiveAccentText : SystemColors.ControlText;
@@ -173,8 +182,53 @@ public partial class FrmMain
         panelPreviewTop.Dock = DockStyle.Fill;
         _settingsPanel.Controls.AddRange([panelPreviewTop, _settingsTabs, _liveBadge, _settingsHeader]);
         splitContainerMain.Panel2.Controls.Add(_settingsPanel);
+        BuildSettingsGrip();
         // (Tab goes as the columns stand: the worship list, this panel, the live column)
         (_settingsPanel.TabIndex, splitContainer2.TabIndex) = (0, 1);
+    }
+
+    // a118: the open panel's right edge, dragged to widen it. A line while dragging, the width on release: every new width
+    // makes all of a PowerPoint item's thumbnails again.
+    private void BuildSettingsGrip()
+    {
+        _settingsWanted = LogicalToDeviceUnits(RegUtil.GetRegValue("settings", Reg_ItemSettingsWidth, 0));
+        _settingsGrip = new Splitter { Name = "itemSettingsGrip", Dock = DockStyle.Left, Width = LogicalToDeviceUnits(4), AccessibleRole = AccessibleRole.Grip };
+        SetTip(_settingsGrip, "ItemSettingsGripTip");
+        HookSettingsGrip();
+        splitContainerMain.Panel2.Controls.Add(_settingsGrip);
+        splitContainerMain.Panel2.Resize += (_, _) => Guard("fit the item settings panel", FitSettingsPanel);
+    }
+
+    private void HookSettingsGrip()
+    {
+        _settingsGrip.SplitterMoved += (_, _) =>
+        {
+            // (raised for a press without a drag too: the width wanted stays, though a narrow window shows less of it)
+            if (_settingsPanel.Width != SettingsShownWidth) _settingsWanted = _settingsPanel.Width;
+        };
+        _settingsGrip.DoubleClick += (_, _) => Guard("the item settings panel's default width", () =>
+        {
+            _settingsWanted = 0;
+            FitSettingsPanel();
+        });
+    }
+
+    // The open panel at the width wanted, as far as the live column leaves room for it.
+    private void FitSettingsPanel()
+    {
+        if (!ItemSettingsShown || WindowState == FormWindowState.Minimized) return;
+        _settingsGrip.MinSize = SettingsWidth;
+        _settingsGrip.MinExtra = Math.Max(0, LiveColumnLeast - _settingsRail.Width); // (Splitter counts the hidden rail as taken)
+        _settingsPanel.Width = SettingsShownWidth;
+    }
+
+    // Docked from the back: the rail, the panel, its grip, then the live column that fills the rest. Set again each time they
+    // show (as KeepNextStripOrder).
+    private void KeepSettingsOrder()
+    {
+        var area = splitContainerMain.Panel2;
+        foreach (Control part in new Control[] { _settingsGrip, _settingsPanel, _settingsRail })
+            area.Controls.SetChildIndex(part, area.Controls.Count - 1);
     }
 
     // A pinned panel: a line on its edge to the live area. A peek: a frame all round (it lies over the live area).
@@ -256,7 +310,9 @@ public partial class FrmMain
         if (shown) _settingsPanel.Visible = true;
         _settingsRail.Visible = !shown;
         PlaceNextStrip(); // (while both places are visible: a hidden panel gives the keyboard away)
-        _settingsPanel.Visible = shown;
+        _settingsPanel.Visible = _settingsGrip.Visible = shown;
+        KeepSettingsOrder();
+        FitSettingsPanel();
         splitContainerMain.Panel2.ResumeLayout(true);
         if (Menu_ItemSettingsPanel != null) Menu_ItemSettingsPanel.Checked = shown;
         if (!Visible) return; // (at the start ApplyModernUi does it, after the saved splitters)
@@ -354,6 +410,7 @@ public partial class FrmMain
     private void SaveLiveViewState()
     {
         RegUtil.SaveRegValue("settings", Reg_ItemSettingsShown, ItemSettingsShown ? 1 : 0);
+        RegUtil.SaveRegValue("settings", Reg_ItemSettingsWidth, (int)Math.Round(_settingsWanted * 96.0 / DeviceDpi));
         RegUtil.SaveRegValue("settings", Reg_NextSlideRows, _nextSlideRows);
         RegUtil.SaveRegValue("settings", Reg_SlidesRowShown, _slidesRowOn ? 1 : 0);
         RegUtil.SaveRegValue("settings", Reg_LivePictureShown, LivePictureShown ? 1 : 0);
