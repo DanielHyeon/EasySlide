@@ -155,10 +155,22 @@ public sealed class LicenceSourceTests
     // A template is a new file: saving one changes no list, in every state.
     [Theory]
     [InlineData("Shell/ManageWorshipListsWindow.xaml.cs", "SaveAsTemplate_Click")]
-    [InlineData("MainWindow.OperatorMenus.cs", "SaveSessionTemplate_Click")]
-    [InlineData("MainWindow.xaml.cs", "SavePreviewItemTemplate_Click")]
     [InlineData("Shell/MainViewModel.cs", "SaveWorshipListAsTemplateAsync")]
     public void SavingATemplateAsksNothing(string file, string method) => Method(file, method).Should().NotContain("Refus").And.NotContain("Licence");
+
+    // Of the two saves with a file dialog only the name is judged, after the dialog that gives it and before the write: it
+    // could be a service order.
+    [Theory]
+    [InlineData("MainWindow.OperatorMenus.cs", "SaveSessionTemplate_Click")]
+    [InlineData("MainWindow.xaml.cs", "SavePreviewItemTemplate_Click")]
+    public void SavingATemplateJudgesOnlyTheNameFromTheDialog(string file, string method)
+    {
+        string text = Method(file, method);
+        var judged = Regex.Match(text, @"if \(dialog\.ShowDialog\(this\) != true \|\| _?viewModel\.RefuseTemplateFile\(dialog\.FileName\)\)\s*(\{\s*)?return;");
+        judged.Success.Should().BeTrue();
+        judged.Index.Should().BeLessThan(text.IndexOf("SaveFormatData(dialog.FileName,", StringComparison.Ordinal));
+        text.Remove(judged.Index, judged.Length).Should().NotContain("Refus").And.NotContain("Licence").And.NotContain("ShowDialog");
+    }
 
     [Fact]
     public void TheWindowsThatAddOrSendGiveTheReason()
@@ -181,7 +193,7 @@ public sealed class LicenceSourceTests
             .And.BeGreaterThan(At("LegacyUiLauncher.CreateDefault()")).And.BeLessThan(At("WpfProfileUpgrade.TryImport("));
         code[..check].TrimEnd().Should().EndWith("if (!startup.UseDemo)\r\n        {".ReplaceLineEndings(code.Contains("\r\n") ? "\r\n" : "\n"));
         At("_ = Licence.StartAsync();").Should().BeGreaterThan(check);
-        At("FollowLicence(Services.GetRequiredService<LicenceSession>(), shell, Services.GetRequiredService<Captions.CaptionSession>(), Dispatcher);").Should().BeLessThan(At("window.Show();"));
+        At("FollowLicence(Services.GetRequiredService<LicenceSession>(), shell, Dispatcher);").Should().BeLessThan(At("window.Show();"));
         At("Licence?.Dispose();").Should().BeGreaterThan(At("void OnExit("));
         // Nobody else names the real folder or the built-in server.
         foreach (string name in new[] { "LicenceStateDirectory", "LicenceCheckOptions.BuiltIn", "HardwareRead" })
@@ -189,6 +201,10 @@ public sealed class LicenceSourceTests
                 .Where(file => !file.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) && File.ReadAllText(file).Contains(name))
                 .Select(Path.GetFileName).Should().Equal(["App.xaml.cs"], name);
     }
+
+    // The start makes no caption session (LicenceAppTests has the same for what the start calls): it is made when it is first needed.
+    [Fact]
+    public void TheStartMakesNoCaptionSession() => Method("App.xaml.cs", "OpenShell").Should().Contain("FollowLicence(").And.NotContain("CaptionSession");
 
     // ---- the banner ----
 

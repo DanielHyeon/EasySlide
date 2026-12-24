@@ -92,7 +92,8 @@ public partial class App : Application
         services.AddSingleton(sp => new Captions.CaptionSession(Captions.LiveSessionCaptions.ForCaptions(sp.GetRequiredService<ILiveSessionService>()),
             Captions.LiveSessionCaptions.ForCaptions(sp.GetService<IPowerPointSlideShowControl>()), Path.Combine(profileDirectory, "caption-style.json"))
         {
-            MayShow = () => sp.GetRequiredService<LicenceSession>().Gate.Allows(LicenceAction.SendOutsideOrder), // (the reason: FollowLicence)
+            MayShow = () => sp.GetRequiredService<LicenceSession>().Gate.Allows(LicenceAction.SendOutsideOrder),
+            Refusal = () => RefuseCaption(sp.GetRequiredService<LicenceSession>()),
         });
         services.AddSingleton<Captions.CaptionBroadcastServer>();
         services.AddSingleton(_ => new Captions.ObsOperator(
@@ -316,7 +317,7 @@ public partial class App : Application
         if (window.DataContext is Shell.MainViewModel shell)
         {
             OperationalErrorLog.Default.ReportDuringShow = shell.ReportErrorDuringShow;
-            FollowLicence(Services.GetRequiredService<LicenceSession>(), shell, Services.GetRequiredService<Captions.CaptionSession>(), Dispatcher);
+            FollowLicence(Services.GetRequiredService<LicenceSession>(), shell, Dispatcher);
         }
         window.Show();
 
@@ -334,11 +335,17 @@ public partial class App : Application
         }
     }
 
+    // The shell that follows a session. Not from the container: it makes a new MainViewModel for each request.
+    private static (LicenceSession Licence, Shell.MainViewModel Shell)? _follower;
+
+    // A caption refused by the console's own buttons is told there and, like every refusal, at the place of the banner.
+    private static string? RefuseCaption(LicenceSession licence)
+        => _follower is { } follower && follower.Licence == licence && follower.Shell.RefuseOutsideSend() ? follower.Shell.LicenceRefusalText : null;
+
     /// <summary>The shell shows each answer of the licence check, which comes on any thread.</summary>
-    internal static void FollowLicence(LicenceSession licence, Shell.MainViewModel shell, Captions.CaptionSession captions, Dispatcher dispatcher)
+    internal static void FollowLicence(LicenceSession licence, Shell.MainViewModel shell, Dispatcher dispatcher)
     {
-        // A caption refused by the console's own buttons is told there and, like every refusal, at the place of the banner.
-        captions.Refusal = () => shell.RefuseOutsideSend() ? shell.LicenceRefusalText : null;
+        _follower = (licence, shell); // (the caption session is not made for this: it is made when it is first needed)
         licence.Changed += () => dispatcher.BeginInvoke(shell.ApplyLicence);
         shell.ApplyLicence(); // (an answer that came before the window)
     }

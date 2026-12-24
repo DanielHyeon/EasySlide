@@ -3948,7 +3948,7 @@ public partial class MainWindow : Window
             DefaultExt = ".est",
         };
 
-        if (dialog.ShowDialog(this) != true)
+        if (dialog.ShowDialog(this) != true || viewModel.RefuseTemplateFile(dialog.FileName))
         {
             return;
         }

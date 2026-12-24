@@ -49,6 +49,43 @@ public partial class MainViewModelTests
         .. sut.Queue, .. more.Select(value => value ?? ""),
     ];
 
+    // ---- a template's file ----
+
+    // The name comes from a file dialog, so it can be a service order: the template would take its place.
+    [Theory]
+    [InlineData(Grace, "x.json", false)]
+    [InlineData(Grace, "x.esw", false)]
+    [InlineData(Grace, "x.est.json", false)]
+    [InlineData(Grace, "x", false)]
+    [InlineData(Grace, "x.est", true)]
+    [InlineData(Grace, "x.EST", true)]
+    [InlineData(Locked, "x.json", false)]
+    [InlineData(Locked, "x.est", true)]
+    [InlineData(Off, "x.json", true)]
+    [InlineData(Valid, "x.json", true)]
+    public void ATemplateReplacesNoServiceOrderWhileEditsAreRefused(LicenceGateKind kind, string name, bool saved)
+    {
+        using var folder = TempSettingsFolder.Create();
+        string path = Path.Combine(folder.Root, name);
+        File.WriteAllText(path, "the service order");
+        using var sut = CreateSut(seedSampleQueue: false, licence: LicenceOf(kind));
+
+        if (!sut.RefuseTemplateFile(path)) IndividualFormatTemplateFile.SaveFormatData(path, "29=1>"); // (as the two saves do)
+
+        (File.ReadAllText(path) != "the service order").Should().Be(saved);
+        sut.LicenceRefusalText.Should().Be(saved ? "" : RefusalOf(kind, LicenceAction.EditLists));
+    }
+
+    [Theory]
+    [InlineData(Off)]
+    [InlineData(Valid)]
+    [InlineData(Warning)]
+    public void WhileEditsAreAllowedTheNameOfATemplateIsNotLookedAt(LicenceGateKind kind)
+    {
+        using var sut = CreateSut(seedSampleQueue: false, licence: LicenceOf(kind));
+        sut.RefuseTemplateFile(null!).Should().BeFalse("looked at, it would throw");
+    }
+
     // ---- sends ----
 
     // The name of the entry: how the item gets there, and whether it belongs to the order.

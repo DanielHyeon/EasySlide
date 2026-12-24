@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.IO;
 using Axicultus.Licensing;
 using Axicultus.Module;
 
@@ -25,6 +26,13 @@ internal sealed class LicenceDesk(Func<LicenceGate> gate)
     }
 
     internal bool Allows(LicenceAction action) => Refuse(action) == null;
+
+    /// <summary>
+    /// For the name given in the dialog of a template's save. While the lists may not be changed only a template's own file
+    /// is written: another name could replace a service order. While they may, the name is not looked at.
+    /// </summary>
+    internal bool AllowsTemplateFile(string path) =>
+        Gate.Allows(LicenceAction.EditLists) || Path.GetExtension(path).Equals(".est", StringComparison.OrdinalIgnoreCase) || Allows(LicenceAction.EditLists);
 
     /// <summary>
     /// For the preview or output item. Both parts are needed for an item of the open service order: a praise book entry

@@ -175,6 +175,7 @@ public partial class FrmMain : Form
         openFileDialog1.InitialDirectory = Gf.Paths.WorshipTemplatesDir;
         if (openFileDialog1.ShowDialog() == DialogResult.OK)
         {
+            if (!Licence.Allows(LicenceAction.EditLists)) return; // (the start check may have ended while the dialog was open)
             string fileName = openFileDialog1.FileName;
             if (LoadWorshipList(1, fileName).Length == 0) return;
             SetMainDefaultBackScreen();
@@ -194,6 +195,7 @@ public partial class FrmMain : Form
         if (saveFileDialog1.ShowDialog() == DialogResult.OK)
         {
             string fileName = saveFileDialog1.FileName;
+            if (!Licence.AllowsTemplateFile(fileName)) return;
             try
             {
                 gfFileHelpers.SaveIndexFile(fileName, WorshipListItems, UsageMode.Worship, SaveAllItems: false, "", "");
@@ -303,6 +305,7 @@ public partial class FrmMain : Form
         {
             return;
         }
+        if (!Licence.Allows(LicenceAction.EditLists)) return; // (as in LoadWorshipListTemplate)
         string fileName = openFileDialog1.FileName;
         string templateFormat = LoadWorshipList(2, fileName);
         Gf.PreviewItem.Format.FormatString = templateFormat;
@@ -358,6 +361,7 @@ public partial class FrmMain : Form
         if (saveFileDialog1.ShowDialog() == DialogResult.OK)
         {
             string fileName = saveFileDialog1.FileName;
+            if (!Licence.AllowsTemplateFile(fileName)) return;
             try
             {
                 gfFileHelpers.SaveIndexFile(fileName, WorshipListItems, UsageMode.Worship, SaveAllItems: false, Gf.PreviewItem.Format.FormatString, "");

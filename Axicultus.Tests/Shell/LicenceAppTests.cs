@@ -43,12 +43,16 @@ public sealed class LicenceAppTests : IDisposable
         try { _folder.Delete(recursive: true); } catch (IOException) { }
     }
 
+    private int _captionSessionsMade;
+
     private ServiceProvider Services(LicenceSession? licence)
     {
         App.Licence = licence;
         var services = new ServiceCollection();
         // The third value is the working folder: without it the tests write into the user's Documents folder.
         App.ConfigureServices(services, new SettingsServiceOptions(Path.Combine(_folder.FullName, "settings.json"), _folder.FullName, _folder.FullName), Dispatcher.CurrentDispatcher);
+        var made = services.Single(service => service.ServiceType == typeof(CaptionSession)).ImplementationFactory!;
+        services.AddSingleton(sp => { _captionSessionsMade++; return (CaptionSession)made(sp); }); // (the last one counts)
         var provider = services.BuildServiceProvider();
         _open.Add(provider);
         provider.GetRequiredService<ISettingsService>().Current.General.WorkingFolder.Should().StartWith(_folder.FullName);
@@ -115,7 +119,7 @@ public sealed class LicenceAppTests : IDisposable
         var services = Services(session);
         var shell = services.GetRequiredService<MainViewModel>();
         var captions = services.GetRequiredService<CaptionSession>();
-        App.FollowLicence(session, shell, captions, Dispatcher.CurrentDispatcher);
+        App.FollowLicence(session, shell, Dispatcher.CurrentDispatcher);
         string why = LicenceText.Refusal(session.Gate, LicenceAction.SendOutsideOrder) ?? "";
         var console = new CaptionConsoleViewModel(captions) { DraftText = "a line" };
         var told = new List<string>();
@@ -132,6 +136,24 @@ public sealed class LicenceAppTests : IDisposable
             if (why.Length > 0) shell.StatusText.Should().Be(why);
             captions.Visible.Should().Be(why.Length == 0);
         }
+    });
+
+    // The caption session reads its style file: it is made when it is first needed, and also then its refusals reach the shell.
+    [Theory]
+    [InlineData(LicenceGateKind.Off)]
+    [InlineData(LicenceGateKind.Locked)]
+    public void FollowingTheLicenceMakesNoCaptionSession(LicenceGateKind kind) => StaHelper.RunOnSta(() =>
+    {
+        var services = Services(Fixed(kind));
+        var session = services.GetRequiredService<LicenceSession>();
+        var shell = services.GetRequiredService<MainViewModel>();
+        App.FollowLicence(session, shell, Dispatcher.CurrentDispatcher);
+        _captionSessionsMade.Should().Be(0);
+
+        string? why = LicenceText.Refusal(session.Gate, LicenceAction.SendOutsideOrder);
+        services.GetRequiredService<CaptionSession>().Refusal().Should().Be(why);
+        _captionSessionsMade.Should().Be(1);
+        shell.LicenceRefusalText.Should().Be(why ?? "");
     });
 
     // Critic A3: the console tells the reason and keeps its draft (it catches what Restore throws).
@@ -177,7 +199,7 @@ public sealed class LicenceAppTests : IDisposable
             told++;
             Environment.CurrentManagedThreadId.Should().Be(uiThread);
         };
-        App.FollowLicence(session, shell, services.GetRequiredService<CaptionSession>(), Dispatcher.CurrentDispatcher);
+        App.FollowLicence(session, shell, Dispatcher.CurrentDispatcher);
         told.Should().Be(1, "an answer from before the window is shown");
         shell.IsLicenceBannerVisible.Should().BeFalse();
 

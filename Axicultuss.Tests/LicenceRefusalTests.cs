@@ -289,7 +289,7 @@ public sealed class LicenceRefusalTests : IDisposable
     public void TheListWindowSavesATemplateInEveryState(LicenceGateKind kind) => MonitorPresentationTests.RunOnSta(() =>
     {
         var folder = Directory.CreateTempSubdirectory();
-        var (lists, templates) = (Gf.Paths.WorshipDir, Gf.Paths.WorshipTemplatesDir);
+        var (lists, templates, open) = (Gf.Paths.WorshipDir, Gf.Paths.WorshipTemplatesDir, Gf.OpenLists.WorshipList);
         try
         {
             Gf.Paths.WorshipDir = Path.Combine(folder.FullName, "lists") + Path.DirectorySeparatorChar;
@@ -312,10 +312,57 @@ public sealed class LicenceRefusalTests : IDisposable
         }
         finally
         {
-            (Gf.Paths.WorshipDir, Gf.Paths.WorshipTemplatesDir) = (lists, templates);
+            (Gf.Paths.WorshipDir, Gf.Paths.WorshipTemplatesDir, Gf.OpenLists.WorshipList) = (lists, templates, open);
             folder.Delete(recursive: true);
         }
     });
+
+    // The name comes from a file dialog, so it can be a service order: a list document without rows would take its place.
+    [Theory]
+    [InlineData(LicenceGateKind.Grace, "x.json", false)]
+    [InlineData(LicenceGateKind.Grace, "x.esw", false)]
+    [InlineData(LicenceGateKind.Grace, "x.esp", false)]
+    [InlineData(LicenceGateKind.Grace, "x.est.json", false)]
+    [InlineData(LicenceGateKind.Grace, "x", false)]
+    [InlineData(LicenceGateKind.Grace, "x.est", true)]
+    [InlineData(LicenceGateKind.Grace, "x.EST", true)]
+    [InlineData(LicenceGateKind.Locked, "x.json", false)]
+    [InlineData(LicenceGateKind.Locked, "x.est", true)]
+    [InlineData(LicenceGateKind.Off, "x.json", true)]
+    [InlineData(LicenceGateKind.Valid, "x.json", true)]
+    public void ATemplateReplacesNoServiceOrderWhileEditsAreRefused(LicenceGateKind kind, string name, bool saved) => MonitorPresentationTests.RunOnSta(() =>
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            string path = Path.Combine(folder.FullName, name);
+            using var list = new ListView();
+            list.Items.Add(new ListViewItem(["Song one", "D1", "", "", "", "", "", ""]));
+            string order = Path.Combine(folder.FullName, "order.json");
+            Assert.True(gfFileHelpers.SaveIndexFile(order, list, UsageMode.Worship, SaveAllItems: true, "", ""));
+            string before = File.ReadAllText(order);
+            Assert.Contains("Song one", before);
+            File.Move(order, path);
+            Set(kind);
+
+            if (FrmMain.Licence.AllowsTemplateFile(path)) gfFileHelpers.SaveIndexFile(path, list, UsageMode.Worship, SaveAllItems: false, "", ""); // (as the two saves do)
+
+            Assert.Equal(saved, File.ReadAllText(path) != before);
+            Assert.Equal(saved ? [] : [LicenceText.Refusal(FrmMain.Licence.Gate, LicenceAction.EditLists)], _told);
+        }
+        finally { folder.Delete(recursive: true); }
+    });
+
+    [Theory]
+    [InlineData(LicenceGateKind.Off)]
+    [InlineData(LicenceGateKind.Valid)]
+    [InlineData(LicenceGateKind.Warning)]
+    public void WhileEditsAreAllowedTheNameOfATemplateIsNotLookedAt(LicenceGateKind kind)
+    {
+        Set(kind);
+        Assert.True(FrmMain.Licence.AllowsTemplateFile(null)); // (looked at, it would throw)
+        Assert.Empty(_told);
+    }
 
     // ---- the format panels ----
 

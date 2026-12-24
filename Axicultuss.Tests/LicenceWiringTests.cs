@@ -119,11 +119,29 @@ public sealed class LicenceWiringTests
     [Fact]
     public void SavingTheListItselfAsksNothing() => Assert.DoesNotContain("Licence", Method("FrmMain.Logic", "SaveWorshipList(bool PreloadPowerpoint"));
 
-    // A template is a new file: saving one changes no list. To apply one asks (ItAsksFirst).
+    // A template is saved in every state (to apply one asks: ItAsksFirst). Only the name is judged, after the dialog that
+    // gives it and before the write: it could be a service order.
     [Theory]
     [InlineData("FrmMain.Logic", "SaveWorshipListTemplate(string InFileName")]
     [InlineData("FrmMain.Logic", "SaveIndividualTemplate(string InTitle)")]
-    public void SavingATemplateAsksNothing(string file, string method) => Assert.DoesNotContain("Licence", Method(file, method));
+    public void SavingATemplateJudgesOnlyTheNameFromTheDialog(string file, string method)
+    {
+        string body = Method(file, method);
+        Assert.Matches(@"saveFileDialog1\.ShowDialog\(\) == DialogResult\.OK\)\s*\{\s*string fileName = saveFileDialog1\.FileName;\s*if \(!Licence\.AllowsTemplateFile\(fileName\)\) return;\s*try\s*\{\s*gfFileHelpers\.SaveIndexFile\(fileName,", body);
+        Assert.Single(Regex.Matches(body, "Licence"));
+        Assert.Single(Regex.Matches(body, @"SaveIndexFile\("));
+    }
+
+    // The start check may end while the file dialog is open: the template is applied only after a second question.
+    [Theory]
+    [InlineData("LoadWorshipListTemplate()")]
+    [InlineData("LoadIndividualTemplate()")]
+    public void ApplyingATemplateAsksAgainAfterTheDialog(string method)
+    {
+        string body = Method("FrmMain.Logic", method);
+        int dialog = body.IndexOf(".ShowDialog()", StringComparison.Ordinal), asked = body.LastIndexOf("if (!" + Edit + ") return;", StringComparison.Ordinal);
+        Assert.InRange(asked, dialog + 1, body.IndexOf("LoadWorshipList(", dialog, StringComparison.Ordinal));
+    }
 
     // After a refusal the handler returns: what is undone first is named.
     [Fact]

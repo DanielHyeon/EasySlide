@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using Axicultus.Licensing;
 using Axicultus.Wpf.Controls;
@@ -80,6 +81,13 @@ public partial class MainViewModel
 
     /// <summary>True, with the reason shown, when the service order and the list files may not be changed.</summary>
     internal bool RefuseListEdit() => RefuseByLicence(LicenceAction.EditLists);
+
+    /// <summary>
+    /// For the name given in the dialog of a template's save. While the lists may not be changed only a template's own file
+    /// is written: another name could replace a service order. While they may, the name is not looked at.
+    /// </summary>
+    internal bool RefuseTemplateFile(string path)
+        => !ListEditsAllowed && !Path.GetExtension(path).Equals(".est", StringComparison.OrdinalIgnoreCase) && RefuseListEdit();
 
     private bool ListEditsAllowed => _licence.Gate.Allows(LicenceAction.EditLists);
 

@@ -200,7 +200,7 @@ public partial class MainWindow
         var dialog = new SaveFileDialog { Title = UiText.Get("MainWindow", "SaveSessionTemplateTitle"),
             Filter = IndividualFormatTemplateFile.DialogFilter, InitialDirectory = SessionTemplatesDirectory(),
             DefaultExt = ".est", FileName = $"{(string.IsNullOrWhiteSpace(name) ? "Session" : name)}.est" };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowDialog(this) != true || _viewModel.RefuseTemplateFile(dialog.FileName)) return;
         try
         {
             var format = _viewModel.GetSessionFormat();
