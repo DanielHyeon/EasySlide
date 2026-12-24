@@ -1,9 +1,11 @@
 #nullable enable
 using System;
 using System.IO;
+using System.Reflection;
 using System.Windows.Forms;
 using Axicultus.Global;
 using Axicultus.Module;
+using DirectShowLib;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -36,13 +38,15 @@ public class UnseenAudioTests(ITestOutputHelper output)
         }
     }
 
-    // Half a second of silence through the real player.
-    [Fact]
-    public void AnAudioFilePlaysWithTheWindowHiddenAndLetsGoAtItsEnd()
+    // Silence through the real player: half a second to its end, or a minute that the graph aborts.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnAudioFilePlaysWithTheWindowHiddenAndLetsGoAtItsEnd(bool aborts)
     {
         bool present = Gf.WMP_Present;
         string file = Path.Combine(Path.GetTempPath(), $"axicultuss-silence-{Guid.NewGuid():N}.wav");
-        WriteSilence(file);
+        WriteSilence(file, halfSeconds: aborts ? 120 : 1);
         try
         {
             MonitorPresentationTests.RunOnSta(() =>
@@ -60,6 +64,13 @@ public class UnseenAudioTests(ITestOutputHelper output)
                 }
                 Assert.True(player.InUse);
                 Assert.True(FrmMain.AudienceOutputOn(false, null, player, false), "the audience hears it");
+                if (aborts)
+                {
+                    const BindingFlags part = BindingFlags.Instance | BindingFlags.NonPublic;
+                    var clip = typeof(FrmLaunchMediaPlayer).GetField("DShowPlayer", part)!.GetValue(player);
+                    var graph = (IMediaEventSink)typeof(DShowLib).GetField("graphBuilder", part)!.GetValue(clip)!;
+                    graph.Notify(EventCode.ErrorAbort, unchecked((int)0x80004005), IntPtr.Zero);
+                }
                 var until = DateTime.Now.AddSeconds(10);
                 while (player.InUse && DateTime.Now < until)
                 {
@@ -79,9 +90,10 @@ public class UnseenAudioTests(ITestOutputHelper output)
         }
     }
 
-    private static void WriteSilence(string file)
+    private static void WriteSilence(string file, int halfSeconds)
     {
-        const int rate = 8000, bytes = rate; // 16 bit mono: half a second
+        const int rate = 8000;
+        int bytes = rate * halfSeconds; // 16 bit mono
         using var writer = new BinaryWriter(File.Create(file));
         writer.Write("RIFF"u8);
         writer.Write(36 + bytes);
