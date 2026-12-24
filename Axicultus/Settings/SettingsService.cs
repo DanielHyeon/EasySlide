@@ -1151,7 +1151,7 @@ public sealed class SettingsService : ISettingsService
     public SettingsService(SettingsServiceOptions options)
     {
         _options = options;
-        var loaded = LoadCurrent(options.SettingsFilePath, out var repaired);
+        var loaded = LoadCurrent(options.SettingsFilePath, out var repaired, out var read);
         var repairs = new List<SettingsIssue>();
         var usable = ResetInvalidKeys(loaded, AxicultusSettingsSnapshot.CreateDefault(), repairs);
         if (repaired || usable is null || repairs.Count > 0)
@@ -1159,7 +1159,8 @@ public sealed class SettingsService : ISettingsService
             if (KeepRejectedFile(options.SettingsFilePath) is { } kept) LoadProblem = UiText.Format("SettingsService", "FileNotUsable", kept);
             else LoadProblem = _fileNotRead = UiText.Format("SettingsService", "FileNotRead", options.SettingsFilePath);
         }
-        Current = ApplyLegacyWorkingFolderFallback(usable ?? AxicultusSettingsSnapshot.CreateDefault(), options.LegacyWorkingFolderPath);
+        Current = ApplyLegacyWorkingFolderFallback(usable ?? AxicultusSettingsSnapshot.CreateDefault(), options.LegacyWorkingFolderPath,
+            saved: read && usable is not null);
     }
 
     // Resets only the settings named by validation errors to their fallback value, so one bad value does not
@@ -2197,9 +2198,11 @@ public sealed class SettingsService : ISettingsService
         return path;
     }
 
-    private static AxicultusSettingsSnapshot LoadCurrent(string path, out bool repaired)
+    // read: the settings come from the file (not the defaults of a missing or unreadable one).
+    private static AxicultusSettingsSnapshot LoadCurrent(string path, out bool repaired, out bool read)
     {
         repaired = false;
+        read = false;
         try
         {
             if (!File.Exists(path))
@@ -2215,7 +2218,9 @@ public sealed class SettingsService : ISettingsService
             {
                 try
                 {
-                    return Normalize(document.Deserialize<AxicultusSettingsSnapshot>(JsonOptions));
+                    var snapshot = Normalize(document.Deserialize<AxicultusSettingsSnapshot>(JsonOptions));
+                    read = true;
+                    return snapshot;
                 }
                 catch (JsonException ex) when (attempt < 200 && RemoveJsonProperty(document, ex.Path))
                 {
@@ -2276,15 +2281,16 @@ public sealed class SettingsService : ISettingsService
     }
 
     private AxicultusSettingsSnapshot CreateRuntimeDefaultSnapshot()
-        => ApplyLegacyWorkingFolderFallback(AxicultusSettingsSnapshot.CreateDefault(), _options.LegacyWorkingFolderPath);
+        => ApplyLegacyWorkingFolderFallback(AxicultusSettingsSnapshot.CreateDefault(), _options.LegacyWorkingFolderPath, saved: false);
 
     private static AxicultusSettingsSnapshot ApplyLegacyWorkingFolderFallback(
         AxicultusSettingsSnapshot snapshot,
-        string? legacyWorkingFolderPath)
+        string? legacyWorkingFolderPath,
+        bool saved)
     {
         if (string.IsNullOrWhiteSpace(legacyWorkingFolderPath)
-            || !Directory.Exists(legacyWorkingFolderPath)
-            || !PathsEqual(snapshot.General.WorkingFolder, AxicultusSettingKeys.WorkingFolder.DefaultValue))
+            || !PathsEqual(snapshot.General.WorkingFolder, AxicultusSettingKeys.WorkingFolder.DefaultValue)
+            || !ProductStorage.DriveFolderReplacesDefault(AxicultusSettingKeys.WorkingFolder.DefaultValue, legacyWorkingFolderPath, saved))
         {
             return snapshot;
         }
