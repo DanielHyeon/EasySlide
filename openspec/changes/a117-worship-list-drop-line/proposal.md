@@ -30,9 +30,11 @@
 ## 운영자에게 물은 것 (2026-12-25, 답이 오기 전에는 권장안으로 진행)
 
 - 놓는 자리: 가장 가까운 틈(권장) 또는 언제나 마우스 아래 줄의 앞.
+- 답을 기다리는 동안 권장안으로 구현했다. 리뷰 뒤에 내가 정한 것도 운영자가 바꿀 수 있다: 가장자리 스크롤의 0.3초, 끌고 있는 줄 위에 놓으면 아무 일도 하지 않는 것.
 
 ## Impact
 
 - Axicultus: `WorshipListPanel.xaml`, `WorshipListPanel.xaml.cs`, `Shell/MainViewModel.cs`(MoveQueueItemRelativeTo), 테스트 `MainViewModelTests`(:2283의 기대값이 바뀐다)
 - Axicultuss: `Forms/FrmMain.WorshipList*.cs`(DragEnter, DragOver, DragDrop, DragLeave), `LicenceWiringTests`(:77, :151이 DragDrop의 글 순서를 붙잡고 있다)
 - 스펙: worship-list
+- 아직 아카이브하지 않은 change `fix-worship-list-drop`의 요구사항 "놓은 곳에 들어간다"에서 두 규칙이 바뀐다. "마우스를 놓은 자리의 줄 앞에 들어간다"는 "가장 가까운 틈에 들어간다"가 된다. "놓을 자리를 정할 수 없으면 목록은 바뀌지 않는다"는 좁아진다: 줄의 오른쪽 빈 곳과 첫 줄 위에서도 높이로 자리를 정한다. 아카이브는 `fix-worship-list-drop`을 먼저 하고, a117을 아카이브할 때 그 요구사항의 글을 이 change의 첫 요구사항에 맞춘다.
