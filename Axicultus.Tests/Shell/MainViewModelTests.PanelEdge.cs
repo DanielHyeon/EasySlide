@@ -134,6 +134,12 @@ public partial class MainViewModelTests
             Set("OutputBottomScreenRow", Split.RowDefinitions[2]);
             Set("ClassicOutputSlidePane", pane);
             Set("ClassicOutputSampleScreenHost", host);
+            Set("OutputSplitter", new GridSplitter());
+            Set("livePictureMark", new TextBlock());
+            Set("livePictureButton", new Button());
+            Set("livePictureStripIcon", new Axicultus.Wpf.Controls.FrmIcon());
+            Set("livePictureStripButton", new Button());
+            Set("_liveLine", Activator.CreateInstance(typeof(MainWindow).GetNestedType("LineInView", Any)!)!);
             SlidesGrip.MouseLeftButtonDown += Handler<MouseButtonEventHandler>("NextSlidesGrip_MouseLeftButtonDown");
             SlidesGrip.MouseLeftButtonUp += Handler<MouseButtonEventHandler>("NextSlidesGrip_MouseLeftButtonUp");
             SlidesGrip.LostMouseCapture += Handler<MouseEventHandler>("NextSlidesGrip_LostMouseCapture");
@@ -147,6 +153,13 @@ public partial class MainViewModelTests
             Settle();
             (Slides.HorizontalOffset + Slides.VerticalOffset).Should().BePositive();
             Split.IsVisible.Should().BeTrue();
+        }
+
+        // The live picture hidden or shown, as its button does it.
+        internal void ShowPicture(bool shown)
+        {
+            _viewModel.IsLivePictureShown = shown;
+            Handler<Action>("ApplyLivePicture")();
         }
 
         // What the drag asked for later (the refit of the picture) has been done.
@@ -348,6 +361,27 @@ public partial class MainViewModelTests
         window.Escape();
         PanelEdge.Settle();
         (window.ViewModel.NextSlideRows, window.ListAndPicture).Should().Be((1, start));
+    });
+
+    // The picture hidden (or shown) while the drag runs: the rows of the split are others then, and the split to come back to is
+    // kept elsewhere. Those of the press must not be put over them.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheSlidesGrip_EscAfterThePictureWasHiddenOrShownInTheDrag_LeavesTheSplitOfNow(bool hidden) => StaHelper.RunOnSta(() =>
+    {
+        using var window = new PanelEdge(saved: 0);
+        window.HasSlidesRow();
+        if (!hidden) window.ShowPicture(false);
+        window.PressSlidesGrip();
+        window.DragSlidesTo(2);
+        window.ShowPicture(!hidden);
+        PanelEdge.Settle();
+        window.Escape();
+        PanelEdge.Settle();
+        (window.ViewModel.NextSlideRows, window.EscapesToTheShow).Should().Be((1, 0));
+        if (hidden) window.ListAndPicture.Should().Be((new GridLength(1, GridUnitType.Star), GridLength.Auto), "the list has all the height");
+        else window.ListAndPicture.Item2.IsStar.Should().BeTrue("the picture has its share again");
     });
 
     [Fact]
