@@ -744,22 +744,23 @@ public partial class FrmMain : Form
 
     private void SetStatusBarMediaTimings()
     {
+        string mediaTimings = "";
         if (Gf.Show.Running)
         {
             // (the live camera's state in the media timings' place: connected, not connected, in use)
-            string mediaTimings = Gf.ShowLiveCam ? CaptureDevices.StatusText : RemoteControlLiveShow(LiveShowAction.Remote_GetMediaTimings);
+            mediaTimings = Gf.ShowLiveCam ? CaptureDevices.StatusText : RemoteControlLiveShow(LiveShowAction.Remote_GetMediaTimings);
             // (an item's capture number just bound to a camera: said for a few seconds)
             string bound = CaptureDevices.BoundNotice;
             if (bound != "") mediaTimings = mediaTimings == "" ? bound : mediaTimings + " · " + bound;
-            if (mediaTimings != "")
-            {
-                statusStripMain.Items[2].Text = StatusBarOutputPaneMess + " - " + mediaTimings;
-            }
-            else
-            {
-                statusStripMain.Items[2].Text = StatusBarOutputPaneMess;
-            }
         }
+        statusStripMain.Items[2].Text = MediaStatusText(StatusBarOutputPaneMess, mediaTimings, _mediaPlayerWindow is { IsDisposed: false } player ? player.UnseenFile : null);
+    }
+
+    /// <summary>The output pane's text with the live item's media timings and the sound file playing with no window (a116), if any.</summary>
+    internal static string MediaStatusText(string pane, string timings, string soundFile)
+    {
+        string sound = soundFile == null ? "" : UiText.Format(nameof(FrmMain), "SoundFilePlaying", System.IO.Path.GetFileName(soundFile));
+        return string.Join(" - ", new[] { pane, sound, timings }.Where(part => !string.IsNullOrEmpty(part)));
     }
 
     private void SetStatusbarSize()

@@ -22,6 +22,9 @@ namespace Axicultus;
 		/// <summary>Whether the window is shown or plays an audio file unseen.</summary>
 		internal bool InUse => Visible || playingUnseen;
 
+		/// <summary>The audio file that plays (or is paused) unseen; null without one.</summary>
+		internal string UnseenFile => playingUnseen ? standalonePath : null;
+
 		/// <summary>Unseen playing started or ended (the window's own showing raises VisibleChanged).</summary>
 		internal event EventHandler PlayingUnseenChanged;
 
