@@ -38,10 +38,12 @@ public interface IInfoScreenStore
 }
 
 /// <summary>
-/// 정보 화면을 JSON 파일로 영속화 — `%AppData%/Axicultus/InfoScreens/{name}.json`.
+/// Info screens are the .esi files of the working folder's InfoScreens folder, the files that worship-list rows point
+/// at and that Axicultuss reads (a120). Without a working folder they are JSON files in the profile; builds before a120
+/// always wrote JSON, so those files are still read while they are the newer ones.
 /// 경로 안전은 StoreFileNaming 에 위임(PraiseBookStore 와 동일 패턴). 디렉터리는 생성자 주입 가능(테스트는 임시 폴더).
 /// </summary>
-public sealed class InfoScreenStore : IInfoScreenStore
+public sealed partial class InfoScreenStore : IInfoScreenStore
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -83,6 +85,17 @@ public sealed class InfoScreenStore : IInfoScreenStore
     {
         ArgumentNullException.ThrowIfNull(screen);
         var path = ResolvePath(name);
+        if (ResolveLegacyPath(name) is { } legacyPath)
+        {
+            var bytes = (File.Exists(legacyPath) ? WithScreen(legacyPath, screen) : NewLegacyFile(name, screen))
+                ?? throw new IOException(UiText.Get("MainViewModel", "InfoScreenHasChords"));
+            Directory.CreateDirectory(Path.GetDirectoryName(legacyPath)!);
+            await Task.Run(() => ReplaceFile(legacyPath, bytes), cancellationToken).ConfigureAwait(false);
+            // The .esi is the newer file now, so a JSON file that cannot be removed is not read any more.
+            try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            return;
+        }
+
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
         var json = JsonSerializer.Serialize(screen, JsonOptions);
@@ -95,8 +108,8 @@ public sealed class InfoScreenStore : IInfoScreenStore
 
     public async Task<InfoScreenDto?> LoadAsync(string name, CancellationToken cancellationToken = default)
     {
-        var path = TryResolvePath(name);
-        if (path is not null && File.Exists(path))
+        var legacyPath = ResolveLegacyPath(name);
+        if (CurrentJson(name, legacyPath) is { } path)
         {
             var json = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
             try
@@ -110,7 +123,6 @@ public sealed class InfoScreenStore : IInfoScreenStore
             }
         }
 
-        var legacyPath = ResolveLegacyPath(name);
         if (legacyPath is null || !File.Exists(legacyPath))
         {
             return null;
@@ -122,7 +134,8 @@ public sealed class InfoScreenStore : IInfoScreenStore
     public async Task<string?> PrepareCopySourceFileAsync(string name, string exportDirectory, CancellationToken cancellationToken = default)
     {
         var legacyPath = ResolveLegacyPath(name);
-        if (!File.Exists(TryResolvePath(name)) && legacyPath is not null && File.Exists(legacyPath))
+        var jsonPath = CurrentJson(name, legacyPath);
+        if (jsonPath is null && legacyPath is not null && File.Exists(legacyPath))
         {
             return legacyPath;
         }
@@ -132,8 +145,7 @@ public sealed class InfoScreenStore : IInfoScreenStore
             throw new ArgumentException("Export directory is required.", nameof(exportDirectory));
         }
 
-        var jsonPath = TryResolvePath(name);
-        if (jsonPath is null || !File.Exists(jsonPath))
+        if (jsonPath is null)
         {
             return null;
         }
@@ -146,10 +158,7 @@ public sealed class InfoScreenStore : IInfoScreenStore
 
         Directory.CreateDirectory(exportDirectory);
         var exportPath = Path.Combine(exportDirectory, SanitizeExportFileName(name) + ".esi");
-        var tempPath = $"{exportPath}.{Guid.NewGuid():N}.tmp";
-        var document = CreateLegacyExportDocument(name, screen);
-        await File.WriteAllTextAsync(tempPath, document.ToString(SaveOptions.None), cancellationToken).ConfigureAwait(false);
-        File.Move(tempPath, exportPath, overwrite: true);
+        ReplaceFile(exportPath, NewLegacyFile(name, screen));
         return exportPath;
     }
 
@@ -204,6 +213,15 @@ public sealed class InfoScreenStore : IInfoScreenStore
         {
             return null;
         }
+    }
+
+    // The JSON file of an older build, unless the .esi was written after it (by Axicultuss, for example).
+    private string? CurrentJson(string name, string? legacyPath)
+    {
+        var json = TryResolvePath(name);
+        return json is not null && File.Exists(json)
+            && (legacyPath is null || !File.Exists(legacyPath) || File.GetLastWriteTimeUtc(json) >= File.GetLastWriteTimeUtc(legacyPath))
+            ? json : null;
     }
 
     private string[] EnumerateLegacyNames()
@@ -275,14 +293,25 @@ public sealed class InfoScreenStore : IInfoScreenStore
             : Path.Combine(directory, name);
     }
 
-    private static XDocument CreateLegacyExportDocument(string name, InfoScreenDto screen)
-        => new(
-            new XDeclaration("1.0", "utf-8", null),
-            new XElement("Axicultus",
-                new XElement("Item",
-                    new XElement("Title1", name),
-                    new XElement("Contents", screen.Text ?? string.Empty),
-                    new XElement("FormatData", MainViewModel.BuildNoticeFormatData(InfoScreenSourceViewModel.ToNoticeOptions(screen)) ?? ""))));
+    private static byte[] NewLegacyFile(string name, InfoScreenDto screen)
+        => ToBytes(new XDocument(new XElement("Axicultus", new XElement("Item",
+            new XElement("Title1", Path.GetFileName(name)),
+            new XElement("Contents", FileTextOf(screen)),
+            new XElement("FormatData", FormatDataOf(screen))))), indent: true);
+
+    private static byte[]? WithScreen(string path, InfoScreenDto screen)
+    {
+        var text = FileTextOf(screen);
+        // The heading that reading left out goes back, so that Axicultuss still sees verse 1.
+        if (text.Length > 0 && text[0] != '[') text = FirstVerseHeading().Match(ReadLegacyContents(path) ?? "").Value + text;
+        return WithLegacyContents(path, text, FormatDataOf(screen));
+    }
+
+    // Clipboard text may hold vertical tabs (a line break in PowerPoint), which XML cannot store.
+    private static string FileTextOf(InfoScreenDto screen) => (screen.Text ?? "").ReplaceLineEndings("\n").Replace('\v', '\n');
+
+    private static string FormatDataOf(InfoScreenDto screen)
+        => MainViewModel.BuildNoticeFormatData(InfoScreenSourceViewModel.ToNoticeOptions(screen)) ?? "";
 
     private static string SanitizeExportFileName(string name)
     {
@@ -301,7 +330,8 @@ public sealed class InfoScreenStore : IInfoScreenStore
     {
         try
         {
-            return ParseLegacy(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false));
+            // Blank lines around the text place it on the screen: the editor gets back what was saved.
+            return ParseLegacy(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false), trim: false);
         }
         catch (Exception ex) when (IsRecoverableFileException(ex))
         {
@@ -331,26 +361,67 @@ public sealed class InfoScreenStore : IInfoScreenStore
     internal static string? ReadLegacyContents(string path)
         => LoadLegacyItem(path)?.Contents.Value.Replace("\r\n", "\n", StringComparison.Ordinal);
 
-    /// <summary>The file with other text; its titles, format, picture and settings stay. Null when it cannot be written
-    /// back, or when it has chords: they are stored by line and place, and only Axicultuss' editor moves them.</summary>
-    internal static byte[]? WithLegacyContents(string path, string text)
+    /// <summary>The file with other text, and another look when given; its titles, picture and settings stay. The one way
+    /// Axicultus changes an .esi file (a120: the list row's edit and the library's). Null when it cannot be written back,
+    /// or when the text of a file with chords would change: they are stored by line and place. Axicultuss' editor shows
+    /// them over the words and stores them where they stand then; the editors here do not show them.</summary>
+    internal static byte[]? WithLegacyContents(string path, string text, string? formatData = null)
     {
-        if (LoadLegacyItem(path) is not { } item || ReadElement(item.Contents.Parent!, "Notations").Length > 0) return null;
-        item.Contents.Value = text;
+        if (LoadLegacyItem(path) is not { } file) return null;
+        var item = file.Contents.Parent!;
+        if (file.Contents.Value.Replace("\r\n", "\n", StringComparison.Ordinal) != text)
+        {
+            if (ReadElement(item, "Notations").Length > 0) return null;
+            file.Contents.Value = text;
+        }
+        if (formatData is not null)
+        {
+            if (FindElement(item, "FormatData") is { } format) format.Value = formatData;
+            else item.Add(new XElement("FormatData", formatData));
+        }
+        return ToBytes(file.Document, indent: false);
+    }
+
+    // As Gf.SaveXMLInfoScreen: UTF-8 with its mark, CR LF.
+    private static byte[] ToBytes(XDocument document, bool indent)
+    {
         using var bytes = new MemoryStream();
-        // As Gf.SaveXMLInfoScreen: UTF-8 with its mark, CR LF.
-        using (var writer = System.Xml.XmlWriter.Create(bytes, new() { Encoding = System.Text.Encoding.UTF8, NewLineChars = "\r\n" }))
-            item.Document.Save(writer);
+        using (var writer = System.Xml.XmlWriter.Create(bytes, new() { Encoding = System.Text.Encoding.UTF8, NewLineChars = "\r\n", Indent = indent }))
+            document.Save(writer);
         return bytes.ToArray();
+    }
+
+    /// <summary>Writes the whole file beside it first, so that a stop in the middle leaves the old one.</summary>
+    internal static void ReplaceFile(string path, byte[] bytes)
+    {
+        var temp = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllBytes(temp, bytes);
+            File.Move(temp, path, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            try { File.Delete(temp); }
+            catch (Exception left) when (left is IOException or UnauthorizedAccessException) { } // the first reason is told
+            throw;
+        }
     }
 
     private static (XDocument Document, XElement Contents)? LoadLegacyItem(string path)
     {
         try
         {
-            var document = XDocument.Load(path, LoadOptions.PreserveWhitespace);
-            return FindLegacyItem(document)?.Elements().FirstOrDefault(element =>
-                string.Equals(element.Name.LocalName, "Contents", StringComparison.OrdinalIgnoreCase)) is { } contents ? (document, contents) : null;
+            XDocument document;
+            try { document = XDocument.Load(path, LoadOptions.PreserveWhitespace); }
+            // Text with no document around it, which Axicultuss does not open, becomes one; the header of version 3.2 is not text.
+            catch (System.Xml.XmlException) when (File.ReadAllText(path) is var text && !text.StartsWith('<')
+                && (!text.StartsWith('[') || FirstVerseHeading().IsMatch(text)))
+            {
+                document = new XDocument(new XElement("Axicultus", new XElement("Item",
+                    new XElement("Title1", Path.GetFileNameWithoutExtension(path)), new XElement("Contents", text.ReplaceLineEndings("\n")))));
+            }
+            return FindLegacyItem(document) is { } item && FindElement(item, "Contents") is { } contents ? (document, contents) : null;
         }
         catch (Exception ex) when (ex is System.Xml.XmlException || IsRecoverableFileException(ex))
         {
@@ -361,13 +432,13 @@ public sealed class InfoScreenStore : IInfoScreenStore
     private static XElement? FindLegacyItem(XDocument document)
         => document.Descendants().FirstOrDefault(element => string.Equals(element.Name.LocalName, "Item", StringComparison.OrdinalIgnoreCase));
 
-    private static InfoScreenDto ParseLegacy(string fileContents)
+    private static InfoScreenDto ParseLegacy(string fileContents, bool trim = true)
     {
         var item = TryReadLegacyItem(fileContents);
-        var contents = item == null ? fileContents : ReadElement(item, "Contents");
+        var contents = item == null ? fileContents : trim ? ReadElement(item, "Contents") : FindElement(item, "Contents")?.Value ?? "";
         var raw = item == null ? null : ReadElement(item, "FormatData");
         var format = Axicultus.Wpf.Library.SongFormatData.Parse(raw);
-        return new InfoScreenDto(NormalizeLegacyInfoFileContents(contents), format?.FontSize1 ?? 0,
+        return new InfoScreenDto(WithoutHeading(contents, isDocument: item != null), format?.FontSize1 ?? 0,
             format?.Alignment1 ?? 0, format?.TextColorArgb1 ?? 0, format?.BackgroundColorArgb1 ?? 0,
             format?.Bold1 ?? false, format?.Italic1 ?? false, format?.Underline1 ?? false,
             string.IsNullOrEmpty(format?.FontName1) ? null : format.FontName1,
@@ -387,19 +458,21 @@ public sealed class InfoScreenStore : IInfoScreenStore
         }
     }
 
-    private static string ReadElement(XElement parent, string name)
-        => parent.Elements().FirstOrDefault(element =>
-            string.Equals(element.Name.LocalName, name, StringComparison.OrdinalIgnoreCase))?.Value.Trim() ?? "";
+    private static XElement? FindElement(XElement parent, string name)
+        => parent.Elements().FirstOrDefault(element => string.Equals(element.Name.LocalName, name, StringComparison.OrdinalIgnoreCase));
 
-    private static string NormalizeLegacyInfoFileContents(string text)
+    private static string ReadElement(XElement parent, string name) => FindElement(parent, name)?.Value.Trim() ?? "";
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\A\[\d+\](?=.|\n)[\r\n]*")]
+    private static partial System.Text.RegularExpressions.Regex FirstVerseHeading();
+
+    // In a document only the "[1]" of the first verse is a heading: "[Notice] lunch" is the operator's text.
+    // Without a document the first bracket is the header of a version 3.2 file.
+    private static string WithoutHeading(string text, bool isDocument)
     {
         var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
-        if (!normalized.StartsWith('['))
-        {
-            return normalized;
-        }
-
-        var close = normalized.IndexOf(']', StringComparison.Ordinal);
+        if (isDocument) return FirstVerseHeading().Replace(normalized, "");
+        var close = normalized.StartsWith('[') ? normalized.IndexOf(']', StringComparison.Ordinal) : -1;
         return close >= 0 && close < normalized.Length - 1
             ? normalized[(close + 1)..].TrimStart('\n')
             : normalized;

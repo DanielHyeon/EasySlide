@@ -177,6 +177,31 @@ public partial class MainViewModelTests
         NoTempFilesIn(folder);
     }
 
+    [Fact]
+    public async Task InfoScreenRow_ShowsWhatTheLibrarySaved_WithoutTheListBeingOpenedAgain()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var esi = Path.Combine(SharedListFolder(folder).Settings.Get(AxicultusSettingKeys.WorkingFolder), "InfoScreens", "notice.esi");
+        Directory.CreateDirectory(Path.GetDirectoryName(esi)!);
+        await File.WriteAllBytesAsync(esi, Utf8(EsiHead + "[1]\r\nold" + EsiTail("")));
+        var start = await OneRowList(folder, "I1", esi);
+        using var sut = await start();
+        var store = new InfoScreenStore(Path.Combine(folder.Root, "profile"), folder.CreateSettings());
+        await sut.GoLiveCommand.ExecuteAsync(null);
+        sut.SelectedItem = sut.Queue[0];
+
+        await store.SaveAsync("notice", (await store.LoadAsync("notice"))! with { Text = "new words" });
+        sut.RereadInfoScreenRows();
+
+        sut.Queue[0].Lyrics.Should().Be("new words");
+        sut.SelectedItem.Should().BeSameAs(sut.Queue[0]);
+        sut.LiveRow.Should().BeSameAs(sut.Queue[0]);
+        sut.Session.Current.CurrentItemBodyText.Should().Contain("new words", "as after an edit of the row itself");
+        sut.WorshipListHasUnsavedChanges.Should().BeFalse("the list holds only the file's path");
+        using var second = await start();
+        second.Queue[0].Lyrics.Should().Be("new words");
+    }
+
     private sealed class FileTextExtractor : IDocumentTextExtractor
     {
         public string ExtractText(string path) => File.ReadAllText(path);

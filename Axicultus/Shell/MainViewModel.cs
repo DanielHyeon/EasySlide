@@ -2473,6 +2473,33 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
+    /// <summary>The rows of an info screen that the library saved take its new text, as an edit of the row itself does.</summary>
+    internal void RereadInfoScreenRows()
+    {
+        var changed = false;
+        // The list keeps only the file's path: nothing is marked to be saved.
+        bool unsaved = WorshipListHasUnsavedChanges, replacing = _replacingQueue;
+        _replacingQueue = true;
+        try
+        {
+            for (var i = 0; i < Queue.Count; i++)
+            {
+                var row = Queue[i];
+                if (!IsTextFileRow(row) || !IsInfoScreenFile(row.ContentPath) || ReadNoticeFileText(row.ContentPath) is not { } text || text == row.Lyrics) continue;
+                bool selected = ReferenceEquals(SelectedItem, row), onOutput = !_outputFromSourcePreview && OutputItem?.Id == row.Id;
+                var updated = row with { Lyrics = text, LyricsPageIndex = 0 };
+                Queue[i] = updated;
+                if (selected) SelectedItem = updated;
+                if (onOutput) OutputItem = updated;
+                changed = true;
+            }
+        }
+        finally { _replacingQueue = replacing; WorshipListHasUnsavedChanges = unsaved; }
+        if (!changed) return;
+        RepublishLiveSongForBodyChange();
+        NotifyCommandStates();
+    }
+
     /// <summary>The versions of the selected passage row, as its reference names them (null: not listed on this PC).</summary>
     internal (BibleVersion? Region1, BibleVersion? Region2) SelectedBibleVersions()
     {
@@ -4269,20 +4296,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (FileText(path) is not { } current) return UiText.Get("MainViewModel", "TextFileNotReadable");
         if (current == text) return null;
         if (openedText is not null && current != WithLineFeeds(openedText)) return UiText.Get("MainViewModel", "TextFileChangedElsewhere");
-        var temp = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
             byte[]? bytes = IsInfoScreenFile(path) ? InfoScreenStore.WithLegacyContents(path, text)
                 : [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(text.Replace("\n", "\r\n", StringComparison.Ordinal))];
             if (bytes is null) return UiText.Get("MainViewModel", "InfoScreenHasChords");
-            File.WriteAllBytes(temp, bytes);
-            File.Move(temp, path, overwrite: true);
+            InfoScreenStore.ReplaceFile(path, bytes);
             return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) // (a character XML cannot hold)
         {
-            try { File.Delete(temp); }
-            catch (Exception left) when (left is IOException or UnauthorizedAccessException) { } // the first reason is told
             return ex.Message;
         }
     }

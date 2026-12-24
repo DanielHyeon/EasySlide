@@ -55,6 +55,123 @@ public sealed class InfoScreenStoreTests : IDisposable
         store.ListNames().Should().BeEmpty();
     }
 
+    // A worship-list row and Axicultuss read the .esi, so an edit kept anywhere else is gone for them.
+    [Fact]
+    public async Task ASavedEdit_IsInTheEsiFile_InTheFormAxicultussWrites_WithWhatTheEditorDoesNotShow()
+    {
+        var store = StoreInWorkingFolder(out var folder);
+        var file = Path.Combine(folder, "광고.esi");
+        await File.WriteAllTextAsync(file, """
+            <?xml version="1.0" encoding="utf-8"?>
+            <Axicultus><Item><Title1>광고</Title1><Title2>둘째 제목</Title2><Contents>[1]
+            옛 문구</Contents><Writer>글쓴이</Writer><FormatData>29=-1>47=50>99=future></FormatData><Image>QUJD</Image></Item></Axicultus>
+            """);
+
+        var opened = (await store.LoadAsync("광고"))!;
+        await store.SaveAsync("광고", opened with { Text = "새 문구\r\n둘째 줄", FontSize = 60 });
+
+        InfoScreenStore.ReadLegacyFile(file)!.Text.Should().Be("새 문구\n둘째 줄", "a worship-list row reads this file");
+        var again = (await StoreInWorkingFolder(out _).LoadAsync("광고"))!;
+        (again.Text, again.FontSize, again.ColorArgb).Should().Be(("새 문구\n둘째 줄", 60, -1));
+        again.LegacyFormatData.Should().Contain("99=future");
+        var bytes = await File.ReadAllBytesAsync(file);
+        bytes.AsSpan(0, 3).ToArray().Should().Equal(0xEF, 0xBB, 0xBF);
+        var text = await File.ReadAllTextAsync(file);
+        text.Should().StartWith("<?xml version=\"1.0\" encoding=\"utf-8\"").And.Contain("<Contents>[1]\r\n새 문구\r\n둘째 줄</Contents>")
+            .And.Contain("<Title2>둘째 제목</Title2>").And.Contain("<Writer>글쓴이</Writer>").And.Contain("<Image>QUJD</Image>");
+        text.Replace("\r\n", "", StringComparison.Ordinal).Should().NotContain("\n");
+        Directory.GetFiles(_dir, "*.json", SearchOption.AllDirectories).Should().NotContain(path => path.Contains("광고"));
+        Directory.GetFiles(folder).Should().Equal(file);
+    }
+
+    [Theory]
+    [InlineData("12.25 성탄 안내", "본문")]
+    [InlineData("새 공지", "[공지] 오늘 점심")]
+    [InlineData("여백", "\n\n아래쪽 글\n")]
+    [InlineData("빈 공지", "")]
+    [InlineData("기호", "<A> & \"B\"")]
+    public async Task ANewScreen_IsListedAndReadBackAsItWasTyped(string name, string text)
+    {
+        await StoreInWorkingFolder(out var folder).SaveAsync(name, new InfoScreenDto(text));
+
+        var after = StoreInWorkingFolder(out _);
+        File.Exists(Path.Combine(folder, name + ".esi")).Should().BeTrue();
+        after.ListNames().Should().Equal(name);
+        (await after.LoadAsync(name))!.Text.Should().Be(text);
+        after.Delete(name).Should().BeTrue();
+        after.ListNames().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ATextWithAVerticalTab_IsSaved_AndACharacterXmlCannotHold_IsRefusedWithoutTouchingTheFile()
+    {
+        var store = StoreInWorkingFolder(out _);
+        await store.SaveAsync("공지", new InfoScreenDto("첫 줄\v둘째 줄"));
+
+        var save = () => store.SaveAsync("공지", new InfoScreenDto("bad \u0001"));
+
+        await save.Should().ThrowAsync<ArgumentException>();
+        (await store.LoadAsync("공지"))!.Text.Should().Be("첫 줄\n둘째 줄");
+    }
+
+    // Builds before a120 kept the edits in JSON files of the profile.
+    [Theory]
+    [InlineData(1, "json")]
+    [InlineData(-1, "esi")]
+    public async Task OfAnOldJsonFileAndTheEsi_TheLaterOneIsRead_AndASaveEndsThePair(int jsonIsLaterByHours, string expected)
+    {
+        var store = StoreInWorkingFolder(out var folder);
+        string esi = Path.Combine(folder, "공지.esi"), json = Path.Combine(_dir, "saved", "공지.json");
+        await File.WriteAllTextAsync(esi, "<Axicultus><Item><Contents>esi</Contents></Item></Axicultus>");
+        Directory.CreateDirectory(Path.GetDirectoryName(json)!);
+        await File.WriteAllTextAsync(json, "{\"Text\":\"json\"}");
+        File.SetLastWriteTimeUtc(json, File.GetLastWriteTimeUtc(esi).AddHours(jsonIsLaterByHours));
+
+        (await store.LoadAsync("공지"))!.Text.Should().Be(expected);
+        await store.SaveAsync("공지", new InfoScreenDto("new"));
+
+        File.Exists(json).Should().BeFalse();
+        (await store.LoadAsync("공지"))!.Text.Should().Be("new");
+    }
+
+    // a120: chords are stored by line and place. Axicultuss' editor shows them over the words and saves them where they stand
+    // then; Axicultus does not show them, so an edit of the words is refused and an edit of the look is not.
+    [Fact]
+    public async Task AScreenWithChords_KeepsItsWords_AndTakesANewLook()
+    {
+        var store = StoreInWorkingFolder(out var folder);
+        var file = Path.Combine(folder, "chords.esi");
+        await File.WriteAllTextAsync(file, "<Axicultus><Item><Contents>[1]\r\nwords</Contents><Notations>(1;G;0;)</Notations></Item></Axicultus>");
+        var before = await File.ReadAllBytesAsync(file);
+        var opened = (await store.LoadAsync("chords"))!;
+
+        var save = () => store.SaveAsync("chords", opened with { Text = "a line more\nwords" });
+        await save.Should().ThrowAsync<IOException>();
+        (await File.ReadAllBytesAsync(file)).Should().Equal(before);
+        Directory.GetFiles(_dir, "*.json", SearchOption.AllDirectories).Should().NotContain(path => path.Contains("chords"), "an edit is not kept where no list row sees it");
+
+        await store.SaveAsync("chords", opened with { FontSize = 60 });
+        var item = XDocument.Load(file).Root!.Element("Item")!;
+        (item.Element("Contents")!.Value, item.Element("Notations")!.Value).Should().Be(("[1]\nwords", "(1;G;0;)"));
+        (await store.LoadAsync("chords"))!.FontSize.Should().Be(60);
+    }
+
+    [Theory]
+    [InlineData("[\u0001=320*\u0002=title]words")]
+    [InlineData("<Axicultus><Item><Contents>cut off")]
+    public async Task AFileThatCannotBeWrittenBack_IsLeftAsItIs(string contents)
+    {
+        var store = StoreInWorkingFolder(out var folder);
+        var file = Path.Combine(folder, "old.esi");
+        await File.WriteAllTextAsync(file, contents);
+
+        var save = () => store.SaveAsync("old", new InfoScreenDto("new"));
+
+        await save.Should().ThrowAsync<IOException>();
+        (await File.ReadAllTextAsync(file)).Should().Be(contents);
+        Directory.GetFiles(folder).Should().Equal(file);
+    }
+
     [Fact]
     public void EditingLegacyNoticeMediaKeepsUnknownFieldsAndSecondLanguageFormatting()
     {

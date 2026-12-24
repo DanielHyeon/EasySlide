@@ -4266,6 +4266,7 @@ public partial class MainWindow : Window
             fontFamilies: viewModel.LyricsFontFamilyOptions) { RefusalOf = viewModel.RefusalOf };
         var window = new Axicultus.Wpf.Shell.NoticeScreenWindow(noticeViewModel) { Owner = this };
         window.ShowDialog();
+        viewModel.RereadInfoScreenRows();
         if (_inlineInfoScreens is { } source && noticeViewModel.SelectedScreen is { Length: > 0 } screenName)
         {
             source.Load();
@@ -4295,6 +4296,7 @@ public partial class MainWindow : Window
 
         var window = new NoticeScreenWindow(noticeViewModel) { Owner = this };
         window.ShowDialog();
+        viewModel.RereadInfoScreenRows();
         if (noticeViewModel.SelectedScreen is { Length: > 0 } name)
             _recentEdits.Record(new(ResolveSongEditorDatabasePath(viewModel), "info", name, name), _viewModel.EditHistoryLimit);
 
