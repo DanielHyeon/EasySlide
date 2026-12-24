@@ -465,7 +465,7 @@ public partial class FrmMain
                 StopMediaPlayer();
                 break;
             case MediaKeyAction.PausePlay when VideoOnScreen || SoundFileAlone:
-                _mediaPlayerWindow.Remote_PausePlayItem();
+                _mediaPlayerWindow.PausePlayOrRestart();
                 break;
             case MediaKeyAction.StopPlaying when SoundFileAlone:
                 StopMediaPlayer();

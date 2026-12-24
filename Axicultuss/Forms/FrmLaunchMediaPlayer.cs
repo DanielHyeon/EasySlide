@@ -207,6 +207,13 @@ namespace Axicultus;
 			}
 		}
 
+		/// <summary>Pause or play; a file that was stopped or has ended plays from its start.</summary>
+		internal void PausePlayOrRestart()
+		{
+			if (DShowPlayer.currentState is PlayState.Running or PlayState.Paused) Remote_PausePlayItem();
+			else Remote_ResumeItemFromStart();
+		}
+
 		public int Remote_LoadItem()
 		{
 			if (Gf.WMP_Present)

@@ -297,6 +297,10 @@ public sealed class MediaKeyTests(ITestOutputHelper output) : IDisposable
         Assert.True(player.Remote_ItemPlayingStatus());
         run(MediaKeyAction.PausePlay);
         Assert.False(player.Remote_ItemPlayingStatus());
+        run(MediaKeyAction.StopPlaying);
+        Assert.True(player.Visible);
+        run(MediaKeyAction.PausePlay); // (from the start)
+        Assert.True(player.Remote_ItemPlayingStatus());
         run(MediaKeyAction.CloseVideo);
         Assert.False(player.Visible);
     });
