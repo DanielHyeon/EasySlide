@@ -58,7 +58,7 @@ public partial class FrmMain
         _settingsPanelIndex = area.Controls.GetChildIndex(_settingsPanel);
         _settingsPanel.Dock = DockStyle.None;
         _settingsPanel.Padding = new Padding(1);
-        _settingsPanel.Bounds = new Rectangle(_settingsRail.Right, 0, _settingsPanel.Width, area.PointToClient(_nextStrip.PointToScreen(Point.Empty)).Y); // (a079: the next strip stays free)
+        _settingsPanel.Bounds = new Rectangle(_settingsRail.Right, 0, Math.Min(SettingsShownWidth, area.ClientSize.Width - _settingsRail.Right), area.PointToClient(_nextStrip.PointToScreen(Point.Empty)).Y); // (a079: the next strip stays free)
         _settingsPanel.Visible = true;
         _settingsPanel.BringToFront();
         _peek = pane;

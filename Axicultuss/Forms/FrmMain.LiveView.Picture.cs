@@ -134,7 +134,7 @@ public partial class FrmMain
 
     // The live column is about to be hidden, or its picture: the sizes a fit is worked out from meanwhile.
     private void KeepOutputRows() =>
-        _outputRowsWhenHidden = (panel2.Height + panel8.Height, splitContainerOutput.Width - splitContainerOutput.Panel1.ClientSize.Width);
+        _outputRowsWhenHidden = (OutputRowsHeight, splitContainerOutput.Width - splitContainerOutput.Panel1.ClientSize.Width);
 
     // The live list's height with the picture shown: as it was when hidden, in step with the column's height since.
     private int LyricsHeightShown() => LivePictureShown ? splitContainerOutput.SplitterDistance
