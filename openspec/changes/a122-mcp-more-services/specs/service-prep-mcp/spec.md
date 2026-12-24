@@ -1,0 +1,136 @@
+## ADDED Requirements
+
+### Requirement: 레시피가 없는 목록도 준비를 시작할 수 있다
+
+서버는 SHALL 자신의 레시피가 없는 목록에 일반 레시피를 돌려주고, 그것이 일반 레시피임을 알린다. 서버는 SHALL 그 목록 자신의 설정 파일이 생길 때까지 그 목록의 저장을 거절한다. `service_lists`는 SHALL 목록마다 자신의 레시피가 있는지 알린다.
+
+#### Scenario: 레시피가 없는 목록
+
+- **GIVEN** `05.청년부예배`에는 레시피 파일이 없다
+- **WHEN** `recipe_get`을 그 목록으로 부른다
+- **THEN** 일반 레시피의 글과 `general: true`가 돌아온다
+
+#### Scenario: 저장은 거절
+
+- **GIVEN** 목록에 자신의 `.json`이 없다
+- **WHEN** `service_list_save`를 그 목록으로 부른다
+- **THEN** 거절하고, 운영자가 승인한 설정 파일이 먼저 있어야 한다고 알린다
+
+#### Scenario: 목록의 표시
+
+- **WHEN** `service_lists`를 부른다
+- **THEN** 목록마다 `recipe`가 `own`이나 `general`이다
+
+### Requirement: 목록에 미디어 행을 넣는다
+
+서버는 SHALL `service_list_save`에서 소리·동영상 파일의 행을 새로 넣는다. 저장한 행은 SHALL 두 앱(Axicultuss, Axicultus)이 자신이 만든 미디어 행과 같게 읽는다. 없는 파일, 앱이 미디어로 보지 않는 확장자, 사진 파일은 SHALL 거절한다.
+
+#### Scenario: 동영상 행
+
+- **GIVEN** 있는 `.mp4` 파일의 경로
+- **WHEN** 그 경로로 `media` 행을 넣어 목록을 저장한다
+- **THEN** 목록 파일에 `itemId` "M1"과 그 전체 경로의 행이 있고, 두 앱의 읽는 코드가 그것을 미디어 행으로 읽는다
+
+#### Scenario: 음량과 반복
+
+- **WHEN** `volume` 60과 `repeat` true를 준다
+- **THEN** 행의 `formatData`에 그 둘만 들어가고, 두 앱이 음량 60과 반복으로 읽는다
+
+#### Scenario: 옵션이 없다
+
+- **WHEN** 옵션 없이 `media` 행을 넣는다
+- **THEN** 행의 `formatData`는 비어 있고, 앱의 기본값으로 재생된다
+
+#### Scenario: 사진 파일
+
+- **WHEN** `.jpg` 파일을 `media` 행으로 준다
+- **THEN** 거절하고, 사진은 한 장짜리 PowerPoint 파일로 넣으라고 알린다
+
+#### Scenario: 없는 파일
+
+- **WHEN** 없는 경로를 준다
+- **THEN** 거절하고 목록은 바뀌지 않는다
+
+### Requirement: 예배 폴더에 새 파일을 넣는다
+
+서버는 SHALL `service_file_add`로 파일 하나를 그 목록의 `serviceFolder` 안에 복사한다. 있는 파일은 덮어쓰지 않는다. 폴더 밖, 네트워크 경로, 승인이 없는 호출은 거절한다.
+
+#### Scenario: 새 파일
+
+- **GIVEN** 레시피에 `serviceFolder`가 있고 대상 이름의 파일이 없다
+- **WHEN** 승인과 함께 `service_file_add`를 부른다
+- **THEN** 파일이 복사되고, 경로·크기·해시가 돌아오고, 그 작업(job)에 기록된다
+
+#### Scenario: 이미 있는 이름
+
+- **WHEN** 대상 이름의 파일이 이미 있다
+- **THEN** 거절하고 있는 파일은 그대로다
+
+### Requirement: 발표 파일에 사진을 넣고 바꾼다
+
+서버는 SHALL `pptx_read`에서 슬라이드 크기와 사진·글상자의 자리를 알린다. `pptx_edit`는 SHALL 사진을 넣고, 바꾸고, 옮기고, 지우고, 사진 슬라이드를 만든다. 사진의 비율은 지킨다. 말하지 않은 슬라이드와 예전 그림은 바뀌지 않는다. 지금의 보호(방송 중인 파일, PowerPoint에서 열린 파일, 승인, 백업)는 그대로 적용한다.
+
+#### Scenario: 사진 넣기
+
+- **GIVEN** 설교 파일과 JPEG 사진
+- **WHEN** `insert_picture`를 슬라이드와 상자와 함께 부른다
+- **THEN** 사진이 상자 안에 비율대로 들어가고, 다른 슬라이드는 바이트까지 같고, PowerPoint가 그 파일을 연다
+
+#### Scenario: 복사한 슬라이드의 사진 바꾸기
+
+- **GIVEN** 한 그림을 두 슬라이드가 함께 쓴다
+- **WHEN** 한 슬라이드에서 `replace_picture`를 부른다
+- **THEN** 그 슬라이드의 사진만 바뀐다
+
+#### Scenario: 사진 슬라이드
+
+- **WHEN** `picture_slide`를 부른다
+- **THEN** 같은 파일의 레이아웃으로 새 슬라이드가 생기고 사진 한 장이 들어간다
+
+#### Scenario: 받지 않는 형식
+
+- **WHEN** HEIC 파일을 준다
+- **THEN** 거절하고 JPEG나 PNG로 달라고 알린다
+
+#### Scenario: 사진 파일로 만든 한 장짜리 발표 파일
+
+- **WHEN** `picture_deck_create`를 사진 두 장으로 부른다
+- **THEN** `serviceFolder`에 16:9 슬라이드 두 장의 새 파일이 생긴다
+
+### Requirement: 특별예배 파일의 새 디자인
+
+서버는 SHALL 레시피의 `redesignFiles`에 적힌 파일만 새 디자인으로 바꾼다. 이름에 `설교`가 있는 파일은 SHALL 항상 거절한다. 새 디자인의 앞뒤에서 글은 SHALL 정확히 같다. 서버는 SHALL 먼저 초안과 앞뒤 그림을 만들고, 운영자가 승인한 뒤에만 교회 파일을 바꾸며, 예전 파일을 옆에 남긴다.
+
+#### Scenario: 키가 없는 레시피
+
+- **GIVEN** 레시피에 `redesignFiles`가 없다
+- **WHEN** `design_draft`를 부른다
+- **THEN** 거절한다
+
+#### Scenario: 설교 파일
+
+- **GIVEN** `redesignFiles`에 `…설교.pptx`가 적혀 있다
+- **WHEN** 그 파일로 `design_draft`를 부른다
+- **THEN** 거절한다
+
+#### Scenario: 초안
+
+- **WHEN** 허락된 파일로 `design_draft`를 부른다
+- **THEN** 교회 파일은 그대로이고, 초안과 슬라이드마다의 앞뒤 그림이 돌아오고, 잃을 수 있는 것(애니메이션, 전환, 가려지는 로고)이 적혀 있다
+
+#### Scenario: 글이 달라진 초안
+
+- **WHEN** 초안의 글이 원래 글과 한 글자라도 다르다
+- **THEN** 거절한다
+
+#### Scenario: 적용
+
+- **GIVEN** 운영자가 초안을 승인했다
+- **WHEN** `design_apply`를 부른다
+- **THEN** 예전 파일이 `<이름>-기존디자인.pptx`로 남고, 백업이 생기고, 파일이 새 디자인으로 바뀐다
+
+#### Scenario: 초안 뒤에 바뀐 파일
+
+- **GIVEN** 초안을 만든 뒤에 누가 그 파일을 고쳤다
+- **WHEN** `design_apply`를 부른다
+- **THEN** 거절하고 파일은 그대로다

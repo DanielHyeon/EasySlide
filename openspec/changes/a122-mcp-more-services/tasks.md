@@ -1,0 +1,32 @@
+# a122 tasks
+
+## WP1 other services and media rows (needed before 31 December)
+- [ ] 1.1 General recipe `일반예배.md`; `recipe_get` returns it with `general: true` for a list with no recipe of its own; saving stays refused without the list's own `.json`.
+- [ ] 1.2 `service_lists` reports `recipe: "own" | "general"` per list.
+- [ ] 1.3 Recipes in the repo: `04.송구영신` and a year-independent `04.성탄예배` (no people's names; `editableFiles: []`).
+- [ ] 1.4 `service_list_save`: row kind `media` with optional volume, repeat, mute; file checks; picture refused with the hint. The saved row is read back by the readers of both apps in tests.
+- [ ] 1.5 Fixed-set tests, `Test-Installer.ps1`, `New-RehearsalCopy.ps1`, `docs\MCP_연결_방법.md` follow the new recipes and row kind.
+- [ ] 1.6 Adversarial review of WP1.
+
+## WP2 files into the service folder
+- [ ] 2.1 Recipe key `serviceFolder` (per PC; left out of the Setup comparison); tool `service_file_add` (new file only, inside the folder, local paths, approval, job).
+- [ ] 2.2 Whether a file added this way may be edited without an `editableFiles` entry: the user's decision (question 7).
+- [ ] 2.3 Adversarial review of WP2.
+
+## WP3 pictures
+- [ ] 3.1 `pptx_read`: slide size, pictures (`shapeId`, name, box), boxes of text shapes.
+- [ ] 3.2 `pptx_edit`: `insert_picture`, `replace_picture`, `move_picture`, `remove_picture`, `picture_slide`; JPEG and PNG only; rotation; large photos made smaller; the after-edit check covers pictures.
+- [ ] 3.3 `picture_deck_create` (needs WP2's folder).
+- [ ] 3.4 A deck with an inserted picture opens and renders in PowerPoint (test with PowerPoint).
+- [ ] 3.5 Recipes: a `사진)` cell of the manuscript becomes a `picture_slide`; ask when no photo file matches.
+- [ ] 3.6 Adversarial review of WP3.
+
+## WP4 new design for special services
+- [ ] 4.1 `design_draft` (draft folder, before/after pictures, report of what may be lost) and `design_apply` (old deck kept beside, backup, refused when the deck changed).
+- [ ] 4.2 Recipe key `redesignFiles`; a file name with `설교` is always refused; equal words before and after.
+- [ ] 4.3 Recipe text for special services: one sample slide first, then every deck, then approval.
+- [ ] 4.4 Adversarial review of WP4, then one review of the whole change.
+
+## Closing
+- [ ] 5.1 Whole Mcp suite, installer test, a rehearsal on the isolated copy.
+- [ ] 5.2 Setup exes and installation of the server: only on the user's word (Claude closed).
