@@ -245,7 +245,8 @@ public sealed class LicenceSessionTests : IAsyncLifetime
 
         session.Gate.Should().BeSameAs(LicenceGate.Checking);
         notices.Should().Be(0);
-        _time.Timers.Should().BeEmpty("a timer that is made after the end would never be stopped");
+        // (the check may still make its timer before the end takes it away)
+        _time.Timers.Where(timer => !timer.Disposed).Should().BeEmpty("a timer that is made after the end would never be stopped");
         _store.Read().Should().Be(kept);
     }
 
