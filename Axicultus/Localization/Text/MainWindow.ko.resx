@@ -199,11 +199,11 @@
   <data name="All" xml:space="preserve"><value>모두</value></data>
   <data name="Clear" xml:space="preserve"><value>지우기</value></data>
   <data name="Rewind" xml:space="preserve"><value>되감기</value></data>
-  <data name="PlayPauseTip" xml:space="preserve"><value>재생/일시정지 (Space)</value></data>
-  <data name="RestartTip" xml:space="preserve"><value>처음부터 다시 재생 (Enter)</value></data>
-  <data name="StopTip" xml:space="preserve"><value>정지 (Esc 또는 S)</value></data>
+  <data name="PlayPauseTip" xml:space="preserve"><value>재생/일시정지 (음악: Ctrl+M / 화면의 동영상, 쇼 없이 음악만 있을 때: Space 또는 Enter)</value></data>
+  <data name="RestartTip" xml:space="preserve"><value>처음부터 다시 재생</value></data>
+  <data name="StopTip" xml:space="preserve"><value>정지 (음악: Ctrl+Shift+M / 화면의 동영상, 쇼 없이 음악만 있을 때: Esc 또는 S)</value></data>
   <data name="FastForward" xml:space="preserve"><value>빨리감기</value></data>
-  <data name="MuteTip" xml:space="preserve"><value>음소거 토글 (M)</value></data>
+  <data name="MuteTip" xml:space="preserve"><value>음소거 토글 (화면의 동영상, 쇼 없이 음악만 있을 때: M)</value></data>
   <data name="Mute" xml:space="preserve"><value>음소거</value></data>
   <data name="LoopTip" xml:space="preserve"><value>반복 재생 토글</value></data>
   <data name="Loop" xml:space="preserve"><value>반복</value></data>

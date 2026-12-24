@@ -96,4 +96,8 @@
   <data name="LiveSendPreviousDescription" xml:space="preserve"><value>예배 순서에서 라이브 항목 바로 앞 항목을 송출합니다. 첫 항목에서는 아무것도 하지 않습니다.</value></data>
   <data name="LiveCamera" xml:space="preserve"><value>라이브 카메라 켜기/끄기</value></data>
   <data name="LiveCameraDescription" xml:space="preserve"><value>송출 화면에 라이브 카메라를 보이거나, 지금 항목으로 돌아갑니다.</value></data>
+  <data name="SoundPlayPause" xml:space="preserve"><value>음악 재생/일시정지</value></data>
+  <data name="SoundPlayPauseDescription" xml:space="preserve"><value>음악 파일을 일시정지하거나 이어서 재생합니다. 동영상에는 작용하지 않습니다.</value></data>
+  <data name="SoundStop" xml:space="preserve"><value>음악 정지</value></data>
+  <data name="SoundStopDescription" xml:space="preserve"><value>음악 파일을 정지합니다. 쇼는 계속됩니다.</value></data>
 </root>
