@@ -2833,16 +2833,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// 타깃 인덱스도 참조(IndexOfReference)로 구해 같은-값 중복에서 엉뚱한 인스턴스 위치로 가지 않게 한다
     /// (WPF ItemCollection.IndexOf 는 값 동등성이라 record 중복을 구분 못 함 — code-review CRITICAL 반영).
     /// target 이 null 이거나 큐에 없으면 맨 끝으로 이동(빈 공간 드롭).
+    /// a117: the item always lands right before the target. Queue.Move takes the item out first, so a target below it has
+    /// moved up by one.
     /// </summary>
     public void MoveQueueItemRelativeTo(LiveQueueItem item, LiveQueueItem? target)
     {
-        var targetIndex = target is null ? Queue.Count - 1 : IndexOfReference(target);
+        var targetIndex = target is null ? -1 : IndexOfReference(target);
         if (targetIndex < 0)
         {
-            targetIndex = Queue.Count - 1; // 타깃이 큐에 없으면 맨 끝
+            targetIndex = Queue.Count; // 타깃이 큐에 없으면 맨 끝
         }
 
-        MoveQueueItem(item, targetIndex);
+        MoveQueueItem(item, targetIndex > IndexOfReference(item) ? targetIndex - 1 : targetIndex);
     }
 
     private void MoveSelectedItem(int delta)
