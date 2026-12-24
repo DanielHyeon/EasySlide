@@ -50,6 +50,19 @@ internal static partial class Program
             Call(form, "WorshipListIndexChanged");
         }
 
+        // Every part of the two format panels in the worship mode that is not as the licence and the previewed item say ("" when none).
+        string WrongParts(bool edits)
+        {
+            bool takes = Field<bool>(form, "_itemTakesFormat"), own = Field<bool>(form, "_itemHasFormat");
+            return string.Join(", ", new (string Name, bool On)[]
+            {
+                ("DefgroupBox1", edits), ("DefgroupBox2", edits), ("DefgroupBox3", edits), ("DefApplyDefaultsBtn", edits), ("Def_LoadTemplate", edits), ("Def_SaveTemplate", true),
+                ("Ind_checkBox", edits && takes), ("IndgroupBox1", edits && own), ("IndgroupBox2", edits && own), ("IndgroupBox3", edits && own), ("IndgroupBox4", edits && own),
+                ("Ind_LoadTemplate", edits && own), ("Ind_SaveTemplate", own),
+            }.Where(part => (Field<object>(form, part.Name) is ToolStripItem item ? item.Enabled : Field<Control>(form, part.Name)!.Enabled) != part.On)
+                .Select(part => $"{part.Name} is {(part.On ? "off" : "on")}"));
+        }
+
         if (!sessions.Items.Cast<object>().Any(item => item?.ToString() == ShowList)) { Ok(false, $"the copy has the text-only worship list '{ShowList}'"); return; }
         if (!await ShowSongFolder(form, 3)) { Ok(false, "a songs folder with three songs or more"); return; }
         sessions.SelectedItem = ShowList;
@@ -77,13 +90,13 @@ internal static partial class Program
                 Ok(BannerText() == LicenceText.Banner(gate) && BannerText() != "" == banner, $"{gate.Kind}: the banner is '{BannerText()}'");
                 Ok(gate.DaysLeft == 0 || !banner || BannerText().Contains(gate.DaysLeft.ToString()), $"{gate.Kind}: the banner has the days left ({gate.DaysLeft})");
                 Picture(form, $"licence-{gate.Kind}");
-                bool Panels() => Field<Control>(form, "DefgroupBox1")!.Enabled == edits && Field<ToolStripItem>(form, "Def_LoadTemplate")!.Enabled == edits
-                    && Field<ToolStripItem>(form, "Def_SaveTemplate")!.Enabled && (edits || !Field<Control>(form, "IndgroupBox1")!.Enabled);
-                Ok(Panels(), $"{gate.Kind}: the format panels are {(edits ? "on" : "off")}, the save of a template is on");
+                string wrong = WrongParts(edits);
+                Ok(wrong == "", $"{gate.Kind}: the format panels are {(edits ? "on" : "off")}, the save of a template is on; wrong parts: '{wrong}'");
                 Call(form, "ApplyPraisebookMode");
                 Call(form, "ApplyWorshipMode");
                 await Settle(300);
-                Ok(Panels(), $"{gate.Kind}: and the same after the praise book mode");
+                wrong = WrongParts(edits);
+                Ok(wrong == "", $"{gate.Kind}: and the same after the praise book mode; wrong parts: '{wrong}'");
             }
 
             Step("licence format panels"); // (shown, with a row that has a format of its own: only the two saves of a template are left on)
@@ -98,10 +111,15 @@ internal static partial class Program
                 ? strip.Items.Cast<ToolStripItem>().Where(item => item is not ToolStripSeparator && item.Enabled).Select(item => item.Name ?? "")
                 : owner is ButtonBase or NumericUpDown or ComboBox or TextBox ? owner.Enabled ? [owner.Name] : []
                 : owner.Controls.Cast<Control>().SelectMany(On);
-            foreach (var gate in new[] { Gate(LicenceCheckKind.Valid, 90), Gate(LicenceCheckKind.Grace, 5), Gate(LicenceCheckKind.Locked) })
+            foreach (var gate in new[] { LicenceGate.Off, Gate(LicenceCheckKind.Valid, 90), Gate(LicenceCheckKind.Warning, 9), Gate(LicenceCheckKind.Grace, 5), Gate(LicenceCheckKind.Locked) })
             {
                 State(gate);
-                Call(form, "AllowIndividualFormat", true, true);
+                foreach (var (takes, own) in new[] { (false, false), (true, false), (true, true) }) // (the last one stays for the list and the picture)
+                {
+                    Call(form, "AllowIndividualFormat", takes, own);
+                    string wrong = WrongParts(gate.Allows(LicenceAction.EditLists));
+                    Ok(wrong == "", $"{gate.Kind}: every part, the item takes a format={takes}, has its own={own}; wrong parts: '{wrong}'");
+                }
                 await Settle(500);
                 string[] on = [.. On(Field<Control>(form, "DefPanel")!), .. On(Field<Control>(form, "IndPanel")!)];
                 bool edits = gate.Allows(LicenceAction.EditLists);

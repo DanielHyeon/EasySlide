@@ -218,6 +218,7 @@ internal static partial class Program
         await Idle(1000);
         using var before = LicenceAudience($"licence-show-{gate.Kind}-before");
         _vm.OutputLiveMessage = "car 1234";
+        _vm.ApplyLicence(); // (takes the reason of the caption before away: the check is on the message's own)
         await Exec("SendLiveMessageCommand", null, 500);
         if (!allowed)
         {
