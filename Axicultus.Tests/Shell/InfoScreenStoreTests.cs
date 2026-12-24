@@ -34,6 +34,27 @@ public sealed class InfoScreenStoreTests : IDisposable
         Assert.False(File.Exists(legacy));
     }
 
+    private InfoScreenStore StoreInWorkingFolder(out string folder, Func<string, bool>? delete = null)
+    {
+        var settings = new SettingsService(new SettingsServiceOptions(Path.Combine(_dir, "settings.json"), _dir));
+        settings.Set(AxicultusSettingKeys.WorkingFolder, Path.Combine(_dir, "working"));
+        folder = Path.Combine(_dir, "working", "InfoScreens");
+        Directory.CreateDirectory(folder);
+        return new InfoScreenStore(Path.Combine(_dir, "saved"), settings, delete ?? (path => { File.Delete(path); return true; }));
+    }
+
+    [Fact]
+    public async Task AnEsiFileWithADotInItsName_OpensAndIsDeleted()
+    {
+        var store = StoreInWorkingFolder(out var folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "12.25 성탄 안내.esi"), "<Axicultus><Item><Contents>본문</Contents></Item></Axicultus>");
+
+        store.ListNames().Should().Equal("12.25 성탄 안내");
+        (await store.LoadAsync("12.25 성탄 안내"))!.Text.Should().Be("본문");
+        store.Delete("12.25 성탄 안내").Should().BeTrue();
+        store.ListNames().Should().BeEmpty();
+    }
+
     [Fact]
     public void EditingLegacyNoticeMediaKeepsUnknownFieldsAndSecondLanguageFormatting()
     {

@@ -11105,7 +11105,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _appearanceTemplates.Delete(name);
+        try
+        {
+            _appearanceTemplates.Delete(name);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            StatusText = ex.Message;
+            return;
+        }
+
         RefreshAppearanceTemplateNames();
         SelectedAppearanceTemplate = null;
         StatusText = UiText.Format("MainViewModel", "AppearanceTemplateDeleted", name);

@@ -1669,11 +1669,15 @@ public partial class MainWindow : Window
                     _viewModel.PreviewLibrarySong(saved);
                 else _viewModel.StatusText = _viewModel.Library.StatusMessage;
             }
-            else if (screen != null) await store.SaveAsync(info!.Name, screen with
-            { MediaPath = savedOptions.FileName, LegacyFormatData = savedOptions.ApplyTo(screen.LegacyFormatData) });
+            else if (screen != null)
+            {
+                await store.SaveAsync(info!.Name, screen with
+                { MediaPath = savedOptions.FileName, LegacyFormatData = savedOptions.ApplyTo(screen.LegacyFormatData) });
+                _viewModel.StatusText = UiText.Format("NoticeScreenWindow", "Saved", info.Name);
+            }
             else _viewModel.SetDefaultMedia(savedOptions.FileName, savedOptions);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Data.Common.DbException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or System.Data.Common.DbException)
         { _viewModel.StatusText = ex.Message; }
     }
 
@@ -4368,7 +4372,10 @@ public partial class MainWindow : Window
 
         var window = new Axicultus.Wpf.Library.PraiseBookIndexWindow(indexViewModel) { Owner = this };
         // 곡을 더블클릭해 닫혔으면(SelectedEntryForLive) 그 곡을 라이브러리에서 찾아 예배 순서에 추가(인터랙티브 목록).
-        if (window.ShowDialog() == true && window.SelectedEntryForLive is { } entry)
+        bool addEntry = window.ShowDialog() == true;
+        // The praise book tab shows the books this window saved; it would write its older copy over them.
+        if (_inlinePraiseBook is not null) await _inlinePraiseBook.ShowBooksSavedElsewhereAsync([.. indexViewModel.SavedBooks]);
+        if (addEntry && window.SelectedEntryForLive is { } entry)
         {
             await AddPraiseBookEntriesToWorshipListAsync([entry]);
         }

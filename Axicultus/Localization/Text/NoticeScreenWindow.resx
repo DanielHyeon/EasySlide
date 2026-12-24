@@ -50,4 +50,8 @@
   <data name="Opened" xml:space="preserve"><value>Notice screen opened: {0}</value></data>
   <data name="DeleteFailed" xml:space="preserve"><value>Could not delete the notice screen: {0}</value></data>
   <data name="Deleted" xml:space="preserve"><value>Notice screen deleted: {0}</value></data>
+  <data name="SavePrompt" xml:space="preserve"><value>Do you wish to save the current notice screen?</value></data>
+  <data name="EnterName" xml:space="preserve"><value>Enter a notice name to save it.</value></data>
+  <data name="ReplacePrompt" xml:space="preserve"><value>A notice named {0} is already saved. Replace it?</value></data>
+  <data name="DiscardPrompt" xml:space="preserve"><value>The current changes are not saved. Open the other notice and lose them?</value></data>
 </root>

@@ -715,7 +715,8 @@ public sealed partial class SongEditorViewModel : ObservableObject
             return;
         }
 
-        // 색·정렬·굵게·기울임을 인스펙터로 갱신하고, 폰트·크기·배경 등 나머지는 _preservedFormat 에서 보존한다.
+        // Only the fields of the inspector change; the text keeps the rest, also what this app does not know and
+        // what the operator typed into the format box.
         var updated = _preservedFormat with
         {
             TextColorArgb1 = SongFormatData.HexToArgb(Region1ColorHex),
@@ -729,8 +730,9 @@ public sealed partial class SongEditorViewModel : ObservableObject
             Italic2 = Region2Italic,
             Underline2 = Region2Underline,
         };
+        var previous = _preservedFormat;
         _preservedFormat = updated;
-        FormatData = updated.Encode(); // OnFormatDataChanged → MarkChanged(dirty + 미리보기 갱신).
+        FormatData = ItemFormatFields.MergeEdits(FormatData, previous, updated); // OnFormatDataChanged → MarkChanged(dirty + 미리보기 갱신).
     }
 
     /// <summary>
