@@ -65,7 +65,7 @@ public partial class FrmMain
     // only ever goes up.
     private int LiveViewSideWidth => ItemSettingsShown ? SettingsWidth + _settingsGrip.Width : _settingsRail.Width;
 
-    private Splitter _settingsGrip; // the open panel's right edge (a118)
+    private SettingsGrip _settingsGrip; // the open panel's right edge (a118)
     private int _settingsWanted; // the width the operator dragged the panel to, in pixels; 0: never dragged
 
     private int LiveColumnLeast => splitContainer2.SplitterWidth + Math.Max(CaptionColumnMinimumWidth, HeaderMinimumWidth(panel10)); // (as ApplyHeaderMinimumWidths)
@@ -192,7 +192,7 @@ public partial class FrmMain
     private void BuildSettingsGrip()
     {
         _settingsWanted = LogicalToDeviceUnits(RegUtil.GetRegValue("settings", Reg_ItemSettingsWidth, 0));
-        _settingsGrip = new Splitter { Name = "itemSettingsGrip", Dock = DockStyle.Left, Width = LogicalToDeviceUnits(4), AccessibleRole = AccessibleRole.Grip };
+        _settingsGrip = new SettingsGrip { Name = "itemSettingsGrip", Dock = DockStyle.Left, Width = LogicalToDeviceUnits(4), AccessibleRole = AccessibleRole.Grip };
         SetTip(_settingsGrip, "ItemSettingsGripTip");
         HookSettingsGrip();
         splitContainerMain.Panel2.Controls.Add(_settingsGrip);
@@ -206,7 +206,7 @@ public partial class FrmMain
             // (raised for a press without a drag too: the width wanted stays, though a narrow window shows less of it)
             if (_settingsGrip.SplitPosition == SettingsShownWidth) return;
             // The Splitter's own position: a message handled before this event may have fitted the panel to the old width.
-            _settingsWanted = _settingsGrip.SplitPosition;
+            if (!_settingsGrip.Cancelling) _settingsWanted = _settingsGrip.SplitPosition;
             FitSettingsPanel();
         };
         _settingsGrip.DoubleClick += (_, _) => Guard("the item settings panel's default width", () =>
@@ -824,6 +824,7 @@ public partial class FrmMain
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         if (!SendRepeatGuard.IsAutoRepeat(msg)) _usedKeys.Pressed(keyData & Keys.KeyCode, used: false);
+        if (keyData == Keys.Escape && EscCancelsTheDrag(msg)) return true;
         if (keyData == Keys.Escape && PeekOpen && !EscIsTheFocusedControls())
         {
             Guard("close the peek", () => ClosePeek());
@@ -867,6 +868,16 @@ public partial class FrmMain
         // A held F11 / Shift+F11 sends once: the key's repeats are dropped (each press sends and moves on).
         if ((keyData & Keys.KeyCode) == Keys.F11 && SendRepeatGuard.IsAutoRepeat(msg)) return true;
         return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private bool _escCancelledDrag; // (that press is held still, as far as known)
+
+    /// <summary>a118: Esc while the item settings panel's edge is dragged cancels the drag and does nothing else; nor do that
+    /// press's repeats. The show window asks here too; the keyboard hook takes the key first (WireMediaKeys).</summary>
+    internal bool EscCancelsTheDrag(Message msg)
+    {
+        if (_settingsGrip?.CancelDrag() == true) return _escCancelledDrag = true;
+        return _escCancelledDrag &= SendRepeatGuard.IsAutoRepeat(msg);
     }
 
     private readonly UsedKeys _usedKeys = new();
