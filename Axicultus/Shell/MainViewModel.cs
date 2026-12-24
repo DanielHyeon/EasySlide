@@ -2779,13 +2779,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     // 예배 순서 항목 이동(↑/↓) — 큐 순서를 재정렬한다(FrmMain Move Item Up/Down). 선택 항목은 유지.
-    // LiveQueueItem 은 값 동등성 record 라 Queue.IndexOf 는 "값이 같은 첫 항목"을 돌려준다.
-    // 같은 곡을 예배 순서에 두 번 넣는 일이 흔하므로(입례·봉헌 등) 선택한 "바로 그 인스턴스"를
-    // 참조 동일성으로 찾아야 엉뚱한 동일-값 항목을 이동/제거하지 않는다.
+    // The same song is often in the order twice: the selected row itself is found, not its twin
+    // (LiveQueueItem compares by identity).
     private int IndexOfSelectedReference() => IndexOfReference(SelectedItem);
 
     // 큐에서 특정 인스턴스의 위치를 참조(ReferenceEquals)로 찾는다.
-    // LiveQueueItem 은 record(값 동등성)라 IndexOf 는 같은-값 중복을 구분 못 하므로 참조 비교가 필수.
+    // LiveQueueItem compares by identity too, so two rows with the same values are told apart.
     private int IndexOfReference(LiveQueueItem? item)
     {
         if (item is null)

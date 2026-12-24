@@ -3813,6 +3813,28 @@ public partial class MainViewModelTests
         sut.Queue[0].Lyrics.Should().Be("drop lyrics");
     }
 
+    // A list file puts in several rows; the file dropped with it goes after all of them (a117).
+    [Theory]
+    [InlineData("list.json")]
+    [InlineData("list.esw")]
+    public async Task AddExternalFilesRelativeTo_AFileAfterAListFile_GoesBehindItsRows(string name)
+    {
+        using var folder = TempSettingsFolder.Create();
+        string[] rows = [.. new[] { "1", "2", "3" }.Select(n => Path.Combine(folder.Root, n + ".txt"))];
+        foreach (var row in rows) await File.WriteAllTextAsync(row, "x");
+        var list = Path.Combine(folder.Root, name);
+        await File.WriteAllTextAsync(list, name.EndsWith(".json", StringComparison.Ordinal)
+            ? $$"""{"version":2,"items":[{{string.Join(",", rows.Select(row => $$"""{"itemId":"T1","title":{{System.Text.Json.JsonSerializer.Serialize(row)}},"folder":"","formatData":""}"""))}}]}"""
+            : $"<Axicultus><ListItem>{string.Concat(rows.Select(row => $"<Item><ItemID>T{row}</ItemID><Title1>{Path.GetFileNameWithoutExtension(row)}</Title1><Folder /></Item>"))}</ListItem></Axicultus>");
+        var sut = CreateSut(seedSampleQueue: false);
+        var b = new LiveQueueItem("b", "B", LiveItemKinds.Notice);
+        sut.LoadQueue([new LiveQueueItem("a", "A", LiveItemKinds.Notice), b]);
+
+        sut.AddExternalFilesRelativeTo([list, Path.Combine(folder.Root, "P.pptx")], b);
+
+        sut.Queue.Select(i => Path.GetFileNameWithoutExtension(i.Title)).Should().Equal("A", "1", "2", "3", "P", "B");
+    }
+
     [Fact]
     public void BuildNoticeFormatData_IncludesBackgroundColorCode26_WithOtherCodes()
     {
