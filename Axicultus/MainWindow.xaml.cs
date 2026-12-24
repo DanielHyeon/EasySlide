@@ -662,8 +662,8 @@ public partial class MainWindow : Window
     {
         base.OnPreviewKeyDown(e);
 
-        // a118: before every other use of Esc (the show, a video, the caption tab's line): it ends the drag of the panel's edge only.
-        if (e.Key == Key.Escape && CancelItemSettingsDrag())
+        // a118, a119: before every other use of Esc (the show, a video, the caption tab's line).
+        if (CancelHandleDrag(e))
         {
             e.Handled = true;
             return;
