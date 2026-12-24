@@ -44,6 +44,9 @@ internal static partial class Program
                 $"{where}: the line visible {line.IsVisible} at {at:0.#} (expected {expected():0.#}), {line.ActualWidth:0}x{line.ActualHeight}, effects {effects}");
             SaveWindowPicture(_main, picture);
         }
+        // The events are made, so the real pointer is anywhere.
+        var pointer = panel.PointerOverList;
+        panel.PointerOverList = () => true;
         try
         {
             _vm.LoadQueue(Rows(3));
@@ -77,6 +80,7 @@ internal static partial class Program
         }
         finally
         {
+            panel.PointerOverList = pointer;
             Raise(DragDrop.DragLeaveEvent, new DataObject(), 5);
             _vm.LoadQueue(queue);
             _vm.SelectedItem = _vm.Queue.FirstOrDefault();

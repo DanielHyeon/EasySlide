@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
@@ -52,6 +54,9 @@ public partial class WorshipListPanel : UserControl
     private bool _checkedDropDataGoesIn;
     private bool _dragOverList;
     private bool _dragLeftOwnRow; // the drag of a row of this list has been on another row or outside the list
+    private double _pressedTop;   // the pressed row's place at the press
+    private double _pressedBottom;
+    private DataObject? _rowDrag; // what the running drag of a row of this list carries
     private double _dragY;        // the pointer's height at the last drag event
     private LiveQueueItem? _draggedRow;
 
@@ -62,6 +67,9 @@ public partial class WorshipListPanel : UserControl
     private long _edgeSince;
     internal readonly DispatcherTimer EdgeTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
     internal Func<long> TickCount = static () => Environment.TickCount64; // (the tests set the time)
+    private bool _buttonWasDown; // at the last drag event (a drag by touch may hold no mouse button)
+    internal Func<bool> PointerOverList;
+    internal Func<bool> MouseButtonDown = static () => ((GetAsyncKeyState(1) | GetAsyncKeyState(2)) & 0x8000) != 0;
 
     public event RoutedEventHandler? AddSelectedSourceRequested;
     public event RoutedEventHandler? ManageWorshipListsRequested;
@@ -71,7 +79,17 @@ public partial class WorshipListPanel : UserControl
     public WorshipListPanel()
     {
         InitializeComponent();
-        EdgeTimer.Tick += (_, _) => ShowDropPlace();
+        PointerOverList = CursorIsOverList;
+        EdgeTimer.Tick += EdgeTimer_Tick;
+        Unloaded += (_, _) => EndDropPlace();
+        // A dragged row whose object is replaced (a Word row when its document has been read) is followed.
+        ((INotifyCollectionChanged)QueueList.Items).CollectionChanged += (_, e) =>
+        {
+            if (e.Action != NotifyCollectionChangedAction.Replace || _rowDrag?.GetData(typeof(LiveQueueItem)) is not LiveQueueItem row
+                || !ReferenceEquals(e.OldItems?[0], row) || e.NewItems?[0] is not LiveQueueItem now) return;
+            _rowDrag.SetData(typeof(LiveQueueItem), now);
+            if (_draggedRow is not null) _draggedRow = now;
+        };
         // The list is multi-select; removal acts on every selected row, as FrmMain does.
         DataContextChanged += (_, e) =>
         {
@@ -404,13 +422,27 @@ public partial class WorshipListPanel : UserControl
     private void QueueList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         _dragStartPoint = e.GetPosition(null);
-        _dragCandidate = ItemFromPoint(e.GetPosition(QueueList));
+        PressAt(e.GetPosition(QueueList));
         // FrmMain WorshipList_MouseUp reloads the preview on every click. Clicking the row that is already
         // selected changes no selection here, so a library or praise-book preview is dropped explicitly.
         if (_dragCandidate is not null && DataContext is MainViewModel viewModel && ReferenceEquals(_dragCandidate, viewModel.SelectedItem))
         {
             viewModel.ShowWorshipSelectionPreview();
         }
+    }
+
+    internal void PressAt(Point point)
+    {
+        _dragCandidate = ItemFromPoint(point);
+        var (_, top, height) = RowAt(point.Y);
+        (_pressedTop, _pressedBottom) = (top, top + height);
+    }
+
+    // The start of the drag of the pressed row: what it carries.
+    internal DataObject BeginRowDrag()
+    {
+        _dragLeftOwnRow = false;
+        return _rowDrag = new DataObject(typeof(LiveQueueItem), _dragCandidate!);
     }
 
     // 우클릭 메뉴 대상도 FrmMain처럼 "마우스 아래 항목"으로 맞춘다. 기존 선택과 다른 항목을 우클릭해도 Edit/Play가 그 행에 적용된다.
@@ -450,8 +482,7 @@ public partial class WorshipListPanel : UserControl
             return;
         }
 
-        var data = new DataObject(typeof(LiveQueueItem), _dragCandidate);
-        _dragLeftOwnRow = false;
+        var data = BeginRowDrag();
         try
         {
             DragDrop.DoDragDrop(QueueList, data, DragDropEffects.Move);
@@ -459,6 +490,7 @@ public partial class WorshipListPanel : UserControl
         finally
         {
             _dragCandidate = null; // 드래그가 끝나면(드롭/취소) 후보 해제
+            _rowDrag = null;
             EndDropPlace();
         }
     }
@@ -499,6 +531,7 @@ public partial class WorshipListPanel : UserControl
 
         _dragY = e.GetPosition(QueueList).Y;
         _draggedRow = e.Data.GetData(typeof(LiveQueueItem)) as LiveQueueItem;
+        _buttonWasDown = MouseButtonDown();
         ShowDropPlace();
         EdgeTimer.Start();
     }
@@ -514,6 +547,7 @@ public partial class WorshipListPanel : UserControl
             if (_dragOverList) return;
             _dragLeftOwnRow |= _draggedRow is not null;
             EndDropPlace();
+            _checkedDropData = null;
         });
     }
 
@@ -523,23 +557,55 @@ public partial class WorshipListPanel : UserControl
         EdgeTimer.Stop();
         _edge = 0;
         _draggedRow = null;
-        _checkedDropData = null;
     }
 
-    // The scroll at an edge and the line, for the pointer's last place: at every drag event and at the timer's ticks.
-    internal void ShowDropPlace()
+    // A leave that starts at a row no longer in the list (loaded anew, or scrolled far away) does not reach this panel, so
+    // each tick asks the system whether the pointer is still here and the button still down.
+    internal void EdgeTimer_Tick(object? sender, EventArgs e)
     {
-        int from = _draggedRow is null ? -1 : QueueList.Items.Cast<object>().ToList().FindIndex(row => ReferenceEquals(row, _draggedRow)); // rows may be equal by value
-        // A click that slips by a few pixels is a drag to Windows: while the pointer has only been on the dragged row nothing
-        // scrolls, or another row would come under the pointer and the drop would move the row.
-        _dragLeftOwnRow |= from >= 0 && RowAt(_dragY).Row != from;
-        ScrollHeldAtEdge(from < 0 || _dragLeftOwnRow);
+        if (PointerOverList() && (!_buttonWasDown || MouseButtonDown())) ShowDropPlace();
+        else EndDropPlace();
+    }
+
+    // Not Mouse.GetPosition: WPF gets no mouse messages during a drag.
+    private bool CursorIsOverList()
+        => PresentationSource.FromVisual(QueueList) is not null && GetCursorPos(out var at)
+            && new Rect(QueueList.RenderSize).Contains(QueueList.PointFromScreen(new Point(at.X, at.Y)));
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ScreenPoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out ScreenPoint point);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
+
+    // The scroll at an edge and the line, for the pointer's last place: at every drag event and at the timer's ticks.
+    private void ShowDropPlace()
+    {
+        bool ownRow = _draggedRow is not null;
+        int from = ownRow ? QueueList.Items.IndexOf(_draggedRow) : -1;
+        bool goesIn = !ownRow || MayMove(from, _dragY);
+        ScrollHeldAtEdge(goesIn);
         var (gap, lineY) = DropGap(_dragY);
         DropLine.Margin = new Thickness(0, Math.Clamp(lineY - DropLine.Height / 2, 0, Math.Max(0, QueueList.ActualHeight - DropLine.Height)), 0, 0);
         // The gaps right before and right after the dragged row leave the order as it is: no line (the cursor stays, as in
         // the WinForms app).
-        DropLine.Visibility = from >= 0 && (gap == from || gap == from + 1) ? Visibility.Collapsed : Visibility.Visible;
+        DropLine.Visibility = !goesIn || (ownRow && (gap == from || gap == from + 1)) ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    // Whether the dragged row of this list may go anywhere yet. A click that slips by a few pixels is a drag to Windows, and
+    // the press on a cut-off row brings it into sight, so another row comes under a pointer that has not moved. So the pointer
+    // must once have been on another row and off the place where the pressed row was, or outside the list. False also for a row
+    // that is no longer in the list.
+    private bool MayMove(int from, double y)
+        => from >= 0 && (_dragLeftOwnRow |= RowAt(y).Row != from && (y < _pressedTop || y >= _pressedBottom));
 
     private bool FilesGoIn(IDataObject data)
     {
@@ -591,7 +657,7 @@ public partial class WorshipListPanel : UserControl
 
     // The pointer held for 300 ms on a row whose neighbour (or at the bottom the row itself) is not wholly in sight: the list
     // scrolls by one row (a line of this list). Another row under the pointer or a scroll starts the 300 ms again. The same
-    // rule as in the WinForms app. Not ScrollIntoView: it would take the first of rows that are equal by value.
+    // rule as in the WinForms app. LineUp and LineDown are one row of this list, whatever part of a row is in sight.
     private void ScrollHeldAtEdge(bool mayScroll)
     {
         int row = RowAt(_dragY).Row;
@@ -631,17 +697,19 @@ public partial class WorshipListPanel : UserControl
     private async void QueueList_Drop(object sender, DragEventArgs e)
     {
         EndDropPlace();
+        _checkedDropData = null;
         if (DataContext is not MainViewModel viewModel)
         {
             return;
         }
 
-        int gap = DropGap(e.GetPosition(QueueList).Y).Index;
+        double y = e.GetPosition(QueueList).Y;
+        int gap = DropGap(y).Index;
         var targetItem = gap < viewModel.Queue.Count ? viewModel.Queue[gap] : null;
 
         if (e.Data.GetData(typeof(LiveQueueItem)) is LiveQueueItem dragged)
         {
-            viewModel.MoveQueueItemRelativeTo(dragged, targetItem);
+            if (MayMove(QueueList.Items.IndexOf(dragged), y)) viewModel.MoveQueueItemRelativeTo(dragged, targetItem);
         }
         else if (e.Data.GetData(typeof(BibleSelection)) is BibleSelection selection)
         {
