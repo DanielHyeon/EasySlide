@@ -163,7 +163,27 @@ public partial class MainWindow
             _viewModel.NextSlideRows = 3 - _viewModel.NextSlideRows;
             return;
         }
-        if (nextSlidesGrip.CaptureMouse()) _nextGripFrom = e.GetPosition(this).Y;
+        if (!nextSlidesGrip.CaptureMouse()) return;
+        _nextGripFrom = e.GetPosition(this).Y;
+        _beforeNextGrip = (_viewModel.NextSlideRows, OutputTopControlRow.Height, OutputBottomScreenRow.Height, _livePictureRows is null, _refitOutputWhenShown);
+    }
+
+    private (int Rows, GridLength List, GridLength Picture, bool PictureShown, bool RefitWhenShown) _beforeNextGrip;
+
+    // a119: Esc in the drag: all as at the press. The rows (saved again as they were), and what each change of them moved: the
+    // live list over the picture, or the refit kept for later. (The slides' scroll comes back by itself.)
+    private void CancelNextSlidesDrag()
+    {
+        nextSlidesGrip.ReleaseMouseCapture(); // (NextSlidesGrip_LostMouseCapture ends the drag)
+        var before = _beforeNextGrip;
+        _viewModel.NextSlideRows = before.Rows;
+        // At the refits' own priority: after those the changes of the rows, this one too, have asked for.
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            if (before.PictureShown != _livePictureRows is null) return; // (the picture hidden or shown meanwhile: another split)
+            (OutputTopControlRow.Height, OutputBottomScreenRow.Height) = (before.List, before.Picture);
+            _refitOutputWhenShown = before.RefitWhenShown;
+        });
     }
 
     // The snap is on the move; the release decides nothing (a drag may go on past a snap).

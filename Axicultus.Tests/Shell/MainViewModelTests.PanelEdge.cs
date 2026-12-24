@@ -98,6 +98,75 @@ public partial class MainViewModelTests
         }
 
         internal void KeyInTheWindow(KeyEventArgs e) => typeof(MainWindow).GetMethod("OnPreviewKeyDown", Any)!.Invoke(_window, [e]);
+
+        // a119: the slides row's grip (a Border that takes the mouse itself) and what a change of its rows touches: the live list
+        // over the live picture, 100 and 496 high here, which a refit makes others.
+        internal Border SlidesGrip { get; } = new() { Height = 8 };
+        internal Grid Split { get; } = new() { Height = 600 };
+        internal ScrollViewer Slides { get; } = new() { Content = new WrapPanel() }; // (one row scrolled sideways, or wrapped)
+        internal bool RefitWhenShown => (bool)typeof(MainWindow).GetField("_refitOutputWhenShown", Any)!.GetValue(_window)!;
+        internal MainViewModel ViewModel => _viewModel;
+        internal int SavedRows => _settings.Get(AxicultusSettingKeys.MainNextSlideRows);
+        internal (GridLength, GridLength) ListAndPicture => (Split.RowDefinitions[0].Height, Split.RowDefinitions[2].Height);
+
+        internal void HasSlidesRow()
+        {
+            Split.RowDefinitions.Add(new() { Height = new(100, GridUnitType.Star) });
+            Split.RowDefinitions.Add(new() { Height = new(4) });
+            Split.RowDefinitions.Add(new() { Height = new(496, GridUnitType.Star) });
+            var host = new Grid();
+            var pane = new Border { Child = host };
+            Grid.SetRow(pane, 2);
+            Split.Children.Add(pane);
+            for (int i = 0; i < 40; i++) ((WrapPanel)Slides.Content).Children.Add(new Border { Width = 100, Height = 60 });
+            var root = (StackPanel)_source.RootVisual;
+            foreach (UIElement part in new UIElement[] { SlidesGrip, Slides, Split }) root.Children.Add(part);
+            typeof(System.Windows.Threading.DispatcherObject).GetField("_dispatcher", Any)!.SetValue(_window, _source.Dispatcher);
+            foreach (string loaded in new[] { "SubtreeHasLoadedChangeHandler", "IsLoadedCache" }) // (the window counts as loaded)
+                typeof(FrameworkElement).GetProperty(loaded, Any)!.SetValue(_window, true);
+            _window.IsLoaded.Should().BeTrue();
+            Set("nextSlidesGrip", SlidesGrip);
+            Set("nextSlidesScroll", Slides);
+            Set("nextSlides", new ItemsControl());
+            Set("nextThumbPicture", new System.Windows.Media.VisualBrush());
+            Set("OutputSplit", Split);
+            Set("OutputTopControlRow", Split.RowDefinitions[0]);
+            Set("OutputBottomScreenRow", Split.RowDefinitions[2]);
+            Set("ClassicOutputSlidePane", pane);
+            Set("ClassicOutputSampleScreenHost", host);
+            SlidesGrip.MouseLeftButtonDown += Handler<MouseButtonEventHandler>("NextSlidesGrip_MouseLeftButtonDown");
+            SlidesGrip.MouseLeftButtonUp += Handler<MouseButtonEventHandler>("NextSlidesGrip_MouseLeftButtonUp");
+            SlidesGrip.LostMouseCapture += Handler<MouseEventHandler>("NextSlidesGrip_LostMouseCapture");
+            var changed = Handler<Action<string?>>("NextSlides_PropertyChanged");
+            _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.NextSlideRows)) changed(e.PropertyName); };
+            Handler<Action<bool>>("ApplyNextSlideRows")(false);
+            root.UpdateLayout();
+            Settle();
+            Slides.ScrollToHorizontalOffset(300);
+            Slides.ScrollToVerticalOffset(40);
+            Settle();
+            (Slides.HorizontalOffset + Slides.VerticalOffset).Should().BePositive();
+            Split.IsVisible.Should().BeTrue();
+        }
+
+        // What the drag asked for later (the refit of the picture) has been done.
+        internal static void Settle() => System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+
+        internal void PressSlidesGrip()
+        {
+            SlidesGrip.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+            (SlidesGrip.IsMouseCaptured, DragsSlidesGrip).Should().Be((true, true));
+        }
+
+        internal bool DragsSlidesGrip => typeof(MainWindow).GetField("_nextGripFrom", Any)!.GetValue(_window) != null;
+
+        // (a move past the snap; the move handler reads the real pointer)
+        internal void DragSlidesTo(int rows)
+        {
+            _viewModel.NextSlideRows = rows;
+            Settle();
+        }
+
         internal void HasCaptionTab(Axicultus.Wpf.Captions.CaptionConsole console) => Set("_captionConsole", console);
 
         private void Set(string field, object value) => typeof(MainWindow).GetField(field, Any)!.SetValue(_window, value);
@@ -239,4 +308,87 @@ public partial class MainViewModelTests
         CaptionConsoleTests.Press(console.StageSplitter, Key.Escape).Should().BeTrue();
         session.Visible.Should().BeFalse("with no drag Esc hides the caption, as before");
     }, savedStyle: kept == 0 ? null : """{"Color":"#FFE14D","Box":true,"Lines":2,"Preview":240}""");
+
+    // a119: the slides row's grip. The rows are saved at each change, and each change fits the live picture again.
+    [Theory]
+    [InlineData(1, new[] { 2 })]
+    [InlineData(2, new[] { 1 })]
+    [InlineData(1, new[] { 2, 1 })] // past the snap and back: the rows are as before, the split is not
+    public void TheSlidesGrip_EscInADrag_PutsRowsAndSplitBack_AndGoesNoFurther(int rows, int[] drag) => StaHelper.RunOnSta(() =>
+    {
+        using var window = new PanelEdge(saved: 0);
+        window.ViewModel.NextSlideRows = rows;
+        window.HasSlidesRow();
+        var (start, scrolled) = (window.ListAndPicture, (window.Slides.HorizontalOffset, window.Slides.VerticalOffset));
+        window.PressSlidesGrip();
+        foreach (int to in drag) window.DragSlidesTo(to);
+        window.ListAndPicture.Should().NotBe(start, "the picture was fitted again");
+
+        window.Escape().Should().BeTrue();
+        PanelEdge.Settle();
+        window.EscapesToTheShow.Should().Be(0, "the show stays, and so does a video");
+        (window.DragsSlidesGrip, window.SlidesGrip.IsMouseCaptured).Should().Be((false, false));
+        (window.ViewModel.NextSlideRows, window.SavedRows, window.ListAndPicture, (window.Slides.HorizontalOffset, window.Slides.VerticalOffset), window.RefitWhenShown)
+            .Should().Be((rows, rows, start, scrolled, false));
+
+        window.Escape(repeat: true);
+        window.EscapesToTheShow.Should().Be(0, "the same press, held");
+        window.Escape();
+        window.EscapesToTheShow.Should().Be(1, "the drag is over");
+    });
+
+    [Fact]
+    public void TheSlidesGrip_EscBeforeThePictureWasFitted_StillKeepsTheSplit() => StaHelper.RunOnSta(() =>
+    {
+        using var window = new PanelEdge(saved: 0);
+        window.HasSlidesRow();
+        var start = window.ListAndPicture;
+        window.PressSlidesGrip();
+        window.ViewModel.NextSlideRows = 2;
+        window.Escape();
+        PanelEdge.Settle();
+        (window.ViewModel.NextSlideRows, window.ListAndPicture).Should().Be((1, start));
+    });
+
+    [Fact]
+    public void TheSlidesGrip_EscWithThePictureHidden_AsksForNoRefitLater() => StaHelper.RunOnSta(() =>
+    {
+        using var window = new PanelEdge(saved: 0);
+        window.HasSlidesRow();
+        window.ViewModel.IsLivePictureShown = false;
+        window.PressSlidesGrip();
+        window.DragSlidesTo(2);
+        window.RefitWhenShown.Should().BeTrue();
+        window.Escape();
+        PanelEdge.Settle();
+        (window.ViewModel.NextSlideRows, window.RefitWhenShown, window.EscapesToTheShow).Should().Be((1, false, 0));
+    });
+
+    // No drag left behind that would take the operator's Esc.
+    [Theory]
+    [InlineData("released")]
+    [InlineData("capture lost")]
+    [InlineData("row hidden")]
+    [InlineData("right button")]
+    [InlineData("double click")]
+    public void TheSlidesGrip_WithNoDrag_EscIsTheShows(string end) => StaHelper.RunOnSta(() =>
+    {
+        using var window = new PanelEdge(saved: 0);
+        window.HasSlidesRow();
+        void Raise(RoutedEvent kind, MouseButton button = MouseButton.Left, int clicks = 1)
+        {
+            var e = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, button) { RoutedEvent = kind };
+            typeof(MouseButtonEventArgs).GetProperty(nameof(MouseButtonEventArgs.ClickCount))!.GetSetMethod(true)!.Invoke(e, [clicks]);
+            window.SlidesGrip.RaiseEvent(e);
+        }
+        if (end == "right button") Raise(Mouse.MouseDownEvent, MouseButton.Right);
+        else if (end == "double click") Raise(Mouse.MouseDownEvent, clicks: 2);
+        else window.PressSlidesGrip();
+        if (end == "released") Raise(Mouse.MouseUpEvent);
+        if (end == "capture lost") Mouse.Capture(null);
+        if (end == "row hidden") window.SlidesGrip.Visibility = Visibility.Collapsed;
+        PanelEdge.Settle();
+        window.Escape();
+        window.EscapesToTheShow.Should().Be(1);
+    });
 }
