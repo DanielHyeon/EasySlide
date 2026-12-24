@@ -9,7 +9,7 @@
 - [ ] 3.4 The operator's answer on the place rule is in (nearest gap); change the documents if it differs.
 
 ## State (2026-12-25)
-Branch `feat/a117-worship-list-drop-line` joins the two per-app branches. Each app had two adversarial reviews with fix rounds; the review of the net change said MERGE (no HIGH, no MEDIUM, four LOW; texts in `D:\claude-work\easislides\a117\`). Suites on the joined branch: Axicultus.Tests 6049 passed / 0 failed / 24 skipped, Axicultuss.Tests 1158 / 0 / 2.
+Branch `feat/a117-worship-list-drop-line` joins the two per-app branches. Each app had two adversarial reviews with fix rounds; the review of the net change said MERGE (no HIGH, no MEDIUM, four LOW; texts in `D:\claude-work\easislides\a117\`). Suites on the joined branch: Axicultus.Tests 6051 passed / 0 failed / 24 skipped, Axicultuss.Tests 1163 / 0 / 2 (head 5ce379df, after the fixes for the net review's LOW 1 and 2). WPF harness phase `a117` on 5ce379df: 0 FAIL, real data unchanged (line at the upper half, the lower half, the end and an empty list; no line for a refused file and for the dragged row; 60 rows scrolled to the end by the timer in 12.1 s, about 3 rows a second). The phase sends made drag events, not a real mouse drag.
 - 3.2 is open: nobody has seen a real drag yet. The harnesses switch drag and drop off, so this is a try by hand on isolated copies (list in the net review, most important first: a file held still at the bottom edge for 10 s, then Esc).
 - 3.4 is open: the operator has not answered. Built with the recommended rule (nearest gap). Also mine and open to the operator: 0.3 s edge scroll, a drop on a dragged row does nothing.
 - Not merged into main; that, a push and a Setup exe wait for the operator's word.
