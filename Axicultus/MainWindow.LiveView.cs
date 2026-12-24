@@ -113,17 +113,17 @@ public partial class MainWindow
     private void ItemSettingsGrip_DragDelta(object sender, DragDeltaEventArgs e) => SetItemSettingsWidth(ItemSettingsBody.Width + e.HorizontalChange);
 
     // Saved once, at the end. A press that moved nothing keeps the saved width (it may be wider than there is room for now).
+    // Ended by anything but the release (Esc, the mouse taken away): the width from before the drag, nothing saved.
     private void ItemSettingsGrip_DragCompleted(object sender, DragCompletedEventArgs e)
     {
-        if (ItemSettingsBody.Width != _itemSettingsDragFrom) _viewModel.ItemSettingsPanelWidth = (int)Math.Round(ItemSettingsBody.Width);
+        if (e.Canceled) FitItemSettingsWidth();
+        else if (ItemSettingsBody.Width != _itemSettingsDragFrom) _viewModel.ItemSettingsPanelWidth = (int)Math.Round(ItemSettingsBody.Width);
     }
 
-    // Esc: the width from before the drag, nothing saved (CancelDrag raises DragCompleted, which finds nothing moved).
+    // Esc (CancelDrag raises DragCompleted as cancelled).
     private bool CancelItemSettingsDrag()
     {
         if (!itemSettingsGrip.IsDragging) return false;
-        FitItemSettingsWidth();
-        _itemSettingsDragFrom = ItemSettingsBody.Width;
         itemSettingsGrip.CancelDrag();
         return true;
     }

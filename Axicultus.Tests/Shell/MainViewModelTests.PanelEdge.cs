@@ -71,6 +71,7 @@ public partial class MainViewModelTests
 
         internal void Move(double by) => Grip.RaiseEvent(new DragDeltaEventArgs(by, 0));
         internal void Release() => Grip.RaiseEvent(new DragCompletedEventArgs(0, 0, false));
+        internal void LoseTheMouse() => Grip.RaiseEvent(new DragCompletedEventArgs(0, 0, true)); // (what the Thumb raises then)
         internal void DoubleClick() => Grip.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Control.PreviewMouseDoubleClickEvent });
 
         internal bool Escape()
@@ -136,6 +137,17 @@ public partial class MainViewModelTests
         (edge.Grip.IsDragging, edge.Width, edge.Saved, edge.Saves).Should().Be((false, start, saved, 0));
         edge.Escape();
         edge.EscapesToTheShow.Should().Be(1, "the drag is over");
+    });
+
+    [Fact]
+    public void ThePanelsEdge_TheMouseLostInADrag_PutsTheWidthBack_AndSavesNothing() => StaHelper.RunOnSta(() =>
+    {
+        using var edge = new PanelEdge(saved: 500);
+        edge.Press();
+        edge.Move(80);
+        edge.Width.Should().Be(580);
+        edge.LoseTheMouse();
+        (edge.Width, edge.Saved, edge.Saves).Should().Be((500, 500, 0));
     });
 
     [Fact]
