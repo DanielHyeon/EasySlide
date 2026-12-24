@@ -1,4 +1,5 @@
 using static Axicultus.Interop.DesktopWindows;
+using Windows.Win32;
 using Axicultus.Properties;
 using OfficeLib;
 using System;
@@ -296,6 +297,7 @@ public partial class FrmMain
             {
                 _mediaPlayerWindow = new FrmLaunchMediaPlayer();
                 WatchOnAir(_mediaPlayerWindow);
+                _mediaPlayerWindow.PlayingUnseenChanged += (_, _) => SetStatusBarMediaTimings(); // (its end)
 
                 // Double click closes it
                 _mediaPlayerWindow.DoubleClick += (s, e) =>
@@ -306,7 +308,7 @@ public partial class FrmMain
                 // Remove the global keyboard hook when the window closes
                 _mediaPlayerWindow.FormClosed += (s, e) =>
                 {
-                    RemoveHookMediaPlayer();
+                    if (!Gf.Show.Running) RemoveHookMediaPlayer();
                 };
             }
 
@@ -323,6 +325,7 @@ public partial class FrmMain
                     StopMediaPlayer();
                     MessageBox.Show(UiText.Format(nameof(FrmMain), "MediaLoadFailed", mediaFilePath));
                 }
+                SetStatusBarMediaTimings(); // (which sound file plays)
                 return;
             }
 
@@ -373,7 +376,7 @@ public partial class FrmMain
             _mediaPlayerWindow.Remote_StopItem();
             _mediaPlayerWindow.Hide();
         }
-        if (_isMediaPlayerHookActive) RemoveHookMediaPlayer();
+        if (_isMediaPlayerHookActive && !Gf.Show.Running) RemoveHookMediaPlayer();
     }
 
     /// <summary>
@@ -385,7 +388,9 @@ public partial class FrmMain
         {
             if (!_isMediaPlayerHookActive)
             {
-                HookManager.KeyDown += HookManager_MediaPlayer_KeyDown;
+                _globalShortcuts.ForgetHeldKeys();
+                HookManager.KeyDown += _globalShortcuts.OnMediaKeyDown;
+                HookManager.KeyUp += _globalShortcuts.OnMediaKeyUp;
                 _isMediaPlayerHookActive = true;
             }
         }
@@ -403,7 +408,8 @@ public partial class FrmMain
         try
         {
             _isMediaPlayerHookActive = false;
-            HookManager.KeyDown -= HookManager_MediaPlayer_KeyDown;
+            HookManager.KeyDown -= _globalShortcuts.OnMediaKeyDown;
+            HookManager.KeyUp -= _globalShortcuts.OnMediaKeyUp;
         }
         catch (Exception ex)
         {
@@ -411,58 +417,73 @@ public partial class FrmMain
         }
     }
 
-    /// <summary>
-    /// Global keyboard event handler used only by the media player.
-    /// </summary>
-    private void HookManager_MediaPlayer_KeyDown(object sender, KeyEventArgs e)
-    {
-        // Acts only while the media player is shown or plays an audio file unseen
-        if (_mediaPlayerWindow == null || _mediaPlayerWindow.IsDisposed || !_mediaPlayerWindow.InUse)
-        {
-            return;
-        }
+    private bool VideoOnScreen => _mediaPlayerWindow is { IsDisposed: false, Visible: true };
 
-        _globalShortcuts.OnMediaKey(e.KeyCode);
+    // An audio file plays or is paused with the player's window hidden.
+    private bool SoundFileInUse => _mediaPlayerWindow is { IsDisposed: false, Visible: false, InUse: true };
+
+    // With no show there is nothing to step: the sound file has the player's keys (ProcessCmdKey).
+    private bool SoundFileAlone => SoundFileInUse && !Gf.Show.Running;
+
+    // From the constructor. The hook runs while the player is in use and while a show runs (Esc and Ctrl+M reach the app from
+    // the deck's slide show window, which has the keyboard after a Space or a click there).
+    private void WireMediaKeys()
+    {
+        _globalShortcuts.Front = KeyboardFrontNow;
+        _globalShortcuts.VideoOnScreen = () => VideoOnScreen;
+        _globalShortcuts.ShowRunning = () => Gf.Show.Running;
+        _globalShortcuts.TypingText = () => IsTextEntry(Control.FromChildHandle(GetFocus()));
+        EventHandler running = (_, _) => { if (Gf.Show.Running) AddHookMediaPlayer(); }; // (the show's end takes it away: CloseMediaPlayer)
+        Gf.Show.RunningChanged += running;
+        Disposed += (_, _) => Gf.Show.RunningChanged -= running;
     }
 
-    /// <summary>
-    /// Handles a key for the media player.
-    /// </summary>
-    private void HandleMediaPlayerKey(Keys key)
+    private KeyboardFront KeyboardFrontNow()
     {
-        if (_mediaPlayerWindow == null || _mediaPlayerWindow.IsDisposed || !_mediaPlayerWindow.InUse)
-            return;
-        // An audio file has no window of its own: Space, Enter, S and M are the show's or the typing's then, only Esc stops it.
-        if (!_mediaPlayerWindow.Visible && key != Keys.Escape)
-            return;
+        nint front = PInvoke.GetForegroundWindow();
+        bool own = GetWindowThreadProcessId(front, out uint process) != 0 && process == (uint)Environment.ProcessId;
+        return MediaKeys.FrontOf(front, [Gf.LivePP?.CurrentSlideShowWindow ?? 0, MainPPT?.CurrentSlideShowWindow ?? 0], own);
+    }
 
-        switch (key)
+    // One media key's work: from the hook (posted), or Esc in the main window (ProcessCmdKey).
+    private void RunMediaKey(MediaKeyAction action)
+    {
+        switch (action)
         {
-            case Keys.Escape:
-                // ESC: stop the media and hide the window
+            case MediaKeyAction.SoundPausePlay when !VideoOnScreen:
+                if (SoundFileInUse) _mediaPlayerWindow.Remote_PausePlayItem();
+                else if (Gf.Show.Running) RemoteControlLiveShow(LiveShowAction.Remote_SoundPausePlay);
+                break;
+            case MediaKeyAction.StopSound when !VideoOnScreen:
+                if (SoundFileInUse) StopMediaPlayer();
+                else if (Gf.Show.Running) RemoteControlLiveShow(LiveShowAction.Remote_SoundStop);
+                break;
+            case MediaKeyAction.EndShow:
+                LiveShow?.PostEndShowRequest();
+                break;
+            case MediaKeyAction.CloseVideo when VideoOnScreen:
                 StopMediaPlayer();
                 break;
-
-            case Keys.Space:
-                // Space: toggle pause/play
+            case MediaKeyAction.PausePlay when VideoOnScreen || SoundFileAlone:
                 _mediaPlayerWindow.Remote_PausePlayItem();
                 break;
-
-            case Keys.Enter:
-                // Enter: restart playback
-                _mediaPlayerWindow.Remote_ResumeItemFromStart();
+            case MediaKeyAction.StopPlaying when SoundFileAlone:
+                StopMediaPlayer();
                 break;
-
-            case Keys.S:
-                // S: stop
+            case MediaKeyAction.StopPlaying when VideoOnScreen:
                 _mediaPlayerWindow.Remote_StopItem();
                 break;
-
-            case Keys.M:
-                // M: toggle mute
+            case MediaKeyAction.Mute when VideoOnScreen || SoundFileAlone:
                 _mediaPlayerWindow.ToggleStandaloneMute();
                 break;
         }
+    }
+
+    /// <summary>Pause or play (the live tool row's media button): the player's file, else the live item's own media.</summary>
+    private void PausePlayMedia()
+    {
+        if (_mediaPlayerWindow is { IsDisposed: false, InUse: true }) _mediaPlayerWindow.Remote_PausePlayItem();
+        else if (Gf.Show.Running) RemoteControlLiveShow(LiveShowAction.Remote_MediaItemPausePlay);
     }
 
     private static bool DShowPlayerPresent()

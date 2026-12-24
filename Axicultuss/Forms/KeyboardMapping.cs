@@ -82,6 +82,6 @@ public static class KeyboardMapping
     /// </summary>
     public static bool IsFunctionKey(Keys key)
     {
-        return key is Keys.G or Keys.Z or Keys.A or Keys.J or Keys.M or Keys.C;
+        return key is Keys.G or Keys.Z or Keys.A or Keys.J or Keys.C;
     }
 }

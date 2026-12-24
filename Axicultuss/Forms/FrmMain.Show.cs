@@ -257,12 +257,22 @@ public partial class FrmMain
 
         int loadSerial = Gf.PowerPointRuns.LiveLoadSerial;
         int? slide = Gf.LivePP.ReadRunSlideNumber();
+        if (slide == null) NoticeEndedSlideShow();
         if (!Gf.Show.Running || loadSerial != Gf.PowerPointRuns.LiveLoadSerial ||
             !ApplyNativeSlidePosition(Gf.LiveItem, Gf.OutputItem, slide, flowLayoutOutputPowerPoint.SelectedSlide)) return;
 
         ShowDualMonitorPP_Preview(Gf.OutputItem);
         DisplayOutputPowerPointThumbnails(Gf.OutputItem.CurSlide);
         ShowStatusBarSummary();
+    }
+
+    // a116: a slide show that ended in PowerPoint itself (its Esc) is noticed here, not only at the next move. "Gone" is
+    // positively established by the lookup; a busy PowerPoint changes nothing.
+    private void NoticeEndedSlideShow()
+    {
+        if (!Gf.Show.Running || checkingLivePowerPoint || PowerPointCallLimit.Current != null || Gf.LivePP.RunShowLost) return;
+        Gf.LivePP.RefreshRunShowState();
+        Gf.ReportPowerpointShowEnded(Gf.LivePP, Gf.LiveItem);
     }
 
     internal static bool ApplyNativeSlidePosition(SongSettings live, SongSettings output, int? position, int selectedThumbnail)
@@ -626,6 +636,7 @@ public partial class FrmMain
 
     internal void MoveToSlide(SongSettings InItem, KeyDirection InDirection)
     {
+        InDirection = MediaKeys.StepOf(InItem.Type, InDirection);
         if (InItem.OutputStyleScreen)
         {
             if (InItem.Type == "P" && InItem.TotalSlides <= 0)
@@ -844,11 +855,13 @@ public partial class FrmMain
     }
 
     /// <summary>
-    /// The live PowerPoint item's slide show was found gone: the show window stops being transparent over it.
+    /// The live PowerPoint item's slide show was found gone: the show window stops being transparent over it, and the
+    /// player stops with it, as at the show's end (a116).
     /// </summary>
     internal void LivePowerPointEnded()
     {
         LiveShow?.PaintEndedPowerPointItem();
+        CloseMediaPlayer();
     }
 
     /// <summary>
@@ -997,10 +1010,7 @@ public partial class FrmMain
 
     private void OutputBtnMedia_Click(object sender, EventArgs e)
     {
-        if (Gf.OutputItem.OutputStyleScreen)
-        {
-            RemoteControlLiveShow(LiveShowAction.Remote_MediaItemPausePlay);
-        }
+        PausePlayMedia();
         FocusOutputArea();
     }
 
@@ -1641,8 +1651,15 @@ public partial class FrmMain
                     break;
                 case LiveShowAction.Remote_GetMediaTimings:
                     return LiveShow.Remote_GetMediaTimings();
-                //case LiveShowAction.Remote_MediaItemPausePlay:
-                //    return LiveShow.Remote_MediaItemPausePlay();
+                case LiveShowAction.Remote_MediaItemPausePlay:
+                    LiveShow.Remote_MediaItemPausePlay();
+                    break;
+                case LiveShowAction.Remote_SoundPausePlay:
+                    LiveShow.Remote_SoundPausePlay();
+                    break;
+                case LiveShowAction.Remote_SoundStop:
+                    LiveShow.Remote_SoundStop();
+                    break;
                 case LiveShowAction.Remote_SongJumpTo:
                     // Loads the jumped-to item (or a gap item) in the show window.
                     LiveShow.Remote_SongJumpTo();

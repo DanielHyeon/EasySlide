@@ -90,7 +90,7 @@ public class UnseenAudioTests(ITestOutputHelper output)
         }
     }
 
-    private static void WriteSilence(string file, int halfSeconds)
+    internal static void WriteSilence(string file, int halfSeconds)
     {
         const int rate = 8000;
         int bytes = rate * halfSeconds; // 16 bit mono

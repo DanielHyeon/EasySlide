@@ -644,7 +644,7 @@ public partial class FrmMain
     /// <summary>
     /// The one table of button -> shortcut (design D13). A key is listed only when pressing it
     /// in the main window, at any time, does what the button does. Keys handled only by a
-    /// focused panel (arrows, PageUp/Down, Z, M, J ... in KeyboardActionHandler / ItemKeyPressed),
+    /// focused panel (arrows, PageUp/Down, Z, J ... in KeyboardActionHandler / ItemKeyPressed),
     /// only while the show window has focus (FrmLaunchShow) or only by the media player window
     /// are not listed. The key is read from where the app defines it (menu ShortcutKeys,
     /// global hook options), so it follows the current settings. Keys.None = no shortcut.
@@ -661,7 +661,7 @@ public partial class FrmMain
         (IndradioButtonFormat, NoShortcut),
         // Live tool row.
         (OutputBtnJumpToNonRotate, NoShortcut), // J only with the live panel focused
-        (OutputBtnMedia, NoShortcut),           // M only with the live panel focused
+        (OutputBtnMedia, NoShortcut),           // Ctrl+M is a sound's alone; the button pauses a video too
         (OutputBtnRefAlert, NoShortcut),        // Z only with the live panel focused
         (OutputBtnItemUp, NoShortcut),          // PageUp only with the live panel focused
         (OutputBtnItemDown, NoShortcut),

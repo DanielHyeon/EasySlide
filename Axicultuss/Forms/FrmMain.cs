@@ -64,7 +64,8 @@ public partial class FrmMain : Form
         _globalShortcuts = new GlobalShortcutRouter(
             key => TryPostGlobalInput(() => _keyboardHandler.HandleGlobalFunctionKey(key)),
             (key, control) => TryPostGlobalInput(() => _keyboardHandler.HandleGlobalArrowKey(key, control)),
-            key => TryPostGlobalInput(() => HandleMediaPlayerKey(key)));
+            action => TryPostGlobalInput(() => RunMediaKey(action)));
+        WireMediaKeys();
 
         Init();
         frmMain = this;

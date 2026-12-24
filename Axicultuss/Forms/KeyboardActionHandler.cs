@@ -198,7 +198,7 @@ public class KeyboardActionHandler(FrmMain form)
     }
 
     /// <summary>
-    /// 기능 키 처리 (G, Z, A, J, M)
+    /// 기능 키 처리 (G, Z, A, J)
     /// </summary>
     public void HandleFunctionKey(SongSettings item, Keys key)
     {
@@ -218,12 +218,6 @@ public class KeyboardActionHandler(FrmMain form)
                 break;
             case Keys.J:
                 _form.GotoNextNonRotateItem(item);
-                break;
-            case Keys.M:
-                if (item.OutputStyleScreen)
-                {
-                    _form.RemoteControlLiveShow(FrmMain.LiveShowAction.Remote_MediaItemPausePlay);
-                }
                 break;
         }
     }

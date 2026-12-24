@@ -22,6 +22,7 @@ namespace Axicultus;
 			Remote_LoadItem,
 			Remote_ResumeItem,
 			Remote_StopItem,
+			Remote_PausePlayItem,
 			Remote_ResumeItemFromStart,
 			Remote_RefreshMediaWindow,
 			Remote_GetMediaTimings,
@@ -414,7 +415,7 @@ namespace Axicultus;
 			return reason is CloseReason.UserClosing or CloseReason.TaskManagerClosing or CloseReason.None;
 		}
 
-		private void PostEndShowRequest()
+		internal void PostEndShowRequest()
 		{
 			if (endShowRequestPending || !IsHandleCreated)
 			{
@@ -462,6 +463,7 @@ namespace Axicultus;
 			CaptureDevices.Report("", lost: false); // (the camera went with the show: its status too)
 			Gf.Alert.StopLive();
 			Gf.Show.Running = false;
+			FrmMain.frmMain?.CloseMediaPlayer(); // (a116: nothing plays on after the show)
 			TimerRotate.Stop();
 			TimerSingleScreen.Stop();
 			TimerRemote.Stop();

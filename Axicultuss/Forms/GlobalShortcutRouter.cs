@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows.Forms;
 
 namespace Axicultus;
@@ -6,7 +7,7 @@ namespace Axicultus;
 internal sealed class GlobalShortcutRouter(
     Func<Keys, bool> postFunction,
     Action<Keys, bool> postArrow,
-    Action<Keys> postMedia)
+    Action<MediaKeyAction> postMedia)
 {
     internal void OnFunctionKey(object sender, KeyEventArgs e)
     {
@@ -49,9 +50,67 @@ internal sealed class GlobalShortcutRouter(
             postArrow(e.KeyCode, e.Control);
     }
 
-    internal void OnMediaKey(Keys key)
+    /// <summary>Whose window has the keyboard (FrmMain.MediaPlayer.cs).</summary>
+    internal Func<KeyboardFront> Front { get; set; } = () => KeyboardFront.App;
+
+    /// <summary>Whether a video's player window is over the audience output.</summary>
+    internal Func<bool> VideoOnScreen { get; set; } = () => false;
+
+    internal Func<bool> ShowRunning { get; set; } = () => false;
+
+    /// <summary>Whether the keyboard is in a text box of the main window: Space, Enter, S and M are the text's then.</summary>
+    internal Func<bool> TypingText { get; set; } = () => false;
+
+    // The keys held down now, and whether the press was taken from the focused window: its repeats do nothing more, and its
+    // release is taken too (the live panels act on the release).
+    private readonly Dictionary<Keys, bool> _held = [];
+
+    /// <summary>The hook starts anew: a release it did not see is forgotten.</summary>
+    internal void ForgetHeldKeys() => _held.Clear();
+
+    /// <summary>
+    /// A key on its way to any window (a116). One that acts here is taken from this app's windows and from the live deck's
+    /// slide show, so one press is one action; another program keeps its key.
+    /// </summary>
+    internal void OnMediaKeyDown(object sender, KeyEventArgs e)
     {
-        if (key is Keys.Escape or Keys.Space or Keys.Enter or Keys.S or Keys.M && !Typing && !(key == Keys.Escape && InPeek()))
-            postMedia(key);
+        if (_held.TryGetValue(e.KeyCode, out bool taken))
+        {
+            e.Handled |= taken;
+            return;
+        }
+        var front = KeyboardFront.Other;
+        var action = MediaKeyAction.None;
+        if (e.KeyCode is Keys.Escape or Keys.Space or Keys.Enter or Keys.S or Keys.M)
+        {
+            front = Front();
+            action = MediaAction(e.KeyData, front);
+        }
+        if (action != MediaKeyAction.None) postMedia(action);
+        taken = action != MediaKeyAction.None && front != KeyboardFront.Other;
+        _held[e.KeyCode] = taken;
+        e.Handled |= taken;
     }
+
+    internal void OnMediaKeyUp(object sender, KeyEventArgs e)
+    {
+        if (_held.Remove(e.KeyCode, out bool taken)) e.Handled |= taken;
+    }
+
+    /// <summary>The main window acted on this press itself (a sound file with no show): its repeats and its release are taken.</summary>
+    internal void TakeRelease(Keys key)
+    {
+        if (_held.ContainsKey(key)) _held[key] = true;
+    }
+
+    // Esc for the show or a sound file in this app's own windows is not decided here but where it arrives (FrmMain.ProcessCmdKey,
+    // the show window): an open menu, dialog or search keeps its Esc.
+    private MediaKeyAction MediaAction(Keys keyData, KeyboardFront front) => keyData switch
+    {
+        MediaKeys.SoundPausePlay when front != KeyboardFront.Other => MediaKeyAction.SoundPausePlay,
+        MediaKeys.SoundStop when front != KeyboardFront.Other => MediaKeyAction.StopSound,
+        Keys.Escape when !Typing && !InPeek() => MediaKeys.ForEsc(VideoOnScreen(), front == KeyboardFront.LiveDeck && ShowRunning(), soundFile: false),
+        Keys.Space or Keys.Enter or Keys.S or Keys.M when !Typing && !TypingText() && VideoOnScreen() => MediaKeys.ForPlayer(keyData),
+        _ => MediaKeyAction.None,
+    };
 }

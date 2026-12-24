@@ -229,7 +229,9 @@ public class OnAirTests
     [InlineData("FrmMain.Events.cs", "Closing(\"close the live camera window\", CloseCameraWindow);", "Closing(\"stop the media player\", CloseMediaPlayer);")] // (a116)
     [InlineData("FrmMain.Events.cs", "StopRunningShowSafely(\"Output monitor changed\");", "InUse: true")] // (a116: audio playing unseen stops too)
     [InlineData("FrmMain.Show.cs", "LogLiveShowFailure(\"Start_Presentation ShowDialog\", ex);", "EndShowThatDidNotOpen(Gf.Show, Gf.ClearUpPowerpointWindows);")]
-    public void TheMainFormWiresTheWatch(string file, string after, string call)
+    public void TheMainFormWiresTheWatch(string file, string after, string call) => AssertCallFollows(file, after, call);
+
+    internal static void AssertCallFollows(string file, string after, string call)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(dir!.FullName, "Axicultus.sln"))) dir = dir.Parent;

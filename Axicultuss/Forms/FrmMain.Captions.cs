@@ -319,8 +319,7 @@ public partial class FrmMain : ICaptionCommands
     internal bool GlobalHookTakes(SwInput.Key key, SwInput.ModifierKeys modifiers) => key switch
     {
         SwInput.Key.Up or SwInput.Key.Down => Gf.Shortcuts.GlobalArrow || modifiers.HasFlag(SwInput.ModifierKeys.Control) && Gf.Shortcuts.GlobalCtrlArrow,
-        SwInput.Key.Space or SwInput.Key.Enter => _isMediaPlayerHookActive && _mediaPlayerWindow is { IsDisposed: false, Visible: true },
-        SwInput.Key.Escape => _isMediaPlayerHookActive && _mediaPlayerWindow is { IsDisposed: false, InUse: true },
+        SwInput.Key.Space or SwInput.Key.Enter or SwInput.Key.Escape => _isMediaPlayerHookActive && VideoOnScreen,
         _ => false,
     };
 

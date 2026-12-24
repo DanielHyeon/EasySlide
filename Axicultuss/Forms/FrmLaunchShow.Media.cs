@@ -285,6 +285,9 @@ namespace Axicultus;
 					case MediaPlayerWindowAction.Remote_ResumeItemFromStart:
 						liveMediaWindow.Remote_ResumeItemFromStart();
 						break;
+					case MediaPlayerWindowAction.Remote_PausePlayItem:
+						liveMediaWindow.Remote_PausePlayItem();
+						break;
 					case MediaPlayerWindowAction.Remote_ItemPlayingStatus:
 						CurMediaPlayingStatus = liveMediaWindow.Remote_ItemPlayingStatus();
 						break;
