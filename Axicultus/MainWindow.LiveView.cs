@@ -120,11 +120,15 @@ public partial class MainWindow
         else if (ItemSettingsBody.Width != _itemSettingsDragFrom) _viewModel.ItemSettingsPanelWidth = (int)Math.Round(ItemSettingsBody.Width);
     }
 
-    // Esc (CancelDrag raises DragCompleted as cancelled).
-    private bool CancelItemSettingsDrag()
+    // a118, a119: Esc while the mouse drags a handle (the panel's edge, a splitter, the caption tab's too; also a scroll bar's)
+    // ends that drag only. CancelDrag raises DragCompleted as cancelled.
+    private static bool CancelHandleDrag(KeyEventArgs e)
     {
-        if (!itemSettingsGrip.IsDragging) return false;
-        itemSettingsGrip.CancelDrag();
+        if (e.Key != Key.Escape || Mouse.Captured is not Thumb { IsDragging: true } handle) return false;
+        // A GridSplitter puts its sizes back on its own Esc only: a cancelled DragCompleted leaves them as dragged.
+        if (handle is GridSplitter)
+            handle.RaiseEvent(new KeyEventArgs(e.KeyboardDevice, e.InputSource, e.Timestamp, Key.Escape) { RoutedEvent = Keyboard.KeyDownEvent });
+        handle.CancelDrag();
         return true;
     }
 

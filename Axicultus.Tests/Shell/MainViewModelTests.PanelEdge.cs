@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -15,7 +16,8 @@ using Xunit;
 namespace Axicultus.Wpf.Tests.Shell;
 
 // a118: the panel's edge through the window's own handlers and its own key routine. The window is not built (no XAML, no window
-// on a screen): an empty instance with the few parts these methods use; the Thumb is a real one.
+// on a screen): an empty instance with the few parts these methods use; the Thumb is a real one. a119: so is the splitter, in
+// a real Grid.
 public partial class MainViewModelTests
 {
     private sealed class PanelEdge : IDisposable
@@ -47,6 +49,14 @@ public partial class MainViewModelTests
             Set("nextStrip", new Border());
             Set("Main_UnifiedSearch", new TextBox());
             Set("itemSettingsGrip", Grip);
+            Columns.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            Columns.ColumnDefinitions.Add(new() { Width = new(4) });
+            Columns.ColumnDefinitions.Add(new() { Width = new(3, GridUnitType.Star) });
+            Grid.SetColumn(Splitter, 1);
+            Columns.Children.Add(Splitter);
+            var root = new StackPanel { Width = 404, Children = { Grip, Columns, Bar } };
+            _source.RootVisual = root; // (a handle takes the mouse only in a window)
+            root.UpdateLayout();
             Grip.DragStarted += Handler<DragStartedEventHandler>("ItemSettingsGrip_DragStarted");
             Grip.DragDelta += Handler<DragDeltaEventHandler>("ItemSettingsGrip_DragDelta");
             Grip.DragCompleted += Handler<DragCompletedEventHandler>("ItemSettingsGrip_DragCompleted");
@@ -58,15 +68,20 @@ public partial class MainViewModelTests
         }
 
         internal Thumb Grip { get; } = new() { Width = 4, Focusable = false };
+        internal Grid Columns { get; } = new() { Height = 50 };
+        internal GridSplitter Splitter { get; } = new() { Width = 4, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeBehavior = GridResizeBehavior.PreviousAndNext };
+        internal Thumb Bar { get; } = new() { Height = 10 }; // (as a scroll bar's)
         internal int Saves { get; private set; }
         internal int EscapesToTheShow { get; private set; }
         internal double Width => _window.ItemSettingsBody.Width;
         internal int Saved => _settings.Get(AxicultusSettingKeys.MainItemSettingsPanelWidth);
 
-        internal void Press()
+        internal void Press() => Press(Grip);
+
+        internal static void Press(Thumb handle)
         {
-            Grip.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
-            Grip.IsDragging.Should().BeTrue();
+            handle.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent });
+            (handle.IsDragging, handle.IsMouseCaptured).Should().Be((true, true));
         }
 
         internal void Move(double by) => Grip.RaiseEvent(new DragDeltaEventArgs(by, 0));
@@ -74,12 +89,16 @@ public partial class MainViewModelTests
         internal void LoseTheMouse() => Grip.RaiseEvent(new DragCompletedEventArgs(0, 0, true)); // (what the Thumb raises then)
         internal void DoubleClick() => Grip.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Control.PreviewMouseDoubleClickEvent });
 
-        internal bool Escape()
+        internal bool Escape(bool repeat = false)
         {
             var e = new KeyEventArgs(Keyboard.PrimaryDevice, _source, 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
-            typeof(MainWindow).GetMethod("OnPreviewKeyDown", Any)!.Invoke(_window, [e]);
+            if (repeat) typeof(KeyEventArgs).GetMethod("SetRepeat", Any)!.Invoke(e, [true]);
+            KeyInTheWindow(e);
             return e.Handled;
         }
+
+        internal void KeyInTheWindow(KeyEventArgs e) => typeof(MainWindow).GetMethod("OnPreviewKeyDown", Any)!.Invoke(_window, [e]);
+        internal void HasCaptionTab(Axicultus.Wpf.Captions.CaptionConsole console) => Set("_captionConsole", console);
 
         private void Set(string field, object value) => typeof(MainWindow).GetField(field, Any)!.SetValue(_window, value);
         private T Handler<T>(string method) where T : Delegate => typeof(MainWindow).GetMethod(method, Any)!.CreateDelegate<T>(_window);
@@ -157,4 +176,67 @@ public partial class MainViewModelTests
         edge.Escape().Should().BeTrue();
         edge.EscapesToTheShow.Should().Be(1);
     });
+
+    [Fact]
+    public void ASplitter_EscInADrag_PutsTheSizesBack_AndGoesNoFurther() => StaHelper.RunOnSta(() =>
+    {
+        using var window = new PanelEdge(saved: 0);
+        (double, double, GridLength, GridLength) Sizes()
+        {
+            window.Columns.UpdateLayout();
+            var columns = window.Columns.ColumnDefinitions;
+            return (columns[0].ActualWidth, columns[2].ActualWidth, columns[0].Width, columns[2].Width);
+        }
+        var start = Sizes();
+        PanelEdge.Press(window.Splitter);
+        window.Splitter.RaiseEvent(new DragDeltaEventArgs(60, 0));
+        Sizes().Item1.Should().Be(start.Item1 + 60);
+
+        window.Escape().Should().BeTrue();
+        window.EscapesToTheShow.Should().Be(0, "the show stays, and so does a video");
+        (window.Splitter.IsDragging, window.Splitter.IsMouseCaptured).Should().Be((false, false));
+        Sizes().Should().Be(start);
+
+        window.Escape(repeat: true);
+        window.EscapesToTheShow.Should().Be(0, "the same press, held");
+        window.Escape();
+        window.EscapesToTheShow.Should().Be(1, "the drag is over");
+    });
+
+    [Fact]
+    public void AScrollBarsHandle_EscInADrag_EndsTheDragOnly() => StaHelper.RunOnSta(() =>
+    {
+        using var window = new PanelEdge(saved: 0);
+        PanelEdge.Press(window.Bar);
+        window.Escape().Should().BeTrue();
+        (window.Bar.IsDragging, window.EscapesToTheShow).Should().Be((false, 0));
+    });
+
+    // The key goes the real way: the window first, then the tab. The tab's own Esc hides the caption.
+    [Theory]
+    [InlineData(0)] // the first size (as wide as the column)
+    [InlineData(240)] // a height kept from before
+    public Task TheCaptionTabsSplitter_EscInADrag_PutsThePreviewBack_AndTheCaptionStays(double kept) => CaptionConsoleTests.WithConsole(async (console, session, _) =>
+    {
+        using var window = new PanelEdge(saved: 0);
+        window.HasCaptionTab(console);
+        Window.GetWindow(console)!.PreviewKeyDown += (_, e) => window.KeyInTheWindow(e);
+        console.Draft.Text = "a119";
+        await CaptionConsoleTests.ClickAsync(console.AirButton);
+        session.Visible.Should().BeTrue();
+        console.UpdateLayout();
+        var (height, shown) = (console.PreviewHeight, console.StageRow.ActualHeight);
+
+        PanelEdge.Press(console.StageSplitter);
+        console.StageSplitter.RaiseEvent(new DragDeltaEventArgs(0, 40));
+        console.UpdateLayout();
+        console.StageRow.ActualHeight.Should().BeLessThan(shown - 30);
+        CaptionConsoleTests.Press(console.StageSplitter, Key.Escape).Should().BeTrue();
+        console.UpdateLayout();
+        (session.Visible, console.StageSplitter.IsDragging, console.PreviewHeight, console.StageRow.ActualHeight, session.Style.Preview)
+            .Should().Be((true, false, height, shown, kept));
+
+        CaptionConsoleTests.Press(console.StageSplitter, Key.Escape).Should().BeTrue();
+        session.Visible.Should().BeFalse("with no drag Esc hides the caption, as before");
+    }, savedStyle: kept == 0 ? null : """{"Color":"#FFE14D","Box":true,"Lines":2,"Preview":240}""");
 }
