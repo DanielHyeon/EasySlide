@@ -1489,7 +1489,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public ILiveSessionService Session => _session;
 
-    internal bool CanRouteMediaShortcut => Media.IsOutputPlayerVisible || _session.Current.PptPath is null;
+    // (a116: a sound file's hidden player is not over the deck: the keys stay with the slide show)
+    internal bool CanRouteMediaShortcut => Media.IsOutputPlayerOverSlides || _session.Current.PptPath is null;
 
     public bool IsPreviewTextMode => PreviewPanelMode == PreviewPanelMode.Text;
 
@@ -4518,7 +4519,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }, () => Media.IsOutputPlayerVisible || IsShowRunning || _nativeShowMayExist);
         registry.Bind(MainCommandIds.OutputSpace, () =>
         {
-            if (Media.IsOutputPlayerVisible) Media.PlayPauseCommand.Execute(null);
+            if (Media.IsOutputPlayerOverSlides) Media.PlayPauseCommand.Execute(null);
             // The Next path: it steps the native show, and starts it again when it was lost (PowerPoint closed).
             else if (_session.Current is { State: LiveState.Active, PptPath.Length: > 0 }) _ = LiveNextShortcutCommand.ExecuteAsync(null);
             else if (MediaOwnsKeys() && Media.PlayPauseCommand.CanExecute(null)) Media.PlayPauseCommand.Execute(null);

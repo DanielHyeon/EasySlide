@@ -3,6 +3,8 @@ using System.IO;
 using System.Threading.Tasks;
 using Axicultus.Wpf.Input;
 using Axicultus.Wpf.Media;
+using Axicultus.Wpf.Platform;
+using Axicultus.Wpf.Rendering;
 using Axicultus.Wpf.Shell;
 using FluentAssertions;
 using Xunit;
@@ -153,11 +155,8 @@ public partial class MainViewModelTests
         rig.Vm.Media.State.Should().NotBe(MediaPlaybackState.Playing);
         rig.Vm.AudienceOutputOn.Should().BeFalse();
 
-        if (rig.Vm.Media.PlayPauseCommand.CanExecute(null))
-        {
-            rig.Vm.Media.PlayPauseCommand.Execute(null);
-            rig.Listener.Sounding.Should().BeTrue("the preview's play button works again after a show");
-        }
+        rig.Vm.Media.PlayPauseCommand.Execute(null);
+        rig.Listener.Sounding.Should().BeTrue("the preview's play button works again after a show");
     }
 
     [Fact]
@@ -185,16 +184,137 @@ public partial class MainViewModelTests
     }
 
     [Fact]
-    public void SoundFilePlayedWithNoWindow_IsNotEndedByAnOutputChangeThatClosesNothing()
+    public void SoundFilePlayedWithNoWindow_GoesOnWhileTheWindowOpensAndMoves_AndEndsWhenItCloses()
     {
         using var folder = TempSettingsFolder.Create();
         var rig = CreateSoundRig(folder);
         rig.Vm.SelectedItem = rig.Mp3;
         rig.Vm.Media.PlayPauseCommand.Execute(null);
+        var first = OutputDisplay.PrimaryFallback;
+        var second = new OutputDisplay("d2", "2", 1920, 0, 1920, 1080, 1);
 
-        rig.Output.Close(); // (no window was open)
+        rig.Output.Open(first, true);
+        rig.Output.MoveTo(second, true);
+        rig.Output.Open(second, false);
 
-        rig.Listener.Sounding.Should().BeTrue();
+        rig.Listener.Sounding.Should().BeTrue("only the window closing ends the sound, no other change of the output");
         rig.Vm.Media.State.Should().Be(MediaPlaybackState.Playing);
+
+        rig.Output.Close();
+
+        rig.Listener.Sounding.Should().BeFalse();
+        rig.Vm.Media.State.Should().Be(MediaPlaybackState.Stopped);
+    }
+
+    private sealed class ExternalKeys : IGlobalKeySource
+    {
+        public event EventHandler<GlobalKeyEventArgs>? ShortcutPressed;
+        public void Start() { }
+        public void Stop() { }
+        public void Press(System.Windows.Forms.Keys key)
+            => ShortcutPressed?.Invoke(this, new GlobalKeyEventArgs(key, System.Windows.Forms.Keys.None, externalWindow: true, window: 77));
+    }
+
+    private sealed class DirectDispatch : IGlobalInputDispatcher
+    {
+        public void Post(Action action) => action();
+    }
+
+    [Fact]
+    public async Task SoundFileOnOutput_OverALiveDeck_LeavesTheKeysAndTheStepsToTheSlideShow()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var mp3 = Path.Combine(folder.Root, "carol.mp3");
+        var deck = Path.Combine(folder.Root, "deck.pptx");
+        File.WriteAllText(mp3, "test media placeholder");
+        File.WriteAllText(deck, "test deck placeholder");
+        var player = new SoundRecorder();
+        var playback = new MediaPlaybackService(new AttachableMediaPlaybackBackend(() => player, () => new SoundRecorder()));
+        var show = new RecordingPowerPointSlideShowControl { ActualSlide = 1 };
+        var renderer = new FixedSlideCountPowerPointRenderService(3);
+        using var vm = CreateSut(seedSampleQueue: false, powerPointSlideShow: show, playback: playback,
+            powerPoint: new PowerPointPreviewViewModel(renderer, _ => Frozen()), outputPowerPoint: new PowerPointPreviewViewModel(renderer, _ => Frozen()));
+        var keys = new ShortcutRegistry();
+        vm.BindShortcuts(keys);
+        var slides = new LiveQueueItem("deck", "Deck", LiveItemKinds.PowerPoint) { ContentPath = deck };
+        var song = new LiveQueueItem("mp3", "carol", LiveItemKinds.Media) { ContentPath = mp3 };
+        vm.LoadQueue([slides, song]);
+        vm.SelectedItem = slides;
+        await vm.GoLiveCommand.ExecuteAsync(null);
+        vm.SelectedItem = song;
+        vm.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
+        player.Sounding.Should().BeTrue();
+
+        show.ActualSlide = 2;
+        await vm.LiveNextShortcutCommand.ExecuteAsync(null);
+        show.AdvanceCount.Should().Be(1, "nothing is over the slide show: it is stepped natively, with its animations");
+
+        // Keys pressed in the slide show window (another program's): they belong to the deck, not to the music.
+        var external = new ExternalKeys();
+        using var input = new GlobalInputService(keys, external, new DirectDispatch());
+        input.Start();
+        foreach (var key in new[] { System.Windows.Forms.Keys.Enter, System.Windows.Forms.Keys.M, System.Windows.Forms.Keys.S })
+            external.Press(key);
+        vm.Media.State.Should().Be(MediaPlaybackState.Playing, "Enter is the deck's next slide: it must not start the song again or stop it");
+        vm.Media.IsMuted.Should().BeFalse();
+
+        show.ActualSlide = 3;
+        keys.TryInvoke(MainCommandIds.OutputSpace).Should().BeTrue();
+        await Task.Delay(200);
+        show.AdvanceCount.Should().Be(2, "Space in the slide show moves the deck");
+        player.Sounding.Should().BeTrue();
+
+        keys.TryInvoke(MainCommandIds.EndShow).Should().BeTrue();
+        await Task.Delay(200);
+        vm.Media.State.Should().Be(MediaPlaybackState.Empty, "the first Esc ends the music");
+        vm.IsShowRunning.Should().BeTrue();
+    }
+
+    private sealed class RevealCounter : IPowerPointSlideShowControl
+    {
+        public int Reveals;
+        public Task StartAsync(PowerPointSlideShowRequest request, string mode, System.Threading.CancellationToken ct = default) => Task.CompletedTask;
+        public Task TriggerNextAsync(PowerPointSlideShowRequest request, System.Threading.CancellationToken ct = default) => Task.CompletedTask;
+        public Task StopAsync(System.Threading.CancellationToken ct = default) => Task.CompletedTask;
+        public void RevealOutputAfterMedia(OutputWindowPlacement bounds, bool playerHadFocus) => Reveals++;
+    }
+
+    // The real player with a real (muted) sound file: its window must never come up, and the sound must run.
+    [Fact]
+    public void SoundFileInTheRealPlayer_IsPlayed_WithItsWindowHidden()
+    {
+        var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", "Alarm01.wav");
+        if (!File.Exists(file)) return;
+        StaHelper.RunOnSta(() =>
+        {
+            MediaPlaybackService? playback = null;
+            OutputMonitorMediaPlayer? player = null;
+            var slides = new RevealCounter();
+            using var bridge = new AttachableMediaPlaybackBackend(() => player = new OutputMonitorMediaPlayer(playback!, new WindowPlacementService(), new ShortcutRegistry(), slides));
+            playback = new MediaPlaybackService(bridge);
+            playback.Load(new MediaPlaybackRequest(file, MediaSourceKind.File, TimeSpan.Zero, "Audio", IsMuted: true) { PlayerDisplay = OutputDisplay.PrimaryFallback });
+            playback.Play();
+            var window = (System.Windows.Window)typeof(OutputMonitorMediaPlayer)
+                .GetField("_window", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(player)!;
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            var until = DateTime.UtcNow.AddSeconds(8);
+            bool seen = false;
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+            timer.Tick += (_, _) =>
+            {
+                seen |= window.IsVisible;
+                if (playback.Current.Position > TimeSpan.FromMilliseconds(500) || playback.Current.State == MediaPlaybackState.Failed || DateTime.UtcNow > until) frame.Continue = false;
+            };
+            timer.Start();
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+            timer.Stop();
+
+            seen.Should().BeFalse("a sound file has nothing to show: an empty window on the audience screen was the bug");
+            if (playback.Current.State != MediaPlaybackState.Failed) // (a PC with no sound device cannot play it)
+                playback.Current.Position.Should().BeGreaterThan(TimeSpan.Zero, "the hidden player really plays");
+            playback.Stop();
+            window.IsVisible.Should().BeFalse();
+            slides.Reveals.Should().Be(0, "a hidden window covered no slide show");
+        });
     }
 }
