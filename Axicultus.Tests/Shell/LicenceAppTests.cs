@@ -101,7 +101,37 @@ public sealed class LicenceAppTests : IDisposable
         var captions = services.GetRequiredService<CaptionSession>();
         captions.SetVisible(true);
         captions.Visible.Should().BeFalse();
-        captions.Refusal().Should().Be(LicenceText.Refusal(session.Gate, LicenceAction.SendOutsideOrder));
+    });
+
+    // design.md 5: the console's own buttons tell the reason in the console and at the place of the banner.
+    [Theory]
+    [InlineData(LicenceGateKind.Checking)]
+    [InlineData(LicenceGateKind.Grace)]
+    [InlineData(LicenceGateKind.Locked)]
+    [InlineData(LicenceGateKind.Valid)]
+    public void ACaptionRefusedInTheConsoleIsToldInTheShellToo(LicenceGateKind kind) => StaHelper.RunOnSta(() =>
+    {
+        var session = Fixed(kind);
+        var services = Services(session);
+        var shell = services.GetRequiredService<MainViewModel>();
+        var captions = services.GetRequiredService<CaptionSession>();
+        App.FollowLicence(session, shell, captions, Dispatcher.CurrentDispatcher);
+        string why = LicenceText.Refusal(session.Gate, LicenceAction.SendOutsideOrder) ?? "";
+        var console = new CaptionConsoleViewModel(captions) { DraftText = "a line" };
+        var told = new List<string>();
+        console.Refused += told.Add;
+
+        foreach (var button in new[] { console.TakeCommand, console.ToggleVisibleCommand })
+        {
+            captions.SetVisible(false);
+            shell.ApplyLicence(); // (takes the reason before away)
+            told.Clear();
+            button.Execute(null);
+            told.Should().Equal(why.Length > 0 ? [why] : []);
+            shell.LicenceRefusalText.Should().Be(why);
+            if (why.Length > 0) shell.StatusText.Should().Be(why);
+            captions.Visible.Should().Be(why.Length == 0);
+        }
     });
 
     // Critic A3: the console tells the reason and keeps its draft (it catches what Restore throws).
@@ -138,7 +168,8 @@ public sealed class LicenceAppTests : IDisposable
     {
         var (session, server) = await NotRegistered();
         await using var end = server;
-        var shell = Services(session).GetRequiredService<MainViewModel>();
+        var services = Services(session);
+        var shell = services.GetRequiredService<MainViewModel>();
         int uiThread = Environment.CurrentManagedThreadId, told = 0;
         shell.PropertyChanged += (_, e) =>
         {
@@ -146,7 +177,7 @@ public sealed class LicenceAppTests : IDisposable
             told++;
             Environment.CurrentManagedThreadId.Should().Be(uiThread);
         };
-        App.FollowLicence(session, shell, Dispatcher.CurrentDispatcher);
+        App.FollowLicence(session, shell, services.GetRequiredService<CaptionSession>(), Dispatcher.CurrentDispatcher);
         told.Should().Be(1, "an answer from before the window is shown");
         shell.IsLicenceBannerVisible.Should().BeFalse();
 
@@ -192,7 +223,8 @@ public sealed class LicenceAppTests : IDisposable
         var model = (LicenceWindowViewModel)window.DataContext;
         model.HoldsLicence.Should().Be(gate.HoldsLicence);
         model.Details.Should().Equal(LicenceText.Details(gate));
-        if (gate.HoldsLicence) (model.Plan, model.DaysLeft).Should().Be((LicenceText.Plan("standard"), 5));
+        if (gate.HoldsLicence) model.Plan.Should().Be(LicenceText.Plan("standard"));
+        Part<TextBlock>(window, "DaysLeftText").Text.Should().Be(kind is LicenceGateKind.Valid or LicenceGateKind.Warning or LicenceGateKind.Grace ? "5" : "");
         Part<StackPanel>(window, "SignInPart").Visibility.Should().Be(Visibility.Collapsed, "there is no server to sign in at");
         window.Close();
     });
@@ -242,8 +274,39 @@ public sealed class LicenceAppTests : IDisposable
         closed.Should().BeTrue();
     });
 
+    // As in the other app: nothing is sent before the three boxes are filled.
+    [Fact]
+    public Task TheButtonNeedsTheAddressThePasswordAndTheNameOfThePc() => StaHelper.RunOnStaAsync(async () =>
+    {
+        var (session, server) = await NotRegistered();
+        await using var end = server;
+        var window = Window_(session);
+        await Settle();
+        var (email, password, pcName) = (Part<TextBox>(window, "Email"), Part<PasswordBox>(window, "Password"), Part<TextBox>(window, "PcName"));
+        var register = Part<Button>(window, "Register");
+        pcName.Text.Should().Be(Environment.MachineName);
+        register.IsEnabled.Should().BeFalse("nothing is typed yet");
+
+        email.Text = "booth@example.org";
+        register.IsEnabled.Should().BeFalse();
+        password.Password = TestPc.Password;
+        register.IsEnabled.Should().BeTrue();
+        foreach (var box in new[] { email, pcName })
+        {
+            string text = box.Text;
+            box.Text = " ";
+            register.IsEnabled.Should().BeFalse();
+            box.Text = text;
+            register.IsEnabled.Should().BeTrue();
+        }
+        password.Clear();
+        register.IsEnabled.Should().BeFalse();
+        window.Close();
+    });
+
     private static async Task Register(LicenceWindow window, LicenceWindowViewModel model, Func<bool> closed)
     {
+        Part<Button>(window, "Register").IsEnabled.Should().BeTrue();
         Click(Part<Button>(window, "Register"), "Register_Click");
         model.IsIdle.Should().BeFalse();
         model.Message.Should().Be(LicenceText.Get("Licence", "Window_Working"));

@@ -41,6 +41,7 @@ public sealed class FrmLicenceTests : IDisposable
 
     [Theory]
     [InlineData(LicenceGateKind.Off)]
+    [InlineData(LicenceGateKind.Valid)]
     [InlineData(LicenceGateKind.Warning)]
     [InlineData(LicenceGateKind.Grace)]
     [InlineData(LicenceGateKind.Locked)]
@@ -50,7 +51,7 @@ public sealed class FrmLicenceTests : IDisposable
         using var form = Open(LicenceSession.Fixed(gate));
         Assert.True(Shows(form, LicenceText.State(gate)));
         if (kind != LicenceGateKind.Off) Assert.True(Shows(form, LicenceText.Plan("standard")));
-        Assert.Equal(kind is LicenceGateKind.Warning or LicenceGateKind.Grace, Shows(form, "5"));
+        Assert.Equal(kind is LicenceGateKind.Valid or LicenceGateKind.Warning or LicenceGateKind.Grace, Shows(form, "5"));
         Assert.Null(Named<TextBox>(form, "password"));
         Assert.Null(Named<Button>(form, "register"));
     });
@@ -72,6 +73,9 @@ public sealed class FrmLicenceTests : IDisposable
         Assert.False(register.Enabled);
         password.Text = "secret";
         Assert.True(register.Enabled);
+        pcName.Text = " ";
+        Assert.False(register.Enabled);
+        pcName.Text = "Booth";
 
         register.PerformClick();
         Assert.True(Shows(form, LicenceText.Get("Licence", "Window_Working")));

@@ -71,9 +71,27 @@ public partial class FrmMain
     }
 
     // The format panels write the list file on every click: off while the lists may not be changed (nothing is asked, so
-    // no refusal is told; the banner says why).
-    private void EnableFormatPanels(bool worshipMode) =>
-        DefPanel.Enabled = IndPanel.Enabled = worshipMode && Licence.Gate.Allows(LicenceAction.EditLists);
+    // no refusal is told; the banner says why). Only the save of a template, which changes no list, stays on.
+    private void EnableFormatPanels(bool worshipMode)
+    {
+        DefPanel.Enabled = IndPanel.Enabled = worshipMode;
+        bool edits = Licence.Gate.Allows(LicenceAction.EditLists);
+        foreach (Control part in new Control[] { DefgroupBox1, DefgroupBox2, DefgroupBox3, DefApplyDefaultsBtn }) part.Enabled = edits;
+        Def_LoadTemplate.Enabled = Ind_LoadTemplate.Enabled = edits;
+        EnableItemFormatParts();
+    }
+
+    // What the previewed item allows (AllowIndividualFormat), kept to come back when the lists may be changed again.
+    private bool _itemTakesFormat = true;
+    private bool _itemHasFormat = true;
+
+    private void EnableItemFormatParts()
+    {
+        bool edits = Licence.Gate.Allows(LicenceAction.EditLists);
+        Ind_checkBox.Enabled = edits && _itemTakesFormat;
+        foreach (Control part in new Control[] { IndgroupBox1, IndgroupBox2, IndgroupBox3, IndgroupBox4 }) part.Enabled = edits && _itemHasFormat;
+        panelIndTemplate.Enabled = _itemHasFormat;
+    }
 
     private void ShowLicenceRefusal(string sentence)
     {

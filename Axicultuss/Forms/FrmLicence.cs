@@ -81,7 +81,7 @@ internal sealed class FrmLicence : Form
         var gate = _session?.Gate ?? LicenceGate.Off;
         _state.Text = LicenceText.State(gate);
         _plan.Text = LicenceText.Plan(gate.Result?.Plan);
-        _daysLeft.Text = gate.Kind is LicenceGateKind.Valid or LicenceGateKind.Warning or LicenceGateKind.Grace ? gate.DaysLeft.ToString() : "";
+        _daysLeft.Text = LicenceText.DaysLeft(gate);
         _details.Text = string.Join(Environment.NewLine, LicenceText.Details(gate));
         foreach (var line in new[] { _state, _plan, _daysLeft, _details }) line.MaximumSize = new Size(LogicalToDeviceUnits(480), 0);
         _answer.MaximumSize = new Size(LogicalToDeviceUnits(480), 0);

@@ -259,7 +259,6 @@ public partial class ManageWorshipListsWindow : Window
     // FrmManageItemLists.SaveTemplateBtn_Click: the template gets the list's name, a question before one is replaced.
     private async void SaveAsTemplate_Click(object sender, RoutedEventArgs e)
     {
-        if (_viewModel.RefuseListEdit()) return;
         if (SelectedListOrNotice() is not { } name) return;
         var path = Path.Combine(_viewModel.SessionTemplatesDirectory(), name + ".est");
         if (File.Exists(path) && !Replace("TemplateExists", name)) return;

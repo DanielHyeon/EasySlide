@@ -3288,8 +3288,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>현재 예배 순서(큐)를 이름으로 저장한다.</summary>
     // Rows of an order that has no name yet are in no file: their first save is let through, or closing would lose them
     // (they were added while the licence was still being checked). Under a new name only: a list that exists is not replaced.
+    // The names are read only then: where edits are allowed nothing comes before the save.
     public Task SaveWorshipListAsync(string name)
-        => !(HasUnnamedWorshipListChanges && !_worshipLists.ListNames().Contains(name.Trim(), StringComparer.OrdinalIgnoreCase)) && RefuseListEdit()
+        => (!ListEditsAllowed && HasUnnamedWorshipListChanges ? RefuseTakenListName(name) : RefuseListEdit())
             ? Task.CompletedTask : SaveWorshipListCoreAsync(name);
 
     // Save to the list that owns the queue, even when the combo already points to the next list.
@@ -3670,7 +3671,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public async Task<bool> SaveWorshipListAsTemplateAsync(string name, string filePath)
     {
-        if (RefuseListEdit()) return false;
         try
         {
             // FrmManageItemLists.SaveTemplateBtn_Click: a list that is gone makes no template.

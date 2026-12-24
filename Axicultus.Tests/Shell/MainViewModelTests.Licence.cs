@@ -621,7 +621,6 @@ public partial class MainViewModelTests
         ["save as"] = (sut, _) => sut.SaveWorshipListAsync("copy"),
         ["delete list"] = (sut, _) => { sut.DeleteWorshipList("other"); return Task.CompletedTask; },
         ["rename list"] = (sut, _) => Done(sut.RenameWorshipList("other", "renamed")),
-        ["template of a list"] = (sut, folder) => sut.SaveWorshipListAsTemplateAsync("sunday", Path.Combine(folder, "t.est")),
         ["template to the list"] = (sut, _) => sut.ApplySessionTemplateAsync("29=1>"),
         ["notes"] = (sut, _) => Done(sut.SessionNotesEditor.SetNotes("", "bring the bread")),
     };
@@ -672,6 +671,31 @@ public partial class MainViewModelTests
         (await State()).Should().Equal(before);
         sut.StatusText.Should().Be(RefusalOf(kind, LicenceAction.EditLists));
         sut.LicenceRefusalText.Should().Be(sut.StatusText);
+    }
+
+    public static TheoryData<LicenceGateKind> EveryState() => [.. Enum.GetValues<LicenceGateKind>()];
+
+    // A template is a new file: no list changes. To apply one is an edit ("template to the list").
+    [Theory]
+    [MemberData(nameof(EveryState))]
+    public async Task ATemplateOfAListIsSavedInEveryState(LicenceGateKind kind)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var store = new InMemoryWorshipListStore();
+        await store.SaveAsync("sunday", [EditRow]);
+        using var sut = CreateSut(seedSampleQueue: false, worshipLists: store, licence: LicenceOf(kind));
+        await sut.LoadWorshipListAsync("sunday");
+        var before = Everything(sut);
+        store.Calls.Clear();
+        string file = Path.Combine(folder.Root, "t.est");
+
+        (await sut.SaveWorshipListAsTemplateAsync("sunday", file)).Should().BeTrue();
+
+        File.Exists(file).Should().BeTrue();
+        store.Calls.Should().NotContain("save");
+        Everything(sut).Should().Equal(before);
+        sut.LicenceRefusalText.Should().BeEmpty();
+        sut.StatusText.Should().Contain("t.est");
     }
 
     // Opening an old list is no edit, and the program gives the notes back as they are.
@@ -747,6 +771,24 @@ public partial class MainViewModelTests
         sut.LicenceRefusalText.Should().NotBeEmpty();
     }
 
+    // Where edits are allowed the save is the one without a licence: the write itself reads the names (does the list keep
+    // its format?) and the box after it. Before that they are read only to refuse.
+    [Theory]
+    [MemberData(nameof(EveryState))]
+    public async Task TheNamesAreReadOnceMoreForASaveOnlyWhenEditsAreRefused(LicenceGateKind kind)
+    {
+        var store = new InMemoryWorshipListStore();
+        var licence = LicenceOf(Checking);
+        using var sut = CreateSut(seedSampleQueue: false, worshipLists: store, licence: licence);
+        sut.AddTextItem("text", null);
+        Becomes(sut, licence, kind);
+        store.Calls.Clear();
+
+        await sut.SaveWorshipListAsync("sunday");
+
+        store.Calls.Should().Equal(EditsRefused.Contains(kind) ? ["names", "names", "save", "names"] : ["names", "save", "names"]);
+    }
+
     // The new rows are kept under a new name; a list that exists is not replaced by them.
     [Theory]
     [InlineData(Grace)]
@@ -763,7 +805,9 @@ public partial class MainViewModelTests
         await sut.SaveWorshipListAsync(" Sunday ");
         (await store.LoadAsync("sunday")).Should().HaveCount(2);
         store.ListNames().Should().Equal("sunday");
-        sut.StatusText.Should().Be(RefusalOf(kind, LicenceAction.EditLists));
+        // The sentence says what works: "the order cannot be changed" would send the rows away.
+        sut.StatusText.Should().Be(LicenceText.Get("Licence", "Refuse_Edit_NameTaken")).And.NotBe(RefusalOf(kind, LicenceAction.EditLists));
+        sut.LicenceRefusalText.Should().Be(sut.StatusText);
         sut.HasUnnamedWorshipListChanges.Should().BeTrue();
 
         await sut.SaveWorshipListAsync("new");

@@ -14355,8 +14355,12 @@ public partial class MainViewModelTests
     {
         private readonly Dictionary<string, IReadOnlyList<LiveQueueItem>> _store = new();
 
+        /// <summary>The saves and the questions for the names, in their order.</summary>
+        public List<string> Calls { get; } = [];
+
         public Task SaveAsync(string name, IReadOnlyList<LiveQueueItem> items, CancellationToken cancellationToken = default)
         {
+            Calls.Add("save");
             _store[name] = items.ToArray();
             return Task.CompletedTask;
         }
@@ -14366,7 +14370,11 @@ public partial class MainViewModelTests
                 ? items
                 : (IReadOnlyList<LiveQueueItem>)Array.Empty<LiveQueueItem>());
 
-        public IReadOnlyList<string> ListNames() => _store.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToArray();
+        public IReadOnlyList<string> ListNames()
+        {
+            Calls.Add("names");
+            return _store.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToArray();
+        }
 
         public void MoveToTrash(string name) => _store.Remove(name);
 

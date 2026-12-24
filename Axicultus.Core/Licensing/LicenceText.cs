@@ -46,6 +46,10 @@ public static class LicenceText
         || gate.Banner == LicenceBannerKind.Blocked && gate.Kind != LicenceGateKind.Locked
         ? Banner(gate) : Format(Area, "State_" + gate.Kind, gate.DaysLeft);
 
+    /// <summary>The days for the licence window; "" where none count (a locked gate may still carry a number).</summary>
+    public static string DaysLeft(LicenceGate gate) =>
+        gate.Kind is LicenceGateKind.Valid or LicenceGateKind.Warning or LicenceGateKind.Grace ? gate.DaysLeft.ToString() : "";
+
     /// <summary>Why the action is refused; null when the gate allows it.</summary>
     public static string? Refusal(LicenceGate gate, LicenceAction action) =>
         gate.Allows(action) ? null

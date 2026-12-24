@@ -46,8 +46,8 @@ public sealed class LicenceWiringTests
     [InlineData("FrmMain.WorshipList", "LocateFileWorshipList()", Edit)]
     [InlineData("FrmMain.Bible", "AddFromHolyBible(int AddToLocation)", Edit)]
     [InlineData("FrmMain.LiveView", "AddSongToWorshipList(string id)", Edit)]
-    [InlineData("FrmMain.Logic", "SaveWorshipListTemplate(string InFileName", Edit)]
-    [InlineData("FrmMain.Logic", "SaveIndividualTemplate(string InTitle)", Edit)]
+    [InlineData("FrmMain.Logic", "LoadWorshipListTemplate()", Edit)]
+    [InlineData("FrmMain.Logic", "LoadIndividualTemplate()", Edit)]
     [InlineData("FrmMain.MediaPlayer", "Main_Media_Click(object sender", Edit)]
     [InlineData("FrmMain.MediaPlayer", "WorshipListPlayOnOutputMonitor()", Order)]
     [InlineData("FrmMain.Events", "AlertWindow_OnMessage(int MsgCode", Outside)]
@@ -119,6 +119,12 @@ public sealed class LicenceWiringTests
     [Fact]
     public void SavingTheListItselfAsksNothing() => Assert.DoesNotContain("Licence", Method("FrmMain.Logic", "SaveWorshipList(bool PreloadPowerpoint"));
 
+    // A template is a new file: saving one changes no list. To apply one asks (ItAsksFirst).
+    [Theory]
+    [InlineData("FrmMain.Logic", "SaveWorshipListTemplate(string InFileName")]
+    [InlineData("FrmMain.Logic", "SaveIndividualTemplate(string InTitle)")]
+    public void SavingATemplateAsksNothing(string file, string method) => Assert.DoesNotContain("Licence", Method(file, method));
+
     // After a refusal the handler returns: what is undone first is named.
     [Fact]
     public void ARefusalIsTheEndOfTheHandler()
@@ -158,13 +164,10 @@ public sealed class LicenceWiringTests
     [Fact]
     public void TheFormatPanelsFollowTheLicenceInBothPlaces()
     {
-        Assert.Contains("DefPanel.Enabled = IndPanel.Enabled = worshipMode && Licence.Gate.Allows(LicenceAction.EditLists);", Form("FrmMain.Licence"));
         Assert.Contains("EnableFormatPanels(EnableWorshipMode);", Method("FrmMain.Layout", "ModeEnableItems("));
         Assert.Contains("EnableFormatPanels(_worshipMode);", Method("FrmMain.Licence", "ApplyLicence()"));
         foreach (string file in Directory.GetFiles(Path.Combine(CompactScaleTests.RepoRoot(), "Axicultuss", "Forms"), "FrmMain*.cs"))
             if (!file.EndsWith("FrmMain.Licence.cs", StringComparison.Ordinal)) Assert.DoesNotMatch(@"\b(Def|Ind)Panel\.Enabled\s*=[^=]", File.ReadAllText(file));
-        // A group in a panel that is off reads as off itself: it must not be taken from there.
-        Assert.Contains("part.Enabled = BoxChecked && AllowFormat;", Method("FrmMain.Layout", "AllowIndividualFormat(bool AllowFormat, bool BoxChecked)"));
     }
 
     // Every refusal and every change of the state reaches the window; what comes before the first paint is read then.

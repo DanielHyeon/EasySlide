@@ -167,11 +167,11 @@ namespace Axicultus;
 			}
 		}
 
-		// Praise books are free. Asked is only what writes a service order (in this mode the lists here, else "save to") or a
-		// worship template. The window is modal and covers the main window's banner: the refusal is told here too.
-		private bool MayWrite(bool orderOrTemplate)
+		// Praise books are free. Asked is only what writes a service order (in this mode the lists here, else "save to"); a
+		// template is a new file and free. The window is modal and covers the main window's banner: the refusal is told here too.
+		private bool MayWrite(bool order)
 		{
-			if (!orderOrTemplate) return true;
+			if (!order) return true;
 			string why = FrmMain.Licence.Refuse(LicenceAction.EditLists);
 			if (why != null) ShowLicenceRefusal(why);
 			return why == null;
@@ -216,7 +216,7 @@ namespace Axicultus;
 
 		private void AddBtn_Click(object sender, EventArgs e)
 		{
-			if (!MayWrite(orderOrTemplate: Gf.OpenLists.Mode == UsageMode.Worship)) return;
+			if (!MayWrite(order: Gf.OpenLists.Mode == UsageMode.Worship)) return;
 			using FrmUpdateFileName frmUpdateFileName = new(FrmUpdateFileName.ListAction.Add, newListFormat: newListFormat);
 			if (frmUpdateFileName.ShowDialog() == DialogResult.OK)
 			{
@@ -234,7 +234,7 @@ namespace Axicultus;
 
 		private void DelBtn_Click(object sender, EventArgs e)
 		{
-			if (!MayWrite(orderOrTemplate: Gf.OpenLists.Mode == UsageMode.Worship)) return;
+			if (!MayWrite(order: Gf.OpenLists.Mode == UsageMode.Worship)) return;
 			if (MainTabControl.SelectedTab != ListsTab)
 				return;
 
@@ -304,7 +304,7 @@ namespace Axicultus;
 
 		private void RenameBtn_Click(object sender, EventArgs e)
 		{
-			if (!MayWrite(orderOrTemplate: Gf.OpenLists.Mode == UsageMode.Worship)) return;
+			if (!MayWrite(order: Gf.OpenLists.Mode == UsageMode.Worship)) return;
 			if (MainTabControl.SelectedTab != ListsTab)
 				return;
 
@@ -339,7 +339,7 @@ namespace Axicultus;
 
 		private void SaveAsBtn_Click(object sender, EventArgs e)
 		{
-			if (!MayWrite(orderOrTemplate: Gf.OpenLists.Mode == UsageMode.Worship)) return;
+			if (!MayWrite(order: Gf.OpenLists.Mode == UsageMode.Worship)) return;
 			if (MainTabControl.SelectedTab != ListsTab)
 				return;
 
@@ -365,7 +365,7 @@ namespace Axicultus;
 
 		private void SaveToBtn_Click(object sender, EventArgs e)
 		{
-			if (!MayWrite(orderOrTemplate: Gf.OpenLists.Mode == UsageMode.PraiseBook)) return;
+			if (!MayWrite(order: Gf.OpenLists.Mode == UsageMode.PraiseBook)) return;
 			if (MainTabControl.SelectedTab != ListsTab)
 				return;
 
@@ -396,7 +396,6 @@ namespace Axicultus;
 
 		private void SaveTemplateBtn_Click(object sender, EventArgs e)
 		{
-			if (!MayWrite(orderOrTemplate: true)) return;
 			if (MainTabControl.SelectedTab != ListsTab)
 				return;
 
@@ -498,7 +497,7 @@ namespace Axicultus;
 
 		private void RestoreBtn_Click(object sender, EventArgs e)
 		{
-			if (!MayWrite(orderOrTemplate: Gf.OpenLists.Mode == UsageMode.Worship)) return;
+			if (!MayWrite(order: Gf.OpenLists.Mode == UsageMode.Worship)) return;
 			if (MainTabControl.SelectedTab != TrashTab)
 				return;
 
@@ -568,7 +567,7 @@ namespace Axicultus;
 
 		private void DeletePermanentlyBtn_Click(object sender, EventArgs e)
 		{
-			if (!MayWrite(orderOrTemplate: Gf.OpenLists.Mode == UsageMode.Worship)) return;
+			if (!MayWrite(order: Gf.OpenLists.Mode == UsageMode.Worship)) return;
 			if (MainTabControl.SelectedTab != TrashTab)
 				return;
 
@@ -618,7 +617,7 @@ namespace Axicultus;
 
 		private void EmptyTrashBtn_Click(object sender, EventArgs e)
 		{
-			if (!MayWrite(orderOrTemplate: Gf.OpenLists.Mode == UsageMode.Worship)) return;
+			if (!MayWrite(order: Gf.OpenLists.Mode == UsageMode.Worship)) return;
 			if (MainTabControl.SelectedTab != TrashTab)
 				return;
 

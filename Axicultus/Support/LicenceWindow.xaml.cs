@@ -41,6 +41,8 @@ public partial class LicenceWindow : Window
         Registered?.Invoke();
     }
 
+    private void Password_Changed(object sender, RoutedEventArgs e) => _viewModel.HasPassword = Password.Password.Length > 0;
+
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
     // The answer of a sign-in (about 10 seconds at most) is seen. The main window closes this one all the same.
@@ -62,15 +64,25 @@ public sealed partial class LicenceWindowViewModel(LicenceSession licence) : Obs
     public string State => LicenceText.State(licence.Gate);
     public bool HoldsLicence => licence.Gate.HoldsLicence;
     public string Plan => LicenceText.Plan(licence.Gate.Result?.Plan);
-    public int DaysLeft => licence.Gate.DaysLeft;
+    public string DaysLeft => LicenceText.DaysLeft(licence.Gate);
     public IReadOnlyList<string> Details => LicenceText.Details(licence.Gate);
     public bool CanRegister => licence.CanRegister;
 
+    /// <summary>The three boxes have a text: the sign-in can be sent (as in FrmLicence.EnableInputs).</summary>
+    public bool IsFilled => HasPassword && Email.Trim().Length > 0 && PcName.Trim().Length > 0;
+
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFilled))]
     private string _email = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFilled))]
     private string _pcName = Environment.MachineName;
+
+    // (the password itself stays in its box)
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFilled))]
+    private bool _hasPassword;
 
     /// <summary>What became of the sign-in.</summary>
     [ObservableProperty]

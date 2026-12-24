@@ -244,13 +244,13 @@ public sealed class LicenceRefusalTests : IDisposable
         return rows;
     }
 
-    // Refused is what writes a service order or a worship template; praise books are free. An action that is let through
+    // Refused is what writes a service order; praise books and a template of a list are free. An action that is let through
     // ends at its own first step here: the other tab is open (for "new" its window is closed at once).
     [Theory]
     [MemberData(nameof(ListActions))]
-    public void TheListWindowRefusesOnlyWhatWritesAnOrderOrATemplate(string button, UsageMode mode, LicenceGateKind kind) => MonitorPresentationTests.RunOnSta(() =>
+    public void TheListWindowRefusesOnlyWhatWritesAnOrder(string button, UsageMode mode, LicenceGateKind kind) => MonitorPresentationTests.RunOnSta(() =>
     {
-        bool refused = button == "SaveTemplateBtn" || (button == "SaveToBtn" ? mode == UsageMode.PraiseBook : mode == UsageMode.Worship);
+        bool refused = button != "SaveTemplateBtn" && (button == "SaveToBtn" ? mode == UsageMode.PraiseBook : mode == UsageMode.Worship);
         Set(kind);
         Gf.OpenLists.Mode = mode;
         using var window = new FrmManageItemLists();
@@ -280,6 +280,95 @@ public sealed class LicenceRefusalTests : IDisposable
         Assert.Equal(grown, window.ClientSize.Height);
         Tick(timer);
         Assert.Equal(("", false), (label.Text, timer.Enabled));
+    });
+
+    // A template is a new file: no list changes.
+    [Theory]
+    [InlineData(LicenceGateKind.Grace)]
+    [InlineData(LicenceGateKind.Locked)]
+    public void TheListWindowSavesATemplateInEveryState(LicenceGateKind kind) => MonitorPresentationTests.RunOnSta(() =>
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        var (lists, templates) = (Gf.Paths.WorshipDir, Gf.Paths.WorshipTemplatesDir);
+        try
+        {
+            Gf.Paths.WorshipDir = Path.Combine(folder.FullName, "lists") + Path.DirectorySeparatorChar;
+            Gf.Paths.WorshipTemplatesDir = folder.CreateSubdirectory("templates").FullName + Path.DirectorySeparatorChar;
+            string list = Path.Combine(folder.CreateSubdirectory("lists").FullName, "sunday.json");
+            File.WriteAllText(list, "the list");
+            Set(kind);
+            Gf.OpenLists.Mode = UsageMode.Worship;
+            using var window = new FrmManageItemLists();
+            Call(window, "FrmManageItemLists_Load", window, EventArgs.Empty);
+            var items = Get<ListView>(window, "ItemList");
+            _ = items.Handle;
+            items.Items[0].Selected = true;
+
+            Call(window, "SaveTemplateBtn_Click", window, EventArgs.Empty);
+
+            Assert.Empty(_told);
+            Assert.Equal("the list", File.ReadAllText(Path.Combine(Gf.Paths.WorshipTemplatesDir, "sunday.est")));
+            Assert.Equal("the list", File.ReadAllText(list));
+        }
+        finally
+        {
+            (Gf.Paths.WorshipDir, Gf.Paths.WorshipTemplatesDir) = (lists, templates);
+            folder.Delete(recursive: true);
+        }
+    });
+
+    // ---- the format panels ----
+
+    // Off with the edits, but for the button that saves a template. What the item allows comes back with the licence.
+    [Theory]
+    [InlineData(LicenceGateKind.Grace)]
+    [InlineData(LicenceGateKind.Locked)]
+    public void TheFormatPanelsKeepOnlyTheSaveOfATemplate(LicenceGateKind kind) => MonitorPresentationTests.RunOnSta(() =>
+    {
+        bool useDefault = Gf.PreviewItem.UseDefaultFormat;
+        try
+        {
+            using var form = Bare<FrmMain>();
+            Control Part(string name) => Get<Control>(form, name);
+            string[] look = ["DefgroupBox1", "DefgroupBox2", "DefgroupBox3", "DefApplyDefaultsBtn"];
+            string[] own = ["IndgroupBox1", "IndgroupBox2", "IndgroupBox3", "IndgroupBox4"];
+            Part("DefPanel").Controls.AddRange([.. look.Select(Part), Part("panelDefTemplate")]);
+            Part("IndPanel").Controls.AddRange([.. own.Select(Part), Part("panelIndTemplate"), Part("Ind_checkBox")]);
+            foreach (string side in new[] { "Def", "Ind" })
+            {
+                Part($"panel{side}Template").Controls.Add(Part($"toolStrip{side}Templates"));
+                Get<ToolStrip>(form, $"toolStrip{side}Templates").Items.AddRange([Get<ToolStripItem>(form, side + "_LoadTemplate"), Get<ToolStripItem>(form, side + "_SaveTemplate")]);
+            }
+            void Is(bool worship, bool edits, bool takes, bool hasOwn)
+            {
+                Assert.All(look, name => Assert.Equal(worship && edits, Part(name).Enabled));
+                Assert.All(own, name => Assert.Equal(worship && edits && hasOwn, Part(name).Enabled));
+                Assert.Equal(worship && edits && takes, Part("Ind_checkBox").Enabled);
+                bool Button(string name) => Get<ToolStripItem>(form, name).Enabled;
+                Assert.Equal((worship && edits, worship), (Button("Def_LoadTemplate"), Button("Def_SaveTemplate")));
+                Assert.Equal((worship && edits && hasOwn, worship && hasOwn), (Button("Ind_LoadTemplate"), Button("Ind_SaveTemplate")));
+            }
+
+            Set(LicenceGateKind.Valid);
+            Call(form, "AllowIndividualFormat", true, true);
+            Call(form, "EnableFormatPanels", true);
+            Is(worship: true, edits: true, takes: true, hasOwn: true);
+            Set(kind);
+            Call(form, "EnableFormatPanels", true);
+            Is(worship: true, edits: false, takes: true, hasOwn: true);
+            Call(form, "AllowIndividualFormat", true, true); // (the next item is picked)
+            Is(worship: true, edits: false, takes: true, hasOwn: true);
+            Call(form, "EnableFormatPanels", false); // (the praise book mode)
+            Is(worship: false, edits: false, takes: true, hasOwn: true);
+            Set(LicenceGateKind.Valid);
+            Call(form, "EnableFormatPanels", true);
+            Is(worship: true, edits: true, takes: true, hasOwn: true);
+            Call(form, "AllowIndividualFormat", true, false);
+            Is(worship: true, edits: true, takes: true, hasOwn: false);
+            Call(form, "AllowIndividualFormat", false, false);
+            Is(worship: true, edits: true, takes: false, hasOwn: false);
+        }
+        finally { Gf.PreviewItem.UseDefaultFormat = useDefault; }
     });
 
     private static void AssertNotCut(Form window, Control label)

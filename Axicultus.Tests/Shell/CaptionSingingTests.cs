@@ -76,12 +76,21 @@ public sealed class SingingTrackerTests
     // shortcut: only when AXICULTUS_SINGING_MODELS names a folder with the models (the app fetches them to
     // %LOCALAPPDATA%\Axicultus\Singing; no test looks there by itself); a recording of singing
     // is not in the repository, so what is heard in one is checked by hand (a056 tasks).
-    [Fact]
+    private sealed class SingingModelsFactAttribute : FactAttribute
+    {
+        public SingingModelsFactAttribute()
+        {
+            if (string.IsNullOrEmpty(Folder)) Skip = "Set AXICULTUS_SINGING_MODELS to a folder with the models of the singing tracker.";
+        }
+    }
+
+    private static string Folder => System.Environment.GetEnvironmentVariable("AXICULTUS_SINGING_MODELS") ?? "";
+
+    [SingingModelsFact]
     public void WithItsModelsTheTrackerHearsNoLyricsInSilence()
     {
-        string folder = System.Environment.GetEnvironmentVariable("AXICULTUS_SINGING_MODELS") ?? "";
-        if (!System.IO.File.Exists(System.IO.Path.Combine(folder, SingingModels.Speech))) return;
-        using var tracker = new SingingTracker(folder);
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(Folder, SingingModels.Speech)), $"no {SingingModels.Speech} in '{Folder}'");
+        using var tracker = new SingingTracker(Folder);
         tracker.Listen("하나님 말씀으로 만물을 지으신 후", "그 만물 바라보시며");
         double sung = 0;
         var silence = new float[SingingTracker.Rate / 5];
