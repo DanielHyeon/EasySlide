@@ -139,6 +139,7 @@ public partial class FrmMain
         // Forcing it to the Default tab's content width stopped the splitter far from the edge.
         ApplyHeaderMinimumWidths(this, splitContainerMain, splitContainer2, preview: null, panel10,
             SizeFromClientSize(Size.Empty).Width, sourceWidth: 0, outputWidth: CaptionColumnMinimumWidth, sideWidth: LiveViewSideWidth);
+        FitSettingsPanel(); // (the live column's least width may be another now)
     }
 
     // outputWidth: the output column's least width besides its header's (the caption tab's). sideWidth: the item settings

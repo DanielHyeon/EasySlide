@@ -3,6 +3,10 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using Axicultus.Wpf.Settings;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Harness;
 
@@ -135,6 +139,78 @@ internal static partial class Program
             _main.WindowState = state;
             _vm.IsItemSettingsPanelShown = pinned;
             if (LivePictureShown != picture) Push("livePictureButton");
+            await Settle(600);
+        }
+    }
+
+    // a118: the panel's edge dragged (the thumb's own events, no mouse): the window and the worship order keep their widths, the
+    // live column its least; the width comes back after a fold and after a narrow window; the peek has it without the edge; a
+    // double click gives the default back.
+    private static async Task A118Phase()
+    {
+        Ctx("a118 the panel's width dragged");
+        if (_main.CaptionTab != null) _main.ShowCaptionTab(false);
+        var settings = _sp.GetRequiredService<ISettingsService>();
+        var grip = Part<Thumb>("itemSettingsGrip");
+        bool pinned = _vm.IsItemSettingsPanelShown;
+        var state = _main.WindowState;
+        double width = _main.Width, left = _main.Left;
+        double Body() => Part<FrameworkElement>("ItemSettingsBody").ActualWidth;
+        async Task Drag(params double[] steps)
+        {
+            grip.RaiseEvent(new DragStartedEventArgs(0, 0));
+            foreach (double step in steps) { grip.RaiseEvent(new DragDeltaEventArgs(step, 0)); await Settle(150); }
+            grip.RaiseEvent(new DragCompletedEventArgs(steps.Sum(), 0, false));
+            await Settle(500);
+        }
+        try
+        {
+            _main.WindowState = WindowState.Normal;
+            _vm.IsItemSettingsPanelShown = true;
+            _vm.ItemSettingsPanelWidth = 0;
+            _main.Width = 1400;
+            await Settle(800);
+            double window = _main.ActualWidth, least = _main.MinWidth, order = At("ClassicSourcePane").Width;
+            bool Kept() => _main.ActualWidth == window && _main.MinWidth == least && Math.Abs(At("ClassicSourcePane").Width - order) < 1 && At("OutputColumnHost").Width >= 339;
+            string Now() => $"panel {Body():0.#}, saved {settings.Get(AxicultusSettingKeys.MainItemSettingsPanelWidth)}, window {_main.ActualWidth:0} (least {_main.MinWidth:0}), worship order {At("ClassicSourcePane").Width}, live {At("OutputColumnHost").Width}";
+            await Drag(-100);
+            A086(Math.Abs(Body() - 340) < 1 && settings.Get(AxicultusSettingKeys.MainItemSettingsPanelWidth) == 0 && Kept(), "a118 dragged narrower, the default stays: " + Now());
+            await Drag(60, 60);
+            A086(Math.Abs(Body() - 460) < 1 && settings.Get(AxicultusSettingKeys.MainItemSettingsPanelWidth) == 460 && At("nextStrip").Width >= 459 && Kept(), "a118 dragged 120 DIP wider: " + Now());
+            SaveWindowPicture(_main, "a118-wide.png");
+            Push("itemSettingsToggle");
+            await Settle(800);
+            Push("itemSettingsRailTitle");
+            await Settle(500);
+            A086(_vm.IsItemSettingsPeekOpen && Math.Abs(Body() - 460) < 1 && !grip.IsVisible && At("OutputColumnHost").Contains(At("ItemSettingsPeekHost")), $"a118 the peek at {At("ItemSettingsPeekHost")} over {At("OutputColumnHost")}, no edge ({!grip.IsVisible})");
+            SaveWindowPicture(_main, "a118-peek.png");
+            _vm.ClosePeek();
+            Push("itemSettingsExpand");
+            await Settle(800);
+            A086(Math.Abs(Body() - 460) < 1 && Kept(), "a118 folded and unfolded: " + Now());
+            await Drag(5000);
+            A086(Math.Abs(At("OutputColumnHost").Width - 340) < 2 && Kept(), "a118 dragged as far as it goes: " + Now());
+            int saved = settings.Get(AxicultusSettingKeys.MainItemSettingsPanelWidth);
+            SaveWindowPicture(_main, "a118-widest.png");
+            _main.Width = 1100;
+            await Settle(800);
+            A086(Body() < saved - 50 && At("OutputColumnHost").Width >= 339 && settings.Get(AxicultusSettingKeys.MainItemSettingsPanelWidth) == saved, "a118 the window narrower, the panel gives: " + Now());
+            await Drag(); // (a press alone keeps the saved width)
+            _main.Width = 1400;
+            await Settle(800);
+            A086(Math.Abs(Body() - saved) < 2, "a118 the window wide again: " + Now());
+            grip.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Control.PreviewMouseDoubleClickEvent });
+            await Settle(500);
+            A086(Math.Abs(Body() - 340) < 1 && settings.Get(AxicultusSettingKeys.MainItemSettingsPanelWidth) == 0 && Kept(), "a118 a double click, the default width: " + Now());
+        }
+        finally
+        {
+            if (_vm.IsItemSettingsPeekOpen) _vm.ClosePeek();
+            _vm.ItemSettingsPanelWidth = _panelWidth;
+            _main.Width = width;
+            _main.Left = left;
+            _main.WindowState = state;
+            _vm.IsItemSettingsPanelShown = pinned;
             await Settle(600);
         }
     }

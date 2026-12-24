@@ -19,6 +19,8 @@ public partial class MainWindow
 
     private void LiveView_Loaded(object sender, RoutedEventArgs e)
     {
+        FitItemSettingsWidth();
+        ClassicRightConsole.SizeChanged += (_, e) => { if (e.WidthChanged) FitItemSettingsWidth(); };
         PlaceNextStrip();
         ItemSettingsPanelHost.SizeChanged += (_, _) => SizeNextPicture();
         NextSlides_Loaded(); // the saved split between the live list and the picture is kept at the start
@@ -33,7 +35,7 @@ public partial class MainWindow
             FitMinWidthToItemSettingsPanel();
         };
         FitMinWidthToItemSettingsPanel();
-        double panelAtStart = ItemSettingsPanel.ActualWidth;
+        double panelAtStart = ItemSettingsLeastWidth;
         SetSourceColumnWidth(.25 * (ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth - panelAtStart));
         // (the window made larger or smaller: the same share of what the panel leaves, wherever the splitter was dragged)
         // a086: the window's width, not the console's: the console's moves by a rounded pixel with the columns' stars, and a new
@@ -75,8 +77,63 @@ public partial class MainWindow
     internal static double SourceWidthAfterResize(double share, double before, double after, double panel)
         => before > panel && after > panel ? share * before / (before - panel) * (after - panel) : 0;
 
-    private const double ItemSettingsOpenWidth = 340; // MainWindow.xaml: ItemSettingsBody's width
+    private const double ItemSettingsOpenWidth = 340; // MainWindow.xaml: ItemSettingsBody's width, the least (a118)
+    private const double ItemSettingsEdge = 5; // MainWindow.xaml: itemSettingsGrip and the panel's right border
     private const double RailWidth = 33; // MainWindow.xaml: itemSettingsRail and the panel's right border
+
+    // a118: what the window's and the columns' widths reckon with: the panel at its least width, however wide it was dragged,
+    // so a drag neither grows the window (GrowForOpenPanel) nor raises its least width.
+    private double ItemSettingsLeastWidth => _viewModel.IsItemSettingsPanelShown ? ItemSettingsOpenWidth + ItemSettingsEdge : RailWidth;
+
+    /// <summary>a118: the item settings panel's width (one rule in both apps).</summary>
+    internal static class ItemSettingsWidth
+    {
+        /// <summary>The width dragged to (0: never dragged), at most the room the live column leaves, never under the least.</summary>
+        internal static double Shown(double wanted, double least, double room) => Math.Max(least, Math.Min(wanted, room));
+    }
+
+    private double _itemSettingsDragFrom;
+
+    // a118: the saved width as far as there is room, again whenever the live side's width changes (the saved one stays).
+    private void FitItemSettingsWidth() => SetItemSettingsWidth(_viewModel.ItemSettingsPanelWidth);
+
+    // The room from the live side's column alone, which the panel does not move: never from the panel's own width, the result
+    // (two widths moving each other hung the window, a086). The folded panel's pages have it too, for the peek.
+    private void SetItemSettingsWidth(double wanted)
+    {
+        double shown = ItemSettingsWidth.Shown(wanted, ItemSettingsOpenWidth, ClassicRightColumn.ActualWidth - OpenLiveColumnMinWidth - ItemSettingsEdge);
+        if (shown == ItemSettingsBody.Width) return;
+        ItemSettingsBody.Width = shown;
+        if (nextStrip.Parent == ItemSettingsPanelHost) nextStrip.Width = shown;
+        SizeNextPicture();
+    }
+
+    private void ItemSettingsGrip_DragStarted(object sender, DragStartedEventArgs e) => _itemSettingsDragFrom = ItemSettingsBody.Width;
+
+    private void ItemSettingsGrip_DragDelta(object sender, DragDeltaEventArgs e) => SetItemSettingsWidth(ItemSettingsBody.Width + e.HorizontalChange);
+
+    // Saved once, at the end. A press that moved nothing keeps the saved width (it may be wider than there is room for now).
+    // Ended by anything but the release (Esc, the mouse taken away): the width from before the drag, nothing saved.
+    private void ItemSettingsGrip_DragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        if (e.Canceled) FitItemSettingsWidth();
+        else if (ItemSettingsBody.Width != _itemSettingsDragFrom) _viewModel.ItemSettingsPanelWidth = (int)Math.Round(ItemSettingsBody.Width);
+    }
+
+    // Esc (CancelDrag raises DragCompleted as cancelled).
+    private bool CancelItemSettingsDrag()
+    {
+        if (!itemSettingsGrip.IsDragging) return false;
+        itemSettingsGrip.CancelDrag();
+        return true;
+    }
+
+    // The preview event, handled: the second press starts no drag, which would pull the edge back to the mouse.
+    private void ItemSettingsGrip_PreviewMouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        _viewModel.ItemSettingsPanelWidth = 0;
+    }
 
     // a079: one strip in two places. The item settings panel open: at its foot, a large picture over the row. Folded: the row
     // alone under the live column, with a small picture. The row begins at the rail's width in the open panel, so the send
@@ -100,7 +157,7 @@ public partial class MainWindow
         {
             nextStripBody.Children.Add(nextThumb);
             Grid.SetRow(nextStrip, 1);
-            nextStrip.Width = ItemSettingsOpenWidth; // (the panel is as wide as its content: not as a long title)
+            nextStrip.Width = ItemSettingsBody.Width; // (the panel is as wide as its content: not as a long title)
             ItemSettingsPanelHost.Children.Add(nextStrip);
             SizeNextPicture();
         }
@@ -121,7 +178,7 @@ public partial class MainWindow
         if (nextStrip.Parent != ItemSettingsPanelHost || ItemSettingsPanelHost.ActualHeight <= 0) return;
         double head = ItemSettingsBody.Children.OfType<FrameworkElement>().SkipLast(1).Sum(part => part.ActualHeight);
         double ratio = 960 / SceneArea.Height;
-        double height = NextPictureHeight(ItemSettingsOpenWidth - 12, ratio, ItemSettingsPanelHost.ActualHeight, Math.Max(84, head) + 60);
+        double height = NextPictureHeight(ItemSettingsBody.Width - 12, ratio, ItemSettingsPanelHost.ActualHeight, Math.Max(84, head) + 60);
         (nextThumb.Width, nextThumb.Height, nextThumb.Margin) = (height * ratio, height, new Thickness(0, 0, 0, height > 0 ? 4 : 0));
     }
 
@@ -146,7 +203,7 @@ public partial class MainWindow
     {
         if (WindowState != WindowState.Normal || ClassicFrmMainConsole.ActualWidth <= 0) return;
         double source = ClassicSourceColumn.ActualWidth;
-        double shortfall = OpenLiveColumnMinWidth + ItemSettingsPanel.ActualWidth - (ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth - source);
+        double shortfall = OpenLiveColumnMinWidth + ItemSettingsLeastWidth - (ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth - source);
         if (shortfall < 1) return;
         double dip = System.Windows.Media.VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var area = System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle).WorkingArea;
@@ -165,7 +222,7 @@ public partial class MainWindow
     private void FitMinWidthToItemSettingsPanel()
     {
         if (ClassicFrmMainConsole.ActualWidth <= 0) return;
-        double panel = ItemSettingsPanel.ActualWidth;
+        double panel = ItemSettingsLeastWidth;
         ClassicRightColumn.MinWidth = Math.Max(LiveColumnMinWidth + Math.Min(panel, RailWidth), OpenLiveColumnMinWidth + panel);
         double console = ClassicFrmMainConsole.ColumnDefinitions.Sum(column => column.Width.IsAbsolute ? column.Width.Value : column.MinWidth);
         double around = ActualWidth - ClassicFrmMainConsole.ActualWidth; // the window frame

@@ -10400,6 +10400,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RefreshPickedColours();
         }
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.PanelFontFamily.Id)) RefreshPanelFontSelection();
+        if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.MainItemSettingsPanelWidth.Id)) // a118: a reset of the settings
+            ItemSettingsPanelWidth = _settings.Get(AxicultusSettingKeys.MainItemSettingsPanelWidth);
         if (ContainsKey(args.ChangedKeys, AxicultusSettingKeys.PanelHeightPercent.Id))
         {
             OnPropertyChanged(nameof(PanelHeightPercent));

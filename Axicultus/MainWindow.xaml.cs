@@ -601,6 +601,7 @@ public partial class MainWindow : Window
             if (open && !RestoreRowsBeforeFold()) RefitOutputPictureSoon(); // a066
             else if (!open) KeepOutputPictureSoon(picture); // a080
         }
+        if (e.PropertyName == nameof(MainViewModel.ItemSettingsPanelWidth) && IsLoaded) FitItemSettingsWidth(); // a118
         ApplyPeek(e.PropertyName);
         NextSlides_PropertyChanged(e.PropertyName); // a066
         if (e.PropertyName == nameof(MainViewModel.IsLivePictureShown)) ApplyLivePicture(); // a079
@@ -660,6 +661,13 @@ public partial class MainWindow : Window
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
+
+        // a118: before every other use of Esc (the show, a video, the caption tab's line): it ends the drag of the panel's edge only.
+        if (e.Key == Key.Escape && CancelItemSettingsDrag())
+        {
+            e.Handled = true;
+            return;
+        }
 
         // 명령 팔레트가 열려 검색 중이면 전역 단축키를 막는다 — 검색어에 단축키 조합(예: Ctrl+B)이
         // 섞여 백그라운드에서 위험 명령이 실행되는 사고 방지(code-review MINOR). 팔레트 키는 검색창이 처리.

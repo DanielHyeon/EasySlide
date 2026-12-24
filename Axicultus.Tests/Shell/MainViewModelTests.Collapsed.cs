@@ -126,6 +126,23 @@ public partial class MainViewModelTests
     }
 
     [Fact]
+    public void ThePanelsDraggedWidth_IsSaved_AndFollowsAReset()
+    {
+        using var temp = TempSettingsFolder.Create();
+        var settings = temp.CreateSettings();
+        using (var first = CreateSut(settings: settings))
+        {
+            first.ItemSettingsPanelWidth.Should().Be(0, "never dragged");
+            first.ItemSettingsPanelWidth = 500;
+        }
+        using var again = CreateSut(settings: temp.CreateSettings());
+        again.ItemSettingsPanelWidth.Should().Be(500);
+        using var open = CreateSut(settings: settings);
+        settings.Set(AxicultusSettingKeys.MainItemSettingsPanelWidth, 0);
+        open.ItemSettingsPanelWidth.Should().Be(0);
+    }
+
+    [Fact]
     public void Collapsed_TheNextSlides_ShowWithTheSlidesRowOn_InOneRowOrTwo_Saved()
     {
         using var temp = TempSettingsFolder.Create();

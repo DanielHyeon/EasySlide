@@ -109,6 +109,7 @@ internal static partial class Program
     private static string _dialogPolicy = "cancel";
     private const string IsolatedMarker = ".axicultus-isolated";
     private static string _work = "";
+    private static int _panelWidth; // a118: the item settings panel's saved width the run starts with (0: the default)
 
     internal static void Log(string kind, string text)
     {
@@ -183,6 +184,7 @@ internal static partial class Program
         ["a086"] = A086Phase,
         ["a086b"] = A086Kept,
         ["a117"] = A117Phase,
+        ["a118"] = A118Phase,
         ["editopen"] = EditOpenPhase,
         ["editeddeck"] = EditedDeckPhase,
         ["slidesahead"] = SlidesAheadPhase,
@@ -218,6 +220,7 @@ internal static partial class Program
             return 2;
         }
         _licenceFolder = licenceFolder;
+        if (args.Length > 6) _panelWidth = int.Parse(args[6], System.Globalization.CultureInfo.InvariantCulture);
 
         var unknown = phases.Where(phase => !PhaseRuns.ContainsKey(phase)).ToList();
         if (unknown.Count > 0)
@@ -349,6 +352,7 @@ internal static partial class Program
             return;
         }
 
+        settings.Set(AxicultusSettingKeys.MainItemSettingsPanelWidth, _panelWidth); // (the checks measure the default width, whatever the copy holds)
         _main = _sp.GetRequiredService<MainWindow>();
         _app.MainWindow = _main;
         _main.SlidesAheadTimer.Stop(); // a093: never with the copy's own list, whose rows name real decks (only the slidesahead phase starts it)

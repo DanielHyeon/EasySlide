@@ -206,6 +206,59 @@ public class MainWindowCollapsedTests
     public void ThePanelsPicture_GivesWayToTheList(double panel, double height)
         => MainWindow.NextPictureHeight(328, 960 / 540d, panel, 144).Should().Be(height);
 
+    // a118: the same table in the WinForms app's tests.
+    [Theory]
+    [InlineData(0, 340, 900, 340)] // never dragged
+    [InlineData(200, 340, 900, 340)] // narrower than the least
+    [InlineData(500, 340, 900, 500)]
+    [InlineData(1200, 340, 900, 900)] // wider than the room
+    [InlineData(500, 340, 300, 340)] // less room than the least
+    [InlineData(900, 340, 900, 900)] // just the room
+    public void ThePanelsWidth_IsTheDraggedOne_NotUnderTheLeast_NorOverTheRoom(double wanted, double least, double room, double shown)
+        => MainWindow.ItemSettingsWidth.Shown(wanted, least, room).Should().Be(shown);
+
+    [Fact]
+    public void ThePanelsEdge_IsAThumbRightOfThePages_ShownWithTheOpenPanelOnly()
+    {
+        var grip = Named("itemSettingsGrip");
+        grip.Name.LocalName.Should().Be("Thumb");
+        grip.Parent.Should().BeSameAs(Named("ItemSettingsPanelHost"), "it stays there while the pages are in the peek");
+        ((string?)grip.Attribute("Grid.Column"), (string?)grip.Attribute("Grid.RowSpan")).Should().Be(("1", "2"));
+        ((string?)grip.Attribute("Cursor")).Should().Be("SizeWE");
+        ((string?)grip.Attribute("Visibility")).Should().Contain("IsItemSettingsPanelShown");
+        foreach (string part in new[] { "DragStarted", "DragDelta", "DragCompleted", "PreviewMouseDoubleClick" })
+            ((string?)grip.Attribute(part)).Should().Be("ItemSettingsGrip_" + part);
+        const string tip = "{loc:Text MainWindow.ItemSettingsWidthTip}";
+        ((string?)grip.Attribute("ToolTip"), (string?)grip.Attribute("AutomationProperties.Name")).Should().Be((tip, tip));
+        double border = double.Parse(((string)Named("ItemSettingsPanel").Attribute("BorderThickness")!).Split(',')[2]);
+        Code("MainWindow.LiveView.cs").Should().Contain($"ItemSettingsEdge = {double.Parse((string)grip.Attribute("Width")!) + border};");
+    }
+
+    // a118: a bar over the console coming or going in the middle of a drag must not put the saved width back.
+    [Fact]
+    public void AChangeOfTheLiveSidesHeightAlone_LeavesTheDraggedWidth()
+        => Code("MainWindow.LiveView.cs").Should().Contain("ClassicRightConsole.SizeChanged += (_, e) => { if (e.WidthChanged) FitItemSettingsWidth(); };");
+
+    // a118: a dragged width neither grows the window nor raises its least width (a086 reckons with the least width), and the
+    // width shown is reckoned from the live side's column alone, not from the panel's own width (a resize without end).
+    [Fact]
+    public void ADraggedWidth_LeavesTheWindowsWidths_AndIsReckonedFromTheLiveSideAlone()
+    {
+        string code = Code("MainWindow.LiveView.cs");
+        foreach (string method in new[] { "GrowForOpenPanel()", "FitMinWidthToItemSettingsPanel()" })
+            Body(method).Should().Contain("ItemSettingsLeastWidth").And.NotContain("ItemSettingsPanel.ActualWidth").And.NotContain("ItemSettingsBody", method);
+        code.Should().Contain("double panelAtStart = ItemSettingsLeastWidth;");
+        Body("SetItemSettingsWidth(double wanted)").Should().Contain("ClassicRightColumn.ActualWidth")
+            .And.NotContain("ItemSettingsPanel.ActualWidth").And.NotContain("ItemSettingsBody.ActualWidth").And.NotContain("ItemSettingsPanelHost.ActualWidth");
+
+        string Body(string method)
+        {
+            int from = code.IndexOf("private void " + method, StringComparison.Ordinal);
+            from.Should().BePositive(method);
+            return code[from..code.IndexOf("\n    }", from, StringComparison.Ordinal)];
+        }
+    }
+
     // a079: the strip, the panel's head and its rail are bars in the system's light control colour with the dark theme too: their
     // text in the dark theme's white was all but invisible. Every text on them at least 4.5:1, with either theme.
     [Fact]
