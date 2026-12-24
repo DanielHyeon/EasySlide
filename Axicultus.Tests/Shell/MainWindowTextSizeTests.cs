@@ -34,7 +34,7 @@ public sealed partial class MainWindowTextSizeTests
 
     private static string Attr(XElement e, string name) => e.Attributes().FirstOrDefault(a => a.Name.LocalName == name)?.Value ?? "";
 
-    private static void EnsureStyles()
+    internal static void EnsureStyles()
     {
         var resources = Application.Current.Resources;
         foreach (var (key, file) in new[] { ("FrmMainButton", "Controls/EsButton.xaml"), ("EsTabView.FrmMainBottom", "Controls/EsTabView.xaml") })

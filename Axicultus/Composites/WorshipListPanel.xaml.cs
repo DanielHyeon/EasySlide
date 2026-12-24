@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using System.Xml.Linq;
 using Axicultus.Wpf.Library;
 using Axicultus.Wpf.Localization;
@@ -46,6 +47,22 @@ public partial class WorshipListPanel : UserControl
     private LiveQueueItem? _dragCandidate;
     private bool _refreshingSessionCombo;
 
+    // The drag over the list: whether its files can go in is asked once for each data object, not at every move.
+    private IDataObject? _checkedDropData;
+    private bool _checkedDropDataGoesIn;
+    private bool _dragOverList;
+    private bool _dragLeftOwnRow; // the drag of a row of this list has been on another row or outside the list
+    private double _dragY;        // the pointer's height at the last drag event
+    private LiveQueueItem? _draggedRow;
+
+    // Held at the top (-1) or bottom (1) edge on this row since then. The timer runs only while something that can go in is
+    // over the list: a pointer that rests need not send drag events.
+    private int _edge;
+    private int _edgeRow;
+    private long _edgeSince;
+    internal readonly DispatcherTimer EdgeTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
+    internal Func<long> TickCount = static () => Environment.TickCount64; // (the tests set the time)
+
     public event RoutedEventHandler? AddSelectedSourceRequested;
     public event RoutedEventHandler? ManageWorshipListsRequested;
     public event RoutedEventHandler? OpenSessionNotesRequested;
@@ -54,6 +71,7 @@ public partial class WorshipListPanel : UserControl
     public WorshipListPanel()
     {
         InitializeComponent();
+        EdgeTimer.Tick += (_, _) => ShowDropPlace();
         // The list is multi-select; removal acts on every selected row, as FrmMain does.
         DataContextChanged += (_, e) =>
         {
@@ -433,6 +451,7 @@ public partial class WorshipListPanel : UserControl
         }
 
         var data = new DataObject(typeof(LiveQueueItem), _dragCandidate);
+        _dragLeftOwnRow = false;
         try
         {
             DragDrop.DoDragDrop(QueueList, data, DragDropEffects.Move);
@@ -440,11 +459,14 @@ public partial class WorshipListPanel : UserControl
         finally
         {
             _dragCandidate = null; // 드래그가 끝나면(드롭/취소) 후보 해제
+            EndDropPlace();
         }
     }
 
     // 드래그가 목록 위를 지날 때 커서로 드롭 가능함을 알린다(운영자 확신·UX).
     //  - 큐 항목(LiveQueueItem) = 재정렬(Move), 성경 본문 선택(BibleSelection) = 추가(Copy).
+    // a117: a line shows the gap the drop goes to. Also the DragEnter handler: WPF raises DragLeave and DragEnter, no
+    // DragOver, when the pointer passes from one part of a row to another.
     private void QueueList_DragOver(object sender, DragEventArgs e)
     {
         if (e.Data.GetDataPresent(typeof(LiveQueueItem)))
@@ -457,7 +479,7 @@ public partial class WorshipListPanel : UserControl
             || e.Data.GetDataPresent(typeof(InfoScreenSelection[]))
             || e.Data.GetDataPresent(typeof(PraiseBookIndexEntry))
             || e.Data.GetDataPresent(typeof(PraiseBookIndexEntry[]))
-            || e.Data.GetDataPresent(DataFormats.FileDrop))
+            || FilesGoIn(e.Data))
         {
             // 성경 본문 선택·라이브러리 곡·InfoScreen·PraiseBook·탐색기 외부 파일(PPT/미디어) = 큐에 추가(Copy).
             e.Effects = DragDropEffects.Copy;
@@ -468,19 +490,154 @@ public partial class WorshipListPanel : UserControl
         }
 
         e.Handled = true;
+        _dragOverList = true;
+        if (e.Effects == DragDropEffects.None)
+        {
+            EndDropPlace();
+            return;
+        }
+
+        _dragY = e.GetPosition(QueueList).Y;
+        _draggedRow = e.Data.GetData(typeof(LiveQueueItem)) as LiveQueueItem;
+        ShowDropPlace();
+        EdgeTimer.Start();
+    }
+
+    // Also raised when the drag is cancelled (Esc).
+    private void QueueList_DragLeave(object sender, DragEventArgs e)
+    {
+        DropLine.Visibility = Visibility.Collapsed;
+        // Between two parts of the list the enter follows in the same call; when it did not, the pointer left the list.
+        _dragOverList = false;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_dragOverList) return;
+            _dragLeftOwnRow |= _draggedRow is not null;
+            EndDropPlace();
+        });
+    }
+
+    private void EndDropPlace()
+    {
+        DropLine.Visibility = Visibility.Collapsed;
+        EdgeTimer.Stop();
+        _edge = 0;
+        _draggedRow = null;
+        _checkedDropData = null;
+    }
+
+    // The scroll at an edge and the line, for the pointer's last place: at every drag event and at the timer's ticks.
+    internal void ShowDropPlace()
+    {
+        int from = _draggedRow is null ? -1 : QueueList.Items.Cast<object>().ToList().FindIndex(row => ReferenceEquals(row, _draggedRow)); // rows may be equal by value
+        // A click that slips by a few pixels is a drag to Windows: while the pointer has only been on the dragged row nothing
+        // scrolls, or another row would come under the pointer and the drop would move the row.
+        _dragLeftOwnRow |= from >= 0 && RowAt(_dragY).Row != from;
+        ScrollHeldAtEdge(from < 0 || _dragLeftOwnRow);
+        var (gap, lineY) = DropGap(_dragY);
+        DropLine.Margin = new Thickness(0, Math.Clamp(lineY - DropLine.Height / 2, 0, Math.Max(0, QueueList.ActualHeight - DropLine.Height)), 0, 0);
+        // The gaps right before and right after the dragged row leave the order as it is: no line (the cursor stays, as in
+        // the WinForms app).
+        DropLine.Visibility = from >= 0 && (gap == from || gap == from + 1) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private bool FilesGoIn(IDataObject data)
+    {
+        if (!ReferenceEquals(data, _checkedDropData))
+        {
+            _checkedDropData = data;
+            _checkedDropDataGoesIn = data.GetDataPresent(DataFormats.FileDrop)
+                && data.GetData(DataFormats.FileDrop) is string[] files
+                && DataContext is MainViewModel viewModel
+                && files.Any(viewModel.CanAddExternalFile);
+        }
+
+        return _checkedDropDataGoesIn;
+    }
+
+    /// <summary>
+    /// The place (0..count) of a drop: the gap nearest to the pointer. The WinForms app has the same function and the same
+    /// table of test cases.
+    /// </summary>
+    internal static int InsertIndex(int rowUnderPointer, int count, double y, double rowTop, double rowHeight)
+        => rowUnderPointer < 0 ? count : y < rowTop + rowHeight / 2 ? rowUnderPointer : rowUnderPointer + 1;
+
+    // The gap for a pointer at this height of the list, and the height of its line.
+    private (int Index, double LineY) DropGap(double y)
+    {
+        var (row, top, height) = RowAt(y);
+        int index = InsertIndex(row, QueueList.Items.Count, y, top, height);
+        return (index, index == row ? top : top + height);
+    }
+
+    // The row in sight at this height, whatever is under the pointer sideways; the first or last one in sight when the
+    // pointer is above or below them, -1 in an empty list.
+    private (int Row, double Top, double Height) RowAt(double y)
+    {
+        (int Row, double Top, double Height) found = (-1, 0, 0);
+        for (int i = 0; i < QueueList.Items.Count; i++)
+        {
+            if (QueueList.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement row) continue;
+            var rows = (FrameworkElement)VisualTreeHelper.GetParent(row);
+            double inSight = row.TranslatePoint(default, rows).Y;
+            if (inSight + row.ActualHeight <= 0.5 || inSight >= rows.ActualHeight - 0.5) continue; // made ahead, out of sight
+            double top = row.TranslatePoint(default, QueueList).Y;
+            found = (i, top, row.ActualHeight);
+            if (y < top + row.ActualHeight) break;
+        }
+
+        return found;
+    }
+
+    // The pointer held for 300 ms on a row whose neighbour (or at the bottom the row itself) is not wholly in sight: the list
+    // scrolls by one row (a line of this list). Another row under the pointer or a scroll starts the 300 ms again. The same
+    // rule as in the WinForms app. Not ScrollIntoView: it would take the first of rows that are equal by value.
+    private void ScrollHeldAtEdge(bool mayScroll)
+    {
+        int row = RowAt(_dragY).Row;
+        int edge = !mayScroll || row < 0 ? 0
+            : _dragY < QueueList.ActualHeight / 2 ? (WhollyInSight(row - 1) ? 0 : -1)
+            : WhollyInSight(row) && WhollyInSight(row + 1) ? 0 : 1;
+        if (edge == 0 || edge != _edge || row != _edgeRow)
+        {
+            (_edge, _edgeRow, _edgeSince) = (edge, row, TickCount());
+            return;
+        }
+
+        if (TickCount() - _edgeSince < 300) return;
+        DependencyObject? at = QueueList.ItemContainerGenerator.ContainerFromIndex(row);
+        while (at is not null and not ScrollViewer) at = VisualTreeHelper.GetParent(at);
+        if (at is not ScrollViewer scroll) return;
+        if (edge < 0) scroll.LineUp(); else scroll.LineDown();
+        QueueList.UpdateLayout();
+        (_edgeRow, _edgeSince) = (RowAt(_dragY).Row, TickCount());
+    }
+
+    // True also for a place before the first row or after the last one: there is nothing more to show.
+    private bool WhollyInSight(int index)
+    {
+        if (index < 0 || index >= QueueList.Items.Count) return true;
+        if (QueueList.ItemContainerGenerator.ContainerFromIndex(index) is not FrameworkElement row) return false;
+        var rows = (FrameworkElement)VisualTreeHelper.GetParent(row);
+        double top = row.TranslatePoint(default, rows).Y;
+        return top >= -0.5 && top + row.ActualHeight <= rows.ActualHeight + 0.5;
     }
 
     // 드롭: 떨어뜨린 위치의 "타깃 항목"을 그대로 VM에 넘긴다(인덱스 계산은 참조-안전한 VM이 전담).
     // 빈 공간(마지막 항목 아래)에 드롭하면 타깃이 null → VM 이 맨 끝으로.
+    // a117: the target is the row after the gap at the drop's own point. The row is held, not its index: the praise book
+    // path awaits.
     //  - 큐 항목이면 그 위치로 재정렬, 성경 본문 선택이면 그 위치 앞에 추가(레거시 BibleText DragDrop).
     private async void QueueList_Drop(object sender, DragEventArgs e)
     {
+        EndDropPlace();
         if (DataContext is not MainViewModel viewModel)
         {
             return;
         }
 
-        var targetItem = ItemFromPoint(e.GetPosition(QueueList));
+        int gap = DropGap(e.GetPosition(QueueList).Y).Index;
+        var targetItem = gap < viewModel.Queue.Count ? viewModel.Queue[gap] : null;
 
         if (e.Data.GetData(typeof(LiveQueueItem)) is LiveQueueItem dragged)
         {

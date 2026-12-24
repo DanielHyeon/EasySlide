@@ -14127,7 +14127,7 @@ public partial class MainViewModelTests
         preview.Current.IsOpen.Should().BeFalse();
     }
 
-    private static MainViewModel CreateSut(
+    internal static MainViewModel CreateSut(
         ILiveSafetyPrompt? prompt = null,
         IDisplayService? display = null,
         ICommandCatalog? commandCatalog = null,

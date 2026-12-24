@@ -3176,13 +3176,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 continue;
             }
 
-            var kind = ExternalFileClassifier.Classify(path, _settings.Current.General.WorkingFolder) switch
-            {
-                ExternalFileKind.PowerPoint => LiveItemKinds.PowerPoint,
-                ExternalFileKind.Media => LiveItemKinds.Media,
-                _ => null,
-            };
-
+            var kind = QueueKindOfFile(path);
             if (kind is null)
             {
                 skipped++; // 지원하지 않는 확장자 — 추가하지 않음.
@@ -3206,6 +3200,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         NotifyCommandStates();
         return added;
     }
+
+    /// <summary>Whether <see cref="AddExternalFilesRelativeTo"/> takes this file (a list file is not opened here).</summary>
+    internal bool CanAddExternalFile(string path) => IsLegacyWorshipListFile(path) || QueueKindOfFile(path) is not null;
+
+    private string? QueueKindOfFile(string path) => ExternalFileClassifier.Classify(path, _settings.Current.General.WorkingFolder) switch
+    {
+        ExternalFileKind.PowerPoint => LiveItemKinds.PowerPoint,
+        ExternalFileKind.Media => LiveItemKinds.Media,
+        _ => null,
+    };
 
     /// <summary>
     /// 외부 파일들을 현재 선택 뒤에 추가한다(드롭 위치 없는 경로 — 끝이 아니라 선택 뒤). 다중 파일 메뉴 추가 등에 쓸 수 있다.
