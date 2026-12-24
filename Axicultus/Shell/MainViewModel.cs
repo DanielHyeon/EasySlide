@@ -6172,7 +6172,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _outputFromOrder = IsFromOrder(item);
             OutputItem = item;
         }
-        else
+        else if (request.MediaType != "Audio") // (a116: a sound file opens no player window, there is nothing to show in it)
         {
             var display = _output.Current.Display ?? SelectedOutputDisplay ?? GetPreferredOutputDisplay(null);
             request = request with { OutputDisplayId = display.Id, PlayerDisplay = display };
@@ -6207,7 +6207,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         if (RefuseDisabledOutput() || RefuseSend(item)) return;
         var request = GetItemMediaRequest(item, mediaPath);
-        if (!OpenAssignedMediaDisplay(request) && !_output.Current.IsOpen)
+        // (a116: a sound file opens no audience window, it would show an empty one)
+        if (request.MediaType != "Audio" && !OpenAssignedMediaDisplay(request) && !_output.Current.IsOpen)
         {
             OpenOutput();
         }

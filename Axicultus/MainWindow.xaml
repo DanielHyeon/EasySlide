@@ -3828,44 +3828,44 @@
                                             <Run Text="{Binding Media.DurationText, Mode=OneWay}" />
                                         </TextBlock>
 
-                                        <StackPanel Grid.Row="2"
-                                                    Orientation="Horizontal"
+                                        <!-- a116: a wrap panel, so that no button is cut when the pane is narrow -->
+                                        <WrapPanel Grid.Row="2"
                                                     HorizontalAlignment="Center"
-                                                    Margin="0,0,0,12"
+                                                    Margin="0,0,0,4"
                                                     ButtonBase.Click="FocusPreviewArea_Click">
                                             <!-- 미디어 전송 컨트롤 — 텍스트 글리프 대신 Fluent SymbolIcon 으로 현대화(아이콘 업그레이드).
                                                  접근성은 AutomationProperties.Name 으로 유지(스크린리더가 한국어 이름을 읽음). -->
                                             <Button Command="{Binding Media.FastReverseCommand}"
                                                     Style="{StaticResource EsButton.Secondary}"
-                                                    Margin="0,0,8,0"
+                                                    Margin="0,0,8,8"
                                                     ToolTip="{loc:Text MainWindow.Rewind}"
                                                     AutomationProperties.Name="되감기">
                                                 <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaRewind}" />
                                             </Button>
                                             <Button Command="{Binding Media.PlayPauseCommand}"
                                                     Style="{StaticResource EsButton.Primary}"
-                                                    Margin="0,0,8,0"
+                                                    Margin="0,0,8,8"
                                                     ToolTip="{loc:Text MainWindow.PlayPauseTip}"
                                                     AutomationProperties.Name="재생/일시정지">
                                                 <ui:SymbolIcon Symbol="{Binding Media.PlayPauseSymbol}" />
                                             </Button>
                                             <Button Command="{Binding Media.RestartCommand}"
                                                     Style="{StaticResource EsButton.Secondary}"
-                                                    Margin="0,0,8,0"
+                                                    Margin="0,0,8,8"
                                                     ToolTip="{loc:Text MainWindow.RestartTip}"
                                                     AutomationProperties.Name="처음부터 다시 재생">
                                                 <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaRestart}" />
                                             </Button>
                                             <Button Command="{Binding Media.StopCommand}"
                                                     Style="{StaticResource EsButton.Secondary}"
-                                                    Margin="0,0,8,0"
+                                                    Margin="0,0,8,8"
                                                     ToolTip="{loc:Text MainWindow.StopTip}"
                                                     AutomationProperties.Name="정지">
                                                 <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaStop}" />
                                             </Button>
                                             <Button Command="{Binding Media.FastForwardCommand}"
                                                     Style="{StaticResource EsButton.Secondary}"
-                                                    Margin="0,0,8,0"
+                                                    Margin="0,0,8,8"
                                                     ToolTip="{loc:Text MainWindow.FastForward}"
                                                     AutomationProperties.Name="빨리감기">
                                                 <ui:SymbolIcon Symbol="{x:Static theme:EsIcons.MediaFastForward}" />
@@ -3876,7 +3876,7 @@
                                                           Command="{Binding Media.ToggleMuteCommand}"
                                                           MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                                           Padding="10,0"
-                                                          Margin="0,0,8,0"
+                                                          Margin="0,0,8,8"
                                                           ToolTip="{loc:Text MainWindow.MuteTip}"
                                                           AutomationProperties.Name="음소거 토글">
                                                 <StackPanel Orientation="Horizontal">
@@ -3888,6 +3888,7 @@
                                                           Command="{Binding Media.ToggleRepeatCommand}"
                                                           MinHeight="{DynamicResource Spacing.ButtonHeight.Md}"
                                                           Padding="10,0"
+                                                          Margin="0,0,0,8"
                                                           ToolTip="{loc:Text MainWindow.LoopTip}"
                                                           AutomationProperties.Name="반복 토글">
                                                 <StackPanel Orientation="Horizontal">
@@ -3895,7 +3896,7 @@
                                                     <TextBlock Text="{loc:Text MainWindow.Loop}" VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </ToggleButton>
-                                        </StackPanel>
+                                        </WrapPanel>
 
                                         <StackPanel Grid.Row="3">
                                             <TextBlock Text="{loc:Text MainWindow.MediaFolder}"
@@ -3906,10 +3907,15 @@
                                                        Style="{StaticResource Type.Caption.Style}"
                                                        Foreground="{DynamicResource Brush.Text.Secondary}"
                                                        Margin="0,0,0,6" />
-                                            <TextBlock Text="{Binding LiveCameraSource}"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       Style="{StaticResource Type.Caption.Style}"
-                                                       Foreground="{DynamicResource Brush.Text.Secondary}" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{loc:Text MainWindow.LiveCamera}"
+                                                           Style="{StaticResource Type.Caption.Style}"
+                                                           Foreground="{DynamicResource Brush.Text.Secondary}" />
+                                                <TextBlock Text="{Binding LiveCameraNumber}"
+                                                           Margin="4,0,0,0"
+                                                           Style="{StaticResource Type.Caption.Style}"
+                                                           Foreground="{DynamicResource Brush.Text.Secondary}" />
+                                            </StackPanel>
                                         </StackPanel>
                                     </Grid>
                                 </TabItem>

@@ -65,6 +65,15 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
 
     private readonly CameraOwnership? _ownership = ownership;
 
+    // a116: plays a sound file in no window (a media element needs a window only for a picture), with its own clock.
+    internal static WpfMediaElementPlaybackBackend CreateSoundOnly(MediaPlaybackService playback)
+    {
+        var element = new MediaElement { LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Manual };
+        var backend = new WpfMediaElementPlaybackBackend(element);
+        _ = new FilePlaybackEvents(element, backend, playback, standalone: false); // (kept alive by the element's events)
+        return backend;
+    }
+
     public void Load(MediaPlaybackSnapshot snapshot)
     {
         Unload();

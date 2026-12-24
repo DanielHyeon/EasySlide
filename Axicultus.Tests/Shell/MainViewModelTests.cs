@@ -9401,6 +9401,47 @@ public partial class MainViewModelTests
     }
 
     [Fact]
+    public void PlaySelectedWorshipMediaOnOutputCommand_SoundFile_OpensNoPlayerWindow()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var mediaFile = Path.Combine(folder.Root, "carol.mp3");
+        File.WriteAllText(mediaFile, "test media placeholder");
+        var output = new OutputWindowService();
+        var sut = CreateSut(output: output, seedSampleQueue: false);
+        sut.LoadQueue([new LiveQueueItem($"media:{mediaFile}", "carol", LiveItemKinds.Media) { ContentPath = mediaFile }]);
+
+        sut.PlaySelectedWorshipMediaOnOutputCommand.Execute(null);
+
+        sut.Media.PlayerDisplay.Should().BeNull("a sound file has no picture for a player window");
+        sut.Media.IsOutputPlayerVisible.Should().BeFalse();
+        output.Current.IsOpen.Should().BeFalse();
+        sut.Media.Source.Should().Be(mediaFile);
+        sut.Media.State.Should().Be(MediaPlaybackState.Playing);
+        sut.AudienceOutputOn.Should().BeTrue("the audience hears it: the preparation server must change no file meanwhile");
+        sut.Media.StopCommand.Execute(null);
+        sut.AudienceOutputOn.Should().BeFalse();
+    }
+
+    [Fact]
+    public void PlayOutputMediaCommand_SoundFile_OpensNoAudienceWindow()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var mediaFile = Path.Combine(folder.Root, "carol.mp3");
+        File.WriteAllText(mediaFile, "test media placeholder");
+        var output = new OutputWindowService();
+        var sut = CreateSut(output: output, seedSampleQueue: false);
+        var item = new LiveQueueItem($"media:{mediaFile}", "carol", LiveItemKinds.Media) { ContentPath = mediaFile };
+        sut.LoadQueue([item]);
+        sut.OutputItem = item;
+
+        sut.PlayOutputMediaCommand.Execute(null);
+
+        output.Current.IsOpen.Should().BeFalse("an audience window opened for a sound file would be empty");
+        sut.Media.Source.Should().Be(mediaFile);
+        sut.Media.State.Should().Be(MediaPlaybackState.Playing);
+    }
+
+    [Fact]
     public void PlaySelectedWorshipMediaOnOutputCommand_MediaItem_PresentsIndependentlyOfTheSlideWindow()
     {
         using var folder = TempSettingsFolder.Create();

@@ -73,6 +73,78 @@ public class AttachableMediaPlaybackBackendTests
     }
 
     [Fact]
+    public void SoundFileWithNoOutputWindow_PlaysInItsOwnBackend_AndStaysThereWhenTheWindowOpens()
+    {
+        var listener = new RecordingBackend();
+        var slides = new RecordingBackend();
+        using var bridge = new AttachableMediaPlaybackBackend(() => new RecordingBackend(), () => listener);
+        var song = ReadyMedia("carol.mp3") with { MediaType = "Audio" };
+
+        bridge.Load(song);
+        bridge.Play();
+        listener.LoadCount.Should().Be(1);
+        listener.PlayCount.Should().Be(1);
+
+        bridge.Attach(slides);
+        slides.LoadCount.Should().Be(0, "handed over to the window, the song would start again from the beginning");
+        bridge.Stop();
+        listener.StopCount.Should().Be(1);
+
+        bridge.Load(song);
+        listener.UnloadCount.Should().Be(1);
+        slides.LoadCount.Should().Be(1, "loaded with the window open, the song plays in the window's own player");
+    }
+
+    [Fact]
+    public void VideoWithNoOutputWindow_IsNotPlayedWithoutItsPicture()
+    {
+        var listener = new RecordingBackend();
+        using var bridge = new AttachableMediaPlaybackBackend(() => new RecordingBackend(), () => listener);
+
+        bridge.Load(ReadyMedia("intro.mp4") with { MediaType = "Video" });
+        bridge.Play();
+
+        listener.LoadCount.Should().Be(0);
+        listener.PlayCount.Should().Be(0);
+    }
+
+    [Fact]
+    public void SoundFileWithNoOutputWindow_IsReallyPlayed_AndItsClockReachesTheService()
+    {
+        string file = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", "Alarm01.wav");
+        if (!System.IO.File.Exists(file)) return; // (a Windows without its sounds: nothing to play)
+        TimeSpan duration = TimeSpan.Zero, position = TimeSpan.Zero;
+        string? error = null;
+
+        StaHelper.RunOnSta(() =>
+        {
+            MediaPlaybackService? playback = null;
+            using var bridge = new AttachableMediaPlaybackBackend(() => new RecordingBackend(), () => WpfMediaElementPlaybackBackend.CreateSoundOnly(playback!));
+            playback = new MediaPlaybackService(bridge);
+            playback.Load(new MediaPlaybackRequest(file, MediaSourceKind.File, TimeSpan.Zero, "Audio", IsMuted: true));
+            playback.Play();
+
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            var until = DateTime.UtcNow.AddSeconds(10);
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            timer.Tick += (_, _) =>
+            {
+                if (playback.Current.Position > TimeSpan.Zero || playback.Current.State == MediaPlaybackState.Failed || DateTime.UtcNow > until)
+                    frame.Continue = false;
+            };
+            timer.Start();
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+            timer.Stop();
+            (duration, position, error) = (playback.Current.Duration, playback.Current.Position, playback.Current.ErrorMessage);
+            playback.Unload();
+        });
+
+        error.Should().BeNull();
+        duration.Should().BeGreaterThan(TimeSpan.Zero);
+        position.Should().BeGreaterThan(TimeSpan.Zero);
+    }
+
+    [Fact]
     public void AfterAttach_ForwardsCommandsToInner()
     {
         var inner = new RecordingBackend();

@@ -28,10 +28,19 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
     private IMediaPlaybackBackend? _player;
     private bool _usingPlayer;
     private IMediaPlaybackBackend? _inner;
-    private IMediaPlaybackBackend? Active => _usingPlayer ? _player : _inner;
+    // a116: a sound file needs no window. While no output window is open it plays in a backend of its own, and it
+    // stays there when the window opens (handed over, it would start again from the beginning).
+    private readonly Func<IMediaPlaybackBackend>? _createListener;
+    private IMediaPlaybackBackend? _listener;
+    private bool _listening;
+    private IMediaPlaybackBackend? Active => _usingPlayer ? _player : _listening ? _listener : _inner;
 
     public AttachableMediaPlaybackBackend() { }
-    internal AttachableMediaPlaybackBackend(Func<IMediaPlaybackBackend> createPlayer) => _createPlayer = createPlayer;
+    internal AttachableMediaPlaybackBackend(Func<IMediaPlaybackBackend> createPlayer, Func<IMediaPlaybackBackend>? createListener = null)
+    {
+        _createPlayer = createPlayer;
+        _createListener = createListener;
+    }
 
     private MediaPlaybackSnapshot? _lastLoad;
     private MediaPlaybackState _intent = MediaPlaybackState.Empty;
@@ -44,7 +53,7 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
     public void Attach(IMediaPlaybackBackend backend)
     {
         _inner = backend ?? throw new ArgumentNullException(nameof(backend));
-        if (!_usingPlayer && _lastLoad is { } snapshot)
+        if (!_usingPlayer && !_listening && _lastLoad is { } snapshot)
         {
             _inner.Load(snapshot);
             // 부착 시점의 재생 의도 복원(위치는 추적 불가 → 처음부터). Stopped/Ready 는 Load 만으로 충분.
@@ -73,7 +82,8 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
         await target.SwitchCameraAsync(device, next, ct);
         if (!ReferenceEquals(target, _inner)) throw new OperationCanceledException(UiText.Get("AttachableMediaPlaybackBackend", "OutputChanged"));
         if (_usingPlayer) _player?.Unload();
-        _usingPlayer = false;
+        if (_listening) _listener?.Unload();
+        _usingPlayer = _listening = false;
         _lastLoad = next;
         _intent = MediaPlaybackState.Playing;
     }
@@ -83,8 +93,12 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
         _lastLoad = null;
         _intent = MediaPlaybackState.Empty;
         bool standalone = snapshot.PlayerDisplay != null;
-        if (standalone != _usingPlayer) Active?.Unload();
+        bool listen = !standalone && _inner == null && _createListener != null
+            && snapshot is { SourceKind: MediaSourceKind.File, MediaType: "Audio" };
+        if (standalone != _usingPlayer || listen != _listening) Active?.Unload();
         _usingPlayer = standalone;
+        _listening = listen;
+        if (listen) _listener ??= _createListener!();
         if (standalone) _player ??= _createPlayer?.Invoke() ?? throw new MediaPlaybackException(UiText.Get("AttachableMediaPlaybackBackend", "PlayerUnavailable"));
         Active?.Load(snapshot);
         _lastLoad = snapshot;
@@ -114,7 +128,7 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
             return;
         }
         _intent = MediaPlaybackState.Stopped;
-        _inner?.Stop();
+        Active?.Stop();
     }
 
     public void Seek(TimeSpan position) => Active?.Seek(position);
@@ -132,12 +146,14 @@ public sealed class AttachableMediaPlaybackBackend : IMediaPlaybackBackend, ILiv
         _lastLoad = null;
         _intent = MediaPlaybackState.Empty;
         Active?.Unload();
-        _usingPlayer = false;
+        _usingPlayer = _listening = false;
     }
 
     public void Dispose()
     {
         if (_player is IDisposable disposable) disposable.Dispose();
         _player = null;
+        _listener?.Unload();
+        _listener = null;
     }
 }
