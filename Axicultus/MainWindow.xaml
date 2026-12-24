@@ -2873,6 +2873,31 @@
                         <!-- a079: the next strip while the panel is open. -->
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <!-- a118: the open panel's edge, dragged to widen it; a double click gives the default width back. -->
+                    <Thumb x:Name="itemSettingsGrip"
+                           Grid.Column="1"
+                           Grid.RowSpan="2"
+                           Width="4"
+                           Focusable="False"
+                           Cursor="SizeWE"
+                           Background="{DynamicResource Brush.Border.Default}"
+                           ToolTip="{loc:Text MainWindow.ItemSettingsWidthTip}"
+                           AutomationProperties.Name="{loc:Text MainWindow.ItemSettingsWidthTip}"
+                           Visibility="{Binding IsItemSettingsPanelShown, Converter={StaticResource BoolToVis}}"
+                           DragStarted="ItemSettingsGrip_DragStarted"
+                           DragDelta="ItemSettingsGrip_DragDelta"
+                           DragCompleted="ItemSettingsGrip_DragCompleted"
+                           PreviewMouseDoubleClick="ItemSettingsGrip_PreviewMouseDoubleClick">
+                        <Thumb.Template>
+                            <ControlTemplate TargetType="Thumb">
+                                <Border Background="{TemplateBinding Background}" />
+                            </ControlTemplate>
+                        </Thumb.Template>
+                    </Thumb>
                     <DockPanel x:Name="itemSettingsRail" Width="32">
                         <DockPanel.Style>
                             <Style TargetType="DockPanel">
