@@ -1315,6 +1315,7 @@ public partial class FrmMain
     private void WorshipList_ItemDrag(object sender, ItemDragEventArgs e)
     {
         DragListView = DragDropSource.WorshipList.ToString();
+        worshipListDragLeftItsRows = false;
         try
         {
             WorshipListItems.DoDragDrop(WorshipListItems.SelectedItems, DragDropEffects.Link);
@@ -1326,14 +1327,14 @@ public partial class FrmMain
     }
 
     /// <summary>
-    /// A drag enters the worship list: no row is marked yet, and the drop effect is offered for the
+    /// A drag enters the worship list: no place is marked yet, and the drop effect is offered for the
     /// dragged data (list items, Bible passages and supported files, including .docx).
     /// </summary>
     /// <param name="sender">The worship list.</param>
     /// <param name="e">The drag data.</param>
     private void WorshipList_DragEnter(object sender, DragEventArgs e)
     {
-        // A new drag over the list: no row is marked yet.
+        EndWorshipListDragWait();
         WorshipListInsertAt = -1;
         e.Effect = WorshipListDropEffect(e);
     }
@@ -1396,44 +1397,185 @@ public partial class FrmMain
     }
 
     /// <summary>
-    /// Marks the row under the cursor while something is dragged over the worship list, and shows
-    /// "no drop" where no place can be told (WorshipListDropIndex -1). The mark only shows the place;
-    /// the drop itself takes its place from the drop point.
+    /// Shows where the dragged items will go: a line at the gap, or a frame round the row a picture file
+    /// becomes the background of. "No drop" and no mark for what cannot be taken; no mark either where a
+    /// move leaves the order as it is. The mark only shows the place; the drop finds its own again.
     /// </summary>
     private void WorshipList_DragOver(object sender, DragEventArgs e)
     {
-        int dropAt = WorshipListDropIndex(e.X, e.Y);
-        e.Effect = (dropAt < 0) ? DragDropEffects.None : WorshipListDropEffect(e);
-        ListViewItem itemAt = (dropAt >= 0 && dropAt < WorshipListItems.Items.Count) ? WorshipListItems.Items[dropAt] : null;
-        if (itemAt == null)
+        e.Effect = (WorshipListDropPlace(e) < 0) ? DragDropEffects.None : WorshipListDropEffect(e);
+        if (e.Effect == DragDropEffects.None)
         {
-            // No row here (below the last row, or no place): drop the mark, so no earlier row stays marked.
-            if (WorshipListInsertAt >= 0)
-            {
-                ResetListViewBackgroundColour(WorshipListItems);
-            }
+            EndWorshipListDragWait();
             WorshipListInsertAt = -1;
             return;
         }
-        // The whole row counts, its last pixel line included (the drop goes before this row).
-        WorshipListInsertAt = itemAt.Index;
-        itemAt.BackColor = Color.Yellow;
-        if (WorshipListInsertAt > 0)
-        {
-            WorshipListItems.Items[WorshipListInsertAt - 1].BackColor = SongFolder.BackColor;
-            WorshipListItems.Items[WorshipListInsertAt - 1].EnsureVisible();
-        }
-        if (WorshipListInsertAt != WorshipListItems.Items.Count - 1)
-        {
-            WorshipListItems.Items[WorshipListInsertAt + 1].BackColor = SongFolder.BackColor;
-            WorshipListItems.Items[WorshipListInsertAt + 1].EnsureVisible();
-        }
+        worshipListDrag = (new Point(e.X, e.Y), DragDropItemType(e) == DragDropSource.WorshipList.ToString(), IsPictureDrop(e));
+        worshipListDragTimer.Start();
+        ShowWorshipListDragPlace();
     }
 
     /// <summary>
-    /// Where dropped items go in the worship list, from the drop point (screen coordinates): before
-    /// the row level with the point; at the end when the point is below the last row or the list is empty;
-    /// -1 anywhere else (no place can be told: nothing is inserted or moved). Only the height counts: the
+    /// Scrolls the list when the pointer has rested on a row long enough, then marks the place of the drop.
+    /// </summary>
+    private void ShowWorshipListDragPlace()
+    {
+        (Point pointer, bool ownRows, bool picture) = worshipListDrag;
+        int row = WorshipListDropIndex(pointer.X, pointer.Y);
+        if (row >= 0 && row < WorshipListItems.Items.Count && !WorshipListItems.Items[row].Selected)
+        {
+            worshipListDragLeftItsRows = true;
+        }
+        long now = WorshipListDragClock();
+        if (row != worshipListScrollRow || (ownRows && !worshipListDragLeftItsRows))
+        {
+            worshipListScrollRow = row;
+            worshipListScrollSince = now;
+        }
+        else if (now - worshipListScrollSince >= WorshipListDragScrollMs)
+        {
+            worshipListScrollSince = now;
+            if (ShowWorshipListNeighbours(row))
+            {
+                worshipListScrollRow = WorshipListDropIndex(pointer.X, pointer.Y);
+            }
+        }
+        int dropAt = WorshipListDropPlace(pointer, picture);
+        bool marked = picture
+            ? dropAt >= 0 && dropAt < WorshipListItems.Items.Count
+            : !ownRows || WorshipListMoveChangesOrder(pointer);
+        WorshipListInsertAt = marked ? dropAt : -1;
+        if (marked)
+        {
+            DrawWorshipListDropMark(wholeRow: picture);
+        }
+    }
+
+    private void EndWorshipListDragWait()
+    {
+        worshipListDragTimer.Stop();
+        worshipListScrollRow = -1;
+    }
+
+    /// <summary>
+    /// Scrolls the rows above and below the given row into view (the last row itself, which can be cut off),
+    /// so a drag reaches the whole list.
+    /// </summary>
+    /// <returns>True when the list scrolled: another row is under the pointer now.</returns>
+    private bool ShowWorshipListNeighbours(int row)
+    {
+        int count = WorshipListItems.Items.Count;
+        if (row < 0 || row >= count)
+        {
+            return false;
+        }
+        int top = WorshipListItems.Items[0].Bounds.Top;
+        if (row > 0)
+        {
+            WorshipListItems.Items[row - 1].EnsureVisible();
+        }
+        WorshipListItems.Items[Math.Min(row + 1, count - 1)].EnsureVisible();
+        if (WorshipListItems.Items[0].Bounds.Top == top)
+        {
+            return false;
+        }
+        // The scroll copied the pixels of the mark to another place.
+        WorshipListItems.Invalidate();
+        return true;
+    }
+
+    /// <summary>
+    /// Draws the mark of the drag at WorshipListInsertAt over the list as it is on the screen (the list's
+    /// own insertion mark does not exist in the details view). Drawn again at each DragOver and by the timer
+    /// while the pointer rests, so a repaint of a row takes it away only for a moment.
+    /// </summary>
+    private void DrawWorshipListDropMark(bool wholeRow)
+    {
+        ListView list = WorshipListItems;
+        int thickness = list.LogicalToDeviceUnits(3);
+        int width = (list.Columns.Count > 0) ? list.Columns[0].Width : list.ClientSize.Width;
+        int count = list.Items.Count;
+        Rectangle mark;
+        if (wholeRow)
+        {
+            Rectangle row = list.Items[WorshipListInsertAt].Bounds;
+            mark = new Rectangle(0, row.Top, width, row.Height);
+        }
+        else
+        {
+            int y = (count == 0) ? 0
+                : (WorshipListInsertAt < count) ? list.Items[WorshipListInsertAt].Bounds.Top
+                : list.Items[count - 1].Bounds.Bottom;
+            // Inside the list also where the rows fill its height.
+            mark = new Rectangle(0, Math.Max(0, Math.Min(y, list.ClientSize.Height - thickness)), width, thickness);
+        }
+        // The rows under the old mark are painted before the new one is drawn.
+        list.Update();
+        using Graphics graphics = Graphics.FromHwnd(list.Handle);
+        using SolidBrush brush = new(IsModernUiActive ? ModernUiPalette.PreviewAccent : SystemColors.WindowText);
+        if (wholeRow)
+        {
+            graphics.ExcludeClip(Rectangle.Inflate(mark, -thickness, -thickness));
+        }
+        graphics.FillRectangle(brush, mark);
+        worshipListDropMark = mark;
+    }
+
+    /// <summary>
+    /// The gap nearest to the pointer, 0 to count. The same rule and the same test table as in Axicultus.
+    /// </summary>
+    /// <param name="rowUnderPointer">The row level with the pointer; negative below the last row or in an empty list.</param>
+    internal static int InsertIndex(int rowUnderPointer, int count, double y, double rowTop, double rowHeight)
+    {
+        if (rowUnderPointer < 0)
+        {
+            return count;
+        }
+        return (y < rowTop + rowHeight / 2) ? rowUnderPointer : rowUnderPointer + 1;
+    }
+
+    /// <summary>
+    /// Where a drop at the point of the event goes: the nearest gap (0 to Items.Count), or for a picture
+    /// file, which becomes a background, the row itself (WorshipListDropIndex).
+    /// </summary>
+    private int WorshipListDropPlace(DragEventArgs e) => WorshipListDropPlace(new Point(e.X, e.Y), IsPictureDrop(e));
+
+    private int WorshipListDropPlace(Point pointer, bool picture)
+    {
+        if (picture)
+        {
+            return WorshipListDropIndex(pointer.X, pointer.Y);
+        }
+        int count = WorshipListItems.Items.Count;
+        int row = WorshipListRowBeside(pointer, out int y);
+        if (row >= count)
+        {
+            return InsertIndex(-1, count, y, 0, 0);
+        }
+        Rectangle bounds = WorshipListItems.Items[row].Bounds;
+        return InsertIndex(row, count, y, bounds.Top, bounds.Height);
+    }
+
+    /// <summary>
+    /// The row level with the pointer; Items.Count below the last row or in an empty list. The border of the
+    /// list and the space above the first row count as the row beside them. y: the pointer inside the list.
+    /// </summary>
+    private int WorshipListRowBeside(Point pointer, out int y)
+    {
+        Point point = WorshipListItems.PointToClient(pointer);
+        y = Math.Max(0, Math.Min(point.Y, WorshipListItems.ClientSize.Height - 1));
+        int row = WorshipListDropIndex(pointer.X, pointer.Y - point.Y + y);
+        return (row < 0) ? WorshipListItems.TopItem?.Index ?? 0 : row;
+    }
+
+    private bool IsPictureDrop(DragEventArgs e)
+    {
+        return DragDropItemType(e) == DataFormats.FileDrop && Gf.SupportedImageFormat(((string[])e.Data.GetData(DataFormats.FileDrop))[0]);
+    }
+
+    /// <summary>
+    /// The worship list row level with a point (screen coordinates); Items.Count when the point is below
+    /// the last row or the list is empty; -1 anywhere else (no row can be told). Only the height counts: the
     /// list shows column 0 alone (the other columns are 0 wide), and GetItemAt finds no row to the right
     /// of it, so X is taken into column 0 first. With no header, -1 is left only for the list's own top
     /// border, above the first visible row.
@@ -1454,6 +1596,16 @@ public partial class FrmMain
             return count;
         }
         return -1;
+    }
+
+    /// <summary>
+    /// Whether dropping the selected rows at the pointer (screen coordinates) changes the order of the list. Never on
+    /// one of these rows: that can be a click taken for a drag, also when the rows are not next to each other.
+    /// </summary>
+    private bool WorshipListMoveChangesOrder(Point pointer)
+    {
+        int row = WorshipListRowBeside(pointer, out _);
+        return (row >= WorshipListItems.Items.Count || !WorshipListItems.Items[row].Selected) && WorshipListMoveChangesOrder(WorshipListDropPlace(pointer, picture: false));
     }
 
     /// <summary>
@@ -1500,14 +1652,15 @@ public partial class FrmMain
 
     private void WorshipList_DragDrop(object sender, DragEventArgs e)
     {
-        // The place comes from the drop point, never from the row DragOver marked last: DragOver may not
+        EndWorshipListDragWait(); // first: reading the dragged data can fail
+        // The place comes from the drop point, never from the gap DragOver marked last: DragOver may not
         // have run at all (a click the list control took for the start of a drag) or may be stale.
-        int dropAt = WorshipListDropIndex(e.X, e.Y);
+        int dropAt = WorshipListDropPlace(e);
         WorshipListInsertAt = -1;
         string dragType = DragDropItemType(e);
         // Asked once for every source, and only when the drop would change something (not for a click taken for a drag).
         // After a refusal nothing more than the mark of the drag goes: the closing calls below move the place of the show.
-        bool changes = dropAt >= 0 && (dragType != DragDropSource.WorshipList.ToString() || WorshipListMoveChangesOrder(dropAt));
+        bool changes = dropAt >= 0 && (dragType != DragDropSource.WorshipList.ToString() || WorshipListMoveChangesOrder(new Point(e.X, e.Y)));
         if (changes && !Licence.Allows(LicenceAction.EditLists))
         {
             ResetListViewBackgroundColour(WorshipListItems);
@@ -1516,16 +1669,15 @@ public partial class FrmMain
         if (dragType == DragDropSource.WorshipList.ToString())
         {
             e.Effect = DragDropEffects.Link;
-            // A drop that leaves the order as it is (on the dragged row itself, on the row right after
-            // the dragged rows, or where no place can be told) changes nothing and saves nothing; the
-            // row objects stay, so the output and preview marks stay too.
+            // A drop on a dragged row, or one that leaves the order as it is (in a gap beside the dragged rows),
+            // changes nothing and saves nothing; the row objects stay, so the output and preview marks stay too.
             if (changes)
             {
                 MoveSelectedWorshipListRows(dropAt);
             }
         }
-        // From the other lists, files and Bible passages: inserted before the row under the drop point
-        // (at the end below the last row); where no place can be told (dropAt -1) nothing is inserted.
+        // From the other lists, files and Bible passages: inserted in the gap nearest to the drop point
+        // (at the end below the last row). Only a picture file can be without a place (dropAt -1).
         else if (dragType == DragDropSource.SongsList.ToString())
         {
             e.Effect = DragDropEffects.Copy;
@@ -1583,10 +1735,12 @@ public partial class FrmMain
                 int addedCount = 0;
                 for (int i = 0; i <= files.Length - 1; i++)
                 {
+                    // A list file puts in as many rows as it holds; the next file goes after them.
+                    int before = WorshipListItems.Items.Count;
                     AddExternalFileToWorshipList(files[i], dropAt + addedCount);
-                    addedCount++;
+                    addedCount += WorshipListItems.Items.Count - before;
                 }
-                if (files.Length > 0)
+                if (addedCount > 0)
                 {
                     SelectWorshipListItem(dropAt, addedCount);
                 }
@@ -1663,8 +1817,9 @@ public partial class FrmMain
 
     private void WorshipList_DragLeave(object sender, EventArgs e)
     {
-        ResetListViewBackgroundColour(WorshipListItems);
+        EndWorshipListDragWait();
         WorshipListInsertAt = -1;
+        worshipListDragLeftItsRows = true;
     }
 
     private void PraiseBookItems_DragEnter(object sender, DragEventArgs e)
