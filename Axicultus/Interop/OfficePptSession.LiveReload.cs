@@ -104,7 +104,8 @@ public sealed partial class OfficePptSession
         using var windows = _ppt!.SlideShowWindows;
         using var window = FindShowWindow(windows, deck.Presentation.FullName);
         using var view = window?.View;
-        if (view == null || !IsShowingSlide(view.State)) return null;
+        if (view == null) return PowerPointOutputPosition.ShowGone;
+        if (!IsShowingSlide(view.State)) return null;
         using var current = view.Slide;
         var position = new PowerPointOutputPosition(current.SlideIndex, deck.Count, deck.Version);
         long now = Environment.TickCount64;
