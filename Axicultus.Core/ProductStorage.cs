@@ -38,6 +38,15 @@ public static class ProductStorage
     public static string SongDatabase(string workingFolder) =>
         SongDatabaseIn(Path.Combine(workingFolder, "Admin", "Database"));
 
+    /// <summary>
+    /// Whether Axicultus works in the folder on the drive in place of its default one under Documents, which its settings
+    /// name (<paramref name="saved"/>) or leave open. A saved default folder with a song database in it is the one the
+    /// operator works in and stays (a120): a folder that comes to the drive later, or was there when the operator chose
+    /// the default one, would take the lists and songs saved there out of sight at the next start.
+    /// </summary>
+    public static bool DriveFolderReplacesDefault(string defaultFolder, string driveFolder, bool saved) =>
+        Directory.Exists(driveFolder) && !(saved && File.Exists(SongDatabase(defaultFolder)));
+
     public static string SongDatabaseIn(string directory) => SelectFile(directory, "AxicultusDb.db", "EasiSlidesDb.db");
 
     public static string HelpFileIn(string directory) => SelectFile(directory, "AxicultusHelp.chm", "EasiSlidesHelp.chm");
