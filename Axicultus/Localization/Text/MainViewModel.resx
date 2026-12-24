@@ -480,4 +480,7 @@
   <data name="StateNormal" xml:space="preserve"><value>normal</value></data>
   <data name="ListChangedElsewhereSavedAsCopy" xml:space="preserve"><value>'{0}' was changed in Axicultuss after it was opened here, so it was not written over. This list was saved as '{1}'.</value></data>
   <data name="OpenOutputFirst" xml:space="preserve"><value>Open the output window first</value></data>
+  <data name="TextFileNotSaved" xml:space="preserve"><value>Not saved to {0}. {1}</value></data>
+  <data name="TextFileNotReadable" xml:space="preserve"><value>The file is missing or cannot be read.</value></data>
+  <data name="TextFileChangedElsewhere" xml:space="preserve"><value>The file was changed after this editor opened. Copy your text, close the editor and open it again.</value></data>
 </root>

@@ -2373,7 +2373,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>
     /// 예배 순서에서 선택 중인 성경/공지 본문 항목을 갱신한다(FrmMain CMenuWorship_Edit 의 Bible/text item path 대응).
     /// </summary>
-    public bool UpdateSelectedTextQueueItem(string? title, string? text)
+    /// <remarks>a120: the text of a text file row is the file's (both apps read it from there at every list load, and a list
+    /// keeps only the path), so the edit is written to the file first; the row is changed only when that worked.
+    /// <paramref name="openedText"/> is the text the editor started from: a file changed since then is not written over.</remarks>
+    public bool UpdateSelectedTextQueueItem(string? title, string? text, string? openedText = null)
     {
         if (RefuseListEdit()) return false;
         if (SelectedItem is not { } item || item.Kind is not (LiveItemKinds.Bible or LiveItemKinds.Notice))
@@ -2383,7 +2386,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(text))
+        var textFile = IsTextFileRow(item) ? item.ContentPath : null;
+        if (string.IsNullOrWhiteSpace(text) && textFile is null) // (a text file may be empty)
         {
             StatusText = UiText.Get("MainViewModel", "NoTextToEdit");
             NotifyCommandStates();
@@ -2398,8 +2402,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        var trimmedText = text.Trim();
-        var updatedTitle = string.IsNullOrWhiteSpace(title)
+        // A text file keeps its text as typed.
+        var trimmedText = textFile is null ? text!.Trim() : WithLineFeeds(text ?? "");
+        if (textFile is not null && TextFileSaveProblem(textFile, trimmedText, openedText) is { } problem)
+        {
+            StatusText = UiText.Format("MainViewModel", "TextFileNotSaved", textFile, problem);
+            NotifyCommandStates();
+            return false;
+        }
+
+        // The title of a text file row is its file's name.
+        var updatedTitle = textFile is not null ? item.Title : string.IsNullOrWhiteSpace(title)
             ? BuildTextItemTitle(trimmedText)
             : title.Trim();
         var updated = item with
@@ -2410,6 +2423,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         };
 
         Queue[index] = updated;
+        for (var i = 0; textFile is not null && i < Queue.Count; i++) // other rows of the same file
+            if (IsTextFileRow(Queue[i]) && string.Equals(Queue[i].ContentPath, textFile, StringComparison.OrdinalIgnoreCase) && Queue[i].Lyrics != trimmedText)
+                Queue[i] = Queue[i] with { Lyrics = trimmedText, LyricsPageIndex = 0 };
         SelectedItem = updated;
         if (OutputItem is not null && string.Equals(OutputItem.Id, item.Id, StringComparison.Ordinal))
         {
@@ -4120,7 +4136,39 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // FrmMain's LoadTextFile: a vertical tab (a line break pasted from Word) is a new line, as is CR LF.
     private static string? TryReadTextFile(string path)
-        => ReadTextFileAsIs(path)?.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\v', '\n');
+        => ReadTextFileAsIs(path) is { } text ? WithLineFeeds(text) : null;
+
+    private static string WithLineFeeds(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\v', '\n');
+
+    internal static bool IsTextFileRow(LiveQueueItem item)
+        => LiveItemKindMatcher.IsNotice(item.Kind)
+            && string.Equals(Path.GetExtension(item.ContentPath), ".txt", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The text an editor of this row starts from: a text file may have changed since the list was opened.</summary>
+    internal static string EditTextOf(LiveQueueItem item)
+        => (IsTextFileRow(item) ? TryReadTextFile(item.ContentPath!) : null) ?? item.Lyrics ?? string.Empty;
+
+    // Writes the text and returns null, or why it was not written. UTF-8 with its mark and CR LF, as the text editor
+    // FrmMain opens leaves these files: FrmMain reads a file without a mark as UTF-8, so an old Korean code page is not kept.
+    private static string? TextFileSaveProblem(string path, string text, string? openedText)
+    {
+        if (TryReadTextFile(path) is not { } current) return UiText.Get("MainViewModel", "TextFileNotReadable");
+        if (current == text) return null;
+        if (openedText is not null && current != WithLineFeeds(openedText)) return UiText.Get("MainViewModel", "TextFileChangedElsewhere");
+        var temp = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(temp, text.Replace("\n", "\r\n", StringComparison.Ordinal), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            File.Move(temp, path, overwrite: true);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            try { File.Delete(temp); }
+            catch (Exception left) when (left is IOException or UnauthorizedAccessException) { } // the first reason is told
+            return ex.Message;
+        }
+    }
 
     private static string? ReadTextFileAsIs(string path)
     {

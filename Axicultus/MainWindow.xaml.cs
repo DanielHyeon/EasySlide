@@ -1998,15 +1998,12 @@ public partial class MainWindow : Window
     private void OpenSelectedWorshipTextItemEditor(MainViewModel viewModel, LiveQueueItem item)
     {
         if (viewModel.RefuseListEdit()) return;
-        var editorWindow = new WorshipTextItemEditorWindow(item.Title, item.Lyrics ?? string.Empty)
+        var openedText = MainViewModel.EditTextOf(item);
+        new WorshipTextItemEditorWindow(item.Title, openedText, titleIsFixed: MainViewModel.IsTextFileRow(item),
+            save: (title, text) => viewModel.UpdateSelectedTextQueueItem(title, text, openedText) ? null : viewModel.StatusText)
         {
             Owner = this,
-        };
-
-        if (editorWindow.ShowDialog() == true)
-        {
-            viewModel.UpdateSelectedTextQueueItem(editorWindow.ItemTitle, editorWindow.ItemText);
-        }
+        }.ShowDialog();
     }
 
     private string ResolveSongEditorDatabasePath(MainViewModel viewModel)
