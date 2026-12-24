@@ -8791,6 +8791,20 @@ public partial class MainViewModelTests
     }
 
     [Fact]
+    public async Task DeleteAppearanceTemplate_WhenTheFileCannotBeDeleted_SaysSoAndKeepsTheTemplate()
+    {
+        var store = new InMemoryAppearanceTemplateStore { DeleteFailure = new IOException("in use") };
+        var sut = CreateSut(appearanceTemplates: store);
+        sut.NewAppearanceTemplateName = "주일";
+        await sut.SaveAppearanceTemplateCommand.ExecuteAsync(null);
+
+        sut.DeleteAppearanceTemplateCommand.Execute(null);
+
+        sut.StatusText.Should().Be("in use");
+        sut.AppearanceTemplateNames.Should().Contain("주일");
+    }
+
+    [Fact]
     public async Task SaveAppearanceTemplateCommand_EmptyName_DoesNothing()
     {
         var store = new InMemoryAppearanceTemplateStore();
@@ -14511,7 +14525,13 @@ public partial class MainViewModelTests
 
         public IReadOnlyList<string> ListNames() => _store.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToArray();
 
-        public void Delete(string name) => _store.Remove(name.Trim());
+        public Exception? DeleteFailure { get; init; }
+
+        public void Delete(string name)
+        {
+            if (DeleteFailure is not null) throw DeleteFailure;
+            _store.Remove(name.Trim());
+        }
     }
 
     // 렌더 실패만 내는 스텁(대부분 테스트는 PPT 렌더 성공이 필요 없음 — 실패 시 타이틀 송출 경로).

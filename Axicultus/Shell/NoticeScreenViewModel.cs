@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -35,7 +36,15 @@ public sealed partial class NoticeScreenViewModel : ObservableObject
 
     // 공지 글자 크기(pt). 출력에 47=pt FormatData 로 실려 큰 글씨로 송출. 기본 40(보통).
     [ObservableProperty]
-    private int _fontSizePt = 40;
+    private int _fontSizePt = NormalFontSize;
+
+    private const int NormalFontSize = 40;
+    // The opened screen has no size of its own; saving it with the size untouched must not give it one.
+    private bool _openedWithoutFontSize;
+
+    // What is on disk (or what the window opened with); the window asks before it closes on anything else.
+    private InfoScreenDto _savedScreen;
+    private string _openedName = "";
 
     // 공지 가로 정렬(0=기본/1왼쪽/2가운데/3오른쪽). 출력에 31= FormatData 로 실린다. 기본 0=출력 기본 정렬.
     [ObservableProperty]
@@ -92,6 +101,7 @@ public sealed partial class NoticeScreenViewModel : ObservableObject
         SaveAsCommand = new AsyncRelayCommand(SaveAsAsync, () => !string.IsNullOrWhiteSpace(NewScreenName));
         OpenCommand = new AsyncRelayCommand(OpenAsync, () => !string.IsNullOrWhiteSpace(SelectedScreen));
         DeleteCommand = new RelayCommand(Delete, () => !string.IsNullOrWhiteSpace(SelectedScreen));
+        _savedScreen = CurrentScreen();
         RefreshSavedScreens();
     }
 
@@ -215,18 +225,39 @@ public sealed partial class NoticeScreenViewModel : ObservableObject
         }
     }
 
+    private InfoScreenDto CurrentScreen()
+        => new(Text, _openedWithoutFontSize && FontSizePt == NormalFontSize ? 0 : FontSizePt, Alignment, ColorArgb, BackgroundColorArgb,
+            Bold, Italic, Underline, FontName, _mediaPath, _legacyFormatData);
+
+    internal bool HasChanges => CurrentScreen() != _savedScreen;
+
+    /// <summary>Asked before the save replaces a screen other than the opened one; null saves without a question.</summary>
+    internal Func<string, bool>? ConfirmReplace { get; set; }
+
+    /// <summary>Asked before another screen is opened over an unsaved edit; null opens without a question.</summary>
+    internal Func<bool>? ConfirmDiscard { get; set; }
+
     // 현재 본문·글자 크기를 이름으로 저장(레거시 InfoScreen .esi 저장). 무효 이름은 안내 후 무동작.
-    private async Task SaveAsAsync()
+    internal async Task SaveAsAsync()
     {
         var name = NewScreenName?.Trim();
         if (string.IsNullOrEmpty(name))
         {
+            StatusText = UiText.Get("NoticeScreenWindow", "EnterName");
             return;
         }
 
+        if (!string.Equals(name, _openedName, StringComparison.OrdinalIgnoreCase)
+            && _store.ListNames().Contains(name, StringComparer.OrdinalIgnoreCase)
+            && ConfirmReplace?.Invoke(name) == false)
+        {
+            return;
+        }
+
+        var screen = CurrentScreen();
         try
         {
-            await _store.SaveAsync(name, new InfoScreenDto(Text, FontSizePt, Alignment, ColorArgb, BackgroundColorArgb, Bold, Italic, Underline, FontName, _mediaPath, _legacyFormatData)).ConfigureAwait(true);
+            await _store.SaveAsync(name, screen).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -234,6 +265,8 @@ public sealed partial class NoticeScreenViewModel : ObservableObject
             return;
         }
 
+        _savedScreen = screen;
+        _openedName = name;
         RefreshSavedScreens();
         SelectedScreen = name;
         StatusText = UiText.Format("NoticeScreenWindow", "Saved", name);
@@ -244,6 +277,11 @@ public sealed partial class NoticeScreenViewModel : ObservableObject
     {
         var name = SelectedScreen?.Trim();
         if (string.IsNullOrEmpty(name))
+        {
+            return;
+        }
+
+        if (HasChanges && ConfirmDiscard?.Invoke() == false)
         {
             return;
         }
@@ -272,10 +310,8 @@ public sealed partial class NoticeScreenViewModel : ObservableObject
         Text = dto.Text;
         _mediaPath = dto.MediaPath;
         _legacyFormatData = dto.LegacyFormatData;
-        if (dto.FontSize > 0)
-        {
-            FontSizePt = dto.FontSize;
-        }
+        _openedWithoutFontSize = dto.FontSize <= 0;
+        FontSizePt = dto.FontSize > 0 ? dto.FontSize : NormalFontSize;
 
         Alignment = dto.Alignment; // 0=기본 포함 그대로 복원.
         ColorArgb = dto.ColorArgb; // 0=기본 포함 그대로 복원.
@@ -284,6 +320,8 @@ public sealed partial class NoticeScreenViewModel : ObservableObject
         Italic = dto.Italic;
         Underline = dto.Underline;
         FontName = dto.FontName ?? string.Empty; // 글꼴명 복원(옛 파일은 필드 없어 null → 빈=전역 기본).
+        _savedScreen = CurrentScreen();
+        _openedName = name;
         StatusText = UiText.Format("NoticeScreenWindow", "Opened", name);
     }
 
@@ -298,7 +336,12 @@ public sealed partial class NoticeScreenViewModel : ObservableObject
 
         try
         {
-            _store.Delete(name);
+            if (!_store.Delete(name))
+            {
+                StatusText = UiText.Format("NoticeScreenWindow", "DeleteFailed", name);
+                RefreshSavedScreens();
+                return;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {

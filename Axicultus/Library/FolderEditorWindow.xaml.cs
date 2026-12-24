@@ -1,4 +1,5 @@
 using System.Windows;
+using Axicultus.Wpf.Localization;
 
 namespace Axicultus.Wpf.Library;
 
@@ -13,6 +14,13 @@ public partial class FolderEditorWindow : Window
         _viewModel = viewModel;
         _viewModel.Saved += OnSaved;
         DataContext = viewModel;
+    }
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        Shell.UnsavedChanges.AskBeforeClose(this, e, () => _viewModel.HasChanges,
+            UiText.Format("FolderEditorWindow", "SaveChangesPrompt", _viewModel.Name), _viewModel.SaveAsync);
     }
 
     protected override void OnClosed(System.EventArgs e)

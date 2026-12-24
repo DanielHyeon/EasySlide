@@ -236,14 +236,8 @@ public sealed class InfoScreenStore : IInfoScreenStore
         }
 
         var trimmed = name.Trim();
-        var extension = Path.GetExtension(trimmed);
-        if (!string.IsNullOrEmpty(extension)
-            && !string.Equals(extension, ".esi", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        var relative = string.IsNullOrEmpty(extension) ? trimmed + ".esi" : trimmed;
+        // "12.25 notice" is a name with a dot in it, not a file of another kind.
+        var relative = trimmed.EndsWith(".esi", StringComparison.OrdinalIgnoreCase) ? trimmed : trimmed + ".esi";
         if (!IsSafeLegacyRelativePath(relative))
         {
             return null;
