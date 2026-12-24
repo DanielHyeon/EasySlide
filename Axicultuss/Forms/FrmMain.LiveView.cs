@@ -824,7 +824,7 @@ public partial class FrmMain
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         if (!SendRepeatGuard.IsAutoRepeat(msg)) _usedKeys.Pressed(keyData & Keys.KeyCode, used: false);
-        if (keyData == Keys.Escape && EscCancelsTheDrag(msg)) return true;
+        if (keyData == Keys.Escape && EscCancelsTheDrag(SendRepeatGuard.IsAutoRepeat(msg))) return true;
         if (keyData == Keys.Escape && PeekOpen && !EscIsTheFocusedControls())
         {
             Guard("close the peek", () => ClosePeek());
@@ -868,16 +868,6 @@ public partial class FrmMain
         // A held F11 / Shift+F11 sends once: the key's repeats are dropped (each press sends and moves on).
         if ((keyData & Keys.KeyCode) == Keys.F11 && SendRepeatGuard.IsAutoRepeat(msg)) return true;
         return base.ProcessCmdKey(ref msg, keyData);
-    }
-
-    private bool _escCancelledDrag; // (that press is held still, as far as known)
-
-    /// <summary>a118: Esc while the item settings panel's edge is dragged cancels the drag and does nothing else; nor do that
-    /// press's repeats. The show window asks here too; the keyboard hook takes the key first (WireMediaKeys).</summary>
-    internal bool EscCancelsTheDrag(Message msg)
-    {
-        if (_settingsGrip?.CancelDrag() == true) return _escCancelledDrag = true;
-        return _escCancelledDrag &= SendRepeatGuard.IsAutoRepeat(msg);
     }
 
     private readonly UsedKeys _usedKeys = new();
