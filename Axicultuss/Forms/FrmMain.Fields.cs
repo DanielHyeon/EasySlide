@@ -185,6 +185,10 @@ public partial class FrmMain : Form
         }
     } = -1;
 
+    // A drag of the list's own rows has been on a row that is not dragged, or outside the list. Before that it
+    // may be a click taken for a drag: a scroll would put another row under the pointer.
+    private bool worshipListDragLeftItsRows;
+
     // Where that mark was drawn (client coordinates of the list).
     private Rectangle worshipListDropMark;
 

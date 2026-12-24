@@ -65,7 +65,7 @@ public sealed class WorshipListDropTests : IDisposable
     {
         var (form, list) = Order("ABCD");
         Select(list, moved);
-        Assert.Equal(order != "ABCD", form.GetType().GetMethod("WorshipListMoveChangesOrder", All)!.Invoke(form, [gap]));
+        Assert.Equal(order != "ABCD", form.GetType().GetMethod("WorshipListMoveChangesOrder", All, [typeof(int)])!.Invoke(form, [gap]));
         if (order == "ABCD") return;
         Call(form, "MoveSelectedWorshipListRows", gap);
         Assert.Equal(order, Text(list));
@@ -141,6 +141,101 @@ public sealed class WorshipListDropTests : IDisposable
         Assert.Equal((1, 1), (list.TopItem.Index, Shown(form)));
         // The top border of a scrolled list: the first row that is seen.
         Assert.Equal(1, form.GetType().GetMethod("WorshipListDropPlace", All)!.Invoke(form, [Event(form, list, Rows("SongsList"), -1)]));
+    });
+
+    // A click that Windows takes for a drag: the pointer stays on the dragged row, at an edge where a drag scrolls.
+    // Order and file stay as they are, however often DragOver comes.
+    [Theory]
+    [MemberData(nameof(Edges))]
+    public void AClickAtTheEdgeMovesNothing(bool bottom, int cutOff, double part, int overs) => MonitorPresentationTests.RunOnSta(() =>
+    {
+        var (form, list) = Order("ABCDEFGHIJ");
+        list.ClientSize = new Size(list.ClientSize.Width, list.Items[3].Bounds.Bottom + cutOff);
+        if (!bottom) list.Items[8].EnsureVisible();
+        int row = bottom ? (cutOff > 0 ? 4 : 3) : list.TopItem.Index;
+        int y = Math.Min(list.Items[row].Bounds.Top + (int)(part * list.Items[row].Bounds.Height), list.ClientSize.Height - 1);
+        list.Items[row].Selected = true;
+        int top = list.TopItem.Index;
+        var e = Event(form, list, Rows("WorshipList"), y);
+        for (int i = 0; i < overs; i++) Call(form, "WorshipList_DragOver", list, e);
+        Assert.Equal((top, -1), (list.TopItem.Index, overs == 0 ? -1 : Shown(form)));
+        Drop(form, list, e);
+        Assert.Equal(("ABCDEFGHIJ", null), (Text(list), Saved()));
+    });
+
+    public static IEnumerable<object[]> Edges() =>
+        from edge in new (bool Bottom, int CutOff)[] { (true, 0), (true, 6), (false, 0) }
+        from part in new[] { 0.2, 0.8 }
+        from overs in new[] { 0, 1, 2 }
+        select new object[] { edge.Bottom, edge.CutOff, part, overs };
+
+    // The pointer was on another row, or outside the list: this is a drag, and it reaches the rows out of sight.
+    [Theory]
+    [InlineData("C", false, "ABDEFGHIJC")]
+    [InlineData("D", true, "ABCEFGHIJD")]
+    public void ARealDragStillScrollsToTheEnd(string moved, bool leaves, string order) => MonitorPresentationTests.RunOnSta(() =>
+    {
+        var (form, list) = Order("ABCDEFGHIJ");
+        list.ClientSize = new Size(list.ClientSize.Width, list.Items[3].Bounds.Bottom);
+        Select(list, moved);
+        var e = Event(form, list, Rows("WorshipList"), list.ClientSize.Height - 1);
+        if (leaves)
+        {
+            Call(form, "WorshipList_DragOver", list, e);
+            Call(form, "WorshipList_DragLeave", list, EventArgs.Empty);
+        }
+        for (int i = 0; i < 12; i++) Call(form, "WorshipList_DragOver", list, e);
+        Assert.Equal(10, Shown(form));
+        Drop(form, list, e);
+        Assert.Equal((order, order), (Text(list), Saved()));
+    });
+
+    // What comes from outside scrolls at once, on a selected row too.
+    [Fact]
+    public void ADragFromOutsideScrollsOnASelectedRow() => MonitorPresentationTests.RunOnSta(() =>
+    {
+        var (form, list) = Order("ABCDEFGHIJ");
+        list.ClientSize = new Size(list.ClientSize.Width, list.Items[3].Bounds.Bottom);
+        Select(list, "D");
+        Call(form, "WorshipList_DragOver", list, Event(form, list, Rows("SongsList"), list.ClientSize.Height - 1));
+        Assert.Equal((1, 5), (list.TopItem.Index, Shown(form)));
+    });
+
+    // The last row is cut off by the lower edge: the drag shows it whole, so its lower half can be reached.
+    [Theory]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(12)]
+    public void ACutOffLastRowIsShownWhole(int visible) => MonitorPresentationTests.RunOnSta(() =>
+    {
+        var (form, list) = Order("ABCD");
+        list.ClientSize = new Size(list.ClientSize.Width, list.Items[3].Bounds.Top + visible);
+        Call(form, "WorshipList_DragOver", list, Event(form, list, Rows("SongsList"), list.ClientSize.Height - 1));
+        Assert.Equal(4, Shown(form));
+        Assert.True(list.Items[3].Bounds.Bottom <= list.ClientSize.Height);
+    });
+
+    // A and C are dragged. On one of them nothing happens; on another row they are gathered at the gap of the original order.
+    [Theory]
+    [InlineData(0, false, "ABCD")]
+    [InlineData(0, true, "ABCD")]
+    [InlineData(1, false, "ACBD")] // gap 1
+    [InlineData(1, true, "BACD")]  // gap 2
+    [InlineData(2, false, "ABCD")]
+    [InlineData(2, true, "ABCD")]
+    [InlineData(3, false, "BACD")] // gap 3
+    [InlineData(3, true, "BDAC")]  // gap 4
+    public void ADropOnADraggedRowDoesNothing(int row, bool lowerHalf, string order) => MonitorPresentationTests.RunOnSta(() =>
+    {
+        var (form, list) = Order("ABCD");
+        Select(list, "AC");
+        var rows = list.Items.Cast<ListViewItem>().ToList();
+        var e = Event(form, list, Rows("WorshipList"), lowerHalf ? list.Items[row].Bounds.Bottom - 1 : list.Items[row].Bounds.Top + 1);
+        Call(form, "WorshipList_DragOver", list, e);
+        Assert.Equal((order == "ABCD" ? -1 : row + (lowerHalf ? 1 : 0), DragDropEffects.Link), (Shown(form), e.Effect));
+        Drop(form, list, e);
+        Assert.Equal((order, order == "ABCD" ? null : order), (Text(list), Saved()));
+        if (order == "ABCD") Assert.Equal(rows, list.Items.Cast<ListViewItem>());
     });
 
     [Theory]
