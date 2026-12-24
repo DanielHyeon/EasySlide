@@ -161,7 +161,7 @@ public partial class FrmMain
             else
             {
                 _gripFrom = _nextSlidesGrip.PointToScreen(e.Location).Y;
-                _beforeGripDrag = (_nextSlideRows, splitContainerOutput.SplitterDistance);
+                _beforeGripDrag = (_nextSlideRows, splitContainerOutput.SplitterDistance, _fitOutputWhenShown);
             }
         };
         _nextSlidesGrip.MouseMove += (_, e) =>
@@ -176,16 +176,18 @@ public partial class FrmMain
         _nextSlidesGrip.MouseCaptureChanged += (_, _) => _gripFrom = null;
     }
 
-    private (int Rows, int Lyrics) _beforeGripDrag;
+    private (int Rows, int Lyrics, bool FitLeft) _beforeGripDrag;
 
-    // Esc in the drag (a119): the rows as before it, and the live list, which a change of the rows fits to the picture.
+    // Esc in the drag (a119): the rows as before it, and the live list, which each change of the rows fits to the picture or,
+    // hidden, leaves to be fitted (the rows may be at their old number again: past the snap and back).
     private void CancelNextSlidesDrag()
     {
         _gripFrom = null;
         _nextSlidesGrip.Capture = false;
-        if (_nextSlideRows == _beforeGripDrag.Rows) return;
-        SetNextSlideRows(_beforeGripDrag.Rows);
-        if (PictureInView()) splitContainerOutput.SplitterDistance = _beforeGripDrag.Lyrics;
+        var (rows, lyrics, fitLeft) = _beforeGripDrag;
+        SetNextSlideRows(rows);
+        if (splitContainerOutput.Height > 0 && splitContainerOutput.SplitterDistance != lyrics) splitContainerOutput.SplitterDistance = lyrics;
+        _fitOutputWhenShown = fitLeft;
     }
 
     /// <summary>At close, before the session folder is deleted: no more drawing, the drawing screen and copy released.</summary>

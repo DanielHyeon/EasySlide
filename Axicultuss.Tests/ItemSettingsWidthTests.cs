@@ -563,6 +563,56 @@ public class ItemSettingsWidthTests
         Assert.True(end.ByTheMainWindow);
     });
 
+    // A change of the rows fits the live list to the picture, or leaves the fit for later while the picture or its column is
+    // hidden: both as at the press, also when the rows are at their old number again (moves: past the snap, and back).
+    [Theory]
+    [InlineData("", false, -60)]
+    [InlineData("", false, -60, 4)]
+    [InlineData("picture", false, -60)]
+    [InlineData("picture", false, -60, 4)]
+    [InlineData("picture", true, -60)]
+    [InlineData("column", false, -60)]
+    [InlineData("column", false, -60, 4)]
+    [InlineData("column", true, -60)]
+    public void EscInADragOfTheSlidesRowsGripPutsTheLiveListBack(string hidden, bool fitLeft, params int[] moves) => WithShow((columns, _, _, _) =>
+    {
+        using var output = new SplitContainer { Orientation = Orientation.Horizontal, Size = new Size(700, 550), SplitterWidth = 5 };
+        Panel picture = new() { Dock = DockStyle.Fill }, status = new() { Dock = DockStyle.Top, Height = 27 }, buttons = new() { Dock = DockStyle.Top, Height = 31 };
+        output.Panel2.Controls.AddRange([picture, status, buttons]);
+        var grip = AddSlidesGrip(columns, output);
+        output.CreateControl();
+        output.SplitterDistance = 250;
+        var row = (Control)typeof(FrmMain).GetField("_nextSlides", Part)!.GetValue(columns.Form)!;
+        foreach (var (name, value) in new (string, object)[] { ("panelOutputBottom", picture), ("panel8", status), ("panel2", buttons),
+            ("_nextSlideSize", new Size(107, 60)), ("_fitOutputWhenShown", fitLeft) })
+            columns.Set(name, value);
+        columns.Call("PlaceNextSlides");
+        int rowHeight = row.Height;
+        row.SizeChanged += (_, _) => output.Height = 550 + rowHeight - row.Height; // (as docked over the row, which is not shown here)
+        if (hidden == "picture") output.Panel2Collapsed = true;
+        if (hidden == "column")
+        {
+            var type = typeof(FrmMain).GetField("_captionConsole", Part)!.FieldType;
+            var console = RuntimeHelpers.GetUninitializedObject(type);
+            var strip = RuntimeHelpers.GetUninitializedObject(type.GetProperty("Strip", Part)!.PropertyType);
+            strip.GetType().GetField("CaptionTab", Part)!.SetValue(strip, new System.Windows.Controls.RadioButton { IsChecked = true });
+            type.GetField("<Strip>k__BackingField", Part)!.SetValue(console, strip);
+            columns.Set("_captionConsole", console);
+            output.Visible = false;
+        }
+        (int, int, int, bool) State() => (columns.Form.NextSlideRows, output.Height, output.SplitterDistance,
+            (bool)typeof(FrmMain).GetField("_fitOutputWhenShown", Part)!.GetValue(columns.Form)!);
+        Assert.Equal((1, 550, 250, fitLeft), State());
+
+        grip.Capture = true;
+        MouseOn(grip, "OnMouseDown", 5, 4);
+        foreach (int y in moves) MouseOn(grip, "OnMouseMove", 5, y);
+        Assert.Equal(moves.Length == 1 ? 2 : 1, columns.Form.NextSlideRows);
+        Assert.NotEqual((1, 550, 250, false), State()); // (the drag did change something)
+        Assert.True(SendEsc(columns.Form));
+        Assert.Equal((1, 550, 250, fitLeft), State());
+    });
+
     // The caption tab: WPF in an ElementHost, which has a key before the main window's ProcessCmdKey. Its Esc (hide the caption)
     // is on the console's preview of the key, the main window's own look at the keys around it, as OpenCaptions makes them.
     [Theory]
