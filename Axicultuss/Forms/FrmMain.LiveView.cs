@@ -758,6 +758,7 @@ public partial class FrmMain
     /// peek (a066; the media hook leaves it alone then: GlobalShortcutRouter.InPeek).</summary>
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        if (!SendRepeatGuard.IsAutoRepeat(msg)) _usedKeys.Pressed(keyData & Keys.KeyCode, used: false);
         if (keyData == Keys.Escape && PeekOpen && !EscIsTheFocusedControls())
         {
             Guard("close the peek", () => ClosePeek());
@@ -771,11 +772,11 @@ public partial class FrmMain
             return true;
         }
         // a116: a sound file with no show has the player's keys in this window. Not in the hook: a dialog, a menu and a text
-        // keep theirs. The release is taken too (the live panels step on it).
+        // keep theirs.
         if (SoundFileAlone && MediaKeys.ForPlayer(keyData) is not MediaKeyAction.None and var play
-            && !EscStaysHere(msg.HWnd) && !IsTextEntry(Control.FromChildHandle(msg.HWnd)))
+            && !EscStaysHere(msg.HWnd))
         {
-            _globalShortcuts.TakeRelease(keyData);
+            _usedKeys.Pressed(keyData, used: true);
             if (!SendRepeatGuard.IsAutoRepeat(msg)) Guard("media key", () => RunMediaKey(play));
             return true;
         }
@@ -803,6 +804,12 @@ public partial class FrmMain
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
+    private readonly UsedKeys _usedKeys = new();
+
+    // Each control asks its parents before it handles a key message.
+    protected override bool ProcessKeyPreview(ref Message m) =>
+        m.Msg == 0x101 /* WM_KEYUP */ && _usedKeys.Released((Keys)(int)m.WParam) || base.ProcessKeyPreview(ref m);
+
     [DllImport("user32.dll")]
     private static extern IntPtr GetFocus();
 
@@ -811,10 +818,10 @@ public partial class FrmMain
         Control.FromChildHandle(GetFocus()) is var focused && (focused == Main_UnifiedSearch.TextBox || focused is ComboBox { DroppedDown: true });
 
     // Esc that does not end the show or stop a sound file: a menu bar's or open menu's (it is sent to the strip), the caption
-    // tab's (it hides the caption), the search's, the find box's (it clears it).
+    // tab's (it hides the caption), the search's, the find box's (it clears it), any text box's.
     private bool EscStaysHere(nint target) =>
         Control.FromHandle(target) is ToolStrip || _captionTabHost?.ContainsFocus == true || _searchResults?.Visible == true
-        || songFind?.ContainsFocus == true || EscIsTheFocusedControls();
+        || songFind?.ContainsFocus == true || EscIsTheFocusedControls() || IsTextEntry(Control.FromChildHandle(target));
 
     /// <summary>Whether Ctrl+K stays with the focused control: a text being typed (the search box itself excepted).</summary>
     internal bool KeepsCtrlK()
@@ -824,7 +831,8 @@ public partial class FrmMain
         return focused != Main_UnifiedSearch.TextBox && IsTextEntry(focused);
     }
 
-    /// <summary>A control that takes typed text: an editable text box, a number box, an editable combo box.</summary>
+    /// <summary>A control that takes typed text: an editable text box, a number box, an editable combo box. The boxes that only
+    /// hold the keyboard for their area (OutputInfo, PreviewInfo) are read-only.</summary>
     internal static bool IsTextEntry(Control control) => control switch
     {
         TextBoxBase box => !box.ReadOnly || box.Parent is UpDownBase,

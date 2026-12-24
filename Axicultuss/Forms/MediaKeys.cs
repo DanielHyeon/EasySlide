@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows.Forms;
 using Axicultus.Module;
 
@@ -9,6 +10,24 @@ internal enum MediaKeyAction { None, PausePlay, StopPlaying, Mute, CloseVideo, E
 
 /// <summary>Whose window has the keyboard: one of this app's, PowerPoint's slide show of the live deck, or another program's.</summary>
 internal enum KeyboardFront { App, LiveDeck, Other }
+
+/// <summary>
+/// The keys the main window used itself on their press. Windows and the hook see the release (swallowed there, Windows would
+/// go on believing the key is down and call the next press a repeat); only the focused control does not: the live panels step on it.
+/// </summary>
+internal sealed class UsedKeys
+{
+    private readonly HashSet<Keys> _used = [];
+
+    internal void Pressed(Keys key, bool used)
+    {
+        if (used) _used.Add(key);
+        else _used.Remove(key);
+    }
+
+    /// <summary>Whether this release belongs to a press that was used.</summary>
+    internal bool Released(Keys key) => _used.Remove(key);
+}
 
 /// <summary>a116: the key rules, the same in the WPF app. The global hook, the main window and its panels all ask here.</summary>
 internal static class MediaKeys

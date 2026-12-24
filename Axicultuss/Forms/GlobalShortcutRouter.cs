@@ -58,15 +58,23 @@ internal sealed class GlobalShortcutRouter(
 
     internal Func<bool> ShowRunning { get; set; } = () => false;
 
-    /// <summary>Whether the keyboard is in a text box of the main window: Space, Enter, S and M are the text's then.</summary>
+    /// <summary>Whether the keyboard is in a text box of this app: Space, Enter, S, M and Esc are the text's then.</summary>
     internal Func<bool> TypingText { get; set; } = () => false;
 
     // The keys held down now, and whether the press was taken from the focused window: its repeats do nothing more, and its
     // release is taken too (the live panels act on the release).
     private readonly Dictionary<Keys, bool> _held = [];
 
-    /// <summary>The hook starts anew: a release it did not see is forgotten.</summary>
-    internal void ForgetHeldKeys() => _held.Clear();
+    /// <summary>
+    /// The hook starts anew: a release it did not see is forgotten. A key that is down already (the Enter that started the
+    /// video) went to a window: its repeats are no new press and its release is that window's.
+    /// </summary>
+    internal void ForgetHeldKeys()
+    {
+        _held.Clear();
+        foreach (var key in new[] { Keys.Escape, Keys.Space, Keys.Enter, Keys.S, Keys.M })
+            if (HookManager.Platform.AsyncState(key) < 0) _held[key] = false;
+    }
 
     /// <summary>
     /// A key on its way to any window (a116). One that acts here is taken from this app's windows and from the live deck's
@@ -97,19 +105,13 @@ internal sealed class GlobalShortcutRouter(
         if (_held.Remove(e.KeyCode, out bool taken)) e.Handled |= taken;
     }
 
-    /// <summary>The main window acted on this press itself (a sound file with no show): its repeats and its release are taken.</summary>
-    internal void TakeRelease(Keys key)
-    {
-        if (_held.ContainsKey(key)) _held[key] = true;
-    }
-
     // Esc for the show or a sound file in this app's own windows is not decided here but where it arrives (FrmMain.ProcessCmdKey,
     // the show window): an open menu, dialog or search keeps its Esc.
     private MediaKeyAction MediaAction(Keys keyData, KeyboardFront front) => keyData switch
     {
         MediaKeys.SoundPausePlay when front != KeyboardFront.Other => MediaKeyAction.SoundPausePlay,
         MediaKeys.SoundStop when front != KeyboardFront.Other => MediaKeyAction.StopSound,
-        Keys.Escape when !Typing && !InPeek() => MediaKeys.ForEsc(VideoOnScreen(), front == KeyboardFront.LiveDeck && ShowRunning(), soundFile: false),
+        Keys.Escape when !Typing && !TypingText() && !InPeek() => MediaKeys.ForEsc(VideoOnScreen(), front == KeyboardFront.LiveDeck && ShowRunning(), soundFile: false),
         Keys.Space or Keys.Enter or Keys.S or Keys.M when !Typing && !TypingText() && VideoOnScreen() => MediaKeys.ForPlayer(keyData),
         _ => MediaKeyAction.None,
     };

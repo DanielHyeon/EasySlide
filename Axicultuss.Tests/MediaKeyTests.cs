@@ -143,12 +143,10 @@ public sealed class MediaKeyTests(ITestOutputHelper output) : IDisposable
     {
         WithHook(KeyboardFront.App, video: true, show: true, () =>
         {
-            foreach (var key in new[] { Keys.Space, Keys.Enter, Keys.S, Keys.M }) Assert.Equal((true, true), Press(key));
-            Assert.Empty(_done);
-            Assert.Equal((false, false), Press(Keys.Escape));
+            foreach (var key in new[] { Keys.Space, Keys.Enter, Keys.S, Keys.M, Keys.Escape }) Assert.Equal((true, true), Press(key));
         }, typing: true);
         WithHook(KeyboardFront.App, video: true, show: true, () => Assert.Equal((true, true), Press(Keys.S, Keys.Control)));
-        Assert.Equal([MediaKeyAction.CloseVideo], _done);
+        Assert.Empty(_done);
     }
 
     [Fact]
@@ -252,22 +250,40 @@ public sealed class MediaKeyTests(ITestOutputHelper output) : IDisposable
         Assert.False(player.InUse);
     });
 
-    // The press the main window used for the sound file: its release does not step a live panel, the next press is a new one.
+    // The main window uses the press and hides only its release: Windows and the hook see both, so the next press is a new one.
     [Fact]
-    public void AKeyTheMainWindowUsedIsTakenUntilItsRelease()
+    public void AKeyTheMainWindowUsedHidesOneRelease()
+    {
+        WithHook(KeyboardFront.App, video: false, show: false, () => Assert.Equal((true, true), Press(Keys.Space, repeats: 2)));
+        var used = new UsedKeys();
+        for (int press = 0; press < 2; press++)
+        {
+            used.Pressed(Keys.Space, used: true);
+            Assert.False(used.Released(Keys.M));
+            Assert.True(used.Released(Keys.Space));
+        }
+        Assert.False(used.Released(Keys.Space));
+        used.Pressed(Keys.Space, used: true); // (released in another window)
+        used.Pressed(Keys.Space, used: false);
+        Assert.False(used.Released(Keys.Space));
+    }
+
+    // The Enter that starts a video went to a window: its repeats do not pause the video and its release is not swallowed.
+    [Fact]
+    public void AKeyHeldWhenTheHookStartsIsNoNewPress()
     {
         HookManager.Platform = _api;
-        var router = new GlobalShortcutRouter(_ => false, (_, _) => { }, _done.Add);
+        var router = new GlobalShortcutRouter(_ => false, (_, _) => { }, _done.Add) { VideoOnScreen = () => true };
+        _api.Held.Add(Keys.Enter);
+        router.ForgetHeldKeys();
         HookManager.KeyDown += router.OnMediaKeyDown;
         HookManager.KeyUp += router.OnMediaKeyUp;
         try
         {
-            Assert.Equal(_api.NextResult, _api.Key(Keys.Space, down: true));
-            router.TakeRelease(Keys.Space);
-            Assert.Equal((nint)(-1), _api.Key(Keys.Space, down: true));
-            Assert.Equal((nint)(-1), _api.Key(Keys.Space, down: false));
-            router.TakeRelease(Keys.Space); // (too late: nothing is held)
-            Assert.Equal((true, true), Press(Keys.Space));
+            Assert.Equal((true, true), Press(Keys.Enter));
+            Assert.Empty(_done);
+            Assert.Equal((false, false), Press(Keys.Enter));
+            Assert.Single(_done);
         }
         finally
         {
@@ -275,6 +291,45 @@ public sealed class MediaKeyTests(ITestOutputHelper output) : IDisposable
             HookManager.KeyUp -= router.OnMediaKeyUp;
         }
     }
+
+    [Fact]
+    public void OnlyABoxThatTakesTextIsATextEntry() => MonitorPresentationTests.RunOnSta(() =>
+    {
+        using TextBox lookup = new(), holder = new() { ReadOnly = true };
+        using var number = new NumericUpDown();
+        using ComboBox typed = new(), chosen = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+        foreach (Control box in new Control[] { lookup, number, number.Controls[1], typed }) Assert.True(FrmMain.IsTextEntry(box));
+        foreach (Control box in new Control[] { holder, chosen }) Assert.False(FrmMain.IsTextEntry(box));
+        Assert.False(FrmMain.IsTextEntry(null!));
+    });
+
+    // A clip with the window up that has played to its end: one press plays it again.
+    [Fact]
+    public void AnEndedClipPlaysAgainAtOnePress() => WithSound(player =>
+    {
+        var clip = (DShowLib)typeof(FrmLaunchMediaPlayer).GetField("DShowPlayer", Part)!.GetValue(player)!;
+        player.ApplyOutputMonitor(new MonitorPlacement("", new(-32000, -32000, 10, 10), Enabled: true));
+        Assert.NotEqual(0, player.PlayStandaloneFile(player.UnseenFile));
+        player.Show();
+        bool ended = false;
+        clip.ClipEnded += (_, _) => ended = true;
+        clip.SetCurrentPosition(59.5);
+        var until = DateTime.Now.AddSeconds(10);
+        while (!ended && DateTime.Now < until)
+        {
+            Application.DoEvents();
+            System.Threading.Thread.Sleep(10);
+        }
+        Assert.True(ended);
+        Assert.True(player.Visible);
+        player.PausePlayOrRestart();
+        Assert.True(player.Remote_ItemPlayingStatus());
+        player.PausePlayOrRestart();
+        Assert.False(player.Remote_ItemPlayingStatus());
+        player.PausePlayOrRestart();
+        Assert.True(player.Remote_ItemPlayingStatus());
+        player.Remote_StopShow();
+    });
 
     // PowerPoint's slide show of the live deck is ours, its editing window is not (Ctrl+M is its new slide).
     [Theory]
@@ -337,7 +392,10 @@ public sealed class MediaKeyTests(ITestOutputHelper output) : IDisposable
     [InlineData("FrmMain.Show.cs", "int? slide = Gf.LivePP.ReadRunSlideNumber();", "NoticeEndedSlideShow();")]
     [InlineData("FrmMain.Show.cs", "private void NoticeEndedSlideShow()", "Gf.ReportPowerpointShowEnded(Gf.LivePP, Gf.LiveItem);")]
     [InlineData("FrmMain.Show.cs", "internal void LivePowerPointEnded()", "CloseMediaPlayer();")]
-    [InlineData("FrmMain.LiveView.cs", "if (SoundFileAlone && MediaKeys.ForPlayer(keyData)", "_globalShortcuts.TakeRelease(keyData);")]
+    [InlineData("FrmMain.LiveView.cs", "if (SoundFileAlone && MediaKeys.ForPlayer(keyData)", "_usedKeys.Pressed(keyData, used: true);")]
+    [InlineData("FrmMain.LiveView.cs", "private bool EscStaysHere(", "IsTextEntry(Control.FromChildHandle(target))")]
+    [InlineData("FrmMain.LiveView.cs", "protected override bool ProcessKeyPreview(", "_usedKeys.Released(")]
+    [InlineData("FrmMain.Designer.cs", "OutputInfo.Name = \"OutputInfo\";", "OutputInfo.ReadOnly = true;")]
     [InlineData("FrmMain.LiveView.cs", "if (keyData == Keys.Escape && !SendRepeatGuard.IsAutoRepeat(msg) && !EscStaysHere(msg.HWnd)", "RunMediaKey(esc)")]
     public void TheFormsUseTheRules(string file, string after, string call) => OnAirTests.AssertCallFollows(file, after, call);
 }
