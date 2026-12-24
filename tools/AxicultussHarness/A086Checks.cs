@@ -1,9 +1,10 @@
 // a086: the item settings panel in a smaller window: unfolding it leaves the worship list's width (its room comes from the
 // live column); folding it again or hiding the live picture leaves the next strip's buttons on the window; the rail's tab
-// buttons open the peek on their tab and a second press closes it.
+// buttons open the peek on their tab and a second press closes it. a118: the same with a wide saved panel width (a086wide).
 using System;
 using System.Drawing;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Axicultus;
@@ -35,6 +36,11 @@ internal static partial class Program
         var output = Field<Control>(form, "panel10")!; // (the live column)
         var expand = Field<Panel>(form, "_settingsRail")!.Controls.Find("itemSettingsRailOpen", true).Single();
         var toggle = Field<Button>(form, "_settingsToggle")!;
+        // a118: the panel as wide as was wanted and the live column lets it; the window's least width as at the default width.
+        var panel = Field<Panel>(form, "_settingsPanel")!;
+        var grip = Field<Splitter>(form, "_settingsGrip")!;
+        int Number(string property) => (int)typeof(FrmMain).GetProperty(property, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!;
+        int wanted = form.LogicalToDeviceUnits(_phases.Contains("a086wide") ? 700 : 0), least = Number("SettingsWidth"), liveLeast = Number("LiveColumnLeast");
         bool pinned = form.ItemSettingsShown, picture = form.LivePictureShown;
         var state = form.WindowState;
         var bounds = form.Bounds;
@@ -56,6 +62,11 @@ internal static partial class Program
                 Picture(form, $"a086-open-{logical}");
                 A086(opened == order && form.ItemSettingsShown,
                     $"{logical} ({size} px): unfolded, the worship list {opened} px as folded ({order}); the window {form.Width} px, the live column {output.Width} px");
+                var panes = Field<SplitContainer>(form, "splitContainer2")!;
+                int shownWidth = Math.Max(least, Math.Min(wanted, main.Panel2.Width - grip.Width - liveLeast));
+                int minimum = form.Width - form.ClientSize.Width + main.Panel1MinSize + main.SplitterWidth + least + grip.Width + liveLeast;
+                A086(panel.Width == shownWidth && grip.Visible && grip.Left == panel.Right && panes.Left == grip.Right && panes.Width >= liveLeast && form.MinimumSize.Width <= minimum,
+                    $"{logical} open: the panel {panel.Width} px ({shownWidth}: wanted {wanted}, least {least}), its grip at {grip.Left}, the live column at {panes.Left}, {panes.Width} px (least {liveLeast}); the window's least {form.MinimumSize.Width} (at most {minimum})");
                 string fault = A086Sends(form);
                 A086(fault == "", $"{logical} open: the send buttons on the window {fault}");
                 Press(LivePictureButton(form)!);
@@ -86,6 +97,8 @@ internal static partial class Program
             Press(RailButton("Text"));
             await Pause(400);
             bool openText = form.PeekOpen && Field<RadioButton>(form, "IndradioButtonText")!.Checked;
+            Picture(form, "a086-peek");
+            A086(!grip.Visible && panel.Left == rail.Right && panel.Right <= main.Panel2.Width, $"the peek at {panel.Bounds} within the live side ({main.Panel2.Width} px), no grip");
             Press(RailButton("Info"));
             await Pause(400);
             bool movedInfo = form.PeekOpen && Field<RadioButton>(form, "IndradioButtonInfo")!.Checked;

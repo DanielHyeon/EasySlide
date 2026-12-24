@@ -103,10 +103,10 @@ internal static partial class Program
 
     private static int Run(string settings, string[] phases)
     {
-        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch" or "a077kept" or "a077upgrade" or "a079kept" or "a086" or "editopen" or "editeddeck" or "onair" or "onairkill" or "slidesahead" or "licence")).ToArray();
+        string[] unknown = phases.Where(p => p is not ("smoke" or "captiontab" or "turncost" or "captionshow" or "singing" or "editwindows" or "showkeys" or "listformat" or "liveview" or "gallery" or "paging" or "shareda" or "sharedb" or "livecam" or "chordswitch" or "a077kept" or "a077upgrade" or "a079kept" or "a086" or "a086wide" or "editopen" or "editeddeck" or "onair" or "onairkill" or "slidesahead" or "licence")).ToArray();
         if (phases.Length == 0 || unknown.Length > 0)
         {
-            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch, a077kept, a077upgrade, a079kept, a086, editopen, editeddeck, onair, onairkill, slidesahead, licence)");
+            Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch, a077kept, a077upgrade, a079kept, a086, a086wide, editopen, editeddeck, onair, onairkill, slidesahead, licence)");
             return 5;
         }
         _phases = phases;
@@ -145,6 +145,8 @@ internal static partial class Program
         // reads the preview column's state; the copy keeps an old collapsed one, which the start must not mind and the
         // close must not delete (CaptionTabPhase.AfterClose).
         RegUtil.Settings.TryWriteValue("settings", "ItemSettingsPanelShown", 1, Microsoft.Win32.RegistryValueKind.DWord);
+        // a118: at its default width; the phase a086wide (on its own: the whole run has it) starts with one dragged wide.
+        RegUtil.Settings.TryWriteValue("settings", "ItemSettingsPanelWidth", phases.Contains("a086wide") ? 700 : 0, Microsoft.Win32.RegistryValueKind.DWord);
         RegUtil.Settings.TryWriteValue("settings", "PreviewPaneShown", 0, Microsoft.Win32.RegistryValueKind.DWord);
         UiLanguage.Apply(RegUtil.GetRegValue("settings", FrmMain.Reg_UiLanguage, UiLanguage.Korean));
         Application.SetHighDpiMode(HighDpiMode.SystemAware);
@@ -244,7 +246,7 @@ internal static partial class Program
                 if (_phases.Contains("liveview")) await LiveViewPhase(form);
                 if (_phases.Contains("paging")) await PagingPhase(form);
                 if (_phases.Contains("livecam")) await LiveCamPhase(form);
-                if (_phases.Contains("a086")) await A086Phase(form);
+                if (_phases.Contains("a086") || _phases.Contains("a086wide")) await A086Phase(form);
                 if (_phases.Contains("chordswitch")) await ChordSwitchPhase(form);
                 if (_phases.Contains("gallery")) await GalleryPhase(form);
                 if (_phases.Contains("shareda")) await SharedListPhase(form, false);
