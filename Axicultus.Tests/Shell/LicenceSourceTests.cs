@@ -52,6 +52,7 @@ public sealed class LicenceSourceTests
         ["LoadWorshipListAsync"] = "opens a list",
         ["SetCurrentWorshipList"] = "the notes of a list that was opened or saved",
         ["ApplySessionFormat"] = "the look of a list that was opened; ApplySessionTemplateAsync asks",
+        ["SaveWorshipListAsTemplateAsync"] = "writes a new template file and changes no list; ApplySessionTemplateAsync asks",
     };
 
     [Fact]
@@ -143,7 +144,6 @@ public sealed class LicenceSourceTests
     [InlineData("Shell/ManageWorshipListsWindow.xaml.cs", "DeletePermanently_Click", "RefuseListEdit()", "MessageBox.Show")]
     [InlineData("Shell/ManageWorshipListsWindow.xaml.cs", "EmptyTrash_Click", "RefuseListEdit()", "MessageBox.Show")]
     [InlineData("Shell/ManageWorshipListsWindow.xaml.cs", "Rename_Click", "RefuseListEdit()", "NameEntryViewModel(")]
-    [InlineData("Shell/ManageWorshipListsWindow.xaml.cs", "SaveAsTemplate_Click", "RefuseListEdit()", "Replace(")]
     public void AWindowAsksBeforeItsOwnQuestions(string file, string method, string asks, string before)
     {
         string text = Method(file, method);
@@ -151,6 +151,14 @@ public sealed class LicenceSourceTests
         asked.Should().BePositive();
         asked.Should().BeLessThan(text.IndexOf(before, StringComparison.Ordinal));
     }
+
+    // A template is a new file: saving one changes no list, in every state.
+    [Theory]
+    [InlineData("Shell/ManageWorshipListsWindow.xaml.cs", "SaveAsTemplate_Click")]
+    [InlineData("MainWindow.OperatorMenus.cs", "SaveSessionTemplate_Click")]
+    [InlineData("MainWindow.xaml.cs", "SavePreviewItemTemplate_Click")]
+    [InlineData("Shell/MainViewModel.cs", "SaveWorshipListAsTemplateAsync")]
+    public void SavingATemplateAsksNothing(string file, string method) => Method(file, method).Should().NotContain("Refus").And.NotContain("Licence");
 
     [Fact]
     public void TheWindowsThatAddOrSendGiveTheReason()
@@ -173,7 +181,7 @@ public sealed class LicenceSourceTests
             .And.BeGreaterThan(At("LegacyUiLauncher.CreateDefault()")).And.BeLessThan(At("WpfProfileUpgrade.TryImport("));
         code[..check].TrimEnd().Should().EndWith("if (!startup.UseDemo)\r\n        {".ReplaceLineEndings(code.Contains("\r\n") ? "\r\n" : "\n"));
         At("_ = Licence.StartAsync();").Should().BeGreaterThan(check);
-        At("FollowLicence(Services.GetRequiredService<LicenceSession>(), shell, Dispatcher);").Should().BeLessThan(At("window.Show();"));
+        At("FollowLicence(Services.GetRequiredService<LicenceSession>(), shell, Services.GetRequiredService<Captions.CaptionSession>(), Dispatcher);").Should().BeLessThan(At("window.Show();"));
         At("Licence?.Dispose();").Should().BeGreaterThan(At("void OnExit("));
         // Nobody else names the real folder or the built-in server.
         foreach (string name in new[] { "LicenceStateDirectory", "LicenceCheckOptions.BuiltIn", "HardwareRead" })

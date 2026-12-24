@@ -92,8 +92,7 @@ public partial class App : Application
         services.AddSingleton(sp => new Captions.CaptionSession(Captions.LiveSessionCaptions.ForCaptions(sp.GetRequiredService<ILiveSessionService>()),
             Captions.LiveSessionCaptions.ForCaptions(sp.GetService<IPowerPointSlideShowControl>()), Path.Combine(profileDirectory, "caption-style.json"))
         {
-            MayShow = () => sp.GetRequiredService<LicenceSession>().Gate.Allows(LicenceAction.SendOutsideOrder),
-            Refusal = () => LicenceText.Refusal(sp.GetRequiredService<LicenceSession>().Gate, LicenceAction.SendOutsideOrder),
+            MayShow = () => sp.GetRequiredService<LicenceSession>().Gate.Allows(LicenceAction.SendOutsideOrder), // (the reason: FollowLicence)
         });
         services.AddSingleton<Captions.CaptionBroadcastServer>();
         services.AddSingleton(_ => new Captions.ObsOperator(
@@ -317,7 +316,7 @@ public partial class App : Application
         if (window.DataContext is Shell.MainViewModel shell)
         {
             OperationalErrorLog.Default.ReportDuringShow = shell.ReportErrorDuringShow;
-            FollowLicence(Services.GetRequiredService<LicenceSession>(), shell, Dispatcher);
+            FollowLicence(Services.GetRequiredService<LicenceSession>(), shell, Services.GetRequiredService<Captions.CaptionSession>(), Dispatcher);
         }
         window.Show();
 
@@ -336,8 +335,10 @@ public partial class App : Application
     }
 
     /// <summary>The shell shows each answer of the licence check, which comes on any thread.</summary>
-    internal static void FollowLicence(LicenceSession licence, Shell.MainViewModel shell, Dispatcher dispatcher)
+    internal static void FollowLicence(LicenceSession licence, Shell.MainViewModel shell, Captions.CaptionSession captions, Dispatcher dispatcher)
     {
+        // A caption refused by the console's own buttons is told there and, like every refusal, at the place of the banner.
+        captions.Refusal = () => shell.RefuseOutsideSend() ? shell.LicenceRefusalText : null;
         licence.Changed += () => dispatcher.BeginInvoke(shell.ApplyLicence);
         shell.ApplyLicence(); // (an answer that came before the window)
     }

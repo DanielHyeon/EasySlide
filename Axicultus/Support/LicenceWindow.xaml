@@ -42,7 +42,7 @@
                            Visibility="{Binding HoldsLicence, Converter={StaticResource BoolToVis}}" />
                 <TextBlock Grid.Row="2" Text="{local:LicenceLabel Window_DaysLeft}" Style="{StaticResource Label}"
                            Visibility="{Binding HoldsLicence, Converter={StaticResource BoolToVis}}" />
-                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DaysLeft}" Style="{StaticResource Value}"
+                <TextBlock x:Name="DaysLeftText" Grid.Row="2" Grid.Column="1" Text="{Binding DaysLeft}" Style="{StaticResource Value}"
                            Visibility="{Binding HoldsLicence, Converter={StaticResource BoolToVis}}" />
             </Grid>
             <ItemsControl ItemsSource="{Binding Details}" Focusable="False">
@@ -63,12 +63,12 @@
                     <TextBox x:Name="Email" Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"
                              AutomationProperties.LabeledBy="{Binding ElementName=EmailLabel}" />
                     <TextBlock x:Name="PasswordLabel" Text="{local:LicenceLabel Window_Password}" Style="{StaticResource Label}" Margin="0,0,0,4" />
-                    <PasswordBox x:Name="Password" MinHeight="26" VerticalContentAlignment="Center" Margin="0,0,0,8"
+                    <PasswordBox x:Name="Password" PasswordChanged="Password_Changed" MinHeight="26" VerticalContentAlignment="Center" Margin="0,0,0,8"
                                  AutomationProperties.LabeledBy="{Binding ElementName=PasswordLabel}" />
                     <TextBlock x:Name="PcNameLabel" Text="{local:LicenceLabel Window_PcName}" Style="{StaticResource Label}" Margin="0,0,0,4" />
                     <TextBox x:Name="PcName" Text="{Binding PcName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12"
                              AutomationProperties.LabeledBy="{Binding ElementName=PcNameLabel}" />
-                    <Button x:Name="Register" Click="Register_Click" IsDefault="True" HorizontalAlignment="Left"
+                    <Button x:Name="Register" Click="Register_Click" IsDefault="True" IsEnabled="{Binding IsFilled}" HorizontalAlignment="Left"
                             Style="{StaticResource EsButton.Primary}"
                             Content="{local:LicenceLabel Window_Register}" />
                 </StackPanel>

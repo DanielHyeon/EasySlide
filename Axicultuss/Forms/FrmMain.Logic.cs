@@ -169,6 +169,7 @@ public partial class FrmMain : Form
 
     private void LoadWorshipListTemplate()
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return;
         openFileDialog1.Filter = UiText.Get(nameof(FrmMain), "TemplateFileFilter");
         openFileDialog1.Title = UiText.Get(nameof(FrmMain), "LoadSessionTemplate");
         openFileDialog1.InitialDirectory = Gf.Paths.WorshipTemplatesDir;
@@ -183,7 +184,6 @@ public partial class FrmMain : Form
 
     private void SaveWorshipListTemplate(string InFileName, string InitDirectory)
     {
-        if (!Licence.Allows(LicenceAction.EditLists)) return;
         saveFileDialog1.Filter = UiText.Get(nameof(FrmMain), "TemplateFileFilter");
         saveFileDialog1.Title = UiText.Get(nameof(FrmMain), "SaveSessionTemplate");
         saveFileDialog1.InitialDirectory = InitDirectory;
@@ -295,6 +295,7 @@ public partial class FrmMain : Form
 
     private void LoadIndividualTemplate()
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return;
         openFileDialog1.Filter = UiText.Get(nameof(FrmMain), "TemplateFileFilter");
         openFileDialog1.Title = UiText.Get(nameof(FrmMain), "LoadIndividualTemplate");
         openFileDialog1.InitialDirectory = Gf.Paths.SettingsTemplatesDir;
@@ -346,7 +347,6 @@ public partial class FrmMain : Form
 
     private void SaveIndividualTemplate(string InTitle)
     {
-        if (!Licence.Allows(LicenceAction.EditLists)) return;
         InTitle = Gf.MakeTitleValidFileName(InTitle);
         saveFileDialog1.Filter = UiText.Get(nameof(FrmMain), "TemplateFileFilter");
         saveFileDialog1.Title = UiText.Get(nameof(FrmMain), "SaveIndividualTemplate");

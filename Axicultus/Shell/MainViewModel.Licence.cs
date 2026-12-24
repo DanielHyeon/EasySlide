@@ -81,6 +81,12 @@ public partial class MainViewModel
     /// <summary>True, with the reason shown, when the service order and the list files may not be changed.</summary>
     internal bool RefuseListEdit() => RefuseByLicence(LicenceAction.EditLists);
 
+    private bool ListEditsAllowed => _licence.Gate.Allows(LicenceAction.EditLists);
+
+    // The first save of an order without a name, while edits are refused: the sentence says what works.
+    private bool RefuseTakenListName(string name)
+        => _worshipLists.ListNames().Contains(name.Trim(), StringComparer.OrdinalIgnoreCase) && Refuse(LicenceText.Get("Licence", "Refuse_Edit_NameTaken"));
+
     /// <summary><see cref="RefuseListEdit"/> for a change of the previewed item's look: only a row is of the order.</summary>
     internal bool RefusePreviewEdit() => PreviewItem is { } item && IndexOfReference(item) >= 0 && RefuseListEdit();
 
@@ -97,9 +103,10 @@ public partial class MainViewModel
         return _refusedNow;
     }
 
-    private bool RefuseByLicence(LicenceAction action)
+    private bool RefuseByLicence(LicenceAction action) => LicenceText.Refusal(_licence.Gate, action) is { } why && Refuse(why);
+
+    private bool Refuse(string why)
     {
-        if (LicenceText.Refusal(_licence.Gate, action) is not { } why) return false;
         _refusedNow = why;
         StatusText = why;
         ShowLicenceRefusal(why);

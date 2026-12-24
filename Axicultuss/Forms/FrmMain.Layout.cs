@@ -245,18 +245,16 @@ public partial class FrmMain : Form
     {
         if (AllowFormat)
         {
-            Ind_checkBox.Enabled = true;
             Gf.PreviewItem.UseDefaultFormat = !BoxChecked;
         }
         else
         {
-            Ind_checkBox.Enabled = false;
             Gf.PreviewItem.UseDefaultFormat = Gf.PreviewItem.Type != "P";
         }
         Ind_checkBox.Checked = BoxChecked;
-        // Not from Ind_checkBox.Enabled, which is false in a panel that is off: they would stay off when it comes back.
-        foreach (Control part in new Control[] { IndgroupBox1, IndgroupBox2, IndgroupBox3, IndgroupBox4, panelIndTemplate })
-            part.Enabled = BoxChecked && AllowFormat;
+        _itemTakesFormat = AllowFormat;
+        _itemHasFormat = BoxChecked && AllowFormat;
+        EnableItemFormatParts();
     }
 
     /// <summary>

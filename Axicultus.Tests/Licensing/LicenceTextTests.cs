@@ -67,6 +67,24 @@ public sealed class LicenceTextTests
         LicenceText.State(Gate(LicenceCheckKind.Valid, r => r with { DaysLeft = 20 })).Should().Contain("20");
     });
 
+    // A gate that is locked may still carry a number.
+    [Fact]
+    public void TheDaysLeftAreANumberOnlyWhereDaysCount()
+    {
+        foreach (var kind in Enum.GetValues<LicenceCheckKind>())
+            LicenceText.DaysLeft(Gate(kind, r => r with { DaysLeft = 5 })).Should()
+                .Be(kind is LicenceCheckKind.Valid or LicenceCheckKind.Warning or LicenceCheckKind.Grace ? "5" : "", kind.ToString());
+        LicenceText.DaysLeft(LicenceGate.Off).Should().BeEmpty();
+        LicenceText.DaysLeft(LicenceGate.Checking).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ASaveUnderATakenNameSaysWhatWorks() => InBothLanguages(() =>
+    {
+        IsFound(Text("Refuse_Edit_NameTaken"));
+        Text("Refuse_Edit_NameTaken").Should().Contain(CultureInfo.CurrentUICulture.Name == "en" ? "a name that is not used yet" : "아직 쓰지 않은 이름");
+    });
+
     // "Connect to the internet" helps only when the server gave no answer.
     [Theory]
     [InlineData(LicenceCheckKind.Warning)]

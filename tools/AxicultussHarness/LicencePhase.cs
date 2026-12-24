@@ -74,8 +74,9 @@ internal static partial class Program
                 await Settle(300);
                 Ok(BannerText() == LicenceText.Banner(gate) && BannerText() != "" == banner, $"{gate.Kind}: the banner is '{BannerText()}'");
                 Ok(gate.DaysLeft == 0 || !banner || BannerText().Contains(gate.DaysLeft.ToString()), $"{gate.Kind}: the banner has the days left ({gate.DaysLeft})");
-                bool Panels() => Field<Control>(form, "DefPanel")!.Enabled == edits && Field<Control>(form, "IndPanel")!.Enabled == edits;
-                Ok(Panels(), $"{gate.Kind}: the format panels are {(edits ? "on" : "off")}");
+                bool Panels() => Field<Control>(form, "DefgroupBox1")!.Enabled == edits && Field<ToolStripItem>(form, "Def_LoadTemplate")!.Enabled == edits
+                    && Field<ToolStripItem>(form, "Def_SaveTemplate")!.Enabled && (edits || !Field<Control>(form, "IndgroupBox1")!.Enabled);
+                Ok(Panels(), $"{gate.Kind}: the format panels are {(edits ? "on" : "off")}, the save of a template is on");
                 Call(form, "ApplyPraisebookMode");
                 Call(form, "ApplyWorshipMode");
                 await Settle(300);
@@ -103,7 +104,7 @@ internal static partial class Program
                     ("list cleared", () => Call(form, "CMenuWorship_Clear_Click", form, EventArgs.Empty)),
                     ("the media settings (A2)", () => Call(form, "Main_Media_Click", form, EventArgs.Empty)),
                     ("a media row edited (A3)", () => Call(form, "Edit_Item", @"MC:\none\none.mp4")),
-                    ("a template saved", () => Call(form, "SaveIndividualTemplate", "none")),
+                    ("a template applied", () => Call(form, "LoadIndividualTemplate")),
                 })
                 {
                     form.ApplyLicence(); // (takes the refusal before off the banner)

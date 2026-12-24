@@ -10,8 +10,9 @@ using Xunit;
 
 namespace Axicultus.Wpf.Tests.Settings;
 
-// The user's Documents, %APPDATA% and %LOCALAPPDATA% are folders of this test run for every test: the app reads its
-// profile and its lists there, makes folders and imports the old lists it finds.
+// Whatever asks UserFolders for the user's Documents, %APPDATA% or %LOCALAPPDATA% gets a folder of this test run, in every
+// test: the app reads its profile and its lists there, makes folders and imports the old lists it finds.
+// Not so in Axicultus.Captions: KiwiModel and SingingModels ask Windows for %LOCALAPPDATA% themselves.
 internal static class TestUserFolders
 {
     internal static readonly string Root = Path.Combine(Path.GetTempPath(), $"AxicultusTestUser-{Environment.ProcessId}");
