@@ -12,6 +12,7 @@ using System.Xml.Linq;
 using Axicultus.Module;
 using Axicultus.Wpf.Data;
 using Axicultus.Wpf.Localization;
+using Axicultus.Wpf.Settings;
 using OfficeLib;
 
 namespace Axicultus.Wpf.Library;
@@ -430,7 +431,7 @@ public sealed class ImportExportService(
     public string GetDefaultExportPath(string workingFolder, DateOnly date, ExportFormat format)
     {
         var root = string.IsNullOrWhiteSpace(workingFolder)
-            ? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+            ? UserFolders.Get(Environment.SpecialFolder.MyDocuments)
             : Path.Combine(Path.GetFullPath(workingFolder), "Documents");
         var extension = format switch
         {

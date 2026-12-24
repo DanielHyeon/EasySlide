@@ -149,6 +149,14 @@ public sealed class CaptionSession : ObservableObject, IDisposable
         live.Changed += OnLiveChanged;
     }
 
+    /// <summary>
+    /// May a caption be shown now (the app's licence)? Asked each time one is put on air: when the answer is no, nothing
+    /// at all changes. Hiding is never asked about. Always yes unless the app sets it.
+    /// </summary>
+    public Func<bool> MayShow { get; set; } = static () => true;
+    /// <summary>Why not, in a sentence for the operator; the console shows it. Set together with <see cref="MayShow"/>.</summary>
+    public Func<string?> Refusal { get; set; } = static () => null;
+
     public CaptionDeck? Deck { get; private set; }
     public Dictionary<int, string> Overrides { get; } = [];
     public List<CaptionTake> History { get; } = [];
@@ -457,6 +465,7 @@ public sealed class CaptionSession : ObservableObject, IDisposable
     /// </summary>
     public void Publish(string text, bool show = true)
     {
+        if (show && !MayShow()) return;
         Mirroring = false;
         OnPropertyChanged(nameof(Mirroring));
         StopFollowing();
@@ -475,6 +484,7 @@ public sealed class CaptionSession : ObservableObject, IDisposable
 
     public void SetVisible(bool visible)
     {
+        if (visible && !MayShow()) return;
         _visible = visible;
         Emit();
     }

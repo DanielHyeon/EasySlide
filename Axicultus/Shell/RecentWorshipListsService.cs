@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using Axicultus.Wpf.Settings;
 
 namespace Axicultus.Wpf.Shell;
 
@@ -42,7 +43,7 @@ public sealed class RecentWorshipListsService : IRecentWorshipLists
         _items = Load();
     }
 
-    private static string DefaultFilePath() => Path.Combine(ProductStorage.WpfProfileDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)),
+    private static string DefaultFilePath() => Path.Combine(ProductStorage.WpfProfileDirectory(UserFolders.Get(Environment.SpecialFolder.ApplicationData)),
         "recent-worshiplists.json");
 
     public void Record(string name)

@@ -27,6 +27,7 @@ using System.Resources;
 using System.Collections;
 using System.Drawing.Imaging;
 using System.ComponentModel.Design;
+using Axicultus.Licensing;
 
 #if SQLite
 using DbConnection = System.Data.SQLite.SQLiteConnection;
@@ -129,6 +130,7 @@ public partial class FrmMain : Form
         // A status bar shown only for the error notice is hidden first: the splitter distances
         // saved below depend on it, and they must be those of the layout the operator chose.
         HideStatusStripShownForNotice();
+        HideLicenceBanner(); // (for the same reason)
         SaveLiveViewState(); // (also when closed minimized)
         switch (base.WindowState)
         {
@@ -167,11 +169,13 @@ public partial class FrmMain : Form
 
     private void LoadWorshipListTemplate()
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return;
         openFileDialog1.Filter = UiText.Get(nameof(FrmMain), "TemplateFileFilter");
         openFileDialog1.Title = UiText.Get(nameof(FrmMain), "LoadSessionTemplate");
         openFileDialog1.InitialDirectory = Gf.Paths.WorshipTemplatesDir;
         if (openFileDialog1.ShowDialog() == DialogResult.OK)
         {
+            if (!Licence.Allows(LicenceAction.EditLists)) return; // (the start check may have ended while the dialog was open)
             string fileName = openFileDialog1.FileName;
             if (LoadWorshipList(1, fileName).Length == 0) return;
             SetMainDefaultBackScreen();
@@ -191,6 +195,7 @@ public partial class FrmMain : Form
         if (saveFileDialog1.ShowDialog() == DialogResult.OK)
         {
             string fileName = saveFileDialog1.FileName;
+            if (!Licence.AllowsTemplateFile(fileName)) return;
             try
             {
                 gfFileHelpers.SaveIndexFile(fileName, WorshipListItems, UsageMode.Worship, SaveAllItems: false, "", "");
@@ -292,6 +297,7 @@ public partial class FrmMain : Form
 
     private void LoadIndividualTemplate()
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return;
         openFileDialog1.Filter = UiText.Get(nameof(FrmMain), "TemplateFileFilter");
         openFileDialog1.Title = UiText.Get(nameof(FrmMain), "LoadIndividualTemplate");
         openFileDialog1.InitialDirectory = Gf.Paths.SettingsTemplatesDir;
@@ -299,6 +305,7 @@ public partial class FrmMain : Form
         {
             return;
         }
+        if (!Licence.Allows(LicenceAction.EditLists)) return; // (as in LoadWorshipListTemplate)
         string fileName = openFileDialog1.FileName;
         string templateFormat = LoadWorshipList(2, fileName);
         Gf.PreviewItem.Format.FormatString = templateFormat;
@@ -354,6 +361,7 @@ public partial class FrmMain : Form
         if (saveFileDialog1.ShowDialog() == DialogResult.OK)
         {
             string fileName = saveFileDialog1.FileName;
+            if (!Licence.AllowsTemplateFile(fileName)) return;
             try
             {
                 gfFileHelpers.SaveIndexFile(fileName, WorshipListItems, UsageMode.Worship, SaveAllItems: false, Gf.PreviewItem.Format.FormatString, "");
@@ -2568,8 +2576,8 @@ public partial class FrmMain : Form
         {
             backgroundImageMode = 0;
         }
-        ApplyBackground(BackgroundImagename[ImageTag], InMode, backgroundImageMode);
-        UpdateBackgroundImageButtons(InMode, backgroundImageMode);
+        if (ApplyBackground(BackgroundImagename[ImageTag], InMode, backgroundImageMode))
+            UpdateBackgroundImageButtons(InMode, backgroundImageMode);
     }
 
     private void ApplyBackground(string InImageFileName)
@@ -2577,8 +2585,10 @@ public partial class FrmMain : Form
         ApplyBackground(InImageFileName, 2, -1);
     }
 
-    private void ApplyBackground(string InImageFileName, int InMode, int BackgroundImageMode)
+    // False when the licence refuses it. Asked only where a list is written: the default background or a row of the order.
+    private bool ApplyBackground(string InImageFileName, int InMode, int BackgroundImageMode)
     {
+        if ((InMode == 0 || Gf.PreviewItem.Source == ItemSource.WorshipList) && !Licence.Allows(LicenceAction.EditLists)) return false;
         if (InMode == 0)
         {
             Gf.ListFormat.BackgroundPicture = InImageFileName;
@@ -2726,6 +2736,7 @@ public partial class FrmMain : Form
         {
             Gf.SaveFormatStringToDatabase(Gf.PreviewItem.ItemID, Gf.PreviewItem.Format.FormatString);
         }
+        return true;
     }
 
     private void RefreshGalleryBackgroundOnOutput(ItemSource source, int row, string itemKey, string path, int mode, string format)
@@ -2838,8 +2849,10 @@ public partial class FrmMain : Form
         return false;
     }
 
-    internal void CopyPreviewToOutput()
+    /// <summary>With a show running this sends the item: false when the licence refuses that, and nothing has changed.</summary>
+    internal bool CopyPreviewToOutput()
     {
+        if (Gf.Show.Running && !MaySendPreview()) return false;
         Gf.OutputItem.InMainItemText = Gf.PreviewItem.InMainItemText;
         Gf.OutputItem.InSubItemItem1Text = Gf.PreviewItem.InSubItemItem1Text;
         Gf.OutputItem.Source = Gf.PreviewItem.Source;
@@ -2872,6 +2885,7 @@ public partial class FrmMain : Form
             RemoteControlLiveShow(LiveShowAction.Remote_SongChanged);
         }
         FocusOutputArea();
+        return true;
     }
 
     private void ShowSong(SongSettings InItem)

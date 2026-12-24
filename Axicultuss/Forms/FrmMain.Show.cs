@@ -28,6 +28,7 @@ using System.Collections.Generic;
 using System.Drawing.Imaging;
 
 using System.ComponentModel.Design;
+using Axicultus.Licensing;
 
 
 
@@ -128,10 +129,7 @@ public partial class FrmMain
     // Sends and moves on: one item per press (SendRepeatGuard).
     private void btnToOutputMoveNext_Click(object sender, EventArgs e) => _nextGuard.Run(() =>
     {
-        if (Gf.PreviewItem.ItemID != "")
-        {
-            CopyPreviewToOutput();
-        }
+        if (Gf.PreviewItem.ItemID != "" && !CopyPreviewToOutput()) return false;
         MoveOnAfterSend();
         FocusOutputArea();
         return true;
@@ -1096,13 +1094,18 @@ public partial class FrmMain
     {
         if (Gf.PreviewItem.ItemID != "")
         {
+            if (!MaySendPreview()) return false; // before the copy: with no show running that is no send of its own
             CopyPreviewToOutput();
         }
+        else if (!Gf.Show.Running && !MayStartShow()) return false; // the item on the output would go live
         MoveOnAfterSend();
         FocusOutputArea();
         GoLive(InStatus: true);
         return true;
     });
+
+    /// <summary>Whether the preview item may be sent; a refusal is told to the operator.</summary>
+    private bool MaySendPreview() => Licence.AllowsSending(Gf.PreviewItem.Source, Gf.PreviewItem.CurItemNo);
 
     private void PreviewItemToLive()
     {
@@ -1113,15 +1116,26 @@ public partial class FrmMain
                 CopyPreviewToOutput();
             }
         }
-        else if (Gf.PreviewItem.ItemID != "")
+        else if (Gf.PreviewItem.ItemID != "" && MaySendPreview())
         {
             CopyPreviewToOutput();
             GoLive(InStatus: true);
         }
     }
 
+    // The item the show starts with: the one on the output, or with none there the first row of the order.
+    private bool MayStartShow() => Gf.OutputItem.ItemID == ""
+        ? Licence.Allows(LicenceAction.SendOrderItem)
+        : Licence.AllowsSending(Gf.OutputItem.Source, Gf.OutputItem.CurItemNo);
+
     private void GoLive(bool InStatus)
     {
+        if (InStatus && !Gf.Show.Running && !MayStartShow())
+        {
+            Menu_StartShow.Checked = false;
+            cbGoLive.Checked = false; // (the click has put it in)
+            return;
+        }
         cbGoLive.Checked = InStatus;
         Menu_StartShow.Checked = InStatus;
         if (InStatus)

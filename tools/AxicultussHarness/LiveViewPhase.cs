@@ -31,6 +31,16 @@ internal static partial class Program
         try
         {
             await A077SlidesRowOn(form); // a077: off at first; on for the a066 and a076 checks
+            // The operator's split can leave the large live picture no height: it cannot be drawn then. (After the slides row:
+            // its refit moves the split.)
+            var picture = Field<Control>(form, "OutputScreen")!;
+            if (picture.Height < 100)
+            {
+                var sizeAtStart = picture.Size;
+                outputSplit.SplitterDistance = outputSplit.Height / 2;
+                await Settle(500);
+                Log("LIVEVIEW", $"NOTE the copy's live list of {splitAtStart} px leaves the live picture {sizeAtStart}: {outputSplit.SplitterDistance} px for this phase, the picture {picture.Size}");
+            }
             await LiveViewChecks(form);
             await A079Columns(form);
             await A079LivePicture(form);

@@ -28,6 +28,7 @@ using System.Collections.Generic;
 using System.Drawing.Imaging;
 
 using System.ComponentModel.Design;
+using Axicultus.Licensing;
 
 
 
@@ -145,6 +146,7 @@ public partial class FrmMain
 
     private bool AddFromHolyBible(int AddToLocation)
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return false;
         if (BibleText.Text == "" || BibleText.SelectionLength < 1)
         {
             return false;
@@ -481,10 +483,12 @@ public partial class FrmMain
 
     private void CMenuBible_AddShow_Click(object sender, EventArgs e)
     {
+        if (!Licence.Allows(LicenceAction.EditLists)) return;
         if (HB_StartBuildStringProcess() && AddToWorshipList())
         {
             int selectedIndex = Gf.GetSelectedIndex(WorshipListItems);
             WorshipListItems.EnsureVisible(selectedIndex);
+            if (!MaySendPreview()) return; // added, not sent: the next show starts where it would have
             Gf.Show.StartPresAt = selectedIndex + 1;
             PreviewItemToLive();
         }

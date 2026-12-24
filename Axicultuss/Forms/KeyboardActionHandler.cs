@@ -238,8 +238,8 @@ public class KeyboardActionHandler(FrmMain form)
             case Keys.F7 when Gf.Shortcuts.GlobalF7:
                 if (Gf.PreviewItem.ItemID != "")
                 {
-                    _form.CopyPreviewToOutput();
-                    _form.BeginInvoke(new Action(() => { _form.LiveBlack(Gf.Show.Black = false); }));
+                    if (_form.CopyPreviewToOutput()) // (nothing sent: the black screen stays)
+                        _form.BeginInvoke(new Action(() => { _form.LiveBlack(Gf.Show.Black = false); }));
                 }
                 break;
             case Keys.F8 when Gf.Shortcuts.GlobalF8:

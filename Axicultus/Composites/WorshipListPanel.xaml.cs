@@ -146,6 +146,7 @@ public partial class WorshipListPanel : UserControl
             return;
         }
 
+        if (viewModel.RefuseListEdit()) return;
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Title = UiText.Get("WorshipListPanel", "AddExternalFileTitle"),
@@ -337,7 +338,7 @@ public partial class WorshipListPanel : UserControl
 
     private void CMenuWorship_Clear_Click(object sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel vm) return;
+        if (DataContext is not MainViewModel vm || vm.RefuseListEdit()) return;
         var owner = Window.GetWindow(this);
         if (vm.Queue.Count == 0 || string.IsNullOrWhiteSpace(vm.CurrentWorshipListName))
         {

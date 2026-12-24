@@ -376,6 +376,9 @@ public sealed partial class PowerPointLibraryViewModel : ObservableObject
         AddFiles(new[] { SelectedFile });
     }
 
+    /// <summary>True, with the reason shown, when the service order may not be changed (the licence).</summary>
+    internal Func<bool>? RefuseAdd { get; set; }
+
     /// <summary>FrmMain PowerpointList multi-select add: 선택된 모든 PPT 파일을 현재 순서대로 예배 순서에 추가한다.</summary>
     public int AddFiles(IEnumerable<PowerPointFileItem> files)
     {
@@ -387,6 +390,7 @@ public sealed partial class PowerPointLibraryViewModel : ObservableObject
             return 0;
         }
 
+        if (RefuseAdd?.Invoke() == true) return 0;
         foreach (var file in selection)
         {
             _addToQueue(file.FilePath);

@@ -186,6 +186,7 @@ internal static partial class Program
         ["editeddeck"] = EditedDeckPhase,
         ["slidesahead"] = SlidesAheadPhase,
         ["onair"] = OnAirPhase,
+        ["licence"] = LicencePhase, // (last: it ends with a change that the closing app saves)
         ["onairkill"] = OnAirKillPhase, // (alone: it ends this process)
     };
 
@@ -209,6 +210,13 @@ internal static partial class Program
             return 2;
         }
         _work = Path.GetFullPath(work);
+        // The licence folder of the real PC is never this run's (a114).
+        if (LicenceFolderOf(profile, args.Length > 5 ? args[5] : null) is not { } licenceFolder)
+        {
+            Log("ABORT", "the licence folder is not in the isolated copy");
+            return 2;
+        }
+        _licenceFolder = licenceFolder;
 
         var unknown = phases.Where(phase => !PhaseRuns.ContainsKey(phase)).ToList();
         if (unknown.Count > 0)
@@ -236,6 +244,8 @@ internal static partial class Program
             e.Handled = true;
         };
 
+        // As the app's start does it, with the check off: no server, no hardware, no file.
+        App.Licence = new Axicultus.Licensing.LicenceSession(null, _licenceFolder, () => throw new InvalidOperationException("the harness reads no hardware"));
         var services = new ServiceCollection();
         App.ConfigureServices(services,
             new SettingsServiceOptions(Path.Combine(profile, "settings.json"), Path.Combine(profile, "Backups"), work),
@@ -344,6 +354,7 @@ internal static partial class Program
         _main.Show();
         Keep.Add(_main);
         _vm = (MainViewModel)_main.DataContext;
+        App.FollowLicence(_sp.GetRequiredService<Axicultus.Licensing.LicenceSession>(), _vm, _app.Dispatcher);
 
         var watchdog = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(250) };
         watchdog.Tick += (_, _) => Watchdog();
@@ -358,6 +369,8 @@ internal static partial class Program
         // The caption tab strip is there from the app's start (no menu), over the output column, the live tab shown.
         Log("STARTUP", $"{(_main.CaptionTab is { Strip.IsVisible: true, IsVisible: false } ? "PASS" : "FAIL")} the caption tab strip is over the output (live) column, " +
             $"the live tab shown (worship list \"{_vm.CurrentWorshipListName}\")");
+
+        Log("STARTUP", $"{(!_main.LicenceBanner.IsVisible && !Path.Exists(_licenceFolder) ? "PASS" : "FAIL")} the licence check is off: no banner, no licence folder");
 
         foreach (var phase in phases)
         {
@@ -374,6 +387,7 @@ internal static partial class Program
             await Idle(4000);
         }
         if (phases.Contains("onair")) AfterOnAirClose();
+        if (phases.Contains("licence")) AfterLicenceClose();
     }
 
     private static void Summary(string where)

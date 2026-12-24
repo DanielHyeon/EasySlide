@@ -3,6 +3,8 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Axicultus.Interop;
+using Axicultus.Licensing;
 using Axicultus.Util;
 using Axicultus.Localization;
 
@@ -16,6 +18,16 @@ static class Program
 
     /// <summary>Sets the default font of every window; before the first window is made (the splash screen included).</summary>
     internal static void ApplyUiFont() => Application.SetDefaultFont(new System.Drawing.Font(UiFontName, UiFontSize));
+
+    /// <summary>
+    /// The licence of this run (a114): the check starts at once, beside the splash screen, and never holds the start up.
+    /// The harness starts its own sessions here too.
+    /// </summary>
+    internal static void StartLicence(LicenceSession session)
+    {
+        FrmMain.LicenceSession = session;
+        _ = session.StartAsync(); // (never fails)
+    }
 
     // The main window, for the unhandled-exception notice (null until it is created).
     private static FrmMain mainForm;
@@ -86,6 +98,9 @@ static class Program
                 Application.SetHighDpiMode(HighDpiMode.SystemAware);
                 Application.SetCompatibleTextRenderingDefault(false);
                 ApplyUiFont();
+                StartLicence(new LicenceSession(LicenceCheckOptions.BuiltIn,
+                    ProductStorage.LicenceStateDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)),
+                    HardwareRead.All));
                 var task1 = Task.Run(() =>
                 {
                     FrmSplashScreen.ShowSplash();

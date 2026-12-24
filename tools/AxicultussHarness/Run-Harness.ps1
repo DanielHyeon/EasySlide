@@ -67,6 +67,8 @@ function Add-Check([string]$Path, [bool]$Content, [string]$Why) {
 }
 Add-Check $realProfile $true 'real profile'
 Add-Check $wpfProfile $true 'WPF app profile'
+# (both apps' licence state, a114: a run must not make the folder either)
+Add-Check (Join-Path (Get-KnownFolder 'LocalApplicationData') 'AxicultusLicence') $true 'licence state'
 Add-Check (Join-Path $realRoot 'Admin') $true 'real data: settings, database, worship lists'
 foreach ($n in Get-DataFolderNames) { Add-Check (Join-Path $realRoot $n) $false 'real data folder' }
 Add-Check $realRoot $false 'real root (program and data)'

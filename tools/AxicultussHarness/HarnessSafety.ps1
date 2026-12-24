@@ -25,7 +25,7 @@ function Get-RealProfile { Get-NormalPath (Join-Path (Get-KnownFolder 'Applicati
 function Get-ProtectedFolders([string[]]$Extra = @()) {
     $roaming = Get-KnownFolder 'ApplicationData'; $local = Get-KnownFolder 'LocalApplicationData'
     # (%LOCALAPPDATA%\Axicultus: the WPF app's error log and the singing, Kiwi and engine models, a072)
-    @("$roaming\Axicultuss", "$roaming\Axicultus", "$local\Axicultuss", "$local\Axicultus", 'C:\Axicultuss', 'C:\Axicultus', 'C:\EasiSlides', 'D:\예배자료', 'D:\OneDrive - 산소망교회') + $Extra |
+    @("$roaming\Axicultuss", "$roaming\Axicultus", "$local\Axicultuss", "$local\Axicultus", "$local\AxicultusLicence", 'C:\Axicultuss', 'C:\Axicultus', 'C:\EasiSlides', 'D:\예배자료', 'D:\OneDrive - 산소망교회') + $Extra |
         Where-Object { $_ } | ForEach-Object { Get-NormalPath $_ } | Select-Object -Unique
 }
 

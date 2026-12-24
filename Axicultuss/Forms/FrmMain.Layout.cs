@@ -245,20 +245,16 @@ public partial class FrmMain : Form
     {
         if (AllowFormat)
         {
-            Ind_checkBox.Enabled = true;
             Gf.PreviewItem.UseDefaultFormat = !BoxChecked;
         }
         else
         {
-            Ind_checkBox.Enabled = false;
             Gf.PreviewItem.UseDefaultFormat = Gf.PreviewItem.Type != "P";
         }
         Ind_checkBox.Checked = BoxChecked;
-        IndgroupBox1.Enabled = BoxChecked && Ind_checkBox.Enabled;
-        IndgroupBox2.Enabled = IndgroupBox1.Enabled;
-        IndgroupBox3.Enabled = IndgroupBox1.Enabled;
-        IndgroupBox4.Enabled = IndgroupBox1.Enabled;
-        panelIndTemplate.Enabled = IndgroupBox1.Enabled;
+        _itemTakesFormat = AllowFormat;
+        _itemHasFormat = BoxChecked && AllowFormat;
+        EnableItemFormatParts();
     }
 
     /// <summary>
@@ -383,8 +379,7 @@ public partial class FrmMain : Form
         MediaList.Enabled = EnableWorshipMode;
         panelExternalFiles1.Enabled = EnableWorshipMode;
         flowLayoutPreviewPowerPoint.Enabled = EnableWorshipMode;
-        DefPanel.Enabled = EnableWorshipMode;
-        IndPanel.Enabled = EnableWorshipMode;
+        EnableFormatPanels(EnableWorshipMode);
         btnToOutput.Enabled = EnableWorshipMode;
         btnToLive.Enabled = EnableWorshipMode;
         btnToOutputMoveNext.Enabled = EnableWorshipMode;

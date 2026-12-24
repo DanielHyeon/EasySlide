@@ -14105,7 +14105,8 @@ public partial class MainViewModelTests
         bool seedSampleQueue = true,
         ISearchUsageService? searchUsageService = null,
         WorshipSessionNotesService? sessionNotes = null,
-        BibleViewModel? bible = null)
+        BibleViewModel? bible = null,
+        Axicultus.Licensing.LicenceSession? licence = null)
     {
         output ??= new OutputWindowService();
         var session = liveSession ?? new LiveSessionService();
@@ -14144,7 +14145,8 @@ public partial class MainViewModelTests
             worshipItemEditLauncher,
             powerPointSlideShow,
             referenceAlertDelayScheduler ?? ((_, _) => NoopDisposable.Instance),
-            sessionNotes ?? new WorshipSessionNotesService(Path.Combine(Path.GetTempPath(), $"Axicultus_Notes_{Guid.NewGuid():N}")));
+            sessionNotes ?? new WorshipSessionNotesService(Path.Combine(Path.GetTempPath(), $"Axicultus_Notes_{Guid.NewGuid():N}")),
+            licence);
 
         // 운영 기본 큐는 비어 있다(더미 시드 제거). 대부분의 테스트는 Queue[0] 등 채워진 큐를 가정하므로
         // CreateSut 가 기본으로 샘플 3항목을 시드해 기존 테스트를 보존한다. 빈 큐가 필요하면 seedSampleQueue:false.
@@ -14353,8 +14355,12 @@ public partial class MainViewModelTests
     {
         private readonly Dictionary<string, IReadOnlyList<LiveQueueItem>> _store = new();
 
+        /// <summary>The saves and the questions for the names, in their order.</summary>
+        public List<string> Calls { get; } = [];
+
         public Task SaveAsync(string name, IReadOnlyList<LiveQueueItem> items, CancellationToken cancellationToken = default)
         {
+            Calls.Add("save");
             _store[name] = items.ToArray();
             return Task.CompletedTask;
         }
@@ -14364,7 +14370,11 @@ public partial class MainViewModelTests
                 ? items
                 : (IReadOnlyList<LiveQueueItem>)Array.Empty<LiveQueueItem>());
 
-        public IReadOnlyList<string> ListNames() => _store.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToArray();
+        public IReadOnlyList<string> ListNames()
+        {
+            Calls.Add("names");
+            return _store.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToArray();
+        }
 
         public void MoveToTrash(string name) => _store.Remove(name);
 

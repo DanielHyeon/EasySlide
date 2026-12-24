@@ -93,6 +93,7 @@
   <data name="Tools_CheckWorshipList_Tip" xml:space="preserve"><value>라이브 송출 전 깨진 PowerPoint·미디어 파일이 없는지 점검합니다.</value></data>
   <data name="Help_Contents" xml:space="preserve"><value>목차</value></data>
   <data name="Help_Web" xml:space="preserve"><value>웹 도움말</value></data>
+  <data name="Help_Licence" xml:space="preserve"><value>사용권(&amp;L)...</value></data>
   <data name="Help_Register" xml:space="preserve"><value>{0} 사용 등록</value></data>
   <data name="Help_About" xml:space="preserve"><value>{0} 정보</value></data>
   <data name="Help_Guide" xml:space="preserve"><value>앱 사용 안내</value></data>

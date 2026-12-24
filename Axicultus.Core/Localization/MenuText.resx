@@ -97,6 +97,7 @@
   <data name="Tools_CheckWorshipList_Tip" xml:space="preserve"><value>Checks before going live that no PowerPoint or media file is broken.</value></data>
   <data name="Help_Contents" xml:space="preserve"><value>Contents</value></data>
   <data name="Help_Web" xml:space="preserve"><value>Help on the Web</value></data>
+  <data name="Help_Licence" xml:space="preserve"><value>&amp;Licence...</value></data>
   <data name="Help_Register" xml:space="preserve"><value>Register Use of {0}</value></data>
   <data name="Help_About" xml:space="preserve"><value>About {0}</value></data>
   <data name="Help_Guide" xml:space="preserve"><value>App Guide</value></data>

@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
+using Axicultus.Wpf.Settings;
 
 namespace Axicultus.Wpf.Support;
 
@@ -11,7 +12,7 @@ internal sealed class OperationalErrorLog(string directory)
 {
     // Settable so the harness driver can keep its runs' logs out of the real folder (a072).
     internal static OperationalErrorLog Default { get; set; } = new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Axicultus", "Logs"));
+        UserFolders.Get(Environment.SpecialFolder.LocalApplicationData), "Axicultus", "Logs"));
 
     private readonly Lock _gate = new();
 

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Licence texts of both apps (LicenceText): English, the neutral culture. Licence.ko.resx holds the Korean ones; both
+  files have the same keys. {0} is a number of days in Banner_ and State_ (and {1} there the reason), else what the
+  sentence names. Keys that end in _<kind> or _<code> are made in LicenceText.
+-->
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Banner_Warning" xml:space="preserve"><value>The licence ends soon. Days left: {0}. Connect to the internet and start the program again.</value></data>
+  <data name="Banner_Warning_Online" xml:space="preserve"><value>The licence ends soon. Days left: {0}. Check the subscription on the website.</value></data>
+  <data name="Banner_Warning_Reason" xml:space="preserve"><value>The licence ends soon. Days left: {0}. {1}</value></data>
+  <data name="Banner_Grace" xml:space="preserve"><value>The licence has ended. Grace period, days left: {0}. Connect to the internet and start the program again. Until then the service order can be sent but not changed.</value></data>
+  <data name="Banner_Grace_Online" xml:space="preserve"><value>The licence has ended. Grace period, days left: {0}. The service order can be sent but not changed.</value></data>
+  <data name="Banner_Grace_Reason" xml:space="preserve"><value>The licence has ended. Grace period, days left: {0}. The service order can be sent but not changed. {1}</value></data>
+  <data name="Banner_Grace_Clock" xml:space="preserve"><value>The clock of this PC is behind the server's time. Set the date and the time right, then start the program again with the internet connected. Until then the grace period applies, days left: {0}. The service order can be sent but not changed.</value></data>
+  <data name="Banner_Locked" xml:space="preserve"><value>The licence has ended and this PC is locked. Connect to the internet and start again, or sign in.</value></data>
+  <data name="Banner_Locked_Online" xml:space="preserve"><value>The licence has ended and this PC is locked. Check the subscription on the website, or sign in.</value></data>
+  <data name="Banner_Locked_Reason" xml:space="preserve"><value>The licence has ended and this PC is locked. {1}</value></data>
+  <data name="Banner_Locked_Clock" xml:space="preserve"><value>The clock of this PC is behind the server's time, so this PC is locked. Set the date and the time right, then start the program again with the internet connected.</value></data>
+  <data name="Banner_NotRegistered" xml:space="preserve"><value>This PC is not registered. Sign in and register it to send.</value></data>
+  <data name="Banner_NotThisPc" xml:space="preserve"><value>The licence kept on this PC belongs to another PC. Sign in and register this PC.</value></data>
+  <data name="Banner_HardwareUnreadable" xml:space="preserve"><value>The hardware of this PC could not be read, so the licence cannot be checked. Sending is off.</value></data>
+  <data name="Banner_SignIn" xml:space="preserve"><value>Sign in...</value></data>
+  <data name="Banner_Details" xml:space="preserve"><value>Licence...</value></data>
+  <data name="State_Off" xml:space="preserve"><value>The licence check is not in use in this version.</value></data>
+  <data name="State_Checking" xml:space="preserve"><value>Checking the licence...</value></data>
+  <data name="State_Valid" xml:space="preserve"><value>The licence is valid. Days left: {0}.</value></data>
+  <data name="State_Warning" xml:space="preserve"><value>The licence ends soon. Days left: {0}.</value></data>
+  <data name="State_Grace" xml:space="preserve"><value>The licence has ended. Grace period, days left: {0}.</value></data>
+  <data name="State_Locked" xml:space="preserve"><value>The licence has ended and this PC is locked.</value></data>
+  <data name="Refuse_Send_Checking" xml:space="preserve"><value>The licence is still being checked. Try again in a moment.</value></data>
+  <data name="Refuse_Send_Locked" xml:space="preserve"><value>This PC is locked: the licence has ended. Connect to the internet and start the program again, or sign in from the licence window.</value></data>
+  <data name="Refuse_Locked_Reason" xml:space="preserve"><value>This PC is locked. {0} The licence is checked again when the program starts.</value></data>
+  <data name="Refuse_Locked_Clock" xml:space="preserve"><value>This PC is locked because its clock is behind the server's time. Set the date and the time right, then start the program again with the internet connected.</value></data>
+  <data name="Refuse_Send_NotRegistered" xml:space="preserve"><value>This PC is not registered. Sign in from the licence window to send.</value></data>
+  <data name="Refuse_Send_NotThisPc" xml:space="preserve"><value>The licence on this PC belongs to another PC. Register this PC in the licence window to send.</value></data>
+  <data name="Refuse_Send_HardwareUnreadable" xml:space="preserve"><value>The hardware of this PC could not be read. Sending is off.</value></data>
+  <data name="Refuse_Outside_Grace" xml:space="preserve"><value>Grace period: only items of the open service order can be sent.</value></data>
+  <data name="Refuse_Edit_Grace" xml:space="preserve"><value>Grace period: the service order and the list files cannot be changed.</value></data>
+  <data name="Refuse_Edit_Locked" xml:space="preserve"><value>This PC is locked: the service order and the list files cannot be changed.</value></data>
+  <data name="Refuse_Edit_NameTaken" xml:space="preserve"><value>A list with this name already exists and cannot be replaced now. Save the service order under a name that is not used yet.</value></data>
+  <data name="Window_Title" xml:space="preserve"><value>Licence</value></data>
+  <data name="Window_State" xml:space="preserve"><value>State</value></data>
+  <data name="Window_Plan" xml:space="preserve"><value>Plan</value></data>
+  <data name="Window_DaysLeft" xml:space="preserve"><value>Days left</value></data>
+  <data name="Window_SignInHeading" xml:space="preserve"><value>Sign in and register this PC</value></data>
+  <data name="Window_Email" xml:space="preserve"><value>E-mail</value></data>
+  <data name="Window_Password" xml:space="preserve"><value>Password</value></data>
+  <data name="Window_PcName" xml:space="preserve"><value>Name of this PC</value></data>
+  <data name="Window_Register" xml:space="preserve"><value>Sign in and register</value></data>
+  <data name="Window_Working" xml:space="preserve"><value>Signing in...</value></data>
+  <data name="Window_Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Plan_basic" xml:space="preserve"><value>Basic</value></data>
+  <data name="Plan_standard" xml:space="preserve"><value>Standard</value></data>
+  <data name="Plan_pro" xml:space="preserve"><value>Pro</value></data>
+  <data name="Detail_Refused" xml:space="preserve"><value>The server gave no new licence. {0}</value></data>
+  <data name="Detail_NoAnswer" xml:space="preserve"><value>The server did not answer at this start. The licence kept on this PC is in use.</value></data>
+  <data name="Detail_NoAnswer_Locked" xml:space="preserve"><value>The server did not answer at this start.</value></data>
+  <data name="Detail_AnswerRejected" xml:space="preserve"><value>The server's answer could not be trusted and was not used.</value></data>
+  <data name="Detail_Unreadable" xml:space="preserve"><value>Could not be read: {0}.</value></data>
+  <data name="Detail_ClockSetBack" xml:space="preserve"><value>The clock of this PC is behind the server's time. Set the date and the time of this PC right.</value></data>
+  <data name="Detail_StoreNotWritten" xml:space="preserve"><value>The licence state could not be saved on this PC.</value></data>
+  <data name="Kind_board" xml:space="preserve"><value>mainboard</value></data>
+  <data name="Kind_disk" xml:space="preserve"><value>system disk</value></data>
+  <data name="Kind_os" xml:space="preserve"><value>Windows installation</value></data>
+  <data name="Register_Done" xml:space="preserve"><value>This PC is registered.</value></data>
+  <data name="Register_DoneRestart" xml:space="preserve"><value>This PC is registered. Stay connected to the internet and start the program again to use the new licence.</value></data>
+  <data name="Register_NotSaved" xml:space="preserve"><value>This PC is registered, but the licence could not be saved on it. Sign in again at the next start.</value></data>
+  <data name="Register_NoAnswer" xml:space="preserve"><value>No answer from the server. Check the internet connection and try again.</value></data>
+  <data name="Register_AnswerRejected" xml:space="preserve"><value>The server's answer could not be trusted, so the registration was not finished. Update the program and try again.</value></data>
+  <data name="Register_HardwareUnreadable" xml:space="preserve"><value>The hardware of this PC could not be read ({0}), so it cannot be registered.</value></data>
+  <data name="Error_bad_credentials" xml:space="preserve"><value>The e-mail address or the password is wrong.</value></data>
+  <data name="Error_not_signed_in" xml:space="preserve"><value>The sign-in has ended. Sign in again.</value></data>
+  <data name="Error_not_allowed" xml:space="preserve"><value>This member may not register a PC. An administrator or a member of the broadcast team must sign in.</value></data>
+  <data name="Error_name_missing" xml:space="preserve"><value>Give this PC a name with at least one letter or digit.</value></data>
+  <data name="Error_name_too_long" xml:space="preserve"><value>The name of this PC is too long. It may have 60 characters.</value></data>
+  <data name="Error_name_invalid" xml:space="preserve"><value>The name of this PC has a character that is not accepted.</value></data>
+  <data name="Error_hardware_too_few" xml:space="preserve"><value>The server did not accept the hardware values of this PC: there are too few.</value></data>
+  <data name="Error_hardware_invalid" xml:space="preserve"><value>The server did not accept the hardware values of this PC.</value></data>
+  <data name="Error_no_subscription" xml:space="preserve"><value>The church has no subscription. Take one on the website first.</value></data>
+  <data name="Error_subscription_ended" xml:space="preserve"><value>The paid time of the subscription has ended. Pay for it on the website.</value></data>
+  <data name="Error_device_limit" xml:space="preserve"><value>The plan has no place for another PC. Release a PC on the website or take a larger plan.</value></data>
+  <data name="Error_over_device_limit" xml:space="preserve"><value>This PC is beyond the number of PCs of the plan. Release a PC on the website or take a larger plan.</value></data>
+  <data name="Error_body_invalid" xml:space="preserve"><value>The server could not read the request. Update the program and try again.</value></data>
+  <data name="Error_internal" xml:space="preserve"><value>The server has a problem. Try again in a moment.</value></data>
+  <data name="Error_device_unknown" xml:space="preserve"><value>The server no longer knows this PC (it was released or registered again). Sign in and register it again.</value></data>
+  <data name="Error_hardware_mismatch" xml:space="preserve"><value>The server sees another PC than the one that was registered. Sign in from the licence window to register this PC. If no place is free, release a PC that is not used any more on the website.</value></data>
+  <data name="Error_Other" xml:space="preserve"><value>The server refused the request ({0}).</value></data>
+</root>

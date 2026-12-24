@@ -20,6 +20,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Axicultus.Mcp" />
     <InternalsVisibleTo Include="Axicultus.Mcp.Tests" />
+    <!-- LicenceSession.Fixed and CountOpenTime. The harnesses are built under these two names too. -->
+    <InternalsVisibleTo Include="Axicultus.Tests" />
+    <InternalsVisibleTo Include="Axicultuss.Tests" />
   </ItemGroup>
 
   <!-- Menu texts of both apps: English (neutral) and Korean (ko satellite). The public MenuText class is generated at build. -->

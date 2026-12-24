@@ -81,6 +81,7 @@ public sealed class UiTextCoverageTests
     [Theory]
     [InlineData("Axicultus")]
     [InlineData("Axicultuss")]
+    [InlineData(CoreFolder)] // the licence texts of both apps (LicenceText)
     public void EveryTextIsInBothLanguagesUnmixed(string app)
     {
         var problems = new List<string>();
@@ -126,7 +127,7 @@ public sealed class UiTextCoverageTests
         {
             string code = File.ReadAllText(file);
             foreach (Match use in UiTextUse.Matches(code))
-                Check(file, use.Groups["catalog"].Value switch { "CaptionText" => CaptionFolder, "AtemText" => AtemFolder, _ => app },
+                Check(file, use.Groups["catalog"].Value switch { "CaptionText" => CaptionFolder, "AtemText" => AtemFolder, "LicenceText" => CoreFolder, _ => app },
                     use.Groups["area"].Success ? use.Groups["area"].Value : use.Groups["type"].Value, use.Groups["key"].Value);
         }
         if (app == "Axicultus")
@@ -143,8 +144,8 @@ public sealed class UiTextCoverageTests
         Assert.True(missing.Count == 0, string.Join("\n", missing));
     }
 
-    private const string CaptionFolder = "Axicultus.Captions", AtemFolder = "Axicultus.Atem";
-    private static readonly Regex UiTextUse = new(@"(?<catalog>UiText|CaptionText|AtemText)\.(?:Get|Format)\(\s*(?:""(?<area>\w+)""|nameof\((?<type>\w+)\))\s*,\s*""(?<key>[^""]+)""");
+    private const string CaptionFolder = "Axicultus.Captions", AtemFolder = "Axicultus.Atem", CoreFolder = "Axicultus.Core";
+    private static readonly Regex UiTextUse = new(@"(?<catalog>UiText|CaptionText|AtemText|LicenceText)\.(?:Get|Format)\(\s*(?:""(?<area>\w+)""|nameof\((?<type>\w+)\))\s*,\s*""(?<key>[^""]+)""");
     private static readonly Regex XamlTextUse = new(@"\{loc:Text (\w+)\.([^}\s]+)\}");
     // (an assembly's folder has its name: Axicultus, Axicultus.Captions)
     private static readonly Regex XamlLoc = new(@"xmlns:loc=""clr-namespace:[^"";]+(?:;assembly=(?<assembly>[^""]+))?""");

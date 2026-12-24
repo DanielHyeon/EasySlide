@@ -255,6 +255,11 @@ public sealed class CommandCatalog : ICommandCatalog
             // FrmMain 파리티: F1 = Help Contents.
             new Shortcut(Key.F1, ModifierKeys.None, MainCommandIds.WindowHelp, IsGlobal: false, Text("HelpShortcut"))),
         Command(
+            MainCommandIds.WindowLicence,
+            Text("CategoryWindow"),
+            "WindowLicence",
+            isDangerous: false),
+        Command(
             MainCommandIds.WindowRegistration,
             Text("CategoryWindow"),
             "WindowRegistration",

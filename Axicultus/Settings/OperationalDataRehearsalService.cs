@@ -189,7 +189,7 @@ public sealed class OperationalDataRehearsalService(
 
     private static string DefaultLegacyRoot()
     {
-        var parent = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var parent = UserFolders.Get(Environment.SpecialFolder.ApplicationData);
         var legacy = Path.Combine(parent, ProductStorage.LegacyName);
         var current = Path.Combine(parent, "Axicultuss");
         if (Directory.Exists(current)) return current;
@@ -199,8 +199,8 @@ public sealed class OperationalDataRehearsalService(
     }
 
     private static string DefaultUserAssetsRoot()
-        => Path.Combine(ProductStorage.WpfProfileDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)), "UserAssets");
+        => Path.Combine(ProductStorage.WpfProfileDirectory(UserFolders.Get(Environment.SpecialFolder.ApplicationData)), "UserAssets");
 
     private static string DefaultBackupRoot()
-        => Path.Combine(ProductStorage.WpfProfileDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)), "Backups");
+        => Path.Combine(ProductStorage.WpfProfileDirectory(UserFolders.Get(Environment.SpecialFolder.ApplicationData)), "Backups");
 }

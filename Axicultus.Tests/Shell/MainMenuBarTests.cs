@@ -2309,6 +2309,7 @@ public class MainMenuBarTests
     [InlineData("OpenExternalFiles_Click")]
     [InlineData("OpenManageWorshipLists_Click")]
     [InlineData("OpenHelp_Click")]
+    [InlineData("OpenLicence_Click")]
     [InlineData("OpenRegistration_Click")]
     [InlineData("OpenAbout_Click")]
     [InlineData("AddExternalFile_Click")]

@@ -38,6 +38,8 @@ internal sealed partial class CaptionConsoleViewModel(CaptionSession session) : 
 {
     public CaptionSession Session { get; } = session;
     public event Action? SaveRequested;
+    /// <summary>The app does not allow a caption on air now (<see cref="CaptionSession.MayShow"/>): the sentence that says why.</summary>
+    public event Action<string>? Refused;
 
     [ObservableProperty] private string _draftText = string.Empty;
     [ObservableProperty] private bool _isInstant;
@@ -79,12 +81,10 @@ internal sealed partial class CaptionConsoleViewModel(CaptionSession session) : 
         if (IsInstant && CanTake() && !string.IsNullOrWhiteSpace(DraftText)) Session.Publish(DraftText, show: false);
     }
 
-    /// <summary>Sends the box and empties it for the next line; the caption stays on air.</summary>
+    /// <summary>Sends the box and empties it for the next line; the caption stays on air. A refused line stays in the box.</summary>
     internal void TakeAndClear()
     {
-        if (!TakeCommand.CanExecute(null)) return;
-        Take();
-        DraftText = string.Empty;
+        if (TakeCommand.CanExecute(null) && TryTake()) DraftText = string.Empty;
     }
 
     private bool CanTake() => !IsComposing && !IsRestoring;
@@ -95,11 +95,23 @@ internal sealed partial class CaptionConsoleViewModel(CaptionSession session) : 
     }
 
     [RelayCommand(CanExecute = nameof(CanTake))]
-    private void Take()
+    private void Take() => TryTake();
+
+    private bool TryTake()
     {
+        if (IsRefused()) return false;
         Session.Publish(DraftText);
         Session.RememberTake();
         SaveRequested?.Invoke();
+        return true;
+    }
+
+    // Asked before anything is changed: the session would only leave the caption as it is.
+    private bool IsRefused()
+    {
+        if (Session.MayShow()) return false;
+        Refused?.Invoke(Session.Refusal() ?? "");
+        return true;
     }
 
     [RelayCommand]
@@ -107,5 +119,8 @@ internal sealed partial class CaptionConsoleViewModel(CaptionSession session) : 
 
     /// <summary>The big on-air button and Space: shows a hidden caption, hides one on air.</summary>
     [RelayCommand]
-    private void ToggleVisible() => Session.SetVisible(!Session.Visible);
+    private void ToggleVisible()
+    {
+        if (Session.Visible || !IsRefused()) Session.SetVisible(!Session.Visible);
+    }
 }

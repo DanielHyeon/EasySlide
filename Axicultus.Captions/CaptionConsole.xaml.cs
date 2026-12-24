@@ -84,6 +84,7 @@ public partial class CaptionConsole : UserControl
         WatchColumn();
         DataContext = _editor;
         _editor.SaveRequested += Changed;
+        _editor.Refused += why => Status.Text = _refusal = why;
         ShowObsSettings();
         BoxCheck.IsChecked = captions.Style.Box;
         _editor.IsInstant = true;
@@ -286,8 +287,15 @@ public partial class CaptionConsole : UserControl
     private RadioButton DisplayRadio() =>
         new[] { AutoShow, TextOnly, ScoreOnly, ScoreAndText }.FirstOrDefault(radio => (string)radio.Tag == _captions.Display) ?? AutoShow;
 
+    private string? _refusal; // why a caption was not put on air, while the status line may still say it
+
     private void CaptionChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (_refusal != null && _captions.Visible) // (on air after all: allowed since)
+        {
+            if (Status.Text == _refusal) Status.Text = "";
+            _refusal = null;
+        }
         // The choice changed elsewhere: its radio shows it (checking it writes back the same choice, which changes nothing).
         if (e.PropertyName == nameof(CaptionSession.Display) && DisplayRadio() is { IsChecked: not true } radio) radio.IsChecked = true;
         if (e.PropertyName == nameof(CaptionSession.Visible)) StartWhenUsed();

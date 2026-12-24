@@ -741,6 +741,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     internal async Task<bool> ApplySessionTemplateAsync(string format)
     {
+        if (RefuseListEdit()) return false;
         ApplySessionFormat(format);
         WorshipListHasUnsavedChanges = true;
         if (string.IsNullOrWhiteSpace(CurrentWorshipListName)) return true;
@@ -752,6 +753,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     internal async Task OpenLegacySessionAsync(string name, string xml, bool importCopy = false)
     {
+        if (importCopy && RefuseListEdit()) return; // (without it a saved list is opened)
         if (!await SavePendingWorshipListChangesAsync()) return;
         var items = EswWorshipListParser.Parse(xml, out var sessionFormat, out var sessionNotes);
         if (items.Count == 0 && sessionNotes is null)
@@ -1157,8 +1159,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Func<string, bool>? worshipItemEditLauncher = null,
         IPowerPointSlideShowControl? powerPointSlideShow = null,
         Func<TimeSpan, Action, IDisposable>? referenceAlertDelayScheduler = null,
-        WorshipSessionNotesService? sessionNotes = null)
+        WorshipSessionNotesService? sessionNotes = null,
+        Licensing.LicenceSession? licence = null)
     {
+        _licence = licence ?? Licensing.LicenceSession.Off();
         _session = session;
         _output = output;
         // 스테이지 모니터 서비스 — DI 에선 PreviewWindowHost 와 같은 싱글톤이 주입된다(여기서 Open/Close 하면 그 호스트가 창을 띄움).
@@ -1950,16 +1954,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// for it, so it is an edit of that list and saved like one; rows saved for another list keep no name, so
     /// they cannot be written over the list that is current now.
     /// </summary>
-    internal void LoadRecoveredQueue(IEnumerable<LiveQueueItem> items, string listName)
+    /// <returns>False when the licence does not let the list be changed.</returns>
+    internal bool LoadRecoveredQueue(IEnumerable<LiveQueueItem> items, string listName)
     {
+        if (RefuseListEdit()) return false;
         LoadQueue(items);
         WorshipListHasUnsavedChanges = true;
         if (!string.Equals(listName, CurrentWorshipListName, StringComparison.Ordinal)) SetCurrentWorshipList("", null);
         else if (!string.IsNullOrWhiteSpace(CurrentWorshipListName)) HasPendingWorshipListSave = true;
+        return true;
     }
 
     public LiveQueueItem? AddBibleSelection(BibleSelection selection)
     {
+        if (RefuseListEdit()) return null;
         var item = CreateBibleItem(selection);
         if (item is null)
         {
@@ -2015,6 +2023,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private LiveQueueItem? AddTextItem(string? text, NoticeOptions? options, string idPrefix)
     {
+        if (RefuseListEdit()) return null;
         var item = CreateTextQueueItem(text, options, idPrefix);
         if (item is null)
         {
@@ -2037,6 +2046,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public LiveQueueItem? AddTextItemRelativeTo(string? text, NoticeOptions? options, LiveQueueItem? targetItem)
     {
+        if (RefuseListEdit()) return null;
         var item = CreateTextQueueItem(text, options);
         if (item is null)
         {
@@ -2095,6 +2105,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // 큐 목록 표시용 짧은 제목 — 첫 줄을 쓰되 너무 길면 줄여 표시(본문 전체는 Lyrics 에 보존).
     public LiveQueueItem? AddTextFileItem(string fileName, string? text)
     {
+        if (RefuseListEdit()) return null;
         if (string.IsNullOrWhiteSpace(text))
         {
             StatusText = UiText.Get("MainViewModel", "TextFileEmpty");
@@ -2136,6 +2147,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public LiveQueueItem? AddBibleSelectionRelativeTo(BibleSelection selection, LiveQueueItem? targetItem)
     {
+        if (RefuseListEdit()) return null;
         var item = CreateBibleItem(selection);
         if (item is null)
         {
@@ -2166,6 +2178,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         string? bookReference = null,
         string? userReference = null)
     {
+        if (RefuseListEdit()) return null;
         if (song is null || string.IsNullOrWhiteSpace(song.Title))
         {
             StatusText = UiText.Get("MainViewModel", "NoSongSelected");
@@ -2252,6 +2265,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         string? bookReference = null,
         string? userReference = null)
     {
+        if (RefuseListEdit()) return null;
         if (song is null || string.IsNullOrWhiteSpace(song.Title))
         {
             StatusText = UiText.Get("MainViewModel", "NoSongSelected");
@@ -2276,6 +2290,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool UpdateSelectedSongQueueItem(Data.SongSummary song, string? sequence, string? formatData)
     {
         ArgumentNullException.ThrowIfNull(song);
+        if (RefuseListEdit()) return false;
 
         if (SelectedItem is not { Kind: LiveItemKinds.Song } item || !TryGetSongDatabaseId(item, out var selectedSongId))
         {
@@ -2332,6 +2347,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public bool UpdateSelectedTextQueueItem(string? title, string? text)
     {
+        if (RefuseListEdit()) return false;
         if (SelectedItem is not { } item || item.Kind is not (LiveItemKinds.Bible or LiveItemKinds.Notice))
         {
             StatusText = UiText.Get("MainViewModel", "SelectBibleOrTextToEdit");
@@ -2778,6 +2794,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return; // 제자리면 아무 것도 하지 않음(불필요한 컬렉션 이벤트 방지)
         }
 
+        if (RefuseListEdit()) return;
         Queue.Move(from, target);
         SelectedItem = item; // 이동 후에도 같은 항목이 선택되어 있도록 유지
         NotifyCommandStates();
@@ -2814,6 +2831,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (RefuseListEdit()) return;
         Queue.Move(index, target);
         SelectedItem = item; // 같은 항목 유지(이동 후에도 선택 따라감)
         NotifyCommandStates();
@@ -2863,6 +2881,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public LiveQueueItem? DuplicateSelectedItem()
     {
+        if (RefuseListEdit()) return null;
         if (SelectedItem is not { } item)
         {
             return null;
@@ -2890,6 +2909,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // 예배 순서에서 선택 항목 제거 — 인접 항목을 새로 선택(라이브 송출 자체는 세션이 유지).
     private void RemoveSelectedItem()
     {
+        if (RefuseListEdit()) return;
         if (SelectedItem is not { } item)
         {
             return;
@@ -2963,6 +2983,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // "되돌리기"로 복구할 수 있게 한다(실수로 다 지워도 한 번은 되살릴 수 있음).
     internal void ArchiveAndClearCurrentWorshipList()
     {
+        if (RefuseListEdit()) return;
         if (Queue.Count == 0 || string.IsNullOrWhiteSpace(CurrentWorshipListName)) return;
         // The list that goes to Trash is the one on screen, with its unsaved edits.
         if (!SaveCurrentWorshipListNow()) return;
@@ -2981,6 +3002,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void ClearWorshipList()
     {
+        if (RefuseListEdit()) return;
         if (Queue.Count == 0)
         {
             return;
@@ -3015,7 +3037,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (IsShowRunning) { _listLoadedDuringShow = true; return; }
         _listLoadedDuringShow = false;
-        // An empty list leaves the output panel as it is (as emptying the list does).
+        // An empty list leaves the output panel as it is (as emptying the list does); its item is no row of that list.
+        if (Queue.Count == 0) _outputFromOrder = false;
         if (Queue.Count == 0 || OutputItem is not { } output || _outputFromSourcePreview || output.Id == LiveItemKinds.NoticeLiveId) return;
         if (Queue.FirstOrDefault(row => row.Id == output.Id) is { } row)
         {
@@ -3030,6 +3053,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 && !string.Equals(shown, row.ContentPath, StringComparison.OrdinalIgnoreCase);
             if (otherDeck) OutputPowerPoint.Clear();
             _outputFormatSource = row;
+            _outputFromOrder = true;
             OutputItem = prepared with
             {
                 SlideNumber = slide,
@@ -3045,6 +3069,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // 방금 비운 예배 순서를 복구(되돌리기). 스냅샷이 있을 때만 동작하고, 복구 후 스냅샷은 비운다(중복 복구 방지).
     private void RestoreClearedWorshipList()
     {
+        if (RefuseListEdit()) return;
         if (_clearedWorshipBackup.Count == 0)
         {
             return;
@@ -3080,6 +3105,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public int AddExternalFilesRelativeTo(IReadOnlyList<string> paths, LiveQueueItem? targetItem)
     {
         ArgumentNullException.ThrowIfNull(paths);
+        if (RefuseListEdit()) return 0;
 
         // 떨어뜨린 항목(타깃) 앞에 삽입할 위치. 타깃이 없거나 큐에 없으면 맨 끝.
         var targetIndex = targetItem is null ? -1 : IndexOfReference(targetItem);
@@ -3180,6 +3206,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private LiveQueueItem? AddExternalFileItem(string filePath, string kind, string label)
     {
+        if (RefuseListEdit()) return null;
         if (string.IsNullOrWhiteSpace(filePath))
         {
             StatusText = UiText.Format("MainViewModel", "NoFileSelected", label);
@@ -3259,7 +3286,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         => LoadSelectedWorshipListCommand.NotifyCanExecuteChanged();
 
     /// <summary>현재 예배 순서(큐)를 이름으로 저장한다.</summary>
-    public Task SaveWorshipListAsync(string name) => SaveWorshipListCoreAsync(name);
+    // Rows of an order that has no name yet are in no file: their first save is let through, or closing would lose them
+    // (they were added while the licence was still being checked). Under a new name only: a list that exists is not replaced.
+    // The names are read only then: where edits are allowed nothing comes before the save.
+    public Task SaveWorshipListAsync(string name)
+        => (!ListEditsAllowed && HasUnnamedWorshipListChanges ? RefuseTakenListName(name) : RefuseListEdit())
+            ? Task.CompletedTask : SaveWorshipListCoreAsync(name);
 
     // Save to the list that owns the queue, even when the combo already points to the next list.
     internal async Task<bool> SavePendingWorshipListChangesAsync()
@@ -3591,6 +3623,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public async Task MergeWorshipListAsync(string name)
     {
+        if (RefuseListEdit()) return;
         if (string.IsNullOrWhiteSpace(name))
         {
             return;
@@ -3754,6 +3787,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void ImportEswWorshipList(IReadOnlyList<EswWorshipListItem> items)
     {
         ArgumentNullException.ThrowIfNull(items); // LoadQueue 와 동일하게 입력을 방어(널이면 즉시 알림).
+        if (RefuseListEdit()) return;
 
         LoadQueue(items.Select(BuildEswQueueItem));
         StatusText = UiText.Format("MainViewModel", "LegacyListImported", Queue.Count);
@@ -3764,6 +3798,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // .esw 원시 항목 → WPF 큐 항목 매핑(종류 코드별). 내용 해석은 가능한 한(곡=라이브러리 가사), 나머지는 참조/제목 수준.
     public int ImportEswWorshipListFileRelativeTo(string filePath, LiveQueueItem? targetItem)
     {
+        if (RefuseListEdit()) return 0;
         if (!IsLegacyWorshipListFile(filePath))
         {
             StatusText = UiText.Get("MainViewModel", "LegacyListFileNotFound");
@@ -3799,6 +3834,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private int InsertEswWorshipListItems(IReadOnlyList<EswWorshipListItem> items, LiveQueueItem? targetItem)
     {
         ArgumentNullException.ThrowIfNull(items);
+        if (RefuseListEdit()) return 0;
 
         var targetIndex = targetItem is null ? -1 : IndexOfReference(targetItem);
         var insertIndex = targetIndex >= 0 ? targetIndex : Queue.Count;
@@ -3824,6 +3860,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task<int> InsertEswWorshipListItemsAsync(IReadOnlyList<EswWorshipListItem> items, LiveQueueItem? targetItem)
     {
         ArgumentNullException.ThrowIfNull(items);
+        if (RefuseListEdit()) return 0;
 
         var queueItems = await BuildEswQueueItemsAsync(items).ConfigureAwait(true);
         var targetIndex = targetItem is null ? -1 : IndexOfReference(targetItem);
@@ -4112,6 +4149,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         public bool SetNotes(string sessionKey, string notes)
         {
+            if ((string.IsNullOrWhiteSpace(notes) ? "" : notes) != owner.CurrentSessionNotes && owner.RefuseListEdit()) return false;
             if (string.IsNullOrWhiteSpace(owner.CurrentWorshipListName)) return owner.SessionNotes.SetNotes(UnnamedSessionKey, notes);
             notes = string.IsNullOrWhiteSpace(notes) ? "" : notes;
             if (notes == owner._listNotes) return true;
@@ -4297,6 +4335,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>저장된 예배 순서를 삭제한다.</summary>
     public void DeleteWorshipList(string name)
     {
+        if (RefuseListEdit()) return;
         if (string.IsNullOrWhiteSpace(name))
         {
             return;
@@ -4348,6 +4387,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public int RestoreWorshipLists(IReadOnlyList<string> names)
     {
         ArgumentNullException.ThrowIfNull(names);
+        if (RefuseListEdit()) return 0;
         // The list on screen keeps its name after Clear, or exists only on screen (an imported copy), while it has
         // no file. It is written first, so that a restored list of the same name gets the time stamp instead of
         // being overwritten by the next save of the list on screen.
@@ -4358,7 +4398,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>FrmManageItemLists.DeletePermanentlyBtn_Click / EmptyTrashBtn_Click: deletes lists in Trash for good.</summary>
     public int DeleteTrashedWorshipLists(IReadOnlyList<string> names)
-        => ChangeTrashedWorshipLists(names, name => _worshipLists.DeleteFromTrash(name), UiText.Get("MainViewModel", "VerbDeletedForGood"));
+        => RefuseListEdit() ? 0 : ChangeTrashedWorshipLists(names, name => _worshipLists.DeleteFromTrash(name), UiText.Get("MainViewModel", "VerbDeletedForGood"));
 
     private int ChangeTrashedWorshipLists(IReadOnlyList<string> names, Action<string> change, string verb)
     {
@@ -4393,6 +4433,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public bool RenameWorshipList(string oldName, string newName)
     {
+        if (RefuseListEdit()) return false;
         var from = (oldName ?? "").Trim();
         var to = (newName ?? "").Trim();
         if (string.IsNullOrEmpty(from) || string.IsNullOrEmpty(to))
@@ -5577,8 +5618,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var index = Queue.IndexOf(live);
         if (index < 0 || index + 1 >= Queue.Count) return false;
 
-        SelectedItem = Queue[index + 1];
-        PublishSelectedItem(autoAdvance: false);
+        PublishRotationRow(Queue[index + 1]);
         return true;
     }
 
@@ -5586,7 +5626,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void RewindAutoRotationToFirstItem()
     {
         if (Queue.Count == 0) return;
-        SelectedItem = Queue[0];
+        PublishRotationRow(Queue[0]);
+    }
+
+    // The selection can stand on the row already ("next item after a send"). A library or Bible preview shown since then
+    // stays in that case, and the timer would send that.
+    private void PublishRotationRow(LiveQueueItem row)
+    {
+        SelectedItem = row;
+        ShowWorshipSelectionPreview();
         PublishSelectedItem(autoAdvance: false);
     }
 
@@ -6025,7 +6073,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var projection = ResolveLiveProjection(output with { LyricsPageIndex = pageIndex ?? GetOutputLyricsPageIndex(output) });
         string monitor = _output.Current.Display?.Name ?? OutputDisplay.PrimaryFallback.Name;
         // A format change of the output row must not bring the row back over the gap screen.
-        var state = IsGapItemOnDisplay ? LiveState.Off : _session.Current.State;
+        // While only the order may be sent, only the order's item that is on air goes out again: the output item can be
+        // another one, and its id alone does not tell (a library song has the id of its row).
+        bool sends = !IsGapItemOnDisplay && (_licence.Gate.Allows(Licensing.LicenceAction.SendOutsideOrder)
+            || (_outputFromOrder && output.Id == _liveItemId && _licence.Gate.Allows(Licensing.LicenceAction.SendOrderItem)));
+        var state = sends ? _session.Current.State : LiveState.Off;
         if (state == LiveState.Active) _session.GoLive(projection, monitor);
         else if (state == LiveState.Hidden) _session.UpdateHiddenContent(projection, monitor);
         RefreshOutputSurfaceText();
@@ -6088,7 +6140,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _cameraOutputItem = null;
             return;
         }
-        if (RefuseDisabledOutput()) return;
+        if (RefuseDisabledOutput() || RefuseOutsideSend()) return;
         _cameraOpenedOutput = !_output.Current.IsOpen;
         _cameraOutputItem = OutputItem;
         var display = EnsureLiveOutputDisplay();
@@ -6112,11 +6164,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (RefuseDisabledOutput()) return;
+        if (RefuseDisabledOutput() || RefuseSend(item)) return;
         var request = GetItemMediaRequest(item, mediaPath);
         if (request.SourceKind == MediaSourceKind.CaptureDevice)
         {
             if (!OpenAssignedMediaDisplay(request) && !_output.Current.IsOpen) EnsureLiveOutputDisplay();
+            _outputFromOrder = IsFromOrder(item);
             OutputItem = item;
         }
         else
@@ -6152,13 +6205,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (RefuseDisabledOutput()) return;
+        if (RefuseDisabledOutput() || RefuseSend(item)) return;
         var request = GetItemMediaRequest(item, mediaPath);
         if (!OpenAssignedMediaDisplay(request) && !_output.Current.IsOpen)
         {
             OpenOutput();
         }
 
+        _outputFromOrder = IsFromOrder(item);
         OutputItem = item;
         var shouldLoad = Media.PlayerDisplay != null || !string.Equals(Media.Source, mediaPath, StringComparison.OrdinalIgnoreCase)
             || Media.State is MediaPlaybackState.Empty or MediaPlaybackState.Failed;
@@ -7232,7 +7286,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void OpenOutput()
     {
-        if (RefuseDisabledOutput()) return;
+        if (RefuseDisabledOutput() || RefuseSend(fromOrder: true)) return; // (an empty window: it is opened for the order)
         RefreshDisplays();
         var display = SelectedOutputDisplay ?? GetPreferredOutputDisplay(null);
         _output.Open(display, windowed: true);
@@ -7311,6 +7365,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void CopyPreviewToOutput()
     {
+        if (RefusePreviewSend()) return;
         var item = PrepareOutputFromPreview();
         if (item is null)
         {
@@ -7331,6 +7386,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void CopyPreviewToOutputAndNext()
     {
+        if (RefusePreviewSend()) return;
         bool fromSource = IsNonOrderPreview;
         var item = PrepareOutputFromPreview();
         if (item is null)
@@ -7363,6 +7419,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void CopyPreviewToOutputFromShortcut(bool clearBlackAfterCopy, string commandId)
     {
+        if (RefusePreviewSend()) return;
         var item = PrepareOutputFromPreview();
         if (item is null)
         {
@@ -7396,6 +7453,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task PreviewToLiveAsync()
     {
+        if (RefusePreviewSend(starts: true)) return;
         bool fromSource = IsNonOrderPreview;
         var item = PrepareOutputFromPreview(starts: true);
         await PreviewToLiveAsync(item).ConfigureAwait(true);
@@ -7459,6 +7517,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        // Asked of the row now: the text of a Word document is read below, which puts another row in its place. A media row
+        // goes to a player of its own, and the caption tab's row waits in the panel while the output is off.
+        bool fromOrder = IsFromOrder(item);
+        if (!IsMediaItem(item) && (goLive || _session.Current.State is LiveState.Active or LiveState.Hidden) && RefuseSend(item)) return;
+
         // The row goes out as itself: a library, search or praise-book preview shown since the row was picked would lend
         // it its page (FrmMain reloads the preview on each click of the row; the caption console sends without a click).
         await ShowWorshipSelectionPreviewAsync().ConfigureAwait(true);
@@ -7483,7 +7546,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
         }
 
-        var prepared = PrepareOutputFromItem(item, goLive);
+        var prepared = PrepareOutputFromItem(item, goLive, fromOrder);
         if (goLive || _session.Current.State is LiveState.Active or LiveState.Hidden)
         {
             await PreviewToLiveAsync(prepared).ConfigureAwait(true);
@@ -7521,7 +7584,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // no order row opened on their first page).
     private bool RefreshHiddenOutputPayload(LiveQueueItem item, string commandId, int? page = null)
     {
-        if (_session.Current.State != LiveState.Hidden)
+        if (_session.Current.State != LiveState.Hidden || RefuseSend(item))
         {
             return false;
         }
@@ -7570,12 +7633,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return null;
         }
 
-        return PrepareOutputFromItem(item, starts);
+        return PrepareOutputFromItem(item, starts, IsFromOrder(item));
     }
 
-    private LiveQueueItem PrepareOutputFromItem(LiveQueueItem item, bool starts)
+    private LiveQueueItem PrepareOutputFromItem(LiveQueueItem item, bool starts, bool fromOrder)
     {
         var prepared = AtPreviewSlide(PrepareOutputFromSource(item), starts);
+        _outputFromOrder = fromOrder;
         OutputItem = prepared;
         PrepareOutputPowerPointForPublish(prepared);
         return prepared;
@@ -7651,7 +7715,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (RefuseDisabledOutput())
+        // Before the window opens and before the item is copied.
+        bool fromOrder = IsFromOrder(item);
+        if (RefuseDisabledOutput() || RefuseSend(item))
         {
             NotifyOutputLiveSafetyProperties();
             return;
@@ -7682,7 +7748,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 _telemetry.Record(MainCommandIds.LiveGo, succeeded: false, StatusText);
                 NotifyCommandStates();
                 return;
-            case false: await PrepareOutputItemForNavigationAsync(item).ConfigureAwait(true); break;
+            case false: await PrepareOutputItemForNavigationAsync(item, fromOrder).ConfigureAwait(true); break;
         }
         var prepared = OutputItem ?? item;
         var lyricsPageIndex = IsLyricsPaginated(prepared) ? GetOutputLyricsPageIndex(prepared) : 0;
@@ -7785,6 +7851,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _telemetry.Record(MainCommandIds.LiveGo, succeeded: false, "No item selected");
             return;
         }
+
+        if (RefuseSend(item)) return; // (the preview stays as well)
 
         // 자동 advance 를 끈 채 송출한 뒤(중복 이동 방지), 설정과 무관하게 명시적으로 다음 항목으로 이동.
         var published = item;
@@ -8370,8 +8438,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         NotifyCommandStates();
     }
 
-    private async Task PrepareOutputItemForNavigationAsync(LiveQueueItem item)
+    // fromOrder: what the caller found before the item was copied; null: judged here.
+    private async Task PrepareOutputItemForNavigationAsync(LiveQueueItem item, bool? fromOrder = null)
     {
+        _outputFromOrder = fromOrder ?? IsFromOrder(item);
         _outputFormatSource = item;
         _outputFromSourcePreview = false;
         OutputItem = item;
@@ -8413,7 +8483,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task PublishOutputItemAsync(LiveQueueItem item, string commandId, int lyricsPageIndex = 0)
     {
-        if (RefuseWhileShowCloses() || RefuseDisabledOutput()) return;
+        if (RefuseWhileShowCloses() || RefuseDisabledOutput() || RefuseSend(item)) return;
         item = await LoadWordTextAsync(item).ConfigureAwait(true) ?? item;
         var display = EnsureLiveOutputDisplay();
         var prepared = PrepareOutputFromSource(item);
@@ -8510,6 +8580,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         var restoreItem = GetOutputNavigationItem();
+        bool? restoreFromOrder = restoreItem is null ? null : IsFromOrder(restoreItem);
         for (var i = index + 1; i < Queue.Count; i++)
         {
             if (await IsNonRotatingOutputItemAsync(Queue[i]).ConfigureAwait(true))
@@ -8520,7 +8591,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         if (restoreItem is not null && !ReferenceEquals(OutputItem, restoreItem))
         {
-            await PrepareOutputItemForNavigationAsync(restoreItem).ConfigureAwait(true);
+            await PrepareOutputItemForNavigationAsync(restoreItem, restoreFromOrder).ConfigureAwait(true);
         }
 
         return null;
@@ -8858,11 +8929,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool TryRefreshOutputMedia(bool shouldResume, out string mediaFileName)
     {
         mediaFileName = string.Empty;
-        if (!TryGetOutputMediaContext(out var item, out var mediaPath))
+        if (!TryGetOutputMediaContext(out var item, out var mediaPath) || RefuseSend(item))
         {
             return false;
         }
 
+        _outputFromOrder = IsFromOrder(item);
         OutputItem = item;
         Media.Load(GetItemMediaRequest(item, mediaPath));
 
@@ -8943,8 +9015,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (RefuseWhileShowCloses() || RefuseDisabledOutput()) return;
+        if (RefuseWhileShowCloses() || RefuseDisabledOutput() || RefuseSend(item)) return;
         var display = EnsureLiveOutputDisplay();
+        _outputFromOrder = IsFromOrder(item);
         var prepared = PrepareOutputFromSource(item);
         prepared = AtPreviewSlide(prepared, starts: true);
         OutputItem = prepared;
@@ -9052,6 +9125,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (RefuseListEdit())
+        {
+            OnPropertyChanged(nameof(SelectedItemSequenceInput)); // (the box goes back to the row's order)
+            return;
+        }
+
         var updated = item with { Sequence = trimmed };
         Queue[index] = updated;
         SelectedItem = updated; // 선택 변경 → RefreshLyricsPages 로 새 절 순서 기준 페이지·라벨 재계산(LyricsPageIndex 0 리셋).
@@ -9133,6 +9212,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             int index = IndexOfReference(original);
             if (index < 0) return false;
+            if (RefuseListEdit())
+            {
+                NotifyItemFormattingProperties(); // (the panel's boxes and switches go back to the row's look)
+                return false;
+            }
             Queue[index] = edited;
             SelectedItem = edited;
         }
@@ -9223,6 +9307,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public void ApplyCopiedFormatToAll()
     {
+        if (RefuseListEdit()) return;
         if (!CanApplyCopiedFormatToAll)
         {
             return;
@@ -9289,6 +9374,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public void ClearAllItemsFormatting()
     {
+        if (RefuseListEdit()) return;
         if (!CanClearAllItemsFormatting)
         {
             return;
@@ -9678,6 +9764,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return true;
         }
 
+        if (RefuseListEdit()) return false;
         var page = LyricsPageIndex;
         LiveQueueItem? current = null;
         bool changed = false;
@@ -9890,6 +9977,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task ApplyGlobalFormatToAllAsync()
     {
+        if (RefuseListEdit()) return;
         if (Queue.Count == 0)
         {
             StatusText = UiText.Get("MainViewModel", "ListEmpty");
@@ -10388,7 +10476,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         var item = CreateExternalFileItem(filePath, LiveItemKinds.Media);
         SetSourcePreview(item);
-        if (Media.PlayerDisplay is null && Media.State is not (MediaPlaybackState.Playing or MediaPlaybackState.Paused))
+        // (while only the order may be sent, the player holds no other clip: it would play in the audience window)
+        if (!OnlyOrderAllowed && Media.PlayerDisplay is null && Media.State is not (MediaPlaybackState.Playing or MediaPlaybackState.Paused))
         {
             Media.Load(GetItemMediaRequest(item, filePath));
         }
@@ -11287,6 +11376,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void SendLiveMessage()
     {
+        if (RefuseOutsideSend()) return;
         var message = OutputLiveMessage.Trim();
         _session.SetLyricsAlertMessage(message);
         OutputLiveMessage = message;
@@ -11483,7 +11573,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool PublishNotice(string text, NoticeOptions? options = null)
     {
         options ??= new NoticeOptions();
-        if (string.IsNullOrWhiteSpace(text) || RefuseDisabledOutput())
+        if (string.IsNullOrWhiteSpace(text) || RefuseDisabledOutput() || RefuseOutsideSend())
         {
             return false;
         }
@@ -11499,6 +11589,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             FormatData = formatData,
         };
         SetLiveItemId(LiveItemKinds.NoticeLiveId);
+        _outputFromOrder = false;
         OutputItem = notice;
         OutputPowerPoint.Clear();
         // 공지는 가사가 없어 조옮김과 무관하다. 라이브 조옮김 초기화는 곡 송출 진입점인 PublishSelectedItem 한 곳이
@@ -12490,6 +12581,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         _onAirMark?.Dispose(); // the app closes: the mark goes with it
+        _licenceRefusalDelay?.Dispose();
         CancelReferenceAlertAutoHide();
         RestoreShowKeySettings(); // the app closes while a show runs
         _settings.SettingsChanged -= OnSettingsChanged;

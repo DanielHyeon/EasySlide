@@ -258,7 +258,7 @@ public sealed class FileLegacySettingsSource : ILegacySettingsSource
     {
         foreach (var folder in new[] { Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.LocalApplicationData })
         {
-            var parent = Environment.GetFolderPath(folder);
+            var parent = UserFolders.Get(folder);
             if (string.IsNullOrWhiteSpace(parent)) continue;
             yield return Path.Combine(parent, "Axicultuss");
             yield return Path.Combine(parent, ProductStorage.ProductName);

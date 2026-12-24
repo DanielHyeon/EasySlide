@@ -22,6 +22,12 @@ public static class ProductStorage
 
     public static string WpfProfileDirectory(string parent) => Path.Combine(parent, ProductName);
 
+    /// <summary>
+    /// The folder of the licence state: one for a Windows user, shared by both apps. The caller gives %LOCALAPPDATA%,
+    /// and only the real start of an app does so: a test or a harness gives a folder of its own.
+    /// </summary>
+    public static string LicenceStateDirectory(string localAppData) => Path.Combine(localAppData, "AxicultusLicence");
+
     private static string SelectDirectory(string parent, string current, string previous)
     {
         string preferred = Path.Combine(parent, current);

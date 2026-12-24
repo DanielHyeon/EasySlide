@@ -53,7 +53,7 @@ public sealed record SettingsServiceOptions(string SettingsFilePath, string Back
 {
     public static SettingsServiceOptions CreateDefault()
     {
-        var root = ProductStorage.WpfProfileDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+        var root = ProductStorage.WpfProfileDirectory(UserFolders.Get(Environment.SpecialFolder.ApplicationData));
 
         return new SettingsServiceOptions(
             Path.Combine(root, "settings.json"),
@@ -198,12 +198,21 @@ public enum LyricsTransitionKind
     FanUp = 29,
 }
 
+/// <summary>
+/// The user's own folders (Documents, %APPDATA%, %LOCALAPPDATA%, Pictures): the one place of this app that asks Windows for
+/// them. The tests put folders of the test run in their place before anything asks (TestUserFolders).
+/// </summary>
+internal static class UserFolders
+{
+    internal static Func<Environment.SpecialFolder, string> Get { get; set; } = Environment.GetFolderPath;
+}
+
 public static class AxicultusSettingKeys
 {
     public static readonly SettingKey<string> Language = new("general.language", "ko-KR");
     public static readonly SettingKey<string> WorkingFolder = new(
         "general.workingFolder",
-        ProductStorage.WorkingDirectory(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)));
+        ProductStorage.WorkingDirectory(UserFolders.Get(Environment.SpecialFolder.MyDocuments)));
     public static readonly SettingKey<bool> OnboardingCompleted = new("general.onboardingCompleted", false);
     // 라이브러리 곡 목록에 곡 번호 표시(레거시 Edit 메뉴 "Use Song Numbering"). 기본 off → 제목만(무회귀).
     public static readonly SettingKey<bool> UseSongNumbering = new("general.useSongNumbering", false);
