@@ -350,7 +350,7 @@ public partial class FrmMain
     {
         var split = splitContainerOutput;
         if (!PictureInView() || picture <= 0 || split.Height <= 0) return;
-        int chrome = split.Panel2.Height - panelOutputBottom.Height;
+        int chrome = OutputRowsHeight;
         int most = split.Height - split.SplitterWidth - split.Panel2MinSize;
         if (most < split.Panel1MinSize) return;
         int lyrics = Math.Clamp(split.Height - split.SplitterWidth - (chrome + picture + 15), split.Panel1MinSize, most);
@@ -367,6 +367,10 @@ public partial class FrmMain
         FitOutputPicture();
     }
 
+    // The live tool row and the status row over the picture (the next slides and strip are under the column). Their own heights:
+    // a picture squeezed away leaves its half lower than the two.
+    private int OutputRowsHeight => panel2.Height + panel8.Height;
+
     private void FitOutputPicture()
     {
         // a076: the column hidden behind the caption tab (the next slides' rows changed there) is fitted when it shows again;
@@ -378,8 +382,7 @@ public partial class FrmMain
         }
         var split = splitContainerOutput;
         if (split.Height <= 0 || panelOutputBottom.Width <= 0) return;
-        // (chrome: the live tool row and the status row; the next slides and strip are under the column)
-        if (FittedOutputLyrics(split.Panel2.Height - panelOutputBottom.Height, panelOutputBottom.Width) is int lyrics && split.SplitterDistance != lyrics)
+        if (FittedOutputLyrics(OutputRowsHeight, panelOutputBottom.Width) is int lyrics && split.SplitterDistance != lyrics)
             split.SplitterDistance = lyrics;
     }
 

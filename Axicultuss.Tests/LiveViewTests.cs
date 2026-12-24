@@ -1,5 +1,7 @@
 using System;
 using System.Drawing;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 using Xunit;
 using Axicultus.Module;
@@ -38,6 +40,35 @@ public class LiveViewTests
     [InlineData(1000, 5, 110, 1600, true, 180, 180)] // the picture would leave the list less than its least
     public void TheLivePictureFitsTheColumnWidth(int height, int splitter, int chrome, int width, bool wide, int least, int expected) =>
         Assert.Equal(expected, FrmMain.FittedOutputLyricsHeight(height, splitter, chrome, width, wide, least));
+
+    // a118: the live list over a picture row squeezed away, its half lower than the button and status rows: the fit counted
+    // those rows only as high as that half, so the picture's place came out too low. The rows' own heights count.
+    [Fact]
+    public void ThePictureIsFittedTheSameFromARowSqueezedAway() => MonitorPresentationTests.RunOnSta(() =>
+    {
+        const BindingFlags part = BindingFlags.Instance | BindingFlags.NonPublic;
+        using var split = new SplitContainer { Orientation = Orientation.Horizontal, Size = new Size(1000, 1400), SplitterWidth = 5, Panel1MinSize = 50, Panel2MinSize = 25 };
+        var picture = new Panel { Dock = DockStyle.Fill };
+        var status = new Panel { Dock = DockStyle.Top, Height = 27 };
+        var buttons = new Panel { Dock = DockStyle.Top, Height = 31 };
+        split.Panel2.Controls.AddRange([picture, status, buttons]);
+        split.CreateControl(); // (unseen; a real window is never less than 0 high, a control without one is)
+        var form = (FrmMain)RuntimeHelpers.GetUninitializedObject(typeof(FrmMain));
+        GC.SuppressFinalize(form);
+        foreach (var (name, value) in new (string, object)[] { ("splitContainerOutput", split), ("panelOutputBottom", picture), ("panel8", status), ("panel2", buttons) })
+            typeof(FrmMain).GetField(name, part)!.SetValue(form, value);
+
+        int Fitted(int from)
+        {
+            split.SplitterDistance = from;
+            typeof(FrmMain).GetMethod("FitOutputPicture", part)!.Invoke(form, null);
+            return split.SplitterDistance;
+        }
+
+        int fitted = Fitted(400);
+        Assert.Equal(fitted, Fitted(1370)); // (25 px left for the rows of 58)
+        Assert.Equal(1400 - 5 - 58 - fitted, picture.Height);
+    });
 
     // a079: the live list's height kept while the picture is hidden comes back as it was, in step with the column's height
     // when the window changed meanwhile (as the splitter moves with the picture shown).
