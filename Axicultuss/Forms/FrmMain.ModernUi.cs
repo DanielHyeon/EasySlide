@@ -1103,8 +1103,8 @@ internal sealed class WorshipListPainter : IDisposable
     /// <param name="list">The worship list.</param>
     /// <param name="isActive">The new-look gate, read at every paint.</param>
     /// <param name="markOf">Mark of a row index (MarkNone / MarkPreview / MarkOutput / MarkLive).</param>
-    /// <param name="resetBackColour">Colour the app gives every row when it resets the drag marker
-    /// (ResetListViewBackgroundColour); any other row back colour (the yellow drop marker) is kept.</param>
+    /// <param name="resetBackColour">Colour the app gives every row
+    /// (ResetListViewBackgroundColour); any other row back colour is kept.</param>
     /// <param name="pictureIndex">The image index to draw for a row (the row's own index, or another picture
     /// for the same item type, design D25).</param>
     public WorshipListPainter(ListView list, Func<bool> isActive, Func<int, int> markOf, Func<Color> resetBackColour,
@@ -1359,7 +1359,7 @@ internal sealed class WorshipListPainter : IDisposable
         }
         else
         {
-            // A back colour the app set on the row (the yellow drop marker while dragging) wins.
+            // A back colour the app set on the row wins.
             back = customBack ? itemBack
                 : mark == MarkLive ? ModernUiPalette.LiveTint
                 : mark == MarkPreview ? ModernUiPalette.PreviewTint
@@ -1377,7 +1377,7 @@ internal sealed class WorshipListPainter : IDisposable
             // The row is painted off screen and copied in one step (see BeginRowBuffer).
             hdc = BeginRowBuffer(target, bounds);
 
-            // Rows in the list's own colours (plain, drop marker, selected) are painted as the list paints
+            // Rows in the list's own colours (plain, own back colour, selected) are painted as the list paints
             // them: the row colour starts at the label and the icon stands on the list's back colour.
             // Tinted rows (preview, live, section) are tinted across the whole row.
             bool tintedRow = !selected && !customBack && (mark == MarkLive || mark == MarkPreview || section);

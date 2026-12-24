@@ -21,7 +21,7 @@ namespace Axicultus.Tests;
 /// </summary>
 public sealed class LicenceRefusalTests : IDisposable
 {
-    private const BindingFlags All = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+    internal const BindingFlags All = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
 
     private readonly LicenceSession _session = FrmMain.LicenceSession;
     private readonly string _output = Gf.Monitors.OutputName;
@@ -47,7 +47,7 @@ public sealed class LicenceRefusalTests : IDisposable
 
     private static void Set(LicenceGateKind kind) => FrmMain.LicenceSession = LicenceSession.Fixed(LicenceDeskTests.Gate(kind));
 
-    private static T Bare<T>() where T : Form
+    internal static T Bare<T>() where T : Form
     {
         var form = (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
         typeof(Form).GetConstructor(Type.EmptyTypes)!.Invoke(form, null);
@@ -57,10 +57,10 @@ public sealed class LicenceRefusalTests : IDisposable
         return form;
     }
 
-    private static FieldInfo Field(object owner, string name) => owner.GetType().GetField(name, All) ?? throw new MissingFieldException(name);
-    private static T Get<T>(object owner, string name) => (T)Field(owner, name).GetValue(owner);
+    internal static FieldInfo Field(object owner, string name) => owner.GetType().GetField(name, All) ?? throw new MissingFieldException(name);
+    internal static T Get<T>(object owner, string name) => (T)Field(owner, name).GetValue(owner);
 
-    private static void Call(object owner, string name, params object[] args) => owner.GetType().GetMethods(All)
+    internal static void Call(object owner, string name, params object[] args) => owner.GetType().GetMethods(All)
         .Single(m => m.Name == name && m.GetParameters().Length == args.Length && m.GetParameters().Zip(args).All(p => p.First.ParameterType.IsInstanceOfType(p.Second)))
         .Invoke(owner, args);
 

@@ -97,7 +97,7 @@ public sealed class LicenceWiringTests
     }
 
     private static readonly string[] Reads = ["if()", "nameof()", "new()", "DataUtil.Left()", "DataUtil.Mid()", "DragDropItemType()", "DragDropSource.WorshipList.ToString()", "Gf.GetSelectedIndex()", "MaySendPreview()",
-        "Licence.Allows()", "MessageBox.Show()", "PraiseBookItems.GetItemAt()", "UiText.Get()", "WorshipListDropIndex()", "WorshipListMoveChangesOrder()"];
+        "Licence.Allows()", "MessageBox.Show()", "PraiseBookItems.GetItemAt()", "UiText.Get()", "WorshipListDropPlace()", "WorshipListMoveChangesOrder()"];
 
     // A refused edit must not write the list file either: its stamp would move.
     [Fact]

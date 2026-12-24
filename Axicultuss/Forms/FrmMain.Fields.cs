@@ -169,7 +169,24 @@ public partial class FrmMain : Form
 
     private string HB_CurSelectedFormat = "";
 
-    private int WorshipListInsertAt = -1;
+    /// <summary>
+    /// The place the drag over the worship list shows: a gap (0 to Items.Count) or, for a picture file, a
+    /// row; -1 for none. A new value takes the old mark off the screen.
+    /// </summary>
+    private int WorshipListInsertAt
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            if (!worshipListDropMark.IsEmpty) WorshipListItems.Invalidate(worshipListDropMark);
+            worshipListDropMark = Rectangle.Empty;
+        }
+    } = -1;
+
+    // Where that mark was drawn (client coordinates of the list).
+    private Rectangle worshipListDropMark;
 
     private string GenerateListingDir = "";
 

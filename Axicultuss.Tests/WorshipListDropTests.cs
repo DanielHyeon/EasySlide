@@ -1,0 +1,227 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Windows.Forms;
+using Axicultus.Licensing;
+using Axicultus.Module;
+using Axicultus.Util;
+using Xunit;
+using static Axicultus.Tests.LicenceRefusalTests;
+
+namespace Axicultus.Tests;
+
+/// <summary>
+/// a117: a drop on the worship list goes to the nearest gap, and the drag shows that gap. The real handlers of the main
+/// form are called with made events, on a form without a window (see LicenceRefusalTests); the list files are temporary.
+/// </summary>
+public sealed class WorshipListDropTests : IDisposable
+{
+    private readonly LicenceSession _session = FrmMain.LicenceSession;
+    private readonly (string, string, int, bool) _paths = (Gf.Paths.WorshipDir, Gf.OpenLists.WorshipList, Gf.TotalMusicFiles, Gf.Show.Running);
+    private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("worship-list-drop-");
+
+    public WorshipListDropTests()
+    {
+        FrmMain.LicenceSession = LicenceSession.Fixed(LicenceDeskTests.Gate(LicenceGateKind.Valid));
+        Gf.Paths.WorshipDir = _folder.FullName + Path.DirectorySeparatorChar;
+        Gf.TotalMusicFiles = 0; // (no scan of the media folder)
+    }
+
+    public void Dispose()
+    {
+        FrmMain.LicenceSession = _session;
+        (Gf.Paths.WorshipDir, Gf.OpenLists.WorshipList, Gf.TotalMusicFiles, Gf.Show.Running) = _paths;
+        Gf.OutputItem.CurItemNo = Gf.PreviewItem.CurItemNo = Gf.Show.StartPresAt = 0;
+        Gf.PreviewItem.Source = default;
+        Gf.PreviewItem.ItemID = "";
+        _folder.Delete(recursive: true);
+    }
+
+    // The same table is in Axicultus.Tests: both apps drop at the same place.
+    [Theory]
+    [InlineData(1, 3, 22, 20, 1)]  // upper half
+    [InlineData(1, 3, 30, 20, 2)]  // the exact middle
+    [InlineData(1, 3, 39, 20, 2)]  // lower half
+    [InlineData(2, 3, 59, 40, 3)]  // lower half of the last row
+    [InlineData(-1, 3, 200, 0, 3)] // below the last row
+    [InlineData(-1, 0, 5, 0, 0)]   // empty list
+    [InlineData(0, 3, 0, 0, 0)]    // top of the first row
+    public void TheNearestGapIsTaken(int row, int count, double y, double rowTop, int gap) =>
+        Assert.Equal(gap, FrmMain.InsertIndex(row, count, y, rowTop, 20));
+
+    // The same table is in Axicultus.Tests (the rows with one moved item).
+    public static TheoryData<string, int, string> Moves => new()
+    {
+        { "A", 2, "BACD" }, { "A", 4, "BCDA" }, { "C", 0, "CABD" }, { "B", 1, "ABCD" }, { "B", 2, "ABCD" },
+        { "AB", 4, "CDAB" }, { "BD", 0, "BDAC" }, { "BC", 1, "ABCD" }, { "BC", 2, "ABCD" }, { "BC", 3, "ABCD" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Moves))]
+    public void AMoveGivesThisOrder(string moved, int gap, string order) => MonitorPresentationTests.RunOnSta(() =>
+    {
+        var (form, list) = Order("ABCD");
+        Select(list, moved);
+        Assert.Equal(order != "ABCD", form.GetType().GetMethod("WorshipListMoveChangesOrder", All)!.Invoke(form, [gap]));
+        if (order == "ABCD") return;
+        Call(form, "MoveSelectedWorshipListRows", gap);
+        Assert.Equal(order, Text(list));
+        Assert.Equal(moved, string.Concat(list.SelectedItems.Cast<ListViewItem>().Select(row => row.Text)));
+        Assert.Equal(order, Saved());
+    });
+
+    // The whole way: the drop event at the pointer. A drop that leaves the order writes no file and keeps the row objects.
+    [Theory]
+    [MemberData(nameof(Moves))]
+    public void ARowDroppedAtAGapGoesThere(string moved, int gap, string order) => MonitorPresentationTests.RunOnSta(() =>
+    {
+        var (form, list) = Order("ABCD");
+        Select(list, moved);
+        var rows = list.Items.Cast<ListViewItem>().ToList();
+        var e = Event(form, list, Rows("WorshipList"), YOfGap(list, gap));
+        Call(form, "WorshipList_DragOver", list, e);
+        Assert.Equal(order == "ABCD" ? -1 : gap, Shown(form));
+        Assert.Equal(DragDropEffects.Link, e.Effect);
+        Drop(form, list, e);
+        Assert.Equal(order, Text(list));
+        Assert.Equal(order == "ABCD" ? null : order, Saved());
+        if (order == "ABCD") Assert.Equal(rows, list.Items.Cast<ListViewItem>());
+        Assert.Equal((-1, Rectangle.Empty), (Shown(form), Mark(form)));
+    });
+
+    // row: the row the pointer is level with; part: how far down in it. 9 = far below the last row.
+    [Theory]
+    [InlineData("ABC", 1, 0.2, 5, 1)]
+    [InlineData("ABC", 1, 0.8, 5, 2)]
+    [InlineData("ABC", 1, 0.8, 195, 2)] // right of the row
+    [InlineData("ABC", 0, 0.2, 5, 0)]
+    [InlineData("ABC", 0, -0.1, 5, 0)]  // above the first row
+    [InlineData("ABC", 0, -0.5, 5, 0)]  // the top border
+    [InlineData("ABC", 2, 0.8, 5, 3)]
+    [InlineData("ABC", 9, 0, 5, 3)]
+    [InlineData("", 0, 0, 5, 0)]
+    [InlineData("", 9, 0, 5, 0)]
+    public void TheLineIsAtTheGap(string rows, int row, double part, int x, int gap) => MonitorPresentationTests.RunOnSta(() =>
+    {
+        var (form, list) = Order(rows);
+        var (top, height) = rows == "" ? (0, 10) : (list.Items[0].Bounds.Top, list.Items[0].Bounds.Height);
+        var e = Event(form, list, Rows("SongsList"), (int)Math.Floor(top + (row + part) * height), x);
+        Call(form, "WorshipList_DragOver", list, e);
+        Assert.Equal((gap, DragDropEffects.Link), (Shown(form), e.Effect));
+        Assert.Equal(new Rectangle(0, rows == "" ? 0 : top + gap * height, list.Columns[0].Width, list.LogicalToDeviceUnits(3)), Mark(form));
+        Call(form, "WorshipList_DragLeave", list, EventArgs.Empty);
+        Assert.Equal((-1, Rectangle.Empty), (Shown(form), Mark(form)));
+    });
+
+    // No empty space below the last row: the end is its lower half, and the line is still inside the list.
+    [Fact]
+    public void AFullListTakesADropAtItsEnd() => MonitorPresentationTests.RunOnSta(() =>
+    {
+        var (form, list) = Order("ABCD");
+        list.ClientSize = new Size(list.ClientSize.Width, list.Items[3].Bounds.Bottom);
+        Call(form, "WorshipList_DragOver", list, Event(form, list, Rows("SongsList"), list.ClientSize.Height - 1));
+        Assert.Equal((4, list.ClientSize.Height), (Shown(form), Mark(form).Bottom));
+    });
+
+    // At the edge the list scrolls; the place is that of the row that is under the pointer after it.
+    [Fact]
+    public void TheListScrollsAndTheGapIsFoundAgain() => MonitorPresentationTests.RunOnSta(() =>
+    {
+        var (form, list) = Order("ABCDEFGHIJ");
+        list.ClientSize = new Size(list.ClientSize.Width, list.Items[3].Bounds.Bottom);
+        var e = Event(form, list, Rows("SongsList"), list.ClientSize.Height - 2);
+        Call(form, "WorshipList_DragOver", list, e);
+        Assert.Equal((1, 5), (list.TopItem.Index, Shown(form)));
+        Call(form, "WorshipList_DragOver", list, e);
+        Assert.Equal((2, 6), (list.TopItem.Index, Shown(form)));
+        Call(form, "WorshipList_DragOver", list, Event(form, list, Rows("SongsList"), list.TopItem.Bounds.Top + 1));
+        Assert.Equal((1, 1), (list.TopItem.Index, Shown(form)));
+        // The top border of a scrolled list: the first row that is seen.
+        Assert.Equal(1, form.GetType().GetMethod("WorshipListDropPlace", All)!.Invoke(form, [Event(form, list, Rows("SongsList"), -1)]));
+    });
+
+    [Theory]
+    [InlineData("x.txt", true)]
+    [InlineData("x.pptx", true)]
+    [InlineData("x.zip", false)]
+    [InlineData("x", false)]
+    public void WhatCannotBeTakenShowsNoLine(string file, bool taken) => MonitorPresentationTests.RunOnSta(() =>
+    {
+        var (form, list) = Order("ABC");
+        var e = Event(form, list, Files(file), YOfGap(list, 1));
+        Call(form, "WorshipList_DragOver", list, e);
+        Assert.Equal((taken ? 1 : -1, taken ? DragDropEffects.Link : DragDropEffects.None), (Shown(form), e.Effect));
+        Assert.All(list.Items.Cast<ListViewItem>(), row => Assert.NotEqual(Color.Yellow, row.BackColor));
+    });
+
+    // A picture becomes the background of the row it is on: the whole row is marked, in both halves; below the rows nothing.
+    [Theory]
+    [InlineData(1.2, 1)]
+    [InlineData(1.8, 1)]
+    [InlineData(5, -1)]
+    public void APictureMarksTheRow(double at, int row) => MonitorPresentationTests.RunOnSta(() =>
+    {
+        var (form, list) = Order("ABC");
+        var (top, height) = (list.Items[0].Bounds.Top, list.Items[0].Bounds.Height);
+        Call(form, "WorshipList_DragOver", list, Event(form, list, Files("x.jpg"), (int)(top + at * height)));
+        Assert.Equal(row, Shown(form));
+        Assert.Equal(row < 0 ? Rectangle.Empty : new Rectangle(0, top + row * height, list.Columns[0].Width, height), Mark(form));
+    });
+
+    private static (FrmMain, ListView) Order(string rows)
+    {
+        var form = Bare<FrmMain>();
+        // (field initializers did not run)
+        Field(form, "_listStamps").SetValue(form, new Dictionary<string, string>());
+        Get<Control>(form, "SessionList").Text = "order";
+        var list = Get<ListView>(form, "WorshipListItems");
+        foreach (char row in rows) list.Items.Add(new ListViewItem([row.ToString(), "T" + row + ".txt", "", "", "", "", "", ""]));
+        list.View = View.Details;
+        list.HeaderStyle = ColumnHeaderStyle.None;
+        list.FullRowSelect = true;
+        list.Size = new Size(230, 400);
+        list.Columns.Add("", 200);
+        _ = list.Handle;
+        return (form, list);
+    }
+
+    // The order is changed and saved before the preview is loaded, which needs the whole main window: it ends there.
+    private static void Drop(FrmMain form, ListView list, DragEventArgs e)
+    {
+        try { Call(form, "WorshipList_DragDrop", list, e); }
+        catch (TargetInvocationException ex) when (ex.InnerException!.StackTrace!.Contains("FrmMain.LoadItem(")) { }
+    }
+
+    private static void Select(ListView list, string rows)
+    {
+        foreach (ListViewItem row in list.Items) row.Selected = rows.Contains(row.Text);
+    }
+
+    private static string Text(ListView list) => string.Concat(list.Items.Cast<ListViewItem>().Select(row => row.Text));
+
+    // The titles in the saved list file; null when it was not written.
+    private string Saved()
+    {
+        string path = Path.Combine(_folder.FullName, "order.json");
+        return File.Exists(path) ? string.Concat(ServiceListDocument.Read(File.ReadAllText(path)).Items.Select(item => Path.GetFileNameWithoutExtension(item.Title))) : null;
+    }
+
+    private static int Shown(FrmMain form) => (int)form.GetType().GetProperty("WorshipListInsertAt", All)!.GetValue(form)!;
+    private static Rectangle Mark(FrmMain form) => Get<Rectangle>(form, "worshipListDropMark");
+
+    // Just below the line between two rows, or just above the end.
+    private static int YOfGap(ListView list, int gap) => gap < list.Items.Count ? list.Items[gap].Bounds.Top + 1 : list.Items[gap - 1].Bounds.Bottom - 1;
+
+    private static (string, DataObject) Rows(string from) => (from, new DataObject("System.Windows.Forms.ListView+SelectedListViewItemCollection", "x"));
+    private static (string, DataObject) Files(params string[] files) => ("", new DataObject(DataFormats.FileDrop, files));
+
+    private static DragEventArgs Event(FrmMain form, ListView list, (string From, DataObject Data) what, int y, int x = 5)
+    {
+        Field(form, "DragListView").SetValue(form, what.From);
+        var at = list.PointToScreen(new Point(x, y));
+        return new DragEventArgs(what.Data, 0, at.X, at.Y, DragDropEffects.All, DragDropEffects.None);
+    }
+}
