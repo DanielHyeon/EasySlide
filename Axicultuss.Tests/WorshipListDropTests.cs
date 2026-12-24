@@ -171,6 +171,21 @@ public sealed class WorshipListDropTests : IDisposable
         Assert.Equal(row < 0 ? Rectangle.Empty : new Rectangle(0, top + row * height, list.Columns[0].Width, height), Mark(form));
     });
 
+    // A list file puts in several rows; the next file goes after them.
+    [Fact]
+    public void AFileAfterAListFileGoesBehindItsRows() => MonitorPresentationTests.RunOnSta(() =>
+    {
+        string File(string name, string text = "x") { string path = Path.Combine(_folder.FullName, name); System.IO.File.WriteAllText(path, text); return path; }
+        string rows = string.Join(",", new[] { "1", "2", "3" }.Select(n => $$"""{"itemId":"T1","title":{{System.Text.Json.JsonSerializer.Serialize(File(n + ".txt"))}},"folder":"","formatData":""}"""));
+        string inner = File("L.json", $$"""{"version":2,"items":[{{rows}}]}""");
+        string none = File("N.json", """{"version":2,"items":[]}""");
+        var (form, list) = Order("AB");
+        Drop(form, list, Event(form, list, Files(inner, none, File("P.txt")), YOfGap(list, 1)));
+        Assert.Equal("A123PB", Text(list));
+        Assert.Equal("123P", string.Concat(list.SelectedItems.Cast<ListViewItem>().Select(row => row.Text)));
+        Assert.Equal("A123PB", Saved());
+    });
+
     private static (FrmMain, ListView) Order(string rows)
     {
         var form = Bare<FrmMain>();

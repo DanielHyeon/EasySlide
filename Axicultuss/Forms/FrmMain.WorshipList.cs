@@ -1685,10 +1685,12 @@ public partial class FrmMain
                 int addedCount = 0;
                 for (int i = 0; i <= files.Length - 1; i++)
                 {
+                    // A list file puts in as many rows as it holds; the next file goes after them.
+                    int before = WorshipListItems.Items.Count;
                     AddExternalFileToWorshipList(files[i], dropAt + addedCount);
-                    addedCount++;
+                    addedCount += WorshipListItems.Items.Count - before;
                 }
-                if (files.Length > 0)
+                if (addedCount > 0)
                 {
                     SelectWorshipListItem(dropAt, addedCount);
                 }
