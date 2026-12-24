@@ -311,27 +311,36 @@ public sealed class WorshipListDropTests : IDisposable
         Assert.True(list.Items[3].Bounds.Bottom <= list.ClientSize.Height);
     });
 
-    // A and C are dragged. On one of them nothing happens; on another row they are gathered at the gap of the original order.
+    // Rows that are not next to each other are dragged. On one of them nothing happens; on another row they are gathered at
+    // the gap of the original order. The space below the last row is no other row: a slip from the last row into it does
+    // nothing either, until the pointer has been on a row that is not dragged (over).
     [Theory]
-    [InlineData(0, false, "ABCD")]
-    [InlineData(0, true, "ABCD")]
-    [InlineData(1, false, "ACBD")] // gap 1
-    [InlineData(1, true, "BACD")]  // gap 2
-    [InlineData(2, false, "ABCD")]
-    [InlineData(2, true, "ABCD")]
-    [InlineData(3, false, "BACD")] // gap 3
-    [InlineData(3, true, "BDAC")]  // gap 4
-    public void ADropOnADraggedRowDoesNothing(int row, bool lowerHalf, string order) => MonitorPresentationTests.RunOnSta(() =>
+    [InlineData("ABCD", "AC", 0, false, null, "ABCD")]
+    [InlineData("ABCD", "AC", 0, true, null, "ABCD")]
+    [InlineData("ABCD", "AC", 1, false, null, "ACBD")] // gap 1
+    [InlineData("ABCD", "AC", 1, true, null, "BACD")]  // gap 2
+    [InlineData("ABCD", "AC", 2, false, null, "ABCD")]
+    [InlineData("ABCD", "AC", 2, true, null, "ABCD")]
+    [InlineData("ABCD", "AC", 3, false, null, "BACD")] // gap 3
+    [InlineData("ABCD", "AC", 3, true, null, "BDAC")]  // gap 4
+    [InlineData("ABC", "AC", 3, false, null, "ABC")]   // 3 rows: below the last one
+    [InlineData("ABCDE", "BE", 5, false, null, "ABCDE")]
+    [InlineData("ABC", "AC", 3, false, 1, "BAC")]
+    [InlineData("ABCDE", "BE", 5, false, 2, "ACDBE")]
+    [InlineData("ABCD", "AC", 4, false, null, "BDAC")] // the last row is not dragged
+    public void ADropOnADraggedRowDoesNothing(string before, string dragged, int row, bool lowerHalf, int? over, string order) => MonitorPresentationTests.RunOnSta(() =>
     {
-        var (form, list) = Order("ABCD");
-        Select(list, "AC");
+        var (form, list) = Order(before);
+        Select(list, dragged);
         var rows = list.Items.Cast<ListViewItem>().ToList();
-        var e = Event(form, list, Rows("WorshipList"), lowerHalf ? list.Items[row].Bounds.Bottom - 1 : list.Items[row].Bounds.Top + 1);
+        if (over is { } other) Call(form, "WorshipList_DragOver", list, Event(form, list, Rows("WorshipList"), list.Items[other].Bounds.Top + 1));
+        int y = row == before.Length ? list.Items[row - 1].Bounds.Bottom + 3 : lowerHalf ? list.Items[row].Bounds.Bottom - 1 : list.Items[row].Bounds.Top + 1;
+        var e = Event(form, list, Rows("WorshipList"), y);
         Call(form, "WorshipList_DragOver", list, e);
-        Assert.Equal((order == "ABCD" ? -1 : row + (lowerHalf ? 1 : 0), DragDropEffects.Link), (Shown(form), e.Effect));
+        Assert.Equal((order == before ? -1 : row + (lowerHalf ? 1 : 0), DragDropEffects.Link), (Shown(form), e.Effect));
         Drop(form, list, e);
-        Assert.Equal((order, order == "ABCD" ? null : order), (Text(list), Saved()));
-        if (order == "ABCD") Assert.Equal(rows, list.Items.Cast<ListViewItem>());
+        Assert.Equal((order, order == before ? null : order), (Text(list), Saved()));
+        if (order == before) Assert.Equal(rows, list.Items.Cast<ListViewItem>());
     });
 
     [Theory]

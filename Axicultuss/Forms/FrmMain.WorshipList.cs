@@ -1600,12 +1600,16 @@ public partial class FrmMain
 
     /// <summary>
     /// Whether dropping the selected rows at the pointer (screen coordinates) changes the order of the list. Never on
-    /// one of these rows: that can be a click taken for a drag, also when the rows are not next to each other.
+    /// one of these rows, nor below the last row when it is one of them and the pointer has been nowhere else:
+    /// that can be a click taken for a drag, also when the rows are not next to each other.
     /// </summary>
     private bool WorshipListMoveChangesOrder(Point pointer)
     {
         int row = WorshipListRowBeside(pointer, out _);
-        return (row >= WorshipListItems.Items.Count || !WorshipListItems.Items[row].Selected) && WorshipListMoveChangesOrder(WorshipListDropPlace(pointer, picture: false));
+        int count = WorshipListItems.Items.Count;
+        bool onDraggedRow = (row < count) ? WorshipListItems.Items[row].Selected
+            : count > 0 && WorshipListItems.Items[count - 1].Selected && !worshipListDragLeftItsRows;
+        return !onDraggedRow && WorshipListMoveChangesOrder(WorshipListDropPlace(pointer, picture: false));
     }
 
     /// <summary>
