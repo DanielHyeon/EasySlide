@@ -205,6 +205,31 @@ public partial class MainViewModelTests
         (edge.Width, edge.Saved, edge.Saves).Should().Be((460, 460, 1));
     });
 
+    // a121: narrower than the default, down to the least and no further, however far to the left the mouse goes; kept for the next
+    // start. A drag back to the right widens it again.
+    [Fact]
+    public void ThePanelsEdge_DraggedNarrowerThanTheDefault_StopsAtTheLeast() => StaHelper.RunOnSta(() =>
+    {
+        const int least = (int)MainWindow.ItemSettingsWidth.Least;
+        using var edge = new PanelEdge(saved: 0);
+        edge.Width.Should().Be(340);
+        edge.Press();
+        edge.Move(-20);
+        edge.Width.Should().Be(320);
+        edge.Move(-2000);
+        edge.Width.Should().Be(least);
+        edge.Release();
+        (edge.Width, edge.Saved, edge.Saves).Should().Be((least, least, 1));
+        using var again = new PanelEdge(edge.Saved);
+        again.Width.Should().Be(least);
+        again.Press();
+        again.Move(15);
+        again.Release();
+        (again.Width, again.Saved).Should().Be((least + 15, least + 15));
+        again.DoubleClick();
+        (again.Width, again.Saved).Should().Be((340, 0));
+    });
+
     [Fact]
     public void ThePanelsEdge_PressedOnly_KeepsTheSavedWidth() => StaHelper.RunOnSta(() =>
     {
@@ -216,7 +241,7 @@ public partial class MainViewModelTests
     });
 
     [Fact]
-    public void ThePanelsEdge_DoubleClicked_GivesTheLeastWidth_AndSavesZero() => StaHelper.RunOnSta(() =>
+    public void ThePanelsEdge_DoubleClicked_GivesTheDefaultWidth_AndSavesZero() => StaHelper.RunOnSta(() =>
     {
         using var edge = new PanelEdge(saved: 500);
         edge.Width.Should().Be(500);

@@ -2877,7 +2877,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <!-- a118: the open panel's edge, dragged to widen it; a double click gives the default width back. -->
+                    <!-- a118: the open panel's edge, dragged to make it wider or narrower; a double click gives the default width back. -->
                     <Thumb x:Name="itemSettingsGrip"
                            Grid.Column="1"
                            Grid.RowSpan="2"
@@ -3538,7 +3538,7 @@
                                                                 <TextBox Grid.Column="1"
                                                                          Text="{Binding SelectedItemBackgroundImagePath, Mode=OneWay}"
                                                                          IsReadOnly="True"
-                                                                         MinWidth="120"
+                                                                         MinWidth="0"
                                                                          MinHeight="26"
                                                                          VerticalContentAlignment="Center"
                                                                          Margin="0,0,4,0"
@@ -3632,7 +3632,7 @@
                                                                 <TextBox Grid.Column="1"
                                                                          Text="{Binding SelectedItemMediaPath, Mode=OneWay}"
                                                                          IsReadOnly="True"
-                                                                         MinWidth="120"
+                                                                         MinWidth="0"
                                                                          MinHeight="26"
                                                                          Margin="0,0,4,0"
                                                                          ToolTip="{Binding SelectedItemMediaPath}"
