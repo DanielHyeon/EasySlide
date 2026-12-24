@@ -84,6 +84,7 @@ internal static partial class Program
             LicenceCheckLine(session.Gate.Kind == LicenceGateKind.Off && !_main.LicenceBanner.IsVisible, $"with the check off: state {session.Gate.Kind}, banner shown={_main.LicenceBanner.IsVisible}");
             foreach (var kind in Enum.GetValues<LicenceGateKind>()) await LicenceState(kind, session);
             await LicenceRefusalGoes();
+            await LicenceCaptionTab();
             await LicenceBetterDuringShow();
             await LicenceNarrow();
             await LicenceSignInPart();
@@ -162,6 +163,8 @@ internal static partial class Program
             LicenceCheckLine(window.IsVisible && _main.IsEnabled && window.StateText.Text == LicenceText.State(gate), $"the licence window from {from}: \"{window.StateText.Text}\"");
             open();
             LicenceCheckLine(_app.Windows.OfType<LicenceWindow>().Count() == 1, $"asked for again from {from}: one window");
+            string days = gate.Kind is LicenceGateKind.Valid or LicenceGateKind.Warning or LicenceGateKind.Grace ? gate.DaysLeft.ToString() : "";
+            LicenceCheckLine(window.DaysLeftText.Text == days, $"the days left in the licence window: \"{window.DaysLeftText.Text}\" (expected \"{days}\")");
             if (from == "the menu") SaveWindowPicture(window, $"licence-window-{gate.Kind}.png");
         }
         finally { window.Close(); Hold(window, false); }
@@ -254,6 +257,35 @@ internal static partial class Program
         await Idle(5000);
         await Idle(6000);
         LicenceCheckLine(shown && !_main.LicenceBanner.IsVisible, $"the reason of a refusal: shown={shown}, after 11 s shown={_main.LicenceBanner.IsVisible}");
+    }
+
+    // A caption refused by the console's own button: told in the console and, for 10 seconds, at the place of the banner.
+    private static async Task LicenceCaptionTab()
+    {
+        Ctx("licence caption tab");
+        var captions = _sp.GetRequiredService<CaptionSession>();
+        _main.ShowCaptionTab(true);
+        try
+        {
+            await Idle(1000);
+            foreach (var kind in new[] { LicenceGateKind.Locked, LicenceGateKind.Checking })
+            {
+                SetLicence(kind);
+                await Idle(300);
+                bool before = _main.LicenceRefusalLine.IsVisible;
+                _main.CaptionTab!.AirButton.Command.Execute(null);
+                await Idle(500);
+                string why = LicenceText.Refusal(_sp.GetRequiredService<LicenceSession>().Gate, LicenceAction.SendOutsideOrder)!;
+                LicenceCheckLine(!before && !captions.Visible && _main.LicenceRefusalLine.IsVisible && _main.LicenceRefusalLine.Text == why && _main.CaptionTab.Status.Text == why,
+                    $"{kind}: the console's on-air button: on={captions.Visible} at the banner=\"{_main.LicenceRefusalLine.Text}\" in the console=\"{_main.CaptionTab.Status.Text}\"");
+                SaveWindowPicture(_main, $"licence-caption-refused-{kind}.png");
+            }
+            await Idle(5000);
+            bool still = _main.LicenceRefusalLine.IsVisible;
+            await Idle(6000);
+            LicenceCheckLine(still && !_main.LicenceBanner.IsVisible, $"the reason of the refused caption: after 5 s shown={still}, after 11 s shown={_main.LicenceBanner.IsVisible}");
+        }
+        finally { _main.ShowCaptionTab(false); }
     }
 
     private static async Task LicenceBetterDuringShow()
@@ -365,6 +397,10 @@ internal static partial class Program
             await Idle(500);
             LicenceCheckLine(window.Password.IsVisible, "the licence window has its sign-in part when there is a server");
             SaveWindowPicture(window, "licence-window-signin.png");
+            bool empty = window.Register.IsEnabled;
+            (window.Email.Text, window.Password.Password) = ("a@example.org", "x");
+            await Idle(200);
+            LicenceCheckLine(!empty && window.Register.IsEnabled, $"the register button: with empty boxes on={empty}, filled on={window.Register.IsEnabled} (it is not pressed)");
         }
         finally { window.Close(); Hold(window, false); }
     }

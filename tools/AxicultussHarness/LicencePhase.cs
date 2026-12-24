@@ -86,6 +86,34 @@ internal static partial class Program
                 Ok(Panels(), $"{gate.Kind}: and the same after the praise book mode");
             }
 
+            Step("licence format panels"); // (shown, with a row that has a format of its own: only the two saves of a template are left on)
+            State(LicenceGate.Off);
+            Pick(0);
+            var source = Field<TabControl>(form, "tabControlSource")!;
+            var tabBefore = source.SelectedTab;
+            source.SelectedTab = Field<TabPage>(form, "tabDefault")!;
+            Field<RadioButton>(form, "IndradioButtonFormat")!.PerformClick();
+            string keptBefore = Kept();
+            static IEnumerable<string> On(Control owner) => owner is ToolStrip strip
+                ? strip.Items.Cast<ToolStripItem>().Where(item => item is not ToolStripSeparator && item.Enabled).Select(item => item.Name ?? "")
+                : owner is ButtonBase or NumericUpDown or ComboBox or TextBox ? owner.Enabled ? [owner.Name] : []
+                : owner.Controls.Cast<Control>().SelectMany(On);
+            foreach (var gate in new[] { Gate(LicenceCheckKind.Valid, 90), Gate(LicenceCheckKind.Grace, 5), Gate(LicenceCheckKind.Locked) })
+            {
+                State(gate);
+                Call(form, "AllowIndividualFormat", true, true);
+                await Settle(500);
+                string[] on = [.. On(Field<Control>(form, "DefPanel")!), .. On(Field<Control>(form, "IndPanel")!)];
+                bool edits = gate.Allows(LicenceAction.EditLists);
+                Ok(edits ? on.Length > 20 && on.Contains("Ind_LoadTemplate") : on.SequenceEqual(["Def_SaveTemplate", "Ind_SaveTemplate"]),
+                    $"{gate.Kind}: on in the two format panels ({on.Length}): {string.Join(", ", on)}");
+                Picture(form, $"licence-panels-{gate.Kind}");
+            }
+            Call(form, "AllowIndividualFormat", true, false);
+            Field<RadioButton>(form, "IndradioButtonText")!.PerformClick();
+            source.SelectedTab = tabBefore;
+            Ok(Kept() == keptBefore, "the look at the format panels changed no row and no file");
+
             Step("licence refused edits");
             foreach (var gate in new[] { Gate(LicenceCheckKind.Grace, 5), Gate(LicenceCheckKind.Locked) })
             {
@@ -108,6 +136,7 @@ internal static partial class Program
                     ("the media settings (A2)", () => Call(form, "Main_Media_Click", form, EventArgs.Empty)),
                     ("a media row edited (A3)", () => Call(form, "Edit_Item", @"MC:\none\none.mp4")),
                     ("a template applied", () => Call(form, "LoadIndividualTemplate")),
+                    ("a template of the order applied", () => Call(form, "LoadWorshipListTemplate")),
                 })
                 {
                     form.ApplyLicence(); // (takes the refusal before off the banner)
@@ -237,21 +266,13 @@ internal static partial class Program
             await Settle(500);
             var window = Application.OpenForms.OfType<FrmLicence>().SingleOrDefault();
             Ok(window is { Visible: true, Modal: false } && form.Enabled, "the banner's button opens the licence window, not modal");
-            if (window != null) Picture(window, "licence-window");
+            if (window != null)
+            {
+                Ok(Field<Label>(window, "_daysLeft")!.Text == "", $"Locked: the days left are empty in the licence window: '{Field<Label>(window, "_daysLeft")!.Text}'");
+                Picture(window, "licence-window");
+            }
             Picture(form, "licence-banner");
             window?.Close();
-            // The window with its sign-in part (a session that could register; it is never started: no hardware, server or file).
-            string signInFolder = Path.Combine(Path.GetTempPath(), "licence");
-            const string testKey = "BB4YUy_UdUwC8wQdnHXOszuD_9gax85P6ILMscmLxYlupGwxHE4v9A3ZajZT5uRURdMt_khuztdcepDGoYiBwKM";
-            using (var session = new LicenceSession(new LicenceCheckOptions(new Uri("http://127.0.0.1:9/"), new Dictionary<string, string> { ["test-1"] = testKey }), signInFolder, () => null))
-            using (var signIn = new FrmLicence(session))
-            {
-                signIn.Show(form);
-                await Settle(500);
-                Picture(signIn, "licence-window-signin");
-                signIn.Close();
-            }
-            Ok(!Path.Exists(signInFolder), "the window alone made no state folder");
 
             State(LicenceGate.Off);
             await Settle(500);

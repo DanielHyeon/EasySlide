@@ -354,7 +354,7 @@ internal static partial class Program
         _main.Show();
         Keep.Add(_main);
         _vm = (MainViewModel)_main.DataContext;
-        App.FollowLicence(_sp.GetRequiredService<Axicultus.Licensing.LicenceSession>(), _vm, _app.Dispatcher);
+        App.FollowLicence(_sp.GetRequiredService<Axicultus.Licensing.LicenceSession>(), _vm, _sp.GetRequiredService<Axicultus.Wpf.Captions.CaptionSession>(), _app.Dispatcher);
 
         var watchdog = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(250) };
         watchdog.Tick += (_, _) => Watchdog();
