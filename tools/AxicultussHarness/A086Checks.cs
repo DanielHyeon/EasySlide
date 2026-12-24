@@ -8,6 +8,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Axicultus;
+using Axicultus.Util;
 
 namespace Harness;
 
@@ -67,6 +68,13 @@ internal static partial class Program
                 int minimum = form.Width - form.ClientSize.Width + main.Panel1MinSize + main.SplitterWidth + least + grip.Width + liveLeast;
                 A086(panel.Width == shownWidth && grip.Visible && grip.Left == panel.Right && panes.Left == grip.Right && panes.Width >= liveLeast && form.MinimumSize.Width <= minimum,
                     $"{logical} open: the panel {panel.Width} px ({shownWidth}: wanted {wanted}, least {least}), its grip at {grip.Left}, the live column at {panes.Left}, {panes.Width} px (least {liveLeast}); the window's least {form.MinimumSize.Width} (at most {minimum})");
+                if (_phases.Contains("a086wide") && logical == 900)
+                {
+                    RegUtil.SaveRegValue("settings", "ItemSettingsPanelWidth", 0);
+                    Call(form, "SaveLiveViewState");
+                    int saved = RegUtil.GetRegValue("settings", "ItemSettingsPanelWidth", -1);
+                    A086(saved == 700 && panel.Width < wanted, $"{logical} open: the width saved is the one wanted, {saved} DIP (700), with {panel.Width} of {wanted} px shown");
+                }
                 string fault = A086Sends(form);
                 A086(fault == "", $"{logical} open: the send buttons on the window {fault}");
                 Press(LivePictureButton(form)!);

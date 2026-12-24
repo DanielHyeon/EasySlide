@@ -109,6 +109,11 @@ internal static partial class Program
             Log("ABORT", "unknown phase(s): " + string.Join(",", unknown) + " (known: smoke, captiontab, turncost, captionshow, singing, editwindows, showkeys, listformat, liveview, gallery, paging, shareda, sharedb, livecam, chordswitch, a077kept, a077upgrade, a079kept, a086, a086wide, editopen, editeddeck, onair, onairkill, slidesahead, licence)");
             return 5;
         }
+        if (phases.Contains("a086wide") && phases.Length > 1)
+        {
+            Log("ABORT", "the phase a086wide runs alone: the item settings panel is wide in the whole run");
+            return 5;
+        }
         _phases = phases;
 
         Step("guard");
@@ -145,7 +150,7 @@ internal static partial class Program
         // reads the preview column's state; the copy keeps an old collapsed one, which the start must not mind and the
         // close must not delete (CaptionTabPhase.AfterClose).
         RegUtil.Settings.TryWriteValue("settings", "ItemSettingsPanelShown", 1, Microsoft.Win32.RegistryValueKind.DWord);
-        // a118: at its default width; the phase a086wide (on its own: the whole run has it) starts with one dragged wide.
+        // a118: at its default width; the phase a086wide (alone: the whole run has it) starts with one dragged wide.
         RegUtil.Settings.TryWriteValue("settings", "ItemSettingsPanelWidth", phases.Contains("a086wide") ? 700 : 0, Microsoft.Win32.RegistryValueKind.DWord);
         RegUtil.Settings.TryWriteValue("settings", "PreviewPaneShown", 0, Microsoft.Win32.RegistryValueKind.DWord);
         UiLanguage.Apply(RegUtil.GetRegValue("settings", FrmMain.Reg_UiLanguage, UiLanguage.Korean));
