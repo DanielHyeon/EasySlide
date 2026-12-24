@@ -79,6 +79,8 @@ int InsertIndex(int rowUnderPointer, int count, double y, double rowTop, double 
 ### 받아들인 것과 남은 차이
 
 - WinForms: 잘린 맨 아래 줄에서 버튼을 0.5초 넘게 누르고 있으면 Windows가 목록을 스크롤해서 이동으로 끝날 수 있다(리뷰 2의 낮음 2). 손으로 확인할 목록에 있다.
-- 두 앱의 차이로 남긴 것(모두 a117 전부터 있었다): 여러 줄을 함께 끄는 것은 Axicultuss만 된다. 커서 모양이 다르다(Axicultus는 제 줄에 "move", 그 밖에 "copy"). 받는 파일의 종류가 다르다(그림, txt, doc, esi는 Axicultuss만. 섞인 묶음은 Axicultus는 받을 수 있는 것만 받고 Axicultuss는 모두 거절한다).
+- 두 앱의 차이로 남긴 것(모두 a117 전부터 있었다): 여러 줄을 함께 끄는 것은 Axicultuss만 된다. 커서 모양이 다르다(Axicultus는 제 줄에 "move", 그 밖에 "copy"). 받는 파일의 종류가 다르다(그림, txt, doc, esi는 Axicultuss만. 섞인 묶음은 Axicultus는 받을 수 있는 것만 받고 Axicultuss는 모두 거절한다). 쇼가 도는 동안 탐색기에서 끌어 온 ppt·pptx는 Axicultuss는 거절하고 Axicultus는 받는다.
 - 줄 수는 처음 어림보다 많다(WPF 패널 약 200줄). 제 줄을 지키는 규칙과 0.3초 규칙이 리뷰 뒤에 들어왔기 때문이다.
+- 뒤로 미룬 정리(운영자에게 보이는 것은 없다): Axicultuss의 `ResetListViewBackgroundColour`는 이제 줄의 배경색을 쓰는 유일한 코드이고 보통 색만 쓴다. 그래서 DragDrop의 두 호출과 그리는 코드의 `customBack` 갈래는 하는 일이 없다. `LicenceWiringTests`가 그 호출 하나를 붙잡고 있으므로 함께 지워야 한다.
+- Axicultus의 찬양집 놓기는 곡마다 기다리는 동안 대상 줄을 들고 있다. 그 줄이 그때 문서를 읽는 Word 줄이면 객체가 바뀌어 남은 곡이 맨 끝에 들어갈 수 있다. a117 전부터 있던 것이고 끄는 줄만 따라가게 고쳤다. 재현한 적은 없다.
 - 하네스는 끌어다 놓기를 꺼 두므로, 실제 끌기(OLE 이벤트, Esc, 화면의 선, 끄는 동안의 타이머)는 손으로만 확인할 수 있다.
