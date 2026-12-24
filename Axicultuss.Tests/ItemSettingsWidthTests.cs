@@ -269,7 +269,7 @@ public class ItemSettingsWidthTests
             Gf.Show.Running = true;
             Gf.OutputScreen.Dual = true;
             show.OnMessage += (_, _) => end.ByItsWindow++;
-            _ = show.Handle;
+            _ = (show.Handle, columns.Main.Handle);
             foreach (var (name, value) in new (string, object)[] { ("LiveShow", show), ("Main_UnifiedSearch", search), ("_usedKeys", new UsedKeys()), ("_globalShortcuts", router) })
                 columns.Set(name, value);
             columns.Call("WireMediaKeys");
@@ -429,7 +429,253 @@ public class ItemSettingsWidthTests
     private sealed class UnseenForm : Form
     {
         protected override bool ShowWithoutActivation => true;
+
+        // The main window's keys (FrmMain itself cannot be shown here): WinForms asks them as in the app.
+        internal Func<Message, Keys, bool> KeyTaken = (_, _) => false;
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData) => KeyTaken(msg, keyData) || base.ProcessCmdKey(ref msg, keyData);
     }
+
+    // ---- a119: Esc in a drag of the window's other handles: the SplitContainers, the slides row's, the caption tab's ----
+
+    private static void MouseOn(Control control, string handler, int x, int y) =>
+        typeof(Control).GetMethod(handler, Part)!.Invoke(control, [new MouseEventArgs(MouseButtons.Left, 1, x, y, 0)]);
+
+    private static void DragMain(Columns columns, int by, bool release = true)
+    {
+        int x = columns.Main.SplitterRectangle.X + 1;
+        columns.Main.Capture = true; // (what Windows' press does first)
+        MouseOn(columns.Main, "OnMouseDown", x, 100);
+        if (by != 0) MouseOn(columns.Main, "OnMouseMove", x + by, 100);
+        if (release) MouseOn(columns.Main, "OnMouseUp", x + by, 100);
+    }
+
+    // The drag is over with the button still down.
+    private static void AssertMainKept(Columns columns)
+    {
+        Assert.False(columns.Main.Capture);
+        Assert.Equal(300, columns.Main.SplitterDistance);
+        MouseOn(columns.Main, "OnMouseMove", 420, 100);
+        MouseOn(columns.Main, "OnMouseUp", 420, 100);
+        Assert.Equal(300, columns.Main.SplitterDistance);
+        DragMain(columns, 60);
+        Assert.Equal(360, columns.Main.SplitterDistance);
+    }
+
+    private static bool HookEsc(GlobalShortcutRouter router)
+    {
+        var key = new KeyEventArgs(Keys.Escape);
+        router.OnMediaKeyDown(null, key);
+        var repeat = new KeyEventArgs(Keys.Escape);
+        router.OnMediaKeyDown(null, repeat);
+        Assert.Equal(key.Handled, repeat.Handled);
+        router.OnMediaKeyUp(null, new KeyEventArgs(Keys.Escape));
+        return key.Handled;
+    }
+
+    private static void SetHook(GlobalShortcutRouter router, string front, bool video, bool liveVideo) =>
+        (router.Front, router.VideoOnScreen, router.LiveVideoPlaying) = (() => Enum.Parse<KeyboardFront>(front), () => video, () => liveVideo);
+
+    // The hook takes the key from Windows, so the SplitContainer's own message filter never has it (by: 0: pressed, not moved yet).
+    [Theory]
+    [InlineData("App", true, false, "CloseVideo", true, 80)]
+    [InlineData("App", true, false, "CloseVideo", true, 0)]
+    [InlineData("Other", true, false, "CloseVideo", false, 80)]
+    [InlineData("App", false, true, "CloseVideo", true, 80)]
+    [InlineData("LiveDeck", false, false, "EndShow", true, 80)]
+    public void EscTakenByTheHookCancelsASplitContainersDrag(string front, bool video, bool liveVideo, string action, bool taken, int by) => WithShow((columns, _, router, end) =>
+    {
+        SetHook(router, front, video, liveVideo);
+        DragMain(columns, by, release: false);
+        Assert.Equal(taken, HookEsc(router));
+        Application.DoEvents();
+        Assert.Empty(end.Posted);
+        AssertMainKept(columns);
+        Assert.Equal(taken, HookEsc(router));
+        Assert.Equal([action], end.Posted.ConvertAll(done => done.ToString()));
+    });
+
+    // With no hook the SplitContainer's own filter has the press, whichever window of the app has the keyboard; the repeats
+    // come after it (the show window acts on them).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheRepeatsOfTheEscASplitContainerTookDoNothing(bool inTheShowWindow) => WithShow((columns, show, _, end) =>
+    {
+        Form window = inTheShowWindow ? show : columns.Form;
+        DragMain(columns, 80, release: false);
+        var press = Message.Create(show.Handle, 0x100, (nint)(int)Keys.Escape, 0);
+        Assert.True(Application.FilterMessage(ref press));
+        SendEsc(window, held: true);
+        SendEsc(window, held: true);
+        Assert.Equal((0, false), (end.ByItsWindow, end.ByTheMainWindow));
+        AssertMainKept(columns);
+        SendEsc(window);
+        Assert.Equal((inTheShowWindow ? 1 : 0, !inTheShowWindow), (end.ByItsWindow, end.ByTheMainWindow));
+    });
+
+    // The mouse held on something else is no drag of a handle: Esc is the show's.
+    [Fact]
+    public void EscWithTheMouseHeldElsewhereIsTheShows() => WithShow((columns, _, router, end) =>
+    {
+        SetHook(router, "App", video: true, liveVideo: false);
+        columns.Header.Capture = true;
+        Assert.True(HookEsc(router));
+        columns.Main.Capture = true; // (pressed with another button: no drag begun)
+        Assert.True(HookEsc(router));
+        Assert.Equal([MediaKeyAction.CloseVideo, MediaKeyAction.CloseVideo], end.Posted);
+        Assert.True(SendEsc(columns.Form));
+        Assert.True(end.ByTheMainWindow);
+        columns.Main.Capture = false;
+    });
+
+    private static Panel AddSlidesGrip(Columns columns, SplitContainer output)
+    {
+        var grip = new Panel { Dock = DockStyle.Bottom, Height = 8 };
+        columns.Panes.Panel2.Controls.AddRange([output, grip]);
+        foreach (var (name, value) in new (string, object)[] { ("_nextSlidesGrip", grip), ("_nextSlides", new FlowLayoutPanel { Dock = DockStyle.Bottom }),
+            ("_nextSlidesTimer", new Timer()), ("_nextSlideRows", 1), ("splitContainerOutput", output) })
+            columns.Set(name, value);
+        columns.Call("HookNextSlidesGrip");
+        return grip;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EscInADragOfTheSlidesRowsGripPutsTheRowsBack(bool byTheHook) => WithShow((columns, _, router, end) =>
+    {
+        using var output = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, Panel2Collapsed = true };
+        var grip = AddSlidesGrip(columns, output);
+        SetHook(router, "App", video: true, liveVideo: false);
+        grip.Capture = true;
+        MouseOn(grip, "OnMouseDown", 5, 4);
+        MouseOn(grip, "OnMouseMove", 5, -60);
+        Assert.Equal(2, columns.Form.NextSlideRows);
+        if (byTheHook) Assert.True(HookEsc(router));
+        else Assert.True(SendEsc(columns.Form));
+        Application.DoEvents();
+        Assert.Equal((1, false), (columns.Form.NextSlideRows, grip.Capture));
+        MouseOn(grip, "OnMouseMove", 5, -90);
+        Assert.Equal(1, columns.Form.NextSlideRows);
+        Assert.Empty(end.Posted);
+        Assert.False(end.ByTheMainWindow);
+        Assert.True(SendEsc(columns.Form));
+        Assert.True(end.ByTheMainWindow);
+    });
+
+    // A change of the rows fits the live list to the picture, or leaves the fit for later while the picture or its column is
+    // hidden: both as at the press, also when the rows are at their old number again (moves: past the snap, and back).
+    [Theory]
+    [InlineData("", false, -60)]
+    [InlineData("", false, -60, 4)]
+    [InlineData("picture", false, -60)]
+    [InlineData("picture", false, -60, 4)]
+    [InlineData("picture", true, -60)]
+    [InlineData("column", false, -60)]
+    [InlineData("column", false, -60, 4)]
+    [InlineData("column", true, -60)]
+    public void EscInADragOfTheSlidesRowsGripPutsTheLiveListBack(string hidden, bool fitLeft, params int[] moves) => WithShow((columns, _, _, _) =>
+    {
+        using var output = new SplitContainer { Orientation = Orientation.Horizontal, Size = new Size(700, 550), SplitterWidth = 5 };
+        Panel picture = new() { Dock = DockStyle.Fill }, status = new() { Dock = DockStyle.Top, Height = 27 }, buttons = new() { Dock = DockStyle.Top, Height = 31 };
+        output.Panel2.Controls.AddRange([picture, status, buttons]);
+        var grip = AddSlidesGrip(columns, output);
+        output.CreateControl();
+        output.SplitterDistance = 250;
+        var row = (Control)typeof(FrmMain).GetField("_nextSlides", Part)!.GetValue(columns.Form)!;
+        foreach (var (name, value) in new (string, object)[] { ("panelOutputBottom", picture), ("panel8", status), ("panel2", buttons),
+            ("_nextSlideSize", new Size(107, 60)), ("_fitOutputWhenShown", fitLeft) })
+            columns.Set(name, value);
+        columns.Call("PlaceNextSlides");
+        int rowHeight = row.Height;
+        row.SizeChanged += (_, _) => output.Height = 550 + rowHeight - row.Height; // (as docked over the row, which is not shown here)
+        if (hidden == "picture") output.Panel2Collapsed = true;
+        if (hidden == "column")
+        {
+            var type = typeof(FrmMain).GetField("_captionConsole", Part)!.FieldType;
+            var console = RuntimeHelpers.GetUninitializedObject(type);
+            var strip = RuntimeHelpers.GetUninitializedObject(type.GetProperty("Strip", Part)!.PropertyType);
+            strip.GetType().GetField("CaptionTab", Part)!.SetValue(strip, new System.Windows.Controls.RadioButton { IsChecked = true });
+            type.GetField("<Strip>k__BackingField", Part)!.SetValue(console, strip);
+            columns.Set("_captionConsole", console);
+            output.Visible = false;
+        }
+        (int, int, int, bool) State() => (columns.Form.NextSlideRows, output.Height, output.SplitterDistance,
+            (bool)typeof(FrmMain).GetField("_fitOutputWhenShown", Part)!.GetValue(columns.Form)!);
+        Assert.Equal((1, 550, 250, fitLeft), State());
+
+        grip.Capture = true;
+        MouseOn(grip, "OnMouseDown", 5, 4);
+        foreach (int y in moves) MouseOn(grip, "OnMouseMove", 5, y);
+        Assert.Equal(moves.Length == 1 ? 2 : 1, columns.Form.NextSlideRows);
+        Assert.NotEqual((1, 550, 250, false), State()); // (the drag did change something)
+        Assert.True(SendEsc(columns.Form));
+        Assert.Equal((1, 550, 250, fitLeft), State());
+    });
+
+    // The caption tab: WPF in an ElementHost, which has a key before the main window's ProcessCmdKey. Its Esc (hide the caption)
+    // is on the console's preview of the key, the main window's own look at the keys around it, as OpenCaptions makes them.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EscInADragOfTheCaptionTabsSplitterStopsBeforeTheTab(bool byTheHook) => WithShow((columns, _, router, end) =>
+    {
+        var splitter = new System.Windows.Controls.GridSplitter { Height = 4, HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
+            ResizeDirection = System.Windows.Controls.GridResizeDirection.Rows, ResizeBehavior = System.Windows.Controls.GridResizeBehavior.PreviousAndNext };
+        var grid = new System.Windows.Controls.Grid { Focusable = true };
+        foreach (var height in new[] { new System.Windows.GridLength(1, System.Windows.GridUnitType.Star), System.Windows.GridLength.Auto, new System.Windows.GridLength(200) })
+            grid.RowDefinitions.Add(new() { Height = height });
+        System.Windows.Controls.Grid.SetRow(splitter, 1);
+        grid.Children.Add(splitter);
+        int hidden = 0;
+        grid.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape && !e.IsRepeat) hidden++; };
+        var tab = new System.Windows.Controls.Border { Child = grid };
+        tab.PreviewKeyDown += typeof(FrmMain).GetMethod("CaptionTabKey", Part)!.CreateDelegate<System.Windows.Input.KeyEventHandler>(columns.Form);
+        using var host = new System.Windows.Forms.Integration.ElementHost { Dock = DockStyle.Fill, Child = tab };
+        columns.Panes.Panel2.Controls.Add(host);
+        host.BringToFront();
+        columns.Set("_captionTabHost", host);
+        ((UnseenForm)columns.Host).KeyTaken = (msg, key) => (bool)typeof(FrmMain).GetMethod("ProcessCmdKey", Part)!.Invoke(columns.Form, [msg, key])!;
+        columns.Host.Show();
+        Gf.Show.Running = false; // (the tab's Esc, not the show's)
+        SetHook(router, "App", video: true, liveVideo: false);
+        Application.DoEvents();
+        host.Focus();
+        System.Windows.Input.Keyboard.Focus(grid);
+
+        // (a press, its repeats, the release)
+        void Esc(int repeats = 0)
+        {
+            nint window = ((System.Windows.Interop.HwndSource)System.Windows.PresentationSource.FromVisual(grid)!).Handle;
+            for (int i = 0; i <= repeats; i++) PostMessage(window, 0x100, (nint)(int)Keys.Escape, i > 0 ? 1 << 30 | 0x10001 : 0x10001);
+            PostMessage(window, 0x101, (nint)(int)Keys.Escape, unchecked((nint)(int)0xC0010001));
+            Application.DoEvents();
+        }
+
+        Esc();
+        Assert.Equal(1, hidden); // (no drag: the tab's own)
+
+        var press = new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = System.Windows.UIElement.MouseLeftButtonDownEvent };
+        splitter.RaiseEvent(press);
+        Assert.True(splitter.IsDragging);
+        splitter.RaiseEvent(new System.Windows.Controls.Primitives.DragDeltaEventArgs(0, -60));
+        Assert.NotEqual(200, grid.RowDefinitions[2].Height.Value);
+        if (byTheHook) Assert.True(HookEsc(router));
+        else Esc(repeats: 2);
+        Application.DoEvents();
+        Assert.Equal((1, false, 200.0), (hidden, splitter.IsDragging, grid.RowDefinitions[2].Height.Value));
+        Assert.Empty(end.Posted);
+        Esc();
+        Assert.Equal(2, hidden);
+
+        StartDrag(columns); // the panel's edge, the keyboard in the tab
+        Esc(repeats: 2);
+        AssertNothingApplied(columns);
+        Assert.Equal(2, hidden);
+    });
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    private static extern bool PostMessage(nint window, int message, nint wParam, nint lParam);
 
     private static void WithColumns(Action<Columns> check) => MonitorPresentationTests.RunOnSta(() =>
     {

@@ -443,14 +443,6 @@ public partial class FrmMain
         Disposed += (_, _) => Gf.Show.RunningChanged -= running;
     }
 
-    // (a118: posted, as all the hook's work)
-    private bool PostCancelDrag()
-    {
-        if (_settingsGrip is not { Dragging: true }) return false;
-        _settingsGrip.BeginInvoke(() => _settingsGrip.CancelDrag());
-        return true;
-    }
-
     private KeyboardFront KeyboardFrontNow()
     {
         nint front = PInvoke.GetForegroundWindow();

@@ -392,7 +392,7 @@ namespace Axicultus;
 
 		protected override bool ProcessCmdKey(ref System.Windows.Forms.Message msg, Keys keyData)
 		{
-			if (keyData == Keys.Escape && FrmMain.frmMain?.EscCancelsTheDrag(msg) == true) return true;
+			if (keyData == Keys.Escape && FrmMain.frmMain?.EscCancelsTheDrag(SendRepeatGuard.IsAutoRepeat(msg)) == true) return true;
 			ItemKeyPressed(Gf.LiveItem, keyData);
 			return base.ProcessCmdKey(ref msg, keyData);
 		}

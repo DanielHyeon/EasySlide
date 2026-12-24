@@ -124,24 +124,7 @@ public partial class FrmMain
             e.Graphics.DrawLine(SystemPens.ControlDark, x, y - 1, x + width, y - 1);
             e.Graphics.DrawLine(SystemPens.ControlDark, x, y + 1, x + width, y + 1);
         };
-        // The snap is on the move (12 DIP up: two rows, down: one); the release decides nothing (a drag may go on past a snap).
-        _nextSlidesGrip.MouseDown += (_, e) =>
-        {
-            _gripFrom = null;
-            if (e.Button != MouseButtons.Left) return;
-            if (e.Clicks > 1) Guard("switch the slide rows", () => SetNextSlideRows(3 - _nextSlideRows));
-            else _gripFrom = _nextSlidesGrip.PointToScreen(e.Location).Y;
-        };
-        _nextSlidesGrip.MouseMove += (_, e) =>
-        {
-            if (_gripFrom is not int from) return;
-            int y = _nextSlidesGrip.PointToScreen(e.Location).Y, snap = LogicalToDeviceUnits(12);
-            if (_nextSlideRows == 2 ? y < from + snap : y > from - snap) return;
-            _gripFrom = y;
-            Guard("switch the slide rows", () => SetNextSlideRows(3 - _nextSlideRows));
-        };
-        _nextSlidesGrip.MouseUp += (_, _) => _gripFrom = null;
-        _nextSlidesGrip.MouseCaptureChanged += (_, _) => _gripFrom = null;
+        HookNextSlidesGrip();
         toolTip1.SetToolTip(_nextSlidesGrip, _nextSlidesGrip.AccessibleName);
         _nextSlides = new FlowLayoutPanel
         {
@@ -165,6 +148,46 @@ public partial class FrmMain
             DropUnsavedNextSlides();
         };
         PlaceNextSlides();
+    }
+
+    // The snap is on the move (12 DIP up: two rows, down: one); the release decides nothing (a drag may go on past a snap).
+    private void HookNextSlidesGrip()
+    {
+        _nextSlidesGrip.MouseDown += (_, e) =>
+        {
+            _gripFrom = null;
+            if (e.Button != MouseButtons.Left) return;
+            if (e.Clicks > 1) Guard("switch the slide rows", () => SetNextSlideRows(3 - _nextSlideRows));
+            else
+            {
+                _gripFrom = _nextSlidesGrip.PointToScreen(e.Location).Y;
+                _beforeGripDrag = (_nextSlideRows, splitContainerOutput.SplitterDistance, _fitOutputWhenShown);
+            }
+        };
+        _nextSlidesGrip.MouseMove += (_, e) =>
+        {
+            if (_gripFrom is not int from) return;
+            int y = _nextSlidesGrip.PointToScreen(e.Location).Y, snap = LogicalToDeviceUnits(12);
+            if (_nextSlideRows == 2 ? y < from + snap : y > from - snap) return;
+            _gripFrom = y;
+            Guard("switch the slide rows", () => SetNextSlideRows(3 - _nextSlideRows));
+        };
+        _nextSlidesGrip.MouseUp += (_, _) => _gripFrom = null;
+        _nextSlidesGrip.MouseCaptureChanged += (_, _) => _gripFrom = null;
+    }
+
+    private (int Rows, int Lyrics, bool FitLeft) _beforeGripDrag;
+
+    // Esc in the drag (a119): the rows as before it, and the live list, which each change of the rows fits to the picture or,
+    // hidden, leaves to be fitted (the rows may be at their old number again: past the snap and back).
+    private void CancelNextSlidesDrag()
+    {
+        _gripFrom = null;
+        _nextSlidesGrip.Capture = false;
+        var (rows, lyrics, fitLeft) = _beforeGripDrag;
+        SetNextSlideRows(rows);
+        if (splitContainerOutput.Height > 0 && splitContainerOutput.SplitterDistance != lyrics) splitContainerOutput.SplitterDistance = lyrics;
+        _fitOutputWhenShown = fitLeft;
     }
 
     /// <summary>At close, before the session folder is deleted: no more drawing, the drawing screen and copy released.</summary>
