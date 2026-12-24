@@ -226,6 +226,8 @@ public class MainWindowCollapsedTests
         ((string?)grip.Attribute("Grid.Column"), (string?)grip.Attribute("Grid.RowSpan")).Should().Be(("1", "2"));
         ((string?)grip.Attribute("Cursor")).Should().Be("SizeWE");
         ((string?)grip.Attribute("Visibility")).Should().Contain("IsItemSettingsPanelShown");
+        foreach (string part in new[] { "DragStarted", "DragDelta", "DragCompleted", "PreviewMouseDoubleClick" })
+            ((string?)grip.Attribute(part)).Should().Be("ItemSettingsGrip_" + part);
         const string tip = "{loc:Text MainWindow.ItemSettingsWidthTip}";
         ((string?)grip.Attribute("ToolTip"), (string?)grip.Attribute("AutomationProperties.Name")).Should().Be((tip, tip));
         double border = double.Parse(((string)Named("ItemSettingsPanel").Attribute("BorderThickness")!).Split(',')[2]);

@@ -118,6 +118,16 @@ public partial class MainWindow
         if (ItemSettingsBody.Width != _itemSettingsDragFrom) _viewModel.ItemSettingsPanelWidth = (int)Math.Round(ItemSettingsBody.Width);
     }
 
+    // Esc: the width from before the drag, nothing saved (CancelDrag raises DragCompleted, which finds nothing moved).
+    private bool CancelItemSettingsDrag()
+    {
+        if (!itemSettingsGrip.IsDragging) return false;
+        FitItemSettingsWidth();
+        _itemSettingsDragFrom = ItemSettingsBody.Width;
+        itemSettingsGrip.CancelDrag();
+        return true;
+    }
+
     // The preview event, handled: the second press starts no drag, which would pull the edge back to the mouse.
     private void ItemSettingsGrip_PreviewMouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
