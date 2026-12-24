@@ -494,4 +494,49 @@ public partial class MainViewModelTests
         Raise("OnHookKeyDown", LegacyKeys.Escape);
         pressed.Should().Be(first * 2, "a new press counts");
     }
+
+    [Theory]
+    [InlineData(LegacyKeys.Escape)]
+    [InlineData(LegacyKeys.Space)]
+    [InlineData(LegacyKeys.M)]
+    [InlineData(LegacyKeys.M | LegacyKeys.Control)]
+    [InlineData(LegacyKeys.M | LegacyKeys.Control | LegacyKeys.Shift)]
+    public void AKeyThatTheHookTook_IsReleasedForWindowsToo_AndItsNextPressCounts(LegacyKeys key)
+    {
+        var source = new HookManagerGlobalKeySource();
+        int pressed = 0;
+        source.ShortcutPressed += (_, e) => { pressed++; e.Handled = true; };
+        bool Raise(string handler)
+        {
+            var args = new System.Windows.Forms.KeyEventArgs(key);
+            typeof(HookManagerGlobalKeySource).GetMethod(handler, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                .Invoke(source, [null, args]);
+            return args.Handled;
+        }
+
+        for (int press = 1; press <= 3; press++)
+        {
+            int before = pressed;
+            bool taken = Raise("OnHookKeyDown");
+            taken.Should().Be(pressed > before);
+            if (press > 1) pressed.Should().Be(before * press / (press - 1), "each press counts as the first did");
+            Raise("OnHookKeyUp").Should().BeFalse("a release kept from Windows leaves the key down");
+        }
+    }
+
+    // a116: typing Esc to leave a box must not end the show. A read-only page of text (the Bible passage) is no entry.
+    [Fact]
+    public void ATextEntry_AMenuAndAnOpenList_KeepTheirEsc() => StaHelper.RunOnSta(() =>
+    {
+        MainWindow.KeepsItsEscape(new System.Windows.Controls.TextBox()).Should().BeTrue();
+        MainWindow.KeepsItsEscape(new System.Windows.Controls.RichTextBox()).Should().BeTrue();
+        MainWindow.KeepsItsEscape(new System.Windows.Controls.ComboBox { IsEditable = true }).Should().BeTrue();
+        MainWindow.KeepsItsEscape(new System.Windows.Controls.ComboBoxItem()).Should().BeTrue();
+        MainWindow.KeepsItsEscape(new System.Windows.Controls.MenuItem()).Should().BeTrue();
+
+        MainWindow.KeepsItsEscape(new System.Windows.Controls.TextBox { IsReadOnly = true }).Should().BeFalse();
+        MainWindow.KeepsItsEscape(new System.Windows.Controls.ListBoxItem()).Should().BeFalse();
+        MainWindow.KeepsItsEscape(new System.Windows.Controls.Button()).Should().BeFalse();
+        MainWindow.KeepsItsEscape(null).Should().BeFalse();
+    });
 }

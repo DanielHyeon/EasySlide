@@ -710,7 +710,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None && _shortcuts.TryInvoke(MainCommandIds.EndShow))
+        if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None
+            && !KeepsItsEscape(Keyboard.FocusedElement) && _shortcuts.TryInvoke(MainCommandIds.EndShow))
         {
             e.Handled = true;
             return;
@@ -1234,7 +1235,7 @@ public partial class MainWindow : Window
     private bool TryHandleMediaPlayerKey(Key key) => _viewModel.TryHandleMediaKey(
         key,
         Keyboard.Modifiers != ModifierKeys.None,
-        IsTextInputFocused(),
+        IsTextInputFocused() || KeepsItsEscape(Keyboard.FocusedElement),
         Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase);
 
     // 절 점프 키 처리: 수식 키 없음 + 텍스트 입력에 포커스 없음 + 매핑된 라벨이 현재 곡에 존재할 때만 점프.
@@ -1354,6 +1355,15 @@ public partial class MainWindow : Window
     private static bool IsTextInputFocused()
         => Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase
             or System.Windows.Controls.ComboBox { IsEditable: true };
+
+    // a116: what is typed into, and an open menu or list, keep Esc and the media keys: Esc there must not end the show.
+    // A read-only text (the Bible passage) is typed into by nobody.
+    internal static bool KeepsItsEscape(IInputElement? focused)
+        => focused is System.Windows.Controls.Primitives.TextBoxBase { IsReadOnly: false }
+            or System.Windows.Controls.ComboBox { IsEditable: true }
+            or System.Windows.Controls.ComboBoxItem
+            or System.Windows.Controls.MenuItem
+            or System.Windows.Controls.Primitives.MenuBase;
 
     // a086: the six source tabs share the strip's width, as FrmMain's (FitSourceTabs; operator 2026-12-13: too narrow to hit).
     // A strip too narrow for the longest name: each tab its name's width again, in rows (a044).
