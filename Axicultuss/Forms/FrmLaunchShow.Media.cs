@@ -243,6 +243,9 @@ namespace Axicultus;
 			liveMediaWindow.ApplyOutputMonitor(placement);
 			liveMediaWindow.PreparePlayer();
 			var style = (MediaBackgroundStyle)liveMediaWindow.Remote_PlayItem();
+			// (an installed splitter may give an audio file's cover picture as a video)
+			if (style == MediaBackgroundStyle.Video && Gf.IsAudioFile(Gf.GetMediaLocation(Gf.LiveItem)))
+				style = MediaBackgroundStyle.Audio;
 			if (style == MediaBackgroundStyle.Video)
 			{
 				liveMediaWindow.TopMost = true;
