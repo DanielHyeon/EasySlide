@@ -182,6 +182,7 @@ internal static partial class Program
         ["a079kept"] = A079Kept, // (the next run, with -KeepState)
         ["a086"] = A086Phase,
         ["a086b"] = A086Kept,
+        ["a117"] = A117Phase,
         ["editopen"] = EditOpenPhase,
         ["editeddeck"] = EditedDeckPhase,
         ["slidesahead"] = SlidesAheadPhase,
