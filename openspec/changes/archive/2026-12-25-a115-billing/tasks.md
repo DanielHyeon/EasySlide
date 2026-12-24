@@ -40,7 +40,8 @@ DoD and constraints as in phase 1.
 
 ## Phase 4. Verification and hand-in
 - [x] 4.1 The manager reads the net change and holds each requirement and scenario of the spec against a test.
-- [ ] 4.2 An Opus agent commits and pushes `axicultus-cloud`, archives this change into `openspec/specs/billing`, and ticks 1.3 in `openspec/changes/a090-cloud-service/tasks.md`.
+- [x] 4.2 An Opus agent commits and pushes `axicultus-cloud`, archives this change into `openspec/specs/billing`, and ticks 1.3 in `openspec/changes/a090-cloud-service/tasks.md`.
+  Done 2026-12-25: `axicultus-cloud` main 17d78d2 (merge of `feat/billing`).
 
 ## What was done (2026-12-24 to 2026-12-25)
 Branch `feat/billing` of `axicultus-cloud`, head 4979ff7. Workspace tests: 196 passed, 0 failed (the manager ran them on the head).
