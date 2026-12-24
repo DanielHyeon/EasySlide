@@ -311,17 +311,17 @@ public sealed class WorshipListDropLineTests
     [InlineData(350, 4)]
     public void APressOnTheCutOffLowestRowThatSlips_ChangesNothing(int held, int slip) => StaHelper.RunOnSta(() =>
     {
-        var visibleParts = new HashSet<int>();
+        var visibleParts = new HashSet<double>();
         var faults = new List<string>();
-        for (int height = 260; height < 280; height += 2)
+        // (every 2 DIP, and every half from 18 to 20: there the row ends within the list's own bottom edge)
+        foreach (double height in Enumerable.Range(0, 10).Select(i => 260.0 + 2 * i).Concat([268.5, 269, 269.5]))
         foreach (bool low in new[] { true, false })
         {
             using var sut = Main(Alphabet);
             var panel = Shown(sut, height);
             using var source = MessageOnlyParent(panel, height);
             var (row, top, bottom) = LowestRow(panel);
-            int visible = (int)Math.Round(bottom - top);
-            if (visible >= 20) continue;
+            double visible = Math.Round(2 * (bottom - top)) / 2;
             visibleParts.Add(visible);
             double y = low ? bottom - 1 : top + visible / 2.0;
 
@@ -329,7 +329,7 @@ public sealed class WorshipListDropLineTests
             panel.QueueList.SelectedItem.Should().BeSameAs(sut.Queue[row]);
             int first = FirstInSight(panel);
             sut.WorshipListHasUnsavedChanges = false;
-            double to = Math.Min(y + slip, panel.QueueList.ActualHeight - 1);
+            double to = Math.Min(y + slip, panel.QueueList.ActualHeight - 0.25);
             Raise(panel, DragDrop.DragEnterEvent, data, to);
             bool line = LineShown(panel);
             Tick(panel, held);
@@ -340,8 +340,59 @@ public sealed class WorshipListDropLineTests
                 faults.Add($"{visible} px visible, low {low}: line {line}, first {first} -> {then}, moved {Order(sut) != Alphabet}, changed {sut.WorshipListHasUnsavedChanges}");
         }
 
-        visibleParts.Should().Contain([2, 6, 10, 14, 18]);
+        visibleParts.Should().Contain([2, 6, 10, 14, 18, 18.5, 19, 19.5, 20]);
         faults.Should().BeEmpty();
+    });
+
+    // The timer may see the pointer outside before Windows reports the leave; the leave then finds no dragged row.
+    [Fact]
+    public void ARowPulledOutOfTheListAndBackMayMove_AlsoWhenTheTimerSawItFirst() => StaHelper.RunOnSta(() =>
+    {
+        using var sut = Main(Alphabet);
+        var panel = Shown(sut, 268);
+        using var source = MessageOnlyParent(panel, 268);
+        var (row, _, bottom) = LowestRow(panel);
+        var data = Press(panel, row, bottom - 1);
+        Raise(panel, DragDrop.DragOverEvent, data, bottom - 1);
+        LineShown(panel).Should().BeFalse();
+
+        panel.PointerOverList = () => false;
+        Tick(panel, 50);
+        Raise(panel, DragDrop.DragLeaveEvent, data, bottom - 1);
+        Pump();
+        panel.PointerOverList = () => true;
+        Raise(panel, DragDrop.DragEnterEvent, data, bottom - 1);
+
+        LineShown(panel).Should().BeTrue();
+    });
+
+    // The real question to Windows. The operator's pointer is only read; the panel, which nobody sees, is put under it or
+    // beside it. Read again when the pointer moved meanwhile.
+    [Theory]
+    [InlineData(100, 100, true)]
+    [InlineData(-40, 100, false)]
+    [InlineData(100, -40, false)]
+    [InlineData(400, 100, false)]
+    [InlineData(100, 400, false)]
+    public void ThePointerIsOverTheListOnlyWhereTheListIs(int x, int y, bool over) => StaHelper.RunOnSta(() =>
+    {
+        using var sut = Main(Alphabet);
+        double scale = 1;
+        for (int attempt = 0; attempt < 20; attempt++)
+        {
+            var before = System.Windows.Forms.Cursor.Position;
+            var panel = Shown(sut, 268);
+            var at = panel.QueueList.TranslatePoint(new Point(x, y), panel);
+            using var source = MessageOnlyParent(panel, 268, before.X - (int)(at.X * scale), before.Y - (int)(at.Y * scale));
+            scale = source.CompositionTarget.TransformToDevice.M11;
+            if (attempt == 0) continue; // (the scale is known now)
+            bool answer = panel.CursorIsOverList();
+            if (System.Windows.Forms.Cursor.Position != before) continue;
+            answer.Should().Be(over);
+            return;
+        }
+
+        Assert.Fail("the pointer never rested");
     });
 
     // The same row can still be moved: up to a neighbour, and down after the pointer was off it.
@@ -437,6 +488,10 @@ public sealed class WorshipListDropLineTests
             double y = Row(panel, 2)!.Value.Top + 0.75 * 20;
             Raise(panel, DragDrop.DragOverEvent, data, y);
             LineShown(panel).Should().BeTrue();
+
+            // Another row replaced meanwhile is not the dragged one.
+            sut.Queue[0] = sut.Queue[0] with { Title = "A2" };
+            data.GetData(typeof(LiveQueueItem)).Should().BeSameAs(word);
 
             reader.Go.Set();
             for (int i = 0; i < 400 && ReferenceEquals(sut.Queue[1], word); i++) await Task.Delay(25);
@@ -575,9 +630,9 @@ public sealed class WorshipListDropLineTests
 
     private const string Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrst";
 
-    private static HwndSource MessageOnlyParent(WorshipListPanel panel, double height)
+    private static HwndSource MessageOnlyParent(WorshipListPanel panel, double height, int x = 0, int y = 0)
     {
-        var source = new HwndSource(new HwndSourceParameters("a117") { ParentWindow = new IntPtr(-3), WindowStyle = 0, Width = 290, Height = (int)height })
+        var source = new HwndSource(new HwndSourceParameters("a117") { ParentWindow = new IntPtr(-3), WindowStyle = 0, PositionX = x, PositionY = y, Width = 290, Height = (int)height })
         {
             SizeToContent = SizeToContent.Manual,
             RootVisual = panel,

@@ -434,8 +434,9 @@ public partial class WorshipListPanel : UserControl
     internal void PressAt(Point point)
     {
         _dragCandidate = ItemFromPoint(point);
-        var (_, top, height) = RowAt(point.Y);
-        (_pressedTop, _pressedBottom) = (top, top + height);
+        var (row, top, height) = RowAt(point.Y);
+        // The lowest row in sight owns the list's bottom edge too: when it is cut off, the press puts the next row there.
+        (_pressedTop, _pressedBottom) = (top, row == RowAt(double.MaxValue).Row ? double.PositiveInfinity : top + height);
     }
 
     // The start of the drag of the pressed row: what it carries.
@@ -563,12 +564,19 @@ public partial class WorshipListPanel : UserControl
     // each tick asks the system whether the pointer is still here and the button still down.
     internal void EdgeTimer_Tick(object? sender, EventArgs e)
     {
-        if (PointerOverList() && (!_buttonWasDown || MouseButtonDown())) ShowDropPlace();
-        else EndDropPlace();
+        bool over = PointerOverList();
+        if (over && (!_buttonWasDown || MouseButtonDown()))
+        {
+            ShowDropPlace();
+            return;
+        }
+
+        _dragLeftOwnRow |= !over && _draggedRow is not null; // (the leave comes later and finds no dragged row)
+        EndDropPlace();
     }
 
     // Not Mouse.GetPosition: WPF gets no mouse messages during a drag.
-    private bool CursorIsOverList()
+    internal bool CursorIsOverList()
         => PresentationSource.FromVisual(QueueList) is not null && GetCursorPos(out var at)
             && new Rect(QueueList.RenderSize).Contains(QueueList.PointFromScreen(new Point(at.X, at.Y)));
 
