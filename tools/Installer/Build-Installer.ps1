@@ -198,10 +198,11 @@ Write-Host "server data: $(@(Get-ChildItem -LiteralPath (Join-Path $pkg 'mcpdata
 # Sys: the original database, the export template, the help file and the media extension lists the apps look for beside
 # their exe (gfDatabase, FrmExport, the help menu). Only EasiSlides' own install has them; a file the build already put
 # in Sys (the WPF app's extension lists) stays the build's.
-$sys = 'C:\EasiSlides\Sys'
-foreach ($need in 'Defdb.dat', 'EasiSlidesDb.db', 'EsBiblesList.db', 'EsUsage.db') {
-    if (-not (Test-Path -LiteralPath (Join-Path $sys $need))) { throw "$sys\$need is missing: the Sys folder for a new PC" }
-}
+$sysNeeds = 'Defdb.dat', 'EasiSlidesDb.db', 'EsBiblesList.db', 'EsUsage.db'
+# (a116) A PC without EasiSlides has the same files where an earlier Setup exe put them: the installed WinForms app's Sys.
+$sys = 'C:\EasiSlides\Sys', 'C:\Axicultuss\Sys' | Where-Object { $dir = $_; -not ($sysNeeds | Where-Object { -not (Test-Path -LiteralPath (Join-Path $dir $_)) }) } | Select-Object -First 1
+if (-not $sys) { throw "C:\EasiSlides\Sys and C:\Axicultuss\Sys both lack one of $($sysNeeds -join ', '): the Sys folder for a new PC" }
+Write-Host "Sys from $sys"
 foreach ($app in $apps.Keys) {
     $to = Join-Path $pkg "payload\$app\Sys"
     [void][IO.Directory]::CreateDirectory($to)
