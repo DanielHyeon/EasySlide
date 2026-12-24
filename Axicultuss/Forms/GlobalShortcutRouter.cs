@@ -65,7 +65,7 @@ internal sealed class GlobalShortcutRouter(
     /// <summary>Whether the keyboard is in a text box of this app: Space, Enter, S, M and Esc are the text's then.</summary>
     internal Func<bool> TypingText { get; set; } = () => false;
 
-    /// <summary>Esc while the item settings panel's edge is dragged (a118): whether it cancelled the drag. It does nothing else
+    /// <summary>Esc while a splitter is dragged (FrmMain.SplitterDrag.cs): whether it cancelled the drag. It does nothing else
     /// then, whoever has the keyboard.</summary>
     internal Func<bool> CancelsADrag { get; set; } = () => false;
 

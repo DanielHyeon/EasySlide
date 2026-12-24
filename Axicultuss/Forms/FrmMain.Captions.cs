@@ -327,6 +327,11 @@ public partial class FrmMain : ICaptionCommands
     // move, Space as the tab's Next: a077); in a text box it is the text's, as in every box of the app.
     private void CaptionTabKey(object sender, SwInput.KeyEventArgs e)
     {
+        if (e.Key == SwInput.Key.Escape && EscCancelsTheDrag(e.IsRepeat)) // a119: also in a text box
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.OriginalSource is Sw.Controls.Primitives.TextBoxBase or Sw.Controls.PasswordBox) return;
         if (GlobalHookTakes(e.Key == SwInput.Key.System ? e.SystemKey : e.Key, SwInput.Keyboard.Modifiers)) e.Handled = true;
     }
