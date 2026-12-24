@@ -751,11 +751,30 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ApplySessionFormat(format);
         WorshipListHasUnsavedChanges = true;
         if (string.IsNullOrWhiteSpace(CurrentWorshipListName)) return true;
+        HasPendingWorshipListSave = true; // (when the save below fails, closing tries again and asks)
         await QuickSaveWorshipListAsync();
         return !WorshipListHasUnsavedChanges;
     }
 
     internal string GetSessionFormat() => SessionFormatTemplate.Transfer(_settings, _sessionTemplateFormat, load: false);
+
+    private string _knownListFormat = "";
+
+    // FrmMain keeps the default formats in the list and saves the list at each change of one (ApplyDefaultData). A list
+    // that kept its old formats would put them back over the change at the next start. The reset of all settings and a
+    // change of the working folder leave the list file as it is.
+    private void SaveListWithChangedFormat(SettingsChangedEventArgs args)
+    {
+        var format = GetSessionFormat();
+        if (format == _knownListFormat) return;
+        _knownListFormat = format;
+        if (_replacingQueue || args.Source != SettingsChangeSource.User || ContainsKey(args.ChangedKeys, AxicultusSettingKeys.WorkingFolder.Id)
+            || string.IsNullOrWhiteSpace(CurrentWorshipListName) || !ListEditsAllowed) return;
+        _sessionTemplateFormat ??= ""; // the list has a format of its own from now on (WriteWorshipListAsync)
+        _queueRevision++;
+        WorshipListHasUnsavedChanges = true;
+        HasPendingWorshipListSave = true;
+    }
 
     internal async Task OpenLegacySessionAsync(string name, string xml, bool importCopy = false)
     {
@@ -1210,6 +1229,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _output.OutputChanged += OnOutputChanged;
         _preview.PreviewChanged += OnPreviewChanged;
         _settings.SettingsChanged += OnSettingsChanged;
+        _knownListFormat = GetSessionFormat();
         // 큐가 바뀔 때마다 "비어 있음" 상태를 갱신한다(추가·제거·로드 등 모든 변경 경로를 한 곳에서 반영).
         Queue.CollectionChanged += (_, e) =>
         {
@@ -1937,12 +1957,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _sessionTemplateFormat = null;
         if (!string.IsNullOrWhiteSpace(sessionFormat))
         {
+            _replacingQueue = true; // (the formats of the list being opened are no edit of the one on screen)
             try { ApplySessionFormat(sessionFormat); }
             catch (Exception ex) when (ex is InvalidDataException or FormatException or OverflowException)
             {
                 System.Diagnostics.Trace.WriteLine(ex.Message);
             }
+            finally { _replacingQueue = false; }
         }
+        _knownListFormat = GetSessionFormat();
 
         _replacingQueue = true;
         try
@@ -3355,10 +3378,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _worshipListWrite = write;
             var savedAs = await write.ConfigureAwait(true);
             if (owner != CurrentWorshipListName) return true;
-            if (savedAs != name) TakeWorshipListCopy(name, savedAs, notes);
+            // The notes as they are now: they may have been edited while the file was written.
+            if (savedAs != name) TakeWorshipListCopy(name, savedAs, CurrentSessionNotes);
             else if (!pendingChangesOnly)
             {
-                RecordRecentWorshipList(name, notes);
+                RecordRecentWorshipList(name, CurrentSessionNotes);
                 RefreshSavedWorshipListNames();
             }
             if (revision == _queueRevision)
@@ -3949,7 +3973,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
                     if (Library.Songs.FirstOrDefault(s => s.SongId == songId) is { } song)
                     {
-                        return CreateSongQueueItem(song, formatData: string.IsNullOrWhiteSpace(esw.FormatData) ? null : esw.FormatData);
+                        return CreateSongQueueItem(song, formatData: esw.FormatData ?? "");
                     }
                 }
 
@@ -4031,7 +4055,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 detail.Lyrics,
                 detail.Copyright, LicenceAdmin1: detail.LicenceAdmin1, LicenceAdmin2: detail.LicenceAdmin2, Capo: detail.Capo, Notations: detail.Notations),
             string.IsNullOrWhiteSpace(detail.Sequence) ? null : detail.Sequence,
-            string.IsNullOrWhiteSpace(esw.FormatData) ? detail.FormatData : esw.FormatData,
+            esw.FormatData ?? "", // as FrmMain: a list row without a format has the default look, not the song's own
             detail.BookReference,
             detail.UserReference);
 
@@ -4187,6 +4211,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (notes == owner._listNotes) return true;
             owner._listNotes = notes;
             owner.RefreshSessionNotes();
+            owner._queueRevision++; // (a save that is being written holds the notes from before)
             owner.WorshipListHasUnsavedChanges = true;
             owner.HasPendingWorshipListSave = true;
             return true;
@@ -10386,6 +10411,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void OnSettingsChanged(object? sender, SettingsChangedEventArgs args)
     {
+        SaveListWithChangedFormat(args);
         if (_shortcutRegistry != null && args.ChangedKeys.Any(key => key == "shortcuts" || key.StartsWith("operator.Global", StringComparison.Ordinal)))
             RefreshShortcutBindings(_shortcutRegistry);
         if (args.ChangedKeys.Any(key => key.StartsWith("operator.Preview", StringComparison.Ordinal)))

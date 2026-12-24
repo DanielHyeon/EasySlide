@@ -348,7 +348,9 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
 
     // Axicultuss writes its registration id into every list and finds songs by id only in lists that carry it
     // (FrmMain.WorshipListIDOK); a list without it is matched by title and folder.
-    internal static string? AxicultussSystemId()
+    internal static Func<string?> AxicultussSystemId { get; set; } = ReadAxicultussSystemId; // (the tests set it: they read no registry)
+
+    private static string? ReadAxicultussSystemId()
     {
         try
         {
