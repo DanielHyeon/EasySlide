@@ -6429,8 +6429,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    private bool _audienceWindowWasOpen;
-
     private void OnOutputChanged(object? sender, OutputWindowChangedEventArgs e)
     {
         SyncOnAirMark();
@@ -6440,11 +6438,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         NotifyCommandStates();
 
         // a116: a sound file needs no window, so it can go on (or seem to) when the audience window closes. The window
-        // closing ends it, as it did when the sound came from the window. Only the change from open to closed counts:
-        // a sound file played with no window is not ended by an unrelated change.
-        bool closed = _audienceWindowWasOpen && !e.State.IsOpen;
-        _audienceWindowWasOpen = e.State.IsOpen;
-        if (closed && Media is { MediaType: "Audio", PlayerDisplay: null, HasFilePlayback: true, State: MediaPlaybackState.Playing or MediaPlaybackState.Paused })
+        // closing ends it, as it did when the sound came from the window. (The service raises this event only when
+        // its state changes and has one closed state: closed here means that the window was open.)
+        if (!e.State.IsOpen && Media is { MediaType: "Audio", PlayerDisplay: null, HasFilePlayback: true, State: MediaPlaybackState.Playing or MediaPlaybackState.Paused })
             Media.StopCommand.Execute(null);
 
         // The operator closed the audience window itself (Alt+F4 / X) while live: end the show instead of
