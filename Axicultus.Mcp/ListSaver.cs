@@ -92,8 +92,9 @@ public static class ListSaver
                 DataRoot.CheckLocalPath(file);
                 string full = System.IO.Path.GetFullPath(file);
                 // Any working folder's Admin\Mcp, not only this server's: a download in quarantine stays out of every list.
-                if (JobStore.IsUnder(full, jobs.McpFolder) || JobStore.InServerFolder(full) || LinksIntoServerFolder(full))
+                if (JobStore.IsUnder(full, jobs.McpFolder) || JobStore.InServerFolder(full))
                     throw new McpException($"Row {index}: '{file}' is in a server's own folder (Admin\\Mcp: backups, downloads, scores); such a file cannot go into a list.");
+                if (JobStore.LinkProblem(full) is { } link) throw new McpException($"Row {index}: '{file}' {link}; such a file cannot go into a list.");
                 if (row.Kind == "media" && ExternalFileClassifier.Classify(full, root.Path) != ExternalFileKind.Media)
                     throw new McpException($"Row {index}: '{file}' is not a media file the app plays ({string.Join(" ", SourceFileExtensions.Media(root.Path).Order(StringComparer.Ordinal))}). " +
                                            "A picture goes into a list as a one-slide PowerPoint file.");
@@ -133,15 +134,6 @@ public static class ListSaver
             default:
                 throw new McpException($"Row {index}: give keep, or kind powerpoint, text, bible, song or media (got '{row.Kind}').");
         }
-    }
-
-    // Whether a junction or link on the path leads into a server's own folder (a cloud drive's files are no links).
-    private static bool LinksIntoServerFolder(string full)
-    {
-        for (string at = full; System.IO.Path.GetDirectoryName(at) is { } parent; at = parent)
-            if ((File.Exists(at) ? File.ResolveLinkTarget(at, true) : Directory.Exists(at) ? Directory.ResolveLinkTarget(at, true) : null) is { } target
-                && JobStore.InServerFolder(target.FullName + full[at.Length..])) return true;
-        return false;
     }
 
     /// <summary>The list's playback flags (1 mute, 2 repeat, 4 widescreen). A list the app saved has them; without them

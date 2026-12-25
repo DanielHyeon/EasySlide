@@ -6,8 +6,9 @@ namespace Axicultus.Mcp;
 
 /// <summary>BackupOfCurrent: the job holding the files as they were before this restore (null when nothing was restored).
 /// StillThere: files library_add or service_file_add added in the job; a restore never deletes them.
-/// Note: files that were changed after the job last wrote them, and where those bytes are kept; null when there are none.</summary>
-public sealed record RestoreResult(string Job, IReadOnlyList<string> Restored, string? BackupOfCurrent, IReadOnlyList<string>? StillThere, string? Note = null);
+/// Note: files that were changed after the job last wrote them, and where those bytes are kept; null when there are none.
+/// Skipped: files that were left as they are, each with the reason; null when there are none.</summary>
+public sealed record RestoreResult(string Job, IReadOnlyList<string> Restored, string? BackupOfCurrent, IReadOnlyList<string>? StillThere, string? Note = null, IReadOnlyList<string>? Skipped = null);
 
 /// <summary>
 /// The writing tools (package 2). Each refuses while a show is on air and changes only a list with a recipe, a file a
@@ -49,8 +50,8 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
 
     [McpServerTool(Name = "text_write", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
     [Description("Writes the text of an existing .txt file in the file's own encoding, byte order mark and line breaks. Refused: a file " +
-                 "no recipe lists in editableFiles (but one service_file_add made in this same job, unchanged by others since, is taken), a hymn or song library file, a file that does not exist yet, a file open in another program, " +
-                 "text the file's encoding cannot hold (nothing is replaced by \"?\"), and anything while a show is on air. " + JobHelp)]
+                 "no recipe lists in editableFiles (but one service_file_add made in this same job less than 30 days ago, unchanged by others since, is taken), a hymn or song library file, a file that does not exist yet, a file open in another program, " +
+                 "text the file's encoding cannot hold (nothing is replaced by \"?\"), a file another program changed during the edit, and anything while a show is on air. " + JobHelp)]
     public TextWriteResult TextWrite(
         [Description("Full path of the .txt file.")] string path,
         [Description("The whole new text.")] string content,
@@ -85,8 +86,8 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
                  "{\"op\": \"move_slide\", \"slide\": n, \"to\": m}. All or nothing: the file changes only when every operation worked and the result " +
                  "passed its checks (fonts, theme, masters, layouts and untouched slides unchanged; text read back). Refused: one string for a " +
                  "paragraph of mixed formats (the answer lists its runs), text in a box that fits itself to its text (shrink on overflow or " +
-                 "resize shape to fit) while PowerPoint cannot recompute the fit, a file no recipe lists in editableFiles (but one service_file_add made in this same job, unchanged by others since, is taken), a library file, an old .ppt, a deck open in PowerPoint (close it there; " +
-                 "it is never closed for you), and anything while a show is on air. The answer is the deck read back, and Options: for each " +
+                 "resize shape to fit) while PowerPoint cannot recompute the fit, a file no recipe lists in editableFiles (but one service_file_add made in this same job less than 30 days ago, unchanged by others since, is taken), a library file, an old .ppt, a deck open in PowerPoint (close it there; " +
+                 "it is never closed for you), a deck another program changed during the edit, and anything while a show is on air. The answer is the deck read back, and Options: for each " +
                  "slide and shape the set_text options applied, as written. " + JobHelp)]
     public PptxEditResult PptxEdit(
         [Description("Full path of the .pptx file.")] string path,
@@ -119,14 +120,16 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
     [Description("Puts every file of one job back to its bytes before the job. All or nothing: when a backup copy does not match its hash, " +
                  "a file is gone or one is open in another program, nothing changes. The files as they are now go into a new job first " +
                  "(BackupOfCurrent), so the restore can be undone the same way. A file library_add or service_file_add added is not deleted: " +
-                 "StillThere lists it (remove it by hand if it should go). Note names files that somebody changed after the job; BackupOfCurrent keeps that state. Refused while a show is on air.")]
+                 "StillThere lists it (remove it by hand if it should go). Note names files that somebody changed after the job; BackupOfCurrent keeps that state. " +
+                 "Skipped, and named with the reason while the other files are restored: a file service_file_add added that this job may not change now (somebody " +
+                 "changed or replaced it, it is gone, its 30 days are over) and a file whose path leads to another place through a link; tell the operator. Refused while a show is on air.")]
     public RestoreResult BackupRestore([Description("The job id, as backups() gives it.")] string id) =>
         Run("backup_restore", id, null, () =>
         {
             jobs.RefuseOnAir();
-            var (restored, undo, stillThere, changedSince) = jobs.Restore(id);
+            var (restored, undo, stillThere, changedSince, skipped) = jobs.Restore(id);
             return new RestoreResult(id, restored, undo, stillThere, changedSince.Count == 0 ? null
                 : $"Changed after job {id} last wrote them (by hand, in an app or by another job), and put back too: {string.Join(", ", changedSince)}. " +
-                  $"That later state is kept in backupOfCurrent (job {undo}); tell the operator.");
+                  $"That later state is kept in backupOfCurrent (job {undo}); tell the operator.", skipped.Count == 0 ? null : skipped);
         });
 }

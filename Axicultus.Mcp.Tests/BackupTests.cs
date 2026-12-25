@@ -262,11 +262,11 @@ public class BackupTests
             root.Tools.TextWrite(texts[1], "새 글 둘", job);
             var edited = texts.Take(2).Select(File.ReadAllBytes).ToList();
             FileStream? held = null;
-            root.Jobs.BeforeRestoreReplace = path => { if (path == texts[1]) held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None); };
+            root.Jobs.BeforeReplace = path => { if (path == texts[1]) held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None); };
             string message;
             try { message = Assert.Throws<McpException>(() => root.Tools.BackupRestore(job)).Message; }
             finally { held?.Dispose(); }
-            root.Jobs.BeforeRestoreReplace = null;
+            root.Jobs.BeforeReplace = null;
 
             string undo = Assert.Single(root.Tools.Backups(), b => b.Id != job).Id;
             Assert.Contains($"Restored: {texts[0]}.", message);

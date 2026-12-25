@@ -149,6 +149,10 @@ public sealed class MediaRowTests : IDisposable
         _root.Folder.File(@"Admin\Mcp\downloads\0001\받은.mp4", "x");
         Junction(Path.Combine(_root.Path, "링크"), Path.Combine(_root.Path, @"Admin\Mcp\downloads"));
         Assert.Contains("server's own folder", Refused($"[{Media(Path.Combine(_root.Path, @"링크\0001\받은.mp4"))}]"));
+        // Also when the link's own target is reached through another link.
+        Junction(Path.Combine(_root.Path, "링크 둘"), Path.Combine(_root.Path, "Admin"));
+        Junction(Path.Combine(_root.Path, "링크 셋"), Path.Combine(_root.Path, @"링크 둘\Mcp"));
+        Assert.Contains("server's own folder", Refused($"[{Media(Path.Combine(_root.Path, @"링크 셋\downloads\0001\받은.mp4"))}]"));
         // A link to another place is the operator's own way to keep files.
         Junction(Path.Combine(_root.Path, "바로가기"), Path.Combine(_root.Path, "영상"));
         string through = Path.Combine(_root.Path, @"바로가기\새해 영상.mp4");

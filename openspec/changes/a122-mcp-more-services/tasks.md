@@ -19,9 +19,10 @@ State (2026-12-25, branch `feat/a122-mcp-more-services`): 1.1-1.6 done, not inst
 - [x] 2.1 Recipe key `serviceFolder` (per PC; left out of the Setup comparison); tool `service_file_add` (new file only, inside the folder, local paths, approval, job).
 - [x] 2.2 A file added this way may be edited without an `editableFiles` entry, in the same job only (user's decision 2026-12-25).
 - [x] 2.4 `service_file_add` copies a file of any size (user, 2026-12-25): block by block, free space checked first, a source that changes is refused.
-- [ ] 2.3 Adversarial review of WP2.
+- [x] 2.3 Adversarial review of WP2; its findings fixed (2026-12-25).
+- [x] 2.5 The first folder of the target is this year or next year; the same-job permission ends after 30 days (user, 2026-12-25).
 
-State (2026-12-25): 2.1, 2.2 and 2.4 done, not reviewed, not installed. `serviceFolder` is the service's own folder, set once; each year is a sub-folder (user, 2026-12-25). `Test-Installer.ps1` was not run (it also writes a test key into the registry); the changed comparison was run alone.
+State (2026-12-25): 2.1-2.5 done, not installed. The fixes of 2.3 and 2.5 were not reviewed again. `serviceFolder` is the service's own folder, set once; each year is a sub-folder (user, 2026-12-25). `Test-Installer.ps1 -SkipExe` was run by the reviewer: 117 PASS and 1 FAIL, because it needs a PC on which no `Axicultus.Mcp` process runs. A restore skips and names an added file the job may not change now; the job a restore makes follows the same rule.
 
 ## WP3 pictures
 - [ ] 3.1 `pptx_read`: slide size, pictures (`shapeId`, name, box), boxes of text shapes.

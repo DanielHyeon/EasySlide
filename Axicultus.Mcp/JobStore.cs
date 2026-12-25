@@ -9,12 +9,14 @@ namespace Axicultus.Mcp;
 
 /// <summary>One file in a job's backup: where it came from, the copy's file name in the job folder, and the original's
 /// SHA-256, length and last write time when it was copied (the first time the job changed it). Written: the SHA-256 of each
-/// state the job wrote since (null in a manifest of an older server).</summary>
-public sealed record BackupEntry(string Path, string Backup, string Sha256, long Length, DateTime LastWriteUtc, DateTime BackedUp, List<string>? Written = null);
+/// state the job wrote since (null in a manifest of an older server). Real: where the path led then, its links followed (null as
+/// before). AddedIn: in the job a restore made, the job whose service_file_add made the file: undoing the restore asks that job.</summary>
+public sealed record BackupEntry(string Path, string Backup, string Sha256, long Length, DateTime LastWriteUtc, DateTime BackedUp, List<string>? Written = null,
+    string? Real = null, string? AddedIn = null);
 
 /// <summary>A new file library_add or service_file_add made: never deleted by a restore. List: the list whose service
 /// folder service_file_add put it into (null for library_add). Edits: the SHA-256 after each change this server made to it in
-/// the same job.</summary>
+/// the same job, as long as nobody else had changed it before.</summary>
 public sealed record AddedFile(string Path, string Sha256, string Source, DateTime Added, string? List = null, List<string>? Edits = null);
 
 public sealed record BackupManifest(string Job, DateTime Created, string? Note, List<BackupEntry> Files, List<AddedFile>? Added = null);
@@ -44,6 +46,7 @@ public sealed class JobStore
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All)
     };
     public const int DefaultBackupDays = 90;
+    private const int EditDays = 30; // the user's decision, 2026-12-25
 
     private readonly DataRoot root;
     private readonly Func<bool> onAir;
@@ -175,7 +178,7 @@ public sealed class JobStore
     }
 
     /// <summary>The full path of a file a recipe lets the tools change, or one service_file_add put into its list's service
-    /// folder in the same <paramref name="job"/> (the user's decision, 2026-12-25). Refused: a path that is not a full local
+    /// folder in the same <paramref name="job"/> not 30 days ago yet (the user's decisions, 2026-12-25). Refused: a path that is not a full local
     /// path, the server's own folder (Admin\Mcp), the hymn and song library folders, and anything else.</summary>
     public string Editable(string path, string? job = null)
     {
@@ -198,21 +201,22 @@ public sealed class JobStore
             catch (JsonException ex) { problems.Add($"{recipe} is not valid JSON ({ex.Message})"); }
         }
         if (AddedInJob(full, job, out string? why)) return HoldFile(full);
-        why ??= AddedElsewhere(full) is { } other
-            ? $" service_file_add put it there in job {other}: if this is the same preparation, call again with that job id." : null;
+        why ??= AddedElsewhere(full);
         throw new McpException($"'{path}' is not in the editableFiles of any recipe ({root.RecipesFolder}\\*.json), so it is not changed." + why +
                                " To change it, the operator approves the file in the list's recipe (editableFiles), or service_file_add copies it into the service " +
                                "folder and the copy is edited with the job id of that answer." +
                                (problems.Count > 0 ? " Not read: " + string.Join("; ", problems) + "." : ""));
     }
 
-    // Whether service_file_add made the file in this very job, and it is still in that list's service folder with the bytes the
-    // server gave it: the copy, or a change recorded since. Why: what a file of the job lacks (null when the job made no such file).
+    // Whether service_file_add made the file in this very job, less than 30 days ago, and it is still in a year folder of that
+    // list's service folder with the bytes the server gave it: the copy, or a change recorded since. Why: what a file of the job lacks (null when the job made no such file).
     private bool AddedInJob(string full, string? job, out string? why)
     {
         why = null;
         if (job is null || !JobId.IsMatch(job) || FindJobFolder(job) is not { } jobFolder || Path.Combine(jobFolder, "manifest.json") is var manifest && !File.Exists(manifest)) return false;
         if (LastAdded(ReadManifest(manifest), full) is not { } added) return false;
+        why = Expired(added, job);
+        if (why is not null) return false;
         string folder;
         try { folder = ServiceFolder(added.List!); }
         catch (McpException ex)
@@ -222,12 +226,29 @@ public sealed class JobStore
         }
         if (!IsUnder(full, folder) || LinkUnder(full, folder) is not null)
             why = $" Job {job} put it there, but it is not in the service folder of '{added.List}' ({folder}) now, or it is reached through a link.";
-        else if (ShaOf(full) is var now && now != added.Sha256 && added.Edits?.Contains(now) != true)
+        else if (YearFolderProblem(full, folder, added.Added) is { } problem) why = $" Job {job} put it there. {problem}";
+        else if (!File.Exists(full)) why = $" Job {job} put it there, but it is not there any more.";
+        else if (!Wrote(added, ShaOf(full)))
             why = $" Job {job} put it there, but it was changed or replaced outside this server since.";
         return why is null;
     }
 
-    // The newest job in which service_file_add made the file, for the refusal only.
+    private static bool Wrote(AddedFile added, string sha) => sha == added.Sha256 || added.Edits?.Contains(sha) == true;
+
+    private string? Expired(AddedFile added, string job) => Now() < added.Added.AddDays(EditDays) ? null
+        : $" It was added on {added.Added:yyyy-MM-dd} in job {job}, and the {EditDays} days are over in which that job may change it: only editableFiles opens it now.";
+
+    /// <summary>Null when the first folder of <paramref name="full"/> in the service folder is the year of <paramref name="day"/> or
+    /// the next one (the user's decision, 2026-12-25), else what to say.</summary>
+    internal static string? YearFolderProblem(string full, string folder, DateTime day)
+    {
+        string[] parts = Path.GetRelativePath(folder, full).Split(Path.DirectorySeparatorChar), years = [$"{day.Year:0000}", $"{day.Year + 1:0000}"];
+        return parts.Length > 1 && years.Contains(parts[0]) ? null
+            : $"A new file goes into the folder of its year: {Path.Combine(folder, years[0])} (this year) or {Path.Combine(folder, years[1])} (next year), " +
+              $"but '{full}' is in neither.";
+    }
+
+    // The newest job in which service_file_add made the file, as the refusal says it.
     private string? AddedElsewhere(string full)
     {
         if (!Directory.Exists(BackupFolder)) return null;
@@ -236,7 +257,8 @@ public sealed class JobStore
         {
             try
             {
-                if (ReadManifest(manifest) is var job && LastAdded(job, full) is not null) return job.Job;
+                if (ReadManifest(manifest) is var job && LastAdded(job, full) is { } added)
+                    return Expired(added, job.Job) ?? $" service_file_add put it there in job {job.Job}: if this is the same preparation, call again with that job id.";
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException) { }
         }
@@ -247,17 +269,28 @@ public sealed class JobStore
         manifest.Added?.LastOrDefault(a => a.List is not null && a.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Changes a file <see cref="Editable"/> gave: its bytes as they are go into the job's backup, then the new ones
-    /// replace them. For a file the job added, the new bytes are recorded first, so the job may change it again.</summary>
+    /// replace them. For a file the job added, the new bytes are recorded first, so the job may change it again; not when
+    /// <paramref name="original"/> was somebody else's state (edited under an editableFiles entry). Refused when another program
+    /// changed the file since <paramref name="original"/> was read: its bytes would be lost.</summary>
     public void Change(string job, string path, byte[] original, byte[] bytes)
     {
+        string read = Sha(original);
+        void RefuseChanged()
+        {
+            if (ShaOf(path) != read)
+                throw new McpException($"'{path}' was changed by another program during the edit, so nothing was written; its new content is as that program left it. Read it again first.");
+        }
+        RefuseChanged();
         Backup(job, path, original);
         RecordWritten(job, path, bytes);
         var (_, manifestPath, manifest) = OpenJob(job, null);
-        if (LastAdded(manifest, path) is { } added)
+        if (LastAdded(manifest, path) is { } added && Wrote(added, read))
         {
             manifest.Added![manifest.Added.LastIndexOf(added)] = added with { Edits = [.. added.Edits ?? [], Sha(bytes)] };
             Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest, ManifestJson));
         }
+        BeforeReplace?.Invoke(path);
+        RefuseChanged();
         Replace(path, bytes);
     }
 
@@ -274,14 +307,16 @@ public sealed class JobStore
     }
 
     /// <summary>The folder the operator named as serviceFolder in the list's own recipe .json: where service_file_add may put new
-    /// files. Refused: none, a whole drive, and a folder that is, holds or lies in a closed one (the working folder's Admin, any
-    /// Admin\Mcp, the hymn and song library folders).</summary>
+    /// files. Refused: none, a whole drive, and a folder that is, holds or lies in a closed one, its links followed (the working
+    /// folder's Admin, any app's Admin, any Admin\Mcp, the hymn and song library folders).</summary>
     internal string ServiceFolder(string list)
     {
         string recipe = Path.Combine(root.RecipesFolder, DataRoot.CheckName(list) + ".json");
         const string ask = "The operator must set the folder first; this server does not write it.";
         if (!File.Exists(recipe)) throw new McpException($"The list '{list}' has no recipe settings file of its own ({recipe}), so it has no serviceFolder. {ask}");
-        var settings = JsonSerializer.Deserialize<JsonElement>(DataRoot.ReadJson(recipe), McpSettings.Options);
+        JsonElement settings;
+        try { settings = JsonSerializer.Deserialize<JsonElement>(DataRoot.ReadJson(recipe), McpSettings.Options); }
+        catch (JsonException ex) { throw new McpException($"{recipe} is not valid JSON ({ex.Message}), so its serviceFolder cannot be read. The operator must correct the file first."); }
         if (settings.ValueKind != JsonValueKind.Object || !settings.TryGetProperty("serviceFolder", out var set))
             throw new McpException($"{recipe} has no serviceFolder, the folder new files of this service may go into. {ask}");
         string? given = set.ValueKind == JsonValueKind.String ? set.GetString() : null;
@@ -289,8 +324,9 @@ public sealed class JobStore
         string folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(given!));
         if (folder == Path.GetPathRoot(folder) || !Directory.Exists(folder))
             throw new McpException($"The serviceFolder in {recipe} ({given}) is a whole drive or is not a folder on this PC. {ask}");
-        if (InServerFolder(folder) || Library.Folders(root).Append(Path.Combine(root.Path, "Admin")).Any(closed => IsUnder(folder, closed) || IsUnder(closed, folder)))
-            throw new McpException($"The serviceFolder in {recipe} ({given}) is, holds or lies in a hymn or song library folder or the app's Admin folder; no file is put there. {ask}");
+        string real = RealPath(folder);
+        if (InAppAdmin(real) || Library.Folders(root).Append(Path.Combine(root.Path, "Admin")).Select(f => RealPath(Path.GetFullPath(f))).Any(closed => IsUnder(real, closed) || IsUnder(closed, real)))
+            throw new McpException($"The serviceFolder in {recipe} ({given}) is, holds or lies in a hymn or song library folder or an app's Admin folder; no file is put there. {ask}");
         return folder;
     }
 
@@ -327,6 +363,38 @@ public sealed class JobStore
             if (segments[i].Equals("Admin", StringComparison.OrdinalIgnoreCase) && segments[i + 1].Equals("Mcp", StringComparison.OrdinalIgnoreCase))
                 return true;
         return false;
+    }
+
+    /// <summary>Whether a path lies in the Admin folder of an app's working folder, this server's or another's (Admin\Mcp by its
+    /// name; else a folder Admin with the lists or the database in it: a user may be named Admin).</summary>
+    internal static bool InAppAdmin(string full)
+    {
+        if (InServerFolder(full)) return true;
+        for (string? at = full; at is not null; at = Path.GetDirectoryName(at))
+            if (Path.GetFileName(at).Equals("Admin", StringComparison.OrdinalIgnoreCase) && new[] { "Mcp", "WorshipLists", "Database" }.Any(part => Directory.Exists(Path.Combine(at, part))))
+                return true;
+        return false;
+    }
+
+    /// <summary>Where a full path leads: every junction and link on it followed, also those a link's own target goes through (a
+    /// cloud drive's files are no links). What is not there yet stays as written.</summary>
+    internal static string RealPath(string full)
+    {
+        for (string at = full; Path.GetDirectoryName(at) is { } parent; at = parent)
+            if ((File.Exists(at) ? File.ResolveLinkTarget(at, true) : Directory.Exists(at) ? Directory.ResolveLinkTarget(at, true) : null) is { } target)
+                return Path.TrimEndingDirectorySeparator(target.FullName) + full[at.Length..];
+        return full;
+    }
+
+    /// <summary>The one rule for a file reached through a link (a source to copy, a new row of a list): fine, unless the link leads
+    /// into a server's own folder or off this PC's drives. Null when it is fine.</summary>
+    internal static string? LinkProblem(string full)
+    {
+        string real = RealPath(full);
+        if (real == full) return null;
+        if (InServerFolder(real)) return $"goes through a link into a server's own folder (Admin\\Mcp: backups, downloads, scores)";
+        // (a drive mounted in a folder has no letter there)
+        return real.StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase) || DataRoot.LocalPathProblem(real) is not { } problem ? null : $"goes through a link to another place: {problem}";
     }
 
     /// <summary>Refuses a file another program holds open (PowerPoint with the deck open) or that cannot be written. Nothing
@@ -368,7 +436,7 @@ public sealed class JobStore
 
     /// <summary>Keeps <paramref name="current"/> (the bytes of <paramref name="path"/> now) in the job's backup, unless the
     /// job already has a copy of that file: a backup is the state before the job.</summary>
-    public void Backup(string job, string path, byte[] current, string? note = null)
+    public void Backup(string job, string path, byte[] current, string? note = null, string? addedIn = null)
     {
         Touched = true;
         var (folder, manifestPath, manifest) = OpenJob(job, note);
@@ -378,7 +446,7 @@ public sealed class JobStore
         while (File.Exists(Path.Combine(folder, $"{number}-{Path.GetFileName(path)}"))) number++;
         string copy = $"{number}-{Path.GetFileName(path)}";
         WriteNew(Path.Combine(folder, copy), current);
-        manifest.Files.Add(new(path, copy, Sha(current), current.Length, File.GetLastWriteTimeUtc(path), DateTime.Now));
+        manifest.Files.Add(new(path, copy, Sha(current), current.Length, File.GetLastWriteTimeUtc(path), DateTime.Now, Real: RealPath(path), AddedIn: addedIn));
         Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest, ManifestJson), createNew: !File.Exists(manifestPath));
     }
 
@@ -397,7 +465,7 @@ public sealed class JobStore
     {
         Touched = true;
         var (_, manifestPath, manifest) = OpenJob(job, null);
-        var added = (manifest.Added ?? []).Append(new AddedFile(path, sha256, source, DateTime.Now, list)).ToList();
+        var added = (manifest.Added ?? []).Append(new AddedFile(path, sha256, source, Now(), list)).ToList();
         Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest with { Added = added }, ManifestJson), createNew: !File.Exists(manifestPath));
     }
 
@@ -430,14 +498,13 @@ public sealed class JobStore
 
     /// <summary>Writes <paramref name="bytes"/> to a temp file in the same folder and moves it over <paramref name="path"/>.
     /// When anything fails the temp file is deleted and the file is as it was. <paramref name="createNew"/>: only when nothing
-    /// has that name. <paramref name="verify"/>: the temp file is read back and compared before the move.</summary>
-    public static void Replace(string path, byte[] bytes, bool createNew = false, bool verify = false)
+    /// has that name.</summary>
+    public static void Replace(string path, byte[] bytes, bool createNew = false)
     {
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             WriteNew(temp, bytes);
-            if (verify && Sha(File.ReadAllBytes(temp)) != Sha(bytes)) throw new IOException("the copy on the disk differs from the source.");
             if (createNew) File.Move(temp, path);
             else
             {
@@ -475,6 +542,7 @@ public sealed class JobStore
                 to.Flush(true);
                 sha = Convert.ToHexString(hash.GetHashAndReset());
             }
+            afterBlock?.Invoke();
             var after = new FileInfo(source);
             if (!after.Exists || length != expected || after.Length != expected || after.LastWriteTimeUtc != time || checkedSha is not null && sha != checkedSha)
                 throw new McpException($"'{source}' changed while it was copied (is another program still writing it?). Nothing was added. Try again when it is complete.");
@@ -606,18 +674,33 @@ public sealed class JobStore
     /// Puts every file of a job back to its bytes before the job. First every backup copy is checked against its hash and
     /// every file for being writable: one problem and nothing changes. Then the files as they are now go into a new job
     /// (so the restore can be undone the same way; ChangedSince: those that are not as this job last wrote them), and each file is replaced. Files the job added stay (StillThere);
-    /// with nothing else in the job nothing is changed and no backup is made (Backup is null).
+    /// with nothing else in the job nothing is changed and no backup is made (Backup is null). Skipped, with the reason, and no
+    /// hindrance for the others: an added file this job may not change now (<see cref="Editable"/>: replaced by the operator, 30
+    /// days old…), and a file whose path leads to another place than when it was backed up.
     /// </summary>
-    public (IReadOnlyList<string> Restored, string? Backup, IReadOnlyList<string>? StillThere, IReadOnlyList<string> ChangedSince) Restore(string job)
+    public (IReadOnlyList<string> Restored, string? Backup, IReadOnlyList<string>? StillThere, IReadOnlyList<string> ChangedSince, IReadOnlyList<string> Skipped) Restore(string job)
     {
         if (!JobId.IsMatch(job) || FindJobFolder(job) is not { } folder || !File.Exists(Path.Combine(folder, "manifest.json")))
             throw new McpException($"There is no job '{job}' with a backup. backups() lists them.");
         var manifest = ReadManifest(Path.Combine(folder, "manifest.json"));
-        var plan = new List<(string Path, byte[] Bytes)>();
+        var plan = new List<(string Path, byte[] Bytes, BackupEntry Entry, string? AddedIn)>();
+        var skipped = new List<string>();
         foreach (var entry in manifest.Files)
         {
             if (DataRoot.LocalPathProblem(entry.Path) is { } problem) throw new McpException($"The backup names '{entry.Path}': {problem}");
             HoldFile(Path.GetFullPath(entry.Path));
+            string? addedIn = LastAdded(manifest, entry.Path) is null ? entry.AddedIn : job;
+            try
+            {
+                if (addedIn is not null) Editable(entry.Path, addedIn);
+                else if (entry.Real is { } then && RealPath(entry.Path) is var leads && !leads.Equals(then, StringComparison.OrdinalIgnoreCase))
+                    throw new McpException($"'{entry.Path}' leads through a link to {leads} now, not to {then} as when it was backed up.");
+            }
+            catch (McpException ex)
+            {
+                skipped.Add(ex.Message);
+                continue;
+            }
             string copy = Path.Combine(folder, entry.Backup);
             if (!IsUnder(Path.GetFullPath(copy), folder) || !File.Exists(copy))
                 throw new McpException($"The backup copy of '{entry.Path}' ({copy}) is missing; nothing was restored.");
@@ -625,26 +708,30 @@ public sealed class JobStore
             if (Sha(bytes) != entry.Sha256) throw new McpException($"The backup copy of '{entry.Path}' does not match its hash; nothing was restored.");
             if (File.Exists(entry.Path)) RefuseHeldOpen(entry.Path);
             else throw new McpException($"'{entry.Path}' no longer exists; nothing was restored. The backup copy is {copy}.");
-            plan.Add((entry.Path, bytes));
+            plan.Add((entry.Path, bytes, entry, addedIn));
         }
         var stillThere = manifest.Added?.Select(a => a.Path).ToList();
-        if (plan.Count == 0) return ([], null, stillThere, []);
+        if (plan.Count == 0) return ([], null, stillThere, [], skipped);
         PurgeOld(folder); // the first change of a run purges; never the job being restored
         string undo = JobOf(null);
         var changedSince = new List<string>();
-        foreach (var ((path, _), entry) in plan.Zip(manifest.Files))
+        var shas = new List<string>();
+        foreach (var (path, _, entry, addedIn) in plan)
         {
             byte[] now = DataRoot.ReadShared(path);
-            Backup(undo, path, now, $"before restoring job {job}");
-            if (entry.Written is { } written && Sha(now) is var sha && sha != entry.Sha256 && !written.Contains(sha)) changedSince.Add(path);
+            string sha = Sha(now);
+            shas.Add(sha);
+            Backup(undo, path, now, $"before restoring job {job}", addedIn);
+            if (entry.Written is { } written && sha != entry.Sha256 && !written.Contains(sha)) changedSince.Add(path);
         }
         var restored = new List<string>();
         for (int i = 0; i < plan.Count; i++)
         {
-            var (path, bytes) = plan[i];
+            var (path, bytes, _, _) = plan[i];
             try
             {
-                BeforeRestoreReplace?.Invoke(path);
+                BeforeReplace?.Invoke(path);
+                if (ShaOf(path) != shas[i]) throw new IOException("it was changed by another program during the restore");
                 RecordWritten(undo, path, bytes);
                 Replace(path, bytes);
             }
@@ -660,9 +747,12 @@ public sealed class JobStore
             }
             restored.Add(path);
         }
-        return (restored, undo, stillThere, changedSince);
+        return (restored, undo, stillThere, changedSince, skipped);
     }
 
-    /// <summary>Set by tests: runs before each file of a restore is replaced, to make one fail part-way.</summary>
-    internal Action<string>? BeforeRestoreReplace { get; set; }
+    /// <summary>Set by tests: runs before a file is replaced, in a change and for each file of a restore.</summary>
+    internal Action<string>? BeforeReplace { get; set; }
+
+    /// <summary>The clock of the year folder and of the 30 days; a test sets its own.</summary>
+    internal Func<DateTime> Now { get; set; } = () => DateTime.Now;
 }

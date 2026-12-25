@@ -1,5 +1,7 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows.Media.Imaging;
@@ -274,7 +276,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
     /// <summary>Set by tests: runs right after library_add or service_file_add wrote the new file, to make a later step fail.</summary>
     internal Action<string>? AfterAddedFileWritten { get; init; }
 
-    /// <summary>Set by tests: runs after each block service_file_add copied.</summary>
+    /// <summary>Set by tests: runs after each block service_file_add copied, and once when its temp file is closed and not read back yet.</summary>
     internal Action? DuringCopy { get; init; }
 
     /// <summary>The free bytes of the drive a path is on; a test gives its own figure.</summary>
@@ -409,16 +411,16 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
     [McpServerTool(Name = "service_file_add", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
     [Description("Copies ONE file as a NEW file into the service folder of a list: the folder the operator named as serviceFolder in the " +
                  "list's recipe .json (recipe_get gives it; without it the tool is refused: the operator sets it, never this server). It is the " +
-                 "same folder every year; each year's files go into its sub-folder of that year (the recipe says which year; ask when it is not " +
-                 "clear). target: the path in the folder, sub-folders are made (e.g. " +
+                 "same folder every year; the first folder of target must be this year or next year by this PC's clock, as four digits (the recipe says which; ask when it is not " +
+                 "clear), anything else is refused. target: the path in the folder, sub-folders are made (e.g. " +
                  "\"2027\\성탄예배-1부.pptx\"), or a full path inside it, with the source's extension. Taken: .pptx, .txt, .jpg, .jpeg, .png, .hwp, " +
                  ".hwpx, .pdf and the sound and video files the app plays, of any size (a large video takes a while; a .pptx over 64 MB can " +
-                 "be read and edited, with more memory and time the larger it is, but pptx_render and pptx_pictures refuse it). An existing name is refused, never overwritten: ask the " +
-                 "operator. Also refused: too little free space on the drive, a source that changes during the copy, a target outside the folder or through a link, a hymn or song library folder, a source on the network, " +
+                 "be read and edited, with more memory and time the larger it is, but pptx_render and pptx_pictures refuse it). An existing name, also one that only looks the same, is refused, never overwritten: ask the " +
+                 "operator. Also refused: too little free space on the drive, a source that changes during the copy, a target outside the folder or through a link, a name with characters nobody sees, an app's Admin folder, a hymn or song library folder, a source on the network, " +
                  "and one in Admin\\Mcp other than a drawn score's deck or a download that passes its check. Show the operator source and target " +
                  "first; operatorApproved must be true. With the same job id the writing tools may then change this file without an editableFiles " +
-                 "entry, as long as nobody else changed it; in another job editableFiles decides. backup_restore of the job does not delete it. It changes no existing file, so it works while a show is on " +
-                 "air. Leave job out on the first change of a service preparation; the answer gives the job id. Pass that id to every later " +
+                 "entry for 30 days, as long as nobody else changed it; after that and in another job editableFiles decides. backup_restore of the job does not delete it. It changes no existing file, so it works while a show is on " +
+                 "air, but a file over 64 MB is refused then: copy it after the service. Leave job out on the first change of a service preparation; the answer gives the job id. Pass that id to every later " +
                  "change of the same preparation.")]
     public ServiceFileAddResult ServiceFileAdd(
         [Description("The list name, e.g. 04.성탄예배.")] string list,
@@ -440,6 +442,8 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
             if (Path.Exists(file))
                 throw new McpException($"'{file}' already exists; a file in the service folder is never overwritten. Ask the operator whether to use the " +
                                        "file that is there, or choose another name. Nothing was added.");
+            if (jobs.OnAir() && new FileInfo(from).Length > DataRoot.InflateLimit)
+                throw new McpException($"A show is on air, and a copy of a file over {DataRoot.InflateLimit / (1024 * 1024)} MB may disturb it (the disk). Copy it after the service. Nothing was added.");
             // The margin: the apps, the job's backups and PowerPoint's temporary files write on the same drives.
             const long mb = 1024 * 1024, margin = 500 * mb;
             long needed = new FileInfo(from).Length + margin, free = FreeSpace(file);
@@ -483,27 +487,49 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
     // not through a link.
     private string ServiceTarget(string folder, string target)
     {
-        string given = Path.Combine(folder, (target ?? "").Replace('/', Path.DirectorySeparatorChar));
+        string home = Nfc(folder), given = Nfc(Path.Combine(folder, (target ?? "").Replace('/', Path.DirectorySeparatorChar)));
         DataRoot.CheckLocalPath(given);
         string full = Path.GetFullPath(given);
-        if (!JobStore.IsUnder(full, folder)) throw new McpException($"'{target}' is not inside the service folder {folder}. Nothing was added.");
-        if (full != given || Path.GetFileNameWithoutExtension(full).Length == 0 || !Path.GetRelativePath(folder, full).Split(Path.DirectorySeparatorChar).All(IsPlainName))
+        if (!JobStore.IsUnder(full, home)) throw new McpException($"'{target}' is not inside the service folder {folder}. Nothing was added.");
+        if (full != given || Path.GetFileNameWithoutExtension(full).Length == 0 || !Path.GetRelativePath(home, full).Split(Path.DirectorySeparatorChar).All(IsPlainName))
             throw new McpException($"'{target}' is not a plain path of a new file in {folder}: no \"..\", no device name (CON, NUL, COM1…), no folder or file " +
                                    "name with a leading or trailing space or dot, e.g. \"2027\\성탄예배-1부.pptx\". Nothing was added.");
+        string[] names = Path.GetRelativePath(home, full).Split(Path.DirectorySeparatorChar);
+        if (names.Any(name => name.EnumerateRunes().Any(Unseen)))
+            throw new McpException($"'{target}' has a character that cannot be seen (a zero-width or direction mark, a control character, a space that is not the plain " +
+                                   "one): the operator could not tell it from another name. Write the name without it. Nothing was added.");
+        full = Path.Combine(folder, Path.Combine(names)); // the folder as it is on the disk, the new names composed (NFC)
+        if (JobStore.YearFolderProblem(full, folder, jobs.Now()) is { } problem)
+            throw new McpException($"{problem} The list's recipe says which year (04.송구영신: the new year; 04.성탄예배: the year of the service); ask when it is not clear. Nothing was added.");
         jobs.RefuseClosedFolder(full, full);
+        if (JobStore.InAppAdmin(JobStore.RealPath(full))) throw new McpException($"'{target}' is in an app's Admin folder; no file is put there. Nothing was added.");
         if (JobStore.LinkUnder(full, folder) is { } link)
             throw new McpException($"'{target}' goes through '{link}', which is a link to another place. Nothing was added.");
+        // A name on the disk that is the same but not composed (from a Mac) is another name to Windows and the same one to the operator.
+        string at = folder;
+        foreach (string name in names)
+        {
+            if (Directory.Exists(at) && Directory.EnumerateFileSystemEntries(at).FirstOrDefault(there => Path.GetFileName(there) is var other
+                    && !other.Equals(name, StringComparison.OrdinalIgnoreCase) && Nfc(other).Equals(name, StringComparison.OrdinalIgnoreCase)) is { } twin)
+                throw new McpException($"'{twin}' already exists under a name that looks the same; no second one is made beside it. Ask the operator whether to use " +
+                                       "the one that is there, or choose another name. Nothing was added.");
+            at = Path.Combine(at, name);
+        }
         return full;
     }
+
+    // Composed Hangul and accents, so names that look the same are the same; half a character becomes U+FFFD.
+    private static string Nfc(string text) => string.Concat(text.EnumerateRunes()).Normalize();
+
+    private static bool Unseen(Rune rune) => rune == Rune.ReplacementChar || rune.Value != ' ' && Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format
+        or UnicodeCategory.Control or UnicodeCategory.SpaceSeparator or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
 
     // The file to copy, what the job records as its source, and for a file of the server's own folder the hash it was checked with.
     private (string File, string From, string? CheckedSha) ServiceSource(string source)
     {
         DataRoot.CheckFile(source, [".pptx", ".txt", ".jpg", ".jpeg", ".png", ".hwp", ".hwpx", ".pdf", .. SourceFileExtensions.Media(root.Path)]);
         string full = Path.GetFullPath(source);
-        for (string? at = full; at is not null; at = Path.GetDirectoryName(at))
-            if (new DirectoryInfo(at).LinkTarget is not null) // (not every reparse point: OneDrive's files are no links)
-                throw new McpException($"'{source}' goes through '{at}', which is a link to another place; give the file's real path. Nothing was added.");
+        if (JobStore.LinkProblem(full) is { } link) throw new McpException($"'{source}' {link}. Nothing was added.");
         if (JobStore.InServerFolder(full))
         {
             string id = Path.GetFileName(Path.GetDirectoryName(full))!;

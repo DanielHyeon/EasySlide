@@ -13,12 +13,14 @@ public sealed class ServiceFileEditTests : IDisposable
     private readonly WriteRoot root = new();
     private readonly TempFolder church = new();
     private readonly string service, source;
+    private DateTime now = new(2027, 12, 24, 9, 0, 0);
 
     public ServiceFileEditTests()
     {
         service = Directory.CreateDirectory(Path.Combine(church.Path, "성탄예배")).FullName;
         source = church.File(@"지난해\안내.txt", "지난해");
         Recipe(List, service);
+        root.Jobs.Now = () => now;
     }
 
     public void Dispose()
@@ -27,8 +29,8 @@ public sealed class ServiceFileEditTests : IDisposable
         root.Dispose();
     }
 
-    private void Recipe(string list, string? folder) =>
-        root.Folder.File($@"Admin\Mcp\recipes\{list}.json", JsonSerializer.Serialize(new { editableFiles = Array.Empty<string>(), serviceFolder = folder }));
+    private void Recipe(string list, string? folder, params string[] editable) =>
+        root.Folder.File($@"Admin\Mcp\recipes\{list}.json", JsonSerializer.Serialize(new { editableFiles = editable, serviceFolder = folder }));
 
     private ServiceFileAddResult Add(string target = @"2027\안내.txt", string? job = null, string list = List, string? from = null) =>
         new WebTools(root.Root, root.Jobs).ServiceFileAdd(list, from ?? source, target, true, job);
@@ -60,7 +62,7 @@ public sealed class ServiceFileEditTests : IDisposable
     [Fact]
     public void AnAddedDeckIsEditedByPptxEditInItsJobOnly()
     {
-        var added = Add("설교.pptx", from: TestDecks.Sermon(church));
+        var added = Add(@"2027\설교.pptx", from: TestDecks.Sermon(church));
         PptxOperation[] move = [new("move_slide", Slide: 1, To: 2)];
         Assert.Contains("editableFiles", Assert.Throws<McpException>(() => root.Tools.PptxEdit(added.Path, move)).Message);
         root.Tools.PptxEdit(added.Path, move, added.Job);
@@ -150,7 +152,7 @@ public sealed class ServiceFileEditTests : IDisposable
         string eve = Directory.CreateDirectory(Path.Combine(church.Path, "송구영신")).FullName;
         Recipe(Other, eve);
         var christmas = Add();
-        string otherJob = Add("안내.txt", list: Other).Job;
+        string otherJob = Add(@"2027\안내.txt", list: Other).Job;
         Refused(christmas.Path, otherJob); // the other list's job has no record of this file
 
         // The list's folder is another one now: the other list's folder that holds the file does not help.
@@ -186,6 +188,263 @@ public sealed class ServiceFileEditTests : IDisposable
         // A job that cannot be read does not hide the refusal.
         File.WriteAllText(Directory.GetFiles(root.Mcp + @"\backup", "manifest.json", SearchOption.AllDirectories).Single(f => f.Contains(other)), "{");
         Assert.Contains(added.Job, Refused(added.Path, null));
+    }
+
+    // The operator's own file at the place of the added one: a restore must not put the copy over it and so open it again.
+    [Theory]
+    [InlineData("replaced")]
+    [InlineData("gone")]
+    [InlineData("30 days")]
+    public void ARestoreSkipsAndNamesAnAddedFileTheJobMayNotChange(string what)
+    {
+        var added = Add();
+        var second = Add(@"2027\둘.txt", added.Job);
+        root.Tools.TextWrite(added.Path, "서버", added.Job);
+        root.Tools.TextWrite(second.Path, "서버", added.Job);
+        if (what == "30 days") now = now.AddDays(30);
+        else File.Delete(added.Path);
+        if (what == "replaced") File.WriteAllText(added.Path, "운영자의 마지막 글");
+        string? before = File.Exists(added.Path) ? File.ReadAllText(added.Path) : null;
+        if (what == "30 days") Recipe(List, service, second.Path);
+
+        var restored = root.Tools.BackupRestore(added.Job);
+        Assert.Equal([second.Path], restored.Restored);
+        Assert.Equal("지난해", File.ReadAllText(second.Path));
+        string skipped = Assert.Single(restored.Skipped!);
+        Assert.Contains(added.Path, skipped);
+        Assert.Contains(what switch { "replaced" => "outside this server", "gone" => "is not there", _ => "30 days are over" }, skipped);
+        Assert.Equal(before, File.Exists(added.Path) ? File.ReadAllText(added.Path) : null);
+        Assert.DoesNotContain(root.Tools.Backups().Single(b => b.Id == restored.BackupOfCurrent).Files, f => f.Path == added.Path);
+        if (before is not null) Refused(added.Path, added.Job);
+        // Only that file in the job: nothing is restored and no job is made.
+        if (what == "replaced")
+        {
+            File.WriteAllText(second.Path, "이것도 운영자의 글");
+            Recipe(List, service);
+            int jobs = root.Tools.Backups().Count;
+            var none = root.Tools.BackupRestore(added.Job);
+            Assert.Equal((0, (string?)null, 2, jobs), (none.Restored.Count, none.BackupOfCurrent, none.Skipped!.Count, root.Tools.Backups().Count));
+        }
+    }
+
+    // The job a restore makes holds the added file too: undoing the restore is no way around the rule.
+    [Fact]
+    public void TheUndoOfARestoreFollowsTheSameRule()
+    {
+        var added = Add();
+        root.Tools.TextWrite(added.Path, "서버", added.Job);
+        string undo = root.Tools.BackupRestore(added.Job).BackupOfCurrent!;
+        string redo = root.Tools.BackupRestore(undo).BackupOfCurrent!; // unchanged since: put back, both ways
+        Assert.Equal("서버", File.ReadAllText(added.Path));
+        File.WriteAllText(added.Path, "운영자의 마지막 글");
+        foreach (string job in new[] { undo, redo, added.Job })
+        {
+            var restored = root.Tools.BackupRestore(job);
+            Assert.Empty(restored.Restored);
+            Assert.Contains("outside this server", Assert.Single(restored.Skipped!));
+        }
+        Assert.Equal("운영자의 마지막 글", File.ReadAllText(added.Path));
+    }
+
+    // The year folder became a junction to another folder with a file of that name (for a file the recipe lists too); a link the
+    // operator had from the start stays a way to the same file.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARestoreNeverWritesIntoAnotherFolderThroughAJunction(bool listed)
+    {
+        string year = Path.Combine(service, "2027"), moved = Path.Combine(church.Path, "옮김");
+        string path, job;
+        if (listed)
+        {
+            path = church.File(@"성탄예배\2027\안내.txt", "지난해");
+            Recipe(List, service, path);
+            job = root.Tools.TextWrite(path, "서버").Job!;
+        }
+        else
+        {
+            var added = Add();
+            (path, job) = (added.Path, added.Job);
+            root.Tools.TextWrite(path, "서버", job);
+        }
+        string other = church.File(@"다른 예배\안내.txt", "서버"); // the very bytes the server wrote
+        Directory.Move(year, moved);
+        Junction(year, Path.GetDirectoryName(other)!);
+        try
+        {
+            var restored = root.Tools.BackupRestore(job);
+            Assert.Empty(restored.Restored);
+            Assert.Contains("link", Assert.Single(restored.Skipped!));
+            Assert.Equal("서버", File.ReadAllText(other));
+        }
+        finally { Directory.Delete(year); }
+        Directory.Move(moved, year);
+        Assert.Equal([path], root.Tools.BackupRestore(job).Restored);
+    }
+
+    [Fact]
+    public void AListedFileBehindTheOperatorsOwnLinkIsRestored()
+    {
+        string file = church.File(@"다른 드라이브\안내.txt", "지난해"), link = Path.Combine(church.Path, "바로가기");
+        Junction(link, Path.GetDirectoryName(file)!);
+        try
+        {
+            string path = Path.Combine(link, "안내.txt");
+            Recipe(List, service, path);
+            string job = root.Tools.TextWrite(path, "서버").Job!;
+            Assert.Equal([path], root.Tools.BackupRestore(job).Restored);
+            Assert.Equal("지난해", File.ReadAllText(file));
+        }
+        finally { Directory.Delete(link); }
+    }
+
+    private static void Junction(string link, string to)
+    {
+        var made = Process.RunAndCaptureText(new ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", link, to]) { RedirectStandardOutput = true, RedirectStandardError = true });
+        Assert.True(made.ExitStatus.ExitCode == 0, made.StandardError);
+    }
+
+    // The user's decision (2026-12-25): the permission ends 30 days after the file was added, not after its last edit.
+    [Fact]
+    public void ThePermissionEndsAfter30Days()
+    {
+        var added = Add();
+        now = now.AddDays(30).AddSeconds(-1);
+        root.Tools.TextWrite(added.Path, "마지막 날", added.Job);
+        now = now.AddSeconds(1);
+        foreach (string? job in new[] { added.Job, null })
+        {
+            string message = Refused(added.Path, job);
+            Assert.Contains($"added on 2027-12-24 in job {added.Job}", message);
+            Assert.Contains("30 days are over", message);
+            Assert.DoesNotContain("call again with that job id", message);
+        }
+        Recipe(List, service, added.Path);
+        Assert.True(root.Tools.TextWrite(added.Path, "적은 뒤", added.Job).Changed);
+    }
+
+    // The year is the one of the day it was added: a file of 31 December is still edited in January.
+    [Fact]
+    public void ThePermissionHoldsOnlyInAYearFolder()
+    {
+        now = new(2027, 12, 31, 23, 0, 0);
+        var added = Add();
+        now = new(2028, 1, 5, 9, 0, 0);
+        Assert.True(root.Tools.TextWrite(added.Path, "올해", added.Job).Changed);
+        Recipe(List, Path.Combine(service, "2027")); // now it lies directly in the base folder
+        Assert.Contains("year", Refused(added.Path, added.Job));
+    }
+
+    // Edited while the operator's entry was there, after the operator had changed it: without the entry it is the operator's again.
+    [Fact]
+    public void AnEditUnderAnEntryDoesNotMakeAChangedFileTheJobsOwn()
+    {
+        var added = Add();
+        File.WriteAllText(added.Path, "운영자가 고침");
+        Recipe(List, service, added.Path);
+        root.Tools.TextWrite(added.Path, "운영자가 고침, 더함", added.Job);
+        Recipe(List, service);
+        Assert.Contains("outside", Refused(added.Path, added.Job));
+
+        // A file the job only edited under an entry was never the job's own.
+        string there = church.File(@"성탄예배\2027\전부터.txt", "전부터");
+        Recipe(List, service, there);
+        root.Tools.TextWrite(there, "고침", added.Job);
+        Recipe(List, service);
+        Refused(there, added.Job);
+    }
+
+    private sealed class Meanwhile(Action act) : IShrinkRefit
+    {
+        public IReadOnlyList<ShrinkFit> Refit(string deckCopy, IReadOnlyList<ShrinkTarget> shapes)
+        {
+            act();
+            return new FakeRefit(80000, 10000).Refit(deckCopy, shapes);
+        }
+    }
+
+    // Another program saves the deck while PowerPoint computes the shrink, or in the last moment before the replacement.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void AChangeByAnotherProgramDuringTheEditIsKept(bool listed, bool last)
+    {
+        string path, deck = TestDecks.Sermon(church);
+        string? job = null;
+        if (listed)
+        {
+            path = church.File(@"성탄예배\2027\설교.pptx");
+            File.Copy(deck, path, true);
+            Recipe(List, service, path);
+        }
+        else
+        {
+            var added = Add(@"2027\설교.pptx", from: deck);
+            (path, job) = (added.Path, added.Job);
+        }
+        int jobs = root.Tools.Backups().Count;
+        void Save() => File.WriteAllText(path, "운영자의 마지막 PPT");
+        if (last) root.Jobs.BeforeReplace = _ => Save();
+        else root.Refit = new Meanwhile(Save);
+        var box = PptxReader.Read(path).Slides.SelectMany(s => s.Shapes.Select(shape => (s.Number, Shape: shape))).First(s => s.Shape.Name == "TextBox 2");
+        PptxOperation[] edit = last ? [new("move_slide", Slide: 1, To: 2)]
+            : [new("set_text", Slide: box.Number, ShapeId: box.Shape.Id, Paragraphs: JsonSerializer.Deserialize<JsonElement[]>("[\"x\"]"))];
+        string message = Assert.Throws<McpException>(() => root.Tools.PptxEdit(path, edit, job)).Message;
+        Assert.Contains("changed by another program during the edit", message);
+        Assert.Equal("운영자의 마지막 PPT", File.ReadAllText(path));
+        if (!last) Assert.Equal(jobs, root.Tools.Backups().Count); // not even a backup
+    }
+
+    [Fact]
+    public void AChangeByAnotherProgramDuringARestoreIsKept()
+    {
+        var added = Add();
+        root.Tools.TextWrite(added.Path, "서버", added.Job);
+        root.Jobs.BeforeReplace = path => File.WriteAllText(path, "운영자의 마지막 글");
+        Assert.Contains("changed by another program", Assert.Throws<McpException>(() => root.Tools.BackupRestore(added.Job)).Message);
+        Assert.Equal("운영자의 마지막 글", File.ReadAllText(added.Path));
+    }
+
+    // Recorded first: a server that ends right after the replacement leaves a file its job still knows.
+    [Fact]
+    public void TheNewBytesAreRecordedBeforeTheyReplaceTheFile()
+    {
+        var added = Add();
+        bool seen = false;
+        root.Jobs.BeforeReplace = path =>
+        {
+            using var manifest = JsonDocument.Parse(File.ReadAllBytes(Directory.GetFiles(Path.Combine(root.Mcp, "backup"), "manifest.json", SearchOption.AllDirectories).Single()));
+            string sha = JobStore.Sha("올해"u8.ToArray());
+            Assert.Equal([sha], manifest.RootElement.GetProperty("added")[0].GetProperty("edits").EnumerateArray().Select(e => e.GetString()!));
+            Assert.Equal("지난해", File.ReadAllText(path));
+            seen = true;
+        };
+        root.Tools.TextWrite(added.Path, "올해", added.Job);
+        Assert.True(seen);
+    }
+
+    [Fact]
+    public async Task AnAddedFileAnotherServerIsChangingIsRefused()
+    {
+        var added = Add();
+        var second = new WriteTools(root.Root, new JobStore(root.Root, () => false, TimeSpan.FromMilliseconds(200)) { Now = () => now }, new ShrinkRefitUnavailable());
+        using var elsewhere = new WriteRoot(); // its own write lock; only the file is the same
+        await elsewhere.WhileHeld(added.Path, () =>
+        {
+            Assert.Contains($"is changing '{added.Path}' now", Assert.Throws<McpException>(() => second.TextWrite(added.Path, "x", added.Job)).Message);
+            Assert.Equal("지난해", File.ReadAllText(added.Path));
+        });
+        Assert.True(second.TextWrite(added.Path, "올해", added.Job).Changed);
+    }
+
+    [Fact]
+    public void ABrokenRecipeIsNamedInTheRefusal()
+    {
+        var added = Add();
+        string recipe = root.Folder.File($@"Admin\Mcp\recipes\{List}.json", "{ not json");
+        Assert.Contains(recipe, Refused(added.Path, added.Job));
     }
 
     // A deck library_add put into the song folder never becomes editable, whatever the job.
