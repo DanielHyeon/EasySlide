@@ -56,7 +56,7 @@ public sealed class PictureDeckTests : IDisposable
         Assert.Equal(new ShapeBox((12_192_000 - 3_086_100) / 2, 342_900, 3_086_100, 6_172_200), deck.Slides[1].Pictures!.Single().Box);
         Assert.Equal("나무", deck.Slides[1].Pictures!.Single().AltText);
 
-        Assert.Empty(PptxEditor.LooseEnds(File.ReadAllBytes(made.Path)));
+        Assert.Empty(PptxEditor.LooseEnds(made.Path));
         Assert.Empty(TestDecks.Problems(made.Path));
         using var document = PresentationDocument.Open(made.Path, false);
         Assert.Equal(2, document.PresentationPart!.SlideParts.Count()); // the empty slide it began with is gone
@@ -83,6 +83,44 @@ public sealed class PictureDeckTests : IDisposable
         Assert.Equal(2, root.Tools.Backups().Single(j => j.Id == made.Job).Added!.Count);
     }
 
+    // On air nothing large is even written to the temp folder: the pictures are not opened (one is damaged).
+    [Fact]
+    public void OnAirALargePictureDeckIsRefusedBeforeItIsMade()
+    {
+        string cut = church.File(@"사진\끊긴.jpg");
+        File.WriteAllBytes(cut, File.ReadAllBytes(wide)[..2000]);
+        root.Jobs.Limits = new() { Large = 1000 };
+        using (root.OnAir()) Assert.Contains("on air", Assert.Throws<McpException>(() => Make(Target, null, new DeckPicture(cut))).Message);
+    }
+
+    // The deck is made in the temp folder, whose folder goes with the call, also when a step after the copy runs out of memory.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheWorkFolderGoesAndAFileOfAFailedCallToo(bool fails)
+    {
+        string? work = null, added = null;
+        var tools = new WebTools(root.Root, root.Jobs)
+        {
+            AfterAddedFileWritten = file =>
+            {
+                added = file;
+                work = Directory.GetDirectories(RenderTools.RenderRoot, "made-*").Single(d => File.Exists(Path.Combine(d, "deck.pptx")) && Same(Path.Combine(d, "deck.pptx"), file));
+                if (fails) throw new OutOfMemoryException();
+            }
+        };
+        static bool Same(string one, string two)
+        {
+            try { return Bytes.Sha(one) == Bytes.Sha(two); }
+            catch (IOException) { return false; } // another test's
+        }
+        void Create() => tools.PictureDeckCreate(List, [new(wide)], Target, true);
+        if (fails) Assert.Contains("too large for the memory of this PC", Assert.Throws<McpException>(Create).Message);
+        else Create();
+        Assert.False(Directory.Exists(work));
+        Assert.Equal(!fails, File.Exists(added));
+    }
+
     // What the deck holds is what a slide row of the list shows: the saved list takes it as a powerpoint row.
     [Fact]
     public void TheDeckGoesIntoAListAsAPowerPointRow()
@@ -98,7 +136,7 @@ public sealed class PictureDeckTests : IDisposable
     {
         { "notApproved", "operatorApproved" }, { "none", "No pictures" }, { "damaged", "cannot be read as a picture" }, { "heic", "HEIC" },
         { "gone", "There is no file" }, { "caption", "too long" }, { "jpg", "must end in .pptx" }, { "noYear", "folder of its year" }, { "outside", "is not inside the service folder" },
-        { "there", "already exists" }, { "noFolder", "serviceFolder" }, { "full", "free" }, { "job", "There is no job" }, { "record", "test" }
+        { "there", "already exists" }, { "noFolder", "serviceFolder" }, { "full", "free" }, { "fullTemp", "free" }, { "large", "With the pictures the deck would be" }, { "job", "There is no job" }, { "record", "test" }
     };
 
     [Theory]
@@ -116,12 +154,19 @@ public sealed class PictureDeckTests : IDisposable
         DeckPicture[] pictures = kind switch
         {
             "none" => [], "damaged" => [new(wide), new(cut)], "heic" => [new(wide), new(heic)], "gone" => [new(wide), new(wide + "x")],
+            "large" => [new(wide), new(wide), new(cut)], // (the sizes are looked at before the pictures)
             "caption" => [new(wide), new(tall, new string('가', 90))], _ => [new(wide)]
         };
         string target = kind switch { "jpg" => @"2027\사진.jpg", "noYear" => "사진.pptx", "outside" => @"..\사진.pptx", _ => Target };
+        root.Jobs.Limits = kind switch
+        {
+            "full" => new() { FreeSpace = path => path.StartsWith(church.Path, StringComparison.Ordinal) ? 1000 : long.MaxValue },
+            "fullTemp" => new() { FreeSpace = path => path.StartsWith(church.Path, StringComparison.Ordinal) ? long.MaxValue : 1000 },
+            "large" => new() { Edited = 2 * new FileInfo(wide).Length },
+            _ => root.Jobs.Limits
+        };
         var tools = new WebTools(root.Root, root.Jobs)
         {
-            FreeSpace = _ => kind == "full" ? 1000 : long.MaxValue,
             AfterAddedFileWritten = kind == "record" ? _ => throw new IOException("test") : null
         };
         string message = Assert.Throws<McpException>(() => tools.PictureDeckCreate(List, pictures, target, kind != "notApproved", kind == "job" ? "0badc0de" : null)).Message;

@@ -97,18 +97,21 @@ public static partial class PptxEditor
         var beside = session.At(Math.Max(after, 1), "after");
         var given = PictureFile.Load(op.Picture, session.ScoresFolder);
         var layout = PictureLayout(beside);
-        // What the neighbour shows behind its shapes, written on the new slide unless the layout gives the same.
+        // What the neighbour shows behind its shapes, written on the new slide unless the layout gives the same; when no
+        // background is written for it, PowerPoint paints the first background colour: written too, against the layout's own.
         var (background, owner) = PptxReader.Background(beside);
-        if (owner == layout || owner is SlideMasterPart && layout.SlideLayout?.CommonSlideData?.Background is null) background = null;
+        if (owner == layout || owner is SlideMasterPart or null && layout.SlideLayout?.CommonSlideData?.Background is null) background = null;
+        else background ??= new P.Background(new P.BackgroundProperties(new A.SolidFill(new A.SchemeColor { Val = A.SchemeColorValues.Background1 }), new A.EffectList()));
+        var shown = beside.SlideLayoutPart!.SlideLayout;
 
         var data = new P.CommonSlideData(new P.ShapeTree(
             new P.NonVisualGroupShapeProperties(new P.NonVisualDrawingProperties { Id = 1, Name = "" }, new P.NonVisualGroupShapeDrawingProperties(), new P.ApplicationNonVisualDrawingProperties()),
             new P.GroupShapeProperties(new A.TransformGroup(new A.Offset { X = 0, Y = 0 }, new A.Extents { Cx = 0, Cy = 0 }, new A.ChildOffset { X = 0, Y = 0 }, new A.ChildExtents { Cx = 0, Cy = 0 }))));
         if (background is not null) data.PrependChild(background.CloneNode(true));
         var slide = session.Presentation.AddNewPart<SlidePart>();
-        slide.Slide = new P.Slide(data, beside.Slide!.ColorMapOverride?.CloneNode(true) ?? new P.ColorMapOverride(new A.MasterColorMapping()))
+        slide.Slide = new P.Slide(data, ColorMap(beside, layout))
         {
-            ShowMasterShapes = beside.Slide.ShowMasterShapes?.Value
+            ShowMasterShapes = shown?.ShowMasterShapes?.Value == false ? false : beside.Slide!.ShowMasterShapes?.Value
         };
         foreach (string id in background is null ? [] : RelationshipIdsIn(background).Distinct())
         {
@@ -124,16 +127,29 @@ public static partial class PptxEditor
         AddPicture(session, slide, given, Within(session, captionHeight), op.AltText, $"new slide with the layout \"{layout.SlideLayout?.CommonSlideData?.Name?.Value}\"{(captionHeight > 0 ? " and a caption" : "")}; ");
     }
 
-    // The layout of a picture slide, from the neighbour's master: one the deck calls blank, else one with nothing on it but
-    // date, footer and slide number. Another layout may have a closing line or a picture of its own, so none is guessed.
+    // The colour map the neighbour is shown with: its own, else its layout's, else the master's, which is written out when the
+    // new slide's layout has another.
+    private static P.ColorMapOverride ColorMap(SlidePart beside, SlideLayoutPart layout)
+    {
+        var map = beside.Slide!.ColorMapOverride?.OverrideColorMapping ?? beside.SlideLayoutPart!.SlideLayout?.ColorMapOverride?.OverrideColorMapping;
+        if (map is not null) return new((A.OverrideColorMapping)map.CloneNode(true));
+        if (layout.SlideLayout?.ColorMapOverride?.OverrideColorMapping is null || layout.SlideMasterPart?.SlideMaster?.ColorMap is not { } masters) return new(new A.MasterColorMapping());
+        var written = new A.OverrideColorMapping();
+        written.SetAttributes(masters.GetAttributes());
+        return new(written);
+    }
+
+    // The layout of a picture slide, from the neighbour's master: one with nothing on it but date, footer and slide number,
+    // first of all one the deck calls blank (PowerPoint calls a decorated copy of that so too). Another layout may have a
+    // closing line or a picture of its own, so none is guessed.
     private static SlideLayoutPart PictureLayout(SlidePart beside)
     {
         var layouts = beside.SlideLayoutPart?.SlideMasterPart?.SlideLayoutParts.OrderBy(l => l.Uri.OriginalString, StringComparer.Ordinal).ToList()
             ?? throw new McpException("The slide before has no layout, so a new slide cannot be made like it.");
         static bool Small(OpenXmlElement e) => e is P.NonVisualGroupShapeProperties or P.GroupShapeProperties or P.ExtensionListWithModification
             || e is P.Shape && e.Descendants<P.PlaceholderShape>().FirstOrDefault()?.Type?.InnerText is "dt" or "ftr" or "sldNum";
-        return layouts.FirstOrDefault(l => l.SlideLayout?.Type?.InnerText == "blank")
-            ?? layouts.FirstOrDefault(l => l.SlideLayout?.CommonSlideData?.ShapeTree?.All(Small) == true)
+        var empty = layouts.Where(l => l.SlideLayout?.CommonSlideData?.ShapeTree?.All(Small) == true).ToList();
+        return empty.FirstOrDefault(l => l.SlideLayout!.Type?.InnerText == "blank") ?? empty.FirstOrDefault()
             ?? throw new McpException("The deck has no empty layout for a picture slide; its layouts are " +
                 string.Join(", ", layouts.Select(l => $"\"{l.SlideLayout?.CommonSlideData?.Name?.Value}\"")) +
                 ". Use duplicate_slide on a slide with a picture and replace_picture on the copy, or add an empty layout in PowerPoint.");
@@ -330,12 +346,13 @@ public static partial class PptxEditor
         $"{(picture.BlipFill?.Blip?.Embed?.Value is { } id && part.TryGetPartById(id, out var image) ? Path.GetFileName(image.Uri.OriginalString) : "a linked picture")}"
         + $"{(picture.BlipFill?.SourceRectangle is { HasAttributes: true } ? " (cropped)" : "")} at {Words(box)}";
 
-    // Every shape a picture operation placed, moved or removed, in the saved bytes: one shape with that id, at its box, with
+    // Every shape a picture operation placed, moved or removed, in the saved file: one shape with that id, at its box, with
     // the picture given.
-    private static void CheckPictures(byte[] edited, IReadOnlyList<ExpectedPicture> expected, Action<string> fail)
+    private static void CheckPictures(string edited, IReadOnlyList<ExpectedPicture> expected, Action<string> fail)
     {
         if (expected.Count == 0) return;
-        using var document = PresentationDocument.Open(new MemoryStream(edited, writable: false), false);
+        using var stream = DataRoot.OpenShared(edited);
+        using var document = PresentationDocument.Open(stream, false);
         var session = new Session(document.PresentationPart!);
         foreach (var (slide, id, gone, sha, box) in expected)
         {
@@ -354,7 +371,7 @@ public static partial class PptxEditor
 
     // The parts that are not XML (pictures, sound, video, fonts, embedded files): what was there is byte for byte as it was,
     // or gone when an operation let it go; what is new is a picture given.
-    private static void CheckBinaries(byte[] original, byte[] edited, IReadOnlySet<string> given, IReadOnlySet<string>? mayGo, Action<string> fail)
+    private static void CheckBinaries(string original, string edited,IReadOnlySet<string> given, IReadOnlySet<string>? mayGo, Action<string> fail)
     {
         var before = Binaries(original);
         var after = Binaries(edited);
@@ -367,9 +384,9 @@ public static partial class PptxEditor
             if (!before.ContainsKey(name) && !given.Contains(sha)) fail($"{name} is new and is not a picture given");
     }
 
-    private static Dictionary<string, string> Binaries(byte[] package)
+    private static Dictionary<string, string> Binaries(string package)
     {
-        using var zip = new ZipArchive(new MemoryStream(package, writable: false), ZipArchiveMode.Read);
+        using var zip = Zip(package);
         var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in zip.Entries.Where(e => !IsXml(e.FullName) && !e.FullName.EndsWith('/')))
         {
@@ -381,10 +398,10 @@ public static partial class PptxEditor
 
     /// <summary>What does not hold together in a package: a relationship inside the file whose target is not there, a part
     /// without a content type. Empty for a sound one. Internal: tests check decks with it too.</summary>
-    internal static HashSet<string> LooseEnds(byte[] package)
+    internal static HashSet<string> LooseEnds(string package)
     {
         var problems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        using var zip = new ZipArchive(new MemoryStream(package, writable: false), ZipArchiveMode.Read);
+        using var zip = Zip(package);
         var names = zip.Entries.Select(e => Uri.UnescapeDataString(e.FullName)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var types = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in zip.Entries.Where(e => e.FullName == "[Content_Types].xml" || e.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)))

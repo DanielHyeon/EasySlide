@@ -66,6 +66,10 @@ public sealed class ReadTools(DataRoot root)
     {
         try { return work(); }
         catch (McpException) { throw; }
+        catch (OutOfMemoryException ex)
+        {
+            throw new McpException($"{what} {failure}: it is too large for the memory of this PC now. Close other programs and call again; for a very large deck use PowerPoint.", ex);
+        }
         catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException) && file is not null
                                    && DataRoot.LocalPathProblem(file) is null && JobStore.InServerFolder(file))
         {
@@ -278,7 +282,8 @@ public sealed class ReadTools(DataRoot root)
                  "pictures: shapeId, name, box, rotation in degrees when turned (the box of a picture turned by a quarter is as it is seen), " +
                  "alt text, and media true for the still picture of a sound or video; text shapes have their box too. A shape in a group has " +
                  "its real place on the slide, or no box when the group is turned or mirrored. Unread also names a shape filled with a picture (picture fill) and a " +
-                 "background picture (Name: whose, the slide's, its layout's or its master's); pptx_edit does not change these two. The old .ppt is not read.")]
+                 "background picture (Name: whose, the slide's, its layout's or its master's); pptx_edit does not change these two. A picture background that comes " +
+                 "from the theme's own list of backgrounds is not named: pptx_render shows it. The old .ppt is not read.")]
     public PptxDocument PptxRead([Description("Full path of the .pptx file, on a drive of this PC.")] string path) => Answer($"'{path}' as a .pptx", () =>
     {
         if (Path.GetExtension(path).Equals(".ppt", StringComparison.OrdinalIgnoreCase))

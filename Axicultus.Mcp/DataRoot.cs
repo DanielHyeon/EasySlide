@@ -271,11 +271,14 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
     /// <summary>The whole file, opened so that an app writing it at the same time is not blocked.</summary>
     public static byte[] ReadShared(string path)
     {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var stream = OpenShared(path);
         using var copy = new MemoryStream();
         stream.CopyTo(copy);
         return copy.ToArray();
     }
+
+    /// <summary>The file to read block by block, for one that may be large; shared as <see cref="ReadShared"/> does.</summary>
+    public static FileStream OpenShared(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
     /// <summary>A JSON file's bytes without a UTF-8 BOM (Notepad may write one; the JSON reader does not take it).</summary>
     public static byte[] ReadJson(string path)

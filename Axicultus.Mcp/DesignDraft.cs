@@ -17,7 +17,7 @@ namespace Axicultus.Mcp;
 public sealed record DesignDifferences(IReadOnlyList<IReadOnlyList<string>> Slides, IReadOnlyList<string> Deck, IReadOnlyList<string> NewFonts);
 
 /// <summary>
-/// A redesigned deck against the deck it was made from (a122 WP4), both as bytes, without PowerPoint. Refused: another number
+/// A redesigned deck against the deck it was made from (a122 WP4), without PowerPoint; neither is ever whole in memory. Refused: another number
 /// or order of slides, words that differ, a file PowerPoint may have to repair, a font this PC does not have. Everything else
 /// that is gone, new or not to be seen any more is told, for the operator to judge with the pictures.
 ///
@@ -37,20 +37,24 @@ public static class DesignDraft
     private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", Drawing = "http://schemas.openxmlformats.org/drawingml/2006/main",
         Presentation = "http://schemas.openxmlformats.org/presentationml/2006/main", Rule = "A new design keeps every word as it is.";
 
-    public static DesignDifferences Compare(byte[] original, byte[] draft, Func<string, bool> installed)
+    /// <summary>Both paths are the caller's own copies, which nobody changes meanwhile. <paramref name="most"/>: what the draft may inflate to.</summary>
+    public static DesignDifferences Compare(string original, string draft, Func<string, bool> installed, long most)
     {
-        PptxReader.CheckPartSizes(original);
-        if (PackageCheck.Check(draft, out string? detail).Problem is { } unsafeFile)
+        using var deckFile = DataRoot.OpenShared(original);
+        using var draftFile = DataRoot.OpenShared(draft);
+        PptxReader.CheckPartSizes(deckFile);
+        if (PackageCheck.Check(draftFile, out string? detail, most).Problem is { } unsafeFile)
         {
             if (detail is not null) Console.Error.WriteLine($"Axicultus.Mcp: design_draft: {detail}");
             throw new McpException($"The draft is not taken: {unsafeFile} When the deck itself has this, it is not redesigned through this server.");
         }
-        PptxReader.CheckPartSizes(draft);
+        draftFile.Position = 0;
+        PptxReader.CheckPartSizes(draftFile);
         if (PptxEditor.LooseEnds(draft).Except(PptxEditor.LooseEnds(original), StringComparer.OrdinalIgnoreCase).FirstOrDefault() is { } loose)
             throw new McpException($"The draft is damaged ({loose}); PowerPoint would want to repair it.");
 
-        using var before = Deck.Open(original, "The deck");
-        using var after = Deck.Open(draft, "The draft");
+        using var before = Deck.Open(deckFile, "The deck");
+        using var after = Deck.Open(draftFile, "The draft");
         if (after.Slides.Count != before.Slides.Count)
             throw new McpException($"The draft has {after.Slides.Count} slides and the deck has {before.Slides.Count}. A new design keeps every slide, in the same order.");
         if (!after.Ids.SequenceEqual(before.Ids) && after.Ids.Order().SequenceEqual(before.Ids.Order()))
@@ -93,15 +97,15 @@ public static class DesignDraft
     {
         private readonly Dictionary<Uri, string> hashes = [];
 
-        public static Deck Open(byte[] bytes, string what)
+        public static Deck Open(Stream file, string what)
         {
-            try { return new(bytes); }
+            try { return new(file); }
             catch (XmlException) { throw new McpException($"{what} is not taken: one of its XML parts is not well-formed or declares a DTD."); }
         }
 
-        private Deck(byte[] bytes)
+        private Deck(Stream file)
         {
-            Document = PresentationDocument.Open(new MemoryStream(bytes, writable: false), false);
+            Document = PresentationDocument.Open(file, false);
             Fonts = ReadFonts(Document); // (reads every XML part, before anything loads one)
             Part = Document.PresentationPart ?? throw new InvalidDataException("The file has no presentation part.");
             var ids = Part.Presentation?.SlideIdList?.Elements<P.SlideId>().ToList() ?? [];

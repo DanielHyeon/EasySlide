@@ -143,7 +143,7 @@ public sealed class RecipeFilesTests
     [Fact]
     public void TheRefusalsOfAPhotoAreQuotedAsTheServerWritesThem()
     {
-        string code = string.Concat(new[] { "PictureFile.cs", "PptxEditor.cs", "PptxEditor.Pictures.cs" }.Select(f => File.ReadAllText(Path.Combine(RepoRecipes(), "..", f))));
+        string code = string.Concat(new[] { "PictureFile.cs", "PptxEditor.cs", "PptxEditor.Pictures.cs", "DeckLimits.cs" }.Select(f => File.ReadAllText(Path.Combine(RepoRecipes(), "..", f))));
         string[]? first = null;
         foreach (string name in new[] { "01.주일예배", General })
         {

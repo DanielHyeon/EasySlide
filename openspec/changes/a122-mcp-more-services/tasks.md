@@ -32,10 +32,21 @@ State (2026-12-25): 2.1-2.5 done, not installed. The fixes of 2.3 and 2.5 were n
 - [x] 3.5 Recipes: a `사진)` cell of the manuscript becomes a `picture_slide`; the operator names the photo file; ask when there is none; what a refused photo means.
 - [ ] 3.6 Adversarial review of WP3.
 
-State (2026-12-25): 3.1-3.5 done, not installed. The picture branch and the a120 PowerPoint fix are merged into `feat/a122-mcp-more-services`. The first review of 3.1, 3.2 and 3.4 is done and its findings are fixed; the second review of those fixes runs. 3.3 and 3.5 are not reviewed.
+State (2026-12-25): 3.1-3.5 done, not installed. The picture branch and the a120 PowerPoint fix are merged into `feat/a122-mcp-more-services`. Two reviews of 3.1, 3.2 and 3.4 are done and their findings are fixed; the fixes of the second are not reviewed again. 3.3 and 3.5 are not reviewed.
 - A photo cell's words after `사진)` are the caption, as written. A picture deck has a black background and a margin around each picture.
 - `picture_deck_create` works while a show is on air, as `service_file_add` does for a file up to 64 MB. It does not use PowerPoint.
 - Not tried in the two apps: a row with a deck this tool made. No recipe was rehearsed with a real manuscript that has a photo cell.
+
+## WP5 large files (user, 2026-12-25: "lift this limit too")
+- [x] 5a.1 `pptx_read`, `pptx_edit`, `pptx_pictures`, `pptx_render`, `picture_deck_create`, `backups` and `backup_restore` work on a deck as a file, never whole in memory; no 64 MB refusal for a deck.
+- [x] 5a.2 Limits that stay: 64 MB for one inflated part, HWP section or picture; 2 GB for a deck that is edited or drawn; 2 minutes for PowerPoint.
+- [x] 5a.3 Free space is checked before the work, per drive, with 500 MB to spare.
+- [x] 5a.4 A backup that fails half way leaves no copy; running out of memory is answered as such; nothing is changed.
+- [x] 5a.5 Slow tests with decks of 70 and 310 MB (`--filter "Category!=Slow"` leaves them out).
+- [x] 5a.6 Adversarial review of WP5; its findings fixed (2026-12-25). Second review of the fixes: two MEDIUM and five LOW, fixed; Third review: one wrong delete (a change that keeps length and times) and LOW ones, fixed; those fixes are not reviewed again.
+- [x] 5a.7 A temp file a killed server left beside a deck is removed by the next `pptx_edit` in that folder when its record in `Admin\Mcp\temp` has its path, length, both times and SHA-256 exactly; anything else stays and is named.
+
+State (2026-12-25): 5a.1-5a.7 done, not installed. Measured with made-up decks: an edit of 300 MB takes about 5 s and 0.4 GB (before 4 s and 2.4 GB), of 1.5 GB about 21 s and 1.6 GB. PowerPoint drew a 300 MB deck in 3 to 7 s and fitted a box again in 7 to 10 s. Not tried: a real deck, and PowerPoint with a deck over 300 MB.
 
 ## WP4 new design for special services
 - [x] 4.1 `design_draft` (draft folder, before/after pictures, report of what may be lost) and `design_apply` (old deck kept beside, backup, refused when the deck changed).

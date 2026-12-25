@@ -45,7 +45,7 @@ public sealed partial class DesignTools(DataRoot root, JobStore jobs, PowerPoint
                  "places, fonts, sizes, colours, panels behind text) and give that file as draft. Taken only for a deck the list's recipe names in redesignFiles, inside its " +
                  "serviceFolder in the folder of this year or the next; a sermon (설교 in the name of the file or of a folder there) is always refused. Refused too: a slide more, less or in another place; words that differ by one character " +
                  "in any text box, table cell or the notes (boxes that hold text stay in the deck's order; empty panels may be added); words turned into a slide number or date field; new or changed words in the layout or master; another start of a numbered list; a font this PC does not have; a file " +
-                 "PowerPoint may want to repair, or with macros, OLE objects (also a chart's workbook), or links to files outside; over 64 MB; and while a show is on air. The answer: a before and an after picture of " +
+                 "PowerPoint may want to repair, or with macros, OLE objects (also a chart's workbook), or links to files outside; over 2 GB, or too little free space (each of the two files twice, and for one over 64 MB 500 MB to spare); and while a show is on air. The answer: a before and an after picture of " +
                  "every slide as files (four pairs are shown, before then after; for the others call again with job and slides, without draft: nothing is drawn anew), and MayBeLost for each slide and DeckMayBeLost: animations, transitions, " +
                  "sound and video, pictures, logos of the master, links, bullets, comments, embedded fonts, slide size, hidden slides that are gone, new, different, off the slide, covered, too small or see-through. Not found: words inside pictures, letters in the " +
                  "colour of what is behind them, text that runs out of its box, alt texts, lines and shapes without words. So show the operator the pictures of EVERY slide and every one of these lines, then ask. A later draft of the same deck in the same job takes the place of the earlier one. " +
@@ -63,11 +63,10 @@ public sealed partial class DesignTools(DataRoot root, JobStore jobs, PowerPoint
             jobs.RefuseOnAir();
             string file = Allowed(list, deck);
             string id = jobs.UseJob(job);
-            byte[] original = Read(file), bytes = Read(Source(draft, list));
-            string originalSha = JobStore.Sha(original), draftSha = JobStore.Sha(bytes);
-            if (originalSha == draftSha) throw new McpException("The draft is the deck itself, byte for byte; there is no new design in it.");
-            var differences = DesignDraft.Compare(original, bytes, Installed);
-            RenderTools.Choose(chosen, differences.Slides.Count); // refused before PowerPoint starts
+            string source = Source(draft, list);
+            long length = Length(file), draftLength = Length(source);
+            jobs.Limits.RefuseNoRoom("this draft", "Nothing was drafted.", Math.Max(length, draftLength) > jobs.Limits.Large,
+                (RenderTools.RenderRoot, length + draftLength + Math.Max(length, draftLength)), (jobs.BackupFolder, draftLength)); // the two copies and PowerPoint's; the draft that is kept
 
             // Everything is made in a temp folder first: a refusal leaves neither a draft nor a job.
             RenderTools.RemoveOld("design-*");
@@ -75,8 +74,10 @@ public sealed partial class DesignTools(DataRoot root, JobStore jobs, PowerPoint
             try
             {
                 string old = Path.Combine(temp, "before.pptx"), kept = Path.Combine(temp, "draft.pptx");
-                File.WriteAllBytes(old, original);
-                File.WriteAllBytes(kept, bytes);
+                string originalSha = JobStore.Copy(file, old), draftSha = JobStore.Copy(source, kept);
+                if (originalSha == draftSha) throw new McpException("The draft is the deck itself, byte for byte; there is no new design in it.");
+                var differences = DesignDraft.Compare(old, kept, Installed, jobs.Limits.Edited);
+                RenderTools.Choose(chosen, differences.Slides.Count); // refused before PowerPoint starts
                 var (before, after) = (Pictures(old), Pictures(kept));
                 if (before.Count != differences.Slides.Count || after.Count != before.Count)
                     throw new McpException($"PowerPoint shows {after.Count} slides of the draft and {before.Count} of the deck, but the files hold {differences.Slides.Count}: it left out what it could not read.");
@@ -84,7 +85,7 @@ public sealed partial class DesignTools(DataRoot root, JobStore jobs, PowerPoint
                 bool newJob = jobs.FolderFound(id) is null;
                 string jobFolder = jobs.FolderOf(id), folder = NewFolder(jobFolder);
                 Kept stored;
-                try { stored = Store(folder, list, file, id, originalSha, draftSha, bytes, before, after, differences); }
+                try { stored = Store(folder, list, file, id, originalSha, draftSha, kept, before, after, differences); }
                 catch
                 {
                     // (a disk that is full: no half of a draft stays, and no job nobody was told of)
@@ -100,7 +101,7 @@ public sealed partial class DesignTools(DataRoot root, JobStore jobs, PowerPoint
             }
         }, "was not drafted");
 
-    private static Kept Store(string folder, string list, string file, string id, string originalSha, string draftSha, byte[] bytes, IReadOnlyList<byte[]> before, IReadOnlyList<byte[]> after, DesignDifferences differences)
+    private static Kept Store(string folder, string list, string file, string id, string originalSha, string draftSha, string checkedCopy, IReadOnlyList<byte[]> before, IReadOnlyList<byte[]> after, DesignDifferences differences)
     {
         var slides = new List<DesignSlide>();
         for (int i = 0; i < before.Count; i++)
@@ -111,7 +112,7 @@ public sealed partial class DesignTools(DataRoot root, JobStore jobs, PowerPoint
             slides.Add(new(i + 1, Png("before"), Png("after"), differences.Slides[i]));
         }
         string draft = Path.Combine(folder, "draft.pptx");
-        File.WriteAllBytes(draft, bytes);
+        if (JobStore.Copy(checkedCopy, draft) != draftSha) throw new IOException("the draft changed while it was kept.");
         var kept = new Kept(list, file, originalSha, draftSha, DateTime.Now, new(file, id, draft, originalSha, draftSha, slides, differences.Deck, differences.NewFonts,
             "Nothing in the church's folders was changed. Show the operator the before and after pictures of every slide and every line of MayBeLost and DeckMayBeLost; only after they said yes call design_apply with this job. " +
             "This server cannot tell words inside a picture, letters in the colour of what is behind them, or text that runs out of its box: the pictures show that, so look at each of them." +
@@ -167,21 +168,29 @@ public sealed partial class DesignTools(DataRoot root, JobStore jobs, PowerPoint
             string id = jobs.UseJob(job);
             var (folder, kept) = LastDraft(jobs.FolderFound(id)!, file)
                 ?? throw new McpException($"Job {id} has no draft of '{file}'. Call design_draft first. Nothing was changed.");
-            byte[] bytes = Path.Combine(folder, "draft.pptx") is var draft && File.Exists(draft) ? DataRoot.ReadShared(draft) : [];
-            if (JobStore.Sha(bytes) != kept.DraftSha256)
+            string draft = Path.Combine(folder, "draft.pptx");
+            if (!File.Exists(draft) || JobStore.ShaOf(draft) != kept.DraftSha256)
                 throw new McpException($"The draft in {folder} is not the one that was checked and shown. Call design_draft again. Nothing was changed.");
             if (File.Exists(Path.Combine(Path.GetDirectoryName(file)!, "~$" + Path.GetFileName(file))))
                 throw new McpException($"'{file}' is open in PowerPoint (its ~$ lock file is there; a crash may have left it). Close it there and call again. Nothing was changed.");
             JobStore.RefuseHeldOpen(file);
-            byte[] original = DataRoot.ReadShared(file);
-            if (JobStore.Sha(original) != kept.OriginalSha256)
+            if (JobStore.ShaOf(file) != kept.OriginalSha256)
                 throw new McpException($"'{file}' was changed after the draft was made. Make the draft again from the deck as it is now, and show it to the operator again. Nothing was changed.");
             string old = jobs.HoldFile(Path.Combine(Path.GetDirectoryName(file)!, Path.GetFileNameWithoutExtension(file) + OldSuffix + ".pptx"));
             if (Path.Exists(old))
                 throw new McpException($"'{old}' already exists; an old copy is never overwritten. Ask the operator to move or rename it. Nothing was changed.");
 
+            long length = new FileInfo(file).Length, draftLength = new FileInfo(draft).Length;
+            jobs.Limits.RefuseNoRoom("this new design", "Nothing was changed.", Math.Max(length, draftLength) > jobs.Limits.Large,
+                [(file, length + draftLength), .. jobs.HasBackup(id, file) ? [] : new[] { (jobs.BackupFolder, length) }]);
             JobStore.CopyNew(file, old, kept.OriginalSha256, null);
-            try { jobs.Change(id, file, original, bytes); }
+            string temp = jobs.BeginTemp(file);
+            try
+            {
+                if (JobStore.Copy(draft, temp) != kept.DraftSha256) throw new IOException("the draft changed while it was copied.");
+                jobs.MarkTemp(temp, kept.DraftSha256);
+                jobs.Change(id, file, kept.OriginalSha256, temp, kept.DraftSha256);
+            }
             catch
             {
                 // The deck was not replaced (the move is the last step): the copy made a moment ago goes again.
@@ -189,6 +198,7 @@ public sealed partial class DesignTools(DataRoot root, JobStore jobs, PowerPoint
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 throw;
             }
+            finally { jobs.EndTemp(temp); }
             string name = Path.GetFileName(file), copy = Path.GetFileName(old);
             string note = $"{name} has the new design now. {copy} is the deck as it was right before this design, with its words of now. Draw {name} with pptx_render, and tell the operator to open the list again in the app. " +
                           $"To have the old design back with the words of now, the operator copies {copy} over {name}. backup_restore of this job puts the deck back as it was before the job's first change of it: that also takes back what " +
@@ -259,13 +269,17 @@ public sealed partial class DesignTools(DataRoot root, JobStore jobs, PowerPoint
         return full;
     }
 
-    private static byte[] Read(string file) => new FileInfo(file).Length <= DataRoot.InflateLimit ? DataRoot.ReadShared(file)
-        : throw new McpException($"'{file}' is larger than {DataRoot.InflateLimit / (1024 * 1024)} MB; it cannot be drawn, so it is not redesigned.");
+    private long Length(string file)
+    {
+        long length = new FileInfo(file).Length;
+        jobs.Limits.RefuseTooLarge(file, length);
+        return length;
+    }
 
     private IReadOnlyList<byte[]> Pictures(string deck)
     {
         if (Draw is not null) return Draw(deck);
-        var (drawn, pngs) = RenderTools.Render(host, deck, null);
+        var (drawn, pngs) = RenderTools.Render(host, deck, null, jobs.Limits);
         var pictures = pngs.ToList();
         try { Directory.Delete(drawn.Folder, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         return pictures;

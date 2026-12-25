@@ -599,7 +599,12 @@ public sealed partial class DesignTests
         byte[] good = DesignDecks.Redesigned(original);
         // (not through the tool: its stand-in for PowerPoint reads both files too, and refuses the same)
         foreach (var (from, draft) in new[] { (original, DesignTricks.Oversized(good)), (DesignTricks.Oversized(original), good) })
-            Assert.Contains("inflates to more than 64 MB", Assert.Throws<InvalidDataException>(() => DesignDraft.Compare(from, draft, _ => true)).Message);
+        {
+            string one = own.File("a.pptx"), other = own.File("b.pptx");
+            File.WriteAllBytes(one, from);
+            File.WriteAllBytes(other, draft);
+            Assert.Contains("inflates to more than 64 MB", Assert.Throws<InvalidDataException>(() => DesignDraft.Compare(one, other, _ => true, long.MaxValue)).Message);
+        }
     }
 
     [Theory] // [P03, L9]
@@ -881,5 +886,92 @@ public sealed partial class DesignTests
         Assert.Equal(thisYear, File.ReadAllBytes(kept));
         File.Copy(kept, deck, overwrite: true); // the way the note names
         Assert.Equal(thisYear, File.ReadAllBytes(deck));
+    }
+
+    // --- decks of any size, and the backup that keeps a version once (join with the large decks of a122) ---
+
+    private const int Mb = 1024 * 1024;
+
+    [Fact]
+    public void ALargeDeckIsDraftedAndAppliedAndNeverWholeInMemory()
+    {
+        File.Delete(deck);
+        TestDecks.WithVideo(deck, 80 * Mb);
+        string draft = own.File("새 디자인.pptx"), was = Bytes.Sha(deck);
+        File.Copy(deck, draft);
+        using (var document = PresentationDocument.Open(draft, true))
+            document.Slide(3).Slide!.CommonSlideData!.Background = new P.Background(new P.BackgroundProperties(new A.SolidFill(new A.RgbColorModelHex { Val = "203864" }), new A.EffectList()));
+        long Taken(Action act)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            act();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        string job = "";
+        var tools = new DesignTools(root.Root, root.Jobs, new PowerPointHost(() => false)) { Installed = _ => true, Draw = _ => [.. Enumerable.Repeat(DesignDecks.Png(Colors.Red), 3)] };
+        Assert.InRange(Taken(() => job = Answer(tools.DesignDraftTool(List, deck, draft)).Result.Job), 1, 60 * Mb);
+        Assert.InRange(Taken(() => Tools.DesignApply(List, deck, job, true)), 1, 20 * Mb);
+        Assert.Equal((Bytes.Sha(draft), was), (Bytes.Sha(deck), Bytes.Sha(kept)));
+        root.Tools.BackupRestore(job);
+        Assert.Equal(was, Bytes.Sha(deck));
+    }
+
+    [Fact]
+    public void TooLittleRoomIsRefusedBeforeAnythingIsWritten()
+    {
+        string draft = Draft();
+        long both = new FileInfo(deck).Length + new FileInfo(draft).Length, larger = Math.Max(new FileInfo(deck).Length, new FileInfo(draft).Length);
+        void Free(long temp, long rest) => root.Jobs.Limits = new() { FreeSpace = path => path == RenderTools.RenderRoot ? temp : rest, Drive = path => path };
+        Free(both + larger - 1, long.MaxValue);
+        Assert.Contains("Nothing was drafted", Refused(() => Tools.DesignDraftTool(List, deck, draft)));
+        Free(long.MaxValue, new FileInfo(draft).Length - 1);
+        Assert.Contains("Nothing was drafted", Refused(() => Tools.DesignDraftTool(List, deck, draft)));
+        Free(both + larger, new FileInfo(draft).Length);
+        string job = Answer(Tools.DesignDraftTool(List, deck, draft)).Result.Job;
+        Free(0, both - 1);
+        Assert.Contains("this new design needs", Refused(() => Tools.DesignApply(List, deck, job, true)));
+        Free(0, both);
+        Tools.DesignApply(List, deck, job, true);
+    }
+
+    // The job changed the deck, then somebody else did, then the design came: that version is kept once however often the apply is tried,
+    // the old copy has it, and the restore goes to before the job.
+    [Fact]
+    public void AnotherProgramsVersionIsKeptOnceAndBothWaysBackHold()
+    {
+        Recipe(new { redesignFiles = new[] { deck }, editableFiles = new[] { deck }, serviceFolder = service });
+        string job = root.Tools.PptxEdit(deck, [new("move_slide", 3, To: 1)]).Job;
+        byte[] theirs = DesignDecks.Edit(File.ReadAllBytes(deck), d => DesignDecks.Run(d.Slide(1), 2).Text!.Text = "운영자의 글");
+        File.WriteAllBytes(deck, theirs);
+        Drafted(DesignDecks.Redesigned(theirs), job);
+        string Copies() => string.Join(' ', Directory.GetFiles(root.Jobs.FolderFound(job)!, "*-성탄예배-1부.pptx").Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        root.Jobs.BeforeReplace = _ => throw new IOException("a full drive");
+        Assert.ThrowsAny<Exception>(() => Tools.DesignApply(List, deck, job, true));
+        Assert.Equal(theirs, File.ReadAllBytes(deck));
+        Assert.Equal([deck], Directory.GetFiles(Path.GetDirectoryName(deck)!)); // no old copy, no temp file
+        Assert.Empty(Directory.GetFiles(Path.Combine(root.Mcp, "temp")));
+        string copies = Copies();
+        Assert.Equal(2, copies.Split(' ').Length);
+
+        root.Jobs.BeforeReplace = null;
+        Tools.DesignApply(List, deck, job, true);
+        Assert.Equal(copies, Copies());
+        Assert.Equal(theirs, File.ReadAllBytes(kept));
+        Assert.Empty(Directory.GetFiles(Path.Combine(root.Mcp, "temp")));
+        Assert.Contains("that version is kept", root.Tools.BackupRestore(job).Note);
+        Assert.Equal(original, File.ReadAllBytes(deck));
+        Assert.Equal(theirs, File.ReadAllBytes(kept));
+    }
+
+    // A server that is ended in the middle of an apply leaves a record of its temp file, so the next edit there can remove it.
+    [Fact]
+    public void TheTempFileOfAnApplyIsRecordedWithWhatIsInIt()
+    {
+        var draft = Drafted();
+        string? record = null;
+        root.Jobs.BeforeReplace = _ => record = File.ReadAllText(Directory.GetFiles(Path.Combine(root.Mcp, "temp")).Single());
+        Tools.DesignApply(List, deck, draft.Job, true);
+        Assert.StartsWith(deck + ".", record);
+        Assert.EndsWith(draft.DraftSha256, record);
     }
 }

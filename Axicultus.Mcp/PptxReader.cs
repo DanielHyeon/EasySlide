@@ -60,13 +60,15 @@ public static class PptxReader
         ["http://schemas.openxmlformats.org/drawingml/2006/diagram"] = "diagram",
     };
 
-    public static PptxDocument Read(string path) => Read(DataRoot.ReadShared(path), path);
+    public static PptxDocument Read(string path) => Read(path, path);
 
-    /// <summary>A deck's bytes (read back after an edit, before they replace the file at <paramref name="path"/>).</summary>
-    public static PptxDocument Read(byte[] bytes, string path)
+    /// <summary>The deck in <paramref name="file"/> (read back after an edit, before it replaces the one at <paramref name="path"/>).
+    /// Of any size: only the parts that are looked at are inflated.</summary>
+    internal static PptxDocument Read(string file, string path)
     {
-        CheckPartSizes(bytes);
-        using var document = PresentationDocument.Open(new MemoryStream(bytes, writable: false), false);
+        using var stream = DataRoot.OpenShared(file);
+        CheckPartSizes(stream);
+        using var document = PresentationDocument.Open(stream, false);
         var presentation = document.PresentationPart ?? throw new InvalidDataException("The file has no presentation part.");
         var slides = new List<PptxSlide>();
         foreach (var id in presentation.Presentation?.SlideIdList?.Elements<P.SlideId>() ?? [])
@@ -183,13 +185,14 @@ public static class PptxReader
     // The parts the SDK may parse (XML and relationships) are inflated and counted before it loads any. Pictures, sound,
     // video and embedded objects are never inflated: their size does not matter to the reader. A part counts as XML when
     // its content type says so, or when it has none, so a slide renamed to another extension is still counted.
-    internal static void CheckPartSizes(byte[] bytes)
+    internal static void CheckPartSizes(Stream package)
     {
         // A .pptx with an open password is an encrypted OLE compound file, not a zip; PowerPoint would ask for the password.
-        if (bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]))
+        Span<byte> head = stackalloc byte[8];
+        if (package.ReadAtLeast(head, 8, throwOnEndOfStream: false) == 8 && head.SequenceEqual((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]))
             throw new InvalidDataException("This .pptx is protected with a password (encrypted); it is not opened.");
         System.IO.Compression.ZipArchive zip;
-        try { zip = new(new MemoryStream(bytes, writable: false), System.IO.Compression.ZipArchiveMode.Read); }
+        try { zip = new(package, System.IO.Compression.ZipArchiveMode.Read, leaveOpen: true); }
         catch (InvalidDataException ex) { throw new InvalidDataException("This is not a .pptx (not a zip package).", ex); }
         using (zip)
         {

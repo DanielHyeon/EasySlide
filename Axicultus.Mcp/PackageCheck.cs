@@ -42,7 +42,11 @@ public static class PackageCheck
     };
 
     /// <summary>Null and the slide count when the file passes; otherwise the reason, one plain sentence.</summary>
-    public static (string? Problem, int Slides) Check(string path) => Check(DataRoot.ReadShared(path), out _);
+    public static (string? Problem, int Slides) Check(string path)
+    {
+        using var file = DataRoot.OpenShared(path);
+        return Check(file, out _);
+    }
 
     /// <summary>The verdict on exactly these bytes.</summary>
     public static (string? Problem, int Slides) Check(byte[] bytes) => Check(bytes, out _);
@@ -52,10 +56,15 @@ public static class PackageCheck
     /// file; <paramref name="detail"/> (a reader's exception, which may quote part names or values from the file) is for
     /// the server's log only, never for an answer.
     /// </summary>
-    public static (string? Problem, int Slides) Check(byte[] bytes, out string? detail)
+    public static (string? Problem, int Slides) Check(byte[] bytes, out string? detail) => Check(new MemoryStream(bytes, writable: false), out detail);
+
+    /// <summary>The same of a package of any size, never whole in memory. <paramref name="most"/>: what it may inflate to.</summary>
+    internal static (string? Problem, int Slides) Check(Stream package, out string? detail, long most = MaxInflated)
     {
         detail = null;
-        var head = bytes.AsSpan(0, Math.Min(bytes.Length, 512));
+        var start = new byte[512];
+        package.Position = 0;
+        ReadOnlySpan<byte> head = start.AsSpan(0, package.ReadAtLeast(start, start.Length, throwOnEndOfStream: false));
         if (head.StartsWith(OleHeader))
             return ("It is an old binary PowerPoint file (.ppt) or another OLE compound file; only .pptx is taken.", 0);
         if (!head.StartsWith("PK\u0003\u0004"u8))
@@ -67,10 +76,10 @@ public static class PackageCheck
         }
         try
         {
-            using (var zip = new ZipArchive(new MemoryStream(bytes, writable: false), ZipArchiveMode.Read))
-                if (Inspect(zip, bytes.LongLength) is { } problem) return (problem, 0);
-            if (ReaderProblem(bytes) is { } readerProblem) return (readerProblem, 0);
-            return (null, SlideCount(bytes));
+            using (var zip = new ZipArchive(package, ZipArchiveMode.Read, leaveOpen: true))
+                if (Inspect(zip, package.Length, most) is { } problem) return (problem, 0);
+            if (ReaderProblem(package) is { } readerProblem) return (readerProblem, 0);
+            return (null, SlideCount(package));
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or InsufficientExecutionStackException))
         {
@@ -123,9 +132,11 @@ public static class PackageCheck
 
     // Every relationship as the Open XML SDK's own package reader (System.IO.Packaging) reads it: the answer the SDK and
     // the apps that use it act on. Internal: tests check it on its own, as the raw pass below refuses the same packages.
-    internal static string? ReaderProblem(byte[] bytes)
+    internal static string? ReaderProblem(byte[] bytes) => ReaderProblem(new MemoryStream(bytes, writable: false));
+
+    private static string? ReaderProblem(Stream bytes)
     {
-        using var package = System.IO.Packaging.Package.Open(new MemoryStream(bytes, writable: false), FileMode.Open, FileAccess.Read);
+        using var package = System.IO.Packaging.Package.Open(bytes, FileMode.Open, FileAccess.Read);
         var relationships = package.GetRelationships().Concat(package.GetParts()
             .Where(p => !System.IO.Packaging.PackUriHelper.IsRelationshipPartUri(p.Uri)).SelectMany(p => p.GetRelationships()));
         foreach (var relationship in relationships)
@@ -140,10 +151,10 @@ public static class PackageCheck
     internal static string? RawProblem(byte[] bytes)
     {
         using var zip = new ZipArchive(new MemoryStream(bytes, writable: false), ZipArchiveMode.Read);
-        return Inspect(zip, bytes.LongLength);
+        return Inspect(zip, bytes.LongLength, MaxInflated);
     }
 
-    private static string? Inspect(ZipArchive zip, long length)
+    private static string? Inspect(ZipArchive zip, long length, long most)
     {
         if (zip.Entries.Count > MaxEntries) return $"The package has more than {MaxEntries} entries.";
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -160,7 +171,7 @@ public static class PackageCheck
         }
 
         // Every entry is inflated and counted (not trusting the sizes the zip declares); the XML the check reads is kept.
-        long limit = Math.Min(MaxInflated, Math.Max(length, 1) * MaxRatio + 1024 * 1024), inflated = 0;
+        long limit = Math.Min(most, Math.Max(length, 1) * MaxRatio + 1024 * 1024), inflated = 0;
         if (zip.Entries.Sum(e => e.Length) > limit) return Inflates(limit);
         var xml = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         var buffer = new byte[81920];
@@ -221,9 +232,9 @@ public static class PackageCheck
     private static string Inflates(long limit) =>
         $"The package inflates to more than {limit / (1024 * 1024)} MB or more than {MaxRatio} times its size (a zip bomb, or not a normal deck).";
 
-    private static int SlideCount(byte[] bytes)
+    private static int SlideCount(Stream package)
     {
-        using var document = PresentationDocument.Open(new MemoryStream(bytes, writable: false), false);
+        using var document = PresentationDocument.Open(package, false);
         var presentation = document.PresentationPart?.Presentation ?? throw new OpenXmlPackageException("No presentation part.");
         return presentation.SlideIdList?.ChildElements.Count ?? 0;
     }

@@ -565,7 +565,7 @@ public sealed partial class DesignTests : IDisposable
     [InlineData("bulletFont", "이 PC에 없는 글꼴")]
     [InlineData("none", "There is no file")]
     [InlineData("server", "a server's own folder")]
-    [InlineData("large", "larger than 64 MB")]
+    [InlineData("large", "a deck over 1 MB is not edited or drawn here")]
     [InlineData("job", "There is no job")]
     [InlineData("onAir", "on air")]
     [InlineData("lostSlide", "PowerPoint shows 2 slides")]
@@ -595,7 +595,12 @@ public sealed partial class DesignTests : IDisposable
         string draft = Draft(bytes);
         if (kind == "none") File.Delete(draft);
         if (kind == "server") File.Copy(draft, draft = root.Folder.File(@"Admin\Mcp\downloads\x\download.pptx"));
-        if (kind == "large") using (var stream = File.OpenWrite(draft)) stream.SetLength(DataRoot.InflateLimit + 1);
+        if (kind == "large")
+        {
+            root.Jobs.Limits = new() { Edited = 1024 * 1024 };
+            using var stream = File.OpenWrite(draft);
+            stream.SetLength(root.Jobs.Limits.Edited + 1);
+        }
         var tools = kind == "lostSlide" ? new DesignTools(root.Root, root.Jobs, new PowerPointHost(() => false)) { Installed = _ => true, Draw = path => [.. Enumerable.Repeat(DesignDecks.Png(Colors.Red), Bytes.Sha(path) == JobStore.Sha(original) ? 3 : 2)] } : Tools;
         using var onAir = kind == "onAir" ? root.OnAir() : null;
         Assert.Contains(reason, Refused(() => tools.DesignDraftTool(List, deck, draft, kind == "job" ? "0badc0de" : null)));

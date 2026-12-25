@@ -334,7 +334,7 @@ public sealed class ServiceFileEditTests : IDisposable
         finally { Directory.Delete(link); }
     }
 
-    private static void Junction(string link, string to)
+    internal static void Junction(string link, string to)
     {
         var made = Process.RunAndCaptureText(new ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", link, to]) { RedirectStandardOutput = true, RedirectStandardError = true });
         Assert.True(made.ExitStatus.ExitCode == 0, made.StandardError);

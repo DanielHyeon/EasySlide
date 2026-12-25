@@ -35,7 +35,12 @@ internal sealed record PictureFile(string Name, byte[] Bytes, string ContentType
         bool jpeg = bytes is [0xFF, 0xD8, 0xFF, ..], png = bytes is [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A, ..];
         if (!jpeg && !png)
             throw new McpException($"'{path}' is {Kind(bytes)}, whatever its name says; only JPEG and PNG pictures are taken. Save it as a JPEG or PNG file and give that one.");
-        try { return Prepare(Path.GetFileName(full), bytes, jpeg ? CleanJpeg(bytes) : CleanPng(bytes), jpeg); }
+        try
+        {
+            int orientation = 0;
+            byte[] clean = jpeg ? CleanJpeg(bytes) : CleanPng(bytes, out orientation);
+            return Prepare(Path.GetFileName(full), bytes, clean, jpeg, orientation);
+        }
         catch (Exception ex) when (ex is NotSupportedException or FileFormatException or ArgumentException or InvalidOperationException or OverflowException or COMException or IOException)
         {
             throw new McpException($"'{path}' cannot be read as a picture (it is damaged, or its download did not finish); give another copy.", ex);
@@ -91,7 +96,13 @@ internal sealed record PictureFile(string Name, byte[] Bytes, string ContentType
                 >= 0xE1 and <= 0xEF or 0xFE => false, // EXIF, XMP, IPTC, a maker's own data, a comment
                 _ => true
             };
-            if (keep)
+            if (marker == 0xE0 && keep && length >= 16) // less the thumbnail it may hold: a size of 0 x 0 and no pixels
+            {
+                kept.Write([0xFF, 0xE0, 0, 16]);
+                kept.Write(bytes, at + 2, 12);
+                kept.Write([0, 0]);
+            }
+            else if (keep)
             {
                 kept.Write([0xFF, marker]);
                 kept.Write(bytes, at, end - at);
@@ -103,8 +114,9 @@ internal sealed record PictureFile(string Name, byte[] Bytes, string ContentType
     // What a PNG may have beside its critical chunks (those named with a capital): transparency, colour, size, animation.
     private static readonly string[] PngKept = ["tRNS", "cHRM", "gAMA", "iCCP", "sBIT", "sRGB", "cICP", "mDCV", "cLLI", "bKGD", "pHYs", "acTL", "fcTL", "fdAT"];
 
-    private static byte[] CleanPng(byte[] bytes)
+    private static byte[] CleanPng(byte[] bytes, out int orientation)
     {
+        orientation = 1;
         using var kept = new MemoryStream(bytes.Length);
         kept.Write(bytes, 0, 8);
         for (int at = 8; at + 12 <= bytes.Length;)
@@ -115,6 +127,7 @@ internal sealed record PictureFile(string Name, byte[] Bytes, string ContentType
             if (Crc(bytes.AsSpan(at + 4, (int)length + 4)) != BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(end - 4))) throw new FileFormatException("A PNG chunk is damaged.");
             string type = Encoding.ASCII.GetString(bytes, at + 4, 4);
             if (char.IsAsciiLetterUpper(type[0]) || PngKept.Contains(type)) kept.Write(bytes, at, end - at);
+            if (type == "eXIf") orientation = Orientation(bytes.AsSpan(at + 8, (int)length));
             if (type == "IEND") return kept.ToArray();
             at = end;
         }
@@ -135,26 +148,28 @@ internal sealed record PictureFile(string Name, byte[] Bytes, string ContentType
         return c;
     })];
 
-    private static PictureFile Prepare(string name, byte[] bytes, byte[] clean, bool jpeg)
+    private static PictureFile Prepare(string name, byte[] bytes, byte[] clean, bool jpeg, int pngOrientation)
     {
         string type = jpeg ? "image/jpeg" : "image/png";
         var frame = BitmapDecoder.Create(new MemoryStream(bytes), BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
         int width = frame.PixelWidth, height = frame.PixelHeight;
         if ((long)width * height > MaxPixels) throw new McpException($"'{name}' is {width} x {height} pixels, too large to be read; make it smaller first.");
         bool large = Math.Max(width, height) > MaxSide;
-        var turn = Upright(Orientation(frame));
+        var turn = Upright(jpeg ? Orientation(frame) : pngOrientation);
 
         // Decoded in every case: what cannot be drawn at all is refused here and not in the service.
         var image = new BitmapImage();
         image.BeginInit();
         image.CacheOption = BitmapCacheOption.OnLoad;
-        // Pixels written anew carry no colour profile, so they are converted by it (an iPhone photo is Display P3).
-        image.CreateOptions = large || turn is not null ? BitmapCreateOptions.None : BitmapCreateOptions.IgnoreColorProfile;
+        // Pixels written anew carry no colour profile, so they are converted by it (an iPhone photo is Display P3). They are
+        // read from the file as it was given: a camera set to Adobe RGB says so only in the EXIF.
+        bool anew = large || turn is not null;
+        image.CreateOptions = anew ? BitmapCreateOptions.None : BitmapCreateOptions.IgnoreColorProfile;
         if (large && width >= height) image.DecodePixelWidth = MaxSide;
         else if (large) image.DecodePixelHeight = MaxSide;
-        image.StreamSource = new MemoryStream(clean);
+        image.StreamSource = new MemoryStream(anew ? bytes : clean);
         image.EndInit();
-        if (!large && turn is null) return new(name, clean, type, width, height, clean.Length == bytes.Length ? null : "its EXIF and other added data left out");
+        if (!anew) return new(name, clean, type, width, height, clean.Length == bytes.Length ? null : "its EXIF and other added data left out");
 
         BitmapSource pixels = new FormatConvertedBitmap(image, jpeg ? PixelFormats.Bgr24 : PixelFormats.Bgra32, null, 0);
         if (turn is not null) pixels = new TransformedBitmap(pixels, turn);
@@ -172,6 +187,23 @@ internal sealed record PictureFile(string Name, byte[] Bytes, string ContentType
     {
         try { return (frame.Metadata as BitmapMetadata)?.GetQuery("System.Photo.Orientation") is ushort value ? value : 1; }
         catch (Exception ex) when (ex is NotSupportedException or ArgumentException or InvalidOperationException or COMException or IOException) { return 1; }
+    }
+
+    // The same from a PNG's eXIf chunk, which not every Windows reads: a TIFF header, then entries of 12 bytes (tag, type,
+    // count, value); the turn is tag 274, a 16-bit number.
+    private static int Orientation(ReadOnlySpan<byte> exif)
+    {
+        bool little = exif.StartsWith("II*\0"u8);
+        if (exif.Length < 10 || !little && !exif.StartsWith("MM\0*"u8)) return 1;
+        uint first = little ? BinaryPrimitives.ReadUInt32LittleEndian(exif[4..]) : BinaryPrimitives.ReadUInt32BigEndian(exif[4..]);
+        if (first > exif.Length - 2) return 1;
+        int count = Short(exif, (int)first, little);
+        for (int at = (int)first + 2; count-- > 0 && at + 12 <= exif.Length; at += 12)
+            if (Short(exif, at, little) == 274 && Short(exif, at + 2, little) == 3) return Short(exif, at + 8, little);
+        return 1;
+
+        static int Short(ReadOnlySpan<byte> data, int at, bool little) =>
+            little ? BinaryPrimitives.ReadUInt16LittleEndian(data[at..]) : BinaryPrimitives.ReadUInt16BigEndian(data[at..]);
     }
 
     // What turns a picture of EXIF orientation 2 to 8 upright; null for 1 and for a value EXIF does not have.

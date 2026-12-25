@@ -66,6 +66,48 @@ public static class TestPictures
         return [.. length, .. body, .. sum];
     }
 
+    /// <summary>EXIF as a camera writes it, little or big endian: the turn, and Adobe RGB as colour space.</summary>
+    public static byte[] Exif(ushort orientation, bool little = true, bool adobeRgb = false)
+    {
+        var made = new List<byte>(little ? "II"u8.ToArray() : "MM"u8.ToArray());
+        void Put(params (uint Value, int Size)[] numbers)
+        {
+            foreach (var (value, size) in numbers)
+            {
+                byte[] bytes = [.. Enumerable.Range(0, size).Select(i => (byte)(value >> 8 * i))];
+                made.AddRange(little ? bytes : bytes.Reverse());
+            }
+        }
+        Put((42, 2), (8, 4), (2, 2));
+        Put((274, 2), (3, 2), (1, 4), (orientation, 2), (0, 2));
+        Put((0x8769, 2), (4, 2), (1, 4), (38, 4), (0, 4)); // the part at 38 with the colour space
+        Put((1, 2), (0xA001, 2), (3, 2), (1, 4), (adobeRgb ? 2u : 1u, 2), (0, 2), (0, 4));
+        return [.. made];
+    }
+
+    /// <summary>A grey JPEG, one block of 8 x 8 for each value, with a restart marker after every block, as some cameras write them.</summary>
+    public static byte[] Restarts(byte[] greys)
+    {
+        List<byte> made = [0xFF, 0xD8, 0xFF, 0xDB, 0, 67, 0, .. Enumerable.Repeat((byte)1, 64),
+            0xFF, 0xC0, 0, 11, 8, 0, 8, (byte)(greys.Length * 8 >> 8), (byte)(greys.Length * 8), 1, 1, 0x11, 0,
+            0xFF, 0xC4, 0, 31, 0x00, 0, 0, 0, 12, .. new byte[12], .. Enumerable.Range(0, 12).Select(n => (byte)n), // sizes of 0 to 11 bits, each with a code of 4
+            0xFF, 0xC4, 0, 20, 0x10, 1, .. new byte[15], 0, // "no more in this block" is one 0 bit
+            0xFF, 0xDD, 0, 4, 0, 1, 0xFF, 0xDA, 0, 8, 1, 1, 0, 0, 63, 0];
+        for (int i = 0; i < greys.Length; i++)
+        {
+            if (i > 0) made.AddRange([0xFF, (byte)(0xD0 + (i - 1) % 8)]);
+            int value = 8 * (greys[i] - 128), size = value == 0 ? 0 : 32 - System.Numerics.BitOperations.LeadingZeroCount((uint)Math.Abs(value));
+            string bits = Convert.ToString(size, 2).PadLeft(4, '0') + (size == 0 ? "" : Convert.ToString(value < 0 ? value + (1 << size) - 1 : value, 2).PadLeft(size, '0')) + "0";
+            bits = bits.PadRight((bits.Length + 7) / 8 * 8, '1');
+            for (int at = 0; at < bits.Length; at += 8)
+            {
+                made.Add(Convert.ToByte(bits.Substring(at, 8), 2));
+                if (made[^1] == 0xFF) made.Add(0);
+            }
+        }
+        return [.. made, 0xFF, 0xD9];
+    }
+
     public static byte[] Pixels(byte[] bytes)
     {
         var frame = new FormatConvertedBitmap(BitmapFrame.Create(new MemoryStream(bytes), BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad), PixelFormats.Bgr24, null, 0);
@@ -129,7 +171,7 @@ public class PptxPictureTests
     // shape id twice on a slide, and every part named in same is byte for byte as before.
     private static void Sound(string deck, HashSet<string> problemsBefore, Dictionary<string, byte[]> before, Func<string, bool> same)
     {
-        Assert.Empty(PptxEditor.LooseEnds(File.ReadAllBytes(deck)));
+        Assert.Empty(PptxEditor.LooseEnds(deck));
         Assert.Subset(problemsBefore, TestDecks.Problems(deck));
         var after = TestDecks.Entries(deck);
         foreach (var (name, bytes) in before.Where(e => same(e.Key))) Assert.True(after.TryGetValue(name, out var now) && now.AsSpan().SequenceEqual(bytes), name);
@@ -223,7 +265,7 @@ public class PptxPictureTests
             Assert.DoesNotContain("flipH", xml);
             Assert.Contains("a:ln", xml);
             Assert.Single(TestDecks.Entries(deck).Keys, k => k.StartsWith("ppt/media/", StringComparison.Ordinal));
-            Assert.Empty(PptxEditor.LooseEnds(File.ReadAllBytes(deck)));
+            Assert.Empty(PptxEditor.LooseEnds(deck));
         }
     }
 
@@ -262,7 +304,7 @@ public class PptxPictureTests
 
             root.Tools.PptxEdit(deck, [new("remove_picture", 3, 7)]);
             Assert.DoesNotContain(TestDecks.Entries(deck).Keys, k => k.StartsWith("ppt/media/", StringComparison.Ordinal));
-            Assert.Empty(PptxEditor.LooseEnds(File.ReadAllBytes(deck)));
+            Assert.Empty(PptxEditor.LooseEnds(deck));
         }
     }
 
@@ -337,7 +379,7 @@ public class PptxPictureTests
             root.Tools.PptxEdit(deck, [new("picture_slide", After: 1, Picture: photo)]);
             Assert.Equal("rIdImg", Slide(deck, 2, p => p.Slide!.CommonSlideData!.Background!.Descendants<A.Blip>().Single().Embed!.Value));
             Assert.Equal(Slide(deck, 1, p => p.GetPartById("rIdImg").Uri), Slide(deck, 2, p => p.GetPartById("rIdImg").Uri));
-            Assert.Empty(PptxEditor.LooseEnds(File.ReadAllBytes(deck)));
+            Assert.Empty(PptxEditor.LooseEnds(deck));
         }
 
         (root, deck, photo) = Deck([TestDecks.SlideBody], TestDecks.LayoutBody);
@@ -528,27 +570,6 @@ public class PptxPictureTests
         }
     }
 
-    // A deck of about 40 MB takes no more 30 MB: refused before the backup and the replacement.
-    [Fact]
-    public void ADeckThatWouldPassTheLimitIsNotSaved()
-    {
-        var (root, deck, _) = Deck();
-        using (root)
-        {
-            using (var document = PresentationDocument.Open(deck, true))
-            {
-                var bytes = new byte[40 * 1024 * 1024];
-                new Random(2).NextBytes(bytes);
-                document.PresentationPart!.SlideParts.First().AddNewPart<ImagePart>("image/png", "rIdBig").FeedData(new MemoryStream(bytes));
-            }
-            string sha = Bytes.Sha(deck);
-            string photo = TestPictures.Write(root.Folder.File("noise.png"), 3800, 2800, jpeg: false, noise: true);
-            Assert.Contains("more than the 64 MB", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: photo)])).Message);
-            Assert.Equal(sha, Bytes.Sha(deck));
-            Assert.False(Directory.Exists(root.Mcp + @"\backup"));
-        }
-    }
-
     // Edits after edits, in one call and in the next: a set_text beside a picture, a duplicate of the slide with the picture,
     // a replacement on the duplicate, and picture operations on what an earlier call made.
     [Fact]
@@ -629,6 +650,90 @@ public class PptxPictureTests
             AddLayout(deck, "Typed", "", "type=\"blank\"", Navy);
             Assert.Contains("the layout \"Typed\"", root.Tools.PptxEdit(deck, [new("picture_slide", After: 1, Picture: photo)]).PictureChanges![0]);
             Assert.Contains("bgRef", Slide(deck, 2, p => p.Slide!.CommonSlideData!.Background!.OuterXml)); // the master's, as slide 1 shows, not Typed's navy
+        }
+    }
+
+    // PowerPoint leaves type="blank" on a copy of the blank layout that somebody decorated, and its part may come first.
+    [Fact]
+    public void ADecoratedLayoutThatIsCalledBlankIsNeverTaken()
+    {
+        var (root, deck, photo) = Deck([TestDecks.SlideBody], TestDecks.LayoutBody);
+        using (root)
+        {
+            AddLayout(deck, "Copy1", TestDecks.Category, "type=\"blank\"");
+            Assert.Contains("\"Copy1\"", Refused(root, deck, new("picture_slide", After: 1, Picture: photo)));
+
+            AddLayout(deck, "Plain", Footer("dt"));
+            Assert.Contains("the layout \"Plain\"", root.Tools.PptxEdit(deck, [new("picture_slide", After: 1, Picture: photo)]).PictureChanges![0]);
+
+            AddLayout(deck, "Empty", "", "type=\"blank\"");
+            Assert.True(string.CompareOrdinal(PartOf(deck, "Copy1"), PartOf(deck, "Empty")) < 0);
+            Assert.Contains("the layout \"Empty\"", root.Tools.PptxEdit(deck, [new("picture_slide", After: 1, Picture: photo)]).PictureChanges![0]);
+        }
+
+        // slideLayout10 is before slideLayout2 when the names are sorted as text.
+        (root, deck, photo) = Deck([TestDecks.SlideBody], TestDecks.LayoutBody);
+        using (root)
+        {
+            AddLayout(deck, "Empty", "", "type=\"blank\"");
+            for (int n = 3; n <= 10; n++) AddLayout(deck, $"Copy{n}", TestDecks.Category, "type=\"blank\"");
+            Assert.Equal(("/ppt/slideLayouts/slideLayout2.xml", "/ppt/slideLayouts/slideLayout10.xml"), (PartOf(deck, "Empty"), PartOf(deck, "Copy10")));
+            Assert.Contains("the layout \"Empty\"", root.Tools.PptxEdit(deck, [new("picture_slide", After: 1, Picture: photo)]).PictureChanges![0]);
+        }
+
+        static string PartOf(string deck, string layout) =>
+            Slide(deck, 1, p => p.SlideLayoutPart!.SlideMasterPart!.SlideLayoutParts.Single(l => l.SlideLayout!.CommonSlideData!.Name!.Value == layout).Uri.OriginalString);
+    }
+
+    // A deck whose slide 1 is shown as its layout says, and another, empty layout that would show a slide otherwise.
+    internal static void ShownByItsLayout(string deck, string kind)
+    {
+        AddLayout(deck, "Empty", "", "type=\"blank\"", kind.StartsWith("noBackground", StringComparison.Ordinal) ? Navy : "");
+        using var document = PresentationDocument.Open(deck, true);
+        var used = document.PresentationPart!.SlideParts.Single().SlideLayoutPart!;
+        var master = used.SlideMasterPart!;
+        var empty = master.SlideLayoutParts.Single(l => l != used);
+        // The master has a green band at the left edge.
+        master.SlideMaster!.CommonSlideData!.ShapeTree!.Append(new P.Shape(
+            new P.NonVisualShapeProperties(new P.NonVisualDrawingProperties { Id = 90, Name = "Band" }, new P.NonVisualShapeDrawingProperties(), new P.ApplicationNonVisualDrawingProperties()),
+            new P.ShapeProperties(new A.Transform2D(new A.Offset { X = 0, Y = 0 }, new A.Extents { Cx = 100_000, Cy = 3_000_000 }), new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle },
+                new A.SolidFill(new A.RgbColorModelHex { Val = "00B050" }))));
+        if (kind is "colourMap" or "noBackgroundColourMap") used.SlideLayout!.ColorMapOverride = Dark();
+        if (kind == "emptyColourMap") empty.SlideLayout!.ColorMapOverride = Dark();
+        if (kind == "hidden") used.SlideLayout!.ShowMasterShapes = false;
+        if (kind.StartsWith("noBackground", StringComparison.Ordinal)) master.SlideMaster.CommonSlideData.Background!.Remove();
+
+        static P.ColorMapOverride Dark() => new("""<p:clrMapOvr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><a:overrideClrMapping bg1="dk1" tx1="lt1" bg2="dk2" tx2="lt2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:clrMapOvr>""");
+    }
+
+    // Colours, hidden master shapes and background a slide has from its layout: the new slide has another layout and shows
+    // the same. (How PowerPoint draws them: PptxPicturePowerPointTests.)
+    [Theory]
+    [InlineData("colourMap", "dk1", false, "bgRef")]
+    [InlineData("emptyColourMap", "lt1", false, "bgRef")]
+    [InlineData("hidden", "lt1", true, "bgRef")]
+    [InlineData("noBackground", "lt1", false, "none")]
+    public void APictureSlideIsShownAsTheLayoutOfTheSlideBeforeShowsIt(string kind, string first, bool hidden, string background)
+    {
+        var (root, deck, photo) = Deck([TestDecks.SlideBody], TestDecks.LayoutBody);
+        using (root)
+        {
+            ShownByItsLayout(deck, kind);
+            var problems = TestDecks.Problems(deck);
+            var before = TestDecks.Entries(deck);
+            Assert.Contains("the layout \"Empty\"", root.Tools.PptxEdit(deck, [new("picture_slide", After: 1, Picture: photo)]).PictureChanges![0]);
+            Assert.Equal((first, hidden, background), Slide(deck, 1, Shown));
+            Assert.Equal((first, hidden, background), Slide(deck, 2, Shown));
+            Sound(deck, problems, before, AllBut());
+        }
+
+        static (string, bool, string) Shown(SlidePart slide)
+        {
+            var (layout, master) = (slide.SlideLayoutPart!, slide.SlideLayoutPart!.SlideMasterPart!);
+            var behind = PptxReader.Background(slide).Background;
+            return ((slide.Slide!.ColorMapOverride?.OverrideColorMapping ?? layout.SlideLayout!.ColorMapOverride?.OverrideColorMapping)?.Background1?.InnerText ?? master.SlideMaster!.ColorMap!.Background1!.InnerText!,
+                slide.Slide.ShowMasterShapes?.Value == false || layout.SlideLayout!.ShowMasterShapes?.Value == false,
+                behind is null || behind.Descendants<A.SchemeColor>().Any(c => c.Parent is A.SolidFill && c.Val?.InnerText == "bg1") ? "none" : behind.FirstChild!.LocalName);
         }
     }
 
@@ -731,10 +836,89 @@ public class PptxPictureTests
             // PNG: the words and the time go, transparency and colour chunks stay.
             byte[] png = File.ReadAllBytes(TestPictures.Write(root.Folder.File("a.png"), 40, 20, jpeg: false));
             int data = png.AsSpan().IndexOf("IDAT"u8) - 4;
-            byte[] colour = TestPictures.Chunk("gAMA", [0, 0, 0xB1, 0x8F]);
+            var profile = new MemoryStream();
+            using (var packed = new System.IO.Compression.ZLibStream(profile, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+            using (var source = new ColorContext(PixelFormats.Bgr24).OpenProfileStream()) source.CopyTo(packed);
+            byte[] colour = [.. TestPictures.Chunk("gAMA", [0, 0, 0xB1, 0x8F]), .. TestPictures.Chunk("iCCP", [.. "sRGB\0\0"u8, .. profile.ToArray()]), .. TestPictures.Chunk("tRNS", [0, 255, 0, 0, 0, 0])];
             byte[] kept = [.. png[..data], .. colour, .. png[data..]];
             File.WriteAllBytes(photo, [.. png[..data], .. colour, .. TestPictures.Chunk("tEXt", [.. "Author\0OWNER"u8]), .. TestPictures.Chunk("eXIf", [.. "MM\0*OWNER"u8]), .. TestPictures.Chunk("tIME", new byte[7]), .. png[data..]]);
             Assert.Equal(kept, ImageOf(deck, 2, root.Tools.PptxEdit(deck, [new("insert_picture", 2, Picture: photo)]).Slides[1].Pictures![1].ShapeId));
+        }
+    }
+
+    // The small picture a JFIF segment may hold is of the photo before it was cut or changed: it goes, the segment stays.
+    [Fact]
+    public void AThumbnailInAJPEGsFirstSegmentDoesNotGoIntoTheDeck()
+    {
+        var (root, deck, photo) = Deck();
+        using (root)
+        {
+            byte[] plain = File.ReadAllBytes(photo);
+            Assert.True(plain.AsSpan(2).StartsWith((byte[])[0xFF, 0xE0, 0, 16, .. "JFIF\0"u8]));
+            File.WriteAllBytes(photo, [.. plain[..5], 28, .. plain[6..18], 2, 2, .. "OWNER face  "u8, .. plain[20..]]);
+            uint id = root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: photo)]).Slides[0].Pictures![0].ShapeId;
+            Assert.Equal(plain, ImageOf(deck, 1, id));
+        }
+    }
+
+    // A camera's JPEG has restart markers inside its pixel data: they are part of it.
+    [Fact]
+    public void AJPEGWithRestartMarkersKeepsAllItsPixels()
+    {
+        var (root, deck, photo) = Deck();
+        using (root)
+        {
+            byte[] greys = [20, 200, 128, 0, 255, 90, 127, 160, 40, 230, 70];
+            byte[] camera = TestPictures.Restarts(greys);
+            File.WriteAllBytes(photo, camera);
+            byte[] put = ImageOf(deck, 1, root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: photo)]).Slides[0].Pictures![0].ShapeId);
+            Assert.Equal(camera, put);
+            byte[] pixels = TestPictures.Pixels(put);
+            Assert.All(greys.Select((grey, i) => pixels[(i * 8 + 4) * 3] - grey), off => Assert.InRange(off, -2, 2));
+        }
+    }
+
+    // PNG has a turn too (a phone's photo changed to PNG).
+    [Theory]
+    [InlineData(6, true, 100, 200, 0.5, 0.1)]
+    [InlineData(8, false, 100, 200, 0.5, 0.9)]
+    [InlineData(3, false, 200, 100, 0.9, 0.5)]
+    [InlineData(1, true, 200, 100, 0.1, 0.5)]
+    public void ATurnedPNGIsTurnedUpright(int orientation, bool little, int width, int height, double redX, double redY)
+    {
+        var (root, deck, _) = Deck();
+        using (root)
+        {
+            string photo = TestPictures.Write(root.Folder.File("phone.png"), 200, 100, jpeg: false);
+            byte[] png = File.ReadAllBytes(photo);
+            File.WriteAllBytes(photo, [.. png[..^12], .. TestPictures.Chunk("eXIf", TestPictures.Exif((ushort)orientation, little)), .. png[^12..]]);
+            var result = root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: photo)]);
+            byte[] put = ImageOf(deck, 1, result.Slides[0].Pictures![0].ShapeId);
+            var (w, h, at) = TestPictures.Read(put);
+            Assert.Equal((width, height, "red", "blue"), (w, h, at(redX, redY), at(1 - redX, 1 - redY)));
+            Assert.Equal(orientation != 1, result.PictureChanges![0].Contains("turned upright"));
+            Assert.True(put.AsSpan().IndexOf("eXIf"u8) < 0);
+        }
+    }
+
+    // A camera set to Adobe RGB says so only in the EXIF: it is read before the EXIF goes. The same green in sRGB has no red.
+    [Theory]
+    [InlineData(3, 64)]
+    [InlineData(1, 4000)]
+    public void ColoursToldOnlyInTheEXIFAreConverted(int orientation, int width)
+    {
+        var (root, deck, photo) = Deck();
+        using (root)
+        {
+            byte[] green = [.. Enumerable.Repeat<byte[]>([21, 200, 21], width * 64).SelectMany(p => p)];
+            byte[] plain = TestPictures.Encode(BitmapSource.Create(width, 64, 96, 96, PixelFormats.Bgr24, null, green, width * 3), new BitmapMetadata("jpg"), []);
+            byte[] exif = [.. "Exif\0\0"u8, .. TestPictures.Exif((ushort)orientation, adobeRgb: true)];
+            File.WriteAllBytes(photo, [.. plain[..2], 0xFF, 0xE1, 0, (byte)(exif.Length + 2), .. exif, .. plain[2..]]);
+            byte[] put = ImageOf(deck, 1, root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: photo)]).Slides[0].Pictures![0].ShapeId);
+            byte[] pixels = TestPictures.Pixels(put);
+            Assert.InRange(pixels[1], 196, 206);
+            Assert.InRange(pixels[2], 0, 8); // 21 when it is not converted
+            Assert.True(put.AsSpan().IndexOf("Exif"u8) < 0);
         }
     }
 
@@ -974,9 +1158,11 @@ public class PptxPictureTests
         };
         var given = new HashSet<string>(kind == "noType" ? [JobStore.Sha([1, 2, 3])] : []);
         var mayGo = new HashSet<string>(kind == "dangling" ? [media] : [], StringComparer.OrdinalIgnoreCase);
-        var ex = Assert.ThrowsAny<Exception>(() => PptxEditor.Check(deck, original, edited, [], [], 3, expected, given, mayGo));
+        string copy = folder.File("edited.pptx");
+        File.WriteAllBytes(copy, edited);
+        var ex = Assert.ThrowsAny<Exception>(() => PptxEditor.Check(deck, deck, copy, [], [], 3, expected, given, mayGo));
         Assert.Contains(reason, ex.Message);
-        PptxEditor.Check(deck, original, original, [], [], 3, [new(2, 7, false, null, new(0, 0, 100_000, 100_000))], given, mayGo); // the good copy passes
+        PptxEditor.Check(deck, deck, deck, [], [], 3, [new(2, 7, false, null, new(0, 0, 100_000, 100_000))], given, mayGo); // the good copy passes
     }
 }
 
@@ -1041,6 +1227,46 @@ public class PptxPicturePowerPointTests
                 TestPackages.Put(zip, part, TestPackages.Read(zip, part).Replace("<a:ext cx=\"", "<a:ext cx=\"x"));
             }));
             Assert.Contains("could not open", Assert.Throws<McpException>(() => RenderTools.Render(host, damaged, null)).Message);
+        }
+        finally
+        {
+            Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)), "PowerPoint did not end");
+        }
+    }
+
+    // The new slide of a picture has the background, colours and master shapes of the slide before it, whichever of its
+    // layout and master they come from: the edge beside the picture is drawn alike on both slides.
+    [PowerPointFact]
+    public void PowerPointDrawsThePictureSlideAsTheSlideBefore()
+    {
+        var host = new PowerPointHost(() => false, privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());
+        try
+        {
+            foreach (var (kind, edge, below) in new (string, string, string)[]
+            {
+                ("colourMap", "0,176,80", "0,0,0"), ("emptyColourMap", "0,176,80", "255,255,255"), ("hidden", "255,255,255", "255,255,255"),
+                ("noBackground", "0,176,80", "255,255,255"), ("noBackgroundColourMap", "0,176,80", "0,0,0")
+            })
+            {
+                using var root = new WriteRoot();
+                string deck = TestDecks.Build(root.Folder.File(@"주일예배\설교.pptx"), [TestDecks.SlideBody], TestDecks.LayoutBody);
+                root.Recipe(deck);
+                PptxPictureTests.ShownByItsLayout(deck, kind);
+                root.Tools.PptxEdit(deck, [new("picture_slide", After: 1, Picture: TestPictures.Write(root.Folder.File("a.jpg"), 400, 200))]);
+                var (rendered, _) = RenderTools.Render(host, deck, null);
+                Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)));
+                var drawn = rendered.Slides.Select(s =>
+                {
+                    byte[] png = File.ReadAllBytes(s.Png);
+                    var (width, height, _) = TestPictures.Read(png);
+                    byte[] pixels = TestPictures.Pixels(png);
+                    string At(double y) { int at = ((int)(y * height) * width + 3) * 3; return $"{pixels[at + 2]},{pixels[at + 1]},{pixels[at]}"; }
+                    return (Edge: At(0.2), Below: At(0.9));
+                }).ToList();
+                Directory.Delete(rendered.Folder, recursive: true);
+                Assert.True(drawn[0] == drawn[1], $"{kind}: {drawn[0]} and {drawn[1]}");
+                Assert.Equal((edge, below), drawn[0]);
+            }
         }
         finally
         {
