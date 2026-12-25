@@ -384,6 +384,7 @@ public sealed class SettingsKeepTests : IDisposable
     [InlineData("Axicultus/MainWindow.xaml.cs", "if (!MayEditText(_services.GetRequiredService<IInfoScreenStore>(), item, (question, otherwise) =>")]
     [InlineData("Axicultus/MainWindow.xaml.cs", "MessageBoxImage.Warning, otherwise))) return;")]
     [InlineData("Axicultus/MainWindow.xaml.cs", "var editor = TextEditorOf(viewModel, item);")]
+    [InlineData("Axicultus/MainWindow.xaml.cs", "UpdateSelectedTextQueueItem(title, text, openedText, item)")] // (a refusal is a message box)
     [InlineData("Axicultus/MainWindow.OperatorMenus.cs", "var (look, notations) = _viewModel.ItemLookDefaults();")]
     [InlineData("Axicultus/MainWindow.xaml.cs", "LegacyFormatData = savedOptions.ApplyTo(screen.LegacyFormatData) }, opened: screen);")]
     public void TheWindowsKeepAndTell(string file, string code)
