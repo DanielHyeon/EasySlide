@@ -198,6 +198,18 @@ public sealed class RecipeFilesTests
         Assert.All(quoted, text => Assert.Contains(text, code));
     }
 
+    // The design tools may be switched off (service-prep.json, designTools): wherever a recipe tells of the new design, it says
+    // in the same words what the agent does then.
+    [Fact]
+    public void EveryRecipeOfANewDesignSaysWhatToDoWhileTheToolsAreOff()
+    {
+        const string rule = "서버에 `design_draft`가 없으면 새 디자인 도구가 이 버전에서 꺼져 있는 것이다. 운영자에게 그렇게 알린다. 서버의 다른 도구로 돌아서 디자인을 바꾸지 않는다. " +
+                            "운영자가 도구 없이 직접 새로 디자인해 달라고 따로 부탁하지 않으면 PPT를 그대로 둔다.";
+        string[] telling = [.. Texts.Where(t => File.ReadAllText(Path.Combine(RepoRecipes(), t + ".md")).Contains("새 디자인"))];
+        Assert.Equal(["04.성탄예배", "04.송구영신", General], telling);
+        Assert.All(telling, name => Assert.Contains(rule, File.ReadAllText(Path.Combine(RepoRecipes(), name + ".md"))));
+    }
+
     // Where a recipe reads alsoIn, it also says which lists the answer could not compare.
     [Fact]
     public void ARecipeThatReadsAlsoInTellsOfTheListsNotCompared() =>

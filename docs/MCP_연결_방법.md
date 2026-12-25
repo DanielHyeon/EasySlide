@@ -179,6 +179,10 @@ Claude가 지난해의 PPT나 받은 자료를 그 예배의 폴더에 복사할
 
 ### 3-8. 특별예배 PPT를 새로 디자인하기
 
+> **이 기능은 지금 꺼져 있습니다.** 아래의 두 도구는 아직 검토가 끝나지 않아서, 검토가 끝날 때까지 켜지 마세요. 꺼져 있으면 Claude의 도구 목록에 두 도구가 나오지 않고, Claude는 PPT의 디자인을 바꾸지 않습니다. 다른 도구는 그대로 쓸 수 있습니다.
+
+켜고 끄는 항목은 `Admin\Mcp\service-prep.json`의 `designTools`입니다. 처음에는 이 항목이 없고, 없으면 꺼져 있습니다. 따옴표 없는 소문자 `true`일 때만 켜집니다. `"true"`나 `1`처럼 다르게 적었거나 파일을 읽을 수 없으면 꺼져 있습니다. 서버는 켜질 때 이 항목을 한 번 읽으므로, 바꾼 뒤에는 Claude를 다시 켜야 합니다. 설치 파일은 이 항목을 넣거나 바꾸지 않습니다. 아래의 설명은 두 도구가 켜져 있을 때의 것입니다.
+
 "성탄예배 PPT를 새로 디자인해 줘"처럼 말하면 Claude가 글은 그대로 두고 배경, 글꼴, 색, 자리를 바꾼 파일을 만들어 보여 줍니다. 도구의 이름은 `design_draft`와 `design_apply`입니다. 설교는 바꾸지 않습니다.
 
 1. 3-6의 1번처럼 `serviceFolder`를 먼저 정합니다.
@@ -322,7 +326,7 @@ Claude Code는 도구를 처음 부를 때 허용할지 묻습니다. 읽는 도
 | 읽는 도구 | `service_lists`, `service_list_get`, `recipe_get`, `library_find`, `bible_lookup`, `hwp_read`, `text_read`, `pptx_read`, `pptx_render`, `pptx_pictures`, `score_read`, `score_deck_get`, `backups` |
 | 쓰는 도구 | `service_list_save`, `text_write`, `pptx_edit`, `score_transcribe`, `score_compare`, `score_deck_create`, `library_add`, `service_file_add`, `picture_deck_create`, `design_draft`, `design_apply`, `download_fetch`, `backup_restore` |
 
-`score_transcribe`는 악보 그림을 읽어 새 악보 파일을 `Admin\Mcp\scores\read`에 씁니다. `score_compare`는 비교한 결과를 `Admin\Mcp\scores`에 적기만 합니다. `download_fetch`는 인터넷에서 파일을 받습니다. `design_draft`는 초안과 그림을 작업의 백업 폴더에 쓰기만 하고 예배 폴더의 파일은 바꾸지 않습니다.
+`score_transcribe`는 악보 그림을 읽어 새 악보 파일을 `Admin\Mcp\scores\read`에 씁니다. `score_compare`는 비교한 결과를 `Admin\Mcp\scores`에 적기만 합니다. `download_fetch`는 인터넷에서 파일을 받습니다. `design_draft`는 초안과 그림을 작업의 백업 폴더에 쓰기만 하고 예배 폴더의 파일은 바꾸지 않습니다. `design_draft`와 `design_apply`는 지금 꺼져 있어서 Claude의 도구 목록에 나오지 않습니다(3-8 참고).
 
 `pptx_edit`는 발표 파일에 사진을 넣고(`insert_picture`), 바꾸고(`replace_picture`), 옮기고(`move_picture`), 지우고(`remove_picture`), 사진 슬라이드를 만듭니다(`picture_slide`). `picture_deck_create`는 사진만 있는 새 발표 파일을 만듭니다. 사진은 이 규칙을 따릅니다.
 

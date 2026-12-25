@@ -317,6 +317,16 @@ public sealed class DataRoot(string path, bool machineSettings = false, string a
         catch (JsonException ex) { throw new McpException($"The settings file {SettingsFile} is not valid JSON: {ex.Message}"); }
     }
 
+    /// <summary>Whether the server offers design_draft and design_apply: only where service-prep.json has designTools as JSON
+    /// true. No file, one that cannot be read and any other value ("true", 1) mean off. Read once, when the server starts;
+    /// apart from <see cref="ReadSettings"/>, so a mistyped value never stops the other tools.</summary>
+    public bool DesignToolsOn()
+    {
+        try { return File.Exists(SettingsFile) && JsonSerializer.Deserialize<DesignSwitch>(ReadJson(SettingsFile), McpSettings.Options)?.DesignTools is { ValueKind: JsonValueKind.True }; }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private sealed record DesignSwitch(JsonElement? DesignTools);
 }
 
 /// <summary>Admin\Mcp\service-prep.json (names case-insensitive): the hymn folder (<see cref="Library.HymnFolderName"/>, searched by number
