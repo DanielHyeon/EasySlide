@@ -291,6 +291,26 @@ public sealed class SettingsHeldFileTests : IDisposable
         again.Style.Should().Be(session.Style);
     }
 
+    // The file is held once more at the second change: that change is in the look that comes in with the hidden caption.
+    [Fact]
+    public void ACaptionLookReadLate_KeepsAChangeMadeWhileTheFileIsHeldAgain()
+    {
+        Directory.CreateDirectory(_folder);
+        using (var first = OpenLook()) first.SetStyle(first.Style with { Size = 140, Lines = 1 });
+        CaptionSession session;
+        using (Hold(Look)) session = OpenLook();
+        session.Publish("on air");
+        session.SetStyle(session.Style with { LookOpen = !session.Style.LookOpen });
+        using (Hold(Look)) session.SetStyle(session.Style with { Lines = 2 });
+
+        session.SetVisible(false);
+
+        (session.Style.Size, session.Style.Lines).Should().Be((140, 2));
+        session.Dispose();
+        using var again = OpenLook();
+        (again.Style.Size, again.Style.Lines).Should().Be((140, 2));
+    }
+
     // The caption goes with the end of the show: the look comes in then too.
     [Fact]
     public void ACaptionLookReadLate_ComesInWhenTheShowsEndHidesTheCaption()
