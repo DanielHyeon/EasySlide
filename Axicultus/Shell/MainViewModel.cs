@@ -4312,6 +4312,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private static string? FileText(string path) => IsInfoScreenFile(path) ? InfoScreenStore.ReadLegacyContents(path) : TryReadTextFile(path);
 
+    /// <summary>The text for an editor that opens now (<see cref="EditTextOf"/>); the row and the preview take it as well.</summary>
+    internal string OpenEditText(LiveQueueItem item)
+    {
+        RereadTextRow(item);
+        return EditTextOf(item);
+    }
+
     /// <summary>The text an editor of this row starts from: a text file may have changed since the list was opened.</summary>
     internal static string EditTextOf(LiveQueueItem item)
         => (IsTextFileRow(item) ? FileText(item.ContentPath!) : null) ?? item.Lyrics ?? string.Empty;

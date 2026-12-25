@@ -181,6 +181,7 @@ public partial class MainViewModelTests
             default:
                 sut.ShowWorshipSelectionPreview(); // a look at the row in the preview does not touch the audience
                 OnAir(sut).Should().Be("one");
+                Bodies(sut.OutputLyricsPages).Should().Equal(["one", "two"], "the output's cards are those of the screen");
                 return;
         }
 
@@ -258,12 +259,14 @@ public partial class MainViewModelTests
         await sut.GoLiveCommand.ExecuteAsync(null);
         sut.SelectedItem = sut.Queue[1];
         sut.PreviewMediaSource(Path.Combine(folder.Root, "clip.mp4"));
-        File.WriteAllText(file, "eins\n\nzwei");
+        int pages = sut.LyricsPageCount;
+        File.WriteAllText(file, "eins\n\nzwei\n\ndrei");
 
         await sut.NextOutputSlideCommand.ExecuteAsync(null);
 
         OnAir(sut).Should().Be("zwei");
         sut.PreviewPanelItem!.Title.Should().Be("clip");
+        sut.LyricsPageCount.Should().Be(pages);
         sut.SelectedItem.Should().BeSameAs(sut.Queue[1]);
     }
 
@@ -594,6 +597,20 @@ public partial class MainViewModelTests
         sut.OutputLyricsText.Should().Be("b");
         sut.OutputLyricsPages.Single(page => page.IsCurrent).PageIndex.Should().Be(1);
         sut.OutputItem!.LyricsPageIndex.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task TextFileRow_WrittenOutside_TheEditorAndThePreviewOpenTheFileAsItIs()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (file, sut) = await TextRowBetween(folder, "old");
+        using var _s = sut;
+        sut.SelectedItem = sut.Queue[1];
+        File.WriteAllText(file, "new");
+
+        sut.OpenEditText(sut.SelectedItem!).Should().Be("new");
+
+        Bodies(sut.PreviewLyricsPages).Should().Equal("new");
     }
 
     [Fact]

@@ -2021,8 +2021,7 @@ public partial class MainWindow : Window
     private void OpenSelectedWorshipTextItemEditor(MainViewModel viewModel, LiveQueueItem item)
     {
         if (viewModel.RefuseListEdit()) return;
-        viewModel.RereadTextRow(item); // (the preview shows what the editor opens)
-        var openedText = MainViewModel.EditTextOf(item);
+        var openedText = viewModel.OpenEditText(item);
         new WorshipTextItemEditorWindow(item.Title, openedText, titleIsFixed: MainViewModel.IsTextFileRow(item),
             save: (title, text) => viewModel.UpdateSelectedTextQueueItem(title, text, openedText) ? null : viewModel.StatusText)
         {
