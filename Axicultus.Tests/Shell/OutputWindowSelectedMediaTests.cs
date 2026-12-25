@@ -556,6 +556,24 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
     });
 
     [Fact]
+    public void ASoundFileThatIsOnlySelected_StaysOpen() => Run(s =>
+    {
+        RealClip(s);
+        string file = Path.Combine(_folder.FullName, "silence.wav");
+        using (var b = new BinaryWriter(File.Create(file)))
+        {
+            b.Write("RIFF"u8); b.Write(36 + 16000); b.Write("WAVEfmt "u8); b.Write(16); b.Write((short)1); b.Write((short)1);
+            b.Write(8000); b.Write(16000); b.Write((short)2); b.Write((short)16); b.Write("data"u8); b.Write(16000); b.Write(new byte[16000]);
+        }
+        s.Vm.LoadQueue([s.Song, s.Mp3 with { ContentPath = file }]);
+        s.GoLive(s.Vm.Queue[0]);
+        s.Vm.SelectedItem = s.Vm.Queue[1];
+        s.Playback.Current.MediaType.Should().Be("Audio");
+        Until(() => s.Vm.Media.Duration > TimeSpan.Zero).Should().BeTrue();
+        s.Window.Scene.OutputMediaElement.Source.Should().NotBeNull("it covers nothing and starts at once");
+    });
+
+    [Fact]
     public void AClipTheOutputMovedAwayFrom_IsClosed_AndOpensAgainFromTheStart() => Run(s =>
     {
         RealClip(s);

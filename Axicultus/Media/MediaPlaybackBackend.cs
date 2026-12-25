@@ -71,7 +71,6 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     // is open only until its length is read; sent or played, it is opened again. (The output window says what is seen.)
     private Uri? _file; // the video, also while it is closed (a sound has no picture: it stays open)
     private bool _seen = true;
-    private TimeSpan _start;
 
     internal void SetSeen(bool seen)
     {
@@ -79,9 +78,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         _seen = seen;
         if (_file == null) return;
         if (!seen) { if (_element.NaturalDuration.HasTimeSpan) CloseFile(); return; }
-        CloseFile(); // (played before its length was read)
-        _element.Source = _file;
-        if (_start > TimeSpan.Zero) _element.Position = _start;
+        _element.Source = _file; // (at the position the element was given meanwhile)
     }
 
     internal void FileOpened()
@@ -173,12 +170,11 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     {
         CancelSwitch();
         if (_directShow != null) { _directShow.Stop(); return; }
-        _start = TimeSpan.Zero;
         _element.Stop();
         _element.Position = TimeSpan.Zero;
     }
 
-    public void Seek(TimeSpan position) { _start = position; if (_directShow == null) _element.Position = position; else if (FileGraph != null) _directShow.Seek(position); }
+    public void Seek(TimeSpan position) { if (_directShow == null) _element.Position = position; else if (FileGraph != null) _directShow.Seek(position); }
 
     public void Unload()
     {
@@ -195,7 +191,6 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         // 소스를 비우면 OutputWindow.xaml 의 트리거(Source==null → Collapsed)가 작동해
         // 출력 창에서 미디어가 사라지고 그 아래의 가사/타이틀이 다시 보인다.
         _file = null;
-        _start = TimeSpan.Zero;
         _element.Stop();
         _element.Source = null;
         _element.Position = TimeSpan.Zero;
