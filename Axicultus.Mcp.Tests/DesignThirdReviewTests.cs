@@ -590,6 +590,19 @@ public sealed partial class DesignTests
         using (new FileStream(own.File("draft.pptx"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } // and holds no file
     }
 
+    // Work that would go on for a minute is told to end: the answer comes with the limit, not after the seconds the work is waited for.
+    [Fact]
+    public void WorkPastTheLimitIsStopped()
+    {
+        string many = string.Concat(Enumerable.Range(0, 40_000).Select(i => $"<a:p><a:r><a:t>{i}</a:t></a:r></a:p>"));
+        byte[] deck = RawDrafts.Slide3(original, x => new Regex("</p:txBody>").Replace(x, many + "</p:txBody>", 1));
+        File.WriteAllBytes(own.File("deck.pptx"), deck);
+        File.WriteAllBytes(own.File("draft.pptx"), deck);
+        var watch = Stopwatch.StartNew();
+        Assert.Throws<McpException>(() => DesignDraft.Compare(own.File("deck.pptx"), own.File("draft.pptx"), _ => true, long.MaxValue, TimeSpan.FromSeconds(1)));
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 5.5); // (six when nothing tells it to end)
+    }
+
     // --- S8 ---
 
     [Theory]
