@@ -577,7 +577,6 @@ public partial class MainViewModelTests
     [InlineData(MutedList, "21=1>", "54=4>", 80, false, true)]
     [InlineData(MutedList, "", "52=60>", 60, false, true)]
     [InlineData(MutedList, "", "54=4>", 80, false, true)]
-    [InlineData(MutedList, "", "", 70, true, false)] // (the open question: the default of the list before)
     [InlineData("", MutedList, "52=60>", 60, true, false)]
     [InlineData("", "52=70>", "", 70, false, true)]
     [InlineData("", "54=1>", "", 80, true, false)]
@@ -595,6 +594,103 @@ public partial class MainViewModelTests
 
             PlayFirstRow(rig).Should().Be((volume, 0, muted, row == "54=2>", wide, null), "after a save as " + name);
         }
+    }
+
+    // The saved list says itself that it has no default media: the list opened before it does not matter, whatever that one holds.
+    [Theory]
+    [InlineData("next", "50=0>52=70>54=3>", false)]
+    [InlineData("next", "50=2>51=bg.mp4>52=70>54=1>", false)]
+    [InlineData("next", "50=2>51=bg.mp4>52=70>54=1>", true)]
+    [InlineData("copy", "50=0>52=70>54=3>", false)]
+    [InlineData("copy", "50=2>51=bg.mp4>52=70>54=1>", true)]
+    public async Task ListWithoutADefault_SavedAndOpenedAfterAListWithOne_TakesNothingFromIt(string name, string between, bool restart)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", "");
+        UseMediaFolder(rig, folder, "bg.mp4", "Song.mp4");
+        await OpenNextListAsync(folder, rig, "21=1>", "", "52=60>");
+        rig.Vm.WorshipListHasUnsavedChanges = true;
+        await rig.Vm.SaveWorshipListAsync(name);
+        var (_, lists) = SharedListFolder(folder);
+        new ServiceListDocument(2, "x", between, "", [new ServiceListEntry("M1", rig.Clip, "", "")]).SaveNew(Path.Combine(lists, "between.json"));
+        await rig.Vm.LoadWorshipListAsync("between");
+        rig.Settings.Get(AxicultusSettingKeys.DefaultMediaFormat).Should().Contain("52=70");
+        using var again = restart ? StartAgain(folder, rig) : null;
+        var opened = again ?? rig;
+
+        await opened.Vm.LoadWorshipListAsync(name);
+
+        opened.Vm.Queue.Should().HaveCount(2);
+        PlayFirstRow(opened).Should().Be((80, 0, false, false, true, (string?)null));
+        opened.Vm.Queue.RemoveAt(0);
+        PlayFirstRow(opened).Should().Be((60, 0, false, false, true, (string?)null));
+        opened.Vm.OutputItem = new LiveQueueItem("song", "Song", LiveItemKinds.Song) { Lyrics = "one" };
+        opened.Vm.PlayOutputMediaCommand.Execute(null);
+        Path.GetFileName(opened.Playback.Current.Source).Should().Be("Song.mp4");
+    }
+
+    private static MediaRowRig StartAgain(TempSettingsFolder folder, MediaRowRig rig)
+    {
+        var playback = new MediaPlaybackService(new NoOpMediaPlaybackBackend(), rig.Settings);
+        var output = new OutputWindowService();
+        var vm = CreateSut(seedSampleQueue: false, settings: rig.Settings, playback: playback, output: output,
+            display: new FixedDisplayService(OperatorDisplay, UsualDisplay, MediaDisplay),
+            worshipLists: new WorshipListStore(Path.Combine(folder.Root, "Own"), rig.Settings));
+        return rig with { Vm = vm, Playback = playback, Output = output };
+    }
+
+    // A row without any field plays the default of the list before until its list is saved and opened again (the open question).
+    [Theory]
+    [InlineData("21=1>")]
+    [InlineData("")]
+    public async Task DefaultOfTheListBefore_IsNotSavedIntoAListWithoutOne(string header)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, MutedList, "");
+        await OpenNextListAsync(folder, rig, header, "");
+        PlayFirstRow(rig).Should().Be((70, 0, true, false, false, (string?)null));
+
+        await SaveOpenAnotherAndReopenAsync(rig, "copy");
+
+        PlayFirstRow(rig).Should().Be((80, 0, false, false, true, (string?)null));
+    }
+
+    [Fact]
+    public async Task SessionTemplateOfAListWithoutADefault_TakesTheDefaultOfTheListAway()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "50=2>51=bg.mp4>52=70>54=1>", "");
+        await OpenNextListAsync(folder, rig, "21=1>", "");
+        string template = rig.Vm.GetSessionFormat();
+        await rig.Vm.LoadWorshipListAsync("media");
+        PlayFirstRow(rig).Should().Be((70, 0, true, false, false, (string?)null));
+
+        (await rig.Vm.ApplySessionTemplateAsync(template)).Should().BeTrue();
+
+        rig.Vm.DefaultMediaPath.Should().BeEmpty();
+        PlayFirstRow(rig).Should().Be((80, 0, false, false, true, (string?)null));
+        await rig.Vm.LoadWorshipListAsync("next");
+        await rig.Vm.LoadWorshipListAsync("media");
+        PlayFirstRow(rig).Should().Be((80, 0, false, false, true, (string?)null));
+    }
+
+    // What the operator or Axicultuss set is saved exactly as it was, whatever was opened between.
+    [Theory]
+    [InlineData("50=2>51=bg.mp4>52=33>53=-20>54=6>55=1>56=main>")]
+    [InlineData("50=3>51=>52=50>53=0>54=0>55=2>56=>")]
+    [InlineData("50=0>51=>52=50>53=0>54=0>55=1>56=>")]
+    public async Task ListDefault_SavedAndOpenedAgain_IsExactlyTheSame(string header)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, MutedList, "");
+        await OpenNextListAsync(folder, rig, header, "");
+
+        await SaveOpenAnotherAndReopenAsync(rig, "next");
+
+        var (_, lists) = SharedListFolder(folder);
+        var saved = ServiceListDocument.Read(File.ReadAllText(Path.Combine(lists, "next.json"))).FormatData!.Split('>');
+        Array.FindAll(saved, field => field.Length > 2 && field[0] == '5' && field[2] == '=').Should().BeEquivalentTo(header.TrimEnd('>').Split('>'));
+        ItemMediaOptions.Read(rig.Vm.DefaultMediaFormat).Should().Be(ItemMediaOptions.Read(header));
     }
 
     private static async Task SaveOpenAnotherAndReopenAsync(MediaRowRig rig, string name)

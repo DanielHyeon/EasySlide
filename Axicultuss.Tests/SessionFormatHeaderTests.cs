@@ -83,6 +83,7 @@ public class SessionFormatHeaderTests
 
             Assert.Equal((0, "", 50, 0, 0, 0, 0, 1, ""), defaults);
             Assert.Equal(defaults, Media("21=1>"));
+            Assert.Equal(defaults, Media("51=>55=1>56=>")); // (what Axicultus writes for "no default media")
             Assert.Equal(-1, Media("53=-1>").Item4);
         }
         finally

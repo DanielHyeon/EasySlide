@@ -121,8 +121,15 @@ internal static class SessionFormatTemplate
             if (!result.Succeeded) throw new InvalidDataException(string.Join(" ", result.Issues.Select(issue => issue.Message)));
             return Encode();
         }
-        // a123: the setting outlives its list. A list that carries no media fields is written without them (what was read stays).
-        if (!withMedia) return Encode();
+        // a123: the setting outlives its list, so a list without media defaults does not take it. It says "none" itself: these three
+        // empty fields make the reader clear the setting of the list opened before.
+        if (!withMedia)
+        {
+            fields.TryAdd(51, "");
+            fields.TryAdd(55, "1");
+            fields.TryAdd(56, "");
+            return Encode();
+        }
         string assigned = settings.Get(DefaultMediaPath);
         var options = ItemMediaOptions.Read(settings.Get(DefaultMediaFormat));
         if (options.Mode < 0 && assigned.Length > 0) options = options with { Mode = 2, FileName = assigned };
