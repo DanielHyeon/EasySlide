@@ -1304,7 +1304,7 @@ public partial class FrmMain
         DragListView = DragDropSource.SongsList.ToString();
         try
         {
-            SongsList.DoDragDrop(SongsList.SelectedItems, DragDropEffects.Link);
+            DragAndDrop(SongsList, SongsList.SelectedItems);
         }
         finally
         {
@@ -1318,7 +1318,7 @@ public partial class FrmMain
         worshipListDragLeftItsRows = false;
         try
         {
-            WorshipListItems.DoDragDrop(WorshipListItems.SelectedItems, DragDropEffects.Link);
+            DragAndDrop(WorshipListItems, WorshipListItems.SelectedItems);
         }
         finally
         {

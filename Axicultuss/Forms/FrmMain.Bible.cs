@@ -243,7 +243,7 @@ public partial class FrmMain
                 if (!(charIndexFromPosition < BibleText.SelectionStart || charIndexFromPosition > BibleText.SelectionStart + BibleText.SelectionLength - 1))
                 {
                     string data = "";
-                    BibleText.DoDragDrop(new DataObject(DragDropSource.BiblePassage.ToString(), data), DragDropEffects.Link);
+                    DragAndDrop(BibleText, new DataObject(DragDropSource.BiblePassage.ToString(), data));
                 }
             }
         }
