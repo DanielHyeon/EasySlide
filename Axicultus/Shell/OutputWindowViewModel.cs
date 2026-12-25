@@ -1031,8 +1031,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
 
     internal OutputWindowState Output => _output;
 
-    /// <summary>a128: the file of the media row that is live; null when another item, or nothing, is.</summary>
-    internal string? LiveMediaPath => _session.MediaPath;
+    internal string LiveItemId => _session.CurrentItemId;
 
     // a075: the output window's size in DIP (its placement's pixels at its display's scale). The main window's pictures
     // and the next slides' thumbnails lay the scene out at this size, so their lines break as the output's do.

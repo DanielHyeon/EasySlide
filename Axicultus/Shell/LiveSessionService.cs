@@ -103,8 +103,7 @@ public sealed record LiveSessionSnapshot(
     string? PptPath = null,
     int PptSlideNumber = 0,
     string LicenceAdmin1 = "",
-    string LicenceAdmin2 = "",
-    string? MediaPath = null)
+    string LicenceAdmin2 = "")
 {
     public sealed record StageText(string Lyrics, string WithChords, int[] ChordLines);
     public StageText? StageRegion1 { get; init; }
@@ -291,8 +290,7 @@ public sealed class LiveSessionService : ILiveSessionService
             OverrideBodyBottomMargin: format?.BodyBottomMargin,
             SongLayout: item.SongLayout,
             PptPath: LiveItemKindMatcher.IsPowerPoint(item.Kind) ? item.ContentPath : null,
-            PptSlideNumber: LiveItemKindMatcher.IsPowerPoint(item.Kind) ? Math.Max(1, item.SlideNumber) : 0,
-            MediaPath: LiveItemKindMatcher.IsMedia(item.Kind) ? item.ContentPath : null)
+            PptSlideNumber: LiveItemKindMatcher.IsPowerPoint(item.Kind) ? Math.Max(1, item.SlideNumber) : 0)
         {
             StageRegion1 = stage1, StageRegion2 = stage2,
             NotationLines = item.ShowNotations ? stage1?.ChordLines ?? [] : [],

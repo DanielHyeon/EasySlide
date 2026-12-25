@@ -236,6 +236,43 @@ internal static partial class Program
             long Median(List<long> all) => all.Order().ElementAt(all.Count / 2);
             A128(!seen.Contains(-1) && !moved.Contains(-1), $"{with}play after selecting: picture after {Median(seen)} ms (median of {seen.Count}; {string.Join(" ", seen)}), position moved after {Median(moved)} ms ({string.Join(" ", moved)})");
 
+            // The clip's own row goes live, plays, stops and is taken down by the song row. Then it is only selected again, and the
+            // scene changes for other reasons.
+            _vm.SelectedItem = video;
+            await Settle(700);
+            await Exec("GoLiveCommand", null, 1500);
+            await PlayAndStop();
+            _vm.SelectedItem = song;
+            await Settle(1500);
+            var title = A128Read(screen);
+            A128(A128Black(title) < 0.5, $"{with}the video row live, its clip taken down by the song row: its title stands, black {A128Black(title):P0}");
+            await A128Same(screen, $"{with}the live video row only selected again", () => Select(video));
+            void TitleStands(string after) { var now = A128Read(screen); A128(A128Changed(title, now) <= 0.001, $"{with}{after}: {A128Changed(title, now):P1} differs from the title, black {A128Black(now):P0}, media {_vm.Media.State}"); }
+            _vm.Session.SetLyricsAlertMessage("1234");
+            await Settle(1200);
+            double alert = A128Black(A128Read(screen));
+            A128(alert < 0.5, $"{with}a message over it: black {alert:P0}");
+            _vm.Session.SetLyricsAlertMessage("");
+            await Settle(1200);
+            TitleStands("the message taken away");
+            foreach (string command in new[] { "ToggleOutputBlackCommand", "ToggleOutputClearCommand" })
+            {
+                await Exec(command, null, 1200);
+                await Exec(command, null, 1500);
+                TitleStands(command + " on and off");
+            }
+            await Exec("RefreshOutputCommand", null, 1500);
+            TitleStands("the output refreshed");
+            await Exec("GoLiveCommand", null, 1500);
+            Log("A128", $"NOTE {with}the row sent again: black {A128Black(A128Read(screen)):P0}, media {_vm.Media.State}");
+
+            // The clip played and stopped, then the output moves to the song with its own keys while the video row stays selected.
+            await PlayAndStop();
+            A128(A128Changed(title, A128Read(screen)) > 0.5, $"{with}the clip stopped on its own live row: its still picture stands, black {A128Black(A128Read(screen)):P0}");
+            await Exec("PreviousOutputItemCommand", null, 2500);
+            A128(_vm.SelectedItem == video && _vm.Session.Current.CurrentItemId == song.Id && A128Changed(songLive, A128Read(screen)) <= 0.001,
+                $"{with}the output moved to '{_vm.Session.Current.CurrentItemTitle}' with its own key, '{_vm.SelectedItem?.Title}' selected: {A128Changed(songLive, A128Read(screen)):P1} differs from the song, media {_vm.Media.State}");
+
             // The clip's own row goes live, not played, then stopped after playing: what another selection does.
             _vm.SelectedItem = song;
             await Settle(500);

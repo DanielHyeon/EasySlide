@@ -103,32 +103,25 @@ public partial class OutputWindow : Window, IOutputSurface
             bridge.Unload();
             playback.ReportBackendFailure(ex);
         }
-        UpdateClipShown(sceneChanged: false);
+        UpdateClipShown();
     }
 
     private void MediaChanged(object? sender, MediaPlaybackChangedEventArgs args)
     {
-        UpdateClipShown(sceneChanged: false);
+        UpdateClipShown();
         UpdateCameraPanel();
     }
 
     private bool _clipShown;
 
-    // a128: a selected media row is loaded into this window's player for a fast start, and a loaded player draws black. It is
-    // shown from play on, or from the moment its own row goes live. Loading another clip never brings it on the screen.
-    private void UpdateClipShown(bool sceneChanged)
+    // a128: a selected media row is loaded into this window's player, and a loaded player covers the scene with black. The clip
+    // is visible only (a) while it plays or is paused, or (b) while the row it was sent or played for is the live item.
+    private void UpdateClipShown()
     {
         if (_playback?.Current is not { } media) return;
-        string? live = _viewModel?.LiveMediaPath;
-        bool sent = sceneChanged && live is not null && string.Equals(live, media.Source, StringComparison.OrdinalIgnoreCase);
         // (a sound file has no picture)
-        _clipShown = media.MediaType != "Audio" && media.State switch
-        {
-            MediaPlaybackState.Playing or MediaPlaybackState.Paused => true,
-            MediaPlaybackState.Stopped => _clipShown || sent,
-            MediaPlaybackState.Empty => false,
-            _ => sent || (live is not null && _clipShown)
-        };
+        _clipShown = media.MediaType != "Audio" && (media.State is MediaPlaybackState.Playing or MediaPlaybackState.Paused
+            || (media.SentFor is { } row && row == _viewModel?.LiveItemId));
         Scene.MediaHost.Visibility = OutputCameraImage.Visibility = _clipShown ? Visibility.Visible : Visibility.Hidden;
     }
 
@@ -289,7 +282,7 @@ public partial class OutputWindow : Window, IOutputSurface
     // 잡아 항등(이동0·배율1·각0)으로 애니메이션한다 → Fade/Slide/Zoom/Spin/Flip 을 한 경로로 처리.
     private void OnSceneChanged(object? sender, EventArgs e)
     {
-        UpdateClipShown(sceneChanged: true);
+        UpdateClipShown();
         if (_viewModel is null)
         {
             return;

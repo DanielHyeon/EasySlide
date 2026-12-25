@@ -7287,6 +7287,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (Media.State == MediaPlaybackState.Stopped && IsShowRunning && _output.Current.IsOpen
                 && Media.HasFilePlayback && !Media.HasSoundFile && !IsLiveItemsOwnClip) Media.Unload();
             else LoadSelectedMediaAgain();
+            if (Media.State == MediaPlaybackState.Playing && IsShowRunning && OutputItem is { } live && live.Id == _liveItemId) MarkSentMedia(live);
             // Whichever button or key started it: a sound file shows nothing else of itself.
             if (Media.State == MediaPlaybackState.Playing && Media.HasSoundFile)
                 StatusText = UiText.Format("MainViewModel", "OutputMediaPlaying", MediaDisplayName(Media.Source));
@@ -7677,6 +7678,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         LiveTransposeSemitones = 0;
         FollowLiveItemMedia(projection);
         _session.UpdateHiddenContent(ResolveLiveProjection(projection, OutputPowerPoint), monitorName);
+        MarkSentMedia(projection);
         _telemetry.Record(commandId, succeeded: true, $"{prepared.Title} (hidden)");
         return true;
     }
@@ -8587,6 +8589,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         FollowLiveItemMedia(projection);
         _session.GoLive(ResolveLiveProjection(projection, OutputPowerPoint), display.Name);
+        MarkSentMedia(projection);
         return StartPowerPointSlideShowForLiveAsync(projection, GetPowerPointOutputMonitorName(display));
     }
 
@@ -8607,6 +8610,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Media.Load(GetItemMediaRequest(projection, path));
         else
             Media.Unload();
+    }
+
+    // a128: the clip in the output window is this media row's own, and the row was sent or its clip played: the window shows it
+    // from now on, as long as the row is live. (OutputWindow.UpdateClipShown)
+    private void MarkSentMedia(LiveQueueItem live)
+    {
+        if (IsMediaItem(live) && IsOutputMediaOf(live)) Media.MarkSent(live.Id);
     }
 
     // True when the media in the output window is the one this item plays (its file, its assigned media or

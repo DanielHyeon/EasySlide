@@ -61,6 +61,8 @@ public sealed record MediaPlaybackSnapshot(
 {
     internal OutputDisplay? PlayerDisplay { get; init; }
     internal string? CameraDevicePath { get; init; }
+    /// <summary>a128: the live item this media was sent or played for; null while it is only loaded.</summary>
+    internal string? SentFor { get; init; }
 
     public static MediaPlaybackSnapshot Empty { get; } = new(
         MediaPlaybackState.Empty,
@@ -90,6 +92,7 @@ public interface IMediaPlaybackService
     MediaPlaybackSnapshot Current { get; }
 
     void Load(MediaPlaybackRequest request);
+    void MarkSent(string liveItemId);
     void LoadFromMediaDirectory(string fileName, TimeSpan duration, string mediaType);
     void LoadLiveCamera(TimeSpan duration, bool isWidescreen = true, string? outputDisplayId = null);
     void Play();
@@ -155,9 +158,16 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
             effectiveRequest.IsRepeatEnabled,
             effectiveRequest.IsWidescreen,
             effectiveRequest.OutputDisplayId,
-            ErrorMessage: null) { PlayerDisplay = request.PlayerDisplay, CameraDevicePath = request.CameraDevicePath };
+            ErrorMessage: null) { PlayerDisplay = request.PlayerDisplay, CameraDevicePath = request.CameraDevicePath,
+                // (the same file loaded again, by a refresh or its other row, takes nothing off the screen)
+                SentFor = string.Equals(effectiveRequest.Source, Current.Source, StringComparison.OrdinalIgnoreCase) ? Current.SentFor : null };
 
         TryUpdate(snapshot, () => _backend.Load(snapshot));
+    }
+
+    public void MarkSent(string liveItemId)
+    {
+        if (Current.State != MediaPlaybackState.Empty) Update(Current with { SentFor = liveItemId });
     }
 
     internal void ReportFilePosition(string source, TimeSpan position, TimeSpan duration)
@@ -221,7 +231,7 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
             IsMuted = camera?.CameraMuted ?? Current.IsMuted, IsWidescreen = camera?.CameraWide ?? Current.IsWidescreen,
             State = MediaPlaybackState.Playing, SourceKind = MediaSourceKind.CaptureDevice,
             MediaType = "Live Camera", Source = CreateLiveCameraSource(device.CameraNumber), CameraDevicePath = device.Id,
-            Duration = TimeSpan.Zero, Position = TimeSpan.Zero, OutputDisplayId = displayId, PlayerDisplay = null, ErrorMessage = null
+            Duration = TimeSpan.Zero, Position = TimeSpan.Zero, OutputDisplayId = displayId, PlayerDisplay = null, SentFor = null, ErrorMessage = null
         };
         if (_pendingCamera != null) throw new MediaPlaybackException(UiText.Get("MediaPlaybackService", "CameraSwitching"));
         using var pending = CancellationTokenSource.CreateLinkedTokenSource(ct);
