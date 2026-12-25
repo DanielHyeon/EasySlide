@@ -193,6 +193,7 @@ internal static partial class Program
         ["a124ppt"] = A124PowerPointPhase,
         ["a127"] = A127Phase,
         ["a129"] = A129Phase,
+        ["a130"] = A130Phase,
         ["editopen"] = EditOpenPhase,
         ["editeddeck"] = EditedDeckPhase,
         ["slidesahead"] = SlidesAheadPhase,
