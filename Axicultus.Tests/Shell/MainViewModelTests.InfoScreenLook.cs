@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Axicultus.Wpf.Captions;
@@ -169,4 +170,30 @@ public partial class MainViewModelTests
 
         Bodies(sut.PreviewLyricsPages).Should().Equal("new");
     });
+
+    // The library gives the file another look twice, the words staying: the preview is told each time, the row still
+    // follows the file, and the list holds no copy.
+    [Fact]
+    public async Task InfoScreenRow_LookChangedTwiceInItsFile_FollowsBothTimes()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (esi, _, start) = await InfoScreenList(folder);
+        File.WriteAllText(esi, EsiPages(Yellow));
+        using (var sut = await start())
+        {
+            sut.SelectedItem = sut.Queue[0];
+            var told = new List<string?>();
+            sut.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+            foreach (int colour in new[] { Red, -3 })
+            {
+                told.Clear();
+                File.WriteAllText(esi, EsiPages(colour));
+                sut.RereadInfoScreenRows();
+                sut.Queue[0].FormatData.Should().Contain($"29={colour}>");
+                told.Should().Contain(nameof(sut.SelectedItemFormatData));
+            }
+            await SaveListWithANote(sut, "m");
+        }
+        SavedRow(folder).FormatData.Should().BeEmpty();
+    }
 }
