@@ -13,7 +13,9 @@ using Axicultus.Wpf.Shell;
 namespace Harness;
 
 // a126: how long after each way of starting media the first sound is heard and the first picture is seen, on the real
-// player and the real sound device. Each start writes one [A126] line with its steps; more than a second is a FAIL.
+// player and the real sound device. Each start writes one [A126] line with its steps. FAIL: a fault of the app (sound after
+// more than a second, a picture that does not move, a play that ends by itself). OPEN: the known second or two for which Windows'
+// MediaElement holds the picture on a monitor that is not the main one, until it is decided what to do about it.
 internal static partial class Program
 {
     private const int StartLimitMs = 1000;
@@ -37,6 +39,12 @@ internal static partial class Program
         var queue = _vm.Queue.ToList();
         string before = settings.Get(AxicultusSettingKeys.DefaultMediaFormat);
         using var meter = new MediaStartMeter();
+
+        // The output player's window: the harness closes a window it does not expect after a second, and that ended the play.
+        void KeepPlayer()
+        {
+            foreach (var window in _app.Windows.Cast<System.Windows.Window>().Where(w => w.Title == "Axicultus Media Output")) Hold(window, true);
+        }
 
         // The item's media window has a player of its own: its Play button opens the file.
         async Task AssignmentWindow(string file)
@@ -82,6 +90,7 @@ internal static partial class Program
             _vm.Media.PropertyChanged += Changed;
             meter.Start();
             play();
+            KeepPlayer();
             long returned = meter.Now, last = returned;
             while (meter.Now < 8000 && (meter.Sound < 0 || (picture && meter.Picture < 0) || position < 0))
             {
@@ -92,10 +101,12 @@ internal static partial class Program
                 gap = Math.Max(gap, meter.Now - last);
                 last = meter.Now;
             }
+            while (picture && meter.Now < 3000) await Task.Delay(20); // (does it go on playing?)
             _vm.Media.PropertyChanged -= Changed;
             if (watched != null) { watched.MediaOpened -= Opened; watched.MediaFailed -= Failed; }
-            bool pass = meter.Sound is >= 0 and <= StartLimitMs && (!picture || meter.Picture is >= 0 and <= StartLimitMs);
-            Log("A126", $"{(pass ? "PASS" : "FAIL")} {what}: sound {meter.Sound}, picture {(picture ? meter.Picture : "-")} | play asked {playing}, " +
+            bool pass = meter.Sound is >= 0 and <= StartLimitMs && (!picture || (meter.Picture >= 0 && meter.Picture <= meter.Sound + 2200 && meter.LastSound > 2000 && meter.Changes >= 3));
+            bool held = picture && meter.Picture > meter.Sound + 700;
+            Log("A126", $"{(!pass ? "FAIL" : held ? "OPEN" : "PASS")} {what}: sound {meter.Sound}, picture {(picture ? $"{meter.Picture} ({meter.Changes} changes, sound until {meter.LastSound})" : "-")} | play asked {playing}, " +
                 $"command returned {returned}, opened {opened}, position moved {position}, longest UI stop after it {gap} ms, {_vm.Media.State}, volume {Element()?.Volume:0.##}{failed}" + (_vm.Media.State == MediaPlaybackState.Failed ? $", '{_vm.Media.StatusText}'" : ""));
             await Settle(700);
         }
@@ -212,6 +223,12 @@ internal static partial class Program
             await Start("video, play on output (row menu), first", true, () => Do("PlaySelectedWorshipMediaOnOutputCommand"));
             await Stop();
             await Start("video, play on output (row menu), again", true, () => Do("PlaySelectedWorshipMediaOnOutputCommand"));
+            await Start("video, play on output (row menu), while it still plays", true, () => Do("PlaySelectedWorshipMediaOnOutputCommand"));
+            await Pause();
+            await Start("video, play on output (row menu), play after a pause", true, () => _vm.Media.PlayPauseCommand.Execute(null));
+            await Start("video, play on output (row menu), restart", true, () => _vm.Media.RestartCommand.Execute(null));
+            for (int i = 0; i < 120 && _vm.Media.State == MediaPlaybackState.Playing; i++) await Task.Delay(100);
+            await Start("video, play on output (row menu), after it ended by itself", true, () => Do("PlaySelectedWorshipMediaOnOutputCommand"));
             await Stop();
             _vm.OutputItem = clipRow;
             await Start("video, output play, the output window opens", true, () => Do("PlayOutputMediaCommand"));

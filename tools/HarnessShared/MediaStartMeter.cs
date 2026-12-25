@@ -9,13 +9,15 @@ using NAudio.CoreAudioApi;
 namespace Harness;
 
 // a126: when this process is first heard (the peak meter of its own audio session, so another program's sound does not
-// count) and when the test clip is first red at the middle of a screen. The clip is blue for its first 0.23 s: a clip of one
-// colour would hide a picture that stands still after its first frame (a126). Times are milliseconds from Start().
+// count) and when the picture first moves at the middle of a screen. The test clip changes between blue and red every
+// 0.23 s: a picture moves when two changes follow each other, so neither a first frame that stands still nor one left
+// from the play before counts. Times are milliseconds from Start().
 internal sealed class MediaStartMeter : IDisposable
 {
     private readonly Thread _thread;
     private volatile bool _stop;
-    private long _from, _sound = -1, _picture = -1;
+    private long _from, _sound = -1, _lastSound = -1, _picture = -1;
+    private int _changes;
 
     internal static string Clip => Sample("clip.mp4");
     internal static string Tone => Sample("tone.mp3");
@@ -32,12 +34,16 @@ internal sealed class MediaStartMeter : IDisposable
     internal long Now => (long)Stopwatch.GetElapsedTime(Interlocked.Read(ref _from)).TotalMilliseconds;
     internal long Sound => Interlocked.Read(ref _sound);
     internal long Picture => Interlocked.Read(ref _picture);
+    internal long LastSound => Interlocked.Read(ref _lastSound);
+    internal int Changes => Volatile.Read(ref _changes);
 
     internal void Start()
     {
         Interlocked.Exchange(ref _from, Stopwatch.GetTimestamp());
         Interlocked.Exchange(ref _sound, -1);
+        Interlocked.Exchange(ref _lastSound, -1);
         Interlocked.Exchange(ref _picture, -1);
+        Volatile.Write(ref _changes, 0);
     }
 
     private void Watch()
@@ -45,14 +51,33 @@ internal sealed class MediaStartMeter : IDisposable
         using var devices = new MMDeviceEnumerator();
         using var device = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
         var middles = System.Windows.Forms.Screen.AllScreens.Select(s => (X: s.Bounds.Left + s.Bounds.Width / 2, Y: s.Bounds.Top + s.Bounds.Height / 2)).ToArray();
+        var colours = new int[middles.Length]; // 1 blue, 2 red
+        var changed = new long[middles.Length];
+        long of = 0;
         nint screen = GetDC(0);
         try
         {
             while (!_stop)
             {
                 long from = Interlocked.Read(ref _from);
-                if (from != 0 && Sound < 0 && Peak(device) > 0.0005f && from == Interlocked.Read(ref _from)) Interlocked.Exchange(ref _sound, Now);
-                if (from != 0 && Picture < 0 && middles.Any(m => IsRed(GetPixel(screen, m.X, m.Y))) && from == Interlocked.Read(ref _from)) Interlocked.Exchange(ref _picture, Now);
+                if (from != of) { of = from; Array.Clear(colours); Array.Fill(changed, long.MinValue / 2); }
+                if (from != 0 && Peak(device) > 0.0005f && from == Interlocked.Read(ref _from))
+                {
+                    if (Sound < 0) Interlocked.Exchange(ref _sound, Now);
+                    Interlocked.Exchange(ref _lastSound, Now);
+                }
+                for (int i = 0; from != 0 && i < middles.Length; i++)
+                {
+                    int colour = Colour(GetPixel(screen, middles[i].X, middles[i].Y));
+                    if (colour == 0 || colour == colours[i] || from != Interlocked.Read(ref _from)) continue;
+                    if (colours[i] != 0)
+                    {
+                        Interlocked.Increment(ref _changes);
+                        if (Picture < 0 && Now - changed[i] < 450) Interlocked.Exchange(ref _picture, changed[i]);
+                        changed[i] = Now;
+                    }
+                    colours[i] = colour;
+                }
                 Thread.Sleep(5);
             }
         }
@@ -76,7 +101,11 @@ internal sealed class MediaStartMeter : IDisposable
         return peak;
     }
 
-    private static bool IsRed(uint colour) => (colour & 0xff) > 170 && (colour >> 8 & 0xff) < 90 && (colour >> 16 & 0xff) < 90;
+    private static int Colour(uint colour)
+    {
+        uint red = colour & 0xff, green = colour >> 8 & 0xff, blue = colour >> 16 & 0xff;
+        return green > 100 ? 0 : red > 170 && blue < 90 ? 2 : blue > 170 && red < 90 ? 1 : 0;
+    }
 
     public void Dispose()
     {
