@@ -171,6 +171,7 @@ internal static partial class Program
                     await Check("live, not played", () => Do("GoLiveCommand"));
                     A130(_vm.Session.Current.CurrentItemId == row.Id && _vm.Session.Current.State == LiveState.Active && _vm.LiveBar.CurrentItemTitle == row.Title,
                         $"{with}{kind}: live, and the operator's bar names it \"{_vm.LiveBar.CurrentItemTitle}\"");
+                    SaveWindowPicture(_main, $"a130\\operator {with}{kind}.png");
                     if (kind is "video" or "sound file")
                     {
                         foreach (var (state, command, expected) in new[] { ("playing", _vm.Media.PlayPauseCommand, MediaPlaybackState.Playing),

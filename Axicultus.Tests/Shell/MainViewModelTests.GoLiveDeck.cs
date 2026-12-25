@@ -180,7 +180,7 @@ public partial class MainViewModelTests
     [InlineData(LiveItemKinds.PowerPoint, true, "")]
     [InlineData(LiveItemKinds.PowerPoint, false, "")]
     [InlineData("PPT", false, "")]
-    [InlineData(LiveItemKinds.Media, false, "deck.pptx")]
+    [InlineData(LiveItemKinds.Song, false, "deck.pptx")]
     public void GoLiveDeck_TheOutputNeverDrawsItsName(string kind, bool picture, string title)
     {
         using var folder = TempSettingsFolder.Create();
