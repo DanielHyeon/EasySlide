@@ -10,9 +10,10 @@ namespace Axicultus.Mcp;
 /// <summary>One file in a job's backup: where it came from, the copy's file name in the job folder, and the original's
 /// SHA-256, length and last write time when it was copied (the first time the job changed it). Written: the SHA-256 of each
 /// state the job wrote since (null in a manifest of an older server). Real: where the path led then, its links followed (null as
-/// before). AddedIn: in the job a restore made, the job whose service_file_add made the file: undoing the restore asks that job.</summary>
+/// before). AddedIn: in the job a restore made, the job whose service_file_add made the file: undoing the restore asks that job.
+/// Between: the copies in the job folder of states somebody else wrote between two writes of the job.</summary>
 public sealed record BackupEntry(string Path, string Backup, string Sha256, long Length, DateTime LastWriteUtc, DateTime BackedUp, List<string>? Written = null,
-    string? Real = null, string? AddedIn = null);
+    string? Real = null, string? AddedIn = null, List<string>? Between = null);
 
 /// <summary>A new file library_add or service_file_add made: never deleted by a restore. List: the list whose service
 /// folder service_file_add put it into (null for library_add). Edits: the SHA-256 after each change this server made to it in
@@ -441,18 +442,22 @@ public sealed class JobStore
             : null;
 
     /// <summary>Keeps <paramref name="current"/> (the bytes of <paramref name="path"/> now) in the job's backup, unless the
-    /// job already has a copy of that file: a backup is the state before the job.</summary>
+    /// job already has a copy of that file: a backup is the state before the job. A state that is neither that one nor one the job
+    /// wrote is somebody's work between two writes of the job: a copy is kept too, and the restore names it.</summary>
     public void Backup(string job, string path, byte[] current, string? note = null, string? addedIn = null)
     {
         Touched = true;
         var (folder, manifestPath, manifest) = OpenJob(job, note);
-        if (manifest.Files.Any(f => f.Path.Equals(path, StringComparison.OrdinalIgnoreCase))) return;
+        int at = manifest.Files.FindIndex(f => f.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+        // (no Written: a job an older server began; what it wrote is not known, and the restore says so)
+        if (at >= 0 && (manifest.Files[at] is not { Written: { } written } known || Sha(current) is var sha && (sha == known.Sha256 || written.Contains(sha)))) return;
         // A copy left by an interrupted backup is not in the manifest; it is left alone and the next free number is taken.
         int number = manifest.Files.Count + 1;
         while (File.Exists(Path.Combine(folder, $"{number}-{Path.GetFileName(path)}"))) number++;
         string copy = $"{number}-{Path.GetFileName(path)}";
         WriteNew(Path.Combine(folder, copy), current);
-        manifest.Files.Add(new(path, copy, Sha(current), current.Length, File.GetLastWriteTimeUtc(path), DateTime.Now, Real: RealPath(path), AddedIn: addedIn));
+        if (at >= 0) manifest.Files[at] = manifest.Files[at] with { Between = [.. manifest.Files[at].Between ?? [], copy] };
+        else manifest.Files.Add(new(path, copy, Sha(current), current.Length, File.GetLastWriteTimeUtc(path), DateTime.Now, Real: RealPath(path), AddedIn: addedIn));
         Replace(manifestPath, JsonSerializer.SerializeToUtf8Bytes(manifest, ManifestJson), createNew: !File.Exists(manifestPath));
     }
 
@@ -537,7 +542,7 @@ public sealed class JobStore
             var time = before.LastWriteTimeUtc;
             string sha;
             using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
-            using (var from = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var from = OpenComplete(source))
             using (var to = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 var block = new byte[1024 * 1024];
@@ -560,6 +565,28 @@ public sealed class JobStore
             return (length, sha);
         }
         finally { File.Delete(temp); }
+    }
+
+    // Nobody may be writing it, also not one that shares it: its length may be there before its bytes are.
+    private static FileStream OpenComplete(string source)
+    {
+        try { return new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete); }
+        catch (IOException ex) when ((ex.HResult & 0xFFFF) == 32) // ERROR_SHARING_VIOLATION
+        {
+            throw new McpException($"'{source}' is open in another program that may still be writing it (a download, a recording, PowerPoint). Nothing was added. Try again when that program has finished with it or has closed it.");
+        }
+    }
+
+    /// <summary>The temp files a server that ended in mid-write left in <paramref name="folder"/>; one that is being written now is none.</summary>
+    internal static List<string> LeftOver(string folder)
+    {
+        static bool Abandoned(string temp)
+        {
+            try { using var probe = new FileStream(temp, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete); return true; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        }
+        return Directory.Exists(folder)
+            ? Directory.EnumerateFiles(folder, "*.tmp").Where(f => Regex.IsMatch(f, @"\.[0-9a-f]{32}\.tmp$", RegexOptions.CultureInvariant) && Abandoned(f)).ToList() : [];
     }
 
     private static void WriteNew(string path, byte[] bytes)
@@ -682,12 +709,13 @@ public sealed class JobStore
     /// <summary>
     /// Puts every file of a job back to its bytes before the job. First every backup copy is checked against its hash and
     /// every file for being writable: one problem and nothing changes. Then the files as they are now go into a new job
-    /// (so the restore can be undone the same way; ChangedSince: those that are not as this job last wrote them), and each file is replaced. Files the job added stay (StillThere: those that are there now);
+    /// (so the restore can be undone the same way), and each file is replaced. Files the job added stay (StillThere: those that are there now);
     /// with nothing else in the job nothing is changed and no backup is made (Backup is null). Skipped, with the reason, and no
     /// hindrance for the others: an added file this job may not change now (<see cref="Editable"/>: replaced by the operator, 30
-    /// days old…), and a file whose path leads to another place than when it was backed up.
+    /// days old…), and a file whose path leads to another place than when it was backed up. Note: what somebody else wrote over
+    /// the job's files, after the job or between two of its writes, and where it is kept; null when nothing is to say.
     /// </summary>
-    public (IReadOnlyList<string> Restored, string? Backup, IReadOnlyList<string>? StillThere, IReadOnlyList<string> ChangedSince, IReadOnlyList<string> Skipped) Restore(string job)
+    public (IReadOnlyList<string> Restored, string? Backup, IReadOnlyList<string>? StillThere, string? Note, IReadOnlyList<string> Skipped) Restore(string job)
     {
         if (!JobId.IsMatch(job) || FindJobFolder(job) is not { } folder || !File.Exists(Path.Combine(folder, "manifest.json")))
             throw new McpException($"There is no job '{job}' with a backup. backups() lists them.");
@@ -721,10 +749,15 @@ public sealed class JobStore
             plan.Add((entry.Path, bytes, entry, addedIn));
         }
         var stillThere = manifest.Added?.Select(a => a.Path).Where(File.Exists).ToList();
-        if (plan.Count == 0) return ([], null, stillThere, [], skipped);
+        var notes = new List<string>();
+        var between = manifest.Files.SelectMany(f => (f.Between ?? []).Select(copy => $"{f.Path} (kept in {Path.Combine(folder, copy)})")).ToList();
+        if (between.Count > 0) notes.Add($"Changed outside job {job} between two of its writes, and written over by it: {string.Join(", ", between)}. Tell the operator.");
+        string? Note() => notes.Count > 0 ? string.Join(" ", notes) : null;
+        if (plan.Count == 0) return ([], null, stillThere, Note(), skipped);
         PurgeOld(folder); // the first change of a run purges; never the job being restored
         string undo = JobOf(null);
         var changedSince = new List<string>();
+        var notKnown = new List<string>();
         var shas = new List<string>();
         foreach (var (path, _, entry, addedIn) in plan)
         {
@@ -732,7 +765,9 @@ public sealed class JobStore
             string sha = Sha(now);
             shas.Add(sha);
             Backup(undo, path, now, $"before restoring job {job}", addedIn);
-            if (entry.Written is { } written && sha != entry.Sha256 && !written.Contains(sha)) changedSince.Add(path);
+            if (sha == entry.Sha256) continue;
+            if (entry.Real is null) notKnown.Add(path);
+            else if (entry.Written?.Contains(sha) != true) changedSince.Add(path);
         }
         var restored = new List<string>();
         for (int i = 0; i < plan.Count; i++)
@@ -760,7 +795,13 @@ public sealed class JobStore
             }
             restored.Add(path);
         }
-        return (restored, undo, stillThere, changedSince, skipped);
+        if (changedSince.Count > 0)
+            notes.Insert(0, $"Changed after job {job} last wrote them (by hand, in an app or by another job), and put back too: {string.Join(", ", changedSince)}. " +
+                            $"That later state is kept in backupOfCurrent (job {undo}); tell the operator.");
+        if (notKnown.Count > 0)
+            notes.Add($"Job {job} was begun by an older server: it is not known whether somebody else changed these files too: {string.Join(", ", notKnown)}. " +
+                      $"Their state before this restore is kept in backupOfCurrent (job {undo}).");
+        return (restored, undo, stillThere, Note(), skipped);
     }
 
     /// <summary>Set by tests: runs before the last check of a file that is replaced (its new bytes are in the temp file), in a change and for each file of a restore.</summary>

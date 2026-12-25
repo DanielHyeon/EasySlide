@@ -6,7 +6,8 @@ namespace Axicultus.Mcp;
 
 /// <summary>BackupOfCurrent: the job holding the files as they were before this restore (null when nothing was restored).
 /// StillThere: files library_add or service_file_add added in the job and that are there now; a restore never deletes them.
-/// Note: files that were changed after the job last wrote them, and where those bytes are kept; null when there are none.
+/// Note: files somebody else changed after the job or between two of its writes, and where those bytes are kept, and files of
+/// an older server's job of which that is not known; null when there are none.
 /// Skipped: files that were left as they are, each with the reason; null when there are none.</summary>
 public sealed record RestoreResult(string Job, IReadOnlyList<string> Restored, string? BackupOfCurrent, IReadOnlyList<string>? StillThere, string? Note = null, IReadOnlyList<string>? Skipped = null);
 
@@ -120,16 +121,14 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
     [Description("Puts every file of one job back to its bytes before the job. All or nothing: when a backup copy does not match its hash, " +
                  "a file is gone or one is open in another program, nothing changes. The files as they are now go into a new job first " +
                  "(BackupOfCurrent), so the restore can be undone the same way. A file library_add or service_file_add added is not deleted: " +
-                 "StillThere lists it while it is there (remove it by hand if it should go). Note names files that somebody changed after the job; BackupOfCurrent keeps that state. " +
+                 "StillThere lists it while it is there (remove it by hand if it should go). Note names files that somebody changed after the job (BackupOfCurrent keeps that state) or between two of its writes (a copy is kept in the job's folder), and says when this is not known: pass it on. " +
                  "Skipped, and named with the reason while the other files are restored: a file service_file_add added that this job may not change now (somebody " +
                  "changed or replaced it, it is gone, its 30 days are over, the PC's clock is before the day it was added; also when another job edited it) and a file whose path leads to another place through a link; tell the operator. Refused while a show is on air.")]
     public RestoreResult BackupRestore([Description("The job id, as backups() gives it.")] string id) =>
         Run("backup_restore", id, null, () =>
         {
             jobs.RefuseOnAir();
-            var (restored, undo, stillThere, changedSince, skipped) = jobs.Restore(id);
-            return new RestoreResult(id, restored, undo, stillThere, changedSince.Count == 0 ? null
-                : $"Changed after job {id} last wrote them (by hand, in an app or by another job), and put back too: {string.Join(", ", changedSince)}. " +
-                  $"That later state is kept in backupOfCurrent (job {undo}); tell the operator.", skipped.Count == 0 ? null : skipped);
+            var (restored, undo, stillThere, note, skipped) = jobs.Restore(id);
+            return new RestoreResult(id, restored, undo, stillThere, note, skipped.Count == 0 ? null : skipped);
         });
 }

@@ -27,7 +27,8 @@ public sealed record PptxPicturesResult(string Path, string Folder, int SlideCou
 public sealed record LibraryAddResult(string Path, string Job, string Sha256, string Source, string? Check, string Record);
 
 /// <summary>Path: the new file in the list's service folder. Source: the file it was copied from (for a file of the server's
-/// own folder as library_add says it). Note: for a deck over 64 MB: which tools take it; else null.</summary>
+/// own folder as library_add says it). Note: for a deck over 64 MB: which tools take it; temp files a server that
+/// ended in mid-copy left in that folder; else null.</summary>
 public sealed record ServiceFileAddResult(string Path, string Job, long Size, string Sha256, string Source, string? Note = null);
 
 /// <summary>
@@ -416,7 +417,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
                  "\"2027\\성탄예배-1부.pptx\"), or a full path inside it, with the source's extension. Taken: .pptx, .txt, .jpg, .jpeg, .png, .hwp, " +
                  ".hwpx, .pdf and the sound and video files the app plays, of any size (a large video takes a while; a .pptx over 64 MB can " +
                  "be read and edited, with more memory and time the larger it is, but pptx_render and pptx_pictures refuse it). An existing name, also one that only looks the same, is refused, never overwritten: ask the " +
-                 "operator. Also refused: too little free space on the drive, a source that changes during the copy, a target outside the folder or through a link, a name with characters nobody sees, an app's Admin folder, a hymn or song library folder, a source on the network, " +
+                 "operator. Also refused: too little free space on the drive, an empty source, one another program has open for writing or that changes during the copy, a target outside the folder or through a link, a name with characters nobody sees, an app's Admin folder, a hymn or song library folder, a source on the network, " +
                  "and one in Admin\\Mcp other than a drawn score's deck or a download that passes its check. Show the operator source and target " +
                  "first; operatorApproved must be true. With the same job id the writing tools may then change this file without an editableFiles " +
                  "entry for 30 days, as long as nobody else changed it; after that and in another job editableFiles decides. backup_restore of the job does not delete it. It changes no existing file, so it works while a show is on " +
@@ -450,6 +451,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
             if (free < needed)
                 throw new McpException($"The drive of {folder} has {free / mb} MB free, and this copy needs {(needed + mb - 1) / mb} MB (the file and " +
                                        $"{margin / mb} MB to spare). The operator has to make room first. Nothing was added.");
+            var left = JobStore.LeftOver(Path.GetDirectoryName(file)!);
             string jobId = jobs.UseJob(job);
             jobs.CheckJob(jobId);
             long size = 0;
@@ -473,14 +475,16 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
                     if (written && File.Exists(file) && JobStore.ShaOf(file) == sha) File.Delete(file);
                     foreach (string empty in made.Where(Directory.Exists)) Directory.Delete(empty);
                 }
-                catch (Exception left) when (left is IOException or UnauthorizedAccessException) { }
+                catch (Exception failed) when (failed is IOException or UnauthorizedAccessException) { }
                 if (written && File.Exists(file))
                     throw new McpException($"'{target}' IS in the service folder now ({file}) and could not be removed again, but the job does not list it: " +
                                            $"{ex.Message} Tell the operator: remove it by hand, or keep it.");
                 throw;
             }
-            return new ServiceFileAddResult(file, jobId, size, sha, note, size > DataRoot.InflateLimit && Path.GetExtension(file).Equals(".pptx", StringComparison.OrdinalIgnoreCase)
-                ? "This deck is over 64 MB: pptx_read and pptx_edit take it, with more memory and time the larger it is; pptx_render and pptx_pictures refuse it." : null);
+            string? large = size > DataRoot.InflateLimit && Path.GetExtension(file).Equals(".pptx", StringComparison.OrdinalIgnoreCase)
+                ? "This deck is over 64 MB: pptx_read and pptx_edit take it, with more memory and time the larger it is; pptx_render and pptx_pictures refuse it." : null;
+            string? halves = left.Count == 0 ? null : $"Left over from a copy or an edit that was cut off: {string.Join(", ", left)}. No tool uses or deletes them; the operator may delete them.";
+            return new ServiceFileAddResult(file, jobId, size, sha, note, string.Join(" ", new[] { large, halves }.OfType<string>()) is { Length: > 0 } both ? both : null);
         }, "was not added");
 
     // The full path of the new file: written plainly (no "..", nothing Windows would read as another name), in the folder and
@@ -530,6 +534,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
     {
         DataRoot.CheckFile(source, [".pptx", ".txt", ".jpg", ".jpeg", ".png", ".hwp", ".hwpx", ".pdf", .. SourceFileExtensions.Media(root.Path)]);
         string full = Path.GetFullPath(source);
+        if (new FileInfo(full).Length == 0) throw new McpException($"'{source}' is empty (0 bytes; a copy or download that was cut off?). Nothing was added.");
         if (JobStore.LinkProblem(full) is { } link) throw new McpException($"'{source}' {link}. Nothing was added.");
         if (JobStore.InServerFolder(full))
         {

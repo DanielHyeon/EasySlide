@@ -104,6 +104,26 @@ public sealed class RecipeFilesTests
             Assert.Contains("`serviceFolder`", markdown);
         });
 
+    // The general text sends files through service_file_add: the settings file it proposes has the key for it, the tool comes
+    // before the list is saved, and its files are named among those a restore leaves.
+    [Fact]
+    public void TheGeneralRecipeProposesAndOrdersTheCopyOfFiles()
+    {
+        string markdown = File.ReadAllText(Path.Combine(RepoRecipes(), General + ".md")).ReplaceLineEndings("\n");
+        using var proposed = JsonDocument.Parse(Regex.Match(markdown, "```json\n(.*?)```", RegexOptions.Singleline).Groups[1].Value);
+        Assert.Equal(["tablesContaining", "editableFiles", "serviceFolder"], proposed.RootElement.EnumerateObject().Select(p => p.Name));
+        string writing = markdown[markdown.IndexOf("## 7.", StringComparison.Ordinal)..];
+        Assert.InRange(writing.IndexOf("`service_file_add`", StringComparison.Ordinal), 0, writing.IndexOf("`service_list_save", StringComparison.Ordinal));
+        Assert.All(Texts.Where(t => File.ReadAllText(Path.Combine(RepoRecipes(), t + ".md")).Contains("service_file_add")), name =>
+            Assert.Contains("`service_file_add`", File.ReadAllLines(Path.Combine(RepoRecipes(), name + ".md")).Single(l => l.StartsWith("되돌리기:", StringComparison.Ordinal))));
+    }
+
+    // Where a recipe reads alsoIn, it also says which lists the answer could not compare.
+    [Fact]
+    public void ARecipeThatReadsAlsoInTellsOfTheListsNotCompared() =>
+        Assert.All([General, "04.성탄예배", "04.송구영신"], name =>
+            Assert.Contains("`notCompared`", File.ReadAllLines(Path.Combine(RepoRecipes(), name + ".md")).Single(l => l.Contains("`alsoIn`", StringComparison.Ordinal))));
+
     // A yearly service names no year: its folder and its order are the operator's of that year.
     [Fact]
     public void NoRecipeOfAYearlyServiceAndNotTheGeneralOneNamesAYear() =>

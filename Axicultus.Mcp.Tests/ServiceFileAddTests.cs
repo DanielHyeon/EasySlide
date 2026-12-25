@@ -243,11 +243,12 @@ public sealed class ServiceFileAddTests : IDisposable
             ran = true;
             Assert.Single(Directory.GetFiles(Path.Combine(service, "2027"), "*.tmp"));
             if (what == "disk full") throw new IOException("disk full (test)");
-            using var stream = new FileStream(video, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
-            if (what == "grows") { stream.Seek(0, SeekOrigin.End); stream.WriteByte(1); }
-            else if (what == "shrinks") stream.SetLength(2 * 1024 * 1024 + 5);
-            else stream.WriteByte(1);
-            stream.Dispose();
+            // Nobody can open the source for writing now; another file can still take its name (a program that saves by renaming).
+            Assert.Throws<IOException>(() => new FileStream(video, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete).Dispose());
+            string next = church.File("새 판.mp4");
+            File.WriteAllBytes(next, new byte[3 * 1024 * 1024 + (what == "grows" ? 1 : what == "shrinks" ? -5 : 0)]);
+            File.Move(video, church.Path + @"\지난 판.mp4");
+            File.Move(next, video);
             File.SetLastWriteTimeUtc(video, what == "rewritten" ? time.AddMinutes(1) : time); // each is seen without the other
         } };
         string folders = string.Join("|", Directory.GetFileSystemEntries(service, "*", SearchOption.AllDirectories));
@@ -256,6 +257,58 @@ public sealed class ServiceFileAddTests : IDisposable
         Assert.Contains(what == "disk full" ? "disk full" : "changed while it was copied", message);
         Assert.Equal(folders, string.Join("|", Directory.GetFileSystemEntries(service, "*", SearchOption.AllDirectories)));
         Assert.Empty(root.Tools.Backups());
+    }
+
+    // A download or a recording that still runs: all its length may be there already, and not its bytes.
+    [Fact]
+    public void ASourceAnotherProgramIsWritingIsRefused()
+    {
+        string video = church.File("영상.mp4", "half of it");
+        using (var writer = new FileStream(video, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+        {
+            string message = Assert.Throws<McpException>(() => Add(@"2027\영상.mp4", video)).Message;
+            Assert.Empty(Directory.GetDirectories(service));
+            Assert.Contains("open in another program", message);
+            Assert.Contains("has finished", message);
+        }
+        using (new FileStream(video, FileMode.Open, FileAccess.Read, FileShare.Read)) // one that only plays it is no matter
+            Assert.True(File.Exists(Add(@"2027\영상.mp4", video).Path));
+    }
+
+    [Fact]
+    public void AnEmptyFileIsRefused()
+    {
+        string cut = church.File("끊긴 파일.mp4", "");
+        Assert.Contains("is empty", Refused(() => Add(@"2027\x.mp4", cut)));
+    }
+
+    // The user's rule: never overwritten, also when the name is taken while the copy runs.
+    [Fact]
+    public void AFileThatTakesTheNameDuringTheCopyIsKept()
+    {
+        string target = Path.Combine(service, "2027", "x.pptx");
+        var tools = new WebTools(root.Root, root.Jobs) { DuringCopy = () => File.WriteAllText(target, "the operator's") };
+        Assert.Throws<McpException>(() => Add(@"2027\x.pptx", tools: tools));
+        Assert.Equal("the operator's", File.ReadAllText(target));
+        Assert.Equal([target], Directory.GetFileSystemEntries(Path.GetDirectoryName(target)!));
+        Assert.Empty(root.Tools.Backups());
+    }
+
+    // A server that ended in mid-copy left its temp file: named, never deleted. The file of a copy that runs now is none.
+    [Fact]
+    public void ALeftOverTempFileIsNamed()
+    {
+        string left = church.File($@"성탄예배\2027\큰 영상.mp4.{Guid.NewGuid():N}.tmp", "half"), running = church.File($@"성탄예배\2027\둘.mp4.{Guid.NewGuid():N}.tmp", "half");
+        church.File(@"성탄예배\2027\운영자의 메모.tmp", "the operator's");
+        using (new FileStream(running, FileMode.Open, FileAccess.Write, FileShare.None))
+        {
+            string note = Add(@"2027\x.pptx").Note!;
+            Assert.Contains(left, note);
+            Assert.DoesNotContain(running, note);
+            Assert.DoesNotContain("메모", note);
+        }
+        Assert.True(File.Exists(left));
+        Assert.Null(Add(@"2028\x.pptx").Note); // another folder
     }
 
     [Theory]
@@ -370,6 +423,20 @@ public sealed class ServiceFileAddTests : IDisposable
         Assert.Equal("drawn from the score 20261215-093000-1a2b3c", Add(@"2027\악보.pptx", score).Source);
         Assert.Equal("https://example.org/a.pptx", Add(@"2027\받은 곡.pptx", download).Source);
         Assert.Equal(Bytes.Sha(deck), Bytes.Sha(Path.Combine(service, "2027", "받은 곡.pptx")));
+    }
+
+    // Changed after its check and before the copy opened it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADrawnDeckOrADownloadIsCopiedOnlyAsItWasChecked(bool download)
+    {
+        string deck = TestDecks.Sermon(church), from = root.Folder.File($@"Admin\Mcp\{(download ? @"downloads\20261215-093000-4d5e6f\download.pptx" : @"scores\20261215-093000-4d5e6f\곡.pptx")}");
+        File.Copy(deck, from);
+        if (download) root.Folder.File(@"Admin\Mcp\downloads\20261215-093000-4d5e6f\source.json", JsonSerializer.Serialize(new { url = "https://example.org/a.pptx", sha256 = Bytes.Sha(deck) }));
+        else root.Folder.File(@"Admin\Mcp\scores\20261215-093000-4d5e6f\deck.json", JsonSerializer.Serialize(new { fileName = "곡.pptx" }));
+        var tools = new WebTools(root.Root, root.Jobs) { FreeSpace = _ => { File.WriteAllText(from, "another deck"); return long.MaxValue; } };
+        Assert.Contains("changed while it was copied", Refused(() => Add(@"2027\x.pptx", from, tools: tools)));
     }
 
     // A step after the file was written fails: the file and the folders made for it go again.
