@@ -29,7 +29,8 @@ public class ItemSettingsWidthTests
     // BuildLiveView and SetItemSettingsShown(true) leave them.
     private sealed class Columns : IDisposable
     {
-        internal readonly Form Host = new UnseenForm { ClientSize = new Size(1600, 600), StartPosition = FormStartPosition.Manual, Location = new Point(-20000, -20000), ShowInTaskbar = false };
+        internal const int Wide = 1600;
+        internal readonly Form Host = new UnseenForm { ClientSize = new Size(Wide, 600), StartPosition = FormStartPosition.Manual, Location = new Point(-20000, -20000), ShowInTaskbar = false };
         internal readonly SplitContainer Main = new() { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1 }, Panes = new() { Dock = DockStyle.Fill, Panel1Collapsed = true };
         internal readonly Panel Header = new() { Dock = DockStyle.Top, Height = 33 }, Settings = new() { Dock = DockStyle.Left }, SettingsRail = new() { Dock = DockStyle.Left, Width = Rail, Visible = false };
         internal readonly Splitter Edge = (Splitter)Activator.CreateInstance(typeof(FrmMain).GetField("_settingsGrip", Part)!.FieldType)!;
@@ -38,9 +39,11 @@ public class ItemSettingsWidthTests
         internal void Set(string field, object value) => typeof(FrmMain).GetField(field, Part)!.SetValue(_form, value);
         private readonly FrmMain _form = (FrmMain)RuntimeHelpers.GetUninitializedObject(typeof(FrmMain));
 
-        internal Columns()
+        internal Columns(int wide = Wide)
         {
             GC.SuppressFinalize(_form);
+            Host.ClientSize = new Size(wide, 600);
+            if (SystemInformation.MaxWindowTrackSize.Width < wide) throw new DesktopTooSmallException(wide); // (cut when the window is made)
             (Edge.Dock, Edge.Width) = (DockStyle.Left, Grip);
             Header.Controls.Add(new Button { Dock = DockStyle.Right, Width = 200 });
             Panes.Panel2.Controls.Add(Header);
@@ -99,7 +102,7 @@ public class ItemSettingsWidthTests
         public void Dispose() => Host.Dispose();
     }
 
-    [Fact]
+    [DesktopFact]
     public void DraggingTheEdgeSizesThePanelOnRelease() => WithColumns(columns =>
     {
         columns.AssertOrder();
@@ -123,7 +126,7 @@ public class ItemSettingsWidthTests
         columns.AssertOrder();
     });
 
-    [Fact]
+    [DesktopFact]
     public void APressWithoutADragKeepsTheWidthWanted() => WithColumns(columns =>
     {
         columns.Wanted = 5000; // (shown clamped)
@@ -140,7 +143,7 @@ public class ItemSettingsWidthTests
 
     // The Splitter handles the waiting messages between the panel's new width and SplitterMoved: one that sizes the live side
     // (here its height, as a notice that shows) fits the panel to the width wanted before.
-    [Fact]
+    [DesktopFact]
     public void ADragIsKeptWhenTheLiveSideIsSizedAtItsRelease() => WithColumns(columns =>
     {
         columns.Host.Show();
@@ -152,7 +155,7 @@ public class ItemSettingsWidthTests
     });
 
     // (What SaveLiveViewState writes; the save itself would go to the user's own settings here: the harness checks it.)
-    [Fact]
+    [DesktopFact]
     public void TheWidthSavedIsTheOneWantedInDip() => WithColumns(columns =>
     {
         columns.Wanted = 5000; // (shown clamped)
@@ -160,7 +163,7 @@ public class ItemSettingsWidthTests
         Assert.Equal((int)Math.Round(5000 * 96.0 / columns.Dpi), columns.ToSave);
     });
 
-    [Fact]
+    [DesktopFact]
     public void ADoubleClickOnTheEdgeGivesTheDefaultWidth() => WithColumns(columns =>
     {
         columns.Wanted = columns.Least + 150;
@@ -169,7 +172,7 @@ public class ItemSettingsWidthTests
         Assert.Equal((columns.Least, 0), (columns.Settings.Width, columns.Wanted));
     });
 
-    [Fact]
+    [DesktopFact]
     public void ANarrowerWindowTakesTheExtraWidthAndAWiderOneGivesItBack() => WithColumns(columns =>
     {
         int wide = columns.Wanted = columns.Least + 300;
@@ -183,7 +186,7 @@ public class ItemSettingsWidthTests
     });
 
     // The window's MinimumSize only ever goes up until the next start: a wide panel must not raise it.
-    [Fact]
+    [DesktopFact]
     public void AWidePanelDoesNotRaiseTheWindowsLeastWidth() => WithColumns(columns =>
     {
         int Minimum()
@@ -204,7 +207,7 @@ public class ItemSettingsWidthTests
 
     // A part folded away at the start gets its window when it first shows, which can change the docking order. (A window far off
     // the screens, not activated.)
-    [Fact]
+    [DesktopFact]
     public void ThePartsStayInOrderWhenThePanelFirstShows() => WithColumns(columns =>
     {
         void Fold(bool folded)
@@ -313,7 +316,7 @@ public class ItemSettingsWidthTests
         Assert.Equal((columns.Least + 120, columns.Least + 120), (columns.Settings.Width, columns.Wanted));
     }
 
-    [Fact]
+    [DesktopFact]
     public void EscInADragCancelsItAndTheShowStays() => WithShow((columns, _, _, end) =>
     {
         StartDrag(columns);
@@ -325,7 +328,7 @@ public class ItemSettingsWidthTests
         Assert.True(end.ByTheMainWindow);
     });
 
-    [Fact]
+    [DesktopFact]
     public void EscWithNoDragEndsTheShow() => WithShow((columns, _, _, end) =>
     {
         columns.Drag(0);
@@ -333,7 +336,7 @@ public class ItemSettingsWidthTests
         Assert.True(end.ByTheMainWindow);
     });
 
-    [Fact]
+    [DesktopFact]
     public void EscInTheShowWindowCancelsADragToo() => WithShow((columns, show, _, end) =>
     {
         StartDrag(columns);
@@ -347,7 +350,7 @@ public class ItemSettingsWidthTests
     });
 
     // The hook has Esc before any window: a video over the output, a live video, the live deck's slide show in front.
-    [Theory]
+    [DesktopTheory]
     [InlineData("App", true, false, "CloseVideo", true)]
     [InlineData("Other", true, false, "CloseVideo", false)]
     [InlineData("App", false, true, "CloseVideo", true)]
@@ -375,7 +378,7 @@ public class ItemSettingsWidthTests
         Assert.Equal([action], end.Posted.ConvertAll(done => done.ToString()));
     });
 
-    [Fact]
+    [DesktopFact]
     public void ADragThatLosesTheMouseIsNotApplied() => WithColumns(columns =>
     {
         StartDrag(columns);
@@ -385,7 +388,7 @@ public class ItemSettingsWidthTests
     });
 
     // Windows' own messages for the press and the release: the mouse taken and given back in them does not end the drag.
-    [Fact]
+    [DesktopFact]
     public void ARealPressAndReleaseApplyTheDrag() => WithColumns(columns =>
     {
         columns.Host.Show();
@@ -402,7 +405,7 @@ public class ItemSettingsWidthTests
     private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
 
     // A narrower window while the edge is held: the width wanted before stays, not the one shown at the press.
-    [Fact]
+    [DesktopFact]
     public void ACancelledDragKeepsTheWidthWantedInAWindowSizedMeanwhile() => WithColumns(columns =>
     {
         int wide = columns.Wanted = columns.Least + 300;
@@ -414,7 +417,7 @@ public class ItemSettingsWidthTests
     });
 
     // Windows' order: press, release, second press, double click, its release.
-    [Fact]
+    [DesktopFact]
     public void TheReleaseOfADoubleClickKeepsTheDefaultWidth() => WithColumns(columns =>
     {
         columns.Wanted = columns.Least + 150;
@@ -476,7 +479,7 @@ public class ItemSettingsWidthTests
         (router.Front, router.VideoOnScreen, router.LiveVideoPlaying) = (() => Enum.Parse<KeyboardFront>(front), () => video, () => liveVideo);
 
     // The hook takes the key from Windows, so the SplitContainer's own message filter never has it (by: 0: pressed, not moved yet).
-    [Theory]
+    [DesktopTheory]
     [InlineData("App", true, false, "CloseVideo", true, 80)]
     [InlineData("App", true, false, "CloseVideo", true, 0)]
     [InlineData("Other", true, false, "CloseVideo", false, 80)]
@@ -496,7 +499,7 @@ public class ItemSettingsWidthTests
 
     // With no hook the SplitContainer's own filter has the press, whichever window of the app has the keyboard; the repeats
     // come after it (the show window acts on them).
-    [Theory]
+    [DesktopTheory]
     [InlineData(true)]
     [InlineData(false)]
     public void TheRepeatsOfTheEscASplitContainerTookDoNothing(bool inTheShowWindow) => WithShow((columns, show, _, end) =>
@@ -514,7 +517,7 @@ public class ItemSettingsWidthTests
     });
 
     // The mouse held on something else is no drag of a handle: Esc is the show's.
-    [Fact]
+    [DesktopFact]
     public void EscWithTheMouseHeldElsewhereIsTheShows() => WithShow((columns, _, router, end) =>
     {
         SetHook(router, "App", video: true, liveVideo: false);
@@ -539,7 +542,7 @@ public class ItemSettingsWidthTests
         return grip;
     }
 
-    [Theory]
+    [DesktopTheory]
     [InlineData(false)]
     [InlineData(true)]
     public void EscInADragOfTheSlidesRowsGripPutsTheRowsBack(bool byTheHook) => WithShow((columns, _, router, end) =>
@@ -565,7 +568,7 @@ public class ItemSettingsWidthTests
 
     // A change of the rows fits the live list to the picture, or leaves the fit for later while the picture or its column is
     // hidden: both as at the press, also when the rows are at their old number again (moves: past the snap, and back).
-    [Theory]
+    [DesktopTheory]
     [InlineData("", false, -60)]
     [InlineData("", false, -60, 4)]
     [InlineData("picture", false, -60)]
@@ -615,7 +618,7 @@ public class ItemSettingsWidthTests
 
     // The caption tab: WPF in an ElementHost, which has a key before the main window's ProcessCmdKey. Its Esc (hide the caption)
     // is on the console's preview of the key, the main window's own look at the keys around it, as OpenCaptions makes them.
-    [Theory]
+    [DesktopTheory]
     [InlineData(false)]
     [InlineData(true)]
     public void EscInADragOfTheCaptionTabsSplitterStopsBeforeTheTab(bool byTheHook) => WithShow((columns, _, router, end) =>
@@ -680,6 +683,18 @@ public class ItemSettingsWidthTests
     private static void WithColumns(Action<Columns> check) => MonitorPresentationTests.RunOnSta(() =>
     {
         using var columns = new Columns();
-        check(columns);
+        try { check(columns); }
+        // (the monitors went away while the test ran)
+        catch (Exception) when (SystemInformation.MaxWindowTrackSize.Width < Columns.Wide) { throw new DesktopTooSmallException(Columns.Wide); }
+    });
+
+    // Without its monitors (asleep, taken off the bus, a remote session that ended) Windows has a desktop about 1024 wide, and
+    // WinForms makes no window wider than that: the widths of this class say nothing then.
+    [Fact]
+    public void AWindowWiderThanTheDesktopIsNoFailureOfThePanel() => MonitorPresentationTests.RunOnSta(() =>
+    {
+        int desktop = SystemInformation.MaxWindowTrackSize.Width;
+        var told = Assert.Throws<DesktopTooSmallException>(() => new Columns(desktop + 100));
+        Assert.Equal($"the desktop is {desktop} wide; the test needs {desktop + 100}", told.Message);
     });
 }
