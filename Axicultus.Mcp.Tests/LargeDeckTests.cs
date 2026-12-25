@@ -125,7 +125,7 @@ public sealed class LargeDeckTests : IDisposable
         const string reason = "is larger than 64 MB; it is not put into a deck";
         Assert.Contains(reason, Refused([new("insert_picture", 1, Picture: photo)]));
         Assert.Contains(reason, Refused([new("picture_slide", After: 1, Picture: photo)]));
-        Assert.Contains(reason, Assert.Throws<McpException>(() => PictureDeck.Make(root.Folder.File("새.pptx"), [new(photo)], null)).Message);
+        Assert.Contains(reason, Assert.Throws<McpException>(() => PictureDeck.Make(root.Folder.File("새.pptx"), [new(photo)], root.Folder.Path)).Message);
     }
 
     // The temp file beside the deck and, for the first edit in a job, the backup: added up, as both are on one drive here.
