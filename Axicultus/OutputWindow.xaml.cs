@@ -103,9 +103,34 @@ public partial class OutputWindow : Window, IOutputSurface
             bridge.Unload();
             playback.ReportBackendFailure(ex);
         }
+        UpdateClipShown(sceneChanged: false);
     }
 
-    private void MediaChanged(object? sender, MediaPlaybackChangedEventArgs args) => UpdateCameraPanel();
+    private void MediaChanged(object? sender, MediaPlaybackChangedEventArgs args)
+    {
+        UpdateClipShown(sceneChanged: false);
+        UpdateCameraPanel();
+    }
+
+    private bool _clipShown = true;
+
+    // a128: a selected media row is loaded into this window's player for a fast start, and a loaded player draws black. It is
+    // shown from play on, or from the moment its own row goes live. Loading another clip never brings it on the screen.
+    private void UpdateClipShown(bool sceneChanged)
+    {
+        if (_playback?.Current is not { } media) return;
+        string? live = _viewModel?.LiveMediaPath;
+        bool sent = sceneChanged && live is not null && string.Equals(live, media.Source, StringComparison.OrdinalIgnoreCase);
+        // (a sound file has no picture, and the player over the slides has a window of its own)
+        _clipShown = media is { PlayerDisplay: null, MediaType: not "Audio" } && media.State switch
+        {
+            MediaPlaybackState.Playing or MediaPlaybackState.Paused => true,
+            MediaPlaybackState.Stopped => _clipShown || sent,
+            MediaPlaybackState.Empty => false,
+            _ => sent || (live is not null && _clipShown)
+        };
+        Scene.MediaHost.Visibility = OutputCameraImage.Visibility = _clipShown ? Visibility.Visible : Visibility.Hidden;
+    }
 
     private void UpdateCameraPanel()
     {
@@ -202,7 +227,7 @@ public partial class OutputWindow : Window, IOutputSurface
             || !RequiresPreviousLayer(_viewModel.ContentTransitionKind)
             // 영상(MediaElement) 이 송출 중이면 RenderTargetBitmap 이 영상 프레임을 검게 캡처한다(예외가 아니라 검은 비트맵).
             // → 뒤 레이어가 검은 코너로 보이므로 단일 레이어로 강등한다(옛 프레임 없이 Cross 진행).
-            || OutputMediaElement.Source is not null || OutputCameraImage.Source is not null)
+            || (_clipShown && (OutputMediaElement.Source is not null || OutputCameraImage.Source is not null)))
         {
             ClearPreviousLayer();
             return;
@@ -264,6 +289,7 @@ public partial class OutputWindow : Window, IOutputSurface
     // 잡아 항등(이동0·배율1·각0)으로 애니메이션한다 → Fade/Slide/Zoom/Spin/Flip 을 한 경로로 처리.
     private void OnSceneChanged(object? sender, EventArgs e)
     {
+        UpdateClipShown(sceneChanged: true);
         if (_viewModel is null)
         {
             return;
