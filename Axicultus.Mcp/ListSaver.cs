@@ -53,7 +53,7 @@ public static class ListSaver
                 kept.Add((keep, items.Count));
                 items.Add(document.Items[keep]);
             }
-            else items.Add(NewRow(root, jobs, row, i, document.FormatData));
+            else items.Add(NewRow(root, jobs, row, i, ItemMediaOptions.Read(document.FormatData)));
         }
 
         var missing = kept.Select(k => (k.To, Item: items[k.To])).Select(k => (k.To, File: LegacyListReference.Parse(k.Item.ItemId, k.Item.Title).ContentPath))
@@ -77,7 +77,7 @@ public static class ListSaver
         return new(name, items.Count, saved, job, missing.Count > 0 ? missing : null, note);
     }
 
-    private static ServiceListEntry NewRow(DataRoot root, JobStore jobs, ListRowInput row, int index, string? listFormat)
+    private static ServiceListEntry NewRow(DataRoot root, JobStore jobs, ListRowInput row, int index, ItemMediaOptions list)
     {
         string Need(string? value, string field) => string.IsNullOrWhiteSpace(value)
             ? throw new McpException($"Row {index}: a {row.Kind} row needs {field}.") : value;
@@ -91,7 +91,7 @@ public static class ListSaver
                 DataRoot.CheckLocalPath(file);
                 string full = System.IO.Path.GetFullPath(file);
                 // Any working folder's Admin\Mcp, not only this server's: a download in quarantine stays out of every list.
-                if (JobStore.IsUnder(full, jobs.McpFolder) || JobStore.InServerFolder(full))
+                if (JobStore.IsUnder(full, jobs.McpFolder) || JobStore.InServerFolder(full) || LinksIntoServerFolder(full))
                     throw new McpException($"Row {index}: '{file}' is in a server's own folder (Admin\\Mcp: backups, downloads, scores); such a file cannot go into a list.");
                 if (row.Kind == "media" && ExternalFileClassifier.Classify(full, root.Path) != ExternalFileKind.Media)
                     throw new McpException($"Row {index}: '{file}' is not a media file the app plays ({string.Join(" ", SourceFileExtensions.Media(root.Path).Order(StringComparer.Ordinal))}). " +
@@ -105,7 +105,9 @@ public static class ListSaver
                 if (!right) throw new McpException($"Row {index}: '{file}' is not a {(row.Kind == "powerpoint" ? ".ppt or .pptx" : ".txt")} file.");
                 if (!File.Exists(full))
                     throw new McpException($"Row {index}: there is no file '{file}'. The app would say it cannot find the file when the show starts, so the list is not saved.");
-                if (row.Kind == "media") return new("M1", full, "", MediaFormat(row, index, listFormat));
+                if (row.Kind == "media" && new FileInfo(full).Length == 0)
+                    throw new McpException($"Row {index}: '{file}' is empty (0 bytes; a copy or download that was cut off?), so the list is not saved.");
+                if (row.Kind == "media") return new("M1", full, "", MediaFormat(root, row, index, list));
                 return new(row.Kind == "powerpoint" ? "P1" : "T1", full, "", "");
             }
             case "bible":
@@ -132,19 +134,34 @@ public static class ListSaver
         }
     }
 
-    // The given options as the apps write them (52 volume, 54 flags). One field holds every flag, and a row's own 54 replaces
-    // the list's, so the flags not given are the list's own (widescreen).
-    private static string MediaFormat(ListRowInput row, int index, string? listFormat)
+    // Whether a junction or link on the path leads into a server's own folder (a cloud drive's files are no links).
+    private static bool LinksIntoServerFolder(string full)
+    {
+        for (string at = full; System.IO.Path.GetDirectoryName(at) is { } parent; at = parent)
+            if ((File.Exists(at) ? File.ResolveLinkTarget(at, true) : Directory.Exists(at) ? Directory.ResolveLinkTarget(at, true) : null) is { } target
+                && JobStore.InServerFolder(target.FullName + full[at.Length..])) return true;
+        return false;
+    }
+
+    /// <summary>The list's playback flags (1 mute, 2 repeat, 4 widescreen). A list the app saved has them; without them
+    /// Axicultus plays a row widescreen and Axicultuss does not.</summary>
+    internal static int ListFlags(DataRoot root, ItemMediaOptions list) => list.Flags ?? (root.App == DataRoot.Wpf ? 4 : 0);
+
+    // The given options as the apps write them, laid over the list's own volume, balance, flags and monitor: a row with any
+    // option of its own takes none of the list's in Axicultus, and one field holds every flag in both apps. No option: empty,
+    // and the row follows the list.
+    private static string MediaFormat(DataRoot root, ListRowInput row, int index, ItemMediaOptions list)
     {
         if (row.Volume is < 0 or > 100) throw new McpException($"Row {index}: volume is 0 to 100 (got {row.Volume}).");
-        int? flags = null;
+        if (row.Volume is null && row.Repeat is null && row.Mute is null) return "";
+        int? flags = list.Flags;
         if (row.Repeat is not null || row.Mute is not null)
         {
-            int list = ItemMediaOptions.Read(listFormat).Flags ?? 0;
-            int Bit(bool? given, int bit) => given switch { true => bit, false => 0, null => list & bit };
-            flags = (list & ~3) | Bit(row.Mute, 1) | Bit(row.Repeat, 2);
+            int all = ListFlags(root, list);
+            int Bit(bool? given, int bit) => given switch { true => bit, false => 0, null => all & bit };
+            flags = (all & ~3) | Bit(row.Mute, 1) | Bit(row.Repeat, 2);
         }
-        return new ItemMediaOptions(Volume: row.Volume, Flags: flags).ApplyTo("");
+        return new ItemMediaOptions(Volume: row.Volume ?? list.Volume, Balance: list.Balance, Flags: flags, Monitor: list.Monitor).ApplyTo("");
     }
 
     // The fields ServiceListDocument carries at the top of a list file; any other would be lost by saving.

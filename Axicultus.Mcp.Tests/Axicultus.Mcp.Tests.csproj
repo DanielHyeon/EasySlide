@@ -7,8 +7,9 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The list with media rows the server must save; the tests of both apps read it from here (a122). -->
-    <None Update="MediaRows.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The list with media rows the server must save, and what a row's options come out as in each app; the tests of both
+         apps read them from here (a122). -->
+    <None Update="MediaRows.json;MediaRowCases.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />

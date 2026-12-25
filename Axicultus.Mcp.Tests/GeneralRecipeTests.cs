@@ -68,6 +68,33 @@ public sealed class GeneralRecipeTests : IDisposable
         Assert.Equal("own", Lists()["05.새벽예배"]);
     }
 
+    // A text without a settings file is the list's own too; what is missing for a save is in the answer.
+    [Fact]
+    public void AListWithOnlyItsTextHasItsOwnRecipeAndTheAnswerSaysWhatIsMissing()
+    {
+        Recipe("05.새벽예배.md", "# 새벽예배");
+        var own = Answer(_tools.RecipeGet("05.새벽예배"));
+        Assert.Equal("# 새벽예배", own.GetProperty("markdown").GetString());
+        Assert.False(own.TryGetProperty("general", out _));
+        Assert.Contains("05.새벽예배.json", Assert.Single(own.GetProperty("missing").EnumerateArray()).GetString());
+        Assert.Equal("own", Lists()["05.새벽예배"]);
+    }
+
+    // The general text is not the own recipe of a list that has the same name: only a settings file is.
+    [Fact]
+    public void AListNamedAsTheGeneralRecipeHasItsOwnOnlyWithASettingsFile()
+    {
+        List(General, _folder.File("x.txt", "x"));
+        Assert.Equal("general", Lists()[General]);
+        var answer = Answer(_tools.RecipeGet(General));
+        Assert.True(answer.GetProperty("general").GetBoolean());
+        Assert.Contains(General + ".json", Assert.Single(answer.GetProperty("missing").EnumerateArray()).GetString());
+
+        Recipe(General + ".json", """{ "editableFiles": [] }""");
+        Assert.Equal("own", Lists()[General]);
+        Assert.False(Answer(_tools.RecipeGet(General)).TryGetProperty("general", out _));
+    }
+
     [Fact]
     public void ANameThatIsNoListOrAPcWithoutTheGeneralRecipeIsRefused()
     {
@@ -87,13 +114,19 @@ public sealed class GeneralRecipeTests : IDisposable
     [Fact]
     public void ATextRowNamesTheOtherListsThatHoldTheSameFile()
     {
-        string shared = _folder.File("찬송.txt", "x"), own = _folder.File("기도.txt", "x");
+        string shared = _folder.File("찬송 Hymn.txt", "x"), own = _folder.File("기도.txt", "x");
         List("04.송구영신", shared, own);
-        List("04.성탄예배", shared.ToUpperInvariant(), shared);
+        List("04.성탄예배", shared.ToUpperInvariant());
+        List("06.정방향", shared.Replace('\\', '/'));
+        List("07.점", Path.Combine(_folder.Path, "x", "..", "찬송 Hymn.txt"));
+        var answer = Answer(_tools.ServiceListGet("04.송구영신"));
+        Assert.Equal(["04.성탄예배", "06.정방향", "07.점"], answer.GetProperty("rows")[0].GetProperty("alsoIn").EnumerateArray().Select(n => n.GetString()));
+        Assert.False(answer.GetProperty("rows")[1].TryGetProperty("alsoIn", out _));
+        Assert.False(answer.TryGetProperty("notCompared", out _));
+
+        // A list that cannot be read may hold the file too: the answer names it.
         _folder.File(@"Admin\WorshipLists\Json\09.깨진목록.json", "{ broken");
-        var rows = Answer(_tools.ServiceListGet("04.송구영신")).GetProperty("rows");
-        Assert.Equal("04.성탄예배", Assert.Single(rows[0].GetProperty("alsoIn").EnumerateArray()).GetString());
-        Assert.False(rows[1].TryGetProperty("alsoIn", out _));
+        Assert.Equal(["09.깨진목록"], Answer(_tools.ServiceListGet("04.송구영신")).GetProperty("notCompared").EnumerateArray().Select(n => n.GetString()));
     }
 
     // The save still needs the list's own settings file, and says that the operator approves one first.
@@ -104,6 +137,7 @@ public sealed class GeneralRecipeTests : IDisposable
         string list = root.List(new ServiceListEntry("T1", root.Folder.File("a.txt", "x"), "", ""));
         root.Folder.File(@"Admin\Mcp\recipes\일반예배.md", "# 일반예배");
         root.Folder.File(@"Admin\Mcp\recipes\일반예배.json", """{ "editableFiles": [] }""");
+        root.Folder.File(@"Admin\Mcp\recipes\01.주일예배.md", "# its own text gives no permission");
         string sha = Bytes.Sha(list), stamp = root.Reader.ServiceListGet("01.주일예배").Stamp;
         string message = Assert.Throws<McpException>(() => root.Tools.ServiceListSave("01.주일예배", stamp, [new(Keep: 0), new(Keep: 0)])).Message;
         Assert.Contains("no recipe", message);

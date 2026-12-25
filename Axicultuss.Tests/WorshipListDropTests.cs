@@ -388,7 +388,8 @@ public sealed class WorshipListDropTests : IDisposable
 
     // a122: Axicultus.Mcp.Tests\MediaRows.json is the list the service preparation server saves (MediaRowTests there holds
     // it against the server): a text row, a clip without options, the clip with volume 60 and repeat, a sound that is
-    // muted; the list's own flags say widescreen. Axicultus.Tests holds the same file against the WPF app.
+    // muted; the list has a volume, a balance, widescreen and a media monitor of its own. MediaRowCases.json: options over
+    // lists of other settings, and what plays. Axicultus.Tests holds the same files against the WPF app.
     [Fact]
     public void AMediaRowOfTheServerIsTheRowOfADroppedFileAndIsReadWithItsOptions() => MonitorPresentationTests.RunOnSta(() =>
     {
@@ -421,16 +422,32 @@ public sealed class WorshipListDropTests : IDisposable
             // What it plays: the list's header first (as LoadIndexFile), then the row's own format.
             Gf.LoadHeaderData(document.FormatData, Gf.HeaderData, '>');
             Gf.ApplyHeaderData();
-            (string, string, int, int, int, int) Read(int row)
+            // (FrmLaunchShow takes the list's monitor where the row names none)
+            (string, string, int, int, bool, bool, bool, string) Read(string id, string format)
             {
                 var item = new SongSettings();
-                Gf.LoadIndividualData(item, list.Items[row].SubItems[1].Text, list.Items[row].SubItems[2].Text, 1);
+                Gf.LoadIndividualData(item, id, format, 1);
                 Gf.LoadIndividualFormatData(item, item.Format.FormatString);
-                return (item.Type, item.Format.MediaLocation, item.Format.MediaVolume, item.Format.MediaMute, item.Format.MediaRepeat, item.Format.MediaWidescreen);
+                return (item.Type, item.Format.MediaLocation, item.Format.MediaVolume, item.Format.MediaBalance, item.Format.MediaMute == 1, item.Format.MediaRepeat == 1,
+                    item.Format.MediaWidescreen == 1, item.Format.MediaOutputMonitorName is { Length: > 0 } own ? own : Gf.ListFormat.MediaOutputMonitorName);
             }
-            Assert.Equal(("M", clip, 70, 0, 0, 1), Read(1));
-            Assert.Equal(("M", clip, 60, 0, 1, 1), Read(2));
-            Assert.Equal(("M", sound, 70, 1, 0, 1), Read(3));
+            (string, string, int, int, bool, bool, bool, string) Row(int row) => Read(list.Items[row].SubItems[1].Text, list.Items[row].SubItems[2].Text);
+            const string monitor = @"\\.\DISPLAY3";
+            // Without a field 53 of its own the app reads a row's balance as -1, not as the list's (as for any dropped file).
+            Assert.Equal(("M", clip, 70, -1, false, false, true, monitor), Row(1));
+            Assert.Equal(("M", clip, 60, 20, false, true, true, monitor), Row(2));
+            Assert.Equal(("M", sound, 70, 20, true, false, true, monitor), Row(3));
+
+            using var cases = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(Path.Combine(CompactScaleTests.RepoRoot(), "Axicultus.Mcp.Tests", "MediaRowCases.json")));
+            foreach (var c in cases.RootElement.EnumerateArray())
+            {
+                if (c.TryGetProperty("app", out var app) && app.GetString() != "Axicultuss") continue;
+                Gf.LoadHeaderData(c.GetProperty("header").GetString(), Gf.HeaderData, '>');
+                Gf.ApplyHeaderData();
+                int balance = c.GetProperty("format").GetString()!.Contains("53=") ? c.GetProperty("balance").GetInt32() : -1;
+                Assert.Equal(("M", clip, c.GetProperty("volume").GetInt32(), balance, c.GetProperty("mute").GetBoolean(),
+                    c.GetProperty("repeat").GetBoolean(), c.GetProperty("widescreen").GetBoolean(), c.GetProperty("monitor").GetString()), Read("M" + clip, c.GetProperty("format").GetString()));
+            }
         }
         finally
         {

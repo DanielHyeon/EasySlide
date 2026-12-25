@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text;
 using System.Text.Json;
 using Axicultus.Module;
+using Axicultus.Wpf.Media;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 
@@ -11,12 +12,14 @@ namespace Axicultus.Mcp;
 public sealed record ServiceListSummary(string Name, int? Rows, DateTime Modified, string Recipe, string? Error);
 
 /// <summary>One row: Kind is powerpoint, text, bible, song, media, info, word or unknown; Path the file of a file row and
-/// Exists whether it is there; AlsoIn the other lists that hold a text row's file; ItemId as the list stores it (for a Bible row, "B" + the passage selection).</summary>
+/// Exists whether it is there; AlsoIn the other lists that hold a text row's file; Volume, Repeat and Mute a media row's
+/// own options and OtherMedia the names of its other ones that are not as the list's (balance, monitor, widescreen), null where it has none; ItemId as the list stores it (for a Bible row, "B" + the passage selection).</summary>
 public sealed record ServiceListRow(int Index, string Kind, string Title, string ItemId, string Folder, string? Path, bool? Exists, int? SongId, string? Text,
-    IReadOnlyList<string>? AlsoIn);
+    IReadOnlyList<string>? AlsoIn, int? Volume, bool? Repeat, bool? Mute, IReadOnlyList<string>? OtherMedia);
 
-/// <summary>Stamp: give it back unchanged to the saving tool, which refuses when the file changed since.</summary>
-public sealed record ServiceListView(string Name, string Path, string Stamp, IReadOnlyList<ServiceListRow> Rows);
+/// <summary>Stamp: give it back unchanged to the saving tool, which refuses when the file changed since. NotCompared: the
+/// lists that could not be read, so AlsoIn does not know them; null when all were.</summary>
+public sealed record ServiceListView(string Name, string Path, string Stamp, IReadOnlyList<ServiceListRow> Rows, IReadOnlyList<string>? NotCompared);
 
 public sealed record TextFile(string Path, string Encoding, string Text);
 
@@ -91,7 +94,7 @@ public sealed class ReadTools(DataRoot root)
 
     [McpServerTool(Name = "service_lists", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("The service lists (worship orders) in the working folder this server serves (one app's; the server's instructions " +
-                 "name it): name, number of rows, last change, and recipe: own (the list has a recipe of its own) or general (it has none: " +
+                 "name it): name, number of rows, last change, and recipe: own (the list has a recipe file of its own; to save it needs its .json) or general (it has none: " +
                  "recipe_get gives the general one).")]
     public IReadOnlyList<ServiceListSummary> ServiceLists() => Answer(root.ListsFolder, () =>
     {
@@ -108,7 +111,9 @@ public sealed class ReadTools(DataRoot root)
     [McpServerTool(Name = "service_list_get", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("The rows of one service list, by name as service_lists gives it: index, kind (powerpoint, text, bible, song…), title, " +
                  "file path and whether the file exists, or the Bible or song reference; and the list's stamp. alsoIn names the other lists " +
-                 "that hold a text row's file: changing it changes those services too.")]
+                 "that hold a text row's file: changing it changes those services too (only this app's lists are looked at; notCompared names " +
+                 "those that cannot be read). A media row's volume, repeat and mute are its own options, and otherMedia names what else it has " +
+                 "that is not as the list's: a new row in its place would lose them.")]
     public ServiceListView ServiceListGet([Description("The list name, e.g. 01.주일예배.")] string name) => Answer($"The list '{name}'", () =>
     {
         string path = Path.Combine(root.ListsFolder, DataRoot.CheckName(name) + ".json");
@@ -117,7 +122,8 @@ public sealed class ReadTools(DataRoot root)
         string stamp;
         try { (document, stamp) = ReadList(path); }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { throw new McpException($"The list '{name}' cannot be read: {ex.Message}"); }
-        var others = TextFilesOfOtherLists(path);
+        var (others, unread) = TextFilesOfOtherLists(path);
+        var listMedia = ItemMediaOptions.Read(document.FormatData);
         var rows = document.Items.Select((item, i) =>
         {
             var reference = LegacyListReference.Parse(item.ItemId, item.Title);
@@ -130,27 +136,37 @@ public sealed class ReadTools(DataRoot root)
             string? file = string.IsNullOrWhiteSpace(reference.ContentPath) ? null : reference.ContentPath;
             // A row's file on a network path is not looked at (that would open a connection); Exists stays unknown.
             bool? exists = file is null || DataRoot.LocalPathProblem(file) is not null ? null : File.Exists(file);
-            var alsoIn = kind == "text" && file is not null ? others.Where(o => o.Files.Contains(file)).Select(o => o.Name).ToList() : [];
-            return new ServiceListRow(i, kind, item.Title, item.ItemId, item.Folder, file, exists, reference.SongId, item.Text, alsoIn.Count > 0 ? alsoIn : null);
+            var alsoIn = kind == "text" && file is not null ? others.Where(o => o.Files.Contains(Normal(file))).Select(o => o.Name).ToList() : [];
+            var media = kind == "media" ? ItemMediaOptions.Read(item.FormatData) : new();
+            var other = new List<string>();
+            if (media.Balance is int balance && balance != (listMedia.Balance ?? 0)) other.Add("balance");
+            if (media.Monitor.Length > 0 && media.Monitor != listMedia.Monitor) other.Add("monitor");
+            if (media.Flags is int flags && ((flags ^ ListSaver.ListFlags(root, listMedia)) & 4) != 0) other.Add("widescreen");
+            return new ServiceListRow(i, kind, item.Title, item.ItemId, item.Folder, file, exists, reference.SongId, item.Text, alsoIn.Count > 0 ? alsoIn : null,
+                media.Volume, media.Flags is int r ? (r & 2) != 0 : null, media.Flags is int m ? (m & 1) != 0 : null, other.Count > 0 ? other : null);
         }).ToList();
-        return new ServiceListView(name, path, stamp, rows);
+        return new ServiceListView(name, path, stamp, rows, unread.Count > 0 ? unread : null);
     });
 
-    // The files of the text rows of every other list, by list name. A list that cannot be read is left out (service_lists says so).
-    private List<(string Name, HashSet<string> Files)> TextFilesOfOtherLists(string path)
+    // One spelling of a file's path (a list may hold slashes or ".."); a path that is not local is compared as it is written.
+    private static string Normal(string file) => file.Contains('\0') || DataRoot.LocalPathProblem(file) is not null ? file : Path.GetFullPath(file);
+
+    // The files of the text rows of every other list, by list name, and the names of the lists that cannot be read.
+    private (List<(string Name, HashSet<string> Files)> Others, List<string> Unread) TextFilesOfOtherLists(string path)
     {
         var others = new List<(string, HashSet<string>)>();
+        var unread = new List<string>();
         foreach (string other in Directory.EnumerateFiles(root.ListsFolder, "*.json").Order(StringComparer.Ordinal))
         {
             if (Path.GetFileName(other).Equals(Path.GetFileName(path), StringComparison.OrdinalIgnoreCase)) continue;
             try
             {
                 others.Add((Path.GetFileNameWithoutExtension(other), ReadList(other).Document.Items.Select(i => LegacyListReference.Parse(i.ItemId, i.Title))
-                    .Where(r => r.Kind == LegacyListItemKind.TextFile && !string.IsNullOrWhiteSpace(r.ContentPath)).Select(r => r.ContentPath!).ToHashSet(StringComparer.OrdinalIgnoreCase)));
+                    .Where(r => r.Kind == LegacyListItemKind.TextFile && !string.IsNullOrWhiteSpace(r.ContentPath)).Select(r => Normal(r.ContentPath!)).ToHashSet(StringComparer.OrdinalIgnoreCase)));
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { unread.Add(Path.GetFileNameWithoutExtension(other)); }
         }
-        return others;
+        return (others, unread);
     }
 
     private static (ServiceListDocument Document, string Stamp) ReadList(string path)
@@ -161,11 +177,11 @@ public sealed class ReadTools(DataRoot root)
         catch (InvalidDataException ex) { throw new JsonException(ex.Message, ex); }
     }
 
-    // The recipe for a list that has none of its own.
+    // The recipe for a list that has none of its own. A list of this very name has its own only with a settings file.
     private const string GeneralRecipe = "일반예배";
 
     private bool HasOwnRecipe(string name) =>
-        File.Exists(Path.Combine(root.RecipesFolder, name + ".md")) || File.Exists(Path.Combine(root.RecipesFolder, name + ".json"));
+        name != GeneralRecipe && File.Exists(Path.Combine(root.RecipesFolder, name + ".md")) || File.Exists(Path.Combine(root.RecipesFolder, name + ".json"));
 
     [McpServerTool(Name = "recipe_get", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("The recipe of a service list (Admin\\Mcp\\recipes\\<name>.md and .json): which bulletin cell goes to which row, text " +
@@ -176,10 +192,10 @@ public sealed class ReadTools(DataRoot root)
         string basePath = Path.Combine(root.RecipesFolder, DataRoot.CheckName(name));
         string markdownPath = basePath + ".md", settingsPath = basePath + ".json";
         var missing = new[] { markdownPath, settingsPath }.Where(p => !File.Exists(p)).Select(p => $"There is no {p}.").ToList();
-        if (missing.Count == 2)
+        if (!HasOwnRecipe(name))
         {
             string general = Path.Combine(root.RecipesFolder, GeneralRecipe + ".md");
-            if (!File.Exists(Path.Combine(root.ListsFolder, name + ".json")))
+            if (name != GeneralRecipe && !File.Exists(Path.Combine(root.ListsFolder, name + ".json")))
                 throw new McpException($"There is no recipe for '{name}': neither {markdownPath} nor {settingsPath} exists, and there is no list of that name (service_lists gives the names).");
             if (!File.Exists(general))
                 throw new McpException($"There is no recipe for '{name}': neither {markdownPath} nor {settingsPath} exists, nor the general recipe {general}.");

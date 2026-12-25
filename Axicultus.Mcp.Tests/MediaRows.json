@@ -3,7 +3,9 @@
   "systemId": "7bc46510be87",
   "formatData": {
     "mediaVolume": 70,
-    "mediaPlaybackFlags": 4
+    "mediaBalance": 20,
+    "mediaPlaybackFlags": 4,
+    "mediaOutputMonitor": "\\\\.\\DISPLAY3"
   },
   "notes": "",
   "items": [
@@ -25,7 +27,9 @@
       "folder": "",
       "formatData": {
         "mediaVolume": 60,
-        "mediaPlaybackFlags": 6
+        "mediaBalance": 20,
+        "mediaPlaybackFlags": 6,
+        "mediaOutputMonitor": "\\\\.\\DISPLAY3"
       }
     },
     {
@@ -33,7 +37,10 @@
       "title": "{folder}\\영상\\종소리.mp3",
       "folder": "",
       "formatData": {
-        "mediaPlaybackFlags": 5
+        "mediaVolume": 70,
+        "mediaBalance": 20,
+        "mediaPlaybackFlags": 5,
+        "mediaOutputMonitor": "\\\\.\\DISPLAY3"
       }
     }
   ]

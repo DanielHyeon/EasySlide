@@ -20,13 +20,13 @@ public sealed class MediaRowTests : IDisposable
         _clip = _root.Folder.File(@"영상\새해 영상.mp4", "x");
         _sound = _root.Folder.File(@"영상\종소리.mp3", "x");
         _heading = _root.Folder.File(@"송구영신\■찬송.txt", "『찬송』");
-        _list = List("52=70>54=4>");
+        _list = List(@"52=70>53=20>54=4>56=\\.\DISPLAY3>");
         _root.Recipe();
     }
 
     public void Dispose() => _root.Dispose();
 
-    // The header of the list: its field 54 holds the flags a row takes that has none of its own (4: widescreen).
+    // The header of the list: 52 volume, 53 balance, 54 flags (1 mute, 2 repeat, 4 widescreen), 56 monitor.
     private string List(string header)
     {
         string path = _root.Folder.File(@"Admin\WorshipLists\Json\" + Name + ".json");
@@ -35,7 +35,7 @@ public sealed class MediaRowTests : IDisposable
         return path;
     }
 
-    private ListSaveResult Save(string rows) => _root.Tools.ServiceListSave(Name, _root.Reader.ServiceListGet(Name).Stamp,
+    private ListSaveResult Save(string rows, WriteTools? tools = null) => (tools ?? _root.Tools).ServiceListSave(Name, _root.Reader.ServiceListGet(Name).Stamp,
         JsonSerializer.Deserialize<ListRowInput[]>(rows, ReadTools.Json)!);
 
     private static string Media(string path, string options = "") => $$"""{ "kind": "media", "path": {{JsonSerializer.Serialize(path)}}{{options}} }""";
@@ -68,12 +68,46 @@ public sealed class MediaRowTests : IDisposable
     [InlineData("", ", \"repeat\": false", "54=0>")]
     [InlineData("54=7>", ", \"mute\": false", "54=6>")] // the list's own repeat and widescreen stay
     [InlineData("54=7>", ", \"repeat\": false", "54=5>")]
-    [InlineData("54=7>", ", \"volume\": 30", "52=30>")]
-    public void OnlyTheGivenOptionsAreWritten(string header, string options, string format)
+    [InlineData("54=7>", ", \"volume\": 30", "52=30>54=7>")] // a row with one option takes none of the list's in Axicultus
+    [InlineData("50=2>51=C:\\a.mp4>55=2>61=b.jpg>54=4>", ", \"volume\": 30", "52=30>54=4>")] // nothing else of the list
+    public void TheGivenOptionsAreLaidOverTheListsMediaSettings(string header, string options, string format)
     {
         List(header);
         Save($"[{Media(_clip, options)}]");
         Assert.Equal(new ServiceListEntry("M1", _clip, "", format), Row(0));
+    }
+
+    // The same cases are played by the reader of each app (Axicultus.Tests, Axicultuss.Tests); app: the app that is served.
+    [Fact]
+    public void ARowWithOptionsCarriesWhatEachAppPlays()
+    {
+        using var cases = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "MediaRowCases.json")));
+        foreach (var c in cases.RootElement.EnumerateArray())
+            foreach (string app in c.TryGetProperty("app", out var one) ? [one.GetString()!] : new[] { DataRoot.WinForms, DataRoot.Wpf })
+            {
+                List(c.GetProperty("header").GetString()!);
+                string options = c.GetProperty("options").GetRawText().Trim('{', '}', ' ');
+                Save($"[{Media(_clip, options == "" ? "" : ", " + options)}]", new WriteTools(new DataRoot(_root.Path, app: app), _root.Jobs, _root.Refit));
+                Assert.Equal((c.GetProperty("case").GetString(), app, c.GetProperty("format").GetString()), (c.GetProperty("case").GetString(), app, Row(0).FormatData));
+            }
+    }
+
+    // What an old row plays with is in the answer: a new row in its place would not have it.
+    [Fact]
+    public void ServiceListGetGivesTheOptionsOfAMediaRow()
+    {
+        File.Delete(_list);
+        new ServiceListDocument(2, "x", @"52=70>53=20>54=4>56=\\.\DISPLAY3>", "", [
+            new("M1", _clip, "", "52=15>54=7>"), new("M1", _clip, "", ""), new("M1", _clip, "", @"52=15>53=-5>54=0>56=\\.\DISPLAY2>"),
+            new("M1", _clip, "", @"53=20>54=4>56=\\.\DISPLAY3>"), new("T1", _heading, "", "52=15>54=3>")]).SaveNew(_list);
+        var rows = JsonSerializer.SerializeToElement(_root.Reader.ServiceListGet(Name), ReadTools.Json).GetProperty("rows");
+        string Options(int row) => string.Join(" ", new[] { "volume", "repeat", "mute", "otherMedia" }
+            .Where(n => rows[row].TryGetProperty(n, out _)).Select(n => n + "=" + rows[row].GetProperty(n).GetRawText()));
+        Assert.Equal("volume=15 repeat=true mute=true", Options(0));
+        Assert.Equal("", Options(1));
+        Assert.Equal("""volume=15 repeat=false mute=false otherMedia=["balance","monitor","widescreen"]""", Options(2));
+        Assert.Equal("repeat=false mute=false", Options(3)); // as the list's: a new row has them too
+        Assert.Equal("", Options(4));
     }
 
     [Fact]
@@ -103,9 +137,45 @@ public sealed class MediaRowTests : IDisposable
         Assert.Contains(".mp3", text);
         Assert.Contains(".mp4", text);
         Assert.Contains("server's own folder", Refused($"[{Media(_root.Folder.File(@"Admin\Mcp\downloads\0001\받은.mp4", "x"))}]"));
+        Assert.Contains("server's own folder", Refused($"[{Media(_root.Folder.File(@"다른 작업 폴더\Admin\Mcp\backup\받은.mp4", "x"))}]"));
+        Assert.Contains("is empty", Refused($"[{Media(_root.Folder.File(@"영상\끊긴 파일.mp4", ""))}]"));
         Assert.Contains("network", Refused("""[{ "kind": "media", "path": "\\\\server\\share\\a.mp4" }]"""));
         Assert.Contains("needs path", Refused("""[{ "kind": "media" }]"""));
     }
+
+    [Fact]
+    public void AFileReachedThroughALinkIntoAServersFolderIsRefused()
+    {
+        _root.Folder.File(@"Admin\Mcp\downloads\0001\받은.mp4", "x");
+        Junction(Path.Combine(_root.Path, "링크"), Path.Combine(_root.Path, @"Admin\Mcp\downloads"));
+        Assert.Contains("server's own folder", Refused($"[{Media(Path.Combine(_root.Path, @"링크\0001\받은.mp4"))}]"));
+        // A link to another place is the operator's own way to keep files.
+        Junction(Path.Combine(_root.Path, "바로가기"), Path.Combine(_root.Path, "영상"));
+        string through = Path.Combine(_root.Path, @"바로가기\새해 영상.mp4");
+        Save($"[{Media(through)}]");
+        Assert.Equal(through, Row(0).Title);
+    }
+
+    private static void Junction(string link, string to)
+    {
+        var made = System.Diagnostics.Process.RunAndCaptureText(new System.Diagnostics.ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", link, to]) { RedirectStandardOutput = true, RedirectStandardError = true });
+        Assert.True(made.ExitStatus.ExitCode == 0, made.StandardError);
+    }
+
+    [Theory]
+    [InlineData("forward")]
+    [InlineData("dots")]
+    [InlineData("trailing dot")]
+    public void TheTitleIsTheFullPathHoweverThePathIsSpelled(string spelling)
+    {
+        string given = spelling switch { "forward" => _clip.Replace('\\', '/'), "dots" => Path.Combine(_root.Path, @"송구영신\..\영상\새해 영상.mp4"), _ => _clip + "." };
+        Save($"[{Media(given)}]");
+        Assert.Equal(_clip, Row(0).Title);
+    }
+
+    [Fact]
+    public void ARefusalInTheLastRowLeavesTheList() =>
+        Assert.Contains("0 to 100", Refused($"[{Media(_clip)}, {Media(_sound)}, {Media(_clip, ", \"volume\": 101")}]"));
 
     [Fact]
     public void AnOptionThatCannotBeWrittenIsRefused()
