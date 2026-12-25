@@ -2476,28 +2476,75 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>The rows of an info screen that the library saved take its new text, as an edit of the row itself does.</summary>
     internal void RereadInfoScreenRows()
     {
+        if (!RereadTextRows(row => IsInfoScreenFile(row.ContentPath), toOutput: true)) return;
+        RepublishLiveSongForBodyChange();
+        NotifyCommandStates();
+    }
+
+    /// <summary>
+    /// a125: a text file row (and every other row of its file) takes the text the file has now; another program may have
+    /// written it while the list is open. Returns the row as it is now. The audience's screen is not touched here:
+    /// <paramref name="toOutput"/> says that the row on the output is about to be drawn again.
+    /// </summary>
+    internal LiveQueueItem RereadTextRow(LiveQueueItem item, bool toOutput = false)
+    {
+        if (!IsTextFileRow(item)) return item;
+        int index = IndexOfReference(item);
+        RereadTextRows(row => string.Equals(row.ContentPath, item.ContentPath, StringComparison.OrdinalIgnoreCase), toOutput);
+        return index < 0 ? item : Queue[index];
+    }
+
+    private bool RereadTextRows(Func<LiveQueueItem, bool> which, bool toOutput)
+    {
+        string? NewText(LiveQueueItem row) =>
+            IsTextFileRow(row) && which(row) && ReadNoticeFileText(row.ContentPath) is { } text && text != row.Lyrics ? text : null;
         var changed = false;
         // The list keeps only the file's path: nothing is marked to be saved.
-        bool unsaved = WorshipListHasUnsavedChanges, replacing = _replacingQueue;
+        bool unsaved = WorshipListHasUnsavedChanges, replacing = _replacingQueue, preserving = _preserveSourcePreviewSelection;
         _replacingQueue = true;
         try
         {
             for (var i = 0; i < Queue.Count; i++)
             {
                 var row = Queue[i];
-                if (!IsTextFileRow(row) || !IsInfoScreenFile(row.ContentPath) || ReadNoticeFileText(row.ContentPath) is not { } text || text == row.Lyrics) continue;
-                bool selected = ReferenceEquals(SelectedItem, row), onOutput = !_outputFromSourcePreview && OutputItem?.Id == row.Id;
+                if (NewText(row) is not { } text) continue;
+                bool selected = ReferenceEquals(SelectedItem, row), source = ReferenceEquals(_outputFormatSource, row);
+                int page = LyricsPageIndex;
                 var updated = row with { Lyrics = text, LyricsPageIndex = 0 };
+                // (the list control drops its selection when the row is replaced: a preview of something else stays)
+                _preserveSourcePreviewSelection = preserving || _sourcePreviewItem is not null;
                 Queue[i] = updated;
-                if (selected) SelectedItem = updated;
-                if (onOutput) OutputItem = updated;
+                if (source) _outputFormatSource = updated;
+                if (selected)
+                {
+                    SelectedItem = updated;
+                    if (!_preserveSourcePreviewSelection) LyricsPageIndex = Math.Clamp(page, 0, Math.Max(0, LyricsPageCount - 1));
+                }
+                changed = true;
+            }
+
+            // With the output off its panel only shows what would go out.
+            if ((toOutput || _session.Current.State == LiveState.Off) && OutputItem is { } output && NewText(output) is { } sent)
+            {
+                var updated = output with { Lyrics = sent };
+                OutputItem = updated with { LyricsPageIndex = Math.Clamp(output.LyricsPageIndex, 0, Math.Max(0, BuildLyricsPageModel(updated).Count - 1)) };
                 changed = true;
             }
         }
-        finally { _replacingQueue = replacing; WorshipListHasUnsavedChanges = unsaved; }
-        if (!changed) return;
-        RepublishLiveSongForBodyChange();
-        NotifyCommandStates();
+        finally
+        {
+            (_replacingQueue, _preserveSourcePreviewSelection) = (replacing, preserving);
+            WorshipListHasUnsavedChanges = unsaved;
+        }
+
+        return changed;
+    }
+
+    // The text on the output, before a step in it: its pages are counted from the text the step will show.
+    private LiveQueueItem? OutputLyricsItemAsItIsNow()
+    {
+        if (GetOutputLyricsNavigationItem() is { } shown) RereadTextRow(shown, toOutput: true);
+        return GetOutputLyricsNavigationItem();
     }
 
     /// <summary>The versions of the selected passage row, as its reference names them (null: not listed on this PC).</summary>
@@ -4290,7 +4337,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         => (IsTextFileRow(item) ? FileText(item.ContentPath!) : null) ?? item.Lyrics ?? string.Empty;
 
     // Writes the text and returns null, or why it was not written. UTF-8 with its mark and CR LF, as the text editor
-    // FrmMain opens leaves these files: FrmMain reads a file without a mark as UTF-8, so an old Korean code page is not kept.
+    // FrmMain opens leaves these files: an old Korean code page cannot hold every character, so it is not kept.
     private static string? TextFileSaveProblem(string path, string text, string? openedText)
     {
         if (FileText(path) is not { } current) return UiText.Get("MainViewModel", "TextFileNotReadable");
@@ -5011,6 +5058,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (_preserveSourcePreviewSelection) return;
         _sourcePreviewItem = null;
+        if (value is not null && !ReferenceEquals(RereadTextRow(value), value))
+        {
+            LyricsPageIndex = 0; // (the row with its file's new text was selected in its place)
+            return;
+        }
 
         if (_session.Current.State != LiveState.Active)
         {
@@ -5760,6 +5812,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (_session.Current.State != LiveState.Active) return;
         if (GetLiveQueueItem() is not { } item) return;
+        item = RereadTextRow(item, toOutput: true);
 
         // 1) live Output 항목 안에 다음 슬라이드가 남아 있으면 그것부터(끝 슬라이드면 통과해 2)로).
         if (IsPowerPointItem(item) && IsOutputPowerPointSlideNavReady())
@@ -7088,7 +7141,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (GetOutputLyricsNavigationItem() is { } item)
+        if (OutputLyricsItemAsItIsNow() is { } item)
         {
             var (Count, Labels) = BuildLyricsPageModel(item);
             MoveOutputLyricsPage(Math.Min(GetOutputLyricsPageIndex(item) + 1, Count - 1));
@@ -7112,7 +7165,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void MoveOutputLyricsPage(int target)
     {
-        if (GetOutputLyricsNavigationItem() is not { } item)
+        if (OutputLyricsItemAsItIsNow() is not { } item)
         {
             return;
         }
@@ -7781,6 +7834,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        item = RereadTextRow(item);
         // Asked of the row now: the text of a Word document is read below, which puts another row in its place. A media row
         // goes to a player of its own, and the caption tab's row waits in the panel while the output is off.
         bool fromOrder = IsFromOrder(item);
@@ -7897,6 +7951,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return null;
         }
 
+        item = RereadTextRow(item);
         return PrepareOutputFromItem(item, starts, IsFromOrder(item));
     }
 
@@ -7972,6 +8027,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task StartOutputLiveAsync()
     {
+        if (GetOutputLiveStartItem() is { } waiting) RereadTextRow(waiting);
         if (GetOutputLiveStartItem() is not { } item)
         {
             _telemetry.Record(MainCommandIds.LiveGo, succeeded: false, "No output item");
@@ -8117,6 +8173,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         if (RefuseSend(item)) return; // (the preview stays as well)
+        item = RereadTextRow(item);
 
         // 자동 advance 를 끈 채 송출한 뒤(중복 이동 방지), 설정과 무관하게 명시적으로 다음 항목으로 이동.
         var published = item;
@@ -8627,7 +8684,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var target = Queue[targetIndex];
+        var target = RereadTextRow(Queue[targetIndex]);
         await PrepareOutputItemForNavigationAsync(target).ConfigureAwait(true);
         if (show != _showGeneration) return;
         var page = 0;
@@ -8682,7 +8739,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var target = Queue[targetIndex];
+        var target = RereadTextRow(Queue[targetIndex]);
         await PrepareOutputItemForNavigationAsync(target).ConfigureAwait(true);
         if (show != _showGeneration) return;
         if (_session.Current.State == LiveState.Active)
@@ -8848,7 +8905,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         bool? restoreFromOrder = restoreItem is null ? null : IsFromOrder(restoreItem);
         for (var i = index + 1; i < Queue.Count; i++)
         {
-            if (await IsNonRotatingOutputItemAsync(Queue[i]).ConfigureAwait(true))
+            if (await IsNonRotatingOutputItemAsync(RereadTextRow(Queue[i])).ConfigureAwait(true))
             {
                 return Queue[i];
             }
@@ -9281,6 +9338,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         if (RefuseWhileShowCloses() || RefuseDisabledOutput() || RefuseSend(item)) return;
+        item = RereadTextRow(item);
         var display = EnsureLiveOutputDisplay();
         _outputFromOrder = IsFromOrder(item);
         var prepared = PrepareOutputFromSource(item);
@@ -10683,7 +10741,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // 라이브가 아니거나, 라이브 항목이 큐에 없으면(공지 센티넬·고아) 아무것도 하지 않는다(안전).
     private void RepublishLiveSongForBodyChange(bool? chordsShownBefore = null)
     {
-        if (_session.Current.State != LiveState.Active)
+        if (_session.Current.State is not (LiveState.Active or LiveState.Hidden))
         {
             return;
         }
@@ -10701,7 +10759,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var livePageIndex = _session.Current.CurrentLyricsPageIndex;
         if (chordsShownBefore is { } before) livePageIndex = PageAtSameLine(live, livePageIndex, before);
         var projection = ResolveLiveProjection(live with { LyricsPageIndex = livePageIndex });
-        _session.GoLive(projection, monitorName);
+        // Under Black or Clear the new text waits as well: the old one would come back with the picture.
+        if (_session.Current.State == LiveState.Hidden) _session.UpdateHiddenContent(projection, monitorName);
+        else _session.GoLive(projection, monitorName);
     }
 
     // The page of the pages cut now that starts at or holds the first line of a page cut with the chords shown or
@@ -10778,6 +10838,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // (the selected row's content, loaded; done at once when no source preview is shown)
     private Task ShowWorshipSelectionPreviewAsync()
     {
+        if (SelectedItem is { } row) RereadTextRow(row);
         if (_sourcePreviewItem is null) return Task.CompletedTask;
         _sourcePreviewItem = null;
         RefreshLyricsPages(SelectedItem);

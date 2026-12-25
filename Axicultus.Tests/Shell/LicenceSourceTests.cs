@@ -46,7 +46,7 @@ public sealed class LicenceSourceTests
     {
         ["LoadQueue"] = "opens a list; an edit that uses it asks first",
         ["LoadWordTextAsync"] = "reads the text of a row's Word document while the row is sent",
-        ["RereadInfoScreenRows"] = "reads the text of a row's .esi file that the library saved; the list keeps only its path",
+        ["RereadTextRows"] = "reads the text of a row's .txt or .esi file; the list keeps only its path",
         ["SavePendingWorshipListChangesAsync"] = "the program's own save of an edit that was allowed",
         ["SaveWorshipListCoreAsync"] = "the same; the operator's save asks in SaveWorshipListAsync",
         ["WriteWorshipListAsync"] = "the same",

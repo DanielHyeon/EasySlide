@@ -4250,15 +4250,17 @@ public partial class MainViewModelTests
     public void AddTextFileItem_UsesFileNameTitleAndParagraphPages()
     {
         var sut = CreateSut(seedSampleQueue: false);
+        // No such file: a picked row reads its file (a125), and a test must not read a real one.
+        var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "★★★사도신경★★★.txt");
 
         var item = sut.AddTextFileItem(
-            @"D:\예배자료\주일예배\★★★사도신경★★★.txt",
+            file,
             "신앙 고백\n(사도신경)\n\n나는 전능하신\n아버지 하나님,\n천지의 창조주를\n믿습니다.");
 
         item.Should().NotBeNull();
         item!.Title.Should().Be("★★★사도신경★★★.txt");
         item.Kind.Should().Be(LiveItemKinds.Notice, "목록 분류는 기존 텍스트/공지 계열을 유지한다");
-        item.ContentPath.Should().Be(@"D:\예배자료\주일예배\★★★사도신경★★★.txt");
+        item.ContentPath.Should().Be(file);
         sut.LyricsPageCount.Should().Be(2, "외부 .txt는 WinForms T 항목처럼 빈 줄 기준 단락 단위로 선택되어야 한다");
         sut.PreviewLyricsPages.Select(page => page.BodyText).Should().Equal(
             "신앙 고백\n(사도신경)",
