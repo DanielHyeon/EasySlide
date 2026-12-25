@@ -171,13 +171,16 @@ public sealed class RecipeFilesTests
         Assert.Contains("`한컴 말랑말랑 Bold`", christmas);
         Assert.Contains("방송 PC", christmas);
         Assert.Contains("설교는 새로 디자인하지 않는다", christmas);
+        Assert.Contains("한 장도 건너뛰지 않는다", christmas);
+        Assert.Contains("같은 `job`에서 먼저 고친 올해의 글도 PPT에서 사라지고", christmas); // the restore takes the words back too
         Assert.Contains("`신년선포.pptx`는 운영자가 따로 말할 때까지 뺀다", newYear);
         Assert.Contains("`redesignFiles`가 없다", newYear);
         Assert.Contains("`redesignFiles`", File.ReadAllText(Path.Combine(RepoRecipes(), General + ".md")));
         // The refusals are quoted as the server writes them.
         string code = string.Concat(new[] { "DesignTools.cs", "DesignDraft.cs", "JobStore.cs" }.Select(f => File.ReadAllText(Path.Combine(RepoRecipes(), "..", f))));
         string[] quoted = [.. Regex.Matches(christmas, @"^\| `([^`]+)` \|", RegexOptions.Multiline).Select(m => m.Groups[1].Value)];
-        Assert.Equal(14, quoted.Length);
+        Assert.Equal(21, quoted.Length);
+        Assert.Contains("is open in another program", quoted);
         Assert.All(quoted, text => Assert.Contains(text, code));
     }
 

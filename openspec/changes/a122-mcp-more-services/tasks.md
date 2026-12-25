@@ -47,7 +47,7 @@ State (2026-12-25, branch `feat/a122-mcp-redesign`): 4.1-4.3 written, not review
 - The agent makes the redesigned pptx outside the server; `design_draft` compares, draws and keeps it in the job's backup folder, `design_apply` puts the last draft of that deck in its place. The first plan (operations for places, fonts and colours in the server) is not built.
 - Changed or missing sound and video are reported, not refused as the first plan said.
 - `redesignFiles` is empty in `04.성탄예배.json` and absent in `04.송구영신.json`: full paths are the PC's own. Which decks get a new design is still the operator's to say; the recipe lists four candidates.
-- The code was written before its tests; the guards were checked by taking them out afterwards.
+- The first code was written before its tests. The first review (2026-12-25) found words the audience reads that could change unseen, and guards no test held; its fixes were written against failing tests (92 red on f6f96a9b). A second review is open (4.4).
 - `Install.ps1` and `Test-Installer.ps1` were changed for the new key; the installer test was not run.
 
 ## Closing
