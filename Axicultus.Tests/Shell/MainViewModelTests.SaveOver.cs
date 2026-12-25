@@ -238,6 +238,24 @@ public partial class MainViewModelTests
             await app.SaveWorshipListAsync("Advent", _ => { held.Dispose(); return true; });
         File.ReadAllText(ListFile(folder, "Advent")).Should().Be(other);
         app.WorshipListHasUnsavedChanges.Should().BeTrue();
+        app.StatusText.Should().Be(UiText.Format("MainViewModel", "ListChangedMeanwhile", "Advent"));
+    }
+
+    // Two saves of the open list at once: the second finds nothing left to save, and says nothing. (Nobody asked to replace a list.)
+    [Fact]
+    public async Task ASaveThatFindsNothingLeftToSave_LeavesTheStatusAsItIs()
+    {
+        using var folder = TempSettingsFolder.Create();
+        SaveSmallList(folder, "", new ServiceListEntry("D12", "x", "", ""));
+        using var app = ListApp(folder);
+        await app.LoadWorshipListAsync("주일");
+        app.AddTextItem("mine");
+        string status = app.StatusText;
+
+        (await Task.WhenAll(app.SavePendingWorshipListChangesAsync(), app.SavePendingWorshipListChangesAsync())).Should().Equal(true, true);
+
+        app.HasPendingWorshipListSave.Should().BeFalse();
+        app.StatusText.Should().Be(status);
     }
 
     // The open list turns out changed elsewhere while the question is open: its rows go beside it, and Yes replaces nothing. Both are said.
