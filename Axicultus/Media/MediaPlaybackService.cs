@@ -91,6 +91,7 @@ public interface IMediaPlaybackService
 
     void Load(MediaPlaybackRequest request);
     void ApplyItemOptions(MediaPlaybackRequest request);
+    void SetOutputDisplay(string displayId);
     void LoadFromMediaDirectory(string fileName, TimeSpan duration, string mediaType);
     void LoadLiveCamera(TimeSpan duration, bool isWidescreen = true, string? outputDisplayId = null);
     void Play();
@@ -175,6 +176,12 @@ public sealed class MediaPlaybackService : IMediaPlaybackService, IDisposable
             Volume = Clamp(effective.Volume, 0, 100), Balance = Clamp(effective.Balance, -100, 100), IsMuted = effective.IsMuted,
             IsRepeatEnabled = effective.IsRepeatEnabled, IsWidescreen = effective.IsWidescreen, OutputDisplayId = effective.OutputDisplayId
         });
+    }
+
+    // a123: a file with a monitor of its own is loaded with that one; this names the monitor its window is really on.
+    public void SetOutputDisplay(string displayId)
+    {
+        if (HasLoadedMedia && Current is { PlayerDisplay: null, OutputDisplayId: not null }) Update(Current with { OutputDisplayId = displayId });
     }
 
     internal void ReportFilePosition(string source, TimeSpan position, TimeSpan duration)
