@@ -131,6 +131,11 @@ public partial class CaptionConsole : UserControl
         _host.Changed += HostChanged;
         _captions.PropertyChanged += CaptionChanged;
         _captions.StyleSaveFailed += TellStyleNotSaved;
+        if (_captions.StyleNotRead is { } unread)
+        {
+            _host.WriteError("read caption look", unread);
+            Status.Text = CaptionText.Format("CaptionConsole", "StyleNotRead", unread.Message);
+        }
         MakeChips();
         WireKeyScreen();
         WireAtem();

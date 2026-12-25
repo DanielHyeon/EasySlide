@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media;
@@ -129,17 +130,7 @@ public sealed class CaptionSession : ObservableObject, IDisposable
         _live = live;
         _show = show;
         _stylePath = stylePath;
-        try
-        {
-            if (stylePath != null && File.Exists(stylePath) &&
-                SettingsJson.Read<CaptionStyle>(File.ReadAllText(stylePath)) is { } saved)
-                Style = CaptionStyle.Parse(saved.Color, saved.Box, saved.Camera, saved.Obs, saved.Sync, saved.Lines, saved.Score, saved.Display, saved.Preview,
-                    saved.Key, saved.KeyMonitor, saved.KeyColor, saved.KeyMethod, saved.PoolKeyer, saved.PoolFirst, saved.PoolLast, saved.PoolAuto, saved.LookOpen,
-                    saved.BackColor, saved.Clear, saved.Size, saved.ScoreBack);
-        }
-        // (an item that cannot be read is its default; a file that cannot be read at all, or any other failure, starts
-        // with the default look; the file stays as it is until the look changes)
-        catch (Exception error) { System.Diagnostics.Debug.WriteLine($"caption-style.json not read: {error.Message}"); }
+        Style = ReadStyle() ?? Style;
         if (show != null)
         {
             _poll = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(400) };
@@ -147,6 +138,42 @@ public sealed class CaptionSession : ObservableObject, IDisposable
         }
         _previousState = live.Current.State;
         live.Changed += OnLiveChanged;
+    }
+
+    // The kept look; null when there is none. A file that cannot be read now (another program holds it) sets StyleNotRead;
+    // one that is no look is the default look (an item that cannot be read is its default) and stays until the look changes.
+    private CaptionStyle? ReadStyle()
+    {
+        StyleNotRead = null;
+        try
+        {
+            if (_stylePath == null || !File.Exists(_stylePath)) return null;
+            using var reader = new StreamReader(new FileStream(_stylePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            return SettingsJson.Read<CaptionStyle>(reader.ReadToEnd()) is not { } saved ? null
+                : CaptionStyle.Parse(saved.Color, saved.Box, saved.Camera, saved.Obs, saved.Sync, saved.Lines, saved.Score, saved.Display, saved.Preview,
+                    saved.Key, saved.KeyMonitor, saved.KeyColor, saved.KeyMethod, saved.PoolKeyer, saved.PoolFirst, saved.PoolLast, saved.PoolAuto, saved.LookOpen,
+                    saved.BackColor, saved.Clear, saved.Size, saved.ScoreBack);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { StyleNotRead = error; }
+        catch (Exception error) { System.Diagnostics.Debug.WriteLine($"caption-style.json not read: {error.Message}"); }
+        return null;
+    }
+
+    /// <summary>Why the kept look could not be read; null when it was. Nothing is written over it then: each change of the look
+    /// reads it again first, and what was chosen in this run goes over it.</summary>
+    public Exception? StyleNotRead { get; private set; }
+    private readonly HashSet<string> _chosenUnread = []; // the look's items chosen until then
+
+    private CaptionStyle OverKeptStyle(CaptionStyle style)
+    {
+        var (now, next) = (Items(Style), Items(style));
+        _chosenUnread.UnionWith(next.Where(item => !JsonNode.DeepEquals(item.Value, now[item.Key])).Select(item => item.Key));
+        if (ReadStyle() is not { } kept) return style;
+        var items = Items(kept);
+        foreach (string name in _chosenUnread) items[name] = next[name]?.DeepClone();
+        style = items.Deserialize<CaptionStyle>()!;
+        return style.WithKey(style.Key, style.KeyMonitor, style.KeyColor);
+        static JsonObject Items(CaptionStyle look) => JsonSerializer.SerializeToNode(look)!.AsObject();
     }
 
     /// <summary>
@@ -189,13 +216,15 @@ public sealed class CaptionSession : ObservableObject, IDisposable
     }
     private static Brush Frozen(Color color) { var brush = new SolidColorBrush(color); brush.Freeze(); return brush; }
 
-    /// <summary>The look could not be written to its file: it is the look now, and not after a restart.</summary>
+    /// <summary>The look could not be written to its file: it is the look now, and the next change writes it too. Raised once
+    /// until a save works again.</summary>
     public event Action<Exception>? StyleSaveFailed;
 
     public void SetStyle(CaptionStyle style)
     {
         style = (style with { Display = CaptionStyle.ParseDisplay(style.Display) }).WithKey(style.Key, style.KeyMonitor, style.KeyColor);
         if (style == Style) return;
+        if (StyleNotRead != null) style = OverKeptStyle(style);
         bool obsChanged = style.Obs != Style.Obs;
         bool scoreChanged = ScoreLook(style) != ScoreLook(Style);
         Style = style;
@@ -227,17 +256,27 @@ public sealed class CaptionSession : ObservableObject, IDisposable
         string temp = _stylePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
+            if (StyleNotRead != null) throw new IOException(StyleNotRead.Message);
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_stylePath))!);
-            File.WriteAllText(temp, JsonSerializer.Serialize(style));
+            using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(output, style);
+                output.Flush(flushToDisk: true); // (a power cut after the move would leave a file of zeros)
+            }
             File.Move(temp, _stylePath, overwrite: true);
+            _saveFailureTold = false;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             try { File.Delete(temp); }
             catch (Exception left) when (left is IOException or UnauthorizedAccessException) { }
+            if (_saveFailureTold) return;
+            _saveFailureTold = true;
             StyleSaveFailed?.Invoke(error);
         }
     }
+
+    private bool _saveFailureTold;
 
     private bool _imageWithText;
     private string? _imageCaption;

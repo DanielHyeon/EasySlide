@@ -207,6 +207,22 @@ public class SettingsWindowViewModelTests
         reopened.Current.Appearance.InterfaceSize.Should().Be(size);
     }
 
+    // The options are in use though the file could not be written (the status line tells it): the window closes as it does
+    // after a save, and does not leave a Cancel that would undo nothing.
+    [Fact]
+    public void OptionsThatCouldNotBeWritten_AreInUseAndConfirmed()
+    {
+        using var fixture = SettingsFixture.Create();
+        fixture.Settings.Set(AxicultusSettingKeys.JumpToA, 3).Succeeded.Should().BeTrue();
+        var editor = fixture.CreateViewModel();
+        editor.BeginOptionsEdit();
+        editor.InterfaceSize = InterfaceSize.Large;
+        using (new FileStream(Path.Combine(fixture.Root, "settings.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            editor.ConfirmOptions().Should().BeTrue();
+        fixture.Settings.Current.Appearance.InterfaceSize.Should().Be(InterfaceSize.Large);
+        fixture.Theme.AppliedSizes.Last().Should().Be(InterfaceSize.Large);
+    }
+
     [Fact]
     public void InvalidSetting_RevertsPropertyAndReportsIssue()
     {

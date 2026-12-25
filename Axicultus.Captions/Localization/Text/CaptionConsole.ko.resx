@@ -261,4 +261,5 @@
   <data name="NoBox" xml:space="preserve"><value>배경 상자 없음</value></data>
   <data name="NoDestination" xml:space="preserve"><value>내보낼 곳 없음</value></data>
   <data name="StyleSaveFailed" xml:space="preserve"><value>자막 설정 저장 실패 · {0}</value></data>
+  <data name="StyleNotRead" xml:space="preserve"><value>자막 설정을 읽지 못해 기본 설정으로 시작했습니다 · {0}</value></data>
 </root>

@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using Axicultus.Wpf.Captions;
 using Axicultus.Wpf.Settings;
 using Axicultus.Wpf.Shell;
+using Axicultus.Wpf.Tests.Accessibility;
 using FluentAssertions;
 using Xunit;
 
@@ -118,29 +119,45 @@ public sealed class SettingsKeepTests : IDisposable
     {
         var settings = Open();
         settings.Set(AxicultusSettingKeys.MediaMuted, true).Succeeded.Should().BeTrue();
-        string? told = null;
-        settings.SaveFailed += message => told = message;
+        var told = new List<string>();
+        int changed = 0;
+        settings.SaveFailed += told.Add;
+        settings.SettingsChanged += (_, _) => changed++;
         string before = File.ReadAllText(File_);
         using (new FileStream(File_, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
+            var reset = settings.RestoreDefaults();
+            (reset.Succeeded, reset.HoldsForThisRun).Should().Be((false, false), "a reset of all settings that failed is not made");
+            settings.Get(AxicultusSettingKeys.MediaMuted).Should().BeTrue();
             var result = settings.Set(AxicultusSettingKeys.UseSongNumbering, !AxicultusSettingKeys.UseSongNumbering.DefaultValue);
             result.Succeeded.Should().BeFalse();
             result.Issues.Should().NotBeEmpty();
-            settings.SetValues(new Dictionary<string, object> { [AxicultusSettingKeys.MediaMuted.Id] = false }).Succeeded.Should().BeFalse();
+            result.HoldsForThisRun.Should().BeTrue();
+            settings.SetValues(new Dictionary<string, object> { [AxicultusSettingKeys.JumpToA.Id] = 7 }).Succeeded.Should().BeFalse();
             settings.SetShortcutOverride("live.next", "Ctrl+K").Succeeded.Should().BeFalse();
-            settings.RestoreDefaults().Succeeded.Should().BeFalse();
         }
-        told.Should().NotBeNullOrEmpty();
+        told.Should().ContainSingle("once, not at every key typed").Which.Should().NotBeEmpty();
+        changed.Should().Be(3, "each change of the operator holds for this run");
+        settings.Get(AxicultusSettingKeys.JumpToA).Should().Be(7);
         File.ReadAllText(File_).Should().Be(before);
         Directory.GetFiles(_folder).Should().Equal(File_); // (no temporary file is left)
-        settings.Set(AxicultusSettingKeys.UseSongNumbering, !AxicultusSettingKeys.UseSongNumbering.DefaultValue).Succeeded.Should().BeTrue();
-        Open().Get(AxicultusSettingKeys.MediaMuted).Should().BeTrue();
+
+        settings.Set(AxicultusSettingKeys.JumpToB, 8).Succeeded.Should().BeTrue();
+        var again = Open();
+        again.Get(AxicultusSettingKeys.MediaMuted).Should().BeTrue("and is not made later");
+        again.Get(AxicultusSettingKeys.UseSongNumbering).Should().Be(!AxicultusSettingKeys.UseSongNumbering.DefaultValue);
+        (again.Get(AxicultusSettingKeys.JumpToA), again.Get(AxicultusSettingKeys.JumpToB)).Should().Be((7, 8));
+        again.Current.Shortcuts["live.next"].Should().Be("Ctrl+K");
+        using (new FileStream(File_, FileMode.Open, FileAccess.Read, FileShare.Read)) settings.Set(AxicultusSettingKeys.JumpToA, 5);
+        told.Should().HaveCount(2, "a failure after a save that worked is a new one");
     }
 
     [Theory]
     [InlineData("")]
     [InlineData("{ \"general\": { \"language\": \"ko")] // cut in the middle
     [InlineData("\0\0\0\0")]
+    [InlineData("null")]
+    [InlineData("[]")]
     public void AFileThatIsNotSettings_IsKeptBesideAndTold(string broken)
     {
         Directory.CreateDirectory(_folder);
@@ -160,17 +177,82 @@ public sealed class SettingsKeepTests : IDisposable
     [Fact]
     public void AFileHeldAtTheStart_IsNotLostToTheDefaults()
     {
-        Open().Set(AxicultusSettingKeys.CurrentWorshipListName, "Christmas").Succeeded.Should().BeTrue();
+        var (settings, told) = StartWithAHeldFile();
+        SettingsChangedEventArgs? change = null;
+        settings.SettingsChanged += (_, args) => change = args;
+
+        settings.Set(AxicultusSettingKeys.MediaMuted, true).Succeeded.Should().BeTrue("the file can be read now");
+
+        told.Should().ContainSingle();
+        change!.ChangedKeys.Should().Contain([AxicultusSettingKeys.MediaMuted.Id, AxicultusSettingKeys.CurrentWorshipListName.Id, "shortcuts"], "the app shows what the file has");
+        foreach (var service in new[] { settings, Open() })
+        {
+            service.Get(AxicultusSettingKeys.CurrentWorshipListName).Should().Be("Christmas", "nothing in the file gives way to a default");
+            service.Get(AxicultusSettingKeys.JumpToA).Should().Be(7, "what the operator changed in this run wins");
+            service.Get(AxicultusSettingKeys.JumpToB).Should().Be(4);
+            service.Get(AxicultusSettingKeys.MediaMuted).Should().BeTrue();
+            service.Current.Shortcuts["live.next"].Should().Be("Ctrl+K");
+            service.Current.Shortcuts["live.previous"].Should().Be("Ctrl+J");
+        }
+        Directory.GetFiles(_folder, "settings.invalid-*.json").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void AFileHeldAtTheStart_ThenAResetOfAllSettings_KeepsWhatAResetKeeps()
+    {
+        var (settings, _) = StartWithAHeldFile();
+        settings.RestoreDefaults().Succeeded.Should().BeTrue();
+        var again = Open();
+        again.Get(AxicultusSettingKeys.CurrentWorshipListName).Should().Be("Christmas", "a reset leaves it, so the file's stays");
+        again.Get(AxicultusSettingKeys.JumpToB).Should().Be(AxicultusSettingKeys.JumpToB.DefaultValue);
+        again.Current.Shortcuts.Should().NotContainKey("live.previous");
+    }
+
+    // The file has a list name, two folders and a shortcut; it is held at the start and while two settings are changed.
+    private (SettingsService Settings, List<string> Told) StartWithAHeldFile()
+    {
+        var before = Open();
+        before.Set(AxicultusSettingKeys.CurrentWorshipListName, "Christmas").Succeeded.Should().BeTrue();
+        before.Set(AxicultusSettingKeys.JumpToA, 3).Succeeded.Should().BeTrue();
+        before.Set(AxicultusSettingKeys.JumpToB, 4).Succeeded.Should().BeTrue();
+        before.SetShortcutOverride("live.previous", "Ctrl+J").Succeeded.Should().BeTrue();
         string mine = File.ReadAllText(File_);
+        var told = new List<string>();
         SettingsService settings;
         using (new FileStream(File_, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
             settings = Open();
             settings.LoadProblem.Should().NotBeNullOrEmpty();
-            Directory.GetFiles(_folder, "settings.invalid-*.json").Should().BeEmpty();
+            settings.SaveFailed += told.Add;
+            settings.Set(AxicultusSettingKeys.JumpToA, 7).Succeeded.Should().BeFalse();
+            settings.SetShortcutOverride("live.next", "Ctrl+K").Succeeded.Should().BeFalse();
+            settings.Get(AxicultusSettingKeys.JumpToA).Should().Be(7, "the change holds for this run");
         }
-        settings.Set(AxicultusSettingKeys.MediaMuted, true).Succeeded.Should().BeFalse("the defaults must not go over the operator's file");
         File.ReadAllText(File_).Should().Be(mine);
+        return (settings, told);
+    }
+
+    // A synchronizer has the file open for writing and shares it: the text is there to be read.
+    [Fact]
+    public void AFileOpenForWritingElsewhere_IsReadAsItIs()
+    {
+        Open().Set(AxicultusSettingKeys.CurrentWorshipListName, "Christmas").Succeeded.Should().BeTrue();
+        using (new FileStream(File_, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
+        {
+            var settings = Open();
+            settings.LoadProblem.Should().BeNull();
+            settings.Get(AxicultusSettingKeys.CurrentWorshipListName).Should().Be("Christmas");
+        }
+        Directory.GetFiles(_folder).Should().Equal(File_);
+    }
+
+    // Held for a moment only: the start waits for it.
+    [Fact]
+    public void AFileHeldForAMomentAtTheStart_IsRead()
+    {
+        Open().Set(AxicultusSettingKeys.CurrentWorshipListName, "Christmas").Succeeded.Should().BeTrue();
+        var held = new FileStream(File_, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        using var later = new System.Threading.Timer(_ => held.Dispose(), null, 60, System.Threading.Timeout.Infinite);
         Open().Get(AxicultusSettingKeys.CurrentWorshipListName).Should().Be("Christmas");
     }
 
@@ -193,14 +275,79 @@ public sealed class SettingsKeepTests : IDisposable
         using var session = new CaptionSession(new LiveSessionService().ForCaptions(), null, path);
         session.SetStyle(session.Style with { Lines = 2 });
         string before = File.ReadAllText(path);
-        Exception? told = null;
-        session.StyleSaveFailed += error => told = error;
-        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) session.SetStyle(session.Style with { Lines = 1 });
-        told.Should().NotBeNull();
+        var told = new List<Exception>();
+        session.StyleSaveFailed += told.Add;
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            session.SetStyle(session.Style with { Lines = 1 });
+            session.SetStyle(session.Style with { Size = 120 });
+        }
+        told.Should().ContainSingle("once, not at every step of a handle");
         File.ReadAllText(path).Should().Be(before);
         Directory.GetFiles(_folder).Should().Equal(path);
         session.Style.Lines.Should().Be(1, "the look on the screen is the chosen one");
+
+        session.SetStyle(session.Style with { Clear = 50 });
+        using var again = new CaptionSession(new LiveSessionService().ForCaptions(), null, path);
+        (again.Style.Lines, again.Style.Size, again.Style.Clear).Should().Be((1, 120, 50), "the next save writes them all");
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) session.SetStyle(session.Style with { Lines = 3 });
+        told.Should().HaveCount(2);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // the file is let go only after the first change of the look
+    public void ACaptionLookHeldAtTheStart_IsNotLostToTheDefault(bool heldLonger)
+    {
+        Directory.CreateDirectory(_folder);
+        string path = Path.Combine(_folder, "caption-style.json");
+        using (var before = new CaptionSession(new LiveSessionService().ForCaptions(), null, path))
+            before.SetStyle(before.Style with { Lines = 1, Size = 140, Color = "#FFFF00", Obs = false });
+        string mine = File.ReadAllText(path);
+        CaptionSession session;
+        int told = 0;
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            session = new(new LiveSessionService().ForCaptions(), null, path);
+            session.StyleNotRead.Should().NotBeNull("the console tells it");
+            session.StyleSaveFailed += _ => told++;
+            if (heldLonger) session.SetStyle(session.Style with { Lines = 2 });
+        }
+        File.ReadAllText(path).Should().Be(mine);
+        told.Should().Be(heldLonger ? 1 : 0);
+
+        session.SetStyle(session.Style with { LookOpen = true });
+
+        session.StyleNotRead.Should().BeNull();
+        using var again = new CaptionSession(new LiveSessionService().ForCaptions(), null, path);
+        foreach (var style in new[] { session.Style, again.Style })
+            (style.Lines, style.Size, style.Color, style.Obs, style.LookOpen).Should().Be((heldLonger ? 2 : 1, 140, "#FFFF00", false, true));
+        session.Dispose();
+    }
+
+    [Fact]
+    public void ACaptionLookOpenForWritingElsewhere_IsReadAsItIs()
+    {
+        Directory.CreateDirectory(_folder);
+        string path = Path.Combine(_folder, "caption-style.json");
+        using (var before = new CaptionSession(new LiveSessionService().ForCaptions(), null, path)) before.SetStyle(before.Style with { Lines = 1 });
+        using var held = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+        using var session = new CaptionSession(new LiveSessionService().ForCaptions(), null, path);
+        session.Style.Lines.Should().Be(1);
+        session.StyleNotRead.Should().BeNull();
+    }
+
+    // What only the windows' own code shows (the main window is not made here): the two splitters are put back and saved, the
+    // split is the one kept while the picture is hidden, and what could not be read or saved is told.
+    [Theory]
+    [InlineData("Axicultus/MainWindow.LiveView.cs", "SetSourceColumnWidth(SourceShare(_settings) *")]
+    [InlineData("Axicultus/MainWindow.xaml.cs", "SaveSplits(_settings, ClassicSourceColumn.ActualWidth, ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth,")]
+    [InlineData("Axicultus/MainWindow.xaml.cs", "_livePictureRows ?? (OutputTopControlRow.Height, OutputBottomScreenRow.Height));")]
+    [InlineData("Axicultus/App.xaml.cs", "GetRequiredService<ISettingsService>().LoadProblem is { } problem)")]
+    [InlineData("Axicultus.Captions/CaptionConsole.xaml.cs", "_captions.StyleSaveFailed += TellStyleNotSaved;")]
+    [InlineData("Axicultus.Captions/CaptionConsole.xaml.cs", "if (_captions.StyleNotRead is { } unread)")]
+    public void TheWindowsKeepAndTell(string file, string code)
+        => File.ReadAllText(Path.Combine(XamlAccessibilityScanner.FindRepoRoot(), file)).Should().Contain(code);
 
     // OK by Enter while a name is typed: the font boxes are lists one can type in, and the field with the keyboard is inside them.
     [Fact]
