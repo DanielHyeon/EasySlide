@@ -91,7 +91,8 @@ internal static partial class Program
         using var settings = new A124Settings();
         var red = A124Picture(255, 0);
         var blue = A124Picture(0, 255);
-        LiveQueueItem Slide(string id, Media.ImageSource picture) => new(id, id, LiveItemKinds.PowerPoint) { PreviewSource = picture, PreviewFillMode = ImageFillMode.Stretch };
+        var number = 0; // (a step is another slide number: the same one is the slide sent again)
+        LiveQueueItem Slide(string id, Media.ImageSource picture) => new(id, id, LiveItemKinds.PowerPoint) { PreviewSource = picture, PreviewFillMode = ImageFillMode.Stretch, SlideNumber = ++number };
         settings.Set(AxicultusSettingKeys.LyricsMonitorTransitionDurationMs, 250);
         void Transition(string name, int ms)
         {
@@ -160,6 +161,7 @@ internal static partial class Program
                 await Send(Slide("a124-2", red));
                 await Task.Delay(400);
                 await Send(Slide("a124-2", blue));
+                A124(Quiet(), "a step during a fade ends it and cuts");
                 await Task.Delay(300);
                 await Send(Slide("a124-2", red));
             });
@@ -171,23 +173,27 @@ internal static partial class Program
 
             Ctx(with + "Fade: a held key");
             Transition("Fade", 250);
-            const int Steps = 91; // (a step every 33 ms for 3 s; an odd number: from red to blue)
-            var handled = 0;
+            const int Steps = 91; // (a step every 33 ms for 3 s; each slide a little brighter than the one before it, the last one blue)
+            var shades = Enumerable.Range(0, Steps).Select(i => i == Steps - 1 ? blue : A124Picture((byte)(40 + 2 * i), 0, 64, 36)).ToArray();
+            var sent = new List<long>();
             var longest = 0L;
             var held = await WatchScreen(screen, 800, async () =>
             {
                 var watch = Stopwatch.StartNew();
-                while (handled < Steps && watch.ElapsedMilliseconds < 3030)
+                while (sent.Count < Steps && watch.ElapsedMilliseconds < 3030)
                 {
-                    if (watch.ElapsedMilliseconds < handled * 33) { await Task.Delay(1); continue; }
+                    if (watch.ElapsedMilliseconds < sent.Count * 33) { await Task.Delay(1); continue; }
                     var one = Stopwatch.StartNew();
-                    _vm.Session.GoLive(Slide("a124-2", handled++ % 2 == 0 ? blue : red), monitor);
+                    sent.Add(watch.ElapsedMilliseconds);
+                    _vm.Session.GoLive(Slide("a124-2", shades[sent.Count - 1]), monitor);
                     longest = Math.Max(longest, one.ElapsedMilliseconds);
                 }
             });
-            var changes = held.Zip(held.Skip(1)).Count(pair => Middle(pair.First).B > 128 != Middle(pair.Second).B > 128);
-            Log("A124", $"NOTE held key: the longest step kept the UI thread {longest} ms; {held.Count} readings of the screen, which went {changes} times from one colour to the other");
-            A124(handled == Steps, $"{handled} of {Steps} steps handled in 3 s");
+            // How many slides the screen is behind the operator, from the fifth step (the first fade is over) to the last.
+            var behind = held.Where(l => sent.Count > 5 && l.At > sent[4] && l.At < sent[^1]).Select(l => sent.Count(at => at <= l.At) - 1 - (Middle(l).R - 40) / 2.0).Order().ToArray();
+            Log("A124", $"NOTE held key: the longest step kept the UI thread {longest} ms; {behind.Length} readings of the screen, behind by {behind[behind.Length / 2]:0.#} slides (median), {behind[^1]:0.#} at most");
+            A124(sent.Count == Steps, $"{sent.Count} of {Steps} steps handled in 3 s");
+            A124(behind[behind.Length / 2] <= 3, "the screen follows a held key");
             A124(Green(held) < 20 && Middle(held[^1]).B > 235 && Quiet(), $"no background, the last picture stays, no old frame kept {Quiet()}");
             await Send(Slide("a124-2", red));
             await Idle(600);
@@ -218,12 +224,11 @@ internal static partial class Program
     }
 
     // A full picture of one colour at the size of a slide on a full HD screen.
-    private static Media.ImageSource A124Picture(byte r, byte b)
+    private static Media.ImageSource A124Picture(byte r, byte b, int width = 1920, int height = 1080)
     {
-        const int Width = 1920, Height = 1080;
-        var bytes = new byte[Width * Height * 4];
+        var bytes = new byte[width * height * 4];
         for (var i = 0; i < bytes.Length; i += 4) (bytes[i], bytes[i + 2], bytes[i + 3]) = (b, r, 255);
-        var picture = Media.Imaging.BitmapSource.Create(Width, Height, 96, 96, Media.PixelFormats.Bgra32, null, bytes, Width * 4);
+        var picture = Media.Imaging.BitmapSource.Create(width, height, 96, 96, Media.PixelFormats.Bgra32, null, bytes, width * 4);
         picture.Freeze();
         return picture;
     }
