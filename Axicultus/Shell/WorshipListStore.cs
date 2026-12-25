@@ -124,7 +124,9 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
     }
 
     /// <summary>The folder the lists are in (created when missing). Throws IOException when the working folder cannot be reached.</summary>
-    public string ListDirectory()
+    public string ListDirectory() => ListDirectory(_settings?.Current.General.WorkingFolder);
+
+    private string ListDirectory(string? workingFolder)
     {
         if (_settings is null)
         {
@@ -132,7 +134,6 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
             return _directory;
         }
 
-        var workingFolder = _settings.Current.General.WorkingFolder;
         if (string.IsNullOrWhiteSpace(workingFolder)) throw new IOException(UiText.Get("WorshipListStore", "NoWorkingFolder"));
         // As Axicultuss sets its list folder once at start (Gf.Paths.WorshipDir): the .esw import and the move of the
         // profile's lists run once per working folder, not at every save.
@@ -160,10 +161,12 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
         // Read on the caller's thread: the library's folders belong to the UI.
         var folders = rows.Select(item => item.SourceFolderNo).OfType<int>().Distinct()
             .ToDictionary(no => no, no => FolderName?.Invoke(no) ?? "");
+        // The folder this list belongs to: the operator may choose another one before the write begins.
+        var workingFolder = _settings?.Current.General.WorkingFolder;
         // The file work (a working folder on a NAS too) stays off the UI thread.
         return Task.Run(() =>
         {
-            var path = ResolvePath(name);
+            var path = ResolvePath(name, ListDirectory(workingFolder));
             try
             {
                 var existing = File.Exists(path) ? ServiceListDocument.ReadJson(File.ReadAllText(path)) : null;
@@ -333,7 +336,9 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
         }
     }
 
-    private string ResolvePath(string name) => StoreFileNaming.ResolveJsonPath(ListDirectory(), name, UiText.Get("WorshipListStore", "Kind"));
+    private string ResolvePath(string name) => ResolvePath(name, ListDirectory());
+
+    private static string ResolvePath(string name, string directory) => StoreFileNaming.ResolveJsonPath(directory, name, UiText.Get("WorshipListStore", "Kind"));
 
     /// <summary>"name (WPF)", then "name (WPF 2)"...: the first name <paramref name="taken"/> does not hold.</summary>
     internal static string FreeCopyName(string name, Func<string, bool> taken)
