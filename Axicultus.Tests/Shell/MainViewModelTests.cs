@@ -8255,6 +8255,7 @@ public partial class MainViewModelTests
         sut.ActiveSlideTransitionKind.Should().Be(LyricsTransitionKind.WipeUp, "인스펙터 표시도 동기화");
 
         // 다른 경로(설정 직접 변경)도 RefreshActiveAppearance 로 따라간다.
+        settings.Set(AxicultusSettingKeys.LyricsMonitorSlideTransitionName, "Zoom Out"); // the name decides (a124)
         settings.Set(AxicultusSettingKeys.LyricsMonitorSlideTransitionKind, LyricsTransitionKind.ZoomOut);
         sut.ActiveSlideTransitionKind.Should().Be(LyricsTransitionKind.ZoomOut);
     }

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media.Animation;
 using System.Windows.Input;
@@ -78,6 +79,7 @@ public partial class OutputWindow : Window, IOutputSurface
     // The parts of the shared scene (a075) the window animates and plays media in.
     private System.Windows.Controls.Grid ContentArea => Scene.ContentArea;
     private System.Windows.Controls.Image PreviousLayer => Scene.PreviousLayer;
+    private System.Windows.Controls.Decorator FadeLayer => Scene.FadeLayer;
     private System.Windows.Controls.MediaElement OutputMediaElement => Scene.OutputMediaElement;
     private System.Windows.Controls.Image OutputCameraImage => Scene.OutputCameraImage;
     private System.Windows.Shapes.Rectangle OutputCameraBackdrop => Scene.OutputCameraBackdrop;
@@ -95,6 +97,7 @@ public partial class OutputWindow : Window, IOutputSurface
         _mediaBridge = bridge ?? throw new ArgumentNullException(nameof(bridge));
         _playback = playback;
         _playback?.PlaybackChanged += MediaChanged;
+        OutputMediaElement.MediaOpened += (_, _) => LookAtNextFrame();
         var backend = new WpfMediaElementPlaybackBackend(OutputMediaElement, OutputCameraImage, ownership);
         if (playback != null) _fileEvents = new FilePlaybackEvents(OutputMediaElement, backend, playback, standalone: false);
         try { bridge.Attach(backend); }
@@ -105,7 +108,11 @@ public partial class OutputWindow : Window, IOutputSurface
         }
     }
 
-    private void MediaChanged(object? sender, MediaPlaybackChangedEventArgs args) => UpdateCameraPanel();
+    private void MediaChanged(object? sender, MediaPlaybackChangedEventArgs args)
+    {
+        UpdateCameraPanel();
+        LookAtNextFrame();
+    }
 
     private void UpdateCameraPanel()
     {
@@ -193,30 +200,63 @@ public partial class OutputWindow : Window, IOutputSurface
         }
     }
 
-    // 장면이 바뀌기 직전 — 오목 도형 전환(뒤에 옛 콘텐츠가 보여야 하는 전환)일 때만 ContentArea 의 현재(옛) 프레임을
-    // 스냅샷해 PreviousLayer 에 깐다. 그 외 전환은 PreviousLayer 를 비워 둔다(단일 레이어, 무회귀).
-    private void OnSceneChanging(object? sender, EventArgs e)
+    // What the audience saw last is known from the frames: the player can be empty, or loaded, before the scene changes.
+    private bool _mediaWasDrawn;
+    private bool _changeNotDrawn;
+    private bool _looking;
+    private bool _cut;
+
+    private void LookAtNextFrame()
     {
-        if (_viewModel is null
-            || _viewModel.ContentFadeDuration <= TimeSpan.Zero
-            || !RequiresPreviousLayer(_viewModel.ContentTransitionKind)
-            // 영상(MediaElement) 이 송출 중이면 RenderTargetBitmap 이 영상 프레임을 검게 캡처한다(예외가 아니라 검은 비트맵).
-            // → 뒤 레이어가 검은 코너로 보이므로 단일 레이어로 강등한다(옛 프레임 없이 Cross 진행).
-            || OutputMediaElement.Source is not null || OutputCameraImage.Source is not null)
-        {
-            ClearPreviousLayer();
-            return;
-        }
+        if (_looking) return;
+        _looking = true;
+        System.Windows.Media.CompositionTarget.Rendering += FrameDrawn;
+    }
 
-        var snapshot = TrySnapshotContent();
-        if (snapshot is null)
-        {
-            ClearPreviousLayer(); // 스냅샷 자체가 실패(크기 0·예외 등) → 단일 레이어로 강등(옛 프레임 없이 진행).
-            return;
-        }
+    private void FrameDrawn(object? sender, EventArgs e)
+    {
+        System.Windows.Media.CompositionTarget.Rendering -= FrameDrawn;
+        _looking = _changeNotDrawn = false;
+        // HasVideo stays true for a while after the clip was unloaded, and no other frame is looked at.
+        _mediaWasDrawn = OutputMediaElement is { HasVideo: true, Source: not null } || OutputCameraImage.Source is not null;
+    }
 
-        PreviousLayer.Source = snapshot;
-        PreviousLayer.Visibility = Visibility.Visible;
+    private void OnSceneChanging(object? sender, SceneChangingEventArgs e)
+    {
+        KeepOldScreen(e);
+        _changeNotDrawn = true;
+        LookAtNextFrame();
+    }
+
+    // Just before the scene changes. A Fade puts what is on the screen over everything (FadeLayer) and lets it fade out over the
+    // new scene; a concave shape shows the old content behind the new one (PreviousLayer). No other transition needs the old screen.
+    private void KeepOldScreen(SceneChangingEventArgs e)
+    {
+        // Text or a setting that changes during a fade, and a second change before the next frame, leave the fade running.
+        if (FadeLayer.Child is not null && e.IsOnScreen && (!e.IsStep || _changeNotDrawn)) return;
+        if (_changeNotDrawn && _cut && e.IsOnScreen) return;
+
+        // A video or a camera picture cannot be kept: the new content comes in from the background, as before.
+        bool keeps = _viewModel is not null && _viewModel.ContentFadeDuration > TimeSpan.Zero && e.IsOnScreen && !_mediaWasDrawn;
+        bool fade = keeps && _viewModel!.ContentTransitionKind == Settings.LyricsTransitionKind.Fade;
+        // A step during a fade ends it and cuts: under a held key the screen follows the operator.
+        var old = fade && FadeLayer.Child is null ? TryKeepScreen() : null;
+        _cut = fade && old is null;
+        ClearFadeLayer();
+        ClearPreviousLayer();
+        if (old is not null)
+        {
+            FadeLayer.Child = old;
+            FadeLayer.Visibility = Visibility.Visible;
+            var away = new DoubleAnimation(1.0, 0.0, new Duration(_viewModel!.ContentFadeDuration));
+            away.Completed += (_, _) => { if (ReferenceEquals(FadeLayer.Child, old)) ClearFadeLayer(); };
+            FadeLayer.BeginAnimation(OpacityProperty, away);
+        }
+        else if (keeps && RequiresPreviousLayer(_viewModel!.ContentTransitionKind) && TrySnapshotContent() is { } snapshot)
+        {
+            PreviousLayer.Source = snapshot;
+            PreviousLayer.Visibility = Visibility.Visible;
+        }
     }
 
     // 뒤 레이어(옛 프레임)가 필요한 전환 = 끝에 화면 전체를 못 덮는 오목 도형(Cross·BowTie·Heart). 나머지는 불필요.
@@ -229,6 +269,33 @@ public partial class OutputWindow : Window, IOutputSurface
     {
         PreviousLayer.Visibility = Visibility.Collapsed;
         PreviousLayer.Source = null;
+    }
+
+    private void ClearFadeLayer()
+    {
+        FadeLayer.Visibility = Visibility.Collapsed;
+        FadeLayer.Child = null;
+        FadeLayer.BeginAnimation(OpacityProperty, null);
+    }
+
+    // The picture on the screen, opaque: the background and the content, or the black. Without the alerts, the status band and
+    // the caption, which lie over the FadeLayer. The graphics card draws it again; copying the pixels held the app for 60 to 230 ms.
+    private UIElement? TryKeepScreen()
+    {
+        try
+        {
+            var old = new System.Windows.Controls.Grid { Background = System.Windows.Media.Brushes.Black };
+            if (_viewModel!.BlackoutOverlayVisibility == Visibility.Visible) return old;
+            old.Children.Add(new System.Windows.Shapes.Rectangle { Fill = _viewModel.SceneBackgroundBrush });
+            if (_viewModel.BackgroundImageVisibility == Visibility.Visible) old.Children.Add(new System.Windows.Shapes.Rectangle { Fill = _viewModel.BackgroundImageBrush });
+            old.Children.Add(new Controls.StillPicture(PreviousLayer, ContentArea));
+            return old;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"The output's old picture could not be kept for the fade, so it cuts: {ex.Message}");
+            return null;
+        }
     }
 
     // ContentArea 의 현재(옛) 비주얼을 비트맵으로 캡처. 크기 0·예외면 null → 단일 레이어 강등.
@@ -271,7 +338,7 @@ public partial class OutputWindow : Window, IOutputSurface
 
         var (translate, scale, rotate) = EnsureContentTransforms();
         var duration = _viewModel.ContentFadeDuration;
-        if (duration <= TimeSpan.Zero)
+        if (duration <= TimeSpan.Zero || _cut || FadeLayer.Child is not null)
         {
             // 전환 비활성(즉시 컷): 모든 애니메이션을 멈추고 항등/불투명1/클립·뒤 레이어 제거로 보장.
             ContentArea.BeginAnimation(OpacityProperty, null);

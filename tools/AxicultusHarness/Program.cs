@@ -189,6 +189,9 @@ internal static partial class Program
         ["a120set"] = A120Set,
         ["a120kept"] = A120Kept, // (the next run, with -KeepState)
         ["a121"] = A121Phase,
+        ["a124"] = A124Phase,
+        ["a124ppt"] = A124PowerPointPhase,
+        ["a127"] = A127Phase,
         ["editopen"] = EditOpenPhase,
         ["editeddeck"] = EditedDeckPhase,
         ["slidesahead"] = SlidesAheadPhase,
