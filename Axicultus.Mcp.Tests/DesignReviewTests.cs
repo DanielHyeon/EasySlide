@@ -379,7 +379,13 @@ public sealed partial class DesignTests
         ["strikeGone"] = ("[3] text \"맺음\": not struck through any more", d => d.Letters().Strike = A.TextStrikeValues.SingleStrike, d => d.Letters().Strike = null),
         ["capitals"] = ("[3] text \"Amen\": shown in capitals", d => DesignDecks.Run(d.Slide(3), 2).Text!.Text = "Amen", d => d.Letters().Capital = A.TextCapsValues.All), // [W20]
         ["smallCapitals"] = ("[3] text \"Amen\": shown in capitals", d => DesignDecks.Run(d.Slide(3), 2).Text!.Text = "Amen", d => d.Letters().Capital = A.TextCapsValues.Small),
-        ["unhidden"] = ("[3] shape 'TextBox 2': was hidden and is shown now", d => DesignDecks.Shape(d.Slide(3), 2).NonVisualShapeProperties!.NonVisualDrawingProperties!.Hidden = true, d => DesignDecks.Shape(d.Slide(3), 2).NonVisualShapeProperties!.NonVisualDrawingProperties!.Hidden = null),
+        ["overPart"] = ("[3] text \"맺음\": may be covered by '판'", null, d => d.Tree(3).Append(DesignDecks.Panel("""<a:off x="457200" y="457200"/><a:ext cx="1000" cy="1000"/>"""))),
+        ["clearPictureOver"] = ("[2] text \"■ 16-18절", null, d =>
+        {
+            var panel = DesignDecks.Panel();
+            panel.ShapeProperties!.ReplaceChild(new A.BlipFill(new A.Blip(new A.AlphaModulationFixed { Amount = 20_000 }) { Embed = "rIdImg" }, new A.Stretch(new A.FillRectangle())), panel.ShapeProperties.GetFirstChild<A.SolidFill>()!);
+            d.Tree(2).Append(panel);
+        }),
         ["madeVisible"] = ("[3] text \"맺음\": could not be seen in the deck and can be now", d => d.Letters().FontSize = 100, d => d.Letters().FontSize = 4800),
         ["photoCropped"] = ("[2] picture '그림 6': cropped away", null, d => Photo(d).BlipFill!.Blip!.InsertAfterSelf(new A.SourceRectangle { Left = 50_000, Right = 49_999, Top = 0, Bottom = 0 })), // [L03]
         ["photoCroppedDown"] = ("[2] picture '그림 6': cropped away", null, d => Photo(d).BlipFill!.Blip!.InsertAfterSelf(new A.SourceRectangle { Top = 99_000 })),
@@ -459,8 +465,8 @@ public sealed partial class DesignTests
     // The other side of each limit: these change nothing the audience reads or sees.
     private static readonly Dictionary<string, (Action<PresentationDocument>? Before, Action<PresentationDocument> Change)> Harmless = new()
     {
-        ["lessThanHalf"] = (null, d => d.Tree(3).Append(DesignDecks.Panel("""<a:off x="457200" y="457200"/><a:ext cx="8000000" cy="1490000"/>"""))), // [mutation 27]
-        ["twoOverOnePlace"] = (null, d => { for (int i = 0; i < 2; i++) d.Tree(3).Append(DesignDecks.Panel("""<a:off x="457200" y="457200"/><a:ext cx="8000000" cy="1000000"/>""")); }),
+        ["lessThanHalf"] = (null, d => d.Tree(2).Append(DesignDecks.Panel("""<a:off x="0" y="0"/><a:ext cx="100000" cy="29000"/>"""))), // [mutation 27]
+        ["twoOverOnePlace"] = (null, d => { for (int i = 0; i < 2; i++) d.Tree(2).Append(DesignDecks.Panel("""<a:off x="0" y="0"/><a:ext cx="100000" cy="20000"/>""")); }),
         ["unfilledGroup"] = (null, d => d.Tree(3).Append(Group("""<a:off x="0" y="0"/><a:ext cx="12192000" cy="6858000"/>""", "", "<a:noFill/>", "<a:grpFill/>"))),
         ["unfilledTable"] = (null, d => TableOver(d)),
         ["unfilledTableStyle"] = (null, d => TableOver(d, "<a:tableStyleId>{2D5ABB26-0587-4C30-8999-92F81FD0307C}</a:tableStyleId>")),
@@ -473,7 +479,7 @@ public sealed partial class DesignTests
         ["emptyFrontBox"] = (null, d => { var panel = DesignDecks.Panel(); panel.ShapeProperties!.RemoveAllChildren<A.SolidFill>(); panel.ShapeProperties.Append(new A.NoFill()); d.Tree(3).Append(panel); }), // [mutation 26]
         ["clearPicture"] = (null, d =>
         {
-            var panel = DesignDecks.Panel();
+            var panel = DesignDecks.Panel("""<a:off x="0" y="0"/><a:ext cx="100000" cy="60000"/>"""); // (over the picture, beside the words)
             panel.ShapeProperties!.ReplaceChild(new A.BlipFill(new A.Blip(new A.AlphaModulationFixed { Amount = 20_000 }) { Embed = "rIdImg" }, new A.Stretch(new A.FillRectangle())), panel.ShapeProperties.GetFirstChild<A.SolidFill>()!);
             d.Tree(2).Append(panel);
         }), // [mutation 23]

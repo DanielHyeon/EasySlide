@@ -47,10 +47,10 @@ public sealed partial class DesignTools(DataRoot root, JobStore jobs, PowerPoint
                  "redesigned file yourself: copy the deck into a folder of your own (never into the church's folders), change only how it looks there (backgrounds, " +
                  "places, fonts, sizes, colours, panels behind text) and give that file as draft. Taken only for a deck the list's recipe names in redesignFiles, inside its " +
                  "serviceFolder in the folder of this year or the next; a sermon (설교 or 說敎 in the name of the file or of a folder it is in) is always refused. Refused too: a slide more, less or in another place; words that differ by one character " +
-                 "in any text box, table cell or the notes (boxes that hold text stay in the deck's order; empty panels may be added); words turned into a slide number or date field; new or changed words in the layout or master; a block for newer and older PowerPoint (mc:AlternateContent: newer transitions, zooms, equations) added, changed or taken out, a new mc:Ignorable name, or an element this server does not know (leave these exactly as the deck has them; build new shapes without them); another start of a numbered list; a font this PC does not have; a file " +
+                 "in any text box, table cell or the notes (boxes that hold text stay in the deck's order; empty panels may be added); words turned into a slide number or date field; new or changed words in the layout or master; words that were hidden and are shown now, or the other way round (a hidden shape or group they are in, moved in or out of one); a block for newer and older PowerPoint (mc:AlternateContent: newer transitions, zooms, equations) added, changed, moved or taken out, a new mc:Ignorable name, or an element this server does not know added, changed or taken out (leave these exactly as the deck has them; build new shapes without them; a transition is changed in PowerPoint, before design_draft or after design_apply); anything in a chart but its look (fills, lines, letter formats): labels, axes, titles, number formats, data; another start of a numbered list; a font this PC does not have; a file " +
                  "PowerPoint may want to repair, or with macros, OLE objects (also a chart's workbook), or links to files outside; over 2 GB, or too little free space (each of the two files twice, and for one over 64 MB 500 MB to spare); and while a show is on air. The answer: a before and an after picture of " +
-                 "every slide as files (four pairs are shown, before then after; for the others call again with job and slides, without draft: nothing is drawn anew), and MayBeLost for each slide and DeckMayBeLost: animations, transitions, " +
-                 "sound and video, pictures, logos of the master, links, bullets, comments, embedded fonts, slide size, hidden slides that are gone, new, different, off the slide, covered, too small, see-through or set in 3D, a table drawn from right to left. These are the ways this server knows in which words become unseen, not all there are; the pictures are the proof. Not found: words inside pictures, letters in the " +
+                 "every slide as files (four pairs are shown, before then after; for the others call again with job and slides, without draft: nothing is drawn anew), and MayBeLost for each slide and DeckMayBeLost: any filled shape, picture or frame in front of words that is new or changed, how many pictures changed, animations, transitions, " +
+                 "sound and video, pictures, logos of the master, links, bullets, comments, embedded fonts, slide size, hidden slides that are gone, new, different, off the slide, covered, too small, see-through or set in 3D, a table drawn from right to left. The contract: refused is a word or field that differs or that changes between hidden and shown; told, never proven, is what can cover or replace words in the picture; the before and after pictures are the proof of what the audience sees, and the operator approves them. Not found: words inside pictures (the server cannot read them), letters in the " +
                  "colour of what is behind them, text that runs out of its box, alt texts, lines and shapes without words. So show the operator the pictures of EVERY slide and every one of these lines, then ask. A later draft of the same deck in the same job takes the place of the earlier one. " +
                  "Leave job out on the first change of a service preparation; pass the id of the answer to every later change of the same preparation.")]
     public CallToolResult DesignDraftTool(
@@ -81,7 +81,7 @@ public sealed partial class DesignTools(DataRoot root, JobStore jobs, PowerPoint
                 if (originalSha == draftSha) throw new McpException("The draft is the deck itself, byte for byte; there is no new design in it.");
                 var differences = DesignDraft.Compare(old, kept, Installed, jobs.Limits.Edited);
                 RenderTools.Choose(chosen, differences.Slides.Count); // refused before PowerPoint starts
-                var (before, after) = (Pictures(old), Pictures(kept));
+                var (before, after) = (Pictures(old, "deck"), Pictures(kept, "draft"));
                 if (before.Count != differences.Slides.Count || after.Count != before.Count)
                     throw new McpException($"PowerPoint shows {after.Count} slides of the draft and {before.Count} of the deck, but the files hold {differences.Slides.Count}: it left out what it could not read.");
 
@@ -118,7 +118,7 @@ public sealed partial class DesignTools(DataRoot root, JobStore jobs, PowerPoint
         if (JobStore.Copy(checkedCopy, draft) != draftSha) throw new IOException("the draft changed while it was kept.");
         var kept = new Kept(list, file, originalSha, draftSha, DateTime.Now, new(file, id, draft, originalSha, draftSha, slides, differences.Deck, differences.NewFonts,
             "Nothing in the church's folders was changed. Show the operator the before and after pictures of every slide and every line of MayBeLost and DeckMayBeLost; only after they said yes call design_apply with this job. " +
-            "MayBeLost names the ways this server knows in which words become unseen, not all there are; it cannot tell words inside a picture, letters in the colour of what is behind them, or text that runs out of its box. The pictures are the proof, so look at each of them." +
+            "Compared were the words and fields and whether they are hidden; what can cover or replace them in the picture is told in MayBeLost, never proven, and not all there is: the server cannot read words inside a picture, and it cannot tell letters in the colour of what is behind them, or text that runs out of its box. The pictures are the proof, so look at each of them." +
             (differences.NewFonts.Count > 0 ? $" The PC that shows the service needs the new fonts too ({string.Join(", ", differences.NewFonts)}): the operator checks that before the service." : "")));
         // Last: a folder without it is no draft.
         File.WriteAllBytes(Path.Combine(folder, "design.json"), JsonSerializer.SerializeToUtf8Bytes(kept, ReadTools.Json));
@@ -295,13 +295,20 @@ public sealed partial class DesignTools(DataRoot root, JobStore jobs, PowerPoint
         return length;
     }
 
-    private IReadOnlyList<byte[]> Pictures(string deck)
+    private IReadOnlyList<byte[]> Pictures(string deck, string what)
     {
-        if (Draw is not null) return Draw(deck);
-        var (drawn, pngs) = RenderTools.Render(host, deck, null, jobs.Limits);
-        var pictures = pngs.ToList();
-        try { Directory.Delete(drawn.Folder, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-        return pictures;
+        try
+        {
+            if (Draw is not null) return Draw(deck);
+            var (drawn, pngs) = RenderTools.Render(host, deck, null, jobs.Limits);
+            var pictures = pngs.ToList();
+            try { Directory.Delete(drawn.Folder, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            return pictures;
+        }
+        catch (McpException ex) when (ex.InnerException is PowerPointRefusedException { TimedOut: true })
+        {
+            throw new McpException($"The {what} could not be drawn within the time limit: PowerPoint did not finish with it. It may be a file PowerPoint asks a question about or cannot open, or one with very many slides; open it in PowerPoint yourself to see. Nothing was drafted. ({ex.Message})", ex);
+        }
     }
 
     private static IEnumerable<(int Number, string Folder)> Drafts(string jobFolder) => Directory.EnumerateDirectories(jobFolder, "design-*")

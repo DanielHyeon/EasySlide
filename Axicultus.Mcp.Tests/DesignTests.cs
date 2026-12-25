@@ -452,10 +452,10 @@ public sealed partial class DesignTests : IDisposable
     {
         { "transition", 1, "transition (and its timing): gone" }, { "transitionOther", 1, "transition (and its timing): different" }, { "transitionNew", 2, "transition (and its timing): new" },
         { "animation", 1, "animation: gone" }, { "animationTarget", 1, "animation: it moves a shape that is not on the slide any more" }, { "media", 2, "sound or video: gone" },
-        { "picture", 2, "picture '그림 6': gone" }, { "logoHidden", 2, "picture '로고' of the layout or master (a logo?): not shown any more" }, { "logoHiddenByLayout", 2, "picture '로고' of the layout or master (a logo?): not shown any more" }, { "layoutText", 2, "text \"산소망 예배\" of the layout or master: not shown any more" },
+        { "picture", 2, "picture '그림 6': gone" }, { "logoHidden", 2, "picture '로고' of the layout or master (a logo?): not shown any more" }, { "logoHiddenByLayout", 2, "picture '로고' of the layout or master (a logo?): not shown any more" }, { "layoutTextOff", 2, "text \"산소망 예배\" of the layout or master: not shown any more" },
         { "logoGone", 3, "picture '로고' of the layout or master (a logo?): not shown any more" }, { "logoCovered", 2, "picture '로고' of the layout or master (a logo?): may be covered" },
         { "pictureCovered", 2, "picture '그림 6': may be covered" }, { "textCovered", 3, "text \"맺음\": may be covered" }, { "outside", 3, "text \"맺음\": reaches outside the slide" },
-        { "shapeHidden", 1, "shape 'TextBox 4': hidden" }, { "link", 1, "link to https://example.org/: gone" }, { "linkOther", 1, "link to https://example.org/: gone" }, { "bullet", 1, "bullet or number '▶': gone" },
+        { "pictureHidden", 2, "picture '그림 6': hidden" }, { "link", 1, "link to https://example.org/: gone" }, { "linkOther", 1, "link to https://example.org/: gone" }, { "bullet", 1, "bullet or number '▶': gone" },
         { "comments", 1, "review comments: gone" }, { "slideHidden", 3, "the slide is hidden now" }, { "slideShown", 3, "the slide was hidden and is shown now" },
         { "size", 0, "slide size: 12192000 x 6858000 before, 9144000 x 6858000 now" }, { "embeddedFont", 0, "embedded font '다음_SemiBold': gone" }, { "sections", 0, "sections: gone" }, { "customShows", 0, "custom shows: gone" }, { "showSettings", 0, "slide show settings" }
     };
@@ -509,13 +509,13 @@ public sealed partial class DesignTests : IDisposable
                 case "picture": second.Slide!.Descendants<P.Picture>().Single().Remove(); break;
                 case "logoHidden": second.Slide!.ShowMasterShapes = false; break;
                 case "logoHiddenByLayout": layout.SlideLayout!.ShowMasterShapes = false; break;
-                case "layoutText": layout.SlideLayout!.Descendants<P.Shape>().Single().Remove(); break;
+                case "layoutTextOff": second.Slide!.ShowMasterShapes = false; break;
                 case "logoGone": layout.SlideMasterPart!.SlideMaster!.Descendants<P.Picture>().Single().Remove(); break;
                 case "logoCovered": second.Slide!.CommonSlideData!.ShapeTree!.Append(DesignDecks.Panel("""<a:off x="9000000" y="5000000"/><a:ext cx="3192000" cy="1858000"/>""")); break;
                 case "pictureCovered": second.Slide!.CommonSlideData!.ShapeTree!.Append(DesignDecks.Panel("""<a:off x="0" y="0"/><a:ext cx="100000" cy="60000"/>""")); break;
                 case "textCovered": last.Slide!.CommonSlideData!.ShapeTree!.Append(DesignDecks.Panel()); break;
                 case "outside": DesignDecks.Shape(last, 2).ShapeProperties!.Transform2D!.Offset!.X = 9_000_000; break;
-                case "shapeHidden": DesignDecks.Shape(first, 4).NonVisualShapeProperties!.NonVisualDrawingProperties!.Hidden = true; break;
+                case "pictureHidden": second.Slide!.Descendants<P.Picture>().Single().NonVisualPictureProperties!.NonVisualDrawingProperties!.Hidden = true; break;
                 case "link": first.Slide!.Descendants<A.HyperlinkOnClick>().Single().Remove(); break;
                 case "linkOther":
                     first.AddHyperlinkRelationship(new Uri("https://example.com/"), true, "rIdOther");
@@ -740,13 +740,14 @@ public partial class DesignPowerPointTests
         root.Jobs.Now = () => new(2026, 12, 20, 9, 0, 0); // (the deck is in the folder of 2026)
         using var own = new TempFolder();
         string service = Directory.CreateDirectory(Path.Combine(root.Path, "예배", "성탄예배")).FullName, deck = root.Folder.File(@"예배\성탄예배\2026\1부.pptx");
-        byte[] original = DesignDecks.Church(deck);
+        DesignDecks.Church(deck);
+        byte[] original = DesignDecks.Edit(File.ReadAllBytes(deck), d => d.PackageProperties.Title = Guid.NewGuid().ToString()); // (this run's deck and no other's)
+        File.WriteAllBytes(deck, original);
         root.Folder.File(@"Admin\Mcp\recipes\04.성탄예배.json", JsonSerializer.Serialize(new { redesignFiles = new[] { deck }, serviceFolder = service }));
         string source = own.File("새 디자인.pptx");
         File.WriteAllBytes(source, DesignDecks.Redesigned(original));
         var host = new PowerPointHost(() => false, privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());
         var tools = new DesignTools(root.Root, root.Jobs, host);
-        var there = Directory.GetDirectories(Directory.CreateDirectory(RenderTools.RenderRoot).FullName, "design-*"); // (a killed server leaves its own for a day)
         try
         {
             var answer = tools.DesignDraftTool("04.성탄예배", deck, source);
@@ -762,7 +763,12 @@ public partial class DesignPowerPointTests
                 return $"{pixel[2]:X2}{pixel[1]:X2}{pixel[0]:X2}";
             }
             Assert.Equal(("FFFFFF", "203864"), (Corner(draft.Slides[2].Before), Corner(draft.Slides[2].After)));
-            Assert.Empty(Directory.GetDirectories(RenderTools.RenderRoot, "design-*").Except(there));
+            // Of this call nothing is left; other test processes make their own folders there at the same time.
+            Assert.DoesNotContain(Directory.GetDirectories(RenderTools.RenderRoot, "design-*"), folder =>
+            {
+                try { return File.ReadAllBytes(Path.Combine(folder, "before.pptx")).SequenceEqual(original); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+            });
             Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)));
             Assert.Equal(3, PptxPicturePowerPointTests.Ask(File.ReadAllBytes(draft.Draft)).SlideCount);
             tools.DesignApply("04.성탄예배", deck, draft.Job, true);

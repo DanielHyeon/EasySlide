@@ -191,7 +191,7 @@ public sealed partial class DesignTests
             Assert.Contains(Rule, message);
         }
         Assert.Empty(Told(from, DesignDecks.Redesigned(from)));
-        Assert.Empty(Told(from, marked)); // (gone: nobody saw it)
+        Assert.Contains("was taken out", Refusal(from, marked)); // gone
     }
 
     // --- the ids PowerPoint gives the columns and rows of a table when it saves (a122, measured: only these two) ---

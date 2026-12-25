@@ -6,7 +6,11 @@ using Axicultus.Module;
 namespace Axicultus.Mcp;
 
 /// <summary>Thrown when PowerPoint cannot or must not be used now; the whole call is refused and no file of the user's changes.</summary>
-public class PowerPointRefusedException(string message) : Exception(message);
+public class PowerPointRefusedException(string message, bool timedOut = false) : Exception(message)
+{
+    /// <summary>PowerPoint was asked and did not answer in time: the file may be one it does not open.</summary>
+    public bool TimedOut => timedOut;
+}
 
 /// <summary>PowerPoint failed (an error, not a rule): before the private desktop's PowerPoint exists, the server falls back
 /// to the normal desktop.</summary>
@@ -184,7 +188,7 @@ public sealed partial class PowerPointHost
         }) { IsBackground = true, Name = "Axicultus.Mcp PowerPoint" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        if (!call.Answered.Wait(limit)) throw new PowerPointRefusedException(TimedOut(call, before));
+        if (!call.Answered.Wait(limit)) throw new PowerPointRefusedException(TimedOut(call, before), timedOut: true);
         LastStarted = call.Started;
         if (failure is null) return result;
         if (failure.SourceException is PowerPointRefusedException or ModelContextProtocol.McpException or OutOfMemoryException) failure.Throw();

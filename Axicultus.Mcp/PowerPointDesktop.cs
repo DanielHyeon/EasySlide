@@ -87,7 +87,7 @@ public sealed partial class PowerPointHost
         string way = $"PowerPoint on the normal desktop, because {why}";
         Console.Error.WriteLine($"Axicultus.Mcp: {way}");
         try { return (Run((app, session) => Execute((object)app, session, job)), way); }
-        catch (PowerPointRefusedException ex) { throw new PowerPointRefusedException($"{ex.Message} ({way}.)"); }
+        catch (PowerPointRefusedException ex) { throw new PowerPointRefusedException($"{ex.Message} ({way}.)", ex.TimedOut); }
     }
 
     /// <summary>The job's work, the same in the helper and in the server. Paths go through GetFullPath: PowerPoint opens a path
@@ -150,7 +150,7 @@ public sealed partial class PowerPointHost
                 if (!writing.Wait(limit))
                 {
                     cleaned = true;
-                    throw new PowerPointRefusedException(TimedOutOnDesktop(helper, desktop, before, log));
+                    throw new PowerPointRefusedException(TimedOutOnDesktop(helper, desktop, before, log), timedOut: true);
                 }
             }
             catch (AggregateException ex) when (ex.InnerException is IOException io) { notTaken = $"the PowerPoint helper did not take the request ({io.Message})"; }
@@ -166,7 +166,7 @@ public sealed partial class PowerPointHost
                 if (left <= TimeSpan.Zero || !lines.TryTake(out string? line, left))
                 {
                     cleaned = true;
-                    if (!lines.IsCompleted) throw new PowerPointRefusedException(TimedOutOnDesktop(helper, desktop, before, log));
+                    if (!lines.IsCompleted) throw new PowerPointRefusedException(TimedOutOnDesktop(helper, desktop, before, log), timedOut: true);
                     helper.WaitForExit(TimeSpan.FromSeconds(10));
                     string ended = $"the PowerPoint helper ended without an answer (exit code {(helper.HasExited ? helper.ExitCode : "?")})";
                     if (powerPoint is null)
