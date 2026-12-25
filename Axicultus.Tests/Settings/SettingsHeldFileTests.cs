@@ -261,6 +261,78 @@ public sealed class SettingsHeldFileTests : IDisposable
         Kept("caption-style").Should().BeEmpty();
     }
 
+    // The audience sees the caption: the look of a file read late waits until it is hidden.
+    [Fact]
+    public void ACaptionLookReadLate_LeavesTheVisibleCaptionAsItIs()
+    {
+        Directory.CreateDirectory(_folder);
+        using (var first = OpenLook()) first.SetStyle(first.Style with { Size = 140, Lines = 1, Obs = false });
+        CaptionSession session;
+        using (Hold(Look)) session = OpenLook();
+        var before = session.Style;
+        session.Publish("on air");
+        session.Visible.Should().BeTrue();
+
+        session.SetStyle(session.Style with { LookOpen = !before.LookOpen });
+        session.SetStyle(session.Style with { Lines = 2 });
+
+        session.Style.Should().Be(before with { LookOpen = !before.LookOpen, Lines = 2 }, "only what the operator changed");
+        var file = OpenLook();
+        (file.Style.Size, file.Style.Lines, file.Style.Obs, file.Style.LookOpen).Should().Be((140, 2, false, !before.LookOpen));
+        file.Dispose();
+
+        session.SetVisible(false);
+        (session.Style.Size, session.Style.Lines, session.Style.Obs, session.Style.LookOpen).Should().Be((140, 2, false, !before.LookOpen));
+        session.SetVisible(true);
+        session.SetStyle(session.Style with { Size = 130 });
+        session.Style.Size.Should().Be(130);
+        session.Dispose();
+        using var again = OpenLook();
+        again.Style.Should().Be(session.Style);
+    }
+
+    // The caption goes with the end of the show: the look comes in then too.
+    [Fact]
+    public void ACaptionLookReadLate_ComesInWhenTheShowsEndHidesTheCaption()
+    {
+        Directory.CreateDirectory(_folder);
+        using (var first = OpenLook()) first.SetStyle(first.Style with { Size = 140 });
+        var live = new LiveSessionService();
+        live.GoLive(new LiveQueueItem("t", "row", LiveItemKinds.Song), "");
+        CaptionSession session;
+        using (Hold(Look)) session = new CaptionSession(live.ForCaptions(), null, Look);
+        session.Publish("on air");
+        session.SetStyle(session.Style with { LookOpen = !session.Style.LookOpen });
+        session.Style.Size.Should().NotBe(140);
+
+        live.Stop();
+
+        session.Visible.Should().BeFalse();
+        session.Style.Size.Should().Be(140);
+        session.Dispose();
+    }
+
+    // A program that writes the file can leave a name twice for a moment, as it can leave half of it.
+    [Fact]
+    public void AFileWithANameTwiceForAMoment_IsReadAgain()
+    {
+        Directory.CreateDirectory(_folder);
+        File.WriteAllText(File_, "{}");
+        int reads = 0;
+        SettingsJson.ReadFile(File_, 3, _ => ++reads == 1 ? throw new ArgumentException("twice") : "read").Should().Be("read");
+        reads.Should().Be(2);
+    }
+
+    [Fact]
+    public void AFileThatIsReadAtLast_IsNoNewProblem()
+    {
+        var settings = StartHeld();
+        var told = new List<string>();
+        settings.LoadProblemFound += told.Add;
+        settings.Set(AxicultusSettingKeys.MediaMuted, true).Succeeded.Should().BeTrue();
+        told.Should().BeEmpty();
+    }
+
     [Fact]
     public void ACaptionLookHeldForAMoment_IsRead()
     {

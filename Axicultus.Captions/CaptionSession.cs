@@ -177,16 +177,30 @@ public sealed class CaptionSession : ObservableObject, IDisposable
     public Exception? StyleNotRead { get; private set; }
     private readonly HashSet<string> _chosenUnread = []; // the look's items chosen until then
 
-    private CaptionStyle OverKeptStyle(CaptionStyle style)
+    // The file's look with this run's choices, read while a caption is visible: it is in the file, and in use once the caption is hidden.
+    private CaptionStyle? _lateStyle;
+
+    // The look for the file; style becomes the one to use now.
+    private CaptionStyle OverKeptStyle(ref CaptionStyle style)
     {
         var (now, next) = (Items(Style), Items(style));
         _chosenUnread.UnionWith(next.Where(item => !JsonNode.DeepEquals(item.Value, now[item.Key])).Select(item => item.Key));
-        if (ReadStyle(tries: 1) is not { } kept) return style;
+        if ((_lateStyle ?? ReadStyle(tries: 1)) is not { } kept) return style;
         var items = Items(kept);
         foreach (string name in _chosenUnread) items[name] = next[name]?.DeepClone();
-        style = items.Deserialize<CaptionStyle>()!;
-        return style.WithKey(style.Key, style.KeyMonitor, style.KeyColor);
+        kept = items.Deserialize<CaptionStyle>()!;
+        kept = kept.WithKey(kept.Key, kept.KeyMonitor, kept.KeyColor);
+        _lateStyle = Visible ? kept : null;
+        if (!Visible) style = kept;
+        return kept;
         static JsonObject Items(CaptionStyle look) => JsonSerializer.SerializeToNode(look)!.AsObject();
+    }
+
+    private void UseLateStyle()
+    {
+        if (_lateStyle is not { } late || Visible) return;
+        _lateStyle = null;
+        SetStyle(late);
     }
 
     /// <summary>
@@ -237,7 +251,7 @@ public sealed class CaptionSession : ObservableObject, IDisposable
     {
         style = (style with { Display = CaptionStyle.ParseDisplay(style.Display) }).WithKey(style.Key, style.KeyMonitor, style.KeyColor);
         if (style == Style) return;
-        if (StyleNotRead != null || _styleMissing) style = OverKeptStyle(style);
+        var forTheFile = StyleNotRead != null || _styleMissing || _lateStyle != null ? OverKeptStyle(ref style) : style;
         bool obsChanged = style.Obs != Style.Obs;
         bool scoreChanged = ScoreLook(style) != ScoreLook(Style);
         Style = style;
@@ -257,7 +271,7 @@ public sealed class CaptionSession : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CaptionClear));
         OnPropertyChanged(nameof(Display));
         OnPropertyChanged(nameof(HasAudienceText));
-        SaveStyle(style);
+        SaveStyle(forTheFile);
         Emit();
         if (obsChanged) PublishedChanged?.Invoke(Published); // the OBS page shows or drops the current caption
     }
@@ -560,6 +574,7 @@ public sealed class CaptionSession : ObservableObject, IDisposable
         if (visible && !MayShow()) return;
         _visible = visible;
         Emit();
+        UseLateStyle();
     }
 
     // ICaptionLiveSource.Changed may come from another thread: the session changes and tells it on its own thread, at
@@ -605,6 +620,7 @@ public sealed class CaptionSession : ObservableObject, IDisposable
             else if (trackedDeck && !Mirroring) _text = "";
         }
         Emit();
+        UseLateStyle();
     }
 
     private int _holding;

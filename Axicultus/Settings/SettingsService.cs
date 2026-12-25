@@ -1173,6 +1173,9 @@ public sealed class SettingsService : ISettingsService
     /// the program with the first change after the show.</summary>
     internal Func<bool>? ShowRuns { get; set; }
 
+    /// <summary>A change made now is for the running show only (a show key): no choice that goes over a file read late.</summary>
+    internal bool ForTheShowOnly { get; set; }
+
     // The settings of the file, as far as they can be used; sets _fileNotRead (null: the file may be written) and LoadProblem.
     private AxicultusSettingsSnapshot ReadFile(int tries, out bool missing)
     {
@@ -2217,7 +2220,7 @@ public sealed class SettingsService : ISettingsService
             bool persist = _owner is null && _options.Persist, stillUnread = false;
             var unread = _fileNotRead;
             var saved = snapshot;
-            if (chosen is not null && source != SettingsChangeSource.App) _changedUnread.UnionWith(chosen);
+            if (chosen is not null && source != SettingsChangeSource.App && !ForTheShowOnly) _changedUnread.UnionWith(chosen);
             if (persist && unread is not null)
             {
                 var known = LoadProblem;

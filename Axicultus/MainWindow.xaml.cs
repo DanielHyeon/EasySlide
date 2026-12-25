@@ -5224,8 +5224,7 @@ public partial class MainWindow : Window
         // 모든 설정 초기화(복구)로 닫는 중이면 창 위치·패널 비율을 저장하지 않는다 — 방금 되돌린 기본값을 덮어쓰지 않게.
         if (!_suppressSettingsSaveOnClose)
         {
-            SaveWindowPlacement();
-            SaveBrowserSplit();
+            SaveWindowPlace();
         }
 
         _captionConsole?.EndSession();
@@ -5282,7 +5281,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SaveBrowserSplit()
+    private void SaveWindowPlace()
     {
         if (_settings is null)
         {
@@ -5291,26 +5290,22 @@ public partial class MainWindow : Window
 
         try
         {
-            SaveSplits(_settings, ClassicSourceColumn.ActualWidth, ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth, ItemSettingsLeastWidth,
-                _livePictureRows ?? (OutputTopControlRow.Height, OutputBottomScreenRow.Height));
-
+            var place = WindowPlacement();
             var percent = WindowPlacementCalculator.ComputeSplitPercent(
                 BrowserRow.ActualHeight,
                 WorshipQueueRow.ActualHeight,
                 BrowserSplitMinPercent,
                 BrowserSplitMaxPercent);
 
-            // 0 은 "측정 전/비정상" — 저장하지 않는다(다음 실행은 기존 저장값 또는 기본).
-            if (percent <= 0)
-            {
-                return;
-            }
+            // 0: not laid out, not saved.
+            if (percent > 0) place[AxicultusSettingKeys.MainBrowserSplitPercent.Id] = percent;
 
-            _settings.Set(AxicultusSettingKeys.MainBrowserSplitPercent, percent, SettingsChangeSource.App);
+            SaveSplits(_settings, ClassicSourceColumn.ActualWidth, ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth, ItemSettingsLeastWidth,
+                _livePictureRows ?? (OutputTopControlRow.Height, OutputBottomScreenRow.Height), place);
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[MainWindow] Panel ratio save failed: {ex.Message}");
+            Debug.WriteLine($"[MainWindow] Window placement or panel ratio save failed: {ex.Message}"); // (the next start uses the last ones)
         }
     }
 
@@ -5359,38 +5354,24 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SaveWindowPlacement()
+    private Dictionary<string, object> WindowPlacement()
     {
-        if (_settings is null)
-        {
-            return;
-        }
+        var maximized = WindowState == WindowState.Maximized;
+        // 일반 상태면 현재 좌표·실제 크기를, 최대화/최소화 상태면 RestoreBounds(원래 크기·위치)를 저장한다 —
+        // 그래야 다음에 최대화를 풀었을 때 올바른 크기로 돌아간다.
+        var bounds = WindowState == WindowState.Normal
+            ? new Rect(Left, Top, ActualWidth, ActualHeight)
+            : RestoreBounds;
 
-        try
+        if (bounds.Width <= 0 || bounds.Height <= 0) return []; // (no size: not saved)
+        return new()
         {
-            var maximized = WindowState == WindowState.Maximized;
-            // 일반 상태면 현재 좌표·실제 크기를, 최대화/최소화 상태면 RestoreBounds(원래 크기·위치)를 저장한다 —
-            // 그래야 다음에 최대화를 풀었을 때 올바른 크기로 돌아간다.
-            var bounds = WindowState == WindowState.Normal
-                ? new Rect(Left, Top, ActualWidth, ActualHeight)
-                : RestoreBounds;
-
-            if (bounds.Width <= 0 || bounds.Height <= 0)
-            {
-                return; // 비정상 크기는 저장하지 않음(다음 실행은 기본 배치).
-            }
-
-            _settings.Set(AxicultusSettingKeys.MainWindowLeft, (int)Math.Round(bounds.Left), SettingsChangeSource.App);
-            _settings.Set(AxicultusSettingKeys.MainWindowTop, (int)Math.Round(bounds.Top), SettingsChangeSource.App);
-            _settings.Set(AxicultusSettingKeys.MainWindowWidth, (int)Math.Round(bounds.Width), SettingsChangeSource.App);
-            _settings.Set(AxicultusSettingKeys.MainWindowHeight, (int)Math.Round(bounds.Height), SettingsChangeSource.App);
-            _settings.Set(AxicultusSettingKeys.MainWindowMaximized, maximized, SettingsChangeSource.App);
-        }
-        catch (Exception ex)
-        {
-            // 저장 실패는 무시 — 다음 실행은 기본 배치로 시작.
-            Debug.WriteLine($"[MainWindow] Window placement save failed: {ex.Message}");
-        }
+            [AxicultusSettingKeys.MainWindowLeft.Id] = (int)Math.Round(bounds.Left),
+            [AxicultusSettingKeys.MainWindowTop.Id] = (int)Math.Round(bounds.Top),
+            [AxicultusSettingKeys.MainWindowWidth.Id] = (int)Math.Round(bounds.Width),
+            [AxicultusSettingKeys.MainWindowHeight.Id] = (int)Math.Round(bounds.Height),
+            [AxicultusSettingKeys.MainWindowMaximized.Id] = maximized,
+        };
     }
 
     protected override void OnClosed(EventArgs e)

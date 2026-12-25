@@ -42,6 +42,33 @@ public partial class MainViewModelTests
         System.Text.Json.JsonSerializer.Serialize(settings.Current).Should().Be(before);
     }
 
+    // The key's look is for the running show, so its end is no choice of the default that was in use since the held start.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // the operator chose the look himself, for the show and after it
+    public async Task AfterAHeldStart_AShowKeyChoosesNothing(bool chosen)
+    {
+        using var folder = TempSettingsFolder.Create();
+        SaveSmallList(folder, "", new ServiceListEntry("D12", "x", "", ""));
+        folder.CreateSettings().Set(AxicultusSettingKeys.LyricsMonitorRegionDisplay, LyricsRegionDisplay.Region1Only);
+        var hold = HoldTheSettings(folder);
+        using var app = ListApp(folder, out var settings, out _);
+        await app.LoadWorshipListAsync("주일");
+        hold.Dispose();
+        app.OpenOutputCommand.Execute(null);
+        await app.GoLiveCommand.ExecuteAsync(null);
+        app.OutputShowKeyCommand(Key.R)!.Execute(null);
+        folder.CreateSettings().Get(AxicultusSettingKeys.LyricsMonitorRegionDisplay).Should().Be(LyricsRegionDisplay.Region1Only, "the key's look is in no file");
+        if (chosen) settings.Set(AxicultusSettingKeys.LyricsMonitorRegionDisplay, LyricsRegionDisplay.Both);
+
+        await app.ToggleOutputLiveCommand.ExecuteAsync(null);
+        settings.Set(AxicultusSettingKeys.JumpToB, 6);
+
+        var expected = chosen ? LyricsRegionDisplay.Both : LyricsRegionDisplay.Region1Only;
+        settings.Get(AxicultusSettingKeys.LyricsMonitorRegionDisplay).Should().Be(expected);
+        folder.CreateSettings().Get(AxicultusSettingKeys.LyricsMonitorRegionDisplay).Should().Be(expected);
+    }
+
     // The window keeps its place and columns by itself, also during the show.
     [Fact]
     public async Task WhatTheProgramSavesDuringTheShow_LeavesTheLooksOfTheShowKeysToItsEnd()
@@ -229,6 +256,23 @@ public partial class MainViewModelTests
         again.Get(AxicultusSettingKeys.CurrentWorshipListName).Should().Be(name);
         again.Get(AxicultusSettingKeys.MainLiveListPercent).Should().Be(33);
         again.Get(AxicultusSettingKeys.MediaMuted).Should().BeTrue();
+    }
+
+    // Closed after such a start, the file free again and nothing set by the operator.
+    [Fact]
+    public void AfterAHeldStart_TheWindowPlaceAtTheCloseIsTheFilesAsAWhole()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var hold = HoldTheSettings(folder);
+        var settings = folder.CreateSettings();
+        hold.Dispose();
+
+        MainWindow.SaveSplits(settings, source: 0, both: 0, panel: 0, (new(70, System.Windows.GridUnitType.Star), new(30, System.Windows.GridUnitType.Star)),
+            new() { [AxicultusSettingKeys.MainWindowLeft.Id] = 40, [AxicultusSettingKeys.MainWindowWidth.Id] = 1500 });
+
+        var again = folder.CreateSettings();
+        (again.Get(AxicultusSettingKeys.MainWindowLeft), again.Get(AxicultusSettingKeys.MainWindowWidth), again.Get(AxicultusSettingKeys.MainLiveListPercent))
+            .Should().Be((AxicultusSettingKeys.MainWindowLeft.DefaultValue, 1234, 33));
     }
 
     [Fact]

@@ -376,7 +376,7 @@ public sealed class SettingsKeepTests : IDisposable
     [Theory]
     [InlineData("Axicultus/MainWindow.LiveView.cs", "SetSourceColumnWidth(SourceShare(_settings) *")]
     [InlineData("Axicultus/MainWindow.xaml.cs", "SaveSplits(_settings, ClassicSourceColumn.ActualWidth, ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth,")]
-    [InlineData("Axicultus/MainWindow.xaml.cs", "_livePictureRows ?? (OutputTopControlRow.Height, OutputBottomScreenRow.Height));")]
+    [InlineData("Axicultus/MainWindow.xaml.cs", "_livePictureRows ?? (OutputTopControlRow.Height, OutputBottomScreenRow.Height), place);")]
     [InlineData("Axicultus/App.xaml.cs", "GetRequiredService<ISettingsService>().LoadProblem is { } problem)")]
     [InlineData("Axicultus.Captions/CaptionConsole.xaml.cs", "_captions.StyleSaveFailed += TellStyleNotSaved;")]
     [InlineData("Axicultus.Captions/CaptionConsole.xaml.cs", "if (_captions.StyleNotRead is { } unread)")]

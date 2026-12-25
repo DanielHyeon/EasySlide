@@ -86,9 +86,12 @@ public partial class MainWindow
         => settings?.Get(AxicultusSettingKeys.MainLiveListPercent) is >= SplitLeastPercent and <= SplitMostPercent and var percent
             ? (new GridLength(percent, GridUnitType.Star), new GridLength(100 - percent, GridUnitType.Star)) : null;
 
-    internal static void SaveSplits(ISettingsService settings, double source, double both, double panel, (GridLength List, GridLength Picture) rows)
+    // place: the window's place, saved with them as one change: after a start with the settings file held it is the file's or this
+    // window's, never some of each.
+    internal static void SaveSplits(ISettingsService settings, double source, double both, double panel, (GridLength List, GridLength Picture) rows,
+        Dictionary<string, object>? place = null)
     {
-        var values = new Dictionary<string, object>();
+        var values = place ?? [];
         int column = source <= 0 ? 0 : WindowPlacementCalculator.ComputeSplitPercent(source, both - panel - source, SplitLeastPercent, SplitMostPercent);
         if (column > 0) values[AxicultusSettingKeys.MainSourceColumnPercent.Id] = column;
         int list = rows is ({ IsStar: true }, { IsStar: true })

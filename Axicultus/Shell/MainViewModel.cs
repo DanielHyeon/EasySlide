@@ -11067,12 +11067,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (!IsShowRunning) return;
         (_showKeySavedSettings ??= new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)).TryAdd(key.Id, _settings.Get(key));
-        _showKeyPressed = true;
+        ShowKeyPressed = true;
         try { if (toggle.CanExecute(null)) toggle.Execute(null); }
-        finally { _showKeyPressed = false; }
+        finally { ShowKeyPressed = false; }
     });
 
     private bool _showKeyPressed;
+    private bool ShowKeyPressed { set { _showKeyPressed = value; if (_settings is SettingsService own) own.ForTheShowOnly = value; } }
 
     /// <summary>The settings with the operator's own values where a key changed one for the running show: what a list, a
     /// template or an item's defaults may take.</summary>
@@ -11095,7 +11096,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (_showKeySavedSettings is not { } saved) return;
         _showKeySavedSettings = null;
-        _settings.SetValues(saved);
+        _settings.SetValues(saved, SettingsChangeSource.App); // (what was before the key, chosen or not)
     }
 
     // 인-셸 가사 세로 정렬 적용 — 가로 정렬과 동일 경로(설정→출력 VM 라이브 반영).
