@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Media;
 using System.Xml;
+using System.Xml.Linq;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
@@ -223,7 +224,7 @@ public static class DesignDraft
             string where = what.Length == 0 ? $"slide {slide}" : $"the {what} of slide {slide}";
             Check(where, first is null ? [] : [first], second is null ? [] : [second]);
             var known = Strangers(first?.RootElement).ToHashSet(StringComparer.Ordinal);
-            if (second?.RootElement is { } root && root.Descendants<OpenXmlUnknownElement>().FirstOrDefault(e => e.Parent is not OpenXmlUnknownElement && !known.Contains(Canonical(e))) is { } added)
+            if (second?.RootElement is { } root && root.Descendants<OpenXmlUnknownElement>().FirstOrDefault(e => e.Parent is not OpenXmlUnknownElement && !AddedByASave(e) && !known.Contains(Canonical(e))) is { } added)
                 throw new McpException($"{Start(where)} ({second.Uri}): an element this server does not know ({added.Prefix}:{added.LocalName}) was added or changed, so nobody can say here what PowerPoint shows of it. " +
                                        $"Leave it exactly as the deck has it, or build the shape without it. {Rule}");
             Check($"a SmartArt or chart of {where}", first is null ? [] : [.. Frames(first)], second is null ? [] : [.. Frames(second)]);
@@ -248,6 +249,27 @@ public static class DesignDraft
 
     // The outermost elements the reader has no class for.
     private static IEnumerable<string> Strangers(OpenXmlElement? root) => root?.Descendants<OpenXmlUnknownElement>().Where(e => e.Parent is not OpenXmlUnknownElement).Select(Canonical) ?? [];
+
+    // The only two elements unknown here that PowerPoint adds when it saves a deck another program made (measured, a122): the number it gives a table's column
+    // and row. Only in that very form and place: a number says nothing, and one element, attribute or letter more could.
+    private static bool AddedByASave(OpenXmlUnknownElement element)
+    {
+        const string numbers = "http://schemas.microsoft.com/office/drawing/2014/main";
+        var (name, uri) = element.Parent?.Parent?.Parent switch
+        {
+            A.GridColumn => ("colId", "{9D8B030D-6E8A-4147-A177-3AD203B41FA5}"),
+            A.TableRow => ("rowId", "{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}"),
+            _ => ("", "")
+        };
+        if (name.Length == 0) return false;
+        using var reader = XmlReader.Create(new StringReader(element.Parent!.OuterXml), Safe);
+        var written = XElement.Load(reader, LoadOptions.PreserveWhitespace);
+        return Only(written, "uri") == uri && written.Nodes().ToList() is [XElement id] && id.Name == XName.Get(name, numbers) && !id.Nodes().Any() &&
+               uint.TryParse(Only(id, "val"), NumberStyles.None, CultureInfo.InvariantCulture, out _);
+
+        // The value of the element's one attribute; null when it has another, or more.
+        static string? Only(XElement element, string name) => element.Attributes().Where(a => !a.IsNamespaceDeclaration).ToList() is [var one] && one.Name == name ? one.Value : null;
+    }
 
     private static string Canonical(OpenXmlElement element)
     {

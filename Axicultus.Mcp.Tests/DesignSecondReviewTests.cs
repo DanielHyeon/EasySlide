@@ -194,6 +194,67 @@ public sealed partial class DesignTests
         Assert.Empty(Told(from, marked)); // (gone: nobody saw it)
     }
 
+    // --- the ids PowerPoint gives the columns and rows of a table when it saves (a122, measured: only these two) ---
+
+    private const string A16 = "http://schemas.microsoft.com/office/drawing/2014/main", ColumnExt = "{9D8B030D-6E8A-4147-A177-3AD203B41FA5}", RowExt = "{0D108BD9-81ED-4DB2-BD59-A6C34878D82A}";
+
+    private static string Ids(string uri, string inside, string more = "") =>
+        $"<a:extLst><a:ext uri=\"{uri}\"{more} xmlns:a16=\"{A16}\" xmlns:zz=\"{RawDrafts.Nobody}\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">{inside}</a:ext></a:extLst>";
+
+    // The table of slide 1 with something at the end of its first column, its first row or its own name.
+    private static byte[] InTable(byte[] from, string at, string xml) => RawDrafts.Part(from, "유치부", x => at switch
+    {
+        "column" => new Regex("<a:gridCol w=\"2000000\" ?/>").Replace(x, $"<a:gridCol w=\"2000000\">{xml}</a:gridCol>", 1),
+        "row" => x.Replace("</a:tr>", xml + "</a:tr>"),
+        _ => new Regex("<p:cNvPr id=\"30\" name=\"표\" ?/>").Replace(x, $"<p:cNvPr id=\"30\" name=\"표\">{xml}</p:cNvPr>")
+    });
+
+    [Fact]
+    public void TheIdsPowerPointGivesATableWhenItSavesAreNoStrangers()
+    {
+        byte[] ids = InTable(InTable(original, "column", Ids(ColumnExt, "<a16:colId val=\"20000\"/>")), "row", Ids(RowExt, "<a16:rowId val=\"10000\"/>"));
+        Assert.Empty(Told(original, ids)); // new
+        Assert.Empty(Told(ids, original)); // gone
+        Assert.Empty(Told(ids, RawDrafts.Part(ids, "유치부", x => x.Replace("20000\"/>", "4294967295\"/>").Replace("10000\"/>", "7\"/>")))); // others
+        Assert.Empty(Told(original, DesignDecks.Redesigned(ids)));
+    }
+
+    [Theory]
+    [InlineData("column", ColumnExt, "<a16:colId val=\"1\"><zz:in/></a16:colId>")] // a child
+    [InlineData("column", ColumnExt, "<a16:colId val=\"1\"><a:t>글</a:t></a16:colId>")]
+    [InlineData("column", ColumnExt, "<a16:colId val=\"1\">글</a16:colId>")] // text
+    [InlineData("column", ColumnExt, "<a16:colId val=\"1\" note=\"2\"/>")] // another attribute
+    [InlineData("column", ColumnExt, "<a16:colId val=\"1\" r:id=\"rId1\"/>")] // a relation
+    [InlineData("column", ColumnExt, "<a16:colId r:id=\"1\"/>")] // instead of the number
+    [InlineData("column", ColumnExt, "<a16:colId zz:val=\"1\"/>")]
+    [InlineData("column", ColumnExt, "<a16:colId/>")]
+    [InlineData("column", ColumnExt, "<a16:colId val=\"글\"/>")] // no number
+    [InlineData("column", ColumnExt, "<a16:colId val=\"\"/>")]
+    [InlineData("column", ColumnExt, "<a16:colId val=\"-1\"/>")]
+    [InlineData("column", ColumnExt, "<a16:colId val=\" 1\"/>")]
+    [InlineData("column", ColumnExt, "<a16:colId val=\"4294967296\"/>")]
+    [InlineData("column", ColumnExt, "<a16:colId val=\"{6E8F2A5B-0B3C-4D86-9F55-1B2A4C1D0E01}\"/>")] // PowerPoint writes numbers here
+    [InlineData("row", ColumnExt, "<a16:colId val=\"1\"/>")] // another place
+    [InlineData("name", ColumnExt, "<a16:colId val=\"1\"/>")]
+    [InlineData("column", RowExt, "<a16:rowId val=\"1\"/>")]
+    [InlineData("name", RowExt, "<a16:rowId val=\"1\"/>")]
+    [InlineData("column", RowExt, "<a16:colId val=\"1\"/>")] // another uri
+    [InlineData("column", "{11111111-2222-3333-4444-555555555555}", "<a16:colId val=\"1\"/>")]
+    [InlineData("row", ColumnExt, "<a16:rowId val=\"1\"/>")]
+    [InlineData("column", ColumnExt, "<zz:colId val=\"1\"/>")] // a look-alike
+    [InlineData("column", ColumnExt, "<a16:rowId val=\"1\"/>")]
+    [InlineData("column", ColumnExt, "<a16:colID val=\"1\"/>")]
+    [InlineData("column", ColumnExt, "<a16:colId val=\"1\"/><a16:colId val=\"2\"/>")] // not alone
+    [InlineData("column", ColumnExt, "<a16:colId val=\"1\"/><a:t>글</a:t>")]
+    [InlineData("column", ColumnExt, "<a16:colId val=\"1\"/>글")]
+    [InlineData("column", ColumnExt, "<a16:colId val=\"1\"/>", " note=\"글\"")]
+    public void WhatOnlyLooksLikeSuchAnIdStaysAsTheDeckHasIt(string at, string uri, string inside, string more = "")
+    {
+        string message = Refusal(original, InTable(original, at, Ids(uri, inside, more)));
+        Assert.StartsWith("Slide 1 (", message);
+        Assert.Contains(Strange, message);
+    }
+
     // --- fields, in every text that is counted ---
 
     private static void ChartShapes(PresentationDocument d) => OtherWords["chartShape"].Before!(d);
@@ -629,6 +690,20 @@ public partial class DesignPowerPointTests
         Assert.Contains("Requires=\"psez\"", TestPackages.ReadAll(saved, "ppt/slides/"));
         Assert.Equal("", Compared(saved, DesignDecks.Redesigned(saved)));
         Assert.Equal("", Compared(saved, Saved(DesignDecks.Redesigned(saved))));
+    }
+
+    // A table of a program that gives its columns and rows no ids: PowerPoint adds them when it saves, and nothing else this server does not know.
+    [PowerPointFact]
+    public void ATablePowerPointSavesForTheFirstTimeIsTheSameTable()
+    {
+        using var folder = new TempFolder();
+        byte[] deck = DesignDecks.Edit(DesignDecks.Church(folder.File("1부.pptx")), d => DesignDecks.Shape(d.Slide(3), 2).TextBody!.BodyProperties!.Append(new A.ShapeAutoFit()));
+        Assert.DoesNotContain("colId", TestPackages.ReadAll(deck, "ppt/slides/"));
+        byte[] saved = Saved(DesignDecks.Redesigned(deck));
+        Assert.Contains("colId", TestPackages.ReadAll(saved, "ppt/slides/"));
+        Assert.Contains("rowId", TestPackages.ReadAll(saved, "ppt/slides/"));
+        Assert.DoesNotContain("this server does not know", Compared(deck, saved));
+        Assert.DoesNotContain("A new design keeps every word as it is", Compared(deck, saved));
     }
 
     // Opened and saved by PowerPoint, as the refit of pptx_edit does it (on the private desktop).
