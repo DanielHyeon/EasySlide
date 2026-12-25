@@ -10,12 +10,12 @@ public sealed record TextWriteResult(string Path, string Encoding, string LineEn
 public static class TextFileWriter
 {
     /// <summary>The bytes to write for <paramref name="content"/> given the file's bytes now: same byte order mark and
-    /// encoding, line breaks in the file's style. Text the encoding cannot hold is refused, never turned into "?"; so is a damaged UTF-8 file.</summary>
+    /// encoding, line breaks in the file's style. Text the encoding cannot hold is refused, never turned into "?"; so is a damaged file.</summary>
     public static (TextWriteResult Result, byte[] Bytes) Prepare(string path, byte[] original, string content)
     {
         var (name, encoding, skip, damaged) = ReadTools.DetectEncoding(original);
         if (damaged > 0)
-            throw new McpException($"'{path}' {ReadTools.DamagedWords(damaged)} It is not written: the operator has to repair it in an editor (Notepad) and save it as UTF-8 first. Nothing was changed.");
+            throw new McpException($"'{path}' {ReadTools.DamagedWords(name, damaged)} It is not written. The operator has to repair it first: {ReadTools.RepairWords(name)} Nothing was changed.");
         string text = encoding.GetString(original, skip, original.Length - skip);
         // The first line break of the file sets the style; a file without one gets Windows line breaks, as the apps write.
         int lf = text.IndexOf('\n'), cr = text.IndexOf('\r');

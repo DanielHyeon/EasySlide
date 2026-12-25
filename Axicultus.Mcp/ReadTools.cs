@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Text;
 using System.Text.Json;
@@ -22,7 +23,7 @@ public sealed record ServiceListRow(int Index, string Kind, string Title, string
 /// lists that could not be read, so AlsoIn does not know them; null when all were.</summary>
 public sealed record ServiceListView(string Name, string Path, string Stamp, IReadOnlyList<ServiceListRow> Rows, IReadOnlyList<string>? NotCompared);
 
-/// <summary>DamagedBytes and Note: only for UTF-8 text with bytes that are no UTF-8 (each run of them reads as U+FFFD in Text).</summary>
+/// <summary>DamagedBytes and Note: only for text with bytes that are no letter in its encoding (each run of them reads as U+FFFD in Text).</summary>
 public sealed record TextFile(string Path, string Encoding, string Text, int? DamagedBytes = null, string? Note = null);
 
 /// <summary>Markdown is for the agent to follow; Settings is the server's part (files it may change, words of the tables
@@ -237,7 +238,7 @@ public sealed class ReadTools(DataRoot root)
 
     [McpServerTool(Name = "text_read", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("The text of a .txt file and its encoding (utf-8-bom, utf-8, utf-16le-bom, utf-16be-bom or cp949). " +
-                 "A UTF-8 file with damaged bytes is read all the same, each damaged place as U+FFFD; DamagedBytes and Note say so: tell the operator. text_write does not write such a file.")]
+                 "A UTF-8 or UTF-16 file with damaged bytes (also one that is neither sound UTF-8 nor sound cp949: it counts as UTF-8) is read all the same, each damaged place as U+FFFD; DamagedBytes and Note say so: tell the operator. text_write does not write such a file.")]
     public TextFile TextRead([Description("Full path of the .txt file, on a drive of this PC.")] string path) => Answer($"'{path}'", () =>
     {
         DataRoot.CheckFile(path, ".txt");
@@ -249,30 +250,47 @@ public sealed class ReadTools(DataRoot root)
         byte[] bytes = DataRoot.ReadShared(path);
         var (name, encoding, skip, damaged) = DetectEncoding(bytes);
         return new(path, name, encoding.GetString(bytes, skip, bytes.Length - skip), damaged == 0 ? null : damaged, damaged == 0 ? null :
-            $"'{path}' {DamagedWords(damaged)} The text shows U+FFFD at each damaged place. Tell the operator: the file has to be repaired in an editor (Notepad) and saved as UTF-8.");
+            $"'{path}' {DamagedWords(name, damaged)} The text shows U+FFFD at each damaged place. Tell the operator: {RepairWords(name)}");
     }
 
-    /// <summary>How a file with damaged UTF-8 is named to the agent.</summary>
-    internal static string DamagedWords(int damaged) => $"is UTF-8 text with {damaged} damaged byte{(damaged == 1 ? "" : "s")}.";
+    /// <summary>How a damaged text file is named to the agent, and what the operator can do.</summary>
+    internal static string DamagedWords(string encoding, int damaged) => $"is {Family(encoding)} text with {damaged} damaged byte{(damaged == 1 ? "" : "s")}.";
+    internal static string RepairWords(string encoding) => $"open the file in an editor with the encoding set to {Family(encoding)} by hand, correct the damaged places and save it as {Family(encoding)}; " +
+                                                           "if unsure, restore the file from its backup.";
+    private static string Family(string encoding) => encoding.StartsWith("utf-16", StringComparison.Ordinal) ? "UTF-16" : "UTF-8";
 
     /// <summary>The encoding of a text file's bytes and the length of its byte order mark. Without a mark: UTF-8 when the
-    /// bytes are valid UTF-8, or damaged UTF-8 (more Hangul letters than damaged places; Damaged is the number of damaged bytes),
-    /// else the Korean ANSI code page. Encoding text that the encoding cannot hold throws (never "?"); decoding replaces a broken byte.</summary>
+    /// bytes are valid UTF-8, or damaged UTF-8 (more Hangul letters than damaged places, or no Korean ANSI text either; Damaged is the number of
+    /// damaged bytes), else the Korean ANSI code page. Encoding text that the encoding cannot hold throws (never "?"); decoding replaces a broken byte.</summary>
     internal static (string Name, Encoding Encoding, int Skip, int Damaged) DetectEncoding(byte[] bytes)
     {
-        static Encoding Strict(int codePage) => Encoding.GetEncoding(codePage, EncoderFallback.ExceptionFallback,
-            codePage == 65001 ? new DecoderReplacementFallback("\uFFFD") : DecoderFallback.ReplacementFallback); // (that one gives "?")
+        static Encoding Strict(int codePage) => Encoding.GetEncoding(codePage, EncoderFallback.ExceptionFallback, new DecoderReplacementFallback("\uFFFD"));
         switch (bytes)
         {
             case [0xEF, 0xBB, 0xBF, ..]: return ("utf-8-bom", Strict(65001), 3, Damage(bytes.AsSpan(3)).Bytes);
-            case [0xFF, 0xFE, ..]: return ("utf-16le-bom", Strict(1200), 2, 0);
-            case [0xFE, 0xFF, ..]: return ("utf-16be-bom", Strict(1201), 2, 0);
+            case [0xFF, 0xFE, ..]: return ("utf-16le-bom", Strict(1200), 2, Damage16(bytes, BinaryPrimitives.ReadUInt16LittleEndian));
+            case [0xFE, 0xFF, ..]: return ("utf-16be-bom", Strict(1201), 2, Damage16(bytes, BinaryPrimitives.ReadUInt16BigEndian));
         }
         var (damaged, places, hangul) = Damage(bytes);
         if (damaged == 0 || hangul > places) return ("utf-8", Strict(65001), 0, damaged);
         // Older text files are in the Korean ANSI code page, as the apps read them (MainViewModel.ReadTextFileAsIs).
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        try { Encoding.GetEncoding(949, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback).GetCharCount(bytes); }
+        catch (DecoderFallbackException) { return ("utf-8", Strict(65001), 0, damaged); }
         return ("cp949", Strict(949), 0, 0);
+    }
+
+    // The bytes of a UTF-16 text (after its mark) that are no letter: half of a pair alone, an odd last byte.
+    private static int Damage16(byte[] bytes, Func<ReadOnlySpan<byte>, ushort> unit)
+    {
+        int damaged = bytes.Length % 2;
+        for (int i = 2; i + 1 < bytes.Length; i += 2)
+        {
+            char c = (char)unit(bytes.AsSpan(i));
+            if (char.IsHighSurrogate(c) && i + 3 < bytes.Length && char.IsLowSurrogate((char)unit(bytes.AsSpan(i + 2)))) i += 2;
+            else if (char.IsSurrogate(c)) damaged += 2;
+        }
+        return damaged;
     }
 
     // The bytes that are no UTF-8, the places they are at (each decodes to one U+FFFD) and the Hangul letters of the rest.
