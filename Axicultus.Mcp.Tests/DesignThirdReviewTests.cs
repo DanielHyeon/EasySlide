@@ -255,7 +255,7 @@ public sealed partial class DesignTests
             hidden.NonVisualGroupShapeProperties!.NonVisualDrawingProperties!.Name = "다른 이름";
         });
         draft = HiddenDrafts.InChart(draft, x => x.Replace("<a:r><a:t>출석", "<a:r><a:rPr lang=\"ko-KR\" sz=\"2400\" b=\"1\"/><a:t>출석").Replace("<c:dLbls>", "<c:spPr><a:solidFill><a:srgbClr val=\"FFC000\"/></a:solidFill></c:spPr><c:dLbls>"));
-        Assert.All(Told(deck, draft), line => Assert.Contains("may be covered by '순서도", line)); // (the box of the category touches the title's at its new place)
+        Assert.All(Told(deck, draft), line => Assert.True(line == ChartLook || line.Contains("may be covered by '순서도", StringComparison.Ordinal), line)); // (the box of the category touches the title's at its new place)
     }
 
     // --- S2: a block keeps its place ---
@@ -364,9 +364,11 @@ public sealed partial class DesignTests
     {
         byte[] from = HiddenDrafts.InChart(HiddenDrafts.Chart(original), x => x.Replace(" />", "/>").Replace("<c:chart>", "<c:chart><!-- -->"));
         byte[] draft = HiddenDrafts.InChart(from, x => x.Replace(old, now.Replace("ID", Id())));
-        Assert.Empty(Told(from, draft));
-        Assert.Empty(Told(draft, from));
+        Assert.Equal([ChartLook], Told(from, draft));
+        Assert.Equal([ChartLook], Told(draft, from));
     }
+
+    private const string ChartLook = "[3] chart '그래프': its look changed; compare its pictures";
 
     [Theory]
     [InlineData("a child")]
@@ -445,11 +447,13 @@ public sealed partial class DesignTests
     {
         byte[] smart = RawDrafts.Part(DesignTricks.SmartArt(original, "원래 글"), "<dgm:dataModel", TwoPoints);
         byte[] turned = RawDrafts.Part(smart, "<dgm:dataModel", x => x.Replace("srcOrd=\"0\" destOrd=\"0\"/><!--a-->", "srcOrd=\"9\" destOrd=\"0\"/>"));
-        Assert.StartsWith("[3] SmartArt: its points are connected in another order", Assert.Single(Told(smart, turned)));
+        Assert.Equal(["[3] SmartArt: its points are connected in another order; PowerPoint draws the words where they were, but its colours may stand otherwise", SmartArtLook], Told(smart, turned));
         Assert.Empty(Told(smart, DesignDecks.Redesigned(smart)));
     }
 
-    private static string TwoPoints(string x)
+    private const string SmartArtLook = "[3] SmartArt '조직도': its look changed; compare its pictures";
+
+    internal static string TwoPoints(string x)
     {
         static string Id(int n) => $"{{00000000-0000-0000-0000-{n:000000000000}}}";
         int start = x.IndexOf($"<dgm:pt modelId=\"{Id(2)}\"", StringComparison.Ordinal), end = x.IndexOf("</dgm:pt>", start, StringComparison.Ordinal) + 9;

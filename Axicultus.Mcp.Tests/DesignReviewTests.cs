@@ -210,6 +210,15 @@ public sealed partial class DesignTests
             paragraph.Elements<A.Break>().Single().Remove();
             paragraph.InsertAfterSelf(second);
         }),
+        ["mergedAway"] = ("(\"기쁘다 구주\") is covered by a merge of table cells in the draft and was shown", null, d => { var cells = d.Tree(1).Descendants<A.TableCell>().ToList(); (cells[0].GridSpan, cells[1].HorizontalMerge) = (2, true); }), // [W11]
+        ["mergedDown"] = ("(\"기쁘다 구주\") is covered by a merge of table cells in the draft and was shown", null, d =>
+        {
+            var row = d.Tree(1).Descendants<A.TableRow>().Single();
+            row.InsertBeforeSelf(row.CloneNode(true));
+            foreach (var text in row.PreviousSibling()!.Descendants<A.Text>()) text.Text = "";
+            row.PreviousSibling()!.Elements<A.TableCell>().Last().RowSpan = 2;
+            row.Elements<A.TableCell>().Last().VerticalMerge = true;
+        }),
         // (told or passed over before the second review; a block that PowerPoint works out stays as it is now)
         ["transitionInTwoForms"] = (Blocks, null, d => d.Slide(3).Slide!.Append(Two("slow", "slow"))),
         ["oldTransition"] = (Blocks, d => d.Slide(3).Slide!.Append(Two("slow", "slow")), d => { d.Slide(3).Slide!.Descendants<AlternateContent>().Single().Remove(); d.Slide(3).Slide!.Append(Two("slow", "fast")); }),
@@ -338,8 +347,6 @@ public sealed partial class DesignTests
         ["noFill"] = ("[3] text \"맺음\": letters one can see through", null, d => { d.Letters().RemoveAllChildren<A.SolidFill>(); d.Letters().PrependChild(new A.NoFill()); }), // [W07]
         ["noSize"] = ("[3] text \"맺음\": it has (nearly) no size", null, d => { var e = DesignDecks.Shape(d.Slide(3), 2).ShapeProperties!.Transform2D!.Extents!; (e.Cx, e.Cy) = (0, 0); }), // [W13]
         ["flat"] = ("[3] text \"맺음\": it has (nearly) no size", null, d => DesignDecks.Shape(d.Slide(3), 2).ShapeProperties!.Transform2D!.Extents!.Cy = 1), // [W28]
-        ["mergedAway"] = ("[1] text \"기쁘다 구주\": in a table cell merged away", null, d => { var cells = d.Tree(1).Descendants<A.TableCell>().ToList(); (cells[0].GridSpan, cells[1].HorizontalMerge) = (2, true); }), // [W11]
-        ["mergedDown"] = ("[1] text \"기쁘다 구주\": in a table cell merged away", null, d => d.Tree(1).Descendants<A.TableCell>().Last().VerticalMerge = true),
         ["mirroredGroup"] = ("[3] text \"맺음\": may be covered", null, d => d.Tree(3).Append(Group("""<a:off x="6000000" y="0"/><a:ext cx="6192000" cy="6858000"/>""", "flipH=\"1\""))),
         ["groupUpsideDown"] = ("[3] text \"맺음\": may be covered", null, d => d.Tree(3).Append(Group("""<a:off x="0" y="2500000"/><a:ext cx="12192000" cy="4358000"/>""", "flipV=\"1\""))),
         ["turnedPanel"] = ("[3] text \"맺음\": may be covered", null, d =>

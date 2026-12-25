@@ -6,10 +6,10 @@ using ModelContextProtocol;
 namespace Axicultus.Mcp;
 
 /// <summary>What keeps a comparison from ending the server or holding it (a122, third review): how many parts a file may have and how deep one may name
-/// another, a thread with room for whatever the reader still calls itself for, and an end after a time.</summary>
+/// another, how many runs and letters it may hold, a thread with room for whatever the reader still calls itself for, and an end after a time.</summary>
 public static partial class DesignDraft
 {
-    private const int MostParts = 20_000, DeepestPart = 256, Stack = 256 << 20;
+    private const int MostParts = 20_000, DeepestPart = 256, Stack = 256 << 20, MostRuns = 100_000, MostLetters = 5_000_000;
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
 
     /// <summary>Asked wherever a file decides how often something is done.</summary>
@@ -52,18 +52,21 @@ public static partial class DesignDraft
             {
                 string source = entry.FullName[..^".rels".Length].Replace("_rels/", "", StringComparison.OrdinalIgnoreCase);
                 if (!Uri.TryCreate("http://package/" + source, UriKind.Absolute, out var from)) continue;
-                var targets = names[source] = [];
+                if (!names.TryGetValue(Name(from), out var targets)) targets = names[Name(from)] = [];
                 using var stream = entry.Open();
                 using var reader = XmlReader.Create(stream, Safe);
                 try
                 {
                     while (reader.Read())
                         if (reader.NodeType == XmlNodeType.Element && reader.GetAttribute("Target") is { } target && reader.GetAttribute("TargetMode") != "External" && Uri.TryCreate(from, target, out var to))
-                            targets.Add(Uri.UnescapeDataString(to.AbsolutePath).TrimStart('/'));
+                            targets.Add(Name(to));
                 }
                 catch (XmlException) { } // (said when the file is opened)
             }
         }
+        // One name for a part, however the file writes it: "p%20.bin" and "p .bin", "a/../b" and "b".
+        static string Name(Uri uri) => Uri.UnescapeDataString(uri.AbsolutePath).TrimStart('/');
+
         var steps = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { [""] = 0 };
         var next = new Queue<string>([""]);
         while (next.TryDequeue(out string? part))
