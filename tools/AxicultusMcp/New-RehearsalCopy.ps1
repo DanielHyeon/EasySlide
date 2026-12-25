@@ -14,9 +14,14 @@ The copy is made under %LOCALAPPDATA%\AxicultusMcpRehearsal\<Name>:
     Admin\Mcp\backgrounds     the score backgrounds
     Admin\Mcp\service-prep.json  hymnFolder = the real 새찬송가-wide (no tool writes there), songFolder = the copy below,
                               ocrFolder = the installed ocr folder (only run)
-  예배자료\주일예배, 수요예배, 금요예배, 특별예배   the service folders' .txt, .ppt and .pptx files
+  예배자료\주일예배, 수요예배, 금요예배   the service folders' .txt, .ppt and .pptx files, with their sub-folders
+  예배자료\특별예배                     only the folders in it that a list row or the table $Editable names, each without its
+                              sub-folders (other services and earlier years stay out)
   예배자료\찬송가\복음성가-wide        the song folder's .ppt and .pptx files (library_add writes here)
   manifest.json               every copied file with its source and SHA-256, and the real paths rows still name
+
+A yearly service (04.*) whose list is not on this PC is left out, and so is a file of its $Editable that is not there;
+each is a warning. A missing list or file of a weekly service stops the script before anything is copied.
 
 No .hwp file is copied (bulletins hold people's names; the rehearsal reads them where they are). Nothing is written
 under the real folders: the script refuses a target inside them, and only reads them.
@@ -40,6 +45,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 $Lists = '01.주일예배', '03.수요예배', '04.성탄예배', '04.송구영신', '07.금요예배'
 $ServiceFolders = '주일예배', '수요예배', '금요예배', '특별예배'
+$SpecialFolder = Join-Path $RealServiceFolders '특별예배'
 $SongFolder = '찬송가\복음성가-wide'
 $HymnFolder = Join-Path $RealServiceFolders '찬송가\새찬송가-wide'
 # The files each recipe changes, relative to the service folders (the list of files that may be changed on this PC in
@@ -129,20 +135,45 @@ $recipes = Join-Path $repo 'Axicultus.Mcp\Recipes'
 if (-not (Test-Path -LiteralPath $recipes)) { throw "There are no recipes at $recipes." }
 $files = [Collections.Generic.List[object]]::new()
 
+# What the lists and recipes need, looked at before anything is copied.
+$Lists = @(foreach ($list in $Lists) {
+    $yearly = $list.StartsWith('04.')
+    $source = Join-Path $RealRoot "Admin\WorshipLists\Json\$list.json"
+    if (-not (Test-Path -LiteralPath $source)) {
+        if (-not $yearly) { throw "There is no list $source; nothing was copied." }
+        Write-Warning "There is no list $source; the rehearsal is made without $list."
+        continue
+    }
+    $Editable[$list] = @(foreach ($relative in $Editable[$list]) {
+        $file = Join-Path $RealServiceFolders $relative
+        if (Test-Path -LiteralPath $file) { $relative; continue }
+        if (-not $yearly) { throw "The file $file that the recipe $list edits is missing; nothing was copied." }
+        Write-Warning "There is no $file; it is left out of the editableFiles of $list."
+    })
+    $list
+})
+$specialFolders = @(foreach ($list in $Lists) {
+    foreach ($relative in $Editable[$list]) { Split-Path -Parent (Join-Path $RealServiceFolders $relative) }
+    foreach ($item in (Get-Content -Raw -Encoding utf8 -LiteralPath (Join-Path $RealRoot "Admin\WorshipLists\Json\$list.json") | ConvertFrom-Json -Depth 50).items) {
+        if ($item.title -match '^[A-Za-z]:\\') { Split-Path -Parent ([IO.Path]::GetFullPath($item.title)) }
+    }
+}) | Where-Object { (Test-Under $_ $SpecialFolder) -and (Test-Path -LiteralPath $_) } | Sort-Object -Unique
+
 function Copy-One([string]$Source, [string]$Target, [string]$Kind = 'real') {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Target) | Out-Null
     Copy-Item -LiteralPath $Source -Destination $Target
     $files.Add([ordered]@{ kind = $Kind; source = $Source; copy = $Target; sha256 = (Get-Sha $Source); size = (Get-Item -LiteralPath $Source).Length })
 }
-function Copy-Tree([string]$Source, [string]$Target, [string[]]$Extensions) {
-    foreach ($f in Get-ChildItem -LiteralPath $Source -Recurse -File -Force) {
+function Copy-Tree([string]$Source, [string]$Target, [string[]]$Extensions, [switch]$TopOnly) {
+    foreach ($f in Get-ChildItem -LiteralPath $Source -Recurse:(-not $TopOnly) -File -Force) {
         if ($Extensions -notcontains $f.Extension.ToLowerInvariant() -or $f.Name.StartsWith('~$')) { continue }
         Copy-One $f.FullName (Join-Path $Target $f.FullName.Substring($Source.Length).TrimStart('\'))
     }
 }
 
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
-foreach ($folder in $ServiceFolders) { Copy-Tree (Join-Path $RealServiceFolders $folder) (Join-Path $Copies $folder) '.txt', '.ppt', '.pptx' }
+foreach ($folder in $ServiceFolders | Where-Object { $_ -ne '특별예배' }) { Copy-Tree (Join-Path $RealServiceFolders $folder) (Join-Path $Copies $folder) '.txt', '.ppt', '.pptx' }
+foreach ($folder in $specialFolders) { Copy-Tree $folder (Join-Path $Copies $folder.Substring($RealServiceFolders.TrimEnd('\').Length + 1)) '.txt', '.ppt', '.pptx' -TopOnly }
 Copy-Tree (Join-Path $RealServiceFolders $SongFolder) (Join-Path $Copies $SongFolder) '.ppt', '.pptx'
 foreach ($db in 'AxicultusDb.db', 'EasiSlidesDb.db', 'EsBiblesList.db') {
     $source = Join-Path $RealRoot "Admin\Database\$db"
