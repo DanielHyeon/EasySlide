@@ -103,6 +103,24 @@ public partial class MainViewModelTests
         File.Exists(ListFile(folder, "New")).Should().BeTrue();
     }
 
+    // A list that was open here and is deleted elsewhere since leaves its name free: the rows are saved under it, not beside it.
+    [Fact]
+    public async Task AListUnderTheNameOfOneDeletedElsewhere_IsSavedUnderIt()
+    {
+        using var folder = TempSettingsFolder.Create();
+        SaveSmallList(folder, "", new ServiceListEntry("D12", "x", "", ""));
+        SaveOtherList(folder, "Advent");
+        using var app = ListApp(folder);
+        await app.LoadWorshipListAsync("Advent");
+        await app.LoadWorshipListAsync("주일");
+        File.Delete(ListFile(folder, "Advent"));
+
+        await app.SaveWorshipListAsync("Advent");
+
+        app.CurrentWorshipListName.Should().Be("Advent");
+        ServiceListDocument.Read(File.ReadAllText(ListFile(folder, "Advent"))).Items.Select(row => row.ItemId).Should().Equal("D12");
+    }
+
     // The name of an imported list, and of one just emptied, is on no file until the first save. A list that another program
     // saved under it meanwhile is not that list: the rows go beside it, as when a list was changed there.
     [Theory]
