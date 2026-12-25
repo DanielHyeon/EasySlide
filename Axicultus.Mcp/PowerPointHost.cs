@@ -308,15 +308,22 @@ public sealed partial class PowerPointHost
                                                  "Close Axicultuss/Axicultus and try again; nothing was changed.");
         var windowsBefore = withWindow && session.Pid is int pid ? VisibleWindows(pid) : [];
         dynamic presentations = session.Hold(app.Presentations);
-        dynamic presentation = session.Hold(presentations.Open(copy + NoPassword, readOnly ? MsoTrue : MsoFalse, MsoFalse, withWindow ? MsoTrue : MsoFalse));
-        session.Opened(presentation);
-        if (withWindow)
+        try
         {
-            dynamic windows = session.Hold(presentation.Windows);
-            if ((int)windows.Count > 0) session.Hold(windows.Item(1)).WindowState = PpWindowMinimized;
-            if (session.Pid is int shown) session.WindowsOpened(VisibleWindows(shown).Except(windowsBefore));
+            dynamic presentation = session.Hold(presentations.Open(copy + NoPassword, readOnly ? MsoTrue : MsoFalse, MsoFalse, withWindow ? MsoTrue : MsoFalse));
+            session.Opened(presentation);
+            if (withWindow)
+            {
+                dynamic windows = session.Hold(presentation.Windows);
+                if ((int)windows.Count > 0) session.Hold(windows.Item(1)).WindowState = PpWindowMinimized;
+            }
+            return presentation;
         }
-        return presentation;
+        finally
+        {
+            // Also when the deck does not open: PowerPoint has shown its frame, and one not noted here keeps it from Quit.
+            if (withWindow && session.Pid is int shown) session.WindowsOpened(VisibleWindows(shown).Except(windowsBefore));
+        }
     }
 
     /// <summary>The shapes of a slide's shape collection with the shapes inside groups, depth first.</summary>
