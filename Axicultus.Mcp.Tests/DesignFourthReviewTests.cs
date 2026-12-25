@@ -196,7 +196,7 @@ public sealed partial class DesignTests
         return RuledDrafts.Data(art, x =>
         {
             string Way(int id, string type, string more = "", string set = "") => $"<dgm:pt modelId=\"{RuledDrafts.Id(id)}\" type=\"{type}\" cxnId=\"{RuledDrafts.Id(kind == "another connection" && id == 21 ? 13 : 3)}\"><dgm:prSet{set}/><dgm:spPr/>{more}</dgm:pt>";
-            string ways = Way(21, "parTrans", kind == "way with an empty text" ? "<dgm:t><a:bodyPr/><a:p/></dgm:t>" : kind == "way with words" ? "<dgm:t><a:bodyPr/><a:p><a:r><a:t>글</a:t></a:r></a:p></dgm:t>" : "", kind == "way with a set" ? " phldrT=\"[글]\"" : "") + (kind == "way of a node" ? Way(22, "node") : Way(22, "sibTrans"));
+            string ways = Way(21, "parTrans", kind == "way with an empty text" ? "<dgm:t><a:bodyPr/></dgm:t>" : kind == "way with words" ? "<dgm:t><a:bodyPr/><a:p><a:r><a:t>글</a:t></a:r></a:p></dgm:t>" : "", kind == "way with a set" ? " phldrT=\"[글]\"" : "") + (kind == "way of a node" ? Way(22, "node") : Way(22, "sibTrans"));
             x = x.Replace($"loTypeId=\"{name}\"", $"loTypeId=\"{name}#1\"").Replace($"presId=\"{name}\"", $"presId=\"{name}#1\"").Replace("</dgm:ptLst>", ways + "</dgm:ptLst>").Replace("presStyleIdx=\"0\" presStyleCnt=\"1\"", "presStyleIdx=\"1\" presStyleCnt=\"2\"");
             x = new Regex($"(<dgm:cxn modelId=\"{Regex.Escape(RuledDrafts.Id(3))}\"[^>]*?) ?/>").Replace(x, $"$1 parTransId=\"{RuledDrafts.Id(21)}\" sibTransId=\"{RuledDrafts.Id(kind == "way nobody names" ? 29 : 22)}\"/>");
             var connections = Regex.Matches(x, "<dgm:cxn .*?/>").Select(m => m.Value).ToList();

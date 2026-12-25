@@ -663,7 +663,9 @@ public partial class DesignPowerPointTests
         }))]);
     }
 
-    // PowerPoint is given no time: the answer says which file was not drawn, and the PowerPoint of this call is gone.
+    // PowerPoint is given too little time: the answer says which file was not drawn (on a fast run the deck is done and it
+    // is the draft), and the PowerPoint of this call is gone. Not less than it needs to come up (about 1 s): in the one
+    // run in which it was ended before that, no PowerPoint came up for the next calls.
     [PowerPointFact]
     public void ADeckPowerPointIsTooSlowForIsSaidToBeThat()
     {
@@ -674,10 +676,10 @@ public partial class DesignPowerPointTests
         File.WriteAllBytes(source, DesignDecks.Redesigned(DesignDecks.Church(deck)));
         root.Folder.File(@"Admin\Mcp\recipes\04.성탄예배.json", System.Text.Json.JsonSerializer.Serialize(new { redesignFiles = new[] { deck }, serviceFolder = service }));
         int[] before = [.. Process.GetProcessesByName("POWERPNT").Select(p => p.Id)];
-        var host = new PowerPointHost(() => false, limit: TimeSpan.FromSeconds(0.5), privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());
+        var host = new PowerPointHost(() => false, limit: TimeSpan.FromSeconds(1.5), privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());
         try
         {
-            Assert.StartsWith("The deck could not be drawn within the time limit", Assert.Throws<McpException>(() => new DesignTools(root.Root, root.Jobs, host).DesignDraftTool("04.성탄예배", deck, source)).Message);
+            Assert.Matches("^The (deck|draft) could not be drawn within the time limit", Assert.Throws<McpException>(() => new DesignTools(root.Root, root.Jobs, host).DesignDraftTool("04.성탄예배", deck, source)).Message);
         }
         finally { Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)), "PowerPoint did not end"); }
         Assert.Empty(Process.GetProcessesByName("POWERPNT").Select(p => p.Id).Except(before));
