@@ -251,7 +251,9 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
         try
         {
             var path = ResolvePath(name);
-            var stamp = replace ? ServiceListDocument.Stamp(path) : null;
+            string? stamp = null;
+            try { if (replace) stamp = ServiceListDocument.Stamp(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { stamp = ""; } // (not known, so no file is that one)
             lock (_stamps) _stamps[path] = stamp;
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { } // (as above)

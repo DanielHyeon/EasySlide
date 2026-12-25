@@ -3568,10 +3568,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         if (firstSave) RefuseTakenListName();
         else if (mayReplace is null) StatusText = UiText.Format("MainViewModel", "NameExists", taken);
-        else if (mayReplace(taken) && !RefuseListEdit()) // (the licence may have answered while the question was open)
+        else
         {
-            _worshipLists.ExpectAtNextSave(taken, replace: true);
-            return SaveWorshipListCoreAsync(taken, replaces: true);
+            _worshipLists.ExpectAtNextSave(taken, replace: true); // (the list the question is about)
+            if (mayReplace(taken) && !RefuseListEdit()) return SaveWorshipListCoreAsync(taken, replaces: true); // (the licence may have answered meanwhile)
         }
         return Task.CompletedTask;
     }
@@ -3599,7 +3599,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         await _worshipListSaveGate.WaitAsync();
         try
         {
-            if (owner != CurrentWorshipListName || (pendingChangesOnly && !HasPendingWorshipListSave)) return true;
+            if (owner != CurrentWorshipListName || (pendingChangesOnly && !HasPendingWorshipListSave))
+                return true;
             var revision = _queueRevision;
             var notes = CurrentSessionNotes;
             var write = WriteWorshipListAsync(name, notes, replaces);
@@ -3626,6 +3627,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             StatusText = UiText.Get("MainViewModel", "ListNameInvalid");
         }
+        catch (ServiceListChangedException) when (replaces)
+        {
+            StatusText = UiText.Format("MainViewModel", "ListChangedMeanwhile", name);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // async void 핸들러로 새지 않도록 IO 실패를 status 로 변환(앱 크래시 방지).
@@ -3637,7 +3642,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // Writes the list on screen under the name and returns the name it was written under. The list file is shared
     // with Axicultuss: when it changed there after it was read here, it is not written over. This list goes to a
-    // copy beside it ("name (WPF)") instead, so neither version is lost. replaces: another list's file, whose format goes with it.
+    // copy beside it ("name (WPF)") instead, so neither version is lost. replaces: another list's file, whose format goes with it; changed
+    // since the operator was asked, it stays and nothing is written.
     private async Task<string> WriteWorshipListAsync(string name, string notes, bool replaces = false)
     {
         var rows = Queue.ToArray();
@@ -3650,7 +3656,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             await _worshipLists.SaveSessionAsync(name, rows, format, notes).ConfigureAwait(false);
             return name;
         }
-        catch (ServiceListChangedException)
+        catch (ServiceListChangedException) when (!replaces)
         {
             var names = _worshipLists.ListNames().ToHashSet(StringComparer.OrdinalIgnoreCase);
             var copy = WorshipListStore.FreeCopyName(name, names.Contains);

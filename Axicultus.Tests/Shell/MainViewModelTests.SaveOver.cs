@@ -188,4 +188,55 @@ public partial class MainViewModelTests
         saved.FormatData.Should().NotBe("16=21>").And.NotBeNullOrEmpty();
         saved.Items.Should().ContainSingle().Which.ItemId.Should().NotBe("D99");
     }
+
+    // Yes is the answer for the list the question was about. What another program made of it meanwhile is not replaced.
+    [Theory]
+    [InlineData("changed")]
+    [InlineData("deleted")]
+    [InlineData("deleted and made anew")]
+    public async Task AListThatChangesWhileTheQuestionIsOpen_IsNotReplaced(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        SaveSmallList(folder, "", new ServiceListEntry("D12", "x", "", ""));
+        SaveOtherList(folder, "Advent");
+        using var app = ListApp(folder);
+        app.AddTextItem("mine");
+        string? there = null;
+
+        await app.SaveWorshipListAsync("Advent", _ =>
+        {
+            if (how != "changed") File.Delete(ListFile(folder, "Advent"));
+            if (how == "deleted") return true;
+            new ServiceListDocument(ServiceListDocument.CurrentVersion, null, "", "", [new("D98", "newer", "", "")]).Save(ListFile(folder, "Advent"));
+            there = File.ReadAllText(ListFile(folder, "Advent"));
+            return true;
+        });
+
+        Directory.GetFiles(Path.GetDirectoryName(ListFile(folder, "x"))!, "*.json").Select(Path.GetFileNameWithoutExtension)
+            .Should().BeEquivalentTo(how == "deleted" ? ["주일"] : ["Advent", "주일"]);
+        if (there is not null) File.ReadAllText(ListFile(folder, "Advent")).Should().Be(there);
+        app.Queue.Select(row => row.Title).Should().Equal("mine");
+        app.CurrentWorshipListName.Should().BeEmpty();
+        app.WorshipListHasUnsavedChanges.Should().BeTrue();
+        app.HasUnnamedWorshipListChanges.Should().BeTrue();
+        app.StatusText.Should().Be(UiText.Format("MainViewModel", "ListChangedMeanwhile", "Advent"));
+
+        if (there is null) return;
+        await app.SaveWorshipListAsync("Advent", _ => true); // asked again, about the list as it is now
+        ServiceListDocument.Read(File.ReadAllText(ListFile(folder, "Advent"))).Items.Select(row => row.Title).Should().Equal("mine");
+    }
+
+    // The list cannot be read when the question comes: what is there is not known, so Yes does not replace it.
+    [Fact]
+    public async Task AListThatIsHeldWhenTheQuestionComes_IsNotReplaced()
+    {
+        using var folder = TempSettingsFolder.Create();
+        string other = SaveOtherList(folder, "Advent");
+        using var app = ListApp(folder);
+        app.AddTextItem("mine");
+        using (var held = new FileStream(ListFile(folder, "Advent"), FileMode.Open, FileAccess.Read, FileShare.None))
+            await app.SaveWorshipListAsync("Advent", _ => { held.Dispose(); return true; });
+        File.ReadAllText(ListFile(folder, "Advent")).Should().Be(other);
+        app.WorshipListHasUnsavedChanges.Should().BeTrue();
+    }
 }
