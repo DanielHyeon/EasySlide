@@ -6819,18 +6819,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _ = EndShowAsync();
         }
 
-        // 출력 창이 열리면 현재 선택된 PPT 를 그 해상도로 다시 렌더한다 — 항목을 먼저 고르고
-        // 출력을 나중에 여는 흐름에서도 송출이 선명하도록(직전 렌더가 미리보기 크기로 남는 문제 해소).
-        // 닫힘은 송출하지 않으므로 갱신 불필요(IsOpen 가드). 같은 해상도 갱신은 렌더 캐시가 흡수.
-        // (트리거는 Open + MoveTo(OnSelectedOutputDisplayChanged) — 둘 다 IsOpen 가드로 안전. MoveTo 시 새 모니터 해상도로 PPT 재렌더.)
-        // 가드는 본문과 동일하게 정규값 Kind 로 매치한다(ApplySelectedItemContentAsync 가 정규값만
-        // 렌더하고 그 외는 PowerPoint.Clear 하므로, 별칭 항목까지 재실행하면 미리보기가 비워짐).
-        if (_output.Current.IsOpen && SelectedItem is { Kind: LiveItemKinds.PowerPoint })
+        // The output opens or moves: a preview deck that could not be drawn, or was saved since, is drawn again. One that is
+        // ready stays: a send opens the window just before it takes the preview's picture, and a new draw left the audience
+        // without the slide until PowerPoint's own show was up (a129).
+        // (The canonical kind only, as in ApplySelectedItemContentAsync, which clears the preview for any other.)
+        if (_output.Current.IsOpen && PreviewItem is { Kind: LiveItemKinds.PowerPoint } deck
+            && (PowerPoint.State != Rendering.PowerPointPreviewState.Ready || !PreviewDeckRead || DeckChangedOnDisk(PowerPoint, deck.ContentPath!)))
         {
             // (a079: at the slide picked in the preview: a send that opens the output went out at the first one)
-            int? picked = PowerPoint.SlideBeingDrawn(SelectedItem.ContentPath)
-                ?? (PowerPoint.SlideNumber > 0 && string.Equals(PowerPoint.LoadedContentPath, SelectedItem.ContentPath, StringComparison.OrdinalIgnoreCase) ? PowerPoint.SlideNumber : null);
-            _ = ApplySelectedItemContentAsync(SelectedItem, picked);
+            int? picked = PowerPoint.SlideBeingDrawn(deck.ContentPath) ?? (PowerPoint.SlideNumber > 0 && PreviewDeckRead ? PowerPoint.SlideNumber : null);
+            _ = ApplySelectedItemContentAsync(deck, picked);
         }
     }
 
@@ -8156,7 +8154,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             || OutputPowerPoint.State != Rendering.PowerPointPreviewState.Ready
             || !string.Equals(OutputPowerPoint.LoadedContentPath, path, StringComparison.OrdinalIgnoreCase)) return false;
 
-        if (OutputDeckChangedOnDisk(path))
+        if (DeckChangedOnDisk(OutputPowerPoint, path))
         {
             int show = _showGeneration;
             if (!await LoadOutputDeckNearAsync(path, OutputPowerPoint.SlideNumber, () => show == _showGeneration && IsOutputDeck(item)).ConfigureAwait(true))
@@ -8169,10 +8167,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    private bool OutputDeckChangedOnDisk(string path)
+    private static bool DeckChangedOnDisk(Rendering.PowerPointPreviewViewModel shown, string path)
         => OfficeLib.SlideImageManifest.ReadSource(path) is { } source
-            ? !source.Matches(OutputPowerPoint.LoadedSourceVersion)
-            : OutputPowerPoint.LoadedSourceVersion is not null;
+            ? !source.Matches(shown.LoadedSourceVersion)
+            : shown.LoadedSourceVersion is not null;
 
     private bool IsOutputDeck(LiveQueueItem item)
         => OutputItem is { } output && output.Id == item.Id
@@ -8218,7 +8216,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 if (OutputItem is not { ContentPath: { Length: > 0 } path } item || !IsPowerPointItem(item)) return;
                 bool holdsDeck = OutputPowerPoint.State == Rendering.PowerPointPreviewState.Ready
                     && string.Equals(OutputPowerPoint.LoadedContentPath, path, StringComparison.OrdinalIgnoreCase);
-                if (!holdsDeck || OutputDeckChangedOnDisk(path))
+                if (!holdsDeck || DeckChangedOnDisk(OutputPowerPoint, path))
                 {
                     int slide = holdsDeck ? OutputPowerPoint.SlideNumber : item.SlideNumber;
                     if (!await LoadOutputDeckNearAsync(path, slide, () => show == _showGeneration && IsOutputDeck(item)).ConfigureAwait(true))
