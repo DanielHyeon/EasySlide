@@ -142,6 +142,7 @@ public sealed class ItemTransitionTests : IDisposable
         (LiveQueueItem Row, bool Follows)[] rows =
         [
             (Song("song:1", Own), true),
+            (Song("song:2", Own) with { Lyrics = "" }, false), // (nothing to turn and nothing the panel can set)
             (new("bible:x", "passage", LiveItemKinds.Bible) { Lyrics = "a verse", FormatData = Own }, true),
             (new("esw:T:" + text, "text file", LiveItemKinds.Notice) { ContentPath = text, Lyrics = "text", FormatData = Own }, true),
             (new("powerpoint:" + deck, "deck", LiveItemKinds.PowerPoint) { ContentPath = deck, FormatData = Own }, false),
@@ -187,14 +188,17 @@ public sealed class ItemTransitionTests : IDisposable
     [InlineData("plain")]
     [InlineData("own look")]
     [InlineData("chords")]
+    [InlineData("chords in two languages")]
     public void ATransitionChosenForTheLiveItemMovesNothing_AndIsPlayedAtItsNextChange(string song) => InAShow([song switch
     {
         "own look" => Song("song:1", "22=4>45=30"),
         "chords" => Song("song:1", "22=4") with { Notations = "(1;G;0;)(4;D;0;)" },
+        "chords in two languages" => Song("song:1", "22=4") with { Lyrics = "[1]\none\n[region 2]\neins\n[2]\ntwo\n[region 2]\nzwei", Notations = "(1;G;0;)(3;C;0;)(5;D;0;)(7;E;0;)" },
         _ => Song("song:1", ownFormat: false),
     }], (shell, output) =>
     {
-        Assert.Equal(song == "chords", shell.Session.Current.NotationLines.Length > 0);
+        Assert.Equal(song.StartsWith("chords"), shell.Session.Current.NotationLines.Length > 0);
+        Assert.Equal(song == "chords in two languages", shell.Session.Current.NotationLines2.Length > 0);
         int changes = 0;
         output.SceneChanging += (_, _) => changes++;
         output.SceneChanged += (_, _) => changes++;
