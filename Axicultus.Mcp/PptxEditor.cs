@@ -136,27 +136,17 @@ public static partial class PptxEditor
             }
             stream.Flush(true);
         }
-        limits ??= new();
-        Release(edited, limits);
 
         IReadOnlyList<ShrinkFit>? fits = null;
         if (shrink.Count > 0)
         {
-            fits = Refit(path, edited, shrink, refit, limits);
+            fits = Refit(path, edited, shrink, refit, limits ?? new());
             WriteFits(edited, fits);
-            Release(edited, limits);
         }
         PptxDocument readBack;
         try { readBack = Check(path, path, edited, untouched, expected, slideCount, pictures, given, slideDeleted ? null : mayGo); }
         catch (Exception ex) when (ex is not OutOfMemoryException && JobStore.ShaOf(path) != originalSha) { throw JobStore.ChangedMeanwhile(path); } // compared with another deck
         return (originalSha, readBack, fits, options.Count > 0 ? options : null);
-    }
-
-    // Writing a package takes about the deck's size in memory (what lies behind a changed part is held while it is written). Without
-    // this the next pass takes it again before the first is freed, and the server keeps it after the edit.
-    private static void Release(string edited, DeckLimits limits)
-    {
-        if (new FileInfo(edited).Length > limits.Large) GC.Collect();
     }
 
     private static string Entry(Uri uri) => uri.OriginalString.TrimStart('/');
