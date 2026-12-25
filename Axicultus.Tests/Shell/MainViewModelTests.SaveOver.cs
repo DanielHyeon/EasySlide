@@ -168,4 +168,24 @@ public partial class MainViewModelTests
         ServiceListDocument.Read(File.ReadAllText(ListFile(folder, "주일 (WPF)"))).Items.Select(row => row.Title).Should().Contain("mine");
         File.ReadAllText(ListFile(folder, "주일")).Should().Be(other);
     }
+
+    // The rows on screen have no format of their own, or no name: the look on the screen replaces the old list's all the same.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AListSavedOverAnother_TakesTheLookOnTheScreen_AlsoWithoutAFormatOfItsOwn(bool unnamed)
+    {
+        using var folder = TempSettingsFolder.Create();
+        SaveSmallList(folder, "", new ServiceListEntry("D12", "x", "", ""));
+        SaveOtherList(folder, "Advent", "16=21>");
+        using var app = ListApp(folder);
+        if (unnamed) app.AddTextItem("row");
+        else await app.LoadWorshipListAsync("주일");
+
+        await app.SaveWorshipListAsync("Advent", _ => true);
+
+        var saved = ServiceListDocument.Read(File.ReadAllText(ListFile(folder, "Advent")));
+        saved.FormatData.Should().NotBe("16=21>").And.NotBeNullOrEmpty();
+        saved.Items.Should().ContainSingle().Which.ItemId.Should().NotBe("D99");
+    }
 }
