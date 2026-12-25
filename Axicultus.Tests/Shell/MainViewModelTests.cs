@@ -2522,7 +2522,7 @@ public partial class MainViewModelTests
         await sut.LoadWorshipListAsync("Order");
         sut.CurrentSessionNotes.Should().Be("edited");
         sut.SessionNotesEditor.SetNotes("Order", "").Should().BeTrue();
-        await sut.SaveWorshipListAsync("Copy");
+        await sut.SaveWorshipListAsync("Copy", _ => true);
         await sut.LoadWorshipListAsync("Copy");
         sut.CurrentSessionNotes.Should().BeEmpty();
         await sut.OpenLegacySessionAsync("Copy", xml, importCopy: true);

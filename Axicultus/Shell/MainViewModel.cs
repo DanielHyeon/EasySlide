@@ -825,6 +825,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (importCopy)
         {
             SetCurrentWorshipList(name, sessionNotes);
+            _worshipLists.ExpectAtNextSave(name, replace: false);
             WorshipListHasUnsavedChanges = true;
             // The copy exists only on screen: closing or switching lists must save it like any other edit,
             // and the next start opens it once it has been saved.
@@ -3244,6 +3245,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             _worshipLists.MoveToTrash(CurrentWorshipListName);
+            _worshipLists.ExpectAtNextSave(CurrentWorshipListName, replace: false); // (the emptied list keeps its name)
             ClearWorshipList();
             HasPendingWorshipListSave = false; // the list file is in Trash; do not write an empty one back on close
             RefreshSavedWorshipListNames();
@@ -3550,10 +3552,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>현재 예배 순서(큐)를 이름으로 저장한다.</summary>
     // Rows of an order that has no name yet are in no file: their first save is let through, or closing would lose them
     // (they were added while the licence was still being checked). Under a new name only: a list that exists is not replaced.
-    // The names are read only then: where edits are allowed nothing comes before the save.
-    public Task SaveWorshipListAsync(string name)
-        => (!ListEditsAllowed && HasUnnamedWorshipListChanges ? RefuseTakenListName(name) : RefuseListEdit())
-            ? Task.CompletedTask : SaveWorshipListCoreAsync(name);
+    // mayReplace: asked, with its name, before another list that has this name is replaced; without it none is. The open list
+    // under its own name is no other one.
+    public Task SaveWorshipListAsync(string name, Func<string, bool>? mayReplace = null)
+    {
+        bool firstSave = !ListEditsAllowed && HasUnnamedWorshipListChanges;
+        if (!firstSave && RefuseListEdit()) return Task.CompletedTask;
+        if (string.IsNullOrWhiteSpace(name)) return SaveWorshipListCoreAsync(name);
+        if (string.Equals(name.Trim(), CurrentWorshipListName, StringComparison.OrdinalIgnoreCase)) return SaveWorshipListCoreAsync(CurrentWorshipListName);
+
+        if (_worshipLists.SavedName(name) is not { } taken)
+        {
+            _worshipLists.ExpectAtNextSave(name, replace: false);
+            return SaveWorshipListCoreAsync(name);
+        }
+        if (firstSave) RefuseTakenListName();
+        else if (mayReplace is null) StatusText = UiText.Format("MainViewModel", "NameExists", taken);
+        else if (mayReplace(taken) && !RefuseListEdit()) // (the licence may have answered while the question was open)
+        {
+            _worshipLists.ExpectAtNextSave(taken, replace: true);
+            return SaveWorshipListCoreAsync(taken, replaces: true);
+        }
+        return Task.CompletedTask;
+    }
 
     // Save to the list that owns the queue, even when the combo already points to the next list.
     internal async Task<bool> SavePendingWorshipListChangesAsync()
@@ -3565,7 +3586,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    private async Task<bool> SaveWorshipListCoreAsync(string name, bool pendingChangesOnly = false)
+    private async Task<bool> SaveWorshipListCoreAsync(string name, bool pendingChangesOnly = false, bool replaces = false)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -3581,7 +3602,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (owner != CurrentWorshipListName || (pendingChangesOnly && !HasPendingWorshipListSave)) return true;
             var revision = _queueRevision;
             var notes = CurrentSessionNotes;
-            var write = WriteWorshipListAsync(name, notes);
+            var write = WriteWorshipListAsync(name, notes, replaces);
             _worshipListWrite = write;
             var savedAs = await write.ConfigureAwait(true);
             if (owner != CurrentWorshipListName) return true;
@@ -3616,13 +3637,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // Writes the list on screen under the name and returns the name it was written under. The list file is shared
     // with Axicultuss: when it changed there after it was read here, it is not written over. This list goes to a
-    // copy beside it ("name (WPF)") instead, so neither version is lost.
-    private async Task<string> WriteWorshipListAsync(string name, string notes)
+    // copy beside it ("name (WPF)") instead, so neither version is lost. replaces: another list's file, whose format goes with it.
+    private async Task<string> WriteWorshipListAsync(string name, string notes, bool replaces = false)
     {
         var rows = Queue.ToArray();
         // FrmMain writes its list format into every list; a new list (and a copy) takes the current one.
         var current = GetSessionFormat();
-        var format = _sessionTemplateFormat is not null || !_worshipLists.ListNames().Contains(name, StringComparer.OrdinalIgnoreCase) ? current : null;
+        var format = replaces || _sessionTemplateFormat is not null || !_worshipLists.ListNames().Contains(name, StringComparer.OrdinalIgnoreCase) ? current : null;
         // No UI work after the awaits: SaveCurrentWorshipListNow waits for this on the UI thread.
         try
         {

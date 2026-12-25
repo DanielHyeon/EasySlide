@@ -62,6 +62,13 @@ public interface IWorshipListStore
 
     IReadOnlyList<string> ListNames();
 
+    /// <summary>The saved list a save under <paramref name="name"/> would write over, by its name in the folder; null: none.</summary>
+    string? SavedName(string name) => ListNames().FirstOrDefault(saved => string.Equals(saved, name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>What the next save under the name may find: the list as it is now, which it then replaces, or no file. Anything
+    /// else there is another program's (<see cref="ServiceListChangedException"/>). Stores without files do not check.</summary>
+    void ExpectAtNextSave(string name, bool replace) { }
+
     void Delete(string name);
 
     void MoveToTrash(string name);
@@ -222,6 +229,30 @@ public sealed class WorshipListStore(string directory, ISettingsService? setting
         try { directory = ListDirectory(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
         return [.. Directory.GetFiles(directory, "*.json").Select(f => Path.GetFileNameWithoutExtension(f)).Order(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    // The file system says what is the same name. A name or a folder that cannot be used is told by the save itself.
+    public string? SavedName(string name)
+    {
+        try
+        {
+            var path = ResolvePath(name);
+            if (!File.Exists(path)) return null;
+            var typed = Path.GetFileNameWithoutExtension(path);
+            return ListNames().FirstOrDefault(saved => string.Equals(saved, typed, StringComparison.OrdinalIgnoreCase)) ?? typed;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public void ExpectAtNextSave(string name, bool replace)
+    {
+        try
+        {
+            var path = ResolvePath(name);
+            var stamp = replace ? ServiceListDocument.Stamp(path) : null;
+            lock (_stamps) _stamps[path] = stamp;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { } // (as above)
     }
 
     public Task<string?> LoadLegacyXmlAsync(string name, CancellationToken cancellationToken = default)

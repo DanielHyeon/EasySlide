@@ -42,6 +42,7 @@
   <data name="SelectList" xml:space="preserve"><value>먼저 예배 순서를 선택하세요.</value></data>
   <data name="PraiseBookTitle" xml:space="preserve"><value>찬양집으로 저장</value></data>
   <data name="PraiseBookPrompt" xml:space="preserve"><value>'{0}'의 곡을 저장할 찬양집 이름:</value></data>
+  <data name="ListExists" xml:space="preserve"><value>'{0}' 예배 순서가 이미 있습니다. 덮어쓸까요?</value></data>
   <data name="PraiseBookExists" xml:space="preserve"><value>'{0}' 찬양집이 이미 있습니다. 덮어쓰시겠습니까?</value></data>
   <data name="TemplateExists" xml:space="preserve"><value>'{0}' 템플릿이 이미 있습니다. 덮어쓰시겠습니까?</value></data>
 </root>

@@ -1,0 +1,132 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Axicultus.Module;
+using Axicultus.Wpf.Localization;
+using Axicultus.Wpf.Settings;
+using Axicultus.Wpf.Shell;
+using FluentAssertions;
+using Xunit;
+
+namespace Axicultus.Wpf.Tests.Shell;
+
+// a120, the user's decision of 2026-12-25: a list is saved over another one of its name only after a question.
+public partial class MainViewModelTests
+{
+    private static string SaveOtherList(TempSettingsFolder folder, string name, string format = "")
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(ListFile(folder, name))!);
+        new ServiceListDocument(ServiceListDocument.CurrentVersion, null, format, "", [new("D99", "other", "", "")]).Save(ListFile(folder, name));
+        return File.ReadAllText(ListFile(folder, name));
+    }
+
+    // The open list under another list's name, and the rows that lost their name with the working folder (the operator is told to
+    // save them under one).
+    [Theory]
+    [InlineData("Advent", false)]
+    [InlineData("  advent ", false)]
+    [InlineData("ADVENT", true)]
+    public async Task AListIsNotSavedOverAnotherOfItsName_WhenTheAnswerIsNo(string typed, bool unnamed)
+    {
+        using var folder = TempSettingsFolder.Create();
+        SaveSmallList(folder, "", new ServiceListEntry("D12", "x", "", ""));
+        string other = SaveOtherList(folder, "Advent"), own = File.ReadAllText(ListFile(folder, "주일"));
+        using var app = ListApp(folder);
+        if (unnamed) app.AddTextItem("row");
+        else await app.LoadWorshipListAsync("주일");
+        var (status, name, unsaved) = (app.StatusText, app.CurrentWorshipListName, app.WorshipListHasUnsavedChanges);
+        var asked = new List<string>();
+
+        await app.SaveWorshipListAsync(typed, taken => { asked.Add(taken); return false; });
+
+        asked.Should().Equal(["Advent"], "the list is named as it is on the disk");
+        File.ReadAllText(ListFile(folder, "Advent")).Should().Be(other);
+        File.ReadAllText(ListFile(folder, "주일")).Should().Be(own);
+        (app.StatusText, app.CurrentWorshipListName, app.WorshipListHasUnsavedChanges).Should().Be((status, name, unsaved));
+        app.HasUnnamedWorshipListChanges.Should().Be(unnamed);
+
+        await app.SaveWorshipListAsync(typed); // nobody to ask: it is not replaced, and that is said
+        File.ReadAllText(ListFile(folder, "Advent")).Should().Be(other);
+        app.StatusText.Should().Be(UiText.Format("MainViewModel", "NameExists", "Advent"));
+    }
+
+    // Yes: the list becomes the one on screen with its look; also one that was opened here before and changed elsewhere since.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AListIsSavedOverAnotherOfItsName_WhenTheAnswerIsYes(bool openedBefore)
+    {
+        using var folder = TempSettingsFolder.Create();
+        SaveSmallList(folder, "16=13>", new ServiceListEntry("D12", "x", "", ""));
+        SaveOtherList(folder, "Advent", "16=21>");
+        using var app = ListApp(folder);
+        if (openedBefore)
+        {
+            await app.LoadWorshipListAsync("Advent");
+            new ServiceListDocument(ServiceListDocument.CurrentVersion, null, "16=21>", "", [new("D98", "newer", "", "")]).Save(ListFile(folder, "Advent"));
+        }
+        await app.LoadWorshipListAsync("주일");
+
+        await app.SaveWorshipListAsync("advent", _ => true);
+
+        Directory.GetFiles(Path.GetDirectoryName(ListFile(folder, "x"))!).Select(Path.GetFileName).Should().BeEquivalentTo(["Advent.json", "주일.json"]);
+        var saved = ServiceListDocument.Read(File.ReadAllText(ListFile(folder, "Advent")));
+        saved.Items.Select(row => row.ItemId).Should().Equal("D12");
+        saved.FormatData.Should().Contain("16=13>");
+        app.CurrentWorshipListName.Should().Be("Advent");
+        app.SavedWorshipListNames.Should().Contain("Advent");
+        app.AddTextItem("row");
+        (await app.SavePendingWorshipListChangesAsync()).Should().BeTrue();
+        ServiceListDocument.Read(File.ReadAllText(ListFile(folder, "Advent"))).Items.Should().HaveCount(2, "it is the open list now");
+    }
+
+    [Theory]
+    [InlineData("Sunday")]
+    [InlineData(" sunDAY ")]
+    public async Task TheOpenListUnderItsOwnName_AndANewName_AreSavedWithoutAQuestion(string own)
+    {
+        using var folder = TempSettingsFolder.Create();
+        SaveOtherList(folder, "Sunday");
+        using var app = ListApp(folder);
+        await app.LoadWorshipListAsync("Sunday");
+        app.LoadQueue([new LiveQueueItem("text:1", "row", LiveItemKinds.Notice) { Lyrics = "row" }]);
+        Func<string, bool> never = _ => throw new InvalidOperationException("asked");
+
+        await app.SaveWorshipListAsync(own, never);
+        ServiceListDocument.Read(File.ReadAllText(ListFile(folder, "Sunday"))).Items.Select(row => row.Title).Should().Equal("row");
+        app.CurrentWorshipListName.Should().Be("Sunday");
+        await app.SaveWorshipListAsync("New", never);
+        app.CurrentWorshipListName.Should().Be("New");
+        await app.QuickSaveWorshipListAsync();
+        File.Exists(ListFile(folder, "New")).Should().BeTrue();
+    }
+
+    // The name of an imported list, and of one just emptied, is on no file until the first save. A list that another program
+    // saved under it meanwhile is not that list: the rows go beside it, as when a list was changed there.
+    [Theory]
+    [InlineData("import")]
+    [InlineData("emptied")]
+    public async Task AListThatAppearedUnderTheNameOfOneWithoutAFile_IsNotWrittenOver(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        SaveSmallList(folder, "", new ServiceListEntry("D12", "x", "", ""));
+        using var app = ListApp(folder);
+        if (how == "import")
+            await app.OpenLegacySessionAsync("New", File.ReadAllText(ListFile(folder, "주일")), importCopy: true);
+        else
+        {
+            await app.LoadWorshipListAsync("주일");
+            app.ArchiveAndClearCurrentWorshipList();
+        }
+        string name = app.CurrentWorshipListName, other = SaveOtherList(folder, name);
+
+        app.AddTextItem("row");
+        (await app.SavePendingWorshipListChangesAsync()).Should().BeTrue();
+
+        File.ReadAllText(ListFile(folder, name)).Should().Be(other);
+        app.CurrentWorshipListName.Should().Be(name + " (WPF)");
+        ServiceListDocument.Read(File.ReadAllText(ListFile(folder, name + " (WPF)"))).Items.Select(row => row.Title).Should().Contain("row");
+    }
+}
