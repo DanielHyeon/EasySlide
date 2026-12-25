@@ -21,6 +21,9 @@ public enum SettingsChangeSource
     Import,
     Migration,
     RestoreDefaults,
+    /// <summary>Written by the program itself (the list it opened at the start, where the window is): no choice of the operator's,
+    /// so it never wins over a settings file that could not be read at the start.</summary>
+    App,
 }
 
 public enum SettingsIssueSeverity
@@ -1110,7 +1113,7 @@ public interface ISettingsService
 
     SettingsResult Set<T>(SettingKey<T> key, T value, SettingsChangeSource source = SettingsChangeSource.User);
 
-    SettingsResult SetValues(IReadOnlyDictionary<string, object> values);
+    SettingsResult SetValues(IReadOnlyDictionary<string, object> values, SettingsChangeSource source = SettingsChangeSource.User);
 
     SettingsResult Validate(AxicultusSettingsSnapshot snapshot);
 
@@ -1132,6 +1135,9 @@ public interface ISettingsService
 
     /// <summary>What was wrong with the settings file at the start, in a sentence for the operator; null when nothing was.</summary>
     string? LoadProblem { get; }
+
+    /// <summary>The settings file could be read only after the start and is broken: a sentence for the operator, as <see cref="LoadProblem"/>.</summary>
+    event Action<string>? LoadProblemFound;
 }
 
 public sealed class SettingsService : ISettingsService
@@ -1145,8 +1151,8 @@ public sealed class SettingsService : ISettingsService
     // Why the file could not be read at the start, or not be used without a copy of it that could not be made (another
     // program holds it). Nothing is written over it then: each save reads it again first and puts this run's changes over it.
     private string? _fileNotRead;
-    private readonly HashSet<string> _changedUnread = new(StringComparer.OrdinalIgnoreCase); // the settings changed until then
-    private readonly Dictionary<string, string> _shortcutsAtStart = [];
+    // What the operator set until then, to the default too ("shortcuts.<slot>" for a shortcut, "shortcuts" for all of them).
+    private readonly HashSet<string> _changedUnread = new(StringComparer.OrdinalIgnoreCase);
     private bool _saveFailureTold; // (told once until a save works again: not at every key typed or handle dragged)
     private readonly Lock _sync = new();
 
@@ -1158,42 +1164,52 @@ public sealed class SettingsService : ISettingsService
     public SettingsService(SettingsServiceOptions options)
     {
         _options = options;
-        Current = ReadFile(tries: 5);
-        _shortcutsAtStart = Current.Shortcuts;
+        Current = ReadFile(tries: 5, out bool missing);
+        // (a program that replaces the file may have taken it away for a moment: looked for once more at the first save)
+        if (missing) _fileNotRead = UiText.Format("SettingsService", "FileNotRead", _options.SettingsFilePath);
     }
 
+    /// <summary>Whether a show runs: a file read at last is then written with this run's changes, and its other values come into
+    /// the program with the first change after the show.</summary>
+    internal Func<bool>? ShowRuns { get; set; }
+
     // The settings of the file, as far as they can be used; sets _fileNotRead (null: the file may be written) and LoadProblem.
-    private AxicultusSettingsSnapshot ReadFile(int tries)
+    private AxicultusSettingsSnapshot ReadFile(int tries, out bool missing)
     {
         var loaded = LoadCurrent(_options.SettingsFilePath, tries, out var repaired, out var read, out var held);
+        missing = !read && !repaired && !held;
         var repairs = new List<SettingsIssue>();
         var usable = ResetInvalidKeys(loaded, AxicultusSettingsSnapshot.CreateDefault(), repairs);
         _fileNotRead = null;
         if (held || repaired || usable is null || repairs.Count > 0)
         {
-            if (!held && KeepRejectedFile(_options.SettingsFilePath) is { } kept) LoadProblem = UiText.Format("SettingsService", "FileNotUsable", kept);
+            if (!held && Captions.SettingsJson.KeepRejected(_options.SettingsFilePath) is { } kept) LoadProblem = UiText.Format("SettingsService", "FileNotUsable", kept);
             else LoadProblem = _fileNotRead = UiText.Format("SettingsService", "FileNotRead", _options.SettingsFilePath);
         }
         return ApplyLegacyWorkingFolderFallback(usable ?? AxicultusSettingsSnapshot.CreateDefault(), _options.LegacyWorkingFolderPath,
             saved: read && usable is not null);
     }
 
-    // The file is read at last: what was changed in this run stays, everything else is the file's. whole: an import or a reset
-    // of all settings, which leaves the file only what they always leave.
-    private AxicultusSettingsSnapshot OverFile(AxicultusSettingsSnapshot file, AxicultusSettingsSnapshot changed, bool whole)
+    // The file is read at last: what the operator set in this run stays, everything else is the file's. A reset of all settings
+    // leaves the file what it always leaves, an import nothing. (Both sides are valid, setting by setting.)
+    private AxicultusSettingsSnapshot OverFile(AxicultusSettingsSnapshot file, AxicultusSettingsSnapshot changed, SettingsChangeSource source)
     {
-        AxicultusSettingsSnapshot merged;
-        if (whole)
+        if (source is SettingsChangeSource.Import or SettingsChangeSource.Migration) return changed;
+        if (source == SettingsChangeSource.RestoreDefaults)
         {
-            merged = changed;
-            foreach (var key in KeptOnRestoreDefaults.Where(key => !_changedUnread.Contains(key))) merged = SetValue(merged, key, GetValue(file, key));
+            foreach (var key in KeptOnRestoreDefaults.Where(key => !_changedUnread.Contains(key))) changed = SetValue(changed, key, GetValue(file, key));
+            return changed;
         }
-        else
+        var merged = file;
+        var slots = new Dictionary<string, string>(_changedUnread.Contains("shortcuts") ? changed.Shortcuts : file.Shortcuts, StringComparer.OrdinalIgnoreCase);
+        foreach (var key in _changedUnread)
         {
-            merged = file with { Shortcuts = WithChangedSlots(file.Shortcuts, _shortcutsAtStart, changed.Shortcuts) };
-            foreach (var key in _changedUnread.Where(key => key != "shortcuts")) merged = SetValue(merged, key, GetValue(changed, key));
+            if (!key.StartsWith("shortcuts", StringComparison.OrdinalIgnoreCase)) merged = SetValue(merged, key, GetValue(changed, key));
+            else if (key.Length <= "shortcuts.".Length) continue;
+            else if (key["shortcuts.".Length..] is var slot && changed.Shortcuts.TryGetValue(slot, out var gesture)) slots[slot] = gesture;
+            else slots.Remove(slot);
         }
-        return ResetInvalidKeys(Normalize(merged), changed, []) ?? changed;
+        return merged with { Shortcuts = slots };
     }
 
     private static Dictionary<string, string> WithChangedSlots(
@@ -1269,7 +1285,8 @@ public sealed class SettingsService : ISettingsService
             throw new InvalidOperationException("Only an options draft can be committed.");
 
         var changes = FindChangedKeys(_baseline, Current);
-        if (changes.Count == 0) return SettingsResult.Success();
+        // (a file not read yet can have other values than the ones the operator left as they are, or reset)
+        if (changes.Count == 0 && (_owner._fileNotRead is null || !_imported && _changedUnread.Count == 0)) return SettingsResult.Success();
         lock (_owner._sync)
         {
             var merged = _owner.Current;
@@ -1286,7 +1303,7 @@ public sealed class SettingsService : ISettingsService
                     backup = Path.Combine(_options.BackupRoot, $"settings-backup-{Guid.NewGuid():N}.json");
                     WriteSnapshot(backup, _owner.Current);
                 }
-                return _owner.ApplySnapshot(merged, _imported ? SettingsChangeSource.Import : SettingsChangeSource.User, backup);
+                return _owner.ApplySnapshot(merged, _imported ? SettingsChangeSource.Import : SettingsChangeSource.User, backup, chosen: _changedUnread);
             }
             catch (Exception ex) when (IsFileSystemException(ex))
             {
@@ -1300,6 +1317,7 @@ public sealed class SettingsService : ISettingsService
     public event EventHandler<SettingsChangedEventArgs>? SettingsChanged;
     public event Action<string>? SaveFailed;
     public string? LoadProblem { get; private set; }
+    public event Action<string>? LoadProblemFound;
 
     public T Get<T>(SettingKey<T> key)
     {
@@ -1317,15 +1335,15 @@ public sealed class SettingsService : ISettingsService
     {
         ArgumentNullException.ThrowIfNull(key);
         var next = SetValue(Current, key.Id, value);
-        return ApplySnapshot(next, source, backupPath: null);
+        return ApplySnapshot(next, source, backupPath: null, chosen: [key.Id]);
     }
 
-    public SettingsResult SetValues(IReadOnlyDictionary<string, object> values)
+    public SettingsResult SetValues(IReadOnlyDictionary<string, object> values, SettingsChangeSource source = SettingsChangeSource.User)
     {
         ArgumentNullException.ThrowIfNull(values);
         var snapshot = Current;
         foreach (var (key, value) in values) snapshot = SetValue(snapshot, key, value);
-        return ApplySnapshot(snapshot, SettingsChangeSource.User, backupPath: null);
+        return ApplySnapshot(snapshot, source, backupPath: null, chosen: values.Keys);
     }
 
     public SettingsResult SetShortcutOverride(
@@ -1347,7 +1365,7 @@ public sealed class SettingsService : ISettingsService
         {
             [slotId] = gesture,
         };
-        return ApplySnapshot(Current with { Shortcuts = shortcuts }, source, backupPath: null);
+        return ApplySnapshot(Current with { Shortcuts = shortcuts }, source, backupPath: null, chosen: ["shortcuts." + slotId]);
     }
 
     public SettingsResult ResetShortcutOverride(
@@ -1361,7 +1379,7 @@ public sealed class SettingsService : ISettingsService
 
         var shortcuts = new Dictionary<string, string>(Current.Shortcuts, StringComparer.OrdinalIgnoreCase);
         shortcuts.Remove(slotId);
-        return ApplySnapshot(Current with { Shortcuts = shortcuts }, source, backupPath: null);
+        return ApplySnapshot(Current with { Shortcuts = shortcuts }, source, backupPath: null, chosen: ["shortcuts." + slotId]);
     }
 
     public SettingsResult Validate(AxicultusSettingsSnapshot snapshot)
@@ -1734,7 +1752,8 @@ public sealed class SettingsService : ISettingsService
         var current = Current;
         var snapshot = CreateRuntimeDefaultSnapshot();
         foreach (var key in KeptOnRestoreDefaults) snapshot = SetValue(snapshot, key, GetValue(current, key));
-        return ApplySnapshot(snapshot, SettingsChangeSource.RestoreDefaults, backupPath: null);
+        return ApplySnapshot(snapshot, SettingsChangeSource.RestoreDefaults, backupPath: null,
+            chosen: _owner is null ? null : AxicultusSettingKeys.All.Select(IdOf).Except(KeptOnRestoreDefaults).Append("shortcuts")); // (a draft's: OK makes it)
     }
 
     public async Task<SettingsResult> ExportAsync(string destinationPath)
@@ -2173,7 +2192,8 @@ public sealed class SettingsService : ISettingsService
         AxicultusSettingsSnapshot snapshot,
         SettingsChangeSource source,
         string? backupPath,
-        IReadOnlyList<SettingsIssue>? priorIssues = null)
+        IReadOnlyList<SettingsIssue>? priorIssues = null,
+        IEnumerable<string>? chosen = null)
     {
         snapshot = Normalize(snapshot);
         var validation = Validate(snapshot);
@@ -2188,28 +2208,39 @@ public sealed class SettingsService : ISettingsService
 
         AxicultusSettingsSnapshot previous;
         List<string> changedKeys;
-        string? failure = null;
+        string? failure = null, problem = null;
         // An import or a reset of all settings that cannot be saved is not made: its window says that it failed.
-        bool whole = source != SettingsChangeSource.User;
+        bool whole = source is not (SettingsChangeSource.User or SettingsChangeSource.App);
         lock (_sync)
         {
             previous = Current;
-            bool persist = _owner is null && _options.Persist;
-            if (persist && _fileNotRead is not null)
+            bool persist = _owner is null && _options.Persist, stillUnread = false;
+            var unread = _fileNotRead;
+            var saved = snapshot;
+            if (chosen is not null && source != SettingsChangeSource.App) _changedUnread.UnionWith(chosen);
+            if (persist && unread is not null)
             {
-                if (!whole) _changedUnread.UnionWith(FindChangedKeys(previous, snapshot));
-                var file = ReadFile(tries: 1); // (no wait: the operator is at work)
-                if (_fileNotRead is null) snapshot = OverFile(file, snapshot, whole);
+                var known = LoadProblem;
+                var file = ReadFile(tries: 1, out bool missing); // (no wait: the operator is at work)
+                if (_fileNotRead is null && !missing)
+                {
+                    saved = OverFile(file, snapshot, source);
+                    if (LoadProblem != known) problem = LoadProblem;
+                    stillUnread = !whole && ShowRuns?.Invoke() == true;
+                    if (!stillUnread) snapshot = saved;
+                }
             }
             try
             {
-                if (persist) PersistSnapshot(snapshot);
+                if (persist) PersistSnapshot(saved);
             }
             catch (Exception ex) when (IsFileSystemException(ex))
             {
                 failure = ex.Message;
-                if (whole) snapshot = previous;
+                if (whole) (snapshot, stillUnread) = (previous, true);
             }
+            // The values in use are not the file's yet: it is read again before the next save.
+            if (stillUnread) _fileNotRead = unread;
             // The operator's change holds for this run whether the file can be written or not; the next save writes it too.
             changedKeys = FindChangedKeys(previous, snapshot);
             Current = snapshot;
@@ -2223,6 +2254,7 @@ public sealed class SettingsService : ISettingsService
         bool tell = failure is not null && !_saveFailureTold;
         _saveFailureTold = failure is not null;
         if (tell) SaveFailed?.Invoke(failure!);
+        if (problem is not null) LoadProblemFound?.Invoke(problem);
         return failure is null ? SettingsResult.Success(backupPath, issues)
             : SettingsResult.Failure([Error("settings", failure)]) with { HoldsForThisRun = !whole };
     }
@@ -2255,8 +2287,11 @@ public sealed class SettingsService : ISettingsService
                 return AxicultusSettingsSnapshot.CreateDefault();
             }
 
-            var document = JsonNode.Parse(ReadText(path, tries)) as JsonObject ?? throw new JsonException(); // ("null" is valid JSON)
-            repaired = RemoveNulls(document);
+            (var document, repaired) = Captions.SettingsJson.ReadFile(path, tries, static text =>
+            {
+                var settings = JsonNode.Parse(text) as JsonObject ?? throw new JsonException(); // ("null" is valid JSON)
+                return (settings, RemoveNulls(settings));
+            });
             // A value this build cannot read (an enum name written by another version, a wrong type) is dropped,
             // so only that setting falls back to its default.
             for (var attempt = 0; ; attempt++)
@@ -2273,7 +2308,7 @@ public sealed class SettingsService : ISettingsService
                 }
             }
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or ArgumentException) // (ArgumentException: a name twice)
         {
             repaired = true;
             return AxicultusSettingsSnapshot.CreateDefault();
@@ -2282,20 +2317,6 @@ public sealed class SettingsService : ISettingsService
         {
             held = true;
             return AxicultusSettingsSnapshot.CreateDefault();
-        }
-    }
-
-    // Another program (a backup, a virus scanner, a synchronizer that has it open for writing) may hold the file for a moment.
-    private static string ReadText(string path, int tries)
-    {
-        for (var at = 1; ; at++)
-        {
-            try
-            {
-                using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
-                return reader.ReadToEnd();
-            }
-            catch (IOException) when (at < tries) { Thread.Sleep(50); }
         }
     }
 
@@ -2316,22 +2337,6 @@ public sealed class SettingsService : ISettingsService
 
         var property = owner?.FirstOrDefault(pair => string.Equals(pair.Key, names[^1], StringComparison.OrdinalIgnoreCase)).Key;
         return property is not null && owner!.Remove(property);
-    }
-
-    // The first save after a rejected load writes defaults over settings.json; keep what the church had. The copy's path,
-    // or null when none could be made.
-    private static string? KeepRejectedFile(string path)
-    {
-        try
-        {
-            var kept = Path.ChangeExtension(path, $".invalid-{DateTime.Now:yyyyMMdd-HHmmss}.json");
-            File.Copy(path, kept, overwrite: true);
-            return kept;
-        }
-        catch (Exception ex) when (IsFileSystemException(ex))
-        {
-            return null;
-        }
     }
 
     private AxicultusSettingsSnapshot CreateRuntimeDefaultSnapshot()
@@ -2473,31 +2478,33 @@ public sealed class SettingsService : ISettingsService
         }
     }
 
+    private static string IdOf(object key) => key switch
+    {
+        SettingKey<string> stringKey => stringKey.Id,
+        SettingKey<ColorTheme> themeKey => themeKey.Id,
+        SettingKey<InterfaceSize> sizeKey => sizeKey.Id,
+        SettingKey<GapItemMode> gapItemModeKey => gapItemModeKey.Id,
+        SettingKey<LyricsTextAlignment> alignmentKey => alignmentKey.Id,
+        SettingKey<LyricsVerticalAlignment> verticalAlignmentKey => verticalAlignmentKey.Id,
+        SettingKey<LyricsTransitionKind> transitionKindKey => transitionKindKey.Id,
+        SettingKey<LyricsBackgroundMode> backgroundModeKey => backgroundModeKey.Id,
+        SettingKey<LyricsGradientDirection> gradientDirectionKey => gradientDirectionKey.Id,
+        SettingKey<LyricsRegionDisplay> regionDisplayKey => regionDisplayKey.Id,
+        SettingKey<LyricsRegion2Alignment> region2AlignmentKey => region2AlignmentKey.Id,
+        SettingKey<LyricsRegion2Emphasis> region2EmphasisKey => region2EmphasisKey.Id,
+        SettingKey<AutoRotateMode> autoRotateModeKey => autoRotateModeKey.Id,
+        SettingKey<bool> boolKey => boolKey.Id,
+        SettingKey<int> intKey => intKey.Id,
+        SettingKey<double> doubleKey => doubleKey.Id,
+        _ => throw new InvalidOperationException("Unsupported setting key type."),
+    };
+
     private static List<string> FindChangedKeys(AxicultusSettingsSnapshot previous, AxicultusSettingsSnapshot current)
     {
         var changed = new List<string>();
         foreach (var key in AxicultusSettingKeys.All)
         {
-            var id = key switch
-            {
-                SettingKey<string> stringKey => stringKey.Id,
-                SettingKey<ColorTheme> themeKey => themeKey.Id,
-                SettingKey<InterfaceSize> sizeKey => sizeKey.Id,
-                SettingKey<GapItemMode> gapItemModeKey => gapItemModeKey.Id,
-                SettingKey<LyricsTextAlignment> alignmentKey => alignmentKey.Id,
-                SettingKey<LyricsVerticalAlignment> verticalAlignmentKey => verticalAlignmentKey.Id,
-                SettingKey<LyricsTransitionKind> transitionKindKey => transitionKindKey.Id,
-                SettingKey<LyricsBackgroundMode> backgroundModeKey => backgroundModeKey.Id,
-                SettingKey<LyricsGradientDirection> gradientDirectionKey => gradientDirectionKey.Id,
-                SettingKey<LyricsRegionDisplay> regionDisplayKey => regionDisplayKey.Id,
-                SettingKey<LyricsRegion2Alignment> region2AlignmentKey => region2AlignmentKey.Id,
-                SettingKey<LyricsRegion2Emphasis> region2EmphasisKey => region2EmphasisKey.Id,
-                SettingKey<AutoRotateMode> autoRotateModeKey => autoRotateModeKey.Id,
-                SettingKey<bool> boolKey => boolKey.Id,
-                SettingKey<int> intKey => intKey.Id,
-                SettingKey<double> doubleKey => doubleKey.Id,
-                _ => throw new InvalidOperationException("Unsupported setting key type."),
-            };
+            var id = IdOf(key);
 
             if (!Equals(GetValue(previous, id), GetValue(current, id)))
             {

@@ -2011,26 +2011,40 @@ public partial class MainWindow : Window
     {
         if (viewModel.RefuseListEdit()) return;
         await EnsureBibleLoadedOnceAsync().ConfigureAwait(true);
-        var (region1, region2) = viewModel.SelectedBibleVersions(passage);
-        new WorshipPassageEditorWindow(passage.Title, viewModel.Bible.Versions, region1, region2,
-            save: (first, second) => viewModel.ChangeSelectedBibleVersions(first, second, passage) ? null : viewModel.StatusText)
-        {
-            Owner = this,
-        }.ShowDialog();
+        var editor = PassageEditorOf(viewModel, passage);
+        editor.Owner = this;
+        editor.ShowDialog();
     }
+
+    // The editors show and save the row they were opened for: the rotation or a phone can select another one meanwhile.
+    internal static WorshipPassageEditorWindow PassageEditorOf(MainViewModel viewModel, LiveQueueItem passage)
+    {
+        var (region1, region2) = viewModel.SelectedBibleVersions(passage);
+        return new(passage.Title, viewModel.Bible.Versions, region1, region2,
+            save: (first, second) => viewModel.ChangeSelectedBibleVersions(first, second, passage) ? null : viewModel.StatusText);
+    }
+
+    internal static WorshipTextItemEditorWindow TextEditorOf(MainViewModel viewModel, LiveQueueItem item)
+    {
+        var openedText = MainViewModel.EditTextOf(item);
+        return new(item.Title, openedText, titleIsFixed: MainViewModel.IsTextFileRow(item),
+            save: (title, text) => viewModel.UpdateSelectedTextQueueItem(title, text, openedText, item) ? null : viewModel.StatusText);
+    }
+
+    /// <summary>An info screen whose library copy has a newer edit than its file opens only when the operator says so. ask: the
+    /// question and its default answer.</summary>
+    internal static bool MayEditText(IInfoScreenStore store, LiveQueueItem item, Func<string, MessageBoxResult, MessageBoxResult> ask)
+        => !store.HasNewerEditThan(item.ContentPath)
+            || ask(UiText.Format("MainWindow", "InfoScreenHasNewerEdit", item.Title), MessageBoxResult.Cancel) == MessageBoxResult.OK;
 
     private void OpenSelectedWorshipTextItemEditor(MainViewModel viewModel, LiveQueueItem item)
     {
         if (viewModel.RefuseListEdit()) return;
-        if (_services.GetRequiredService<IInfoScreenStore>().HasNewerEditThan(item.ContentPath)
-            && MessageBox.Show(this, UiText.Format("MainWindow", "InfoScreenHasNewerEdit", item.Title), UiText.Get("WorshipTextItemEditorWindow", "Title"),
-                MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
-        var openedText = MainViewModel.EditTextOf(item);
-        new WorshipTextItemEditorWindow(item.Title, openedText, titleIsFixed: MainViewModel.IsTextFileRow(item),
-            save: (title, text) => viewModel.UpdateSelectedTextQueueItem(title, text, openedText, item) ? null : viewModel.StatusText)
-        {
-            Owner = this,
-        }.ShowDialog();
+        if (!MayEditText(_services.GetRequiredService<IInfoScreenStore>(), item, (question, otherwise) => MessageBox.Show(this, question,
+                UiText.Get("WorshipTextItemEditorWindow", "Title"), MessageBoxButton.OKCancel, MessageBoxImage.Warning, otherwise))) return;
+        var editor = TextEditorOf(viewModel, item);
+        editor.Owner = this;
+        editor.ShowDialog();
     }
 
     private string ResolveSongEditorDatabasePath(MainViewModel viewModel)
@@ -5292,7 +5306,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            _settings.Set(AxicultusSettingKeys.MainBrowserSplitPercent, percent);
+            _settings.Set(AxicultusSettingKeys.MainBrowserSplitPercent, percent, SettingsChangeSource.App);
         }
         catch (Exception ex)
         {
@@ -5366,11 +5380,11 @@ public partial class MainWindow : Window
                 return; // 비정상 크기는 저장하지 않음(다음 실행은 기본 배치).
             }
 
-            _settings.Set(AxicultusSettingKeys.MainWindowLeft, (int)Math.Round(bounds.Left));
-            _settings.Set(AxicultusSettingKeys.MainWindowTop, (int)Math.Round(bounds.Top));
-            _settings.Set(AxicultusSettingKeys.MainWindowWidth, (int)Math.Round(bounds.Width));
-            _settings.Set(AxicultusSettingKeys.MainWindowHeight, (int)Math.Round(bounds.Height));
-            _settings.Set(AxicultusSettingKeys.MainWindowMaximized, maximized);
+            _settings.Set(AxicultusSettingKeys.MainWindowLeft, (int)Math.Round(bounds.Left), SettingsChangeSource.App);
+            _settings.Set(AxicultusSettingKeys.MainWindowTop, (int)Math.Round(bounds.Top), SettingsChangeSource.App);
+            _settings.Set(AxicultusSettingKeys.MainWindowWidth, (int)Math.Round(bounds.Width), SettingsChangeSource.App);
+            _settings.Set(AxicultusSettingKeys.MainWindowHeight, (int)Math.Round(bounds.Height), SettingsChangeSource.App);
+            _settings.Set(AxicultusSettingKeys.MainWindowMaximized, maximized, SettingsChangeSource.App);
         }
         catch (Exception ex)
         {

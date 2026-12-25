@@ -41,6 +41,7 @@ public partial class CaptionConsole : UserControl
     private bool _closed, _dirty;
     private long _revision, _deckRequest;
     private readonly string _plan;
+    private readonly string? _folder; // the folder of that plan: the host may have gone on to another one when the tab ends
 
     public CaptionConsole(ICaptionHost host, CaptionSession captions, CaptionBroadcastServer server, CaptionRecoveryStore store, ObsOperator obs)
         : this(host, captions, server, store, obs, null) { }
@@ -60,6 +61,7 @@ public partial class CaptionConsole : UserControl
         _server = server;
         _store = store;
         _plan = host.PlanName;
+        _folder = _recovery?.Folder;
         captions.BeginPlan(_plan);
         captions.SetVisible(false); // a new console starts hidden; the Show button puts the caption on air
         Settings = new CaptionSettingsWindow();
@@ -136,6 +138,7 @@ public partial class CaptionConsole : UserControl
             _host.WriteError("read caption look", unread);
             Status.Text = CaptionText.Format("CaptionConsole", "StyleNotRead", unread.Message);
         }
+        TellStyleRejected();
         MakeChips();
         WireKeyScreen();
         WireAtem();
@@ -234,6 +237,14 @@ public partial class CaptionConsole : UserControl
         Status.Text = CaptionText.Format("CaptionConsole", "StyleSaveFailed", error.Message);
     }
 
+    // The look's file could be read only after the start, or not be used at all: the default look is in use.
+    private void TellStyleRejected()
+    {
+        if (_captions.StyleRejected is not { } kept || _captions.StyleRejectedTold) return;
+        _captions.StyleRejectedTold = true;
+        Status.Text = CaptionText.Format("CaptionConsole", "StyleNotUsable", kept);
+    }
+
     private void BeforeQueueReplacement()
     {
         if (!_editor.IsRestoring && _dirty) _ = SaveAsync();
@@ -311,6 +322,7 @@ public partial class CaptionConsole : UserControl
         // The choice changed elsewhere: its radio shows it (checking it writes back the same choice, which changes nothing).
         if (e.PropertyName == nameof(CaptionSession.Display) && DisplayRadio() is { IsChecked: not true } radio) radio.IsChecked = true;
         if (e.PropertyName == nameof(CaptionSession.Visible)) StartWhenUsed();
+        if (e.PropertyName == nameof(CaptionSession.StyleRejected)) TellStyleRejected();
         // The caption moved on, or was shown or hidden: the preview is the real one again. (Visible is told on every change.)
         if (e.PropertyName is nameof(CaptionSession.ReadyText) or nameof(CaptionSession.ReadyImage)
             || e.PropertyName == nameof(CaptionSession.Visible) && _captions.Visible != _testedOnAir) EndTest();
@@ -401,7 +413,7 @@ public partial class CaptionConsole : UserControl
         }
         var (items, selected) = order;
         var snapshot = new CaptionRecovery(1, ++_revision, _plan, _editor.DraftText, _captions.Deck?.Path,
-            SelectedSlide, _chosenKey, [with(_captions.Overrides)], [.. _captions.History], items, selected);
+            SelectedSlide, _chosenKey, [with(_captions.Overrides)], [.. _captions.History], items, selected, _folder);
         try
         {
             await _store.SaveAsync(snapshot);
@@ -466,7 +478,7 @@ public partial class CaptionConsole : UserControl
             _editor.IsInstant = false;
             _editor.DraftText = saved.Draft;
             // The host puts its worship order back; if it cannot, nothing is recovered (the draft as it was).
-            try { _recovery?.Restore(saved.Items, saved.Plan, saved.SelectedIndex); }
+            try { _recovery?.Restore(saved.Items, saved.Plan, saved.SelectedIndex, saved.Folder); }
             catch (Exception ex)
             {
                 _host.WriteError("recover worship list", ex);

@@ -119,8 +119,12 @@ public interface ICaptionQueueRecovery
     /// <summary>The worship order now and the index of the picked row (-1: none).</summary>
     (JsonElement[] Items, int Selected) Capture();
 
-    /// <summary>Puts a kept worship order back under its name (plan) and picks its row selected (none when there is no such row).</summary>
-    void Restore(IReadOnlyList<JsonElement> items, string plan, int selected);
+    /// <summary>Puts a kept worship order back under its name (plan) and picks its row selected (none when there is no such row).
+    /// folder: the one it belongs to (null: not known).</summary>
+    void Restore(IReadOnlyList<JsonElement> items, string plan, int selected, string? folder = null);
+
+    /// <summary>The folder the kept orders belong to; a kept order of another one is put back without its name.</summary>
+    string? Folder => null;
 
     /// <summary>Raised before the host replaces the worship order (the tab saves its recovery first).</summary>
     event Action? Replacing;

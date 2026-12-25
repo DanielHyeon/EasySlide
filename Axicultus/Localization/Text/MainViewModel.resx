@@ -488,5 +488,7 @@
   <data name="InfoScreenHasChords" xml:space="preserve"><value>This info screen has chords, or its file cannot be written back. Edit it in Axicultuss.</value></data>
   <data name="SettingNotSaved" xml:space="preserve"><value>The settings file was not written. Your change is in use now and is saved with the next change of a setting: {0}</value></data>
   <data name="ListOfAnotherFolder" xml:space="preserve"><value>The working folder was changed. The items on screen ('{0}') are not a list of the new folder and are not saved by themselves. Open a list, or save this one under a name.</value></data>
+  <data name="NotesKeptUnnamed" xml:space="preserve"><value>The notes you typed last are kept in the notes for a list without a name.</value></data>
+  <data name="NotesNotKept" xml:space="preserve"><value>The notes you typed last could not be kept. Copy them from here: {0}</value></data>
   <data name="EditedRowGone" xml:space="preserve"><value>Not saved: the item this editor was opened for was changed or removed from the worship list. Copy your text, close the editor and open it again.</value></data>
 </root>

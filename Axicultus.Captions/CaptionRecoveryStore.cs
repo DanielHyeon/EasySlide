@@ -5,13 +5,15 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace Axicultus.Wpf.Captions;
 
 public sealed record CaptionRecovery(int Version, long Revision, string Plan, string Draft, string? DeckPath,
-    int Slide, string Box, Dictionary<int, string> Overrides, CaptionTake[] History, JsonElement[] Items, int SelectedIndex = -1);
+    int Slide, string Box, Dictionary<int, string> Overrides, CaptionTake[] History, JsonElement[] Items, int SelectedIndex = -1,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Folder = null);
 
 /// <summary>
 /// One writer per editor. Each submitted snapshot owns its collections. The worship order's items are kept as the host
@@ -67,12 +69,12 @@ public sealed class CaptionRecoveryStore(string directory, Func<JsonElement, boo
             default, TaskContinuationOptions.None, TaskScheduler.Default);
     }
 
-    internal Task SaveQueueAsync(string plan, JsonElement[] items, int selected)
+    internal Task SaveQueueAsync(string plan, JsonElement[] items, int selected, string? folder = null)
     {
         lock (_sync) return _tail = _tail.ContinueWith(_ =>
         {
             var previous = Read(plan) ?? new CaptionRecovery(1, 0, plan, "", null, 1, "", [], [], []);
-            Write(previous with { Revision = previous.Revision + 1, Items = items, SelectedIndex = selected });
+            Write(previous with { Revision = previous.Revision + 1, Items = items, SelectedIndex = selected, Folder = folder });
         }, default, TaskContinuationOptions.None, TaskScheduler.Default);
     }
 

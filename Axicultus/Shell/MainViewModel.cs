@@ -769,7 +769,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var format = GetSessionFormat();
         if (format == _knownListFormat) return;
         _knownListFormat = format;
-        if (_replacingQueue || args.Source != SettingsChangeSource.User
+        if (_replacingQueue || args.Source is not (SettingsChangeSource.User or SettingsChangeSource.App)
             || string.IsNullOrWhiteSpace(CurrentWorshipListName) || !ListEditsAllowed) return;
         _sessionTemplateFormat ??= ""; // the list has a format of its own from now on (WriteWorshipListAsync)
         _queueRevision++;
@@ -781,17 +781,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // rows stay on screen without a name, so nothing is saved over that one until the operator opens a list or names this one.
     private void LeaveListOfFormerFolder(SettingsChangedEventArgs args)
     {
-        static string Full(string folder) => string.IsNullOrWhiteSpace(folder) ? "" : Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         if (!ContainsKey(args.ChangedKeys, AxicultusSettingKeys.WorkingFolder.Id) || string.IsNullOrWhiteSpace(CurrentWorshipListName)
-            || string.Equals(Full(args.Previous.General.WorkingFolder), Full(args.Current.General.WorkingFolder), StringComparison.OrdinalIgnoreCase)) return;
-        string name = CurrentWorshipListName;
-        // Notes typed a moment ago are in no file yet; they go to the unnamed session unless it has notes of its own.
-        if (HasPendingWorshipListSave && _listNotes.Length > 0 && SessionNotes.GetNotes(UnnamedSessionKey).Length == 0)
-            SessionNotes.SetNotes(UnnamedSessionKey, _listNotes);
+            || IsSameFolder(args.Previous.General.WorkingFolder, args.Current.General.WorkingFolder)) return;
+        string told = UiText.Format("MainViewModel", "ListOfAnotherFolder", CurrentWorshipListName);
+        // Notes typed a moment ago are in no file yet: they go to the notes of the unnamed session, after the ones it has.
+        if (HasPendingWorshipListSave && _listNotes.Length > 0)
+        {
+            string unnamed = SessionNotes.GetNotes(UnnamedSessionKey);
+            told += " " + (SessionNotes.SetNotes(UnnamedSessionKey, unnamed.Length == 0 ? _listNotes : unnamed + "\r\n----------\r\n" + _listNotes)
+                ? UiText.Get("MainViewModel", "NotesKeptUnnamed") : UiText.Format("MainViewModel", "NotesNotKept", _listNotes));
+        }
         HasPendingWorshipListSave = false; // (WorshipListHasUnsavedChanges stays: closing asks)
         SetCurrentWorshipList("", null);
-        TellAfterTheCommand(UiText.Format("MainViewModel", "ListOfAnotherFolder", name));
+        TellAfterTheCommand(told);
     }
+
+    private static bool IsSameFolder(string one, string other)
+    {
+        static string Full(string folder) => string.IsNullOrWhiteSpace(folder) ? "" : Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        return string.Equals(Full(one), Full(other), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The working folder now, for a recovery draft: it belongs to the lists of the folder it was made in.</summary>
+    internal string WorkingFolder => _settings.Current.General.WorkingFolder;
 
     internal async Task OpenLegacySessionAsync(string name, string xml, bool importCopy = false)
     {
@@ -1248,6 +1260,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settings.SettingsChanged += OnSettingsChanged;
         _knownListFormat = GetSessionFormat();
         _settings.SaveFailed += OnSettingNotSaved;
+        _settings.LoadProblemFound += OnSettingsFileBroken;
+        if (_settings is SettingsService own) own.ShowRuns = () => IsShowRunning;
         // 큐가 바뀔 때마다 "비어 있음" 상태를 갱신한다(추가·제거·로드 등 모든 변경 경로를 한 곳에서 반영).
         Queue.CollectionChanged += (_, e) =>
         {
@@ -2021,15 +2035,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>
     /// Puts back the queue the caption console saved for the list <paramref name="listName"/>. The operator asked
     /// for it, so it is an edit of that list and saved like one; rows saved for another list keep no name, so
-    /// they cannot be written over the list that is current now.
+    /// they cannot be written over the list that is current now. So do rows saved in another working folder (null: not known,
+    /// kept by an earlier build).
     /// </summary>
     /// <returns>False when the licence does not let the list be changed.</returns>
-    internal bool LoadRecoveredQueue(IEnumerable<LiveQueueItem> items, string listName)
+    internal bool LoadRecoveredQueue(IEnumerable<LiveQueueItem> items, string listName, string? folder = null)
     {
         if (RefuseListEdit()) return false;
         LoadQueue(items.Select(WithFileLook));
         WorshipListHasUnsavedChanges = true;
-        if (!string.Equals(listName, CurrentWorshipListName, StringComparison.Ordinal)) SetCurrentWorshipList("", null);
+        if (!string.Equals(listName, CurrentWorshipListName, StringComparison.Ordinal) || folder is not null && !IsSameFolder(folder, WorkingFolder))
+            SetCurrentWorshipList("", null);
         else if (!string.IsNullOrWhiteSpace(CurrentWorshipListName)) HasPendingWorshipListSave = true;
         return true;
     }
@@ -3475,9 +3491,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         var name = SelectedSavedWorshipList;
-        await LoadWorshipListAsync(name).ConfigureAwait(true);
+        _openingAtStart = true;
+        try { await LoadWorshipListAsync(name).ConfigureAwait(true); }
+        finally { _openingAtStart = false; }
         return true;
     }
+
+    private bool _openingAtStart; // by the program itself: the list's name is no choice of the operator's
 
     // 세션 콤보에서 고른 예배 순서를 명시적으로 적재한다(콤보 선택만으로는 적재 안 함 — "불러오기" 버튼이 호출).
     private async Task LoadSelectedWorshipListAsync()
@@ -4439,7 +4459,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void RecordRecentWorshipList(string name, string? importedNotes = null)
     {
         SetCurrentWorshipList(name, importedNotes);
-        _settings.Set(AxicultusSettingKeys.CurrentWorshipListName, name);
+        _settings.Set(AxicultusSettingKeys.CurrentWorshipListName, name, _openingAtStart ? SettingsChangeSource.App : SettingsChangeSource.User);
         _recentWorshipLists.Record(name);
         RefreshRecentWorshipLists();
     }
@@ -7661,6 +7681,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (_session.Current.State != LiveState.Off)
             {
                 _session.Stop();
+                RestoreShowKeySettings();
             }
         }
         finally { _endingShow = false; }
@@ -10628,6 +10649,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void OnSettingNotSaved(string reason) => TellAfterTheCommand(UiText.Format("MainViewModel", "SettingNotSaved", reason));
 
+    // (the message box of the start has two paragraphs, the status line one)
+    private void OnSettingsFileBroken(string problem) => TellAfterTheCommand(string.Join(' ', problem.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
+
     // Told again when the command that made the change is done: many write their own words ("... on") after it.
     private void TellAfterTheCommand(string text)
     {
@@ -10639,7 +10663,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void OnSettingsChanged(object? sender, SettingsChangedEventArgs args)
     {
         // The operator's own change of a default during the show: the end of the show leaves it as it is.
-        if (args.Source != SettingsChangeSource.User) _showKeySavedSettings = null;
+        if (args.Source is not (SettingsChangeSource.User or SettingsChangeSource.App)) _showKeySavedSettings = null;
         else if (!_showKeyPressed && _showKeySavedSettings is { } saved)
             foreach (string key in args.ChangedKeys) saved.Remove(key);
         LeaveListOfFormerFolder(args);
@@ -11058,6 +11082,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var draft = own.BeginEdit(); // (never committed)
         draft.SetValues(saved);
         return draft;
+    }
+
+    /// <summary>What an item without a look of its own starts from in the display dialog.</summary>
+    internal (Rendering.LiveOutputRenderSettings Look, bool Notations) ItemLookDefaults()
+    {
+        var settings = SettingsWithoutShowKeys();
+        return (Rendering.LiveOutputRenderSettings.From(settings), settings.Get(AxicultusSettingKeys.LyricsMonitorShowNotations));
     }
 
     private void RestoreShowKeySettings()
@@ -12952,6 +12983,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RestoreShowKeySettings(); // the app closes while a show runs
         _settings.SettingsChanged -= OnSettingsChanged;
         _settings.SaveFailed -= OnSettingNotSaved;
+        _settings.LoadProblemFound -= OnSettingsFileBroken;
         _output.OutputChanged -= OnOutputChanged;
         _preview.PreviewChanged -= OnPreviewChanged;
         PowerPoint.PropertyChanged -= OnPowerPointPropertyChanged;

@@ -698,7 +698,8 @@ public sealed partial class LibraryViewModel : ObservableObject
         NotifyBrowserChanged();
         if (value is not null && _settings.Get(AxicultusSettingKeys.SelectedSongFolderNo) != value.FolderNo)
         {
-            _settings.Set(AxicultusSettingKeys.SelectedSongFolderNo, value.FolderNo);
+            // (the folder the library shows when it is loaded is no choice of the operator's)
+            _settings.Set(AxicultusSettingKeys.SelectedSongFolderNo, value.FolderNo, _suppressSelectionLoad ? SettingsChangeSource.App : SettingsChangeSource.User);
         }
 
         if (_shownSearch is null) ApplySelectedFolderSortMode();

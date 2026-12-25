@@ -130,7 +130,7 @@ public sealed class CaptionSession : ObservableObject, IDisposable
         _live = live;
         _show = show;
         _stylePath = stylePath;
-        Style = ReadStyle() ?? Style;
+        Style = ReadStyle(tries: 5) ?? Style;
         if (show != null)
         {
             _poll = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(400) };
@@ -140,24 +140,37 @@ public sealed class CaptionSession : ObservableObject, IDisposable
         live.Changed += OnLiveChanged;
     }
 
-    // The kept look; null when there is none. A file that cannot be read now (another program holds it) sets StyleNotRead;
-    // one that is no look is the default look (an item that cannot be read is its default) and stays until the look changes.
-    private CaptionStyle? ReadStyle()
+    // The kept look; null when there is none. A file that cannot be read now (another program holds or writes it) sets
+    // StyleNotRead; of one that is no look a copy is kept (StyleRejected). An item that cannot be read is its default.
+    private CaptionStyle? ReadStyle(int tries)
     {
         StyleNotRead = null;
+        _styleMissing = _stylePath != null && !File.Exists(_stylePath);
         try
         {
-            if (_stylePath == null || !File.Exists(_stylePath)) return null;
-            using var reader = new StreamReader(new FileStream(_stylePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
-            return SettingsJson.Read<CaptionStyle>(reader.ReadToEnd()) is not { } saved ? null
-                : CaptionStyle.Parse(saved.Color, saved.Box, saved.Camera, saved.Obs, saved.Sync, saved.Lines, saved.Score, saved.Display, saved.Preview,
+            if (_stylePath == null || _styleMissing) return null;
+            var saved = SettingsJson.ReadFile(_stylePath, tries, static text => SettingsJson.Read<CaptionStyle>(text) ?? throw new JsonException());
+            return CaptionStyle.Parse(saved.Color, saved.Box, saved.Camera, saved.Obs, saved.Sync, saved.Lines, saved.Score, saved.Display, saved.Preview,
                     saved.Key, saved.KeyMonitor, saved.KeyColor, saved.KeyMethod, saved.PoolKeyer, saved.PoolFirst, saved.PoolLast, saved.PoolAuto, saved.LookOpen,
                     saved.BackColor, saved.Clear, saved.Size, saved.ScoreBack);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { StyleNotRead = error; }
-        catch (Exception error) { System.Diagnostics.Debug.WriteLine($"caption-style.json not read: {error.Message}"); }
+        catch (Exception error) // (no look at all: the start goes on)
+        {
+            StyleRejected = SettingsJson.KeepRejected(_stylePath!);
+            if (StyleRejected == null) StyleNotRead = error; // (no copy: nothing is written over it)
+            else OnPropertyChanged(nameof(StyleRejected));
+        }
         return null;
     }
+
+    private bool _styleMissing; // (taken away for a moment by a program that replaces it: looked for again at the next change)
+
+    /// <summary>The copy that was kept of a look file that is broken; null when it was not.</summary>
+    public string? StyleRejected { get; private set; }
+
+    /// <summary>The operator was told so by a console (each worship list has its own).</summary>
+    internal bool StyleRejectedTold { get; set; }
 
     /// <summary>Why the kept look could not be read; null when it was. Nothing is written over it then: each change of the look
     /// reads it again first, and what was chosen in this run goes over it.</summary>
@@ -168,7 +181,7 @@ public sealed class CaptionSession : ObservableObject, IDisposable
     {
         var (now, next) = (Items(Style), Items(style));
         _chosenUnread.UnionWith(next.Where(item => !JsonNode.DeepEquals(item.Value, now[item.Key])).Select(item => item.Key));
-        if (ReadStyle() is not { } kept) return style;
+        if (ReadStyle(tries: 1) is not { } kept) return style;
         var items = Items(kept);
         foreach (string name in _chosenUnread) items[name] = next[name]?.DeepClone();
         style = items.Deserialize<CaptionStyle>()!;
@@ -224,7 +237,7 @@ public sealed class CaptionSession : ObservableObject, IDisposable
     {
         style = (style with { Display = CaptionStyle.ParseDisplay(style.Display) }).WithKey(style.Key, style.KeyMonitor, style.KeyColor);
         if (style == Style) return;
-        if (StyleNotRead != null) style = OverKeptStyle(style);
+        if (StyleNotRead != null || _styleMissing) style = OverKeptStyle(style);
         bool obsChanged = style.Obs != Style.Obs;
         bool scoreChanged = ScoreLook(style) != ScoreLook(Style);
         Style = style;

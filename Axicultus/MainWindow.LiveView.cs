@@ -94,7 +94,7 @@ public partial class MainWindow
         int list = rows is ({ IsStar: true }, { IsStar: true })
             ? WindowPlacementCalculator.ComputeSplitPercent(rows.List.Value, rows.Picture.Value, SplitLeastPercent, SplitMostPercent) : 0;
         if (list > 0) values[AxicultusSettingKeys.MainLiveListPercent.Id] = list;
-        settings.SetValues(values);
+        settings.SetValues(values, SettingsChangeSource.App);
     }
 
     // panel: the panel's (or its rail's) width at the start, whatever it is now: the same window width gives the same column

@@ -262,4 +262,5 @@
   <data name="NoDestination" xml:space="preserve"><value>No destination</value></data>
   <data name="StyleSaveFailed" xml:space="preserve"><value>Could not save the caption settings · {0}</value></data>
   <data name="StyleNotRead" xml:space="preserve"><value>Could not read the caption settings; the default ones are in use · {0}</value></data>
+  <data name="StyleNotUsable" xml:space="preserve"><value>The caption settings file could not be used; the default settings are in use. The earlier file is kept here: {0}</value></data>
 </root>
