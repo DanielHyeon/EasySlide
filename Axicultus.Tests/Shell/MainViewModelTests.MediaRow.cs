@@ -30,7 +30,10 @@ public partial class MainViewModelTests
     }
 
     // A list file with this header and a row of the same clip for each format, opened as the operator opens it.
-    private static async Task<MediaRowRig> OpenMediaListAsync(TempSettingsFolder folder, string header, params string[] rows)
+    private static Task<MediaRowRig> OpenMediaListAsync(TempSettingsFolder folder, string header, params string[] rows)
+        => OpenMediaListAsync(folder, new NoOpMediaPlaybackBackend(), header, rows);
+
+    private static async Task<MediaRowRig> OpenMediaListAsync(TempSettingsFolder folder, IMediaPlaybackBackend backend, string header, params string[] rows)
     {
         var (settings, lists) = SharedListFolder(folder);
         Directory.CreateDirectory(lists);
@@ -38,7 +41,7 @@ public partial class MainViewModelTests
         File.WriteAllText(clip, "test media placeholder");
         new ServiceListDocument(2, "x", header, "", [.. Array.ConvertAll(rows, row => new ServiceListEntry("M1", clip, "", row))])
             .SaveNew(Path.Combine(lists, "media.json"));
-        var playback = new MediaPlaybackService(new NoOpMediaPlaybackBackend(), settings);
+        var playback = new MediaPlaybackService(backend, settings);
         var output = new OutputWindowService();
         var launched = new List<string>();
         var vm = CreateSut(seedSampleQueue: false, settings: settings, playback: playback, output: output,
@@ -274,5 +277,209 @@ public partial class MainViewModelTests
 
         rig.Playback.Current.State.Should().NotBe(MediaPlaybackState.Playing);
         rig.Vm.StatusText.Should().Be(UiText.Format("MainViewModel", "OutputMediaNotFound", rig.Clip));
+    }
+
+    // ── After the review ──────────────────────────────────────────────────────────────────────────
+
+    // Another list, opened after the first one of the rig.
+    private static async Task OpenNextListAsync(TempSettingsFolder folder, MediaRowRig rig, string header, params string[] rows)
+    {
+        var (_, lists) = SharedListFolder(folder);
+        new ServiceListDocument(2, "x", header, "", [.. Array.ConvertAll(rows, row => new ServiceListEntry("M1", rig.Clip, "", row))])
+            .SaveNew(Path.Combine(lists, "next.json"));
+        await rig.Vm.LoadWorshipListAsync("next");
+        rig.Vm.Queue.Should().HaveCount(rows.Length);
+    }
+
+    private const string MutedList = "50=0>52=70>54=1>";
+
+    // The setting that holds the list's default stays when the next list has none: it must not reach that list's rows field by field.
+    [Theory]
+    [InlineData("")]
+    [InlineData("21=1>")]
+    public async Task MediaRow_OfAListWithoutMediaFields_TakesNothingFromTheListBefore(string header)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, MutedList, "52=50>");
+        rig.Vm.OutputItem = rig.Vm.Queue[0];
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Options.Should().Be((50, 0, true, false, false, (string?)null));
+        rig.Vm.Media.Unload();
+        await OpenNextListAsync(folder, rig, header, "52=60>");
+        rig.Vm.OutputItem = rig.Vm.Queue[0];
+
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+
+        rig.Options.Should().Be((60, 0, false, false, true, (string?)null));
+    }
+
+    [Theory]
+    [InlineData("by hand")]
+    [InlineData("template")]
+    [InlineData("recovered")]
+    public async Task MediaRow_TheListsDefaultSetWhileItIsOpen_ReachesTheRowsFields(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, how == "recovered" ? MutedList : "", "52=60>");
+        if (how == "by hand") rig.Vm.SetDefaultMedia(null, new ItemMediaOptions(Volume: 70, Flags: 1));
+        else if (how == "template") rig.Vm.ApplySessionFormat(MutedList);
+        else rig.Vm.LoadRecoveredQueue([rig.Vm.Queue[0]], "media").Should().BeTrue();
+        rig.Vm.OutputItem = rig.Vm.Queue[0];
+
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+
+        rig.Options.Should().Be((60, 0, true, false, false, (string?)null));
+    }
+
+    private sealed class RowRecorder : IMediaPlaybackBackend
+    {
+        public List<string> Calls { get; } = [];
+        public MediaPlaybackSnapshot? Applied { get; private set; }
+        public void Load(MediaPlaybackSnapshot snapshot) => Calls.Add("Load");
+        public void Play() => Calls.Add("Play");
+        public void Pause() => Calls.Add("Pause");
+        public void Stop() => Calls.Add("Stop");
+        public void Seek(TimeSpan position) => Calls.Add("Seek");
+        public void ApplySettings(MediaPlaybackSnapshot snapshot) { Calls.Add("ApplySettings"); Applied = snapshot; }
+        public void Unload() => Calls.Add("Unload");
+    }
+
+    [Fact]
+    public async Task OutputPlayButton_TheSameClipInTheNextRow_TellsThePlayerOnce_AndGoesOnWhereItWas()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var player = new RowRecorder();
+        using var rig = await OpenMediaListAsync(folder, player, "", "52=10>53=20>54=5>", "52=90>53=-20>54=2>");
+        rig.Vm.OutputItem = rig.Vm.Queue[0];
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Playback.ReportFilePosition(rig.Clip, TimeSpan.FromSeconds(7), TimeSpan.FromSeconds(60));
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        player.Calls.Clear();
+
+        rig.Vm.OutputItem = rig.Vm.Queue[1];
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+
+        player.Calls.Should().Equal("ApplySettings", "Play");
+        var applied = player.Applied!;
+        (applied.Volume, applied.Balance, applied.IsMuted, applied.IsRepeatEnabled, applied.IsWidescreen).Should().Be((90, -20, false, true, false));
+        rig.Playback.Current.Position.Should().Be(TimeSpan.FromSeconds(7));
+
+        rig.Vm.OutputItem = rig.Vm.Queue[0];
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Options.Should().Be((10, 20, true, false, true, (string?)null), "the first row has its own options again");
+    }
+
+    // The media fields 50, 51 and 55 go together: an item with only its own volume has the list's media in every mode.
+    [Theory]
+    [InlineData("50=0>51=other.mp4>", "52=60>", null)]
+    [InlineData("50=1>51=other.mp4>", "52=60>", "Song.mp4")]
+    [InlineData("50=2>51=other.mp4>", "52=60>", "other.mp4")]
+    [InlineData("50=3>51=other.mp4>55=2>", "52=60>", "<<Capture>>2")]
+    [InlineData("50=0>", "51=own.mp4>", "own.mp4")]
+    public async Task Song_WithOnlyItsOwnVolume_PlaysTheListsMedia(string header, string format, string? plays)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, header, "");
+        UseMediaFolder(rig, folder, "other.mp4", "Song.mp4", "own.mp4");
+
+        rig.Vm.OutputItem = new LiveQueueItem("song", "Song", LiveItemKinds.Song) { Lyrics = "one", FormatData = format, UseIndividualFormatting = true };
+        rig.Vm.PlayOutputMediaCommand.CanExecute(null).Should().Be(plays != null);
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+
+        rig.Playback.Current.State.Should().Be(plays == null ? MediaPlaybackState.Ready : MediaPlaybackState.Playing);
+        Path.GetFileName(rig.Playback.Current.Source).Should().Be(plays ?? "clip.mp4", "the selected row's clip stays loaded when nothing plays");
+    }
+
+    private static string UseMediaFolder(MediaRowRig rig, TempSettingsFolder folder, params string[] files)
+    {
+        string media = Directory.CreateDirectory(Path.Combine(folder.Root, "Media")).FullName;
+        foreach (string file in files) File.WriteAllText(Path.Combine(media, file), "test media placeholder");
+        rig.Settings.Set(AxicultusSettingKeys.MediaDirectory, media).Succeeded.Should().BeTrue();
+        return media;
+    }
+
+    // Only a media row that names a file has a file of its own; a document's path is no media.
+    [Theory]
+    [InlineData(LiveItemKinds.PowerPoint, @"C:\a123\gone.pptx")]
+    [InlineData(LiveItemKinds.Notice, @"C:\a123\gone.txt")]
+    [InlineData(LiveItemKinds.Media, "<<Capture>>1")]
+    [InlineData(LiveItemKinds.Media, "")]
+    public async Task AnItemWithoutAMediaFileOfItsOwn_StillPlaysTheDefaultMedia(string kind, string path)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "50=2>51=other.mp4>", "");
+        string media = UseMediaFolder(rig, folder, "other.mp4");
+
+        rig.Vm.OutputItem = new LiveQueueItem("item", "Item", kind) { ContentPath = path };
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+
+        rig.Playback.Current.Source.Should().Be(Path.Combine(media, "other.mp4"));
+        rig.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+    }
+
+    [Fact]
+    public async Task TheSameClipSelectedInAnotherRow_StoppedInAShow_StaysTheLiveRows()
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenTwoRowsOfAClipAsync(folder);
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Vm.SelectedItem = rig.Vm.Queue[1];
+
+        rig.Vm.Media.StopCommand.Execute(null);
+
+        rig.Options.Should().Be((10, 20, true, false, true, (string?)null));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OutputMovedToARowsMonitorAndBack_IsAsItWas(bool windowed)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", $"56={ThirdScreen}>", "");
+        rig.Vm.OpenOutputCommand.Execute(null);
+        rig.Output.MoveTo(rig.Output.Current.Display!, windowed);
+        rig.Vm.OutputItem = rig.Vm.Queue[0];
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Output.Current.Placement.IsWindowed.Should().BeFalse();
+
+        rig.Vm.OutputItem = rig.Vm.Queue[1];
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+
+        rig.Output.Current.Display!.Id.Should().Be(UsualDisplay.Id);
+        rig.Output.Current.Placement.IsWindowed.Should().Be(windowed);
+    }
+
+    // Going live and Restart leave the window on the usual monitor (whether they should is open): the state says so.
+    [Theory]
+    [InlineData("selected")]
+    [InlineData("playing")]
+    [InlineData("stopped")]
+    [InlineData("restart")]
+    public async Task RowWithItsOwnMonitor_LiveOnTheUsualOne_TheStateNamesTheMonitorTheWindowIsOn(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenMediaListAsync(folder, "", $"56={ThirdScreen}>", $"56={ThirdScreen}>");
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        rig.Playback.Current.OutputDisplayId.Should().Be(ThirdScreen, "loaded for that monitor, no window yet");
+        await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+        if (how != "selected")
+        {
+            rig.Vm.PlayOutputMediaCommand.Execute(null);
+            rig.Output.Current.Display!.Id.Should().Be(ThirdScreen);
+            rig.Playback.Current.OutputDisplayId.Should().Be(ThirdScreen);
+            if (how != "playing") rig.Vm.Media.StopCommand.Execute(null);
+            await rig.Vm.NextOutputItemCommand.ExecuteAsync(null);
+            if (how == "restart") await rig.Vm.RestartCurrentItemCommand.ExecuteAsync(null);
+        }
+
+        rig.Output.Current.Display!.Id.Should().Be(UsualDisplay.Id);
+        rig.Playback.Current.OutputDisplayId.Should().Be(UsualDisplay.Id);
+
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Output.Current.Display!.Id.Should().Be(ThirdScreen, "the play button moves it");
+        rig.Playback.Current.OutputDisplayId.Should().Be(ThirdScreen);
     }
 }

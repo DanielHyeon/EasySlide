@@ -738,11 +738,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     private string? _sessionTemplateFormat;
+    // a123: the setting DefaultMediaFormat is this list's: its header has media fields, or the operator set it with the list open.
+    private bool _listCarriesMedia;
 
     internal void ApplySessionFormat(string format)
     {
         SessionFormatTemplate.Transfer(_settings, format, load: true);
         _sessionTemplateFormat = format;
+        if (ItemMediaOptions.Read(format) != new ItemMediaOptions()) _listCarriesMedia = true;
     }
 
     internal async Task<bool> ApplySessionTemplateAsync(string format)
@@ -1935,6 +1938,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var rows = items.ToList();
         QueueReplacing?.Invoke();
         _sessionTemplateFormat = null;
+        _listCarriesMedia = false;
         if (!string.IsNullOrWhiteSpace(sessionFormat))
         {
             try { ApplySessionFormat(sessionFormat); }
@@ -1986,7 +1990,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     internal bool LoadRecoveredQueue(IEnumerable<LiveQueueItem> items, string listName)
     {
         if (RefuseListEdit()) return false;
+        bool carriesMedia = _listCarriesMedia && string.Equals(listName, CurrentWorshipListName, StringComparison.Ordinal);
         LoadQueue(items);
+        _listCarriesMedia = carriesMedia; // (the same list: its header still holds)
         WorshipListHasUnsavedChanges = true;
         if (!string.Equals(listName, CurrentWorshipListName, StringComparison.Ordinal)) SetCurrentWorshipList("", null);
         else if (!string.IsNullOrWhiteSpace(CurrentWorshipListName)) HasPendingWorshipListSave = true;
@@ -6259,7 +6265,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             if (!_output.Current.IsOpen) OpenOutput();
             // Only a row with its own monitor takes the window off the chosen one: back for a row without.
-            else if (SelectedOutputDisplay is { } usual && _output.Current.Display?.Id != usual.Id) _output.MoveTo(usual, _output.Current.Placement.IsWindowed);
+            else if (SelectedOutputDisplay is { } usual && _output.Current.Display?.Id != usual.Id) _output.MoveTo(usual, _windowedOnChosenDisplay);
         }
 
         _outputFromOrder = IsFromOrder(item);
@@ -6274,6 +6280,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             Media.ApplyItemOptions(request);
         }
+
+        NameMediaDisplay();
 
         if (!Media.PlayPauseCommand.CanExecute(null))
         {
@@ -6432,7 +6440,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         // gfHeaderData: a field the item does not carry is the list's. Field 54 is one field with all three flags.
         var own = ItemMediaOptions.Read(item.UseIndividualFormatting ? item.FormatData : null);
-        var list = ItemMediaOptions.Read(DefaultMediaFormat);
+        // The setting outlives its list: after a list without media fields it still reaches a row that carries none, as before
+        // a123, and never single fields of a row that carries some.
+        var list = _listCarriesMedia || own == new ItemMediaOptions() ? ItemMediaOptions.Read(DefaultMediaFormat) : new();
         var media = own.Mode >= 0 || own.FileName.Length > 0 ? own : list; // (which media: these fields belong together)
         // MonitorLayout.ResolveMedia: the item's monitor when it is connected, else the list's.
         string monitor = list.Monitor.Length > 0 && FindMediaDisplay(own.Monitor) is null ? list.Monitor : own.Monitor;
@@ -6451,9 +6461,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             TimeSpan.Zero, camera ? "Live Camera" : InferMediaType(source), OutputDisplayId: string.IsNullOrEmpty(options.Monitor) ? null : options.Monitor, ItemOptions: options);
     }
 
+    // How the window was on the chosen monitor when a row's own monitor took it away.
+    private bool _windowedOnChosenDisplay;
+
+    private void NameMediaDisplay()
+    {
+        if (_output.Current is { IsOpen: true, Display: { } display }) Media.SetOutputDisplay(display.Id);
+    }
+
     private bool OpenAssignedMediaDisplay(MediaPlaybackRequest request)
     {
         if (FindMediaDisplay(request.OutputDisplayId) is not { } display) return false;
+        if (!_output.Current.IsOpen || _output.Current.Display?.Id == SelectedOutputDisplay?.Id)
+            _windowedOnChosenDisplay = _output.Current is { IsOpen: true, Placement.IsWindowed: true };
         if (!_output.Current.IsOpen) _output.Open(display, windowed: false);
         else if (_output.Current.Display?.Id != display.Id) _output.MoveTo(display, windowed: false);
         return true;
@@ -6491,6 +6511,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void OnOutputChanged(object? sender, OutputWindowChangedEventArgs e)
     {
         SyncOnAirMark();
+        NameMediaDisplay();
         OnPropertyChanged(nameof(AudiencePlacement));
         if (!_refreshingDisplays && (e.State.Display ?? SelectedOutputDisplay) is { } audience)
             RefreshStageSelection(OutputDisplays, audience);
@@ -7699,6 +7720,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SetLiveItemId(prepared.Id);
         LiveTransposeSemitones = 0;
         FollowLiveItemMedia(projection);
+        NameMediaDisplay();
         _session.UpdateHiddenContent(ResolveLiveProjection(projection, OutputPowerPoint), monitorName);
         _telemetry.Record(commandId, succeeded: true, $"{prepared.Title} (hidden)");
         return true;
@@ -8609,6 +8631,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private Task<bool> PublishLiveProjectionAsync(LiveQueueItem projection, OutputDisplay display)
     {
         FollowLiveItemMedia(projection);
+        NameMediaDisplay();
         _session.GoLive(ResolveLiveProjection(projection, OutputPowerPoint), display.Name);
         return StartPowerPointSlideShowForLiveAsync(projection, GetPowerPointOutputMonitorName(display));
     }
@@ -9006,6 +9029,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             Media.ApplyItemOptions(GetItemMediaRequest(item, mediaPath));
         }
+
+        NameMediaDisplay();
 
         if (!Media.RestartCommand.CanExecute(null))
         {
@@ -11793,6 +11818,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             [AxicultusSettingKeys.DefaultMediaFormat.Id] = options?.ApplyTo("") ?? ""
         });
         if (!result.Succeeded) { StatusText = UiText.Get("MainViewModel", "DefaultMediaSaveFailed"); return; }
+        _listCarriesMedia = true;
         NotifyDefaultMediaProperties();
         StatusText = options is { Mode: 1 or 3 } ? UiText.Get("MainViewModel", "DefaultMediaSaved") : string.IsNullOrWhiteSpace(normalized)
             ? UiText.Get("MainViewModel", "DefaultMediaCleared")
