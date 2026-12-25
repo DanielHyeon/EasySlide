@@ -1229,7 +1229,7 @@ public partial class MainViewModelTests
         Assert.All(reopened.Queue.Skip(1), row => Assert.Null(row.FormatData));
         Assert.Contains("19=13>", reopened.GetSessionFormat());
         Assert.Contains("155=2>", reopened.GetSessionFormat());
-        Assert.Contains("55=1>", reopened.GetSessionFormat());
+        Assert.DoesNotContain(">55=", reopened.GetSessionFormat()); // (a123: no media default was set, so none is written)
         Assert.Equal(LyricsTransitionKind.BlindsVertical, reopened.ActiveSlideTransitionKind);
     }
 

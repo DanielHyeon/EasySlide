@@ -739,7 +739,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private string? _sessionTemplateFormat;
     // a123: the setting DefaultMediaFormat is this list's: its header has media fields, or the operator set it with the list open.
-    private bool _listCarriesMedia;
+    // Until a list is opened the setting is all there is: a new list takes it.
+    private bool _listCarriesMedia = true;
 
     internal void ApplySessionFormat(string format)
     {
@@ -758,7 +759,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return !WorshipListHasUnsavedChanges;
     }
 
-    internal string GetSessionFormat() => SessionFormatTemplate.Transfer(_settings, _sessionTemplateFormat, load: false);
+    internal string GetSessionFormat() => SessionFormatTemplate.Transfer(_settings, _sessionTemplateFormat, load: false, _listCarriesMedia);
 
     internal async Task OpenLegacySessionAsync(string name, string xml, bool importCopy = false)
     {
@@ -5886,6 +5887,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (item is { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } mediaPath })
             {
                 Media.Load(GetItemMediaRequest(item, mediaPath));
+                NameMediaDisplay();
             }
             else
             {
@@ -7360,6 +7362,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Media.Load(GetItemMediaRequest(row, path));
         else if (Media.State == MediaPlaybackState.Stopped && !IsShowRunning)
             Media.ApplyItemOptions(GetItemMediaRequest(row, path));
+        NameMediaDisplay();
     }
 
     private void OnMediaPlayRefused(object? sender, EventArgs e) => StatusText = UiText.Get("MainViewModel", "OpenOutputFirst");
@@ -9077,6 +9080,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _outputFromOrder = IsFromOrder(item);
         OutputItem = item;
         Media.Load(GetItemMediaRequest(item, mediaPath));
+        NameMediaDisplay();
 
         if (shouldResume && Media.PlayPauseCommand.CanExecute(null))
         {
@@ -10622,6 +10626,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (!OnlyOrderAllowed && Media.PlayerDisplay is null && Media.State is not (MediaPlaybackState.Playing or MediaPlaybackState.Paused))
         {
             Media.Load(GetItemMediaRequest(item, filePath));
+            NameMediaDisplay();
         }
     }
 
