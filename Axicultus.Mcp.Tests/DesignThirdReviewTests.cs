@@ -274,6 +274,8 @@ public sealed partial class DesignTests
             Assert.Contains(Blocks + " stands at another place", message);
             Assert.Contains(Rule, message);
         }
+        // From a hidden group into one that is shown, both without words.
+        Assert.Contains("stands at another place", Refusal(From(HiddenDrafts.Group(70, Ornament(75) + block) + HiddenDrafts.Group(77, Ornament(76), "")), From(HiddenDrafts.Group(70, Ornament(75)) + HiddenDrafts.Group(77, Ornament(76) + block, ""))));
         Assert.Contains(Rule, Refusal(deck, From(HiddenDrafts.Group(70, Ornament(75)) + $"<p:extLst><p:ext uri=\"{{11111111-2222-3333-4444-555555555555}}\">{block}</p:ext></p:extLst>")));
         Assert.Empty(Told(deck, From(Ornament(78) + HiddenDrafts.Group(70, Ornament(75) + Ornament(79)) + Ornament(76) + block))); // shapes more beside it change nothing
     }
@@ -398,6 +400,22 @@ public sealed partial class DesignTests
     {
         byte[] chart = HiddenDrafts.Chart(original);
         Assert.True(Refusal(chart, HiddenDrafts.InChart(chart, x => x.Replace(old, now))).Contains(Rule, StringComparison.Ordinal), kind);
+    }
+
+    // Not left to the comparison of the words alone, which reads the letters too.
+    [Theory]
+    [InlineData("<a:r><a:t>출석", "<a:r><a:t>결석", false)]
+    [InlineData("</c:chart>", "</c:chart><c:txPr><a:bodyPr/><a:p><a:r><a:t>새 글</a:t></a:r></a:p></c:txPr>", false)]
+    [InlineData("<a:r><a:t>출석", "<a:r><a:rPr sz=\"1800\"/><a:t>출석", true)]
+    public void TheContentOfAChartHoldsItsLetters(string old, string now, bool same)
+    {
+        string Content(byte[] deck)
+        {
+            using var document = PresentationDocument.Open(new MemoryStream(deck), false);
+            return DesignDraft.ChartContent(document.Slide(3).ChartParts.Single());
+        }
+        byte[] chart = HiddenDrafts.Chart(original);
+        Assert.Equal(same, Content(chart) == Content(HiddenDrafts.InChart(chart, x => x.Replace(old, now))));
     }
 
     // PowerPoint may number the parts of a chart anew.

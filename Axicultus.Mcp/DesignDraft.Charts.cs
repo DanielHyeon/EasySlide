@@ -31,7 +31,7 @@ public static partial class DesignDraft
     private static IEnumerable<XAttribute> Plain(XElement e) => e.Attributes().Where(a => !a.IsNamespaceDeclaration);
 
     /// <summary>A chart's part as one text that is the same when only its look differs.</summary>
-    private static string ChartContent(OpenXmlPart part)
+    internal static string ChartContent(OpenXmlPart part)
     {
         XDocument chart;
         using (var stream = part.GetStream(FileMode.Open, FileAccess.Read))
