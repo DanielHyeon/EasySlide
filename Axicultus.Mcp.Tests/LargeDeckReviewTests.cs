@@ -503,7 +503,7 @@ public sealed class LargeDeckReviewTests : IDisposable
         string text = root.Folder.File(@"예배\글.txt", "one"), records = Path.Combine(root.Mcp, "temp");
         root.Recipe(deck, text);
         root.Tools.PptxEdit(deck, Words);
-        string job = root.Tools.TextWrite(text, "two").Job;
+        string job = root.Tools.TextWrite(text, "two").Job!;
         root.Tools.TextWrite(text, "three", job);
         Assert.Empty(Directory.GetFiles(records));
     }
