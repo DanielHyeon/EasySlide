@@ -121,12 +121,40 @@ public sealed class WholeReviewTests : IDisposable
         AssertDamaged(bytes, "utf-8", damaged, words[..^1] + "\uFFFD");
     }
 
-    // A cp949 file cut in the middle of a letter is damaged too; it read "?" there without a word.
+    // Neither sound UTF-8 nor sound cp949: the reading with fewer damaged places is shown, and the file is not written.
     [Fact]
-    public void ACutCp949FileIsNotWritten()
+    public void ACutCp949FileIsReadAsCp949AndNotWritten()
     {
-        byte[] bytes = [.. Encoding.GetEncoding(949).GetBytes("하늘색 연필 세 자루"), 0xC7];
-        AssertDamaged(bytes, "utf-8", null, null);
+        byte[] sound = Encoding.GetEncoding(949).GetBytes("하늘색 연필 세 자루"), bytes = [.. sound, 0xC7];
+        AssertDamaged(bytes, "cp949", 1, "하늘색 연필 세 자루\uFFFD");
+        AssertDamaged([.. sound, 0xC7, .. "\r\n"u8, .. sound, 0xC7], "cp949", null, "하늘색 연필 세 자루\uFFFD\n하늘색 연필 세 자루\uFFFD", places: 2); // (the half letter takes the next byte with it)
+    }
+
+    // One place in each reading (cp949: 愿묎 and a mark).
+    [Fact]
+    public void AsManyDamagedPlacesInBothReadingsIsShownAsUtf8()
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes("광고")[..^1];
+        Assert.Equal(1, Encoding.GetEncoding(949, EncoderFallback.ExceptionFallback, new DecoderReplacementFallback("\uFFFD")).GetString(bytes).Count(c => c == '\uFFFD'));
+        AssertDamaged(bytes, "utf-8", 2, "광\uFFFD");
+    }
+
+    // More Hangul letters than damaged places say UTF-8, also where cp949 would give fewer marks between its wrong letters.
+    [Fact]
+    public void DamagedUtf8WithHangulIsShownAsUtf8WhateverCp949Gives()
+    {
+        int fewer = 0;
+        var random = new Random(949);
+        var cp949 = Encoding.GetEncoding(949, EncoderFallback.ExceptionFallback, new DecoderReplacementFallback("\uFFFD"));
+        for (int i = 0; i < 2_000; i++)
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, 10).Select(_ => (char)random.Next('가', '힣' + 1))));
+            bytes[random.Next(bytes.Length)] = 0xFF;
+            string utf8 = Encoding.UTF8.GetString(bytes);
+            Assert.Equal("utf-8", ReadTools.DetectEncoding(bytes).Name);
+            if (cp949.GetString(bytes).Count(c => c == '\uFFFD') is > 0 and var marks && marks < utf8.Count(c => c == '\uFFFD')) fewer++;
+        }
+        Assert.True(fewer > 0);
     }
 
     [Theory]
@@ -159,7 +187,7 @@ public sealed class WholeReviewTests : IDisposable
         AssertDamaged(bytes, encoding, damaged, how == "half a letter pair" ? null : text);
     }
 
-    private void AssertDamaged(byte[] bytes, string encoding, int? damaged, string? text)
+    private void AssertDamaged(byte[] bytes, string encoding, int? damaged, string? text, int places = 1)
     {
         string path = root.Folder.File("안내.txt");
         File.WriteAllBytes(path, bytes);
@@ -169,7 +197,9 @@ public sealed class WholeReviewTests : IDisposable
         if (damaged is not null) Assert.Equal(damaged, read.DamagedBytes);
         if (text is not null) Assert.Equal(text, read.Text);
         Assert.Contains('\uFFFD', read.Text);
-        string kind = encoding.StartsWith("utf-16") ? "UTF-16" : "UTF-8", said = $"is {kind} text with {read.DamagedBytes} damaged byte";
+        string kind = encoding.StartsWith("utf-16") ? "UTF-16" : encoding == "cp949" ? "cp949 (Korean ANSI)" : "UTF-8", said = $"is {kind} text with {read.DamagedBytes} damaged byte";
+        if (text is not null) Assert.Contains($" in {places} place{(places == 1 ? "" : "s")}.", read.Note);
+        Assert.Contains($"shown as {kind}", read.Note);
         Assert.Contains(said, read.Note);
         Assert.Contains($"encoding set to {kind} by hand", read.Note);
         string refused = Assert.Throws<McpException>(() => root.Tools.TextWrite(path, read.Text)).Message;
