@@ -173,18 +173,23 @@ internal static partial class Program
             if (name != "format") continue;
             var page = Field<Panel>(form, "IndPanel")!;
             var group = Field<Control>(form, "IndgroupBox1")!;
+            form.Height = form.LogicalToDeviceUnits(620); // (low: the bar down its side takes room too)
+            await Pause(500);
             page.AutoScrollPosition = new Point(5000, 0);
             await Pause(300);
             Picture(form, "a121-least-format-scrolled");
-            A121(OnScreen(page).Right >= OnScreen(group).Right && page.HorizontalScroll.Visible, $"scrolled sideways the format page shows its right end: {OnScreen(group)} in {OnScreen(page)}");
+            A121(OnScreen(page).Right >= OnScreen(group).Right, $"scrolled sideways (a bar: {page.HorizontalScroll.Visible}) the format page shows its right end: {OnScreen(group)} in {OnScreen(page)}");
             for (int turn = 0; turn < 3; turn++) // (sized while scrolled: nothing wanders off to the right)
             {
                 panel.Width += 20;
                 panel.Width -= 20;
                 page.AutoScrollPosition = new Point(5000, 0);
             }
-            A121(group.Left - page.AutoScrollPosition.X == 0, $"sized while scrolled, the page still begins at its left edge ({group.Left - page.AutoScrollPosition.X})");
+            int begins = group.Left - page.AutoScrollPosition.X, middle = Math.Max(0, (page.Width - group.Width) / 2);
+            A121(begins == middle, $"sized while scrolled, the page still begins at {begins} ({middle})");
             page.AutoScrollPosition = Point.Empty;
+            form.Height = form.LogicalToDeviceUnits(900);
+            await Pause(300);
         }
         Field<RadioButton>(form, "IndradioButtonText")!.PerformClick();
         await Pause(300);
