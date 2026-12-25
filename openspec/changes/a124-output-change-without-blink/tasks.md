@@ -7,7 +7,7 @@
 - [x] 3.1 Whole Axicultus.Tests suite; Debug and Release 0 errors; Cross, BowTie and Heart unchanged.
 - [x] 3.2 WPF harness on an isolated copy (lock held): a check that reads the output window during a Fade between two full-picture slides; `liveview` compared with main's known FAIL lines.
 - [ ] 3.3 One independent review of the net change (the output window in a live service).
-- [ ] 3.4 Try by hand: a PowerPoint item with Fade and with "None" on the real second screen.
+- [ ] 3.4 Try by hand: a PowerPoint item with Fade and with "None" on the real second screen. Also (user, 2026-12-25): step again quickly while a Fade is running, several times in a row; the app blocks about 220 ms at each such step (a normal change takes 2-4 ms). Say whether it can be felt in a service.
 
 ## State (2026-12-25)
 Branch `fix/a124-output-change-without-blink`, from main 019bba75, not merged. Texts and logs in `D:\claude-work\easislides\a124\`.
