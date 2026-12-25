@@ -196,4 +196,31 @@ public partial class MainViewModelTests
         }
         SavedRow(folder).FormatData.Should().BeEmpty();
     }
+
+    // A crash draft whose file changed again before it is taken back: the words and the look are both the file's of now. A
+    // look of the row's own stays.
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(true, "29=-1>")]
+    public async Task InfoScreenRow_ComesBackFromADraft_WithTheWordsAndTheLookOfItsFile(bool changedAgain, string? own)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (file, sut) = await InfoRowBetween(folder);
+        using var _s = sut;
+        if (own != null) sut.Queue[1] = sut.Queue[1] with { FormatData = own };
+        MainViewModelCaptionHost.ToRecovery(sut.Queue[1]);
+        File.WriteAllText(file, EsiPages(Red, "[1]\r\nnew"));
+        sut.SelectedItem = sut.Queue[0];
+        sut.SelectedItem = sut.Queue[1];
+        LiveQueueItem Kept(int row) => MainViewModelCaptionHost.FromRecovery(MainViewModelCaptionHost.ToRecovery(sut.Queue[row]));
+        var (first, kept) = (Kept(0), Kept(1));
+        kept.Lyrics.Should().Be("new", "precondition");
+        if (changedAgain) File.WriteAllText(file, EsiPages(-3, "[1]\r\nnewer"));
+
+        sut.LoadRecoveredQueue([first, kept], "list").Should().BeTrue();
+
+        sut.Queue[1].Lyrics.Should().Be(changedAgain ? "newer" : "new");
+        sut.Queue[1].FormatData.Should().Contain(own ?? (changedAgain ? "29=-3>" : "29=-65536>"));
+    }
 }

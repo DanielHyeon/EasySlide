@@ -34,7 +34,9 @@ public sealed record WorshipListItemDto(
     int? SourceFolderNo = null,
     int Capo = 0,
     // The stored chords of a song (MSC). A list saved before this field has none until the song is read again.
-    string? Notations = null);
+    string? Notations = null,
+    // The format is the .esi file's, not the row's own: a row taken back follows its file's look (a120).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool FormatIsFiles = false);
 
 /// <summary>예배 순서(워십 리스트)를 이름으로 저장/불러오기/삭제한다(레거시 FrmManageItemLists 대응 — G2).</summary>
 public interface IWorshipListStore

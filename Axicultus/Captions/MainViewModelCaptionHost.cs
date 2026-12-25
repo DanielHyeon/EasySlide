@@ -254,7 +254,8 @@ internal sealed class MainViewModelCaptionHost : ICaptionHost, ICaptionQueueReco
         if (RecoveryRows.TryGetValue(item, out var kept) && ReferenceEquals(kept.Item1, item.Lyrics) && ReferenceEquals(kept.Item2, item.FormatData)) return kept.Item3;
         var made = new StrongBox<JsonElement>(JsonSerializer.SerializeToElement(
             new WorshipListItemDto(item.Id, item.Title, item.Kind, item.SlideNumber, item.Lyrics, item.ContentPath, item.FormatData, item.UseIndividualFormatting,
-                item.Sequence, item.SongLayout, item.SourceFolderNo, item.Capo, item.Notations)));
+                item.Sequence, item.SongLayout, item.SourceFolderNo, item.Capo, item.Notations,
+                FormatIsFiles: item.FormatData is not null && item.FormatData == item.FileFormatData)));
         RecoveryRows.AddOrUpdate(item, Tuple.Create(item.Lyrics, item.FormatData, made));
         return made;
     }
@@ -267,6 +268,7 @@ internal sealed class MainViewModelCaptionHost : ICaptionHost, ICaptionQueueReco
         return new(dto.Id, dto.Title, dto.Kind)
         {
             SlideNumber = dto.SlideNumber, Lyrics = dto.Lyrics, ContentPath = dto.ContentPath, FormatData = dto.FormatData,
+            FileFormatData = dto.FormatIsFiles ? dto.FormatData : null,
             UseIndividualFormatting = dto.UseIndividualFormatting, Sequence = dto.Sequence, SongLayout = dto.SongLayout, SourceFolderNo = dto.SourceFolderNo,
             Capo = dto.Capo, Notations = dto.Notations, // (a row written before a048 has neither: capo 0, no chords)
         };
