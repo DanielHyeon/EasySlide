@@ -528,7 +528,7 @@ public static partial class DesignDraft
     private static IEnumerable<OpenXmlElement> Paragraphs(OpenXmlElement body, bool everyForm)
     {
         static bool Value(OpenXmlElement e) => e.LocalName == "v" || e.LocalName == "pt" && e.NamespaceUri == NewerChart;
-        static bool Format(OpenXmlElement p) => p.Parent?.LocalName == "txPr" && !p.Descendants().Any(e => e.LocalName is "t" or "br" or "fld");
+        static bool Format(OpenXmlElement p) => p.Parent?.LocalName == "txPr" && !p.Descendants().Any(e => e.LocalName is "t" or "br");
         return body.Descendants().Where(e => (e.LocalName == "p" && e.NamespaceUri == Drawing && !Format(e) || Value(e)) && (everyForm || !PptxReader.Skipped(e)));
     }
 
