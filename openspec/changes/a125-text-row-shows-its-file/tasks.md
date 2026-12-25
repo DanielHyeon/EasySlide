@@ -10,7 +10,8 @@
 - [ ] 3.2 Try by hand on an isolated copy: edit a text row while it is on air; change the file in Notepad; a deck on air under Black while a text row is edited.
 
 ## State (2026-12-25)
-Branch `fix/a125-text-row-shows-its-file` on a120's 830ea9b1, head 6c46d8f5 plus this document. Not joined, not merged, not pushed, not installed. Texts in `D:\claude-work\easislides\a125\` (report.txt, review.txt, review2.txt, review3.txt).
-- Axicultus.Tests 6267 passed / 0 failed / 24 skipped; Axicultuss.Tests 1231 / 0 / 2; both apps Debug and Release 0 errors.
-- Nothing was seen on screen: no app, harness or PowerPoint was started for this change.
+Joined into `fix/a120-axicultus-keeps-what-is-saved` (merge 62c97a0e, tests 7eb84b76); the branch `fix/a125-text-row-shows-its-file` (9a7aca31) stays as it was. Not merged into main, not pushed, not installed. Texts in `D:\claude-work\easislides\a125\` (report.txt, review.txt, review2.txt, review3.txt) and `a120\fix-a-report.txt` ("ROUND 3 AND THE JOIN").
+- Before the join: Axicultus.Tests 6267 passed / 0 failed / 24 skipped; Axicultuss.Tests 1231 / 0 / 2; both apps Debug and Release 0 errors.
+- The join (3.1, not ticked): in the row that keeps its object, the look of an info screen's file comes with the text (a120's rule: a look of the row's own stays); the edited row, not the selected one, takes an edit. Beside the asked test (page 2, a look-only change; on air, under Black and with the output off): text and look together at a pick and a step, a file partly written, the recovery file and the next slides after a look taken in place, an edit while another row is shown. Suites, builds and harness of the joined code are in a120's `tasks.md`.
+- Nothing of this change was looked at on screen by a person or by a harness step made for it; the harness ran the joined app (a120set, a120kept, liveview).
 - Known and left: a UTF-8 file without Hangul that holds only a division sign or a lone lower-case accented letter can be read as 949; a UTF-8 file cut inside its last character while it is being saved can be read as 949 until it is whole; the MCP server's own reader.
