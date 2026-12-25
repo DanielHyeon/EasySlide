@@ -3600,7 +3600,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             if (owner != CurrentWorshipListName || (pendingChangesOnly && !HasPendingWorshipListSave))
+            {
+                // The open list went elsewhere while the question was open (its copy, another list): the Yes was for its rows.
+                if (replaces) StatusText = $"{StatusText} {UiText.Format("MainViewModel", "ListNotReplaced", name)}".TrimStart();
                 return true;
+            }
             var revision = _queueRevision;
             var notes = CurrentSessionNotes;
             var write = WriteWorshipListAsync(name, notes, replaces);

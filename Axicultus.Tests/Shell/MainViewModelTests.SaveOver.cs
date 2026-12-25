@@ -239,4 +239,26 @@ public partial class MainViewModelTests
         File.ReadAllText(ListFile(folder, "Advent")).Should().Be(other);
         app.WorshipListHasUnsavedChanges.Should().BeTrue();
     }
+
+    // The open list turns out changed elsewhere while the question is open: its rows go beside it, and Yes replaces nothing. Both are said.
+    [Fact]
+    public async Task TheOpenListGoesToACopyWhileTheQuestionIsOpen_AndTheStatusSaysTheOtherWasNotReplaced()
+    {
+        using var folder = TempSettingsFolder.Create();
+        SaveSmallList(folder, "", new ServiceListEntry("D12", "x", "", ""));
+        string advent = SaveOtherList(folder, "Advent");
+        using var app = ListApp(folder);
+        await app.LoadWorshipListAsync("주일");
+        app.AddTextItem("mine");
+        SaveOtherList(folder, "주일");
+        Task pending = Task.CompletedTask;
+
+        await app.SaveWorshipListAsync("Advent", _ => { pending = app.SavePendingWorshipListChangesAsync(); return true; });
+        await pending;
+
+        app.CurrentWorshipListName.Should().Be("주일 (WPF)");
+        File.ReadAllText(ListFile(folder, "Advent")).Should().Be(advent);
+        app.StatusText.Should().Be(UiText.Format("MainViewModel", "ListChangedElsewhereSavedAsCopy", "주일", "주일 (WPF)")
+            + " " + UiText.Format("MainViewModel", "ListNotReplaced", "Advent"));
+    }
 }

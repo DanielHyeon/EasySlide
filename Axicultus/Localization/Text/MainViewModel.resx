@@ -480,6 +480,7 @@
   <data name="StateNormal" xml:space="preserve"><value>normal</value></data>
   <data name="ListChangedElsewhereSavedAsCopy" xml:space="preserve"><value>'{0}' was changed in Axicultuss after it was opened here, so it was not written over. This list was saved as '{1}'.</value></data>
   <data name="ListChangedMeanwhile" xml:space="preserve"><value>WorshipList '{0}' was changed elsewhere while the question was open, so it was not overwritten. The rows on the screen were not saved under this name.</value></data>
+  <data name="ListNotReplaced" xml:space="preserve"><value>WorshipList '{0}' was not overwritten.</value></data>
   <data name="OpenOutputFirst" xml:space="preserve"><value>Open the output window first</value></data>
   <data name="TextFileNotSaved" xml:space="preserve"><value>Not saved to {0}. {1}</value></data>
   <data name="TextFileNotReadable" xml:space="preserve"><value>The file is missing or cannot be read.</value></data>
