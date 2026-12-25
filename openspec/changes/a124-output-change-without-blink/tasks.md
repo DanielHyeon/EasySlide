@@ -6,7 +6,7 @@
 - [x] 2.2 Stage monitor and previews: say whether they use the same transition code; the same rule where they do.
 - [x] 3.1 Whole Axicultus.Tests suite; Debug and Release 0 errors. Cross, BowTie and Heart are not unchanged: outside the shape the old slide shows now, before this change it was the new one already.
 - [x] 3.2 WPF harness on an isolated copy (lock held): a check that reads the output window during a Fade between two full-picture slides; `liveview` compared with main's known FAIL lines.
-- [ ] 3.3 One independent review of the net change (the output window in a live service).
+- [x] 3.3 One independent review of the net change (the output window in a live service).
 - [ ] 3.4 Try by hand: a PowerPoint item with Fade and with "None" on the real second screen. Also (user, 2026-12-25): step again quickly while a Fade is running, several times in a row; the block of about 220 ms at such a step is gone (measured after the review: about 1 ms, 5-6 ms the longest of 91), the step now cuts at once. Say whether the cut, and a held key, look right in a service. Also: a video or the camera, then the next item.
 
 ## State (2026-12-25)
@@ -16,7 +16,7 @@ Branch `fix/a124-output-change-without-blink`, from main 019bba75, not merged. T
 - 2.2 Read, not run: only the output window uses the transition code; previews, thumbnails and the stage view do not.
 - 3.1 Axicultus.Tests on d9bb34e1: 6106 passed / 1 failed / 25 skipped. The failure, `CaptionConsoleTests.AShowRestartedOnItsLastSlideLeavesTheCaptionWhereItIs`, is a NullReferenceException in WPF's package reader while a view loads; the class alone, to its end: Failed: 0, Passed: 241, Skipped: 1. Debug and Release: 0 errors. Cross, BowTie and Heart are not quite unchanged: the old frame behind them held the new slide already, and shows the old one now.
 - 3.2 On b9250ffa: `a124,a124ppt` 22 PASS, 0 FAIL (real decks: 6 of 6 changes without the background; on the old source 0 of 6). `liveview` 10 FAIL: the 9 baseline lines and the time limit "next slides". Real data unchanged. d9bb34e1 (AppDragDrop) came after these runs.
-- 3.3 First review of 5ebae14d: FIX FIRST (H1, M1-M3, L1-L4). Fixed in 0ed5ab81 and the commits after it, figures under "After the review". The second look is open, and so is 3.4.
+- 3.3 First review of 5ebae14d: FIX FIRST (H1, M1-M3, L1-L4). Fixed in 0ed5ab81 and the commits after it, figures under "After the review". Second review of c607da13: MERGE, with N1 to N3, see "After the re-review". 3.4 is open.
 - Also here, a commit of its own: d9bb34e1, no test starts a real drag and drop (an a117 test hung in one for over two hours).
 - Open for the user: the transitions of one item (72/73) are saved, but Axicultus' output ignores them, unlike Axicultuss.
 
@@ -38,3 +38,13 @@ UI-thread time of one change in ms, median / p95 (60 steps; 12 for Black; defaul
 - Suite: 6124 passed / 0 failed / 25 skipped. Debug and Release: 0 errors.
 - Harness, on the audience's screen (2560x1440), each phase with the panel and without it: `a124,a124ppt` 52 PASS, 0 FAIL. Real decks: 12 of 12 changes without the background, and the change itself seen in every one. Held key: 91 of 91 steps, 6 ms the longest, the screen 2 slides behind (median; 3 at most). Black during a fade 3-5 ms. `liveview` twice: the 9 baseline FAIL lines, and once also the known time limit "next slides". Real data unchanged.
 - The rules have a test each: 23 changes to the code, one at a time, 22 found by `OutputTransitionTests`. The one left (parts that are not visible are passed over) changes no picture: WPF draws such a part with opacity 0.
+
+## After the re-review (2026-12-26)
+- N1, fixed in 8d57abd8: after a clip had gone, the second change after it still showed the background once, because `HasVideo` is still true at the first frame after the clip was unloaded. The change right after a clip or a camera keeps nothing, as before.
+- N2, tests in 69a946ba: Hide, Clear and Stop of the same slide during a fade; a song's page, a song's text and a slide's number as a step; the gap screen; Cross after a video (in 8d57abd8); settings changed during a fade. 12 changes to the rules, one at a time, all found.
+- N3, known old fault (main has it too), not fixed: a deck's first slide sent again when its picture comes late has the same item id, so `UpdateContentTransitionKindForChange` gives it the slide transition, not the item's.
+  - To see: item None / slide Fade: the item cuts to the empty slide, the picture fades in. A running wipe is replaced by the slide's transition. A running Fade goes on, and the picture comes under it; if the first send had no slide number or label yet, the fade ends and the picture cuts in.
+  - The only sender found is `ApplyNativeSlidePositionAsync`, which follows a running PowerPoint show; that show lies over the output (read in the code, not run).
+  - Proposed rule: a send that only completes the change before it (same item, same slide or the slide unknown before, same state) belongs to that change. A transition that still runs, of any kind, runs on; after its end the picture takes the item transition.
+  - Why not here: choosing the item transition is small, but a wipe would then start again instead of running on, since `OutputWindow.OnSceneChanged` starts every transition that is not a Fade anew. The rule needs the view model, the event and the window together.
+- Suite: 6133 passed / 0 failed / 25 skipped. Debug and Release: 0 errors. Cost of a step unchanged (median 0.7 to 1.0 ms, p95 at most 2.1 ms); held key 91 of 91 in all six cases. Harness `a124,a124ppt`: 52 PASS, 0 FAIL, real data unchanged.

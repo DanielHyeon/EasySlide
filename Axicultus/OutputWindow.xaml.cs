@@ -217,7 +217,8 @@ public partial class OutputWindow : Window, IOutputSurface
     {
         System.Windows.Media.CompositionTarget.Rendering -= FrameDrawn;
         _looking = _changeNotDrawn = false;
-        _mediaWasDrawn = OutputMediaElement.HasVideo || OutputCameraImage.Source is not null;
+        // HasVideo stays true for a while after the clip was unloaded, and no other frame is looked at.
+        _mediaWasDrawn = OutputMediaElement is { HasVideo: true, Source: not null } || OutputCameraImage.Source is not null;
     }
 
     private void OnSceneChanging(object? sender, SceneChangingEventArgs e)
