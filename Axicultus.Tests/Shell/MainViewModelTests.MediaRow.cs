@@ -279,6 +279,90 @@ public partial class MainViewModelTests
         rig.Vm.StatusText.Should().Be(UiText.Format("MainViewModel", "OutputMediaNotFound", rig.Clip));
     }
 
+    [Theory]
+    [InlineData("go live")]
+    [InlineData("next")]
+    public async Task MediaRow_WhoseFileIsMissing_SentLive_NamesTheFile(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (rig, _) = await OpenListWithAMissingClipAsync(folder, "list");
+        using var _1 = rig;
+        rig.Vm.LoadQueue([new LiveQueueItem("song", "Song", LiveItemKinds.Song) { Lyrics = "one" }, rig.Vm.Queue[0]]);
+        rig.Vm.SelectedItem = rig.Vm.Queue[how == "next" ? 0 : 1];
+        await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+        if (how == "next")
+        {
+            rig.Vm.StatusText.Should().StartWith(UiText.Format("MainViewModel", "LiveStatus", "Song", ""));
+            await rig.Vm.NextOutputItemCommand.ExecuteAsync(null);
+        }
+
+        rig.Vm.LiveRow.Should().BeSameAs(rig.Vm.Queue[1]);
+        rig.Vm.StatusText.Should().Be(UiText.Format("MainViewModel", "OutputMediaNotFound", rig.Clip));
+    }
+
+    // Space, Enter and the player's own button play the loaded clip and ask no row: the options must be there when the row goes live.
+    [Theory]
+    [InlineData("ended", "space", true)]
+    [InlineData("ended", "space", false)]
+    [InlineData("ended", "player", true)]
+    [InlineData("ended", "player", false)]
+    [InlineData("stopped", "space", true)]
+    [InlineData("stopped", "space", false)]
+    [InlineData("stopped", "player", true)]
+    [InlineData("stopped", "player", false)]
+    [InlineData("paused", "space", true)]
+    [InlineData("paused", "space", false)]
+    [InlineData("paused", "player", true)]
+    [InlineData("paused", "player", false)]
+    public async Task NextRowGoesLiveWithTheSameClip_NotPlaying_ThePlayersOwnKeysPlayItWithThatRowsOptions(string first, string how, bool firstMuted)
+    {
+        using var folder = TempSettingsFolder.Create();
+        string muted = "52=10>53=20>54=5>", loud = "52=90>53=-20>54=4>";
+        using var rig = await OpenMediaListAsync(folder, "", firstMuted ? muted : loud, firstMuted ? loud : muted);
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Playback.Current.IsMuted.Should().Be(firstMuted);
+        if (first == "ended") rig.Playback.ReportFileEnded(rig.Clip);
+        else if (first == "stopped") rig.Vm.Media.StopCommand.Execute(null);
+        else rig.Vm.Media.PlayPauseCommand.Execute(null);
+
+        await rig.Vm.NextOutputItemCommand.ExecuteAsync(null);
+        rig.Vm.LiveRow.Should().BeSameAs(rig.Vm.Queue[1]);
+        PressPlay(rig, how);
+
+        rig.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Options.Should().Be(firstMuted ? (90, -20, false, false, true, (string?)null) : (10, 20, true, false, true, null));
+    }
+
+    private static void PressPlay(MediaRowRig rig, string how)
+    {
+        if (how == "space") rig.Vm.TryHandleMediaKey(System.Windows.Input.Key.Space, false, false, false).Should().BeTrue();
+        else rig.Vm.Media.PlayPauseCommand.Execute(null);
+    }
+
+    [Theory]
+    [InlineData("space")]
+    [InlineData("player")]
+    public async Task TheSameRowGoesLiveAgain_Stopped_KeepsTheMuteTheOperatorSet(string how)
+    {
+        using var folder = TempSettingsFolder.Create();
+        using var rig = await OpenTwoRowsOfAClipAsync(folder);
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+        rig.Vm.PlayOutputMediaCommand.Execute(null);
+        rig.Vm.Media.ToggleMuteCommand.Execute(null);
+        rig.Vm.Media.StopCommand.Execute(null);
+
+        rig.Vm.SelectedItem = rig.Vm.Queue[0];
+        await rig.Vm.GoLiveCommand.ExecuteAsync(null);
+        rig.Vm.LiveRow.Should().BeSameAs(rig.Vm.Queue[0]);
+        PressPlay(rig, how);
+
+        rig.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+        rig.Playback.Current.IsMuted.Should().BeFalse("the row's own mute is on; the operator took it off");
+    }
+
     // ── After the review ──────────────────────────────────────────────────────────────────────────
 
     // Another list, opened after the first one of the rig.

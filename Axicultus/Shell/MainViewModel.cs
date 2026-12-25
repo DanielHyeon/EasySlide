@@ -5915,6 +5915,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private static bool HasOwnMediaFile(LiveQueueItem item)
         => IsMediaItem(item) && !string.IsNullOrWhiteSpace(item.ContentPath) && !IsCameraSource(item.ContentPath);
 
+    private string LiveStatusOf(LiveQueueItem item) => HasOwnMediaFile(item) && !TryResolveExistingFile(item.ContentPath, out _)
+        ? UiText.Format("MainViewModel", "OutputMediaNotFound", MissingMediaName(item))
+        : UiText.Format("MainViewModel", "LiveStatus", item.Title, OutputAreaNote);
+
     private static string MissingMediaName(LiveQueueItem item) => HasOwnMediaFile(item) ? item.ContentPath! : item.Title;
 
     private bool TryGetOutputMediaContext(out LiveQueueItem item, out string mediaPath)
@@ -8625,7 +8629,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        StatusText = UiText.Format("MainViewModel", "LiveStatus", prepared.Title, OutputAreaNote);
+        StatusText = LiveStatusOf(prepared);
         _telemetry.Record(commandId, succeeded: true, prepared.Title);
         NotifyCommandStates();
     }
@@ -8645,17 +8649,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void FollowLiveItemMedia(LiveQueueItem projection)
     {
         if (Media.PlayerDisplay is null
-            && (Media.State is not (MediaPlaybackState.Playing or MediaPlaybackState.Paused)
-                || Media.MediaType == "Live Camera"))
+            && (Media.State is MediaPlaybackState.Empty or MediaPlaybackState.Failed || Media.MediaType == "Live Camera"))
         {
             return;
         }
 
         if (Media.PlayerDisplay is null && IsOutputMediaOf(projection))
         {
-            Media.ApplyItemOptions(GetItemMediaRequest(projection, Media.Source)); // the same clip goes on, as this item's
+            // The same clip goes on as this item's, also when it stopped: Space and the player's own button only play what is loaded.
+            Media.ApplyItemOptions(GetItemMediaRequest(projection, Media.Source));
             return;
         }
+
+        if (Media.PlayerDisplay is null && Media.State is not (MediaPlaybackState.Playing or MediaPlaybackState.Paused)) return;
 
         if (projection is { Kind: LiveItemKinds.Media, ContentPath: { Length: > 0 } path })
             Media.Load(GetItemMediaRequest(projection, path));
@@ -9174,7 +9180,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        StatusText = UiText.Format("MainViewModel", "LiveStatus", prepared.Title, OutputAreaNote);
+        StatusText = LiveStatusOf(prepared);
         _telemetry.Record(MainCommandIds.LiveGo, succeeded: true, StatusText);
         if (autoAdvance && ReferenceEquals(item, SelectedItem))
         {
