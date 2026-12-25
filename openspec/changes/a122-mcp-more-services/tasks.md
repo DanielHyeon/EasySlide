@@ -37,6 +37,14 @@ State (2026-12-25): 3.1-3.5 done, not installed. The picture branch and the a120
 - `picture_deck_create` works while a show is on air, as `service_file_add` does for a file up to 64 MB. It does not use PowerPoint.
 - Not tried in the two apps: a row with a deck this tool made. No recipe was rehearsed with a real manuscript that has a photo cell.
 
+## WP5 large files (user, 2026-12-25: "lift this limit too")
+- [x] 5a.1 `pptx_read`, `pptx_edit`, `pptx_pictures`, `pptx_render`, `picture_deck_create`, `backups` and `backup_restore` work on a deck as a file, never whole in memory; no 64 MB refusal for a deck.
+- [x] 5a.2 Limits that stay: 64 MB for one inflated part, HWP section or picture; 2 GB for a deck that is edited or drawn; 2 minutes for PowerPoint.
+- [x] 5a.3 Free space is checked before the work, per drive, with 500 MB to spare.
+- [x] 5a.4 A backup that fails half way leaves no copy; running out of memory is answered as such; nothing is changed.
+- [x] 5a.5 Slow tests with decks of 70 and 310 MB (`--filter "Category!=Slow"` leaves them out).
+- [ ] 5a.6 Adversarial review of WP5.
+
 ## WP4 new design for special services
 - [ ] 4.1 `design_draft` (draft folder, before/after pictures, report of what may be lost) and `design_apply` (old deck kept beside, backup, refused when the deck changed).
 - [ ] 4.2 Recipe key `redesignFiles`; a file name with `설교` is always refused; equal words before and after.
