@@ -228,20 +228,22 @@ public partial class MainViewModelTests
         again.GetSavedWorshipLists().Should().BeEquivalentTo("새 이름", "주일");
     }
 
-    [Fact]
-    public async Task ATemplateOnTheListIsKeptEvenWhenItsFirstSaveFails()
+    [Theory]
+    [InlineData("16=17>", 17)]
+    [InlineData("16=9>", 9)] // the settings have its values already: no change of a setting asks for the save
+    public async Task ATemplateOnTheListIsKeptEvenWhenItsFirstSaveFails(string template, int height)
     {
         using var folder = TempSettingsFolder.Create();
         SaveSmallList(folder, "16=9>", new ServiceListEntry("D12", "찬양", "", ""));
         using (var app = await RestartedListApp(folder))
         {
             using (File.Open(ListFile(folder, "주일"), FileMode.Open, FileAccess.Read, FileShare.Read))
-                (await app.ApplySessionTemplateAsync("16=17>")).Should().BeFalse();
+                (await app.ApplySessionTemplateAsync(template)).Should().BeFalse();
             app.HasPendingWorshipListSave.Should().BeTrue("closing saves it, or says that it cannot");
             (await app.SavePendingWorshipListChangesAsync()).Should().BeTrue();
         }
 
         using var restarted = await RestartedListApp(folder);
-        restarted.DefaultPanelHeight.Should().Be(17);
+        restarted.DefaultPanelHeight.Should().Be(height);
     }
 }

@@ -68,6 +68,7 @@ public partial class MainViewModelTests
 
     [Theory]
     [InlineData("25=1>", LyricsRegionDisplay.Region2Only)]
+    [InlineData("25=0>", LyricsRegionDisplay.Region1Only)] // the look that the key had made: no setting changes, and it is the list's now
     [InlineData("16=11>", LyricsRegionDisplay.Both)] // it says nothing about the regions
     public async Task ALookForTheRunningShowOnly_IsInNeitherListWhenAnotherIsOpenedDuringTheShow(string otherFormat, LyricsRegionDisplay after)
     {
@@ -89,7 +90,7 @@ public partial class MainViewModelTests
         SavedListFormat(folder, "주일").Should().Contain("25=2>");
         app.AddTextItem("글");
         (await app.SavePendingWorshipListChangesAsync()).Should().BeTrue();
-        SavedListFormat(folder, "수요").Should().Contain(after == LyricsRegionDisplay.Both ? "25=2>" : "25=1>");
+        SavedListFormat(folder, "수요").Should().Contain(after == LyricsRegionDisplay.Both ? "25=2>" : otherFormat);
     }
 
     // The operator's own change of the same default, made in the menus while the key's look is on.
@@ -110,6 +111,40 @@ public partial class MainViewModelTests
         settings.Get(AxicultusSettingKeys.LyricsMonitorShadow).Should().BeFalse("that one was changed by its key only");
         (await app.SavePendingWorshipListChangesAsync()).Should().BeTrue();
         SavedListFormat(folder, "주일").Should().Contain("25=1>");
+    }
+
+    // The key's look is the default already, so the reset changes nothing of it; the show's end must not bring the old one back.
+    [Fact]
+    public async Task AResetOfAllSettingsDuringTheShow_StaysAfterItsEnd()
+    {
+        using var folder = TempSettingsFolder.Create();
+        SaveSmallList(folder, "", new ServiceListEntry("D12", "찬양", "", ""));
+        using var app = ListApp(folder, out var settings, out _);
+        await app.LoadWorshipListAsync("주일");
+        settings.Set(AxicultusSettingKeys.LyricsMonitorShadow, true).Succeeded.Should().BeTrue();
+        await ShowWithOneRegionOnly(app);
+        app.OutputShowKeyCommand(Key.S)!.Execute(null);
+        settings.Get(AxicultusSettingKeys.LyricsMonitorShadow).Should().BeFalse();
+        settings.RestoreDefaults().Succeeded.Should().BeTrue();
+        await app.ToggleOutputLiveCommand.ExecuteAsync(null);
+        settings.Get(AxicultusSettingKeys.LyricsMonitorShadow).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ALookTemplateSavedDuringTheShow_HoldsTheOperatorsLook()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var settings = folder.CreateSettings();
+        settings.Set(AxicultusSettingKeys.LyricsMonitorShadow, true).Succeeded.Should().BeTrue();
+        var store = new InMemoryAppearanceTemplateStore();
+        using var app = CreateSut(settings: settings, appearanceTemplates: store);
+        app.OpenOutputCommand.Execute(null);
+        await app.GoLiveCommand.ExecuteAsync(null);
+        app.OutputShowKeyCommand(Key.S)!.Execute(null);
+        settings.Get(AxicultusSettingKeys.LyricsMonitorShadow).Should().BeFalse("precondition: the key's look is on");
+        app.NewAppearanceTemplateName = "주일";
+        await app.SaveAppearanceTemplateCommand.ExecuteAsync(null);
+        (await store.LoadAsync("주일"))!.Shadow.Should().BeTrue();
     }
 
     // ---- the open list belongs to the working folder it was read from ----
@@ -269,6 +304,23 @@ public partial class MainViewModelTests
         sut.IsOutputRow(sut.Queue[0]).Should().BeTrue();
         sut.LiveRow.Should().BeSameAs(sut.Queue[0]);
         sut.Session.Current.CurrentItemBodyText.Should().Contain("new words");
+    }
+
+    // The rows of the recovery file, which has the look and not whose it is.
+    [Fact]
+    public async Task InfoScreenRow_RecoveredAfterACrash_StillFollowsItsFile()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (_, store, start) = await InfoScreenList(folder);
+        using var sut = await start();
+        var kept = System.Text.Json.JsonSerializer.Deserialize<LiveQueueItem>(System.Text.Json.JsonSerializer.Serialize(sut.Queue[0]))!;
+        kept.FileFormatData.Should().BeNull();
+        sut.LoadRecoveredQueue([kept], "성탄").Should().BeTrue();
+
+        await store.SaveAsync("notice", (await store.LoadAsync("notice"))! with { ColorArgb = -65536 });
+        sut.RereadInfoScreenRows();
+
+        sut.Queue[0].FormatData.Should().Contain("29=-65536>");
     }
 
     // ---- the library's info screen window ----

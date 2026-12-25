@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using System.Windows.Controls;
@@ -232,6 +234,37 @@ public sealed class SettingsKeepTests : IDisposable
         return (settings, told);
     }
 
+    // A file that may be replaced but not read (its rights): only the program itself keeps the defaults off it.
+    [Fact]
+    public void AFileWithoutTheRightToReadIt_IsNotReplaced()
+    {
+        Open().Set(AxicultusSettingKeys.CurrentWorshipListName, "Christmas").Succeeded.Should().BeTrue();
+        string look = Path.Combine(_folder, "caption-style.json");
+        using (var before = new CaptionSession(new LiveSessionService().ForCaptions(), null, look)) before.SetStyle(before.Style with { Lines = 1 });
+        string mine = File.ReadAllText(File_), myLook = File.ReadAllText(look);
+        var denied = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.ReadData, AccessControlType.Deny);
+        void Rights(Action<FileSecurity> change)
+        {
+            foreach (var file in new[] { new FileInfo(File_), new FileInfo(look) })
+            {
+                var rights = file.GetAccessControl();
+                change(rights);
+                file.SetAccessControl(rights);
+            }
+        }
+
+        Rights(rights => rights.AddAccessRule(denied));
+        try
+        {
+            Open().Set(AxicultusSettingKeys.MediaMuted, true).HoldsForThisRun.Should().BeTrue();
+            using var session = new CaptionSession(new LiveSessionService().ForCaptions(), null, look);
+            session.SetStyle(session.Style with { Size = 140 });
+        }
+        finally { Rights(rights => rights.RemoveAccessRule(denied)); }
+        File.ReadAllText(File_).Should().Be(mine);
+        File.ReadAllText(look).Should().Be(myLook);
+    }
+
     // A synchronizer has the file open for writing and shares it: the text is there to be read.
     [Fact]
     public void AFileOpenForWritingElsewhere_IsReadAsItIs()
@@ -338,7 +371,8 @@ public sealed class SettingsKeepTests : IDisposable
     }
 
     // What only the windows' own code shows (the main window is not made here): the two splitters are put back and saved, the
-    // split is the one kept while the picture is hidden, and what could not be read or saved is told.
+    // split is the one kept while the picture is hidden, what could not be read or saved is told, a row's editor names its row,
+    // and an item's own look starts from the operator's defaults and not from a key's look for the running show.
     [Theory]
     [InlineData("Axicultus/MainWindow.LiveView.cs", "SetSourceColumnWidth(SourceShare(_settings) *")]
     [InlineData("Axicultus/MainWindow.xaml.cs", "SaveSplits(_settings, ClassicSourceColumn.ActualWidth, ClassicFrmMainConsole.ActualWidth - ConsoleSplitterWidth,")]
@@ -346,6 +380,10 @@ public sealed class SettingsKeepTests : IDisposable
     [InlineData("Axicultus/App.xaml.cs", "GetRequiredService<ISettingsService>().LoadProblem is { } problem)")]
     [InlineData("Axicultus.Captions/CaptionConsole.xaml.cs", "_captions.StyleSaveFailed += TellStyleNotSaved;")]
     [InlineData("Axicultus.Captions/CaptionConsole.xaml.cs", "if (_captions.StyleNotRead is { } unread)")]
+    [InlineData("Axicultus/MainWindow.xaml.cs", "viewModel.ChangeSelectedBibleVersions(first, second, passage)")]
+    [InlineData("Axicultus/MainWindow.xaml.cs", "viewModel.UpdateSelectedTextQueueItem(title, text, openedText, item)")]
+    [InlineData("Axicultus/MainWindow.xaml.cs", "if (_services.GetRequiredService<IInfoScreenStore>().HasNewerEditThan(item.ContentPath)")]
+    [InlineData("Axicultus/MainWindow.OperatorMenus.cs", "var settings = _viewModel.SettingsWithoutShowKeys();")]
     public void TheWindowsKeepAndTell(string file, string code)
         => File.ReadAllText(Path.Combine(XamlAccessibilityScanner.FindRepoRoot(), file)).Should().Contain(code);
 
