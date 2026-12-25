@@ -36,7 +36,7 @@ internal static class RealPointer
     }
 
     /// <summary>Presses on the control, moves sideways in steps, lets go. Null, or why nothing was pressed.</summary>
-    internal static async Task<string?> Drag(Control on, int by, int clicks = 1)
+    internal static async Task<string?> Drag(Control on, int by, int clicks = 1, int gap = 60)
     {
         var before = Cursor.Position;
         if (GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0) return "a mouse button is held";
@@ -61,7 +61,7 @@ internal static class RealPointer
                     }
                 }
                 finally { Button(4); } // MOUSEEVENTF_LEFTUP
-                await Task.Delay(60);
+                if (click + 1 < clicks && gap > 0) await Task.Delay(gap);
             }
             await Task.Delay(400);
             return null;
@@ -124,6 +124,7 @@ internal static partial class Program
                 form.WindowState = FormWindowState.Normal;
                 await Pause(800);
                 await A121Pages(form, panel);
+                await A121Items(form, panel);
                 form.SetItemSettingsShown(false);
                 await Pause(500);
                 Press(Field<Panel>(form, "_settingsRail")!.Controls.Find("itemSettingsRailText", true).Single());
@@ -136,9 +137,23 @@ internal static partial class Program
             }
             else
             {
-                string? refused = await RealPointer.Drag(grip, 0, clicks: 2);
+                var seen = new System.Collections.Generic.List<string>();
+                grip.MouseDown += (_, e) => seen.Add($"down {e.Clicks}");
+                grip.MouseUp += (_, e) => seen.Add($"up {e.Clicks}");
+                grip.DoubleClick += (_, _) => seen.Add($"double click, {panel.Width} px");
+                grip.SplitterMoved += (_, _) => seen.Add($"moved, {panel.Width} px");
+                foreach (int gap in new[] { 60, 0, 60, 0 }) // (0: the second press comes while the first release is handled)
+                {
+                    seen.Clear();
+                    string? refused = await RealPointer.Drag(grip, 0, clicks: 2, gap: gap);
+                    await Pause(300);
+                    A121(refused == null && panel.Width == normal, refused ?? $"a real double click, {gap} ms between: {panel.Width} px, the default {normal} [{string.Join("; ", seen)}]");
+                    await RealPointer.Drag(grip, -400);
+                    await Pause(300);
+                    if (panel.Width != least) A121(false, $"not narrow again: {panel.Width} px");
+                }
+                await RealPointer.Drag(grip, 0, clicks: 2);
                 await Pause(300);
-                A121(refused == null && panel.Width == normal, refused ?? $"a real double click: {panel.Width} px, the default {normal}");
                 Picture(form, "a121-default");
             }
         }
@@ -193,6 +208,75 @@ internal static partial class Program
         }
         Field<RadioButton>(form, "IndradioButtonText")!.PerformClick();
         await Pause(300);
+    }
+
+    // A PowerPoint deck and a video in the panel, high and low windows: nothing is cut at the least width that is whole at 260 DIP.
+    private static async Task A121Items(FrmMain form, Panel panel)
+    {
+        var order = Field<ListView>(form, "WorshipListItems")!;
+        int deck = order.Items.Cast<ListViewItem>().ToList().FindIndex(item => item.SubItems.Count > 1 && item.SubItems[1].Text is ['P', .. var path]
+            && path.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(path));
+        if (deck < 0) A121(false, "no PowerPoint deck in the copy's worship list");
+        else
+        {
+            order.SelectedItems.Clear();
+            order.Items[deck].Selected = order.Items[deck].Focused = true;
+            Mouse(order, "OnMouseUp", 1, order.Items[deck].Bounds.X + 4, order.Items[deck].Bounds.Y + 2);
+            await Until(() => Gf.PreviewItem.Type == "P", 60_000);
+            await Settle(5000); // (its slides drawn)
+            await A121Cut(form, panel, "deck", "P");
+        }
+        object?[] load = [Gf.PreviewItem, "M" + System.IO.Path.Combine(System.IO.Path.GetTempPath(), "a121 video.mp4"), "", 1, "a121 video", false];
+        typeof(FrmMain).GetMethods(BindingFlags.Instance | BindingFlags.NonPublic).First(m => m.Name == "LoadItem" && m.GetParameters().Length == load.Length).Invoke(form, load);
+        await Settle(1500);
+        await A121Cut(form, panel, "video", "M");
+        form.Height = form.LogicalToDeviceUnits(900);
+        Field<RadioButton>(form, "IndradioButtonText")!.PerformClick();
+        await Pause(300);
+    }
+
+    private static async Task A121Cut(FrmMain form, Panel panel, string kind, string type)
+    {
+        int least = panel.Width, wide = form.LogicalToDeviceUnits(260);
+        A121(Gf.PreviewItem.Type == type, $"{kind}: '{Gf.PreviewItem.Title}' in the panel (type {Gf.PreviewItem.Type})");
+        foreach (int height in new[] { 900, 620 })
+        {
+            form.Height = form.LogicalToDeviceUnits(height);
+            await Pause(400);
+            foreach (var (tab, name) in new[] { ("IndradioButtonText", "text"), ("IndradioButtonFormat", "format"), ("IndradioButtonInfo", "info") })
+            {
+                Field<RadioButton>(form, tab)!.PerformClick();
+                panel.Width = wide;
+                await Pause(1500);
+                Picture(form, $"a121-260-{kind}-{height}-{name}");
+                var whole = A121CutParts(panel);
+                panel.Width = least;
+                await Pause(1500);
+                Picture(form, $"a121-least-{kind}-{height}-{name}");
+                var cut = A121CutParts(panel);
+                A121(!cut.Except(whole).Any(), $"{kind}, window {height} DIP high, page {name}: cut at {least} px and not at {wide}: [{string.Join("; ", cut.Except(whole))}]; at both: [{string.Join("; ", cut.Intersect(whole))}]");
+            }
+        }
+    }
+
+    // The parts whose right end no scroll bar reaches, and those with a text wider or higher than they are.
+    private static string[] A121CutParts(Panel panel)
+    {
+        var cut = new System.Collections.Generic.List<string>();
+        void Look(Control parent, bool scrolls)
+        {
+            foreach (Control part in parent.Controls)
+            {
+                if (!part.Visible) continue;
+                string name = $"{part.GetType().Name} {part.Name} '{part.Text}'";
+                if (!scrolls && part.Right > parent.ClientSize.Width) cut.Add(name + " past the edge");
+                if (part is Label or ButtonBase && part.Text.Length > 0 && part.GetPreferredSize(new Size(part.Width, 0)) is var wants && !part.AutoSize
+                    && (wants.Height > part.Height || wants.Width > part.Width)) cut.Add(name + " text");
+                Look(part, part is ScrollableControl { AutoScroll: true });
+            }
+        }
+        Look(panel, false);
+        return [.. cut];
     }
 
     private static void A121AfterClose()

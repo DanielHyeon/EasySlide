@@ -96,6 +96,15 @@ public class ItemSettingsWidthTests
             Mouse("OnMouseUp", 1 + by);
         }
 
+        // Windows' order: press, release, second press, double click, its release.
+        internal void DoubleClick()
+        {
+            Drag(0);
+            Mouse("OnMouseDown", 1, clicks: 2);
+            typeof(Control).GetMethod("OnDoubleClick", Part)!.Invoke(Edge, [EventArgs.Empty]);
+            Mouse("OnMouseUp", 1);
+        }
+
         internal void AssertOrder()
         {
             Assert.Equal(0, Settings.Left);
@@ -184,7 +193,7 @@ public class ItemSettingsWidthTests
     {
         columns.Wanted = columns.Normal + 150;
         Assert.Equal(columns.Normal + 150, columns.Settings.Width);
-        typeof(Control).GetMethod("OnDoubleClick", Part)!.Invoke(columns.Edge, [EventArgs.Empty]);
+        columns.DoubleClick();
         Assert.Equal((columns.Normal, 0), (columns.Settings.Width, columns.Wanted));
     });
 
@@ -204,7 +213,7 @@ public class ItemSettingsWidthTests
             switch (random.Next(4))
             {
                 case 0: columns.Host.Width = random.Next(320 + columns.LiveLeast + columns.Normal, 2000); break;
-                case 1: typeof(Control).GetMethod("OnDoubleClick", Part)!.Invoke(columns.Edge, [EventArgs.Empty]); break;
+                case 1: columns.DoubleClick(); break;
                 default: columns.Drag(random.Next(-600, 600)); break;
             }
             Application.DoEvents();
@@ -459,16 +468,28 @@ public class ItemSettingsWidthTests
         Assert.Equal((wide - 120, wide), (columns.Settings.Width, columns.Wanted));
     });
 
-    // Windows' order: press, release, second press, double click, its release.
-    [Fact]
-    public void TheReleaseOfADoubleClickKeepsTheDefaultWidth() => WithColumns(columns =>
+    // The Splitter handles waiting messages while it applies a release: a quick second press comes there, inside the first
+    // release (its own release too, or after it), and the first one's width must not come back. (By 0, or a hand's small slip.)
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    public void ASecondPressInsideTheFirstReleaseGivesTheDefaultWidth(int slip, bool releasedThereToo) => WithColumns(columns =>
     {
-        columns.Wanted = columns.Normal + 150;
-        columns.Drag(0);
-        columns.Mouse("OnMouseDown", 1, clicks: 2);
-        typeof(Control).GetMethod("OnDoubleClick", Part)!.Invoke(columns.Edge, [EventArgs.Empty]);
-        columns.Mouse("OnMouseUp", 1);
+        columns.Host.Show();
+        columns.Wanted = columns.Least;
+        nint at = 100 << 16 | 1, window = columns.Edge.Handle;
+        SendMessage(window, 0x201 /* WM_LBUTTONDOWN */, 1, at);
+        if (slip != 0) columns.Mouse("OnMouseMove", 1 + slip);
+        PostMessage(window, 0x203 /* WM_LBUTTONDBLCLK */, 1, at);
+        if (releasedThereToo) PostMessage(window, 0x202, 0, at);
+        SendMessage(window, 0x202 /* WM_LBUTTONUP */, 0, at + slip);
+        Application.DoEvents();
+        if (!releasedThereToo) SendMessage(window, 0x202, 0, at);
+        Application.DoEvents();
         Assert.Equal((columns.Normal, 0), (columns.Settings.Width, columns.Wanted));
+        Assert.False(columns.Edge.Capture);
     });
 
     // Off the screens and never the active window.

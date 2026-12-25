@@ -211,7 +211,7 @@ public partial class FrmMain
             if (!_settingsGrip.Cancelling) _settingsWanted = _settingsGrip.SplitPosition;
             FitSettingsPanel();
         };
-        _settingsGrip.DoubleClick += (_, _) => Guard("the item settings panel's default width", () =>
+        _settingsGrip.SecondPress += (_, _) => Guard("the item settings panel's default width", () =>
         {
             _settingsWanted = 0;
             FitSettingsPanel();
