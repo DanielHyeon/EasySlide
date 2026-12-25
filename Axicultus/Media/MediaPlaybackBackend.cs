@@ -78,6 +78,7 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
         _seen = seen;
         if (_file == null) return;
         if (!seen) { if (_element.NaturalDuration.HasTimeSpan) CloseFile(); return; }
+        _element.Source = null; // (still being read: a file opened out of sight may never show a picture)
         _element.Source = _file; // (at the position the element was given meanwhile)
     }
 
@@ -162,7 +163,6 @@ public sealed partial class WpfMediaElementPlaybackBackend(MediaElement element,
     public void Pause()
     {
         CancelSwitch();
-        SetSeen(true);
         if (_directShow != null) _directShow.Pause(); else _element.Pause();
     }
 

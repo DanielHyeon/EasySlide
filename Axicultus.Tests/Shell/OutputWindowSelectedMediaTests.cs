@@ -293,6 +293,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         if (played) PlayAndStop(s);
         s.Vm.SelectedItem = s.Clip2;
         s.ClipIsSeen.Should().BeFalse("the one player holds the selected clip now, and that is nobody's to see");
+        s.Window.Scene.OutputMediaElement.Source.LocalPath.Should().Be(s.Clip2.ContentPath);
     });
 
     // Review finding 1: the live clip was taken down, and its row, or another row of its file, is only selected again.
@@ -567,6 +568,7 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         }
         s.Vm.LoadQueue([s.Song, s.Mp3 with { ContentPath = file }]);
         s.GoLive(s.Vm.Queue[0]);
+        s.Vm.PreviewMediaSource(s.Clip.ContentPath!); // (a video was in the player before)
         s.Vm.SelectedItem = s.Vm.Queue[1];
         s.Playback.Current.MediaType.Should().Be("Audio");
         Until(() => s.Vm.Media.Duration > TimeSpan.Zero).Should().BeTrue();
@@ -621,6 +623,22 @@ public sealed class OutputWindowSelectedMediaTests : IDisposable
         s.Vm.Media.Duration.Should().Be(TimeSpan.FromSeconds(9));
         s.Vm.Media.PlayPauseCommand.Execute(null);
         s.Playback.Current.State.Should().Be(MediaPlaybackState.Playing);
+    });
+
+    [Fact]
+    public void ALiveClipThatFailed_IsOpenedAgainByARefresh() => Run(s =>
+    {
+        s.GoLive(s.Clip);
+        s.Vm.Media.PlayPauseCommand.Execute(null);
+        s.Playback.ReportFileFailure(s.Clip.ContentPath!, new InvalidOperationException("broken"));
+        int changes = 0;
+        var source = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(MediaElement.SourceProperty, typeof(MediaElement));
+        void Count(object? sender, EventArgs e) => changes++;
+        source.AddValueChanged(s.Window.Scene.OutputMediaElement, Count);
+        s.Vm.RefreshOutputCommand.Execute(null);
+        source.RemoveValueChanged(s.Window.Scene.OutputMediaElement, Count);
+        changes.Should().BeGreaterThan(0);
+        s.Playback.Current.State.Should().Be(MediaPlaybackState.Ready);
     });
 
     // Second review, finding C: a clip tried over the song and stopped was gone, and its row sent then had none.
