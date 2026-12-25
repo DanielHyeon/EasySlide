@@ -250,6 +250,21 @@ public partial class DesignTests
         }
     }
 
+    // The words that stand on the layout and the master take theirs from the same styles.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AWordOnTheLayoutOrMasterTakesTheBulletOfTheStyles(bool layout)
+    {
+        byte[] With(string bullet)
+        {
+            string words = BulletDrafts.Box(BulletDrafts.Line("", BulletDrafts.Run("아래글")), id: 91);
+            return BulletDrafts.Deck(original, BulletDrafts.Box("<a:p/>"), layout ? words : "", layout ? "" : words, usual: BulletDrafts.Level(bullet));
+        }
+        Assert.Contains(Told(With(BulletDrafts.None), With(BulletDrafts.Dot)), line => line.EndsWith($"bullets changed: {(layout ? "2 in the layout (text \"산소망 예배\"" : "1 in the master (text \"아래글\"")}: none before, '• (U+2022)' now)", StringComparison.Ordinal));
+        foreach (string bullet in new[] { BulletDrafts.No, BulletDrafts.In("Arial", "가") }) Assert.Contains(layout ? "산소망 예배" : "아래글", Refusal(With(BulletDrafts.None), With(bullet)));
+    }
+
     // A chart and a SmartArt take bullets from none of them.
     [Fact]
     public void AChartAndASmartArtTakeNoBulletFromTheMaster()
@@ -271,18 +286,24 @@ public partial class DesignTests
             Assert.StartsWith("The object defaults of the theme (of the master of slide 1) say something else about bullets", Refusal(Theme(first, first), draft));
         Assert.Empty(Told(Theme(first, first), Theme(first.Replace("pPr>", "pPr marL=\"5\">").Replace("</a:lvl1pPr marL=\"5\">", "</a:lvl1pPr>"), first)));
 
-        byte[] Notes(string style, string holder, string shape = "", bool words = true) => DesignDecks.Edit(words ? original : RawDrafts.Part(original, "사회자 준비", x => x.Replace("사회자 준비", "")), d =>
+        byte[] Notes(string style, string holder, uint shape = 1, bool words = true, string type = "body", string bullet = "") => DesignDecks.Edit(words ? original : RawDrafts.Part(original, "사회자 준비", x => x.Replace("사회자 준비", "")), d =>
         {
             foreach (var notes in d.PresentationPart!.SlideParts.Select(s => s.NotesSlidePart).OfType<NotesSlidePart>())
             {
                 var master = notes.NotesMasterPart!.NotesMaster!;
                 master.NotesStyle = new P.NotesStyle($"<p:notesStyle {Main}>{style}</p:notesStyle>");
                 foreach (var old in master.Descendants<P.Shape>().ToList()) old.Remove();
-                master.CommonSlideData!.ShapeTree!.Append(new P.Shape(DesignDecks.Rooted(BulletDrafts.Box("<a:p/>", BulletDrafts.Holder("body", 1), holder))));
-                if (shape.Length > 0) foreach (var one in notes.NotesSlide!.Descendants<P.PlaceholderShape>()) one.Index = 77;
+                master.CommonSlideData!.ShapeTree!.Append(new P.Shape(DesignDecks.Rooted(BulletDrafts.Box("<a:p/>", BulletDrafts.Holder(type, 1), holder))));
+                if (notes.NotesSlide!.Descendants<P.Shape>().LastOrDefault() is not { } text) continue;
+                text.NonVisualShapeProperties!.ApplicationNonVisualDrawingProperties!.PlaceholderShape = new P.PlaceholderShape { Type = P.PlaceholderValues.Body, Index = shape };
+                if (bullet.Length > 0) text.Descendants<A.Paragraph>().First().ParagraphProperties = new A.ParagraphProperties($"<a:pPr {Main}>{bullet}</a:pPr>");
             }
         });
-        foreach (byte[] draft in new[] { Notes(other, first), Notes(first, other) }) Assert.Contains("The styles of the notes master or the default text style", Refusal(Notes(first, first), draft));
+        foreach (byte[] draft in new[] { Notes(other, first), Notes(first, other), Notes(first, first, shape: 77), Notes(first, first, type: "hdr") }) Assert.Contains("The styles of the notes master or the default text style", Refusal(Notes(first, first), draft));
+        byte[] Usual(string style) => DesignDecks.Edit(original, d => d.PresentationPart!.Presentation!.DefaultTextStyle = new P.DefaultTextStyle($"<p:defaultTextStyle {Main}>{style}</p:defaultTextStyle>"));
+        Assert.Contains("The styles of the notes master or the default text style", Refusal(Usual(BulletDrafts.Level(BulletDrafts.None, 9)), Usual(BulletDrafts.Level(BulletDrafts.Dot, 9))));
+        foreach (var (style, holder) in new[] { (BulletDrafts.Level(BulletDrafts.No), ""), ("", BulletDrafts.Level(BulletDrafts.No)) }) // a number that is inherited there is one
+            Assert.Contains("[line 1: 1. (arabicPeriod), level 1]", Refusal(Notes(style, holder, bullet: BulletDrafts.None), Notes(style, holder)));
         Assert.Empty(Told(Notes(first, first, words: false), Notes(other, first, words: false)));
         Assert.Empty(Told(Notes("", ""), Notes("<a:lvl1pPr marL=\"5\"/>", "")));
     }
@@ -388,6 +409,11 @@ public partial class DesignTests
         byte[] plain = With("");
         Assert.StartsWith(start, Refusal(plain, With("<mc:AlternateContent><mc:Choice Requires=\"a\"><a:buNone/></mc:Choice></mc:AlternateContent>")));
         Assert.StartsWith(start, Refusal(plain, With("<a:buNothing/>")));
+        // the same block at another level, and a block round the whole style
+        const string block = "<mc:AlternateContent><mc:Choice Requires=\"a\"><a:buNone/></mc:Choice></mc:AlternateContent>";
+        Assert.StartsWith(start, Refusal(With(block), RawDrafts.Part(With(block), "<p:defaultTextStyle", x => x.Replace("lvl1pPr", "lvl2pPr"))));
+        byte[] Round(string bullet) => RawDrafts.Part(With(bullet), "<p:defaultTextStyle", x => x.Replace("<p:defaultTextStyle", $"<mc:AlternateContent {mc}><mc:Choice Requires=\"p\"><p:defaultTextStyle").Replace("</p:defaultTextStyle>", "</p:defaultTextStyle></mc:Choice></mc:AlternateContent>"));
+        Assert.StartsWith(start, Refusal(Round("<a:buNone/>"), Round(BulletDrafts.Dot)));
         Assert.StartsWith(start, Refusal(plain, DesignDecks.Edit(plain, d =>
         {
             var root = d.PresentationPart!.Presentation!;
