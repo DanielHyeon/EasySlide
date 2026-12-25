@@ -192,8 +192,11 @@ public sealed class LargeDeckReviewTests : IDisposable
     {
         string temp = root.Jobs.BeginTemp(beside);
         File.Copy(deck, temp);
+        Mark(temp);
         return temp;
     }
+
+    private void Mark(string temp) => root.Jobs.MarkTemp(temp);
 
     [Fact]
     public void ATempFileOfAKilledServerIsRemovedByTheNextEditInItsFolder()
@@ -202,8 +205,9 @@ public sealed class LargeDeckReviewTests : IDisposable
         string other = root.Folder.File(@"다른 폴더\x.pptx", "x");
         string temp = Killed(deck), elsewhere = Killed(other), folder = Path.GetDirectoryName(deck)!;
         File.Delete(root.Jobs.BeginTemp(deck)); // killed before the file was there: the record goes
-        // Not before a restart: another tool of this server may be the one that writes it.
-        Assert.Contains(temp, root.Tools.PptxEdit(deck, Words, job).Note);
+        // Not before a restart: another tool of this server may be the one that writes it, so it is not called left over either.
+        Assert.Null(root.Tools.PptxEdit(deck, Words, job).Note);
+        Assert.Null(root.Tools.Backups().Single().LeftOver);
         Assert.True(File.Exists(temp));
 
         root.Jobs.Started = DateTime.UtcNow.AddSeconds(5);
@@ -226,41 +230,61 @@ public sealed class LargeDeckReviewTests : IDisposable
     [Theory]
     [InlineData("no record")] // a real deck of the operator with such a name
     [InlineData("newer")]
+    [InlineData("cut off while it was written")] // what is in it is not known
+    [InlineData("the operator's work saved into it")]
+    [InlineData("the operator's old deck renamed to it")]
+    [InlineData("another ending")]
     [InlineData("read-only")]
     [InlineData("open")]
     [InlineData("record of another name")]
     [InlineData("record of no temp name")]
     [InlineData("folder")]
     [InlineData("junction")]
-    [InlineData("link")]
     public void ATempFileThatMayNotBeOursStays(string kind)
     {
         string folder = Path.GetDirectoryName(deck)!, temp = kind == "no record" ? JobStore.TempOf(deck) : root.Jobs.BeginTemp(deck);
-        string own = root.Folder.File(@"운영자\내 PPT.pptx", "the operator's"), record = Directory.CreateDirectory(Path.Combine(root.Mcp, "temp")).FullName;
+        string own = root.Folder.File(@"운영자\내 PPT.pptx", "the operator's"), records = Directory.CreateDirectory(Path.Combine(root.Mcp, "temp")).FullName;
         FileStream? held = null;
         switch (kind)
         {
             case "folder": File.Copy(own, Path.Combine(Directory.CreateDirectory(temp).FullName, "a.pptx")); break;
             case "junction": ServiceFileEditTests.Junction(temp, Path.GetDirectoryName(own)!); break;
-            case "link":
-                try { File.CreateSymbolicLink(temp, own); }
-                catch (IOException) { return; } // (Windows gives this right to administrators and in developer mode only)
+            case "the operator's old deck renamed to it":
+                string old = root.Folder.File(@"운영자\old.pptx");
+                File.Copy(deck, old);
+                File.SetCreationTimeUtc(old, DateTime.UtcNow.AddYears(-1));
+                File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddYears(-1));
+                File.Move(old, temp);
                 break;
-            default: File.Copy(deck, temp); break;
+            case "another ending":
+                File.Delete(Directory.GetFiles(records).Single());
+                File.Copy(deck, temp = temp[..^4] + ".pdf");
+                Mark(temp);
+                break;
+            default:
+                File.Copy(deck, temp);
+                if (kind is not ("no record" or "cut off while it was written")) Mark(temp);
+                break;
         }
-        if (kind == "record of another name") File.Move(Directory.GetFiles(record).Single(), Path.Combine(record, Guid.NewGuid().ToString("N") + ".txt"));
-        if (kind == "record of no temp name") File.WriteAllText(Directory.GetFiles(record).Single(), temp = own);
+        if (kind == "the operator's work saved into it") File.WriteAllText(temp, "the operator's own work"); // at once, under the same name
+        if (kind == "record of another name") File.Move(Directory.GetFiles(records).Single(), Path.Combine(records, Guid.NewGuid().ToString("N") + ".txt"));
+        if (kind == "record of no temp name")
+        {
+            string record = Directory.GetFiles(records).Single();
+            File.WriteAllText(record, File.ReadAllText(record).Replace(temp, own));
+            temp = own;
+        }
         root.Jobs.Started = kind == "newer" ? DateTime.UtcNow.AddSeconds(-5) : DateTime.UtcNow.AddSeconds(5);
-        if (kind == "newer") File.SetLastWriteTimeUtc(Directory.GetFiles(record).Single(), DateTime.UtcNow.AddDays(-1));
         if (kind == "read-only") File.SetAttributes(temp, FileAttributes.ReadOnly);
         if (kind == "open") held = new FileStream(temp, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         try
         {
-            string? note = root.Tools.PptxEdit(deck, Words).Note;
+            string note = root.Tools.PptxEdit(deck, Words).Note!;
             Assert.True(Path.Exists(temp));
             Assert.Equal("the operator's", File.ReadAllText(own));
             Assert.DoesNotContain("Removed", note);
-            if (kind is not ("folder" or "junction" or "record of no temp name")) Assert.Contains(temp, note);
+            if (kind is not ("folder" or "junction" or "record of no temp name" or "another ending" or "newer")) Assert.Contains(temp, note);
+            Assert.Equal(kind == "no record" ? 0 : 1, Directory.GetFiles(records).Length); // the record goes with its file, not before
         }
         finally
         {
@@ -268,6 +292,157 @@ public sealed class LargeDeckReviewTests : IDisposable
             if (kind == "read-only") File.SetAttributes(temp, FileAttributes.Normal);
             if (kind == "junction") Directory.Delete(temp);
         }
+    }
+
+    // The conditions one by one, also those Windows would hold too (it deletes no read-only file) or this PC cannot show (a symbolic link).
+    [Theory]
+    [InlineData("nothing", true)]
+    [InlineData("link", false)]
+    [InlineData("folder", false)]
+    [InlineData("link to a folder", false)]
+    [InlineData("read-only", false)]
+    [InlineData("created", false)]
+    [InlineData("written", false)]
+    [InlineData("length", false)]
+    [InlineData("path", false)]
+    [InlineData("not complete", false)]
+    [InlineData("younger", false)]
+    public void OnlyAFileExactlyAsRecordedIsOurs(string other, bool ours)
+    {
+        DateTime created = DateTime.UtcNow.AddHours(-1), written = created.AddSeconds(3);
+        string temp = JobStore.TempOf(deck), record = other == "not complete" ? temp : JobStore.RecordText(temp, created, written, 1000);
+        var attributes = FileAttributes.Archive | other switch
+        {
+            "link" => FileAttributes.ReparsePoint,
+            "folder" => FileAttributes.Directory,
+            "link to a folder" => FileAttributes.ReparsePoint | FileAttributes.Directory,
+            "read-only" => FileAttributes.ReadOnly,
+            _ => 0
+        };
+        Assert.Equal(ours, JobStore.CertainlyOurs(record, other == "path" ? temp + "x" : temp, attributes, other == "created" ? created.AddTicks(1) : created,
+            other == "written" ? written.AddTicks(1) : written, other == "length" ? 1001 : 1000, other == "younger" ? written : written.AddSeconds(1)));
+    }
+
+    // Windows gives this right to administrators and in developer mode only.
+    public sealed class SymbolicLinkFactAttribute : FactAttribute
+    {
+        public SymbolicLinkFactAttribute()
+        {
+            using var folder = new TempFolder();
+            try { File.CreateSymbolicLink(Path.Combine(folder.Path, "link"), folder.File("file", "x")); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Skip = "This PC gives no right to make a symbolic link."; }
+        }
+    }
+
+    [SymbolicLinkFact]
+    public void ALinkWithTheNameOfATempFileStays()
+    {
+        string own = root.Folder.File(@"운영자\내 PPT.pptx", "the operator's"), temp = root.Jobs.BeginTemp(deck);
+        File.CreateSymbolicLink(temp, own);
+        Mark(temp);
+        root.Jobs.Started = DateTime.UtcNow.AddSeconds(5);
+        Assert.DoesNotContain("Removed", root.Tools.PptxEdit(deck, Words).Note);
+        Assert.True(Path.Exists(temp));
+        Assert.Equal("the operator's", File.ReadAllText(own));
+    }
+
+    [Fact]
+    public void ARefusedEditStillSaysWhatWasRemoved()
+    {
+        string temp = Killed(deck);
+        root.Jobs.Started = DateTime.UtcNow.AddSeconds(5);
+        string message = Refusal(() => root.Tools.PptxEdit(deck, [new("delete_slide", 99)]));
+        Assert.False(File.Exists(temp));
+        Assert.Contains("Removed: ", message);
+        Assert.Contains(temp, message);
+        Assert.DoesNotContain("Removed", Refusal(() => root.Tools.PptxEdit(deck, [new("delete_slide", 99)])));
+    }
+
+    private sealed class DuringRefit(Action act) : IShrinkRefit
+    {
+        public IReadOnlyList<ShrinkFit> Refit(string deck, IReadOnlyList<ShrinkTarget> shapes)
+        {
+            act();
+            return [.. shapes.Select(s => new ShrinkFit(s.Slide, s.ShapeId, 80000, 10000))];
+        }
+    }
+
+    public sealed class ShareFactAttribute : FactAttribute
+    {
+        public ShareFactAttribute() { if (!Directory.Exists(Share(Path.GetTempPath()))) Skip = "The drive's own share is not open to this user."; }
+    }
+
+    private static string Share(string path) => @"\\localhost\" + path.Replace(":", "$");
+
+    // Two servers on one folder, one of them by a link or a share: during the refit of the first the temp file is closed.
+    [Fact]
+    public void AServerThatCameThroughALinkIsTheSameFolders()
+    {
+        string link = Path.Combine(Path.GetTempPath(), "axicultus-link-" + Guid.NewGuid().ToString("N"));
+        ServiceFileEditTests.Junction(link, root.Path);
+        try { ASecondServerWaits(link); }
+        finally { Directory.Delete(link); }
+    }
+
+    [ShareFact]
+    public void AServerThatCameThroughAShareIsTheSameFolders() => ASecondServerWaits(Share(root.Path));
+
+    private void ASecondServerWaits(string folder)
+    {
+        string small = TestDecks.Sermon(root.Folder), second = Path.Combine(Path.GetDirectoryName(small)!, "second.pptx"), other = "";
+        File.Copy(small, second);
+        root.Recipe(small, second);
+        root.Tools.PptxEdit(second, Words);
+        IReadOnlyList<string>? live = [], beside = [];
+        root.Refit = new DuringRefit(() =>
+        {
+            live = root.Tools.Backups().Single().LeftOver;
+            var data = new DataRoot(folder);
+            var jobs = new JobStore(data, () => false, TimeSpan.FromMilliseconds(300)) { Started = DateTime.UtcNow.AddSeconds(5) };
+            var thread = new Thread(() =>
+            {
+                try { other = "edited; " + new WriteTools(data, jobs, new FakeRefit(1, 1)).PptxEdit(second, Words).Note; }
+                catch (McpException ex) { other = ex.Message; }
+            });
+            thread.Start();
+            thread.Join();
+            beside = Directory.GetFiles(Path.GetDirectoryName(small)!, "*.tmp");
+        });
+        root.Tools.PptxEdit(small, [new("set_text", 1, 2, Text("a"))]);
+        Assert.Contains("Another Axicultus.Mcp server", other);
+        Assert.Single(beside);
+        Assert.Null(live); // a file that is being written is not left over
+    }
+
+    // Each try with the operator's version in the deck, refused after the backup, kept another full copy of it.
+    [Fact]
+    public void OneVersionIsKeptOnce()
+    {
+        string job = root.Tools.PptxEdit(deck, Words).Job;
+        TestDecks.WithVideo(deck, 2 * Mb);
+        byte[] version = File.ReadAllBytes(deck);
+        string own = Bytes.Sha(deck);
+        for (int i = 0; i < 3; i++)
+        {
+            IDisposable? air = null;
+            root.Jobs.AfterLastHash = _ => air = root.OnAir();
+            Refusal(() => root.Tools.PptxEdit(deck, Words, job));
+            air!.Dispose();
+        }
+        root.Jobs.AfterLastHash = null;
+        string copy = Directory.GetFiles(root.Tools.Backups().Single().Folder, "*.pptx").Single(f => Bytes.Sha(f) == own);
+        string note = root.Tools.BackupRestore(job).Note!;
+        Assert.DoesNotContain("written over", note); // nothing was
+        Assert.Contains(copy, note);
+
+        // The edit that does write over it says where it is.
+        File.WriteAllBytes(deck, version);
+        Assert.Contains(copy, root.Tools.PptxEdit(deck, Words, job).Note);
+        Assert.Equal(2, Directory.GetFiles(Path.GetDirectoryName(copy)!, "*.pptx").Length);
+        version[10] ^= 1; // another version of the same length (the time of the first entry)
+        File.WriteAllBytes(deck, version);
+        root.Tools.PptxEdit(deck, Words, job);
+        Assert.Equal(3, Directory.GetFiles(Path.GetDirectoryName(copy)!, "*.pptx").Length);
     }
 
     // L1: a picture written anew can be larger than its file.

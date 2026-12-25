@@ -1,8 +1,10 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Axicultus.Module;
+using Microsoft.Win32.SafeHandles;
 using ModelContextProtocol;
 
 namespace Axicultus.Mcp;
@@ -68,9 +70,31 @@ public sealed class JobStore
         this.root = root;
         this.onAir = onAir;
         this.writeWait = writeWait ?? TimeSpan.FromSeconds(5);
-        // One name per working folder (case does not matter on Windows), shared by every server on this PC session.
-        writeName = @"Local\Axicultus.Mcp.Write." + NameOf(Path.TrimEndingDirectorySeparator(root.Path));
+        // One name per working folder, however its path is written (a share of its drive, a link, another case), shared by every server on this PC session.
+        writeName = @"Local\Axicultus.Mcp.Write." + NameOf(FolderId(root.Path) ?? Path.TrimEndingDirectorySeparator(root.Path));
     }
+
+    // The drive's serial number and the folder's number on it; null when Windows does not give them (the path is used then).
+    private static string? FolderId(string folder)
+    {
+        using var handle = CreateFile(folder, 0, FileShare.ReadWrite | FileShare.Delete, 0, FileMode.Open, 0x02000000, 0); // FILE_FLAG_BACKUP_SEMANTICS: a folder
+        return !handle.IsInvalid && GetFileInformationByHandle(handle, out var about) ? $"{about.Volume:X8}:{about.IndexHigh:X8}{about.IndexLow:X8}" : null;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct HandleInformation
+    {
+        public uint Attributes;
+        public long Created, Accessed, Written;
+        public uint Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(string name, uint access, FileShare share, nint security, FileMode mode, uint flags, nint template);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFileInformationByHandle(SafeFileHandle handle, out HandleInformation about);
 
     private static string NameOf(string path) =>
         Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path.ToUpperInvariant())))[..32];
@@ -134,13 +158,16 @@ public sealed class JobStore
     // The job the running writing tool used, for its log line.
     private string? runJob;
 
+    // What the running tool removed (RemoveLeftOver): also said when the call is refused after it.
+    private string? removedLeftOver;
+
     /// <summary>Runs a writing tool: one at a time in this server (Gate) and across servers (EnterWrite), its outcome
     /// logged (never text content). A failure reaches the agent as "<file> <failure>: reason".</summary>
     public T Run<T>(string tool, string? job, string? file, Func<T> work, string failure = "was not changed")
     {
         lock (Gate)
         {
-            (runJob, Touched) = (job, false);
+            (runJob, Touched, removedLeftOver) = (job, false, null);
             var outer = heldFiles;
             var files = heldFiles = [];
             try
@@ -153,7 +180,8 @@ public sealed class JobStore
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 Log(tool, runJob, file, (Touched ? "failed after the backup: " : "refused: ") + ex.GetType().Name, change: Touched);
-                return ReadTools.Answer<T>(file is null ? tool : $"'{file}'", () => throw ex, failure);
+                try { return ReadTools.Answer<T>(file is null ? tool : $"'{file}'", () => throw ex, failure); }
+                catch (McpException answer) when (removedLeftOver is not null) { throw new McpException($"{answer.Message} {removedLeftOver}", answer); }
             }
             finally
             {
@@ -295,6 +323,7 @@ public sealed class JobStore
     /// when that did not happen. Gives the copy the backup made, null when the job had one of this state.</summary>
     internal string? Change(string job, string path, string read, string temp)
     {
+        MarkTemp(temp);
         if (ShaOf(path) != read) throw ChangedMeanwhile(path);
         string? kept = Backup(job, path, read);
         string written = ShaOf(temp);
@@ -454,7 +483,7 @@ public sealed class JobStore
 
     /// <summary>Keeps <paramref name="current"/> (the bytes of <paramref name="path"/> now) in the job's backup, unless the
     /// job already has a copy of that file: a backup is the state before the job. A state that is neither that one nor one the job
-    /// wrote is somebody's work between two writes of the job: a copy is kept too, and the restore names it.</summary>
+    /// wrote is somebody's work between two writes of the job: a copy is kept too, once for each version, and the restore names it.</summary>
     public string? Backup(string job, string path, byte[] current, string? note = null, string? addedIn = null) =>
         Backup(job, path, Sha(current), note, addedIn, copy => WriteNew(copy, stream => stream.Write(current)));
 
@@ -477,6 +506,8 @@ public sealed class JobStore
         int at = manifest.Files.FindIndex(f => f.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
         // (no Written: a job an older server began; what it wrote is not known, and the restore says so)
         if (at >= 0 && (manifest.Files[at] is not { Written: { } written } known || sha == known.Sha256 || written.Contains(sha))) return null;
+        // This very version was kept before (a try that was refused after the backup).
+        if (at >= 0 && (manifest.Files[at].Between ?? []).Select(b => Path.Combine(folder, b)).FirstOrDefault(b => File.Exists(b) && ShaOf(b) == sha) is { } same) return same;
         // A copy left by an interrupted backup is not in the manifest; it is left alone and the next free number is taken.
         int number = manifest.Files.Count + 1;
         while (File.Exists(Path.Combine(folder, $"{number}-{Path.GetFileName(path)}"))) number++;
@@ -632,7 +663,7 @@ public sealed class JobStore
     }
 
     // A temp file beside a church file can be as large as the deck, and a server that is killed leaves it. So its full path is written to a
-    // record in the working folder before it exists, and the record goes when it is gone.
+    // record in the working folder before it exists, then what the complete file is like (MarkTemp), and the record goes when the file is gone.
     private string TempFolder => Path.Combine(McpFolder, "temp");
 
     private string RecordOf(string temp) => Path.Combine(TempFolder, temp[^36..^4] + ".txt");
@@ -645,6 +676,29 @@ public sealed class JobStore
         File.WriteAllText(RecordOf(temp), temp);
         return temp;
     }
+
+    /// <summary>Notes the length and the times of a temp file this server has just written and closed: only a file that still has exactly
+    /// these is known to hold what the server wrote. Without the note the file is never removed, so a failure here stops nothing.</summary>
+    internal void MarkTemp(string temp)
+    {
+        try
+        {
+            var file = new FileInfo(temp);
+            File.WriteAllText(RecordOf(temp), RecordText(temp, file.CreationTimeUtc, file.LastWriteTimeUtc, file.Length));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Axicultus.Mcp: {temp} is not recorded: {ex.Message}"); }
+    }
+
+    internal static string RecordText(string temp, DateTime created, DateTime written, long length) =>
+        string.Create(CultureInfo.InvariantCulture, $"{temp}\n{created.Ticks}\n{written.Ticks}\n{length}");
+
+    /// <summary>Whether a file is certainly one a server of this working folder wrote and nobody changed since: no folder, no link of any
+    /// kind and not read-only, the length and both times exactly as <paramref name="record"/> has them, and written before
+    /// <paramref name="started"/>, the start of this server.</summary>
+    internal static bool CertainlyOurs(string record, string temp, FileAttributes attributes, DateTime created, DateTime written, long length, DateTime started) =>
+        (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.ReadOnly)) == 0
+        && record == RecordText(temp, created, written, length)
+        && written < started;
 
     /// <summary>Deletes the temp file when it is still there, and its record. One that cannot be deleted now keeps its record.</summary>
     internal void EndTemp(string temp)
@@ -666,9 +720,9 @@ public sealed class JobStore
     }
 
     /// <summary>Removes from <paramref name="folder"/> the temp files servers that ended in the middle of a change left, and says what it did
-    /// (null: nothing there). Removed is only a file that a record of this working folder names with its full path, that is no folder and no link, that
-    /// nobody has open, and that is, as its record, older than this process: the write lock (Run) lets no other server of the folder write now.
-    /// Any other file with such a name is named and stays.</summary>
+    /// (null: nothing there). Removed is only a file whose name ends in a guid and ".tmp", that the record of that guid names with its full
+    /// path, that nobody has open and that is <see cref="CertainlyOurs"/>; the write lock (Run) lets no other server of the folder write now.
+    /// Any other file with such a name stays; it is named when it is older than this server.</summary>
     internal string? RemoveLeftOver(string folder)
     {
         var removed = new List<string>();
@@ -676,14 +730,17 @@ public sealed class JobStore
         {
             foreach (string record in Directory.Exists(TempFolder) ? Directory.GetFiles(TempFolder, "*.txt") : [])
             {
-                if (File.GetLastWriteTimeUtc(record) >= Started) continue;
-                string temp = File.ReadAllText(record);
+                string text = File.ReadAllText(record), temp = text.Split('\n')[0];
                 if (!TempName.IsMatch(temp) || RecordOf(temp) != record || !folder.Equals(Path.GetDirectoryName(temp), StringComparison.OrdinalIgnoreCase)) continue;
-                var file = new FileInfo(temp);
-                if (file.Exists)
+                if (File.Exists(temp))
                 {
-                    if ((file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.ReadOnly)) != 0 || file.CreationTimeUtc >= Started || file.LastWriteTimeUtc >= Started) continue;
-                    try { using var last = new FileStream(temp, FileMode.Open, FileAccess.Read, FileShare.None, 1, FileOptions.DeleteOnClose); }
+                    try
+                    {
+                        using var alone = new FileStream(temp, FileMode.Open, FileAccess.Read, FileShare.Delete); // nobody reads or writes it from here on
+                        var file = new FileInfo(temp);
+                        if (!CertainlyOurs(text, temp, file.Attributes, file.CreationTimeUtc, file.LastWriteTimeUtc, file.Length, Started)) continue;
+                        File.Delete(temp);
+                    }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
                     removed.Add(temp);
                     Log("pptx_edit", null, temp, "left-over temp file removed", change: true);
@@ -692,10 +749,11 @@ public sealed class JobStore
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Axicultus.Mcp: left-over temp files: {ex.Message}"); }
+        if (removed.Count > 0) removedLeftOver = $"Removed: temp files this server had left when it ended in the middle of a change: {string.Join(", ", removed)}.";
         var left = LeftOver(folder);
-        string said = (removed.Count == 0 ? "" : $"Removed: temp files this server had left when it ended in the middle of a change: {string.Join(", ", removed)}. ") +
-                      (left.Count == 0 ? "" : $"Left over from a copy or an edit that was cut off, and not removed because it is not certain whose they are: {string.Join(", ", left)}. The operator may delete them.");
-        return said.Length == 0 ? null : said.TrimEnd();
+        string? others = left.Count == 0 ? null
+            : $"Left over from a copy or an edit that was cut off, and not removed because it is not certain whose they are or what is in them: {string.Join(", ", left)}. The operator may delete them.";
+        return removedLeftOver is null ? others : others is null ? removedLeftOver : $"{removedLeftOver} {others}";
     }
 
     private static readonly Regex TempName = new(@"\.[0-9a-f]{32}\.tmp$", RegexOptions.CultureInvariant);
@@ -737,11 +795,13 @@ public sealed class JobStore
         }
     }
 
-    /// <summary>The temp files a server that ended in mid-write left in <paramref name="folder"/>; one that is being written now is none.</summary>
-    internal static List<string> LeftOver(string folder)
+    /// <summary>The temp files a server that ended in mid-write left in <paramref name="folder"/>; one that somebody has open, or that is
+    /// younger than this server (which may be writing it now), is none.</summary>
+    internal List<string> LeftOver(string folder)
     {
-        static bool Abandoned(string temp)
+        bool Abandoned(string temp)
         {
+            if (File.GetLastWriteTimeUtc(temp) >= Started) return false;
             try { using var probe = new FileStream(temp, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete); return true; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
         }
@@ -945,7 +1005,7 @@ public sealed class JobStore
         var stillThere = manifest.Added?.Select(a => a.Path).Where(File.Exists).ToList();
         var notes = new List<string>();
         var between = manifest.Files.SelectMany(f => (f.Between ?? []).Select(copy => $"{f.Path} (kept in {Path.Combine(folder, copy)})")).ToList();
-        if (between.Count > 0) notes.Add($"Changed outside job {job} between two of its writes, and written over by it: {string.Join(", ", between)}. Tell the operator.");
+        if (between.Count > 0) notes.Add($"Changed outside job {job} between two of its writes; that version is kept: {string.Join(", ", between)}. Tell the operator.");
         string? Note() => notes.Count > 0 ? string.Join(" ", notes) : null;
         if (plan.Count == 0) return ([], null, stillThere, Note(), skipped);
         // The copies of the files as they are now, all of them; what each restored file is larger than the one it replaces; and one temp file at a time. A restore of small files is never held up by a full drive.
@@ -980,6 +1040,7 @@ public sealed class JobStore
                 try
                 {
                     if (Copy(copy, temp) != entry.Sha256) throw new IOException("its backup copy changed during the restore");
+                    MarkTemp(temp);
                     RecordWritten(undo, path, entry.Sha256);
                     MoveOver(temp, path, sha, () => new IOException("it was changed by another program during the restore"));
                 }

@@ -43,8 +43,8 @@ State (2026-12-25): 3.1-3.5 done, not installed. The picture branch and the a120
 - [x] 5a.3 Free space is checked before the work, per drive, with 500 MB to spare.
 - [x] 5a.4 A backup that fails half way leaves no copy; running out of memory is answered as such; nothing is changed.
 - [x] 5a.5 Slow tests with decks of 70 and 310 MB (`--filter "Category!=Slow"` leaves them out).
-- [x] 5a.6 Adversarial review of WP5; its findings fixed (2026-12-25). The fixes are not reviewed again.
-- [x] 5a.7 A temp file a killed server left beside a deck is removed by the next `pptx_edit` in that folder when a record in `Admin\Mcp\temp` names it; anything else is only named.
+- [x] 5a.6 Adversarial review of WP5; its findings fixed (2026-12-25). Second review of the fixes: two MEDIUM and five LOW, fixed; those fixes are not reviewed again.
+- [x] 5a.7 A temp file a killed server left beside a deck is removed by the next `pptx_edit` in that folder when its record in `Admin\Mcp\temp` has its path, length and both times exactly; anything else stays and is named.
 
 State (2026-12-25): 5a.1-5a.7 done, not installed. Measured with made-up decks: an edit of 300 MB takes about 5 s and 0.4 GB (before 4 s and 2.4 GB), of 1.5 GB about 21 s and 1.6 GB. PowerPoint drew a 300 MB deck in 3 to 7 s and fitted a box again in 7 to 10 s. Not tried: a real deck, and PowerPoint with a deck over 300 MB.
 

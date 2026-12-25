@@ -505,7 +505,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
                                    "file that is there, or choose another name. Nothing was added.");
         RefuseLargeOnAir(length);
         jobs.Limits.RefuseNoRoom("this copy", "Nothing was added.", large: true, (file, length));
-        var left = JobStore.LeftOver(Path.GetDirectoryName(file)!);
+        var left = jobs.LeftOver(Path.GetDirectoryName(file)!);
         string jobId = jobs.UseJob(job);
         jobs.CheckJob(jobId);
         long size = 0;

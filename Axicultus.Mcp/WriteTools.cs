@@ -103,7 +103,7 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
                  "resize shape to fit) while PowerPoint cannot recompute the fit, a file no recipe lists in editableFiles (but one service_file_add or picture_deck_create made in this same job less than 30 days ago, unchanged by others since, is taken), a library file, an old .ppt, a deck open in PowerPoint (close it there; " +
                  "it is never closed for you), a deck another program changed during the edit, and anything while a show is on air. The answer is the deck read back, and Options: for each " +
                  "slide and shape the set_text options applied, as written. A deck with large videos or pictures (over 64 MB) is edited too, in some seconds; " +
-                 "Note then says where the full copy of the old deck is kept. Note also names temp files a server that was ended in the middle of a change left in the folder (removed when they are certainly its own). Tell the operator what Note says. " + JobHelp)]
+                 "Note then says where the full copy of the old deck is kept. Note also names temp files a server that was ended in the middle of a change left in the folder (removed when they are certainly its own and unchanged; a refusal names removed ones too). Tell the operator what Note says. " + JobHelp)]
     public PptxEditResult PptxEdit(
         [Description("Full path of the .pptx file.")] string path,
         [Description("The operations, in order.")] PptxOperation[] operations,
@@ -126,7 +126,7 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
             try
             {
                 var pictureChanges = new List<string>();
-                var (read, readBack, fits, applied) = PptxEditor.Edit(file, edited, operations, refit, ScoreDeck.ScoresFolder(root), pictureChanges, jobs.Limits);
+                var (read, readBack, fits, applied) = PptxEditor.Edit(file, edited, operations, refit, ScoreDeck.ScoresFolder(root), pictureChanges, jobs.Limits, () => jobs.MarkTemp(edited));
                 jobs.RefuseOnAir(); // again: PowerPoint's refit and a large deck can take a while
                 string? kept = jobs.Change(id, file, read, edited);
                 string until = $"until {jobs.BackupDays} days after the last change of job {id}";
@@ -145,7 +145,7 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
     [McpServerTool(Name = "backups", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("The jobs with a backup, newest first: id, folder, time, and each file with its SHA-256 before the job and whether the " +
                  "file is now still byte for byte that backup. LeftOver: temp files (.tmp) beside a job's files that a server which ended in the middle of a change left; " +
-                 "tell the operator (the next pptx_edit in that folder removes those that are certainly this server's).")]
+                 "the next pptx_edit in that folder removes those that are certainly this server's and unchanged. Another server may be using one while it edits: ask the operator to delete one only when no edit runs.")]
     public IReadOnlyList<BackupJob> Backups() => ReadTools.Answer("The backups", jobs.List);
 
     [McpServerTool(Name = "backup_restore", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]

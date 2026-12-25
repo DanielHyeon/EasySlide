@@ -303,6 +303,7 @@ public sealed class ServiceFileAddTests : IDisposable
     {
         string left = church.File($@"성탄예배\2027\큰 영상.mp4.{Guid.NewGuid():N}.tmp", "half"), running = church.File($@"성탄예배\2027\둘.mp4.{Guid.NewGuid():N}.tmp", "half");
         church.File(@"성탄예배\2027\운영자의 메모.tmp", "the operator's");
+        root.Jobs.Started = DateTime.UtcNow.AddSeconds(5); // one that is younger than the server may be in work
         using (new FileStream(running, FileMode.Open, FileAccess.Write, FileShare.None))
         {
             string note = Add(@"2027\x.pptx").Note!;

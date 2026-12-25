@@ -85,9 +85,10 @@ public static partial class PptxEditor
     }
 
     /// <summary>Writes the edited deck to <paramref name="edited"/>, a name nothing has yet; the caller deletes it when it is not used,
-    /// also after a failure. OriginalSha: the SHA-256 of the deck as it was read.</summary>
+    /// also after a failure. OriginalSha: the SHA-256 of the deck as it was read. <paramref name="written"/> runs when the file is complete
+    /// and closed, before PowerPoint's refit, which can take minutes.</summary>
     internal static (string OriginalSha, PptxDocument ReadBack, IReadOnlyList<ShrinkFit>? Refitted, IReadOnlyList<TextOptions>? Options) Edit(string path, string edited, IReadOnlyList<PptxOperation> operations, IShrinkRefit refit,
-        string? scoresFolder = null, List<string>? pictureChanges = null, DeckLimits? limits = null)
+        string? scoresFolder = null, List<string>? pictureChanges = null, DeckLimits? limits = null, Action? written = null)
     {
         if (operations.Count == 0) throw new McpException("No operations given.");
         var untouched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -139,6 +140,7 @@ public static partial class PptxEditor
         }
         limits ??= new();
         limits.RefuseGrown(path, new FileInfo(edited).Length);
+        written?.Invoke();
 
         IReadOnlyList<ShrinkFit>? fits = null;
         if (shrink.Count > 0)
