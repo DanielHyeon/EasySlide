@@ -226,6 +226,31 @@ public sealed class LargeDeckReviewTests : IDisposable
         Assert.Null(root.Tools.Backups().Single().LeftOver);
     }
 
+    // The server can be killed at any of these: the file is recorded as soon as it is complete.
+    [Fact]
+    public void ATempFileIsRecordedAfterTheCopyAndBeforeTheRefit()
+    {
+        var states = new List<string>();
+        string edited = root.Jobs.BeginTemp(deck);
+        PptxEditor.Edit(deck, edited, [new("set_text", 1, 2, Text("a"))], new DuringRefit(() => states.Add("refit")), written: () => states.Add(Bytes.Sha(edited) == sha ? "copy" : "edited"));
+        Assert.Equal(["copy", "edited", "refit"], states);
+        root.Jobs.EndTemp(edited);
+
+        // And by the tools: during the refit, and right before the move of an edit and of a restore.
+        int looked = 0;
+        void Recorded()
+        {
+            var temp = new FileInfo(Directory.GetFiles(Path.GetDirectoryName(deck)!, "*.tmp").Single());
+            Assert.Equal(JobStore.RecordText(temp.FullName, temp.CreationTimeUtc, temp.LastWriteTimeUtc, temp.Length), File.ReadAllText(Directory.GetFiles(Path.Combine(root.Mcp, "temp")).Single()));
+            looked++;
+        }
+        root.Refit = new DuringRefit(Recorded);
+        root.Jobs.AfterLastHash = _ => Recorded();
+        string job = root.Tools.PptxEdit(deck, [new("set_text", 1, 2, Text("a"))]).Job;
+        root.Tools.BackupRestore(job);
+        Assert.Equal(3, looked);
+    }
+
     // It deletes in a church folder: whatever is not certainly this server's stays, and is named when it is a file.
     [Theory]
     [InlineData("no record")] // a real deck of the operator with such a name

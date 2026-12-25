@@ -85,8 +85,8 @@ public static partial class PptxEditor
     }
 
     /// <summary>Writes the edited deck to <paramref name="edited"/>, a name nothing has yet; the caller deletes it when it is not used,
-    /// also after a failure. OriginalSha: the SHA-256 of the deck as it was read. <paramref name="written"/> runs when the file is complete
-    /// and closed, before PowerPoint's refit, which can take minutes.</summary>
+    /// also after a failure. OriginalSha: the SHA-256 of the deck as it was read. <paramref name="written"/> runs each time the file is
+    /// complete and closed: after the copy, and before PowerPoint's refit, which can take minutes.</summary>
     internal static (string OriginalSha, PptxDocument ReadBack, IReadOnlyList<ShrinkFit>? Refitted, IReadOnlyList<TextOptions>? Options) Edit(string path, string edited, IReadOnlyList<PptxOperation> operations, IShrinkRefit refit,
         string? scoresFolder = null, List<string>? pictureChanges = null, DeckLimits? limits = null, Action? written = null)
     {
@@ -100,6 +100,7 @@ public static partial class PptxEditor
         bool slideDeleted;
         int slideCount;
         string originalSha = JobStore.Copy(path, edited);
+        written?.Invoke();
         using (var stream = JobStore.OpenOwn(edited))
         {
             PptxReader.CheckPartSizes(stream); // the copy that is edited, not the file, which another program may change meanwhile
