@@ -455,7 +455,7 @@ public sealed partial class DesignTests : IDisposable
         { "picture", 2, "picture '그림 6': gone" }, { "logoHidden", 2, "picture '로고' of the layout or master (a logo?): not shown any more" }, { "logoHiddenByLayout", 2, "picture '로고' of the layout or master (a logo?): not shown any more" }, { "layoutTextOff", 2, "text \"산소망 예배\" of the layout or master: not shown any more" },
         { "logoGone", 3, "picture '로고' of the layout or master (a logo?): not shown any more" }, { "logoCovered", 2, "picture '로고' of the layout or master (a logo?): may be covered" },
         { "pictureCovered", 2, "picture '그림 6': may be covered" }, { "textCovered", 3, "text \"맺음\": may be covered" }, { "outside", 3, "text \"맺음\": reaches outside the slide" },
-        { "pictureHidden", 2, "picture '그림 6': hidden" }, { "link", 1, "link to https://example.org/: gone" }, { "linkOther", 1, "link to https://example.org/: gone" }, { "bullet", 1, "bullet or number '▶': gone" },
+        { "pictureHidden", 2, "picture '그림 6': hidden" }, { "link", 1, "link to https://example.org/: gone" }, { "linkOther", 1, "link to https://example.org/: gone" }, { "bullet", 1, "bullet or number '▶ (U+25B6)': gone" },
         { "comments", 1, "review comments: gone" }, { "slideHidden", 3, "the slide is hidden now" }, { "slideShown", 3, "the slide was hidden and is shown now" },
         { "size", 0, "slide size: 12192000 x 6858000 before, 9144000 x 6858000 now" }, { "embeddedFont", 0, "embedded font '다음_SemiBold': gone" }, { "sections", 0, "sections: gone" }, { "customShows", 0, "custom shows: gone" }, { "showSettings", 0, "slide show settings" }
     };
