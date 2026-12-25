@@ -52,9 +52,8 @@ public static partial class DesignDraft
 
         bool IsEmptyWay(XElement point)
         {
-            string? type = (string?)point.Attribute("type");
-            if (point.Name != Name("pt") || type is not ("parTrans" or "sibTrans") || point.Nodes().ToList() is not [XElement set] || set.Name != Name("prSet") || Plain(set).Any() || set.HasElements
-                || Plain(point).Count() != 3 || !ways.TryGetValue((type + "Id", (string?)point.Attribute("modelId") ?? ""), out var named) || named is not [var one] || one.Parent!.Attribute("modelId")?.Value != (string?)point.Attribute("cxnId")) return false;
+            if (point.Name != Name("pt") || point.Nodes().ToList() is not [XElement set] || set.Name != Name("prSet") || Plain(set).Any() || set.HasElements
+                || Plain(point).Count() != 3 || !ways.TryGetValue(((string?)point.Attribute("type") + "Id", (string?)point.Attribute("modelId") ?? ""), out var named) || named is not [var one] || one.Parent!.Attribute("modelId")?.Value != (string?)point.Attribute("cxnId")) return false;
             one.Remove();
             fresh = false;
             return true;

@@ -265,25 +265,29 @@ public static partial class DesignDraft
         return new(above.Hidden || IsHidden(element), above.Around + around, above.Loose || extension, skips, reads);
     }
 
-    private const string Merged = "[covered by a merge]", Marked = "[marked as merged away, but no merge covers it]", UnderCovered = "[in the span of a cell that is covered itself]";
+    private const string Merged = "[covered by a merge]", Marked = "[marked as merged away, but no merge covers it]", Crossed = "[in a span that crosses another]";
 
     // Measured in PowerPoint (a122, fourth review): a cell is covered when the gridSpan and rowSpan of a cell before it reach it, whether it says hMerge or vMerge or not;
-    // with these marks alone it is shown. What a covered cell's own span reaches is a class of its own, so nobody has to know what PowerPoint makes of it.
+    // with these marks alone it is shown. In a table of one column no rowSpan counts. What a span reaches that begins under another or runs into one is a class of its
+    // own, so nobody has to know what PowerPoint makes of it.
     private static Dictionary<OpenXmlElement, string> Merges(OpenXmlElement table)
     {
         var rows = table.ChildElements.Where(e => e.LocalName == "tr").Select(r => r.ChildElements.Where(e => e.LocalName == "tc").ToList()).ToList();
+        bool oneColumn = rows.All(r => r.Count <= 1);
         var covered = new Dictionary<OpenXmlElement, string>(ReferenceEqualityComparer.Instance);
         for (int row = 0; row < rows.Count; row++)
             for (int column = 0; column < rows[row].Count; column++)
             {
                 var cell = rows[row][column];
                 static int Span(OpenXmlElement cell, string name) => int.TryParse(Attribute(cell, name), out int span) ? Math.Clamp(span, 1, 100_000) : 1;
-                var (wide, high) = (Span(cell, "gridSpan"), Span(cell, "rowSpan"));
-                string how = covered.GetValueOrDefault(cell) == Merged ? UnderCovered : Merged;
-                foreach (var under in rows.Skip(row).Take(high))
+                var (wide, high) = (Span(cell, "gridSpan"), oneColumn ? 1 : Span(cell, "rowSpan"));
+                if (wide == 1 && high == 1) continue;
+                IEnumerable<OpenXmlElement> Reached() => rows.Skip(row).Take(high).SelectMany(r => r.Skip(column).Take(wide));
+                string how = Reached().Any(c => covered.GetValueOrDefault(c) == Merged) ? Crossed : Merged;
+                foreach (var other in Reached().Where(other => other != cell && covered.GetValueOrDefault(other) != Merged))
                 {
                     stop.ThrowIfCancellationRequested();
-                    foreach (var other in under.Skip(column).Take(wide).Where(other => other != cell && covered.GetValueOrDefault(other) != Merged)) covered[other] = how;
+                    covered[other] = how;
                 }
             }
         return covered;
@@ -633,7 +637,7 @@ public static partial class DesignDraft
             return new($"{start} {(was.Hidden ? "was hidden and is shown in the draft" : "is hidden in the draft and was shown")}, by itself or by a group it is in. {how}{Rule} Keep shown what is shown and hidden what is hidden.");
         if (was.Around.Contains(Merged, StringComparison.Ordinal) != now.Around.Contains(Merged, StringComparison.Ordinal))
             return new($"{start} {(now.Around.Contains(Merged, StringComparison.Ordinal) ? "is covered by a merge of table cells in the draft and was shown" : "was covered by a merge of table cells and is shown in the draft")}. {how}{Rule} Merge cells only when the covered ones hold no text.");
-        if ((was.Around + now.Around).Split('[').Any(a => $"[{a}" is Marked or UnderCovered))
+        if ((was.Around + now.Around).Split('[').Any(a => $"[{a}" is Marked or Crossed))
             return new($"{start} is in a table cell whose merge says something else: in the deck {Said(was.Around)}, in the draft {Said(now.Around)}. {how}{Rule} Leave the merges of cells with text as they are.");
         return new($"{start} stands in another wrapper, so PowerPoint may show it otherwise or not at all: in the deck {Said(was.Around)}, in the draft {Said(now.Around)}. Leave such wrappers exactly as the deck has them. {how}{Rule}");
     }

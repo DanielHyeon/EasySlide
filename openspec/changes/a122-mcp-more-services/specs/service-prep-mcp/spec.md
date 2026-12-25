@@ -286,10 +286,10 @@
 
 #### Scenario: 합친 칸에 덮인 글
 
-- **GIVEN** PowerPoint는 앞 칸의 `gridSpan`과 `rowSpan`이 닿는 칸을 덮는다. `hMerge`와 `vMerge`가 적혔는지는 보지 않는다(잰 것)
+- **GIVEN** PowerPoint는 앞 칸의 `gridSpan`과 `rowSpan`이 닿는 칸을 덮는다. `hMerge`와 `vMerge`가 적혔는지는 보지 않는다. 열이 하나뿐인 표에서는 `rowSpan`으로 덮지 않는다(잰 것)
 - **WHEN** 초안에서 표를 합쳐 글이 있는 칸이 덮이거나, 합치기를 풀거나 옮겨 덮였던 글이 보인다
 - **THEN** 그 글을 말하고 거절한다
-- **AND** 덮는 칸이 없는데 `hMerge`나 `vMerge`만 적힌 칸, 덮인 칸의 `gridSpan`이나 `rowSpan`이 닿는 칸도 각각 다른 등급이다
+- **AND** 덮는 칸이 없는데 `hMerge`나 `vMerge`만 적힌 칸, 다른 합치기와 엇갈리는 `gridSpan`이나 `rowSpan`이 닿는 칸도 각각 다른 등급이다
 - **AND** 글이 있는 칸의 등급이 그대로이면 합치기를 바꾸어도 받는다
 
 #### Scenario: 글자나 숫자로 된 글머리

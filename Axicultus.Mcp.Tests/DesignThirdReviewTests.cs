@@ -674,7 +674,7 @@ public partial class DesignPowerPointTests
         File.WriteAllBytes(source, DesignDecks.Redesigned(DesignDecks.Church(deck)));
         root.Folder.File(@"Admin\Mcp\recipes\04.성탄예배.json", System.Text.Json.JsonSerializer.Serialize(new { redesignFiles = new[] { deck }, serviceFolder = service }));
         int[] before = [.. Process.GetProcessesByName("POWERPNT").Select(p => p.Id)];
-        var host = new PowerPointHost(() => false, limit: TimeSpan.FromSeconds(1.5), privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());
+        var host = new PowerPointHost(() => false, limit: TimeSpan.FromSeconds(0.5), privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());
         try
         {
             Assert.StartsWith("The deck could not be drawn within the time limit", Assert.Throws<McpException>(() => new DesignTools(root.Root, root.Jobs, host).DesignDraftTool("04.성탄예배", deck, source)).Message);

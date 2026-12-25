@@ -87,7 +87,7 @@ public static class RuledDrafts
             ["Q5 a merge moved to another row"] = Tables(Table([Cell("하나", Wide), Cell("숨은 글", Covered)], [Cell("셋"), Cell("보이는 글")]), Table([Cell("하나"), Cell("숨은 글")], [Cell("셋", Wide), Cell("보이는 글", Covered)]), $"(\"숨은 글\") {free}"),
             ["M6 a span without the marks"] = Tables(open, Table([Cell("하나", Wide), Cell("둘")]), $"(\"둘\") {covered}"),
             ["M7 the span taken away and the mark left"] = Tables(merged, Table([Cell("하나"), Cell("둘", Covered)]), $"(\"둘\") {free}"),
-            ["M8 a rowSpan without the marks"] = Tables(Table([Cell("하나")], [Cell("둘")]), Table([Cell("하나", High)], [Cell("둘")]), $"(\"둘\") {covered}"),
+            ["M8 a rowSpan without the marks"] = Tables(Table([Cell("하나"), Cell("1")], [Cell("둘"), Cell("2")]), Table([Cell("하나", High), Cell("1")], [Cell("둘"), Cell("2")]), $"(\"둘\") {covered}"),
             ["C2 a bullet of letters in a chart's title"] = (chart, HiddenDrafts.InChart(chart, x => x.Replace("<a:p><a:r>", $"<a:p>{Sign(Letters("새글"))}<a:r>")), "not the same bullets of letters or digits"),
             ["C8 a chart in a chart's drawing"] = (WithShapes(church), WithShapes(church, nested: true), "the content of a chart changed")
         };
@@ -196,7 +196,7 @@ public sealed partial class DesignTests
         return RuledDrafts.Data(art, x =>
         {
             string Way(int id, string type, string more = "", string set = "") => $"<dgm:pt modelId=\"{RuledDrafts.Id(id)}\" type=\"{type}\" cxnId=\"{RuledDrafts.Id(kind == "another connection" && id == 21 ? 13 : 3)}\"><dgm:prSet{set}/><dgm:spPr/>{more}</dgm:pt>";
-            string ways = Way(21, "parTrans", kind == "way with words" ? "<dgm:t><a:bodyPr/><a:p><a:r><a:t>글</a:t></a:r></a:p></dgm:t>" : "", kind == "way with a set" ? " phldrT=\"[글]\"" : "") + (kind == "way of a node" ? Way(22, "node") : Way(22, "sibTrans"));
+            string ways = Way(21, "parTrans", kind == "way with an empty text" ? "<dgm:t><a:bodyPr/><a:p/></dgm:t>" : kind == "way with words" ? "<dgm:t><a:bodyPr/><a:p><a:r><a:t>글</a:t></a:r></a:p></dgm:t>" : "", kind == "way with a set" ? " phldrT=\"[글]\"" : "") + (kind == "way of a node" ? Way(22, "node") : Way(22, "sibTrans"));
             x = x.Replace($"loTypeId=\"{name}\"", $"loTypeId=\"{name}#1\"").Replace($"presId=\"{name}\"", $"presId=\"{name}#1\"").Replace("</dgm:ptLst>", ways + "</dgm:ptLst>").Replace("presStyleIdx=\"0\" presStyleCnt=\"1\"", "presStyleIdx=\"1\" presStyleCnt=\"2\"");
             x = new Regex($"(<dgm:cxn modelId=\"{Regex.Escape(RuledDrafts.Id(3))}\"[^>]*?) ?/>").Replace(x, $"$1 parTransId=\"{RuledDrafts.Id(21)}\" sibTransId=\"{RuledDrafts.Id(kind == "way nobody names" ? 29 : 22)}\"/>");
             var connections = Regex.Matches(x, "<dgm:cxn .*?/>").Select(m => m.Value).ToList();
@@ -216,12 +216,28 @@ public sealed partial class DesignTests
         Assert.Contains(OtherArt, Refusal(named, RuledDrafts.Layout(named, x => x.Replace("</dgm:catLst>", "</dgm:catLst><dgm:styleData useDef=\"1\"><dgm:dataModel><dgm:ptLst/><dgm:bg/><dgm:whole/></dgm:dataModel></dgm:styleData>")))); // and once
     }
 
+    // Each sign alone says that PowerPoint saved it before: its name, its samples, its ways.
+    [Theory]
+    [InlineData("samples")]
+    [InlineData("ways")]
+    public void WhatWasSavedOnceIsNotSavedForTheFirstTime(string sign)
+    {
+        byte[] art = RuledDrafts.Two(original, drawing: false), saved = FirstSave(art);
+        byte[] deck = RuledDrafts.Layout(RuledDrafts.Data(saved, x => x.Replace("default#1", "default")), x => x.Replace("default#1", "default"));
+        deck = sign == "samples" ? RuledDrafts.Data(deck, x => Regex.Replace(Regex.Replace(x, "<dgm:pt [^>]*cxnId=.*?</dgm:pt>", ""), " (parTransId|sibTransId)=\"[^\"]*\"", ""))
+            : RuledDrafts.Layout(deck, x => Regex.Replace(x, "<dgm:(sampData|styleData|clrData) .*?</dgm:\\1>", ""));
+        Assert.Contains(OtherArt, Refusal(deck, saved));
+        Assert.Empty(Told(deck, DesignDecks.Redesigned(deck)));
+    }
+
     [Theory]
     [InlineData("sample not empty")]
     [InlineData("sample with a point")]
     [InlineData("another name")]
     [InlineData("another connection")]
     [InlineData("way with words")]
+    [InlineData("way with an empty text")]
+    [InlineData("another attribute of the layout")]
     [InlineData("way with a set")]
     [InlineData("way of a node")]
     [InlineData("way nobody names")]
@@ -233,12 +249,34 @@ public sealed partial class DesignTests
         byte[] art = RuledDrafts.Two(original, drawing: false), draft = FirstSave(art, kind);
         draft = kind switch
         {
+            "another attribute of the layout" => RuledDrafts.Layout(draft, x => x.Replace(" uniqueId=", " minVer=\"http://schemas.openxmlformats.org/drawingml/2006/diagram\" uniqueId=")),
             "one point drawn" => RuledDrafts.Layout(draft, RuledDrafts.OneOnly),
             "a point's words a prompt" => RuledDrafts.Data(draft, x => RuledDrafts.Point(x, 12, "phldr=\"1\"")),
             "cut loose" => RuledDrafts.Data(draft, x => Regex.Replace(x, $"<dgm:cxn modelId=\"{Regex.Escape(RuledDrafts.Id(13))}\"[^>]*/>", "")),
             _ => draft
         };
         Assert.Contains(Rule, Refusal(art, draft));
+    }
+
+    // Of two with the same words, one hidden: the layouts change over, and the words that are shown are other ones.
+    [Fact]
+    public void AHiddenAndAShownSmartArtDoNotChangeOver()
+    {
+        byte[] With(string hidden, string shown) => DesignDecks.Edit(RuledDrafts.Two(original, drawing: false), d =>
+        {
+            var one = d.Slide(3).AddNewPart<DiagramLayoutDefinitionPart>("rIdOne");
+            one.LayoutDefinition = new(RuledDrafts.OneOnly(((DiagramLayoutDefinitionPart)d.Slide(3).GetPartById("rIdLo")).LayoutDefinition!.OuterXml));
+            var frame = d.Tree(3).Descendants<P.GraphicFrame>().Single();
+            P.GraphicFrame Named(string layout) => new(frame.OuterXml.Replace("r:lo=\"rIdLo\"", $"r:lo=\"{layout}\""));
+            var (first, second) = (Named(hidden), Named(shown));
+            first.NonVisualGraphicFrameProperties!.NonVisualDrawingProperties!.Hidden = true;
+            second.NonVisualGraphicFrameProperties!.NonVisualDrawingProperties!.Id = 41;
+            frame.InsertAfterSelf(second);
+            frame.InsertAfterSelf(first);
+            frame.Remove();
+        });
+        Assert.Contains(OtherArt, Refusal(With("rIdOne", "rIdLo"), With("rIdLo", "rIdOne")));
+        Assert.Empty(Told(With("rIdOne", "rIdLo"), DesignDecks.Redesigned(With("rIdOne", "rIdLo"))));
     }
 
     // Also where a layout or master holds the SmartArt, and hidden or shown as every other thing.
@@ -281,15 +319,21 @@ public sealed partial class DesignTests
         Assert.Empty(Told(side, unmarked));
         Assert.Contains("a table cell whose merge says something else: in the deck none, in the draft [marked as merged away", Refusal(With(T([C("하나"), C("둘")], [C(""), C("")])), marked));
         byte[] chain = With(T([C("하나", wide), C("둘", wide + covered), C("셋")])), none = With(T([C("하나", wide), C("둘", covered), C("셋")]));
-        Assert.Contains("in the span of a cell that is covered itself", Refusal(none, chain));
-        Assert.Contains("in the span of a cell that is covered itself", Refusal(chain, none));
+        Assert.Contains("in a span that crosses another", Refusal(none, chain));
+        Assert.Contains("in a span that crosses another", Refusal(chain, none));
+        byte[] Beside(string merge) => With(T([C("하나"), C("둘", high), C("1")], [C("셋", merge), C("넷", under), C("2")]));
+        Assert.Contains("in a span that crosses another", Refusal(Beside(""), Beside(" gridSpan=\"3\"")));
         Assert.Contains("is covered by a merge", Refusal(chain, With(T([C("하나", " gridSpan=\"2147483647\""), C("둘", wide + covered), C("셋")]))));
         // down as well as across
-        byte[] down = With(T([C("하나", high)], [C("둘", under)])), free = With(T([C("하나")], [C("둘")]));
+        byte[] down = With(T([C("하나", high), C("1")], [C("둘", under), C("2")])), free = With(T([C("하나"), C("1")], [C("둘"), C("2")]));
         Assert.Contains("is covered by a merge of table cells in the draft", Refusal(free, down));
         Assert.Contains("was covered by a merge of table cells", Refusal(down, free));
-        Assert.Contains("marked as merged away", Refusal(free, With(T([C("하나")], [C("둘", " vMerge=\"true\"")]))));
-        Assert.Empty(Told(free, With(T([C("하나")], [C("둘", " vMerge=\"0\"")]))));
+        Assert.Contains("marked as merged away", Refusal(free, With(T([C("하나"), C("1")], [C("둘", " vMerge=\"true\""), C("2")]))));
+        Assert.Empty(Told(free, With(T([C("하나"), C("1")], [C("둘", " vMerge=\"0\""), C("2")]))));
+        // (in a table of one column PowerPoint merges nothing downwards)
+        byte[] column = With(T([C("하나")], [C("둘")]));
+        Assert.Empty(Told(column, With(T([C("하나", high)], [C("둘")]))));
+        Assert.Contains("[marked as merged away", Refusal(column, With(T([C("하나", high)], [C("둘", under)]))));
     }
 
     // --- A3: bullets, and what a chart draws itself ---
@@ -359,6 +403,11 @@ public sealed partial class DesignTests
         byte[] With(string level) => HiddenDrafts.InChart(HiddenDrafts.Chart(original), x => x.Replace("<a:p><a:r>", $"<a:p><a:pPr{level}><a:buAutoNum type=\"arabicPeriod\"/></a:pPr><a:r>"));
         Assert.Contains("the content of a chart changed", Refusal(With(""), With(" lvl=\"1\"")));
         Assert.Equal([ChartLook], Told(With(""), With(" lvl=\"0\"")));
+
+        // and where the bullets stand in the list style: the paragraph's level, or that it has none
+        byte[] Listed(string paragraph) => HiddenDrafts.InChart(HiddenDrafts.Chart(original), x => new Regex("<a:bodyPr ?/><a:p><a:r>").Replace(x, $"<a:bodyPr/><a:lstStyle><a:lvl1pPr><a:buAutoNum type=\"arabicPeriod\"/></a:lvl1pPr><a:lvl2pPr><a:buChar char=\"•\"/></a:lvl2pPr></a:lstStyle><a:p>{paragraph}<a:r>", 1));
+        foreach (string other in new[] { "<a:pPr lvl=\"1\"/>", "<a:pPr><a:buNone/></a:pPr>" }) Assert.Contains("the content of a chart changed", Refusal(Listed(""), Listed(other)));
+        Assert.Equal([ChartLook], Told(Listed(""), Listed("<a:pPr algn=\"l\"/>")));
     }
 
     [Fact]
