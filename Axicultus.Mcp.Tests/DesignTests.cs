@@ -271,6 +271,22 @@ public sealed class DesignTests : IDisposable
         finally { Directory.Delete(link); }
     }
 
+    [Fact]
+    public void ADraftThroughALinkIntoTheServersFolderIsRefused()
+    {
+        string downloads = Path.GetDirectoryName(root.Folder.File(@"Admin\Mcp\downloads\x\download.pptx"))!, link = Path.Combine(own.Path, "링크");
+        File.Copy(Draft(), Path.Combine(downloads, "download.pptx"));
+        using (var made = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{downloads}\"") { CreateNoWindow = true })!) made.WaitForExit();
+        try { Assert.Contains("goes through a link into a server's own folder", Refused(() => Tools.DesignDraftTool(List, deck, Path.Combine(link, "download.pptx")))); }
+        finally { Directory.Delete(link); }
+    }
+
+    [Theory]
+    [InlineData(@"\\server\share\1부.pptx", "network or device path")]
+    [InlineData("1부.pptx", "not a full path")]
+    public void ADeckThatIsNoFullPathOfThisPcIsRefused(string path, string reason) =>
+        Assert.Contains(reason, Refused(() => Tools.DesignDraftTool(List, path, Draft())));
+
     [Theory]
     [InlineData("설교-성탄예배.pptx")]
     [InlineData("성탄 설교 (최종).PPTX")]
@@ -300,7 +316,7 @@ public sealed class DesignTests : IDisposable
     {
         { "character", "Slide 1: the words of text box 1 differ from character 14 on" }, { "space", "Slide 3: the words" }, { "decomposed", "Slide 3: the words" },
         { "group", "Slide 1: the words" }, { "table", "Slide 1: the words" }, { "lineBreak", "Slide 1: the words" }, { "paragraph", "Slide 1: the words" }, { "field", "Slide 3: the words" },
-        { "smartArt", "Slide 3: the words" }, { "notes", "The notes of slide 1: the words" }, { "notesGone", "The notes of slide 1: a text box of the deck is not in the draft" },
+        { "case", "Slide 3: the words of text box 1 differ from character 1 on" }, { "smartArt", "Slide 3: the words" }, { "chart", "Slide 3: the words" }, { "notes", "The notes of slide 1: the words" }, { "notesGone", "The notes of slide 1: a text box of the deck is not in the draft" },
         { "boxGone", "Slide 1: " }, { "boxNew", "Slide 3: the draft has a text box the deck does not have" }, { "boxOrder", "in another order" },
         { "slideGone", "2 slides and the deck has 3" }, { "slideNew", "4 slides and the deck has 3" }, { "slideOrder", "slides in another order" }
     };
@@ -311,6 +327,8 @@ public sealed class DesignTests : IDisposable
     {
         byte[] from = original;
         if (kind == "smartArt") File.WriteAllBytes(deck, from = DesignDecks.Edit(original, d => SmartArt(d, "조직도의 글")));
+        if (kind == "chart") File.WriteAllBytes(deck, from = DesignDecks.Edit(original, d => Chart(d, "출석")));
+        if (kind == "case") File.WriteAllBytes(deck, from = DesignDecks.Edit(original, d => DesignDecks.Run(d.Slide(3), 2).Text!.Text = "Amen"));
         if (kind == "slideOrder") // two slides nobody can tell apart by their words
             File.WriteAllBytes(deck, from = DesignDecks.Edit(original, d => DesignDecks.Run(d.Slide(3), 2).Text!.Text = ""));
         byte[] draft = DesignDecks.Edit(from, d =>
@@ -322,6 +340,8 @@ public sealed class DesignTests : IDisposable
             switch (kind)
             {
                 case "character": DesignDecks.Shape(first, 2).Descendants<A.Text>().Last().Text = "항상 기빠하라"; break;
+                case "case": ending.Text!.Text = "amen"; break;
+                case "chart": last.ChartParts.Single().ChartSpace!.Descendants<A.Text>().Single().Text = "결석"; break;
                 case "space": ending.Text!.Text = "맺음 "; break;
                 case "decomposed": ending.Text!.Text = "맺음".Normalize(System.Text.NormalizationForm.FormD); break;
                 case "group": DesignDecks.Run(first, 21).Text!.Text = "묶음 안의 말"; break;
@@ -363,6 +383,16 @@ public sealed class DesignTests : IDisposable
         Assert.False(Directory.Exists(root.Jobs.BackupFolder)); // no job begins with a refusal
     }
 
+    private static void Chart(PresentationDocument d, string title)
+    {
+        const string c = "http://schemas.openxmlformats.org/drawingml/2006/chart", a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        var slide = d.Slide(3);
+        slide.AddNewPart<ChartPart>("rIdChart").ChartSpace = new DocumentFormat.OpenXml.Drawing.Charts.ChartSpace(
+            $"""<c:chartSpace xmlns:c="{c}" xmlns:a="{a}"><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>{title}</a:t></a:r></a:p></c:rich></c:tx></c:title><c:plotArea><c:layout/></c:plotArea></c:chart></c:chartSpace>""");
+        slide.Slide!.CommonSlideData!.ShapeTree!.Append(new P.GraphicFrame(DesignDecks.Rooted(
+            $"""<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="41" name="차트"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="1000" cy="1000"/></p:xfrm><a:graphic><a:graphicData uri="{c}"><c:chart xmlns:c="{c}" r:id="rIdChart"/></a:graphicData></a:graphic></p:graphicFrame>""")));
+    }
+
     private static void SmartArt(PresentationDocument d, string text)
     {
         const string dgm = "http://schemas.openxmlformats.org/drawingml/2006/diagram", a = "http://schemas.openxmlformats.org/drawingml/2006/main";
@@ -390,17 +420,43 @@ public sealed class DesignTests : IDisposable
         Assert.Empty(result.Slides.SelectMany(s => s.MayBeLost));
     }
 
+    // What PowerPoint does not draw is no word and no loss: the other form of a shape kept for old programs, a layout's
+    // placeholder, an empty timing tree; and a theme's fonts for other scripts are not the design's.
+    [Fact]
+    public void WhatNobodySeesIsNoDifference()
+    {
+        const string mc = "http://schemas.openxmlformats.org/markup-compatibility/2006", p14 = "http://schemas.microsoft.com/office/powerpoint/2010/main";
+        string Form(string text) => TestDecks.Box(70, "두 모양", "<a:bodyPr/>", $"<a:p><a:r><a:t>{text}</a:t></a:r></a:p>");
+        File.WriteAllBytes(deck, DesignDecks.Edit(original, d =>
+        {
+            d.Slide(3).Slide!.CommonSlideData!.ShapeTree!.Append(new AlternateContent(
+                $"""<mc:AlternateContent xmlns:mc="{mc}" xmlns:p14="{p14}"><mc:Choice Requires="p14">{DesignDecks.Rooted(Form("새 모양"))}</mc:Choice><mc:Fallback>{DesignDecks.Rooted(Form("옛 모양"))}</mc:Fallback></mc:AlternateContent>"""));
+            d.Slide(1).SlideLayoutPart!.SlideLayout!.CommonSlideData!.ShapeTree!.Append(new P.Shape(DesignDecks.Rooted(
+                TestDecks.Box(71, "제목 자리", "<a:bodyPr/>", "<a:p><a:r><a:t>제목을 입력하십시오</a:t></a:r></a:p>").Replace("<p:nvPr/>", "<p:nvPr><p:ph type=\"title\"/></p:nvPr>"))));
+        }));
+        var result = Drafted(DesignDecks.Edit(File.ReadAllBytes(deck), d =>
+        {
+            d.Slide(3).Slide!.Descendants<AlternateContentFallback>().Single().Descendants<A.Text>().Single().Text = "다른 옛 모양";
+            d.Slide(1).SlideLayoutPart!.SlideLayout!.Descendants<P.Shape>().Single(s => s.NonVisualShapeProperties!.NonVisualDrawingProperties!.Id! == 71).Remove();
+            d.Slide(2).Slide!.Append(new P.Timing(new P.TimeNodeList(new P.ParallelTimeNode(new P.CommonTimeNode { Id = 1, Duration = "indefinite", Restart = P.TimeNodeRestartValues.Never, NodeType = P.TimeNodeValues.TmingRoot }))));
+            var theme = d.Slide(1).SlideLayoutPart!.SlideMasterPart!.ThemePart!.Theme!;
+            theme.Descendants<A.MajorFont>().Single().Append(new A.SupplementalFont { Script = "Jpan", Typeface = "이 PC에 없는 글꼴" });
+        }));
+        Assert.Empty(result.Slides.SelectMany(s => s.MayBeLost));
+        Assert.Empty(result.NewFonts);
+    }
+
     // What a draft may lose is told, each on its slide; the redesign above loses nothing.
     public static TheoryData<string, int, string> Losses => new()
     {
         { "transition", 1, "transition (and its timing): gone" }, { "transitionOther", 1, "transition (and its timing): different" }, { "transitionNew", 2, "transition (and its timing): new" },
         { "animation", 1, "animation: gone" }, { "animationTarget", 1, "animation: it moves a shape that is not on the slide any more" }, { "media", 2, "sound or video: gone" },
-        { "picture", 2, "picture '그림 6': gone" }, { "logoHidden", 2, "picture '로고' of the layout or master (a logo?): not shown any more" }, { "layoutText", 2, "text \"산소망 예배\" of the layout or master: not shown any more" },
+        { "picture", 2, "picture '그림 6': gone" }, { "logoHidden", 2, "picture '로고' of the layout or master (a logo?): not shown any more" }, { "logoHiddenByLayout", 2, "picture '로고' of the layout or master (a logo?): not shown any more" }, { "layoutText", 2, "text \"산소망 예배\" of the layout or master: not shown any more" },
         { "logoGone", 3, "picture '로고' of the layout or master (a logo?): not shown any more" }, { "logoCovered", 2, "picture '로고' of the layout or master (a logo?): may be covered" },
         { "pictureCovered", 2, "picture '그림 6': may be covered" }, { "textCovered", 3, "text \"맺음\": may be covered" }, { "outside", 3, "text \"맺음\": reaches outside the slide" },
         { "shapeHidden", 1, "shape 'TextBox 4': hidden" }, { "link", 1, "link to https://example.org/: gone" }, { "linkOther", 1, "link to https://example.org/: gone" }, { "bullet", 1, "bullet or number '▶': gone" },
         { "comments", 1, "review comments: gone" }, { "slideHidden", 3, "the slide is hidden now" }, { "slideShown", 3, "the slide was hidden and is shown now" },
-        { "size", 0, "slide size: 12192000 x 6858000 before, 9144000 x 6858000 now" }, { "embeddedFont", 0, "embedded font '다음_SemiBold': gone" }, { "sections", 0, "sections: gone" }, { "showSettings", 0, "slide show settings" }
+        { "size", 0, "slide size: 12192000 x 6858000 before, 9144000 x 6858000 now" }, { "embeddedFont", 0, "embedded font '다음_SemiBold': gone" }, { "sections", 0, "sections: gone" }, { "customShows", 0, "custom shows: gone" }, { "showSettings", 0, "slide show settings" }
     };
 
     [Theory]
@@ -429,6 +485,9 @@ public sealed class DesignTests : IDisposable
                 case "sections":
                     presentation.Append(new P.PresentationExtensionList(new P.PresentationExtension(new OpenXmlUnknownElement("p14", "sectionLst", P14)) { Uri = "{521415D9-36F7-43E2-AB2F-B90AF26B5E84}" }));
                     break;
+                case "customShows":
+                    presentation.InsertAfter(new P.CustomShowList(new P.CustomShow(new P.SlideList(new P.SlideListEntry { Id = presentation.SlideIdList!.Elements<P.SlideId>().First().RelationshipId!.Value! })) { Name = "짧은 순서", Id = 0 }), presentation.NotesSize);
+                    break;
                 case "showSettings":
                     d.PresentationPart.AddNewPart<PresentationPropertiesPart>().PresentationProperties = new P.PresentationProperties(new P.ShowProperties(new P.PresenterSlideMode()) { Loop = true });
                     break;
@@ -450,6 +509,7 @@ public sealed class DesignTests : IDisposable
                 case "media": foreach (var r in second.DataPartReferenceRelationships.ToList()) second.DeleteReferenceRelationship(r); break;
                 case "picture": second.Slide!.Descendants<P.Picture>().Single().Remove(); break;
                 case "logoHidden": second.Slide!.ShowMasterShapes = false; break;
+                case "logoHiddenByLayout": layout.SlideLayout!.ShowMasterShapes = false; break;
                 case "layoutText": layout.SlideLayout!.Descendants<P.Shape>().Single().Remove(); break;
                 case "logoGone": layout.SlideMasterPart!.SlideMaster!.Descendants<P.Picture>().Single().Remove(); break;
                 case "logoCovered": second.Slide!.CommonSlideData!.ShapeTree!.Append(DesignDecks.Panel("""<a:off x="9000000" y="5000000"/><a:ext cx="3192000" cy="1858000"/>""")); break;
@@ -468,6 +528,7 @@ public sealed class DesignTests : IDisposable
                 case "slideShown": last.Slide!.Show = null; break;
                 case "size": presentation.SlideSize!.Cx = 9_144_000; break;
                 case "embeddedFont": presentation.EmbeddedFontList = null; break;
+                case "customShows": presentation.CustomShowList!.Remove(); break;
                 case "sections": presentation.PresentationExtensionList = null; break;
                 case "showSettings": d.PresentationPart.PresentationPropertiesPart!.PresentationProperties!.ShowProperties!.Loop = false; break;
             }
@@ -484,6 +545,7 @@ public sealed class DesignTests : IDisposable
         {
             d.Slide(2).Slide!.CommonSlideData!.ShapeTree!.Append(DesignDecks.Panel("""<a:off x="0" y="0"/><a:ext cx="100000" cy="60000"/>"""));
             DesignDecks.Shape(d.Slide(1), 4).NonVisualShapeProperties!.NonVisualDrawingProperties!.Hidden = true;
+            DesignDecks.Shape(d.Slide(3), 2).ShapeProperties!.Transform2D!.Offset!.X = 9_000_000;
         }));
         var result = Drafted(DesignDecks.Edit(File.ReadAllBytes(deck), d => d.Slide(3).Slide!.CommonSlideData!.ShapeTree!.Append(DesignDecks.Panel(alpha: "<a:alpha val=\"30000\"/>"))));
         Assert.Empty(result.Slides.SelectMany(s => s.MayBeLost));
@@ -501,6 +563,7 @@ public sealed class DesignTests : IDisposable
     [InlineData("badXml", "faults the deck does not have")]
     [InlineData("noRelation", "faults the deck does not have")]
     [InlineData("font", "이 PC에 없는 글꼴")]
+    [InlineData("bulletFont", "이 PC에 없는 글꼴")]
     [InlineData("none", "There is no file")]
     [InlineData("server", "a server's own folder")]
     [InlineData("large", "larger than 64 MB")]
@@ -526,6 +589,7 @@ public sealed class DesignTests : IDisposable
                 string slide = zip.Entries.First(e => e.FullName.StartsWith("ppt/slides/slide", StringComparison.Ordinal) && TestPackages.Read(zip, e.FullName).Contains(picture)).FullName;
                 TestPackages.Put(zip, slide, TestPackages.Read(zip, slide).Replace(picture, "r:embed=\"none\""));
             }),
+            "bulletFont" => DesignDecks.Edit(good, d => DesignDecks.Shape(d.Slide(1), 21).Descendants<A.CharacterBullet>().Single().InsertBeforeSelf(new A.BulletFont { Typeface = "이 PC에 없는 글꼴" })),
             "font" => DesignDecks.Redesigned(original, "이 PC에 없는 글꼴"),
             _ => good
         };
@@ -615,7 +679,7 @@ public sealed class DesignTests : IDisposable
     [InlineData("deckChanged", "was changed after the draft was made")]
     [InlineData("draftChanged", "is not the one that was checked")]
     [InlineData("draftGone", "is not the one that was checked")]
-    [InlineData("keptThere", "already exists")]
+    [InlineData("keptThere", "an old copy is never overwritten")]
     [InlineData("lockFile", "open in PowerPoint")]
     [InlineData("held", "is open in another program")]
     [InlineData("onAir", "on air")]
