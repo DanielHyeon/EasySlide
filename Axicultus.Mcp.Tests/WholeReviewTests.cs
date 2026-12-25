@@ -297,30 +297,38 @@ public sealed class WholeReviewTests : IDisposable
         Assert.Equal("다음_SemiBold", caption.Paragraphs[0].Format!.Latin);
     }
 
-    // The words set_text puts into the caption of a photo slide keep the two lines picture_slide keeps.
-    [Fact]
-    public void ACaptionKeepsItsTwoLinesWithSetText()
+    // The box of a caption is as high as the lines picture_slide made it for; set_text puts no more lines into it.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ACaptionTakesNoMoreLinesThanItsBoxWasMadeFor(int made)
     {
         string deck = TestDecks.Sermon(root.Folder), photo = TestPictures.Write(root.Folder.File(@"사진\a.jpg"), 400, 200);
+        string line = string.Concat(Enumerable.Repeat("긴 설명 ", 6)).Trim(), two = string.Concat(Enumerable.Repeat("긴 설명 ", 12)).Trim(), three = string.Concat(Enumerable.Repeat("긴 설명 ", 30)).Trim();
         root.Recipe(deck);
-        root.Tools.PptxEdit(deck, [new("picture_slide", After: 0, Picture: photo, Caption: "사진")]);
+        root.Tools.PptxEdit(deck, [new("picture_slide", After: 0, Picture: photo, Caption: made == 1 ? "사진" : two)]);
         uint id = PptxReader.Read(deck).Slides[0].Shapes.Single().Id;
-        PptxOperation Say(int slide, uint shape, params string[] lines) => new("set_text", slide, shape, [.. lines.Select(l => JsonSerializer.SerializeToElement(l))]);
-        string sha = Bytes.Sha(deck), longer = string.Concat(Enumerable.Repeat("긴 설명 ", 30));
-        foreach (string[] lines in new[] { [longer], ["하나", "둘", "셋"], ["하나\n둘\n셋"], new[] { longer[..80], "둘" } })
-            Assert.Contains("more than two lines", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [Say(1, id, lines)])).Message);
-        Assert.Contains("more than two lines", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [new("picture_slide", After: 0, Picture: photo, Caption: longer)])).Message);
+        PptxOperation Say(params string[] lines) => new("set_text", 1, id, [.. lines.Select(l => JsonSerializer.SerializeToElement(l))]);
+        string sha = Bytes.Sha(deck);
+        foreach (string[] lines in made == 1 ? [[two], [three], ["하나", "둘"], ["하나\n둘"]] : new string[][] { [three], ["하나", "둘", "셋"], ["하나\n둘\n셋"], [two, "둘"] })
+        {
+            string message = Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [Say(lines)])).Message;
+            Assert.Contains($"was made for {(made == 1 ? "one line" : "two lines")}", message);
+            Assert.Contains("Delete the slide and make it again with picture_slide and the new caption", message);
+        }
+        Assert.Contains("more than two lines", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [new("picture_slide", After: 0, Picture: photo, Caption: three)])).Message);
         Assert.Equal(sha, Bytes.Sha(deck));
-        root.Tools.PptxEdit(deck, [Say(1, id, "새 사진")]);
-        root.Tools.PptxEdit(deck, [Say(1, id, "하나", "둘")]);
-        Assert.Equal(["하나", "둘"], PptxReader.Read(deck).Slides[0].Shapes.Single().Paragraphs.Select(p => p.Text));
-        // A box of another name, and the caption once the picture is gone, keep no limit.
-        void Name(string name) { using var d = PresentationDocument.Open(deck, true); DesignDecks.Shape(d.Slide(1), id).NonVisualShapeProperties!.NonVisualDrawingProperties!.Name = name; }
-        Name("내 글");
-        root.Tools.PptxEdit(deck, [Say(1, id, "하나", "둘", "셋")]);
-        Name($"Caption {id}");
-        uint picture = PptxReader.Read(deck).Slides[0].Pictures![0].ShapeId;
-        root.Tools.PptxEdit(deck, [new("remove_picture", 1, picture), Say(1, id, "하나", "둘", "셋")]);
+        root.Tools.PptxEdit(deck, [Say(line)]);
+        if (made == 2) foreach (string[] lines in new string[][] { [two], ["하나", "둘"] }) root.Tools.PptxEdit(deck, [Say(lines)]);
+        // A box made higher by hand has room for two; a box of another name, and the caption once the picture is gone, keep no limit.
+        void Change(Action<DocumentFormat.OpenXml.Presentation.Shape> change) { using var d = PresentationDocument.Open(deck, true); change(DesignDecks.Shape(d.Slide(1), id)); }
+        Change(s => s.ShapeProperties!.Transform2D!.Extents!.Cy = 3_000_000);
+        root.Tools.PptxEdit(deck, [Say("하나", "둘")]);
+        Assert.Contains("was made for two lines", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [Say("하나", "둘", "셋")])).Message);
+        Change(s => s.NonVisualShapeProperties!.NonVisualDrawingProperties!.Name = "내 글");
+        root.Tools.PptxEdit(deck, [Say("하나", "둘", "셋")]);
+        Change(s => s.NonVisualShapeProperties!.NonVisualDrawingProperties!.Name = $"Caption {id}");
+        root.Tools.PptxEdit(deck, [new("remove_picture", 1, PptxReader.Read(deck).Slides[0].Pictures![0].ShapeId), Say("하나", "둘", "셋")]);
     }
 
     [Fact]

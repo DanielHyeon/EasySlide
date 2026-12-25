@@ -161,10 +161,12 @@ public static partial class PptxEditor
     private static long AddCaption(Session session, SlidePart slide, int after, string caption)
     {
         if (caption.Contains('\n')) throw new McpException("The caption is one line of text without line breaks.");
-        int lines = CaptionLines(session, [caption], Within(session, 0).Width);
         var area = Within(session, 0);
         long slideHeight = session.SlideSize.Height, inset = slideHeight / 60;
         long letter = slideHeight * 5 / 100; // 27 pt on a 16:9 slide 540 pt high
+        double perLine = PerLine(session, area.Width);
+        int lines = Lines(caption, perLine);
+        if (lines > 2) throw new McpException($"The caption is too long: it would take more than two lines under the picture (about {(int)(2 * perLine)} Korean letters fit). Shorten it.");
         long height = (long)(letter * 1.2 * lines) + 2 * inset;
 
         var properties = new A.RunProperties { Language = "ko-KR", FontSize = (int)(letter / 127), Dirty = false }; // 12700 EMU a point, sz in 1/100
@@ -189,14 +191,19 @@ public static partial class PptxEditor
         return height + inset;
     }
 
-    // The lines the words take in a caption's box of that width, in the letters AddCaption gives it; more than two are refused.
-    private static int CaptionLines(Session session, IReadOnlyList<string> paragraphs, long width)
+    // The Korean letters of a line in a caption's box of that width, in the size AddCaption gives them.
+    private static double PerLine(Session session, long width) => (width - 2 * (session.SlideSize.Height / 60)) * 0.95 / (session.SlideSize.Height * 5 / 100);
+
+    // New words for a caption picture_slide made: no more lines than its box is high for (AddCaption's own measure; one line at least, two at most),
+    // because the panel does not grow with them.
+    private static void CheckCaption(Session session, IReadOnlyList<string> paragraphs, long width, long height)
     {
         long slideHeight = session.SlideSize.Height;
-        double perLine = (width - 2 * (slideHeight / 60)) * 0.95 / (slideHeight * 5 / 100);
-        int lines = paragraphs.SelectMany(p => p.Split('\n')).Sum(line => Lines(line, perLine));
-        if (lines > 2) throw new McpException($"The caption is too long: it would take more than two lines under the picture (about {(int)(2 * perLine)} Korean letters fit). Shorten it.");
-        return lines;
+        double perLine = PerLine(session, width);
+        int made = (height - 2 * (slideHeight / 60)) / (slideHeight * 5 / 100 * 1.2) >= 1.99 ? 2 : 1;
+        if (paragraphs.SelectMany(p => p.Split('\n')).Sum(line => Lines(line, perLine)) > made)
+            throw new McpException($"The caption is too long: its box was made for {(made == 1 ? "one line" : "two lines")} (about {(int)(made * perLine)} Korean letters fit). " +
+                                   "Shorten it. Or: Delete the slide and make it again with picture_slide and the new caption (at most two lines).");
     }
 
     // How many lines a caption takes at most, without the font: a Korean letter, a capital and a wide small letter count as
