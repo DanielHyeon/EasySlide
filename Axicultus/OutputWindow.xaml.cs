@@ -78,6 +78,7 @@ public partial class OutputWindow : Window, IOutputSurface
     // The parts of the shared scene (a075) the window animates and plays media in.
     private System.Windows.Controls.Grid ContentArea => Scene.ContentArea;
     private System.Windows.Controls.Image PreviousLayer => Scene.PreviousLayer;
+    private System.Windows.Controls.Image FadeLayer => Scene.FadeLayer;
     private System.Windows.Controls.MediaElement OutputMediaElement => Scene.OutputMediaElement;
     private System.Windows.Controls.Image OutputCameraImage => Scene.OutputCameraImage;
     private System.Windows.Shapes.Rectangle OutputCameraBackdrop => Scene.OutputCameraBackdrop;
@@ -195,19 +196,34 @@ public partial class OutputWindow : Window, IOutputSurface
 
     // 장면이 바뀌기 직전 — 오목 도형 전환(뒤에 옛 콘텐츠가 보여야 하는 전환)일 때만 ContentArea 의 현재(옛) 프레임을
     // 스냅샷해 PreviousLayer 에 깐다. 그 외 전환은 PreviousLayer 를 비워 둔다(단일 레이어, 무회귀).
+    // A Fade puts the picture on the screen over everything instead (FadeLayer, a124).
     private void OnSceneChanging(object? sender, EventArgs e)
     {
         if (_viewModel is null
             || _viewModel.ContentFadeDuration <= TimeSpan.Zero
-            || !RequiresPreviousLayer(_viewModel.ContentTransitionKind)
+            || (!RequiresPreviousLayer(_viewModel.ContentTransitionKind) && _viewModel.ContentTransitionKind != Settings.LyricsTransitionKind.Fade)
             // 영상(MediaElement) 이 송출 중이면 RenderTargetBitmap 이 영상 프레임을 검게 캡처한다(예외가 아니라 검은 비트맵).
             // → 뒤 레이어가 검은 코너로 보이므로 단일 레이어로 강등한다(옛 프레임 없이 Cross 진행).
             || OutputMediaElement.Source is not null || OutputCameraImage.Source is not null)
         {
             ClearPreviousLayer();
+            ClearFadeLayer();
             return;
         }
 
+        if (_viewModel.ContentTransitionKind == Settings.LyricsTransitionKind.Fade)
+        {
+            // A fade that has not begun to show (two changes before the next frame) keeps its old picture.
+            if (FadeLayer.Source is not null && FadeLayer.Opacity == 1.0) return;
+            var screen = TrySnapshotScreen();
+            ClearFadeLayer();
+            if (screen is null) return;
+            FadeLayer.Source = screen;
+            FadeLayer.Visibility = Visibility.Visible;
+            return;
+        }
+
+        ClearFadeLayer();
         var snapshot = TrySnapshotContent();
         if (snapshot is null)
         {
@@ -229,6 +245,52 @@ public partial class OutputWindow : Window, IOutputSurface
     {
         PreviousLayer.Visibility = Visibility.Collapsed;
         PreviousLayer.Source = null;
+    }
+
+    private void ClearFadeLayer()
+    {
+        FadeLayer.Visibility = Visibility.Collapsed;
+        FadeLayer.Source = null;
+        FadeLayer.BeginAnimation(OpacityProperty, null);
+    }
+
+    // The picture on the screen, opaque and in the screen's pixels: the background and the content, also in the middle of
+    // a transition, or the black. Without the alerts, the status band and the caption, which lie over the FadeLayer.
+    private System.Windows.Media.Imaging.RenderTargetBitmap? TrySnapshotScreen()
+    {
+        try
+        {
+            Scene.UpdateLayout();
+            var area = new Rect(0, 0, Scene.ActualWidth, Scene.ActualHeight);
+            if (_viewModel is null || area.Width <= 0 || area.Height <= 0) return null;
+
+            var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
+            var picture = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                (int)Math.Ceiling(area.Width * dpi.DpiScaleX), (int)Math.Ceiling(area.Height * dpi.DpiScaleY),
+                dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
+            bool black = _viewModel.BlackoutOverlayVisibility == Visibility.Visible;
+            var background = new System.Windows.Media.DrawingVisual();
+            using (var context = background.RenderOpen())
+            {
+                context.DrawRectangle(System.Windows.Media.Brushes.Black, null, area);
+                if (!black)
+                {
+                    context.DrawRectangle(_viewModel.SceneBackgroundBrush, null, area);
+                    if (_viewModel.BackgroundImageVisibility == Visibility.Visible) context.DrawRectangle(_viewModel.BackgroundImageBrush, null, area);
+                }
+            }
+            picture.Render(background);
+            if (!black)
+                foreach (var layer in new FrameworkElement[] { PreviousLayer, ContentArea, FadeLayer })
+                    if (layer.Visibility == Visibility.Visible) picture.Render(layer);
+            picture.Freeze();
+            return picture;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"The output's old picture could not be kept for the fade: {ex.Message}");
+            return null;
+        }
     }
 
     // ContentArea 의 현재(옛) 비주얼을 비트맵으로 캡처. 크기 0·예외면 null → 단일 레이어 강등.
@@ -271,7 +333,9 @@ public partial class OutputWindow : Window, IOutputSurface
 
         var (translate, scale, rotate) = EnsureContentTransforms();
         var duration = _viewModel.ContentFadeDuration;
-        if (duration <= TimeSpan.Zero)
+        if (!_viewModel.IsShowOnScreen) ClearFadeLayer(); // hidden, black, cleared or off: no old picture over it
+        var old = FadeLayer.Source;
+        if (duration <= TimeSpan.Zero || old is not null)
         {
             // 전환 비활성(즉시 컷): 모든 애니메이션을 멈추고 항등/불투명1/클립·뒤 레이어 제거로 보장.
             ContentArea.BeginAnimation(OpacityProperty, null);
@@ -280,6 +344,13 @@ public partial class OutputWindow : Window, IOutputSurface
             ClearPreviousLayer();
             StopWedge();
             ContentArea.Opacity = 1.0;
+            if (old is not null)
+            {
+                var fade = new DoubleAnimation(1.0, 0.0, new Duration(duration));
+                // A later change has put its own picture there: that one stays.
+                fade.Completed += (_, _) => { if (ReferenceEquals(FadeLayer.Source, old)) ClearFadeLayer(); };
+                FadeLayer.BeginAnimation(OpacityProperty, fade);
+            }
             return;
         }
 
@@ -958,6 +1029,7 @@ public partial class OutputWindow : Window, IOutputSurface
     {
         SetScreenPower(false);
         StopWedge(); // 진행 중이던 시계 와이프 애니메이션 정리.
+        ClearFadeLayer();
         if (_viewModel is not null)
         {
             _viewModel.SceneChanging -= OnSceneChanging;
