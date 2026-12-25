@@ -98,6 +98,10 @@ public sealed class JobStore
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetFileInformationByHandle(SafeFileHandle handle, out HandleInformation about);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetFileInformationByHandle(SafeFileHandle handle, int kind, in byte delete, uint size);
+
     private static string NameOf(string path) =>
         Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path.ToUpperInvariant())))[..32];
 
@@ -729,6 +733,9 @@ public sealed class JobStore
         }
     }
 
+    /// <summary>Set by tests: runs when a left-over temp file has been hashed (seconds for a large one), before it is deleted.</summary>
+    internal Action<string>? AfterLeftOverHash { get; set; }
+
     /// <summary>Removes from <paramref name="folder"/> the temp files servers that ended in the middle of a change left, and says what it did
     /// (null: nothing there). Removed is only a file whose name ends in a guid and ".tmp", that the record of that guid names with its full
     /// path, that nobody has open and that is <see cref="CertainlyOurs"/>; the write lock (Run) lets no other server of the folder write now.
@@ -746,10 +753,19 @@ public sealed class JobStore
                 {
                     try
                     {
-                        using var alone = new FileStream(temp, FileMode.Open, FileAccess.Read, FileShare.Delete); // nobody reads or writes it from here on
+                        // Read and delete rights, a link itself and not where it leads. Nobody reads, writes or moves it until it is closed.
+                        using var own = CreateFile(temp, 0x80010000, FileShare.None, 0, FileMode.Open, 0x00200000, 0);
+                        if (own.IsInvalid) continue;
+                        using var alone = new FileStream(own, FileAccess.Read);
                         var file = new FileInfo(temp);
-                        if (!CertainlyOurs(text, temp, file.Attributes, file.CreationTimeUtc, file.LastWriteTimeUtc, file.Length, Started, () => ShaOf(alone))) continue;
-                        File.Delete(temp);
+                        if (!CertainlyOurs(text, temp, file.Attributes, file.CreationTimeUtc, file.LastWriteTimeUtc, file.Length, Started, () =>
+                        {
+                            string sha = ShaOf(alone);
+                            AfterLeftOverHash?.Invoke(temp);
+                            return sha;
+                        })) continue;
+                        // Through the handle, not by name: what goes is the file that was hashed.
+                        if (!SetFileInformationByHandle(own, 4, 1, 1)) continue; // FileDispositionInfo: deleted when it is closed
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
                     removed.Add(temp);

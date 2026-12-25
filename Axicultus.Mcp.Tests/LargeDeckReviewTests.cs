@@ -351,6 +351,41 @@ public sealed class LargeDeckReviewTests : IDisposable
         }
     }
 
+    // The hash of a large file takes seconds. Another program that moves the file away meanwhile and puts its own under the name: the file that is
+    // deleted is the one that was hashed, and until then nobody can move, read or write it.
+    [Fact]
+    public void TheFileThatIsHashedIsTheFileThatGoes()
+    {
+        string temp = Killed(deck), away = temp + ".away";
+        var refused = new List<bool>();
+        void Try(Action act)
+        {
+            try
+            {
+                act();
+                refused.Add(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { refused.Add(true); }
+        }
+        root.Jobs.Started = DateTime.UtcNow.AddSeconds(5);
+        root.Jobs.AfterLeftOverHash = _ =>
+        {
+            Try(() => new FileStream(temp, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete).Dispose());
+            Try(() => new FileStream(temp, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete).Dispose());
+            Try(() =>
+            {
+                File.Move(temp, away);
+                File.WriteAllText(temp, "the operator's own work");
+            });
+        };
+        string note = root.Tools.PptxEdit(deck, Words).Note!;
+        Assert.Equal(refused[2], !File.Exists(temp)); // a file put there stays
+        Assert.Equal([true, true, true], refused);
+        Assert.False(File.Exists(away));
+        Assert.Contains("Removed: ", note);
+        Assert.Empty(Directory.GetFiles(Path.Combine(root.Mcp, "temp")));
+    }
+
     // The conditions one by one, also those Windows would hold too (it deletes no read-only file) or this PC cannot show (a symbolic link).
     [Theory]
     [InlineData("nothing", true)]
