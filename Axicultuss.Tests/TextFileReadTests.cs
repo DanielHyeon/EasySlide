@@ -67,7 +67,7 @@ public sealed class TextFileReadTests : IDisposable
             .Concat("■□※◎●○★☆◆▶①②③④⑤【『「《“‘·".SelectMany(mark => Common.SelectMany(a => new[] { $"{mark}{a}", $"{mark} {a}", $"{a}{mark}", $"1. {mark}{a}{a}" })));
 
         Assert.Equal(200, Common.Distinct().Count());
-        Assert.Empty(texts.Where(text => TextFileText.Decode(korean.GetBytes(text)) != text));
+        Assert.DoesNotContain(texts, text => TextFileText.Decode(korean.GetBytes(text)) != text);
     }
 
     public static TheoryData<string, byte[], string> TextFileBytes()
