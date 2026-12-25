@@ -108,7 +108,7 @@ public static class DesignDecks
 
 /// <summary>design_draft and design_apply (a122 WP4) with the pictures replaced: no PowerPoint. The scenarios of the requirement
 /// "특별예배 파일의 새 디자인" and every refusal; a refusal leaves the church's folder and the jobs as they were.</summary>
-public sealed class DesignTests : IDisposable
+public sealed partial class DesignTests : IDisposable
 {
     private const string List = "04.성탄예배";
     private readonly WriteRoot root = new();
@@ -123,7 +123,11 @@ public sealed class DesignTests : IDisposable
         kept = church.File(@"성탄예배\2026\성탄예배-1부-기존디자인.pptx");
         original = DesignDecks.Church(deck);
         Recipe(new { redesignFiles = new[] { deck }, serviceFolder = service });
+        root.Jobs.Now = Then;
     }
+
+    // The clock of the year folder: a day of the service's year, whatever this PC says.
+    private static DateTime Then() => new(2026, 12, 20, 9, 0, 0);
 
     public void Dispose()
     {
@@ -217,7 +221,6 @@ public sealed class DesignTests : IDisposable
         var (result, pictures) = Answer(Tools.DesignDraftTool(List, deck, Draft(DesignDecks.Edit(File.ReadAllBytes(deck), d => d.Slide(1).Slide!.CommonSlideData!.ShapeTree!.Append(DesignDecks.Panel("""<a:off x="0" y="6000000"/><a:ext cx="100000" cy="100000"/>"""))))));
         Assert.Equal((6, 8), (result.Slides.Count, pictures.Count));
         Assert.Contains("\"5-6\"", result.PicturesNote);
-        Assert.Contains(result.Draft, result.PicturesNote);
     }
 
     // Scenarios "키가 없는 레시피" and "설교 파일", and where the deck may be.
@@ -420,8 +423,7 @@ public sealed class DesignTests : IDisposable
         Assert.Empty(result.Slides.SelectMany(s => s.MayBeLost));
     }
 
-    // What PowerPoint does not draw is no word and no loss: the other form of a shape kept for old programs, a layout's
-    // placeholder, an empty timing tree; and a theme's fonts for other scripts are not the design's.
+    // What PowerPoint does not draw is no word and no loss: a layout's placeholder, an empty timing tree; and a theme's fonts for other scripts are not the design's.
     [Fact]
     public void WhatNobodySeesIsNoDifference()
     {
@@ -436,7 +438,6 @@ public sealed class DesignTests : IDisposable
         }));
         var result = Drafted(DesignDecks.Edit(File.ReadAllBytes(deck), d =>
         {
-            d.Slide(3).Slide!.Descendants<AlternateContentFallback>().Single().Descendants<A.Text>().Single().Text = "다른 옛 모양";
             d.Slide(1).SlideLayoutPart!.SlideLayout!.Descendants<P.Shape>().Single(s => s.NonVisualShapeProperties!.NonVisualDrawingProperties!.Id! == 71).Remove();
             d.Slide(2).Slide!.Append(new P.Timing(new P.TimeNodeList(new P.ParallelTimeNode(new P.CommonTimeNode { Id = 1, Duration = "indefinite", Restart = P.TimeNodeRestartValues.Never, NodeType = P.TimeNodeValues.TmingRoot }))));
             var theme = d.Slide(1).SlideLayoutPart!.SlideMasterPart!.ThemePart!.Theme!;
@@ -470,13 +471,11 @@ public sealed class DesignTests : IDisposable
             switch (kind)
             {
                 case "media":
-                    var sound = d.CreateMediaDataPart("audio/wav", "wav");
-                    using (var data = new MemoryStream([1, 2, 3])) sound.FeedData(data);
-                    d.Slide(2).AddMediaReferenceRelationship(sound);
+                    DesignTricks.Sound(d);
                     break;
                 case "slideShown": d.Slide(3).Slide!.Show = false; break;
                 case "comments":
-                    d.Slide(1).AddNewPart<SlideCommentsPart>().CommentList = new P.CommentList();
+                    Comments(d);
                     break;
                 case "embeddedFont":
                     using (var data = new MemoryStream([1, 2, 3])) d.PresentationPart.AddNewPart<FontPart>("application/x-fontdata", "rIdFont").FeedData(data);
@@ -506,7 +505,7 @@ public sealed class DesignTests : IDisposable
                 case "transitionNew": second.Slide!.Append(new P.Transition(DesignDecks.Transition)); break;
                 case "animation": first.Slide!.Timing = null; break;
                 case "animationTarget": DesignDecks.Shape(first, 2).NonVisualShapeProperties!.NonVisualDrawingProperties!.Id = 77; break;
-                case "media": foreach (var r in second.DataPartReferenceRelationships.ToList()) second.DeleteReferenceRelationship(r); break;
+                case "media": second.Slide!.Descendants<P.Picture>().Last().Remove(); foreach (var r in second.DataPartReferenceRelationships.ToList()) second.DeleteReferenceRelationship(r); break;
                 case "picture": second.Slide!.Descendants<P.Picture>().Single().Remove(); break;
                 case "logoHidden": second.Slide!.ShowMasterShapes = false; break;
                 case "logoHiddenByLayout": layout.SlideLayout!.ShowMasterShapes = false; break;
@@ -763,5 +762,38 @@ public class DesignPowerPointTests
             Assert.Equal(3, PptxPicturePowerPointTests.Ask(File.ReadAllBytes(deck)).SlideCount);
         }
         finally { Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)), "PowerPoint did not end"); }
+    }
+
+    // What PowerPoint shows for three drafts the server took before the review (H1 a, c, d) and refuses now: the letters of slide 3 are not
+    // the deck's, though the file still holds these. Set AXICULTUS_KEEP_PICTURES to a folder to look at them.
+    [PowerPointFact]
+    public void PowerPointShowsOtherWordsForTheDraftsThatAreRefused()
+    {
+        using var folder = new TempFolder();
+        byte[] church = DesignDecks.Church(folder.File("1부.pptx")), smart = DesignTricks.SmartArt(church, "원래 글");
+        static byte[] Shown(byte[] deck)
+        {
+            var drawn = new Dictionary<int, byte[]>();
+            PptxPicturePowerPointTests.Ask(deck, drawn);
+            return drawn[3];
+        }
+        var pictures = new Dictionary<string, byte[]>
+        {
+            ["deck"] = Shown(church),
+            ["field"] = Shown(DesignDecks.Edit(church, d => DesignTricks.Field(d))),
+            ["field-as-words"] = Shown(DesignDecks.Edit(church, d => DesignDecks.Run(d.Slide(3), 2).Text!.Text = "3")),
+            ["forms"] = Shown(DesignDecks.Edit(church, d => DesignTricks.TwoForms(DesignDecks.Shape(d.Slide(3), 2), "다른 말"))),
+            ["forms-as-words"] = Shown(DesignDecks.Edit(church, d => DesignDecks.Run(d.Slide(3), 2).Text!.Text = "다른 말")),
+            ["smartart"] = Shown(smart),
+            ["smartart-drawing"] = Shown(DesignTricks.SmartArtDrawing(smart, "원래 글", "바뀐 글"))
+        };
+        if (Environment.GetEnvironmentVariable("AXICULTUS_KEEP_PICTURES") is { Length: > 0 } keep)
+            foreach (var (name, picture) in pictures) File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(keep).FullName, name + ".png"), picture);
+        Assert.Multiple(
+            () => Assert.False(pictures["field"].SequenceEqual(pictures["deck"]), "field"),
+            () => Assert.True(pictures["field"].SequenceEqual(pictures["field-as-words"]), "a field shows the slide's number"),
+            () => Assert.False(pictures["forms"].SequenceEqual(pictures["deck"]), "forms"),
+            () => Assert.True(pictures["forms"].SequenceEqual(pictures["forms-as-words"]), "the form for others is shown"),
+            () => Assert.False(pictures["smartart-drawing"].SequenceEqual(pictures["smartart"]), "the drawing part is shown"));
     }
 }

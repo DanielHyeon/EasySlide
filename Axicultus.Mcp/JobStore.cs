@@ -498,6 +498,9 @@ public sealed class JobStore
     /// <summary>The job's folder, made when the job has none yet: a design draft is kept there before the job changes anything.</summary>
     internal string FolderOf(string job) => OpenJob(job, null).Folder;
 
+    /// <summary>The job's folder, or null; nothing is made or purged for the question.</summary>
+    internal string? FolderFound(string job) => FindJobFolder(job);
+
     private static BackupManifest ReadManifest(string path) =>
         JsonSerializer.Deserialize<BackupManifest>(DataRoot.ReadJson(path), ManifestJson) ?? throw new InvalidDataException($"{path} is empty.");
 
@@ -669,7 +672,7 @@ public sealed class JobStore
         var last = named;
         try
         {
-            foreach (string file in Directory.EnumerateFiles(folder))
+            foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)) // (a design draft is in a folder of the job)
                 if (File.GetLastWriteTime(file) is var written && written > last) last = written;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return DateTime.MaxValue; } // not read: kept

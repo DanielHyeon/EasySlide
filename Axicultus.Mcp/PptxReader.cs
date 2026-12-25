@@ -261,7 +261,7 @@ public static class PptxReader
             .Select(b => b?.ChildElements.FirstOrDefault(e => e.LocalName is "normAutofit" or "spAutoFit" or "noAutofit"))
             .FirstOrDefault(e => e is not null);
 
-    private static P.Shape? FindPlaceholder(P.CommonSlideData? data, P.PlaceholderShape wanted, bool matchIndex)
+    internal static P.Shape? FindPlaceholder(P.CommonSlideData? data, P.PlaceholderShape wanted, bool matchIndex)
     {
         string Kind(P.PlaceholderShape p) => p.Type?.InnerText switch { null or "obj" or "subTitle" => "body", "ctrTitle" => "title", var t => t };
         var shapes = data?.ShapeTree?.Descendants<P.Shape>().Where(s => !Skipped(s))

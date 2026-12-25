@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -25,12 +26,12 @@ public sealed record DesignApplyResult(string Path, string Job, string Sha256, s
 /// A draft lives in the job's backup folder (design-&lt;n&gt;: draft.pptx, the pictures, design.json) and goes with it.
 /// </summary>
 [McpServerToolType]
-public sealed class DesignTools(DataRoot root, JobStore jobs, PowerPointHost host)
+public sealed partial class DesignTools(DataRoot root, JobStore jobs, PowerPointHost host)
 {
     private const string Sermon = "설교", OldSuffix = "-기존디자인";
 
-    // design.json: what was compared and drawn.
-    private sealed record Kept(string List, string Deck, string OriginalSha256, string DraftSha256, DateTime Created);
+    // design.json: what was compared and drawn, and the answer, so its other pictures can be shown later.
+    private sealed record Kept(string List, string Deck, string OriginalSha256, string DraftSha256, DateTime Created, DesignDraftResult Answer);
 
     /// <summary>Set by tests: the pictures of every slide of a deck, without PowerPoint.</summary>
     internal Func<string, IReadOnlyList<byte[]>>? Draw { get; init; }
@@ -42,27 +43,31 @@ public sealed class DesignTools(DataRoot root, JobStore jobs, PowerPointHost hos
     [Description("Checks a new design of a special service's PowerPoint file and shows it beside the old one; the church's file is not touched. You make the " +
                  "redesigned file yourself: copy the deck into a folder of your own (never into the church's folders), change only how it looks there (backgrounds, " +
                  "places, fonts, sizes, colours, panels behind text) and give that file as draft. Taken only for a deck the list's recipe names in redesignFiles, inside its " +
-                 "serviceFolder; a file with 설교 in its name is always refused. Refused too: a slide more, less or in another place; words that differ by one character " +
-                 "in any text box, table cell or the notes (boxes that hold text stay in the deck's order; empty panels may be added); a font this PC does not have; a file " +
+                 "serviceFolder in the folder of this year or the next; a sermon (설교 in the name of the file or of a folder there) is always refused. Refused too: a slide more, less or in another place; words that differ by one character " +
+                 "in any text box, table cell or the notes (boxes that hold text stay in the deck's order; empty panels may be added); words turned into a slide number or date field; new or changed words in the layout or master; another start of a numbered list; a font this PC does not have; a file " +
                  "PowerPoint may want to repair, or with macros, OLE objects (also a chart's workbook), or links to files outside; over 64 MB; and while a show is on air. The answer: a before and an after picture of " +
-                 "every slide as files (the first four pairs are shown, before then after), and MayBeLost for each slide and DeckMayBeLost: animations, transitions, sound and video, pictures, logos of the master, " +
-                 "links, bullets, comments, embedded fonts, slide size, hidden slides that are gone, different or may be covered. Show the operator the pictures and every one of these " +
-                 "lines, then ask. A later draft of the same deck in the same job takes the place of the earlier one. " +
+                 "every slide as files (four pairs are shown, before then after; for the others call again with job and slides, without draft: nothing is drawn anew), and MayBeLost for each slide and DeckMayBeLost: animations, transitions, " +
+                 "sound and video, pictures, logos of the master, links, bullets, comments, embedded fonts, slide size, hidden slides that are gone, new, different, off the slide, covered, too small or see-through. Not found: words inside pictures, letters in the " +
+                 "colour of what is behind them, text that runs out of its box, alt texts, lines and shapes without words. So show the operator the pictures of EVERY slide and every one of these lines, then ask. A later draft of the same deck in the same job takes the place of the earlier one. " +
                  "Leave job out on the first change of a service preparation; pass the id of the answer to every later change of the same preparation.")]
     public CallToolResult DesignDraftTool(
         [Description("The list name, e.g. 04.성탄예배.")] string list,
         [Description("Full path of the deck to redesign, as redesignFiles names it.")] string deck,
-        [Description("Full path of the redesigned .pptx you made from a copy of that deck, on a drive of this PC.")] string draft,
-        [Description("The job id of this preparation, or leave out to start one.")] string? job = null) =>
+        [Description("Full path of the redesigned .pptx you made from a copy of that deck, in a folder of your own on a drive of this PC. Leave it out only to see more pictures of the last draft (with job and slides).")] string? draft = null,
+        [Description("The job id of this preparation, or leave out to start one.")] string? job = null,
+        [Description(SlideArgument.Help + ": the slides whose pictures this answer shows, four at most; the first four when left out.")] JsonElement? slides = null) =>
         jobs.Run("design_draft", job, deck, () =>
         {
+            string? chosen = SlideArgument.Text(slides);
+            if (string.IsNullOrWhiteSpace(draft)) return Shown(Allowed(list, deck), job, chosen);
             jobs.RefuseOnAir();
             string file = Allowed(list, deck);
             string id = jobs.UseJob(job);
-            byte[] original = Read(file), bytes = Read(Source(draft));
+            byte[] original = Read(file), bytes = Read(Source(draft, list));
             string originalSha = JobStore.Sha(original), draftSha = JobStore.Sha(bytes);
             if (originalSha == draftSha) throw new McpException("The draft is the deck itself, byte for byte; there is no new design in it.");
             var differences = DesignDraft.Compare(original, bytes, Installed);
+            RenderTools.Choose(chosen, differences.Slides.Count); // refused before PowerPoint starts
 
             // Everything is made in a temp folder first: a refusal leaves neither a draft nor a job.
             RenderTools.RemoveOld("design-*");
@@ -76,25 +81,18 @@ public sealed class DesignTools(DataRoot root, JobStore jobs, PowerPointHost hos
                 if (before.Count != differences.Slides.Count || after.Count != before.Count)
                     throw new McpException($"PowerPoint shows {after.Count} slides of the draft and {before.Count} of the deck, but the files hold {differences.Slides.Count}: it left out what it could not read.");
 
-                string folder = NewFolder(jobs.FolderOf(id));
-                jobs.Touched = true; // logged: the job has a draft now
-                var slides = new List<DesignSlide>();
-                for (int i = 0; i < before.Count; i++)
+                bool newJob = jobs.FolderFound(id) is null;
+                string jobFolder = jobs.FolderOf(id), folder = NewFolder(jobFolder);
+                Kept stored;
+                try { stored = Store(folder, list, file, id, originalSha, draftSha, bytes, before, after, differences); }
+                catch
                 {
-                    string Png(string what) => Path.Combine(folder, $"{what}-{i + 1:000}.png");
-                    File.WriteAllBytes(Png("before"), before[i]);
-                    File.WriteAllBytes(Png("after"), after[i]);
-                    slides.Add(new(i + 1, Png("before"), Png("after"), differences.Slides[i]));
+                    // (a disk that is full: no half of a draft stays, and no job nobody was told of)
+                    try { Directory.Delete(newJob ? jobFolder : folder, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                    throw;
                 }
-                string draftFile = Path.Combine(folder, "draft.pptx");
-                File.WriteAllBytes(draftFile, bytes);
-                // Last: a folder without it is no draft.
-                File.WriteAllBytes(Path.Combine(folder, "design.json"), JsonSerializer.SerializeToUtf8Bytes(new Kept(list, file, originalSha, draftSha, DateTime.Now), ReadTools.Json));
-                var result = new DesignDraftResult(file, id, draftFile, originalSha, draftSha, slides, differences.Deck, differences.NewFonts,
-                    "Nothing in the church's folders was changed. Show the operator the pictures and every line of MayBeLost and DeckMayBeLost; only after they said yes call design_apply with this job." +
-                    (differences.NewFonts.Count > 0 ? $" The PC that shows the service needs the new fonts too ({string.Join(", ", differences.NewFonts)}): the operator checks that before the service." : ""),
-                    slides.Count > 4 ? $"This answer shows slides 1-4, before and after. The others: the files, or pptx_render of the deck and of {draftFile} with slides (e.g. \"{PictureAnswer.Rest(slides.Select(s => s.Slide), 4)}\")." : null);
-                return PictureAnswer.Create(result, before.Zip(after).Take(4).SelectMany(pair => new[] { pair.First, pair.Second }));
+                jobs.Touched = true; // logged: the job has a draft now
+                return Pairs(stored.Answer, chosen);
             }
             finally
             {
@@ -102,12 +100,57 @@ public sealed class DesignTools(DataRoot root, JobStore jobs, PowerPointHost hos
             }
         }, "was not drafted");
 
+    private static Kept Store(string folder, string list, string file, string id, string originalSha, string draftSha, byte[] bytes, IReadOnlyList<byte[]> before, IReadOnlyList<byte[]> after, DesignDifferences differences)
+    {
+        var slides = new List<DesignSlide>();
+        for (int i = 0; i < before.Count; i++)
+        {
+            string Png(string what) => Path.Combine(folder, $"{what}-{i + 1:000}.png");
+            File.WriteAllBytes(Png("before"), before[i]);
+            File.WriteAllBytes(Png("after"), after[i]);
+            slides.Add(new(i + 1, Png("before"), Png("after"), differences.Slides[i]));
+        }
+        string draft = Path.Combine(folder, "draft.pptx");
+        File.WriteAllBytes(draft, bytes);
+        var kept = new Kept(list, file, originalSha, draftSha, DateTime.Now, new(file, id, draft, originalSha, draftSha, slides, differences.Deck, differences.NewFonts,
+            "Nothing in the church's folders was changed. Show the operator the before and after pictures of every slide and every line of MayBeLost and DeckMayBeLost; only after they said yes call design_apply with this job. " +
+            "This server cannot tell words inside a picture, letters in the colour of what is behind them, or text that runs out of its box: the pictures show that, so look at each of them." +
+            (differences.NewFonts.Count > 0 ? $" The PC that shows the service needs the new fonts too ({string.Join(", ", differences.NewFonts)}): the operator checks that before the service." : "")));
+        // Last: a folder without it is no draft.
+        File.WriteAllBytes(Path.Combine(folder, "design.json"), JsonSerializer.SerializeToUtf8Bytes(kept, ReadTools.Json));
+        return kept;
+    }
+
+    // The stored pictures of the last draft again, other slides of it: nothing is drawn or changed.
+    private CallToolResult Shown(string file, string? job, string? slides)
+    {
+        if (string.IsNullOrWhiteSpace(job) || string.IsNullOrWhiteSpace(slides))
+            throw new McpException("Give draft, the redesigned file; or, to see more pictures of the last draft, its job and slides (e.g. \"5-8\").");
+        string id = jobs.UseJob(job);
+        var (_, kept) = LastDraft(jobs.FolderFound(id)!, file) ?? throw new McpException($"Job {id} has no draft of '{file}'. Call design_draft with a draft first.");
+        return Pairs(kept.Answer, slides);
+    }
+
+    // The answer with the pictures of at most four slides, before then after, and how to see the next ones.
+    private static CallToolResult Pairs(DesignDraftResult answer, string? slides)
+    {
+        const int pairs = 4;
+        var chosen = RenderTools.Choose(slides, answer.Slides.Count);
+        var shown = chosen.Take(pairs).ToList();
+        string? note = shown.Count == answer.Slides.Count ? null
+            : $"This answer shows the pictures of slides {PictureAnswer.Rest(shown, 0)} of {answer.Slides.Count}, before then after. " +
+              (shown[^1] < answer.Slides.Count ? $"For the next ones call design_draft again with job {answer.Job} and slides \"{PictureAnswer.Rest(Enumerable.Range(shown[^1] + 1, Math.Min(pairs, answer.Slides.Count - shown[^1])), 0)}\", without draft. " : "") +
+              "The operator has to see every slide before they say yes.";
+        return PictureAnswer.Create(answer with { PicturesNote = note }, shown.SelectMany(n => new[] { answer.Slides[n - 1].Before, answer.Slides[n - 1].After }).Select(File.ReadAllBytes));
+    }
+
     [McpServerTool(Name = "design_apply", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
     [Description("Puts the last design_draft of this job in the deck's place. Call it only after the operator saw the before and after pictures and what may be lost, and said yes to this " +
                  "deck; operatorApproved must be true. The old deck stays beside it as <name>-기존디자인.pptx and goes into the job's backup. Refused: no draft of this deck in this job, a deck " +
                  "somebody changed since the draft (make the draft again from the deck as it is now), a draft that is not the one that was checked, an old copy <name>-기존디자인.pptx that is " +
                  "there already (never overwritten: the operator moves or renames it), a deck open in PowerPoint, a deck the recipe does not name in redesignFiles any more, and while a show " +
-                 "is on air. backup_restore of the job puts the old deck back and leaves the -기존디자인 copy, which is the operator's. Afterwards draw the deck with pptx_render and tell the operator to open the list again in the app.")]
+                 "is on air. The -기존디자인 copy is the deck as it was right before the design, with its words of then: to have the old design back with these words the operator copies it over the deck. backup_restore of the job goes " +
+                 "further back, to before the job's first change of the deck: words the job corrected before the design are taken back too (that copy keeps them), and the job's other files go back as well. Afterwards draw the deck with pptx_render and tell the operator to open the list again in the app.")]
     public DesignApplyResult DesignApply(
         [Description("The list name, e.g. 04.성탄예배.")] string list,
         [Description("Full path of the deck, as in design_draft.")] string deck,
@@ -122,7 +165,7 @@ public sealed class DesignTools(DataRoot root, JobStore jobs, PowerPointHost hos
             string file = Allowed(list, deck);
             if (string.IsNullOrWhiteSpace(job)) throw new McpException("Give the job id design_draft gave. Nothing was changed.");
             string id = jobs.UseJob(job);
-            var (folder, kept) = LastDraft(jobs.FolderOf(id), file)
+            var (folder, kept) = LastDraft(jobs.FolderFound(id)!, file)
                 ?? throw new McpException($"Job {id} has no draft of '{file}'. Call design_draft first. Nothing was changed.");
             byte[] bytes = Path.Combine(folder, "draft.pptx") is var draft && File.Exists(draft) ? DataRoot.ReadShared(draft) : [];
             if (JobStore.Sha(bytes) != kept.DraftSha256)
@@ -146,8 +189,10 @@ public sealed class DesignTools(DataRoot root, JobStore jobs, PowerPointHost hos
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 throw;
             }
-            string note = "Draw the deck with pptx_render, and tell the operator to open the list again in the app. backup_restore of this job puts the old deck back and leaves " +
-                          $"{Path.GetFileName(old)}: it is the operator's to keep or delete.";
+            string name = Path.GetFileName(file), copy = Path.GetFileName(old);
+            string note = $"{name} has the new design now. {copy} is the deck as it was right before this design, with its words of now. Draw {name} with pptx_render, and tell the operator to open the list again in the app. " +
+                          $"To have the old design back with the words of now, the operator copies {copy} over {name}. backup_restore of this job puts the deck back as it was before the job's first change of it: that also takes back what " +
+                          $"this job changed before the design (corrected words, which then are only in {copy}), and the job's other files go back too; {copy} stays, it is the operator's to keep or delete.";
             try { jobs.RecordAdded(id, old, kept.OriginalSha256, file); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
@@ -161,10 +206,11 @@ public sealed class DesignTools(DataRoot root, JobStore jobs, PowerPointHost hos
     {
         DataRoot.CheckLocalPath(deck);
         string full = Path.GetFullPath(deck);
-        // (composed, and without the characters nobody sees: the name as the operator reads it)
-        string read = string.Concat(Path.GetFileName(full).Normalize().Where(c => char.GetUnicodeCategory(c) != UnicodeCategory.Format));
-        if (read.Contains(Sermon, StringComparison.Ordinal))
-            throw new McpException($"'{deck}' is a sermon ({Sermon} is in its name); a sermon is never redesigned, whatever the recipe says.");
+        void RefuseSermon(string name)
+        {
+            if (IsSermon(name)) throw new McpException($"'{deck}' is a sermon ({Sermon} is in the name '{name}'); a sermon is never redesigned, whatever the recipe says.");
+        }
+        RefuseSermon(Path.GetFileName(full));
         string recipe = Path.Combine(root.RecipesFolder, DataRoot.CheckName(list) + ".json");
         const string ask = "The operator names the decks there (full paths); this server does not write it.";
         if (!File.Exists(recipe)) throw new McpException($"The list '{list}' has no recipe settings file of its own ({recipe}), so no deck of it is redesigned. {ask}");
@@ -173,23 +219,44 @@ public sealed class DesignTools(DataRoot root, JobStore jobs, PowerPointHost hos
         catch (JsonException ex) { throw new McpException($"{recipe} is not valid JSON ({ex.Message}), so its redesignFiles cannot be read. The operator must correct the file first."); }
         if (settings.ValueKind != JsonValueKind.Object || !settings.TryGetProperty("redesignFiles", out var files) || files.ValueKind != JsonValueKind.Array)
             throw new McpException($"{recipe} has no redesignFiles, the decks that may get a new design. {ask}");
-        if (!files.EnumerateArray().Any(f => f.ValueKind == JsonValueKind.String && f.GetString() is { } listed && DataRoot.LocalPathProblem(listed) is null
-                && Path.GetFullPath(listed).Equals(full, StringComparison.OrdinalIgnoreCase)))
+        if (!files.EnumerateArray().Any(f => f.ValueKind == JsonValueKind.String && f.GetString() is { } listed && Names(listed, full)))
             throw new McpException($"'{deck}' is not in the redesignFiles of {recipe}. {ask}");
         string folder = jobs.ServiceFolder(list);
         if (!JobStore.IsUnder(full, folder)) throw new McpException($"'{deck}' is not inside the service folder {folder}, so it is not redesigned.");
         if (JobStore.LinkUnder(full, folder) is { } link) throw new McpException($"'{deck}' goes through '{link}', which is a link to another place, so it is not redesigned.");
+        foreach (string part in Path.GetRelativePath(folder, full).Split(Path.DirectorySeparatorChar)) RefuseSermon(part);
         jobs.RefuseClosedFolder(deck, full);
+        if (JobStore.YearFolderProblem(full, folder, jobs.Now()) is { } problem) throw new McpException($"Only a deck in the folder of this service's year is redesigned. {problem}");
         DataRoot.CheckFile(full, ".pptx");
         return jobs.HoldFile(full);
     }
 
-    private static string Source(string draft)
+    // The name as the operator reads it: composed, without the characters nobody sees (marks, Hangul fillers); "설 교" and "설_교" too,
+    // as a word of its own ("해설 교독문" is none).
+    private static bool IsSermon(string name)
+    {
+        string read = string.Concat(name.Normalize().Where(c => char.GetUnicodeCategory(c) is not (UnicodeCategory.Format or UnicodeCategory.NonSpacingMark) && c is not ('\u115F' or '\u1160' or '\u3164' or '\uFFA0')));
+        return read.Contains(Sermon, StringComparison.Ordinal) || SpacedSermon().IsMatch(read);
+    }
+
+    [GeneratedRegex(@"(?<!\p{L})설[\W_]+교(?!\p{L})")]
+    private static partial Regex SpacedSermon();
+
+    private static bool Names(string listed, string full)
+    {
+        try { return DataRoot.LocalPathProblem(listed) is null && Path.GetFullPath(listed).Equals(full, StringComparison.OrdinalIgnoreCase); }
+        catch (ArgumentException) { return false; } // no path at all: the other entries still count
+    }
+
+    private string Source(string draft, string list)
     {
         DataRoot.CheckFile(draft, ".pptx");
         string full = Path.GetFullPath(draft);
         if (JobStore.InServerFolder(full)) throw new McpException($"'{draft}' is in a server's own folder (Admin\\Mcp); give the redesigned file you made in a folder of your own.");
-        return JobStore.LinkProblem(full) is { } link ? throw new McpException($"'{draft}' {link}.") : full;
+        if (JobStore.LinkProblem(full) is { } link) throw new McpException($"'{draft}' {link}.");
+        if (Library.Folders(root).Append(jobs.ServiceFolder(list)).Append(root.Path).FirstOrDefault(f => JobStore.IsUnder(JobStore.RealPath(full), JobStore.RealPath(Path.GetFullPath(f)))) is { } church)
+            throw new McpException($"'{draft}' is in the church's folder {church}; make the redesigned file in a folder of your own.");
+        return full;
     }
 
     private static byte[] Read(string file) => new FileInfo(file).Length <= DataRoot.InflateLimit ? DataRoot.ReadShared(file)
