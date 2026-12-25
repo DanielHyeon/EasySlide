@@ -769,7 +769,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var format = GetSessionFormat();
         if (format == _knownListFormat) return;
         _knownListFormat = format;
-        if (_replacingQueue || args.Source is not (SettingsChangeSource.User or SettingsChangeSource.App)
+        if (_replacingQueue || args.Source != SettingsChangeSource.User
             || string.IsNullOrWhiteSpace(CurrentWorshipListName) || !ListEditsAllowed) return;
         _sessionTemplateFormat ??= ""; // the list has a format of its own from now on (WriteWorshipListAsync)
         _queueRevision++;

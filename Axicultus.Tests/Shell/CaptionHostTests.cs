@@ -395,6 +395,28 @@ public sealed partial class CaptionConsoleTests
         await Task.CompletedTask;
     });
 
+    // The look was broken before the tab was made: the tab says it, unless the tab of an earlier list did.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ABrokenLookFileIsToldByTheFirstTabOnly(bool told)
+    {
+        string kept = "";
+        await FakeCaptionHost.WithConsole((console, session, _, _) =>
+        {
+            Assert.Equal(!told, console.Status.Text == CaptionText.Format("CaptionConsole", "StyleNotUsable", kept));
+            Assert.True(session.StyleRejectedTold);
+            return Task.CompletedTask;
+        }, keyScreen: session =>
+        {
+            File.WriteAllText((string)typeof(CaptionSession).GetField("_stylePath", Private)!.GetValue(session)!, "{ \"Size\": 14");
+            session.SetStyle(session.Style with { Size = 140 });
+            kept = session.StyleRejected!;
+            session.StyleRejectedTold = told;
+            return null!;
+        });
+    }
+
     // A recovery kept by the tab carries the folder of its plan, though the host has gone on to another one since.
     private sealed class FolderRecovery : ICaptionQueueRecovery
     {

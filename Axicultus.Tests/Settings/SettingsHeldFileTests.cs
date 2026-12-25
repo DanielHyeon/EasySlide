@@ -292,6 +292,20 @@ public sealed class SettingsHeldFileTests : IDisposable
         session.Style.Should().Be(again.Style, "what is in use is what the next start reads");
     }
 
+    // (the copy's name is too long for a file)
+    [Fact]
+    public void ABrokenCaptionLookOfWhichNoCopyCanBeMade_IsNotWrittenOver()
+    {
+        Directory.CreateDirectory(_folder);
+        string look = Path.Combine(_folder, new string('x', 240) + ".json");
+        File.WriteAllText(look, "{ \"Size\": 14");
+        using var session = new CaptionSession(new LiveSessionService().ForCaptions(), null, look);
+        session.StyleRejected.Should().BeNull();
+        session.StyleNotRead.Should().NotBeNull();
+        session.SetStyle(session.Style with { Lines = 1 });
+        File.ReadAllText(look).Should().Be("{ \"Size\": 14");
+    }
+
     [Theory]
     [InlineData("{ \"Size\": 14", false)]
     [InlineData("", false)]

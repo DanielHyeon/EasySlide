@@ -42,6 +42,26 @@ public partial class MainViewModelTests
         System.Text.Json.JsonSerializer.Serialize(settings.Current).Should().Be(before);
     }
 
+    // The window keeps its place and columns by itself, also during the show.
+    [Fact]
+    public async Task WhatTheProgramSavesDuringTheShow_LeavesTheLooksOfTheShowKeysToItsEnd()
+    {
+        using var folder = TempSettingsFolder.Create();
+        SaveSmallList(folder, "25=2>16=9>", new ServiceListEntry("D12", "찬양", "", ""));
+        using var app = ListApp(folder, out var settings, out _);
+        await app.LoadWorshipListAsync("주일");
+        app.OpenOutputCommand.Execute(null);
+        await app.GoLiveCommand.ExecuteAsync(null);
+        var before = settings.Get(AxicultusSettingKeys.LyricsMonitorShadow);
+        app.OutputShowKeyCommand(Key.S)!.Execute(null);
+        settings.Get(AxicultusSettingKeys.LyricsMonitorShadow).Should().Be(!before, "precondition");
+
+        settings.Set(AxicultusSettingKeys.MainWindowWidth, 1234, SettingsChangeSource.App).Succeeded.Should().BeTrue();
+        await app.CloseOutputCommand.ExecuteAsync(null);
+
+        settings.Get(AxicultusSettingKeys.LyricsMonitorShadow).Should().Be(before);
+    }
+
     // ---- another working folder ----
 
     // The same name in the other folder, with other rows.
@@ -53,31 +73,43 @@ public partial class MainViewModelTests
         return (other, list);
     }
 
+    // Settings whose working folder changes at the moment a save asks for them from its worker thread.
+    public class FolderChangesUnderTheWorker : System.Reflection.DispatchProxy
+    {
+        private readonly int _operator = Environment.CurrentManagedThreadId;
+        private SettingsService _settings = null!;
+        private string _other = "";
+
+        internal static ISettingsService Create(string own, string other)
+        {
+            var proxy = Create<ISettingsService, FolderChangesUnderTheWorker>();
+            var changes = (FolderChangesUnderTheWorker)(object)proxy;
+            changes._settings = new SettingsService(new SettingsServiceOptions(Path.Combine(own, "none.json"), own) { Persist = false });
+            changes._settings.Set(AxicultusSettingKeys.WorkingFolder, own);
+            changes._other = other;
+            return proxy;
+        }
+
+        protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args)
+        {
+            if (Environment.CurrentManagedThreadId != _operator) _settings.Set(AxicultusSettingKeys.WorkingFolder, _other);
+            return method!.Invoke(_settings, args);
+        }
+    }
+
     [Fact]
     public async Task ASaveOnItsWayWhenTheWorkingFolderChanges_GoesToTheFolderItWasMadeFor()
     {
-        const int rounds = 200;
-        int wrong = 0, lost = 0;
-        for (int i = 0; i < rounds; i++)
-        {
-            using var folder = TempSettingsFolder.Create();
-            SaveSmallList(folder, "29=-1>", new ServiceListEntry("D12", "x", "", ""));
-            var (other, otherList) = OtherFolderWithTheSameName(folder);
-            string before = File.ReadAllText(otherList), mine = File.ReadAllText(ListFile(folder, "주일"));
-            // (kept in memory: the folder changes at once, not after the write of a settings file)
-            var settings = new SettingsService(new SettingsServiceOptions(Path.Combine(folder.Root, "none.json"), folder.Root) { Persist = false });
-            settings.Set(AxicultusSettingKeys.WorkingFolder, Path.Combine(folder.Root, "Work"));
-            var store = new WorshipListStore(Path.Combine(folder.Root, "Own"), settings);
-            await store.LoadSessionAsync("주일");
+        using var folder = TempSettingsFolder.Create();
+        SaveSmallList(folder, "29=-1>", new ServiceListEntry("D12", "x", "", ""));
+        var (other, otherList) = OtherFolderWithTheSameName(folder);
+        string before = File.ReadAllText(otherList), mine = File.ReadAllText(ListFile(folder, "주일"));
+        var store = new WorshipListStore(Path.Combine(folder.Root, "Own"), FolderChangesUnderTheWorker.Create(Path.Combine(folder.Root, "Work"), other));
 
-            var save = store.SaveSessionAsync("주일", [new LiveQueueItem("t", "new row", LiveItemKinds.Song)], "29=-9>", "");
-            settings.Set(AxicultusSettingKeys.WorkingFolder, other);
-            await save;
+        await store.SaveSessionAsync("주일", [new LiveQueueItem("t", "new row", LiveItemKinds.Song)], "29=-9>", "");
 
-            if (File.ReadAllText(otherList) != before) wrong++;
-            if (File.ReadAllText(ListFile(folder, "주일")) == mine) lost++;
-        }
-        (wrong, lost).Should().Be((0, 0));
+        File.ReadAllText(otherList).Should().Be(before);
+        File.ReadAllText(ListFile(folder, "주일")).Should().NotBe(mine);
     }
 
     [Fact]
@@ -87,17 +119,11 @@ public partial class MainViewModelTests
         string own = Path.Combine(folder.Root, "Work"), other = Path.Combine(folder.Root, "Other");
         Directory.CreateDirectory(own);
         Directory.CreateDirectory(other);
-        var settings = new SettingsService(new SettingsServiceOptions(Path.Combine(folder.Root, "none.json"), folder.Root) { Persist = false });
-        var wrong = 0;
-        for (int i = 0; i < 200; i++)
-        {
-            settings.Set(AxicultusSettingKeys.WorkingFolder, own);
-            var save = new PraiseBookStore(Path.Combine(folder.Root, "Own"), settings).SaveAsync("book" + i, []);
-            settings.Set(AxicultusSettingKeys.WorkingFolder, other);
-            await save;
-            if (!Directory.GetFiles(own, $"book{i}.json", SearchOption.AllDirectories).Any()) wrong++;
-        }
-        wrong.Should().Be(0);
+
+        await new PraiseBookStore(Path.Combine(folder.Root, "Own"), FolderChangesUnderTheWorker.Create(own, other)).SaveAsync("book", []);
+
+        Directory.GetFiles(own, "book.json", SearchOption.AllDirectories).Should().ContainSingle();
+        Directory.GetFiles(other, "book.json", SearchOption.AllDirectories).Should().BeEmpty();
     }
 
     // A name that is none is an answer of the save, as before, and no error where it is called.
@@ -129,6 +155,25 @@ public partial class MainViewModelTests
         app.CurrentSessionNotes.Should().StartWith(unnamed).And.EndWith("typed now");
         app.HasPendingWorshipListSave.Should().BeFalse("there is no list to save into");
         app.StatusText.Should().Contain(Axicultus.Wpf.Localization.UiText.Get("MainViewModel", "NotesKeptUnnamed"));
+    }
+
+    [Fact]
+    public async Task NotesTypedJustBeforeTheWorkingFolderChanges_ThatCannotBeKept_AreInTheStatusLine()
+    {
+        using var folder = TempSettingsFolder.Create();
+        SaveSmallList(folder, "", new ServiceListEntry("D12", "x", "", ""));
+        var (other, _) = OtherFolderWithTheSameName(folder);
+        using var app = ListApp(folder, out var settings, out _);
+        app.SessionNotesEditor.SetNotes("", "old unnamed notes").Should().BeTrue();
+        var notes = (string)typeof(WorshipSessionNotesService).GetField("_directory", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(app.SessionNotes)!;
+        using var held = new FileStream(Directory.GetFiles(notes).Should().ContainSingle().Subject, FileMode.Open, FileAccess.Read, FileShare.Read);
+        (await app.LoadInitialSelectedWorshipListIfQueueEmptyAsync()).Should().BeTrue();
+        app.SessionNotesEditor.SetNotes("", "typed now").Should().BeTrue();
+
+        settings.Set(AxicultusSettingKeys.WorkingFolder, other).Succeeded.Should().BeTrue();
+
+        app.StatusText.Should().Contain("typed now");
+        app.CurrentSessionNotes.Should().Be("old unnamed notes");
     }
 
     [Fact]
