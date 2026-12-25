@@ -48,17 +48,23 @@ State (2026-12-25): 3.1-3.5 done, not installed. The picture branch and the a120
 
 State (2026-12-25): 5a.1-5a.7 done, not installed. Measured with made-up decks: an edit of 300 MB takes about 5 s and 0.4 GB (before 4 s and 2.4 GB), of 1.5 GB about 21 s and 1.6 GB. PowerPoint drew a 300 MB deck in 3 to 7 s and fitted a box again in 7 to 10 s. Not tried: a real deck, and PowerPoint with a deck over 300 MB.
 
+Tests that open a file of the church carry `[Trait("Category", "RealChurchFiles")]`; they and the slow ones are left out with `--filter "Category!=RealChurchFiles&Category!=Slow"` (said in `TestSupport.cs`).
+
 ## WP4 new design for special services
 - [x] 4.1 `design_draft` (draft folder, before/after pictures, report of what may be lost) and `design_apply` (old deck kept beside, backup, refused when the deck changed).
 - [x] 4.2 Recipe key `redesignFiles`; a file name with `설교` is always refused; equal words before and after.
 - [x] 4.3 Recipe text for special services: one sample slide first, then every deck, then approval.
-- [ ] 4.4 Adversarial review of WP4, then one review of the whole change.
+- [ ] 4.4 Adversarial review of WP4 (two rounds, both fixed), then one review of the whole change (fixed). Open: a look at the fixes of the second round.
+- [x] 4.5 Second review: blocks of `mc:AlternateContent`, `mc:Ignorable` and unknown elements stay as the deck has them; one reading of fields for boxes, SmartArts and charts; rings of parts and endless nesting refused in words; more ways of not being seen told.
 
-State (2026-12-25, branch `feat/a122-mcp-redesign`): 4.1-4.3 written, not reviewed, not installed.
+State (2026-12-25, branch `feat/a122-mcp-redesign`): 4.1-4.5 written, not installed.
+- The rule for blocks is an allow-list: what PowerPoint works out before it shows a word is not judged but kept. A transition of newer PowerPoint and a zoom are such blocks, so a new design cannot change or remove them; an equal block may stand anywhere in its part. Whether "removed whole, its words told" is needed is not decided.
+- PowerPoint adds `a16:colId` to a table the first time it saves a deck another program made. The server's reader does not know that element, so a draft saved by PowerPoint of such a deck is refused; a draft written from a deck PowerPoint has saved is not.
+- Sermon names known not to be recognised: `sermon`, single letters, a letter right before or after a spaced `설 교`. They need the operator's own entry in `redesignFiles`.
 - The agent makes the redesigned pptx outside the server; `design_draft` compares, draws and keeps it in the job's backup folder, `design_apply` puts the last draft of that deck in its place. The first plan (operations for places, fonts and colours in the server) is not built.
 - Changed or missing sound and video are reported, not refused as the first plan said.
 - `redesignFiles` is empty in `04.성탄예배.json` and absent in `04.송구영신.json`: full paths are the PC's own. Which decks get a new design is still the operator's to say; the recipe lists four candidates.
-- The first code was written before its tests. The first review (2026-12-25) found words the audience reads that could change unseen, and guards no test held; its fixes were written against failing tests (92 red on f6f96a9b). A second review is open (4.4).
+- The first code was written before its tests. The first review (2026-12-25) found words the audience reads that could change unseen, and guards no test held; its fixes were written against failing tests (92 red on f6f96a9b). The second review (2026-12-25) found six more forms of the same fault; its fixes were written against failing tests too (101 red, and two that ended the test host).
 - `Install.ps1` and `Test-Installer.ps1` were changed for the new key; the installer test was not run.
 
 ## Closing
