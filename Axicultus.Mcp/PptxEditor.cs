@@ -141,6 +141,8 @@ public static partial class PptxEditor
         if (shrink.Count > 0)
         {
             fits = Refit(path, edited, shrink, refit, limits ?? new());
+            // Both writes hold about the deck's size; the first is freed before the second (300 MB: a peak of 690 MB without it).
+            if (new FileInfo(edited).Length > (limits ?? new()).Large) GC.Collect();
             WriteFits(edited, fits);
         }
         PptxDocument readBack;
