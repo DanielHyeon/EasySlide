@@ -19,12 +19,12 @@ public sealed record DesignDifferences(IReadOnlyList<IReadOnlyList<string>> Slid
 
 /// <summary>
 /// A redesigned deck against the deck it was made from (a122 WP4), without PowerPoint; neither is ever whole in memory. Refused: another number
-/// or order of slides, a word or field that differs or changes its visibility class, other content of a chart, a file PowerPoint may have to repair,
+/// or order of slides, a word or field that differs or changes its visibility class, other content of a chart or SmartArt, a file PowerPoint may have to repair,
 /// a font this PC does not have. Everything else that is gone or new is told, and so is what can cover or replace words in the picture: that is never
 /// proven here. The drawn before and after pictures are the proof of what the audience sees, and the operator approves them.
 ///
 /// The visibility class of words: whether the element that holds them or any round it is hidden, and the wrappers round it in order: the forms of an
-/// mc:AlternateContent (by the namespaces they ask for), elements this server does not know or a program may skip, extensions. Found by going up
+/// mc:AlternateContent (by the namespaces they ask for), elements this server does not know or a program may skip, extensions, a merge that covers a table's cell. Found by going up
 /// from the words, never by a name.
 ///
 /// Words: for each slide, and for its notes, the text boxes in the order the file draws them (shapes, shapes in groups, table
@@ -32,15 +32,15 @@ public sealed record DesignDifferences(IReadOnlyList<IReadOnlyList<string>> Slid
 /// a line break and a new paragraph each as one character, and which characters are a field (slide number, date) of which kind;
 /// runs may be split otherwise. A box without a character or field does not count, so panels and empty placeholders may come and
 /// go. Compared as written, code unit by code unit. Words in an extension list may change their place only. The layout's and master's words stay too, except their
-/// placeholders', which no slide shows. A number of a numbered paragraph starts where it did, and so does the deck's slide number. No words
-/// here, but told: bullets.
+/// placeholders', which no slide shows. A number of a numbered paragraph starts where it did, and so does the deck's slide number. A bullet that
+/// is a letter or a digit is a word too; another bullet is told.
 ///
 /// PowerPoint works out mc:AlternateContent and mc:Ignorable before it shows a word, by what it knows, which the names of the elements
 /// do not tell. So these are not judged but kept: in every part whose words count the draft has the deck's blocks, each as often and at its place, marks
 /// no other namespace as one to skip, and has the elements this server does not know that the deck has, no other and no less.
 ///
 /// Not to be decided from the file: words inside a picture, letters in the colour of what is behind them, text that runs out of
-/// its box. The answer says so, and the pictures show it.
+/// its box, letters pressed together, a thick outline over words. Of a chart or SmartArt the answer says only that its look changed. The answer says so, and the pictures show it.
 /// </summary>
 public static partial class DesignDraft
 {
