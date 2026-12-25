@@ -153,7 +153,7 @@ public sealed class OutputTransitionTests : IDisposable
     // ---- the output window's picture ----
 
     // Red and blue slides that fill a green screen: green in a picture is the background.
-    private sealed class Screen : IDisposable
+    internal sealed class Screen : IDisposable
     {
         public static readonly ImageSource Red = Fill(Colors.Red), Blue = Fill(Colors.Blue), White = Fill(Colors.White);
         private readonly OutputWindow _window = new();
