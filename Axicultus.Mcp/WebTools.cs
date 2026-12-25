@@ -31,11 +31,17 @@ public sealed record LibraryAddResult(string Path, string Job, string Sha256, st
 /// ended in mid-copy left in that folder; else null.</summary>
 public sealed record ServiceFileAddResult(string Path, string Job, long Size, string Sha256, string Source, string? Note = null);
 
+/// <summary>One picture of picture_deck_create: the file, and the caption and the alternative text when there are any.</summary>
+public sealed record DeckPicture(string Picture, string? Caption = null, string? AltText = null);
+
+/// <summary>PictureChanges: what each slide holds, in words.</summary>
+public sealed record PictureDeckResult(string Path, string Job, long Size, string Sha256, int SlideCount, IReadOnlyList<string> PictureChanges, string? Note = null);
+
 /// <summary>
 /// Setlist songs from the web (design.md "없는 콘티 곡을 인터넷에서 받기"): download_fetch keeps a checked .pptx in the
 /// quarantine (Admin\Mcp\downloads\&lt;id&gt;), pptx_pictures shows a deck's pictures without PowerPoint, library_add copies
 /// an approved download or drawn score into the song folder as a new file. service_file_add (a122) copies one file into a
-/// list's service folder.
+/// list's service folder, picture_deck_create makes a new deck of pictures there.
 /// </summary>
 [McpServerToolType]
 public sealed class WebTools(DataRoot root, JobStore jobs)
@@ -274,7 +280,7 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
             return new LibraryAddResult(target, jobId, sha, source, check, record);
         }, "was not added");
 
-    /// <summary>Set by tests: runs right after library_add or service_file_add wrote the new file, to make a later step fail.</summary>
+    /// <summary>Set by tests: runs right after library_add, service_file_add or picture_deck_create wrote the new file, to make a later step fail.</summary>
     internal Action<string>? AfterAddedFileWritten { get; init; }
 
     /// <summary>Set by tests: runs after each block service_file_add copied, and once when its temp file is closed and not read back yet.</summary>
@@ -439,53 +445,92 @@ public sealed class WebTools(DataRoot root, JobStore jobs)
             var (from, note, checkedSha) = ServiceSource(source);
             if (!Path.GetExtension(file).Equals(Path.GetExtension(source), StringComparison.OrdinalIgnoreCase))
                 throw new McpException($"'{target}' must end in {Path.GetExtension(source)} as its source does. Nothing was added.");
-            jobs.HoldFile(file);
-            if (Path.Exists(file))
-                throw new McpException($"'{file}' already exists; a file in the service folder is never overwritten. Ask the operator whether to use the " +
-                                       "file that is there, or choose another name. Nothing was added.");
-            if (jobs.OnAir() && new FileInfo(from).Length > DataRoot.InflateLimit)
-                throw new McpException($"A show is on air, and a copy of a file over {DataRoot.InflateLimit / (1024 * 1024)} MB may disturb it (the disk). Copy it after the service. Nothing was added.");
-            // The margin: the apps, the job's backups and PowerPoint's temporary files write on the same drives.
-            const long mb = 1024 * 1024, margin = 500 * mb;
-            long needed = new FileInfo(from).Length + margin, free = FreeSpace(file);
-            if (free < needed)
-                throw new McpException($"The drive of {folder} has {free / mb} MB free, and this copy needs {(needed + mb - 1) / mb} MB (the file and " +
-                                       $"{margin / mb} MB to spare). The operator has to make room first. Nothing was added.");
-            var left = JobStore.LeftOver(Path.GetDirectoryName(file)!);
-            string jobId = jobs.UseJob(job);
-            jobs.CheckJob(jobId);
-            long size = 0;
-            string? sha = null;
-            var made = new List<string>(); // the folders this call makes, the deepest first
-            for (string at = Path.GetDirectoryName(file)!; !Directory.Exists(at); at = Path.GetDirectoryName(at)!) made.Add(at);
-            bool written = false;
+            return AddNew(list, folder, file, target, note, new FileInfo(from).Length, job, () => JobStore.CopyNew(from, file, checkedSha, DuringCopy));
+        }, "was not added");
+
+    [McpServerTool(Name = "picture_deck_create", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
+    [Description("Makes a NEW 16:9 .pptx of pictures, one slide each in the order given, in the service folder of a list, by the rules of service_file_add " +
+                 "(serviceFolder, the folder of this year or next year, an existing name refused, the same job may then change the file for 30 days). Neither app has a picture row: this is how a picture " +
+                 "goes into a list, as a {\"kind\": \"powerpoint\"} row of service_list_save with the path of the answer. Each picture stands whole on a black slide with a margin, with its own proportions, and at most " +
+                 "two lines of caption under it. The pictures are the files the operator named (JPEG or PNG on this PC), never ones searched for; a caption only when the operator or the manuscript gives one. As in pptx_edit a photo is " +
+                 "turned upright, one longer than 3840 pixels made smaller, its EXIF left out; a damaged or half-downloaded picture, another format and a caption over two lines are refused, and then nothing is made. " +
+                 "Show the operator the pictures, captions and target first; operatorApproved must be true. PowerPoint is not needed; look at the result with pptx_render. " +
+                 "Leave job out on the first change of a service preparation; pass the id of the answer to every later change of the same preparation.")]
+    public PictureDeckResult PictureDeckCreate(
+        [Description("The list name, e.g. 04.성탄예배.")] string list,
+        [Description("The pictures in order: {\"picture\": full path, \"caption\"?, \"altText\"?}.")] DeckPicture[] pictures,
+        [Description("The new .pptx's path in the list's service folder (e.g. \"2027\\성탄 사진.pptx\"), or its full path inside that folder.")] string target,
+        [Description("True only when the operator approved making this file of these pictures at this place.")] bool operatorApproved,
+        [Description("The job id of this preparation, or leave out to start one.")] string? job = null) =>
+        jobs.Run("picture_deck_create", job, target, () =>
+        {
+            if (!operatorApproved)
+                throw new McpException("The operator has to approve this deck first: show the pictures, their captions and the target and call again with " +
+                                       "operatorApproved true only after they said yes. Nothing was added.");
+            if (pictures is null or { Length: 0 }) throw new McpException("No pictures given. Nothing was added.");
+            string folder = jobs.ServiceFolder(list);
+            string file = ServiceTarget(folder, target);
+            if (!Path.GetExtension(file).Equals(".pptx", StringComparison.OrdinalIgnoreCase)) throw new McpException($"'{target}' must end in .pptx. Nothing was added.");
+            var (bytes, readBack, changes) = PictureDeck.Make(file, pictures, ScoreDeck.ScoresFolder(root));
+            var added = AddNew(list, folder, file, target, "picture_deck_create: " + string.Join("; ", pictures.Select(p => p.Picture)), bytes.LongLength, job, () =>
+            {
+                JobStore.Replace(file, bytes, createNew: true);
+                return (bytes.LongLength, JobStore.Sha(bytes));
+            });
+            return new PictureDeckResult(added.Path, added.Job, added.Size, added.Sha256, readBack.Slides.Count, changes, added.Note);
+        }, "was not made");
+
+    // The rules of a new file in a service folder, whatever makes it: its name is free, the drive has room, and when a step
+    // fails only what this call made goes again. length: what write is going to write; source: what the job records.
+    private ServiceFileAddResult AddNew(string list, string folder, string file, string target, string source, long length, string? job, Func<(long Size, string Sha)> write)
+    {
+        jobs.HoldFile(file);
+        if (Path.Exists(file))
+            throw new McpException($"'{file}' already exists; a file in the service folder is never overwritten. Ask the operator whether to use the " +
+                                   "file that is there, or choose another name. Nothing was added.");
+        if (jobs.OnAir() && length > DataRoot.InflateLimit)
+            throw new McpException($"A show is on air, and a copy of a file over {DataRoot.InflateLimit / (1024 * 1024)} MB may disturb it (the disk). Copy it after the service. Nothing was added.");
+        // The margin: the apps, the job's backups and PowerPoint's temporary files write on the same drives.
+        const long mb = 1024 * 1024, margin = 500 * mb;
+        long needed = length + margin, free = FreeSpace(file);
+        if (free < needed)
+            throw new McpException($"The drive of {folder} has {free / mb} MB free, and this copy needs {(needed + mb - 1) / mb} MB (the file and " +
+                                   $"{margin / mb} MB to spare). The operator has to make room first. Nothing was added.");
+        var left = JobStore.LeftOver(Path.GetDirectoryName(file)!);
+        string jobId = jobs.UseJob(job);
+        jobs.CheckJob(jobId);
+        long size = 0;
+        string? sha = null;
+        var made = new List<string>(); // the folders this call makes, the deepest first
+        for (string at = Path.GetDirectoryName(file)!; !Directory.Exists(at); at = Path.GetDirectoryName(at)!) made.Add(at);
+        bool written = false;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            (size, sha) = write();
+            written = true;
+            AfterAddedFileWritten?.Invoke(file);
+            jobs.RecordAdded(jobId, file, sha, source, list);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                (size, sha) = JobStore.CopyNew(from, file, checkedSha, DuringCopy);
-                written = true;
-                AfterAddedFileWritten?.Invoke(file);
-                jobs.RecordAdded(jobId, file, sha, note, list);
+                // Only what this call made goes again: its file while it still has the copied bytes, its folders while empty.
+                if (written && File.Exists(file) && JobStore.ShaOf(file) == sha) File.Delete(file);
+                foreach (string empty in made.Where(Directory.Exists)) Directory.Delete(empty);
             }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                try
-                {
-                    // Only what this call made goes again: its file while it still has the copied bytes, its folders while empty.
-                    if (written && File.Exists(file) && JobStore.ShaOf(file) == sha) File.Delete(file);
-                    foreach (string empty in made.Where(Directory.Exists)) Directory.Delete(empty);
-                }
-                catch (Exception failed) when (failed is IOException or UnauthorizedAccessException) { }
-                if (written && File.Exists(file))
-                    throw new McpException($"'{target}' IS in the service folder now ({file}) and could not be removed again, but the job does not list it: " +
-                                           $"{ex.Message} Tell the operator: remove it by hand, or keep it.");
-                throw;
-            }
-            string? large = size > DataRoot.InflateLimit && Path.GetExtension(file).Equals(".pptx", StringComparison.OrdinalIgnoreCase)
-                ? "This deck is over 64 MB: pptx_read and pptx_edit take it, with more memory and time the larger it is; pptx_render and pptx_pictures refuse it." : null;
-            string? halves = left.Count == 0 ? null : $"Left over from a copy or an edit that was cut off: {string.Join(", ", left)}. No tool uses or deletes them; the operator may delete them.";
-            return new ServiceFileAddResult(file, jobId, size, sha, note, string.Join(" ", new[] { large, halves }.OfType<string>()) is { Length: > 0 } both ? both : null);
-        }, "was not added");
+            catch (Exception failed) when (failed is IOException or UnauthorizedAccessException) { }
+            if (written && File.Exists(file))
+                throw new McpException($"'{target}' IS in the service folder now ({file}) and could not be removed again, but the job does not list it: " +
+                                       $"{ex.Message} Tell the operator: remove it by hand, or keep it.");
+            throw;
+        }
+        string? large = size > DataRoot.InflateLimit && Path.GetExtension(file).Equals(".pptx", StringComparison.OrdinalIgnoreCase)
+            ? "This deck is over 64 MB: pptx_read and pptx_edit take it, with more memory and time the larger it is; pptx_render and pptx_pictures refuse it." : null;
+        string? halves = left.Count == 0 ? null : $"Left over from a copy or an edit that was cut off: {string.Join(", ", left)}. No tool uses or deletes them; the operator may delete them.";
+        return new ServiceFileAddResult(file, jobId, size, sha, source, string.Join(" ", new[] { large, halves }.OfType<string>()) is { Length: > 0 } both ? both : null);
+    }
 
     // The full path of the new file: written plainly (no "..", nothing Windows would read as another name), in the folder and
     // not through a link.

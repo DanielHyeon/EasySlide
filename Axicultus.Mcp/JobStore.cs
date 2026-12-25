@@ -178,7 +178,7 @@ public sealed class JobStore
                                    "Try again after the show has ended.");
     }
 
-    /// <summary>The full path of a file a recipe lets the tools change, or one service_file_add put into its list's service
+    /// <summary>The full path of a file a recipe lets the tools change, or one service_file_add or picture_deck_create put into its list's service
     /// folder in the same <paramref name="job"/> not 30 days ago yet (the user's decisions, 2026-12-25). Refused: a path that is not a full local
     /// path, the server's own folder (Admin\Mcp), the hymn and song library folders, and anything else.</summary>
     public string Editable(string path, string? job = null)
@@ -203,7 +203,7 @@ public sealed class JobStore
         }
         if (AddedInJob(full, job, out string? why)) return HoldFile(full);
         why ??= AdderOf(full) is not var (added, adder) ? null
-            : Expired(added, adder) ?? $" service_file_add put it there in job {adder}: if this is the same preparation, call again with that job id.";
+            : Expired(added, adder) ?? $" picture_deck_create or service_file_add put it there in job {adder}: if this is the same preparation, call again with that job id.";
         throw new McpException($"'{path}' is not in the editableFiles of any recipe ({root.RecipesFolder}\\*.json), so it is not changed." + why +
                                " To change it, the operator approves the file in the list's recipe (editableFiles), or service_file_add copies it into the service " +
                                "folder and the copy is edited with the job id of that answer." +

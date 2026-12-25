@@ -1081,25 +1081,45 @@ public class PptxPicturePowerPointTests
             Assert.DoesNotContain("none visible", message); // a window waits for an answer there
         }
 
-        static PowerPointJobResult Ask(byte[] bytes)
+    }
+
+    // Task 3.3: a deck made without PowerPoint opens in it without a question and shows the pictures and the caption.
+    [PowerPointFact]
+    public void PowerPointAsksNothingAboutAMadePictureDeckAndShowsIt()
+    {
+        using var root = new WriteRoot();
+        string service = Directory.CreateDirectory(Path.Combine(root.Path, "예배", "성탄예배")).FullName;
+        root.Folder.File(@"Admin\Mcp\recipes\04.성탄예배.json", JsonSerializer.Serialize(new { serviceFolder = service }));
+        string photo = TestPictures.Write(root.Folder.File("phone.jpg"), 400, 200, orientation: 6), png = TestPictures.Write(root.Folder.File("wide.png"), 1600, 900, jpeg: false);
+        var made = new WebTools(root.Root, root.Jobs).PictureDeckCreate("04.성탄예배", [new(png, "성탄의 밤"), new(photo)], $@"{DateTime.Now.Year}\사진.pptx", true);
+        var drawn = new Dictionary<int, byte[]>();
+        Assert.Equal(2, Ask(File.ReadAllBytes(made.Path), drawn).SlideCount);
+        var (first, second) = (TestPictures.Read(drawn[1]).At, TestPictures.Read(drawn[2]).At);
+        Assert.Equal(("red", "blue", "other"), (first(0.3, 0.4), first(0.7, 0.4), first(0.01, 0.4)));
+        Assert.Equal(("red", "blue", "other"), (second(0.5, 0.2), second(0.5, 0.8), second(0.1, 0.5))); // upright
+        if (Environment.GetEnvironmentVariable("AXICULTUS_KEEP_RENDER") is { Length: > 0 } keep)
+            foreach (var (slide, picture) in drawn) File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(keep).FullName, $"deck-{slide}.png"), picture);
+    }
+
+    private static PowerPointJobResult Ask(byte[] bytes, Dictionary<int, byte[]>? drawn = null)
+    {
+        string mark = PowerPointHelperReviewTests.NewMark();
+        var host = new PowerPointHost(() => false, limit: TimeSpan.FromSeconds(25), privateDesktop: () => true, onAirMark: mark);
+        string folder = Path.Combine(RenderTools.RenderRoot, "render-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(folder);
+        try
         {
-            string mark = PowerPointHelperReviewTests.NewMark();
-            var host = new PowerPointHost(() => false, limit: TimeSpan.FromSeconds(25), privateDesktop: () => true, onAirMark: mark);
-            string folder = Path.Combine(RenderTools.RenderRoot, "render-" + Guid.NewGuid().ToString("N")[..8]);
-            Directory.CreateDirectory(folder);
-            try
-            {
-                string copy = Path.Combine(folder, "deck.pptx");
-                File.WriteAllBytes(copy, bytes);
-                var done = host.OnDesktop(JsonSerializer.Serialize(new PowerPointJob("render", copy, Folder: folder, OnAirMark: mark, Ask: true), PowerPointHost.Lines), out string? fallback);
-                Assert.Null(fallback);
-                return done!;
-            }
-            finally
-            {
-                Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)), "PowerPoint did not end");
-                Directory.Delete(folder, recursive: true);
-            }
+            string copy = Path.Combine(folder, "deck.pptx");
+            File.WriteAllBytes(copy, bytes);
+            var done = host.OnDesktop(JsonSerializer.Serialize(new PowerPointJob("render", copy, Folder: folder, OnAirMark: mark, Ask: true), PowerPointHost.Lines), out string? fallback);
+            Assert.Null(fallback);
+            foreach (int slide in done!.Drawn ?? []) drawn?.Add(slide, File.ReadAllBytes(Path.Combine(folder, $"slide-{slide:000}.png")));
+            return done;
+        }
+        finally
+        {
+            Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)), "PowerPoint did not end");
+            Directory.Delete(folder, recursive: true);
         }
     }
 }

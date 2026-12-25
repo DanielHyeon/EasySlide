@@ -134,7 +134,7 @@ JSON 파일에서는 경로의 `\`를 `\\`로 적어야 합니다. `bibleVersion
 - 이미 있던 줄을 새 파일로 바꾸면 옛 줄의 음량, 반복, 소리 끄기는 이어지지 않습니다. Claude가 옛 값을 보이고 그대로 둘지 묻습니다.
 - 시작 위치는 정할 수 없습니다.
 - 앱이 재생하는 확장자만 됩니다. 확장자 목록은 작업 폴더의 `Admin\Database\VideoExtensions.txt`와 `AudioExtensions.txt`입니다.
-- 사진은 넣을 수 없습니다. 사진은 한 장짜리 PowerPoint 파일로 만들어 넣으세요.
+- 사진은 영상 줄로 넣을 수 없습니다. "이 사진을 예배 순서에 넣어 줘"라고 하면 Claude가 사진 PPT를 만들어 넣습니다(3-7 참고).
 - 크기가 0인 파일은 거절합니다. 복사나 내려받기가 끊긴 파일이니 다시 받으세요.
 - 저장한 뒤에는 앱에서 예배 순서를 다시 열고 한 번 재생해 보세요.
 
@@ -164,6 +164,18 @@ Claude가 지난해의 PPT나 받은 자료를 그 예배의 폴더에 복사할
 - 해 폴더에 직접 넣은 파일(예: 받은 설교 PPT)은 전부터 있던 파일입니다. Claude에게 같은 폴더에 새 이름으로 복사해 그 사본을 고치라고 하거나, 그 경로를 `editableFiles`에 적으세요.
 - 작업을 되돌려도 넣은 파일은 지워지지 않습니다. 필요 없으면 직접 지우세요.
 - 넣은 파일을 직접 고치거나 바꿔 넣었으면 되돌리기는 그 파일을 건너뜁니다. 넣은 지 30일이 지난 파일도 건너뜁니다. 그 파일을 고친 다른 작업을 되돌릴 때도 같습니다. 답에 그 파일의 이름과 이유가 나옵니다. 그 파일도 되돌리려면 `editableFiles`에 적고 다시 되돌리세요.
+
+### 3-7. 예배 순서에 사진 넣기
+
+두 앱의 예배 순서에는 사진 줄이 없습니다. 그래서 사진은 한 장에 하나씩 넣은 새 PPT로 만들고, 그 PPT를 예배 순서에 넣습니다. 도구의 이름은 `picture_deck_create`입니다.
+
+1. 3-6의 1번처럼 `serviceFolder`를 먼저 정합니다.
+2. 사진 파일의 전체 경로를 보일 차례대로 말해 주세요. Claude는 사진을 인터넷에서 찾거나 폴더에서 고르지 않습니다. 설명을 넣으려면 설명도 말해 주세요.
+3. Claude가 사진, 설명, 새 파일의 경로를 보이면 확인하고 승인하세요.
+
+- 새 파일은 3-6의 규칙을 따릅니다. 올해나 내년의 폴더에만 만들고, 있는 파일은 덮어쓰지 않습니다. 같은 준비에서는 30일 동안 고칠 수 있습니다. 작업을 되돌려도 지워지지 않습니다.
+- 화면은 16:9이고 배경은 검은색입니다. 사진은 자르거나 늘이지 않고, 둘레에 여백을 둡니다. 설명은 사진 아래에 두 줄까지 들어갑니다.
+- 사진 하나라도 거절되면 파일을 만들지 않습니다. 사진의 규칙은 8에 있습니다.
 
 ## 4. Claude Code에 연결하기
 
@@ -274,21 +286,25 @@ Claude에게 이렇게 물어보세요. 둘 다 파일을 고치지 않습니다
 
 Claude Code는 도구를 처음 부를 때 허용할지 묻습니다. 읽는 도구는 항상 허용해도 됩니다. 쓰는 도구는 항상 허용하지 말고, 부를 때마다 확인하는 것이 좋습니다.
 
-`library_add`와 `service_file_add`는 운영자가 승인했다는 표시(`operatorApproved`)가 없으면 거절합니다. `text_write`, `pptx_edit`, `service_list_save`, `backup_restore`에는 그 표시가 없습니다. 이 도구들은 승인을 받았는지 스스로 확인하지 못합니다. Claude는 대응표에 따라 전후 비교표를 보이고 승인을 받은 뒤에 이 도구들을 부릅니다. 서버는 대응표의 `.json`이 허락한 목록과 파일, 이번 준비에서 새로 넣은 파일만 고칩니다.
+`library_add`, `service_file_add`, `picture_deck_create`는 운영자가 승인했다는 표시(`operatorApproved`)가 없으면 거절합니다. `text_write`, `pptx_edit`, `service_list_save`, `backup_restore`에는 그 표시가 없습니다. 이 도구들은 승인을 받았는지 스스로 확인하지 못합니다. Claude는 대응표에 따라 전후 비교표를 보이고 승인을 받은 뒤에 이 도구들을 부릅니다. 서버는 대응표의 `.json`이 허락한 목록과 파일, 이번 준비에서 새로 넣은 파일만 고칩니다.
 
 | 구분 | 도구 |
 | --- | --- |
 | 읽는 도구 | `service_lists`, `service_list_get`, `recipe_get`, `library_find`, `bible_lookup`, `hwp_read`, `text_read`, `pptx_read`, `pptx_render`, `pptx_pictures`, `score_read`, `score_deck_get`, `backups` |
-| 쓰는 도구 | `service_list_save`, `text_write`, `pptx_edit`, `score_transcribe`, `score_compare`, `score_deck_create`, `library_add`, `service_file_add`, `download_fetch`, `backup_restore` |
+| 쓰는 도구 | `service_list_save`, `text_write`, `pptx_edit`, `score_transcribe`, `score_compare`, `score_deck_create`, `library_add`, `service_file_add`, `picture_deck_create`, `download_fetch`, `backup_restore` |
 
 `score_transcribe`는 악보 그림을 읽어 새 악보 파일을 `Admin\Mcp\scores\read`에 씁니다. `score_compare`는 비교한 결과를 `Admin\Mcp\scores`에 적기만 합니다. `download_fetch`는 인터넷에서 파일을 받습니다.
 
-`pptx_edit`는 발표 파일에 사진을 넣고(`insert_picture`), 바꾸고(`replace_picture`), 옮기고(`move_picture`), 지우고(`remove_picture`), 사진 슬라이드를 만듭니다(`picture_slide`). 사진은 이 규칙을 따릅니다.
+`pptx_edit`는 발표 파일에 사진을 넣고(`insert_picture`), 바꾸고(`replace_picture`), 옮기고(`move_picture`), 지우고(`remove_picture`), 사진 슬라이드를 만듭니다(`picture_slide`). `picture_deck_create`는 사진만 있는 새 발표 파일을 만듭니다. 사진은 이 규칙을 따릅니다.
 
-- JPEG와 PNG 파일만 받습니다. 받다가 끊긴 파일이나 깨진 파일은 거절합니다.
+- JPEG와 PNG 파일만 받습니다. 받다가 끊긴 파일이나 깨진 파일은 거절합니다. 다시 받거나 다른 사본을 주세요. 아이폰의 HEIC 사진은 JPEG로 저장해 주세요.
+- 64MB가 넘는 사진이나, 넣으면 발표 파일이 64MB를 넘는 사진은 거절합니다. 크기를 줄여 주세요. 긴 쪽이 3840화소를 넘는 사진은 서버가 줄여서 넣습니다.
+- 설명은 사진 아래에 두 줄까지입니다. 더 길면 거절합니다.
+- 거절하면 발표 파일은 그대로입니다. 같은 부탁의 다른 편집도 저장하지 않습니다.
 - 사진에 함께 적힌 정보(EXIF: 찍은 곳의 GPS 위치, 소유자, 기기, 시각, 작은 미리보기 그림)는 발표 파일에 넣지 않습니다. 사진의 방향은 먼저 바로잡으므로 보이는 모습은 같습니다. 원래 사진 파일은 바뀌지 않습니다.
 - `replace_picture`는 예전 사진의 자르기를 버립니다. 묶음(그룹) 안의 사진, 도형을 채운 그림, 배경 그림은 바꾸지 않습니다.
 - `picture_slide`는 그 파일의 빈 레이아웃을 씁니다. 빈 레이아웃이 없으면 레이아웃 이름을 알리고 거절합니다.
+- 설교 원고의 `사진)` 칸은 사진 슬라이드가 됩니다. 사진 파일을 그날의 자료 폴더에 넣고, 칸마다 어느 파일인지 말해 주세요.
 
 주보에는 교인의 이름이 들어 있습니다. 도구가 읽은 내용은 Claude와의 대화로 들어가므로, 주보는 대응표에 정한 표만 읽게 하세요.
 

@@ -13,7 +13,7 @@ public sealed record RestoreResult(string Job, IReadOnlyList<string> Restored, s
 
 /// <summary>
 /// The writing tools (package 2). Each refuses while a show is on air and changes only a list with a recipe, a file a
-/// recipe's editableFiles names, or one service_file_add made in the same job. Before a file first changes in a job its bytes go into the job's backup; the new bytes
+/// recipe's editableFiles names, or one service_file_add or picture_deck_create made in the same job. Before a file first changes in a job its bytes go into the job's backup; the new bytes
 /// are written to a temp file in the same folder and moved over the file.
 /// </summary>
 [McpServerToolType]
@@ -51,7 +51,7 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
 
     [McpServerTool(Name = "text_write", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
     [Description("Writes the text of an existing .txt file in the file's own encoding, byte order mark and line breaks. Refused: a file " +
-                 "no recipe lists in editableFiles (but one service_file_add made in this same job less than 30 days ago, unchanged by others since, is taken), a hymn or song library file, a file that does not exist yet, a file open in another program, " +
+                 "no recipe lists in editableFiles (but one service_file_add or picture_deck_create made in this same job less than 30 days ago, unchanged by others since, is taken), a hymn or song library file, a file that does not exist yet, a file open in another program, " +
                  "text the file's encoding cannot hold (nothing is replaced by \"?\"), a file another program changed during the edit, and anything while a show is on air. " + JobHelp)]
     public TextWriteResult TextWrite(
         [Description("Full path of the .txt file.")] string path,
@@ -99,7 +99,7 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
                  "a damaged or half-downloaded picture file, a picture in a group, of a sound or video, in a shape's fill or the background, or (remove_picture) used by an animation, a deck over 64 MB with the pictures, a new, " +
                  "deleted or moved slide in a deck with sections or custom shows, one string for a " +
                  "paragraph of mixed formats (the answer lists its runs), text in a box that fits itself to its text (shrink on overflow or " +
-                 "resize shape to fit) while PowerPoint cannot recompute the fit, a file no recipe lists in editableFiles (but one service_file_add made in this same job less than 30 days ago, unchanged by others since, is taken), a library file, an old .ppt, a deck open in PowerPoint (close it there; " +
+                 "resize shape to fit) while PowerPoint cannot recompute the fit, a file no recipe lists in editableFiles (but one service_file_add or picture_deck_create made in this same job less than 30 days ago, unchanged by others since, is taken), a library file, an old .ppt, a deck open in PowerPoint (close it there; " +
                  "it is never closed for you), a deck another program changed during the edit, and anything while a show is on air. The answer is the deck read back, and Options: for each " +
                  "slide and shape the set_text options applied, as written. " + JobHelp)]
     public PptxEditResult PptxEdit(
@@ -133,9 +133,9 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
     [McpServerTool(Name = "backup_restore", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
     [Description("Puts every file of one job back to its bytes before the job. All or nothing: when a backup copy does not match its hash, " +
                  "a file is gone or one is open in another program, nothing changes. The files as they are now go into a new job first " +
-                 "(BackupOfCurrent), so the restore can be undone the same way. A file library_add or service_file_add added is not deleted: " +
+                 "(BackupOfCurrent), so the restore can be undone the same way. A file library_add, service_file_add or picture_deck_create added is not deleted: " +
                  "StillThere lists it while it is there (remove it by hand if it should go). Note names files that somebody changed after the job (BackupOfCurrent keeps that state) or between two of its writes (a copy is kept in the job's folder), and says when this is not known: pass it on. " +
-                 "Skipped, and named with the reason while the other files are restored: a file service_file_add added that this job may not change now (somebody " +
+                 "Skipped, and named with the reason while the other files are restored: a file service_file_add or picture_deck_create added that this job may not change now (somebody " +
                  "changed or replaced it, it is gone, its 30 days are over, the PC's clock is before the day it was added; also when another job edited it) and a file whose path leads to another place through a link; tell the operator. Refused while a show is on air.")]
     public RestoreResult BackupRestore([Description("The job id, as backups() gives it.")] string id) =>
         Run("backup_restore", id, null, () =>

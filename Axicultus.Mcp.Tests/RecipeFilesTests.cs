@@ -26,7 +26,8 @@ public sealed class RecipeFilesTests
     // Writing tools the Sunday recipe need not name, each with its reason.
     private static readonly Dictionary<string, string> NotInSundayRecipe = new()
     {
-        ["service_file_add"] = "The Sunday files stay in one folder; the yearly services copy theirs into a new one."
+        ["service_file_add"] = "The Sunday files stay in one folder; the yearly services copy theirs into a new one.",
+        ["picture_deck_create"] = "The Sunday list has no picture row, and its recipe no service folder."
     };
 
     private static string RepoRecipes()
