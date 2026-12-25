@@ -196,6 +196,8 @@ public enum LyricsTransitionKind
     Spiral = 27,
     WindMill = 28,
     FanUp = 29,
+    // The transition named "None": the picture changes at once (a124).
+    None = 30,
 }
 
 /// <summary>

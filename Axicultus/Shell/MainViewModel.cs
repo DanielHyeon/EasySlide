@@ -10889,7 +10889,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         LyricsAppearanceTemplate.Defaults.ApplyTo(_settings);
 
         // ② 템플릿 밖 출력 모양 키 — "기본값으로 복원"이 전체를 뜻하도록 함께 리셋(인스펙터 같은 패널의 전환·배경·영역표시 등).
+        // The names before the kinds: a stored name wins over a stored kind (a124).
+        _settings.Set(AxicultusSettingKeys.LyricsMonitorItemTransitionName, AxicultusSettingKeys.LyricsMonitorItemTransitionName.DefaultValue);
         _settings.Set(AxicultusSettingKeys.LyricsMonitorTransitionKind, AxicultusSettingKeys.LyricsMonitorTransitionKind.DefaultValue);
+        _settings.Set(AxicultusSettingKeys.LyricsMonitorSlideTransitionName, AxicultusSettingKeys.LyricsMonitorSlideTransitionName.DefaultValue);
+        _settings.Set(AxicultusSettingKeys.LyricsMonitorSlideTransitionKind, AxicultusSettingKeys.LyricsMonitorSlideTransitionKind.DefaultValue);
         _settings.Set(AxicultusSettingKeys.LyricsMonitorTransitionDurationMs, AxicultusSettingKeys.LyricsMonitorTransitionDurationMs.DefaultValue);
         _settings.Set(AxicultusSettingKeys.LyricsMonitorBackgroundMode, AxicultusSettingKeys.LyricsMonitorBackgroundMode.DefaultValue);
         _settings.Set(AxicultusSettingKeys.LyricsMonitorBackgroundImagePath, AxicultusSettingKeys.LyricsMonitorBackgroundImagePath.DefaultValue);
@@ -11090,8 +11094,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // 출력 전환 모션 종류 적용(Fade/Slide 4방향). 저장 후 Active 동기화는 RefreshActiveAppearance 가 담당.
     private void ApplyTransitionKind(LyricsTransitionKind kind)
     {
-        _settings.Set(AxicultusSettingKeys.LyricsMonitorTransitionKind, kind);
         _settings.Set(AxicultusSettingKeys.LyricsMonitorItemTransitionName, LegacyTransitionDisplayName(MapLyricsTransitionToEffect(kind)));
+        _settings.Set(AxicultusSettingKeys.LyricsMonitorTransitionKind, kind);
         ActiveTransitionKind = kind;
         OnPropertyChanged(nameof(DefaultItemTransitionKind));
         OnPropertyChanged(nameof(DefaultItemTransitionKindInput));
@@ -11101,6 +11105,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // 전환 효과 종류 → 한글 라벨(항목 전환 메뉴·슬라이드 전환 콤보 공용).
     private static string TransitionKindLabel(LyricsTransitionKind kind) => kind switch
     {
+        LyricsTransitionKind.None => LegacyTransitionLabel(TransitionEffectKind.None),
         LyricsTransitionKind.Fade => UiText.Get("MainViewModel", "TransitionFade"),
         LyricsTransitionKind.SlideFromLeft => UiText.Get("MainViewModel", "TransitionSlideFromLeft"),
         LyricsTransitionKind.SlideFromRight => UiText.Get("MainViewModel", "TransitionSlideFromRight"),
@@ -11137,6 +11142,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>슬라이드/절 전환 콤보의 (라벨 → 종류) 목록(모든 전환 종류). 항목 전환 메뉴와 동일 라벨을 공유한다.</summary>
     public IReadOnlyList<KeyValuePair<string, LyricsTransitionKind>> TransitionKindOptions { get; } =
         System.Enum.GetValues<LyricsTransitionKind>()
+            .OrderBy(k => k != LyricsTransitionKind.None) // first, as in the main window's lists
             .Select(k => new KeyValuePair<string, LyricsTransitionKind>(TransitionKindLabel(k), k))
             .ToArray();
 
@@ -11268,9 +11274,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     internal static LyricsTransitionKind TemplateTransitionMotion(string displayName)
         => MapTransitionEffectToLyricsKind(ResolveLegacyTransitionName(displayName, TransitionEffectKind.None));
 
+    /// <summary>The motion a stored transition plays: its name decides, the stored kind only when there is no (known) name (a124).</summary>
+    internal static LyricsTransitionKind StoredTransitionMotion(string? name, LyricsTransitionKind kind)
+        => MapTransitionEffectToLyricsKind(ResolveLegacyTransitionName(name, MapLyricsTransitionToEffect(kind)));
+
     private static LyricsTransitionKind MapTransitionEffectToLyricsKind(TransitionEffectKind kind)
         => NormalizeLegacyTransitionKind(kind) switch
         {
+            TransitionEffectKind.None => LyricsTransitionKind.None,
             TransitionEffectKind.BlindsHorizontal => LyricsTransitionKind.BlindsHorizontal,
             TransitionEffectKind.BlindsVertical => LyricsTransitionKind.BlindsVertical,
             TransitionEffectKind.BowTie => LyricsTransitionKind.BowTie,
@@ -11310,6 +11321,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private static TransitionEffectKind MapLyricsTransitionToEffect(LyricsTransitionKind kind)
         => kind switch
         {
+            LyricsTransitionKind.None => TransitionEffectKind.None,
             LyricsTransitionKind.SlideFromLeft => TransitionEffectKind.InLeft,
             LyricsTransitionKind.SlideFromRight => TransitionEffectKind.InRight,
             LyricsTransitionKind.SlideFromTop => TransitionEffectKind.InTop,
@@ -11353,8 +11365,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            _settings.Set(AxicultusSettingKeys.LyricsMonitorSlideTransitionKind, value);
             _settings.Set(AxicultusSettingKeys.LyricsMonitorSlideTransitionName, LegacyTransitionDisplayName(MapLyricsTransitionToEffect(value)));
+            _settings.Set(AxicultusSettingKeys.LyricsMonitorSlideTransitionKind, value);
             ActiveSlideTransitionKind = value;
             OnPropertyChanged(nameof(DefaultSlideTransitionKind));
             OnPropertyChanged(nameof(DefaultSlideTransitionKindInput));
@@ -12288,8 +12300,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ActiveLyricsNextItem = _settings.Get(AxicultusSettingKeys.LyricsMonitorShowNextItem);
         ActiveFadeTransition = _settings.Get(AxicultusSettingKeys.LyricsMonitorUseFadeTransition);
         ActiveTransitionDurationMs = _settings.Get(AxicultusSettingKeys.LyricsMonitorTransitionDurationMs);
-        ActiveTransitionKind = _settings.Get(AxicultusSettingKeys.LyricsMonitorTransitionKind);
-        ActiveSlideTransitionKind = _settings.Get(AxicultusSettingKeys.LyricsMonitorSlideTransitionKind);
+        ActiveTransitionKind = StoredTransitionMotion(_settings.Get(AxicultusSettingKeys.LyricsMonitorItemTransitionName),
+            _settings.Get(AxicultusSettingKeys.LyricsMonitorTransitionKind));
+        ActiveSlideTransitionKind = StoredTransitionMotion(_settings.Get(AxicultusSettingKeys.LyricsMonitorSlideTransitionName),
+            _settings.Get(AxicultusSettingKeys.LyricsMonitorSlideTransitionKind));
         OnPropertyChanged(nameof(DefaultItemTransitionKind));
         OnPropertyChanged(nameof(DefaultItemTransitionKindInput));
         OnPropertyChanged(nameof(DefaultSlideTransitionKind));

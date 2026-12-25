@@ -225,20 +225,22 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
 
     // 출력 장면 전환 페이드 길이를 설정에서 읽어 ContentFadeDuration 에 반영한다(FrmMain 전환 효과).
     // 페이드 off 면 0(즉시 컷), on 이면 설정한 ms. 설정 미주입이면 기본값을 유지한다.
-    private void ApplyTransitionSettings()
+    // Item and slide changes have a transition each; one named "None" cuts, as in FrmLaunchShow (a124).
+    private void ApplyTransitionSettings(bool itemChange = true)
     {
         if (_settings is null)
         {
             return;
         }
 
+        ContentTransitionKind = MainViewModel.StoredTransitionMotion(
+            _settings.Get(itemChange ? AxicultusSettingKeys.LyricsMonitorItemTransitionName : AxicultusSettingKeys.LyricsMonitorSlideTransitionName),
+            _settings.Get(itemChange ? AxicultusSettingKeys.LyricsMonitorTransitionKind : AxicultusSettingKeys.LyricsMonitorSlideTransitionKind));
         var useFade = _settings.Get(AxicultusSettingKeys.LyricsMonitorUseFadeTransition);
         var durationMs = _settings.Get(AxicultusSettingKeys.LyricsMonitorTransitionDurationMs);
-        ContentFadeDuration = useFade && durationMs > 0
+        ContentFadeDuration = useFade && durationMs > 0 && ContentTransitionKind != LyricsTransitionKind.None
             ? TimeSpan.FromMilliseconds(durationMs)
             : TimeSpan.Zero;
-        // 전환 모션 종류(Fade/Slide). 페이드 off(ContentFadeDuration=0)면 뷰가 즉시 컷하므로 종류는 무시된다.
-        ContentTransitionKind = _settings.Get(AxicultusSettingKeys.LyricsMonitorTransitionKind);
     }
 
     public LiveState State
@@ -980,8 +982,9 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         int pixelHeight,
         ImageFillMode fillMode = ImageFillMode.Fit)
     {
+        SceneChanging?.Invoke(this, EventArgs.Empty);
         AssignContentAsset(source, pixelWidth, pixelHeight, fillMode);
-        RefreshDisplayText();
+        ShowNewScene();
     }
 
     // RefreshDisplayText를 호출하지 않는 내부용 — ApplySession처럼 본인이 직접 Refresh를 부르는
@@ -1003,6 +1006,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         // 새 콘텐츠를 적용하기 전에 전환 효과 종류부터 정한다 — 항목이 바뀌면(곡→곡) 항목 전환,
         // 같은 항목 안에서 절·슬라이드만 바뀌면 슬라이드 전환(FrmMain 항목 vs 슬라이드 전환 분리).
         UpdateContentTransitionKindForChange(snapshot);
+        SceneChanging?.Invoke(this, EventArgs.Empty); // before the picture below changes: the view keeps the old frame
         _session = snapshot;
         OnPropertyChanged(nameof(MessageAlert));
         OnPropertyChanged(nameof(ParentalAlert));
@@ -1015,7 +1019,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
             snapshot.CurrentItemPreviewPixelWidth,
             snapshot.CurrentItemPreviewPixelHeight,
             snapshot.CurrentItemPreviewFillMode);
-        RefreshDisplayText();
+        ShowNewScene();
     }
 
     internal Size BackgroundPixelSize { get; private set; } = new(1, 1);
@@ -1058,15 +1062,8 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         {
             ContentTransitionKind = LyricsTransitionKind.Fade;
             ContentFadeDuration = _settings.Get(AxicultusSettingKeys.GapItemUseFade) ? GapFadeDuration : TimeSpan.Zero;
-            _gapTransitionApplied = true;
             _previousLiveItemId = snapshot.CurrentItemId;
             return;
-        }
-
-        if (_gapTransitionApplied)
-        {
-            _gapTransitionApplied = false;
-            ApplyTransitionSettings();
         }
 
         var newId = snapshot.CurrentItemId;
@@ -1074,9 +1071,7 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
         var itemChanged = !string.IsNullOrEmpty(newId)
             && !string.Equals(newId, _previousLiveItemId, StringComparison.Ordinal);
 
-        ContentTransitionKind = itemChanged
-            ? _settings.Get(AxicultusSettingKeys.LyricsMonitorTransitionKind)
-            : _settings.Get(AxicultusSettingKeys.LyricsMonitorSlideTransitionKind);
+        ApplyTransitionSettings(itemChanged);
 
         _previousLiveItemId = newId;
     }
@@ -1085,6 +1080,11 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
     {
         // 새 콘텐츠를 적용하기 전에 알림 → 뷰가 옛 프레임을 스냅샷할 기회(2-레이어 전환). 단일 레이어는 무시.
         SceneChanging?.Invoke(this, EventArgs.Empty);
+        ShowNewScene();
+    }
+
+    private void ShowNewScene()
+    {
         Scene = CreateScene();
         ApplyScene(Scene);
         // 모든 프로퍼티가 갱신된 뒤에 알림 → 뷰(코드-비하인드)가 fade-in 등 진입 애니메이션을 트리거할 수 있게 한다.
@@ -1093,7 +1093,9 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
 
     // The renderer's own gap fade (OutputRenderer.CreateTransitionFrame) uses the same length.
     private static readonly TimeSpan GapFadeDuration = TimeSpan.FromMilliseconds(500);
-    private bool _gapTransitionApplied;
+
+    // Neither hidden, black, cleared nor off: only then may a Fade keep the old picture over the new one (a124).
+    internal bool IsShowOnScreen => BlackoutOverlayVisibility != Visibility.Visible && (Scene.Kind == OutputSceneKind.Live || IsGapOnDisplay);
 
     // The gap screen between two worship items (FrmLaunchShow item "G1") is live, or shown under Clear, which
     // changes nothing on a screen without text. Black and Hide cover it like any other item.
@@ -1836,7 +1838,8 @@ public sealed class OutputWindowViewModel : ObservableObject, IDisposable
             var key = changedKeys[i];
             if (string.Equals(key, AxicultusSettingKeys.LyricsMonitorUseFadeTransition.Id, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(key, AxicultusSettingKeys.LyricsMonitorTransitionDurationMs.Id, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(key, AxicultusSettingKeys.LyricsMonitorTransitionKind.Id, StringComparison.OrdinalIgnoreCase))
+                string.Equals(key, AxicultusSettingKeys.LyricsMonitorTransitionKind.Id, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(key, AxicultusSettingKeys.LyricsMonitorItemTransitionName.Id, StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
