@@ -97,7 +97,7 @@ public sealed class PictureDeckTests : IDisposable
     public static TheoryData<string, string> Refusals => new()
     {
         { "notApproved", "operatorApproved" }, { "none", "No pictures" }, { "damaged", "cannot be read as a picture" }, { "heic", "HEIC" },
-        { "gone", "There is no file" }, { "caption", "too long" }, { "jpg", "must end in .pptx" }, { "noYear", "folder of its year" }, { "outside", "is not a plain path" },
+        { "gone", "There is no file" }, { "caption", "too long" }, { "jpg", "must end in .pptx" }, { "noYear", "folder of its year" }, { "outside", "is not inside the service folder" },
         { "there", "already exists" }, { "noFolder", "serviceFolder" }, { "full", "free" }, { "job", "There is no job" }, { "record", "test" }
     };
 
