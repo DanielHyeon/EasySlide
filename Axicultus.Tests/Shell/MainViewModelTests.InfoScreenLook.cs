@@ -120,4 +120,53 @@ public partial class MainViewModelTests
         MainViewModelCaptionHost.FromRecovery(MainViewModelCaptionHost.ToRecovery(sut.Queue[1])).FormatData.Should().Contain("29=-65536>");
         Key().Should().NotBe(key);
     }
+
+    // A screen of a picture alone: nothing but the look changes in its row.
+    [Fact]
+    public async Task InfoScreenRow_WithoutWords_ItsNewLookReachesTheRecovery()
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (file, sut) = await TextRowBetween(folder, EsiPages(Yellow, ""), "notice.esi");
+        using var _s = sut;
+        MainViewModelCaptionHost.ToRecovery(sut.Queue[1]);
+        File.WriteAllText(file, EsiPages(Red, ""));
+
+        sut.SelectedItem = sut.Queue[1];
+
+        MainViewModelCaptionHost.FromRecovery(MainViewModelCaptionHost.ToRecovery(sut.Queue[1])).FormatData.Should().Contain("29=-65536>");
+    }
+
+    // The rotation or a phone selected another row while the editor was open: its preview stays, at its page.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TextEditor_SavesItsRow_AndThePreviewOfAnotherStays(bool file)
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (_, sut) = await InfoRowBetween(folder);
+        using var _s = sut;
+        if (!file) sut.Queue[0] = new LiveQueueItem("typed", "before", LiveItemKinds.Notice) { Lyrics = "before" };
+        var (edited, shown) = (sut.Queue[0], sut.Queue[1]);
+        sut.LyricsPageIndex = 1;
+
+        sut.UpdateSelectedTextQueueItem("typed", "changed", "before", edited).Should().BeTrue();
+
+        sut.Queue[0].Lyrics.Should().Be("changed");
+        sut.SelectedItem.Should().BeSameAs(shown);
+        sut.LyricsPageIndex.Should().Be(1);
+    }
+
+    [Fact]
+    public Task TextEditor_Opens_AndThePreviewTakesTheFileToo() => StaHelper.RunOnStaAsync(async () =>
+    {
+        using var folder = TempSettingsFolder.Create();
+        var (file, sut) = await TextRowBetween(folder, "old");
+        using var _s = sut;
+        sut.SelectedItem = sut.Queue[1];
+        File.WriteAllText(file, "new");
+
+        MainWindow.TextEditorOf(sut, sut.Queue[1]).ItemText.Should().Be("new");
+
+        Bodies(sut.PreviewLyricsPages).Should().Equal("new");
+    });
 }
