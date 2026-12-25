@@ -14,8 +14,8 @@
 - [ ] 2.3 Adversarial review of WP2.
 
 ## WP3 pictures
-- [ ] 3.1 `pptx_read`: slide size, pictures (`shapeId`, name, box), boxes of text shapes.
-- [ ] 3.2 `pptx_edit`: `insert_picture`, `replace_picture`, `move_picture`, `remove_picture`, `picture_slide`; JPEG and PNG only; rotation; large photos made smaller; the after-edit check covers pictures.
+- [x] 3.1 `pptx_read`: slide size, pictures (`shapeId`, name, box), boxes of text shapes.
+- [x] 3.2 `pptx_edit`: `insert_picture`, `replace_picture`, `move_picture`, `remove_picture`, `picture_slide`; JPEG and PNG only; rotation; large photos made smaller; the after-edit check covers pictures.
 - [ ] 3.3 `picture_deck_create` (needs WP2's folder).
 - [ ] 3.4 A deck with an inserted picture opens and renders in PowerPoint (test with PowerPoint).
 - [ ] 3.5 Recipes: a `사진)` cell of the manuscript becomes a `picture_slide`; ask when no photo file matches.

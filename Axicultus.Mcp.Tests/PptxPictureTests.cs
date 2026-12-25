@@ -1,0 +1,675 @@
+using System.Text.Json;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using DocumentFormat.OpenXml.Packaging;
+using ModelContextProtocol;
+using Xunit;
+using A = DocumentFormat.OpenXml.Drawing;
+using P = DocumentFormat.OpenXml.Presentation;
+
+namespace Axicultus.Mcp.Tests;
+
+/// <summary>Pictures made by the tests: left half red, right half blue.</summary>
+public static class TestPictures
+{
+    /// <summary>A picture file; <paramref name="orientation"/>: written as EXIF orientation, as a phone does (JPEG only).</summary>
+    public static string Write(string path, int width, int height, bool jpeg = true, ushort orientation = 0, bool noise = false)
+    {
+        var pixels = new byte[width * height * 3];
+        if (noise) new Random(1).NextBytes(pixels);
+        else
+            for (int i = 0; i < width * height; i++) pixels[i * 3 + (i % width < width / 2 ? 2 : 0)] = 255;
+        BitmapMetadata? metadata = null;
+        if (orientation > 0)
+        {
+            metadata = new BitmapMetadata("jpg");
+            metadata.SetQuery("/app1/ifd/{ushort=274}", orientation);
+        }
+        BitmapEncoder encoder = jpeg ? new JpegBitmapEncoder { QualityLevel = 95 } : new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr24, null, pixels, width * 3), null, metadata, null));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var file = File.Create(path);
+        encoder.Save(file);
+        return path;
+    }
+
+    public static (int Width, int Height, Func<double, double, string> At) Read(byte[] bytes)
+    {
+        var frame = new FormatConvertedBitmap(BitmapFrame.Create(new MemoryStream(bytes), BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad), PixelFormats.Bgr24, null, 0);
+        int stride = frame.PixelWidth * 3;
+        var pixels = new byte[stride * frame.PixelHeight];
+        frame.CopyPixels(pixels, stride, 0);
+        return (frame.PixelWidth, frame.PixelHeight, (x, y) =>
+        {
+            int at = (int)(y * (frame.PixelHeight - 1)) * stride + (int)(x * (frame.PixelWidth - 1)) * 3;
+            return pixels[at + 2] > 200 && pixels[at] < 60 ? "red" : pixels[at] > 200 && pixels[at + 2] < 60 ? "blue" : "other";
+        });
+    }
+}
+
+public class PptxPictureTests
+{
+    private static readonly ShapeBox Box = new(1_000_000, 500_000, 4_000_000, 4_000_000);
+
+    private static (WriteRoot Root, string Deck, string Photo) Deck(string[]? slides = null, string layoutShapes = "")
+    {
+        var root = new WriteRoot();
+        string deck = slides is null ? TestDecks.Sermon(root.Folder) : TestDecks.Build(root.Folder.File(@"주일예배\설교.pptx"), slides, layoutShapes);
+        root.Recipe(deck);
+        return (root, deck, TestPictures.Write(root.Folder.File(@"사진\풍경.jpg"), 400, 200));
+    }
+
+    private static void Alter(string deck, Action<System.IO.Compression.ZipArchive> change) => File.WriteAllBytes(deck, TestPackages.Change(File.ReadAllBytes(deck), change));
+
+    private static void AlterText(string deck, string part, string from, string to) => Alter(deck, zip =>
+    {
+        string text = TestPackages.Read(zip, part);
+        Assert.Contains(from, text);
+        TestPackages.Put(zip, part, text.Replace(from, to));
+    });
+
+    private static T Slide<T>(string deck, int number, Func<SlidePart, T> read)
+    {
+        using var document = PresentationDocument.Open(deck, false);
+        var presentation = document.PresentationPart!;
+        return read((SlidePart)presentation.GetPartById(presentation.Presentation!.SlideIdList!.Elements<P.SlideId>().ElementAt(number - 1).RelationshipId!.Value!));
+    }
+
+    private static byte[] ImageOf(string deck, int slide, uint shape) => Slide(deck, slide, part =>
+    {
+        var picture = part.Slide!.Descendants<P.Picture>().Single(p => p.NonVisualPictureProperties!.NonVisualDrawingProperties!.Id!.Value == shape);
+        using var data = part.GetPartById(picture.BlipFill!.Blip!.Embed!.Value!).GetStream();
+        using var copy = new MemoryStream();
+        data.CopyTo(copy);
+        return copy.ToArray();
+    });
+
+    // What holds for a deck after every picture edit: nothing loose, no complaint of the validator that was not there, no
+    // shape id twice on a slide, and every part named in same is byte for byte as before.
+    private static void Sound(string deck, HashSet<string> problemsBefore, Dictionary<string, byte[]> before, Func<string, bool> same)
+    {
+        Assert.Empty(PptxEditor.LooseEnds(File.ReadAllBytes(deck)));
+        Assert.Subset(problemsBefore, TestDecks.Problems(deck));
+        var after = TestDecks.Entries(deck);
+        foreach (var (name, bytes) in before.Where(e => same(e.Key))) Assert.True(after.TryGetValue(name, out var now) && now.AsSpan().SequenceEqual(bytes), name);
+        for (int n = 1; n <= PptxReader.Read(deck).Slides.Count; n++)
+        {
+            var ids = Slide(deck, n, p => p.Slide!.Descendants<P.NonVisualDrawingProperties>().Select(d => d.Id!.Value).ToList());
+            Assert.Equal(ids.Count, ids.Distinct().Count());
+        }
+    }
+
+    // Masters, layouts, themes, notes, pictures, and every slide but those named.
+    private static Func<string, bool> AllBut(params string[] slides) => name =>
+        name.StartsWith("ppt/", StringComparison.Ordinal) && !name.Contains("presentation.xml") && !slides.Any(s => name.EndsWith($"/{s}.xml", StringComparison.Ordinal) || name.EndsWith($"/{s}.xml.rels", StringComparison.Ordinal));
+
+    [Fact]
+    public void AnInsertedPictureFitsItsBoxAndNothingElseChanges()
+    {
+        var (root, deck, photo) = Deck();
+        using (root)
+        {
+            var problems = TestDecks.Problems(deck);
+            var before = TestDecks.Entries(deck);
+            var result = root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: photo, Box: Box, AltText: "들판 \"사진\" & <하늘>")]);
+            var picture = Assert.Single(result.Slides[0].Pictures!);
+            Assert.Equal(new ShapeBox(1_000_000, 1_500_000, 4_000_000, 2_000_000), picture.Box); // 2:1, centred in the square
+            Assert.Equal("들판 \"사진\" & <하늘>", picture.AltText);
+            Assert.DoesNotContain(result.Slides[0].Shapes, s => s.Id == picture.ShapeId);
+            Assert.Equal(File.ReadAllBytes(photo), ImageOf(deck, 1, picture.ShapeId)); // byte for byte
+            Assert.IsType<P.Picture>(Slide(deck, 1, p => p.Slide!.CommonSlideData!.ShapeTree!.LastChild!)); // on top
+            string change = Assert.Single(result.PictureChanges!);
+            Assert.StartsWith($"slide 1, shape {picture.ShapeId}: inserted: 풍경.jpg (400 x 200 pixels) at x 1000000, y 1500000", change);
+            Sound(deck, problems, before, AllBut("slide1", "slide"));
+            Assert.Equal(["예 배"], result.Slides[0].Shapes.Single(s => s.Id == 5).Paragraphs);
+            Assert.Null(result.Refitted);
+        }
+    }
+
+    // Without a box: the whole slide (12192000 x 6858000) with a margin of 5% of its height.
+    [Fact]
+    public void WithoutABoxThePictureFillsTheSlideWithAMargin()
+    {
+        var (root, deck, photo) = Deck();
+        using (root)
+        {
+            var box = Assert.Single(root.Tools.PptxEdit(deck, [new("insert_picture", 3, Picture: photo)]).Slides[2].Pictures!).Box!;
+            Assert.Equal((342_900L, 342_900L + (6_172_200 - 5_753_100) / 2, 11_506_200L, 5_753_100L), (box.X, box.Y, box.Width, box.Height));
+        }
+    }
+
+    // Slide 2 and its duplicate share one picture part: replacing it on the duplicate leaves slide 2 and the old part alone.
+    [Fact]
+    public void ReplacingASharedPictureChangesOnlyTheNamedSlide()
+    {
+        var (root, deck, photo) = Deck();
+        using (root)
+        {
+            root.Tools.PptxEdit(deck, [new("duplicate_slide", 2, After: 2)]);
+            var problems = TestDecks.Problems(deck);
+            var before = TestDecks.Entries(deck);
+            byte[] old = ImageOf(deck, 2, 7);
+            string copy = Path.GetFileNameWithoutExtension(Slide(deck, 3, p => p.Uri.OriginalString));
+            var result = root.Tools.PptxEdit(deck, [new("replace_picture", 3, 7, Picture: photo)]);
+            Assert.Equal(old, ImageOf(deck, 2, 7));
+            Assert.Equal(File.ReadAllBytes(photo), ImageOf(deck, 3, 7));
+            Assert.Equal(new ShapeBox(0, 25_000, 100_000, 50_000), Assert.Single(result.Slides[2].Pictures!).Box);
+            Assert.Contains("replaced; before: ", Assert.Single(result.PictureChanges!));
+            Sound(deck, problems, before, AllBut(copy));
+        }
+    }
+
+    // The old picture, a phone photo turned and mirrored by its shape, cropped, with an effect and an SVG twin: all that
+    // belonged to its pixels goes; its line, link-free shape and name stay, and a picture used nowhere else is gone.
+    [Fact]
+    public void AReplacedPictureDropsWhatBelongedToTheOldPixels()
+    {
+        string turned = TestDecks.Picture.Replace("name=\"그림 6\"", "name=\"그림 6\" descr=\"옛 설명\"")
+            .Replace("<a:blip r:embed=\"rIdImg\"/>", "<a:blip r:embed=\"rIdImg\"><a:grayscl/></a:blip><a:srcRect l=\"25000\"/>")
+            .Replace("<a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"100000\" cy=\"100000\"/>", "<a:xfrm rot=\"5400000\" flipH=\"1\"><a:off x=\"1000000\" y=\"2000000\"/><a:ext cx=\"4000000\" cy=\"2000000\"/>")
+            .Replace("</a:prstGeom>", "</a:prstGeom><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill></a:ln>");
+        var (root, deck, photo) = Deck([turned]);
+        using (root)
+        {
+            var seen = new ShapeBox(2_000_000, 1_000_000, 2_000_000, 4_000_000);
+            var read = Assert.Single(PptxReader.Read(deck).Slides[0].Pictures!);
+            Assert.Equal((seen, 90.0, "옛 설명"), (read.Box, read.Rotation, read.AltText));
+            var after = Assert.Single(root.Tools.PptxEdit(deck, [new("replace_picture", 1, 7, Picture: photo)]).Slides[0].Pictures!);
+            Assert.Equal(new PptxPicture(7, "그림 6", new ShapeBox(2_000_000, 2_500_000, 2_000_000, 1_000_000)), after);
+            string xml = Slide(deck, 1, p => p.Slide!.Descendants<P.Picture>().Single().OuterXml);
+            Assert.DoesNotContain("srcRect", xml);
+            Assert.DoesNotContain("grayscl", xml);
+            Assert.DoesNotContain("flipH", xml);
+            Assert.Contains("a:ln", xml);
+            Assert.Single(TestDecks.Entries(deck).Keys, k => k.StartsWith("ppt/media/", StringComparison.Ordinal));
+            Assert.Empty(PptxEditor.LooseEnds(File.ReadAllBytes(deck)));
+        }
+    }
+
+    // A picture turned by a quarter stays so when moved: its seen box is the one asked for, its proportions are kept.
+    [Fact]
+    public void AMovedPictureKeepsItsProportionsAndItsTurn()
+    {
+        var (root, deck, _) = Deck([TestDecks.Picture.Replace("<a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"100000\" cy=\"100000\"/>", "<a:xfrm rot=\"16200000\"><a:off x=\"0\" y=\"0\"/><a:ext cx=\"200000\" cy=\"100000\"/>"), "", ""]);
+        using (root)
+        {
+            var problems = TestDecks.Problems(deck);
+            var before = TestDecks.Entries(deck);
+            var result = root.Tools.PptxEdit(deck, [new("move_picture", 1, 7, Box: Box)]);
+            Assert.Equal((new ShapeBox(2_000_000, 500_000, 2_000_000, 4_000_000), 270.0), (result.Slides[0].Pictures![0].Box, result.Slides[0].Pictures![0].Rotation));
+            Assert.Equal("slide 1, shape 7: moved; before: x 50000, y -50000, width 100000, height 200000 EMU; after: x 2000000, y 500000, width 2000000, height 4000000 EMU", Assert.Single(result.PictureChanges!));
+            Sound(deck, problems, before, AllBut("slide", "slide1"));
+        }
+    }
+
+    // The part goes with its last use; while another slide (a duplicate) shows it, it stays byte for byte.
+    [Fact]
+    public void ARemovedPicturesPartGoesOnlyWithItsLastUse()
+    {
+        var (root, deck, _) = Deck();
+        using (root)
+        {
+            root.Tools.PptxEdit(deck, [new("duplicate_slide", 2, After: 2)]);
+            var problems = TestDecks.Problems(deck);
+            var before = TestDecks.Entries(deck);
+            string slide = Path.GetFileNameWithoutExtension(Slide(deck, 2, p => p.Uri.OriginalString));
+            var result = root.Tools.PptxEdit(deck, [new("remove_picture", 2, 7)]);
+            Assert.Null(result.Slides[1].Pictures);
+            Assert.Single(result.Slides[2].Pictures!);
+            Assert.StartsWith("slide 2, shape 7: removed; before: image", Assert.Single(result.PictureChanges!));
+            Sound(deck, problems, before, AllBut(slide));
+
+            root.Tools.PptxEdit(deck, [new("remove_picture", 3, 7)]);
+            Assert.DoesNotContain(TestDecks.Entries(deck).Keys, k => k.StartsWith("ppt/media/", StringComparison.Ordinal));
+            Assert.Empty(PptxEditor.LooseEnds(File.ReadAllBytes(deck)));
+        }
+    }
+
+    // One relationship shown twice on a slide: removing one picture leaves the other its part.
+    [Fact]
+    public void APictureShownTwiceOnASlideLosesOnlyTheOneRemoved()
+    {
+        var (root, deck, _) = Deck([TestDecks.Picture + TestDecks.Picture.Replace("id=\"7\"", "id=\"8\"")]);
+        using (root)
+        {
+            byte[] old = ImageOf(deck, 1, 8);
+            Assert.Equal(8u, Assert.Single(root.Tools.PptxEdit(deck, [new("remove_picture", 1, 7)]).Slides[0].Pictures!).ShapeId);
+            Assert.Equal(old, ImageOf(deck, 1, 8));
+        }
+    }
+
+    [Fact]
+    public void APictureItsSlidesAnimationUsesIsNotRemovedButCanBeReplaced()
+    {
+        const string timing = """<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:set><p:cBhvr><p:cTn id="2" dur="1"/><p:tgtEl><p:spTgt spid="7"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing></p:sld>""";
+        var (root, deck, photo) = Deck();
+        using (root)
+        {
+            string part = Slide(deck, 2, p => p.Uri.OriginalString).TrimStart('/');
+            AlterText(deck, part, "</p:sld>", timing);
+            string sha = Bytes.Sha(deck);
+            Assert.Contains("animation uses this picture", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [new("remove_picture", 2, 7)])).Message);
+            Assert.Equal(sha, Bytes.Sha(deck));
+            root.Tools.PptxEdit(deck, [new("replace_picture", 2, 7, Picture: photo)]);
+            Assert.Contains("spid=\"7\"", Slide(deck, 2, p => p.Slide!.OuterXml));
+        }
+    }
+
+    // A new slide after slide 2: the deck's blank layout, the picture, a caption in the deck's typeface under it; the text of
+    // the caption reads back, and layouts, masters, theme and every other slide are byte for byte.
+    [Fact]
+    public void APictureSlideTakesTheDecksLayoutAndItsCaptionStandsUnderThePicture()
+    {
+        var (root, deck, photo) = Deck();
+        using (root)
+        {
+            var problems = TestDecks.Problems(deck);
+            var before = TestDecks.Entries(deck);
+            var result = root.Tools.PptxEdit(deck, [new("picture_slide", After: 2, Picture: photo, Caption: "갈릴리 호수"), new("picture_slide", After: 0, Picture: photo)]);
+            Assert.Equal(5, result.SlideCount);
+            var made = result.Slides[3];
+            var picture = Assert.Single(made.Pictures!).Box!;
+            Assert.Equal(["갈릴리 호수"], Assert.Single(made.Shapes).Paragraphs);
+            var caption = PptxReader.Read(deck).Slides[3].Shapes[0];
+            Assert.Equal(("다음_SemiBold", "다음_SemiBold", 2700, "FFFFFF"), (caption.Paragraphs[0].Format!.Latin, caption.Paragraphs[0].Format!.EastAsian, caption.Paragraphs[0].Format!.Size, caption.Paragraphs[0].Format!.Color!.Value));
+            Assert.True(picture.Y + picture.Height < caption.Box!.Y, "the caption is under the picture");
+            Assert.True(caption.Box.Y + caption.Box.Height <= 6_858_000 - 342_900);
+            Assert.Empty(result.Slides[0].Shapes);
+            Assert.Single(result.Slides[0].Pictures!);
+            Assert.Equal(Slide(deck, 2, p => p.SlideLayoutPart!.Uri), Slide(deck, 4, p => p.SlideLayoutPart!.Uri));
+            Assert.Contains("slide 4, shape 3: new slide with the layout \"Blank\" and a caption; inserted: 풍경.jpg", result.PictureChanges![0]);
+            Assert.StartsWith("slide 1, shape 2: new slide", result.PictureChanges[1]);
+            Sound(deck, problems, before, AllBut());
+
+            Assert.Contains("two lines", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [new("picture_slide", After: 1, Picture: photo, Caption: new string('가', 90))])).Message);
+        }
+    }
+
+    // The neighbour's own background goes with it (a picture background shares its part); a background of the neighbour's
+    // layout keeps that layout, whose placeholders are not put on the new slide.
+    [Fact]
+    public void APictureSlideHasTheBackgroundOfTheSlideBeforeIt()
+    {
+        var (root, deck, photo) = Deck([TestDecks.Picture + TestDecks.Category, ""]);
+        using (root)
+        {
+            AlterText(deck, Slide(deck, 1, p => p.Uri.OriginalString).TrimStart('/'), "<p:spTree>", """<p:bg><p:bgPr><a:blipFill><a:blip r:embed="rIdImg"/><a:stretch><a:fillRect/></a:stretch></a:blipFill><a:effectLst/></p:bgPr></p:bg><p:spTree>""");
+            root.Tools.PptxEdit(deck, [new("picture_slide", After: 1, Picture: photo)]);
+            Assert.Equal("rIdImg", Slide(deck, 2, p => p.Slide!.CommonSlideData!.Background!.Descendants<A.Blip>().Single().Embed!.Value));
+            Assert.Equal(Slide(deck, 1, p => p.GetPartById("rIdImg").Uri), Slide(deck, 2, p => p.GetPartById("rIdImg").Uri));
+            Assert.Empty(PptxEditor.LooseEnds(File.ReadAllBytes(deck)));
+        }
+
+        (root, deck, photo) = Deck([TestDecks.SlideBody], TestDecks.LayoutBody);
+        using (root)
+        {
+            // Two layouts now: the used one, with a body placeholder and a background of its own, and a blank one without.
+            using (var document = PresentationDocument.Open(deck, true))
+            {
+                var master = document.PresentationPart!.SlideMasterParts.Single();
+                var used = master.SlideLayoutParts.Single();
+                var blank = master.AddNewPart<SlideLayoutPart>("rId9");
+                blank.SlideLayout = (P.SlideLayout)used.SlideLayout!.CloneNode(true);
+                foreach (var shape in blank.SlideLayout.Descendants<P.Shape>().ToList()) shape.Remove();
+                blank.SlideLayout.CommonSlideData!.Name = "Empty";
+                blank.SlideLayout.Type = P.SlideLayoutValues.Blank;
+                blank.AddPart(master, "rId1");
+                master.SlideMaster!.SlideLayoutIdList!.Append(new P.SlideLayoutId { Id = 2147483650, RelationshipId = "rId9" });
+            }
+            Assert.Contains("the layout \"Empty\"", root.Tools.PptxEdit(deck, [new("picture_slide", After: 1, Picture: photo)]).PictureChanges![0]);
+            AlterText(deck, Slide(deck, 1, p => p.SlideLayoutPart!.Uri.OriginalString).TrimStart('/'), "<p:spTree>", """<p:bg><p:bgPr><a:solidFill><a:srgbClr val="000080"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree>""");
+            var result = root.Tools.PptxEdit(deck, [new("picture_slide", After: 1, Picture: photo)]);
+            Assert.Contains("the layout \"Blank\"", result.PictureChanges![0]);
+            Assert.Empty(result.Slides[1].Shapes);
+        }
+    }
+
+    // As a phone writes them: the pixels lie on their side and the EXIF says how to turn them. Red is the left half of the
+    // stored pixels; where it must be seen for each orientation is EXIF's own definition.
+    [Theory]
+    [InlineData(1, 400, 200, 0.1, 0.5)]
+    [InlineData(2, 400, 200, 0.9, 0.5)]
+    [InlineData(3, 400, 200, 0.9, 0.5)]
+    [InlineData(4, 400, 200, 0.1, 0.5)]
+    [InlineData(5, 200, 400, 0.5, 0.1)]
+    [InlineData(6, 200, 400, 0.5, 0.1)]
+    [InlineData(7, 200, 400, 0.5, 0.9)]
+    [InlineData(8, 200, 400, 0.5, 0.9)]
+    public void APhonePhotoIsTurnedUpright(int orientation, int width, int height, double redX, double redY)
+    {
+        var (root, deck, _) = Deck();
+        using (root)
+        {
+            string photo = TestPictures.Write(root.Folder.File("phone.jpg"), 400, 200, orientation: (ushort)orientation);
+            var result = root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: photo, Box: Box)]);
+            var picture = Assert.Single(result.Slides[0].Pictures!);
+            byte[] put = ImageOf(deck, 1, picture.ShapeId);
+            var (w, h, at) = TestPictures.Read(put);
+            Assert.Equal((width, height), (w, h));
+            Assert.Equal(("red", "blue"), (at(redX, redY), at(1 - redX, 1 - redY)));
+            Assert.Equal(width > height, picture.Box!.Width > picture.Box.Height);
+            Assert.Null(picture.Rotation);
+            if (orientation == 1) Assert.Equal(File.ReadAllBytes(photo), put);
+            else Assert.Contains("turned upright", result.PictureChanges![0]);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, 6000, 3000, 3840, 1920)]
+    [InlineData(false, 2000, 5000, 1536, 3840)]
+    public void AVeryLargePhotoIsMadeSmaller(bool jpeg, int width, int height, int madeWidth, int madeHeight)
+    {
+        var (root, deck, _) = Deck();
+        using (root)
+        {
+            string photo = TestPictures.Write(root.Folder.File(jpeg ? "large.jpg" : "large.png"), width, height, jpeg);
+            var result = root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: photo)]);
+            byte[] put = ImageOf(deck, 1, result.Slides[0].Pictures![0].ShapeId);
+            var (w, h, at) = TestPictures.Read(put);
+            Assert.Equal((madeWidth, madeHeight, "red", "blue"), (w, h, at(0.1, 0.5), at(0.9, 0.5)));
+            Assert.Equal(jpeg, put[0] == 0xFF); // re-encoded in its own type
+            Assert.Contains($"made smaller from {width} x {height}", result.PictureChanges![0]);
+        }
+    }
+
+    // The type is what the bytes say: a PNG named .jpg goes in as a PNG; the others are refused by name, with what to do.
+    [Fact]
+    public void TheTypeIsTakenFromTheBytesNotTheName()
+    {
+        var (root, deck, _) = Deck();
+        using (root)
+        {
+            string png = TestPictures.Write(root.Folder.File("이름만.jpg"), 40, 20, jpeg: false);
+            uint id = root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: png)]).Slides[0].Pictures![0].ShapeId;
+            Assert.Equal("image/png", Slide(deck, 1, p => p.GetPartById(p.Slide!.Descendants<P.Picture>().Single(x => x.NonVisualPictureProperties!.NonVisualDrawingProperties!.Id!.Value == id).BlipFill!.Blip!.Embed!.Value!).ContentType));
+            string sha = Bytes.Sha(deck);
+            foreach (var (head, kind) in new (byte[], string)[]
+            {
+                ([0, 0, 0, 24, .. "ftypheic"u8], "HEIC"), ([.. "RIFF"u8, 1, 2, 3, 4, .. "WEBPVP8 "u8], "WebP"), ([.. "GIF89a"u8], "GIF"),
+                ([.. "BM"u8, 0, 0, 0, 0], "BMP"), ([.. "II"u8, 42, 0], "TIFF"), ([], "not a JPEG"), ([.. "%PDF"u8], "not a JPEG")
+            })
+            {
+                string file = root.Folder.File("photo.jpg");
+                File.WriteAllBytes(file, [.. head, .. new byte[head.Length == 0 ? 0 : 100]]);
+                string message = Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: file)])).Message;
+                Assert.Contains(kind, message);
+                Assert.Contains("only JPEG and PNG", message);
+            }
+            File.WriteAllBytes(root.Folder.File("broken.jpg"), [0xFF, 0xD8, 0xFF, 0xE0, .. new byte[200]]);
+            Assert.Contains("damaged", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: root.Folder.File("broken.jpg"))])).Message);
+            Assert.Equal(sha, Bytes.Sha(deck));
+        }
+    }
+
+    [Fact]
+    public void PicturesFromElsewhereAreRefused()
+    {
+        var (root, deck, photo) = Deck();
+        using (root)
+        {
+            string sha = Bytes.Sha(deck);
+            string Refused(string? path) => Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: path)])).Message;
+            Assert.Contains("needs picture", Refused(null));
+            Assert.Contains("network", Refused(@"\\server\share\a.jpg"));
+            Assert.Contains("not a full path", Refused("a.jpg"));
+            Assert.Contains("no file", Refused(root.Folder.File("없음.jpg")));
+            string download = root.Folder.File(@"Admin\Mcp\downloads\20261225-100000-aaaaaa\a.jpg");
+            File.Copy(photo, download);
+            Assert.Contains("server's own folder", Refused(download));
+            Assert.Contains("server's own folder", Refused(root.Folder.File(@"Admin\Mcp\scores\..\downloads\20261225-100000-aaaaaa\a.jpg")));
+            Assert.Equal(sha, Bytes.Sha(deck));
+            Assert.False(Directory.Exists(root.Mcp + @"\backup"));
+            // A picture of a drawn score is the server's own work and is taken.
+            string score = root.Folder.File(@"Admin\Mcp\scores\20261225-100000-aaaaaa\slide-001.png");
+            File.Copy(photo, score);
+            Assert.Single(root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: score)]).Slides[0].Pictures!);
+        }
+    }
+
+    [Fact]
+    public void ThePptxEditProtectionHoldsForPictures()
+    {
+        var (root, deck, photo) = Deck();
+        using (root)
+        {
+            string sha = Bytes.Sha(deck);
+            PptxOperation[] insert = [new("insert_picture", 1, Picture: photo)];
+            using (root.OnAir()) Assert.Contains("on air", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, insert)).Message);
+            root.Recipe();
+            Assert.Contains("editableFiles", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, insert)).Message);
+            root.Recipe(deck);
+            using (new FileStream(deck, FileMode.Open, FileAccess.Read, FileShare.Read))
+                Assert.Contains("open in another program", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, insert)).Message);
+            Assert.Equal(sha, Bytes.Sha(deck));
+
+            // The backup is the deck before the pictures; a restore gives it back.
+            var result = root.Tools.PptxEdit(deck, insert);
+            root.Tools.PptxEdit(deck, [new("remove_picture", 2, 7)], result.Job);
+            root.Tools.BackupRestore(result.Job);
+            Assert.Equal(sha, Bytes.Sha(deck));
+
+            AlterText(deck, "ppt/presentation.xml", "<p:sldSz", """<p:custShowLst><p:custShow name="a" id="0"><p:sldLst/></p:custShow></p:custShowLst><p:sldSz""");
+            Assert.Contains("custom shows", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [new("picture_slide", After: 1, Picture: photo)])).Message);
+            Assert.Single(root.Tools.PptxEdit(deck, insert).Slides[0].Pictures!); // no slide added: allowed
+        }
+    }
+
+    [Fact]
+    public void AnOperationThatNamesNoUsablePictureOrPlaceIsRefused()
+    {
+        string media = TestDecks.Picture.Replace("<p:nvPr/>", "<p:nvPr><a:videoFile r:link=\"rIdVideo\"/></p:nvPr>");
+        var (root, deck, photo) = Deck([TestDecks.Category + Grouped(TestDecks.Picture)]);
+        using (root)
+        {
+            string sha = Bytes.Sha(deck);
+            string Refused(PptxOperation operation) => Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [operation])).Message;
+            Assert.Contains("not a picture", Refused(new("remove_picture", 1, 5)));
+            Assert.Contains("no shape with that id", Refused(new("move_picture", 1, 99, Box: Box)));
+            Assert.Contains("needs shapeId", Refused(new("replace_picture", 1, Picture: photo)));
+            Assert.Contains("in a group", Refused(new("replace_picture", 1, 7, Picture: photo)));
+            Assert.Contains("not a slide number", Refused(new("insert_picture", 2, Picture: photo)));
+            Assert.Contains("not on the slide", Refused(new("insert_picture", 1, Picture: photo, Box: new(0, 0, 12_192_001, 100))));
+            Assert.Contains("not on the slide", Refused(new("insert_picture", 1, Picture: photo, Box: new(-1, 0, 100, 100))));
+            Assert.Contains("not on the slide", Refused(new("insert_picture", 1, Picture: photo, Box: new(0, 0, 0, 100))));
+            Assert.Equal(sha, Bytes.Sha(deck));
+        }
+
+        (root, deck, photo) = Deck([media]);
+        using (root)
+        {
+            Alter(deck, zip =>
+            {
+                string rels = Assert.Single(zip.Entries, e => e.FullName.StartsWith("ppt/slides/_rels/", StringComparison.Ordinal)).FullName;
+                TestPackages.Put(zip, rels, TestPackages.Read(zip, rels).Replace("</Relationships>", """<Relationship Id="rIdVideo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/video" Target="file:///C:/x.mp4" TargetMode="External"/></Relationships>"""));
+            });
+            Assert.True(Assert.Single(PptxReader.Read(deck).Slides[0].Pictures!).Media);
+            Assert.Contains("sound or video", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [new("remove_picture", 1, 7)])).Message);
+        }
+    }
+
+    // A deck of about 40 MB takes no more 30 MB: refused before the backup and the replacement.
+    [Fact]
+    public void ADeckThatWouldPassTheLimitIsNotSaved()
+    {
+        var (root, deck, _) = Deck();
+        using (root)
+        {
+            using (var document = PresentationDocument.Open(deck, true))
+            {
+                var bytes = new byte[40 * 1024 * 1024];
+                new Random(2).NextBytes(bytes);
+                document.PresentationPart!.SlideParts.First().AddNewPart<ImagePart>("image/png", "rIdBig").FeedData(new MemoryStream(bytes));
+            }
+            string sha = Bytes.Sha(deck);
+            string photo = TestPictures.Write(root.Folder.File("noise.png"), 3800, 2800, jpeg: false, noise: true);
+            Assert.Contains("more than the 64 MB", Assert.Throws<McpException>(() => root.Tools.PptxEdit(deck, [new("insert_picture", 1, Picture: photo)])).Message);
+            Assert.Equal(sha, Bytes.Sha(deck));
+            Assert.False(Directory.Exists(root.Mcp + @"\backup"));
+        }
+    }
+
+    // Edits after edits, in one call and in the next: a set_text beside a picture, a duplicate of the slide with the picture,
+    // a replacement on the duplicate, and picture operations on what an earlier call made.
+    [Fact]
+    public void ADeckWithPicturesIsEditedAgain()
+    {
+        var (root, deck, photo) = Deck();
+        using (root)
+        {
+            var problems = TestDecks.Problems(deck);
+            string other = TestPictures.Write(root.Folder.File("other.png"), 100, 300, jpeg: false);
+            var first = root.Tools.PptxEdit(deck, [
+                new("insert_picture", 1, Picture: photo, Box: Box),
+                new("set_text", 1, 5, [JsonSerializer.SerializeToElement("모 임")]),
+                new("duplicate_slide", 1, After: 1),
+                new("replace_picture", 2, 3, Picture: other),
+                new("move_slide", 1, To: 3)]);
+            Assert.Equal(["slide 3, shape 3", "slide 1, shape 3"], first.PictureChanges!.Select(c => c.Split(':')[0])); // numbers of the saved deck
+            Assert.Equal(File.ReadAllBytes(other), ImageOf(deck, 1, 3));
+            Assert.Equal(File.ReadAllBytes(photo), ImageOf(deck, 3, 3));
+
+            var before = TestDecks.Entries(deck);
+            var second = root.Tools.PptxEdit(deck, [
+                new("remove_picture", 1, 3), new("insert_picture", 1, Picture: photo), new("insert_picture", 1, Picture: photo, Box: Box),
+                new("move_picture", 3, 3, Box: new(0, 0, 400_000, 400_000)), new("picture_slide", After: 4, Picture: other, Caption: "끝"), new("delete_slide", 5)], first.Job);
+            Assert.Equal(2, second.Slides[0].Pictures!.Count);
+            Assert.Equal(new ShapeBox(0, 100_000, 400_000, 200_000), second.Slides[2].Pictures!.Single().Box);
+            Assert.Equal(4, second.SlideCount);
+            Assert.Equal(4, second.PictureChanges!.Count); // the slide deleted again is not told of
+            Sound(deck, problems, before, n => n.StartsWith("ppt/theme/", StringComparison.Ordinal) || n.StartsWith("ppt/slideLayouts/", StringComparison.Ordinal) || n.StartsWith("ppt/slideMasters/", StringComparison.Ordinal));
+            Assert.DoesNotContain(TestDecks.Entries(deck).Values, b => b.AsSpan().SequenceEqual(File.ReadAllBytes(other)));
+        }
+    }
+
+    private static string Grouped(string shapes, string frame = "<a:xfrm>") => $"""
+        <p:grpSp><p:nvGrpSpPr><p:cNvPr id="20" name="그룹"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
+          <p:grpSpPr>{frame}<a:off x="1000000" y="1000000"/><a:ext cx="4000000" cy="2000000"/><a:chOff x="0" y="0"/><a:chExt cx="200000" cy="200000"/></a:xfrm></p:grpSpPr>{shapes}</p:grpSp>
+        """;
+
+    // pptx_read: the slide's size, boxes of text shapes (a placeholder's from its layout), a picture in a group at its real
+    // place, none in a turned group; the answers there were stay as they were.
+    [Fact]
+    public void TheReaderGivesTheSlideSizeAndEveryPlace()
+    {
+        var (root, deck, _) = Deck([TestDecks.SlideBody + TestDecks.Category + Grouped(TestDecks.Picture), Grouped(TestDecks.Picture, "<a:xfrm rot=\"60000\">")], TestDecks.LayoutBody);
+        using (root)
+        {
+            var read = root.Reader.PptxRead(deck);
+            Assert.Equal(new PptxSlideSize(12_192_000, 6_858_000), read.SlideSize);
+            Assert.Equal(new ShapeBox(457_200, 1_600_200, 8_229_600, 4_525_963), read.Slides[0].Shapes.Single(s => s.Id == 3).Box);
+            Assert.Equal(new ShapeBox(457_200, 457_200, 8_000_000, 3_000_000), read.Slides[0].Shapes.Single(s => s.Id == 5).Box);
+            Assert.Equal(new PptxPicture(7, "그림 6", new ShapeBox(1_000_000, 1_000_000, 2_000_000, 1_000_000)), Assert.Single(read.Slides[0].Pictures!));
+            Assert.Null(Assert.Single(read.Slides[1].Pictures!).Box);
+            string json = JsonSerializer.Serialize(read, ReadTools.Json);
+            Assert.Contains("\"slideSize\":{\"width\":12192000,\"height\":6858000}", json);
+            Assert.Contains("\"pictures\":[{\"shapeId\":7,\"name\":\"그림 6\",\"box\":{\"x\":1000000,", json);
+            Assert.DoesNotContain("pictures", JsonSerializer.Serialize(PptxReader.Read(TestDecks.Sermon(root.Folder, "b.pptx")).Slides[0], ReadTools.Json));
+        }
+    }
+
+    // The after-edit check, each part handed a copy that fails it.
+    [Theory]
+    [InlineData("oldChanged", "changed")]
+    [InlineData("oldGone", "is gone")]
+    [InlineData("foreign", "is new and is not a picture given")]
+    [InlineData("dangling", "which is not in the file")]
+    [InlineData("noType", "has no content type")]
+    [InlineData("place", "is not at its place")]
+    [InlineData("otherPicture", "is not the picture given")]
+    public void TheCheckRefusesABadPicture(string kind, string reason)
+    {
+        using var folder = new TempFolder();
+        string deck = TestDecks.Sermon(folder);
+        byte[] original = File.ReadAllBytes(deck);
+        string media = TestDecks.Entries(deck).Keys.Single(k => k.StartsWith("ppt/media/", StringComparison.Ordinal));
+        byte[] edited = kind switch
+        {
+            "oldChanged" => TestPackages.Change(original, zip => TestPackages.Put(zip, media, new byte[] { 1, 2, 3 })),
+            "oldGone" => TestPackages.Change(original, zip => zip.GetEntry(media)!.Delete()),
+            "foreign" => TestPackages.Change(original, zip => TestPackages.Put(zip, "ppt/media/other.png", new byte[] { 1, 2, 3 })),
+            "dangling" => TestPackages.Change(original, zip => zip.GetEntry(media)!.Delete()),
+            "noType" => TestPackages.Change(original, zip => TestPackages.Put(zip, "ppt/media/other.xyz", new byte[] { 1, 2, 3 })),
+            _ => original
+        };
+        ExpectedPicture[] expected = kind switch
+        {
+            "place" => [new(2, 7, false, null, new(1, 0, 100_000, 100_000))],
+            "otherPicture" => [new(2, 7, false, "00", new(0, 0, 100_000, 100_000))],
+            _ => []
+        };
+        var given = new HashSet<string>(kind == "noType" ? [JobStore.Sha([1, 2, 3])] : []);
+        var mayGo = new HashSet<string>(kind == "dangling" ? [media] : [], StringComparer.OrdinalIgnoreCase);
+        var ex = Assert.ThrowsAny<Exception>(() => PptxEditor.Check(deck, original, edited, [], [], 3, expected, given, mayGo));
+        Assert.Contains(reason, ex.Message);
+        PptxEditor.Check(deck, original, original, [], [], 3, [new(2, 7, false, null, new(0, 0, 100_000, 100_000))], given, mayGo); // the good copy passes
+    }
+}
+
+// Task 3.4: PowerPoint itself opens a deck with an inserted, a replaced and a removed picture and picture slides, without a
+// repair, and draws them.
+[Collection(PowerPointCollection.Name)]
+public class PptxPicturePowerPointTests
+{
+    [PowerPointFact]
+    public void PowerPointOpensAndDrawsADeckWithPicturesWithoutARepair()
+    {
+        using var root = new WriteRoot();
+        string deck = TestDecks.Sermon(root.Folder);
+        root.Recipe(deck);
+        string photo = TestPictures.Write(root.Folder.File("phone.jpg"), 400, 200, orientation: 6), png = TestPictures.Write(root.Folder.File("wide.png"), 1600, 900, jpeg: false);
+        root.Tools.PptxEdit(deck, [
+            new("duplicate_slide", 2, After: 2),
+            new("remove_picture", 3, 7),
+            new("insert_picture", 1, Picture: photo, Box: new(8_000_000, 429_000, 3_000_000, 6_000_000)),
+            new("replace_picture", 2, 7, Picture: png),
+            new("move_picture", 2, 7, Box: new(0, 0, 12_192_000, 6_858_000)),
+            new("picture_slide", After: 4, Picture: png, Caption: "사진 설명"),
+            new("picture_slide", After: 0, Picture: photo)]);
+
+        var host = new PowerPointHost(() => false, privateDesktop: () => true, onAirMark: PowerPointHelperReviewTests.NewMark());
+        try
+        {
+            // With its alerts off (as the server runs it) PowerPoint does not repair: it refuses a deck it would offer to repair,
+            // as the damaged copy at the end shows. So a deck that opens here opens without that question.
+            var (rendered, _) = RenderTools.Render(host, deck, null);
+            Assert.Equal(6, rendered.SlideCount);
+            Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)));
+            var expected = PptxReader.Read(deck);
+            // Opened to be changed and saved by PowerPoint: what it writes holds the same pictures at the same places.
+            string saved = root.Folder.File("saved.pptx");
+            File.Copy(deck, saved);
+            host.Run((app, session) =>
+            {
+                dynamic presentation = PowerPointHost.Open(app, session, saved, readOnly: false, withWindow: false);
+                presentation.Saved = 0;
+                presentation.Save();
+                return 0;
+            });
+            var after = PptxReader.Read(saved);
+            Assert.Equal(expected.Slides.Select(s => JsonSerializer.Serialize(s.Pictures)), after.Slides.Select(s => JsonSerializer.Serialize(s.Pictures)));
+            Assert.Equal(expected.Slides.Select(s => string.Join("|", s.Shapes.Select(x => $"{x.Id} {x.Box}"))), after.Slides.Select(s => string.Join("|", s.Shapes.Select(x => $"{x.Id} {x.Box}"))));
+
+            string At(int slide, double x, double y) => TestPictures.Read(File.ReadAllBytes(rendered.Slides[slide - 1].Png)).At(x, y);
+            Assert.Equal(("red", "blue"), (At(1, 0.5, 0.2), At(1, 0.5, 0.8)));  // the phone photo upright, alone on the first slide
+            Assert.Equal(("red", "blue"), (At(2, 0.78, 0.2), At(2, 0.78, 0.8))); // and in its box beside the verse
+            Assert.Equal(("red", "blue"), (At(3, 0.02, 0.95), At(3, 0.98, 0.95))); // the replaced picture over the whole slide
+            Assert.Equal(("red", "blue"), (At(6, 0.3, 0.4), At(6, 0.7, 0.4)));  // the picture slide with its caption
+            if (Environment.GetEnvironmentVariable("AXICULTUS_KEEP_RENDER") is { Length: > 0 } keep)
+                foreach (var slide in rendered.Slides) File.Copy(slide.Png, Path.Combine(Directory.CreateDirectory(keep).FullName, $"{slide.Slide}.png"), true);
+            Directory.Delete(rendered.Folder, recursive: true);
+
+            Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)));
+            string damaged = root.Folder.File("damaged.pptx");
+            File.WriteAllBytes(damaged, TestPackages.Change(File.ReadAllBytes(deck), zip =>
+            {
+                string part = zip.Entries.First(e => e.FullName.StartsWith("ppt/slides/slide", StringComparison.Ordinal) && TestPackages.Read(zip, e.FullName).Contains("<p:pic>")).FullName;
+                TestPackages.Put(zip, part, TestPackages.Read(zip, part).Replace("</p:pic>", "</p:pic><p:nvPr/>"));
+            }));
+            Assert.Contains("could not open", Assert.Throws<McpException>(() => RenderTools.Render(host, damaged, null)).Message);
+        }
+        finally
+        {
+            Assert.True(host.WaitIdle(TimeSpan.FromSeconds(120)), "PowerPoint did not end");
+        }
+    }
+}

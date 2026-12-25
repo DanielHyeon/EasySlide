@@ -24,17 +24,27 @@ public sealed record PptxRun(int Index, string Text, PptxFormat Format);
 public sealed record PptxParagraph(string Text, PptxFormat? Format, IReadOnlyList<PptxRun>? Runs);
 
 /// <summary>Autofit: normAutofit (shrink text on overflow), spAutoFit (resize shape) or none, with the shrink PowerPoint
-/// stored (fontScale, lnSpcReduction, in thousandths of a percent: 92500 = 92.5%).</summary>
-public sealed record PptxShape(uint Id, string Name, string? Placeholder, string Autofit, int? FontScale, int? LineSpaceReduction, IReadOnlyList<PptxParagraph> Paragraphs);
+/// stored (fontScale, lnSpcReduction, in thousandths of a percent: 92500 = 92.5%). Box and Rotation: see <see cref="PptxPicture"/>.</summary>
+public sealed record PptxShape(uint Id, string Name, string? Placeholder, string Autofit, int? FontScale, int? LineSpaceReduction, IReadOnlyList<PptxParagraph> Paragraphs,
+    ShapeBox? Box = null, double? Rotation = null);
+
+/// <summary>A picture on a slide. Box is where it is on the slide in EMU (its own place, else its layout's or master's
+/// placeholder's; a group's scale applied; for a quarter turn the box as it is seen); null when the file writes no place or
+/// the picture is in a turned or mirrored group. Rotation: degrees clockwise, null when not turned. Media: the still picture
+/// of a sound or video, which is not a picture to replace.</summary>
+public sealed record PptxPicture(uint ShapeId, string Name, ShapeBox? Box, double? Rotation = null, string? AltText = null, bool? Media = null);
+
+/// <summary>In EMU, as the file writes it: 12192000 x 6858000 is the usual 16:9 slide, 360000 is 1 cm.</summary>
+public sealed record PptxSlideSize(long Width, long Height);
 
 /// <summary>Content on a slide whose text pptx_read does not give: Kind is table, chart, diagram (SmartArt) or the graphic's
 /// URI for anything else in a graphic frame.</summary>
 public sealed record PptxUnread(string Kind, uint ShapeId, string Name);
 
 /// <summary>Unread lists what the slide holds beyond its text shapes, so nothing is hidden; null when there is nothing.</summary>
-public sealed record PptxSlide(int Number, IReadOnlyList<PptxShape> Shapes, IReadOnlyList<PptxUnread>? Unread);
+public sealed record PptxSlide(int Number, IReadOnlyList<PptxShape> Shapes, IReadOnlyList<PptxUnread>? Unread, IReadOnlyList<PptxPicture>? Pictures = null);
 
-public sealed record PptxDocument(string Path, IReadOnlyList<PptxSlide> Slides);
+public sealed record PptxDocument(string Path, IReadOnlyList<PptxSlide> Slides, PptxSlideSize? SlideSize = null);
 
 /// <summary>The text of a .pptx, slide by slide, without PowerPoint (Open XML SDK, read-only).</summary>
 public static class PptxReader
@@ -73,10 +83,47 @@ public static class PptxReader
                 string uri = frame.Graphic?.GraphicData?.Uri?.Value ?? "";
                 return new PptxUnread(GraphicKinds.GetValueOrDefault(uri, uri), drawing?.Id?.Value ?? 0, drawing?.Name?.Value ?? "");
             }).ToList();
-            slides.Add(new(number, shapes, unread is { Count: > 0 } ? unread : null));
+            // The preview picture of an embedded object is inside its graphic frame; it is not a picture of the slide.
+            var pictures = tree?.Descendants<P.Picture>().Where(p => !Skipped(p) && !p.Ancestors<P.GraphicFrame>().Any()).Select(p =>
+            {
+                var drawing = p.NonVisualPictureProperties?.NonVisualDrawingProperties;
+                var (box, rotation) = Place(p, part);
+                return new PptxPicture(drawing?.Id?.Value ?? 0, drawing?.Name?.Value ?? "", box, rotation, drawing?.Description?.Value, PptxEditor.IsMedia(p) ? true : null);
+            }).ToList();
+            slides.Add(new(number, shapes, unread is { Count: > 0 } ? unread : null, pictures is { Count: > 0 } ? pictures : null));
         }
-        return new(path, slides);
+        var size = presentation.Presentation?.SlideSize;
+        return new(path, slides, size is { Cx.Value: var width, Cy.Value: var height } ? new(width, height) : null);
     }
+
+    /// <summary>Where a shape or picture is on the slide, as <see cref="PptxPicture"/> says.</summary>
+    internal static (ShapeBox? Box, double? Rotation) Place(OpenXmlCompositeElement shape, SlidePart slide)
+    {
+        static A.Transform2D? Own(OpenXmlElement? e) => e?.GetFirstChild<P.ShapeProperties>()?.Transform2D;
+        var transform = Own(shape);
+        if (transform is null && shape.FirstChild?.GetFirstChild<P.ApplicationNonVisualDrawingProperties>()?.GetFirstChild<P.PlaceholderShape>() is { } placeholder)
+            transform = Own(FindPlaceholder(slide.SlideLayoutPart?.SlideLayout?.CommonSlideData, placeholder, matchIndex: true))
+                        ?? Own(FindPlaceholder(slide.SlideLayoutPart?.SlideMasterPart?.SlideMaster?.CommonSlideData, placeholder, matchIndex: false));
+        if (transform is not { Offset: { X.Value: var x, Y.Value: var y }, Extents: { Cx.Value: var width, Cy.Value: var height } }) return (null, null);
+        double? rotation = (transform.Rotation?.Value ?? 0) is var turn && turn != 0 ? turn / 60000.0 : null;
+        var box = new ShapeBox(x, y, width, height);
+        if (Turned(turn)) box = Swap(box);
+        foreach (var group in shape.Ancestors<P.GroupShape>())
+        {
+            if (group.GroupShapeProperties?.TransformGroup is not { Offset: { } at, Extents: { } size, ChildOffset: { } from, ChildExtents: { Cx.Value: > 0, Cy.Value: > 0 } inner } frame
+                || (frame.Rotation?.Value ?? 0) != 0 || frame.HorizontalFlip?.Value == true || frame.VerticalFlip?.Value == true) return (null, rotation);
+            double across = (double)size.Cx!.Value / inner.Cx!.Value, down = (double)size.Cy!.Value / inner.Cy!.Value;
+            box = new(at.X!.Value + (long)Math.Round((box.X - from.X!.Value) * across), at.Y!.Value + (long)Math.Round((box.Y - from.Y!.Value) * down),
+                (long)Math.Round(box.Width * across), (long)Math.Round(box.Height * down));
+        }
+        return (box, rotation);
+    }
+
+    // PowerPoint's own rule: from 45 to 135 and from 225 to 315 degrees the seen width is the stored height.
+    internal static bool Turned(int? rotation) => Math.Abs((rotation ?? 0) % 10_800_000) is >= 2_700_000 and < 8_100_000;
+
+    /// <summary>The box with width and height changed over, about its middle.</summary>
+    internal static ShapeBox Swap(ShapeBox box) => new(box.X + (box.Width - box.Height) / 2, box.Y + (box.Height - box.Width) / 2, box.Height, box.Width);
 
     // A shape written twice in an mc:AlternateContent (a Choice for newer PowerPoint, a Fallback for older readers) is read
     // once, as PowerPoint 365 shows it: the first Choice whose required namespaces are all Office's own extensions
@@ -157,9 +204,10 @@ public static class PptxReader
 
         var autofit = Autofit(shape, layoutShape, masterShape);
         var paragraphs = shape.TextBody.Elements<A.Paragraph>().Select(p => ReadParagraph(p, listStyles, styleDefaults, fontScheme)).ToList();
+        var (box, rotation) = Place(shape, slide);
         return new(drawing?.Id?.Value ?? 0, drawing?.Name?.Value ?? "", placeholder is null ? null : type,
             autofit?.LocalName is "normAutofit" or "spAutoFit" ? autofit.LocalName : "none",
-            Int(autofit, "fontScale"), Int(autofit, "lnSpcReduction"), paragraphs);
+            Int(autofit, "fontScale"), Int(autofit, "lnSpcReduction"), paragraphs, box, rotation);
     }
 
     /// <summary>The autofit element that applies to a shape (normAutofit, spAutoFit or noAutofit): its own, else its layout's
