@@ -56,6 +56,8 @@ internal static partial class Program
         _main.WindowState = WindowState.Normal;
         (_main.Left, _main.Top, _main.Width, _main.Height) = (_main.Left + 24, _main.Top + 16, _main.Width - 40, _main.Height - 30);
         await Settle(800);
+        _vm.IsLivePictureShown = true; // (hidden in some profiles: no splitter then)
+        await Settle(800);
         var before = A120Now();
         void Drag(GridSplitter splitter, double x, double y)
         {
@@ -68,7 +70,9 @@ internal static partial class Program
         await Settle(800);
         var left = A120Now();
         A120(left[4] > before[4] + 30 && left[5] > before[5] + 30, $"both splitters moved: {string.Join(' ', before)} -> {string.Join(' ', left)}");
-        await File.WriteAllTextAsync(A120Places, string.Join(' ', left));
+        _vm.IsLivePictureShown = false; // the restart is with the picture hidden
+        await Settle(800);
+        await File.WriteAllTextAsync(A120Places, string.Join(' ', left.Append(A120Now()[5]))); // (last: the live list then)
         Log("INFO", $"text colour {_vm.ActiveTextColorHex}, settings {settings.Get(AxicultusSettingKeys.MainSourceColumnPercent)} {settings.Get(AxicultusSettingKeys.MainLiveListPercent)}");
     }
 
@@ -80,7 +84,12 @@ internal static partial class Program
             $"the list \"{_vm.CurrentWorshipListName}\" opens with the edited text \"{row?.Lyrics?.Replace("\n", "/")}\" and the added row");
         A120(_vm.DefaultPanelHeight == 13 && _vm.ActiveTextColorHex.EndsWith(A120Colour[1..], StringComparison.OrdinalIgnoreCase),
             $"the default formats are as changed (panel height {_vm.DefaultPanelHeight}, text colour {_vm.ActiveTextColorHex})");
-        double[] left = [.. (await File.ReadAllTextAsync(A120Places)).Split(' ').Select(double.Parse)], now = A120Now();
+        double[] left = [.. (await File.ReadAllTextAsync(A120Places)).Split(' ').Select(double.Parse)];
+        double hidden = A120Now()[5];
+        A120(!_vm.IsLivePictureShown && Math.Abs(hidden - left[^1]) <= 25, $"the live picture is still hidden ({!_vm.IsLivePictureShown}) and the live list has the height it had then ({left[^1]} -> {hidden}; {left[5]} with the picture)");
+        _vm.IsLivePictureShown = true;
+        await Settle(800);
+        double[] now = A120Now();
         // The splitters are kept to a whole percent of their area.
         double[] slack = [1, 1, 1, 1, _main.ActualWidth / 100, _main.ActualHeight / 100];
         A120(left.Zip(now, (a, b) => Math.Abs(a - b)).Zip(slack, (gap, most) => gap <= most).All(ok => ok), $"the window and both splitters are as left: {string.Join(' ', left)} -> {string.Join(' ', now)}");
