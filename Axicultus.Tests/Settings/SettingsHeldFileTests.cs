@@ -178,6 +178,16 @@ public sealed class SettingsHeldFileTests : IDisposable
         Open().Get(AxicultusSettingKeys.CurrentWorshipListName).Should().Be("Easter");
     }
 
+    // The operator asked for the whole change during the show, so nothing of it waits.
+    [Fact]
+    public void AResetAfterAHeldStartDuringAShow_IsMadeAtOnce()
+    {
+        var settings = StartHeld();
+        settings.ShowRuns = () => true;
+        settings.RestoreDefaults().Succeeded.Should().BeTrue();
+        settings.Get(AxicultusSettingKeys.CurrentWorshipListName).Should().Be("Christmas");
+    }
+
     [Fact]
     public async Task AnImportAfterAHeldStart_IsWholeAsAnyOther()
     {

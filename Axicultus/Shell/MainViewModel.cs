@@ -12072,7 +12072,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             [AxicultusSettingKeys.DefaultMediaPath.Id] = normalized,
             [AxicultusSettingKeys.DefaultMediaFormat.Id] = options?.ApplyTo("") ?? ""
         });
-        if (result.Succeeded || result.HoldsForThisRun) NotifyDefaultMediaProperties();
         if (!result.Succeeded) { StatusText = UiText.Get("MainViewModel", "DefaultMediaSaveFailed"); return; }
         StatusText = options is { Mode: 1 or 3 } ? UiText.Get("MainViewModel", "DefaultMediaSaved") : string.IsNullOrWhiteSpace(normalized)
             ? UiText.Get("MainViewModel", "DefaultMediaCleared")

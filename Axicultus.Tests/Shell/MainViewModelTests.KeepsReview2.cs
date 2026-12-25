@@ -190,12 +190,13 @@ public partial class MainViewModelTests
     public async Task AListWithALookOpens_WhileTheSettingsFileIsHeld()
     {
         using var folder = TempSettingsFolder.Create();
-        SaveSmallList(folder, "16=13>", new ServiceListEntry("D12", "x", "", ""));
+        SaveSmallList(folder, "16=13>199=x>", new ServiceListEntry("D12", "x", "", ""));
         using var hold = HoldTheSettings(folder);
         using var app = ListApp(folder);
         await app.LoadWorshipListAsync("주일");
         app.Queue.Should().ContainSingle();
         app.DefaultPanelHeight.Should().Be(13);
+        app.GetSessionFormat().Should().Contain("199=x>", "the next save of the list keeps what this program does not know");
     }
 
     [Fact]
