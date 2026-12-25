@@ -74,29 +74,42 @@ internal static partial class Program
         settings.Set(AxicultusSettingKeys.LyricsMonitorBackgroundIsGradient, false);
         settings.Set(AxicultusSettingKeys.LyricsMonitorBackgroundColorArgb, unchecked((int)0xFF00FF00));
         settings.Set(AxicultusSettingKeys.LyricsMonitorShowDisplayPanel, false);
+        var queue = _vm.Queue.ToList();
+        _vm.LoadQueue([new LiveQueueItem("a124-0", "a124", LiveItemKinds.Notice) { Lyrics = "a124" }]);
+        _vm.SelectedItem = _vm.Queue[0];
+        await Settle(800);
         await Exec("OpenOutputCommand", null, 2000);
+        await Exec("GoLiveCommand", null, 2000); // (the app's own way, which gives the output window its place on the screen)
         try
         {
             if (OutputWin() is not OutputWindow output) { A124(false, "no output window"); return; }
-            var screen = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(output).Handle).Bounds;
+            GetWindowRect(new WindowInteropHelper(output).Handle, out Rect32 place);
+            var screen = Rectangle.FromLTRB(place.Left, place.Top, place.Right, place.Bottom);
             var monitor = _vm.Session.Current.OutputMonitorName ?? "";
             Task Send(LiveQueueItem item)
             {
                 var watch = Stopwatch.StartNew();
                 _vm.Session.GoLive(item, monitor);
-                Log("A124", $"NOTE GoLive kept the UI thread {watch.ElapsedMilliseconds} ms ({screen.Width}x{screen.Height})");
+                Log("A124", $"NOTE GoLive kept the UI thread {watch.ElapsedMilliseconds} ms ({screen.Width}x{screen.Height}), old frame {(output.Scene.FindName("FadeLayer") as System.Windows.Controls.Decorator)?.Child?.GetType().Name ?? "none"}");
                 return Task.CompletedTask;
             }
             string Line(List<ScreenLine> lines) => string.Join(" ", lines.Select(l => $"{l.At}:{Middle(l).R},{Middle(l).G},{Middle(l).B}"));
             static Color Middle(ScreenLine line) => line.Pixels[line.Pixels.Length / 2];
             static bool Mixed(ScreenLine line) => Middle(line) is { R: > 20 and < 235 } or { B: > 20 and < 235 };
-            bool Quiet() => new[] { "FadeLayer", "PreviousLayer" }.All(name => output.Scene.FindName(name) is not System.Windows.Controls.Image { Source: not null });
+            bool Quiet() => output.Scene.FindName("FadeLayer") is not System.Windows.Controls.Decorator { Child: not null } && output.Scene.PreviousLayer.Source == null;
 
             Transition("None", 250);
             await Send(Slide("a124-1", red));
             await Idle(800);
             var start = Middle(ReadScreenLine(screen, Stopwatch.StartNew()));
             A124(start is { R: > 235, G: < 20, B: < 20 }, $"the screen {screen} is read: red is {start}");
+            var still = ReadScreenLine(screen, Stopwatch.StartNew()).Pixels;
+            int[] covered = [.. Enumerable.Range(0, still.Length).Where(i => still[i] is { R: > 235, G: < 20 })];
+            A124(covered.Length == still.Length, $"the still slide covers {covered.Length} of {still.Length} points of the output window");
+            var view = (OutputWindowViewModel)output.DataContext;
+            Log("A124", $"NOTE scene {output.Scene.ActualWidth:0}x{output.Scene.ActualHeight:0} DIP at {Media.VisualTreeHelper.GetDpi(output).DpiScaleX:0.##}, content area {output.Scene.ContentArea.ActualWidth:0}x{output.Scene.ContentArea.ActualHeight:0}, slide {view.ContentWidth:0}x{view.ContentHeight:0}");
+            ScreenPictures("a124-still");
+            int Green(IEnumerable<ScreenLine> lines) => lines.Max(l => covered.Max(i => l.Pixels[i].G));
 
             foreach (var (what, id, ms) in new[] { ("a slide step, 250 ms", "a124-1", 250), ("an item change, 250 ms", "a124-2", 250), ("a slide step, 1000 ms", "a124-2", 1000) })
             {
@@ -105,7 +118,7 @@ internal static partial class Program
                 bool toBlue = Middle(ReadScreenLine(screen, Stopwatch.StartNew())).B < 128;
                 var lines = await WatchScreen(screen, ms + 400, () => Send(Slide(id, toBlue ? blue : red)));
                 var end = Middle(lines[^1]);
-                A124(lines.All(l => l.Pixels.All(p => p.G < 20)), $"no background: {lines.Count} readings, most green {lines.Max(l => l.Pixels.Max(p => p.G))}: {Line(lines)}");
+                A124(Green(lines) < 20, $"no background: {lines.Count} readings, most green {Green(lines)}: {Line(lines)}");
                 A124(lines.Count(Mixed) >= 2, $"the two pictures mix in {lines.Count(Mixed)} readings");
                 A124((toBlue ? end.B : end.R) > 235 && (toBlue ? end.R : end.B) < 20 && Quiet(), $"afterwards only the new picture {end}, no old frame kept {Quiet()}");
             }
@@ -119,12 +132,16 @@ internal static partial class Program
                 await Task.Delay(300);
                 await Send(Slide("a124-2", red));
             });
-            A124(twice.All(l => l.Pixels.All(p => p.G < 20)) && Middle(twice[^1]).R > 235 && Quiet(), $"no background, the last picture stays, no old frame kept {Quiet()}: {Line(twice)}");
+            // A busy PC may draw the end of a fade late: read until the screen is still, and say how late it was.
+            var late = Stopwatch.StartNew();
+            while (late.ElapsedMilliseconds < 5000 && Middle(twice[^1]).R <= 235) twice.Add(ReadScreenLine(screen, late));
+            Log("A124", $"NOTE the last picture stood alone {late.ElapsedMilliseconds} ms after the 1400 ms given to the last fade");
+            A124(Green(twice) < 20 && Middle(twice[^1]).R > 235 && Quiet(), $"no background, the last picture stays, no old frame kept {Quiet()}: {Line(twice)}");
 
             Ctx("a124 None");
             Transition("None", 1000);
             var cut = await WatchScreen(screen, 600, () => Send(Slide("a124-2", blue)));
-            A124(!cut.Any(Mixed) && cut.All(l => l.Pixels.All(p => p.G < 20)) && Middle(cut[^1]).B > 235, $"the picture changes at once, nothing between: {Line(cut)}");
+            A124(!cut.Any(Mixed) && Green(cut) < 20 && Middle(cut[^1]).B > 235, $"the picture changes at once, nothing between: {Line(cut)}");
 
             Ctx("a124 Fade: hidden during the fade");
             Transition("Fade", 1000);
@@ -139,6 +156,7 @@ internal static partial class Program
         {
             await Exec("StopLiveCommand", null, 1500);
             if (_vm.CloseOutputCommand.CanExecute(null)) await Exec("CloseOutputCommand", null, 2000);
+            _vm.LoadQueue(queue);
         }
     }
 
@@ -153,6 +171,22 @@ internal static partial class Program
         return picture;
     }
 
+    private static string WindowsOver(Rectangle screen)
+    {
+        var found = new List<string>();
+        EnumWindows((handle, _) =>
+        {
+            if (IsWindowVisible(handle) && GetWindowRect(handle, out Rect32 r) && r.Left < screen.Right && r.Right > screen.Left && r.Top < screen.Bottom && r.Bottom > screen.Top)
+            {
+                var kind = new StringBuilder(100);
+                GetClassName(handle, kind, kind.Capacity);
+                found.Add($"{kind.ToString().Split('[')[0]} {r.Left},{r.Top} {r.Right - r.Left}x{r.Bottom - r.Top}");
+            }
+            return found.Count < 6;
+        }, IntPtr.Zero);
+        return string.Join(" | ", found);
+    }
+
     private static async Task A124PowerPointPhase()
     {
         Ctx("a124ppt open output");
@@ -161,6 +195,7 @@ internal static partial class Program
         var settings = _sp.GetRequiredService<ISettingsService>();
         settings.Set(AxicultusSettingKeys.LyricsMonitorItemTransitionName, "Fade");
         settings.Set(AxicultusSettingKeys.LyricsMonitorSlideTransitionName, "Fade");
+        var show = _sp.GetRequiredService<IPowerPointSlideShowControl>();
         _vm.LoadQueue(decks);
         await Settle(800);
         await Exec("OpenOutputCommand", null, 2000);
@@ -172,14 +207,24 @@ internal static partial class Program
             async Task Look(string what, string command, int ms, object? parameter = null)
             {
                 Ctx("a124ppt " + what);
+                var taken = new List<string>();
+                void Take(object? sender, EventArgs e) => taken.Add((output.Scene.FindName("FadeLayer") as System.Windows.Controls.Decorator)?.Child?.GetType().Name ?? "none");
+                var view = (OutputWindowViewModel)output.DataContext;
+                view.SceneChanged += Take;
                 var lines = await WatchScreen(screen, ms, async () => await Exec(command, parameter, 100));
+                view.SceneChanged -= Take;
                 var (first, last) = (lines[0].Pixels, lines[^1].Pixels);
                 static bool Out(byte v, byte a, byte b) => v < Math.Min(a, b) - 24 || v > Math.Max(a, b) + 24;
                 double Outside(ScreenLine l) => l.Pixels.Where((p, i) => Out(p.R, first[i].R, last[i].R) || Out(p.G, first[i].G, last[i].G) || Out(p.B, first[i].B, last[i].B)).Count() / (double)first.Length;
                 var windows = new List<string>();
+                string frames = string.Join(" ", taken.Distinct());
                 foreach (var line in lines) if (windows.Count == 0 || !windows[^1].EndsWith(line.Window, StringComparison.Ordinal)) windows.Add($"{line.At}:{line.Window}");
+                double changed = first.Where((p, i) => Math.Abs(p.R - last[i].R) + Math.Abs(p.G - last[i].G) + Math.Abs(p.B - last[i].B) > 48).Count() / (double)first.Length;
+                Log("A124", $"NOTE {what}: slide {_vm.OutputPowerPoint.SlideNumber}/{_vm.OutputPowerPoint.SlideCount}, native show {show.HasOutputShow}, status \"{_vm.StatusText}\", {changed:P0} of the line changed; old frames: {frames}; windows over the output's screen, top first: {WindowsOver(screen)}");
                 Log("A124", $"NOTE {what}: windows on the screen {string.Join(" ", windows)}; {lines.Count} readings, outside both pictures: " +
                     string.Join(" ", lines.Where(l => Outside(l) > 0.02).Select(l => $"{l.At}:{Outside(l):P0}").DefaultIfEmpty("none")));
+                // (the start fades from the screen before the show; every later change goes from one slide to another)
+                if (command != "GoLiveCommand") A124(lines.All(l => Outside(l) <= 0.02), $"{what}: the screen shows the slide before, the one after, or their mix");
             }
             _vm.SelectedItem = _vm.Queue[0];
             await Settle(3500);
