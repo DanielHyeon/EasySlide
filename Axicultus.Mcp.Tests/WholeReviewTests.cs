@@ -331,6 +331,52 @@ public sealed class WholeReviewTests : IDisposable
         root.Tools.PptxEdit(deck, [new("remove_picture", 1, PptxReader.Read(deck).Slides[0].Pictures![0].ShapeId), Say("하나", "둘", "셋")]);
     }
 
+    // A box no wider than its margins (228600 EMU on this slide) holds one letter in a line; the measuring once never ended there.
+    [Theory]
+    [InlineData(-5)]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(228600)]
+    [InlineData(228601)]
+    [InlineData(240000)]
+    [InlineData(300000)]
+    public void ACaptionInAVeryNarrowBoxIsMeasuredInTime(int width)
+    {
+        string deck = TestDecks.Sermon(root.Folder), photo = TestPictures.Write(root.Folder.File(@"사진\a.jpg"), 400, 200);
+        root.Recipe(deck);
+        string Edit(params PptxOperation[] operations)
+        {
+            string? answer = null;
+            var thread = new Thread(() =>
+            {
+                try { root.Tools.PptxEdit(deck, operations); answer = "taken"; }
+                catch (Exception e) { answer = e is McpException ? e.Message : e.ToString(); }
+            }) { IsBackground = true };
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(20)), "No answer in 20 s.");
+            return answer!;
+        }
+
+        Assert.Equal("taken", Edit(new PptxOperation("picture_slide", After: 0, Picture: photo, Caption: "설명")));
+        uint id = PptxReader.Read(deck).Slides[0].Shapes.Single().Id;
+        using (var d = PresentationDocument.Open(deck, true)) DesignDecks.Shape(d.Slide(1), id).ShapeProperties!.Transform2D!.Extents!.Cx = width;
+        Assert.Contains("about 1 Korean letters fit", Edit(new PptxOperation("set_text", 1, id, [JsonSerializer.SerializeToElement("가나")])));
+        Assert.Equal("taken", Edit(new PptxOperation("set_text", 1, id, [JsonSerializer.SerializeToElement("가")])));
+
+        // picture_slide's own box: the slide less its margins, on a slide that leaves this width.
+        using (var d = PresentationDocument.Open(deck, true))
+        {
+            var size = d.PresentationPart!.Presentation!.SlideSize!;
+            size.Cx = width + 2 * (size.Cy! / 20);
+        }
+        string sha = Bytes.Sha(deck);
+        PptxOperation Slide(string caption) => new("picture_slide", After: 0, Picture: photo, Caption: caption);
+        Assert.Contains(width > 0 ? "about 2 Korean letters fit" : "no room for a picture", Edit(Slide("설명글")));
+        Assert.Equal(sha, Bytes.Sha(deck));
+        if (width > 0) Assert.Equal("taken", Edit(Slide("설명")));
+        else Assert.Contains("no room for a picture", Edit(Slide("설명")));
+    }
+
     [Fact]
     public void AListWithoutRowsIsRefusedInWords()
     {

@@ -191,8 +191,9 @@ public static partial class PptxEditor
         return height + inset;
     }
 
-    // The Korean letters of a line in a caption's box of that width, in the size AddCaption gives them.
-    private static double PerLine(Session session, long width) => (width - 2 * (session.SlideSize.Height / 60)) * 0.95 / (session.SlideSize.Height * 5 / 100);
+    // The Korean letters of a line in a caption's box of that width, in the size AddCaption gives them: one at least, as PowerPoint puts
+    // one letter in a line of a box too narrow for any.
+    private static double PerLine(Session session, long width) => Math.Max(1, (width - 2 * (session.SlideSize.Height / 60)) * 0.95 / (session.SlideSize.Height * 5 / 100));
 
     // New words for a caption picture_slide made: no more lines than its box is high for (AddCaption's own measure; one line at least, two at most),
     // because the panel does not grow with them.
@@ -210,6 +211,8 @@ public static partial class PptxEditor
     // a whole letter height, any other as 0.6 of it, and a word that does not fit goes to the next line whole.
     private static int Lines(string caption, double perLine)
     {
+        // The last loop takes perLine away until nothing is left: without a real width it would never end. PerLine gives one letter at least.
+        if (!(perLine >= 1)) throw new McpException("The lines of the caption cannot be measured: its box or the slide has no size a letter fits in.");
         static double Width(string word) => word.Sum(c => c >= 0x1100 || char.IsUpper(c) || "mw@%&".Contains(c) ? 1.0 : 0.6);
         int lines = 1;
         double used = 0;
@@ -315,6 +318,8 @@ public static partial class PptxEditor
     {
         var (width, height) = session.SlideSize;
         long margin = height / 20;
+        if (width <= 2 * margin || height <= 2 * margin + below)
+            throw new McpException($"The slide ({width} x {height} EMU) has no room for {(below > 0 ? "a picture above the caption" : "a picture")} inside its margins.");
         return new(margin, margin, width - 2 * margin, height - 2 * margin - below);
     }
 
