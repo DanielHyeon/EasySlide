@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text;
 using ModelContextProtocol;
 using Xunit;
@@ -128,5 +129,23 @@ public class TextWriteTests
             Assert.Equal([0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes("첫 줄\r\n둘째 줄")], File.ReadAllBytes(copy));
             Assert.Equal(before[..3], File.ReadAllBytes(copy)[..3]);
         }
+    }
+
+    // One entry nobody can read as a path hid every entry after it, in its recipe and in the next ones.
+    [Theory]
+    [InlineData("\0")]
+    [InlineData("C:\\주일예배\\\0상대.txt")]
+    [InlineData("주일예배\\상대.txt")]
+    [InlineData("")]
+    public void ABadEntryDoesNotBlockTheOthersAndIsNamed(string bad)
+    {
+        using var root = new WriteRoot();
+        string listed = root.Folder.File(@"주일예배\1.txt", "가"), other = root.Folder.File(@"주일예배\2.txt", "나");
+        root.Recipe(bad, listed);
+        Assert.True(root.Tools.TextWrite(listed, "다").Changed);
+        string message = Assert.Throws<McpException>(() => root.Tools.TextWrite(other, "x")).Message;
+        Assert.Contains("not in the editableFiles", message);
+        Assert.Contains($"01.주일예배.json: {JsonSerializer.Serialize(bad)} is no full path of this PC", message);
+        Assert.Equal("나", File.ReadAllText(other));
     }
 }

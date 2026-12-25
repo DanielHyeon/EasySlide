@@ -195,9 +195,10 @@ public sealed class JobStore
                 using var document = JsonDocument.Parse(DataRoot.ReadJson(recipe), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
                 if (!document.RootElement.TryGetProperty("editableFiles", out var files) || files.ValueKind != JsonValueKind.Array) continue;
                 foreach (var file in files.EnumerateArray())
-                    if (file.ValueKind == JsonValueKind.String && file.GetString() is { } listed && DataRoot.LocalPathProblem(listed) is null
-                        && Path.GetFullPath(listed).Equals(full, StringComparison.OrdinalIgnoreCase))
-                        return HoldFile(full);
+                    // (a path with a character no path has would throw, and hide every entry after it)
+                    if (file.ValueKind != JsonValueKind.String || file.GetString() is not { } listed || listed.Contains('\0') || DataRoot.LocalPathProblem(listed) is not null)
+                        problems.Add($"{recipe}: {file.GetRawText()} is no full path of this PC");
+                    else if (Path.GetFullPath(listed).Equals(full, StringComparison.OrdinalIgnoreCase)) return HoldFile(full);
             }
             catch (JsonException ex) { problems.Add($"{recipe} is not valid JSON ({ex.Message})"); }
         }
