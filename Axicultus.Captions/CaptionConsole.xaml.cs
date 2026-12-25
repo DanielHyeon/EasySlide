@@ -41,7 +41,7 @@ public partial class CaptionConsole : UserControl
     private bool _closed, _dirty;
     private long _revision, _deckRequest;
     private readonly string _plan;
-    private readonly string? _folder; // the folder of that plan: the host may have gone on to another one when the tab ends
+    private string? _folder; // the folder of that plan: the host may have gone on to another one when the tab ends
 
     public CaptionConsole(ICaptionHost host, CaptionSession captions, CaptionBroadcastServer server, CaptionRecoveryStore store, ObsOperator obs)
         : this(host, captions, server, store, obs, null) { }
@@ -365,7 +365,7 @@ public partial class CaptionConsole : UserControl
             // (a save of this tab waits for a read under way, so what it reads is never this run's own; a050 design 27)
             if (!_savedOwn)
             {
-                var reading = Task.Run(() => _store.Read(_plan));
+                var reading = Task.Run(() => _store.Read(_plan, _folder));
                 _recoveryRead = reading;
                 _recoverable = await reading;
             }
@@ -418,6 +418,7 @@ public partial class CaptionConsole : UserControl
             return;
         }
         var (items, selected) = order;
+        if (_host.PlanName == _plan) _folder = _recovery?.Folder; // (an order without a name stays on screen when the folder changes)
         var snapshot = new CaptionRecovery(1, ++_revision, _plan, _editor.DraftText, _captions.Deck?.Path,
             SelectedSlide, _chosenKey, [with(_captions.Overrides)], [.. _captions.History], items, selected, _folder);
         try
@@ -484,7 +485,7 @@ public partial class CaptionConsole : UserControl
             _editor.IsInstant = false;
             _editor.DraftText = saved.Draft;
             // The host puts its worship order back; if it cannot, nothing is recovered (the draft as it was).
-            try { _recovery?.Restore(saved.Items, saved.Plan, saved.SelectedIndex, saved.Folder); }
+            try { _recovery?.Restore(saved.Items, saved.Plan, saved.SelectedIndex); }
             catch (Exception ex)
             {
                 _host.WriteError("recover worship list", ex);

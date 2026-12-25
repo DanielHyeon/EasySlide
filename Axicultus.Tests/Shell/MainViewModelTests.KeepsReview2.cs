@@ -457,11 +457,59 @@ public partial class MainViewModelTests
 
     // ---- a recovery draft ----
 
+    // The same list name in two working folders, the app ended without a save in each: each folder gets its own rows back, and
+    // the other folder's list and draft stay as they are.
     [Theory]
-    [InlineData("Work", true)]
-    [InlineData("Other", false)]
-    [InlineData(null, true)] // kept by an earlier build
-    public async Task ADraftOfAnotherWorkingFolder_ComesBackWithoutAName(string? madeIn, bool named)
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task ACrashInTwoWorkingFolders_LeavesEachItsOwnDraft(bool otherFirst) => StaHelper.RunOnStaAsync(async () =>
+    {
+        using var folder = TempSettingsFolder.Create();
+        SaveSmallList(folder, "", new ServiceListEntry("D12", "x", "", ""));
+        string work = Path.Combine(folder.Root, "Work"), other = Path.Combine(folder.Root, "Other");
+        string ListIn(string root) => Path.Combine(root, "Admin", "WorshipLists", "Json", "주일.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(ListIn(other))!);
+        File.Copy(ListIn(work), ListIn(other));
+        string saved = File.ReadAllText(ListIn(work)), drafts = Path.Combine(folder.Root, "Recovery");
+        MainViewModel StartIn(string root)
+        {
+            var app = ListApp(folder, out var settings, out _);
+            settings.Set(AxicultusSettingKeys.WorkingFolder, root);
+            return app;
+        }
+        string[] order = otherFirst ? [other, work] : [work, other];
+        using (var store = new CaptionRecoveryStore(drafts, MainViewModelCaptionHost.IsRecoverableItem))
+        {
+            foreach (var root in order)
+            {
+                using var app = StartIn(root);
+                await app.LoadWorshipListAsync("주일");
+                using (new QueueRecoveryJournal(app, store)) app.AddTextItem("row of " + Path.GetFileName(root)); // (the list's own save never comes)
+            }
+        }
+        (File.ReadAllText(ListIn(work)), File.ReadAllText(ListIn(other))).Should().Be((saved, saved), "precondition");
+
+        using (var store = new CaptionRecoveryStore(drafts, MainViewModelCaptionHost.IsRecoverableItem))
+        {
+            foreach (var root in order)
+            {
+                using var app = StartIn(root);
+                await app.LoadWorshipListAsync("주일");
+                ICaptionQueueRecovery host = new MainViewModelCaptionHost(app, null, null);
+                var draft = store.Read("주일", host.Folder)!;
+                host.Restore(draft.Items, draft.Plan, 0);
+                app.CurrentWorshipListName.Should().Be("주일");
+                app.Queue.Select(row => row.Title).Should().Contain("row of " + Path.GetFileName(root)).And.HaveCount(2);
+                string elsewhere = File.ReadAllText(ListIn(root == work ? other : work));
+                (await app.SavePendingWorshipListChangesAsync()).Should().BeTrue();
+                File.ReadAllText(ListIn(root)).Should().NotBe(saved);
+                File.ReadAllText(ListIn(root == work ? other : work)).Should().Be(elsewhere);
+            }
+        }
+    });
+
+    [Fact]
+    public async Task ADraftComesBackUnderItsListsName()
     {
         using var folder = TempSettingsFolder.Create();
         SaveSmallList(folder, "", new ServiceListEntry("D12", "x", "", ""));
@@ -471,14 +519,13 @@ public partial class MainViewModelTests
         ICaptionQueueRecovery host = new MainViewModelCaptionHost(app, null, null);
         host.Folder.Should().Be(Path.Combine(folder.Root, "Work"));
 
-        host.Restore([MainViewModelCaptionHost.ToRecovery(new LiveQueueItem("t", "draft row", LiveItemKinds.Song))], "주일", 0,
-            madeIn is null ? null : Path.Combine(folder.Root, madeIn) + "\\");
+        host.Restore([MainViewModelCaptionHost.ToRecovery(new LiveQueueItem("t", "draft row", LiveItemKinds.Song))], "주일", 0);
         (await app.SavePendingWorshipListChangesAsync()).Should().BeTrue();
 
         app.Queue.Single().Title.Should().Be("draft row");
-        app.CurrentWorshipListName.Should().Be(named ? "주일" : "");
-        (File.ReadAllText(ListFile(folder, "주일")) == before).Should().Be(!named);
-        app.WorshipListHasUnsavedChanges.Should().Be(!named, "closing asks about it");
+        app.CurrentWorshipListName.Should().Be("주일");
+        File.ReadAllText(ListFile(folder, "주일")).Should().NotBe(before);
+        app.WorshipListHasUnsavedChanges.Should().BeFalse();
     }
 
     [Fact]
@@ -491,7 +538,7 @@ public partial class MainViewModelTests
         using var store = new CaptionRecoveryStore(Path.Combine(folder.Root, "Recovery"));
         using (new QueueRecoveryJournal(app, store)) app.AddTextItem("new"); // (its end writes what waits)
         await store.SaveAsync(new CaptionRecovery(1, 0, "end", "", null, 1, "", [], [], [])); // (after the one before)
-        store.Read("주일")!.Folder.Should().Be(Path.Combine(folder.Root, "Work"));
+        store.Read("주일", Path.Combine(folder.Root, "Work"))!.Folder.Should().Be(Path.Combine(folder.Root, "Work"));
     });
 
     // ---- the file is read during a show ----

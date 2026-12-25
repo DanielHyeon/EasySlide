@@ -398,7 +398,7 @@ public sealed partial class CaptionConsoleTests
     private sealed class FailingCapture : ICaptionQueueRecovery
     {
         public (JsonElement[] Items, int Selected) Capture() => throw new InvalidOperationException("worship list busy");
-        public void Restore(IReadOnlyList<JsonElement> items, string plan, int selected, string? folder) { }
+        public void Restore(IReadOnlyList<JsonElement> items, string plan, int selected) { }
         public event Action? Replacing { add { } remove { } }
     }
 

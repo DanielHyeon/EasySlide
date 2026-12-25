@@ -2036,16 +2036,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>
     /// Puts back the queue the caption console saved for the list <paramref name="listName"/>. The operator asked
     /// for it, so it is an edit of that list and saved like one; rows saved for another list keep no name, so
-    /// they cannot be written over the list that is current now. So do rows saved in another working folder (null: not known,
-    /// kept by an earlier build).
+    /// they cannot be written over the list that is current now. (Rows of another working folder never come here: the store
+    /// keeps them for that folder.)
     /// </summary>
     /// <returns>False when the licence does not let the list be changed.</returns>
-    internal bool LoadRecoveredQueue(IEnumerable<LiveQueueItem> items, string listName, string? folder = null)
+    internal bool LoadRecoveredQueue(IEnumerable<LiveQueueItem> items, string listName)
     {
         if (RefuseListEdit()) return false;
         LoadQueue(items.Select(WithFileLook));
         WorshipListHasUnsavedChanges = true;
-        if (!string.Equals(listName, CurrentWorshipListName, StringComparison.Ordinal) || folder is not null && !IsSameFolder(folder, WorkingFolder))
+        if (!string.Equals(listName, CurrentWorshipListName, StringComparison.Ordinal))
             SetCurrentWorshipList("", null);
         else if (!string.IsNullOrWhiteSpace(CurrentWorshipListName)) HasPendingWorshipListSave = true;
         return true;

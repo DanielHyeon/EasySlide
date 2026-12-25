@@ -365,7 +365,7 @@ public sealed partial class CaptionConsoleTests
     private sealed class FailingRecovery : ICaptionQueueRecovery
     {
         public (JsonElement[] Items, int Selected) Capture() => ([], -1);
-        public void Restore(IReadOnlyList<JsonElement> items, string plan, int selected, string? folder) => throw new InvalidDataException("되돌릴 수 없는 순서");
+        public void Restore(IReadOnlyList<JsonElement> items, string plan, int selected) => throw new InvalidDataException("되돌릴 수 없는 순서");
         public event Action? Replacing { add { } remove { } }
     }
 
@@ -447,29 +447,30 @@ public sealed partial class CaptionConsoleTests
     {
         public string? Folder { get; set; } = "one";
         public (JsonElement[] Items, int Selected) Capture() => ([], -1);
-        public List<string?> Restored { get; } = [];
-        public void Restore(IReadOnlyList<JsonElement> items, string plan, int selected, string? folder) => Restored.Add(folder);
+        public void Restore(IReadOnlyList<JsonElement> items, string plan, int selected) { }
         public event Action? Replacing { add { } remove { } }
     }
 
-    [Fact]
-    public async Task ARecoveryIsOfTheFolderItsPlanWasOpenedIn()
+    // (an order without a name stays on screen, and its tab, when the working folder changes: its drafts go along)
+    [Theory]
+    [InlineData(true, "one")]
+    [InlineData(false, "two")]
+    public async Task ARecoveryIsOfTheFolderItsPlanWasOpenedIn(bool planGone, string kept)
     {
         var recovery = new FolderRecovery();
         await FakeCaptionHost.WithConsole(async (console, _, host, directory) =>
         {
+            string plan = host.PlanName;
             recovery.Folder = "two";
+            if (planGone) host.PlanName = "";
             console.DirectMode.IsChecked = true;
             console.Draft.SetCurrentValue(TextBox.TextProperty, "초안");
             console.EndSession();
             using var store = new CaptionRecoveryStore(Path.Combine(directory.FullName, "CaptionRecovery"));
-            for (int i = 0; i < 100 && store.Read(host.PlanName) == null; i++) await Task.Delay(50);
-            var saved = store.Read(host.PlanName)!;
-            Assert.Equal("one", saved.Folder);
+            for (int i = 0; i < 100 && store.Read(plan, kept) == null; i++) await Task.Delay(50);
+            Assert.Equal(kept, store.Read(plan, kept)!.Folder);
+            Assert.Null(store.Read(plan, kept == "one" ? "two" : "one"));
         }, setUp: host => host.Recovery = recovery);
-        await FakeCaptionHost.WithConsole((console, _, host, _) =>
-            console.RestoreAsync(new CaptionRecovery(1, 1, host.PlanName, "", null, 1, "", [], [], [], Folder: "one")), setUp: host => host.Recovery = recovery);
-        Assert.Equal(["one"], recovery.Restored);
     }
 
     // ---- the WPF app's adapter ----
