@@ -273,7 +273,12 @@ public sealed class ReadTools(DataRoot root)
                  "A line break is \"\\n\". A paragraph whose runs share one format has Format; a mixed one has Runs, each with its index, " +
                  "text and format. A format gives the typeface (latin, ea), size (sz, 1/100 pt), bold, italic and colour as written " +
                  "(srgbClr value, schemeClr name, prstClr name); Inherited lists what the run does not set itself. Unread names the " +
-                 "tables, charts and diagrams (SmartArt) on a slide whose text is not given. The old .ppt is not read.")]
+                 "tables, charts and diagrams (SmartArt) on a slide whose text is not given. SlideSize and every Box (x, y, width, height) " +
+                 "are in EMU, as the file writes them (360000 = 1 cm; a usual 16:9 slide is 12192000 x 6858000). Pictures lists a slide's " +
+                 "pictures: shapeId, name, box, rotation in degrees when turned (the box of a picture turned by a quarter is as it is seen), " +
+                 "alt text, and media true for the still picture of a sound or video; text shapes have their box too. A shape in a group has " +
+                 "its real place on the slide, or no box when the group is turned or mirrored. Unread also names a shape filled with a picture (picture fill) and a " +
+                 "background picture (Name: whose, the slide's, its layout's or its master's); pptx_edit does not change these two. The old .ppt is not read.")]
     public PptxDocument PptxRead([Description("Full path of the .pptx file, on a drive of this PC.")] string path) => Answer($"'{path}' as a .pptx", () =>
     {
         if (Path.GetExtension(path).Equals(".ppt", StringComparison.OrdinalIgnoreCase))

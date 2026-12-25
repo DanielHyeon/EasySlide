@@ -84,8 +84,20 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
                  "font, colour, weight and the written size stay; a box that already shrinks or resizes to fit is left as it is and Options says so. " +
                  "Without it the autofit is never changed. Nothing else of the paragraph or its runs changes. " +
                  "{\"op\": \"duplicate_slide\", \"slide\": n, \"after\": m} (after 0 = first), {\"op\": \"delete_slide\", \"slide\": n}, " +
-                 "{\"op\": \"move_slide\", \"slide\": n, \"to\": m}. All or nothing: the file changes only when every operation worked and the result " +
-                 "passed its checks (fonts, theme, masters, layouts and untouched slides unchanged; text read back). Refused: one string for a " +
+                 "{\"op\": \"move_slide\", \"slide\": n, \"to\": m}. Pictures (JPEG and PNG by their bytes, files on this PC; a photo is turned upright, " +
+                 "one longer than 3840 pixels made smaller, and its EXIF (place, owner, device, time) never goes into the deck; never stretched: a box {\"x\", \"y\", \"width\", \"height\"} in EMU as pptx_read gives it " +
+                 "is where the picture must fit, centred, with its own proportions): " +
+                 "{\"op\": \"insert_picture\", \"slide\": n, \"picture\": full path, \"box\"?, \"altText\"?} puts it on top of the slide, without box over the whole " +
+                 "slide with a margin; {\"op\": \"replace_picture\", \"slide\": n, \"shapeId\": id, \"picture\": full path, \"altText\"?} fits it into the old " +
+                 "picture's box and drops the old crop, quarter turn, picture effects and alt text (frame line, shadow, link and animation stay; the same picture on another " +
+                 "slide does not change); {\"op\": \"move_picture\", \"slide\": n, \"shapeId\": id, \"box\"} moves and sizes it, keeping its proportions; " +
+                 "{\"op\": \"remove_picture\", \"slide\": n, \"shapeId\": id}; {\"op\": \"picture_slide\", \"after\": n, \"picture\": full path, \"caption\"?, \"altText\"?} " +
+                 "makes a new slide after slide n (0 = first) with a layout and the background of the slide before (refused when the deck has no empty layout), the picture and at most two lines of caption under it. " +
+                 "PictureChanges says for each what was there and what is there now; show it to the operator. " +
+                 "All or nothing: the file changes only when every operation worked and the result " +
+                 "passed its checks (fonts, theme, masters, layouts, untouched slides and old pictures unchanged; text and pictures read back). Refused: " +
+                 "a damaged or half-downloaded picture file, a picture in a group, of a sound or video, in a shape's fill or the background, or (remove_picture) used by an animation, a deck over 64 MB with the pictures, a new, " +
+                 "deleted or moved slide in a deck with sections or custom shows, one string for a " +
                  "paragraph of mixed formats (the answer lists its runs), text in a box that fits itself to its text (shrink on overflow or " +
                  "resize shape to fit) while PowerPoint cannot recompute the fit, a file no recipe lists in editableFiles (but one service_file_add made in this same job less than 30 days ago, unchanged by others since, is taken), a library file, an old .ppt, a deck open in PowerPoint (close it there; " +
                  "it is never closed for you), a deck another program changed during the edit, and anything while a show is on air. The answer is the deck read back, and Options: for each " +
@@ -104,12 +116,13 @@ public sealed class WriteTools(DataRoot root, JobStore jobs, IShrinkRefit refit)
             string id = Job(job);
             JobStore.RefuseHeldOpen(file);
             byte[] original = DataRoot.ReadShared(file);
-            var (bytes, readBack, fits, applied) = PptxEditor.Edit(file, original, operations, refit);
+            var pictureChanges = new List<string>();
+            var (bytes, readBack, fits, applied) = PptxEditor.Edit(file, original, operations, refit, ScoreDeck.ScoresFolder(root), pictureChanges);
             jobs.RefuseOnAir(); // again: PowerPoint's refit can take a while
             jobs.Change(id, file, original, bytes);
             var slides = readBack.Slides.Select(s => new SlideText(s.Number,
-                s.Shapes.Select(shape => new ShapeText(shape.Id, shape.Name, shape.Paragraphs.Select(p => p.Text).ToList())).ToList())).ToList();
-            return new PptxEditResult(file, id, slides.Count, slides, fits, applied);
+                s.Shapes.Select(shape => new ShapeText(shape.Id, shape.Name, shape.Paragraphs.Select(p => p.Text).ToList())).ToList(), s.Pictures)).ToList();
+            return new PptxEditResult(file, id, slides.Count, slides, fits, applied, pictureChanges.Count > 0 ? pictureChanges : null);
         });
 
     [McpServerTool(Name = "backups", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]

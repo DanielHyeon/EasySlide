@@ -12,9 +12,10 @@ namespace Axicultus.Mcp;
 
 /// <summary>One piece of PowerPoint work (a089 task 3.0). refit: Copy is the copy PowerPoint saves, Targets its boxes; render:
 /// Copy is opened read-only, the pictures go to Folder (Slides: "3,5-7" or all). OnAirMark: the mark the helper looks at.
-/// AppRunning: whether the server saw Axicultuss, Axicultus or Easislides running (the helper's rules use the server's view).</summary>
+/// AppRunning: whether the server saw Axicultuss, Axicultus or Easislides running (the helper's rules use the server's view).
+/// Ask: PowerPoint's alerts stay on, so a deck it wants to repair stops at its question (tests only; never on the normal desktop).</summary>
 public sealed record PowerPointJob(string Job, string Copy, IReadOnlyList<ShrinkTarget>? Targets = null, string? Folder = null, string? Slides = null, string? OnAirMark = null,
-    bool? AppRunning = null);
+    bool? AppRunning = null, bool? Ask = null);
 
 /// <summary>refit: the shrink boxes still overflowing when the copy was saved; render: the deck's slide count, the pictures'
 /// height and the slides drawn (Folder\slide-NNN.png).</summary>
@@ -472,6 +473,7 @@ public sealed partial class PowerPointHost
             var result = host.Run((app, session) =>
             {
                 Send(new(PowerPoint: session.Pid));
+                if (job.Ask == true) app.DisplayAlerts = 2; // ppAlertsAll
                 return Execute((object)app, session, job);
             });
             Send(new(Done: result));

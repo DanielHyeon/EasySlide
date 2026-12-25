@@ -25,10 +25,10 @@ State (2026-12-25, branch `feat/a122-mcp-more-services`): 1.1-1.6 done, not inst
 State (2026-12-25): 2.1-2.5 done, not installed. The fixes of 2.3 and 2.5 were not reviewed again. `serviceFolder` is the service's own folder, set once; each year is a sub-folder (user, 2026-12-25). `Test-Installer.ps1 -SkipExe` was run by the reviewer: 117 PASS and 1 FAIL, because it needs a PC on which no `Axicultus.Mcp` process runs. A restore skips and names an added file the job may not change now; the job a restore makes follows the same rule.
 
 ## WP3 pictures
-- [ ] 3.1 `pptx_read`: slide size, pictures (`shapeId`, name, box), boxes of text shapes.
-- [ ] 3.2 `pptx_edit`: `insert_picture`, `replace_picture`, `move_picture`, `remove_picture`, `picture_slide`; JPEG and PNG only; rotation; large photos made smaller; the after-edit check covers pictures.
+- [x] 3.1 `pptx_read`: slide size, pictures (`shapeId`, name, box), boxes of text shapes.
+- [x] 3.2 `pptx_edit`: `insert_picture`, `replace_picture`, `move_picture`, `remove_picture`, `picture_slide`; JPEG and PNG only; rotation; large photos made smaller; the after-edit check covers pictures.
 - [ ] 3.3 `picture_deck_create` (needs WP2's folder).
-- [ ] 3.4 A deck with an inserted picture opens and renders in PowerPoint (test with PowerPoint).
+- [x] 3.4 A deck with an inserted picture opens and renders in PowerPoint (test with PowerPoint).
 - [ ] 3.5 Recipes: a `사진)` cell of the manuscript becomes a `picture_slide`; ask when no photo file matches.
 - [ ] 3.6 Adversarial review of WP3.
 
