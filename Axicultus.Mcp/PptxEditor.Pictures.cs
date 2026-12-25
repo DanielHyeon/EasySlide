@@ -161,12 +161,10 @@ public static partial class PptxEditor
     private static long AddCaption(Session session, SlidePart slide, int after, string caption)
     {
         if (caption.Contains('\n')) throw new McpException("The caption is one line of text without line breaks.");
+        int lines = CaptionLines(session, [caption], Within(session, 0).Width);
         var area = Within(session, 0);
         long slideHeight = session.SlideSize.Height, inset = slideHeight / 60;
         long letter = slideHeight * 5 / 100; // 27 pt on a 16:9 slide 540 pt high
-        double perLine = (area.Width - 2 * inset) * 0.95 / letter;
-        int lines = Lines(caption, perLine);
-        if (lines > 2) throw new McpException($"The caption is too long: it would take more than two lines under the picture (about {(int)(2 * perLine)} Korean letters fit). Shorten it.");
         long height = (long)(letter * 1.2 * lines) + 2 * inset;
 
         var properties = new A.RunProperties { Language = "ko-KR", FontSize = (int)(letter / 127), Dirty = false }; // 12700 EMU a point, sz in 1/100
@@ -189,6 +187,16 @@ public static partial class PptxEditor
                 new A.Paragraph(new A.ParagraphProperties { Alignment = A.TextAlignmentTypeValues.Center, LeftMargin = 0, Indent = 0 }, new A.Run(properties, new A.Text(caption))))));
         session.Expected[(slide, id)] = [caption];
         return height + inset;
+    }
+
+    // The lines the words take in a caption's box of that width, in the letters AddCaption gives it; more than two are refused.
+    private static int CaptionLines(Session session, IReadOnlyList<string> paragraphs, long width)
+    {
+        long slideHeight = session.SlideSize.Height;
+        double perLine = (width - 2 * (slideHeight / 60)) * 0.95 / (slideHeight * 5 / 100);
+        int lines = paragraphs.SelectMany(p => p.Split('\n')).Sum(line => Lines(line, perLine));
+        if (lines > 2) throw new McpException($"The caption is too long: it would take more than two lines under the picture (about {(int)(2 * perLine)} Korean letters fit). Shorten it.");
+        return lines;
     }
 
     // How many lines a caption takes at most, without the font: a Korean letter, a capital and a wide small letter count as

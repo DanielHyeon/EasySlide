@@ -333,6 +333,10 @@ public static partial class PptxEditor
             built.Add(paragraph);
             texts.Add(text);
         }
+        // The caption picture_slide made, while its picture is there: the panel does not grow with the words.
+        if (shape.NonVisualShapeProperties!.NonVisualDrawingProperties!.Name?.Value == $"Caption {shapeId}" && part.Slide.Descendants<P.Picture>().Any() &&
+            shape.ShapeProperties?.Transform2D?.Extents?.Cx?.Value is long width)
+            CaptionLines(session, texts, width);
         var applied = ApplyOptions(op, built, where);
         body.RemoveAllChildren<A.Paragraph>();
         foreach (var paragraph in built) body.Append(paragraph);
